@@ -156,5 +156,9 @@ describe("the shortest-order line", () => {
     expect(small).toContain("d1-4 (small?) 12 ly");
     expect(small).toContain("; a ? marks a likely one.");
     expect(small).not.toContain("gets sharper");
+    // Mass code e: a young T Tauri star in a replaced heavy star's place (§3x).
+    const tts = show(boxel({ order: [{ n: 4, ly: 12, star: { cls: "B", right: 0.74, stage: "tTauri", aged: "near", likely: true } }, { n: 7, ly: 30 }, { n: 5, ly: 78 }] }));
+    expect(tts).toContain("d1-4 (TTS?) 12 ly");
+    expect(tts).toContain("a small star in its place), TTS a young T Tauri star in its place;");
   });
 });

@@ -21,7 +21,8 @@ import type { Vec3 } from "../../shared/boxelOrder.js";
 import { createBoxelLookups } from "../boxelLookup.js";
 import { setGalaxyHuntLookupService } from "../galaxyHuntLookups.js";
 import { arrivalStarScan, boxelJournalFacts, notableBodiesForSystem, systemBodyTally } from "../snapshotSystemInfo.js";
-import { boxelArrivalScans, boxelStarCheck, boxelStarSet } from "../boxelStars.js";
+import { boxelArrivalScans, boxelStarCheck, boxelStarSet, setBoxelReplacedSource } from "../boxelStars.js";
+import { loadReplacedTable, nearReplaced, noteOwnReplaced, ownReplaced, ownReplacedVersion } from "../boxelReplacedMap.js";
 import { logBoxelStarMisses } from "../boxelStarMissLog.js";
 import type { GameStateStore } from "../gameState.js";
 import { getCachedSpeciesDatabase } from "../snapshot.js";
@@ -142,6 +143,16 @@ export function registerBoxelRoutes(
   setBoxelCatalogueSource((base) => {
     const table = loadCatalogueTable(ctx.root);
     return table ? catalogueSystemsIn(table, base) : new Map();
+  });
+  /*
+    Boxels that replace their heavy stars, read from the boxels round one (data/boxel/boxel-replaced.bin,
+    server/boxelReplacedMap.ts; owner 2026-11-29: "ship the file and my scans override"): the file's verdicts, and his
+    own boxels' over them. A build without the file has his own and the distance tables.
+  */
+  setBoxelReplacedSource({
+    share: (at, prior, exclude) => nearReplaced(loadReplacedTable(ctx.root), at, prior, { exclude, own: ownReplaced() }),
+    note: noteOwnReplaced,
+    version: ownReplacedVersion,
   });
   /*
     The systems he has flown, by boxel, with the journals' own positions: seen positions for the predictions

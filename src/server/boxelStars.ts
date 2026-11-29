@@ -8,8 +8,11 @@
  * own scans of the boxel's arrival stars show two things of the boxel that no address holds (no data file: owner,
  * 2026-11-24, "own scans only"): its temperature factor, which sharpens the classes of the rest, and its age
  * window, which says what each other star is by now (itself, a small star in its place, a giant, a dead star).
+ * Before the window is settled the boxel's height says which kind of window it has, and the stage is the one most of
+ * that kind's windows give (owner, 2026-11-29: "build those with tests"; docs/boxel-star-placement-23112026.md §3x).
  * And a third: whether the boxel replaces its heavier stars by small ones at any age, as boxels around Sol and at
- * the galaxy's centre do; without a scan the boxel's place says how likely that is.
+ * the galaxy's centre do (in mass code e by young T Tauri stars, most often); without a scan the boxel's place and
+ * the boxels round it say how likely that is.
  *
  * And the predictions are checked as he flies ({@link boxelStarCheck}; plan §3 item 4): each star he scanned
  * against what would have been predicted for it from his other scans in the boxel.
@@ -23,8 +26,10 @@ import type { Vec3 } from "../shared/boxelOrder.js";
 import {
   ageReading,
   boxelAgeWindowFrom,
+  boxelAgeWindows,
   boxelReplacement,
   boxelTemperatureFactor,
+  E_REPLACED_T_TAURI,
   notScoopableShare,
   predictArrivalStar,
   replacedShare,
@@ -35,10 +40,32 @@ import {
   STAR_STAGE_SHARE,
   temperatureWitness,
   type AgeWindow,
+  type AgeWindows,
   type ArrivalStarScan,
 } from "../shared/stellarClass.js";
 import { visitedEntry, type VisitedSystem } from "./boxel.js";
 import { boxelFrameFor, boxelPositionSet, catalogueNumbersOf, PREDICT_MAX_NUMBER } from "./boxelPositions.js";
+
+/**
+ * Whether the boxels round a place replace their heavy stars (server/boxelReplacedMap.ts: the EDDN year's verdicts,
+ * his own boxels' over them; owner, 2026-11-29: "ship the file and my scans override"). `share`: given the place's
+ * share from the distance tables, the share with the neighbours in, and how many of them spoke; `exclude`: a boxel
+ * left out of its own neighbours (the self-check). `note`: what his scans showed of a boxel. Null: the tables alone.
+ */
+export interface BoxelReplacedSource {
+  share(at: Vec3, prior: number, exclude?: number): { share: number; witnesses: number };
+  note(base: number, at: Vec3, replaced: boolean): void;
+  version(): number;
+}
+let replacedSource: BoxelReplacedSource | null = null;
+export function setBoxelReplacedSource(source: BoxelReplacedSource | null): void {
+  replacedSource = source;
+}
+
+const centreOf = (frame: BoxelFrame): Vec3 => {
+  const half = frame.cubeLy / 2;
+  return [frame.origin[0] + half, frame.origin[1] + half, frame.origin[2] + half];
+};
 
 export interface BoxelStarSet {
   /** System number → the star its address predicts, for every number up to the boxel's highest. */
@@ -90,11 +117,15 @@ interface Evidence {
   reading: { upper: number; roll: number } | null;
 }
 
-/** What his scans show of a boxel: its temperature factor, its age window, and whether it replaces its stars. */
+/**
+ * What his scans show of a boxel: its temperature factor, its age window, and whether it replaces its stars. With no
+ * settled window, `windows`: the ones its height and his readings leave (shared/stellarClass.ts `boxelAgeWindows`).
+ */
 interface Verdicts {
   factor: number | null;
   witnesses: number;
   window: AgeWindow | null;
+  windows: AgeWindows | null;
   swapped: { heavy: number | null; light: number | null };
 }
 
@@ -122,10 +153,10 @@ function evidenceOf(
 
 function verdictsOf(frame: BoxelFrame, evidence: readonly Evidence[]): Verdicts {
   const witnesses = evidence.flatMap((e) => (e.temperature ? [e.temperature] : []));
-  const window = boxelAgeWindowFrom(
-    frame.code,
-    evidence.flatMap((e) => (e.reading ? [e.reading] : [])),
-  );
+  const readings = evidence.flatMap((e) => (e.reading ? [e.reading] : []));
+  const window = boxelAgeWindowFrom(frame.code, readings);
+  // No settled window: the boxel's height says which kind it is, and one scan is then enough for its base.
+  const windows = window ? null : boxelAgeWindows(frame.code, centreOf(frame)[1], readings);
   // Whether the boxel replaces its stars: his scans, less the ones whose age alone makes them a small star.
   const swaps: { heavy: boolean; replaced: boolean }[] = [];
   for (const e of evidence) {
@@ -133,48 +164,82 @@ function verdictsOf(frame: BoxelFrame, evidence: readonly Evidence[]): Verdicts 
     const w = replacementWitness(addressOf(frame, e.n), frame.code, e.at, e.scan);
     if (w) swaps.push(w);
   }
-  return { factor: boxelTemperatureFactor(witnesses), witnesses: witnesses.length, window, swapped: boxelReplacement(swaps) };
+  return {
+    factor: boxelTemperatureFactor(witnesses),
+    witnesses: witnesses.length,
+    window,
+    windows,
+    swapped: boxelReplacement(swaps),
+  };
 }
 
-/** The star predicted for system `n`, given what the scans show of its boxel; null for a mass code without a rule. */
-function starOf(frame: BoxelFrame, n: number, at: number, v: Verdicts): PredictedStarDTO | null {
+/**
+ * The star predicted for system `n`, given what the scans show of its boxel; null for a mass code without a rule.
+ * `alone`: the boxel's own verdict is left out of its neighbours (the self-check judges it without it).
+ */
+function starOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alone = false): PredictedStarDTO | null {
   const share = STAR_CLASS_SHARE[frame.code];
-  const star = share ? predictArrivalStar(addressOf(frame, n), frame.code, at, v.factor ?? 1, v.window) : null;
+  const star = share
+    ? predictArrivalStar(addressOf(frame, n), frame.code, at, v.factor ?? 1, v.window, v.windows)
+    : null;
   if (!share || !star) return null;
   const sharpened = v.factor != null && share.sharpened != null;
   const classRight = sharpened ? share.sharpened! : share.right;
   const staged = STAR_STAGE_SHARE[frame.code];
   const aged = staged ? star.aged : undefined;
   const byAge = aged ? star.stage : undefined;
+  // Ages from the windows the boxel can have: the share of them that give the answer, and which kind they were.
+  const chance = aged ? (star.chance ?? 1) : 1;
+  const told = aged
+    ? { aged, ...(star.chance != null ? { chance: star.chance } : {}), ...(star.window ? { window: star.window } : {}) }
+    : {};
+  const sure = (right: number) => (right < STAR_CLASS_SURE ? { likely: true as const } : {});
   // Is it replaced by a small star, as some boxels do to all such stars? His scans tell when they show the stars
   // kept; when they show them replaced, the place may say it louder. Asked before the age: such a boxel replaces its
   // stars at any age (docs/boxel-star-placement-23112026.md §3l), so a star its age makes a giant or a dead one is
-  // the small star there too (§3v: every such dead-by-age call was wrong, 0 of about 1,700).
+  // the small star there too (§3v: every such dead-by-age call was wrong, 0 of about 1,700). For the heavy stars the
+  // place is its distance tables and, where the file or his scans know them, the boxels round it (§3w).
   const birthMass = Math.round(star.solarMasses * 256);
-  const seen = birthMass >= HEAVY_FROM_MASS || frame.code === "e" ? v.swapped.heavy : v.swapped.light;
-  const half = frame.cubeLy / 2;
-  const place = replacedShare(frame.code, birthMass, [frame.origin[0] + half, frame.origin[1] + half, frame.origin[2] + half]);
+  const heavy = birthMass >= HEAVY_FROM_MASS || frame.code === "e";
+  const seen = heavy ? v.swapped.heavy : v.swapped.light;
+  const centre = centreOf(frame);
+  const tables = replacedShare(frame.code, birthMass, centre);
+  const near = heavy ? replacedSource?.share(centre, tables, alone ? Number(frame.base) : undefined) : undefined;
+  const place = near ? near.share : tables;
   const replaced = seen == null ? place : seen < 0.5 ? seen : Math.max(seen, place);
   if (replaced >= REPLACED_LIKELY) {
-    const right = Math.min(0.99, replaced);
-    const how = seen != null ? "kind" : "place";
-    return { cls: star.cls, right, stage: "small", aged: how, ...(right < STAR_CLASS_SURE ? { likely: true } : {}) };
+    // Mass code e: what such boxels hold in a heavy star's place is a young T Tauri star most often (§3x).
+    const young = frame.code === "e";
+    const right = Math.min(0.99, replaced) * (young ? E_REPLACED_T_TAURI : 1);
+    const how = seen != null ? "kind" : near?.witnesses ? "near" : "place";
+    return { cls: star.cls, right, stage: young ? "tTauri" : "small", aged: how, ...sure(right) };
   }
   // A giant or a dead star by its age: that is the answer.
-  if (byAge && byAge !== "small") return { cls: star.cls, right: staged!.base.stage, stage: byAge, aged };
-  if (byAge) {
-    // A small star by its age (a young system in the last twentieth of its main sequence).
-    const right = staged!.young.small;
-    return { cls: star.cls, right, stage: byAge, aged, ...(right < STAR_CLASS_SURE ? { likely: true } : {}) };
+  if (byAge && byAge !== "small") {
+    const right = staged!.base.stage * chance;
+    return { cls: star.cls, right, stage: byAge, ...told, ...sure(right) };
   }
-  // The class, and how often the star is still itself.
-  const alive = (aged ? staged![aged === "base" ? "base" : "young"].main : share.alive) * (1 - replaced);
+  // A small star by its age (the last twentieth of its main sequence), where that answer holds often enough.
+  if (byAge && staged!.young.small >= 0.5) {
+    const right = staged!.young.small * chance;
+    return { cls: star.cls, right, stage: byAge, ...told, ...sure(right) };
+  }
+  // The class, and how often the star is still itself; a young system's class is right less often (its temperature
+  // roll is a later one for about one in nine).
+  const right = classRight * (aged === "dice" ? share.young : 1);
+  const itself = byAge
+    ? (staged!.young.itself ?? 0.5)
+    : aged
+      ? staged![aged === "dice" ? "young" : "base"].main * chance
+      : share.alive;
+  const alive = itself * (1 - replaced);
+  // Shown as predicted only when both hold for 95 %: the class, and that the star is still itself.
   return {
     cls: star.cls,
-    right: classRight,
+    right,
     alive: Math.round(alive * 100) / 100,
-    ...(aged ? { aged } : {}),
-    ...(classRight < STAR_CLASS_SURE ? { likely: true } : {}),
+    ...told,
+    ...sure(Math.min(right, alive)),
     ...(sharpened ? { sharpened: true } : {}),
   };
 }
@@ -224,7 +289,9 @@ export function boxelStarSet(
   const { frame, after } = boxelPositionSet(prefix, upTo, here);
   if (!frame || !after || !STAR_CLASS_SHARE[frame.code]) return null;
   const v = verdictsOf(frame, evidenceOf(frame, after, scans));
-  const key = `${v.factor}|${v.window?.width}|${v.window?.bases.join()}|${v.swapped.heavy}|${v.swapped.light}`;
+  // What his scans show of this boxel speaks for its neighbours too (server/boxelReplacedMap.ts), over the file's.
+  if (v.swapped.heavy != null) replacedSource?.note(Number(frame.base), centreOf(frame), v.swapped.heavy >= 0.5);
+  const key = `${v.factor}|${v.window?.width}|${v.window?.bases.join()}|${JSON.stringify(v.windows?.ranges ?? null)}|${v.swapped.heavy}|${v.swapped.light}|${replacedSource?.version() ?? ""}`;
   const had = memo.get(after);
   if (had?.key === key) return had.set;
   const stars = new Map<number, PredictedStarDTO>();
@@ -290,7 +357,7 @@ export function boxelStarCheck(
   if (!frame || !after || !STAR_CLASS_SHARE[frame.code]) return null;
   const evidence = evidenceOf(frame, after, scans);
   for (const e of evidence) {
-    const predicted = starOf(frame, e.n, e.at, verdictsOf(frame, evidence.filter((x) => x !== e)));
+    const predicted = starOf(frame, e.n, e.at, verdictsOf(frame, evidence.filter((x) => x !== e)), true);
     if (!predicted) continue;
     checked++;
     const real = scannedAs(frame, e);

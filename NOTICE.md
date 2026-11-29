@@ -108,7 +108,8 @@ profiles themselves (`data/species/*/exomastery/`), `data/exomastery/body-type-p
 tables measured on it: `data/exomastery/eddn-temperature-range.json` (the temperatures each species really
 reaches), `colour-star-never.json` (colour stars a species is never found under), `measured-exclusions.json`
 (conditions a species is never found in), `outlier-register.json` and the Encyclopedia's bands
-(`species-bands.json`). Anything derived from it
+(`species-bands.json`), and `data/boxel/boxel-replaced.bin` (the boxels whose scanned heavy arrival stars show
+that they are replaced by small ones, which the Boxels screen reads for the boxels round them). Anything derived from it
 that this project ships is part of the project's data and is under the data licence (CC BY-NC-SA 3.0,
 [`data/LICENSE-DATA.txt`](data/LICENSE-DATA.txt)), unless CMDR Bravada Cadelanne states other terms,
 in which case theirs apply. Thank you for keeping it running.

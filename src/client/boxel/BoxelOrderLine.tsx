@@ -93,7 +93,7 @@ export function BoxelOrderLine({ b }: { b: SavedBoxelDTO }) {
             ? `, if it is still on the main sequence (about ${Math.max(1, Math.round((1 - (unaged.alive ?? 1)) * 100))} % in this mass code are something else by now)`
             : ""}
           {stars.some((p) => p.stage)
-            ? "; N, WD, giant and small are what the star is by now (neutron star, white dwarf, giant, a small star in its place)"
+            ? `; N, WD, giant and small are what the star is by now (neutron star, white dwarf, giant, a small star in its place)${stars.some((p) => p.stage === "tTauri") ? ", TTS a young T Tauri star in its place" : ""}`
             : ""}
           {stars.some((p) => p.likely && !p.stage)
             ? "; a ? marks a likely one: scan one arrival star of this boxel and the rest gets sharper"

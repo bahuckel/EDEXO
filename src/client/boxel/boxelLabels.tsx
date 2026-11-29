@@ -34,6 +34,7 @@ const STAGE_TEXT = {
   whiteDwarf: ["white dwarf", "WD", "a white dwarf"],
   neutron: ["neutron star", "N", "a neutron star"],
   collapsed: ["neutron star or black hole", "N / BH", "a neutron star, or a black hole (about one in nine)"],
+  tTauri: ["T Tauri star", "TTS", "a T Tauri star, a young star not yet on the main sequence, in the place of the one the system was born with"],
 } as const;
 
 /**
@@ -45,10 +46,17 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
   const pct = (share: number) => Math.round(share * 100);
   const mark = p.likely ? "?" : "";
   const how = p.likely ? "Likely" : "Predicted";
+  // With no settled window, the ages the windows its boxel can have give (docs/boxel-star-placement-23112026.md §3x).
+  const where =
+    p.window === "wide"
+      ? "1,000 ly or more from the galaxy's plane, where the boxels are old,"
+      : "under 1,000 ly from the galaxy's plane";
   const age =
     p.aged === "dice"
       ? "its age is on the system's own dice"
-      : "its age follows from the ages of the systems you scanned in this boxel";
+      : p.aged === "height"
+        ? `its age is not known, but ${p.chance != null ? `${pct(p.chance)} % of the ages` : "every age"} a system can have ${where} give${p.chance != null ? "" : "s"} this answer`
+        : `its age follows from the ages of the systems you scanned in this boxel${p.chance != null ? ` (${pct(p.chance)} % of the ages they leave give this answer)` : ""}`;
   if (p.noScoop) {
     // 99.7 % would round to "100 %": one decimal from 99 % up.
     const share = p.right >= 0.99 && p.right < 1 ? (Math.floor(p.right * 1000) / 10).toFixed(1) : String(pct(p.right));
@@ -67,12 +75,18 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
   }
   if (p.stage) {
     const [text, short, what] = STAGE_TEXT[p.stage];
+    // Replaced by small stars; in mass code e mostly by young T Tauri stars.
+    const by = p.stage === "tTauri" ? "" : " by small ones";
+    const tail =
+      p.stage === "tTauri" ? "; in mass code e what takes their place is a young T Tauri star, most often" : "";
     const why =
       p.aged === "kind"
-        ? "In this boxel stars this heavy are replaced by small ones, as your scans here show"
-        : p.aged === "place"
-          ? "This close to Sol or to the galaxy's centre stars this heavy are replaced by small ones"
-          : `The system is old enough for it: ${age}`;
+        ? `In this boxel stars this heavy are replaced${by}, as your scans here show${tail}`
+        : p.aged === "near"
+          ? `The boxels round this one replace stars this heavy${by}, as scans there show (other commanders' or yours), and such boxels come in regions${tail}`
+          : p.aged === "place"
+            ? `This close to Sol or to the galaxy's centre stars this heavy are replaced${by}${tail}`
+            : `The system is old enough for it: ${age}`;
     return {
       text: `${text}${mark}`,
       short: `${short}${mark}`,
@@ -112,6 +126,8 @@ export function predictedStarKeys(p: PredictedStarDTO): string[] {
       return ["N"];
     case "collapsed":
       return ["N", "H"];
+    case "tTauri":
+      return ["TTS"];
     case "small":
       return [];
     default:

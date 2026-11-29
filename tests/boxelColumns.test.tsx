@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
 import { boxelColumns } from "../src/client/boxel/boxelColumns";
+import { predictedStarKeys } from "../src/client/boxel/boxelLabels";
 import type { BoxelTableRowDTO } from "../src/shared/boxel";
 
 let host: HTMLDivElement;
@@ -74,12 +75,44 @@ describe("the Main star column", () => {
     expect(host.querySelector("[title]")!.getAttribute("title")).toContain("This close to Sol or to the galaxy's centre stars this heavy are replaced by small ones. Right for about 99 % of such answers.");
     expect(show(row({ predictedStar: { cls: "A", right: 0.97, stage: "small", aged: "kind" } }))).toBe("≈ small star");
     expect(host.querySelector("[title]")!.getAttribute("title")).toContain("In this boxel stars this heavy are replaced by small ones, as your scans here show. Right for about 97 % of such answers.");
+    // By the boxels round it (the shipped verdicts, his own over them).
+    expect(show(row({ predictedStar: { cls: "A", right: 0.79, stage: "small", aged: "near", likely: true } }))).toBe("≈ small star?");
+    expect(host.querySelector("[title]")!.getAttribute("title")).toContain("The boxels round this one replace stars this heavy by small ones, as scans there show (other commanders' or yours), and such boxels come in regions. Right for about 79 % of such answers.");
     // Still itself, and known to be: no "if it is still on the main sequence".
     expect(show(row({ predictedStar: { cls: "F", right: 0.978, alive: 0.95, aged: "dice", sharpened: true } }))).toBe("≈ F");
     const itself = host.querySelector("[title]")!.getAttribute("title")!;
     expect(itself).toContain("not seen by anyone: class F. Right for about 98 % of such stars, sharpened by an arrival star you scanned in this boxel.");
     expect(itself).toContain("The star should still be itself: its age is on the system's own dice (right for about 95 %).");
     expect(itself).not.toContain("something else by now");
+  });
+
+  it("says when the age comes from the boxel's height, how many of its windows agree, and calls e's young stars T Tauri (§3x)", () => {
+    const title = () => host.querySelector("[title]")!.getAttribute("title")!;
+    // In the plane: every age a system can have there leaves the star itself.
+    expect(show(row({ predictedStar: { cls: "F", right: 0.978, alive: 0.97, aged: "height", window: "disc", sharpened: true } }))).toBe("≈ F");
+    expect(title()).toContain(
+      "The star should still be itself: its age is not known, but every age a system can have under 1,000 ly from the galaxy's plane gives this answer (right for about 97 %).",
+    );
+    // High over it: most of the old boxels' ages make it a neutron star.
+    expect(show(row({ predictedStar: { cls: "A", right: 0.8613, stage: "neutron", aged: "height", window: "wide", chance: 0.87, likely: true } }))).toBe(
+      "≈ neutron star?",
+    );
+    expect(title()).toContain(
+      "The system is old enough for it: its age is not known, but 87 % of the ages a system can have 1,000 ly or more from the galaxy's plane, where the boxels are old, give this answer. Right for about 86 % of such answers.",
+    );
+    // One scan of the boxel narrowed its window to a few bases that do not all agree.
+    show(row({ predictedStar: { cls: "A", right: 0.66, stage: "giant", aged: "base", window: "disc", chance: 0.67, likely: true } }));
+    expect(title()).toContain(
+      "its age follows from the ages of the systems you scanned in this boxel (67 % of the ages they leave give this answer)",
+    );
+    // Mass code e: the boxels round it replace such stars, by young T Tauri stars most often.
+    const tts = row({ predictedStar: { cls: "B", right: 0.74, stage: "tTauri", aged: "near", likely: true } });
+    expect(show(tts)).toBe("≈ T Tauri star?");
+    expect(main.value(tts)).toBe("≈ tTauri");
+    expect(title()).toContain(
+      "The boxels round this one replace stars this heavy, as scans there show (other commanders' or yours), and such boxels come in regions; in mass code e what takes their place is a young T Tauri star, most often. Right for about 74 % of such answers.",
+    );
+    expect(predictedStarKeys(tts.predictedStar!)).toEqual(["TTS"]);
   });
 
   it("marks a mass code a star not scoopable, with no class, and says how often that holds (owner 2026-11-29)", () => {

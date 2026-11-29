@@ -20,8 +20,10 @@
  *   heaviest star (1,270 or 1,271 My for d) with a base of up to as much again; the old boxels high over the plane
  *   have 4,000 My and a base of up to 9,200. Two scanned systems of the boxel show which ({@link ageReading},
  *   {@link boxelAgeWindowFrom}); the base is settled once two of them read 128 My apart. Without the window the
- *   stage is not told, and the class is the one the star has if it is still on the main sequence;
- *   {@link STAR_CLASS_SHARE} says how often it is.
+ *   boxel's height still tells which kind it has (under 1,000 ly from the plane the disc's, from there the wide
+ *   one), and the stage is the one most of that kind's windows give, with how many do ({@link boxelAgeWindows}); one
+ *   scanned system then narrows the base to one or two. Where no kind is known (mass codes b and c) the class is
+ *   the one the star has if it is still on the main sequence; {@link STAR_CLASS_SHARE} says how often it is.
  *
  * And one more thing it cannot know from the address: the boxel's own temperature factor. Every star of one boxel
  * is off by the same few parts in a thousand to two in a hundred (a quarter of the boxels far from the galaxy's
@@ -107,20 +109,95 @@ export interface AgeWindow {
 }
 
 /**
+ * Which kind of window a boxel has goes by its height (docs/boxel-star-placement-23112026.md §3x;
+ * docs/perf/ggg-study-23112026/forge_window_width.py): a boxel whose centre is under 1,000 ly from the galaxy's plane
+ * has the disc's (0 % of 97 boxels from 800 to 1,000 ly are wide; 95 to 100 % disc at every distance from the
+ * centre), from 1,000 ly the wide one (97 % of 329 from 1,000 to 1,040 ly; the rest are wide windows cut short). The
+ * base is the boxel's own: two boxels next to each other differ as much as two anywhere, and no roll of the address
+ * gives it.
+ */
+const WIDE_FROM_HEIGHT_LY = 1000;
+export type WindowKind = "disc" | "wide";
+/**
+ * The windows of each kind, [width, lowest base, highest base] (My): the disc's for mass code d (1,270 and 1,271),
+ * the wide one (4,000 with a base from 250 to 9,200; a base spread evenly is as good as the bases EDDN scans show:
+ * 87.7 against 87.3 % right). Mass code e's disc windows (59 and 60) tell the stage only where every base agrees:
+ * `sureOnly` (§3k: the stage from them is right for 55 to 90 % otherwise).
+ */
+const WINDOW_KINDS: Partial<
+  Record<MassCode, Record<WindowKind, { ranges: readonly (readonly [number, number, number])[]; sureOnly?: true }>>
+> = {
+  d: {
+    disc: { ranges: [[1270, 0, 1270], [1271, 0, 1271]] },
+    wide: { ranges: [[4000, 250, 9200]] },
+  },
+  e: {
+    disc: { ranges: [[59, 0, 59], [60, 0, 60]], sureOnly: true },
+    wide: { ranges: [[4000, 250, 9200]] },
+  },
+};
+
+/**
+ * The windows a boxel's age can come from when its window is not settled (fewer than two scans tell it, or they
+ * fit more than one width): every window of its kind ({@link WINDOW_KINDS}, by the height of the boxel's centre,
+ * `centreY` ly), each base counting once, narrowed to the bases every reading ({@link ageReading}) fits.
+ * `fromScans`: readings narrowed it. Null for a mass code without windows, or where no window of the kind fits the
+ * readings (a window cut short: the age is not told).
+ */
+export interface AgeWindows {
+  kind: WindowKind;
+  ranges: (readonly [width: number, low: number, high: number])[];
+  fromScans: boolean;
+  sureOnly: boolean;
+}
+export function boxelAgeWindows(
+  code: MassCode,
+  centreY: number,
+  readings: readonly { upper: number; roll: number }[],
+): AgeWindows | null {
+  const kind: WindowKind = Math.abs(centreY) >= WIDE_FROM_HEIGHT_LY ? "wide" : "disc";
+  const of = WINDOW_KINDS[code]?.[kind];
+  if (!of) return null;
+  const ranges: (readonly [number, number, number])[] = [];
+  for (const [width, low, high] of of.ranges) {
+    if (!readings.length) {
+      ranges.push([width, low, high]);
+      continue;
+    }
+    // A reading's age is its upper value or 128 less: the bases that give one of them.
+    const first = readings[0]!;
+    for (const age of [first.upper, first.upper - AGE_FOLD / 2]) {
+      const base = age - (first.roll % width);
+      if (base < low || base > high) continue;
+      const fits = readings.every((r) => {
+        const a = base + (r.roll % width);
+        return a === r.upper || a === r.upper - AGE_FOLD / 2;
+      });
+      if (fits) ranges.push([width, base, base]);
+    }
+  }
+  return ranges.length ? { kind, ranges, fromScans: readings.length > 0, sureOnly: of.sureOnly === true } : null;
+}
+
+/**
  * As measured on unfitted stars, per mass code. `alive`: arrival stars that are still themselves (Spansh, 380,000
  * systems per code; the rest are dead stars, giants, T Tauri stars, small stars in their place), with the stars a
  * boxel replaces ({@link replacedShare}) taken out: they are counted by the boxel's place. `right`: of
  * those, the share whose class the address gives, 22,000 ly and more from the galaxy's centre (the lower of the
  * EDDN and Spansh figures). `sharpened`: the same with the boxel's factor read off one scanned star (the lower of
- * the two again); null where the factor brings nothing (e: the class is right either way).
+ * the two again); null where the factor brings nothing (e: the class is right either way). `young`: what a young
+ * system's class keeps of that (about one young system in nine of d and e reads its temperature some rolls later,
+ * which is not worked out: the app's own code on the EDDN year's arrival stars, young class right 91.4 % sharpened
+ * and 88.6 % without in d, 94 % in e; docs/perf/ggg-study-23112026/forge_miss_judge.ts, §3x).
  */
-export const STAR_CLASS_SHARE: Partial<Record<MassCode, { alive: number; right: number; sharpened: number | null }>> =
-  {
-    b: { alive: 0.98, right: 0.996, sharpened: 0.998 },
-    c: { alive: 0.99, right: 0.964, sharpened: 0.985 },
-    d: { alive: 0.85, right: 0.94, sharpened: 0.978 },
-    e: { alive: 0.62, right: 0.993, sharpened: null },
-  };
+export const STAR_CLASS_SHARE: Partial<
+  Record<MassCode, { alive: number; right: number; sharpened: number | null; young: number }>
+> = {
+  b: { alive: 0.98, right: 0.996, sharpened: 0.998, young: 1 },
+  c: { alive: 0.99, right: 0.964, sharpened: 0.985, young: 1 },
+  d: { alive: 0.85, right: 0.94, sharpened: 0.978, young: 0.93 },
+  e: { alive: 0.62, right: 0.993, sharpened: null, young: 0.947 },
+};
 /** Under this share an answer is shown as likely, not as predicted (owner, 2026-11-24: the plan's 95 %). */
 export const STAR_CLASS_SURE = 0.95;
 
@@ -131,14 +208,22 @@ export type StarStage = "small" | "giant" | "whiteDwarf" | "neutron" | "collapse
  * were not found on (forge_death_judge2.py). `base`: the age from the boxel's window; `young`: from the system's
  * own dice. `main`: the share of "still itself" answers that are right, the stars a boxel replaces
  * ({@link replacedShare}) left aside; `stage`, `small`: the share of the other answers (in e the dead star is
- * called "neutron star or black hole", which is what it is).
+ * called "neutron star or black hole", which is what it is). Mass code e's young "small star" is right 5 times in
+ * 40 (forge_miss_judge.ts, §3x): under half, it is not told; `itself` is how often such a star is still itself
+ * (20 in 40), and the class is shown as likely.
  */
 export const STAR_STAGE_SHARE: Partial<
-  Record<MassCode, { base: { main: number; stage: number }; young: { main: number; small: number } }>
+  Record<MassCode, { base: { main: number; stage: number }; young: { main: number; small: number; itself?: number } }>
 > = {
   d: { base: { main: 0.99, stage: 0.99 }, young: { main: 0.98, small: 0.89 } },
-  e: { base: { main: 0.95, stage: 0.99 }, young: { main: 0.94, small: 0.58 } },
+  e: { base: { main: 0.95, stage: 0.99 }, young: { main: 0.94, small: 0.13, itself: 0.5 } },
 };
+/**
+ * Mass code e: in the boxels that replace their heavy stars (by his scans, by the boxels round them, by their
+ * place) the arrival stars nobody scanned are T Tauri stars for 82 % (127 of 155 with no scan in the boxel, 117 of
+ * 143 with the boxel's other scans, 10 of 12 by his own), the small star for the rest (forge_miss_judge.ts, §3x).
+ */
+export const E_REPLACED_T_TAURI = 0.82;
 
 /** The class of a star this hot that is still itself (the game goes by the whole kelvin). */
 export const mainSequenceClassAt = (kelvin: number): StarClass =>
@@ -246,12 +331,60 @@ export interface PredictedStar {
   /** Birth mass, solar masses. */
   solarMasses: number;
   /**
-   * How the system's age is known, when it is: "dice" (a young system's own) or "base" (the boxel's age window,
-   * from scans); absent when it is not, and the star's stage with it.
+   * How the system's age is known, when it is: "dice" (a young system's own), "base" (the boxel's age window, from
+   * scans) or "height" (every window a boxel at its height can have, {@link boxelAgeWindows}); absent when it is
+   * not, and the star's stage with it.
    */
-  aged?: "dice" | "base";
+  aged?: "dice" | "base" | "height";
   /** With a known age: what the star is by now when it is no longer itself; absent while it is. */
   stage?: StarStage;
+  /**
+   * The ages left to it give more than one answer: the share of them (each window base counting once) that give
+   * this one, the likeliest. Absent when every age left gives the same.
+   */
+  chance?: number;
+  /** The kind of window the answer stands on, when the age came from the boxel's height or a narrowed window. */
+  window?: WindowKind;
+}
+
+/** A stage by its place in a star's life: itself, a small star in its place, a giant, dead. */
+const LIFE_ORDER = ["main", "small", "giant", "dead"] as const;
+function lifeRank(code: MassCode, birthMass: number, age: number): number {
+  const s = stageAt(code, birthMass, age);
+  return s === "main" ? 0 : s === "small" ? 1 : s === "giant" ? 2 : 3;
+}
+
+/**
+ * How many bases of each window range give each stage (`LIFE_ORDER`), for a path-A (`old` false) or old system with
+ * rolls `rollA` (path A's, roll 2) and `rollOld` (roll 3). The stage only moves on as the base (and with it the age)
+ * goes up, so each range needs only a search for where it changes.
+ */
+function stageCounts(
+  code: MassCode,
+  birthMass: number,
+  old: boolean,
+  rolls: readonly number[],
+  ranges: readonly (readonly [number, number, number])[],
+): number[] {
+  const counts = [0, 0, 0, 0];
+  for (const [width, low, high] of ranges) {
+    const ageOf = (base: number) => (old ? ((base + (rolls[3]! % width)) * 2867) >> 11 : base + (rolls[2]! % width));
+    let from = low;
+    for (let rank = 0; rank < LIFE_ORDER.length && from <= high; rank++) {
+      // The last base in from..high still at this rank or before.
+      if (lifeRank(code, birthMass, ageOf(from)) > rank) continue;
+      let lo = from;
+      let hi = high;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (lifeRank(code, birthMass, ageOf(mid)) <= rank) lo = mid;
+        else hi = mid - 1;
+      }
+      counts[rank]! += lo - from + 1;
+      from = lo + 1;
+    }
+  }
+  return counts;
 }
 
 /** The star's own rolls: birth mass, the temperature before the boxel's factor, and whether its path is a calm one. */
@@ -279,7 +412,8 @@ function starDice(
  * (shared/stellarPlacement.ts `predictBoxelPlacement`). `boxelFactor`: the boxel's temperature factor when a
  * scanned star has shown it. `window`: the boxel's age window, as far as scans have shown it
  * ({@link boxelAgeWindowFrom}). The stage is told when the age is known and every base left gives the same one.
- * Null for a mass code without a rule.
+ * `windows`: with no settled window, the windows the boxel's height and any readings leave ({@link boxelAgeWindows}):
+ * the stage most of their ages give, with its `chance` when not all do. Null for a mass code without a rule.
  */
 export function predictArrivalStar(
   address: bigint,
@@ -287,11 +421,37 @@ export function predictArrivalStar(
   after: number,
   boxelFactor = 1,
   window: AgeWindow | null = null,
+  windows: AgeWindows | null = null,
 ): PredictedStar | null {
   const dice = starDice(address, code, after);
   if (!dice) return null;
   const temperature = Math.floor(dice.temperature * boxelFactor);
   const star: PredictedStar = { cls: mainSequenceClassAt(temperature), temperature, solarMasses: dice.birthMass / 256 };
+  if (!window && windows && dice.calm && (code === "d" || code === "e")) {
+    const v = systemRolls(address, 4);
+    const counts = stageCounts(code, dice.birthMass, agePathOf(v) === "old", v, windows.ranges);
+    const total = counts.reduce((a, b) => a + b, 0);
+    let rank = 0;
+    for (let i = 1; i < counts.length; i++) if (counts[i]! > counts[rank]!) rank = i;
+    const chance = total ? counts[rank]! / total : 0;
+    if (!total || (chance < 1 && windows.sureOnly)) return star;
+    const life = LIFE_ORDER[rank]!;
+    const stage: StarStage | "main" =
+      life === "dead"
+        ? code === "e"
+          ? "collapsed"
+          : dice.birthMass < NEUTRON_FROM_MASS
+            ? "whiteDwarf"
+            : "neutron"
+        : life;
+    return {
+      ...star,
+      aged: windows.fromScans ? "base" : "height",
+      window: windows.kind,
+      ...(stage !== "main" ? { stage } : {}),
+      ...(chance < 1 ? { chance } : {}),
+    };
+  }
   const stages = new Set(systemAges(address, code, after, window).map((age) => stageAt(code, dice.birthMass, age)));
   if (stages.size !== 1) return star;
   const [stage] = stages;

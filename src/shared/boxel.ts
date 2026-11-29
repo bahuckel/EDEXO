@@ -139,16 +139,26 @@ export interface PredictedStarDTO {
   /** One of his own scans in the boxel showed the boxel's temperature factor, which sharpens every other star's. */
   sharpened?: boolean;
   /**
-   * What the answer stands on besides the address. The system's age: its own dice (a young system), or the boxel's
-   * age window from his scans ("base"). Or the boxel replacing such stars by small ones at any age: his scans in
-   * the boxel show it ("kind"), or its place does (this close to Sol or to the galaxy's centre: "place").
+   * What the answer stands on besides the address. The system's age: its own dice (a young system), the boxel's
+   * age window from his scans ("base"), or every window a boxel at its height can have ("height": under 1,000 ly
+   * from the galaxy's plane the disc's, from there the old boxels' wide one). Or the boxel replacing such stars at
+   * any age: his scans in the boxel show it ("kind"), the boxels round it do (other commanders' scans or his:
+   * "near"), or its place does (this close to Sol or to the galaxy's centre: "place").
    */
-  aged?: "dice" | "base" | "kind" | "place";
+  aged?: "dice" | "base" | "height" | "kind" | "near" | "place";
   /**
    * The age says the star is no longer itself: a small star in its place, a giant, a white dwarf, a neutron star,
-   * or (mass code e) a neutron star or black hole.
+   * or (mass code e) a neutron star or black hole. Or the boxel replaces such stars: by small ones, and in mass code
+   * e by young T Tauri stars ("tTauri").
    */
-  stage?: "small" | "giant" | "whiteDwarf" | "neutron" | "collapsed";
+  stage?: "small" | "giant" | "whiteDwarf" | "neutron" | "collapsed" | "tTauri";
+  /**
+   * The ages the system can have (from the windows its boxel can have) give more than one answer: the share that
+   * give this one. Absent when they all do.
+   */
+  chance?: number;
+  /** With `aged` "height" (or a window narrowed by one scan): which kind of window, the disc's or the wide one. */
+  window?: "disc" | "wide";
 }
 
 /**
