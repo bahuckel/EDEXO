@@ -4,7 +4,7 @@
  * a system's star class as soon as he targets it in the galaxy map (FSDTarget) and again at the jump's countdown
  * (StartJump), so a wrong prediction is caught before the jump, not after it: the HUD says so, the system is left
  * out, and the route is planned again from where the ship is. Every check is logged (neutronCheckLog.ts), right or
- * wrong; "Wrong" in the drawer does the same for a stop he knows is not one.
+ * wrong; "Real neutron: ✓ ✗" in the drawer (owner, 2026-11-30) does the same for a stop he has checked himself.
  */
 import type { JournalLine } from "../shared/types.js";
 import type { NeutronLive } from "./neutronLive.js";
@@ -12,7 +12,7 @@ import type { NeutronReplanner } from "./neutronReplan.js";
 import { logNeutronCheck, type NeutronCheckRecord } from "./neutronCheckLog.js";
 
 export interface PredictedCheckDeps {
-  neutronLive: Pick<NeutronLive, "active" | "checkStar" | "flagWrong">;
+  neutronLive: Pick<NeutronLive, "active" | "checkStar" | "flagWrong" | "confirm">;
   replanner: Pick<NeutronReplanner, "replan">;
   log?: (rec: Omit<NeutronCheckRecord, "at">) => boolean;
 }
@@ -45,7 +45,7 @@ export function onPredictedStarLine(line: JournalLine, deps: PredictedCheckDeps)
   return true;
 }
 
-/** "Wrong" in the drawer: a predicted stop ahead he knows is not a neutron star. False: no such stop. */
+/** ✗ in the drawer: a predicted stop ahead he knows is not a neutron star. False: no such stop. */
 export function flagPredictedStop(address: number, deps: PredictedCheckDeps): boolean {
   const hop = deps.neutronLive.flagWrong(address);
   if (!hop) return false;
@@ -59,4 +59,26 @@ export function flagPredictedStop(address: number, deps: PredictedCheckDeps): bo
   });
   void deps.replanner.replan({ why: notNeutronWhy(hop.name, null) });
   return true;
+}
+
+/**
+ * His verdict on a predicted stop, from the drawer's "Real neutron: ✓ ✗" (owner, 2026-11-30): logged either way. On the
+ * route being flown, ✗ leaves the system out and plans again from where the ship is, ✓ marks it checked; on a plan
+ * not flown the drawer plans again itself, with the system left out. `flown`: the route being flown took it.
+ */
+export function predictedVerdict(
+  v: { address: number; system: string; chance: number; neutron: boolean },
+  deps: PredictedCheckDeps,
+): { flown: boolean } {
+  if (!v.neutron) {
+    if (flagPredictedStop(v.address, deps)) return { flown: true };
+  } else {
+    const hop = deps.neutronLive.confirm(v.address);
+    if (hop) {
+      (deps.log ?? logNeutronCheck)({ system: hop.name, address: v.address, chance: hop.chance ?? v.chance, neutron: true, starClass: null, source: "flag" });
+      return { flown: true };
+    }
+  }
+  (deps.log ?? logNeutronCheck)({ system: v.system, address: v.address, chance: v.chance, neutron: v.neutron, starClass: null, source: "flag" });
+  return { flown: false };
 }

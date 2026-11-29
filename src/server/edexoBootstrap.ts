@@ -99,7 +99,7 @@ import { createBoxelRun } from "./boxelRun.js";
 import { createSavedBoxels } from "./savedBoxels.js";
 import { createNeutronLive } from "./neutronLive.js";
 import { createNeutronReplanner } from "./neutronReplan.js";
-import { flagPredictedStop } from "./neutronPredictedCheck.js";
+import { flagPredictedStop, predictedVerdict } from "./neutronPredictedCheck.js";
 import { createNeutronFuelWatch, storeFuel } from "./neutronFuelWatch.js";
 import { createGreenGiantMarks, greenGiantForRecord } from "./greenGiants.js";
 import { createNoticesWiring } from "./noticesWiring.js";
@@ -730,6 +730,7 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
     shipHere,
     onNeutronStopped: neutronStopped,
     onNeutronFlagWrong: (address) => flagPredictedStop(address, { neutronLive, replanner: neutronReplanner }),
+    onNeutronVerdict: (v) => predictedVerdict(v, { neutronLive, replanner: neutronReplanner }),
     ownGreenGiants: () => {
       const out: { x: number; y: number; z: number; body: string; system: string }[] = [];
       const src = greenSources();

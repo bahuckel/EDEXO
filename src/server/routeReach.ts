@@ -93,6 +93,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/neutron/live": "lan",
   "POST /api/neutron/live": "lan",
   "POST /api/neutron/plan": "lan",
+  "POST /api/neutron/check": "lan",
   // routes/routeSystemRoutes.ts
   "GET /api/scan-route/ship": "lan",
   "POST /api/scan-route/netlog": "pc",  // the game's AppConfigLocal.xml (review 2026-11-10 C3)

@@ -234,6 +234,8 @@ export interface HttpServerOptions {
   onNeutronStopped?: () => void;
   /** "Wrong" on a predicted neutron stop ahead (server/neutronPredictedCheck.ts): logged, left out, planned again. */
   onNeutronFlagWrong?: (address: number) => boolean;
+  /** "Real neutron: ✓ ✗" on a predicted stop (server/neutronPredictedCheck.ts `predictedVerdict`). */
+  onNeutronVerdict?: (v: { address: number; system: string; chance: number; neutron: boolean }) => { flown: boolean };
   /** Green gas giants the commander confirmed that edGGG does not list, for the galaxy map's layer. */
   ownGreenGiants?: () => readonly OwnGreenGiant[];
   /** Where a system is, from the journals' StarPos, for a new bookmark. */

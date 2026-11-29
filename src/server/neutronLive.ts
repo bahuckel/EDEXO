@@ -67,6 +67,8 @@ export interface LivePlan {
   boost?: number;
   /** Planned with predicted neutron stars from this chance (0.5-0.99): a re-plot keeps them. */
   predicted?: { minChance: number };
+  /** Systems he marked not neutron stars before flying (addresses as text): the route leaves them out from the start. */
+  exclude?: string[];
 }
 
 /** Whose jumps move the route on: the ship's (FSDJump), or the commander's fleet carrier's (a Spansh carrier route). */
@@ -112,10 +114,14 @@ export interface NeutronLive {
    * already checked.
    */
   checkStar(system: { address: number | null; name: string | null }, starClass: string): { hop: LiveHop; neutron: boolean } | null;
-  /** He says a predicted stop ahead is not a neutron star (the drawer's "Wrong"): as {@link checkStar} with no class. */
+  /** He says a predicted stop ahead is not a neutron star (the drawer's ✗): as {@link checkStar} with no class. */
   flagWrong(address: number): LiveHop | null;
+  /** He says a predicted stop ahead is one (the drawer's ✓): checked, so the HUD stops giving its chance. */
+  confirm(address: number): LiveHop | null;
   /** The systems found not to be neutron stars on this route (addresses as text): a re-plot leaves them out. */
   notNeutron(): string[];
+  /** The predicted stops found to be neutron stars, by the game or by him (addresses, else names, as text). */
+  checked(): string[];
 }
 
 export type Here = { name: string | null; pos: { x: number; y: number; z: number } | null };
@@ -161,6 +167,9 @@ export function parseLivePlan(raw: unknown): LivePlan | null {
     p && typeof p === "object" && typeof p.minChance === "number" && p.minChance >= 0.5 && p.minChance <= 0.99
       ? p.minChance
       : null;
+  const exclude = Array.isArray(r.exclude)
+    ? r.exclude.filter((k): k is string => typeof k === "string" && /^\d{1,20}$/.test(k)).slice(0, 500)
+    : [];
   return targets.length && rangeLy
     ? {
         targets,
@@ -170,6 +179,7 @@ export function parseLivePlan(raw: unknown): LivePlan | null {
         ...(boost ? { boost } : {}),
         ...(reserve ? { reserve } : {}),
         ...(minChance != null ? { predicted: { minChance } } : {}),
+        ...(exclude.length ? { exclude } : {}),
       }
     : null;
 }
@@ -295,7 +305,15 @@ export function createNeutronLive(opts: {
           at = i;
           break;
         }
-      st = { hops, at, startedAt: now(), plan: plan ?? null, ...(follow === "carrier" ? { follow: "carrier" as const } : {}) };
+      st = {
+        hops,
+        at,
+        startedAt: now(),
+        plan: plan ?? null,
+        ...(follow === "carrier" ? { follow: "carrier" as const } : {}),
+        // Marked not neutron stars before flying: left out of every re-plot from the start.
+        ...(plan?.exclude?.length ? { notNeutron: [...plan.exclude] } : {}),
+      };
       // A re-plot of the route before is not this route's: it neither shows nor lands here (version below).
       replanning = false;
       replanWhy = null;
@@ -356,7 +374,17 @@ export function createNeutronLive(opts: {
       persist();
       return hop;
     },
+    confirm(address) {
+      if (!st) return null;
+      const i = st.hops.findIndex((h, k) => k > st!.at && h.chance != null && h.address === address);
+      if (i < 0) return null;
+      const key = String(address);
+      if (!st.checked?.includes(key)) st.checked = [...(st.checked ?? []), key];
+      persist();
+      return st.hops[i]!;
+    },
     notNeutron: () => [...(st?.notNeutron ?? [])],
+    checked: () => [...(st?.checked ?? [])],
     offRoute(here) {
       if (!st || !here.pos || replanning) return false;
       const cur = st.hops[st.at]!;

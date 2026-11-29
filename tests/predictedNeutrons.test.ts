@@ -21,7 +21,7 @@ import {
 import { planNeutronRoute } from "../src/server/neutronRoute.js";
 import type { NeutronStar } from "../src/server/neutronIndex.js";
 import { createNeutronLive, parseLiveHops, parseLivePlan, type LiveHop } from "../src/server/neutronLive.js";
-import { onPredictedStarLine, flagPredictedStop, notNeutronWhy } from "../src/server/neutronPredictedCheck.js";
+import { onPredictedStarLine, flagPredictedStop, notNeutronWhy, predictedVerdict } from "../src/server/neutronPredictedCheck.js";
 import { boxelFrame } from "../src/shared/stellarPlacement.js";
 import { SECTOR_ORIGIN } from "../src/shared/sectorName.js";
 import type { ArrivalStarScan } from "../src/shared/stellarClass.js";
@@ -288,5 +288,48 @@ describe("a flown route's predicted stop, checked against the game", () => {
     expect(replan).toHaveBeenCalledWith({ why: notNeutronWhy("Pred AB-C d1-5", null) });
     const again = createNeutronLive({ filePath: file, deliver: () => undefined });
     expect(again.notNeutron()).toEqual(["1001"]);
+  });
+});
+
+describe("Real neutron ✓ ✗ from the drawer", () => {
+  const hop = (name: string, x: number, o: Partial<LiveHop> = {}): LiveHop => ({
+    name, x, y: 0, z: 0, kind: "neutron", jumps: 1, boosted: 1, refuel: false, scoopLs: null, scoopOnWay: false, ...o,
+  });
+  const ROUTE: LiveHop[] = [
+    hop("Sol", 0, { kind: "start", jumps: 0, boosted: 0 }),
+    hop("Pred AB-C d1-5", 200, { address: 1001, chance: 0.72 }),
+    hop("Pred CD-E d2-9", 440, { address: 1003, chance: 0.96 }),
+    hop("Colonia", 900, { kind: "waypoint" }),
+  ];
+  const PLAN = { targets: [{ name: "Colonia", x: 900, y: 0, z: 0 }], rangeLy: 50, predicted: { minChance: 0.8 } };
+  const deps = (live: ReturnType<typeof createNeutronLive>) => ({
+    neutronLive: live,
+    replanner: { replan: vi.fn(async () => undefined) },
+    log: vi.fn(() => true),
+  });
+
+  it("on the route being flown: ✓ marks the stop checked, ✗ leaves it out and plans again", () => {
+    const live = createNeutronLive({ filePath: null, deliver: () => undefined });
+    live.start(ROUTE, { name: "Sol", pos: { x: 0, y: 0, z: 0 } }, PLAN);
+    const d = deps(live);
+    expect(predictedVerdict({ address: 1001, system: "Pred AB-C d1-5", chance: 0.72, neutron: true }, d)).toEqual({ flown: true });
+    expect(live.checked()).toEqual(["1001"]);
+    expect(live.view({ name: "Sol", pos: { x: 0, y: 0, z: 0 } })!.nextChance).toBeUndefined();
+    expect(d.log).toHaveBeenCalledWith(expect.objectContaining({ address: 1001, neutron: true, source: "flag" }));
+    expect(predictedVerdict({ address: 1003, system: "Pred CD-E d2-9", chance: 0.96, neutron: false }, d)).toEqual({ flown: true });
+    expect(live.notNeutron()).toEqual(["1003"]);
+    expect(d.replanner.replan).toHaveBeenCalledWith({ why: notNeutronWhy("Pred CD-E d2-9", null) });
+  });
+
+  it("on a plan not flown: logged only, the drawer plans again; and a flown route starts without the ✗ ones", () => {
+    const live = createNeutronLive({ filePath: null, deliver: () => undefined });
+    const d = deps(live);
+    expect(predictedVerdict({ address: 1003, system: "Pred CD-E d2-9", chance: 0.96, neutron: false }, d)).toEqual({ flown: false });
+    expect(d.log).toHaveBeenCalledWith({ system: "Pred CD-E d2-9", address: 1003, chance: 0.96, neutron: false, starClass: null, source: "flag" });
+    expect(d.replanner.replan).not.toHaveBeenCalled();
+    const plan = parseLivePlan({ ...PLAN, exclude: ["1003", "x", 5] })!;
+    expect(plan.exclude).toEqual(["1003"]);
+    live.start(ROUTE, { name: "Sol", pos: { x: 0, y: 0, z: 0 } }, plan);
+    expect(live.notNeutron()).toEqual(["1003"]);
   });
 });

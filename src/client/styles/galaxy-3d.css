@@ -1685,9 +1685,20 @@
   color: #8fd8ff;
   cursor: help;
 }
-.g3d-neutron-flag {
-  font-size: 0.85em;
-  color: #ff9a52;
+/* "Real neutron: ✓ ✗" on a predicted stop (2026-11-30): dim until chosen, then green or red. */
+.g3d-neutron-verdict .g3d-linkbtn {
+  padding: 0 0.15em;
+  opacity: 0.65;
+}
+.g3d-neutron-verdict .g3d-linkbtn:hover,
+.g3d-neutron-verdict .g3d-linkbtn.is-on {
+  opacity: 1;
+}
+.g3d-neutron-yes.is-on {
+  color: #6fdc8c;
+}
+.g3d-neutron-no.is-on {
+  color: #ff7a64;
 }
 /* lucide's lightning, pump and flask in the text (owner, 2026-10-28: no emoji). */
 .g3d-neutron-ico {

@@ -67,6 +67,9 @@ export function registerNeutronRoutes(
       view: live?.view(here) ?? null,
       hops: live?.hops() ?? null,
       version: live?.version() ?? 0,
+      // The predicted stops found to be neutron stars, and not (addresses as text): the drawer's ✓ / ✗ show them.
+      checked: live?.checked() ?? [],
+      notNeutron: live?.notNeutron() ?? [],
     };
   };
   app.get("/api/neutron/live", (_req, res) => res.json(liveState()));
@@ -92,6 +95,26 @@ export function registerNeutronRoutes(
     }
     opts.scheduleBroadcast?.();
     res.json(liveState());
+  });
+
+  /*
+    "Real neutron: ✓ ✗" on a predicted stop (owner, 2026-11-30: "an option to exclude it from the list if its not neutron
+    and replot without it"): logged; on the route being flown ✗ also leaves it out and plans again from the ship.
+  */
+  app.post("/api/neutron/check", (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const address = finite(body.address);
+    if (address == null || !Number.isSafeInteger(address) || address <= 0 || typeof body.neutron !== "boolean")
+      return void res.status(400).json({ error: "Needs a system address and whether it is a neutron star." });
+    const chance = finite(body.chance);
+    const out = opts.onNeutronVerdict?.({
+      address,
+      system: String(body.system ?? "").slice(0, 80),
+      chance: chance != null && chance > 0 && chance < 1 ? chance : 0,
+      neutron: body.neutron,
+    }) ?? { flown: false };
+    opts.scheduleBroadcast?.();
+    res.json({ ok: true, ...out });
   });
 
   app.post("/api/neutron/plan", async (req, res) => {
@@ -126,6 +149,10 @@ export function registerNeutronRoutes(
       return void res.status(500).json({ error: errorText(e) });
     }
     // Predicted neutron stars (owner, 2026-11-29): their own switch, from 80 % sure unless the drawer says otherwise.
+    // Systems he marked not neutron stars (the drawer's ✗): left out of the predicted ones.
+    const exclude = Array.isArray(body.exclude)
+      ? body.exclude.filter((a): a is number => typeof a === "number" && Number.isSafeInteger(a) && a > 0).slice(0, 500)
+      : [];
     const predicted =
       body.predicted === true
         ? { minChance: Math.min(99, Math.max(50, finite(body.minChancePct) ?? PREDICTED_MIN_CHANCE * 100)) / 100 }
@@ -148,7 +175,14 @@ export function registerNeutronRoutes(
       if (!res.writableFinished) gone.abort();
     });
     try {
-      const planned = await plannerIndex(index, ordered, { rangeLy, boost, predicted, root: ctx.root, signal: gone.signal });
+      const planned = await plannerIndex(index, ordered, {
+        rangeLy,
+        boost,
+        predicted,
+        notNeutron: exclude.map(String),
+        root: ctx.root,
+        signal: gone.signal,
+      });
       if (!planned) return void res.status(404).json({ error: "No neutron star data yet: download it first." });
       const route = await planNeutronRoute(planned.index, ordered, {
         rangeLy,

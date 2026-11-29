@@ -53,14 +53,37 @@ describe("the hop table", () => {
     expect(text).not.toContain("Wrong");
   });
 
-  it("offers Wrong on the predicted stops ahead of the route being flown", () => {
-    const onFlag = vi.fn();
-    show(<NeutronLiveStops hops={HOPS} at={1} onFocus={() => undefined} onFlag={onFlag} />);
-    const wrong = [...host.querySelectorAll("button.g3d-neutron-flag")];
-    // The stop reached (1) is behind; only the predicted one ahead (3) has it.
-    expect(wrong).toHaveLength(1);
-    act(() => (wrong[0] as HTMLButtonElement).click());
-    expect(onFlag).toHaveBeenCalledWith(expect.objectContaining({ name: "Pred CD-E d2-9", address: 1003 }));
+  it("asks Real neutron ✓ ✗ on the predicted stops ahead, in place of the Spansh line", () => {
+    const onVerdict = vi.fn();
+    const state = (h: LiveStop) => (h.address === 1003 ? true : null);
+    const text = show(
+      <NeutronHopTable
+        hops={HOPS}
+        onFocus={() => undefined}
+        worth={() => "not on Spansh: nobody reported it"}
+        verdict={{ from: 2, state, onVerdict }}
+      />,
+    );
+    // The logged stop keeps its Spansh line; the predicted ones lose it. Only the one from stop 2 on is asked.
+    expect(text.match(/not on Spansh/g)).toHaveLength(3);
+    expect(text.match(/Real neutron:/g)).toHaveLength(1);
+    const yes = host.querySelector("button.g3d-neutron-yes")!;
+    const no = host.querySelector("button.g3d-neutron-no")!;
+    expect(yes.getAttribute("aria-pressed")).toBe("true");
+    expect(no.getAttribute("aria-pressed")).toBe("false");
+    act(() => (no as HTMLButtonElement).click());
+    expect(onVerdict).toHaveBeenCalledWith(expect.objectContaining({ name: "Pred CD-E d2-9", address: 1003 }), false);
+    act(() => (yes as HTMLButtonElement).click());
+    expect(onVerdict).toHaveBeenLastCalledWith(expect.objectContaining({ address: 1003 }), true);
+  });
+
+  it("asks it on the stops ahead of the route being flown", () => {
+    const onVerdict = vi.fn();
+    show(<NeutronLiveStops hops={HOPS} at={1} onFocus={() => undefined} verdict={{ state: () => null, onVerdict }} />);
+    // The stop reached (1) is behind; only the predicted one ahead (3) is asked.
+    expect(host.querySelectorAll("button.g3d-neutron-no")).toHaveLength(1);
+    act(() => (host.querySelector("button.g3d-neutron-no") as HTMLButtonElement).click());
+    expect(onVerdict).toHaveBeenCalledWith(expect.objectContaining({ address: 1003 }), false);
   });
 });
 

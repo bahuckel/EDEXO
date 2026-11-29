@@ -20,7 +20,7 @@ export interface NeutronCheckRecord {
   neutron: boolean;
   /** The game's star class (FSDTarget / StartJump), or null for his flag. */
   starClass: string | null;
-  /** Where it came from: a journal event, or the drawer's "Wrong". */
+  /** Where it came from: a journal event, or his "Real neutron: ✓ ✗" in the drawer. */
   source: "FSDTarget" | "StartJump" | "flag";
 }
 

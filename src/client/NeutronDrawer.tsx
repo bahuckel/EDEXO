@@ -141,6 +141,9 @@ interface LiveDTO {
   hops: LiveStop[] | null;
   /** Bumped with every new route, a re-plot from where the ship went included. */
   version: number;
+  /** Predicted stops found to be neutron stars, and not, on the route being flown (addresses as text). */
+  checked?: string[];
+  notNeutron?: string[];
 }
 
 const pct = (v: number | null) => (v == null ? "?" : `${Math.round(v * 100)} %`);
@@ -171,6 +174,8 @@ const kept = {
   inFlight: null as Promise<RouteDTO | null> | null,
   /** The first stop handed over (handToNeutron), until the ship's system is known: dropped when the ship is there. */
   handedStart: null as string | null,
+  /** Predicted stops he marked "Real neutron" ✓ (true) or ✗ (false), by address; the ✗ ones are left out of plans. */
+  verdicts: new Map<number, boolean>(),
 };
 
 /**
@@ -453,6 +458,8 @@ export function NeutronDrawer({
     map, the old route in the list when it opened again): the answer goes into `kept` itself, not only into this
     drawer's state, which a closed drawer no longer has.
   */
+  /** Predicted stops marked ✗ here: left out of every plan from this drawer. */
+  const notNeutrons = () => [...kept.verdicts].filter(([, n]) => !n).map(([a]) => a);
   const plan = (): Promise<RouteDTO | null> => {
     const p = planNow();
     kept.inFlight = p;
@@ -479,6 +486,7 @@ export function NeutronDrawer({
         reservePct,
         predicted: usePredicted,
         minChancePct: minPct,
+        exclude: notNeutrons(),
       }, { signal: ac.signal });
       const j = (await r.json()) as RouteDTO & { error?: string };
       // A newer plan was asked for meanwhile (Use Jumponium flipped twice): this answer is stale (review 1.2.16).
@@ -549,17 +557,41 @@ export function NeutronDrawer({
         useJumponium: r.jumponium?.on === true,
         halfTank,
         ...(reservePct ? { reserve: reservePct / 100 } : {}),
-        // A re-plot in flight keeps the predicted neutron stars, from the same chance.
+        // A re-plot in flight keeps the predicted neutron stars, from the same chance, and leaves out the ✗ ones.
         ...(r.predicted ? { predicted: { minChance: r.predicted.minChance } } : {}),
+        ...(notNeutrons().length ? { exclude: notNeutrons().map(String) } : {}),
       },
     }, true);
   };
-  /** "Wrong" on a predicted neutron stop ahead: logged, left out, the route plotted again (server/neutronPredictedCheck.ts). */
-  const flagWrong = async (h: { address?: number }) => {
+  /*
+    "Real neutron: ✓ ✗" on a predicted stop (owner, 2026-11-30: "an option to exclude it from the list if its not
+    neutron and replot without it"): logged either way (server/neutronPredictedCheck.ts). On the route being flown the
+    server leaves a ✗ out and plots again from the ship; on a plan here, it is planned again without it.
+  */
+  const [, setVerdictSeen] = useState(0);
+  const onVerdict = async (h: { address?: number; name: string; chance?: number }, neutron: boolean) => {
     if (h.address == null) return;
-    await setFlying({ flagWrong: h.address });
-    readLive();
+    kept.verdicts.set(h.address, neutron);
+    setVerdictSeen((n) => n + 1);
+    try {
+      const r = await sendJson("/api/neutron/check", { address: h.address, system: h.name, chance: h.chance, neutron });
+      const j = (await r.json()) as { flown?: boolean; error?: string };
+      if (!r.ok) throw new Error(j.error ?? `Failed (${r.status})`);
+      if (j.flown) readLive();
+      else if (!neutron && route && waypoints.length >= 2) void plan();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   };
+  const verdictState = (h: { address?: number }): boolean | null => {
+    if (h.address == null) return null;
+    const mine = kept.verdicts.get(h.address);
+    if (mine != null) return mine;
+    if (live?.checked?.includes(String(h.address))) return true;
+    if (live?.notNeutron?.includes(String(h.address))) return false;
+    return null;
+  };
+  const verdict = { state: verdictState, onVerdict: (h: { address?: number; name: string; chance?: number }, n: boolean) => void onVerdict(h, n) };
 
   /*
     A supercharge reaches the range times four (six), and the range grows as the tank empties: a hop leaving with
@@ -590,7 +622,7 @@ export function NeutronDrawer({
   // Its stops ahead, unless the table below is that same plan (made here and flown, not re-plotted since).
   const liveStops =
     live?.active && live.view && live.hops && !(route && kept.routeFlown) ? (
-      <NeutronLiveStops hops={live.hops} at={live.view.at} onFocus={onFocus} fsdWarn={ship?.fsdWarn} onFlag={(h) => void flagWrong(h)} />
+      <NeutronLiveStops hops={live.hops} at={live.view.at} onFocus={onFocus} fsdWarn={ship?.fsdWarn} verdict={verdict} />
     ) : null;
 
   return (
@@ -969,7 +1001,7 @@ export function NeutronDrawer({
                 fsdWarn={ship?.fsdWarn}
                 worth={(h) => (h.address != null ? routeValueLine(hopValues.get(h.address)) : null)}
                 reach={reachNote}
-                {...(flownNext != null ? { flag: { from: flownNext, onFlag: (h: NeutronHopDTO) => void flagWrong(h) } } : {})}
+                verdict={{ from: flownNext ?? 1, ...verdict }}
               />
             </div>
           ) : null}
