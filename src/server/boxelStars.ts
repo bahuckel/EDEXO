@@ -146,10 +146,10 @@ function starOf(frame: BoxelFrame, n: number, at: number, v: Verdicts): Predicte
   const staged = STAR_STAGE_SHARE[frame.code];
   const aged = staged ? star.aged : undefined;
   const byAge = aged ? star.stage : undefined;
-  // A giant or a dead star by its age: that is the answer.
-  if (byAge && byAge !== "small") return { cls: star.cls, right: staged!.base.stage, stage: byAge, aged };
-  // Else: is it replaced by a small star, as some boxels do to all such stars? His scans tell when they show the
-  // stars kept; when they show them replaced, the place may say it louder.
+  // Is it replaced by a small star, as some boxels do to all such stars? His scans tell when they show the stars
+  // kept; when they show them replaced, the place may say it louder. Asked before the age: such a boxel replaces its
+  // stars at any age (docs/boxel-star-placement-23112026.md §3l), so a star its age makes a giant or a dead one is
+  // the small star there too (§3v: every such dead-by-age call was wrong, 0 of about 1,700).
   const birthMass = Math.round(star.solarMasses * 256);
   const seen = birthMass >= HEAVY_FROM_MASS || frame.code === "e" ? v.swapped.heavy : v.swapped.light;
   const half = frame.cubeLy / 2;
@@ -160,6 +160,8 @@ function starOf(frame: BoxelFrame, n: number, at: number, v: Verdicts): Predicte
     const how = seen != null ? "kind" : "place";
     return { cls: star.cls, right, stage: "small", aged: how, ...(right < STAR_CLASS_SURE ? { likely: true } : {}) };
   }
+  // A giant or a dead star by its age: that is the answer.
+  if (byAge && byAge !== "small") return { cls: star.cls, right: staged!.base.stage, stage: byAge, aged };
   if (byAge) {
     // A small star by its age (a young system in the last twentieth of its main sequence).
     const right = staged!.young.small;
