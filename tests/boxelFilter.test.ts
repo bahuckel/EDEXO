@@ -61,6 +61,12 @@ describe("the Boxels filter", () => {
     expect(boxelRowFilter("star", "A")(small)).toBe(false);
     expect(boxelRowFilter("star", "g")(row({ flown: false, from: null, predictedStar: { cls: "B", right: 0.9, stage: "giant" } }))).toBe(false);
     expect(boxelRowFilter("star", "giant")(row({ flown: false, from: null, predictedStar: { cls: "B", right: 0.9, stage: "giant" } }))).toBe(true);
+    // Mass code a's "not scoopable" mark names no class either: its words only.
+    const noScoop = row({ flown: false, from: null, predictedStar: { cls: "L/T/Y", right: 0.997, noScoop: true } });
+    expect(boxelRowFilter("star", "scoop")(noScoop)).toBe(true);
+    expect(boxelRowFilter("star", "not scoopable")(noScoop)).toBe(true);
+    expect(boxelRowFilter("star", "T")(noScoop)).toBe(false);
+    expect(boxelRowFilter("star", "M")(noScoop)).toBe(false);
     // A recorded main star wins: the prediction is not asked.
     expect(boxelRowFilter("star", "K")(row({ mainStar: "G2 V", starClasses: ["G"], predictedStar: { cls: "K", right: 0.97 } }))).toBe(false);
   });

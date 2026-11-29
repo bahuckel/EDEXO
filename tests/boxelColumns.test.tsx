@@ -82,6 +82,23 @@ describe("the Main star column", () => {
     expect(itself).not.toContain("something else by now");
   });
 
+  it("marks a mass code a star not scoopable, with no class, and says how often that holds (owner 2026-11-29)", () => {
+    const sure = row({ predictedStar: { cls: "L/T/Y", right: 0.997, noScoop: true } });
+    expect(show(sure)).toBe("≈ not scoopable");
+    expect(main.value(sure)).toBe("≈ not scoopable");
+    const title = host.querySelector("[title]")!.getAttribute("title")!;
+    expect(title).toContain("Predicted from the system's address, not seen by anyone: not a star to scoop.");
+    expect(title).toContain("A brown dwarf (L, T or Y) most often, now and then a T Tauri star");
+    expect(title).toContain("Right for about 99.7 % of such answers.");
+    expect(title).not.toContain("M dwarf");
+    const likely = row({ predictedStar: { cls: "L/T/Y", right: 0.87, noScoop: true, likely: true } });
+    expect(show(likely)).toBe("≈ not scoopable?");
+    expect(main.value(likely)).toBe("≈ not scoopable");
+    const doubt = host.querySelector("[title]")!.getAttribute("title")!;
+    expect(doubt).toContain("Likely from the system's address");
+    expect(doubt).toContain("Right for about 87 % of such answers. Born near the mass of an M dwarf: about one in eight is one");
+  });
+
   it("keeps a recorded star before a prediction, and says when Spansh has no record", () => {
     const known = row({ from: "index", mainStar: "K", predictedStar: { cls: "G", right: 0.964, alive: 0.99 } });
     expect(show(known)).toBe("K");
@@ -112,6 +129,18 @@ describe("the Main star column's sort", () => {
     expect(order).toEqual([7, 4, 3, 2, 5, 1, 8, 6, 9]);
     expect(key(rows[8]!)).toBeNull();
     expect(main.value(rows[5]!)).toBe("≈ neutron");
+  });
+
+  it("sorts a not-scoopable mark with the T dwarfs, a likely one after the sure ones", () => {
+    const rows = [
+      row({ n: 1, mainStar: "Y2", starClasses: ["Y"] }),
+      row({ n: 2, predictedStar: { cls: "L/T/Y", right: 0.87, noScoop: true, likely: true } }),
+      row({ n: 3, mainStar: "T7", starClasses: ["T"] }),
+      row({ n: 4, predictedStar: { cls: "L/T/Y", right: 0.997, noScoop: true } }),
+      row({ n: 5, mainStar: "L4", starClasses: ["L"] }),
+    ];
+    const at = (r: BoxelTableRowDTO) => Number(main.sortValue!(r) ?? 1e9);
+    expect([...rows].sort((a, b) => at(a) - at(b)).map((r) => r.n)).toEqual([5, 3, 4, 2, 1]);
   });
 });
 

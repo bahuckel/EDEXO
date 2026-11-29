@@ -113,8 +113,16 @@ export interface BoxelDTO {
  * age window; with it the star's stage is told, without it only how often such a star is still itself.
  */
 export interface PredictedStarDTO {
-  /** L, M, K, G, F, A, B or O: the class while the star is itself. */
+  /**
+   * L, M, K, G, F, A, B or O: the class while the star is itself. With {@link noScoop}: "L/T/Y", the classes it most
+   * likely has (which one is not told).
+   */
   cls: string;
+  /**
+   * Mass code a: no class is told, only that the star is not scoopable (shared/stellarClass.ts `notScoopableShare`);
+   * `right` is how often that holds.
+   */
+  noScoop?: true;
   /**
    * How often the answer shown is right, as measured: the class (of the stars that are still themselves) when no
    * `stage` is told, else the stage.

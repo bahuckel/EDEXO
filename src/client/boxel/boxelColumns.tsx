@@ -83,8 +83,12 @@ export function boxelColumns({
       key: "main",
       label: "Main star",
       title:
-        "Flown: the arrival star as you scanned it. Not flown: its class in the galaxy index (no luminosity). ≈: recorded nowhere, the class the system's address predicts",
-      value: (r) => r.mainStar ?? (r.predictedStar ? `≈ ${r.predictedStar.stage ?? r.predictedStar.cls}` : null),
+        "Flown: the arrival star as you scanned it. Not flown: its class in the galaxy index (no luminosity). ≈: recorded nowhere, the class the system's address predicts (mass code a: no class, “not scoopable” where the address says so)",
+      value: (r) =>
+        r.mainStar ??
+        (r.predictedStar
+          ? `≈ ${r.predictedStar.noScoop ? "not scoopable" : (r.predictedStar.stage ?? r.predictedStar.cls)}`
+          : null),
       sortValue: mainStarSortKey,
       render: (r) => {
         const notOnSpansh =

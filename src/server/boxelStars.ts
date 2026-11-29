@@ -13,8 +13,11 @@
  *
  * And the predictions are checked as he flies ({@link boxelStarCheck}; plan §3 item 4): each star he scanned
  * against what would have been predicted for it from his other scans in the boxel.
+ *
+ * Mass code a gets no class, only a "not scoopable" mark where the star's birth mass rules out an M dwarf
+ * (shared/stellarClass.ts `notScoopableShare`), checked against his scans the same way.
  */
-import { boxelIndexOf, type BoxelStarCheckDTO, type PredictedStarDTO } from "../shared/boxel.js";
+import { boxelIndexOf, parseBoxel, type BoxelStarCheckDTO, type PredictedStarDTO } from "../shared/boxel.js";
 import type { BoxelFrame } from "../shared/stellarPlacement.js";
 import type { Vec3 } from "../shared/boxelOrder.js";
 import {
@@ -22,9 +25,11 @@ import {
   boxelAgeWindowFrom,
   boxelReplacement,
   boxelTemperatureFactor,
+  notScoopableShare,
   predictArrivalStar,
   replacedShare,
   replacementWitness,
+  scoopableStarType,
   STAR_CLASS_SHARE,
   STAR_CLASS_SURE,
   STAR_STAGE_SHARE,
@@ -33,7 +38,7 @@ import {
   type ArrivalStarScan,
 } from "../shared/stellarClass.js";
 import { visitedEntry, type VisitedSystem } from "./boxel.js";
-import { boxelPositionSet } from "./boxelPositions.js";
+import { boxelFrameFor, boxelPositionSet, catalogueNumbersOf, PREDICT_MAX_NUMBER } from "./boxelPositions.js";
 
 export interface BoxelStarSet {
   /** System number → the star its address predicts, for every number up to the boxel's highest. */
@@ -172,13 +177,32 @@ function starOf(frame: BoxelFrame, n: number, at: number, v: Verdicts): Predicte
   };
 }
 
+/**
+ * Mass code a (owner, 2026-11-29: "only the not scoopable mark"): no class, only "not scoopable" where the star's
+ * birth mass says so (shared/stellarClass.ts `notScoopableShare`). That is on each system's own dice, wherever it
+ * sits, so the boxel's frame is enough: no placement needed. Catalogue stars are real stars, not rolled: left out.
+ * Null when the boxel is not of mass code a, its frame is not known, or it is listed too far.
+ */
+function noScoopBoxel(prefix: string, upTo: number): { frame: BoxelFrame; skip: Set<number> } | null {
+  if (parseBoxel(`${prefix}0`)?.massCode !== "a" || !(upTo >= 0) || upTo > PREDICT_MAX_NUMBER) return null;
+  const frame = boxelFrameFor(prefix);
+  return frame?.code === "a" ? { frame, skip: catalogueNumbersOf(frame.base) } : null;
+}
+
+/** The "not scoopable" mark of system `n` of a mass code a boxel; null where its birth mass gives none. */
+function noScoopStar(frame: BoxelFrame, n: number): PredictedStarDTO | null {
+  const right = notScoopableShare(frame.code, addressOf(frame, n));
+  if (right == null) return null;
+  return { cls: "L/T/Y", right, noScoop: true, ...(right < STAR_CLASS_SURE ? { likely: true } : {}) };
+}
+
 /** The last answer per placement: the table and the order ask again after every refresh. */
 const memo = new WeakMap<Map<number, number>, { key: string; set: BoxelStarSet }>();
 
 /**
  * The predicted stars of the boxel `prefix`, listed up to `upTo` (`here`: as server/boxelPositions.ts takes it).
  * `scans`: his scans of its arrival stars. Null when the boxel's stars cannot be predicted: a mass code without a
- * rule, a boxel whose kind is not known, or one listed too far.
+ * rule, a boxel whose kind is not known, or one listed too far. Mass code a: only the "not scoopable" marks.
  */
 export function boxelStarSet(
   prefix: string,
@@ -186,6 +210,15 @@ export function boxelStarSet(
   here: { name: string; pos: Vec3 } | null,
   scans: ReadonlyMap<number, ArrivalStarScan>,
 ): BoxelStarSet | null {
+  const a = noScoopBoxel(prefix, upTo);
+  if (a) {
+    const stars = new Map<number, PredictedStarDTO>();
+    for (let n = 0; n <= upTo; n++) {
+      const star = a.skip.has(n) ? null : noScoopStar(a.frame, n);
+      if (star) stars.set(n, star);
+    }
+    return { stars, witnesses: 0, window: null, replaced: { heavy: null, light: null } };
+  }
   const { frame, after } = boxelPositionSet(prefix, upTo, here);
   if (!frame || !after || !STAR_CLASS_SHARE[frame.code]) return null;
   const v = verdictsOf(frame, evidenceOf(frame, after, scans));
@@ -230,7 +263,7 @@ function scannedAs(frame: BoxelFrame, e: Evidence): string {
  * The predictions checked against his own scans (plan §3 item 4: "checks itself as he flies"): for each system of
  * the boxel whose arrival star he scanned, what would have been predicted for it from his other scans in the boxel
  * (never from its own), against what the star is. Null when the boxel's stars cannot be predicted or none is
- * scanned.
+ * scanned. Mass code a: each "not scoopable" mark against whether the star he scanned can be scooped.
  */
 export function boxelStarCheck(
   prefix: string,
@@ -238,11 +271,22 @@ export function boxelStarCheck(
   here: { name: string; pos: Vec3 } | null,
   scans: ReadonlyMap<number, ArrivalStarScan>,
 ): Omit<BoxelStarCheckDTO, "boxelId"> | null {
+  const misses: BoxelStarCheckDTO["misses"] = [];
+  let checked = 0;
+  const a = noScoopBoxel(prefix, upTo);
+  if (a) {
+    for (const [n, scan] of scans) {
+      const predicted = n <= upTo && !a.skip.has(n) ? noScoopStar(a.frame, n) : null;
+      if (!predicted) continue;
+      checked++;
+      const t = scan.starType;
+      if (scoopableStarType(t)) misses.push({ n, predicted, real: GIANT.test(t) ? "giant" : t });
+    }
+    return checkOf(checked, misses);
+  }
   const { frame, after } = boxelPositionSet(prefix, upTo, here);
   if (!frame || !after || !STAR_CLASS_SHARE[frame.code]) return null;
   const evidence = evidenceOf(frame, after, scans);
-  const misses: BoxelStarCheckDTO["misses"] = [];
-  let checked = 0;
   for (const e of evidence) {
     const predicted = starOf(frame, e.n, e.at, verdictsOf(frame, evidence.filter((x) => x !== e)));
     if (!predicted) continue;
@@ -253,6 +297,10 @@ export function boxelStarCheck(
       : predicted.cls === real;
     if (!hit) misses.push({ n: e.n, predicted, real });
   }
+  return checkOf(checked, misses);
+}
+
+function checkOf(checked: number, misses: BoxelStarCheckDTO["misses"]): Omit<BoxelStarCheckDTO, "boxelId"> | null {
   if (!checked) return null;
   misses.sort((x, y) => x.n - y.n);
   return { checked, right: checked - misses.length, misses };

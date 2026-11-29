@@ -220,6 +220,11 @@ function frameOf(prefix: string, addresses: readonly number[]): BoxelFrame | nul
   return cell && position != null ? boxelFrameAt(b.massCode as MassCode, cell, position) : null;
 }
 
+/** The system numbers of a boxel's catalogue stars (`base`: its system 0's address): real stars, not rolled. */
+export function catalogueNumbersOf(base: bigint): Set<number> {
+  return new Set(catalogueOf?.(base)?.keys() ?? []);
+}
+
 /**
  * The boxel's frame from what is known of it (an address of one of its systems, else its sector's place), whether or
  * not its positions can be predicted; null when neither is at hand. Each system's own dice follow from it.

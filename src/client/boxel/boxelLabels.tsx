@@ -49,6 +49,22 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
     p.aged === "dice"
       ? "its age is on the system's own dice"
       : "its age follows from the ages of the systems you scanned in this boxel";
+  if (p.noScoop) {
+    // 99.7 % would round to "100 %": one decimal from 99 % up.
+    const share = p.right >= 0.99 && p.right < 1 ? (Math.floor(p.right * 1000) / 10).toFixed(1) : String(pct(p.right));
+    return {
+      text: `not scoopable${mark}`,
+      short: `no scoop${mark}`,
+      title: [
+        `${how} from the system's address, not seen by anyone: not a star to scoop.`,
+        "A brown dwarf (L, T or Y) most often, now and then a T Tauri star; which one the address does not tell.",
+        `Right for about ${share} % of such answers.`,
+        p.likely ? "Born near the mass of an M dwarf: about one in eight is one, and that can be scooped." : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    };
+  }
   if (p.stage) {
     const [text, short, what] = STAGE_TEXT[p.stage];
     const why =
@@ -83,9 +99,10 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
 /**
  * The Star type filter's keys (STAR_CLASSES) a predicted star answers to: its class while it is itself, or what its
  * age has made of it. A small star in another's place names no class (a K, M or L dwarf, which one is not told): it
- * answers to "small" only.
+ * answers to "small" only; a "not scoopable" mark (mass code a) names none either, and answers to "scoop".
  */
 export function predictedStarKeys(p: PredictedStarDTO): string[] {
+  if (p.noScoop) return [];
   switch (p.stage) {
     case "giant":
       return ["SG"];
@@ -107,8 +124,8 @@ const STAR_RANK = new Map(STAR_CLASSES.map((c, i) => [c.key, i]));
 /**
  * The Main star column's sort: classes in spectral order (O, B, A … Y, then T Tauri, Herbig, Wolf-Rayet, carbon,
  * white dwarfs, neutron stars, black holes, giants), a recorded star by its subclass, a predicted one ("≈") after the
- * recorded ones of its class, likely ones last. A small star in another's place sorts with the M dwarfs. Null: nothing
- * recorded or predicted.
+ * recorded ones of its class, likely ones last. A small star in another's place sorts with the M dwarfs, a "not
+ * scoopable" mark (a brown dwarf most often) with the T dwarfs. Null: nothing recorded or predicted.
  */
 export function mainStarSortKey(r: BoxelTableRowDTO): number | null {
   if (r.mainStar) {
@@ -119,7 +136,8 @@ export function mainStarSortKey(r: BoxelTableRowDTO): number | null {
   }
   const p = r.predictedStar;
   if (!p) return null;
-  const i = STAR_RANK.get(p.stage === "small" ? "M" : (predictedStarKeys(p)[0] ?? "")) ?? STAR_CLASSES.length;
+  const key = p.noScoop ? "T" : p.stage === "small" ? "M" : (predictedStarKeys(p)[0] ?? "");
+  const i = STAR_RANK.get(key) ?? STAR_CLASSES.length;
   return i * 100 + 50 + (p.likely ? 10 : 0);
 }
 
