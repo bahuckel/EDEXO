@@ -115,6 +115,11 @@ export interface NeutronHop {
   fsdHealth: number | null;
   /** The neutron star's system address (id64), when the index gives it: its values from Spansh (plan 1.3.3 R-3). */
   address?: number;
+  /**
+   * A predicted neutron star nobody has logged (server/predictedNeutrons.ts): how likely it is one, 0-1. The flown
+   * route checks it against the game's star class when he targets it, and plans again without it when it is not.
+   */
+  chance?: number;
 }
 
 export interface NeutronRoute {
@@ -134,6 +139,15 @@ export interface NeutronRoute {
 }
 
 const NEIGHBOURS = 32;
+/** Places kept for stars the ship can refuel at, with predicted neutron stars about (searchLeg `reserveFuel`). */
+const FUEL_SLOTS = NEIGHBOURS / 4;
+/** A neutron star whose own system has a scoopable star near enough to refuel there. */
+const refuels = (n: NeutronStar) => n.scoopLs != null && n.scoopLs <= MAX_SCOOP_LS;
+/** Candidates once each (one star can be in two of the lists). */
+const unique = <T extends { n: NeutronStar }>(list: T[]): T[] => {
+  const seen = new Set<number>();
+  return list.filter((c) => !seen.has(c.n.i) && seen.add(c.n.i));
+};
 /**
  * Weighted A*: a route a few jumps from the best, found in milliseconds instead of minutes. Measured 2026-10-13: 1.6
  * ran out of its 60,000 expansions in sparse space (a supercharge gains far less than 4R there), 5 fell back to the
@@ -510,6 +524,13 @@ async function searchLeg(
     true count, so weight 1 finds the fewest, and a state whose g plus this reaches the bound cannot beat it.
   */
   const least = (p: Pt) => dist(p, to) / (boost * maxR);
+  /*
+    With predicted neutron stars in the index (server/predictedNeutrons.ts, `predicted`), the best 32 by gain fill
+    with them, and none is a refuel stop (their scoopable stars are not known): a part tank then found no fuel-safe
+    neutron way and went by the plain plot (a 60 ly ×4 ship with half a tank, 269 jumps against 137 without them).
+    So some places stay for the stars the ship can scoop at. Plans without predicted stars pick as before.
+  */
+  const reserveFuel = ((index as { predicted?: number }).predicted ?? 0) > 0;
   // The first passes go by the full tank's reach, as before the range followed the fuel (greedier: they must finish
   // across sparse space); the refining ones by the bound above.
   const h = bound === Infinity ? (p: Pt) => (weight * dist(p, to)) / (boost * Math.max(1, ship.rangeLy)) : (p: Pt) => weight * least(p);
@@ -583,21 +604,27 @@ async function searchLeg(
       const min = r * 0.5;
       const inHop = new TopByGain<Cand>(NEIGHBOURS);
       const out = new TopByGain<Cand>(NEIGHBOURS);
+      const fuelStops = new TopByGain<Cand>(reserveFuel ? FUEL_SLOTS : 0);
       for (const radius of [reach, reach * 2, reach * 4, Math.max(reach * 4, 1500)]) {
         inHop.clear();
         out.clear();
+        fuelStops.clear();
         index.eachToward(
           u.pos,
           radius,
           to,
           (n, gain, d) => {
-            if (gain > min && n.i !== u.star?.i) (d <= hop ? inHop : out).add({ n, gain, d });
+            if (gain <= min || n.i === u.star?.i) return;
+            const c = { n, gain, d };
+            (d <= hop ? inHop : out).add(c);
+            if (reserveFuel && d <= hop && refuels(n)) fuelStops.add(c);
           },
-          (near) => Math.max(min, near <= hop ? Math.min(inHop.floor(), out.floor()) : out.floor()),
+          (near) =>
+            Math.max(min, near <= hop ? Math.min(inHop.floor(), out.floor(), reserveFuel ? fuelStops.floor() : Infinity) : out.floor()),
         );
         if (inHop.count + out.count >= 8) break;
       }
-      return pick([...inHop.items, ...out.items].sort((a, b) => b.gain - a.gain), r, hop);
+      return pick(unique([...inHop.items, ...out.items, ...fuelStops.items]).sort((a, b) => b.gain - a.gain), r, hop);
     }
     let all: Cand[] = [];
     for (const radius of [reach, reach * 2, reach * 4, Math.max(reach * 4, 1500)]) {
@@ -623,20 +650,26 @@ async function searchLeg(
       const sure = (isNeutron ? boost : 1) * minR;
       const best = new TopByGain<Cand>(NEIGHBOURS * 1.5);
       const inReach = new TopByGain<Cand>(NEIGHBOURS);
+      const fuelStops = new TopByGain<Cand>(reserveFuel ? FUEL_SLOTS : 0);
       for (const radius of [most, most * 2, most * 4, Math.max(most * 4, 1500)]) {
         best.clear();
         inReach.clear();
+        fuelStops.clear();
         const visit = (n: NeutronStar, gain: number, d: number) => {
           if (n.i === u.star?.i) return;
           const near = d <= sure;
-          if (!best.takes(gain) && !(near && inReach.takes(gain))) return;
+          const fuelStop = reserveFuel && near && refuels(n) && fuelStops.takes(gain);
+          if (!best.takes(gain) && !(near && inReach.takes(gain)) && !fuelStop) return;
           const c = { n, gain, d };
           best.add(c);
           if (near) inReach.add(c);
+          if (fuelStop) fuelStops.add(c);
         };
         if (index.eachToward)
           index.eachToward(u.pos, radius, to, visit, (near) =>
-            near <= sure ? Math.min(best.floor(), inReach.floor()) : best.floor(),
+            near <= sure
+              ? Math.min(best.floor(), inReach.floor(), reserveFuel ? fuelStops.floor() : Infinity)
+              : best.floor(),
           );
         else
           for (const n of index.within(u.pos, radius)) {
@@ -647,7 +680,7 @@ async function searchLeg(
         if (best.items.filter((c) => c.gain > minR * 0.5).length >= 8) break;
       }
       const seen = new Set<number>();
-      const merged = [...best.items, ...inReach.items].filter((c) => !seen.has(c.n.i) && seen.add(c.n.i));
+      const merged = [...best.items, ...inReach.items, ...fuelStops.items].filter((c) => !seen.has(c.n.i) && seen.add(c.n.i));
       merged.sort((a, b) => b.gain - a.gain);
       // Kept compact for the whole leg (tens of thousands of stars on a long one): the stars and two number arrays.
       all = {
@@ -675,6 +708,15 @@ async function searchLeg(
         if (near.length < NEIGHBOURS) near.push(c);
       } else if (far.length < NEIGHBOURS) far.push(c);
       if (near.length >= NEIGHBOURS && far.length >= NEIGHBOURS / 4) break;
+    }
+    // With predicted neutron stars about (none of them a refuel stop), the ones the ship can scoop at stay in.
+    if (reserveFuel) {
+      let kept = 0;
+      for (const c of all)
+        if (kept < FUEL_SLOTS && c.d <= hop && c.gain > r * 0.5 && refuels(c.n) && !near.includes(c)) {
+          near.push(c);
+          kept++;
+        }
     }
     return {
       cands: [...near, ...far.slice(0, Math.max(NEIGHBOURS / 4, NEIGHBOURS - near.length))],
@@ -746,6 +788,14 @@ async function searchLeg(
     // The range with the fuel aboard here: the hop's first jump, the longest of them (the conservative count).
     const r = rangeWith(u.fuel);
     const reach = superchargeReach(r, boost);
+    /*
+      A predicted neutron star (server/predictedNeutrons.ts) supercharges only as often as it is one: a hop from it
+      costs what it would as a neutron star that often, and the plain jumps the rest of the time, so a surer star is
+      taken over a likelier miss.
+    */
+    const sure = u.star?.chance ?? 1;
+    const cost = (j: { jumps: number; boosted: number }, d: number) =>
+      sure < 1 && j.boosted ? sure * j.jumps + (1 - sure) * jumpsFrom(false, d, r, boost).jumps : j.jumps;
     // The end itself.
     /*
       Fuel for a hop: its supercharged jump comes out of the tank; normal jumps beyond what the tank holds are only
@@ -766,7 +816,7 @@ async function searchLeg(
     };
     const toEnd = jumpsFrom(isNeutron, left, r, boost);
     const endFuel = afterHop(toEnd, left, Math.max(keep, to.arriveWith ?? 0));
-    const endG = endFuel ? u.g + toEnd.jumps + (endFuel.onWay ? ON_WAY_COST : 0) : Infinity;
+    const endG = endFuel ? u.g + cost(toEnd, left) + (endFuel.onWay ? ON_WAY_COST : 0) : Infinity;
     if (endFuel && endG < bound - 1e-9) {
       const g = endG;
       open.push({
@@ -796,7 +846,7 @@ async function searchLeg(
       const key = `n${n.i}`;
       // Arrive as is (with fuel for at least one more jump), or scoop the system's own star and leave full.
       const base =
-        u.g + j.jumps + (arrive.onWay ? ON_WAY_COST : 0) + (j.boosted && j.jumps > 1 ? pastReach : 0);
+        u.g + cost(j, d) + (arrive.onWay ? ON_WAY_COST : 0) + (j.boosted && j.jumps > 1 ? pastReach : 0);
       const options: { fuel: number; g: number; refuel: boolean; half?: boolean }[] = [];
       if (arrive.fuel >= perU - 1e-9) options.push({ fuel: arrive.fuel, g: base, refuel: false });
       if (n.scoopLs != null && n.scoopLs <= MAX_SCOOP_LS && arrive.fuel < tank) {
@@ -968,6 +1018,7 @@ export async function planNeutronRoute(
         rangeLy: Math.round(fuelModel.rangeWith(leaving) * 10) / 10,
         fsdHealth: health,
         ...(isEnd ? (to.address ? { address: to.address } : {}) : index.addressOf ? { address: index.addressOf(n.star!.i) } : {}),
+        ...(!isEnd && n.star?.chance != null ? { chance: Math.round(n.star.chance * 1000) / 1000 } : {}),
       });
       prevPos = n.pos;
       leaving = n.fuel;

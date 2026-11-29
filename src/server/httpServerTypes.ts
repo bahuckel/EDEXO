@@ -232,6 +232,8 @@ export interface HttpServerOptions {
   shipHere?: () => Here;
   /** The route being flown was stopped: what it put on the HUD goes too. */
   onNeutronStopped?: () => void;
+  /** "Wrong" on a predicted neutron stop ahead (server/neutronPredictedCheck.ts): logged, left out, planned again. */
+  onNeutronFlagWrong?: (address: number) => boolean;
   /** Green gas giants the commander confirmed that edGGG does not list, for the galaxy map's layer. */
   ownGreenGiants?: () => readonly OwnGreenGiant[];
   /** Where a system is, from the journals' StarPos, for a new bookmark. */

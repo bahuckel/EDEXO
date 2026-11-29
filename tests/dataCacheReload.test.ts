@@ -255,6 +255,7 @@ describe("Refresh exomastery's list", () => {
     clearCollectionFocusCache: "the commander's collection config",
     clearFirstDiscoveryBacklogCache: "the commander's journal backlog (test seam)",
     clearGalaxyCatalogueCache: "galaxy value search over the downloaded index",
+    clearPredictedCache: "predicted neutron stars from the boxel facts download (cleared with it, galaxy idle release)",
     clearSharedExomasteryCache: "cleared first by reloadExomastery (edexoBootstrap.ts)",
     clearStatisticsCache: "the commander's journal statistics",
     clearVisitedImportCache: "the commander's visited-stars import",

@@ -14,6 +14,7 @@ import type { NeutronIndex } from "./neutronIndex.js";
 import { loadNeutronIndex } from "./neutronIndex.js";
 import { parseLiveHops, type Here, type LiveHop, type NeutronLive } from "./neutronLive.js";
 import { applyJumponium, planNeutronRoute } from "./neutronRoute.js";
+import { plannerIndex } from "./predictedNeutrons.js";
 import { lawFor, neutronShip } from "./neutronShip.js";
 import { recipeFor } from "../shared/jumponium.js";
 
@@ -36,10 +37,13 @@ export function createNeutronReplanner(deps: {
   /** Tests stub the index and the planner; the app uses the real ones. */
   loadIndex?: () => Pick<NeutronIndex, "within" | "nameOf"> | null;
   planRoute?: typeof planNeutronRoute;
+  /** The known and predicted neutron stars a plan goes by (server/predictedNeutrons.ts); tests stub it. */
+  plannerIndexFor?: typeof plannerIndex;
 }): NeutronReplanner {
   const { store, neutronLive, push, shipHere } = deps;
   const loadIndex = deps.loadIndex ?? loadNeutronIndex;
   const planRoute = deps.planRoute ?? planNeutronRoute;
+  const indexFor = deps.plannerIndexFor ?? plannerIndex;
   /*
     One re-plot at a time, whatever the route does meanwhile (review 1.2.16): Stop cleared the route's own flag while
     a search still ran, so a second one could start; and one that finished after a new route was started replaced
@@ -57,9 +61,10 @@ export function createNeutronReplanner(deps: {
     try {
       index = loadIndex();
     } catch {
-      return;
+      index = null;
     }
-    if (!index) return;
+    // Planned with predicted neutron stars: the facts table alone will do (predictedNeutrons.ts).
+    if (!index && !left.predicted) return;
     // Nothing above awaits, so a second call cannot slip in between the check and this.
     busy = true;
     try {
@@ -70,9 +75,18 @@ export function createNeutronReplanner(deps: {
         opts.fuelT != null && s.fuelPerJumpT ? Math.floor(opts.fuelT / s.fuelPerJumpT + 1e-9) : s.jumpsNow;
       neutronLive.setReplanning(true, opts.why ?? null);
       push();
+      const waypoints = [{ name: here.name ?? "Your ship", ...here.pos }, ...left.targets];
+      // The predicted ones along the way, less the systems this route found not to be neutron stars.
+      const idx = await indexFor(index, waypoints, {
+        rangeLy: left.rangeLy ?? s.rangeLy ?? 50,
+        boost: left.boost ?? s.boostFactor ?? 4,
+        predicted: left.predicted ?? null,
+        notNeutron: neutronLive.notNeutron(),
+      });
+      if (!idx) return;
       const route = await planRoute(
-        index,
-        [{ name: here.name ?? "Your ship", ...here.pos }, ...left.targets],
+        idx.index,
+        waypoints,
         {
           // The range the route was planned with (he may have typed one for another ship), else the journals'.
           rangeLy: left.rangeLy ?? s.rangeLy,

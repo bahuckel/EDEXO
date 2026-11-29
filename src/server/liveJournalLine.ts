@@ -12,6 +12,7 @@ import type { AchievementWatch } from "./achievementNotices.js";
 import type { NeutronLive, Here } from "./neutronLive.js";
 import type { NeutronReplanner } from "./neutronReplan.js";
 import type { NeutronFuelWatch } from "./neutronFuelWatch.js";
+import { onPredictedStarLine } from "./neutronPredictedCheck.js";
 import type { BoxelRun } from "./boxelRun.js";
 import type { SavedBoxelsService } from "./savedBoxels.js";
 import type { SessionLog } from "./sessionLog.js";
@@ -100,6 +101,8 @@ export function createLiveJournalLine(d: LiveJournalLineDeps): (line: JournalLin
         // A run can end on a jump (its last system flown): the HUD line says so.
         if (store.boxelCopied) store.boxelCopied.run = d.savedBoxels.runId() != null;
       }
+      // A predicted neutron stop's star class, as the game names it on targeting or at the countdown.
+      onPredictedStarLine(line, { neutronLive, replanner: d.neutronReplanner });
       d.neutronFuelWatch.onLine(line);
       const footFix = journalLineFix(store, side.status);
       ingestExoOrganicJournalLine(store, ownLine, footFix, d.projectRoot, getCachedSpeciesDatabase());

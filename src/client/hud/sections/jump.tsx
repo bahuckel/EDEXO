@@ -236,6 +236,15 @@ function NeutronLive({ d }: { d: HudSnapshot }) {
       </div>
     );
   const todo: ReactNode[] = [];
+  // A predicted neutron stop the game showed is not one (owner, 2026-11-29): said until the next jump.
+  if (n.notNeutron)
+    todo.push(
+      <span key="notneutron" className="jump__neutron-do jump__neutron-do--warn">
+        {n.notNeutron.name}{" "}
+        {n.notNeutron.starClass ? "is not a neutron star (class " + n.notNeutron.starClass + ")" : "flagged as not a neutron star"}
+        : re-plotted without it
+      </span>,
+    );
   // A re-plot found no fuel-safe neutron way from here (a refuel missed): the route stays until the tank is fuller.
   if (n.noFuelWay)
     todo.push(
@@ -279,6 +288,14 @@ function NeutronLive({ d }: { d: HudSnapshot }) {
       {n.next ? (
         <span className="jump__neutron-next">
           › {n.next}
+          {n.nextChance != null ? (
+            <span
+              className="jump__neutron-predicted"
+              title="A predicted neutron star nobody has logged. EDEXO checks it when you target it in the galaxy map, and plots again without it if it is not one."
+            >
+              {" · ≈ neutron " + Math.round(n.nextChance * 100) + " %"}
+            </span>
+          ) : null}
           {n.nextJumps > 1 ? " · " + n.nextJumps + " jumps" : ""}
           {n.scoopOnWay ? " · scoop on the way" : ""}
           {n.nextInject ? (

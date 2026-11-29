@@ -1,0 +1,112 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * Predicted neutron stars on screen (owner, 2026-11-29: "the % of how sure EDEXO is that its a neutron star … notify
+ * in HUD", "make them able to flag wrong predictions"): the hop table's mark and its "Wrong", the route banner and the
+ * HUD's Next jump card.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRoot, type Root } from "react-dom/client";
+import { act } from "react";
+import { NeutronHopTable, NeutronLiveStops, type LiveStop } from "../src/client/galaxy3d/NeutronHopTable";
+import { LiveRouteBanner } from "../src/client/galaxy3d/LiveRouteBanner";
+import { jump } from "../src/client/hud/sections/jump";
+import type { HudSnapshot } from "../src/client/hud/types";
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+const show = (el: React.ReactNode) => {
+  act(() => root.render(<>{el}</>));
+  return host.textContent ?? "";
+};
+
+const stop = (name: string, x: number, o: Partial<LiveStop> = {}): LiveStop =>
+  ({ name, x, y: 0, z: 0, kind: "neutron", jumps: 1, boosted: 1, refuel: false, ...o }) as LiveStop;
+const HOPS: LiveStop[] = [
+  stop("Sol", 0, { kind: "start", jumps: 0, boosted: 0 }),
+  stop("Pred AB-C d1-5", 200, { address: 1001, chance: 0.72 }),
+  stop("PSR B", 440, { address: 1002 }),
+  stop("Pred CD-E d2-9", 640, { address: 1003, chance: 0.99 }),
+  stop("Colonia", 900, { kind: "waypoint" }),
+];
+
+describe("the hop table", () => {
+  it("marks a predicted neutron star with how sure EDEXO is, and says what happens to it", () => {
+    const text = show(<NeutronHopTable hops={HOPS} onFocus={() => undefined} />);
+    expect(text).toMatch(/Pred AB-C d1-5\s+≈ neutron 72 %/);
+    expect(text).toMatch(/Pred CD-E d2-9\s+≈ neutron 99 %/);
+    expect(text).not.toMatch(/PSR B\s+≈/);
+    expect(host.querySelector(".g3d-neutron-predicted")!.getAttribute("title")).toContain(
+      "checks it as you target it in the galaxy map and plots again without it if it is not one",
+    );
+    // Not flown: nothing to flag.
+    expect(text).not.toContain("Wrong");
+  });
+
+  it("offers Wrong on the predicted stops ahead of the route being flown", () => {
+    const onFlag = vi.fn();
+    show(<NeutronLiveStops hops={HOPS} at={1} onFocus={() => undefined} onFlag={onFlag} />);
+    const wrong = [...host.querySelectorAll("button.g3d-neutron-flag")];
+    // The stop reached (1) is behind; only the predicted one ahead (3) has it.
+    expect(wrong).toHaveLength(1);
+    act(() => (wrong[0] as HTMLButtonElement).click());
+    expect(onFlag).toHaveBeenCalledWith(expect.objectContaining({ name: "Pred CD-E d2-9", address: 1003 }));
+  });
+});
+
+describe("the route banner and the HUD", () => {
+  const view = {
+    at: 0,
+    total: 4,
+    next: "Pred AB-C d1-5",
+    destination: "Colonia",
+    replanning: false,
+    nextChance: 0.72,
+  };
+
+  it("says the next stop is a predicted one, and when the game showed one is not", () => {
+    expect(show(<LiveRouteBanner view={view} onStop={() => undefined} />)).toContain(
+      "next Pred AB-C d1-5 (a predicted neutron star, 72 % sure: checked when you target it)",
+    );
+    const text = show(<LiveRouteBanner view={{ ...view, notNeutron: { name: "Pred X d1-3", starClass: "K" } }} onStop={() => undefined} />);
+    expect(text).toContain("Pred X d1-3 is not a neutron star (class K): the route is plotted again without it.");
+    expect(show(<LiveRouteBanner view={{ ...view, notNeutron: { name: "Pred X d1-3", starClass: null } }} onStop={() => undefined} />)).toContain(
+      "Pred X d1-3 was flagged as not a neutron star",
+    );
+  });
+
+  it("puts both on the Next jump card", () => {
+    const neutronLive = {
+      at: 1,
+      total: 4,
+      next: "Pred AB-C d1-5",
+      nextChance: 0.72,
+      notNeutron: { name: "Pred X d1-3", starClass: "K" },
+      nextJumps: 1,
+      nextBoosted: true,
+      onStop: true,
+      refuelHere: false,
+      refuelHalf: false,
+      scoopLs: null,
+      superchargeHere: false,
+      scoopOnWay: false,
+      nextInject: null,
+      replanning: false,
+      done: false,
+      destination: "Colonia",
+    };
+    const text = show(jump.render({ neutronLive } as unknown as HudSnapshot));
+    expect(text).toContain("Pred X d1-3 is not a neutron star (class K): re-plotted without it");
+    expect(text).toContain("› Pred AB-C d1-5 · ≈ neutron 72 %");
+  });
+});

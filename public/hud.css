@@ -1097,6 +1097,13 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
 .jump__neutron-next {
   color: var(--bio);
 }
+/* A predicted neutron stop the game showed is not one, and the chance of the next predicted one (2026-11-29). */
+.jump__neutron-do--warn {
+  color: #ff9a52;
+}
+.jump__neutron-predicted {
+  opacity: 0.8;
+}
 /* lucide's lightning and flask in the line (owner, 2026-10-28: no emoji). */
 .jump__ico {
   width: 0.85rem;

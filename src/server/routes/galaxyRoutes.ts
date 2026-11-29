@@ -16,6 +16,7 @@ import { GALAXY_LAYER_KINDS } from "../../shared/galaxyLayers.js";
 import { clearBarrenTable } from "../boxelBarren.js";
 import { clearStationsIndex } from "../stationsIndex.js";
 import { clearNeutronIndex } from "../neutronIndex.js";
+import { clearBoxelFacts } from "../predictedNeutrons.js";
 import { clearJumponiumIndex } from "../jumponiumIndex.js";
 import { registerGalaxyDataRoutes } from "./galaxyDataRoutes.js";
 import { registerGalaxyIndexRoutes } from "./galaxyIndexRoutes.js";
@@ -77,6 +78,8 @@ export function registerGalaxyRoutes(
   registerGalaxyCache("boxel-barren", clearBarrenTable);
   registerGalaxyCache("stations", clearStationsIndex);
   registerGalaxyCache("neutrons", clearNeutronIndex);
+  // The boxel facts table for predicted neutron stars (predictedNeutrons.ts), and the stars worked out from it.
+  registerGalaxyCache("boxel-facts", clearBoxelFacts);
   registerGalaxyCache("jumponium", clearJumponiumIndex);
   registerGalaxyCache("system-traits", clearSystemTraits);
   // The galaxy body file (683 MB since version 2) was the one dataset never let go: a single "possible"

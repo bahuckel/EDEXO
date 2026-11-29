@@ -51,6 +51,11 @@ export interface NeutronStar {
   z: number;
   /** Distance from arrival of the system's own scoopable star (ls), or null when it has none. */
   scoopLs: number | null;
+  /**
+   * A predicted neutron star (server/predictedNeutrons.ts): how likely it is one, 0-1. Absent: a neutron star someone
+   * logged.
+   */
+  chance?: number;
 }
 
 /** Sub-cubes a side in a loaded sector cell (80 ly each). */

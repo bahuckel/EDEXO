@@ -23,6 +23,8 @@ import { sendJson, jsonOrNull } from "./http";
 const isBoost = (v: unknown): v is number | null => v === null || v === 4 || v === 6;
 /** The fuel reserve, in per cent of the tank (plan 1.3.4 S-7). */
 const isReservePct = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 50;
+/** The least chance a predicted neutron star needs, in per cent (owner, 2026-11-29: 80 % unless changed). */
+const isMinPct = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 50 && v <= 99;
 
 type Pt = { x: number; y: number; z: number };
 /** A stop: its place, and its address when the search gave one (its worth from Spansh, plan 1.3.3 R-3). */
@@ -58,6 +60,8 @@ interface Status {
   error: string | null;
   release: { neutrons: number; bytes: number } | null;
   ship: Ship | null;
+  /** The boxel facts table predicted neutron stars need (server/predictedNeutrons.ts). */
+  facts?: { present: boolean; boxels: number | null; downloading: { done: number; total: number | null } | null; error: string | null };
 }
 export interface NeutronHopDTO {
   name: string;
@@ -84,6 +88,8 @@ export interface NeutronHopDTO {
   rangeLy?: number;
   /** The neutron star's system address: its worth from Spansh (plan 1.3.3 R-3). */
   address?: number;
+  /** A predicted neutron star nobody has logged: how likely it is one, 0-1 (server/predictedNeutrons.ts). */
+  chance?: number;
 }
 interface RouteDTO {
   hops: NeutronHopDTO[];
@@ -96,6 +102,8 @@ interface RouteDTO {
   unsafeLegs: number[];
   /** Legs planned without the reserve: no way kept it (plan 1.3.4 S-7). */
   reserveDropped?: number[];
+  /** Asked with predicted neutron stars: whether the facts table is there, how many the way offered, from what chance. */
+  predicted?: { facts: boolean; candidates: number; minChance: number } | null;
   waypoints: Stop[];
   ms: number;
   /** "Use Jumponium" (owner, 2026-10-13: a toggle): what the injections do on this route and what they take. */
@@ -202,6 +210,9 @@ export function NeutronDrawer({
   const [useJump, setUseJump] = usePersistedState("galaxy.neutron.jumponium", false, isBool);
   const [halfTank, setHalfTank] = usePersistedState("galaxy.neutron.halfTank", false, isBool);
   const [reservePct, setReservePct] = usePersistedState("galaxy.neutron.reservePct", 0, isReservePct);
+  // Predicted neutron stars nobody has logged (owner, 2026-11-29: "a separate option for it and the %").
+  const [usePredicted, setUsePredicted] = usePersistedState("galaxy.neutron.predicted", false, isBool);
+  const [minPct, setMinPct] = usePersistedState("galaxy.neutron.predictedMinPct", 80, isMinPct);
   // The reserve as typed: a slider and a box (owner, 2026-11-01: "a slider with the percent field fillable as text").
   const [reserveText, setReserveText] = useState(String(reservePct));
   useEffect(() => setReserveText(String(reservePct)), [reservePct]);
@@ -466,6 +477,8 @@ export function NeutronDrawer({
         useJumponium: useJump,
         halfTank,
         reservePct,
+        predicted: usePredicted,
+        minChancePct: minPct,
       }, { signal: ac.signal });
       const j = (await r.json()) as RouteDTO & { error?: string };
       // A newer plan was asked for meanwhile (Use Jumponium flipped twice): this answer is stale (review 1.2.16).
@@ -487,15 +500,16 @@ export function NeutronDrawer({
     }
   };
   // Use Jumponium or half a tank flipped with a route on screen: plan it again with (or without) it.
-  const jumpSeen = useRef({ useJump, halfTank });
+  const jumpSeen = useRef({ useJump, halfTank, usePredicted });
   useEffect(() => {
-    if (jumpSeen.current.useJump === useJump && jumpSeen.current.halfTank === halfTank) return;
-    jumpSeen.current = { useJump, halfTank };
+    const was = jumpSeen.current;
+    if (was.useJump === useJump && was.halfTank === halfTank && was.usePredicted === usePredicted) return;
+    jumpSeen.current = { useJump, halfTank, usePredicted };
     if (route && waypoints.length >= 2) void plan();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the toggles replan
-  }, [useJump, halfTank]);
+  }, [useJump, halfTank, usePredicted]);
   // The reserve changed with a route on screen: planned again once the typing stops.
-  const reserveSeen = useRef(reservePct);
+  const reserveSeen = useRef({ reservePct, minPct });
   /*
     The latest render's plan, stops and route: the timer below fires 600 ms on, and the ones of the render that moved the
     reserve brought back a stop removed in between (review 2026-11-10 F6).
@@ -503,15 +517,19 @@ export function NeutronDrawer({
   const latest = useRef({ plan, route, waypoints });
   latest.current = { plan, route, waypoints };
   useEffect(() => {
-    if (reserveSeen.current === reservePct) return;
+    const was = reserveSeen.current;
+    if (was.reservePct === reservePct && was.minPct === minPct) return;
     const t = setTimeout(() => {
-      reserveSeen.current = reservePct;
+      reserveSeen.current = { reservePct, minPct };
       const now = latest.current;
+      // The least chance only matters with predicted neutron stars on.
+      if (was.reservePct === reservePct && !usePredicted) return;
       if (now.route && now.waypoints.length >= 2) void now.plan();
     }, 600);
     return () => clearTimeout(t);
-    // Only the reserve replans; the rest is read from `latest`.
-  }, [reservePct]);
+    // Only the reserve and the least chance replan; the rest is read from `latest`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- usePredicted read as it is when the timer fires
+  }, [reservePct, minPct]);
   /*
     Fly: from where the ship is now. A plan made somewhere else is made again from here first; the destinations go
     with it, so the server can plot again from wherever the ship goes off the route.
@@ -531,8 +549,16 @@ export function NeutronDrawer({
         useJumponium: r.jumponium?.on === true,
         halfTank,
         ...(reservePct ? { reserve: reservePct / 100 } : {}),
+        // A re-plot in flight keeps the predicted neutron stars, from the same chance.
+        ...(r.predicted ? { predicted: { minChance: r.predicted.minChance } } : {}),
       },
     }, true);
+  };
+  /** "Wrong" on a predicted neutron stop ahead: logged, left out, the route plotted again (server/neutronPredictedCheck.ts). */
+  const flagWrong = async (h: { address?: number }) => {
+    if (h.address == null) return;
+    await setFlying({ flagWrong: h.address });
+    readLive();
   };
 
   /*
@@ -551,6 +577,7 @@ export function NeutronDrawer({
     : 0;
 
   const download = () => void fetch("/api/neutron/download", { method: "POST" }).then(load);
+  const downloadFacts = () => void fetch("/api/neutron/download-facts", { method: "POST" }).then(load);
   const rel = status?.release;
 
   /*
@@ -563,7 +590,7 @@ export function NeutronDrawer({
   // Its stops ahead, unless the table below is that same plan (made here and flown, not re-plotted since).
   const liveStops =
     live?.active && live.view && live.hops && !(route && kept.routeFlown) ? (
-      <NeutronLiveStops hops={live.hops} at={live.view.at} onFocus={onFocus} fsdWarn={ship?.fsdWarn} />
+      <NeutronLiveStops hops={live.hops} at={live.view.at} onFocus={onFocus} fsdWarn={ship?.fsdWarn} onFlag={(h) => void flagWrong(h)} />
     ) : null;
 
   return (
@@ -783,6 +810,47 @@ export function NeutronDrawer({
                   : undefined
               }
             />
+            <MenuCheck
+              label="Predicted neutron stars"
+              hint="Also plan with neutron stars nobody has logged yet, worked out from the systems' addresses between your stops: each shows how sure EDEXO is. Flying the route, EDEXO checks each one as you target it in the galaxy map, says so on the HUD when it is not one, and plots again without it. From EDDN-scanned boxels they are right about 99 % of the time; from a boxel's height alone about 57-72 %."
+              on={usePredicted}
+              set={setUsePredicted}
+              disabled={busy}
+            />
+            {usePredicted && status?.facts && !status.facts.present ? (
+              <p className="g3d-panel__note">
+                Predicted neutron stars need the boxel facts table (a 40 MB download):{" "}
+                {status.facts.downloading ? (
+                  `downloading… ${Math.round(status.facts.downloading.done / 1e6)} MB`
+                ) : (
+                  <button type="button" className="g3d-linkbtn" onClick={downloadFacts}>
+                    download it
+                  </button>
+                )}
+                {status.facts.error ? ` (${status.facts.error})` : ""}
+              </p>
+            ) : null}
+            {usePredicted ? (
+              <MenuRow
+                label="At least"
+                hint="How sure EDEXO must be that a predicted star is a neutron star to plan with it (50-99 %). At 80 % and up only stars from EDDN-scanned boxels qualify; lower it to about 60 % for more of them, with more re-plots on the way."
+              >
+                <span className="g3d-reserve">
+                  <input
+                    type="range"
+                    className="g3d-row__range"
+                    min={50}
+                    max={99}
+                    step={1}
+                    value={minPct}
+                    onChange={(e) => setMinPct(Number(e.target.value))}
+                    aria-label="Least chance for a predicted neutron star"
+                  />
+                  <span className="g3d-reserve__num">{minPct}</span>
+                  <span aria-hidden="true">%</span>
+                </span>
+              </MenuRow>
+            ) : null}
             <button
               type="button"
               className="btn-top-toggle"
@@ -802,6 +870,18 @@ export function NeutronDrawer({
                 {route.refuels === 1 ? "" : "s"}
                 {reservePct ? ` · ${reservePct} % kept in the tank` : ""} · {route.ms} ms
               </p>
+              {route.predicted ? (
+                <p className="g3d-panel__note">
+                  {!route.predicted.facts
+                    ? "Predicted neutron stars need the boxel facts table, which is not downloaded yet: planned with the logged ones only."
+                    : (() => {
+                        const used = route.hops.filter((h) => h.chance != null).length;
+                        return used
+                          ? `${used} predicted neutron star${used === 1 ? "" : "s"} on the route (marked ≈, from ${Math.round(route.predicted.minChance * 100)} % sure; ${route.predicted.candidates.toLocaleString("en-US")} on the way): each is checked when you target it, and the route is plotted again without one that is not.`
+                          : `No predicted neutron star from ${Math.round(route.predicted.minChance * 100)} % sure helps on this route (${route.predicted.candidates.toLocaleString("en-US")} on the way).`;
+                      })()}
+                </p>
+              ) : null}
               {route.reserveDropped?.length ? (
                 <p className="g3d-panel__note g3d-panel__note--warn">
                   No way keeps {reservePct} % in the tank on leg {route.reserveDropped.join(", ")} (too little aboard, or no
@@ -889,6 +969,7 @@ export function NeutronDrawer({
                 fsdWarn={ship?.fsdWarn}
                 worth={(h) => (h.address != null ? routeValueLine(hopValues.get(h.address)) : null)}
                 reach={reachNote}
+                {...(flownNext != null ? { flag: { from: flownNext, onFlag: (h: NeutronHopDTO) => void flagWrong(h) } } : {})}
               />
             </div>
           ) : null}

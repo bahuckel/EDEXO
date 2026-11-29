@@ -21,6 +21,8 @@ export type LiveStop = NeutronMark & {
   /** A plan's: the light years from the hop before (else worked out from the positions). */
   distanceLy?: number;
   address?: number;
+  /** A predicted neutron star nobody has logged (server/predictedNeutrons.ts): how likely it is one, 0-1. */
+  chance?: number;
 };
 
 type Pt = { x: number; y: number; z: number };
@@ -35,6 +37,7 @@ export function NeutronHopTable<H extends LiveStop>({
   fsdWarn = 0.8,
   worth,
   reach,
+  flag,
 }: {
   hops: H[];
   /** The first hop listed: 0 for a whole plan, the one after the stop reached for the stops ahead. */
@@ -47,6 +50,11 @@ export function NeutronHopTable<H extends LiveStop>({
   worth?: (h: H) => ReactNode;
   /** More for a supercharged jump's title: how far the ship reaches there. */
   reach?: (h: H) => string;
+  /**
+   * The route is being flown: "Wrong" on its predicted stops from this hop on says one is not a neutron star (owner,
+   * 2026-11-29: "make them able to flag wrong predictions"). Absent: no button.
+   */
+  flag?: { from: number; onFlag: (h: H) => void };
 }) {
   const rows = hops.slice(from);
   const fuel = rows.some((h) => h.jumpsLeft != null);
@@ -80,6 +88,24 @@ export function NeutronHopTable<H extends LiveStop>({
                 </button>{" "}
                 <CopySystemButton system={h.name} />
                 {isNext ? <span className="dim"> · next</span> : null}
+                {h.chance != null ? (
+                  <span
+                    className="g3d-neutron-predicted"
+                    title={`A predicted neutron star nobody has logged: ${Math.round(h.chance * 100)} % sure. When you fly the route, EDEXO checks it as you target it in the galaxy map and plots again without it if it is not one.`}
+                  >
+                    {" "}≈ neutron {Math.round(h.chance * 100)} %
+                  </span>
+                ) : null}
+                {flag && h.chance != null && i >= flag.from && h.address != null ? (
+                  <button
+                    type="button"
+                    className="g3d-linkbtn g3d-neutron-flag"
+                    title="It is not a neutron star: noted for EDEXO's predictions, and the route is plotted again without it"
+                    onClick={() => flag.onFlag(h)}
+                  >
+                    {" "}Wrong
+                  </button>
+                ) : null}
                 {w ? <small className="g3d-neutron-worth">{w}</small> : null}
                 {h.refuel ? (
                   <span
@@ -147,7 +173,20 @@ export function NeutronHopTable<H extends LiveStop>({
 }
 
 /** The stops ahead on the route being flown, when it is not the plan in the drawer's table. */
-export function NeutronLiveStops({ hops, at, onFocus, fsdWarn }: { hops: LiveStop[]; at: number; onFocus: (p: Pt) => void; fsdWarn?: number }) {
+export function NeutronLiveStops({
+  hops,
+  at,
+  onFocus,
+  fsdWarn,
+  onFlag,
+}: {
+  hops: LiveStop[];
+  at: number;
+  onFocus: (p: Pt) => void;
+  fsdWarn?: number;
+  /** "Wrong" on a predicted neutron stop ahead. */
+  onFlag?: (h: LiveStop) => void;
+}) {
   const ahead = hops.length - 1 - at;
   if (ahead <= 0) return null;
   return (
@@ -155,7 +194,14 @@ export function NeutronLiveStops({ hops, at, onFocus, fsdWarn }: { hops: LiveSto
       <p className="g3d-panel__note">
         <strong>{ahead}</strong> stop{ahead === 1 ? "" : "s"} ahead of {hops.length - 1} on the route being flown
       </p>
-      <NeutronHopTable hops={hops} from={at + 1} next={at + 1} onFocus={onFocus} fsdWarn={fsdWarn} />
+      <NeutronHopTable
+        hops={hops}
+        from={at + 1}
+        next={at + 1}
+        onFocus={onFocus}
+        fsdWarn={fsdWarn}
+        {...(onFlag ? { flag: { from: at + 1, onFlag } } : {})}
+      />
     </div>
   );
 }

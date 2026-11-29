@@ -11,6 +11,7 @@ import { applyJumponium, optimiseOrder, planNeutronRoute } from "../neutronRoute
 import { jumponiumView, recipeFor } from "../../shared/jumponium.js";
 import { parseLiveHops, parseLivePlan } from "../neutronLive.js";
 import { localStopLookup, remoteStopLookup, withStopAddresses } from "../neutronStops.js";
+import { boxelFactsStatus, downloadBoxelFacts, loadBoxelFacts, plannerIndex, PREDICTED_MIN_CHANCE } from "../predictedNeutrons.js";
 import { tileIndexAsync } from "../galaxyTiles.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { errorText } from "../errorText.js";
@@ -40,12 +41,18 @@ export function registerNeutronRoutes(
 
   app.get("/api/neutron/status", async (_req, res) => {
     await probeNeutronsRelease();
-    res.json({ ...neutronsStatus(), ship: ship() });
+    res.json({ ...neutronsStatus(), ship: ship(), facts: boxelFactsStatus(ctx.root) });
   });
 
   app.post("/api/neutron/download", localOnly, (_req, res) => {
     void downloadNeutrons(() => opts.scheduleBroadcast?.());
     res.json({ ok: true, status: neutronsStatus() });
+  });
+
+  // The boxel facts table for predicted neutron stars (server/predictedNeutrons.ts), beside the neutron stars.
+  app.post("/api/neutron/download-facts", localOnly, (_req, res) => {
+    void downloadBoxelFacts(() => opts.scheduleBroadcast?.());
+    res.json({ ok: true, facts: boxelFactsStatus(ctx.root) });
   });
 
   /*
@@ -65,7 +72,7 @@ export function registerNeutronRoutes(
   app.get("/api/neutron/live", (_req, res) => res.json(liveState()));
   // The Neutron drawer follows the route being flown and the ship's range from these (R2: was every 4-5 s).
   ctx.watchTopic("neutron-live", liveState);
-  ctx.watchTopic("neutron-status", () => ({ ...neutronsStatus(), ship: ship() }));
+  ctx.watchTopic("neutron-status", () => ({ ...neutronsStatus(), ship: ship(), facts: boxelFactsStatus(ctx.root) }));
   app.post("/api/neutron/live", (req, res) => {
     const live = opts.neutronLive;
     if (!live) return void res.status(501).json({ error: "Not available in this build." });
@@ -73,6 +80,10 @@ export function registerNeutronRoutes(
     if (body.stop === true) {
       live.stop();
       opts.onNeutronStopped?.();
+    } else if (typeof body.flagWrong === "number") {
+      // "Wrong" on a predicted neutron stop ahead: logged, left out, the route planned again (neutronPredictedCheck.ts).
+      if (!opts.onNeutronFlagWrong?.(body.flagWrong))
+        return void res.status(404).json({ error: "No predicted neutron star with that address ahead on the route." });
     } else {
       const hops = parseLiveHops(body.hops);
       if (!hops) return void res.status(400).json({ error: "Not a route: plan one first." });
@@ -114,7 +125,13 @@ export function registerNeutronRoutes(
     } catch (e) {
       return void res.status(500).json({ error: errorText(e) });
     }
-    if (!index) return void res.status(404).json({ error: "No neutron star data yet: download it first." });
+    // Predicted neutron stars (owner, 2026-11-29): their own switch, from 80 % sure unless the drawer says otherwise.
+    const predicted =
+      body.predicted === true
+        ? { minChance: Math.min(99, Math.max(50, finite(body.minChancePct) ?? PREDICTED_MIN_CHANCE * 100)) / 100 }
+        : null;
+    if (!index && !(predicted && loadBoxelFacts(ctx.root)))
+      return void res.status(404).json({ error: "No neutron star data yet: download it first." });
     // Any system a stop (S-4): one with a name and a place only gets its address, for its worth in the drawer.
     const addressed = await withStopAddresses(waypoints, {
       local: localStopLookup(await tileIndexAsync(), opts.getJournalStore?.() ?? null, opts.getImportedSystems?.() ?? []),
@@ -131,7 +148,9 @@ export function registerNeutronRoutes(
       if (!res.writableFinished) gone.abort();
     });
     try {
-      const route = await planNeutronRoute(index, ordered, {
+      const planned = await plannerIndex(index, ordered, { rangeLy, boost, predicted, root: ctx.root, signal: gone.signal });
+      if (!planned) return void res.status(404).json({ error: "No neutron star data yet: download it first." });
+      const route = await planNeutronRoute(planned.index, ordered, {
         rangeLy,
         // How the range grows as the tank empties: this ship's, also for a range typed in (it scales it).
         rangeByFuel: s?.rangeByFuel ?? null,
@@ -171,6 +190,8 @@ export function registerNeutronRoutes(
         },
         waypoints: ordered,
         ship: { rangeLy, jumpsPerTank, jumpsNow },
+        // Asked for: whether the facts table is there, how many predicted stars the way offered, from what chance.
+        predicted: predicted ? { facts: planned.facts, candidates: planned.predicted, minChance: predicted.minChance } : null,
         ms: Date.now() - t0,
       });
     } catch (e) {

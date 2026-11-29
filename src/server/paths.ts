@@ -176,6 +176,14 @@ export function resolveBoxelStarMissLogPath(): string {
 }
 
 /**
+ * Predicted neutron stars of a flown route as the game showed them, or as he flagged them (neutronCheckLog.ts; owner,
+ * 2026-11-29: "make them able to flag wrong predictions … we will have an API where they can send the wrong data").
+ */
+export function resolveNeutronCheckLogPath(): string {
+  return join(dirname(resolveUserSettingsJsonPath()), "edexo-neutron-checks.jsonl");
+}
+
+/**
  * The learned on-foot catalog: every `ScanOrganic` analyse the commander has completed.
  *
  * Beside the outlier log, and it took a public release to notice it was not. It used to live at

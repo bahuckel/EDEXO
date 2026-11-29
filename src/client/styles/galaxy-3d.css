@@ -1680,6 +1680,15 @@
   color: #e48cff;
   cursor: help;
 }
+/* A predicted neutron star nobody has logged, and "Wrong" on one ahead of the route being flown (2026-11-29). */
+.g3d-neutron-predicted {
+  color: #8fd8ff;
+  cursor: help;
+}
+.g3d-neutron-flag {
+  font-size: 0.85em;
+  color: #ff9a52;
+}
 /* lucide's lightning, pump and flask in the text (owner, 2026-10-28: no emoji). */
 .g3d-neutron-ico {
   width: 1em;
