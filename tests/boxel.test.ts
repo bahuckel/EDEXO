@@ -425,6 +425,7 @@ describe("predicted stars in the Boxels table (star predictor step E, 2026-11-24
     const likely = { cls: "F", right: 0.94, alive: 0.8, likely: true };
     const scan = { starType: "F", stellarMass: 1.2, temperature: 6500 };
     const asked: [string, [number, unknown][]][] = [];
+    const knownAsked: [number, string][][] = [];
     const t = boxelTable({
       boxels: [{ id: "a", prefix: "Eol Prou AB-C d1-", end: 3, skipped: [], boxel: "AB-C d1", sector: "Eol Prou" } as never],
       index: null,
@@ -441,12 +442,39 @@ describe("predicted stars in the Boxels table (star predictor step E, 2026-11-24
       }),
       routed: [{ name: "Eol Prou AB-C d1-2", starClass: "N" }],
       arrival: (addr) => (addr === 11 ? scan : null),
-      stars: (b, scans) => {
+      stars: (b, scans, known) => {
         asked.push([b.prefix, [...scans]]);
+        knownAsked.push([...known]);
         return new Map([0, 1, 2, 3].map((n) => [n, likely]));
       },
     });
     expect(asked).toEqual([["Eol Prou AB-C d1-", [[0, scan]]]]);
+    // What a plotted route recorded of its main stars (owner 2026-11-30: star types).
+    expect(knownAsked).toEqual([[[2, "N"]]]);
+    // And a Spansh look-up: its main stars show the boxel's age window to mass codes f to h.
+    const lookedUp: [number, string][][] = [];
+    boxelTable({
+      boxels: [{ id: "a", prefix: "Eol Prou AB-C d1-", end: 5, skipped: [], boxel: "AB-C d1", sector: "Eol Prou" } as never],
+      index: null,
+      visited: [],
+      speciesName: (id) => id,
+      routed: [{ name: "Eol Prou AB-C d1-2", starClass: "N" }],
+      lookup: () =>
+        ({
+          fetchedAt: "2026-11-30T00:00:00Z",
+          complete: true,
+          systems: {
+            "2": { id64: 98, mainStar: "Neutron Star", otherStars: [], starClasses: ["N"], bodyCount: 1, notables: [], bodyTypes: [], species: [] },
+            "4": { id64: 99, mainStar: "Black Hole", otherStars: [], starClasses: ["H"], bodyCount: 1, notables: [], bodyTypes: [], species: [] },
+          },
+        }) as never,
+      stars: (_b, _scans, known) => {
+        lookedUp.push([...known]);
+        return null;
+      },
+    });
+    // The look-up's words win over the route's for the same system.
+    expect(lookedUp).toEqual([[[2, "Neutron Star"], [4, "Black Hole"]]]);
     expect(t.rows.map((r) => [r.n, r.mainStar, r.predictedStar ?? null, r.starClasses])).toEqual([
       [0, "F5 V", null, ["F"]],
       [1, "F5 V", null, ["F"]],

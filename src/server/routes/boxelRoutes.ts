@@ -239,12 +239,20 @@ export function registerBoxelRoutes(
       The star each stop's address predicts (server/boxelStars.ts), sharpened by his scans of the boxel's arrival
       stars; left out where a route he plotted, a target he set or a Spansh look-up already names the star.
     */
+    // Mass codes f to h: what a Spansh look-up or a plotted route recorded of the boxel's stars shows its age window.
+    const known = new Map<number, string>();
+    for (const s of sightings(store)) {
+      const n = s.starClass?.trim() ? boxelIndexOf(s.name, b.prefix) : null;
+      if (n != null) known.set(n, s.starClass.trim());
+    }
+    for (const [k, f] of Object.entries(lookups.get(b.prefix)?.systems ?? {})) if (f.mainStar) known.set(Number(k), f.mainStar);
     const stars = store
       ? boxelStarSet(
           b.prefix,
           r.end,
           hereOf(store),
           boxelArrivalScans(b.prefix, store.visitedSystems.entries(), (addr) => arrivalStarScan(store, addr)),
+          known,
         )?.stars
       : null;
     const named = new Set<number>();
@@ -352,7 +360,7 @@ export function registerBoxelRoutes(
         lookup: (prefix) => lookups.get(prefix),
         routed: sightings(store),
         arrival: store ? (addr) => arrivalStarScan(store, addr) : undefined,
-        stars: (b, scans) => boxelStarSet(b.prefix, b.end, hereOf(store), scans)?.stars ?? null,
+        stars: (b, scans, known) => boxelStarSet(b.prefix, b.end, hereOf(store), scans, known)?.stars ?? null,
         starCheck: (b, scans) => {
           const check = boxelStarCheck(b.prefix, b.end, hereOf(store), scans);
           if (check?.misses.length) logBoxelStarMisses(b.prefix, check.misses, scans);

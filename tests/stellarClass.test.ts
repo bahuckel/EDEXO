@@ -292,9 +292,12 @@ describe("a boxel's predicted stars for the table and the order", () => {
   it("predicts nothing where the boxel cannot be placed", () => {
     looked(null);
     expect(boxelStarSet(prefix, highest, null, new Map())).toBeNull();
-    // Mass code g is placed, but its stars have no rule.
+    // Mass code g has no class rule, only the odds of each type (shared/stellarTypes.ts), from its own dice.
     setBoxelSectorSource((s) => (s === "Wregoe" ? [39, 32, 18] : null));
-    expect(boxelStarSet("Wregoe AA-A g", 5, null, new Map())).toBeNull();
+    const g = boxelStarSet("Wregoe AA-A g", 5, null, new Map())!.stars.get(3)!;
+    expect(g).toMatchObject({ ageSeen: "none", likely: true });
+    expect(g.odds!.length).toBeGreaterThan(1);
+    expect(g.alive).toBeUndefined();
     expect(boxelStarSet("Wregoe AA-A c", 5, null, new Map())!.stars.get(3)).toMatchObject({ right: 0.964, alive: 0.99 });
     expect(boxelStarSet("Wregoe AA-A c", 5, null, new Map())!.stars.get(3)!.likely).toBeUndefined();
   });

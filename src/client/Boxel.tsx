@@ -29,8 +29,10 @@ import { LoadingNote, RefreshBar } from "./ui/Loading";
 import { useMediaQuery } from "./ui/Menu";
 import {
   BOXEL_FILTER_KINDS,
+  BOXEL_STAR_OPTIONS,
   boxelFilterSuggestions,
   boxelRowFilter,
+  nobodyLogged,
   NOTABLE_SHORT,
   type BoxelFilterKind,
 } from "./boxelFilter";
@@ -136,6 +138,7 @@ export function BoxelScreen({
   );
   const [filterQuery, setFilterQuery] = useState("");
   const [notFlownOnly, setNotFlownOnly] = usePersistedState("boxel.notFlownOnly", false, isBool);
+  const [unloggedOnly, setUnloggedOnly] = usePersistedState("boxel.unloggedOnly", false, isBool);
 
   const call = useCallback(async (init?: RequestInit, path = "/api/boxels") => {
     try {
@@ -462,8 +465,10 @@ export function BoxelScreen({
   }, [table, dScanName, dScanFound, dScanTotal]);
   const rows = useMemo(() => {
     const keep = boxelRowFilter(filterKind, filterQuery);
-    return allRows.filter((r) => keep(r) && (!notFlownOnly || (!r.flown && !r.skipped)));
-  }, [allRows, filterKind, filterQuery, notFlownOnly]);
+    return allRows.filter(
+      (r) => keep(r) && (!notFlownOnly || (!r.flown && !r.skipped)) && (!unloggedOnly || nobodyLogged(r)),
+    );
+  }, [allRows, filterKind, filterQuery, notFlownOnly, unloggedOnly]);
   const suggestions = useMemo(() => boxelFilterSuggestions(filterKind, allRows), [filterKind, allRows]);
   /** The summary's counts: flown, skipped, and known from elsewhere (the split for its tooltip). */
   const sources = useMemo(() => {
@@ -503,10 +508,10 @@ export function BoxelScreen({
         rowKey={(r) => `${r.boxelId}:${r.n}`}
         csvName="boxels"
         empty={emptyText}
-        resetKey={`${idsKey}|${filterKind}|${filterQuery}|${notFlownOnly}`}
+        resetKey={`${idsKey}|${filterKind}|${filterQuery}|${notFlownOnly}|${unloggedOnly}`}
       />
     ),
-    [rows, shownColumns, narrow, sort, emptyText, idsKey, filterKind, filterQuery, notFlownOnly],
+    [rows, shownColumns, narrow, sort, emptyText, idsKey, filterKind, filterQuery, notFlownOnly, unloggedOnly],
   );
   const kindDef = BOXEL_FILTER_KINDS.find((k) => k.value === filterKind)!;
 
@@ -900,18 +905,32 @@ export function BoxelScreen({
                   className="boxel-filter__kind"
                   value={filterKind}
                   options={BOXEL_FILTER_KINDS.map((k) => ({ value: k.value, label: k.label }))}
-                  onChange={(v) => setFilterKind(v)}
+                  onChange={(v) => {
+                    // A star type's key means nothing to the other searches, and their words nothing to the list.
+                    if ((v === "star") !== (filterKind === "star")) setFilterQuery("");
+                    setFilterKind(v);
+                  }}
                 />
-                <input
-                  type="search"
-                  className="my-exo-search-input boxel-filter__input"
-                  placeholder={`${kindDef.label}: ${kindDef.hint}`}
-                  aria-label={`Filter by ${kindDef.label.toLowerCase()}`}
-                  list={suggestions.length ? "boxel-filter-suggest" : undefined}
-                  value={filterQuery}
-                  onChange={(ev) => setFilterQuery(ev.target.value)}
-                />
-                {suggestions.length ? (
+                {filterKind === "star" ? (
+                  <Select
+                    ariaLabel="Star type"
+                    className="boxel-filter__input boxel-filter__star"
+                    value={BOXEL_STAR_OPTIONS.some((o) => o.value === filterQuery) ? filterQuery : ""}
+                    options={[...BOXEL_STAR_OPTIONS]}
+                    onChange={(v) => setFilterQuery(v)}
+                  />
+                ) : (
+                  <input
+                    type="search"
+                    className="my-exo-search-input boxel-filter__input"
+                    placeholder={`${kindDef.label}: ${kindDef.hint}`}
+                    aria-label={`Filter by ${kindDef.label.toLowerCase()}`}
+                    list={suggestions.length ? "boxel-filter-suggest" : undefined}
+                    value={filterQuery}
+                    onChange={(ev) => setFilterQuery(ev.target.value)}
+                  />
+                )}
+                {filterKind !== "star" && suggestions.length ? (
                   <datalist id="boxel-filter-suggest">
                     {suggestions.map((x) => (
                       <option key={x} value={x} />
@@ -925,6 +944,15 @@ export function BoxelScreen({
                   onClick={() => setNotFlownOnly(!notFlownOnly)}
                 >
                   Not flown yet
+                </button>
+                <button
+                  type="button"
+                  className={`disc-chip${unloggedOnly ? " disc-chip--on" : ""}`}
+                  aria-pressed={unloggedOnly}
+                  title="Systems nobody logged: not in your journals, the galaxy index, a Spansh look-up or a route you plotted — a first discovery, if the system is there. Look the boxel up on Spansh to be sure (a system it does not have reads “not on Spansh”)."
+                  onClick={() => setUnloggedOnly(!unloggedOnly)}
+                >
+                  Nobody logged
                 </button>
                 <span className="dim tiny">
                   {rows.length === allRows.length

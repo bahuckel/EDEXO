@@ -132,6 +132,78 @@ describe("the Main star column", () => {
     expect(doubt).toContain("Right for about 87 % of such answers. Born near the mass of an M dwarf: about one in eight is one");
   });
 
+  it("shows a mass code h star's odds: Wolf-Rayet with its subtype and share, the window, the gaps (owner 2026-11-30)", () => {
+    const title = () => host.querySelector("[title]")!.getAttribute("title")!;
+    const wolf = row({
+      predictedStar: {
+        cls: "B",
+        right: 0.608,
+        stage: "wolfRayet",
+        likely: true,
+        odds: [
+          { key: "W", share: 0.608 },
+          { key: "B", share: 0.199 },
+          { key: "O", share: 0.149 },
+          { key: "A", share: 0.02 },
+          { key: "TTS", share: 0.012 },
+        ],
+        sub: "WO",
+        gone: 0.13,
+        ageSeen: "none",
+      },
+    });
+    expect(show(wolf)).toBe("≈ Wolf-Rayet (WO)? 61 %");
+    expect(main.value(wolf)).toBe("≈ Wolf-Rayet (WO) 61 %, B 20 %, O 15 %, A 2 %, T Tauri star 1 %");
+    expect(title()).toContain("Likely from the system's address, not seen by anyone.");
+    expect(title()).toContain("What stars with its dice are, as measured: Wolf-Rayet (WO) 61 %, B 20 %, O 15 %, A 2 %, T Tauri star 1 %.");
+    expect(title()).toContain("A Wolf-Rayet star born this heavy is a WO most often.");
+    expect(title()).toContain("No known system of the boxel shows its age window");
+    expect(title()).toContain("About one in 8 such numbers is no system at all");
+    expect(predictedStarKeys(wolf.predictedStar!)).toEqual(["W", "B", "O"]);
+    // A black hole likeliest, but a Wolf-Rayet share worth naming next to it.
+    const hole = row({
+      predictedStar: {
+        cls: "B",
+        right: 0.595,
+        stage: "blackHole",
+        likely: true,
+        odds: [
+          { key: "H", share: 0.595 },
+          { key: "W", share: 0.239 },
+          { key: "B", share: 0.079 },
+        ],
+        sub: "WC",
+        ageSeen: "none",
+      },
+    });
+    expect(show(hole)).toBe("≈ black hole? 60 % · Wolf-Rayet (WC) 24 %");
+    // A dead boxel: sure, no share shown.
+    expect(show(row({ predictedStar: { cls: "B", right: 0.997, stage: "blackHole", odds: [{ key: "H", share: 0.997 }], ageSeen: "dead" } }))).toBe(
+      "≈ black hole",
+    );
+    expect(title()).toContain("holds a black hole or a neutron star, so its age window is an old one");
+  });
+
+  it("names a mass code d giant's likely type and an e Herbig star's own roll", () => {
+    const title = () => host.querySelector("[title]")!.getAttribute("title")!;
+    const carbon = row({
+      predictedStar: { cls: "F", right: 0.99, stage: "giant", aged: "base", odds: [{ key: "C", share: 0.756 }, { key: "SG", share: 0.234 }], sub: "CN" },
+    });
+    expect(show(carbon)).toBe("≈ carbon star (CN)? 76 %");
+    expect(title()).toContain("Which giant goes by its birth mass: carbon star (CN) 76 %, giant 23 % (carbon and S-type: CN, CJ, S, MS).");
+    const m = row({
+      predictedStar: { cls: "F", right: 0.99, stage: "giant", aged: "base", odds: [{ key: "SG", share: 0.555 }, { key: "C", share: 0.435 }], sub: "M giant" },
+    });
+    expect(show(m)).toBe("≈ M giant? 56 % · carbon / S-type 44 %");
+    const herbig = row({
+      predictedStar: { cls: "B", right: 0.83, stage: "herbig", aged: "dice", likely: true, odds: [{ key: "AeBe", share: 0.83 }, { key: "B", share: 0.14 }] },
+    });
+    expect(show(herbig)).toBe("≈ Herbig Ae/Be? 83 %");
+    expect(title()).toContain("a Herbig Ae/Be star, a young heavy star not yet on the main sequence (its own roll picks it)");
+    expect(title()).toContain("Its own roll picks it for a young star");
+    expect(title()).not.toContain("old enough");
+  });
+
   it("keeps a recorded star before a prediction, and says when Spansh has no record", () => {
     const known = row({ from: "index", mainStar: "K", predictedStar: { cls: "G", right: 0.964, alive: 0.99 } });
     expect(show(known)).toBe("K");
@@ -162,6 +234,20 @@ describe("the Main star column's sort", () => {
     expect(order).toEqual([7, 4, 3, 2, 5, 1, 8, 6, 9]);
     expect(key(rows[8]!)).toBeNull();
     expect(main.value(rows[5]!)).toBe("≈ neutron");
+  });
+
+  it("sorts predictions with odds by their likeliest type, the surer first (Wolf-Rayet after Herbig, before carbon)", () => {
+    const w = (n: number, share: number) =>
+      row({ n, predictedStar: { cls: "B", right: share, stage: "wolfRayet", likely: true, odds: [{ key: "W", share }] } });
+    const rows = [
+      w(1, 0.49),
+      row({ n: 2, predictedStar: { cls: "B", right: 0.83, stage: "herbig", likely: true, odds: [{ key: "AeBe", share: 0.83 }] } }),
+      w(3, 0.63),
+      row({ n: 4, mainStar: "WO", starClasses: ["W"] }),
+      row({ n: 5, predictedStar: { cls: "F", right: 0.99, stage: "giant", aged: "base", odds: [{ key: "C", share: 0.756 }], sub: "CN" } }),
+    ];
+    const at = (r: BoxelTableRowDTO) => Number(main.sortValue!(r) ?? 1e9);
+    expect([...rows].sort((a, b) => at(a) - at(b)).map((r) => r.n)).toEqual([2, 4, 3, 1, 5]);
   });
 
   it("sorts a not-scoopable mark with the T dwarfs, a likely one after the sure ones", () => {

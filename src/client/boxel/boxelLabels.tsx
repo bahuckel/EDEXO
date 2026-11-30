@@ -1,7 +1,7 @@
 /**
  * The Boxels screen's labels, page sizes and small helpers (moved out of Boxel.tsx, audit 2026-10-22).
  */
-import type { BoxelTableRowDTO, PredictedStarDTO } from "@shared/boxel";
+import { ODDS_FILTER_FROM, type BoxelTableRowDTO, type PredictedStarDTO } from "@shared/boxel";
 import { NOTABLE_KINDS, type NotableKind } from "@shared/notices";
 import { STAR_CLASSES } from "@shared/galaxyTraits";
 import { isStrArr } from "../usePersistedState";
@@ -35,7 +35,61 @@ const STAGE_TEXT = {
   neutron: ["neutron star", "N", "a neutron star"],
   collapsed: ["neutron star or black hole", "N / BH", "a neutron star, or a black hole (about one in nine)"],
   tTauri: ["T Tauri star", "TTS", "a T Tauri star, a young star not yet on the main sequence, in the place of the one the system was born with"],
+  herbig: ["Herbig Ae/Be", "AeBe", "a Herbig Ae/Be star, a young heavy star not yet on the main sequence (its own roll picks it)"],
+  wolfRayet: ["Wolf-Rayet", "WR", "a Wolf-Rayet star"],
+  blackHole: ["black hole", "BH", "a black hole"],
 } as const;
+
+/** A Star type filter key in the words of a prediction: long (the cell) and short (the order line). */
+const KEY_TEXT: Record<string, [string, string]> = {
+  W: ["Wolf-Rayet", "WR"],
+  AeBe: ["Herbig Ae/Be", "AeBe"],
+  C: ["carbon / S-type", "C/S"],
+  H: ["black hole", "BH"],
+  N: ["neutron star", "N"],
+  TTS: ["T Tauri star", "TTS"],
+  SG: ["giant", "giant"],
+  D: ["white dwarf", "WD"],
+};
+/** Types worth naming in the cell even when they are not the likeliest (owner 2026-11-30: the rare ones). */
+const RARE_KEYS = new Set(["W", "AeBe", "C"]);
+const keyText = (key: string, sub?: string): [string, string] => {
+  if (key === "W" && sub) return [`Wolf-Rayet (${sub})`, `WR ${sub}`];
+  if (key === "C" && sub && /^C/.test(sub)) return [`carbon star (${sub})`, sub];
+  if (key === "SG" && sub && /giant/.test(sub)) return [sub, sub];
+  return KEY_TEXT[key] ?? [key, key];
+};
+const pctText = (share: number) => `${Math.max(1, Math.round(share * 100))} %`;
+
+/** The odds a prediction stands on, in words: "Wolf-Rayet (WO) 61 %, B 20 %, O 15 %". */
+export function oddsText(p: PredictedStarDTO): string {
+  return (p.odds ?? []).map((o) => `${keyText(o.key, p.sub)[0]} ${pctText(o.share)}`).join(", ");
+}
+
+/**
+ * The cell and order-line words of a prediction with odds: the likeliest type, with "?" and its share while it is
+ * under 95 %, and a rare type (Wolf-Rayet, Herbig, carbon) that is not the likeliest but holds 5 % or more.
+ */
+function oddsCell(p: PredictedStarDTO): { text: string; short: string } {
+  const odds = p.odds!;
+  const top = odds[0]!;
+  const [long, short] = keyText(top.key, p.sub);
+  const unsure = top.share < 0.95;
+  const rare = odds.slice(1).find((o) => RARE_KEYS.has(o.key) && o.share >= 0.05);
+  const [rareLong, rareShort] = rare ? keyText(rare.key, p.sub) : ["", ""];
+  return {
+    text: `${long}${unsure ? `? ${pctText(top.share)}` : ""}${rare ? ` · ${rareLong} ${pctText(rare.share)}` : ""}`,
+    short: `${short}${unsure ? "?" : ""}${rare ? ` / ${rareShort}` : ""}`,
+  };
+}
+
+const AGE_SEEN_TEXT: Record<NonNullable<PredictedStarDTO["ageSeen"]>, string> = {
+  alive:
+    "The boxel's known systems on path A or old hold living stars, so its age window is a young one and this star should be alive too.",
+  dead: "A known system of the boxel on path A or old holds a black hole or a neutron star, so its age window is an old one: its heavy stars are dead.",
+  mixed: "The boxel's known systems on path A or old hold living and dead stars.",
+  none: "No known system of the boxel shows its age window, so these are the odds of every such system; a Spansh look-up of the boxel may sharpen them.",
+};
 
 /**
  * A star nobody has recorded, as its system's address predicts it (shared/stellarClass.ts; owner, 2026-11-24: "show
@@ -73,6 +127,26 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
         .join(" "),
     };
   }
+  // Odds with no age told (mass codes f to h, or a Herbig star whose age is not known): what stars like it are.
+  if (p.odds?.length && p.aged == null) {
+    const cell = oddsCell(p);
+    const wolf = p.odds.some((o) => o.key === "W");
+    return {
+      ...cell,
+      title: [
+        `${how} from the system's address, not seen by anyone.`,
+        `What stars with its dice are, as measured: ${oddsText(p)}.`,
+        wolf && p.sub ? `A Wolf-Rayet star born this heavy is a ${p.sub} most often.` : "",
+        wolf ? "What makes one a Wolf-Rayet and not the same star a little later (an O or B star) is on no roll found." : "",
+        p.ageSeen ? AGE_SEEN_TEXT[p.ageSeen] : "",
+        p.gone
+          ? `About one in ${Math.round(1 / p.gone)} such numbers is no system at all: the game lists it but leaves the system out.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    };
+  }
   if (p.stage) {
     const [text, short, what] = STAGE_TEXT[p.stage];
     // Replaced by small stars; in mass code e mostly by young T Tauri stars.
@@ -80,17 +154,23 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
     const tail =
       p.stage === "tTauri" ? "; in mass code e what takes their place is a young T Tauri star, most often" : "";
     const why =
-      p.aged === "kind"
+      p.stage === "herbig"
+        ? "Its own roll picks it for a young star, whatever age its dice give otherwise, and it is born heavy enough for a Herbig one"
+        : p.aged === "kind"
         ? `In this boxel stars this heavy are replaced${by}, as your scans here show${tail}`
         : p.aged === "near"
           ? `The boxels round this one replace stars this heavy${by}, as scans there show (other commanders' or yours), and such boxels come in regions${tail}`
           : p.aged === "place"
             ? `This close to Sol or to the galaxy's centre stars this heavy are replaced${by}${tail}`
             : `The system is old enough for it: ${age}`;
+    const types = p.odds?.length
+      ? p.stage === "giant"
+        ? ` Which giant goes by its birth mass: ${oddsText(p)} (carbon and S-type: CN, CJ, S, MS).`
+        : ` What stars like it are: ${oddsText(p)}.`
+      : "";
     return {
-      text: `${text}${mark}`,
-      short: `${short}${mark}`,
-      title: `${how} from the system's address, not seen by anyone: ${what}. ${why}. Right for about ${pct(p.right)} % of such answers.`,
+      ...(p.odds?.length ? oddsCell(p) : { text: `${text}${mark}`, short: `${short}${mark}` }),
+      title: `${how} from the system's address, not seen by anyone: ${what}. ${why}. Right for about ${pct(p.right)} % of such answers.${types}`,
     };
   }
   const alive = p.alive ?? 1;
@@ -117,22 +197,40 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
  */
 export function predictedStarKeys(p: PredictedStarDTO): string[] {
   if (p.noScoop) return [];
-  switch (p.stage) {
-    case "giant":
-      return ["SG"];
-    case "whiteDwarf":
-      return ["D"];
-    case "neutron":
-      return ["N"];
-    case "collapsed":
-      return ["N", "H"];
-    case "tTauri":
-      return ["TTS"];
-    case "small":
-      return [];
-    default:
-      return [p.cls];
-  }
+  const own = ((): string[] => {
+    switch (p.stage) {
+      case "giant":
+        return ["SG"];
+      case "whiteDwarf":
+        return ["D"];
+      case "neutron":
+        return ["N"];
+      case "collapsed":
+        return ["N", "H"];
+      case "tTauri":
+        return ["TTS"];
+      case "herbig":
+        return ["AeBe"];
+      case "wolfRayet":
+        return ["W"];
+      case "blackHole":
+        return ["H"];
+      case "small":
+        return [];
+      default:
+        return [p.cls];
+    }
+  })();
+  // And every type its odds give 5 % or more (owner 2026-11-30: "everything should be a filter for predictions").
+  const more = (p.odds ?? []).filter((o) => o.share >= ODDS_FILTER_FROM).map((o) => o.key);
+  return [...new Set([...own, ...more])];
+}
+
+/** The share a prediction gives a Star type filter key: its odds' share, else its own answer's. */
+export function predictedShareOf(p: PredictedStarDTO, key: string): number {
+  const o = p.odds?.find((x) => x.key === key);
+  if (o) return o.share;
+  return predictedStarKeys(p).includes(key) ? p.right : 0;
 }
 
 const STAR_RANK = new Map(STAR_CLASSES.map((c, i) => [c.key, i]));
@@ -152,9 +250,11 @@ export function mainStarSortKey(r: BoxelTableRowDTO): number | null {
   }
   const p = r.predictedStar;
   if (!p) return null;
-  const key = p.noScoop ? "T" : p.stage === "small" ? "M" : (predictedStarKeys(p)[0] ?? "");
+  // With odds, the likeliest type, the surer ones of it first.
+  const top = p.odds?.[0];
+  const key = p.noScoop ? "T" : p.stage === "small" ? "M" : top ? top.key : (predictedStarKeys(p)[0] ?? "");
   const i = STAR_RANK.get(key) ?? STAR_CLASSES.length;
-  return i * 100 + 50 + (p.likely ? 10 : 0);
+  return i * 100 + 50 + (top ? Math.round((1 - top.share) * 40) : p.likely ? 10 : 0);
 }
 
 /** A scanned star in the words of the check (shared/boxel.ts `BoxelStarCheckDTO.real`). */

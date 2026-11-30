@@ -112,6 +112,9 @@ export interface BoxelDTO {
  * for a young system of mass code d or e (its own dice) and, for the others, once his scans have shown the boxel's
  * age window; with it the star's stage is told, without it only how often such a star is still itself.
  */
+/** A prediction answers to every Star type filter key its {@link PredictedStarDTO.odds} give this share or more. */
+export const ODDS_FILTER_FROM = 0.05;
+
 export interface PredictedStarDTO {
   /**
    * L, M, K, G, F, A, B or O: the class while the star is itself. With {@link noScoop}: "L/T/Y", the classes it most
@@ -149,9 +152,33 @@ export interface PredictedStarDTO {
   /**
    * The age says the star is no longer itself: a small star in its place, a giant, a white dwarf, a neutron star,
    * or (mass code e) a neutron star or black hole. Or the boxel replaces such stars: by small ones, and in mass code
-   * e by young T Tauri stars ("tTauri").
+   * e by young T Tauri stars ("tTauri"). Or (owner 2026-11-30: every star type a prediction) a Herbig Ae/Be star
+   * (its own roll, mass codes e to h), a Wolf-Rayet star (mass code h) or a black hole (mass codes f to h), as the
+   * likeliest of {@link odds}.
    */
-  stage?: "small" | "giant" | "whiteDwarf" | "neutron" | "collapsed" | "tTauri";
+  stage?: "small" | "giant" | "whiteDwarf" | "neutron" | "collapsed" | "tTauri" | "herbig" | "wolfRayet" | "blackHole";
+  /**
+   * What the star may be, as measured for stars like it (docs/boxel-star-placement-23112026.md §3z): Star type
+   * filter keys (shared/galaxyTraits.ts STAR_CLASSES: "W", "AeBe", "C", "H", "O", "B", "SG" …) with their shares,
+   * likeliest first, none under 1 %. Absent where the class or stage above is the whole answer.
+   */
+  odds?: { key: string; share: number }[];
+  /**
+   * The likeliest subtype, in the game's words: a Wolf-Rayet's ("WO", "WC", "WN", "WNC") or a mass code d giant's
+   * ("CN", "M giant", "K giant").
+   */
+  sub?: string;
+  /**
+   * Mass code h, young path: the share of such system numbers the game leaves out (they are listed but are no
+   * system), about one in eight (§3v).
+   */
+  gone?: number;
+  /**
+   * Mass codes f to h: what the boxel's known systems on path A or old show of its age window, which {@link odds}
+   * stand on: their stars alive, dead (a black hole or neutron star among them), or both ("mixed"); "none": no such
+   * system known, so the odds are those of every such boxel. Absent for the other mass codes.
+   */
+  ageSeen?: "alive" | "dead" | "mixed" | "none";
   /**
    * The ages the system can have (from the windows its boxel can have) give more than one answer: the share that
    * give this one. Absent when they all do.

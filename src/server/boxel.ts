@@ -197,6 +197,8 @@ export function boxelTable(opts: {
   stars?: (
     b: SavedBoxelDTO,
     scans: ReadonlyMap<number, ArrivalStarScan>,
+    /** System number → its main star as the index, a Spansh look-up or a plotted route has it (mass codes f to h). */
+    known: ReadonlyMap<number, string>,
   ) => ReadonlyMap<number, PredictedStarDTO> | null;
   /** Those predictions checked against the same scans (server/boxelStars.ts `boxelStarCheck`); null: none to check. */
   starCheck?: (
@@ -240,6 +242,7 @@ export function boxelTable(opts: {
         if (n != null) known.set(n, i);
       }
     }
+    const looked = opts.lookup?.(b.prefix) ?? null;
     let predictedStars: ReadonlyMap<number, PredictedStarDTO> | null = null;
     if (opts.stars) {
       const scans = new Map<number, ArrivalStarScan>();
@@ -247,7 +250,15 @@ export function boxelTable(opts: {
         const scan = addr != null ? opts.arrival?.(addr) : null;
         if (scan) scans.set(n, scan);
       }
-      predictedStars = opts.stars(b, scans);
+      // What others recorded of the boxel's main stars: in mass codes f to h they show its age window.
+      const recorded = new Map<number, string>();
+      for (const [n, cls] of onRoute) if (cls.trim()) recorded.set(n, cls.trim());
+      for (const [n, ord] of known) {
+        const star = indexFacts(opts.traits ?? null, ord)?.mainStar;
+        if (star) recorded.set(n, star);
+      }
+      for (const [n, l] of Object.entries(looked?.systems ?? {})) if (l.mainStar) recorded.set(Number(n), l.mainStar);
+      predictedStars = opts.stars(b, scans, recorded);
       const check = scans.size ? opts.starCheck?.(b, scans) : null;
       if (check) starChecks.push({ boxelId: b.id, ...check });
     }
@@ -255,7 +266,6 @@ export function boxelTable(opts: {
     const oddsOf = opts.bioOdds?.(b) ?? null;
     const here = opts.here ?? null;
     const where = here ? (opts.positions?.(b) ?? null) : null;
-    const looked = opts.lookup?.(b.prefix) ?? null;
     const foundAny = !!looked && Object.keys(looked.systems).length > 0;
     if (looked)
       lookups.push({

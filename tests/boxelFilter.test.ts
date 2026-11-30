@@ -2,8 +2,9 @@
  * The Boxels screen's filter (src/client/boxelFilter.ts; owner, 2026-10-05).
  */
 import { describe, expect, it } from "vitest";
-import { boxelRowFilter } from "../src/client/boxelFilter.js";
+import { BOXEL_STAR_OPTIONS, boxelRowFilter, nobodyLogged } from "../src/client/boxelFilter.js";
 import type { BoxelTableRowDTO } from "../src/shared/boxel.js";
+import { STAR_CLASSES } from "../src/shared/galaxyTraits.js";
 
 const row = (extra: Partial<BoxelTableRowDTO>): BoxelTableRowDTO => ({
   boxelId: "a",
@@ -69,6 +70,56 @@ describe("the Boxels filter", () => {
     expect(boxelRowFilter("star", "M")(noScoop)).toBe(false);
     // A recorded main star wins: the prediction is not asked.
     expect(boxelRowFilter("star", "K")(row({ mainStar: "G2 V", starClasses: ["G"], predictedStar: { cls: "K", right: 0.97 } }))).toBe(false);
+  });
+
+  it("Star type list: a prediction answers to every type its odds give 5 % or more (owner 2026-11-30)", () => {
+    // A mass code h system of a boxel no known system shows the age of: a black hole likeliest, Wolf-Rayet 24 %.
+    const h = row({
+      flown: false,
+      from: null,
+      predictedStar: {
+        cls: "B",
+        right: 0.595,
+        stage: "blackHole",
+        likely: true,
+        odds: [
+          { key: "H", share: 0.595 },
+          { key: "W", share: 0.239 },
+          { key: "B", share: 0.079 },
+          { key: "O", share: 0.056 },
+          { key: "TTS", share: 0.01 },
+        ],
+        sub: "WO",
+        ageSeen: "none",
+      },
+    });
+    for (const key of ["W", "H", "B", "O"]) expect(boxelRowFilter("star", key)(h), key).toBe(true);
+    // Under 5 %, and types it has no share of, never.
+    for (const key of ["TTS", "AeBe", "C", "N"]) expect(boxelRowFilter("star", key)(h), key).toBe(false);
+    // The list's keys are what the select hands the filter.
+    expect(BOXEL_STAR_OPTIONS.map((o) => o.value)).toEqual(["", ...STAR_CLASSES.map((c) => c.key)]);
+    expect(boxelRowFilter("star", "")(h)).toBe(true);
+    // A carbon-likely giant answers to Carbon and to Giant; a Herbig star to Herbig Ae/Be.
+    const giant = row({
+      flown: false,
+      from: null,
+      predictedStar: { cls: "F", right: 0.99, stage: "giant", aged: "base", odds: [{ key: "C", share: 0.756 }, { key: "SG", share: 0.234 }], sub: "CN" },
+    });
+    expect(boxelRowFilter("star", "C")(giant)).toBe(true);
+    expect(boxelRowFilter("star", "SG")(giant)).toBe(true);
+    const herbig = row({ flown: false, from: null, predictedStar: { cls: "B", right: 0.83, stage: "herbig", likely: true } });
+    expect(boxelRowFilter("star", "AeBe")(herbig)).toBe(true);
+    expect(boxelRowFilter("star", "W")(herbig)).toBe(false);
+  });
+
+  it("Nobody logged: not flown, and nothing of it in the index, a look-up or a route", () => {
+    expect(nobodyLogged(row({ flown: false, from: null }))).toBe(true);
+    expect(nobodyLogged(row({ flown: false, from: null, gap: true }))).toBe(true);
+    expect(nobodyLogged(row({ flown: false, from: null, notOnSpansh: true }))).toBe(true);
+    expect(nobodyLogged(row({ flown: true, from: "journal" }))).toBe(false);
+    expect(nobodyLogged(row({ flown: false, from: "index" }))).toBe(false);
+    expect(nobodyLogged(row({ flown: false, from: "lookup" }))).toBe(false);
+    expect(nobodyLogged(row({ flown: false, from: null, onRoute: true }))).toBe(false);
   });
 
   it("Exobio species and System name: plain substrings, an empty query lets all through", () => {

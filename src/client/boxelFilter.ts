@@ -16,7 +16,7 @@ export type BoxelFilterKind = "system" | "body" | "star" | "species";
 export const BOXEL_FILTER_KINDS: readonly { value: BoxelFilterKind; label: string; hint: string }[] = [
   { value: "system", label: "System name", hint: "e.g. d1-12" },
   { value: "body", label: "Body type", hint: "e.g. Earth-like, Water world, Helium gas giant, green" },
-  { value: "star", label: "Star type", hint: "e.g. K, neutron, T Tauri, giant (≈ predicted ones too)" },
+  { value: "star", label: "Star type", hint: "pick a type (≈ predicted ones too)" },
   { value: "species", label: "Exobio species", hint: "e.g. Stratum, Tussock Ignis, Anemone" },
 ];
 
@@ -90,6 +90,22 @@ export function boxelRowFilter(kind: BoxelFilterKind, raw: string): (r: BoxelTab
     }
   }
 }
+
+/**
+ * The Star type filter as a list (owner, 2026-11-30: "Select star types ... everything should be a filter for
+ * predictions"): every type, matched against recorded stars and against what a prediction gives 5 % or more.
+ */
+export const BOXEL_STAR_OPTIONS: readonly { value: string; label: string }[] = [
+  { value: "", label: "Any star type" },
+  ...STAR_CLASSES.map((c) => ({ value: c.key, label: c.label })),
+];
+
+/**
+ * Nobody logged it (owner, 2026-11-30: "a chance to have a first discovery"): not flown, and nothing of it in the
+ * galaxy index, a Spansh look-up or a route he plotted. Without a look-up of the boxel the index alone may miss
+ * systems others found; with one, a system Spansh does not have is marked "not on Spansh".
+ */
+export const nobodyLogged = (r: BoxelTableRowDTO): boolean => !r.flown && r.from == null && !r.onRoute;
 
 /** Suggestions for the search box (a datalist): the names that kind of filter knows. */
 export function boxelFilterSuggestions(kind: BoxelFilterKind, rows: readonly BoxelTableRowDTO[]): string[] {

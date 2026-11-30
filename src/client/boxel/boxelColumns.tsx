@@ -8,7 +8,14 @@ import { CopySystemButton } from "../CopySystemButton";
 import { Tooltip } from "../ui/Tooltip";
 import type { Column } from "../ui/DataTable";
 import { NOTABLE_SHORT } from "../boxelFilter";
-import { fromIndex, mainStarSortKey, NOTABLE_LABEL, OTHER_STARS_SHOWN, predictedStarLabel } from "./boxelLabels";
+import {
+  fromIndex,
+  mainStarSortKey,
+  NOTABLE_LABEL,
+  oddsText,
+  OTHER_STARS_SHOWN,
+  predictedStarLabel,
+} from "./boxelLabels";
 import { Done } from "../ui/glyphs";
 import { fmtLyFull } from "@shared/format";
 
@@ -104,11 +111,12 @@ export function boxelColumns({
       key: "main",
       label: "Main star",
       title:
-        "Flown: the arrival star as you scanned it. Not flown: its class in the galaxy index (no luminosity). ≈: recorded nowhere, the class the system's address predicts (mass code a: no class, “not scoopable” where the address says so)",
+        "Flown: the arrival star as you scanned it. Not flown: its class in the galaxy index (no luminosity). ≈: recorded nowhere, the class the system's address predicts (mass code a: no class, “not scoopable” where the address says so; mass codes f to h: the likeliest type with its share — Wolf-Rayet, Herbig, black hole, O, B — and a rare one that is not the likeliest)",
+      // The CSV: a prediction with odds lists them ("≈ Wolf-Rayet (WO) 61 %, B 20 %, …").
       value: (r) =>
         r.mainStar ??
         (r.predictedStar
-          ? `≈ ${r.predictedStar.noScoop ? "not scoopable" : (r.predictedStar.stage ?? r.predictedStar.cls)}`
+          ? `≈ ${r.predictedStar.noScoop ? "not scoopable" : r.predictedStar.odds?.length ? oddsText(r.predictedStar) : (r.predictedStar.stage ?? r.predictedStar.cls)}`
           : null),
       sortValue: mainStarSortKey,
       render: (r) => {
