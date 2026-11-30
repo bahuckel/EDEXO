@@ -72,6 +72,76 @@ export const SCATTER_WITHIN_LY = 4_000;
 export const placementKnown = (code: MassCode): boolean => SCATTER_SHARE[code] != null;
 
 /**
+ * Between 4,000 and 22,000 ly from the centre the kind goes by the zone far more than by the crowding (2026-11-30,
+ * docs/perf/ggg-study-23112026/forge_kind_zone.py on forge_scatter.py's one sector in eight): mass code d boxels 4,000
+ * to 10,000 ly out are scatter for 71-97 %, where {@link SCATTER_SHARE} (one figure for the whole band) called them
+ * normal. Judged on the other half of the sectors, the kind is right for d 97.1 % (was 95.0), e 87.2 % (72.6), c 92.0 %
+ * (90.8); 4,000-7,000 ly d 90.6 % (9.4), c 96.7 % (3.3), b 89.7 % (10.3). Per mass code, one entry per zone below
+ * {@link KIND_ZONE_TO}: the share of scatter boxels by the highest listed number (buckets as SCATTER_SHARE's, 30
+ * boxels and more), and the zone's share over all of them. The set holds boxels up to number 300; the 1,000 bucket of
+ * d and e (and 511 from 10,000 ly) is from the boxels of the route exports (forge_kind_check.ts). A bucket not
+ * measured takes the zone's share where most of the zone is scatter, else the crowding figure.
+ */
+const KIND_ZONE_TO = [7000, 10000, 13000, 16000, 19000, NORMAL_FROM_LY] as const;
+type ZoneKind = { pooled: number; by: readonly (readonly [upTo: number, scatter: number])[] };
+const ZONE_SCATTER: Partial<Record<MassCode, readonly ZoneKind[]>> = {
+  b: [
+    { pooled: 0.89, by: [[63, 0.96], [127, 0.97]] },
+    { pooled: 0.31, by: [[15, 0.44], [31, 0.26], [63, 0.3], [127, 0.32], [255, 0.31]] },
+    { pooled: 0.16, by: [[15, 0.16], [31, 0.17], [63, 0.15], [127, 0.17], [255, 0.17]] },
+    { pooled: 0.17, by: [[15, 0.09], [31, 0.14], [63, 0.19], [127, 0.22], [255, 0.17]] },
+    { pooled: 0.08, by: [[15, 0.08], [31, 0.07], [63, 0.11], [127, 0.14]] },
+    { pooled: 0, by: [[15, 0], [31, 0], [63, 0]] },
+  ],
+  c: [
+    { pooled: 0.97, by: [[15, 0.82], [31, 0.95], [63, 0.97], [127, 0.98], [255, 1]] },
+    { pooled: 0.51, by: [[15, 0.75], [31, 0.79], [63, 0.53], [127, 0.48], [255, 0.5]] },
+    { pooled: 0.14, by: [[15, 0.1], [31, 0.08], [63, 0.08], [127, 0.12], [255, 0.19]] },
+    { pooled: 0.08, by: [[15, 0], [31, 0.02], [63, 0.04], [127, 0.1], [255, 0.2]] },
+    { pooled: 0.08, by: [[15, 0.05], [31, 0.06], [63, 0.06], [127, 0.08], [255, 0.31]] },
+    { pooled: 0, by: [[15, 0], [31, 0], [63, 0], [127, 0]] },
+  ],
+  d: [
+    { pooled: 0.92, by: [[31, 0.61], [63, 0.9], [127, 0.97], [255, 0.95], [1000, 0.84]] },
+    { pooled: 0.8, by: [[15, 0.89], [31, 0.82], [63, 0.83], [127, 0.82], [255, 0.71], [1000, 0.84]] },
+    { pooled: 0.09, by: [[15, 0.16], [31, 0.25], [63, 0.09], [127, 0.07], [255, 0.06], [511, 0.06], [1000, 0.37]] },
+    { pooled: 0.02, by: [[15, 0.01], [31, 0.01], [63, 0.02], [127, 0.02], [255, 0.03], [511, 0.06], [1000, 0.37]] },
+    { pooled: 0.02, by: [[15, 0.01], [31, 0.01], [63, 0.02], [127, 0.02], [255, 0.03], [511, 0.02], [1000, 0.68]] },
+    { pooled: 0, by: [[15, 0], [31, 0], [63, 0], [127, 0], [255, 0], [511, 0.02], [1000, 0.68]] },
+  ],
+  e: [
+    { pooled: 0.98, by: [[127, 0.99], [255, 0.98], [1000, 0.95]] },
+    { pooled: 0.75, by: [[63, 0.97], [127, 0.72], [255, 0.64], [1000, 0.95]] },
+    { pooled: 0.2, by: [[31, 0.35], [63, 0.22], [127, 0.17], [255, 0.17], [511, 0.11], [1000, 0.94]] },
+    { pooled: 0.1, by: [[15, 0.04], [31, 0.05], [63, 0.05], [127, 0.1], [255, 0.34], [511, 0.11], [1000, 0.94]] },
+    { pooled: 0.07, by: [[15, 0.02], [31, 0.02], [63, 0.05], [127, 0.13], [255, 0.24]] },
+    { pooled: 0.01, by: [[15, 0], [31, 0], [63, 0.01], [127, 0]] },
+  ],
+  f: [
+    { pooled: 1, by: [] },
+    { pooled: 0.8, by: [] },
+    { pooled: 0.51, by: [] },
+    { pooled: 0.3, by: [] },
+    { pooled: 0.12, by: [] },
+    { pooled: 0.06, by: [[15, 0]] },
+  ],
+};
+const KIND_BUCKETS = [15, 31, 63, 127, 255, 511, 1000] as const;
+
+/** The share of scatter boxels for this mass code and crowding at this distance from the centre; null: not measured. */
+function zoneScatter(code: MassCode, highest: number, fromCentre: number): number | null {
+  const zones = ZONE_SCATTER[code];
+  const z = KIND_ZONE_TO.findIndex((to) => fromCentre < to);
+  const bucket = KIND_BUCKETS.find((u) => highest <= u);
+  if (!zones || z < 0 || bucket == null) return null;
+  const zone = zones[z]!;
+  const hit = zone.by.find(([u]) => u === bucket);
+  if (hit) return hit[1];
+  if (bucket <= 255 || zone.pooled > 0.5) return zone.pooled;
+  return null;
+}
+
+/**
  * With no real position to read the kind from. `at`, a place in the boxel (light years): far from the galaxy's
  * centre the boxel is normal and close to it scatter, whatever its size. Between, or with no place given: the
  * likelier kind of a boxel this crowded, and the share of its systems that would then be exact. A wrong kind leaves
@@ -85,16 +155,19 @@ export function likelyBoxelKind(
   at?: Vec3,
 ): { kind: BoxelKind; exact: number } | null {
   if (!placementKnown(code) || !(highest >= 0)) return null;
+  let zoned: number | null = null;
   if (at) {
     const fromCentre = Math.hypot(at[0] - CENTRE_X, at[2] - CENTRE_Z);
     if (fromCentre >= NORMAL_FROM_LY) return { kind: "normal", exact: PLACEMENT_EXACT_KNOWN_KIND };
     // g places every system anywhere: its two kinds are one.
     if (fromCentre < SCATTER_WITHIN_LY)
       return { kind: code === "g" ? "normal" : "scatter", exact: PLACEMENT_EXACT_KNOWN_KIND };
+    // Between: the zone's share at this crowding (ZONE_SCATTER), where it is measured.
+    zoned = zoneScatter(code, highest, fromCentre);
   }
   const row = SCATTER_SHARE[code]?.find(([upTo]) => highest <= upTo);
-  if (!row) return null;
-  const scatter = row[1];
+  if (!row && zoned == null) return null;
+  const scatter = zoned ?? row![1];
   const likelier = Math.max(scatter, 1 - scatter);
   const fine = code === "a" || code === "b";
   const exact = PLACEMENT_EXACT_KNOWN_KIND * (likelier + (fine ? 0 : (1 - likelier) / 2));
