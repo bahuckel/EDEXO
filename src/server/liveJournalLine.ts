@@ -12,6 +12,7 @@ import type { AchievementWatch } from "./achievementNotices.js";
 import type { NeutronLive, Here } from "./neutronLive.js";
 import type { NeutronReplanner } from "./neutronReplan.js";
 import type { NeutronFuelWatch } from "./neutronFuelWatch.js";
+import type { JumpGuard } from "./neutronJumpGuard.js";
 import { onPredictedStarLine } from "./neutronPredictedCheck.js";
 import type { BoxelRun } from "./boxelRun.js";
 import type { SavedBoxelsService } from "./savedBoxels.js";
@@ -45,6 +46,7 @@ export type LiveJournalLineDeps = {
   neutronLive: NeutronLive;
   neutronReplanner: NeutronReplanner;
   neutronFuelWatch: NeutronFuelWatch;
+  neutronJumpGuard: JumpGuard;
   shipHere: () => Here;
   boxelRun: BoxelRun;
   savedBoxels: SavedBoxelsService;
@@ -104,6 +106,8 @@ export function createLiveJournalLine(d: LiveJournalLineDeps): (line: JournalLin
       // A predicted neutron stop's star class, as the game names it on targeting or at the countdown.
       onPredictedStarLine(line, { neutronLive, replanner: d.neutronReplanner });
       d.neutronFuelWatch.onLine(line);
+      // The route held to the ship's range and to the game's own plot (neutronJumpGuard.ts).
+      d.neutronJumpGuard.onLine(line);
       const footFix = journalLineFix(store, side.status);
       ingestExoOrganicJournalLine(store, ownLine, footFix, d.projectRoot, getCachedSpeciesDatabase());
       d.sessionLog.record(line, store, getCachedPrices());

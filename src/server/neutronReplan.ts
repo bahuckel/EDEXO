@@ -18,15 +18,18 @@ import { plannerIndex } from "./predictedNeutrons.js";
 import { lawFor, neutronShip } from "./neutronShip.js";
 import { recipeFor } from "../shared/jumponium.js";
 
+type ReplanOpts = { why?: string; fuelT?: number; again?: boolean };
+
 /** Refining time for a re-plot (ms). */
 const REPLAN_REFINE_MS = 700;
 
 export interface NeutronReplanner {
   /**
    * `why`: the HUD's reason when it is not the ship leaving the route; `fuelT`: the tank to plan from, when the caller
-   * read it from the journal line (neutronFuelWatch.ts), else the ship's as the store has it.
+   * read it from the journal line (neutronFuelWatch.ts), else the ship's as the store has it; `again`: asked while a
+   * re-plot runs, run once more after it (the route's range fell meanwhile: the running one plans with the old one).
    */
-  replan(opts?: { why?: string; fuelT?: number }): Promise<void>;
+  replan(opts?: ReplanOpts): Promise<void>;
 }
 
 export function createNeutronReplanner(deps: {
@@ -50,8 +53,12 @@ export function createNeutronReplanner(deps: {
     the new route — it lands only if the route is still the one it was asked for (its version).
   */
   let busy = false;
-  const replan = async (opts: { why?: string; fuelT?: number } = {}): Promise<void> => {
-    if (busy) return;
+  let queued: ReplanOpts | null = null;
+  const replan = async (opts: ReplanOpts = {}): Promise<void> => {
+    if (busy) {
+      if (opts.again) queued = opts;
+      return;
+    }
     const here = shipHere();
     const left = neutronLive.remaining();
     if (!here.pos || !left) return;
@@ -147,6 +154,9 @@ export function createNeutronReplanner(deps: {
       if (neutronLive.version() === version) neutronLive.setReplanning(false);
       touchGalaxyMemory();
       push();
+      const next = queued;
+      queued = null;
+      if (next) void replan({ ...next, again: false });
     }
   };
   return { replan };

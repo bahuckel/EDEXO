@@ -17,6 +17,8 @@ export interface NeutronLiveDTO {
    * flagged it): the route is planned again without it. Shown until the next jump.
    */
   notNeutron?: { name: string; starClass: string | null };
+  /** The game plotted more jumps to the next stop than the plan has for it (neutronJumpGuard.ts), until the next jump. */
+  plotTooLong?: { name: string; game: number; planned: number };
   nextJumps: number;
   nextBoosted: boolean;
   /** The ship is in the stop reached last (not between two stops). */

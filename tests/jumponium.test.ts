@@ -488,7 +488,8 @@ describe("Use Jumponium on a neutron route", () => {
       f(hop(110, 3, 0), 5, 5),
       f(hop(255, 3, 0), 2, 2),
       f(hop(275, 1, 0), 1, 8, true),
-      f(hop(475, 1, 1), 7, 7),
+      // 195 ly: one ×4 supercharge at 50 ly reaches 196 (it said 200, which the plan's own check now refuses).
+      f(hop(470, 1, 1), 7, 7),
     ] as unknown as ReturnType<typeof hop>[]);
     const out = applyJumponium(r, 50, 4).route.hops;
     expect(out.map((h) => [h.fuelArrive, h.fuelLeave])).toEqual([

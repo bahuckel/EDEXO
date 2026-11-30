@@ -245,6 +245,14 @@ function NeutronLive({ d }: { d: HudSnapshot }) {
         : re-plotted without it
       </span>,
     );
+  // The game's plot to the next stop takes more jumps than the plan has (owner, 2026-11-30: a "lock"): until the next jump.
+  if (n.plotTooLong)
+    todo.push(
+      <span key="plotlong" className="jump__neutron-do jump__neutron-do--warn">
+        The game plots {n.plotTooLong.game} jumps to {n.plotTooLong.name}, the plan {n.plotTooLong.planned}: set routes to
+        Fastest, or check your jump range
+      </span>,
+    );
   // A re-plot found no fuel-safe neutron way from here (a refuel missed): the route stays until the tank is fuller.
   if (n.noFuelWay)
     todo.push(

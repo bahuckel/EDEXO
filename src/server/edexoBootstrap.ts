@@ -101,6 +101,8 @@ import { createNeutronLive } from "./neutronLive.js";
 import { createNeutronReplanner } from "./neutronReplan.js";
 import { flagPredictedStop, predictedVerdict } from "./neutronPredictedCheck.js";
 import { createNeutronFuelWatch, storeFuel } from "./neutronFuelWatch.js";
+import { createJumpGuard } from "./neutronJumpGuard.js";
+import { neutronShip } from "./neutronShip.js";
 import { createGreenGiantMarks, greenGiantForRecord } from "./greenGiants.js";
 import { createNoticesWiring } from "./noticesWiring.js";
 import { addSnapshotExtras } from "./snapshotExtras.js";
@@ -403,6 +405,15 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
   // A Spansh carrier route follows his carrier's arrivals instead of the ship's jumps (plan 1.3.6).
   const carrierFollow = createCarrierRouteFollow({ store, neutronLive, push: () => push() });
   const neutronFuelWatch = createNeutronFuelWatch({ neutronLive, shipHere, fuel: () => storeFuel(store) }, fuelReplan);
+  /* No jump out of reach (owner, 2026-11-30): the route held to the ship's range and the game's plot (neutronJumpGuard.ts). */
+  const neutronJumpGuard = createJumpGuard({
+    neutronLive,
+    replanner: neutronReplanner,
+    shipHere,
+    currentAddress: () => store.currentSystemAddress ?? null,
+    shipRangeLy: () => neutronShip(store).rangeLy,
+    navRoute: () => store.liveNavRoute,
+  });
   const bookmarks = createBookmarksService({ filePath: path.join(resolveCommanderDataDir(), "edexo-bookmarks.json") });
   /* Green gas giants (owner, 2026-09-30): the commander's own calls, and what the verdict reads. */
   const greenMarks = createGreenGiantMarks({
@@ -554,6 +565,7 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
       neutronLive,
       neutronReplanner,
       neutronFuelWatch,
+      neutronJumpGuard,
       shipHere,
       boxelRun,
       savedBoxels,

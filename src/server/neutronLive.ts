@@ -122,6 +122,23 @@ export interface NeutronLive {
   notNeutron(): string[];
   /** The predicted stops found to be neutron stars, by the game or by him (addresses, else names, as text). */
   checked(): string[];
+  /**
+   * The range the route goes by from now on (ly): the ship's, when it fell under the one planned (neutronJumpGuard.ts).
+   * A re-plot from here takes it.
+   */
+  setRange(rangeLy: number): void;
+  /**
+   * The game plotted more jumps to the next stop than the plan has for it (neutronJumpGuard.ts): on the HUD until the
+   * next jump, a new route or a plot that fits. Null clears it.
+   */
+  setPlotCheck(check: PlotCheck | null): void;
+}
+
+/** The game's plot to the next stop against the plan's jumps for it. */
+export interface PlotCheck {
+  name: string;
+  game: number;
+  planned: number;
 }
 
 export type Here = { name: string | null; pos: { x: number; y: number; z: number } | null };
@@ -269,6 +286,8 @@ export function createNeutronLive(opts: {
   let version = 1;
   // The last predicted stop found not to be a neutron star: on the HUD until the next jump.
   let notice: { name: string; starClass: string | null } | null = null;
+  // The game's plot to the next stop needs more jumps than planned: on the HUD until the next jump.
+  let plotCheck: PlotCheck | null = null;
 
   const persist = (): void => {
     if (!opts.filePath) return;
@@ -319,6 +338,7 @@ export function createNeutronLive(opts: {
       replanWhy = null;
       noFuelWay = false;
       notice = null;
+      plotCheck = null;
       version++;
       persist();
       return copyNext();
@@ -383,6 +403,14 @@ export function createNeutronLive(opts: {
       persist();
       return st.hops[i]!;
     },
+    setRange(rangeLy) {
+      if (!st?.plan || !(rangeLy >= 5 && rangeLy <= 500)) return;
+      st.plan = { ...st.plan, rangeLy };
+      persist();
+    },
+    setPlotCheck(check) {
+      plotCheck = check && st ? { ...check } : null;
+    },
     notNeutron: () => [...(st?.notNeutron ?? [])],
     checked: () => [...(st?.checked ?? [])],
     offRoute(here) {
@@ -398,6 +426,7 @@ export function createNeutronLive(opts: {
       const was = st.hops[st.at + 1]?.name ?? null;
       st = { ...st, hops, at: 0, plan: st.plan ? { ...st.plan, targets } : null };
       noFuelWay = false;
+      plotCheck = null;
       version++;
       persist();
       const next = hops[1]?.name ?? null;
@@ -419,6 +448,7 @@ export function createNeutronLive(opts: {
     stop() {
       st = null;
       done = null;
+      plotCheck = null;
       replanning = false;
       replanWhy = null;
       noFuelWay = false;
@@ -432,6 +462,7 @@ export function createNeutronLive(opts: {
     onJump(here) {
       done = null;
       notice = null;
+      plotCheck = null;
       if (!st) return null;
       // The first stop after the one reached that this system is (a stop skipped by a longer plot still counts).
       let hit = -1;
@@ -490,6 +521,7 @@ export function createNeutronLive(opts: {
         next: next?.name ?? null,
         ...(unchecked ? { nextChance: next!.chance } : {}),
         ...(notice ? { notNeutron: notice } : {}),
+        ...(plotCheck ? { plotTooLong: plotCheck } : {}),
         nextJumps: next?.jumps ?? 0,
         nextBoosted: !!next?.boosted,
         nextInject: next?.inject ?? null,

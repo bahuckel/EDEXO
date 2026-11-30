@@ -252,6 +252,82 @@ export function jumpsFrom(
   return { jumps: 1 + Math.ceil((d - reach) / r - 1e-9), boosted: 1 };
 }
 
+/** A hop the game cannot fly in the jumps the plan gives it ({@link hopJumpProblems}). */
+export interface HopJumpProblem {
+  /** Its index in the hops. */
+  index: number;
+  name: string;
+  /** Straight from the hop before (ly). */
+  distanceLy: number;
+  jumps: number;
+  boosted: number;
+  /** The jumps it takes at the range it was planned with (ly), without an injection. */
+  needs: number;
+  rangeLy: number;
+}
+
+/** A hop's range is rounded to 0.1 ly (planNeutronRoute): the check allows the half of it a rounding can take off. */
+const RANGE_ROUNDING = 0.05;
+
+/**
+ * The plan's own check (owner, 2026-11-30, after a 484 ly stop on ×4 was read as one jump: "some kind of protection
+ * against that"): every hop must fit in its jumps. Its supercharge reaches `boost × R` less the margin, each other
+ * jump R, R being the range the hop was planned with (its own `rangeLy`, else `rangeLy`), and each FSD injection adds
+ * its bonus to one normal jump. A hop has at most one supercharge, and none without a jump. Empty when all fit.
+ */
+export function hopJumpProblems(
+  hops: readonly (Pick<NeutronHop, "name" | "x" | "y" | "z" | "jumps" | "boosted" | "rangeLy"> & {
+    inject?: InjectionSave | null;
+  })[],
+  rangeLy: number,
+  boost = 4,
+): HopJumpProblem[] {
+  const out: HopJumpProblem[] = [];
+  for (let i = 1; i < hops.length; i++) {
+    const h = hops[i]!;
+    const d = dist(hops[i - 1]!, h);
+    const r = Math.max(1, h.rangeLy ?? rangeLy);
+    const reachR = r + RANGE_ROUNDING;
+    const boosted = h.boosted === 1 ? 1 : 0;
+    const normal = h.jumps - boosted;
+    const bonusPct = h.inject ? (INJECTIONS.find((t) => t.tier === h.inject!.tier)?.bonusPct ?? 0) : 0;
+    const injected = h.inject ? Math.min(h.inject.count, Math.max(0, normal)) : 0;
+    const reach = (boosted ? superchargeReach(reachR, boost) : 0) + Math.max(0, normal) * reachR + (injected * bonusPct * reachR) / 100;
+    const badBoost = h.boosted !== 0 && (h.boosted !== 1 || h.jumps < 1);
+    if (!badBoost && d <= reach + 1e-6) continue;
+    out.push({
+      index: i,
+      name: h.name,
+      distanceLy: Math.round(d * 10) / 10,
+      jumps: h.jumps,
+      boosted: h.boosted,
+      needs: jumpsFrom(boosted === 1, d, r, boost).jumps,
+      rangeLy: Math.round(r * 10) / 10,
+    });
+  }
+  return out;
+}
+
+/** The first problem in words, for the drawer: nothing is plotted on a plan that fails its check. */
+export function hopJumpProblemText(p: HopJumpProblem, count: number): string {
+  const more = count > 1 ? ` (and ${count - 1} more)` : "";
+  return (
+    `Route check failed: ${p.name} is ${p.distanceLy} ly from the stop before, which takes ${p.needs} ` +
+    `${p.needs === 1 ? "jump" : "jumps"} at ${p.rangeLy} ly; the plan gave it ${p.jumps}${more}. ` +
+    "Nothing was plotted: please report this."
+  );
+}
+
+/** Throws when a hop cannot be flown in its jumps ({@link hopJumpProblems}). */
+export function assertHopsFit(
+  hops: Parameters<typeof hopJumpProblems>[0],
+  rangeLy: number,
+  boost = 4,
+): void {
+  const problems = hopJumpProblems(hops, rangeLy, boost);
+  if (problems.length) throw new Error(hopJumpProblemText(problems[0]!, problems.length));
+}
+
 /**
  * The tank as the search counts it: in units of a `tank`-th of it (whole jumps a tank), what a hop burns in them, and
  * the range by them. Without the law a jump burns one unit and `rangeByFuel` gives the range; with it a supercharge
@@ -1027,6 +1103,8 @@ export async function planNeutronRoute(
     from = { pos: to, star: neutronAt(to) };
   }
   const repairBefore = hops.findIndex((h) => h.fsdHealth != null && h.fsdHealth < FSD_WARN);
+  // A hop the game cannot fly in its jumps is a planner fault: refused here, not shown (owner, 2026-11-30).
+  assertHopsFit(hops, r, ship.boost ?? 4);
   return {
     hops,
     jumps: hops.reduce((a, h) => a + h.jumps, 0),
@@ -1078,8 +1156,10 @@ export function routeInjections(hops: readonly NeutronHop[], rangeLy: number, bo
   return hops.map((h, i) => {
     if (i === 0 || h.jumps < 2) return [];
     const d = dist(hops[i - 1]!, h);
-    const normalLy = h.boosted ? d - superchargeReach(rangeLy, boost) : d;
-    return injectionsToSaveJump(normalLy, h.jumps - h.boosted, rangeLy);
+    // The range the hop was planned with (a part tank reaches further), as the plan's check counts it.
+    const r = h.rangeLy ?? rangeLy;
+    const normalLy = h.boosted ? d - superchargeReach(r, boost) : d;
+    return injectionsToSaveJump(normalLy, h.jumps - h.boosted, r);
   });
 }
 
@@ -1166,5 +1246,7 @@ export function applyJumponium(
     saved++;
     return withFuel({ ...h, jumps: h.jumps - 1, inject: best }, true);
   });
+  // The jump an injection takes off must be one its bonus covers (the plan's own check, as in planNeutronRoute).
+  assertHopsFit(hops, rangeLy, boost);
   return { route: { ...route, hops, jumps: route.jumps - saved }, plan: { saved, used, needs, short } };
 }

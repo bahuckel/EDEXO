@@ -29,6 +29,8 @@ export interface LiveRouteView {
   nextBoosted?: boolean;
   /** A predicted stop the game showed not to be a neutron star (null class: flagged), until the next jump. */
   notNeutron?: { name: string; starClass: string | null };
+  /** The game plotted more jumps to the next stop than the plan has (neutronJumpGuard.ts), until the next jump. */
+  plotTooLong?: { name: string; game: number; planned: number };
 }
 
 export function LiveRouteBanner({ view, onStop }: { view: LiveRouteView; onStop: () => void }) {
@@ -56,6 +58,12 @@ export function LiveRouteBanner({ view, onStop }: { view: LiveRouteView; onStop:
           {view.notNeutron.name}{" "}
           {view.notNeutron.starClass ? `is not a neutron star (class ${view.notNeutron.starClass})` : "was flagged as not a neutron star"}:
           the route is plotted again without it.
+        </p>
+      ) : null}
+      {view.plotTooLong ? (
+        <p className="g3d-panel__note g3d-panel__note--warn">
+          The game plots {view.plotTooLong.game} jumps to {view.plotTooLong.name}; the plan has {view.plotTooLong.planned}.
+          Set the galaxy map to fastest routes, or check the ship&apos;s jump range (cargo, modules).
         </p>
       ) : null}
       {view.replanning ? (

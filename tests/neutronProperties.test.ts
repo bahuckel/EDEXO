@@ -7,7 +7,7 @@
  * Seeded, so a failure names its case and runs the same again.
  */
 import { describe, expect, it } from "vitest";
-import { planNeutronRoute, type NeutronShip } from "../src/server/neutronRoute.js";
+import { hopJumpProblems, planNeutronRoute, type NeutronShip } from "../src/server/neutronRoute.js";
 import type { NeutronStar } from "../src/server/neutronIndex.js";
 
 /** mulberry32: a small seeded generator, the same numbers on every run. */
@@ -112,6 +112,8 @@ describe("the neutron planner over random star fields", () => {
       if (h.kind === "neutron" && !h.refuel) expect(h.fuelArrive, `hop ${i} reaches a neutron with a jump left`).toBeGreaterThanOrEqual(1 - 1e-9);
       if (!flagged.has(leg)) expect(h.fuelArrive, `hop ${i} keeps the reserve`).toBeGreaterThanOrEqual(keepJumps - 0.01);
     }
+    // Every hop fits in its jumps (owner, 2026-11-30: no 484 ly hop as one jump on a ship that reaches less).
+    expect(hopJumpProblems(plan.hops, c.ship.rangeLy, 4)).toEqual([]);
   });
 
   /*

@@ -159,3 +159,29 @@ describe("a stop past one supercharged jump (owner, 2026-11-30: a 484 ly hop on 
     );
   });
 });
+
+describe("the game plots more jumps than the plan (owner, 2026-11-30: a \"lock\")", () => {
+  const plotTooLong = { name: "PSR J1752-2806", game: 5, planned: 4 };
+
+  it("says so on the Next jump card and in the route banner", () => {
+    const neutronLive = {
+      at: 0, total: 2, next: "PSR J1752-2806", nextJumps: 4, nextBoosted: true, onStop: true, refuelHere: false,
+      refuelHalf: false, scoopLs: null, superchargeHere: true, scoopOnWay: false, nextInject: null, replanning: false,
+      done: false, destination: "Swoilz KI-E b4-9", plotTooLong,
+    };
+    expect(show(jump.render({ neutronLive } as unknown as HudSnapshot))).toContain(
+      "The game plots 5 jumps to PSR J1752-2806, the plan 4: set routes to Fastest, or check your jump range",
+    );
+    const view = { at: 0, total: 2, next: "PSR J1752-2806", destination: "Swoilz KI-E b4-9", replanning: false, plotTooLong };
+    expect(show(<LiveRouteBanner view={view} onStop={() => undefined} />)).toContain(
+      "The game plots 5 jumps to PSR J1752-2806; the plan has 4. Set the galaxy map to fastest routes, or check the ship's jump range (cargo, modules).",
+    );
+  });
+
+  it("shows the range re-plot's reason in the banner", () => {
+    const view = { at: 0, total: 2, next: "PSR A", destination: "Colonia", replanning: true, replanWhy: "jump range now 60.0 ly, the route was planned for 64.0 ly" };
+    expect(show(<LiveRouteBanner view={view} onStop={() => undefined} />)).toContain(
+      "Jump range now 60.0 ly, the route was planned for 64.0 ly: re-plotting from where you are",
+    );
+  });
+});
