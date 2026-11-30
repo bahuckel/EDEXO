@@ -80,6 +80,15 @@ export function fmtLy(ly: number | null | undefined): string {
   return `${(ly / 1000).toFixed(1)} kly`;
 }
 
+/**
+ * A distance in a column of them (the Boxels table): {@link fmtLy} without the kly step, so the rows of a boxel far
+ * away still differ (`27,104 ly`, not `27.1 kly` for every one).
+ */
+export function fmtLyFull(ly: number | null | undefined): string {
+  if (ly == null || !Number.isFinite(ly)) return "—";
+  return Math.abs(ly) < 100 ? `${ly.toFixed(1)} ly` : `${GROUPED.format(Math.round(ly))} ly`;
+}
+
 /** How far a place is from the commander: `here` under a light year (the same system), else {@link fmtLy}. */
 export function fmtLyAway(ly: number | null | undefined): string {
   if (ly != null && Number.isFinite(ly) && ly < 1) return "here";

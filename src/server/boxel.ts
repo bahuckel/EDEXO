@@ -23,6 +23,7 @@ import type { SystemTraits } from "./galaxyTraits.js";
 import { BODY_TRAITS, STAR_CLASSES, STAR_NONE, starClassIndex } from "../shared/galaxyTraits.js";
 import type { BoxelLookupRecord } from "./boxelLookup.js";
 import type { ArrivalStarScan } from "../shared/stellarClass.js";
+import type { Vec3 } from "../shared/boxelOrder.js";
 
 /*
   No cap in practice (ticket T-MVS9JTOP-A782, owner 2026-10-31: "some boxels have above 10000 systems, there should
@@ -207,6 +208,13 @@ export function boxelTable(opts: {
    * addresses are known; null: not known. Shown on systems not flown with no biology recorded.
    */
   bioOdds?: (b: SavedBoxelDTO) => ((n: number) => NonNullable<BoxelTableRowDTO["bioOdds"]> | null) | null;
+  /** Where he is (the journals' position), for each row's distance; null: not known. */
+  here?: Vec3 | null;
+  /**
+   * A boxel's system positions, seen and predicted (server/boxelPositions.ts `boxelPositionSet`), by system number;
+   * `predicted` names the predicted ones.
+   */
+  positions?: (b: SavedBoxelDTO) => { positions: ReadonlyMap<number, Vec3>; predicted: ReadonlySet<number> } | null;
 }): BoxelTableDTO {
   const lookups: BoxelTableDTO["lookups"] = [];
   const starChecks: BoxelStarCheckDTO[] = [];
@@ -245,6 +253,8 @@ export function boxelTable(opts: {
     }
     const skipped = new Set(b.skipped);
     const oddsOf = opts.bioOdds?.(b) ?? null;
+    const here = opts.here ?? null;
+    const where = here ? (opts.positions?.(b) ?? null) : null;
     const looked = opts.lookup?.(b.prefix) ?? null;
     const foundAny = !!looked && Object.keys(looked.systems).length > 0;
     if (looked)
@@ -361,6 +371,11 @@ export function boxelTable(opts: {
       if (oddsOf && !flown && !row.bio?.seen && !row.bio?.species.length) {
         const odds = oddsOf(n);
         if (odds) row.bioOdds = odds;
+      }
+      const p = where?.positions.get(n);
+      if (p && here) {
+        row.ly = Math.round(Math.hypot(p[0] - here[0], p[1] - here[1], p[2] - here[2]) * 10) / 10;
+        if (where!.predicted.has(n)) row.lyPredicted = true;
       }
       rows.push(row);
       for (const sp of new Set(indexSpecies)) tally.set(sp, (tally.get(sp) ?? 0) + 1);

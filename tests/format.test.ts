@@ -10,6 +10,7 @@ import {
   fmtLsExact,
   fmtLy,
   fmtLyAway,
+  fmtLyFull,
   fmtPct,
 } from "../src/shared/format.js";
 
@@ -45,6 +46,11 @@ describe("distances", () => {
     expect(fmtLy(null)).toBe("—");
     expect(fmtLyAway(0.2)).toBe("here");
     expect(fmtLyAway(42)).toBe("42.0 ly");
+    // A column of distances: whole light years past 100, never kly (rows of a far boxel must still differ).
+    expect(fmtLyFull(42.04)).toBe("42.0 ly");
+    expect(fmtLyFull(27_104.4)).toBe("27,104 ly");
+    expect(fmtLyFull(27_140.6)).toBe("27,141 ly");
+    expect(fmtLyFull(undefined)).toBe("—");
   });
 });
 

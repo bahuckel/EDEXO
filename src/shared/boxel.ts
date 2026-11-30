@@ -314,6 +314,13 @@ export interface BoxelTableRowDTO {
    * absent for mass codes f to h.
    */
   bioOdds?: { chance: number; path: "A" | "young" | "old"; third?: "light" | "middle" | "heavy"; average: number };
+  /**
+   * Light years from where he is (owner 2026-11-30: a "distance from you" column), to a tenth: from the system's seen
+   * position (a route he plotted, his journals, a Spansh look-up, a catalogue star) or, with `lyPredicted`, the one its
+   * address predicts (shared/stellarPlacement.ts). Absent when neither is known, or where he is is not.
+   */
+  ly?: number;
+  lyPredicted?: true;
 }
 
 export interface BoxelTableDTO {

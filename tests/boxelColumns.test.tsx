@@ -217,3 +217,39 @@ describe("the Biology column", () => {
     expect(bio.value(row({ bio: null }))).toBeNull();
   });
 });
+
+describe("the Distance column (owner 2026-11-30)", () => {
+  const cols = boxelColumns({
+    byId: new Map(),
+    order: new Map(),
+    knownMax: new Map(),
+    openRow: () => undefined,
+    patch: async () => undefined,
+    setCutAsk: () => undefined,
+  });
+  const ly = cols.find((c) => c.key === "ly")!;
+  const shown = (r: BoxelTableRowDTO) => {
+    act(() => root.render(<>{ly.render(r)}</>));
+    return host.textContent ?? "";
+  };
+
+  it("sits after Flown and shows light years from him, a predicted position marked, here for his own system", () => {
+    expect(cols.map((c) => c.key).slice(0, 4)).toEqual(["n", "sys", "flown", "ly"]);
+    expect(ly.numeric).toBe(true);
+    expect(shown(row({ ly: 12.3 }))).toBe("12.3 ly");
+    expect(shown(row({ ly: 1234.5 }))).toBe("1,235 ly");
+    // Never kly: two systems of a boxel far away must still read apart.
+    expect(shown(row({ ly: 27104.4 }))).toBe("27,104 ly");
+    expect(shown(row({ ly: 0 }))).toBe("here");
+    expect(shown(row({ ly: 87.6, lyPredicted: true }))).toBe("≈ 87.6 ly");
+    expect(host.querySelector("[title]")!.getAttribute("title")).toBe("Predicted from the system's address, not seen");
+    expect(shown(row({}))).toBe("—");
+  });
+
+  it("sorts by the light years, nearest first, none last; the CSV keeps the mark", () => {
+    const rows = [row({ n: 1 }), row({ n: 2, ly: 40, lyPredicted: true }), row({ n: 3, ly: 7.5 }), row({ n: 4, ly: 300 })];
+    const at = (r: BoxelTableRowDTO) => Number(ly.sortValue!(r) ?? 1e9);
+    expect([...rows].sort((a, b) => at(a) - at(b)).map((r) => r.n)).toEqual([3, 2, 4, 1]);
+    expect(rows.map((r) => ly.value(r))).toEqual([null, "≈ 40", 7.5, 300]);
+  });
+});

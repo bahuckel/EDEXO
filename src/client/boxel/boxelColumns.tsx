@@ -10,6 +10,7 @@ import type { Column } from "../ui/DataTable";
 import { NOTABLE_SHORT } from "../boxelFilter";
 import { fromIndex, mainStarSortKey, NOTABLE_LABEL, OTHER_STARS_SHOWN, predictedStarLabel } from "./boxelLabels";
 import { Done } from "../ui/glyphs";
+import { fmtLyFull } from "@shared/format";
 
 export function boxelColumns({
   byId,
@@ -77,6 +78,26 @@ export function boxelColumns({
           </span>
         ) : (
           <span className="dim">—</span>
+        ),
+    },
+    {
+      key: "ly",
+      label: "Distance",
+      numeric: true,
+      title:
+        "Light years from where you are, again after every jump. ≈: seen nowhere (a route you plotted, your journals, Spansh), the position the system's address predicts. —: no position known",
+      // The CSV keeps the ≈; the sort goes by the light years alone.
+      value: (r) => (r.ly == null ? null : r.lyPredicted ? `≈ ${r.ly}` : r.ly),
+      sortValue: (r) => r.ly ?? null,
+      render: (r) =>
+        r.ly == null ? (
+          <span className="dim">—</span>
+        ) : r.lyPredicted ? (
+          <span className="boxel-from-index" title="Predicted from the system's address, not seen">
+            ≈ {lyText(r.ly)}
+          </span>
+        ) : (
+          <span>{lyText(r.ly)}</span>
         ),
     },
     {
@@ -259,6 +280,9 @@ export function boxelColumns({
     },
   ];
 }
+
+/** The Distance column: "here" in his own system, else whole light years past 100 (no kly: far rows must differ). */
+const lyText = (ly: number) => (ly < 1 ? "here" : fmtLyFull(ly));
 
 const THIRD_LABEL: Record<NonNullable<NonNullable<BoxelTableRowDTO["bioOdds"]>["third"]>, string> = {
   light: "lightest third",

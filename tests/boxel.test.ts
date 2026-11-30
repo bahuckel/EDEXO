@@ -523,4 +523,47 @@ describe("predicted stars in the Boxels table (star predictor step E, 2026-11-24
     });
     expect(t.starChecks).toEqual([{ boxelId: "a", checked: 1, right: 0, misses: [miss] }]);
   });
+
+  it("gives each system with a position its distance from him, marking a predicted one (owner 2026-11-30)", async () => {
+    const { boxelTable } = await import("../src/server/boxel.js");
+    const saved = (id: string, prefix: string, end: number) =>
+      ({ id, prefix, end, skipped: [], boxel: "AB-C d1", sector: "Eol Prou" }) as never;
+    const asked: string[] = [];
+    const sets: Record<string, { positions: Map<number, readonly [number, number, number]>; predicted: Set<number> }> = {
+      a: {
+        positions: new Map([
+          [0, [10, 20, 30]],
+          [1, [13, 24, 30]],
+          [3, [10, 20, 130.04]],
+        ]),
+        predicted: new Set([3]),
+      },
+    };
+    const input = {
+      boxels: [saved("a", "Eol Prou AB-C d1-", 3), saved("b", "Eol Prou AB-C d2-", 1)],
+      index: null,
+      visited: [[11, "Eol Prou AB-C d1-0"]] as [number, string][],
+      speciesName: (id: string) => id,
+      positions: (b: { id: string }) => {
+        asked.push(b.id);
+        return sets[b.id] ?? null;
+      },
+    };
+    const t = boxelTable({ ...input, here: [10, 20, 30] });
+    // Where he is: 0; a seen position: 5 ly; no position: none; a predicted one: to a tenth, marked.
+    expect(t.rows.map((r) => [r.boxelId, r.n, r.ly ?? null, r.lyPredicted ?? false])).toEqual([
+      ["a", 0, 0, false],
+      ["a", 1, 5, false],
+      ["a", 2, null, false],
+      ["a", 3, 100, true],
+      ["b", 0, null, false],
+      ["b", 1, null, false],
+    ]);
+    expect(asked).toEqual(["a", "b"]);
+    // Where he is not known: no distances, and the positions are not worked out at all.
+    asked.length = 0;
+    const away = boxelTable({ ...input, here: null });
+    expect(away.rows.every((r) => r.ly === undefined && r.lyPredicted === undefined)).toBe(true);
+    expect(asked).toEqual([]);
+  });
 });

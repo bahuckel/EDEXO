@@ -362,6 +362,9 @@ export function registerBoxelRoutes(
           const frame = boxelFrameFor(b.prefix);
           return frame ? (n) => bioOddsOf(frame.code, frame.base | (BigInt(n) << frame.shift)) : null;
         },
+        // Each row's distance from him: seen positions, else the predicted ones (the order's own set).
+        here: hereOf(store)?.pos ?? null,
+        positions: (b) => boxelPositionSet(b.prefix, b.end, hereOf(store)),
       }),
     });
   });
