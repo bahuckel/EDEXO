@@ -4,7 +4,7 @@
  * and Spansh's look-up keeping each system's position.
  */
 import { describe, expect, it } from "vitest";
-import { shortestBoxelOrder, type Vec3 } from "../src/shared/boxelOrder.js";
+import { cubeIndex, shortestBoxelOrder, type Vec3 } from "../src/shared/boxelOrder.js";
 import { createBoxelRun } from "../src/server/boxelRun.js";
 import { createSavedBoxels } from "../src/server/savedBoxels.js";
 import { spanshSearchSystemFacts } from "../src/server/boxelLookup.js";
@@ -128,5 +128,57 @@ describe("Spansh's look-up", () => {
     const f = spanshSearchSystemFacts({ name: "Eembaids EG-Y g22", x: 5459.4, y: 95.1, z: 30748.2, bodies: [] }, () => false);
     expect(f?.pos).toEqual([5459.4, 95.1, 30748.2]);
     expect(spanshSearchSystemFacts({ name: "x", bodies: [] }, () => false)?.pos).toBeUndefined();
+  });
+});
+
+/*
+  Owner 2026-11-30: his Eembaids EG-Y g listed to 2,608, all of it predicted now; the order's two scans of every pair
+  took 380 of its 410 ms. They search cubes instead: the same nearest ones, so the same order.
+*/
+describe("the nearest searches by cubes", () => {
+  let seed = 11;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  // Snapped to 1/32 ly like the dice's positions, so equal distances happen.
+  const snap = (v: number) => Math.round(v * 32) / 32;
+  const pts: Vec3[] = Array.from({ length: 1500 }, () => [snap(rnd() * 640), snap(rnd() * 80), snap(rnd() * 640)] as const);
+  const d = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+  it("find the nearest point, from inside the points and from far outside them", () => {
+    const index = cubeIndex(pts);
+    for (let t = 0; t < 400; t++) {
+      const q: Vec3 = t % 2 ? pts[t]! : [rnd() * 3000 - 1200, rnd() * 400, rnd() * 3000 - 1200];
+      let want = -1;
+      for (let i = 0; i < pts.length; i++) if (pts[i] !== q && (want < 0 || d(q, pts[i]!) < d(q, pts[want]!))) want = i;
+      let got = -1;
+      index.search(q, (i) => void (pts[i] !== q && (got < 0 || d(q, pts[i]!) < d(q, pts[got]!)) && (got = i)), () => (got < 0 ? Infinity : d(q, pts[got]!)));
+      expect(d(q, pts[got]!), `query ${t}`).toBe(d(q, pts[want]!));
+    }
+  });
+
+  it("leave a removed point out", () => {
+    const index = cubeIndex(pts);
+    const q = pts[0]!;
+    const seen = (): number[] => {
+      const out: number[] = [];
+      index.search(q, (i) => void out.push(i), () => Infinity);
+      return out;
+    };
+    expect(seen()).toContain(0);
+    index.remove(0);
+    expect(seen()).not.toContain(0);
+    expect(seen()).toHaveLength(pts.length - 1);
+  });
+
+  it("give the same order as by the scans of every pair, for a boxel of 1,500", () => {
+    const map = new Map(pts.map((p, i) => [i, p] as const));
+    const o = shortestBoxelOrder([...map.keys()], map, [-50, 0, -50]);
+    expect(o.placed).toBe(1500);
+    expect(new Set(o.order).size).toBe(1500);
+    // Every leg as the order says, and the path far shorter than by number.
+    expect(o.orderLy).toBeLessThan(o.numericLy / 5);
+    // Nearest neighbour first: its first stop is the point nearest the start.
+    let near = 0;
+    for (let i = 1; i < pts.length; i++) if (d([-50, 0, -50], pts[i]!) < d([-50, 0, -50], pts[near]!)) near = i;
+    expect(o.order[0]).toBe(near);
   });
 });

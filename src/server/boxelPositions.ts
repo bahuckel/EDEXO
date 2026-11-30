@@ -194,11 +194,22 @@ export interface BoxelPositionSet {
 }
 
 /**
- * A boxel listed past this number gets no predictions. The shortest order is worked out again after every jump, on
- * the server's own thread, and its cost grows with the square of the placed systems (measured 2026-11-24: 14 ms for
- * 300, 240 ms for 2,000, 840 ms for 4,000); and the kinds of boxel are measured up to number 1,000.
+ * A boxel listed past this number gets no predictions: the kinds of boxel are measured up to number 1,000. The
+ * shortest order is worked out again after every jump, on the server's own thread; since its nearest searches go by
+ * cubes (shared/boxelOrder.ts, 2026-11-30) it grows about with the number placed: 79 ms for 2,758, 145 ms for 5,000.
  */
 export const PREDICT_MAX_NUMBER = 1000;
+/**
+ * Mass code g has one kind (it places every system anywhere), so nothing is guessed past 1,000 (owner 2026-11-30, his
+ * Eembaids EG-Y g listed to 2,608: all 58 of its systems on Spansh, numbers up to 2,757, placed exactly). Placing
+ * 5,000 takes 17 ms and their order 145 ms.
+ */
+export const PREDICT_MAX_NUMBER_G = 5000;
+
+/** The highest listed number a boxel of this mass code is predicted up to. */
+export function predictMaxNumber(code: string | null | undefined): number {
+  return code === "g" ? PREDICT_MAX_NUMBER_G : PREDICT_MAX_NUMBER;
+}
 
 /** The last few predictions: the Boxels screen and the run ask again after every refresh. */
 type Made = { guess: Map<number, Vec3>; after: Map<number, number>; exact: number; checked: number; neighbours: number };
@@ -291,7 +302,7 @@ function predictionsOf(
 
 /**
  * System number → position for the boxel `prefix` ("Eembaids EG-Y g"). The plotted routes win over Spansh, and both
- * over a prediction. `upTo`: the boxel's highest listed number; without it, or past {@link PREDICT_MAX_NUMBER},
+ * over a prediction. `upTo`: the boxel's highest listed number; without it, or past {@link predictMaxNumber},
  * nothing is predicted. `here`: where he is, a seen position when it is one of the boxel's systems.
  */
 export function boxelPositionSet(
@@ -331,8 +342,7 @@ export function boxelPositionSet(
   }
   const predicted = new Set<number>();
   const none = { positions, predicted, exact: null, checked: 0, neighbours: 0, frame: null, after: null };
-  if (upTo == null || !(upTo >= 0) || upTo > PREDICT_MAX_NUMBER) return none;
-  if (!frame) return none;
+  if (!frame || upTo == null || !(upTo >= 0) || upTo > predictMaxNumber(frame.code)) return none;
   // The seen positions say the kind and steer the chain, so they are part of what a prediction stands on; so are the
   // boxels of the sector he has flown or plotted (they can give the kind).
   let seen = 0;

@@ -155,13 +155,13 @@ export function likelyBoxelKind(
   at?: Vec3,
 ): { kind: BoxelKind; exact: number } | null {
   if (!placementKnown(code) || !(highest >= 0)) return null;
+  // g places every system anywhere: its two kinds are one, at any size (owner 2026-11-30: his g boxel listed to 2,608).
+  if (code === "g") return { kind: "normal", exact: PLACEMENT_EXACT_KNOWN_KIND };
   let zoned: number | null = null;
   if (at) {
     const fromCentre = Math.hypot(at[0] - CENTRE_X, at[2] - CENTRE_Z);
     if (fromCentre >= NORMAL_FROM_LY) return { kind: "normal", exact: PLACEMENT_EXACT_KNOWN_KIND };
-    // g places every system anywhere: its two kinds are one.
-    if (fromCentre < SCATTER_WITHIN_LY)
-      return { kind: code === "g" ? "normal" : "scatter", exact: PLACEMENT_EXACT_KNOWN_KIND };
+    if (fromCentre < SCATTER_WITHIN_LY) return { kind: "scatter", exact: PLACEMENT_EXACT_KNOWN_KIND };
     // Between: the zone's share at this crowding (ZONE_SCATTER), where it is measured.
     zoned = zoneScatter(code, highest, fromCentre);
   }
@@ -414,6 +414,8 @@ export function boxelKindFrom(
   };
   const normal = score("normal");
   const scatter = score("scatter");
+  // g places every system anywhere: its two kinds are one, and the seen positions still say whether the dice fit.
+  if (frame.code === "g") return { kind: "normal", checked, hits: normal };
   if (normal === scatter) return null;
   return { kind: scatter > normal ? "scatter" : "normal", checked, hits: Math.max(normal, scatter) };
 }

@@ -26,6 +26,8 @@ import {
 import {
   boxelPositionSet,
   PREDICT_MAX_NUMBER,
+  PREDICT_MAX_NUMBER_G,
+  predictMaxNumber,
   setBoxelFlownSource,
   setBoxelLookupSource,
   setBoxelSectorSource,
@@ -130,6 +132,13 @@ describe("the two kinds of boxel", () => {
     }
   });
 
+  it("reads g as normal, its one kind, and says how many of its real positions fit", () => {
+    const frame = boxelFrame(golden.eembaids[0]![0])!;
+    const known = new Map(golden.eembaids.map((r) => [numberOf(r[1]), real(r)] as const));
+    expect(boxelKindFrom(frame, known)).toEqual({ kind: "normal", checked: known.size, hits: known.size });
+    expect(boxelKindFrom(frame, new Map([[0, [1, 2, 3]]]))).toEqual({ kind: "normal", checked: 1, hits: 0 });
+  });
+
   it("tells nothing without a real position, or from one outside the boxel", () => {
     const frame = boxelFrame(golden.kinds[0]!.systems[0]![0])!;
     expect(boxelKindFrom(frame, new Map())).toBeNull();
@@ -138,6 +147,9 @@ describe("the two kinds of boxel", () => {
 
   it("guesses the likelier kind of a boxel by how crowded it is, or nothing near a coin toss", () => {
     expect(likelyBoxelKind("g", 900)).toEqual({ kind: "normal", exact: PLACEMENT_EXACT_KNOWN_KIND });
+    // g has one kind at any size (owner 2026-11-30: his Eembaids EG-Y g listed to 2,608; the table stopped at 1,000).
+    expect(likelyBoxelKind("g", 2608)).toEqual({ kind: "normal", exact: PLACEMENT_EXACT_KNOWN_KIND });
+    expect(likelyBoxelKind("g", 2608, [5300, 300, 30600])).toEqual({ kind: "normal", exact: PLACEMENT_EXACT_KNOWN_KIND });
     expect(likelyBoxelKind("d", 10)).toEqual({ kind: "normal", exact: PLACEMENT_EXACT_KNOWN_KIND });
     expect(likelyBoxelKind("f", 300)?.kind).toBe("scatter");
     // c, 128 to 255: 39 % scatter; a wrong guess still leaves half of them right.
@@ -213,23 +225,32 @@ describe("a boxel's positions for the shortest order", () => {
     expect(s.checked).toBe(0);
     for (const [, name, x, y, z] of g) expect(s.positions.get(numberOf(name))).toEqual([x, y, z]);
     expect(boxelPositionSet("Nowhere EG-Y g", 21).positions.size).toBe(0);
-    // A boxel listed past the limit keeps to seen positions: the order's cost grows with the square.
-    expect(boxelPositionSet(prefix, PREDICT_MAX_NUMBER).positions.size).toBe(PREDICT_MAX_NUMBER + 1);
-    expect(boxelPositionSet(prefix, PREDICT_MAX_NUMBER + 1).positions.size).toBe(0);
+    // Mass code g has one kind: predicted to 5,000 (owner 2026-11-30, this boxel listed to 2,608); past it, seen only.
+    expect(boxelPositionSet(prefix, PREDICT_MAX_NUMBER + 1).positions.size).toBe(PREDICT_MAX_NUMBER + 2);
+    expect(boxelPositionSet(prefix, PREDICT_MAX_NUMBER_G).positions.size).toBe(PREDICT_MAX_NUMBER_G + 1);
+    expect(boxelPositionSet(prefix, PREDICT_MAX_NUMBER_G + 1).positions.size).toBe(0);
+    expect(predictMaxNumber("d")).toBe(PREDICT_MAX_NUMBER);
   });
 
   it("a looked-up position wins over a prediction, and its address places the boxel", () => {
     const record = {
       prefix,
       fetchedAt: new Date().toISOString(),
-      systems: { 3: { id64: Number(g[3]![0]), pos: [1, 2, 3] } },
+      // g3 somewhere the dice do not put it; g0-g2 where they do (2026-11-30: g's seen positions must fit, 60 %).
+      systems: {
+        3: { id64: Number(g[3]![0]), pos: [1, 2, 3] },
+        ...Object.fromEntries([0, 1, 2].map((k) => [k, { pos: [g[k]![2], g[k]![3], g[k]![4]] }])),
+      },
     } as unknown as BoxelLookupRecord;
     setBoxelLookupSource((p) => (p === prefix ? record : null));
     const s = boxelPositionSet(prefix, 5);
     expect(s.positions.get(3)).toEqual([1, 2, 3]);
     expect(s.predicted.has(3)).toBe(false);
-    expect([...s.predicted].sort()).toEqual([0, 1, 2, 4, 5]);
+    expect([...s.predicted].sort()).toEqual([4, 5]);
     expect(s.positions.get(0)).toEqual([g[0]![2], g[0]![3], g[0]![4]]);
+    // One seen position, and the dice do not put it there: nothing predicted.
+    setBoxelLookupSource((p) => (p === prefix ? ({ ...record, systems: { 3: record.systems[3] } } as unknown as BoxelLookupRecord) : null));
+    expect(boxelPositionSet(prefix, 5).predicted.size).toBe(0);
   });
 
   it("reads a scatter boxel's kind from where he is, and guesses without", () => {

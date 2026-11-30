@@ -49,7 +49,7 @@ export function BoxelFlyingStrip({
         className="boxel-flying__order"
         role="radiogroup"
         aria-label={`Order${several ? ` for ${lead.boxel}` : ""}`}
-        title="Shortest: this boxel's systems in the shortest order from where you are, not by number. Positions come from routes you plotted in the galaxy map (Plot route, not only Set target) and from Spansh; systems with no position follow by number. The next system, F6 and F8 / F9 follow the order."
+        title="Shortest: this boxel's systems in the shortest order from where you are, nearest first, not by number. Positions come from routes you plotted in the galaxy map (Plot route, not only Set target), from Spansh, and else from the system's address (marked ≈, predicted); systems with no position follow by number. The next system, F6 and F8 / F9 follow the order."
       >
         <span className="dim">Order{several ? ` for ${lead.boxel}` : ""} </span>
         {(

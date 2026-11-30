@@ -44,18 +44,100 @@ const MAX_PASSES = 40;
  */
 const K = 12;
 
-/** The K nearest of each placed system, by index into `pts`. */
+/**
+ * The points in cubes, for the two nearest searches (owner 2026-11-30: a g boxel's 2,758 systems took 410 ms an order,
+ * 380 of them in two scans of every pair). A search looks at the cubes round a point ring by ring and stops once no
+ * point further out can be nearer than what it has (`bound`); `remove` takes a point out (the nearest-neighbour walk).
+ */
+export function cubeIndex(pts: readonly Vec3[]) {
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (const p of pts)
+    for (let a = 0; a < 3; a++) {
+      if (p[a]! < min[a]!) min[a] = p[a]!;
+      if (p[a]! > max[a]!) max[a] = p[a]!;
+    }
+  const extent = Math.max(1e-6, max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!);
+  // About two points a cube.
+  const size = Math.max(1e-6, extent / Math.max(1, Math.cbrt(pts.length / 2)));
+  const dims = Math.floor(extent / size) + 1;
+  const cellAt = (p: Vec3, a: number) => Math.floor((p[a]! - min[a]!) / size);
+  const keyOf = (x: number, y: number, z: number) => (x * dims + y) * dims + z;
+  const cells = new Map<number, number[]>();
+  const keyOfPoint = pts.map((p) => keyOf(cellAt(p, 0), cellAt(p, 1), cellAt(p, 2)));
+  for (let i = 0; i < pts.length; i++) {
+    const k = keyOfPoint[i]!;
+    const list = cells.get(k);
+    if (list) list.push(i);
+    else cells.set(k, [i]);
+  }
+  return {
+    /** Calls `visit` for every point, cube ring by cube ring from `q`, until `bound()` is under the ring's reach. */
+    search(q: Vec3, visit: (i: number) => void, bound: () => number): void {
+      const qx = cellAt(q, 0);
+      const qy = cellAt(q, 1);
+      const qz = cellAt(q, 2);
+      const outside = (c: number) => (c < 0 ? -c : c >= dims ? c - dims + 1 : 0);
+      const far = (c: number) => Math.max(Math.abs(c), Math.abs(c - dims + 1));
+      const from = Math.max(outside(qx), outside(qy), outside(qz));
+      const to = Math.max(far(qx), far(qy), far(qz));
+      const lo = (c: number, r: number) => Math.max(0, c - r);
+      const hi = (c: number, r: number) => Math.min(dims - 1, c + r);
+      for (let r = from; r <= to; r++) {
+        // A point in ring r + 1 or beyond is at least r cubes away along one axis (q sits anywhere in its own cube).
+        if (r > from && bound() < (r - 1) * size) return;
+        for (let x = lo(qx, r); x <= hi(qx, r); x++)
+          for (let y = lo(qy, r); y <= hi(qy, r); y++) {
+            const edge = Math.abs(x - qx) === r || Math.abs(y - qy) === r;
+            for (let z = lo(qz, r); z <= hi(qz, r); z++) {
+              if (!edge && Math.abs(z - qz) !== r) {
+                // Inside the ring's shell: jump to its far face.
+                if (z < qz + r) z = Math.max(z, qz + r - 1);
+                continue;
+              }
+              const list = cells.get(keyOf(x, y, z));
+              if (list) for (const i of list) visit(i);
+            }
+          }
+      }
+    },
+    remove(i: number): void {
+      const list = cells.get(keyOfPoint[i]!);
+      if (!list) return;
+      const at = list.indexOf(i);
+      if (at < 0) return;
+      list[at] = list[list.length - 1]!;
+      list.pop();
+      if (!list.length) cells.delete(keyOfPoint[i]!);
+    },
+  };
+}
+
+/**
+ * The K nearest of each placed system, by index into `pts`: nearest first, an equal distance to the lower index first
+ * (as the scan of every pair it replaced kept them).
+ */
 function nearestOf(pts: readonly Vec3[]): number[][] {
+  const index = cubeIndex(pts);
   return pts.map((a, i) => {
     const best: { j: number; d: number }[] = [];
-    for (let j = 0; j < pts.length; j++) {
-      if (j === i) continue;
-      const d = dist(a, pts[j]!);
-      if (best.length < K) best.push({ j, d });
-      else if (d < best[K - 1]!.d) best[K - 1] = { j, d };
-      else continue;
-      best.sort((x, y) => x.d - y.d);
-    }
+    const worse = (x: { j: number; d: number }, d: number, j: number) => d > x.d || (d === x.d && j > x.j);
+    index.search(
+      a,
+      (j) => {
+        if (j === i) return;
+        const d = dist(a, pts[j]!);
+        if (best.length === K && worse(best[K - 1]!, d, j)) return;
+        let k = best.length < K ? best.length : K - 1;
+        best[k] = { j, d };
+        // Up past every one further than it.
+        while (k > 0 && worse({ j, d }, best[k - 1]!.d, best[k - 1]!.j)) {
+          [best[k - 1], best[k]] = [best[k]!, best[k - 1]!];
+          k--;
+        }
+      },
+      () => (best.length < K ? Infinity : best[K - 1]!.d),
+    );
     return best.map((b) => b.j);
   });
 }
@@ -145,25 +227,34 @@ function computeOrder(todo: readonly number[], pos: ReadonlyMap<number, Vec3>, s
   const byNumber = [...todo].sort((a, b) => a - b);
   const placed = byNumber.filter((n) => pos.has(n));
   const unplaced = byNumber.filter((n) => !pos.has(n));
-  // Nearest neighbour: from where he is, else from the lowest placed system.
+  // Nearest neighbour: from where he is, else from the lowest placed system. An equal distance: the lower number.
   const path: number[] = [];
-  const left = new Set(placed);
+  const pts = placed.map((n) => pos.get(n)!);
+  const cubes = cubeIndex(pts);
+  let left = placed.length;
   let at = start;
   if (!at && placed.length) {
     path.push(placed[0]!);
-    left.delete(placed[0]!);
-    at = pos.get(placed[0]!)!;
+    cubes.remove(0);
+    left--;
+    at = pts[0]!;
   }
-  while (left.size) {
+  while (left > 0) {
     let best = -1;
     let bestD = Infinity;
-    for (const n of left) {
-      const d = dist(at!, pos.get(n)!);
-      if (d < bestD || (d === bestD && n < best)) [best, bestD] = [n, d];
-    }
-    path.push(best);
-    left.delete(best);
-    at = pos.get(best)!;
+    const from = at!;
+    cubes.search(
+      from,
+      (k) => {
+        const d = dist(from, pts[k]!);
+        if (d < bestD || (d === bestD && placed[k]! < placed[best]!)) [best, bestD] = [k, d];
+      },
+      () => bestD,
+    );
+    path.push(placed[best]!);
+    cubes.remove(best);
+    left--;
+    at = pts[best]!;
   }
   twoOpt(path, pos, start);
   // A heuristic: on a few small layouts by number is shorter (review 2026-11-05, 8 of 3,000): then it is that.
