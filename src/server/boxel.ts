@@ -204,6 +204,7 @@ export function boxelTable(opts: {
   starCheck?: (
     b: SavedBoxelDTO,
     scans: ReadonlyMap<number, ArrivalStarScan>,
+    known: ReadonlyMap<number, string>,
   ) => Omit<BoxelStarCheckDTO, "boxelId"> | null;
   /**
    * System number → how often a system on its age path holds biology (shared/bioByAgePath.ts), for a boxel whose
@@ -259,7 +260,7 @@ export function boxelTable(opts: {
       }
       for (const [n, l] of Object.entries(looked?.systems ?? {})) if (l.mainStar) recorded.set(Number(n), l.mainStar);
       predictedStars = opts.stars(b, scans, recorded);
-      const check = scans.size ? opts.starCheck?.(b, scans) : null;
+      const check = scans.size ? opts.starCheck?.(b, scans, recorded) : null;
       if (check) starChecks.push({ boxelId: b.id, ...check });
     }
     const skipped = new Set(b.skipped);

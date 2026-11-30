@@ -361,8 +361,8 @@ export function registerBoxelRoutes(
         routed: sightings(store),
         arrival: store ? (addr) => arrivalStarScan(store, addr) : undefined,
         stars: (b, scans, known) => boxelStarSet(b.prefix, b.end, hereOf(store), scans, known)?.stars ?? null,
-        starCheck: (b, scans) => {
-          const check = boxelStarCheck(b.prefix, b.end, hereOf(store), scans);
+        starCheck: (b, scans, known) => {
+          const check = boxelStarCheck(b.prefix, b.end, hereOf(store), scans, known);
           if (check?.misses.length) logBoxelStarMisses(b.prefix, check.misses, scans);
           return check;
         },

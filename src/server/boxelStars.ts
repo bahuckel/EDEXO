@@ -324,25 +324,43 @@ const scaleOdds = (odds: StarOdds, of: number): StarOdds => sortedOdds(odds.map(
 /** The Star type filter's key a known main star (Spansh's words, the index's, or the journal's StarType) has. */
 const keyOf = (star: string): string | undefined => STAR_CLASSES[starClassIndex(star)]?.key;
 const ALIVE_KEYS = new Set(["O", "B", "A", "W", "AeBe"]);
+/** A mixed boxel with this share of dead calm witnesses or more is read as a dead one (forge_types14.py). */
+const MIXED_DEAD_FROM = 0.6;
 
 /**
  * What a mass code f, g or h boxel's known systems show of its age window (docs/boxel-star-placement-23112026.md
- * §3z): the main or arrival stars of its systems on path A or old (a young system's age is its own), alive (O, B, A,
- * Wolf-Rayet, Herbig, their giants) or dead (black hole, neutron star). Null: none of them known.
+ * §3z): the main or arrival stars of its systems on path A or old, alive (O, B, A, Wolf-Rayet, Herbig, their giants),
+ * dead (black hole, neutron star), both, or only other stars ("small": K, M, T Tauri …, a boxel that replaces its
+ * stars, where most are T Tauri stars). "none": known systems, but only young ones; null: none known.
  */
 export function windowVerdictOf(frame: BoxelFrame, known: ReadonlyMap<number, string>): WindowVerdict {
   let alive = 0;
   let dead = 0;
+  let other = 0;
   for (const [n, star] of known) {
+    if (!star.trim() || agePathOfAddress(addressOf(frame, n)) === "young") continue;
     const key = keyOf(star);
-    const isDead = key === "H" || key === "N";
-    if (!isDead && !(key && ALIVE_KEYS.has(key))) continue;
-    if (agePathOfAddress(addressOf(frame, n)) === "young") continue;
-    if (isDead) dead++;
-    else alive++;
+    if (key === "H" || key === "N") dead++;
+    else if (key && ALIVE_KEYS.has(key)) alive++;
+    else other++;
   }
-  return alive && dead ? "mixed" : dead ? "dead" : alive ? "alive" : null;
+  // Both: one window, many birth masses, and the share of dead ones tells (60 % and more: the star is dead 68-99 %).
+  if (alive && dead) return dead / (alive + dead) >= MIXED_DEAD_FROM ? "mixedDead" : "mixedAlive";
+  if (dead) return "dead";
+  if (alive) return "alive";
+  if (other) return "small";
+  return known.size ? "none" : null;
 }
+
+/** A scanned star's Star type key in the self-check's words (shared/boxel.ts `BoxelStarCheckDTO.real`). */
+const REAL_OF_KEY: Partial<Record<string, string>> = {
+  W: "wolfRayet",
+  AeBe: "herbig",
+  H: "blackHole",
+  N: "neutron",
+  D: "whiteDwarf",
+  TTS: "tTauri",
+};
 
 const STAGE_OF_KEY: Partial<Record<string, NonNullable<PredictedStarDTO["stage"]>>> = {
   W: "wolfRayet",
@@ -350,11 +368,13 @@ const STAGE_OF_KEY: Partial<Record<string, NonNullable<PredictedStarDTO["stage"]
   H: "blackHole",
   N: "neutron",
   TTS: "tTauri",
+  small: "small",
 };
 
 /** A prediction from a list of odds: the likeliest type is the answer, and how often it is right. */
-function starFromOdds(odds: StarOdds, extra: Partial<PredictedStarDTO>): PredictedStarDTO {
-  const top = odds[0]!;
+function starFromOdds(odds: StarOdds, extra: Partial<PredictedStarDTO>): PredictedStarDTO | null {
+  const top = odds[0];
+  if (!top) return null;
   const stage = STAGE_OF_KEY[top.key];
   const cls = stage ? (odds.find((o) => o.key === "O" || o.key === "B" || o.key === "A")?.key ?? "O") : top.key;
   return {
@@ -386,25 +406,28 @@ function typedStarSet(
   const frame = placed?.frame ?? boxelFrameFor(prefix);
   if (!frame || frame.code !== code) return null;
   const verdict = windowVerdictOf(frame, known);
-  // h: one dead calm system makes the boxel a dead one; f and g: a mixed boxel is a tier of its own.
-  const seen = verdict === "mixed" ? (code === "h" ? "dead" : "mixed") : verdict;
+  const extra: Partial<PredictedStarDTO> = {
+    ageSeen:
+      verdict === null || verdict === "none"
+        ? "none"
+        : verdict === "mixedDead" || verdict === "mixedAlive"
+          ? "mixed"
+          : verdict,
+  };
   const skip = catalogueNumbersOf(frame.base);
   const stars = new Map<number, PredictedStarDTO>();
   for (let n = 0; n <= upTo; n++) {
     if (skip.has(n)) continue;
     const address = addressOf(frame, n);
-    const extra: Partial<PredictedStarDTO> = { ageSeen: seen ?? "none" };
+    let star: PredictedStarDTO | null;
     if (code === "h") {
       const h = hStarOdds(address, verdict);
       const wolf = h.odds.some((o) => o.key === "W");
-      stars.set(
-        n,
-        starFromOdds(h.odds, { ...extra, ...(wolf && h.sub ? { sub: h.sub } : {}), ...(h.young ? { gone: H_YOUNG_GONE } : {}) }),
-      );
+      star = starFromOdds(h.odds, { ...extra, ...(wolf && h.sub ? { sub: h.sub } : {}), ...(h.young ? { gone: H_YOUNG_GONE } : {}) });
     } else {
-      const fg = fgStarOdds(code, address, placed?.after?.get(n) ?? null, verdict);
-      stars.set(n, starFromOdds(fg.odds, extra));
+      star = starFromOdds(fgStarOdds(code, address, placed?.after?.get(n) ?? null, verdict).odds, extra);
     }
+    if (star) stars.set(n, star);
   }
   return { stars, witnesses: 0, window: null, replaced: { heavy: null, light: null } };
 }
@@ -494,9 +517,28 @@ export function boxelStarCheck(
   upTo: number,
   here: { name: string; pos: Vec3 } | null,
   scans: ReadonlyMap<number, ArrivalStarScan>,
+  known: ReadonlyMap<number, string> = new Map(),
 ): Omit<BoxelStarCheckDTO, "boxelId"> | null {
   const misses: BoxelStarCheckDTO["misses"] = [];
   let checked = 0;
+  // Mass codes f to h: each scanned star against the likeliest type its odds give from everything else known of the
+  // boxel (his other scans, the recorded main stars), itself left out.
+  const code = parseBoxel(`${prefix}0`)?.massCode;
+  if (code && typedCode(code)) {
+    for (const [n, scan] of scans) {
+      if (n > upTo) continue;
+      const otherScans = new Map(scans);
+      otherScans.delete(n);
+      const others = new Map(known);
+      others.delete(n);
+      const predicted = boxelStarSet(prefix, upTo, here, otherScans, others)?.stars.get(n);
+      if (!predicted?.odds?.length) continue;
+      checked++;
+      const key = keyOf(scan.starType) ?? "other";
+      if (predicted.odds[0]!.key !== key) misses.push({ n, predicted, real: REAL_OF_KEY[key] ?? key });
+    }
+    return checkOf(checked, misses);
+  }
   const a = noScoopBoxel(prefix, upTo);
   if (a) {
     for (const [n, scan] of scans) {

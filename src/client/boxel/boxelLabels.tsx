@@ -50,6 +50,7 @@ const KEY_TEXT: Record<string, [string, string]> = {
   TTS: ["T Tauri star", "TTS"],
   SG: ["giant", "giant"],
   D: ["white dwarf", "WD"],
+  small: ["small star", "small"],
 };
 /** Types worth naming in the cell even when they are not the likeliest (owner 2026-11-30: the rare ones). */
 const RARE_KEYS = new Set(["W", "AeBe", "C"]);
@@ -88,6 +89,8 @@ const AGE_SEEN_TEXT: Record<NonNullable<PredictedStarDTO["ageSeen"]>, string> = 
     "The boxel's known systems on path A or old hold living stars, so its age window is a young one and this star should be alive too.",
   dead: "A known system of the boxel on path A or old holds a black hole or a neutron star, so its age window is an old one: its heavy stars are dead.",
   mixed: "The boxel's known systems on path A or old hold living and dead stars.",
+  small:
+    "The boxel's known systems on path A or old hold only small stars (K, M, T Tauri …): it replaces its stars, and what stands in their place is a T Tauri star most often.",
   none: "No known system of the boxel shows its age window, so these are the odds of every such system; a Spansh look-up of the boxel may sharpen them.",
 };
 
@@ -268,6 +271,7 @@ export const scannedStarText = (real: string): string =>
       blackHole: "a black hole",
       tTauri: "a T Tauri star",
       herbig: "a Herbig star",
+      wolfRayet: "a Wolf-Rayet star",
       other: "another kind of star",
     }) as Record<string, string>
   )[real] ?? `class ${real}`;

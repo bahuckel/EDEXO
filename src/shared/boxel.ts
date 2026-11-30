@@ -175,10 +175,11 @@ export interface PredictedStarDTO {
   gone?: number;
   /**
    * Mass codes f to h: what the boxel's known systems on path A or old show of its age window, which {@link odds}
-   * stand on: their stars alive, dead (a black hole or neutron star among them), or both ("mixed"); "none": no such
-   * system known, so the odds are those of every such boxel. Absent for the other mass codes.
+   * stand on: their stars alive, dead (a black hole or neutron star among them), both ("mixed"), or only other stars
+   * ("small": K, M, T Tauri …, a boxel that replaces its stars); "none": no such system known, so the odds are those of
+   * every such boxel. Absent for the other mass codes.
    */
-  ageSeen?: "alive" | "dead" | "mixed" | "none";
+  ageSeen?: "alive" | "dead" | "mixed" | "small" | "none";
   /**
    * The ages the system can have (from the windows its boxel can have) give more than one answer: the share that
    * give this one. Absent when they all do.
