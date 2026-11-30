@@ -11,6 +11,8 @@ import { perfCount } from "../perf.js";
 import { codexMapRegion, codexMapRegions, codexRegionsData } from "../codexMap.js";
 import { codexRegionGaps, nearestInRegion } from "../codexVariantCounts.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
+import { localOnly } from "../lanAuth.js";
+import { markSystemsSold, unsoldSystems } from "../manualSold.js";
 
 
 export function registerDiscoveriesRoutes(
@@ -18,6 +20,32 @@ export function registerDiscoveriesRoutes(
   opts: HttpServerOptions,
   _ctx: RouteContext,
 ): void {
+  /*
+    Unsold exploration data by system, and "mark as sold" for data the game sold without naming it in the journals
+    (server/manualSold.ts; owner, 2026-11-30: "A"). `POST { systems: [address…] }` or `{ beforeLastSale: true }`.
+  */
+  app.get("/api/exploration/unsold", (_req, res) => {
+    const store = opts.getJournalStore?.();
+    if (!store) return void res.status(404).json({ error: "no journal store behind this build" });
+    res.json(unsoldSystems(store));
+  });
+  app.post("/api/exploration/mark-sold", localOnly, (req, res) => {
+    const store = opts.getJournalStore?.();
+    if (!store) return void res.status(404).json({ error: "no journal store behind this build" });
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const which =
+      body.beforeLastSale === true
+        ? ("beforeLastSale" as const)
+        : Array.isArray(body.systems)
+          ? body.systems.filter((a): a is number => typeof a === "number" && Number.isSafeInteger(a) && a > 0).slice(0, 5000)
+          : null;
+    if (!which || (Array.isArray(which) && !which.length))
+      return void res.status(400).json({ error: "Name the systems, or ask for every one before the last sale." });
+    const marked = markSystemsSold(store, which);
+    opts.scheduleBroadcast?.();
+    res.json({ marked, ...unsoldSystems(store) });
+  });
+
   app.get("/api/discoveries", (_req, res) => {
     perfCount("http.discoveries");
     if (!opts.getDiscoveries) {

@@ -137,6 +137,48 @@ export function clearExplorationDataForSystems(store: GameStateStore, systemAddr
   }
 }
 
+/**
+ * Bodies he says are sold though no sale named them (manualSold.ts; owner, 2026-11-30: data the game left out of its
+ * sale lists stayed "unsold" for good). As a sale leaves them: marked sold (a rescan stays sold), the row moved to the
+ * sold archive, the mapping marks archived. A system all of whose unsold bodies are named goes as a sold system does.
+ */
+export function markBodiesSold(store: GameStateStore, keys: Iterable<string>): void {
+  const bySystem = new Map<number, Set<string>>();
+  for (const k of keys) {
+    store.soldBodyKeys.add(k);
+    const addr = systemAddressOfBodyKey(k);
+    if (!Number.isFinite(addr)) continue;
+    let set = bySystem.get(addr);
+    if (!set) bySystem.set(addr, (set = new Set()));
+    set.add(k);
+  }
+  const whole: number[] = [];
+  for (const [addr, named] of bySystem) {
+    const live = store.liveScansInSystem(addr);
+    if (!live.length) continue;
+    if (live.every((r) => named.has(bodyKey(r.systemAddress, r.bodyId)))) {
+      whole.push(addr);
+      continue;
+    }
+    const fresh = store.scanIndexIsFresh();
+    const moved: { kind: "live" | "sold"; rec: ExplorationScanRecord; drop?: boolean }[] = [];
+    for (const k of named) {
+      const rec = store.explorationScans.get(k);
+      if (!rec) continue;
+      store.soldExplorationScans.set(k, rec);
+      store.explorationScans.delete(k);
+      store.explorationScansRevision += 1;
+      moved.push({ kind: "sold", rec }, { kind: "live", rec, drop: true });
+      if (store.dssMappedBodyKeys.delete(k)) store.archivedDssMappedBodyKeys.add(k);
+      store.dssFirstMapperEligibleByBodyKey.delete(k);
+      store.dssMappingEfficientByBodyKey.delete(k);
+      store.fssBodySignalsBodyKeys.delete(k);
+    }
+    store.patchScanIndex(fresh, moved);
+  }
+  if (whole.length) clearExplorationDataForSystems(store, whole);
+}
+
 /** Add to a per-system tally, keeping the latest timestamp. */
 export function addSoldTally(
   store: GameStateStore,

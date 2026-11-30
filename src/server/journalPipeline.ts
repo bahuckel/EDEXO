@@ -32,6 +32,7 @@ import {
 import { backfillCommanderPosition } from "./commanderPositionBackfill.js";
 import { journalFolderIsReadable, makeReplayLineApplier } from "./journalReplayGuards.js";
 import { collectGarbageSoon } from "./collectGarbage.js";
+import { applyManualSold } from "./manualSold.js";
 
 export type JournalPipelineDeps = {
   store: GameStateStore;
@@ -244,6 +245,12 @@ export function createJournalPipeline({
       store.resetFootTravelRuntime();
       releaseSampleSessionFileAfterReplay(projectRoot);
       loadOrganicSampleSessionFromDisk(projectRoot, store, getCachedSpeciesDatabase());
+      // Data he marked sold that no sale named (manualSold.ts): a replay brings the rows back, the marks take them out.
+      try {
+        applyManualSold(store);
+      } catch (e) {
+        console.warn("[edexo-compare] manual sold marks not applied:", e);
+      }
       journalBootProgress = null;
       refreshLiveHudFromJournalDir();
       pushFlush();

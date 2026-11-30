@@ -4,6 +4,7 @@
 import { CopySystemButton } from "./CopySystemButton";
 import { withTransition } from "./motion";
 import { speciesPhotoVariant } from "./speciesPhotoVariant";
+import { UnsoldSystemsSection } from "./UnsoldSystemsSection";
 import { ModalHead } from "./ui/ModalHead";
 import { useModal } from "./ui/useModal";
 import type { OrganicPendingLineItem } from "@shared/types";
@@ -172,6 +173,9 @@ export function DataValueBreakdownModal({
               />
               <span>My own carrier (−15 %: 10 % goes to its bank)</span>
             </label>
+          ) : null}
+          {explorationFssScanCount + explorationDssScanCount > 0 ? (
+            <UnsoldSystemsSection scanCount={explorationFssScanCount + explorationDssScanCount} />
           ) : null}
           {lines.length === 0 ? (
             <p className="dim">

@@ -491,6 +491,77 @@
   color: var(--accent);
 }
 
+/*
+  Unsold scans by system, with "mark sold" (owner, 2026-11-30). Folded unless something from before the last sale
+  is left; each row is name + dates, value, button, and the button drops under the name on a narrow panel.
+*/
+.data-value-unsold {
+  margin: 0 0 1rem;
+  border: var(--border);
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+}
+
+.data-value-unsold > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.data-value-unsold > p {
+  margin: 0.4rem 0;
+}
+
+/* Long ("... before my last sale (30 Nov) · 27 systems"): it wraps, which .ui-btn's nowrap would not let it. */
+:root:root .data-value-unsold > .ui-btn.data-value-unsold-all {
+  max-width: 100%;
+  margin: 0.2rem 0 0.4rem;
+  padding-block: 0.3rem;
+  white-space: normal;
+  text-align: left;
+}
+
+.data-value-unsold-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.2rem 0 0.4rem;
+}
+
+.data-value-unsold-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.data-value-unsold-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.6rem;
+  padding: 0.3rem 0;
+  border-top: var(--border);
+}
+
+.data-value-unsold-main {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.data-value-unsold-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--accent);
+}
+
+.data-value-unsold-actions {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
 .data-value-breakdown-list {
   list-style: none;
   margin: 0;

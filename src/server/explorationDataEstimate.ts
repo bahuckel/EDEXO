@@ -187,3 +187,27 @@ export function estimateExplorationJournalDataCreditsForSystem(
 ): number {
   return explorationDataValueBreakdown(store, systemAddress).totalCredits;
 }
+
+/**
+ * The unsold rows by system, counted as {@link explorationDataValueBreakdown} counts them (stars and unmapped planets
+ * on the FSS row, mapped planets on the DSS row), with when they were scanned: the Data value window lists them, so
+ * he can mark the ones the game sold without naming them (manualSold.ts; owner, 2026-11-30).
+ */
+export function unsoldScansBySystem(
+  store: GameStateStore,
+): Map<number, { system: string; fss: number; dss: number; firstAt: string; lastAt: string; keys: string[] }> {
+  const out = new Map<number, { system: string; fss: number; dss: number; firstAt: string; lastAt: string; keys: string[] }>();
+  for (const [k, r] of store.explorationScans) {
+    if (!unsoldValueCounts(store, k, r)) continue;
+    const star = isExplorationStarRecord(r);
+    if (!star && !r.planetClass) continue;
+    let s = out.get(r.systemAddress);
+    if (!s) out.set(r.systemAddress, (s = { system: r.starSystem, fss: 0, dss: 0, firstAt: r.updatedAt, lastAt: r.updatedAt, keys: [] }));
+    if (!star && store.dssMappedBodyKeys.has(k)) s.dss += 1;
+    else s.fss += 1;
+    if (r.updatedAt < s.firstAt) s.firstAt = r.updatedAt;
+    if (r.updatedAt > s.lastAt) s.lastAt = r.updatedAt;
+    s.keys.push(k);
+  }
+  return out;
+}
