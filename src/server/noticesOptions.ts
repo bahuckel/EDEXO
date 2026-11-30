@@ -5,6 +5,7 @@
 import type { NotifySettingsDTO } from "../shared/notices.js";
 import type { HttpServerOptions } from "./httpServerTypes.js";
 import type { NoticesContext, NoticesService } from "./notices.js";
+import type { EddnWatch } from "./eddn/eddnWatch.js";
 import { fetchGalacticRecords, readGalacticRecordsStatus } from "./galacticRecords.js";
 import { readPoiStatus } from "./edastroPoi.js";
 import { readCarrierStatus } from "./edastroCarriers.js";
@@ -20,12 +21,17 @@ type NoticesKeys =
   | "clearReadNotices"
   | "sendTestNotice";
 
-export function notifySettingsOf(notices: NoticesService, noticesContext: NoticesContext): NotifySettingsDTO {
+export function notifySettingsOf(
+  notices: NoticesService,
+  noticesContext: NoticesContext,
+  eddnWatch?: EddnWatch,
+): NotifySettingsDTO {
   return {
     prefs: notices.prefs(),
     jumpLy: notices.jumpLy(noticesContext),
     poiDataReady: readPoiStatus().haveData,
     carrierDataReady: readCarrierStatus().haveData,
+    ...(eddnWatch ? { eddn: eddnWatch.status() } : {}),
   };
 }
 
@@ -33,12 +39,15 @@ export function noticesOptions({
   notices,
   noticesContext,
   push,
+  eddnWatch,
 }: {
   notices: NoticesService;
   noticesContext: NoticesContext;
   push: () => void;
+  /** The EDDN watch: switched on and off with its setting. */
+  eddnWatch?: EddnWatch;
 }): Pick<HttpServerOptions, NoticesKeys> {
-  const notifySettings = () => notifySettingsOf(notices, noticesContext);
+  const notifySettings = () => notifySettingsOf(notices, noticesContext, eddnWatch);
   /** A change to the bell's list goes out with the next push; none, nothing to send. */
   const pushed = (n: number): number => {
     if (n) push();
@@ -54,6 +63,7 @@ export function noticesOptions({
     setNotifyPrefs: (raw) => {
       const lowBefore = notices.prefs().codexFirstLowChance;
       notices.setPrefs(raw);
+      eddnWatch?.setOn(notices.prefs().eddnWatch?.on ?? false);
       // The switch changes rows of bodies already computed.
       if (notices.prefs().codexFirstLowChance !== lowBefore)
         setCodexFirstLowChanceKept(() => notices.prefs().codexFirstLowChance ?? true);

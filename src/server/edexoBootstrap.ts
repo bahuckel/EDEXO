@@ -91,6 +91,7 @@ import { DEFAULT_PORT, choosePort, portMovedNote } from "./listenPort.js";
 import { showEdexoNativeFixInfo, logFatal, assertResourceLayout } from "./startupChecks.js";
 import { createGggResearch } from "./gggResearch.js";
 import { createNoticesService } from "./notices.js";
+import { createEddnWatch } from "./eddn/eddnWatch.js";
 import { communityGoalNoticeText, startCommunityGoalPoller } from "./communityGoals.js";
 import { startDataAutoRefresh } from "./dataAutoRefresh.js";
 import { createBookmarksService } from "./bookmarks.js";
@@ -327,6 +328,9 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
     filePath: path.join(resolveCommanderDataDir(), "edexo-notices.json"),
   });
   setCodexFirstLowChanceKept(() => notices.prefs().codexFirstLowChance ?? true);
+  // EDDN watch (docs/plan-01122026-eddn-watch.md): connected only while he has it switched on.
+  const eddnWatch = createEddnWatch();
+  eddnWatch.setOn(notices.prefs().eddnWatch?.on ?? false);
   /* The nudge research log: the developer's PC only, where `ggg-research.on` is (server/gggResearch.ts). */
   const gggResearch = createGggResearch({
     dir: path.dirname(resolveUserSettingsJsonPath()),
@@ -767,7 +771,7 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
       return greenGiantForRecord(rec, greenSources());
     },
     systemPositionOf: (addr) => store.systemPositions.get(addr) ?? null,
-    ...noticesOptions({ notices, noticesContext, push }),
+    ...noticesOptions({ notices, noticesContext, push, eddnWatch }),
     setRadarRadiusM: (raw) => {
       /*
         Pushed as well as persisted. The radar is drawn from a field on its DTO, so a client that is
@@ -1014,6 +1018,7 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
     flushPendingOrganicSampleSession();
     flushNavRouteLog();
     backupService.dispose();
+    eddnWatch.setOn(false);
     gamePresence.dispose();
     dataAutoRefresh.stop();
     statusPoller.stop();

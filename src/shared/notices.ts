@@ -82,6 +82,33 @@ export interface NotifyPrefsDTO {
    * request carries nothing about the commander (owner, 2026-10-16).
    */
   communityGoals: boolean;
+  /**
+   * EDDN watch (docs/plan-01122026-eddn-watch.md; owner, 2026-12-01: "integrate the EDDN listener as a toggle-able
+   * option in settings for 1.4.3"): other commanders' public uploads, read from the EDDN relay. Off by default: on, it
+   * opens an outbound connection (nothing is sent). Absent in settings saved before it: off.
+   */
+  eddnWatch?: EddnWatchPrefsDTO;
+}
+
+export interface EddnWatchPrefsDTO {
+  on: boolean;
+}
+
+/** The EDDN watch as it stands (server/eddn/eddnWatch.ts), for the Options panel's status line. */
+export interface EddnWatchStatusDTO {
+  on: boolean;
+  state: "off" | "connecting" | "connected" | "reconnecting";
+  /** When it was switched on (ISO); null while off. */
+  since: string | null;
+  /** Frames from the relay since switched on, and in the last minute. */
+  frames: number;
+  perMinute: number;
+  /** Events kept, by kind (the rest of the relay is dropped on the schema check). */
+  kept: { scan: number; signals: number; organic: number; codex: number };
+  /** Bodies held in the merge window. */
+  bodies: number;
+  lastFrameAt: string | null;
+  lastError: string | null;
 }
 
 /**
@@ -149,6 +176,7 @@ export const DEFAULT_NOTIFY_PREFS: NotifyPrefsDTO = {
     target: 30,
   },
   communityGoals: true,
+  eddnWatch: { on: false },
 };
 
 /** Only known keys and booleans get through; anything else keeps its current value. */
@@ -189,6 +217,12 @@ export function mergeNotifyPrefs(prev: NotifyPrefsDTO, raw: unknown): NotifyPref
     customRules: Array.isArray(r.customRules) ? sanitizeCustomRules(r.customRules) : sanitizeCustomRules(prev.customRules),
     jumponium: mergeJumponiumPrefs(prev.jumponium ?? DEFAULT_NOTIFY_PREFS.jumponium, r.jumponium),
     communityGoals: bool(r.communityGoals, prev.communityGoals ?? true),
+    eddnWatch: {
+      on: bool(
+        r.eddnWatch && typeof r.eddnWatch === "object" ? (r.eddnWatch as Record<string, unknown>).on : undefined,
+        prev.eddnWatch?.on ?? false,
+      ),
+    },
   };
 }
 
@@ -313,6 +347,8 @@ export interface NotifySettingsDTO {
   jumpLy: number | null;
   poiDataReady: boolean;
   carrierDataReady: boolean;
+  /** The EDDN watch's connection and counters; absent where the build has none. */
+  eddn?: EddnWatchStatusDTO;
 }
 
 /** One type's records: the commander's own and, when downloaded, EDAstro's (Statistics → Records). */
