@@ -133,3 +133,29 @@ describe("the route banner and the HUD", () => {
     expect(text).toContain("› Pred AB-C d1-5 · ≈ neutron 72 %");
   });
 });
+
+describe("a stop past one supercharged jump (owner, 2026-11-30: a 484 ly hop on ×4)", () => {
+  const live = (o: Record<string, unknown>) =>
+    ({
+      at: 0, total: 2, next: "PSR J1752-2806", nextJumps: 1, nextBoosted: true, onStop: true, refuelHere: false,
+      refuelHalf: false, scoopLs: null, superchargeHere: true, scoopOnWay: false, nextInject: null, replanning: false,
+      done: false, destination: "Swoilz KI-E b4-9", ...o,
+    }) as unknown as HudSnapshot["neutronLive"];
+
+  it("says to plot it after supercharging, not to target it", () => {
+    expect(show(jump.render({ neutronLive: live({ nextJumps: 4 }) } as unknown as HudSnapshot))).toContain("Supercharge here, then plot (4 jumps)");
+    expect(host.querySelector(".jump__neutron-do--boost")!.getAttribute("title")).toContain("the game plans the 3 normal jumps after");
+    // Within one supercharged jump: targeted, as before.
+    expect(show(jump.render({ neutronLive: live({}) } as unknown as HudSnapshot))).toContain("Supercharge here, then target (don't plot)");
+  });
+
+  it("and the route banner says the same", () => {
+    const view = { at: 0, total: 2, next: "PSR J1752-2806", destination: "Swoilz KI-E b4-9", replanning: false };
+    expect(show(<LiveRouteBanner view={{ ...view, nextJumps: 4, nextBoosted: true }} onStop={() => undefined} />)).toContain(
+      "(on the clipboard: supercharge, then plot to it in the galaxy map, 4 jumps; F6 copies it again)",
+    );
+    expect(show(<LiveRouteBanner view={{ ...view, nextJumps: 1, nextBoosted: true }} onStop={() => undefined} />)).toContain(
+      "(on the clipboard: target it in the galaxy map, don't plot to it; F6 copies it again)",
+    );
+  });
+});
