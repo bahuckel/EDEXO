@@ -22,7 +22,7 @@ import {
   type ArrivalStarScan,
 } from "../src/shared/stellarClass.js";
 import { boxelStarSet, setBoxelReplacedSource } from "../src/server/boxelStars.js";
-import { E_HERBIG_FROM_MASS, E_HERBIG_SHARE, herbigPicked } from "../src/shared/stellarTypes.js";
+import { E_HERBIG_FROM_MASS, E_HERBIG_SHARE_YOUNG, herbigPicked } from "../src/shared/stellarTypes.js";
 import { boxelPositionSet, setBoxelLookupSource, setBoxelSectorSource } from "../src/server/boxelPositions.js";
 import type { BoxelLookupRecord } from "../src/server/boxelLookup.js";
 
@@ -193,8 +193,8 @@ describe("mass code e", () => {
         herbigs++;
         expect(p, `-${n}`).toMatchObject({ stage: "herbig", aged: "dice", likely: true });
         // Less only the place's small chance that the boxel replaces its heavy stars.
-        expect(p.right, `-${n}`).toBeLessThanOrEqual(E_HERBIG_SHARE);
-        expect(p.right, `-${n}`).toBeGreaterThan(0.8);
+        expect(p.right, `-${n}`).toBeLessThanOrEqual(E_HERBIG_SHARE_YOUNG);
+        expect(p.right, `-${n}`).toBeGreaterThan(0.75);
         continue;
       }
       expect(p.stage, `-${n}`).toBeUndefined();

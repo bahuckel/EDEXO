@@ -100,7 +100,7 @@ describe("mass code h: Wolf-Rayet odds from the address", () => {
     expect(wolves.length).toBeGreaterThan(20);
     for (const s of wolves) {
       expect(s.birthMass, s.address).toBeGreaterThanOrEqual(WOLF_RAYET_FROM_MASS);
-      expect(share(hStarOdds(BigInt(s.address), null).odds, "W"), s.address).toBeGreaterThan(0.1);
+      expect(share(hStarOdds(BigInt(s.address), null).odds, "W"), s.address).toBeGreaterThan(0.05);
     }
     for (const s of golden.h.filter((x) => x.birthMass < WOLF_RAYET_FROM_MASS)) {
       // A young one of them a Wolf-Rayet about one time in a hundred (Spansh), never the likeliest.
@@ -108,22 +108,22 @@ describe("mass code h: Wolf-Rayet odds from the address", () => {
     }
   });
 
-  it("follows the boxel's age window: alive ~63 % Wolf-Rayet, dead a black hole, a young one mostly its own", () => {
+  it("follows the boxel's age window: alive ~52 % Wolf-Rayet, dead a black hole, a young one mostly its own", () => {
     const heavyCalmFree = golden.h.find((s) => s.birthMass >= WOLF_RAYET_FROM_MASS && s.path !== "young" && !s.maybe)!;
     const a = BigInt(heavyCalmFree.address);
-    expect(hStarOdds(a, "alive").odds[0]).toEqual({ key: "W", share: 0.63 });
-    expect(hStarOdds(a, "dead").odds[0]).toEqual({ key: "H", share: 0.997 });
+    expect(hStarOdds(a, "alive").odds[0]).toEqual({ key: "W", share: 0.523 });
+    expect(hStarOdds(a, "dead").odds[0]).toEqual({ key: "H", share: 0.996 });
     // An h boxel with living and dead calm stars is a dead one for its calm systems.
     expect(hStarOdds(a, "mixedDead").odds[0]).toEqual({ key: "H", share: 0.999 });
     // Only small stars known on the calm paths: a boxel that replaces its stars, T Tauri most often, no Wolf-Rayet.
     expect(hStarOdds(a, "small").odds[0]!.key).toBe("TTS");
     expect(share(hStarOdds(a, "small").odds, "W")).toBe(0);
     expect(hStarOdds(a, null).odds.slice(0, 2)).toEqual([
-      { key: "H", share: 0.595 },
-      { key: "W", share: 0.239 },
+      { key: "H", share: 0.747 },
+      { key: "W", share: 0.129 },
     ]);
     const young = golden.h.find((s) => s.birthMass >= WOLF_RAYET_FROM_MASS && s.path === "young" && !s.maybe)!;
-    expect(hStarOdds(BigInt(young.address), "dead").odds[0]).toEqual({ key: "W", share: 0.609 });
+    expect(hStarOdds(BigInt(young.address), "dead").odds[0]).toEqual({ key: "W", share: 0.612 });
     expect(hStarOdds(BigInt(young.address), "dead").sub).toBe(young.birthMass < 16320 ? "WC" : "WO");
   });
 });
@@ -141,18 +141,18 @@ describe("mass codes f and g: odds from the address and the Herbig roll", () => 
       const n = calm(code, false);
       expect(share(fgStarOdds(code, BigInt(n.address), n.after, "alive").odds, "AeBe")).toBe(0);
       // With the roll not known, the boxel's share of Herbig stars.
-      expect(share(fgStarOdds(code, BigInt(n.address), null, "alive").odds, "AeBe")).toBeGreaterThan(0.1);
+      expect(share(fgStarOdds(code, BigInt(n.address), null, "alive").odds, "AeBe")).toBeGreaterThan(0.05);
     }
   });
 
   it("calls a star of a dead boxel a black hole, with neutron stars in f", () => {
     const f = calm("f", false);
     expect(fgStarOdds("f", BigInt(f.address), f.after, "dead").odds.slice(0, 2)).toEqual([
-      { key: "H", share: 0.929 },
-      { key: "N", share: 0.07 },
+      { key: "H", share: 0.926 },
+      { key: "N", share: 0.072 },
     ]);
     const g = calm("g", false);
-    expect(fgStarOdds("g", BigInt(g.address), g.after, "dead").odds[0]).toEqual({ key: "H", share: 0.982 });
+    expect(fgStarOdds("g", BigInt(g.address), g.after, "dead").odds[0]).toEqual({ key: "H", share: 0.98 });
   });
 
   it("splits the living class by birth mass: f B, its heaviest O, g O", () => {

@@ -47,6 +47,7 @@ import {
   agePathOfAddress,
   E_HERBIG_FROM_MASS,
   E_HERBIG_SHARE,
+  E_HERBIG_SHARE_YOUNG,
   fgStarOdds,
   giantOdds,
   H_YOUNG_GONE,
@@ -267,7 +268,7 @@ function starOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alone = f
   // chance of being dead by now counts against it.
   if (frame.code === "e" && birthMass >= E_HERBIG_FROM_MASS && herbigPicked(addressOf(frame, n), at)) {
     const living = aged === "dice" ? 1 - replaced : alive;
-    const herbig = Math.round(E_HERBIG_SHARE * living * 100) / 100;
+    const herbig = Math.round((aged === "dice" ? E_HERBIG_SHARE_YOUNG : E_HERBIG_SHARE) * living * 100) / 100;
     return {
       cls: star.cls,
       right: herbig,

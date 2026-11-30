@@ -10,7 +10,8 @@
  *   at 1,101/256 solar masses or more (f and g: any). Mass code h is not placed, so its `after` is one of a few.
  * - **Wolf-Rayet**: only mass code h, born 40.2 solar masses (10,291/256) or more, alive. Alive on the young path
  *   always; on path A and old as the boxel's age window says, which its other known heavy stars show (one dead: the
- *   window is a dead one, 99.7 % black holes). Of the alive ones, about 61 to 63 % are Wolf-Rayet stars and the rest
+ *   window is a dead one, 99.7 % black holes). Of the alive ones, about 52 to 54 % are Wolf-Rayet stars (in boxels flown system by system; elsewhere the
+ *   ones explorers flew to on purpose make it look like 61 to 63 %) and the rest
  *   the same star at a later stage (O or B, 70 to 89 % of its mass); what picks which is on no roll found.
  * - **The boxel's window** (its known systems on path A or old) decides young ones too in f and g: a picked star is a
  *   Herbig one only in a living boxel (99-100 %; in a dead one never), and a boxel whose known stars are all small
@@ -31,8 +32,12 @@ export type StarOdds = { key: string; share: number }[];
 const HERBIG_PICK_BELOW = 10;
 /** Mass code e: a picked star is a Herbig one only from this birth mass (1/256 solar masses; forge_types10). */
 export const E_HERBIG_FROM_MASS = 1101;
-/** Mass code e, picked, born 1,101 and up, alive: Herbig stars (82 to 92 % per birth mass, forge_types9). */
+/**
+ * Mass code e, picked, born 1,101 and up: Herbig stars, alive on path A or old (82 to 92 % per birth mass,
+ * forge_types9) and young (81.8 %, 80.7-82.7 at every birth mass, forge_types15).
+ */
 export const E_HERBIG_SHARE = 0.86;
+export const E_HERBIG_SHARE_YOUNG = 0.82;
 
 /** Whether the Herbig roll picks the system at `address` (`after`: where its dice stand once placed). */
 export function herbigPicked(address: bigint, after: number): boolean {
