@@ -328,6 +328,16 @@
 .boxel-from-index.boxel-bio-likelier {
   color: var(--accent);
 }
+/* An unscanned system's planet odds: the bodies its dice give, and the gas giant share (owner 2026-12-01). */
+.boxel-planet-odds {
+  white-space: nowrap;
+}
+.boxel-planet-gg {
+  font-size: var(--fs-xs);
+}
+.boxel-planet-gg--likelier {
+  color: var(--accent);
+}
 
 /* One search bar and what it searches (owner, 2026-10-05). */
 .boxel-filter {

@@ -196,7 +196,8 @@ game) or as pop-ups if Tab view is off.
   plotted routes, Spansh and the systems you flew; for a system nobody has flown, the place its address
   predicts, marked ≈); the star an unrecorded system's address predicts (≈ F, or what it has become by the
   system's age: ≈ white dwarf, ≈ small star; mass code a: ≈ not scoopable, where the address rules out an M
-  dwarf), checked against the stars you scanned; a Flying strip with the next system, the order and the run, which copies the
+  dwarf), checked against the stars you scanned; for a system nobody has scanned, what systems with its dice hold
+  (≈ 10 bodies, a gas giant in 38 %, measured on 7.36 million fully scanned systems of the EDDN year); a Flying strip with the next system, the order and the run, which copies the
   next system after every jump (F6 copy, F7 start or stop, F8 / F9 previous and next); what each mass code
   holds across the galaxy; golden boxels where a genus is many times more common; To fly / Done / Flown
   through.

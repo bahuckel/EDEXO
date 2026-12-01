@@ -7,6 +7,7 @@
  * The mass code (the letter, a to h) says how big the boxel's cube is and, roughly, what its stars are.
  */
 import type { NotableKind } from "./notices.js";
+import type { PlanetOdds } from "./planetOdds.js";
 
 export interface BoxelName {
   sector: string;
@@ -342,6 +343,11 @@ export interface BoxelTableRowDTO {
    * absent for mass codes f to h.
    */
   bioOdds?: { chance: number; path: "A" | "young" | "old"; third?: "light" | "middle" | "heavy"; average: number };
+  /**
+   * Not flown and no bodies known: what systems with its dice hold (shared/planetOdds.ts; owner 2026-12-01: "build
+   * the odds hints"), with the mass code's average.
+   */
+  planetOdds?: PlanetOdds;
   /**
    * Light years from where he is (owner 2026-11-30: a "distance from you" column), to a tenth: from the system's seen
    * position (a route he plotted, his journals, a Spansh look-up, a catalogue star) or, with `lyPredicted`, the one its

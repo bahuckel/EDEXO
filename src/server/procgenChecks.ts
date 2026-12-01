@@ -17,6 +17,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { parseBoxel, boxelIndexOf } from "../shared/boxel.js";
 import type { ArrivalStarScan } from "../shared/stellarClass.js";
 import { predictedStarKeys, predictedStarLabel } from "../shared/predictedStarWords.js";
+import { planetOddsOf } from "../shared/planetOdds.js";
 import {
   PROCGEN_CHECK_FORMAT,
   type ProcgenBodiesSeen,
@@ -201,6 +202,7 @@ export function checkVisits(
         evidence: { scans: 0, known: 0 },
       };
       const words = c.predicted ? predictedStarLabel(c.predicted) : null;
+      const odds = massCode ? planetOddsOf(massCode, BigInt(v.addr)) : null;
       lines.push({
         ...base(v),
         boxel: prefix.replace(/-$/, ""),
@@ -214,6 +216,16 @@ export function checkVisits(
         realFrom: c.realFrom,
         verdict: c.verdict,
         evidence: c.evidence,
+        bodyOdds: odds
+          ? {
+              bodies: odds.bodies,
+              gasGiantShare: odds.gasGiantShare,
+              landable: odds.landable,
+              valuableShare: odds.valuableShare,
+              path: odds.path,
+              richness: odds.richness,
+            }
+          : null,
       });
     }
   }

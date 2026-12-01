@@ -211,6 +211,8 @@ export function boxelTable(opts: {
    * addresses are known; null: not known. Shown on systems not flown with no biology recorded.
    */
   bioOdds?: (b: SavedBoxelDTO) => ((n: number) => NonNullable<BoxelTableRowDTO["bioOdds"]> | null) | null;
+  /** What an unscanned system likely holds, by its dice (shared/planetOdds.ts); null for a boxel not placed. */
+  planetOdds?: (b: SavedBoxelDTO) => ((n: number) => NonNullable<BoxelTableRowDTO["planetOdds"]> | null) | null;
   /** Where he is (the journals' position), for each row's distance; null: not known. */
   here?: Vec3 | null;
   /**
@@ -265,6 +267,7 @@ export function boxelTable(opts: {
     }
     const skipped = new Set(b.skipped);
     const oddsOf = opts.bioOdds?.(b) ?? null;
+    const planetsOf = opts.planetOdds?.(b) ?? null;
     const here = opts.here ?? null;
     const where = here ? (opts.positions?.(b) ?? null) : null;
     const foundAny = !!looked && Object.keys(looked.systems).length > 0;
@@ -382,6 +385,11 @@ export function boxelTable(opts: {
       if (oddsOf && !flown && !row.bio?.seen && !row.bio?.species.length) {
         const odds = oddsOf(n);
         if (odds) row.bioOdds = odds;
+      }
+      // Nothing known of its bodies: what systems with its dice hold (owner 2026-12-01).
+      if (planetsOf && !flown && !row.bodies) {
+        const planets = planetsOf(n);
+        if (planets) row.planetOdds = planets;
       }
       const p = where?.positions.get(n);
       if (p && here) {

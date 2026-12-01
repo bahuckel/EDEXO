@@ -8,8 +8,8 @@
 import type { PredictedStarDTO } from "./boxel.js";
 import type { StarPredictionMode } from "./starPredictions.js";
 
-/** The format of a line; raised when a field changes meaning. */
-export const PROCGEN_CHECK_FORMAT = 1;
+/** The format of a line; raised when a field changes meaning (2: `bodyOdds`, 2026-12-01). */
+export const PROCGEN_CHECK_FORMAT = 2;
 
 /** What he saw of a system's bodies, for the planet research after 1.4.2 (plan §2.5). */
 export interface ProcgenBodiesSeen {
@@ -78,6 +78,19 @@ export interface ProcgenCheckRecord {
   /** His scans of the boxel's other arrival stars, and other main stars known there, the prediction stood on. */
   evidence: { scans: number; known: number };
   bodies: ProcgenBodiesSeen;
+  /**
+   * What its dice said it likely holds (shared/planetOdds.ts), to set against `bodies`: the mean body count, gas giant
+   * share, landable count and Earth-like / water / ammonia share of systems with its dice; null for a name that is not
+   * a procedural one or a mass code not measured.
+   */
+  bodyOdds?: {
+    bodies: number;
+    gasGiantShare: number;
+    landable: number;
+    valuableShare: number;
+    path: "A" | "B";
+    richness: number;
+  } | null;
   /** Where the line came from: a departure as it happened, or the pass over his journals. */
   source: "live" | "journals";
 }

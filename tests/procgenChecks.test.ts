@@ -141,6 +141,10 @@ describe("the line written for a visited system", () => {
     expect(d.verdict).toBe("none");
     expect(d.real.scan).toMatchObject({ starType: "K", subclass: 4, luminosity: "Va", stellarMass: 0.7, ageMy: 4000 });
     expect(d.bodies).toMatchObject({ terraformable: 1, landable: 1 });
+    // What its dice said it likely holds (planetOdds.ts), to set against what was seen; none for a non-procedural name.
+    expect(d.bodyOdds).toMatchObject({ path: "A", richness: 6 });
+    expect(d.bodyOdds!.bodies).toBeGreaterThan(5);
+    expect(sol.bodyOdds).toBeUndefined();
     expect(bodiesSeen(store, 999).scanned).toBe(0);
   });
 
@@ -220,7 +224,7 @@ describe("the check file: the pass over his journals, departures, and None", () 
     run();
     expect(checks.status()).toMatchObject({ systems: 7, pass: { state: "done", done: 7, total: 7 } });
     expect(new Set(lines().map((l) => l.system)).size).toBe(7);
-    expect(lines().every((l) => l.source === "journals" && l.v === 1)).toBe(true);
+    expect(lines().every((l) => l.source === "journals" && l.v === 2)).toBe(true);
     // Done: a second kick goes through nothing again.
     checks.kick();
     run();

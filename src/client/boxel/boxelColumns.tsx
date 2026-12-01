@@ -4,6 +4,7 @@
  * were.
  */
 import type { BoxelTableRowDTO, SavedBoxelDTO } from "@shared/boxel";
+import { planetOddsWords } from "@shared/planetOdds";
 import { CopySystemButton } from "../CopySystemButton";
 import { Tooltip } from "../ui/Tooltip";
 import type { Column } from "../ui/DataTable";
@@ -170,11 +171,17 @@ export function boxelColumns({
       label: "Bodies",
       numeric: true,
       title:
-        "Flown: bodies you scanned, of the count the FSS gave. Not flown: the bodies the galaxy index knows",
-      value: (r) => r.bodies?.total ?? r.bodies?.scanned ?? null,
+        "Flown: bodies you scanned, of the count the FSS gave. Not flown: the bodies the galaxy index knows. ≈: nothing known, how many bodies systems with its dice hold, and how often a gas giant (GG; marked when clearly likelier than the mass code's average)",
+      // The CSV keeps the ≈ and the gas giant share; the sort goes by the count.
+      value: (r) => r.bodies?.total ?? r.bodies?.scanned ?? (r.planetOdds ? planetOddsWords(r.planetOdds).csv : null),
+      sortValue: (r) => r.bodies?.total ?? r.bodies?.scanned ?? r.planetOdds?.bodies ?? null,
       render: (r) =>
         !r.bodies ? (
-          <span className="dim">—</span>
+          r.planetOdds ? (
+            <PlanetOddsCell odds={r.planetOdds} />
+          ) : (
+            <span className="dim">—</span>
+          )
         ) : r.bodies.scanned == null ? (
           fromIndex(r, String(r.bodies.total ?? "—"))
         ) : (
@@ -303,6 +310,17 @@ const PATH_LABEL: Record<NonNullable<BoxelTableRowDTO["bioOdds"]>["path"], strin
   young: "a young system",
   old: "an old system",
 };
+
+/** "≈ 10 · GG 38 %" for a system nobody has scanned: what systems with its dice hold (shared/planetOdds.ts). */
+function PlanetOddsCell({ odds }: { odds: NonNullable<BoxelTableRowDTO["planetOdds"]> }) {
+  const w = planetOddsWords(odds);
+  return (
+    <span className="boxel-from-index boxel-planet-odds" title={w.title}>
+      {w.bodies}{" "}
+      <span className={`boxel-planet-gg${w.likelier ? " boxel-planet-gg--likelier" : ""}`}>{w.gasGiants}</span>
+    </span>
+  );
+}
 
 /** "≈ 5 %" for a system nobody has recorded biology in: the share of systems on its age path that hold some. */
 function BioOddsCell({ odds }: { odds: NonNullable<BoxelTableRowDTO["bioOdds"]> }) {
