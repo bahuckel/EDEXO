@@ -549,6 +549,24 @@ function scannedAs(frame: BoxelFrame, e: Evidence): string {
 }
 
 /**
+ * Whether a prediction holds for the star he found (owner 2026-12-01: "count by the letter, keep the flag in the check
+ * file"). A stage holds when the star is that stage. A class holds when the star is a main-sequence star of that
+ * letter, even where it is not the one the system's dice made (its mass is not their birth mass, or it is lighter:
+ * {@link scannedAs} calls it "other" or "small"); `diceOff` then says so, for the corrections.
+ */
+function hitOf(predicted: PredictedStarDTO, realAs: string, scannedType: string | null): { hit: boolean; diceOff: boolean } {
+  if (predicted.stage)
+    return {
+      hit: predicted.stage === realAs || (predicted.stage === "collapsed" && (realAs === "neutron" || realAs === "blackHole")),
+      diceOff: false,
+    };
+  if (predicted.cls === realAs) return { hit: true, diceOff: false };
+  const letter = scannedType != null && LETTERS.test(scannedType) && scannedType === predicted.cls;
+  return { hit: letter, diceOff: letter };
+}
+const LETTERS = /^[OBAFGKML]$/;
+
+/**
  * The predictions checked against his own scans (plan §3 item 4: "checks itself as he flies"): for each system of
  * the boxel whose arrival star he scanned, what would have been predicted for it from his other scans in the boxel
  * (never from its own), against what the star is. Null when the boxel's stars cannot be predicted or none is
@@ -600,10 +618,7 @@ export function boxelStarCheck(
     if (!predicted) continue;
     checked++;
     const real = scannedAs(frame, e);
-    const hit = predicted.stage
-      ? predicted.stage === real || (predicted.stage === "collapsed" && (real === "neutron" || real === "blackHole"))
-      : predicted.cls === real;
-    if (!hit) misses.push({ n: e.n, predicted, real });
+    if (!hitOf(predicted, real, e.scan.starType).hit) misses.push({ n: e.n, predicted, real });
   }
   return checkOf(checked, misses);
 }
@@ -622,6 +637,11 @@ export interface ArrivalStarCheck {
   /** From his scan of the star, or only the class the jump named (no mass: a small star in another's place is not told). */
   realFrom: "scan" | "jump" | null;
   verdict: "right" | "wrong" | "unknown" | "none";
+  /**
+   * Right by the letter, but the star is not the one the system's dice made (its mass is not their birth mass): kept
+   * for the corrections ({@link hitOf}).
+   */
+  diceOff?: true;
   /** What it stood on: his scans of the boxel's other arrival stars, and the other main stars known there. */
   evidence: { scans: number; known: number };
 }
@@ -687,9 +707,17 @@ export function checkBoxelArrivalStars(
     from: "scan" | "jump" | null,
     hit: boolean,
     evidence: ArrivalStarCheck["evidence"],
+    diceOff = false,
   ): ArrivalStarCheck =>
     predicted
-      ? { predicted, realAs, realFrom: from, verdict: realAs == null ? "unknown" : hit ? "right" : "wrong", evidence }
+      ? {
+          predicted,
+          realAs,
+          realFrom: from,
+          verdict: realAs == null ? "unknown" : hit ? "right" : "wrong",
+          ...(diceOff && realAs != null ? { diceOff: true as const } : {}),
+          evidence,
+        }
       : { ...noneOf("rule"), evidence };
 
   if (typedCode(code)) {
@@ -744,13 +772,8 @@ export function checkBoxelArrivalStars(
       // Without the mass a K or M dwarf may be the small star in another's place: as the prediction says, it is one.
       if (predicted?.stage === "small" && SMALL_CLASSES.includes(type)) realAs = "small";
     }
-    const hit =
-      !!predicted &&
-      realAs != null &&
-      (predicted.stage
-        ? predicted.stage === realAs || (predicted.stage === "collapsed" && (realAs === "neutron" || realAs === "blackHole"))
-        : predicted.cls === realAs);
-    out.set(n, judged(n, predicted, realAs, own ? "scan" : from, hit, { scans: others.length, known: 0 }));
+    const h = predicted && realAs != null ? hitOf(predicted, realAs, own ? own.scan.starType : null) : null;
+    out.set(n, judged(n, predicted, realAs, own ? "scan" : from, h?.hit ?? false, { scans: others.length, known: 0 }, h?.diceOff));
   }
   return out;
 }

@@ -78,6 +78,11 @@ export interface ProcgenCheckRecord {
   realAs: string | null;
   realFrom: "scan" | "jump" | null;
   verdict: "right" | "wrong" | "unknown" | "none";
+  /**
+   * Counted right by the letter (owner 2026-12-01), but the star is not the one the system's dice made (its mass is
+   * not their birth mass): the dice did not hold there, which the corrections need to know.
+   */
+  diceOff?: true;
   /** His scans of the boxel's other arrival stars, and other main stars known there, the prediction stood on. */
   evidence: { scans: number; known: number };
   bodies: ProcgenBodiesSeen;

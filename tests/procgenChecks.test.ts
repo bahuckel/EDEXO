@@ -57,6 +57,30 @@ describe("one system checked, its own scan left out", () => {
     }
   });
 
+  it("counts a class by the letter he saw, and flags a star the system's dice did not make", () => {
+    // Owner 2026-12-01: "count by the letter, keep the flag in the check file".
+    const systems = golden.aged.boxels.find((b) => b.kind === "disc")!.systems;
+    frameFrom(systems);
+    const scans = new Map(systems.map((s) => [s.n, s.real] as const));
+    const each = checkBoxelArrivalStars(prefix, systems.map((s) => s.n), scans, new Map(), () => null);
+    const [n, c] = [...each].find(([, x]) => x.verdict === "right" && x.predicted && !x.predicted.stage && x.realAs === x.predicted.cls)!;
+    expect(c.diceOff).toBeUndefined();
+    // The same letter at another mass: not the dice's star ("other"), but the letter shown was right.
+    const real = scans.get(n)!;
+    const heavier = new Map(scans).set(n, { ...real, stellarMass: real.stellarMass + 0.5 });
+    const off = checkBoxelArrivalStars(prefix, [n], heavier, new Map(), () => null).get(n)!;
+    expect(off.realAs).toBe("other");
+    expect(off.verdict).toBe("right");
+    expect(off.diceOff).toBe(true);
+    // The Boxels self-check counts it the same way.
+    expect(boxelStarCheck(prefix, Math.max(...systems.map((s) => s.n)), null, heavier)!.misses.map((m) => m.n)).not.toContain(n);
+    // Another letter is still wrong.
+    const other = new Map(scans).set(n, { ...real, starType: real.starType === "K" ? "G" : "K", stellarMass: real.stellarMass + 0.5 });
+    const wrong = checkBoxelArrivalStars(prefix, [n], other, new Map(), () => null).get(n)!;
+    expect(wrong.verdict).toBe("wrong");
+    expect(wrong.diceOff).toBeUndefined();
+  });
+
   it("judges a star he did not scan by the class the jump named, and says when it cannot", () => {
     const systems = golden.replaced.far.systems;
     frameFrom(systems);

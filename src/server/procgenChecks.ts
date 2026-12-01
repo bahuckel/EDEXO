@@ -219,6 +219,7 @@ export function checkVisits(
         realAs: c.realAs,
         realFrom: c.realFrom,
         verdict: c.verdict,
+        ...(c.diceOff ? { diceOff: true as const } : {}),
         evidence: c.evidence,
         bodyOdds: odds
           ? {
