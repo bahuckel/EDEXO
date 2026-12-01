@@ -27,6 +27,7 @@ import {
 } from "../SharedModals";
 import { TabSlot } from "../tabs/TabHost";
 import { EddnTabAlerts } from "../eddn/EddnTabAlerts";
+import { isThisPc } from "../thisPc";
 import { useFootScanned } from "./useFootScanned";
 
 /** The 3D galaxy map inside a tab (Tab view); without it, it opens in its own window as before. */
@@ -156,6 +157,7 @@ export function HeaderScreens({
   setNotableQuick,
   notableHover,
 }: HeaderScreensProps) {
+  const onPc = isThisPc();
   // The body hovered (unless it is the one kept), else the one kept: one card at a time.
   const shownNotable =
     notableHover && !(notableQuick && sameNotable(notableHover.notable, notableQuick.notable))
@@ -297,9 +299,10 @@ export function HeaderScreens({
           </Suspense>
         </TabSlot>
       ) : null}
-      {/* Its search's alerts run while the tab is open, whether or not it was ever brought to the front. */}
-      <EddnTabAlerts open={eddnOpen} />
-      {eddnOpen ? (
+      {/* Its search's alerts run while the tab is open, whether or not it was ever brought to the front. On the PC
+          only (owner 2026-12-01: "Do not show on phone"). */}
+      <EddnTabAlerts open={eddnOpen && onPc} />
+      {eddnOpen && onPc ? (
         <TabSlot kind="eddn">
           <Suspense fallback={<ModalLoading />}>
             <EddnWatchScreen onClose={closeEddn} />

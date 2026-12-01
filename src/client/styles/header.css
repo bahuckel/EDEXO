@@ -553,6 +553,11 @@
 }
 .options-notify-section .fold-title {
   font-size: var(--fs-md);
+  /* A long title ("EDDN watch: other commanders' finds") wraps on a phone instead of pushing the row, and the
+     panel with it, wider than the screen. It never shrinks (any shrink at all would wrap it with room to spare),
+     the summary beside it gives way; it is only capped at its row's width less the chevron. */
+  white-space: normal;
+  max-width: calc(100% - 7px - 0.6rem);
 }
 .options-notify-section .fold-inner {
   padding-left: 0.9rem;

@@ -18,6 +18,7 @@
 import { useSyncExternalStore } from "react";
 import { motionLevel } from "../motion";
 import { flushSync } from "react-dom";
+import { isThisPc } from "../thisPc";
 
 export type TabKind =
   | "galaxy"
@@ -124,8 +125,12 @@ export const TAB_BRIDGE: TabBridge | null =
     ? ((window as unknown as { edexoElectron?: { tabs?: TabBridge } }).edexoElectron?.tabs ?? null)
     : null;
 
-/** Screens this window can show: Colonize has no system map (it follows Compare's chosen body) nor scan route. */
+/**
+ * Screens this window can show: Colonize has no system map (it follows Compare's chosen body) nor scan route; the
+ * EDDN watch only on the PC (owner 2026-12-01: "Do not show on phone").
+ */
 export function screenFitsHere(kind: TabKind): boolean {
+  if (kind === "eddn" && !isThisPc()) return false;
   return TAB_APP === "compare" || (kind !== "systemMap" && kind !== "scanRoute");
 }
 /** Which tabs every other window holds (from the main process). */

@@ -19,6 +19,7 @@ import {
 } from "../ui/icons";
 import { MENU_ITEM } from "../ui/Menu";
 import { tabStore } from "../tabs/tabStore";
+import { isThisPc } from "../thisPc";
 import { DUE_CLASS, useGalaxyIndexDue } from "../galaxyIndexDue";
 import { Route } from "lucide-react";
 
@@ -226,11 +227,14 @@ export const AppMenuEntries = memo(function AppMenuEntries({
           <IconSession />
         </button>
       </Tooltip>
-      <Tooltip text="EDDN watch — what other commanders' tools are uploading right now, searchable; alerts for your search while its tab is open.">
-        <button type="button" {...item} className="appbar-icon-btn" onClick={() => open.setEddnOpen(true)} aria-label="EDDN watch">
-          <IconEddn />
-        </button>
-      </Tooltip>
+      {/* On the PC only (owner 2026-12-01: "Do not show on phone"). */}
+      {isThisPc() ? (
+        <Tooltip text="EDDN watch — what other commanders' tools are uploading right now, searchable; alerts for your search while its tab is open.">
+          <button type="button" {...item} className="appbar-icon-btn" onClick={() => open.setEddnOpen(true)} aria-label="EDDN watch">
+            <IconEddn />
+          </button>
+        </Tooltip>
+      ) : null}
       <Tooltip text="Scan route — the route's systems from above, and the shortest way over the bodies worth mapping and the biology.">
         <button
           type="button"

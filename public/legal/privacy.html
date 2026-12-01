@@ -21,7 +21,7 @@
 
       <main class="site-main">
         <h1 class="legal-hed">Privacy Policy</h1>
-        <p class="legal-updated">Last updated: 24 October 2026 · applies to version 1.3.0 and later</p>
+        <p class="legal-updated">Last updated: 1 December 2026 · applies to version 1.3.0 and later (the EDDN watch: 1.4.3)</p>
 
         <div class="legal-box">
           <p>
@@ -215,6 +215,14 @@
             and your plotted route, with personal fields such as fuel and fines removed and, for organic scans and
             codex entries, the position on the surface. EDDN's <em>uploader</em> field carries your
             <strong>commander name</strong>. EDDN passes this on publicly to anyone listening.
+          </li>
+          <li>
+            <strong>EDDN watch</strong> (<em>Notify me &rarr; EDDN watch</em>). The app opens one connection to the
+            EDDN relay (eddn.edcd.io, port 9500) and reads what other commanders&rsquo; tools upload there, to tell
+            you of finds that meet your rules and to list them in its tab. It <strong>sends nothing</strong>: no
+            name, no position, no journal. The relay sees your IP address, as any website would. What it hears
+            stays in memory, except the last 500 finds that met a rule, kept on your computer
+            (<code>edexo-eddn-finds.json</code>); switching it off closes the connection at once.
           </li>
         </ul>
         <p>

@@ -98,6 +98,8 @@ export function feedText(e: WatchEvent, codexName: (token: string) => string | n
 
 export class WatchFeed {
   private rows: WatchFeedRow[] = [];
+  /** Each row's search key (text, system and body through feedKey), made once on arrival: the search only compares. */
+  private keys: string[] = [];
   private seq = 0;
 
   constructor(private readonly max = WATCH_FEED_MAX) {}
@@ -114,8 +116,12 @@ export class WatchFeed {
       pos: e.pos,
     };
     this.rows.push(row);
+    this.keys.push(feedKey(`${row.text} ${row.system ?? ""} ${row.body ?? ""}`));
     // Dropped in a block, so the array is not shifted on every event once full.
-    if (this.rows.length > this.max + 1000) this.rows = this.rows.slice(this.rows.length - this.max);
+    if (this.rows.length > this.max + 1000) {
+      this.rows = this.rows.slice(this.rows.length - this.max);
+      this.keys = this.keys.slice(this.keys.length - this.max);
+    }
     return row;
   }
 
@@ -131,7 +137,7 @@ export class WatchFeed {
       const r = this.rows[i]!;
       if (r.seq <= after) break;
       if (terms.length) {
-        const hay = feedKey(`${r.text} ${r.system ?? ""} ${r.body ?? ""}`);
+        const hay = this.keys[i]!;
         if (!terms.some((t) => hay.includes(t))) continue;
       }
       matched++;

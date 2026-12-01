@@ -5,6 +5,7 @@
 import { useEffect, useRef } from "react";
 import type { AppSnapshot } from "@shared/types";
 import { recordText, type RecordMarkDTO } from "@shared/notices";
+import { isThisPc } from "./thisPc";
 
 /** Records broken by bodies of the system on screen, by body id. */
 export function recordMarksByBodyId(snap: Pick<AppSnapshot, "notices">): Map<number, RecordMarkDTO[]> {
@@ -75,11 +76,7 @@ function playRecordChime(): void {
   }
 }
 
-/** The app opened on the PC it runs on (not a paired phone or tablet). */
-export function isThisPc(): boolean {
-  const h = window.location.hostname;
-  return h === "127.0.0.1" || h === "localhost" || h === "[::1]" || h === "::1";
-}
+export { isThisPc } from "./thisPc";
 
 /** Rings once per record notice that appears while the app is open, when the chime is on. */
 export function useRecordChime(snap: Pick<AppSnapshot, "notices" | "journalBoot">): void {

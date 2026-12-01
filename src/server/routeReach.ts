@@ -205,8 +205,9 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "POST /api/settings/journal-history": "lan",
   // routes/noticesRoutes.ts
   "GET /api/settings/notify": "lan",
-  "GET /api/eddn/finds": "lan",
-  "GET /api/eddn/feed": "lan",
+  // The EDDN watch is the PC's (owner 2026-12-01: "Do not show on phone").
+  "GET /api/eddn/finds": "pc",
+  "GET /api/eddn/feed": "pc",
   "POST /api/settings/notify": "lan",
   "POST /api/notices/read": "lan",
   "POST /api/notices/unread": "lan",

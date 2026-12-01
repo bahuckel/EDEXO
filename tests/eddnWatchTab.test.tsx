@@ -15,6 +15,10 @@ import { eddnTabStore } from "../src/client/eddn/eddnTabStore";
 import { UiFeedbackProvider } from "../src/client/ui/feedback";
 import { TAB_SCREENS } from "../src/client/tabs/tabStore";
 import { EddnWatchScreen } from "../src/client/eddn/EddnWatchScreen";
+import { noticesShownHere } from "../src/client/thisPc";
+import { notifyBodyForDevice, notifySettingsForDevice } from "../src/server/routes/noticesRoutes";
+import { ROUTE_REACH } from "../src/server/routeReach";
+import type { NotifySettingsDTO } from "../src/shared/notices";
 
 const where = { systemId64: "1", system: "Test System", pos: { x: 3, y: 4, z: 0 }, at: "2026-12-01T10:00:00Z", software: "EDMC" };
 const scan = (scanFacts: Record<string, unknown>, over: Partial<WatchEvent> = {}): WatchEvent =>
@@ -60,6 +64,15 @@ describe("the seen list", () => {
     expect(f.query({ after: 4 }, null).rows.map((r) => r.seq)).toEqual([5]);
     expect(f.query({ limit: 1 }, null)).toMatchObject({ matched: 3, rows: [expect.objectContaining({ seq: 5 })] });
     expect(new WatchFeed().query({}, null)).toEqual({ rows: [], last: 0, held: 0, matched: 0, since: null });
+  });
+
+  it("still finds the right rows after old ones are dropped in a block", () => {
+    const f = new WatchFeed(3);
+    for (let i = 0; i < 1004; i++) f.add(scan({ planetClass: `Class ${i}` }));
+    // 1,004 > 3 + 1,000: trimmed to the last 3 (1001-1003), and each search key went with its row.
+    expect(f.query({}, null).rows.map((r) => r.text)).toEqual(["Class 1003", "Class 1002", "Class 1001"]);
+    expect(f.query({ q: "class 1002" }, null).rows.map((r) => r.seq)).toEqual([1003]);
+    expect(f.query({ q: "class 5" }, null).matched).toBe(0);
   });
 });
 
@@ -118,6 +131,33 @@ describe("the tab", () => {
     host.remove();
     vi.unstubAllGlobals();
     eddnTabStore.resetForTests();
+  });
+});
+
+describe("not on the phone (owner 2026-12-01: \"Do not show on phone\")", () => {
+  it("leaves the EDDN watch's notices out of a phone's bell and HUD, and keeps them on the PC", () => {
+    const items = [
+      { id: "a", kind: "record", read: false },
+      { id: "b", kind: "eddn", read: false },
+      { id: "c", kind: "ggg", read: true },
+    ];
+    expect(noticesShownHere(items, true).map((n) => n.id)).toEqual(["a", "b", "c"]);
+    expect(noticesShownHere(items, false).map((n) => n.id)).toEqual(["a", "c"]);
+  });
+
+  it("tells a phone nothing of the watch's settings or state, and ignores what it sends for it", () => {
+    const s = { prefs: { eddnWatch: { on: true }, chime: true }, eddn: { state: "connected" } } as unknown as NotifySettingsDTO;
+    expect(notifySettingsForDevice(s, true)).toBe(s);
+    const phone = notifySettingsForDevice(s, false) as unknown as Record<string, Record<string, unknown>>;
+    expect(phone.eddn).toBeUndefined();
+    expect(phone.prefs).toEqual({ chime: true });
+    expect(notifyBodyForDevice({ eddnWatch: { on: true }, chime: false }, false)).toEqual({ chime: false });
+    expect(notifyBodyForDevice({ eddnWatch: { on: true } }, true)).toEqual({ eddnWatch: { on: true } });
+  });
+
+  it("serves the seen list and the finds list to the PC only", () => {
+    expect(ROUTE_REACH["GET /api/eddn/feed"]).toBe("pc");
+    expect(ROUTE_REACH["GET /api/eddn/finds"]).toBe("pc");
   });
 });
 

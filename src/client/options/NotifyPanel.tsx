@@ -503,33 +503,36 @@ export function NotifyPanel() {
         ) : null}
       </NotifySection>
 
-      <NotifySection
-        k="eddn"
-        title="EDDN watch: other commanders' finds"
-        summary={eddnSummary(eddn)}
-        help={
-          <>
-            <p>
-              Other commanders&apos; tools upload what they scan to EDDN, the game&apos;s shared relay. With this on,
-              EDEXO reads that stream and tells you of the finds your rules want: a green or Helium gas giant, a
-              Wolf-Rayet, a codex entry you name, a body your own rules match — anywhere, or within a distance of you.
-              Each one once, at most so many an hour per rule.
-            </p>
-            <p>
-              It only reads: nothing about you is sent. The relay sees the connection (your IP address), as any website
-              would. Off, nothing is opened.
-            </p>
-          </>
-        }
-      >
-        <EddnWatchSection
-          prefs={eddn}
-          status={st.eddn}
-          myRulesOn={rulesOn}
-          busy={busy}
-          onSave={(patch) => save({ eddnWatch: patch })}
-        />
-      </NotifySection>
+      {/* The PC's only (owner 2026-12-01: "Do not show on phone"; the server ignores a phone's eddnWatch too). */}
+      {isThisPc() ? (
+        <NotifySection
+          k="eddn"
+          title="EDDN watch: other commanders' finds"
+          summary={eddnSummary(eddn)}
+          help={
+            <>
+              <p>
+                Other commanders&apos; tools upload what they scan to EDDN, the game&apos;s shared relay. With this on,
+                EDEXO reads that stream and tells you of the finds your rules want: a green or Helium gas giant, a
+                Wolf-Rayet, a codex entry you name, a body your own rules match — anywhere, or within a distance of you.
+                Each one once, at most so many an hour per rule.
+              </p>
+              <p>
+                It only reads: nothing about you is sent. The relay sees the connection (your IP address), as any website
+                would. Off, nothing is opened.
+              </p>
+            </>
+          }
+        >
+          <EddnWatchSection
+            prefs={eddn}
+            status={st.eddn}
+            myRulesOn={rulesOn}
+            busy={busy}
+            onSave={(patch) => save({ eddnWatch: patch })}
+          />
+        </NotifySection>
+      ) : null}
 
       {/* Review F-5.10: see (and hear, with the chime on) what a find looks like, without waiting for one. The PC's
           only (owner 2026-11-13): it can show a Windows notification there. */}

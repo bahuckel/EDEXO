@@ -3,17 +3,35 @@
   settingsRoutes.ts, plan 2026-11-10 Phase 7.2; registered from it).
 */
 import type express from "express";
-import { localOnly } from "../lanAuth.js";
+import { localOnly, requestIsFromThisPc } from "../lanAuth.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
+import type { NotifySettingsDTO } from "../../shared/notices.js";
+
+/**
+ * The EDDN watch is the PC's (owner, 2026-12-01, docs/plan-01122026-eddn-watch.md §5: "Do not show on phone"): a phone
+ * or tablet is not told its settings or state, and what it sends for it is left out, so it cannot switch it on or
+ * change its rules (switching it on opens a connection from the PC).
+ */
+export function notifySettingsForDevice(s: NotifySettingsDTO, pc: boolean): NotifySettingsDTO {
+  if (pc) return s;
+  const { eddn: _eddn, ...rest } = s;
+  const { eddnWatch: _w, ...prefs } = s.prefs;
+  return { ...rest, prefs };
+}
+export function notifyBodyForDevice(body: Record<string, unknown>, pc: boolean): Record<string, unknown> {
+  if (pc || !("eddnWatch" in body)) return body;
+  const { eddnWatch: _w, ...rest } = body;
+  return rest;
+}
 
 export function registerNoticesRoutes(app: express.Express, opts: HttpServerOptions): void {
   /* "Notify me" (shared/notices.ts). The reply is the stored settings, after the allow-list. */
-  app.get("/api/settings/notify", (_req, res) => {
+  app.get("/api/settings/notify", (req, res) => {
     if (typeof opts.getNotifySettings !== "function") {
       res.status(501).json({ ok: false, error: "Not available" });
       return;
     }
-    res.json({ ok: true, ...opts.getNotifySettings() });
+    res.json({ ok: true, ...notifySettingsForDevice(opts.getNotifySettings(), requestIsFromThisPc(req)) });
   });
 
   /* The EDDN watch's finds list (docs/plan-01122026-eddn-watch.md §3.5): what reached the bell, newest first. */
@@ -45,7 +63,8 @@ export function registerNoticesRoutes(app: express.Express, opts: HttpServerOpti
       res.status(400).json({ ok: false, error: "JSON body must be an object." });
       return;
     }
-    res.json({ ok: true, ...opts.setNotifyPrefs(req.body) });
+    const pc = requestIsFromThisPc(req);
+    res.json({ ok: true, ...notifySettingsForDevice(opts.setNotifyPrefs(notifyBodyForDevice(req.body as Record<string, unknown>, pc)), pc) });
   });
 
   app.post("/api/notices/read", (req, res) => {

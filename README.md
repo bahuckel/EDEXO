@@ -325,11 +325,17 @@ route (on your PC only, nothing kept or sent).
   temperature, distance, ...), notices for notable bodies, Notable Stellar Phenomena, nearby carriers with the
   services you pick, achievements, a scanned body rich in a Laboratory material you are short of, and a new
   Community Goal (where to sign up, the objective, when it ends and the rewards), with or without sound.
+- **EDDN watch** (in Notify me, off by default): EDEXO listens to the EDDN relay, where other commanders' tools
+  upload what they scan, and tells you of finds that meet your rules — a green gas giant, a Helium gas giant, a
+  Wolf-Rayet star, a codex entry you name, your own body rules — anywhere or within a distance of you, at most so
+  many an hour per rule. Its own tab lists everything heard since the app started, searchable ("Helium gas giant,
+  Brain Tree"), and while that tab is open a new match pops up on the main screen. Only on the PC: a phone or
+  tablet window shows none of it.
 - **Colour scheme** for the app and the HUD (a dark colour is lightened until it reads, and the text can take
   a colour of its own); **key binds** in one place (one clears the current
   planet's radar marks), live only while Elite or the app is in front; **snapshot images** that render what you see without taking a screenshot of your
   screen; **About this install** for a bug report with paths masked.
-- **Opt-ins**, each off by default: EDSM look-ups and journal upload (your own API key), Canonn, EDDN.
+- **Opt-ins**, each off by default: EDSM look-ups and journal upload (your own API key), Canonn, EDDN upload, the EDDN watch.
 - **Import visited systems**: the game's own list of every system your account visited, for journals
   you no longer have; they count as visited on the map, in Find and in the planner.
 - **Motion**: Full, Reduced or Off for every animation, and at Full six effects with a switch each (button
@@ -422,6 +428,10 @@ carries anything about you:
   files on this project's `galaxy-index` release, when the galaxy map asks;
 - Frontier's public list of Community Goals, once an hour, for the notice when a new one starts
   (switch it off in **Notify me → Community goals**).
+
+The **EDDN watch**, once you switch it on, keeps one connection open to the EDDN relay (eddn.edcd.io) and only
+reads other commanders' public uploads: it sends nothing about you, and the relay sees your IP address, like any
+website. Switching it off closes the connection.
 
 The browser fetches its filter lists from their publishers once you open it (weekly, YouTube's daily).
 Every request is listed in the [privacy policy](public/legal/privacy.html), which ships with the app.

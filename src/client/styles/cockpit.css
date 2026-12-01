@@ -1298,10 +1298,17 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 @media (max-width: 720px) {
   .eddn-tab__row {
     grid-template-columns: 4rem minmax(0, 1fr) 4.5rem;
+    row-gap: 0.05rem;
   }
-  .eddn-tab__kind,
-  .eddn-tab__where {
+  .eddn-tab__kind {
     display: none;
+  }
+  /* The body or system on a second line under what was seen, not dropped: it is what he would fly to. */
+  .eddn-tab__where {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    font-size: var(--fs-xs);
+    color: var(--muted);
   }
 }
 

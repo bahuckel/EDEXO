@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { NoticeIcon } from "./noticeIcons";
 import { memoOnSnapSlice, type SnapSlice } from "./snapSlice";
 import type { NoticeDTO } from "@shared/notices";
+import { noticesShownHere } from "./thisPc";
 import { Popover } from "./ui/Popover";
 import { useToast } from "./ui/feedback";
 import { useRecordChime } from "./noticesClient";
@@ -52,7 +53,7 @@ export const NoticesBell = memoOnSnapSlice(BELL_FIELDS, function NoticesBell({
   */
   const [local, setLocal] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [cleared, setCleared] = useState(false);
-  const items = (snap.notices?.items ?? [])
+  const items = noticesShownHere(snap.notices?.items ?? [])
     .map((n) => (local.has(n.id) ? { ...n, read: local.get(n.id) } : n))
     .filter((n) => !(cleared && n.read));
   useEffect(() => {

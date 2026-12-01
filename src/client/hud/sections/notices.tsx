@@ -2,6 +2,7 @@ import type { HudSnapshot } from "../types";
 import { Mail } from "lucide-react";
 import { Head, type HudSection } from "../parts";
 import { NoticeIcon } from "../../noticeIcons";
+import { isThisPc, noticesShownHere } from "../../thisPc";
 
 /* ============================================================== Notices ===================== */
 /*
@@ -20,7 +21,8 @@ let primed = false;
 type Notice = NonNullable<HudSnapshot["notices"]>["items"][number];
 
 function freshItems(d: HudSnapshot): Notice[] {
-  const items = (d.notices && d.notices.items) || [];
+  // The EDDN watch's notices stay on the PC (owner 2026-12-01: "Do not show on phone"): a phone HUD leaves them out.
+  const items = noticesShownHere((d.notices && d.notices.items) || []);
   const now = Date.now();
   if (!primed) {
     for (const n of items) firstSeen[n.id] = 0;
@@ -37,6 +39,7 @@ function freshItems(d: HudSnapshot): Notice[] {
 export function unreadCount(d: HudSnapshot | null | undefined): number {
   const n = d && d.notices;
   if (!n) return 0;
+  if (!isThisPc()) return noticesShownHere(n.items || [], false).filter((x) => !x.read).length;
   return typeof n.unread === "number" ? n.unread : (n.items || []).length;
 }
 
