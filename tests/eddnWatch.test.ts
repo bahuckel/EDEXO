@@ -281,13 +281,13 @@ describe("the watch: switch, connection, counters", () => {
 
 describe("the setting", () => {
   it("is off by default, off in settings saved before it, and switches on and off", () => {
-    expect(DEFAULT_NOTIFY_PREFS.eddnWatch).toEqual({ on: false });
+    expect(DEFAULT_NOTIFY_PREFS.eddnWatch).toMatchObject({ on: false });
     const { eddnWatch: _drop, ...old } = DEFAULT_NOTIFY_PREFS;
-    expect(mergeNotifyPrefs(old, {}).eddnWatch).toEqual({ on: false });
+    expect(mergeNotifyPrefs(old, {}).eddnWatch).toMatchObject({ on: false });
     const on = mergeNotifyPrefs(DEFAULT_NOTIFY_PREFS, { eddnWatch: { on: true } });
-    expect(on.eddnWatch).toEqual({ on: true });
-    expect(mergeNotifyPrefs(on, { records: false }).eddnWatch).toEqual({ on: true });
-    expect(mergeNotifyPrefs(on, { eddnWatch: { on: "yes" } }).eddnWatch).toEqual({ on: true });
-    expect(mergeNotifyPrefs(on, { eddnWatch: { on: false } }).eddnWatch).toEqual({ on: false });
+    expect(on.eddnWatch).toMatchObject({ on: true });
+    expect(mergeNotifyPrefs(on, { records: false }).eddnWatch).toMatchObject({ on: true });
+    expect(mergeNotifyPrefs(on, { eddnWatch: { on: "yes" } }).eddnWatch).toMatchObject({ on: true });
+    expect(mergeNotifyPrefs(on, { eddnWatch: { on: false } }).eddnWatch).toMatchObject({ on: false });
   });
 });

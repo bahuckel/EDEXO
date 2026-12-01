@@ -1,0 +1,259 @@
+/**
+ * EDDN watch, step 3 (docs/plan-01122026-eddn-watch.md; owner, 2026-12-01: "custom rules on what to follow and notify
+ * you for (GGGs, Helium gas giants, custom codex entries and so on"): the setting, the ready-made rules, his own body
+ * rules, codex rules, the range, the hourly cap, and the way finds reach the bell.
+ */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_EDDN_WATCH_PREFS,
+  EDDN_CODEX_RULES_MAX,
+  eddnBodyFinds,
+  eddnCodexFinds,
+  EddnFindGate,
+  mergeEddnWatchPrefs,
+  type EddnBodyFacts,
+  type EddnCodexFacts,
+  type EddnFind,
+  type EddnWatchPrefsDTO,
+} from "../src/shared/eddnWatchRules.js";
+import { createEddnWatchNotices } from "../src/server/eddn/eddnWatchNotices.js";
+import { createNoticesService } from "../src/server/notices.js";
+import type { CustomBodyRule } from "../src/shared/customBodyRules.js";
+
+const ON: EddnWatchPrefsDTO = { ...DEFAULT_EDDN_WATCH_PREFS, on: true };
+const with_ = (over: Partial<EddnWatchPrefsDTO>, presets: Partial<EddnWatchPrefsDTO["presets"]> = {}): EddnWatchPrefsDTO => ({
+  ...ON,
+  ...over,
+  presets: { ...ON.presets, ...presets },
+});
+const body = (scan: EddnBodyFacts["scan"], over: Partial<EddnBodyFacts> = {}): EddnBodyFacts => ({
+  key: "123:7",
+  systemId64: "123",
+  system: "Test Sector AB-C d1-2",
+  body: "Test Sector AB-C d1-2 7",
+  pos: { x: 100, y: 0, z: 0 },
+  scan,
+  bio: null,
+  at: "2026-12-01T10:00:00Z",
+  software: "EDMC",
+  ...over,
+});
+const ctx = { here: { x: 0, y: 0, z: 0 }, customRules: [] as CustomBodyRule[] };
+const keys = (f: EddnFind[]) => f.map((x) => x.ruleKey);
+
+describe("the setting", () => {
+  it("defaults to off, with green and Helium gas giants ticked, anywhere, ten an hour", () => {
+    expect(DEFAULT_EDDN_WATCH_PREFS).toMatchObject({ on: false, bioMin: null, myRules: false, codexRules: [], maxLy: null, perHour: 10 });
+    expect(Object.entries(DEFAULT_EDDN_WATCH_PREFS.presets).filter(([, v]) => v).map(([k]) => k)).toEqual(["ggg", "helium"]);
+    expect(mergeEddnWatchPrefs(undefined, undefined)).toEqual(DEFAULT_EDDN_WATCH_PREFS);
+  });
+
+  it("takes what is well formed, keeps the rest, and clamps numbers", () => {
+    const p = mergeEddnWatchPrefs(DEFAULT_EDDN_WATCH_PREFS, {
+      on: true,
+      presets: { wolfRayet: true, helium: false, nonsense: true },
+      bioMin: 3.4,
+      maxLy: 5_000_000,
+      perHour: 0,
+      myRules: true,
+    });
+    expect(p).toMatchObject({ on: true, bioMin: 3, maxLy: 100_000, perHour: 1, myRules: true });
+    expect(p.presets).toMatchObject({ wolfRayet: true, helium: false, ggg: true });
+    expect("nonsense" in p.presets).toBe(false);
+    // null switches a number off; a missing one keeps it.
+    expect(mergeEddnWatchPrefs(p, { bioMin: null, maxLy: null })).toMatchObject({ bioMin: null, maxLy: null });
+    expect(mergeEddnWatchPrefs(p, {})).toMatchObject({ bioMin: 3, maxLy: 100_000 });
+    expect(mergeEddnWatchPrefs(p, { perHour: "lots" }).perHour).toBe(1);
+  });
+
+  it("keeps codex rules with a text, at most twenty, each with its own id", () => {
+    const rules = mergeEddnWatchPrefs(undefined, {
+      codexRules: [
+        { id: "a", name: "Amphora", text: "Amphora", on: true },
+        { id: "a", text: "Brain" },
+        { text: "   " },
+        { id: "bad id!", text: "K10", on: false },
+        ...Array.from({ length: 30 }, (_, i) => ({ text: `x${i}` })),
+      ],
+    }).codexRules;
+    expect(rules).toHaveLength(EDDN_CODEX_RULES_MAX);
+    expect(rules.slice(0, 3).map((r) => [r.name, r.text, r.on])).toEqual([
+      ["Amphora", "Amphora", true],
+      ["", "Brain", true],
+      ["", "K10", false],
+    ]);
+    expect(new Set(rules.map((r) => r.id)).size).toBe(rules.length);
+  });
+});
+
+describe("a body's finds", () => {
+  it("finds nothing while the watch is off, and each ticked rule once", () => {
+    const helium = body({ planetClass: "Helium gas giant" });
+    expect(eddnBodyFinds(helium, DEFAULT_EDDN_WATCH_PREFS, ctx)).toEqual([]);
+    const f = eddnBodyFinds(helium, ON, ctx);
+    expect(f).toEqual([
+      expect.objectContaining({ ruleKey: "preset:helium", label: "Helium gas giants", why: "Helium gas giant", subject: "123:7", distanceLy: 100, software: "EDMC" }),
+    ]);
+    // A Helium-rich gas giant is not a Helium gas giant.
+    expect(eddnBodyFinds(body({ planetClass: "Helium rich gas giant" }), ON, ctx)).toEqual([]);
+    // Earth-like worlds only when ticked.
+    expect(eddnBodyFinds(body({ planetClass: "Earthlike body" }), ON, ctx)).toEqual([]);
+    expect(keys(eddnBodyFinds(body({ planetClass: "Earthlike body", terraformState: "Terraformable" }), with_({}, { earthlike: true, terraformable: true }), ctx))).toEqual([
+      "preset:earthlike",
+      "preset:terraformable",
+    ]);
+  });
+
+  it("finds a catalogued green gas giant, and the cloud ladder's likely ones only on their own tick", () => {
+    const ggg = body({ planetClass: "Sudarsky class I gas giant", surfaceTemperature: 128.90947 }, { body: "Eafoff LN-Q d6-0 1" });
+    expect(eddnBodyFinds(ggg, ON, ctx)).toEqual([expect.objectContaining({ ruleKey: "preset:ggg", why: "edGGG catalogue #7" })]);
+    expect(eddnBodyFinds(ggg, with_({}, { ggg: false }), ctx)).toEqual([]);
+  });
+
+  it("finds a Wolf-Rayet, Herbig or black hole scanned, when ticked", () => {
+    const star = (t: string) => body({ starType: t });
+    const p = with_({}, { wolfRayet: true, herbig: true, blackHole: true });
+    expect(keys(eddnBodyFinds(star("WO"), p, ctx))).toEqual(["preset:wolfRayet"]);
+    expect(keys(eddnBodyFinds(star("AeBe"), p, ctx))).toEqual(["preset:herbig"]);
+    expect(keys(eddnBodyFinds(star("H"), p, ctx))).toEqual(["preset:blackHole"]);
+    expect(keys(eddnBodyFinds(star("K"), p, ctx))).toEqual([]);
+    expect(eddnBodyFinds(star("WC"), p, ctx)[0]!.why).toBe("Star type WC");
+  });
+
+  it("runs his own body rules when he says so, and counts biological signals from his number up", () => {
+    const rule: CustomBodyRule = { id: "low-g", name: "Low gravity landable", on: true, conds: [{ field: "landable", op: "yes" }, { field: "gravityG", op: "lt", value: 0.1 }] };
+    const light = body({ planetClass: "Icy body", landable: true, surfaceGravity: 0.5 });
+    expect(eddnBodyFinds(light, ON, { ...ctx, customRules: [rule] })).toEqual([]);
+    expect(eddnBodyFinds(light, with_({ myRules: true }), { ...ctx, customRules: [rule] })).toEqual([
+      expect.objectContaining({ ruleKey: "rule:low-g", label: "Low gravity landable", why: expect.stringMatching(/^Landable, .*0\.05\d? g$/) }),
+    ]);
+    expect(keys(eddnBodyFinds(body(null, { bio: 4 }), with_({ bioMin: 3 }), ctx))).toEqual(["preset:bio"]);
+    expect(eddnBodyFinds(body(null, { bio: 2 }), with_({ bioMin: 3 }), ctx)).toEqual([]);
+  });
+
+  it("keeps to his range, and lets a find through when his position or the body's is not known", () => {
+    const helium = body({ planetClass: "Helium gas giant" });
+    expect(eddnBodyFinds(helium, with_({ maxLy: 50 }), ctx)).toEqual([]);
+    expect(eddnBodyFinds(helium, with_({ maxLy: 150 }), ctx)).toHaveLength(1);
+    expect(eddnBodyFinds(helium, with_({ maxLy: 50 }), { ...ctx, here: null })[0]!.distanceLy).toBeNull();
+    expect(eddnBodyFinds(body({ planetClass: "Helium gas giant" }, { pos: null }), with_({ maxLy: 50 }), ctx)).toHaveLength(1);
+  });
+});
+
+describe("a codex entry's finds", () => {
+  const entry = (token: string, name: string): EddnCodexFacts => ({
+    systemId64: "456",
+    system: "Codex System",
+    bodyId: 3,
+    body: "Codex System 3",
+    pos: { x: 0, y: 0, z: 10 },
+    token,
+    name,
+    at: "2026-12-01T11:00:00Z",
+    software: "EDDiscovery",
+  });
+  const english = (t: string) => (t === "$Codex_Ent_Green_Sudarsky_Class_I_Name;" ? "Green Gas Giant" : t.includes("Seed") ? "Roseum Brain Tree" : null);
+
+  it("finds a green gas giant's codex entry, and a K10 anomaly when ticked", () => {
+    const green = entry("$Codex_Ent_Green_Sudarsky_Class_I_Name;", "green sudarsky class i");
+    expect(eddnCodexFinds(green, ON, { ...ctx, codexName: english })).toEqual([
+      expect.objectContaining({ ruleKey: "preset:ggg", why: "Codex: Green Gas Giant", subject: "456:3:$Codex_Ent_Green_Sudarsky_Class_I_Name;", distanceLy: 10 }),
+    ]);
+    const k10 = entry("$Codex_Ent_L_Phn_Part_Cld_011_Name;", "l phn part cld 011");
+    expect(eddnCodexFinds(k10, ON, ctx)).toEqual([]);
+    expect(keys(eddnCodexFinds(k10, with_({}, { k10: true }), ctx))).toEqual(["preset:k10"]);
+  });
+
+  it("matches his codex rules in the English name, else the token's words", () => {
+    const p = with_({ codexRules: [{ id: "brain", name: "", text: "brain tree", on: true }, { id: "seed", name: "Seeds", text: "seed", on: true }, { id: "off", name: "", text: "brain", on: false }] });
+    const tree = entry("$Codex_Ent_Seed_Name;", "seed");
+    expect(eddnCodexFinds(tree, p, { ...ctx, codexName: english }).map((f) => [f.ruleKey, f.label, f.why])).toEqual([
+      ["codex:brain", "brain tree", "Codex: Roseum Brain Tree"],
+      ["codex:seed", "Seeds", "Codex: Roseum Brain Tree"],
+    ]);
+    // With no English name known, the token's words still match.
+    expect(keys(eddnCodexFinds(tree, p, ctx))).toEqual(["codex:seed"]);
+    expect(eddnCodexFinds(tree, { ...p, on: false }, ctx)).toEqual([]);
+  });
+});
+
+describe("the hourly cap", () => {
+  const find = (rule: string, i: number): EddnFind => ({
+    ruleKey: rule,
+    label: rule,
+    why: "",
+    subject: `s${i}`,
+    systemId64: "1",
+    system: null,
+    body: null,
+    distanceLy: null,
+    at: "",
+    software: null,
+  });
+
+  it("lets so many an hour through per rule, counts the rest, and tells the count once the hour has closed", () => {
+    let t = Date.parse("2026-12-01T10:05:00Z");
+    const gate = new EddnFindGate(() => t);
+    expect(gate.admit([find("a", 1), find("a", 2), find("b", 1)], 2).pass).toHaveLength(3);
+    const third = gate.admit([find("a", 3), find("a", 4)], 2);
+    expect(third).toEqual({ pass: [], heldBack: [] });
+    t = Date.parse("2026-12-01T11:01:00Z");
+    expect(gate.close()).toEqual([{ ruleKey: "a", label: "a", count: 2, hour: "2026-12-01T10" }]);
+    expect(gate.close()).toEqual([]);
+    expect(gate.admit([find("a", 5)], 2).pass).toHaveLength(1);
+  });
+});
+
+describe("finds into the bell", () => {
+  it("announces each rule's find once, pushes when something was added, and nothing while off", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "edexo-eddn-notices-"));
+    try {
+      const notices = createNoticesService({ filePath: path.join(dir, "edexo-notices.json") });
+      notices.setPrefs({ eddnWatch: { on: true } });
+      let pushes = 0;
+      const glue = createEddnWatchNotices({ notices, here: () => ({ x: 0, y: 0, z: 0 }), push: () => pushes++ });
+      const b = {
+        key: "123:7",
+        systemId64: "123",
+        bodyId: 7,
+        system: "Test Sector AB-C d1-2",
+        body: "Test Sector AB-C d1-2 7",
+        pos: { x: 3, y: 4, z: 0 },
+        scan: { planetClass: "Helium gas giant" },
+        discovered: false,
+        mapped: null,
+        footfall: null,
+        bio: null,
+        geo: null,
+        genuses: [],
+        species: [],
+        firstAt: "2026-12-01T10:00:00Z",
+        lastAt: "2026-12-01T10:00:00Z",
+        heardAt: 0,
+      };
+      glue.onBody(b);
+      glue.onBody({ ...b, bio: 2 });
+      expect(pushes).toBe(1);
+      const list = notices.list().filter((n) => n.kind === "eddn");
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatchObject({
+        id: "eddn:preset:helium:123:7",
+        kind: "eddn",
+        title: "Seen on EDDN: Helium gas giants",
+        text: "Helium gas giant, Test Sector AB-C d1-2 7, 5 ly from you",
+        system: "Test Sector AB-C d1-2",
+        systemAddress: 123,
+        body: "7",
+        bodyKey: "123:7",
+      });
+      notices.setPrefs({ eddnWatch: { on: false } });
+      glue.onBody({ ...b, key: "123:8", bodyId: 8 });
+      expect(notices.list().filter((n) => n.kind === "eddn")).toHaveLength(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

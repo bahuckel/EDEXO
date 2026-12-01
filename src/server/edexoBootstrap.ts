@@ -92,6 +92,8 @@ import { showEdexoNativeFixInfo, logFatal, assertResourceLayout } from "./startu
 import { createGggResearch } from "./gggResearch.js";
 import { createNoticesService } from "./notices.js";
 import { createEddnWatch } from "./eddn/eddnWatch.js";
+import { createEddnWatchNotices } from "./eddn/eddnWatchNotices.js";
+import { codexEntryName } from "./codexFirst.js";
 import { communityGoalNoticeText, startCommunityGoalPoller } from "./communityGoals.js";
 import { startDataAutoRefresh } from "./dataAutoRefresh.js";
 import { createBookmarksService } from "./bookmarks.js";
@@ -328,9 +330,18 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
     filePath: path.join(resolveCommanderDataDir(), "edexo-notices.json"),
   });
   setCodexFirstLowChanceKept(() => notices.prefs().codexFirstLowChance ?? true);
-  // EDDN watch (docs/plan-01122026-eddn-watch.md): connected only while he has it switched on.
-  const eddnWatch = createEddnWatch();
+  // EDDN watch (docs/plan-01122026-eddn-watch.md): connected only while he has it switched on; finds his rules want
+  // go to the bell, at most so many an hour per rule.
+  const eddnNotices = createEddnWatchNotices({
+    notices,
+    here: () => store.commanderPos ?? null,
+    codexName: (token) => codexEntryName(projectRoot, token),
+    push: () => push(),
+  });
+  const eddnWatch = createEddnWatch({ onBody: (b) => eddnNotices.onBody(b), onCodex: (e) => eddnNotices.onCodex(e) });
   eddnWatch.setOn(notices.prefs().eddnWatch?.on ?? false);
+  const eddnTick = setInterval(() => eddnNotices.tick(), 5 * 60_000);
+  eddnTick.unref?.();
   /* The nudge research log: the developer's PC only, where `ggg-research.on` is (server/gggResearch.ts). */
   const gggResearch = createGggResearch({
     dir: path.dirname(resolveUserSettingsJsonPath()),
@@ -1019,6 +1030,7 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
     flushNavRouteLog();
     backupService.dispose();
     eddnWatch.setOn(false);
+    clearInterval(eddnTick);
     gamePresence.dispose();
     dataAutoRefresh.stop();
     statusPoller.stop();

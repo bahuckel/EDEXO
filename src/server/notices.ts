@@ -26,6 +26,7 @@ import { existsSync, readFileSync } from "node:fs";
 import type { ExplorationScanRecord } from "../shared/types.js";
 import { BODY_FEATURES, bodyFeatures, directParent, featureRecordFromScan, inVoidCross } from "../shared/bodyFeatures.js";
 import { customRuleHits } from "../shared/customBodyRules.js";
+import type { EddnFind } from "../shared/eddnWatchRules.js";
 import { emptyJumpRange, fullJumpRange, jumpRangeJump } from "../shared/jumpRange.js";
 import { createGreenCodexMatcher } from "../shared/greenCodexMatch.js";
 import { greenCodexId, greenGiantLabel, isK10CodexName, type GreenGiantVerdict } from "../shared/greenGasGiant.js";
@@ -243,6 +244,13 @@ export interface NoticesService {
   announceAchievement(a: { id: string; step: number; title: string; text: string }, at: string): boolean;
   /** A gas giant to photograph for the nudge research (server/gggResearch.ts; the developer's PC only). */
   announceGggResearch(n: { bodyKey: string; system: string; systemAddress: number; body: string; title: string; text: string }, at: string): boolean;
+  /**
+   * Another commander's find, heard over EDDN, that one of his watch rules wants (docs/plan-01122026-eddn-watch.md):
+   * once per rule and thing found, ever. True when it was added.
+   */
+  announceEddn(f: EddnFind): boolean;
+  /** The finds of one rule held back past its hourly cap, told once the hour has closed. */
+  announceEddnHeldBack(h: { ruleKey: string; label: string; count: number; hour: string }, perHour: number): boolean;
   /** A Community Goal on Frontier's list (server/communityGoals.ts): once per goal, ever. True when it was added. */
   announceCommunityGoal(g: { id: string; title: string; system: string; text: string }, at: string): boolean;
   /**
@@ -880,6 +888,40 @@ export function createNoticesService(opts: {
         title: `Community Goal: ${g.title}`,
         text: g.text,
         system: g.system,
+        systemAddress: null,
+        body: null,
+        bodyKey: null,
+      });
+      if (added) save();
+      return added;
+    },
+    announceEddn(f) {
+      const where = f.body ?? f.system ?? "a system";
+      const far = f.distanceLy != null ? `, ${Math.round(f.distanceLy).toLocaleString("en-US")} ly from you` : "";
+      const addr = Number(f.systemId64);
+      const added = add({
+        id: `eddn:${f.ruleKey}:${f.subject}`,
+        at: f.at,
+        kind: "eddn",
+        title: `Seen on EDDN: ${f.label}`,
+        text: `${f.why}, ${where}${far}${f.software ? ` (uploaded with ${f.software})` : ""}`,
+        system: f.system ?? "",
+        systemAddress: Number.isSafeInteger(addr) ? addr : null,
+        body: f.body && f.system && f.body.startsWith(f.system) ? f.body.slice(f.system.length).trim() || null : f.body,
+        bodyKey: f.subject,
+      });
+      if (added) save();
+      return added;
+    },
+    announceEddnHeldBack(h, perHour) {
+      if (!h.count) return false;
+      const added = add({
+        id: `eddn-held:${h.ruleKey}:${h.hour}`,
+        at: new Date().toISOString(),
+        kind: "eddn",
+        title: `Seen on EDDN: ${h.count.toLocaleString("en-US")} more for ${h.label}`,
+        text: `Held back after ${perHour} in the hour from ${h.hour.slice(11, 13)}:00 UTC (the watch's hourly limit per rule).`,
+        system: "",
         systemAddress: null,
         body: null,
         bodyKey: null,

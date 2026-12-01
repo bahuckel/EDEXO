@@ -12,12 +12,13 @@ import { sanitizeCustomRules, type CustomBodyRule } from "./customBodyRules.js";
 import { POI_GROUP_OPTIONS, type PoiGroup } from "./gecCategories.js";
 import { CARRIER_SERVICE_OPTIONS } from "./carrierServices.js";
 import type { InjectionTier } from "./jumponium.js";
+import { DEFAULT_EDDN_WATCH_PREFS, mergeEddnWatchPrefs, type EddnWatchPrefsDTO } from "./eddnWatchRules.js";
 
 /**
  * `achievement`: a bronze, silver or gold reached since the app started (owner, 2026-10-05). `cg`: a Community Goal
  * on Frontier's list, announced once (server/communityGoals.ts; owner, 2026-10-16).
  */
-export type NoticeKind = "notable" | "record" | "nsp" | "poi" | "carrier" | "codex" | "achievement" | "jumponium" | "cg";
+export type NoticeKind = "notable" | "record" | "nsp" | "poi" | "carrier" | "codex" | "achievement" | "jumponium" | "cg" | "eddn";
 
 export interface NoticeDTO {
   id: string;
@@ -90,9 +91,7 @@ export interface NotifyPrefsDTO {
   eddnWatch?: EddnWatchPrefsDTO;
 }
 
-export interface EddnWatchPrefsDTO {
-  on: boolean;
-}
+export type { EddnWatchPrefsDTO };
 
 /** The EDDN watch as it stands (server/eddn/eddnWatch.ts), for the Options panel's status line. */
 export interface EddnWatchStatusDTO {
@@ -176,7 +175,7 @@ export const DEFAULT_NOTIFY_PREFS: NotifyPrefsDTO = {
     target: 30,
   },
   communityGoals: true,
-  eddnWatch: { on: false },
+  eddnWatch: DEFAULT_EDDN_WATCH_PREFS,
 };
 
 /** Only known keys and booleans get through; anything else keeps its current value. */
@@ -217,12 +216,7 @@ export function mergeNotifyPrefs(prev: NotifyPrefsDTO, raw: unknown): NotifyPref
     customRules: Array.isArray(r.customRules) ? sanitizeCustomRules(r.customRules) : sanitizeCustomRules(prev.customRules),
     jumponium: mergeJumponiumPrefs(prev.jumponium ?? DEFAULT_NOTIFY_PREFS.jumponium, r.jumponium),
     communityGoals: bool(r.communityGoals, prev.communityGoals ?? true),
-    eddnWatch: {
-      on: bool(
-        r.eddnWatch && typeof r.eddnWatch === "object" ? (r.eddnWatch as Record<string, unknown>).on : undefined,
-        prev.eddnWatch?.on ?? false,
-      ),
-    },
+    eddnWatch: mergeEddnWatchPrefs(prev.eddnWatch, r.eddnWatch),
   };
 }
 

@@ -20,7 +20,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { codexSpeciesKey, colourLabelOptions, gameOrderSpeciesName } from "../shared/codexLog.js";
+import { codexEntryKey, codexSpeciesKey, colourLabelOptions, gameOrderSpeciesName } from "../shared/codexLog.js";
 import { regionJoinKey } from "../shared/regionMap.js";
 
 interface RegionsFile {
@@ -37,6 +37,8 @@ interface Loaded {
   byId: Map<string, [string, string]>;
   /** A variant's base id ("codex_ent_stratum_07") → species key. */
   byBase: Map<string, string>;
+  /** Every codex id EDSM knows, any kind → its English name ("codex_ent_green_sudarsky_class_i" → "Green Gas Giant"). */
+  names: Map<string, string>;
 }
 
 let memo: ({ root: string } & Loaded) | null = null;
@@ -70,18 +72,29 @@ function load(projectRoot: string): Loaded | null {
     }
     const byId = new Map<string, [string, string]>();
     const byBase = new Map<string, string>();
+    const names = new Map<string, string>();
     for (const [id, name, kind] of j.types ?? []) {
+      names.set(id, name);
       if (kind !== "bio") continue;
       const sc = speciesAndColour(name);
       byId.set(id, sc);
       const base = id.replace(/_[a-z0-9]+$/, "");
       if (!byBase.has(base)) byBase.set(base, sc[0]);
     }
-    memo = { root: projectRoot, logged, regions, generated: j.source?.generated ?? null, byId, byBase };
+    memo = { root: projectRoot, logged, regions, generated: j.source?.generated ?? null, byId, byBase, names };
     return memo;
   } catch {
     return null;
   }
+}
+
+/**
+ * A codex entry's English name from its token (`$Codex_Ent_Green_Sudarsky_Class_I_Name;` → "Green Gas Giant"), as EDSM's
+ * id table has it; null for an entry it does not know (the EDDN watch matches its codex rules on it: EDDN strips the
+ * game's own `Name_Localised`).
+ */
+export function codexEntryName(projectRoot: string, token: string): string | null {
+  return load(projectRoot)?.names.get(codexEntryKey(token)) ?? null;
 }
 
 /** EDAstro's plants per region, read through EDSM's id table: full keys, and species-only keys. */
