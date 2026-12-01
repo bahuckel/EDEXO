@@ -1,7 +1,7 @@
 /**
  * What causes the boxel misses, and the fixes (owner, 2026-11-29: "build those with tests and rerun the judge";
  * docs/boxel-star-placement-23112026.md §3x):
- * - a boxel's age window is not known before two scans, but its kind is: under 1,000 ly from the galaxy's plane the
+ * - a boxel's age window is not known before two scans, but its kind is: under 1,024 ly from the galaxy's plane the
  *   disc's, from there the old boxels' wide one; the stage is the one most of that kind's windows give, and one scan
  *   narrows the base to one or two (shared/stellarClass.ts `boxelAgeWindows`);
  * - mass code e: the boxels that replace their heavy stars hold young T Tauri stars there, most often; its young
@@ -19,6 +19,8 @@ import {
   predictArrivalStar,
   stageAt,
   STAR_STAGE_SHARE,
+  unagedItself,
+  windowKindAt,
   type ArrivalStarScan,
 } from "../src/shared/stellarClass.js";
 import { boxelStarSet, setBoxelReplacedSource } from "../src/server/boxelStars.js";
@@ -64,9 +66,15 @@ describe("the kind of a boxel's age window, from its height", () => {
     ];
     expect(boxelAgeWindows("d", 999.9, [])).toEqual({ kind: "disc", ranges: discRanges, fromScans: false, sureOnly: false });
     expect(boxelAgeWindows("d", -999, [])!.kind).toBe("disc");
-    for (const y of [1000, -1000, 4200]) {
+    for (const y of [1024, -1025, 4200]) {
       expect(boxelAgeWindows("d", y, [])).toEqual({ kind: "wide", ranges: [[4000, 250, 9200]], fromScans: false, sureOnly: false });
     }
+    // The edge lies between 1,015 and 1,025 ly: mass code e's boxels centred 1,015 ly up have the disc's
+    // (docs/plan-01122026-queue.md item 1).
+    expect(boxelAgeWindows("e", 1015, [])!.kind).toBe("disc");
+    expect(boxelAgeWindows("e", -1065, [])!.kind).toBe("wide");
+    expect([1000, 1015, 1023.9, -1023.9].map(windowKindAt)).toEqual(["disc", "disc", "disc", "disc"]);
+    expect([1024, -1024, 1025, -1065].map(windowKindAt)).toEqual(["wide", "wide", "wide", "wide"]);
     // Mass code e: its disc windows tell only an answer every base agrees on. Mass codes without windows: none.
     expect(boxelAgeWindows("e", 10, [])).toMatchObject({ kind: "disc", ranges: [[59, 0, 59], [60, 0, 60]], sureOnly: true });
     expect(boxelAgeWindows("e", 1500, [])).toMatchObject({ kind: "wide", sureOnly: false });
@@ -128,6 +136,19 @@ describe("the kind of a boxel's age window, from its height", () => {
     // (base 8,830: every star here is dead or dying, and which by now the base decides).
     expect([calm.length, right, sure]).toEqual([14, 7, 0]);
     expect(calm.every((s) => predictArrivalStar(BigInt(s.address), "d", s.after)!.aged === undefined)).toBe(true);
+  });
+
+  it("says how often a star with no age told is still itself by the boxel's height and the system's age path", () => {
+    // The "wall": in the old zone about a quarter, in d and e alike; in the disc a path A star of e nearly always.
+    for (const code of ["d", "e"] as const)
+      for (const path of ["A", "old", "young"] as const) {
+        expect(unagedItself(code, -1025, path), `${code} ${path}`).toBeLessThan(0.3);
+        expect(unagedItself(code, 1025, path)).toBe(unagedItself(code, -1025, path));
+      }
+    expect(unagedItself("e", 10, "A")).toBeGreaterThan(0.95);
+    expect(unagedItself("e", 10, "old")).toBeLessThan(0.4);
+    expect(unagedItself("d", 1015, "A")).toBe(unagedItself("d", 10, "A"));
+    expect(unagedItself("c", 10, "A")).toBeNull();
   });
 
   it("leaves a young system's age on its own dice, whatever the window", () => {

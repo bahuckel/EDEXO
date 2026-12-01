@@ -39,6 +39,7 @@ import {
   STAR_CLASS_SURE,
   STAR_STAGE_SHARE,
   temperatureWitness,
+  unagedItself,
   YOUNG_T_TAURI_FROM,
   youngClassKeep,
   youngTTauriShare,
@@ -263,11 +264,14 @@ function starOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alone = f
   const youngBC = (frame.code === "b" || frame.code === "c") && agePathName(frame.code, addressOf(frame, n)) === "young";
   const right =
     classRight * (aged === "dice" ? share.young : 1) * (youngBC ? youngClassKeep(frame.code, Math.hypot(...centre)) : 1);
+  // Mass codes d and e with no age told: how often the star is still itself goes by the boxel's height and the
+  // system's age path (stellarClass.ts UNAGED_ITSELF: about a quarter in the old zone, the "wall").
+  const unaged = aged ? null : unagedItself(frame.code, centre[1], agePathName(frame.code, addressOf(frame, n)));
   const itself = byAge
     ? (staged!.young.itself ?? 0.5)
     : aged
       ? staged![aged === "dice" ? "young" : "base"].main * chance
-      : share.alive;
+      : (unaged ?? share.alive);
   const alive = itself * (1 - replaced);
   // Mass code e: the Herbig roll picked it and it is born heavy enough, so while it is alive it is a Herbig star. The
   // roll overrides the age a young system's dice give (§3z: 86 % of the picked young ones), so only a calm one's
@@ -308,13 +312,15 @@ function starOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alone = f
       ]),
     };
   }
-  // Shown as predicted only when both hold for 95 %: the class, and that the star is still itself.
+  // Shown as predicted only when both hold for 95 %: the class, and that the star is still itself. With no age told
+  // it stays likely: a path A star of e in the disc is nearly always itself, but its class from the system's own dice
+  // holds for only about 85 % of them in the app's check (the rest are B stars of another birth mass).
   return {
     cls: star.cls,
     right,
     alive: Math.round(alive * 100) / 100,
     ...told,
-    ...sure(Math.min(right, alive)),
+    ...(unaged != null ? { likely: true as const } : sure(Math.min(right, alive))),
     ...(sharpened ? { sharpened: true } : {}),
   };
 }

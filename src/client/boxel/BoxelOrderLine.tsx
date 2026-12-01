@@ -21,7 +21,10 @@ export function BoxelOrderLine({ b }: { b: SavedBoxelDTO }) {
   const suffix = b.prefix.slice(b.prefix.lastIndexOf(" ") + 1);
   const shown = order.slice(0, Math.min(placed, SHOWN));
   const stars = shown.flatMap((o) => (o.star ? [o.star] : []));
-  const unaged = stars.find((p) => !p.aged);
+  // How many stars like each unaged one are something else by now: by mass code, and for d and e by the boxel's height
+  // and the system's age path too, so the stops may differ.
+  const elsewise = stars.filter((p) => !p.aged).map((p) => Math.max(1, Math.round((1 - (p.alive ?? 1)) * 100)));
+  const [fewest, most] = [Math.min(...elsewise), Math.max(...elsewise)];
   if (!placed)
     return (
       <p className="boxel-order dim">
@@ -89,8 +92,8 @@ export function BoxelOrderLine({ b }: { b: SavedBoxelDTO }) {
       {stars.length ? (
         <span className="dim">
           A letter in brackets is the arrival star the system's address predicts
-          {unaged
-            ? `, if it is still on the main sequence (about ${Math.max(1, Math.round((1 - (unaged.alive ?? 1)) * 100))} % in this mass code are something else by now)`
+          {elsewise.length
+            ? `, if it is still on the main sequence (${fewest === most ? `about ${fewest} %` : `${fewest} to ${most} %`} of such stars are something else by now)`
             : ""}
           {stars.some((p) => p.stage)
             ? `; N, WD, giant and small are what the star is by now (neutron star, white dwarf, giant, a small star in its place)${stars.some((p) => p.stage === "tTauri") ? ", TTS a young T Tauri star in its place" : ""}`

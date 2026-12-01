@@ -44,6 +44,7 @@
  * forge_death_judge.py (stage).
  */
 import { MASS_CODE_LETTERS, type MassCode } from "./boxelAdvice.js";
+import type { AgePathName } from "./bioByAgePath.js";
 import type { Vec3 } from "./boxelOrder.js";
 import { BASE_TEMPERATURE, BASE_TEMPERATURE_FIRST_MASS } from "./stellarBaseTemperature.js";
 import { systemRolls } from "./stellarPlacement.js";
@@ -112,12 +113,20 @@ export interface AgeWindow {
  * Which kind of window a boxel has goes by its height (docs/boxel-star-placement-23112026.md §3x;
  * docs/perf/ggg-study-23112026/forge_window_width.py): a boxel whose centre is under 1,000 ly from the galaxy's plane
  * has the disc's (0 % of 97 boxels from 800 to 1,000 ly are wide; 95 to 100 % disc at every distance from the
- * centre), from 1,000 ly the wide one (97 % of 329 from 1,000 to 1,040 ly; the rest are wide windows cut short). The
- * base is the boxel's own: two boxels next to each other differ as much as two anywhere, and no roll of the address
- * gives it.
+ * centre), past it the wide one (97 % of 329 mass code d boxels centred 1,025 ly below; the rest are wide windows cut
+ * short). The edge lies between 1,015 and 1,025 ly: mass code e's boxels centred 1,015 ly above the plane (935 to
+ * 1,095 ly) have the disc's (docs/plan-01122026-queue.md item 1: the EDDN year's arrival stars there are scoopable as
+ * often as below 1,000 ly, and the app's own check on 3,000 such boxels is right for 89.3 % with the disc's against
+ * 79.2 % with the wide one); 1,024 is taken. This is the "wall" of stars that are no longer scoopable some 1,000 ly
+ * above and below the plane. The base is the boxel's own: two boxels next to each other differ as much as two
+ * anywhere, and no roll of the address gives it.
  */
-const WIDE_FROM_HEIGHT_LY = 1000;
+const WIDE_FROM_HEIGHT_LY = 1024;
 export type WindowKind = "disc" | "wide";
+/** The kind of window of a boxel whose centre is `centreY` ly above (or below) the galaxy's plane. */
+export function windowKindAt(centreY: number): WindowKind {
+  return Math.abs(centreY) >= WIDE_FROM_HEIGHT_LY ? "wide" : "disc";
+}
 /**
  * The windows of each kind, [width, lowest base, highest base] (My): the disc's for mass code d (1,270 and 1,271),
  * the wide one (4,000 with a base from 250 to 9,200; a base spread evenly is as good as the bases EDDN scans show:
@@ -155,7 +164,7 @@ export function boxelAgeWindows(
   centreY: number,
   readings: readonly { upper: number; roll: number }[],
 ): AgeWindows | null {
-  const kind: WindowKind = Math.abs(centreY) >= WIDE_FROM_HEIGHT_LY ? "wide" : "disc";
+  const kind = windowKindAt(centreY);
   const of = WINDOW_KINDS[code]?.[kind];
   if (!of) return null;
   const ranges: (readonly [number, number, number])[] = [];
@@ -199,6 +208,26 @@ export const STAR_CLASS_SHARE: Partial<
   d: { alive: 0.85, right: 0.94, sharpened: 0.978, young: 0.93 },
   e: { alive: 0.62, right: 0.993, sharpened: null, young: 0.947 },
 };
+
+/**
+ * Mass codes d and e when the star's age is not told (no window and no reading settles it): how often the star is
+ * still itself goes by the boxel's height and the system's age path, not the mass code's one share in
+ * {@link STAR_CLASS_SHARE} (docs/plan-01122026-queue.md item 1, the "wall"; docs/perf/procgen-sample-01122026/
+ * unaged_alive.py). The app's own check on 10,000 EDDN-scanned boxels, systems whose every body was scanned (fewer
+ * neutron-route jumps): in the old zone (|centre| from 1,024 ly, {@link windowKindAt}) about a quarter of them are
+ * still themselves in d and e alike, against 85 and 62 % shown before; in the disc a path A star of e nearly always,
+ * an old path one a third of the time. Fitted on one half of the boxels, the other half's Brier score fell from 0.41
+ * to 0.19 (d) and 0.27 to 0.15 (e). The replaced share is taken out as before. No young star of d was asked in the
+ * old zone, and only six of e: the zone's whole share stands for them.
+ */
+const UNAGED_ITSELF: Partial<Record<MassCode, Record<WindowKind, Record<AgePathName, number>>>> = {
+  d: { disc: { A: 0.73, old: 0.46, young: 0.43 }, wide: { A: 0.24, old: 0.12, young: 0.22 } },
+  e: { disc: { A: 0.99, old: 0.32, young: 0.82 }, wide: { A: 0.26, old: 0.24, young: 0.26 } },
+};
+/** {@link UNAGED_ITSELF} for a system of mass code `code` on age path `path`, its boxel centred `centreY` ly up. */
+export function unagedItself(code: MassCode, centreY: number, path: AgePathName): number | null {
+  return UNAGED_ITSELF[code]?.[windowKindAt(centreY)][path] ?? null;
+}
 /** Under this share an answer is shown as likely, not as predicted (owner, 2026-11-24: the plan's 95 %). */
 export const STAR_CLASS_SURE = 0.95;
 

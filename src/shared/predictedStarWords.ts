@@ -168,7 +168,7 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
       p.likely ? "Scan one arrival star of this boxel and the rest of it gets sharper." : "",
       p.aged
         ? `The star should still be itself: ${age} (right for about ${pct(alive)} %).`
-        : `About ${Math.max(1, pct(1 - alive))} % of this mass code's arrival stars are something else by now (a dead star, a giant, a T Tauri star, a small star in its place).`,
+        : `About ${Math.max(1, pct(1 - alive))} % of arrival stars like this one are something else by now (a dead star, a giant, a T Tauri star, a small star in its place).`,
     ]
       .filter(Boolean)
       .join(" "),
