@@ -219,6 +219,16 @@ export const STAR_STAGE_SHARE: Partial<
   e: { base: { main: 0.95, stage: 0.99 }, young: { main: 0.94, small: 0.13, itself: 0.5 } },
 };
 /**
+ * Mass codes b and c: a young system (its age on its own dice, roll 1 % 100 over 50 and roll 2 % 100 under 75) is a T
+ * Tauri star when it is under 212 My, and where that age is was found on no roll (docs/plan-01122026-procgen-checks.md
+ * §4: no roll 0-39, nor 8 before to 12 after the placement, by any modulus). So the share instead: of the EDDN year's
+ * arrival stars on the young path, b 6.22 % are T Tauri stars (path A 0.40 %, old 0.27 %), c 3.76 % (0.30 / 0.19 %).
+ * A young b or c star is shown as likely with that share in its odds (owner 2026-12-01: "build the likely with T
+ * Tauri odds change").
+ */
+export const YOUNG_T_TAURI: Partial<Record<MassCode, number>> = { b: 0.0622, c: 0.0376 };
+
+/**
  * Mass code e: in the boxels that replace their heavy stars (by his scans, by the boxels round them, by their
  * place) the arrival stars nobody scanned are T Tauri stars for 82 % (127 of 155 with no scan in the boxel, 117 of
  * 143 with the boxel's other scans, 10 of 12 by his own), the small star for the rest (forge_miss_judge.ts, §3x).

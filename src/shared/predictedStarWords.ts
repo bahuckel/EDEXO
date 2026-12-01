@@ -54,7 +54,8 @@ function oddsCell(p: PredictedStarDTO): { text: string; short: string } {
   const top = odds[0]!;
   const [long, short] = keyText(top.key, p.sub);
   const unsure = top.share < 0.95;
-  const rare = odds.slice(1).find((o) => RARE_KEYS.has(o.key) && o.share >= 0.05);
+  // A young b / c star names its T Tauri share too (owner 2026-12-01: "M? 94 % · T Tauri 6 %").
+  const rare = odds.slice(1).find((o) => (RARE_KEYS.has(o.key) || (p.youngTTauri && o.key === "TTS")) && o.share >= 0.05);
   const [rareLong, rareShort] = rare ? keyText(rare.key, p.sub) : ["", ""];
   return {
     text: `${long}${unsure ? `? ${pctText(top.share)}` : ""}${rare ? ` · ${rareLong} ${pctText(rare.share)}` : ""}`,
@@ -119,6 +120,9 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
         `What stars with its dice are, as measured: ${oddsText(p)}.`,
         wolf && p.sub ? `A Wolf-Rayet star born this heavy is a ${p.sub} most often.` : "",
         wolf ? "What makes one a Wolf-Rayet and not the same star a little later (an O or B star) is on no roll found." : "",
+        p.youngTTauri
+          ? "Its age is a young one, on its own dice: such a star is still a T Tauri star while it is under 212 million years old, and which systems are that young is on no roll found, so it is told as a share."
+          : "",
         p.ageSeen ? AGE_SEEN_TEXT[p.ageSeen] : "",
         p.gone
           ? `About one in ${Math.round(1 / p.gone)} such numbers is no system at all: the game lists it but leaves the system out.`

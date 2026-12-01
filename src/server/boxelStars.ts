@@ -39,10 +39,12 @@ import {
   STAR_CLASS_SURE,
   STAR_STAGE_SHARE,
   temperatureWitness,
+  YOUNG_T_TAURI,
   type AgeWindow,
   type AgeWindows,
   type ArrivalStarScan,
 } from "../shared/stellarClass.js";
+import { agePathName } from "../shared/bioByAgePath.js";
 import {
   agePathOfAddress,
   E_HERBIG_FROM_MASS,
@@ -278,6 +280,26 @@ function starOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alone = f
       odds: sortedOdds([
         { key: "AeBe", share: herbig },
         { key: star.cls, share: Math.round((living - herbig) * 100) / 100 },
+      ]),
+    };
+  }
+  // Mass codes b and c on the young path: one star in 16 (b) or 27 (c) is still a T Tauri star, and which one is on no
+  // roll found (stellarClass.ts YOUNG_T_TAURI): shown as likely, with that share in its odds.
+  const tTauri = YOUNG_T_TAURI[frame.code];
+  if (tTauri && agePathName(frame.code, addressOf(frame, n)) === "young") {
+    const stillItself = Math.min(alive, (1 - tTauri) * (1 - replaced));
+    const top = Math.round(right * stillItself * 1000) / 1000;
+    return {
+      cls: star.cls,
+      right,
+      alive: Math.round(stillItself * 100) / 100,
+      ...told,
+      ...sure(top),
+      ...(sharpened ? { sharpened: true } : {}),
+      youngTTauri: true,
+      odds: sortedOdds([
+        { key: star.cls, share: top },
+        { key: "TTS", share: tTauri * (1 - replaced) },
       ]),
     };
   }

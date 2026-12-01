@@ -159,6 +159,11 @@ export interface PredictedStarDTO {
    */
   stage?: "small" | "giant" | "whiteDwarf" | "neutron" | "collapsed" | "tTauri" | "herbig" | "wolfRayet" | "blackHole";
   /**
+   * Mass codes b and c, a young system (its age on its own dice): the share still a T Tauri star is in {@link odds}
+   * (shared/stellarClass.ts YOUNG_T_TAURI), and the cell and hover text name it.
+   */
+  youngTTauri?: true;
+  /**
    * What the star may be, as measured for stars like it (docs/boxel-star-placement-23112026.md §3z): Star type
    * filter keys (shared/galaxyTraits.ts STAR_CLASSES: "W", "AeBe", "C", "H", "O", "B", "SG" …) with their shares,
    * likeliest first, none under 1 %. Absent where the class or stage above is the whole answer.
