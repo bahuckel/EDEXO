@@ -13,6 +13,7 @@ import type { MassCode } from "../src/shared/boxelAdvice.js";
 import { boxelFrame, predictBoxelPlacement, systemRolls } from "../src/shared/stellarPlacement.js";
 import {
   ageReading,
+  boxelAgeWindows,
   boxelAgeWindowFrom,
   boxelReplacement,
   boxelTemperatureFactor,
@@ -335,13 +336,25 @@ describe("what the star is by now, from the system's age", () => {
     expect([at(20000, 368), at(20000, 369), at(20000, 500, "e")]).toEqual(["whiteDwarf", "neutron", "collapsed"]);
   });
 
-  it("reads a boxel's age window off its scanned path-A systems: the width, and the base once two read 128 My apart", () => {
+  it("reads a boxel's age window off its scanned path-A and old systems: the width, and the base once two read 128 My apart", () => {
+    let olds = 0;
     for (const b of [wide, disc]) {
       const readings = b.systems.map((s) => ageReading(BigInt(s.address), s.age));
-      for (const [i, s] of b.systems.entries()) expect(readings[i] != null, `${b.kind} -${s.n}`).toBe(s.path === "a");
-      expect(readings.filter((r) => r != null)).toEqual(b.readings);
+      for (const [i, s] of b.systems.entries()) {
+        // A young system's age is on its own dice; from 12,800 My the game holds the age, which then tells nothing.
+        const tells = s.path !== "young" && s.age < 12800;
+        expect(readings[i] != null, `${b.kind} -${s.n}`).toBe(tells);
+        if (tells) expect(readings[i]!.old === true, `${b.kind} -${s.n}`).toBe(s.path !== "a");
+      }
+      expect(readings.filter((r) => r != null && !r.old)).toEqual(b.readings);
       expect(boxelAgeWindowFrom("d", b.readings), b.kind).toEqual(windowOf(b));
+      // An old system's age (1.4 times the base plus its roll) fits the same window, alone or with the others.
+      const old = readings.filter((r) => r?.old) as NonNullable<(typeof readings)[number]>[];
+      olds += old.length;
+      if (old.length >= 2) expect(boxelAgeWindowFrom("d", old), b.kind).toEqual(windowOf(b));
+      expect(boxelAgeWindowFrom("d", [...b.readings, ...old]), b.kind).toEqual(windowOf(b));
     }
+    expect(olds).toBeGreaterThan(0);
     expect([wide.width, disc.width]).toEqual([4000, 1270]);
     // Two scans that read the same: the width is told, the base is that reading or 128 less.
     const same = (b: (typeof aged.boxels)[number], base: number) =>
@@ -361,6 +374,21 @@ describe("what the star is by now, from the system's age", () => {
     expect(boxelAgeWindowFrom("d", [...wide.readings, disc.readings[0]!])).toBeNull();
     // An odd age is not one the game makes.
     expect(ageReading(BigInt(wide.systems.find((s) => s.path === "a")!.address), 4001)).toBeNull();
+  });
+
+  it("leaves out an age the game holds (12,800 My and up), and old readings where e's disc windows were never checked", () => {
+    const a = disc.systems.find((s) => s.path === "a")!;
+    expect(ageReading(BigInt(a.address), 12798)).not.toBeNull();
+    expect(ageReading(BigInt(a.address), 12800)).toBeNull();
+    const o = disc.systems.find((s) => s.path !== "a" && s.path !== "young" && s.age < 12800)!;
+    const old = ageReading(BigInt(o.address), o.age)!;
+    expect(old.old).toBe(true);
+    // Mass code d's disc window: one old reading narrows it to the boxel's own base.
+    const d = boxelAgeWindows("d", 10, [old])!;
+    expect(d.fromScans).toBe(true);
+    expect(d.ranges.some(([w, lo]) => w === disc.width && lo === disc.baseAge)).toBe(true);
+    // Mass code e's disc windows: path-A readings only (old ages were seen to fit them badly).
+    expect(boxelAgeWindows("e", 10, [old])).toMatchObject({ fromScans: false, ranges: [[59, 0, 59], [60, 0, 60]] });
   });
 
   for (const kind of ["wide", "disc"] as const) {

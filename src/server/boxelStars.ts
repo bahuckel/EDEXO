@@ -43,6 +43,7 @@ import {
   YOUNG_T_TAURI_FROM,
   youngClassKeep,
   youngTTauriShare,
+  type AgeReading,
   type AgeWindow,
   type AgeWindows,
   type ArrivalStarScan,
@@ -140,7 +141,7 @@ interface Evidence {
   at: number;
   scan: ArrivalStarScan;
   temperature: { ratio: number; calm: boolean } | null;
-  reading: { upper: number; roll: number } | null;
+  reading: AgeReading | null;
 }
 
 /**

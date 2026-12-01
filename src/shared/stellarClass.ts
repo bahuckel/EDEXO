@@ -159,33 +159,27 @@ export interface AgeWindows {
   fromScans: boolean;
   sureOnly: boolean;
 }
-export function boxelAgeWindows(
-  code: MassCode,
-  centreY: number,
-  readings: readonly { upper: number; roll: number }[],
-): AgeWindows | null {
+export function boxelAgeWindows(code: MassCode, centreY: number, readings: readonly AgeReading[]): AgeWindows | null {
   const kind = windowKindAt(centreY);
   const of = WINDOW_KINDS[code]?.[kind];
   if (!of) return null;
+  // Mass code e's disc windows were never seen settled, so an old system's age was never checked against them; there
+  // it fits badly (docs/plan-01122026-queue.md item 1: ages of 290 My where 168 is the most such a window gives, and
+  // the 128 My twin of the journal's age lets them in): only path-A readings narrow those.
+  const usable = of.sureOnly ? readings.filter((r) => !r.old) : readings;
   const ranges: (readonly [number, number, number])[] = [];
   for (const [width, low, high] of of.ranges) {
-    if (!readings.length) {
+    if (!usable.length) {
       ranges.push([width, low, high]);
       continue;
     }
-    // A reading's age is its upper value or 128 less: the bases that give one of them.
-    const first = readings[0]!;
-    for (const age of [first.upper, first.upper - AGE_FOLD / 2]) {
-      const base = age - (first.roll % width);
+    // A reading's age is its upper value or 128 less: the bases that give one of them, for every reading.
+    for (const base of readingBases(usable[0]!, width)) {
       if (base < low || base > high) continue;
-      const fits = readings.every((r) => {
-        const a = base + (r.roll % width);
-        return a === r.upper || a === r.upper - AGE_FOLD / 2;
-      });
-      if (fits) ranges.push([width, base, base]);
+      if (usable.every((r) => readingBases(r, width).includes(base))) ranges.push([width, base, base]);
     }
   }
-  return ranges.length ? { kind, ranges, fromScans: readings.length > 0, sureOnly: of.sureOnly === true } : null;
+  return ranges.length ? { kind, ranges, fromScans: usable.length > 0, sureOnly: of.sureOnly === true } : null;
 }
 
 /**
@@ -348,37 +342,68 @@ export function systemAges(address: bigint, code: MassCode, after: number, windo
 }
 
 /**
- * What one scanned system says about its boxel's age window: the higher of the two ages its journal age
- * (`journalAge`, My: Scan's Age_MY of any of its stars) can stand for (the other is 128 less), and the roll the age
- * was made with. Only a path-A system tells (its age is the base plus that roll modulo the width); null for the
- * others, and for an age the rule cannot make.
+ * A journal age from here on says nothing of the boxel's window: the game holds ages up near 12,800-12,930 My
+ * (docs/plan-01122026-queue.md item 1: of the old systems in boxels whose window path-A readings settle, every one
+ * whose age disagrees reads 12,810 My or more, 367 of them; none under it).
  */
-export function ageReading(address: bigint, journalAge: number): { upper: number; roll: number } | null {
-  if (!Number.isInteger(journalAge) || journalAge < 0 || journalAge % 2) return null;
-  const v = systemRolls(address, 3);
-  if (agePathOf(v) !== "a") return null;
-  return { upper: Math.floor(journalAge / AGE_FOLD) * AGE_FOLD + (journalAge % AGE_FOLD) / 2, roll: v[2]! };
+const AGE_CLAMPED_FROM = 12800;
+
+/**
+ * What one scanned system says about its boxel's age window: the higher of the two ages its journal age
+ * (`journalAge`, My: Scan's Age_MY of any of its stars) can stand for (the other is 128 less), the roll the age was
+ * made with, and `old` for an old-path system. A path-A system's age is the base plus that roll modulo the width; an
+ * old one's 1.4 times the base plus its roll (docs/plan-01122026-queue.md item 1: in boxels whose window path-A
+ * readings settle, the old systems' ages fit it 4,585 times in 4,585 in the disc and 1,488 in 1,488 in the wide
+ * window under the clamp). Null for a young system (its age is on its own dice), an age the rule cannot make, and
+ * from {@link AGE_CLAMPED_FROM}.
+ */
+export interface AgeReading {
+  upper: number;
+  roll: number;
+  old?: true;
+}
+export function ageReading(address: bigint, journalAge: number): AgeReading | null {
+  if (!Number.isInteger(journalAge) || journalAge < 0 || journalAge % 2 || journalAge >= AGE_CLAMPED_FROM) return null;
+  const v = systemRolls(address, 4);
+  const path = agePathOf(v);
+  if (path === "young") return null;
+  const upper = Math.floor(journalAge / AGE_FOLD) * AGE_FOLD + (journalAge % AGE_FOLD) / 2;
+  return path === "a" ? { upper, roll: v[2]! } : { upper, roll: v[3]!, old: true };
+}
+
+/** The x an old system's age is made of, (x * 2867) >> 11 === age; null where that multiply skips the age. */
+function unscaledAge(age: number): number | null {
+  const x = Math.ceil((age * 2048) / 2867);
+  for (const c of [x - 1, x, x + 1]) if (c >= 0 && (c * 2867) >> 11 === age) return c;
+  return null;
+}
+
+/** The bases of a window `width` wide that make a reading's age, its upper value's first (none, one or two). */
+function readingBases(r: AgeReading, width: number): number[] {
+  const out: number[] = [];
+  for (const age of [r.upper, r.upper - AGE_FOLD / 2]) {
+    const x = r.old ? (age >= 0 ? unscaledAge(age) : null) : age;
+    if (x != null) out.push(x - (r.roll % width));
+  }
+  return out;
 }
 
 /**
  * A boxel's age window from the readings of its scanned systems ({@link ageReading}), or null when they do not
  * tell: fewer than two (one fits every width), a mass code without a stage rule, readings no width fits (a window
- * cut at 0 or at 13,200, a boxel the rule does not cover), or that more than one fits. A width fits when every
- * reading gives the same base, or two bases 128 apart: then the lower is the base, else the base is the reading or
- * 128 less, whichever the width can have.
+ * cut at 0, a boxel the rule does not cover), or that more than one fits. A width fits when one base (or two, 128
+ * apart) makes every reading's age, and the width can have it.
  */
-export function boxelAgeWindowFrom(
-  code: MassCode,
-  readings: readonly { upper: number; roll: number }[],
-): AgeWindow | null {
+export function boxelAgeWindowFrom(code: MassCode, readings: readonly AgeReading[]): AgeWindow | null {
   if (readings.length < 2) return null;
   const fits: AgeWindow[] = [];
   for (const [width, topBase] of WINDOWS[code] ?? []) {
-    const bases = readings.map((r) => r.upper - (r.roll % width));
-    const low = Math.min(...bases);
-    const high = Math.max(...bases);
-    if (bases.some((x) => x !== low && x !== high) || (high !== low && high - low !== AGE_FOLD / 2)) continue;
-    const left = (high === low ? [low, low - AGE_FOLD / 2] : [low]).filter((x) => x >= 0 && x <= topBase);
+    let left = readingBases(readings[0]!, width).filter((x) => x >= 0 && x <= topBase);
+    for (const r of readings.slice(1)) {
+      if (!left.length) break;
+      const these = readingBases(r, width);
+      left = left.filter((x) => these.includes(x));
+    }
     if (left.length) fits.push({ width, bases: left });
   }
   return fits.length === 1 ? fits[0]! : null;
