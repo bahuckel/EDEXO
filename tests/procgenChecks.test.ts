@@ -25,6 +25,7 @@ import { parseStarPredictionMode } from "../src/shared/starPredictions.js";
 import { applyPersistedUserPrefs, persistUserPreferences, tryReadUserPrefs } from "../src/server/userPrefsFile.js";
 import type { ProcgenCheckRecord } from "../src/shared/procgenChecks.js";
 import { checksLine } from "../src/client/options/StarPredictionsPanel.js";
+import { setDeveloperPopulatedSystemsForTests } from "../src/server/developerPopulatedSystems.js";
 
 const golden = JSON.parse(readFileSync(path.join(__dirname, "fixtures", "stellar-class-golden.json"), "utf8")) as {
   replaced: Record<"near" | "far", { systems: { address: string; n: number; real: ArrivalStarScan }[] }>;
@@ -146,6 +147,24 @@ describe("the line written for a visited system", () => {
     expect(d.bodyOdds!.bodies).toBeGreaterThan(5);
     expect(sol.bodyOdds).toBeUndefined();
     expect(bodiesSeen(store, 999).scanned).toBe(0);
+  });
+
+  it("leaves a system Frontier placed unjudged, with its real star and bodies kept", () => {
+    const store = new GameStateStore();
+    visit(store, "Hypuae Aim XY-Z d1-5", 1234567, "K", ["Icy body"]);
+    setDeveloperPopulatedSystemsForTests([1234567]);
+    try {
+      const [line] = checkVisits(store, [{ name: "Hypuae Aim XY-Z d1-5", addr: 1234567 }], {
+        knownOf: () => new Map(),
+        members: () => [],
+        source: "journals",
+      });
+      expect(line).toMatchObject({ none: "placed", verdict: "none", predicted: null, boxel: "Hypuae Aim XY-Z d1", n: 5, massCode: "d" });
+      expect(line!.real.scan?.starType).toBe("K");
+      expect(line!.bodies.planets).toEqual({ "Icy body": 1 });
+    } finally {
+      setDeveloperPopulatedSystemsForTests(null);
+    }
   });
 
   it("tells a known star instead of predicting it", () => {

@@ -39,7 +39,9 @@ import {
   STAR_CLASS_SURE,
   STAR_STAGE_SHARE,
   temperatureWitness,
-  YOUNG_T_TAURI,
+  YOUNG_T_TAURI_FROM,
+  youngClassKeep,
+  youngTTauriShare,
   type AgeWindow,
   type AgeWindows,
   type ArrivalStarScan,
@@ -257,8 +259,10 @@ function starOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alone = f
     return { cls: star.cls, right, stage: byAge, ...told, ...sure(right) };
   }
   // The class, and how often the star is still itself; a young system's class is right less often (its temperature
-  // roll is a later one for about one in nine).
-  const right = classRight * (aged === "dice" ? share.young : 1);
+  // roll is a later one for about one in nine). Mass codes b and c are not aged, so their young path is read here.
+  const youngBC = (frame.code === "b" || frame.code === "c") && agePathName(frame.code, addressOf(frame, n)) === "young";
+  const right =
+    classRight * (aged === "dice" ? share.young : 1) * (youngBC ? youngClassKeep(frame.code, Math.hypot(...centre)) : 1);
   const itself = byAge
     ? (staged!.young.itself ?? 0.5)
     : aged
@@ -283,10 +287,11 @@ function starOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alone = f
       ]),
     };
   }
-  // Mass codes b and c on the young path: one star in 16 (b) or 27 (c) is still a T Tauri star, and which one is on no
-  // roll found (stellarClass.ts YOUNG_T_TAURI): shown as likely, with that share in its odds.
-  const tTauri = YOUNG_T_TAURI[frame.code];
-  if (tTauri && agePathName(frame.code, addressOf(frame, n)) === "young") {
+  // Mass codes b and c on the young path: some are still T Tauri stars, and which ones is on no roll found; how many
+  // goes by the distance from Sol (stellarClass.ts YOUNG_T_TAURI: a fifth near Sol, about 1 % beyond 10,000 ly).
+  // Shown as likely, with that share in its odds.
+  const tTauri = youngTTauriShare(frame.code, Math.hypot(...centre));
+  if (tTauri != null && tTauri >= YOUNG_T_TAURI_FROM && youngBC) {
     const stillItself = Math.min(alive, (1 - tTauri) * (1 - replaced));
     const top = Math.round(right * stillItself * 1000) / 1000;
     return {

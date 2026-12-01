@@ -68,8 +68,11 @@ export interface ProcgenCheckRecord {
   /** The prediction as the Boxels screen shows it, and its hover text: why it said what it said. */
   shown: string | null;
   why: string | null;
-  /** No prediction: not a procedural name ("name"), no rule for the mass code ("rule"), past the reach ("far"). */
-  none?: "name" | "rule" | "far";
+  /**
+   * No prediction: not a procedural name ("name"), a system Frontier placed and populated ("placed": the Bubble,
+   * Colonia; its star is not the generator's to judge), no rule for the mass code ("rule"), past the reach ("far").
+   */
+  none?: "name" | "placed" | "rule" | "far";
   real: ProcgenRealStar;
   /** The star in the prediction's own words (class, "small", "giant", "neutron" …). */
   realAs: string | null;

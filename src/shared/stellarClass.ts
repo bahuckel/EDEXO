@@ -188,7 +188,8 @@ export function boxelAgeWindows(
  * the two again); null where the factor brings nothing (e: the class is right either way). `young`: what a young
  * system's class keeps of that (about one young system in nine of d and e reads its temperature some rolls later,
  * which is not worked out: the app's own code on the EDDN year's arrival stars, young class right 91.4 % sharpened
- * and 88.6 % without in d, 94 % in e; docs/perf/ggg-study-23112026/forge_miss_judge.ts, §3x).
+ * and 88.6 % without in d, 94 % in e; docs/perf/ggg-study-23112026/forge_miss_judge.ts, §3x). For b and c it goes by
+ * the distance from Sol and is in {@link YOUNG_T_TAURI}.
  */
 export const STAR_CLASS_SHARE: Partial<
   Record<MassCode, { alive: number; right: number; sharpened: number | null; young: number }>
@@ -221,12 +222,33 @@ export const STAR_STAGE_SHARE: Partial<
 /**
  * Mass codes b and c: a young system (its age on its own dice, roll 1 % 100 over 50 and roll 2 % 100 under 75) is a T
  * Tauri star when it is under 212 My, and where that age is was found on no roll (docs/plan-01122026-procgen-checks.md
- * §4: no roll 0-39, nor 8 before to 12 after the placement, by any modulus). So the share instead: of the EDDN year's
- * arrival stars on the young path, b 6.22 % are T Tauri stars (path A 0.40 %, old 0.27 %), c 3.76 % (0.30 / 0.19 %).
- * A young b or c star is shown as likely with that share in its odds (owner 2026-12-01: "build the likely with T
- * Tauri odds change").
+ * §4: no roll 0-39, nor 8 before to 12 after the placement, by any modulus). So the share instead, and it goes by the
+ * distance from Sol (docs/plan-01122026-queue.md item 0; not by the galactic centre, little by the height): of the
+ * EDDN year's arrival stars on the young path (b 1,307,974, c 1,147,142), within 250 ly of Sol 22 / 24 % are T Tauri
+ * stars, 1,000-2,000 ly 12.5 / 11.9 %, 2,000-10,000 ly 3-6 %, beyond 10,000 ly about 1 %; on path A or old 0.4 % even
+ * near Sol. The young main-sequence stars' class goes the same way (the app's own check on 3,000 EDDN-scanned boxels
+ * of each: c right 89.0 % within 1,000 ly, 92.6 % to 2,000, 97-99.6 % beyond; b 98.1 % within 1,000, 99-100 %
+ * beyond; calm ones 99.4-100 % everywhere). Each entry: [up to this many ly from Sol, the T Tauri share, the class
+ * share kept]. A young b or c star is shown as likely with its T Tauri share in its odds where that share is 2 % or
+ * more (owner 2026-12-01: "build the likely with T Tauri odds change"; "Measure on EDDN, then tune").
  */
-export const YOUNG_T_TAURI: Partial<Record<MassCode, number>> = { b: 0.0622, c: 0.0376 };
+export const YOUNG_T_TAURI: Partial<Record<MassCode, readonly (readonly [number, number, number])[]>> = {
+  b: [[250, 0.221, 0.981], [500, 0.203, 0.981], [1000, 0.18, 0.981], [2000, 0.125, 1], [3500, 0.059, 1], [5000, 0.044, 1], [7500, 0.058, 1], [10000, 0.04, 1], [Infinity, 0.009, 1]],
+  c: [[250, 0.235, 0.89], [500, 0.195, 0.89], [1000, 0.171, 0.89], [2000, 0.119, 0.926], [3500, 0.055, 0.97], [5000, 0.036, 0.97], [7500, 0.038, 0.97], [10000, 0.029, 0.97], [Infinity, 0.006, 1]],
+};
+/** Under this share a young star is told as usual (the T Tauri chance is too small to change the answer). */
+export const YOUNG_T_TAURI_FROM = 0.02;
+
+/** The share of young-path arrival stars that are T Tauri stars, at `fromSolLy`; null for a mass code not measured. */
+export function youngTTauriShare(code: MassCode, fromSolLy: number): number | null {
+  const t = YOUNG_T_TAURI[code];
+  return t ? (t.find(([upTo]) => fromSolLy <= upTo)?.[1] ?? null) : null;
+}
+
+/** The share of a young-path main-sequence star's class the address keeps, at `fromSolLy`; 1 where not measured. */
+export function youngClassKeep(code: MassCode, fromSolLy: number): number {
+  return YOUNG_T_TAURI[code]?.find(([upTo]) => fromSolLy <= upTo)?.[2] ?? 1;
+}
 
 /**
  * Mass code e: in the boxels that replace their heavy stars (by his scans, by the boxels round them, by their

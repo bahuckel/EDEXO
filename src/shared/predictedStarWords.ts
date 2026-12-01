@@ -121,7 +121,7 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
         wolf && p.sub ? `A Wolf-Rayet star born this heavy is a ${p.sub} most often.` : "",
         wolf ? "What makes one a Wolf-Rayet and not the same star a little later (an O or B star) is on no roll found." : "",
         p.youngTTauri
-          ? "Its age is a young one, on its own dice: such a star is still a T Tauri star while it is under 212 million years old, and which systems are that young is on no roll found, so it is told as a share."
+          ? "Its age is a young one, on its own dice: such a star is still a T Tauri star while it is under 212 million years old, and which systems are that young is on no roll found, so it is told as a share (it goes by the distance from Sol: about a fifth of young systems near Sol, 1 % beyond 10,000 ly)."
           : "",
         p.ageSeen ? AGE_SEEN_TEXT[p.ageSeen] : "",
         p.gone

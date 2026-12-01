@@ -33,6 +33,7 @@ import { visitedEntry } from "./boxel.js";
 import { explorationRecordIsStellar } from "./explorationStellar.js";
 import type { GameStateStore } from "./gameState.js";
 import { arrivalStarScan } from "./snapshotSystemInfo.js";
+import { isDeveloperPopulatedSystem } from "./developerPopulatedSystems.js";
 import { APP_VERSION } from "./appVersion.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 
@@ -148,16 +149,19 @@ export function checkVisits(
   });
   for (const v of visits) {
     const p = parseBoxel(v.name);
-    if (!p || p.index == null) {
+    // A system Frontier placed and populated (the Bubble, Colonia: owner 2026-12-01) is not the generator's, even
+    // with a generated name: written with its real star and bodies, judged by nothing.
+    const placed = isDeveloperPopulatedSystem(v.addr);
+    if (!p || p.index == null || placed) {
       lines.push({
         ...base(v),
-        boxel: null,
-        n: null,
-        massCode: null,
+        boxel: p && p.index != null ? p.prefix.replace(/-$/, "") : null,
+        n: p?.index ?? null,
+        massCode: p && p.index != null ? p.massCode : null,
         predicted: null,
         shown: null,
         why: null,
-        none: "name",
+        none: !p || p.index == null ? "name" : "placed",
         realAs: null,
         realFrom: null,
         verdict: "none",
