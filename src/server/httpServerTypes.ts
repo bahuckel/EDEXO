@@ -53,6 +53,7 @@ import type { EdsmCatchUpScope } from "./edsmCatchUp.js";
 import type { BackupService } from "./backupService.js";
 import type { BookmarksService } from "./bookmarks.js";
 import type { NotifySettingsDTO, RecordRowDTO } from "../shared/notices.js";
+import type { EddnFind } from "../shared/eddnWatchRules.js";
 import type { GalacticRecordsStatusDTO } from "./galacticRecords.js";
 import type { AppView } from "./appViews.js";
 
@@ -210,6 +211,8 @@ export interface HttpServerOptions {
   getCollectionFocus?: () => CollectionFocusConfig;
   /** GET/POST `/api/settings/notify` — the "Notify me" toggles and what the radius works out to (shared/notices.ts). */
   getNotifySettings?: () => NotifySettingsDTO;
+  /** GET `/api/eddn/finds` — the EDDN watch's last finds that reached the bell, newest first (shared/eddnWatchRules.ts). */
+  getEddnFinds?: () => EddnFind[];
   /** GET `/api/records` — every type's records, his and EDAstro's (Statistics → Records). */
   getRecords?: () => RecordsDTO;
   /** POST `/api/records/fetch-galactic` — download EDAstro's records pages (galacticRecords.ts). */

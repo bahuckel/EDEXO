@@ -23,6 +23,8 @@ import { AFM_REFILLS, INJECTIONS } from "@shared/jumponium";
 import { fmtPct } from "@shared/format";
 import { DraftNumber } from "./DraftNumber";
 import { CustomRulesEditor } from "./CustomRulesEditor";
+import { EddnWatchSection, eddnSummary, type EddnWatchPatch } from "./EddnWatchSection";
+import { DEFAULT_EDDN_WATCH_PREFS } from "@shared/eddnWatchRules";
 import { isThisPc } from "../noticesClient";
 import { postSetting } from "./postSetting";
 import { sendJson } from "../http";
@@ -66,7 +68,8 @@ export function NotifyPanel() {
     };
   }, []);
 
-  const save = useCallback((patch: Partial<Omit<NotifyPrefsDTO, "notable" | "nearby" | "features">> & {
+  const save = useCallback((patch: Partial<Omit<NotifyPrefsDTO, "notable" | "nearby" | "features" | "eddnWatch">> & {
+    eddnWatch?: EddnWatchPatch;
     notable?: Partial<NotifyPrefsDTO["notable"]>;
     features?: Partial<NotifyPrefsDTO["features"]>;
     nearby?: Partial<Omit<NearbyPrefsDTO, "poiGroups">> & { poiGroups?: Partial<NearbyPrefsDTO["poiGroups"]> };
@@ -108,7 +111,9 @@ export function NotifyPanel() {
     featuresOn +
     rulesOn +
     (jp.on ? 1 : 0) +
-    (p.communityGoals ?? true ? 1 : 0);
+    (p.communityGoals ?? true ? 1 : 0) +
+    (p.eddnWatch?.on ? 1 : 0);
+  const eddn = p.eddnWatch ?? DEFAULT_EDDN_WATCH_PREFS;
   const radiusLy = st.jumpLy != null ? Math.round(nb.jumps * st.jumpLy) : null;
   const saveJump = (patch: Partial<JumponiumNotifyPrefsDTO>) => save({ jumponium: { ...jp, ...patch } });
 
@@ -496,6 +501,34 @@ export function NotifyPanel() {
             ))}
           </div>
         ) : null}
+      </NotifySection>
+
+      <NotifySection
+        k="eddn"
+        title="EDDN watch: other commanders' finds"
+        summary={eddnSummary(eddn)}
+        help={
+          <>
+            <p>
+              Other commanders&apos; tools upload what they scan to EDDN, the game&apos;s shared relay. With this on,
+              EDEXO reads that stream and tells you of the finds your rules want: a green or Helium gas giant, a
+              Wolf-Rayet, a codex entry you name, a body your own rules match — anywhere, or within a distance of you.
+              Each one once, at most so many an hour per rule.
+            </p>
+            <p>
+              It only reads: nothing about you is sent. The relay sees the connection (your IP address), as any website
+              would. Off, nothing is opened.
+            </p>
+          </>
+        }
+      >
+        <EddnWatchSection
+          prefs={eddn}
+          status={st.eddn}
+          myRulesOn={rulesOn}
+          busy={busy}
+          onSave={(patch) => save({ eddnWatch: patch })}
+        />
       </NotifySection>
 
       {/* Review F-5.10: see (and hear, with the chime on) what a find looks like, without waiting for one. The PC's

@@ -131,6 +131,11 @@ export interface ZmtpSubscriberOptions {
   topic?: string;
   /** Delay before reconnecting after a drop. EDDN is a volunteer relay; do not hammer it. */
   reconnectDelayMs?: number;
+  /**
+   * With this set, the delay doubles after each failed try up to it, and starts again from `reconnectDelayMs` once
+   * connected (the EDDN watch: 5 s, then 10, 20 … 5 min while the relay or the network is down). Unset: a fixed delay.
+   */
+  reconnectMaxDelayMs?: number;
   onMessage: (body: Buffer) => void;
   onError?: (err: Error) => void;
   onStateChange?: (state: "connecting" | "connected" | "closed") => void;
@@ -147,6 +152,8 @@ export class ZmtpSubscriber {
   private ready = false;
   private stopped = false;
   private reconnectTimer: NodeJS.Timeout | null = null;
+  /** Tries since the last connection: the delay doubles with each when `reconnectMaxDelayMs` is set. */
+  private failures = 0;
 
   constructor(private readonly opts: ZmtpSubscriberOptions) {}
 
@@ -184,7 +191,16 @@ export class ZmtpSubscriber {
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.start();
-    }, this.opts.reconnectDelayMs ?? 5000);
+    }, this.nextDelayMs());
+  }
+
+  /** The wait before the next try, counting it as one more failure. */
+  nextDelayMs(): number {
+    const base = this.opts.reconnectDelayMs ?? 5000;
+    const max = this.opts.reconnectMaxDelayMs ?? base;
+    const delay = Math.min(max, base * 2 ** Math.min(this.failures, 20));
+    this.failures++;
+    return delay;
   }
 
   private onData(chunk: Buffer<ArrayBufferLike>): void {
@@ -214,6 +230,7 @@ export class ZmtpSubscriber {
         const name = frame.body.subarray(1, 1 + nameLen).toString("ascii");
         if (name === "READY" && !this.ready) {
           this.ready = true;
+          this.failures = 0;
           this.socket?.write(subscribeFrame(this.opts.topic ?? ""));
           this.opts.onStateChange?.("connected");
         }

@@ -27,6 +27,8 @@ export interface WatchBody {
   species: string[];
   firstAt: string;
   lastAt: string;
+  /** The tool that sent the latest news of it. */
+  software: string | null;
   /** Milliseconds (the window's clock) it was last heard of. */
   heardAt: number;
 }
@@ -71,6 +73,7 @@ export class WatchBodies {
       species: [],
       firstAt: e.at,
       lastAt: e.at,
+      software: null,
       heardAt: t,
     };
     b.system ??= e.system;
@@ -79,6 +82,7 @@ export class WatchBodies {
     if (e.at > b.lastAt) b.lastAt = e.at;
     if (e.at < b.firstAt) b.firstAt = e.at;
     b.heardAt = t;
+    b.software = e.software ?? b.software;
     switch (e.kind) {
       case "scan":
         // A later scan of the same body (a detailed one after an auto scan) adds what the first lacked.

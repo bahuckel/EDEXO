@@ -122,6 +122,9 @@ export function createEddnWatch(opts: EddnWatchOptions = {}): EddnWatch {
     sub = make({
       host: EDDN_HOST,
       port: EDDN_PORT,
+      // 5 s, then doubling to 5 min while the relay or the network is down (a volunteer relay: do not hammer it).
+      reconnectDelayMs: 5000,
+      reconnectMaxDelayMs: 300_000,
       onMessage: handleFrame,
       onError: (err) => {
         lastError = err.message;

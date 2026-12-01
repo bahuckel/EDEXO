@@ -16,7 +16,7 @@ import {
 } from "@shared/customBodyRules";
 
 /** Text saved when the field is left or on Enter. */
-function DraftText({
+export function DraftText({
   value,
   onCommit,
   disabled,

@@ -337,6 +337,7 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
     here: () => store.commanderPos ?? null,
     codexName: (token) => codexEntryName(projectRoot, token),
     push: () => push(),
+    filePath: path.join(resolveCommanderDataDir(), "edexo-eddn-finds.json"),
   });
   const eddnWatch = createEddnWatch({ onBody: (b) => eddnNotices.onBody(b), onCodex: (e) => eddnNotices.onCodex(e) });
   eddnWatch.setOn(notices.prefs().eddnWatch?.on ?? false);
@@ -783,6 +784,7 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
     },
     systemPositionOf: (addr) => store.systemPositions.get(addr) ?? null,
     ...noticesOptions({ notices, noticesContext, push, eddnWatch }),
+    getEddnFinds: () => eddnNotices.finds(),
     setRadarRadiusM: (raw) => {
       /*
         Pushed as well as persisted. The radar is drawn from a field on its DTO, so a client that is

@@ -14,6 +14,8 @@ import {
   type Pos,
 } from "../../shared/eddnWatchRules.js";
 import type { CustomBodyRule } from "../../shared/customBodyRules.js";
+import { existsSync, readFileSync } from "node:fs";
+import { writeFileAtomic } from "../atomicWrite.js";
 import type { WatchBody } from "./watchBodies.js";
 import type { WatchEvent } from "./watchEvents.js";
 
@@ -28,7 +30,12 @@ export interface EddnWatchNotices {
   onCodex(e: Extract<WatchEvent, { kind: "codex" }>): void;
   /** Tell the held-back counts of an hour that has closed, even if no find came after it. */
   tick(): void;
+  /** The last finds that reached the bell, newest first (the Options panel's list; kept across restarts). */
+  finds(): EddnFind[];
 }
+
+/** How many finds the list keeps (plan §3.5). */
+export const EDDN_FINDS_MAX = 500;
 
 export function createEddnWatchNotices(opts: {
   notices: EddnWatchNoticeSink;
@@ -39,15 +46,41 @@ export function createEddnWatchNotices(opts: {
   /** Something new in the bell's list: send it to the clients. */
   push: () => void;
   now?: () => number;
+  /** Where the finds list is kept (`edexo-eddn-finds.json` beside the notices); none: memory only. */
+  filePath?: string;
 }): EddnWatchNotices {
   const gate = new EddnFindGate(opts.now);
+  let list: EddnFind[] = [];
+  if (opts.filePath && existsSync(opts.filePath)) {
+    try {
+      const j = JSON.parse(readFileSync(opts.filePath, "utf8")) as { finds?: unknown };
+      if (Array.isArray(j.finds))
+        list = j.finds.filter((f): f is EddnFind => !!f && typeof f === "object" && typeof (f as EddnFind).ruleKey === "string").slice(0, EDDN_FINDS_MAX);
+    } catch {
+      /* a list that cannot be read starts empty: it is a convenience, the notices are the record */
+    }
+  }
+  const keep = (f: EddnFind) => {
+    list.unshift(f);
+    if (list.length > EDDN_FINDS_MAX) list.length = EDDN_FINDS_MAX;
+    if (!opts.filePath) return;
+    try {
+      writeFileAtomic(opts.filePath, `${JSON.stringify({ finds: list })}\n`, "utf8");
+    } catch {
+      /* best effort */
+    }
+  };
   const prefs = () => opts.notices.prefs().eddnWatch ?? DEFAULT_EDDN_WATCH_PREFS;
   const ctx = () => ({ here: opts.here(), customRules: opts.notices.prefs().customRules ?? [], codexName: opts.codexName });
   const tell = (finds: EddnFind[]) => {
     const p = prefs();
     const { pass, heldBack } = gate.admit(finds, p.perHour);
     let added = false;
-    for (const f of pass) added = opts.notices.announceEddn(f) || added;
+    for (const f of pass) {
+      if (!opts.notices.announceEddn(f)) continue;
+      added = true;
+      keep(f);
+    }
     for (const h of heldBack) added = opts.notices.announceEddnHeldBack(h, p.perHour) || added;
     if (added) opts.push();
   };
@@ -56,7 +89,7 @@ export function createEddnWatchNotices(opts: {
       const p = prefs();
       if (!p.on) return;
       const finds = eddnBodyFinds(
-        { key: b.key, systemId64: b.systemId64, system: b.system, body: b.body, pos: b.pos, scan: b.scan, bio: b.bio, at: b.lastAt },
+        { key: b.key, systemId64: b.systemId64, system: b.system, body: b.body, pos: b.pos, scan: b.scan, bio: b.bio, at: b.lastAt, software: b.software },
         p,
         ctx(),
       );
@@ -78,5 +111,6 @@ export function createEddnWatchNotices(opts: {
       for (const h of gate.close()) added = opts.notices.announceEddnHeldBack(h, p.perHour) || added;
       if (added) opts.push();
     },
+    finds: () => list,
   };
 }

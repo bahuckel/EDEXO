@@ -232,6 +232,7 @@ describe("finds into the bell", () => {
         species: [],
         firstAt: "2026-12-01T10:00:00Z",
         lastAt: "2026-12-01T10:00:00Z",
+        software: "EDMC",
         heardAt: 0,
       };
       glue.onBody(b);
@@ -243,7 +244,7 @@ describe("finds into the bell", () => {
         id: "eddn:preset:helium:123:7",
         kind: "eddn",
         title: "Seen on EDDN: Helium gas giants",
-        text: "Helium gas giant, Test Sector AB-C d1-2 7, 5 ly from you",
+        text: "Helium gas giant, Test Sector AB-C d1-2 7, 5 ly from you (uploaded with EDMC)",
         system: "Test Sector AB-C d1-2",
         systemAddress: 123,
         body: "7",

@@ -16,6 +16,15 @@ export function registerNoticesRoutes(app: express.Express, opts: HttpServerOpti
     res.json({ ok: true, ...opts.getNotifySettings() });
   });
 
+  /* The EDDN watch's finds list (docs/plan-01122026-eddn-watch.md §3.5): what reached the bell, newest first. */
+  app.get("/api/eddn/finds", (_req, res) => {
+    if (typeof opts.getEddnFinds !== "function") {
+      res.status(501).json({ ok: false, error: "Not available" });
+      return;
+    }
+    res.json({ ok: true, finds: opts.getEddnFinds() });
+  });
+
   app.post("/api/settings/notify", (req, res) => {
     if (typeof opts.setNotifyPrefs !== "function") {
       res.status(501).json({ ok: false, error: "Not available" });
