@@ -139,6 +139,8 @@ export function BoxelScreen({
   const [filterQuery, setFilterQuery] = useState("");
   const [notFlownOnly, setNotFlownOnly] = usePersistedState("boxel.notFlownOnly", false, isBool);
   const [unloggedOnly, setUnloggedOnly] = usePersistedState("boxel.unloggedOnly", false, isBool);
+  // The optional Birth mass and Age columns (owner 2026-12-01): off unless switched on.
+  const [diceColumns, setDiceColumns] = usePersistedState("boxel.diceColumns", false, isBool);
 
   const call = useCallback(async (init?: RequestInit, path = "/api/boxels") => {
     try {
@@ -425,10 +427,10 @@ export function BoxelScreen({
   );
   // A phone gets cards, titled by the system (owner, 2026-10-05: the redo works on a phone too).
   const narrow = useMediaQuery("(max-width: 760px)");
-  const shownColumns = useMemo(
-    () => (narrow ? [columns[1]!, columns[0]!, ...columns.slice(2)] : columns),
-    [narrow, columns],
-  );
+  const shownColumns = useMemo(() => {
+    const cols = diceColumns ? columns : columns.filter((c) => c.key !== "birthMass" && c.key !== "agePath");
+    return narrow ? [cols[1]!, cols[0]!, ...cols.slice(2)] : cols;
+  }, [narrow, columns, diceColumns]);
 
   // Searched on the server (it searches every boxel, not only the pages read so far).
   const prevShown = previous ?? [];
@@ -953,6 +955,15 @@ export function BoxelScreen({
                   onClick={() => setUnloggedOnly(!unloggedOnly)}
                 >
                   Nobody logged
+                </button>
+                <button
+                  type="button"
+                  className={`disc-chip${diceColumns ? " disc-chip--on" : ""}`}
+                  aria-pressed={diceColumns}
+                  title="Two more columns from each system's own dice: its arrival star's birth mass, and how its age is made (window, young, old)"
+                  onClick={() => setDiceColumns(!diceColumns)}
+                >
+                  Dice columns
                 </button>
                 <span className="dim tiny">
                   {rows.length === allRows.length

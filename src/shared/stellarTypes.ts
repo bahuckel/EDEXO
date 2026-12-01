@@ -109,6 +109,12 @@ function rowOf(table: Readonly<Record<string, Readonly<Record<string, number>>>>
 }
 
 /**
+ * Mass codes f, g and h: the arrival star's birth mass band in 1/256 solar masses (first, how many): roll 0 % the
+ * width, plus the first.
+ */
+export const TYPED_MASS_BAND = { f: [1560, 2280], g: [3840, 3840], h: [7680, 23040] } as const;
+
+/**
  * The odds of a mass code h system's arrival star from its address and the boxel's window verdict
  * (shared/stellarTypesTable.ts H_ODDS). The Herbig roll is not known for sure (h is not placed): path A's star may read
  * it at roll 10 or 11, the others at 11, 12 or 13.
@@ -118,7 +124,7 @@ export function hStarOdds(
   verdict: WindowVerdict,
 ): { odds: StarOdds; sub?: string; birthMass: number; young: boolean } {
   const v = systemRolls(address, 14);
-  const birthMass = 7680 + (v[0]! % 23040);
+  const birthMass = TYPED_MASS_BAND.h[0] + (v[0]! % TYPED_MASS_BAND.h[1]);
   const path = v[1]! % 100 <= 50 ? "a" : v[2]! % 100 < 75 ? "young" : "old";
   const rolls = path === "a" ? [10, 11] : [11, 12, 13];
   const maybe = rolls.some((i) => v[i]! % 100 < HERBIG_PICK_BELOW) ? "maybe" : "free";
@@ -143,7 +149,7 @@ export function fgStarOdds(
   verdict: WindowVerdict,
 ): { odds: StarOdds; birthMass: number } {
   const v = systemRolls(address, 3);
-  const birthMass = code === "f" ? 1560 + (v[0]! % 2280) : 3840 + (v[0]! % 3840);
+  const birthMass = TYPED_MASS_BAND[code][0] + (v[0]! % TYPED_MASS_BAND[code][1]);
   const path = v[1]! % 100 > 50 && v[2]! % 100 < 75 ? "young" : "calm";
   const pick = after == null ? "unknown" : herbigPicked(address, after) ? "picked" : "free";
   const window = verdict ?? "any";

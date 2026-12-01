@@ -59,7 +59,7 @@ const CLASS_M_FROM_KELVIN = 2000;
 export type StarClass = MainSequenceClass | "L";
 
 /** Birth mass per mass code, 1/256 solar masses: first value and how many values. */
-const MASS_BAND: Partial<Record<MassCode, readonly [number, number]>> = {
+export const MASS_BAND: Partial<Record<MassCode, readonly [number, number]>> = {
   b: [51, 64],
   c: [115, 115],
   d: [230, 230],

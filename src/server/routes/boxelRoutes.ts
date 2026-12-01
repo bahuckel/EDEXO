@@ -8,6 +8,7 @@ import { boxelIndexOf, parseBoxel, type SavedBoxelDTO } from "../../shared/boxel
 import { shortestBoxelOrder } from "../../shared/boxelOrder.js";
 import { bioOddsOf } from "../../shared/bioByAgePath.js";
 import { planetOddsOf } from "../../shared/planetOdds.js";
+import { systemDiceOf } from "../../shared/systemDice.js";
 import {
   boxelFrameFor,
   boxelPositionSet,
@@ -374,6 +375,10 @@ export function registerBoxelRoutes(
         planetOdds: (b) => {
           const frame = boxelFrameFor(b.prefix);
           return frame ? (n) => planetOddsOf(frame.code, frame.base | (BigInt(n) << frame.shift)) : null;
+        },
+        dice: (b) => {
+          const frame = boxelFrameFor(b.prefix);
+          return frame ? (n) => systemDiceOf(frame.code, frame.base | (BigInt(n) << frame.shift)) : null;
         },
         // Each row's distance from him: seen positions, else the predicted ones (the order's own set).
         here: hereOf(store)?.pos ?? null,

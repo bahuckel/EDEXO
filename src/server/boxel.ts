@@ -213,6 +213,8 @@ export function boxelTable(opts: {
   bioOdds?: (b: SavedBoxelDTO) => ((n: number) => NonNullable<BoxelTableRowDTO["bioOdds"]> | null) | null;
   /** What an unscanned system likely holds, by its dice (shared/planetOdds.ts); null for a boxel not placed. */
   planetOdds?: (b: SavedBoxelDTO) => ((n: number) => NonNullable<BoxelTableRowDTO["planetOdds"]> | null) | null;
+  /** A system's dice: birth mass and age path (shared/systemDice.ts); null for a boxel whose frame is not known. */
+  dice?: (b: SavedBoxelDTO) => ((n: number) => NonNullable<BoxelTableRowDTO["dice"]> | null) | null;
   /** Where he is (the journals' position), for each row's distance; null: not known. */
   here?: Vec3 | null;
   /**
@@ -268,6 +270,7 @@ export function boxelTable(opts: {
     const skipped = new Set(b.skipped);
     const oddsOf = opts.bioOdds?.(b) ?? null;
     const planetsOf = opts.planetOdds?.(b) ?? null;
+    const diceOf = opts.dice?.(b) ?? null;
     const here = opts.here ?? null;
     const where = here ? (opts.positions?.(b) ?? null) : null;
     const foundAny = !!looked && Object.keys(looked.systems).length > 0;
@@ -385,6 +388,11 @@ export function boxelTable(opts: {
       if (oddsOf && !flown && !row.bio?.seen && !row.bio?.species.length) {
         const odds = oddsOf(n);
         if (odds) row.bioOdds = odds;
+      }
+      // Its dice, flown or not (the optional Birth mass and Age columns).
+      if (diceOf) {
+        const dice = diceOf(n);
+        if (dice) row.dice = dice;
       }
       // Nothing known of its bodies: what systems with its dice hold (owner 2026-12-01).
       if (planetsOf && !flown && !row.bodies) {

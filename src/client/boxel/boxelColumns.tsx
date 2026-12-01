@@ -4,6 +4,7 @@
  * were.
  */
 import type { BoxelTableRowDTO, SavedBoxelDTO } from "@shared/boxel";
+import { AGE_PATH_TEXT } from "@shared/systemDice";
 import { planetOddsWords } from "@shared/planetOdds";
 import { CopySystemButton } from "../CopySystemButton";
 import { Tooltip } from "../ui/Tooltip";
@@ -143,6 +144,35 @@ export function boxelColumns({
         }
         return notOnSpansh ?? fromIndex(r, r.mainStar ?? "—");
       },
+    },
+    {
+      key: "birthMass",
+      label: "Birth mass",
+      numeric: true,
+      title:
+        "The arrival star's birth mass, solar masses, from the system's own dice (roll 0 within its mass code's band; mass code a: roll 1). What the star is by now goes by its age (Main star)",
+      value: (r) => r.dice?.birthMass ?? null,
+      render: (r) =>
+        r.dice ? (
+          <span className="boxel-from-index">{r.dice.birthMass >= 10 ? r.dice.birthMass.toFixed(1) : r.dice.birthMass.toFixed(2)}</span>
+        ) : (
+          <span className="dim">—</span>
+        ),
+    },
+    {
+      key: "agePath",
+      label: "Age",
+      title:
+        "How the system's age is made, from its own dice: window (the boxel's age window, shared by its systems), young (on its own dice), old (the window, made older)",
+      value: (r) => (r.dice ? AGE_PATH_TEXT[r.dice.path].short : null),
+      render: (r) =>
+        r.dice ? (
+          <span className="boxel-from-index" title={AGE_PATH_TEXT[r.dice.path].title}>
+            {AGE_PATH_TEXT[r.dice.path].short}
+          </span>
+        ) : (
+          <span className="dim">—</span>
+        ),
     },
     {
       key: "stars",
