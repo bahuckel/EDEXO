@@ -15,6 +15,7 @@ import {
   IconPoi, IconBookmark, IconBoxel,
   IconStats,
   IconSession,
+  IconEddn,
 } from "../ui/icons";
 import { MENU_ITEM } from "../ui/Menu";
 import { tabStore } from "../tabs/tabStore";
@@ -36,6 +37,7 @@ export type MenuOpeners = Record<
   | "setEncyclopediaOpen"
   | "setAchievementsOpen"
   | "setSessionOpen"
+  | "setEddnOpen"
   | "setScanRouteOpen"
   | "setOptionsOpen",
   (v: boolean) => void
@@ -222,6 +224,11 @@ export const AppMenuEntries = memo(function AppMenuEntries({
           aria-label="Session log"
         >
           <IconSession />
+        </button>
+      </Tooltip>
+      <Tooltip text="EDDN watch — what other commanders' tools are uploading right now, searchable; alerts for your search while its tab is open.">
+        <button type="button" {...item} className="appbar-icon-btn" onClick={() => open.setEddnOpen(true)} aria-label="EDDN watch">
+          <IconEddn />
         </button>
       </Tooltip>
       <Tooltip text="Scan route — the route's systems from above, and the shortest way over the bodies worth mapping and the biology.">

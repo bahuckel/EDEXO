@@ -87,6 +87,7 @@ export const HeaderBar = memo(function HeaderBar({
   const [dataBreakdownOpen, setDataBreakdownOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [sessionOpen, setSessionOpen] = useScreenOpen("session");
+  const [eddnOpen, setEddnOpen] = useScreenOpen("eddn");
   const [scanRouteOpen, setScanRouteOpen] = useScreenOpen("scanRoute");
   const [feederOpen, setFeederOpen] = useState(false);
   /**
@@ -120,6 +121,7 @@ export const HeaderBar = memo(function HeaderBar({
       setEncyclopediaOpen,
       setAchievementsOpen,
       setSessionOpen,
+      setEddnOpen,
       setScanRouteOpen,
       setOptionsOpen,
     }),
@@ -134,6 +136,7 @@ export const HeaderBar = memo(function HeaderBar({
       setEncyclopediaOpen,
       setAchievementsOpen,
       setSessionOpen,
+      setEddnOpen,
       setScanRouteOpen,
     ],
   );
@@ -154,6 +157,7 @@ export const HeaderBar = memo(function HeaderBar({
   const closeAchievements = useCallback(() => setAchievementsOpen(false), [setAchievementsOpen]);
   const closeEncyclopedia = useCallback(() => setEncyclopediaOpen(false), [setEncyclopediaOpen]);
   const closeSession = useCallback(() => setSessionOpen(false), [setSessionOpen]);
+  const closeEddn = useCallback(() => setEddnOpen(false), [setEddnOpen]);
   const closeScanRoute = useCallback(() => setScanRouteOpen(false), [setScanRouteOpen]);
   /*
     A notable body's quick facts (owner, 2026-10-31, plan 1.3.4 S-8): shown while it is hovered and gone when the
@@ -529,6 +533,8 @@ export const HeaderBar = memo(function HeaderBar({
         closeMyExo={closeMyExo}
         sessionOpen={sessionOpen}
         closeSession={closeSession}
+        eddnOpen={eddnOpen}
+        closeEddn={closeEddn}
         scanRouteOpen={scanRouteOpen}
         closeScanRoute={closeScanRoute}
         dataBreakdownOpen={dataBreakdownOpen}

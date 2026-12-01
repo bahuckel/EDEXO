@@ -26,6 +26,7 @@ import {
   PlanetQuickFactsPopup,
 } from "../SharedModals";
 import { TabSlot } from "../tabs/TabHost";
+import { EddnTabAlerts } from "../eddn/EddnTabAlerts";
 import { useFootScanned } from "./useFootScanned";
 
 /** The 3D galaxy map inside a tab (Tab view); without it, it opens in its own window as before. */
@@ -39,6 +40,7 @@ const ScanRouteScreen = lazy(() => import("../scanRoute/ScanRouteScreen").then((
 
 /** The EDEXO browser's tab (plan 9): its code loads only when the tab opens. */
 const BrowserScreen = lazy(() => import("../BrowserScreen").then((m) => ({ default: m.BrowserScreen })));
+const EddnWatchScreen = lazy(() => import("../eddn/EddnWatchScreen").then((m) => ({ default: m.EddnWatchScreen })));
 
 
 
@@ -84,6 +86,9 @@ export interface HeaderScreensProps {
   closeMyExo: () => void;
   sessionOpen: boolean;
   closeSession: () => void;
+  /** The EDDN watch tab (docs/plan-01122026-eddn-watch.md §4b): open in the strip, in front or not. */
+  eddnOpen: boolean;
+  closeEddn: () => void;
   scanRouteOpen: boolean;
   closeScanRoute: () => void;
   dataBreakdownOpen: boolean;
@@ -132,6 +137,8 @@ export function HeaderScreens({
   closeMyExo,
   sessionOpen,
   closeSession,
+  eddnOpen,
+  closeEddn,
   scanRouteOpen,
   closeScanRoute,
   dataBreakdownOpen,
@@ -287,6 +294,15 @@ export function HeaderScreens({
         <TabSlot kind="scanRoute" releaseAfterMs={GALAXY_RELEASE_MS}>
           <Suspense fallback={<ModalLoading />}>
             <ScanRouteScreen onClose={closeScanRoute} />
+          </Suspense>
+        </TabSlot>
+      ) : null}
+      {/* Its search's alerts run while the tab is open, whether or not it was ever brought to the front. */}
+      <EddnTabAlerts open={eddnOpen} />
+      {eddnOpen ? (
+        <TabSlot kind="eddn">
+          <Suspense fallback={<ModalLoading />}>
+            <EddnWatchScreen onClose={closeEddn} />
           </Suspense>
         </TabSlot>
       ) : null}

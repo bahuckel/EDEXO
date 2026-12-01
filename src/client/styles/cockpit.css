@@ -1247,6 +1247,64 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 
 /* ---- galaxy sources (task 15): "Search: [EDSM] [Spansh]" and "Load bodies: [EDSM] [Spansh]" ---- */
 
+/* ---- EDDN watch tab (2026-12-01): what other commanders' tools upload, newest first, searchable ---- */
+.modal-panel--eddn {
+  width: min(96vw, 72rem);
+}
+.eddn-tab__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  margin: 0 0 0.5rem;
+}
+.eddn-tab__search {
+  flex: 1 1 20rem;
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+.eddn-tab__list {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--fs-sm);
+}
+.eddn-tab__row {
+  display: grid;
+  grid-template-columns: 4.6rem 4.6rem minmax(0, 2fr) minmax(0, 1.4fr) 5.5rem;
+  gap: 0.6rem;
+  align-items: baseline;
+  padding: 0.18rem 0;
+  border-bottom: var(--border);
+}
+.eddn-tab__row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.eddn-tab__where {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+}
+.eddn-tab__kind {
+  font-size: var(--fs-2xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.eddn-tab__kind--codex,
+.eddn-tab__kind--organic {
+  color: var(--accent);
+}
+@media (max-width: 720px) {
+  .eddn-tab__row {
+    grid-template-columns: 4rem minmax(0, 1fr) 4.5rem;
+  }
+  .eddn-tab__kind,
+  .eddn-tab__where {
+    display: none;
+  }
+}
+
 /* ---- session log modal (NEXT-TASKS 11) --------------------------------------------------------- */
 .modal-panel--session {
   width: min(96vw, 56rem);

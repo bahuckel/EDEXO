@@ -25,6 +25,7 @@ import {
   KeyRound,
   MapPin,
   Orbit,
+  RadioTower,
   Save,
   Settings,
   Sprout,
@@ -114,6 +115,8 @@ export const IconBookmark = glyph(Bookmark);
 export const IconAchievements = glyph(Trophy);
 /** A clock turned back — this session. */
 export const IconSession = glyph(History);
+/** A radio mast — the EDDN watch (other commanders' finds, heard over the relay). */
+export const IconEddn = glyph(RadioTower);
 /** Two sheets — copy. */
 export const IconCopy = glyph(Copy);
 /** A disk — save. */

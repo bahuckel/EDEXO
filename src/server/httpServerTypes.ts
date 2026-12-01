@@ -54,6 +54,7 @@ import type { BackupService } from "./backupService.js";
 import type { BookmarksService } from "./bookmarks.js";
 import type { NotifySettingsDTO, RecordRowDTO } from "../shared/notices.js";
 import type { EddnFind } from "../shared/eddnWatchRules.js";
+import type { WatchFeedPage, WatchFeedQuery } from "./eddn/watchFeed.js";
 import type { GalacticRecordsStatusDTO } from "./galacticRecords.js";
 import type { AppView } from "./appViews.js";
 
@@ -213,6 +214,8 @@ export interface HttpServerOptions {
   getNotifySettings?: () => NotifySettingsDTO;
   /** GET `/api/eddn/finds` — the EDDN watch's last finds that reached the bell, newest first (shared/eddnWatchRules.ts). */
   getEddnFinds?: () => EddnFind[];
+  /** GET `/api/eddn/feed?after=&q=&limit=` — what the EDDN watch has seen since the app started (server/eddn/watchFeed.ts). */
+  getEddnFeed?: (q: WatchFeedQuery) => WatchFeedPage;
   /** GET `/api/records` — every type's records, his and EDAstro's (Statistics → Records). */
   getRecords?: () => RecordsDTO;
   /** POST `/api/records/fetch-galactic` — download EDAstro's records pages (galacticRecords.ts). */

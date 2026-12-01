@@ -33,6 +33,7 @@ export type TabKind =
   | "carriers"
   | "backlog"
   | "session"
+  | "eddn"
   | "browser";
 
 /**
@@ -60,6 +61,7 @@ export const TAB_SCREENS: readonly { kind: TabKind; label: string }[] = [
   { kind: "carriers", label: "Carriers & Stations" },
   { kind: "backlog", label: "Unfinished business" },
   { kind: "session", label: "Session log" },
+  { kind: "eddn", label: "EDDN watch" },
   ...(BROWSER_AVAILABLE ? [{ kind: "browser" as const, label: "Browser" }] : []),
 ];
 

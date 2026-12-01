@@ -25,6 +25,17 @@ export function registerNoticesRoutes(app: express.Express, opts: HttpServerOpti
     res.json({ ok: true, finds: opts.getEddnFinds() });
   });
 
+  /* The EDDN watch tab (plan §4b): what the watch has seen, newest first; `after` for what came since, `q` to search. */
+  app.get("/api/eddn/feed", (req, res) => {
+    if (typeof opts.getEddnFeed !== "function") {
+      res.status(501).json({ ok: false, error: "Not available" });
+      return;
+    }
+    const num = (v: unknown) => (typeof v === "string" && /^\d+$/.test(v) ? Number(v) : undefined);
+    const q = typeof req.query.q === "string" ? req.query.q.slice(0, 300) : undefined;
+    res.json({ ok: true, ...opts.getEddnFeed({ after: num(req.query.after), q, limit: num(req.query.limit) }) });
+  });
+
   app.post("/api/settings/notify", (req, res) => {
     if (typeof opts.setNotifyPrefs !== "function") {
       res.status(501).json({ ok: false, error: "Not available" });

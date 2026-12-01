@@ -93,6 +93,7 @@ import { createGggResearch } from "./gggResearch.js";
 import { createNoticesService } from "./notices.js";
 import { createEddnWatch } from "./eddn/eddnWatch.js";
 import { createEddnWatchNotices } from "./eddn/eddnWatchNotices.js";
+import { WatchFeed } from "./eddn/watchFeed.js";
 import { codexEntryName } from "./codexFirst.js";
 import { communityGoalNoticeText, startCommunityGoalPoller } from "./communityGoals.js";
 import { startDataAutoRefresh } from "./dataAutoRefresh.js";
@@ -339,7 +340,19 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
     push: () => push(),
     filePath: path.join(resolveCommanderDataDir(), "edexo-eddn-finds.json"),
   });
-  const eddnWatch = createEddnWatch({ onBody: (b) => eddnNotices.onBody(b), onCodex: (e) => eddnNotices.onCodex(e) });
+  // What it has seen, for the EDDN watch tab (memory only).
+  const eddnFeed = new WatchFeed();
+  const eddnCodexName = (token: string) => codexEntryName(projectRoot, token);
+  const eddnWatch = createEddnWatch({
+    onBody: (b, e) => {
+      eddnFeed.add(e, eddnCodexName);
+      eddnNotices.onBody(b);
+    },
+    onCodex: (e) => {
+      eddnFeed.add(e, eddnCodexName);
+      eddnNotices.onCodex(e);
+    },
+  });
   eddnWatch.setOn(notices.prefs().eddnWatch?.on ?? false);
   const eddnTick = setInterval(() => eddnNotices.tick(), 5 * 60_000);
   eddnTick.unref?.();
@@ -785,6 +798,7 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
     systemPositionOf: (addr) => store.systemPositions.get(addr) ?? null,
     ...noticesOptions({ notices, noticesContext, push, eddnWatch }),
     getEddnFinds: () => eddnNotices.finds(),
+    getEddnFeed: (q) => eddnFeed.query(q, store.commanderPos ?? null),
     setRadarRadiusM: (raw) => {
       /*
         Pushed as well as persisted. The radar is drawn from a field on its DTO, so a client that is

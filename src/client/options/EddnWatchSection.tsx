@@ -18,6 +18,7 @@ import { DraftNumber } from "./DraftNumber";
 import { DraftText } from "./CustomRulesEditor";
 import { CopySystemButton } from "../CopySystemButton";
 import { csvFileName, downloadCsv, toCsv } from "../csv";
+import { tabStore } from "../tabs/tabStore";
 
 /** What the section saves: any part of the watch's setting; presets one by one. */
 export type EddnWatchPatch = Partial<Omit<EddnWatchPrefsDTO, "presets">> & { presets?: Partial<EddnWatchPrefsDTO["presets"]> };
@@ -138,6 +139,14 @@ export function EddnWatchSection({
       <p className="dim tiny options-notify-sub" role="status">
         {eddnStatusLine(live)}
       </p>
+      {tabStore.get().on ? (
+        <div className="options-oneline">
+          <button type="button" className="btn-small ui-btn ui-btn--secondary ui-btn--sm" onClick={() => tabStore.open("eddn")}>
+            Open the EDDN watch tab
+          </button>
+          <span className="dim tiny">everything heard, searchable, with alerts on the main screen while the tab is open</span>
+        </div>
+      ) : null}
 
       <p className="dim tiny options-notify-sub">Ready-made rules</p>
       <div className="options-notify-grid">
