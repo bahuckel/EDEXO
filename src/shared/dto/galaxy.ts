@@ -400,6 +400,11 @@ export interface FirstDiscoveryBacklogDTO {
 export interface GalaxySystemDTO {
   /** Position in the bio index; what the map's tiles and picking carry. */
   ordinal: number;
+  /**
+   * The main star's class as the galaxy index recorded it (STAR_CLASSES key: "K", "N", "W" …); null when it did not
+   * (the card may then show a predicted one, Options → Star predictions "All stars").
+   */
+  mainStar?: string | null;
   id64: string;
   name: string;
   x: number;

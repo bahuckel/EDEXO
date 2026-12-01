@@ -13,6 +13,7 @@ import { MINE_IMPORTED, mineStatus } from "./mapConstants";
 import { neutronStopLine } from "./neutronMarks";
 import { extraPoint, navPoint, type MapLookups } from "./pointLookup";
 import { StationNames } from "./StationsAt";
+import { PredictedStar } from "./PredictedStar";
 
 export function hoverTip(
   hover: HoverInfo | null,
@@ -39,6 +40,7 @@ export function hoverTip(
         <span>
           {hover.species} species · {formatValue(hover.value)}
         </span>
+        {hover.name ? <PredictedStar name={hover.name} ordinal={hover.ordinal} delayMs={350} /> : null}
         <em>Click for details</em>
       </>
     );
@@ -139,6 +141,7 @@ export function hoverTip(
           {nv.starClass ? `${nv.starClass} star · ` : ""}
           {nv.visited ? "visited" : "not visited yet"}
         </span>
+        {!nv.starClass ? <PredictedStar name={nv.name} delayMs={350} /> : null}
         <em>{hover.layer === "navUnvisited" ? "On your plotted route" : "NavRoute"} · click for details</em>
       </>
     );

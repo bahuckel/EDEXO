@@ -14,6 +14,8 @@ import { loadRegionMap } from "../regionMapData.js";
 import { galaxyFind, galaxySector } from "../galaxyFind.js";
 import { doneAddresses, MAX_PLAN_STOPS, nextTarget, ordinalsOf } from "../galaxyNext.js";
 import type { GalaxyFindDTO, GalaxySystemDTO } from "../../shared/dto/galaxy.js";
+import { loadSystemTraits } from "../galaxyTraits.js";
+import { STAR_CLASSES } from "../../shared/galaxyTraits.js";
 import { loadStationsIndex, stationsStatus } from "../stationsIndex.js";
 import { noIndex, sendBinary } from "./galaxyHttp.js";
 
@@ -65,8 +67,12 @@ export function registerGalaxyMapRoutes(app: express.Express, opts: HttpServerOp
     const s = index.systemAt(i);
     const species = galaxySystemSpecies(index, s.species);
     const regions = loadRegionMap(getProjectRoot())?.regions;
+    // The traits file is by bio-index ordinal: only when it matches this index (a stale one names other systems' stars).
+    const traits = loadSystemTraits();
+    const main = traits && traits.count === index.systemCount ? traits.main[i] : undefined;
     const dto: GalaxySystemDTO = {
       ordinal: i,
+      mainStar: main != null && main !== 255 ? (STAR_CLASSES[main]?.key ?? null) : null,
       id64: s.id64.toString(),
       name: s.name,
       x: s.x,

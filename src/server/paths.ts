@@ -176,6 +176,14 @@ export function resolveBoxelStarMissLogPath(): string {
 }
 
 /**
+ * Every visited system's arrival star as the star predictor would have shown it, against what it was, with the bodies
+ * seen there (procgenChecks.ts; owner 2026-12-01, docs/plan-01122026-procgen-checks.md). Beside the other evidence logs.
+ */
+export function resolveStarChecksPath(): string {
+  return join(dirname(resolveUserSettingsJsonPath()), "edexo-star-checks.jsonl");
+}
+
+/**
  * Predicted neutron stars of a flown route as the game showed them, or as he flagged them (neutronCheckLog.ts; owner,
  * 2026-11-29: "make them able to flag wrong predictions … we will have an API where they can send the wrong data").
  */

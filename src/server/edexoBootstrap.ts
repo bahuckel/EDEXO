@@ -54,6 +54,7 @@ import {
   resolveLanKeyPath,
   resolveUserSettingsJsonPath,
   resolveExoOutlierLogPath,
+  resolveStarChecksPath,
   USER_SETTINGS_FILENAME,
 } from "./paths.js";
 import { guarded } from "./guarded.js";
@@ -94,6 +95,10 @@ import { createNoticesService } from "./notices.js";
 import { createEddnWatch } from "./eddn/eddnWatch.js";
 import { createEddnWatchNotices } from "./eddn/eddnWatchNotices.js";
 import { WatchFeed } from "./eddn/watchFeed.js";
+import { createProcgenChecks, knownStarsIndex, predictNamedStar, predictStarKeysMany } from "./procgenChecks.js";
+import { loadSystemTraits } from "./galaxyTraits.js";
+import { peekBioIndex } from "./bioIndex.js";
+import { STAR_CLASSES } from "../shared/galaxyTraits.js";
 import { codexEntryName } from "./codexFirst.js";
 import { communityGoalNoticeText, startCommunityGoalPoller } from "./communityGoals.js";
 import { startDataAutoRefresh } from "./dataAutoRefresh.js";
@@ -342,6 +347,22 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
   });
   // What it has seen, for the EDDN watch tab (memory only).
   const eddnFeed = new WatchFeed();
+  /*
+    Star predictions outside the Boxels screen and the procgen checks (owner 2026-12-01,
+    docs/plan-01122026-procgen-checks.md): every system he leaves is checked against the predictor, and once after the
+    journal boot every system in his journals; nothing while Options → Star predictions is "None".
+  */
+  const knownStars = knownStarsIndex(
+    () => [...navRouteLog().systems, ...store.targetedSystems.values()],
+    () => navRouteLog().systems.length * 100_003 + store.targetedSystems.size,
+  );
+  const procgenChecks = createProcgenChecks({
+    store: () => store,
+    filePath: resolveStarChecksPath(),
+    mode: () => store.starPredictions,
+    booted: () => journal.bootProgress() == null,
+    knownOf: knownStars,
+  });
   const eddnCodexName = (token: string) => codexEntryName(projectRoot, token);
   const eddnWatch = createEddnWatch({
     onBody: (b, e) => {
@@ -602,6 +623,7 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
       unknownExobio,
       backupService,
       gamePresence,
+      procgenChecks,
       push,
     });
 
@@ -799,6 +821,26 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
     ...noticesOptions({ notices, noticesContext, push, eddnWatch }),
     getEddnFinds: () => eddnNotices.finds(),
     getEddnFeed: (q) => eddnFeed.query(q, store.commanderPos ?? null),
+    procgenChecksStatus: () => procgenChecks.status(),
+    starPredictionsMode: () => store.starPredictions,
+    predictFinderStars: (names, budgetMs) => predictStarKeysMany(names, knownStars, budgetMs),
+    openProcgenChecks: () => {
+      const file = resolveStarChecksPath();
+      if (!existsSync(file)) return { ok: false, error: `No check file yet: ${file}` };
+      openLocalFile(file);
+      return { ok: true };
+    },
+    predictNamedStar: (name, ordinal) => {
+      if (store.starPredictions !== "all") return { mode: store.starPredictions };
+      // A dot of the galaxy index: its recorded main star, when the traits file matches the index.
+      if (ordinal != null) {
+        const traits = loadSystemTraits();
+        const index = peekBioIndex();
+        const main = traits && index && traits.count === index.systemCount ? traits.main[ordinal] : undefined;
+        if (main != null && main !== 255) return { mode: "all", predicted: null, shown: null, why: null, known: STAR_CLASSES[main]?.key ?? "?" };
+      }
+      return { mode: "all", ...predictNamedStar(store, name, knownStars) };
+    },
     setRadarRadiusM: (raw) => {
       /*
         Pushed as well as persisted. The radar is drawn from a field on its DTO, so a client that is
@@ -813,7 +855,7 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
       }
       return store.minimapRadiusM;
     },
-    ...prefsOptions({ store, persistUserPreferences, push }),
+    ...prefsOptions({ store, persistUserPreferences, push, onStarPredictions: () => procgenChecks.kick() }),
     /*
       The launcher's "open in browser" and "phone view". The path is chosen here from the views'
       own table (appViews.ts) rather than taken from the caller, so the route cannot be used to
@@ -1012,6 +1054,8 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
       }
       scheduleWarmUp();
       bootedResolve();
+      // The journals are in: the procgen checks' pass over them (in the background, unless predictions are off).
+      procgenChecks.kick();
     } catch (e) {
       bootedResolve();
       if (!listeningSettled) {
@@ -1047,6 +1091,7 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
     backupService.dispose();
     eddnWatch.setOn(false);
     clearInterval(eddnTick);
+    procgenChecks.stop();
     gamePresence.dispose();
     dataAutoRefresh.stop();
     statusPoller.stop();

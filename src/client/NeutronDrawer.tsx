@@ -6,6 +6,7 @@
  * can be changed; the neutron stars are an optional download beside the galaxy index.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { STAR_PREDICTIONS_WHERE, type StarPredictionMode } from "@shared/starPredictions";
 import { fmtLy } from "@shared/format";
 import { LiveRouteBanner, type LiveRouteView } from "./galaxy3d/LiveRouteBanner";
 import type { GalaxyFindDTO } from "@shared/dto/galaxy";
@@ -62,6 +63,8 @@ interface Status {
   ship: Ship | null;
   /** The boxel facts table predicted neutron stars need (server/predictedNeutrons.ts). */
   facts?: { present: boolean; boxels: number | null; downloading: { done: number; total: number | null } | null; error: string | null };
+  /** Options → Star predictions: "off" greys out the predicted neutron stars switch (owner 2026-12-01). */
+  starPredictions?: StarPredictionMode;
 }
 export interface NeutronHopDTO {
   name: string;
@@ -198,6 +201,7 @@ export function NeutronDrawer({
   onFocus: (p: Pt) => void;
 }) {
   const [status, setStatus] = useState<Status | null>(null);
+  const predictionsOff = status?.starPredictions === "off";
   const [stops, setStops] = useState<Stop[]>(kept.stops);
   const [query, setQuery] = useState("");
   // What the search found: the galaxy map's systems, the stations' (by station name), then Spansh's and EDSM's.
@@ -484,7 +488,7 @@ export function NeutronDrawer({
         useJumponium: useJump,
         halfTank,
         reservePct,
-        predicted: usePredicted,
+        predicted: usePredicted && !predictionsOff,
         minChancePct: minPct,
         exclude: notNeutrons(),
       }, { signal: ac.signal });
@@ -844,12 +848,21 @@ export function NeutronDrawer({
             />
             <MenuCheck
               label="Predicted neutron stars"
-              hint="Also plan with neutron stars nobody has logged yet, worked out from the systems' addresses between your stops: each shows how sure EDEXO is. Flying the route, EDEXO checks each one as you target it in the galaxy map, says so on the HUD when it is not one, and plots again without it. From EDDN-scanned boxels they are right about 99 % of the time; from a boxel's height alone about 57-72 %."
-              on={usePredicted}
+              hint={
+                predictionsOff
+                  ? `Star predictions are off: turn them on in ${STAR_PREDICTIONS_WHERE} (Neutron stars only or All stars) to plan with predicted neutron stars.`
+                  : "Also plan with neutron stars nobody has logged yet, worked out from the systems' addresses between your stops: each shows how sure EDEXO is. Flying the route, EDEXO checks each one as you target it in the galaxy map, says so on the HUD when it is not one, and plots again without it. From EDDN-scanned boxels they are right about 99 % of the time; from a boxel's height alone about 57-72 %."
+              }
+              on={usePredicted && !predictionsOff}
               set={setUsePredicted}
-              disabled={busy}
+              disabled={busy || predictionsOff}
             />
-            {usePredicted && status?.facts && !status.facts.present ? (
+            {predictionsOff ? (
+              <p className="g3d-panel__note">
+                Star predictions are off: turn them on in {STAR_PREDICTIONS_WHERE} to plan with predicted neutron stars.
+              </p>
+            ) : null}
+            {usePredicted && !predictionsOff && status?.facts && !status.facts.present ? (
               <p className="g3d-panel__note">
                 Predicted neutron stars need the boxel facts table (a 40 MB download):{" "}
                 {status.facts.downloading ? (
@@ -862,7 +875,7 @@ export function NeutronDrawer({
                 {status.facts.error ? ` (${status.facts.error})` : ""}
               </p>
             ) : null}
-            {usePredicted ? (
+            {usePredicted && !predictionsOff ? (
               <MenuRow
                 label="At least"
                 hint="How sure EDEXO must be that a predicted star is a neutron star to plan with it (50-99 %). At 80 % and up only stars from EDDN-scanned boxels qualify; lower it to about 60 % for more of them, with more re-plots on the way."

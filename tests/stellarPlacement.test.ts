@@ -225,8 +225,9 @@ describe("a boxel's positions for the shortest order", () => {
     expect(s.checked).toBe(0);
     for (const [, name, x, y, z] of g) expect(s.positions.get(numberOf(name))).toEqual([x, y, z]);
     expect(boxelPositionSet("Nowhere EG-Y g", 21).positions.size).toBe(0);
-    // Mass code g has one kind: predicted to 5,000 (owner 2026-11-30, this boxel listed to 2,608); past it, seen only.
-    expect(boxelPositionSet(prefix, PREDICT_MAX_NUMBER + 1).positions.size).toBe(PREDICT_MAX_NUMBER + 2);
+    // Mass code g has one kind: predicted to 5,000 (owner 2026-11-30, this boxel listed to 2,608; since 2026-12-01
+    // every mass code's reach); past it, seen only.
+    expect(boxelPositionSet(prefix, 1001).positions.size).toBe(1002);
     expect(boxelPositionSet(prefix, PREDICT_MAX_NUMBER_G).positions.size).toBe(PREDICT_MAX_NUMBER_G + 1);
     expect(boxelPositionSet(prefix, PREDICT_MAX_NUMBER_G + 1).positions.size).toBe(0);
     expect(predictMaxNumber("d")).toBe(PREDICT_MAX_NUMBER);

@@ -24,6 +24,7 @@ import {
   JournalHistoryPreset,
 } from "@shared/journalHistoryPreset";
 import { ExoMissLogPanel } from "./SpeciesCard";
+import { StarPredictionsPanel } from "./options/StarPredictionsPanel";
 import { fmtCrExact } from "@shared/format";
 import {
   EXO_MAP_CR_MAX,
@@ -398,6 +399,13 @@ export function MapOptionsModal({
               <CollectionFocusPanel />
               <ExoAlertsSetting />
               <ExoMissLogPanel outliers={snap.exoOutliers} />
+              <h4
+                className="options-group-head"
+                title="Where the star predictor is used outside the Boxels screen, and the check of every system you visit"
+              >
+                Star predictions
+              </h4>
+              <StarPredictionsPanel mode={snap.starPredictions} />
             </>
           ) : null}
           <h4 className="options-group-head" title="What the app fetches from EDSM, and what it sends to EDSM, Canonn and EDDN under your name">

@@ -3,6 +3,7 @@
  * know it (range, tank, fuel, the FSD's health), and a plan through two or more systems.
  */
 import type express from "express";
+import { DEFAULT_STAR_PREDICTIONS } from "../../shared/starPredictions.js";
 import { localOnly } from "../lanAuth.js";
 import { touchGalaxyMemory } from "../galaxyMemory.js";
 import { lawFor, neutronShip } from "../neutronShip.js";
@@ -39,9 +40,12 @@ export function registerNeutronRoutes(
     return store ? neutronShip(store, opts.getCommanderPosition?.() ?? null) : null;
   };
 
+  /** Options → Star predictions, for the drawer's predicted neutron stars switch (greyed out when "off"). */
+  const starPredictions = () => (opts.getJournalStore?.() ?? null)?.starPredictions ?? DEFAULT_STAR_PREDICTIONS;
+
   app.get("/api/neutron/status", async (_req, res) => {
     await probeNeutronsRelease();
-    res.json({ ...neutronsStatus(), ship: ship(), facts: boxelFactsStatus(ctx.root) });
+    res.json({ ...neutronsStatus(), ship: ship(), facts: boxelFactsStatus(ctx.root), starPredictions: starPredictions() });
   });
 
   app.post("/api/neutron/download", localOnly, (_req, res) => {
@@ -75,7 +79,7 @@ export function registerNeutronRoutes(
   app.get("/api/neutron/live", (_req, res) => res.json(liveState()));
   // The Neutron drawer follows the route being flown and the ship's range from these (R2: was every 4-5 s).
   ctx.watchTopic("neutron-live", liveState);
-  ctx.watchTopic("neutron-status", () => ({ ...neutronsStatus(), ship: ship(), facts: boxelFactsStatus(ctx.root) }));
+  ctx.watchTopic("neutron-status", () => ({ ...neutronsStatus(), ship: ship(), facts: boxelFactsStatus(ctx.root), starPredictions: starPredictions() }));
   app.post("/api/neutron/live", (req, res) => {
     const live = opts.neutronLive;
     if (!live) return void res.status(501).json({ error: "Not available in this build." });
@@ -153,8 +157,10 @@ export function registerNeutronRoutes(
     const exclude = Array.isArray(body.exclude)
       ? body.exclude.filter((a): a is number => typeof a === "number" && Number.isSafeInteger(a) && a > 0).slice(0, 500)
       : [];
+    // Options → Star predictions "None" (owner 2026-12-01): no predicted neutron star, whatever the drawer sends.
+    const predictionsOff = (opts.getJournalStore?.() ?? null)?.starPredictions === "off";
     const predicted =
-      body.predicted === true
+      body.predicted === true && !predictionsOff
         ? { minChance: Math.min(99, Math.max(50, finite(body.minChancePct) ?? PREDICTED_MIN_CHANCE * 100)) / 100 }
         : null;
     if (!index && !(predicted && loadBoxelFacts(ctx.root)))

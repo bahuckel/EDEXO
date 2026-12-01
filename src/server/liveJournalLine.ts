@@ -54,6 +54,8 @@ export type LiveJournalLineDeps = {
   unknownExobio: Offer;
   backupService: OnEvent;
   gamePresence: OnEvent;
+  /** The procgen checks (procgenChecks.ts): a system he leaves is checked and written. */
+  procgenChecks: { departed(addr: number): void };
   push: () => void;
 };
 
@@ -76,7 +78,15 @@ export function createLiveJournalLine(d: LiveJournalLineDeps): (line: JournalLin
       // Read before apply() closes the run: the tracker files an Analyse under the run's body too.
       const ownLine = store.ownBodyForAnalyse(line);
       d.achievementWatch.prime();
+      const leaving = store.currentSystemAddress;
       store.applyLive(line);
+      // Left a system (a jump, his carrier's jump): its procgen check, off the line's path.
+      if (
+        (line.event === "FSDJump" || line.event === "CarrierJump") &&
+        leaving != null &&
+        store.currentSystemAddress !== leaving
+      )
+        setImmediate(() => d.procgenChecks.departed(leaving));
       for (const a of d.achievementWatch.check()) {
         if (
           notices.announceAchievement(

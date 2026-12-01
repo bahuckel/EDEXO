@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import type { GameStateStore } from "./gameState.js";
 import type { PhotoStampPrefs } from "../shared/types.js";
 import { parseJournalHistoryPreset } from "../shared/journalHistoryPreset.js";
+import { parseStarPredictionMode } from "../shared/starPredictions.js";
 import { readEdsmCredentials } from "./edsmCredentials.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 
@@ -19,6 +20,7 @@ export function persistUserPreferences(store: GameStateStore, file: string): voi
           includeExplorationScanDataInDataValue: store.includeExplorationScanDataInDataValue,
           pranavAntalBonus: store.pranavAntalBonus,
           sellAtFleetCarrier: store.sellAtFleetCarrier,
+          starPredictions: store.starPredictions,
           feederEnabled: store.feederEnabled,
           fleetCarrierIsOwn: store.fleetCarrierIsOwn,
           exoMapTierPlusMinCr: store.exoMapTierPlusMinCr,
@@ -54,6 +56,7 @@ export type PersistedUserPrefs = {
   includeExplorationScanDataInDataValue?: boolean;
   pranavAntalBonus?: boolean;
   sellAtFleetCarrier?: boolean;
+  starPredictions?: string;
   feederEnabled?: boolean;
   fleetCarrierIsOwn?: boolean;
   exoMapTierPlusMinCr?: number;
@@ -91,6 +94,8 @@ export function applyPersistedUserPrefs(store: GameStateStore, j: PersistedUserP
   }
   if (typeof j.pranavAntalBonus === "boolean") store.setPranavAntalBonus(j.pranavAntalBonus);
   if (typeof j.sellAtFleetCarrier === "boolean") store.setSellAtFleetCarrier(j.sellAtFleetCarrier);
+  const starPredictions = parseStarPredictionMode(j.starPredictions);
+  if (starPredictions) store.setStarPredictions(starPredictions);
   if (typeof j.feederEnabled === "boolean") store.setFeederEnabled(j.feederEnabled);
   if (typeof j.fleetCarrierIsOwn === "boolean") store.setFleetCarrierIsOwn(j.fleetCarrierIsOwn);
   if (typeof j.exoMapTierPlusMinCr === "number" && typeof j.exoMapTierPlusPlusMinCr === "number") {

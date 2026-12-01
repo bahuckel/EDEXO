@@ -235,7 +235,9 @@ export async function searchFinder(
         for (const c of gg) s += c[j]!;
         if (s < ggFloor) continue;
       }
-      if (mainSet.size && !mainSet.has(main[j]!)) continue;
+      if (q.mainStarUnknown) {
+        if (main[j] !== 255) continue;
+      } else if (mainSet.size && !mainSet.has(main[j]!)) continue;
       if (presentMask && !(b.starMask[j]! & presentMask)) continue;
       let near: { ref: FinderRef | null; d: number } | null;
       if (opts.precomputedColonised) {

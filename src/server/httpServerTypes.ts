@@ -5,6 +5,9 @@
  * edexoBootstrap and the tests.
  */
 import type { SpanshSystemHit } from "./spanshSystemHydration.js";
+import type { StarPredictionMode } from "../shared/starPredictions.js";
+import type { ProcgenChecksStatusDTO } from "../shared/procgenChecks.js";
+import type { NamedStarPrediction } from "./procgenChecks.js";
 import type { SearchEdsmSystemsResult } from "./edsmSystemHydration.js";
 import type { GreenGiantVerdict } from "../shared/greenGasGiant.js";
 import type { OwnGreenGiant } from "./galaxyLayers.js";
@@ -261,6 +264,24 @@ export interface HttpServerOptions {
   /** POST /api/settings/pranav-antal-bonus — `{ value: boolean }`. */
   setPranavAntalBonus?: (value: boolean) => void;
   setSellAtFleetCarrier?: (value: boolean) => void;
+  /** Options → Star predictions (shared/starPredictions.ts). */
+  setStarPredictions?: (value: StarPredictionMode) => void;
+  /** The procgen check file's line (server/procgenChecks.ts). */
+  procgenChecksStatus?: () => ProcgenChecksStatusDTO;
+  /** Opens the check file on the PC. */
+  openProcgenChecks?: () => { ok: boolean; error?: string };
+  /** Options → Star predictions as it stands (the Finder's predicted pass asks). */
+  starPredictionsMode?: () => StarPredictionMode;
+  /**
+   * The Finder's predicted pass: systems' predicted stars by name, from their addresses and the main stars known in
+   * their boxels (no scans: the Finder's systems are not his); Star type keys (5 % and up) and words. Missing: none.
+   */
+  predictFinderStars?: (
+    names: readonly string[],
+    budgetMs?: number,
+  ) => Map<string, { keys: string[]; shown: string; why: string | null }> & { asked?: number };
+  /** One system's predicted arrival star for the galaxy map ("All stars"; else `mode` and no prediction). */
+  predictNamedStar?: (name: string, ordinal: number | null) => { mode: StarPredictionMode } & Partial<NamedStarPrediction>;
   /** POST /api/settings/feeder: `{ value: boolean }`, the data feeder's entries shown (off by default). */
   setFeederEnabled?: (value: boolean) => void;
   /** POST /api/settings/fleet-carrier-own: `{ value: boolean }`, the carrier is his own (-15 %). */

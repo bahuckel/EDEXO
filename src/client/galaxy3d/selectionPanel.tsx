@@ -13,6 +13,7 @@ import { CopySystemButton } from "../CopySystemButton";
 import { ExpeditionBoxelCard, targetLabelOf } from "../ExpeditionDrawer";
 import type { Selection } from "./engineTypes";
 import { FinderHitCard } from "./FinderHitCard";
+import { PredictedStar } from "./PredictedStar";
 import { CodexRecord, IndexRecord, MySystemRecord, SectorRecord } from "./GalaxyPanels";
 import { jumpLine, type JumpRow } from "./jumpRow";
 import { dist } from "./mapConstants";
@@ -174,6 +175,11 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
           {ns.starClass ? `${ns.starClass} star · ` : ""}
           {ns.tag ?? (ns.visited ? "visited" : "on your plotted route, not visited yet")}
         </p>
+        {!ns.starClass ? (
+          <p className="g3d-panel__meta">
+            <PredictedStar name={ns.name} />
+          </p>
+        ) : null}
         {route?.position ? <p className="dim">{fmtLy(dist(route.position, ns))} from your ship</p> : null}
         <p className="g3d-panel__bm">
           <SystemBookmarkButton
@@ -196,6 +202,9 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
           {h.starSystem} <CopySystemButton system={h.starSystem} />
         </h2>
         <p className="g3d-panel__meta">From Spansh · not in the galaxy index (no biology recorded there)</p>
+        <p className="g3d-panel__meta">
+          <PredictedStar name={h.starSystem} />
+        </p>
         {route?.position ? <p className="dim">{fmtLy(dist(route.position, at))} from your ship</p> : null}
         <p className="g3d-panel__bm">
           <SystemBookmarkButton system={h.starSystem} systemAddress={h.systemAddress} pos={at} />

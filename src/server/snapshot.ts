@@ -340,6 +340,7 @@ export function buildSnapshot(
     pranavAntalBonus: store.pranavAntalBonus,
     sellAtFleetCarrier: store.sellAtFleetCarrier,
     fleetCarrierIsOwn: store.fleetCarrierIsOwn,
+    starPredictions: store.starPredictions,
     feederEnabled: store.feederEnabled,
     explorationScanDataValueCredits,
     explorationFssScanCount: exploreBreakdown.fssScanCount,

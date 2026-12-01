@@ -202,8 +202,9 @@ describe("a mass code h boxel's predicted stars (Boxels table)", () => {
     // His own scan counts the same as a recorded star.
     const scanned = boxelStarSet(prefix, 40, null, new Map([[calm[0]!, { starType: "WO", stellarMass: 90, temperature: 60000 }]]))!;
     expect(scanned.stars.get(calm[1]!)!.ageSeen).toBe("alive");
-    // Listed too far: nothing.
-    expect(boxelStarSet(prefix, 1001, null, new Map())).toBeNull();
+    // Listed too far (past the reach, 5,000 since 2026-12-01): nothing.
+    expect(boxelStarSet(prefix, 1001, null, new Map())).not.toBeNull();
+    expect(boxelStarSet(prefix, 5001, null, new Map())).toBeNull();
   });
 
   it("checks each scanned star against the odds the rest of the boxel gives it (self-check, f to h)", () => {

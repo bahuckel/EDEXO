@@ -16,7 +16,12 @@ import {
 } from "../finderIndex.js";
 import type { FinderRef } from "../finderSearch.js";
 import { findInFinderOffThread, searchFinderOffThread } from "../finderWorkerClient.js";
-import { normaliseFinderQuery, type FinderQuery, type FinderResult } from "../../shared/finder.js";
+import { normaliseFinderQuery, type FinderHit, type FinderQuery, type FinderResult } from "../../shared/finder.js";
+
+/** "All stars": how many of the nearest systems with no recorded main star are predicted per search. */
+export const FINDER_PREDICT_MAX = 2000;
+/** …and at most this long predicting them. */
+export const FINDER_PREDICT_MS = 1500;
 import { id64Boxel } from "../../shared/id64.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { errorText } from "../errorText.js";
@@ -114,6 +119,41 @@ export function registerFinderRoutes(app: express.Express, opts: HttpServerOptio
       });
     } catch (e) {
       return void res.json(empty(`The search failed: ${errorText(e)}`, dates));
+    }
+    /*
+      Options → Star predictions "All stars" (owner 2026-12-01): a main-star filter also matches systems with no
+      recorded main star by the star their address predicts. A second pass lists the nearest of those (the same
+      filters otherwise); each is predicted here (the predictor's state lives in this thread, not the worker's) and
+      the ones that match join the list, marked.
+    */
+    const predictStars = opts.predictFinderStars;
+    if (q.mainStar.length && predictStars && opts.starPredictionsMode?.() === "all") {
+      try {
+        const unknown = await searchFinderOffThread({
+          file: index.file,
+          size: index.size,
+          q: { ...q, mainStar: [], mainStarUnknown: true, sort: "distance", limit: FINDER_PREDICT_MAX },
+          refs,
+          knownClaimedNames: mine.map((c) => c.name.toLowerCase()),
+        });
+        const want = new Set(q.mainStar);
+        const extra: FinderHit[] = [];
+        // At most FINDER_PREDICT_MS of predicting, the nearest first (about 1.75 ms a boxel on the owner's PC).
+        const predicted = predictStars(unknown.hits.map((h) => h.name), FINDER_PREDICT_MS);
+        for (const h of unknown.hits) {
+          const p = predicted.get(h.name);
+          if (p && p.keys.some((k) => want.has(k))) extra.push({ ...h, mainStarPredicted: { shown: p.shown, why: p.why } });
+        }
+        result.predicted = { checked: predicted.asked ?? unknown.hits.length, matched: extra.length, of: unknown.matched };
+        if (extra.length) {
+          const all = [...result.hits, ...extra];
+          all.sort(q.sort === "bodies" ? (a, b) => b.listed - a.listed || a.distLy - b.distLy : (a, b) => a.distLy - b.distLy);
+          result.hits = all.slice(0, q.limit);
+          result.matched += extra.length;
+        }
+      } catch {
+        /* the known stars' list stands on its own */
+      }
     }
     if (q.reference === "picked" && result.matched === 0 && refs) {
       const r2 = q.radiusLy * q.radiusLy;

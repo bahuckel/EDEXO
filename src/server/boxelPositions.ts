@@ -194,20 +194,32 @@ export interface BoxelPositionSet {
 }
 
 /**
- * A boxel listed past this number gets no predictions: the kinds of boxel are measured up to number 1,000. The
- * shortest order is worked out again after every jump, on the server's own thread; since its nearest searches go by
- * cubes (shared/boxelOrder.ts, 2026-11-30) it grows about with the number placed: 79 ms for 2,758, 145 ms for 5,000.
+ * A boxel listed past this number gets no predictions. The crowding guess of a boxel's kind is measured up to number
+ * 1,000 only, so past it a boxel is placed (and its stars predicted) only when its kind is sure: read from seen
+ * positions, settled by its zone, or mass code g's single kind (stellarPlacement.ts `likelyBoxelKind` has no row past
+ * 1,000). Raised from 1,000 to 5,000 on 2026-12-01 (procgen checks, docs/plan-01122026-procgen-checks.md §4): his
+ * journals had 288 visited systems past number 1,000 (median 3,046) with no prediction at all; on Spansh's
+ * well-explored boxels the app's own check got mass code d 288 of 293 right past 1,000 (98.3 %) and e 288 of 306
+ * (94.1 %), and with only three systems of a boxel known d 15 of 15 and e 23 of 23, nothing changing below 1,000.
+ * The shortest order grows about with the number placed: 79 ms for 2,758, 145 ms for 5,000 (shared/boxelOrder.ts).
  */
-export const PREDICT_MAX_NUMBER = 1000;
+export const PREDICT_MAX_NUMBER = 5000;
 /**
- * Mass code g has one kind (it places every system anywhere), so nothing is guessed past 1,000 (owner 2026-11-30, his
- * Eembaids EG-Y g listed to 2,608: all 58 of its systems on Spansh, numbers up to 2,757, placed exactly). Placing
- * 5,000 takes 17 ms and their order 145 ms.
+ * Mass code g has one kind (it places every system anywhere), so it was the first predicted past 1,000 (owner
+ * 2026-11-30, his Eembaids EG-Y g listed to 2,608: all 58 of its systems on Spansh, numbers up to 2,757, placed
+ * exactly). Now the same reach as every mass code.
  */
-export const PREDICT_MAX_NUMBER_G = 5000;
+export const PREDICT_MAX_NUMBER_G = PREDICT_MAX_NUMBER;
+
+/** Research scripts only (docs/perf, the procgen checks' reach test): another reach for every mass code; null: the measured ones. */
+let reachForResearch: number | null = null;
+export function setPredictReachForResearch(n: number | null): void {
+  reachForResearch = n;
+}
 
 /** The highest listed number a boxel of this mass code is predicted up to. */
 export function predictMaxNumber(code: string | null | undefined): number {
+  if (reachForResearch != null) return reachForResearch;
   return code === "g" ? PREDICT_MAX_NUMBER_G : PREDICT_MAX_NUMBER;
 }
 

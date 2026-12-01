@@ -567,6 +567,153 @@ export function boxelStarCheck(
   return checkOf(checked, misses);
 }
 
+/**
+ * One visited system checked (owner 2026-12-01, docs/plan-01122026-procgen-checks.md: "every visited star goes through
+ * the procgen to check if it predicted it properly and why it showed the result it did").
+ */
+export interface ArrivalStarCheck {
+  /** What would have been shown before he saw the star: his scan of it and its known main star left out. */
+  predicted: PredictedStarDTO | null;
+  /** Why there is no prediction: no rule for its mass code, or a number the prediction does not reach. */
+  none?: "rule" | "far";
+  /** The star in the prediction's own words (its class, "small", "giant", "neutron" …); null when not known. */
+  realAs: string | null;
+  /** From his scan of the star, or only the class the jump named (no mass: a small star in another's place is not told). */
+  realFrom: "scan" | "jump" | null;
+  verdict: "right" | "wrong" | "unknown" | "none";
+  /** What it stood on: his scans of the boxel's other arrival stars, and the other main stars known there. */
+  evidence: { scans: number; known: number };
+}
+
+/** The class a jump names (`StartJump` / `FSDTarget` StarClass) in the prediction's words, without the mass. */
+function jumpClassAs(t: string): string {
+  if (t === "N") return "neutron";
+  if (t === "H" || t === "SupermassiveBlackHole") return "blackHole";
+  if (/^D/.test(t)) return "whiteDwarf";
+  if (t === "TTS") return "tTauri";
+  if (t === "AeBe") return "herbig";
+  if (GIANT.test(t)) return "giant";
+  return t;
+}
+
+/**
+ * The systems `ns` of the boxel `prefix` checked, each from everything else known of the boxel (`scans`: his arrival-
+ * star scans; `known`: main stars as anyone recorded them; `jumpClassOf`: the class the jump named, for a star he did
+ * not scan) — the same comparison as {@link boxelStarCheck}, for every system and with the reasons kept. One
+ * placement for the whole boxel. A system whose boxel has no rule or that sits past the reach gets verdict "none".
+ */
+export function checkBoxelArrivalStars(
+  prefix: string,
+  ns: readonly number[],
+  scans: ReadonlyMap<number, ArrivalStarScan>,
+  known: ReadonlyMap<number, string>,
+  jumpClassOf: (n: number) => string | null,
+): Map<number, ArrivalStarCheck> {
+  const out = new Map<number, ArrivalStarCheck>();
+  const code = parseBoxel(`${prefix}0`)?.massCode;
+  const noneOf = (none: "rule" | "far"): ArrivalStarCheck => ({
+    predicted: null,
+    none,
+    realAs: null,
+    realFrom: null,
+    verdict: "none",
+    evidence: { scans: 0, known: 0 },
+  });
+  if (!code || !ns.length) {
+    for (const n of ns) out.set(n, noneOf("rule"));
+    return out;
+  }
+  const limit = predictMaxNumber(code);
+  const want = ns.filter((n) => n <= limit);
+  for (const n of ns) if (n > limit) out.set(n, noneOf("far"));
+  if (!want.length) return out;
+  const upTo = Math.min(limit, Math.max(...want, ...[...scans.keys()].filter((n) => n <= limit), ...[...known.keys()].filter((n) => n <= limit)));
+  const leaveOut = <V>(m: ReadonlyMap<number, V>, n: number): Map<number, V> => {
+    const c = new Map(m);
+    c.delete(n);
+    return c;
+  };
+  const realOf = (n: number): { type: string | null; from: "scan" | "jump" | null } => {
+    const scan = scans.get(n);
+    if (scan) return { type: scan.starType, from: "scan" };
+    const j = jumpClassOf(n)?.trim();
+    return j ? { type: j, from: "jump" } : { type: null, from: null };
+  };
+  const judged = (
+    n: number,
+    predicted: PredictedStarDTO | null,
+    realAs: string | null,
+    from: "scan" | "jump" | null,
+    hit: boolean,
+    evidence: ArrivalStarCheck["evidence"],
+  ): ArrivalStarCheck =>
+    predicted
+      ? { predicted, realAs, realFrom: from, verdict: realAs == null ? "unknown" : hit ? "right" : "wrong", evidence }
+      : { ...noneOf("rule"), evidence };
+
+  if (typedCode(code)) {
+    for (const n of want) {
+      const otherScans = leaveOut(scans, n);
+      const others = new Map(known);
+      others.delete(n);
+      for (const [m, sc] of otherScans) others.set(m, sc.starType);
+      const predicted = typedStarSet(prefix, upTo, null, others)?.stars.get(n) ?? null;
+      const { type, from } = realOf(n);
+      const key = type ? (keyOf(type) ?? "other") : null;
+      out.set(
+        n,
+        judged(n, predicted, key ? (REAL_OF_KEY[key] ?? key) : null, from, !!key && predicted?.odds?.[0]?.key === key, {
+          scans: otherScans.size,
+          known: others.size - otherScans.size,
+        }),
+      );
+    }
+    return out;
+  }
+  const a = noScoopBoxel(prefix, upTo);
+  if (a) {
+    for (const n of want) {
+      const predicted = a.skip.has(n) ? null : noScoopStar(a.frame, n);
+      const { type, from } = realOf(n);
+      const scoop = type ? scoopableStarType(type) : false;
+      out.set(n, judged(n, predicted, type ? (GIANT.test(type) ? "giant" : type) : null, from, !scoop, { scans: 0, known: 0 }));
+    }
+    return out;
+  }
+  const { frame, after } = boxelPositionSet(prefix, upTo, null);
+  if (!frame || !after || !STAR_CLASS_SHARE[frame.code]) {
+    for (const n of want) out.set(n, noneOf("rule"));
+    return out;
+  }
+  const all = evidenceOf(frame, after, scans);
+  for (const n of want) {
+    const at = after.get(n);
+    if (at == null) {
+      out.set(n, noneOf("rule"));
+      continue;
+    }
+    const others = all.filter((e) => e.n !== n);
+    const predicted = starOf(frame, n, at, verdictsOf(frame, others), true);
+    const own = all.find((e) => e.n === n);
+    const { type, from } = realOf(n);
+    let realAs: string | null = null;
+    if (own) realAs = scannedAs(frame, own);
+    else if (type) {
+      realAs = jumpClassAs(type);
+      // Without the mass a K or M dwarf may be the small star in another's place: as the prediction says, it is one.
+      if (predicted?.stage === "small" && SMALL_CLASSES.includes(type)) realAs = "small";
+    }
+    const hit =
+      !!predicted &&
+      realAs != null &&
+      (predicted.stage
+        ? predicted.stage === realAs || (predicted.stage === "collapsed" && (realAs === "neutron" || realAs === "blackHole"))
+        : predicted.cls === realAs);
+    out.set(n, judged(n, predicted, realAs, own ? "scan" : from, hit, { scans: others.length, known: 0 }));
+  }
+  return out;
+}
+
 function checkOf(checked: number, misses: BoxelStarCheckDTO["misses"]): Omit<BoxelStarCheckDTO, "boxelId"> | null {
   if (!checked) return null;
   misses.sort((x, y) => x.n - y.n);

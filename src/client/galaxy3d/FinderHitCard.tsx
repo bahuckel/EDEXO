@@ -32,6 +32,11 @@ export function FinderHitCard({ h, ship }: { h: FinderHit; ship: { x: number; y:
         {h.bodyCount != null ? ` · ${h.listed} of ${h.bodyCount} bodies listed` : ` · ${h.listed} bodies listed`}
         {h.fullyScanned ? " (all of them)" : ""}
       </p>
+      {h.mainStarPredicted ? (
+        <p className="dim" title={h.mainStarPredicted.why ?? undefined}>
+          Main star ≈ {h.mainStarPredicted.shown} · predicted from its address, nobody recorded it
+        </p>
+      ) : null}
       {h.mainStar || h.starsPresent.length ? (
         <p className="dim">
           {h.mainStar ? `Main star ${starLabel(h.mainStar)}` : ""}

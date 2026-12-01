@@ -1,5 +1,6 @@
 import type { NspOutlookDTO } from "../nspOutlook.js";
 import type { ShipDamageState } from "../shipDamage.js";
+import type { StarPredictionMode } from "../starPredictions.js";
 import type { OwnCarrierJumpDTO } from "../ownAssets.js";
 import type { ColonizeHudDTO } from "../colonize/hud.js";
 import type { JournalHistoryPreset } from "../journalHistoryPreset.js";
@@ -208,6 +209,8 @@ export interface AppSnapshot {
   pranavAntalBonus?: boolean;
   /** Exploration figures are after a fleet carrier's 25 % (Data value toggle). */
   sellAtFleetCarrier?: boolean;
+  /** Options → Star predictions (shared/starPredictions.ts): all / neutron (default) / off. */
+  starPredictions?: StarPredictionMode;
   /** Options → Developer tools → Data feeder (off by default, 1.2.20). */
   feederEnabled?: boolean;
   /** ...and the carrier is the commander's own: 15 % instead of 25 % (Data value toggle). */

@@ -29,6 +29,7 @@ import { registerLauncherRoutes } from "./routes/launcherRoutes.js";
 import { registerAppInfoRoutes } from "./routes/appInfoRoutes.js";
 import { registerFeederRoutes } from "./routes/feederRoutes.js";
 import { registerSettingsRoutes } from "./routes/settingsRoutes.js";
+import { registerProcgenRoutes } from "./routes/procgenRoutes.js";
 import { registerExoDataRoutes } from "./routes/exoDataRoutes.js";
 import { registerHudRoutes } from "./routes/hudRoutes.js";
 import { registerExomasteryRoutes } from "./routes/exomasteryRoutes.js";
@@ -185,6 +186,7 @@ export function createHttpServer(opts: HttpServerOptions): {
   registerFeederRoutes(app, opts, routeCtx);
 
   registerSettingsRoutes(app, opts, routeCtx);
+  registerProcgenRoutes(app, opts);
 
   registerExoDataRoutes(app, opts, routeCtx);
 

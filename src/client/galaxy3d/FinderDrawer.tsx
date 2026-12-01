@@ -503,6 +503,9 @@ export function FinderDrawer({
               {result.matched.toLocaleString("en-US")} system{result.matched === 1 ? "" : "s"} match
               {result.matched > hits.length ? ` (showing ${hits.length})` : ""}
               {result.partial ? " — stopped early, narrow the search for the rest" : ""}.
+              {result.predicted
+                ? ` ${result.predicted.matched.toLocaleString("en-US")} of them by a predicted main star (≈), from the nearest ${result.predicted.checked.toLocaleString("en-US")} of ${result.predicted.of.toLocaleString("en-US")} systems with none recorded.`
+                : ""}
               {result.dump ? ` Data as of ${result.dump.slice(0, 10)}; counts are the bodies Spansh lists.` : ""}
             </p>
           ) : null}
@@ -523,6 +526,12 @@ export function FinderDrawer({
                       <td>
                         {h.name} <CopySystemButton system={h.name} />
                         {h.mainStar ? <span className="dim tiny"> {h.mainStar}</span> : null}
+                        {h.mainStarPredicted ? (
+                          <span className="dim tiny" title={h.mainStarPredicted.why ?? undefined}>
+                            {" "}
+                            ≈ {h.mainStarPredicted.shown}
+                          </span>
+                        ) : null}
                       </td>
                       <td title={`From ${h.reference}`}>{fmtLyAway(h.distLy)}</td>
                       <td>

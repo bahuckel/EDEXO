@@ -20,6 +20,7 @@ type PrefsKeys =
   | "setIncludeExplorationScanData"
   | "setPranavAntalBonus"
   | "setSellAtFleetCarrier"
+  | "setStarPredictions"
   | "setFeederEnabled"
   | "setFleetCarrierIsOwn"
   | "setFootTravelOdometer"
@@ -39,10 +40,13 @@ export function prefsOptions({
   store,
   persistUserPreferences,
   push,
+  onStarPredictions,
 }: {
   store: GameStateStore;
   persistUserPreferences: () => void;
   push: () => void;
+  /** The mode changed: the procgen checks start or stop their journal pass (server/procgenChecks.ts). */
+  onStarPredictions?: () => void;
 }): Pick<HttpServerOptions, PrefsKeys> {
   const persisted = persistedWith(persistUserPreferences);
   return {
@@ -69,6 +73,10 @@ export function prefsOptions({
     setIncludeExplorationScanData: persisted((v) => store.setIncludeExplorationScanDataInDataValue(v)),
     setPranavAntalBonus: persisted((v) => store.setPranavAntalBonus(v)),
     setSellAtFleetCarrier: persisted((v) => store.setSellAtFleetCarrier(v)),
+    setStarPredictions: persisted((v) => {
+      store.setStarPredictions(v);
+      onStarPredictions?.();
+    }),
     setFeederEnabled: persisted((v) => store.setFeederEnabled(v)),
     setFleetCarrierIsOwn: persisted((v) => store.setFleetCarrierIsOwn(v)),
     setFootTravelOdometer: persisted((v) => store.setFootTravelOdometerEnabled(v)),

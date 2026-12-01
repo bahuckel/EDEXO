@@ -120,6 +120,11 @@ export interface FinderQuery {
   fullyScanned: boolean;
   sort: "distance" | "bodies";
   limit: number;
+  /**
+   * Set by the server only (never taken from the client): systems with no recorded main star, whatever `mainStar`
+   * says — the pass whose systems the server then matches by their predicted star (Options → Star predictions "All").
+   */
+  mainStarUnknown?: boolean;
 }
 
 export interface FinderHit {
@@ -140,6 +145,8 @@ export interface FinderHit {
   fullyScanned: boolean;
   colonised: boolean;
   claimed: boolean;
+  /** No main star recorded: matched by the one its address predicts ("All stars"), in the Boxels screen's words. */
+  mainStarPredicted?: { shown: string; why: string | null };
 }
 
 export interface FinderResult {
@@ -154,6 +161,8 @@ export interface FinderResult {
   /** The data's dates, for "as of" in the drawer. */
   dump: string | null;
   builtAt: string | null;
+  /** "All stars": systems with no recorded main star checked by their predicted one (the nearest few thousand). */
+  predicted?: { checked: number; matched: number; of: number };
 }
 
 /** Clamp and fill a query from the URL / the client (never trusted as sent). */

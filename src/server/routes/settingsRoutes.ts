@@ -3,6 +3,7 @@
   the switches; the rest by sub-path in their own files (plan 2026-11-10 Phase 7.2).
 */
 import type express from "express";
+import { parseStarPredictionMode } from "../../shared/starPredictions.js";
 import type { PhotoStampPrefs } from "../../shared/types.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { registerJournalSettingsRoutes } from "./journalSettingsRoutes.js";
@@ -137,6 +138,17 @@ export function registerSettingsRoutes(
   /** The Data value window's "Selling at a fleet carrier (−25 %)" (owner, 2026-10-03). */
   boolSetting("/api/settings/fleet-carrier-sale", () => opts.setSellAtFleetCarrier);
   boolSetting("/api/settings/feeder", () => opts.setFeederEnabled);
+
+  /** Options → Star predictions (owner 2026-12-01: all stars / only neutron (default) / none). */
+  app.post("/api/settings/star-predictions", (req, res) => {
+    const set = opts.setStarPredictions;
+    if (typeof set !== "function") return void res.status(501).json({ ok: false, error: "Not available" });
+    const value = parseStarPredictionMode((req.body as { value?: unknown } | undefined)?.value);
+    if (!value) return void res.status(400).json({ ok: false, error: 'JSON body must include "value": "all", "neutron" or "off".' });
+    set(value);
+    opts.scheduleBroadcast?.();
+    res.json({ ok: true, value });
+  });
 
   /** ...and "My own carrier (−15 %)" under it (owner, 2026-10-04). */
   boolSetting("/api/settings/fleet-carrier-own", () => opts.setFleetCarrierIsOwn);

@@ -11,6 +11,7 @@ import type {
   PhotoStampPrefs,
 } from "../shared/types.js";
 import { commanderFirstDiscoveredBody, isDeveloperPopulatedSystem } from "./developerPopulatedSystems.js";
+import { DEFAULT_STAR_PREDICTIONS, type StarPredictionMode } from "../shared/starPredictions.js";
 import type { JournalHistoryPreset } from "../shared/journalHistoryPreset.js";
 import {
   JOURNAL_POLL_DEFAULT_MS,
@@ -745,6 +746,8 @@ export class GameStateStore {
    * his carrier sales came in 25 % under the system map). Off by default; where he sells is his choice.
    */
   sellAtFleetCarrier = false;
+  /** What the star predictor is used for outside the Boxels screen (shared/starPredictions.ts). */
+  starPredictions: StarPredictionMode = DEFAULT_STAR_PREDICTIONS;
   /**
    * The data feeder's entries (the app menu's Data feeder, the launcher's Spansh dump import): off by default (owner,
    * 2026-10-18: "the feeder is no longer needed… hide it in the options, disabled by default"). A developer tool;
@@ -944,6 +947,11 @@ export class GameStateStore {
 
   setSellAtFleetCarrier(value: boolean): void {
     this.sellAtFleetCarrier = value;
+  }
+
+  /** Options → Star predictions (owner 2026-12-01, docs/plan-01122026-procgen-checks.md). */
+  setStarPredictions(value: StarPredictionMode): void {
+    this.starPredictions = value;
   }
 
   setFeederEnabled(value: boolean): void {
@@ -1816,6 +1824,16 @@ export class GameStateStore {
       this.bodyKeysIndexedAt = this.bodies.size;
     }
     return this.bodyKeysBySystem.get(systemAddress) ?? [];
+  }
+
+  /** Every body the store holds for a system (the procgen checks' signal counts, server/procgenChecks.ts). */
+  bodiesOfSystem(systemAddress: number): BodyExoState[] {
+    const out: BodyExoState[] = [];
+    for (const k of this.bodyKeysIn(systemAddress)) {
+      const b = this.bodies.get(k);
+      if (b && b.systemAddress === systemAddress) out.push(b);
+    }
+    return out;
   }
 
   /** A system's bio bodies from the journals (the scan route, scanRouteView.ts), whichever system is in view. */

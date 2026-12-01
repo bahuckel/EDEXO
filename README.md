@@ -331,6 +331,13 @@ route (on your PC only, nothing kept or sent).
   many an hour per rule. Its own tab lists everything heard since the app started, searchable ("Helium gas giant,
   Brain Tree"), and while that tab is open a new match pops up on the main screen. Only on the PC: a phone or
   tablet window shows none of it.
+- **Star predictions**: where the arrival-star predictions are used outside the Boxels screen — **All stars** (the
+  galaxy map shows the predicted main star of any system nobody has recorded: hover, the selected system, the
+  Finder's main-star filter), **Neutron stars only** (default: the route plotter's predicted neutron stars) or
+  **None** (nothing runs; the plotter's switch is greyed out). With All or Neutron, every system you visit is checked
+  — what the prediction would have been before you arrived, why, what the star was, and the planets you saw — into
+  `edexo-star-checks.jsonl` beside your settings, and your older journals once in the background (5,454 systems in
+  about 30 seconds on the developer's PC). It stays on your PC and is what the predictions are corrected from.
 - **Colour scheme** for the app and the HUD (a dark colour is lightened until it reads, and the text can take
   a colour of its own); **key binds** in one place (one clears the current
   planet's radar marks), live only while Elite or the app is in front; **snapshot images** that render what you see without taking a screenshot of your

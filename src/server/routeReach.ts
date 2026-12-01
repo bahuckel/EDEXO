@@ -209,6 +209,11 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/eddn/finds": "pc",
   "GET /api/eddn/feed": "pc",
   "POST /api/settings/notify": "lan",
+  "POST /api/settings/star-predictions": "lan",
+  // routes/procgenRoutes.ts
+  "GET /api/procgen/checks": "lan",
+  "POST /api/procgen/checks/open": "pc",
+  "GET /api/procgen/star": "lan",
   "POST /api/notices/read": "lan",
   "POST /api/notices/unread": "lan",
   "POST /api/notices/test": "pc",  // can show a Windows notification on the PC (owner 2026-11-13)
