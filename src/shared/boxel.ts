@@ -194,6 +194,11 @@ export interface PredictedStarDTO {
   chance?: number;
   /** With `aged` "height" (or a window narrowed by one scan): which kind of window, the disc's or the wide one. */
   window?: "disc" | "wide";
+  /**
+   * How often such a star can be scooped (O, B, A, F, G, K, M, giants included), 0 to 1, as measured
+   * (shared/scoopShare.ts): the Boxels table's scoop mark.
+   */
+  scoop?: number;
 }
 
 /**

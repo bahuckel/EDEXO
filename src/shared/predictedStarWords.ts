@@ -5,6 +5,7 @@
  * procgen-checks.md).
  */
 import { ODDS_FILTER_FROM, type PredictedStarDTO } from "./boxel.js";
+import { SCOOP_NOT, SCOOP_SURE } from "./scoopShare.js";
 
 const STAGE_TEXT = {
   small: ["small star", "small", "a small star in the place of the one the system was born with (a K, M or L dwarf, most often)"],
@@ -216,4 +217,24 @@ export function predictedShareOf(p: PredictedStarDTO, key: string): number {
   const o = p.odds?.find((x) => x.key === key);
   if (o) return o.share;
   return predictedStarKeys(p).includes(key) ? p.right : 0;
+}
+
+/**
+ * The scoop mark of a predicted star (shared/scoopShare.ts; docs/plan-01122026-queue.md item 2): scoopable from 90 %,
+ * likely scoopable from half, likely not under half, not scoopable under 10 %; `text` for the CSV. Null where no
+ * share is told.
+ */
+export type ScoopMarkKind = "fuel" | "fuel-likely" | "none-likely" | "none";
+export function scoopMark(p: PredictedStarDTO): { kind: ScoopMarkKind; text: string; title: string } | null {
+  if (p.scoop == null) return null;
+  const pc = Math.round(p.scoop * 100);
+  const kind: ScoopMarkKind =
+    p.scoop >= SCOOP_SURE ? "fuel" : p.scoop >= 0.5 ? "fuel-likely" : p.scoop >= SCOOP_NOT ? "none-likely" : "none";
+  const head = { fuel: "Scoopable", "fuel-likely": "Likely scoopable", "none-likely": "Likely not scoopable", none: "Not scoopable" }[kind];
+  const share = pc >= 100 ? "nearly all" : pc <= 0 ? "almost none" : `about ${pc} %`;
+  return {
+    kind,
+    text: `scoop ${pc} %`,
+    title: `${head}: ${share} of arrival stars predicted like this one can be scooped (O, B, A, F, G, K and M stars, giants too), as measured on stars commanders scanned.`,
+  };
 }

@@ -49,6 +49,7 @@ import {
   type ArrivalStarScan,
 } from "../shared/stellarClass.js";
 import { agePathName } from "../shared/bioByAgePath.js";
+import { withScoop } from "../shared/scoopShare.js";
 import {
   agePathOfAddress,
   E_HERBIG_FROM_MASS,
@@ -205,6 +206,11 @@ function verdictsOf(frame: BoxelFrame, evidence: readonly Evidence[]): Verdicts 
  * `alone`: the boxel's own verdict is left out of its neighbours (the self-check judges it without it).
  */
 function starOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alone = false): PredictedStarDTO | null {
+  return withScoop(frame.code, starAnswerOf(frame, n, at, v, alone));
+}
+
+/** {@link starOf} before its scoop share. */
+function starAnswerOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alone: boolean): PredictedStarDTO | null {
   const share = STAR_CLASS_SHARE[frame.code];
   const star = share
     ? predictArrivalStar(addressOf(frame, n), frame.code, at, v.factor ?? 1, v.window, v.windows)
@@ -342,7 +348,7 @@ function noScoopBoxel(prefix: string, upTo: number): { frame: BoxelFrame; skip: 
 function noScoopStar(frame: BoxelFrame, n: number): PredictedStarDTO | null {
   const right = notScoopableShare(frame.code, addressOf(frame, n));
   if (right == null) return null;
-  return { cls: "L/T/Y", right, noScoop: true, ...(right < STAR_CLASS_SURE ? { likely: true } : {}) };
+  return withScoop(frame.code, { cls: "L/T/Y", right, noScoop: true, ...(right < STAR_CLASS_SURE ? { likely: true } : {}) });
 }
 
 /** Shares rounded and sorted, none under 1 %. */
@@ -462,6 +468,7 @@ function typedStarSet(
     } else {
       star = starFromOdds(fgStarOdds(code, address, placed?.after?.get(n) ?? null, verdict).odds, extra);
     }
+    star = withScoop(code, star);
     if (star) stars.set(n, star);
   }
   return { stars, witnesses: 0, window: null, replaced: { heavy: null, light: null } };

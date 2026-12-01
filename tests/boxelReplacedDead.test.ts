@@ -45,7 +45,7 @@ describe("a dead-by-age star in a boxel that replaces its stars", () => {
     // The scans show the boxel's age window and that it replaces its heavy stars.
     expect(set.window).toEqual({ width: 1270, bases: [1082] });
     expect(set.replaced).toEqual({ heavy: 0.97, light: 0.02 });
-    expect(set.stars.get(SMALL)).toEqual({ cls: set.stars.get(SMALL)!.cls, right: 0.97, stage: "small", aged: "kind" });
+    expect(set.stars.get(SMALL)).toEqual({ cls: set.stars.get(SMALL)!.cls, right: 0.97, stage: "small", aged: "kind", scoop: 0.91 });
   });
 
   it("calls no star of the boxel a neutron star: only heavy stars die as one, and the boxel replaces them all", () => {

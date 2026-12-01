@@ -317,6 +317,31 @@
   flex-wrap: wrap;
   gap: 0.25rem;
 }
+/* The scoop mark after a predicted arrival star (docs/plan-01122026-queue.md item 2): his star-dot colours
+   (system-card.css), smaller and in the line; a ring for a likely answer. */
+.boxel-scoop-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.4em;
+  border-radius: 50%;
+  vertical-align: middle;
+  box-sizing: border-box;
+}
+.boxel-scoop-dot--fuel {
+  background: #4fd46a;
+  box-shadow: 0 0 4px rgba(79, 212, 106, 0.6);
+}
+.boxel-scoop-dot--fuel-likely {
+  border: 2px solid #4fd46a;
+}
+.boxel-scoop-dot--none-likely {
+  border: 2px solid #a36bff;
+}
+.boxel-scoop-dot--none {
+  background: #a36bff;
+  box-shadow: 0 0 4px rgba(163, 107, 255, 0.55);
+}
 .boxel-from-index {
   color: var(--text-dim);
 }

@@ -255,6 +255,7 @@ describe("a boxel's predicted stars for the table and the order", () => {
       aged: "height",
       window: "disc",
       likely: true,
+      scoop: 0.99,
     });
     // A young system's age is on its own dice: its star is still itself; its class is right less often (one young
     // system in nine reads its temperature some rolls later).
@@ -283,6 +284,7 @@ describe("a boxel's predicted stars for the table and the order", () => {
       aged: "height",
       window: "disc",
       sharpened: true,
+      scoop: 0.98,
     });
     // A dead star's scan says nothing about the boxel.
     const dead = boxelStarSet(prefix, highest, null, new Map([[living[0]!.n, { ...living[0]!.real, starType: "N" }]]))!;
@@ -490,7 +492,7 @@ describe("what the star is by now, from the system's age", () => {
         expect(star.stage ?? "main", `-${s.n}`).toBe(s.realStage);
       }
       const dead = b.systems.find((s) => s.realStage === "neutron")!;
-      expect(set.stars.get(dead.n)).toEqual({ cls: set.stars.get(dead.n)!.cls, right: 0.99, stage: "neutron", aged: "base" });
+      expect(set.stars.get(dead.n)).toEqual({ cls: set.stars.get(dead.n)!.cls, right: 0.99, stage: "neutron", aged: "base", scoop: 0 });
       const itself = b.systems.find((s) => s.realStage === "main")!;
       expect(set.stars.get(itself.n)).toMatchObject({ aged: itself.path === "young" ? "dice" : "base" });
       expect(set.stars.get(itself.n)!.stage).toBeUndefined();
@@ -582,7 +584,7 @@ describe("boxels that replace their heavier stars by small ones", () => {
     const heavy = near.systems.filter((s) => s.birthMass >= 369);
     const light = near.systems.filter((s) => s.birthMass < 369);
     const blind = boxelStarSet(prefix, highest, null, new Map())!;
-    for (const s of heavy) expect(blind.stars.get(s.n), `-${s.n}`).toEqual({ cls: blind.stars.get(s.n)!.cls, right: 0.99, stage: "small", aged: "place" });
+    for (const s of heavy) expect(blind.stars.get(s.n), `-${s.n}`).toEqual({ cls: blind.stars.get(s.n)!.cls, right: 0.99, stage: "small", aged: "place", scoop: 0.91 });
     // The lighter ones: one in five such is replaced this close to Sol, so "still itself" is less sure (by their
     // age they are themselves: a young system's dice, or the disc's windows).
     for (const s of light) {
@@ -594,7 +596,7 @@ describe("boxels that replace their heavier stars by small ones", () => {
     // Two scans of replaced heavy stars: his own scans say it now.
     const scanned = boxelStarSet(prefix, highest, null, new Map(heavy.slice(0, 2).map((s) => [s.n, s.real] as const)))!;
     expect(scanned.replaced).toEqual({ heavy: 0.97, light: null });
-    expect(scanned.stars.get(heavy[5]!.n)).toEqual({ cls: scanned.stars.get(heavy[5]!.n)!.cls, right: 0.99, stage: "small", aged: "kind" });
+    expect(scanned.stars.get(heavy[5]!.n)).toEqual({ cls: scanned.stars.get(heavy[5]!.n)!.cls, right: 0.99, stage: "small", aged: "kind", scoop: 0.91 });
     // A light star scanned as itself settles the lighter ones.
     const both = boxelStarSet(prefix, highest, null, new Map([heavy[0]!, light[0]!].map((s) => [s.n, s.real] as const)))!;
     expect(both.replaced).toEqual({ heavy: 0.86, light: 0.02 });
@@ -611,7 +613,7 @@ describe("boxels that replace their heavier stars by small ones", () => {
     const small = { starType: "K", stellarMass: (25 + (systemRolls(BigInt(w.address), after + 2)[after + 1]! % 256)) / 256, temperature: 4500 };
     const set = boxelStarSet(prefix, highest, null, new Map([[w.n, small]]))!;
     expect(set.replaced).toEqual({ heavy: 0.86, light: null });
-    expect(set.stars.get(heavy[1]!.n)).toEqual({ cls: set.stars.get(heavy[1]!.n)!.cls, right: 0.86, stage: "small", aged: "kind", likely: true });
+    expect(set.stars.get(heavy[1]!.n)).toEqual({ cls: set.stars.get(heavy[1]!.n)!.cls, right: 0.86, stage: "small", aged: "kind", likely: true, scoop: 0.91 });
     // The lighter stars are not touched by it.
     expect(set.stars.get(far.systems.find((s) => s.birthMass < 369)!.n)!.stage).toBeUndefined();
   });

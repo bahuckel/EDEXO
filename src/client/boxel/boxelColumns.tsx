@@ -5,6 +5,7 @@
  */
 import type { BoxelTableRowDTO, SavedBoxelDTO } from "@shared/boxel";
 import { AGE_PATH_TEXT } from "@shared/systemDice";
+import { scoopMark } from "@shared/predictedStarWords";
 import { planetOddsWords } from "@shared/planetOdds";
 import { CopySystemButton } from "../CopySystemButton";
 import { Tooltip } from "../ui/Tooltip";
@@ -113,12 +114,12 @@ export function boxelColumns({
       key: "main",
       label: "Main star",
       title:
-        "Flown: the arrival star as you scanned it. Not flown: its class in the galaxy index (no luminosity). ≈: recorded nowhere, the class the system's address predicts (mass code a: no class, “not scoopable” where the address says so; mass codes f to h: the likeliest type with its share — Wolf-Rayet, Herbig, black hole, O, B — and a rare one that is not the likeliest)",
+        "Flown: the arrival star as you scanned it. Not flown: its class in the galaxy index (no luminosity). ≈: recorded nowhere, the class the system's address predicts (mass code a: no class, “not scoopable” where the address says so; mass codes f to h: the likeliest type with its share — Wolf-Rayet, Herbig, black hole, O, B — and a rare one that is not the likeliest). The dot after a predicted star: green scoopable (90 % and more of such stars), a green ring likely scoopable (half and more), a purple ring likely not, purple not scoopable (under 10 %)",
       // The CSV: a prediction with odds lists them ("≈ Wolf-Rayet (WO) 61 %, B 20 %, …").
       value: (r) =>
         r.mainStar ??
         (r.predictedStar
-          ? `≈ ${r.predictedStar.noScoop ? "not scoopable" : r.predictedStar.odds?.length ? oddsText(r.predictedStar) : (r.predictedStar.stage ?? r.predictedStar.cls)}`
+          ? `≈ ${r.predictedStar.noScoop ? "not scoopable" : r.predictedStar.odds?.length ? oddsText(r.predictedStar) : (r.predictedStar.stage ?? r.predictedStar.cls)}${r.predictedStar.noScoop || !scoopMark(r.predictedStar) ? "" : ` · ${scoopMark(r.predictedStar)!.text}`}`
           : null),
       sortValue: mainStarSortKey,
       render: (r) => {
@@ -133,11 +134,20 @@ export function boxelColumns({
           ) : null;
         if (!r.mainStar && r.predictedStar) {
           const p = predictedStarLabel(r.predictedStar);
+          const scoop = scoopMark(r.predictedStar);
           return (
             <span>
               <span className="boxel-from-index" title={p.title}>
                 ≈ {p.text}
               </span>
+              {scoop ? (
+                <span
+                  className={`boxel-scoop-dot boxel-scoop-dot--${scoop.kind}`}
+                  title={scoop.title}
+                  role="img"
+                  aria-label={scoop.title}
+                />
+              ) : null}
               {notOnSpansh ? <> {notOnSpansh}</> : null}
             </span>
           );

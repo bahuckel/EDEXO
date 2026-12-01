@@ -43,6 +43,31 @@ const show = (r: BoxelTableRowDTO) => {
 };
 
 describe("the Main star column", () => {
+  it("puts the scoop mark after a predicted star: green from 90 %, rings for a likely answer, purple under 10 %", () => {
+    // docs/plan-01122026-queue.md item 2: shared/scoopShare.ts gives the share, the dot tells it at a glance.
+    const dot = () => host.querySelector(".boxel-scoop-dot");
+    const yes = row({ predictedStar: { cls: "K", right: 0.964, alive: 0.99, scoop: 0.99 } });
+    expect(show(yes)).toBe("≈ K");
+    expect(dot()!.className).toContain("boxel-scoop-dot--fuel");
+    expect(dot()!.getAttribute("title")).toBe(
+      "Scoopable: about 99 % of arrival stars predicted like this one can be scooped (O, B, A, F, G, K and M stars, giants too), as measured on stars commanders scanned.",
+    );
+    expect(main.value(yes)).toBe("≈ K · scoop 99 %");
+    show(row({ predictedStar: { cls: "B", right: 0.993, alive: 0.26, likely: true, scoop: 0.3 } }));
+    expect(dot()!.className).toContain("boxel-scoop-dot--none-likely");
+    expect(dot()!.getAttribute("title")).toMatch(/^Likely not scoopable: about 30 % /);
+    show(row({ predictedStar: { cls: "B", right: 0.99, odds: [{ key: "B", share: 0.6 }], scoop: 0.73 } }));
+    expect(dot()!.className).toContain("boxel-scoop-dot--fuel-likely");
+    expect(dot()!.getAttribute("title")).toMatch(/^Likely scoopable: about 73 % /);
+    show(row({ predictedStar: { cls: "A", right: 0.99, stage: "neutron", aged: "base", scoop: 0 } }));
+    expect(dot()!.className).toContain("boxel-scoop-dot--none");
+    expect(dot()!.getAttribute("title")).toMatch(/^Not scoopable: almost none /);
+    // No share told: no dot; mass code a's mark keeps its words in the CSV.
+    show(row({ predictedStar: { cls: "F", right: 0.94, alive: 0.8, likely: true } }));
+    expect(dot()).toBeNull();
+    expect(main.value(row({ predictedStar: { cls: "L/T/Y", right: 0.997, noScoop: true, scoop: 0 } }))).toBe("≈ not scoopable");
+  });
+
   it("shows a predicted star with its mark, a likely one with a question mark, and says what it stands on", () => {
     const likely = row({ predictedStar: { cls: "F", right: 0.94, alive: 0.8, likely: true } });
     expect(show(likely)).toBe("≈ F?");

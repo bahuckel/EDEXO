@@ -81,8 +81,8 @@ describe("a mass code a boxel's marks for the table, the order and the check", (
   it("marks each system by its own birth mass, no placement and no scan needed", () => {
     expect(frame.code).toBe("a");
     const set = boxelStarSet(prefix, highest, null, new Map())!;
-    const sure = { cls: "L/T/Y", right: 0.997, noScoop: true };
-    const likely = { cls: "L/T/Y", right: 0.87, noScoop: true, likely: true };
+    const sure = { cls: "L/T/Y", right: 0.997, noScoop: true, scoop: 0 };
+    const likely = { cls: "L/T/Y", right: 0.87, noScoop: true, likely: true, scoop: 0.13 };
     expect(systems.map(([n, , birth]) => [n, birth, set.stars.get(n) ?? null])).toEqual([
       [0, 8, sure],
       [1, 11, sure],
@@ -112,7 +112,7 @@ describe("a mass code a boxel's marks for the table, the order and the check", (
     expect(boxelStarCheck(prefix, highest, null, real)).toEqual({
       checked: 9,
       right: 8,
-      misses: [{ n: 2, predicted: { cls: "L/T/Y", right: 0.87, noScoop: true, likely: true }, real: "M" }],
+      misses: [{ n: 2, predicted: { cls: "L/T/Y", right: 0.87, noScoop: true, likely: true, scoop: 0.13 }, real: "M" }],
     });
     // A scoopable giant is named as one; a system with no mark is not checked.
     const giant = new Map([
@@ -122,7 +122,7 @@ describe("a mass code a boxel's marks for the table, the order and the check", (
     expect(boxelStarCheck(prefix, highest, null, giant)).toEqual({
       checked: 1,
       right: 0,
-      misses: [{ n: 3, predicted: { cls: "L/T/Y", right: 0.997, noScoop: true }, real: "giant" }],
+      misses: [{ n: 3, predicted: { cls: "L/T/Y", right: 0.997, noScoop: true, scoop: 0 }, real: "giant" }],
     });
     expect(boxelStarCheck(prefix, highest, null, new Map())).toBeNull();
   });
