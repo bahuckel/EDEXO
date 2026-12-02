@@ -25,7 +25,7 @@ import type { BoxelLookupRecord } from "./boxelLookup.js";
 import type { ArrivalStarScan } from "../shared/stellarClass.js";
 import type { Vec3 } from "../shared/boxelOrder.js";
 import { heliumRichShare, type BoxelHelium } from "../shared/heliumRich.js";
-import { sharpenByBoxel, type KnownBodies } from "../shared/planetOdds.js";
+import { planetMixOf, predictedMixWeights, sharpenByBoxel, type KnownBodies } from "../shared/planetOdds.js";
 import { sharpenBioByBoxel } from "../shared/bioByAgePath.js";
 import type { MassCode } from "../shared/boxelAdvice.js";
 
@@ -306,7 +306,8 @@ export function boxelTable(opts: {
       The highest system anything knows (owner, 2026-10-06, after SHBOXSEARCH's "gaps"): below it every
       number exists for mass codes a-g; h boxels have gaps, so nothing is inferred there.
     */
-    const gapless = parseBoxel(`${b.prefix}0`)?.massCode !== "h";
+    const boxelCode = parseBoxel(`${b.prefix}0`)?.massCode ?? null;
+    const gapless = boxelCode !== "h";
     const highestKnown = Math.max(
       -1,
       ...mine.keys(),
@@ -418,7 +419,11 @@ export function boxelTable(opts: {
       // Nothing known of its bodies: what systems with its dice hold (owner 2026-12-01).
       if (planetsOf && !flown && !row.bodies) {
         const planets = planetsOf(n);
-        if (planets) row.planetOdds = planets;
+        if (planets) {
+          // Planets or none, by the main star seen (index, route) or predicted (owner 2026-12-02).
+          const mix = boxelCode ? planetMixOf(boxelCode, row.mainStar, row.predictedStar ? predictedMixWeights(row.predictedStar) : undefined) : null;
+          row.planetOdds = mix ? { ...planets, mix } : planets;
+        }
       }
       // A helium-rich boxel: how often such a system has a helium-rich gas giant, with its own gas giant chance.
       if (helium && heliumGg != null && !flown && !row.bodies) {

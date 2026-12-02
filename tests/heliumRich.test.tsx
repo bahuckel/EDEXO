@@ -122,11 +122,11 @@ describe("the Boxels table's Bodies cell", () => {
     act(() => root.render(<>{bodies.render(row)}</>));
     // His one scanned system there (3 bodies) sharpens the body count (shared/planetOdds.ts sharpenByBoxel); in a
     // helium-rich boxel not the gas giant share (a helium-rich gas giant has no body trait).
-    expect(host.textContent).toBe("≈ 9 GG 40 %He-rich 28 %");
+    expect(host.textContent).toBe("planets 66 % · ≈ 14 GG 40 %He-rich 28 %");
     const mark = host.querySelector(".boxel-helium-rich")!;
     expect(mark.className).toContain("boxel-helium-rich--likely");
     expect(mark.getAttribute("title")).toContain("you scanned a gas giant in one of its systems");
-    expect(bodies.value(row)).toBe("≈ 9 (gas giant 40 %) · He-rich 28 %");
+    expect(bodies.value(row)).toBe("planets 66 % · ≈ 14 bodies with them (gas giant 40 %) · He-rich 28 %");
     // A boxel under the mark: nothing.
     const plain = boxelTable({
       boxels: [{ id: "a", prefix: "Eol Prou AB-C d1-", end: 1, skipped: [], boxel: "AB-C d1", sector: "Eol Prou" } as never],

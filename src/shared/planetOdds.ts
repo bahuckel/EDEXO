@@ -13,7 +13,104 @@
  * way the biology chance is.
  */
 import { PLANET_ODDS, type PlanetStatsRow } from "./planetOddsTable.js";
+import { PLANET_MIX } from "./planetMixTable.js";
 import { systemRolls } from "./stellarPlacement.js";
+import { STAR_CLASSES, starClassIndex } from "./galaxyTraits.js";
+
+/**
+ * Planets or none (owner 2026-12-02: "build the bodies cell"; docs/research-edastro-01122026.md, "the number of bodies"):
+ * about a third of systems have no planets at all and the rest ~15 bodies, so one average ("≈ 10") is wrong for most.
+ * The share with planets and the bodies with them, by the main star where it is known or predicted (an h system with a
+ * Wolf-Rayet or O star has planets 9 % of the time, with a black hole 62 %; a T Tauri star 11-41 %).
+ */
+export interface PlanetMix {
+  planetShare: number;
+  withPlanets: number;
+  without: number;
+  /** What it stands on: the main star seen, the predicted one, or the mass code alone. */
+  from: "star" | "predicted" | "code";
+}
+
+/** A main star's group in shared/planetMixTable.ts: its class letter, or neutron / whiteDwarf / … / giant. */
+export function mixGroupOf(star: string): string | null {
+  // "K5 V" (a scan's class with its subclass): the letter.
+  const key = STAR_CLASSES[starClassIndex(star)]?.key ?? /^([OBAFGKMLTY])\d/.exec(star.trim())?.[1];
+  if (!key) return null;
+  if (/giant/i.test(star)) return "giant";
+  const named: Record<string, string> = { N: "neutron", D: "whiteDwarf", H: "blackHole", TTS: "tTauri", AeBe: "herbig", W: "wolfRayet", SG: "giant", C: "giant" };
+  return named[key] ?? key;
+}
+
+/** A predicted star's words (its odds keys, its stage) in the table's groups; "small" and the rest: the code's row. */
+const STAGE_GROUP: Record<string, string> = {
+  neutron: "neutron",
+  whiteDwarf: "whiteDwarf",
+  tTauri: "tTauri",
+  herbig: "herbig",
+  wolfRayet: "wolfRayet",
+  blackHole: "blackHole",
+  giant: "giant",
+};
+
+/**
+ * The mixture for a system of mass code `code`: from a main star seen (`star`), else from a prediction's weights
+ * (group → share; what they leave is the code's row), else the code's row. Null for a code not measured.
+ */
+export function planetMixOf(code: string, star: string | null, predicted?: readonly { group: string | null; share: number }[]): PlanetMix | null {
+  const t = PLANET_MIX[code];
+  const all = t?.all;
+  if (!t || !all) return null;
+  const seen = star ? mixGroupOf(star) : null;
+  const parts: { row: readonly [number, number, number, number]; w: number }[] = [];
+  let from: PlanetMix["from"] = "code";
+  if (seen && t[seen]) {
+    parts.push({ row: t[seen]!, w: 1 });
+    from = "star";
+  } else if (predicted?.length) {
+    let left = 1;
+    for (const p of predicted) {
+      const row = p.group ? t[p.group] : undefined;
+      if (!row || !(p.share > 0)) continue;
+      parts.push({ row, w: p.share });
+      left -= p.share;
+    }
+    if (parts.length) from = "predicted";
+    if (left > 0) parts.push({ row: all, w: left });
+  } else parts.push({ row: all, w: 1 });
+  const total = parts.reduce((a, p) => a + p.w, 0);
+  const planetShare = parts.reduce((a, p) => a + p.w * p.row[1], 0) / total;
+  // Bodies with planets, weighted by how often each part has planets.
+  const withW = parts.reduce((a, p) => a + p.w * p.row[1], 0);
+  const withPlanets = withW > 0 ? parts.reduce((a, p) => a + p.w * p.row[1] * p.row[2], 0) / withW : all[2];
+  const withoutW = parts.reduce((a, p) => a + p.w * (1 - p.row[1]), 0);
+  const without = withoutW > 0 ? parts.reduce((a, p) => a + p.w * (1 - p.row[1]) * p.row[3], 0) / withoutW : all[3];
+  return {
+    planetShare: Math.round(planetShare * 1000) / 1000,
+    withPlanets: Math.round(withPlanets * 10) / 10,
+    without: Math.round(without * 10) / 10,
+    from,
+  };
+}
+
+/** A predicted star (shared/boxel.ts PredictedStarDTO) as weights for {@link planetMixOf}. */
+export function predictedMixWeights(p: {
+  cls: string;
+  right: number;
+  alive?: number;
+  stage?: string;
+  odds?: readonly { key: string; share: number }[];
+  noScoop?: true;
+}): { group: string | null; share: number }[] {
+  if (p.noScoop) return [];
+  if (p.odds?.length) return p.odds.map((o) => ({ group: o.key === "small" ? null : mixGroupOf(o.key), share: o.share }));
+  if (p.stage === "collapsed")
+    return [
+      { group: "neutron", share: p.right / 2 },
+      { group: "blackHole", share: p.right / 2 },
+    ];
+  if (p.stage) return [{ group: STAGE_GROUP[p.stage] ?? null, share: p.right }];
+  return [{ group: mixGroupOf(p.cls), share: p.right * (p.alive ?? 1) }];
+}
 
 export interface PlanetStats {
   /** Systems measured. */
@@ -40,6 +137,8 @@ export interface PlanetOdds extends PlanetStats {
    * count and the gas giant share by.
    */
   boxel?: { systems: number; bodies: number; gasGiantShare: number };
+  /** Planets or none (owner 2026-12-02), by the main star where known: what the cell shows. */
+  mix?: PlanetMix;
 }
 
 /**
@@ -69,8 +168,11 @@ export function sharpenByBoxel(o: PlanetOdds, known: readonly KnownBodies[], gas
   const dShare = gasGiants ? (w * known.reduce((t, k) => t + ((k.hasGasGiant ? 1 : 0) - k.odds.gasGiantShare), 0)) / n : 0;
   const bodies = Math.max(1, o.bodies + dBodies);
   const gasGiantShare = Math.min(0.99, Math.max(0.01, o.gasGiantShare + dShare));
+  // The mixture keeps its share with planets; the systems with planets carry the boxel's departure.
+  const mix = o.mix ? { ...o.mix, withPlanets: Math.round(Math.max(o.mix.without + 1, o.mix.withPlanets + dBodies / Math.max(0.1, o.mix.planetShare)) * 10) / 10 } : undefined;
   return {
     ...o,
+    ...(mix ? { mix } : {}),
     bodies: Math.round(bodies * 10) / 10,
     gasGiantShare: Math.round(gasGiantShare * 1000) / 1000,
     boxel: { systems: n, bodies: Math.round(dBodies * 10) / 10, gasGiantShare: Math.round(dShare * 1000) / 1000 },
@@ -116,12 +218,19 @@ const one = (x: number) => (x >= 10 ? String(Math.round(x)) : x.toFixed(1));
 export function planetOddsWords(o: PlanetOdds): { bodies: string; gasGiants: string; csv: string; title: string; likelier: boolean } {
   const likelier = o.average.gasGiantShare > 0 && o.gasGiantShare >= o.average.gasGiantShare * GAS_GIANTS_LIKELIER;
   const rich = o.richness >= 7 ? "a rich draw" : o.richness <= 2 ? "a poor draw" : "a middling draw";
+  const m = o.mix;
+  const mixLine = m
+    ? `${m.from === "star" ? "With its main star, " : m.from === "predicted" ? "With the main star predicted for it, " : ""}${pct(m.planetShare)} of such systems have planets, about ${one(m.withPlanets)} bodies when they do; the rest hold only their stars (about ${one(m.without)}). A system has planets or not, so these two say more than one average.`
+    : "";
   return {
-    bodies: `≈ ${Math.round(o.bodies)}`,
+    bodies: m ? `planets ${pct(m.planetShare)} · ≈ ${Math.round(m.withPlanets)}` : `≈ ${Math.round(o.bodies)}`,
     gasGiants: `GG ${pct(o.gasGiantShare)}`,
-    csv: `≈ ${Math.round(o.bodies)} (gas giant ${pct(o.gasGiantShare)})`,
+    csv: m
+      ? `planets ${pct(m.planetShare)} · ≈ ${Math.round(m.withPlanets)} bodies with them (gas giant ${pct(o.gasGiantShare)})`
+      : `≈ ${Math.round(o.bodies)} (gas giant ${pct(o.gasGiantShare)})`,
     likelier,
     title: [
+      mixLine,
       `Nobody has scanned it. By its address (age path ${o.path}, ${rich}: ${o.richness + 1} of 10), systems with the same dice hold`,
       `${one(o.bodies)} bodies on average (${one(o.average.bodies)} for this mass code),`,
       `a gas giant in ${pct(o.gasGiantShare)} of them (${pct(o.average.gasGiantShare)}),`,
