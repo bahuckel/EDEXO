@@ -135,8 +135,9 @@ systems come from other commanders' records, so first footfall is most likely go
 from its address: its position (exact for 99.5–100 % once the boxel's kind is known, mass codes a to g), its
 arrival star (the class, right for 94–99.6 % of main-sequence stars, or what the star has become by the system's
 age; in f to h the odds of Wolf-Rayet, Herbig, black hole and the rest), a scoop dot (stars it marks scoopable
-were scoopable 99 % of the time on other commanders' scans), what systems with its dice hold (≈ 10 bodies, a gas
-giant in 38 %, from 7.36 million fully scanned systems of the EDDN year), sharpened by the boxel's systems you
+were scoopable 99 % of the time on other commanders' scans), what systems like it hold (planets in about two of
+three, ≈ 15 bodies when there are some — about a third have none — by its main star where known or predicted; a gas
+giant in 38 %; from 7.36 million fully scanned systems of the EDDN year), sharpened by the boxel's systems you
 scanned, and a helium-rich gas giant where the boxel's gas giants read enough helium (EDAstro's data for 85,000
 boxels, or your own scans). Every system you visit is checked against what would have been predicted before you
 arrived: on the developer's journals, 94.2 % of 4,424 arrival stars.
@@ -215,8 +216,10 @@ game) or as pop-ups if Tab view is off.
   system's age: ≈ white dwarf, ≈ small star; mass code a: ≈ not scoopable, where the address rules out an M
   dwarf; mass codes f to h: the odds of each type, Wolf-Rayet with its subtype, Herbig Ae/Be, black hole, O and B,
   carbon giants), with a **scoop dot** after it (green scoopable, purple not, rings for likely), checked against
-  the stars you scanned; for a system nobody has scanned, what systems with its dice hold (≈ 10 bodies, a gas giant
-  in 38 %, measured on 7.36 million fully scanned systems of the EDDN year) and its chance of biology, both leaning
+  the stars you scanned; for a system nobody has scanned, what systems like it hold (**planets 66 % · ≈ 15**:
+  the share with planets and the bodies when there are some, by the main star seen or predicted — a predicted
+  Wolf-Rayet system has planets about one time in ten; a gas giant in 38 %; measured on 7.36 million fully scanned
+  systems of the EDDN year) and its chance of biology, both leaning
   toward what the boxel's systems you scanned hold; **He-rich N %** where the boxel's gas giants read enough helium
   (from your scans or EDAstro's 85,000 boxels); a **Star type** filter that finds predicted stars too, and **Nobody
   logged** for first discoveries; a Distance column from where you are; optional
