@@ -23,6 +23,7 @@ import { getCachedSpeciesDatabase } from "../snapshot.js";
 import { fullJumpRange } from "../../shared/jumpRange.js";
 import { boxelSystems } from "../boxel.js";
 import { tileIndexAsync } from "../galaxyTiles.js";
+import { heldIndexReader } from "../boxelIndexSlice.js";
 import { touchGalaxyMemory } from "../galaxyMemory.js";
 import { massCodeOfSystem } from "../../shared/id64.js";
 import type { MassCode } from "../../shared/boxelAdvice.js";
@@ -229,7 +230,7 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
       const dto = boxelSystems({
         query: `${systemPrefixOf(boxelName)}0`,
         end: null,
-        index: tiles,
+        index: tiles ? heldIndexReader(tiles, null) : null,
         visited: store ? store.visitedSystems.entries() : [],
         speciesName: (id) => id,
       });

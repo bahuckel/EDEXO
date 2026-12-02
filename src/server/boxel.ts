@@ -16,10 +16,8 @@ import {
   type PreviousBoxelDTO,
   type SavedBoxelDTO,
 } from "../shared/boxel.js";
-import type { TileIndex } from "./galaxyTiles.js";
-import { sectorOrdinals } from "./galaxyFind.js";
 import { TIER_DSS, TIER_FSS } from "./bioIndex.js";
-import type { SystemTraits } from "./galaxyTraits.js";
+import type { BoxelIndexReader, IndexedSystem, TraitBits } from "./boxelIndexSlice.js";
 import { BODY_TRAITS, STAR_CLASSES, STAR_NONE, starClassIndex } from "../shared/galaxyTraits.js";
 import type { BoxelLookupRecord } from "./boxelLookup.js";
 import type { ArrivalStarScan } from "../shared/stellarClass.js";
@@ -56,7 +54,8 @@ export function visitedEntry(v: VisitedSystem): { name: string; addr: number | n
 export function boxelSystems(opts: {
   query: string;
   end: number | null;
-  index: TileIndex | null;
+  /** The galaxy index's systems of the boxel (server/boxelIndexSlice.ts); null without an index. */
+  index: BoxelIndexReader | null;
   visited: Iterable<VisitedSystem>;
   speciesName: (id: string) => string;
   stats?: SystemStats;
@@ -74,10 +73,7 @@ export function boxelSystems(opts: {
   }
   const known = new Map<number, NonNullable<BoxelRowDTO["known"]>>();
   if (opts.index) {
-    for (const i of sectorOrdinals(opts.index, b.sector)) {
-      const n = boxelIndexOf(opts.index.index.nameOf(i), b.prefix);
-      if (n == null) continue;
-      const s = opts.index.index.systemAt(i);
+    for (const [n, { sys: s }] of opts.index.known(b.prefix)) {
       known.set(n, {
         species: s.species.map(opts.speciesName),
         bodyCount: s.bodyCount,
@@ -150,15 +146,13 @@ function mergeSpecies(...lists: string[][]): string[] {
 const classKeyAt = (i: number): string | null => STAR_CLASSES[i]?.key ?? null;
 
 /** The index's facts for one ordinal: star classes and the bit-flagged notables and body types. */
-function indexFacts(traits: SystemTraits | null, i: number) {
-  if (!traits || i >= traits.count) return null;
-  const main = traits.main[i] === STAR_NONE ? null : classKeyAt(traits.main[i]!);
+function indexFacts(traits: TraitBits | null | undefined) {
+  if (!traits) return null;
+  const main = traits.main === STAR_NONE ? null : classKeyAt(traits.main);
   const stars: string[] = [];
-  for (let b = 0; b < STAR_CLASSES.length; b++)
-    if (traits.stars[i]! & (1 << b)) stars.push(STAR_CLASSES[b]!.key);
+  for (let b = 0; b < STAR_CLASSES.length; b++) if (traits.stars & (1 << b)) stars.push(STAR_CLASSES[b]!.key);
   const bodyTypes: string[] = [];
-  for (let b = 0; b < BODY_TRAITS.length; b++)
-    if (traits.bodies[i]! & (1 << b)) bodyTypes.push(BODY_TRAITS[b]!.key);
+  for (let b = 0; b < BODY_TRAITS.length; b++) if (traits.bodies & (1 << b)) bodyTypes.push(BODY_TRAITS[b]!.key);
   const has = (k: string) => bodyTypes.includes(k);
   const notables: BoxelNotableDTO[] = [];
   if (has("elw")) notables.push({ kind: "earthlike", n: null });
@@ -184,8 +178,8 @@ function indexFacts(traits: SystemTraits | null, i: number) {
  */
 export function boxelTable(opts: {
   boxels: SavedBoxelDTO[];
-  index: TileIndex | null;
-  traits?: SystemTraits | null;
+  /** The galaxy index's systems of each boxel, with their traits (server/boxelIndexSlice.ts); null without an index. */
+  index: BoxelIndexReader | null;
   visited: Iterable<VisitedSystem>;
   speciesName: (id: string) => string;
   /** systemAddress → what the journals say about it. */
@@ -256,13 +250,7 @@ export function boxelTable(opts: {
       const n = boxelIndexOf(v.name, b.prefix);
       if (n != null && (v.addr != null || !mine.has(n))) mine.set(n, v.addr);
     }
-    const known = new Map<number, number>();
-    if (opts.index) {
-      for (const i of sectorOrdinals(opts.index, b.sector)) {
-        const n = boxelIndexOf(opts.index.index.nameOf(i), b.prefix);
-        if (n != null) known.set(n, i);
-      }
-    }
+    const known: ReadonlyMap<number, IndexedSystem> = opts.index?.known(b.prefix) ?? new Map();
     const looked = opts.lookup?.(b.prefix) ?? null;
     let predictedStars: ReadonlyMap<number, PredictedStarDTO> | null = null;
     if (opts.stars) {
@@ -274,8 +262,8 @@ export function boxelTable(opts: {
       // What others recorded of the boxel's main stars: in mass codes f to h they show its age window.
       const recorded = new Map<number, string>();
       for (const [n, cls] of onRoute) if (cls.trim()) recorded.set(n, cls.trim());
-      for (const [n, ord] of known) {
-        const star = indexFacts(opts.traits ?? null, ord)?.mainStar;
+      for (const [n, k] of known) {
+        const star = indexFacts(k.traits)?.mainStar;
         if (star) recorded.set(n, star);
       }
       for (const [n, l] of Object.entries(looked?.systems ?? {})) if (l.mainStar) recorded.set(Number(n), l.mainStar);
@@ -323,9 +311,9 @@ export function boxelTable(opts: {
     for (let n = 0; n <= b.end; n++) {
       const flown = mine.has(n);
       const addr = mine.get(n) ?? null;
-      const ord = known.get(n);
-      const sys = ord != null ? opts.index!.index.systemAt(ord) : null;
-      const idx = ord != null ? indexFacts(opts.traits ?? null, ord) : null;
+      const k = known.get(n);
+      const sys = k?.sys ?? null;
+      const idx = k ? indexFacts(k.traits) : null;
       const indexSpecies = sys ? sys.species.map(opts.speciesName) : [];
       const indexSeen = sys ? (sys.tiers & (TIER_FSS | TIER_DSS)) !== 0 || sys.species.length > 0 : false;
       const j = flown && addr != null && opts.journal ? opts.journal(addr) : null;

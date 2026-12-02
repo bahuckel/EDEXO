@@ -69,6 +69,11 @@ function fitsHeldIndex(t: SystemTraits | null): SystemTraits | null {
   return t && index && t.count !== index.systemCount ? null : t;
 }
 
+/** The traits if held now and fitting the held index, else null — never a read. */
+export function peekSystemTraits(): SystemTraits | null {
+  return fitsHeldIndex(cached ?? null);
+}
+
 /** The traits were read but belong to another bio-index than the one held (the map's drawer says so). */
 export function systemTraitsStale(): boolean {
   return cached != null && fitsHeldIndex(cached) === null;

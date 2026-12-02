@@ -235,6 +235,11 @@ export function encodeTile(t: TileIndex, c: CellCoord): Buffer | null {
 
 let cached: TileIndex | null | undefined;
 
+/** The tile index if this process holds it now, else null — never a read (the Boxels table asks, 1.4.4 §1a). */
+export function peekTileIndex(): TileIndex | null {
+  return cached ?? null;
+}
+
 export function tileIndex(): TileIndex | null {
   if (cached !== undefined) return cached;
   const index = loadBioIndex();

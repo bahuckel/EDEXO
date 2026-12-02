@@ -32,9 +32,10 @@ import type { GameStateStore } from "../gameState.js";
 import { getCachedSpeciesDatabase } from "../snapshot.js";
 import path from "node:path";
 import express from "express";
-import { tileIndex, tileIndexAsync } from "../galaxyTiles.js";
-import { touchGalaxyMemory } from "../galaxyMemory.js";
-import { loadSystemTraits, loadSystemTraitsAsync } from "../galaxyTraits.js";
+import { peekTileIndex } from "../galaxyTiles.js";
+import { loadSystemTraitsAsync, peekSystemTraits, systemTraitsPath } from "../galaxyTraits.js";
+import { bioIndexPath } from "../bioIndex.js";
+import { boxelIndexReader, heldIndexReader, type BoxelIndexReader } from "../boxelIndexSlice.js";
 import { navRouteLog } from "../navRouteLog.js";
 import { loadSectorNames } from "../expedition.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
@@ -58,29 +59,32 @@ export function registerBoxelRoutes(
     the last system number when known. Journals always; the galaxy index when this machine has it.
   */
   /*
-    The Boxels screen reads the galaxy index too: it keeps the map's memory alive like /api/galaxy does.
-    Without this the index was let go five idle minutes after the map closed and read again, whole, on the
-    next Boxels open — a stall of seconds that froze the app (owner, 2026-10-06: "opening Boxels makes the
-    app unresponsive").
+    The galaxy index's systems of the boxels a request is about (1.4.4 plan §1a, target 1b): from the index when the
+    map holds it already, else read from the files for those boxels only (server/boxelIndexSlice.ts) — Boxels no
+    longer loads the whole index (~490 MB held while it was open; owner 2026-12-02: "Galaxy map / Boxels" feel heavy).
+    Read off the request's thread in slices, so the windows keep answering (owner, 2026-10-06: "the moment I open
+    Boxels it starts to lag").
   */
-  /*
-    Only the routes that read the index (one boxel, adding one, the table) wait for it: the saved list, look-ups,
-    options and edits do not, so they no longer load ~490 MB for nothing (1.4.4 plan §1a; measured 2026-12-02).
-  */
-  const withGalaxyIndex: express.RequestHandler = (_req, _res, next) => {
-    touchGalaxyMemory();
-    /*
-      And reads it without stopping the server's thread (owner, 2026-10-06: "the moment I open Boxels it
-      starts to lag … both launcher and in-app view"). The server runs in Electron's main process: the
-      index, tiles, sector names and traits read synchronously there were ~0.7 s, longer on a cold disk,
-      with every window frozen. Read off-thread and built in slices, the windows keep answering; the
-      handlers' synchronous calls then find it all in place.
-    */
-    void Promise.all([tileIndexAsync(), loadSystemTraitsAsync()])
-      .catch(() => undefined)
-      .then(() => next());
+  const boxelIndexFor = async (prefixes: string[]): Promise<BoxelIndexReader | null> => {
+    const held = peekTileIndex();
+    if (held) return heldIndexReader(held, peekSystemTraits() ?? (await loadSystemTraitsAsync()));
+    return boxelIndexReader(prefixes, bioIndexPath(), systemTraitsPath());
   };
-  app.get("/api/boxel", withGalaxyIndex, (req, res) => {
+  const withBoxelIndex =
+    (prefixesOf: (req: express.Request) => string[]): express.RequestHandler =>
+    (req, res, next) => {
+      void boxelIndexFor(prefixesOf(req))
+        .catch(() => null)
+        .then((reader) => {
+          res.locals.boxelIndex = reader;
+          next();
+        });
+    };
+  const prefixOfQuery = (v: unknown) => {
+    const b = parseBoxel(String(v ?? "").slice(0, 80));
+    return b ? [b.prefix] : [];
+  };
+  app.get("/api/boxel", withBoxelIndex((req) => prefixOfQuery(req.query.name)), (req, res) => {
     const name = String(req.query.name ?? "").slice(0, 80);
     const endRaw = Number(req.query.end);
     const end =
@@ -90,7 +94,7 @@ export function registerBoxelRoutes(
     const dto = boxelSystems({
       query: name,
       end,
-      index: tileIndex(),
+      index: (res.locals.boxelIndex as BoxelIndexReader | null) ?? null,
       visited: store ? store.visitedSystems.entries() : [],
       speciesName: (id) => byId.get(id) ?? id,
       stats: store ? boxelStats(store) : undefined,
@@ -305,7 +309,7 @@ export function registerBoxelRoutes(
     and Plan): any system of the boxel; with no end, up to the highest system the journals or the
     galaxy index know (at least the one named), and a boxel already saved keeps its own end.
   */
-  app.post("/api/boxels", withGalaxyIndex, (req, res) => {
+  app.post("/api/boxels", withBoxelIndex((req) => prefixOfQuery(req.body?.system)), (req, res) => {
     if (!opts.savedBoxels)
       return void res.status(501).json({ ok: false, error: "Not available in this build." });
     let last = typeof req.body?.lastSystem === "string" ? req.body.lastSystem : "";
@@ -326,7 +330,7 @@ export function registerBoxelRoutes(
       const auto = boxelSystems({
         query: req.body.system,
         end: asked,
-        index: tileIndex(),
+        index: (res.locals.boxelIndex as BoxelIndexReader | null) ?? null,
         visited: store ? store.visitedSystems.entries() : [],
         speciesName: (id) => id,
       });
@@ -345,7 +349,13 @@ export function registerBoxelRoutes(
     The Boxels screen's table: `?ids=` the ticked saved boxels (comma-separated), every system of each,
     with what the journals and the galaxy index say.
   */
-  app.get("/api/boxels/table", withGalaxyIndex, (req, res) => {
+  app.get(
+    "/api/boxels/table",
+    withBoxelIndex((req) => {
+      const want = new Set(String(req.query.ids ?? "").split(",").filter(Boolean));
+      return opts.savedBoxels ? opts.savedBoxels.list([]).filter((b) => want.has(b.id)).map((b) => b.prefix) : [];
+    }),
+    (req, res) => {
     if (!opts.savedBoxels)
       return void res.status(501).json({ ok: false, error: "Not available in this build." });
     const want = new Set(
@@ -359,10 +369,9 @@ export function registerBoxelRoutes(
       ok: true,
       ...boxelTable({
         boxels: savedList().items.filter((b) => want.has(b.id)),
-        index: tileIndex(),
+        index: (res.locals.boxelIndex as BoxelIndexReader | null) ?? null,
         visited: store ? store.visitedSystems.entries() : [],
         speciesName: (id) => byId.get(id) ?? id,
-        traits: loadSystemTraits(),
         journal: store ? (addr) => boxelJournalFacts(store, addr) : undefined,
         visitedAt: (addr) => store?.systemVisitedAt.get(addr) ?? null,
         lookup: (prefix) => lookups.get(prefix),
