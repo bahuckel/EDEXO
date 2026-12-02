@@ -39,7 +39,7 @@ export function ChipRow({
   onToggle,
 }: {
   label: string;
-  options: { key: string; label: string; n?: number }[];
+  options: { key: string; label: string; n?: number; title?: string }[];
   picked: Set<string>;
   onToggle: (key: string) => void;
 }) {
@@ -63,6 +63,7 @@ export function ChipRow({
           key={o.key}
           type="button"
           className={`disc-chip${picked.has(o.key) ? " disc-chip--on" : ""}`}
+          title={o.title}
           onClick={() => onToggle(o.key)}
         >
           {o.label}

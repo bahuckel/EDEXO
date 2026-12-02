@@ -155,4 +155,11 @@ export interface DiscoveryStarRow {
   firstDiscoveredSystem: boolean | null;
   estimatedCredits: number;
   scannedAt: string | null;
+  /**
+   * It and its partner on the same barycentre almost touch: the gap between their surfaces at closest approach under
+   * 1.5 ls (the closest 1 % of binary pairs; shared/closeStars.ts), and the partner's name.
+   */
+  touching?: { gapLs: number; with: string };
+  /** Other systems at the identical position as its own (under 1,000 ls apart; shared/closeStars.ts): their names. */
+  sharedPosition?: string[];
 }

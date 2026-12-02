@@ -28,6 +28,7 @@
  * applies to anything he can sell again.
  */
 import { bodyFeatures, directParent, type BodyFeatureKey } from "../shared/bodyFeatures.js";
+import { almostTouching, knownTwinsOf, sharedPositions, type StarOrbit } from "../shared/closeStars.js";
 import { greenGiantForRecord, greenMarkToAsk, type GreenGiantSources } from "./greenGiants.js";
 import type {
   BodyExoState,
@@ -128,6 +129,8 @@ export function buildDiscoveries(
   for (const [k, r] of store.explorationScans) scans.set(k, r);
 
   const stars: DiscoveryStarRow[] = [];
+  // Each system's stars with their orbits, for "Almost touching" (shared/closeStars.ts).
+  const orbits = new Map<number, (StarOrbit & { row: DiscoveryStarRow })[]>();
   const bodies: DiscoveryBodyRow[] = [];
   /** systemAddress -> accumulating row. */
   const systems = new Map<number, DiscoverySystemRow>();
@@ -248,6 +251,17 @@ export function buildDiscoveries(
         estimatedCredits: Math.round(v.value),
         scannedAt: at || null,
       });
+      const row = stars[stars.length - 1]!;
+      const list = orbits.get(addr) ?? orbits.set(addr, []).get(addr)!;
+      list.push({
+        key,
+        row,
+        name: rec.bodyName,
+        barycentre: sp?.kind === "Null" ? sp.id : null,
+        semiMajorAxisM: rec.semiMajorAxis ?? null,
+        eccentricity: rec.eccentricity ?? null,
+        radiusM: rec.radius ?? null,
+      });
       if (!((rec.distanceFromArrivalLs ?? 0) > 0)) {
         const h = honkOf(addr);
         h.arrivalRow = stars[stars.length - 1]!;
@@ -361,6 +375,20 @@ export function buildDiscoveries(
     if (row) row.estimatedCredits += credits;
   }
   for (const row of systems.values()) row.estimatedCredits = Math.round(row.estimatedCredits);
+
+  // Stars almost touching their partner, and systems sharing their position (owner 2026-12-02; shared/closeStars.ts).
+  for (const list of orbits.values())
+    for (const [key, t] of almostTouching(list)) {
+      const o = list.find((x) => x.key === key);
+      if (o) o.row.touching = t;
+    }
+  const ownTwins = sharedPositions(
+    [...store.systemPositions].map(([addr, p]) => [addr, systems.get(addr)?.name ?? String(addr), p] as [number, string, typeof p]),
+  );
+  for (const r of stars) {
+    const others = [...new Set([...knownTwinsOf(r.systemAddress), ...(ownTwins.get(r.systemAddress) ?? [])])];
+    if (others.length) r.sharedPosition = others;
+  }
 
   return {
     generatedAt: new Date().toISOString(),

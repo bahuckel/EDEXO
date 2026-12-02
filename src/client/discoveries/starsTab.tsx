@@ -49,6 +49,24 @@ export function renderStarsTab({
             r.bodyName
           )}
           <CopySystemButton system={r.system} />
+          {r.touching ? (
+            <span
+              className="dim tiny"
+              title={`At their closest its surface is ${r.touching.gapLs} ls from ${r.touching.with}'s: almost touching (the closest 1 % of binary stars)`}
+            >
+              {" "}
+              ↔ {r.touching.gapLs} ls
+            </span>
+          ) : null}
+          {r.sharedPosition ? (
+            <span
+              className="dim tiny"
+              title={`At the very same position as ${r.sharedPosition.join(", ")}: under 1,000 ls apart (46 such places are known in the galaxy)`}
+            >
+              {" "}
+              ⊙ shared position
+            </span>
+          ) : null}
         </>
       ),
     },
@@ -119,9 +137,16 @@ export function renderStarsTab({
       // is his to have scanned first and still not his system.
       if (flagFilter.has("first") && r.firstDiscoveredSystem !== true) return false;
       if (flagFilter.has("bodyfirst") && !r.firstDiscoverer) return false;
+      if (flagFilter.has("touching") && !r.touching) return false;
+      if (flagFilter.has("twin") && !r.sharedPosition) return false;
       if (!hasPickedFeature(featureFilter, r.featureKeys)) return false;
       if (!q) return true;
-      return fuzzyRankAny([r.bodyName, r.system, r.starType, r.luminosity ?? "", r.region ?? ""], q) != null;
+      return (
+        fuzzyRankAny(
+          [r.bodyName, r.system, r.starType, r.luminosity ?? "", r.region ?? "", r.touching ? "almost touching" : "", r.sharedPosition ? "shared position" : ""],
+          q,
+        ) != null
+      );
     }),
   );
 
@@ -134,6 +159,18 @@ export function renderStarsTab({
         options={[
           { key: "first", label: "First discovery" },
           { key: "bodyfirst", label: "First to scan this star" },
+          {
+            key: "touching",
+            label: "Almost touching",
+            n: data.stars.filter((r) => r.touching).length,
+            title: "Two stars on one barycentre whose surfaces come within 1.5 ls of each other (the closest 1 % of binary stars)",
+          },
+          {
+            key: "twin",
+            label: "Shared position",
+            n: data.stars.filter((r) => r.sharedPosition).length,
+            title: "A system at the very same position as another (under 1,000 ls apart): 46 such places in the galaxy",
+          },
         ]}
         picked={flagFilter}
         onToggle={toggleFlag}
