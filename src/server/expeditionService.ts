@@ -7,6 +7,7 @@
  * A field is cached per position rounded to 10 ly, radius, species and codes, for ten minutes; the plan and
  * a boxel's candidates are cheap and not cached.
  */
+import { starHeightFactor } from "../shared/starHeightMix.js";
 import type { BioIndex } from "./bioIndex.js";
 import { runSliced, SLICE } from "./sliced.js";
 import { lookupPrice, type PriceIndex } from "./priceList.js";
@@ -381,6 +382,9 @@ export async function expeditionField(
           p: unflown > 0 ? Math.min(1, bioSystems / unflown) : 0,
           perBioSystem: bioSystems > 0 ? s.ev / bioSystems : 0,
         });
+        // A star type by the boxel's height (owner 2026-12-01, queue item 4): 1,024 ly and more from the plane its
+        // heavy stars are dead by now (shared/starHeightMix.ts); no more than one per system.
+        if (target.kind === "star") m = Math.min(unflown, m * starHeightFactor(b.code, b.center.y, target.star));
         if (look) {
           // Already found there (owner 2026-11-24): ranked lower by what was found, and kept in the list.
           const found = knownTargetsIn(look, target);
