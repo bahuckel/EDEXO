@@ -52,12 +52,20 @@ export function boxelColumns({
       key: "sys",
       label: "System",
       value: (r) => r.name,
-      render: (r) => (
-        <span className="boxel-sys">
-          {r.name}
-          <CopySystemButton system={r.name} />
-        </span>
-      ),
+      render: (r) =>
+        r.catalogue ? (
+          <span
+            className="boxel-sys dim"
+            title="This number belongs to a catalogue star (HIP, HR, Gliese …): it carries its catalogue name in the game, and no system is called by this boxel name"
+          >
+            <s>{r.name}</s> catalogue star
+          </span>
+        ) : (
+          <span className="boxel-sys">
+            {r.name}
+            <CopySystemButton system={r.name} />
+          </span>
+        ),
     },
     {
       key: "flown",
@@ -80,6 +88,10 @@ export function boxelColumns({
             title="Not flown yet: a route you plotted passes through it, or you targeted it in the galaxy map, so it exists"
           >
             on route
+          </span>
+        ) : r.catalogue ? (
+          <span className="dim" title="A real star named by its catalogue, not by this boxel: not counted as unflown">
+            catalogue
           </span>
         ) : r.gap ? (
           <span

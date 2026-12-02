@@ -336,6 +336,12 @@ export interface BoxelTableRowDTO {
    * without gaps for mass codes a-g (h boxels have gaps), so it exists — nobody has recorded it yet.
    */
   gap?: boolean;
+  /**
+   * Its number is a catalogue star's (data/boxel/boxel-catalogue.bin: a real star, HIP / HR / Gliese ..., named by
+   * its catalogue): no system carries this boxel name in the game, and the dice odds do not apply to it. Found on
+   * the owner's test flight 2026-12-02: 10 of 38 "unlogged" numbers were these, 10/10 in the table.
+   */
+  catalogue?: boolean;
   /** The boxel was looked up on Spansh and this system is not there: undiscovered, as far as anyone uploaded. */
   notOnSpansh?: boolean;
   /** "K5 V" from a scan, "K" from the index or the jump. */

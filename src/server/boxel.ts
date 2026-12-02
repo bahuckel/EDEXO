@@ -236,6 +236,8 @@ export function boxelTable(opts: {
    * `predicted` names the predicted ones.
    */
   positions?: (b: SavedBoxelDTO) => { positions: ReadonlyMap<number, Vec3>; predicted: ReadonlySet<number> } | null;
+  /** A boxel's catalogue star numbers (server/boxelPositions.ts `catalogueNumbersOf`): real stars, not rolled. */
+  catalogue?: (b: SavedBoxelDTO) => ReadonlySet<number> | null;
 }): BoxelTableDTO {
   const lookups: BoxelTableDTO["lookups"] = [];
   const starChecks: BoxelStarCheckDTO[] = [];
@@ -292,6 +294,7 @@ export function boxelTable(opts: {
     const helium = opts.boxelHelium?.(b, heliumMine) ?? null;
     const heliumGg = helium ? heliumRichShare(helium.helium, helium.systems) : null;
     const diceOf = opts.dice?.(b) ?? null;
+    const catalogueNs = opts.catalogue?.(b) ?? null;
     const here = opts.here ?? null;
     const where = here ? (opts.positions?.(b) ?? null) : null;
     const foundAny = !!looked && Object.keys(looked.systems).length > 0;
@@ -404,6 +407,17 @@ export function boxelTable(opts: {
         cannot tell an undiscovered boxel from a search that missed it, so it marks nothing.
       */
       if (!flown && looked?.complete && foundAny && !looked.systems[String(n)]) row.notOnSpansh = true;
+      /*
+        A catalogue star's number (owner's test flight 2026-12-02): a real star named by its catalogue, so nothing
+        carries this name and nothing of the dice is its own. It gets its distance and no odds, dice or star.
+      */
+      if (!flown && row.from == null && catalogueNs?.has(n)) {
+        row.catalogue = true;
+        const p = where?.positions.get(n);
+        if (p && here) row.ly = Math.round(Math.hypot(p[0] - here[0], p[1] - here[1], p[2] - here[2]) * 10) / 10;
+        rows.push(row);
+        continue;
+      }
       if (!flown && row.from == null && gapless && n < highestKnown) row.gap = true;
       const predictedStar = row.mainStar == null ? predictedStars?.get(n) : undefined;
       if (predictedStar) row.predictedStar = predictedStar;

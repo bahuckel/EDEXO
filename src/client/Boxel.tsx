@@ -468,7 +468,7 @@ export function BoxelScreen({
   const rows = useMemo(() => {
     const keep = boxelRowFilter(filterKind, filterQuery);
     return allRows.filter(
-      (r) => keep(r) && (!notFlownOnly || (!r.flown && !r.skipped)) && (!unloggedOnly || nobodyLogged(r)),
+      (r) => keep(r) && (!notFlownOnly || (!r.flown && !r.skipped && !r.catalogue)) && (!unloggedOnly || nobodyLogged(r)),
     );
   }, [allRows, filterKind, filterQuery, notFlownOnly, unloggedOnly]);
   const suggestions = useMemo(() => boxelFilterSuggestions(filterKind, allRows), [filterKind, allRows]);
@@ -479,15 +479,18 @@ export function BoxelScreen({
     const spansh = n((r) => !r.flown && r.from === "lookup");
     const routes = n((r) => !r.flown && !!r.onRoute);
     const gaps = n((r) => !r.flown && !!r.gap);
+    const catalogue = n((r) => !!r.catalogue);
     const parts = [
       [index, "in the galaxy index"],
       [spansh, "from Spansh"],
       [routes, "on your routes (plotted or targeted, not flown)"],
       [gaps, "exist unrecorded (a higher system is known; mass codes a–g number without gaps)"],
+      [catalogue, "are catalogue stars (named by their catalogue, not by the boxel)"],
     ] as const;
     return {
       flown: n((r) => r.flown),
       skipped: n((r) => !r.flown && !!r.skipped),
+      catalogue,
       elsewhere: n((r) => !r.flown && (r.from === "index" || r.from === "lookup" || r.from === "route" || !!r.onRoute || !!r.gap)),
       split: parts.filter(([k]) => k > 0).map(([k, what]) => `${k.toLocaleString("en-US")} ${what}`).join("\n") || "Nothing known beyond your own journals",
     };
@@ -811,6 +814,7 @@ export function BoxelScreen({
                     <RollingNumber text={sources.flown.toLocaleString("en-US")} />
                   </strong> / {allRows.length.toLocaleString("en-US")} flown
                   {sources.skipped ? ` · ${sources.skipped.toLocaleString("en-US")} skipped` : ""}
+                  {sources.catalogue ? ` · ${sources.catalogue.toLocaleString("en-US")} catalogue` : ""}
                   {sources.elsewhere ? ` · ${sources.elsewhere.toLocaleString("en-US")} known elsewhere` : ""}
                 </span>
               </div>

@@ -12,6 +12,7 @@ import { systemDiceOf } from "../../shared/systemDice.js";
 import {
   boxelFrameFor,
   boxelPositionSet,
+  catalogueNumbersOf,
   setBoxelCatalogueSource,
   setBoxelFlownSource,
   setBoxelLookupSource,
@@ -391,6 +392,10 @@ export function registerBoxelRoutes(
         // Each row's distance from him: seen positions, else the predicted ones (the order's own set).
         here: hereOf(store)?.pos ?? null,
         positions: (b) => boxelPositionSet(b.prefix, b.end, hereOf(store)),
+        catalogue: (b) => {
+          const frame = boxelFrameFor(b.prefix);
+          return frame ? catalogueNumbersOf(frame.base) : null;
+        },
       }),
     });
   });
