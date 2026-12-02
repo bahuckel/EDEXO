@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vitest";
+import { boxelAgeWindows, systemAges } from "../src/shared/stellarClass.js";
+import { systemRolls } from "../src/shared/stellarPlacement.js";
+import { planetOddsOf, planetMixOf } from "../src/shared/planetOdds.js";
+import { bioOddsOf } from "../src/shared/bioByAgePath.js";
+import { herbigPicked } from "../src/shared/stellarTypes.js";
+import {
+  AGE_FACTORS, ageClassLine, bioOddsByAge, planetOddsByAge, systemAgeClass, VERY_YOUNG_BELOW_MY,
+} from "../src/shared/systemAgeClass.js";
+
+// Addresses of a mass code d (3) or e (4) boxel: the low 3 bits are the mass code, system n sits at n << (44 - 3 × mc).
+const addressIn = (mc: 3 | 4, base: bigint, n: number) => base | (BigInt(n) << BigInt(44 - 3 * mc));
+const path = (a: bigint) => {
+  const v = systemRolls(a, 3);
+  return v[1]! % 100 <= 50 ? "a" : v[2]! % 100 < 75 ? "young" : "old";
+};
+function find(mc: 3 | 4, ok: (a: bigint) => boolean): bigint {
+  for (let n = 0; n < 200000; n++) {
+    const a = addressIn(mc, 0x12345n * 8n + BigInt(mc), n);
+    if (ok(a)) return a;
+  }
+  throw new Error("none found");
+}
+const birthMassE = (a: bigint) => 460 + (systemRolls(a, 1)[0]! % 1100);
+
+describe("systemAges: heavy mass code e young stars read one roll more", () => {
+  it("a picked one is a newborn (1 My), the Herbig roll's own", () => {
+    const a = find(4, (x) => path(x) === "young" && birthMassE(x) > 1100 && herbigPicked(x, 12));
+    expect(systemAges(a, "e", 12)).toEqual([1]);
+  });
+  it("an unpicked one takes its age from the roll after the Herbig roll", () => {
+    const a = find(4, (x) => path(x) === "young" && birthMassE(x) > 1100 && !herbigPicked(x, 12));
+    const v = systemRolls(a, 16);
+    const bm = birthMassE(a);
+    expect(systemAges(a, "e", 12)).toEqual([v[14]! % Math.ceil(11000 * (bm / 256) ** -2.5)]);
+  });
+  it("leaves lighter e stars on the roll after their placement", () => {
+    const a = find(4, (x) => path(x) === "young" && birthMassE(x) < 1000);
+    const [age] = systemAges(a, "e", 12);
+    // roll 13 (after + 1) modulo the young modulus, which is floor(length) + 0..2 (stellarYoungModulus.ts).
+    const floor = Math.floor(11000 * (birthMassE(a) / 256) ** -2.5);
+    const roll = systemRolls(a, 14)[13]!;
+    expect([floor, floor + 1, floor + 2].some((m) => roll % m === age)).toBe(true);
+  });
+  it("gives an old system its age with `after` 0 too (roll 3 is always read)", () => {
+    const a = find(3, (x) => path(x) === "old");
+    const window = { width: 1270, bases: [400] };
+    const [age] = systemAges(a, "d", 0, window);
+    expect(Number.isFinite(age)).toBe(true);
+    expect(age).toBe(((400 + (systemRolls(a, 4)[3]! % 1270)) * 2867) >> 11);
+    expect(systemAges(a, "d", 0, window)).toEqual(systemAges(a, "d", 9, window));
+  });
+});
+
+describe("systemAgeClass", () => {
+  it("is null outside mass codes d and e, and with nothing to tell the age", () => {
+    expect(systemAgeClass(1n, "c", 12, null, null)).toBeNull();
+    const calm = find(3, (x) => path(x) === "a");
+    expect(systemAgeClass(calm, "d", 12, null, null)).toBeNull();
+    const young = find(3, (x) => path(x) === "young");
+    expect(systemAgeClass(young, "d", null, null, null)).toBeNull();
+  });
+  it("tells a young system by its dice", () => {
+    const a = find(4, (x) => path(x) === "young" && birthMassE(x) > 1100 && herbigPicked(x, 12));
+    expect(systemAgeClass(a, "e", 12, null, null)).toEqual({ cls: "veryYoung", age: 1 });
+  });
+  it("tells a path-A system by a settled window", () => {
+    const a = find(3, (x) => path(x) === "a");
+    expect(systemAgeClass(a, "d", 12, { width: 1270, bases: [5000] }, null)).toMatchObject({ cls: "older" });
+    expect(systemAgeClass(a, "d", 12, { width: 59, bases: [0] }, null)?.cls).toBe(
+      systemRolls(a, 3)[2]! % 59 < VERY_YOUNG_BELOW_MY ? "veryYoung" : "older",
+    );
+  });
+  it("calls every path-A system in a mass code e disc boxel very young or likely so, with no scan at all", () => {
+    const disc = boxelAgeWindows("e", 0, [])!;
+    let n = 0;
+    for (let i = 0; i < 300; i++) {
+      const a = addressIn(4, 0x777n * 8n + 4n, i);
+      if (path(a) !== "a") continue;
+      const c = systemAgeClass(a, "e", null, null, disc)!;
+      // Bases 0-60 and a width of 59-60: the age is 0-119 My, under 100 for most bases.
+      expect(["veryYoung", "likelyVeryYoung"]).toContain(c.cls);
+      expect(c.share).toBeGreaterThanOrEqual(0.5);
+      n++;
+    }
+    expect(n).toBeGreaterThan(50);
+    // The wide window (an old boxel): never very young.
+    const wide = boxelAgeWindows("e", 2000, [])!;
+    const a = find(4, (x) => path(x) === "a");
+    expect(systemAgeClass(a, "e", null, null, wide)).toEqual({ cls: "older", share: 0 });
+  });
+});
+
+describe("the odds moved by the age class", () => {
+  const a = find(4, (x) => path(x) === "young" && birthMassE(x) > 1100 && herbigPicked(x, 12));
+  const young = systemAgeClass(a, "e", 12, null, null)!;
+  it("moves biology and the planets by the class's factors", () => {
+    const bio = bioOddsOf("e", a)!;
+    const moved = bioOddsByAge(bio, "e", young);
+    expect(moved.chance).toBeCloseTo(Math.min(1, bio.chance * AGE_FACTORS.e.veryYoung.bio), 4);
+    expect(moved.age).toEqual(young);
+    const po = { ...planetOddsOf("e", a)!, mix: planetMixOf("e", "B")! };
+    const p = planetOddsByAge(po, "e", young);
+    expect(p.mix!.planetShare).toBeCloseTo(Math.min(1, po.mix.planetShare * AGE_FACTORS.e.veryYoung.planetShare), 4);
+    expect(p.bodies).toBeCloseTo(Math.max(1, po.bodies * AGE_FACTORS.e.veryYoung.bodies), 6);
+    expect(p.age).toEqual(young);
+  });
+  it("leaves the odds alone with no class, or outside d and e", () => {
+    const bio = bioOddsOf("e", a)!;
+    expect(bioOddsByAge(bio, "e", null)).toBe(bio);
+    expect(bioOddsByAge(bio, "c", young)).toBe(bio);
+  });
+  it("very young systems hold less: the factors say so", () => {
+    for (const code of ["d", "e"] as const) {
+      const f = AGE_FACTORS[code].veryYoung;
+      expect(f.bio).toBeLessThan(1);
+      expect(f.planetShare).toBeLessThan(1);
+      expect(f.bodies).toBeLessThan(1);
+    }
+  });
+  it("says why in the hover text, with the age as the scan will show it", () => {
+    expect(ageClassLine({ cls: "veryYoung", age: 1 })).toMatch(/^Very young \(about 2 My old by its dice\)/);
+    expect(ageClassLine({ cls: "likelyVeryYoung", share: 0.7 })).toMatch(/70 % of the age windows/);
+    expect(ageClassLine({ cls: "older", age: 300 })).toBe("Not very young (about 344 My old by its dice).");
+  });
+});
+
+describe("in the Boxels table", () => {
+  it("moves an unflown system's Bodies and Biology odds by its predicted star's age class, after the sharpening", async () => {
+    const { boxelTable } = await import("../src/server/boxel.js");
+    const stats = { n: 100, bodies: 10, gasGiants: 0.6, gasGiantShare: 0.3, landable: 3, ringed: 1, valuableShare: 0.05 };
+    const odds = { ...stats, path: "A" as const, richness: 5, average: stats };
+    const bio = { chance: 0.2, path: "A" as const, third: "middle" as const, average: 0.2 };
+    const t = boxelTable({
+      boxels: [{ id: "a", prefix: "Eol Prou AB-C d1-", end: 4, skipped: [], boxel: "AB-C d1", sector: "Eol Prou" } as never],
+      index: null,
+      visited: [],
+      speciesName: (id) => id,
+      stars: () =>
+        new Map([
+          [3, { cls: "F", right: 0.9, ageClass: { cls: "veryYoung" as const, age: 40 } }],
+          [4, { cls: "F", right: 0.9, ageClass: { cls: "older" as const, age: 1500 } }],
+        ]),
+      planetOdds: () => () => odds,
+      bioOdds: () => () => bio,
+    });
+    const r3 = t.rows.find((r) => r.n === 3)!;
+    const r4 = t.rows.find((r) => r.n === 4)!;
+    const r2 = t.rows.find((r) => r.n === 2)!;
+    expect(r3.planetOdds!.bodies).toBeCloseTo(10 * AGE_FACTORS.d.veryYoung.bodies, 6);
+    expect(r3.bioOdds!.chance).toBeCloseTo(0.2 * AGE_FACTORS.d.veryYoung.bio, 4);
+    expect(r3.planetOdds!.age).toEqual({ cls: "veryYoung", age: 40 });
+    expect(r4.bioOdds!.chance).toBeCloseTo(0.2 * AGE_FACTORS.d.older.bio, 4);
+    // No predicted star, no age: as the dice say.
+    expect(r2.planetOdds!.bodies).toBe(10);
+    expect(r2.bioOdds!.chance).toBe(0.2);
+    expect(r2.planetOdds!.age).toBeUndefined();
+  });
+});

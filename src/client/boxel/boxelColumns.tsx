@@ -7,6 +7,7 @@ import type { BoxelTableRowDTO, SavedBoxelDTO } from "@shared/boxel";
 import { AGE_PATH_TEXT } from "@shared/systemDice";
 import { scoopMark } from "@shared/predictedStarWords";
 import { planetOddsWords } from "@shared/planetOdds";
+import { ageClassLine } from "@shared/systemAgeClass";
 import { heliumRichWords } from "@shared/heliumRich";
 import { CopySystemButton } from "../CopySystemButton";
 import { Tooltip } from "../ui/Tooltip";
@@ -389,7 +390,8 @@ function BioOddsCell({ odds }: { odds: NonNullable<BoxelTableRowDTO["bioOdds"]> 
     `against ${pct(odds.average)} for every system of this mass code (Spansh's galaxy dump).` +
     (odds.boxel
       ? ` Sharpened by ${odds.boxel.systems} system${odds.boxel.systems === 1 ? "" : "s"} of this boxel you scanned whole: boxels hold biology alike (${odds.boxel.change >= 0 ? "+" : "−"}${(Math.abs(odds.boxel.change) * 100).toFixed(1)} points).`
-      : "");
+      : "") +
+    (odds.age ? ` ${ageClassLine(odds.age)}` : "");
   return (
     <span className={`boxel-from-index${ratio >= 1.3 ? " boxel-bio-likelier" : ""}`} title={title}>
       ≈ {pct(odds.chance)}

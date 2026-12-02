@@ -10,6 +10,7 @@ import type { NotableKind } from "./notices.js";
 import type { SystemDiceDTO } from "./systemDice.js";
 import type { PlanetOdds } from "./planetOdds.js";
 import type { HeliumRichDTO } from "./heliumRich.js";
+import type { SystemAgeClass } from "./systemAgeClass.js";
 
 export interface BoxelName {
   sector: string;
@@ -119,6 +120,11 @@ export interface BoxelDTO {
 export const ODDS_FILTER_FROM = 0.05;
 
 export interface PredictedStarDTO {
+  /**
+   * Mass codes d and e: how young the system is by its dice and its boxel's age window (shared/systemAgeClass.ts):
+   * very young systems hold far fewer planets and less biology; the Bodies and Biology cells read it.
+   */
+  ageClass?: SystemAgeClass;
   /**
    * L, M, K, G, F, A, B or O: the class while the star is itself. With {@link noScoop}: "L/T/Y", the classes it most
    * likely has (which one is not told).
@@ -361,6 +367,8 @@ export interface BoxelTableRowDTO {
     average: number;
     /** Sharpened by the boxel's systems he scanned whole (shared/bioByAgePath.ts sharpenBioByBoxel). */
     boxel?: { systems: number; change: number };
+    /** Moved by how young the system is (shared/systemAgeClass.ts bioOddsByAge). */
+    age?: SystemAgeClass;
   };
   /**
    * Not flown and no bodies known: what systems with its dice hold (shared/planetOdds.ts; owner 2026-12-01: "build

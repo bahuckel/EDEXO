@@ -15,6 +15,9 @@ import { setBoxelCatalogueSource, setBoxelLookupSource, setBoxelSectorSource } f
 import type { BoxelLookupRecord } from "../src/server/boxelLookup.js";
 import type { ArrivalStarScan } from "../src/shared/stellarClass.js";
 
+/** A predicted star less its age class (shared/systemAgeClass.ts; tested in tests/systemAgeClass.test.ts). */
+const noAge = (s: object | undefined) => s && Object.fromEntries(Object.entries(s).filter(([k]) => k !== "ageClass"));
+
 const golden = JSON.parse(readFileSync(path.join(__dirname, "fixtures", "replaced-dead-golden.json"), "utf8")) as {
   prefix: string;
   top: number;
@@ -45,7 +48,7 @@ describe("a dead-by-age star in a boxel that replaces its stars", () => {
     // The scans show the boxel's age window and that it replaces its heavy stars.
     expect(set.window).toEqual({ width: 1270, bases: [1082] });
     expect(set.replaced).toEqual({ heavy: 0.97, light: 0.02 });
-    expect(set.stars.get(SMALL)).toEqual({ cls: set.stars.get(SMALL)!.cls, right: 0.97, stage: "small", aged: "kind", scoop: 0.91 });
+    expect(noAge(set.stars.get(SMALL))).toEqual({ cls: set.stars.get(SMALL)!.cls, right: 0.97, stage: "small", aged: "kind", scoop: 0.91 });
   });
 
   it("calls no star of the boxel a neutron star: only heavy stars die as one, and the boxel replaces them all", () => {

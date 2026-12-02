@@ -6398,7 +6398,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 3.074219,
-      "temperature": 11125.0,
+      "temperature": 11125,
       "age": 36
      },
      "realStage": "main",
@@ -6416,12 +6416,12 @@
      "real": {
       "starType": "B",
       "stellarMass": 4.539063,
-      "temperature": 16202.0,
+      "temperature": 16202,
       "age": 294
      },
      "realStage": "main",
      "ages": [
-      57
+      147
      ],
      "stage": "main"
     },
@@ -6434,7 +6434,7 @@
      "real": {
       "starType": "TTS",
       "stellarMass": 0.886719,
-      "temperature": 4130.0,
+      "temperature": 4130,
       "age": 60
      },
      "realStage": "tTauri",
@@ -6452,7 +6452,7 @@
      "real": {
       "starType": "A",
       "stellarMass": 1.824219,
-      "temperature": 8198.0,
+      "temperature": 8198,
       "age": 2098
      },
      "realStage": "main",
@@ -6470,12 +6470,12 @@
      "real": {
       "starType": "AeBe",
       "stellarMass": 5.664063,
-      "temperature": 5152.0,
+      "temperature": 5152,
       "age": 2
      },
      "realStage": "main",
      "ages": [
-      88
+      1
      ],
      "stage": "main"
     },
@@ -6488,7 +6488,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 2.613281,
-      "temperature": 11169.0,
+      "temperature": 11169,
       "age": 454
      },
      "realStage": "main",
@@ -6506,7 +6506,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 4.15625,
-      "temperature": 12832.0,
+      "temperature": 12832,
       "age": 214
      },
      "realStage": "main",
@@ -6524,12 +6524,12 @@
      "real": {
       "starType": "B",
       "stellarMass": 5.230469,
-      "temperature": 15137.0,
+      "temperature": 15137,
       "age": 60
      },
      "realStage": "main",
      "ages": [
-      100
+      30
      ],
      "stage": "main"
     },
@@ -6542,14 +6542,14 @@
      "real": {
       "starType": "B",
       "stellarMass": 5.90625,
-      "temperature": 16240.0,
+      "temperature": 16240,
       "age": 138
      },
      "realStage": "main",
      "ages": [
-      64
+      124
      ],
-     "stage": "main"
+     "stage": "small"
     },
     {
      "address": "27437050300",
@@ -6560,12 +6560,12 @@
      "real": {
       "starType": "B",
       "stellarMass": 5.441406,
-      "temperature": 15266.0,
+      "temperature": 15266,
       "age": 228
      },
      "realStage": "main",
      "ages": [
-      83
+      114
      ],
      "stage": "main"
     },
@@ -6578,12 +6578,12 @@
      "real": {
       "starType": "B",
       "stellarMass": 5.082031,
-      "temperature": 15021.0,
+      "temperature": 15021,
       "age": 90
      },
      "realStage": "main",
      "ages": [
-      45
+      116
      ],
      "stage": "main"
     },
@@ -6596,12 +6596,12 @@
      "real": {
       "starType": "AeBe",
       "stellarMass": 4.546875,
-      "temperature": 3457.0,
+      "temperature": 3457,
       "age": 2
      },
      "realStage": "main",
      "ages": [
-      157
+      1
      ],
      "stage": "main"
     },
@@ -6614,7 +6614,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 3.898438,
-      "temperature": 12643.0,
+      "temperature": 12643,
       "age": 154
      },
      "realStage": "main",
@@ -6632,7 +6632,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 4.097656,
-      "temperature": 13811.0,
+      "temperature": 13811,
       "age": 506
      },
      "realStage": "main",
@@ -6650,7 +6650,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 2.960938,
-      "temperature": 11623.0,
+      "temperature": 11623,
       "age": 342
      },
      "realStage": "main",
@@ -6668,12 +6668,12 @@
      "real": {
       "starType": "AeBe",
       "stellarMass": 5.726563,
-      "temperature": 5997.0,
+      "temperature": 5997,
       "age": 2
      },
      "realStage": "main",
      "ages": [
-      46
+      1
      ],
      "stage": "main"
     },
@@ -6686,7 +6686,7 @@
      "real": {
       "starType": "F_WhiteSuperGiant",
       "stellarMass": 3.308594,
-      "temperature": 6117.0,
+      "temperature": 6117,
       "age": 592
      },
      "realStage": "giant",
@@ -6704,7 +6704,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 3.5625,
-      "temperature": 12238.0,
+      "temperature": 12238,
       "age": 262
      },
      "realStage": "main",
@@ -6722,12 +6722,12 @@
      "real": {
       "starType": "B",
       "stellarMass": 5.027344,
-      "temperature": 16481.0,
+      "temperature": 16481,
       "age": 332
      },
      "realStage": "main",
      "ages": [
-      160
+      109
      ],
      "stage": "main"
     },
@@ -6740,7 +6740,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 2.179688,
-      "temperature": 10001.0,
+      "temperature": 10001,
       "age": 644
      },
      "realStage": "main",
@@ -6758,14 +6758,14 @@
      "real": {
       "starType": "B",
       "stellarMass": 4.90625,
-      "temperature": 14302.0,
+      "temperature": 14302,
       "age": 248
      },
      "realStage": "small",
      "ages": [
-      112
+      124
      ],
-     "stage": "main"
+     "stage": "small"
     },
     {
      "address": "1676234680436",
@@ -6776,7 +6776,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 3.15625,
-      "temperature": 11296.0,
+      "temperature": 11296,
       "age": 752
      },
      "realStage": "main",
@@ -6794,7 +6794,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 4.285156,
-      "temperature": 14208.0,
+      "temperature": 14208,
       "age": 158
      },
      "realStage": "main",
@@ -6812,12 +6812,12 @@
      "real": {
       "starType": "B",
       "stellarMass": 4.683594,
-      "temperature": 14665.0,
+      "temperature": 14665,
       "age": 58
      },
      "realStage": "main",
      "ages": [
-      29
+      15
      ],
      "stage": "main"
     },
@@ -6830,7 +6830,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 4.289063,
-      "temperature": 14669.0,
+      "temperature": 14669,
       "age": 224
      },
      "realStage": "main",
@@ -6848,7 +6848,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 2.375,
-      "temperature": 10186.0,
+      "temperature": 10186,
       "age": 348
      },
      "realStage": "main",
@@ -6866,12 +6866,12 @@
      "real": {
       "starType": "B",
       "stellarMass": 5.667969,
-      "temperature": 16172.0,
+      "temperature": 16172,
       "age": 48
      },
      "realStage": "main",
      "ages": [
-      55
+      24
      ],
      "stage": "main"
     },
@@ -6884,7 +6884,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 2.992188,
-      "temperature": 10631.0,
+      "temperature": 10631,
       "age": 584
      },
      "realStage": "main",
@@ -6902,7 +6902,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 4.039063,
-      "temperature": 14860.0,
+      "temperature": 14860,
       "age": 158
      },
      "realStage": "main",
@@ -6920,7 +6920,7 @@
      "real": {
       "starType": "A",
       "stellarMass": 2.039063,
-      "temperature": 8258.0,
+      "temperature": 8258,
       "age": 92
      },
      "realStage": "main",
@@ -6938,7 +6938,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 2.503906,
-      "temperature": 10342.0,
+      "temperature": 10342,
       "age": 304
      },
      "realStage": "main",
@@ -6956,7 +6956,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 3.253906,
-      "temperature": 11004.0,
+      "temperature": 11004,
       "age": 266
      },
      "realStage": "main",
@@ -6974,7 +6974,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 3.085938,
-      "temperature": 11664.0,
+      "temperature": 11664,
       "age": 464
      },
      "realStage": "main",
@@ -6992,12 +6992,12 @@
      "real": {
       "starType": "B",
       "stellarMass": 5.878906,
-      "temperature": 17763.0,
+      "temperature": 17763,
       "age": 152
      },
      "realStage": "main",
      "ages": [
-      63
+      76
      ],
      "stage": "main"
     },
@@ -7010,12 +7010,12 @@
      "real": {
       "starType": "B",
       "stellarMass": 6.011719,
-      "temperature": 17910.0,
+      "temperature": 17910,
       "age": 182
      },
      "realStage": "main",
      "ages": [
-      47
+      91
      ],
      "stage": "main"
     },
@@ -7028,12 +7028,12 @@
      "real": {
       "starType": "B",
       "stellarMass": 5.757813,
-      "temperature": 17660.0,
+      "temperature": 17660,
       "age": 114
      },
      "realStage": "main",
      "ages": [
-      103
+      35
      ],
      "stage": "main"
     },
@@ -7046,7 +7046,7 @@
      "real": {
       "starType": "A",
       "stellarMass": 2.164063,
-      "temperature": 8771.0,
+      "temperature": 8771,
       "age": 1212
      },
      "realStage": "small",
@@ -7064,12 +7064,12 @@
      "real": {
       "starType": "B",
       "stellarMass": 5.753906,
-      "temperature": 17615.0,
+      "temperature": 17615,
       "age": 258
      },
      "realStage": "main",
      "ages": [
-      123
+      129
      ],
      "stage": "main"
     },
@@ -7082,12 +7082,12 @@
      "real": {
       "starType": "B",
       "stellarMass": 4.378906,
-      "temperature": 13220.0,
+      "temperature": 13220,
       "age": 88
      },
      "realStage": "main",
      "ages": [
-      44
+      120
      ],
      "stage": "main"
     },
@@ -7100,7 +7100,7 @@
      "real": {
       "starType": "B",
       "stellarMass": 2.5,
-      "temperature": 10995.0,
+      "temperature": 10995,
       "age": 980
      },
      "realStage": "main",

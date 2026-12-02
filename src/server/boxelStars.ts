@@ -50,6 +50,7 @@ import {
 } from "../shared/stellarClass.js";
 import { agePathName } from "../shared/bioByAgePath.js";
 import { withScoop } from "../shared/scoopShare.js";
+import { systemAgeClass } from "../shared/systemAgeClass.js";
 import {
   agePathOfAddress,
   E_HERBIG_FROM_MASS,
@@ -206,7 +207,11 @@ function verdictsOf(frame: BoxelFrame, evidence: readonly Evidence[]): Verdicts 
  * `alone`: the boxel's own verdict is left out of its neighbours (the self-check judges it without it).
  */
 function starOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alone = false): PredictedStarDTO | null {
-  return withScoop(frame.code, starAnswerOf(frame, n, at, v, alone));
+  const star = withScoop(frame.code, starAnswerOf(frame, n, at, v, alone));
+  if (!star) return null;
+  // How young it is (mass codes d and e): the Bodies and Biology cells move their odds by it.
+  const ageClass = systemAgeClass(addressOf(frame, n), frame.code, at, v.window, v.windows);
+  return ageClass ? { ...star, ageClass } : star;
 }
 
 /** {@link starOf} before its scoop share. */

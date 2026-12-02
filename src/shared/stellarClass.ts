@@ -326,6 +326,20 @@ function youngModulus(code: MassCode, birthMass: number): number | null {
 }
 
 /**
+ * Mass code e stars born over this (1100/256 solar masses) read one roll more before a young system's age
+ * (docs/research-edastro-01122026.md, "Option 1"; docs/perf/boxel-props-02122026/young_diag.ts and
+ * young_modulus_e.py, every young e system the EDDN year scanned an arrival star in): that roll % 100 under
+ * {@link E_NEWBORN_BELOW} makes the system newborn, its age {@link E_NEWBORN_MY} My (the journal's 2: 2,877 of 4,421
+ * such systems, the rest placement misses); else the age is the next roll % the young modulus. Exact before: 16 % of
+ * these systems; with it 51-53 %, as the lighter ones' placement allows (young e overall 53 → 75 %). That roll is the
+ * Herbig roll (stellarTypes.ts herbigPicked: the same roll, % 100 under 10, from the same birth mass): a picked
+ * young system is a newborn Herbig star. Kept here as numbers: stellarTypes.ts imports this file.
+ */
+const E_HEAVY_YOUNG_FROM = 1101;
+const E_NEWBORN_BELOW = 10;
+const E_NEWBORN_MY = 1;
+
+/**
  * The age of the system at `address`, My, for each base its boxel's window may have (`window`, from
  * {@link boxelAgeWindowFrom}): one age per base. A young system of mass code d or e has its age on its own dice
  * (`after`: where they stand once it is placed) and needs no window. Empty when the age cannot be told: no window,
@@ -334,9 +348,17 @@ function youngModulus(code: MassCode, birthMass: number): number | null {
 export function systemAges(address: bigint, code: MassCode, after: number, window?: AgeWindow | null): number[] {
   const band = MASS_BAND[code];
   if (!band || (code !== "d" && code !== "e") || !Number.isInteger(after) || after < 0) return [];
-  const v = systemRolls(address, after + 3);
+  // At least rolls 0-3: an old system's age reads roll 3 whatever `after` is (callers that only want the stage pass 0).
+  const v = systemRolls(address, Math.max(after + 3, 4));
   const path = agePathOf(v);
-  if (path === "young") return [v[after + 1]! % youngModulus(code, band[0] + (v[0]! % band[1]))!];
+  if (path === "young") {
+    const birthMass = band[0] + (v[0]! % band[1]);
+    const modulus = youngModulus(code, birthMass)!;
+    if (code === "e" && birthMass >= E_HEAVY_YOUNG_FROM) {
+      return [v[after + 1]! % 100 < E_NEWBORN_BELOW ? E_NEWBORN_MY : v[after + 2]! % modulus];
+    }
+    return [v[after + 1]! % modulus];
+  }
   if (!window) return [];
   // An old system's age is 1.4 times the base plus its roll, as an 11-bit fixed-point multiply.
   return window.bases.map((base) =>

@@ -27,6 +27,7 @@ import type { Vec3 } from "../shared/boxelOrder.js";
 import { heliumRichShare, type BoxelHelium } from "../shared/heliumRich.js";
 import { planetMixOf, predictedMixWeights, sharpenByBoxel, type KnownBodies } from "../shared/planetOdds.js";
 import { sharpenBioByBoxel } from "../shared/bioByAgePath.js";
+import { bioOddsByAge, planetOddsByAge } from "../shared/systemAgeClass.js";
 import type { MassCode } from "../shared/boxelAdvice.js";
 
 /** Body traits (shared/galaxyTraits.ts BODY_TRAITS) that are gas giants, as the planet odds count them. */
@@ -481,6 +482,23 @@ export function boxelTable(opts: {
           if (r.heliumRich) r.heliumRich.share = Math.round(r.heliumRich.ggShare * r.planetOdds.gasGiantShare * 100) / 100;
         }
     }
+    /*
+      How young each unflown system is, by its dice and the boxel's age window (shared/systemAgeClass.ts, owner
+      2026-12-02): very young d and e systems hold far fewer planets and less biology. Last, on top of the boxel's
+      sharpening, which reads the dice odds alone.
+    */
+    const ageCode = parseBoxel(`${b.prefix}0`)?.massCode as MassCode | undefined;
+    if (ageCode === "d" || ageCode === "e")
+      for (let i = firstRow; i < rows.length; i++) {
+        const r = rows[i]!;
+        const age = r.predictedStar?.ageClass;
+        if (!age) continue;
+        if (r.bioOdds) r.bioOdds = bioOddsByAge(r.bioOdds, ageCode, age);
+        if (r.planetOdds) {
+          r.planetOdds = planetOddsByAge(r.planetOdds, ageCode, age);
+          if (r.heliumRich) r.heliumRich.share = Math.round(r.heliumRich.ggShare * r.planetOdds.gasGiantShare * 100) / 100;
+        }
+      }
   }
   return {
     boxels: opts.boxels,

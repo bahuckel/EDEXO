@@ -12,6 +12,7 @@
  * systems, the body count is about 7 off either way), so they are shown as odds against the mass code's average, the
  * way the biology chance is.
  */
+import { ageClassLine, type SystemAgeClass } from "./systemAgeClass.js";
 import { PLANET_ODDS, type PlanetStatsRow } from "./planetOddsTable.js";
 import { PLANET_MIX } from "./planetMixTable.js";
 import { systemRolls } from "./stellarPlacement.js";
@@ -139,6 +140,8 @@ export interface PlanetOdds extends PlanetStats {
   boxel?: { systems: number; bodies: number; gasGiantShare: number };
   /** Planets or none (owner 2026-12-02), by the main star where known: what the cell shows. */
   mix?: PlanetMix;
+  /** Moved by how young the system is (shared/systemAgeClass.ts planetOddsByAge). */
+  age?: SystemAgeClass;
 }
 
 /**
@@ -231,6 +234,7 @@ export function planetOddsWords(o: PlanetOdds): { bodies: string; gasGiants: str
     likelier,
     title: [
       mixLine,
+      o.age ? ageClassLine(o.age) : "",
       `Nobody has scanned it. By its address (age path ${o.path}, ${rich}: ${o.richness + 1} of 10), systems with the same dice hold`,
       `${one(o.bodies)} bodies on average (${one(o.average.bodies)} for this mass code),`,
       `a gas giant in ${pct(o.gasGiantShare)} of them (${pct(o.average.gasGiantShare)}),`,
