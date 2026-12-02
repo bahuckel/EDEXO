@@ -7,6 +7,13 @@ have visited, and — for any body with a biological signal — narrows the code
 that can actually live there, with payout ranges, first-footfall tracking, a system map and a
 species encyclopedia.
 
+It also predicts the systems nobody has flown. A boxel's systems are placed and given their stars by
+dice rolled from each system's address, and EDEXO follows those rules: where an unflown system sits, what its
+arrival star is (and whether you can scoop it), how many bodies and gas giants it likely holds, its chance of
+biology, and a likely helium-rich gas giant — each marked ≈ with how often such predictions hold. The same
+predictions plan neutron routes through stars nobody has logged and list first-discovery Wolf-Rayets across the
+galaxy.
+
 Since 1.3.0 it also does colonisation: **Colonize** follows your construction sites from the journal and plans the
 hauling (where to buy, trip by trip), with a HUD section and a read-only phone view. The app was called
 EDEXO-Compare until 1.3.0; "Compare" is now its exobiology half.
@@ -124,6 +131,16 @@ along the way and check which EDSM does not know. Values there are the recorded 
 systems come from other commanders' records, so first footfall is most likely gone. Without WebGL the
 2D Classic map opens instead.
 
+**What a system nobody has flown holds.** The **Boxels** screen predicts every unflown system of a boxel
+from its address: its position (exact for 99.5–100 % once the boxel's kind is known, mass codes a to g), its
+arrival star (the class, right for 94–99.6 % of main-sequence stars, or what the star has become by the system's
+age; in f to h the odds of Wolf-Rayet, Herbig, black hole and the rest), a scoop dot (stars it marks scoopable
+were scoopable 99 % of the time on other commanders' scans), what systems with its dice hold (≈ 10 bodies, a gas
+giant in 38 %, from 7.36 million fully scanned systems of the EDDN year), sharpened by the boxel's systems you
+scanned, and a helium-rich gas giant where the boxel's gas giants read enough helium (EDAstro's data for 85,000
+boxels, or your own scans). Every system you visit is checked against what would have been predicted before you
+arrived: on the developer's journals, 94.2 % of 4,424 arrival stars.
+
 **Where it was wrong.** Every species you find that the app failed to offer is written to a local
 miss log, and that log is read, not just recorded: it is how most gates were corrected. On the developer's
 own 764 confirmed finds the panel now lists every one before a DSS.
@@ -149,8 +166,8 @@ off until you turn it on.
 - **Header**: the system you are in and its region, whether you honked, whether you are the first
   to visit, its star types, what your unsold exploration and exobiology data is worth (as Universal
   Cartographics pays it: the honk, +30 % for mapped bodies, the gas giant classes, an optional fleet
-  carrier sale at -25 % or -15 % on your own, and the Pranav Antal bonus), and whether every body is
-  FSS'd.
+  carrier sale at -25 % or -15 % on your own, and the Pranav Antal bonus; a system the game left out of a sale
+  can be marked sold), and whether every body is FSS'd.
 - **Route line**: jumps before you must refuel and the light years left on the plot, with fuel
   costed by your drive's own law (learned from your jumps) and a bar for how long the tank lasts.
   The route strip shows one refuel pump: yellow on the last system the tank reaches when it is
@@ -196,8 +213,13 @@ game) or as pop-ups if Tab view is off.
   plotted routes, Spansh and the systems you flew; for a system nobody has flown, the place its address
   predicts, marked ≈); the star an unrecorded system's address predicts (≈ F, or what it has become by the
   system's age: ≈ white dwarf, ≈ small star; mass code a: ≈ not scoopable, where the address rules out an M
-  dwarf), checked against the stars you scanned; for a system nobody has scanned, what systems with its dice hold
-  (≈ 10 bodies, a gas giant in 38 %, measured on 7.36 million fully scanned systems of the EDDN year); optional
+  dwarf; mass codes f to h: the odds of each type, Wolf-Rayet with its subtype, Herbig Ae/Be, black hole, O and B,
+  carbon giants), with a **scoop dot** after it (green scoopable, purple not, rings for likely), checked against
+  the stars you scanned; for a system nobody has scanned, what systems with its dice hold (≈ 10 bodies, a gas giant
+  in 38 %, measured on 7.36 million fully scanned systems of the EDDN year) and its chance of biology, both leaning
+  toward what the boxel's systems you scanned hold; **He-rich N %** where the boxel's gas giants read enough helium
+  (from your scans or EDAstro's 85,000 boxels); a **Star type** filter that finds predicted stars too, and **Nobody
+  logged** for first discoveries; a Distance column from where you are; optional
   **Dice columns**: each system's arrival-star birth mass and how its age is made (window, young, old); a Flying strip with the next system, the order and the run, which copies the
   next system after every jump (F6 copy, F7 start or stop, F8 / F9 previous and next); what each mass code
   holds across the galaxy; golden boxels where a genus is many times more common; To fly / Done / Flown
@@ -217,7 +239,9 @@ game) or as pop-ups if Tab view is off.
   distance and service; carriers can refresh themselves every 12 hours and stations every 24 (or 6, 48, off). The
   **Stations** tab finds the nearest station with the services you pick (refuel, repair, Universal Cartographics,
   Vista Genomics, Interstellar Factors, material traders, technology brokers and more), by pad size and distance
-  from arrival. **Find Tritium** asks Spansh for the nearest rings with Tritium hotspots and the stations and
+  from arrival — near you, or **along your route** (the one plotted in the game or the neutron route being flown,
+  within a corridor of 10 to 500 ly, with each station's distance along the route, off it, and the detour).
+  **Find Tritium** asks Spansh for the nearest rings with Tritium hotspots and the stations and
   carriers that sold it in the last 30 days.
 - **Browser** (desktop app only; "+" → Browser): a private browser in a tab. Nothing a site stores
   outlives the app unless you mark the site **Remember**; ads, trackers, cookie notices and YouTube
@@ -232,7 +256,8 @@ game) or as pop-ups if Tab view is off.
 
 - All 5.4 million systems with recorded biology in 3D, by region, sector and neighbourhood, with your
   own route on top; game-style controls (W A S D, Q E, R F) or a mouse; it runs on a phone.
-- **Find** (species, systems and station names) and filters by species, genus, star or planet type;
+- **Find** (species, systems and station names; a procedural name nobody has logged is placed from its address,
+  marked "≈ from its name") and filters by species, genus, star or planet type;
   layers for points of interest, Notable Stellar Phenomena, carriers, bookmarks, green gas giants, the
   18 helium gas giants on record, 385 **Guardian** and 417 **Thargoid** site systems (what each site gives) and
   800,709 **stations** (names on hover, pads by type); your own
@@ -256,7 +281,11 @@ game) or as pop-ups if Tab view is off.
 - **Neutron** tab: a route through two or more stops by supercharged jumps from neutron star to
   neutron star, with refuel stops at a scoopable star near one, the order optimised if you want, and
   FSD wear per hop learned for each ship. The supercharge is read from your ship's drive: ×6 with the Mk II
-  SCO drive (the Caspian Explorer's, which other ships with a size 8 slot can fit), ×4 with any other. **Fly this route** puts the next stop on the clipboard after
+  SCO drive (the Caspian Explorer's, which other ships with a size 8 slot can fit), ×4 with any other. **Predicted
+  neutron stars** (a switch): neutron stars nobody has logged, from the systems' addresses, each marked with how
+  sure ("≈ neutron 72 %"), checked when you target one and dropped from the route when the game shows otherwise
+  (or when you mark it ✗). No route asks for a jump out of reach: checked before it is shown, and planned again
+  when the ship's range falls under the plan's. **Fly this route** puts the next stop on the clipboard after
   each jump and plots again from your ship if you leave the route; **Stop** clears it everywhere. The route
   you fly has one banner in both route tabs, its stops ahead listed, progress as "jump 37 of 112 ·
   destination 1 of 2".
@@ -275,7 +304,10 @@ game) or as pop-ups if Tab view is off.
   card lists the system names nobody has recorded, ready to copy; a plan puts up to 20 boxels in
   flying order; a species lights only the boxels its position rule allows. **Whole galaxy** hunts every g
   and h boxel of the named sectors for a star or body, nearest first, checks the nearest 20 on Spansh (EDSM
-  when Spansh is down) and puts the best one on the HUD.
+  when Spansh is down) and puts the best one on the HUD. A star hunt weighs each boxel's height (from 1,024 ly
+  off the plane the heavy stars are dead: mass code d neutron stars 7 % in the disc, 42 % out there). Looking for
+  a Wolf-Rayet lists the nearest sectors with **predicted first-discovery Wolf-Rayets** (35,000 at 50 % and more,
+  about six in ten of them real), with the likeliest names to copy.
 - The galaxy index, the stations and the neutron stars are one download from inside the map; its
   update button says how many systems it adds.
 
@@ -484,6 +516,10 @@ the LAN, so every non-loopback client must present an **access key**:
 
 Pass `--local` (or `--host 127.0.0.1`) to bind to this PC only, and no key is used at all.
 
+If Windows has reserved 7111 (Hyper-V, WSL and Docker take blocks of ports when Windows starts), the app moves
+to the first free one of 17111, 27111, 37111 and 47111 and remembers it, so a phone's links stay put. A port given
+with `--port` is never moved from, and 7111 held by another copy of the app is reported, not moved from.
+
 ## Development
 
 ```
@@ -558,9 +594,11 @@ Built on these communities' work, none of them affiliated with this project:
 - **[EDDN](https://github.com/EDCD/EDDN)** (Elite Dangerous Data Network) — other commanders' live
   scans, the test set every prediction is checked against.
 - **[EDGalaxyData](https://edgalaxydata.space/EDDN/)** by CMDR Bravada Cadelanne — EDDN's messages
-  kept day by day since 2017, for checking against past finds.
-- **[EDAstro](https://edastro.com)** — the codex sightings behind the galaxy map's index and the region
-  tables, the nebula and Guardian-site coordinates, carriers, points of interest and galactic records.
+  kept day by day since 2017: the sightings the species profiles are built on, the honk counts behind the planet
+  odds, and the test sets every prediction is checked against.
+- **[EDAstro](https://edastro.com)** by CMDR Orvidius — the codex sightings behind the galaxy map's index and the
+  region tables, the nebula and Guardian-site coordinates, carriers, points of interest and galactic records, the
+  gas giants' helium behind the helium-rich mark, and the sector lists behind the Wolf-Rayet list.
 - **[ED-Procgen_ID64-XYZ](https://github.com/Intergalactic-Astronomical-Union/ED-Procgen_ID64-XYZ)** — the
   rules behind the predicted system positions of a boxel (the hash and the dice a system's place is rolled with),
   used as the reference; no source of it is in EDEXO. Its authors' **[publications](https://github.com/Intergalactic-Astronomical-Union/publications)**
