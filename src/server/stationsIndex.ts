@@ -33,6 +33,7 @@ import { getProjectRoot, resolveUserSettingsJsonPath } from "./paths.js";
 import { GALAXY_INDEX_BASE_URL } from "./galaxyIndexFiles.js";
 import { stallGuard } from "./stallGuard.js";
 import { errorText } from "./errorText.js";
+import { nearRoute, type Corridor, type NearRoute } from "./routeCorridor.js";
 
 const MAGIC = "EDEXOSTA";
 const SYS = 22;
@@ -91,6 +92,25 @@ export interface StationRow {
   distanceLy: number;
   /** Its system's point on the map's Stations layer ({@link StationsIndex.pointOf}). */
   sys: number;
+}
+
+/** Which stations a search wants (see {@link StationsIndex.nearest}). */
+export interface StationFilter {
+  services?: readonly string[];
+  mode?: "all" | "any";
+  minPad?: "S" | "M" | "L" | "";
+  maxDistanceLs?: number | null;
+  settlements?: boolean;
+  construction?: boolean;
+}
+
+/** A station along a route ({@link StationsIndex.alongRoute}): where it lies against the route (routeCorridor.ts). */
+export interface StationAlongRow extends StationRow {
+  alongLy: number;
+  offRouteLy: number;
+  detourLy: number;
+  /** The route's system nearest it. */
+  near: string;
 }
 
 export class StationsIndex {
@@ -220,28 +240,9 @@ export class StationsIndex {
    * The nearest stations to a point that have the services asked for (all of them, or any), a pad at least this
    * big, at most this far from the arrival star; settlements and colonisation construction sites only if asked.
    */
-  nearest(q: {
-    from: { x: number; y: number; z: number };
-    services?: readonly string[];
-    mode?: "all" | "any";
-    minPad?: "S" | "M" | "L" | "";
-    maxDistanceLs?: number | null;
-    settlements?: boolean;
-    construction?: boolean;
-    limit?: number;
-  }): StationRow[] {
-    const want = this.maskOf(q.services ?? []);
-    const any = q.mode === "any";
-    // A landing pad at least (owner, 2026-10-13: installations, with none, are of no interest).
-    const minPad = q.minPad === "L" ? 3 : q.minPad === "M" ? 2 : 1;
-    const maxLs = q.maxDistanceLs != null && q.maxDistanceLs > 0 ? q.maxDistanceLs : Infinity;
+  nearest(q: StationFilter & { from: { x: number; y: number; z: number }; limit?: number }): StationRow[] {
+    const ok = this.matcher(q);
     const limit = Math.max(1, Math.min(200, Math.floor(q.limit ?? 30) || 30));
-    const settlementTypes = new Set(
-      ["Settlement", "Surface Settlement"].map((t) => this.meta.types.indexOf(t)),
-    );
-    const constructionTypes = new Set(
-      ["Planetary Construction Depot", "Space Construction Depot"].map((t) => this.meta.types.indexOf(t)),
-    );
     const best: { i: number; sys: number; d: number }[] = [];
     let worst = Infinity;
     for (let s = 0; s < this.systemCount; s++) {
@@ -254,14 +255,7 @@ export class StationsIndex {
       const first = this.buf.readUInt32LE(so + 16);
       const count = this.buf.readUInt16LE(so + 20);
       for (let i = first; i < first + count; i++) {
-        const o = this.stAt + i * ST;
-        const mask = this.buf.readUInt32LE(o + 4);
-        if (want && (any ? (mask & want) === 0 : (mask & want) >>> 0 !== want)) continue;
-        if (this.padAt(i) < minPad) continue;
-        const t = this.buf[o + 8]!;
-        if (!q.settlements && settlementTypes.has(t)) continue;
-        if (!q.construction && (constructionTypes.has(t) || this.isColonyShip(i))) continue;
-        if (this.buf.readFloatLE(o + 10) > maxLs) continue;
+        if (!ok(i)) continue;
         best.push({ i, sys: s, d });
         if (best.length > limit) {
           best.sort((a, b) => a.d - b.d);
@@ -272,6 +266,103 @@ export class StationsIndex {
     }
     best.sort((a, b) => a.d - b.d);
     return best.slice(0, limit).map((b) => this.row(b.i, b.sys, b.d));
+  }
+
+  /**
+   * Whether a station passes the filter: the services asked for (all of them, or any), a pad at least this big, at
+   * most this far from the arrival star; settlements and colonisation construction sites only if asked.
+   */
+  private matcher(q: StationFilter): (i: number) => boolean {
+    const want = this.maskOf(q.services ?? []);
+    const any = q.mode === "any";
+    // A landing pad at least (owner, 2026-10-13: installations, with none, are of no interest).
+    const minPad = q.minPad === "L" ? 3 : q.minPad === "M" ? 2 : 1;
+    const maxLs = q.maxDistanceLs != null && q.maxDistanceLs > 0 ? q.maxDistanceLs : Infinity;
+    const settlementTypes = new Set(["Settlement", "Surface Settlement"].map((t) => this.meta.types.indexOf(t)));
+    const constructionTypes = new Set(
+      ["Planetary Construction Depot", "Space Construction Depot"].map((t) => this.meta.types.indexOf(t)),
+    );
+    return (i) => {
+      const o = this.stAt + i * ST;
+      const mask = this.buf.readUInt32LE(o + 4);
+      if (want && (any ? (mask & want) === 0 : (mask & want) >>> 0 !== want)) return false;
+      if (this.padAt(i) < minPad) return false;
+      const t = this.buf[o + 8]!;
+      if (!q.settlements && settlementTypes.has(t)) return false;
+      if (!q.construction && (constructionTypes.has(t) || this.isColonyShip(i))) return false;
+      return this.buf.readFloatLE(o + 10) <= maxLs;
+    };
+  }
+
+  /**
+   * The stations along a route (GitHub issue #2, 2026-12-02): every station passing the filter whose system lies
+   * within the corridor, in the order the route reaches them (then the nearer to the line first); `distanceLy` from
+   * `from` (the ship), else from the route's first system. `total`: how many passed. More than `limit` (a route
+   * through the bubble has thousands): `spread`, the route cut into `limit` equal stretches and the least detour of
+   * each kept (then the nearer the arrival star), so the whole route is shown, not its first few light years.
+   */
+  alongRoute(
+    q: StationFilter & { corridor: Corridor; from?: { x: number; y: number; z: number } | null; limit?: number },
+  ): { rows: StationAlongRow[]; total: number; spread: boolean } {
+    const ok = this.matcher(q);
+    const limit = Math.max(1, Math.min(200, Math.floor(q.limit ?? 100) || 100));
+    const from = q.from ?? q.corridor.points[0]!;
+    type Hit = { i: number; sys: number; near: NearRoute };
+    const hits: Hit[] = [];
+    for (let s = 0; s < this.systemCount; s++) {
+      const so = this.sysAt + s * SYS;
+      const p = { x: this.buf.readFloatLE(so), y: this.buf.readFloatLE(so + 4), z: this.buf.readFloatLE(so + 8) };
+      const first = this.buf.readUInt32LE(so + 16);
+      const count = this.buf.readUInt16LE(so + 20);
+      let near: NearRoute | null | undefined;
+      for (let i = first; i < first + count; i++) {
+        if (!ok(i)) continue;
+        // The route's sums only for a system with a station worth listing, once.
+        if (near === undefined) near = nearRoute(q.corridor, p);
+        if (!near) break;
+        hits.push({ i, sys: s, near });
+      }
+    }
+    let pick = hits;
+    const spread = hits.length > limit;
+    if (spread) {
+      // Each stretch's own list, shortest detour first; then a round: every stretch's best, then every one's second …
+      const ls = (h: Hit) => this.buf.readFloatLE(this.stAt + h.i * ST + 10);
+      const per = new Map<number, Hit[]>();
+      const len = q.corridor.lengthLy || 1;
+      for (const h of hits) {
+        const k = Math.min(limit - 1, Math.floor((h.near.alongLy / len) * limit));
+        const g = per.get(k);
+        if (g) g.push(h);
+        else per.set(k, [h]);
+      }
+      const groups = [...per.values()].map((g) => g.sort((a, b) => a.near.detourLy - b.near.detourLy || ls(a) - ls(b)));
+      pick = [];
+      for (let r = 0; pick.length < limit; r++) {
+        let any = false;
+        for (const g of groups) {
+          if (r >= g.length) continue;
+          any = true;
+          pick.push(g[r]!);
+          if (pick.length >= limit) break;
+        }
+        if (!any) break;
+      }
+    }
+    pick.sort((a, b) => a.near.alongLy - b.near.alongLy || a.near.offLy - b.near.offLy);
+    const r1 = (n: number) => Math.round(n * 10) / 10;
+    const rows = pick.slice(0, limit).map((h) => {
+      const row = this.row(h.i, h.sys, 0);
+      return {
+        ...row,
+        distanceLy: r1(Math.hypot(row.x - from.x, row.y - from.y, row.z - from.z)),
+        alongLy: r1(h.near.alongLy),
+        offRouteLy: r1(h.near.offLy),
+        detourLy: r1(h.near.detourLy),
+        near: h.near.near,
+      };
+    });
+    return { rows, total: hits.length, spread };
   }
 
   /**

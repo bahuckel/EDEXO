@@ -21,12 +21,34 @@ import {
   loadStationsIndex,
   probeStationsRelease,
   stationsStatus,
+  type StationFilter,
+  type StationsIndex,
 } from "../stationsIndex.js";
+import { corridorOf, routeAhead, type RoutePoint } from "../routeCorridor.js";
 import { touchGalaxyMemory } from "../galaxyMemory.js";
 import { readAutoRefreshSettings, writeAutoRefreshSettings } from "../dataAutoRefresh.js";
 import { findTritium } from "../tritiumSearch.js";
 import { listOldCopies, removeOldCopies } from "../oldCopies.js";
 import { errorText, fail } from "../errorText.js";
+
+/** The station filter of a search's query: `services` (a|b), `mode`, `pad`, `maxLs`, `settlements`, `construction`. */
+export function filterFromQuery(q: Record<string, unknown>): StationFilter {
+  const services = String(q.services ?? "")
+    .split("|")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 32);
+  const pad = String(q.pad ?? "").toUpperCase();
+  const maxLs = Number(q.maxLs);
+  return {
+    services,
+    mode: q.mode === "any" ? "any" : "all",
+    minPad: pad === "L" || pad === "M" || pad === "S" ? pad : "",
+    maxDistanceLs: Number.isFinite(maxLs) && maxLs > 0 ? maxLs : null,
+    settlements: q.settlements === "1",
+    construction: q.construction === "1",
+  };
+}
 
 /** `?x&y&z` when all three are numbers (a point picked on the galaxy map), else null. */
 function pointFromQuery(q: Record<string, unknown>): { x: number; y: number; z: number } | null {
@@ -116,28 +138,74 @@ export function registerCarriersPoiRoutes(
       return void res
         .status(400)
         .json({ error: "No position: give x, y, z, or fly a jump so the journals have one." });
-    const services = String(q.services ?? "")
-      .split("|")
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .slice(0, 32);
-    const pad = String(q.pad ?? "").toUpperCase();
-    const maxLs = Number(q.maxLs);
     res.json({
       from,
-      stations: markOwn(
-        index.nearest({
-          from,
-          services,
-          mode: q.mode === "any" ? "any" : "all",
-          minPad: pad === "L" || pad === "M" || pad === "S" ? pad : "",
-          maxDistanceLs: Number.isFinite(maxLs) && maxLs > 0 ? maxLs : null,
-          settlements: q.settlements === "1",
-          construction: q.construction === "1",
-          limit: Number(q.limit) || 30,
-        }),
-      ),
+      stations: markOwn(index.nearest({ ...filterFromQuery(q), from, limit: Number(q.limit) || 30 })),
       services: index.meta.services,
+      dump: index.meta.dump ?? null,
+    });
+  });
+
+  /*
+    The stations along a route (GitHub issue #2, 2026-12-02): `?route=game` the route plotted in the game
+    (NavRoute.json), `?route=neutron` the neutron route being flown; from where the ship is on it, within `corridor` ly
+    of its line (1-500, default 50), with the same filters as the nearest.
+  */
+  // No route to search along is a state, not a failure (the tab shows the words): answered 200 with `code`.
+  const noRoute = (code: "no-route" | "route-end", error: string) => ({ code, error, stations: [], total: 0 });
+  let alongCache: { index: StationsIndex; key: string; found: ReturnType<StationsIndex["alongRoute"]> } | null = null;
+  app.get("/api/stations/along", (req, res) => {
+    touchGalaxyMemory();
+    let index;
+    try {
+      index = loadStationsIndex();
+    } catch (e) {
+      return void res.status(500).json({ error: errorText(e) });
+    }
+    if (!index) return void res.status(404).json({ error: "No station data yet: download it first." });
+    const q = req.query;
+    const source = q.route === "neutron" ? "neutron" : "game";
+    let points: RoutePoint[];
+    if (source === "neutron") {
+      const live = opts.neutronLive;
+      const hops = live?.active() ? live.hops() : null;
+      if (!live || !hops?.length)
+        return void res.json(noRoute("no-route", "No neutron route is being flown: plan one in the Neutron drawer and start it."));
+      const at = live.position(opts.shipHere?.() ?? { name: null, pos: null })?.at ?? 0;
+      points = hops.slice(Math.max(0, at)).map((h) => ({ name: h.name, x: h.x, y: h.y, z: h.z }));
+    } else {
+      const r = opts.getSessionRoute?.();
+      if (!r?.navRoute.length)
+        return void res.json(noRoute("no-route", "No route is plotted in the game: plot one in the galaxy map."));
+      points = routeAhead(r.navRoute, r.system).map((w) => ({ name: w.name, x: w.x, y: w.y, z: w.z }));
+    }
+    const corridorAsked = Number(q.corridor);
+    const width = Number.isFinite(corridorAsked) && corridorAsked > 0 ? Math.min(500, Math.max(1, corridorAsked)) : 50;
+    const corridor = corridorOf(points, width);
+    if (!corridor) return void res.json(noRoute("route-end", "You are at the route's end."));
+    /*
+      The answer for the same route, ship's system and query kept (one of them): the tab asks again on every change to
+      the session's route, which a scan moves too, and a long route takes a fifth of a second.
+    */
+    const from = opts.getCommanderPosition?.() ?? null;
+    const key = `${req.originalUrl}|${points.map((p) => p.name).join("|")}|${from ? [from.x, from.y, from.z].join(",") : ""}`;
+    let found = alongCache && alongCache.index === index && alongCache.key === key ? alongCache.found : null;
+    if (!found) {
+      found = index.alongRoute({ ...filterFromQuery(q), corridor, from, limit: Number(q.limit) || 100 });
+      alongCache = { index, key, found };
+    }
+    res.json({
+      route: {
+        source,
+        from: points[0]!.name,
+        to: points[points.length - 1]!.name,
+        systems: points.length,
+        lengthLy: Math.round(corridor.lengthLy),
+      },
+      corridorLy: width,
+      total: found.total,
+      spread: found.spread,
+      stations: markOwn(found.rows),
       dump: index.meta.dump ?? null,
     });
   });

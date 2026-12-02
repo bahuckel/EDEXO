@@ -13,6 +13,7 @@ import { fmtLyAway } from "@shared/format";
 import { jsonOrNull } from "./http";
 import { pickRow } from "./ui/pickRow";
 import { EmptyState } from "./ui/EmptyState";
+import { onServerChange } from "./serverChanges";
 
 interface StationRow {
   name: string;
@@ -30,6 +31,20 @@ interface StationRow {
   sys?: number;
   /** In a system the commander claimed: his own. */
   own?: boolean;
+  /** Along a route (`/api/stations/along`): ly along it from the ship, ly off its line, ly it adds, the route's system nearest. */
+  alongLy?: number;
+  offRouteLy?: number;
+  detourLy?: number;
+  near?: string;
+}
+
+/** The route searched along, as the server read it. */
+interface AlongRoute {
+  source: "game" | "neutron";
+  from: string;
+  to: string;
+  systems: number;
+  lengthLy: number;
 }
 
 /** Fired when new station data is in place (StationsPanel), for the galaxy map's layer and lists. */
@@ -68,6 +83,12 @@ const PADS: { key: string; label: string }[] = [
   { key: "L", label: "L pad" },
 ];
 const MAX_LS = [0, 1000, 5000, 20000];
+/** The corridor round a route, ly (GitHub issue #2: "within a user-defined corridor of light years"). */
+const CORRIDORS = [10, 25, 50, 100, 250, 500];
+const ROUTES: { key: "game" | "neutron"; label: string; title: string }[] = [
+  { key: "game", label: "Game route", title: "The route plotted in the game's galaxy map, from where you are on it" },
+  { key: "neutron", label: "Neutron route", title: "The neutron route being flown (Neutron drawer), from the stop you reached" },
+];
 const mb = (b: number | null) => (b == null ? "" : `${Math.round(b / 1e6)} MB`);
 const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n));
 
@@ -98,6 +119,19 @@ export function StationsPanel({
   const [maxLs, setMaxLs] = usePersistedState<number>("stations.maxLs", 0, isNum);
   const [settlements, setSettlements] = usePersistedState("stations.settlements", false, isBool);
   const [construction, setConstruction] = usePersistedState("stations.construction", false, isBool);
+  // Near a point, or along a route (GitHub issue #2, 2026-12-02).
+  const [where, setWhere] = usePersistedState<string>("stations.where", "near", isStr);
+  const [routeSrc, setRouteSrc] = usePersistedState<string>("stations.route", "game", isStr);
+  const [corridor, setCorridor] = usePersistedState<number>("stations.corridor", 50, isNum);
+  const along = where === "route";
+  const [alongRoute, setAlongRoute] = useState<{
+    route: AlongRoute;
+    total: number;
+    corridorLy: number;
+    spread: boolean;
+  } | null>(null);
+  /** Why there is nothing along a route: none plotted, or the ship at its end. */
+  const [routeNote, setRouteNote] = useState<string | null>(null);
   const seq = useRef(0);
   /*
     By name (owner, 2026-10-13: "search a station by name"): the station's name, or its name and system together;
@@ -162,16 +196,43 @@ export function StationsPanel({
     if (maxLs) p.set("maxLs", String(maxLs));
     if (settlements) p.set("settlements", "1");
     if (construction) p.set("construction", "1");
-    p.set("limit", "50");
-    if (fromKey) fromKey.split(",").forEach((v, i) => p.set("xyz"[i]!, v));
+    if (along) {
+      p.set("route", routeSrc === "neutron" ? "neutron" : "game");
+      p.set("corridor", String(corridor));
+      p.set("limit", "100");
+    } else {
+      p.set("limit", "50");
+      if (fromKey) fromKey.split(",").forEach((v, i) => p.set("xyz"[i]!, v));
+    }
     const n = (seq.current += 1);
     setQuerying(true);
     try {
-      const r = await fetch(`/api/stations/nearest?${p.toString()}`);
-      const j = (await r.json()) as { stations?: StationRow[]; error?: string };
+      const r = await fetch(`/api/stations/${along ? "along" : "nearest"}?${p.toString()}`);
+      const j = (await r.json()) as {
+        stations?: StationRow[];
+        error?: string;
+        code?: string;
+        route?: AlongRoute;
+        total?: number;
+        corridorLy?: number;
+        spread?: boolean;
+      };
       if (n !== seq.current) return;
+      if (along && (j.code === "no-route" || j.code === "route-end")) {
+        setRows([]);
+        setAlongRoute(null);
+        setRouteNote(j.error ?? "No route.");
+        setError(null);
+        return;
+      }
       if (!r.ok) throw new Error(j.error ?? `Search failed (${r.status})`);
       setRows(j.stations ?? []);
+      setAlongRoute(
+        along && j.route
+          ? { route: j.route, total: j.total ?? 0, corridorLy: j.corridorLy ?? corridor, spread: !!j.spread }
+          : null,
+      );
+      setRouteNote(null);
       setError(null);
     } catch (e) {
       if (n !== seq.current) return;
@@ -179,10 +240,15 @@ export function StationsPanel({
     } finally {
       if (n === seq.current) setQuerying(false);
     }
-  }, [status?.present, services, mode, pad, maxLs, settlements, construction, fromKey]);
+  }, [status?.present, services, mode, pad, maxLs, settlements, construction, fromKey, along, routeSrc, corridor]);
   useEffect(() => {
     void search();
   }, [search]);
+  // Along a route: searched again when the route or the ship's place on it changes.
+  useEffect(() => {
+    if (!along || !status?.present) return;
+    return onServerChange(routeSrc === "neutron" ? "neutron-live" : "galaxy-route", () => void search());
+  }, [along, routeSrc, status?.present, search]);
 
   const download = async () => {
     setError(null);
@@ -199,6 +265,9 @@ export function StationsPanel({
   const dl = status?.downloading;
   const rel = status?.release;
   const newer = status?.present && rel && status.stations != null && rel.stations !== status.stations;
+  // The table shows the route's columns while it lists stations along a route (not a name search).
+  const alongRows = along && !named;
+  const fmtLy = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: n < 100 ? 1 : 0 })} ly`;
 
   return (
     <>
@@ -241,6 +310,49 @@ export function StationsPanel({
           />
           {/* Grouped (owner, 2026-10-13: "services, pad size, other"), and set aside while a name is searched. */}
           <div className={`stations-filters${named ? " is-idle" : ""}`}>
+            <div className="stations-filters__group" data-testid="stations-where">
+              <span className="stations-filters__label">Where</span>
+              <button
+                type="button"
+                className={`fdb-chip${!along ? " fdb-chip--on" : ""}`}
+                onClick={() => setWhere("near")}
+                aria-pressed={!along}
+              >
+                {from ? "Near there" : "Near you"}
+              </button>
+              {ROUTES.map((r) => (
+                <button
+                  key={r.key}
+                  type="button"
+                  className={`fdb-chip${along && routeSrc === r.key ? " fdb-chip--on" : ""}`}
+                  onClick={() => {
+                    setWhere("route");
+                    setRouteSrc(r.key);
+                  }}
+                  aria-pressed={along && routeSrc === r.key}
+                  title={r.title}
+                >
+                  Along the {r.label.toLowerCase()}
+                </button>
+              ))}
+            </div>
+            {along ? (
+              <div className="stations-filters__group">
+                <span className="stations-filters__label">Off the route</span>
+                {CORRIDORS.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    className={`fdb-chip${corridor === n ? " fdb-chip--on" : ""}`}
+                    onClick={() => setCorridor(n)}
+                    aria-pressed={corridor === n}
+                    title={`Stations whose system is at most ${n} ly from the route's line`}
+                  >
+                    ≤ {n} ly
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="stations-filters__group">
               <span className="stations-filters__label">Services</span>
               {SERVICE_CHIPS.map((s) => (
@@ -321,7 +433,17 @@ export function StationsPanel({
           {!named && rows == null && querying ? (
             <LoadingNote className="fdb-empty" label="Searching the stations…" />
           ) : null}
-          {!named && rows && rows.length === 0 ? (
+          {!named && along && routeNote ? <EmptyState>{routeNote}</EmptyState> : null}
+          {!named && along && alongRoute ? (
+            <EmptyState>
+              {`Along the ${alongRoute.route.source === "neutron" ? "neutron route" : "game route"} from ${alongRoute.route.from} to ${alongRoute.route.to} (${alongRoute.route.lengthLy.toLocaleString("en-US")} ly): ${alongRoute.total.toLocaleString("en-US")} station${alongRoute.total === 1 ? "" : "s"} within ${alongRoute.corridorLy} ly of it${
+                alongRoute.spread
+                  ? `. Too many to list: the ${rows?.length ?? 0} shown are the shortest detour in each stretch of the route — narrow the corridor or add a filter to see them all`
+                  : ""
+              }.`}
+            </EmptyState>
+          ) : null}
+          {!named && !along && rows && rows.length === 0 ? (
             <EmptyState>No station near {from ? "there" : "you"} has all of that.</EmptyState>
           ) : null}
           {(named ?? rows)?.length ? (
@@ -334,7 +456,15 @@ export function StationsPanel({
                   <tr>
                     <th>Station</th>
                     <th>System</th>
-                    <th>Distance</th>
+                    {alongRows ? (
+                      <>
+                        <th title="Light years along the route from you">Along</th>
+                        <th title="Light years from the route's line">Off route</th>
+                        {compact ? null : <th title="Light years the route grows by going through it">Detour</th>}
+                      </>
+                    ) : (
+                      <th>Distance</th>
+                    )}
                     <th>Pad</th>
                     {compact ? null : (
                       <>
@@ -361,7 +491,15 @@ export function StationsPanel({
                       <td>
                         {r.system} <CopySystemButton system={r.system} />
                       </td>
-                      <td>{fmtLyAway(r.distanceLy)}</td>
+                      {alongRows ? (
+                        <>
+                          <td>{fmtLy(r.alongLy ?? 0)}</td>
+                          <td title={r.near ? `Nearest route system: ${r.near}` : undefined}>{fmtLy(r.offRouteLy ?? 0)}</td>
+                          {compact ? null : <td>+{fmtLy(r.detourLy ?? 0)}</td>}
+                        </>
+                      ) : (
+                        <td>{fmtLyAway(r.distanceLy)}</td>
+                      )}
                       <td>{r.pad || "—"}</td>
                       {compact ? null : (
                         <>
