@@ -340,6 +340,32 @@ const E_NEWBORN_BELOW = 10;
 const E_NEWBORN_MY = 1;
 
 /**
+ * A young star born under this (1/256 solar masses; its young modulus is over about 13,200 My) does not take its age
+ * from the young roll (docs/research-edastro-01122026.md, "the replaced star's age"; young_light.ts): mass code d
+ * stars born 228-235 match {@link systemAges}' young rule 0 % of the time against 86-87 % from 240 up (24,735 systems
+ * of the EDDN year), and so do replaced small stars under it (0 of 23,290). Their ages are mostly 100-1,200 My, by a
+ * rule not found. {@link systemAges} still gives them the young rule's age (their stage is "main" either way).
+ */
+export const YOUNG_RULE_FROM_MASS = 238;
+
+/**
+ * The age (My, before the journal's "+ v % 256") of a young-path mass code d system whose arrival star is replaced by
+ * a small one (the boxel replaces its stars; {@link replacementWitness}): the small star's own young age, the roll
+ * after its mass roll % the small star's young modulus. Measured on the EDDN year's replaced arrival stars
+ * (replaced_young2.py): 97.7-99.3 % exact per mass bin for small stars of {@link YOUNG_RULE_FROM_MASS} and up; under
+ * it the rule is not known: null. A replaced star of path A or old takes the system's own age from its window
+ * (31,000 of 31,000), so only the young path differs. Null for another mass code or path.
+ */
+export function replacedYoungAge(address: bigint, code: MassCode, after: number): number | null {
+  if (code !== "d" || !Number.isInteger(after) || after < 0) return null;
+  const v = systemRolls(address, Math.max(after + 3, 4));
+  if (agePathOf(v) !== "young") return null;
+  const small = SMALL_STAR_MASS[0] + (v[after + 1]! % SMALL_STAR_MASS[1]);
+  if (small < YOUNG_RULE_FROM_MASS) return null;
+  return v[after + 2]! % youngModulus("d", small)!;
+}
+
+/**
  * The age of the system at `address`, My, for each base its boxel's window may have (`window`, from
  * {@link boxelAgeWindowFrom}): one age per base. A young system of mass code d or e has its age on its own dice
  * (`after`: where they stand once it is placed) and needs no window. Empty when the age cannot be told: no window,

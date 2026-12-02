@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxelAgeWindows, systemAges } from "../src/shared/stellarClass.js";
+import { boxelAgeWindows, replacedYoungAge, systemAges, YOUNG_RULE_FROM_MASS } from "../src/shared/stellarClass.js";
 import { systemRolls } from "../src/shared/stellarPlacement.js";
 import { planetOddsOf, planetMixOf } from "../src/shared/planetOdds.js";
 import { bioOddsOf } from "../src/shared/bioByAgePath.js";
@@ -52,7 +52,41 @@ describe("systemAges: heavy mass code e young stars read one roll more", () => {
   });
 });
 
+const birthMassD = (a: bigint) => 230 + (systemRolls(a, 1)[0]! % 230);
+const smallMass = (a: bigint, after: number) => 25 + (systemRolls(a, after + 2)[after + 1]! % 256);
+const youngModulusNear = (m: number) => {
+  const floor = Math.floor(11000 * (m / 256) ** -2.5);
+  return [floor - 2, floor - 1, floor, floor + 1, floor + 2];
+};
+
+describe("replacedYoungAge: a replaced young d system's age is the small star's", () => {
+  it("is the roll after the small star's mass roll % its young modulus, from 238/256 up", () => {
+    const a = find(3, (x) => path(x) === "young" && smallMass(x, 12) >= YOUNG_RULE_FROM_MASS);
+    const age = replacedYoungAge(a, "d", 12)!;
+    const roll = systemRolls(a, 15)[14]!;
+    expect(youngModulusNear(smallMass(a, 12)).some((m) => roll % m === age)).toBe(true);
+    expect(age).not.toBe(systemAges(a, "d", 12)[0]);
+  });
+  it("is not told for a lighter small star, another path or mass code e", () => {
+    expect(replacedYoungAge(find(3, (x) => path(x) === "young" && smallMass(x, 12) < YOUNG_RULE_FROM_MASS), "d", 12)).toBeNull();
+    expect(replacedYoungAge(find(3, (x) => path(x) === "a"), "d", 12)).toBeNull();
+    expect(replacedYoungAge(find(4, (x) => path(x) === "young"), "e", 12)).toBeNull();
+  });
+});
+
 describe("systemAgeClass", () => {
+  it("classes a replaced young d system by the small star's age, and calls a lighter one older", () => {
+    const a = find(3, (x) => path(x) === "young" && birthMassD(x) >= 240 && smallMass(x, 12) >= YOUNG_RULE_FROM_MASS);
+    const age = replacedYoungAge(a, "d", 12)!;
+    expect(systemAgeClass(a, "d", 12, null, null, true)).toEqual({ cls: age < VERY_YOUNG_BELOW_MY ? "veryYoung" : "older", age, replaced: true });
+    expect(systemAgeClass(a, "d", 12, null, null)!.age).toBe(systemAges(a, "d", 12)[0]);
+    const b = find(3, (x) => path(x) === "young" && smallMass(x, 12) < YOUNG_RULE_FROM_MASS);
+    expect(systemAgeClass(b, "d", 12, null, null, true)).toEqual({ cls: "older", replaced: true });
+  });
+  it("tells a young d star born under 238/256 no age: older", () => {
+    const a = find(3, (x) => path(x) === "young" && birthMassD(x) < YOUNG_RULE_FROM_MASS);
+    expect(systemAgeClass(a, "d", 12, null, null)).toEqual({ cls: "older", light: true });
+  });
   it("is null outside mass codes d and e, and with nothing to tell the age", () => {
     expect(systemAgeClass(1n, "c", 12, null, null)).toBeNull();
     const calm = find(3, (x) => path(x) === "a");
@@ -122,6 +156,9 @@ describe("the odds moved by the age class", () => {
     expect(ageClassLine({ cls: "veryYoung", age: 1 })).toMatch(/^Very young \(about 2 My old by its dice\)/);
     expect(ageClassLine({ cls: "likelyVeryYoung", share: 0.7 })).toMatch(/70 % of the age windows/);
     expect(ageClassLine({ cls: "older", age: 300 })).toBe("Not very young (about 344 My old by its dice).");
+    expect(ageClassLine({ cls: "veryYoung", age: 40, replaced: true })).toMatch(/the dice of the small star in its place/);
+    expect(ageClassLine({ cls: "older", replaced: true })).toMatch(/^Not very young \(the small star in its place/);
+    expect(ageClassLine({ cls: "older", light: true })).toMatch(/^Not very young \(a star this light/);
   });
 });
 

@@ -209,8 +209,10 @@ function verdictsOf(frame: BoxelFrame, evidence: readonly Evidence[]): Verdicts 
 function starOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alone = false): PredictedStarDTO | null {
   const star = withScoop(frame.code, starAnswerOf(frame, n, at, v, alone));
   if (!star) return null;
-  // How young it is (mass codes d and e): the Bodies and Biology cells move their odds by it.
-  const ageClass = systemAgeClass(addressOf(frame, n), frame.code, at, v.window, v.windows);
+  // How young it is (mass codes d and e): the Bodies and Biology cells move their odds by it. A small star in a
+  // replaced star's place carries its own age on the young path (shared/stellarClass.ts replacedYoungAge).
+  const replaced = star.stage === "small" && (star.aged === "kind" || star.aged === "near" || star.aged === "place");
+  const ageClass = systemAgeClass(addressOf(frame, n), frame.code, at, v.window, v.windows, replaced);
   return ageClass ? { ...star, ageClass } : star;
 }
 
