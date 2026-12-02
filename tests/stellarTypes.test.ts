@@ -125,7 +125,7 @@ describe("mass code h: Wolf-Rayet odds from the address", () => {
     ]);
     const young = golden.h.find((s) => s.birthMass >= WOLF_RAYET_FROM_MASS && s.path === "young" && !s.maybe)!;
     expect(hStarOdds(BigInt(young.address), "dead").odds[0]).toEqual({ key: "W", share: 0.612 });
-    expect(hStarOdds(BigInt(young.address), "dead").sub).toBe(young.birthMass < 16320 ? "WC" : "WO");
+    expect(hStarOdds(BigInt(young.address), "dead").sub).toBe(young.birthMass < 15360 ? "WC" : "WO");
   });
 });
 

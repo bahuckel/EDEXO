@@ -90,9 +90,13 @@ export const H_YOUNG_GONE = 0.13;
 
 /** A Wolf-Rayet's likeliest subtype by birth mass (Spansh, forge_types11.json "wrSub"). */
 function wolfRayetSub(birthMass: number): string {
-  // 40.2-52.5: WC 69 %, WNC 16, WN 15; 52.5-63.75: WC 47, WO 23, WNC 16, WN 15; 63.75+: WO 70, WN 15, WNC 15.
-  return birthMass < 16320 ? "WC" : "WO";
+  // Born under 60 solar masses a WC star, from 60 a WO (2026-12-02, EDAstro's 30,031 primary Wolf-Rayets in h boxels:
+  // the heaviest WC was born at 15,359/256, the lightest WO at 15,362/256; the cut was at 63.75). WN and WNC are about
+  // 15 % each at every birth mass (another roll, not found), so this subtype holds for about 70 %.
+  return birthMass < WOLF_RAYET_WO_FROM ? "WC" : "WO";
 }
+/** The Wolf-Rayet subtype's cut: 60 solar masses in 1/256 units. */
+export const WOLF_RAYET_WO_FROM = 15360;
 
 /**
  * What the boxel's other known systems on path A or old show of its age window: their stars alive (O, B, A,
