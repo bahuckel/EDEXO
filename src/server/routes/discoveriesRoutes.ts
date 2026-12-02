@@ -46,13 +46,20 @@ export function registerDiscoveriesRoutes(
     res.json({ marked, ...unsoldSystems(store) });
   });
 
-  app.get("/api/discoveries", (_req, res) => {
+  /*
+    `?list=systems|bodies|stars`: that list alone, the others empty (1.4.4 plan §1a, target 3: the three together
+    were 31.5 MB for a commander with 37,773 bodies; My discoveries asks for the tab it shows). No `list`: all three.
+  */
+  app.get("/api/discoveries", (req, res) => {
     perfCount("http.discoveries");
     if (!opts.getDiscoveries) {
       res.status(404).json({ error: "discoveries not available in this build" });
       return;
     }
-    res.json(opts.getDiscoveries());
+    const all = opts.getDiscoveries();
+    const list = String(req.query.list ?? "");
+    if (list !== "systems" && list !== "bodies" && list !== "stars") return void res.json(all);
+    res.json({ ...all, systems: [], bodies: [], stars: [], [list]: all[list] });
   });
 
   app.get("/api/backlog-map", (_req, res) => {

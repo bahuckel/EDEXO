@@ -162,6 +162,10 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
     of the time, so `/api/discoveries` builds them when a tab is first opened and they are kept for
     as long as the dialog is. Reopening asks again, which is what makes a freshly scanned system
     appear without a restart.
+
+    One list per tab (1.4.4 plan §1a, target 3): all three were 31.5 MB on every open for a commander
+    with 37,773 bodies, the bodies 23.4 MB of it; the Systems or Stars tab now fetches 3-4 MB, and
+    each list once per dialog.
   */
   const [view, setViewState] = useState<DiscoveriesView>(() => readDiscoveriesPref().view);
   const [layout, setLayoutState] = useState<DiscoveriesLayout>(() => readDiscoveriesPref().layout);
@@ -195,16 +199,24 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
   );
   const exoColumns = useMemo(() => exobiologyColumns(onNavigateEntry, onClose), [onNavigateEntry, onClose]);
   const [discoveries, setDiscoveries] = useState<DiscoveriesDTO | null>(null);
+  const [loadedLists, setLoadedLists] = useState<ReadonlySet<DiscoveriesTab>>(() => new Set());
   const [discoveriesError, setDiscoveriesError] = useState<string | null>(null);
   useEffect(() => {
-    if (view === "species" || discoveries || discoveriesError) return;
+    if (view === "species" || loadedLists.has(view) || discoveriesError) return;
+    const list = view;
     let live = true;
     void (async () => {
       try {
-        const r = await fetch("/api/discoveries");
+        const r = await fetch(`/api/discoveries?list=${list}`);
         if (!r.ok) throw new Error(r.statusText || `HTTP ${r.status}`);
         const j = (await r.json()) as DiscoveriesDTO;
-        if (live) setDiscoveries(j);
+        if (!live) return;
+        setDiscoveries((prev) => ({
+          ...(prev ?? { generatedAt: j.generatedAt, systems: [], bodies: [], stars: [] }),
+          generatedAt: j.generatedAt,
+          [list]: j[list],
+        }));
+        setLoadedLists((prev) => new Set(prev).add(list));
       } catch (e) {
         if (live) setDiscoveriesError(e instanceof Error ? e.message : "Could not read your journals.");
       }
@@ -212,7 +224,7 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
     return () => {
       live = false;
     };
-  }, [view, discoveries, discoveriesError]);
+  }, [view, loadedLists, discoveriesError]);
   /*
     `useModal` focuses the first focusable in the dialog, which is the close button — right for
     every other dialog in the app, wrong for one whose whole purpose is now a search box. So it
@@ -306,7 +318,7 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
           {view !== "species" ? (
             discoveriesError ? (
               <EmptyState tone="error">{discoveriesError}</EmptyState>
-            ) : !discoveries ? (
+            ) : !discoveries || !loadedLists.has(view) ? (
               <LoadingNote className="disc-empty" label="Reading your journals…" detail="Every system and body you have scanned." />
             ) : (
               <DiscoveriesTables
