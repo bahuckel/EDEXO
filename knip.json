@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/server/devEntry.ts",
+    "src/server/finderWorker.ts",
+    "src/client/aim/readerWorker.ts",
+    "src/client/headerArt/skyWorker.ts",
+    "src/feeder/*.ts",
+    "electron/*.cjs",
+    "scripts/**/*.{ts,mjs,cjs}",
+    "tests/**/*.{ts,tsx}",
+    "src/client/*.html"
+  ],
+  "project": ["src/**/*.{ts,tsx}", "electron/**/*.cjs", "scripts/**/*.{ts,mjs,cjs}"],
+  "ignore": ["docs/**", "tests/tmpdbg/**", "**/*.gen.ts"]
+}
