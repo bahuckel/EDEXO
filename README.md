@@ -306,7 +306,7 @@ game) or as pop-ups if Tab view is off.
   and h boxel of the named sectors for a star or body, nearest first, checks the nearest 20 on Spansh (EDSM
   when Spansh is down) and puts the best one on the HUD. A star hunt weighs each boxel's height (from 1,024 ly
   off the plane the heavy stars are dead: mass code d neutron stars 7 % in the disc, 42 % out there). Looking for
-  a Wolf-Rayet lists the nearest sectors with **predicted first-discovery Wolf-Rayets** (35,000 at 50 % and more,
+  a Wolf-Rayet lists the nearest sectors with **predicted first-discovery Wolf-Rayets** (30,600 at 50 % and more,
   about six in ten of them real), with the likeliest names to copy.
 - The galaxy index, the stations and the neutron stars are one download from inside the map; its
   update button says how many systems it adds.
@@ -361,7 +361,7 @@ route (on your PC only, nothing kept or sent).
   Community Goal (where to sign up, the objective, when it ends and the rewards), with or without sound.
 - **EDDN watch** (in Notify me, off by default): EDEXO listens to the EDDN relay, where other commanders' tools
   upload what they scan, and tells you of finds that meet your rules — a green gas giant, a Helium gas giant, a
-  Wolf-Rayet star, a codex entry you name, your own body rules — anywhere or within a distance of you, at most so
+  Wolf-Rayet star, a codex entry you name, your own body rules, a boxel whose gas giants read 31 % helium or more — anywhere or within a distance of you, at most so
   many an hour per rule. Its own tab lists everything heard since the app started, searchable ("Helium gas giant,
   Brain Tree"), and while that tab is open a new match pops up on the main screen. Only on the PC: a phone or
   tablet window shows none of it.

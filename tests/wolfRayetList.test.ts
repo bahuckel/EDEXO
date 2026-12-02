@@ -33,13 +33,13 @@ describe("the predicted Wolf-Rayets", () => {
     expect(all.length).toBeGreaterThan(50_000);
     expect(all.some((s) => s.name === "Aaesoa AA-A h0")).toBe(false);
     expect(all.every((s) => s.share >= 0.1 && s.share < 0.6)).toBe(true);
-    expect(all.filter((s) => s.share >= 0.5).length).toBe(35_235);
+    expect(all.filter((s) => s.share >= 0.5).length).toBe(30_614);
     expect(all.every((s) => s.sub == null || ["WO", "WC", "WN", "WNC"].includes(s.sub))).toBe(true);
   });
 
   it("gives the nearest sectors first, measured to the sector's centre, each with its likeliest few", () => {
     const near = nearestWolfRayets(root, [0, 0, 0], 0.5, 5)!;
-    expect(near.total).toBe(35_235);
+    expect(near.total).toBe(30_614);
     expect(near.sectors).toHaveLength(5);
     expect(near.sectors[0]!.distanceLy).toBeGreaterThan(1000);
     for (let i = 1; i < near.sectors.length; i++) expect(near.sectors[i]!.distanceLy).toBeGreaterThanOrEqual(near.sectors[i - 1]!.distanceLy);

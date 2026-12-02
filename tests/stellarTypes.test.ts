@@ -118,9 +118,10 @@ describe("mass code h: Wolf-Rayet odds from the address", () => {
     // Only small stars known on the calm paths: a boxel that replaces its stars, T Tauri most often, no Wolf-Rayet.
     expect(hStarOdds(a, "small").odds[0]!.key).toBe("TTS");
     expect(share(hStarOdds(a, "small").odds, "W")).toBe(0);
+    // Nothing known of the boxel (2026-12-02: refitted on boxels known whole, away from Sol and Colonia).
     expect(hStarOdds(a, null).odds.slice(0, 2)).toEqual([
-      { key: "H", share: 0.747 },
-      { key: "W", share: 0.129 },
+      { key: "H", share: 0.643 },
+      { key: "W", share: 0.179 },
     ]);
     const young = golden.h.find((s) => s.birthMass >= WOLF_RAYET_FROM_MASS && s.path === "young" && !s.maybe)!;
     expect(hStarOdds(BigInt(young.address), "dead").odds[0]).toEqual({ key: "W", share: 0.612 });

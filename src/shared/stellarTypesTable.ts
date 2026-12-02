@@ -7,17 +7,19 @@
  * where not). Spansh's main stars of every known system (the window from the boxel's other systems) and, for the
  * Herbig roll, the EDDN year's arrival stars with a position (docs/boxel-star-placement-23112026.md §3z). "small": a
  * small star (K, G, M, F, L, T, Y) in the star's place. The trailing number is how many systems a row stands on.
- * Written by docs/perf/ggg-study-23112026/forge_types_table.py from forge_types12_full.json (Spansh rows from boxels it
+ * Written by docs/perf/ggg-study-23112026/forge_types_table.py from forge_types18_full.json (Spansh rows from boxels it
  * knows 80 %+ of: explorers steer to Wolf-Rayets and O stars, which inflates them elsewhere; class split from
- * forge_types16.py); do not edit by hand.
+ * forge_types16.py). Mass codes g and h's "any" rows (2026-12-02, docs/perf/edastro-item4-02122026/cold_rows.ts): from
+ * boxels known 80 %+ with up to 400 systems, away from Sol and Colonia, so two huge g boxels near the galactic core that
+ * swap their stars (nearly all T Tauri) no longer write them. Do not edit by hand.
  */
 
 // prettier-ignore
 export const H_ODDS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   "heavy.calm.alive.free": { W: 0.523, B: 0.261, O: 0.199, A: 0.014 }, // 15,625
   "heavy.calm.alive.maybe": { AeBe: 0.508, W: 0.254, B: 0.13, O: 0.101 }, // 4,203
-  "heavy.calm.any.free": { H: 0.747, W: 0.129, B: 0.064, O: 0.049 }, // 63,480
-  "heavy.calm.any.maybe": { H: 0.74, AeBe: 0.129, W: 0.064, B: 0.033, O: 0.025 }, // 16,598
+  "heavy.calm.any.free": { H: 0.643, W: 0.179, B: 0.089, O: 0.071 }, // 14,881
+  "heavy.calm.any.maybe": { H: 0.634, AeBe: 0.177, W: 0.085, B: 0.051, O: 0.036, TTS: 0.01 }, // 3,966
   "heavy.calm.dead.free": { H: 0.996 }, // 44,968
   "heavy.calm.dead.maybe": { H: 0.997 }, // 11,676
   "heavy.calm.mixedDead.free": { H: 0.999 }, // 2,598
@@ -26,8 +28,8 @@ export const H_ODDS: Readonly<Record<string, Readonly<Record<string, number>>>> 
   "heavy.calm.small.maybe": { TTS: 0.769, small: 0.154 }, // 78
   "heavy.young.alive.free": { W: 0.537, B: 0.249, O: 0.197, A: 0.014 }, // 8,016
   "heavy.young.alive.maybe": { AeBe: 0.363, W: 0.333, B: 0.167, O: 0.125, A: 0.011 }, // 3,068
-  "heavy.young.any.free": { W: 0.59, B: 0.214, O: 0.166, A: 0.024 }, // 28,888
-  "heavy.young.any.maybe": { W: 0.531, B: 0.19, O: 0.145, AeBe: 0.104, A: 0.023 }, // 10,924
+  "heavy.young.any.free": { W: 0.555, B: 0.232, O: 0.18, A: 0.022 }, // 7,383
+  "heavy.young.any.maybe": { W: 0.481, B: 0.196, O: 0.156, AeBe: 0.133, A: 0.023 }, // 2,828
   "heavy.young.dead.free": { W: 0.612, B: 0.203, O: 0.156, A: 0.028 }, // 19,755
   "heavy.young.dead.maybe": { W: 0.611, B: 0.204, O: 0.154, A: 0.028 }, // 7,421
   "heavy.young.mixedDead.free": { W: 0.663, B: 0.18, O: 0.118, A: 0.038 }, // 992
@@ -36,8 +38,8 @@ export const H_ODDS: Readonly<Record<string, Readonly<Record<string, number>>>> 
   "heavy.young.small.maybe": { TTS: 0.852, small: 0.148 }, // 54
   "light.calm.alive.free": { O: 0.998 }, // 1,783
   "light.calm.alive.maybe": { AeBe: 0.503, O: 0.497 }, // 493
-  "light.calm.any.free": { H: 0.769, O: 0.223 }, // 7,974
-  "light.calm.any.maybe": { H: 0.761, AeBe: 0.119, O: 0.117 }, // 2,099
+  "light.calm.any.free": { H: 0.669, O: 0.316, TTS: 0.013 }, // 1,892
+  "light.calm.any.maybe": { H: 0.691, AeBe: 0.162, O: 0.139 }, // 505
   "light.calm.dead.free": { H: 0.998 }, // 5,789
   "light.calm.dead.maybe": { H: 0.997 }, // 1,517
   "light.calm.mixedDead.free": { H: 1.0 }, // 356
@@ -45,8 +47,8 @@ export const H_ODDS: Readonly<Record<string, Readonly<Record<string, number>>>> 
   "light.calm.small.free": { TTS: 0.848, small: 0.13 }, // 46
   "light.young.alive.free": { H: 0.504, O: 0.481 }, // 971
   "light.young.alive.maybe": { AeBe: 0.407, H: 0.303, O: 0.275 }, // 356
-  "light.young.any.free": { H: 0.58, O: 0.4 }, // 3,338
-  "light.young.any.maybe": { H: 0.539, O: 0.323, AeBe: 0.119 }, // 1,257
+  "light.young.any.free": { H: 0.548, O: 0.425, TTS: 0.01 }, // 815
+  "light.young.any.maybe": { H: 0.412, O: 0.384, AeBe: 0.18, TTS: 0.012 }, // 323
   "light.young.dead.free": { H: 0.613, O: 0.372 }, // 2,232
   "light.young.dead.maybe": { H: 0.634, O: 0.351 }, // 841
   "light.young.mixedDead.free": { H: 0.664, O: 0.336 }, // 116
@@ -90,9 +92,9 @@ export const FG_ODDS: Readonly<Record<"f" | "g", Readonly<Record<string, Readonl
     "calm.alive.free": { O: 0.582, TTS: 0.261, B: 0.146, H: 0.011 }, // 7,817
     "calm.alive.picked": { AeBe: 0.99 }, // 2,433
     "calm.alive.unknown": { O: 0.534, TTS: 0.239, B: 0.134, AeBe: 0.083, H: 0.01 }, // 7,817
-    "calm.any.free": { H: 0.466, O: 0.272, TTS: 0.177, B: 0.075 }, // 19,334
-    "calm.any.picked": { AeBe: 0.631, H: 0.345, TTS: 0.014 }, // 4,117
-    "calm.any.unknown": { H: 0.446, O: 0.261, TTS: 0.17, B: 0.072, AeBe: 0.042 }, // 19,334
+    "calm.any.free": { O: 0.447, H: 0.363, B: 0.141, TTS: 0.038 }, // 4,475
+    "calm.any.picked": { AeBe: 0.599, H: 0.372, TTS: 0.02 }, // 546
+    "calm.any.unknown": { O: 0.399, H: 0.364, B: 0.126, AeBe: 0.069, TTS: 0.036 }, // 5,021
     "calm.dead.free": { H: 0.98, small: 0.016 }, // 5,823
     "calm.dead.picked": { H: 0.981, small: 0.011 }, // 1,183
     "calm.dead.unknown": { H: 0.981, small: 0.016 }, // 5,823
@@ -109,9 +111,9 @@ export const FG_ODDS: Readonly<Record<"f" | "g", Readonly<Record<string, Readonl
     "young.alive.free": { O: 0.46, TTS: 0.265, B: 0.138, H: 0.137 }, // 4,519
     "young.alive.picked": { AeBe: 0.994 }, // 1,421
     "young.alive.unknown": { O: 0.423, TTS: 0.244, B: 0.127, H: 0.126, AeBe: 0.079 }, // 4,519
-    "young.any.free": { O: 0.52, TTS: 0.187, H: 0.169, B: 0.114, small: 0.01 }, // 10,936
-    "young.any.picked": { AeBe: 0.749, O: 0.15, H: 0.067, B: 0.013, TTS: 0.013 }, // 2,013
-    "young.any.unknown": { O: 0.499, TTS: 0.179, H: 0.162, B: 0.109, AeBe: 0.042, small: 0.01 }, // 10,936
+    "young.any.free": { O: 0.576, H: 0.2, B: 0.176, TTS: 0.038 }, // 2,461
+    "young.any.picked": { AeBe: 0.59, O: 0.263, H: 0.096, B: 0.024, TTS: 0.02 }, // 293
+    "young.any.unknown": { O: 0.542, H: 0.188, B: 0.159, AeBe: 0.064, TTS: 0.036 }, // 2,754
     "young.dead.free": { O: 0.656, H: 0.229, B: 0.093, small: 0.021 }, // 3,126
     "young.dead.picked": { O: 0.602, H: 0.299, B: 0.045, small: 0.032, AeBe: 0.021 }, // 374
     "young.dead.unknown": { O: 0.656, H: 0.229, B: 0.093, small: 0.021 }, // 3,126
