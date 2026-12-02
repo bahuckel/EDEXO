@@ -63,7 +63,11 @@ export function registerBoxelRoutes(
     next Boxels open — a stall of seconds that froze the app (owner, 2026-10-06: "opening Boxels makes the
     app unresponsive").
   */
-  app.use(["/api/boxel", "/api/boxels"], (_req, _res, next) => {
+  /*
+    Only the routes that read the index (one boxel, adding one, the table) wait for it: the saved list, look-ups,
+    options and edits do not, so they no longer load ~490 MB for nothing (1.4.4 plan §1a; measured 2026-12-02).
+  */
+  const withGalaxyIndex: express.RequestHandler = (_req, _res, next) => {
     touchGalaxyMemory();
     /*
       And reads it without stopping the server's thread (owner, 2026-10-06: "the moment I open Boxels it
@@ -75,8 +79,8 @@ export function registerBoxelRoutes(
     void Promise.all([tileIndexAsync(), loadSystemTraitsAsync()])
       .catch(() => undefined)
       .then(() => next());
-  });
-  app.get("/api/boxel", (req, res) => {
+  };
+  app.get("/api/boxel", withGalaxyIndex, (req, res) => {
     const name = String(req.query.name ?? "").slice(0, 80);
     const endRaw = Number(req.query.end);
     const end =
@@ -301,7 +305,7 @@ export function registerBoxelRoutes(
     and Plan): any system of the boxel; with no end, up to the highest system the journals or the
     galaxy index know (at least the one named), and a boxel already saved keeps its own end.
   */
-  app.post("/api/boxels", (req, res) => {
+  app.post("/api/boxels", withGalaxyIndex, (req, res) => {
     if (!opts.savedBoxels)
       return void res.status(501).json({ ok: false, error: "Not available in this build." });
     let last = typeof req.body?.lastSystem === "string" ? req.body.lastSystem : "";
@@ -341,7 +345,7 @@ export function registerBoxelRoutes(
     The Boxels screen's table: `?ids=` the ticked saved boxels (comma-separated), every system of each,
     with what the journals and the galaxy index say.
   */
-  app.get("/api/boxels/table", (req, res) => {
+  app.get("/api/boxels/table", withGalaxyIndex, (req, res) => {
     if (!opts.savedBoxels)
       return void res.status(501).json({ ok: false, error: "Not available in this build." });
     const want = new Set(
