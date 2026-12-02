@@ -11,14 +11,14 @@ const star = (p: Partial<PredictedStarDTO>): PredictedStarDTO => ({ cls: "B", ri
 describe("the scoop share of a predicted star", () => {
   it("is the star still being itself, and some of the rest, for a class with no stage", () => {
     // Mass code e, age not told, in the old zone: a quarter still themselves, few of the rest scoopable.
-    expect(scoopShare("e", star({ alive: 0.26 }))).toBeCloseTo(0.26 + 0.74 * 0.06, 12);
+    expect(scoopShare("e", star({ alive: 0.26 }))).toBeCloseTo(0.26 + 0.74 * 0.01, 12);
     // With the age told, a star that is not itself is mostly a class told wrong: still scoopable.
-    expect(scoopShare("e", star({ alive: 0.93, aged: "base" }))).toBeCloseTo(0.93 + 0.07 * 0.93, 12);
-    expect(scoopShare("d", star({ cls: "F", alive: 0.97, aged: "height" }))).toBeCloseTo(0.97 + 0.03 * 0.38, 12);
-    expect(scoopShare("c", star({ cls: "K", alive: 0.99 }))).toBeCloseTo(0.99 + 0.01 * 0.85, 12);
+    expect(scoopShare("e", star({ alive: 0.93, aged: "base" }))).toBeCloseTo(0.93 + 0.07 * 0.92, 12);
+    expect(scoopShare("d", star({ cls: "F", alive: 0.97, aged: "height" }))).toBeCloseTo(0.97 + 0.03 * 0.41, 12);
+    expect(scoopShare("c", star({ cls: "K", alive: 0.99 }))).toBeCloseTo(0.99 + 0.01 * 0.86, 12);
     expect(scoopShare("b", star({ cls: "M" }))).toBe(1);
     // Mass code b's L dwarfs cannot be scooped: only a star that is not itself may be.
-    expect(scoopShare("b", star({ cls: "L", alive: 0.98 }))).toBeCloseTo(0.02 * 0.5, 12);
+    expect(scoopShare("b", star({ cls: "L", alive: 0.98 }))).toBeCloseTo(0.02 * 0.51, 12);
   });
 
   it("is the share measured for a stage, and for the types with odds of f to h, not what their odds promise", () => {
@@ -26,9 +26,9 @@ describe("the scoop share of a predicted star", () => {
     expect(scoopShare("d", star({ stage: "small", aged: "kind" }))).toBe(0.91);
     expect(scoopShare("e", star({ stage: "collapsed", aged: "base" }))).toBe(0.01);
     expect(scoopShare("e", star({ stage: "small", aged: "place" }))).toBe(0.91);
-    // f's likeliest O / B star: its odds give scoopable 90 % and more, its stars are 73 %.
-    expect(scoopShare("f", star({ odds: [{ key: "B", share: 0.6 }, { key: "O", share: 0.35 }] }))).toBe(0.73);
-    expect(scoopShare("h", star({ stage: "wolfRayet", odds: [{ key: "W", share: 0.6 }] }))).toBe(0.24);
+    // f's likeliest O / B star: 80 % of them are scoopable.
+    expect(scoopShare("f", star({ odds: [{ key: "B", share: 0.6 }, { key: "O", share: 0.35 }] }))).toBe(0.8);
+    expect(scoopShare("h", star({ stage: "wolfRayet", odds: [{ key: "W", share: 0.6 }] }))).toBe(0.29);
     // A dead or young stage no table has: not scoopable.
     expect(scoopShare("b", star({ stage: "tTauri" }))).toBe(0);
   });
@@ -42,7 +42,7 @@ describe("the scoop share of a predicted star", () => {
   });
 
   it("goes on the prediction with two decimals, and leaves a mass code without a rule alone", () => {
-    expect(withScoop("e", star({ alive: 0.26 }))!.scoop).toBe(0.3);
+    expect(withScoop("e", star({ alive: 0.26 }))!.scoop).toBe(0.27);
     expect(withScoop("e", null)).toBeNull();
     expect(withScoop("f", star({ alive: 0.5 }))).toEqual(star({ alive: 0.5 }));
   });

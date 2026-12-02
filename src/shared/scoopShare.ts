@@ -6,14 +6,15 @@
  * boxels and judged on the other):
  * - a class with no stage: the star is scoopable while it is itself (`alive`) unless its class is L, and some of the
  *   rest are too (a giant, a small star in its place, a class told wrong) — {@link REST};
- * - a stage or a type with odds, mass codes d to h: the share measured for that answer ({@link ANSWER_SCOOP}); the
- *   odds of f to h promise more than their stars give (f's O / B answers 73 % scoopable, h's 29 %);
+ * - a stage or a type with odds, mass codes d to h: the share measured for that answer ({@link ANSWER_SCOOP}): f's
+ *   and g's O / B answers are scoopable 80 % of the time, h's Wolf-Rayets 29 %, its black holes 5 %;
  * - mass codes b and c with T Tauri odds: what the odds leave besides T Tauri stars (it follows the distance from
  *   Sol);
  * - mass code a's "not scoopable" mark: what it leaves.
- * The app's own check, all seven mass codes: stars shown as scoopable (90 % and more) were scoopable for 99.0 % (98.7
- * % in d to 99.3 % in e), shown 98.5 %; "not scoopable" (under 10 %) for 2.2 % (0.1 % in d to 4.8 % in g), shown
- * 2.5 %; the ones between for 51.4 %, shown 51.5 %.
+ * The app's own check, fitted on half the boxels and judged on the other: stars shown as scoopable (90 % and more)
+ * were scoopable 98.0 % (b) to 99.5 % (c, e) of the time; "not scoopable" (under 10 %) 0.1 % (d, f) to 6.0 % (g).
+ * Re-measured the night of 2026-12-01 with samples whose boxel names were read right (a boxel numbered 0 has no
+ * hyphen; an earlier pattern misread every h boxel and some of the others).
  */
 import type { PredictedStarDTO } from "./boxel.js";
 import type { MassCode } from "./boxelAdvice.js";
@@ -23,19 +24,19 @@ const NOT_SCOOPABLE_KEYS: ReadonlySet<string> = new Set(["L", "T", "Y", "TTS", "
 
 /** A class with no stage: how many of the stars that are not themselves can be scooped all the same. */
 const REST: Partial<Record<MassCode, { aged: number; unaged: number }>> = {
-  b: { aged: 0.5, unaged: 0.5 },
-  c: { aged: 0.85, unaged: 0.85 },
-  d: { aged: 0.38, unaged: 0.15 },
-  e: { aged: 0.93, unaged: 0.06 },
+  b: { aged: 0.51, unaged: 0.51 },
+  c: { aged: 0.86, unaged: 0.86 },
+  d: { aged: 0.41, unaged: 0.02 },
+  e: { aged: 0.92, unaged: 0.01 },
 };
 
 /** A stage or a type with odds: the share scoopable, by the stage ("" for a class with odds), as measured. */
 const ANSWER_SCOOP: Partial<Record<MassCode, Readonly<Record<string, number>>>> = {
-  d: { neutron: 0, whiteDwarf: 0.01, small: 0.91, giant: 0.62 },
-  e: { collapsed: 0.01, giant: 0.44, tTauri: 0.09, herbig: 0.09 },
-  f: { "": 0.73, blackHole: 0.03, herbig: 0.03, tTauri: 0.05 },
-  g: { "": 0.54, blackHole: 0.18, herbig: 0.05, tTauri: 0.47 },
-  h: { "": 0.29, blackHole: 0.14, herbig: 0.29, tTauri: 0.24, wolfRayet: 0.24 },
+  d: { neutron: 0, whiteDwarf: 0.01, small: 0.91, giant: 0.61 },
+  e: { collapsed: 0.01, giant: 0.43, tTauri: 0.11, herbig: 0.08 },
+  f: { "": 0.8, blackHole: 0, herbig: 0, tTauri: 0 },
+  g: { "": 0.8, blackHole: 0.07, herbig: 0.01, tTauri: 0.35 },
+  h: { "": 0.99, blackHole: 0.05, herbig: 0.2, tTauri: 0.5, wolfRayet: 0.29 },
 };
 /** A stage no table has: a small star in its place is a K or M dwarf most often, a giant half the time scoopable. */
 const OTHER_STAGE: Readonly<Record<string, number>> = { small: 0.91, giant: 0.5 };

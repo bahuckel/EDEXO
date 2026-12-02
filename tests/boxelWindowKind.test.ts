@@ -139,15 +139,16 @@ describe("the kind of a boxel's age window, from its height", () => {
   });
 
   it("says how often a star with no age told is still itself by the boxel's height and the system's age path", () => {
-    // The "wall": in the old zone about a quarter, in d and e alike; in the disc a path A star of e nearly always.
+    // The "wall": in the old zone a tenth to a third; in the disc a path A star nearly always.
     for (const code of ["d", "e"] as const)
       for (const path of ["A", "old", "young"] as const) {
-        expect(unagedItself(code, -1025, path), `${code} ${path}`).toBeLessThan(0.3);
+        expect(unagedItself(code, -1025, path), `${code} ${path}`).toBeLessThan(0.35);
         expect(unagedItself(code, 1025, path)).toBe(unagedItself(code, -1025, path));
       }
     expect(unagedItself("e", 10, "A")).toBeGreaterThan(0.95);
     expect(unagedItself("e", 10, "old")).toBeLessThan(0.4);
     expect(unagedItself("d", 1015, "A")).toBe(unagedItself("d", 10, "A"));
+    expect(unagedItself("d", 10, "A")).toBeGreaterThan(0.95);
     expect(unagedItself("c", 10, "A")).toBeNull();
   });
 

@@ -209,14 +209,17 @@ export const STAR_CLASS_SHARE: Partial<
  * {@link STAR_CLASS_SHARE} (docs/plan-01122026-queue.md item 1, the "wall"; docs/perf/procgen-sample-01122026/
  * unaged_alive.py). The app's own check on 10,000 EDDN-scanned boxels, systems whose every body was scanned (fewer
  * neutron-route jumps): in the old zone (|centre| from 1,024 ly, {@link windowKindAt}) about a quarter of them are
- * still themselves in d and e alike, against 85 and 62 % shown before; in the disc a path A star of e nearly always,
- * an old path one a third of the time. Fitted on one half of the boxels, the other half's Brier score fell from 0.41
- * to 0.19 (d) and 0.27 to 0.15 (e). The replaced share is taken out as before. No young star of d was asked in the
- * old zone, and only six of e: the zone's whole share stands for them.
+ * still themselves in d and e alike, against 85 and 62 % shown before; in the disc a path A star nearly always, an
+ * old path one a third (e) to a half (d) of the time. Fitted on one half of the boxels, the other half's Brier score
+ * fell from 0.41 to 0.19 (d) and 0.27 to 0.15 (e). Re-measured the night of 2026-12-01 with samples whose boxel
+ * names were read right (a boxel numbered 0 has no hyphen: "AB-C d23"; an earlier pattern misread 1 in 16 d and 1 in
+ * 8 e boxels) and with old-path ages reading the window: d's path A in the disc 0.99 (was 0.73), the old zone 0.19 /
+ * 0.10; e within a few points of before. The replaced share is taken out as before. Few young stars are asked with no
+ * age told: the values before stand for them.
  */
 const UNAGED_ITSELF: Partial<Record<MassCode, Record<WindowKind, Record<AgePathName, number>>>> = {
-  d: { disc: { A: 0.73, old: 0.46, young: 0.43 }, wide: { A: 0.24, old: 0.12, young: 0.22 } },
-  e: { disc: { A: 0.99, old: 0.32, young: 0.82 }, wide: { A: 0.26, old: 0.24, young: 0.26 } },
+  d: { disc: { A: 0.99, old: 0.46, young: 0.43 }, wide: { A: 0.19, old: 0.1, young: 0.18 } },
+  e: { disc: { A: 0.99, old: 0.29, young: 0.82 }, wide: { A: 0.31, old: 0.27, young: 0.3 } },
 };
 /** {@link UNAGED_ITSELF} for a system of mass code `code` on age path `path`, its boxel centred `centreY` ly up. */
 export function unagedItself(code: MassCode, centreY: number, path: AgePathName): number | null {
