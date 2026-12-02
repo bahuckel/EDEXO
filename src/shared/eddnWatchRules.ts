@@ -20,6 +20,8 @@
 import { classifyGreenGiant, greenCodexId, isK10CodexName } from "./greenGasGiant.js";
 import { customRuleHits, type CustomBodyRule } from "./customBodyRules.js";
 import { STAR_CLASSES, starClassIndex } from "./galaxyTraits.js";
+import { heliumRichShare } from "./heliumRich.js";
+import { boxelFrame } from "./stellarPlacement.js";
 
 export type EddnPresetKey =
   | "ggg"
@@ -34,7 +36,8 @@ export type EddnPresetKey =
   | "carbon"
   | "blackHole"
   | "neutron"
-  | "k10";
+  | "k10"
+  | "heliumRich";
 
 export const EDDN_PRESETS: readonly { key: EddnPresetKey; label: string }[] = [
   { key: "ggg", label: "Green gas giants (catalogued or a green codex entry)" },
@@ -50,7 +53,15 @@ export const EDDN_PRESETS: readonly { key: EddnPresetKey; label: string }[] = [
   { key: "blackHole", label: "Black holes" },
   { key: "neutron", label: "Neutron stars" },
   { key: "k10", label: "K10-Type Anomalies (they spawn only near green gas giants)" },
+  { key: "heliumRich", label: "Helium-rich boxels (a gas giant reads 31 % helium or more)" },
 ];
+
+/**
+ * The "Helium-rich boxels" rule (owner 2026-12-02: off by default): a gas giant reading this much helium or more marks
+ * its boxel — every gas giant in a boxel reads about the same helium, and from here on a good share of its systems with
+ * a gas giant hold a helium-rich one (shared/heliumRich.ts, one system read: 47 % at 31 %, 82 % at 33 %).
+ */
+export const EDDN_HELIUM_RICH_FROM = 31;
 
 export interface EddnCodexRule {
   id: string;
@@ -95,6 +106,7 @@ export const DEFAULT_EDDN_WATCH_PREFS: EddnWatchPrefsDTO = {
     blackHole: false,
     neutron: false,
     k10: false,
+    heliumRich: false,
   },
   bioMin: null,
   myRules: false,
@@ -159,7 +171,7 @@ export interface EddnBodyFacts {
   system: string | null;
   body: string | null;
   pos: Pos | null;
-  scan: (Parameters<typeof customRuleHits>[0] & { starType?: string }) | null;
+  scan: (Parameters<typeof customRuleHits>[0] & { starType?: string; heliumPct?: number }) | null;
   bio: number | null;
   at: string;
   software?: string | null;
@@ -209,6 +221,13 @@ const dist = (a: Pos | null, b: Pos | null): number | null =>
 
 const inRange = (prefs: EddnWatchPrefsDTO, d: number | null) => prefs.maxLy == null || d == null || d <= prefs.maxLy;
 
+/** "Eol Prou AB-C d1" from "Eol Prou AB-C d1-23" (or "Aaesoa AA-A h12": a boxel numbered 0 has no hyphen); null otherwise. */
+export function boxelNameOf(system: string | null): string | null {
+  const m = system ? /^(.+ [A-Z][A-Z]-[A-Z] [a-h])((?:[0-9]+)-)?[0-9]+$/i.exec(system.trim()) : null;
+  if (!m) return null;
+  return m[2] ? `${m[1]}${m[2].slice(0, -1)}` : m[1]!;
+}
+
 const presetLabel = (k: EddnPresetKey) => EDDN_PRESETS.find((p) => p.key === k)!.label.replace(/ \(.*\)$/, "");
 
 const PLANET_PRESETS: readonly [EddnPresetKey, string][] = [
@@ -254,6 +273,31 @@ export function eddnBodyFinds(b: EddnBodyFacts, prefs: EddnWatchPrefsDTO, ctx: E
       for (const [k, want] of STAR_PRESETS) if (prefs.presets[k] && key === want) add(`preset:${k}`, presetLabel(k), `Star type ${s.starType}`);
     }
     if (prefs.myRules) for (const h of customRuleHits(s, ctx.customRules)) add(h.key, h.label, h.why);
+    /*
+      Helium-rich boxels: the thing found is the boxel, so it is told once whichever of its gas giants is heard. Not
+      the pure "Helium gas giant" class (97 % helium: its own make-up, not the boxel's; live trial 2026-12-02, 52
+      Herculis), and only a procedurally named system: a hand-placed one is not its boxel's.
+    */
+    const he = s.heliumPct;
+    const boxel = boxelNameOf(b.system);
+    if (prefs.presets.heliumRich && boxel && /gas giant/.test(pc) && pc !== "helium gas giant" && he != null && he >= EDDN_HELIUM_RICH_FROM) {
+      const frame = boxelFrame(b.systemId64);
+      const share = heliumRichShare(he, 1);
+      if (frame && share != null) {
+        out.push({
+          ruleKey: "preset:heliumRich",
+          label: "Helium-rich boxel",
+          why: `${boxel}: a gas giant reads ${he.toFixed(1)} % helium; about ${Math.round(share * 100)} % of the boxel's systems with a gas giant hold a helium-rich one`,
+          subject: `boxel:${frame.base}`,
+          systemId64: b.systemId64,
+          system: b.system,
+          body: b.body,
+          distanceLy: d,
+          at: b.at,
+          software: b.software ?? null,
+        });
+      }
+    }
   }
   if (prefs.bioMin != null && b.bio != null && b.bio >= prefs.bioMin)
     add("preset:bio", `${prefs.bioMin}+ biological signals`, `${b.bio} biological signal${b.bio === 1 ? "" : "s"}`);

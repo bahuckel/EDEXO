@@ -45,6 +45,8 @@ export interface WatchScan extends RuleRecord {
   luminosity?: string;
   stellarMass?: number;
   ageMy?: number;
+  /** The atmosphere's helium, % (a gas giant's `AtmosphereComposition`): the "Helium-rich boxels" rule reads it. */
+  heliumPct?: number;
 }
 
 export type WatchEvent =
@@ -152,6 +154,12 @@ function scanOf(m: Record<string, unknown>): WatchScan {
   set("luminosity", str(m.Luminosity));
   set("stellarMass", num(m.StellarMass));
   set("ageMy", num(m.Age_MY));
+  if (Array.isArray(m.AtmosphereComposition)) {
+    for (const g of m.AtmosphereComposition) {
+      const o = g && typeof g === "object" ? (g as { Name?: unknown; Percent?: unknown }) : null;
+      if (o && typeof o.Name === "string" && o.Name.toLowerCase() === "helium") set("heliumPct", num(o.Percent));
+    }
+  }
   return s;
 }
 

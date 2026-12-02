@@ -13,6 +13,8 @@ import {
   eddnBodyFinds,
   eddnCodexFinds,
   EddnFindGate,
+  boxelNameOf,
+  EDDN_HELIUM_RICH_FROM,
   mergeEddnWatchPrefs,
   type EddnBodyFacts,
   type EddnCodexFacts,
@@ -140,6 +142,49 @@ describe("a body's finds", () => {
     expect(eddnBodyFinds(helium, with_({ maxLy: 150 }), ctx)).toHaveLength(1);
     expect(eddnBodyFinds(helium, with_({ maxLy: 50 }), { ...ctx, here: null })[0]!.distanceLy).toBeNull();
     expect(eddnBodyFinds(body({ planetClass: "Helium gas giant" }, { pos: null }), with_({ maxLy: 50 }), ctx)).toHaveLength(1);
+  });
+});
+
+describe("helium-rich boxels (owner 2026-12-02: off by default)", () => {
+  const gg = (he: number | undefined, planetClass = "Sudarsky class I gas giant") => ({ planetClass, heliumPct: he });
+  it("is off by default, and on only fires for a gas giant reading 31 % helium or more", () => {
+    expect(DEFAULT_EDDN_WATCH_PREFS.presets.heliumRich).toBe(false);
+    expect(EDDN_HELIUM_RICH_FROM).toBe(31);
+    expect(eddnBodyFinds(body(gg(32.4)), ON, ctx)).toEqual([]);
+    const on = with_({}, { heliumRich: true, ggg: false, helium: false });
+    const f = eddnBodyFinds(body(gg(32.4)), on, ctx);
+    expect(keys(f)).toEqual(["preset:heliumRich"]);
+    expect(f[0]!.label).toBe("Helium-rich boxel");
+    // One system read, 32.4 %: the curve's 32 % band (71 %).
+    expect(f[0]!.why).toBe("Test Sector AB-C d1: a gas giant reads 32.4 % helium; about 71 % of the boxel's systems with a gas giant hold a helium-rich one");
+    expect(eddnBodyFinds(body(gg(30.9)), on, ctx)).toEqual([]);
+    expect(eddnBodyFinds(body(gg(undefined)), on, ctx)).toEqual([]);
+    expect(eddnBodyFinds(body(gg(40, "Icy body")), on, ctx)).toEqual([]);
+    expect(keys(eddnBodyFinds(body(gg(31, "Helium rich gas giant")), on, ctx))).toEqual(["preset:heliumRich"]);
+  });
+
+  it("leaves out the pure Helium gas giant class and hand-placed systems (live trial: 52 Herculis, 97 % helium)", () => {
+    const on = with_({}, { heliumRich: true, helium: false });
+    expect(eddnBodyFinds(body(gg(97.1, "Helium gas giant")), on, ctx)).toEqual([]);
+    expect(eddnBodyFinds(body(gg(33), { system: "52 Herculis", body: "52 Herculis 3" }), on, ctx)).toEqual([]);
+  });
+
+  it("finds the boxel, not the body: two systems of one boxel are one thing to tell", () => {
+    const on = with_({}, { heliumRich: true });
+    // Mass code d (123 & 7 = 3): system n adds n << 35.
+    const other = String(123n + (5n << 35n));
+    const a = eddnBodyFinds(body(gg(33)), on, ctx).find((x) => x.ruleKey === "preset:heliumRich")!;
+    const b = eddnBodyFinds(body(gg(31.2), { key: `${other}:3`, systemId64: other, system: "Test Sector AB-C d1-7" }), on, ctx).find(
+      (x) => x.ruleKey === "preset:heliumRich",
+    )!;
+    expect(a.subject).toBe(b.subject);
+    expect(a.subject.startsWith("boxel:")).toBe(true);
+  });
+
+  it("names the boxel from the system's name, a boxel numbered 0 included", () => {
+    expect(boxelNameOf("Eol Prou AB-C d1-23")).toBe("Eol Prou AB-C d1");
+    expect(boxelNameOf("Aaesoa AA-A h12")).toBe("Aaesoa AA-A h");
+    expect(boxelNameOf("Sol")).toBeNull();
   });
 });
 

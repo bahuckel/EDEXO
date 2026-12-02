@@ -77,6 +77,13 @@ const codex = env("codexentry", {
 const frame = (e: unknown) => deflateSync(Buffer.from(JSON.stringify(e)));
 
 describe("the decoder", () => {
+  it("keeps a gas giant's helium share, for the helium-rich boxels rule", () => {
+    const e = decodeWatchEvent(
+      scan({ PlanetClass: "Sudarsky class I gas giant", AtmosphereComposition: [{ Name: "Hydrogen", Percent: 67.6 }, { Name: "Helium", Percent: 32.4 }] }),
+    )!;
+    expect(e.kind === "scan" && e.scan.heliumPct).toBe(32.4);
+  });
+
   it("reads a body's Scan into the rule fields (journal units), with its discovered / mapped / footfall flags", () => {
     const e = decodeWatchEvent(scan())!;
     expect(e).toMatchObject({
