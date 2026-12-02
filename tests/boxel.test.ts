@@ -516,13 +516,15 @@ describe("predicted stars in the Boxels table (star predictor step E, 2026-11-24
         return odds;
       },
     });
-    // Flown systems speak for themselves; the rest get the chance.
+    // Flown systems speak for themselves; the rest get the chance, sharpened by his one system scanned whole (no
+    // biology there): weight 1 / (1 + 16) in mass code d (shared/bioByAgePath.ts sharpenBioByBoxel).
+    const sharpened = { ...odds, chance: 0.0478, boxel: { systems: 1, change: -0.003 } };
     expect(t.rows.map((r) => [r.n, r.bioOdds ?? null])).toEqual([
       [0, null],
-      [1, odds],
-      [2, odds],
+      [1, sharpened],
+      [2, sharpened],
     ]);
-    expect(asked).toEqual([1, 2]);
+    expect(asked).toEqual([1, 2, 0]);
     // No address known for the boxel: nothing to read the path from.
     const none = boxelTable({
       boxels: [{ id: "a", prefix: "Eol Prou AB-C d1-", end: 1, skipped: [], boxel: "AB-C d1", sector: "Eol Prou" } as never],

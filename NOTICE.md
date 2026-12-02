@@ -69,6 +69,11 @@ licence ([`data/LICENSE-DATA.txt`](data/LICENSE-DATA.txt)). The EDAstro-derived 
 - `data/rarity/body-share.json` — the rarity tiers, from the Spansh galaxy dump's bodies with EDSM's
   and EDAstro's codex;
 - `src/shared/nspModelData.ts` — region and star-type averages for the phenomena prediction;
+- `data/boxel/boxel-helium.bin` — the boxels whose gas giants read 29.5 % helium or more, from
+  EDAstro's `metallicity.csv`; and the helium-rich shares in `src/shared/heliumRich.ts`, measured on
+  the same file;
+- `data/boxel/h-boxels.bin` — each sector's h boxel, its highest system number taken from EDAstro's
+  `sector-list-H-mass.csv` where that is higher than Spansh's (the rest from Spansh's galaxy dump);
 - `data/galaxy/bio-index.bin` — the galaxy map's index of systems with recorded biology: the species
   EDAstro's `codex-data.csv` has in each system, joined with the systems Spansh's galaxy dump shows
   with biological signals (a separate download from the app's `galaxy-index` release; not in this

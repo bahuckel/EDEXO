@@ -7,6 +7,7 @@ import type { BoxelTableRowDTO, SavedBoxelDTO } from "@shared/boxel";
 import { AGE_PATH_TEXT } from "@shared/systemDice";
 import { scoopMark } from "@shared/predictedStarWords";
 import { planetOddsWords } from "@shared/planetOdds";
+import { heliumRichWords } from "@shared/heliumRich";
 import { CopySystemButton } from "../CopySystemButton";
 import { Tooltip } from "../ui/Tooltip";
 import type { Column } from "../ui/DataTable";
@@ -211,17 +212,23 @@ export function boxelColumns({
       label: "Bodies",
       numeric: true,
       title:
-        "Flown: bodies you scanned, of the count the FSS gave. Not flown: the bodies the galaxy index knows. ≈: nothing known, how many bodies systems with its dice hold, and how often a gas giant (GG; marked when clearly likelier than the mass code's average)",
-      // The CSV keeps the ≈ and the gas giant share; the sort goes by the count.
-      value: (r) => r.bodies?.total ?? r.bodies?.scanned ?? (r.planetOdds ? planetOddsWords(r.planetOdds).csv : null),
+        "Flown: bodies you scanned, of the count the FSS gave. Not flown: the bodies the galaxy index knows. ≈: nothing known, how many bodies systems with its dice hold, and how often a gas giant (GG; marked when clearly likelier than the mass code's average). He-rich: the boxel's gas giants read enough helium that helium-rich gas giants are likely (your gas giant scans there, else EDAstro's)",
+      // The CSV keeps the ≈, the gas giant share and the helium mark; the sort goes by the count.
+      value: (r) =>
+        r.bodies?.total ??
+        r.bodies?.scanned ??
+        (r.planetOdds || r.heliumRich
+          ? [r.planetOdds ? planetOddsWords(r.planetOdds).csv : null, r.heliumRich ? heliumRichWords(r.heliumRich).csv : null]
+              .filter(Boolean)
+              .join(" · ")
+          : null),
       sortValue: (r) => r.bodies?.total ?? r.bodies?.scanned ?? r.planetOdds?.bodies ?? null,
       render: (r) =>
         !r.bodies ? (
-          r.planetOdds ? (
-            <PlanetOddsCell odds={r.planetOdds} />
-          ) : (
-            <span className="dim">—</span>
-          )
+          <>
+            {r.planetOdds ? <PlanetOddsCell odds={r.planetOdds} /> : r.heliumRich ? null : <span className="dim">—</span>}
+            {r.heliumRich ? <HeliumRichMark h={r.heliumRich} /> : null}
+          </>
         ) : r.bodies.scanned == null ? (
           fromIndex(r, String(r.bodies.total ?? "—"))
         ) : (
@@ -362,6 +369,16 @@ function PlanetOddsCell({ odds }: { odds: NonNullable<BoxelTableRowDTO["planetOd
   );
 }
 
+/** "He-rich 32 %" after the planet odds: a boxel whose gas giants read enough helium (shared/heliumRich.ts). */
+function HeliumRichMark({ h }: { h: NonNullable<BoxelTableRowDTO["heliumRich"]> }) {
+  const w = heliumRichWords(h);
+  return (
+    <span className={`boxel-from-index boxel-helium-rich${h.ggShare >= 0.5 ? " boxel-helium-rich--likely" : ""}`} title={w.title}>
+      {w.text}
+    </span>
+  );
+}
+
 /** "≈ 5 %" for a system nobody has recorded biology in: the share of systems on its age path that hold some. */
 function BioOddsCell({ odds }: { odds: NonNullable<BoxelTableRowDTO["bioOdds"]> }) {
   const pct = (x: number) => `${(x * 100).toFixed(x < 0.1 ? 1 : 0)} %`;
@@ -369,7 +386,10 @@ function BioOddsCell({ odds }: { odds: NonNullable<BoxelTableRowDTO["bioOdds"]> 
   const star = odds.third ? `, its arrival star born among the ${THIRD_LABEL[odds.third]} of its mass code` : "";
   const title =
     `Nothing recorded here. By its address it is ${PATH_LABEL[odds.path]}${star}: ${pct(odds.chance)} of such systems hold a body with biology, ` +
-    `against ${pct(odds.average)} for every system of this mass code (Spansh's galaxy dump).`;
+    `against ${pct(odds.average)} for every system of this mass code (Spansh's galaxy dump).` +
+    (odds.boxel
+      ? ` Sharpened by ${odds.boxel.systems} system${odds.boxel.systems === 1 ? "" : "s"} of this boxel you scanned whole: boxels hold biology alike (${odds.boxel.change >= 0 ? "+" : "−"}${(Math.abs(odds.boxel.change) * 100).toFixed(1)} points).`
+      : "");
   return (
     <span className={`boxel-from-index${ratio >= 1.3 ? " boxel-bio-likelier" : ""}`} title={title}>
       ≈ {pct(odds.chance)}

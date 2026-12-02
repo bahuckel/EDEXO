@@ -25,6 +25,7 @@ import { setGalaxyHuntLookupService } from "../galaxyHuntLookups.js";
 import { arrivalStarScan, boxelJournalFacts, notableBodiesForSystem, systemBodyTally } from "../snapshotSystemInfo.js";
 import { boxelArrivalScans, boxelStarCheck, boxelStarSet, setBoxelReplacedSource } from "../boxelStars.js";
 import { loadReplacedTable, nearReplaced, noteOwnReplaced, ownReplaced, ownReplacedVersion } from "../boxelReplacedMap.js";
+import { boxelHeliumOf, loadHeliumTable, systemHeliumOf } from "../boxelHelium.js";
 import { logBoxelStarMisses } from "../boxelStarMissLog.js";
 import type { GameStateStore } from "../gameState.js";
 import { getCachedSpeciesDatabase } from "../snapshot.js";
@@ -375,6 +376,13 @@ export function registerBoxelRoutes(
         planetOdds: (b) => {
           const frame = boxelFrameFor(b.prefix);
           return frame ? (n) => planetOddsOf(frame.code, frame.base | (BigInt(n) << frame.shift)) : null;
+        },
+        systemHelium: store
+          ? (addr) => systemHeliumOf([...store.liveScansInSystem(addr), ...store.soldScansInSystem(addr)])
+          : undefined,
+        boxelHelium: (b, mine) => {
+          const frame = boxelFrameFor(b.prefix);
+          return frame ? boxelHeliumOf(Number(frame.base), mine, loadHeliumTable(ctx.root)) : null;
         },
         dice: (b) => {
           const frame = boxelFrameFor(b.prefix);

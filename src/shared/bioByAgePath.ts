@@ -79,6 +79,25 @@ export interface BioOdds {
   third?: BirthMassThird;
   /** The same share for every system of the mass code. */
   average: number;
+  /** Sharpened by the boxel's systems he scanned whole (`sharpenBioByBoxel`): how many, and the change. */
+  boxel?: { systems: number; change: number };
+}
+
+/**
+ * Biology is partly a boxel's own, beyond the dice (night 2026-12-01, docs/plan-01122026-queue.md item 6): Spansh's
+ * systems with bodies known, one boxel in ten of c-e (2.9 M systems), the boxel's other systems' mean departure from
+ * their own odds, shrunk by n / (n + k), judged on half the boxels with k fitted on the other: Brier c 0.0691 → 0.0661
+ * (k 8), d 0.0666 → 0.0632 (k 16), e 0.0293 → 0.0287 (k 16) (docs/perf/procgen-sample-01122026/bio_sharpen.ts).
+ */
+export const BIO_SHARPEN_K: Partial<Record<MassCode, number>> = { c: 8, d: 16, e: 16 };
+/** `o` moved by the boxel's known systems (their odds and whether they hold biology); as it was with none. */
+export function sharpenBioByBoxel(code: MassCode, o: BioOdds, known: readonly { chance: number; hasBio: boolean }[]): BioOdds {
+  if (!known.length) return o;
+  const k = BIO_SHARPEN_K[code] ?? 16;
+  const n = known.length;
+  const change = ((n / (n + k)) * known.reduce((t, x) => t + ((x.hasBio ? 1 : 0) - x.chance), 0)) / n;
+  const chance = Math.min(0.99, Math.max(0.002, o.chance + change));
+  return { ...o, chance: Math.round(chance * 10000) / 10000, boxel: { systems: n, change: Math.round(change * 10000) / 10000 } };
 }
 
 /** The path a system's age takes, from its address. */

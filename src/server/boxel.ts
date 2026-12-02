@@ -24,6 +24,13 @@ import { BODY_TRAITS, STAR_CLASSES, STAR_NONE, starClassIndex } from "../shared/
 import type { BoxelLookupRecord } from "./boxelLookup.js";
 import type { ArrivalStarScan } from "../shared/stellarClass.js";
 import type { Vec3 } from "../shared/boxelOrder.js";
+import { heliumRichShare, type BoxelHelium } from "../shared/heliumRich.js";
+import { sharpenByBoxel, type KnownBodies } from "../shared/planetOdds.js";
+import { sharpenBioByBoxel } from "../shared/bioByAgePath.js";
+import type { MassCode } from "../shared/boxelAdvice.js";
+
+/** Body traits (shared/galaxyTraits.ts BODY_TRAITS) that are gas giants, as the planet odds count them. */
+const GAS_GIANT_TRAITS: ReadonlySet<string> = new Set(["gg1", "gg2", "gg3", "gg4", "gg5", "gg_water_life", "gg_ammonia_life", "helium_gg", "water_giant"]);
 
 /*
   No cap in practice (ticket T-MVS9JTOP-A782, owner 2026-10-31: "some boxels have above 10000 systems, there should
@@ -213,6 +220,12 @@ export function boxelTable(opts: {
   bioOdds?: (b: SavedBoxelDTO) => ((n: number) => NonNullable<BoxelTableRowDTO["bioOdds"]> | null) | null;
   /** What an unscanned system likely holds, by its dice (shared/planetOdds.ts); null for a boxel not placed. */
   planetOdds?: (b: SavedBoxelDTO) => ((n: number) => NonNullable<BoxelTableRowDTO["planetOdds"]> | null) | null;
+  /**
+   * The helium mark (shared/heliumRich.ts): systemAddress → the helium his gas giant scans there read (null: none);
+   * and a boxel's helium from those of his systems, else the shipped file's (server/boxelHelium.ts).
+   */
+  systemHelium?: (systemAddress: number) => number | null;
+  boxelHelium?: (b: SavedBoxelDTO, mine: readonly number[]) => BoxelHelium | null;
   /** A system's dice: birth mass and age path (shared/systemDice.ts); null for a boxel whose frame is not known. */
   dice?: (b: SavedBoxelDTO) => ((n: number) => NonNullable<BoxelTableRowDTO["dice"]> | null) | null;
   /** Where he is (the journals' position), for each row's distance; null: not known. */
@@ -270,6 +283,13 @@ export function boxelTable(opts: {
     const skipped = new Set(b.skipped);
     const oddsOf = opts.bioOdds?.(b) ?? null;
     const planetsOf = opts.planetOdds?.(b) ?? null;
+    // The boxel's helium: what his gas giant scans in its systems read, else the file's (owner 2026-12-01).
+    const heliumMine = [...mine.values()].flatMap((addr) => {
+      const he = addr != null ? (opts.systemHelium?.(addr) ?? null) : null;
+      return he != null ? [he] : [];
+    });
+    const helium = opts.boxelHelium?.(b, heliumMine) ?? null;
+    const heliumGg = helium ? heliumRichShare(helium.helium, helium.systems) : null;
     const diceOf = opts.dice?.(b) ?? null;
     const here = opts.here ?? null;
     const where = here ? (opts.positions?.(b) ?? null) : null;
@@ -294,6 +314,7 @@ export function boxelTable(opts: {
       ...onRoute.keys(),
       ...(looked ? Object.keys(looked.systems).map(Number) : []),
     );
+    const firstRow = rows.length;
     for (let n = 0; n <= b.end; n++) {
       const flown = mine.has(n);
       const addr = mine.get(n) ?? null;
@@ -399,6 +420,11 @@ export function boxelTable(opts: {
         const planets = planetsOf(n);
         if (planets) row.planetOdds = planets;
       }
+      // A helium-rich boxel: how often such a system has a helium-rich gas giant, with its own gas giant chance.
+      if (helium && heliumGg != null && !flown && !row.bodies) {
+        const share = Math.round(heliumGg * (row.planetOdds?.gasGiantShare ?? 1) * 100) / 100;
+        row.heliumRich = { ...helium, helium: Math.round(helium.helium * 100) / 100, ggShare: heliumGg, share };
+      }
       const p = where?.positions.get(n);
       if (p && here) {
         row.ly = Math.round(Math.hypot(p[0] - here[0], p[1] - here[1], p[2] - here[2]) * 10) / 10;
@@ -406,6 +432,49 @@ export function boxelTable(opts: {
       }
       rows.push(row);
       for (const sp of new Set(indexSpecies)) tally.set(sp, (tally.get(sp) ?? 0) + 1);
+    }
+    /*
+      Boxels hold alike beyond their dice (docs/plan-01122026-queue.md item 6; shared/planetOdds.ts sharpenByBoxel):
+      his fully scanned systems and Spansh's look-up sharpen the odds of the systems nobody scanned. The galaxy index
+      alone is left out (its systems are the ones with biology, which hold more bodies).
+    */
+    /*
+      Biology is partly a boxel's own too (shared/bioByAgePath.ts sharpenBioByBoxel): his systems scanned whole, whose
+      biology signals are known, sharpen the chance of the ones nobody recorded. Spansh's look-up and the galaxy index
+      are left out: a species they do not list is no sign of none (the index lists only systems with biology).
+    */
+    if (oddsOf) {
+      const known: { chance: number; hasBio: boolean }[] = [];
+      for (let i = firstRow; i < rows.length; i++) {
+        const r = rows[i]!;
+        const total = r.bodies?.total;
+        if (r.from !== "journal" || total == null || (r.bodies?.scanned ?? 0) < total || r.bio?.signals == null) continue;
+        const odds = oddsOf(r.n);
+        if (odds) known.push({ chance: odds.chance, hasBio: r.bio.signals > 0 || r.bio.species.length > 0 });
+      }
+      const code = parseBoxel(`${b.prefix}0`)?.massCode as MassCode | undefined;
+      if (known.length && code)
+        for (let i = firstRow; i < rows.length; i++) {
+          const r = rows[i]!;
+          if (r.bioOdds) r.bioOdds = sharpenBioByBoxel(code, r.bioOdds, known);
+        }
+    }
+    if (planetsOf) {
+      const known: KnownBodies[] = [];
+      for (let i = firstRow; i < rows.length; i++) {
+        const r = rows[i]!;
+        const total = r.bodies?.total;
+        if (total == null || !(r.from === "lookup" || (r.from === "journal" && (r.bodies?.scanned ?? 0) >= total))) continue;
+        const odds = planetsOf(r.n);
+        if (odds) known.push({ odds, bodies: total, hasGasGiant: r.bodyTypes.some((t) => GAS_GIANT_TRAITS.has(t)) });
+      }
+      if (known.length)
+        for (let i = firstRow; i < rows.length; i++) {
+          const r = rows[i]!;
+          if (!r.planetOdds) continue;
+          r.planetOdds = sharpenByBoxel(r.planetOdds, known, heliumGg == null);
+          if (r.heliumRich) r.heliumRich.share = Math.round(r.heliumRich.ggShare * r.planetOdds.gasGiantShare * 100) / 100;
+        }
     }
   }
   return {

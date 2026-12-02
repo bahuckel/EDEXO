@@ -9,6 +9,7 @@
 import type { NotableKind } from "./notices.js";
 import type { SystemDiceDTO } from "./systemDice.js";
 import type { PlanetOdds } from "./planetOdds.js";
+import type { HeliumRichDTO } from "./heliumRich.js";
 
 export interface BoxelName {
   sector: string;
@@ -353,12 +354,24 @@ export interface BoxelTableRowDTO {
    * (thirds of the mass code), holds biology, by its address (shared/bioByAgePath.ts), with the mass code's average;
    * absent for mass codes f to h.
    */
-  bioOdds?: { chance: number; path: "A" | "young" | "old"; third?: "light" | "middle" | "heavy"; average: number };
+  bioOdds?: {
+    chance: number;
+    path: "A" | "young" | "old";
+    third?: "light" | "middle" | "heavy";
+    average: number;
+    /** Sharpened by the boxel's systems he scanned whole (shared/bioByAgePath.ts sharpenBioByBoxel). */
+    boxel?: { systems: number; change: number };
+  };
   /**
    * Not flown and no bodies known: what systems with its dice hold (shared/planetOdds.ts; owner 2026-12-01: "build
    * the odds hints"), with the mass code's average.
    */
   planetOdds?: PlanetOdds;
+  /**
+   * Not flown and no bodies known, in a boxel whose gas giants read 29.5 % helium or more (his scans there, else
+   * EDAstro's): how often such a system has a helium-rich gas giant (shared/heliumRich.ts; owner 2026-12-01).
+   */
+  heliumRich?: HeliumRichDTO;
   /**
    * The system's dice (shared/systemDice.ts; owner 2026-12-01: "Birth mass / age columns"): its arrival star's birth
    * mass and how its age is made, from its address; the Boxels table's optional columns.

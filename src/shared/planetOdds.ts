@@ -35,6 +35,46 @@ export interface PlanetOdds extends PlanetStats {
   richness: number;
   /** The same for every fully scanned system of the mass code. */
   average: PlanetStats;
+  /**
+   * Sharpened by the boxel's systems whose bodies are known (`sharpenByBoxel`): how many, and what they moved the body
+   * count and the gas giant share by.
+   */
+  boxel?: { systems: number; bodies: number; gasGiantShare: number };
+}
+
+/**
+ * A boxel's systems are alike in what they hold beyond their dice (docs/plan-01122026-queue.md item 6): the boxel
+ * explains a quarter of the gas giants' spread in d (the sector 7 %). Its other systems' mean departure from their own
+ * odds, shrunk by n / (n + 8), sharpens an unscanned system's: on the EDDN year's fully scanned systems, judged on half
+ * the boxels with k fitted on the other, the body count's error falls 3-8 % and "a gas giant" 5-10 % (Brier d 0.224 →
+ * 0.202, c 0.229 → 0.214; docs/perf/procgen-sample-01122026/bodies_sharpen.ts).
+ */
+export const SHARPEN_K = 8;
+export interface KnownBodies {
+  /** The system's own odds by its dice. */
+  odds: PlanetStats;
+  /** Its body count, all of it. */
+  bodies: number;
+  hasGasGiant: boolean;
+}
+/**
+ * `o` with the boxel's known systems' mean departures (none: `o` as it was). `gasGiants` false: the body count only
+ * (a helium-rich gas giant has no body trait of its own, so in a helium-rich boxel its systems would look bare).
+ */
+export function sharpenByBoxel(o: PlanetOdds, known: readonly KnownBodies[], gasGiants = true): PlanetOdds {
+  if (!known.length) return o;
+  const n = known.length;
+  const w = n / (n + SHARPEN_K);
+  const dBodies = (w * known.reduce((t, k) => t + (k.bodies - k.odds.bodies), 0)) / n;
+  const dShare = gasGiants ? (w * known.reduce((t, k) => t + ((k.hasGasGiant ? 1 : 0) - k.odds.gasGiantShare), 0)) / n : 0;
+  const bodies = Math.max(1, o.bodies + dBodies);
+  const gasGiantShare = Math.min(0.99, Math.max(0.01, o.gasGiantShare + dShare));
+  return {
+    ...o,
+    bodies: Math.round(bodies * 10) / 10,
+    gasGiantShare: Math.round(gasGiantShare * 1000) / 1000,
+    boxel: { systems: n, bodies: Math.round(dBodies * 10) / 10, gasGiantShare: Math.round(dShare * 1000) / 1000 },
+  };
 }
 
 /** Gas giants this much likelier than the mass code's average are marked. */
@@ -88,6 +128,11 @@ export function planetOddsWords(o: PlanetOdds): { bodies: string; gasGiants: str
       `${one(o.landable)} landable bodies (${one(o.average.landable)}),`,
       `an Earth-like, water or ammonia world in ${pct(o.valuableShare)} (${pct(o.average.valuableShare)}).`,
       `Measured on ${o.n.toLocaleString("en-US")} fully scanned systems like it of the EDDN year; one system can differ a lot from these.`,
-    ].join(" "),
+      o.boxel
+        ? `Sharpened by ${o.boxel.systems} system${o.boxel.systems === 1 ? "" : "s"} of this boxel whose bodies are known: boxels hold alike (${o.boxel.bodies >= 0 ? "+" : ""}${one(o.boxel.bodies)} bodies, gas giants ${o.boxel.gasGiantShare >= 0 ? "+" : "−"}${Math.round(Math.abs(o.boxel.gasGiantShare) * 100)} points).`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
   };
 }

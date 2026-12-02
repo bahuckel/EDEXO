@@ -363,6 +363,15 @@
 .boxel-planet-gg--likelier {
   color: var(--accent);
 }
+/* The helium mark after the planet odds (owner 2026-12-01): a boxel whose gas giants read enough helium. */
+.boxel-helium-rich {
+  margin-left: 0.4em;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.boxel-helium-rich--likely {
+  color: var(--accent);
+}
 
 /* One search bar and what it searches (owner, 2026-10-05). */
 .boxel-filter {
