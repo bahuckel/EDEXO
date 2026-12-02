@@ -9,6 +9,8 @@ import { encodeCells, encodeTile, parseCellParam, sectorNames, tileIndex } from 
 import { loadBioIndexAsync, TIER_BODIES_KNOWN, TIER_CODEX, TIER_DSS, TIER_FSS } from "../bioIndex.js";
 import { galaxySystemSpecies, galaxySystemValues } from "../galaxyValueSearch.js";
 import { findPlottedSystems } from "../navRouteLog.js";
+import { systemFromName } from "../systemFromName.js";
+import { H_WITHIN_LY, nearestWolfRayets } from "../wolfRayetList.js";
 import { plottedTag } from "../../shared/plottedTag.js";
 import { loadRegionMap } from "../regionMapData.js";
 import { galaxyFind, galaxySector } from "../galaxyFind.js";
@@ -127,6 +129,27 @@ export function registerGalaxyMapRoutes(app: express.Express, opts: HttpServerOp
   // The boxels (boxelRoutes.ts) and the discoveries, achievements and codex maps (discoveriesRoutes.ts) were here
   // (split out, discuss item 30, 1.3.1); registered in the same order, from httpServer.ts.
 
+  /*
+    Predicted first-discovery Wolf-Rayet stars (owner 2026-12-01, queue item 7; server/wolfRayetList.ts): the nearest
+    sectors to `x,y,z` (else where he is) with systems of a share of `min` or more (default 0.5), `limit` sectors
+    (default 8, at most 50) with their likeliest few, and how many such systems the galaxy holds.
+  */
+  app.get("/api/galaxy/wolf-rayets", (req, res) => {
+    const num = (v: unknown) => (v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+    const here = opts.getJournalStore?.()?.commanderPos ?? opts.getCommanderPosition?.() ?? null;
+    const x = num(req.query.x);
+    const y = num(req.query.y);
+    const z = num(req.query.z);
+    const from: [number, number, number] | null =
+      x != null && y != null && z != null ? [x, y, z] : here ? [here.x, here.y, here.z] : null;
+    if (!from) return void res.json({ ok: false, error: "No position to measure from." });
+    const min = Math.max(0.1, Math.min(0.99, num(req.query.min) ?? 0.5));
+    const limit = Math.max(1, Math.min(50, Math.floor(num(req.query.limit) ?? 8)));
+    const found = nearestWolfRayets(getProjectRoot(), from, min, limit);
+    if (!found) return void res.json({ ok: false, error: "The Wolf-Rayet table is not in this build." });
+    res.json({ ok: true, min, withinLy: H_WITHIN_LY, ...found });
+  });
+
   /** Regions are the client's; this finds sectors and systems by name: `?q=`. */
   app.get("/api/galaxy/find", (req, res) => {
     const t = tileIndex();
@@ -149,6 +172,21 @@ export function registerGalaxyMapRoutes(app: express.Express, opts: HttpServerOp
         mine: false,
         plotted: plottedTag({ visited, edsm: p.edsm }) ?? "Plotted in-game, visited",
       });
+    }
+    // A procedural name nothing above knows (owner 2026-12-01, queue item 5): placed from its address, marked ≈.
+    if (!found.systems.some((s) => s.name.toLowerCase() === q.trim().toLowerCase())) {
+      const named = systemFromName(q);
+      if (named)
+        found.systems.unshift({
+          name: named.name,
+          x: Math.round(named.pos[0] * 1000) / 1000,
+          y: Math.round(named.pos[1] * 1000) / 1000,
+          z: Math.round(named.pos[2] * 1000) / 1000,
+          ordinal: null,
+          addr: String(named.address),
+          mine: false,
+          fromName: { how: named.how, exact: named.exact, withinLy: named.withinLy },
+        });
     }
     // Stations by name, when they are downloaded (owner, 2026-10-13); a duplicated name says its system.
     let stations: NonNullable<GalaxyFindDTO["stations"]> = [];

@@ -506,6 +506,12 @@ export interface GalaxyFindDTO {
     mine: boolean;
     /** Known only from a route plotted in the game (plan 1.3.3 R-2): its tag ("Plotted in-game, not visited · …"). */
     plotted?: string;
+    /**
+     * Known to nothing, placed from its name (owner 2026-12-01, queue item 5; server/systemFromName.ts): its address
+     * gives the position — the system's own place ("predicted", exact for `exact` of such systems), or its boxel's
+     * centre ("boxel", up to `withinLy` off). Shown with ≈.
+     */
+    fromName?: { how: "predicted" | "seen" | "boxel"; exact: number | null; withinLy: number };
   }[];
   /** The index scan stopped at its time budget: there may be more. */
   partial: boolean;

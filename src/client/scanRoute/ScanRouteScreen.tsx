@@ -14,6 +14,7 @@ import { createScanRouteScene, type ScanNames, type ScanRouteScene, type ScanSca
 import "../styles/scan-route.css";
 import { RollingNumber } from "../ui/RollingNumber";
 import { sendJson, jsonOrNull, jsonOrThrow } from "../http";
+import { FROM_NAME_SHORT } from "@shared/fromNameWords";
 
 const MIN_KEY = "edexo.scanRoute.minDssCr";
 /** A bio body's expected value for a stop (0: every one), and CODEX bodies under it (owner, 2026-10-31). */
@@ -123,8 +124,11 @@ async function findSystems(q: string, signal: AbortSignal): Promise<Hit[]> {
       .then(jsonOrNull<{ systems?: { systemAddress: number; starSystem: string }[] }>)
       .catch(() => null),
   ]);
-  for (const s of own?.systems ?? []) if (s.addr) add(Number(s.addr), s.name, s.mine ? "yours" : s.plotted ? "plotted" : "");
+  for (const s of own?.systems ?? [])
+    if (s.addr && !s.fromName) add(Number(s.addr), s.name, s.mine ? "yours" : s.plotted ? "plotted" : "");
   for (const s of spansh?.systems ?? []) add(s.systemAddress, s.starSystem, "Spansh");
+  // Placed from its name (queue item 5): after Spansh's, which knows the system for real.
+  for (const s of own?.systems ?? []) if (s.addr && s.fromName) add(Number(s.addr), s.name, FROM_NAME_SHORT);
   return out.slice(0, 12);
 }
 

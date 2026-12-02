@@ -38,6 +38,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/galaxy/system": "lan",
   "GET /api/galaxy/next": "lan",
   "GET /api/galaxy/find": "lan",
+  "GET /api/galaxy/wolf-rayets": "lan",
   "GET /api/galaxy/sector": "lan",
   "GET /api/galaxy/tile": "lan",
   // routes/galaxyMineRoutes.ts

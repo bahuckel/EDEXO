@@ -9,6 +9,7 @@ import { formatCount } from "./clusters";
 import type { SpanshFindHit } from "./mapConstants";
 import type { RegionOutlines } from "@shared/regionBorders.js";
 import type { GalaxyFindDTO } from "@shared/types";
+import { FROM_NAME_SHORT, fromNameTitle } from "@shared/fromNameWords";
 import type { GalaxyLayerKind } from "@shared/galaxyLayers.js";
 
 /** A layer's own point the Find text matched (a green gas giant, a POI, an NSP ...). */
@@ -39,19 +40,22 @@ export function FindBox(p: {
   go: Go;
 }) {
   const { find, findRegions, findLayerHits, spanshFind, extraSet, go } = p;
-  // Spansh hits the map already shows (as a system or a layer point) are not offered twice.
+  // Spansh hits the map already shows (as a system or a layer point) are not offered twice. A system placed from its
+  // name (≈, queue item 5) is no reason to hide Spansh's real position: Spansh's wins and the ≈ one steps aside.
   const shownNames = new Set([
-    ...(find?.systems ?? []).map((s) => s.name.toLowerCase()),
+    ...(find?.systems ?? []).filter((s) => !s.fromName).map((s) => s.name.toLowerCase()),
     ...findLayerHits.map((h) => h.system.toLowerCase()),
   ]);
   const spanshShown = spanshFind.hits.filter((h) => !shownNames.has(h.starSystem.toLowerCase())).slice(0, 6);
+  const spanshNames = new Set(spanshFind.hits.map((h) => h.starSystem.toLowerCase()));
+  const systems = (find?.systems ?? []).filter((s) => !s.fromName || !spanshNames.has(s.name.toLowerCase()));
   const hasFind =
     p.findOpen &&
     (findRegions.length > 0 ||
       findLayerHits.length > 0 ||
       spanshShown.length > 0 ||
       spanshFind.busy ||
-      (find && (find.sectors.length || find.systems.length || (find.stations?.length ?? 0) > 0)));
+      (find && (find.sectors.length || systems.length || (find.stations?.length ?? 0) > 0)));
 
   return (
     <div className="g3d-find g3d-find--centre">
@@ -86,24 +90,28 @@ export function FindBox(p: {
               </button>
             </li>
           ))}
-          {find?.systems.map((s) => (
+          {systems.map((s) => (
             <li key={`y${s.addr ?? s.ordinal}`}>
               <button
                 type="button"
                 onClick={() =>
-                  go(
-                    s,
-                    400,
-                    s.mine
-                      ? { kind: "marker", layer: "you", id: s.addr!, x: s.x, y: s.y, z: s.z }
-                      : s.plotted
-                        ? { kind: "marker", layer: "plotted", id: s.addr!, x: s.x, y: s.y, z: s.z }
-                        : { kind: "index", ordinal: s.ordinal!, x: s.x, y: s.y, z: s.z },
-                  )
+                  s.fromName
+                    ? go(s, 400)
+                    : go(
+                        s,
+                        400,
+                        s.mine
+                          ? { kind: "marker", layer: "you", id: s.addr!, x: s.x, y: s.y, z: s.z }
+                          : s.plotted
+                            ? { kind: "marker", layer: "plotted", id: s.addr!, x: s.x, y: s.y, z: s.z }
+                            : { kind: "index", ordinal: s.ordinal!, x: s.x, y: s.y, z: s.z },
+                      )
                 }
               >
                 <span>{s.name}</span>
-                <em title={s.plotted}>{s.mine ? "yours" : s.plotted ? "plotted" : "system"}</em>
+                <em title={s.fromName ? fromNameTitle(s.fromName) : s.plotted}>
+                  {s.mine ? "yours" : s.plotted ? "plotted" : s.fromName ? FROM_NAME_SHORT : "system"}
+                </em>
               </button>
             </li>
           ))}

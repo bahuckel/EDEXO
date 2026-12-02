@@ -20,6 +20,7 @@ import { onServerChange } from "./serverChanges";
 import { routeTotals, routeValueLine, useRouteValues } from "./routeValues";
 import { fmtCrShort } from "@shared/format";
 import { sendJson, jsonOrNull } from "./http";
+import { FROM_NAME_SHORT } from "@shared/fromNameWords";
 
 const isBoost = (v: unknown): v is number | null => v === null || v === 4 || v === 6;
 /** The fuel reserve, in per cent of the tank (plan 1.3.4 S-7). */
@@ -386,6 +387,8 @@ export function NeutronDrawer({
     const ac = new AbortController();
     const merged: (Stop & { label?: string })[] = [];
     const have = new Set<string>();
+    // A system placed from its name (queue item 5): offered after Spansh's and EDSM's real positions.
+    let fromName: (Stop & { label?: string })[] = [];
     const add = (rows: (Stop & { label?: string })[]) => {
       for (const r of rows) {
         const k = r.name.toLowerCase();
@@ -417,16 +420,23 @@ export function NeutronDrawer({
         .then((j: GalaxyFindDTO | null) => {
           add(
             (j?.systems ?? [])
+              .filter((s) => !s.fromName)
               .slice(0, 30)
               .map((s) => ({ name: s.name, x: s.x, y: s.y, z: s.z, ...(s.addr ? { address: Number(s.addr) } : {}) })),
           );
+          // Placed from its name (queue item 5): after Spansh and EDSM, whose positions are real.
+          fromName = (j?.systems ?? [])
+            .filter((s) => s.fromName)
+            .map((s) => ({ name: s.name, x: s.x, y: s.y, z: s.z, ...(s.addr ? { address: Number(s.addr) } : {}), label: `${s.name} · ${FROM_NAME_SHORT}` }));
           add((j?.stations ?? []).slice(0, 10).map((s) => ({ name: s.system, x: s.x, y: s.y, z: s.z, label: `${s.name} · ${s.system}` })));
         })
         .catch(() => undefined)
         .then(async () => {
-          if (!remote) return;
-          add(rows(await remote.spansh, "Spansh"));
-          add(rows(await remote.edsm, "EDSM"));
+          if (remote) {
+            add(rows(await remote.spansh, "Spansh"));
+            add(rows(await remote.edsm, "EDSM"));
+          }
+          add(fromName);
         })
         .catch(() => undefined);
     }, 250);
