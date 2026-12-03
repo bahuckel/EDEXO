@@ -762,7 +762,7 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
     getCommanderPosition: () => store.commanderPos,
     getFirstDiscoveryBacklog: () => firstDiscoveryBacklogWithDistance(store),
     getBacklogMap: async () => backlogMap(store, await firstDiscoveryBacklogSliced(store)),
-    getDiscoveries: () => buildDiscoveries(store, getProjectRoot(), greenExtras),
+    getDiscoveries: (only) => buildDiscoveries(store, getProjectRoot(), greenExtras, only),
     searchGalaxyByValue: (query, limit) => galaxyValueSearch({ ...query, from: store.commanderPos, limit }),
     getGalaxySpecies: () => galaxySpeciesCatalogue(),
     getGalaxyRegions: () => galaxyRegions(),

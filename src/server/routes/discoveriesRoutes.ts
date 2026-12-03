@@ -56,10 +56,11 @@ export function registerDiscoveriesRoutes(
       res.status(404).json({ error: "discoveries not available in this build" });
       return;
     }
-    const all = opts.getDiscoveries();
     const list = String(req.query.list ?? "");
-    if (list !== "systems" && list !== "bodies" && list !== "stars") return void res.json(all);
-    res.json({ ...all, systems: [], bodies: [], stars: [], [list]: all[list] });
+    if (list !== "systems" && list !== "bodies" && list !== "stars") return void res.json(opts.getDiscoveries());
+    // Built for that list alone (buildDiscoveries `only`); the others empty whatever the builder returns.
+    const one = opts.getDiscoveries(list);
+    res.json({ ...one, systems: [], bodies: [], stars: [], [list]: one[list] });
   });
 
   app.get("/api/backlog-map", (_req, res) => {

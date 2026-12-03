@@ -225,3 +225,24 @@ describe("estimated credits include the honk", () => {
     );
   });
 });
+
+// One list per tab (1.4.4 plan §1a): built alone, a list is the same as in the whole build.
+describe("buildDiscoveries with one list", () => {
+  it("builds the asked list the same as the whole build, the others empty", () => {
+    const rows: [string, ExplorationScanRecord][] = [
+      ["1:0", star({ distanceFromArrivalLs: 0, ageMy: 13_100 })],
+      ["1:2", star({ distanceFromArrivalLs: 1200, bodyName: "Sys B" })],
+      ["1:1", planet({ radius: 250_000, orbitalPeriod: 20_000 })],
+      ["1:3", planet({ planetClass: "Earthlike body", bodyName: "Sys 3" })],
+      ["2:0", star({ systemAddress: 2, starSystem: "Two", distanceFromArrivalLs: 0 })],
+    ];
+    const whole = buildDiscoveries(storeWith(rows), root);
+    const strip = (d: typeof whole) => ({ ...d, generatedAt: "" });
+    for (const list of ["systems", "bodies", "stars"] as const) {
+      const one = strip(buildDiscoveries(storeWith(rows), root, undefined, list));
+      expect(one[list]).toEqual(whole[list]);
+      for (const other of (["systems", "bodies", "stars"] as const).filter((x) => x !== list)) expect(one[other]).toEqual([]);
+    }
+    expect(whole.stars[0]!.estimatedCredits).toBeGreaterThan(0);
+  });
+});

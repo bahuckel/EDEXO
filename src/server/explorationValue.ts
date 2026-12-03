@@ -85,6 +85,15 @@ export function starScanValueCredits(
   return { value: Math.round(value), honkThird: Math.round(honkThird) };
 }
 
+/** The Odyssey bonus on a mapped body: +30 %, at least 555 (see `odysseyBonus` below). */
+const odysseyBump = (v: number) => v + (v * 0.3 > 555 ? v * 0.3 : 555);
+/** A body's scan value is never under 500. */
+const floor500 = (v: number) => (v > 500 ? v : 500);
+
+/*
+  Module-level, not made per call (1.4.4 §3: My discoveries values every scanned body, ~40,000 calls a build, and the
+  shipped bundle keeps function names, so each inner arrow was also wrapped once per call).
+*/
 export function bodyScanValueCredits(
   planetClass: string | undefined,
   terraformable: boolean,
@@ -123,12 +132,10 @@ export function bodyScanValueCredits(
   let honkValue = value / 3;
 
   if (odysseyBonus) {
-    const bump = (v: number) => v + (v * 0.3 > 555 ? v * 0.3 : 555);
-    mappedValue = bump(mappedValue);
-    minMappedValue = bump(minMappedValue);
+    mappedValue = odysseyBump(mappedValue);
+    minMappedValue = odysseyBump(minMappedValue);
   }
 
-  const floor500 = (v: number) => (v > 500 ? v : 500);
   value = floor500(value);
   minValue = floor500(minValue);
   mappedValue = floor500(mappedValue);
