@@ -10,12 +10,16 @@
  * - drag: the launcher's HUD order is dragged, the row lifts to 105 % and the others slide aside;
  * - expand: the "?" explanations open fast first, then slow (ease-out, 350 ms);
  * - tick: a circle, then a tick (470 ms) when the journal has loaded.
+ * - rest (1.4.4): the endless decorations (the radar sweep, the lifeless emblem's glow and scan line, the update
+ *   pulse, the route bar's shimmer, the header's turning sky) wait while the game itself is in front: idle on the
+ *   main screen they held ~17 % of a core in the page and ~36 % in the GPU process (measured 2026-12-02, 165 Hz
+ *   screen), and the game is using that GPU. `<html data-game-front>` says the game is in front (desktop app only).
  *
  * `<html data-motion>` carries the level and `<html data-fx-off>` the effects switched off (space-separated), so CSS
  * keys on them: `html[data-motion="full"]:not([data-fx-off~="press"])`.
  */
 export type MotionLevel = "full" | "reduced" | "off";
-export type MotionFx = "press" | "pull" | "roll" | "drag" | "expand" | "tick";
+export type MotionFx = "press" | "pull" | "roll" | "drag" | "expand" | "tick" | "rest";
 
 export const MOTION_FX: { fx: MotionFx; label: string; note: string }[] = [
   { fx: "press", label: "Button press", note: "buttons sink and spring back, with a wave of triangles in the accent colour" },
@@ -24,7 +28,17 @@ export const MOTION_FX: { fx: MotionFx; label: string; note: string }[] = [
   { fx: "tick", label: "Loaded tick", note: "a circle and a tick when the journal has loaded" },
   { fx: "drag", label: "Drag to reorder", note: "the launcher's HUD order: drag a row, the others slide aside" },
   { fx: "pull", label: "Pull to refresh", note: "pull a list down at its top (or scroll up past it) to refresh it" },
+  {
+    fx: "rest",
+    label: "Rest while playing",
+    note: "the turning sky, the glows and the scan lines wait while the game is in front, sparing the graphics card it uses",
+  },
 ];
+
+/** The game itself is in front (desktop app) and "Rest while playing" is on: endless decorations wait. */
+export function restingForGame(): boolean {
+  return typeof document !== "undefined" && document.documentElement.dataset.gameFront === "1" && fxSwitchedOn("rest");
+}
 
 const KEY = "edexo.motion";
 const FX_KEY = "edexo.motionFx.off";
@@ -78,6 +92,17 @@ export function applyMotion(): void {
   };
   set();
   window.addEventListener(MOTION_EVENT, set);
+  // The game in front (desktop app): <html data-game-front>, for "rest".
+  const bridge = (window as unknown as { edexoElectron?: { onGameFront?: (cb: (on: unknown) => void) => () => void; getGameFront?: () => Promise<unknown> } }).edexoElectron;
+  const front = (on: unknown) => {
+    const html = document.documentElement;
+    if ((html.dataset.gameFront === "1") === (on === true)) return;
+    if (on === true) html.dataset.gameFront = "1";
+    else delete html.dataset.gameFront;
+    window.dispatchEvent(new CustomEvent(MOTION_EVENT));
+  };
+  bridge?.onGameFront?.(front);
+  void bridge?.getGameFront?.().then(front, () => undefined);
   // Another window of the app (or the launcher) changed it.
   window.addEventListener("storage", (e) => {
     if (e.key === KEY || e.key === FX_KEY) {

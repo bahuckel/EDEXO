@@ -6,7 +6,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyMotion, fxOn, fxSwitchedOn, setFxSwitchedOn, setMotionLevel } from "../src/client/motionCore";
+import { applyMotion, fxOn, fxSwitchedOn, restingForGame, setFxSwitchedOn, setMotionLevel } from "../src/client/motionCore";
 import { RollingNumber } from "../src/client/ui/RollingNumber";
 import { JournalBootScreen, useBootTick } from "../src/client/JournalBootScreen";
 import type { JournalBootProgressDTO } from "../src/shared/types";
@@ -47,6 +47,37 @@ describe("motion switches", () => {
     setFxSwitchedOn("expand", true);
     setFxSwitchedOn("press", true);
     expect(document.documentElement.dataset.fxOff).toBeUndefined();
+  });
+});
+
+// Rest while playing (1.4.4): the desktop app says when the game is in front; the endless decorations wait.
+describe("rest while playing", () => {
+  it("marks <html> from the desktop app's bridge and rests only with the switch on", async () => {
+    let tell: ((on: unknown) => void) | null = null;
+    (window as unknown as { edexoElectron?: unknown }).edexoElectron = {
+      onGameFront: (cb: (on: unknown) => void) => {
+        tell = cb;
+        return () => {};
+      },
+      getGameFront: () => Promise.resolve(false),
+    };
+    try {
+      applyMotion();
+      await Promise.resolve();
+      expect(document.documentElement.dataset.gameFront).toBeUndefined();
+      expect(restingForGame()).toBe(false);
+      act(() => tell!(true));
+      expect(document.documentElement.dataset.gameFront).toBe("1");
+      expect(restingForGame()).toBe(true);
+      act(() => setFxSwitchedOn("rest", false));
+      expect(restingForGame()).toBe(false);
+      expect(document.documentElement.dataset.fxOff).toContain("rest");
+      act(() => tell!(false));
+      expect(document.documentElement.dataset.gameFront).toBeUndefined();
+    } finally {
+      delete (window as unknown as { edexoElectron?: unknown }).edexoElectron;
+      delete document.documentElement.dataset.gameFront;
+    }
   });
 });
 

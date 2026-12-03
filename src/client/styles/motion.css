@@ -91,6 +91,21 @@ html[data-motion="off"] *::after {
   }
 }
 
+/* ---- rest while playing (motionCore.ts "rest", 1.4.4): the endless decorations wait while the game is in front;
+   every one of them made the window draw at the screen's full rate, ~17 % of a core in the page and ~36 % in the GPU
+   process on a 165 Hz screen (measured 2026-12-02). Loading spinners keep turning: they end. ---- */
+html[data-game-front]:not([data-fx-off~="rest"])
+  :is(
+    .is-update-due,
+    .lifeless-emblem__brackets-halo,
+    .lifeless-emblem__sprout,
+    .lifeless-emblem__scanline,
+    .header-route-bar-track--unknown
+  ),
+html[data-game-front]:not([data-fx-off~="rest"]) .bio-empty-scope::after {
+  animation-play-state: paused;
+}
+
 /* ---- a download waiting: the galaxy index (galaxyIndexDue.ts, owner 2026-11-01: "a flashing button") ---- */
 /* The Galaxy map entry, the menu button it folds into, the map's View tab and its Update button, until downloaded. */
 .is-update-due {

@@ -79,6 +79,10 @@ contextBridge.exposeInMainWorld("edexoElectron", {
   getAimCaptureSource: () => ipcRenderer.invoke("edexo:aim-capture-source"),
   /** The screen marker's page: whether the game runs and is in front (`true` / `false`), on every change. */
   onAimGameFront: (cb) => listen("edexo:aim-game-front", cb),
+  /** The app's pages: the game itself in front (`true`), or not, on every change (motionCore.ts "rest"). */
+  onGameFront: (cb) => listen("edexo:game-front", cb),
+  /** The same, now. @returns {Promise<boolean>} */
+  getGameFront: () => ipcRenderer.invoke("edexo:game-front-now"),
   /** A HUD page's drag while placing: "start", "move", "end", or "done" to finish placing. */
   hudDrag: (phase) => ipcRenderer.invoke("edexo:hud-drag", { phase }),
   /** HUD pages: placing mode on or off (`{ on }`). Returns an unsubscribe, as every `on…` here. */

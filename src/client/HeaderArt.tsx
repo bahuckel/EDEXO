@@ -30,7 +30,7 @@ import { plantsOfGenera } from "./headerArt/plants";
 import { turningScene, type TurningScene } from "./headerArt/scene";
 import { ROTATION_S, paintSky, skyGeometry, type SkyGeometry } from "./headerArt/sky";
 import type { SkyDone, SkyJob } from "./headerArt/skyWorker";
-import { MOTION_EVENT, motionLevel } from "./motionCore";
+import { MOTION_EVENT, motionLevel, restingForGame } from "./motionCore";
 
 /**
  * The sky is redrawn 60 times a second, each time at its exact place (a fraction of a pixel on), so it glides
@@ -136,7 +136,9 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
       return;
     }
     const calm = mode === "calm";
-    const turning = () => mode === "turning" && motionLevel() === "full";
+    // Moving at all (the setting and Motion Full); turning now (not resting while the game is in front, 1.4.4).
+    const moving = () => mode === "turning" && motionLevel() === "full";
+    const turning = () => moving() && !restingForGame();
     const seed = seedOf(system);
     const plants = plantsOfGenera(genera ? genera.split(",") : []);
     let scene: TurningScene | null = null;
@@ -196,8 +198,9 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
     mo.observe(host, { childList: true, subtree: true });
     window.addEventListener(APP_THEME_EVENT, schedule);
     // Motion switched: the sky goes back to where the turn starts, or carries on.
+    // Resting for the game keeps the sky where it is; it carries on from the clock when the game leaves the front.
     const onMotion = () => {
-      scene?.step(turning() ? turnNow() : 0);
+      scene?.step(moving() ? turnNow() : 0);
       run();
     };
     window.addEventListener(MOTION_EVENT, onMotion);

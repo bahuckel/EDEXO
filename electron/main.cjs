@@ -54,6 +54,13 @@ if (process.env.EDEXO_USER_DATA_DIR) {
 const ownBase = () => (runtime ? runtime.getLocalBaseUrl() : null);
 /** @type {{ stop: () => void } | null} The foreground watcher (foregroundWatch.cjs), started a moment after the launcher. */
 let foreground = null;
+/*
+  The game itself in front (not this app): the app's pages rest their endless decorations then (motionCore.ts "rest",
+  1.4.4: measured 2026-12-02, idle on the main screen they held ~17 % of a core in the page and ~36 % in the GPU
+  process, the GPU the game is using). Told to every window on each change; a page that loads asks.
+*/
+let gameFront = false;
+ipcMain.handle("edexo:game-front-now", () => gameFront);
 /** @type {ReturnType<typeof setTimeout> | null} */
 let foregroundStartTimer = null;
 /** Was 5 s while PowerShell compiled its helper on every start; the native watcher (1.3.1) needs only the launcher drawn. */
@@ -824,6 +831,16 @@ async function start() {
       // window, the launcher; owner, 2026-10-07) is in front (keybinds.cjs); every other program keeps
       // them. "Idle" (no window for a moment between two) and an unreadable name change nothing.
       if (name && String(name).toLowerCase() !== "idle") keybinds.setGameFocused(isGameOrOwn(name, own));
+      if (name && String(name).toLowerCase() !== "idle" && !!isGame(name) !== gameFront) {
+        gameFront = !!isGame(name);
+        for (const w of BrowserWindow.getAllWindows()) {
+          try {
+            if (!w.isDestroyed()) w.webContents.send("edexo:game-front", gameFront);
+          } catch {
+            /* a page reloading */
+          }
+        }
+      }
       // The game in front: its monitor is where the corner stack goes (hudWindows setGamePoint).
       if (isGame(name) && at) huds.setGamePoint(at);
       // The game just came to the front (the watcher reports changes only): put the HUDs back on top.
