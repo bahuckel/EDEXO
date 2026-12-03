@@ -1,16 +1,14 @@
 /**
- * The neutron route search: the tank model, the open list, one leg and the whole route (split out of
- * neutronRoute.ts, 1.4.4 §4: moves only).
+ * The neutron route search: one leg and the whole route (split out of neutronRoute.ts, 1.4.4 §4: moves only). The
+ * tank model, the search state and the leg's first states are in neutronSearchParts.ts, the candidate picks in
+ * neutronLegCandidates.ts (1.4.4 §4).
  */
 import type { NeutronIndex, NeutronStar } from "./neutronIndex.js";
 import {
   FSD_WARN,
-  FUEL_SLOTS,
   HALF_TANK_EDGE,
   LAW_FIRST_EXPANSIONS,
-  MAX_RESERVE,
   MAX_SCOOP_LS,
-  NEIGHBOURS,
   type NeutronHop,
   type NeutronRoute,
   type NeutronShip,
@@ -18,163 +16,26 @@ import {
   PASSES,
   PAST_REACH_COST,
   type Pt,
-  RANGE_SLACK,
   REFINE_EXPANSIONS,
   REFINE_MS,
   REFINE_WEIGHTS,
   REFUEL_COST,
-  SPARE_TANK,
   assertHopsFit,
   dist,
   jumpsFrom,
-  rangeAt,
-  refuels,
   superchargeReach,
-  unique,
 } from "./neutronRouteModel.js";
-
-/**
- * The tank as the search counts it: in units of a `tank`-th of it (whole jumps a tank), what a hop burns in them, and
- * the range by them. Without the law a jump burns one unit and `rangeByFuel` gives the range; with it a supercharge
- * burns what its distance takes and the law gives the range.
- */
-function tankModel(ship: NeutronShip) {
-  const tank = Math.max(1, Math.floor(ship.jumpsPerTank));
-  const law = ship.law && ship.law.tankT > 0 && ship.law.perJumpT > 0 ? ship.law : null;
-  const unitT = law ? law.tankT / tank : 1;
-  // A jump's most fuel, in units: 1 without the law.
-  const perU = law ? Math.min(1, law.perJumpT / unitT) : 1;
-  const boost = ship.boost ?? 4;
-  const rangeWith = law
-    ? (fuel: number) => Math.max(1, law.rangeLy(fuel * unitT))
-    : (fuel: number) => rangeAt(ship, fuel, tank);
-  /** The supercharge's own burn (units), its distance capped at its reach `boost * r`. */
-  const boostBurn = (d: number, fuel: number, r: number) =>
-    law ? Math.min(perU, law.fuelT(Math.min(d, boost * r) / boost, fuel * unitT) / unitT) : 1;
-  /** What a hop of `j` jumps over `d` ly burns (units), leaving with `fuel`; `r` is the range it was planned on. */
-  const burn = (j: { jumps: number; boosted: number }, d: number, fuel: number, r: number) =>
-    j.boosted ? boostBurn(d, fuel, r) + (j.jumps - 1) * perU : j.jumps * perU;
-  const start =
-    law && ship.fuelNowT != null && ship.fuelNowT >= 0
-      ? Math.min(tank, ship.fuelNowT / unitT)
-      : Math.max(0, Math.floor(ship.jumpsNow));
-  /** Whole jumps of fuel left, for the table. */
-  const jumpsLeft = (fuel: number) => Math.max(0, Math.floor(fuel / perU + 1e-9));
-  /*
-    Counted exactly, a plan arrived at a refuel star with 0.1 t (counted in whole jumps, the rounding had left tonnes
-    spare): a hop keeps this share of the tank (units), for a jump that spends a little more than the law.
-  */
-  const spare = law ? SPARE_TANK * tank : 0;
-  // A hop arrives with this much at least (units): the spare, or the reserve where one is asked for.
-  const keep = Math.max(spare, Math.min(MAX_RESERVE, Math.max(0, ship.reserve ?? 0)) * tank);
-  /** The fuel in jumps of the most fuel per jump, to the hundredth (NeutronHop `fuelArrive`). */
-  const inJumps = (fuel: number) => Math.round((fuel / perU) * 100) / 100;
-  return { tank, perU, rangeWith, boostBurn, burn, start, jumpsLeft, keep, inJumps };
-}
-
-interface Node {
-  key: string;
-  star: NeutronStar | null;
-  pos: Pt;
-  g: number;
-  f: number;
-  /** The fuel on leaving (after a refuel here), and on arrival before it. */
-  fuel: number;
-  arrive: number;
-  prev: Node | null;
-  jumps: number;
-  boosted: number;
-  refuel: boolean;
-  /** Scooped to half a tank (`refuel` and less than full). */
-  half?: boolean;
-  onWay: boolean;
-}
-
-/** Before in the heap: lower f, and with `deeper` at equal f the state with more g, which reaches a goal sooner. */
-const before = (x: Node, y: Node, deeper: boolean) =>
-  x.f < y.f - 1e-9 || (deeper && x.f <= y.f + 1e-9 && x.g > y.g);
-
-/** A small binary heap on f. */
-class Heap {
-  private a: Node[] = [];
-  constructor(private readonly deeper = false) {}
-  get size() {
-    return this.a.length;
-  }
-  push(n: Node) {
-    const a = this.a;
-    a.push(n);
-    let i = a.length - 1;
-    while (i > 0) {
-      const p = (i - 1) >> 1;
-      if (!before(a[i]!, a[p]!, this.deeper)) break;
-      [a[p], a[i]] = [a[i]!, a[p]!];
-      i = p;
-    }
-  }
-  pop(): Node | undefined {
-    const a = this.a;
-    const top = a[0];
-    const last = a.pop();
-    if (a.length && last) {
-      a[0] = last;
-      let i = 0;
-      for (;;) {
-        const l = 2 * i + 1;
-        const r = l + 1;
-        let m = i;
-        if (l < a.length && before(a[l]!, a[m]!, this.deeper)) m = l;
-        if (r < a.length && before(a[r]!, a[m]!, this.deeper)) m = r;
-        if (m === i) break;
-        [a[m], a[i]] = [a[i]!, a[m]!];
-        i = m;
-      }
-    }
-    return top;
-  }
-}
-
-/** The `size` items with the largest gain seen so far, in no order. */
-class TopByGain<T extends { gain: number }> {
-  readonly items: T[] = [];
-  private min = 0;
-  constructor(private readonly size: number) {}
-  get count() {
-    return this.items.length;
-  }
-  clear() {
-    this.items.length = 0;
-  }
-  /** The gain an item needs to be kept: none while there is room. */
-  floor() {
-    return this.items.length < this.size ? -Infinity : this.items[this.min]!.gain;
-  }
-  /** Whether an item with this gain would be kept. */
-  takes(gain: number) {
-    return this.items.length < this.size || gain > this.items[this.min]!.gain;
-  }
-  add(c: T) {
-    const a = this.items;
-    if (a.length < this.size) {
-      a.push(c);
-      if (a.length === this.size) this.min = this.lowest();
-      return;
-    }
-    if (c.gain <= a[this.min]!.gain) return;
-    a[this.min] = c;
-    this.min = this.lowest();
-  }
-  private lowest() {
-    let m = 0;
-    for (let i = 1; i < this.items.length; i++) if (this.items[i]!.gain < this.items[m]!.gain) m = i;
-    return m;
-  }
-}
-
-type Cand = { n: NeutronStar; gain: number; d: number };
-/** A star's neighbours as the refining passes keep them, best gain first. */
-type Kept = { stars: NeutronStar[]; gain: Float64Array; d: Float64Array };
-type Leg = { nodes: Node[]; fuel: number; g: number };
+import {
+  Heap,
+  type Kept,
+  type Leg,
+  type LegEnd,
+  type Node,
+  pushStartStates,
+  reachedPairs,
+  tankModel,
+} from "./neutronSearchParts.js";
+import { legCandidates } from "./neutronLegCandidates.js";
 
 /**
  * The fuel along a route found on the pessimistic model, recounted on the drive's law: what each hop really burns
@@ -197,12 +58,6 @@ export function replayOnLaw(nodes: Node[], ship: NeutronShip): number {
 }
 
 /** One leg, from a point (a neutron star or not) to a point, with `fuel` jumps in the tank. Null when no safe way. */
-/**
- * Where a leg ends. A waypoint with legs after it is reached with a jump of fuel (`arriveWith`, units) unless the next
- * leg can scoop there: a leg reaching it dry, unflagged, made the next one "unsafe" (review 2026-11-10 B6).
- */
-type LegEnd = Pt & { arriveWith?: number };
-
 export async function planLeg(
   index: Pick<NeutronIndex, "within"> & Partial<Pick<NeutronIndex, "eachToward">>,
   from: { pos: Pt; star: NeutronStar | null },
@@ -305,238 +160,15 @@ async function searchLeg(
     true count, so weight 1 finds the fewest, and a state whose g plus this reaches the bound cannot beat it.
   */
   const least = (p: Pt) => dist(p, to) / (boost * maxR);
-  /*
-    With predicted neutron stars in the index (server/predictedNeutrons.ts, `predicted`), the best 32 by gain fill
-    with them, and none is a refuel stop (their scoopable stars are not known): a part tank then found no fuel-safe
-    neutron way and went by the plain plot (a 60 ly ×4 ship with half a tank, 269 jumps against 137 without them).
-    So some places stay for the stars the ship can scoop at. Plans without predicted stars pick as before.
-  */
-  const reserveFuel = ((index as { predicted?: number }).predicted ?? 0) > 0;
   // The first passes go by the full tank's reach, as before the range followed the fuel (greedier: they must finish
   // across sparse space); the refining ones by the bound above.
   const h = bound === Infinity ? (p: Pt) => (weight * dist(p, to)) / (boost * Math.max(1, ship.rangeLy)) : (p: Pt) => weight * least(p);
   // The first passes order states as they always did, so their route is the one plans had before the refining
   // passes (which can only improve on it); the refining ones go deeper first on a tie, a plateau of equal counts.
   const open = new Heap(bound !== Infinity);
-  /*
-    Per star, the (jumps so far, fuel) pairs already reached: a new one is kept only if no pair dominates it. More fuel
-    is more jumps to come, less fuel a longer range: a pair dominates with fewer jumps, at least the fuel and at least
-    the range (the same fuel, once the range follows the fuel).
-  */
-  const reached = new Map<string, { g: number; fuel: number }[]>();
-  /*
-    With the drive's law fuel is counted in tonnes, and more fuel is always a heavier ship and a shorter range: no state
-    ever beat another, and a plan across the galaxy kept them all (Sol to Beagle Point, 15.8 s for its first route,
-    plan 1.3.4 S-3). Within RANGE_SLACK of the range the one with more fuel wins: the heavier, the safer of the two.
-  */
-  const slack = ship.law ? RANGE_SLACK : 0;
-  const near = (a: number, b: number) => rangeWith(a) >= rangeWith(b) * (1 - slack) - 1e-9;
-  const better = (p: { g: number; fuel: number }, g: number, f: number) => p.g <= g + 1e-9 && p.fuel >= f && near(p.fuel, f);
-  const dominated = (key: string, g: number, f: number) => (reached.get(key) ?? []).some((p) => better(p, g, f));
-  const remember = (key: string, g: number, f: number) => {
-    const list = (reached.get(key) ?? []).filter((p) => !better({ g, fuel: f }, p.g, p.fuel));
-    list.push({ g, fuel: f });
-    reached.set(key, list);
-  };
-  /*
-    Neutron stars that bring the end nearer, the best by distance gained; further out when none is in reach (the
-    bubble has 2 within 240 ly of Sol), the extra distance in normal jumps. Kept per star and range: a star is
-    expanded again with other fuel, and building the list (thousands of stars near the core) was most of a plan's time.
-  */
-  const candidates = (u: Node, left: number, r: number, reach: number, isNeutron: boolean) => {
-    const got = bound === Infinity ? firstCandidates(u, left, r, reach, isNeutron) : keptCandidates(u, left, r, reach, isNeutron);
-    if (isNeutron && u.key !== "start") return got;
-    /*
-      Where no supercharge starts (a leg's start off a neutron star), the neutron stars a normal jump away go on
-      whatever they gain: one next to the start brings the end no nearer by itself, and the gain rule left it out for
-      one five jumps on (a guild mate, 2026-11-08: "instead of the neutron right next to the system I refueled at").
-      And from a leg's start, the scoopable ones in one hop, behind too: a ship that missed a refuel, at a neutron
-      star with fuel for one supercharge, could only go on dry, and the re-plot found no way at all (same report).
-    */
-    const have = new Set(got.cands.map((c) => c.n.i));
-    const close: Cand[] = [];
-    const scoop: Cand[] = [];
-    const hop = isNeutron ? reach : r;
-    for (const n of index.within(u.pos, hop)) {
-      if (have.has(n.i) || n.i === u.star?.i) continue;
-      const c = { n, gain: left - dist(n, to), d: dist(u.pos, n) };
-      if (!isNeutron) close.push(c);
-      if (u.key === "start" && n.scoopLs != null && n.scoopLs <= MAX_SCOOP_LS) scoop.push(c);
-    }
-    close.sort((a, b) => a.d - b.d);
-    scoop.sort((a, b) => a.d - b.d);
-    const extra = close.slice(0, NEIGHBOURS / 4);
-    for (const c of scoop.slice(0, NEIGHBOURS / 4)) if (!extra.includes(c)) extra.push(c);
-    return extra.length ? { ...got, cands: [...got.cands, ...extra] } : got;
-  };
-  /*
-    The first passes pick neighbours as plans always did, from the stars in reach at this fuel, so their route is the
-    one a plan had before the refining passes, which can then only improve on it.
-  */
-  const firstCandidates = (u: Node, left: number, r: number, reach: number, isNeutron: boolean) => {
-    const hop = isNeutron ? reach : r;
-    if (index.eachToward) {
-      /*
-        The same picks, without reading every star in reach: pick() takes the best 32 by gain in reach and the best
-        32 further out, so only those are kept, and the walk skips what cannot beat them. Reading and sorting all of
-        them took a plan from the Sagittarius-Carina arm to Colonia over 6 s before the time budget began (owner's
-        route, 2026-10-28; docs/perf/_nr-bench.mts).
-      */
-      const min = r * 0.5;
-      const inHop = new TopByGain<Cand>(NEIGHBOURS);
-      const out = new TopByGain<Cand>(NEIGHBOURS);
-      const fuelStops = new TopByGain<Cand>(reserveFuel ? FUEL_SLOTS : 0);
-      for (const radius of [reach, reach * 2, reach * 4, Math.max(reach * 4, 1500)]) {
-        inHop.clear();
-        out.clear();
-        fuelStops.clear();
-        index.eachToward(
-          u.pos,
-          radius,
-          to,
-          (n, gain, d) => {
-            if (gain <= min || n.i === u.star?.i) return;
-            const c = { n, gain, d };
-            (d <= hop ? inHop : out).add(c);
-            if (reserveFuel && d <= hop && refuels(n)) fuelStops.add(c);
-          },
-          (near) =>
-            Math.max(min, near <= hop ? Math.min(inHop.floor(), out.floor(), reserveFuel ? fuelStops.floor() : Infinity) : out.floor()),
-        );
-        if (inHop.count + out.count >= 8) break;
-      }
-      return pick(unique([...inHop.items, ...out.items, ...fuelStops.items]).sort((a, b) => b.gain - a.gain), r, hop);
-    }
-    let all: Cand[] = [];
-    for (const radius of [reach, reach * 2, reach * 4, Math.max(reach * 4, 1500)]) {
-      all = [];
-      for (const n of index.within(u.pos, radius)) {
-        const gain = left - dist(n, to);
-        if (gain > r * 0.5 && n.i !== u.star?.i) all.push({ n, gain, d: dist(u.pos, n) });
-      }
-      if (all.length >= 8) break;
-    }
-    all.sort((a, b) => b.gain - a.gain);
-    return pick(all, r, hop);
-  };
-  const keptCandidates = (u: Node, left: number, r: number, reach: number, isNeutron: boolean) => {
-    let all = lists.get(u.key);
-    if (!all) {
-      /*
-        Read once per star at the longest range any fuel gives (a star is expanded again with other fuel), keeping
-        only the best by gain: overall, and among the ones in reach at any fuel. Near the core a supercharge reaches
-        thousands of neutron stars, and sorting them all on every expansion was most of a plan's time.
-      */
-      const most = boost * maxR;
-      const sure = (isNeutron ? boost : 1) * minR;
-      const best = new TopByGain<Cand>(NEIGHBOURS * 1.5);
-      const inReach = new TopByGain<Cand>(NEIGHBOURS);
-      const fuelStops = new TopByGain<Cand>(reserveFuel ? FUEL_SLOTS : 0);
-      for (const radius of [most, most * 2, most * 4, Math.max(most * 4, 1500)]) {
-        best.clear();
-        inReach.clear();
-        fuelStops.clear();
-        const visit = (n: NeutronStar, gain: number, d: number) => {
-          if (n.i === u.star?.i) return;
-          const near = d <= sure;
-          const fuelStop = reserveFuel && near && refuels(n) && fuelStops.takes(gain);
-          if (!best.takes(gain) && !(near && inReach.takes(gain)) && !fuelStop) return;
-          const c = { n, gain, d };
-          best.add(c);
-          if (near) inReach.add(c);
-          if (fuelStop) fuelStops.add(c);
-        };
-        if (index.eachToward)
-          index.eachToward(u.pos, radius, to, visit, (near) =>
-            near <= sure
-              ? Math.min(best.floor(), inReach.floor(), reserveFuel ? fuelStops.floor() : Infinity)
-              : best.floor(),
-          );
-        else
-          for (const n of index.within(u.pos, radius)) {
-            const gain = left - dist(n, to);
-            if (gain > 0) visit(n, gain, dist(u.pos, n));
-          }
-        // Further out only where too few make progress (the best kept hold them if there are 8), as before.
-        if (best.items.filter((c) => c.gain > minR * 0.5).length >= 8) break;
-      }
-      const seen = new Set<number>();
-      const merged = [...best.items, ...inReach.items, ...fuelStops.items].filter((c) => !seen.has(c.n.i) && seen.add(c.n.i));
-      merged.sort((a, b) => b.gain - a.gain);
-      // Kept compact for the whole leg (tens of thousands of stars on a long one): the stars and two number arrays.
-      all = {
-        stars: merged.map((c) => c.n),
-        gain: Float64Array.from(merged, (c) => c.gain),
-        d: Float64Array.from(merged, (c) => c.d),
-      };
-      lists.set(u.key, all);
-    }
-    const out: Cand[] = [];
-    for (let k = 0; k < all.stars.length; k++) out.push({ n: all.stars[k]!, gain: all.gain[k]!, d: all.d[k]! });
-    return pick(out, r, isNeutron ? reach : r);
-  };
-  /*
-    The ones a supercharge reaches stay, however far the search looked: ranked by gain alone, a crowd further out
-    took all 32 places, and the plan went by hops of one supercharge and the game's plot for the rest (a tester's
-    Caspian, 2026-10-28: "the next in line was 905 ly away", where a neutron star in reach went on).
-  */
-  const pick = (all: Cand[], r: number, hop: number) => {
-    const near: Cand[] = [];
-    const far: Cand[] = [];
-    for (const c of all) {
-      if (c.gain <= r * 0.5) break;
-      if (c.d <= hop) {
-        if (near.length < NEIGHBOURS) near.push(c);
-      } else if (far.length < NEIGHBOURS) far.push(c);
-      if (near.length >= NEIGHBOURS && far.length >= NEIGHBOURS / 4) break;
-    }
-    // With predicted neutron stars about (none of them a refuel stop), the ones the ship can scoop at stay in.
-    if (reserveFuel) {
-      let kept = 0;
-      for (const c of all)
-        if (kept < FUEL_SLOTS && c.d <= hop && c.gain > r * 0.5 && refuels(c.n) && !near.includes(c)) {
-          near.push(c);
-          kept++;
-        }
-    }
-    return {
-      cands: [...near, ...far.slice(0, Math.max(NEIGHBOURS / 4, NEIGHBOURS - near.length))],
-      anyNear: near.length > 0,
-    };
-  };
-  const start: Node = {
-    key: "start",
-    star: from.star,
-    pos: from.pos,
-    g: 0,
-    f: h(from.pos),
-    fuel,
-    arrive: fuel,
-    prev: null,
-    jumps: 0,
-    boosted: 0,
-    refuel: false,
-    onWay: false,
-  };
-  open.push(start);
-  /*
-    Or scoop first, where the leg starts at a neutron star with its own scoopable star (plan 1.3.4 S-9): a re-plot
-    made on a refuel stop, with less fuel than the plan had there, still says "scoop here" rather than going on dry.
-  */
-  const startScoop = from.star?.scoopLs;
-  if (startScoop != null && startScoop <= MAX_SCOOP_LS && fuel < tank - 1e-9) {
-    open.push({ ...start, fuel: tank, g: REFUEL_COST, f: REFUEL_COST + h(from.pos), refuel: true });
-    const half = Math.ceil(tank / 2);
-    if (ship.halfTank && ship.rangeByFuel && half > fuel && half < tank)
-      open.push({
-        ...start,
-        fuel: half,
-        g: REFUEL_COST - HALF_TANK_EDGE,
-        f: REFUEL_COST - HALF_TANK_EDGE + h(from.pos),
-        refuel: true,
-        half: true,
-      });
-  }
+  const { reached, near, dominated, remember } = reachedPairs(ship, rangeWith);
+  const candidates = legCandidates({ index, to, lists, boost, maxR, minR, bound });
+  pushStartStates(open, from, fuel, tank, ship, h);
   let expansions = 0;
   let lastYield = Date.now();
   while (open.size && expansions < maxExpansions) {
