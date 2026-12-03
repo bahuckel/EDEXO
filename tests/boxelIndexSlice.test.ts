@@ -3,7 +3,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { boxelIndexReader, clearBoxelIndexSlices, readBoxelSlices } from "../src/server/boxelIndexSlice.js";
+import {
+  boxelIndexReader,
+  clearBoxelIndexSlices,
+  readBoxelSlices,
+  setBoxelIndexCacheBuilds,
+} from "../src/server/boxelIndexSlice.js";
 import { TRAITS_MAGIC } from "../src/server/galaxyTraits.js";
 
 interface Sys {
@@ -76,6 +81,8 @@ beforeEach(() => {
   writeIndex(index, SYSTEMS);
   writeTraits(traits, SYSTEMS);
   clearBoxelIndexSlices();
+  // These test the passes; the index kept on disk has tests/boxelIndexCache.test.ts.
+  setBoxelIndexCacheBuilds(false);
 });
 afterEach(() => {
   clearBoxelIndexSlices();

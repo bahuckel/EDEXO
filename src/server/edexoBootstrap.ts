@@ -106,6 +106,7 @@ import { createBookmarksService } from "./bookmarks.js";
 import { spawn } from "node:child_process";
 import { createBoxelRun } from "./boxelRun.js";
 import { createSavedBoxels } from "./savedBoxels.js";
+import { warmBoxelsAfterBoot } from "./boxelWarmup.js";
 import { createNeutronLive } from "./neutronLive.js";
 import { createNeutronReplanner } from "./neutronReplan.js";
 import { flagPredictedStop, predictedVerdict } from "./neutronPredictedCheck.js";
@@ -973,6 +974,8 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
   // The EDDN collector's codex ledger, when one runs on this machine: fresher [CODEX FIRST] (eddnLedger.ts). After
   // the journal boot: its first answer is the whole export (43 MB on the owner's PC).
   startEddnLedgerWatch(getProjectRoot(), booted);
+  // The Boxels screen's replaced-stars table and disk index, readied after the boot for a commander with saved boxels.
+  warmBoxelsAfterBoot({ booted, root: getProjectRoot(), hasSavedBoxels: () => savedBoxels.list([]).length > 0 });
 
   /** Must await `listening` immediately — if it rejects before a consumer attaches, devEntry's
    * `unhandledRejection` handler exits the process and Electron shows nothing. */

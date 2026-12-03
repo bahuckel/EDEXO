@@ -16,6 +16,7 @@ import type { BioIndexSystem } from "./bioIndex.js";
 import { sectorOrdinals } from "./galaxyFind.js";
 import type { TileIndex } from "./galaxyTiles.js";
 import { TRAITS_MAGIC, type SystemTraits } from "./galaxyTraits.js";
+import { boxelIndexCacheFile, buildBoxelIndexCache, readFromBoxelIndexCache } from "./boxelIndexCache.js";
 
 const MAGIC = "EDEXOBIO";
 const RECORD = 25;
@@ -302,11 +303,12 @@ export async function boxelIndexReader(
   if (!cache || cache.key !== key) cache = { key, slices: new Map() };
   const missing = [...new Set(prefixes.map((p) => p.toLowerCase()))].filter((p) => !cache!.slices.has(p));
   if (missing.length) {
-    const job = readBoxelSlices(
-      prefixes.filter((p) => missing.includes(p.toLowerCase())),
-      indexFile,
-      traitsFile,
-    );
+    const asked = prefixes.filter((p) => missing.includes(p.toLowerCase()));
+    // The index kept on disk answers in a few reads (boxelIndexCache.ts); without it, the passes, and it is built.
+    const cacheFile = boxelIndexCacheFile(indexFile, traitsFile);
+    const fromCache = cacheFile && existsSync(cacheFile) ? readFromBoxelIndexCache(cacheFile, asked, indexFile) : null;
+    const job = fromCache ? Promise.resolve(fromCache) : readBoxelSlices(asked, indexFile, traitsFile);
+    if (!fromCache && cacheFile) buildCacheSoon(indexFile, traitsFile, cacheFile);
     pending = job;
     try {
       const got = await job;
@@ -318,6 +320,34 @@ export async function boxelIndexReader(
   }
   const slices = cache.slices;
   return { known: (prefix) => slices.get(prefix.toLowerCase()) ?? new Map() };
+}
+
+/** The cache file being built, so a build runs once per pair of files (boxelIndexCache.ts). */
+let building: string | null = null;
+
+/** Builds the on-disk index after this answer, once; a failure only leaves the passes in use. */
+function buildCacheSoon(indexFile: string, traitsFile: string | null, cacheFile: string): void {
+  if (building === cacheFile || !cacheBuilds) return;
+  building = cacheFile;
+  setImmediate(() => {
+    void buildBoxelIndexCache(indexFile, traitsFile, cacheFile)
+      .catch(() => false)
+      .finally(() => {
+        if (building === cacheFile) building = null;
+      });
+  });
+}
+
+/** Builds the on-disk index for these files when there is none yet (the warm-up after boot, boxelWarmup.ts). */
+export function ensureBoxelIndexCache(indexFile: string, traitsFile: string | null): void {
+  const cacheFile = boxelIndexCacheFile(indexFile, traitsFile);
+  if (cacheFile && !existsSync(cacheFile)) buildCacheSoon(indexFile, traitsFile, cacheFile);
+}
+
+let cacheBuilds = true;
+/** Tests that time or count the passes turn the background build off. */
+export function setBoxelIndexCacheBuilds(on: boolean): void {
+  cacheBuilds = on;
 }
 
 /** Forget what was read (tests; a new index download). */

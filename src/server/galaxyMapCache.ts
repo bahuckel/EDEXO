@@ -25,9 +25,11 @@ const LAYOUT = 1;
 /** `points-<stride>` or `cells`. */
 export type MapCacheKind = `points-${number}` | "cells";
 
-function cacheDir(): string {
+/** The folder of the galaxy's derived files kept on disk (this module's, and boxelIndexCache.ts's). */
+export function mapCacheDir(): string {
   return path.join(path.dirname(resolveUserSettingsJsonPath()), "galaxy", "map-cache");
 }
+const cacheDir = mapCacheDir;
 
 /** What a cached file must have been built from; null without an index file (nothing to build either). */
 export function mapCacheKey(): string | null {
