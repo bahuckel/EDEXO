@@ -10,9 +10,7 @@
  * anyone knows) and ticks it. Skip and the cut (×) on a row correct a saved boxel, as before; the table
  * and the side menu re-read the journals after every jump, so the ticks follow you.
  */
-import { tabListKeyDown } from "./ui/Tabs";
 import { withTransition } from "./motion";
-import { showPickedSystem } from "./tabs/tabStore";
 import { useTabInFront } from "./tabs/TabHost";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BoxelTableDTO, BoxelTableRowDTO, PreviousBoxelDTO, SavedBoxelDTO } from "@shared/boxel";
@@ -23,34 +21,24 @@ import { useToast } from "./ui/feedback";
 import { isBool, isNum, oneOf, usePersistedState } from "./usePersistedState";
 import { Table, type Column } from "./ui/DataTable";
 import { fuzzyRankAny } from "./fuzzyMatch";
-import { Select } from "./ui/Select";
-import { BoxelLookingFor, BoxelMassCodeHelp, GoldenTag } from "./BoxelAdvice";
+import { BoxelLookingFor, BoxelMassCodeHelp } from "./BoxelAdvice";
 import { LoadingNote, RefreshBar } from "./ui/Loading";
 import { useMediaQuery } from "./ui/Menu";
-import {
-  BOXEL_FILTER_KINDS,
-  BOXEL_STAR_OPTIONS,
-  boxelFilterSuggestions,
-  boxelRowFilter,
-  nobodyLogged,
-  NOTABLE_SHORT,
-  type BoxelFilterKind,
-} from "./boxelFilter";
-import {
-  isIncluded,
-  json,
-  NOTABLE_LABEL,
-  PREV_PAGE,
-  PREV_RANGES,
-  STAR_LABEL,
-  type SideTab,
-} from "./boxel/boxelLabels";
+import { boxelFilterSuggestions, boxelRowFilter, nobodyLogged, type BoxelFilterKind } from "./boxelFilter";
+import { isIncluded, json, type SideTab } from "./boxel/boxelLabels";
 import { boxelColumns } from "./boxel/boxelColumns";
 import { BoxelOrderLine } from "./boxel/BoxelOrderLine";
 import { BoxelStarCheckLine } from "./boxel/BoxelStarCheckLine";
-import { BoxelSideActions } from "./boxel/BoxelSideActions";
 import { BoxelFlyingStrip } from "./boxel/BoxelFlyingStrip";
-import { RollingNumber } from "./ui/RollingNumber";
+import { BoxelAddForm } from "./boxel/BoxelAddForm";
+import { BoxelSideTabs } from "./boxel/BoxelSideTabs";
+import { BoxelSavedList } from "./boxel/BoxelSavedList";
+import { BoxelHistoryList } from "./boxel/BoxelHistoryList";
+import { BoxelCutAsk, BoxelLookupLine, BoxelSummary } from "./boxel/BoxelMainNotes";
+import { BoxelFilterBar } from "./boxel/BoxelFilterBar";
+import { boxelSources } from "./boxel/boxelSources";
+import { useBoxelHistory } from "./boxel/useBoxelHistory";
+import { openBoxelRow } from "./boxel/boxelOpen";
 import { usePresence } from "./ui/usePresence";
 import { copyText as writeClipboard } from "./copyText";
 import { X } from "lucide-react";
@@ -58,7 +46,8 @@ import { EmptyState } from "./ui/EmptyState";
 
 /*
   The labels and helpers and the table's columns live in boxel/ since the audit of 2026-10-22; the
-  window-width check is ui/Menu's useMediaQuery (this file had its own copy).
+  window-width check is ui/Menu's useMediaQuery (this file had its own copy). The screen's header field, side
+  menu lists, notes, search row, History paging and summary counts are in boxel/ too (1.4.4 refactor).
 */
 
 export function BoxelScreen({
@@ -289,70 +278,23 @@ export function BoxelScreen({
   const addTarget = typed ? addInput.trim() : !addInput.trim() && here ? currentSystem : null;
   const addWhat = typed ?? (addTarget ? here : null);
 
-  /*
-    History (owner, 2026-10-05; paged 2026-10-06: "go through the journal log from newest to oldest …
-    a loading circle appears and moves down as older systems are loaded"): every boxel flown through,
-    newest first, a page at a time — the first when the tab opens (and after each jump, save or search),
-    the next when the list is scrolled to its end. The search runs on the server, over all of them.
-  */
-  const prevQuery = showPrevious ? sideQuery.trim() : "";
-  const loadPrevious = useCallback(
-    (reset: boolean) => {
-      const gen = reset ? ++prevGen.current : prevGen.current;
-      const offset = reset ? 0 : (previousRef.current?.length ?? 0);
-      setPrevLoading(true);
-      const q = new URLSearchParams({
-        days: String(prevDays),
-        offset: String(offset),
-        limit: String(PREV_PAGE),
-      });
-      if (prevQuery) q.set("q", prevQuery);
-      void fetch(`/api/boxels/previous?${q}`)
-        .then((r) => r.json() as Promise<{ items?: PreviousBoxelDTO[]; total?: number }>)
-        .then((j) => {
-          if (gen !== prevGen.current) return;
-          setPrevious((had) => [...(reset ? [] : (had ?? [])), ...(j.items ?? [])]);
-          setPrevTotal(j.total ?? null);
-        })
-        .catch(() => gen === prevGen.current && reset && setPrevious([]))
-        .finally(() => gen === prevGen.current && setPrevLoading(false));
-    },
-    [prevDays, prevQuery],
-  );
-  const previousRef = useRef<PreviousBoxelDTO[] | null>(null);
-  previousRef.current = previous;
-  /*
-    Page one again after a jump or a save, not after a scan (F4: a scan re-read the saved list, a new object, and
-    scrolled History back to the top), and only in front.
-  */
-  const savedIdsKey = saved ? saved.map((b) => b.id).join(",") : "";
-  const historyStale = useRef(false);
-  useEffect(() => {
-    if (!showPrevious) return;
-    if (!inFrontNow.current) {
-      historyStale.current = true;
-      return;
-    }
-    const t = window.setTimeout(() => loadPrevious(true), prevQuery ? 200 : 0);
-    return () => window.clearTimeout(t);
-  }, [showPrevious, loadPrevious, prevQuery, savedIdsKey, currentSystem]);
-  // Back in front after a jump or a save behind the other tabs: page one once; nothing moved, the list stays.
-  useEffect(() => {
-    if (!inFront || !showPrevious || !historyStale.current) return;
-    historyStale.current = false;
-    loadPrevious(true);
-  }, [inFront, showPrevious, loadPrevious]);
-  // The end of the list in view: the next page.
-  const prevHasMore = previous != null && prevTotal != null && previous.length < prevTotal;
-  useEffect(() => {
-    const el = prevMore.current;
-    if (!el || !prevHasMore || prevLoading) return;
-    const io = new IntersectionObserver((e) => {
-      if (e.some((x) => x.isIntersecting)) loadPrevious(false);
-    });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [prevHasMore, prevLoading, loadPrevious, previous]);
+  const { loadPrevious, prevHasMore } = useBoxelHistory({
+    showPrevious,
+    sideQuery,
+    prevDays,
+    previous,
+    setPrevious,
+    prevTotal,
+    setPrevTotal,
+    prevLoading,
+    setPrevLoading,
+    prevGen,
+    prevMore,
+    inFront,
+    inFrontNow,
+    saved,
+    currentSystem,
+  });
   const keep = (p: PreviousBoxelDTO) =>
     void call({
       method: "POST",
@@ -373,38 +315,8 @@ export function BoxelScreen({
     );
   };
 
-  /*
-    Open (owner, 2026-10-05): a system you flew opens in EDEXO from your journals; one you did not is
-    looked up on Spansh (keyless and unthrottled, where EDSM allows about 360 requests an hour) and
-    shown the same way — by the id64 a Look up kept, else by a name search.
-  */
-  const view = async (systemAddress: number, starSystem: string) => {
-    await fetch("/api/ui/view-system", {
-      method: "POST",
-      headers: json,
-      body: JSON.stringify({ systemAddress, starSystem }),
-    });
-    showPickedSystem(onClose);
-  };
-  const openRow = (r: BoxelTableRowDTO) => {
-    if (r.systemAddress != null)
-      void view(r.systemAddress, r.name).catch(() => toast.error("The app's server could not be reached."));
-    else void open(r.name);
-  };
-  const open = async (system: string) => {
-    try {
-      const r = await fetch(`/api/system/spansh-search?q=${encodeURIComponent(system)}`);
-      const j = (await r.json()) as { systems?: { systemAddress: number; starSystem: string }[] };
-      const hit = (j.systems ?? []).find((s) => s.starSystem.toLowerCase() === system.toLowerCase());
-      if (!hit) {
-        toast.error(`${system}: nobody has logged it on Spansh yet — it may be undiscovered.`);
-        return;
-      }
-      await view(hit.systemAddress, hit.starSystem);
-    } catch {
-      toast.error("Spansh could not be reached.");
-    }
-  };
+  // Open: in EDEXO from the journals, else looked up on Spansh first (boxel/boxelOpen.ts).
+  const openRow = (r: BoxelTableRowDTO) => openBoxelRow(r, onClose, toast);
 
   const byId = useMemo(() => new Map((saved ?? []).map((b) => [b.id, b])), [saved]);
   const looked = useMemo(() => new Map((table?.lookups ?? []).map((l) => [l.boxelId, l])), [table]);
@@ -432,8 +344,6 @@ export function BoxelScreen({
     return narrow ? [cols[1]!, cols[0]!, ...cols.slice(2)] : cols;
   }, [narrow, columns, diceColumns]);
 
-  // Searched on the server (it searches every boxel, not only the pages read so far).
-  const prevShown = previous ?? [];
   const sideShown = useMemo(() => {
     const q = sideQuery.trim();
     const mine = (saved ?? []).filter((b) => (sideTab === "explored") === boxelDone(b));
@@ -473,28 +383,7 @@ export function BoxelScreen({
   }, [allRows, filterKind, filterQuery, notFlownOnly, unloggedOnly]);
   const suggestions = useMemo(() => boxelFilterSuggestions(filterKind, allRows), [filterKind, allRows]);
   /** The summary's counts: flown, skipped, and known from elsewhere (the split for its tooltip). */
-  const sources = useMemo(() => {
-    const n = (keep: (r: BoxelTableRowDTO) => boolean) => allRows.filter(keep).length;
-    const index = n((r) => !r.flown && r.from === "index");
-    const spansh = n((r) => !r.flown && r.from === "lookup");
-    const routes = n((r) => !r.flown && !!r.onRoute);
-    const gaps = n((r) => !r.flown && !!r.gap);
-    const catalogue = n((r) => !!r.catalogue);
-    const parts = [
-      [index, "in the galaxy index"],
-      [spansh, "from Spansh"],
-      [routes, "on your routes (plotted or targeted, not flown)"],
-      [gaps, "exist unrecorded (a higher system is known; mass codes a–g number without gaps)"],
-      [catalogue, "are catalogue stars (named by their catalogue, not by the boxel)"],
-    ] as const;
-    return {
-      flown: n((r) => r.flown),
-      skipped: n((r) => !r.flown && !!r.skipped),
-      catalogue,
-      elsewhere: n((r) => !r.flown && (r.from === "index" || r.from === "lookup" || r.from === "route" || !!r.onRoute || !!r.gap)),
-      split: parts.filter(([k]) => k > 0).map(([k, what]) => `${k.toLocaleString("en-US")} ${what}`).join("\n") || "Nothing known beyond your own journals",
-    };
-  }, [allRows]);
+  const sources = useMemo(() => boxelSources(allRows), [allRows]);
   /*
     The same element while its inputs stand, so a snapshot that changes nothing in the table (one comes
     about every second in game) does not draw its rows again (owner, 2026-10-06).
@@ -518,7 +407,6 @@ export function BoxelScreen({
     ),
     [rows, shownColumns, narrow, sort, emptyText, idsKey, filterKind, filterQuery, notFlownOnly, unloggedOnly],
   );
-  const kindDef = BOXEL_FILTER_KINDS.find((k) => k.value === filterKind)!;
 
   return (
     // In the backdrop only so the header's own layout rule (`.top > :not(.modal-backdrop)`) leaves it be.
@@ -526,39 +414,15 @@ export function BoxelScreen({
       <div ref={dialogRef} className="boxel-screen" {...screenRole} aria-label="Boxels">
         <header className="modal-head boxel-screen__head">
           <h3 className="boxel-screen__title">Boxels</h3>
-          {/*
-            One field (review P1, owner 2026-11-05): "Current boxel", "Plan" and "Last system #" overlapped. Any system
-            of a boxel adds it, flown or not; empty, Add takes the boxel you are in. Its end is set on its own row (⋯).
-          */}
-          <form
-            className="boxel-current"
-            onSubmit={(ev) => {
-              ev.preventDefault();
-              if (addTarget) addBoxel(addTarget);
-            }}
-          >
-            <input
-              className="carriers-search__input boxel-add__input"
-              value={addInput}
-              placeholder="Add a boxel: paste any system of it"
-              aria-label="Add a boxel: any system name in it, flown or not"
-              onChange={(ev) => setAddInput(ev.target.value)}
-            />
-            <button
-              type="submit"
-              className="fdb-chip fdb-chip--on fdb-chip--primary ui-btn ui-btn--primary ui-btn--sm"
-              disabled={!addTarget}
-              title={
-                addWhat
-                  ? `Save ${addWhat.boxel} in ${addWhat.sector} and show it`
-                  : addInput.trim()
-                    ? "Type a system with a boxel name (sector, letters, mass code and number)"
-                    : "You are in a system with a catalogue name, which belongs to no boxel: paste a system of the boxel"
-              }
-            >
-              {addWhat ? `Add ${addWhat.boxel}${typed ? "" : " (you are here)"}` : "Add"}
-            </button>
-          </form>
+          {/* The one field: any system of a boxel adds it (boxel/BoxelAddForm.tsx). */}
+          <BoxelAddForm
+            addInput={addInput}
+            setAddInput={setAddInput}
+            addTarget={addTarget}
+            addWhat={addWhat}
+            typed={!!typed}
+            addBoxel={addBoxel}
+          />
           <button
             type="button"
             className={`fold-help-btn boxel-help-btn${helpOpen ? " fold-help-btn--on" : ""}`}
@@ -592,29 +456,14 @@ export function BoxelScreen({
                 loadPrevious(false);
             }}
           >
-            <div className="boxel-side__tabs" role="tablist" aria-label="Which boxels" onKeyDown={(ev) => tabListKeyDown(ev, { follow: true })}>
-              {(
-                [
-                  // Review P4 (owner, 2026-11-05): fully explored ones are saved too, so "Saved" said too little.
-                  ["saved", "To fly", saved ? saved.length - exploredCount : null],
-                  ["explored", "Done", saved ? exploredCount : null],
-                  ["history", "Flown through", showPrevious ? prevTotal : null],
-                ] as const
-              ).map(([k, label, n]) => (
-                <button
-                  key={k}
-                  type="button"
-                  role="tab"
-                  aria-selected={sideTab === k}
-                  tabIndex={sideTab === k ? 0 : -1}
-                  className={`disc-tab${sideTab === k ? " disc-tab--on" : ""}`}
-                  onClick={() => setSideTab(k)}
-                >
-                  {label}
-                  {n != null ? <span className="dim tiny"> {n.toLocaleString("en-US")}</span> : null}
-                </button>
-              ))}
-            </div>
+            <BoxelSideTabs
+              sideTab={sideTab}
+              setSideTab={setSideTab}
+              saved={saved}
+              exploredCount={exploredCount}
+              showPrevious={showPrevious}
+              prevTotal={prevTotal}
+            />
             <input
               type="search"
               className="my-exo-search-input boxel-side__search"
@@ -622,172 +471,36 @@ export function BoxelScreen({
               value={sideQuery}
               onChange={(ev) => setSideQuery(ev.target.value)}
             />
-            {showPrevious ? null : !saved ? (
-              <LoadingNote className="tiny" label="Reading…" />
-            ) : saved.length === 0 ? (
-              <p className="dim tiny">
-                No boxels yet. Paste a system such as Eol Prou AB-C d1-23 in <strong>Add a boxel</strong>, or press{" "}
-                <strong>Add</strong> while you are in one.
-              </p>
-            ) : sideShown.length === 0 ? (
-              <p className="dim tiny">
-                {sideTab === "explored"
-                  ? "None yet: a boxel moves here when every system is flown or skipped."
-                  : sideQuery.trim()
-                    ? "No saved boxel matches."
-                    : "Every saved boxel is done."}
-              </p>
-            ) : (
-              <ul className="boxel-side__list">
-                {sideShown.map((b) => {
-                  const on = ids.includes(b.id);
-                  const done = boxelDone(b);
-                  return (
-                    <li
-                      key={b.id}
-                      className={`boxel-side__item${on ? " boxel-side__item--on" : ""}${done ? " boxel-side__item--done" : ""}`}
-                    >
-                      <label className="boxel-side__tick">
-                        <input
-                          type="checkbox"
-                          checked={on}
-                          onChange={(ev) => tick(b.id, ev.target.checked)}
-                          aria-label={`Show ${b.boxel} in ${b.sector} in the table`}
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="boxel-side__name"
-                        title="Show only this boxel"
-                        onClick={() => only(b.id)}
-                      >
-                        <strong>{b.boxel}</strong> <span className="dim">{b.sector}</span>
-                        {b.current ? <span className="boxel-side__here">you are here</span> : null}
-                        {b.run ? (
-                          <span
-                            className="boxel-side__here"
-                            title="Boxel run: after every jump its next system is on the clipboard (F7 finishes it)"
-                          >
-                            run
-                          </span>
-                        ) : null}
-                        <GoldenTag boxel={b.boxel} />
-                      </button>
-                      <span
-                        className="boxel-side__bar"
-                        role="progressbar"
-                        aria-valuemin={0}
-                        aria-valuemax={b.total}
-                        aria-valuenow={b.flown + b.skipped.length}
-                        aria-label={`${b.flown} of ${b.total} flown`}
-                      >
-                        <span style={{ width: `${((b.flown + b.skipped.length) / b.total) * 100}%` }} />
-                      </span>
-                      <span className="boxel-side__count dim tiny">
-                        {b.flown} / {b.total} flown
-                        {b.skipped.length ? ` · ${b.skipped.length} skipped` : ""}
-                        {" · "}
-                        <span className={b.notable ? "boxel-notable" : undefined}>{b.notable} notable</span>
-                        {b.endKnown ? <span title="You checked in the galaxy map that the next system does not exist"> · ends at -{b.end}</span> : null}
-                      </span>
-                      <span className="boxel-side__actions boxel-side__actions--menu">
-                        <BoxelSideActions
-                          b={b}
-                          lookedAt={looked.get(b.id)}
-                          lookupRunning={running}
-                          copied={copied}
-                          onCopy={copyText}
-                          onLookUp={() => lookUpBoxel(b)}
-                          onPatch={(body) => void patch(b.id, body)}
-                          onSetEnd={(n) => addBoxel(b.lastSystem, n)}
-                          onDelete={() => remove(b.id)}
-                        />
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
+            {showPrevious ? null : (
+              <BoxelSavedList
+                saved={saved}
+                sideShown={sideShown}
+                sideTab={sideTab}
+                sideQuery={sideQuery}
+                ids={ids}
+                tick={tick}
+                only={only}
+                looked={looked}
+                running={running}
+                copied={copied}
+                copyText={copyText}
+                lookUpBoxel={lookUpBoxel}
+                patch={patch}
+                addBoxel={addBoxel}
+                remove={remove}
+              />
             )}
-            <section className="boxel-prev" aria-label="Boxels you flew through">
-              {showPrevious ? (
-                <>
-                  <div className="boxel-prev__range" role="group" aria-label="Last visit within">
-                    {PREV_RANGES.map((r) => (
-                      <button
-                        key={r.days}
-                        type="button"
-                        className={`disc-chip${prevDays === r.days ? " disc-chip--on" : ""}`}
-                        aria-pressed={prevDays === r.days}
-                        onClick={() => setPrevDays(r.days)}
-                      >
-                        {r.label}
-                      </button>
-                    ))}
-                  </div>
-                  {!previous ? (
-                    <p className="dim tiny">Reading your journals…</p>
-                  ) : prevShown.length === 0 ? (
-                    <p className="dim tiny">No boxels flown in that time.</p>
-                  ) : (
-                    <ul className="boxel-side__list">
-                      {prevShown.map((p) => (
-                        <li key={p.prefix} className="boxel-side__item boxel-prev__item">
-                          <span className="boxel-prev__name">
-                            <strong>{p.boxel}</strong> <span className="dim">{p.sector}</span>
-                          </span>
-                          <span className="boxel-side__count dim tiny">
-                            {p.flown} flown, up to -{p.highest}
-                            {p.lastVisit ? ` · last ${p.lastVisit.slice(0, 10)}` : ""}
-                          </span>
-                          {p.notables.length || p.rareStars.length || p.species.length ? (
-                            <span className="boxel-notables boxel-prev__why">
-                              {p.notables.map((x) => (
-                                <span key={x.kind} className="boxel-notable" title={NOTABLE_LABEL[x.kind]}>
-                                  {NOTABLE_SHORT[x.kind]}
-                                  {x.n != null && x.n > 1 ? ` ×${x.n}` : ""}
-                                </span>
-                              ))}
-                              {p.rareStars.map((k) => (
-                                <span key={k} className="bm-tag" title={STAR_LABEL[k] ?? k}>
-                                  {k}
-                                </span>
-                              ))}
-                              {p.species.length ? (
-                                <span className="dim" title={p.species.join(", ")}>
-                                  {p.species.length} species
-                                </span>
-                              ) : null}
-                            </span>
-                          ) : null}
-                          <span className="boxel-side__actions">
-                            {p.saved ? (
-                              <span className="dim tiny">saved</span>
-                            ) : (
-                              <button
-                                type="button"
-                                className="fdb-chip"
-                                title="Save it to your boxels, for a return"
-                                onClick={() => keep(p)}
-                              >
-                                Keep
-                              </button>
-                            )}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {prevHasMore || prevLoading ? (
-                    <div ref={prevMore} className="boxel-loading" role="status">
-                      <span className="boxel-loading__spin" aria-hidden="true" /> Loading
-                      {prevTotal != null && previous
-                        ? ` · ${previous.length.toLocaleString("en-US")} of ${prevTotal.toLocaleString("en-US")}`
-                        : ""}
-                    </div>
-                  ) : null}
-                </>
-              ) : null}
-            </section>
+            <BoxelHistoryList
+              showPrevious={showPrevious}
+              prevDays={prevDays}
+              setPrevDays={setPrevDays}
+              previous={previous}
+              prevTotal={prevTotal}
+              prevHasMore={prevHasMore}
+              prevLoading={prevLoading}
+              prevMore={prevMore}
+              keep={keep}
+            />
           </aside>
           <button
             type="button"
@@ -802,23 +515,7 @@ export function BoxelScreen({
 
           <main className="boxel-main">
             {error ? <EmptyState tone="error">{error}</EmptyState> : null}
-            {ticked.length ? (
-              // Review P7 (owner, 2026-11-05): nine pieces were one line; the sources' split is in the tooltip.
-              <div className="fdb-summary">
-                <span>
-                  <strong>{ticked.length === 1 ? ticked[0]!.boxel : `${ticked.length} boxels`}</strong>
-                  {ticked.length === 1 ? ` in ${ticked[0]!.sector}` : ""}
-                </span>
-                <span title={sources.split}>
-                  <strong>
-                    <RollingNumber text={sources.flown.toLocaleString("en-US")} />
-                  </strong> / {allRows.length.toLocaleString("en-US")} flown
-                  {sources.skipped ? ` · ${sources.skipped.toLocaleString("en-US")} skipped` : ""}
-                  {sources.catalogue ? ` · ${sources.catalogue.toLocaleString("en-US")} catalogue` : ""}
-                  {sources.elsewhere ? ` · ${sources.elsewhere.toLocaleString("en-US")} known elsewhere` : ""}
-                </span>
-              </div>
-            ) : null}
+            {ticked.length ? <BoxelSummary ticked={ticked} sources={sources} rowCount={allRows.length} /> : null}
             {lead ? (
               <BoxelFlyingStrip
                 lead={lead}
@@ -835,25 +532,7 @@ export function BoxelScreen({
             {lead?.shortest && lead.order ? <BoxelOrderLine b={lead} /> : null}
             {table?.starChecks?.length ? <BoxelStarCheckLine checks={table.starChecks} byId={byId} /> : null}
             {lookup && (lookup.running || lookup.note) ? (
-              <p className="boxel-lookup-status" role="status">
-                {lookup.running ? (
-                  <>
-                    Looking up <strong>{lookup.boxel}</strong> on Spansh: {lookup.systems.toLocaleString("en-US")}{" "}
-                    systems in {lookup.pages} page{lookup.pages === 1 ? "" : "s"}…{" "}
-                    <button
-                      type="button"
-                      className="fdb-chip"
-                      onClick={() => void lookupCall({ method: "DELETE" })}
-                    >
-                      Stop
-                    </button>
-                  </>
-                ) : (
-                  <span className="dim">
-                    {lookup.boxel}: {lookup.note}
-                  </span>
-                )}
-              </p>
+              <BoxelLookupLine lookup={lookup} onStop={() => void lookupCall({ method: "DELETE" })} />
             ) : null}
             {table?.common.length ? (
               <p className="boxel-common">
@@ -868,113 +547,23 @@ export function BoxelScreen({
             {table?.noIndex ? (
               <p className="dim tiny">No galaxy index on this machine: only your own journals were read.</p>
             ) : null}
-            {cutAsk
-              ? (() => {
-                  const b = byId.get(cutAsk.id);
-                  if (!b) return null;
-                  const n = cutAsk.n;
-                  const after = b.end - n;
-                  // Offered only after the last system known to exist (knownMax), so nothing flown is cut.
-                  return (
-                    <div className="boxel-cut" role="alertdialog" aria-label="Delete from here">
-                      <span>
-                        Delete{" "}
-                        <strong>
-                          {b.boxel} -{n}
-                        </strong>
-                        {after > 0 ? ` and the ${after.toLocaleString("en-US")} after it` : ""}? The boxel will end
-                        at -{n - 1}.
-                      </span>
-                      <span className="boxel-cut__actions">
-                        <button
-                          type="button"
-                          className="fdb-chip boxel-del"
-                          onClick={() => {
-                            setCutAsk(null);
-                            void patch(b.id, { cutFrom: n });
-                          }}
-                        >
-                          Delete from -{n}
-                        </button>
-                        <button type="button" className="fdb-chip" onClick={() => setCutAsk(null)}>
-                          Cancel
-                        </button>
-                      </span>
-                    </div>
-                  );
-                })()
-              : null}
+            {cutAsk ? <BoxelCutAsk cutAsk={cutAsk} byId={byId} setCutAsk={setCutAsk} patch={patch} /> : null}
             {ticked.length ? (
-              <div className="boxel-filter" role="search">
-                <Select
-                  ariaLabel="What the search looks at"
-                  className="boxel-filter__kind"
-                  value={filterKind}
-                  options={BOXEL_FILTER_KINDS.map((k) => ({ value: k.value, label: k.label }))}
-                  onChange={(v) => {
-                    // A star type's key means nothing to the other searches, and their words nothing to the list.
-                    if ((v === "star") !== (filterKind === "star")) setFilterQuery("");
-                    setFilterKind(v);
-                  }}
-                />
-                {filterKind === "star" ? (
-                  <Select
-                    ariaLabel="Star type"
-                    className="boxel-filter__input boxel-filter__star"
-                    value={BOXEL_STAR_OPTIONS.some((o) => o.value === filterQuery) ? filterQuery : ""}
-                    options={[...BOXEL_STAR_OPTIONS]}
-                    onChange={(v) => setFilterQuery(v)}
-                  />
-                ) : (
-                  <input
-                    type="search"
-                    className="my-exo-search-input boxel-filter__input"
-                    placeholder={`${kindDef.label}: ${kindDef.hint}`}
-                    aria-label={`Filter by ${kindDef.label.toLowerCase()}`}
-                    list={suggestions.length ? "boxel-filter-suggest" : undefined}
-                    value={filterQuery}
-                    onChange={(ev) => setFilterQuery(ev.target.value)}
-                  />
-                )}
-                {filterKind !== "star" && suggestions.length ? (
-                  <datalist id="boxel-filter-suggest">
-                    {suggestions.map((x) => (
-                      <option key={x} value={x} />
-                    ))}
-                  </datalist>
-                ) : null}
-                <button
-                  type="button"
-                  className={`disc-chip${notFlownOnly ? " disc-chip--on" : ""}`}
-                  aria-pressed={notFlownOnly}
-                  onClick={() => setNotFlownOnly(!notFlownOnly)}
-                >
-                  Not flown yet
-                </button>
-                <button
-                  type="button"
-                  className={`disc-chip${unloggedOnly ? " disc-chip--on" : ""}`}
-                  aria-pressed={unloggedOnly}
-                  title="Systems nobody logged: not in your journals, the galaxy index, a Spansh look-up or a route you plotted — a first discovery, if the system is there. Look the boxel up on Spansh to be sure (a system it does not have reads “not on Spansh”)."
-                  onClick={() => setUnloggedOnly(!unloggedOnly)}
-                >
-                  Nobody logged
-                </button>
-                <button
-                  type="button"
-                  className={`disc-chip${diceColumns ? " disc-chip--on" : ""}`}
-                  aria-pressed={diceColumns}
-                  title="Two more columns from each system's own dice: its arrival star's birth mass, and how its age is made (window, young, old)"
-                  onClick={() => setDiceColumns(!diceColumns)}
-                >
-                  Dice columns
-                </button>
-                <span className="dim tiny">
-                  {rows.length === allRows.length
-                    ? `${allRows.length.toLocaleString("en-US")} systems`
-                    : `${rows.length.toLocaleString("en-US")} of ${allRows.length.toLocaleString("en-US")}`}
-                </span>
-              </div>
+              <BoxelFilterBar
+                filterKind={filterKind}
+                setFilterKind={setFilterKind}
+                filterQuery={filterQuery}
+                setFilterQuery={setFilterQuery}
+                suggestions={suggestions}
+                notFlownOnly={notFlownOnly}
+                setNotFlownOnly={setNotFlownOnly}
+                unloggedOnly={unloggedOnly}
+                setUnloggedOnly={setUnloggedOnly}
+                diceColumns={diceColumns}
+                setDiceColumns={setDiceColumns}
+                shownCount={rows.length}
+                allCount={allRows.length}
+              />
             ) : null}
             {!saved && !error ? (
               <LoadingNote label="Reading your boxels…" />
