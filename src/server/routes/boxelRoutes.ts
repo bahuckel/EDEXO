@@ -32,11 +32,10 @@ import type { GameStateStore } from "../gameState.js";
 import { getCachedSpeciesDatabase } from "../snapshot.js";
 import path from "node:path";
 import express from "express";
-import { peekTileIndex } from "../galaxyTiles.js";
-import { loadSystemTraitsAsync, peekSystemTraits, systemTraitsPath } from "../galaxyTraits.js";
+import { systemTraitsPath } from "../galaxyTraits.js";
 import { bioIndexPath } from "../bioIndex.js";
-import { boxelIndexReader, heldIndexReader, type BoxelIndexReader } from "../boxelIndexSlice.js";
-import { navRouteLog } from "../navRouteLog.js";
+import { boxelIndexReader, type BoxelIndexReader } from "../boxelIndexSlice.js";
+import { plottedSystems } from "../navRouteLog.js";
 import { loadSectorNames } from "../expedition.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { resolveCommanderDataDir } from "../paths.js";
@@ -59,17 +58,17 @@ export function registerBoxelRoutes(
     the last system number when known. Journals always; the galaxy index when this machine has it.
   */
   /*
-    The galaxy index's systems of the boxels a request is about (1.4.4 plan §1a, target 1b): from the index when the
-    map holds it already, else read from the files for those boxels only (server/boxelIndexSlice.ts) — Boxels no
+    The galaxy index's systems of the boxels a request is about (1.4.4 plan §1a, target 1b): read from the files
+    for those boxels only (server/boxelIndexSlice.ts) — Boxels no
     longer loads the whole index (~490 MB held while it was open; owner 2026-12-02: "Galaxy map / Boxels" feel heavy).
     Read off the request's thread in slices, so the windows keep answering (owner, 2026-10-06: "the moment I open
     Boxels it starts to lag").
   */
-  const boxelIndexFor = async (prefixes: string[]): Promise<BoxelIndexReader | null> => {
-    const held = peekTileIndex();
-    if (held) return heldIndexReader(held, peekSystemTraits() ?? (await loadSystemTraitsAsync()));
-    return boxelIndexReader(prefixes, bioIndexPath(), systemTraitsPath());
-  };
+  // Always from the files (the disk index answers in a few reads), also while the map holds the index: the held
+  // index finds a boxel's systems through its sector's cells, which miss some the name match finds, so the table
+  // answered differently with the map open (review R6).
+  const boxelIndexFor = (prefixes: string[]): Promise<BoxelIndexReader | null> =>
+    boxelIndexReader(prefixes, bioIndexPath(), systemTraitsPath());
   const withBoxelIndex =
     (prefixesOf: (req: express.Request) => string[]): express.RequestHandler =>
     (req, res, next) => {
@@ -210,7 +209,7 @@ export function registerBoxelRoutes(
     Status.json's destination).
   */
   const sightings = (store: GameStateStore | null) => [
-    ...navRouteLog().systems,
+    ...plottedSystems(),
     ...(store ? [...store.targetedSystems.values()] : []),
   ];
   const savedList = () => {

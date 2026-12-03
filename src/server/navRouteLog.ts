@@ -203,6 +203,19 @@ export function plottedSystemsCompact(): [number, string, string, number, number
   return [...systems.values()].map((s) => [s.address, s.name, s.starClass, s.pos[0], s.pos[1], s.pos[2], s.edsm === undefined ? 0 : s.edsm ? 1 : 2, s.routes]);
 }
 
+let plottedCache: { revision: number; list: readonly NavRouteSystem[] } | null = null;
+
+/**
+ * Every kept system, in no particular order: for the boxel and procgen look-ups, which walk it several times per
+ * table request (navRouteLog() copies and sorts all of them, up to 200,000, on each call; review R3). One array per
+ * revision.
+ */
+export function plottedSystems(): readonly NavRouteSystem[] {
+  ensureLoaded();
+  if (plottedCache?.revision !== revision) plottedCache = { revision, list: [...systems.values()] };
+  return plottedCache.list;
+}
+
 /** The kept systems' revision (see {@link revision}). */
 export function plottedRevision(): number {
   ensureLoaded();
@@ -292,6 +305,7 @@ export async function checkNavRouteSystemsOnEdsm(addresses: number[], fetchImpl:
 /** Test seam. */
 export function resetNavRouteLogForTests(): void {
   loadedFrom = null;
+  revision++;
   routes = [];
   systems.clear();
   lastKey = "";

@@ -94,6 +94,8 @@ export async function buildBoxelIndexCache(
   /** Bytes read at a time (tests make it small to cross records and names between reads). */
   chunkBytes = CHUNK,
 ): Promise<boolean> {
+  // The files' stamp as the build starts: checked again before the copy is put in place.
+  const startKey = boxelIndexCacheFile(indexFile, traitsFile);
   let fd: number;
   try {
     fd = openSync(indexFile, "r");
@@ -203,10 +205,17 @@ export async function buildBoxelIndexCache(
     } finally {
       await fh.close();
     }
+    // The index or traits file changed while this was built (a download): this copy is already old. Drop it and
+    // touch nothing else: the build for the new files may be running beside it (review R8).
+    if (boxelIndexCacheFile(indexFile, traitsFile) !== startKey) {
+      await rm(tmp, { force: true }).catch(() => undefined);
+      return false;
+    }
     await rename(tmp, outFile);
     const dir = path.dirname(outFile);
     for (const name of readdirSync(dir)) {
-      if (name.startsWith("boxel-index-") && name !== path.basename(outFile)) rmSync(path.join(dir, name), { force: true });
+      // Older copies go; another build's unfinished .tmp file stays.
+      if (name.startsWith("boxel-index-") && name !== path.basename(outFile) && !name.includes(".tmp-")) rmSync(path.join(dir, name), { force: true });
     }
     return true;
   } catch {

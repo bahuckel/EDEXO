@@ -13,6 +13,7 @@ import {
   MAX_ROUTES,
   navRouteLog,
   plottedSystem,
+  plottedSystems,
   plottedSystemsCompact,
   recordNavRoute,
   resetNavRouteLogForTests,
@@ -43,6 +44,16 @@ const wp = (a: number, name: string, starClass: string): NavRouteWaypointDTO => 
 });
 
 describe("the NavRoute log", () => {
+  it("hands the boxel look-ups one unsorted list per change, not a sorted copy per call (review R3)", () => {
+    recordNavRoute([wp(1, "A", "K"), wp(2, "B", "M")], "2026-12-01T10:00:00Z");
+    const first = plottedSystems();
+    expect(first.map((s) => s.address).sort()).toEqual([1, 2]);
+    expect(plottedSystems()).toBe(first);
+    recordNavRoute([wp(2, "B", "M"), wp(3, "C", "G")], "2026-12-01T11:00:00Z");
+    expect(plottedSystems()).not.toBe(first);
+    expect(plottedSystems().map((s) => s.address).sort()).toEqual([1, 2, 3]);
+  });
+
   it("keeps a new route once, and merges systems seen on several", () => {
     const r1 = [wp(1, "Sol", "G"), wp(2, "Neut A", "N"), wp(3, "Wolf B", "W")];
     expect(recordNavRoute(r1, "2026-10-04T10:00:00Z")).toBe(true);

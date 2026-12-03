@@ -148,4 +148,23 @@ describe("EDSM when Spansh cannot be read", () => {
     expect(rec.systems["21"]!.pos).toEqual([3112, -731, 9348]);
     expect(l.status()!.note).toContain("EDSM lists 2");
   });
+
+  it("keeps a whole earlier Spansh look-up rather than EDSM's main stars (review R1)", async () => {
+    let spanshUp = true;
+    const fetchImpl = (async (url: string) => {
+      if (url.startsWith("https://spansh.co.uk"))
+        return spanshUp ? new Response(JSON.stringify({ count: 1, results: [system(4, [])] }), { status: 200 }) : new Response("down", { status: 503 });
+      return new Response(JSON.stringify([{ name: "Eol Prou AB-C d1-9", primaryStar: { type: "K (Yellow-Orange) Star" } }]), { status: 200 });
+    }) as unknown as typeof fetch;
+    const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl, gapMs: 0 });
+    l.start("Eol Prou AB-C d1-");
+    while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
+    expect(l.get("Eol Prou AB-C d1-")!.complete).toBe(true);
+    spanshUp = false;
+    l.start("Eol Prou AB-C d1-");
+    while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
+    const rec = l.get("Eol Prou AB-C d1-")!;
+    expect([rec.complete, rec.source, Object.keys(rec.systems)]).toEqual([true, undefined, ["4"]]);
+    expect(l.status()!.note).toContain("last whole look-up");
+  });
 });

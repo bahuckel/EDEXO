@@ -30,7 +30,7 @@ import {
 } from "../shared/stellarPlacement.js";
 import { SECTOR_ORIGIN, SECTOR_SIZE_LY } from "../shared/sectorName.js";
 import type { BoxelLookupRecord } from "./boxelLookup.js";
-import { navRouteLog } from "./navRouteLog.js";
+import { plottedRevision, plottedSystems } from "./navRouteLog.js";
 
 /** The look-ups kept by the Boxels routes (routes/boxelRoutes.ts); null until they are set up. */
 let lookupOf: ((prefix: string) => BoxelLookupRecord | null) | null = null;
@@ -102,8 +102,8 @@ const sectorKeyOf = (origin: Vec3): string =>
 
 function seenBySector(): NonNullable<typeof seenSectors> {
   const flownNow = everywhereOf?.() ?? { size: 0, systems: [] };
-  const plotted = navRouteLog().systems;
-  const stamp = `${flownNow.size}|${plotted.length}`;
+  const plotted = plottedSystems();
+  const stamp = `${flownNow.size}|${plottedRevision()}`;
   if (seenSectors?.stamp === stamp) return seenSectors;
   const sectors: NonNullable<typeof seenSectors>["sectors"] = new Map();
   const add = (address: number, n: number, pos: Vec3) => {
@@ -254,7 +254,7 @@ export function catalogueNumbersOf(base: bigint): Set<number> {
  */
 export function boxelFrameFor(prefix: string): BoxelFrame | null {
   const addresses: number[] = [];
-  for (const s of navRouteLog().systems) if (boxelIndexOf(s.name, prefix) != null) addresses.push(s.address);
+  for (const s of plottedSystems()) if (boxelIndexOf(s.name, prefix) != null) addresses.push(s.address);
   for (const f of flownOf?.(prefix) ?? []) addresses.push(f.address);
   for (const f of Object.values(lookupOf?.(prefix)?.systems ?? {})) if (f.id64 != null) addresses.push(f.id64);
   return frameOf(prefix, addresses);
@@ -324,7 +324,7 @@ export function boxelPositionSet(
 ): BoxelPositionSet {
   const positions = new Map<number, Vec3>();
   const addresses: number[] = [];
-  for (const s of navRouteLog().systems) {
+  for (const s of plottedSystems()) {
     const n = boxelIndexOf(s.name, prefix);
     if (n == null || !s.pos) continue;
     positions.set(n, s.pos);
@@ -359,7 +359,7 @@ export function boxelPositionSet(
   // boxels of the sector he has flown or plotted (they can give the kind).
   let seen = 0;
   for (const [n, p] of positions) seen = (seen * 31 + n + 1 + Math.round(p[0] * 32)) % 2147483647;
-  const key = `${frame.base}|${upTo}|${positions.size}|${seen}|${notRolled.size}|${everywhereOf?.().size ?? 0}|${navRouteLog().systems.length}`;
+  const key = `${frame.base}|${upTo}|${positions.size}|${seen}|${notRolled.size}|${everywhereOf?.().size ?? 0}|${plottedRevision()}`;
   let made = memo.get(key);
   if (made === undefined) {
     made = predictionsOf(frame, upTo, positions, notRolled);

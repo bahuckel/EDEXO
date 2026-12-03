@@ -263,6 +263,18 @@ export function createBoxelLookups(opts: {
             : "Spansh lists none of its systems (none uploaded yet, or its search missed them).",
       };
     } catch (e) {
+      // A whole earlier Spansh look-up is worth more than EDSM's main stars: keep it (review R1).
+      if (before?.complete && before.source !== "edsm") {
+        records = [before, ...records.filter((r) => !same(r))];
+        persist();
+        state = {
+          ...state!,
+          running: false,
+          systems: Object.keys(before.systems).length,
+          note: `Spansh could not be read (${errorText(e)}); the last whole look-up (${before.fetchedAt.slice(0, 10)}) is kept.`,
+        };
+        return;
+      }
       // Spansh down: EDSM's list of the boxel's names, main stars and places, one request.
       const edsm = stopAsked ? null : await fromEdsm(prefix).catch(() => null);
       if (edsm) {

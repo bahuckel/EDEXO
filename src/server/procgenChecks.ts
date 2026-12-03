@@ -394,15 +394,18 @@ export function createProcgenChecks(opts: {
     departed(addr) {
       const store = opts.store();
       if (stopped || !store || opts.mode() === "off") return;
-      const v = [...store.visitedSystems.entries()].map(visitedEntry).find((e) => e.addr === addr);
-      if (!v?.name) return;
+      // One look-up by address, and one walk with a cheap prefix test before the boxel parse (every jump: review R9).
+      const name = store.visitedSystems.get(addr);
+      if (!name) return;
+      const v = { name, addr };
       const p = parseBoxel(v.name);
       const prefix = p && p.index != null ? p.prefix : null;
-      const members = prefix
-        ? [...store.visitedSystems.entries()]
-            .map(visitedEntry)
-            .filter((e): e is Visit => e.addr != null && !!e.name && boxelIndexOf(e.name, prefix) != null)
-        : [];
+      const members: Visit[] = [];
+      if (prefix) {
+        const low = prefix.toLowerCase();
+        for (const [a, n] of store.visitedSystems)
+          if (n.length > low.length && n.slice(0, low.length).toLowerCase() === low && boxelIndexOf(n, prefix) != null) members.push({ name: n, addr: a });
+      }
       write(
         checkVisits(store, [{ name: v.name, addr }], {
           knownOf: opts.knownOf,

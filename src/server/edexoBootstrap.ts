@@ -1,4 +1,4 @@
-import { flushNavRouteLog, navRouteLog } from "./navRouteLog.js";
+import { flushNavRouteLog, plottedRevision, plottedSystems } from "./navRouteLog.js";
 import { enablePredictionAudit, flushPredictionAudit } from "./predictionAuditLog.js";
 import { flushSurfaceMarks } from "./surfaceMarksFile.js";
 import { startEddnLedgerWatch } from "./eddnLedger.js";
@@ -96,7 +96,7 @@ import { createEddnWatch } from "./eddn/eddnWatch.js";
 import { createEddnWatchNotices } from "./eddn/eddnWatchNotices.js";
 import { WatchFeed } from "./eddn/watchFeed.js";
 import { createProcgenChecks, knownStarsIndex, predictNamedStar, predictStarKeysMany } from "./procgenChecks.js";
-import { loadSystemTraits } from "./galaxyTraits.js";
+import { loadSystemTraitsAsync, peekSystemTraits } from "./galaxyTraits.js";
 import { peekBioIndex } from "./bioIndex.js";
 import { STAR_CLASSES } from "../shared/galaxyTraits.js";
 import { codexEntryName } from "./codexFirst.js";
@@ -354,8 +354,8 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
     journal boot every system in his journals; nothing while Options → Star predictions is "None".
   */
   const knownStars = knownStarsIndex(
-    () => [...navRouteLog().systems, ...store.targetedSystems.values()],
-    () => navRouteLog().systems.length * 100_003 + store.targetedSystems.size,
+    () => [...plottedSystems(), ...store.targetedSystems.values()],
+    () => plottedRevision() * 100_003 + store.targetedSystems.size,
   );
   const procgenChecks = createProcgenChecks({
     store: () => store,
@@ -426,7 +426,7 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
   const boxelRun = createBoxelRun({
     saved: savedBoxels,
     visited: () => store.visitedSystems.entries(),
-    sightings: () => [...navRouteLog().systems, ...store.targetedSystems.values()],
+    sightings: () => [...plottedSystems(), ...store.targetedSystems.values()],
     currentSystem: () => store.currentSystem,
     deliver: deliverToClipboard,
     here: () => (store.commanderPos ? [store.commanderPos.x, store.commanderPos.y, store.commanderPos.z] : null),
@@ -835,8 +835,11 @@ export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
       if (store.starPredictions !== "all") return { mode: store.starPredictions };
       // A dot of the galaxy index: its recorded main star, when the traits file matches the index.
       if (ordinal != null) {
-        const traits = loadSystemTraits();
+        // Only what is held: a synchronous read + unpack of the traits (~50 MB) on the request's thread stalled the
+        // server (review R7). Not held yet: loaded in the background for the next ask, this one is predicted.
         const index = peekBioIndex();
+        const traits = index ? peekSystemTraits() : null;
+        if (index && !traits) void loadSystemTraitsAsync().catch(() => undefined);
         const main = traits && index && traits.count === index.systemCount ? traits.main[ordinal] : undefined;
         if (main != null && main !== 255) return { mode: "all", predicted: null, shown: null, why: null, known: STAR_CLASSES[main]?.key ?? "?" };
       }

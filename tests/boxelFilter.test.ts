@@ -115,6 +115,7 @@ describe("the Boxels filter", () => {
   it("Nobody logged: not flown, and nothing of it in the index, a look-up or a route", () => {
     expect(nobodyLogged(row({ flown: false, from: null }))).toBe(true);
     expect(nobodyLogged(row({ flown: false, from: null, gap: true }))).toBe(true);
+    expect(nobodyLogged(row({ flown: false, from: null, catalogue: true }))).toBe(false); // review R5
     expect(nobodyLogged(row({ flown: false, from: null, notOnSpansh: true }))).toBe(true);
     expect(nobodyLogged(row({ flown: true, from: "journal" }))).toBe(false);
     expect(nobodyLogged(row({ flown: false, from: "index" }))).toBe(false);

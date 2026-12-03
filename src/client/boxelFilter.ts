@@ -105,7 +105,8 @@ export const BOXEL_STAR_OPTIONS: readonly { value: string; label: string }[] = [
  * galaxy index, a Spansh look-up or a route he plotted. Without a look-up of the boxel the index alone may miss
  * systems others found; with one, a system Spansh does not have is marked "not on Spansh".
  */
-export const nobodyLogged = (r: BoxelTableRowDTO): boolean => !r.flown && r.from == null && !r.onRoute;
+// A catalogue star carries no boxel name in the game: nobody can log it under this one (review R5).
+export const nobodyLogged = (r: BoxelTableRowDTO): boolean => !r.flown && r.from == null && !r.onRoute && !r.catalogue;
 
 /** Suggestions for the search box (a datalist): the names that kind of filter knows. */
 export function boxelFilterSuggestions(kind: BoxelFilterKind, rows: readonly BoxelTableRowDTO[]): string[] {

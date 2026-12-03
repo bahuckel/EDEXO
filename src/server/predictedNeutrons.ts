@@ -38,7 +38,7 @@ import {
 import type { NeutronIndex, NeutronStar } from "./neutronIndex.js";
 import { getProjectRoot, resolveUserSettingsJsonPath } from "./paths.js";
 import { loadSectorNames } from "./expedition.js";
-import { loadReplacedTable, nearReplaced, ownReplaced } from "./boxelReplacedMap.js";
+import { loadReplacedTable, nearReplaced, ownReplaced, ownReplacedVersion } from "./boxelReplacedMap.js";
 import { catalogueSystemsIn, loadCatalogueTable } from "./boxelCatalogue.js";
 import { superchargeReach } from "./neutronRoute.js";
 import { GALAXY_INDEX_BASE_URL } from "./galaxyIndexFiles.js";
@@ -315,7 +315,14 @@ export function boxelNeutrons(fact: BoxelFact, opts: Omit<PredictOptions, "reach
  */
 const BOXEL_CACHE = 200_000;
 const boxelCache = new Map<string, PredictedNeutron[]>();
+/** The own-replaced version the cached chances were worked out with: his scans move them (review R4). */
+let boxelCacheOwn = -1;
 function cachedBoxel(fact: BoxelFact, opts: Omit<PredictOptions, "reachLy" | "signal">): PredictedNeutron[] {
+  const own = ownReplacedVersion();
+  if (own !== boxelCacheOwn) {
+    boxelCache.clear();
+    boxelCacheOwn = own;
+  }
   const key = `${fact.base}|${opts.minChance}`;
   let hit = boxelCache.get(key);
   if (!hit) {
