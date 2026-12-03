@@ -1,22 +1,21 @@
 /**
  * The full species card and its sub-blocks, split out of App.tsx (7.3).
+ *
+ * 1.4.4 §4: the card's blocks (photo button, compact payout, attribute grid, identity, the Other matching details
+ * drawer) and its photo choice are components and a hook of their own under speciesCard/; the card keeps its state
+ * and hooks in the order they always ran, lays the blocks out, and keeps the Other matching details modal beside the
+ * useModal call that owns its ref.
  */
-import { achievementMarkTitle, codexFirstTitle, codexMarkTitle, rareColourOf, rareColourTitle } from "./codexMark";
 import { STREAMER_MODE } from "./streamerMode";
-import { speciesPhotoVariant } from "./speciesPhotoVariant";
-import { fmtCrExact, fmtCrShort } from "@shared/format";
-import { ModalHead } from "./ui/ModalHead";
+import { fmtCrExact } from "@shared/format";
 import { useModal } from "./ui/useModal";
 import { useFootfallCertainty } from "./footfallContext";
 import { settledMultiplier } from "@shared/footfallValue";
-import { PhotoCredit, isPlaceholderPhoto, photoCreditTitle } from "./photoCredit";
+import { PhotoCredit, isPlaceholderPhoto } from "./photoCredit";
 import { PhotoGallery } from "./PhotoGallery";
 import { matchHasDetail, matchOtherCardCount, useMatchDetail } from "./useMatchDetail";
-import { WhyChanceStrip } from "./WhyChanceStrip";
-import { ChanceWhyList } from "./ChanceWhyList";
 import { useToast } from "./ui/feedback";
 import { memo, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Flag } from "lucide-react";
 import type {
   BodyComputed,
   EstimatedSurfaceTempBand,
@@ -27,11 +26,7 @@ import {
   candidateMorphColorShortLabel,
   candidateMorphColorShortLabelForHosts,
 } from "@shared/candidateSpawnHints";
-import { createPortal } from "react-dom";
-import { pillLabelStyle } from "./planetDisplayUtils";
 import {
-  EXO_PRESENCE_HELP,
-  EXO_CODEX_VS_EXO_PROFILE_HELP,
   footCatalogBadgeText,
   labelForReasonField,
   primaryMatchQuad,
@@ -39,24 +34,19 @@ import {
   speciesCaptionParts,
   speciesMatchExtraReasons,
   titleCaseSpeciesWords,
-  variantPhotoUrlFor,
 } from "./speciesMatchHelpers";
 import { ExomasteryHabitatMatchModal, ModalLoading } from "./SharedModals";
-import {
-  EMPTY_REASONS,
-  GenusSpeciesOdds,
-  OtherMatchDetailCardsGrid,
-  SpeciesProvenanceBadge,
-} from "./SpeciesCardBits";
-import { nextTempUnit, useTempUnit } from "./useUnits";
-import { RarityGem } from "./RarityGem";
+import { EMPTY_REASONS, OtherMatchDetailCardsGrid } from "./SpeciesCardBits";
+import { ModalHead } from "./ui/ModalHead";
+import { useTempUnit } from "./useUnits";
 import { Tooltip } from "./ui/Tooltip";
-import {
-  FootScanMatchCard,
-  SpeciesStarColourSoftBadge,
-  SpeciesExomasterySimilarityContent,
-} from "./SpeciesCardParts";
-import { Disclosure, Done } from "./ui/glyphs";
+import { FootScanMatchCard } from "./SpeciesCardParts";
+import { createPortal } from "react-dom";
+import { SpeciesCompactPayout, SpeciesThumbButton } from "./speciesCard/SpeciesCardMedia";
+import { SpeciesQuadGrid } from "./speciesCard/SpeciesQuadGrid";
+import { SpeciesIdentityNeon } from "./speciesCard/SpeciesIdentityNeon";
+import { OtherMatchHelp, SpeciesOtherMatchDrawer } from "./speciesCard/SpeciesOtherMatch";
+import { useSpeciesCardPhotos } from "./speciesCard/useSpeciesCardPhotos";
 export { ExoMissLogPanel } from "./ExoMissLogPanel";
 
 export const SpeciesCard = memo(function SpeciesCard({
@@ -156,48 +146,7 @@ export const SpeciesCard = memo(function SpeciesCard({
     [m, hostStarType, hostStarTypes, scan?.materials],
   );
 
-  /**
-   * The photograph of the variant this body will actually grow, when somebody has taken it.
-   *
-   * The rule itself lives in `speciesMatchHelpers` so the rows view can apply the same one — it was
-   * inline here, which is how a row came to print "Cactoida Peperatis - Amethyst" beside a
-   * photograph of the Teal one.
-   */
-  const variantPhotoUrl = useMemo(() => variantPhotoUrlFor(m, morphColorRaw), [m, morphColorRaw]);
-  const heroPhotoUrl = variantPhotoUrl ?? m.photoUrl;
-  /**
-   * Every photo of this species, the one you are going to see first.
-   *
-   * `photoUrls` is optional on the wire so a payload written before galleries existed still parses;
-   * a single-photo species is then `[photoUrl]`, which every consumer here can treat identically.
-   */
-  const galleryUrls = useMemo(() => {
-    const all = m.photoUrls?.length ? m.photoUrls : [m.photoUrl];
-    if (!variantPhotoUrl) return all;
-    // The variant leads, and the rest keep their order behind it.
-    return [variantPhotoUrl, ...all.filter((u) => u !== variantPhotoUrl)];
-  }, [m.photoUrls, m.photoUrl, variantPhotoUrl]);
-  /**
-   * What each photograph is of, for the label over the open image.
-   *
-   * Built from `photoVariants`, which is the only thing that knows a file's colour — the URL is a
-   * filename and reading a colour out of it here would duplicate a rule that already lives on the
-   * server. A photograph with no variant row gets no label rather than a guessed one.
-   */
-  const galleryVariantLabels = useMemo(() => {
-    const out: Record<string, string> = {};
-    for (const v of m.photoVariants ?? []) {
-      if (v.url && v.colour) out[v.url] = `${m.entry.displayName} — ${v.colour}`;
-    }
-    return out;
-  }, [m.photoVariants, m.entry.displayName]);
-  /**
-   * Card artwork comes from the generated 1024 px WebP (~51 KB) rather than the original (~600 KB
-   * average, up to 2.8 MB); the lightbox still opens the full-size file.
-   */
-  const heroSrc = speciesPhotoVariant(heroPhotoUrl, "card");
-  // Its 16 px blur under it while it loads (UI ideas 2026-11-16 §4.5); the house placeholder has none.
-  const heroBlur = heroPhotoUrl.startsWith("/species-photos/") ? speciesPhotoVariant(heroPhotoUrl, "blur") : null;
+  const { heroPhotoUrl, galleryUrls, galleryVariantLabels, heroSrc, heroBlur } = useSpeciesCardPhotos(m, morphColorRaw);
   const [photoLightbox, setPhotoLightbox] = useState(false);
   const toast = useToast();
   useEffect(() => {
@@ -251,377 +200,57 @@ export const SpeciesCard = memo(function SpeciesCard({
   const demotedFields = [...new Set(demotedBy.map((r) => labelForReasonField(r.field)))];
 
   const thumbBtn = (
-    <button
-      type="button"
-      className={
-        compact ? "species-thumb-btn species-thumb-btn--compact" : "species-thumb-btn species-thumb-btn--hero"
-      }
-      onClick={() => setPhotoLightbox(true)}
-      aria-label="Enlarge species photo"
-      data-blur={heroBlur ? "" : undefined}
-      style={heroBlur ? { backgroundImage: `url("${heroBlur}")` } : undefined}
-      // The compact card has no room for a caption, so the credit rides on the hover here and is
-      // shown in full once the photo is opened.
-      title={[
-        galleryUrls.length > 1 ? `${galleryUrls.length} photos — click to browse` : null,
-        photoCreditTitle(heroPhotoUrl, m.photoCreditByUrl?.[heroPhotoUrl]),
-      ]
-        .filter(Boolean)
-        .join(" — ")}
-    >
-      {/* Keyed by the photo: a failed one hid itself and its fallback stayed shown for the next (1.2.19 review). */}
-      <img
-        key={heroSrc}
-        src={heroSrc}
-        alt=""
-        className={compact ? "species-img species-img--compact" : "species-img species-img--hero"}
-        decoding="async"
-        // In when loaded (ui-system.css fades it); a cached photo is complete before React attaches onLoad.
-        ref={(el) => {
-          if (el?.complete && el.naturalWidth > 0) el.dataset.in = "1";
-        }}
-        onLoad={(ev) => {
-          (ev.target as HTMLImageElement).dataset.in = "1";
-        }}
-        onError={(ev) => {
-          const el = ev.target as HTMLImageElement;
-          el.style.display = "none";
-          const ph = el.nextElementSibling;
-          if (ph && ph.classList.contains("species-img-ph-fallback"))
-            (ph as HTMLElement).style.display = "flex";
-        }}
-      />
-      <div key={`ph-${heroSrc}`} className="species-img-ph species-img-ph-fallback" style={{ display: "none" }}>
-        Image failed to load
-      </div>
-    </button>
+    <SpeciesThumbButton
+      compact={compact}
+      heroBlur={heroBlur}
+      heroSrc={heroSrc}
+      heroPhotoUrl={heroPhotoUrl}
+      galleryUrls={galleryUrls}
+      photoCreditByUrl={m.photoCreditByUrl}
+      setPhotoLightbox={setPhotoLightbox}
+    />
   );
 
-  /**
-   * Payout, given its own block under the compact thumbnail.
-   *
-   * Fixing the thumbnail to the source 16:9 ratio left ~186 px of empty column beside every card.
-   * The single number that answers "is this worth landing for?" was a run of inline text at the
-   * end of the identity line; here it is the second thing on the card.
-   */
   const compactPayout = (
-    <div className={`species-compact-payout species-compact-payout--${footfall}`}>
-      <span className="species-compact-payout-label">Value here</span>
-      <span className="species-compact-payout-amount" title={priceTitle}>
-        {m.priceCredits != null ? `${fmtCrShort(m.priceCredits * priceMult)} CR` : "—"}
-        {m.priceCredits != null ? (
-          <span className={`price-tag price-tag--${footfall}`}>{priceTag}</span>
-        ) : null}
-      </span>
-      {m.priceCredits != null && footfall === "unknown" ? (
-        <span className="species-compact-payout-alt">
-          if first footfall: {fmtCrShort(m.priceCredits * 5)} CR
-        </span>
-      ) : null}
-      {m.organicAnalysisComplete ? (
-        <span
-          className="species-compact-payout-done"
-          title="Journal shows a completed exobiology line for this species on this body."
-        >
-          <Done /> Analysed
-        </span>
-      ) : null}
-      {/* Named by the composition scanner, never sampled on foot — so the value here is unclaimed. */}
-      {/* Who logged it here (owner, 2026-09-25): you, from your journal, or other commanders via Spansh. */}
-      {m.loggedBy === "others" ? (
-        <span
-          className="species-compact-payout-done species-compact-payout-done--others"
-          title="Logged on this body by other commanders (Spansh). Not from your journal."
-        >
-          [OTHER CMDR]
-        </span>
-      ) : m.loggedBy === "you" ? (
-        <span
-          className="species-compact-payout-done species-compact-payout-done--you"
-          title="Logged on this body in your own journal: a foot scan or the composition scanner."
-        >
-          Logged by you
-        </span>
-      ) : null}
-      {m.confirmedByCompositionScan ? (
-        <span
-          className="species-compact-payout-done species-compact-payout-done--compscan"
-          title="Confirmed here by the composition scanner. It grows on this body; you have not sampled it."
-        >
-          [Comp Scan]
-        </span>
-      ) : null}
-    </div>
+    <SpeciesCompactPayout m={m} footfall={footfall} priceTitle={priceTitle} priceMult={priceMult} priceTag={priceTag} />
   );
 
   const quadGrid = (
-    <div
-      className={`species-quad-grid${compact ? " species-quad-grid--compact" : ""}`}
-      aria-label="Planet attributes that matched this species"
-    >
-      {quadCells.map((cell) => {
-        const inner = (
-          <>
-            <span className="species-quad-label" style={pillLabelStyle}>
-              {cell.label}:
-            </span>
-            <span className="species-quad-value">{cell.value}</span>
-          </>
-        );
-        if (cell.key === "SurfaceTemperature") {
-          return (
-            <button
-              key={cell.key}
-              type="button"
-              className="species-quad-cell species-quad-cell--click"
-              style={cell.pillStyle}
-              title={cell.pillTitle}
-              onClick={() => setTempUnit(nextTempUnit)}
-            >
-              {inner}
-            </button>
-          );
-        }
-        if (cell.openExomasteryModal) {
-          return (
-            <button
-              key={cell.key}
-              type="button"
-              className="species-quad-cell species-quad-cell--click"
-              style={cell.pillStyle}
-              title="Open exomastery habitat match (feeder sample vs this planet)"
-              onClick={() => setExoDetailOpen(true)}
-            >
-              {inner}
-            </button>
-          );
-        }
-        return (
-          <div key={cell.key} className="species-quad-cell" style={cell.pillStyle}>
-            {inner}
-          </div>
-        );
-      })}
-      {compact && otherMatchBlock ? (
-        <button
-          type="button"
-          className="species-quad-cell species-quad-cell--click species-quad-cell--other-match"
-          onClick={() => setOtherMatchModalOpen(true)}
-          title="Open feeder vs body comparison chips"
-        >
-          <span className="species-quad-label" style={pillLabelStyle}>
-            Other matching details
-          </span>
-          <span className="species-quad-value">
-            {showFootfallBadge ? (
-              <>
-                <span className="species-quad-footfall-tag">FOOTFALL</span>
-                <span className="species-quad-footfall-sep"> · </span>
-              </>
-            ) : null}
-            Open
-          </span>
-        </button>
-      ) : null}
-      <SpeciesStarColourSoftBadge entry={e} hostStarType={hostStarType} compactLayout={compact} />
-    </div>
+    <SpeciesQuadGrid
+      quadCells={quadCells}
+      compact={compact}
+      otherMatchBlock={otherMatchBlock}
+      showFootfallBadge={showFootfallBadge}
+      entry={e}
+      hostStarType={hostStarType}
+      setTempUnit={setTempUnit}
+      setExoDetailOpen={setExoDetailOpen}
+      setOtherMatchModalOpen={setOtherMatchModalOpen}
+    />
   );
 
   const identityNeon = (
-    <div
-      className={`species-identity-neon${m.organicAnalysisComplete ? " species-identity-neon--complete" : ""}`}
-      aria-label="Genus, species, and typical value"
-    >
-      <div className="species-identity-neon-inner">
-        {/* The rarity gem sits where the "analysed" tick was (owner, 2026-09-27); the green frame still says analysed. */}
-        <RarityGem rarity={e.rarity} regional={m.regionRarity} className="rarity-gem--card" />
-        {genusDisplay ? (
-          <>
-            <span className="species-identity-genus">{genusDisplay}</span>{" "}
-          </>
-        ) : null}
-        <span className="species-identity-epithet">{epithetDisplay}</span>
-        {m.collectionFocus ? (
-          <span
-            className="species-focus-mark"
-            title={
-              `Worth sampling. The corpus has ${m.collectionFocusNote?.corpusBodies ?? 0} bodies for this species ` +
-              `and you have confirmed it on ${m.collectionFocusNote?.ownScans ?? 0}, so one more here teaches the ` +
-              `predictor more than its payout suggests. The mark clears once there are enough.`
-            }
-            aria-label="Worth sampling: thin data for this species"
-          >
-            ⌖
-          </span>
-        ) : null}
-        {m.codexNew && m.codexFirst ? (
-          <span
-            className="species-codex-mark species-codex-mark--first"
-            title={codexFirstTitle(m)}
-            aria-label="Nobody has logged it in this region yet"
-          >
-            [CODEX FIRST]
-          </span>
-        ) : null}
-        {rareColourOf(m).length ? (
-          <span
-            className="species-codex-mark species-codex-mark--rare"
-            title={rareColourTitle(m)}
-            aria-label="A colour logged in few systems galaxy-wide"
-          >
-            [RARE]
-          </span>
-        ) : null}
-        {m.lowChanceWhy ? (
-          <Tooltip text={m.lowChanceWhy}>
-            <span className="species-codex-mark species-codex-mark--why" aria-label={m.lowChanceWhy}>
-              [?]
-            </span>
-          </Tooltip>
-        ) : null}
-        {m.codexNew && m.codexFirst ? null : m.codexNew ? (
-          <Tooltip text={codexMarkTitle(m)}>
-            <span
-              className="species-codex-mark"
-              aria-label="New codex entry for this region"
-            >
-              [CODEX]
-            </span>
-          </Tooltip>
-        ) : m.notInCodex ? (
-          <Tooltip text="No codex entry for this species in your journals — you have never logged one. The first sample of a species is worth more than the ones after it, and this is the page that is still blank.">
-            <span
-              className="species-codex-new"
-              aria-label="Not yet in your codex"
-            >
-              new to you
-            </span>
-          </Tooltip>
-        ) : null}
-        {m.achievementAdvance ? (
-          <Tooltip text={achievementMarkTitle(m.achievementAdvance)}>
-            <span
-              className="species-ach-mark"
-              aria-label="Advances the tracked achievement"
-            >
-              ★
-            </span>
-          </Tooltip>
-        ) : null}
-        {m.entry.predictionUnsupported ? (
-          <Tooltip text={`${m.entry.predictionUnsupported.reason}. A body scan cannot answer that, so this species is listed as possible rather than predicted — nothing here says it is likely to be present.`}>
-            <span className="species-not-predicted">
-              {" "}
-              not predicted
-            </span>
-          </Tooltip>
-        ) : null}
-        {morphColorRaw ? (
-          <span
-            className={
-              morphColorRaw === "(unknown)"
-                ? "species-identity-morph-colour species-identity-morph-colour--unknown"
-                : "species-identity-morph-colour"
-            }
-          >
-            {" "}
-            - {morphColorDisplay}
-            {colourCause ? (
-              <span className="colour-cause" title={`Decided by ${colourCause} on this body`}>
-                {" "}
-                [{colourCause}]
-              </span>
-            ) : null}
-          </span>
-        ) : null}
-        {/* After the colour, so the name reads whole: "Fungoida Stabitis - Green (you scanned it)" (owner, 2026-11-04). */}
-        <SpeciesProvenanceBadge p={m.provenance} />
-        {m.colourMismatchPredicted ? (
-          <span
-            className="species-colour-miss"
-            title={`Logged ${m.confirmedColour}, predicted ${m.colourMismatchPredicted} — recorded in the miss log (edexo-outliers.jsonl).`}
-          >
-            {" "}
-            <Flag className="species-colour-miss__ico" aria-hidden="true" />
-          </span>
-        ) : null}
-        {m.unlikely ? (
-          <span className="species-demoted-badge" title={demotedBy.map((r) => r.detail).join("\n\n")}>
-            {" "}
-            unlikely · {demotedFields.join(", ")}
-          </span>
-        ) : null}
-        {compact ? null : (
-          <>
-            <span className="species-identity-sep"> · </span>
-            <span className="species-identity-value-label">Value here:</span>{" "}
-            {m.priceCredits != null ? (
-              <span
-                className={`species-identity-value-amount${footfall === "unwalked" ? " is-unwalked" : ""}`}
-                title={priceTitle}
-              >
-                {fmtCrShort(m.priceCredits * priceMult)} CR
-                <span className={`price-tag price-tag--${footfall}`}>{priceTag}</span>
-              </span>
-            ) : (
-              <span className="dim">—</span>
-            )}
-          </>
-        )}
-      </div>
-      {identityNote ? (
-        <div className="species-identity-sub species-identity-sub--note">{identityNote}</div>
-      ) : null}
-      {m.unlikely && demotedBy.length > 0 ? (
-        <div className="species-identity-sub species-identity-sub--demoted">
-          {demotedBy.map((r) => r.detail).join(" ")}
-        </div>
-      ) : null}
-
-      {m.exomasteryProfilePresent ? (
-        matchHasDetail(m) ? (
-          <button
-            type="button"
-            className="species-similarity-index species-similarity-index--clickable"
-            onClick={() => setExoDetailOpen(true)}
-            title={EXO_PRESENCE_HELP}
-          >
-            <SpeciesExomasterySimilarityContent m={m} />
-          </button>
-        ) : (
-          <div
-            className="species-similarity-index species-similarity-index--static"
-            title={`${EXO_PRESENCE_HELP} Profile loaded; field breakdown empty.`}
-          >
-            <SpeciesExomasterySimilarityContent m={m} />
-          </div>
-        )
-      ) : (
-        <div
-          className="species-similarity-index species-similarity-index--codex-hint"
-          title={EXO_CODEX_VS_EXO_PROFILE_HELP}
-        >
-          <p className="species-similarity-index-codex-hint-text">{EXO_CODEX_VS_EXO_PROFILE_HELP}</p>
-        </div>
-      )}
-      {(m.exomasteryProfilePresent && matchHasDetail(m)) || m.chanceWhy?.length ? (
-        <button
-          type="button"
-          className="why-chance__toggle"
-          aria-expanded={whyOpen}
-          onClick={() => setWhyOpen((v) => !v)}
-          title="Where this species has been found for temperature, gravity and pressure, and where this body sits"
-        >
-          <Disclosure open={whyOpen} /> Why this chance
-        </button>
-      ) : null}
-      {/* The facts behind the number first (plan 1.7), then where the species has been found. */}
-      {whyOpen ? <ChanceWhyList m={m} /> : null}
-      {whyOpen && m.exomasteryProfilePresent && matchHasDetail(m) ? (
-        <WhyChanceStrip detail={lazyDetail.data?.detail ?? null} loading={!lazyDetail.error} />
-      ) : null}
-      {genusOdds ? <GenusSpeciesOdds items={genusOdds.items} confirmed={genusOdds.confirmed} inCard /> : null}
-    </div>
+    <SpeciesIdentityNeon
+      m={m}
+      compact={compact}
+      footfall={footfall}
+      priceTitle={priceTitle}
+      priceMult={priceMult}
+      priceTag={priceTag}
+      genusDisplay={genusDisplay}
+      epithetDisplay={epithetDisplay}
+      morphColorRaw={morphColorRaw}
+      morphColorDisplay={morphColorDisplay}
+      colourCause={colourCause}
+      demotedBy={demotedBy}
+      demotedFields={demotedFields}
+      identityNote={identityNote}
+      whyOpen={whyOpen}
+      setWhyOpen={setWhyOpen}
+      setExoDetailOpen={setExoDetailOpen}
+      lazyDetail={lazyDetail}
+      genusOdds={genusOdds}
+    />
   );
 
   return (
@@ -710,41 +339,13 @@ export const SpeciesCard = memo(function SpeciesCard({
           {m.learnedFromFootScan && m.footScanMatch ? <FootScanMatchCard payload={m.footScanMatch} /> : null}
 
           {otherMatchBlock && !compact ? (
-            <div className="species-other-match-shell species-other-match-shell--drawer">
-              <div className="species-other-match-drawer-toolbar">
-                <button
-                  type="button"
-                  className="species-other-match-drawer-toggle"
-                  aria-expanded={otherDetailsOpen}
-                  onClick={() => setOtherDetailsOpen((v) => !v)}
-                >
-                  <span
-                    className={`species-other-match-drawer-chevron${otherDetailsOpen ? " species-other-match-drawer-chevron--open" : ""}`}
-                    aria-hidden
-                  >
-                    ›
-                  </span>
-                  <span className="species-other-match-shell-title">Other matching details</span>
-                </button>
-                {showFootfallBadge ? (
-                  <span
-                    className="species-other-match-footfall-pill"
-                    title="Includes foot-catalog confirmation context"
-                  >
-                    FOOTFALL
-                  </span>
-                ) : null}
-              </div>
-              <div
-                ref={otherDetailsFocusRef}
-                tabIndex={-1}
-                className={`species-other-match-drawer-panel${otherDetailsOpen ? " species-other-match-drawer-panel--open" : ""}`}
-              >
-                <div className="species-other-match-shell-collapse-inner">
-                  <OtherMatchDetailCardsGrid cards={otherDetailCards} />
-                </div>
-              </div>
-            </div>
+            <SpeciesOtherMatchDrawer
+              otherDetailsOpen={otherDetailsOpen}
+              setOtherDetailsOpen={setOtherDetailsOpen}
+              showFootfallBadge={showFootfallBadge}
+              otherDetailsFocusRef={otherDetailsFocusRef}
+              otherDetailCards={otherDetailCards}
+            />
           ) : null}
         </div>
       </div>
@@ -809,21 +410,3 @@ export const SpeciesCard = memo(function SpeciesCard({
     </article>
   );
 });
-
-/** Behind the "?" beside the × of Other matching details (owner, 2026-10-23). */
-function OtherMatchHelp() {
-  return (
-    <>
-      <p>
-        This body set against the species' exomastery profile, one field per tile: the profile's most common
-        value (or, for the host star, the most common star among the profile's bodies) above this body's own
-        value from your journal scans.
-      </p>
-      <p>
-        The profile is built by the data feeder from EDSM sample data. The tile's colour says how far this body
-        is from the typical value; hover a tile for the full reading. Tiles marked Context are the match's own
-        notes: a gate it checked, or where an imported reading came from.
-      </p>
-    </>
-  );
-}
