@@ -1,0 +1,103 @@
+/*
+  One journal line into the store: the event dispatch of GameStateStore.apply, and the position a line carries
+  (gameState.ts), as functions over the store (1.4.4 class refactor: moved out of GameStateStore unchanged, the events
+  in the same order; the class keeps one-line methods that call these). The handlers themselves live in
+  gameStateEvents*.ts, gameStateSales.ts and gameStateShip.ts.
+*/
+import type { JournalLine } from "../shared/types.js";
+import { shipDamageVehicle } from "../shared/shipDamage.js";
+import * as journalEvents from "./gameStateEvents.js";
+import * as explorationSales from "./gameStateSales.js";
+import * as ship from "./gameStateShip.js";
+import type { GameStateStore } from "./gameState.js";
+
+export function apply(s: GameStateStore, line: JournalLine): void {
+  const event = line.event;
+  const ts = (line.timestamp as string) ?? new Date().toISOString();
+  s.lastEventIso = ts;
+  if (event) journalEvents.noteAboard(s, event, line);
+
+  try {
+    // The ship's SRVs, fighters and the Nomad (1.3.1): launched, docked, lost, rebuilt, taken over. First, because
+    // LoadGame and others return early below.
+    shipDamageVehicle(s.shipDamage, line as Record<string, unknown>);
+    // The tank's last known level, before LoadGame and others return early below.
+    if (event) ship.noteJournalFuel(s, event, line as Record<string, unknown>, ts);
+    if (event === "Commander") return journalEvents.onCommander(s, line);
+
+    if (event === "LoadGame") return journalEvents.onLoadGame(s, line);
+
+    if (event === "Loadout") return journalEvents.onLoadout(s, line);
+    // The tank, drive, damage, assets, the body the ship is at and its flight state (gameStateShip.ts).
+    ship.noteShipLine(s, event, line, ts);
+
+    if (event === "FSDJump" || event === "CarrierJump") return journalEvents.onFSDJumpEtc(s, line, ts, event);
+
+    if (event === "FSDTarget") return journalEvents.onFSDTarget(s, line, ts);
+
+    if (event === "Location") return journalEvents.onLocation(s, line, ts);
+
+    if (event === "SupercruiseExit") return journalEvents.onSupercruiseExit(s, line, ts);
+
+    if (event === "CodexEntry") return journalEvents.onCodexEntry(s, line, ts);
+
+    if (event === "FSSSignalDiscovered") return journalEvents.onFssSignalNsp(s, line);
+
+    if (event === "FSSDiscoveryScan") return journalEvents.onFSSDiscoveryScan(s, line);
+
+    if (event === "FSSAllBodiesFound") return journalEvents.onFSSAllBodiesFound(s, line);
+
+    if (event === "FSSBodySignals") return journalEvents.onFSSBodySignals(s, line, ts);
+
+    if (event === "SAASignalsFound") return journalEvents.onSAASignalsFound(s, line, ts);
+
+    if (event === "SAAScanComplete") return journalEvents.onSAAScanComplete(s, line, ts);
+
+    if (event === "Touchdown") return journalEvents.onTouchdown(s, line, ts);
+
+    if (event === "StartJump" || event === "SupercruiseEntry") {
+      journalEvents.leaveBody(s);
+      if (event === "StartJump" && line.JumpType === "Hyperspace") {
+        const starSystem = typeof line.StarSystem === "string" ? line.StarSystem : "";
+        const systemAddress = typeof line.SystemAddress === "number" ? line.SystemAddress : 0;
+        const starClass = typeof line.StarClass === "string" ? line.StarClass : "";
+        if (starSystem)
+          s.lastJumpTarget = { starSystem, systemAddress, starClass, at: ts, arrived: false };
+      }
+    }
+
+    if (event === "Liftoff") return journalEvents.onLiftoff(s);
+
+    if (event === "ScanBaryCentre") return journalEvents.onScanBaryCentre(s, line, ts);
+
+    if (event === "Scan") return journalEvents.onScan(s, line, ts);
+
+    if (event === "ScanOrganic") return journalEvents.onScanOrganic(s, line, ts);
+
+    if (event === "Embark" || event === "Embarked") return journalEvents.onEmbarkEtc(s);
+
+    if (event === "Disembark" || event === "Disembarked") return journalEvents.onDisembarkEtc(s, line);
+
+    if (event === "Died") return journalEvents.onDied(s);
+
+    if (event === "SellOrganicData") return explorationSales.onSellOrganicData(s, line);
+
+    if (event === "SellExplorationData" || event === "MultiSellExplorationData") return explorationSales.onSellExplorationDataEtc(s, line, event);
+  } finally {
+    journalEvents.appendFootJournalContext(s, line);
+  }
+}
+
+/** Read `StarPos` off a journal line, when it carries one. */
+export function setPositionFromLine(s: GameStateStore, line: JournalLine): void {
+  const p = (line as Record<string, unknown>).StarPos;
+  if (!Array.isArray(p) || p.length < 3) return;
+  const [x, y, z] = p as unknown[];
+  if (typeof x !== "number" || typeof y !== "number" || typeof z !== "number") return;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+  s.commanderPos = { x, y, z };
+  const addr = (line as Record<string, unknown>).SystemAddress;
+  if (typeof addr === "number" && Number.isFinite(addr)) {
+    s.systemPositions.set(addr, { x, y, z });
+  }
+}
