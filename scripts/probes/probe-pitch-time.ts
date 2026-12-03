@@ -4,16 +4,16 @@
  * the slowest frame (its best pass).
  * Compare two versions of the reader on the same shots (git stash the other one). Read-only.
  *
- *   npx tsx scripts/probe-pitch-time.ts 0754 0759 0775 … [--no-discover]
+ *   npx tsx scripts/probes/probe-pitch-time.ts 0754 0759 0775 … [--no-discover]
  *
  * --no-discover: as the capture's frames between searches (three of four unread ones): the game's look only.
  */
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { readHudPitchAnyColour } from "../src/shared/hudPitchReader.js";
-import { HUD_PITCH_GLYPHS } from "../src/shared/hudPitchGlyphs.js";
-import { HUD_PITCH_GLYPHS_ANY } from "../src/shared/hudPitchGlyphsAny.js";
+import { readHudPitchAnyColour } from "../../src/shared/hudPitchReader.js";
+import { HUD_PITCH_GLYPHS } from "../../src/shared/hudPitchGlyphs.js";
+import { HUD_PITCH_GLYPHS_ANY } from "../../src/shared/hudPitchGlyphsAny.js";
 
 const SHOTS = join(homedir(), "Pictures", "Frontier Developments", "Elite Dangerous");
 

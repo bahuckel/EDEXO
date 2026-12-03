@@ -3,7 +3,7 @@
  * whose mod settings were not found), each framed pair the any-colour path tries with its colours and per-box digits,
  * and crops of the boxes for a look by eye.
  *
- *   npx tsx scripts/probe-pitch-shot.ts <image> [<out folder>]
+ *   npx tsx scripts/probes/probe-pitch-shot.ts <image> [<out folder>]
  *
  * Bare names are looked for in Pictures\Frontier Developments\Elite Dangerous. Nothing is written but the crops.
  */
@@ -19,13 +19,13 @@ import {
   pitchPairsAnyColour,
   readHudPitchAnyColour,
   type PitchBox,
-} from "../src/shared/hudPitchReader.js";
-import { HUD_PITCH_GLYPHS } from "../src/shared/hudPitchGlyphs.js";
-import { HUD_PITCH_GLYPHS_ANY } from "../src/shared/hudPitchGlyphsAny.js";
+} from "../../src/shared/hudPitchReader.js";
+import { HUD_PITCH_GLYPHS } from "../../src/shared/hudPitchGlyphs.js";
+import { HUD_PITCH_GLYPHS_ANY } from "../../src/shared/hudPitchGlyphsAny.js";
 
 const [name, outDir = "build-artifacts/pitch-probe"] = process.argv.slice(2);
 if (!name) {
-  console.error("usage: npx tsx scripts/probe-pitch-shot.ts <image> [<out folder>]");
+  console.error("usage: npx tsx scripts/probes/probe-pitch-shot.ts <image> [<out folder>]");
   process.exit(1);
 }
 const file = existsSync(name) ? name : join(homedir(), "Pictures", "Frontier Developments", "Elite Dangerous", name);

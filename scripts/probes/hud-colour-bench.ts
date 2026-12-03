@@ -5,7 +5,7 @@
  * (hudColourSupport: only "undo" matrices are read in the app). --hud-only recolours only the HUD's orange / yellow pixels, as the
  * game does (the planet and the stars keep their colours); without it the whole frame.
  *
- *   npx tsx scripts/hud-colour-bench.ts [--every N] [--hud-only]
+ *   npx tsx scripts/probes/hud-colour-bench.ts [--every N] [--hud-only]
  *
  * Labels: docs/hud-distance-labels-05112026.txt (target distance) and docs/hud-pitch-labels-06112026.txt (pitch),
  * bare names in Pictures\Frontier Developments\Elite Dangerous. Nothing is written.
@@ -13,11 +13,11 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { distanceArea, readTargetDistance } from "../src/shared/hudTargetDistance.js";
-import { HUD_DISTANCE_GLYPHS } from "../src/shared/hudDistanceGlyphs.js";
-import { readHudPitch } from "../src/shared/hudPitchReader.js";
-import { HUD_PITCH_GLYPHS } from "../src/shared/hudPitchGlyphs.js";
-import { applyHudMatrix, hudColourSupport, invertHudMatrix, recolourRgba, type HudColourMatrix } from "../src/shared/hudColourMatrix.js";
+import { distanceArea, readTargetDistance } from "../../src/shared/hudTargetDistance.js";
+import { HUD_DISTANCE_GLYPHS } from "../../src/shared/hudDistanceGlyphs.js";
+import { readHudPitch } from "../../src/shared/hudPitchReader.js";
+import { HUD_PITCH_GLYPHS } from "../../src/shared/hudPitchGlyphs.js";
+import { applyHudMatrix, hudColourSupport, invertHudMatrix, recolourRgba, type HudColourMatrix } from "../../src/shared/hudColourMatrix.js";
 
 /** Sample HUD colours: rows MatrixRed, MatrixGreen, MatrixBlue. */
 const PRESETS: Record<string, HudColourMatrix> = {

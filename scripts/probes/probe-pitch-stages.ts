@@ -7,13 +7,13 @@
  *   pair found   - a framed pair (the any-colour read decides from there).
  * Read-only. Labels as probe-pitch-labels.ts; --only <names> to limit to some shots.
  *
- *   npx tsx scripts/probe-pitch-stages.ts @docs/hud-pitch-labels-edhm-07112026b.txt [--only 0716,0759]
+ *   npx tsx scripts/probes/probe-pitch-stages.ts @docs/hud-pitch-labels-edhm-07112026b.txt [--only 0716,0759]
  */
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { findPitchBoxes, pitchPairsAnyColour } from "../src/shared/hudPitchReader.js";
-import { findingLook, MAX_TEXT_SHARE } from "../src/shared/hudTextLook.js";
+import { findPitchBoxes, pitchPairsAnyColour } from "../../src/shared/hudPitchReader.js";
+import { findingLook, MAX_TEXT_SHARE } from "../../src/shared/hudTextLook.js";
 
 const SHOTS = join(homedir(), "Pictures", "Frontier Developments", "Elite Dangerous");
 const args = process.argv.slice(2);

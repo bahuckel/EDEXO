@@ -4,7 +4,7 @@
  * thin HUD strokes stand out in any colour over any ground. The reader's own finder (framed boxes), outline test, minus
  * test and glyph matching then run on that map, with a glyph table cut from normalised shots.
  *
- *   npx tsx scripts/hud-contrast-experiment.ts @<labels> [@<labels> …] [--threshold 45] [--window 0.006] [--bench 16]
+ *   npx tsx scripts/probes/hud-contrast-experiment.ts @<labels> [@<labels> …] [--threshold 45] [--window 0.006] [--bench 16]
  *
  * Measured like the any-colour builder's --check: the shots in halves, each half read with glyphs from the other; then
  * (with --bench) the theme bench's repainted frames (hud-theme-bench.ts) read with the table from all the shots.
@@ -13,8 +13,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { findPitchBoxes, glyphVector, GLYPH_H, GLYPH_W, readBox, type PitchColours, type PitchGlyphs } from "../src/shared/hudPitchReader.js";
-import type { Rgb, TextLook } from "../src/shared/hudTextLook.js";
+import { findPitchBoxes, glyphVector, GLYPH_H, GLYPH_W, readBox, type PitchColours, type PitchGlyphs } from "../../src/shared/hudPitchReader.js";
+import type { Rgb, TextLook } from "../../src/shared/hudTextLook.js";
 
 const SHOTS = join(homedir(), "Pictures", "Frontier Developments", "Elite Dangerous");
 const args = process.argv.slice(2);
@@ -180,8 +180,8 @@ if (BENCH) {
     }
   }
   // The bench's sources: saturated shots whose colours the colour reader learns (as hud-theme-bench.ts).
-  const { readHudPitchAnyColour } = await import("../src/shared/hudPitchReader.js");
-  const { HUD_PITCH_GLYPHS_ANY } = await import("../src/shared/hudPitchGlyphsAny.js");
+  const { readHudPitchAnyColour } = await import("../../src/shared/hudPitchReader.js");
+  const { HUD_PITCH_GLYPHS_ANY } = await import("../../src/shared/hudPitchGlyphsAny.js");
   const sat = (c: Rgb) => Math.max(...c) - Math.min(...c) >= 90;
   const sources: { pitch: number; c: ReturnType<typeof crop>; colours: PitchColours }[] = [];
   for (let k = 0; k < labels.length && sources.length < BENCH; k++) {

@@ -4,16 +4,16 @@
  * learned on the shot as it is (it must read). Optionally the repainted frame saved as a .bmp, for probe-pitch-shot.ts.
  * Read-only except that file.
  *
- *   npx tsx scripts/probe-pitch-theme.ts 1116 <text r g b> <frame r g b> [out.bmp]
- *   npx tsx scripts/probe-pitch-theme.ts 1116 231 231 231 255 255 255
+ *   npx tsx scripts/probes/probe-pitch-theme.ts 1116 <text r g b> <frame r g b> [out.bmp]
+ *   npx tsx scripts/probes/probe-pitch-theme.ts 1116 231 231 231 255 255 255
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { HUD_PITCH_GLYPHS } from "../src/shared/hudPitchGlyphs.js";
-import { HUD_PITCH_GLYPHS_ANY } from "../src/shared/hudPitchGlyphsAny.js";
-import { readHudPitchAnyColour, type PitchColours } from "../src/shared/hudPitchReader.js";
-import type { Rgb } from "../src/shared/hudTextLook.js";
+import { HUD_PITCH_GLYPHS } from "../../src/shared/hudPitchGlyphs.js";
+import { HUD_PITCH_GLYPHS_ANY } from "../../src/shared/hudPitchGlyphsAny.js";
+import { readHudPitchAnyColour, type PitchColours } from "../../src/shared/hudPitchReader.js";
+import type { Rgb } from "../../src/shared/hudTextLook.js";
 
 const SHOTS = join(homedir(), "Pictures", "Frontier Developments", "Elite Dangerous");
 const norm = (c: Rgb) => Math.sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) || 1;

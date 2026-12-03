@@ -4,15 +4,15 @@
  * a box's digits joined its outline or each other (2026-11-13: the cyan theme's arrow edge, 0759; a minus joined on,
  * 0754 / 0762). Read-only.
  *
- *   npx tsx scripts/probe-pitch-mask.ts 0759 1455 632 1523 660 [115 60]
- *   npx tsx scripts/probe-pitch-mask.ts 0981 1455 806 1500 834 rgb 140 141 145
+ *   npx tsx scripts/probes/probe-pitch-mask.ts 0759 1455 632 1523 660 [115 60]
+ *   npx tsx scripts/probes/probe-pitch-mask.ts 0981 1455 806 1500 834 rgb 140 141 145
  *
  * rgb r g b: the mask of a learned text colour instead (lookFromColour, as the read after finding uses it).
  */
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { findingLook, lookFromColour } from "../src/shared/hudTextLook.js";
+import { findingLook, lookFromColour } from "../../src/shared/hudTextLook.js";
 
 const [n, x0, y0, x1, y1, a, b, c, d] = process.argv.slice(2);
 const buf = readFileSync(join(homedir(), "Pictures", "Frontier Developments", "Elite Dangerous", `Screenshot_${n}.bmp`));

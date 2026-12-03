@@ -3,15 +3,15 @@
  * right / not sure / wrong, the wrongs listed, and the "not sure" shots whose label holds a digit given (default 8, 9,
  * 6: the glow fills an 8's holes on some themes, 1349). Read-only: nothing is written.
  *
- *   npx tsx scripts/probe-pitch-labels.ts @docs/hud-pitch-labels-edhm-07112026c.txt [@…] [--digits 689] [--list] [--why]
+ *   npx tsx scripts/probes/probe-pitch-labels.ts @docs/hud-pitch-labels-edhm-07112026c.txt [@…] [--digits 689] [--list] [--why]
  */
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { glyphVector, GLYPH_H, GLYPH_W, pitchPairsAnyColour, readHudPitchAnyColour } from "../src/shared/hudPitchReader.js";
-import { HUD_PITCH_GLYPHS } from "../src/shared/hudPitchGlyphs.js";
-import { HUD_PITCH_GLYPHS_ANY } from "../src/shared/hudPitchGlyphsAny.js";
+import { glyphVector, GLYPH_H, GLYPH_W, pitchPairsAnyColour, readHudPitchAnyColour } from "../../src/shared/hudPitchReader.js";
+import { HUD_PITCH_GLYPHS } from "../../src/shared/hudPitchGlyphs.js";
+import { HUD_PITCH_GLYPHS_ANY } from "../../src/shared/hudPitchGlyphsAny.js";
 
 const SHOTS = join(homedir(), "Pictures", "Frontier Developments", "Elite Dangerous");
 const args = process.argv.slice(2);

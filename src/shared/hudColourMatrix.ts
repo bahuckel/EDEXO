@@ -67,7 +67,7 @@ const BRIGHTEST_TEXT: readonly (readonly [number, number, number])[] = [
  * Whether the readers can read a HUD drawn with `m`: "default" (nothing to do), "undo" (the inverse brings each frame
  * back), "unsupported" (left unread rather than misread).
  *
- * Measured with scripts/hud-colour-bench.ts on the owner's labelled shots (2026-11-06): channel swaps and a common
+ * Measured with scripts/probes/hud-colour-bench.ts on the owner's labelled shots (2026-11-06): channel swaps and a common
  * blue HUD (MatrixRed 0,0.47,1 / MatrixGreen 0,0.37,0 / MatrixBlue 1,0,0) undo with no wrong read (distance 35-36 of
  * 37, pitch 13-16 of 17). Where the game's clamp at 255 cuts the text (purple pushing yellow to 265, cyan, white) the
  * inverse cannot rebuild it and gave wrong pitch reads; a lookup table built through the clamp gave wrong distance reads.

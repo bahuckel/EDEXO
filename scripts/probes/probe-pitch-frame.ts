@@ -4,15 +4,15 @@
  * best line row at the digits' middle column and its contrast, and how far the traced line reached against the digits.
  * The tracer is a copy of framedBy's (keep the two alike). Read-only.
  *
- *   npx tsx scripts/probe-pitch-frame.ts 0716 0371 0759
+ *   npx tsx scripts/probes/probe-pitch-frame.ts 0716 0371 0759
  */
 import { mkdirSync, readFileSync } from "node:fs";
 import sharp from "sharp";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import * as R from "../src/shared/hudPitchReader.js";
-import { findPitchBoxes, type PitchBox } from "../src/shared/hudPitchReader.js";
-import { findingLook } from "../src/shared/hudTextLook.js";
+import * as R from "../../src/shared/hudPitchReader.js";
+import { findPitchBoxes, type PitchBox } from "../../src/shared/hudPitchReader.js";
+import { findingLook } from "../../src/shared/hudTextLook.js";
 
 const SHOTS = join(homedir(), "Pictures", "Frontier Developments", "Elite Dangerous");
 

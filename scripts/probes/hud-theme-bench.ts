@@ -5,7 +5,7 @@
  * the reticle boxes, x209 the planetary landing reticle = the boxes' outline), and read as the capture reads it (the
  * middle 40 %), with the theme's colours as the hint (server edhmColours.ts) and without.
  *
- *   npx tsx scripts/hud-theme-bench.ts @<labels> [@<labels> …] [--sources 24] [--themes <dir>] [--save-sources <f>]
+ *   npx tsx scripts/probes/hud-theme-bench.ts @<labels> [@<labels> …] [--sources 24] [--themes <dir>] [--save-sources <f>]
  *     [--load-sources <f>]
  *
  * The sources are the first shots (in a fixed shuffle) that read right, so a better reader picks other, harder ones and
@@ -20,10 +20,10 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { HUD_PITCH_GLYPHS } from "../src/shared/hudPitchGlyphs.js";
-import { HUD_PITCH_GLYPHS_ANY } from "../src/shared/hudPitchGlyphsAny.js";
-import { readHudPitchAnyColour, type PitchColours } from "../src/shared/hudPitchReader.js";
-import type { Rgb } from "../src/shared/hudTextLook.js";
+import { HUD_PITCH_GLYPHS } from "../../src/shared/hudPitchGlyphs.js";
+import { HUD_PITCH_GLYPHS_ANY } from "../../src/shared/hudPitchGlyphsAny.js";
+import { readHudPitchAnyColour, type PitchColours } from "../../src/shared/hudPitchReader.js";
+import type { Rgb } from "../../src/shared/hudTextLook.js";
 
 const SHOTS = join(homedir(), "Pictures", "Frontier Developments", "Elite Dangerous");
 const args = process.argv.slice(2);

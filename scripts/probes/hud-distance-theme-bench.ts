@@ -1,11 +1,11 @@
 /**
- * The distance reader on every EDHM theme, without photographing them (as scripts/hud-theme-bench.ts does for the
+ * The distance reader on every EDHM theme, without photographing them (as scripts/probes/hud-theme-bench.ts does for the
  * pitch reader). Each source shot — the owner's labelled EDHM F10s whose target text is a saturated colour, so the
  * repaint cannot catch grey ground — is repainted into each theme's main text colour (server edhmColours.ts
  * edhmTargetText: x77 under w75 = 100, the game's orange through the XML matrix under 199; themes in the game's own
  * orange are left out), and read as the capture reads it (the search area), with that colour as the hint and without.
  *
- *   npx tsx scripts/hud-distance-theme-bench.ts @<labels> [--sources 12] [--themes <dir>]
+ *   npx tsx scripts/probes/hud-distance-theme-bench.ts @<labels> [--sources 12] [--themes <dir>]
  *
  * The repaint: a pixel pointing along the source colour (cosine 0.97, at least a quarter of its brightness) is taken
  * as background + a · source and becomes background + a · target. Themes with the same colour are benched once; the
@@ -14,11 +14,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { edhmTargetText } from "../src/server/edhmColours.js";
-import { HUD_DISTANCE_GLYPHS } from "../src/shared/hudDistanceGlyphs.js";
-import { HUD_DISTANCE_GLYPHS_ORANGE } from "../src/shared/hudDistanceGlyphsOrange.js";
-import { distanceArea, readTargetDistanceAnyColour } from "../src/shared/hudTargetDistance.js";
-import type { Rgb } from "../src/shared/hudTextLook.js";
+import { edhmTargetText } from "../../src/server/edhmColours.js";
+import { HUD_DISTANCE_GLYPHS } from "../../src/shared/hudDistanceGlyphs.js";
+import { HUD_DISTANCE_GLYPHS_ORANGE } from "../../src/shared/hudDistanceGlyphsOrange.js";
+import { distanceArea, readTargetDistanceAnyColour } from "../../src/shared/hudTargetDistance.js";
+import type { Rgb } from "../../src/shared/hudTextLook.js";
 
 const SHOTS = join(homedir(), "Pictures", "Frontier Developments", "Elite Dangerous");
 const args = process.argv.slice(2);
