@@ -59,10 +59,13 @@ type AnySet = Set<unknown>;
 /** Journal replay snapshot for disk cache (`format` must match {@link JOURNAL_MERGE_CACHE_FORMAT}). */
 export function serializeJournalMergePayload(store: GameStateStore): JournalMergeCachePayload {
   const kept: Record<string, unknown[]> = {};
-  for (const k of CACHED_MAPS) kept[k] = [...(store[k] as AnyMap).entries()];
+  // The sold archive still unread since the cache load goes back as the blob it came as (lazySoldScans.ts).
+  const soldUnread = store.soldExplorationScans.unreadBlob();
+  for (const k of CACHED_MAPS) kept[k] = k === "soldExplorationScans" && soldUnread ? [] : [...(store[k] as AnyMap).entries()];
   for (const k of CACHED_SETS) kept[k] = [...(store[k] as AnySet)];
   return {
     ...(kept as Pick<JournalMergeCachePayload, (typeof CACHED_MAPS)[number] | (typeof CACHED_SETS)[number]>),
+    ...(soldUnread ? { soldScansBlob: soldUnread } : {}),
     format: JOURNAL_MERGE_CACHE_FORMAT,
     commanderName: store.commanderName,
     commanderFid: store.commanderFid,
@@ -160,8 +163,21 @@ export function hydrateJournalMergePayload(store: GameStateStore, data: JournalM
   store.bodyKeysBySystem = null;
   store.confirmedVariantsRevision += 1;
   // One copy of each list again: the cache wrote the body scans' and the records' lists apart (intern.ts).
-  for (const m of [store.explorationScans, store.soldExplorationScans]) for (const r of m.values()) internParents(r.parents);
-  shareScanLists(store.bodies, (k) => store.explorationScans.get(k) ?? store.soldExplorationScans.get(k));
+  for (const r of store.explorationScans.values()) internParents(r.parents);
+  /*
+    The sold archive as a blob (1.4.4 §5b): held unread, read when something needs it or a few seconds after the
+    first push (journalPipeline.ts). Its lists are shared, and the scan index rebuilt, when it is read.
+  */
+  if (data.soldScansBlob) {
+    store.soldExplorationScans.holdUnread(data.soldScansBlob, (sold) => {
+      for (const r of sold.values()) internParents(r.parents);
+      shareScanLists(store.bodies, (k) => (store.explorationScans.has(k) ? undefined : sold.get(k)));
+      store.dropScanIndex();
+    });
+  } else {
+    for (const r of store.soldExplorationScans.values()) internParents(r.parents);
+  }
+  shareScanLists(store.bodies, (k) => store.explorationScans.get(k) ?? (store.soldExplorationScans.isRead ? store.soldExplorationScans.get(k) : undefined));
   store.explorationScansRevision += 1;
   store.orbitParentRevision += 1;
   store.footJournalContextBuffer.length = 0;

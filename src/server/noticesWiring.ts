@@ -34,7 +34,7 @@ export function createNoticesWiring({
     greenCodexBodies: store.greenCodexBodies,
     k10Systems: store.k10Systems,
   });
-  const scanOf = (k: string) => store.explorationScans.get(k) ?? store.soldExplorationScans.get(k) ?? null;
+  const scanOf = (k: string) => store.explorationScans.get(k) ?? store.soldExplorationScans.getIfHeld(k) ?? null;
   /** The arrival star's type (distance 0), else the lowest-numbered star scanned: the phenomena model's main star. */
   const mainStarTypeOf = (addr: number): string | null =>
     mainStarRecord([...store.liveScansInSystem(addr), ...store.soldScansInSystem(addr)])?.starType ?? null;
@@ -49,7 +49,7 @@ export function createNoticesWiring({
     };
   });
   const noticesContext: NoticesContext = {
-    isKnownBody: (k) => store.explorationScans.has(k) || store.soldExplorationScans.has(k),
+    isKnownBody: (k) => store.explorationScans.has(k) || store.soldExplorationScans.hasIfHeld(k),
     allScans: function* () {
       yield* store.explorationScans.values();
       yield* store.soldExplorationScans.values();

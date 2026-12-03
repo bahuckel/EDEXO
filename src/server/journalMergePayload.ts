@@ -3,6 +3,7 @@
  */
 import type { ObservedFlag } from "../shared/observedFlag.js";
 import type { BodyExoState, ExplorationScanRecord, JournalLine, SystemLife } from "../shared/types.js";
+import type { SoldScansBlob } from "./lazySoldScans.js";
 import type { SurfaceMark } from "./surfaceMarksFile.js";
 
 import type { FsdFuelState } from "../shared/fsdFuel.js";
@@ -160,6 +161,11 @@ export type JournalMergeCachePayload = {
    * existed still loads — it simply has none, until the next rebuild recovers them from the logs.
    */
   soldExplorationScans?: [string, ExplorationScanRecord][];
+  /**
+   * The same archive as one serialized blob (cache encoding 6, 1.4.4 §5b): what the file holds instead of the rows,
+   * read after the first push (lazySoldScans.ts). Present only on a payload read from or written to disk.
+   */
+  soldScansBlob?: SoldScansBlob;
   /** Bodies whose data has been sold — see {@link GameStateStore.soldBodyKeys}. */
   soldBodyKeys?: string[];
   fssBodySignalsBodyKeys: string[];

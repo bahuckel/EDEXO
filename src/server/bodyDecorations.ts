@@ -317,6 +317,8 @@ const colourSweptAt = new WeakMap<GameStateStore, number>();
 export function sweepColourOutliers(store: GameStateStore, db: SpeciesDatabase): number {
   // ~2 ms a snapshot on his journals for a pass that almost never finds anything (2026-10-01).
   if (colourSweptAt.get(store) === store.confirmedVariantsRevision) return 0;
+  // It reads sold bodies' physics: not before the sold archive is read (lazySoldScans.ts), which a snapshot then sees.
+  if (!store.soldExplorationScans.isRead) return 0;
   colourSweptAt.set(store, store.confirmedVariantsRevision);
   const pending = [...store.bodies.values()]
     .filter((b) => (b.confirmedVariants?.length ?? 0) > (colourSweepSeen.get(b.key) ?? 0))

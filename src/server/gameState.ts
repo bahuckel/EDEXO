@@ -10,6 +10,7 @@ import type {
   SystemLife,
   PhotoStampPrefs,
 } from "../shared/types.js";
+import { LazySoldScans } from "./lazySoldScans.js";
 import { commanderFirstDiscoveredBody, isDeveloperPopulatedSystem } from "./developerPopulatedSystems.js";
 import { DEFAULT_STAR_PREDICTIONS, type StarPredictionMode } from "../shared/starPredictions.js";
 import type { JournalHistoryPreset } from "../shared/journalHistoryPreset.js";
@@ -159,7 +160,8 @@ export class GameStateStore {
    * Nothing that computes credits, eligibility or map state may read this map. It is physics only:
    * what the body is, never what it is worth. {@link physicsExplorationScan} is the one accessor.
    */
-  readonly soldExplorationScans = new Map<string, ExplorationScanRecord>();
+  // Held unread after a cache load until something needs it or the boot reads it (lazySoldScans.ts, 1.4.4 §5b).
+  readonly soldExplorationScans = new LazySoldScans();
 
   /**
    * Every body whose cartographic data has been sold, for good.
@@ -1105,9 +1107,15 @@ export class GameStateStore {
     this.scanIndexMemo = {
       key,
       live: group(this.explorationScans),
-      sold: group(this.soldExplorationScans),
+      // Still unread: no system's sold list is asked for through here (soldScansInSystem reads it first).
+      sold: this.soldExplorationScans.isRead ? group(this.soldExplorationScans) : new Map(),
     };
     return this.scanIndexMemo;
+  }
+
+  /** The sold archive was read after the index was built without it: the next read rebuilds (lazySoldScans.ts). */
+  dropScanIndex(): void {
+    this.scanIndexMemo = null;
   }
 
   /**
@@ -1167,6 +1175,9 @@ export class GameStateStore {
 
   /** This system's sold-archive scan records (physics kept after a sale). */
   soldScansInSystem(systemAddress: number): readonly ExplorationScanRecord[] {
+    // A system the unread archive has no row in: none, without reading it (lazySoldScans.ts).
+    if (!this.soldExplorationScans.mayHoldSystem(systemAddress)) return [];
+    this.soldExplorationScans.read();
     return this.scanIndex().sold.get(systemAddress) ?? [];
   }
 
@@ -1191,7 +1202,7 @@ export class GameStateStore {
    * for the matcher and the habitat scorer, which want to know what the body is.
    */
   physicsExplorationScan(key: string): ExplorationScanRecord | null {
-    const own = this.explorationScans.get(key) ?? this.soldExplorationScans.get(key);
+    const own = this.explorationScans.get(key) ?? this.soldExplorationScans.getIfHeld(key);
     if (own) return own;
     /*
       A looked-up system (Spansh): its record, the one the body's scan was built from. Without it the

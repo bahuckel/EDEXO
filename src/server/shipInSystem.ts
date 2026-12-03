@@ -131,7 +131,7 @@ export function scanRouteShip(store: GameStateStore, netlog: NetlogPosition | nu
   // Not a barycentre the FSS found here (kept under an id of its own, sold or not).
   const barycentre = (id: number) => {
     const k = bodyKey(addr!, barycentreSyntheticBodyId(id));
-    return store.explorationScans.has(k) || store.soldExplorationScans.has(k);
+    return store.explorationScans.has(k) || store.soldExplorationScans.hasIfHeld(k);
   };
   const nearBody = here(near) && !barycentre(near.bodyId) ? near : null;
   const journalAt = addr != null ? bodyIn(store.currentBodyKey, addr) : null;

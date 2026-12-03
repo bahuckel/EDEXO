@@ -9,6 +9,7 @@ import {
   decodeJournalMergeCache,
   encodeJournalMergeCache,
   JOURNAL_MERGE_CACHE_ENCODING,
+  isReadableCacheEncoding,
 } from "./journalMergeCacheEncoding.js";
 import { promises as fsp } from "node:fs";
 import type { GameStateStore } from "./gameState.js";
@@ -189,7 +190,7 @@ async function tryPrepareJournalCacheLoadFromDir(
       meta.version !== JOURNAL_CACHE_FILE_VERSION ||
       !meta.files?.length ||
       meta.payloadFormat !== JOURNAL_MERGE_CACHE_FORMAT ||
-      meta.payloadEncoding !== JOURNAL_MERGE_CACHE_ENCODING
+      !isReadableCacheEncoding(meta.payloadEncoding)
     ) {
       return { hit: false };
     }
@@ -356,6 +357,7 @@ function payloadIsEmptyHistory(p: JournalMergeCachePayload): boolean {
     (p.bodies?.length ?? 0) === 0 &&
     (p.explorationScans?.length ?? 0) === 0 &&
     (p.soldExplorationScans?.length ?? 0) === 0 &&
+    (p.soldScansBlob?.count ?? 0) === 0 &&
     (p.visitedSystems?.length ?? 0) === 0
   );
 }

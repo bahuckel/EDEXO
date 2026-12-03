@@ -22,6 +22,7 @@
  * Result on the reference history: **20.8 MB → 15.1 MB (27% smaller)**, same data. The file is
  * then written through the v8+gzip container in journalMergeCache.ts, landing at ~3 MB.
  */
+import { serialize } from "node:v8";
 import type { BodyExoState, PlanetScan } from "../shared/types.js";
 import type { JournalMergeCachePayload } from "./gameState.js";
 
@@ -39,8 +40,18 @@ import type { JournalMergeCachePayload } from "./gameState.js";
  * 5 adds the landing and sampling leg times the triage screen measures per commander (B5). Same
  * shape of reason: the legs are timed from journal events nothing used to read, so only a replay can
  * fill them, and without them the screen quotes a stranger's medians.
+ *
+ * 6 writes the sold archive as one serialized blob with its count and systems (`soldScansBlob`), read after the first
+ * push (lazySoldScans.ts, 1.4.4 §5b). Encoding 5 files still read (their rows load as before); older builds see 6 as a
+ * miss and rebuild from the journals, which is right: they would read an empty archive from it.
  */
-export const JOURNAL_MERGE_CACHE_ENCODING = 5;
+export const JOURNAL_MERGE_CACHE_ENCODING = 6;
+/** Encodings the decoder still reads. */
+const READABLE_ENCODINGS = new Set<number>([5, JOURNAL_MERGE_CACHE_ENCODING]);
+/** Whether a cache written with encoding `n` still reads (the meta's check: no replay just for the upgrade). */
+export function isReadableCacheEncoding(n: unknown): boolean {
+  return typeof n === "number" && READABLE_ENCODINGS.has(n);
+}
 
 /** `2023-10-04T01:51:41Z` — the only shape the store writes; anything else is left as a string. */
 const ISO_SECONDS_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
@@ -166,10 +177,19 @@ function decodeBody(key: string, raw: Record<string, unknown>): BodyExoState {
 }
 
 export function encodeJournalMergeCache(payload: JournalMergeCachePayload): EncodedJournalMergeCacheFile {
+  // The sold archive as one blob (encoding 6), unless the store handed back the one it never read.
+  const rows = payload.soldExplorationScans ?? [];
+  const soldScansBlob =
+    payload.soldScansBlob ??
+    (rows.length
+      ? { blob: serialize(rows), count: rows.length, systems: [...new Set(rows.map(([, r]) => r.systemAddress))] }
+      : undefined);
   return {
     enc: JOURNAL_MERGE_CACHE_ENCODING,
     payload: {
       ...payload,
+      ...(payload.soldExplorationScans ? { soldExplorationScans: [] } : {}),
+      ...(soldScansBlob ? { soldScansBlob } : {}),
       bodies: payload.bodies.map(([key, body]) => [key, encodeBody(key, body) as unknown as BodyExoState]),
     },
   };
@@ -179,7 +199,7 @@ export function encodeJournalMergeCache(payload: JournalMergeCachePayload): Enco
 export function decodeJournalMergeCache(doc: unknown): JournalMergeCachePayload | null {
   if (!doc || typeof doc !== "object") return null;
   const file = doc as Partial<EncodedJournalMergeCacheFile>;
-  if (file.enc !== JOURNAL_MERGE_CACHE_ENCODING || !file.payload) return null;
+  if (!isReadableCacheEncoding(file.enc) || !file.payload) return null;
   const payload = file.payload;
   if (!Array.isArray(payload.bodies)) return null;
   for (const entry of payload.bodies) {
