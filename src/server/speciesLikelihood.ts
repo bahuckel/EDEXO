@@ -42,7 +42,7 @@ import { valueForCategoricalPath, valueForNumericPath } from "./exomasteryBodyVa
 import { shouldOmitExomasterySciencePath } from "./exomasteryPathHygiene.js";
 import { loadHistogramEdges, loadSpeciesPrevalence } from "./likelihoodData.js";
 import { getProjectRoot } from "./paths.js";
-import { atmosphereCompositionKey, normalizeScanAtmosphereForMatch } from "../shared/scanAtmosphereMatch.js";
+import { atmosphereListKey, normalizeScanAtmosphereForMatch } from "../shared/scanAtmosphereMatch.js";
 import { bodyTypeLogPrior, BODY_TYPE_PRIOR_WEIGHT, MIN_CELL } from "./bodyTypePrior.js";
 
 /**
@@ -474,9 +474,9 @@ export function speciesLogScore(
     bodies is volcanic, all 113 of its methane, ammonia and argon bodies have major volcanism (a year
     of EDDN), and the term put it at 0.7 % on major-volcanic methane bodies where it is on 6-12 %.
   */
-  const scanAtmo = atmosphereCompositionKey(normalizeScanAtmosphereForMatch(scan));
+  const scanAtmo = atmosphereListKey(normalizeScanAtmosphereForMatch(scan));
   const volcanismRequiredHere =
-    !!scanAtmo && (entry.criteria?.volcanicOnlyAtmospheres ?? []).some((a) => atmosphereCompositionKey(a) === scanAtmo);
+    !!scanAtmo && (entry.criteria?.volcanicOnlyAtmospheres ?? []).some((a) => atmosphereListKey(a) === scanAtmo);
 
   for (const [path, counts] of Object.entries(profile.categorical ?? {})) {
     if (opts?.paths && !opts.paths.has(path)) continue;

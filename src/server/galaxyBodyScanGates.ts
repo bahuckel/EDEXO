@@ -6,6 +6,8 @@
 import { type BioBodyCursor } from "./bioBodies.js";
 import { speciesMatchesExcludingTempPressure, NUMERIC_GATE_TOLERANCE } from "./matchSpecies.js";
 import { journalPlanetClass } from "../shared/spanshPlanetClass.js";
+import { gameTemperatureCeilingK, LOW_GRAVITY_CO2_CEILING_G } from "../shared/gameLimits.js";
+import { EARTH_G_MS2 } from "../shared/journalPhysics.js";
 import type { GalaxyBodyScanQueryDTO, PlanetScan, SpeciesEntry } from "../shared/types.js";
 
 export interface GalaxyBodyScanQuery extends GalaxyBodyScanQueryDTO {
@@ -132,6 +134,9 @@ const WIDE: CheapGate = {
   pMax: Infinity,
 };
 
+/** A body the matcher lifts the 195 K ceiling for: the gate takes the widest ceiling any body could get. */
+const LIFTED_CEILING_BODY = { SurfaceGravity: (LOW_GRAVITY_CO2_CEILING_G / 2) * EARTH_G_MS2, AtmosphereType: "CarbonDioxide" };
+
 /** Widen an edge outwards by the matcher's own tolerance, so this gate can never be the stricter one. */
 const loosenLow = (v: number | undefined): number =>
   v === undefined ? -Infinity : v - Math.abs(v) * NUMERIC_GATE_TOLERANCE;
@@ -160,7 +165,8 @@ export function cheapGateFor(entries: readonly SpeciesEntry[]): CheapGate {
     const c = e.criteria;
     if (c.landable !== true) g.needLandable = false;
     g.tMin = Math.min(g.tMin, loosenLow(c.surfaceTemperatureK?.min));
-    g.tMax = Math.max(g.tMax, loosenHigh(c.surfaceTemperatureK?.max));
+    // The widest ceiling the matcher may apply to it: a 195 K cap is lifted to 200 K on thin CO2 under 0.047 g (review R26).
+    g.tMax = Math.max(g.tMax, loosenHigh(gameTemperatureCeilingK(c.surfaceTemperatureK?.max, LIFTED_CEILING_BODY)));
     g.gMin = Math.min(g.gMin, loosenLow(c.surfaceGravity?.min));
     g.gMax = Math.max(g.gMax, loosenHigh(c.surfaceGravity?.max));
     g.pMin = Math.min(g.pMin, loosenLow(c.surfacePressure?.min));

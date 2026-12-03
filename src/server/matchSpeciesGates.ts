@@ -17,7 +17,6 @@ import { colourVariantRuleFor } from "./eddsnColourVariants.js";
 import { observedUnderAtmosphere } from "./speciesAtmosphereObservations.js";
 import {
   normalizeScanAtmosphereForMatch,
-  atmosphereCompositionKey,
   atmosphereListKey,
   atmosphereAllowlistMeansAnyThinCompositionOnly,
 } from "../shared/scanAtmosphereMatch.js";
@@ -211,7 +210,6 @@ export function speciesMatchesExcludingTempPressure(
             "This species defines allowed atmospheres — journal scan must include AtmosphereType after detailed scan.",
         });
       } else {
-        const scanKey = atmosphereCompositionKey(atmoNorm);
         // "-rich" kept apart: a list naming "CarbonDioxide" does not cover "CarbonDioxideRich" (atmosphereListKey).
         const listKey = atmosphereListKey(atmoNorm);
         const matches =
@@ -227,7 +225,8 @@ export function speciesMatchesExcludingTempPressure(
         const volcanicOnly =
           !matches &&
           atmoNorm !== "" &&
-          (c.volcanicOnlyAtmospheres ?? []).some((a) => atmosphereCompositionKey(a) === scanKey);
+          // The same "-rich kept apart" as the list (review R25): "Methane" here does not cover "MethaneRich".
+          (c.volcanicOnlyAtmospheres ?? []).some((a) => atmosphereListKey(a) === listKey);
         // Volcanism must be reported, not merely unknown: every truth body on these atmospheres carries
         // a reading, and letting an unknown one through put gelata beside setisis on ~250 more slots.
         const volcanismKnownHere = scan.Volcanism !== undefined && scan.Volcanism !== null;
