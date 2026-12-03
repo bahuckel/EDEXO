@@ -14,7 +14,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import v8 from "node:v8";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, zstdDecompressSync } from "node:zlib";
 import { decodeJournalMergeCache } from "../src/server/journalMergeCacheEncoding.js";
 import { JOURNAL_MERGE_CACHE_FORMAT } from "../src/server/gameState.js";
 import type { JournalMergeCachePayload } from "../src/server/gameState.js";
@@ -73,7 +73,11 @@ export function loadJournalMergeCacheForTool(quiet = false): JournalMergeCachePa
 
   const raw = readFileSync(payloadPath);
   const doc =
-    raw[0] === 0x1f && raw[1] === 0x8b ? v8.deserialize(gunzipSync(raw)) : JSON.parse(raw.toString("utf8"));
+    raw.length >= 4 && raw.readUInt32LE(0) === 0xfd2fb528 // zstd since 1.4.4 (journalMergeCache.ts)
+      ? v8.deserialize(zstdDecompressSync(raw))
+      : raw[0] === 0x1f && raw[1] === 0x8b
+        ? v8.deserialize(gunzipSync(raw))
+        : JSON.parse(raw.toString("utf8"));
   const payload = decodeJournalMergeCache(doc);
   if (!payload) {
     console.error(

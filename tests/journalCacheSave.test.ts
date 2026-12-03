@@ -71,6 +71,20 @@ describe("journal cache save", () => {
     expect((await load()).hit).toBe(false);
   });
 
+  it("packs with zstd where Node has it, and still reads a gzip file an older build wrote (1.4.4 §5b)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const zlib = await import("node:zlib");
+    const { load } = await setup();
+    const payload = path.join(root, "userdata", ".edexo-cache", "journal-merge.payload.v8gz");
+    const packed = readFileSync(payload);
+    const zstd = typeof zlib.zstdDecompressSync === "function";
+    // zstd's frame magic (28 B5 2F FD) where available, else gzip's (1F 8B).
+    expect(zstd ? packed.readUInt32LE(0) : packed.readUInt16LE(0)).toBe(zstd ? 0xfd2fb528 : 0x8b1f);
+    if (!zstd) return;
+    writeFileSync(payload, zlib.gzipSync(zlib.zstdDecompressSync(packed)));
+    expect((await load()).hit).toBe(true);
+  });
+
   it("misses when a closed journal was rewritten at the same size", async () => {
     const { files, load } = await setup();
     const t = new Date("2026-09-30T05:00:00Z");

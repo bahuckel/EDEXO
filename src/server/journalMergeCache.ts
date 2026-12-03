@@ -1,5 +1,6 @@
 import path from "node:path";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync } from "node:fs";
+import * as zlib from "node:zlib";
 import { gzip, gunzip } from "node:zlib";
 import { promisify } from "node:util";
 import { deserialize, serialize } from "node:v8";
@@ -20,6 +21,23 @@ import type { GameStateStore } from "./gameState.js";
 */
 const gzipAsync = promisify(gzip);
 const gunzipAsync = promisify(gunzip);
+/*
+  zstd where this Node has it (1.4.4 §5b): Electron 44's Node 24.22 does, the CLI pack's (pkg, Node 22.10) does not.
+  On the owner's 102 MB payload it unpacks in ~95 ms against gzip's 150-240 ms — on the start-up's path, before the
+  first page — and packs in ~0.2 s instead of ~1.5 s, to a smaller file (19.3 MB against 21.8). The file is read by
+  its first bytes, so a gzip file (an older build, a Node without zstd) still reads; a zstd file where zstd is missing
+  reads as a miss, and that start rebuilds from the journals once, then writes gzip.
+*/
+const zstdCompressAsync = typeof zlib.zstdCompress === "function" ? promisify(zlib.zstdCompress) : null;
+const zstdDecompressAsync = typeof zlib.zstdDecompress === "function" ? promisify(zlib.zstdDecompress) : null;
+/** A zstd frame's first four bytes, little endian (28 B5 2F FD). */
+const ZSTD_MAGIC = 0xfd2fb528;
+
+function packPayload(bytes: Buffer): Promise<Buffer> {
+  return zstdCompressAsync
+    ? zstdCompressAsync(bytes, { params: { [zlib.constants.ZSTD_c_compressionLevel]: 3 } })
+    : gzipAsync(bytes, { level: 6 });
+}
 import { JOURNAL_MERGE_CACHE_FORMAT, type JournalMergeCachePayload } from "./gameState.js";
 import type { JournalHistoryPreset } from "../shared/journalHistoryPreset.js";
 import { projectLocalJournalMergeCacheDir, resolveJournalMergeCacheRoot } from "./paths.js";
@@ -67,7 +85,8 @@ function journalMergeMetaPathInDir(cacheDir: string): string {
 }
 
 /**
- * Payload container: `v8.serialize` + gzip.
+ * Payload container: `v8.serialize` + gzip (zstd since 1.4.4 where Node has it; the name stays `.v8gz` so older
+ * builds and the user-data migration find the file — {@link readPayloadBytes} tells the two by their first bytes).
  *
  * The structural encoding (journalMergeCacheEncoding.ts) took the file from 20.8 MB to 15.1 MB;
  * this container takes the same data to ~3 MB at the same load cost, measured on the reference
@@ -272,10 +291,14 @@ export async function tryPrepareJournalCacheLoad(
   return { hit: false };
 }
 
-/** The payload file's bytes, gunzipped off the main thread; null when missing or not gzip. */
+/** The payload file's bytes, unpacked off the main thread (zstd or gzip, by its first bytes); null when unreadable. */
 async function readPayloadBytes(filePath: string): Promise<Buffer | null> {
   try {
-    return await gunzipAsync(await fsp.readFile(filePath));
+    const packed = await fsp.readFile(filePath);
+    if (packed.length >= 4 && packed.readUInt32LE(0) === ZSTD_MAGIC) {
+      return zstdDecompressAsync ? await zstdDecompressAsync(packed) : null;
+    }
+    return await gunzipAsync(packed);
   } catch {
     return null;
   }
@@ -388,7 +411,7 @@ async function writeJournalMergeCacheFiles(
     const payloadTmp = `${payloadPath}.${process.pid}.tmp`;
     const metaTmp = `${metaPath}.${process.pid}.tmp`;
     try {
-      await fsp.writeFile(payloadTmp, await gzipAsync(bytes, { level: 6 }));
+      await fsp.writeFile(payloadTmp, await packPayload(bytes));
       await fsp.writeFile(metaTmp, JSON.stringify(meta), "utf8");
       /*
         A payload must never sit beside another save's meta: the replay steps come from the meta, and
