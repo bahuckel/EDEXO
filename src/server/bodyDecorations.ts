@@ -30,7 +30,6 @@ import { journalHostObservationFromSpeciesContext } from "./journalHostObservati
 import { mergeScanForExomastery } from "./footScannedCatalog.js";
 import { buildOtherMatchDetailDecks, otherMatchHasSimilarity } from "./exomasteryOtherMatch.js";
 import { buildOtherMatchDetailCards, exomasteryOtherMatchCardDeckScore } from "./exomasteryProfile.js";
-import { shortBodyLabel } from "../shared/systemMapLabels.js";
 import { collectOwnOrganicLockSpeciesIds } from "./organicLocks.js";
 import { loadGenusCooccurrenceTable } from "./genusCooccurrenceTable.js";
 import { codexHasSpecies, codexNewColoursInRegion, codexSpeciesKey, gameOrderSpeciesName } from "../shared/codexLog.js";
@@ -41,6 +40,7 @@ import { syncRaritySightings } from "./speciesRarityData.js";
 import { floorKeptReason } from "./presenceFloors.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import { computeBodyCache } from "./bodyComputeCore.js";
+export { bodyTabLabel, resolveStarForBodyTab } from "./bodyTabLabel.js";
 
 /**
  * Options → Notify me, "[CODEX FIRST] at 1 % or less" (owner, 2026-10-09): on, such a row stays in the
@@ -133,33 +133,6 @@ export function syncRarity(store: GameStateStore, db: SpeciesDatabase): void {
   tagRarity(db, root);
   computeBodyCache.clear();
   bumpMatchCacheEpoch();
-}
-
-export function resolveStarForBodyTab(b: BodyExoState, store: GameStateStore): string {
-  const fromBody = b.starSystem?.trim();
-  if (fromBody) return fromBody;
-  const fromVisit = store.visitedSystems.get(b.systemAddress)?.trim();
-  if (fromVisit) return fromVisit;
-  return (store.currentSystem ?? "").trim();
-}
-
-export function bodyTabLabel(b: BodyExoState, store: GameStateStore): string {
-  const sk = bodyKey(b.systemAddress, b.bodyId);
-  const rec = store.explorationScans.get(sk);
-  const star = resolveStarForBodyTab(b, store);
-  const fromRec = rec?.bodyName?.trim();
-  const fromState = b.bodyName?.trim();
-  const isGeneric = (s: string) => /^body\s+\d+$/i.test(s);
-
-  let full = "";
-  if (fromRec && !isGeneric(fromRec)) full = fromRec;
-  else if (fromState && !isGeneric(fromState)) full = fromState;
-  else if (fromRec) full = fromRec;
-  else if (fromState) full = fromState;
-
-  if (!full) return `Body ${b.bodyId}`;
-  if (isGeneric(full)) return full;
-  return shortBodyLabel(full, star);
 }
 
 /**

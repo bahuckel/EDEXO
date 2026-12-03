@@ -1,5 +1,4 @@
 import type {
-  BodyExoState,
   EncyclopediaExomasteryFieldDTO,
   EncyclopediaExomasteryFocusBodyDTO,
   EncyclopediaExomasteryPlanetDTO,
@@ -27,7 +26,6 @@ import {
   type ExomasteryNumericRollup,
   type ExomasteryProfileV1,
 } from "./exomasteryProfile.js";
-import { shortBodyLabel } from "../shared/systemMapLabels.js";
 import { mergeScanForExomastery } from "./footScannedCatalog.js";
 import { shouldOmitExomasterySciencePath, shouldOmitDataColumnKey } from "./exomasteryPathHygiene.js";
 import { buildSpeciesMatchContext } from "./speciesMatchContext.js";
@@ -35,6 +33,7 @@ import { journalHostObservationFromSpeciesContext } from "./journalHostObservati
 import type { GameStateStore } from "./gameState.js";
 import { AU_METERS, shouldSkipColumn, loadEdsmPlanetStringRows } from "./edsmRowLoader.js";
 import { bodyKey } from "../shared/bodyKey.js";
+import { bodyTabLabel, resolveStarForBodyTab } from "./bodyTabLabel.js";
 export { loadEdsmPlanetStringRows, countEdsmPlanetRows } from "./edsmRowLoader.js";
 
 function deviationToTier(pct: number): EncyclopediaExomasteryFieldDTO["tier"] {
@@ -374,31 +373,6 @@ function buildProfileCategoricalField(
   };
 }
 
-function encyclopediaResolveStarForBodyTab(b: BodyExoState, store: GameStateStore): string {
-  const fromBody = b.starSystem?.trim();
-  if (fromBody) return fromBody;
-  const fromVisit = store.visitedSystems.get(b.systemAddress)?.trim();
-  if (fromVisit) return fromVisit;
-  return (store.currentSystem ?? "").trim();
-}
-
-function encyclopediaBodyTabLabel(b: BodyExoState, store: GameStateStore): string {
-  const sk = bodyKey(b.systemAddress, b.bodyId);
-  const rec = store.explorationScans.get(sk);
-  const star = encyclopediaResolveStarForBodyTab(b, store);
-  const fromRec = rec?.bodyName?.trim();
-  const fromState = b.bodyName?.trim();
-  const isGeneric = (s: string) => /^body\s+\d+$/i.test(s);
-  let full = "";
-  if (fromRec && !isGeneric(fromRec)) full = fromRec;
-  else if (fromState && !isGeneric(fromState)) full = fromState;
-  else if (fromRec) full = fromRec;
-  else if (fromState) full = fromState;
-  if (!full) return `Body ${b.bodyId}`;
-  if (isGeneric(full)) return full;
-  return shortBodyLabel(full, star);
-}
-
 /** Same habitat math as Candidate species → Similarity index; works for any species with a feeder profile. */
 export function buildEncyclopediaFocusBodyMatch(
   store: GameStateStore,
@@ -422,8 +396,8 @@ export function buildEncyclopediaFocusBodyMatch(
   const sk = bodyKey(b.systemAddress, b.bodyId);
   const explorationRec = store.explorationScans.get(sk) ?? null;
   const mergedScan = mergeScanForExomastery(b.scan, explorationRec);
-  const tab = encyclopediaBodyTabLabel(b, store);
-  const star = encyclopediaResolveStarForBodyTab(b, store);
+  const tab = bodyTabLabel(b, store);
+  const star = resolveStarForBodyTab(b, store);
   if (!mergedScan?.PlanetClass?.trim()) {
     return {
       bodyKey: key,
