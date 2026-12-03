@@ -63,6 +63,25 @@ function ageOf(file: string): string {
  * Exits rather than throws: these are one-shot CLI tools, and a stack trace over "run the app once"
  * helps nobody.
  */
+/**
+ * The cache file's bytes as a payload, whatever it was packed with (zstd since 1.4.4, gzip, JSON), with the sold
+ * archive read back into `soldExplorationScans`: encoding 6 keeps it only as a blob (`soldScansBlob`) that the app
+ * reads after the first page, and a tool that reads `soldExplorationScans` would silently see no sold rows (review R22).
+ * Null when the encoding is not the current one.
+ */
+export function decodeJournalMergeCacheFileForTool(raw: Buffer): JournalMergeCachePayload | null {
+  const doc =
+    raw.length >= 4 && raw.readUInt32LE(0) === 0xfd2fb528 // zstd since 1.4.4 (journalMergeCache.ts)
+      ? v8.deserialize(zstdDecompressSync(raw))
+      : raw[0] === 0x1f && raw[1] === 0x8b
+        ? v8.deserialize(gunzipSync(raw))
+        : JSON.parse(raw.toString("utf8"));
+  const payload = decodeJournalMergeCache(doc);
+  if (payload?.soldScansBlob && !payload.soldExplorationScans?.length)
+    payload.soldExplorationScans = v8.deserialize(payload.soldScansBlob.blob) as NonNullable<JournalMergeCachePayload["soldExplorationScans"]>;
+  return payload;
+}
+
 export function loadJournalMergeCacheForTool(quiet = false): JournalMergeCachePayload {
   const payloadPath = journalMergeCachePath();
   if (!existsSync(payloadPath)) {
@@ -71,14 +90,7 @@ export function loadJournalMergeCacheForTool(quiet = false): JournalMergeCachePa
   }
   if (!quiet) console.log(`cache  ${payloadPath}  (${ageOf(payloadPath)})`);
 
-  const raw = readFileSync(payloadPath);
-  const doc =
-    raw.length >= 4 && raw.readUInt32LE(0) === 0xfd2fb528 // zstd since 1.4.4 (journalMergeCache.ts)
-      ? v8.deserialize(zstdDecompressSync(raw))
-      : raw[0] === 0x1f && raw[1] === 0x8b
-        ? v8.deserialize(gunzipSync(raw))
-        : JSON.parse(raw.toString("utf8"));
-  const payload = decodeJournalMergeCache(doc);
+  const payload = decodeJournalMergeCacheFileForTool(readFileSync(payloadPath));
   if (!payload) {
     console.error(
       `Cache at ${payloadPath} is not in the current encoding; delete it and let the app rebuild.`,

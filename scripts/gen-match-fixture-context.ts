@@ -15,12 +15,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import v8 from "node:v8";
-import { gunzipSync } from "node:zlib";
 import { loadSpeciesDatabaseFromTree } from "../src/server/speciesTreeLoader.js";
 import { matchDatabaseToScan } from "../src/server/matchSpecies.js";
-import { decodeJournalMergeCache } from "../src/server/journalMergeCacheEncoding.js";
-import { journalMergeCachePath, probeMatchContexts } from "./probeCache.js";
+import { decodeJournalMergeCacheFileForTool, journalMergeCachePath, probeMatchContexts } from "./probeCache.js";
 import type { PlanetScan } from "../src/shared/types.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -36,10 +33,7 @@ if (!existsSync(cachePath)) {
   console.error(`No journal merge cache at ${cachePath}.`);
   process.exit(1);
 }
-const raw = readFileSync(cachePath);
-const payload = decodeJournalMergeCache(
-  raw[0] === 0x1f && raw[1] === 0x8b ? v8.deserialize(gunzipSync(raw)) : JSON.parse(raw.toString("utf8")),
-);
+const payload = decodeJournalMergeCacheFileForTool(readFileSync(cachePath));
 if (!payload) {
   console.error(`Cache at ${cachePath} did not decode.`);
   process.exit(1);

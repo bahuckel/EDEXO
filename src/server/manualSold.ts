@@ -62,8 +62,18 @@ export function loadManualSold(file = manualSoldPath()): ManualSoldMark[] {
 /** The marks, applied to the store (after a replay); how many there were. */
 export function applyManualSold(store: GameStateStore, file = manualSoldPath()): number {
   const marks = loadManualSold(file);
-  if (marks.length) markBodiesSold(store, marks.flatMap((m) => m.keys));
+  if (marks.length) markBodiesSold(store, marks.flatMap((m) => m.keys.filter((k) => !scannedAfter(store, k, m.at))));
+  // A body scanned again after its mark stays live with what that visit found (its DSS, the system's FSS and honk),
+  // as after a real sale and a later rescan; its value still counts as sold (review R23).
+  for (const m of marks) for (const k of m.keys) store.soldBodyKeys.add(k);
   return marks.length;
+}
+
+/** Whether the live row of `key` was written after `at` (ISO): a later visit, which a replayed mark must not undo. */
+function scannedAfter(store: GameStateStore, key: string, at: string): boolean {
+  const rec = store.explorationScans.get(key);
+  const mark = Date.parse(at);
+  return !!rec && Number.isFinite(mark) && Date.parse(rec.updatedAt) > mark;
 }
 
 /** The latest exploration sale the journals hold (ISO), or null. */

@@ -178,6 +178,23 @@ describe("after a journal replay", () => {
     expect(old).toMatchObject({ fss: 1, dss: 0 });
   });
 
+  it("leaves a system visited again after its mark as that visit left it, value still sold (review R23)", () => {
+    const file = tmpFile();
+    markSystemsSold(seeded(), [OLD.addr], fixedNow, file);
+    const st = seeded();
+    const later = "2026-12-01T10:00:00Z";
+    st.apply(j({ timestamp: later, event: "FSDJump", StarSystem: OLD.name, SystemAddress: OLD.addr, StarPos: [OLD.addr, 0, 0] }));
+    for (const b of [0, 1, 2])
+      st.apply(
+        j({ timestamp: later, event: "Scan", ScanType: b ? "Detailed" : "AutoScan", BodyName: b ? `${OLD.name} ${b}` : OLD.name, BodyID: b, StarSystem: OLD.name, SystemAddress: OLD.addr, ...(b ? { PlanetClass: "Icy body" } : { StarType: "K", StellarMass: 0.8 }), DistanceFromArrivalLS: 100 * b, WasDiscovered: true, WasMapped: false }),
+      );
+    st.apply(j({ timestamp: later, event: "FSSAllBodiesFound", SystemName: OLD.name, SystemAddress: OLD.addr, Count: 3 }));
+    applyManualSold(st, file);
+    expect(st.fssAllBodiesCompleteSystems.has(OLD.addr)).toBe(true);
+    expect(st.liveScansInSystem(OLD.addr)).toHaveLength(3);
+    expect(unsoldSystems(st).systems.find((s) => s.address === OLD.addr)).toBeUndefined();
+  });
+
   it("reads a broken or foreign file as no marks", () => {
     const file = tmpFile();
     writeFileSync(file, "{ not json");

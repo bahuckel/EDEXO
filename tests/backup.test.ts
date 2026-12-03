@@ -95,6 +95,8 @@ describe("what goes in", () => {
   const s = { includeKeys: false, includeBioBodies: false };
   it("leaves out caches, downloads, window positions, old copies and (by default) the keys", () => {
     expect(appDataExclusion(".edexo-cache/x.bin", s)).toMatch(/cache/);
+    expect(appDataExclusion("galaxy/map-cache/points-1-abc.bin", s)).toMatch(/galaxy index/); // review R24
+    expect(appDataExclusion("galaxy/bio-index.bin", s)).toBeNull();
     expect(appDataExclusion("edexo-bio-bodies.bin", s)).toMatch(/Spansh/);
     expect(appDataExclusion("edexo-compare-carriers.csv", s)).toMatch(/download/);
     expect(appDataExclusion("edexo-compare-edsm-key.json", s)).toMatch(/key/);

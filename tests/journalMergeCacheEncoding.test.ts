@@ -220,3 +220,17 @@ describe("repeated strings on load", () => {
     expect(back).toEqual(p);
   });
 });
+
+describe("the probe tools' reader (review R22)", () => {
+  it("reads a zstd cache and gives back the sold archive the encoding keeps only as a blob", async () => {
+    const { decodeJournalMergeCacheFileForTool } = await import("../scripts/probeCache.js");
+    const { zstdCompressSync, gzipSync } = await import("node:zlib");
+    const sold = [["1234567:9", { systemAddress: 1234567, bodyId: 9, bodyName: "Test AB-C d1-2 9" }]] as unknown as NonNullable<JournalMergeCachePayload["soldExplorationScans"]>;
+    const enc = encodeJournalMergeCache({ ...payload([]), soldExplorationScans: sold });
+    expect(enc.payload.soldExplorationScans).toEqual([]);
+    for (const pack of [zstdCompressSync, gzipSync]) {
+      const back = decodeJournalMergeCacheFileForTool(pack(v8.serialize(enc)));
+      expect(back?.soldExplorationScans?.map(([k]) => k)).toEqual(["1234567:9"]);
+    }
+  });
+});

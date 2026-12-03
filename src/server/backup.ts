@@ -111,6 +111,8 @@ export function appDataExclusion(rel: string, s: Pick<BackupSettings, "includeKe
   if (top === "diag") return "diagnostics";
   if (top === RESTORE_PENDING_DIR || top.startsWith(BEFORE_RESTORE_PREFIX)) return "an earlier restore";
   if (top === "update") return "a downloaded update (fetched again)";
+  // The galaxy map's opening data and the Boxels index (1.4.4): built again from the galaxy index when missing.
+  if (inner.startsWith("galaxy/map-cache/")) return "cache (rebuilt from the galaxy index)";
   if (base === "edexo-bio-bodies.bin" && !s.includeBioBodies) return "large cache (rebuilt by re-importing the Spansh dump)";
   if (
     [
