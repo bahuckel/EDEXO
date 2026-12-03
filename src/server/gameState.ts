@@ -27,13 +27,13 @@ import {
   type ObservationSource,
   type ObservedFlag,
 } from "../shared/observedFlag.js";
-import { speciesKeyFromOrganicJournal, speciesEntryMatchesOrganicLabel, normOrganicToken } from "./organicTracking.js";
+import { speciesKeyFromOrganicJournal, speciesEntryMatchesOrganicLabel } from "./organicTracking.js";
 import { getProjectRoot } from "./paths.js";
 import { sanitizeHudPrefs } from "./hudPrefsSanitize.js";
 import { explorationRecordIsBeltClusterLike } from "./explorationStellar.js";
-import { greatCircleDistanceMeters, type FootTravelFix, type StatusDestination } from "./footTravelStatus.js";
+import type { FootTravelFix, StatusDestination } from "./footTravelStatus.js";
 import type { ExoOrganicTrackerInternal } from "./exoOrganicTracker.js";
-import { clearPersistedOrganicSampleSession, normStatusBodyName } from "./organicSampleSessionFile.js";
+import { clearPersistedOrganicSampleSession } from "./organicSampleSessionFile.js";
 import {
   loadSurfaceMarks,
   scheduleSaveSurfaceMarks,
@@ -41,27 +41,18 @@ import {
   type SurfaceMark,
 } from "./surfaceMarksFile.js";
 import { finalisePredictionsForSystem } from "./predictionAuditLog.js";
-import { remoteBodyStates } from "./remoteSystems.js";
 import type { NavRouteWaypointDTO } from "./navRouteFuel.js";
 import { regionJoinKey } from "../shared/regionMap.js";
 import { codexEntryKey } from "../shared/codexLog.js";
 import { isLegacyPlantKey } from "../shared/achievements.js";
 import { regionForSystem } from "./regionMapData.js";
 import { parseBoxel } from "../shared/boxel.js";
-import { emptyFsdFuel, fsdFuelCargo, fsdFuelEngineerCraft, fsdFuelJump, type FsdFuelState } from "../shared/fsdFuel.js";
-import { fsdWearJump, fsdWearRepair, newFsdWear, type FsdWearState } from "../shared/fsdWear.js";
-import { newOwnAssets, ownAssetsLine, type OwnAssetsState } from "../shared/ownAssets.js";
-import { JUMPONIUM_EVENTS, jumponiumLine, newJumponium, type JumponiumState } from "../shared/jumponium.js";
-import {
-  newShipDamage,
-  shipDamageAfmu,
-  shipDamageForget,
-  shipDamageHull,
-  shipDamageRepair,
-  shipDamageVehicle,
-  type ShipDamageState,
-} from "../shared/shipDamage.js";
-import { emptyJumpRange, jumpRangeJump, type JumpRangeState } from "../shared/jumpRange.js";
+import { emptyFsdFuel, type FsdFuelState } from "../shared/fsdFuel.js";
+import { newFsdWear, type FsdWearState } from "../shared/fsdWear.js";
+import { newOwnAssets, type OwnAssetsState } from "../shared/ownAssets.js";
+import { newJumponium, type JumponiumState } from "../shared/jumponium.js";
+import { newShipDamage, shipDamageVehicle, type ShipDamageState } from "../shared/shipDamage.js";
+import { emptyJumpRange, type JumpRangeState } from "../shared/jumpRange.js";
 import { createGreenCodexMatcher } from "../shared/greenCodexMatch.js";
 import { bodyKey, systemAddressOfBodyKey } from "../shared/bodyKey.js";
 import type {
@@ -79,20 +70,21 @@ export type {
 } from "./journalMergePayload.js";
 import { signsOfLife } from "./gameStateHelpers.js";
 // The event handlers, data sales, scan merging (item 30, 1.3.1) and the cache payload (1.3.2) are functions over the
-// store in these modules; the members they read are not `private` for that reason.
+// store in these modules, and so are the scan indexes, the foot odometer, the body views and the ship's side (1.4.4
+// class refactor); the members they read are not `private` for that reason.
 import * as journalEvents from "./gameStateEvents.js";
 import * as explorationSales from "./gameStateSales.js";
 import * as explorationMerge from "./gameStateExploration.js";
 import * as journalPayload from "./gameStatePayload.js";
-import { nextShipFlight } from "./shipInSystem.js";
+import * as scanIndexFns from "./gameStateScanIndex.js";
+import * as footTravel from "./gameStateFootTravel.js";
+import * as bodyViews from "./gameStateBodyViews.js";
+import * as ship from "./gameStateShip.js";
 import type { ShipFlight } from "../shared/dto/routeSystem.js";
 // tests/genusProgress.test.ts imports upsertFootOrganicLock from here.
 export { signsOfLife, upsertFootOrganicLock } from "./gameStateHelpers.js";
 
 /** Recent journal lines (chronological) for foot-catalog naming: find body label on lines *before* each `ScanOrganic` Analyse. */
-
-/** orbitParentsInSystem's answer for a system with no moons on a barycentre, shared. */
-const EMPTY_ORBIT_PARENTS: ReadonlyMap<number, number> = new Map();
 
 export class GameStateStore {
   /** From journal `LoadGame.Commander` (latest session in merged logs). */
@@ -533,7 +525,7 @@ export class GameStateStore {
   /** Whether Elite runs (gamePresence.ts, the desktop app only); null when not known. */
   gameRunning: boolean | null = null;
   liveStatusFuelReserveT: number | null = null;
-  private lastLiveShipFuelPushKey: string | null = null;
+  lastLiveShipFuelPushKey: string | null = null;
 
   /**
    * Parsed `NavRoute.json` from the journal folder (live file; not journal-cached), while it agrees with the game's
@@ -541,14 +533,14 @@ export class GameStateStore {
    */
   liveNavRoute: NavRouteWaypointDTO[] | null = null;
   /** The file as last read, agreeing or not, and when the game wrote it (its `timestamp`, ms; null when unknown). */
-  private liveNavRouteFile: NavRouteWaypointDTO[] | null = null;
-  private liveNavRouteFileAtMs: number | null = null;
+  liveNavRouteFile: NavRouteWaypointDTO[] | null = null;
+  liveNavRouteFileAtMs: number | null = null;
   /**
    * The file a FSDTarget last found wrong (its systems and when it was written): still wrong after that target is spent
    * on arrival, until the game rewrites the file (code review 2026-11-02: the old route came back at the destination).
    */
-  private rejectedNavRouteKey: string | null = null;
-  private lastLiveNavRoutePushKey: string | null = null;
+  rejectedNavRouteKey: string | null = null;
+  lastLiveNavRoutePushKey: string | null = null;
 
   /** User pref: show HUD + poll Status.json (launcher / settings). */
   footTravelOdometerEnabled = false;
@@ -1038,79 +1030,25 @@ export class GameStateStore {
    * Live and sold scan records grouped by system (code review B2, 2026-09-28). Six places walked every
    * record in the store — over 100k after a long history — to find one system's, several of them on
    * every snapshot. Rebuilt only when {@link explorationScansRevision} moves, which every change to
-   * either map does.
+   * either map does. Built and patched in gameStateScanIndex.ts.
    */
-  private scanIndexMemo: {
+  scanIndexMemo: {
     key: string;
     live: Map<number, ExplorationScanRecord[]>;
     sold: Map<number, ExplorationScanRecord[]>;
   } | null = null;
 
-  private scanIndexKey(): string {
-    return `${this.explorationScansRevision}:${this.explorationScans.size}:${this.soldExplorationScans.size}`;
-  }
-
   /** Whether the index matches the maps right now. Taken before a write, so the write can patch it. */
   scanIndexIsFresh(): boolean {
-    return this.scanIndexMemo !== null && this.scanIndexMemo.key === this.scanIndexKey();
+    return scanIndexFns.scanIndexIsFresh(this);
   }
 
-  /**
-   * Patch the index after writes that were made while it was fresh, instead of rebuilding it.
-   *
-   * Start-up hang report (guild tester, 2026-10-01; plan F): every `Scan` moves the revision, and the
-   * next moon `Scan` asks for its siblings — so a journal replay rebuilt the index over every record in
-   * the store once per moon. Quadratic: 24 s of a frozen app on a cold start with the owner's history,
-   * minutes with a longer one. A write touches one body, so it patches one system's list: a new array
-   * (callers may hold the old one), the record replaced where it was or appended, which is the order a
-   * rebuild over the maps' insertion order gives. A stale index is left for the next read to rebuild.
-   */
+  /** Patch the index after writes made while it was fresh, instead of rebuilding it (gameStateScanIndex.ts). */
   patchScanIndex(
     wasFresh: boolean,
     ops: ReadonlyArray<{ kind: "live" | "sold"; rec: ExplorationScanRecord; drop?: boolean }>,
   ): void {
-    const memo = this.scanIndexMemo;
-    if (!wasFresh || !memo) return;
-    for (const { kind, rec, drop } of ops) {
-      const lists = kind === "live" ? memo.live : memo.sold;
-      const prev = lists.get(rec.systemAddress) ?? [];
-      const at = prev.findIndex((r) => r.bodyId === rec.bodyId);
-      let next: ExplorationScanRecord[];
-      if (drop) {
-        if (at < 0) continue;
-        next = prev.filter((_, i) => i !== at);
-      } else if (at >= 0) {
-        next = prev.slice();
-        next[at] = rec;
-      } else {
-        next = [...prev, rec];
-      }
-      if (next.length) lists.set(rec.systemAddress, next);
-      else lists.delete(rec.systemAddress);
-    }
-    memo.key = this.scanIndexKey();
-  }
-
-  private scanIndex() {
-    // The sizes too: a write that forgot the revision (a test, a future path) must not read stale.
-    const key = this.scanIndexKey();
-    if (this.scanIndexMemo?.key === key) return this.scanIndexMemo;
-    const group = (m: Map<string, ExplorationScanRecord>) => {
-      const out = new Map<number, ExplorationScanRecord[]>();
-      for (const r of m.values()) {
-        const list = out.get(r.systemAddress);
-        if (list) list.push(r);
-        else out.set(r.systemAddress, [r]);
-      }
-      return out;
-    };
-    this.scanIndexMemo = {
-      key,
-      live: group(this.explorationScans),
-      // Still unread: no system's sold list is asked for through here (soldScansInSystem reads it first).
-      sold: this.soldExplorationScans.isRead ? group(this.soldExplorationScans) : new Map(),
-    };
-    return this.scanIndexMemo;
+    scanIndexFns.patchScanIndex(this, wasFresh, ops);
   }
 
   /** The sold archive was read after the index was built without it: the next read rebuilds (lazySoldScans.ts). */
@@ -1127,58 +1065,27 @@ export class GameStateStore {
   orbitParentMemo: { key: string; bySystem: Map<number, Map<number, number>> } | null = null;
 
   orbitParentKey(): string {
-    return `${this.orbitParentRevision}:${this.orbitParentPlanetByBody.size}`;
+    return scanIndexFns.orbitParentKey(this);
   }
 
   /** Moon body id -> its parent planet's body id, for one system. Read-only. */
   orbitParentsInSystem(systemAddress: number): ReadonlyMap<number, number> {
-    const key = this.orbitParentKey();
-    if (this.orbitParentMemo?.key !== key) {
-      const bySystem = new Map<number, Map<number, number>>();
-      for (const [bk, p] of this.orbitParentPlanetByBody) {
-        const i = bk.indexOf(":");
-        const sys = Number(bk.slice(0, i));
-        const bid = Number(bk.slice(i + 1));
-        if (!Number.isFinite(sys) || !Number.isFinite(bid)) continue;
-        let m = bySystem.get(sys);
-        if (!m) bySystem.set(sys, (m = new Map()));
-        m.set(bid, p);
-      }
-      this.orbitParentMemo = { key, bySystem };
-    }
-    return this.orbitParentMemo.bySystem.get(systemAddress) ?? EMPTY_ORBIT_PARENTS;
+    return scanIndexFns.orbitParentsInSystem(this, systemAddress);
   }
 
   /** Set (or clear, with null) one moon's parent, keeping the per-system index in step. */
   setOrbitParent(systemAddress: number, bodyId: number, parent: number | null): void {
-    const k = bodyKey(systemAddress, bodyId);
-    const fresh = this.orbitParentMemo !== null && this.orbitParentMemo.key === this.orbitParentKey();
-    if (parent != null) this.orbitParentPlanetByBody.set(k, parent);
-    else this.orbitParentPlanetByBody.delete(k);
-    this.orbitParentRevision += 1;
-    if (!fresh || !this.orbitParentMemo) return;
-    let m = this.orbitParentMemo.bySystem.get(systemAddress);
-    if (parent != null) {
-      if (!m) this.orbitParentMemo.bySystem.set(systemAddress, (m = new Map()));
-      m.set(bodyId, parent);
-    } else if (m) {
-      m.delete(bodyId);
-      if (!m.size) this.orbitParentMemo.bySystem.delete(systemAddress);
-    }
-    this.orbitParentMemo.key = this.orbitParentKey();
+    scanIndexFns.setOrbitParent(this, systemAddress, bodyId, parent);
   }
 
   /** This system's live (unsold) scan records. Read-only: the store owns them. */
   liveScansInSystem(systemAddress: number): readonly ExplorationScanRecord[] {
-    return this.scanIndex().live.get(systemAddress) ?? [];
+    return scanIndexFns.liveScansInSystem(this, systemAddress);
   }
 
   /** This system's sold-archive scan records (physics kept after a sale). */
   soldScansInSystem(systemAddress: number): readonly ExplorationScanRecord[] {
-    // A system the unread archive has no row in: none, without reading it (lazySoldScans.ts).
-    if (!this.soldExplorationScans.mayHoldSystem(systemAddress)) return [];
-    this.soldExplorationScans.read();
-    return this.scanIndex().sold.get(systemAddress) ?? [];
+    return scanIndexFns.soldScansInSystem(this, systemAddress);
   }
 
   /** True if merged journal has at least one `Scan` row (any body) for this system. */
@@ -1194,59 +1101,23 @@ export class GameStateStore {
     return this.liveScansInSystem(systemAddress).some((r) => !explorationRecordIsBeltClusterLike(r));
   }
 
-  /**
-   * The scan row to read a body's *physics* from — live if we still hold it, else the sold archive.
-   *
-   * Value, eligibility and map state must keep reading {@link explorationScans} directly: a sold
-   * system has no payout left and no first-discovery bonus, and nothing here changes that. This is
-   * for the matcher and the habitat scorer, which want to know what the body is.
-   */
+  /** The scan row to read a body's physics from: live, else the sold archive, else a looked-up system's. */
   physicsExplorationScan(key: string): ExplorationScanRecord | null {
-    const own = this.explorationScans.get(key) ?? this.soldExplorationScans.getIfHeld(key);
-    if (own) return own;
-    /*
-      A looked-up system (Spansh): its record, the one the body's scan was built from. Without it the
-      match context had no `Parents` for any looked-up body — no host star, no star classes, no colour
-      star, no starlight — and the orbit fell back to the arrival distance: NGC 2546 Sector SU-L c22-9
-      BC 3 a read 92,738 ls from its BC pair instead of 439 and lost Clypeus lacrimam (known-spawn
-      tests, 2026-09-27). Physics only: nothing here counts as his scan, value or discovery.
-    */
-    const sep = key.indexOf(":");
-    const sys = sep > 0 ? this.remoteSystems.get(Number(key.slice(0, sep))) : undefined;
-    const bodyId = Number(key.slice(sep + 1));
-    return sys?.records.find((r) => r.bodyId === bodyId) ?? null;
+    return scanIndexFns.physicsExplorationScan(this, key);
   }
 
   hasEdsmExplorationForSystem(systemAddress: number): boolean {
-    const p = `${systemAddress}:`;
-    for (const k of this.edsmExplorationByKey.keys()) {
-      if (k.startsWith(p)) return true;
-    }
-    return false;
+    return scanIndexFns.hasEdsmExplorationForSystem(this, systemAddress);
   }
 
-  /**
-   * Commander has journal memory of this system (visited list, any body, or any exploration scan).
-   */
+  /** Commander has journal memory of this system (visited list, any body, or any exploration scan). */
   isKnownJournalSystem(systemAddress: number): boolean {
-    if (this.visitedSystems.has(systemAddress)) return true;
-    const p = `${systemAddress}:`;
-    for (const k of this.bodies.keys()) {
-      if (k.startsWith(p)) return true;
-    }
-    return this.liveScansInSystem(systemAddress).length > 0;
+    return scanIndexFns.isKnownJournalSystem(this, systemAddress);
   }
 
   /** Replace EDSM-only scan rows for one system (used when journal has no `Scan` data to draw the map). */
   replaceEdsmExplorationForSystem(systemAddress: number, records: ExplorationScanRecord[]): void {
-    const prefix = `${systemAddress}:`;
-    for (const k of [...this.edsmExplorationByKey.keys()]) {
-      if (k.startsWith(prefix)) this.edsmExplorationByKey.delete(k);
-    }
-    for (const r of records) {
-      if (r.systemAddress !== systemAddress) continue;
-      this.edsmExplorationByKey.set(bodyKey(systemAddress, r.bodyId), r);
-    }
+    scanIndexFns.replaceEdsmExplorationForSystem(this, systemAddress, records);
   }
 
   noteAchievementDone(key: string, ts: string): void {
@@ -1281,36 +1152,14 @@ export class GameStateStore {
     this.photoStamp = next;
   }
 
+  /** The odometer on or off; off resets the odometer only, never the saved run (gameStateFootTravel.ts). */
   setFootTravelOdometerEnabled(value: boolean): void {
-    this.footTravelOdometerEnabled = value;
-    /*
-      Off resets the odometer and nothing else. It used to reset the foot session and delete the
-      saved sample run, and the settings file applies this at every start: with the odometer off
-      (his setting) a restart mid-run deleted the plant positions just before they were read back,
-      and the HUD lost the first sample's distance (owner, 2026-10-02).
-    */
-    if (!value) {
-      this.footTravelOdometerTracking = false;
-      this.footTravelDistanceMeters = 0;
-      this.footTravelPrevLat = null;
-      this.footTravelPrevLon = null;
-      this.footTravelLastPlanetRadiusM = null;
-    }
+    footTravel.setFootTravelOdometerEnabled(this, value);
   }
 
-  /**
-   * Start or restart foot odometer for `data/organic_sample_session.json` (typically after a new Sample sequence).
-   */
+  /** Start or restart foot odometer for `data/organic_sample_session.json` (typically after a new Sample sequence). */
   beginFootTravelOdometerSession(bodyKey: string, bodyNameNorm: string | null): void {
-    if (!this.footTravelOdometerEnabled) return;
-    this.footTravelOdometerTracking = true;
-    this.footTravelDistanceMeters = 0;
-    this.footTravelPrevLat = null;
-    this.footTravelPrevLon = null;
-    this.footTravelLastPlanetRadiusM = null;
-    this.footSessionBodyKey = bodyKey;
-    this.footSessionBodyNameNorm =
-      bodyNameNorm && bodyNameNorm.trim() ? normOrganicToken(bodyNameNorm) : null;
+    footTravel.beginFootTravelOdometerSession(this, bodyKey, bodyNameNorm);
   }
 
   /** Legacy no-op path — session persists across Embark; prefer explicit {@link wipeOrganicSampleSession}. */
@@ -1318,59 +1167,13 @@ export class GameStateStore {
     /* intentional: foot + organic HUD session survives boarding ship */
   }
 
-  /**
-   * Integrate lat/lon from Status.json while tracking.
-   * Skips bogus jumps: >800 m between two fixes is a speed glitch, not a walk. Elite writes a new
-   * position about every 3 s (see `edexoBootstrap`'s note), so a real one moves tens of metres.
-   */
-  applyFootTravelSample(
-    latDeg: number,
-    lonDeg: number,
-    planetRadiusM: number,
-    statusBodyName?: string | null,
-  ): void {
-    if (!this.footTravelOdometerEnabled || !this.footTravelOdometerTracking) return;
-    if (!(planetRadiusM > 0 && Number.isFinite(planetRadiusM))) return;
-    if (!Number.isFinite(latDeg) || !Number.isFinite(lonDeg)) return;
-    if (this.footSessionBodyNameNorm) {
-      const st = normStatusBodyName(statusBodyName ?? null);
-      if (!st || st !== this.footSessionBodyNameNorm) return;
-    }
-
-    const rLast = this.footTravelLastPlanetRadiusM;
-    if (
-      rLast != null &&
-      rLast > 0 &&
-      Math.abs(planetRadiusM - rLast) / Math.max(rLast, planetRadiusM) > 0.02
-    ) {
-      this.footTravelPrevLat = null;
-      this.footTravelPrevLon = null;
-    }
-    this.footTravelLastPlanetRadiusM = planetRadiusM;
-
-    const plat = this.footTravelPrevLat;
-    const plon = this.footTravelPrevLon;
-    if (plat != null && plon != null) {
-      const d = greatCircleDistanceMeters(plat, plon, latDeg, lonDeg, planetRadiusM);
-      if (d > 0 && d <= 800) {
-        this.footTravelDistanceMeters += d;
-      }
-    }
-    this.footTravelPrevLat = latDeg;
-    this.footTravelPrevLon = lonDeg;
+  /** Integrate lat/lon from Status.json while tracking; a jump over 800 m between fixes is skipped. */
+  applyFootTravelSample(latDeg: number, lonDeg: number, planetRadiusM: number, statusBodyName?: string | null): void {
+    footTravel.applyFootTravelSample(this, latDeg, lonDeg, planetRadiusM, statusBodyName);
   }
 
   resetFootTravelRuntime(opts?: { clearPersistedFile?: boolean }): void {
-    this.footTravelOdometerTracking = false;
-    this.footTravelDistanceMeters = 0;
-    this.footTravelPrevLat = null;
-    this.footTravelPrevLon = null;
-    this.footTravelLastPlanetRadiusM = null;
-    this.footSessionBodyKey = null;
-    this.footSessionBodyNameNorm = null;
-    if (opts?.clearPersistedFile) {
-      clearPersistedOrganicSampleSession(getProjectRoot());
-    }
+    footTravel.resetFootTravelRuntime(this, opts);
   }
 
   setExoMapTierThresholds(plusMinCr: number, plusPlusMinCr: number): void {
@@ -1629,89 +1432,14 @@ export class GameStateStore {
       // LoadGame and others return early below.
       shipDamageVehicle(this.shipDamage, line as Record<string, unknown>);
       // The tank's last known level, before LoadGame and others return early below.
-      if (event) this.noteJournalFuel(event, line as Record<string, unknown>, ts);
+      if (event) ship.noteJournalFuel(this, event, line as Record<string, unknown>, ts);
       if (event === "Commander") return journalEvents.onCommander(this, line);
 
       if (event === "LoadGame") return journalEvents.onLoadGame(this, line);
 
       if (event === "Loadout") return journalEvents.onLoadout(this, line);
-      // The hold, for the fuel model's jump mass (fsdFuel.ts cargoT); another ship's or after a death: unknown.
-      if (event === "Cargo") fsdFuelCargo(this.fsdFuel, line as Record<string, unknown>);
-      // An engineer's roll changes the drive and the mass at once; the next Loadout comes at the next login (fsdFuel.ts).
-      if (event === "EngineerCraft") fsdFuelEngineerCraft(this.fsdFuel, line as Record<string, unknown>);
-      if (event === "ShipyardSwap" || event === "ShipyardNew" || event === "Died") this.fsdFuel.cargoT = null;
-      if (event === "Repair" || event === "RepairAll") {
-        fsdWearRepair(this.fsdWear, line as Record<string, unknown>);
-        shipDamageRepair(this.shipDamage, line as Record<string, unknown>);
-      }
-      // The Ship HUD (shared/shipDamage.ts): the hull live, the AFMU's mends; another ship or a rebuy until its Loadout.
-      if (event === "HullDamage") shipDamageHull(this.shipDamage, line as Record<string, unknown>);
-      if (event === "AfmuRepairs") shipDamageAfmu(this.shipDamage, line as Record<string, unknown>);
-      if (event === "ShipyardSwap" || event === "ShipyardNew" || event === "Died") shipDamageForget(this.shipDamage);
-      // Supercharged at a neutron star or white dwarf: the next jump only (the fuel pump costs it as such).
-      if (event === "JetConeBoost") {
-        const b = (line as Record<string, unknown>).BoostValue;
-        this.jetConeBoost = typeof b === "number" && b > 1 ? b : null;
-      } else if (event === "FSDJump" || event === "CarrierJump" || event === "LoadGame" || event === "Died")
-        this.jetConeBoost = null;
-      if (typeof event === "string" && (event.startsWith("Carrier") || event.startsWith("ColonisationSystemClaim")))
-        ownAssetsLine(this.ownAssets, line as Record<string, unknown>);
-      if (JUMPONIUM_EVENTS.has(event as string)) jumponiumLine(this.jumponium, line as Record<string, unknown>);
-
-      /*
-        Which body the ship is at: the arrival body on a jump or a load, then whatever it approaches,
-        drops out of supercruise at, lands on, or maps (a DSS is fired from beside the body). The System
-        card's "you are here" (Discord batch O-E2), the ship's proximity and the Scan route's start read it.
-      */
-      if (
-        (event === "FSDJump" ||
-          event === "CarrierJump" ||
-          event === "Location" ||
-          event === "ApproachBody" ||
-          event === "SupercruiseExit" ||
-          event === "Touchdown" ||
-          event === "SAAScanComplete") &&
-        typeof line.SystemAddress === "number" &&
-        typeof (line as Record<string, unknown>).BodyID === "number"
-      ) {
-        this.currentBodyKey = bodyKey(
-          line.SystemAddress as number,
-          (line as Record<string, unknown>).BodyID as number,
-        );
-        this.shipEventMs = Date.parse(ts) || this.shipEventMs;
-      }
-      const flight = nextShipFlight(event as string, line as Record<string, unknown>, this.shipFlight);
-      if (flight !== this.shipFlight) {
-        this.shipFlight = flight;
-        this.shipEventMs = Date.parse(ts) || this.shipEventMs;
-      }
-
-      if (event === "FSDJump") {
-        const fu = (line as Record<string, unknown>).FuelUsed;
-        const jd = (line as Record<string, unknown>).JumpDist;
-        if (typeof jd === "number") jumpRangeJump(this.jumpRange, jd, (line as Record<string, unknown>).BoostUsed);
-        fsdFuelJump(this.fsdFuel, line as Record<string, unknown>, this.fsdFuel.cargoT ?? this.liveCargoAt(ts));
-        fsdWearJump(this.fsdWear, line as Record<string, unknown>);
-        if (
-          typeof fu === "number" &&
-          Number.isFinite(fu) &&
-          fu > 0 &&
-          typeof jd === "number" &&
-          Number.isFinite(jd) &&
-          jd > 0
-        ) {
-          this.lastFsdJumpFuelUsedT = fu;
-          this.lastFsdJumpDistLy = jd;
-        }
-      }
-
-      if ((event === "FSDJump" || event === "CarrierJump" || event === "Location") && typeof line.SystemAddress === "number") {
-        this.systemVisitedAt.set(line.SystemAddress, ts);
-        const jt = this.lastJumpTarget;
-        if (event === "FSDJump" && jt?.starClass && jt.systemAddress === line.SystemAddress) {
-          this.systemStarClass.set(line.SystemAddress, jt.starClass);
-        }
-      }
+      // The tank, drive, damage, assets, the body the ship is at and its flight state (gameStateShip.ts).
+      ship.noteShipLine(this, event, line, ts);
 
       if (event === "FSDJump" || event === "CarrierJump") return journalEvents.onFSDJumpEtc(this, line, ts, event);
 
@@ -1772,41 +1500,20 @@ export class GameStateStore {
 
 
   listBioBodies(): BodyExoState[] {
-    const focus = this.viewingSystemAddress ?? this.currentSystemAddress;
-    if (focus === null) return [];
-    const own = this.journalBioBodies(focus);
-    if (own.length > 0) return own;
-    return this.remoteBodies(focus);
+    return bodyViews.listBioBodies(this);
   }
 
-  private remoteBodyCache = new Map<number, { fetchedAt: string; bodies: BodyExoState[] }>();
+  /** The bodies of each Spansh lookup, built once per fetch (gameStateBodyViews.ts). */
+  remoteBodyCache = new Map<number, { fetchedAt: string; bodies: BodyExoState[] }>();
 
-  /** The bodies of a Spansh lookup, built once per fetch. */
-  private remoteBodies(systemAddress: number): BodyExoState[] {
-    const sys = this.remoteSystems.get(systemAddress);
-    if (!sys) return [];
-    const hit = this.remoteBodyCache.get(systemAddress);
-    if (hit && hit.fetchedAt === sys.fetchedAt) return hit.bodies;
-    const bodies = remoteBodyStates(sys);
-    this.remoteBodyCache.set(systemAddress, { fetchedAt: sys.fetchedAt, bodies });
-    return bodies;
-  }
-
-  /**
-   * A bio body by key: the journal's, or — for a looked-up system the journals know nothing about —
-   * the Spansh one. For readers that go by key (the system map), so a remote system reads the same.
-   */
+  /** A bio body by key: the journal's, else a looked-up system's (the system map reads by key). */
   bioBodyState(key: string): BodyExoState | undefined {
-    const own = this.bodies.get(key);
-    if (own) return own;
-    const addr = systemAddressOfBodyKey(key);
-    if (!Number.isFinite(addr) || !this.isShowingRemoteSystem(addr)) return undefined;
-    return this.remoteBodies(addr).find((b) => b.key === key);
+    return bodyViews.bioBodyState(this, key);
   }
 
   /** True when the journals hold no bio bodies for this system and a Spansh lookup is showing instead. */
   isShowingRemoteSystem(systemAddress: number): boolean {
-    return this.remoteSystems.has(systemAddress) && this.journalBioBodies(systemAddress).length === 0;
+    return bodyViews.isShowingRemoteSystem(this, systemAddress);
   }
 
   /*
@@ -1821,196 +1528,36 @@ export class GameStateStore {
    * the colour-outlier sweep (snapshot.ts) skips its pass over every body when this has not moved.
    */
   confirmedVariantsRevision = 0;
-  private bodyKeysIndexedAt = -1;
-
-  private bodyKeysIn(systemAddress: number): readonly string[] {
-    if (!this.bodyKeysBySystem || this.bodyKeysIndexedAt !== this.bodies.size) {
-      const idx = new Map<number, string[]>();
-      for (const [k, b] of this.bodies) {
-        const list = idx.get(b.systemAddress);
-        if (list) list.push(k);
-        else idx.set(b.systemAddress, [k]);
-      }
-      this.bodyKeysBySystem = idx;
-      this.bodyKeysIndexedAt = this.bodies.size;
-    }
-    return this.bodyKeysBySystem.get(systemAddress) ?? [];
-  }
+  bodyKeysIndexedAt = -1;
 
   /** Every body the store holds for a system (the procgen checks' signal counts, server/procgenChecks.ts). */
   bodiesOfSystem(systemAddress: number): BodyExoState[] {
-    const out: BodyExoState[] = [];
-    for (const k of this.bodyKeysIn(systemAddress)) {
-      const b = this.bodies.get(k);
-      if (b && b.systemAddress === systemAddress) out.push(b);
-    }
-    return out;
+    return bodyViews.bodiesOfSystem(this, systemAddress);
   }
 
   /** A system's bio bodies from the journals (the scan route, scanRouteView.ts), whichever system is in view. */
   bioBodiesInSystem(systemAddress: number): BodyExoState[] {
-    return this.journalBioBodies(systemAddress);
-  }
-
-  private journalBioBodies(focus: number): BodyExoState[] {
-    const inSystem: BodyExoState[] = [];
-    for (const k of this.bodyKeysIn(focus)) {
-      const b = this.bodies.get(k);
-      if (b) inSystem.push(b);
-    }
-    return inSystem.filter((b) => {
-      if (b.systemAddress !== focus) return false;
-      /** FSS `Biological` count 0: omit from bio body list even when DSS listed genera. */
-      if (b.biologicalSignals === 0) return false;
-      const hasBioCount = b.biologicalSignals !== null && b.biologicalSignals > 0;
-      const hasHints = !!(b.genusHints && b.genusHints.length);
-      const confirmed = b.confirmedVariants.length > 0;
-      const organicLocks = b.organicGenusLocks.length > 0;
-      return hasBioCount || hasHints || confirmed || organicLocks;
-    });
+    return bodyViews.journalBioBodies(this, systemAddress);
   }
 
   /** Exo-Candidates overlay: prefer touchdown while on foot, else client-selected tab. */
   resolveExoOverlayFocusBodyKey(): string | null {
-    const posted = this.uiSelectedBodyKey;
-    const td = this.overlayTouchdownBodyKey;
-    const pick = this.footTravelOdometerTracking && td ? td : (posted ?? td);
-    if (!pick) return null;
-    const focus = this.viewingSystemAddress ?? this.currentSystemAddress;
-    if (focus === null) return null;
-    const raw = this.bodies.get(pick);
-    if (!raw || raw.systemAddress !== focus) return null;
-    if (systemAddressOfBodyKey(pick) !== focus) return null;
-    return pick;
+    return bodyViews.resolveExoOverlayFocusBodyKey(this);
   }
 
-  /**
-   * Status.json's cargo for a jump made at `iso`, or null: only when it was read within five minutes of the
-   * jump (a live one). The game writes no `Cargo` line after a ship swap (owner's history: 0 of 92), so
-   * without this a swapped-in ship learnt nothing until the next login; a replayed old jump never gets
-   * today's cargo (code review, 2026-10-14).
-   */
-  private liveCargoAt(iso: string | null | undefined): number | null {
-    const t = iso ? Date.parse(iso) : NaN;
-    if (this.liveStatusCargoT == null || this.liveStatusCargoAtMs == null || !Number.isFinite(t)) return null;
-    return Math.abs(t - this.liveStatusCargoAtMs) <= 5 * 60_000 ? this.liveStatusCargoT : null;
-  }
-
-  /** A journal line's word on the main tank (see `lastFuelMainT`). */
-  private noteJournalFuel(event: string, line: Record<string, unknown>, ts: string | null): void {
-    const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
-    let t: number | null | undefined;
-    if (event === "LoadGame" || event === "FSDJump") t = num(line.FuelLevel);
-    else if (event === "FuelScoop") t = num(line.Total);
-    else if (event === "ReservoirReplenished") t = num(line.FuelMain);
-    else if (event === "RefuelAll") t = this.loadoutFuelMainCapacityT;
-    else if (event === "RefuelPartial") {
-      const add = num(line.Amount);
-      t = add != null && this.lastFuelMainT != null ? Math.min(this.loadoutFuelMainCapacityT ?? Infinity, this.lastFuelMainT + add) : null;
-    } else if (event === "ShipyardSwap" || event === "ShipyardNew" || event === "Died") t = null;
-    else return;
-    this.lastFuelMainT = t ?? null;
-    this.lastFuelAt = t != null ? ts : null;
-  }
-
-  /**
-   * Live `Status.json` fuel — returns true when main/reserve changed (for snapshot push).
-   */
+  /** Live `Status.json` fuel — returns true when main/reserve changed (for snapshot push; gameStateShip.ts). */
   applyLiveShipFuel(mainT: number | null, reserveT: number | null, cargoT?: number | null): boolean {
-    this.liveStatusFuelMainT = mainT;
-    // A closed game's leftover Status.json says nothing new: the journal had the last word (and its time).
-    if (mainT != null && Number.isFinite(mainT) && mainT >= 0 && this.gameRunning !== false) {
-      this.lastFuelMainT = mainT;
-      this.lastFuelAt = new Date().toISOString();
-    }
-    this.liveStatusFuelReserveT = reserveT;
-    if (cargoT !== undefined) {
-      this.liveStatusCargoT = cargoT;
-      this.liveStatusCargoAtMs = cargoT != null ? Date.now() : null;
-    }
-    const key =
-      mainT != null && reserveT != null && Number.isFinite(mainT) && Number.isFinite(reserveT)
-        ? `${mainT.toFixed(4)}|${reserveT.toFixed(4)}`
-        : "x";
-    if (key === this.lastLiveShipFuelPushKey) return false;
-    this.lastLiveShipFuelPushKey = key;
-    return true;
+    return ship.applyLiveShipFuel(this, mainT, reserveT, cargoT);
   }
 
-  /**
-   * The next-jump card's target, best source first (owner, 2026-09-13):
-   * 1. a hyperspace jump in progress (`StartJump`);
-   * 2. the system locked in the nav panel (`FSDTarget`), known long before the countdown;
-   * 3. the next hop after the current system in the live `NavRoute.json`;
-   * 4. the system just arrived in, only when nothing further is plotted.
-   * No hold after arriving: the owner wants the next star on screen the moment the jump ends.
-   */
+  /** The next-jump card's target: a jump in progress, the FSDTarget, the route's next hop, the system arrived in. */
   nextJumpTarget(): NonNullable<AppSnapshot["jumpTarget"]> | null {
-    const jt = this.lastJumpTarget;
-    if (jt && !jt.arrived) return { ...jt, source: "jump", likelyFirstFootfall: null };
-    const cur = this.currentSystemAddress;
-    const ft = this.fsdTarget;
-    if (ft && ft.systemAddress !== cur) {
-      return {
-        starSystem: ft.starSystem,
-        systemAddress: ft.systemAddress,
-        starClass: ft.starClass,
-        at: ft.at,
-        arrived: false,
-        source: "target",
-        likelyFirstFootfall: null,
-      };
-    }
-    const hop = this.navRouteNextHop();
-    if (hop) return hop;
-    return jt ? { ...jt, source: "jump", likelyFirstFootfall: null } : null;
+    return ship.nextJumpTarget(this);
   }
 
-  /** The hop after the current system in the live route; the first hop when the route starts elsewhere. */
-  private navRouteNextHop(): NonNullable<AppSnapshot["jumpTarget"]> | null {
-    const r = this.liveNavRoute;
-    if (!r || r.length === 0) return null;
-    const cur = this.currentSystemAddress;
-    const i = r.findIndex((w) => w.systemAddress === cur);
-    const w = i >= 0 ? r[i + 1] : r[0] && r[0].systemAddress !== cur ? r[0] : r[1];
-    if (!w) return null;
-    return {
-      starSystem: w.starSystem,
-      systemAddress: w.systemAddress,
-      starClass: w.starClass ?? "",
-      at: "",
-      arrived: false,
-      source: "route",
-      likelyFirstFootfall: null,
-    };
-  }
-
-  /**
-   * Live `NavRoute.json` — returns true when the plotted route changed (for snapshot push).
-   */
+  /** Live `NavRoute.json` — returns true when the plotted route changed (for snapshot push). */
   applyLiveNavRoute(waypoints: NavRouteWaypointDTO[] | null, writtenAt?: string | null): boolean {
-    this.liveNavRouteFile = waypoints;
-    const at = writtenAt ? Date.parse(writtenAt) : NaN;
-    this.liveNavRouteFileAtMs = Number.isFinite(at) ? at : null;
-    return this.refreshLiveNavRoute();
-  }
-
-  /**
-   * Whether `NavRoute.json` is the route the game is flying: the system locked by the last FSDTarget sits in it with
-   * as many jumps left as the line says. A re-plot does not always rewrite the file (owner, 2026-11-01: a neutron
-   * route, then the same trip re-plotted without neutron jumps; FSDTarget named a system off the old route with 8
-   * jumps left, the file kept the 7-system neutron route, and the HUD's next jump went back to where he had come
-   * from). Only an FSDTarget newer than the file can say so: a plot to the system already locked writes the file and
-   * no new FSDTarget, and the older line's count belongs to the route before (owner's next re-plot, same day).
-   * Nothing to check against (no FSDTarget, or one without a route count): it agrees.
-   */
-  private navRouteAgrees(r: NavRouteWaypointDTO[]): boolean {
-    const ft = this.fsdTarget;
-    if (!ft || ft.remaining == null || r.length === 0) return true;
-    const targetAt = Date.parse(ft.at);
-    if (this.liveNavRouteFileAtMs != null && Number.isFinite(targetAt) && targetAt <= this.liveNavRouteFileAtMs) return true;
-    const i = r.findIndex((w) => w.systemAddress === ft.systemAddress);
-    return i >= 0 && r.length - i === ft.remaining;
+    return ship.applyLiveNavRoute(this, waypoints, writtenAt);
   }
 
   /** A route is plotted in the game that NavRoute.json does not hold (the file disagrees with the last FSDTarget). */
@@ -2020,32 +1567,7 @@ export class GameStateStore {
 
   /** The route as used, from the file and the last FSDTarget; true when it changed (for snapshot push). */
   refreshLiveNavRoute(): boolean {
-    const file = this.liveNavRouteFile;
-    // No file read yet (a journal replay's FSDTarget lines): nothing to check, nothing to push.
-    if (file === null && this.lastLiveNavRoutePushKey === null) return false;
-    let waypoints = file;
-    if (file && file.length > 0) {
-      const fileKey = `${this.liveNavRouteFileAtMs ?? ""}|${file.map((w) => w.systemAddress).join(":")}`;
-      if (!this.navRouteAgrees(file)) {
-        this.rejectedNavRouteKey = fileKey;
-        waypoints = null;
-      } else if (this.fsdTarget?.remaining != null) {
-        this.rejectedNavRouteKey = null;
-      } else if (this.rejectedNavRouteKey === fileKey) {
-        // No target to judge it now (spent on arrival): the same file stays wrong.
-        waypoints = null;
-      }
-    }
-    this.liveNavRoute = waypoints;
-    const key =
-      waypoints && waypoints.length > 0
-        ? waypoints.map((w) => `${w.systemAddress}`).join(":")
-        : waypoints === null
-          ? "null"
-          : "empty";
-    if (key === this.lastLiveNavRoutePushKey) return false;
-    this.lastLiveNavRoutePushKey = key;
-    return true;
+    return ship.refreshLiveNavRoute(this);
   }
 
   /** Journal replay snapshot for the disk cache (gameStatePayload.ts). */
