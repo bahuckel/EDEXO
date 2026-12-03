@@ -10,7 +10,10 @@
     (`mayHoldSystem`, `getIfHeld`, `hasIfHeld`);
   - anything else — a lookup in a system it may hold, a write, a walk over it — reads the blob first, then answers as
     the plain Map it then is;
-  - the server reads it a few seconds after the first push anyway (journalPipeline.ts), so later screens never wait.
+  - the server reads it a few seconds after the first push anyway (journalPipeline.ts), so later screens never wait;
+  - a write waits with it (`pending`, applied over the rows when they are read): a sale in the journal lines the start
+    replays after the cache moved rows in and read the whole archive during the boot (the owner's newest log, 885 KB
+    with two sales: its replay 35 ms on encoding 5, 0.5 s on 6). A lookup of a key written meanwhile answers from it.
   A save while it is still unread writes the same blob back (`unreadBlob`). Measured on the owner's cache:
   deserialize + decode 1.20-1.31 s → 0.70-0.79 s before the first push; the blob reads ~0.47 s later.
 */
@@ -34,14 +37,14 @@ function systemOfKey(key: string): number {
 }
 
 export class LazySoldScans extends Map<string, Rec> {
-  private unread: { blob: Uint8Array; count: number; systems: Set<number> } | null = null;
+  private unread: { blob: Uint8Array; count: number; systems: Set<number>; pending: Map<string, Rec> } | null = null;
   /** Called once the blob is read into the map (the store re-shares lists and drops its scan index). */
   private afterRead: ((rows: LazySoldScans) => void) | null = null;
 
   /** Holds `b` unread, replacing whatever the map held. `afterRead` runs once, when it is read. */
   holdUnread(b: SoldScansBlob, afterRead: (rows: LazySoldScans) => void): void {
     super.clear();
-    this.unread = { blob: b.blob, count: b.count, systems: new Set(b.systems) };
+    this.unread = { blob: b.blob, count: b.count, systems: new Set(b.systems), pending: new Map() };
     this.afterRead = afterRead;
   }
 
@@ -59,6 +62,8 @@ export class LazySoldScans extends Map<string, Rec> {
     // One copy of each repeated string, as the rest of the payload got at load (journalMergeCacheEncoding.ts).
     internStrings(rows);
     for (const [k, v] of rows) super.set(k, v);
+    // Written while unread: newer than the rows.
+    for (const [k, v] of u.pending) super.set(k, v);
     const after = this.afterRead;
     this.afterRead = null;
     after?.(this);
@@ -66,38 +71,59 @@ export class LazySoldScans extends Map<string, Rec> {
 
   /** Whether `systemAddress` may have rows here: false only when it is known not to (held unread, not listed). */
   mayHoldSystem(systemAddress: number): boolean {
-    return !this.unread || this.unread.systems.has(systemAddress);
+    const u = this.unread;
+    if (!u) return true;
+    if (u.systems.has(systemAddress)) return true;
+    for (const k of u.pending.keys()) if (systemOfKey(k) === systemAddress) return true;
+    return false;
   }
 
-  /** {@link get}, but "none" without reading when the key's system has no row here. */
+  /** {@link get}, but "none" without reading when the key's system has no row in the blob. */
   getIfHeld(key: string): Rec | undefined {
-    return this.mayHoldSystem(systemOfKey(key)) ? this.get(key) : undefined;
+    const u = this.unread;
+    if (u?.pending.has(key)) return u.pending.get(key);
+    if (u && !u.systems.has(systemOfKey(key))) return undefined;
+    return this.get(key);
   }
 
-  /** {@link has}, but false without reading when the key's system has no row here. */
+  /** {@link has}, but false without reading when the key's system has no row in the blob. */
   hasIfHeld(key: string): boolean {
-    return this.mayHoldSystem(systemOfKey(key)) && this.has(key);
+    const u = this.unread;
+    if (u?.pending.has(key)) return true;
+    if (u && !u.systems.has(systemOfKey(key))) return false;
+    return this.has(key);
   }
 
-  /** The blob as the cache wrote it while it is still unread, so a save writes it back without reading it. */
+  /**
+   * The blob as the cache wrote it while it is still unread, so a save writes it back without reading it; null when
+   * rows were written meanwhile (the save reads, and writes them all).
+   */
   unreadBlob(): SoldScansBlob | null {
     const u = this.unread;
-    return u ? { blob: u.blob, count: u.count, systems: [...u.systems] } : null;
+    return u && u.pending.size === 0 ? { blob: u.blob, count: u.count, systems: [...u.systems] } : null;
   }
 
+  /** Unread: the blob's count plus the keys written meanwhile (an overwritten row counted twice until it is read). */
   override get size(): number {
-    return this.unread ? this.unread.count : super.size;
+    return this.unread ? this.unread.count + this.unread.pending.size : super.size;
   }
   override get(key: string): Rec | undefined {
+    const u = this.unread;
+    if (u?.pending.has(key)) return u.pending.get(key);
     this.read();
     return super.get(key);
   }
   override has(key: string): boolean {
+    if (this.unread?.pending.has(key)) return true;
     this.read();
     return super.has(key);
   }
   override set(key: string, value: Rec): this {
-    this.read();
+    const u = this.unread;
+    if (u) {
+      u.pending.set(key, value);
+      return this;
+    }
     return super.set(key, value);
   }
   override delete(key: string): boolean {

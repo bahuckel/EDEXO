@@ -86,12 +86,58 @@ describe("the sold-scan archive through the cache", () => {
     expect(rows(twice)).toEqual(rows(s));
   });
 
-  it("reads itself before a write, keeping every row (a sale while unread)", () => {
+  it("takes a write without reading (a sale in the replayed lines), answers it, and keeps every row once read", () => {
+    const back = throughCache(writtenStore());
+    const sold = back.soldExplorationScans;
+    sold.set("444:1", rec(444, 1, "New sale"));
+    expect(sold.isRead).toBe(false);
+    expect(sold.get("444:1")?.bodyName).toBe("New sale");
+    expect(sold.has("444:1")).toBe(true);
+    expect(sold.hasIfHeld("444:1")).toBe(true);
+    expect(sold.getIfHeld("444:1")?.bodyName).toBe("New sale");
+    expect(sold.mayHoldSystem(444)).toBe(true);
+    expect(sold.hasIfHeld("555:1")).toBe(false);
+    expect(sold.isRead).toBe(false);
+    expect(sold.size).toBe(5);
+    expect(back.soldScansInSystem(444).map((r) => r.bodyName)).toEqual(["New sale"]);
+    expect(sold.isRead).toBe(true);
+    expect(sold.size).toBe(5);
+    expect(sold.get(`${SOLD_SYSTEM}:2`)?.bodyName).toBe("Sold 2");
+  });
+
+  it("lets a write made while unread win over the same key's row", () => {
+    const back = throughCache(writtenStore());
+    const sold = back.soldExplorationScans;
+    sold.set(`${SOLD_SYSTEM}:2`, rec(SOLD_SYSTEM, 2, "Sold again"));
+    expect(sold.get(`${SOLD_SYSTEM}:2`)?.bodyName).toBe("Sold again");
+    expect(sold.isRead).toBe(false);
+    expect(sold.get(`${SOLD_SYSTEM}:1`)?.bodyName).toBe("Sold 1"); // not pending: reads
+    expect(sold.isRead).toBe(true);
+    expect(sold.size).toBe(4);
+    expect(sold.get(`${SOLD_SYSTEM}:2`)?.bodyName).toBe("Sold again");
+  });
+
+  it("is read and saved whole when written to while unread, and that cache holds every row", () => {
+    const s = writtenStore();
+    const once = throughCache(s);
+    const sale = rec(444, 1, "New sale");
+    once.soldExplorationScans.set("444:1", sale);
+    s.soldExplorationScans.set("444:1", sale);
+    const payload = once.serializeJournalMergePayload();
+    expect(once.soldExplorationScans.isRead).toBe(true);
+    expect(payload.soldScansBlob).toBeUndefined();
+    expect(payload.soldExplorationScans).toHaveLength(5);
+    const twice = throughCache(once);
+    twice.soldExplorationScans.read();
+    expect(rows(twice)).toEqual(rows(s));
+  });
+
+  it("deletes a key written while unread", () => {
     const back = throughCache(writtenStore());
     back.soldExplorationScans.set("444:1", rec(444, 1, "New sale"));
-    expect(back.soldExplorationScans.isRead).toBe(true);
-    expect(back.soldExplorationScans.size).toBe(5);
-    expect(back.soldExplorationScans.get(`${SOLD_SYSTEM}:2`)?.bodyName).toBe("Sold 2");
+    expect(back.soldExplorationScans.delete("444:1")).toBe(true);
+    expect(back.soldExplorationScans.has("444:1")).toBe(false);
+    expect(back.soldExplorationScans.size).toBe(4);
   });
 
   it("is dropped unread by a reset", () => {
