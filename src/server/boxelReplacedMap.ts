@@ -34,9 +34,31 @@ export interface ReplacedTable {
   centres: Float64Array;
   /** 1 where the boxel replaces its heavy stars. */
   replaced: Uint8Array;
-  /** 300 ly cells → the boxels whose centre is in it. */
-  cells: Map<number, number[]>;
+  /**
+   * 300 ly cells → the boxels whose centre is in it, as sorted arrays (1.4.4: a Map of 165,052 arrays held ~50 MB of
+   * heap for the session): the cells' keys ascending, where each cell's boxels start in `cellOrder` (one more entry
+   * than keys), and the boxel indexes cell by cell, ascending within a cell.
+   */
+  cellKeys: Uint32Array;
+  cellStart: Uint32Array;
+  cellOrder: Uint32Array;
 }
+
+/** The boxels (indexes) whose centre is in this cell, ascending; empty for a cell with none. */
+export function boxelsInCell(table: ReplacedTable, key: number): Uint32Array {
+  const keys = table.cellKeys;
+  let lo = 0;
+  let hi = keys.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const k = keys[mid]!;
+    if (k === key) return table.cellOrder.subarray(table.cellStart[mid]!, table.cellStart[mid + 1]!);
+    if (k < key) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return EMPTY_CELL;
+}
+const EMPTY_CELL = new Uint32Array(0);
 
 /** The centre of the boxel whose system 0 has this address, light years. */
 export function boxelCentreOf(base: number): Vec3 {
@@ -112,22 +134,41 @@ export function parseReplacedTable(buf: Buffer): ReplacedTable {
     at += bytes;
   }
   const n = bases.length;
-  const table: ReplacedTable = {
-    meta,
-    bases: Float64Array.from(bases),
-    centres: new Float64Array(n * 3),
-    replaced: Uint8Array.from(flags),
-    cells: new Map(),
-  };
-  const c = table.centres;
+  const b64 = Float64Array.from(bases);
+  const centres = new Float64Array(n * 3);
+  const keyOf = new Uint32Array(n);
   for (let i = 0; i < n; i++) {
-    centreInto(table.bases[i]!, c, i * 3);
-    const k = cellKey(c[i * 3]!, c[i * 3 + 1]!, c[i * 3 + 2]!);
-    const list = table.cells.get(k);
-    if (list) list.push(i);
-    else table.cells.set(k, [i]);
+    centreInto(b64[i]!, centres, i * 3);
+    keyOf[i] = cellKey(centres[i * 3]!, centres[i * 3 + 1]!, centres[i * 3 + 2]!);
   }
-  return table;
+  // The distinct cell keys ascending, then each boxel's cell by binary search, counted and placed in index order.
+  const sorted = keyOf.slice().sort();
+  let distinct = 0;
+  for (let i = 0; i < n; i++) if (i === 0 || sorted[i] !== sorted[i - 1]) sorted[distinct++] = sorted[i]!;
+  const cellKeys = sorted.slice(0, distinct);
+  const cellOf = new Uint32Array(n);
+  const cellStart = new Uint32Array(distinct + 1);
+  for (let i = 0; i < n; i++) {
+    const k = keyOf[i]!;
+    let lo = 0;
+    let hi = distinct - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (cellKeys[mid]! < k) lo = mid + 1;
+      else hi = mid;
+    }
+    cellOf[i] = lo;
+    cellStart[lo + 1] = cellStart[lo + 1]! + 1;
+  }
+  for (let j = 0; j < distinct; j++) cellStart[j + 1] = cellStart[j + 1]! + cellStart[j]!;
+  const fill = cellStart.slice(0, distinct);
+  const cellOrder = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    const j = cellOf[i]!;
+    cellOrder[fill[j]!] = i;
+    fill[j] = fill[j]! + 1;
+  }
+  return { meta, bases: b64, centres, replaced: Uint8Array.from(flags), cellKeys, cellStart, cellOrder };
 }
 
 /** A boxel's verdict that does not come from the file: one of his own. */
@@ -158,8 +199,7 @@ export function nearReplaced(
     for (let dx = -1; dx <= 1; dx++)
       for (let dy = -1; dy <= 1; dy++)
         for (let dz = -1; dz <= 1; dz++) {
-          const list = table.cells.get(((ix + dx + 512) * 1024 + (iy + dy + 512)) * 1024 + (iz + dz + 512));
-          if (!list) continue;
+          const list = boxelsInCell(table, ((ix + dx + 512) * 1024 + (iy + dy + 512)) * 1024 + (iz + dz + 512));
           for (const i of list) {
             const base = table.bases[i]!;
             if (base === opts.exclude || opts.own?.has(base)) continue;
