@@ -16,7 +16,7 @@ import { setFeederDataDirForTests } from "../src/feeder/paths.js";
 import { openFeeder, type FeederContext } from "../src/feeder/pipeline.js";
 import { EddnConsumer } from "../src/server/eddn/eddnConsumer.js";
 import { decodeEddnFrame, extractBodyObservation } from "../src/server/eddn/eddnMessage.js";
-import { isValidGreeting, readFrame, subscribeFrame } from "../src/server/eddn/zmtpSubscriber.js";
+import { isValidGreeting, readFrame, subscribeFrame, ZmtpSubscriber } from "../src/server/eddn/zmtpSubscriber.js";
 
 const SYS = "353839778283";
 const BODY = 41;
@@ -113,6 +113,36 @@ describe("ZMTP framing", () => {
     const f = readFrame(Buffer.concat([header, body]))!;
     expect(f.body.length).toBe(400);
     expect(f.size).toBe(409);
+  });
+
+  it("refuses a frame longer than its limit instead of buffering it forever (review R15)", () => {
+    const header = Buffer.alloc(9);
+    header.writeUInt8(0x02, 0);
+    header.writeBigUInt64BE(2n ** 40n, 1);
+    expect(() => readFrame(header)).toThrow(/limit/);
+    header.writeBigUInt64BE(2000n, 1);
+    expect(() => readFrame(header, 1000)).toThrow(/limit/);
+  });
+
+  it("skips an empty command frame and drops the link when a listener throws (review R15)", () => {
+    const errors: string[] = [];
+    const sub = new ZmtpSubscriber({ host: "h", port: 1, onMessage: () => { throw new Error("listener broke"); }, onError: (e) => errors.push(e.message) });
+    const inner = sub as unknown as { greeted: boolean; onData(b: Buffer): void };
+    inner.greeted = true;
+    expect(() => inner.onData(Buffer.from([0x04, 0x00]))).not.toThrow();
+    expect(() => inner.onData(Buffer.from([0x00, 0x01, 0x41]))).toThrow("listener broke"); // the socket listener catches it
+    sub.stop();
+  });
+
+  it("drops frames of other schemas before parsing, and caps what one frame may inflate to (review R15, R19)", () => {
+    const frame = (o: unknown) => deflateSync(Buffer.from(JSON.stringify(o)));
+    const commodity = frame({ $schemaRef: "https://eddn.edcd.io/schemas/commodity/3", message: { commodities: [] } });
+    const scan = frame({ $schemaRef: "https://eddn.edcd.io/schemas/journal/1", message: { event: "Scan" } });
+    expect(decodeEddnFrame(commodity)).not.toBeNull();
+    expect(decodeEddnFrame(commodity, ["/journal/"])).toBeNull();
+    expect(decodeEddnFrame(scan, ["/journal/"])?.message?.event).toBe("Scan");
+    const bomb = deflateSync(Buffer.alloc(9 * 1024 * 1024, 0x20));
+    expect(decodeEddnFrame(bomb)).toBeNull();
   });
 
   it("distinguishes a command frame from a message", () => {

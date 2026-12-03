@@ -73,15 +73,17 @@ export function registerNoticesRoutes(app: express.Express, opts: HttpServerOpti
       return;
     }
     const b = (req.body ?? {}) as { ids?: unknown; all?: unknown };
+    // A phone's "Mark all read" covers what it shows: the PC-only notices (EDDN watch) stay unread on the PC.
+    const fromPhone = !requestIsFromThisPc(req);
     if (b.all === true) {
-      res.json({ ok: true, removed: opts.markNoticesRead("all") });
+      res.json({ ok: true, removed: opts.markNoticesRead("all", fromPhone) });
       return;
     }
     if (!Array.isArray(b.ids) || !b.ids.every((x) => typeof x === "string")) {
       res.status(400).json({ ok: false, error: 'JSON body must be { "ids": string[] } or { "all": true }.' });
       return;
     }
-    res.json({ ok: true, removed: opts.markNoticesRead(b.ids as string[]) });
+    res.json({ ok: true, removed: opts.markNoticesRead(b.ids as string[], fromPhone) });
   });
 
   app.post("/api/notices/unread", (req, res) => {

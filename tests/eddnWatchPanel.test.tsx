@@ -186,6 +186,30 @@ describe("the finds list on disk", () => {
   });
 });
 
+describe("the hourly limit", () => {
+  it("does not spend a rule's hour on more news of a body that already reached the bell (review R14)", () => {
+    const announced = new Set<string>();
+    const held: number[] = [];
+    const id = (f: EddnFind) => `${f.ruleKey}:${f.subject}`;
+    const sink = {
+      prefs: () => ({ eddnWatch: { ...DEFAULT_EDDN_WATCH_PREFS, on: true, perHour: 2 }, customRules: [] }),
+      announceEddn: (f: EddnFind) => (announced.has(id(f)) ? false : (announced.add(id(f)), true)),
+      knowsEddn: (f: EddnFind) => announced.has(id(f)),
+      announceEddnHeldBack: (h: { count: number }) => (held.push(h.count), true),
+    };
+    const glue = createEddnWatchNotices({ notices: sink, here: () => null, push: () => undefined, now: () => Date.parse("2026-12-01T10:30:00Z") });
+    const body = (i: number) => ({
+      key: `1:${i}`, systemId64: "1", bodyId: i, system: "Test System", body: `Test System ${i}`, pos: null,
+      scan: { planetClass: "Helium gas giant" }, discovered: null, mapped: null, footfall: null, bio: null, geo: null,
+      genuses: [], species: [], firstAt: "2026-12-01T10:00:00Z", lastAt: "2026-12-01T10:00:00Z", software: "EDMC", heardAt: 0,
+    });
+    for (let k = 0; k < 6; k++) glue.onBody(body(1)); // its scan, then signals, then samples: one find
+    glue.onBody(body(2));
+    expect(glue.finds().map((f) => f.subject)).toEqual(["1:2", "1:1"]);
+    expect(held).toEqual([]);
+  });
+});
+
 describe("reconnecting", () => {
   it("waits longer after each failed try, up to its limit; a fixed delay when no limit is set", () => {
     const grow = new ZmtpSubscriber({ host: "h", port: 1, reconnectDelayMs: 5000, reconnectMaxDelayMs: 300_000, onMessage: () => undefined });

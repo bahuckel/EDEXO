@@ -70,7 +70,7 @@ export function noticesOptions({
       push();
       return notifySettings();
     },
-    markNoticesRead: (ids) => pushed(notices.markRead(ids)),
+    markNoticesRead: (ids, fromPhone) => pushed(notices.markRead(ids, fromPhone)),
     markNoticesUnread: (ids) => pushed(notices.markUnread(ids)),
     clearReadNotices: () => pushed(notices.clearRead()),
     sendTestNotice: () => {

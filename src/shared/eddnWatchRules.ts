@@ -141,13 +141,22 @@ function sanitizeCodexRules(raw: unknown): EddnCodexRule[] {
   if (!Array.isArray(raw)) return [];
   const out: EddnCodexRule[] = [];
   const ids = new Set<string>();
+  // Every id a rule already carries is taken before any is made: a new rule's made-up id must not equal a later
+  // rule's own (it would share that rule's hourly cap and notice ids).
+  const given = new Set(raw.map((x) => (x && typeof x === "object" ? (x as { id?: unknown }).id : null)).filter((v): v is string => typeof v === "string"));
   for (const x of raw) {
     if (!x || typeof x !== "object" || out.length >= EDDN_CODEX_RULES_MAX) continue;
     const o = x as Record<string, unknown>;
     const text = typeof o.text === "string" ? o.text.trim().slice(0, TEXT_MAX) : "";
     let id = typeof o.id === "string" && /^[\w-]{1,40}$/.test(o.id) ? o.id : "";
     if (!text) continue;
-    if (!id || ids.has(id)) id = `c${out.length}-${text.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 20)}`;
+    if (!id || ids.has(id)) {
+      const slug = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 20);
+      for (let k = out.length; ; k++) {
+        id = `c${k}-${slug}`;
+        if (!ids.has(id) && !given.has(id)) break;
+      }
+    }
     ids.add(id);
     out.push({
       id,
@@ -205,6 +214,11 @@ export interface EddnFind {
   distanceLy: number | null;
   at: string;
   software: string | null;
+}
+
+/** The bell's notice id of a find: one per rule and subject. */
+export function eddnNoticeId(f: Pick<EddnFind, "ruleKey" | "subject">): string {
+  return `eddn:${f.ruleKey}:${f.subject}`;
 }
 
 export interface EddnMatchContext {

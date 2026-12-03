@@ -151,6 +151,32 @@ describe("notices", () => {
     expect(n.list()[0]!.codexNew).toBe(true);
   });
 
+  it("a phone's 'Mark all read' leaves the PC-only EDDN notices unread; EDDN repeats are known (review R14, R17)", () => {
+    const n = createNoticesService({ filePath: join(mkdtempSync(join(tmpdir(), "edexo-notices-")), "edexo-notices.json") });
+    n.observe(scan(3, { PlanetClass: "Earthlike body" }), ctx());
+    const find = { ruleKey: "preset:ggg", label: "Green gas giants", why: "Helium gas giant", subject: "1:2", systemId64: "1", system: "Test", body: "Test 2", distanceLy: null, at: "2026-12-01T10:00:00Z", software: null };
+    expect(n.knowsEddn(find)).toBe(false);
+    expect(n.announceEddn(find)).toBe(true);
+    expect(n.knowsEddn(find)).toBe(true);
+    expect(n.markRead("all", true)).toBe(1);
+    expect(n.list().filter((x) => !x.read).map((x) => x.kind)).toEqual(["eddn"]);
+    expect(n.markRead("all")).toBe(1);
+    const codex = { ...find, ruleKey: "codex:c0-brain", subject: "1:5:$Codex_Ent_Brain;" };
+    n.announceEddn(codex);
+    n.announceEddn({ ...find, ruleKey: "preset:helium", subject: "boxel:12345" });
+    n.announceEddn({ ...find, ruleKey: "codex:c0-brain", subject: "1:-:$Codex_Ent_Brain;" });
+    expect(n.list().filter((x) => x.kind === "eddn").map((x) => x.bodyKey)).toEqual([null, null, "1:5", "1:2"]);
+  });
+
+  it("when the list is full, other commanders' EDDN finds go before his own unread notices (review R18)", () => {
+    const n = createNoticesService({ filePath: join(mkdtempSync(join(tmpdir(), "edexo-notices-")), "edexo-notices.json") });
+    n.observe(scan(3, { PlanetClass: "Earthlike body" }), ctx());
+    for (let i = 0; i < 250; i++)
+      n.announceEddn({ ruleKey: "preset:ggg", label: "Green gas giants", why: "Helium gas giant", subject: `1:${i}`, systemId64: "1", system: "Test", body: `Test ${i}`, distanceLy: null, at: "2026-12-01T10:00:00Z", software: null });
+    expect(n.list()).toHaveLength(200);
+    expect(n.list().filter((x) => x.kind !== "eddn").map((x) => x.title)).toEqual(["Earth-like world"]);
+  });
+
   it("read ones stay to be read again (owner, 2026-09-30); the same find does not come back; state survives a restart", () => {
     const file = join(mkdtempSync(join(tmpdir(), "edexo-notices-")), "edexo-notices.json");
     const a = createNoticesService({ filePath: file });

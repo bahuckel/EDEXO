@@ -35,10 +35,24 @@ export interface EddnEnvelope {
   message?: Record<string, unknown>;
 }
 
-/** Inflate and parse one EDDN frame. Returns null for anything unreadable — a firehose has noise. */
-export function decodeEddnFrame(raw: Buffer): EddnEnvelope | null {
+/** The most one frame may inflate to: real messages are tens of KB; anything past this is a broken or hostile peer. */
+export const EDDN_MAX_INFLATED_BYTES = 8 * 1024 * 1024;
+
+const SCHEMA_REF = /"\$schemaRef"\s*:\s*"([^"]*)"/;
+
+/**
+ * Inflate and parse one EDDN frame. Returns null for anything unreadable — a firehose has noise.
+ * With `schemas`, a frame whose `$schemaRef` contains none of them is dropped before the (costly) parse: the EDDN
+ * watch wants four schemas and the relay is mostly commodity, outfitting and shipyard listings.
+ */
+export function decodeEddnFrame(raw: Buffer, schemas?: readonly string[]): EddnEnvelope | null {
   try {
-    return parseJsonPreservingIds<EddnEnvelope>(inflateSync(raw).toString("utf8"));
+    const text = inflateSync(raw, { maxOutputLength: EDDN_MAX_INFLATED_BYTES }).toString("utf8");
+    if (schemas) {
+      const ref = SCHEMA_REF.exec(text)?.[1] ?? "";
+      if (!schemas.some((s) => ref.includes(s))) return null;
+    }
+    return parseJsonPreservingIds<EddnEnvelope>(text);
   } catch {
     return null;
   }

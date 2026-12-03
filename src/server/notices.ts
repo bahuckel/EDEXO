@@ -26,7 +26,7 @@ import { existsSync, readFileSync } from "node:fs";
 import type { ExplorationScanRecord } from "../shared/types.js";
 import { BODY_FEATURES, bodyFeatures, directParent, featureRecordFromScan, inVoidCross } from "../shared/bodyFeatures.js";
 import { customRuleHits } from "../shared/customBodyRules.js";
-import type { EddnFind } from "../shared/eddnWatchRules.js";
+import { eddnNoticeId, type EddnFind } from "../shared/eddnWatchRules.js";
 import { emptyJumpRange, fullJumpRange, jumpRangeJump } from "../shared/jumpRange.js";
 import { createGreenCodexMatcher } from "../shared/greenCodexMatch.js";
 import { greenCodexId, greenGiantLabel, isK10CodexName, type GreenGiantVerdict } from "../shared/greenGasGiant.js";
@@ -39,6 +39,7 @@ import {
   mergeNotifyPrefs,
   formatRadius,
   notableKindFor,
+  noticeIsPcOnly,
   recordTypeLabel,
   type NotableKind,
   type NoticeDTO,
@@ -225,8 +226,11 @@ export interface NoticesService {
   setPrefs(raw: unknown): NotifyPrefsDTO;
   /** Notices, newest first, read ones included. */
   list(): NoticeDTO[];
-  /** Marks the given ids read, or all of them; they stay, to be read again. Returns how many changed. */
-  markRead(ids: readonly string[] | "all"): number;
+  /**
+   * Marks the given ids read, or all of them; they stay, to be read again. Returns how many changed. `fromPhone`: the
+   * PC-only kinds (the phone never shows them) are left as they are.
+   */
+  markRead(ids: readonly string[] | "all", fromPhone?: boolean): number;
   /** Marks the given ids unread again. Returns how many changed. */
   markUnread(ids: readonly string[]): number;
   /** Deletes the read ones. Returns how many went. */
@@ -249,6 +253,8 @@ export interface NoticesService {
    * once per rule and thing found, ever. True when it was added.
    */
   announceEddn(f: EddnFind): boolean;
+  /** True when announceEddn already added this rule + subject (the watch drops it before its hourly cap). */
+  knowsEddn(f: EddnFind): boolean;
   /** The finds of one rule held back past its hourly cap, told once the hour has closed. */
   announceEddnHeldBack(h: { ruleKey: string; label: string; count: number; hour: string }, perHour: number): boolean;
   /** A Community Goal on Frontier's list (server/communityGoals.ts): once per goal, ever. True when it was added. */
@@ -452,10 +458,15 @@ export function createNoticesService(opts: {
     if (seen.has(n.id)) return false;
     seen.add(n.id);
     state.items.unshift(n);
-    // Over the limit: the oldest read ones go first, then the oldest.
+    // Over the limit: the oldest read ones go first, then the oldest of other commanders' finds (EDDN watch, up to
+    // 100 an hour per rule: they must not push out his own unread notices), then the oldest.
+    const oldest = (pick: (x: NoticeDTO) => boolean | undefined) => {
+      for (let k = state.items.length - 1; k >= 0; k--) if (pick(state.items[k]!)) return k;
+      return -1;
+    };
     while (state.items.length > MAX_ITEMS) {
-      let i = -1;
-      for (let k = state.items.length - 1; k >= 0; k--) if (state.items[k]!.read) { i = k; break; }
+      let i = oldest((x) => x.read);
+      if (i < 0) i = oldest((x) => x.kind === "eddn");
       state.items.splice(i >= 0 ? i : state.items.length - 1, 1);
     }
     return true;
@@ -782,11 +793,11 @@ export function createNoticesService(opts: {
       return state.prefs;
     },
     list: () => state.items,
-    markRead(ids) {
+    markRead(ids, fromPhone = false) {
       const pick = ids === "all" ? null : new Set(ids);
       let changed = 0;
       for (const n of state.items) {
-        if (n.read || (pick && !pick.has(n.id))) continue;
+        if (n.read || (pick && !pick.has(n.id)) || (fromPhone && noticeIsPcOnly(n))) continue;
         n.read = true;
         changed++;
       }
@@ -900,7 +911,7 @@ export function createNoticesService(opts: {
       const far = f.distanceLy != null ? `, ${Math.round(f.distanceLy).toLocaleString("en-US")} ly from you` : "";
       const addr = Number(f.systemId64);
       const added = add({
-        id: `eddn:${f.ruleKey}:${f.subject}`,
+        id: eddnNoticeId(f),
         at: f.at,
         kind: "eddn",
         title: `Seen on EDDN: ${f.label}`,
@@ -908,10 +919,14 @@ export function createNoticesService(opts: {
         system: f.system ?? "",
         systemAddress: Number.isSafeInteger(addr) ? addr : null,
         body: f.body && f.system && f.body.startsWith(f.system) ? f.body.slice(f.system.length).trim() || null : f.body,
-        bodyKey: f.subject,
+        // A body find's subject is its key; a codex find's is `<id64>:<body>:<entry>`; a boxel's is `boxel:<n>`.
+        bodyKey: /^\d+:\d+(?=:|$)/.exec(f.subject)?.[0] ?? null,
       });
       if (added) save();
       return added;
+    },
+    knowsEddn(f) {
+      return seen.has(eddnNoticeId(f));
     },
     announceEddnHeldBack(h, perHour) {
       if (!h.count) return false;

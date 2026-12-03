@@ -87,6 +87,9 @@ export function subscribeFrame(topic = ""): Buffer {
   return messageFrame(Buffer.concat([Buffer.from([0x01]), Buffer.from(topic, "utf8")]));
 }
 
+/** The largest frame readFrame accepts by default (EDDN messages are tens of KB compressed). */
+export const MAX_FRAME_BYTES = 16 * 1024 * 1024;
+
 export interface ParsedFrame {
   isCommand: boolean;
   more: boolean;
@@ -101,7 +104,7 @@ export interface ParsedFrame {
  * Exported because a stream parser is exactly the kind of thing that is easy to get subtly wrong and
  * hard to debug live — it is tested directly against hand-built bytes.
  */
-export function readFrame(buf: Buffer): ParsedFrame | null {
+export function readFrame(buf: Buffer, maxBytes = MAX_FRAME_BYTES): ParsedFrame | null {
   if (buf.length < 2) return null;
   const flags = buf.readUInt8(0);
   const isLong = (flags & 0x02) !== 0;
@@ -111,6 +114,7 @@ export function readFrame(buf: Buffer): ParsedFrame | null {
   if (isLong) {
     if (buf.length < 9) return null;
     const len = Number(buf.readBigUInt64BE(1));
+    if (len > maxBytes) throw new Error(`ZMTP frame of ${len} bytes is over the ${maxBytes}-byte limit`);
     if (buf.length < 9 + len) return null;
     return { isCommand, more, body: buf.subarray(9, 9 + len), size: 9 + len };
   }
@@ -136,6 +140,13 @@ export interface ZmtpSubscriberOptions {
    * connected (the EDDN watch: 5 s, then 10, 20 … 5 min while the relay or the network is down). Unset: a fixed delay.
    */
   reconnectMaxDelayMs?: number;
+  /**
+   * With this set, a connection that brings no bytes for this long is dropped and tried again (a half-open link after
+   * sleep / a network change never errors on its own). The EDDN relay sends many messages a second.
+   */
+  idleTimeoutMs?: number;
+  /** The largest frame accepted; a bigger one is a broken or hostile peer: the connection is dropped. Default 16 MiB. */
+  maxFrameBytes?: number;
   onMessage: (body: Buffer) => void;
   onError?: (err: Error) => void;
   onStateChange?: (state: "connecting" | "connected" | "closed") => void;
@@ -167,7 +178,23 @@ export class ZmtpSubscriber {
     const socket = connect({ host: this.opts.host, port: this.opts.port });
     this.socket = socket;
     socket.on("connect", () => socket.write(GREETING));
-    socket.on("data", (chunk) => this.onData(chunk));
+    socket.setKeepAlive(true, 30_000);
+    if (this.opts.idleTimeoutMs) {
+      socket.setTimeout(this.opts.idleTimeoutMs, () => {
+        this.opts.onError?.(new Error(`no data for ${Math.round(this.opts.idleTimeoutMs! / 1000)} s`));
+        this.reconnect();
+      });
+    }
+    socket.on("data", (chunk) => {
+      // A frame the parser cannot take, or a listener that throws, must not reach the process's uncaught-exception
+      // exit: drop this connection and try again.
+      try {
+        this.onData(chunk);
+      } catch (e) {
+        this.opts.onError?.(e instanceof Error ? e : new Error(String(e)));
+        this.reconnect();
+      }
+    });
     socket.on("error", (err) => {
       this.opts.onError?.(err);
       this.reconnect();
@@ -219,13 +246,14 @@ export class ZmtpSubscriber {
     }
 
     for (;;) {
-      const frame = readFrame(this.buffer);
+      const frame = readFrame(this.buffer, this.opts.maxFrameBytes ?? MAX_FRAME_BYTES);
       if (!frame) return;
       this.buffer = this.buffer.subarray(frame.size);
 
       if (frame.isCommand) {
         // The only command that matters here is the peer's READY; anything else (PING, ERROR) is
         // left alone deliberately rather than half-handled.
+        if (frame.body.length === 0) continue;
         const nameLen = frame.body.readUInt8(0);
         const name = frame.body.subarray(1, 1 + nameLen).toString("ascii");
         if (name === "READY" && !this.ready) {

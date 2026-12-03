@@ -169,6 +169,9 @@ function bodyIdOf(m: Record<string, unknown>): number | null {
   return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
 }
 
+/** The schemas decodeWatchEvent reads (eddnWatch.ts skips every other frame before parsing it). */
+export const WATCH_SCHEMAS = ["/journal/", "/fssbodysignals/", "/scanorganic/", "/codexentry/"] as const;
+
 /** What one EDDN envelope says that a watch rule could be about; null for everything else. */
 export function decodeWatchEvent(env: EddnEnvelope): WatchEvent | null {
   const ref = String(env.$schemaRef ?? "");

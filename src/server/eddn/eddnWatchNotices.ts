@@ -22,6 +22,8 @@ import type { WatchEvent } from "./watchEvents.js";
 export interface EddnWatchNoticeSink {
   prefs(): { eddnWatch?: EddnWatchPrefsDTO; customRules?: CustomBodyRule[] };
   announceEddn(f: EddnFind): boolean;
+  /** True when the bell has already told of this rule + subject (it is not told again, so it takes no hourly slot). */
+  knowsEddn?(f: EddnFind): boolean;
   announceEddnHeldBack(h: { ruleKey: string; label: string; count: number; hour: string }, perHour: number): boolean;
 }
 
@@ -74,7 +76,12 @@ export function createEddnWatchNotices(opts: {
   const ctx = () => ({ here: opts.here(), customRules: opts.notices.prefs().customRules ?? [], codexName: opts.codexName });
   const tell = (finds: EddnFind[]) => {
     const p = prefs();
-    const { pass, heldBack } = gate.admit(finds, p.perHour);
+    // Repeats of what already reached the bell (more news of the same body, another commander's codex entry for the
+    // same thing) are dropped before the cap: otherwise they fill the rule's hour and hold back real new finds.
+    const known = opts.notices.knowsEddn;
+    const fresh = known ? finds.filter((f) => !known.call(opts.notices, f)) : finds;
+    if (!fresh.length) return;
+    const { pass, heldBack } = gate.admit(fresh, p.perHour);
     let added = false;
     for (const f of pass) {
       if (!opts.notices.announceEddn(f)) continue;

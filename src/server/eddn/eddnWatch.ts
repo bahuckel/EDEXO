@@ -11,7 +11,7 @@
 import { decodeEddnFrame } from "./eddnMessage.js";
 import { EDDN_HOST, EDDN_PORT } from "./eddnConsumer.js";
 import { ZmtpSubscriber, type ZmtpSubscriberOptions } from "./zmtpSubscriber.js";
-import { decodeWatchEvent, type WatchEvent } from "./watchEvents.js";
+import { decodeWatchEvent, WATCH_SCHEMAS, type WatchEvent } from "./watchEvents.js";
 import { WatchBodies, type WatchBody } from "./watchBodies.js";
 import type { EddnWatchStatusDTO } from "../../shared/notices.js";
 
@@ -87,7 +87,7 @@ export function createEddnWatch(opts: EddnWatchOptions = {}): EddnWatch {
       ring[slot] = 0;
     }
     ring[slot]!++;
-    const env = decodeEddnFrame(raw);
+    const env = decodeEddnFrame(raw, WATCH_SCHEMAS);
     const e = env ? decodeWatchEvent(env) : null;
     if (!e) return;
     kept[e.kind]++;
@@ -125,6 +125,8 @@ export function createEddnWatch(opts: EddnWatchOptions = {}): EddnWatch {
       // 5 s, then doubling to 5 min while the relay or the network is down (a volunteer relay: do not hammer it).
       reconnectDelayMs: 5000,
       reconnectMaxDelayMs: 300_000,
+      // The relay sends many messages a second: two silent minutes is a dead link (sleep, network change).
+      idleTimeoutMs: 120_000,
       onMessage: handleFrame,
       onError: (err) => {
         lastError = err.message;

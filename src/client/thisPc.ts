@@ -3,6 +3,8 @@
  * window or a HUD), and what follows from it for what a page shows.
  */
 
+import { noticeIsPcOnly } from "../shared/notices";
+
 /** The app opened on the PC it runs on (not a paired phone or tablet). */
 export function isThisPc(): boolean {
   const h = window.location.hostname;
@@ -14,5 +16,5 @@ export function isThisPc(): boolean {
  * §5: "Do not show on phone"). The bell's list and its count, and the phone HUD's.
  */
 export function noticesShownHere<T extends { kind: string }>(items: readonly T[], pc: boolean = isThisPc()): T[] {
-  return pc ? (items as T[]) : items.filter((n) => n.kind !== "eddn");
+  return pc ? (items as T[]) : items.filter((n) => !noticeIsPcOnly(n));
 }

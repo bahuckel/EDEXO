@@ -89,6 +89,16 @@ describe("the setting", () => {
     ]);
     expect(new Set(rules.map((r) => r.id)).size).toBe(rules.length);
   });
+
+  it("never makes up an id another rule already carries (review R20)", () => {
+    const keep = { id: "c1-crystalline-shards-t", name: "", text: "Crystalline Shards Teal", on: true };
+    const before = mergeEddnWatchPrefs(undefined, { codexRules: [{ id: "", text: "Crystalline Shards Turquoise" }, keep] }).codexRules;
+    const after = mergeEddnWatchPrefs(undefined, { codexRules: [keep, { id: "", text: "Crystalline Shards Turquoise" }] }).codexRules;
+    for (const rules of [before, after]) {
+      expect(rules.find((r) => r.text.endsWith("Teal"))!.id).toBe("c1-crystalline-shards-t");
+      expect(new Set(rules.map((r) => r.id)).size).toBe(2);
+    }
+  });
 });
 
 describe("a body's finds", () => {

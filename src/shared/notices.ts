@@ -20,6 +20,11 @@ import { DEFAULT_EDDN_WATCH_PREFS, mergeEddnWatchPrefs, type EddnWatchPrefsDTO }
  */
 export type NoticeKind = "notable" | "record" | "nsp" | "poi" | "carrier" | "codex" | "achievement" | "jumponium" | "cg" | "eddn";
 
+/** Kinds shown only on the PC the app runs on, never on a paired phone (owner 2026-12-01: the EDDN watch's). */
+export function noticeIsPcOnly(n: { kind: string }): boolean {
+  return n.kind === "eddn";
+}
+
 export interface NoticeDTO {
   id: string;
   /** ISO time of the journal line that raised it. */
