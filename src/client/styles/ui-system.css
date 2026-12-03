@@ -155,8 +155,11 @@
 }
 
 /*
-  9. ui/Button (round 6): one button system. The older classes stay on the elements for their layout rules; these
-  win over their looks (:root:root, loaded last). Cut corner as the rest of the cockpit; sentence case.
+  9. Buttons (round 6): one button system, `ui-btn ui-btn--<look> ui-btn--<size>` on the element. Looks: primary = the
+  one action of a panel (filled), secondary = every other action (outline), ghost = a quiet action (text only),
+  danger = destroys something. Sizes: sm 28 px, md 34 px. Toggles and chips that show a selection keep their own
+  classes (rule 1). The older classes stay on the elements for their layout rules; these win over their looks
+  (:root:root, loaded last). Cut corner as the rest of the cockpit; sentence case.
 */
 :root:root .ui-btn {
   display: inline-flex;
