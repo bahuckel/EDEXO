@@ -1838,8 +1838,9 @@ export class GalaxyEngine {
       this.cloudUniforms.uOpacity.value =
         CLOUDS_OVER_PLANE * Math.min(1, Math.max(0.08, (d - 4_000) / 30_000)) * backdropIn * this.cloudGain;
     }
-    // Still fading: the next frame is wanted too.
-    if (pointsIn < 1 || backdropIn < 1) this.invalidate();
+    // Still fading: the next frame is wanted too. Only while a fade runs: what never arrived (no galaxy index, a
+    // picture that failed) must not keep the map drawing every frame (review R27).
+    if ((this.pointsFrom && pointsIn < 1) || (this.backdropFrom && backdropIn < 1)) this.invalidate();
   }
 
   /**

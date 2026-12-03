@@ -201,16 +201,26 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
   const [discoveries, setDiscoveries] = useState<DiscoveriesDTO | null>(null);
   const [loadedLists, setLoadedLists] = useState<ReadonlySet<DiscoveriesTab>>(() => new Set());
   const [discoveriesError, setDiscoveriesError] = useState<string | null>(null);
+  // A list asked for is kept when it arrives even if the tab changed meanwhile (it is keyed by list), and not asked
+  // for twice: leaving a tab mid-fetch and coming back fetched the 23 MB Bodies list again (review R29).
+  const inFlight = useRef(new Set<DiscoveriesTab>());
+  const mounted = useRef(true);
   useEffect(() => {
-    if (view === "species" || loadedLists.has(view) || discoveriesError) return;
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (view === "species" || loadedLists.has(view) || discoveriesError || inFlight.current.has(view)) return;
     const list = view;
-    let live = true;
+    inFlight.current.add(list);
     void (async () => {
       try {
         const r = await fetch(`/api/discoveries?list=${list}`);
         if (!r.ok) throw new Error(r.statusText || `HTTP ${r.status}`);
         const j = (await r.json()) as DiscoveriesDTO;
-        if (!live) return;
+        if (!mounted.current) return;
         setDiscoveries((prev) => ({
           ...(prev ?? { generatedAt: j.generatedAt, systems: [], bodies: [], stars: [] }),
           generatedAt: j.generatedAt,
@@ -218,12 +228,11 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
         }));
         setLoadedLists((prev) => new Set(prev).add(list));
       } catch (e) {
-        if (live) setDiscoveriesError(e instanceof Error ? e.message : "Could not read your journals.");
+        if (mounted.current) setDiscoveriesError(e instanceof Error ? e.message : "Could not read your journals.");
+      } finally {
+        inFlight.current.delete(list);
       }
     })();
-    return () => {
-      live = false;
-    };
   }, [view, loadedLists, discoveriesError]);
   /*
     `useModal` focuses the first focusable in the dialog, which is the close button — right for

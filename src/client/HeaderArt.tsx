@@ -179,7 +179,8 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
           if (alive && wanted === skyKey) scene?.setSky(image, geometry);
         });
       }
-      made.step(turning() ? turnNow() : 0);
+      // moving(), as onMotion: a rebuild while resting for the game keeps the sky where it is turning (review R28).
+      made.step(moving() ? turnNow() : 0);
       box.replaceChildren(layers);
     };
     const schedule = () => {
