@@ -12,12 +12,28 @@
 
   The head of each file is read once: a file's commander never changes, so the answer is kept for the whole run; a
   file that names nobody yet (the game just started it) is read again when it grows.
+
+  Kept across runs too (1.4.4 §3, measured 2026-12-02: every start opened the head and the tail of all 339 of the
+  owner's journals, ~0.33 s before anything else): journal-heads.json beside the settings, each answer taken again
+  only when the file's size is still the one it was read at. Only the newest file's tail is read: whether a session
+  ended with Shutdown matters for the newest file alone.
 */
-import { openSync, readSync, closeSync, statSync } from "node:fs";
+import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import path from "node:path";
+import { writeFileAtomic } from "./atomicWrite.js";
+import { resolveUserSettingsJsonPath } from "./paths.js";
 
 export type JournalCommander = { fid: string; name: string };
 
-type Head = { size: number; fid: string | null; name: string | null; part: number; shutdown: boolean };
+type Head = {
+  size: number;
+  fid: string | null;
+  name: string | null;
+  part: number;
+  shutdown: boolean;
+  /** The tail was read for `shutdown` (only the newest file's is). */
+  tail?: boolean;
+};
 
 /** How much of a file is read for its commander: the Commander line is the second, LoadGame a few after it. */
 const HEAD_BYTES = 64 * 1024;
@@ -25,6 +41,40 @@ const HEAD_BYTES = 64 * 1024;
 const TAIL_BYTES = 4 * 1024;
 
 const heads = new Map<string, Head>();
+
+/** The answers of earlier runs (journal-heads.json), read on the first question; null: not read yet. */
+let saved: Map<string, Head> | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function savedHeadsFile(): string {
+  return path.join(path.dirname(resolveUserSettingsJsonPath()), "journal-heads.json");
+}
+
+function savedHeads(): Map<string, Head> {
+  if (saved) return saved;
+  saved = new Map();
+  try {
+    const j = JSON.parse(readFileSync(savedHeadsFile(), "utf8")) as { v?: number; heads?: Record<string, Head> };
+    if (j.v === 1 && j.heads) for (const [f, h] of Object.entries(j.heads)) if (typeof h?.size === "number") saved.set(f, h);
+  } catch {
+    /* none yet, or unreadable: read the files */
+  }
+  return saved;
+}
+
+/** Writes what this run knows, a moment after the last new answer (one write for a folder read at start). */
+function saveSoon(): void {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    try {
+      writeFileAtomic(savedHeadsFile(), JSON.stringify({ v: 1, heads: Object.fromEntries(heads) }));
+    } catch {
+      /* next run reads the files again */
+    }
+  }, 2000);
+  (saveTimer as { unref?: () => void }).unref?.();
+}
 
 function readSlice(file: string, start: number, length: number): string {
   const fd = openSync(file, "r");
@@ -85,15 +135,21 @@ export function readJournalHead(file: string, settled = false): Head | null {
   } catch {
     return null;
   }
-  const known = cached;
+  // An earlier run's answer counts while the file is still the size it was read at.
+  const known = cached ?? savedHeads().get(file);
   // A commander once found is final; the Shutdown flag only matters for the newest file and is read again there.
-  if (known && known.size === size) return known;
+  if (known && known.size === size && (settled || known.tail !== false)) {
+    if (!cached) heads.set(file, known);
+    return known;
+  }
   try {
     const h = known?.fid ? { fid: known.fid, name: known.name, part: known.part } : parseHead(readSlice(file, 0, Math.min(size, HEAD_BYTES)));
-    const tail = size > 0 ? readSlice(file, Math.max(0, size - TAIL_BYTES), Math.min(size, TAIL_BYTES)) : "";
+    const readTail = !settled && size > 0;
+    const tail = readTail ? readSlice(file, Math.max(0, size - TAIL_BYTES), Math.min(size, TAIL_BYTES)) : "";
     const lastLine = tail.trimEnd().split("\n").pop() ?? "";
-    const head: Head = { size, ...h, shutdown: EVENT_RE.exec(lastLine)?.[1] === "Shutdown" };
+    const head: Head = { size, ...h, shutdown: EVENT_RE.exec(lastLine)?.[1] === "Shutdown", tail: readTail };
     heads.set(file, head);
+    saveSoon();
     return head;
   } catch {
     return null;
@@ -164,4 +220,5 @@ export function gameCommander(files: readonly string[]): JournalCommander | null
 /** For tests: forget what was read. */
 export function clearJournalHeads(): void {
   heads.clear();
+  saved = null;
 }
