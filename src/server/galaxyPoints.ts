@@ -27,6 +27,7 @@
 import { loadBioIndex, loadBioIndexAsync, type BioIndex } from "./bioIndex.js";
 import { galaxySystemValues } from "./galaxyValueSearch.js";
 import { SLICE, runSliced, runSync } from "./sliced.js";
+import { mapCacheKey, readMapCache, writeMapCache } from "./galaxyMapCache.js";
 
 export const POINTS_MAGIC = "EDXPTS01";
 export const POINTS_HEADER = 40;
@@ -125,8 +126,14 @@ export function galaxyPointsAsync(stride = 1): Promise<Buffer | null> {
   if (was) return was;
   const gen = generation;
   const p: Promise<Buffer | null> = (async () => {
-    const index = await loadBioIndexAsync();
-    const buf = index ? await runSliced(pointsSteps(index, stride, galaxySystemValues(index))) : null;
+    // Kept on disk from an earlier open of the same index and prices (galaxyMapCache.ts): no index read at all.
+    const key = mapCacheKey();
+    let buf = key ? await readMapCache(`points-${stride}`, key, POINTS_MAGIC) : null;
+    if (!buf) {
+      const index = await loadBioIndexAsync();
+      buf = index ? await runSliced(pointsSteps(index, stride, galaxySystemValues(index))) : null;
+      if (buf && key && gen === generation) void writeMapCache(`points-${stride}`, key, buf);
+    }
     if (gen !== generation) return buf;
     if (!cached.has(stride)) cached.set(stride, buf);
     return cached.get(stride)!;

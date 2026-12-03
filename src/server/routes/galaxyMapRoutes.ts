@@ -5,7 +5,8 @@
 import type express from "express";
 import { getProjectRoot } from "../paths.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
-import { encodeCells, encodeTile, parseCellParam, sectorNames, tileIndex } from "../galaxyTiles.js";
+import { encodeTile, parseCellParam, sectorNames, tileIndex } from "../galaxyTiles.js";
+import { galaxyCellsAsync } from "../galaxyMapCache.js";
 import { loadBioIndexAsync, TIER_BODIES_KNOWN, TIER_CODEX, TIER_DSS, TIER_FSS } from "../bioIndex.js";
 import { galaxySystemSpecies, galaxySystemValues } from "../galaxyValueSearch.js";
 import { findPlottedSystems } from "../navRouteLog.js";
@@ -23,10 +24,11 @@ import { noIndex, sendBinary } from "./galaxyHttp.js";
 
 export function registerGalaxyMapRoutes(app: express.Express, opts: HttpServerOptions): void {
   /** The non-empty 1,280 ly cells and their system counts (layout in galaxyTiles.ts). */
-  app.get("/api/galaxy/cells", (_req, res) => {
-    const t = tileIndex();
-    if (!t) return void noIndex(res);
-    sendBinary(res, encodeCells(t));
+  app.get("/api/galaxy/cells", async (_req, res) => {
+    // Held, kept on disk, or built (galaxyMapCache.ts): the map's first frame no longer waits for the tile index.
+    const buf = await galaxyCellsAsync();
+    if (!buf) return void noIndex(res);
+    sendBinary(res, buf);
   });
 
   /** Each cell's sector name, same order as `/api/galaxy/cells` ("" where none). */

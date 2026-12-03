@@ -51,6 +51,8 @@ describe("the overview points, cleared while they are being built", () => {
     clearGalaxyPoints();
     const fresh = galaxyPointsAsync(4);
     expect(fresh).not.toBe(old);
+    // Each build looks for its copy on disk first (galaxyMapCache.ts; none here), then reads the index.
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
     reads[0]!.resolve(null);
     await old;
     await settle();

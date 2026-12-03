@@ -93,7 +93,8 @@ export function registerGalaxyRoutes(
     file's summary) loaded ~360 MB it never read, held for five idle minutes. The rest load what they need themselves
     (`loadBioIndexAsync`, `galaxyPointsAsync`) or read only the journal.
   */
-  const NEEDS_TILES = new Set(["/cells", "/sector-names", "/sector", "/tile", "/find"]);
+  // `/cells` reads the tile index itself, or its copy on disk (galaxyMapCache.ts), so it is not waited for here.
+  const NEEDS_TILES = new Set(["/sector-names", "/sector", "/tile", "/find"]);
   const NEEDS_TRAITS = new Set(["/traits", "/filter"]);
   /*
     These read only the journal store or the download's status, so they do not keep the map's memory

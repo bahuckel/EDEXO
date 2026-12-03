@@ -20,6 +20,7 @@
  * matcher's opinion about what might grow there; it is a sighting somebody logged. That makes it a
  * different claim from the backlog panel's predictions, and the two must not be blended in one list.
  */
+import { createHash } from "node:crypto";
 import type { BioIndex, BioIndexSystem } from "./bioIndex.js";
 import { loadBioIndex } from "./bioIndex.js";
 import { getCachedPriceIndex, getCachedSpeciesDatabase } from "./snapshot.js";
@@ -386,6 +387,26 @@ export function galaxySystemSpecies(
       baseCr: p?.price ?? null,
     };
   });
+}
+
+/**
+ * What every species sells for, as a short hash: the per-system values above are built from it, so the map's
+ * opening data kept on disk (galaxyMapCache.ts) names it and is built again when a price changes. Every species of
+ * the tree, not only the index's, so it needs no index read. Once per species tree and price list.
+ */
+const priceSignatures = new WeakMap<object, WeakMap<object, string>>();
+export function galaxyPriceSignature(): string {
+  const db = getCachedSpeciesDatabase();
+  const prices = getCachedPriceIndex();
+  let byPrices = priceSignatures.get(db);
+  if (!byPrices) priceSignatures.set(db, (byPrices = new WeakMap()));
+  let sig = byPrices.get(prices);
+  if (sig === undefined) {
+    const h = createHash("sha1");
+    for (const e of db.species) h.update(`${e.id}=${lookupPrice(prices, e.displayName, e.id) ?? ""};`);
+    byPrices.set(prices, (sig = h.digest("hex").slice(0, 16)));
+  }
+  return sig;
 }
 
 export function clearGalaxySystemValues(): void {
