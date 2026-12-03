@@ -1,7 +1,7 @@
 /**
  * Map planet sample → host star spectral row from `context.starSummaries` (see ED Exo Compare `feederStarHost.ts`).
  */
-import { parseDesignationTailFromFullBodyName, parseShortDesignation } from "./eliteDesignation.js";
+import { parseDesignationTailFromFullBodyName, parseShortDesignation } from "../shared/eliteDesignation.js";
 
 export interface FeederStarSummary {
   name: string;
