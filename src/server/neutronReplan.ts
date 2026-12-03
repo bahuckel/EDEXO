@@ -70,8 +70,11 @@ export function createNeutronReplanner(deps: {
     } catch {
       index = null;
     }
+    // Options → Star predictions "None" (owner 2026-12-01) also holds for the re-plots of a route planned with them
+    // (review R12): only the known neutron stars then.
+    const predicted = store.starPredictions === "off" ? null : (left.predicted ?? null);
     // Planned with predicted neutron stars: the facts table alone will do (predictedNeutrons.ts).
-    if (!index && !left.predicted) return;
+    if (!index && !predicted) return;
     // Nothing above awaits, so a second call cannot slip in between the check and this.
     busy = true;
     try {
@@ -87,7 +90,7 @@ export function createNeutronReplanner(deps: {
       const idx = await indexFor(index, waypoints, {
         rangeLy: left.rangeLy ?? s.rangeLy ?? 50,
         boost: left.boost ?? s.boostFactor ?? 4,
-        predicted: left.predicted ?? null,
+        predicted,
         notNeutron: neutronLive.notNeutron(),
       });
       if (!idx) return;

@@ -264,7 +264,7 @@ describe("a flown route's predicted stop, checked against the game", () => {
     const here = { name: "Sol", pos: { x: 0, y: 0, z: 0 } };
     expect(onPredictedStarLine({ event: "FSDTarget", Name: "Pred AB-C d1-5", SystemAddress: 1001, StarClass: "K" }, deps)).toBe(true);
     expect(deps.log).toHaveBeenCalledWith(expect.objectContaining({ neutron: false, starClass: "K", address: 1001 }));
-    expect(replan).toHaveBeenCalledWith({ why: notNeutronWhy("Pred AB-C d1-5", "K") });
+    expect(replan).toHaveBeenCalledWith({ why: notNeutronWhy("Pred AB-C d1-5", "K"), again: true });
     expect(live.notNeutron()).toEqual(["1001"]);
     expect(live.view(here)!.notNeutron).toEqual({ name: "Pred AB-C d1-5", starClass: "K" });
     live.onJump({ name: "Elsewhere", pos: { x: 50, y: 0, z: 0 } });
@@ -285,7 +285,7 @@ describe("a flown route's predicted stop, checked against the game", () => {
     expect(flagPredictedStop(1002, deps)).toBe(false);
     expect(flagPredictedStop(1001, deps)).toBe(true);
     expect(deps.log).toHaveBeenCalledWith(expect.objectContaining({ neutron: false, starClass: null, source: "flag" }));
-    expect(replan).toHaveBeenCalledWith({ why: notNeutronWhy("Pred AB-C d1-5", null) });
+    expect(replan).toHaveBeenCalledWith({ why: notNeutronWhy("Pred AB-C d1-5", null), again: true });
     const again = createNeutronLive({ filePath: file, deliver: () => undefined });
     expect(again.notNeutron()).toEqual(["1001"]);
   });
@@ -318,7 +318,7 @@ describe("Real neutron ✓ ✗ from the drawer", () => {
     expect(d.log).toHaveBeenCalledWith(expect.objectContaining({ address: 1001, neutron: true, source: "flag" }));
     expect(predictedVerdict({ address: 1003, system: "Pred CD-E d2-9", chance: 0.96, neutron: false }, d)).toEqual({ flown: true });
     expect(live.notNeutron()).toEqual(["1003"]);
-    expect(d.replanner.replan).toHaveBeenCalledWith({ why: notNeutronWhy("Pred CD-E d2-9", null) });
+    expect(d.replanner.replan).toHaveBeenCalledWith({ why: notNeutronWhy("Pred CD-E d2-9", null), again: true });
   });
 
   it("on a plan not flown: logged only, the drawer plans again; and a flown route starts without the ✗ ones", () => {

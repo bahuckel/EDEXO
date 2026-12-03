@@ -338,3 +338,48 @@ describe("a re-plot asked for again while one runs", () => {
     expect(planRoute).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("review R10, R12, R13: predicted stops on the route being flown", () => {
+  const PREDICTED: LiveHop[] = [
+    hop("Sol", 0, "start", 0, 0, { address: 10 }),
+    hop("Pred A", 250, "neutron", 2, 0, { address: 21, chance: 0.9 }),
+    hop("Pred B", 640, "neutron", 2, 1, { address: 22, chance: 0.85 }),
+    hop("Colonia", 900, "waypoint", 1, 1, { address: 13 }),
+  ];
+
+  it("a ✗ asks for its re-plot with `again`, so a running one does not swallow it (R10)", async () => {
+    const { flagPredictedStop } = await import("../src/server/neutronPredictedCheck.js");
+    const live = createNeutronLive({ filePath: null, deliver: () => undefined });
+    live.start(PREDICTED, SOL, PLAN);
+    const replan = vi.fn(async () => undefined);
+    expect(flagPredictedStop(22, { neutronLive: live, replanner: { replan }, log: () => true })).toBe(true);
+    expect(replan).toHaveBeenCalledWith(expect.objectContaining({ again: true }));
+  });
+
+  it("a ✓ after a ✗ takes the system off the left-out list (R13)", () => {
+    const live = createNeutronLive({ filePath: null, deliver: () => undefined });
+    live.start(PREDICTED, SOL, PLAN);
+    live.flagWrong(21);
+    expect(live.notNeutron()).toContain("21");
+    live.confirm(21);
+    expect(live.notNeutron()).not.toContain("21");
+  });
+
+  it("re-plots plan without predicted stars once Star predictions is None (R12)", async () => {
+    const store = new GameStateStore();
+    store.starPredictions = "off";
+    const live = createNeutronLive({ filePath: null, deliver: () => undefined });
+    live.start(PREDICTED, SOL, { ...PLAN, predicted: { minChance: 0.8 } } as never);
+    const indexFor = vi.fn(async () => null);
+    const replanner = createNeutronReplanner({
+      store,
+      neutronLive: live,
+      push: () => undefined,
+      shipHere: () => ({ name: "Somewhere", pos: { x: 300, y: 400, z: 0 } }),
+      loadIndex: () => ({ within: () => [], nameOf: () => "" }) as never,
+      plannerIndexFor: indexFor as never,
+    });
+    await replanner.replan();
+    expect(indexFor).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ predicted: null }));
+  });
+});

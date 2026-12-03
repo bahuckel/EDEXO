@@ -41,7 +41,8 @@ export function onPredictedStarLine(line: JournalLine, deps: PredictedCheckDeps)
     starClass: line.StarClass,
     source: jump ? "StartJump" : "FSDTarget",
   });
-  if (!checked.neutron) void deps.replanner.replan({ why: notNeutronWhy(checked.hop.name, line.StarClass) });
+  // `again`: a re-plot already running took the old list of systems to leave out; this one must still run (review R10).
+  if (!checked.neutron) void deps.replanner.replan({ why: notNeutronWhy(checked.hop.name, line.StarClass), again: true });
   return true;
 }
 
@@ -57,7 +58,7 @@ export function flagPredictedStop(address: number, deps: PredictedCheckDeps): bo
     starClass: null,
     source: "flag",
   });
-  void deps.replanner.replan({ why: notNeutronWhy(hop.name, null) });
+  void deps.replanner.replan({ why: notNeutronWhy(hop.name, null), again: true });
   return true;
 }
 

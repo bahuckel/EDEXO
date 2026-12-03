@@ -396,9 +396,14 @@ export function createNeutronLive(opts: {
     },
     confirm(address) {
       if (!st) return null;
+      const key = String(address);
+      // A ✓ undoes an earlier ✗ (a misclick): the next re-plots may use it again (review R13).
+      if (st.notNeutron?.includes(key)) {
+        st.notNeutron = st.notNeutron.filter((k) => k !== key);
+        persist();
+      }
       const i = st.hops.findIndex((h, k) => k > st!.at && h.chance != null && h.address === address);
       if (i < 0) return null;
-      const key = String(address);
       if (!st.checked?.includes(key)) st.checked = [...(st.checked ?? []), key];
       persist();
       return st.hops[i]!;
