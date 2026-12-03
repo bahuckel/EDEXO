@@ -44,8 +44,6 @@ import {
   compositeFragment,
   compositeVertex,
   overviewVertex,
-  markerFragment,
-  markerVertex,
   pickFragment,
   pickVertex,
   pointFragment,
@@ -81,6 +79,7 @@ import {
   TOP_HEIGHT,
 } from "./engineGl";
 import { eggFade, makeEgg } from "./easterEgg";
+import { gamePolyline, markerPoints, planeCircles, removeOverlay } from "./engineOverlays";
 import {
   applyControlMode,
   FLIGHT_KEYS,
@@ -549,11 +548,7 @@ export class GalaxyEngine {
     rect: { x0: number; x1: number; zBottom: number; zTop: number; width: number; height: number },
     stride: number,
   ): void {
-    for (const c of this.clouds) {
-      this.backdrop.remove(c);
-      c.geometry.dispose();
-      (c.material as THREE.Material).dispose();
-    }
+    for (const c of this.clouds) removeOverlay(this.backdrop, c);
     this.clouds = [];
     const n = Math.floor(sprites.length / stride);
     // Where the light ends and the dust begins: dust sprites carry an opacity under 1 and a fixed colour.
@@ -835,42 +830,13 @@ export class GalaxyEngine {
     const old = this.markerLayers.get(layer);
     const wasVisible = old ? old.points.visible : true;
     if (old) {
-      this.overlay.remove(old.points);
-      old.points.geometry.dispose();
-      (old.points.material as THREE.Material).dispose();
+      removeOverlay(this.overlay, old.points);
       this.markerLayers.delete(layer);
     }
     if (items.length) {
       const n = items.length;
-      const pos = new Float32Array(n * 3);
-      const col = new Float32Array(n * 3);
-      const size = new Float32Array(n);
-      items.forEach((m, i) => {
-        pos[i * 3] = m.x;
-        pos[i * 3 + 1] = m.y;
-        pos[i * 3 + 2] = -m.z;
-        col.set(m.color, i * 3);
-        size[i] = m.size;
-      });
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute("aColor", new THREE.BufferAttribute(col, 3));
-      geo.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
-      const points = new THREE.Points(
-        geo,
-        new THREE.ShaderMaterial({
-          glslVersion: THREE.GLSL3,
-          vertexShader: markerVertex,
-          fragmentShader: markerFragment,
-          uniforms: { uPixelRatio: this.ringUniforms.uPixelRatio, uMarkerScale: this.markerScale },
-          transparent: true,
-          depthTest: false,
-          depthWrite: false,
-        }),
-      );
-      points.frustumCulled = false;
-      points.visible = wasVisible;
-      points.renderOrder = priority;
+      const uniforms = { uPixelRatio: this.ringUniforms.uPixelRatio, uMarkerScale: this.markerScale };
+      const points = markerPoints(items, uniforms, priority, wasVisible);
       this.overlay.add(points);
       this.markerLayers.set(layer, {
         items,
@@ -903,21 +869,11 @@ export class GalaxyEngine {
     if (sig === this.routeSig) return;
     this.routeSig = sig;
     if (this.routeLine) {
-      this.overlay.remove(this.routeLine);
-      this.routeLine.geometry.dispose();
-      (this.routeLine.material as THREE.Material).dispose();
+      removeOverlay(this.overlay, this.routeLine);
       this.routeLine = null;
     }
     if (route.length > 1) {
-      const pos = new Float32Array(route.length * 3);
-      route.forEach((p, i) => pos.set([p.x, p.y, -p.z], i * 3));
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      this.routeLine = new THREE.Line(
-        geo,
-        new THREE.LineBasicMaterial({ color: 0x5fe6ff, transparent: true, opacity: 0.8, depthTest: false }),
-      );
-      this.routeLine.frustumCulled = false;
+      this.routeLine = gamePolyline(route, 0x5fe6ff, 0.8);
       this.overlay.add(this.routeLine);
     }
     this.shipPos = ship;
@@ -948,24 +904,13 @@ export class GalaxyEngine {
     loop = false,
   ): void {
     if (this.planLine) {
-      this.overlay.remove(this.planLine);
-      this.planLine.geometry.dispose();
-      (this.planLine.material as THREE.Material).dispose();
+      removeOverlay(this.overlay, this.planLine);
       this.planLine = null;
     }
     this.planStops = stops;
     const pts = from && stops.length ? [from, ...stops, ...(loop ? [from] : [])] : stops;
     if (pts.length > 1) {
-      const pos = new Float32Array(pts.length * 3);
-      pts.forEach((p, i) => pos.set([p.x, p.y, -p.z], i * 3));
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      this.planLine = new THREE.Line(
-        geo,
-        new THREE.LineBasicMaterial({ color: 0xc9a2ff, transparent: true, opacity: 0.9, depthTest: false }),
-      );
-      this.planLine.frustumCulled = false;
-      this.planLine.renderOrder = 4;
+      this.planLine = gamePolyline(pts, 0xc9a2ff, 0.9, 4);
       this.overlay.add(this.planLine);
     }
     this.invalidate();
@@ -980,22 +925,11 @@ export class GalaxyEngine {
   setPathLine(name: string, pts: { x: number; y: number; z: number }[], colour: number): void {
     const old = this.pathLines.get(name);
     if (old) {
-      this.overlay.remove(old);
-      old.geometry.dispose();
-      (old.material as THREE.Material).dispose();
+      removeOverlay(this.overlay, old);
       this.pathLines.delete(name);
     }
     if (pts.length > 1) {
-      const pos = new Float32Array(pts.length * 3);
-      pts.forEach((p, i) => pos.set([p.x, p.y, -p.z], i * 3));
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      const line = new THREE.Line(
-        geo,
-        new THREE.LineBasicMaterial({ color: colour, transparent: true, opacity: 0.9, depthTest: false }),
-      );
-      line.frustumCulled = false;
-      line.renderOrder = 4;
+      const line = gamePolyline(pts, colour, 0.9, 4);
       this.overlay.add(line);
       this.pathLines.set(name, line);
     }
@@ -1011,41 +945,11 @@ export class GalaxyEngine {
   setCircles(name: string, circles: { x: number; y: number; z: number; r: number }[], colour: number): void {
     const old = this.circleSets.get(name);
     if (old) {
-      this.overlay.remove(old);
-      old.geometry.dispose();
-      (old.material as THREE.Material).dispose();
+      removeOverlay(this.overlay, old);
       this.circleSets.delete(name);
     }
     if (circles.length) {
-      const SEG = 48;
-      const pos = new Float32Array(circles.length * SEG * 6);
-      let o = 0;
-      for (const c of circles) {
-        for (let i = 0; i < SEG; i++) {
-          const a0 = (i / SEG) * Math.PI * 2;
-          const a1 = ((i + 1) / SEG) * Math.PI * 2;
-          pos.set(
-            [
-              c.x + c.r * Math.cos(a0),
-              c.y,
-              -(c.z + c.r * Math.sin(a0)),
-              c.x + c.r * Math.cos(a1),
-              c.y,
-              -(c.z + c.r * Math.sin(a1)),
-            ],
-            o,
-          );
-          o += 6;
-        }
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      const lines = new THREE.LineSegments(
-        geo,
-        new THREE.LineBasicMaterial({ color: colour, transparent: true, opacity: 0.55, depthTest: false }),
-      );
-      lines.frustumCulled = false;
-      lines.renderOrder = 3;
+      const lines = planeCircles(circles, colour);
       this.overlay.add(lines);
       this.circleSets.set(name, lines);
     }
