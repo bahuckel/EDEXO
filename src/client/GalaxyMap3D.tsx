@@ -10,99 +10,34 @@
 import { useInTab, useTabInFront } from "./tabs/TabHost";
 import { GALAXY_DRAWER_EVENT, peekGalaxyDrawer, takeGalaxyDrawer } from "./galaxyDrawerRequest";
 import { withTransition } from "./motion";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  GalaxyEngine,
-  type EngineStats,
-  type MarkerItem,
-  type Selection,
-} from "./galaxy3d/GalaxyEngine";
-import { usePlotted } from "./galaxy3d/plottedSystems";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { EngineStats, GalaxyEngine, Selection } from "./galaxy3d/GalaxyEngine";
 import { detectGraphics, type Graphics } from "./galaxy3d/capabilities";
-import { SYSTEM_CHANGED_EVENT } from "./useLiveSnapshot";
-import { placeLabels } from "./galaxy3d/labelPlacement";
 import type { GalaxySearchApplied } from "./GalaxySearchPanel";
 import { GalaxyIndexDownload } from "./GalaxyIndexDownload";
 import { useGalaxyIndexDue } from "./galaxyIndexDue";
-import type { NavRouteSystemDTO } from "./GalaxyNavRoutePanel";
-import {
-  EMPTY_GALAXY_FILTER,
-  galaxyFilterQuery,
-  galaxyFilterTicks,
-  isGalaxyFilterState,
-} from "./GalaxyFilterPanel";
-import {
-  EXPEDITION_FOCUS_EVENT,
-  ExpeditionDrawer,
-  expeditionColours,
-  expeditionSize,
-  takeExpeditionFocus,
-} from "./ExpeditionDrawer";
+import { EMPTY_GALAXY_FILTER, galaxyFilterTicks, isGalaxyFilterState } from "./GalaxyFilterPanel";
 import type { JumpRow } from "./galaxy3d/jumpRow";
 import type { FinderHit, FinderResult } from "@shared/finder";
-import { StationsList } from "./galaxy3d/StationsAt";
-import { STATIONS_CHANGED_EVENT } from "./StationsPanel";
-import { useCarriersStationsTab, type CarriersStationsPick } from "./carriersStationsTab";
-import {
-  CodexMenu,
-  DrawerLoading,
-  FinderDrawer,
-  JumponiumDrawer,
-  NeutronDrawer,
-  SpanshRouteDrawer,
-  preloadGalaxyDrawers,
-} from "./galaxy3d/lazyDrawers";
-import { clearStationsAtCache } from "./galaxy3d/StationsAt";
-import { keptNeutronMarks, neutronMarkers, NEUTRON_LINE_COLOUR, type NeutronMark } from "./galaxy3d/neutronMarks";
+import { useCarriersStationsTab } from "./carriersStationsTab";
+import { preloadGalaxyDrawers } from "./galaxy3d/lazyDrawers";
+import { keptNeutronMarks, type NeutronMark } from "./galaxy3d/neutronMarks";
 import type { ExpeditionFieldDTO, ExpeditionPlanDTO } from "@shared/dto/expedition";
-import {
-  galaxyPictureSprites,
-  galaxyImageRect,
-  REGION_MAP_SIZE,
-  xForRegionPx,
-  zForRegionPz,
-} from "./regionBackdrop";
-import { CLOUD_SPRITE_STRIDE } from "@shared/galaxySprites";
-import { regionOutlines, type RegionOutlines } from "@shared/regionBorders.js";
-import { regionIndexForCoords, regionJoinKey, type RegionMapData } from "@shared/regionMap.js";
-import type { GalaxyFindDTO, GalaxyMineDTO, GalaxyNextDTO, GalaxyRouteDTO } from "@shared/types";
-import { copyText } from "./copyText";
-import type {
-  CodexMapKind,
-  CodexMapRegionDTO,
-  CodexMapRegionsDTO,
-  CodexMapSystemDTO,
-} from "@shared/dto/codexMap.js";
-import {
-  GALAXY_LAYERS,
-  layerPointText,
-  UNCONFIRMED_COLOUR,
-  type GalaxyLayerDTO,
-  type GalaxyLayerKind,
-} from "@shared/galaxyLayers.js";
+import type { RegionOutlines } from "@shared/regionBorders.js";
+import type { RegionMapData } from "@shared/regionMap.js";
+import type { GalaxyFindDTO, GalaxyNextDTO, GalaxyRouteDTO } from "@shared/types";
+import type { CodexMapKind, CodexMapRegionsDTO, CodexMapSystemDTO } from "@shared/dto/codexMap.js";
+import type { GalaxyLayerDTO, GalaxyLayerKind } from "@shared/galaxyLayers.js";
 import { isBool, usePersistedState } from "./usePersistedState";
-import { keptValue, useKeptState } from "./useKeptState";
+import { useKeptState } from "./useKeptState";
 import { MapTabs } from "./galaxy3d/G3dMenu";
 import {
-  codexColour,
-  dist,
   drawerFromUrl,
-  LABEL_H,
-  LABEL_POOL_MAX,
-  labelWidth,
-  MINE_UNFINISHED,
-  mineColour,
-  NAV_UNVISITED_COLOUR,
-  NAVROUTE_COLOUR,
-  PLAN_COLOUR,
   PICTURE_DETAIL_PX,
   PLAN_MARGIN,
-  SEARCH_COLOUR,
-  WORTH_STEPS_M,
   type Colour,
   type Drawer,
   type MineRow,
-  type SpanshFindHit,
 } from "./galaxy3d/mapConstants";
 import type { MapLookups } from "./galaxy3d/pointLookup";
 import { createHoverStore, HoverTip } from "./galaxy3d/hoverTip";
@@ -111,10 +46,28 @@ import { ViewMenu } from "./galaxy3d/ViewMenu";
 import { TargetsMenu } from "./galaxy3d/TargetsMenu";
 import { LayersMenu } from "./galaxy3d/LayersMenu";
 import { StatusBar } from "./galaxy3d/StatusBar";
-import { FindBox, type FindLayerHit } from "./galaxy3d/FindBox";
-import { FilterDrawer, NavRouteDrawer, SearchDrawer, StationsDrawer } from "./galaxy3d/InlineDrawers";
-import { onServerChange } from "./serverChanges";
-import { jsonOrNull } from "./http";
+import { FindBox } from "./galaxy3d/FindBox";
+import { useGalaxyEngine } from "./galaxyMap/useGalaxyEngine";
+import { useExtraLayers, useOwnBadges, useRoutePoll, useStationsChanged } from "./galaxyMap/useMapFeeds";
+import {
+  useDrawerMarkers,
+  useExpeditionOverlays,
+  useFinderAround,
+  useNeutronOverlay,
+} from "./galaxyMap/useDrawerOverlays";
+import {
+  useEngineSettings,
+  useFilterAnswer,
+  useRouteMarkers,
+  useSearchLayer,
+  useYouLayer,
+} from "./galaxyMap/useMapLayers";
+import { useCodexMode } from "./galaxyMap/useCodexMode";
+import { useTargets } from "./galaxyMap/useTargets";
+import { useFindBox } from "./galaxyMap/useFindBox";
+import { GalaxyFallback } from "./galaxyMap/GalaxyFallback";
+import { SelectionAside } from "./galaxyMap/SelectionAside";
+import { GalaxyDrawers } from "./galaxyMap/GalaxyDrawers";
 
 /** The base layers (View menu); a stored copy missing a key, or with a non-boolean, is not used. */
 const BASE_LAYERS = { photo: true, borders: true, labels: true, groups: true, you: true };
@@ -128,21 +81,17 @@ const isWaitMinM = (v: unknown): v is number => typeof v === "number" && Number.
 const isCloudGain = (v: unknown): v is number => typeof v === "number" && v >= 0 && v <= 3;
 const isPictureGain = (v: unknown): v is number => typeof v === "number" && v >= 0 && v <= 2;
 const isPictureDetail = (v: unknown): v is number => typeof v === "number" && (PICTURE_DETAIL_PX as readonly number[]).includes(v);
-/** Plotted systems marked at most, the most recently plotted (the engine's marker layers take thousands, not 10^5). */
-const PLOTTED_MARKERS = 20_000;
-/*
-  Where the camera was when the map last closed: a map started again opens there, for as long as the window. Behind
-  other tabs for ten minutes the map gives its memory back (TabSlot), and it came back zoomed out over the core
-  (a tester, 2026-10-29: "zoomed in in an area … comes back … he has to zoom in again").
-*/
-let keptCamera: { target: number[]; position: number[] } | null = null;
 
 /*
   The constants, the hover card, the side panel's records, why a dot is lit, and the View, Layers and
   Codex drawers and the status bar live in galaxy3d/ since the audit of 2026-10-22 (phase 1: no hook
   moved; every hook is still here, above the early return).
-*/
 
+  The 1.4.4 refactor moved the effects into hooks in galaxyMap/ (useGalaxyEngine, useMapFeeds, useDrawerOverlays,
+  useMapLayers, useCodexMode, useTargets, useFindBox), each called where its effects stood, so the hooks run in the
+  order they always did; the state stays here. The drawers, the side panel and the fallback screen are components
+  there too (GalaxyDrawers, SelectionAside, GalaxyFallback).
+*/
 export function GalaxyMap3D() {
   // Its polls run only while it is in front (a tab behind others stays mounted).
   const inFront = useTabInFront();
@@ -353,980 +302,108 @@ export function GalaxyMap3D() {
     if (!inTab) document.title = "Galaxy map — EDEXO";
   }, [inTab]);
 
-  useEffect(() => {
-    const el = host.current;
-    if (!el || graphics.tier === "none") return;
-    const pool = new Map<string, HTMLDivElement>();
-    const e = new GalaxyEngine(el, {
-      tier: graphics.tier,
-      onStats: setStats,
-      onHover: hoverStore.set,
-      onSelect: setSelection,
-      onPlaneClick: (g) => {
-        // The Codex mode: a click on the map picks the region under it.
-        const data = regionData.current;
-        if (!data) return;
-        const name = data.regions[regionIndexForCoords(data, g.x, g.z)];
-        // Same region, other spelling ("The Formidine Rift" from the list, "Formidine Rift" from the
-        // map): keep the current one, or a missed marker refetched and re-framed the region (tester
-        // report, 2026-09-30: "if you miss a dot everything resets").
-        if (name) setCodexRegion((cur) => (cur && regionJoinKey(cur) === regionJoinKey(name) ? cur : name));
-      },
-      // Names: placed without overlaps, written straight into the DOM (every rendered frame).
-      onLabels: (labels) => {
-        const layer = labelLayer.current;
-        if (!layer) return;
-        const placed = placeLabels(
-          labels.map((l) => ({ ...l, w: labelWidth(l), h: LABEL_H })),
-          { width: el.clientWidth - (panelOpen.current ? 380 : 0), height: el.clientHeight },
-        );
-        const byId = new Map(labels.map((l) => [l.id, l]));
-        const seen = new Set<string>();
-        for (const p of placed) {
-          seen.add(p.id);
-          const l = byId.get(p.id)!;
-          let div = pool.get(p.id);
-          if (!div) {
-            div = document.createElement("div");
-            layer.appendChild(div);
-            pool.set(p.id, div);
-          }
-          if (div.textContent !== l.text) div.textContent = l.text;
-          const cls = `g3d-label g3d-label--${l.kind}`;
-          if (div.className !== cls) div.className = cls;
-          // A badge is centred on its anchor by its own width (CSS), so its tail points at the dot below it.
-          const left = l.kind === "badge" ? l.x : p.left;
-          const top = l.kind === "badge" ? l.y : p.top;
-          div.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
-          div.style.display = "";
-        }
-        // Hidden, kept for the next frame — but a system's label is one div per system ever named, so
-        // past a screenful the hidden ones go rather than pile up for the session (plan 2.5, Opus 23).
-        for (const [id, div] of pool) {
-          if (seen.has(id)) continue;
-          if (pool.size > LABEL_POOL_MAX) {
-            div.remove();
-            pool.delete(id);
-          } else div.style.display = "none";
-        }
-      },
-    });
-    engine.current = e;
-    if (keptCamera) {
-      e.controls.target.fromArray(keptCamera.target);
-      e.camera.position.fromArray(keptCamera.position);
-      e.controls.update();
-      e.invalidate();
-    }
-    // The system picked before the map was let go: its marker and card again.
-    const keptSelection = keptValue<Selection | null>("galaxy.selection");
-    if (keptSelection) e.select(keptSelection);
-    const debugHandle = {
-      stats: () => e.getStats(),
-      bench: (n?: number) => e.bench(n),
-      camera: () => ({
-        target: e.controls.target.toArray().map(Math.round),
-        distance: Math.round(e.controls.getDistance()),
-        tiltDeg: Math.round((e.controls.getPolarAngle() * 180) / Math.PI),
-      }),
-      view: (k: "top" | "tilted" | "core" | "sol") => e.view(k),
-      targets: () => e.debugTargets(),
-      marker: (layer: string) => e.debugMarker(layer),
-      filter: () => e.debugFilter(),
-      /** For tests: move the camera to a target (game coordinates) at a distance, top-down. */
-      lookAt: (x: number, y: number, z: number, distance: number) => {
-        e.cancelFlight();
-        e.controls.target.set(x, y, -z);
-        e.camera.position.set(x, y + distance, -z + 1);
-        e.controls.update();
-        e.invalidate();
-      },
-      /** For tests: the camera at one point looking at another (game coordinates). */
-      pose: (cam: [number, number, number], target: [number, number, number]) => {
-        e.cancelFlight();
-        e.controls.target.set(target[0], target[1], -target[2]);
-        e.camera.position.set(cam[0], cam[1], -cam[2]);
-        e.controls.update();
-        e.invalidate();
-      },
-      /** For tests: whether the EDAstro easter egg is showing, and how strongly. */
-      egg: () => e.debugEgg(),
-    };
-    const win = window as unknown as { __galaxy?: unknown };
-    win.__galaxy = debugHandle;
-
-    void e.load();
-    // Backdrop: the region outlines, and the game's picture of the Milky Way (placed by the same pin as the 2D map).
-    // Each as soon as it is ready: Find's region names must not wait for the picture.
-    void track(
-      "regions",
-      fetch("/api/region-map")
-        .then(jsonOrNull<RegionMapData>)
-        .catch(() => null),
-    ).then((regions) => {
-      if (engine.current !== e) return;
-      regionData.current = regions;
-      outlines.current = regions ? regionOutlines(regions) : null;
-      e.setBackdrop(null, outlines.current);
-      setRegionAnchors(outlines.current?.anchors ?? []);
-    });
-    // The Milky Way as clouds in 3D, made from the picture (owner, 2026-10-04 / 2026-11-12), fewer on the light tier.
-    const light = graphics.tier === "light";
-    void galaxyPictureSprites(light ? { emission: 40_000, dust: 12_000 } : { emission: 140_000, dust: 40_000 })
-      .catch(() => null)
-      .then((got) => {
-        if (engine.current !== e || !got) return;
-        // the rect from the picture itself; the clouds' frame is the smaller copy they were worked out on
-        const f = got.frame;
-        const r = galaxyImageRect(got.image.width, got.image.height);
-        const rect = {
-          x0: xForRegionPx(r.x),
-          x1: xForRegionPx(r.x + r.width),
-          zTop: zForRegionPz(REGION_MAP_SIZE - 1 - r.y),
-          zBottom: zForRegionPz(REGION_MAP_SIZE - 1 - (r.y + r.height)),
-        };
-        // The picture, faint on the plane, fills the gaps between the clouds seen from above; edge-on
-        // the plane is a line and the clouds carry it (owner, 2026-10-04: "less patchiness").
-        e.setBackdrop({ url: got.image.url, ...rect }, null);
-        e.setClouds(got.sprites, { ...rect, width: f.width, height: f.height }, CLOUD_SPRITE_STRIDE);
-      });
-
-    // The commander's own systems (again whenever the route poll says they changed).
-    loadMine.current = () =>
-      fetch("/api/galaxy/mine")
-        .then(jsonOrNull<GalaxyMineDTO>)
-        .then((d) => {
-          if (d && engine.current === e) setMine(new Map(d.systems.map((s) => [String(s.addr), s])));
-        })
-        .catch(() => {});
-    // The first read only: later ones (after a jump) refresh markers already there.
-    void track("your systems", loadMine.current());
-
-    const onResize = () => e.resize();
-    const onKey = (ev: KeyboardEvent) => {
-      /*
-        Only while the map is in front, and not an Escape that closes something else first (a menu, a dialog, the Find
-        list): it dropped the selection from behind other tabs too (review 2026-11-10 F6).
-      */
-      if (ev.key !== "Escape" || ev.defaultPrevented || el.clientWidth === 0) return;
-      if (ev.target instanceof Element && ev.target.closest("input, textarea, select, [role='dialog'], [role='menu']")) return;
-      e.select(null);
-    };
-    window.addEventListener("resize", onResize);
-    window.addEventListener("keydown", onKey);
-    const ro = new ResizeObserver(onResize);
-    ro.observe(el);
-    return () => {
-      window.removeEventListener("resize", onResize);
-      window.removeEventListener("keydown", onKey);
-      ro.disconnect();
-      engine.current = null;
-      keptCamera = { target: e.controls.target.toArray(), position: e.camera.position.toArray() };
-      // The handle closes over the engine: left on window it kept the whole galaxy alive after the tab closed.
-      if (win.__galaxy === debugHandle) delete win.__galaxy;
-      e.dispose();
-      pool.forEach((d) => d.remove());
-    };
-  }, [graphics.tier, track, setSelection, setCodexRegion, hoverStore]);
-
-  /*
-    Where the ship is and this session's jumps, while the map is in front: behind another tab it stays
-    mounted with `document.hidden` false, and its polls kept the server's map memory from ever being let
-    go (code review, 2026-10-14). Coming back to the front runs the effect again, which reads at once.
-  */
-  useEffect(() => {
-    if (graphics.tier === "none" || !inFront) return;
-    let live = true;
-    const tick = () => {
-      if (document.hidden) return;
-      fetch("/api/galaxy/route")
-        .then(jsonOrNull<GalaxyRouteDTO>)
-        .then((d) => {
-          if (!live || !d) return;
-          setRoute(d);
-          engine.current?.setRoute(d.route, d.position);
-          // A jump, a scan or a map changed your systems: draw them again without a reload.
-          if (mineRev.current !== null && d.mineRev !== mineRev.current) void loadMine.current?.();
-          mineRev.current = d.mineRev;
-          // A jump moved the ship: the camera goes with it, at the distance it was viewing from.
-          const p = d.position;
-          const prev = lastShip.current;
-          lastShip.current = p ?? null;
-          if (p && prev && followRef.current && (p.x !== prev.x || p.y !== prev.y || p.z !== prev.z)) {
-            const e = engine.current;
-            if (e) e.flyTo(p, Math.max(200, e.getStats().distanceLy));
-          }
-        })
-        .catch(() => {});
-    };
-    tick();
-    readRouteNow.current = tick;
-    /*
-      A jump, read from the journal by the app on this page, moves the map at once (owner, 2026-10-07:
-      "use the hyperspace jump ... I don't see a reason the galmap should poll"). What the jump does not carry - a
-      scan or a mapping changing your systems, a plotted route - and the map in a window of its own (Tab view off),
-      which has no live game data, follow the server's "galaxy-route" change (R2, 2026-10-24: was a check every
-      15-30 s). Hidden, the tick skips; coming back reads once.
-    */
-    const onJump = () => tick();
-    window.addEventListener(SYSTEM_CHANGED_EVENT, onJump);
-    const stop = onServerChange("galaxy-route", tick);
-    const onVisible = () => {
-      if (!document.hidden) tick();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      live = false;
-      stop();
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener(SYSTEM_CHANGED_EVENT, onJump);
-      if (readRouteNow.current === tick) readRouteNow.current = null;
-    };
-  }, [graphics.tier, inFront]);
+  useGalaxyEngine({
+    host,
+    labelLayer,
+    engine,
+    panelOpen,
+    regionData,
+    outlines,
+    graphics,
+    setStats,
+    hoverStore,
+    setSelection,
+    setCodexRegion,
+    track,
+    setRegionAnchors,
+    loadMine,
+    setMine,
+  });
+  useRoutePoll({ graphics, inFront, setRoute, engine, mineRev, loadMine, lastShip, followRef, readRouteNow });
 
   // Elite controls on the engine (it starts without them).
   useEffect(() => {
     engine.current?.setEliteControls(elite);
   }, [elite, stats?.phase]);
 
-  // New station data (downloaded in the Stations drawer): the layer and the station lists are read again.
-  useEffect(() => {
-    const onChanged = () => {
-      clearStationsAtCache();
-      engine.current?.setMarkers("x-stations", []);
-      setExtraData((prev) => {
-        const next = { ...prev };
-        delete next.stations;
-        return next;
-      });
-    };
-    window.addEventListener(STATIONS_CHANGED_EVENT, onChanged);
-    return () => window.removeEventListener(STATIONS_CHANGED_EVENT, onChanged);
-  }, []);
-
-  // The extra layers: fetched the first time each is switched on, then only shown or hidden.
-  useEffect(() => {
-    for (const l of GALAXY_LAYERS) {
-      if (!extraOn[l.kind] || extraData[l.kind] || layerAsked.current.has(l.kind)) continue;
-      layerAsked.current.add(l.kind);
-      void track(
-        l.label,
-        fetch(`/api/galaxy/layers?kind=${l.kind}`)
-          .then(jsonOrNull<GalaxyLayerDTO>)
-          .then((d: GalaxyLayerDTO | null) => {
-            if (d) setExtraData((prev) => ({ ...prev, [l.kind]: d }));
-          })
-          .catch(() => {}),
-      ).finally(() => layerAsked.current.delete(l.kind));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [poiOn, nspOn, carriersOn, bookmarksOn, gggOn, heliumOn, stationsOn, guardianOn, thargoidOn, extraData]);
-  useEffect(() => {
-    const e = engine.current;
-    if (!e) return;
-    for (const l of GALAXY_LAYERS) {
-      const d = extraData[l.kind];
-      if (!d) continue;
-      const name = `x-${l.kind}`;
-      if (!e.hasMarkerLayer(name)) {
-        const guess = new Set(d.unconfirmed ?? []);
-        e.setMarkers(
-          name,
-          d.points.map((p, i) =>
-            guess.has(i)
-              ? { id: String(i), x: p[0], y: p[1], z: p[2], color: UNCONFIRMED_COLOUR, size: l.size - 2 }
-              : { id: String(i), x: p[0], y: p[1], z: p[2], color: l.colour, size: l.size },
-          ),
-          l.kind === "bookmarks" ? 3 : 1,
-        );
-      }
-      e.setMarkerLayerVisible(name, extraOn[l.kind]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [extraData, poiOn, nspOn, carriersOn, bookmarksOn, gggOn, heliumOn, stationsOn, guardianOn, thargoidOn, stats?.phase]);
-
-  /*
-    His own carrier's system and his colonies (owner, 2026-10-13: "a little icon"; server/routes/galaxyRoutes.ts
-    /api/galaxy/own): an anchor and a house beside them, both on one label when they share a system. Read again
-    when they change, so a carrier jump shows without reopening the map.
-  */
-  useEffect(() => {
-    const e = engine.current;
-    if (!e || stats?.phase !== "ready" || !inFront) return;
-    type Own = { name: string; x: number; y: number; z: number };
-    const read = () =>
-      void fetch("/api/galaxy/own")
-        .then(jsonOrNull<{ carrier: Own | null; colonies: Own[] }>)
-        .then((j: { carrier: Own | null; colonies: Own[] } | null) => {
-          if (!j || engine.current !== e) return;
-          const by = new Map<string, Own & { carrier: boolean; colony: boolean }>();
-          for (const c of j.colonies) by.set(c.name.toLowerCase(), { ...c, carrier: false, colony: true });
-          if (j.carrier) {
-            const k = j.carrier.name.toLowerCase();
-            by.set(k, { ...(by.get(k) ?? { ...j.carrier, colony: false }), carrier: true });
-          }
-          e.setBadges(
-            [...by.values()].map((b) => ({
-              x: b.x,
-              y: b.y,
-              z: b.z,
-              text: b.carrier && b.colony ? "Your carrier · colony" : b.carrier ? "Your carrier" : "Your colony",
-            })),
-          );
-        })
-        .catch(() => undefined);
-    read();
-    // A carrier jump or a new colony (R2, 2026-10-24: was asked every minute).
-    return onServerChange("galaxy-own", read);
-  }, [stats?.phase, inFront]);
-
-  // The expedition field and plan: drawn while the Expedition drawer has scored something.
-  useEffect(() => {
-    const e = engine.current;
-    if (!e) return;
-    if (!expField) {
-      e.setMarkers("expedition", []);
-      return;
-    }
-    const colour = expeditionColours(expField);
-    e.setMarkers(
-      "expedition",
-      expField.boxels.map((b) => ({
-        id: b.key,
-        x: b.center.x,
-        y: b.center.y,
-        z: b.center.z,
-        color: colour.get(b.key)!,
-        size: expeditionSize(b),
-      })),
-      2,
-    );
-    e.setMarkerLayerVisible("expedition", drawer === "expedition");
-  }, [expField, drawer, stats?.phase]);
-  // Opened from the header's "Next boxel" (plan 2.7): the Expedition drawer, the camera on it, selected once scored.
-  const [expFocus, setExpFocus] = useState<{
-    key: string;
-    center: { x: number; y: number; z: number };
-    cubeLy: number;
-  } | null>(null);
-  useEffect(() => {
-    const take = () => {
-      const f = takeExpeditionFocus();
-      if (f) setExpFocus(f);
-    };
-    take();
-    window.addEventListener(EXPEDITION_FOCUS_EVENT, take);
-    return () => window.removeEventListener(EXPEDITION_FOCUS_EVENT, take);
-  }, []);
-  const expFlown = useRef<string | null>(null);
-  useEffect(() => {
-    const phase = stats?.phase;
-    if (!expFocus || !engine.current || !phase || phase === "loading") return;
-    if (expFlown.current !== expFocus.key) {
-      expFlown.current = expFocus.key;
-      setDrawer("expedition");
-      engine.current.flyTo(expFocus.center, Math.max(300, expFocus.cubeLy * 6));
-    }
-    if (expByKey.has(expFocus.key)) {
-      engine.current.select({ kind: "marker", layer: "expedition", id: expFocus.key, ...expFocus.center });
-      expFlown.current = null;
-      setExpFocus(null);
-    }
-  }, [expFocus, expByKey, stats?.phase, setDrawer]);
-
-  // A picked species' position rule: a ring round every point it is measured from, while the drawer is open.
-  useEffect(() => {
-    const e = engine.current;
-    if (!e) return;
-    const rule = drawer === "expedition" ? expField?.rule : null;
-    e.setCircles(
-      "expedition-rule",
-      rule ? rule.points.map((p) => ({ x: p.x, y: p.y, z: p.z, r: p.radiusLy })) : [],
-      0x5fd8ff,
-    );
-  }, [expField, drawer, stats?.phase]);
-  useEffect(() => {
-    const e = engine.current;
-    if (!e) return;
-    const ship = route?.position ?? null;
-    e.setPathLine(
-      "expedition-plan",
-      expPlan && ship ? [ship, ...expPlan.stops.map((s) => s.center)] : [],
-      0xffc23a,
-    );
-  }, [expPlan, route?.position, stats?.phase]);
-  // An expedition route (plan 5.2): the line from where it was scored to its end, blue beside the amber plan.
-  useEffect(() => {
-    const e = engine.current;
-    if (!e) return;
-    const to = drawer === "expedition" ? expField?.to : null;
-    e.setPathLine("expedition-route", to && expField ? [expField.from, to] : [], 0x4fd0ff);
-  }, [expField, drawer, stats?.phase]);
-  useEffect(() => {
-    const e = engine.current;
-    if (!e) return;
-    e.setPathLine("neutron-route", neutronHops, NEUTRON_LINE_COLOUR);
-    e.setMarkers("neutron", neutronMarkers(neutronHops), 4);
-  }, [neutronHops, stats?.phase]);
-
-  // Jumponium bodies (1.2.16): violet-pink, the commander's own scans brighter, while the tab is open.
-  useEffect(() => {
-    const e = engine.current;
-    if (!e) return;
-    e.setMarkers(
-      "jumponium",
-      drawer === "jumponium"
-        ? jumpRows.map((r) => ({
-            id: r.id,
-            x: r.x,
-            y: r.y,
-            z: r.z,
-            color: r.own ? [1, 0.55, 0.95] : [0.85, 0.4, 0.8],
-            size: r.own ? 8 : 6,
-          }))
-        : [],
-      2,
-    );
-    e.setMarkerLayerVisible("jumponium", drawer === "jumponium");
-  }, [jumpRows, drawer, stats?.phase]);
-
-  // The colonisation candidate search: hits in teal (fully scanned brighter), the references they are measured from in gold.
-  useEffect(() => {
-    const e = engine.current;
-    if (!e) return;
-    const on = drawer === "finder";
-    e.setMarkers(
-      "finder",
-      on
-        ? finderHits.map((h) => ({
-            id: h.id64,
-            x: h.x,
-            y: h.y,
-            z: h.z,
-            color: h.fullyScanned ? [0.35, 1, 0.85] : [0.25, 0.8, 0.7],
-            size: 7,
-          }))
-        : [],
-      2,
-    );
-    e.setMarkers(
-      "finder-ref",
-      on ? finderRefs.slice(0, 2000).map((r, i) => ({ id: `ref${i}`, x: r.x, y: r.y, z: r.z, color: [1, 0.78, 0.3], size: 5 })) : [],
-      1,
-    );
-    e.setMarkerLayerVisible("finder", on);
-    e.setMarkerLayerVisible("finder-ref", on);
-  }, [finderHits, finderRefs, drawer, stats?.phase]);
-
-  // What "A system" in the finder searches round: the selection, named by the map when it can.
-  useEffect(() => {
-    if (drawer !== "finder" || !selection || selection.kind === "sector") return;
-    const at = { x: selection.x, y: selection.y, z: selection.z };
-    if (selection.kind === "marker" && selection.layer === "finder") {
-      const h = finderHitFor(selection.id);
-      if (h) setFinderAround({ name: h.name, ...at });
-      return;
-    }
-    if (selection.kind !== "index") {
-      setFinderAround({ name: "Selected point", ...at });
-      return;
-    }
-    let alive = true;
-    void fetch(`/api/galaxy/system?i=${selection.ordinal}`)
-      .then(jsonOrNull<{ name?: string }>)
-      .then((d) => {
-        if (alive) setFinderAround({ name: d?.name || "Selected system", ...at });
-      })
-      .catch(() => {
-        if (alive) setFinderAround({ name: "Selected system", ...at });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [selection, drawer, finderHitFor]);
-
-  // The commander's layer, with the "waiting at least" threshold: below it a waiting system is grey.
-  const waitMinCr = waitMinM * 1_000_000;
-  useEffect(() => {
-    const e = engine.current;
-    if (!e) return;
-    e.setMarkers(
-      "you",
-      [...mine.values()].map((s) => ({
-        id: String(s.addr),
-        x: s.x,
-        y: s.y,
-        z: s.z,
-        color: mineColour(s.flags, (s.unfinishedFloorCr ?? 0) >= waitMinCr),
-        size: s.flags & 32 ? 8 : 6,
-      })),
-      2,
-    );
-    e.setMarkerLayerVisible("you", layers.you);
-  }, [mine, waitMinCr, layers.you]);
-
-  /** The nearest waiting system at or above the threshold (the Classic map's "nearest that qualifies"). */
-  const nearest = useMemo(() => {
-    const ship = route?.position;
-    if (!ship) return null;
-    let best: { row: MineRow; ly: number } | null = null;
-    for (const r of mine.values()) {
-      if (!(r.flags & MINE_UNFINISHED) || (r.unfinishedFloorCr ?? 0) < waitMinCr) continue;
-      const ly = dist(ship, r);
-      if (!best || ly < best.ly) best = { row: r, ly };
-    }
-    return best;
-  }, [mine, route, waitMinCr]);
-
-  /*
-    The filter's answer: bits over the map's ordinals, asked again only when the ticks change (hide
-    on or off is the engine's alone). A quarter second of quiet first, for quick ticking.
-  */
-  const filterQuery = galaxyFilterQuery(filter);
-  useEffect(() => {
-    const e = engine.current;
-    if (!e) return;
-    if (!filterQuery) {
-      filterAnswer.current = null;
-      e.setFilter(null, false, 0);
-      setFilterMatched(null);
-      setFilterBusy(false);
-      return;
-    }
-    const have = filterAnswer.current;
-    if (have && have.query === filterQuery) {
-      e.setFilter(have.bits, filter.hide, have.matched);
-      return;
-    }
-    let live = true;
-    setFilterBusy(true);
-    const t = window.setTimeout(() => {
-      void fetch(`/api/galaxy/filter?${filterQuery}`)
-        .then(async (r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          const buf = await r.arrayBuffer();
-          const head = new TextDecoder().decode(new Uint8Array(buf, 0, 8));
-          if (head !== "EDXFLT01") throw new Error("not a filter answer");
-          const dv = new DataView(buf);
-          const matched = dv.getUint32(12, true);
-          return { bits: new Uint8Array(buf, 16), matched };
-        })
-        .then(({ bits, matched }) => {
-          if (!live) return;
-          filterAnswer.current = { query: filterQuery, bits, matched };
-          engine.current?.setFilter(bits, filter.hide, matched);
-          setFilterMatched(matched);
-        })
-        .catch(() => {
-          if (live) setFilterMatched(null);
-        })
-        .finally(() => {
-          if (live) setFilterBusy(false);
-        });
-    }, 250);
-    return () => {
-      live = false;
-      window.clearTimeout(t);
-    };
-  }, [filterQuery, filter.hide]);
-
-  useEffect(() => engine.current?.setColourMode(colour), [colour]);
-  useEffect(() => engine.current?.setExposure(exposure), [exposure]);
-  useEffect(() => engine.current?.setMilkyWay(cloudGain, pictureGain), [cloudGain, pictureGain]);
-  useEffect(() => engine.current?.setPhotoDetail(pictureDetail), [pictureDetail]);
-  useEffect(() => {
-    const e = engine.current;
-    if (!e) return;
-    e.setLayer("photo", layers.photo);
-    e.setLayer("borders", layers.borders);
-    e.setLayer("labels", layers.labels);
-    // The Codex mode has dots of its own; rings over them were clutter (G3).
-    e.setLayer("groups", layers.groups && !codexOn);
-    if (labelLayer.current) labelLayer.current.style.display = layers.labels ? "" : "none";
-  }, [layers, codexOn]);
-
-  useEffect(() => {
-    panelOpen.current = !!selection;
-    engine.current?.invalidate();
-  }, [selection]);
-
-  // ------------------------------------------------------------- the plotted route, unvisited
-  useEffect(() => {
-    const items: MarkerItem[] = navUnvisitedOn
-      ? (route?.navRoute ?? [])
-          .filter((s) => !s.visited)
-          .map((s) => ({
-            id: String(s.address),
-            x: s.x,
-            y: s.y,
-            z: s.z,
-            color: NAV_UNVISITED_COLOUR,
-            size: 6,
-          }))
-      : [];
-    engine.current?.setMarkers("navUnvisited", items, 2);
-  }, [route?.navRoute, navUnvisitedOn]);
-
-  // ------------------------------------------------------------- every plotted route's systems, not visited
-  // Read again on a new route or a jump (visited moves), not on every scan: the list runs to 200,000 systems.
-  const plotted = usePlotted(`${route?.navRoute?.length ?? 0}|${route?.navRoute?.[0]?.address ?? ""}|${route?.system ?? ""}`);
-  const plottedLeft = useMemo(() => plotted.filter((s) => !s.visited), [plotted]);
-  useEffect(() => {
-    const items: MarkerItem[] = plottedOn
-      ? plottedLeft.slice(-PLOTTED_MARKERS).map((s) => ({
-          id: String(s.address),
-          x: s.x,
-          y: s.y,
-          z: s.z,
-          // The finder's green where EDSM does not know it: a system nobody has reported.
-          color: s.edsm === false ? [0.36, 0.9, 0.46] : [0.55, 0.45, 0.95],
-          size: 4,
-        }))
-      : [];
-    engine.current?.setMarkers("plotted", items, 1);
-  }, [plottedLeft, plottedOn]);
-
-  // -------------------------------------------------------------------------- the NavRoute finder
-  /* The systems its filters leave, marked on the map (owner, 2026-10-04); none while it is closed. */
-  const [navShown, setNavShown] = useState<NavRouteSystemDTO[]>([]);
-  useEffect(() => {
-    const items: MarkerItem[] =
-      drawer === "navroute"
-        ? navShown.slice(0, 5000).map((s) => ({
-            id: String(s.address),
-            x: s.pos[0],
-            y: s.pos[1],
-            z: s.pos[2],
-            color: s.edsm === false ? [0.36, 0.9, 0.46] : s.visited ? [0.62, 0.66, 0.74] : NAVROUTE_COLOUR,
-            size: 7,
-          }))
-        : [];
-    engine.current?.setMarkers("navroute", items, 3);
-  }, [navShown, drawer]);
-
-  // ------------------------------------------------------------------------------ the Search drawer
-  const onApply = useCallback((applied: GalaxySearchApplied | null) => setSearch(applied), [setSearch]);
-  useEffect(() => {
-    const items: MarkerItem[] = (search?.hits ?? []).map((h) => ({
-      id: String(h.systemAddress),
-      x: h.x,
-      y: h.y,
-      z: h.z,
-      color: SEARCH_COLOUR,
-      size: 8,
-    }));
-    engine.current?.setMarkers("search", items, 4);
-  }, [search]);
-  const searchHits = useMemo(
-    () => new Map((search?.hits ?? []).map((h) => [String(h.systemAddress), h])),
-    [search],
-  );
-  const commanderRegionId = useMemo(() => {
-    const p = route?.position;
-    const data = regionData.current;
-    return p && data ? regionIndexForCoords(data, p.x, p.z) || null : null;
-  }, [route]);
-
-  // ------------------------------------------------------------------------------ the Codex mode
-  useEffect(() => {
-    engine.current?.setPlaneClickMode(codexOn);
-    if (!codexOn) {
-      engine.current?.setMarkers("codex", []);
-      setCodexSystems(new Map());
-      return;
-    }
-    if (!codexRegions) {
-      // Not ready while the journals replay: ask again in a moment rather than leave the list empty.
-      let live = true;
-      let retry: ReturnType<typeof setTimeout> | undefined;
-      const later = () => {
-        if (live) retry = setTimeout(() => setCodexAsk((n) => n + 1), 2000);
-      };
-      fetch("/api/codex/regions")
-        .then(jsonOrNull<CodexMapRegionsDTO>)
-        .then((d) => (d ? live && setCodexRegions(d) : later()))
-        .catch(later);
-      return () => {
-        live = false;
-        clearTimeout(retry);
-      };
-    }
-  }, [codexOn, codexRegions, codexAsk]);
-
-  useEffect(() => {
-    if (!codexOn || !codexRegion) return;
-    let live = true;
-    // The previous region's dots go at once, not when (or if) the new region's answer arrives (1.2.19 review).
-    engine.current?.setMarkers("codex", [], 3);
-    setCodexSystems(new Map());
-    // The region map and EDSM spell a few regions differently; the join key settles it.
-    const summary = codexRegions?.regions.find((r) => r.joinKey === regionJoinKey(codexRegion));
-    const name = summary?.name ?? codexRegion;
-    track(
-      "codex",
-      fetch(`/api/codex/region?name=${encodeURIComponent(name)}&kind=${codexKind}`).then((r) =>
-        r.ok ? (r.json() as Promise<CodexMapRegionDTO>) : null,
-      ),
-    )
-      .then((d) => {
-        if (!live || !d) return;
-        setCodexSystems(new Map(d.systems.map((s) => [s.systemAddress, s])));
-        const items: MarkerItem[] = d.systems.map((s) => ({
-          id: s.systemAddress,
-          x: s.x,
-          y: 0,
-          z: s.z,
-          color: codexColour[s.status],
-          size: 6,
-        }));
-        engine.current?.setMarkers("codex", items, 3);
-        engine.current?.fitTo(d.systems);
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [codexOn, codexRegion, codexKind, codexRegions, track]);
-
-  const codexSummary = useMemo(
-    () =>
-      codexRegion ? codexRegions?.regions.find((r) => r.joinKey === regionJoinKey(codexRegion)) : undefined,
-    [codexRegion, codexRegions],
-  );
-
-  // ------------------------------------------------------------------ G5: worth at least, Next target
-  const worthM = WORTH_STEPS_M[worthStep] ?? 0;
-  useEffect(() => {
-    const e = engine.current;
-    if (!e || stats?.phase !== "ready") return;
-    setWorthCount(e.setMinValue(worthM * 10)); // million CR → the map's 100 k CR units
-  }, [worthM, stats?.phase]);
-
-  /**
-   * Ask for the nearest system worth at least the floor that is not done, fly there, copy its name.
-   * With the Plan drawer open, the chain of `plan` stops comes along and the camera frames all of it.
-   */
-  const nextTarget = async (skip: number[], o: { plan?: number; fly?: boolean; loop?: boolean } = {}) => {
-    const plan = o.plan ?? (planOn ? planSize : 0);
-    const loop = o.loop ?? planLoop;
-    setTargetBusy(true);
-    try {
-      const q = new URLSearchParams({ min: String(worthM * 10), skipVisited: skipVisited ? "1" : "0" });
-      if (skip.length) q.set("exclude", skip.join(","));
-      if (plan) q.set("plan", String(plan));
-      if (plan && loop) q.set("loop", "1");
-      const r = await fetch(`/api/galaxy/next?${q}`);
-      const d = r.ok ? ((await r.json()) as GalaxyNextDTO) : null;
-      setTarget(d);
-      setPlanCopied(false);
-      const t = d?.target;
-      if (t && o.fly !== false) {
-        const stops = d?.plan?.stops ?? [];
-        if (stops.length > 1) {
-          engine.current?.fitTo([...(d?.from ? [d.from] : []), ...stops], PLAN_MARGIN);
-          engine.current?.select({ kind: "index", ordinal: t.ordinal, x: t.x, y: t.y, z: t.z });
-        } else {
-          go(t, 400, { kind: "index", ordinal: t.ordinal, x: t.x, y: t.y, z: t.z });
-        }
-      }
-      if (t) {
-        try {
-          await copyText(t.name);
-          setCopied(true);
-        } catch {
-          setCopied(false);
-        }
-      }
-    } finally {
-      setTargetBusy(false);
-    }
-  };
-  const skipTarget = () => {
-    const t = target?.target;
-    if (!t) return;
-    const next = [...skipped, t.ordinal];
-    setSkipped(next);
-    void nextTarget(next);
-  };
-
-  // G5.3: the plan — the target and the nearest qualifying system after each stop.
-  const plan = planOn ? (target?.plan ?? null) : null;
-  const openPlan = () => {
-    setPlanOn(true);
-    void nextTarget(skipped, { plan: planSize });
-  };
-  /** Skip one stop of the plan: the chain is asked again from the ship, the camera stays. */
-  const skipStop = (ordinal: number) => {
-    const next = [...skipped, ordinal];
-    setSkipped(next);
-    void nextTarget(next, { fly: false });
-  };
-  const planStops = useMemo(
-    () => new Map((plan?.stops ?? []).map((s, i) => [String(s.ordinal), { ...s, n: i + 1 }])),
-    [plan],
-  );
-  useEffect(() => {
-    const e = engine.current;
-    if (!e) return;
-    const stops = plan?.stops ?? [];
-    e.setPlan(
-      stops.map((s, i) => ({ x: s.x, y: s.y, z: s.z, label: String(i + 1) })),
-      target?.from ?? null,
-      !!plan?.loop,
-    );
-    e.setMarkers(
-      "plan",
-      stops.map((s) => ({ id: String(s.ordinal), x: s.x, y: s.y, z: s.z, color: PLAN_COLOUR, size: 9 })),
-      5,
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- target.from travels with the plan
-  }, [plan]);
-
-  // ------------------------------------------------------------------------------ the Find box
-  useEffect(() => {
-    const q = findText.trim();
-    if (q.length < 2) {
-      setFind(null);
-      return;
-    }
-    let live = true;
-    const t = setTimeout(() => {
-      fetch(`/api/galaxy/find?q=${encodeURIComponent(q)}`)
-        .then(jsonOrNull<GalaxyFindDTO>)
-        .then((d) => live && setFind(d))
-        .catch(() => {});
-    }, 250);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [findText, setFind]);
-  const findRegions = useMemo(() => {
-    const q = findText.trim().toLowerCase();
-    if (q.length < 2) return [];
-    return regionAnchors.filter((a) => a.name.toLowerCase().includes(q)).slice(0, 5);
-  }, [findText, regionAnchors]);
-  /*
-    The layers' own points (owner, 2026-10-05: "Blaa Eork EH-S d5-4" was on the map but Find did not know
-    it): the galaxy index holds biology systems only, so a green gas giant, a POI or an NSP elsewhere is
-    found here, by its label or its system. The small lists are fetched for the search even while their
-    layer is off; the big ones are searched once they have been switched on.
-  */
-  useEffect(() => {
-    if (findText.trim().length < 2) return;
-    for (const kind of ["ggg", "helium", "bookmarks", "guardian", "thargoid"] as const) {
-      if (extraData[kind]) continue;
-      void fetch(`/api/galaxy/layers?kind=${kind}`)
-        .then(jsonOrNull<GalaxyLayerDTO>)
-        .then((d: GalaxyLayerDTO | null) => {
-          if (d) setExtraData((prev) => (prev[kind] ? prev : { ...prev, [kind]: d }));
-        })
-        .catch(() => {});
-    }
-  }, [findText, extraData]);
-  /*
-    Spansh (owner, 2026-10-06: "add a spansh or EDSM API query to the search there similar to the main
-    UI, the user searches for a system, it gets fetched and placed where it should be"): a system the map
-    has no point for is asked of Spansh by name; picking it puts a marker at its coordinates.
-  */
-  const [spanshFind, setSpanshFind] = useState<{ q: string; hits: SpanshFindHit[]; busy: boolean }>({
-    q: "",
-    hits: [],
-    busy: false,
+  useStationsChanged({ engine, setExtraData });
+  useExtraLayers({ extraOn, extraData, setExtraData, layerAsked, track, engine, stats });
+  useOwnBadges({ engine, stats, inFront });
+  useExpeditionOverlays({ engine, expField, drawer, setDrawer, stats, expByKey, expPlan, route });
+  useNeutronOverlay({ engine, neutronHops, stats });
+  useDrawerMarkers({ engine, jumpRows, finderHits, finderRefs, drawer, stats });
+  useFinderAround({ drawer, selection, finderHitFor, setFinderAround });
+  const nearest = useYouLayer({ waitMinM, engine, mine, layers, route });
+  useFilterAnswer({ filter, engine, filterAnswer, setFilterMatched, setFilterBusy });
+  useEngineSettings({
+    engine,
+    colour,
+    exposure,
+    cloudGain,
+    pictureGain,
+    pictureDetail,
+    layers,
+    codexOn,
+    labelLayer,
+    selection,
+    panelOpen,
   });
-  const [spanshPicked, setSpanshPicked] = useKeptState<Map<string, SpanshFindHit>>("galaxy.spanshPicked", (kept) => kept ?? new Map());
-  useEffect(() => {
-    const q = findText.trim();
-    if (q.length < 3) {
-      setSpanshFind((f) => (f.q === "" ? f : { q: "", hits: [], busy: false }));
-      return;
-    }
-    let live = true;
-    setSpanshFind({ q, hits: [], busy: true });
-    const t = setTimeout(() => {
-      fetch(`/api/system/spansh-search?q=${encodeURIComponent(q)}`)
-        .then(jsonOrNull<{ systems?: SpanshFindHit[] }>)
-        .then((d) => {
-          if (live) setSpanshFind({ q, hits: (d?.systems ?? []).filter((h) => h.x != null), busy: false });
-        })
-        .catch(() => live && setSpanshFind({ q, hits: [], busy: false }));
-    }, 600);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [findText]);
-  useEffect(() => {
-    engine.current?.setMarkers(
-      "spansh",
-      [...spanshPicked.values()].map((h) => ({
-        id: String(h.systemAddress),
-        x: h.x!,
-        y: h.y!,
-        z: h.z!,
-        color: SEARCH_COLOUR,
-        size: 10,
-      })),
-      4,
-    );
-  }, [spanshPicked]);
-  const findLayerHits = useMemo(() => {
-    const q = findText.trim().toLowerCase();
-    if (q.length < 2) return [];
-    const hits: FindLayerHit[] = [];
-    for (const l of GALAXY_LAYERS) {
-      const d = extraData[l.kind];
-      if (!d) continue;
-      d.points.forEach((p, i) => {
-        if (hits.length >= 8) return;
-        const system = layerPointText(d, p).system;
-        if (!p[3].toLowerCase().includes(q) && !system.toLowerCase().includes(q)) return;
-        const where = { x: p[0], y: p[1], z: p[2] };
-        hits.push({
-          kind: l.kind,
-          id: String(i),
-          label: p[3],
-          system: system || p[3],
-          what: l.label,
-          ...where,
-        });
-      });
-    }
-    return hits;
-  }, [findText, extraData]);
+  const { plottedLeft, navShown, setNavShown } = useRouteMarkers({ navUnvisitedOn, plottedOn, route, drawer, engine });
+  const { onApply, searchHits, commanderRegionId } = useSearchLayer({ search, setSearch, engine, route, regionData });
+  const codexSummary = useCodexMode({
+    engine,
+    codexOn,
+    codexRegions,
+    setCodexRegions,
+    codexAsk,
+    setCodexAsk,
+    codexRegion,
+    codexKind,
+    setCodexSystems,
+    track,
+  });
+
+  // Defined before useTargets, which flies with it (it stood after the Find box's hooks; it is no hook).
+  const go = (g: { x: number; y: number; z: number }, distance: number, sel?: Selection) => {
+    setFindOpen(false);
+    engine.current?.flyTo(g, distance);
+    if (sel) engine.current?.select(sel);
+  };
+  const { worthM, nextTarget, skipTarget, plan, openPlan, skipStop, planStops } = useTargets({
+    engine,
+    stats,
+    worthStep,
+    setWorthCount,
+    planOn,
+    setPlanOn,
+    planSize,
+    planLoop,
+    skipVisited,
+    target,
+    setTarget,
+    setTargetBusy,
+    skipped,
+    setSkipped,
+    setCopied,
+    setPlanCopied,
+    go,
+  });
+  const { findRegions, spanshFind, spanshPicked, setSpanshPicked, findLayerHits } = useFindBox({
+    findText,
+    setFind,
+    regionAnchors,
+    extraData,
+    setExtraData,
+    engine,
+  });
 
   // The drawers load in the background once the map has drawn (lazyDrawers.tsx), so opening one is instant.
   useEffect(() => {
     if (stats?.phase === "ready") preloadGalaxyDrawers();
   }, [stats?.phase]);
 
-  const go = (g: { x: number; y: number; z: number }, distance: number, sel?: Selection) => {
-    setFindOpen(false);
-    engine.current?.flyTo(g, distance);
-    if (sel) engine.current?.select(sel);
-  };
-
   if (graphics.tier === "none") {
-    return (
-      <div className="g3d-screen g3d-screen--fallback">
-        <div className="g3d-fallback">
-          <h1>The 3D galaxy map needs WebGL 2</h1>
-          <p>
-            This window cannot draw it ({graphics.renderer}). The Classic map works everywhere and has the
-            same search.
-          </p>
-          {/* Safe graphics mode (electron/gpuSafeMode.cjs, L1) is the usual cause in the desktop app. */}
-          <p className="dim">
-            In the desktop app: if <strong>Hardware acceleration</strong> is off in the launcher (it turns itself off
-            when the graphics card crashes at start), ticking it again may bring the 3D map back.
-          </p>
-          {/* In a tab, a window of its own: in place it replaced the whole app window, tabs and all (2026-10-26). */}
-          <a className="g3d-btn g3d-btn--primary ui-btn ui-btn--primary ui-btn--md" href="?screen=map" {...(inTab ? { target: "_blank", rel: "noreferrer" } : {})}>
-            Open the Classic map
-          </a>
-        </div>
-      </div>
-    );
+    return <GalaxyFallback graphics={graphics} inTab={inTab} />;
   }
 
   const toggle = (k: keyof typeof layers) => setLayers((l) => ({ ...l, [k]: !l[k] }));
@@ -1386,36 +463,7 @@ export function GalaxyMap3D() {
 
       <HoverTip store={hoverStore} lookups={lookups} />
 
-      {selection ? (
-        <aside className="g3d-panel" aria-label="Selected" data-testid="g3d-panel">
-          <button
-            type="button"
-            className="g3d-panel__close"
-            aria-label="Close"
-            onClick={() => engine.current?.select(null)}
-          >
-            ✕
-          </button>
-          {panel}
-          {/*
-            The stations of any system picked (owner, 2026-10-13: his own colonies showed none — their own dot lies
-            over the Stations dot, so its card was never asked). Nothing when the system has none or the stations
-            are not downloaded.
-          */}
-          {selection.kind !== "sector" ? (
-            <StationsList x={selection.x} y={selection.y} z={selection.z} />
-          ) : null}
-          <div className="g3d-panel__actions">
-            <button
-              type="button"
-              className="g3d-btn ui-btn ui-btn--secondary ui-btn--sm"
-              onClick={() => engine.current?.flyTo(selection, selection.kind === "sector" ? 9_000 : 250)}
-            >
-              Centre here
-            </button>
-          </div>
-        </aside>
-      ) : null}
+      {selection ? <SelectionAside selection={selection} panel={panel} engine={engine} /> : null}
 
       {drawer === "view" ? (
         <ViewMenu
@@ -1489,122 +537,48 @@ export function GalaxyMap3D() {
         />
       ) : null}
 
-      {/* Drawers load when first opened (galaxy3d/lazyDrawers.tsx); one at a time is open. */}
-      <Suspense fallback={<DrawerLoading />}>
-      {drawer === "expedition" ? (
-        <ExpeditionDrawer
-          ship={route?.position ?? null}
-          selected={selection ? { x: selection.x, y: selection.y, z: selection.z } : null}
-          field={expField}
-          setField={setExpField}
-          planKeys={expPlanKeys}
-          setPlanKeys={setExpPlanKeys}
-          plan={expPlan}
-          setPlan={setExpPlan}
-          onFocus={(b) =>
-            go(b.center, Math.max(300, b.cubeLy * 6), {
-              kind: "marker",
-              layer: "expedition",
-              id: b.key,
-              ...b.center,
-            })
-          }
-        />
-      ) : null}
-
-      {drawer === "stations" ? (
-        <StationsDrawer
-          tab={csTab}
-          setTab={setCsTab}
-          from={csFrom}
-          onPick={(p: CarriersStationsPick) => {
-            const at = p.at;
-            csOwnPick.current = `${at.x.toFixed(1)},${at.y.toFixed(1)},${at.z.toFixed(1)}`;
-            if (p.kind === "carrier") extraSet.carriers(true);
-            if (p.kind === "station") extraSet.stations(true);
-            engine.current?.flyTo(at, 400);
-            if (p.kind === "station" && p.stationSys != null)
-              engine.current?.select({ kind: "marker", layer: "x-stations", id: String(p.stationSys), ...at });
-          }}
-        />
-      ) : null}
-
-      {drawer === "jumponium" ? (
-        <JumponiumDrawer
-          onRows={setJumpRows}
-          shipKey={
-            route?.position
-              ? `${Math.round(route.position.x)},${Math.round(route.position.y)},${Math.round(route.position.z)}`
-              : ""
-          }
-          onPick={(r) => {
-            setJumpPicked(r);
-            const at = { x: r.x, y: r.y, z: r.z };
-            engine.current?.flyTo(at, 300);
-            engine.current?.select({ kind: "marker", layer: "jumponium", id: r.id, ...at });
-          }}
-        />
-      ) : null}
-
-      {drawer === "finder" ? (
-        <FinderDrawer
-          picked={finderAround}
-          onHits={onFinderHits}
-          onPick={(h) => {
-            setFinderPicked(h);
-            const at = { x: h.x, y: h.y, z: h.z };
-            engine.current?.flyTo(at, 250);
-            engine.current?.select({ kind: "marker", layer: "finder", id: h.id64, ...at });
-          }}
-        />
-      ) : null}
-
-      {drawer === "neutron" ? (
-        <NeutronDrawer
-          onRoute={setNeutronHops}
-          onFocus={(p) => engine.current?.flyTo({ x: p.x, y: p.y, z: p.z }, 400)}
-        />
-      ) : null}
-
-      {drawer === "spansh" ? (
-        <SpanshRouteDrawer
-          onRoute={setNeutronHops}
-          onFocus={(p) => engine.current?.flyTo({ x: p.x, y: p.y, z: p.z }, 400)}
-          onOpenNeutron={() => withTransition(() => setDrawer("neutron"))}
-        />
-      ) : null}
-
-      {drawer === "navroute" ? (
-        <NavRouteDrawer
-          next={route?.navRoute ?? []}
-          readRoute={readRoute}
-          onShown={setNavShown}
-          onFly={(s) => engine.current?.flyTo({ x: s.pos[0], y: s.pos[1], z: s.pos[2] }, 250)}
-        />
-      ) : null}
-
-      {drawer === "filter" ? (
-        <FilterDrawer value={filter} onChange={setFilter} matched={filterMatched} busy={filterBusy} />
-      ) : null}
-
-      {drawer === "search" ? (
-        <SearchDrawer onApply={onApply} commanderRegionId={commanderRegionId} search={search} />
-      ) : null}
-
-      {codexOn ? (
-        <CodexMenu
-          engine={engine}
-          route={route}
-          codexKind={codexKind}
-          setCodexKind={setCodexKind}
-          codexRegion={codexRegion}
-          setCodexRegion={setCodexRegion}
-          codexRegions={codexRegions}
-          codexSummary={codexSummary}
-          codexSystems={codexSystems}
-        />
-      ) : null}
-      </Suspense>
+      <GalaxyDrawers
+        drawer={drawer}
+        setDrawer={setDrawer}
+        engine={engine}
+        route={route}
+        selection={selection}
+        go={go}
+        expField={expField}
+        setExpField={setExpField}
+        expPlanKeys={expPlanKeys}
+        setExpPlanKeys={setExpPlanKeys}
+        expPlan={expPlan}
+        setExpPlan={setExpPlan}
+        csTab={csTab}
+        setCsTab={setCsTab}
+        csFrom={csFrom}
+        csOwnPick={csOwnPick}
+        extraSet={extraSet}
+        setJumpRows={setJumpRows}
+        setJumpPicked={setJumpPicked}
+        finderAround={finderAround}
+        onFinderHits={onFinderHits}
+        setFinderPicked={setFinderPicked}
+        setNeutronHops={setNeutronHops}
+        readRoute={readRoute}
+        setNavShown={setNavShown}
+        filter={filter}
+        setFilter={setFilter}
+        filterMatched={filterMatched}
+        filterBusy={filterBusy}
+        onApply={onApply}
+        commanderRegionId={commanderRegionId}
+        search={search}
+        codexOn={codexOn}
+        codexKind={codexKind}
+        setCodexKind={setCodexKind}
+        codexRegion={codexRegion}
+        setCodexRegion={setCodexRegion}
+        codexRegions={codexRegions}
+        codexSummary={codexSummary}
+        codexSystems={codexSystems}
+      />
 
       <header className="g3d-bar" ref={barRef}>
         <MapTabs drawer={drawer} filterTicks={filterTicks} indexDue={indexDue} onOpen={openDrawer} />
