@@ -40,27 +40,35 @@ export interface ReplacedTable {
 
 /** The centre of the boxel whose system 0 has this address, light years. */
 export function boxelCentreOf(base: number): Vec3 {
+  const out = new Float64Array(3);
+  centreInto(base, out, 0);
+  return [out[0]!, out[1]!, out[2]!];
+}
+
+/*
+  The centre written in place, no closure and no array per boxel (1.4.4 §3: the table's 658,383 boxels took ~330 ms
+  to read on the first Boxels table, the shipped bundle wrapping a per-call closure each time).
+*/
+function centreInto(base: number, out: Float64Array, at: number): void {
   const mc = base % 8;
   const per = 2 ** (7 - mc);
   const cube = 10 * 2 ** mc;
   let v = Math.floor(base / 8);
-  const take = (n: number) => {
-    const out = v % n;
-    v = Math.floor(v / n);
-    return out;
-  };
   // Low to high: boxel z, sector z, boxel y, sector y, boxel x, sector x (shared/stellarPlacement.ts boxelFrameAt).
-  const bz = take(per);
-  const sz = take(128);
-  const by = take(per);
-  const sy = take(64);
-  const bx = take(per);
-  const sx = take(128);
-  return [
-    SECTOR_ORIGIN.x + (sx * per + bx + 0.5) * cube,
-    SECTOR_ORIGIN.y + (sy * per + by + 0.5) * cube,
-    SECTOR_ORIGIN.z + (sz * per + bz + 0.5) * cube,
-  ];
+  const bz = v % per;
+  v = Math.floor(v / per);
+  const sz = v % 128;
+  v = Math.floor(v / 128);
+  const by = v % per;
+  v = Math.floor(v / per);
+  const sy = v % 64;
+  v = Math.floor(v / 64);
+  const bx = v % per;
+  v = Math.floor(v / per);
+  const sx = v % 128;
+  out[at] = SECTOR_ORIGIN.x + (sx * per + bx + 0.5) * cube;
+  out[at + 1] = SECTOR_ORIGIN.y + (sy * per + by + 0.5) * cube;
+  out[at + 2] = SECTOR_ORIGIN.z + (sz * per + bz + 0.5) * cube;
 }
 
 const cellKey = (x: number, y: number, z: number) =>
@@ -111,12 +119,10 @@ export function parseReplacedTable(buf: Buffer): ReplacedTable {
     replaced: Uint8Array.from(flags),
     cells: new Map(),
   };
+  const c = table.centres;
   for (let i = 0; i < n; i++) {
-    const [x, y, z] = boxelCentreOf(bases[i]!);
-    table.centres[i * 3] = x;
-    table.centres[i * 3 + 1] = y;
-    table.centres[i * 3 + 2] = z;
-    const k = cellKey(x, y, z);
+    centreInto(table.bases[i]!, c, i * 3);
+    const k = cellKey(c[i * 3]!, c[i * 3 + 1]!, c[i * 3 + 2]!);
     const list = table.cells.get(k);
     if (list) list.push(i);
     else table.cells.set(k, [i]);
