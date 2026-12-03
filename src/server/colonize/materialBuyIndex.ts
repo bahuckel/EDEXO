@@ -2,21 +2,30 @@ import { promises as fs } from "node:fs";
 import { sellerTooOld } from "../../shared/colonize/marketAge";
 import path from "node:path";
 import { backupUnreadableJson, writeJsonAtomic } from "./jsonFs";
-import { buyStationHitMatchesNeed } from "../../shared/colonize/buyStationHitMatch";
-import { commodityIdsEquivalent, commodityNeedMatchesLabel, commodityNormKey } from "../../shared/colonize/commodityKey";
+import { commodityNormKey } from "../../shared/colonize/commodityKey";
 import type { BuyIndexStationMaterial, BuyIndexStationResult } from "../../shared/colonize/buyIndexSearchTypes";
-import { materialNeedsFromQuery } from "../../shared/colonize/buyIndexSearchQuery";
 import { orderHitsByDijkstraReach } from "../../shared/colonize/dijkstraStationReach";
-import { constructionHopLy, lyOrLast, nearerLy, type Ly } from "../../shared/colonize/systemDistanceLy";
+import { constructionHopLy, type Ly } from "../../shared/colonize/systemDistanceLy";
 import { isConstructionDepotStation, type ConstructionDepotRef } from "../../shared/colonize/constructionDepot";
-import { isCommanderBuyOffer } from "../../shared/colonize/stationSellOffer";
 import { hasBuyStationWithinLy } from "../../shared/colonize/buyStationNearby";
 import { LIVE_SCAN_NEARBY_LY, normSystemName } from "../../shared/colonize/stationFilter";
-import { buyStationPlaceKey, dedupeBuyStationHits, mergeBuyStationHits } from "../../shared/colonize/buyStationMerge";
+import { buyStationPlaceKey, mergeBuyStationHits } from "../../shared/colonize/buyStationMerge";
 import { pruneBuyIndexBySources, pruneBuyIndexRefs } from "../../shared/colonize/buyIndexClear";
-import { sortStationsByHop } from "../../shared/colonize/buyIndexSort";
 import type { CheckoutOfferSource } from "../../shared/colonize/types";
 import type { MaterialBuyIndexFile, MaterialBuyIndexRow, MaterialBuyStationHit } from "../../shared/colonize/materialBuyIndexTypes";
+import {
+  collectHitsForRowIds,
+  hitMatchesNeed,
+  isValidSellHit,
+  rowIdsForNeed,
+  sortHits,
+  type IndexedStationHit,
+  type RefSnapshot,
+} from "./materialBuyIndexHits";
+// The clean-up passes and the searches across references are functions over the index in these modules (1.4.4 class
+// refactor); the members they read are not `private` for that reason.
+import * as prune from "./materialBuyIndexPrune";
+import * as search from "./materialBuyIndexSearch";
 
 const INDEX_FILENAME = "material-buy-index.json";
 /*
@@ -30,90 +39,20 @@ const MAX_STATIONS_PER_COMMODITY = 80;
 /** Re-use cached stations without live Spansh for this long. */
 export const MATERIAL_BUY_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
-export type IndexedStationHit = { hit: MaterialBuyStationHit; commodityId: string };
-
-type RefSnapshot = {
-  rows: MaterialBuyIndexRow[];
-  rowById: Map<string, MaterialBuyIndexRow>;
-  hitsByStation: Map<string, IndexedStationHit[]>;
-};
-
-function sortHits(a: MaterialBuyStationHit, b: MaterialBuyStationHit): number {
-  const da = lyOrLast(a.distanceLy);
-  const db = lyOrLast(b.distanceLy);
-  if (da !== db) return da - db;
-  return a.stationName.localeCompare(b.stationName);
-}
-
-function rowMatchesNeed(row: MaterialBuyIndexRow, commodityId: string, label: string): boolean {
-  if (commodityId && (row.commodityId === commodityId || commodityIdsEquivalent(row.commodityId, commodityId))) {
-    return true;
-  }
-  return commodityNeedMatchesLabel(commodityId, label, row.label);
-}
-
-/** Hit must match this SKU by spansh/journal label — never trust row bucket alone. */
-function hitMatchesNeed(hit: MaterialBuyStationHit, commodityId: string, label: string): boolean {
-  return buyStationHitMatchesNeed(commodityId, label, hit);
-}
-
-function rowIdsForNeed(snap: RefSnapshot, commodityId: string, label: string): Set<string> {
-  const rowIds = new Set<string>();
-  if (commodityId) {
-    rowIds.add(commodityId);
-    if (snap.rowById.has(commodityId)) return rowIds;
-  }
-  for (const row of snap.rows) {
-    if (rowMatchesNeed(row, commodityId, label)) rowIds.add(row.commodityId);
-  }
-  return rowIds;
-}
-
-/** Station sells to commander — reject demand-only rows (supply without a sell price). */
-function isValidSellHit(h: MaterialBuyStationHit): boolean {
-  if (!h.stationName?.trim() || !h.systemName?.trim()) return false;
-  return isCommanderBuyOffer(h.supply, h.buyPrice);
-}
-
-function rememberLocalHit(h: MaterialBuyStationHit): MaterialBuyStationHit | null {
-  return isValidSellHit(h) ? h : null;
-}
-
-function collectHitsForRowIds(
-  snap: RefSnapshot,
-  rowIds: Set<string>,
-  commodityId: string,
-  label: string,
-): MaterialBuyStationHit[] {
-  if (!rowIds.size) return [];
-  const hits = new Map<string, MaterialBuyStationHit>();
-  for (const rowId of rowIds) {
-    const row = snap.rowById.get(rowId);
-    if (!row || !rowMatchesNeed(row, commodityId, label)) continue;
-    for (const raw of row.stations) {
-      if (!hitMatchesNeed(raw, commodityId, label)) continue;
-      const h = rememberLocalHit(raw);
-      if (!h) continue;
-      const k = buyStationPlaceKey(h);
-      const prev = hits.get(k);
-      hits.set(k, prev ? mergeBuyStationHits(prev, h) : h);
-    }
-  }
-  return [...hits.values()].sort(sortHits);
-}
+export type { IndexedStationHit } from "./materialBuyIndexHits";
 
 export class MaterialBuyIndex {
   private filePath: string;
-  private data: MaterialBuyIndexFile = { version: INDEX_VERSION, systems: {} };
+  data: MaterialBuyIndexFile = { version: INDEX_VERSION, systems: {} };
   private loaded = false;
   private saveQueue: Promise<void> = Promise.resolve();
   private snapshots = new Map<string, RefSnapshot>();
   private rowIdsCache = new Map<string, Set<string>>();
   private hitsCache = new Map<string, MaterialBuyStationHit[]>();
   /** True after sanitizeSellHits ran against the current data — skips redundant full passes per checkout. */
-  private sanitized = false;
+  sanitized = false;
   /** Depot signature of the last purge — skips redundant full-index passes per checkout/scan. */
-  private lastPurgeSig: string | null = null;
+  lastPurgeSig: string | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private savePending = false;
   /** Incremented by every `mergeStations`; see `mergeGeneration`. */
@@ -174,7 +113,7 @@ export class MaterialBuyIndex {
    * Coalesce disk writes: stringifying the whole index is a main-thread stall, and scans
    * call mergeStations once per commodity. One write ~2.5s after the last merge (or on flush).
    */
-  private queueSave(): void {
+  queueSave(): void {
     this.savePending = true;
     if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => {
@@ -243,7 +182,7 @@ export class MaterialBuyIndex {
    * save is queued and the checkout memo, keyed on mergeGeneration, sees the change. Clearing used to flush with
    * nothing queued, so the file kept every cleared seller and they came back on the next start (review 2026-10-24).
    */
-  private dropDerived(): void {
+  dropDerived(): void {
     this.snapshots.clear();
     this.rowIdsCache.clear();
     this.hitsCache.clear();
@@ -527,75 +466,16 @@ export class MaterialBuyIndex {
 
   /** Drop invalid rows from disk (demand mis-tagged as supply, commodity mismatches). */
   sanitizeSellHits(): number {
-    // Result can't change unless new rows were merged or the file was reloaded.
-    if (this.sanitized) return 0;
-    this.sanitized = true;
-    let removed = 0;
-    for (const ref of Object.keys(this.data.systems)) {
-      const sys = this.data.systems[ref];
-      if (!sys) continue;
-      for (const rowId of Object.keys(sys)) {
-        const row = sys[rowId];
-        if (!row) continue;
-        const kept = row.stations.filter((h) => {
-          const drop = !isValidSellHit(h) || !hitMatchesNeed(h, row.commodityId, row.label);
-          if (drop) removed += 1;
-          return !drop;
-        });
-        const deduped = dedupeBuyStationHits(kept).sort(sortHits);
-        removed += Math.max(0, kept.length - deduped.length);
-        // Not a scan: the row keeps its scan time, or weeks-old data looks fresh and the next look waits 14 days.
-        if (deduped.length !== row.stations.length) row.stations = deduped;
-        if (!row.stations.length) delete sys[rowId];
-      }
-    }
-    if (removed > 0) {
-      this.dropDerived();
-      this.queueSave();
-    }
-    return removed;
+    return prune.sanitizeSellHits(this);
   }
 
   private static purgeSig(depots: ConstructionDepotRef[]): string {
-    return depots
-      .map((d) => `${d.marketId ?? ""}|${d.starSystem ?? d.systemName ?? ""}|${d.stationName ?? ""}|${d.constructionSiteLabel ?? d.label ?? ""}`)
-      .sort()
-      .join("\n");
+    return prune.purgeSig(depots);
   }
 
   /** Remove construction depots from saved index — they accept deliveries, never sell. */
   purgeConstructionDepotStations(depots: ConstructionDepotRef[]): number {
-    if (!depots.length) return 0;
-    // Idempotent for unchanged data + depots — skip the full-index pass on repeat checkouts.
-    const sig = MaterialBuyIndex.purgeSig(depots);
-    if (sig === this.lastPurgeSig) return 0;
-    let removed = 0;
-    for (const ref of Object.keys(this.data.systems)) {
-      const sys = this.data.systems[ref];
-      if (!sys) continue;
-      for (const rowId of Object.keys(sys)) {
-        const row = sys[rowId];
-        if (!row) continue;
-        const kept = row.stations.filter((h) => {
-          const drop =
-            isConstructionDepotStation(depots, {
-              systemName: h.systemName,
-              stationName: h.stationName,
-              marketId: h.marketId,
-            }) || !hitMatchesNeed(h, row.commodityId, row.label);
-          if (drop) removed += 1;
-          return !drop;
-        });
-        if (kept.length !== row.stations.length) row.stations = kept; // keeps its scan time (sanitizeSellHits)
-        if (!row.stations.length) delete sys[rowId];
-      }
-    }
-    this.lastPurgeSig = sig;
-    if (removed > 0) {
-      this.dropDerived();
-      this.queueSave();
-    }
-    return removed;
+    return prune.purgeConstructionDepotStations(this, depots);
   }
 
   hitsGroupedByStation(referenceSystem: string): Map<string, IndexedStationHit[]> {
@@ -655,89 +535,27 @@ export class MaterialBuyIndex {
 
   /** Saved sellers for one depot SKU — same scan as Search (all refs, row label match). */
   getMaterialHitsForNeed(commodityId: string, label = ""): MaterialBuyStationHit[] {
-    const map = this.collectStationsForMaterialNeed({ needId: commodityId, needLabel: label }, null);
-    const out: MaterialBuyStationHit[] = [];
-    for (const acc of map.values()) {
-      if (!isValidSellHit(acc.hit)) continue;
-      out.push(acc.hit);
-    }
-    return out.sort(sortHits);
+    return search.getMaterialHitsForNeed(this, commodityId, label);
   }
 
   /** Stations (optionally in one system) that sell every material in a comma-separated query. */
   searchStationsForMaterials(materialQuery: string, systemName?: string): BuyIndexStationResult[] {
-    const needs = materialNeedsFromQuery(materialQuery);
-    if (!needs.length) return [];
-    const sysNorm = systemName?.trim() ? normSystemName(systemName) : null;
-
-    const maps = needs.map((need) => this.collectStationsForMaterialNeed(need, sysNorm));
-    if (!maps.length) return [];
-    const keys = [...maps[0]!.keys()].filter((k) => maps.every((m) => m.has(k)));
-
-    const out: BuyIndexStationResult[] = [];
-    for (const k of keys) {
-      const acc = maps[0]!.get(k)!;
-      for (let i = 1; i < maps.length; i++) {
-        const other = maps[i]!.get(k)!;
-        for (const c of other.commodities) acc.commodities.add(c);
-        acc.minLy = nearerLy(acc.minLy, other.hit.distanceLy);
-      }
-      out.push(this.stationAccToResult(acc));
-    }
-    return out.sort(sortStationsByHop);
+    return search.searchStationsForMaterials(this, materialQuery, systemName);
   }
 
-  private collectStationsForMaterialNeed(
+  collectStationsForMaterialNeed(
     need: { needId: string; needLabel: string },
     sysNorm: string | null,
   ): Map<string, { hit: MaterialBuyStationHit; commodities: Set<string>; minLy: Ly }> {
-    type Acc = { hit: MaterialBuyStationHit; commodities: Set<string>; minLy: Ly };
-    const stations = new Map<string, Acc>();
-
-    for (const ref of this.allReferenceKeys()) {
-      const snap = this.snapshotForRefKey(ref);
-      for (const row of snap.rows) {
-        if (!rowMatchesNeed(row, need.needId, need.needLabel)) continue;
-        for (const raw of row.stations) {
-          if (!isValidSellHit(raw)) continue;
-          if (
-            !hitMatchesNeed(raw, need.needId, need.needLabel) &&
-            !hitMatchesNeed(raw, row.commodityId, row.label)
-          ) {
-            continue;
-          }
-          if (sysNorm && normSystemName(raw.systemName) !== sysNorm) continue;
-          const sk = buyStationPlaceKey(raw);
-          let acc = stations.get(sk);
-          if (!acc) {
-            acc = { hit: raw, commodities: new Set(), minLy: null };
-            stations.set(sk, acc);
-          } else {
-            acc.hit = mergeBuyStationHits(acc.hit, raw);
-          }
-          acc.commodities.add(row.commodityId);
-          acc.minLy = nearerLy(acc.minLy, raw.distanceLy);
-        }
-      }
-    }
-    return stations;
+    return search.collectStationsForMaterialNeed(this, need, sysNorm);
   }
 
-  private stationAccToResult(acc: {
+  stationAccToResult(acc: {
     hit: MaterialBuyStationHit;
     commodities: Set<string>;
     minLy: Ly;
   }): BuyIndexStationResult {
-    return {
-      systemName: acc.hit.systemName,
-      stationName: acc.hit.stationName,
-      marketId: acc.hit.marketId,
-      bodyName: acc.hit.bodyName ?? null,
-      stationType: acc.hit.stationType ?? null,
-      isPlanetaryOrGround: Boolean(acc.hit.isPlanetaryOrGround),
-      materialCount: acc.commodities.size,
-      minDistanceLy: acc.minLy,
-    };
+    return search.stationAccToResult(acc);
   }
 
   searchStationsForMaterialInSystem(systemName: string, materialQuery: string): BuyIndexStationResult[] {
@@ -746,103 +564,17 @@ export class MaterialBuyIndex {
 
   /** Saved stations in systems matching the query (partial name ok). */
   searchStationsInSystem(systemQuery: string): BuyIndexStationResult[] {
-    const q = systemQuery.trim();
-    if (!q) return [];
-    const qNorm = normSystemName(q);
-    const qLower = q.toLowerCase();
-    type Acc = {
-      hit: MaterialBuyStationHit;
-      commodities: Set<string>;
-      minLy: Ly;
-    };
-    const stations = new Map<string, Acc>();
-
-    const systemMatches = (sys: string) => {
-      const n = normSystemName(sys);
-      if (qNorm && n === qNorm) return true;
-      if (qNorm && n.includes(qNorm)) return true;
-      return sys.toLowerCase().includes(qLower);
-    };
-
-    for (const ref of this.allReferenceKeys()) {
-      const snap = this.snapshotForRefKey(ref);
-      for (const row of snap.rows) {
-        for (const raw of row.stations) {
-          if (!isValidSellHit(raw)) continue;
-          if (!hitMatchesNeed(raw, row.commodityId, row.label)) continue;
-          const sys = raw.systemName.trim();
-          if (!sys || !systemMatches(sys)) continue;
-          const sk = buyStationPlaceKey(raw);
-          let acc = stations.get(sk);
-          if (!acc) {
-            acc = { hit: raw, commodities: new Set(), minLy: null };
-            stations.set(sk, acc);
-          } else {
-            acc.hit = mergeBuyStationHits(acc.hit, raw);
-          }
-          acc.commodities.add(row.commodityId);
-          acc.minLy = nearerLy(acc.minLy, raw.distanceLy);
-        }
-      }
-    }
-
-    return [...stations.values()]
-      .map((acc) => ({
-        systemName: acc.hit.systemName,
-        stationName: acc.hit.stationName,
-        marketId: acc.hit.marketId,
-        bodyName: acc.hit.bodyName ?? null,
-        stationType: acc.hit.stationType ?? null,
-        isPlanetaryOrGround: Boolean(acc.hit.isPlanetaryOrGround),
-        materialCount: acc.commodities.size,
-        /** Unknown used to become 0 here — "in this very system" — for any station nobody had measured. */
-        minDistanceLy: acc.minLy,
-      }))
-      .sort((a, b) => a.stationName.localeCompare(b.stationName));
+    return search.searchStationsInSystem(this, systemQuery);
   }
 
+  /** All commodities saved for a station (deduped across construction refs). */
   /** All commodities saved for a station (deduped across construction refs). */
   getStationCatalog(
     systemName: string,
     stationName: string,
     marketId?: string | null,
   ): BuyIndexStationMaterial[] {
-    const sys = systemName.trim();
-    const st = stationName.trim();
-    if (!sys || !st) return [];
-    const keys = new Set<string>();
-    const mid = marketId?.trim();
-    if (mid) keys.add(`m:${mid}`);
-    keys.add(`s:${normSystemName(sys)}:${st.toLowerCase()}`);
-
-    const byCommodity = new Map<string, BuyIndexStationMaterial>();
-
-    for (const ref of this.allReferenceKeys()) {
-      const snap = this.snapshotForRefKey(ref);
-      for (const key of keys) {
-        const list = snap.hitsByStation.get(key);
-        if (!list) continue;
-        for (const { hit, commodityId } of list) {
-          if (!isValidSellHit(hit)) continue;
-          if (!hitMatchesNeed(hit, commodityId, snap.rowById.get(commodityId)?.label ?? commodityId)) continue;
-          const row = snap.rowById.get(commodityId);
-          const label = row?.label?.trim() || hit.spanshCommodity || commodityId;
-          const prev = byCommodity.get(commodityId);
-          if (!prev || (hit.buyPrice != null && (prev.buyPrice == null || hit.buyPrice < prev.buyPrice))) {
-            byCommodity.set(commodityId, {
-              commodityId,
-              label,
-              buyPrice: hit.buyPrice,
-              supply: hit.supply,
-              distanceLy: hit.distanceLy,
-              hit,
-            });
-          }
-        }
-      }
-    }
-
-    return [...byCommodity.values()].sort((a, b) => a.label.localeCompare(b.label));
+    return search.getStationCatalog(this, systemName, stationName, marketId);
   }
 }
 
