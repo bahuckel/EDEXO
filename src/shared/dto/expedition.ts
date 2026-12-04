@@ -110,10 +110,33 @@ export interface ExpeditionPlanDTO {
   totalJumps: number;
 }
 
+/** A listed name's predicted main star: the Boxels cell's words, its hover, and its share of the hunt's target. */
+export interface CandidateStarDTO {
+  short: string;
+  title: string;
+  /** With a Stars target: how likely this star is one (0 to 1); the names are ordered by it. */
+  share?: number;
+}
+
 export interface ExpeditionCandidatesDTO {
   boxel: ExpeditionBoxelDTO;
-  /** Procedural names nobody has recorded, in system-number order. */
+  /**
+   * Names nobody has logged below the boxel's highest known system number: they exist (a boxel is numbered 0 .. N-1),
+   * nebulae aside. At most 500, in number order; `candidatesCount` is the whole count.
+   */
   candidates: string[];
+  candidatesCount?: number;
+  /** Past the highest known number, up to the tables' estimate of the boxel's size: they may not exist. At most 500. */
+  maybe?: string[];
+  maybeCount?: number;
+  /** The highest system number known in the boxel (journals, galaxy index, Spansh / EDSM look-up), or null. */
+  highestKnown?: number | null;
+  /** The tables' estimate of how many systems the boxel holds. */
+  estimate?: number;
+  /** The predicted main star of each listed name, by system number (server/boxelStars.ts, the Boxels table's own). */
+  stars?: Record<string, CandidateStarDTO>;
+  /** How many of the boxel's numbers are nebulae (left out of both parts). */
+  nebulae?: number;
   /** Systems in the boxel the journals, the galaxy index or a Spansh / EDSM look-up already know. */
   knownSystems: number;
   /** Where the boxel's Spansh look-up stands (named boxels only); its known systems are left out of `candidates`. */

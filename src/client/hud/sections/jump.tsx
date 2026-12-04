@@ -134,8 +134,14 @@ const HUNT_EVERY_MS = 30_000;
 const hunt: { key: string | null; at: number; value: Hunt | null } = { key: null, at: 0, value: null };
 const huntListeners = new Set<() => void>();
 let huntRev = 0;
-function askHunt(key: string): void {
-  if (!key || (key === hunt.key && Date.now() - hunt.at < HUNT_EVERY_MS)) return;
+/**
+ * Asks again for a new system, or when the snapshot's hunt revision moved (started or stopped: owner 2026-12-04, the
+ * line stayed after "Stop the HUD hunt"), or after HUNT_EVERY_MS (a second of slack, so a timer tick is never
+ * skipped by a few milliseconds).
+ */
+function askHunt(system: string, rev: number): void {
+  const key = `${system}|${rev}`;
+  if (!system || (key === hunt.key && Date.now() - hunt.at < HUNT_EVERY_MS - 1_000)) return;
   hunt.key = key;
   hunt.at = Date.now();
   fetch(api("/api/expedition/hunt"), { cache: "no-store" })
@@ -157,14 +163,15 @@ function NextHunt({ d }: { d: HudSnapshot }) {
     () => huntRev,
   );
   const key = d.currentSystemAddress != null ? String(d.currentSystemAddress) : "";
+  const rev = d.huntRev ?? 0;
   useLayoutEffect(() => {
-    askHunt(key);
+    askHunt(key, rev);
   });
-  // A HUD that is not redrawn (nothing new in the journal) still asks again, so a stopped hunt's line goes.
+  // A HUD that is not redrawn (nothing new in the journal) still asks again now and then.
   useEffect(() => {
-    const t = setInterval(() => askHunt(key), HUNT_EVERY_MS);
+    const t = setInterval(() => askHunt(key, rev), HUNT_EVERY_MS);
     return () => clearInterval(t);
-  }, [key]);
+  }, [key, rev]);
   const h = hunt.value;
   const b = h?.boxel ?? null;
   return (

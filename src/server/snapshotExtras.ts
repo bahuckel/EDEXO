@@ -10,6 +10,7 @@ import type { createNeutronLive } from "./neutronLive.js";
 import type { createBookmarksService } from "./bookmarks.js";
 import type { createCommanderWatch } from "./commanderWatch.js";
 import { perfTime } from "./perf.js";
+import { huntRevision } from "./galaxyHuntLookups.js";
 import { getProjectRoot } from "./paths.js";
 import { nspOutlook, nspRegionOnce } from "./nspOutlook.js";
 import { regionForSystem } from "./regionMapData.js";
@@ -102,4 +103,5 @@ export function addSnapshotExtras(
     snap.viewingSystemName ?? store.currentSystem ?? null,
   );
   snap.commanders = commanderWatch.state();
+  snap.huntRev = huntRevision();
 }

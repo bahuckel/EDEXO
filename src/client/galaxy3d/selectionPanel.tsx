@@ -120,6 +120,7 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
         b={b}
         species={!!expField?.species}
         targetLabel={targetLabelOf(expField?.target)}
+        target={expField?.target ?? null}
         ship={route?.position ?? null}
         inPlan={expPlanKeys.includes(b.key)}
         onTogglePlan={() =>

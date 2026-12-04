@@ -5,7 +5,7 @@
   (server/boxelLookup.ts: a page every five seconds, kept 30 days in edexo-boxel-lookups.json), which gives how many of
   the boxel's systems are known and what they hold. A newer hunt replaces the queue; nothing blocks a request.
 */
-import type { BoxelLookupRecord, BoxelLookupService } from "./boxelLookup.js";
+import type { BoxelLookupRecord, BoxelLookupService, LookupSystemFacts } from "./boxelLookup.js";
 import { LOOKUP_GAP_MS, starLabel } from "./boxelLookup.js";
 import type { ExpeditionTarget } from "./expeditionTargets.js";
 import { inStarGroup, starGroupOfTarget } from "../shared/starGroups.js";
@@ -16,8 +16,24 @@ import { inStarGroup, starGroupOfTarget } from "../shared/starGroups.js";
  */
 let lastHunt: { target: string; codes: string | null } | null = null;
 
+/** Moves when a hunt starts, changes or stops: in the snapshot, so the HUD asks again at once (owner 2026-12-04). */
+let huntRevisionN = 0;
+/** Pushes the snapshot (set where the routes are made). */
+let onHuntChange: (() => void) | null = null;
+
+export function setHuntChangeListener(fn: (() => void) | null): void {
+  onHuntChange = fn;
+}
+
+export function huntRevision(): number {
+  return huntRevisionN;
+}
+
 export function rememberHunt(target: string, codes: string | null): void {
+  if (lastHunt?.target === target && lastHunt.codes === codes) return;
   lastHunt = { target, codes };
+  huntRevisionN++;
+  onHuntChange?.();
 }
 
 export function lastGalaxyHunt(): { target: string; codes: string | null } | null {
@@ -26,7 +42,10 @@ export function lastGalaxyHunt(): { target: string; codes: string | null } | nul
 
 /** The hunt is over (owner 2026-12-04: the HUD's Hunt line stayed after the plan was cleared): the HUD drops its line. */
 export function forgetHunt(): void {
+  if (!lastHunt) return;
   lastHunt = null;
+  huntRevisionN++;
+  onHuntChange?.();
 }
 
 /** Boxels looked up per hunt: the nearest of the listed ones not looked up in the last 30 days. */
@@ -85,6 +104,11 @@ export function queueHuntLookup(prefix: string): boolean {
   return true;
 }
 
+/** Every system a look-up knows: Spansh's list and what EDSM has that Spansh has not taken in yet, by number. */
+export function lookupSystems(record: BoxelLookupRecord): Record<string, LookupSystemFacts> {
+  return record.edsmExtra ? { ...record.edsmExtra, ...record.systems } : record.systems;
+}
+
 /** Moves each time a look-up finishes, so a cached hunt is scored again with it. */
 export function huntLookupRevision(): number {
   return revision;
@@ -139,7 +163,7 @@ async function run(): Promise<void> {
  * for what a look-up cannot tell (gas giants counted, system worth).
  */
 export function knownTargetsIn(record: BoxelLookupRecord, target: ExpeditionTarget): number | null {
-  const systems = Object.values(record.systems);
+  const systems = Object.values(lookupSystems(record));
   if (target.kind === "star") {
     const group = starGroupOfTarget(target.star);
     if (group) return systems.filter((s) => !!s.mainStar && inStarGroup(group, s.mainStar)).length;

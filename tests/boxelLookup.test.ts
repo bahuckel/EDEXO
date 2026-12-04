@@ -188,7 +188,7 @@ describe("EDSM when Spansh cannot be read", () => {
     }) as unknown as typeof fetch;
     const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl, gapMs: 0 });
     expect(await l.highest("Screakao UT-Z d13-0")).toBe(7450);
-    expect(bodies[0]).toMatchObject({ filters: { name: { value: "Screakao UT-Z d13-" } }, sort: [{ id64: { direction: "desc" } }], page: 0 });
+    expect(bodies[0]).toMatchObject({ filters: { name: { value: "Screakao UT-Z d13-*" } }, sort: [{ id64: { direction: "desc" } }], page: 0 });
 
     const down = createBoxelLookups({
       filePath: null,

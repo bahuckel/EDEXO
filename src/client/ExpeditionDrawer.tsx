@@ -100,8 +100,6 @@ export function starOptions(targets: Pick<TargetsDTO, "stars" | "starGroups"> | 
   return [...groups, ...types];
 }
 export const CANDIDATES_SHOWN = 12;
-/** The server lists at most this many names (expedition.ts `candidateSystems`). */
-export const CANDIDATE_CAP = 200;
 
 /** What a boxel is ranked by: credits per jump, or the species' bodies per jump in target-species mode. */
 export function expeditionScore(b: ExpeditionBoxelDTO, species: boolean): number {

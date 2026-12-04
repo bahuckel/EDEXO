@@ -96,6 +96,8 @@ const HUD_KEYS = [
   "remainingJumpsInRoute",
   // The Next jump section's optional "Next boxel" line asks again when this changes (plan 2.7).
   "currentSystemAddress",
+  // Its Hunt line asks again when the galaxy map's hunt starts or stops (owner 2026-12-04).
+  "huntRev",
   // What a boxel run or key put on the clipboard: the Next jump section's "Copied" line (2026-10-06).
   "boxelCopied",
   // The neutron route being flown and the FSD's health: the Next jump section's lines (plan 8.5).

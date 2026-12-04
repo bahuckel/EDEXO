@@ -105,6 +105,47 @@ export function inStarGroup(key: StarGroupKey, nameOrLabel: string): boolean {
   return f === key;
 }
 
+const GROUP_KEYS: Readonly<Record<StarGroupKey, readonly string[]>> = {
+  "wolf-rayet": ["W"],
+  giants: ["SG"],
+  supergiants: ["SG"],
+  "white-dwarf": ["D"],
+  remnant: ["N", "H"],
+  carbon: ["C"],
+  young: ["TTS", "AeBe"],
+  main: ["O", "B", "A", "F", "G", "K", "M"],
+  "brown-dwarf": ["L", "T", "Y"],
+};
+
+/**
+ * The Star type filter keys (shared/galaxyTraits.ts STAR_CLASSES) a Stars target answers to, so a predicted star's
+ * share of it can be read (shared/predictedStarWords.ts predictedShareOf): a group's keys, or a single type's.
+ */
+export function starTargetKeys(star: string): string[] {
+  const g = starGroupOfTarget(star);
+  if (g) return [...GROUP_KEYS[g]];
+  const t = star.trim();
+  switch (starFamilyOf(t)) {
+    case "wolf-rayet":
+      return ["W"];
+    case "white-dwarf":
+      return ["D"];
+    case "giant":
+    case "supergiant":
+      return ["SG"];
+    case "carbon":
+      return ["C"];
+    case "remnant":
+      return /black hole/i.test(t) ? ["H"] : ["N"];
+    case "young":
+      return /herbig/i.test(t) ? ["AeBe"] : ["TTS"];
+    default: {
+      const m = /^([OBAFGKMLTY])( \(|$)/.exec(t);
+      return m ? [m[1]!] : [];
+    }
+  }
+}
+
 /** Words for a Stars target: the group's ("Wolf-Rayet star (any)") or the type without " Star". */
 export function starTargetWords(star: string): string {
   const g = starGroupOfTarget(star);

@@ -468,6 +468,50 @@ export function candidateSystems(b: ExpeditionBoxel, systems: number, known: Rea
   return out;
 }
 
+/** The most names of each part a card is sent; the counts are whole. */
+export const CANDIDATE_NAMES_MAX = 500;
+
+/**
+ * A boxel's systems nobody has logged, in two parts (owner 2026-12-04: "a boxel with less than 200 systems will always
+ * show systems that do not exist"). A boxel's systems are numbered 0 .. N-1 with no hole, so every number below the
+ * highest one known exists: `sure` lists those nobody logged (a nebula can take a number too: `notSystems`). Past the
+ * highest known number nothing says how far the boxel goes: `maybe` runs from there to the tables' estimate, and may
+ * not exist. Each part at most CANDIDATE_NAMES_MAX names, with its whole count.
+ */
+export function candidateParts(
+  b: ExpeditionBoxel,
+  estimate: number,
+  known: ReadonlySet<string>,
+  notSystems: ReadonlySet<number> = new Set(),
+  rank?: (n: number) => number,
+): { sure: string[]; sureCount: number; maybe: string[]; maybeCount: number; highestKnown: number | null } {
+  const empty = { sure: [], sureCount: 0, maybe: [], maybeCount: 0, highestKnown: null };
+  if (!b.name) return empty;
+  const prefix = systemPrefixOf(b.name);
+  const low = prefix.toLowerCase();
+  let highest = -1;
+  for (const k of known) {
+    if (!k.startsWith(low)) continue;
+    const rest = k.slice(low.length);
+    if (/^\d+$/.test(rest)) highest = Math.max(highest, Number(rest));
+  }
+  const sureNums: number[] = [];
+  for (let i = 0; i < highest; i++) if (!notSystems.has(i) && !known.has(`${low}${i}`)) sureNums.push(i);
+  const top = Math.max(highest + 1, Math.ceil(estimate));
+  const maybeNums: number[] = [];
+  for (let i = highest + 1; i < top; i++) if (!notSystems.has(i)) maybeNums.push(i);
+  // The likeliest for the hunt's target first (the predicted star's share), then by number; then cut.
+  const cut = (nums: number[]) =>
+    (rank ? [...nums].sort((x, y) => rank(y) - rank(x) || x - y) : nums).slice(0, CANDIDATE_NAMES_MAX).map((i) => `${prefix}${i}`);
+  return {
+    sure: cut(sureNums),
+    sureCount: sureNums.length,
+    maybe: cut(maybeNums),
+    maybeCount: maybeNums.length,
+    highestKnown: highest >= 0 ? highest : null,
+  };
+}
+
 export const EXPEDITION_CODES: readonly MassCode[] = MASS_CODE_LETTERS.filter((c) => c >= "c");
 
 /** A boxel back from its key (`boxelKey`), measured from `from`; null for a malformed key. */

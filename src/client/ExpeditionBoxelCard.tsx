@@ -2,14 +2,14 @@
  * One expedition boxel's card in the galaxy map's selection panel (split out of ExpeditionDrawer.tsx,
  * docs/plan-1.4.5.md §3): its score, what it holds, its unrecorded systems and the Spansh look-up.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ExpeditionBoxelDTO, ExpeditionCandidatesDTO } from "@shared/dto/expedition";
 import { fmtLy } from "@shared/format";
 import { formatValue } from "./galaxy3d/clusters";
 import { CopySystemButton } from "./CopySystemButton";
 import { crShort } from "./expeditionFocus";
 import { jsonOrNull } from "./http";
-import { CANDIDATES_SHOWN, CANDIDATE_CAP, EXP_LIST, type Xyz } from "./ExpeditionDrawer";
+import { CANDIDATES_SHOWN, EXP_LIST, type Xyz } from "./ExpeditionDrawer";
 
 /** While the boxel's Spansh look-up waits or runs, its names are asked for again this often. */
 const LOOKUP_POLL_MS = 5_000;
@@ -22,8 +22,11 @@ export function ExpeditionBoxelCard({
   inPlan,
   onTogglePlan,
   ship,
+  target = null,
 }: {
   b: ExpeditionBoxelDTO;
+  /** The field's target (`star:…`): the names come likeliest first, each with its share. */
+  target?: string | null;
   species: boolean;
   /** Looking for bodies, stars or worth (plan 5.2): what the matches are, in words. */
   targetLabel?: string | null;
@@ -32,7 +35,6 @@ export function ExpeditionBoxelCard({
   ship: Xyz | null;
 }) {
   const [c, setC] = useState<ExpeditionCandidatesDTO | null>(null);
-  const [all, setAll] = useState(false);
   // Asked again while its Spansh look-up is waiting or being read, so the names Spansh knows drop out.
   const [rev, setRev] = useState(0);
   const lookupState = c?.lookup?.state ?? null;
@@ -43,7 +45,11 @@ export function ExpeditionBoxelCard({
   }, [lookupState, rev]);
   useEffect(() => setC(null), [b.key]);
   useEffect(() => {
-    const q = new URLSearchParams({ key: b.key, ...(ship ? { x: String(ship.x), y: String(ship.y), z: String(ship.z) } : {}) });
+    const q = new URLSearchParams({
+      key: b.key,
+      ...(ship ? { x: String(ship.x), y: String(ship.y), z: String(ship.z) } : {}),
+      ...(target?.startsWith("star:") ? { target } : {}),
+    });
     const ac = new AbortController();
     void fetch(`/api/expedition/boxel?${q}`, { signal: ac.signal })
       .then(jsonOrNull<ExpeditionCandidatesDTO>)
@@ -53,14 +59,21 @@ export function ExpeditionBoxelCard({
       .catch(() => undefined);
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [b.key, rev]);
+  }, [b.key, rev, target]);
+  // Opened on a boxel nobody has looked up: its look-up is asked for at once (the button stays for a retry).
+  const autoAsked = useRef("");
+  useEffect(() => {
+    if (c?.lookup?.state !== "none" || !b.name || autoAsked.current === b.key) return;
+    autoAsked.current = b.key;
+    lookUp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c?.lookup?.state, b.key]);
   const lookUp = () => {
     if (!b.name) return;
     void fetch(`/api/expedition/lookup?name=${encodeURIComponent(b.name)}`, { method: "POST" })
       .then(() => setRev((r) => r + 1))
       .catch(() => undefined);
   };
-  const names = c ? (all ? c.candidates : c.candidates.slice(0, CANDIDATES_SHOWN)) : [];
   return (
     <div data-testid="g3d-expedition-card">
       <h2 className="g3d-panel__name">{b.name ?? `${b.code} boxel`}</h2>
@@ -143,39 +156,116 @@ export function ExpeditionBoxelCard({
         </p>
       ) : null}
       {c ? (
-        c.candidates.length ? (
-          <>
-            <p className="g3d-menu__sub">
-              Nobody has recorded{" "}
-              {c.candidates.length === 1
-                ? "this one"
-                : c.candidates.length >= CANDIDATE_CAP
-                  ? `the first ${c.candidates.length}`
-                  : `these ${c.candidates.length}`}
-              {c.knownSystems ? ` (${c.knownSystems} known left out)` : ""}:
-            </p>
-            <ul
-              className={`g3d-exp-names ${EXP_LIST} tw:[&_li]:text-xs tw:[&_li]:flex tw:[&_li]:items-center tw:[&_li]:gap-[6px]`}
-              data-testid="g3d-expedition-names"
-            >
-              {names.map((n) => (
-                <li key={n}>
-                  {n} <CopySystemButton system={n} />
-                </li>
-              ))}
-            </ul>
-            {c.candidates.length > CANDIDATES_SHOWN ? (
-              <button type="button" className="btn-top-toggle" onClick={() => setAll((v) => !v)}>
-                {all ? "Fewer" : `All ${c.candidates.length}`}
-              </button>
-            ) : null}
-          </>
-        ) : (
-          <p className="dim">{b.name ? "Every system number here is already known." : "The sector has no known name, so its systems cannot be named."}</p>
-        )
+        <CandidateNames c={c} named={!!b.name} />
       ) : (
         <p className="dim">Listing its systems…</p>
       )}
     </div>
+  );
+}
+
+/** One part of the names: a heading, the first CANDIDATES_SHOWN names, and "All" for the rest the server sent. */
+function NameList({
+  title,
+  names,
+  count,
+  testId,
+  stars,
+  prefixLen,
+}: {
+  title: string;
+  names: readonly string[];
+  count: number;
+  testId: string;
+  stars?: ExpeditionCandidatesDTO["stars"];
+  prefixLen: number;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? names : names.slice(0, CANDIDATES_SHOWN);
+  return (
+    <>
+      <p className="g3d-menu__sub">{title}</p>
+      <ul className={`g3d-exp-names ${EXP_LIST} tw:[&_li]:text-xs tw:[&_li]:flex tw:[&_li]:items-center tw:[&_li]:gap-[6px]`} data-testid={testId}>
+        {shown.map((n) => {
+          const st = stars?.[n.slice(prefixLen)];
+          return (
+            <li key={n}>
+              {n} <CopySystemButton system={n} />
+              {st ? (
+                <span className="dim" title={st.title}>
+                  {st.short}
+                  {st.share != null ? ` · ${Math.round(st.share * 100)} %` : ""}
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      {names.length > CANDIDATES_SHOWN ? (
+        <button type="button" className="btn-top-toggle" onClick={() => setAll((v) => !v)}>
+          {all ? "Fewer" : names.length < count ? `The first ${names.length} of ${count.toLocaleString("en-US")}` : `All ${names.length}`}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+/**
+ * The names nobody has logged, in two parts (owner 2026-12-04: no fixed 200; "ONLY undiscovered systems"): below the
+ * highest known number they exist; past it they may not, so they show only when asked for.
+ */
+function CandidateNames({ c, named }: { c: ExpeditionCandidatesDTO; named: boolean }) {
+  const [sureOnly, setSureOnly] = useState(true);
+  if (!named) return <p className="dim">The sector has no known name, so its systems cannot be named.</p>;
+  const sureCount = c.candidatesCount ?? c.candidates.length;
+  const maybe = c.maybe ?? [];
+  const maybeCount = c.maybeCount ?? maybe.length;
+  const top = c.highestKnown;
+  const checked = c.lookup?.state === "done";
+  // The names are "<prefix><number>": the stars are keyed by the number.
+  const prefixLen = (c.candidates[0] ?? c.maybe?.[0] ?? "").replace(/\d+$/, "").length;
+  const ranked = Object.values(c.stars ?? {}).some((st) => st.share != null);
+  return (
+    <>
+      <p className="dim tiny">
+        {top == null
+          ? "No system of this boxel is known yet."
+          : `Highest known system number: ${top} · ${plural(c.knownSystems, "system", "systems")} known`}
+        {c.estimate ? ` · about ${c.estimate.toLocaleString("en-US")} expected in all` : ""}
+        {c.nebulae ? ` · ${plural(c.nebulae, "nebula", "nebulae")} left out` : ""}
+        {checked ? "" : " · not checked against Spansh yet: some below may be known"}
+        {ranked ? " · likeliest for the hunt first, by their predicted star" : ""}
+      </p>
+      {sureCount ? (
+        <NameList
+          title={`Nobody has logged ${sureCount === 1 ? "this one" : `these ${sureCount.toLocaleString("en-US")}`}; below the highest known number, so they exist:`}
+          names={c.candidates}
+          count={sureCount}
+          testId="g3d-expedition-names"
+          stars={c.stars}
+          prefixLen={prefixLen}
+        />
+      ) : (
+        <p className="dim">{top == null ? "" : "Every number up to the highest known one is logged."}</p>
+      )}
+      {maybeCount ? (
+        <label className="tw:flex tw:items-center tw:gap-[6px] tw:text-xs tw:m-[6px_0]">
+          <input type="checkbox" checked={sureOnly} onChange={(e) => setSureOnly(e.target.checked)} data-testid="g3d-expedition-sure-only" />
+          Only systems that certainly exist ({plural(maybeCount, "more", "more")} past {top == null ? "the start" : `number ${top}`} may not)
+        </label>
+      ) : null}
+      {maybeCount && !sureOnly ? (
+        <NameList
+          title={`Past the highest known number, up to the expected size: ${plural(maybeCount, "name", "names")} that may not exist:`}
+          names={maybe}
+          count={maybeCount}
+          testId="g3d-expedition-maybe"
+          stars={c.stars}
+          prefixLen={prefixLen}
+        />
+      ) : null}
+    </>
   );
 }

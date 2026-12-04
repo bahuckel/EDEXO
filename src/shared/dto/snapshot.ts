@@ -255,6 +255,8 @@ export interface AppSnapshot {
   notices?: NoticesSnapshotDTO;
   /** Bookmarks for the system on screen (shared/bookmarks.ts), for its card's star. */
   bookmarksHere?: BookmarkDTO[];
+  /** Moves when the galaxy map's whole-galaxy hunt starts, changes or stops: the HUD's Hunt line asks again. */
+  huntRev?: number;
   /** Notable stellar phenomena for the viewed system: seen, logged, or a guess (shared/nspOutlook.ts). */
   nspOutlook?: NspOutlookDTO | null;
   /** The neutron route being flown (plan 8.5): the next stop, and scoop / supercharge here. */

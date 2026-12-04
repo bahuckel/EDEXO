@@ -183,7 +183,7 @@ describe("the galaxy map card's names", () => {
     for (const c of closers.splice(0)) await c();
   });
 
-  it("leave out every system a look-up of the boxel lists, and say it was checked", async () => {
+  it("leave out every system a look-up of the boxel lists, and split the rest at the highest known number", async () => {
     const { server, listening } = createHttpServer({
       port: 0,
       bindHost: "127.0.0.1",
@@ -196,7 +196,17 @@ describe("the galaxy map card's names", () => {
     await listening;
     closers.push(() => new Promise((r) => server.close(() => r())));
     const port = (server.address() as AddressInfo).port;
-    const get = async (p: string) => (await fetch(`http://127.0.0.1:${port}${p}`)).json() as Promise<{ boxel: { name: string | null }; candidates: string[]; lookup?: { state: string } }>;
+    type Card = {
+      boxel: { name: string | null };
+      candidates: string[];
+      candidatesCount: number;
+      maybe: string[];
+      maybeCount: number;
+      highestKnown: number | null;
+      estimate: number;
+      lookup?: { state: string };
+    };
+    const get = async (p: string) => (await fetch(`http://127.0.0.1:${port}${p}`)).json() as Promise<Card>;
     const url = "/api/expedition/boxel?key=d:39,31,19:0&x=0&y=0&z=0";
 
     const records = new Map<string, BoxelLookupRecord>();
@@ -204,15 +214,22 @@ describe("the galaxy map card's names", () => {
     const before = await get(url);
     expect(before.boxel.name).toBeTruthy();
     expect(before.lookup).toEqual({ state: "none" });
-    const prefix = /[a-h]\d+$/i.test(before.boxel.name!) ? `${before.boxel.name}-` : before.boxel.name!;
-    const first = before.candidates.slice(0, 2);
-    expect(first.length).toBe(2);
-    const nums = first.map((n) => n.slice(prefix.length));
-    records.set(prefix, record(prefix, Object.fromEntries(nums.map((n) => [n, sys("K")]))));
+    // Whatever the galaxy index knows already sets the start; nothing past its highest number is "sure".
+    const base = (before.highestKnown ?? -1) + 1;
+    expect(before.candidatesCount).toBe(before.candidates.length);
 
+    const prefix = /[a-h]\d+$/i.test(before.boxel.name!) ? `${before.boxel.name}-` : before.boxel.name!;
+    // Spansh knows base, base+2 and base+5, EDSM base+7 too: base+1, +3, +4 and +6 exist and nobody logged them; past
+    // base+7 they may not exist.
+    const at = (k: number) => String(base + k);
+    records.set(prefix, { ...record(prefix, { [at(0)]: sys("K"), [at(2)]: sys("K"), [at(5)]: sys("K") }), edsmExtra: { [at(7)]: sys("M") }, q: 2 });
     const after = await get(url);
     expect(after.lookup?.state).toBe("done");
-    for (const n of first) expect(after.candidates).not.toContain(n);
-    expect(after.candidates.length).toBeGreaterThan(0);
+    expect(after.highestKnown).toBe(base + 7);
+    for (const k of [1, 3, 4, 6]) expect(after.candidates).toContain(`${prefix}${base + k}`);
+    for (const k of [0, 2, 5, 7]) expect(after.candidates).not.toContain(`${prefix}${base + k}`);
+    expect(after.candidatesCount).toBe(before.candidatesCount + 4);
+    expect(after.maybe[0]).toBe(`${prefix}${base + 8}`);
+    expect(after.maybeCount).toBe(Math.max(0, after.estimate - (base + 8)));
   });
 });

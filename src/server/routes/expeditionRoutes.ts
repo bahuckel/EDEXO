@@ -28,15 +28,18 @@ import { touchGalaxyMemory } from "../galaxyMemory.js";
 import { massCodeOfSystem } from "../../shared/id64.js";
 import type { MassCode } from "../../shared/boxelAdvice.js";
 import { systemPrefixOf } from "../expedition.js";
+import { boxelStarSet } from "../boxelStars.js";
 import {
   huntLookupState,
   forgetHunt,
   lastGalaxyHunt,
   lookupRecordFor,
+  lookupSystems,
   lookupStateOf,
   queueHuntLookup,
   queueHuntLookups,
   rememberHunt,
+  setHuntChangeListener,
 } from "../galaxyHuntLookups.js";
 import { starTargetWords } from "../../shared/starGroups.js";
 import { expeditionCandidates, expeditionField, expeditionPlan, parseCodes, type ExpeditionDeps } from "../expeditionService.js";
@@ -53,6 +56,8 @@ function priceIndex(root: string): PriceIndex {
 }
 
 export function registerExpeditionRoutes(app: express.Express, opts: HttpServerOptions, _ctx: RouteContext): void {
+  // A hunt started or stopped: the snapshot carries its revision, so the HUD asks again without waiting.
+  setHuntChangeListener(() => opts.scheduleBroadcast?.());
   // The planner reads the galaxy map's caches (bio index, tiles, the barren table): keep their idle clock running.
   app.use("/api/expedition", (_req, _res, next) => {
     touchGalaxyMemory();
@@ -252,10 +257,18 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
       // nobody's): the galaxy index holds only systems with biology data.
       const prefix = systemPrefixOf(boxelName);
       const look = lookupRecordFor(prefix);
-      if (look) for (const n of Object.keys(look.systems)) known.add(`${prefix}${n}`.toLowerCase());
+      if (look) for (const n of Object.keys(lookupSystems(look))) known.add(`${prefix}${n}`.toLowerCase());
       return known;
     };
-    const out = expeditionCandidates(key, { from, jumpRangeLy: s.jumpRangeLy, knownNames }, await deps(false));
+    // The Boxels table's own star predictor, with the main stars a look-up knows of the boxel's other systems.
+    const starsOf = (prefix: string, upTo: number) => {
+      const look = lookupRecordFor(prefix);
+      const recorded = new Map<number, string>();
+      if (look) for (const [n, f] of Object.entries(lookupSystems(look))) if (f.mainStar) recorded.set(Number(n), f.mainStar);
+      return boxelStarSet(prefix, upTo, null, new Map(), recorded)?.stars ?? null;
+    };
+    const target = typeof req.query.target === "string" ? req.query.target : null;
+    const out = expeditionCandidates(key, { from, jumpRangeLy: s.jumpRangeLy, knownNames, starsOf, target }, await deps(false));
     if (!out) return void res.status(400).json({ error: "Not a boxel key: <code>:<cx,cy,cz>:<position>." });
     res.json({ ...out, ...(out.boxel.name ? { lookup: lookupStateOf(systemPrefixOf(out.boxel.name)) } : {}) });
   }));

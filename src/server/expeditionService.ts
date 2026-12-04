@@ -8,6 +8,9 @@
  * a boxel's candidates are cheap and not cached.
  */
 import { starHeightFactor } from "../shared/starHeightMix.js";
+import { starTargetKeys } from "../shared/starGroups.js";
+import { predictedShareOf, predictedStarLabel } from "../shared/predictedStarWords.js";
+import type { PredictedStarDTO } from "../shared/boxel.js";
 import type { BioIndex } from "./bioIndex.js";
 import { runSliced, SLICE } from "./sliced.js";
 import { lookupPrice, type PriceIndex } from "./priceList.js";
@@ -26,6 +29,7 @@ import {
   type ExpeditionTarget,
 } from "./expeditionTargets.js";
 import type {
+  CandidateStarDTO,
   ExpeditionBoxelDTO,
   ExpeditionCandidatesDTO,
   ExpeditionFieldDTO,
@@ -39,7 +43,7 @@ import {
   boxelKey,
   boxelsInGalaxy,
   boxelsWithin,
-  candidateSystems,
+  candidateParts,
   EXPEDITION_CODES,
   evPerJump,
   GALAXY_CODES,
@@ -54,7 +58,7 @@ import {
   type ExpeditionBoxel,
 } from "./expedition.js";
 import { barrenIn, barrenNumbersIn, loadBarrenTable } from "./boxelBarren.js";
-import { huntLookupFor, huntLookupRevision, knownTargetsIn } from "./galaxyHuntLookups.js";
+import { huntLookupFor, huntLookupRevision, knownTargetsIn, lookupSystems } from "./galaxyHuntLookups.js";
 
 type Xyz = { x: number; y: number; z: number };
 
@@ -398,7 +402,7 @@ export async function expeditionField(
         // A boxel looked up on Spansh (a whole-galaxy hunt's nearest, the HUD's, the card's): its known systems are
         // flown too, in every mode (owner 2026-12-04: the hunt is for first discoveries).
         const look = b.name ? huntLookupFor(systemPrefixOf(b.name)) : null;
-        const spanshKnown = look ? Object.keys(look.systems).length : 0;
+        const spanshKnown = look ? Object.keys(lookupSystems(look)).length : 0;
         const unflown = Math.max(0, s.systems - Math.max(vis, s.barren + rec, spanshKnown));
         // A bio system carries the boxel's exobiology: its EV over the bio systems expected in it.
         const bioSystems = Math.max(0, s.remaining * s.pBio - s.recorded);
@@ -497,9 +501,45 @@ export function expeditionPlan(
 }
 
 /** One boxel's score and the system names in it nobody has recorded. */
+/**
+ * The system numbers of a boxel that are nebulae (owner 2026-12-04: Dryi Aoc AA-A h60, Mynoaw AA-A h23 and Eor Aoc
+ * AA-A h70 are nebulae, not systems): EDAstro's named nebulae in the shipped spatial catalogue, by boxel prefix.
+ */
+const nebulaNumbers = new WeakMap<SpatialCatalogue, Map<string, Set<number>>>();
+export function nebulaNumbersIn(catalogue: SpatialCatalogue | null, prefix: string): Set<number> {
+  if (!catalogue) return new Set();
+  let byPrefix = nebulaNumbers.get(catalogue);
+  if (!byPrefix) {
+    byPrefix = new Map();
+    for (const p of catalogue.nebulae) {
+      const m = /^(.*?)(\d+)$/.exec(p.n.trim());
+      if (!m) continue;
+      const k = m[1]!.toLowerCase();
+      if (!byPrefix.has(k)) byPrefix.set(k, new Set());
+      byPrefix.get(k)!.add(Number(m[2]));
+    }
+    nebulaNumbers.set(catalogue, byPrefix);
+  }
+  return byPrefix.get(prefix.toLowerCase()) ?? new Set();
+}
+
+/** How many system numbers past the highest known one the card's star predictions reach at most. */
+const CARD_STARS_REACH = 20_000;
+
 export function expeditionCandidates(
   key: string,
-  q: { from: Xyz; jumpRangeLy: number | null; knownNames: (prefix: string) => Set<string> },
+  q: {
+    from: Xyz;
+    jumpRangeLy: number | null;
+    knownNames: (prefix: string) => Set<string>;
+    /**
+     * The predicted main stars of the boxel's systems 0 .. upTo (server/boxelStars.ts boxelStarSet), for the names'
+     * star and the hunt's order (owner 2026-12-04: "Use procgen to determine a star"). Absent: no stars.
+     */
+    starsOf?: (prefix: string, upTo: number) => ReadonlyMap<number, PredictedStarDTO> | null;
+    /** The hunt's Stars target (`star:…`): names whose predicted star is likeliest that come first. */
+    target?: string | null;
+  },
   deps: ExpeditionDeps,
 ): ExpeditionCandidatesDTO | null {
   const table = loadEvTable(deps.root);
@@ -513,9 +553,42 @@ export function expeditionCandidates(
   if (b.name) for (const n of barrenNumbersIn(barrenTable, b.code, gridIdOf(b))) known.add(`${systemPrefixOf(b.name)}${n}`.toLowerCase());
   const s = boxelEV(b, { table, region, genusValue: genusValueTable(table, deps), barren: barrenIn(barrenTable, b.code, gridIdOf(b)) });
   const jumpRangeLy = q.jumpRangeLy && q.jumpRangeLy > 0 ? q.jumpRangeLy : DEFAULT_JUMP_RANGE_LY;
+  const prefix = b.name ? systemPrefixOf(b.name) : "";
+  const nebulae = b.name ? nebulaNumbersIn(deps.catalogue, prefix) : new Set<number>();
+  // The highest number known, for how far the stars are worked out (the split does the same).
+  let highest = -1;
+  for (const k of known) {
+    const rest = k.startsWith(prefix.toLowerCase()) ? k.slice(prefix.length) : "";
+    if (/^\d+$/.test(rest)) highest = Math.max(highest, Number(rest));
+  }
+  const upTo = Math.min(Math.max(highest, Math.ceil(s.systems) - 1), highest + CARD_STARS_REACH);
+  const stars = b.name && q.starsOf && upTo >= 0 ? q.starsOf(prefix, upTo) : null;
+  const keys = q.target?.startsWith("star:") ? starTargetKeys(q.target.slice(5)) : [];
+  const shareOf = (n: number): number => {
+    const p = stars?.get(n);
+    return p ? Math.min(1, keys.reduce((a, k) => a + predictedShareOf(p, k), 0)) : 0;
+  };
+  const parts = candidateParts(b, s.systems, known, nebulae, keys.length && stars ? shareOf : undefined);
+  // The words of each listed name's predicted star, and its share of the target.
+  const starsDto: Record<string, CandidateStarDTO> = {};
+  if (stars)
+    for (const name of [...parts.sure, ...parts.maybe]) {
+      const n = Number(name.slice(prefix.length));
+      const p = stars.get(n);
+      if (!p) continue;
+      const w = predictedStarLabel(p);
+      starsDto[String(n)] = { short: w.short, title: w.title, ...(keys.length ? { share: Math.round(shareOf(n) * 1000) / 1000 } : {}) };
+    }
   return {
+    ...(Object.keys(starsDto).length ? { stars: starsDto } : {}),
+    ...(nebulae.size ? { nebulae: nebulae.size } : {}),
     boxel: dtoOf(b, region, s, 0, jumpRangeLy),
-    candidates: candidateSystems(b, Math.max(s.systems, known.size), known),
+    candidates: parts.sure,
+    candidatesCount: parts.sureCount,
+    maybe: parts.maybe,
+    maybeCount: parts.maybeCount,
+    highestKnown: parts.highestKnown,
+    estimate: Math.ceil(s.systems),
     knownSystems: known.size,
   };
 }
