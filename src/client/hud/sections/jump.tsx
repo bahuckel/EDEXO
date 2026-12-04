@@ -189,7 +189,7 @@ function BoxelCopied({ d }: { d: HudSnapshot }) {
           {c.source === "neutron" ? (
             <>
               {" "}
-              <span className="jump__copied-run">· neutron route: target it, don't plot</span>
+              <span className="jump__copied-run">· neutron route: {reachText(d.neutronLive, c.name)}</span>
             </>
           ) : c.run ? (
             <>
@@ -208,6 +208,19 @@ function BoxelCopied({ d }: { d: HudSnapshot }) {
   is — scoop the system's own star, supercharge — and the stop after (on the clipboard). The game plots the normal
   jumps between two stops itself; "scoop on the way" when they are more than a tank.
 */
+/*
+  How to reach the route's next stop in the galaxy map (owner, 2026-12-04: "we need to SHOW the person that he needs to
+  plot route instead of targeting, because right now its not clear at all"): more than one jump away (a first stop
+  several normal jumps off, or past one supercharged jump) it must be plotted, or the game has nothing to fly; one jump
+  away it is targeted, not plotted (the game can refuse a full-range plot on a part tank: Spansh's advice, 2026-10-28).
+  The clipboard line said "target it, don't plot" for every stop, also for a first stop 5 jumps away (his Sirius →
+  Nova Aquila No 3 with no charge).
+*/
+export function reachText(n: HudSnapshot["neutronLive"], name?: string): string {
+  const jumps = n && !n.done && n.next && (name == null || n.next === name) ? n.nextJumps : 1;
+  return jumps > 1 ? "plot a route to it (" + jumps + " jumps), don't just target it" : "target it, don't plot";
+}
+
 /* "Use Jumponium" (1.2.16): the FSD injections planned for the stretch to the next stop, one per normal jump. */
 const INJECT_NAME: Record<string, string> = { basic: "Basic", standard: "Standard", premium: "Premium" };
 
@@ -292,6 +305,27 @@ function NeutronLive({ d }: { d: HudSnapshot }) {
         >
           <Zap className="jump__ico" aria-hidden="true" />
           Supercharge here, then target (don't plot)
+        </span>
+      ),
+    );
+  // No supercharge here: still say how to reach the next stop, plotted or targeted (owner, 2026-12-04).
+  if (!n.superchargeHere && n.next && !n.carrier)
+    todo.push(
+      n.nextJumps > 1 ? (
+        <span
+          key="reach"
+          className="jump__neutron-do jump__neutron-do--plot"
+          title={"The next stop is " + n.nextJumps + " jumps away: paste it in the galaxy map and click Plot route. Set target alone gives the game one jump, which cannot reach it."}
+        >
+          {"Plot route to it (" + n.nextJumps + " jumps), not Set target"}
+        </span>
+      ) : (
+        <span
+          key="reach"
+          className="jump__neutron-do"
+          title="The next stop is one jump away: target it in the galaxy map, don't plot to it (the game can refuse to plot a full-range jump on a part tank)"
+        >
+          Target it (one jump), don't plot
         </span>
       ),
     );

@@ -1088,6 +1088,12 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
 .jump__neutron-do--fuel {
   color: #ffd23f;
 }
+/* "Plot route to it, not Set target" (owner, 2026-12-04: it was not clear at all): as loud as the supercharge. */
+.jump__neutron-do--plot {
+  color: #8fd8ff;
+  font-weight: 600;
+  text-shadow: 0 0 6px rgba(120, 200, 255, 0.6);
+}
 .jump__neutron-do--fuel .hop__fuel {
   width: 0.8rem;
   height: 0.8rem;

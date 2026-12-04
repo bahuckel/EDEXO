@@ -84,6 +84,13 @@ export function NeutronRouteSection({
       >
         {liveActive ? "Fly this route instead" : "Fly this route"}
       </button>
+      {/* Said, not only in the button's tooltip (owner, 2026-12-04: "right now its not clear at all"). */}
+      <p className="g3d-panel__note">
+        How to fly it: after each stop the next one goes to the clipboard. Paste it in the game's galaxy map, then{" "}
+        <strong>Plot route</strong> when it is more than one jump away (the first stop from a system without a
+        supercharge, or a stop past one supercharged jump), or <strong>Set target</strong> when it is one jump away. The
+        HUD's Next jump says which, every stop.
+      </p>
       {route.repairBefore != null ? (
         <p className="g3d-panel__note g3d-panel__note--warn">
           The FSD is expected under 80 % after stop {route.repairBefore} (

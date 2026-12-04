@@ -149,6 +149,19 @@ describe("a stop past one supercharged jump (owner, 2026-11-30: a 484 ly hop on 
     expect(show(jump.render({ neutronLive: live({}) } as unknown as HudSnapshot))).toContain("Supercharge here, then target (don't plot)");
   });
 
+  it("says how to reach the next stop when no supercharge is due: plot a stop several jumps off, target one jump (owner 2026-12-04)", () => {
+    // Sirius → Nova Aquila No 3 with no charge: the first stop is 5 normal jumps away.
+    const first = { neutronLive: live({ superchargeHere: false, nextBoosted: false, nextJumps: 5 }), boxelCopied: { name: "PSR J1752-2806", source: "neutron" } };
+    const text = show(jump.render(first as unknown as HudSnapshot));
+    expect(text).toContain("Plot route to it (5 jumps), not Set target");
+    expect(text).toContain("Copied PSR J1752-2806 · neutron route: plot a route to it (5 jumps), don't just target it");
+    expect(text).not.toContain("target it, don't plot");
+    const near = { neutronLive: live({ superchargeHere: false, nextBoosted: false, nextJumps: 1 }), boxelCopied: { name: "PSR J1752-2806", source: "neutron" } };
+    const one = show(jump.render(near as unknown as HudSnapshot));
+    expect(one).toContain("Target it (one jump), don't plot");
+    expect(one).toContain("neutron route: target it, don't plot");
+  });
+
   it("and the route banner says the same", () => {
     const view = { at: 0, total: 2, next: "PSR J1752-2806", destination: "Swoilz KI-E b4-9", replanning: false };
     expect(show(<LiveRouteBanner view={{ ...view, nextJumps: 4, nextBoosted: true }} onStop={() => undefined} />)).toContain(

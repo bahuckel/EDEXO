@@ -47,7 +47,13 @@ export function LiveRouteBanner({ view, onStop }: { view: LiveRouteView; onStop:
             {view.carrier
               ? "(on the clipboard when your carrier arrives: paste it in the carrier's galaxy map; F6 copies it again)"
               : (view.nextJumps ?? 1) > 1
-                ? `(on the clipboard: ${view.nextBoosted ? "supercharge, then " : ""}plot to it in the galaxy map, ${view.nextJumps} jumps; F6 copies it again)`
+                ? (
+                    // Bold (owner, 2026-12-04: "we need to SHOW the person that he needs to plot route instead of targeting").
+                    <>
+                      (on the clipboard: {view.nextBoosted ? "supercharge, then " : ""}
+                      <strong>plot to it in the galaxy map</strong>, {view.nextJumps} jumps; F6 copies it again)
+                    </>
+                  )
                 : "(on the clipboard: target it in the galaxy map, don't plot to it; F6 copies it again)"}
           </>
         ) : null}
