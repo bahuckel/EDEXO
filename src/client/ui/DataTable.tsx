@@ -171,10 +171,17 @@ function TableInner<T>({
     A few re-measures per scroll position settle it; past that the estimate stands until the next
     scroll, so no window can feed itself.
   */
-  const settle = useRef({ top: -1, n: 0 });
+  /*
+    Counted per scroll position and per second (owner, 2026-12-04, React #185 scrolling the Boxels table): a re-measure
+    can move the view itself (the spacers change, the scroll area reports a new top), and a count reset at every new
+    top let measuring and moving feed each other until React gave up. Real scrolling moves the top well over a second.
+  */
+  const settle = useRef({ top: -1, n: 0, since: 0, inSecond: 0 });
   useLayoutEffect(() => {
-    if (settle.current.top !== view.top) settle.current = { top: view.top, n: 0 };
-    if (settle.current.n >= 3) return;
+    const t = performance.now();
+    if (t - settle.current.since > 1000) settle.current = { ...settle.current, since: t, inSecond: 0 };
+    if (settle.current.top !== view.top) settle.current = { ...settle.current, top: view.top, n: 0 };
+    if (settle.current.n >= 3 || settle.current.inSecond >= 8) return;
     let changed = false;
     for (const tr of tbody.current?.querySelectorAll<HTMLTableRowElement>("tr[data-row-key]") ?? []) {
       const k = tr.dataset.rowKey!;
@@ -186,6 +193,7 @@ function TableInner<T>({
     }
     if (changed) {
       settle.current.n++;
+      settle.current.inSecond++;
       setMeasured((n) => n + 1);
     }
   }, [from, to, sorted, columns, view.top]);
