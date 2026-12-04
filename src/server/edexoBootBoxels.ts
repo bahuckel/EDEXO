@@ -8,7 +8,7 @@ import { plottedSystems } from "./navRouteLog.js";
 import { resolveCommanderDataDir } from "./paths.js";
 import { createBoxelRun } from "./boxelRun.js";
 import { createSavedBoxels } from "./savedBoxels.js";
-import { createNeutronLive } from "./neutronLive.js";
+import { createNeutronLive, neutronLiveLogger } from "./neutronLive.js";
 import { createNeutronReplanner } from "./neutronReplan.js";
 import { createNeutronFuelWatch, storeFuel } from "./neutronFuelWatch.js";
 import { createJumpGuard } from "./neutronJumpGuard.js";
@@ -24,7 +24,7 @@ export function createBoxelAndNeutron(ctx: BootContext): void {
     // A boxel run takes the clipboard over from a neutron route being flown (plan 8.5).
     onRun: (id) => {
       if (id && neutronLive.active()) {
-        neutronLive.stop();
+        neutronLive.stop("a boxel run started (one owner of the clipboard)");
         neutronStopped();
       }
     },
@@ -78,6 +78,7 @@ export function createBoxelAndNeutron(ctx: BootContext): void {
     onStart: () => void (savedBoxels.runId() && savedBoxels.setRun(null)),
     onDone: () => neutronStopped(),
     carrierHere: () => carrierHereOf(store),
+    log: neutronLiveLogger(path.join(resolveCommanderDataDir(), "edexo-neutron-live.log")),
   });
   ctx.neutronLive = neutronLive;
   const shipHere = () => ({ name: store.currentSystem ?? null, pos: store.commanderPos ?? null });

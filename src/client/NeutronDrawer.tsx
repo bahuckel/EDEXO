@@ -165,7 +165,7 @@ export function NeutronDrawer({
   };
   /** Stop: nothing of the route stays, on the map, the HUD or the clipboard line (owner, 2026-10-13). */
   const stopFlying = async () => {
-    const j = await setFlying({ stop: true });
+    const j = await setFlying({ stop: true, why: "Neutron drawer" });
     if (j && !j.active) {
       // A plan made here and not flown stays, with its line.
       const keep = !kept.routeFlown && kept.route;

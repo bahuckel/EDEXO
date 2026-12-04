@@ -27,6 +27,7 @@ const RAW: Record<string, string> = {
   "src/server/scanLocateLog.ts": "appends to a log",
   "src/server/boxelStarMissLog.ts": "appends to a log",
   "src/server/neutronCheckLog.ts": "appends to a log",
+  "src/server/neutronLive.ts": "appends to the route log (the route itself goes through writeFileAtomic)",
   "src/server/procgenChecks.ts": "appends to a log (the procgen check file)",
   "src/server/predictionAuditLog.ts": "appends to the change log; an unreadable log moved aside",
   "electron/diag.cjs": "the startup diagnostics log and a profile dump",

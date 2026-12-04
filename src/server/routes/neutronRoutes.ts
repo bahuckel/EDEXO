@@ -10,7 +10,7 @@ import { lawFor, neutronShip } from "../neutronShip.js";
 import { downloadNeutrons, loadNeutronIndex, neutronsStatus, probeNeutronsRelease } from "../neutronIndex.js";
 import { applyJumponium, optimiseOrder, planNeutronRoute } from "../neutronRoute.js";
 import { jumponiumView, recipeFor } from "../../shared/jumponium.js";
-import { parseLiveHops, parseLivePlan } from "../neutronLive.js";
+import { hopsWithFsdHealth, parseLiveHops, parseLivePlan } from "../neutronLive.js";
 import { localStopLookup, remoteStopLookup, withStopAddresses } from "../neutronStops.js";
 import { boxelFactsStatus, downloadBoxelFacts, loadBoxelFacts, plannerIndex, PREDICTED_MIN_CHANCE } from "../predictedNeutrons.js";
 import { tileIndexAsync } from "../galaxyTiles.js";
@@ -66,10 +66,13 @@ export function registerNeutronRoutes(
   const liveState = () => {
     const live = opts.neutronLive;
     const here = opts.shipHere?.() ?? { name: null, pos: null };
+    const hops = live?.hops() ?? null;
+    const s = hops ? ship() : null;
     return {
       active: !!live?.active(),
       view: live?.view(here) ?? null,
-      hops: live?.hops() ?? null,
+      // The FSD's health along the way as the drive is now, not as it was when the route was planned.
+      hops: hops && s ? hopsWithFsdHealth(hops, live?.position(here)?.at ?? 0, s.fsdHealth, s.wearPerBoost) : hops,
       version: live?.version() ?? 0,
       // The predicted stops found to be neutron stars, and not (addresses as text): the drawer's ✓ / ✗ show them.
       checked: live?.checked() ?? [],
@@ -85,7 +88,8 @@ export function registerNeutronRoutes(
     if (!live) return void res.status(501).json({ error: "Not available in this build." });
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (body.stop === true) {
-      live.stop();
+      // Who pressed it (the drawer says), for the route log (neutronLive.ts).
+      live.stop(typeof body.why === "string" ? `Stop: ${body.why.slice(0, 80)}` : "Stop (no screen named)");
       opts.onNeutronStopped?.();
     } else if (typeof body.flagWrong === "number") {
       // "Wrong" on a predicted neutron stop ahead: logged, left out, the route planned again (neutronPredictedCheck.ts).

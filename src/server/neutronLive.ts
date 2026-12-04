@@ -12,7 +12,7 @@
  * is well off it ({@link NeutronLive.offRoute}), the route is planned again from where the ship is to the
  * destinations not reached yet (owner, 2026-10-13: "always taking into consideration your current location").
  */
-import { existsSync, readFileSync, unlinkSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import type { NeutronLiveDTO } from "../shared/dto/neutron.js";
 import { routeProgress } from "../shared/routeProgress.js";
 import { writeFileAtomic } from "./atomicWrite.js";
@@ -71,6 +71,22 @@ export interface LivePlan {
   exclude?: string[];
 }
 
+/**
+ * The route's FSD health from the stop reached on, worked out again from the drive as the journals say it is now
+ * (owner 2026-12-04: the galaxy map still showed 66 % for a route planned before the Mk II's wear was known, while
+ * the game said 98 %). A plan keeps the health it was planned with; the drive's health and its wear change after it
+ * (a Loadout, a repair, a better figure). The stops behind keep what they had. Without a health or a wear: as planned.
+ */
+export function hopsWithFsdHealth(hops: LiveHop[], at: number, health: number | null, wear: number | null): LiveHop[] {
+  if (health == null || wear == null) return hops;
+  let h = health;
+  return hops.map((hop, k) => {
+    if (k < at) return hop;
+    if (k > at && hop.boosted) h = Math.max(0, h - wear * hop.boosted);
+    return { ...hop, fsdHealth: h };
+  });
+}
+
 /** Whose jumps move the route on: the ship's (FSDJump), or the commander's fleet carrier's (a Spansh carrier route). */
 export type LiveFollow = "ship" | "carrier";
 
@@ -98,7 +114,8 @@ export interface NeutronLive {
   position(here: Here): { at: number; hop: LiveHop; next: LiveHop | null; onStop: boolean } | null;
   /** Bumped with every new route, for the galaxy map to draw the new one. */
   version(): number;
-  stop(): void;
+  /** Ends the route; `why` goes to the log (who stopped it). */
+  stop(why?: string): void;
   active(): boolean;
   /** The route being flown, for the drawer to show and the map to draw again. */
   hops(): LiveHop[] | null;
@@ -266,6 +283,21 @@ export function parseLiveHops(raw: unknown): LiveHop[] | null {
   return out;
 }
 
+/** The route log's size before its older half is dropped. */
+const LOG_MAX_BYTES = 256 * 1024;
+
+/** The route log (`edexo-neutron-live.log` beside the route): a UTC time and a line, its newer half kept past 256 KB. */
+export function neutronLiveLogger(file: string, now: () => Date = () => new Date()): (line: string) => void {
+  return (line) => {
+    appendFileSync(file, `${now().toISOString()} ${line.replace(/[\r\n]+/g, " ")}\n`, "utf8");
+    if (statSync(file).size > LOG_MAX_BYTES) {
+      const text = readFileSync(file, "utf8");
+      const cut = text.indexOf("\n", text.length / 2);
+      writeFileAtomic(file, text.slice(cut + 1), "utf8");
+    }
+  };
+}
+
 export function createNeutronLive(opts: {
   filePath: string | null;
   deliver: (name: string) => void;
@@ -276,9 +308,24 @@ export function createNeutronLive(opts: {
   now?: () => string;
   /** Where the commander's carrier is, for a carrier route's view (plan 1.3.6). */
   carrierHere?: () => Here;
+  /**
+   * One line per change of the route being flown: started, re-plotted, a stop reached, arrived, stopped and by whom,
+   * read at start-up (owner 2026-12-04: a route vanished at a middle stop with nothing to say why).
+   */
+  log?: (line: string) => void;
 }): NeutronLive {
   const now = opts.now ?? (() => new Date().toISOString());
+  const log = (line: string) => {
+    try {
+      opts.log?.(line);
+    } catch {
+      /* a log that cannot be written changes nothing */
+    }
+  };
   let st = load(opts.filePath);
+  if (opts.filePath && existsSync(opts.filePath))
+    log(st ? `read at start-up: ${st.hops.length} hops, at stop ${st.at} (${st.hops[st.at]?.name ?? "?"})` : "the route's file could not be read at start-up");
+  const where = () => (st ? `stop ${st.at}/${st.hops.length - 1} (${st.hops[st.at]?.name ?? "?"})` : "no route");
   let done: { destination: string; carrier?: boolean } | null = null;
   let replanning = false;
   let replanWhy: string | null = null;
@@ -341,6 +388,7 @@ export function createNeutronLive(opts: {
       plotCheck = null;
       version++;
       persist();
+      log(`started: ${hops.length} hops, ${hops[0]?.name ?? "?"} to ${hops[hops.length - 1]?.name ?? "?"}, at stop ${at}${follow === "carrier" ? ", carrier" : ""}`);
       return copyNext();
     },
     remaining() {
@@ -434,6 +482,7 @@ export function createNeutronLive(opts: {
       plotCheck = null;
       version++;
       persist();
+      log(`re-plotted: ${hops.length} hops from ${hops[0]?.name ?? "?"} to ${hops[hops.length - 1]?.name ?? "?"}`);
       const next = hops[1]?.name ?? null;
       return next != null && next === was ? next : copyNext();
     },
@@ -450,7 +499,8 @@ export function createNeutronLive(opts: {
       return { at: st.at, hop, next: st.hops[st.at + 1] ?? null, onStop: sameSystem(hop, here) };
     },
     version: () => version,
-    stop() {
+    stop(why) {
+      if (st) log(`stopped at ${where()}: ${why ?? "no reason given"}`);
       st = null;
       done = null;
       plotCheck = null;
@@ -484,11 +534,13 @@ export function createNeutronLive(opts: {
         // A new version: the galaxy map clears the line (review 1.2.16: it stayed after arrival).
         version++;
         persist();
+        log(`arrived: ${done.destination} (stop ${hit})`);
         opts.onDone?.();
         return null;
       }
       st.at = hit;
       persist();
+      log(`reached ${where()}`);
       return copyNext();
     },
     view(shipHere) {

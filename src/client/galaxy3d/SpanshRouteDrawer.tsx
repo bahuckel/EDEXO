@@ -329,7 +329,7 @@ export function SpanshRouteDrawer({
   };
 
   const stopFlying = async () => {
-    const r = await sendJson("/api/neutron/live", { stop: true }).catch(() => null);
+    const r = await sendJson("/api/neutron/live", { stop: true, why: "Spansh route drawer" }).catch(() => null);
     // Said only when it did (review 2026-11-05: "Stopped." showed after a failed request too).
     if (!r?.ok) return setError("Could not stop the route: is EDEXO's server running?");
     refreshLive();

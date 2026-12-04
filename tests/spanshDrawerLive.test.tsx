@@ -114,7 +114,8 @@ describe("the Spansh drawer while a route is flown", () => {
     expect(button("Stop")).toBeUndefined();
     act(() => button("■ Stop flying this route")!.click());
     await settle();
-    expect(posts).toEqual([{ stop: true }]);
+    // The drawer names itself for the route log (server/neutronLive.ts, 2026-12-04).
+    expect(posts).toEqual([{ stop: true, why: "Spansh route drawer" }]);
     expect(host.querySelector('[data-testid="g3d-live-route"]')).toBeNull();
   });
 
