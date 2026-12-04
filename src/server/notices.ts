@@ -219,8 +219,11 @@ export function createNoticesService(opts: {
     },
     withdrawEddn(finds) {
       const ids = new Set(finds.map(eddnNoticeId));
+      // The rule's "N more held back" counts were made of the same false finds (owner 2026-12-04: "12 more for Codex
+      // entries new in their region" stayed after its finds went).
+      const held = [...new Set(finds.map((f) => `eddn-held:${f.ruleKey}:`))];
       const before = state.items.length;
-      state.items = state.items.filter((n) => !ids.has(n.id));
+      state.items = state.items.filter((n) => !ids.has(n.id) && !held.some((p) => n.id.startsWith(p)));
       if (state.items.length === before) return false;
       save(c);
       return true;

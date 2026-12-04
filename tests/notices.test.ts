@@ -166,9 +166,16 @@ describe("notices", () => {
     n.announceEddn({ ...find, ruleKey: "preset:helium", subject: "boxel:12345" });
     n.announceEddn({ ...find, ruleKey: "codex:c0-brain", subject: "1:-:$Codex_Ent_Brain;" });
     expect(n.list().filter((x) => x.kind === "eddn").map((x) => x.bodyKey)).toEqual([null, null, "1:5", "1:2"]);
-    // A find that turned out false leaves the bell, read or not; the others stay.
+    // A find that turned out false leaves the bell, read or not, with its rule's "N more held back" count (owner
+    // 2026-12-04: "12 more for Codex entries new in their region" stayed); other rules' counts and finds stay.
+    n.announceEddnHeldBack({ ruleKey: "preset:ggg", label: "Green gas giants", count: 12, hour: "2026-12-04T05" }, 10);
+    n.announceEddnHeldBack({ ruleKey: "preset:helium", label: "Helium gas giants", count: 3, hour: "2026-12-04T05" }, 10);
     expect(n.withdrawEddn([find, codex])).toBe(true);
-    expect(n.list().filter((x) => x.kind === "eddn").map((x) => x.bodyKey)).toEqual([null, null]);
+    expect(n.list().filter((x) => x.kind === "eddn").map((x) => x.id)).toEqual([
+      "eddn-held:preset:helium:2026-12-04T05",
+      "eddn:codex:c0-brain:1:-:$Codex_Ent_Brain;",
+      "eddn:preset:helium:boxel:12345",
+    ]);
     expect(n.withdrawEddn([find])).toBe(false);
   });
 

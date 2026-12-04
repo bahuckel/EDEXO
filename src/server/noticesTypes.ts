@@ -127,7 +127,7 @@ export interface NoticesService {
   announceEddn(f: EddnFind): boolean;
   /** True when announceEddn already added this rule + subject (the watch drops it before its hourly cap). */
   knowsEddn(f: EddnFind): boolean;
-  /** Take finds that turned out false out of the bell (read or not). True when any went. */
+  /** Take finds that turned out false out of the bell (read or not), with their rules' held-back counts. True when any went. */
   withdrawEddn(finds: readonly EddnFind[]): boolean;
   /** The finds of one rule held back past its hourly cap, told once the hour has closed. */
   announceEddnHeldBack(h: { ruleKey: string; label: string; count: number; hour: string }, perHour: number): boolean;
