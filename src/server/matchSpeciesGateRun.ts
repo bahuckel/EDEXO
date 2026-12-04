@@ -21,14 +21,6 @@ export interface GateRun {
   reasons: MatchReason[];
 }
 
-/**
- * How much of a gas has to be in the mix before a plant can be said to live in it.
- *
- * Reported from the field: a body whose atmosphere is 99 % CO₂ and 0.99 % SO₂ is not a sulphur
- * dioxide world, and offering the SO₂-only genus there wastes a trip. Five per cent is the owner's
- * line and it is the only number in this file that came from playing the game rather than from
- * measuring the corpus, which is why it is named rather than inlined.
- */
 /** Codex list entry `ALL` means any allowed value for that gate (match any scan). */
 export function codexListMeansAll(values: string[] | undefined): boolean {
   return !!values?.some((v) => (v ?? "").trim().toUpperCase() === "ALL");

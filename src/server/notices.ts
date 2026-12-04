@@ -232,7 +232,8 @@ export function createNoticesService(opts: {
       if (!h.count) return false;
       const added = add(c, {
         id: `eddn-held:${h.ruleKey}:${h.hour}`,
-        at: new Date().toISOString(),
+        // The injected clock (plan-1.4.4 §9c), as every other notice of this service.
+        at: new Date(now()).toISOString(),
         kind: "eddn",
         title: `Seen on EDDN: ${h.count.toLocaleString("en-US")} more for ${h.label}`,
         text: `Held back after ${perHour} in the hour from ${h.hour.slice(11, 13)}:00 UTC (the watch's hourly limit per rule).`,

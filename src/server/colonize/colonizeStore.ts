@@ -8,7 +8,6 @@ import {
   type JournalShopRecord,
 } from "../../shared/colonize/journalShopHistory";
 import {
-  emptyDepot,
   internalToSnapshot,
   isDepotCompleted,
   sortDepotSnapshots,
@@ -73,15 +72,13 @@ export class ColonizeStore {
   /** A catch-up asked for by a live line from a file not read yet (applyLive); one at a time. */
   catchUpQueued = false;
   liveJournalPath: string | null = null;
-  /** Last station economy string from Docked (for Supply archetype hint). */
+  /** The Cargo.json and Market.json being watched (null: none), and their re-read timers. */
   cargoWatchPath: string | null = null;
   marketWatchPath: string | null = null;
   cargoResyncTimer: ReturnType<typeof setTimeout> | null = null;
   marketResyncTimer: ReturnType<typeof setTimeout> | null = null;
   /** `mtime:size` of the last `Market.json` parsed; see `loadMarketFromDisk`. */
   marketFileSig: string | null = null;
-  /** Journal `Market` / `MarketBuy` — rebuilt on each replay window. */
-  /** Bumped on any depot/shop mutation — invalidates snapshot caches. */
   /** True while a journal replay window is being parsed. */
   private replayBusy = false;
   /** Window reads and catch-ups queue behind one another; see `restartTail`. */
@@ -93,7 +90,7 @@ export class ColonizeStore {
   private creditsCacheGen = -1;
   private creditsCache: SystemCredits[] = [];
   private shopHistoryCache: ColonizeSnapshot["journalShopHistory"] = [];
-  /** Other CMDRs in wing from journal `WingJoin`; cleared on `WingLeave`. */
+  /** Cargo.json changed: read it again shortly (and Market.json below). */
   readonly cargoWatchListener = (): void => {
     this.scheduleCargoResyncFromDisk();
   };
@@ -327,12 +324,6 @@ export class ColonizeStore {
     d.userArchived = archived;
     this.journal.depots[marketId] = d;
     this.bump();
-  }
-
-  private engage(key: string): void {
-    const d = this.journal.depots[key] ?? emptyDepot(key);
-    d.engaged = true;
-    this.journal.depots[key] = d;
   }
 
   private scheduleCargoResyncFromDisk(): void {

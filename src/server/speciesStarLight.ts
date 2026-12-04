@@ -180,14 +180,6 @@ class StarTree {
   }
 }
 
-/**
- * The class of the star that shines brightest on this body: luminosity / distance². Undefined
- * when the star (or star group) the body orbits, or the arrival star, cannot be measured.
- *
- * Distances: to the star or barycentre the body orbits, its orbit (the planet's, for a moon); to the
- * arrival star, the body's own arrival distance, which is exact; to any other star, the orbit tree
- * (`StarTree`), combined with the body's orbit. A star the tree cannot place is left out.
- */
 /** Every lit star's type, brightest on the body first (black holes and unmeasured stars left out). */
 export function starTypesByLightFor(
   rec: ExplorationScanRecord,
@@ -201,6 +193,14 @@ export function starTypesByLightFor(
     .map((s) => s.type);
 }
 
+/**
+ * The class of the star that shines brightest on this body: luminosity / distance². Undefined
+ * when the star (or star group) the body orbits, or the arrival star, cannot be measured.
+ *
+ * Distances: to the star or barycentre the body orbits, its orbit (the planet's, for a moon); to the
+ * arrival star, the body's own arrival distance, which is exact; to any other star, the orbit tree
+ * (`StarTree`), combined with the body's orbit. A star the tree cannot place is left out.
+ */
 export function brightestStarTypeFor(
   rec: ExplorationScanRecord,
   byId: Map<number, ExplorationScanRecord>,

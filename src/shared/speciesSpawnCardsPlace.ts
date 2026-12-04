@@ -3,7 +3,7 @@
  * every condition, arrival distance, geological signals, supported star types and the codex notes (split out of
  * speciesSpawnConditionCards.ts, 1.4.4 §4).
  */
-import { spectralKeysFromJournalStarType } from "./starSpectralKeys.js";
+import { spectralKeyInTable, spectralKeysFromJournalStarType } from "./starSpectralKeys.js";
 import { formatGenusStarColorSoftOneLine } from "./genusStarColorSoft.js";
 import { inRange, type CardRun, type EncyclopediaSpawnTier } from "./speciesSpawnCardParts.js";
 
@@ -133,9 +133,11 @@ export function geologicalSignalsCard(run: CardRun): void {
       tier = "neutral";
       caption = "Not checked without the body's FSS signals";
     } else {
-      const okGeo = c.geologicalSignalIncludes!.some((frag) =>
-        hints.some((h) => h.includes((frag ?? "").trim().toLowerCase())),
-      );
+      // An empty fragment matches nothing, as in the matcher's gate (plan-1.4.4 §9c: "" is in every string).
+      const okGeo = c.geologicalSignalIncludes!.some((frag) => {
+        const f = (frag ?? "").trim().toLowerCase();
+        return !!f && hints.some((h) => h.includes(f));
+      });
       tier = okGeo ? "blue" : "red";
       caption = okGeo ? "Matches" : "No matching signal";
     }
@@ -177,7 +179,8 @@ export function supportedStarTypesCard(run: CardRun): void {
       let caption = "Star class known";
 
       if (specKeys.length) {
-        const excluded = specKeys.some((k) => nulls.some((n) => n.toUpperCase() === k.toUpperCase()));
+        // Families as the gate folds them ("DA" under "D", "WC" under "W"): the card and the gate agree.
+        const excluded = specKeys.some((k) => spectralKeyInTable(k, nulls));
         if (excluded) {
           tier = "red";
           caption = `No colour listed for class ${specKeys.join("/")}`;

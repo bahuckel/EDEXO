@@ -3,7 +3,7 @@
  * the colour star and Stratum under A stars (split out of speciesMatchesExcludingTempPressure, 1.4.4 §4). Each
  * appends to the run's lists in the order the code always did.
  */
-import { spectralKeysFromJournalStarType } from "../shared/starSpectralKeys.js";
+import { spectralKeyInTable, spectralKeysFromJournalStarType } from "../shared/starSpectralKeys.js";
 import { getProjectRoot } from "./paths.js";
 import { colourVariantRuleFor } from "./eddsnColourVariants.js";
 import { hostStarVerdict, type HostStarVerdict } from "./speciesHostStarObservations.js";
@@ -86,19 +86,8 @@ export function colourTableGate(run: GateRun, starVerdict: HostStarVerdict): voi
   if (starColorNulls?.length && ctx?.parentStarType?.trim()) {
     const specKeys = spectralKeysFromJournalStarType(ctx.parentStarType);
     if (specKeys.length) {
-      // The genus tables name families — "D" for every white dwarf, "W" for every Wolf-Rayet — and the
-      // journal names the subtype ("DA", "DAB", "WC", "WN"): compared as written, those rows never
-      // matched and the gate never fired under either (code review A1, 2026-09-27).
-      const family = (k: string) => {
-        const u = k.toUpperCase();
-        return /^D[A-Z]+$/.test(u) ? "D" : /^W[A-Z]+$/.test(u) ? "W" : u;
-      };
-      const excluded = specKeys.some((k) =>
-        starColorNulls.some((n) => {
-          const nu = n.toUpperCase();
-          return nu === k.toUpperCase() || nu === family(k);
-        }),
-      );
+      // The genus tables name families ("D", "W"), the journal the subtype ("DA", "WC"): spectralKeyInTable.
+      const excluded = specKeys.some((k) => spectralKeyInTable(k, starColorNulls));
       if (excluded && starVerdict.kind === "observed") {
         // Stratum araneamus has no A-type colour variant in the genus table and 48 % of its observed
         // bodies orbit an A-type star. The missing artwork is ours; the species is really there.

@@ -8,6 +8,30 @@ import { allStarParentIds, barycentreSyntheticBodyId, parseJournalParentEntry } 
 import { hostStarClassKey } from "../shared/hostStarClass.js";
 import { mainStarRecord } from "../shared/mainStar.js";
 
+/** The bodyId of the system's main (arrival) star; null when no star is recorded. */
+export function arrivalStarBodyId(byId: Map<number, ExplorationScanRecord>): number | null {
+  return mainStarRecord(byId.values())?.bodyId ?? null;
+}
+
+/**
+ * The class of the system's main star — the one you arrive at — as a host-class key.
+ *
+ * Not the body's host. For most species the two agree; for some they do not, and the difference is
+ * the whole finding. Stratum araneamus is recorded under an A, neutron, B or black-hole **main**
+ * star on 98.9 % of 13,732 codex sightings, yet a third of its bodies orbit a Y or T dwarf in those
+ * systems — and the colour tokens say the same of every Y-dwarf host: the colour follows the main
+ * star. A gate measured on the main star has to be judged on it.
+ */
+export function mainStarClassOf(byId: Map<number, ExplorationScanRecord>): string | undefined {
+  const key = hostStarClassKey(mainStarOf(byId)?.starType);
+  return key ?? undefined;
+}
+
+/** The main (arrival) star's own record: its luminosity class sets the Anemone colour. */
+export function mainStarOf(byId: Map<number, ExplorationScanRecord>): ExplorationScanRecord | undefined {
+  return mainStarRecord(byId.values());
+}
+
 /**
  * How far a body actually is from the star it orbits, in light seconds.
  *
@@ -64,29 +88,6 @@ import { mainStarRecord } from "../shared/mainStar.js";
  * 1.6 % of its 628 lacrimam and 2.5 % of its 198 margaritus siblings. The two below are 2,360 and
  * 2,494 ls, and the codex writes the rule as "5 AU", which is 2,495 ls.
  */
-export function arrivalStarBodyId(byId: Map<number, ExplorationScanRecord>): number | null {
-  return mainStarRecord(byId.values())?.bodyId ?? null;
-}
-
-/**
- * The class of the system's main star — the one you arrive at — as a host-class key.
- *
- * Not the body's host. For most species the two agree; for some they do not, and the difference is
- * the whole finding. Stratum araneamus is recorded under an A, neutron, B or black-hole **main**
- * star on 98.9 % of 13,732 codex sightings, yet a third of its bodies orbit a Y or T dwarf in those
- * systems — and the colour tokens say the same of every Y-dwarf host: the colour follows the main
- * star. A gate measured on the main star has to be judged on it.
- */
-export function mainStarClassOf(byId: Map<number, ExplorationScanRecord>): string | undefined {
-  const key = hostStarClassKey(mainStarOf(byId)?.starType);
-  return key ?? undefined;
-}
-
-/** The main (arrival) star's own record: its luminosity class sets the Anemone colour. */
-export function mainStarOf(byId: Map<number, ExplorationScanRecord>): ExplorationScanRecord | undefined {
-  return mainStarRecord(byId.values());
-}
-
 export function starDistanceLs(
   rec: ExplorationScanRecord | undefined | null,
   scan: PlanetScan | undefined | null,

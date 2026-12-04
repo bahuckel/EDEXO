@@ -11,6 +11,7 @@ import type {
 } from "./types.js";
 import { gameTemperatureCeilingK, type CeilingBody } from "./gameLimits.js";
 import { normalizeScanAtmosphereForMatch, atmosphereListKey } from "./scanAtmosphereMatch.js";
+import { reportsVolcanism } from "./volcanismText.js";
 
 export const OPEN_LO = -1e15;
 export const OPEN_HI = 1e15;
@@ -63,14 +64,9 @@ export function tempBandsOverlap(planet: PlanetTemperatureBand, speciesBand: { l
   return planet.minK <= speciesBand.hi && speciesBand.lo <= planet.maxK;
 }
 
+/** The shared reading (shared/volcanismText.ts), as the matcher's gate uses it (plan-1.4.4 §9c: the cards had their own). */
 export function journalReportsAnyVolcanism(scan: PlanetScan): boolean {
-  const raw = scan.Volcanism;
-  if (raw === undefined || raw === null) return false;
-  const v = String(raw).trim();
-  if (!v) return false;
-  const lo = v.toLowerCase();
-  if (lo.includes("no volcanism")) return false;
-  return true;
+  return reportsVolcanism(scan.Volcanism == null ? null : String(scan.Volcanism));
 }
 
 export function volcanoCaption(raw: unknown): string {
