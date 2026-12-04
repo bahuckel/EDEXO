@@ -11,7 +11,7 @@ import { clearBioIndexCache } from "../bioIndex.js";
 import { clearGalaxyCatalogueCache, clearGalaxySystemValues } from "../galaxyValueSearch.js";
 import { clearSystemTraits } from "../galaxyTraits.js";
 import { downloadGalaxyIndex, galaxyIndexStatus, probeGalaxyIndexSize } from "../galaxyIndexFiles.js";
-import { downloadStations, probeStationsRelease, stationsStatus } from "../stationsFile.js";
+import { downloadStations, probeStationsRelease, stationsReleaseIsNewer, stationsStatus } from "../stationsFile.js";
 import { downloadNeutrons, neutronsStatus, probeNeutronsRelease } from "../neutronIndex.js";
 import { downloadJumponium, jumponiumIndexStatus, probeJumponiumRelease } from "../jumponiumIndex.js";
 
@@ -33,7 +33,7 @@ export function registerGalaxyIndexRoutes(app: express.Express, opts: HttpServer
     return {
       stations: {
         present: st.present,
-        due: !st.present || (st.release != null && st.release.stations !== st.stations),
+        due: !st.present || stationsReleaseIsNewer(st),
         downloading: st.downloading,
         error: st.error,
         bytes: st.release?.bytes ?? null,

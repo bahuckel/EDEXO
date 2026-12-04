@@ -69,8 +69,10 @@ export interface StationsStatus {
   bytes: number | null;
   downloading: { done: number; total: number | null } | null;
   error: string | null;
-  /** From the release's stations.meta.json: what a download would bring. Null until asked. */
-  release: { stations: number; dump: string | null; bytes: number } | null;
+  /** From the release's stations.meta.json: what a download would bring (its services since §4d). Null until asked. */
+  release: { stations: number; dump: string | null; bytes: number; services?: string[] } | null;
+  /** The services the file on disk can filter by (its bits); null without a file. */
+  services: string[] | null;
 }
 
 export let downloading: StationsStatus["downloading"] = null;
@@ -108,6 +110,7 @@ export function stationsStatus(): StationsStatus {
     downloading,
     error: lastError,
     release,
+    services: meta?.services ?? null,
   };
 }
 
@@ -124,18 +127,27 @@ export async function probeStationsRelease(fetchImpl: typeof fetch = fetch, forc
       signal: AbortSignal.timeout(10_000),
     });
     if (!r.ok) return;
-    const j = (await r.json()) as { stations?: number; dump?: string; bytes?: number };
+    const j = (await r.json()) as { stations?: number; dump?: string; bytes?: number; services?: unknown };
     if (typeof j.stations === "number" && typeof j.bytes === "number")
-      release = { stations: j.stations, dump: j.dump ?? null, bytes: j.bytes };
+      release = {
+        stations: j.stations,
+        dump: j.dump ?? null,
+        bytes: j.bytes,
+        ...(Array.isArray(j.services) ? { services: j.services.filter((x): x is string => typeof x === "string") } : {}),
+      };
   } catch {
     /* the button shows no size */
   }
 }
 
-/** The release holds other data than the file here (another dump, or another count): a download would bring it. */
+/**
+ * The release holds other data than the file here (another dump, another count, or a service the file here cannot
+ * filter by: the Redemption Office, §4d, came with a rebuild of the same dump): a download would bring it.
+ */
 export function stationsReleaseIsNewer(s: StationsStatus = stationsStatus()): boolean {
   if (!s.present || !s.release) return false;
-  return (s.release.dump != null && s.release.dump !== s.dump) || s.release.stations !== s.stations;
+  const moreServices = !!s.release.services?.some((x) => !(s.services ?? []).includes(x));
+  return (s.release.dump != null && s.release.dump !== s.dump) || s.release.stations !== s.stations || moreServices;
 }
 
 /** Download and unpack the index beside the settings; a `.part` until whole, so a cut download is never read. */

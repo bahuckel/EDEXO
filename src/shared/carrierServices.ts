@@ -55,6 +55,15 @@ export const CARRIER_SERVICE_OPTIONS: readonly CarrierServiceOption[] = [
   { key: "outfitting", label: "Outfitting", hint: "Module swaps." },
   { key: "shipyard", label: "Shipyard", hint: "Ship storage and transfer." },
   { key: "bartender", label: "Bartender", hint: "Odyssey consumables and goods." },
+  /*
+    Owner 2026-12-04 (plan-1.4.5.md §4d): "Redemption office for carriers and stations in filters". EDAstro's key is
+    `voucherredemption`: 17,845 of the 92,381 carriers in the 2026-12 file (19 %).
+  */
+  {
+    key: "voucherredemption",
+    label: "Redemption Office",
+    hint: "Cash bounty vouchers and combat bonds. EDAstro spells this service 'voucherredemption'.",
+  },
 ] as const;
 
 /** Split the `Services` cell into keys. Tolerates an empty cell, which is a real value. */

@@ -57,7 +57,9 @@ interface StationsStatus {
   bytes: number | null;
   downloading: { done: number; total: number | null } | null;
   error: string | null;
-  release: { stations: number; dump: string | null; bytes: number } | null;
+  release: { stations: number; dump: string | null; bytes: number; services?: string[] } | null;
+  /** The services the file on disk can filter by (its bits); older files lack the newer ones. */
+  services?: string[] | null;
 }
 
 /** The services worth a chip, shortest label first; the file holds a few more (missions, shop …). */
@@ -67,6 +69,11 @@ const SERVICE_CHIPS: { key: string; label: string }[] = [
   { key: "Restock", label: "Rearm" },
   { key: "Universal Cartographics", label: "Cartographics" },
   { key: "Vista Genomics", label: "Vista Genomics" },
+  /*
+    Bounty vouchers and combat bonds (owner 2026-12-04, plan-1.4.5.md §4d): Spansh's "Redemption Office" is a fleet
+    carrier service only (Carriers has it); a station cashes them at its Contacts (nearly every station) and, from other
+    jurisdictions, at Interstellar Factors.
+  */
   { key: "Interstellar Factors Contact", label: "Interstellar Factors" },
   { key: "Material Trader", label: "Material Trader" },
   { key: "Technology Broker", label: "Tech Broker" },
@@ -187,10 +194,15 @@ export function StationsPanel({
     return () => clearTimeout(t);
   }, [status, loadStatus]);
 
+  // The file's services as a string: a status poll hands a new array each time and must not start a search.
+  const fileServicesKey = status?.services ? status.services.join("|") : null;
   const search = useCallback(async () => {
     if (!status?.present) return;
     const p = new URLSearchParams();
-    if (services.length) p.set("services", services.join("|"));
+    // Only services the file can filter by: an unknown one would be ignored and filter nothing (§4d).
+    const fileServices = fileServicesKey == null ? null : fileServicesKey.split("|");
+    const usable = fileServices ? services.filter((s) => fileServices.includes(s)) : services;
+    if (usable.length) p.set("services", usable.join("|"));
     p.set("mode", mode === "any" ? "any" : "all");
     if (pad) p.set("pad", pad);
     if (maxLs) p.set("maxLs", String(maxLs));
@@ -240,7 +252,7 @@ export function StationsPanel({
     } finally {
       if (n === seq.current) setQuerying(false);
     }
-  }, [status?.present, services, mode, pad, maxLs, settlements, construction, fromKey, along, routeSrc, corridor]);
+  }, [status?.present, fileServicesKey, services, mode, pad, maxLs, settlements, construction, fromKey, along, routeSrc, corridor]);
   useEffect(() => {
     void search();
   }, [search]);
@@ -264,7 +276,11 @@ export function StationsPanel({
     setServices((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
   const dl = status?.downloading;
   const rel = status?.release;
-  const newer = status?.present && rel && status.stations != null && rel.stations !== status.stations;
+  const newer =
+    status?.present &&
+    rel &&
+    ((status.stations != null && rel.stations !== status.stations) ||
+      !!rel.services?.some((x) => !(status.services ?? []).includes(x)));
   // The table shows the route's columns while it lists stations along a route (not a name search).
   const alongRows = along && !named;
   const fmtLy = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: n < 100 ? 1 : 0 })} ly`;
@@ -355,17 +371,23 @@ export function StationsPanel({
             ) : null}
             <div className="stations-filters__group">
               <span className="stations-filters__label">Services</span>
-              {SERVICE_CHIPS.map((s) => (
-                <button
-                  key={s.key}
-                  type="button"
-                  className={`fdb-chip${services.includes(s.key) ? " fdb-chip--on" : ""}`}
-                  onClick={() => toggle(s.key)}
-                  aria-pressed={services.includes(s.key)}
-                >
-                  {s.label}
-                </button>
-              ))}
+              {SERVICE_CHIPS.map((s) => {
+                // A service the file on disk has no bit for would filter nothing: off, until the newer file is in.
+                const missing = !!status?.services && !status.services.includes(s.key);
+                return (
+                  <button
+                    key={s.key}
+                    type="button"
+                    className={`fdb-chip${services.includes(s.key) && !missing ? " fdb-chip--on" : ""}`}
+                    onClick={() => toggle(s.key)}
+                    aria-pressed={services.includes(s.key) && !missing}
+                    disabled={missing}
+                    title={missing ? "Your stations file is older than this filter: download the newer one above" : undefined}
+                  >
+                    {s.label}
+                  </button>
+                );
+              })}
               <button
                 type="button"
                 className="fdb-chip stations-filters__mode"
