@@ -63,10 +63,12 @@ import { visitedEntry, type VisitedSystem } from "./boxel.js";
 import {
   boxelFrameFor,
   boxelPositionSet,
-  catalogueNumbersOf,
+  frameInBubble,
   PREDICT_MAX_NUMBER,
   predictMaxNumber,
+  unpredictedNumbersOf,
 } from "./boxelPositions.js";
+import { developerNumbersIn } from "./developerPopulatedSystems.js";
 import { keyOf, REAL_OF_KEY, scaleOdds, sortedOdds, typedStarSet, windowVerdictOf } from "./boxelStarsTyped.js";
 
 /**
@@ -357,7 +359,7 @@ function starAnswerOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alo
 function noScoopBoxel(prefix: string, upTo: number): { frame: BoxelFrame; skip: Set<number> } | null {
   if (parseBoxel(`${prefix}0`)?.massCode !== "a" || !(upTo >= 0) || upTo > PREDICT_MAX_NUMBER) return null;
   const frame = boxelFrameFor(prefix);
-  return frame?.code === "a" ? { frame, skip: catalogueNumbersOf(frame.base) } : null;
+  return frame?.code === "a" && !frameInBubble(frame) ? { frame, skip: unpredictedNumbersOf(frame.base) } : null;
 }
 
 /** The "not scoopable" mark of system `n` of a mass code a boxel; null where its birth mass gives none. */
@@ -408,7 +410,10 @@ export function boxelStarSet(
   const had = memo.get(after);
   if (had?.key === key) return had.set;
   const stars = new Map<number, PredictedStarDTO>();
+  // Frontier's own systems are hand-placed: no star predicted (the Bubble's boxels have no placement at all).
+  const handPlaced = developerNumbersIn(frame.base);
   for (const [n, at] of after) {
+    if (handPlaced.has(n)) continue;
     const star = starOf(frame, n, at, v);
     if (star) stars.set(n, star);
   }

@@ -8,7 +8,8 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { setBubbleRuleForTests } from "../src/shared/bubble.js";
 import type { MassCode } from "../src/shared/boxelAdvice.js";
 import { boxelFrame, predictBoxelPlacement, systemRolls } from "../src/shared/stellarPlacement.js";
 import {
@@ -296,11 +297,16 @@ describe("a boxel's predicted stars for the table and the order", () => {
     looked(null);
     expect(boxelStarSet(prefix, highest, null, new Map())).toBeNull();
     // Mass code g has no class rule, only the odds of each type (shared/stellarTypes.ts), from its own dice.
+    // Wregoe AA-A g reaches into the Bubble (owner 2026-12-04, shared/bubble.ts): nothing; three sectors on it has odds.
     setBoxelSectorSource((s) => (s === "Wregoe" ? [39, 32, 18] : null));
+    expect(boxelStarSet("Wregoe AA-A g", 5, null, new Map())).toBeNull();
+    setBoxelSectorSource((s) => (s === "Wregoe" ? [39, 32, 21] : null));
     const g = boxelStarSet("Wregoe AA-A g", 5, null, new Map())!.stars.get(3)!;
     expect(g).toMatchObject({ ageSeen: "none", likely: true });
     expect(g.odds!.length).toBeGreaterThan(1);
     expect(g.alive).toBeUndefined();
+    // Wregoe AA-A c is a 40 ly cube 1,067 ly from Sol: out of the Bubble.
+    setBoxelSectorSource((s) => (s === "Wregoe" ? [39, 32, 18] : null));
     expect(boxelStarSet("Wregoe AA-A c", 5, null, new Map())!.stars.get(3)).toMatchObject({ right: 0.964, alive: 0.99 });
     expect(boxelStarSet("Wregoe AA-A c", 5, null, new Map())!.stars.get(3)!.likely).toBeUndefined();
   });
@@ -581,7 +587,16 @@ describe("boxels that replace their heavier stars by small ones", () => {
     expect(boxelReplacement([w(true, true), w(true, false)])).toEqual({ heavy: null, light: null });
   });
 
-  it("calls the heavy stars of a boxel near Sol small stars, before any scan and after", () => {
+  it("predicts nothing in the near-Sol boxel (448 ly): the Bubble (owner 2026-12-04, shared/bubble.ts)", () => {
+    const highest = place(near);
+    expect(boxelStarSet(prefix, highest, null, new Map())).toBeNull();
+    const heavy = near.systems.filter((s) => s.birthMass >= 369);
+    expect(boxelStarSet(prefix, highest, null, new Map(heavy.slice(0, 2).map((s) => [s.n, s.real] as const)))).toBeNull();
+  });
+
+  it("calls the heavy stars of a boxel near Sol small stars, before any scan and after (the Bubble rule off: the replaced-star rule itself)", () => {
+    setBubbleRuleForTests(false);
+    onTestFinished(() => setBubbleRuleForTests(true));
     const highest = place(near);
     const heavy = near.systems.filter((s) => s.birthMass >= 369);
     const light = near.systems.filter((s) => s.birthMass < 369);
@@ -643,8 +658,8 @@ describe("the predictions checked against his own scans", () => {
   const told = (c: ReturnType<typeof check>) => [c!.checked, c!.right, c!.misses.map((m) => `${m.n}: ${m.predicted.stage ?? m.predicted.cls} / ${m.real}`)];
 
   it("predicts each scanned star from the other scans of its boxel and counts the hits", () => {
-    // Near Sol: nine heavy stars replaced by small ones, fifteen lighter ones themselves.
-    expect(told(check(golden.replaced.near.systems))).toEqual([24, 24, []]);
+    // Near Sol (448 ly): the Bubble, nothing predicted and nothing checked (owner 2026-12-04, shared/bubble.ts).
+    expect(check(golden.replaced.near.systems)).toBeNull();
     // Far out: every star is itself.
     expect(told(check(golden.replaced.far.systems))).toEqual([22, 22, []]);
     // An old boxel (dead stars, giants) and a disc one, with the ages his scans carry.

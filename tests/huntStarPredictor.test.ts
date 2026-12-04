@@ -8,6 +8,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { clearHuntStarPredictor, hPredictedCount, hPredictorCovers } from "../src/server/huntStarPredictor.js";
 import { predictedWolfRayets } from "../src/server/wolfRayetList.js";
+import { visitShareOf } from "../src/server/expeditionService.js";
 
 const root = path.resolve(__dirname, "..");
 
@@ -52,5 +53,32 @@ describe("an h boxel's Wolf-Rayet count", () => {
   it("covers only h boxels", () => {
     expect(hPredictedCount(root, "Dryoea Flyao AA-A g", ["W"], 255)).toBeNull();
     expect(hPredictedCount(root, "Dryoea Flyao AA-A h", ["SG"], 255)).toBeNull();
+  });
+});
+
+describe("the hunt's Visit setting (owner 2026-12-04: whole boxel or names of n % or more)", () => {
+  it("counts only the names of the share or more, and fewer numbers to fly", () => {
+    const all = hPredictedCount(root, "Dryoea Flyao AA-A h", ["W"], 255)!;
+    const likely = hPredictedCount(root, "Dryoea Flyao AA-A h", ["W"], 255, { minShare: 0.25 })!;
+    expect(likely.numbers).toBeLessThan(all.numbers);
+    expect(likely.numbers).toBeGreaterThan(0);
+    // The others carry about none: about the same count over far fewer numbers (that is the point).
+    expect(likely.count).toBeLessThanOrEqual(all.count);
+    expect(likely.count).toBeGreaterThan(0.9 * all.count);
+    // Every number left carries a quarter or more.
+    expect(likely.count).toBeGreaterThanOrEqual(0.25 * likely.numbers);
+    // 0 is the whole boxel.
+    expect(hPredictedCount(root, "Dryoea Flyao AA-A h", ["W"], 255, { minShare: 0 })).toEqual(all);
+  });
+
+  it("reads 1 % to 100 % as a share, anything else as the whole boxel", () => {
+    expect(visitShareOf(0.1)).toBe(0.1);
+    expect(visitShareOf("0.25")).toBe(0.25);
+    expect(visitShareOf(1)).toBe(1);
+    expect(visitShareOf(0)).toBe(0);
+    expect(visitShareOf(0.001)).toBe(0);
+    expect(visitShareOf(5)).toBe(0);
+    expect(visitShareOf("x")).toBe(0);
+    expect(visitShareOf(undefined)).toBe(0);
   });
 });

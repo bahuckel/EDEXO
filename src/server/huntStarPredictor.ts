@@ -20,7 +20,7 @@ import path from "node:path";
 import { boxelFrame } from "../shared/stellarPlacement.js";
 import { H_YOUNG_GONE, hStarOdds, type WindowVerdict } from "../shared/stellarTypes.js";
 import { H_ODDS } from "../shared/stellarTypesTable.js";
-import { boxelFrameFor, catalogueNumbersOf } from "./boxelPositions.js";
+import { boxelFrameFor, frameInBubble, unpredictedNumbersOf } from "./boxelPositions.js";
 import { windowVerdictOf } from "./boxelStarsTyped.js";
 import { parseHBoxels, type HBoxel } from "./wolfRayetList.js";
 
@@ -94,14 +94,24 @@ export function hPredictedCount(
   prefix: string,
   keys: readonly string[],
   upTo: number,
-  opts: { known?: ReadonlySet<number>; knownStars?: ReadonlyMap<number, string>; nebulae?: ReadonlySet<number> } = {},
+  opts: {
+    known?: ReadonlySet<number>;
+    knownStars?: ReadonlyMap<number, string>;
+    nebulae?: ReadonlySet<number>;
+    /**
+     * Only the numbers whose share is this or more (owner 2026-12-04: "User sets if he wants to visit whole boxel or
+     * only above n% he sets"): the count and the numbers are those he will fly to. 0 or absent: every number.
+     */
+    minShare?: number;
+  } = {},
 ): HPredictedCount | null {
   if (!hPredictorCovers(keys) || !(upTo >= 0)) return null;
   const m = /^(.*) AA-A h$/i.exec(prefix.trim());
   if (!m) return null;
   const hb = hBoxelsBySector(root).get(m[1]!.toLowerCase()) ?? null;
   const frame = hb ? boxelFrame(hb.base) : boxelFrameFor(prefix);
-  if (!frame || frame.code !== "h") return null;
+  // The Bubble: no star predictions (owner 2026-12-04, shared/bubble.ts).
+  if (!frame || frame.code !== "h" || frameInBubble(frame)) return null;
   const verdict: WindowVerdict = opts.knownStars?.size ? windowVerdictOf(frame, opts.knownStars) : (hb?.verdict ?? null);
   // Up to the expected size, or the highest number known when the boxel holds more (Dryoea Flyao AA-A h: highest far
   // past the table's 256), as the card counts.
@@ -122,12 +132,14 @@ export function hPredictedCount(
     if (shares.size >= SHARES_MAX) shares.clear();
     shares.set(key, (arr = next));
   }
-  const skip = catalogueNumbersOf(frame.base);
+  const skip = unpredictedNumbersOf(frame.base);
+  const min = opts.minShare ?? 0;
   let count = 0;
   let numbers = 0;
   for (let n = 0; n <= upTo; n++) {
     if (hb && n <= hb.highest && hb.known[n >> 3]! & (1 << (n & 7))) continue;
     if (opts.known?.has(n) || opts.nebulae?.has(n) || skip.has(n)) continue;
+    if (min > 0 && arr[n]! < min) continue;
     count += arr[n]!;
     numbers++;
   }

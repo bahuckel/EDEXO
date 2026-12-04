@@ -10,7 +10,7 @@ import { withScoop } from "../shared/scoopShare.js";
 import { STAR_CLASS_SURE } from "../shared/stellarClass.js";
 import { agePathOfAddress, fgStarOdds, H_YOUNG_GONE, hStarOdds, typedCode, type StarOdds, type WindowVerdict } from "../shared/stellarTypes.js";
 import { STAR_CLASSES, starClassIndex } from "../shared/galaxyTraits.js";
-import { boxelFrameFor, boxelPositionSet, catalogueNumbersOf, predictMaxNumber, type BoxelPositionSet } from "./boxelPositions.js";
+import { boxelFrameFor, boxelPositionSet, frameInBubble, predictMaxNumber, unpredictedNumbersOf, type BoxelPositionSet } from "./boxelPositions.js";
 import type { BoxelStarSet } from "./boxelStars.js";
 
 const addressOf = (frame: BoxelFrame, n: number) => frame.base | (BigInt(n) << frame.shift);
@@ -114,7 +114,7 @@ export function typedStarSet(
   if (!code || !typedCode(code) || !(upTo >= 0) || upTo > predictMaxNumber(code)) return null;
   const placed = code === "h" ? null : part ? part.placed : boxelPositionSet(prefix, upTo, here);
   const frame = placed?.frame ?? boxelFrameFor(prefix);
-  if (!frame || frame.code !== code) return null;
+  if (!frame || frame.code !== code || frameInBubble(frame)) return null;
   const verdict = windowVerdictOf(frame, known);
   const extra: Partial<PredictedStarDTO> = {
     ageSeen:
@@ -124,7 +124,7 @@ export function typedStarSet(
           ? "mixed"
           : verdict,
   };
-  const skip = catalogueNumbersOf(frame.base);
+  const skip = unpredictedNumbersOf(frame.base);
   const stars = new Map<number, PredictedStarDTO>();
   const from = part ? part.only : 0;
   const to = part ? Math.min(part.only, upTo) : upTo;

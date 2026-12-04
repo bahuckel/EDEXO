@@ -10,6 +10,7 @@
 import { starHeightFactor } from "../shared/starHeightMix.js";
 import { starTargetKeys } from "../shared/starGroups.js";
 import { predictedShareOf, predictedStarLabel } from "../shared/predictedStarWords.js";
+import { boxelTouchesBubble } from "../shared/bubble.js";
 import type { PredictedStarDTO } from "../shared/boxel.js";
 import type { BioIndex } from "./bioIndex.js";
 import { runSliced, SLICE } from "./sliced.js";
@@ -308,6 +309,12 @@ export async function expeditionField(
      * those where the target is commonest (`galaxyCodesFor`), nearest first through the jumps they take.
      */
     galaxy?: boolean;
+    /**
+     * A Stars hunt: fly only to the names whose share of the target is this or more (owner 2026-12-04: "User sets if
+     * he wants to visit whole boxel or only above n% he sets"). 0 or absent: the whole boxel. Boxels the star
+     * predictor does not count are counted whole.
+     */
+    visitShare?: number;
   },
   deps: ExpeditionDeps,
 ): Promise<ExpeditionFieldDTO> {
@@ -318,6 +325,7 @@ export async function expeditionField(
   const target: ExpeditionTarget = q.target ?? { kind: "exobio" };
   const features = target.kind === "exobio" ? null : loadFeatureTable(deps.root);
   const galaxy = q.galaxy === true;
+  const visitShare = target.kind === "star" ? visitShareOf(q.visitShare) : 0;
   const askedGalaxyCodes = (q.codes ?? []).filter((c) => GALAXY_CODES.includes(c));
   const codes = galaxy
     ? askedGalaxyCodes.length
@@ -338,6 +346,7 @@ export async function expeditionField(
     Math.round(q.from.x / 10), Math.round(q.from.y / 10), Math.round(q.from.z / 10),
     radiusLy, Math.round(jumpRangeLy), entry?.id ?? "", codes.join(""), q.minEv ?? 0, limit, q.visitedPoints?.length ?? 0,
     deps.index ? 1 : 0,
+    visitShare,
     // Scored again when a Spansh look-up of one of its boxels comes in.
     huntLookupRevision(),
   ].join("|");
@@ -377,11 +386,18 @@ export async function expeditionField(
     : deps.catalogue;
   const scored: ExpeditionBoxelDTO[] = [];
   let passing = 0;
+  // A Stars hunt leaves the Bubble out (owner 2026-12-04, shared/bubble.ts): Frontier changes things there.
+  const skipBubble = target.kind === "star";
+  let bubbleOut = 0;
   // In slices: a whole-galaxy hunt scores 105k boxels on the app's own thread (the server runs in Electron's main process).
   function* scoreAll(): Generator<void, void> {
     let step = 0;
     for (const b of boxels) {
       if (++step % BOXELS_PER_STEP === 0) yield;
+      if (skipBubble && boxelTouchesBubble(b)) {
+        bubbleOut++;
+        continue;
+      }
       const region = deps.regionMap ? regionForCoords(deps.regionMap, b.center.x, b.center.y, b.center.z) : null;
       const rec = recorded.countIn(b);
       const vis = mine.countIn(b);
@@ -421,7 +437,7 @@ export async function expeditionField(
           average of boxels like it. Known numbers are left out of it, so nothing found is taken off twice.
         */
         const predicted =
-          target.kind === "star" && b.code === "h" && b.name ? predictedStarCount(b.name, target.star, s.systems, look, deps) : null;
+          target.kind === "star" && b.code === "h" && b.name ? predictedStarCount(b.name, target.star, s.systems, look, deps, visitShare) : null;
         if (predicted != null) {
           // Not capped by the tables' size: the count runs to the highest known number, which can pass it (each
           // number adds at most one). The jumps follow it: one per unlogged number counted, in place of the tables'
@@ -470,6 +486,8 @@ export async function expeditionField(
     jumpRangeLy,
     scored: scored.length,
     skipped,
+    ...(bubbleOut > 0 ? { bubbleOut } : {}),
+    ...(visitShare > 0 ? { visitShare } : {}),
     species: entry?.id ?? null,
     target: targetKey,
     to: to ? { x: to.x, y: to.y, z: to.z } : null,
@@ -530,6 +548,7 @@ function predictedStarCount(
   systems: number,
   look: ReturnType<typeof huntLookupFor>,
   deps: ExpeditionDeps,
+  minShare = 0,
 ): { count: number; numbers: number } | null {
   const prefix = systemPrefixOf(boxelName);
   const known = new Set<number>();
@@ -543,8 +562,15 @@ function predictedStarCount(
     known,
     knownStars,
     nebulae: nebulaNumbersIn(deps.catalogue, prefix),
+    minShare,
   });
   return r ? { count: r.count, numbers: r.numbers } : null;
+}
+
+/** A hunt's "names of n % or more" as a share: 0 (the whole boxel) unless 1 % to 100 %. */
+export function visitShareOf(v: unknown): number {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) && n >= 0.01 && n <= 1 ? Math.round(n * 100) / 100 : 0;
 }
 
 // The nebula numbers live in nebulaNumbers.ts (the Wolf-Rayet list uses them too); re-exported for the tests.

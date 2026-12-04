@@ -247,6 +247,11 @@ export function ExpeditionDrawer({
   const [lookFor, setLookFor] = useState<LookFor>("exobio");
   const [bodyKind, setBodyKind] = useState("elw");
   const [starType, setStarType] = useState("Neutron Star");
+  // A Stars hunt flies the whole boxel or only the names of n % or more (owner 2026-12-04), kept on this PC.
+  const [visitMode, setVisitMode] = useState<"whole" | "likely">(() => (readVisit().mode));
+  const [visitPct, setVisitPct] = useState(() => readVisit().pct);
+  useEffect(() => saveVisit(visitMode, visitPct), [visitMode, visitPct]);
+  const visit = lookFor === "stars" && visitMode === "likely" ? String(visitPct) : "";
   const [worthM, setWorthM] = useState(10);
   const [targets, setTargets] = useState<TargetsDTO | null>(null);
   const [suggested, setSuggested] = useState<EndPoint[]>([]);
@@ -374,6 +379,7 @@ export function ExpeditionDrawer({
       ...(mode === "galaxy" ? { galaxy: "1", ...(galaxyCodes ? { codes: galaxyCodes } : {}) } : {}),
       ...(lookFor === "exobio" && species ? { species } : {}),
       ...(target ? { target } : {}),
+      ...(visit ? { visit } : {}),
       ...(hudOff ? { hud: "0" } : {}),
       ...(route ? { toX: String(route.x), toY: String(route.y), toZ: String(route.z), width: String(widthLy) } : {}),
     });
@@ -391,7 +397,7 @@ export function ExpeditionDrawer({
       });
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromKey, radius, species, lookFor, target, route?.name, widthLy, mode, galaxyCodes, poll, hudOff]);
+  }, [fromKey, radius, species, lookFor, target, route?.name, widthLy, mode, galaxyCodes, poll, hudOff, visit]);
   // A new whole-galaxy search is a new hunt: the HUD shows it again.
   useEffect(() => setHudOff(false), [target, galaxyCodes, lookFor]);
   const lookupsQueued = field?.galaxy ? (field.lookups?.queued ?? 0) : 0;
@@ -564,7 +570,40 @@ export function ExpeditionDrawer({
             onChange={setStarType}
             placeholder="Search, e.g. neutron or wolf"
           />
-        ) : (
+        ) : null}
+        {lookFor === "stars" ? (
+          <MenuRow
+            label="Visit"
+            hint="Fly every system of a boxel, or only the names whose chance of the star is this much or more: the count and the jumps follow it. Boxels the star predictor does not know are counted whole."
+          >
+            <select
+              className="g3d-select g3d-row__val"
+              value={visitMode}
+              onChange={(e) => setVisitMode(e.target.value === "likely" ? "likely" : "whole")}
+              aria-label="Visit"
+              data-testid="g3d-expedition-visit"
+            >
+              <option value="whole">Whole boxel</option>
+              <option value="likely">Likely names only</option>
+            </select>
+            {visitMode === "likely" ? (
+              <label className="g3d-row__val">
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  step={1}
+                  value={visitPct}
+                  onChange={(e) => setVisitPct(clampPct(Number(e.target.value)))}
+                  aria-label="Likely names: chance at least, percent"
+                  data-testid="g3d-expedition-visit-pct"
+                  style={{ width: "4em" }}
+                />{" "}
+                % or more
+              </label>
+            ) : null}
+          </MenuRow>
+        ) : lookFor !== "systems" ? null : (
           <PickList
             label="Worth"
             hint="Systems that should pay at least this to a first discoverer who scans and maps every body and samples its biology"
@@ -592,6 +631,9 @@ export function ExpeditionDrawer({
               ? `along ${fmtLy(Math.hypot(field.to.x - field.from.x, field.to.y - field.from.y, field.to.z - field.from.z))} to ${end?.name ?? "the end"}, ${(field.widthLy ?? 0).toLocaleString("en-US")} ly either side`
               : `within ${field.radiusLy.toLocaleString("en-US")} ly`}
             {field.skipped.length ? ` (${field.skipped.join(", ")} boxels left out: too many at this radius)` : ""}
+            {field.bubbleOut
+              ? ` · ${field.bubbleOut.toLocaleString("en-US")} boxel${field.bubbleOut === 1 ? "" : "s"} in the Bubble left out (Frontier changes things there)`
+              : ""}
             {lookupsQueued ? ` · looking up the nearest on Spansh (${lookupsQueued} to go)` : ""} · jump range{" "}
             {Math.round(field.jumpRangeLy)} ly
           </p>
@@ -712,4 +754,29 @@ export function ExpeditionDrawer({
       {field ? <p className="dim tiny">Tables {field.builtAt} · averages over boxels like these, not a promise about one.</p> : null}
     </aside>
   );
+}
+
+const VISIT_KEY = "edexo.hunt.visit";
+
+/** 1 to 100, whole percent; 10 for anything else. */
+function clampPct(n: number): number {
+  return Number.isFinite(n) ? Math.max(1, Math.min(100, Math.round(n))) : 10;
+}
+
+/** The hunt's Visit setting as last left on this PC: the whole boxel and 10 % by default. */
+function readVisit(): { mode: "whole" | "likely"; pct: number } {
+  try {
+    const j = JSON.parse(localStorage.getItem(VISIT_KEY) ?? "null") as { mode?: string; pct?: number } | null;
+    return { mode: j?.mode === "likely" ? "likely" : "whole", pct: clampPct(j?.pct ?? 10) };
+  } catch {
+    return { mode: "whole", pct: 10 };
+  }
+}
+
+function saveVisit(mode: "whole" | "likely", pct: number): void {
+  try {
+    localStorage.setItem(VISIT_KEY, JSON.stringify({ mode, pct }));
+  } catch {
+    /* storage full or off: the setting lasts this session */
+  }
 }

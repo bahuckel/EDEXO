@@ -123,6 +123,8 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
               code: (v.code as MassCode | undefined) ?? massCodeOfSystem(v.addr, v.name),
             })),
             target: parseTarget(req.query.target),
+            // Percent in the query ("visit=10"): the names of 10 % or more.
+            visitShare: Number(req.query.visit) / 100 || 0,
             to: pointOf({ x: req.query.toX, y: req.query.toY, z: req.query.toZ }, null),
             widthLy: Number(req.query.width) || undefined,
           },
@@ -135,7 +137,7 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
       // and the HUD shows its best one.
       if (field.target && field.target !== "exobio") {
         // hud=0: the drawer's hunt was stopped for the HUD; asked again (look-ups, a jump) it stays stopped.
-        if (req.query.hud !== "0") rememberHunt(field.target, typeof req.query.codes === "string" ? req.query.codes : null);
+        if (req.query.hud !== "0") rememberHunt(field.target, typeof req.query.codes === "string" ? req.query.codes : null, field.visitShare ?? 0);
         queueHuntLookups(
           field.boxels
             .filter((b) => b.name)
@@ -168,6 +170,7 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
           galaxy: true,
           target,
           ...(hunt.codes ? { codes: parseCodes(hunt.codes) } : {}),
+          visitShare: hunt.visitShare,
         },
         await deps("peek"),
       );

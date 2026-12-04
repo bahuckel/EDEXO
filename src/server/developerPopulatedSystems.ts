@@ -66,4 +66,33 @@ export function commanderFirstDiscoveredBody(
 
 export function setDeveloperPopulatedSystemsForTests(addrs: Iterable<number> | null): void {
   cached = addrs ? new Set(addrs) : null;
+  byBoxel = null;
 }
+
+/** The list by boxel: system 0's address (as a string) → the system numbers in it. */
+let byBoxel: { from: Set<number>; map: Map<string, Set<number>> } | null = null;
+
+/**
+ * The system numbers of a boxel Frontier populated (`base`: its system 0's address, shared/stellarPlacement.ts
+ * BoxelFrame; it carries the mass code): hand-placed, so the star and system predictions leave them out
+ * wherever they are (owner 2026-12-04, shared/bubble.ts). Addresses past 2^53 are not exact in the file: skipped.
+ */
+export function developerNumbersIn(base: bigint): ReadonlySet<number> {
+  const from = developerPopulatedSystems();
+  if (byBoxel?.from !== from) {
+    const map = new Map<string, Set<number>>();
+    for (const a of from) {
+      if (!Number.isSafeInteger(a) || a < 0) continue;
+      const v = BigInt(a);
+      const mc = Number(v & 7n);
+      const sh = BigInt(44 - 3 * mc);
+      const key = String(v & ((1n << sh) - 1n));
+      let set = map.get(key);
+      if (!set) map.set(key, (set = new Set()));
+      set.add(Number(v >> sh));
+    }
+    byBoxel = { from, map };
+  }
+  return byBoxel.map.get(String(base)) ?? NONE;
+}
+const NONE: ReadonlySet<number> = new Set();

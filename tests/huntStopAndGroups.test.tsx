@@ -25,7 +25,10 @@ afterEach(() => {
 describe("stopping the HUD's hunt", () => {
   it("forgets the last hunt", () => {
     rememberHunt("star:group:wolf-rayet", null);
-    expect(lastGalaxyHunt()).toEqual({ target: "star:group:wolf-rayet", codes: null });
+    expect(lastGalaxyHunt()).toEqual({ target: "star:group:wolf-rayet", codes: null, visitShare: 0 });
+    // The Visit setting is part of the hunt (owner 2026-12-04): a new one is a new hunt for the HUD.
+    rememberHunt("star:group:wolf-rayet", null, 0.25);
+    expect(lastGalaxyHunt()?.visitShare).toBe(0.25);
     forgetHunt();
     expect(lastGalaxyHunt()).toBeNull();
   });

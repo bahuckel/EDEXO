@@ -42,7 +42,8 @@ afterEach(() => {
 
 describe("one system checked, its own scan left out", () => {
   it("agrees with the Boxels self-check, system by system", () => {
-    for (const systems of [golden.replaced.near.systems, golden.aged.boxels.find((b) => b.kind === "disc")!.systems]) {
+    // golden.replaced.near is in the Bubble since 2026-12-04 (nothing predicted there): the far one.
+    for (const systems of [golden.replaced.far.systems, golden.aged.boxels.find((b) => b.kind === "disc")!.systems]) {
       frameFrom(systems);
       const scans = new Map(systems.map((s) => [s.n, s.real] as const));
       const self = boxelStarCheck(prefix, Math.max(...systems.map((s) => s.n)), null, scans)!;

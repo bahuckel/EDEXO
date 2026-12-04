@@ -23,8 +23,11 @@ export function ExpeditionBoxelCard({
   onTogglePlan,
   ship,
   target = null,
+  visitShare = 0,
 }: {
   b: ExpeditionBoxelDTO;
+  /** The hunt's Visit setting (0..1): the names of this share or more; 0: the whole boxel. */
+  visitShare?: number;
   /** The field's target (`star:…`): the names come likeliest first, each with its share. */
   target?: string | null;
   species: boolean;
@@ -164,6 +167,7 @@ export function ExpeditionBoxelCard({
           targetLabel={targetLabel}
           huntCount={b.matches ?? null}
           huntFromPredictor={b.countFrom === "predictor"}
+          visitShare={visitShare}
         />
       ) : (
         <p className="dim">Listing its systems…</p>
@@ -181,6 +185,7 @@ function NameList({
   stars,
   prefixLen,
   likelyOnly = false,
+  likelyFrom = LIKELY_SHARE,
 }: {
   title: string;
   names: readonly string[];
@@ -188,11 +193,12 @@ function NameList({
   testId: string;
   stars?: ExpeditionCandidatesDTO["stars"];
   prefixLen: number;
-  /** Only the names likely to be the hunted star ({@link LIKELY_SHARE} or more). */
+  /** Only the names likely to be the hunted star (`likelyFrom` or more). */
   likelyOnly?: boolean;
+  likelyFrom?: number;
 }) {
   const [all, setAll] = useState(false);
-  const pool = likelyOnly ? names.filter((n) => (stars?.[n.slice(prefixLen)]?.share ?? 0) >= LIKELY_SHARE) : names;
+  const pool = likelyOnly ? names.filter((n) => (stars?.[n.slice(prefixLen)]?.share ?? 0) >= likelyFrom) : names;
   const shown = all ? pool : pool.slice(0, CANDIDATES_SHOWN);
   if (likelyOnly && pool.length === 0)
     return (
@@ -235,7 +241,7 @@ function NameList({
 
 /** A name this likely to be the hunted star is marked (bold, accent, ★). */
 const HIT_SHARE = 0.25;
-/** "Only the likely ones" keeps names this likely or more. */
+/** "Only the likely ones" keeps names this likely or more, unless the hunt's Visit setting says another share. */
 const LIKELY_SHARE = 0.1;
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -250,6 +256,7 @@ function CandidateNames({
   targetLabel,
   huntCount,
   huntFromPredictor = false,
+  visitShare = 0,
 }: {
   c: ExpeditionCandidatesDTO;
   named: boolean;
@@ -259,9 +266,12 @@ function CandidateNames({
   huntCount: number | null;
   /** That count is the star predictor's (not the tables' average of boxels like it). */
   huntFromPredictor?: boolean;
+  /** The hunt's Visit setting: "Likely names only" from this share (the list starts filtered); 0: the whole boxel. */
+  visitShare?: number;
 }) {
+  const likelyFrom = visitShare > 0 ? visitShare : LIKELY_SHARE;
   const [sureOnly, setSureOnly] = useState(true);
-  const [likelyOnly, setLikelyOnly] = useState(false);
+  const [likelyOnly, setLikelyOnly] = useState(visitShare > 0);
   if (!named) return <p className="dim">The sector has no known name, so its systems cannot be named.</p>;
   const sureCount = c.candidatesCount ?? c.candidates.length;
   const maybe = c.maybe ?? [];
@@ -271,7 +281,7 @@ function CandidateNames({
   // The names are "<prefix><number>": the stars are keyed by the number.
   const prefixLen = (c.candidates[0] ?? c.maybe?.[0] ?? "").replace(/\d+$/, "").length;
   const ranked = Object.values(c.stars ?? {}).some((st) => st.share != null);
-  const likely = Object.values(c.stars ?? {}).filter((st) => (st.share ?? 0) >= LIKELY_SHARE).length;
+  const likely = Object.values(c.stars ?? {}).filter((st) => (st.share ?? 0) >= likelyFrom).length;
   const p = c.predicted;
   const fmt = (n: number) => (n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString("en-US"));
   return (
@@ -298,10 +308,11 @@ function CandidateNames({
         {checked ? "" : " · not checked against Spansh yet: some below may be known"}
         {ranked ? " · likeliest for the hunt first, by their predicted star" : ""}
       </p>
-      {ranked && likely ? (
+      {ranked && (likely || visitShare > 0) ? (
         <label className="tw:flex tw:items-center tw:gap-[6px] tw:text-xs tw:m-[6px_0]">
           <input type="checkbox" checked={likelyOnly} onChange={(e) => setLikelyOnly(e.target.checked)} data-testid="g3d-expedition-likely-only" />
-          Only the names likely to be it ({likely.toLocaleString("en-US")}, {Math.round(LIKELY_SHARE * 100)} % or more)
+          Only the names likely to be it ({likely.toLocaleString("en-US")}, {Math.round(likelyFrom * 100)} % or more
+          {visitShare > 0 ? ", as the hunt's Visit setting" : ""})
         </label>
       ) : null}
       {sureCount ? (
@@ -313,6 +324,7 @@ function CandidateNames({
           stars={c.stars}
           prefixLen={prefixLen}
           likelyOnly={likelyOnly}
+          likelyFrom={likelyFrom}
         />
       ) : (
         <p className="dim">{top == null ? "" : "Every number up to the highest known one is logged."}</p>
@@ -332,6 +344,7 @@ function CandidateNames({
           stars={c.stars}
           prefixLen={prefixLen}
           likelyOnly={likelyOnly}
+          likelyFrom={likelyFrom}
         />
       ) : null}
     </>

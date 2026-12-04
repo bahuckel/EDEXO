@@ -77,6 +77,10 @@ export interface ExpeditionFieldDTO {
   scored: number;
   /** Mass codes left out because the radius holds too many of their boxels. */
   skipped: string[];
+  /** A Stars hunt: boxels left out because they reach into the Bubble (shared/bubble.ts); absent when none. */
+  bubbleOut?: number;
+  /** A Stars hunt flown to the names of this share or more only (0..1); absent: the whole boxel. */
+  visitShare?: number;
   species: string | null;
   /** What it looked for: "exobio", "body:elw", "star:Neutron Star", "value:20" (millions). */
   target?: string;

@@ -31,6 +31,8 @@ import {
 import { SECTOR_ORIGIN, SECTOR_SIZE_LY } from "../shared/sectorName.js";
 import type { BoxelLookupRecord } from "./boxelLookup.js";
 import { plottedRevision, plottedSystems } from "./navRouteLog.js";
+import { developerNumbersIn } from "./developerPopulatedSystems.js";
+import { cubeTouchesBubble } from "../shared/bubble.js";
 
 /** The look-ups kept by the Boxels routes (routes/boxelRoutes.ts); null until they are set up. */
 let lookupOf: ((prefix: string) => BoxelLookupRecord | null) | null = null;
@@ -249,6 +251,21 @@ export function catalogueNumbersOf(base: bigint): Set<number> {
 }
 
 /**
+ * The Bubble (owner 2026-12-04, shared/bubble.ts): Frontier changes things there, so no system or star of a boxel
+ * that reaches into it is predicted, procedural or not. Exobiology still counts there.
+ */
+export function frameInBubble(frame: BoxelFrame): boolean {
+  return cubeTouchesBubble(frame.origin, frame.cubeLy);
+}
+
+/** The system numbers the star predictions leave out: the catalogue stars (real) and the systems Frontier populated. */
+export function unpredictedNumbersOf(base: bigint): Set<number> {
+  const out = catalogueNumbersOf(base);
+  for (const n of developerNumbersIn(base)) out.add(n);
+  return out;
+}
+
+/**
  * The boxel's frame from what is known of it (an address of one of its systems, else its sector's place), whether or
  * not its positions can be predicted; null when neither is at hand. Each system's own dice follow from it.
  */
@@ -354,7 +371,7 @@ export function boxelPositionSet(
   }
   const predicted = new Set<number>();
   const none = { positions, predicted, exact: null, checked: 0, neighbours: 0, frame: null, after: null };
-  if (!frame || upTo == null || !(upTo >= 0) || upTo > predictMaxNumber(frame.code)) return none;
+  if (!frame || upTo == null || !(upTo >= 0) || upTo > predictMaxNumber(frame.code) || frameInBubble(frame)) return none;
   // The seen positions say the kind and steer the chain, so they are part of what a prediction stands on; so are the
   // boxels of the sector he has flown or plotted (they can give the kind).
   let seen = 0;

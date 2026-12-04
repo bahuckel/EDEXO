@@ -14,7 +14,7 @@ import { inStarGroup, starGroupOfTarget } from "../shared/starGroups.js";
  * The last whole-galaxy hunt the galaxy map's drawer ran for bodies or stars (its target and the codes asked for),
  * for the HUD's line (owner 2026-11-24: "HUD your way"). This session only.
  */
-let lastHunt: { target: string; codes: string | null } | null = null;
+let lastHunt: { target: string; codes: string | null; visitShare: number } | null = null;
 
 /** Moves when a hunt starts, changes or stops: in the snapshot, so the HUD asks again at once (owner 2026-12-04). */
 let huntRevisionN = 0;
@@ -29,14 +29,14 @@ export function huntRevision(): number {
   return huntRevisionN;
 }
 
-export function rememberHunt(target: string, codes: string | null): void {
-  if (lastHunt?.target === target && lastHunt.codes === codes) return;
-  lastHunt = { target, codes };
+export function rememberHunt(target: string, codes: string | null, visitShare = 0): void {
+  if (lastHunt?.target === target && lastHunt.codes === codes && lastHunt.visitShare === visitShare) return;
+  lastHunt = { target, codes, visitShare };
   huntRevisionN++;
   onHuntChange?.();
 }
 
-export function lastGalaxyHunt(): { target: string; codes: string | null } | null {
+export function lastGalaxyHunt(): { target: string; codes: string | null; visitShare: number } | null {
   return lastHunt;
 }
 

@@ -181,7 +181,11 @@ describe("a mass code h boxel's predicted stars (Boxels table)", () => {
   afterEach(() => setBoxelSectorSource(null));
 
   it("gives every number odds from its address, and the known systems' window to the calm ones", () => {
+    // Wregoe's own cell holds Sol: the Bubble, nothing predicted (owner 2026-12-04, shared/bubble.ts).
     setBoxelSectorSource((s) => (s === "Wregoe" ? [39, 32, 18] : null));
+    expect(boxelStarSet("Wregoe AA-A h", 40, null, new Map())).toBeNull();
+    // The same name put three sectors on (2,775 ly and more from Sol).
+    setBoxelSectorSource((s) => (s === "Wregoe" ? [39, 32, 21] : null));
     const prefix = "Wregoe AA-A h";
     const blind = boxelStarSet(prefix, 40, null, new Map())!;
     expect([...blind.stars.keys()]).toEqual(Array.from({ length: 41 }, (_, i) => i));
@@ -209,7 +213,7 @@ describe("a mass code h boxel's predicted stars (Boxels table)", () => {
   });
 
   it("checks each scanned star against the odds the rest of the boxel gives it (self-check, f to h)", () => {
-    setBoxelSectorSource((s) => (s === "Wregoe" ? [39, 32, 18] : null));
+    setBoxelSectorSource((s) => (s === "Wregoe" ? [39, 32, 21] : null));
     const prefix = "Wregoe AA-A h";
     const frame = boxelFrameFor(prefix)!;
     const calm = Array.from({ length: 41 }, (_, i) => i).filter(

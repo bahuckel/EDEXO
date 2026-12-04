@@ -15,6 +15,8 @@ import type { Vec3 } from "../shared/boxelOrder.js";
 import { boxelFrame } from "../shared/stellarPlacement.js";
 import { H_YOUNG_GONE, hStarOdds, type WindowVerdict } from "../shared/stellarTypes.js";
 import { nebulaNumbersIn } from "./nebulaNumbers.js";
+import { developerNumbersIn } from "./developerPopulatedSystems.js";
+import { cubeTouchesBubble } from "../shared/bubble.js";
 import { loadSpatialCatalogue } from "./spatialCatalogue.js";
 
 const MAGIC = "EDEXOWRH";
@@ -87,12 +89,14 @@ export function predictedWolfRayets(root: string): PredictedWolfRayet[] | null {
       for (const b of parseHBoxels(readFileSync(file)).boxels) {
         const nebulae = nebulaNumbersIn(catalogue, `${b.sector} AA-A h`);
         const frame = boxelFrame(b.base);
-        if (!frame || frame.code !== "h") continue;
+        // The Bubble and Frontier's own systems are not predicted (owner 2026-12-04, shared/bubble.ts).
+        if (!frame || frame.code !== "h" || cubeTouchesBubble(frame.origin, frame.cubeLy)) continue;
+        const handPlaced = developerNumbersIn(frame.base);
         const half = frame.cubeLy / 2;
         const centre: Vec3 = [frame.origin[0] + half, frame.origin[1] + half, frame.origin[2] + half];
         for (let n = 0; n <= b.highest; n++) {
           if (b.known[n >> 3]! & (1 << (n & 7))) continue;
-          if (nebulae.has(n)) continue;
+          if (nebulae.has(n) || handPlaced.has(n)) continue;
           const address = frame.base | (BigInt(n) << frame.shift);
           const h = hStarOdds(address, b.verdict);
           const w = h.odds.find((o) => o.key === "W")?.share ?? 0;

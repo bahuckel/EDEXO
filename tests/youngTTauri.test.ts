@@ -6,7 +6,8 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { setBubbleRuleForTests } from "../src/shared/bubble.js";
 import { boxelStarSet } from "../src/server/boxelStars.js";
 import { setBoxelLookupSource, setBoxelSectorSource } from "../src/server/boxelPositions.js";
 import type { BoxelLookupRecord } from "../src/server/boxelLookup.js";
@@ -63,7 +64,14 @@ describe("the young T Tauri share", () => {
 
 describe("young b and c arrival stars", () => {
   for (const code of ["b", "c"] as const) {
-    it(`mass code ${code} near Sol: young ones likely with their share, the others as before`, () => {
+    it(`mass code ${code} in the Bubble: nothing predicted (owner 2026-12-04, shared/bubble.ts)`, () => {
+      for (const s of NEAR[code]) expect(predicted(s), s.name).toBeNull();
+    });
+
+    it(`mass code ${code} near Sol, the Bubble rule off (the T Tauri rule itself): young ones likely with their share, the others as before`, () => {
+      // No b or c system of the fixtures lies between the Bubble and 2,000 ly; the rule is the same code there.
+      setBubbleRuleForTests(false);
+      onTestFinished(() => setBubbleRuleForTests(true));
       let young = 0;
       let other = 0;
       for (const s of NEAR[code]) {
