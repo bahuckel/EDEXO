@@ -10,6 +10,7 @@ import { flushSurfaceMarks } from "./surfaceMarksFile.js";
 import { startEddnLedgerWatch } from "./eddnLedger.js";
 import { openUrlInBrowser, openLauncherShell } from "./openUrl.js";
 import { readJournalFull } from "./journalWatcher.js";
+import { englishJournalLine, gameEnglishNames } from "./journalEnglish.js";
 import { stopColonizeService } from "./colonize/colonizeService";
 import { getCachedSpeciesDatabase } from "./snapshot.js";
 import { flushFootScannedCatalog } from "./footScannedCatalog.js";
@@ -111,7 +112,8 @@ export function startBootRun(ctx: BootContext): { ready: Promise<void>; booted: 
       if (journalPath) {
         try {
           const tail: JournalLine[] = [];
-          await readJournalFull(journalPath, (l) => tail.push(l));
+          const english = gameEnglishNames(projectRoot);
+          await readJournalFull(journalPath, (l) => tail.push(englishJournalLine(l, english)));
           if (restoreOrganicSessionFromJournal(store, tail, projectRoot, getCachedSpeciesDatabase())) {
             pushFlush();
           }

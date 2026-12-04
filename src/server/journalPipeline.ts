@@ -33,6 +33,7 @@ import { backfillCommanderPosition } from "./commanderPositionBackfill.js";
 import { journalFolderIsReadable, makeReplayLineApplier } from "./journalReplayGuards.js";
 import { collectGarbageSoon } from "./collectGarbage.js";
 import { applyManualSold } from "./manualSold.js";
+import { englishJournalLine, gameEnglishNames } from "./journalEnglish.js";
 
 export type JournalPipelineDeps = {
   store: GameStateStore;
@@ -228,7 +229,10 @@ export function createJournalPipeline({
     /** Journal bytes the cached start replayed (the steps since the cache was saved). */
     let replayedBytes = 0;
     // One bad line must not end the merge (combined plan 1.2; journalReplayGuards.ts).
-    const replayApplier = makeReplayLineApplier((line) => {
+    // A game in another language: its plant and codex words in English first, by symbol (journalEnglish.ts, §4c).
+    const english = gameEnglishNames(projectRoot);
+    const replayApplier = makeReplayLineApplier((raw) => {
+      const line = englishJournalLine(raw, english);
       store.apply(line);
       unknownExobio.offer(line);
     });

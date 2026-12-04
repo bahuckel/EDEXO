@@ -24,6 +24,7 @@ import { emitLiveJournalLine } from "./journalTap.js";
 import { achievementNoticeText } from "./achievementNotices.js";
 import { journalLineFix } from "./liveFix.js";
 import { ingestExoOrganicJournalLine } from "./exoOrganicTracker.js";
+import { englishJournalLine, gameEnglishNames } from "./journalEnglish.js";
 import { getCachedPrices, getCachedSpeciesDatabase } from "./snapshot.js";
 
 type Offer = { offer(line: JournalLine): void };
@@ -61,7 +62,7 @@ export type LiveJournalLineDeps = {
 
 export function createLiveJournalLine(d: LiveJournalLineDeps): (line: JournalLine, at: JournalLineAt) => void {
   const { store, notices, noticesContext, neutronLive } = d;
-  return (line: JournalLine, at: JournalLineAt) => {
+  return (raw: JournalLine, at: JournalLineAt) => {
     /*
       Another commander's session (1.3.1): the lists leave other commanders' files out, but a file the game has just
       started names nobody until its Commander line, and the tail may be following it then. Nothing from it is
@@ -70,7 +71,10 @@ export function createLiveJournalLine(d: LiveJournalLineDeps): (line: JournalLin
     const cmdr = activeCommander();
     if (cmdr && isOtherCommandersJournal(at.path, cmdr.fid)) return;
     // Colonize and any other follower first (journalTap.ts): a failure below must not cost them the line.
-    emitLiveJournalLine(line, at);
+    emitLiveJournalLine(raw, at);
+    // A game in another language: its plant and codex words in English, by symbol (journalEnglish.ts, plan §4c). The
+    // uploads below still get the game's own line.
+    const line = englishJournalLine(raw, gameEnglishNames(d.projectRoot));
     try {
       // Before the store applies it: a body the store already has is a re-scan, not a find.
       notices.observe(line, noticesContext);
@@ -99,8 +103,8 @@ export function createLiveJournalLine(d: LiveJournalLineDeps): (line: JournalLin
       // Live lines only. The historical replay calls store.apply directly, which is what keeps a
       // first run from asking EDSM about every system the commander has ever visited.
       d.maybeAutoFetchOnArrival(line);
-      d.canonnUploader.offer(line);
-      d.eddnUploader.offer(line);
+      d.canonnUploader.offer(raw);
+      d.eddnUploader.offer(raw);
       const side = d.liveSideFiles();
       d.applyNavRoute(side.route);
       d.carrierFollow.tick();

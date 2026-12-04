@@ -140,8 +140,10 @@ export type SoldTally = { credits: number; items: number; sales: number; lastAt:
       cached wear learned across an AFMU repair read too little or a gain.
   47: a Repair listing "Wear" mends the drive too, and a station repair of the drive is a reading of full health that
       the next Loadout measures from (fsdWearRepair, owner 2026-12-04): cached wear missed both.
+  48: a journal from a game in another language is read with the game's English plant and codex words (journalEnglish.ts,
+      plan-1.4.5.md §4c): cached French, German, … runs never completed, priced or matched their species.
 */
-export const JOURNAL_MERGE_CACHE_FORMAT = 47;
+export const JOURNAL_MERGE_CACHE_FORMAT = 48;
 
 /** Serializable journal-derived slice of {@link GameStateStore} (not user prefs). */
 export type JournalMergeCachePayload = {

@@ -19,6 +19,7 @@ import {
   flushFootScannedCatalog,
 } from "./footScannedCatalog.js";
 import { clearGalaxyRegionNamesCache } from "./galaxyBodyScan.js";
+import { clearGameEnglishNames } from "./journalEnglish.js";
 import { resetGenusBodySplitCache } from "./genusBodySplit.js";
 import { clearGenusCooccurrenceCache } from "./genusCooccurrenceTable.js";
 import { clearGeologyCache } from "./geology.js";
@@ -99,6 +100,7 @@ export function reloadSpeciesDerivedCaches(): void {
   clearCodexMapCache();
   clearGeologyCache();
   clearGalaxyRegionNamesCache();
+  clearGameEnglishNames();
   clearSpeciesProvenanceCache();
   clearSpeciesRarityCache();
   // Last: the per-body predictions ranked with the old tables go too (the refresh path does not reload the tree).
