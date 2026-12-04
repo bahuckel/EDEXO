@@ -8,8 +8,9 @@
  * between two Loadouts a ship's FSD health is the last one less the supercharges since (`FSDJump.BoostUsed === 4`;
  * 1-3 are synthesis boosts, which do not wear it) times the wear per supercharge. That wear is learned per ship
  * (`ShipID`) from pairs of Loadouts with supercharges between them and no repair. A ship without MIN_BOOSTS of its own
- * takes what other ships with the same drive learned, else DEFAULT_WEAR (the owner's Asp, 1.17 % on three measured),
- * shown as an estimate.
+ * takes what other ships with the same drive learned, else the default for its kind of drive: DEFAULT_WEAR (the
+ * owner's Asp, 1.17 % on three measured) or DEFAULT_WEAR_SCO for an SCO drive, shown as an estimate. An AFMU repair of
+ * the drive reports its health and counts as a reading (fsdWearAfmu).
  *
  * The supercharge depends on the drive: the size 8 Mk II SCO (`…_overchargebooster_mkii`, the Caspian Explorer's)
  * reaches six times the range at a neutron star, every other drive four. Read from the Loadout's drive
@@ -18,9 +19,27 @@
  * Anaconda Mk II, 4.4.2.0) can carry it.
  */
 export const DEFAULT_WEAR = 0.0117;
+/**
+ * An SCO drive (`int_hyperdrive_overcharge_…`) wears less: 0.80 % a supercharge on the owner's Mandalay's size 5 class
+ * 5 SCO, 33 supercharges in 11 Loadout pairs with no repair between (0.65-0.93 % a pair; docs/perf/1.4.4/
+ * fsd_wear_measure.py, 2026-12-04, once the AFMU's repairs were read).
+ */
+export const DEFAULT_WEAR_SCO = 0.008;
+/**
+ * The Mk II SCO (the Caspian's) wears far less: the owner's drive read 0.980744 in a Loadout after 41 supercharges
+ * from a station repair (2026-12-04), 0.047 % a supercharge. One run: the ship's own Loadouts replace it once they
+ * measure it.
+ */
+export const DEFAULT_WEAR_MK2 = 0.00047;
 /** Health is written to six decimals, so a few supercharges between two Loadouts already measure the wear. */
 export const MIN_BOOSTS = 3;
 export const FSD_WARN = 0.8;
+
+/**
+ * The FSD's health as the game's module panel writes it: whole per cent, cut off, not rounded (owner 2026-12-04: 97.9 %
+ * read 97 % in the game, 98 % in EDEXO). The small nudge keeps 0.98 (97.99999… in floating point) at 98.
+ */
+export const fsdPercent = (health: number): number => Math.floor(health * 100 + 1e-9);
 export const NEUTRON_BOOST = 4;
 export const NEUTRON_BOOST_MK2 = 6;
 /** The Mk II SCO drive's module name, part of `int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii`. */
@@ -92,12 +111,36 @@ export function fsdWearLoadout(st: FsdWearState, line: Record<string, unknown>):
   s.repairedSince = false;
 }
 
+/**
+ * The AFMU mended the drive (`AfmuRepairs`, Module …hyperdrive…): it reports the health it left, a reading as good as
+ * a Loadout's, so the supercharges after it measure the wear from there (2026-12-04: without it, an AFMU repair between
+ * two Loadouts read as a drive that gained health or barely wore: 0.02 % a supercharge over 13).
+ */
+export function fsdWearAfmu(st: FsdWearState, line: Record<string, unknown>): void {
+  const s = currentShip(st);
+  if (!s || !/hyperdrive/i.test(String(line.Module ?? ""))) return;
+  const h = typeof line.Health === "number" ? Math.max(0, Math.min(1, line.Health)) : null;
+  if (h == null) {
+    s.repairedSince = true;
+    s.boostsSince = 0;
+    return;
+  }
+  s.health = h;
+  s.boostsSince = 0;
+  s.repairedSince = false;
+}
+
 export function fsdWearJump(st: FsdWearState, line: Record<string, unknown>): void {
   const s = currentShip(st);
   if (s && line.BoostUsed === 4) s.boostsSince++;
 }
 
-/** A repair of the FSD (or everything): health back to full until the next Loadout says what it is. */
+/**
+ * A repair of the FSD (or everything) at a station: the drive is full, a reading like the AFMU's, so the supercharges
+ * after it measure the wear (2026-12-04: it used to block learning until two more Loadouts, so the owner's Caspian,
+ * repaired before 41 supercharges and one Loadout, never measured its Mk II drive). The supercharges before it are
+ * forgotten, never counted against the full drive.
+ */
 export function fsdWearRepair(st: FsdWearState, line: Record<string, unknown>): void {
   const s = currentShip(st);
   if (!s) return;
@@ -105,10 +148,11 @@ export function fsdWearRepair(st: FsdWearState, line: Record<string, unknown>): 
     .flat()
     .filter((v) => typeof v === "string")
     .map((v) => (v as string).toLowerCase());
-  if (line.event === "RepairAll" || items.some((v) => v === "all" || v.includes("hyperdrive"))) {
-    s.repairedSince = true;
-    if (s.health != null) s.health = 1;
+  // "Wear" (Odyssey's module wear, owner's repair 2026-12-04: cockpit, Hull, cargo hatch, Wear) mends the drive too.
+  if (line.event === "RepairAll" || items.some((v) => v === "all" || v === "wear" || v.includes("hyperdrive"))) {
+    s.health = 1;
     s.boostsSince = 0;
+    s.repairedSince = false;
   }
 }
 
@@ -120,6 +164,8 @@ export interface FsdWearEstimate {
   wearFrom: "ship" | "drive" | "default";
   /** True while the wear is not this ship's own. */
   wearIsDefault: boolean;
+  /** The drive is the Mk II SCO and no ship with it has measured it: the figure is DEFAULT_WEAR_MK2 (one reading). */
+  wearMk2Default?: boolean;
   boostsSince: number;
   /**
    * A neutron supercharge multiplies the range by this ({@link superchargeFor}): 6 with the Mk II SCO drive, else
@@ -166,9 +212,15 @@ export function superchargeFor(ship: string | null | undefined, fsd: string | nu
   return superchargeForShip(ship);
 }
 
+/** The wear a drive takes before anything measured it: the Mk II SCO's, the Mk I SCO's, else any other drive's. */
+export const defaultWearFor = (fsd: string | null | undefined): number => {
+  const d = fsd?.toLowerCase() ?? "";
+  return d.includes(MK2_SCO_DRIVE) ? DEFAULT_WEAR_MK2 : d.includes("hyperdrive_overcharge") ? DEFAULT_WEAR_SCO : DEFAULT_WEAR;
+};
+
 export function fsdWearEstimate(st: FsdWearState): FsdWearEstimate {
   const s = currentShip(st);
-  let wear = DEFAULT_WEAR;
+  let wear = defaultWearFor(s?.fsd);
   let from: FsdWearEstimate["wearFrom"] = "default";
   if (s && s.boosts >= MIN_BOOSTS && s.lost > 0) {
     wear = s.lost / s.boosts;
@@ -191,6 +243,7 @@ export function fsdWearEstimate(st: FsdWearState): FsdWearEstimate {
     wearPerBoost: wear,
     wearFrom: from,
     wearIsDefault: from !== "ship",
+    ...(from === "default" && s?.fsd?.includes(MK2_SCO_DRIVE) ? { wearMk2Default: true } : {}),
     boostsSince: s?.boostsSince ?? 0,
     boostFactor: superchargeFor(s?.ship, s?.fsd) ?? NEUTRON_BOOST,
     shipKnown: superchargeFor(s?.ship, s?.fsd) != null,

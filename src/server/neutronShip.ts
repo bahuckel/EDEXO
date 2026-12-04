@@ -129,6 +129,7 @@ export function neutronShip(
     wearPerBoost: wear.wearPerBoost,
     wearIsDefault: wear.wearIsDefault,
     wearFrom: wear.wearFrom,
+    ...(wear.wearMk2Default ? { wearMk2Default: true } : {}),
     boostFactor: wear.boostFactor,
     shipKnown: wear.shipKnown,
     shipType: wear.ship,

@@ -7,6 +7,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { NextBoxelCard } from "../NextBoxelCard";
 import { CarrierTile } from "./CarrierTile";
 import { fmtCrExact, fmtCrShort, fmtLy } from "@shared/format";
+import { fsdPercent } from "@shared/fsdWear";
 import { liveProgressShort, liveProgressText } from "@shared/routeProgress";
 import { useEffect, useState, type ReactNode } from "react";
 import { Anchor, Fuel, TriangleAlert, Zap } from "lucide-react";
@@ -164,13 +165,13 @@ export function CompareTray({
         {snap.fsdHealth?.warn ? (
           <div
             className="d-scan-card d-scan-card--header-row header-route-mini header-fsd-warn tray-tile"
-            title={`The FSD is at ${snap.fsdHealth.estimate ? "about " : ""}${Math.round(snap.fsdHealth.health * 100)} % (the last Loadout, less ${snap.fsdHealth.boostsSince} supercharge${snap.fsdHealth.boostsSince === 1 ? "" : "s"} since): further jumps before a repair are not recommended. Carriers → Stations → Repair finds the nearest.${afmuNote(snap.jumponium)}`}
+            title={`The FSD is at ${snap.fsdHealth.estimate ? "about " : ""}${fsdPercent(snap.fsdHealth.health)} % (the last Loadout, less ${snap.fsdHealth.boostsSince} supercharge${snap.fsdHealth.boostsSince === 1 ? "" : "s"} since): further jumps before a repair are not recommended. Carriers → Stations → Repair finds the nearest.${afmuNote(snap.jumponium)}`}
           >
             <span className="tray-tile__label">FSD</span>
             <span className="tray-tile__value">
               <TriangleAlert className="tray-tile__ico" aria-hidden="true" />
               {snap.fsdHealth.estimate ? "~" : ""}
-              {Math.round(snap.fsdHealth.health * 100)} %
+              {fsdPercent(snap.fsdHealth.health)} %
             </span>
           </div>
         ) : null}

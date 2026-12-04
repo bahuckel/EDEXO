@@ -140,8 +140,17 @@ export function NeutronPlanSettings({
             ? " (this ship's, from its Loadouts)"
             : ship.wearFrom === "drive"
               ? " (from other ships with this drive, until this one has three supercharges between two Loadouts)"
-              : " (estimate, until this ship has three supercharges between two Loadouts)"}{" "}
+              : ship.wearMk2Default
+                ? " (the Mk II drive's, from one run: 98.07 % after 41 supercharges; this ship's own once a Loadout shows it)"
+                : " (estimate, until this ship has three supercharges between two Loadouts)"}{" "}
           · this ship supercharges ×{ship.boostFactor}
+          {ship.wearFrom !== "ship" ? (
+            <>
+              <br />
+              To measure it: make three or more neutron supercharges without a repair, then open Outfitting (or log out
+              and in) so the game writes the drive's health.
+            </>
+          ) : null}
         </p>
       ) : null}
       <MenuCheck

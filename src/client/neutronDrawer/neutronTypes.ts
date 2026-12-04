@@ -3,6 +3,7 @@
  * route and its hops, the route being flown, and the small checks and labels the drawer's parts share.
  */
 import type { StarPredictionMode } from "@shared/starPredictions";
+import { fsdPercent } from "@shared/fsdWear";
 import type { LiveRouteView } from "../galaxy3d/LiveRouteBanner";
 import type { LiveStop } from "../galaxy3d/NeutronHopTable";
 
@@ -29,6 +30,8 @@ export interface Ship {
   wearIsDefault: boolean;
   /** This ship's own supercharges, other ships with the same drive, or the default (shared/fsdWear.ts). */
   wearFrom: "ship" | "drive" | "default";
+  /** The Mk II SCO drive with no wear of its own measured yet: the Mk I SCO's figure stands in (shared/fsdWear.ts). */
+  wearMk2Default?: boolean;
   /** A supercharge multiplies the range by this: the drive's (6 for the Mk II SCO drive, else 4). */
   boostFactor: number;
   /** The ship type is one the app knows; when not, the commander's own ×4 / ×6 is kept. */
@@ -134,7 +137,8 @@ export interface LiveDTO {
   notNeutron?: string[];
 }
 
-export const pct = (v: number | null) => (v == null ? "?" : `${Math.round(v * 100)} %`);
+/** The FSD's health, cut off to whole per cent as the game shows it (shared/fsdWear.ts fsdPercent). */
+export const pct = (v: number | null) => (v == null ? "?" : `${fsdPercent(v)} %`);
 
 /** The verdict hooks a hop table passes to its predicted stops ("Real neutron: ✓ ✗"). */
 export interface NeutronVerdict {

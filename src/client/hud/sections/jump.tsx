@@ -5,6 +5,7 @@ import { api, esc } from "../core";
 import { pref } from "../theme";
 import { FuelPump, Head, type HudSection } from "../parts";
 import { liveProgressShort } from "@shared/routeProgress";
+import { fsdPercent } from "@shared/fsdWear";
 
 /* ============================================================== Next jump ==================== */
 /*
@@ -434,7 +435,7 @@ function FsdHealth({ d }: { d: HudSnapshot }) {
   if (!f || (!f.warn && !d.neutronLive)) return <div className="jump__fsd" data-f="fsd" hidden />;
   return (
     <div className={"jump__fsd" + (f.warn ? " jump__fsd--warn" : "")} data-f="fsd">
-      <span className="jump__neutron-k">FSD</span> {(f.estimate ? "~" : "") + Math.round(f.health * 100) + " %"}
+      <span className="jump__neutron-k">FSD</span> {(f.estimate ? "~" : "") + fsdPercent(f.health) + " %"}
       {f.warn ? " · repair before more supercharges" + afmuHint(d) : ""}
     </div>
   );

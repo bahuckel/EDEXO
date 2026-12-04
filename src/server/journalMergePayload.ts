@@ -136,8 +136,12 @@ export type SoldTally = { credits: number; items: number; sales: number; lastAt:
       unmapped.
   45: `aboard` (ship, SRV, on foot, another's): a death keeps the cartographic data unless the ship went (owner
       2026-11-11).
+  46: `fsdWear` reads the AFMU's repairs of the drive as health readings (shared/fsdWear.ts fsdWearAfmu, 2026-12-04):
+      cached wear learned across an AFMU repair read too little or a gain.
+  47: a Repair listing "Wear" mends the drive too, and a station repair of the drive is a reading of full health that
+      the next Loadout measures from (fsdWearRepair, owner 2026-12-04): cached wear missed both.
 */
-export const JOURNAL_MERGE_CACHE_FORMAT = 45;
+export const JOURNAL_MERGE_CACHE_FORMAT = 47;
 
 /** Serializable journal-derived slice of {@link GameStateStore} (not user prefs). */
 export type JournalMergeCachePayload = {

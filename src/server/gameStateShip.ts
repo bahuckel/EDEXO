@@ -6,7 +6,7 @@
 import type { AppSnapshot, JournalLine } from "../shared/types.js";
 import type { NavRouteWaypointDTO } from "./navRouteFuel.js";
 import { fsdFuelCargo, fsdFuelEngineerCraft, fsdFuelJump } from "../shared/fsdFuel.js";
-import { fsdWearJump, fsdWearRepair } from "../shared/fsdWear.js";
+import { fsdWearAfmu, fsdWearJump, fsdWearRepair } from "../shared/fsdWear.js";
 import { ownAssetsLine } from "../shared/ownAssets.js";
 import { JUMPONIUM_EVENTS, jumponiumLine } from "../shared/jumponium.js";
 import { shipDamageAfmu, shipDamageForget, shipDamageHull, shipDamageRepair } from "../shared/shipDamage.js";
@@ -62,7 +62,10 @@ export function noteShipLine(s: GameStateStore, event: string | undefined, line:
   }
   // The Ship HUD (shared/shipDamage.ts): the hull live, the AFMU's mends; another ship or a rebuy until its Loadout.
   if (event === "HullDamage") shipDamageHull(s.shipDamage, raw);
-  if (event === "AfmuRepairs") shipDamageAfmu(s.shipDamage, raw);
+  if (event === "AfmuRepairs") {
+    shipDamageAfmu(s.shipDamage, raw);
+    fsdWearAfmu(s.fsdWear, raw);
+  }
   if (event === "ShipyardSwap" || event === "ShipyardNew" || event === "Died") shipDamageForget(s.shipDamage);
   // Supercharged at a neutron star or white dwarf: the next jump only (the fuel pump costs it as such).
   if (event === "JetConeBoost") {

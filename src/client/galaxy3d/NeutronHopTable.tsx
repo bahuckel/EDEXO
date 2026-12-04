@@ -8,6 +8,7 @@
 import type { ReactNode } from "react";
 import { Check, FlaskConical, Fuel, X, Zap } from "lucide-react";
 import { fmtLy } from "@shared/format";
+import { fsdPercent } from "@shared/fsdWear";
 import { CopySystemButton } from "../CopySystemButton";
 import type { NeutronMark } from "./neutronMarks";
 
@@ -182,7 +183,7 @@ export function NeutronHopTable<H extends LiveStop>({
               {fuel ? <td>{h.jumpsLeft ?? ""}</td> : null}
               {fsd ? (
                 <td className={h.fsdHealth != null && h.fsdHealth < fsdWarn ? "is-warn" : undefined}>
-                  {h.fsdHealth != null ? `${Math.round(h.fsdHealth * 100)} %` : ""}
+                  {h.fsdHealth != null ? `${fsdPercent(h.fsdHealth)} %` : ""}
                 </td>
               ) : null}
             </tr>

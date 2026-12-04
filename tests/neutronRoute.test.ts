@@ -8,6 +8,9 @@ import { optimiseOrder, planLeg, planNeutronRoute, rangeAt, replayOnLaw } from "
 import type { NeutronStar } from "../src/server/neutronIndex.js";
 import {
   DEFAULT_WEAR,
+  DEFAULT_WEAR_MK2,
+  DEFAULT_WEAR_SCO,
+  fsdWearAfmu,
   fsdWearEstimate,
   fsdWearJump,
   fsdWearLoadout,
@@ -448,6 +451,69 @@ describe("FSD wear from the journal", () => {
     fsdWearRepair(st, { event: "Repair", Items: ["hpt_pulselaser_fixed_small"] });
     fsdWearLoadout(st, loadout(1));
     expect(st.ships["7"]!.boosts).toBe(0);
+  });
+
+  it("reads an AFMU repair of the drive as a health reading, and learns from there (2026-12-04)", () => {
+    const st = newFsdWear();
+    const sco = "int_hyperdrive_overcharge_size5_class5";
+    fsdWearLoadout(st, loadout(0.97, 12, sco, "mandalay"));
+    boost(st, 3);
+    // Mended mid-way: the old reading and the three supercharges before say nothing about the wear any more.
+    fsdWearAfmu(st, { event: "AfmuRepairs", Module: "$int_hyperdrive_overcharge_size5_class5_name;", Health: 1, FullyRepaired: true });
+    expect(fsdWearEstimate(st).health).toBe(1);
+    boost(st, 4);
+    fsdWearLoadout(st, loadout(0.968, 12, sco, "mandalay"));
+    const e = fsdWearEstimate(st);
+    expect(e.wearFrom).toBe("ship");
+    expect(e.wearPerBoost).toBeCloseTo(0.008, 6);
+    // Another module mended: nothing changes.
+    fsdWearAfmu(st, { event: "AfmuRepairs", Module: "$int_powerdistributor_size5_class5_name;", Health: 1 });
+    expect(fsdWearEstimate(st).health).toBeCloseTo(0.968, 6);
+  });
+
+  it("starts an SCO drive from the SCO's wear and the Mk II from its own, and says the Mk II's is one reading", () => {
+    const st = newFsdWear();
+    fsdWearLoadout(st, loadout(1, 12, "int_hyperdrive_overcharge_size5_class5", "mandalay"));
+    expect(fsdWearEstimate(st)).toMatchObject({ wearPerBoost: DEFAULT_WEAR_SCO, wearFrom: "default" });
+    expect(fsdWearEstimate(st).wearMk2Default).toBeUndefined();
+    fsdWearLoadout(st, loadout(1, 17, "int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii", "explorer_nx"));
+    expect(fsdWearEstimate(st)).toMatchObject({ wearPerBoost: DEFAULT_WEAR_MK2, wearMk2Default: true, boostFactor: 6 });
+    // His case (2026-12-04): 41 supercharges from full read 0.980744, not the 67 % the Mk I SCO figure gave.
+    boost(st, 41);
+    expect(fsdWearEstimate(st).health).toBeCloseTo(0.9807, 3);
+    fsdWearRepair(st, { event: "RepairAll" });
+    fsdWearLoadout(st, loadout(1, 17, "int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii", "explorer_nx"));
+    boost(st, 3);
+    fsdWearLoadout(st, loadout(0.985, 17, "int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii", "explorer_nx"));
+    expect(fsdWearEstimate(st)).toMatchObject({ wearFrom: "ship" });
+    expect(fsdWearEstimate(st).wearMk2Default).toBeUndefined();
+    expect(fsdWearEstimate(st).wearPerBoost).toBeCloseTo(0.005, 6);
+  });
+
+  it("counts a repair of module wear as a repair of the drive", () => {
+    const st = newFsdWear();
+    fsdWearLoadout(st, loadout(0.9, 12, "int_hyperdrive_overcharge_size5_class5", "mandalay"));
+    boost(st, 5);
+    fsdWearRepair(st, { event: "Repair", Items: ["$explorer_nx_cockpit_name;", "Hull", "$modularcargobaydoor_name;", "Wear"] });
+    expect(fsdWearEstimate(st)).toMatchObject({ health: 1, boostsSince: 0 });
+    // The hull alone leaves the drive as it was.
+    boost(st, 2);
+    fsdWearRepair(st, { event: "Repair", Items: ["Hull"] });
+    expect(fsdWearEstimate(st).boostsSince).toBe(2);
+  });
+
+  it("measures the wear from a station repair to the next Loadout (his Caspian, 2026-12-04)", () => {
+    const st = newFsdWear();
+    const mk2 = "int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii";
+    fsdWearLoadout(st, loadout(1, 17, mk2, "explorer_nx"));
+    boost(st, 1);
+    fsdWearRepair(st, { event: "Repair", Items: ["$explorer_nx_cockpit_name;", "Hull", "$modularcargobaydoor_name;", "Wear"] });
+    boost(st, 41);
+    fsdWearLoadout(st, loadout(0.980744, 17, mk2, "explorer_nx"));
+    const e = fsdWearEstimate(st);
+    expect(e.wearFrom).toBe("ship");
+    expect(e.wearPerBoost).toBeCloseTo(0.019256 / 41, 8);
+    expect(e.wearMk2Default).toBeUndefined();
   });
 
   it("reads back what it wrote, and nothing from the old single-ship shape", () => {
