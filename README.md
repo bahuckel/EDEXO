@@ -367,9 +367,13 @@ route (on your PC only, nothing kept or sent).
 - **EDDN watch** (in Notify me, off by default): EDEXO listens to the EDDN relay, where other commanders' tools
   upload what they scan, and tells you of finds that meet your rules — a green gas giant, a Helium gas giant, a
   Wolf-Rayet star, a codex entry you name, your own body rules, a boxel whose gas giants read 31 % helium or more — anywhere or within a distance of you, at most so
-  many an hour per rule. Its own tab lists everything heard since the app started, searchable ("Helium gas giant,
-  Brain Tree"), and while that tab is open a new match pops up on the main screen. Only on the PC: a phone or
-  tablet window shows none of it.
+  many an hour per rule. Its own tab keeps only what your rules ask for — exobiology above an amount (confirmed
+  species, five times while the first footfall is still free), planet and star types, green and Helium gas giants,
+  codex entries nobody had reported in their region, anything the 47 fields cover — and updates each kept body as
+  more news of it comes; drop rules keep things out, and a rule can ring the bell. The tab also lists every codex
+  entry heard (the first in its region marked), a scoreboard of points per uploading app, and everything heard since
+  the app started, searchable ("Helium gas giant, Brain Tree"), with a pop-up on the main screen for a new match while
+  that tab is open. Only on the PC: a phone or tablet window shows none of it.
 - **Star predictions**: where the arrival-star predictions are used outside the Boxels screen — **All stars** (the
   galaxy map shows the predicted main star of any system nobody has recorded: hover, the selected system, the
   Finder's main-star filter), **Neutron stars only** (default: the route plotter's predicted neutron stars) or
@@ -477,7 +481,9 @@ carries anything about you:
 
 The **EDDN watch**, once you switch it on, keeps one connection open to the EDDN relay (eddn.edcd.io) and only
 reads other commanders' public uploads: it sends nothing about you, and the relay sees your IP address, like any
-website. Switching it off closes the connection.
+website. Switching it off closes the connection. What its rules keep, the codex entries it heard and the scoreboard
+(per app and day, with the uploader IDs the relay passes on, to count commanders) are kept on your PC in
+`edexo-eddn-collector.json`, and never sent anywhere.
 
 The browser fetches its filter lists from their publishers once you open it (weekly, YouTube's daily).
 Every request is listed in the [privacy policy](public/legal/privacy.html), which ships with the app.
