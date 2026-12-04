@@ -88,8 +88,10 @@ export function ExpeditionBoxelCard({
           <>
             <dt>Expected</dt>
             <dd>
-              ≈{b.matches < 10 ? b.matches.toFixed(2) : Math.round(b.matches)} {targetLabel ?? "matches"} in its unflown systems (from the
-              systems Spansh holds whole like it)
+              ≈{b.matches < 10 ? b.matches.toFixed(2) : Math.round(b.matches)} {targetLabel ?? "matches"} in its unflown systems
+              {b.countFrom === "predictor"
+                ? " (the star predictor's own count of its unlogged numbers, by their dice and the boxel's known stars)"
+                : " (from the systems Spansh holds whole like it)"}
             </dd>
           </>
         ) : null}
@@ -156,7 +158,13 @@ export function ExpeditionBoxelCard({
         </p>
       ) : null}
       {c ? (
-        <CandidateNames c={c} named={!!b.name} />
+        <CandidateNames
+          c={c}
+          named={!!b.name}
+          targetLabel={targetLabel}
+          huntCount={b.matches ?? null}
+          huntFromPredictor={b.countFrom === "predictor"}
+        />
       ) : (
         <p className="dim">Listing its systems…</p>
       )}
@@ -172,6 +180,7 @@ function NameList({
   testId,
   stars,
   prefixLen,
+  likelyOnly = false,
 }: {
   title: string;
   names: readonly string[];
@@ -179,36 +188,55 @@ function NameList({
   testId: string;
   stars?: ExpeditionCandidatesDTO["stars"];
   prefixLen: number;
+  /** Only the names likely to be the hunted star ({@link LIKELY_SHARE} or more). */
+  likelyOnly?: boolean;
 }) {
   const [all, setAll] = useState(false);
-  const shown = all ? names : names.slice(0, CANDIDATES_SHOWN);
+  const pool = likelyOnly ? names.filter((n) => (stars?.[n.slice(prefixLen)]?.share ?? 0) >= LIKELY_SHARE) : names;
+  const shown = all ? pool : pool.slice(0, CANDIDATES_SHOWN);
+  if (likelyOnly && pool.length === 0)
+    return (
+      <>
+        <p className="g3d-menu__sub">{title}</p>
+        <p className="dim tiny">None of these is likely to be it.</p>
+      </>
+    );
   return (
     <>
       <p className="g3d-menu__sub">{title}</p>
       <ul className={`g3d-exp-names ${EXP_LIST} tw:[&_li]:text-xs tw:[&_li]:flex tw:[&_li]:items-center tw:[&_li]:gap-[6px]`} data-testid={testId}>
         {shown.map((n) => {
           const st = stars?.[n.slice(prefixLen)];
+          // The hunted star stands out (owner 2026-12-04: "a wall of TTS and I can't see any wolf-rayets").
+          const hit = (st?.share ?? 0) >= HIT_SHARE;
           return (
-            <li key={n}>
+            // Inline weight: a panel rule sets the list's weight over a utility class.
+            <li key={n} className={hit ? "tw:text-[var(--accent-bright)]" : undefined} style={hit ? { fontWeight: 700 } : undefined} data-hit={hit || undefined}>
+              {hit ? "★ " : ""}
               {n} <CopySystemButton system={n} />
               {st ? (
-                <span className="dim" title={st.title}>
+                <span className={hit ? undefined : "dim"} title={st.title}>
                   {st.short}
-                  {st.share != null ? ` · ${Math.round(st.share * 100)} %` : ""}
+                  {st.share != null && st.share >= 0.01 ? ` · ${Math.round(st.share * 100)} %` : ""}
                 </span>
               ) : null}
             </li>
           );
         })}
       </ul>
-      {names.length > CANDIDATES_SHOWN ? (
+      {pool.length > CANDIDATES_SHOWN ? (
         <button type="button" className="btn-top-toggle" onClick={() => setAll((v) => !v)}>
-          {all ? "Fewer" : names.length < count ? `The first ${names.length} of ${count.toLocaleString("en-US")}` : `All ${names.length}`}
+          {all ? "Fewer" : !likelyOnly && names.length < count ? `The first ${names.length} of ${count.toLocaleString("en-US")}` : `All ${pool.length}`}
         </button>
       ) : null}
     </>
   );
 }
+
+/** A name this likely to be the hunted star is marked (bold, accent, ★). */
+const HIT_SHARE = 0.25;
+/** "Only the likely ones" keeps names this likely or more. */
+const LIKELY_SHARE = 0.1;
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
@@ -216,8 +244,24 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en
  * The names nobody has logged, in two parts (owner 2026-12-04: no fixed 200; "ONLY undiscovered systems"): below the
  * highest known number they exist; past it they may not, so they show only when asked for.
  */
-function CandidateNames({ c, named }: { c: ExpeditionCandidatesDTO; named: boolean }) {
+function CandidateNames({
+  c,
+  named,
+  targetLabel,
+  huntCount,
+  huntFromPredictor = false,
+}: {
+  c: ExpeditionCandidatesDTO;
+  named: boolean;
+  /** The hunted star in words ("systems with a Wolf-Rayet star (any)"). */
+  targetLabel: string | null;
+  /** The hunt's own count for the boxel. */
+  huntCount: number | null;
+  /** That count is the star predictor's (not the tables' average of boxels like it). */
+  huntFromPredictor?: boolean;
+}) {
   const [sureOnly, setSureOnly] = useState(true);
+  const [likelyOnly, setLikelyOnly] = useState(false);
   if (!named) return <p className="dim">The sector has no known name, so its systems cannot be named.</p>;
   const sureCount = c.candidatesCount ?? c.candidates.length;
   const maybe = c.maybe ?? [];
@@ -227,8 +271,24 @@ function CandidateNames({ c, named }: { c: ExpeditionCandidatesDTO; named: boole
   // The names are "<prefix><number>": the stars are keyed by the number.
   const prefixLen = (c.candidates[0] ?? c.maybe?.[0] ?? "").replace(/\d+$/, "").length;
   const ranked = Object.values(c.stars ?? {}).some((st) => st.share != null);
+  const likely = Object.values(c.stars ?? {}).filter((st) => (st.share ?? 0) >= LIKELY_SHARE).length;
+  const p = c.predicted;
+  const fmt = (n: number) => (n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString("en-US"));
   return (
     <>
+      {p ? (
+        <p className="tiny" data-testid="g3d-expedition-predicted">
+          {p.sure + p.maybe < 0.5
+            ? `The star predictor expects ≈${fmt(p.sure + p.maybe)} ${targetLabel ?? "of the hunted star"} among these names: the known stars put this boxel's systems on another path.${
+                huntCount != null && huntCount >= 1 && !huntFromPredictor
+                  ? ` The ≈${fmt(huntCount)} above is the average of boxels like it, not this one's stars.`
+                  : ""
+              }`
+            : `The star predictor expects ≈${fmt(p.sure)} ${targetLabel ?? "of the hunted star"} among the names below the highest known number${
+                p.maybe >= 0.05 ? `, ≈${fmt(p.maybe)} more past it` : ""
+              }; ★ marks the likeliest.`}
+        </p>
+      ) : null}
       <p className="dim tiny">
         {top == null
           ? "No system of this boxel is known yet."
@@ -238,6 +298,12 @@ function CandidateNames({ c, named }: { c: ExpeditionCandidatesDTO; named: boole
         {checked ? "" : " · not checked against Spansh yet: some below may be known"}
         {ranked ? " · likeliest for the hunt first, by their predicted star" : ""}
       </p>
+      {ranked && likely ? (
+        <label className="tw:flex tw:items-center tw:gap-[6px] tw:text-xs tw:m-[6px_0]">
+          <input type="checkbox" checked={likelyOnly} onChange={(e) => setLikelyOnly(e.target.checked)} data-testid="g3d-expedition-likely-only" />
+          Only the names likely to be it ({likely.toLocaleString("en-US")}, {Math.round(LIKELY_SHARE * 100)} % or more)
+        </label>
+      ) : null}
       {sureCount ? (
         <NameList
           title={`Nobody has logged ${sureCount === 1 ? "this one" : `these ${sureCount.toLocaleString("en-US")}`}; below the highest known number, so they exist:`}
@@ -246,6 +312,7 @@ function CandidateNames({ c, named }: { c: ExpeditionCandidatesDTO; named: boole
           testId="g3d-expedition-names"
           stars={c.stars}
           prefixLen={prefixLen}
+          likelyOnly={likelyOnly}
         />
       ) : (
         <p className="dim">{top == null ? "" : "Every number up to the highest known one is logged."}</p>
@@ -264,6 +331,7 @@ function CandidateNames({ c, named }: { c: ExpeditionCandidatesDTO; named: boole
           testId="g3d-expedition-maybe"
           stars={c.stars}
           prefixLen={prefixLen}
+          likelyOnly={likelyOnly}
         />
       ) : null}
     </>

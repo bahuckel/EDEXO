@@ -99,19 +99,47 @@ describe("the hunt scored with a look-up", () => {
     return { root, index: null, prices: loadPriceList(root), species: getCachedSpeciesDatabase().species, regionMap: loadRegionMap(root), catalogue: null };
   }
   const WR = { kind: "star" as const, star: "Wolf-Rayet" };
+  // Black holes in g boxels: the h star predictor does not count g boxels, the region tables rank them (§4a3).
+  const BH = { kind: "star" as const, star: "Black Hole" };
+  const G = ["g" as const];
 
-  it("ranks a boxel lower by what is found there and keeps it in the list", async () => {
+  it("ranks a boxel lower by what is found there and keeps it in the list (the tables)", async () => {
     const records = new Map<string, BoxelLookupRecord>();
     setGalaxyHuntLookupService(fakeService(records));
-    const before = await expeditionField({ from: { x: 0, y: 0, z: 0 }, radiusLy: 0, jumpRangeLy: 70, target: WR, galaxy: true, limit: 500 }, deps());
+    const before = await expeditionField({ from: { x: 0, y: 0, z: 0 }, radiusLy: 0, jumpRangeLy: 70, target: BH, galaxy: true, codes: G, limit: 500 }, deps());
     const top = before.boxels[0]!;
-    // Spansh knows 10 of its systems, two with a Wolf-Rayet main star: fewer left, and two found already.
-    const known = [...Array.from({ length: 8 }, () => sys("K")), sys("Wolf-Rayet O"), sys("Wolf-Rayet N")];
+    expect(top.countFrom).toBeUndefined();
+    // Spansh knows 10 of its systems, two with a black hole main star: fewer left, and two found already.
+    const known = [...Array.from({ length: 8 }, () => sys("K")), sys("Black Hole"), sys("Black Hole")];
     records.set(systemPrefixOf(top.name!), record(systemPrefixOf(top.name!), known));
-    const after = await expeditionField({ from: { x: 0, y: 0, z: 0 }, radiusLy: 0, jumpRangeLy: 71, target: WR, galaxy: true, limit: 500 }, deps());
+    const after = await expeditionField({ from: { x: 0, y: 0, z: 0 }, radiusLy: 0, jumpRangeLy: 71, target: BH, galaxy: true, codes: G, limit: 500 }, deps());
     const again = after.boxels.find((b) => b.key === top.key)!;
     expect(again.spansh).toEqual({ known: 10, found: 2, fetchedAt: "2026-11-24T00:00:00.000Z" });
     expect(again.matches!).toBeLessThan(top.matches! - 2);
     expect(after.boxels.findIndex((b) => b.key === top.key)).toBeGreaterThan(0);
+  });
+
+  it("counts a Wolf-Rayet hunt by the star predictor, without the numbers a look-up knows", async () => {
+    const records = new Map<string, BoxelLookupRecord>();
+    setGalaxyHuntLookupService(fakeService(records));
+    const before = await expeditionField({ from: { x: 0, y: 0, z: 0 }, radiusLy: 0, jumpRangeLy: 70, target: WR, galaxy: true, limit: 500 }, deps());
+    // The first boxel the predictor counts (tables rank the rest; near Sol those come first).
+    const top = before.boxels.find((b) => b.countFrom === "predictor")!;
+    expect(top).toBeDefined();
+    const known = [...Array.from({ length: 8 }, () => sys("K")), sys("Wolf-Rayet O"), sys("Wolf-Rayet N")];
+    records.set(systemPrefixOf(top.name!), record(systemPrefixOf(top.name!), known));
+    const after = await expeditionField(
+      { from: { x: 0, y: 0, z: 0 }, radiusLy: 0, jumpRangeLy: 71, target: WR, galaxy: true, limit: 500 },
+      deps(),
+    );
+    // The look-up's numbers leave the count and its main stars may change the boxel's window verdict: never higher.
+    // (Numbers the Wolf-Rayet table already knew were out before; a verdict that does not change leaves it as it was.)
+    const idx = after.boxels.findIndex((b) => b.key === top.key);
+    if (idx >= 0) {
+      const again = after.boxels[idx]!;
+      expect(again.countFrom).toBe("predictor");
+      expect(again.spansh).toEqual({ known: 10, found: 2, fetchedAt: "2026-11-24T00:00:00.000Z" });
+      expect(again.matches!).toBeLessThanOrEqual(top.matches!);
+    }
   });
 });

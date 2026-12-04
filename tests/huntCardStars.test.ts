@@ -60,3 +60,15 @@ describe("the names, likeliest for the hunt first", () => {
     expect([p.sureCount, p.maybeCount]).toEqual([7, 4]);
   });
 });
+
+describe("the galaxy-wide Wolf-Rayet list", () => {
+  it("leaves the nebulae out (owner 2026-12-04: Dryi Aoc AA-A h60 was still listed)", async () => {
+    const { predictedWolfRayets, clearWolfRayets } = await import("../src/server/wolfRayetList.js");
+    clearWolfRayets();
+    const list = predictedWolfRayets(root);
+    expect(list).not.toBeNull();
+    const names = new Set(list!.map((s) => s.name));
+    for (const n of ["Dryi Aoc AA-A h60", "Eor Aoc AA-A h70", "Eor Auscs AA-A h18"]) expect(names.has(n)).toBe(false);
+    expect(names.has("Dryoea Flyao AA-A h0")).toBe(true);
+  });
+});

@@ -14,6 +14,8 @@ import path from "node:path";
 import type { Vec3 } from "../shared/boxelOrder.js";
 import { boxelFrame } from "../shared/stellarPlacement.js";
 import { H_YOUNG_GONE, hStarOdds, type WindowVerdict } from "../shared/stellarTypes.js";
+import { nebulaNumbersIn } from "./nebulaNumbers.js";
+import { loadSpatialCatalogue } from "./spatialCatalogue.js";
 
 const MAGIC = "EDEXOWRH";
 const VERDICTS: readonly WindowVerdict[] = [null, "alive", "dead", "mixedDead", "mixedAlive", "small", "none"];
@@ -80,13 +82,17 @@ export function predictedWolfRayets(root: string): PredictedWolfRayet[] | null {
     const file = path.join(root, "data", "boxel", "h-boxels.bin");
     if (existsSync(file)) {
       list = [];
+      // Nebulae take a system number (owner 2026-12-04: Dryi Aoc AA-A h60 was listed, it is a nebula): left out.
+      const catalogue = loadSpatialCatalogue(root);
       for (const b of parseHBoxels(readFileSync(file)).boxels) {
+        const nebulae = nebulaNumbersIn(catalogue, `${b.sector} AA-A h`);
         const frame = boxelFrame(b.base);
         if (!frame || frame.code !== "h") continue;
         const half = frame.cubeLy / 2;
         const centre: Vec3 = [frame.origin[0] + half, frame.origin[1] + half, frame.origin[2] + half];
         for (let n = 0; n <= b.highest; n++) {
           if (b.known[n >> 3]! & (1 << (n & 7))) continue;
+          if (nebulae.has(n)) continue;
           const address = frame.base | (BigInt(n) << frame.shift);
           const h = hStarOdds(address, b.verdict);
           const w = h.odds.find((o) => o.key === "W")?.share ?? 0;

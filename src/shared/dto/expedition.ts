@@ -45,6 +45,11 @@ export interface ExpeditionBoxelDTO {
    * them already hold the target (absent when a look-up cannot tell). `matches` is after both.
    */
   spansh?: { known: number; found?: number; fetchedAt: string };
+  /**
+   * Where a Stars hunt's `matches` came from: "predictor" = the star predictor's own count of the boxel's unlogged
+   * numbers (h boxels it covers, plan-1.4.5.md §4a3); absent = the region tables (the average of boxels like it).
+   */
+  countFrom?: "predictor";
   /** On a route (plan 5.2): the detour of going by it, its distance from the line, and how far along (0-1). */
   detourLy?: number;
   offLy?: number;
@@ -137,6 +142,12 @@ export interface ExpeditionCandidatesDTO {
   stars?: Record<string, CandidateStarDTO>;
   /** How many of the boxel's numbers are nebulae (left out of both parts). */
   nebulae?: number;
+  /**
+   * With a Stars target: how many of it the star predictor expects among the unlogged names, below the highest known
+   * number (`sure`) and past it (`maybe`), the sum of each name's share. The boxel's hunt count is the average of boxels
+   * like it; this is its own systems' stars.
+   */
+  predicted?: { sure: number; maybe: number };
   /** Systems in the boxel the journals, the galaxy index or a Spansh / EDSM look-up already know. */
   knownSystems: number;
   /** Where the boxel's Spansh look-up stands (named boxels only); its known systems are left out of `candidates`. */

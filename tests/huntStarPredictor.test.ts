@@ -1,0 +1,56 @@
+/**
+ * A Stars hunt counted by the star predictor where it covers the boxel (owner 2026-12-04, "Predictor first";
+ * plan-1.4.5.md §4a3). The tables ranked Whambeia AA-A h first for Wolf-Rayets ("≈77") while the predictor reads its
+ * known stars as young (≈0); Dryoea Flyao AA-A h, with 58 names of 50 %+ in the Wolf-Rayet list, was outside the top
+ * 500. Now an h boxel's count is the sum of its unlogged numbers' own shares.
+ */
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { clearHuntStarPredictor, hPredictedCount, hPredictorCovers } from "../src/server/huntStarPredictor.js";
+import { predictedWolfRayets } from "../src/server/wolfRayetList.js";
+
+const root = path.resolve(__dirname, "..");
+
+describe("which targets the h odds can count", () => {
+  it.each([
+    [["W"], true],
+    [["H"], true],
+    [["N", "H"], false],
+    [["TTS", "AeBe"], true],
+    [["O"], true],
+    [["SG"], false],
+    [["W", "SG"], false],
+    [[], false],
+  ])("%j -> %s", (keys, yes) => {
+    expect(hPredictorCovers(keys)).toBe(yes);
+  });
+});
+
+describe("an h boxel's Wolf-Rayet count", () => {
+  it("is the Wolf-Rayet list's sum where the list reaches (Dryoea Flyao AA-A h)", () => {
+    clearHuntStarPredictor();
+    const list = (predictedWolfRayets(root) ?? []).filter((s) => s.name.startsWith("Dryoea Flyao AA-A h"));
+    const listSum = list.reduce((a, s) => a + s.share, 0);
+    const r = hPredictedCount(root, "Dryoea Flyao AA-A h", ["W"], 255)!;
+    // The list keeps shares of 10 % and more; the count adds the smaller ones too.
+    expect(r.count).toBeGreaterThanOrEqual(listSum - 0.01);
+    expect(r.count).toBeLessThan(listSum + 5);
+  });
+
+  it("is about none where the known stars say young (Whambeia AA-A h)", () => {
+    expect(hPredictedCount(root, "Whambeia AA-A h", ["W"], 255)!.count).toBeLessThan(0.5);
+  });
+
+  it("leaves known numbers and nebulae out, and counts the numbers it ran over (the hunt's jumps)", () => {
+    const all = hPredictedCount(root, "Dryoea Flyao AA-A h", ["W"], 255)!;
+    const less = hPredictedCount(root, "Dryoea Flyao AA-A h", ["W"], 255, { known: new Set([0]), nebulae: new Set([1]) })!;
+    expect(all.count - less.count).toBeGreaterThan(1);
+    expect(all.numbers - less.numbers).toBe(2);
+    expect(all.numbers).toBeGreaterThan(0);
+  });
+
+  it("covers only h boxels", () => {
+    expect(hPredictedCount(root, "Dryoea Flyao AA-A g", ["W"], 255)).toBeNull();
+    expect(hPredictedCount(root, "Dryoea Flyao AA-A h", ["SG"], 255)).toBeNull();
+  });
+});

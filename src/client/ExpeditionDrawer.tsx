@@ -156,7 +156,9 @@ export function expeditionSize(b: ExpeditionBoxelDTO): number {
 function boxelLine(b: ExpeditionBoxelDTO, species: boolean, targetLabel: string | null = null): string {
   const genera = b.topGenera.map((g) => g.genus).join(", ");
   if (b.matches != null)
-    return `≈${b.matches < 10 ? b.matches.toFixed(2) : Math.round(b.matches)} ${targetLabel ?? "matches"} · ${b.jumps} jumps`;
+    return `≈${b.matches < 10 ? b.matches.toFixed(2) : Math.round(b.matches)} ${targetLabel ?? "matches"}${
+      b.countFrom === "predictor" ? " (star predictor)" : ""
+    } · ${b.jumps} jumps`;
   return species
     ? `${(b.speciesBodies ?? 0).toFixed(2)} bodies expected · ${b.jumps} jumps`
     : `${crShort(b.evPerJump)} CR per jump · ${b.systems} systems${genera ? ` · ${genera}` : ""}`;

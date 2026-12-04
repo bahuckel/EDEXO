@@ -16,6 +16,8 @@ import { runSliced, SLICE } from "./sliced.js";
 import { lookupPrice, type PriceIndex } from "./priceList.js";
 import { regionForCoords, type RegionMapData } from "../shared/regionMap.js";
 import { gateForSpeciesId, type SpatialCatalogue, type SpatialGate, type SpatialPoint } from "../shared/spatialGates.js";
+import { nebulaNumbersIn } from "./nebulaNumbers.js";
+import { hFileKnown, hPredictedCount } from "./huntStarPredictor.js";
 import type { SpeciesEntry } from "../shared/types.js";
 import { BOXEL_BIO_RATES } from "../shared/boxelBioRates.js";
 import { boxelCubeLy, MASS_CODE_LETTERS, type MassCode } from "../shared/boxelAdvice.js";
@@ -413,10 +415,27 @@ export async function expeditionField(
         // A star type by the boxel's height (owner 2026-12-01, queue item 4): 1,024 ly and more from the plane its
         // heavy stars are dead by now (shared/starHeightMix.ts); no more than one per system.
         if (target.kind === "star") m = Math.min(unflown, m * starHeightFactor(b.code, b.center.y, target.star));
+        /*
+          "Predictor first" (owner 2026-12-04, plan-1.4.5.md §4a3): where the star predictor covers the boxel (h boxels
+          with a known frame, a target the h odds give) its own count of the unlogged numbers replaces the tables'
+          average of boxels like it. Known numbers are left out of it, so nothing found is taken off twice.
+        */
+        const predicted =
+          target.kind === "star" && b.code === "h" && b.name ? predictedStarCount(b.name, target.star, s.systems, look, deps) : null;
+        if (predicted != null) {
+          // Not capped by the tables' size: the count runs to the highest known number, which can pass it (each
+          // number adds at most one). The jumps follow it: one per unlogged number counted, in place of the tables'
+          // size, or a boxel counted to its number 687 ranked as if its 687 systems took 256 jumps (2026-12-04 gate:
+          // the galaxy hunt's top went 11,430 ly out).
+          m = predicted.count;
+          dto.jumps = dto.jumps - Math.max(1, Math.round(s.remaining ?? s.systems)) + Math.max(1, predicted.numbers);
+          dto.evPerJump = Math.round(s.ev / dto.jumps);
+          dto.countFrom = "predictor";
+        }
         if (look) {
           // Already found there (owner 2026-11-24): ranked lower by what was found, and kept in the list.
           const found = knownTargetsIn(look, target);
-          m = Math.max(0, m - (found ?? 0));
+          if (predicted == null) m = Math.max(0, m - (found ?? 0));
           dto.spansh = { known: spanshKnown, ...(found != null ? { found } : {}), fetchedAt: look.fetchedAt };
         } else if (!(m > 0)) continue;
         dto.matches = Math.round(m * 1000) / 1000;
@@ -500,32 +519,41 @@ export function expeditionPlan(
   return { from: q.from, jumpRangeLy, stops: out, totalLy: Math.round(totalLy), totalJumps };
 }
 
-/** One boxel's score and the system names in it nobody has recorded. */
 /**
- * The system numbers of a boxel that are nebulae (owner 2026-12-04: Dryi Aoc AA-A h60, Mynoaw AA-A h23 and Eor Aoc
- * AA-A h70 are nebulae, not systems): EDAstro's named nebulae in the shipped spatial catalogue, by boxel prefix.
+ * The star predictor's count of a Stars target in a named h boxel (server/huntStarPredictor.ts), over its expected
+ * size; the numbers a Spansh look-up knows are left out and its main stars set the window verdict. Null where the
+ * predictor does not cover the boxel or the target.
  */
-const nebulaNumbers = new WeakMap<SpatialCatalogue, Map<string, Set<number>>>();
-export function nebulaNumbersIn(catalogue: SpatialCatalogue | null, prefix: string): Set<number> {
-  if (!catalogue) return new Set();
-  let byPrefix = nebulaNumbers.get(catalogue);
-  if (!byPrefix) {
-    byPrefix = new Map();
-    for (const p of catalogue.nebulae) {
-      const m = /^(.*?)(\d+)$/.exec(p.n.trim());
-      if (!m) continue;
-      const k = m[1]!.toLowerCase();
-      if (!byPrefix.has(k)) byPrefix.set(k, new Set());
-      byPrefix.get(k)!.add(Number(m[2]));
+function predictedStarCount(
+  boxelName: string,
+  star: string,
+  systems: number,
+  look: ReturnType<typeof huntLookupFor>,
+  deps: ExpeditionDeps,
+): { count: number; numbers: number } | null {
+  const prefix = systemPrefixOf(boxelName);
+  const known = new Set<number>();
+  const knownStars = new Map<number, string>();
+  if (look)
+    for (const [n, f] of Object.entries(lookupSystems(look))) {
+      known.add(Number(n));
+      if (f.mainStar) knownStars.set(Number(n), f.mainStar);
     }
-    nebulaNumbers.set(catalogue, byPrefix);
-  }
-  return byPrefix.get(prefix.toLowerCase()) ?? new Set();
+  const r = hPredictedCount(deps.root, prefix, starTargetKeys(star), Math.max(0, Math.ceil(systems) - 1), {
+    known,
+    knownStars,
+    nebulae: nebulaNumbersIn(deps.catalogue, prefix),
+  });
+  return r ? { count: r.count, numbers: r.numbers } : null;
 }
+
+// The nebula numbers live in nebulaNumbers.ts (the Wolf-Rayet list uses them too); re-exported for the tests.
+export { nebulaNumbersIn } from "./nebulaNumbers.js";
 
 /** How many system numbers past the highest known one the card's star predictions reach at most. */
 const CARD_STARS_REACH = 20_000;
 
+/** One boxel's score and the system names in it nobody has recorded. */
 export function expeditionCandidates(
   key: string,
   q: {
@@ -555,8 +583,11 @@ export function expeditionCandidates(
   const jumpRangeLy = q.jumpRangeLy && q.jumpRangeLy > 0 ? q.jumpRangeLy : DEFAULT_JUMP_RANGE_LY;
   const prefix = b.name ? systemPrefixOf(b.name) : "";
   const nebulae = b.name ? nebulaNumbersIn(deps.catalogue, prefix) : new Set<number>();
+  // An h boxel's numbers the Wolf-Rayet table knows (Spansh / EDAstro), as the hunt counts them (§4a3).
+  const fileKnown = b.name && b.code === "h" ? hFileKnown(deps.root, prefix) : null;
+  if (fileKnown) for (const n of fileKnown.known) known.add(`${prefix}${n}`.toLowerCase());
   // The highest number known, for how far the stars are worked out (the split does the same).
-  let highest = -1;
+  let highest = fileKnown?.highest ?? -1;
   for (const k of known) {
     const rest = k.startsWith(prefix.toLowerCase()) ? k.slice(prefix.length) : "";
     if (/^\d+$/.test(rest)) highest = Math.max(highest, Number(rest));
@@ -569,6 +600,21 @@ export function expeditionCandidates(
     return p ? Math.min(1, keys.reduce((a, k) => a + predictedShareOf(p, k), 0)) : 0;
   };
   const parts = candidateParts(b, s.systems, known, nebulae, keys.length && stars ? shareOf : undefined);
+  /*
+    How many of the target the star predictor itself expects among the names (owner 2026-12-04: a Wolf-Rayet hunt's card
+    was "a wall of TTS"): the hunt's count is the average of boxels like it (region tables), this is the sum of each
+    unlogged number's own share, below the highest known number and past it.
+  */
+  let predictedSure = 0;
+  let predictedMaybe = 0;
+  if (keys.length && stars && b.name) {
+    const lowKnown = new Set([...known].map((k) => k.slice(prefix.length)));
+    for (const n of stars.keys()) {
+      if (nebulae.has(n) || lowKnown.has(String(n))) continue;
+      if (parts.highestKnown != null && n <= parts.highestKnown) predictedSure += shareOf(n);
+      else predictedMaybe += shareOf(n);
+    }
+  }
   // The words of each listed name's predicted star, and its share of the target.
   const starsDto: Record<string, CandidateStarDTO> = {};
   if (stars)
@@ -582,6 +628,7 @@ export function expeditionCandidates(
   return {
     ...(Object.keys(starsDto).length ? { stars: starsDto } : {}),
     ...(nebulae.size ? { nebulae: nebulae.size } : {}),
+    ...(keys.length && stars ? { predicted: { sure: Math.round(predictedSure * 100) / 100, maybe: Math.round(predictedMaybe * 100) / 100 } } : {}),
     boxel: dtoOf(b, region, s, 0, jumpRangeLy),
     candidates: parts.sure,
     candidatesCount: parts.sureCount,
