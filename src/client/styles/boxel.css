@@ -409,6 +409,10 @@
   flex-wrap: wrap;
   gap: 0.25rem;
 }
+/* A Shortest boxel's stop distance in the # column: one line, so the column does not change rows' heights by wrapping. */
+.boxel-stop-ly {
+  white-space: nowrap;
+}
 .boxel-prev__item {
   grid-template-columns: 1fr;
 }

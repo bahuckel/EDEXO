@@ -24,6 +24,9 @@ import {
 import { Done } from "../ui/glyphs";
 import { fmtLyFull } from "@shared/format";
 
+/** Above any system number a boxel can have (server/boxel.ts BOXEL_MAX_ROWS): rows past the shortest order sort after it. */
+const BOXEL_ROWS = 100_000;
+
 export function boxelColumns({
   byId,
   order,
@@ -39,14 +42,47 @@ export function boxelColumns({
   patch: (id: string, body: Record<string, unknown>) => Promise<unknown>;
   setCutAsk: (ask: { id: string; n: number }) => void;
 }): Column<BoxelTableRowDTO>[] {
+  /*
+    A boxel flown in the shortest order (owner, 2026-12-04: "instead of printing the order under the filter, it should
+    restructure the systems below"): its rows sort by their stop in that order, what is left first, then the rest by
+    number; each stop shows the light years from the one before.
+  */
+  const stops = new Map<string, Map<number, { rank: number; ly: number | null; predicted: boolean }>>();
+  for (const b of byId.values()) {
+    if (!b.shortest || !b.order?.length) continue;
+    stops.set(b.id, new Map(b.order.map((o, rank) => [o.n, { rank, ly: o.ly, predicted: !!o.predicted }])));
+  }
   return [
     {
       key: "n",
       label: "#",
       numeric: true,
-      title: "The system's number in its boxel (rows of several boxels stay grouped by boxel)",
-      value: (r) => (order.get(r.boxelId) ?? 0) * 1e5 + r.n,
-      render: (r) => <span className="dim">{r.n}</span>,
+      title:
+        "The system's number in its boxel (rows of several boxels stay grouped by boxel). A boxel set to Shortest lists what is left in the shortest order from you, then the rest by number",
+      value: (r) => {
+        const stop = stops.get(r.boxelId)?.get(r.n);
+        const within = stops.has(r.boxelId) ? (stop ? stop.rank : BOXEL_ROWS + r.n) : r.n;
+        return (order.get(r.boxelId) ?? 0) * BOXEL_ROWS * 2 + within;
+      },
+      render: (r) => {
+        const stop = stops.get(r.boxelId)?.get(r.n);
+        if (!stop) return <span className="dim">{r.n}</span>;
+        return (
+          <span
+            className="dim"
+            title={`Stop ${stop.rank + 1} of the shortest order${stop.ly != null ? `: ${stop.predicted ? "about " : ""}${stop.ly.toLocaleString("en-US")} ly from the stop before${stop.predicted ? " (position predicted from its address)" : ""}` : ": no position yet, so it follows by number"}`}
+          >
+            {r.n}
+            {stop.ly != null ? (
+              <span className="boxel-stop-ly">
+                {" "}
+                {stop.predicted ? "≈" : ""}
+                {stop.ly.toLocaleString("en-US")} ly
+              </span>
+            ) : null}
+          </span>
+        );
+      },
     },
     {
       key: "sys",
