@@ -17,9 +17,10 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { parseBoxel, boxelIndexOf } from "../shared/boxel.js";
 import type { ArrivalStarScan } from "../shared/stellarClass.js";
 import { predictedStarKeys, predictedStarLabel } from "../shared/predictedStarWords.js";
-import { planetOddsOf } from "../shared/planetOdds.js";
+import { checkBoxelBodies, planetOddsOf, type BodyCheckOne, type BodyCheckSystem } from "../shared/planetOdds.js";
 import {
   PROCGEN_CHECK_FORMAT,
+  predictionAgeUnknown,
   type ProcgenBodiesSeen,
   type ProcgenCheckRecord,
   type ProcgenChecksStatusDTO,
@@ -166,6 +167,7 @@ export function checkVisits(
         realFrom: null,
         verdict: "none",
         evidence: { scans: 0, known: 0 },
+        bodyCheck: null,
       });
       continue;
     }
@@ -194,6 +196,7 @@ export function checkVisits(
       return a != null ? (store.systemStarClass.get(a) ?? null) : null;
     });
     const massCode = parseBoxel(`${prefix}0`)?.massCode ?? null;
+    const bodyChecks = massCode ? boxelBodyChecks(store, massCode, prefix, opts.members(prefix)) : new Map<number, BodyCheckOne>();
     for (const v of list) {
       const n = boxelIndexOf(v.name, prefix);
       if (n == null) continue;
@@ -231,10 +234,37 @@ export function checkVisits(
               richness: odds.richness,
             }
           : null,
+        bodyCheck: bodyChecks.get(n) ?? null,
       });
     }
   }
   return lines;
+}
+
+/**
+ * The body count check of a boxel's systems he scanned whole (docs/plan-1.4.5.md §1): the same as the Boxels line
+ * (shared/planetOdds.ts checkBoxelBodies), from his journals only. A system counts when its honk is known and every
+ * body of it is scanned; its main star is his scan of it, else the jump's class.
+ */
+function boxelBodyChecks(store: GameStateStore, code: string, prefix: string, members: readonly Visit[]): Map<number, BodyCheckOne> {
+  const systems: BodyCheckSystem[] = [];
+  for (const m of members) {
+    const n = boxelIndexOf(m.name, prefix);
+    if (n == null) continue;
+    const seen = bodiesSeen(store, m.addr);
+    if (seen.honk == null || seen.scanned < seen.honk) continue;
+    const odds = planetOddsOf(code, BigInt(m.addr));
+    if (!odds) continue;
+    systems.push({
+      n,
+      odds,
+      bodies: seen.honk,
+      hasGasGiant: Object.keys(seen.planets).some((c) => /gas giant/i.test(c)),
+      star: realScan(store, m.addr)?.starType ?? store.systemStarClass.get(m.addr) ?? null,
+      judged: true,
+    });
+  }
+  return new Map(checkBoxelBodies(code, systems).map((c) => [c.n, c]));
 }
 
 export function createProcgenChecks(opts: {
@@ -258,6 +288,14 @@ export function createProcgenChecks(opts: {
   const clearTimer = opts.clearTimer ?? ((t) => clearTimeout(t as ReturnType<typeof setTimeout>));
   /** id64 → the last verdict written for it. */
   let written: Map<string, ProcgenCheckRecord["verdict"]> | null = null;
+  /** Systems whose last line is from before format 3 (no `bodyCheck`): the pass checks them again, once. */
+  const stale = new Set<string>();
+  /** Systems whose last prediction did not know the age (plan-1.4.5 §2: scored apart). */
+  const unaged = new Set<string>();
+  const noteAge = (id: string, unknown: boolean) => {
+    if (unknown) unaged.add(id);
+    else unaged.delete(id);
+  };
   let pass: ProcgenChecksStatusDTO["pass"] = null;
   let todo: string[] = [];
   let groups: Map<string, Visit[]> = new Map();
@@ -280,6 +318,9 @@ export function createProcgenChecks(opts: {
           if (!id || !verdict) continue;
           m.set(id, verdict);
           lastLine.set(id, line);
+          if (line.includes('"bodyCheck":')) stale.delete(id);
+          else stale.add(id);
+          noteAge(id, predictionAgeUnknown(line));
         }
         // A system visited again and again (a carrier's home, a route flown back) adds a line each time: once the
         // repeats are half the file, it is written again with the last line of each system (the one that counts).
@@ -298,11 +339,18 @@ export function createProcgenChecks(opts: {
     const m = load();
     try {
       appendFileSync(opts.filePath, `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`, "utf8");
-      for (const l of lines) m.set(l.id64, l.verdict);
+      for (const l of lines) {
+        m.set(l.id64, l.verdict);
+        stale.delete(l.id64);
+        noteAge(l.id64, predictionAgeUnknown(JSON.stringify(l.predicted ?? {})));
+      }
     } catch {
       /* the disk said no: these systems are tried again next run */
     }
   };
+
+  /** Not in the file yet, or its line is from before the body check. */
+  const needsCheck = (id: string): boolean => !load().has(id) || stale.has(id);
 
   /** Every visited system by boxel prefix (one pass over the list; a boxel's scans come from its own members). */
   const membersOf = (store: GameStateStore): Map<string, Visit[]> => {
@@ -331,7 +379,7 @@ export function createProcgenChecks(opts: {
     const lines: ProcgenCheckRecord[] = [];
     while (todo.length && Date.now() - started < SLICE_MS) {
       const key = todo.pop()!;
-      const visits = (groups.get(key) ?? []).filter((v) => !load().has(String(v.addr)));
+      const visits = (groups.get(key) ?? []).filter((v) => needsCheck(String(v.addr)));
       if (!visits.length) continue;
       lines.push(
         ...checkVisits(store, visits, {
@@ -355,7 +403,7 @@ export function createProcgenChecks(opts: {
   const startPass = (): void => {
     const store = opts.store();
     if (!store) return;
-    const m = load();
+    load();
     groups = membersOf(store);
     todo = [];
     let total = 0;
@@ -363,7 +411,7 @@ export function createProcgenChecks(opts: {
     const flown = opts.flownBoxels ? new Set(opts.flownBoxels()) : null;
     for (const [key, list] of groups) {
       if (flown && !flown.has(key.toLowerCase())) continue;
-      const left = list.filter((v) => !m.has(String(v.addr))).length;
+      const left = list.filter((v) => needsCheck(String(v.addr))).length;
       if (!left) continue;
       todo.push(key);
       total += left;
@@ -430,11 +478,17 @@ export function createProcgenChecks(opts: {
       const m = load();
       let judged = 0;
       let right = 0;
-      for (const v of m.values()) {
-        if (v === "right" || v === "wrong") judged++;
+      const ageUnknown = { judged: 0, right: 0 };
+      for (const [id, v] of m) {
+        if (v !== "right" && v !== "wrong") continue;
+        judged++;
         if (v === "right") right++;
+        if (unaged.has(id)) {
+          ageUnknown.judged++;
+          if (v === "right") ageUnknown.right++;
+        }
       }
-      return { mode: opts.mode(), systems: m.size, judged, right, pass };
+      return { mode: opts.mode(), systems: m.size, judged, right, ageUnknown, pass };
     },
     stop() {
       stopped = true;

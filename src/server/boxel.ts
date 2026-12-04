@@ -10,6 +10,7 @@ import {
   type BoxelRowDTO,
   type BoxelTableDTO,
   type BoxelNotableDTO,
+  type BoxelBodyCheckDTO,
   type BoxelStarCheckDTO,
   type BoxelTableRowDTO,
   type PredictedStarDTO,
@@ -23,7 +24,14 @@ import type { BoxelLookupRecord } from "./boxelLookup.js";
 import type { ArrivalStarScan } from "../shared/stellarClass.js";
 import type { Vec3 } from "../shared/boxelOrder.js";
 import { heliumRichShare, type BoxelHelium } from "../shared/heliumRich.js";
-import { planetMixOf, predictedMixWeights, sharpenByBoxel, type KnownBodies } from "../shared/planetOdds.js";
+import {
+  bodyCheckSummary,
+  checkBoxelBodies,
+  planetMixOf,
+  predictedMixWeights,
+  sharpenByBoxel,
+  type BodyCheckSystem,
+} from "../shared/planetOdds.js";
 import { sharpenBioByBoxel } from "../shared/bioByAgePath.js";
 import { bioOddsByAge, planetOddsByAge } from "../shared/systemAgeClass.js";
 import type { MassCode } from "../shared/boxelAdvice.js";
@@ -235,6 +243,7 @@ export function boxelTable(opts: {
 }): BoxelTableDTO {
   const lookups: BoxelTableDTO["lookups"] = [];
   const starChecks: BoxelStarCheckDTO[] = [];
+  const bodyChecks: BoxelBodyCheckDTO[] = [];
   const visited = [...opts.visited].map(visitedEntry);
   const rows: BoxelTableRowDTO[] = [];
   const tally = new Map<string, number>();
@@ -468,14 +477,26 @@ export function boxelTable(opts: {
         }
     }
     if (planetsOf) {
-      const known: KnownBodies[] = [];
+      const known: BodyCheckSystem[] = [];
       for (let i = firstRow; i < rows.length; i++) {
         const r = rows[i]!;
         const total = r.bodies?.total;
         if (total == null || !(r.from === "lookup" || (r.from === "journal" && (r.bodies?.scanned ?? 0) >= total))) continue;
         const odds = planetsOf(r.n);
-        if (odds) known.push({ odds, bodies: total, hasGasGiant: r.bodyTypes.some((t) => GAS_GIANT_TRAITS.has(t)) });
+        if (odds)
+          known.push({
+            odds,
+            bodies: total,
+            hasGasGiant: r.bodyTypes.some((t) => GAS_GIANT_TRAITS.has(t)),
+            n: r.n,
+            star: r.mainStar,
+            judged: r.from === "journal",
+          });
       }
+      // His whole scans, each judged from the boxel's other known systems (docs/plan-1.4.5.md §1).
+      const code = parseBoxel(`${b.prefix}0`)?.massCode;
+      const judged = code ? checkBoxelBodies(code, known, heliumGg == null) : [];
+      if (judged.length) bodyChecks.push(bodyCheckSummary(b.id, judged));
       if (known.length)
         for (let i = firstRow; i < rows.length; i++) {
           const r = rows[i]!;
@@ -512,6 +533,7 @@ export function boxelTable(opts: {
     noIndex: opts.index == null,
     lookups,
     ...(starChecks.length ? { starChecks } : {}),
+    ...(bodyChecks.length ? { bodyChecks } : {}),
   };
 }
 

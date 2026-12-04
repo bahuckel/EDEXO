@@ -22,7 +22,17 @@ export function checksLine(s: ProcgenChecksStatusDTO | null, mode: StarPredictio
   if (mode === "off") return "Off: no system is checked.";
   if (!s) return "Reading…";
   const parts = [`${s.systems.toLocaleString("en-US")} system${s.systems === 1 ? "" : "s"} checked`];
-  if (s.judged > 0) parts.push(`predicted right ${pct(s.right / s.judged)} of ${s.judged.toLocaleString("en-US")} with a known star`);
+  if (s.judged > 0) {
+    // Told apart (docs/plan-1.4.5.md §2): an answer that did not know the system's age is a guess at whether the star
+    // is still itself ("A?"), so the score of the ones that did is shown on its own.
+    const u = s.ageUnknown;
+    const aged = u ? s.judged - u.judged : 0;
+    parts.push(
+      u && u.judged > 0 && aged > 0
+        ? `predicted right ${pct((s.right - u.right) / aged)} of ${aged.toLocaleString("en-US")} where the age was known, ${pct(u.right / u.judged)} of ${u.judged.toLocaleString("en-US")} where it was not`
+        : `predicted right ${pct(s.right / s.judged)} of ${s.judged.toLocaleString("en-US")} with a known star`,
+    );
+  }
   if (s.pass && s.pass.state === "running")
     parts.push(`going through your journals: ${s.pass.done.toLocaleString("en-US")} of ${s.pass.total.toLocaleString("en-US")}`);
   return parts.join(" · ");

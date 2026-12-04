@@ -6,10 +6,11 @@
  * system wins.
  */
 import type { PredictedStarDTO } from "./boxel.js";
+import type { BodyCheckOne } from "./planetOdds.js";
 import type { StarPredictionMode } from "./starPredictions.js";
 
-/** The format of a line; raised when a field changes meaning (2: `bodyOdds`, 2026-12-01). */
-export const PROCGEN_CHECK_FORMAT = 2;
+/** The format of a line; raised when a field changes meaning (2: `bodyOdds`, 2026-12-01; 3: `bodyCheck`, 2026-12-04). */
+export const PROCGEN_CHECK_FORMAT = 3;
 
 /** What he saw of a system's bodies, for the planet research after 1.4.2 (plan §2.5). */
 export interface ProcgenBodiesSeen {
@@ -99,8 +100,35 @@ export interface ProcgenCheckRecord {
     path: "A" | "B";
     richness: number;
   } | null;
+  /**
+   * The body count judged (docs/plan-1.4.5.md §1; shared/planetOdds.ts checkBoxelBodies): its dice alone and what the
+   * Boxels table shows for it unscanned (planets or none by its main star, sharpened by the boxel's other systems he
+   * scanned whole, never by itself), against its honk. Null when he did not scan it whole, or it has no odds. Present
+   * (null or not) on every line since format 3: a line without it is checked again once.
+   */
+  bodyCheck?: BodyCheckOne | null;
   /** Where the line came from: a departure as it happened, or the pass over his journals. */
   source: "live" | "journals";
+}
+
+/** What a prediction's age stands on that counts as known (shared/boxel.ts PredictedStarDTO `aged`). */
+const AGE_KNOWN = new Set(["dice", "base", "kind", "near", "place"]);
+
+/** Under this share of "still itself", an answer whose age is not known is a guess ("A?"). */
+export const AGE_GUESS_BELOW = 0.95;
+
+/**
+ * Whether a prediction guessed at the system's age (docs/plan-1.4.5.md §2): no stage told, its age from nothing but
+ * the height's windows or from nothing at all, and the star often no longer itself at such ages (alive under
+ * {@link AGE_GUESS_BELOW}). A plain main-sequence class that is nearly always still itself is not a guess. Read off a
+ * file line without parsing it (the fields are only in `predicted`).
+ */
+export function predictionAgeUnknown(line: string): boolean {
+  if (line.includes('"stage":"')) return false;
+  const aged = /"aged":"(\w+)"/.exec(line)?.[1];
+  if (aged && AGE_KNOWN.has(aged)) return false;
+  const alive = /"alive":([\d.]+)/.exec(line)?.[1];
+  return alive != null && Number(alive) < AGE_GUESS_BELOW;
 }
 
 /** The Options line (GET /api/procgen/checks). */
@@ -111,6 +139,12 @@ export interface ProcgenChecksStatusDTO {
   /** Of them, with a prediction and a known star: judged right or wrong. */
   judged: number;
   right: number;
+  /**
+   * Of the judged, those whose age the prediction guessed at (docs/plan-1.4.5.md §2; predictionAgeUnknown): no window
+   * from his scans, its own dice or the boxel's kind, and a star often dead by such ages ("A?"). The score tells them
+   * apart.
+   */
+  ageUnknown?: { judged: number; right: number };
   /** The pass over his journals: null before it starts. */
   pass: { state: "running" | "done" | "stopped"; done: number; total: number } | null;
 }

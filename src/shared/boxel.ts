@@ -214,6 +214,19 @@ export interface PredictedStarDTO {
  * boxel, and the misses. `real`: the star's class while it is the one the system was born with, else "small",
  * "giant", "whiteDwarf", "neutron", "blackHole", "tTauri", "herbig" or "other".
  */
+/**
+ * The body count predictions against his scans in one boxel (docs/plan-1.4.5.md §1; shared/planetOdds.ts
+ * checkBoxelBodies): every system he scanned whole, its honk against its dice alone and against what the table shows.
+ */
+export interface BoxelBodyCheckDTO {
+  boxelId: string;
+  checked: number;
+  /** Mean miss a system (bodies), and the mean of predicted − real, by the dice alone. */
+  dice: { miss: number; bias: number };
+  /** The same for what the table shows (planets or none by its main star, sharpened by the boxel's other systems). */
+  shown: { miss: number; bias: number };
+}
+
 export interface BoxelStarCheckDTO {
   boxelId: string;
   checked: number;
@@ -411,6 +424,7 @@ export interface BoxelTableDTO {
   lookups: { boxelId: string; fetchedAt: string; complete: boolean; systems: number; highest: number }[];
   /** The star predictions checked against his scans, for the ticked boxels where any could be. */
   starChecks?: BoxelStarCheckDTO[];
+  bodyChecks?: BoxelBodyCheckDTO[];
 }
 
 /**

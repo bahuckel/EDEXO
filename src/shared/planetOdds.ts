@@ -182,6 +182,67 @@ export function sharpenByBoxel(o: PlanetOdds, known: readonly KnownBodies[], gas
   };
 }
 
+/** The body count a system's odds expect: from the mixture (planets or none) where it has one, else the average. */
+export function expectedBodies(o: Pick<PlanetOdds, "bodies" | "mix">): number {
+  const m = o.mix;
+  return m ? m.planetShare * m.withPlanets + (1 - m.planetShare) * m.without : o.bodies;
+}
+
+/** A boxel system whose bodies are known, for {@link checkBoxelBodies}. */
+export interface BodyCheckSystem extends KnownBodies {
+  /** Its odds by its dice alone. */
+  odds: PlanetOdds;
+  n: number;
+  /** Its main star's class as the route or the jump named it (planets or none goes by it); null: not known. */
+  star: string | null;
+  /** His own scan, whole: judged. False: known from elsewhere (a Spansh look-up), only sharpens the others. */
+  judged: boolean;
+}
+
+/** One judged system: what its dice alone expected, what the Boxels table shows, and the honk's count. */
+export interface BodyCheckOne {
+  n: number;
+  dice: number;
+  shown: number;
+  real: number;
+  /** How many of the boxel's other systems sharpened `shown`. */
+  boxel: number;
+}
+
+/**
+ * The body count predictions against what he found (owner 2026-12-04, docs/plan-1.4.5.md §1), like the star check:
+ * each judged system's odds from its dice alone, and as the Boxels table shows them for a system nobody has scanned
+ * (planets or none by its main star, sharpened by the boxel's other known systems, never by itself), against its honk.
+ * `gasGiants` false: the boxel sharpens the body count only (a helium-rich boxel, as the table does).
+ */
+export function checkBoxelBodies(code: string, systems: readonly BodyCheckSystem[], gasGiants = true): BodyCheckOne[] {
+  const out: BodyCheckOne[] = [];
+  for (const s of systems) {
+    if (!s.judged) continue;
+    const mix = planetMixOf(code, s.star);
+    const own: PlanetOdds = { ...s.odds, ...(mix ? { mix } : {}) };
+    const others = systems.filter((o) => o !== s);
+    const shown = sharpenByBoxel(own, others, gasGiants);
+    const r1 = (x: number) => Math.round(x * 10) / 10;
+    out.push({ n: s.n, dice: r1(s.odds.bodies), shown: r1(expectedBodies(shown)), real: s.bodies, boxel: others.length });
+  }
+  return out;
+}
+
+/** The mean miss and bias of judged systems, by the dice and as shown (the Boxels line, one boxel). */
+export function bodyCheckSummary(
+  boxelId: string,
+  judged: readonly BodyCheckOne[],
+): { boxelId: string; checked: number; dice: { miss: number; bias: number }; shown: { miss: number; bias: number } } {
+  const n = judged.length;
+  const of = (pick: (j: BodyCheckOne) => number) => {
+    const d = judged.map((j) => pick(j) - j.real);
+    const r1 = (x: number) => Math.round(x * 10) / 10;
+    return n ? { miss: r1(d.reduce((t, x) => t + Math.abs(x), 0) / n), bias: r1(d.reduce((t, x) => t + x, 0) / n) } : { miss: 0, bias: 0 };
+  };
+  return { boxelId, checked: n, dice: of((j) => j.dice), shown: of((j) => j.shown) };
+}
+
 /** Gas giants this much likelier than the mass code's average are marked. */
 export const GAS_GIANTS_LIKELIER = 1.25;
 
