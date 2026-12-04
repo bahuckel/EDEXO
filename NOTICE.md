@@ -197,8 +197,8 @@ Only the outline and a set of points are kept; no image from any of them ships w
 
 ## Species photographs
 
-`data/species/<genus>/<genus>_photos/` holds 195 images of Elite Dangerous exobiology (each also
-present as a cropped card and thumbnail, so 585 files). **177 of them were contributed by commanders
+`data/species/<genus>/<genus>_photos/` holds 196 images of Elite Dangerous exobiology (each also
+present as a cropped card and thumbnail, so 588 files). **178 of them were contributed by commanders
 of the Bahuckel clan, by the Stellar Exobiologists Guild and by CMDR Nimblor [TSEG]**; the remaining 18 are sourced from the ED-DSN community, are **not covered by
 this project's licences** and are not this project's to sublicense.
 
@@ -222,7 +222,7 @@ commander against each file:
 
 | commander                                     | images |
 | --------------------------------------------- | ------ |
-| Bahuckel — CMDR FALrenica (the project owner) | 149    |
+| Bahuckel — CMDR FALrenica (the project owner) | 150    |
 | Bahuckel — CMDR PhoEniXDFA                    | 7      |
 | Stellar Exobiologists Guild                   | 5      |
 | CMDR Nimblor [TSEG]                           | 16     |

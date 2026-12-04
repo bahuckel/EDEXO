@@ -202,8 +202,10 @@ describe("a group's photographs", () => {
   it("carry the group's own name (By Stellar Exobiologists Guild)", () => {
     expect(photoContributorFor(root, "Bark-Mounds-2.jpg")?.name).toBe("Stellar Exobiologists Guild");
     const p = resolveSpeciesPhoto(find("Bacterium nebulus"), root);
-    expect(p.photoVariants.map((v) => v.colour)).toEqual(["Cobalt", "Magenta"]);
+    // Orange is the owner's (2026-12-04): a variant beside the guild's two keeps its own credit.
+    expect(p.photoVariants.map((v) => v.colour)).toEqual(["Cobalt", "Magenta", "Orange"]);
     expect(p.photoCreditByUrl?.[p.photoUrl]?.name).toBe("Stellar Exobiologists Guild");
+    expect(photoContributorFor(root, "Bacterium-nebulus-Orange.jpg")?.name).toBe("Bahuckel — CMDR FALrenica");
   });
 });
 
