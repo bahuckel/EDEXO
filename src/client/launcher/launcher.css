@@ -864,6 +864,12 @@ option:focus-visible::checkmark {
   accent-color: var(--hud);
   margin: 0;
 }
+/* Closing EDEXO Compare (plan-1.4.5.md §4f): a choice of three beside the tray switches. */
+.tray-pref select {
+  font: inherit;
+  letter-spacing: 0;
+  margin-left: 2px;
+}
 .gfx-restart {
   margin: 6px 0 0 20px;
 }

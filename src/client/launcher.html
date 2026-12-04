@@ -267,6 +267,15 @@
         </label>
         <!-- What "the tray" is (owner, 2026-10-01): a tester sent the launcher there and took the app for gone. -->
         <p class="tray-note" id="trayNote" hidden></p>
+        <!-- Closing the EDEXO Compare window (owner 2026-12-04, plan-1.4.5.md §4f; electron/closeAsk.cjs). -->
+        <label class="tray-pref" id="closeAppRow" hidden>
+          <span>Closing EDEXO Compare</span>
+          <select id="closeAppPref">
+            <option value="ask">asks whether to close the launcher</option>
+            <option value="both">closes the launcher too</option>
+            <option value="app">keeps the launcher running</option>
+          </select>
+        </label>
         <!-- Hardware acceleration (L1, Linux ticket 2026-10-23; electron/gpuSafeMode.cjs): off by hand, or turned off
              by itself after the GPU process died at start; on again to try the graphics card. Electron only. -->
         <label class="tray-pref" id="gfxPrefRow" hidden>

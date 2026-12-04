@@ -27,6 +27,8 @@ const APP_WINDOW_PARTITION = "persist:app-window";
  * @property {Pick<ReturnType<typeof import("./windowState.cjs").createWindowState>,
  *   "readWindowStates" | "readWindowState" | "trackWindowState" | "windowStatePath">} windowState
  * @property {() => string | null} ownBase  the server's address, once it listens
+ * @property {ReturnType<typeof import("./closeAsk.cjs").createCloseAsk>} [closeAsk]  closing the app window asks
+ *   whether to close the launcher too (plan-1.4.5.md §4f)
  */
 
 /**
@@ -35,7 +37,7 @@ const APP_WINDOW_PARTITION = "persist:app-window";
  */
 
 /** @param {AppWindowsDeps} deps */
-function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWindows, windowState, ownBase }) {
+function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWindows, windowState, ownBase, closeAsk }) {
   const { BrowserWindow, screen, shell } = electron;
   const { readWindowStates, readWindowState, trackWindowState, windowStatePath } = windowState;
   /** @type {import("electron").BrowserWindow | null} */
@@ -194,6 +196,8 @@ function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWin
     });
     appUiWindow = win;
     tabWindows.attachMain(win);
+    // Closing it asks whether the launcher goes too (owner 2026-12-04, §4f; closeAsk.cjs).
+    closeAsk?.attach(win);
     getDiag()?.watchWindow(win, "app");
     if (saved?.maximized) win.maximize();
     trackWindowState("app", win);
@@ -287,8 +291,11 @@ function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWin
       const base = ownBase();
       if (base) attachAppPageLinks(win, base, undefined);
     },
+    /** The launcher's close: the app window goes with it, without asking (closeAsk.cjs). */
     closeAppWindow() {
-      if (appUiWindow && !appUiWindow.isDestroyed()) appUiWindow.close();
+      if (!appUiWindow || appUiWindow.isDestroyed()) return;
+      closeAsk?.release(appUiWindow);
+      appUiWindow.close();
     },
   };
 }

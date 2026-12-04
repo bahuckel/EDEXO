@@ -23,6 +23,8 @@ const { hudPathFrom, hudWidthFrom, hudHeightFrom } = require("./hudWindows.cjs")
  * @property {ReturnType<typeof import("./quitFlow.cjs").createQuitFlow>} quitFlow
  * @property {{ closeToTray: () => boolean, setCloseToTray: (on: boolean) => void,
  *   trayAvailability: () => { available: boolean, reason?: string } }} tray
+ * @property {{ get: () => string, set: (c: import("./closeAsk.cjs").CloseAppChoice) => void }} [closeApp]  closing the app
+ *   window: ask, close both or keep the launcher (closeAsk.cjs, plan-1.4.5.md §4f)
  * @property {ReturnType<typeof gpuSafe.graphicsMode>} graphics  this start's graphics mode
  * @property {string} gpuSafeDir
  * @property {{ get: () => boolean | null, set: (registered: boolean) => void }} hotkey
@@ -35,7 +37,7 @@ const { hudPathFrom, hudWidthFrom, hudHeightFrom } = require("./hudWindows.cjs")
  * @param {import("electron").NativeImage | null} iconForChild  the app's icon for the windows it opens
  */
 function registerLauncherIpc(
-  { electron, huds, aim, appWindows, keybinds, trayControl, quitFlow, tray, graphics, gpuSafeDir, hotkey, getRuntime, getMainWindow },
+  { electron, huds, aim, appWindows, keybinds, trayControl, quitFlow, tray, closeApp, graphics, gpuSafeDir, hotkey, getRuntime, getMainWindow },
   iconForChild,
 ) {
   const { app, dialog, ipcMain, BrowserWindow } = electron;
@@ -75,6 +77,13 @@ function registerLauncherIpc(
   );
 
   ipcMain.handle("edexo:get-tray-pref", () => ({ enabled: closeToTray(), ...trayAvailability() }));
+  // Closing the app window (§4f): "ask", "both" or "app"; only the launcher changes it.
+  ipcMain.handle("edexo:get-close-app-pref", () => ({ choice: closeApp?.get() ?? "ask" }));
+  ipcMain.handle("edexo:set-close-app-pref", (evt, opts) => {
+    const c = opts && typeof opts === "object" ? /** @type {{ choice?: unknown }} */ (opts).choice : null;
+    if (closeApp && fromLauncher(evt) && (c === "ask" || c === "both" || c === "app")) closeApp.set(c);
+    return { choice: closeApp?.get() ?? "ask" };
+  });
   /*
     Hardware acceleration (gpuSafeMode.cjs): what this start runs with, what the next will, and why. A change counts
     from the next start; the launcher offers the restart. Launcher only, like the key binds.

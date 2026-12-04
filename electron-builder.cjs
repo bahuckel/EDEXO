@@ -95,6 +95,7 @@ module.exports = {
     "electron/appWindows.cjs",
     "electron/launcherIpc.cjs",
     "electron/quitFlow.cjs",
+    "electron/closeAsk.cjs",
     "electron/preload.cjs",
     "electron/windowState.cjs",
     "electron/hudWindows.cjs",

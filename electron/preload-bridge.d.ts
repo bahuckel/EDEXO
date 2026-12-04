@@ -53,6 +53,9 @@ interface EdexoBridge {
   onHudChainOffers: EdexoListen;
   /** Close to tray: `{ enabled, available, reason? }`. */
   getTrayPref(): Promise<BridgeAnswer>;
+  /** Closing the app window (plan-1.4.5.md §4f): `{ choice: "ask" | "both" | "app" }`. */
+  getCloseAppPref?(): Promise<{ choice: "ask" | "both" | "app" }>;
+  setCloseAppPref?(opts: { choice: "ask" | "both" | "app" }): Promise<{ choice: "ask" | "both" | "app" }>;
   setTrayPref(opts: { enabled: boolean }): Promise<BridgeAnswer>;
   /** Hardware acceleration (gpuSafeMode.cjs): `{ safeNow, why, safeNext, locked, auto, reason }`. */
   getGraphicsPref(): Promise<BridgeAnswer>;

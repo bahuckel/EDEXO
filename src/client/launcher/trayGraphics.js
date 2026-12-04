@@ -28,6 +28,20 @@ export function renderTrayPref(p) {
     : p.reason || "This system has no tray.";
 }
 
+/* ------------------------------------------------------------------ closing the app window */
+/*
+  Closing EDEXO Compare: ask whether the launcher goes too, close both, or keep the launcher (owner 2026-12-04,
+  plan-1.4.5.md §4f; electron/closeAsk.cjs). The dialog's "Don't ask again" sets the same choice.
+*/
+var closeAppRow = document.getElementById("closeAppRow");
+var closeAppPref = /** @type {HTMLSelectElement | null} */ (document.getElementById("closeAppPref"));
+/** @param {any} p  `{ choice }` */
+function renderCloseAppPref(p) {
+  if (!closeAppRow || !closeAppPref || !p) return;
+  closeAppRow.hidden = false;
+  closeAppPref.value = p.choice === "both" || p.choice === "app" ? p.choice : "ask";
+}
+
 /*
   Hardware acceleration (electron/gpuSafeMode.cjs; L1, Linux ticket 2026-10-23). Ticked = the graphics card is used.
   It can have been turned off by itself (the GPU process died at start); the note says so and when. A change counts
@@ -73,6 +87,26 @@ export function start() {
       const box = trayPref;
       box.addEventListener("change", function () {
         bridge.setTrayPref({ enabled: box.checked }).then(renderTrayPref).catch(function () {});
+      });
+    }
+  })();
+  (function () {
+    var ee = window.edexoElectron;
+    if (!ee || typeof ee.getCloseAppPref !== "function" || typeof ee.setCloseAppPref !== "function") return;
+    const bridge = ee;
+    const get = bridge.getCloseAppPref;
+    const set = bridge.setCloseAppPref;
+    if (!get || !set) return;
+    get().then(renderCloseAppPref).catch(function () {});
+    // The dialog's "Don't ask again" changes it while the launcher is open: read it again when the launcher is shown.
+    window.addEventListener("focus", function () {
+      get().then(renderCloseAppPref).catch(function () {});
+    });
+    if (closeAppPref) {
+      const sel = closeAppPref;
+      sel.addEventListener("change", function () {
+        const choice = sel.value === "both" || sel.value === "app" ? sel.value : "ask";
+        set({ choice }).then(renderCloseAppPref).catch(function () {});
       });
     }
   })();
