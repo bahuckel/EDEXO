@@ -117,8 +117,31 @@ function shareInGenus(entry: SpeciesEntry, species: readonly SpeciesEntry[]): nu
   return total > 0 ? (counts.get(entry.displayName.toLowerCase()) ?? 0) / total : 0;
 }
 
+/**
+ * A whole-galaxy hunt's recorded counts per index and codes (review R11): they reach everywhere, so they do not depend
+ * on the ship's position, and the HUD's hunt line asks again on every jump. Only the distances are worked out again.
+ */
+const galaxyRecorded = new WeakMap<BioIndex, Map<string, Promise<RecordedCounter>>>();
+
 /** Recorded systems per boxel near the field: the galaxy index, one sliced pass. */
 async function recordedNear(index: BioIndex | null, from: Xyz, radiusLy: number, codes: readonly MassCode[]): Promise<RecordedCounter> {
+  if (index && radiusLy >= GALAXY_REACH_LY) {
+    let byCodes = galaxyRecorded.get(index);
+    if (!byCodes) galaxyRecorded.set(index, (byCodes = new Map()));
+    const key = codes.join("");
+    let counted = byCodes.get(key);
+    if (!counted) {
+      // Counted round the galaxy's middle: with this reach every point is in, wherever the ship is.
+      counted = countRecorded(index, { x: 0, y: 0, z: 25_000 }, radiusLy, codes);
+      byCodes.set(key, counted);
+      counted.catch(() => byCodes!.delete(key));
+    }
+    return counted;
+  }
+  return countRecorded(index, from, radiusLy, codes);
+}
+
+async function countRecorded(index: BioIndex | null, from: Xyz, radiusLy: number, codes: readonly MassCode[]): Promise<RecordedCounter> {
   const counter = new RecordedCounter(from, radiusLy, codes);
   if (!index || !codes.length) return counter;
   const n = index.systemCount;

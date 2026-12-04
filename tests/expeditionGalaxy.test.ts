@@ -85,4 +85,23 @@ describe("whole-galaxy hunt", () => {
     expect(again.recorded).toBe(30);
     expect(again.matches!).toBeLessThan(top.matches!);
   });
+
+  it("counts the recorded systems once per index, wherever the ship is next (review R11)", async () => {
+    const top = (await expeditionField({ from: SOL, radiusLy: 0, jumpRangeLy: 61, target: WR, galaxy: true, limit: 1 }, deps())).boxels[0]!;
+    const points = Array.from({ length: 12 }, () => top.center);
+    let passes = 0;
+    const d = deps(points);
+    const each = d.index!.forEachPointIn!.bind(d.index);
+    (d.index as { forEachPointIn: typeof each }).forEachPointIn = (from, to, cb) => {
+      if (from === 0) passes++;
+      each(from, to, cb);
+    };
+    const first = await expeditionField({ from: SOL, radiusLy: 0, jumpRangeLy: 62, target: WR, galaxy: true, limit: 500 }, d);
+    // A jump on: the field is scored again (another position), the index is not walked again.
+    const moved = await expeditionField({ from: { x: 120, y: 0, z: 40 }, radiusLy: 0, jumpRangeLy: 62, target: WR, galaxy: true, limit: 500 }, d);
+    expect(passes).toBe(1);
+    expect(first.boxels.find((b) => b.key === top.key)!.recorded).toBe(12);
+    expect(moved.boxels.find((b) => b.key === top.key)?.recorded ?? 12).toBe(12);
+    expect(moved.from).toEqual({ x: 120, y: 0, z: 40 });
+  });
 });
