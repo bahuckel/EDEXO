@@ -226,7 +226,7 @@ describe("the check file: the pass over his journals, departures, and None", () 
     if (dir) rmSync(dir, { recursive: true, force: true });
     dir = "";
   });
-  const setup = (mode: "all" | "neutron" | "off") => {
+  const setup = (mode: "all" | "neutron" | "off", flown?: { boxels: string[] }) => {
     dir = mkdtempSync(path.join(tmpdir(), "edexo-procgen-"));
     const file = path.join(dir, "edexo-star-checks.jsonl");
     const store = new GameStateStore();
@@ -240,6 +240,7 @@ describe("the check file: the pass over his journals, departures, and None", () 
       mode: () => state.mode,
       booted: () => true,
       knownOf: () => new Map(),
+      ...(flown ? { flownBoxels: () => flown.boxels } : {}),
       setTimer: (fn) => {
         queue.push(fn);
         return queue.length;
@@ -277,6 +278,31 @@ describe("the check file: the pass over his journals, departures, and None", () 
     expect(lines().length).toBe(8);
     expect(lines().at(-1)).toMatchObject({ system: "Hypuae Aim XY-Z d1-3", source: "live" });
     expect(checks.status().systems).toBe(7);
+  });
+
+  it("checks a system left only in a boxel he flies (owner 2026-12-04: not a neutron route's stops)", () => {
+    const flown = { boxels: [] as string[] };
+    const { checks, lines, file } = setup("all", flown);
+    // No saved boxel: leaving a boxel system writes nothing.
+    checks.departed(1003);
+    checks.departed(10477373803);
+    expect(() => readFileSync(file)).toThrow();
+    // Saved (any case): checked.
+    flown.boxels = ["hypuae aim xy-z d1-"];
+    checks.departed(1003);
+    expect(lines().map((l) => l.system)).toEqual(["Hypuae Aim XY-Z d1-3"]);
+    // Sol is no boxel system: never.
+    checks.departed(10477373803);
+    expect(lines().length).toBe(1);
+  });
+
+  it("goes through the journals' systems of the boxels he flies only", () => {
+    const { checks, run, lines } = setup("all", { boxels: ["hypuae aim xy-z d1-"] });
+    checks.kick();
+    expect(checks.status().pass?.total).toBe(6);
+    run();
+    expect(lines().some((l) => l.system === "Sol")).toBe(false);
+    expect(lines().length).toBe(6);
   });
 
   it("goes through only the systems not in the file yet", () => {

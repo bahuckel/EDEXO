@@ -57,6 +57,8 @@ export interface SavedBoxelsService {
    */
   runId(): string | null;
   setRun(id: string | null): boolean;
+  /** The saved boxels' prefixes ("Dryi Aoc AI-H d11-"), lower case: the boxels he flies (procgenChecks.ts). */
+  prefixes(): string[];
   /** Fly this boxel in the shortest order (true) or by number (owner, 2026-11-04). False when unknown. */
   setShortest(id: string, on: boolean): boolean;
   /**
@@ -239,6 +241,10 @@ export function createSavedBoxels(opts: {
       persist();
     },
     runId: () => (run && items.some((s) => s.id === run) ? run : null),
+    prefixes: () => items.flatMap((s) => {
+      const b = endOf(s)?.b;
+      return b ? [b.prefix.toLowerCase()] : [];
+    }),
     setRun(id) {
       if (id != null && !items.some((s) => s.id === id)) return false;
       run = id;

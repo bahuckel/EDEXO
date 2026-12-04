@@ -244,6 +244,12 @@ export function createProcgenChecks(opts: {
   /** True once the journal boot has finished (the store holds every visited system). */
   booted: () => boolean;
   knownOf: KnownStars;
+  /**
+   * The boxels he flies (his saved boxels' prefixes, lower case). A system he leaves is checked only when it is in one
+   * of them (owner 2026-12-04: "If I am not flying a boxel, you can dismiss it from the procgen predictions": a
+   * neutron route's one stop in a boxel nobody scanned says nothing about the predictor). Absent: every system.
+   */
+  flownBoxels?: () => readonly string[];
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (t: unknown) => void;
   now?: () => Date;
@@ -353,7 +359,10 @@ export function createProcgenChecks(opts: {
     groups = membersOf(store);
     todo = [];
     let total = 0;
+    // The boxels he flies only, as for a departure: a system skipped then is not written later by this pass.
+    const flown = opts.flownBoxels ? new Set(opts.flownBoxels()) : null;
     for (const [key, list] of groups) {
+      if (flown && !flown.has(key.toLowerCase())) continue;
       const left = list.filter((v) => !m.has(String(v.addr))).length;
       if (!left) continue;
       todo.push(key);
@@ -400,6 +409,7 @@ export function createProcgenChecks(opts: {
       const v = { name, addr };
       const p = parseBoxel(v.name);
       const prefix = p && p.index != null ? p.prefix : null;
+      if (opts.flownBoxels && (!prefix || !opts.flownBoxels().includes(prefix.toLowerCase()))) return;
       const members: Visit[] = [];
       if (prefix) {
         const low = prefix.toLowerCase();

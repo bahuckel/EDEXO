@@ -82,6 +82,8 @@ export function createNoticeServices(ctx: BootContext): void {
     mode: () => store.starPredictions,
     booted: () => ctx.journal.bootProgress() == null,
     knownOf: knownStars,
+    // Only systems of the boxels he flies (his saved ones); the boxels are made after the notices (ctx read late).
+    flownBoxels: () => ctx.savedBoxels?.prefixes() ?? [],
   });
   const eddnCodexName = (token: string) => codexEntryName(projectRoot, token);
   /*
