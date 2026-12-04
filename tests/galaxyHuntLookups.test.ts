@@ -50,6 +50,7 @@ function fakeService(records: Map<string, BoxelLookupRecord>): BoxelLookupServic
       return true;
     },
     stop() {},
+    highest: async () => null,
   };
 }
 

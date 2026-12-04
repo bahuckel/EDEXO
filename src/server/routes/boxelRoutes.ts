@@ -3,7 +3,7 @@
   their table, the Spansh look-ups, the boxels flown before and the screen's options.
 */
 import { localOnly, requestIsFromThisPc } from "../lanAuth.js";
-import { boxelSystems, boxelTable, previousBoxelsPage, type SystemStats } from "../boxel.js";
+import { BOXEL_MAX_ROWS, boxelSystems, boxelTable, previousBoxelsPage, type SystemStats } from "../boxel.js";
 import { boxelIndexOf, parseBoxel, type SavedBoxelDTO } from "../../shared/boxel.js";
 import { shortestBoxelOrder } from "../../shared/boxelOrder.js";
 import { bioOddsOf } from "../../shared/bioByAgePath.js";
@@ -308,7 +308,7 @@ export function registerBoxelRoutes(
     and Plan): any system of the boxel; with no end, up to the highest system the journals or the
     galaxy index know (at least the one named), and a boxel already saved keeps its own end.
   */
-  app.post("/api/boxels", withBoxelIndex((req) => prefixOfQuery(req.body?.system)), (req, res) => {
+  app.post("/api/boxels", withBoxelIndex((req) => prefixOfQuery(req.body?.system)), async (req, res) => {
     if (!opts.savedBoxels)
       return void res.status(501).json({ ok: false, error: "Not available in this build." });
     let last = typeof req.body?.lastSystem === "string" ? req.body.lastSystem : "";
@@ -333,7 +333,21 @@ export function registerBoxelRoutes(
         visited: store ? store.visitedSystems.entries() : [],
         speciesName: (id) => id,
       });
-      last = `${b.prefix}${auto?.end ?? b.index ?? 0}`;
+      let end = auto?.end ?? b.index ?? 0;
+      if (asked == null) {
+        /*
+          With no end asked: also the routes he plotted through it and the highest system Spansh knows (owner
+          2026-12-04: Screakao UT-Z d13-0 was added as one row; the galaxy index knows none of it, Spansh d13-7450).
+          The row's end (⋯) still moves it either way.
+        */
+        for (const r of sightings(store)) {
+          const n = boxelIndexOf(r.name, b.prefix);
+          if (n != null && n > end) end = n;
+        }
+        const spansh = await lookups.highest(b.prefix);
+        if (spansh != null && spansh > end) end = spansh;
+      }
+      last = `${b.prefix}${Math.min(BOXEL_MAX_ROWS - 1, end)}`;
     }
     const added = opts.savedBoxels.add(last);
     if (!added) {

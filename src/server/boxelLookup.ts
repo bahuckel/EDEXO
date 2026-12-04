@@ -39,6 +39,9 @@ const PAGE = 100;
 /** As far as a boxel can list (it was 30 pages, 3,000 systems: core boxels go to -17,719; T-MVS9JTOP-A782). */
 const MAX_PAGES = Math.ceil(BOXEL_MAX_ROWS / PAGE);
 export const LOOKUP_CACHE_DAYS = 30;
+/** The highest-system ask: one page sorted by address, so the highest numbers first; a short wait (it runs on Add). */
+const HIGHEST_PAGE = 25;
+const HIGHEST_TIMEOUT_MS = 10_000;
 
 /** What Spansh says about one system of the boxel. */
 export interface LookupSystemFacts {
@@ -176,6 +179,13 @@ export interface BoxelLookupService {
   /** Starts looking a boxel up (one at a time). False when another is running or the name is no boxel. */
   start(prefix: string): boolean;
   stop(): void;
+  /**
+   * The highest system number Spansh knows in the boxel, from one search sorted by address (the system number sits in
+   * the address's top bits, so within a boxel address order is number order): what a boxel added by any of its
+   * systems reaches (owner 2026-12-04: Screakao UT-Z d13-0 added as one row; Spansh knows d13-7450). Null when Spansh
+   * cannot be read or knows none of it.
+   */
+  highest(prefix: string): Promise<number | null>;
 }
 
 type FetchLike = typeof fetch;
@@ -338,6 +348,34 @@ export function createBoxelLookups(opts: {
     },
     stop() {
       stopAsked = true;
+    },
+    async highest(prefix) {
+      const b = parseBoxel(prefix);
+      if (!b) return null;
+      try {
+        const res = await (opts.fetchImpl ?? fetch)(SEARCH_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "User-Agent": APP_USER_AGENT },
+          body: JSON.stringify({
+            filters: { name: { value: b.prefix } },
+            sort: [{ id64: { direction: "desc" } }],
+            size: HIGHEST_PAGE,
+            page: 0,
+          }),
+          signal: AbortSignal.timeout(HIGHEST_TIMEOUT_MS),
+        });
+        if (!res.ok) return null;
+        const j = obj(await res.json());
+        let top = -1;
+        // The name filter also lists near names: only the boxel's own systems count.
+        for (const r of Array.isArray(j?.results) ? j.results : []) {
+          const n = boxelIndexOf(str(obj(r)?.name), b.prefix);
+          if (n != null && n > top) top = n;
+        }
+        return top >= 0 ? Math.min(BOXEL_MAX_ROWS - 1, top) : null;
+      } catch {
+        return null;
+      }
     },
   };
 }

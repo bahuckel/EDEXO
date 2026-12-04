@@ -167,4 +167,41 @@ describe("EDSM when Spansh cannot be read", () => {
     expect([rec.complete, rec.source, Object.keys(rec.systems)]).toEqual([true, undefined, ["4"]]);
     expect(l.status()!.note).toContain("last whole look-up");
   });
+
+  it("asks Spansh for the boxel's highest system in one search sorted by address (owner 2026-12-04: added as one row)", async () => {
+    const bodies: unknown[] = [];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return new Response(
+        JSON.stringify({
+          count: 10_000,
+          results: [
+            { name: "Screakao UT-Z d13-7450" },
+            { name: "Screakao UT-Z d13-6859" },
+            // A near name the filter also lists: not this boxel.
+            { name: "Screakao UT-Z d130-99999" },
+            { name: "Screakao UT-Z d13-2475" },
+          ],
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+    const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl, gapMs: 0 });
+    expect(await l.highest("Screakao UT-Z d13-0")).toBe(7450);
+    expect(bodies[0]).toMatchObject({ filters: { name: { value: "Screakao UT-Z d13-" } }, sort: [{ id64: { direction: "desc" } }], page: 0 });
+
+    const down = createBoxelLookups({
+      filePath: null,
+      isPlant,
+      fetchImpl: (async () => new Response("", { status: 503 })) as unknown as typeof fetch,
+    });
+    expect(await down.highest("Screakao UT-Z d13-0")).toBeNull();
+    const none = createBoxelLookups({
+      filePath: null,
+      isPlant,
+      fetchImpl: (async () => new Response(JSON.stringify({ results: [{ name: "Elsewhere AB-C d1-4" }] }), { status: 200 })) as unknown as typeof fetch,
+    });
+    expect(await none.highest("Screakao UT-Z d13-0")).toBeNull();
+    expect(await none.highest("Sol")).toBeNull();
+  });
 });
