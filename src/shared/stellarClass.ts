@@ -305,13 +305,32 @@ const mainSequenceMy = (birthMass: number): number => LENGTH_MY * (birthMass / 2
  * gives.
  */
 export function stageAt(code: MassCode, birthMass: number, age: number): StarStage | "main" {
-  const length = mainSequenceMy(birthMass);
-  if (age < Math.floor(ITSELF_SHARE * length)) return "main";
-  if (age < Math.floor(length)) return "small";
-  const mass = birthMass / 256;
-  if (age < length + GIANT_MY.reduce((t, [a, p]) => t + a * mass ** p, 0)) return "giant";
+  const [itself, small, giant] = lifeLimits(birthMass);
+  if (age < itself) return "main";
+  if (age < small) return "small";
+  if (age < giant) return "giant";
   // Mass code e: one dead star in nine is a black hole, and what makes it one is not found.
   return code === "e" ? "collapsed" : birthMass < NEUTRON_FROM_MASS ? "whiteDwarf" : "neutron";
+}
+
+/**
+ * The ages (My) at which a star of this birth mass stops being itself, stops being a small star, and stops being a
+ * giant: an age under the first is "main", under the second "small", under the third "giant", else dead. Kept per
+ * birth mass: a route's predicted neutron stars ask it for every system along the way (plan 1.4.4 §10a). The giant
+ * phase is summed in the order the formula always used, so the limit is the same number to the last bit.
+ */
+const lifeLimitCache = new Map<number, readonly [number, number, number]>();
+function lifeLimits(birthMass: number): readonly [number, number, number] {
+  let hit = lifeLimitCache.get(birthMass);
+  if (!hit) {
+    const length = mainSequenceMy(birthMass);
+    const mass = birthMass / 256;
+    let phase = 0;
+    for (const [a, p] of GIANT_MY) phase += a * mass ** p;
+    hit = [Math.floor(ITSELF_SHARE * length), Math.floor(length), length + phase];
+    lifeLimitCache.set(birthMass, hit);
+  }
+  return hit;
 }
 
 /** The modulus a young system's age is rolled with, by its star's birth mass; null outside mass codes d and e. */
@@ -372,10 +391,18 @@ export function replacedYoungAge(address: bigint, code: MassCode, after: number)
  * or a mass code whose stars outlast every age (b, c) so that the age says nothing here.
  */
 export function systemAges(address: bigint, code: MassCode, after: number, window?: AgeWindow | null): number[] {
+  if (!Number.isInteger(after) || after < 0) return [];
+  // At least rolls 0-3: an old system's age reads roll 3 whatever `after` is (callers that only want the stage pass 0).
+  return systemAgesFrom(systemRolls(address, rollsNeeded(after)), code, after, window);
+}
+
+/** How many of a system's rolls its star and age read once it is placed at `after`. */
+const rollsNeeded = (after: number): number => Math.max(after + 3, 4);
+
+/** {@link systemAges} from the system's rolls (at least {@link rollsNeeded}), worked out once by the caller. */
+function systemAgesFrom(v: readonly number[], code: MassCode, after: number, window?: AgeWindow | null): number[] {
   const band = MASS_BAND[code];
   if (!band || (code !== "d" && code !== "e") || !Number.isInteger(after) || after < 0) return [];
-  // At least rolls 0-3: an old system's age reads roll 3 whatever `after` is (callers that only want the stage pass 0).
-  const v = systemRolls(address, Math.max(after + 3, 4));
   const path = agePathOf(v);
   if (path === "young") {
     const birthMass = band[0] + (v[0]! % band[1]);
@@ -486,40 +513,40 @@ export interface PredictedStar {
 
 /** A stage by its place in a star's life: itself, a small star in its place, a giant, dead. */
 const LIFE_ORDER = ["main", "small", "giant", "dead"] as const;
-function lifeRank(code: MassCode, birthMass: number, age: number): number {
-  const s = stageAt(code, birthMass, age);
-  return s === "main" ? 0 : s === "small" ? 1 : s === "giant" ? 2 : 3;
-}
 
 /**
  * How many bases of each window range give each stage (`LIFE_ORDER`), for a path-A (`old` false) or old system with
- * rolls `rollA` (path A's, roll 2) and `rollOld` (roll 3). The stage only moves on as the base (and with it the age)
- * goes up, so each range needs only a search for where it changes.
+ * rolls `rolls` (path A's age reads roll 2, an old one's roll 3). The age only goes up with the base, and the stage
+ * with the age, so each stage's share of a range is where the age crosses the birth mass's life limits: worked out
+ * directly, not searched (plan 1.4.4 §10a; the same counts as the search it replaces, measured on three routes).
  */
 function stageCounts(
-  code: MassCode,
   birthMass: number,
   old: boolean,
   rolls: readonly number[],
   ranges: readonly (readonly [number, number, number])[],
 ): number[] {
+  const [itself, small, giant] = lifeLimits(birthMass);
+  // Ages are whole numbers: "under the giant phase's end" is "under it rounded up".
+  const limits = [itself, small, Math.ceil(giant)] as const;
   const counts = [0, 0, 0, 0];
   for (const [width, low, high] of ranges) {
-    const ageOf = (base: number) => (old ? ((base + (rolls[3]! % width)) * 2867) >> 11 : base + (rolls[2]! % width));
-    let from = low;
-    for (let rank = 0; rank < LIFE_ORDER.length && from <= high; rank++) {
-      // The last base in from..high still at this rank or before.
-      if (lifeRank(code, birthMass, ageOf(from)) > rank) continue;
-      let lo = from;
-      let hi = high;
-      while (lo < hi) {
-        const mid = (lo + hi + 1) >> 1;
-        if (lifeRank(code, birthMass, ageOf(mid)) <= rank) lo = mid;
-        else hi = mid - 1;
-      }
-      counts[rank]! += lo - from + 1;
-      from = lo + 1;
+    if (low > high) continue;
+    const size = high - low + 1;
+    const roll = (old ? rolls[3]! : rolls[2]!) % width;
+    let before = 0;
+    for (let rank = 0; rank < 3; rank++) {
+      const limit = limits[rank]!;
+      /*
+        The first base whose age reaches the limit. Path A: the age is base + roll. Old: (base + roll) * 2867 >> 11,
+        which reaches a whole limit L once (base + roll) * 2867 >= L * 2048.
+      */
+      const first = old ? Math.ceil((limit * 2048) / 2867) - roll : limit - roll;
+      const under = Math.min(size, Math.max(0, first - low));
+      counts[rank]! += under - before;
+      before = under;
     }
+    counts[3]! += size - before;
   }
   return counts;
 }
@@ -530,9 +557,18 @@ function starDice(
   code: MassCode,
   after: number,
 ): { birthMass: number; temperature: number; calm: boolean } | null {
+  if (!MASS_BAND[code] || !Number.isInteger(after) || after < 0) return null;
+  return starDiceFrom(systemRolls(address, after + 3), code, after);
+}
+
+/** {@link starDice} from the system's rolls (at least `after + 3`), worked out once by the caller. */
+function starDiceFrom(
+  v: readonly number[],
+  code: MassCode,
+  after: number,
+): { birthMass: number; temperature: number; calm: boolean } | null {
   const band = MASS_BAND[code];
   if (!band || !Number.isInteger(after) || after < 0) return null;
-  const v = systemRolls(address, after + 3);
   const birthMass = band[0] + (v[0]! % band[1]);
   const base = BASE_TEMPERATURE[birthMass - BASE_TEMPERATURE_FIRST_MASS];
   if (base == null) return null;
@@ -551,6 +587,8 @@ function starDice(
  * ({@link boxelAgeWindowFrom}). The stage is told when the age is known and every base left gives the same one.
  * `windows`: with no settled window, the windows the boxel's height and any readings leave ({@link boxelAgeWindows}):
  * the stage most of their ages give, with its `chance` when not all do. Null for a mass code without a rule.
+ * `rolls`: the system's rolls when the caller already has them (`systemRolls(address, n)` with n at least
+ * `max(after + 3, 4)`); they are worked out once here otherwise.
  */
 export function predictArrivalStar(
   address: bigint,
@@ -559,19 +597,68 @@ export function predictArrivalStar(
   boxelFactor = 1,
   window: AgeWindow | null = null,
   windows: AgeWindows | null = null,
+  rolls?: readonly number[],
 ): PredictedStar | null {
-  const dice = starDice(address, code, after);
+  if (!Number.isInteger(after) || after < 0) return null;
+  const v = rolls && rolls.length >= rollsNeeded(after) ? rolls : systemRolls(address, rollsNeeded(after));
+  return predictArrivalStarFromRolls(v, code, after, boxelFactor, window, windows);
+}
+
+/**
+ * {@link predictArrivalStar} from the system's rolls alone (`systemRolls` or `systemRollsParts`, at least
+ * `max(after + 3, 4)` of them): for loops over whole boxels that never build the address as a BigInt.
+ */
+export function predictArrivalStarFromRolls(
+  v: readonly number[],
+  code: MassCode,
+  after: number,
+  boxelFactor = 1,
+  window: AgeWindow | null = null,
+  windows: AgeWindows | null = null,
+): PredictedStar | null {
+  if (!Number.isInteger(after) || after < 0 || v.length < rollsNeeded(after)) return null;
+  const dice = starDiceFrom(v, code, after);
   if (!dice) return null;
   const temperature = Math.floor(dice.temperature * boxelFactor);
   const star: PredictedStar = { cls: mainSequenceClassAt(temperature), temperature, solarMasses: dice.birthMass / 256 };
+  const aged = agedStage(v, code, after, dice, window, windows);
+  return aged ? { ...star, ...aged } : star;
+}
+
+/** What {@link predictArrivalStar} adds when the system's age is known: how, and the stage and its chance. */
+export type ArrivalStage = Pick<PredictedStar, "aged" | "window" | "stage" | "chance">;
+
+/**
+ * Only the stage part of {@link predictArrivalStarFromRolls} (null where it tells none, or the star has no rule), for
+ * loops that ask every system of a boxel for its stage and not its class (server/predictedNeutrons.ts).
+ */
+export function arrivalStageFromRolls(
+  v: readonly number[],
+  code: MassCode,
+  after: number,
+  window: AgeWindow | null = null,
+  windows: AgeWindows | null = null,
+): ArrivalStage | null {
+  if (!Number.isInteger(after) || after < 0 || v.length < rollsNeeded(after)) return null;
+  const dice = starDiceFrom(v, code, after);
+  return dice ? agedStage(v, code, after, dice, window, windows) : null;
+}
+
+function agedStage(
+  v: readonly number[],
+  code: MassCode,
+  after: number,
+  dice: { birthMass: number; calm: boolean },
+  window: AgeWindow | null,
+  windows: AgeWindows | null,
+): ArrivalStage | null {
   if (!window && windows && dice.calm && (code === "d" || code === "e")) {
-    const v = systemRolls(address, 4);
-    const counts = stageCounts(code, dice.birthMass, agePathOf(v) === "old", v, windows.ranges);
-    const total = counts.reduce((a, b) => a + b, 0);
+    const counts = stageCounts(dice.birthMass, agePathOf(v) === "old", v, windows.ranges);
+    const total = counts[0]! + counts[1]! + counts[2]! + counts[3]!;
     let rank = 0;
     for (let i = 1; i < counts.length; i++) if (counts[i]! > counts[rank]!) rank = i;
     const chance = total ? counts[rank]! / total : 0;
-    if (!total || (chance < 1 && windows.sureOnly)) return star;
+    if (!total || (chance < 1 && windows.sureOnly)) return null;
     const life = LIFE_ORDER[rank]!;
     const stage: StarStage | "main" =
       life === "dead"
@@ -582,17 +669,16 @@ export function predictArrivalStar(
             : "neutron"
         : life;
     return {
-      ...star,
       aged: windows.fromScans ? "base" : "height",
       window: windows.kind,
       ...(stage !== "main" ? { stage } : {}),
       ...(chance < 1 ? { chance } : {}),
     };
   }
-  const stages = new Set(systemAges(address, code, after, window).map((age) => stageAt(code, dice.birthMass, age)));
-  if (stages.size !== 1) return star;
+  const stages = new Set(systemAgesFrom(v, code, after, window).map((age) => stageAt(code, dice.birthMass, age)));
+  if (stages.size !== 1) return null;
   const [stage] = stages;
-  return { ...star, aged: dice.calm ? "base" : "dice", ...(stage !== "main" ? { stage } : {}) };
+  return { aged: dice.calm ? "base" : "dice", ...(stage !== "main" ? { stage } : {}) };
 }
 
 /**

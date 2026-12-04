@@ -194,9 +194,61 @@ export function wang64to32(value: bigint): number {
   return Number((n ^ (n >> 22n)) & 0xffffffffn);
 }
 
+/**
+ * {@link wang64to32} on the address split into its high and low 32 bits (unsigned), in plain numbers: the same hash,
+ * without BigInt arithmetic, for loops over whole boxels (a route's predicted neutron stars hash every system along
+ * it: plan 1.4.4 §10a). Checked against the BigInt form in tests/wangParts.test.ts.
+ */
+export function wang64to32Parts(hi: number, lo: number): number {
+  // n = ~n + (n << 18)
+  let h = ~hi >>> 0;
+  let l = ~lo >>> 0;
+  let sh = ((hi << 18) | (lo >>> 14)) >>> 0;
+  let sl = (lo << 18) >>> 0;
+  let sum = l + sl;
+  l = sum >>> 0;
+  h = (h + sh + (sum > 0xffffffff ? 1 : 0)) >>> 0;
+  // n ^= n >> 31
+  l = (l ^ ((l >>> 31) | (h << 1))) >>> 0;
+  h = (h ^ (h >>> 31)) >>> 0;
+  // n *= 21, as n + (n << 2) + (n << 4)
+  const h2 = ((h << 2) | (l >>> 30)) >>> 0;
+  const l2 = (l << 2) >>> 0;
+  const h4 = ((h << 4) | (l >>> 28)) >>> 0;
+  const l4 = (l << 4) >>> 0;
+  sum = l + l2;
+  let carry = sum > 0xffffffff ? 1 : 0;
+  let ml = sum >>> 0;
+  let mh = (h + h2 + carry) >>> 0;
+  sum = ml + l4;
+  carry = sum > 0xffffffff ? 1 : 0;
+  l = sum >>> 0;
+  h = (mh + h4 + carry) >>> 0;
+  // n ^= n >> 11
+  l = (l ^ ((l >>> 11) | (h << 21))) >>> 0;
+  h = (h ^ (h >>> 11)) >>> 0;
+  // n += n << 6
+  sh = ((h << 6) | (l >>> 26)) >>> 0;
+  sl = (l << 6) >>> 0;
+  sum = l + sl;
+  ml = sum >>> 0;
+  mh = (h + sh + (sum > 0xffffffff ? 1 : 0)) >>> 0;
+  // (n ^ (n >> 22)) & 0xffffffff
+  return (ml ^ ((ml >>> 22) | (mh << 10))) >>> 0;
+}
+
+/** {@link systemRolls} for an address given as its high and low 32 bits ({@link wang64to32Parts}). */
+export function systemRollsParts(hi: number, lo: number, count = ROLLS): number[] {
+  return rollsFrom(wang64to32Parts(hi, lo), count);
+}
+
 /** The first rolls of a system's own stream. */
 export function systemRolls(address: bigint, count = ROLLS): number[] {
-  let state = wang64to32(address) % MODULUS || 1;
+  return rollsFrom(wang64to32(address), count);
+}
+
+function rollsFrom(hash: number, count: number): number[] {
+  let state = hash % MODULUS || 1;
   const out = new Array<number>(count);
   for (let i = 0; i < count; i++) {
     // Below 2^47: exact in a double.

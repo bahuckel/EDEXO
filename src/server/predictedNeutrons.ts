@@ -26,12 +26,12 @@ import { createGunzip } from "node:zlib";
 import type { Vec3 } from "../shared/boxelOrder.js";
 import { proceduralSystemName } from "../shared/id64.js";
 import { SECTOR_ORIGIN, SECTOR_SIZE_LY } from "../shared/sectorName.js";
-import { boxelFrame, likelyBoxelKind, predictBoxelPlacement, systemRolls } from "../shared/stellarPlacement.js";
+import { boxelFrame, likelyBoxelKind, predictBoxelPlacement, systemRolls, systemRollsParts } from "../shared/stellarPlacement.js";
 import {
   ageReading,
+  arrivalStageFromRolls,
   boxelAgeWindowFrom,
   boxelAgeWindows,
-  predictArrivalStar,
   replacedShare,
   STAR_STAGE_SHARE,
 } from "../shared/stellarClass.js";
@@ -273,25 +273,44 @@ export function boxelNeutrons(fact: BoxelFact, opts: Omit<PredictOptions, "reach
   if (!window && !windows) return [];
   const fromScans = window != null || windows!.fromScans;
   const catalogue = opts.catalogue?.(frame.base) ?? new Map<number, Vec3>();
-  // What replaces such stars there: every star asked here is heavy (d from 1.44 solar masses, e all), so one share.
-  const prior = replacedShare(code, NEUTRON_FROM_MASS, centre);
-  const replaced = opts.replaced ? opts.replaced(centre, prior, Number(frame.base)) : prior;
+  /*
+    What replaces such stars there: every star asked here is heavy (d from 1.44 solar masses, e all), so one share.
+    Asked once a candidate turns up: most boxels along a route have none, and the neighbours' look-up was a sixth of
+    a first plan's time (plan 1.4.4 §10a).
+  */
+  let replaced: number | null = null;
+  const replacedHere = (): number => {
+    if (replaced == null) {
+      const prior = replacedShare(code, NEUTRON_FROM_MASS, centre);
+      replaced = opts.replaced ? opts.replaced(centre, prior, Number(frame.base)) : prior;
+    }
+    return replaced;
+  };
   const stageRight = STAR_STAGE_SHARE[code]!.base.stage;
   const found: { n: number; chance: number }[] = [];
+  /*
+    The address as two 32-bit halves, without BigInt in the loop (plan 1.4.4 §10a): mass codes d and e put the system
+    number at bit 35 or 32 (boxelFrame's shift), so it lands in the high half only, above the base's own high bits.
+  */
+  const baseHi = Number(frame.base >> 32n);
+  const baseLo = Number(frame.base & 0xffffffffn);
+  const numberShift = Number(frame.shift) - 32;
+  const notNeutron = opts.notNeutron?.size ? opts.notNeutron : null;
   for (let n = 0; n <= top; n++) {
     if (fact.skip.has(n) || catalogue.has(n)) continue;
-    const address = addressOf(n);
-    if (opts.notNeutron?.has(String(address))) continue;
-    const v = systemRolls(address, 3);
+    if (notNeutron?.has(String(addressOf(n)))) continue;
+    // Four rolls: the star's dice and its age read them too, so the star is told from these without hashing again.
+    const v =
+      numberShift >= 0 ? systemRollsParts((baseHi | (n << numberShift)) >>> 0, baseLo, 4) : systemRolls(addressOf(n), 4);
     // Calm (path A or old) and heavy: the only ones a boxel's age can make a neutron star.
     if (!(v[1]! % 100 <= 50 || v[2]! % 100 >= 75)) continue;
     const birth = code === "d" ? 230 + (v[0]! % 230) : 460 + (v[0]! % 1100);
     if (code === "d" && birth < NEUTRON_FROM_MASS) continue;
     // The stage does not need the placement (`after` only moves the temperature): asked at 0.
-    const star = predictArrivalStar(address, code, 0, 1, window, windows);
+    const star = arrivalStageFromRolls(v, code, 0, window, windows);
     if (!star?.aged || (star.stage !== "neutron" && star.stage !== "collapsed")) continue;
     const neutronShare = code === "e" && birth >= E_BLACK_HOLE_FROM ? E_NEUTRON_SHARE_HEAVY : 1;
-    const model = (star.chance ?? 1) * stageRight * (1 - replaced) * neutronShare;
+    const model = (star.chance ?? 1) * stageRight * (1 - replacedHere()) * neutronShare;
     // From the height alone: what such calls measured (HEIGHT_CHANCE), not the windows' share; under half the windows
     // the call is no better than its share (measured 32 % where it was mapped up), so it keeps it.
     const chance = fromScans || model < 0.5 ? model : HEIGHT_CHANCE[code].find(([below]) => model < below)![1];
