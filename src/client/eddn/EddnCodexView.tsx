@@ -1,0 +1,155 @@
+/**
+ * The EDDN watch tab's Codex view: every codex entry the watch heard, one row per entry, system and body, whatever the
+ * rules say (the collector's ledger). "New in region": the first the ledger heard of it there and, for a plant, not
+ * in EDSM's codex data or EDAstro's either (owner 2026-12-04: "something not yet reported for that region").
+ */
+import { useCallback, useEffect, useState } from "react";
+import type { EddnCodexRowDTO } from "@shared/eddnCollect";
+import { CopySystemButton } from "../CopySystemButton";
+import { csvFileName, downloadCsv, toCsv } from "../csv";
+import { EddnSortHead } from "./EddnSortHead";
+import { eddnCollect, nextEddnSort, type EddnSort } from "./eddnCollectClient";
+
+const SIZE = 100;
+
+/** The ledger's columns: header, server sort key, numbers (and times) first biggest. */
+const HEADS: readonly { key: string; label: string; numeric: boolean; num?: boolean }[] = [
+  { key: "firstAt", label: "First heard", numeric: true },
+  { key: "name", label: "Entry", numeric: false },
+  { key: "region", label: "Region", numeric: false },
+  { key: "place", label: "System / body", numeric: false },
+  { key: "count", label: "Heard", numeric: true, num: true },
+];
+
+const CSV = [
+  { label: "First heard (UTC)", value: (r: EddnCodexRowDTO) => r.firstAt },
+  { label: "Entry", value: (r: EddnCodexRowDTO) => r.name },
+  { label: "Region", value: (r: EddnCodexRowDTO) => r.region },
+  { label: "System", value: (r: EddnCodexRowDTO) => r.system },
+  { label: "Body", value: (r: EddnCodexRowDTO) => r.body },
+  { label: "Times heard", value: (r: EddnCodexRowDTO) => r.count },
+  { label: "New in region", value: (r: EddnCodexRowDTO) => (r.newInRegion ? "yes" : "") },
+];
+
+export function EddnCodexView() {
+  const [draft, setDraft] = useState("");
+  const [q, setQ] = useState("");
+  const [newOnly, setNewOnly] = useState(false);
+  const [page, setPage] = useState(0);
+  const [sort, setSort] = useState<EddnSort>({ key: "firstAt", dir: -1 });
+  const [data, setData] = useState<{ total: number; rows: EddnCodexRowDTO[] } | null>(null);
+
+  const load = useCallback(async () => {
+    const d = await eddnCollect.codex({ q, new: newOnly, sort: sort.key, dir: sort.dir, page, size: SIZE });
+    if (d) setData(d);
+  }, [q, newOnly, page, sort]);
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => void load(), 5000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const pages = data ? Math.max(1, Math.ceil(data.total / SIZE)) : 1;
+  return (
+    <>
+      <div className="eddn-tab__bar">
+        <input
+          type="search"
+          className="my-exo-search-input eddn-tab__search"
+          placeholder="Find an entry, region or system…"
+          aria-label="Find a codex entry"
+          value={draft}
+          maxLength={200}
+          onChange={(ev) => setDraft(ev.target.value)}
+          onKeyDown={(ev) => {
+            if (ev.key === "Enter") {
+              setQ(draft.trim());
+              setPage(0);
+            }
+          }}
+          onBlur={() => {
+            setQ(draft.trim());
+            setPage(0);
+          }}
+        />
+        <label className="options-toggle">
+          <input
+            type="checkbox"
+            checked={newOnly}
+            onChange={(ev) => {
+              setNewOnly(ev.target.checked);
+              setPage(0);
+            }}
+          />
+          <span>Only new in their region</span>
+        </label>
+        {data && data.rows.length ? (
+          <button
+            type="button"
+            className="btn-top-neutral ui-btn ui-btn--secondary ui-btn--sm"
+            onClick={() => downloadCsv(csvFileName("EDDN codex ledger"), toCsv(data.rows, CSV))}
+          >
+            Export CSV
+          </button>
+        ) : null}
+      </div>
+      <p className="dim tiny" role="status">
+        {!data
+          ? "Reading…"
+          : data.total === 0
+            ? "No codex entries heard yet."
+            : `${data.total.toLocaleString("en-US")} rows${pages > 1 ? ` · page ${page + 1} of ${pages}` : ""}. A plant is new in its region when neither EDSM's codex data, EDAstro's, nor anything the watch heard has it there; any other entry only once the ledger has run a week.`}
+      </p>
+      {data && data.rows.length ? (
+        <table className="eddn-table eddn-table--wide">
+          <thead>
+            <tr>
+              {HEADS.map((h) => (
+                <EddnSortHead
+                  key={h.key}
+                  label={h.label}
+                  num={h.num}
+                  sort={sort}
+                  col={h.key}
+                  onSort={() => {
+                    setSort((s) => nextEddnSort(s, h.key, h.numeric));
+                    setPage(0);
+                  }}
+                />
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.rows.map((r) => (
+              <tr key={`${r.token}|${r.system ?? ""}|${r.body ?? ""}`}>
+                <td className="dim tiny">{`${r.firstAt.slice(5, 10)} ${r.firstAt.slice(11, 16)}`}</td>
+                <td>
+                  {r.name}
+                  {r.newInRegion ? <span className="eddn-chip eddn-chip--new">new in region</span> : null}
+                </td>
+                <td>{r.region ?? "—"}</td>
+                <td>
+                  <span className="eddn-tab__where">
+                    {r.body ?? r.system ?? "—"}
+                    {r.system ? <CopySystemButton system={r.system} /> : null}
+                  </span>
+                </td>
+                <td className="num">{r.count.toLocaleString("en-US")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {pages > 1 ? (
+        <div className="eddn-tab__bar">
+          <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" disabled={page === 0} onClick={() => setPage(page - 1)}>
+            Previous
+          </button>
+          <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
+            Next
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
+}

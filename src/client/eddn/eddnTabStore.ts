@@ -10,7 +10,13 @@ export interface EddnTabState {
   query: string;
   /** Toasts on the main screen for new matches while the tab is open. */
   alerts: boolean;
+  /** Which of the tab's views is open (1.4.4: the collector's views; "heard" is the 1.4.3 list). */
+  view: EddnTabView;
 }
+
+export const EDDN_TAB_VIEWS = ["kept", "live", "rules", "codex", "score", "heard"] as const;
+export type EddnTabView = (typeof EDDN_TAB_VIEWS)[number];
+const DEFAULT: EddnTabState = { query: "", alerts: false, view: "kept" };
 
 const KEY = "edexo.eddnTab";
 const listeners = new Set<() => void>();
@@ -18,13 +24,17 @@ const listeners = new Set<() => void>();
 function read(): EddnTabState {
   try {
     const j = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<EddnTabState> | null;
-    return { query: typeof j?.query === "string" ? j.query.slice(0, 300) : "", alerts: j?.alerts === true };
+    return {
+      query: typeof j?.query === "string" ? j.query.slice(0, 300) : "",
+      alerts: j?.alerts === true,
+      view: EDDN_TAB_VIEWS.includes(j?.view as EddnTabView) ? (j!.view as EddnTabView) : DEFAULT.view,
+    };
   } catch {
-    return { query: "", alerts: false };
+    return { ...DEFAULT };
   }
 }
 
-let state: EddnTabState = typeof localStorage === "undefined" ? { query: "", alerts: false } : read();
+let state: EddnTabState = typeof localStorage === "undefined" ? { ...DEFAULT } : read();
 
 export const eddnTabStore = {
   get: (): EddnTabState => state,
@@ -43,7 +53,7 @@ export const eddnTabStore = {
   },
   /** Tests only. */
   resetForTests(next?: Partial<EddnTabState>): void {
-    state = { query: "", alerts: false, ...next };
+    state = { ...DEFAULT, ...next };
     for (const l of listeners) l();
   },
 };

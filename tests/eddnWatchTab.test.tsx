@@ -83,6 +83,8 @@ describe("the tab", () => {
 
   it("lists what was heard, searches on Enter, and the alert tick waits for a search", async () => {
     (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    // 1.4.4: the 1.4.3 list is the tab's "Everything heard" view; the collector's Kept view opens first.
+    eddnTabStore.resetForTests({ view: "heard" });
     const asked: string[] = [];
     vi.stubGlobal(
       "fetch",
@@ -90,7 +92,9 @@ describe("the tab", () => {
         asked.push(url);
         const body = url.startsWith("/api/settings/notify")
           ? { prefs: { eddnWatch: { on: true } }, eddn: null }
-          : {
+          : url.startsWith("/api/eddn/collect/")
+            ? { ok: true, pending: 0, kept: 0, keptToday: 0, droppedByRule: 0, recent: [], byEvent: {}, bySoftware: {}, rules: [], codexRows: 0 }
+            : {
               rows: [{ seq: 2, at: "2026-12-01T10:00:05Z", kind: "codex", system: "Far System", body: null, text: "Codex: Green Gas Giant", software: null, distanceLy: 12.4 }],
               last: 2,
               held: 2,
