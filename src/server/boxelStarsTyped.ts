@@ -1,0 +1,146 @@
+/**
+ * Mass codes f to h: the odds of every star type (split out of server/boxelStars.ts, docs/plan-1.4.5.md §3: the file
+ * was back over 800 lines). What the boxel's known main stars show of its age window ({@link windowVerdictOf}), each
+ * system's odds from it and its own dice ({@link typedStarSet}), and the words both the table and the self-check use.
+ */
+import { parseBoxel, type PredictedStarDTO } from "../shared/boxel.js";
+import type { BoxelFrame } from "../shared/stellarPlacement.js";
+import type { Vec3 } from "../shared/boxelOrder.js";
+import { withScoop } from "../shared/scoopShare.js";
+import { STAR_CLASS_SURE } from "../shared/stellarClass.js";
+import { agePathOfAddress, fgStarOdds, H_YOUNG_GONE, hStarOdds, typedCode, type StarOdds, type WindowVerdict } from "../shared/stellarTypes.js";
+import { STAR_CLASSES, starClassIndex } from "../shared/galaxyTraits.js";
+import { boxelFrameFor, boxelPositionSet, catalogueNumbersOf, predictMaxNumber, type BoxelPositionSet } from "./boxelPositions.js";
+import type { BoxelStarSet } from "./boxelStars.js";
+
+const addressOf = (frame: BoxelFrame, n: number) => frame.base | (BigInt(n) << frame.shift);
+
+/** Shares rounded and sorted, none under 1 %. */
+export function sortedOdds(odds: StarOdds): StarOdds {
+  return odds
+    .map((o) => ({ key: o.key, share: Math.round(o.share * 1000) / 1000 }))
+    .filter((o) => o.share >= 0.01)
+    .sort((a, b) => b.share - a.share);
+}
+
+/** Odds given the stage is right (`of`): each share times how often it is. */
+export const scaleOdds = (odds: StarOdds, of: number): StarOdds => sortedOdds(odds.map((o) => ({ ...o, share: o.share * of })));
+
+/** The Star type filter's key a known main star (Spansh's words, the index's, or the journal's StarType) has. */
+export const keyOf = (star: string): string | undefined => STAR_CLASSES[starClassIndex(star)]?.key;
+const ALIVE_KEYS = new Set(["O", "B", "A", "W", "AeBe"]);
+/** A mixed boxel with this share of dead calm witnesses or more is read as a dead one (forge_types14.py). */
+const MIXED_DEAD_FROM = 0.6;
+
+/**
+ * What a mass code f, g or h boxel's known systems show of its age window (docs/boxel-star-placement-23112026.md
+ * §3z): the main or arrival stars of its systems on path A or old, alive (O, B, A, Wolf-Rayet, Herbig, their giants),
+ * dead (black hole, neutron star), both, or only other stars ("small": K, M, T Tauri …, a boxel that replaces its
+ * stars, where most are T Tauri stars). "none": known systems, but only young ones; null: none known.
+ */
+export function windowVerdictOf(frame: BoxelFrame, known: ReadonlyMap<number, string>): WindowVerdict {
+  let alive = 0;
+  let dead = 0;
+  let other = 0;
+  for (const [n, star] of known) {
+    if (!star.trim() || agePathOfAddress(addressOf(frame, n)) === "young") continue;
+    const key = keyOf(star);
+    if (key === "H" || key === "N") dead++;
+    else if (key && ALIVE_KEYS.has(key)) alive++;
+    else other++;
+  }
+  // Both: one window, many birth masses, and the share of dead ones tells (60 % and more: the star is dead 68-99 %).
+  if (alive && dead) return dead / (alive + dead) >= MIXED_DEAD_FROM ? "mixedDead" : "mixedAlive";
+  if (dead) return "dead";
+  if (alive) return "alive";
+  if (other) return "small";
+  return known.size ? "none" : null;
+}
+
+/** A scanned star's Star type key in the self-check's words (shared/boxel.ts `BoxelStarCheckDTO.real`). */
+export const REAL_OF_KEY: Partial<Record<string, string>> = {
+  W: "wolfRayet",
+  AeBe: "herbig",
+  H: "blackHole",
+  N: "neutron",
+  D: "whiteDwarf",
+  TTS: "tTauri",
+};
+
+const STAGE_OF_KEY: Partial<Record<string, NonNullable<PredictedStarDTO["stage"]>>> = {
+  W: "wolfRayet",
+  AeBe: "herbig",
+  H: "blackHole",
+  N: "neutron",
+  TTS: "tTauri",
+  small: "small",
+};
+
+/** A prediction from a list of odds: the likeliest type is the answer, and how often it is right. */
+function starFromOdds(odds: StarOdds, extra: Partial<PredictedStarDTO>): PredictedStarDTO | null {
+  const top = odds[0];
+  if (!top) return null;
+  const stage = STAGE_OF_KEY[top.key];
+  const cls = stage ? (odds.find((o) => o.key === "O" || o.key === "B" || o.key === "A")?.key ?? "O") : top.key;
+  return {
+    cls,
+    right: top.share,
+    ...(stage ? { stage } : {}),
+    ...(top.share < STAR_CLASS_SURE ? { likely: true } : {}),
+    odds,
+    ...extra,
+  };
+}
+
+/**
+ * Mass codes f, g and h (owner, 2026-11-30: every star type a prediction): each system's odds from its own dice
+ * (shared/stellarTypes.ts) and what the boxel's known systems show of its age window (`known`: system number → its
+ * main star as anyone recorded it). f and g use the placement where there is one (it tells the Herbig roll); h is
+ * not placed. Catalogue stars are real stars, not rolled: left out. Null for another mass code, a boxel whose frame
+ * is not known, or one listed too far.
+ */
+export function typedStarSet(
+  prefix: string,
+  upTo: number,
+  here: { name: string; pos: Vec3 } | null,
+  known: ReadonlyMap<number, string>,
+  /**
+   * The self-checks (review R2): `only` predicts that one system instead of every one up to `upTo` (each system's odds
+   * stand on the boxel's verdict and its own dice, not on the others'), and `placed` is the placement made once.
+   */
+  part?: { only: number; placed: BoxelPositionSet | null },
+): BoxelStarSet | null {
+  const code = parseBoxel(`${prefix}0`)?.massCode;
+  if (!code || !typedCode(code) || !(upTo >= 0) || upTo > predictMaxNumber(code)) return null;
+  const placed = code === "h" ? null : part ? part.placed : boxelPositionSet(prefix, upTo, here);
+  const frame = placed?.frame ?? boxelFrameFor(prefix);
+  if (!frame || frame.code !== code) return null;
+  const verdict = windowVerdictOf(frame, known);
+  const extra: Partial<PredictedStarDTO> = {
+    ageSeen:
+      verdict === null || verdict === "none"
+        ? "none"
+        : verdict === "mixedDead" || verdict === "mixedAlive"
+          ? "mixed"
+          : verdict,
+  };
+  const skip = catalogueNumbersOf(frame.base);
+  const stars = new Map<number, PredictedStarDTO>();
+  const from = part ? part.only : 0;
+  const to = part ? Math.min(part.only, upTo) : upTo;
+  for (let n = from; n <= to; n++) {
+    if (skip.has(n)) continue;
+    const address = addressOf(frame, n);
+    let star: PredictedStarDTO | null;
+    if (code === "h") {
+      const h = hStarOdds(address, verdict);
+      const wolf = h.odds.some((o) => o.key === "W");
+      star = starFromOdds(h.odds, { ...extra, ...(wolf && h.sub ? { sub: h.sub } : {}), ...(h.young ? { gone: H_YOUNG_GONE } : {}) });
+    } else {
+      star = starFromOdds(fgStarOdds(code, address, placed?.after?.get(n) ?? null, verdict).odds, extra);
+    }
+    star = withScoop(code, star);
+    if (star) stars.set(n, star);
+  }
+  return { stars, witnesses: 0, window: null, replaced: { heavy: null, light: null } };
+}

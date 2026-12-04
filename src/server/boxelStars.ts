@@ -27,18 +27,11 @@ import {
   ageReading,
   boxelAgeWindowFrom,
   boxelAgeWindows,
-  boxelReplacement,
-  boxelTemperatureFactor,
   E_REPLACED_T_TAURI,
-  notScoopableShare,
   predictArrivalStar,
-  replacedShare,
-  replacementWitness,
-  scoopableStarType,
   STAR_CLASS_SHARE,
   STAR_CLASS_SURE,
   STAR_STAGE_SHARE,
-  temperatureWitness,
   unagedItself,
   YOUNG_T_TAURI_FROM,
   youngClassKeep,
@@ -48,24 +41,24 @@ import {
   type AgeWindows,
   type ArrivalStarScan,
 } from "../shared/stellarClass.js";
+import {
+  boxelTemperatureFactor,
+  notScoopableShare,
+  scoopableStarType,
+  temperatureWitness,
+} from "../shared/stellarScoop.js";
+import { boxelReplacement, replacedShare, replacementWitness } from "../shared/stellarReplaced.js";
 import { agePathName } from "../shared/bioByAgePath.js";
 import { withScoop } from "../shared/scoopShare.js";
 import { systemAgeClass } from "../shared/systemAgeClass.js";
 import {
-  agePathOfAddress,
   E_HERBIG_FROM_MASS,
   E_HERBIG_SHARE,
   E_HERBIG_SHARE_YOUNG,
-  fgStarOdds,
   giantOdds,
-  H_YOUNG_GONE,
   herbigPicked,
-  hStarOdds,
   typedCode,
-  type StarOdds,
-  type WindowVerdict,
 } from "../shared/stellarTypes.js";
-import { STAR_CLASSES, starClassIndex } from "../shared/galaxyTraits.js";
 import { visitedEntry, type VisitedSystem } from "./boxel.js";
 import {
   boxelFrameFor,
@@ -74,6 +67,7 @@ import {
   PREDICT_MAX_NUMBER,
   predictMaxNumber,
 } from "./boxelPositions.js";
+import { keyOf, REAL_OF_KEY, scaleOdds, sortedOdds, typedStarSet, windowVerdictOf } from "./boxelStarsTyped.js";
 
 /**
  * Whether the boxels round a place replace their heavy stars (server/boxelReplacedMap.ts: the EDDN year's verdicts,
@@ -180,7 +174,14 @@ function evidenceOf(
   return out;
 }
 
-function verdictsOf(frame: BoxelFrame, evidence: readonly Evidence[]): Verdicts {
+/**
+ * What one scan says of the boxel replacing its stars, under one age window: null when its age alone makes it a small
+ * star (it says nothing), else its witness (null: none). The same for every left-out set that leaves the same window,
+ * so the self-checks keep it per system and window (review R2: they were quadratic in BigInt dice).
+ */
+type SwapMemo = Map<string, { heavy: boolean; replaced: boolean } | null | "small">;
+
+function verdictsOf(frame: BoxelFrame, evidence: readonly Evidence[], swapMemo?: SwapMemo): Verdicts {
   const witnesses = evidence.flatMap((e) => (e.temperature ? [e.temperature] : []));
   const readings = evidence.flatMap((e) => (e.reading ? [e.reading] : []));
   const window = boxelAgeWindowFrom(frame.code, readings);
@@ -188,10 +189,18 @@ function verdictsOf(frame: BoxelFrame, evidence: readonly Evidence[]): Verdicts 
   const windows = window ? null : boxelAgeWindows(frame.code, centreOf(frame)[1], readings);
   // Whether the boxel replaces its stars: his scans, less the ones whose age alone makes them a small star.
   const swaps: { heavy: boolean; replaced: boolean }[] = [];
+  const windowKey = window ? `${window.width}|${window.bases.join()}` : "-";
   for (const e of evidence) {
-    if (predictArrivalStar(addressOf(frame, e.n), frame.code, e.at, 1, window)?.stage === "small") continue;
-    const w = replacementWitness(addressOf(frame, e.n), frame.code, e.at, e.scan);
-    if (w) swaps.push(w);
+    const key = `${e.n}|${windowKey}`;
+    let got = swapMemo?.get(key);
+    if (got === undefined) {
+      got =
+        predictArrivalStar(addressOf(frame, e.n), frame.code, e.at, 1, window)?.stage === "small"
+          ? "small"
+          : replacementWitness(addressOf(frame, e.n), frame.code, e.at, e.scan);
+      swapMemo?.set(key, got);
+    }
+    if (got && got !== "small") swaps.push(got);
   }
   return {
     factor: boxelTemperatureFactor(witnesses),
@@ -358,129 +367,6 @@ function noScoopStar(frame: BoxelFrame, n: number): PredictedStarDTO | null {
   return withScoop(frame.code, { cls: "L/T/Y", right, noScoop: true, ...(right < STAR_CLASS_SURE ? { likely: true } : {}) });
 }
 
-/** Shares rounded and sorted, none under 1 %. */
-function sortedOdds(odds: StarOdds): StarOdds {
-  return odds
-    .map((o) => ({ key: o.key, share: Math.round(o.share * 1000) / 1000 }))
-    .filter((o) => o.share >= 0.01)
-    .sort((a, b) => b.share - a.share);
-}
-
-/** Odds given the stage is right (`of`): each share times how often it is. */
-const scaleOdds = (odds: StarOdds, of: number): StarOdds => sortedOdds(odds.map((o) => ({ ...o, share: o.share * of })));
-
-/** The Star type filter's key a known main star (Spansh's words, the index's, or the journal's StarType) has. */
-const keyOf = (star: string): string | undefined => STAR_CLASSES[starClassIndex(star)]?.key;
-const ALIVE_KEYS = new Set(["O", "B", "A", "W", "AeBe"]);
-/** A mixed boxel with this share of dead calm witnesses or more is read as a dead one (forge_types14.py). */
-const MIXED_DEAD_FROM = 0.6;
-
-/**
- * What a mass code f, g or h boxel's known systems show of its age window (docs/boxel-star-placement-23112026.md
- * §3z): the main or arrival stars of its systems on path A or old, alive (O, B, A, Wolf-Rayet, Herbig, their giants),
- * dead (black hole, neutron star), both, or only other stars ("small": K, M, T Tauri …, a boxel that replaces its
- * stars, where most are T Tauri stars). "none": known systems, but only young ones; null: none known.
- */
-export function windowVerdictOf(frame: BoxelFrame, known: ReadonlyMap<number, string>): WindowVerdict {
-  let alive = 0;
-  let dead = 0;
-  let other = 0;
-  for (const [n, star] of known) {
-    if (!star.trim() || agePathOfAddress(addressOf(frame, n)) === "young") continue;
-    const key = keyOf(star);
-    if (key === "H" || key === "N") dead++;
-    else if (key && ALIVE_KEYS.has(key)) alive++;
-    else other++;
-  }
-  // Both: one window, many birth masses, and the share of dead ones tells (60 % and more: the star is dead 68-99 %).
-  if (alive && dead) return dead / (alive + dead) >= MIXED_DEAD_FROM ? "mixedDead" : "mixedAlive";
-  if (dead) return "dead";
-  if (alive) return "alive";
-  if (other) return "small";
-  return known.size ? "none" : null;
-}
-
-/** A scanned star's Star type key in the self-check's words (shared/boxel.ts `BoxelStarCheckDTO.real`). */
-const REAL_OF_KEY: Partial<Record<string, string>> = {
-  W: "wolfRayet",
-  AeBe: "herbig",
-  H: "blackHole",
-  N: "neutron",
-  D: "whiteDwarf",
-  TTS: "tTauri",
-};
-
-const STAGE_OF_KEY: Partial<Record<string, NonNullable<PredictedStarDTO["stage"]>>> = {
-  W: "wolfRayet",
-  AeBe: "herbig",
-  H: "blackHole",
-  N: "neutron",
-  TTS: "tTauri",
-  small: "small",
-};
-
-/** A prediction from a list of odds: the likeliest type is the answer, and how often it is right. */
-function starFromOdds(odds: StarOdds, extra: Partial<PredictedStarDTO>): PredictedStarDTO | null {
-  const top = odds[0];
-  if (!top) return null;
-  const stage = STAGE_OF_KEY[top.key];
-  const cls = stage ? (odds.find((o) => o.key === "O" || o.key === "B" || o.key === "A")?.key ?? "O") : top.key;
-  return {
-    cls,
-    right: top.share,
-    ...(stage ? { stage } : {}),
-    ...(top.share < STAR_CLASS_SURE ? { likely: true } : {}),
-    odds,
-    ...extra,
-  };
-}
-
-/**
- * Mass codes f, g and h (owner, 2026-11-30: every star type a prediction): each system's odds from its own dice
- * (shared/stellarTypes.ts) and what the boxel's known systems show of its age window (`known`: system number → its
- * main star as anyone recorded it). f and g use the placement where there is one (it tells the Herbig roll); h is
- * not placed. Catalogue stars are real stars, not rolled: left out. Null for another mass code, a boxel whose frame
- * is not known, or one listed too far.
- */
-function typedStarSet(
-  prefix: string,
-  upTo: number,
-  here: { name: string; pos: Vec3 } | null,
-  known: ReadonlyMap<number, string>,
-): BoxelStarSet | null {
-  const code = parseBoxel(`${prefix}0`)?.massCode;
-  if (!code || !typedCode(code) || !(upTo >= 0) || upTo > predictMaxNumber(code)) return null;
-  const placed = code === "h" ? null : boxelPositionSet(prefix, upTo, here);
-  const frame = placed?.frame ?? boxelFrameFor(prefix);
-  if (!frame || frame.code !== code) return null;
-  const verdict = windowVerdictOf(frame, known);
-  const extra: Partial<PredictedStarDTO> = {
-    ageSeen:
-      verdict === null || verdict === "none"
-        ? "none"
-        : verdict === "mixedDead" || verdict === "mixedAlive"
-          ? "mixed"
-          : verdict,
-  };
-  const skip = catalogueNumbersOf(frame.base);
-  const stars = new Map<number, PredictedStarDTO>();
-  for (let n = 0; n <= upTo; n++) {
-    if (skip.has(n)) continue;
-    const address = addressOf(frame, n);
-    let star: PredictedStarDTO | null;
-    if (code === "h") {
-      const h = hStarOdds(address, verdict);
-      const wolf = h.odds.some((o) => o.key === "W");
-      star = starFromOdds(h.odds, { ...extra, ...(wolf && h.sub ? { sub: h.sub } : {}), ...(h.young ? { gone: H_YOUNG_GONE } : {}) });
-    } else {
-      star = starFromOdds(fgStarOdds(code, address, placed?.after?.get(n) ?? null, verdict).odds, extra);
-    }
-    star = withScoop(code, star);
-    if (star) stars.set(n, star);
-  }
-  return { stars, witnesses: 0, window: null, replaced: { heavy: null, light: null } };
-}
-
 /** The last answer per placement: the table and the order ask again after every refresh. */
 const memo = new WeakMap<Map<number, number>, { key: string; set: BoxelStarSet }>();
 
@@ -592,13 +478,14 @@ export function boxelStarCheck(
   // boxel (his other scans, the recorded main stars), itself left out.
   const code = parseBoxel(`${prefix}0`)?.massCode;
   if (code && typedCode(code)) {
+    const placed = code === "h" || !(upTo >= 0) || upTo > predictMaxNumber(code) ? null : boxelPositionSet(prefix, upTo, here);
     for (const [n, scan] of scans) {
       if (n > upTo) continue;
-      const otherScans = new Map(scans);
-      otherScans.delete(n);
+      // Everything known of the boxel but this system: the recorded main stars, his other scans over them.
       const others = new Map(known);
+      for (const [m, sc] of scans) others.set(m, sc.starType);
       others.delete(n);
-      const predicted = boxelStarSet(prefix, upTo, here, otherScans, others)?.stars.get(n);
+      const predicted = typedStarSet(prefix, upTo, here, others, { only: n, placed })?.stars.get(n);
       if (!predicted?.odds?.length) continue;
       checked++;
       const key = keyOf(scan.starType) ?? "other";
@@ -620,8 +507,9 @@ export function boxelStarCheck(
   const { frame, after } = boxelPositionSet(prefix, upTo, here);
   if (!frame || !after || !STAR_CLASS_SHARE[frame.code]) return null;
   const evidence = evidenceOf(frame, after, scans);
+  const swapMemo: SwapMemo = new Map();
   for (const e of evidence) {
-    const predicted = starOf(frame, e.n, e.at, verdictsOf(frame, evidence.filter((x) => x !== e)), true);
+    const predicted = starOf(frame, e.n, e.at, verdictsOf(frame, evidence.filter((x) => x !== e), swapMemo), true);
     if (!predicted) continue;
     checked++;
     const real = scannedAs(frame, e);
@@ -728,12 +616,13 @@ export function checkBoxelArrivalStars(
       : { ...noneOf("rule"), evidence };
 
   if (typedCode(code)) {
+    const placed = code === "h" ? null : boxelPositionSet(prefix, upTo, null);
     for (const n of want) {
       const otherScans = leaveOut(scans, n);
       const others = new Map(known);
       others.delete(n);
       for (const [m, sc] of otherScans) others.set(m, sc.starType);
-      const predicted = typedStarSet(prefix, upTo, null, others)?.stars.get(n) ?? null;
+      const predicted = typedStarSet(prefix, upTo, null, others, { only: n, placed })?.stars.get(n) ?? null;
       const { type, from } = realOf(n);
       const key = type ? (keyOf(type) ?? "other") : null;
       out.set(
@@ -762,6 +651,7 @@ export function checkBoxelArrivalStars(
     return out;
   }
   const all = evidenceOf(frame, after, scans);
+  const swapMemo: SwapMemo = new Map();
   for (const n of want) {
     const at = after.get(n);
     if (at == null) {
@@ -769,7 +659,7 @@ export function checkBoxelArrivalStars(
       continue;
     }
     const others = all.filter((e) => e.n !== n);
-    const predicted = starOf(frame, n, at, verdictsOf(frame, others), true);
+    const predicted = starOf(frame, n, at, verdictsOf(frame, others, swapMemo), true);
     const own = all.find((e) => e.n === n);
     const { type, from } = realOf(n);
     let realAs: string | null = null;
@@ -790,3 +680,5 @@ function checkOf(checked: number, misses: BoxelStarCheckDTO["misses"]): Omit<Box
   misses.sort((x, y) => x.n - y.n);
   return { checked, right: checked - misses.length, misses };
 }
+
+export { windowVerdictOf };

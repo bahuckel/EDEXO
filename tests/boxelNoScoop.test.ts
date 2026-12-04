@@ -7,13 +7,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { STAR_CLASS_SURE } from "../src/shared/stellarClass.js";
 import {
   massCodeABirthMass,
   NO_SCOOP_SHARE,
   notScoopableShare,
   scoopableStarType,
-  STAR_CLASS_SURE,
-} from "../src/shared/stellarClass.js";
+} from "../src/shared/stellarScoop.js";
 import { boxelFrame } from "../src/shared/stellarPlacement.js";
 import { boxelStarCheck, boxelStarSet } from "../src/server/boxelStars.js";
 import {

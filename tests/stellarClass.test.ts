@@ -15,22 +15,19 @@ import {
   ageReading,
   boxelAgeWindows,
   boxelAgeWindowFrom,
-  boxelReplacement,
-  boxelTemperatureFactor,
   MAIN_SEQUENCE,
   mainSequenceClassAt,
   predictArrivalStar,
-  replacedShare,
-  replacementWitness,
   stageAt,
   STAR_CLASS_SHARE,
   STAR_CLASS_SURE,
   starClassKnown,
   systemAges,
-  temperatureWitness,
   type AgeWindow,
   type ArrivalStarScan,
 } from "../src/shared/stellarClass.js";
+import { boxelTemperatureFactor, temperatureWitness } from "../src/shared/stellarScoop.js";
+import { boxelReplacement, replacedShare, replacementWitness } from "../src/shared/stellarReplaced.js";
 import { boxelArrivalScans, boxelStarCheck, boxelStarSet } from "../src/server/boxelStars.js";
 import { setBoxelLookupSource, setBoxelSectorSource } from "../src/server/boxelPositions.js";
 import type { BoxelLookupRecord } from "../src/server/boxelLookup.js";

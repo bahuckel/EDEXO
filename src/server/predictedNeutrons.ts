@@ -32,9 +32,9 @@ import {
   arrivalStageFromRolls,
   boxelAgeWindowFrom,
   boxelAgeWindows,
-  replacedShare,
   STAR_STAGE_SHARE,
 } from "../shared/stellarClass.js";
+import { replacedShare } from "../shared/stellarReplaced.js";
 import type { NeutronIndex, NeutronStar } from "./neutronIndex.js";
 import { getProjectRoot, resolveUserSettingsJsonPath } from "./paths.js";
 import { loadSectorNames } from "./expedition.js";

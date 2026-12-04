@@ -9,7 +9,8 @@
  */
 import type { MassCode } from "./boxelAdvice.js";
 import { agePathName, type AgePathName } from "./bioByAgePath.js";
-import { MASS_BAND, massCodeABirthMass } from "./stellarClass.js";
+import { MASS_BAND } from "./stellarClass.js";
+import { massCodeABirthMass } from "./stellarScoop.js";
 import { TYPED_MASS_BAND } from "./stellarTypes.js";
 import { systemRolls } from "./stellarPlacement.js";
 
