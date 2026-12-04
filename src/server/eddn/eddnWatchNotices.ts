@@ -30,6 +30,8 @@ export interface EddnWatchNoticeSink {
 export interface EddnWatchNotices {
   onBody(b: WatchBody): void;
   onCodex(e: Extract<WatchEvent, { kind: "codex" }>): void;
+  /** A find from elsewhere (the collector's "ring the bell" keep rules): through the same repeat check and hourly cap. */
+  announce(f: EddnFind): void;
   /** Tell the held-back counts of an hour that has closed, even if no find came after it. */
   tick(): void;
   /** The last finds that reached the bell, newest first (the Options panel's list; kept across restarts). */
@@ -111,6 +113,9 @@ export function createEddnWatchNotices(opts: {
         ctx(),
       );
       if (finds.length) tell(finds);
+    },
+    announce(f) {
+      tell([f]);
     },
     tick() {
       const p = prefs();

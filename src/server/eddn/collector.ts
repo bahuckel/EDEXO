@@ -1,0 +1,672 @@
+/**
+ * The EDDN watch tab's collector (shared/eddnCollect.ts; owner, 2026-12-04: "not to save everything scanned, only
+ * specific things with filters ... very similar to [his EDDN bio collector] in a tab"). What the watch hears
+ * (eddnWatch.ts: bodies joined across messages in its window, codex entries, and every envelope for the scoreboard)
+ * comes in here:
+ *
+ * - each body that changed is flattened into the rule fields and run through his keep / drop rules; a kept body is
+ *   stored and updated by later news of it; the rest stays in the watch's window until it runs out (that is the
+ *   collector's "pending" pool);
+ * - every codex entry goes to the **codex ledger** (one row per entry, system and body; the first heard per entry and
+ *   region marks "new in region"), whatever the rules say;
+ * - every envelope is tallied (what the relay carries, by event and by app) and scored (collectScoreboard.ts).
+ *
+ * Kept in `edexo-eddn-collector.json` in the profile, written at most once a minute and on shutdown.
+ */
+import { existsSync, readFileSync } from "node:fs";
+import {
+  defaultEddnRules,
+  eddnDecide,
+  EDDN_FIELDS,
+  EDDN_RULES_MAX,
+  validateEddnRule,
+  type EddnBodyRowDTO,
+  type EddnCodexRowDTO,
+  type EddnCollectRecentDTO,
+  type EddnCollectRule,
+  type EddnCollectStatusDTO,
+  type EddnFieldValues,
+} from "../../shared/eddnCollect.js";
+import { classifyGreenGiant } from "../../shared/greenGasGiant.js";
+import { writeFileAtomic } from "../atomicWrite.js";
+import { EddnScorer } from "./collectScoreboard.js";
+import type { EddnEnvelope } from "./eddnMessage.js";
+import type { WatchBody } from "./watchBodies.js";
+import type { StarPos, WatchEvent } from "./watchEvents.js";
+
+type CodexEvent = Extract<WatchEvent, { kind: "codex" }>;
+
+/** A codex entry heard on a body. */
+export interface BodyCodexHit {
+  token: string;
+  name: string;
+  biology: boolean;
+  region: string | null;
+  newInRegion: boolean;
+  at: string;
+}
+
+export interface KeptBody {
+  body: WatchBody;
+  codex: BodyCodexHit[];
+  rules: string[];
+  keptAt: string;
+  updates: number;
+  /** Distance from him when it was kept (ly); null when not known. */
+  distanceLy: number | null;
+  software: string[];
+}
+
+interface CodexRow {
+  token: string;
+  name: string;
+  category: string | null;
+  region: string | null;
+  systemId64: string;
+  system: string | null;
+  body: string | null;
+  firstAt: string;
+  lastAt: string;
+  count: number;
+  newInRegion: boolean;
+}
+
+export interface CollectorDeps {
+  /** A species or variant codex token's species name ("Stratum Tectonicas"), else null. */
+  speciesName(token: string): string | null;
+  /** A genus token's name ("Stratum"), else null. */
+  genusName(token: string): string | null;
+  /** A species' list price (credits), else null. */
+  priceOf(species: string): number | null;
+  /** A codex token's English name, else null. */
+  codexName(token: string): string | null;
+  /** A codex region token ("$Codex_RegionName_18;") as its name ("Inner Orion Spur"), else null. */
+  regionName(token: string): string | null;
+  /** A plant (species, colour) nobody has reported in this region by EDEXO's codex data (EDSM's dump). */
+  plantNewInRegion(region: string, species: string, colour: string | null): boolean;
+  /** Where he is; null when not known. */
+  here(): StarPos | null;
+  /** The systems Frontier populated (SystemAddress digits). */
+  bubble: ReadonlySet<string>;
+  /** A keep rule with "ring the bell" kept a body. */
+  notify?(rule: EddnCollectRule, kept: KeptBody, why: string): void;
+  filePath?: string | null;
+  now?: () => number;
+}
+
+export const KEPT_MAX = 20_000;
+export const CODEX_ROWS_MAX = 30_000;
+const RECENT_MAX = 60;
+const TALLY_KEYS_MAX = 200;
+const SYSTEMS_MAX = 50_000;
+const SCORE_DAYS = 90;
+const SAVE_EVERY_MS = 60_000;
+const NEAREST_FIRST = new Set(["distanceFromYouLy", "distanceFromSolLy", "distanceLs"]);
+const G = 9.80665;
+const ATM = 101325;
+
+export interface EddnCollector {
+  onBody(b: WatchBody): void;
+  onCodex(e: CodexEvent): void;
+  onEnvelope(env: EddnEnvelope): void;
+  status(): EddnCollectStatusDTO;
+  rules(): EddnCollectRule[];
+  putRule(input: unknown): { rule: EddnCollectRule } | { error: string };
+  deleteRule(id: string): boolean;
+  moveRule(id: string, by: -1 | 1): boolean;
+  /** What a draft rule would keep among the bodies in the watch's window and the kept ones. */
+  testRule(input: unknown): { error: string } | { pending: number; kept: number; sample: EddnBodyRowDTO[] };
+  /**
+   * The kept bodies, filtered and sorted: by a rule field, "keptAt", "lastAt", "body" (its name), "what" (the one-line
+   * summary) or "rules"; `dir` 1 up, -1 down (default: newest, biggest, nearest first, names A to Z).
+   */
+  bodies(q: { text?: string; rule?: string; sort?: string; dir?: 1 | -1; page?: number; size?: number }): { total: number; rows: EddnBodyRowDTO[] };
+  body(key: string): (EddnBodyRowDTO & { codex: BodyCodexHit[]; scan: WatchBody["scan"]; genusTokens: string[]; speciesTokens: string[] }) | null;
+  deleteBody(key: string): boolean;
+  /** The codex ledger, sorted by "firstAt" (default, newest first), "lastAt", "name", "region", "place", "count" or "newInRegion". */
+  codex(q: { newOnly?: boolean; text?: string; sort?: string; dir?: 1 | -1; page?: number; size?: number }): { total: number; rows: EddnCodexRowDTO[] };
+  scoreboard(days: number): ReturnType<EddnScorer["table"]>;
+  /** Writes the file now if anything changed (shutdown). */
+  flush(): void;
+  /** Once a minute: the scoreboard's honk window, the save. */
+  tick(): void;
+}
+
+type SortValue = number | string | boolean | string[] | null | undefined;
+
+/** One sort step: numbers and flags by value, text A to Z, lists by their text; unknown or empty last either way. */
+export function compareSort(x: SortValue, y: SortValue, dir: 1 | -1): number {
+  const blank = (v: SortValue) => v == null || v === "" || (Array.isArray(v) && v.length === 0);
+  if (blank(x) || blank(y)) return blank(x) === blank(y) ? 0 : blank(x) ? 1 : -1;
+  const n = (v: SortValue) => (typeof v === "boolean" ? (v ? 1 : 0) : v);
+  const a = n(x);
+  const b = n(y);
+  const d = typeof a === "number" && typeof b === "number" ? a - b : String(Array.isArray(a) ? a.join(", ") : a).localeCompare(String(Array.isArray(b) ? b.join(", ") : b));
+  return d * dir;
+}
+
+const dist = (a: StarPos | null, b: StarPos | null): number | null =>
+  a && b ? Math.round(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) * 10) / 10 : null;
+
+function tally(map: Record<string, number>, key: string): void {
+  if (map[key] === undefined && Object.keys(map).length >= TALLY_KEYS_MAX) return;
+  map[key] = (map[key] ?? 0) + 1;
+}
+
+export function createEddnCollector(deps: CollectorDeps): EddnCollector {
+  const now = deps.now ?? Date.now;
+  let rules: EddnCollectRule[] = defaultEddnRules();
+  const kept = new Map<string, KeptBody>();
+  // Bodies still waiting (the watch's window holds them; this keeps the latest copy and their codex entries).
+  const pending = new Map<string, { body: WatchBody; codex: BodyCodexHit[] }>();
+  const systems = new Map<string, { stars: Map<number, string> }>();
+  const codexRows = new Map<string, CodexRow>();
+  const codexFirsts = new Set<string>();
+  const scorer = new EddnScorer(deps.bubble, now);
+  const recent: EddnCollectRecentDTO[] = [];
+  const byEvent: Record<string, number> = {};
+  const bySoftware: Record<string, number> = {};
+  let droppedByRule = 0;
+  let dirty = false;
+  let lastSave = now();
+
+  load();
+
+  function load(): void {
+    if (!deps.filePath || !existsSync(deps.filePath)) return;
+    try {
+      const j = JSON.parse(readFileSync(deps.filePath, "utf8")) as Record<string, unknown>;
+      if (Array.isArray(j.rules)) {
+        const ok = (j.rules as unknown[]).flatMap((r) => {
+          const v = validateEddnRule(r);
+          if (!("rule" in v)) return [];
+          const hits = typeof (r as { hits?: unknown }).hits === "number" ? (r as { hits: number }).hits : 0;
+          return [{ ...v.rule, id: String((r as { id?: unknown }).id ?? v.rule.id), hits }];
+        });
+        rules = ok.slice(0, EDDN_RULES_MAX);
+      }
+      for (const k of Array.isArray(j.kept) ? (j.kept as KeptBody[]) : [])
+        if (k?.body?.key) kept.set(k.body.key, { ...k, software: Array.isArray(k.software) ? k.software : [], codex: Array.isArray(k.codex) ? k.codex : [] });
+      for (const r of Array.isArray(j.codexRows) ? (j.codexRows as CodexRow[]) : [])
+        if (r?.token) codexRows.set(`${r.token}|${r.systemId64}|${r.body ?? ""}`, r);
+      for (const f of Array.isArray(j.codexFirsts) ? (j.codexFirsts as unknown[]) : []) if (typeof f === "string") codexFirsts.add(f);
+      scorer.restore(j.score as { daily?: unknown; uploaders?: unknown });
+    } catch {
+      /* a broken file: start again, it is written over at the next save */
+    }
+  }
+
+  function save(): void {
+    lastSave = now();
+    if (!dirty || !deps.filePath) return;
+    dirty = false;
+    scorer.prune(SCORE_DAYS);
+    const body = {
+      formatVersion: 1,
+      rules,
+      kept: [...kept.values()],
+      codexRows: [...codexRows.values()],
+      codexFirsts: [...codexFirsts],
+      score: scorer.rollups(),
+    };
+    try {
+      writeFileAtomic(deps.filePath, `${JSON.stringify(body)}\n`, "utf8");
+    } catch {
+      dirty = true;
+    }
+  }
+
+  const changed = () => {
+    dirty = true;
+    if (now() - lastSave > SAVE_EVERY_MS) save();
+  };
+
+  /* ---- fields ---- */
+
+  const speciesOf = (b: WatchBody, codex: readonly BodyCodexHit[]): string[] => {
+    const out: string[] = [];
+    for (const t of b.species) {
+      const n = deps.speciesName(t);
+      if (n && !out.includes(n)) out.push(n);
+    }
+    for (const c of codex) {
+      if (!c.biology) continue;
+      const n = deps.speciesName(c.token);
+      if (n && !out.includes(n)) out.push(n);
+    }
+    return out;
+  };
+
+  function values(b: WatchBody, codex: readonly BodyCodexHit[], at: StarPos | null = deps.here()): EddnFieldValues {
+    const s = b.scan ?? {};
+    const sys = systems.get(b.systemId64);
+    const starClasses = sys ? [...new Set(sys.stars.values())] : [];
+    const species = speciesOf(b, codex);
+    const prices = species.map((n) => deps.priceOf(n) ?? 0);
+    const inBubble = deps.bubble.has(b.systemId64);
+    const unwalked = b.footfall === false && !inBubble;
+    const base = prices.reduce((a, p) => a + p, 0);
+    const ggg = s.planetClass
+      ? classifyGreenGiant({
+          planetClass: s.planetClass,
+          surfaceTemperatureK: s.surfaceTemperature,
+          massEM: s.massEM,
+          radiusM: s.radius,
+          bodyName: b.body,
+          codex: codex.some((c) => /green/i.test(c.name) && /giant/i.test(c.name)),
+        })
+      : null;
+    const genera = b.genuses.flatMap((t) => {
+      const n = deps.genusName(t);
+      return n ? [n] : [];
+    });
+    return {
+      systemName: b.system,
+      bodyName: b.body,
+      region: codex.find((c) => c.region)?.region ?? null,
+      distanceFromYouLy: dist(b.pos, at),
+      distanceFromSolLy: b.pos ? Math.round(Math.hypot(b.pos.x, b.pos.y, b.pos.z) * 10) / 10 : null,
+      inBubble,
+      planetClass: s.planetClass ?? null,
+      landable: s.landable ?? null,
+      gravityG: s.surfaceGravity != null ? s.surfaceGravity / G : null,
+      surfaceTempK: s.surfaceTemperature ?? null,
+      surfacePressureAtm: s.surfacePressure != null ? s.surfacePressure / ATM : null,
+      volcanism: s.volcanism ?? (b.scan ? "" : null),
+      terraformState: s.terraformState ?? (b.scan ? "" : null),
+      distanceLs: s.distanceFromArrivalLs ?? null,
+      radiusKm: s.radius != null ? s.radius / 1000 : null,
+      massEM: s.massEM ?? null,
+      ringed: b.scan ? (s.rings?.length ?? 0) > 0 : null,
+      atmosphere: s.atmosphere ?? (b.scan ? "" : null),
+      heliumPct: s.heliumPct ?? null,
+      bioSignals: b.bio,
+      geoSignals: b.geo,
+      dssMapped: b.genuses.length > 0,
+      genera,
+      species,
+      speciesCount: species.length,
+      bioValue: species.length ? (unwalked ? base * 5 : base) : null,
+      bioValueTop: species.length ? Math.max(...prices) : null,
+      firstFootfallFree: b.footfall == null ? null : b.footfall === false,
+      greenGasGiant: ggg ? ggg.level === "confirmed" || ggg.level === "catalogued" : b.scan ? false : null,
+      greenGasGiantLikely: ggg ? ggg.level === "likely" : b.scan ? false : null,
+      heliumGasGiant: s.planetClass ? s.planetClass.toLowerCase() === "helium gas giant" : null,
+      codexEntries: codex.map((c) => c.name),
+      codexNewInRegion: codex.some((c) => c.newInRegion),
+      starType: s.starType ?? null,
+      hostStarClass: (s.parentStar != null ? sys?.stars.get(s.parentStar) : undefined) ?? sys?.stars.get(0) ?? null,
+      mainStarClass: sys?.stars.get(0) ?? null,
+      starClasses,
+      wasDiscovered: b.discovered,
+      wasMapped: b.mapped,
+      software: b.software ? [b.software] : [],
+    };
+  }
+
+  /** "Helium gas giant · 3 species, 41.2 M cr", for the feed. */
+  function what(v: EddnFieldValues): string {
+    const parts: string[] = [];
+    if (v.starType) parts.push(`${String(v.starType)} star`);
+    else if (v.planetClass) parts.push(String(v.planetClass));
+    if (v.greenGasGiant) parts.push("green gas giant");
+    if (typeof v.bioSignals === "number" && v.bioSignals > 0) parts.push(`${v.bioSignals} bio`);
+    if (typeof v.speciesCount === "number" && v.speciesCount > 0)
+      parts.push(`${v.speciesCount} species${typeof v.bioValue === "number" ? `, ${(v.bioValue / 1e6).toFixed(1)} M cr` : ""}`);
+    if (v.codexNewInRegion) parts.push("codex entry new in region");
+    return parts.join(" · ") || "body";
+  }
+
+  const pushRecent = (e: EddnCollectRecentDTO) => {
+    recent.unshift(e);
+    if (recent.length > RECENT_MAX) recent.length = RECENT_MAX;
+  };
+
+  const ruleNames = (ids: readonly string[]) => ids.map((id) => rules.find((r) => r.id === id)?.name ?? id);
+
+  const rowOf = (k: KeptBody): EddnBodyRowDTO => {
+    const v = values(k.body, k.codex);
+    v.distanceFromYouLy = k.distanceLy ?? v.distanceFromYouLy ?? null;
+    v.software = k.software;
+    return { key: k.body.key, system: k.body.system, body: k.body.body, values: v, rules: ruleNames(k.rules), keptAt: k.keptAt, lastAt: k.body.lastAt };
+  };
+
+  /* ---- the pipeline ---- */
+
+  function consider(b: WatchBody, codex: BodyCodexHit[], trigger: string): void {
+    const have = kept.get(b.key);
+    if (have) {
+      have.body = b;
+      have.codex = codex.length ? mergeCodex(have.codex, codex) : have.codex;
+      have.updates++;
+      if (b.software && !have.software.includes(b.software)) have.software = [...have.software, b.software].slice(-6);
+      const v = values(have.body, have.codex);
+      const d = eddnDecide(rules, v);
+      for (const id of d.kept) if (!have.rules.includes(id)) have.rules.push(id);
+      pushRecent({ at: new Date(now()).toISOString(), kind: "updated", key: b.key, system: b.system, body: b.body, what: `${trigger}: ${what(v)}`, rules: ruleNames(have.rules), distanceLy: have.distanceLy });
+      changed();
+      return;
+    }
+    pending.set(b.key, { body: b, codex });
+    if (pending.size > 60_000) pending.delete(pending.keys().next().value!);
+    const here = deps.here();
+    const v = values(b, codex, here);
+    const d = eddnDecide(rules, v);
+    if (d.dropped.length) {
+      droppedByRule++;
+      for (const id of d.dropped) bump(id);
+      return;
+    }
+    if (!d.keep) return;
+    const k: KeptBody = {
+      body: b,
+      codex,
+      rules: d.kept,
+      keptAt: new Date(now()).toISOString(),
+      updates: 1,
+      distanceLy: dist(b.pos, here),
+      software: b.software ? [b.software] : [],
+    };
+    kept.set(b.key, k);
+    pending.delete(b.key);
+    while (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value!);
+    for (const id of d.kept) bump(id);
+    pushRecent({ at: k.keptAt, kind: "kept", key: b.key, system: b.system, body: b.body, what: what(v), rules: ruleNames(d.kept), distanceLy: k.distanceLy });
+    for (const id of d.kept) {
+      const r = rules.find((x) => x.id === id);
+      if (r?.notify) deps.notify?.(r, k, what(v));
+    }
+    changed();
+  }
+
+  const bump = (id: string) => {
+    const r = rules.find((x) => x.id === id);
+    if (r) r.hits++;
+  };
+
+  function mergeCodex(a: readonly BodyCodexHit[], b: readonly BodyCodexHit[]): BodyCodexHit[] {
+    const out = [...a];
+    for (const c of b) if (!out.some((x) => x.token === c.token)) out.push(c);
+    return out.slice(-50);
+  }
+
+  function noteStar(b: WatchBody): void {
+    const t = b.scan?.starType;
+    if (!t) return;
+    let s = systems.get(b.systemId64);
+    if (!s) {
+      s = { stars: new Map() };
+      systems.set(b.systemId64, s);
+      if (systems.size > SYSTEMS_MAX) systems.delete(systems.keys().next().value!);
+    }
+    s.stars.set(b.bodyId, t);
+  }
+
+  const onBody = (b: WatchBody): void => {
+    noteStar(b);
+    // A star is a body too: kept when a rule asks for its type.
+    const codex = kept.get(b.key)?.codex ?? pending.get(b.key)?.codex ?? [];
+    consider(structuredCloneBody(b), codex, "news");
+  };
+
+  const onCodex = (e: CodexEvent): void => {
+    const english = deps.codexName(e.token);
+    const biology = /biology/i.test(e.category ?? "") || deps.speciesName(e.token) != null;
+    // EDSM's table lacks a few entries (Guardian ruins, Thargoid sites): the token made readable, capitalised.
+    const name = english ?? (biology ? deps.speciesName(e.token) : null) ?? e.name.charAt(0).toUpperCase() + e.name.slice(1);
+    const region = e.region ? (deps.regionName(e.region) ?? e.region) : null;
+    const firstKey = `${e.token}|${region ?? ""}`;
+    const heardFirst = !!region && !codexFirsts.has(firstKey);
+    if (region) codexFirsts.add(firstKey);
+    // A plant: new when EDSM's codex data lacks it there too. Anything else: only what this ledger has heard, which
+    // starts empty, so it says nothing until the ledger has run a week.
+    let newInRegion = false;
+    if (heardFirst && region) {
+      if (biology) {
+        const sp = deps.speciesName(e.token);
+        const colour = english && / - /.test(english) ? english.split(" - ").pop()!.trim() : null;
+        newInRegion = !!sp && deps.plantNewInRegion(region, sp, colour);
+      } else newInRegion = ledgerOldEnough();
+    }
+    const rowKey = `${e.token}|${e.systemId64}|${e.body ?? ""}`;
+    const row = codexRows.get(rowKey);
+    if (row) {
+      row.count++;
+      if (e.at > row.lastAt) row.lastAt = e.at;
+      if (e.at < row.firstAt) row.firstAt = e.at;
+    } else {
+      codexRows.set(rowKey, {
+        token: e.token,
+        name,
+        category: e.category,
+        region,
+        systemId64: e.systemId64,
+        system: e.system,
+        body: e.body,
+        firstAt: e.at,
+        lastAt: e.at,
+        count: 1,
+        newInRegion,
+      });
+      while (codexRows.size > CODEX_ROWS_MAX) codexRows.delete(codexRows.keys().next().value!);
+    }
+    changed();
+    if (e.bodyId == null) return;
+    const key = `${e.systemId64}:${e.bodyId}`;
+    const hit: BodyCodexHit = { token: e.token, name, biology, region, newInRegion, at: e.at };
+    const have = kept.get(key);
+    if (have) {
+      consider(have.body, [hit], "codex");
+      return;
+    }
+    const p = pending.get(key);
+    const body: WatchBody = p?.body ?? {
+      key,
+      systemId64: e.systemId64,
+      bodyId: e.bodyId,
+      system: e.system,
+      body: e.body,
+      pos: e.pos,
+      scan: null,
+      discovered: null,
+      mapped: null,
+      footfall: null,
+      bio: null,
+      geo: null,
+      genuses: [],
+      species: [],
+      firstAt: e.at,
+      lastAt: e.at,
+      software: e.software,
+      heardAt: now(),
+    };
+    consider(body, mergeCodex(p?.codex ?? [], [hit]), "codex");
+  };
+
+  const startedLedgerAt = (() => {
+    let first = "";
+    for (const r of codexRows.values()) if (!first || r.firstAt < first) first = r.firstAt;
+    return first ? Date.parse(first) : now();
+  })();
+  const ledgerOldEnough = () => now() - startedLedgerAt > 7 * 86_400_000;
+
+  const onEnvelope = (env: EddnEnvelope): void => {
+    const schema = String(env.$schemaRef ?? "").replace(/^https?:\/\/eddn\.edcd\.io\/schemas\//, "");
+    const m = env.message as Record<string, unknown> | undefined;
+    tally(byEvent, `${schema} ${String(m?.event ?? "-")}`);
+    const sw = (env as { header?: { softwareName?: unknown } }).header?.softwareName;
+    if (typeof sw === "string") tally(bySoftware, sw);
+    scorer.ingest(env);
+  };
+
+  const today = () => new Date(now()).toISOString().slice(0, 10);
+
+  return {
+    onBody,
+    onCodex,
+    onEnvelope,
+    status: () => ({
+      pending: pending.size,
+      kept: kept.size,
+      keptToday: [...kept.values()].filter((k) => k.keptAt.startsWith(today())).length,
+      droppedByRule,
+      recent: recent.slice(),
+      byEvent: { ...byEvent },
+      bySoftware: { ...bySoftware },
+      rules: rules.map(({ id, name, enabled, action, hits, notify }) => ({ id, name, enabled, action, hits, notify })),
+      codexRows: codexRows.size,
+    }),
+    rules: () => rules.map((r) => ({ ...r, conditions: r.conditions.map((c) => ({ ...c })) })),
+    putRule(input) {
+      const id = (input as { id?: unknown } | null)?.id;
+      const existing = typeof id === "string" ? rules.find((r) => r.id === id) : undefined;
+      if (!existing && rules.length >= EDDN_RULES_MAX) return { error: `At most ${EDDN_RULES_MAX} rules.` };
+      const v = validateEddnRule(input, existing);
+      if (!("rule" in v)) return v;
+      rules = existing ? rules.map((r) => (r.id === existing.id ? v.rule : r)) : [...rules, v.rule];
+      // The bodies waiting are asked again: a new rule keeps what is already heard (the collector's "re-run").
+      for (const p of [...pending.values()]) consider(p.body, p.codex, "rules changed");
+      dirty = true;
+      save();
+      return v;
+    },
+    deleteRule(id) {
+      const before = rules.length;
+      rules = rules.filter((r) => r.id !== id);
+      if (rules.length === before) return false;
+      dirty = true;
+      save();
+      return true;
+    },
+    moveRule(id, by) {
+      const i = rules.findIndex((r) => r.id === id);
+      const j = i + by;
+      if (i < 0 || j < 0 || j >= rules.length) return false;
+      const next = rules.slice();
+      [next[i], next[j]] = [next[j]!, next[i]!];
+      rules = next;
+      dirty = true;
+      save();
+      return true;
+    },
+    testRule(input) {
+      const v = validateEddnRule(input);
+      if (!("rule" in v)) return v;
+      const one = [{ ...v.rule, enabled: true }];
+      const hit = (b: WatchBody, c: BodyCodexHit[]) => {
+        const d = eddnDecide(one, values(b, c));
+        return v.rule.action === "drop" ? d.dropped.length > 0 : d.keep;
+      };
+      let p = 0;
+      let k = 0;
+      const sample: EddnBodyRowDTO[] = [];
+      for (const x of pending.values())
+        if (hit(x.body, x.codex)) {
+          p++;
+          if (sample.length < 20)
+            sample.push({ key: x.body.key, system: x.body.system, body: x.body.body, values: values(x.body, x.codex), rules: [], keptAt: "", lastAt: x.body.lastAt });
+        }
+      for (const x of kept.values())
+        if (hit(x.body, x.codex)) {
+          k++;
+          if (sample.length < 20) sample.push(rowOf(x));
+        }
+      return { pending: p, kept: k, sample };
+    },
+    bodies(q) {
+      const text = (q.text ?? "").trim().toLowerCase();
+      let list = [...kept.values()];
+      if (q.rule) list = list.filter((k) => k.rules.includes(q.rule!));
+      if (text) list = list.filter((k) => `${k.body.system ?? ""} ${k.body.body ?? ""}`.toLowerCase().includes(text));
+      let rows = list.map(rowOf);
+      const sort = q.sort ?? "keptAt";
+      const field = EDDN_FIELDS.find((f) => f.key === sort);
+      const key = (r: EddnBodyRowDTO): SortValue =>
+        field
+          ? (r.values[field.key] ?? null)
+          : sort === "lastAt"
+            ? r.lastAt
+            : sort === "body"
+              ? (r.body ?? r.system)
+              : sort === "what"
+                ? what(r.values)
+                : sort === "rules"
+                  ? r.rules.join(", ")
+                  : r.keptAt;
+      // Default: times newest first, distances nearest first, other numbers biggest first, names A to Z.
+      const dir =
+        q.dir ??
+        (sort === "keptAt" || sort === "lastAt" ? -1 : field?.type === "number" || field?.type === "boolean" ? (NEAREST_FIRST.has(sort) ? 1 : -1) : 1);
+      rows.sort((a, b) => compareSort(key(a), key(b), dir));
+      const size = Math.min(500, Math.max(1, q.size ?? 100));
+      const page = Math.max(0, q.page ?? 0);
+      const total = rows.length;
+      rows = rows.slice(page * size, page * size + size);
+      return { total, rows };
+    },
+    body(key) {
+      const k = kept.get(key);
+      if (!k) return null;
+      return { ...rowOf(k), codex: k.codex, scan: k.body.scan, genusTokens: k.body.genuses, speciesTokens: k.body.species };
+    },
+    deleteBody(key) {
+      const ok = kept.delete(key);
+      if (ok) changed();
+      return ok;
+    },
+    codex(q) {
+      const text = (q.text ?? "").trim().toLowerCase();
+      let rows = [...codexRows.values()];
+      if (q.newOnly) rows = rows.filter((r) => r.newInRegion);
+      if (text) rows = rows.filter((r) => `${r.name} ${r.region ?? ""} ${r.system ?? ""}`.toLowerCase().includes(text));
+      const sort = q.sort ?? "firstAt";
+      const key = (r: CodexRow): SortValue =>
+        sort === "lastAt"
+          ? r.lastAt
+          : sort === "name"
+            ? r.name
+            : sort === "region"
+              ? r.region
+              : sort === "place"
+                ? (r.body ?? r.system)
+                : sort === "count"
+                  ? r.count
+                  : sort === "newInRegion"
+                    ? r.newInRegion
+                    : r.firstAt;
+      const dir = q.dir ?? (sort === "name" || sort === "region" || sort === "place" ? 1 : -1);
+      rows.sort((a, b) => compareSort(key(a), key(b), dir));
+      const size = Math.min(500, Math.max(1, q.size ?? 100));
+      const page = Math.max(0, q.page ?? 0);
+      return {
+        total: rows.length,
+        rows: rows.slice(page * size, page * size + size).map((r) => ({
+          token: r.token,
+          name: r.name,
+          category: r.category,
+          region: r.region,
+          system: r.system,
+          body: r.body,
+          firstAt: r.firstAt,
+          lastAt: r.lastAt,
+          count: r.count,
+          newInRegion: r.newInRegion,
+        })),
+      };
+    },
+    scoreboard: (days) => scorer.table(days),
+    flush() {
+      save();
+    },
+    tick() {
+      scorer.sweep();
+      for (const [key, p] of pending) if (now() - p.body.heardAt > 6 * 60 * 60_000) pending.delete(key);
+      if (dirty && now() - lastSave > SAVE_EVERY_MS) save();
+    },
+  };
+}
+
+/** The watch's window mutates its bodies in place: a kept body takes its own copy. */
+function structuredCloneBody(b: WatchBody): WatchBody {
+  return { ...b, pos: b.pos ? { ...b.pos } : null, scan: b.scan ? { ...b.scan } : null, genuses: b.genuses.slice(), species: b.species.slice() };
+}

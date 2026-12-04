@@ -137,6 +137,7 @@ function eddnPredictionOptions(ctx: BootContext) {
   return {
     getEddnFinds: () => eddnNotices.finds(),
     getEddnFeed: (q) => eddnFeed.query(q, store.commanderPos ?? null),
+    eddnCollector: () => ctx.eddnCollector,
     procgenChecksStatus: () => procgenChecks.status(),
     starPredictionsMode: () => store.starPredictions,
     predictFinderStars: (names, budgetMs) => predictStarKeysMany(names, knownStars, budgetMs),

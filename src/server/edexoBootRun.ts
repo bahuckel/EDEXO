@@ -169,6 +169,7 @@ export function edexoRuntime(ctx: BootContext, ready: Promise<void>, booted: Pro
     backupService.dispose();
     eddnWatch.setOn(false);
     clearInterval(eddnTick);
+    ctx.eddnCollector.flush();
     procgenChecks.stop();
     gamePresence.dispose();
     dataAutoRefresh.stop();

@@ -8,7 +8,7 @@
  *
  * **It reads; nothing is sent.** The relay sees the connection (an IP address), as any website would.
  */
-import { decodeEddnFrame } from "./eddnMessage.js";
+import { decodeEddnFrame, type EddnEnvelope } from "./eddnMessage.js";
 import { EDDN_HOST, EDDN_PORT } from "./eddnConsumer.js";
 import { ZmtpSubscriber, type ZmtpSubscriberOptions } from "./zmtpSubscriber.js";
 import { decodeWatchEvent, WATCH_SCHEMAS, type WatchEvent } from "./watchEvents.js";
@@ -29,6 +29,8 @@ export interface EddnWatchOptions {
   now?: () => number;
   onBody?: (body: WatchBody, event: WatchEvent) => void;
   onCodex?: (event: Extract<WatchEvent, { kind: "codex" }>) => void;
+  /** Every decoded envelope of the schemas read, before it is sorted (the collector's tallies and scoreboard). */
+  onEnvelope?: (envelope: EddnEnvelope) => void;
   /** A change of state or counters worth showing (the Options panel's status line). */
   onStatus?: (status: EddnWatchStatusDTO) => void;
 }
@@ -87,8 +89,9 @@ export function createEddnWatch(opts: EddnWatchOptions = {}): EddnWatch {
       ring[slot] = 0;
     }
     ring[slot]!++;
-    const env = decodeEddnFrame(raw, WATCH_SCHEMAS);
-    const e = env ? decodeWatchEvent(env) : null;
+    const envelope = decodeEddnFrame(raw, WATCH_SCHEMAS);
+    if (envelope) opts.onEnvelope?.(envelope);
+    const e = envelope ? decodeWatchEvent(envelope) : null;
     if (!e) return;
     kept[e.kind]++;
     if (e.kind === "codex") {

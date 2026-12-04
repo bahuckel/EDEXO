@@ -6,6 +6,7 @@ import type express from "express";
 import { localOnly, requestIsFromThisPc } from "../lanAuth.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
 import type { NotifySettingsDTO } from "../../shared/notices.js";
+import { registerEddnCollectRoutes } from "./eddnCollectRoutes.js";
 
 /**
  * The EDDN watch is the PC's (owner, 2026-12-01, docs/plan-01122026-eddn-watch.md §5: "Do not show on phone"): a phone
@@ -53,6 +54,8 @@ export function registerNoticesRoutes(app: express.Express, opts: HttpServerOpti
     const q = typeof req.query.q === "string" ? req.query.q.slice(0, 300) : undefined;
     res.json({ ok: true, ...opts.getEddnFeed({ after: num(req.query.after), q, limit: num(req.query.limit) }) });
   });
+
+  registerEddnCollectRoutes(app, opts);
 
   app.post("/api/settings/notify", (req, res) => {
     if (typeof opts.setNotifyPrefs !== "function") {

@@ -4,6 +4,7 @@
  * so the type-level cycle between httpServer.ts and routes/ is gone; httpServer.ts re-exports them for
  * edexoBootstrap and the tests.
  */
+import type { EddnCollector } from "./eddn/collector.js";
 import type { SpanshSystemHit } from "./spanshSystemHydration.js";
 import type { StarPredictionMode } from "../shared/starPredictions.js";
 import type { ProcgenChecksStatusDTO } from "../shared/procgenChecks.js";
@@ -220,6 +221,8 @@ export interface HttpServerOptions {
   getEddnFinds?: () => EddnFind[];
   /** GET `/api/eddn/feed?after=&q=&limit=` — what the EDDN watch has seen since the app started (server/eddn/watchFeed.ts). */
   getEddnFeed?: (q: WatchFeedQuery) => WatchFeedPage;
+  /** `/api/eddn/collect/*` — the EDDN watch tab's collector: rules, kept bodies, codex ledger, scoreboard (server/eddn/collector.ts). */
+  eddnCollector?: () => EddnCollector;
   /** GET `/api/records` — every type's records, his and EDAstro's (Statistics → Records). */
   getRecords?: () => RecordsDTO;
   /** POST `/api/records/fetch-galactic` — download EDAstro's records pages (galacticRecords.ts). */

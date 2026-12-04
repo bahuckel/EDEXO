@@ -210,6 +210,18 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   // The EDDN watch is the PC's (owner 2026-12-01: "Do not show on phone").
   "GET /api/eddn/finds": "pc",
   "GET /api/eddn/feed": "pc",
+  // routes/eddnCollectRoutes.ts: the EDDN watch tab's collector, the PC's like the rest of the watch.
+  "GET /api/eddn/collect/status": "pc",
+  "GET /api/eddn/collect/rules": "pc",
+  "POST /api/eddn/collect/rules": "pc",
+  "POST /api/eddn/collect/rules/test": "pc",
+  "POST /api/eddn/collect/rules/:id/move": "pc",
+  "DELETE /api/eddn/collect/rules/:id": "pc",
+  "GET /api/eddn/collect/bodies": "pc",
+  "GET /api/eddn/collect/bodies/:key": "pc",
+  "DELETE /api/eddn/collect/bodies/:key": "pc",
+  "GET /api/eddn/collect/codex": "pc",
+  "GET /api/eddn/collect/scoreboard": "pc",
   "POST /api/settings/notify": "lan",
   "POST /api/settings/star-predictions": "lan",
   // routes/procgenRoutes.ts

@@ -47,6 +47,8 @@ export interface WatchScan extends RuleRecord {
   ageMy?: number;
   /** The atmosphere's helium, % (a gas giant's `AtmosphereComposition`): the "Helium-rich boxels" rule reads it. */
   heliumPct?: number;
+  /** The body number of the nearest star it orbits (`Parents`), for the collector's host star (collector.ts). */
+  parentStar?: number;
 }
 
 export type WatchEvent =
@@ -154,6 +156,15 @@ function scanOf(m: Record<string, unknown>): WatchScan {
   set("luminosity", str(m.Luminosity));
   set("stellarMass", num(m.StellarMass));
   set("ageMy", num(m.Age_MY));
+  if (Array.isArray(m.Parents)) {
+    for (const p of m.Parents) {
+      const star = p && typeof p === "object" ? (p as { Star?: unknown }).Star : undefined;
+      if (typeof star === "number") {
+        s.parentStar = star;
+        break;
+      }
+    }
+  }
   if (Array.isArray(m.AtmosphereComposition)) {
     for (const g of m.AtmosphereComposition) {
       const o = g && typeof g === "object" ? (g as { Name?: unknown; Percent?: unknown }) : null;
@@ -169,8 +180,11 @@ function bodyIdOf(m: Record<string, unknown>): number | null {
   return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
 }
 
-/** The schemas decodeWatchEvent reads (eddnWatch.ts skips every other frame before parsing it). */
-export const WATCH_SCHEMAS = ["/journal/", "/fssbodysignals/", "/scanorganic/", "/codexentry/"] as const;
+/**
+ * The schemas the watch parses (eddnWatch.ts skips every other frame before parsing it). FSSDiscoveryScan (the honk)
+ * only feeds the collector's scoreboard (collectScoreboard.ts): decodeWatchEvent returns null for it.
+ */
+export const WATCH_SCHEMAS = ["/journal/", "/fssbodysignals/", "/scanorganic/", "/codexentry/", "/fssdiscoveryscan/"] as const;
 
 /** What one EDDN envelope says that a watch rule could be about; null for everything else. */
 export function decodeWatchEvent(env: EddnEnvelope): WatchEvent | null {

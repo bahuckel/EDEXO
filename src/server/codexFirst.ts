@@ -39,6 +39,8 @@ interface Loaded {
   byBase: Map<string, string>;
   /** Every codex id EDSM knows, any kind → its English name ("codex_ent_green_sudarsky_class_i" → "Green Gas Giant"). */
   names: Map<string, string>;
+  /** A biological codex id, variant or base ("codex_ent_stratum_07_f", "codex_ent_stratum_07") → "Stratum Tectonicas". */
+  speciesNames: Map<string, string>;
 }
 
 let memo: ({ root: string } & Loaded) | null = null;
@@ -73,6 +75,7 @@ function load(projectRoot: string): Loaded | null {
     const byId = new Map<string, [string, string]>();
     const byBase = new Map<string, string>();
     const names = new Map<string, string>();
+    const speciesNames = new Map<string, string>();
     for (const [id, name, kind] of j.types ?? []) {
       names.set(id, name);
       if (kind !== "bio") continue;
@@ -80,8 +83,12 @@ function load(projectRoot: string): Loaded | null {
       byId.set(id, sc);
       const base = id.replace(/_[a-z0-9]+$/, "");
       if (!byBase.has(base)) byBase.set(base, sc[0]);
+      const dash = name.indexOf(" - ");
+      const species = dash >= 0 ? name.slice(0, dash).trim() : name.trim();
+      speciesNames.set(id, species);
+      if (!speciesNames.has(base)) speciesNames.set(base, species);
     }
-    memo = { root: projectRoot, logged, regions, generated: j.source?.generated ?? null, byId, byBase, names };
+    memo = { root: projectRoot, logged, regions, generated: j.source?.generated ?? null, byId, byBase, names, speciesNames };
     return memo;
   } catch {
     return null;
@@ -95,6 +102,14 @@ function load(projectRoot: string): Loaded | null {
  */
 export function codexEntryName(projectRoot: string, token: string): string | null {
   return load(projectRoot)?.names.get(codexEntryKey(token)) ?? null;
+}
+
+/**
+ * A biological codex token's species name, variant or species token (`$Codex_Ent_Stratum_07_F_Name;` or
+ * `$Codex_Ent_Stratum_07_Name;` → "Stratum Tectonicas"), as EDSM's id table has it; null for anything else.
+ */
+export function codexSpeciesName(projectRoot: string, token: string): string | null {
+  return load(projectRoot)?.speciesNames.get(codexEntryKey(token)) ?? null;
 }
 
 /** EDAstro's plants per region, read through EDSM's id table: full keys, and species-only keys. */
