@@ -137,15 +137,17 @@ describe("/api/stations/along", () => {
   const closers: (() => Promise<void>)[] = [];
   afterEach(async () => {
     for (const c of closers.splice(0)) await c();
-    vi.doUnmock("../src/server/stationsIndex.js");
+    vi.doUnmock("../src/server/stationsFile.js");
     vi.resetModules();
   });
 
   async function start(over: Record<string, unknown>) {
     vi.resetModules();
-    vi.doMock("../src/server/stationsIndex.js", async (orig) => {
-      const real = await orig<typeof import("../src/server/stationsIndex.js")>();
-      const idx = new real.StationsIndex(encode(SYSTEMS));
+    // The index's loader lives in stationsFile.ts since the 1.4.5 split.
+    vi.doMock("../src/server/stationsFile.js", async (orig) => {
+      const real = await orig<typeof import("../src/server/stationsFile.js")>();
+      const { StationsIndex: Index } = await import("../src/server/stationsIndex.js");
+      const idx = new Index(encode(SYSTEMS));
       return { ...real, loadStationsIndex: () => idx };
     });
     const { createHttpServer } = await import("../src/server/httpServer.js");

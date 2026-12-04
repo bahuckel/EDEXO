@@ -16,14 +16,8 @@ import { summariseStatistics } from "../statistics.js";
 import { statisticsScanProgress } from "../statisticsScan.js";
 
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
-import {
-  downloadStations,
-  loadStationsIndex,
-  probeStationsRelease,
-  stationsStatus,
-  type StationFilter,
-  type StationsIndex,
-} from "../stationsIndex.js";
+import { type StationFilter, type StationsIndex } from "../stationsIndex.js";
+import { downloadStations, loadStationsIndex, probeStationsRelease, stationsStatus } from "../stationsFile.js";
 import { corridorOf, routeAhead, type RoutePoint } from "../routeCorridor.js";
 import { touchGalaxyMemory } from "../galaxyMemory.js";
 import { readAutoRefreshSettings, writeAutoRefreshSettings } from "../dataAutoRefresh.js";

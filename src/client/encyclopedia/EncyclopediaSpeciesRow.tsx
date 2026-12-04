@@ -9,13 +9,8 @@ import { Tooltip } from "../ui/Tooltip";
 import { photoCreditTitle } from "../photoCredit";
 import { RarityGem } from "../RarityGem";
 import { ExomasteryPlanetsBody } from "../EncyclopediaPanels";
-import {
-  GuideBandsBlock,
-  GuideColoursBlock,
-  GuideMeasuredBlock,
-  GuideWithinBlock,
-  type GuideBody,
-} from "../FieldGuide";
+import { GuideColoursBlock, GuideMeasuredBlock, type GuideBody } from "../FieldGuide";
+import { GuideBandsBlock, GuideWithinBlock } from "../FieldGuideBands";
 import { EncyclopediaSpeciesConditions, type CardVerdicts } from "./conditions";
 import type { GuideMaps } from "./data";
 import { EncyclopediaThumb, RegionMark } from "./EncyclopediaThumb";

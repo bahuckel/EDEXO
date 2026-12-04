@@ -14,7 +14,7 @@ import { GGG_CATALOGUE } from "../shared/gggCatalogue.js";
 import { GGG_CANDIDATES } from "../shared/gggCandidates.js";
 import { HELIUM_GIANTS } from "../shared/heliumGiants.js";
 import { ALIEN_SITES, type AlienSiteKind } from "../shared/alienSites.js";
-import { loadStationsIndex } from "./stationsIndex.js";
+import { loadStationsIndex } from "./stationsFile.js";
 import {
   classifyGreenGiant,
   greenCodexClassLabel,

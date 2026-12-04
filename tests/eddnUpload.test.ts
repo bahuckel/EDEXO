@@ -14,14 +14,13 @@ import {
   EDDN_SOFTWARE_NAME,
   EDDN_SOFTWARE_VERSION,
   EDDN_UPLOAD_URL,
-  EddnUploader,
   eddnGameIsLive,
   newEddnSessionState,
   observeEddnLine,
   stripLocalised,
-  type EddnPostResult,
   type EddnSessionState,
 } from "../src/server/eddnUpload.js";
+import { EddnUploader, type EddnPostResult } from "../src/server/eddnUploader.js";
 import type { JournalLine } from "../src/shared/types.js";
 
 const line = (over: Record<string, unknown>): JournalLine =>

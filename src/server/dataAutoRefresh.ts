@@ -17,7 +17,7 @@ import {
   stationsFilePath,
   stationsReleaseIsNewer,
   stationsStatus,
-} from "./stationsIndex.js";
+} from "./stationsFile.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 
 /** The intervals offered (hours); 0 = off. */

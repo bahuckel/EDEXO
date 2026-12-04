@@ -11,7 +11,7 @@ import { readJournalFull } from "./journalWatcher.js";
 import { readEdsmCredentials } from "./edsmCredentials.js";
 import { EdsmAutoFetcher } from "./edsmAutoFetch.js";
 import { CANONN_CLIENT_VERSION, CanonnUploader } from "./canonnUpload.js";
-import { EddnUploader } from "./eddnUpload.js";
+import { EddnUploader } from "./eddnUploader.js";
 import { fetchEdsmBodiesAsExplorationRecords } from "./edsmSystemHydration.js";
 import { runEdsmCatchUp, type EdsmCatchUpScope } from "./edsmCatchUp.js";
 

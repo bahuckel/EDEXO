@@ -14,7 +14,7 @@ import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { galaxyLayer, type GalaxyLayerKind } from "../galaxyLayers.js";
 import { GALAXY_LAYER_KINDS } from "../../shared/galaxyLayers.js";
 import { clearBarrenTable } from "../boxelBarren.js";
-import { clearStationsIndex } from "../stationsIndex.js";
+import { clearStationsIndex } from "../stationsFile.js";
 import { clearNeutronIndex } from "../neutronIndex.js";
 import { clearBoxelFacts } from "../predictedNeutrons.js";
 import { clearJumponiumIndex } from "../jumponiumIndex.js";

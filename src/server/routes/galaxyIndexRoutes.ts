@@ -11,7 +11,7 @@ import { clearBioIndexCache } from "../bioIndex.js";
 import { clearGalaxyCatalogueCache, clearGalaxySystemValues } from "../galaxyValueSearch.js";
 import { clearSystemTraits } from "../galaxyTraits.js";
 import { downloadGalaxyIndex, galaxyIndexStatus, probeGalaxyIndexSize } from "../galaxyIndexFiles.js";
-import { downloadStations, probeStationsRelease, stationsStatus } from "../stationsIndex.js";
+import { downloadStations, probeStationsRelease, stationsStatus } from "../stationsFile.js";
 import { downloadNeutrons, neutronsStatus, probeNeutronsRelease } from "../neutronIndex.js";
 import { downloadJumponium, jumponiumIndexStatus, probeJumponiumRelease } from "../jumponiumIndex.js";
 

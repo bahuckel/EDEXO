@@ -19,7 +19,7 @@ import { doneAddresses, MAX_PLAN_STOPS, nextTarget, ordinalsOf } from "../galaxy
 import type { GalaxyFindDTO, GalaxySystemDTO } from "../../shared/dto/galaxy.js";
 import { loadSystemTraits } from "../galaxyTraits.js";
 import { STAR_CLASSES } from "../../shared/galaxyTraits.js";
-import { loadStationsIndex, stationsStatus } from "../stationsIndex.js";
+import { loadStationsIndex, stationsStatus } from "../stationsFile.js";
 import { noIndex, sendBinary } from "./galaxyHttp.js";
 
 export function registerGalaxyMapRoutes(app: express.Express, opts: HttpServerOptions): void {

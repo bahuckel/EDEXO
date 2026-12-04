@@ -12,7 +12,8 @@
  */
 import type { GameStateStore } from "../gameState.js";
 import { touchGalaxyMemory } from "../galaxyMemory.js";
-import { loadStationsIndex, type StationsIndex } from "../stationsIndex.js";
+import { type StationsIndex } from "../stationsIndex.js";
+import { loadStationsIndex } from "../stationsFile.js";
 
 export type LocalCoords = [number, number, number];
 export type LocalStationFacts = { type: string; pad: "L" | "M" | "S" | ""; arrivalLs: number };

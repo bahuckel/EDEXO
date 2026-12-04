@@ -38,7 +38,7 @@ const RAW: Record<string, string> = {
   "src/server/jumponiumIndex.ts": "a download streamed to .part, then renamed",
   "src/server/neutronIndex.ts": "a download streamed to .part, then renamed",
   "src/server/predictedNeutrons.ts": "a download streamed to .part, then renamed",
-  "src/server/stationsIndex.ts": "a download streamed to .part, then renamed",
+  "src/server/stationsFile.ts": "a download streamed to .part, then renamed",
   "src/server/backupZip.ts": "the backup zip, streamed",
   "src/server/backup.ts": "a restore moves files into place",
   "src/server/commanderMigration.ts": "a one-time move of files into a commander folder",

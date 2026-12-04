@@ -6,15 +6,9 @@
  * line. A selected boxel's card lists the system names nobody has recorded (`/api/expedition/boxel`).
  */
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import type {
-  ExpeditionBoxelDTO,
-  ExpeditionCandidatesDTO,
-  ExpeditionFieldDTO,
-  ExpeditionPlanDTO,
-} from "@shared/dto/expedition";
+import type { ExpeditionBoxelDTO, ExpeditionFieldDTO, ExpeditionPlanDTO } from "@shared/dto/expedition";
 import { fmtLy } from "@shared/format";
 import type { GalaxyFindDTO } from "@shared/dto/galaxy";
-import { formatValue } from "./galaxy3d/clusters";
 import { G3D_HELP, MenuHead, MenuRow } from "./galaxy3d/G3dMenu";
 import { PickList, type PickOption } from "./galaxy3d/PickList";
 import { CopySystemButton } from "./CopySystemButton";
@@ -28,14 +22,14 @@ import { FROM_NAME_SHORT } from "@shared/fromNameWords";
 */
 export { EXPEDITION_FOCUS_EVENT, crShort, takeExpeditionFocus } from "./expeditionFocus";
 
-type Xyz = { x: number; y: number; z: number };
+export type Xyz = { x: number; y: number; z: number };
 
 /*
   The drawer's own look in tw: utilities (plan 3.4, 2026-10-12): no rules of its own in galaxy-3d.css.
   The g3d-menu / g3d-panel frame is shared with the other drawers and keeps its rules; the g3d-exp-*
   names stay as hooks. Hover / focus as [&:hover], not hover:, which only applies with a mouse.
 */
-const EXP_LIST = "tw:list-none tw:m-[4px_0_0] tw:p-0 tw:grid tw:gap-[3px]";
+export const EXP_LIST = "tw:list-none tw:m-[4px_0_0] tw:p-0 tw:grid tw:gap-[3px]";
 const EXP_GO =
   "g3d-exp-row__go tw:grid tw:gap-[1px] tw:text-left tw:p-[4px_6px] tw:[background:var(--accent-a06)] tw:[border:1px_solid_var(--accent-a15)] tw:text-text tw:[font:inherit] tw:cursor-pointer tw:min-w-0 tw:[&:hover]:[border-color:var(--accent)] tw:[&:hover]:[background:var(--accent-a15)] tw:[&:focus-visible]:[border-color:var(--accent)] tw:[&:focus-visible]:[background:var(--accent-a15)]";
 
@@ -73,9 +67,9 @@ interface TargetsDTO {
   stars: { name: string; systems: number }[];
 }
 const fmtCount = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
-const CANDIDATES_SHOWN = 12;
+export const CANDIDATES_SHOWN = 12;
 /** The server lists at most this many names (expedition.ts `candidateSystems`). */
-const CANDIDATE_CAP = 200;
+export const CANDIDATE_CAP = 200;
 
 /** What a boxel is ranked by: credits per jump, or the species' bodies per jump in target-species mode. */
 export function expeditionScore(b: ExpeditionBoxelDTO, species: boolean): number {
@@ -652,139 +646,5 @@ export function ExpeditionDrawer({
       </p>
       {field ? <p className="dim tiny">Tables {field.builtAt} · averages over boxels like these, not a promise about one.</p> : null}
     </aside>
-  );
-}
-
-/** The side card for a selected boxel: its score and the system names nobody has recorded. */
-export function ExpeditionBoxelCard({
-  b,
-  species,
-  targetLabel = null,
-  inPlan,
-  onTogglePlan,
-  ship,
-}: {
-  b: ExpeditionBoxelDTO;
-  species: boolean;
-  /** Looking for bodies, stars or worth (plan 5.2): what the matches are, in words. */
-  targetLabel?: string | null;
-  inPlan: boolean;
-  onTogglePlan: () => void;
-  ship: Xyz | null;
-}) {
-  const [c, setC] = useState<ExpeditionCandidatesDTO | null>(null);
-  const [all, setAll] = useState(false);
-  useEffect(() => {
-    setC(null);
-    const q = new URLSearchParams({ key: b.key, ...(ship ? { x: String(ship.x), y: String(ship.y), z: String(ship.z) } : {}) });
-    const ac = new AbortController();
-    void fetch(`/api/expedition/boxel?${q}`, { signal: ac.signal })
-      .then(jsonOrNull<ExpeditionCandidatesDTO>)
-      .then((j: ExpeditionCandidatesDTO | null) => {
-        if (!ac.signal.aborted) setC(j);
-      })
-      .catch(() => undefined);
-    return () => ac.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [b.key]);
-  const names = c ? (all ? c.candidates : c.candidates.slice(0, CANDIDATES_SHOWN)) : [];
-  return (
-    <div data-testid="g3d-expedition-card">
-      <h2 className="g3d-panel__name">{b.name ?? `${b.code} boxel`}</h2>
-      <p className="g3d-panel__meta">
-        Expedition · {b.code} boxel, {b.cubeLy} ly across{b.region ? ` · ${b.region}` : ""}
-      </p>
-      {b.mixed ? (
-        <p className="g3d-panel__note">A hand-named sector shares this sector: near it, the systems may carry that sector&apos;s name instead.</p>
-      ) : null}
-      <dl className="g3d-exp-facts tw:grid tw:grid-cols-[auto_minmax(0,1fr)] tw:gap-[2px_10px] tw:m-[6px_0] tw:text-xs tw:[&_dt]:text-muted tw:[&_dd]:m-0">
-        {b.matches != null ? (
-          <>
-            <dt>Expected</dt>
-            <dd>
-              ≈{b.matches < 10 ? b.matches.toFixed(2) : Math.round(b.matches)} {targetLabel ?? "matches"} in its unflown systems (from the
-              systems Spansh holds whole like it)
-            </dd>
-          </>
-        ) : null}
-        {b.spansh ? (
-          <>
-            <dt>Spansh</dt>
-            <dd>
-              {b.spansh.known.toLocaleString("en-US")} of its systems known
-              {b.spansh.found != null ? `, ${b.spansh.found} of them with it already` : ""} (looked up{" "}
-              {b.spansh.fetchedAt.slice(0, 10)}; the expected count is after both)
-            </dd>
-          </>
-        ) : null}
-        {b.detourLy != null ? (
-          <>
-            <dt>Route</dt>
-            <dd>
-              {fmtLy(b.detourLy)} detour · {fmtLy(b.offLy ?? 0)} off the line · {Math.round((b.along ?? 0) * 100)} % of the way
-            </dd>
-          </>
-        ) : null}
-        <dt>Worth</dt>
-        <dd>
-          {species ? `${(b.speciesBodies ?? 0).toFixed(2)} bodies of the species expected` : `${formatValue(b.ev / 100_000)} in first footfalls expected`}
-        </dd>
-        <dt>Per jump</dt>
-        <dd>
-          {crShort(b.evPerJump)} CR · {b.jumps} jumps ({fmtLy(b.distanceLy)} away, then one per system)
-        </dd>
-        <dt>Systems</dt>
-        <dd>
-          about {b.systems} · {Math.round(b.pBio * 1000) / 10} % with biology here · {b.recorded} already recorded
-          {b.barren ? ` · ${b.barren} flown since 2025 without biology` : ""}
-          {b.visited ? ` · ${b.visited} visited by you` : ""}
-        </dd>
-        {b.topGenera.length ? (
-          <>
-            <dt>Mostly</dt>
-            <dd>{b.topGenera.map((g) => `${g.genus} ${Math.round(g.share * 100)} %`).join(" · ")}</dd>
-          </>
-        ) : null}
-      </dl>
-      <p>
-        <button type="button" className="btn-top-toggle" aria-pressed={inPlan} onClick={onTogglePlan}>
-          {inPlan ? "Take out of the plan" : "Add to the plan"}
-        </button>
-      </p>
-      {c ? (
-        c.candidates.length ? (
-          <>
-            <p className="g3d-menu__sub">
-              Nobody has recorded{" "}
-              {c.candidates.length === 1
-                ? "this one"
-                : c.candidates.length >= CANDIDATE_CAP
-                  ? `the first ${c.candidates.length}`
-                  : `these ${c.candidates.length}`}
-              {c.knownSystems ? ` (${c.knownSystems} known left out)` : ""}:
-            </p>
-            <ul
-              className={`g3d-exp-names ${EXP_LIST} tw:[&_li]:text-xs tw:[&_li]:flex tw:[&_li]:items-center tw:[&_li]:gap-[6px]`}
-              data-testid="g3d-expedition-names"
-            >
-              {names.map((n) => (
-                <li key={n}>
-                  {n} <CopySystemButton system={n} />
-                </li>
-              ))}
-            </ul>
-            {c.candidates.length > CANDIDATES_SHOWN ? (
-              <button type="button" className="btn-top-toggle" onClick={() => setAll((v) => !v)}>
-                {all ? "Fewer" : `All ${c.candidates.length}`}
-              </button>
-            ) : null}
-          </>
-        ) : (
-          <p className="dim">{b.name ? "Every system number here is already known." : "The sector has no known name, so its systems cannot be named."}</p>
-        )
-      ) : (
-        <p className="dim">Listing its systems…</p>
-      )}
-    </div>
   );
 }
