@@ -13,6 +13,8 @@ export interface PickOption {
   label: string;
   /** A second line, dimmed (a genus, a count). */
   note?: string;
+  /** A heading drawn above the first option of each run of the same group (the Stars filter's families). */
+  group?: string;
 }
 
 /** Options whose words all start a word of the label, in their order. */
@@ -152,7 +154,12 @@ export function PickList({
             }}
           />
           <ul ref={listRef} id={`${id}-list`} className="g3d-pick__list" role="listbox" aria-label={label}>
-            {shown.map((o, i) => (
+            {shown.map((o, i) => [
+              o.group && o.group !== shown[i - 1]?.group ? (
+                <li key={`group:${o.group}`} role="presentation" className="g3d-pick__group">
+                  {o.group}
+                </li>
+              ) : null,
               <li
                 key={o.value}
                 id={`${id}-${i}`}
@@ -166,8 +173,8 @@ export function PickList({
               >
                 <span className="g3d-pick__label">{o.label}</span>
                 {o.note ? <span className="g3d-pick__note">{o.note}</span> : null}
-              </li>
-            ))}
+              </li>,
+            ])}
             {!shown.length ? (
               <li className="g3d-pick__none">{query ? `Nothing matches “${query}”` : "Type to search"}</li>
             ) : null}

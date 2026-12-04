@@ -28,9 +28,19 @@ import { touchGalaxyMemory } from "../galaxyMemory.js";
 import { massCodeOfSystem } from "../../shared/id64.js";
 import type { MassCode } from "../../shared/boxelAdvice.js";
 import { systemPrefixOf } from "../expedition.js";
-import { huntLookupState, lastGalaxyHunt, queueHuntLookups, rememberHunt } from "../galaxyHuntLookups.js";
+import {
+  huntLookupState,
+  forgetHunt,
+  lastGalaxyHunt,
+  lookupRecordFor,
+  lookupStateOf,
+  queueHuntLookup,
+  queueHuntLookups,
+  rememberHunt,
+} from "../galaxyHuntLookups.js";
+import { starTargetWords } from "../../shared/starGroups.js";
 import { expeditionCandidates, expeditionField, expeditionPlan, parseCodes, type ExpeditionDeps } from "../expeditionService.js";
-import { BODY_KINDS, circleSuggestions, loadFeatureTable, parseTarget, starTypes } from "../expeditionTargets.js";
+import { BODY_KINDS, circleSuggestions, loadFeatureTable, parseTarget, starGroups, starTypes } from "../expeditionTargets.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { errorText } from "../errorText.js";
 
@@ -119,7 +129,8 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
       // Looking for bodies or stars, its nearest listed boxels go to Spansh one at a time (server/galaxyHuntLookups.ts),
       // and the HUD shows its best one.
       if (field.target && field.target !== "exobio") {
-        rememberHunt(field.target, typeof req.query.codes === "string" ? req.query.codes : null);
+        // hud=0: the drawer's hunt was stopped for the HUD; asked again (look-ups, a jump) it stays stopped.
+        if (req.query.hud !== "0") rememberHunt(field.target, typeof req.query.codes === "string" ? req.query.codes : null);
         queueHuntLookups(
           field.boxels
             .filter((b) => b.name)
@@ -156,10 +167,12 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
         await deps("peek"),
       );
       const b = field.boxels[0];
+      // The boxel the HUD shows is looked up on Spansh by itself (owner 2026-12-04: it showed systems Spansh knows).
+      if (b?.name && !b.spansh) queueHuntLookup(systemPrefixOf(b.name));
       res.json({
         hunt: {
           target: hunt.target,
-          label: target.kind === "star" ? target.star.replace(/ Star$/, "") : target.kind === "body" ? (BODY_KINDS.find((k) => k.key === target.body)?.label ?? target.body) : `worth ${hunt.target.slice(6)} M`,
+          label: target.kind === "star" ? starTargetWords(target.star) : target.kind === "body" ? (BODY_KINDS.find((k) => k.key === target.body)?.label ?? target.body) : `worth ${hunt.target.slice(6)} M`,
           boxel: b
             ? { name: b.name ?? `${b.code} boxel`, distanceLy: b.distanceLy, matches: b.matches ?? 0, ...(b.spansh ? { spansh: b.spansh } : {}) }
             : null,
@@ -173,7 +186,7 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
   app.get("/api/expedition/targets", (_req, res) => {
     try {
       const t = loadFeatureTable(getProjectRoot());
-      res.json({ bodies: BODY_KINDS, stars: starTypes(t), valueEdgesM: t.valueEdgesM, builtAt: t.builtAt });
+      res.json({ bodies: BODY_KINDS, stars: starTypes(t), starGroups: starGroups(t), valueEdgesM: t.valueEdgesM, builtAt: t.builtAt });
     } catch (e) {
       res.status(500).json({ error: errorText(e) });
     }
@@ -234,10 +247,31 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
         visited: store ? store.visitedSystems.entries() : [],
         speciesName: (id) => id,
       });
-      return new Set((dto?.rows ?? []).filter((r) => r.visited || r.known).map((r) => r.name.toLowerCase()));
+      const known = new Set((dto?.rows ?? []).filter((r) => r.visited || r.known).map((r) => r.name.toLowerCase()));
+      // Every system a Spansh / EDSM look-up of the boxel lists (owner 2026-12-04: names Spansh knows were offered as
+      // nobody's): the galaxy index holds only systems with biology data.
+      const prefix = systemPrefixOf(boxelName);
+      const look = lookupRecordFor(prefix);
+      if (look) for (const n of Object.keys(look.systems)) known.add(`${prefix}${n}`.toLowerCase());
+      return known;
     };
     const out = expeditionCandidates(key, { from, jumpRangeLy: s.jumpRangeLy, knownNames }, await deps(false));
     if (!out) return void res.status(400).json({ error: "Not a boxel key: <code>:<cx,cy,cz>:<position>." });
-    res.json(out);
+    res.json({ ...out, ...(out.boxel.name ? { lookup: lookupStateOf(systemPrefixOf(out.boxel.name)) } : {}) });
+  }));
+
+  // The drawer's "Stop the HUD hunt", "Clear plan" or leaving the whole-galaxy mode: the HUD's Hunt line goes.
+  app.post("/api/expedition/hunt/stop", (_req, res) => {
+    forgetHunt();
+    res.json({ hunt: null });
+  });
+
+  // The galaxy map card's "Look up on Spansh": the boxel first in the hunt's look-up queue (one page every 5 s).
+  app.post("/api/expedition/lookup", safe(async (req, res) => {
+    const name = typeof req.query.name === "string" ? req.query.name.trim() : "";
+    if (!name) return void res.status(400).json({ error: "name is required: the boxel's name." });
+    const prefix = systemPrefixOf(name);
+    if (!queueHuntLookup(prefix)) return void res.status(503).json({ error: "Spansh look-ups are not available." });
+    res.json({ lookup: lookupStateOf(prefix) });
   }));
 }

@@ -11,6 +11,9 @@ import { crShort } from "./expeditionFocus";
 import { jsonOrNull } from "./http";
 import { CANDIDATES_SHOWN, CANDIDATE_CAP, EXP_LIST, type Xyz } from "./ExpeditionDrawer";
 
+/** While the boxel's Spansh look-up waits or runs, its names are asked for again this often. */
+const LOOKUP_POLL_MS = 5_000;
+
 /** The side card for a selected boxel: its score and the system names nobody has recorded. */
 export function ExpeditionBoxelCard({
   b,
@@ -30,8 +33,16 @@ export function ExpeditionBoxelCard({
 }) {
   const [c, setC] = useState<ExpeditionCandidatesDTO | null>(null);
   const [all, setAll] = useState(false);
+  // Asked again while its Spansh look-up is waiting or being read, so the names Spansh knows drop out.
+  const [rev, setRev] = useState(0);
+  const lookupState = c?.lookup?.state ?? null;
   useEffect(() => {
-    setC(null);
+    if (lookupState !== "queued" && lookupState !== "running") return;
+    const t = setTimeout(() => setRev((r) => r + 1), LOOKUP_POLL_MS);
+    return () => clearTimeout(t);
+  }, [lookupState, rev]);
+  useEffect(() => setC(null), [b.key]);
+  useEffect(() => {
     const q = new URLSearchParams({ key: b.key, ...(ship ? { x: String(ship.x), y: String(ship.y), z: String(ship.z) } : {}) });
     const ac = new AbortController();
     void fetch(`/api/expedition/boxel?${q}`, { signal: ac.signal })
@@ -42,7 +53,13 @@ export function ExpeditionBoxelCard({
       .catch(() => undefined);
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [b.key]);
+  }, [b.key, rev]);
+  const lookUp = () => {
+    if (!b.name) return;
+    void fetch(`/api/expedition/lookup?name=${encodeURIComponent(b.name)}`, { method: "POST" })
+      .then(() => setRev((r) => r + 1))
+      .catch(() => undefined);
+  };
   const names = c ? (all ? c.candidates : c.candidates.slice(0, CANDIDATES_SHOWN)) : [];
   return (
     <div data-testid="g3d-expedition-card">
@@ -107,6 +124,24 @@ export function ExpeditionBoxelCard({
           {inPlan ? "Take out of the plan" : "Add to the plan"}
         </button>
       </p>
+      {c?.lookup ? (
+        <p className="dim" data-testid="g3d-expedition-lookup">
+          {c.lookup.state === "done" ? (
+            <>Checked against Spansh {c.lookup.fetchedAt?.slice(0, 10)}: the systems it knows are left out below.</>
+          ) : c.lookup.state === "running" ? (
+            <>Looking it up on Spansh… (a page every 5 s)</>
+          ) : c.lookup.state === "queued" ? (
+            <>Waiting for its Spansh look-up…</>
+          ) : (
+            <>
+              Not checked against Spansh yet: systems found without biology may still be listed below.{" "}
+              <button type="button" className="btn-top-toggle" onClick={lookUp}>
+                Look up on Spansh
+              </button>
+            </>
+          )}
+        </p>
+      ) : null}
       {c ? (
         c.candidates.length ? (
           <>

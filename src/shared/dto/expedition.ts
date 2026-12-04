@@ -114,6 +114,8 @@ export interface ExpeditionCandidatesDTO {
   boxel: ExpeditionBoxelDTO;
   /** Procedural names nobody has recorded, in system-number order. */
   candidates: string[];
-  /** Systems in the boxel the journals or the galaxy index already know. */
+  /** Systems in the boxel the journals, the galaxy index or a Spansh / EDSM look-up already know. */
   knownSystems: number;
+  /** Where the boxel's Spansh look-up stands (named boxels only); its known systems are left out of `candidates`. */
+  lookup?: { state: "done" | "queued" | "running" | "none"; fetchedAt?: string };
 }

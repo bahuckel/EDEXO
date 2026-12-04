@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { boxelsWithin, type ExpeditionBoxel, type SectorNames } from "./expedition.js";
 import { boxelCubeLy, type MassCode } from "../shared/boxelAdvice.js";
+import { STAR_GROUPS, inStarGroup, starFamilyOf, starGroupOfTarget, starGroupTarget, type StarFamily } from "../shared/starGroups.js";
 
 export type BodyKind = "ww" | "elw" | "aw" | "hrgg" | "gg";
 
@@ -94,13 +95,17 @@ export function shareAtLeast(cell: FeatureCell, edgesM: readonly number[], minM:
   return above / n;
 }
 
-/** Which of the main star types a target names: every type whose name starts with it ("White Dwarf" = all). */
+/**
+ * Which of the main star types a target names: every type whose name starts with it ("White Dwarf" = all), or every
+ * type of a family for a group target (`group:wolf-rayet`, shared/starGroups.ts).
+ */
 function starShare(cell: FeatureCell, star: string): number {
   const total = Object.values(cell.stars).reduce((a, x) => a + x, 0);
   if (!total) return 0;
+  const group = starGroupOfTarget(star);
   const want = star.toLowerCase();
   let n = 0;
-  for (const [k, v] of Object.entries(cell.stars)) if (k.toLowerCase().startsWith(want)) n += v;
+  for (const [k, v] of Object.entries(cell.stars)) if (group ? inStarGroup(group, k) : k.toLowerCase().startsWith(want)) n += v;
   return n / total;
 }
 
@@ -153,15 +158,26 @@ export function galaxyCodesFor(target: ExpeditionTarget, table: FeatureTable, am
   return best > 0 ? shares.filter((x) => x.s >= best / 2).map((x) => x.c) : [...among];
 }
 
-/** Every main star type the table knows, commonest first: the Stars filter's list. */
-export function starTypes(table: FeatureTable): { name: string; systems: number }[] {
+/** Every main star type the table knows with its family, commonest first: the Stars filter's list. */
+export function starTypes(table: FeatureTable): { name: string; systems: number; family: StarFamily }[] {
   const sum = new Map<string, number>();
   for (const c of Object.values(table.byMass))
     for (const [k, v] of Object.entries(c.stars)) sum.set(k, (sum.get(k) ?? 0) + v);
   return [...sum]
     .filter(([k]) => k !== "Star")
-    .map(([name, systems]) => ({ name, systems }))
+    .map(([name, systems]) => ({ name, systems, family: starFamilyOf(name) }))
     .sort((a, b) => b.systems - a.systems);
+}
+
+/** The "all of a family" targets with how many systems the table knows of them; a family with one type is left out. */
+export function starGroups(table: FeatureTable): { name: string; label: string; systems: number }[] {
+  const types = starTypes(table);
+  return STAR_GROUPS.map((g) => {
+    const members = types.filter((t) => inStarGroup(g.key, t.name));
+    return { name: starGroupTarget(g.key), label: g.label, systems: members.reduce((a, t) => a + t.systems, 0), members: members.length };
+  })
+    .filter((g) => g.members > 1)
+    .map(({ name, label, systems }) => ({ name, label, systems }));
 }
 
 export function parseTarget(raw: unknown): ExpeditionTarget {

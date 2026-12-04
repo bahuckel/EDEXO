@@ -8,6 +8,7 @@
 import type { BoxelLookupRecord, BoxelLookupService } from "./boxelLookup.js";
 import { LOOKUP_GAP_MS, starLabel } from "./boxelLookup.js";
 import type { ExpeditionTarget } from "./expeditionTargets.js";
+import { inStarGroup, starGroupOfTarget } from "../shared/starGroups.js";
 
 /**
  * The last whole-galaxy hunt the galaxy map's drawer ran for bodies or stars (its target and the codes asked for),
@@ -23,6 +24,11 @@ export function lastGalaxyHunt(): { target: string; codes: string | null } | nul
   return lastHunt;
 }
 
+/** The hunt is over (owner 2026-12-04: the HUD's Hunt line stayed after the plan was cleared): the HUD drops its line. */
+export function forgetHunt(): void {
+  lastHunt = null;
+}
+
 /** Boxels looked up per hunt: the nearest of the listed ones not looked up in the last 30 days. */
 export const HUNT_LOOKUPS = 20;
 /** How often the runner checks whether the look-up it started has finished. */
@@ -35,6 +41,8 @@ let revision = 0;
 let done = 0;
 /** The hunt the queue was made for: the same one asked again (the drawer polls while it runs) leaves it be. */
 let queuedFor = "";
+/** The boxel being looked up now. */
+let current = "";
 
 /** The Boxels screen's look-up service, set where it is made (routes/boxelRoutes.ts). */
 export function setGalaxyHuntLookupService(s: BoxelLookupService | null): void {
@@ -45,6 +53,36 @@ export function setGalaxyHuntLookupService(s: BoxelLookupService | null): void {
 export function huntLookupFor(prefix: string): BoxelLookupRecord | null {
   const r = service?.get(prefix) ?? null;
   return r?.complete || r?.source === "edsm" ? r : null;
+}
+
+/**
+ * Any kept look-up of the boxel, finished or not: the systems it lists are known whatever it missed, so the list of
+ * names nobody has recorded leaves them out (owner 2026-12-04: the hunt showed systems Spansh and EDSM know).
+ */
+export function lookupRecordFor(prefix: string): BoxelLookupRecord | null {
+  return service?.get(prefix) ?? null;
+}
+
+/** Where one boxel's look-up stands: kept (with its date), waiting in the queue, being read, or none. */
+export function lookupStateOf(prefix: string): { state: "done" | "queued" | "running" | "none"; fetchedAt?: string } {
+  const r = service?.get(prefix) ?? null;
+  if (r?.complete || r?.source === "edsm") return { state: "done", fetchedAt: r.fetchedAt };
+  if (service?.status()?.running && current === prefix) return { state: "running" };
+  if (queue.includes(prefix) || current === prefix) return { state: "queued" };
+  return { state: "none" };
+}
+
+/**
+ * Looks one boxel up, first in the queue (the HUD's hunt boxel, the galaxy map card's button), unless it was looked up
+ * in the last 30 days or is already waiting. No Spansh service: false.
+ */
+export function queueHuntLookup(prefix: string): boolean {
+  if (!service || !prefix) return false;
+  const r = service.get(prefix);
+  if (r?.complete || r?.source === "edsm") return true;
+  if (current !== prefix && !queue.includes(prefix)) queue.unshift(prefix);
+  if (!running) void run();
+  return true;
 }
 
 /** Moves each time a look-up finishes, so a cached hunt is scored again with it. */
@@ -63,7 +101,9 @@ export function queueHuntLookups(prefixes: readonly string[]): void {
   const key = nearest.join("|");
   if (key === queuedFor) return;
   queuedFor = key;
-  queue = nearest.filter((p) => !service!.get(p));
+  // A boxel asked for on its own (queueHuntLookup) keeps its place in front.
+  const asked = queue.filter((p) => !nearest.includes(p));
+  queue = [...asked, ...nearest.filter((p) => !service!.get(p))];
   done = 0;
   if (!running) void run();
 }
@@ -77,15 +117,19 @@ async function run(): Promise<void> {
       // The Boxels screen may be looking one up: its turn first.
       while (service.status()?.running) await wait(POLL_MS);
       const prefix = queue.shift()!;
-      if (service.get(prefix) || !service.start(prefix)) continue;
+      const kept = service.get(prefix);
+      if (kept?.complete || kept?.source === "edsm" || !service.start(prefix)) continue;
+      current = prefix;
       await wait(POLL_MS);
       while (service.status()?.running) await wait(POLL_MS);
+      current = "";
       done++;
       revision++;
       if (queue.length) await wait(LOOKUP_GAP_MS);
     }
   } finally {
     running = false;
+    current = "";
   }
 }
 
@@ -97,6 +141,8 @@ async function run(): Promise<void> {
 export function knownTargetsIn(record: BoxelLookupRecord, target: ExpeditionTarget): number | null {
   const systems = Object.values(record.systems);
   if (target.kind === "star") {
+    const group = starGroupOfTarget(target.star);
+    if (group) return systems.filter((s) => !!s.mainStar && inStarGroup(group, s.mainStar)).length;
     const want = starLabel(target.star).toLowerCase();
     const family = !/^[obafgkmlty]$/.test(want);
     return systems.filter((s) => {

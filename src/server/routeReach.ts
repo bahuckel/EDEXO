@@ -87,6 +87,8 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/expedition/ends": "lan",
   "GET /api/expedition/plan": "lan",
   "GET /api/expedition/boxel": "lan",
+  "POST /api/expedition/lookup": "lan",
+  "POST /api/expedition/hunt/stop": "lan",
   // routes/neutronRoutes.ts
   "GET /api/neutron/status": "lan",
   "POST /api/neutron/download": "pc",

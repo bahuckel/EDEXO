@@ -10,6 +10,7 @@
  */
 import type { MassCode } from "./boxelAdvice.js";
 import { windowKindAt, type WindowKind } from "./stellarClass.js";
+import { STAR_GROUPS, starGroupOfTarget } from "./starGroups.js";
 
 // prettier-ignore
 const FACTOR: Readonly<Record<MassCode, Readonly<Record<WindowKind, Readonly<Record<string, number>>>>>> = {
@@ -30,6 +31,9 @@ const FACTOR: Readonly<Record<MassCode, Readonly<Record<WindowKind, Readonly<Rec
  */
 export function starKeyOfName(name: string): string | null {
   const t = name.trim();
+  // A whole family (`group:wolf-rayet`): its commonest member's key, or none (shared/starGroups.ts).
+  const group = starGroupOfTarget(t);
+  if (group) return STAR_GROUPS.find((g) => g.key === group)!.heightKey;
   if (/^neutron/i.test(t)) return "N";
   if (/black hole/i.test(t)) return "H";
   if (/^white dwarf/i.test(t)) return "D";

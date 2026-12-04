@@ -347,6 +347,17 @@
   padding: 3px 8px;
   color: var(--muted);
 }
+.g3d-pick__group {
+  padding: 6px 8px 2px;
+  color: var(--accent);
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-top: 1px solid var(--accent-a25);
+}
+.g3d-pick__group:first-child {
+  border-top: 0;
+}
 .g3d-row--pick {
   width: 100%;
   font: inherit;

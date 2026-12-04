@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { FlaskConical, Zap } from "lucide-react";
 import type { HudSnapshot } from "../types";
 import { api, esc } from "../core";
@@ -126,10 +126,11 @@ function NextBoxel({ d }: { d: HudSnapshot }) {
 /*
   The hunt (owner 2026-11-24, plan-1.4.0 §6.2: "the same list on the 3D map and the HUD"): the last whole-galaxy hunt
   started in the galaxy map's Expedition drawer, its best boxel from where the ship is now (/api/expedition/hunt).
-  Shown only once a hunt was run; asked once per system and every two minutes, so a new hunt shows without a jump.
+  Shown only once a hunt was run; asked once per system and every 30 seconds, so a new or stopped hunt shows without
+  a jump (owner 2026-12-04: the line stayed after the plan was cleared).
 */
 type Hunt = { label: string; boxel: { name: string; distanceLy: number; matches: number; spansh?: { known: number; found?: number } } | null };
-const HUNT_EVERY_MS = 120_000;
+const HUNT_EVERY_MS = 30_000;
 const hunt: { key: string | null; at: number; value: Hunt | null } = { key: null, at: 0, value: null };
 const huntListeners = new Set<() => void>();
 let huntRev = 0;
@@ -159,6 +160,11 @@ function NextHunt({ d }: { d: HudSnapshot }) {
   useLayoutEffect(() => {
     askHunt(key);
   });
+  // A HUD that is not redrawn (nothing new in the journal) still asks again, so a stopped hunt's line goes.
+  useEffect(() => {
+    const t = setInterval(() => askHunt(key), HUNT_EVERY_MS);
+    return () => clearInterval(t);
+  }, [key]);
   const h = hunt.value;
   const b = h?.boxel ?? null;
   return (

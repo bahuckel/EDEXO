@@ -15,6 +15,7 @@ import { CopySystemButton } from "./CopySystemButton";
 import { crShort } from "./expeditionFocus";
 import { jsonOrNull } from "./http";
 import { FROM_NAME_SHORT } from "@shared/fromNameWords";
+import { STAR_FAMILY_LABEL, STAR_FAMILY_ORDER, starTargetWords, type StarFamily } from "@shared/starGroups";
 
 /*
   The map focus and crShort live in expeditionFocus.ts (audit 2026-10-22), so the header's "Next boxel" does not load
@@ -64,9 +65,40 @@ interface EndPoint {
 }
 interface TargetsDTO {
   bodies: { key: string; label: string; unit: string }[];
-  stars: { name: string; systems: number }[];
+  stars: { name: string; systems: number; family?: StarFamily }[];
+  /** The "all of a family" targets (`group:wolf-rayet`), absent from older servers. */
+  starGroups?: { name: string; label: string; systems: number }[];
 }
 const fmtCount = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
+
+/** The HUD's Hunt line goes (owner 2026-12-04: it stayed after the plan was cleared); the next whole-galaxy search sets it again. */
+function stopHudHunt(): void {
+  void fetch("/api/expedition/hunt/stop", { method: "POST" }).catch(() => undefined);
+}
+
+/**
+ * The Stars filter (owner 2026-12-04: "Wolf-Rayet - all", "group star types based on type"): the whole families first,
+ * then every type under its family (the family in its note, so "wolf" finds them all), commonest first inside one.
+ */
+export function starOptions(targets: Pick<TargetsDTO, "stars" | "starGroups"> | null): PickOption[] {
+  if (!targets) return [];
+  const groups = (targets.starGroups ?? []).map((g) => ({
+    value: g.name,
+    label: g.label,
+    note: `every type · ${fmtCount(g.systems)} known`,
+    group: "Every type of a family",
+  }));
+  const rank = (f: StarFamily | undefined) => STAR_FAMILY_ORDER.indexOf(f ?? "other");
+  const types = [...targets.stars]
+    .sort((a, b) => rank(a.family) - rank(b.family) || b.systems - a.systems)
+    .map((t) => ({
+      value: t.name,
+      label: t.name,
+      note: `${STAR_FAMILY_LABEL[t.family ?? "other"]} · ${fmtCount(t.systems)} known`,
+      group: STAR_FAMILY_LABEL[t.family ?? "other"],
+    }));
+  return [...groups, ...types];
+}
 export const CANDIDATES_SHOWN = 12;
 /** The server lists at most this many names (expedition.ts `candidateSystems`). */
 export const CANDIDATE_CAP = 200;
@@ -98,7 +130,7 @@ export function targetLabelOf(target: string | undefined): string | null {
   const kind = target.slice(0, at);
   const rest = target.slice(at + 1);
   if (kind === "body") return BODY_WORDS[rest] ?? rest;
-  if (kind === "star") return `systems with a ${rest}`;
+  if (kind === "star") return `systems with a ${starTargetWords(rest)}`;
   if (kind === "value") return `systems worth ${rest} M or more`;
   return null;
 }
@@ -201,6 +233,12 @@ export function ExpeditionDrawer({
   const [speciesList, setSpeciesList] = useState<{ id: string; name: string; genus: string }[]>([]);
   // Plan 5.2 (owner, 2026-10-12): a sphere or a route to a system, and what to look for.
   const [mode, setMode] = useState<Mode>("sphere");
+  // The HUD's hunt stopped (button, Clear plan): the drawer's own asks no longer set it again until the search changes.
+  const [hudOff, setHudOff] = useState(false);
+  const stopHunt = () => {
+    setHudOff(true);
+    stopHudHunt();
+  };
   const [galaxyCodes, setGalaxyCodes] = useState("");
   // Bumped while Spansh look-ups of a whole-galaxy hunt are still coming, so the field is asked again.
   const [poll, setPoll] = useState(0);
@@ -303,7 +341,7 @@ export function ExpeditionDrawer({
   // Scored again when an input changes; the server caches a field for ten minutes.
   const fromKey = from ? `${Math.round(from.x)},${Math.round(from.y)},${Math.round(from.z)}` : "";
   // A Wolf-Rayet hunt: the nearest predicted first-discovery Wolf-Rayets too (owner 2026-12-01, queue item 7).
-  const wolfRayet = lookFor === "stars" && /^wolf-rayet/i.test(starType);
+  const wolfRayet = lookFor === "stars" && /^(group:)?wolf-rayet/i.test(starType);
   const [wolfRayets, setWolfRayets] = useState<WolfRayetList | null>(null);
   useEffect(() => {
     if (!wolfRayet || !from) return setWolfRayets(null);
@@ -336,6 +374,7 @@ export function ExpeditionDrawer({
       ...(mode === "galaxy" ? { galaxy: "1", ...(galaxyCodes ? { codes: galaxyCodes } : {}) } : {}),
       ...(lookFor === "exobio" && species ? { species } : {}),
       ...(target ? { target } : {}),
+      ...(hudOff ? { hud: "0" } : {}),
       ...(route ? { toX: String(route.x), toY: String(route.y), toZ: String(route.z), width: String(widthLy) } : {}),
     });
     void fetch(`/api/expedition/field?${q}`, { signal: ac.signal })
@@ -352,7 +391,9 @@ export function ExpeditionDrawer({
       });
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromKey, radius, species, lookFor, target, route?.name, widthLy, mode, galaxyCodes, poll]);
+  }, [fromKey, radius, species, lookFor, target, route?.name, widthLy, mode, galaxyCodes, poll, hudOff]);
+  // A new whole-galaxy search is a new hunt: the HUD shows it again.
+  useEffect(() => setHudOff(false), [target, galaxyCodes, lookFor]);
   const lookupsQueued = field?.galaxy ? (field.lookups?.queued ?? 0) : 0;
   useEffect(() => {
     if (!lookupsQueued) return;
@@ -394,7 +435,16 @@ export function ExpeditionDrawer({
           label="Type"
           hint="A sphere round your ship (or the selected point), a route to a system (the boxels along the way), or every big boxel in the galaxy, nearest first"
         >
-          <select className="g3d-select g3d-row__val" value={mode} onChange={(e) => setMode(e.target.value as Mode)} aria-label="Type">
+          <select
+            className="g3d-select g3d-row__val"
+            value={mode}
+            onChange={(e) => {
+              const next = e.target.value as Mode;
+              if (mode === "galaxy" && next !== "galaxy") stopHunt();
+              setMode(next);
+            }}
+            aria-label="Type"
+          >
             <option value="sphere">Sphere</option>
             <option value="route">To a system</option>
             <option value="galaxy">Whole galaxy</option>
@@ -510,7 +560,7 @@ export function ExpeditionDrawer({
             label="Stars"
             hint="Boxels whose unflown systems should have this main star, by the systems Spansh holds whole in the same region and mass code"
             value={starType}
-            options={(targets?.stars ?? []).map((t) => ({ value: t.name, label: t.name, note: `${fmtCount(t.systems)} known` }))}
+            options={starOptions(targets)}
             onChange={setStarType}
             placeholder="Search, e.g. neutron or wolf"
           />
@@ -619,6 +669,14 @@ export function ExpeditionDrawer({
           </ol>
         </div>
       ) : null}
+      {mode === "galaxy" && isTarget ? (
+        <p className="dim tiny">
+          {hudOff ? "Stopped: the HUD shows no hunt until you change the search." : "The HUD shows this hunt's best boxel from where you are."}{" "}
+          <button type="button" className="btn-top-toggle" onClick={stopHunt} disabled={hudOff} data-testid="g3d-expedition-stop-hunt">
+            Stop the HUD hunt
+          </button>
+        </p>
+      ) : null}
       {plan?.stops.length ? (
         <div className="g3d-menu__section" data-testid="g3d-expedition-plan">
           <span className="g3d-menu__sub">
@@ -635,7 +693,14 @@ export function ExpeditionDrawer({
               </li>
             ))}
           </ol>
-          <button type="button" className="btn-top-toggle" onClick={() => setPlanKeys([])}>
+          <button
+            type="button"
+            className="btn-top-toggle"
+            onClick={() => {
+              setPlanKeys([]);
+              stopHunt();
+            }}
+          >
             Clear plan
           </button>
         </div>
