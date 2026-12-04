@@ -166,6 +166,10 @@ describe("notices", () => {
     n.announceEddn({ ...find, ruleKey: "preset:helium", subject: "boxel:12345" });
     n.announceEddn({ ...find, ruleKey: "codex:c0-brain", subject: "1:-:$Codex_Ent_Brain;" });
     expect(n.list().filter((x) => x.kind === "eddn").map((x) => x.bodyKey)).toEqual([null, null, "1:5", "1:2"]);
+    // A find that turned out false leaves the bell, read or not; the others stay.
+    expect(n.withdrawEddn([find, codex])).toBe(true);
+    expect(n.list().filter((x) => x.kind === "eddn").map((x) => x.bodyKey)).toEqual([null, null]);
+    expect(n.withdrawEddn([find])).toBe(false);
   });
 
   it("when the list is full, other commanders' EDDN finds go before his own unread notices (review R18)", () => {

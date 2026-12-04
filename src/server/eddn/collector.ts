@@ -191,8 +191,30 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
         if (r?.token) codexRows.set(`${r.token}|${r.systemId64}|${r.body ?? ""}`, r);
       for (const f of Array.isArray(j.codexFirsts) ? (j.codexFirsts as unknown[]) : []) if (typeof f === "string") codexFirsts.add(f);
       scorer.restore(j.score as { daily?: unknown; uploaders?: unknown });
+      clearNonPlantNew();
     } catch {
       /* a broken file: start again, it is written over at the next save */
+    }
+  }
+
+  /**
+   * Files written before 2026-12-04 marked star and planet types "new in region" once the ledger's oldest row was a
+   * week old, and EDDN rows carry their upload's own timestamp, so a replayed old upload made that true on day one:
+   * an F star in Colonia came up "new". The marks are cleared and a body kept only for them is dropped.
+   */
+  function clearNonPlantNew(): void {
+    for (const r of codexRows.values()) if (r.newInRegion && !/biology/i.test(r.category ?? "") && deps.speciesName(r.token) == null) r.newInRegion = false;
+    for (const [key, k] of kept) {
+      let cleared = false;
+      for (const c of k.codex)
+        if (c.newInRegion && !c.biology) {
+          c.newInRegion = false;
+          cleared = true;
+        }
+      if (!cleared || k.codex.some((c) => c.newInRegion)) continue;
+      k.rules = k.rules.filter((id) => id !== "codex-new");
+      if (k.rules.length === 0) kept.delete(key);
+      dirty = true;
     }
   }
 
@@ -418,15 +440,14 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
     const firstKey = `${e.token}|${region ?? ""}`;
     const heardFirst = !!region && !codexFirsts.has(firstKey);
     if (region) codexFirsts.add(firstKey);
-    // A plant: new when EDSM's codex data lacks it there too. Anything else: only what this ledger has heard, which
-    // starts empty, so it says nothing until the ledger has run a week.
+    // Only a plant can be new in its region: EDSM's and EDAstro's codex data say where each one has been found. Star
+    // and planet types have no such reference, and "the ledger never heard it" only means the watch was not listening
+    // (owner 2026-12-04: an F star in Colonia came up new).
     let newInRegion = false;
-    if (heardFirst && region) {
-      if (biology) {
-        const sp = deps.speciesName(e.token);
-        const colour = english && / - /.test(english) ? english.split(" - ").pop()!.trim() : null;
-        newInRegion = !!sp && deps.plantNewInRegion(region, sp, colour);
-      } else newInRegion = ledgerOldEnough();
+    if (heardFirst && region && biology) {
+      const sp = deps.speciesName(e.token);
+      const colour = english && / - /.test(english) ? english.split(" - ").pop()!.trim() : null;
+      newInRegion = !!sp && deps.plantNewInRegion(region, sp, colour);
     }
     const rowKey = `${e.token}|${e.systemId64}|${e.body ?? ""}`;
     const row = codexRows.get(rowKey);
@@ -482,13 +503,6 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
     };
     consider(body, mergeCodex(p?.codex ?? [], [hit]), "codex");
   };
-
-  const startedLedgerAt = (() => {
-    let first = "";
-    for (const r of codexRows.values()) if (!first || r.firstAt < first) first = r.firstAt;
-    return first ? Date.parse(first) : now();
-  })();
-  const ledgerOldEnough = () => now() - startedLedgerAt > 7 * 86_400_000;
 
   const onEnvelope = (env: EddnEnvelope): void => {
     const schema = String(env.$schemaRef ?? "").replace(/^https?:\/\/eddn\.edcd\.io\/schemas\//, "");

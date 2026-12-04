@@ -69,7 +69,7 @@ export const EDDN_FIELDS: readonly EddnFieldDef[] = [
     label: "Codex entry new in its region",
     type: "boolean",
     group: "finds",
-    hint: "a plant nobody had reported in that region (EDSM's codex data and every entry the watch has heard), or another entry the watch's ledger has never heard there",
+    hint: "a plant nobody had reported in that region (EDSM's and EDAstro's codex data and every entry the watch has heard); star and planet types never count, nothing says where they have been seen",
   },
   { key: "starType", label: "Star type (this body)", type: "string", group: "star", hint: "for a star: M, K, G, F, A, B, O, N, H, W, AeBe, TTS, D…" },
   { key: "hostStarClass", label: "Host star class", type: "string", group: "star", hint: "the nearest star it orbits" },

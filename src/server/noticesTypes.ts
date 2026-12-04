@@ -127,6 +127,8 @@ export interface NoticesService {
   announceEddn(f: EddnFind): boolean;
   /** True when announceEddn already added this rule + subject (the watch drops it before its hourly cap). */
   knowsEddn(f: EddnFind): boolean;
+  /** Take finds that turned out false out of the bell (read or not). True when any went. */
+  withdrawEddn(finds: readonly EddnFind[]): boolean;
   /** The finds of one rule held back past its hourly cap, told once the hour has closed. */
   announceEddnHeldBack(h: { ruleKey: string; label: string; count: number; hour: string }, perHour: number): boolean;
   /** A Community Goal on Frontier's list (server/communityGoals.ts): once per goal, ever. True when it was added. */

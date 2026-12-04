@@ -99,7 +99,13 @@ export function createNoticeServices(ctx: BootContext): void {
       const n = /RegionName_(\d+)/i.exec(token)?.[1];
       return n != null ? regionName(Number(n)) : null;
     },
-    plantNewInRegion: (region, species, colour) => codexFirstCheck(projectRoot, region, species, colour, edastroBioRegionIds()) != null,
+    // A bell for someone else's find: only when sure (plan §10k). EDSM's dump ships with the app and ages, so without EDAstro's
+    // downloaded list a plant found since then would read "new"; and EDAstro knowing the species there but not the
+    // colour leaves the colour unknown, not new.
+    plantNewInRegion: (region, species, colour) => {
+      const f = codexFirstCheck(projectRoot, region, species, colour, edastroBioRegionIds());
+      return !!f && f.edastro && !f.edastroSpeciesOnly;
+    },
     here: () => store.commanderPos ?? null,
     bubble: loadBubble(developerPopulatedSystemsPath(projectRoot)),
     notify: (rule, kept, why) =>
@@ -118,6 +124,9 @@ export function createNoticeServices(ctx: BootContext): void {
     filePath: path.join(resolveCommanderDataDir(), "edexo-eddn-collector.json"),
   });
   ctx.eddnCollector = eddnCollector;
+  // Bell finds of "new in region" whose body the collector no longer marks new (star and planet types, false before
+  // 2026-12-04, plan §10k) leave the finds list and the bell.
+  eddnNotices.withdraw((f) => f.ruleKey === "collect:codex-new" && eddnCollector.body(f.subject)?.values.codexNewInRegion !== true);
   const eddnWatch = createEddnWatch({
     onBody: (b, e) => {
       eddnFeed.add(e, eddnCodexName);

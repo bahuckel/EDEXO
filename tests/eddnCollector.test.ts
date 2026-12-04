@@ -3,7 +3,7 @@
  * everything scanned, only specific things with filters, like exobiology above X amount, specific star or planet
  * types, GGGs, helium giants ... first discoveries of a new codex entry ... the point system").
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -166,6 +166,45 @@ describe("the collector", () => {
     c.onCodex(codex({}));
     expect(c.codex({ newOnly: true }).total).toBe(0);
     expect(c.status().kept).toBe(0);
+  });
+
+  it("never calls a star or planet type new in its region, even beside an old upload (owner 2026-12-04)", () => {
+    // His report: "F star · codex entry new in region, Colonia". EDDN rows carry the upload's own time, so an old
+    // replayed upload made the ledger look a week old on its first day; and nothing says where stars have been seen.
+    const c = createEddnCollector(deps());
+    c.onCodex(codex({ token: "$Codex_Ent_Green_Sudarsky_Name;", name: "green sudarsky", category: "$Codex_Category_StellarBodies;", at: "2026-06-18T10:00:00Z" }));
+    c.onCodex(codex({ token: "$Codex_Ent_F_Type_Name;", name: "f type", category: "$Codex_Category_StellarBodies;", bodyId: 0, body: "Far Away" }));
+    expect(c.codex({}).total).toBe(2);
+    expect(c.codex({ newOnly: true }).total).toBe(0);
+    expect(c.status().kept).toBe(0);
+  });
+
+  it("clears the false star and planet marks of an older file, and drops a body kept only for them", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "edexo-collect-"));
+    dirs.push(dir);
+    const filePath = path.join(dir, "edexo-eddn-collector.json");
+    const star = { token: "$Codex_Ent_F_Type_Name;", name: "F Type Star", biology: false, region: "Inner Orion Spur", newInRegion: true, at: "2026-12-04T10:00:00Z" };
+    const plant = { token: "$Codex_Ent_Stratum_07_F_Name;", name: "Stratum Tectonicas - Emerald", biology: true, region: "Inner Orion Spur", newInRegion: true, at: "2026-12-04T10:00:00Z" };
+    const k = (bodyId: number, codexHits: unknown[], rules: string[]) => ({ body: body({ bodyId }), codex: codexHits, rules, keptAt: "2026-12-04T10:00:00Z", updates: 1, distanceLy: null });
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        formatVersion: 1,
+        kept: [k(1, [star], ["codex-new"]), k(2, [star], ["codex-new", "helium"]), k(3, [star, plant], ["codex-new"])],
+        codexRows: [
+          { token: star.token, name: star.name, category: "$Codex_Category_StellarBodies;", region: star.region, systemId64: "9999", system: "Far Away", body: "Far Away", firstAt: star.at, lastAt: star.at, count: 1, newInRegion: true },
+          { token: plant.token, name: plant.name, category: "$Codex_Category_Biology;", region: plant.region, systemId64: "9999", system: "Far Away", body: "Far Away 3", firstAt: plant.at, lastAt: plant.at, count: 1, newInRegion: true },
+        ],
+      }),
+    );
+    const c = createEddnCollector(deps({ filePath }));
+    // Only the plant's mark stays.
+    expect(c.codex({ newOnly: true }).rows.map((r) => r.token)).toEqual([plant.token]);
+    // 1: kept only for the star, dropped. 2: still a helium giant, kept without the codex rule. 3: the plant keeps it.
+    expect(c.bodies({}).rows.map((r) => r.key).sort()).toEqual(["9999:2", "9999:3"]);
+    expect(c.body("9999:2")!.rules).toEqual(["Helium gas giants"]);
+    expect(c.body("9999:2")!.values.codexNewInRegion).toBe(false);
+    expect(c.body("9999:3")!.values.codexNewInRegion).toBe(true);
   });
 
   it("updates a kept body with later news", () => {

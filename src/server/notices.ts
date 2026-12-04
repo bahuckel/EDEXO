@@ -217,6 +217,14 @@ export function createNoticesService(opts: {
     knowsEddn(f) {
       return seen.has(eddnNoticeId(f));
     },
+    withdrawEddn(finds) {
+      const ids = new Set(finds.map(eddnNoticeId));
+      const before = state.items.length;
+      state.items = state.items.filter((n) => !ids.has(n.id));
+      if (state.items.length === before) return false;
+      save(c);
+      return true;
+    },
     announceEddnHeldBack(h, perHour) {
       if (!h.count) return false;
       const added = add(c, {

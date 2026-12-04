@@ -180,6 +180,19 @@ describe("the finds list on disk", () => {
       expect(JSON.parse(readFileSync(filePath, "utf8")).finds).toHaveLength(EDDN_FINDS_MAX);
       const again = createEddnWatchNotices({ notices: sink, here: () => null, push: () => undefined, filePath });
       expect(again.finds()[0]!.subject).toBe(`1:${EDDN_FINDS_MAX + 4}`);
+      // Finds that turned out false (owner 2026-12-04: an F star "new in region") leave the list, the file and the bell.
+      const withdrawn: EddnFind[] = [];
+      const third = createEddnWatchNotices({
+        notices: { ...sink, withdrawEddn: (fs: readonly EddnFind[]) => (withdrawn.push(...fs), true) },
+        here: () => null,
+        push: () => undefined,
+        filePath,
+      });
+      expect(third.withdraw((f) => f.subject === "1:10" || f.subject === "1:11")).toBe(2);
+      expect(withdrawn.map((f) => f.subject).sort()).toEqual(["1:10", "1:11"]);
+      expect(third.finds().some((f) => f.subject === "1:10")).toBe(false);
+      expect(JSON.parse(readFileSync(filePath, "utf8")).finds).toHaveLength(EDDN_FINDS_MAX - 2);
+      expect(third.withdraw(() => false)).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

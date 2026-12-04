@@ -98,7 +98,7 @@ export function EddnCodexView() {
           ? "Reading…"
           : data.total === 0
             ? "No codex entries heard yet."
-            : `${data.total.toLocaleString("en-US")} rows${pages > 1 ? ` · page ${page + 1} of ${pages}` : ""}. A plant is new in its region when neither EDSM's codex data, EDAstro's, nor anything the watch heard has it there; any other entry only once the ledger has run a week.`}
+            : `${data.total.toLocaleString("en-US")} rows${pages > 1 ? ` · page ${page + 1} of ${pages}` : ""}. A plant is new in its region when neither EDSM's codex data, EDAstro's, nor anything the watch heard has it there. Star and planet types are never marked new: nothing says where they have been seen.`}
       </p>
       {data && data.rows.length ? (
         <table className="eddn-table eddn-table--wide">
