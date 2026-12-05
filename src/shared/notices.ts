@@ -15,6 +15,7 @@ import type { InjectionTier } from "./jumponium.js";
 import { DEFAULT_EDDN_WATCH_PREFS, mergeEddnWatchPrefs, type EddnWatchPrefsDTO } from "./eddnWatchRules.js";
 import { starTypeLabel } from "./starTypeNames.js";
 import { RARE_STAR_FAMILIES, type RareStarFamily } from "./rareStars.js";
+import { DEFAULT_CHIME_SOUND, isChimeSound, type ChimeSound } from "./noticeSounds.js";
 
 /**
  * `achievement`: a bronze, silver or gold reached since the app started (owner, 2026-10-05). `cg`: a Community Goal
@@ -68,6 +69,8 @@ export interface NotifyPrefsDTO {
   records: boolean;
   /** A short chime when a record falls, on this PC's app window only. Off by default. */
   chime: boolean;
+  /** Which chime (shared/noticeSounds.ts; plan 1.4.5 §4k): the loud one until he picks another. */
+  chimeSound: ChimeSound;
   /** A notable stellar phenomenon in the system (FSS signal, then its type from the codex). */
   nsp: boolean;
   /** A candidate plant here that nobody has logged in the region yet ([CODEX FIRST]; owner, 2026-09-30). */
@@ -167,6 +170,7 @@ export const DEFAULT_NOTIFY_PREFS: NotifyPrefsDTO = {
   rareStars: Object.fromEntries(RARE_STAR_FAMILIES.map((f) => [f.key, true])) as Record<RareStarFamily, boolean>,
   records: true,
   chime: false,
+  chimeSound: DEFAULT_CHIME_SOUND,
   nsp: true,
   codexFirst: true,
   codexFirstLowChance: true,
@@ -216,6 +220,7 @@ export function mergeNotifyPrefs(prev: NotifyPrefsDTO, raw: unknown): NotifyPref
     rareStars,
     records: bool(r.records, prev.records),
     chime: bool(r.chime, prev.chime),
+    chimeSound: isChimeSound(r.chimeSound) ? r.chimeSound : (prev.chimeSound ?? DEFAULT_CHIME_SOUND),
     nsp: bool(r.nsp, prev.nsp),
     codexFirst: bool(r.codexFirst, prev.codexFirst ?? true),
     codexFirstLowChance: bool(r.codexFirstLowChance, prev.codexFirstLowChance ?? true),
@@ -361,6 +366,8 @@ export interface NoticesSnapshotDTO {
   /** How many are unread (the HUD channel sends only the newest few unread items). */
   unread?: number;
   chime: boolean;
+  /** Which chime rings (shared/noticeSounds.ts); absent from an older server: the loud one. */
+  chimeSound?: ChimeSound;
   /** Records broken by bodies of the system on screen. */
   recordMarks: RecordMarkDTO[];
 }

@@ -500,6 +500,20 @@
   grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
   gap: 0.25rem 1rem;
 }
+/* Chime sounds (plan 1.4.5 §4k): the pick on the left, its ▶ preview at the row's end. */
+.options-chime-sound {
+  justify-content: space-between;
+}
+.options-chime-sound > label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+.options-chime-sound__play {
+  min-width: 2rem;
+  padding-inline: 0.4rem;
+}
 .options-notify-h {
   margin: 0.8rem 0 0.3rem;
   font-size: var(--fs-xs);

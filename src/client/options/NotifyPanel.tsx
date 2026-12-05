@@ -26,6 +26,8 @@ import { CustomRulesEditor } from "./CustomRulesEditor";
 import { EddnWatchSection, eddnSummary, type EddnWatchPatch } from "./EddnWatchSection";
 import { DEFAULT_EDDN_WATCH_PREFS } from "@shared/eddnWatchRules";
 import { RARE_STAR_FAMILIES, RARE_STAR_SUMMARY } from "@shared/rareStars";
+import { CHIME_SOUNDS, DEFAULT_CHIME_SOUND } from "@shared/noticeSounds";
+import { playChimeSound } from "../noticeSoundPlayer";
 import { isThisPc } from "../noticesClient";
 import { postSetting } from "./postSetting";
 import { sendJson } from "../http";
@@ -362,7 +364,7 @@ export function NotifyPanel() {
       <NotifySection
         k="records"
         title="Personal records"
-        summary={p.records ? `on${p.chime ? " · chime" : ""}` : "off"}
+        summary={p.records ? `on${p.chime ? ` · ${CHIME_SOUNDS.find((x) => x.key === (p.chimeSound ?? DEFAULT_CHIME_SOUND))?.label.toLowerCase() ?? "chime"}` : ""}` : "off"}
         help={
           <p>
             The largest and the smallest radius of every star type and planet class you have scanned. Your journals
@@ -385,6 +387,32 @@ export function NotifyPanel() {
             />
             <span>Chime when a record falls (this PC only)</span>
           </label>
+        </div>
+        {/* Plan 1.4.5 §4k (owner 2026-12-05): a choice of sounds, each with a preview that plays at once. */}
+        <p className="dim tiny options-notify-sub">Chime sound (▶ plays it here, chime on or off)</p>
+        <div className="options-notify-grid options-chime-sounds" role="radiogroup" aria-label="Chime sound">
+          {CHIME_SOUNDS.map((snd) => (
+            <span key={snd.key} className="options-toggle options-chime-sound" title={snd.hint}>
+              <label>
+                <input
+                  type="radio"
+                  name="chime-sound"
+                  checked={(p.chimeSound ?? DEFAULT_CHIME_SOUND) === snd.key}
+                  disabled={busy}
+                  onChange={() => save({ chimeSound: snd.key })}
+                />
+                <span>{snd.label}</span>
+              </label>
+              <button
+                type="button"
+                className="btn-small ui-btn ui-btn--secondary ui-btn--sm options-chime-sound__play"
+                aria-label={`Play ${snd.label}`}
+                onClick={() => playChimeSound(snd.key)}
+              >
+                ▶
+              </button>
+            </span>
+          ))}
         </div>
       </NotifySection>
 
