@@ -6,6 +6,8 @@ import { pref } from "../theme";
 import { FuelPump, Head, type HudSection } from "../parts";
 import { liveProgressShort } from "@shared/routeProgress";
 import { fsdPercent } from "@shared/fsdWear";
+import { isGiantStarType, starTypeLabel, starTypeShort } from "@shared/starTypeNames";
+import { scoopableStarType } from "@shared/stellarScoop";
 
 /* ============================================================== Next jump ==================== */
 /*
@@ -24,8 +26,11 @@ export function starKind(cls: string | null | undefined): { kind: string; label:
       note: "Black hole — no scoop, drop out early",
     };
   if (c === "N") return { kind: "neutron", label: "Neutron star", note: "Neutron star — jet cone boost, no scoop" };
+  // Giants and supergiants scoop like their letter (shared/stellarScoop.ts scoopableStarType); named in words.
+  const raw = String(cls);
+  if (isGiantStarType(raw) && scoopableStarType(raw)) return { kind: "scoop", label: starTypeLabel(raw), note: "Scoopable" };
   if (/^[KGBFOAM]$/.test(c)) return { kind: "scoop", label: c + " class", note: "Scoopable" };
-  return { kind: "noscoop", label: c, note: "Not scoopable" };
+  return { kind: "noscoop", label: isGiantStarType(raw) ? starTypeLabel(raw) : c, note: "Not scoopable" };
 }
 
 type JumpTarget = NonNullable<HudSnapshot["jumpTarget"]> & {
@@ -268,7 +273,7 @@ function NeutronLive({ d }: { d: HudSnapshot }) {
     todo.push(
       <span key="notneutron" className="jump__neutron-do jump__neutron-do--warn">
         {n.notNeutron.name}{" "}
-        {n.notNeutron.starClass ? "is not a neutron star (class " + n.notNeutron.starClass + ")" : "flagged as not a neutron star"}
+        {n.notNeutron.starClass ? "is not a neutron star (class " + starTypeShort(n.notNeutron.starClass) + ")" : "flagged as not a neutron star"}
         : re-plotted without it
       </span>,
     );
@@ -522,7 +527,7 @@ export function renderRouteStrip(d: HudSnapshot, el: HTMLElement): void {
       '" title="' +
       esc(h.starSystem + " — " + k.label + (ff === true ? " — nobody has been here" : "")) +
       '">' +
-      esc(h.starClass || "?") +
+      esc(starTypeShort(h.starClass) || "?") +
       (h.refuel && h.refuel !== "none" ? fuelPumpHtml(h.refuel) : "") +
       "</span>";
   }

@@ -22,6 +22,7 @@ import { neutronStopLine } from "./neutronMarks";
 import { extraPoint, navPoint, type MapLookups } from "./pointLookup";
 import { whyLit, type WhyLitContext } from "./whyLit";
 import { sendJson } from "../http";
+import { starTypePhrase } from "@shared/starTypeNames";
 
 export interface SelectionPanelContext extends MapLookups, WhyLitContext {
   go: (g: { x: number; y: number; z: number }, distance: number, sel?: Selection) => void;
@@ -175,7 +176,7 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
           {ns.name} <CopySystemButton system={ns.name} />
         </h2>
         <p className="g3d-panel__meta">
-          {ns.starClass ? `${ns.starClass} star · ` : ""}
+          {ns.starClass ? `${starTypePhrase(ns.starClass)} · ` : ""}
           {ns.tag ?? (ns.visited ? "visited" : "on your plotted route, not visited yet")}
         </p>
         {!ns.starClass ? (

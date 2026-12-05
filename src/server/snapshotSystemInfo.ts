@@ -28,7 +28,8 @@ import { analyzeNavRouteFuel } from "./navRouteFuel.js";
 import { isBarycentreSyntheticBodyId } from "./orbitUtils.js";
 import { StarRolesConfig, countPhysicalBodiesInSystemMapTree } from "./systemMap.js";
 import { bodyKey } from "../shared/bodyKey.js";
-import { NOTABLE_KINDS, notableKindFor, starTypeLabel, type NotableKind } from "../shared/notices.js";
+import { NOTABLE_KINDS, notableKindFor, type NotableKind } from "../shared/notices.js";
+import { isGiantStarType, starTypeLabel } from "../shared/starTypeNames.js";
 import { BODY_TRAITS, planetClassIndex, STAR_CLASSES, starClassIndex } from "../shared/galaxyTraits.js";
 import { confirmedOn } from "./discoveries.js";
 import type { JournalSystemFacts } from "./boxel.js";
@@ -506,10 +507,10 @@ function dScanTally(store: GameStateStore, systemAddress: number): { scanned: nu
   return d ? { scanned: d.found, total: d.total } : systemBodyTally(store, systemAddress);
 }
 
-/** "K5 V", or the words for a giant, a dwarf remnant or a black hole ("M red giant", "neutron star"). */
+/** "K5 V", or the words for a giant, a dwarf remnant or a black hole ("M4 red giant", "neutron star"). */
 function boxelStarLabel(rec: ExplorationScanRecord): string {
   const t = (rec.starType ?? "").trim();
-  if (t.includes("_") || /^(N|H|SupermassiveBlackHole|TTS|AeBe|X)$/.test(t)) return starTypeLabel(t);
+  if (t.includes("_") || /^(N|H|SupermassiveBlackHole|TTS|AeBe|X)$/.test(t)) return starTypeLabel(t, rec.subclass);
   return `${t}${rec.subclass ?? ""}${rec.luminosity ? ` ${rec.luminosity}` : ""}`;
 }
 
@@ -574,7 +575,8 @@ export function boxelJournalFacts(store: GameStateStore, systemAddress: number):
   const green = notableBodiesForSystem(store, systemAddress, null).filter((b) => b.green).length;
   if (green) count.set("green", green);
   return {
-    mainStar: main ? boxelStarLabel(main) : jumpClass,
+    // A flown system's class from the jump is the game's code ("M_RedGiant"): in words for a giant.
+    mainStar: main ? boxelStarLabel(main) : jumpClass && isGiantStarType(jumpClass) ? starTypeLabel(jumpClass) : jumpClass,
     otherStars: others.map(boxelStarLabel),
     starClasses,
     bodies: dScanTally(store, systemAddress),

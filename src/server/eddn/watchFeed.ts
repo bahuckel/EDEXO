@@ -6,6 +6,7 @@
  */
 import { STAR_CLASSES, starClassIndex } from "../../shared/galaxyTraits.js";
 import { genusNameForCodexToken } from "../../shared/codexGenusNames.js";
+import { isGiantStarType, starTypeLabel } from "../../shared/starTypeNames.js";
 import type { StarPos, WatchEvent } from "./watchEvents.js";
 
 export const WATCH_FEED_MAX = 20_000;
@@ -68,9 +69,13 @@ export function feedText(e: WatchEvent, codexName: (token: string) => string | n
       const s = e.scan;
       const parts: string[] = [];
       if (s.starType) {
-        const label = STAR_CLASSES[starClassIndex(s.starType)]?.label;
-        const code = `${s.starType}${s.subclass ?? ""}${s.luminosity ? ` ${s.luminosity}` : ""}`;
-        parts.push(label ? `${label} star (${code})` : `Star ${code}`);
+        // A giant in the game's words ("M4 red giant (III)"): its letter's label would call an M giant a red dwarf.
+        if (isGiantStarType(s.starType)) parts.push(`${starTypeLabel(s.starType, s.subclass)}${s.luminosity ? ` (${s.luminosity})` : ""}`);
+        else {
+          const label = STAR_CLASSES[starClassIndex(s.starType)]?.label;
+          const code = `${s.starType}${s.subclass ?? ""}${s.luminosity ? ` ${s.luminosity}` : ""}`;
+          parts.push(label ? `${label} star (${code})` : `Star ${code}`);
+        }
       } else {
         parts.push(s.planetClass ?? "Body");
         if (s.landable) parts.push("landable");

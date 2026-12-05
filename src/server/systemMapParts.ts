@@ -17,6 +17,7 @@ import { formatFullSpectralNotation } from "../shared/spectralNotation.js";
 import type { GameStateStore } from "./gameState.js";
 import { isTerraformableState } from "../shared/terraformState.js";
 import { isStarOnSystemMap, canonicalStarSystemNameForMap } from "./systemMapOrbitGraph.js";
+import { isGiantStarType, starTypeLabel } from "../shared/starTypeNames.js";
 
 export type StarRolesConfig = {
   fuelPrefixes: string[];
@@ -218,6 +219,7 @@ export function buildPrimaryStarsHeader(
       starRole,
       bodyId: s.bodyId,
       fullSpectralNotation: formatFullSpectralNotation(s.starType, s.subclass, s.luminosity),
+      ...(isGiantStarType(s.starType) ? { giantWords: starTypeLabel(s.starType ?? "", s.subclass) } : {}),
       // `H`, and Sagittarius A*'s `SupermassiveBlackHole`, which no list entry names.
       ...(cfg.blackHoleExact.some((x) => x.toUpperCase() === (s.starType ?? "").trim().toUpperCase()) ||
       /blackhole/i.test(s.starType ?? "")

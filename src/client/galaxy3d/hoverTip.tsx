@@ -14,6 +14,7 @@ import { neutronStopLine } from "./neutronMarks";
 import { extraPoint, navPoint, type MapLookups } from "./pointLookup";
 import { StationNames } from "./StationsAt";
 import { PredictedStar } from "./PredictedStar";
+import { starTypePhrase } from "@shared/starTypeNames";
 
 export function hoverTip(
   hover: HoverInfo | null,
@@ -138,7 +139,7 @@ export function hoverTip(
       <>
         <strong>{nv.name}</strong>
         <span>
-          {nv.starClass ? `${nv.starClass} star · ` : ""}
+          {nv.starClass ? `${starTypePhrase(nv.starClass)} · ` : ""}
           {nv.visited ? "visited" : "not visited yet"}
         </span>
         {!nv.starClass ? <PredictedStar name={nv.name} delayMs={350} /> : null}

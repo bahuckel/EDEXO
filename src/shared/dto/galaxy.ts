@@ -405,6 +405,8 @@ export interface GalaxySystemDTO {
    * (the card may then show a predicted one, Options → Star predictions "All stars").
    */
   mainStar?: string | null;
+  /** Some star of the system is a giant or supergiant (the index does not say which; shared/galaxyTraits.ts mainStarLabel). */
+  giantInSystem?: boolean;
   id64: string;
   name: string;
   x: number;

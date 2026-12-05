@@ -20,6 +20,7 @@ import { routeTotals, routeValueLine, useRouteValues } from "./routeValues";
 import { fmtCrShort } from "@shared/format";
 import { sendJson, jsonOrNull } from "./http";
 import { Done } from "./ui/glyphs";
+import { isGiantStarType, starTypeLabel, starTypeShort } from "@shared/starTypeNames";
 
 /** A system as the map marks it. */
 export interface NavRouteSystemDTO {
@@ -338,8 +339,8 @@ export function GalaxyNavRoutePanel({
           <ul className="g3d-navroute__list">
             {shown.slice(0, ROW_CAP).map((s) => (
               <li key={s.address} className="g3d-navroute__item">
-                <span className="g3d-navroute__class" title={`${classLabel(classKey(s.starClass))} (${s.starClass || "?"})`}>
-                  {s.starClass || "?"}
+                <span className="g3d-navroute__class" title={isGiantStarType(s.starClass) ? starTypeLabel(s.starClass) : `${classLabel(classKey(s.starClass))} (${s.starClass || "?"})`}>
+                  {starTypeShort(s.starClass) || "?"}
                 </span>
                 <button type="button" className="g3d-navroute__name" onClick={() => onFly(s)} title={`Show it on the map · ${coords(s.pos)}`}>
                   {s.name}

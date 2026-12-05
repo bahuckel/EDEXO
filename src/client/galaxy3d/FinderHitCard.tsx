@@ -3,7 +3,7 @@
  * whether or not the drawer has loaded.
  */
 import { FINDER_FILTERS, type FinderHit } from "@shared/finder";
-import { STAR_CLASSES } from "@shared/galaxyTraits";
+import { mainStarLabel, STAR_CLASSES } from "@shared/galaxyTraits";
 import { fmtLyAway } from "@shared/format";
 import { CopySystemButton } from "../CopySystemButton";
 
@@ -11,7 +11,7 @@ import { CopySystemButton } from "../CopySystemButton";
 const CARD_LABEL = new Map(
   FINDER_FILTERS.map((f) => [f.key as string, f.group === "Gas giants" && f.key !== "water_giant" ? `Gas giant, ${f.label}` : f.label]),
 );
-const starLabel = (k: string) => STAR_CLASSES.find((s) => s.key === k)?.label ?? k;
+const starLabel = (k: string) => (k === "SG" ? "giant or supergiant" : (STAR_CLASSES.find((s) => s.key === k)?.label ?? k));
 
 /** The map's card for a finder hit: every non-zero count, its stars and how complete the listing is. */
 export function FinderHitCard({ h, ship }: { h: FinderHit; ship: { x: number; y: number; z: number } | null }) {
@@ -39,7 +39,7 @@ export function FinderHitCard({ h, ship }: { h: FinderHit; ship: { x: number; y:
       ) : null}
       {h.mainStar || h.starsPresent.length ? (
         <p className="dim">
-          {h.mainStar ? `Main star ${starLabel(h.mainStar)}` : ""}
+          {h.mainStar ? `Main star ${mainStarLabel(h.mainStar, h.starsPresent.includes("SG"))}` : ""}
           {otherStars.length ? `${h.mainStar ? "; also " : ""}${otherStars.map(starLabel).join(", ")}` : ""}
         </p>
       ) : null}

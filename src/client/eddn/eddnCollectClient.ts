@@ -11,6 +11,7 @@ import {
   type EddnFieldValue,
   type EddnScoreRowDTO,
 } from "@shared/eddnCollect";
+import { isGiantStarType, starTypeLabel } from "@shared/starTypeNames";
 
 export interface EddnBodyDetail extends EddnBodyRowDTO {
   codex: { token: string; name: string; biology: boolean; region: string | null; newInRegion: boolean; at: string }[];
@@ -112,7 +113,7 @@ export const eddnFieldLabel = (key: string): string => FIELD.get(key)?.label ?? 
 /** A kept body in one line: "Helium gas giant · 3 species · 41.2 M cr". */
 export function eddnBodySummary(v: EddnBodyRowDTO["values"]): string {
   const parts: string[] = [];
-  if (v.starType) parts.push(`${String(v.starType)} star`);
+  if (v.starType) parts.push(isGiantStarType(String(v.starType)) ? starTypeLabel(String(v.starType)) : `${String(v.starType)} star`);
   else if (v.planetClass) parts.push(String(v.planetClass));
   if (v.greenGasGiant === true) parts.push("green gas giant");
   else if (v.greenGasGiantLikely === true) parts.push("green gas giant (likely)");

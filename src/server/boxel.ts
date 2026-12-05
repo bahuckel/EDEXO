@@ -36,6 +36,7 @@ import {
 import { sharpenBioByBoxel } from "../shared/bioByAgePath.js";
 import { bioOddsByAge, planetOddsByAge } from "../shared/systemAgeClass.js";
 import type { MassCode } from "../shared/boxelAdvice.js";
+import { starTypeShort } from "../shared/starTypeNames.js";
 
 /** Body traits (shared/galaxyTraits.ts BODY_TRAITS) that are gas giants, as the planet odds count them. */
 const GAS_GIANT_TRAITS: ReadonlySet<string> = new Set(["gg1", "gg2", "gg3", "gg4", "gg5", "gg_water_life", "gg_ammonia_life", "helium_gg", "water_giant"]);
@@ -173,7 +174,8 @@ function indexFacts(traits: TraitBits | null | undefined) {
   if (has("terraformable") && !notables.length) notables.push({ kind: "terraformable", n: null });
   return {
     mainStar: main,
-    otherStars: stars.filter((k) => k !== main),
+    // The index's giant bit in words (it does not say which of the stars it is).
+    otherStars: stars.filter((k) => k !== main).map((k) => (k === "SG" ? "giant or supergiant" : k)),
     starClasses: main ? [main, ...stars.filter((k) => k !== main)] : stars,
     bodyTypes,
     notables,
@@ -422,7 +424,7 @@ export function boxelTable(opts: {
         // Only the main star's class: NavRoute.json names nothing else.
         const cls = onRoute.get(n)!.trim();
         const i = starClassIndex(cls);
-        row = { ...row, from: "route", mainStar: cls || null, starClasses: i >= 0 ? [STAR_CLASSES[i]!.key] : [] };
+        row = { ...row, from: "route", mainStar: cls ? starTypeShort(cls) : null, starClasses: i >= 0 ? [STAR_CLASSES[i]!.key] : [] };
       }
       /*
         Not on Spansh only when its search listed the boxel at all: a look-up that found none of it

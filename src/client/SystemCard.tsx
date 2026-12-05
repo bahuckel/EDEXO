@@ -175,7 +175,7 @@ export const SystemCardRow = memoOnSnapSlice(SYSTEM_CARD_FIELDS, function System
                 key={`${st.letter ?? "p"}-${i}`}
                 className={`sys-star-card cockpit-card${rec.length ? " sys-star-card--record" : ""}`}
                 title={
-                  `${i === 0 ? "Main star · " : ""}${starDot(st).words} — ${primaryStarRoleTooltip(st.starRole)}` +
+                  `${i === 0 ? "Main star · " : ""}${st.giantWords ? `${st.giantWords} · ` : ""}${starDot(st).words} — ${primaryStarRoleTooltip(st.starRole)}` +
                   (rec.length ? `\n${recordMarksTitle(rec)}` : "")
                 }
               >

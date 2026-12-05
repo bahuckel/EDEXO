@@ -5,6 +5,7 @@
  * A render function, not a component: see tabContext.ts.
  */
 import type { DiscoveryStarRow } from "@shared/types";
+import { isGiantStarType, starClassCell, starTypeShort } from "@shared/starTypeNames";
 import { fuzzyRankAny } from "../fuzzyMatch";
 import { CopySystemButton } from "../CopySystemButton";
 import { Table, type Column } from "../ui/DataTable";
@@ -74,7 +75,8 @@ export function renderStarsTab({
       key: "type",
       label: "Class",
       value: (r) => r.starType,
-      render: (r) => `${r.starType}${r.subclass != null ? r.subclass : ""}`,
+      // "M4 red giant", not the game's "M_RedGiant4" (owner 2026-12-05).
+      render: (r) => starClassCell(r.starType, r.subclass),
     },
     { key: "lum", label: "Lum", value: (r) => r.luminosity, render: (r) => r.luminosity ?? "—" },
     {
@@ -129,7 +131,9 @@ export function renderStarsTab({
     survived at rank 12 by luck rather than design. Twenty-three chips is the same order as the
     seventeen on Bodies and reads as one row.
   */
-  const types = optionsFor([data.stars], () => topValues(data.stars, (r) => r.starType, Infinity));
+  const types = optionsFor([data.stars], () =>
+    topValues(data.stars, (r) => r.starType, Infinity).map((o) => (isGiantStarType(o.key) ? { ...o, label: starTypeShort(o.key) } : o)),
+  );
   const filtered = filteredFor([data.stars, q, classFilter, flagFilter, featureFilter], () =>
     data.stars.filter((r) => {
       if (classFilter.size && !classFilter.has(r.starType)) return false;

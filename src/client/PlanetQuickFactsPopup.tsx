@@ -17,6 +17,7 @@ import {
 import { TemperatureLabel } from "./TemperatureLabel";
 import { fmtCrExact } from "@shared/format";
 import { Done } from "./ui/glyphs";
+import { isGiantStarType, starTypeLabel } from "@shared/starTypeNames";
 
 function roleLabel(role: SystemMapBodyDetailDTO["starRole"]): string {
   if (role === "fuel") return "Fuel-scoopable star";
@@ -49,7 +50,7 @@ function DetailHeaderChips({ detail }: { detail: SystemMapBodyDetailDTO }) {
     if (detail.starType) {
       chips.push(
         <span key="type" className="body-detail-chip body-detail-chip--star">
-          {detail.starType}
+          {isGiantStarType(detail.starType) ? starTypeLabel(detail.starType) : detail.starType}
         </span>,
       );
     }

@@ -33,6 +33,7 @@ import { ModalLoading, SystemMapModal } from "./SharedModals";
 import { AppLegalFooter } from "./AppLegalFooter";
 import { STREAMER_MODE } from "./streamerMode";
 import { sendJson } from "./http";
+import { starTypeShort } from "@shared/starTypeNames";
 
 /*
  * React first, above the `lazy()` calls below.
@@ -147,7 +148,7 @@ function BioEmptyState({ snap }: { snap: AppSnapshot }) {
                 {snap.jumpTarget.starSystem}
                 <CopySystemButton system={snap.jumpTarget.starSystem} />
               </span>
-              <span className="bio-empty-next-class">{snap.jumpTarget.starClass}</span>
+              <span className="bio-empty-next-class">{starTypeShort(snap.jumpTarget.starClass)}</span>
             </div>
           ) : null}
         </div>

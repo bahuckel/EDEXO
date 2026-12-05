@@ -34,8 +34,10 @@ export function renderLiveStrip(data) {
   if (!jt) setCell("lsJump", "");
   else {
     var k = String(jt.starClass || "").toUpperCase();
-    var cls = k === "H" ? "bad" : k === "N" ? "cool" : /^[KGBFOAM]$/.test(k) ? "" : "warn";
-    setCell("lsJump", jt.starSystem + " · " + (k || "?") + (jt.arrived ? " · arrived" : ""), cls);
+    // Giants and supergiants ("M_RedGiant") scoop like their letter; shown as "M giant" (shared/starTypeNames.ts).
+    var cls = k === "H" ? "bad" : k === "N" ? "cool" : /^[KGBFOAM](_|$)/.test(k) ? "" : "warn";
+    var shown = /^[A-Z]_.*GIANT/.test(k) ? k.charAt(0) + (/SUPERGIANT/.test(k) ? " supergiant" : " giant") : k;
+    setCell("lsJump", jt.starSystem + " · " + (shown || "?") + (jt.arrived ? " · arrived" : ""), cls);
   }
 }
 /*

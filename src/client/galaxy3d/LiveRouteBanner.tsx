@@ -8,6 +8,7 @@ import type { RouteProgressDTO } from "@shared/dto/neutron";
 import { liveProgressText } from "@shared/routeProgress";
 import { onServerChange } from "../serverChanges";
 import { jsonOrNull } from "../http";
+import { starTypeShort } from "@shared/starTypeNames";
 
 export interface LiveRouteView {
   at: number;
@@ -62,7 +63,7 @@ export function LiveRouteBanner({ view, onStop }: { view: LiveRouteView; onStop:
       {view.notNeutron ? (
         <p className="g3d-panel__note g3d-panel__note--warn">
           {view.notNeutron.name}{" "}
-          {view.notNeutron.starClass ? `is not a neutron star (class ${view.notNeutron.starClass})` : "was flagged as not a neutron star"}:
+          {view.notNeutron.starClass ? `is not a neutron star (class ${starTypeShort(view.notNeutron.starClass)})` : "was flagged as not a neutron star"}:
           the route is plotted again without it.
         </p>
       ) : null}

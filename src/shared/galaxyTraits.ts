@@ -89,6 +89,16 @@ export function starClassIndex(subType: string | null | undefined): number {
   return -1;
 }
 
+/**
+ * The galaxy index's main star in words. The index keeps a giant main star under its letter and marks only that some
+ * star of the system is a giant, so an M main star in a system with a giant may be that giant: not called a red dwarf
+ * then (owner 2026-12-05: VY Canis Majoris is a red supergiant, Dryi Aoc AI-H d11-235 a red giant).
+ */
+export function mainStarLabel(key: string, giantInSystem: boolean): string {
+  if (key === "M" && giantInSystem) return "M (Red dwarf or giant)";
+  return STAR_CLASSES.find((c) => c.key === key)?.label ?? key;
+}
+
 /** Giants and supergiants, which also count under their own class. */
 export function isGiantStar(subType: string | null | undefined): boolean {
   return /giant/i.test(subType ?? "");

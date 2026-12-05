@@ -11,10 +11,11 @@ export function formatFullSpectralNotation(
   /** Game uses "F", "Ae", neutron classes, brown dwarfs L/T/Y … */
   const letterMatch = /^([OBAFGKMNLTTYWD])[A-Z]?/i.exec(raw);
   const letter = letterMatch?.[1]?.toUpperCase() ?? "";
-  const lum = (luminosity ?? "")
-    .trim()
-    .toUpperCase()
-    .replace(/[^IVLX0-9]+/g, "");
+  /*
+    The Yerkes class as the game writes it, its suffix kept: "Ia0" (a hypergiant), "Iab", "IIIab", "Vz". Upper-cased,
+    "Ia0" lost its "a" and read "I0" (owner 2026-12-05, giants labelled properly).
+  */
+  const lum = (luminosity ?? "").trim().replace(/[^IVXabz0]+/g, "");
   const sub =
     subclass != null && Number.isFinite(subclass)
       ? Math.min(99, Math.max(0, Math.round(subclass as number)))
@@ -22,9 +23,8 @@ export function formatFullSpectralNotation(
 
   if (!letter && !lum && sub == null) return null;
   const core = letter + (sub != null ? String(sub) : "");
-  const lumClean = lum ? lum.replace(/[^\dIVLX]/g, "") : "";
-  if (lumClean) {
-    const s = core || letter ? `${core || letter} ${lumClean}`.trim() : lumClean;
+  if (lum) {
+    const s = core || letter ? `${core || letter} ${lum}`.trim() : lum;
     return s.length ? s : null;
   }
   return core.length ? core : null;

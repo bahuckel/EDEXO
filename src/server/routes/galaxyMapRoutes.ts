@@ -77,6 +77,7 @@ export function registerGalaxyMapRoutes(app: express.Express, opts: HttpServerOp
     const dto: GalaxySystemDTO = {
       ordinal: i,
       mainStar: main != null && main !== 255 ? (STAR_CLASSES[main]?.key ?? null) : null,
+      giantInSystem: main !== undefined && traits ? (traits.stars[i]! & (1 << STAR_CLASSES.findIndex((c) => c.key === "SG"))) !== 0 : false,
       id64: s.id64.toString(),
       name: s.name,
       x: s.x,

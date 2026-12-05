@@ -13,6 +13,7 @@ import { POI_GROUP_OPTIONS, type PoiGroup } from "./gecCategories.js";
 import { CARRIER_SERVICE_OPTIONS } from "./carrierServices.js";
 import type { InjectionTier } from "./jumponium.js";
 import { DEFAULT_EDDN_WATCH_PREFS, mergeEddnWatchPrefs, type EddnWatchPrefsDTO } from "./eddnWatchRules.js";
+import { starTypeLabel } from "./starTypeNames.js";
 
 /**
  * `achievement`: a bronze, silver or gold reached since the app started (owner, 2026-10-05). `cg`: a Community Goal
@@ -303,29 +304,7 @@ export function formatRadius(metres: number, subject: RecordSubject): string {
   return `${Math.round(metres / 1000).toLocaleString("en-US")} km`;
 }
 
-const STAR_WORDS: Record<string, string> = {
-  TTS: "T Tauri star",
-  AeBe: "Herbig Ae/Be star",
-  N: "neutron star",
-  H: "black hole",
-  SupermassiveBlackHole: "supermassive black hole",
-  X: "exotic star",
-  MS: "MS-type star",
-  S: "S-type star",
-};
-
-/** The journal's StarType as words: `K` → "K-type star", `DA` → "white dwarf (DA)", `M_RedGiant` → "M red giant". */
-export function starTypeLabel(t: string): string {
-  if (STAR_WORDS[t]) return STAR_WORDS[t];
-  if (t.includes("_")) {
-    const [cls, rest] = t.split("_", 2) as [string, string];
-    return `${cls} ${rest.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}`;
-  }
-  if (/^D[A-Z]*$/.test(t)) return `white dwarf (${t})`;
-  if (/^W[A-Z]*$/.test(t)) return `Wolf-Rayet star (${t})`;
-  if (/^C[A-Za-z]*$/.test(t)) return `carbon star (${t})`;
-  return `${t}-type star`;
-}
+export { starTypeLabel };
 
 export function recordTypeLabel(subject: RecordSubject, type: string): string {
   return subject === "star" ? starTypeLabel(type) : type;

@@ -16,6 +16,7 @@ import { RECORD_GOLD } from "./noticesClient";
 import { MARK_PAD, NAME_FONT, type MapItem, type MapLayout, type StarClassKey } from "./systemMapLayout";
 import { atmosphereRingColor } from "./planetDisplayUtils";
 import { greenGiantLabel, type GreenGiantVerdict } from "@shared/greenGasGiant";
+import { isGiantStarType, starTypeLabel } from "@shared/starTypeNames";
 
 /** The game's blue for the landable arc (and the atmosphere ring when its gas has no colour). */
 export const MAP_BLUE = "#4aa3ff";
@@ -211,7 +212,12 @@ export function itemTitle(it: MapItem, det: SystemMapBodyDetailDTO | undefined):
       : `Barycentre${n.bodyName ? ` ${n.bodyName}` : ""}`;
   }
   const parts = [n.bodyName];
-  if (it.starClass) parts.push(det?.fullSpectralNotation || det?.starType || "star");
+  if (it.starClass) {
+    // A giant in words beside its notation ("M4 III · M red giant"), never the game's code ("M_RedGiant").
+    const giant = det?.starType && isGiantStarType(det.starType) ? starTypeLabel(det.starType) : null;
+    parts.push(det?.fullSpectralNotation || giant || det?.starType || "star");
+    if (giant && det?.fullSpectralNotation) parts.push(giant);
+  }
   else if (det?.planetClass) parts.push(det.planetClass);
   if (det?.landable) parts.push("landable");
   const atmo = det?.atmosphereType || det?.atmosphere;
