@@ -54,6 +54,17 @@ describe("the System card's metallicity chip", () => {
     expect(pop).toContain("Planets lean high metal content");
   });
 
+  it("a helium boxel (a, f, g, h) says helium, where it was read, and no planet-type line", () => {
+    const m = systemMetalOf("g", { factor: 27.1, witnesses: 4, from: "edastro" })!;
+    act(() => root.render(<SystemMetalChip m={m} />));
+    expect(host.querySelector("button")!.textContent).toBe("Metal-rich");
+    act(() => host.querySelector("button")!.click());
+    const pop = document.body.textContent!;
+    expect(pop).toContain("Helium 27.10 % · band 27–28 % · 4 systems, EDAstro");
+    expect(pop).not.toContain("Planets lean");
+    expect(pop).toContain("Mass code g average");
+  });
+
   it("has nothing for a band not measured", () => {
     expect(systemMetalOf("f", { factor: 1, witnesses: 1, from: "eddn" })).toBeNull();
     expect(systemMetalOf("e", { factor: 1, witnesses: 1, from: "eddn" })!.code).toBe("e");

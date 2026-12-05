@@ -32,6 +32,8 @@ export interface MetalTable {
   buf: Buffer;
   q: number;
   min: number;
+  /** What its values are: arrival-star temperature factors (EDDN year) or gas giant helium, % (EDAstro). */
+  from: "eddn" | "edastro";
   codes: Map<number, CodePart>;
 }
 
@@ -81,7 +83,14 @@ export function parseMetalTable(buf: Buffer): MetalTable {
     }
     codes.set(mc, { start, count, keys, prevKeys, offsets });
   }
-  return { meta, buf, q: Number(meta.q ?? 0.0003), min: Number(meta.min ?? 0.95), codes };
+  return {
+    meta,
+    buf,
+    q: Number(meta.q ?? 0.0003),
+    min: Number(meta.min ?? 0.95),
+    from: meta.kind === "helium" ? "edastro" : "eddn",
+    codes,
+  };
 }
 
 /** The boxel's metallicity in the file (`base`: its system 0's address), null when the file does not know it. */
@@ -106,7 +115,7 @@ export function fileMetalOf(table: MetalTable | null, code: number, base: number
     if (key === base) {
       const f = table.buf.readUInt8(next);
       const w = table.buf.readUInt8(next + 1);
-      return { factor: Math.round((table.min + f * table.q) * 10000) / 10000, witnesses: w, from: "eddn" };
+      return { factor: Math.round((table.min + f * table.q) * 10000) / 10000, witnesses: w, from: table.from };
     }
     if (key > base) return null;
     at = next + 2;
@@ -114,24 +123,37 @@ export function fileMetalOf(table: MetalTable | null, code: number, base: number
   return null;
 }
 
-let cache: { root: string; table: MetalTable | null } | null = null;
+const cache = new Map<string, MetalTable | null>();
 
-/** The shipped file under `root`, read once; null when it is missing or broken. */
-export function loadMetalTable(root: string): MetalTable | null {
-  if (cache?.root === root) return cache.table;
-  const file = path.join(root, "data", "boxel", "boxel-metal.bin");
+/**
+ * A shipped file under `root`, read once; null when it is missing or broken. `boxel-metal.bin`: the EDDN year's
+ * temperature factors (b to e); `boxel-metal-he.bin`: EDAstro's gas giant helium for a, f, g and h (owner 2026-12-05).
+ */
+export function loadMetalTable(root: string, name: "boxel-metal.bin" | "boxel-metal-he.bin" = "boxel-metal.bin"): MetalTable | null {
+  const file = path.join(root, "data", "boxel", name);
+  if (cache.has(file)) return cache.get(file)!;
   let table: MetalTable | null = null;
   try {
     table = existsSync(file) ? parseMetalTable(readFileSync(file)) : null;
   } catch {
     table = null;
   }
-  cache = { root, table };
+  cache.set(file, table);
   return table;
 }
 
 export function clearMetalTable(): void {
-  cache = null;
+  cache.clear();
+}
+
+/** The mass codes whose boxels read their metallicity off gas giant helium (their stars cannot show it). */
+export const HELIUM_METAL_CODES: readonly string[] = ["a", "f", "g", "h"];
+
+/** His own gas giant helium readings in a boxel's systems (`systemHeliumOf` per system), as its metallicity. */
+export function gasGiantMetalOf(readings: readonly number[]): BoxelMetal | null {
+  if (!readings.length) return null;
+  const mean = readings.reduce((a, b) => a + b, 0) / readings.length;
+  return { factor: Math.round(mean * 100) / 100, witnesses: readings.length, from: "gasGiants" };
 }
 
 /**

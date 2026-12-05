@@ -46,6 +46,22 @@ describe("the boxel metallicity route", () => {
     expect(got!.all[2]).toBeGreaterThan(10);
   });
 
+  it("reads an f boxel's metallicity off EDAstro's gas giant helium", async () => {
+    const t = loadMetalTable(root, "boxel-metal-he.bin")!;
+    const part = t.codes.get(5)!;
+    let addr = 0;
+    for (let i = 0; i < part.keys.length && !addr; i++) {
+      const m = fileMetalOf(t, 5, part.keys[i]!);
+      if (m && systemMetalOf("f", m)) addr = part.keys[i]!;
+    }
+    expect(addr).toBeGreaterThan(0);
+    const got = await ask({ name: "Test AB-C f1-0", address: String(addr) });
+    expect(got!.kind).toBe("helium");
+    expect(got!.code).toBe("f");
+    expect(got!.metal.from).toBe("edastro");
+    expect(got!.metal.factor).toBe(fileMetalOf(t, 5, addr)!.factor);
+  });
+
   it("gives nothing for a hand-named system or a mass code it does not hold", async () => {
     expect(await ask({ name: "Sol" })).toBeNull();
     expect(await ask({ name: "" })).toBeNull();

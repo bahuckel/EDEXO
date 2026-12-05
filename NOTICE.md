@@ -72,6 +72,9 @@ licence ([`data/LICENSE-DATA.txt`](data/LICENSE-DATA.txt)). The EDAstro-derived 
 - `data/boxel/boxel-helium.bin` — the boxels whose gas giants read 29.5 % helium or more, from
   EDAstro's `metallicity.csv`; and the helium-rich shares in `src/shared/heliumRich.ts`, measured on
   the same file;
+- `data/boxel/boxel-metal-he.bin` and `src/shared/metallicityHeTable.ts` — each mass code a, f, g and h
+  boxel's gas giant helium (the mean of its systems' lowest), and per helium band what such boxels' systems hold,
+  from EDAstro's `metallicity.csv` (the boxel's metallicity where its stars cannot show it);
 - `data/boxel/h-boxels.bin` — each sector's h boxel, its highest system number taken from EDAstro's
   `sector-list-H-mass.csv` where that is higher than Spansh's (the rest from Spansh's galaxy dump);
 - `data/galaxy/bio-index.bin` — the galaxy map's index of systems with recorded biology: the species

@@ -3,7 +3,7 @@
   their table, the Spansh look-ups, the boxels flown before and the screen's options.
 */
 import { localOnly, requestIsFromThisPc } from "../lanAuth.js";
-import { BOXEL_MAX_ROWS, boxelSystems, boxelTable, previousBoxelsPage, type SystemStats } from "../boxel.js";
+import { BOXEL_MAX_ROWS, boxelSystems, boxelTable, previousBoxelsPage, visitedEntry, type SystemStats } from "../boxel.js";
 import { boxelIndexOf, parseBoxel, type SavedBoxelDTO } from "../../shared/boxel.js";
 import { shortestBoxelOrder } from "../../shared/boxelOrder.js";
 import { bioOddsOf } from "../../shared/bioByAgePath.js";
@@ -28,7 +28,7 @@ import { boxelArrivalScans, boxelStarCheck, boxelStarSet, setBoxelNebulaSource, 
 import { loadSpatialCatalogue } from "../spatialCatalogue.js";
 import { loadReplacedTable, nearReplaced, noteOwnReplaced, ownReplaced, ownReplacedVersion } from "../boxelReplacedMap.js";
 import { boxelHeliumOf, loadHeliumTable, systemHeliumOf } from "../boxelHelium.js";
-import { boxelMetalOf, loadMetalTable, scansMetalFactor } from "../boxelMetal.js";
+import { boxelMetalOf, fileMetalOf, gasGiantMetalOf, HELIUM_METAL_CODES, loadMetalTable, scansMetalFactor } from "../boxelMetal.js";
 import { systemMetalOf } from "../../shared/metallicity.js";
 import { boxelFrame } from "../../shared/stellarPlacement.js";
 import { logBoxelStarMisses } from "../boxelStarMissLog.js";
@@ -476,9 +476,24 @@ export function registerBoxelRoutes(
       return;
     }
     const store = opts.getJournalStore?.() ?? null;
+    const mc = "abcdefgh".indexOf(frame.code);
+    // a, f, g, h: their stars cannot show it, so the gas giants' helium (owner 2026-12-05: "some data is better than no
+    // data"): his own gas giant scans in the boxel's systems first, else EDAstro's.
+    if (HELIUM_METAL_CODES.includes(frame.code)) {
+      const mine: number[] = [];
+      for (const v of store ? store.visitedSystems.entries() : []) {
+        const { name: sys, addr: a } = visitedEntry(v);
+        if (a == null || boxelIndexOf(sys, b.prefix) == null) continue;
+        const he = systemHeliumOf([...store!.liveScansInSystem(a), ...store!.soldScansInSystem(a)]);
+        if (he != null) mine.push(he);
+      }
+      const metal = gasGiantMetalOf(mine) ?? fileMetalOf(loadMetalTable(ctx.root, "boxel-metal-he.bin"), mc, Number(frame.base));
+      res.json({ ok: true, metal: metal ? systemMetalOf(frame.code, metal) : null });
+      return;
+    }
     const scans = store ? boxelArrivalScans(b.prefix, store.visitedSystems.entries(), (a) => arrivalStarScan(store, a)) : new Map();
     const set = scansMetalFactor(b.prefix, Math.max(b.index ?? 0, ...scans.keys()), hereOf(store), scans);
-    const metal = boxelMetalOf(set, loadMetalTable(ctx.root), "abcdefgh".indexOf(frame.code), Number(frame.base));
+    const metal = boxelMetalOf(set, loadMetalTable(ctx.root), mc, Number(frame.base));
     res.json({ ok: true, metal: metal ? systemMetalOf(frame.code, metal) : null });
   });
   app.get("/api/boxels/lookup",(_req, res) => res.json({ ok: true, status: lookups.status() }));

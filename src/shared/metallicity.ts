@@ -10,19 +10,48 @@
  * e added 2026-12-05 on his "I am currently in an E mass boxel", rho +0.69 with helium, its own value per boxel).
  */
 import { METAL_EDGES, METAL_TABLE, type MetalRow } from "./metallicityTable.js";
+import { METAL_HE_EDGES, METAL_HE_TABLE } from "./metallicityHeTable.js";
 import type { PlanetMix, PlanetOdds } from "./planetOdds.js";
 
-/** A boxel's metallicity factor as known. */
+/** A boxel's metallicity as known. */
 export interface BoxelMetal {
+  /** The temperature factor; for the helium sources ("edastro", "gasGiants"), the gas giants' helium, %. */
   factor: number;
-  /** How many stars read it. */
+  /** How many stars (systems, for helium) read it. */
   witnesses: number;
-  /** His own scans in the boxel, or the EDDN year's (the shipped file). */
-  from: "scan" | "eddn";
+  /**
+   * His own arrival-star scans in the boxel, the EDDN year's (the shipped file); for mass codes a, f, g and h, whose
+   * stars cannot show it (owner 2026-12-05: "some data is better than no data"), the gas giants' helium: EDAstro's
+   * (data/boxel/boxel-metal-he.bin) or his own gas giant scans.
+   */
+  from: "scan" | "eddn" | "edastro" | "gasGiants";
 }
 
 /** How a boxel's metallicity reads in words. */
 export type MetalLevel = "poor" | "low" | "average" | "high" | "rich";
+
+/** Read off gas giant helium (mass codes a, f, g, h) rather than the stars' temperature factor. */
+export const isHeliumMetal = (m: Pick<BoxelMetal, "from">): boolean => m.from === "edastro" || m.from === "gasGiants";
+
+/**
+ * The level a boxel's gas giant helium reads as: the helium that best separates the levels in mass code d, where both
+ * are known (docs/perf/1.4.5/metal_level_helium.py, 585,877 boxels, rho +0.966; neighbours confused 6-7 %). d has no
+ * metal-poor boxels, so nothing reads as poor.
+ */
+export function heliumLevelOf(helium: number): MetalLevel {
+  return helium < 25.4 ? "low" : helium < 26.35 ? "average" : helium < 27.6 ? "high" : "rich";
+}
+
+/** The helium table's row for a/f/g/h, with the code's whole; null for a code or band not measured. */
+export function heliumRowOf(code: string, helium: number): { row: MetalRow; all: MetalRow; band: number } | null {
+  const t = METAL_HE_TABLE[code];
+  const all = t?.all;
+  if (!t || !all || !Number.isFinite(helium)) return null;
+  let band = -1;
+  for (let i = 0; i < METAL_HE_EDGES.length - 1; i++) if (helium >= METAL_HE_EDGES[i]! && helium < METAL_HE_EDGES[i + 1]!) band = i;
+  const row = band >= 0 ? t[String(band)] : undefined;
+  return row ? { row, all, band } : null;
+}
 
 /** The table's row for a factor, with the mass code's overall row; null for a code or band not measured. */
 export function metalRowOf(code: string, factor: number): { row: MetalRow; all: MetalRow; band: number } | null {
@@ -52,6 +81,8 @@ const r1 = (x: number) => Math.round(x * 10) / 10;
 
 /** A planets-or-none mixture moved by the boxel's metallicity (bodies when planets / when none); as it was elsewhere. */
 export function withMetalMix(mix: PlanetMix, code: string, metal: BoxelMetal): PlanetMix {
+  // Helium (a, f, g, h) does not move the body counts: on held-out boxels it did not help (metal_helium_build.py).
+  if (isHeliumMetal(metal)) return mix;
   const r = metalRowOf(code, metal.factor);
   if (!r) return mix;
   const { row, all } = r;
@@ -67,7 +98,7 @@ export function withMetalMix(mix: PlanetMix, code: string, metal: BoxelMetal): P
 }
 
 export function withMetal(o: PlanetOdds, code: string, metal: BoxelMetal): PlanetOdds {
-  const r = metalRowOf(code, metal.factor);
+  const r = isHeliumMetal(metal) ? null : metalRowOf(code, metal.factor);
   if (!r || o.metal) return o;
   const { row, all } = r;
   const rGg = all[4] > 0 ? row[4] / all[4] : 1;
@@ -93,6 +124,8 @@ export function metalHeliumShare(code: string, factor: number): number | null {
 export interface SystemMetalDTO {
   /** The boxel's mass code letter. */
   code: string;
+  /** Read off the stars' temperature factor (b to e) or the gas giants' helium (a, f, g, h; bands in %). */
+  kind: "factor" | "helium";
   metal: BoxelMetal & { level: MetalLevel };
   /** The factor band the boxel is in. */
   band: { from: number; to: number };
@@ -102,10 +135,23 @@ export interface SystemMetalDTO {
 }
 
 export function systemMetalOf(code: string, metal: BoxelMetal): SystemMetalDTO | null {
+  if (isHeliumMetal(metal)) {
+    const h = heliumRowOf(code, metal.factor);
+    if (!h) return null;
+    return {
+      code,
+      kind: "helium",
+      metal: { ...metal, level: heliumLevelOf(metal.factor) },
+      band: { from: METAL_HE_EDGES[h.band]!, to: METAL_HE_EDGES[h.band + 1]! },
+      here: h.row,
+      all: h.all,
+    };
+  }
   const r = metalRowOf(code, metal.factor);
   if (!r) return null;
   return {
     code,
+    kind: "factor",
     metal: { ...metal, level: metalLevelOf(code, metal.factor) ?? "average" },
     band: { from: METAL_EDGES[r.band]!, to: METAL_EDGES[r.band + 1]! },
     here: r.row,
@@ -135,6 +181,8 @@ export function metalLine(m: BoxelMetal & { level: MetalLevel }): string {
   const read =
     m.from === "scan"
       ? `read off ${m.witnesses === 1 ? "the star you scanned" : `${m.witnesses} stars you scanned`} there`
-      : `read off ${m.witnesses === 1 ? "one star" : `${m.witnesses} stars`} scanned there in the EDDN year`;
+      : m.from === "eddn"
+        ? `read off ${m.witnesses === 1 ? "one star" : `${m.witnesses} stars`} scanned there in the EDDN year`
+        : `read off its gas giants' helium in ${m.witnesses === 1 ? "one system" : `${m.witnesses} systems`}`;
   return `This boxel is ${LEVEL_WORDS[m.level]} (its stars' temperature, ${read}); the counts above are moved by it.`;
 }

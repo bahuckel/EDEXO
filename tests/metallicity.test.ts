@@ -193,3 +193,35 @@ describe("his own scans of a mass code e boxel (owner 2026-12-05: \"No chip on t
     expect(got!.ratio).toBeCloseTo(1.004, 6);
   });
 });
+
+describe("mass codes a, f, g and h: the gas giants' helium stands in (owner 2026-12-05: \"some data is better than no data\")", () => {
+  it("names the level on d's scale and keeps the body counts as they were", async () => {
+    const { heliumLevelOf, systemMetalOf, withMetal: wm, withMetalMix: wmm } = await import("../src/shared/metallicity.js");
+    expect(heliumLevelOf(24.8)).toBe("low");
+    expect(heliumLevelOf(25.9)).toBe("average");
+    expect(heliumLevelOf(27.0)).toBe("high");
+    expect(heliumLevelOf(29.0)).toBe("rich");
+    const he = { factor: 30.2, witnesses: 3, from: "edastro" as const };
+    const m = systemMetalOf("f", he)!;
+    expect(m.kind).toBe("helium");
+    expect(m.metal.level).toBe("rich");
+    expect(m.band).toEqual({ from: 29.5, to: 31 });
+    // The table's He-rich share rises in the top band; bodies are not moved by helium.
+    expect(m.here[5]).toBeGreaterThan(0.3);
+    expect(wm(odds, "f", he)).toBe(odds);
+    expect(wmm(odds.mix!, "d", { ...he, from: "gasGiants" })).toBe(odds.mix);
+    expect(systemMetalOf("b", he)).toBeNull();
+  });
+
+  it("the shipped helium file holds a, f, g and h boxels in range", () => {
+    const t = loadMetalTable(path.join(__dirname, ".."), "boxel-metal-he.bin")!;
+    expect(t.from).toBe("edastro");
+    expect([...t.codes.keys()].sort()).toEqual([0, 5, 6, 7]);
+    for (const [mc, part] of t.codes) {
+      const got = fileMetalOf(t, mc, part.keys[0]!)!;
+      expect(got.from).toBe("edastro");
+      expect(got.factor).toBeGreaterThanOrEqual(20);
+      expect(got.factor).toBeLessThanOrEqual(40.4);
+    }
+  });
+});

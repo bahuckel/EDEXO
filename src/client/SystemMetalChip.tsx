@@ -37,20 +37,26 @@ const pct1 = (x: number) => (x > 0 && x < 0.01 ? "under 1 %" : pct(x));
 
 export function SystemMetalChip({ m }: { m: SystemMetalDTO }) {
   const [open, setOpen] = useState(false);
-  const { metal, here, all, band, code } = m;
+  const { metal, here, all, band, code, kind } = m;
+  const helium = kind === "helium";
   // Short in the panel (owner 2026-12-05: "a little text heavy on the top and bottom"), the how on hover.
   const read =
     metal.from === "scan"
       ? `${metal.witnesses === 1 ? "your scan" : `${metal.witnesses} of your scans`}`
-      : `${metal.witnesses === 1 ? "1 star" : `${metal.witnesses} stars`}, EDDN year`;
+      : metal.from === "eddn"
+        ? `${metal.witnesses === 1 ? "1 star" : `${metal.witnesses} stars`}, EDDN year`
+        : metal.from === "gasGiants"
+          ? `your gas giants in ${metal.witnesses === 1 ? "1 system" : `${metal.witnesses} systems`}`
+          : `${metal.witnesses === 1 ? "1 system" : `${metal.witnesses} systems`}, EDAstro`;
   const rows: [string, string, string][] = [
     ["Bodies, when a system has planets", here[2].toFixed(1), all[2].toFixed(1)],
     ["Systems with a gas giant", pct(here[4]), pct(all[4])],
     ["Gas giants with a helium-rich one", pct1(here[5]), pct1(all[5])],
     ["Systems with planets at all", pct(here[1]), pct(all[1])],
   ];
-  const types =
-    metal.level === "high" || metal.level === "rich"
+  const types = helium
+    ? null
+    : metal.level === "high" || metal.level === "rich"
       ? "Planets lean rocky (rocky 39–47 %, high metal content 18–25 %)."
       : metal.level === "poor" || metal.level === "low"
         ? "Planets lean high metal content (41–65 %, rocky 7–24 %)."
@@ -75,12 +81,21 @@ export function SystemMetalChip({ m }: { m: SystemMetalDTO }) {
       }
     >
       <h3 className="sys-metal-pop__head">Boxel metallicity: {METAL_LEVEL_SHORT[metal.level].toLowerCase()}</h3>
-      <p
-        className="sys-metal-pop__line"
-        title="The boxel's stars' temperature against what their mass gives: one value for the whole boxel, the same hidden value as its gas giants' helium."
-      >
-        Factor <b>{metal.factor.toFixed(4)}</b> · band {band.from}–{band.to} · {read}
-      </p>
+      {helium ? (
+        <p
+          className="sys-metal-pop__line"
+          title={`Mass code ${code} stars cannot show the boxel's metallicity, so its gas giants' helium stands in: the same hidden value where both are known (mass code d).`}
+        >
+          Helium <b>{metal.factor.toFixed(2)} %</b> · band {band.from}–{band.to} % · {read}
+        </p>
+      ) : (
+        <p
+          className="sys-metal-pop__line"
+          title="The boxel's stars' temperature against what their mass gives: one value for the whole boxel, the same hidden value as its gas giants' helium."
+        >
+          Factor <b>{metal.factor.toFixed(4)}</b> · band {band.from}–{band.to} · {read}
+        </p>
+      )}
       <table className="sys-metal-pop__table">
         <thead>
           <tr>
@@ -99,10 +114,14 @@ export function SystemMetalChip({ m }: { m: SystemMetalDTO }) {
           ))}
         </tbody>
       </table>
-      <p className="sys-metal-pop__line">{types}</p>
+      {types ? <p className="sys-metal-pop__line">{types}</p> : null}
       <p
         className="sys-metal-pop__line dim"
-        title="Fully scanned systems of the EDDN year in boxels of this band. The Boxels table's body counts use the same figures."
+        title={
+          helium
+            ? `Fully scanned systems of the EDDN year in mass code ${code} boxels of this helium band. The Boxels table's body counts are not moved by it: for mass code ${code} it did not make them better on held-out boxels.`
+            : "Fully scanned systems of the EDDN year in boxels of this band. The Boxels table's body counts use the same figures."
+        }
       >
         From {here[0].toLocaleString("en-GB")} fully scanned systems.
       </p>
