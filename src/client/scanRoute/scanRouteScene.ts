@@ -273,7 +273,21 @@ export function createScanRouteScene(
     return c ? flat(c) : null;
   };
 
+  /**
+   * The far clipping plane follows the system's size: fixed at 10 M, a system with a far companion (Alpha Centauri's
+   * Proxima, 4.8 M ls out) put the fitted camera (2.4x the frame away) past it and nothing was drawn (owner 2026-12-05:
+   * "the Scan route is broken and empty"). The wheel may back out to 6x the frame, so 8x is kept.
+   */
+  function setFar(): void {
+    const want = Math.max(1e7, bounds * 8);
+    if (camera.far !== want) {
+      camera.far = want;
+      camera.updateProjectionMatrix();
+    }
+  }
+
   function fit() {
+    setFar();
     camera.position.set(0, 0, Math.max(mode === "true" ? 2 : 30, bounds * 2.4));
     controls.target.set(0, 0, 0);
     camera.up.set(0, 0, 1);
@@ -440,6 +454,7 @@ export function createScanRouteScene(
     const key = `${d.addr}|${mode}`;
     const grew = Math.abs(far + 8 - bounds) > bounds * 0.25;
     bounds = mode === "true" ? far * 1.25 : far + 8;
+    setFar();
     if (key !== shownKey || modeChanged || grew) fit();
     shownKey = key;
     gridSize = 0;

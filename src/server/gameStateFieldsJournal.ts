@@ -118,14 +118,14 @@ export class GameStateJournalFields {
 
   /**
    * Systems looked up from Spansh (see `remoteSystems.ts`). Not journal data: not in the merge cache,
-   * not cleared by a re-merge, not counted anywhere the commander's own record is. Read only when the
-   * journals have nothing on the system — a system he has flown to always shows his own data.
+   * not cleared by a re-merge, not counted anywhere the commander's own record is. The map shows them where the
+   * journals have nothing, and fills in the bodies his own scans lack (owner 2026-12-05); his own always come first.
    */
   readonly remoteSystems = new Map<number, RemoteSystemRecord>();
   /** A lookup in flight or failed, per system — transient, for the screen to say so. */
   readonly remoteLookups = new Map<
     number,
-    { starSystem: string; state: "loading" | "error"; error?: string }
+    { starSystem: string; state: "loading" | "error"; error?: string; at?: number }
   >();
   /** Bodies with at least one journal `FSSBodySignals` line (FSS “scan” of that body); keyed globally, not current system only. */
   readonly fssBodySignalsBodyKeys = new Set<string>();

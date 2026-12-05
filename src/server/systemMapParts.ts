@@ -278,11 +278,23 @@ export function countPhysicalBodiesInSystemMapTree(nodes: SystemMapNodeDTO[]): n
 export function explorationRecordsForSystem(
   store: GameStateStore,
   systemAddress: number,
+  /**
+   * The System map and its star header (owner 2026-12-05: "I want systems from Spansh to get filled in with bodies on
+   * the Scan route and System map"): his own scans first, then EDSM's and Spansh's bodies for the ones he has not
+   * scanned (marked edsmHydrated: never counted as his). Without it, his own scans alone when he has any (the Scan
+   * route merges the others itself, with their biology).
+   */
+  opts: { fill?: boolean } = {},
 ): ExplorationScanRecord[] {
   const prefix = `${systemAddress}:`;
   const byBodyId = new Map<number, ExplorationScanRecord>();
   for (const r of store.soldScansInSystem(systemAddress)) byBodyId.set(r.bodyId, r);
   for (const r of store.liveScansInSystem(systemAddress)) byBodyId.set(r.bodyId, r);
+  if (opts.fill && byBodyId.size > 0) {
+    for (const [key, r] of store.edsmExplorationByKey) if (key.startsWith(prefix) && !byBodyId.has(r.bodyId)) byBodyId.set(r.bodyId, r);
+    for (const r of store.remoteSystems.get(systemAddress)?.records ?? []) if (!byBodyId.has(r.bodyId)) byBodyId.set(r.bodyId, r);
+    return [...byBodyId.values()];
+  }
   if (byBodyId.size > 0) return [...byBodyId.values()];
   for (const [key, r] of store.edsmExplorationByKey) if (key.startsWith(prefix)) byBodyId.set(r.bodyId, r);
   if (byBodyId.size > 0) return [...byBodyId.values()];

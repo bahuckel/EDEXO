@@ -55,6 +55,11 @@ export function createSnapshotAndPush(ctx: BootContext): void {
       );
       // What the journal store does not hold: notices, the NSP card, the neutron route, the FSD, bookmarks (snapshotExtras.ts).
       addSnapshotExtras(snap, { store, notices, neutronLive, shipHere, bookmarks, commanderWatch, mainStarTypeOf });
+      // The system on show, filled in from Spansh where his own scans lack bodies (owner 2026-12-05; remoteSystemView.ts:
+      // cached 30 days, not again for 10 minutes after a failure, nothing while it is in flight).
+      const focus = store.viewingSystemAddress ?? store.currentSystemAddress;
+      const focusName = snap.viewingSystemName ?? (focus === store.currentSystemAddress ? store.currentSystem : null);
+      if (focus != null && focus > 0 && focusName && snap.journalBoot == null) void ctx.ensureRemoteSystem?.(focus, focusName);
       return snap;
     });
   ctx.getSnapshot = getSnapshot;

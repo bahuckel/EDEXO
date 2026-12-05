@@ -100,7 +100,7 @@ export function buildSystemMapSnapshot(
   if (focusSystemAddress == null) return null;
   /** Narrowed copy: the closures below lose the null-check on the captured parameter. */
   const focusAddr: number = focusSystemAddress;
-  const allRecs = explorationRecordsForSystem(store, focusSystemAddress);
+  const allRecs = explorationRecordsForSystem(store, focusSystemAddress, { fill: true });
   /*
     Belt clusters are not bodies on the map, but the belt is: the game draws it between the star and
     its first planet. Counted per star from each cluster's `Parents` ({Ring} then {Star}).

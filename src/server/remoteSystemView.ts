@@ -5,16 +5,36 @@
 import type { GameStateStore } from "./gameState.js";
 import { fetchRemoteSystem, readRemoteSystemsCache, writeRemoteSystemToCache } from "./remoteSystems.js";
 
+/** A failed Spansh fetch is not tried again for this long (the snapshot asks on every push). */
+const RETRY_MS = 10 * 60_000;
+
+/** His own scans hold every body the system's discovery scan counted (nothing for Spansh to add). */
+export function ownScansCoverSystem(store: GameStateStore, systemAddress: number): boolean {
+  const ids = new Set<number>();
+  for (const r of [...store.liveScansInSystem(systemAddress), ...store.soldScansInSystem(systemAddress)]) {
+    if (!r.isSynthetic && !r.edsmHydrated && !r.isBarycentreJournal) ids.add(r.bodyId);
+  }
+  const total = Math.max(
+    store.fssDiscoveryScanBySystem.get(systemAddress)?.bodyCount ?? 0,
+    store.fssAllBodiesFoundCountBySystem.get(systemAddress) ?? 0,
+  );
+  return total > 0 && ids.size >= total;
+}
+
 export function createRemoteSystemView({ store, push }: { store: GameStateStore; push: () => void }) {
   /**
-   * Show a system the journals know nothing about, from Spansh (owner, 2026-09-25). The 30-day cache
-   * answers first; a fetch is marked "loading" so the screen can say so, and a failure says why.
-   * A system with any bio body or mappable scan of his own is never replaced by somebody else's data.
+   * Show a system the journals know nothing about, from Spansh (owner, 2026-09-25), and fill in the bodies his own
+   * scans lack (owner 2026-12-05: "systems from Spansh to get filled in with bodies"; his own records always come
+   * first, systemMapParts.ts). The 30-day cache answers first; a fetch is marked "loading" so the screen can say so, a
+   * failure says why and is not tried again for 10 minutes. Not fetched when his own scans cover every body the
+   * discovery scan counted.
    */
-  async function ensureRemoteSystem(systemAddress: number, starSystem: string): Promise<void> {
-    if (store.hasMappableJournalExplorationForSystem(systemAddress)) return;
+  async function ensureRemoteSystem(systemAddress: number, starSystem: string, nowMs = Date.now()): Promise<void> {
+    if (ownScansCoverSystem(store, systemAddress)) return;
     if (store.remoteSystems.has(systemAddress)) return;
-    if (store.remoteLookups.get(systemAddress)?.state === "loading") return;
+    const lookup = store.remoteLookups.get(systemAddress);
+    if (lookup?.state === "loading") return;
+    if (lookup?.state === "error" && lookup.at != null && nowMs - lookup.at < RETRY_MS) return;
     const cached = readRemoteSystemsCache().find((r) => r.systemAddress === systemAddress);
     if (cached) {
       store.remoteSystems.set(systemAddress, cached);
@@ -29,7 +49,7 @@ export function createRemoteSystemView({ store, push }: { store: GameStateStore;
       store.remoteLookups.delete(systemAddress);
       writeRemoteSystemToCache(r.system);
     } else {
-      store.remoteLookups.set(systemAddress, { starSystem, state: "error", error: r.error });
+      store.remoteLookups.set(systemAddress, { starSystem, state: "error", error: r.error, at: Date.now() });
     }
     push();
   }
