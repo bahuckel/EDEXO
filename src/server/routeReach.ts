@@ -55,6 +55,10 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/galaxy/regions": "lan",
   "GET /api/galaxy/possible": "lan",
   "GET /api/galaxy/worth": "lan",
+  // routes/dataDownloadRoutes.ts: Options → Download / update data (the downloads run on this PC)
+  "GET /api/data-downloads": "lan",
+  "POST /api/data-downloads/all": "pc",
+  "POST /api/data-downloads/:key": "pc",
   // routes/ownerRoutes.ts: the owner's research trackers, his exe only (404 elsewhere), this PC only
   "GET /api/owner/status": "pc",
   "GET /api/owner/bodies": "pc",

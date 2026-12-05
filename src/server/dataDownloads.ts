@@ -1,0 +1,407 @@
+/**
+ * Every optional download in one list, for Options → Download / update data (owner 2026-12-05; shared/dataDownloads.ts):
+ * what is on this PC, what the source has now, and one start each. The downloads themselves stay where they were
+ * (galaxyIndexFiles.ts, stationsFile.ts, neutronIndex.ts, jumponiumIndex.ts, finderIndex.ts, predictedNeutrons.ts,
+ * boxelMetalFile.ts, edastroCarriers.ts, edastroPoi.ts, edastroNsp.ts, galacticRecords.ts); this only asks them.
+ *
+ * "Latest" for the app's own release: each file's meta where it has one (counts, the dump's date), and GitHub's own
+ * listing of the release (each asset's size and upload time), so a file without a meta (the boxel facts) can still say
+ * whether the one here predates the upload. EDAstro rebuilds its files about daily and has no listing: a file fetched
+ * more than a day ago is due, and its cooldown is kept (Update never forces EDAstro).
+ */
+import { existsSync, statSync } from "node:fs";
+import path from "node:path";
+import {
+  dayOf,
+  fmtCount,
+  rowsToUpdate,
+  type DataDownloadDTO,
+  type DataDownloadKey,
+  type DataDownloadsDTO,
+  type DataDownloadState,
+} from "../shared/dataDownloads.js";
+import { APP_USER_AGENT } from "./appVersion.js";
+import { resolveUserSettingsJsonPath } from "./paths.js";
+import { errorText } from "./errorText.js";
+import {
+  downloadGalaxyIndex,
+  galaxyIndexFilePath,
+  galaxyIndexStatus,
+  GALAXY_INDEX_RELEASE_API,
+  probeGalaxyIndexSize,
+} from "./galaxyIndexFiles.js";
+import { downloadStations, probeStationsRelease, stationsFilePath, stationsReleaseIsNewer, stationsStatus } from "./stationsFile.js";
+import { downloadNeutrons, neutronsFilePath, neutronsStatus, probeNeutronsRelease, NEUTRONS_REMOTE } from "./neutronIndex.js";
+import { downloadJumponium, jumponiumFilePath, jumponiumIndexStatus, probeJumponiumRelease, JUMPONIUM_REMOTE } from "./jumponiumIndex.js";
+import { downloadFinder, finderFilePath, finderStatus, probeFinderRelease } from "./finderIndex.js";
+import { boxelFactsFilePath, boxelFactsStatus, downloadBoxelFacts, FACTS_REMOTE } from "./predictedNeutrons.js";
+import { downloadMetalFile, metalFileStatus, metalFullFilePath, probeMetalFileRelease, METAL_FULL_REMOTE } from "./boxelMetalFile.js";
+import { fetchCarrierData, readCarrierStatus } from "./edastroCarriers.js";
+import { fetchPoiData, readPoiStatus } from "./edastroPoi.js";
+import { readNspStatus, startNspDownload } from "./edastroNsp.js";
+import { readGalacticRecordsStatus } from "./galacticRecords.js";
+import { clearBioIndexCache } from "./bioIndex.js";
+import { clearSystemTraits } from "./galaxyTraits.js";
+import { clearGalaxyPoints } from "./galaxyPoints.js";
+import { clearTileIndex } from "./galaxyTiles.js";
+import { clearGalaxyCatalogueCache, clearGalaxySystemValues } from "./galaxyValueSearch.js";
+import { clearMetalTable } from "./boxelMetal.js";
+import { clearOwnMetalSums } from "./ownMetal.js";
+
+/** What a finished galaxy index download lets go of (the map's caches read the new files from then on). */
+export function galaxyIndexDone(): void {
+  clearBioIndexCache();
+  clearSystemTraits();
+  clearGalaxyPoints();
+  clearTileIndex();
+  clearGalaxyCatalogueCache();
+  clearGalaxySystemValues();
+}
+
+/** What a finished metallicity download lets go of. */
+export function metalFileDone(): void {
+  clearMetalTable();
+  clearOwnMetalSums();
+}
+
+export interface DataDownloadContext {
+  root: string;
+  /** Tell the screens something changed. */
+  broadcast: () => void;
+  /** The records fetch as the notices know it (it refreshes their list too); absent: the plain fetch is not offered. */
+  fetchRecords?: (force: boolean) => Promise<unknown>;
+}
+
+/** The galaxy-index release as GitHub lists it: each asset's size and upload time. */
+let assets: { at: number; map: Map<string, { size: number; updatedAt: string }> } | null = null;
+
+async function releaseAssets(fetchImpl: typeof fetch, now: number): Promise<Map<string, { size: number; updatedAt: string }>> {
+  if (assets && now - assets.at < 600_000) return assets.map;
+  const map = new Map<string, { size: number; updatedAt: string }>();
+  try {
+    const r = await fetchImpl(GALAXY_INDEX_RELEASE_API, {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": APP_USER_AGENT },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (r.ok) {
+      const j = (await r.json()) as { assets?: { name?: unknown; size?: unknown; updated_at?: unknown }[] };
+      for (const a of j.assets ?? [])
+        if (typeof a.name === "string" && typeof a.size === "number" && typeof a.updated_at === "string") map.set(a.name, { size: a.size, updatedAt: a.updated_at });
+    }
+  } catch {
+    /* no listing: the metas still say what they can */
+  }
+  assets = { at: now, map };
+  return map;
+}
+
+/** Tests: forget the release listing and the runs. */
+export function resetDataDownloads(): void {
+  assets = null;
+  busy.clear();
+  lastError.clear();
+  allRunning = false;
+}
+
+/** When the file was downloaded: its time when it sits beside the settings (a developer tree's own copy has none). */
+function downloadedAt(file: string): number | null {
+  try {
+    const own = path.dirname(resolveUserSettingsJsonPath());
+    if (!file.startsWith(own) || !existsSync(file)) return null;
+    return statSync(file).mtimeMs;
+  } catch {
+    return null;
+  }
+}
+
+const join = (...parts: (string | number | null | undefined | false)[]) => parts.filter(Boolean).join(" · ") || null;
+const onPc = (file: string) => {
+  const at = downloadedAt(file);
+  return at != null ? `downloaded ${dayOf(at)}` : "in the app folder";
+};
+
+/** A file whose release asset was uploaded after the one here was downloaded is due. */
+function newerUpload(file: string, asset: { updatedAt: string } | undefined): boolean | null {
+  const at = downloadedAt(file);
+  if (!asset || at == null) return null;
+  return Date.parse(asset.updatedAt) > at + 60_000;
+}
+
+const stateOf = (present: boolean, newer: boolean | null): DataDownloadState => (!present ? "missing" : newer == null ? "unknown" : newer ? "update" : "current");
+
+/** Downloads not tracked by their own module (the EDAstro fetches, the records): running, and their last error. */
+const busy = new Set<DataDownloadKey>();
+const lastError = new Map<DataDownloadKey, string>();
+let allRunning = false;
+
+const DAY_MS = 86_400_000;
+
+function edastroState(have: boolean, fetchedAtMs: number | null, now: number): DataDownloadState {
+  if (!have) return "missing";
+  return fetchedAtMs != null && now - fetchedAtMs > DAY_MS ? "update" : "current";
+}
+
+const running = (key: DataDownloadKey) => (busy.has(key) ? { done: 0, total: null } : null);
+
+/** Every row, from what each module knows now (no network: `probeDataDownloads` asks the sources). */
+export function dataDownloadRows(ctx: DataDownloadContext, now = Date.now()): DataDownloadDTO[] {
+  const a = assets?.map ?? new Map<string, { size: number; updatedAt: string }>();
+  const up = (name: string) => (a.get(name) ? `uploaded ${dayOf(a.get(name)!.updatedAt)}` : null);
+  const rows: DataDownloadDTO[] = [];
+
+  const gi = galaxyIndexStatus();
+  const giFile = galaxyIndexFilePath("bio-index.bin", ctx.root);
+  rows.push({
+    key: "galaxyIndex",
+    label: "Galaxy index",
+    source: "release",
+    what: "The galaxy map's systems with biology, their stars and planets",
+    present: gi.present,
+    here: gi.present ? join(gi.systemsHere != null && `${fmtCount(gi.systemsHere)} systems`, onPc(giFile)) : null,
+    latest: join(gi.systemsOnRelease != null && `${fmtCount(gi.systemsOnRelease)} systems`, up("bio-index.bin")),
+    bytes: gi.downloadBytes,
+    state: !gi.present ? "missing" : gi.updateAvailable == null ? stateOf(true, newerUpload(giFile, a.get("bio-index.bin"))) : gi.updateAvailable ? "update" : "current",
+    downloading: gi.downloading ? { done: gi.downloading.done, total: gi.downloading.total } : null,
+    error: gi.error,
+  });
+
+  const st = stationsStatus();
+  rows.push({
+    key: "stations",
+    label: "Stations",
+    source: "release",
+    what: "Every station and its services, for Carriers & Stations and Colonize",
+    present: st.present,
+    here: st.present ? join(st.stations != null && `${fmtCount(st.stations)} stations`, st.dump && `dump ${dayOf(st.dump)}`, onPc(stationsFilePath(ctx.root))) : null,
+    latest: st.release ? join(`${fmtCount(st.release.stations)} stations`, st.release.dump && `dump ${dayOf(st.release.dump)}`) : null,
+    bytes: st.release?.bytes ?? null,
+    state: !st.present ? "missing" : st.release ? (stationsReleaseIsNewer(st) ? "update" : "current") : "unknown",
+    downloading: st.downloading,
+    error: st.error,
+  });
+
+  const nt = neutronsStatus();
+  rows.push({
+    key: "neutrons",
+    label: "Neutron stars",
+    source: "release",
+    what: "Every main-star neutron star, for the neutron route planner",
+    present: nt.present,
+    here: nt.present ? join(nt.neutrons != null && `${fmtCount(nt.neutrons)} neutron stars`, nt.dump && `dump ${dayOf(nt.dump)}`, onPc(neutronsFilePath(ctx.root))) : null,
+    latest: nt.release ? join(`${fmtCount(nt.release.neutrons)} neutron stars`, nt.release.dump && `dump ${dayOf(nt.release.dump)}`) : up(NEUTRONS_REMOTE),
+    bytes: nt.release?.bytes ?? a.get(NEUTRONS_REMOTE)?.size ?? null,
+    state: !nt.present ? "missing" : nt.release ? (nt.release.neutrons !== nt.neutrons || (nt.release.dump != null && nt.release.dump !== nt.dump) ? "update" : "current") : "unknown",
+    downloading: nt.downloading,
+    error: nt.error,
+  });
+
+  const jp = jumponiumIndexStatus();
+  rows.push({
+    key: "jumponium",
+    label: "Laboratory (jumponium)",
+    source: "release",
+    what: "Landable bodies with the FSD injection materials, for the Laboratory",
+    present: jp.present,
+    here: jp.present ? join(jp.bodies != null && `${fmtCount(jp.bodies)} bodies`, jp.dump && `dump ${dayOf(jp.dump)}`, onPc(jumponiumFilePath(ctx.root))) : null,
+    latest: jp.release ? join(`${fmtCount(jp.release.bodies)} bodies`, jp.release.dump && `dump ${dayOf(jp.release.dump)}`) : up(JUMPONIUM_REMOTE),
+    bytes: jp.release?.bytes ?? a.get(JUMPONIUM_REMOTE)?.size ?? null,
+    state: !jp.present ? "missing" : jp.release ? (jp.release.bodies !== jp.bodies || (jp.release.dump != null && jp.release.dump !== jp.dump) ? "update" : "current") : "unknown",
+    downloading: jp.downloading,
+    error: jp.error,
+  });
+
+  const fd = finderStatus();
+  rows.push({
+    key: "finder",
+    label: "Finder index",
+    source: "release",
+    what: "Every system's notable bodies, for the galaxy map's Finder",
+    present: fd.present,
+    here: fd.present ? join(fd.systems != null && `${fmtCount(fd.systems)} systems`, fd.dump && `dump ${dayOf(fd.dump)}`, onPc(finderFilePath(ctx.root))) : null,
+    latest: fd.release ? join(`${fmtCount(fd.release.systems)} systems`, fd.release.dump && `dump ${dayOf(fd.release.dump)}`) : null,
+    bytes: fd.release?.bytes ?? null,
+    state: !fd.present ? "missing" : fd.release ? (fd.release.systems !== fd.systems || (fd.release.dump != null && fd.release.dump !== fd.dump) ? "update" : "current") : "unknown",
+    downloading: fd.downloading,
+    error: fd.error,
+  });
+
+  const bf = boxelFactsStatus(ctx.root);
+  const bfFile = boxelFactsFilePath(ctx.root);
+  rows.push({
+    key: "boxelFacts",
+    label: "Boxel facts",
+    source: "release",
+    what: "Mass code d and e boxels' known stars, for predicted neutron stars",
+    present: bf.present,
+    here: bf.present ? join(bf.boxels != null && `${fmtCount(bf.boxels)} boxels`, bf.builtAt && `built ${dayOf(bf.builtAt)}`, onPc(bfFile)) : null,
+    latest: up(FACTS_REMOTE),
+    bytes: a.get(FACTS_REMOTE)?.size ?? null,
+    state: stateOf(bf.present, newerUpload(bfFile, a.get(FACTS_REMOTE))),
+    downloading: bf.downloading,
+    error: bf.error,
+  });
+
+  const mt = metalFileStatus();
+  const mtFile = metalFullFilePath();
+  rows.push({
+    key: "metal",
+    label: "Boxel metallicity (full)",
+    source: "release",
+    what: "Every boxel's metallicity from Spansh's main stars, for the metallicity chip and Boxels",
+    present: mt.present,
+    here: mt.present ? join(mt.boxels != null && `${fmtCount(mt.boxels)} boxels`, onPc(mtFile)) : null,
+    latest: mt.release ? join(`${fmtCount(mt.release.boxels)} boxels`, up(METAL_FULL_REMOTE)) : "not on the release yet",
+    bytes: mt.release?.bytes ?? null,
+    state: !mt.present ? "missing" : mt.release ? (mt.release.boxels !== mt.boxels || newerUpload(mtFile, a.get(METAL_FULL_REMOTE)) === true ? "update" : "current") : "unknown",
+    downloading: mt.downloading,
+    error: mt.error,
+    offered: mt.release != null || mt.present,
+  });
+
+  const cr = readCarrierStatus(now);
+  rows.push({
+    key: "carriers",
+    label: "Fleet carriers",
+    source: "edastro",
+    what: "Carriers' last sightings, for Carriers & Stations",
+    present: cr.haveData,
+    here: cr.haveData ? join(`${fmtCount(cr.rowCount)} carriers`, cr.fetchedAtMs != null && `fetched ${dayOf(cr.fetchedAtMs)}`, cr.sourceLastModified && `EDAstro's file of ${dayOf(cr.sourceLastModified)}`) : null,
+    latest: "EDAstro rebuilds it about daily",
+    bytes: null,
+    state: edastroState(cr.haveData, cr.fetchedAtMs, now),
+    downloading: running("carriers"),
+    error: lastError.get("carriers") ?? null,
+    waitMs: cr.cooldownMsRemaining,
+  });
+
+  const poi = readPoiStatus(now);
+  rows.push({
+    key: "poi",
+    label: "Points of interest",
+    source: "edastro",
+    what: "The Galactic Mapping Project's and EDAstro's catalogue, for Points of interest",
+    present: poi.haveData,
+    here: poi.haveData ? join(`${fmtCount(poi.rowCount)} points`, poi.fetchedAtMs != null && `fetched ${dayOf(poi.fetchedAtMs)}`) : null,
+    latest: "EDAstro rebuilds it about daily",
+    bytes: null,
+    state: edastroState(poi.haveData, poi.fetchedAtMs, now),
+    downloading: running("poi"),
+    error: lastError.get("poi") ?? null,
+    waitMs: poi.cooldownMsRemaining,
+  });
+
+  const nsp = readNspStatus(now);
+  rows.push({
+    key: "nsp",
+    label: "Stellar phenomena (codex)",
+    source: "edastro",
+    what: `EDAstro's codex file (${nsp.sizeLabel}), for notable stellar phenomena and plants per region`,
+    present: nsp.haveData,
+    here: nsp.haveData ? join(`${fmtCount(nsp.rowCount)} entries in ${fmtCount(nsp.systemCount)} systems`, nsp.fetchedAtMs != null && `fetched ${dayOf(nsp.fetchedAtMs)}`) : null,
+    latest: nsp.haveData && !nsp.plantRegions ? "a newer format with plants per region" : "EDAstro rebuilds it about daily",
+    bytes: null,
+    state: nsp.haveData && !nsp.plantRegions ? "update" : edastroState(nsp.haveData, nsp.fetchedAtMs, now),
+    downloading: nsp.running ? { done: nsp.bytesDone, total: nsp.bytesTotal } : null,
+    error: nsp.error,
+    waitMs: nsp.haveData && !nsp.plantRegions ? 0 : nsp.cooldownMsRemaining,
+  });
+
+  if (ctx.fetchRecords) {
+    const rc = readGalacticRecordsStatus(now);
+    rows.push({
+      key: "records",
+      label: "Galactic records",
+      source: "edastro",
+      what: `EDAstro's records pages (${rc.sizeLabel}), for the record notices`,
+      present: rc.haveData,
+      here: rc.haveData ? join(`${fmtCount(rc.count)} records`, rc.fetchedAtMs != null && `fetched ${dayOf(rc.fetchedAtMs)}`) : null,
+      latest: "EDAstro updates them as records fall",
+      bytes: null,
+      state: edastroState(rc.haveData, rc.fetchedAtMs, now),
+      downloading: running("records"),
+      error: lastError.get("records") ?? null,
+      waitMs: rc.cooldownMsRemaining,
+    });
+  }
+  return rows;
+}
+
+/** Ask every source what it has now (each module throttles its own asking). */
+export async function probeDataDownloads(fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<void> {
+  await Promise.all([
+    releaseAssets(fetchImpl, now),
+    probeGalaxyIndexSize(fetchImpl),
+    probeStationsRelease(fetchImpl),
+    probeNeutronsRelease(fetchImpl),
+    probeJumponiumRelease(fetchImpl),
+    probeFinderRelease(fetchImpl),
+    probeMetalFileRelease(fetchImpl),
+  ]);
+}
+
+/** Download one; resolves when it has finished (or failed: the row shows the error). */
+export async function startDataDownload(key: DataDownloadKey, ctx: DataDownloadContext): Promise<void> {
+  const tracked = async (fn: () => Promise<unknown>) => {
+    if (busy.has(key)) return;
+    busy.add(key);
+    lastError.delete(key);
+    try {
+      const r = (await fn()) as { ok?: boolean; error?: string } | undefined;
+      if (r && r.ok === false) lastError.set(key, r.error ?? "Failed");
+    } catch (e) {
+      lastError.set(key, errorText(e));
+    } finally {
+      busy.delete(key);
+      ctx.broadcast();
+    }
+  };
+  switch (key) {
+    case "galaxyIndex":
+      return downloadGalaxyIndex(galaxyIndexDone);
+    case "stations":
+      return downloadStations(ctx.broadcast);
+    case "neutrons":
+      return downloadNeutrons(ctx.broadcast);
+    case "jumponium":
+      return downloadJumponium(ctx.broadcast);
+    case "finder":
+      return downloadFinder(ctx.broadcast);
+    case "boxelFacts":
+      return downloadBoxelFacts(ctx.broadcast);
+    case "metal":
+      return downloadMetalFile(() => {
+        metalFileDone();
+        ctx.broadcast();
+      });
+    case "carriers":
+      return tracked(() => fetchCarrierData());
+    case "poi":
+      return tracked(() => fetchPoiData());
+    case "nsp": {
+      startNspDownload();
+      // It runs on its own (an 855 MB file): wait for it so "Update all" takes one at a time.
+      while (readNspStatus().running) await new Promise((r) => setTimeout(r, 1000));
+      ctx.broadcast();
+      return;
+    }
+    case "records":
+      if (ctx.fetchRecords) return tracked(() => ctx.fetchRecords!(false));
+      return;
+  }
+}
+
+/** "Update all": the due rows, one after the other. A second press while it runs does nothing. */
+export async function updateAllData(ctx: DataDownloadContext): Promise<void> {
+  if (allRunning) return;
+  allRunning = true;
+  try {
+    for (const r of rowsToUpdate(dataDownloadRows(ctx))) await startDataDownload(r.key, ctx);
+  } finally {
+    allRunning = false;
+    ctx.broadcast();
+  }
+}
+
+export function dataDownloadsSnapshot(ctx: DataDownloadContext): DataDownloadsDTO {
+  return { ok: true, rows: dataDownloadRows(ctx), allRunning };
+}

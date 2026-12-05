@@ -5,18 +5,12 @@
 import type express from "express";
 import { localOnly } from "../lanAuth.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
-import { clearGalaxyPoints } from "../galaxyPoints.js";
-import { clearTileIndex } from "../galaxyTiles.js";
-import { clearBioIndexCache } from "../bioIndex.js";
-import { clearGalaxyCatalogueCache, clearGalaxySystemValues } from "../galaxyValueSearch.js";
-import { clearSystemTraits } from "../galaxyTraits.js";
 import { downloadGalaxyIndex, galaxyIndexStatus, probeGalaxyIndexSize } from "../galaxyIndexFiles.js";
 import { downloadStations, probeStationsRelease, stationsReleaseIsNewer, stationsStatus } from "../stationsFile.js";
 import { downloadNeutrons, neutronsStatus, probeNeutronsRelease } from "../neutronIndex.js";
 import { downloadJumponium, jumponiumIndexStatus, probeJumponiumRelease } from "../jumponiumIndex.js";
 import { downloadMetalFile, metalFileStatus, probeMetalFileRelease } from "../boxelMetalFile.js";
-import { clearMetalTable } from "../boxelMetal.js";
-import { clearOwnMetalSums } from "../ownMetal.js";
+import { galaxyIndexDone, metalFileDone } from "../dataDownloads.js";
 
 export function registerGalaxyIndexRoutes(app: express.Express, opts: HttpServerOptions): void {
   /**
@@ -101,14 +95,7 @@ export function registerGalaxyIndexRoutes(app: express.Express, opts: HttpServer
       void (async () => {
         try {
           if (!extrasOnly)
-            await downloadGalaxyIndex(() => {
-              clearBioIndexCache();
-              clearSystemTraits();
-              clearGalaxyPoints();
-              clearTileIndex();
-              clearGalaxyCatalogueCache();
-              clearGalaxySystemValues();
-            });
+            await downloadGalaxyIndex(galaxyIndexDone);
           // Each only when not here or newer on the release (review 1.2.16: both came down again every time).
           const ex = extrasStatus();
           if (ex.stations.due) await downloadStations(() => opts.scheduleBroadcast?.());
@@ -132,8 +119,7 @@ export function registerGalaxyIndexRoutes(app: express.Express, opts: HttpServer
   });
   app.post("/api/boxel/metal-file/download", localOnly, (_req, res) => {
     void downloadMetalFile(() => {
-      clearMetalTable();
-      clearOwnMetalSums();
+      metalFileDone();
       opts.scheduleBroadcast?.();
     });
     res.json({ ok: true });

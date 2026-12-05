@@ -1,0 +1,89 @@
+/**
+ * Options → Download / update data (owner 2026-12-05; src/server/dataDownloads.ts): one row per optional download, what
+ * is here against what the source has, and "Update all" taking only the rows that are downloaded, newer at the
+ * source and not waiting out an EDAstro cooldown.
+ */
+import { mkdtempSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DATA_DOWNLOAD_KEYS, dayOf, fmtCount, rowsToUpdate, type DataDownloadDTO } from "../src/shared/dataDownloads.js";
+import { dataDownloadRows, resetDataDownloads } from "../src/server/dataDownloads.js";
+
+const prevDir = process.env.EDEXO_USER_DATA_DIR;
+let root = "";
+beforeAll(() => {
+  process.env.EDEXO_USER_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "edexo-dl-"));
+  // A root with no data/galaxy copies: every release file is missing, as in an installed app before any download.
+  root = mkdtempSync(path.join(os.tmpdir(), "edexo-dl-root-"));
+  resetDataDownloads();
+});
+afterAll(() => {
+  if (prevDir == null) delete process.env.EDEXO_USER_DATA_DIR;
+  else process.env.EDEXO_USER_DATA_DIR = prevDir;
+});
+
+describe("the rows", () => {
+  it("lists every optional download, the records only where the notices can fetch them", () => {
+    const without = dataDownloadRows({ root, broadcast: () => undefined });
+    expect(without.map((r) => r.key)).toEqual(DATA_DOWNLOAD_KEYS.filter((k) => k !== "records"));
+    const withRecords = dataDownloadRows({ root, broadcast: () => undefined, fetchRecords: async () => ({}) });
+    expect(withRecords.map((r) => r.key)).toEqual([...DATA_DOWNLOAD_KEYS]);
+  });
+
+  it("says missing for what was never downloaded, with nothing on this PC", () => {
+    // The galaxy index is read from the developer tree's own data/galaxy copy when nothing was downloaded.
+    const rows = dataDownloadRows({ root, broadcast: () => undefined }).filter((r) => r.key !== "galaxyIndex");
+    for (const r of rows) {
+      expect(r.state, r.key).toBe("missing");
+      expect(r.here, r.key).toBeNull();
+      expect(r.present, r.key).toBe(false);
+    }
+    expect(rows.find((r) => r.key === "carriers")!.source).toBe("edastro");
+    expect(rows.find((r) => r.key === "stations")!.source).toBe("release");
+  });
+});
+
+describe("Update all", () => {
+  const row = (key: DataDownloadDTO["key"], state: DataDownloadDTO["state"], extra: Partial<DataDownloadDTO> = {}): DataDownloadDTO => ({
+    key,
+    label: key,
+    source: "release",
+    what: "",
+    present: state !== "missing",
+    here: null,
+    latest: null,
+    bytes: null,
+    state,
+    downloading: null,
+    error: null,
+    ...extra,
+  });
+
+  it("takes the downloaded rows with something newer, not the missing, running or waiting ones", () => {
+    const rows = [
+      row("stations", "update"),
+      row("neutrons", "current"),
+      row("finder", "missing"),
+      row("jumponium", "update", { downloading: { done: 1, total: 2 } }),
+      row("carriers", "update", { source: "edastro", waitMs: 60_000 }),
+      row("poi", "update", { source: "edastro", waitMs: 0 }),
+      row("metal", "unknown"),
+      row("boxelFacts", "update", { offered: false }),
+    ];
+    expect(rowsToUpdate(rows).map((r) => r.key)).toEqual(["stations", "poi"]);
+  });
+});
+
+describe("the words", () => {
+  it("days and counts", () => {
+    expect(dayOf("2026-11-29T10:00:00Z")).toBe("2026-11-29");
+    expect(dayOf(Date.UTC(2026, 11, 5))).toBe("2026-12-05");
+    expect(dayOf(null)).toBeNull();
+    expect(dayOf("not a date")).toBeNull();
+    expect(fmtCount(5_410_000)).toBe("5.4 million");
+    expect(fmtCount(38_470_259)).toBe("38 million");
+    expect(fmtCount(92_200)).toBe("92.2k");
+    expect(fmtCount(870)).toBe("870");
+  });
+});

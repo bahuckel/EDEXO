@@ -795,3 +795,86 @@
   font-size: var(--fs-xs);
 }
 
+/* Options › Download / update data (options/DataDownloadsPanel.tsx). */
+/* The app's .modal-panel caps panels at 640 px: this one holds a five-column table. */
+.modal-panel.modal-panel--data-dl {
+  width: min(1100px, 97vw);
+  max-width: min(1100px, 97vw);
+  max-height: 90vh;
+}
+.data-dl-body {
+  overflow: auto;
+}
+.data-dl-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.6rem 0 1rem;
+  font-size: var(--fs-xs);
+}
+.data-dl-table caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 0.25rem;
+}
+.data-dl-table th,
+.data-dl-table td {
+  padding: 0.3rem 0.45rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--accent-a22);
+}
+.data-dl-table thead th {
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+.data-dl-table th[scope="row"] {
+  font-weight: 400;
+  min-width: 12rem;
+}
+.data-dl-label {
+  display: block;
+  font-weight: 600;
+}
+.data-dl-what {
+  display: block;
+  font-size: var(--fs-2xs);
+}
+.data-dl-table td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.data-dl-state {
+  white-space: nowrap;
+}
+.data-dl-state--update {
+  color: var(--accent);
+  font-weight: 600;
+}
+.data-dl-state--missing,
+.data-dl-state--unknown {
+  color: var(--text-dim);
+}
+.data-dl-error {
+  color: var(--danger, #e06060);
+}
+@media (max-width: 700px) {
+  .data-dl-table thead {
+    display: none;
+  }
+  .data-dl-table tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    border-bottom: 1px solid var(--accent-a22);
+    padding: 0.3rem 0;
+  }
+  .data-dl-table th,
+  .data-dl-table td {
+    border: 0;
+    padding: 0.1rem 0.3rem;
+  }
+  .data-dl-table th[scope="row"] {
+    grid-column: 1 / -1;
+  }
+}
