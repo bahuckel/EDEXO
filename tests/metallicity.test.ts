@@ -38,7 +38,10 @@ describe("the metallicity table", () => {
       expect(high[4]).toBeGreaterThan(low[4] * 5);
       expect(Math.abs(high[1] - low[1])).toBeLessThan(0.05);
     }
-    expect(metalRowOf("e", 1)).toBeNull();
+    expect(metalRowOf("f", 1)).toBeNull();
+    // Mass code e (owner 2026-12-05): its own rows, and there the share with planets moves too.
+    expect(metalRowOf("e", 1.009)!.row[2]).toBeGreaterThan(metalRowOf("e", 0.98)!.row[2] * 1.6);
+    expect(metalRowOf("e", 1.009)!.row[1]).toBeGreaterThan(metalRowOf("e", 0.98)!.row[1] + 0.15);
     expect(metalRowOf("d", 0.9)).toBeNull();
     expect(METAL_TABLE.d!.all![0]).toBeGreaterThan(1_000_000);
   });
@@ -61,9 +64,9 @@ describe("the metallicity table", () => {
 });
 
 describe("a system's odds moved by its boxel's metallicity", () => {
-  it("moves bodies when planets and the gas giant share, keeps the share with planets, once", () => {
+  it("moves bodies when planets and the gas giant share, the share with planets barely in d, once", () => {
     const rich = withMetal(odds, "d", metal(1.009));
-    expect(rich.mix!.planetShare).toBe(0.66);
+    expect(rich.mix!.planetShare).toBeCloseTo(0.66, 2);
     expect(rich.mix!.withPlanets).toBeGreaterThan(22);
     expect(rich.gasGiantShare).toBeGreaterThan(0.45);
     expect(rich.bodies).toBeGreaterThan(odds.bodies);
@@ -74,7 +77,8 @@ describe("a system's odds moved by its boxel's metallicity", () => {
     expect(poor.mix!.withPlanets).toBeLessThan(12);
     expect(poor.gasGiantShare).toBeLessThan(0.07);
     // A band or code not measured: as it was.
-    expect(withMetal(odds, "e", metal(1.009))).toBe(odds);
+    expect(withMetal(odds, "f", metal(1.009))).toBe(odds);
+    expect(withMetal(odds, "e", metal(0.98)).mix!.planetShare).toBeLessThan(0.5);
     expect(withMetalMix(odds.mix!, "d", metal(0.9))).toBe(odds.mix);
   });
 
@@ -152,13 +156,13 @@ describe("the shipped boxel metallicity file", () => {
     expect(boxelMetalOf(null, null, 3, 5000)).toBeNull();
   });
 
-  it("the real file holds millions of b, c and d boxels with factors in range", () => {
+  it("the real file holds millions of b to e boxels with factors in range", () => {
     const t = loadMetalTable(path.join(__dirname, ".."))!;
     expect(t).not.toBeNull();
     const total = [...t.codes.values()].reduce((a, p) => a + p.count, 0);
     expect(total).toBe(Number(t.meta.boxels));
     expect(total).toBeGreaterThan(5_000_000);
-    expect([...t.codes.keys()].sort()).toEqual([1, 2, 3]);
+    expect([...t.codes.keys()].sort()).toEqual([1, 2, 3, 4]);
     // The first boxel of each code is found again, with a factor in the witnesses' range.
     for (const [mc, part] of t.codes) {
       const got = fileMetalOf(t, mc, part.keys[0]!)!;

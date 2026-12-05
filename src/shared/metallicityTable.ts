@@ -6,7 +6,7 @@
  * build"). Per mass code and factor band, from the EDDN year's fully scanned systems in boxels with a factor:
  * [systems, share with planets, bodies when planets, bodies when none, share with a gas giant, share of those with a
  * helium-rich one]; "all" is every such system of the mass code. Written by docs/perf/1.4.5/metal_table_build.py.
- * Judged on held-out boxels, bodies' mean absolute error: b 6.998 -> 6.942, c 7.96 -> 7.808, d 8.585 -> 8.406.
+ * Judged on held-out boxels, bodies' mean absolute error: b 6.998 -> 6.942, c 7.96 -> 7.808, d 8.585 -> 8.406, e 8.838 -> 8.482.
  * Do not edit by hand.
  */
 
@@ -61,5 +61,20 @@ export const METAL_TABLE: Readonly<Record<string, Readonly<Record<string, MetalR
     "9": [399933, 0.6612, 20.96, 2.05, 0.4853, 0.0],
     "10": [97484, 0.6629, 25.31, 2.05, 0.5465, 0.015],
     "11": [36612, 0.7072, 29.76, 2.07, 0.6335, 0.6682],
+  },
+  e: {
+    "all": [138780, 0.5885, 15.98, 2.06, 0.4081, 0.035],
+    "0": [2438, 0.4557, 13.16, 2.02, 0.2637, 0.0062],
+    "1": [1906, 0.4439, 12.31, 1.94, 0.2214, 0.0071],
+    "2": [1826, 0.4419, 11.86, 1.99, 0.1867, 0.0029],
+    "3": [7674, 0.3888, 10.46, 1.89, 0.1101, 0.0059],
+    "4": [3867, 0.4448, 12.55, 1.92, 0.1751, 0.0044],
+    "5": [6452, 0.4853, 11.1, 2.02, 0.2241, 0.0055],
+    "6": [17776, 0.5613, 11.96, 2.07, 0.3217, 0.0016],
+    "7": [29060, 0.6086, 14.71, 2.1, 0.4188, 0.0011],
+    "8": [36628, 0.6289, 17.14, 2.1, 0.4767, 0.0001],
+    "9": [19865, 0.6453, 19.24, 2.11, 0.5222, 0.0023],
+    "10": [7783, 0.6835, 21.56, 2.14, 0.5981, 0.1747],
+    "11": [3505, 0.6399, 21.28, 2.1, 0.5378, 0.583],
   },
 };

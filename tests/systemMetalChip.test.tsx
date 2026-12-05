@@ -33,6 +33,10 @@ describe("the System card's metallicity chip", () => {
     expect(chip.textContent).toBe("Very metal-rich");
     expect(chip.className).toContain("sys-chip--metal-rich");
     act(() => chip.click());
+    // Drawn outside the card (its clip-path cut off a panel inside it: owner 2026-12-05 "clicking it does absolutely nothing").
+    const panel = document.querySelector(".sys-metal-pop")!;
+    expect(panel).not.toBeNull();
+    expect(host.contains(panel)).toBe(false);
     const pop = document.body.textContent!;
     expect(pop).toContain("Boxel metallicity: very metal-rich");
     expect(pop).toContain("Factor 1.0150 (band 1.011–1.0205), read off 2 arrival stars you scanned in this boxel");
@@ -51,7 +55,8 @@ describe("the System card's metallicity chip", () => {
   });
 
   it("has nothing for a band not measured", () => {
-    expect(systemMetalOf("e", { factor: 1, witnesses: 1, from: "eddn" })).toBeNull();
+    expect(systemMetalOf("f", { factor: 1, witnesses: 1, from: "eddn" })).toBeNull();
+    expect(systemMetalOf("e", { factor: 1, witnesses: 1, from: "eddn" })!.code).toBe("e");
     expect(systemMetalOf("d", { factor: 0.9, witnesses: 1, from: "eddn" })).toBeNull();
   });
 });

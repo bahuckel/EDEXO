@@ -1,7 +1,7 @@
 /**
  * Each boxel's metallicity as the EDDN year's arrival stars read it (data/boxel/boxel-metal.bin, built by
- * docs/perf/1.4.5/metal_table_build.py; docs/plan-1.4.5.md §1d; shared/metallicity.ts). 5.8 million boxels of mass
- * codes b, c and d: the file stays in memory as it is (about 20 MB) with a sparse index, one entry in 256, so a look-up
+ * docs/perf/1.4.5/metal_table_build.py; docs/plan-1.4.5.md §1d; shared/metallicity.ts). 5.84 million boxels of mass
+ * codes b to e: the file stays in memory as it is (about 20 MB) with a sparse index, one entry in 256, so a look-up
  * decodes at most 256 boxels and nothing builds a map of millions.
  */
 import { existsSync, readFileSync } from "node:fs";

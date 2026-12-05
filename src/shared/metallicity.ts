@@ -3,9 +3,11 @@
  * factor (real / predicted temperature; shared/stellarScoop.ts boxelTemperatureFactor) is one value per boxel, and it
  * is the same hidden value as the boxel's gas giant helium (rank correlation +0.976). It sets how many bodies its
  * systems hold when they have planets (mass code d: 5.5 at the low end, 17 at the high end), how often they hold a gas
- * giant and whether those are helium-rich; whether a system has planets at all it does not move. So one scanned star
+ * giant and whether those are helium-rich; whether a system has planets at all it hardly moves in b-d (in e it does,
+ * 44 % to 64 %). So one scanned star
  * of a boxel (his, or one in the EDDN year: data/boxel/boxel-metal.bin) tells all three for its other systems.
- * Mass codes b, c and d (the codes whose stars show the factor).
+ * Mass codes b to e (the codes whose arrival stars show the factor: main-sequence stars the temperature rule covers;
+ * e added 2026-12-05 on his "I am currently in an E mass boxel", rho +0.69 with helium, its own value per boxel).
  */
 import { METAL_EDGES, METAL_TABLE, type MetalRow } from "./metallicityTable.js";
 import type { PlanetMix, PlanetOdds } from "./planetOdds.js";
@@ -43,7 +45,7 @@ export function metalLevelOf(code: string, factor: number): MetalLevel | null {
 
 /**
  * `o` moved by its boxel's metallicity: bodies when planets / when none and the gas giant share by the band's ratio to
- * the mass code's whole; the share with planets is kept (metallicity does not move it). `o` as it was where the band
+ * the mass code's whole, the share with planets too (flat in b-d, it moves in e). `o` as it was where the band
  * is not measured.
  */
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -55,7 +57,13 @@ export function withMetalMix(mix: PlanetMix, code: string, metal: BoxelMetal): P
   const { row, all } = r;
   const rWith = all[2] > 0 ? row[2] / all[2] : 1;
   const rWithout = all[3] > 0 ? row[3] / all[3] : 1;
-  return { ...mix, withPlanets: r1(mix.withPlanets * rWith), without: r1(Math.max(1, mix.without * rWithout)) };
+  const rShare = all[1] > 0 ? row[1] / all[1] : 1;
+  return {
+    ...mix,
+    planetShare: Math.round(Math.min(0.99, Math.max(0.01, mix.planetShare * rShare)) * 1000) / 1000,
+    withPlanets: r1(mix.withPlanets * rWith),
+    without: r1(Math.max(1, mix.without * rWithout)),
+  };
 }
 
 export function withMetal(o: PlanetOdds, code: string, metal: BoxelMetal): PlanetOdds {

@@ -2,7 +2,7 @@
  * The boxel's metallicity on the System card (owner 2026-12-05: "display current boxel metallicity in the system card
  * ... and make it clickable, so it displays data about it"). One chip with the level; a click opens what it means for
  * the boxel's systems against the mass code's average (shared/metallicity.ts, docs/plan-1.4.5.md §1d). Shown only for
- * procedural systems of mass codes b, c and d whose boxel's metallicity is known (his scans, else the EDDN year's file).
+ * procedural systems of mass codes b to e whose boxel's metallicity is known (his scans, else the EDDN year's file).
  */
 import { useEffect, useState } from "react";
 import { METAL_LEVEL_SHORT, type SystemMetalDTO } from "@shared/metallicity";
@@ -60,6 +60,8 @@ export function SystemMetalChip({ m }: { m: SystemMetalDTO }) {
       onOpenChange={setOpen}
       label="Boxel metallicity"
       className="sys-metal-pop cockpit-card"
+      // At the end of <body>: the System card's cut corner (.cockpit-card clip-path) hid a panel drawn inside it.
+      portal
       contained
       trigger={
         <button
