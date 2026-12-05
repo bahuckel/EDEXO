@@ -37,6 +37,13 @@ describe("the open windows", () => {
     expect(photoWindowOf("Sudarsky class II gas giant", null, true)?.priority).toBe(3);
     expect(photoWindowOf("Sudarsky class II gas giant", 160, true)?.priority).toBe(2);
     expect(photoWindowOf("Sudarsky class III gas giant", 450, true)).toBeNull();
+    // Every nudge range, always and maybe; outside them nothing (bounds [from, to)).
+    expect(photoWindowOf("Sudarsky class III gas giant", 300, true)?.why).toMatch(/always nudged/);
+    expect(photoWindowOf("Sudarsky class III gas giant", 300)).toBeNull();
+    expect(photoWindowOf("Sudarsky class III gas giant", 390, true)?.why).toMatch(/maybe nudged/);
+    expect(photoWindowOf("Sudarsky class III gas giant", 415, true)).toBeNull();
+    expect(photoWindowOf("Sudarsky class I gas giant", 90, true)?.priority).toBe(1); // class I: nobody shot one yet (★ wins)
+    expect(photoWindowOf("Sudarsky class III gas giant", null, true)).toBeNull();
     expect(photoNoticeOf({ planetClass: "Sudarsky class II gas giant", surfaceTemperature: 199.6 }, true)?.title).toBe("Nudge test photo: Class II 200 K");
     expect(photoNoticeOf({ planetClass: "Sudarsky class II gas giant", surfaceTemperature: 199.6 })).toBeNull();
   });

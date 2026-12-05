@@ -275,7 +275,7 @@ function PhotoTargets() {
   );
 }
 
-/** The nudge test switch (server/ownerNudgeTest.ts): every class II a photo target, notice and main-screen banner. */
+/** The nudge test switch (server/ownerNudgeTest.ts): every gas giant in a nudge range a photo target, notice and banner. */
 function NudgeTestSwitch({ initial }: { initial: boolean }) {
   const [on, setOn] = useState(initial);
   const [err, setErr] = useState<string | null>(null);
@@ -291,9 +291,9 @@ function NudgeTestSwitch({ initial }: { initial: boolean }) {
   };
   return (
     <p className="options-oneline">
-      <label title="Every class II starts its cloud ladder from a hidden draw in 250 - 280 K; photos of many class II per boxel may show whether that draw is per planet or per boxel">
-        <input type="checkbox" checked={on} onChange={(e) => void flip(e.target.checked)} /> Nudge test: every class II gas giant is a photo target (notice +
-        main screen)
+      <label title="A nudged gas giant starts its cloud ladder from a hidden draw, not its own temperature; photos of many per boxel may show whether that draw is per planet or per boxel">
+        <input type="checkbox" checked={on} onChange={(e) => void flip(e.target.checked)} /> Nudge test: every gas giant with a random nudge is a photo
+        target (class II, class III under 415 K, class I and ammonia life at 80 - 122 K; notice + main screen)
       </label>
       {err ? <span className="dim"> · {err}</span> : null}
     </p>

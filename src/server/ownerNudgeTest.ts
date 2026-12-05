@@ -1,6 +1,6 @@
 /**
  * The owner's nudge test switch (owner 2026-12-05: "yes build the nudge test mode"; shared/ownerPhotoTargets.ts
- * NUDGE_TEST_WINDOW): with it on, every class II he scans is a photo target (notice + main-screen banner). His exe
+ * NUDGE_TEST_WINDOWS): with it on, every gas giant he scans in a nudge range is a photo target (notice + banner). His exe
  * only (the route behind it answers 404 elsewhere). Kept in `owner-reports/nudge-test.json` beside his settings, so
  * it survives a restart.
  */

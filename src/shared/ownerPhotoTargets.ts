@@ -15,7 +15,7 @@ export interface PhotoWindow {
    */
   from: number;
   to: number;
-  /** 1: nothing shot of it yet; 2: an edge between two looks still open; 3: the nudge test (every class II). */
+  /** 1: nothing shot of it yet; 2: an edge between two looks still open; 3: the nudge test (a nudge range). */
   priority: 1 | 2 | 3;
   why: string;
 }
@@ -48,24 +48,33 @@ export const PHOTO_WINDOWS: readonly PhotoWindow[] = [
 ];
 
 /**
- * The nudge test (owner 2026-12-05: "yes build the nudge test mode"; docs/plan-1.4.5.md §5c). Every class II is
- * nudged: its ladder starts from a hidden draw in 250 - 280 K, not its own temperature, and the 270 K crack sits inside
- * that range, so if a photo can tell a draw below 270 from one above (about 2 : 1), class II shots read one bit of the
- * draw each. Step 1: two looks among one boxel's class II, or one only (then photos cannot see the draw). Step 2:
- * about 8 per boxel in 3 - 4 boxels: all alike within a boxel = the draw is tied to the boxel; mixed = per planet.
- * With the test on, every class II he scans is worth a shot, whatever its temperature.
+ * The nudge test (owner 2026-12-05: "yes build the nudge test mode", then "Add all that have a point of uncertainty";
+ * docs/plan-1.4.5.md §5c). A nudged gas giant's cloud ladder starts from a hidden draw, not its own temperature. Each
+ * draw range holds one crack, so if a photo can tell a draw below it from one above, every shot reads one bit of the
+ * draw. Step 1: two looks among one boxel's class II, or one only (then photos cannot see the draw). Step 2: about 8
+ * per boxel in 3 - 4 boxels: all alike within a boxel = the draw is tied to the boxel; mixed = per planet.
+ * With the test on, every gas giant in a nudge range is worth a shot: always nudged (class II, class III under 365 K,
+ * cold class I / ammonia life at 80 - 100 K) and "maybe" (class III 365 - 415 K, class I / ammonia life 100 - 122.22 K).
+ * Ammonia life, class V and the helium classes are listed anyway (★, nobody shot one). Ranges [from, to) in K.
  */
-export const NUDGE_TEST_WINDOW: PhotoWindow = {
-  cls: II,
-  ...ANY,
-  priority: 3,
-  why: "nudge test: class II (draw 250 - 280 K, below or above 270?)",
-};
+const AMMONIA = "Gas giant with ammonia based life";
+export const NUDGE_TEST_WINDOWS: readonly PhotoWindow[] = [
+  { cls: II, ...ANY, priority: 3, why: "nudge test: class II, always nudged (draw 250 - 280 K, below or above 270?)" },
+  { cls: III, from: -1, to: 365, priority: 3, why: "nudge test: class III under 365 K, always nudged (draw 365 - 415 K, below or above 370?)" },
+  { cls: III, from: 365, to: 415, priority: 3, why: "nudge test: class III 365 - 415 K, maybe nudged (only 370 K is green)" },
+  { cls: I, from: 80, to: 100, priority: 3, why: "nudge test: cold class I, always nudged (draw 100 - 122 K, below or above 115?)" },
+  { cls: I, from: 100, to: 122.23, priority: 3, why: "nudge test: class I 100 - 122 K, maybe nudged (keeps its own T with (T - 100) / 22.2)" },
+  { cls: AMMONIA, from: 80, to: 100, priority: 3, why: "nudge test: cold ammonia life, always nudged (draw 100 - 122 K)" },
+  { cls: AMMONIA, from: 100, to: 122.23, priority: 3, why: "nudge test: ammonia life 100 - 122 K, maybe nudged" },
+];
 
 /** A boxel whose gas giants' helium is under this tests whether the edges move (his two boxels: 27.5-28.7 %). */
 export const LOW_HELIUM_PCT = 26.5;
 
-/** The open window a gas giant falls in (the highest priority first), or null; with the nudge test, every class II. */
+/**
+ * The open window a gas giant falls in (the highest priority first), or null; with the nudge test, also every gas giant
+ * in a nudge range (NUDGE_TEST_WINDOWS).
+ */
 export function photoWindowOf(cls: string | null | undefined, tempK: number | null | undefined, nudgeTest = false): PhotoWindow | null {
   if (!cls) return null;
   const c = cls.trim().toLowerCase();
@@ -75,8 +84,14 @@ export function photoWindowOf(cls: string | null | undefined, tempK: number | nu
     if (w.priority === 2 && (tempK == null || tempK <= w.from || tempK >= w.to)) continue;
     if (!best || w.priority < best.priority) best = w;
   }
-  if (!best && nudgeTest && c === II.toLowerCase()) return NUDGE_TEST_WINDOW;
-  return best;
+  if (best || !nudgeTest) return best;
+  for (const w of NUDGE_TEST_WINDOWS) {
+    if (w.cls.toLowerCase() !== c) continue;
+    const any = w.from === ANY.from && w.to === ANY.to;
+    if (!any && (tempK == null || tempK < w.from || tempK >= w.to)) continue;
+    return w;
+  }
+  return null;
 }
 
 const shortClassOf = (c: string) => c.replace(/^Sudarsky class (\w+) gas giant$/i, "Class $1").replace(/ gas giant$/i, "");
@@ -125,7 +140,7 @@ export interface PhotoTargetsReport {
   lowHelium: boolean;
   /** Gas giants he scanned there, all classes. */
   gasGiants: number;
-  /** The nudge test is on (every class II listed). */
+  /** The nudge test is on (every gas giant in a nudge range listed). */
   nudgeTest: boolean;
   /** Class II gas giants he scanned there (the nudge test's sample). */
   classII: number;
