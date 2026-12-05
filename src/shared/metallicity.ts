@@ -20,11 +20,12 @@ export interface BoxelMetal {
   /** How many stars (systems, for helium) read it. */
   witnesses: number;
   /**
-   * His own arrival-star scans in the boxel, the EDDN year's (the shipped file); for mass codes a, f, g and h, whose
+   * His own arrival-star scans in the boxel, the EDDN year's (the shipped file), Spansh's dump and the EDDN year (the
+   * full file, a separate download: server/boxelMetalFile.ts); for mass codes a, f, g and h, whose
    * stars cannot show it (owner 2026-12-05: "some data is better than no data"), the gas giants' helium: EDAstro's
    * (data/boxel/boxel-metal-he.bin) or his own gas giant scans.
    */
-  from: "scan" | "eddn" | "edastro" | "gasGiants";
+  from: "scan" | "eddn" | "spansh" | "edastro" | "gasGiants";
 }
 
 /** How a boxel's metallicity reads in words. */
@@ -199,6 +200,8 @@ export function metalLine(m: BoxelMetal & { level: MetalLevel }): string {
       ? `read off ${m.witnesses === 1 ? "the star you scanned" : `${m.witnesses} stars you scanned`} there`
       : m.from === "eddn"
         ? `read off ${m.witnesses === 1 ? "one star" : `${m.witnesses} stars`} scanned there in the EDDN year`
-        : `read off its gas giants' helium in ${m.witnesses === 1 ? "one system" : `${m.witnesses} systems`}`;
+        : m.from === "spansh"
+          ? `read off ${m.witnesses === 1 ? "one star" : `${m.witnesses} stars`} known there (Spansh's dump, the EDDN year)`
+          : `read off its gas giants' helium in ${m.witnesses === 1 ? "one system" : `${m.witnesses} systems`}`;
   return `This boxel is ${LEVEL_WORDS[m.level]} (its stars' temperature, ${read}); the counts above are moved by it.`;
 }

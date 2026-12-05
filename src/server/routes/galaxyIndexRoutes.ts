@@ -14,6 +14,9 @@ import { downloadGalaxyIndex, galaxyIndexStatus, probeGalaxyIndexSize } from "..
 import { downloadStations, probeStationsRelease, stationsReleaseIsNewer, stationsStatus } from "../stationsFile.js";
 import { downloadNeutrons, neutronsStatus, probeNeutronsRelease } from "../neutronIndex.js";
 import { downloadJumponium, jumponiumIndexStatus, probeJumponiumRelease } from "../jumponiumIndex.js";
+import { downloadMetalFile, metalFileStatus, probeMetalFileRelease } from "../boxelMetalFile.js";
+import { clearMetalTable } from "../boxelMetal.js";
+import { clearOwnMetalSums } from "../ownMetal.js";
 
 export function registerGalaxyIndexRoutes(app: express.Express, opts: HttpServerOptions): void {
   /**
@@ -116,6 +119,23 @@ export function registerGalaxyIndexRoutes(app: express.Express, opts: HttpServer
         }
       })();
     }
+    res.json({ ok: true });
+  });
+
+  /**
+   * The full boxel metallicity file (owner 2026-12-05: "Big factor file > Separate download"; boxelMetalFile.ts): its
+   * status with what the release offers, and POST starts the download. The metallicity panels offer it.
+   */
+  app.get("/api/boxel/metal-file", async (_req, res) => {
+    await probeMetalFileRelease();
+    res.json(metalFileStatus());
+  });
+  app.post("/api/boxel/metal-file/download", localOnly, (_req, res) => {
+    void downloadMetalFile(() => {
+      clearMetalTable();
+      clearOwnMetalSums();
+      opts.scheduleBroadcast?.();
+    });
     res.json({ ok: true });
   });
 }

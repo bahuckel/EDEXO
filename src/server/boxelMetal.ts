@@ -12,6 +12,7 @@ import { boxelTemperatureFactor, temperatureWitness } from "../shared/stellarSco
 import type { ArrivalStarScan } from "../shared/stellarScoop.js";
 import type { Vec3 } from "../shared/boxelOrder.js";
 import { boxelPositionSet } from "./boxelPositions.js";
+import { metalFullFilePath } from "./boxelMetalFile.js";
 import { developerNumbersIn } from "./developerPopulatedSystems.js";
 
 const MAGIC = "EDEXOMET";
@@ -32,8 +33,11 @@ export interface MetalTable {
   buf: Buffer;
   q: number;
   min: number;
-  /** What its values are: arrival-star temperature factors (EDDN year) or gas giant helium, % (EDAstro). */
-  from: "eddn" | "edastro";
+  /**
+   * What its values are: arrival-star temperature factors (the EDDN year's, shipped; or the downloaded full file's, from
+   * Spansh's dump too) or gas giant helium, % (EDAstro).
+   */
+  from: "eddn" | "spansh" | "edastro";
   codes: Map<number, CodePart>;
 }
 
@@ -49,7 +53,7 @@ function readVarint(buf: Buffer, at: number): [number, number] {
   }
 }
 
-export function parseMetalTable(buf: Buffer): MetalTable {
+export function parseMetalTable(buf: Buffer, full = false): MetalTable {
   if (buf.length < 16 || buf.toString("latin1", 0, 8) !== MAGIC) throw new Error("not a boxel-metal file");
   const version = buf.readUInt32LE(8);
   if (version !== 1) throw new Error(`boxel-metal version ${version} is not supported`);
@@ -88,7 +92,7 @@ export function parseMetalTable(buf: Buffer): MetalTable {
     buf,
     q: Number(meta.q ?? 0.0003),
     min: Number(meta.min ?? 0.95),
-    from: meta.kind === "helium" ? "edastro" : "eddn",
+    from: meta.kind === "helium" ? "edastro" : full ? "spansh" : "eddn",
     codes,
   };
 }
@@ -125,21 +129,30 @@ export function fileMetalOf(table: MetalTable | null, code: number, base: number
 
 const cache = new Map<string, MetalTable | null>();
 
-/**
- * A shipped file under `root`, read once; null when it is missing or broken. `boxel-metal.bin`: the EDDN year's
- * temperature factors (b to e); `boxel-metal-he.bin`: EDAstro's gas giant helium for a, f, g and h (owner 2026-12-05).
- */
-export function loadMetalTable(root: string, name: "boxel-metal.bin" | "boxel-metal-he.bin" = "boxel-metal.bin"): MetalTable | null {
-  const file = path.join(root, "data", "boxel", name);
+function readTable(file: string, full: boolean): MetalTable | null {
   if (cache.has(file)) return cache.get(file)!;
   let table: MetalTable | null = null;
   try {
-    table = existsSync(file) ? parseMetalTable(readFileSync(file)) : null;
+    table = existsSync(file) ? parseMetalTable(readFileSync(file), full) : null;
   } catch {
     table = null;
   }
   cache.set(file, table);
   return table;
+}
+
+/**
+ * A shipped file under `root`, read once; null when it is missing or broken. `boxel-metal.bin`: the EDDN year's
+ * temperature factors (b to e), or the full file in its place once he has downloaded it (server/boxelMetalFile.ts:
+ * Spansh's main stars too, every boxel of the shipped one); `boxel-metal-he.bin`: EDAstro's gas giant helium for a, f,
+ * g and h (owner 2026-12-05).
+ */
+export function loadMetalTable(root: string, name: "boxel-metal.bin" | "boxel-metal-he.bin" = "boxel-metal.bin"): MetalTable | null {
+  if (name === "boxel-metal.bin") {
+    const full = readTable(metalFullFilePath(), true);
+    if (full) return full;
+  }
+  return readTable(path.join(root, "data", "boxel", name), false);
 }
 
 export function clearMetalTable(): void {

@@ -1,0 +1,94 @@
+/**
+ * The full boxel metallicity file as a separate download (owner 2026-12-05: "Big factor file > Separate download";
+ * src/server/boxelMetalFile.ts): the release's meta, the download unpacked and checked against its SHA-256, a bad one
+ * left out, and the metallicity look-up reading the downloaded file in place of the shipped one.
+ */
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { gzipSync } from "node:zlib";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { downloadMetalFile, metalFileStatus, metalFullFilePath, resetMetalFileRelease } from "../src/server/boxelMetalFile.js";
+import { clearMetalTable, fileMetalOf, loadMetalTable } from "../src/server/boxelMetal.js";
+
+/** A boxel-metal file with one code-d boxel (key 5, factor byte 170 → 0.95 + 170 × 0.0003 = 1.001, 2 witnesses). */
+function tinyFile(boxels = 1): Buffer {
+  const meta = Buffer.from(JSON.stringify({ q: 0.0003, min: 0.95, boxels }), "utf8");
+  const head = Buffer.alloc(16);
+  head.write("EDEXOMET", 0, "latin1");
+  head.writeUInt32LE(1, 8);
+  head.writeUInt32LE(meta.length, 12);
+  const part = Buffer.alloc(5);
+  part.writeUInt8(3, 0);
+  part.writeUInt32LE(1, 1);
+  return Buffer.concat([head, meta, part, Buffer.from([5, 170, 2])]);
+}
+
+const prevDir = process.env.EDEXO_USER_DATA_DIR;
+let dir = "";
+beforeAll(() => {
+  dir = mkdtempSync(path.join(os.tmpdir(), "edexo-metalfile-"));
+  process.env.EDEXO_USER_DATA_DIR = dir;
+});
+afterAll(() => {
+  if (prevDir == null) delete process.env.EDEXO_USER_DATA_DIR;
+  else process.env.EDEXO_USER_DATA_DIR = prevDir;
+  clearMetalTable();
+});
+beforeEach(() => {
+  resetMetalFileRelease();
+  rmSync(metalFullFilePath(), { force: true });
+  clearMetalTable();
+});
+
+function fakeFetch(file: Buffer, sha: string): typeof fetch {
+  const gz = gzipSync(file);
+  return (async (url: string | URL) => {
+    const u = String(url);
+    if (u.endsWith("boxel-metal.meta.json")) return new Response(JSON.stringify({ boxels: 1, bytes: gz.length, sha256: sha }), { status: 200 });
+    if (u.endsWith("boxel-metal.bin.gz")) return new Response(gz, { status: 200, headers: { "content-length": String(gz.length) } });
+    return new Response("", { status: 404 });
+  }) as typeof fetch;
+}
+
+describe("the full metallicity file", () => {
+  it("lives beside the settings, under galaxy/", () => {
+    expect(metalFullFilePath().startsWith(dir)).toBe(true);
+    expect(metalFileStatus()).toMatchObject({ present: false, boxels: null, release: null });
+  });
+
+  it("downloads, unpacks and checks it, then the look-up reads it", async () => {
+    const file = tinyFile();
+    let done = 0;
+    await downloadMetalFile(() => done++, fakeFetch(file, createHash("sha256").update(file).digest("hex")));
+    expect(done).toBe(1);
+    const st = metalFileStatus();
+    expect(st).toMatchObject({ present: true, boxels: 1, error: null, release: { boxels: 1 } });
+    clearMetalTable();
+    const t = loadMetalTable(path.join(__dirname, ".."));
+    expect(t?.from).toBe("spansh");
+    expect(fileMetalOf(t, 3, 5)).toEqual({ factor: 1.001, witnesses: 2, from: "spansh" });
+  });
+
+  it("leaves out a download that does not match the release's checksum", async () => {
+    let done = 0;
+    await downloadMetalFile(() => done++, fakeFetch(tinyFile(), "0".repeat(64)));
+    expect(done).toBe(0);
+    expect(existsSync(metalFullFilePath())).toBe(false);
+    expect(existsSync(`${metalFullFilePath()}.part`)).toBe(false);
+    expect(metalFileStatus().error).toMatch(/checksum/);
+  });
+
+  it("says so when the release offers no such file", async () => {
+    await downloadMetalFile(() => undefined, (async () => new Response("", { status: 404 })) as typeof fetch);
+    expect(metalFileStatus().error).toMatch(/does not offer/);
+  });
+
+  it("without the download the shipped file is read", () => {
+    mkdirSync(path.dirname(metalFullFilePath()), { recursive: true });
+    writeFileSync(metalFullFilePath(), "not a metal file");
+    clearMetalTable();
+    expect(loadMetalTable(path.join(__dirname, ".."))?.from).toBe("eddn");
+  });
+});

@@ -25,6 +25,8 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   // routes/galaxyIndexRoutes.ts
   "GET /api/galaxy/index": "lan",
   "POST /api/galaxy/index/download": "pc",
+  "GET /api/boxel/metal-file": "lan", // the full metallicity file's status, for the chip's panel
+  "POST /api/boxel/metal-file/download": "pc",
   // routes/navRouteRoutes.ts
   "GET /api/navroutes": "lan",
   "GET /api/navroutes/plotted": "lan",

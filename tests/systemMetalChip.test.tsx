@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
-import { SystemMetalChip, SystemMetalNoDataChip } from "../src/client/SystemMetalChip";
+import { MetalFileOffer, SystemMetalChip, SystemMetalNoDataChip } from "../src/client/SystemMetalChip";
 import { systemMetalOf } from "../src/shared/metallicity";
 
 let host: HTMLDivElement;
@@ -85,5 +85,45 @@ describe("the System card's metallicity chip", () => {
     expect(systemMetalOf("f", { factor: 1, witnesses: 1, from: "eddn" })).toBeNull();
     expect(systemMetalOf("e", { factor: 1, witnesses: 1, from: "eddn" })!.code).toBe("e");
     expect(systemMetalOf("d", { factor: 0.9, witnesses: 1, from: "eddn" })).toBeNull();
+  });
+});
+
+describe("the full metallicity file offer (owner 2026-12-05: \"Big factor file > Separate download\")", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+  const status = (s: object) => {
+    const calls: string[] = [];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? "GET"} ${url}`);
+      return new Response(JSON.stringify(s), { status: 200 });
+    }) as typeof fetch;
+    return calls;
+  };
+  const flush = async () => {
+    for (let i = 0; i < 5; i++) await act(async () => await Promise.resolve());
+  };
+
+  it("offers the download with its size once the release has it, and starts it on a click", async () => {
+    const calls = status({ present: false, boxels: null, downloading: null, error: null, release: { boxels: 38470259, bytes: 77701557 } });
+    act(() => root.render(<MetalFileOffer />));
+    await flush();
+    const b = host.querySelector("button")!;
+    expect(b.textContent).toBe("Download the full metallicity file (38.5 million boxels, 78 MB)");
+    act(() => b.click());
+    await flush();
+    expect(calls).toContain("POST /api/boxel/metal-file/download");
+  });
+
+  it("shows nothing when the file is here or the release does not offer it", async () => {
+    status({ present: true, boxels: 38470259, downloading: null, error: null, release: null });
+    act(() => root.render(<MetalFileOffer />));
+    await flush();
+    expect(host.textContent).toBe("");
+    status({ present: false, boxels: null, downloading: null, error: null, release: null });
+    act(() => root.render(<MetalFileOffer key="2" />));
+    await flush();
+    expect(host.textContent).toBe("");
   });
 });

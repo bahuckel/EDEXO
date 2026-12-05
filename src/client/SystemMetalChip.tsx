@@ -4,9 +4,71 @@
  * the boxel's systems against the mass code's average (shared/metallicity.ts, docs/plan-1.4.5.md §1d). Procedural
  * systems only; a boxel nothing has read yet shows "No data" and what to scan to read it (owner 2026-12-05).
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { METAL_LEVEL_SHORT, type SystemMetalAnswer, type SystemMetalDTO, type SystemMetalNoData } from "@shared/metallicity";
 import { Popover } from "./ui/Popover";
+import { sendJson } from "./http";
+
+interface MetalFileStatus {
+  present: boolean;
+  boxels: number | null;
+  downloading: { done: number; total: number | null } | null;
+  error: string | null;
+  release: { boxels: number; bytes: number } | null;
+}
+
+/**
+ * The full metallicity file, offered where the shipped one has nothing or only the EDDN year (owner 2026-12-05: "Big
+ * factor file > Separate download"; server/boxelMetalFile.ts). Nothing shows when it is here or the release has none.
+ */
+export function MetalFileOffer() {
+  const [st, setSt] = useState<MetalFileStatus | null>(null);
+  // Started from this panel: once it is in place, say so here (and nowhere else).
+  const [started, setStarted] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch("/api/boxel/metal-file");
+      if (r.ok) setSt((await r.json()) as MetalFileStatus);
+    } catch {
+      /* no offer */
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useEffect(() => {
+    if (!st?.downloading) return;
+    const t = window.setInterval(() => void load(), 1000);
+    return () => window.clearInterval(t);
+  }, [st?.downloading, load]);
+  if (!st) return null;
+  if (st.present)
+    return started && st.boxels != null ? (
+      <p className="sys-metal-pop__line dim">Full file in place: {(st.boxels / 1e6).toFixed(1)} million boxels. Close and reopen the panel.</p>
+    ) : null;
+  if (!st.release) return null;
+  const d = st.downloading;
+  const pct = d && d.total ? Math.round((d.done / d.total) * 100) : null;
+  return (
+    <p className="sys-metal-pop__line" title="Every main star in Spansh's dump and the EDDN year: the boxel's metallicity for far more boxels than the installer carries. It lands beside your settings; an update leaves it alone.">
+      {d ? (
+        <>Downloading the full metallicity file{pct != null ? ` (${pct} %)` : ""}…</>
+      ) : (
+        <button
+          type="button"
+          className="btn secondary ui-btn ui-btn--secondary ui-btn--sm"
+          onClick={() => {
+            setStarted(true);
+            void sendJson("/api/boxel/metal-file/download", {}).then(() => load());
+          }}
+        >
+          Download the full metallicity file ({(st.release.boxels / 1e6).toFixed(1)} million boxels, {Math.round(st.release.bytes / 1e6)} MB)
+        </button>
+      )}
+      {st.error ? <span className="dim"> · Last try: {st.error}</span> : null}
+    </p>
+  );
+}
 
 /** The boxel's metallicity for `name` (`address` when the snapshot holds it exactly); null before the answer. */
 export function useSystemMetal(name: string | null, address: number | null, refresh: string): SystemMetalAnswer | null {
@@ -56,6 +118,7 @@ export function SystemMetalNoDataChip({ d }: { d: SystemMetalNoData }) {
           ? `To see it, scan a gas giant in one of its systems: mass code ${d.code} stars cannot show it, its gas giants' helium does.`
           : `To see it, scan the arrival star in a few of its systems: main-sequence stars (O to M) show it, though not every one does.`}
       </p>
+      {d.kind === "factor" ? <MetalFileOffer /> : null}
     </Popover>
   );
 }
@@ -73,7 +136,9 @@ export function SystemMetalChip({ m }: { m: SystemMetalDTO }) {
       ? `${metal.witnesses === 1 ? "your scan" : `${metal.witnesses} of your scans`}`
       : metal.from === "eddn"
         ? `${metal.witnesses === 1 ? "1 star" : `${metal.witnesses} stars`}, EDDN year`
-        : metal.from === "gasGiants"
+        : metal.from === "spansh"
+          ? `${metal.witnesses === 1 ? "1 star" : `${metal.witnesses} stars`}, Spansh + EDDN`
+          : metal.from === "gasGiants"
           ? `your gas giants in ${metal.witnesses === 1 ? "1 system" : `${metal.witnesses} systems`}`
           : `${metal.witnesses === 1 ? "1 system" : `${metal.witnesses} systems`}, EDAstro`;
   const rows: [string, string, string][] = [
@@ -154,6 +219,7 @@ export function SystemMetalChip({ m }: { m: SystemMetalDTO }) {
         From {here[0].toLocaleString("en-GB")} fully scanned systems in this band
         {m.mine ? <>, {m.mine.toLocaleString("en-GB")} of them yours</> : null}.
       </p>
+      {metal.from === "eddn" ? <MetalFileOffer /> : null}
     </Popover>
   );
 }
