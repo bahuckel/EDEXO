@@ -29,6 +29,8 @@ import { loadSpatialCatalogue } from "../spatialCatalogue.js";
 import { loadReplacedTable, nearReplaced, noteOwnReplaced, ownReplaced, ownReplacedVersion } from "../boxelReplacedMap.js";
 import { boxelHeliumOf, loadHeliumTable, systemHeliumOf } from "../boxelHelium.js";
 import { boxelMetalOf, loadMetalTable } from "../boxelMetal.js";
+import { systemMetalOf } from "../../shared/metallicity.js";
+import { boxelFrame } from "../../shared/stellarPlacement.js";
 import { logBoxelStarMisses } from "../boxelStarMissLog.js";
 import type { GameStateStore } from "../gameState.js";
 import { getCachedSpeciesDatabase } from "../snapshot.js";
@@ -455,7 +457,31 @@ export function registerBoxelRoutes(
       ...(started ? {} : { error: "A look-up is already running." }),
     });
   });
-  app.get("/api/boxels/lookup", (_req, res) => res.json({ ok: true, status: lookups.status() }));
+  /*
+    The System card's metallicity chip (owner 2026-12-05): `?name=` the system on show, `?address=` its id64 when the
+    client holds it exactly. His scans of the boxel's arrival stars first, else the EDDN year's file (§1d).
+  */
+  app.get("/api/boxel/metal", (req, res) => {
+    const name = String(req.query.name ?? "").slice(0, 80);
+    const b = parseBoxel(name);
+    if (!b) {
+      res.json({ ok: true, metal: null });
+      return;
+    }
+    const addr = Number(req.query.address);
+    const own = Number.isSafeInteger(addr) && addr > 0 ? boxelFrame(addr) : null;
+    const frame = own?.code === b.massCode ? own : boxelFrameFor(b.prefix);
+    if (!frame) {
+      res.json({ ok: true, metal: null });
+      return;
+    }
+    const store = opts.getJournalStore?.() ?? null;
+    const scans = store ? boxelArrivalScans(b.prefix, store.visitedSystems.entries(), (a) => arrivalStarScan(store, a)) : new Map();
+    const set = scans.size ? boxelStarSet(b.prefix, Math.max(b.index ?? 0, ...scans.keys()), hereOf(store), scans) : null;
+    const metal = boxelMetalOf(set, loadMetalTable(ctx.root), "abcdefgh".indexOf(frame.code), Number(frame.base));
+    res.json({ ok: true, metal: metal ? systemMetalOf(frame.code, metal) : null });
+  });
+  app.get("/api/boxels/lookup",(_req, res) => res.json({ ok: true, status: lookups.status() }));
   app.delete("/api/boxels/lookup", localOnly, (_req, res) => {
     lookups.stop();
     res.json({ ok: true, status: lookups.status() });

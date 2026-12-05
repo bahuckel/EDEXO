@@ -1,0 +1,57 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The boxel's metallicity on the System card (src/client/SystemMetalChip.tsx; owner 2026-12-05: "display current boxel
+ * metallicity in the system card ... and make it clickable, so it displays data about it").
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createRoot, type Root } from "react-dom/client";
+import { act } from "react";
+import { SystemMetalChip } from "../src/client/SystemMetalChip";
+import { systemMetalOf } from "../src/shared/metallicity";
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+describe("the System card's metallicity chip", () => {
+  it("names the level and opens the boxel's band against the mass code's average", () => {
+    const m = systemMetalOf("d", { factor: 1.015, witnesses: 2, from: "scan" })!;
+    expect(m.metal.level).toBe("rich");
+    expect(m.band).toEqual({ from: 1.011, to: 1.0205 });
+    act(() => root.render(<SystemMetalChip m={m} />));
+    const chip = host.querySelector("button")!;
+    expect(chip.textContent).toBe("Very metal-rich");
+    expect(chip.className).toContain("sys-chip--metal-rich");
+    act(() => chip.click());
+    const pop = document.body.textContent!;
+    expect(pop).toContain("Boxel metallicity: very metal-rich");
+    expect(pop).toContain("Factor 1.0150 (band 1.011–1.0205), read off 2 arrival stars you scanned in this boxel");
+    expect(pop).toContain("Bodies, when a system has planets");
+    expect(pop).toContain("Mass code d average");
+    expect(pop).toContain("Its planets lean rocky");
+  });
+
+  it("says where a file's value came from, and a poor boxel's planet types", () => {
+    const m = systemMetalOf("c", { factor: 0.966, witnesses: 1, from: "eddn" })!;
+    act(() => root.render(<SystemMetalChip m={m} />));
+    act(() => host.querySelector("button")!.click());
+    const pop = document.body.textContent!;
+    expect(pop).toContain("read off one arrival star of this boxel scanned in the EDDN year");
+    expect(pop).toContain("lean to high metal content");
+  });
+
+  it("has nothing for a band not measured", () => {
+    expect(systemMetalOf("e", { factor: 1, witnesses: 1, from: "eddn" })).toBeNull();
+    expect(systemMetalOf("d", { factor: 0.9, witnesses: 1, from: "eddn" })).toBeNull();
+  });
+});

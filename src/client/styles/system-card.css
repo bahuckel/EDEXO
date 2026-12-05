@@ -117,6 +117,71 @@
   color: var(--accent-bright);
   border-style: dashed;
 }
+/* The boxel's metallicity (SystemMetalChip.tsx): a button, its colour by level. */
+.sys-chip--btn {
+  background: none;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+.sys-chip--btn:hover,
+.sys-chip--btn[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent-bright);
+}
+.sys-chip--metal-poor,
+.sys-chip--metal-low {
+  color: #8fa3b8;
+  border-color: rgba(143, 163, 184, 0.35);
+}
+.sys-chip--metal-high {
+  color: var(--accent-bright);
+}
+.sys-chip--metal-rich {
+  color: var(--warn);
+  border-color: rgba(255, 210, 63, 0.45);
+}
+.sys-metal-pop {
+  z-index: 60;
+  max-width: min(26rem, 92vw);
+  padding: 0.6rem 0.75rem;
+  font-size: var(--fs-xs);
+  background: var(--surface-2);
+  border: 1px solid var(--accent-a22);
+}
+.sys-metal-pop__head {
+  margin: 0 0 0.35rem;
+  font-size: var(--fs-sm);
+  color: var(--accent-bright);
+  letter-spacing: 0.04em;
+}
+.sys-metal-pop__line {
+  margin: 0.35rem 0;
+  line-height: 1.4;
+}
+.sys-metal-pop__table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.4rem 0;
+}
+.sys-metal-pop__table th,
+.sys-metal-pop__table td {
+  padding: 0.15rem 0.35rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--accent-a22);
+}
+.sys-metal-pop__table th[scope="row"] {
+  text-align: left;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+.sys-metal-pop__table thead th {
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
 
 /* ---- star and notable cards ---- */
 .sys-star-card {

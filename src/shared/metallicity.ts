@@ -81,6 +81,39 @@ export function metalHeliumShare(code: string, factor: number): number | null {
   return r && r.row[5] >= 0.04 ? r.row[5] : null;
 }
 
+/** The System card's metallicity chip and panel (owner 2026-12-05): the boxel's level and its band against the code. */
+export interface SystemMetalDTO {
+  /** The boxel's mass code letter. */
+  code: string;
+  metal: BoxelMetal & { level: MetalLevel };
+  /** The factor band the boxel is in. */
+  band: { from: number; to: number };
+  /** The band's row and the mass code's whole: [systems, share with planets, bodies with / without planets, gas giant share, He-rich share of those]. */
+  here: MetalRow;
+  all: MetalRow;
+}
+
+export function systemMetalOf(code: string, metal: BoxelMetal): SystemMetalDTO | null {
+  const r = metalRowOf(code, metal.factor);
+  if (!r) return null;
+  return {
+    code,
+    metal: { ...metal, level: metalLevelOf(code, metal.factor) ?? "average" },
+    band: { from: METAL_EDGES[r.band]!, to: METAL_EDGES[r.band + 1]! },
+    here: r.row,
+    all: r.all,
+  };
+}
+
+/** The chip's word for a level. */
+export const METAL_LEVEL_SHORT: Record<MetalLevel, string> = {
+  poor: "Metal-poor",
+  low: "Low metal",
+  average: "Average metal",
+  high: "Metal-rich",
+  rich: "Very metal-rich",
+};
+
 const LEVEL_WORDS: Record<MetalLevel, string> = {
   poor: "metal-poor: its systems with planets hold far fewer bodies, and few gas giants",
   low: "a little metal-poor: fewer bodies and gas giants than most",
