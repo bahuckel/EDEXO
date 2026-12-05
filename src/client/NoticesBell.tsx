@@ -11,7 +11,7 @@ import type { NoticeDTO } from "@shared/notices";
 import { noticesShownHere } from "./thisPc";
 import { Popover } from "./ui/Popover";
 import { useToast } from "./ui/feedback";
-import { useRecordChime } from "./noticesClient";
+import { useNoticeChime } from "./noticesClient";
 import { copyText } from "./copyText";
 import { sendJson } from "./http";
 
@@ -45,7 +45,7 @@ export const NoticesBell = memoOnSnapSlice(BELL_FIELDS, function NoticesBell({
 }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
-  useRecordChime(snap);
+  useNoticeChime(snap);
 
   /*
     Answers shown at once, before the server's push agrees: id → read or not. Cleared when the

@@ -26,8 +26,8 @@ import { CustomRulesEditor } from "./CustomRulesEditor";
 import { EddnWatchSection, eddnSummary, type EddnWatchPatch } from "./EddnWatchSection";
 import { DEFAULT_EDDN_WATCH_PREFS } from "@shared/eddnWatchRules";
 import { RARE_STAR_FAMILIES, RARE_STAR_SUMMARY } from "@shared/rareStars";
-import { CHIME_SOUNDS, DEFAULT_CHIME_SOUND } from "@shared/noticeSounds";
-import { playChimeSound } from "../noticeSoundPlayer";
+import { ChimeSettings, chimeSummary, type ChimePatch } from "./ChimeSettings";
+import { DEFAULT_CHIME_SOUND } from "@shared/noticeSounds";
 import { isThisPc } from "../noticesClient";
 import { postSetting } from "./postSetting";
 import { sendJson } from "../http";
@@ -47,7 +47,7 @@ function NotifySection({ k, title, summary, help, children }: { k: string; title
 /**
  * "Notify me" (guild tester report, 2026-09-30). What lands in the mail icon's list: notable bodies,
  * personal records and notable stellar phenomena. Stored on the server, so the phone and this window
- * follow the same switches. No system notifications and no sound, apart from the opt-in record chime.
+ * follow the same switches. No system notifications; the one sound is the opt-in chime (Sounds, ChimeSettings.tsx).
  */
 export function NotifyPanel() {
   const [st, setSt] = useState<NotifySettingsDTO | null>(null);
@@ -71,10 +71,11 @@ export function NotifyPanel() {
     };
   }, []);
 
-  const save = useCallback((patch: Partial<Omit<NotifyPrefsDTO, "notable" | "rareStars" | "nearby" | "features" | "eddnWatch">> & {
+  const save = useCallback((patch: Partial<Omit<NotifyPrefsDTO, "notable" | "rareStars" | "chimeFor" | "nearby" | "features" | "eddnWatch">> & {
     eddnWatch?: EddnWatchPatch;
     notable?: Partial<NotifyPrefsDTO["notable"]>;
     rareStars?: Partial<NotifyPrefsDTO["rareStars"]>;
+    chimeFor?: ChimePatch["chimeFor"];
     features?: Partial<NotifyPrefsDTO["features"]>;
     nearby?: Partial<Omit<NearbyPrefsDTO, "poiGroups">> & { poiGroups?: Partial<NearbyPrefsDTO["poiGroups"]> };
   }) => {
@@ -132,11 +133,26 @@ export function NotifyPanel() {
       help={
         <p>
           Finds go to the <strong>mail icon</strong> in the top bar (and the HUD&apos;s Notices panel) and stay there
-          until you mark them read. Each one names the system and the body. Never a Windows notification; the record
-          chime is the only sound. Open a section for what it announces.
+          until you mark them read. Each one names the system and the body. Never a Windows notification; the only
+          sound is the chime, set up under Sounds. Open a section for what it announces.
         </p>
       }
     >
+      <NotifySection
+        k="sounds"
+        title="Sounds"
+        summary={chimeSummary(p)}
+        help={
+          <p>
+            A short chime when a notice comes in, in this PC&apos;s window only (never on a phone). Choose the sound and
+            its volume, then, drawer by drawer, what rings: off, that sound, or a sound of its own. Several notices at
+            once ring once. ▶ plays a sound at once, chime on or off. Each sound is 1.5 s or shorter.
+          </p>
+        }
+      >
+        <ChimeSettings p={p} busy={busy} save={save} />
+      </NotifySection>
+
       <NotifySection
         k="bodies"
         title="Notable bodies"
@@ -222,11 +238,20 @@ export function NotifyPanel() {
             A name and up to six conditions on the body&apos;s scan, all of which must hold: &quot;Landable yes, Gravity
             under 0.05 g, Atmosphere contains argon&quot;. A body that meets one shows on the Notable card and the system
             map with the rule&apos;s name and its figures, and a new scan of one comes to the mail icon. Text matches
-            any part (&quot;icy&quot; finds Icy body); &quot;none&quot; is no atmosphere or volcanism.
+            any part (&quot;icy&quot; finds Icy body); &quot;none&quot; is no atmosphere or volcanism. Star kind,
+            planet type and ring type are picked from a list (&quot;Star kind is Any rare star&quot;, &quot;Planet type is
+            Any gas giant&quot;); stars have their mass, age, subclass and luminosity class, planets their helium,
+            rotation, tilt and orbit. Each rule can ring its own chime (▶ plays it).
           </p>
         }
       >
-        <CustomRulesEditor rules={p.customRules ?? []} busy={busy} onSave={(customRules) => save({ customRules })} />
+        <CustomRulesEditor
+          rules={p.customRules ?? []}
+          busy={busy}
+          onSave={(customRules) => save({ customRules })}
+          defaultSound={p.chimeSound ?? DEFAULT_CHIME_SOUND}
+          volume={p.chimeVolume ?? 100}
+        />
       </NotifySection>
 
       <NotifySection
@@ -364,7 +389,7 @@ export function NotifyPanel() {
       <NotifySection
         k="records"
         title="Personal records"
-        summary={p.records ? `on${p.chime ? ` · ${CHIME_SOUNDS.find((x) => x.key === (p.chimeSound ?? DEFAULT_CHIME_SOUND))?.label.toLowerCase() ?? "chime"}` : ""}` : "off"}
+        summary={p.records ? "on" : "off"}
         help={
           <p>
             The largest and the smallest radius of every star type and planet class you have scanned. Your journals
@@ -378,41 +403,6 @@ export function NotifyPanel() {
             <input type="checkbox" checked={p.records} disabled={busy} onChange={(ev) => save({ records: ev.target.checked })} />
             <span>Personal records (largest / smallest)</span>
           </label>
-          <label className="options-toggle">
-            <input
-              type="checkbox"
-              checked={p.chime}
-              disabled={busy || !p.records}
-              onChange={(ev) => save({ chime: ev.target.checked })}
-            />
-            <span>Chime when a record falls (this PC only)</span>
-          </label>
-        </div>
-        {/* Plan 1.4.5 §4k (owner 2026-12-05): a choice of sounds, each with a preview that plays at once. */}
-        <p className="dim tiny options-notify-sub">Chime sound (▶ plays it here, chime on or off)</p>
-        <div className="options-notify-grid options-chime-sounds" role="radiogroup" aria-label="Chime sound">
-          {CHIME_SOUNDS.map((snd) => (
-            <span key={snd.key} className="options-toggle options-chime-sound" title={snd.hint}>
-              <label>
-                <input
-                  type="radio"
-                  name="chime-sound"
-                  checked={(p.chimeSound ?? DEFAULT_CHIME_SOUND) === snd.key}
-                  disabled={busy}
-                  onChange={() => save({ chimeSound: snd.key })}
-                />
-                <span>{snd.label}</span>
-              </label>
-              <button
-                type="button"
-                className="btn-small ui-btn ui-btn--secondary ui-btn--sm options-chime-sound__play"
-                aria-label={`Play ${snd.label}`}
-                onClick={() => playChimeSound(snd.key)}
-              >
-                ▶
-              </button>
-            </span>
-          ))}
         </div>
       </NotifySection>
 

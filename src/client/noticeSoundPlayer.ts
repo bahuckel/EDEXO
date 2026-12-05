@@ -15,7 +15,7 @@ function audio(): AudioContext | null {
   return ctx;
 }
 
-function voice(ac: AudioContext, v: ChimeVoice, t0: number): void {
+function voice(ac: AudioContext, v: ChimeVoice, t0: number, vol: number): void {
   const t = t0 + v.at;
   const end = t + v.length;
   const o = ac.createOscillator();
@@ -25,7 +25,7 @@ function voice(ac: AudioContext, v: ChimeVoice, t0: number): void {
   if (v.toHz) o.frequency.exponentialRampToValueAtTime(v.toHz, end);
   if (v.detune) o.detune.value = v.detune;
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(v.gain, t + v.attack);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v.gain * vol), t + v.attack);
   g.gain.exponentialRampToValueAtTime(0.0001, end);
   let out: AudioNode = o;
   if (v.lowpass) {
@@ -42,13 +42,14 @@ function voice(ac: AudioContext, v: ChimeVoice, t0: number): void {
   o.stop(end + 0.05);
 }
 
-/** Plays one chime now. */
-export function playChimeSound(key: string | null | undefined): void {
+/** Plays one chime now, at a volume of 0 to 100 %. */
+export function playChimeSound(key: string | null | undefined, volume = 100): void {
+  if (volume <= 0) return;
   try {
     const ac = audio();
     if (!ac) return;
     const t0 = ac.currentTime + 0.02;
-    for (const v of chimeVoices(key)) voice(ac, v, t0);
+    for (const v of chimeVoices(key)) voice(ac, v, t0, Math.min(1, volume / 100));
   } catch {
     /* no audio device: the chime is optional */
   }

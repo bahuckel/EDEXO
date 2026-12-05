@@ -7,6 +7,7 @@ import type { AppSnapshot } from "@shared/types";
 import { recordText, type RecordMarkDTO } from "@shared/notices";
 import { isThisPc } from "./thisPc";
 import { playChimeSound } from "./noticeSoundPlayer";
+import { chimeForNotices, DEFAULT_CHIME_SOUND, type ChimeSettings } from "@shared/noticeSounds";
 
 /** Records broken by bodies of the system on screen, by body id. */
 export function recordMarksByBodyId(snap: Pick<AppSnapshot, "notices">): Map<number, RecordMarkDTO[]> {
@@ -52,15 +53,25 @@ export function RecordMedal({ marks, className }: { marks: readonly RecordMarkDT
 */
 export { isThisPc } from "./thisPc";
 
-/** Rings once per record notice that appears while the app is open, when the chime is on. */
-export function useRecordChime(snap: Pick<AppSnapshot, "notices" | "journalBoot">): void {
+/**
+ * Rings once for the notices that appear together while the app is open, when the chime is on: the sound of the first
+ * of their occasions that rings (Options → Notices → Sounds; shared/noticeSounds.ts chimeForNotices).
+ */
+export function useNoticeChime(snap: Pick<AppSnapshot, "notices" | "journalBoot">): void {
   const known = useRef<Set<string> | null>(null);
-  const items = snap.notices?.items;
-  const on = snap.notices?.chime === true;
-  const sound = snap.notices?.chimeSound;
+  const n = snap.notices;
+  const items = n?.items;
+  const settings: ChimeSettings = {
+    on: n?.chime === true,
+    sound: n?.chimeSound ?? DEFAULT_CHIME_SOUND,
+    volume: n?.chimeVolume ?? 100,
+    forOccasion: n?.chimeFor ?? { record: "default" },
+    forRule: n?.chimeForRule ?? {},
+  };
+  const key = JSON.stringify(settings);
   useEffect(() => {
     if (!items || snap.journalBoot) return;
-    const ids = items.filter((n) => n.kind === "record").map((n) => n.id);
+    const ids = items.map((x) => x.id);
     // The first list seen is what was already there, not news.
     if (known.current == null) {
       known.current = new Set(ids);
@@ -68,6 +79,8 @@ export function useRecordChime(snap: Pick<AppSnapshot, "notices" | "journalBoot"
     }
     const fresh = ids.filter((id) => !known.current!.has(id));
     for (const id of fresh) known.current.add(id);
-    if (fresh.length && on && isThisPc()) playChimeSound(sound);
-  }, [items, on, sound, snap.journalBoot]);
+    const s = JSON.parse(key) as ChimeSettings;
+    const sound = isThisPc() ? chimeForNotices(fresh, s) : null;
+    if (sound) playChimeSound(sound, s.volume);
+  }, [items, key, snap.journalBoot]);
 }

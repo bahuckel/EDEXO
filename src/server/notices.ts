@@ -263,6 +263,9 @@ export function createNoticesService(opts: {
         unread: state.items.filter((n) => !n.read).length,
         chime: state.prefs.chime,
         chimeSound: state.prefs.chimeSound,
+        chimeVolume: state.prefs.chimeVolume,
+        chimeFor: state.prefs.chimeFor,
+        chimeForRule: Object.fromEntries((state.prefs.customRules ?? []).filter((r) => r.sound && r.sound !== "default").map((r) => [r.id, r.sound!])),
         recordMarks:
           systemAddress == null || !state.prefs.records
             ? []

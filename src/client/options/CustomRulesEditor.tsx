@@ -14,6 +14,8 @@ import {
   type RuleCondition,
   type RuleField,
 } from "@shared/customBodyRules";
+import { CHIME_SOUNDS, isChimeChoice, type ChimeSound } from "@shared/noticeSounds";
+import { playChimeSound } from "../noticeSoundPlayer";
 
 /** Text saved when the field is left or on Enter. */
 export function DraftText({
@@ -88,7 +90,8 @@ function freshCond(field: RuleField): RuleCondition {
   const def = ruleFieldDef(field)!;
   const op = RULE_OPS[def.kind][0]!.key;
   if (def.kind === "number") return { field, op, value: 0 };
-  if (def.kind === "text") return { field, op, value: field === "planetClass" ? "icy" : "none" };
+  if (def.kind === "text") return { field, op, value: field === "planetClass" ? "icy" : field === "luminosity" ? "III" : "none" };
+  if (def.kind === "choice") return { field, op, value: def.options![0]!.key };
   return { field, op };
 }
 
@@ -102,10 +105,15 @@ export function CustomRulesEditor({
   rules,
   busy,
   onSave,
+  defaultSound = "codex",
+  volume = 100,
 }: {
   rules: readonly CustomBodyRule[];
   busy: boolean;
   onSave: (next: CustomBodyRule[]) => void;
+  /** The chime the Sounds drawer has chosen, for a rule that follows it (its ▶ plays that). */
+  defaultSound?: ChimeSound;
+  volume?: number;
 }) {
   const setRule = (i: number, patch: Partial<CustomBodyRule>) => onSave(rules.map((r, k) => (k === i ? { ...r, ...patch } : r)));
   const setCond = (i: number, j: number, c: RuleCondition) => setRule(i, { conds: rules[i]!.conds.map((x, k) => (k === j ? c : x)) });
@@ -118,6 +126,33 @@ export function CustomRulesEditor({
               <input type="checkbox" checked={r.on} disabled={busy} onChange={(ev) => setRule(i, { on: ev.target.checked })} />
             </label>
             <DraftText className="options-rule__name" value={r.name} disabled={busy} ariaLabel="Rule name" onCommit={(name) => setRule(i, { name })} />
+            {/* Its own chime (owner 2026-12-05): as "Your own rules" in Sounds, off, or a sound of its own. */}
+            <select
+              value={r.sound ?? "default"}
+              disabled={busy}
+              aria-label={`Chime for ${r.name}`}
+              title="The chime when this rule finds a body (Options → Notices → Sounds)"
+              onChange={(ev) => {
+                const v = ev.target.value;
+                if (isChimeChoice(v)) setRule(i, { sound: v });
+              }}
+            >
+              <option value="default">Chime: as Your own rules</option>
+              <option value="off">Chime: off</option>
+              {CHIME_SOUNDS.map((snd) => (
+                <option key={snd.key} value={snd.key}>
+                  Chime: {snd.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn-small ui-btn ui-btn--secondary ui-btn--sm options-chime-sound__play"
+              aria-label={`Play the chime of ${r.name}`}
+              onClick={() => playChimeSound(r.sound && r.sound !== "default" && r.sound !== "off" ? r.sound : defaultSound, volume)}
+            >
+              ▶
+            </button>
             <button type="button" className="btn-small ui-btn ui-btn--secondary ui-btn--sm" disabled={busy} onClick={() => onSave(rules.filter((_, k) => k !== i))}>
               Remove
             </button>
@@ -151,12 +186,21 @@ export function CustomRulesEditor({
                     {def.unit && <span className="dim tiny">{def.unit}</span>}
                   </>
                 )}
+                {def.kind === "choice" && (
+                  <select value={String(c.value ?? "")} disabled={busy} aria-label={`${def.label} value`} onChange={(ev) => setCond(i, j, { ...c, value: ev.target.value })}>
+                    {def.options!.map((o) => (
+                      <option key={o.key} value={o.key}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 {def.kind === "text" && (
                   <DraftText
                     className="options-rule__text"
                     value={typeof c.value === "string" ? c.value : ""}
                     disabled={busy}
-                    placeholder={c.field === "atmosphere" || c.field === "volcanism" ? "argon, or none" : "icy"}
+                    placeholder={c.field === "atmosphere" || c.field === "volcanism" ? "argon, or none" : c.field === "luminosity" ? "III, Ia0, Vz" : "icy"}
                     ariaLabel={`${def.label} text`}
                     onCommit={(v) => setCond(i, j, { ...c, value: v })}
                   />

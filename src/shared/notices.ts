@@ -15,7 +15,17 @@ import type { InjectionTier } from "./jumponium.js";
 import { DEFAULT_EDDN_WATCH_PREFS, mergeEddnWatchPrefs, type EddnWatchPrefsDTO } from "./eddnWatchRules.js";
 import { starTypeLabel } from "./starTypeNames.js";
 import { RARE_STAR_FAMILIES, type RareStarFamily } from "./rareStars.js";
-import { DEFAULT_CHIME_SOUND, isChimeSound, type ChimeSound } from "./noticeSounds.js";
+import {
+  CHIME_OCCASIONS,
+  DEFAULT_CHIME_FOR,
+  DEFAULT_CHIME_SOUND,
+  DEFAULT_CHIME_VOLUME,
+  isChimeChoice,
+  isChimeSound,
+  type ChimeChoice,
+  type ChimeOccasion,
+  type ChimeSound,
+} from "./noticeSounds.js";
 
 /**
  * `achievement`: a bronze, silver or gold reached since the app started (owner, 2026-10-05). `cg`: a Community Goal
@@ -67,10 +77,14 @@ export interface NotifyPrefsDTO {
   rareStars: Record<RareStarFamily, boolean>;
   /** Largest and smallest radius per star type and per planet class. */
   records: boolean;
-  /** A short chime when a record falls, on this PC's app window only. Off by default. */
+  /** The chime, on this PC's app window only: on or off for every occasion. Off by default. */
   chime: boolean;
   /** Which chime (shared/noticeSounds.ts; plan 1.4.5 §4k): the loud one until he picks another. */
   chimeSound: ChimeSound;
+  /** Its volume, 0 to 100 % (owner 2026-12-05: "add a volume slider"). */
+  chimeVolume: number;
+  /** What rings for each occasion: off, the chosen sound, or a sound of its own (shared/noticeSounds.ts). */
+  chimeFor: Record<ChimeOccasion, ChimeChoice>;
   /** A notable stellar phenomenon in the system (FSS signal, then its type from the codex). */
   nsp: boolean;
   /** A candidate plant here that nobody has logged in the region yet ([CODEX FIRST]; owner, 2026-09-30). */
@@ -171,6 +185,8 @@ export const DEFAULT_NOTIFY_PREFS: NotifyPrefsDTO = {
   records: true,
   chime: false,
   chimeSound: DEFAULT_CHIME_SOUND,
+  chimeVolume: DEFAULT_CHIME_VOLUME,
+  chimeFor: { ...DEFAULT_CHIME_FOR },
   nsp: true,
   codexFirst: true,
   codexFirstLowChance: true,
@@ -202,6 +218,9 @@ export function mergeNotifyPrefs(prev: NotifyPrefsDTO, raw: unknown): NotifyPref
   const n = r.notable && typeof r.notable === "object" ? (r.notable as Record<string, unknown>) : {};
   const notable = { ...prev.notable };
   for (const { key } of NOTABLE_KINDS) notable[key] = bool(n[key], prev.notable[key]);
+  const cf = r.chimeFor && typeof r.chimeFor === "object" ? (r.chimeFor as Record<string, unknown>) : {};
+  const chimeFor = { ...DEFAULT_CHIME_FOR, ...(prev.chimeFor ?? {}) };
+  for (const { key } of CHIME_OCCASIONS) if (isChimeChoice(cf[key])) chimeFor[key] = cf[key] as ChimeChoice;
   const rs = r.rareStars && typeof r.rareStars === "object" ? (r.rareStars as Record<string, unknown>) : {};
   const rareStars = { ...DEFAULT_NOTIFY_PREFS.rareStars, ...(prev.rareStars ?? {}) };
   for (const { key } of RARE_STAR_FAMILIES) rareStars[key] = bool(rs[key], rareStars[key]);
@@ -221,6 +240,11 @@ export function mergeNotifyPrefs(prev: NotifyPrefsDTO, raw: unknown): NotifyPref
     records: bool(r.records, prev.records),
     chime: bool(r.chime, prev.chime),
     chimeSound: isChimeSound(r.chimeSound) ? r.chimeSound : (prev.chimeSound ?? DEFAULT_CHIME_SOUND),
+    chimeVolume:
+      typeof r.chimeVolume === "number" && Number.isFinite(r.chimeVolume)
+        ? Math.min(100, Math.max(0, Math.round(r.chimeVolume)))
+        : (prev.chimeVolume ?? DEFAULT_CHIME_VOLUME),
+    chimeFor,
     nsp: bool(r.nsp, prev.nsp),
     codexFirst: bool(r.codexFirst, prev.codexFirst ?? true),
     codexFirstLowChance: bool(r.codexFirstLowChance, prev.codexFirstLowChance ?? true),
@@ -368,6 +392,12 @@ export interface NoticesSnapshotDTO {
   chime: boolean;
   /** Which chime rings (shared/noticeSounds.ts); absent from an older server: the loud one. */
   chimeSound?: ChimeSound;
+  /** Its volume, 0-100; absent: 100. */
+  chimeVolume?: number;
+  /** What rings for each occasion; absent from an older server: records only. */
+  chimeFor?: Partial<Record<ChimeOccasion, ChimeChoice>>;
+  /** His own rules' chimes by rule id, those with a chime of their own or off. */
+  chimeForRule?: Record<string, ChimeChoice>;
   /** Records broken by bodies of the system on screen. */
   recordMarks: RecordMarkDTO[];
 }

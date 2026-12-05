@@ -514,6 +514,40 @@
   min-width: 2rem;
   padding-inline: 0.4rem;
 }
+.options-chime-volume input[type="range"] {
+  flex: 1;
+  min-width: 6rem;
+  accent-color: rgb(var(--accent-rgb));
+}
+.options-chime-volume__pc {
+  min-width: 2.6rem;
+  text-align: right;
+}
+/* The occasions, drawer by drawer: name, what rings, ▶. */
+.options-chime-group {
+  margin-top: 0.3rem;
+}
+.options-chime-rows {
+  display: grid;
+  gap: 0.3rem;
+}
+.options-chime-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 14rem) auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+.options-chime-row select {
+  min-width: 0;
+}
+@media (max-width: 560px) {
+  .options-chime-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .options-chime-row > span {
+    grid-column: 1 / -1;
+  }
+}
 .options-notify-h {
   margin: 0.8rem 0 0.3rem;
   font-size: var(--fs-xs);
