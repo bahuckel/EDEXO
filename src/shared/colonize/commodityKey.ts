@@ -343,3 +343,17 @@ export function basketItemId(it: { id?: string | null; name: string; nameLocalis
 export function itemLabel(row: { name: string; nameLocalised?: string | null }): string {
   return (row.nameLocalised || row.name).trim() || row.name;
 }
+
+/**
+ * A commodity's name as people read it. The journal's codes run the words together ("insulatingmembrane",
+ * "liquidoxygen": MarketBuy's Type, a Market.json item without Name_Localised), so a label with no space is read
+ * from the commodity table ("Insulating Membrane"); any other label is kept (a localised name, a name with spaces).
+ */
+export function commodityDisplayLabel(raw: string): string {
+  const label = raw.trim().replace(/^\$(.*)_name;$/i, "$1");
+  if (/\s/.test(label)) return label;
+  // The table can hold "Liquid oxygen" and "Liquid Oxygen": each word capitalised first (owner 2026-12-05).
+  const names = (COMMODITY_SPANSH_SLUGS_BY_NORM_KEY[commodityNormKey(label)] ?? []).filter((n) => /\s/.test(n));
+  const named = names.find((n) => n.split(/\s+/).every((w) => !/^[a-z]/.test(w))) ?? names[0];
+  return named ?? (label ? label.charAt(0).toUpperCase() + label.slice(1).replace(/_/g, " ") : raw);
+}

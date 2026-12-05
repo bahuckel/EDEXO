@@ -1,6 +1,6 @@
 import { parseMarketId } from "./marketId";
 import { buyStationPlaceKey } from "./buyStationMerge";
-import { commodityMergeBucket } from "./commodityKey";
+import { commodityDisplayLabel, commodityMergeBucket } from "./commodityKey";
 import { galaxyDistancePairKey, isKnownLy, toLy } from "./systemDistanceLy";
 import { normSystemName } from "./stationFilter";
 import { isConstructionDepotStation } from "./constructionDepot";
@@ -31,13 +31,12 @@ function marketIdFromJournal(j: Record<string, unknown>): string | null {
   return parseMarketId(j.MarketID);
 }
 
-function commodityFromJournalType(type: string): { id: string; label: string } | null {
+function commodityFromJournalType(type: string, localised?: string): { id: string; label: string } | null {
   const raw = type.trim();
   if (!raw) return null;
   const id = commodityMergeBucket(raw) || commodityMergeBucket(raw.replace(/_/g, " "));
   if (!id) return null;
-  const label = raw.charAt(0).toUpperCase() + raw.slice(1).replace(/_/g, " ");
-  return { id, label };
+  return { id, label: commodityDisplayLabel(localised?.trim() || raw) };
 }
 
 /** Parse `Market.json` `Items` into planner-ready offers (stock for sale only). */
@@ -58,7 +57,7 @@ function marketJsonToOffers(j: Record<string, unknown>): ShopHistoryCachedOffer[
     if (!id) continue;
     out.push({
       commodityId: id,
-      label: (nl || name).trim() || name,
+      label: commodityDisplayLabel((nl || name).trim() || name),
       supply: stock,
       buyPrice,
     });
@@ -119,7 +118,7 @@ export function migrateJournalShopRecord(raw: unknown): JournalShopRecord | null
       if (!p || typeof p !== "object") continue;
       const row = p as Record<string, unknown>;
       const commodityId = typeof row.commodityId === "string" ? row.commodityId : "";
-      const label = typeof row.label === "string" ? row.label : commodityId;
+      const label = commodityDisplayLabel(typeof row.label === "string" ? row.label : commodityId);
       const count = typeof row.count === "number" ? row.count : 0;
       const buyPrice = typeof row.buyPrice === "number" ? row.buyPrice : null;
       const boughtAt = typeof row.boughtAt === "string" ? row.boughtAt : visitedAt;
@@ -133,7 +132,7 @@ export function migrateJournalShopRecord(raw: unknown): JournalShopRecord | null
       if (!o || typeof o !== "object") continue;
       const row = o as Record<string, unknown>;
       const commodityId = typeof row.commodityId === "string" ? row.commodityId : "";
-      const label = typeof row.label === "string" ? row.label : commodityId;
+      const label = commodityDisplayLabel(typeof row.label === "string" ? row.label : commodityId);
       const supply = typeof row.supply === "number" ? row.supply : 0;
       const buyPrice = typeof row.buyPrice === "number" ? row.buyPrice : null;
       if (!commodityId || supply <= 0 || buyPrice == null || buyPrice <= 0) continue;
@@ -217,7 +216,7 @@ export function applyJournalMarketBuyLine(
   const boughtAt = typeof j.timestamp === "string" ? j.timestamp : new Date().toISOString();
   if (!marketId || !type || count <= 0) return;
 
-  const comm = commodityFromJournalType(type);
+  const comm = commodityFromJournalType(type, typeof j.Type_Localised === "string" ? j.Type_Localised : undefined);
   if (!comm) return;
 
   let rec = shops.get(marketId);
