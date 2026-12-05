@@ -56,6 +56,10 @@ interface EdexoBridge {
   /** Closing the app window (plan-1.4.5.md §4f): `{ choice: "ask" | "both" | "app" }`. */
   getCloseAppPref?(): Promise<{ choice: "ask" | "both" | "app" }>;
   setCloseAppPref?(opts: { choice: "ask" | "both" | "app" }): Promise<{ choice: "ask" | "both" | "app" }>;
+  /** The app window's X asks in the page (closeAsk.cjs, CloseAskHost.tsx). */
+  onCloseAsk?: EdexoListen;
+  closeAskShown?(r: { id: number }): void;
+  answerCloseAsk?(r: { id: number; response: number; checkboxChecked: boolean }): void;
   setTrayPref(opts: { enabled: boolean }): Promise<BridgeAnswer>;
   /** Hardware acceleration (gpuSafeMode.cjs): `{ safeNow, why, safeNext, locked, auto, reason }`. */
   getGraphicsPref(): Promise<BridgeAnswer>;

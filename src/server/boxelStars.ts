@@ -66,6 +66,7 @@ import {
   frameInBubble,
   PREDICT_MAX_NUMBER,
   predictMaxNumber,
+  prefixInBubble,
   unpredictedNumbersOf,
 } from "./boxelPositions.js";
 import { developerNumbersIn } from "./developerPopulatedSystems.js";
@@ -162,9 +163,12 @@ function evidenceOf(
   scans: ReadonlyMap<number, ArrivalStarScan>,
 ): Evidence[] {
   const out: Evidence[] = [];
+  // Frontier's own systems are hand-placed (owner 2026-12-04): their stars are not the dice's, so they neither witness
+  // the boxel's kind nor get judged (review 2026-12-04: the self-checks judged them while the table left them out).
+  const handPlaced = developerNumbersIn(frame.base);
   for (const [n, scan] of scans) {
     const at = after.get(n);
-    if (at == null) continue;
+    if (at == null || handPlaced.has(n)) continue;
     out.push({
       n,
       at,
@@ -530,8 +534,11 @@ export function boxelStarCheck(
 export interface ArrivalStarCheck {
   /** What would have been shown before he saw the star: his scan of it and its known main star left out. */
   predicted: PredictedStarDTO | null;
-  /** Why there is no prediction: no rule for its mass code, or a number the prediction does not reach. */
-  none?: "rule" | "far";
+  /**
+   * Why there is no prediction: no rule for its mass code, a number the prediction does not reach, or a boxel in the
+   * Bubble (owner 2026-12-04, shared/bubble.ts: left out on purpose).
+   */
+  none?: "rule" | "far" | "bubble";
   /** The star in the prediction's own words (its class, "small", "giant", "neutron" …); null when not known. */
   realAs: string | null;
   /** From his scan of the star, or only the class the jump named (no mass: a small star in another's place is not told). */
@@ -572,7 +579,7 @@ export function checkBoxelArrivalStars(
 ): Map<number, ArrivalStarCheck> {
   const out = new Map<number, ArrivalStarCheck>();
   const code = parseBoxel(`${prefix}0`)?.massCode;
-  const noneOf = (none: "rule" | "far"): ArrivalStarCheck => ({
+  const noneOf = (none: "rule" | "far" | "bubble"): ArrivalStarCheck => ({
     predicted: null,
     none,
     realAs: null,
@@ -584,6 +591,8 @@ export function checkBoxelArrivalStars(
     for (const n of ns) out.set(n, noneOf("rule"));
     return out;
   }
+  // In the Bubble nothing is predicted on purpose: say so, not "no rule" (review 2026-12-04).
+  const noRule = prefixInBubble(prefix) ? "bubble" : "rule";
   const limit = predictMaxNumber(code);
   const want = ns.filter((n) => n <= limit);
   for (const n of ns) if (n > limit) out.set(n, noneOf("far"));
@@ -618,7 +627,7 @@ export function checkBoxelArrivalStars(
           ...(diceOff && realAs != null ? { diceOff: true as const } : {}),
           evidence,
         }
-      : { ...noneOf("rule"), evidence };
+      : { ...noneOf(noRule), evidence };
 
   if (typedCode(code)) {
     const placed = code === "h" ? null : boxelPositionSet(prefix, upTo, null);
@@ -652,7 +661,7 @@ export function checkBoxelArrivalStars(
   }
   const { frame, after } = boxelPositionSet(prefix, upTo, null);
   if (!frame || !after || !STAR_CLASS_SHARE[frame.code]) {
-    for (const n of want) out.set(n, noneOf("rule"));
+    for (const n of want) out.set(n, noneOf(noRule));
     return out;
   }
   const all = evidenceOf(frame, after, scans);

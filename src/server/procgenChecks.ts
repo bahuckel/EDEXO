@@ -28,7 +28,7 @@ import {
 import type { StarPredictionMode } from "../shared/starPredictions.js";
 import type { ExplorationScanRecord } from "../shared/types.js";
 import { boxelStarSet, checkBoxelArrivalStars, type ArrivalStarCheck } from "./boxelStars.js";
-import { predictMaxNumber } from "./boxelPositions.js";
+import { predictMaxNumber, prefixInBubble } from "./boxelPositions.js";
 import type { PredictedStarDTO } from "../shared/boxel.js";
 import { visitedEntry } from "./boxel.js";
 import { explorationRecordIsStellar } from "./explorationStellar.js";
@@ -532,8 +532,8 @@ export interface NamedStarPrediction {
   predicted: PredictedStarDTO | null;
   shown: string | null;
   why: string | null;
-  /** No prediction: not a procedural name, no rule for the mass code, or past the reach. */
-  none?: "name" | "rule" | "far";
+  /** No prediction: not a procedural name, no rule for the mass code, past the reach, or a boxel in the Bubble. */
+  none?: "name" | "rule" | "far" | "bubble";
   /** The star is known (his scan, the jump's class, a plotted route): nothing to predict. */
   known?: string;
 }
@@ -561,7 +561,7 @@ export function predictNamedStar(store: GameStateStore | null, name: string, kno
   if (own) return { predicted: null, shown: null, why: null, known: own };
   const upTo = Math.min(limit, Math.max(n, ...[...scans.keys(), ...known.keys()].filter((k) => k <= limit)));
   const star = boxelStarSet(p.prefix, upTo, null, scans, known)?.stars.get(n) ?? null;
-  if (!star) return { predicted: null, shown: null, why: null, none: "rule" };
+  if (!star) return { predicted: null, shown: null, why: null, none: prefixInBubble(p.prefix) ? "bubble" : "rule" };
   const words = predictedStarLabel(star);
   return { predicted: star, shown: words.text, why: words.title };
 }

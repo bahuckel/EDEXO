@@ -1,4 +1,5 @@
 import { HexSignals } from "./HexSignals";
+import { CloseAskHost } from "./CloseAskHost";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState, type ComponentType } from "react";
 import "./styles.css";
@@ -80,6 +81,8 @@ createRoot(document.getElementById("root")!).render(
     <UiFeedbackProvider>
       <HexSignals />
       {App ? STREAMER_MODE ? <StreamerApp /> : <App /> : null}
+      {/* The app window's X asks here, as an EDEXO dialog (electron/closeAsk.cjs). */}
+      {App && !STREAMER_MODE ? <CloseAskHost /> : null}
     </UiFeedbackProvider>
   ),
 );

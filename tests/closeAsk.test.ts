@@ -6,8 +6,9 @@ import { createRequire } from "node:module";
 import { describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { createCloseAsk, closeAppChoiceOf } = require("../electron/closeAsk.cjs") as {
+const { createCloseAsk, createPageAsk, closeAppChoiceOf } = require("../electron/closeAsk.cjs") as {
   createCloseAsk: (deps: Record<string, unknown>) => { attach: (win: unknown) => void };
+  createPageAsk: (deps: Record<string, unknown>) => (win: unknown) => Promise<{ response: number; checkboxChecked: boolean } | null>;
   closeAppChoiceOf: (v: unknown) => string;
 };
 
@@ -89,6 +90,77 @@ describe("closing the app window", () => {
     expect(e.preventDefault).not.toHaveBeenCalled();
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
     expect(quitAll).not.toHaveBeenCalled();
+  });
+
+  it("asks again when Close both did not quit after all (the backup hold kept the app open)", async () => {
+    let onClose: ((e: { preventDefault: () => void }) => void) | null = null;
+    const win = { on: (ev: string, fn: typeof onClose) => ev === "close" && (onClose = fn), close: vi.fn(), isDestroyed: () => false };
+    const dialog = { showMessageBox: vi.fn(async () => ({ response: 0, checkboxChecked: false })) };
+    const quitAll = vi.fn(); // the quit is called off: isQuitting stays false
+    createCloseAsk({ dialog, readChoice: () => "ask", saveChoice: vi.fn(), isQuitting: () => false, quitAll }).attach(win);
+    const close = async () => {
+      const e = { preventDefault: vi.fn() };
+      onClose!(e);
+      await new Promise((r) => setImmediate(r));
+      return e;
+    };
+    await close();
+    expect(quitAll).toHaveBeenCalledOnce();
+    const again = await close();
+    expect(again.preventDefault).toHaveBeenCalled();
+    expect(dialog.showMessageBox).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks in the page (the EDEXO dialog) and uses the system's box only when the page does not answer", async () => {
+    let onClose: ((e: { preventDefault: () => void }) => void) | null = null;
+    const win = { on: (ev: string, fn: typeof onClose) => ev === "close" && (onClose = fn), close: vi.fn(), isDestroyed: () => false };
+    const dialog = { showMessageBox: vi.fn(async () => ({ response: 2, checkboxChecked: false })) };
+    let page: { response: number; checkboxChecked: boolean } | null = { response: 1, checkboxChecked: true };
+    const askInPage = vi.fn(async () => page);
+    const saveChoice = vi.fn();
+    createCloseAsk({ askInPage, dialog, readChoice: () => "ask", saveChoice, isQuitting: () => false, quitAll: vi.fn() }).attach(win);
+    const close = async () => {
+      onClose!({ preventDefault: vi.fn() });
+      await new Promise((r) => setImmediate(r));
+    };
+    await close();
+    expect(askInPage).toHaveBeenCalledOnce();
+    expect(dialog.showMessageBox).not.toHaveBeenCalled();
+    expect(saveChoice).toHaveBeenCalledWith("app");
+    expect(win.close).toHaveBeenCalledOnce();
+    // A page that does not take the question up: the system's box asks.
+    page = null;
+    const win2 = { on: (ev: string, fn: typeof onClose) => ev === "close" && (onClose = fn), close: vi.fn(), isDestroyed: () => false };
+    createCloseAsk({ askInPage, dialog, readChoice: () => "ask", saveChoice, isQuitting: () => false, quitAll: vi.fn() }).attach(win2);
+    await close();
+    expect(dialog.showMessageBox).toHaveBeenCalledOnce();
+  });
+
+  it("the page ask: shown then answered, null when the page stays silent, Cancel when the window goes", async () => {
+    const handlers = new Map<string, (e: { sender: unknown }, v: unknown) => void>();
+    const ipcMain = { on: (ch: string, fn: (e: { sender: unknown }, v: unknown) => void) => handlers.set(ch, fn), removeListener: (ch: string) => handlers.delete(ch) };
+    const sent: { id: number; message: string }[] = [];
+    const wc = { send: (_ch: string, v: { id: number; message: string }) => sent.push(v), isDestroyed: () => false };
+    let gone: (() => void) | null = null;
+    const win = { webContents: wc, isDestroyed: () => false, once: (_ev: string, fn: () => void) => (gone = fn), removeListener: vi.fn() };
+    const ask = createPageAsk({ ipcMain, ackMs: 30 });
+
+    const p1 = ask(win);
+    expect(sent[0]!.message).toBe("Close the EDEXO Launcher as well?");
+    handlers.get("edexo:close-ask-shown")!({ sender: wc }, { id: sent[0]!.id });
+    // Another window's answer, or an old id, is not this one's.
+    handlers.get("edexo:close-ask-answer")!({ sender: {} }, { id: sent[0]!.id, response: 0 });
+    await new Promise((r) => setTimeout(r, 50));
+    handlers.get("edexo:close-ask-answer")!({ sender: wc }, { id: sent[0]!.id, response: 1, checkboxChecked: true });
+    expect(await p1).toEqual({ response: 1, checkboxChecked: true });
+    expect(handlers.size).toBe(0);
+
+    expect(await ask(win)).toBeNull();
+
+    const p3 = ask(win);
+    handlers.get("edexo:close-ask-shown")!({ sender: wc }, { id: sent[2]!.id });
+    gone!();
+    expect(await p3).toEqual({ response: 2, checkboxChecked: false });
   });
 
   it("reads an unknown stored value as ask", () => {

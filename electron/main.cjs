@@ -38,7 +38,7 @@ const { watchForegroundOffMain, isGameOrOwn, isGame, nativeWatcherPath } = requi
 const { guardWindowNavigation, restrictPermissions, isOwnUrl, ALLOWED_PERMISSIONS } = require("./windowGuards.cjs");
 const { APP_WINDOW_PARTITION, createAppWindows } = require("./appWindows.cjs");
 const { createQuitFlow } = require("./quitFlow.cjs");
-const { createCloseAsk, closeAppChoiceOf } = require("./closeAsk.cjs");
+const { createCloseAsk, createPageAsk, closeAppChoiceOf } = require("./closeAsk.cjs");
 const { registerLauncherIpc } = require("./launcherIpc.cjs");
 
 /** @typedef {import("./serverChild.cjs").ServerRuntime} ServerRuntime */
@@ -323,6 +323,8 @@ function setCloseAppChoice(choice) {
   }
 }
 const closeAsk = createCloseAsk({
+  // The app's own dialog in the app window's page (CloseAskHost.tsx); the system's box if the page does not answer.
+  askInPage: createPageAsk({ ipcMain }),
   dialog,
   readChoice: closeAppChoice,
   saveChoice: setCloseAppChoice,

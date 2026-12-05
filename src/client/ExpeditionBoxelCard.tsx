@@ -272,6 +272,8 @@ function CandidateNames({
   const likelyFrom = visitShare > 0 ? visitShare : LIKELY_SHARE;
   const [sureOnly, setSureOnly] = useState(true);
   const [likelyOnly, setLikelyOnly] = useState(visitShare > 0);
+  // The hunt's Visit setting changed with the card open: the filter follows it (review 2026-12-04).
+  useEffect(() => setLikelyOnly(visitShare > 0), [visitShare]);
   if (!named) return <p className="dim">The sector has no known name, so its systems cannot be named.</p>;
   const sureCount = c.candidatesCount ?? c.candidates.length;
   const maybe = c.maybe ?? [];

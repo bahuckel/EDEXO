@@ -71,9 +71,10 @@ export interface ProcgenCheckRecord {
   why: string | null;
   /**
    * No prediction: not a procedural name ("name"), a system Frontier placed and populated ("placed": the Bubble,
-   * Colonia; its star is not the generator's to judge), no rule for the mass code ("rule"), past the reach ("far").
+   * Colonia; its star is not the generator's to judge), no rule for the mass code ("rule"), past the reach ("far"), a
+   * boxel in the Bubble ("bubble": left out on purpose, owner 2026-12-04, shared/bubble.ts).
    */
-  none?: "name" | "placed" | "rule" | "far";
+  none?: "name" | "placed" | "rule" | "far" | "bubble";
   real: ProcgenRealStar;
   /** The star in the prediction's own words (class, "small", "giant", "neutron" …). */
   realAs: string | null;

@@ -4,12 +4,15 @@
  * shared/bubble.ts, server/developerPopulatedSystems.ts `developerNumbersIn` and the predictors that use them.
  */
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { BUBBLE_RADIUS_LY, boxelTouchesBubble, cubeTouchesBubble } from "../src/shared/bubble.js";
 import { developerNumbersIn, setDeveloperPopulatedSystemsForTests } from "../src/server/developerPopulatedSystems.js";
 import { boxelFrame } from "../src/shared/stellarPlacement.js";
 import { boxelFrameFor, boxelPositionSet, setBoxelLookupSource, setBoxelSectorSource } from "../src/server/boxelPositions.js";
-import { boxelStarSet } from "../src/server/boxelStars.js";
+import { boxelStarCheck, boxelStarSet, checkBoxelArrivalStars } from "../src/server/boxelStars.js";
+import type { BoxelLookupRecord } from "../src/server/boxelLookup.js";
+import type { ArrivalStarScan } from "../src/shared/stellarClass.js";
 import { hPredictedCount } from "../src/server/huntStarPredictor.js";
 import { clearWolfRayets, predictedWolfRayets } from "../src/server/wolfRayetList.js";
 
@@ -82,5 +85,34 @@ describe("no predictions in the Bubble", () => {
       const f = boxelFrame(BigInt(w.address))!;
       expect(cubeTouchesBubble(f.origin, f.cubeLy), w.name).toBe(false);
     }
+  });
+});
+
+describe("the self-checks and the reasons (review 2026-12-04)", () => {
+  const golden = JSON.parse(readFileSync(path.join(__dirname, "fixtures", "stellar-class-golden.json"), "utf8")) as {
+    replaced: Record<"far", { systems: { address: string; n: number; real: ArrivalStarScan }[] }>;
+  };
+  const prefix = "Test Sector AA-A d1-";
+  const far = golden.replaced.far.systems;
+  const check = () => {
+    setBoxelLookupSource(() => ({ systems: { 0: { id64: Number(far[0]!.address) } } }) as unknown as BoxelLookupRecord);
+    return boxelStarCheck(prefix, Math.max(...far.map((s) => s.n)), null, new Map(far.map((s) => [s.n, s.real] as const)))!;
+  };
+
+  it("does not judge Frontier's own systems, as the table does not predict them", () => {
+    const all = check();
+    setDeveloperPopulatedSystemsForTests([Number(far[3]!.address)]);
+    const without = check();
+    expect(without.checked).toBe(all.checked - 1);
+    expect(without.misses.some((m) => m.n === far[3]!.n)).toBe(false);
+  });
+
+  it("says a Bubble boxel has no prediction because of the Bubble, not for want of a rule", () => {
+    setBoxelSectorSource((s) => (s === "Wregoe" ? [39, 32, 18] : null));
+    const c = checkBoxelArrivalStars("Wregoe AA-A g", [4], new Map(), new Map(), () => null).get(4)!;
+    expect(c.verdict).toBe("none");
+    expect(c.none).toBe("bubble");
+    const h = checkBoxelArrivalStars("Wregoe AA-A h", [4], new Map(), new Map(), () => null).get(4)!;
+    expect(h.none).toBe("bubble");
   });
 });

@@ -258,6 +258,12 @@ export function frameInBubble(frame: BoxelFrame): boolean {
   return cubeTouchesBubble(frame.origin, frame.cubeLy);
 }
 
+/** The boxel `prefix` reaches into the Bubble: nothing of it is predicted, on purpose (a reason to say so). */
+export function prefixInBubble(prefix: string): boolean {
+  const frame = boxelFrameFor(prefix);
+  return !!frame && frameInBubble(frame);
+}
+
 /** The system numbers the star predictions leave out: the catalogue stars (real) and the systems Frontier populated. */
 export function unpredictedNumbersOf(base: bigint): Set<number> {
   const out = catalogueNumbersOf(base);

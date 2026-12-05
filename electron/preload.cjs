@@ -101,6 +101,15 @@ contextBridge.exposeInMainWorld("edexoElectron", {
   /** @param {{ choice: "ask" | "both" | "app" }} opts */
   setCloseAppPref: (opts) => ipcRenderer.invoke("edexo:set-close-app-pref", opts),
   /**
+   * The X of the app window asks in the page (closeAsk.cjs, owner 2026-12-05: an EDEXO window, not the system's):
+   * `{ id, title, message, detail, buttons, defaultId, cancelId, checkboxLabel }`; say it is shown, then answer.
+   */
+  onCloseAsk: (cb) => listen("edexo:close-ask", cb),
+  /** @param {{ id: number }} r */
+  closeAskShown: (r) => ipcRenderer.send("edexo:close-ask-shown", r),
+  /** @param {{ id: number; response: number; checkboxChecked: boolean }} r */
+  answerCloseAsk: (r) => ipcRenderer.send("edexo:close-ask-answer", r),
+  /**
    * Hardware acceleration (electron/gpuSafeMode.cjs): `{ safeNow, why, safeNext, locked, auto, reason }`; a change
    * counts from the next start.
    */
