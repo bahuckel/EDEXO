@@ -170,6 +170,21 @@ describe("expedition service", () => {
     expect(expeditionCandidates("bad", { from: SWOILZ, jumpRangeLy: 50, knownNames: () => new Set() }, deps())).toBeNull();
   });
 
+  it("sizes a boxel by its own known numbers from 5 of them, so a boxel known to its end lists no maybes (plan §4h)", () => {
+    const key = "b:39,31,19:73226";
+    const known = new Set(Array.from({ length: 12 }, (_, n) => `swoilz ki-e b4-${n}`));
+    const out = expeditionCandidates(key, { from: SWOILZ, jumpRangeLy: 50, knownNames: () => known }, deps())!;
+    // 0..11 all logged: the serial estimate is 12, nothing past 11 is offered as a maybe.
+    expect(out.estimate).toBe(12);
+    expect(out.maybeCount).toBe(0);
+    expect(out.candidatesCount).toBe(0);
+    // Four known: too few, the tables' size stands.
+    const few = new Set(["swoilz ki-e b4-0", "swoilz ki-e b4-3", "swoilz ki-e b4-7", "swoilz ki-e b4-11"]);
+    const tables = expeditionCandidates(key, { from: SWOILZ, jumpRangeLy: 50, knownNames: () => few }, deps())!;
+    // (the card rounds its size up, the boxel's row to the nearest)
+    expect(Math.abs(tables.estimate! - tables.boxel.systems)).toBeLessThanOrEqual(1);
+  });
+
   it("leaves the systems flown since 2025 without biology out of the names, and says how many it left out", () => {
     const barren = loadBarrenTable(root)!;
     const b = boxelsWithin(SWOILZ, 200, ["d"], loadSectorNames(root)).boxels.find(

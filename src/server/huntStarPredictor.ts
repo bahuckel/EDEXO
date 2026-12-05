@@ -11,7 +11,8 @@
  *
  * The count: each unlogged number's share of the target (`hStarOdds` by its dice and the boxel's window verdict; a
  * young-path number is no system one time in eight), summed over the numbers up to the boxel's expected size (or its
- * highest known number, when that is higher). Numbers
+ * highest known number, when that is higher; with 5 or more numbers known, the serial estimate from them,
+ * {@link serialBoxelSize}). Numbers
  * known (the file's, a look-up's, the caller's), catalogue numbers and nebulae are left out. Shares are kept per boxel,
  * target and verdict, so a hunt asked again costs a sum.
  */
@@ -65,6 +66,23 @@ export function hFileKnown(root: string, prefix: string): { highest: number; kno
   return { highest: hb.highest, known };
 }
 
+/** Numbers known from which a boxel's own serial estimate replaces the tables' size (as boxel-ev.json's MIN_K). */
+export const SERIAL_FROM_KNOWN = 5;
+
+/**
+ * How many systems a boxel holds from the numbers known in it (plan-1.4.5 §4h, 2026-12-04): the serial estimate
+ * m + m/k - 1 (m = highest known + 1, k = numbers known), never under m; null under {@link SERIAL_FROM_KNOWN} numbers.
+ * Explorers log a boxel's systems by where they are, not by number, so the numbers known are a fair draw: on h boxels
+ * Spansh knows nearly whole, 5 random numbers give N within a factor 1.5 for 95 % (the tables' size 63 %), 10 for
+ * 100 % (docs/perf/1.4.5/serial_size_check.py). A boxel known to its end (Eor Auscs AA-A h: 111 of 0..111) is not
+ * counted on to the region's 256 any more.
+ */
+export function serialBoxelSize(highest: number, knownCount: number): number | null {
+  if (!(highest >= 0) || knownCount < SERIAL_FROM_KNOWN) return null;
+  const m = highest + 1;
+  return Math.max(m, Math.round(m + m / Math.min(knownCount, m) - 1));
+}
+
 /** Per boxel, target and verdict: each number's share, as far as asked so far. */
 const shares = new Map<string, Float32Array>();
 const SHARES_MAX = 50_000;
@@ -114,10 +132,13 @@ export function hPredictedCount(
   if (!frame || frame.code !== "h" || frameInBubble(frame)) return null;
   const verdict: WindowVerdict = opts.knownStars?.size ? windowVerdictOf(frame, opts.knownStars) : (hb?.verdict ?? null);
   // Up to the expected size, or the highest number known when the boxel holds more (Dryoea Flyao AA-A h: highest far
-  // past the table's 256), as the card counts.
-  let top = Math.max(upTo, hb?.highest ?? -1);
-  for (const n of opts.known ?? []) if (n > top) top = n;
-  upTo = top;
+  // past the table's 256), as the card counts; with enough numbers known, the boxel's own serial estimate instead.
+  let highest = hb?.highest ?? -1;
+  for (const n of opts.known ?? []) if (n > highest) highest = n;
+  let knownCount = 0;
+  for (let n = 0; n <= highest; n++) if ((hb && n <= hb.highest && hb.known[n >> 3]! & (1 << (n & 7))) || opts.known?.has(n)) knownCount++;
+  const serial = serialBoxelSize(highest, knownCount);
+  upTo = serial != null ? serial - 1 : Math.max(upTo, highest);
   const key = `${keys.join(",")}|${frame.base}|${verdict}`;
   let arr = shares.get(key);
   if (!arr || arr.length <= upTo) {

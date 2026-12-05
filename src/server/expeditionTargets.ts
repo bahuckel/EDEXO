@@ -255,6 +255,8 @@ export function boxelsAlong(
         seen.add(k);
         out.push({
           ...bx,
+          // A route's boxels are where the route goes, not where the ship is (the sphere's "here", §4g).
+          here: undefined,
           distanceLy: len(sub(bx.center, a)),
           offLy: along.offLy,
           t: along.t,

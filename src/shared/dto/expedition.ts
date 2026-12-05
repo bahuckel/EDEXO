@@ -14,6 +14,8 @@ export interface ExpeditionBoxelDTO {
   center: { x: number; y: number; z: number };
   cubeLy: number;
   distanceLy: number;
+  /** The ship is inside it: listed whatever the radius (plan-1.4.5 §4g). */
+  here?: true;
   region: string | null;
   /** Estimated systems in the boxel. */
   systems: number;

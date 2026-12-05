@@ -61,6 +61,20 @@ describe("expedition: the boxels around a point", () => {
     expect(boxelKeyAt("b", SWOILZ)).toBe(boxelKey(boxels[0]!));
   });
 
+  it("keeps the boxel the ship is in past the radius: an h hunt at 500 ly is never empty (owner 2026-12-05, §4g)", () => {
+    const names = loadSectorNames(root);
+    // Swoilz sits in the h boxel of its sector; its centre is hundreds of ly off.
+    const { boxels } = boxelsWithin(SWOILZ, 100, ["h"], names);
+    expect(boxels).toHaveLength(1);
+    expect(boxels[0]!.here).toBe(true);
+    expect(boxels[0]!.distanceLy).toBeGreaterThan(100);
+    expect(boxels[0]!.name).toBe("Swoilz AA-A h");
+    expect(boxelKeyAt("h", SWOILZ)).toBe(boxelKey(boxels[0]!));
+    // Small boxels: only the one it is in carries the mark.
+    const b = boxelsWithin(SWOILZ, 30, ["b"], names).boxels;
+    expect(b.filter((x) => x.here).map((x) => x.name)).toEqual(["Swoilz KI-E b4"]);
+  });
+
   it("skips a mass code that would enumerate too many boxels", () => {
     expect(boxelCountWithin("a", 500)).toBeGreaterThan(100_000);
     const { skipped, boxels } = boxelsWithin(SWOILZ, 500, ["a", "h"], null);
@@ -102,6 +116,14 @@ describe("expedition: what a boxel is worth", () => {
     // per DSS'd bio body, the region's genus mix: 0.5 x 1 M + 0.5 x 4 M + 0.01 x 20 M = 2.7 M
     expect(s.ev).toBeCloseTo(200 * 0.05 * 2 * 2_700_000 * 5, -2);
     expect(s.topGenera[0]!.genus).toBe("Stratum");
+  });
+
+  it("takes the boxel's own size where its known numbers tell it (plan §4h, every hunt since 2026-12-05)", () => {
+    const own = boxelEV(box(), { table, region: "Inner Orion Spur", genusValue, systems: 12 });
+    expect(own.systems).toBe(12);
+    expect(own.ev).toBeCloseTo(boxelEV(box(), { table, region: "Inner Orion Spur", genusValue }).ev * (12 / 200), -2);
+    // None told: the region's.
+    expect(boxelEV(box(), { table, region: "Inner Orion Spur", genusValue, systems: null }).systems).toBe(200);
   });
 
   it("takes recorded systems off, and falls back to the mass code where the region is thin", () => {

@@ -109,14 +109,27 @@ describe("the hunt scored with a look-up", () => {
     const before = await expeditionField({ from: { x: 0, y: 0, z: 0 }, radiusLy: 0, jumpRangeLy: 70, target: BH, galaxy: true, codes: G, limit: 500 }, deps());
     const top = before.boxels[0]!;
     expect(top.countFrom).toBeUndefined();
-    // Spansh knows 10 of its systems, two with a black hole main star: fewer left, and two found already.
-    const known = [...Array.from({ length: 8 }, () => sys("K")), sys("Black Hole"), sys("Black Hole")];
+    // Spansh knows 4 of its systems, two with a black hole main star: fewer left, and two found already. Under 5
+    // known numbers the boxel keeps the tables' size (5 or more: its own, the next test).
+    const known = [sys("K"), sys("K"), sys("Black Hole"), sys("Black Hole")];
     records.set(systemPrefixOf(top.name!), record(systemPrefixOf(top.name!), known));
     const after = await expeditionField({ from: { x: 0, y: 0, z: 0 }, radiusLy: 0, jumpRangeLy: 71, target: BH, galaxy: true, codes: G, limit: 500 }, deps());
     const again = after.boxels.find((b) => b.key === top.key)!;
-    expect(again.spansh).toEqual({ known: 10, found: 2, fetchedAt: "2026-11-24T00:00:00.000Z" });
+    expect(again.spansh).toEqual({ known: 4, found: 2, fetchedAt: "2026-11-24T00:00:00.000Z" });
     expect(again.matches!).toBeLessThan(top.matches! - 2);
     expect(after.boxels.findIndex((b) => b.key === top.key)).toBeGreaterThan(0);
+  });
+
+  it("counts a boxel known to its end to its own size, not the tables' (owner 2026-12-05: the same estimate for every hunt)", async () => {
+    const records = new Map<string, BoxelLookupRecord>();
+    setGalaxyHuntLookupService(fakeService(records));
+    const before = await expeditionField({ from: { x: 0, y: 0, z: 0 }, radiusLy: 0, jumpRangeLy: 70, target: BH, galaxy: true, codes: G, limit: 500 }, deps());
+    const top = before.boxels[0]!;
+    // Numbers 0..9 all known, none a black hole: the serial estimate says about 10 systems, so little is left.
+    records.set(systemPrefixOf(top.name!), record(systemPrefixOf(top.name!), Array.from({ length: 10 }, () => sys("K"))));
+    const after = await expeditionField({ from: { x: 0, y: 0, z: 0 }, radiusLy: 0, jumpRangeLy: 72, target: BH, galaxy: true, codes: G, limit: 5000 }, deps());
+    const again = after.boxels.find((b) => b.key === top.key);
+    expect(again?.matches ?? 0).toBeLessThan(top.matches! / 4);
   });
 
   it("counts a Wolf-Rayet hunt by the star predictor, without the numbers a look-up knows", async () => {

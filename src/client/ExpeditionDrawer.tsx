@@ -185,7 +185,9 @@ const LOOKUP_POLL_MS = 15_000;
 
 /** Where a boxel is: its distance from the ship, or on a route the detour of going by it. */
 function whereOf(b: ExpeditionBoxelDTO): string {
-  return b.detourLy != null ? `${fmtLy(b.detourLy)} off the route` : fmtLy(b.distanceLy);
+  if (b.detourLy != null) return `${fmtLy(b.detourLy)} off the route`;
+  // The boxel the ship is in, kept past the radius (§4g): its distance is to its centre.
+  return b.here ? `${fmtLy(b.distanceLy)} to its centre, you are in it` : fmtLy(b.distanceLy);
 }
 
 /** The hover card's lines for one boxel. */
@@ -584,24 +586,27 @@ export function ExpeditionDrawer({
               data-testid="g3d-expedition-visit"
             >
               <option value="whole">Whole boxel</option>
-              <option value="likely">Likely names only</option>
+              <option value="likely">Likely names</option>
             </select>
-            {visitMode === "likely" ? (
-              <label className="g3d-row__val">
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  step={1}
-                  value={visitPct}
-                  onChange={(e) => setVisitPct(clampPct(Number(e.target.value)))}
-                  aria-label="Likely names: chance at least, percent"
-                  data-testid="g3d-expedition-visit-pct"
-                  style={{ width: "4em" }}
-                />{" "}
-                % or more
-              </label>
-            ) : null}
+          </MenuRow>
+        ) : null}
+        {lookFor === "stars" && visitMode === "likely" ? (
+          // Its own row (owner 2026-12-05: "% or more" wrapped onto two lines beside the select).
+          <MenuRow label="Chance at least" hint="A name counts when the star predictor gives it this share of the star or more.">
+            <label className="g3d-row__val tw:whitespace-nowrap">
+              <input
+                type="number"
+                min={1}
+                max={100}
+                step={1}
+                value={visitPct}
+                onChange={(e) => setVisitPct(clampPct(Number(e.target.value)))}
+                aria-label="Likely names: chance at least, percent"
+                data-testid="g3d-expedition-visit-pct"
+                style={{ width: "4em" }}
+              />{" "}
+              %
+            </label>
           </MenuRow>
         ) : lookFor !== "systems" ? null : (
           <PickList

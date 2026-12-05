@@ -71,6 +71,11 @@ export interface ExpeditionBoxel {
   center: Xyz;
   cubeLy: number;
   distanceLy: number;
+  /**
+   * The ship is inside it: kept whatever the radius (owner 2026-12-05, plan-1.4.5 §4g: "Detect only in current sector
+   * even if distance is more than 500ly"; an h boxel is a whole 1,280 ly sector, its centre up to ~1,100 ly off).
+   */
+  here?: boolean;
 }
 
 /** A region cell needs this many recently updated known systems before its own rates are used over the mass code's. */
@@ -129,12 +134,17 @@ export function boxelsWithin(
     const per = boxelsPerAxis(code);
     const lo = (v: number, oo: number) => Math.floor((v - radiusLy - oo) / size);
     const hi = (v: number, oo: number) => Math.floor((v + radiusLy - oo) / size);
+    // The boxel the ship is in, kept even where its centre is past the radius (an h boxel at 500 ly: §4g).
+    const hx = Math.floor((center.x - o.x) / size);
+    const hy = Math.floor((center.y - o.y) / size);
+    const hz = Math.floor((center.z - o.z) / size);
     for (let gx = lo(center.x, o.x); gx <= hi(center.x, o.x); gx++)
       for (let gy = lo(center.y, o.y); gy <= hi(center.y, o.y); gy++)
         for (let gz = lo(center.z, o.z); gz <= hi(center.z, o.z); gz++) {
           const c = { x: o.x + (gx + 0.5) * size, y: o.y + (gy + 0.5) * size, z: o.z + (gz + 0.5) * size };
           const d = Math.hypot(c.x - center.x, c.y - center.y, c.z - center.z);
-          if (d > radiusLy) continue;
+          const here = gx === hx && gy === hy && gz === hz;
+          if (d > radiusLy && !here) continue;
           const cell: [number, number, number] = [Math.floor(gx / per), Math.floor(gy / per), Math.floor(gz / per)];
           const bx = gx - cell[0] * per;
           const by = gy - cell[1] * per;
@@ -150,6 +160,7 @@ export function boxelsWithin(
             center: c,
             cubeLy: size,
             distanceLy: d,
+            ...(here ? { here: true } : {}),
           });
         }
   }
@@ -342,12 +353,28 @@ export interface BoxelScore {
 
 export function boxelEV(
   b: ExpeditionBoxel,
-  ctx: { table: EvTable; region: string | null; genusValue: readonly number[]; recorded?: number; visited?: number; barren?: number },
+  ctx: {
+    table: EvTable;
+    region: string | null;
+    genusValue: readonly number[];
+    recorded?: number;
+    visited?: number;
+    barren?: number;
+    /**
+     * The boxel's own size where its known numbers tell it (server/huntStarPredictor.ts serialBoxelSize, 5+ known;
+     * owner 2026-12-05: "Same size estimate for exobiology - yes"), in place of the region's.
+     */
+    systems?: number | null;
+  },
 ): BoxelScore {
   const { cell, regional } = evCellFor(ctx.table, ctx.region, b.code);
   const base = ctx.table.byMass[b.code]!;
   const spb =
-    regional && cell.sysPerBoxel && (cell.boxelsEstimated ?? 0) >= MIN_BOXELS_ESTIMATED ? cell.sysPerBoxel : (base.sysPerBoxel ?? 0);
+    ctx.systems != null && ctx.systems > 0
+      ? ctx.systems
+      : regional && cell.sysPerBoxel && (cell.boxelsEstimated ?? 0) >= MIN_BOXELS_ESTIMATED
+        ? cell.sysPerBoxel
+        : (base.sysPerBoxel ?? 0);
   /*
     How often a system has biology, and how many bodies then, from the mass code over the whole galaxy; the
     region decides only which genera (2.8, his 153 boxels with 3+ systems visited): the regional P(bio) still

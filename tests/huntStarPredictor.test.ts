@@ -6,7 +6,7 @@
  */
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { clearHuntStarPredictor, hPredictedCount, hPredictorCovers } from "../src/server/huntStarPredictor.js";
+import { clearHuntStarPredictor, hPredictedCount, hPredictorCovers, serialBoxelSize } from "../src/server/huntStarPredictor.js";
 import { predictedWolfRayets } from "../src/server/wolfRayetList.js";
 import { visitShareOf } from "../src/server/expeditionService.js";
 
@@ -53,6 +53,28 @@ describe("an h boxel's Wolf-Rayet count", () => {
   it("covers only h boxels", () => {
     expect(hPredictedCount(root, "Dryoea Flyao AA-A g", ["W"], 255)).toBeNull();
     expect(hPredictedCount(root, "Dryoea Flyao AA-A h", ["SG"], 255)).toBeNull();
+  });
+});
+
+describe("a boxel's size from its own known numbers (plan-1.4.5 §4h, 2026-12-04)", () => {
+  it("is the serial estimate from 5 numbers known, never under the highest + 1", () => {
+    expect(serialBoxelSize(111, 111)).toBe(112);
+    expect(serialBoxelSize(8, 9)).toBe(9);
+    expect(serialBoxelSize(872, 667)).toBe(873);
+    expect(serialBoxelSize(99, 5)).toBe(119);
+    expect(serialBoxelSize(177, 3)).toBeNull();
+    expect(serialBoxelSize(-1, 0)).toBeNull();
+  });
+
+  it("stops the count at a boxel known to its end, not at the tables' size (Eor Auscs AA-A h, Eor Aug AA-A h)", () => {
+    clearHuntStarPredictor();
+    // Every number up to the highest is logged: the Wolf-Rayets the tables' 256 would add past it are not there.
+    const auscs = hPredictedCount(root, "Eor Auscs AA-A h", ["W"], 255)!;
+    expect(auscs.count).toBeLessThan(1);
+    expect(auscs.numbers).toBeLessThanOrEqual(2);
+    expect(hPredictedCount(root, "Eor Aug AA-A h", ["W"], 255)!.numbers).toBe(0);
+    // Few numbers known: the tables' size still sets the end.
+    expect(hPredictedCount(root, "Leami AA-A h", ["W"], 255)!.numbers).toBeGreaterThan(200);
   });
 });
 

@@ -18,7 +18,7 @@ import { lookupPrice, type PriceIndex } from "./priceList.js";
 import { regionForCoords, type RegionMapData } from "../shared/regionMap.js";
 import { gateForSpeciesId, type SpatialCatalogue, type SpatialGate, type SpatialPoint } from "../shared/spatialGates.js";
 import { nebulaNumbersIn } from "./nebulaNumbers.js";
-import { hFileKnown, hPredictedCount } from "./huntStarPredictor.js";
+import { hFileKnown, hPredictedCount, SERIAL_FROM_KNOWN, serialBoxelSize } from "./huntStarPredictor.js";
 import type { SpeciesEntry } from "../shared/types.js";
 import { BOXEL_BIO_RATES } from "../shared/boxelBioRates.js";
 import { boxelCubeLy, MASS_CODE_LETTERS, type MassCode } from "../shared/boxelAdvice.js";
@@ -188,6 +188,7 @@ function dtoOf(
     center: { x: r1(b.center.x), y: r1(b.center.y), z: r1(b.center.z) },
     cubeLy: b.cubeLy,
     distanceLy: Math.round(b.distanceLy),
+    ...(b.here ? { here: true as const } : {}),
     region,
     systems: Math.round(s.systems),
     pBio: Math.round(s.pBio * 10000) / 10000,
@@ -402,7 +403,10 @@ export async function expeditionField(
       const rec = recorded.countIn(b);
       const vis = mine.countIn(b);
       const barren = barrenIn(barrenTable, b.code, gridIdOf(b));
-      const s = boxelEV(b, { table, region, genusValue, recorded: rec, visited: vis, barren });
+      // A boxel looked up on Spansh (a whole-galaxy hunt's nearest, the HUD's, the card's): its known numbers size it
+      // where there are 5 or more (plan §4h, every hunt since 2026-12-05).
+      const look = b.name ? huntLookupFor(systemPrefixOf(b.name)) : null;
+      const s = boxelEV(b, { table, region, genusValue, recorded: rec, visited: vis, barren, systems: lookedUpSize(look, b, deps.root) });
       const routed = b as typeof b & { detourLy?: number; offLy?: number; t?: number };
       const dto = dtoOf(b, region, s, rec, jumpRangeLy, vis, routed.detourLy);
       if (routed.detourLy != null) {
@@ -419,7 +423,6 @@ export async function expeditionField(
         */
         // A boxel looked up on Spansh (a whole-galaxy hunt's nearest, the HUD's, the card's): its known systems are
         // flown too, in every mode (owner 2026-12-04: the hunt is for first discoveries).
-        const look = b.name ? huntLookupFor(systemPrefixOf(b.name)) : null;
         const spanshKnown = look ? Object.keys(lookupSystems(look)).length : 0;
         const unflown = Math.max(0, s.systems - Math.max(vis, s.barren + rec, spanshKnown));
         // A bio system carries the boxel's exobiology: its EV over the bio systems expected in it.
@@ -538,6 +541,21 @@ export function expeditionPlan(
 }
 
 /**
+ * A boxel's own size from the numbers a Spansh look-up knows (and, for an h boxel, the Wolf-Rayet table's), by the
+ * serial estimate (huntStarPredictor.ts serialBoxelSize): null under 5 numbers known or with no look-up, and the tables
+ * decide (plan-1.4.5 §4h; owner 2026-12-05 for exobiology and every hunt).
+ */
+function lookedUpSize(look: ReturnType<typeof huntLookupFor>, b: { code: string; name: string | null }, root: string): number | null {
+  const nums = new Set<number>();
+  if (look) for (const n of Object.keys(lookupSystems(look))) if (/^\d+$/.test(n)) nums.add(Number(n));
+  if (b.code === "h" && b.name) for (const n of hFileKnown(root, systemPrefixOf(b.name))?.known ?? []) nums.add(n);
+  if (nums.size < SERIAL_FROM_KNOWN) return null;
+  let highest = -1;
+  for (const n of nums) if (n > highest) highest = n;
+  return serialBoxelSize(highest, nums.size);
+}
+
+/**
  * The star predictor's count of a Stars target in a named h boxel (server/huntStarPredictor.ts), over its expected
  * size; the numbers a Spansh look-up knows are left out and its main stars set the window verdict. Null where the
  * predictor does not cover the boxel or the target.
@@ -618,14 +636,22 @@ export function expeditionCandidates(
     const rest = k.startsWith(prefix.toLowerCase()) ? k.slice(prefix.length) : "";
     if (/^\d+$/.test(rest)) highest = Math.max(highest, Number(rest));
   }
-  const upTo = Math.min(Math.max(highest, Math.ceil(s.systems) - 1), highest + CARD_STARS_REACH);
+  // The boxel's size: its own serial estimate from the numbers known (5 or more, as the hunt counts it, plan §4h),
+  // else the tables'.
+  let knownNumbers = 0;
+  for (const k of known) {
+    const rest = k.startsWith(prefix.toLowerCase()) ? k.slice(prefix.length) : "";
+    if (/^\d+$/.test(rest) && Number(rest) <= highest) knownNumbers++;
+  }
+  const size = serialBoxelSize(highest, knownNumbers) ?? s.systems;
+  const upTo = Math.min(Math.max(highest, Math.ceil(size) - 1), highest + CARD_STARS_REACH);
   const stars = b.name && q.starsOf && upTo >= 0 ? q.starsOf(prefix, upTo) : null;
   const keys = q.target?.startsWith("star:") ? starTargetKeys(q.target.slice(5)) : [];
   const shareOf = (n: number): number => {
     const p = stars?.get(n);
     return p ? Math.min(1, keys.reduce((a, k) => a + predictedShareOf(p, k), 0)) : 0;
   };
-  const parts = candidateParts(b, s.systems, known, nebulae, keys.length && stars ? shareOf : undefined);
+  const parts = candidateParts(b, size, known, nebulae, keys.length && stars ? shareOf : undefined);
   /*
     How many of the target the star predictor itself expects among the names (owner 2026-12-04: a Wolf-Rayet hunt's card
     was "a wall of TTS"): the hunt's count is the average of boxels like it (region tables), this is the sum of each
@@ -661,7 +687,7 @@ export function expeditionCandidates(
     maybe: parts.maybe,
     maybeCount: parts.maybeCount,
     highestKnown: parts.highestKnown,
-    estimate: Math.ceil(s.systems),
+    estimate: Math.ceil(size),
     knownSystems: known.size,
   };
 }
