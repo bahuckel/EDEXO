@@ -109,8 +109,13 @@ export function createScanRouteScene(
     const x1 = Math.ceil((t.x + half) / step);
     const y0 = Math.floor((t.y - half) / step);
     const y1 = Math.ceil((t.y + half) / step);
-    for (let i = x0; i <= x1; i++) (i % 10 === 0 ? major : minor).push(i * step, y0 * step, -0.001, i * step, y1 * step, -0.001);
-    for (let j = y0; j <= y1; j++) (j % 10 === 0 ? major : minor).push(x0 * step, j * step, -0.001, x1 * step, j * step, -0.001);
+    // Lines round a local origin (the group is moved there): far out (4.8 M ls) absolute coordinates lose their small
+    // steps in the GPU's 32-bit floats, and the lines came out broken.
+    const ox = x0 * step;
+    const oy = y0 * step;
+    grid.position.set(ox, oy, 0);
+    for (let i = x0; i <= x1; i++) (i % 10 === 0 ? major : minor).push(i * step - ox, 0, -0.001, i * step - ox, y1 * step - oy, -0.001);
+    for (let j = y0; j <= y1; j++) (j % 10 === 0 ? major : minor).push(0, j * step - oy, -0.001, x1 * step - ox, j * step - oy, -0.001);
     const lines = (pts: number[], colour: number, opacity: number) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
@@ -392,11 +397,15 @@ export function createScanRouteScene(
       const c = centreOf(b);
       const r = c ? Math.hypot(at.x - c.x, at.y - c.y) : 0;
       if (c && r > 0) {
+        // Drawn round zero and moved to its centre: around a body 4.8 M ls out (Alpha Centauri's Proxima) a 5 ls orbit in
+        // absolute coordinates snapped to the GPU's 32-bit float steps and came out jagged (owner 2026-12-05).
         const pts = Array.from({ length: 129 }, (_, k) => {
           const a = (k / 128) * Math.PI * 2;
-          return new THREE.Vector3(c.x + r * Math.cos(a), c.y + r * Math.sin(a), 0);
+          return new THREE.Vector3(r * Math.cos(a), r * Math.sin(a), 0);
         });
-        group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ringMat));
+        const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ringMat);
+        ring.position.set(c.x, c.y, 0);
+        group.add(ring);
       }
       const size = bodySize(b);
       const mesh = new THREE.Mesh(
@@ -435,8 +444,12 @@ export function createScanRouteScene(
     const start = d.bodies.find((b) => b.id === d.startId);
     const stops = d.route.order.map((id) => d.bodies.find((b) => b.id === id)).filter((b): b is ScanRouteBodyDTO => !!b);
     if (start && stops.length) {
-      const pts = [start, ...stops].map((b) => placeOf(b).setZ(mode === "true" ? 0 : 0.05));
-      group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xff9e33 })));
+      // From the start, the line moved there (32-bit floats far out, as the orbits).
+      const o = placeOf(start);
+      const pts = [start, ...stops].map((b) => placeOf(b).sub(o).setZ(mode === "true" ? 0 : 0.05));
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xff9e33 }));
+      line.position.set(o.x, o.y, 0);
+      group.add(line);
     }
     // Bodies the honk counted and nobody has scanned: on a ring outside the system, filling in as they are found.
     const missing = d.bodyCount.missing;
@@ -500,7 +513,8 @@ export function createScanRouteScene(
     if (!at) return;
     shipAt = at.clone();
     if (target) {
-      const ends = [at.clone().setZ(0.06), placeOf(target).setZ(0.06)];
+      // From the ship, the line moved there (32-bit floats far out, as the orbits and the route).
+      const ends = [new THREE.Vector3(0, 0, 0.06), placeOf(target).sub(at).setZ(0.06)];
       // The route's next stop: a plain line on along the route. Another body targeted (out of order): the route stays
       // as it is and a dotted blue line runs to the body the commander chose.
       const offRoute = ship.nextInLine != null && target.id !== ship.nextInLine;
@@ -512,6 +526,7 @@ export function createScanRouteScene(
           : new THREE.LineBasicMaterial({ color: 0x7fe3ff, transparent: true, opacity: 0.7 }),
       );
       if (offRoute) line.computeLineDistances();
+      line.position.set(at.x, at.y, 0);
       shipGroup.add(line);
     }
     const el = document.createElement("div");

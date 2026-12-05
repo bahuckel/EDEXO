@@ -44,9 +44,10 @@ export function bodySize(b: ScanRouteBodyDTO): number {
 export const PX_PER_SIZE = 7;
 /** A name shows in the true view once its orbit is this many pixels across (route stops always). */
 export const LABEL_MIN_PX = 28;
-/** The grid's squares: 1 ls to 100,000 ls. */
+/** The grid's squares: 1 ls to 10 M ls. */
 export const GRID_MIN = 1;
-export const GRID_MAX = 100_000;
+// Up to 10 M ls a square: Alpha Centauri's Proxima is 4.8 M ls out, and at 100,000 the grid was a patch (owner 2026-12-05).
+export const GRID_MAX = 10_000_000;
 
 export const TARGET_COLOUR = { dss: "#40d9cc", bio: "#5ce675", both: "#ffd166", codex: "#c792ff" } as const;
 
