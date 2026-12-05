@@ -15,7 +15,7 @@ export function ownScansCoverSystem(store: GameStateStore, systemAddress: number
     if (!r.isSynthetic && !r.edsmHydrated && !r.isBarycentreJournal) ids.add(r.bodyId);
   }
   const total = Math.max(
-    store.fssDiscoveryScanBySystem.get(systemAddress)?.bodyCount ?? 0,
+    store.systemBodyCount(systemAddress) ?? 0,
     store.fssAllBodiesFoundCountBySystem.get(systemAddress) ?? 0,
   );
   return total > 0 && ids.size >= total;

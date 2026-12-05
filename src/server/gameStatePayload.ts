@@ -91,6 +91,7 @@ export function serializeJournalMergePayload(store: GameStateStore): JournalMerg
     shipFlight: store.shipFlight,
     shipEventMs: store.shipEventMs,
     fssDiscoveryScanBySystem: [...store.fssDiscoveryScanBySystem.entries()],
+    honkBodyCountBySystem: [...store.honkBodyCountBySystem.entries()],
     fssAllBodiesFoundCountBySystem: [...store.fssAllBodiesFoundCountBySystem.entries()],
     soldExplorationBySystem: [...store.soldExplorationBySystem.entries()],
     soldOrganicBySystem: [...store.soldOrganicBySystem.entries()],
@@ -210,6 +211,13 @@ export function hydrateJournalMergePayload(store: GameStateStore, data: JournalM
   for (const [addr, row] of data.fssDiscoveryScanBySystem) {
     store.fssDiscoveryScanBySystem.set(addr, { ...row });
   }
+  store.honkBodyCountBySystem.clear();
+  for (const [addr, n] of data.honkBodyCountBySystem ?? []) {
+    if (typeof addr === "number" && typeof n === "number" && n > 0) store.honkBodyCountBySystem.set(addr, n);
+  }
+  // An unsold system's honk is the same count (a cache from before format 49 had only these).
+  for (const [addr, row] of store.fssDiscoveryScanBySystem)
+    if (!store.honkBodyCountBySystem.has(addr) && row.bodyCount > 0) store.honkBodyCountBySystem.set(addr, row.bodyCount);
   store.fssAllBodiesFoundCountBySystem.clear();
   for (const [addr, cnt] of data.fssAllBodiesFoundCountBySystem ?? []) {
     if (typeof addr === "number" && typeof cnt === "number" && cnt > 0) {

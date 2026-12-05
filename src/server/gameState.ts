@@ -268,6 +268,14 @@ export class GameStateStore extends GameStateSessionFields {
     return scanIndexFns.soldScansInSystem(this, systemAddress);
   }
 
+  /**
+   * The system's body count by its discovery scan (stars, planets, moons), sold or not; null when he never honked it.
+   * The unsold honk first (the live one), else the count kept after a sale (`honkBodyCountBySystem`).
+   */
+  systemBodyCount(systemAddress: number): number | null {
+    return this.fssDiscoveryScanBySystem.get(systemAddress)?.bodyCount ?? this.honkBodyCountBySystem.get(systemAddress) ?? null;
+  }
+
   /** True if merged journal has at least one `Scan` row (any body) for this system. */
   hasJournalExplorationScansForSystem(systemAddress: number): boolean {
     return this.liveScansInSystem(systemAddress).length > 0;

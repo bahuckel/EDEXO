@@ -172,6 +172,7 @@ export function onFSSDiscoveryScan(store: GameStateStore, line: JournalLine): vo
     bodyCount,
     progress,
   });
+  store.honkBodyCountBySystem.set(addr, bodyCount);
   if (sysTrim) store.rememberVisitedSystem(sysTrim, addr);
   return;
 }

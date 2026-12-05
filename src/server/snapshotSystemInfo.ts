@@ -78,6 +78,7 @@ function journalSystemsSignature(store: GameStateStore): string {
     store.explorationScans.size,
     store.edsmExplorationByKey.size,
     store.fssDiscoveryScanBySystem.size,
+    store.honkBodyCountBySystem.size,
     store.fssAllBodiesFoundCountBySystem.size,
     store.fssAllBodiesCompleteSystems.size,
   ].join(":");
@@ -206,7 +207,8 @@ export function buildDScanBodiesSnapshot(
   const fromJournal = countMergedExplorationBodiesTowardDScanFound(store, focusAddr);
 
   /** FSS honk lines are absent for many pre-FSS / old journals — derive totals from Scan merge + map + EDSM. */
-  let total = Math.max(disc?.bodyCount ?? 0, fromAllFound ?? 0);
+  // The count kept after a sale too (systemBodyCount): a sold system he is back in still knows its total.
+  let total = Math.max(store.systemBodyCount(focusAddr) ?? 0, fromAllFound ?? 0);
   if (total <= 0) {
     total = Math.max(fromJournal, fromMapInt);
   } else {
@@ -420,8 +422,7 @@ export function systemBodyTally(store: GameStateStore, systemAddress: number): {
     if (rec.edsmHydrated || rec.isSynthetic || !explorationRecordCountsTowardDScanFound(rec)) continue;
     ids.add(rec.bodyId);
   }
-  const disc = store.fssDiscoveryScanBySystem.get(systemAddress);
-  const known = Math.max(disc?.bodyCount ?? 0, store.fssAllBodiesFoundCountBySystem.get(systemAddress) ?? 0);
+  const known = Math.max(store.systemBodyCount(systemAddress) ?? 0, store.fssAllBodiesFoundCountBySystem.get(systemAddress) ?? 0);
   const total = known > 0 ? Math.max(known, ids.size) : null;
   return { scanned: ids.size, total };
 }

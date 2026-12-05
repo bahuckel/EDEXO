@@ -63,7 +63,7 @@ export interface BodyTrackReport {
   ms: number;
   /** Of `ms`, reading the boxels' metallicity. */
   metalMs?: number;
-  /** Before `ms`, in slices with the app free between them: the journals' discovery scans and the boxels' readings. */
+  /** Before `ms`, in slices with the app free between them: reading his boxels' own metallicity. */
   journalMs?: number;
 }
 

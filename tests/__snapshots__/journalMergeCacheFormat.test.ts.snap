@@ -2,7 +2,7 @@
 
 exports[`the format constant > covers every key the store serializes 1`] = `
 {
-  "format": 48,
+  "format": 49,
   "keys": [
     "aboard",
     "achievementDone",
@@ -37,6 +37,7 @@ exports[`the format constant > covers every key the store serializes 1`] = `
     "fssBodySignalsBodyKeys",
     "fssDiscoveryScanBySystem",
     "greenCodexBodies",
+    "honkBodyCountBySystem",
     "jumpRange",
     "jumponium",
     "k10Systems",

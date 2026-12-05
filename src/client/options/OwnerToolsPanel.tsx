@@ -89,7 +89,7 @@ function BodyTracker() {
           <GroupTable head="Mass code" groups={r.byCode} />
           <GroupTable head="Metallicity" groups={r.byLevel} />
           <p className="dim">
-            Off by (as shown): {r.missBands.map((b) => `${b.label} ${b.n.toLocaleString("en-US")}`).join(" · ")} · worked out in {r.ms} ms{r.journalMs != null ? ` (+ ${r.journalMs} ms reading the journals and your boxels, the app free in between)` : ""}
+            Off by (as shown): {r.missBands.map((b) => `${b.label} ${b.n.toLocaleString("en-US")}`).join(" · ")} · worked out in {r.ms} ms{r.journalMs != null ? ` (+ ${r.journalMs} ms reading your boxels, the app free in between)` : ""}
           </p>
           <table className="owner-table">
             <thead>

@@ -77,6 +77,7 @@ export function resetAll(s: GameStateStore): void {
   s.soldExplorationBySystem.clear();
   s.soldOrganicBySystem.clear();
   s.fssDiscoveryScanBySystem.clear();
+  s.honkBodyCountBySystem.clear();
   s.orbitParentRevision += 1;
   s.footJournalContextBuffer.length = 0;
   s.pendingUiAutoSelectBodyKey = null;

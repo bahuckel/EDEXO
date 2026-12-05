@@ -145,19 +145,13 @@ function recordsOf(store: GameStateStore, addr: number): ExplorationScanRecord[]
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
-/**
- * Every row of the body count tracker (all his systems with a discovery scan). `honks`: the journals' own (ownerHonks.ts),
- * for systems whose data he sold (the store forgets their honk then).
- */
-export function bodyTrackRows(store: GameStateStore, root: string, honks?: ReadonlyMap<number, number>): BodyTrackRow[] {
+/** Every row of the body count tracker (all his systems with a discovery scan, sold or not: systemBodyCount). */
+export function bodyTrackRows(store: GameStateStore, root: string): BodyTrackRow[] {
   const rows: BodyTrackRow[] = [];
   for (const g of boxelGroups(store)) {
     const metal = groupMetal(store, root, g);
     const level = levelOf(g.code, metal);
-    const seen = g.mates.map(([addr, name]) => {
-      const s = bodiesSeen(store, addr);
-      return { addr, name, s: { ...s, honk: s.honk ?? honks?.get(addr) ?? null }, odds: planetOddsOf(g.code, BigInt(addr)) };
-    });
+    const seen = g.mates.map(([addr, name]) => ({ addr, name, s: bodiesSeen(store, addr), odds: planetOddsOf(g.code, BigInt(addr)) }));
     // The boxel's systems he scanned whole: what sharpens the others (never a system itself).
     const known: (KnownBodies & { addr: number })[] = [];
     for (const x of seen) {
@@ -216,15 +210,10 @@ const groupBy = <T>(xs: readonly T[], key: (x: T) => string): Map<string, T[]> =
 const LEVEL_ORDER = ["poor", "low", "average", "high", "rich", "unbanded", "no data"];
 const levelRank = (k: string) => (LEVEL_ORDER.includes(k) ? LEVEL_ORDER.indexOf(k) : 99);
 
-export function bodyTrackReport(
-  store: GameStateStore,
-  root: string,
-  honks?: ReadonlyMap<number, number>,
-  clock: () => number = () => performance.now(),
-): BodyTrackReport {
+export function bodyTrackReport(store: GameStateStore, root: string, clock: () => number = () => performance.now()): BodyTrackReport {
   const t0 = clock();
   metalMs = 0;
-  const rows = bodyTrackRows(store, root, honks);
+  const rows = bodyTrackRows(store, root);
   const byCode = [...groupBy(rows, (r) => r.code)].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => bodyTrackGroup(k, v));
   const byLevel = [...groupBy(rows, (r) => r.metal?.level ?? "no data")]
     .sort(([a], [b]) => levelRank(a) - levelRank(b))
@@ -393,13 +382,13 @@ export function materialsCsv(bodies: readonly MaterialsBody[]): string {
 }
 
 /** Both CSVs into `owner-reports/` beside his settings; the paths written. */
-export function writeOwnerCsvs(store: GameStateStore, root: string, honks?: ReadonlyMap<number, number>, now = new Date()): { bodies: string; materials: string } {
+export function writeOwnerCsvs(store: GameStateStore, root: string, now = new Date()): { bodies: string; materials: string } {
   const dir = path.join(path.dirname(resolveUserSettingsJsonPath()), "owner-reports");
   mkdirSync(dir, { recursive: true });
   const stamp = now.toISOString().slice(0, 16).replace(/[-:T]/g, "");
   const bodies = path.join(dir, `body-counts-${stamp}.csv`);
   const materials = path.join(dir, `materials-${stamp}.csv`);
-  writeFileAtomic(bodies, bodyTrackCsv(bodyTrackRows(store, root, honks)), "utf8");
+  writeFileAtomic(bodies, bodyTrackCsv(bodyTrackRows(store, root)), "utf8");
   writeFileAtomic(materials, materialsCsv(materialsBodies(store, root)), "utf8");
   return { bodies, materials };
 }

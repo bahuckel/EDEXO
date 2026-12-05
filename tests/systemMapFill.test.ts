@@ -16,6 +16,7 @@ function store(own: ReturnType<typeof rec>[], spansh: ReturnType<typeof rec>[], 
     edsmExplorationByKey: new Map(edsm.map((r) => [`7:${r.bodyId}`, r])),
     remoteSystems: new Map(spansh.length ? [[7, { records: spansh }]] : []),
     fssDiscoveryScanBySystem: new Map(honk != null ? [[7, { bodyCount: honk }]] : []),
+    systemBodyCount: (a: number) => (a === 7 && honk != null ? honk : null),
     fssAllBodiesFoundCountBySystem: new Map(),
   } as never;
 }

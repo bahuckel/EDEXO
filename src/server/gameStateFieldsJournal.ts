@@ -295,6 +295,13 @@ export class GameStateJournalFields {
     number,
     { systemName: string; bodyCount: number; progress: number }
   >();
+  /**
+   * Every system's body count by its last discovery scan, kept after the data is sold (owner 2026-12-05: "fix the honk
+   * gap after a sale"). A sale clears `fssDiscoveryScanBySystem` (the value and the FSS progress start again), which
+   * left the body checks, the metallicity panel's own systems and the Scan route's totals without the count of every
+   * system he had sold. Read through `systemBodyCount`. Cleared by a full reset only.
+   */
+  readonly honkBodyCountBySystem = new Map<number, number>();
 
   /**
    * Whether each system's **main star** had been discovered before this commander scanned it.

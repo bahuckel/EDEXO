@@ -142,8 +142,10 @@ export type SoldTally = { credits: number; items: number; sales: number; lastAt:
       the next Loadout measures from (fsdWearRepair, owner 2026-12-04): cached wear missed both.
   48: a journal from a game in another language is read with the game's English plant and codex words (journalEnglish.ts,
       plan-1.4.5.md §4c): cached French, German, … runs never completed, priced or matched their species.
+  49: `honkBodyCountBySystem` — each system's honk body count, kept after a sale (owner 2026-12-05: "fix the honk gap
+      after a sale"); a cache from before had dropped the count of every sold system, which a full re-read restores.
 */
-export const JOURNAL_MERGE_CACHE_FORMAT = 48;
+export const JOURNAL_MERGE_CACHE_FORMAT = 49;
 
 /** Serializable journal-derived slice of {@link GameStateStore} (not user prefs). */
 export type JournalMergeCachePayload = {
@@ -241,6 +243,8 @@ export type JournalMergeCachePayload = {
   fssDiscoveryScanBySystem: [number, { systemName: string; bodyCount: number; progress: number }][];
   /** Optional — `FSSAllBodiesFound.Count` per system. */
   fssAllBodiesFoundCountBySystem?: [number, number][];
+  /** Format 49: every system's last honk body count, kept after a sale. */
+  honkBodyCountBySystem?: [number, number][];
   /** What selling actually paid, per system. See the maps of the same names. */
   soldExplorationBySystem?: [number, SoldTally][];
   soldOrganicBySystem?: [number, SoldTally][];

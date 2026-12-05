@@ -8,7 +8,6 @@ import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { ownerToolsOn } from "../ownerTools.js";
 import { bodyTrackReport, materialsReport, warmOwnerReadings, writeOwnerCsvs } from "../ownerTrackers.js";
 import { errorText } from "../errorText.js";
-import { journalHonks } from "../ownerHonks.js";
 
 export function registerOwnerRoutes(app: express.Express, opts: HttpServerOptions, ctx: RouteContext): void {
   const gate: express.RequestHandler = (_req, res, next) => {
@@ -20,19 +19,13 @@ export function registerOwnerRoutes(app: express.Express, opts: HttpServerOption
   };
   const store = () => opts.getJournalStore?.() ?? null;
   app.get("/api/owner/status", gate, (_req, res) => res.json({ ok: true, on: true, store: store() != null }));
-  // The journals' own discovery scans: the store forgets a honk once the system's data is sold (ownerHonks.ts).
-  const honks = async () => {
-    const dir = opts.getJournalDir?.();
-    return dir ? journalHonks(dir) : undefined;
-  };
   app.get("/api/owner/bodies", gate, localOnly, async (_req, res) => {
     const s = store();
     if (!s) return void res.json({ ok: false, error: "The journals are not read yet" });
     const t0 = performance.now();
-    const h = await honks();
     await warmOwnerReadings(s);
     const journalMs = Math.round(performance.now() - t0);
-    res.json({ ...bodyTrackReport(s, ctx.root, h), journalMs });
+    res.json({ ...bodyTrackReport(s, ctx.root), journalMs });
   });
   app.get("/api/owner/materials", gate, localOnly, async (_req, res) => {
     const s = store();
@@ -44,9 +37,8 @@ export function registerOwnerRoutes(app: express.Express, opts: HttpServerOption
     const s = store();
     if (!s) return void res.json({ ok: false, error: "The journals are not read yet" });
     try {
-      const h = await honks();
       await warmOwnerReadings(s);
-      res.json({ ok: true, ...writeOwnerCsvs(s, ctx.root, h) });
+      res.json({ ok: true, ...writeOwnerCsvs(s, ctx.root) });
     } catch (e) {
       res.json({ ok: false, error: errorText(e) });
     }

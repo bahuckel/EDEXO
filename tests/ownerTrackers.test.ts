@@ -9,7 +9,6 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { resetOwnerToolsGate, OWNER_TOOLS_FLAG, ownerToolsOn } from "../src/server/ownerTools.js";
 import { bodyTrackCsv, bodyTrackReport, bodyTrackRows, materialsBodies, materialsCsv, materialsReport, resetOwnerTrackers, warmOwnerReadings } from "../src/server/ownerTrackers.js";
-import { honksInJournal, journalHonks } from "../src/server/ownerHonks.js";
 import { bodyTrackGroup, missBands, predictionError, toCsv, type BodyTrackRow } from "../src/shared/ownerTrackers.js";
 import { fileMetalOf, loadMetalTable } from "../src/server/boxelMetal.js";
 import { metalRowOf } from "../src/shared/metallicity.js";
@@ -111,6 +110,8 @@ describe("the trackers on his systems", () => {
     systemVisitedAt: new Map([[base, "2026-12-05T10:00:00Z"]]),
     systemStarClass: new Map([[base, "K"]]),
     fssDiscoveryScanBySystem: new Map([[base, { bodyCount: 12 }]]),
+    honkBodyCountBySystem: new Map([[base, 12]]),
+    systemBodyCount: (a: number) => (a === base ? 12 : null),
     liveScansInSystem: () => recs,
     soldScansInSystem: () => [],
     bodiesOfSystem: () => [],
@@ -134,7 +135,7 @@ describe("the trackers on his systems", () => {
 
   it("a system with no discovery scan is left out", () => {
     resetOwnerTrackers();
-    const none = { ...(store as object), fssDiscoveryScanBySystem: new Map() } as never;
+    const none = { ...(store as object), fssDiscoveryScanBySystem: new Map(), honkBodyCountBySystem: new Map(), systemBodyCount: () => null } as never;
     expect(bodyTrackRows(none, root)).toEqual([]);
   });
 
@@ -144,9 +145,9 @@ describe("the trackers on his systems", () => {
     expect(bodyTrackReport(store, root).metalMs).toBeLessThan(50);
   });
 
-  it("a sold system's honk comes from the journals (the store forgets it on a sale)", () => {
-    const sold = { ...(store as object), fssDiscoveryScanBySystem: new Map() } as never;
-    const rows = bodyTrackRows(sold, root, new Map([[base, 12]]));
+  it("a sold system keeps its honk (systemBodyCount reads the kept count)", () => {
+    const sold = { ...(store as object), systemBodyCount: () => 12 } as never;
+    const rows = bodyTrackRows(sold, root);
     expect(rows.map((r) => [r.real, r.whole])).toEqual([[12, true]]);
   });
 
@@ -162,22 +163,5 @@ describe("the trackers on his systems", () => {
     const cell = rep.levels[0]!.cells.find((c) => c.cls === "Icy body")!;
     expect(cell).toMatchObject({ n: 10, ice: 0.7, materials: [{ name: "iron", pct: 20, n: 2 }, { name: "nickel", pct: 15, n: 2 }] });
     expect(materialsCsv(bodies)).toContain("iron:20 nickel:15");
-  });
-});
-
-describe("the journals' discovery scans", () => {
-  it("reads every FSSDiscoveryScan line, the last one per system winning", async () => {
-    const text = [
-      '{ "timestamp":"2026-12-05T10:00:00Z", "event":"FSDJump", "SystemAddress":1 }',
-      '{ "timestamp":"2026-12-05T10:01:00Z", "event":"FSSDiscoveryScan", "Progress":0.5, "BodyCount":7, "NonBodyCount":2, "SystemName":"A", "SystemAddress":1 }',
-      '{ "timestamp":"2026-12-05T10:02:00Z", "event":"FSSDiscoveryScan", "Progress":1, "BodyCount":0, "NonBodyCount":0, "SystemName":"B", "SystemAddress":2 }',
-      '{ "timestamp":"2026-12-05T10:03:00Z", "event":"FSSDiscoveryScan", "Prog',
-    ].join("\r\n");
-    expect(honksInJournal(text)).toEqual([[1, 7]]);
-    const dir = mkdtempSync(path.join(os.tmpdir(), "edexo-honks-"));
-    writeFileSync(path.join(dir, "Journal.2026-12-04T100000.01.log"), text);
-    writeFileSync(path.join(dir, "Journal.2026-12-05T100000.01.log"), '{ "event":"FSSDiscoveryScan", "BodyCount":9, "SystemAddress":1 }\n');
-    writeFileSync(path.join(dir, "Status.json"), '{ "event":"FSSDiscoveryScan", "BodyCount":99, "SystemAddress":1 }');
-    expect([...(await journalHonks(dir))]).toEqual([[1, 9]]);
   });
 });

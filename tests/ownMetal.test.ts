@@ -62,6 +62,8 @@ describe("his systems by band", () => {
       visitedSystems: new Map([[base, "Test AB-C d1-0"]]),
       systemVisitedAt: new Map([[base, visitedAt]]),
       fssDiscoveryScanBySystem: new Map([[base, { bodyCount: 12 }]]),
+      honkBodyCountBySystem: new Map([[base, 12]]),
+      systemBodyCount: (a: number) => (a === base ? 12 : null),
       liveScansInSystem: () => recs,
       soldScansInSystem: () => [],
       bodiesOfSystem: () => [],

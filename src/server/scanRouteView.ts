@@ -269,7 +269,7 @@ export function journalSystemValues(store: GameStateStore, addr: number, name: s
   }
   const worth = (x: RouteSystemBodyDTO) => (x.tag ? (x.dssCr ?? 0) : 0) + (x.bioCr ?? 0);
   bodies.sort((a, b) => worth(b) - worth(a));
-  const total = store.fssDiscoveryScanBySystem.get(addr)?.bodyCount ?? null;
+  const total = store.systemBodyCount(addr);
   return {
     addr: String(addr),
     name: name || records.find((r) => r.starSystem)?.starSystem || `System ${addr}`,
@@ -338,7 +338,7 @@ export function journalScanRoute(
     bio,
     mapped: (k) => store.dssMappedBodyKeys.has(k),
     firstDiscovered: (r) => !r.edsmHydrated && commanderFirstDiscoveredBody(addr, r.wasDiscovered),
-    totalBodies: store.fssDiscoveryScanBySystem.get(addr)?.bodyCount ?? spansh?.bodyCount ?? null,
+    totalBodies: store.systemBodyCount(addr) ?? spansh?.bodyCount ?? null,
     ...opts,
     others,
     currentCr: explorationDataValueBreakdown(store, addr).totalCredits,

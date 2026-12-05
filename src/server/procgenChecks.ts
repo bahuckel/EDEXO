@@ -70,7 +70,7 @@ export function bodiesSeen(store: GameStateStore, addr: number): ProcgenBodiesSe
     ...store.soldScansInSystem(addr).filter((r) => !liveIds.has(r.bodyId)),
   ].filter((r) => !r.isSynthetic && !r.isBarycentreJournal);
   const out: ProcgenBodiesSeen = {
-    honk: store.fssDiscoveryScanBySystem.get(addr)?.bodyCount ?? null,
+    honk: store.systemBodyCount(addr),
     scanned: 0,
     stars: {},
     planets: {},
