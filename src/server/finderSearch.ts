@@ -17,6 +17,8 @@ import {
   type FinderResult,
 } from "../shared/finder.js";
 import type { FinderBlock, FinderIndex } from "./finderIndex.js";
+import { loadMainGiants, mainGiantOf } from "./mainGiants.js";
+import { getProjectRoot } from "./paths.js";
 
 export interface FinderRef {
   name: string;
@@ -302,6 +304,7 @@ function hitOf(index: FinderIndex, b: FinderBlock, j: number, d: number, ref: Fi
     distLy: Math.round(d * 100) / 100,
     reference: ref.name,
     mainStar: m === 255 ? null : (cls[m] ?? null),
+    mainGiant: mainGiantOf(loadMainGiants(getProjectRoot()), b.id64[j]),
     starsPresent: cls.filter((_, i) => mask & (1 << i)),
     counts,
     listed: b.listed[j]!,

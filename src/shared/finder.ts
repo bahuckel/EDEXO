@@ -137,6 +137,8 @@ export interface FinderHit {
   distLy: number;
   reference: string;
   mainStar: string | null;
+  /** The main star's StarType when it is a giant or supergiant (server/mainGiants.ts: "M_RedGiant" …). */
+  mainGiant?: string | null;
   starsPresent: string[];
   counts: Record<FinderCountKey, number>;
   /** Bodies Spansh lists (stars + planets) and the system's own body count when known. */

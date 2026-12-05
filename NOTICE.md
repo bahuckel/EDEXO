@@ -33,7 +33,9 @@ index from the `galaxy-index` release). Since 1.2.16 the galaxy map's stations (
 (`neutrons.bin`, from Spansh's galaxy dump, each with its nearest scoopable star) and the Laboratory bodies
 (`laboratory.bin`: the top 1 % of landable bodies for each of the thirteen FSD injection and AFM refill
 elements, from the materials in Spansh's galaxy dump) are built from Spansh's dumps too and downloaded from the
-same release.
+same release. Since 1.4.5 `data/boxel/main-giants.bin` lists the systems whose main star is a giant or supergiant
+(262,943, from Spansh's galaxy dump), so the galaxy cards can name the giant the star-class index files under its
+letter.
 
 ### EDSM — [edsm.net](https://edsm.net)
 

@@ -4,6 +4,7 @@
  */
 import { FINDER_FILTERS, type FinderHit } from "@shared/finder";
 import { mainStarLabel, STAR_CLASSES } from "@shared/galaxyTraits";
+import { starTypeLabel } from "@shared/starTypeNames";
 import { fmtLyAway } from "@shared/format";
 import { CopySystemButton } from "../CopySystemButton";
 
@@ -39,7 +40,7 @@ export function FinderHitCard({ h, ship }: { h: FinderHit; ship: { x: number; y:
       ) : null}
       {h.mainStar || h.starsPresent.length ? (
         <p className="dim">
-          {h.mainStar ? `Main star ${mainStarLabel(h.mainStar, h.starsPresent.includes("SG"))}` : ""}
+          {h.mainGiant ? `Main star ${starTypeLabel(h.mainGiant)}` : h.mainStar ? `Main star ${mainStarLabel(h.mainStar, h.starsPresent.includes("SG"))}` : ""}
           {otherStars.length ? `${h.mainStar ? "; also " : ""}${otherStars.map(starLabel).join(", ")}` : ""}
         </p>
       ) : null}

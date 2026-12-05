@@ -18,9 +18,22 @@ import { galaxyFind, galaxySector } from "../galaxyFind.js";
 import { doneAddresses, MAX_PLAN_STOPS, nextTarget, ordinalsOf } from "../galaxyNext.js";
 import type { GalaxyFindDTO, GalaxySystemDTO } from "../../shared/dto/galaxy.js";
 import { loadSystemTraits } from "../galaxyTraits.js";
+import { loadMainGiants, mainGiantOf } from "../mainGiants.js";
+import { mainStarRecord } from "../../shared/mainStar.js";
+import { isGiantStarType } from "../../shared/starTypeNames.js";
 import { STAR_CLASSES } from "../../shared/galaxyTraits.js";
 import { loadStationsIndex, stationsStatus } from "../stationsFile.js";
 import { noIndex, sendBinary } from "./galaxyHttp.js";
+
+
+/** His own scan of a system's main star, when it is a giant (a system Spansh does not have, Dryi Aoc AI-H d11-235). */
+function ownGiant(opts: HttpServerOptions, id64: bigint): string | null {
+  const store = opts.getJournalStore?.();
+  if (!store) return null;
+  const addr = Number(id64);
+  const t = mainStarRecord([...store.liveScansInSystem(addr), ...store.soldScansInSystem(addr)])?.starType;
+  return t && isGiantStarType(t) ? t : null;
+}
 
 export function registerGalaxyMapRoutes(app: express.Express, opts: HttpServerOptions): void {
   /** The non-empty 1,280 ly cells and their system counts (layout in galaxyTiles.ts). */
@@ -78,6 +91,7 @@ export function registerGalaxyMapRoutes(app: express.Express, opts: HttpServerOp
       ordinal: i,
       mainStar: main != null && main !== 255 ? (STAR_CLASSES[main]?.key ?? null) : null,
       giantInSystem: main !== undefined && traits ? (traits.stars[i]! & (1 << STAR_CLASSES.findIndex((c) => c.key === "SG"))) !== 0 : false,
+      mainGiant: ownGiant(opts, s.id64) ?? mainGiantOf(loadMainGiants(getProjectRoot()), s.id64),
       id64: s.id64.toString(),
       name: s.name,
       x: s.x,

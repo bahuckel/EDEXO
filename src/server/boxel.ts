@@ -37,6 +37,8 @@ import { sharpenBioByBoxel } from "../shared/bioByAgePath.js";
 import { bioOddsByAge, planetOddsByAge } from "../shared/systemAgeClass.js";
 import type { MassCode } from "../shared/boxelAdvice.js";
 import { starTypeShort } from "../shared/starTypeNames.js";
+import { loadMainGiants, mainGiantOf } from "./mainGiants.js";
+import { getProjectRoot } from "./paths.js";
 import { RARE_STAR_KEYS } from "../shared/rareStars.js";
 
 /** Body traits (shared/galaxyTraits.ts BODY_TRAITS) that are gas giants, as the planet odds count them. */
@@ -413,7 +415,8 @@ export function boxelTable(opts: {
         row = {
           ...row,
           from: "index",
-          mainStar: idx?.mainStar ?? null,
+          // The index keeps a giant main star under its letter; the giants file names it ("M giant").
+          mainStar: ((g) => (g ? starTypeShort(g) : (idx?.mainStar ?? null)))(mainGiantOf(loadMainGiants(getProjectRoot()), sys?.id64)),
           otherStars: idx?.otherStars ?? [],
           starClasses: idx?.starClasses ?? [],
           bodies: sys.bodyCount ? { scanned: null, total: sys.bodyCount } : null,

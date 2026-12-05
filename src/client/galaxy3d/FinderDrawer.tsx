@@ -29,6 +29,7 @@ import { G3D_HELP, MenuHead } from "./G3dMenu";
 import { pickRow } from "../ui/pickRow";
 import { Disclosure, Done } from "../ui/glyphs";
 import { EmptyState } from "../ui/EmptyState";
+import { starTypeShort } from "@shared/starTypeNames";
 
 interface FinderStatusDTO {
   present: boolean;
@@ -525,7 +526,7 @@ export function FinderDrawer({
                     <tr key={h.id64} {...pickRow(() => onPick(h))} title="Click to show it on the map">
                       <td>
                         {h.name} <CopySystemButton system={h.name} />
-                        {h.mainStar ? <span className="dim tiny"> {h.mainStar}</span> : null}
+                        {h.mainStar || h.mainGiant ? <span className="dim tiny"> {h.mainGiant ? starTypeShort(h.mainGiant) : h.mainStar}</span> : null}
                         {h.mainStarPredicted ? (
                           <span className="dim tiny" title={h.mainStarPredicted.why ?? undefined}>
                             {" "}
