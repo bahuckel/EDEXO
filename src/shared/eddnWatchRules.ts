@@ -22,6 +22,8 @@ import { customRuleHits, type CustomBodyRule } from "./customBodyRules.js";
 import { STAR_CLASSES, starClassIndex } from "./galaxyTraits.js";
 import { heliumRichShare } from "./heliumRich.js";
 import { boxelFrame } from "./stellarPlacement.js";
+import { rareFamilyOfStarType, rareFamilyOneIn, type RareStarFamily } from "./rareStars.js";
+import { starTypeLabel } from "./starTypeNames.js";
 
 export type EddnPresetKey =
   | "ggg"
@@ -34,12 +36,20 @@ export type EddnPresetKey =
   | "wolfRayet"
   | "herbig"
   | "carbon"
+  | "supergiant"
+  | "giant"
+  | "oStar"
+  | "exotic"
   | "blackHole"
   | "neutron"
   | "k10"
   | "heliumRich";
 
-export const EDDN_PRESETS: readonly { key: EddnPresetKey; label: string }[] = [
+/**
+ * The ready-made rules. `rare`: a rare star class (shared/rareStars.ts, 1 in 150 main stars or rarer; owner
+ * 2026-12-05), shown under its own heading with its share on hover.
+ */
+export const EDDN_PRESETS: readonly { key: EddnPresetKey; label: string; rare?: string }[] = [
   { key: "ggg", label: "Green gas giants (catalogued or a green codex entry)" },
   { key: "gggLikely", label: "Green gas giants the cloud ladder calls likely" },
   { key: "helium", label: "Helium gas giants" },
@@ -47,10 +57,14 @@ export const EDDN_PRESETS: readonly { key: EddnPresetKey; label: string }[] = [
   { key: "water", label: "Water worlds" },
   { key: "ammonia", label: "Ammonia worlds" },
   { key: "terraformable", label: "Terraformable bodies" },
-  { key: "wolfRayet", label: "Wolf-Rayet stars" },
-  { key: "herbig", label: "Herbig Ae/Be stars" },
-  { key: "carbon", label: "Carbon and S-type stars" },
-  { key: "blackHole", label: "Black holes" },
+  { key: "wolfRayet", label: "Wolf-Rayet stars", rare: rareFamilyOneIn("wolfRayet") },
+  { key: "carbon", label: "Carbon and S-type stars", rare: rareFamilyOneIn("carbon") },
+  { key: "supergiant", label: "Supergiants", rare: rareFamilyOneIn("supergiant") },
+  { key: "giant", label: "Red and yellow-orange giants", rare: rareFamilyOneIn("giant") },
+  { key: "oStar", label: "O stars", rare: rareFamilyOneIn("oStar") },
+  { key: "herbig", label: "Herbig Ae/Be stars", rare: rareFamilyOneIn("herbig") },
+  { key: "blackHole", label: "Black holes", rare: rareFamilyOneIn("blackHole") },
+  { key: "exotic", label: "Exotic stars", rare: rareFamilyOneIn("exotic") },
   { key: "neutron", label: "Neutron stars" },
   { key: "k10", label: "K10-Type Anomalies (they spawn only near green gas giants)" },
   { key: "heliumRich", label: "Helium-rich boxels (a gas giant reads 31 % helium or more)" },
@@ -103,6 +117,10 @@ export const DEFAULT_EDDN_WATCH_PREFS: EddnWatchPrefsDTO = {
     wolfRayet: false,
     herbig: false,
     carbon: false,
+    supergiant: false,
+    giant: false,
+    oStar: false,
+    exotic: false,
     blackHole: false,
     neutron: false,
     k10: false,
@@ -180,7 +198,7 @@ export interface EddnBodyFacts {
   system: string | null;
   body: string | null;
   pos: Pos | null;
-  scan: (Parameters<typeof customRuleHits>[0] & { starType?: string; heliumPct?: number }) | null;
+  scan: (Parameters<typeof customRuleHits>[0] & { starType?: string; subclass?: number; heliumPct?: number }) | null;
   bio: number | null;
   at: string;
   software?: string | null;
@@ -254,9 +272,16 @@ const STAR_PRESETS: readonly [EddnPresetKey, string][] = [
   ["wolfRayet", "W"],
   ["herbig", "AeBe"],
   ["carbon", "C"],
-  ["blackHole", "H"],
   ["neutron", "N"],
 ];
+
+const RARE_FAMILY_PRESET: Partial<Record<RareStarFamily, EddnPresetKey>> = {
+  supergiant: "supergiant",
+  giant: "giant",
+  oStar: "oStar",
+  blackHole: "blackHole",
+  exotic: "exotic",
+};
 
 /** What one body (as it now stands) meets: each switched-on rule once. Empty while the watch is off. */
 export function eddnBodyFinds(b: EddnBodyFacts, prefs: EddnWatchPrefsDTO, ctx: EddnMatchContext): EddnFind[] {
@@ -284,7 +309,12 @@ export function eddnBodyFinds(b: EddnBodyFacts, prefs: EddnWatchPrefsDTO, ctx: E
     }
     if (s.starType) {
       const key = STAR_CLASSES[starClassIndex(s.starType)]?.key;
-      for (const [k, want] of STAR_PRESETS) if (prefs.presets[k] && key === want) add(`preset:${k}`, presetLabel(k), `Star type ${s.starType}`);
+      const words = starTypeLabel(s.starType, s.subclass);
+      for (const [k, want] of STAR_PRESETS) if (prefs.presets[k] && key === want) add(`preset:${k}`, presetLabel(k), words);
+      // The rare classes the letter keys do not tell apart (a giant is its letter) and the black holes, the supermassive one too.
+      const fam = rareFamilyOfStarType(s.starType);
+      const k = fam ? RARE_FAMILY_PRESET[fam] : undefined;
+      if (k && prefs.presets[k]) add(`preset:${k}`, presetLabel(k), words);
     }
     if (prefs.myRules) for (const h of customRuleHits(s, ctx.customRules)) add(h.key, h.label, h.why);
     /*

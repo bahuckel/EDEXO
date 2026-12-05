@@ -7,12 +7,15 @@
 import type { BodyFeatureKey } from "../shared/bodyFeatures.js";
 import type { CustomBodyRule } from "../shared/customBodyRules.js";
 import type { GreenGiantSources } from "./greenGiants.js";
+import type { RareStarFamily } from "../shared/rareStars.js";
 
 export interface NotableOptions {
   green: Omit<GreenGiantSources, "greenCodexBodies" | "k10Systems"> | null;
   features: ReadonlySet<BodyFeatureKey>;
   /** His own rules, the switched-on ones (shared/customBodyRules.ts). */
   rules: readonly CustomBodyRule[];
+  /** The rare star classes switched on (Options → Notices → Notable bodies; shared/rareStars.ts). */
+  rareStars?: ReadonlySet<RareStarFamily>;
 }
 
 let provider: () => NotableOptions = () => ({ green: { marks: { get: () => null } }, features: new Set(), rules: [] });

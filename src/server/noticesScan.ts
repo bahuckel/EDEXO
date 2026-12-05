@@ -17,6 +17,8 @@ import {
   type RecordMarkDTO,
 } from "../shared/notices.js";
 import { EARTH_G_MS2 } from "../shared/journalPhysics.js";
+import { rareFamilyOfStarType, rareFamilyOneIn } from "../shared/rareStars.js";
+import { starTypeLabel } from "../shared/starTypeNames.js";
 import { add, num, shortBodyName, str, type NoticesCore } from "./noticesCore.js";
 import { recordKey, sameBody, scanSubject, seed, versusGalactic } from "./noticesRecords.js";
 import type { Line, NoticesContext } from "./noticesTypes.js";
@@ -53,6 +55,20 @@ export function onScan(c: NoticesCore, line: Line, ctx: NoticesContext): boolean
         kind: "notable",
         title: `${NOTABLE_TITLE[kind] ?? planetClass}${tf ? " (terraformable)" : ""}`,
         text: `${body} in ${system}`,
+      }) || added;
+  }
+
+  // A rare star class (shared/rareStars.ts; owner 2026-12-05: "add them to notable bodies").
+  const starType = str(line.StarType);
+  const rare = rareFamilyOfStarType(starType);
+  if (rare && (state.prefs.rareStars ?? DEFAULT_NOTIFY_PREFS.rareStars)[rare]) {
+    added =
+      add(c, {
+        ...base,
+        id: `rarestar:${bodyKey}`,
+        kind: "notable",
+        title: `Rare star: ${starTypeLabel(starType, num(line.Subclass))}`,
+        text: `${body} in ${system} — ${rareFamilyOneIn(rare)}`,
       }) || added;
   }
 

@@ -70,6 +70,20 @@ describe("notices", () => {
     expect(item!.text).toContain(SYS);
   });
 
+  it("announces a rare star class, each one switched on (owner 2026-12-05: \"add them to notable bodies\")", () => {
+    const n = createNoticesService({ filePath: null });
+    n.setPrefs({ records: false });
+    const c = ctx();
+    expect(n.observe(scan(7, { StarType: "MS", Subclass: 4 }), c)).toBe(true);
+    expect(n.list().find((x) => x.id.startsWith("rarestar:"))).toMatchObject({ kind: "notable", title: "Rare star: MS-type star" });
+    expect(n.observe(scan(8, { StarType: "M_RedGiant", Subclass: 4 }), c)).toBe(true);
+    expect(n.list().some((x) => x.title === "Rare star: M4 red giant")).toBe(true);
+    // A common class, and a rare one switched off, say nothing.
+    expect(n.observe(scan(9, { StarType: "K", Subclass: 5 }), c)).toBe(false);
+    n.setPrefs({ rareStars: { blackHole: false } });
+    expect(n.observe(scan(10, { StarType: "H" }), c)).toBe(false);
+  });
+
   it("ignores a body the store already had, nav-beacon data, and switched-off types", () => {
     const n = createNoticesService({ filePath: null });
     n.setPrefs({ notable: { helium: false } });

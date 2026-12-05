@@ -25,7 +25,7 @@ describe("Previous boxels", () => {
   ];
   const at: Record<number, string> = { 1: "2026-09-01T00:00:00Z", 2: "2026-10-04T00:00:00Z", 3: "2026-10-05T00:00:00Z" };
   const journal = (addr: number) =>
-    addr === 1 ? facts({ notables: [{ kind: "helium", n: 1 }], starClasses: ["K", "N"] }) : facts();
+    addr === 1 ? facts({ notables: [{ kind: "helium", n: 1 }], starClasses: ["K", "N", "W"] }) : facts();
 
   it("lists every boxel flown through, the notable one first, with what made it so", () => {
     const out = previousBoxels({
@@ -42,7 +42,8 @@ describe("Previous boxels", () => {
       lastSystem: "Eol Prou AB-C d1-7",
       lastVisit: "2026-10-04T00:00:00Z",
       notables: [{ kind: "helium", n: 1 }],
-      rareStars: ["N"],
+      // A neutron star is not a rare class (1 in 22 main stars; owner 2026-12-05), a Wolf-Rayet is.
+      rareStars: ["W"],
       saved: false,
     });
     expect(out[1]!.saved).toBe(true);

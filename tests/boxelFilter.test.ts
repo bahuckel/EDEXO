@@ -28,6 +28,25 @@ const row = (extra: Partial<BoxelTableRowDTO>): BoxelTableRowDTO => ({
 });
 
 describe("the Boxels filter", () => {
+  it("Rare stars: a class under 1 in 500, recorded or predicted (owner 2026-12-05)", () => {
+    const rare = boxelRowFilter("star", "rare");
+    expect(BOXEL_STAR_OPTIONS.some((o) => o.value === "rare")).toBe(true);
+    expect(rare(row({ mainStar: "MS-type star", starClasses: ["C"] }))).toBe(true);
+    expect(rare(row({ mainStar: "M4 red giant", starClasses: ["M", "SG"] }))).toBe(true);
+    expect(rare(row({ mainStar: "Wolf-Rayet NC", starClasses: ["W"] }))).toBe(true);
+    // White dwarfs and B are not (owner 2026-12-05).
+    expect(rare(row({ mainStar: "K5 Va", otherStars: ["white dwarf (DAV)"], starClasses: ["K", "D"] }))).toBe(false);
+    expect(rare(row({ mainStar: "B3 Vz", starClasses: ["B"] }))).toBe(false);
+    expect(rare(row({ mainStar: "black hole", starClasses: ["H"] }))).toBe(true);
+    // Neutron stars, T Tauri and plain dwarfs are not.
+    expect(rare(row({ mainStar: "neutron star", starClasses: ["N"] }))).toBe(false);
+    expect(rare(row({ mainStar: "T Tauri star", starClasses: ["TTS"] }))).toBe(false);
+    expect(rare(row({ mainStar: "M3 Va", starClasses: ["M"] }))).toBe(false);
+    // Nothing recorded: the prediction's keys.
+    expect(rare(row({ from: null, predictedStar: { stage: "wolfRayet", cls: "W", right: 0.9 } as never }))).toBe(true);
+    expect(rare(row({ from: null, predictedStar: { stage: "main", cls: "M", right: 0.9 } as never }))).toBe(false);
+  });
+
   it("Body type: a Helium gas giant matches, a Helium-rich one is never asked for", () => {
     const he = row({ bodyTypes: ["helium_gg"], notables: [{ kind: "helium", n: 1 }] });
     const plain = row({ bodyTypes: ["icy"] });
@@ -97,7 +116,7 @@ describe("the Boxels filter", () => {
     // Under 5 %, and types it has no share of, never.
     for (const key of ["TTS", "AeBe", "C", "N"]) expect(boxelRowFilter("star", key)(h), key).toBe(false);
     // The list's keys are what the select hands the filter.
-    expect(BOXEL_STAR_OPTIONS.map((o) => o.value)).toEqual(["", ...STAR_CLASSES.map((c) => c.key)]);
+    expect(BOXEL_STAR_OPTIONS.map((o) => o.value)).toEqual(["", "rare", ...STAR_CLASSES.map((c) => c.key)]);
     expect(boxelRowFilter("star", "")(h)).toBe(true);
     // A carbon-likely giant answers to Carbon and to Giant; a Herbig star to Herbig Ae/Be.
     const giant = row({

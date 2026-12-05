@@ -132,7 +132,23 @@ describe("a body's finds", () => {
     expect(keys(eddnBodyFinds(star("AeBe"), p, ctx))).toEqual(["preset:herbig"]);
     expect(keys(eddnBodyFinds(star("H"), p, ctx))).toEqual(["preset:blackHole"]);
     expect(keys(eddnBodyFinds(star("K"), p, ctx))).toEqual([]);
-    expect(eddnBodyFinds(star("WC"), p, ctx)[0]!.why).toBe("Star type WC");
+    expect(eddnBodyFinds(star("WC"), p, ctx)[0]!.why).toBe("Wolf-Rayet star (WC)");
+  });
+
+  it("finds the rare classes the letter keys do not tell apart (owner 2026-12-05)", () => {
+    const star = (t: string, subclass?: number) => body({ starType: t, ...(subclass != null ? { subclass } : {}) });
+    const p = with_({}, { supergiant: true, giant: true, oStar: true, blackHole: true, exotic: true });
+    expect(keys(eddnBodyFinds(star("M_RedSuperGiant"), p, ctx))).toEqual(["preset:supergiant"]);
+    expect(eddnBodyFinds(star("M_RedGiant", 4), p, ctx)).toEqual([expect.objectContaining({ ruleKey: "preset:giant", why: "M4 red giant" })]);
+    expect(keys(eddnBodyFinds(star("O"), p, ctx))).toEqual(["preset:oStar"]);
+    // White dwarfs are not a rare class (owner 2026-12-05).
+    expect(keys(eddnBodyFinds(star("DAV"), p, ctx))).toEqual([]);
+    expect(keys(eddnBodyFinds(star("SupermassiveBlackHole"), p, ctx))).toEqual(["preset:blackHole"]);
+    expect(keys(eddnBodyFinds(star("X"), p, ctx))).toEqual(["preset:exotic"]);
+    // A neutron star is not rare; a plain M is not a giant.
+    expect(keys(eddnBodyFinds(star("N"), p, ctx))).toEqual([]);
+    expect(keys(eddnBodyFinds(star("M"), p, ctx))).toEqual([]);
+    expect(keys(eddnBodyFinds(star("M_RedGiant"), with_({}, {}), ctx))).toEqual([]);
   });
 
   it("runs his own body rules when he says so, and counts biological signals from his number up", () => {

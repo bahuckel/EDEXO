@@ -25,6 +25,7 @@ import { DraftNumber } from "./DraftNumber";
 import { CustomRulesEditor } from "./CustomRulesEditor";
 import { EddnWatchSection, eddnSummary, type EddnWatchPatch } from "./EddnWatchSection";
 import { DEFAULT_EDDN_WATCH_PREFS } from "@shared/eddnWatchRules";
+import { RARE_STAR_FAMILIES, RARE_STAR_SUMMARY } from "@shared/rareStars";
 import { isThisPc } from "../noticesClient";
 import { postSetting } from "./postSetting";
 import { sendJson } from "../http";
@@ -68,9 +69,10 @@ export function NotifyPanel() {
     };
   }, []);
 
-  const save = useCallback((patch: Partial<Omit<NotifyPrefsDTO, "notable" | "nearby" | "features" | "eddnWatch">> & {
+  const save = useCallback((patch: Partial<Omit<NotifyPrefsDTO, "notable" | "rareStars" | "nearby" | "features" | "eddnWatch">> & {
     eddnWatch?: EddnWatchPatch;
     notable?: Partial<NotifyPrefsDTO["notable"]>;
+    rareStars?: Partial<NotifyPrefsDTO["rareStars"]>;
     features?: Partial<NotifyPrefsDTO["features"]>;
     nearby?: Partial<Omit<NearbyPrefsDTO, "poiGroups">> & { poiGroups?: Partial<NearbyPrefsDTO["poiGroups"]> };
   }) => {
@@ -93,6 +95,7 @@ export function NotifyPanel() {
   const jp = p.jumponium?.tiers ? p.jumponium : DEFAULT_NOTIFY_PREFS.jumponium;
   const poiOn = POI_GROUP_OPTIONS.filter((g) => nb.poiGroups[g.key]).length;
   const notableOn = NOTABLE_KINDS.filter((k) => p.notable[k.key]).length;
+  const rareOn = RARE_STAR_FAMILIES.filter((f) => (p.rareStars ?? DEFAULT_NOTIFY_PREFS.rareStars)[f.key]).length;
   const featuresOn = BODY_FEATURES.filter((f) => p.features?.[f.key]).length;
   const rulesOn = (p.customRules ?? []).filter((r) => r.on && r.conds.length).length;
   const exoOn =
@@ -135,13 +138,15 @@ export function NotifyPanel() {
       <NotifySection
         k="bodies"
         title="Notable bodies"
-        summary={`${notableOn} of ${NOTABLE_KINDS.length} on`}
+        summary={`${notableOn} of ${NOTABLE_KINDS.length} on · rare stars ${rareOn} of ${RARE_STAR_FAMILIES.length}`}
         help={
           <p>
             A new scan of one of these comes to the mail icon. <strong>Green gas giants</strong>: a codex entry confirms
             one, a body on the edGGG catalogue is a known one, and a surface temperature that a known one has makes it
             likely; a K10-Type Anomaly in the system makes every gas giant there possible. Open a gas giant&apos;s
-            details to mark it green, or not green, yourself.
+            details to mark it green, or not green, yourself. <strong>Rare stars</strong>: the star classes that are
+            {" "}{RARE_STAR_SUMMARY} in Spansh&apos;s dump; a new scan of one comes to the mail icon and shows on the
+            Notable card. Hover a class for its share.
           </p>
         }
       >
@@ -155,6 +160,20 @@ export function NotifyPanel() {
                 onChange={(ev) => save({ notable: { [k.key]: ev.target.checked } })}
               />
               <span>{k.label}</span>
+            </label>
+          ))}
+        </div>
+        <p className="dim tiny options-notify-sub">Rare stars: {RARE_STAR_SUMMARY}</p>
+        <div className="options-notify-grid">
+          {RARE_STAR_FAMILIES.map((f) => (
+            <label key={f.key} className="options-toggle" title={f.oneIn}>
+              <input
+                type="checkbox"
+                checked={(p.rareStars ?? DEFAULT_NOTIFY_PREFS.rareStars)[f.key]}
+                disabled={busy}
+                onChange={(ev) => save({ rareStars: { [f.key]: ev.target.checked } })}
+              />
+              <span>{f.label}</span>
             </label>
           ))}
         </div>

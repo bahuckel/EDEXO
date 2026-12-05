@@ -19,6 +19,7 @@ import { DraftText } from "./CustomRulesEditor";
 import { CopySystemButton } from "../CopySystemButton";
 import { csvFileName, downloadCsv, toCsv } from "../csv";
 import { tabStore } from "../tabs/tabStore";
+import { RARE_STAR_SUMMARY } from "@shared/rareStars";
 
 /** What the section saves: any part of the watch's setting; presets one by one. */
 export type EddnWatchPatch = Partial<Omit<EddnWatchPrefsDTO, "presets">> & { presets?: Partial<EddnWatchPrefsDTO["presets"]> };
@@ -150,7 +151,7 @@ export function EddnWatchSection({
 
       <p className="dim tiny options-notify-sub">Ready-made rules</p>
       <div className="options-notify-grid">
-        {EDDN_PRESETS.map((x) => (
+        {EDDN_PRESETS.filter((x) => !x.rare).map((x) => (
           <label key={x.key} className="options-toggle">
             <input
               type="checkbox"
@@ -186,6 +187,21 @@ export function EddnWatchSection({
             My notable-body rules ({myRulesOn} on)
           </span>
         </label>
+      </div>
+
+      <p className="dim tiny options-notify-sub">Rare star classes: {RARE_STAR_SUMMARY} (Spansh)</p>
+      <div className="options-notify-grid">
+        {EDDN_PRESETS.filter((x) => x.rare).map((x) => (
+          <label key={x.key} className="options-toggle" title={x.rare}>
+            <input
+              type="checkbox"
+              checked={prefs.presets[x.key]}
+              disabled={busy}
+              onChange={(ev) => onSave({ presets: { [x.key]: ev.target.checked } })}
+            />
+            <span>{x.label}</span>
+          </label>
+        ))}
       </div>
 
       <p className="dim tiny options-notify-sub">

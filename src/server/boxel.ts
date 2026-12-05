@@ -37,6 +37,7 @@ import { sharpenBioByBoxel } from "../shared/bioByAgePath.js";
 import { bioOddsByAge, planetOddsByAge } from "../shared/systemAgeClass.js";
 import type { MassCode } from "../shared/boxelAdvice.js";
 import { starTypeShort } from "../shared/starTypeNames.js";
+import { RARE_STAR_KEYS } from "../shared/rareStars.js";
 
 /** Body traits (shared/galaxyTraits.ts BODY_TRAITS) that are gas giants, as the planet odds count them. */
 const GAS_GIANT_TRAITS: ReadonlySet<string> = new Set(["gg1", "gg2", "gg3", "gg4", "gg5", "gg_water_life", "gg_ammonia_life", "helium_gg", "water_giant"]);
@@ -565,8 +566,11 @@ export function boxelTable(opts: {
   };
 }
 
-/** Star classes that make a boxel worth a return (owner: "star types"). */
-const RARE_STARS = new Set(["O", "B", "W", "C", "N", "H", "AeBe", "SG"]);
+/**
+ * Star classes that make a boxel worth a return (owner: "star types"): the rare ones (shared/rareStars.ts; owner
+ * 2026-12-05: B and neutron stars were here, 1 in 65 and 1 in 22 main stars; white dwarfs left out).
+ */
+const RARE_STARS = RARE_STAR_KEYS;
 /** How much each notable kind weighs in "notable first". */
 const NOTABLE_WEIGHT: Record<string, number> = {
   helium: 10,

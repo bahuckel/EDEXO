@@ -30,6 +30,7 @@ import { StarRolesConfig, countPhysicalBodiesInSystemMapTree } from "./systemMap
 import { bodyKey } from "../shared/bodyKey.js";
 import { NOTABLE_KINDS, notableKindFor, type NotableKind } from "../shared/notices.js";
 import { isGiantStarType, starTypeLabel } from "../shared/starTypeNames.js";
+import { rareFamilyOfStarType } from "../shared/rareStars.js";
 import { BODY_TRAITS, planetClassIndex, STAR_CLASSES, starClassIndex } from "../shared/galaxyTraits.js";
 import { confirmedOn } from "./discoveries.js";
 import type { JournalSystemFacts } from "./boxel.js";
@@ -449,9 +450,10 @@ export function notableBodiesForSystem(
   for (const r of sold) archivedIds.add(r.bodyId);
   for (const rec of [...live, ...sold]) {
     all.set(rec.bodyId, rec);
-    // Stars only count through a feature (ancient, ringed); planets through anything.
+    // Stars count through a feature (ancient, ringed), a rule or a rare class; planets through anything.
     const star = explorationRecordIsStellar(rec) && !rec.isSynthetic && !!rec.starType;
-    if (!isPlanetLikeExplorationRecord(rec) && !(star && (opts.features.size || opts.rules.length))) continue;
+    const rareStar = star && !!opts.rareStars?.has(rareFamilyOfStarType(rec.starType)!);
+    if (!isPlanetLikeExplorationRecord(rec) && !(star && (opts.features.size || opts.rules.length || rareStar))) continue;
     byBodyId.set(rec.bodyId, rec);
   }
 
@@ -468,8 +470,13 @@ export function notableBodiesForSystem(
     // His own rules after the features (owner, 2026-11-02).
     const ruleHits = opts.rules.length ? customRuleHits(rec, opts.rules) : [];
     if (ruleHits.length) features = [...(features ?? []), ...ruleHits];
+    const fam = rec.starType ? rareFamilyOfStarType(rec.starType) : null;
+    const rareTag = fam && opts.rareStars?.has(fam) ? `Rare star: ${starTypeLabel(rec.starType!, rec.subclass)}` : null;
     const tag =
-      notableTagForRecord(rec) ?? (green ? greenGiantLabel(green) : null) ?? (features ? features.map((f) => f.label).join(" · ") : null);
+      notableTagForRecord(rec) ??
+      rareTag ??
+      (green ? greenGiantLabel(green) : null) ??
+      (features ? features.map((f) => f.label).join(" · ") : null);
     if (!tag) continue;
     const bk = bodyKey(rec.systemAddress, rec.bodyId);
     const archived = archivedIds.has(rec.bodyId);

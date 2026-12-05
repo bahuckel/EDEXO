@@ -14,6 +14,8 @@ import { queryCarriers } from "./edastroCarriers.js";
 import { edastroGreenFor, nearbyNsp, nspK10Systems } from "./edastroNsp.js";
 import { galacticRecords } from "./galacticRecords.js";
 import { mainStarRecord } from "../shared/mainStar.js";
+import { RARE_STAR_FAMILIES } from "../shared/rareStars.js";
+import { DEFAULT_NOTIFY_PREFS } from "../shared/notices.js";
 
 export function createNoticesWiring({
   store,
@@ -46,6 +48,7 @@ export function createNoticesWiring({
       green: greenExtras,
       features: new Set(BODY_FEATURES.filter((f) => on[f.key]).map((f) => f.key)),
       rules: (prefs.customRules ?? []).filter((r) => r.on && r.conds.length),
+      rareStars: new Set(RARE_STAR_FAMILIES.filter((f) => (prefs.rareStars ?? DEFAULT_NOTIFY_PREFS.rareStars)[f.key]).map((f) => f.key)),
     };
   });
   const noticesContext: NoticesContext = {

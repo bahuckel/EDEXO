@@ -14,6 +14,7 @@ import { CARRIER_SERVICE_OPTIONS } from "./carrierServices.js";
 import type { InjectionTier } from "./jumponium.js";
 import { DEFAULT_EDDN_WATCH_PREFS, mergeEddnWatchPrefs, type EddnWatchPrefsDTO } from "./eddnWatchRules.js";
 import { starTypeLabel } from "./starTypeNames.js";
+import { RARE_STAR_FAMILIES, type RareStarFamily } from "./rareStars.js";
 
 /**
  * `achievement`: a bronze, silver or gold reached since the app started (owner, 2026-10-05). `cg`: a Community Goal
@@ -58,6 +59,11 @@ export const NOTABLE_KINDS: readonly { key: NotableKind; label: string }[] = [
 
 export interface NotifyPrefsDTO {
   notable: Record<NotableKind, boolean>;
+  /**
+   * Rare star classes (shared/rareStars.ts, 1 in 150 main stars or rarer; owner 2026-12-05: "add them to notable
+   * bodies"): a new scan of one comes to the mail icon and shows on the Notable card. On by default, as the bodies are.
+   */
+  rareStars: Record<RareStarFamily, boolean>;
   /** Largest and smallest radius per star type and per planet class. */
   records: boolean;
   /** A short chime when a record falls, on this PC's app window only. Off by default. */
@@ -158,6 +164,7 @@ const ALL_POI_OFF = Object.fromEntries(POI_GROUP_OPTIONS.map((g) => [g.key, fals
 
 export const DEFAULT_NOTIFY_PREFS: NotifyPrefsDTO = {
   notable: { earthlike: true, water: true, ammonia: true, terraformable: true, helium: true, green: true },
+  rareStars: Object.fromEntries(RARE_STAR_FAMILIES.map((f) => [f.key, true])) as Record<RareStarFamily, boolean>,
   records: true,
   chime: false,
   nsp: true,
@@ -191,6 +198,9 @@ export function mergeNotifyPrefs(prev: NotifyPrefsDTO, raw: unknown): NotifyPref
   const n = r.notable && typeof r.notable === "object" ? (r.notable as Record<string, unknown>) : {};
   const notable = { ...prev.notable };
   for (const { key } of NOTABLE_KINDS) notable[key] = bool(n[key], prev.notable[key]);
+  const rs = r.rareStars && typeof r.rareStars === "object" ? (r.rareStars as Record<string, unknown>) : {};
+  const rareStars = { ...DEFAULT_NOTIFY_PREFS.rareStars, ...(prev.rareStars ?? {}) };
+  for (const { key } of RARE_STAR_FAMILIES) rareStars[key] = bool(rs[key], rareStars[key]);
   const nr = r.nearby && typeof r.nearby === "object" ? (r.nearby as Record<string, unknown>) : {};
   const pn = prev.nearby ?? DEFAULT_NOTIFY_PREFS.nearby;
   const pg = nr.poiGroups && typeof nr.poiGroups === "object" ? (nr.poiGroups as Record<string, unknown>) : {};
@@ -203,6 +213,7 @@ export function mergeNotifyPrefs(prev: NotifyPrefsDTO, raw: unknown): NotifyPref
   for (const f of BODY_FEATURES) features[f.key] = bool(fr[f.key], features[f.key]);
   return {
     notable,
+    rareStars,
     records: bool(r.records, prev.records),
     chime: bool(r.chime, prev.chime),
     nsp: bool(r.nsp, prev.nsp),
