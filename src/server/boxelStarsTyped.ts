@@ -142,5 +142,5 @@ export function typedStarSet(
     star = withScoop(code, star);
     if (star) stars.set(n, star);
   }
-  return { stars, witnesses: 0, window: null, replaced: { heavy: null, light: null } };
+  return { stars, witnesses: 0, factor: null, window: null, replaced: { heavy: null, light: null } };
 }

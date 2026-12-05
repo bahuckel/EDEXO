@@ -1,0 +1,169 @@
+/**
+ * A boxel's metallicity (owner 2026-12-05: "start the build"; docs/plan-1.4.5.md §1d; src/shared/metallicity.ts,
+ * src/server/boxelMetal.ts): its stars' temperature factor is one hidden value with its gas giants' helium, and it
+ * moves how many bodies its systems hold when they have planets, their gas giants and whether those are helium-rich.
+ */
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  metalHeliumShare,
+  metalLevelOf,
+  metalLine,
+  metalRowOf,
+  withMetal,
+  withMetalMix,
+  type BoxelMetal,
+} from "../src/shared/metallicity.js";
+import { METAL_TABLE } from "../src/shared/metallicityTable.js";
+import { checkBoxelBodies, planetOddsWords, type BodyCheckSystem, type PlanetOdds } from "../src/shared/planetOdds.js";
+import { boxelMetalOf, fileMetalOf, loadMetalTable, parseMetalTable } from "../src/server/boxelMetal.js";
+import { heliumRichWords } from "../src/shared/heliumRich.js";
+
+const stats = { n: 100, bodies: 10, gasGiants: 0.6, gasGiantShare: 0.3, landable: 3, ringed: 1, valuableShare: 0.05 };
+const odds: PlanetOdds = {
+  ...stats,
+  path: "A",
+  richness: 5,
+  average: stats,
+  mix: { planetShare: 0.66, withPlanets: 16, without: 2, from: "code" },
+};
+const metal = (factor: number, from: BoxelMetal["from"] = "eddn", witnesses = 3): BoxelMetal => ({ factor, witnesses, from });
+
+describe("the metallicity table", () => {
+  it("rises with the factor: bodies when planets and gas giants, the share with planets flat", () => {
+    for (const code of ["b", "c", "d"]) {
+      const low = metalRowOf(code, 0.98)!.row;
+      const high = metalRowOf(code, 1.009)!.row;
+      expect(high[2]).toBeGreaterThan(low[2] * 1.8);
+      expect(high[4]).toBeGreaterThan(low[4] * 5);
+      expect(Math.abs(high[1] - low[1])).toBeLessThan(0.05);
+    }
+    expect(metalRowOf("e", 1)).toBeNull();
+    expect(metalRowOf("d", 0.9)).toBeNull();
+    expect(METAL_TABLE.d!.all![0]).toBeGreaterThan(1_000_000);
+  });
+
+  it("names the level by the bodies a system with planets holds against the code's average", () => {
+    expect(metalLevelOf("d", 0.96)).toBe("low");
+    expect(metalLevelOf("d", 0.98)).toBe("low");
+    expect(metalLevelOf("d", 1.001)).toBe("average");
+    expect(metalLevelOf("d", 1.005)).toBe("high");
+    expect(metalLevelOf("d", 1.009)).toBe("rich");
+    expect(metalLevelOf("d", 1.015)).toBe("rich");
+  });
+
+  it("gives a helium-rich chance only to the very metal-rich boxels", () => {
+    expect(metalHeliumShare("d", 1.015)!).toBeGreaterThan(0.5);
+    expect(metalHeliumShare("c", 1.015)!).toBeGreaterThan(0.3);
+    expect(metalHeliumShare("d", 1.001)).toBeNull();
+    expect(metalHeliumShare("b", 0.98)).toBeNull();
+  });
+});
+
+describe("a system's odds moved by its boxel's metallicity", () => {
+  it("moves bodies when planets and the gas giant share, keeps the share with planets, once", () => {
+    const rich = withMetal(odds, "d", metal(1.009));
+    expect(rich.mix!.planetShare).toBe(0.66);
+    expect(rich.mix!.withPlanets).toBeGreaterThan(22);
+    expect(rich.gasGiantShare).toBeGreaterThan(0.45);
+    expect(rich.bodies).toBeGreaterThan(odds.bodies);
+    expect(rich.metal).toMatchObject({ factor: 1.009, from: "eddn", level: "rich" });
+    // Applied once: an already moved odds stays as it is.
+    expect(withMetal(rich, "d", metal(1.009))).toBe(rich);
+    const poor = withMetal(odds, "d", metal(0.98));
+    expect(poor.mix!.withPlanets).toBeLessThan(12);
+    expect(poor.gasGiantShare).toBeLessThan(0.07);
+    // A band or code not measured: as it was.
+    expect(withMetal(odds, "e", metal(1.009))).toBe(odds);
+    expect(withMetalMix(odds.mix!, "d", metal(0.9))).toBe(odds.mix);
+  });
+
+  it("says so in the Bodies hover", () => {
+    const w = planetOddsWords(withMetal(odds, "d", metal(1.015, "scan", 1)));
+    expect(w.title).toContain("This boxel is very metal-rich");
+    expect(w.title).toContain("read off the star you scanned there");
+    expect(metalLine({ ...metal(0.98, "eddn", 4), level: "low" })).toContain("read off 4 stars scanned there in the EDDN year");
+    expect(planetOddsWords(odds).title).not.toContain("metal");
+  });
+
+  it("the body check judges with the same metallicity the table shows", () => {
+    const sys = (n: number, bodies: number): BodyCheckSystem => ({ n, odds, bodies, hasGasGiant: false, star: null, judged: true });
+    const plain = checkBoxelBodies("d", [sys(1, 30)]);
+    const moved = checkBoxelBodies("d", [sys(1, 30)], true, metal(1.009));
+    expect(moved[0]!.shown).toBeGreaterThan(plain[0]!.shown);
+  });
+
+  it("a helium-rich mark from the metallicity alone reads as such", () => {
+    const w = heliumRichWords({ helium: 0, systems: 2, from: "metal", ggShare: 0.67, share: 0.3 });
+    expect(w.text).toBe("He-rich 30 %");
+    expect(w.title).toContain("its stars' temperature says it is very metal-rich");
+    expect(w.title).not.toContain("0.0 % helium");
+  });
+});
+
+/** A small boxel-metal file: `entries` of [base, factor byte, witnesses] for one mass code. */
+function fileOf(mc: number, entries: readonly (readonly [number, number, number])[]): Buffer {
+  const meta = Buffer.from(JSON.stringify({ q: 0.0003, min: 0.95 }));
+  const head = Buffer.alloc(16);
+  head.write("EDEXOMET", 0, "latin1");
+  head.writeUInt32LE(1, 8);
+  head.writeUInt32LE(meta.length, 12);
+  const body: number[] = [mc, ...[0, 0, 0, 0]];
+  const count = Buffer.alloc(4);
+  count.writeUInt32LE(entries.length);
+  body.splice(1, 4, ...count);
+  let prev = 0;
+  for (const [base, f, w] of entries) {
+    let gap = base - prev;
+    prev = base;
+    for (;;) {
+      const b = gap % 128;
+      gap = Math.floor(gap / 128);
+      if (gap) body.push(b | 0x80);
+      else {
+        body.push(b);
+        break;
+      }
+    }
+    body.push(f, w);
+  }
+  return Buffer.concat([head, meta, Buffer.from(body)]);
+}
+
+describe("the shipped boxel metallicity file", () => {
+  it("finds a boxel across the sparse index's steps and misses the ones it does not hold", () => {
+    const entries = Array.from({ length: 700 }, (_, i) => [1000 + i * 37, i % 200, 1 + (i % 9)] as const);
+    const t = parseMetalTable(fileOf(3, entries));
+    for (const i of [0, 1, 255, 256, 257, 511, 512, 699]) {
+      const [base, f, w] = entries[i]!;
+      expect(fileMetalOf(t, 3, base)).toEqual({ factor: Math.round((0.95 + f * 0.0003) * 10000) / 10000, witnesses: w, from: "eddn" });
+    }
+    expect(fileMetalOf(t, 3, 999)).toBeNull();
+    expect(fileMetalOf(t, 3, 1001)).toBeNull();
+    expect(fileMetalOf(t, 3, 1000 + 700 * 37)).toBeNull();
+    expect(fileMetalOf(t, 2, 1000)).toBeNull();
+    expect(() => parseMetalTable(Buffer.from("NOTAFILE00000000"))).toThrow("not a boxel-metal file");
+  });
+
+  it("his scans' factor goes before the file's", () => {
+    const t = parseMetalTable(fileOf(3, [[5000, 100, 4]]));
+    expect(boxelMetalOf({ factor: 1.004, witnesses: 2 }, t, 3, 5000)).toEqual({ factor: 1.004, witnesses: 2, from: "scan" });
+    expect(boxelMetalOf({ factor: null, witnesses: 0 }, t, 3, 5000)!.from).toBe("eddn");
+    expect(boxelMetalOf(null, null, 3, 5000)).toBeNull();
+  });
+
+  it("the real file holds millions of b, c and d boxels with factors in range", () => {
+    const t = loadMetalTable(path.join(__dirname, ".."))!;
+    expect(t).not.toBeNull();
+    const total = [...t.codes.values()].reduce((a, p) => a + p.count, 0);
+    expect(total).toBe(Number(t.meta.boxels));
+    expect(total).toBeGreaterThan(5_000_000);
+    expect([...t.codes.keys()].sort()).toEqual([1, 2, 3]);
+    // The first boxel of each code is found again, with a factor in the witnesses' range.
+    for (const [mc, part] of t.codes) {
+      const got = fileMetalOf(t, mc, part.keys[0]!)!;
+      expect(got.factor).toBeGreaterThanOrEqual(0.95);
+      expect(got.factor).toBeLessThanOrEqual(1.0205);
+    }
+  });
+});

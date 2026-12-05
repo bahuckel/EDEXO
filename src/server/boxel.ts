@@ -24,6 +24,7 @@ import type { BoxelLookupRecord } from "./boxelLookup.js";
 import type { ArrivalStarScan } from "../shared/stellarClass.js";
 import type { Vec3 } from "../shared/boxelOrder.js";
 import { heliumRichShare, type BoxelHelium } from "../shared/heliumRich.js";
+import { metalHeliumShare, withMetal, type BoxelMetal } from "../shared/metallicity.js";
 import {
   bodyCheckSummary,
   checkBoxelBodies,
@@ -229,6 +230,11 @@ export function boxelTable(opts: {
    */
   systemHelium?: (systemAddress: number) => number | null;
   boxelHelium?: (b: SavedBoxelDTO, mine: readonly number[]) => BoxelHelium | null;
+  /**
+   * The boxel's metallicity (shared/metallicity.ts): his arrival-star scans' temperature factor there, else the shipped
+   * file's (server/boxelMetal.ts); null where neither knows it.
+   */
+  metal?: (b: SavedBoxelDTO, scans: ReadonlyMap<number, ArrivalStarScan>, known: ReadonlyMap<number, string>) => BoxelMetal | null;
   /** A system's dice: birth mass and age path (shared/systemDice.ts); null for a boxel whose frame is not known. */
   dice?: (b: SavedBoxelDTO) => ((n: number) => NonNullable<BoxelTableRowDTO["dice"]> | null) | null;
   /** Where he is (the journals' position), for each row's distance; null: not known. */
@@ -262,6 +268,7 @@ export function boxelTable(opts: {
     const known: ReadonlyMap<number, IndexedSystem> = opts.index?.known(b.prefix) ?? new Map();
     const looked = opts.lookup?.(b.prefix) ?? null;
     let predictedStars: ReadonlyMap<number, PredictedStarDTO> | null = null;
+    let metal: BoxelMetal | null = null;
     if (opts.stars) {
       const scans = new Map<number, ArrivalStarScan>();
       for (const [n, addr] of mine) {
@@ -277,6 +284,7 @@ export function boxelTable(opts: {
       }
       for (const [n, l] of Object.entries(looked?.systems ?? {})) if (l.mainStar) recorded.set(Number(n), l.mainStar);
       predictedStars = opts.stars(b, scans, recorded);
+      metal = opts.metal?.(b, scans, recorded) ?? null;
       const check = scans.size ? opts.starCheck?.(b, scans, recorded) : null;
       if (check) starChecks.push({ boxelId: b.id, ...check });
     }
@@ -288,8 +296,25 @@ export function boxelTable(opts: {
       const he = addr != null ? (opts.systemHelium?.(addr) ?? null) : null;
       return he != null ? [he] : [];
     });
-    const helium = opts.boxelHelium?.(b, heliumMine) ?? null;
-    const heliumGg = helium ? heliumRichShare(helium.helium, helium.systems) : null;
+    const boxelCodeOf = parseBoxel(`${b.prefix}0`)?.massCode ?? null;
+    if (!metal && !opts.stars) metal = opts.metal?.(b, new Map(), new Map()) ?? null;
+    /*
+      The boxel's helium: his gas giant scans, else the file's (owner 2026-12-01); with neither, its metallicity says it
+      for the very metal-rich boxels (docs/plan-1.4.5.md §1d: the top band's systems with a gas giant hold a helium-rich
+      one 37-67 % of the time).
+    */
+    let helium = opts.boxelHelium?.(b, heliumMine) ?? null;
+    let heliumGg = helium ? heliumRichShare(helium.helium, helium.systems) : null;
+    if (heliumGg == null && metal && boxelCodeOf) {
+      const share = metalHeliumShare(boxelCodeOf, metal.factor);
+      if (share != null) {
+        helium = { helium: helium?.helium ?? 0, systems: metal.witnesses, from: "metal" };
+        heliumGg = share;
+      }
+    }
+    // Planet odds moved by the boxel's metallicity (shared/metallicity.ts), before the boxel's known systems sharpen.
+    const metalOf = <T extends NonNullable<BoxelTableRowDTO["planetOdds"]>>(o: T): T =>
+      metal && boxelCodeOf ? (withMetal(o, boxelCodeOf, metal) as T) : o;
     const diceOf = opts.dice?.(b) ?? null;
     const catalogueNs = opts.catalogue?.(b) ?? null;
     const here = opts.here ?? null;
@@ -434,7 +459,7 @@ export function boxelTable(opts: {
         if (planets) {
           // Planets or none, by the main star seen (index, route) or predicted (owner 2026-12-02).
           const mix = boxelCode ? planetMixOf(boxelCode, row.mainStar, row.predictedStar ? predictedMixWeights(row.predictedStar) : undefined) : null;
-          row.planetOdds = mix ? { ...planets, mix } : planets;
+          row.planetOdds = metalOf(mix ? { ...planets, mix } : planets);
         }
       }
       // A helium-rich boxel: how often such a system has a helium-rich gas giant, with its own gas giant chance.
@@ -482,7 +507,8 @@ export function boxelTable(opts: {
         const r = rows[i]!;
         const total = r.bodies?.total;
         if (total == null || !(r.from === "lookup" || (r.from === "journal" && (r.bodies?.scanned ?? 0) >= total))) continue;
-        const odds = planetsOf(r.n);
+        const own = planetsOf(r.n);
+        const odds = own ? metalOf(own) : null;
         if (odds)
           known.push({
             odds,
@@ -495,7 +521,7 @@ export function boxelTable(opts: {
       }
       // His whole scans, each judged from the boxel's other known systems (docs/plan-1.4.5.md §1).
       const code = parseBoxel(`${b.prefix}0`)?.massCode;
-      const judged = code ? checkBoxelBodies(code, known, heliumGg == null) : [];
+      const judged = code ? checkBoxelBodies(code, known, heliumGg == null, metal) : [];
       if (judged.length) bodyChecks.push(bodyCheckSummary(b.id, judged));
       if (known.length)
         for (let i = firstRow; i < rows.length; i++) {

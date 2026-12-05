@@ -12,6 +12,7 @@
  * systems, the body count is about 7 off either way), so they are shown as odds against the mass code's average, the
  * way the biology chance is.
  */
+import { metalLine, withMetalMix, type BoxelMetal, type MetalLevel } from "./metallicity.js";
 import { ageClassLine, type SystemAgeClass } from "./systemAgeClass.js";
 import { PLANET_ODDS, type PlanetStatsRow } from "./planetOddsTable.js";
 import { PLANET_MIX } from "./planetMixTable.js";
@@ -142,6 +143,8 @@ export interface PlanetOdds extends PlanetStats {
   mix?: PlanetMix;
   /** Moved by how young the system is (shared/systemAgeClass.ts planetOddsByAge). */
   age?: SystemAgeClass;
+  /** Moved by the boxel's metallicity (shared/metallicity.ts withMetal). */
+  metal?: BoxelMetal & { level: MetalLevel };
 }
 
 /**
@@ -213,13 +216,16 @@ export interface BodyCheckOne {
  * The body count predictions against what he found (owner 2026-12-04, docs/plan-1.4.5.md §1), like the star check:
  * each judged system's odds from its dice alone, and as the Boxels table shows them for a system nobody has scanned
  * (planets or none by its main star, sharpened by the boxel's other known systems, never by itself), against its honk.
- * `gasGiants` false: the boxel sharpens the body count only (a helium-rich boxel, as the table does).
+ * `gasGiants` false: the boxel sharpens the body count only (a helium-rich boxel, as the table does). `metal`: the
+ * boxel's metallicity, as the table moves its odds (shared/metallicity.ts).
  */
-export function checkBoxelBodies(code: string, systems: readonly BodyCheckSystem[], gasGiants = true): BodyCheckOne[] {
+export function checkBoxelBodies(code: string, systems: readonly BodyCheckSystem[], gasGiants = true, metal?: BoxelMetal | null): BodyCheckOne[] {
   const out: BodyCheckOne[] = [];
   for (const s of systems) {
     if (!s.judged) continue;
-    const mix = planetMixOf(code, s.star);
+    // The table's mixture, moved by the boxel's metallicity where known (the odds come in moved already).
+    const plain = planetMixOf(code, s.star);
+    const mix = plain && metal ? withMetalMix(plain, code, metal) : plain;
     const own: PlanetOdds = { ...s.odds, ...(mix ? { mix } : {}) };
     const others = systems.filter((o) => o !== s);
     const shown = sharpenByBoxel(own, others, gasGiants);
@@ -302,6 +308,7 @@ export function planetOddsWords(o: PlanetOdds): { bodies: string; gasGiants: str
       `${one(o.landable)} landable bodies (${one(o.average.landable)}),`,
       `an Earth-like, water or ammonia world in ${pct(o.valuableShare)} (${pct(o.average.valuableShare)}).`,
       `Measured on ${o.n.toLocaleString("en-US")} fully scanned systems like it of the EDDN year; one system can differ a lot from these.`,
+      o.metal ? metalLine(o.metal) : "",
       o.boxel
         ? `Sharpened by ${o.boxel.systems} system${o.boxel.systems === 1 ? "" : "s"} of this boxel whose bodies are known: boxels hold alike (${o.boxel.bodies >= 0 ? "+" : ""}${one(o.boxel.bodies)} bodies, gas giants ${o.boxel.gasGiantShare >= 0 ? "+" : "−"}${Math.round(Math.abs(o.boxel.gasGiantShare) * 100)} points).`
         : "",

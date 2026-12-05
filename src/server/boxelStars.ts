@@ -127,6 +127,8 @@ export interface BoxelStarSet {
   stars: Map<number, PredictedStarDTO>;
   /** How many of his scans showed the boxel's temperature factor. */
   witnesses: number;
+  /** The boxel's temperature factor as his scans read it (its metallicity, shared/metallicity.ts); null: no witness. */
+  factor: number | null;
   /**
    * Whether the boxel replaces its stars by small ones, as his scans show it: the share of its other heavy stars
    * (1.44 solar masses and more) and of its lighter ones that are then replaced; null where no scan tells.
@@ -438,7 +440,7 @@ export function boxelStarSet(
       const star = a.skip.has(n) ? null : noScoopStar(a.frame, n);
       if (star) stars.set(n, star);
     }
-    return { stars, witnesses: 0, window: null, replaced: { heavy: null, light: null } };
+    return { stars, witnesses: 0, factor: null, window: null, replaced: { heavy: null, light: null } };
   }
   const { frame, after } = boxelPositionSet(prefix, upTo, here);
   if (!frame || !after || !STAR_CLASS_SHARE[frame.code]) return null;
@@ -456,7 +458,7 @@ export function boxelStarSet(
     const star = starOf(frame, n, at, v);
     if (star) stars.set(n, star);
   }
-  const set = { stars, witnesses: v.witnesses, window: v.window, replaced: v.swapped };
+  const set = { stars, witnesses: v.witnesses, factor: v.factor, window: v.window, replaced: v.swapped };
   memo.set(after, { key, set });
   return set;
 }

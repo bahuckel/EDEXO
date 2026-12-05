@@ -55,7 +55,8 @@ export interface BoxelHelium {
   /** The gas giants' helium share, %, the mean over the systems read. */
   helium: number;
   systems: number;
-  from: "scan" | "edastro";
+  /** "metal": no gas giant read; the boxel's metallicity (its stars) says it (shared/metallicity.ts). */
+  from: "scan" | "edastro" | "metal";
 }
 
 /** An unscanned system of a helium-rich boxel: the Boxels table's Bodies cell. */
@@ -69,6 +70,15 @@ export interface HeliumRichDTO extends BoxelHelium {
 /** The helium mark for a system: its words in the Bodies cell, the CSV, and the hover text. */
 export function heliumRichWords(h: HeliumRichDTO): { text: string; csv: string; title: string } {
   const pct = (x: number) => `${Math.max(1, Math.round(x * 100))} %`;
+  if (h.from === "metal")
+    return {
+      text: `He-rich ${pct(h.share)}`,
+      csv: `He-rich ${pct(h.share)}`,
+      title:
+        `Helium-rich gas giants likely: no gas giant of this boxel has been read, but its stars' temperature says it is ` +
+        `very metal-rich, and in such boxels ${pct(h.ggShare)} of systems with a gas giant have a helium-rich one` +
+        (h.share < h.ggShare ? `; with this system's own chance of a gas giant, ${pct(h.share)}.` : "."),
+    };
   const read =
     h.from === "scan"
       ? `you scanned ${h.systems === 1 ? "a gas giant in one of its systems" : `gas giants in ${h.systems} of its systems`}`

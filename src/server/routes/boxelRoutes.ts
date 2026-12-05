@@ -28,6 +28,7 @@ import { boxelArrivalScans, boxelStarCheck, boxelStarSet, setBoxelNebulaSource, 
 import { loadSpatialCatalogue } from "../spatialCatalogue.js";
 import { loadReplacedTable, nearReplaced, noteOwnReplaced, ownReplaced, ownReplacedVersion } from "../boxelReplacedMap.js";
 import { boxelHeliumOf, loadHeliumTable, systemHeliumOf } from "../boxelHelium.js";
+import { boxelMetalOf, loadMetalTable } from "../boxelMetal.js";
 import { logBoxelStarMisses } from "../boxelStarMissLog.js";
 import type { GameStateStore } from "../gameState.js";
 import { getCachedSpeciesDatabase } from "../snapshot.js";
@@ -416,6 +417,13 @@ export function registerBoxelRoutes(
         boxelHelium: (b, mine) => {
           const frame = boxelFrameFor(b.prefix);
           return frame ? boxelHeliumOf(Number(frame.base), mine, loadHeliumTable(ctx.root)) : null;
+        },
+        // The boxel's metallicity (docs/plan-1.4.5.md §1d): his scans' temperature factor, else the EDDN year's file.
+        metal: (b, scans, known) => {
+          const frame = boxelFrameFor(b.prefix);
+          if (!frame) return null;
+          const set = scans.size ? boxelStarSet(b.prefix, b.end, hereOf(store), scans, known) : null;
+          return boxelMetalOf(set, loadMetalTable(ctx.root), "abcdefgh".indexOf(frame.code), Number(frame.base));
         },
         dice: (b) => {
           const frame = boxelFrameFor(b.prefix);
