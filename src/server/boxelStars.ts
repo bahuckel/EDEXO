@@ -49,6 +49,8 @@ import {
 } from "../shared/stellarScoop.js";
 import { boxelReplacement, replacedShare, replacementWitness } from "../shared/stellarReplaced.js";
 import { agePathName } from "../shared/bioByAgePath.js";
+import { nebulaDistances, nebulaTTauriShare, type NebulaDistances } from "../shared/nebulaTTauri.js";
+import type { SpatialPoint } from "../shared/spatialGates.js";
 import { withScoop } from "../shared/scoopShare.js";
 import { systemAgeClass } from "../shared/systemAgeClass.js";
 import {
@@ -86,6 +88,33 @@ export interface BoxelReplacedSource {
 let replacedSource: BoxelReplacedSource | null = null;
 export function setBoxelReplacedSource(source: BoxelReplacedSource | null): void {
   replacedSource = source;
+}
+
+/**
+ * The nebulae (data/exomastery/spatial-catalogue.json, real and procgen) for the b and c T Tauri share by the place
+ * (shared/nebulaTTauri.ts; owner 2026-12-05: "Nebula T Tauri table - do it"). Read on the first question; null (or
+ * a build without the file): the Sol-only table on the young path, as before.
+ */
+let nebulaSource: (() => readonly SpatialPoint[] | null) | null = null;
+const nebulaNear = new Map<string, NebulaDistances | null>();
+export function setBoxelNebulaSource(source: (() => readonly SpatialPoint[] | null) | null): void {
+  nebulaSource = source;
+  nebulaNear.clear();
+}
+/** Refresh exomastery: the catalogue may have new nebulae, so the distances are measured again. */
+export function clearBoxelNebulaCache(): void {
+  nebulaNear.clear();
+}
+function nebulaeNear(base: string, at: Vec3): NebulaDistances | null {
+  if (!nebulaSource) return null;
+  let near = nebulaNear.get(base);
+  if (near === undefined) {
+    const pts = nebulaSource();
+    near = pts?.length ? nebulaDistances(pts, at) : null;
+    if (nebulaNear.size > 4096) nebulaNear.clear();
+    nebulaNear.set(base, near);
+  }
+  return near;
 }
 
 const centreOf = (frame: BoxelFrame): Vec3 => {
@@ -320,11 +349,17 @@ function starAnswerOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alo
       ]),
     };
   }
-  // Mass codes b and c on the young path: some are still T Tauri stars, and which ones is on no roll found; how many
-  // goes by the distance from Sol (stellarClass.ts YOUNG_T_TAURI: a fifth near Sol, about 1 % beyond 10,000 ly).
-  // Shown as likely, with that share in its odds.
-  const tTauri = youngTTauriShare(frame.code, Math.hypot(...centre));
-  if (tTauri != null && tTauri >= YOUNG_T_TAURI_FROM && youngBC) {
+  // Mass codes b and c: some are still T Tauri stars, and which ones is on no roll found; how many goes by the age
+  // path, the distance from Sol and the distance to the nearest nebula (shared/nebulaTTauri.ts: on the young path a
+  // fifth near Sol, about 1 % beyond 10,000 ly, 3 to 6 times the far share within 50 ly of a real nebula; path A and
+  // old 0.4 % far from one, up to 7 % next to one). Without the nebulae, the young path by the distance from Sol
+  // (stellarClass.ts YOUNG_T_TAURI). Shown as likely, with that share in its odds.
+  const fromSol = Math.hypot(...centre);
+  const nebulae = frame.code === "b" || frame.code === "c" ? nebulaeNear(String(frame.base), centre) : null;
+  const tTauri =
+    (nebulae ? nebulaTTauriShare(frame.code, agePathName(frame.code, addressOf(frame, n)), fromSol, nebulae) : null) ??
+    (youngBC ? youngTTauriShare(frame.code, fromSol) : null);
+  if (tTauri != null && tTauri >= YOUNG_T_TAURI_FROM) {
     const stillItself = Math.min(alive, (1 - tTauri) * (1 - replaced));
     const top = Math.round(right * stillItself * 1000) / 1000;
     return {
@@ -410,7 +445,7 @@ export function boxelStarSet(
   const v = verdictsOf(frame, evidenceOf(frame, after, scans));
   // What his scans show of this boxel speaks for its neighbours too (server/boxelReplacedMap.ts), over the file's.
   if (v.swapped.heavy != null) replacedSource?.note(Number(frame.base), centreOf(frame), v.swapped.heavy >= 0.5);
-  const key = `${v.factor}|${v.window?.width}|${v.window?.bases.join()}|${JSON.stringify(v.windows?.ranges ?? null)}|${v.swapped.heavy}|${v.swapped.light}|${replacedSource?.version() ?? ""}`;
+  const key = `${v.factor}|${v.window?.width}|${v.window?.bases.join()}|${JSON.stringify(v.windows?.ranges ?? null)}|${v.swapped.heavy}|${v.swapped.light}|${replacedSource?.version() ?? ""}|${nebulaSource ? 1 : 0}`;
   const had = memo.get(after);
   if (had?.key === key) return had.set;
   const stars = new Map<number, PredictedStarDTO>();

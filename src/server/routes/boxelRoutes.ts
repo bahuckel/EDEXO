@@ -24,7 +24,8 @@ import type { Vec3 } from "../../shared/boxelOrder.js";
 import { createBoxelLookups } from "../boxelLookup.js";
 import { setGalaxyHuntLookupService } from "../galaxyHuntLookups.js";
 import { arrivalStarScan, boxelJournalFacts, notableBodiesForSystem, systemBodyTally } from "../snapshotSystemInfo.js";
-import { boxelArrivalScans, boxelStarCheck, boxelStarSet, setBoxelReplacedSource } from "../boxelStars.js";
+import { boxelArrivalScans, boxelStarCheck, boxelStarSet, setBoxelNebulaSource, setBoxelReplacedSource } from "../boxelStars.js";
+import { loadSpatialCatalogue } from "../spatialCatalogue.js";
 import { loadReplacedTable, nearReplaced, noteOwnReplaced, ownReplaced, ownReplacedVersion } from "../boxelReplacedMap.js";
 import { boxelHeliumOf, loadHeliumTable, systemHeliumOf } from "../boxelHelium.js";
 import { logBoxelStarMisses } from "../boxelStarMissLog.js";
@@ -165,6 +166,11 @@ export function registerBoxelRoutes(
     note: noteOwnReplaced,
     version: ownReplacedVersion,
   });
+  /*
+    The nebulae, real and procgen (data/exomastery/spatial-catalogue.json): the b and c T Tauri share goes by the
+    nearest one (shared/nebulaTTauri.ts). A build without the file keeps the Sol-only table.
+  */
+  setBoxelNebulaSource(() => loadSpatialCatalogue(ctx.root)?.nebulae ?? null);
   /*
     The systems he has flown, by boxel, with the journals' own positions: seen positions for the predictions
     (server/boxelPositions.ts). Built once per journal store and again when a system is added.

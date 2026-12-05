@@ -1,5 +1,6 @@
 import { clearAchievementsCache } from "./achievements.js";
 import { clearBodyTypePriorCache } from "./bodyTypePrior.js";
+import { clearBoxelNebulaCache } from "./boxelStars.js";
 import { clearChanceCalibrationCache } from "./chanceCalibration.js";
 import { clearChanceRecalibrationCache } from "./chanceRecalibration.js";
 import { clearCodexFirstCache } from "./codexFirst.js";
@@ -91,6 +92,7 @@ export function reloadSpeciesDerivedCaches(): void {
   clearChanceCalibrationCache();
   clearChanceRecalibrationCache();
   clearSpatialCatalogueCache();
+  clearBoxelNebulaCache();
   clearRegionMapCache();
   // Review 2026-11-10 §5: genus co-occurrence, colour rarity and region sites, the codex region tables, geology,
   // the region names of the galaxy scan, sector provenance and rarity were kept until a restart.
