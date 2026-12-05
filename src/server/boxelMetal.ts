@@ -7,6 +7,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { BoxelMetal } from "../shared/metallicity.js";
+import { METAL_TABLE } from "../shared/metallicityTable.js";
+import { boxelTemperatureFactor, temperatureWitness } from "../shared/stellarScoop.js";
+import type { ArrivalStarScan } from "../shared/stellarScoop.js";
+import type { Vec3 } from "../shared/boxelOrder.js";
+import { boxelPositionSet } from "./boxelPositions.js";
+import { developerNumbersIn } from "./developerPopulatedSystems.js";
 
 const MAGIC = "EDEXOMET";
 const STRIDE = 256;
@@ -128,7 +134,33 @@ export function clearMetalTable(): void {
   cache = null;
 }
 
-/** A boxel's metallicity: his scans' factor (from the star set) first, else the file's. */
+/**
+ * The boxel's metallicity factor from his scans of its arrival stars (the median of the calm-path witnesses, as the star
+ * set reads it), for every mass code the table covers. Mass code e too, which the star set leaves out because its
+ * stars' class needs no factor (owner 2026-12-05: "No chip on the e-boxel" he discovered himself, so the EDDN year's
+ * file cannot know it). Null when the boxel cannot be placed or the code is not measured.
+ */
+export function scansMetalFactor(
+  prefix: string,
+  upTo: number,
+  here: { name: string; pos: Vec3 } | null,
+  scans: ReadonlyMap<number, ArrivalStarScan>,
+): { factor: number | null; witnesses: number } | null {
+  if (!scans.size) return null;
+  const { frame, after } = boxelPositionSet(prefix, upTo, here);
+  if (!frame || !after || !METAL_TABLE[frame.code]) return null;
+  const handPlaced = developerNumbersIn(frame.base);
+  const witnesses: { ratio: number; calm: boolean }[] = [];
+  for (const [n, scan] of scans) {
+    const at = after.get(n);
+    if (at == null || handPlaced.has(n)) continue;
+    const w = temperatureWitness(frame.base | (BigInt(n) << frame.shift), frame.code, at, scan, true);
+    if (w) witnesses.push(w);
+  }
+  return { factor: boxelTemperatureFactor(witnesses), witnesses: witnesses.length };
+}
+
+/** A boxel's metallicity: his scans' factor first, else the file's. */
 export function boxelMetalOf(
   scans: { factor: number | null; witnesses: number } | null,
   table: MetalTable | null,

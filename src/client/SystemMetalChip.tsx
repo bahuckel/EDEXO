@@ -38,10 +38,11 @@ const pct1 = (x: number) => (x > 0 && x < 0.01 ? "under 1 %" : pct(x));
 export function SystemMetalChip({ m }: { m: SystemMetalDTO }) {
   const [open, setOpen] = useState(false);
   const { metal, here, all, band, code } = m;
+  // Short in the panel (owner 2026-12-05: "a little text heavy on the top and bottom"), the how on hover.
   const read =
     metal.from === "scan"
-      ? `read off ${metal.witnesses === 1 ? "the arrival star you scanned" : `${metal.witnesses} arrival stars you scanned`} in this boxel`
-      : `read off ${metal.witnesses === 1 ? "one arrival star" : `${metal.witnesses} arrival stars`} of this boxel scanned in the EDDN year`;
+      ? `${metal.witnesses === 1 ? "your scan" : `${metal.witnesses} of your scans`}`
+      : `${metal.witnesses === 1 ? "1 star" : `${metal.witnesses} stars`}, EDDN year`;
   const rows: [string, string, string][] = [
     ["Bodies, when a system has planets", here[2].toFixed(1), all[2].toFixed(1)],
     ["Systems with a gas giant", pct(here[4]), pct(all[4])],
@@ -50,10 +51,10 @@ export function SystemMetalChip({ m }: { m: SystemMetalDTO }) {
   ];
   const types =
     metal.level === "high" || metal.level === "rich"
-      ? "Its planets lean rocky: in metal-rich boxels rocky bodies are 39–47 % of planets and moons, high metal content ones 18–25 %."
+      ? "Planets lean rocky (rocky 39–47 %, high metal content 18–25 %)."
       : metal.level === "poor" || metal.level === "low"
-        ? "Its planets lean to high metal content: in metal-poor boxels those are 41–65 % of planets and moons, rocky ones 7–24 %."
-        : "Its planet types are the usual mix.";
+        ? "Planets lean high metal content (41–65 %, rocky 7–24 %)."
+        : "Planet types: the usual mix.";
   return (
     <Popover
       open={open}
@@ -74,10 +75,11 @@ export function SystemMetalChip({ m }: { m: SystemMetalDTO }) {
       }
     >
       <h3 className="sys-metal-pop__head">Boxel metallicity: {METAL_LEVEL_SHORT[metal.level].toLowerCase()}</h3>
-      <p className="sys-metal-pop__line">
-        Factor <b>{metal.factor.toFixed(4)}</b> (band {band.from}–{band.to}), {read}. It is the boxel's stars' temperature
-        against what their mass gives, one value for the whole boxel, and the same hidden value as its gas giants'
-        helium.
+      <p
+        className="sys-metal-pop__line"
+        title="The boxel's stars' temperature against what their mass gives: one value for the whole boxel, the same hidden value as its gas giants' helium."
+      >
+        Factor <b>{metal.factor.toFixed(4)}</b> · band {band.from}–{band.to} · {read}
       </p>
       <table className="sys-metal-pop__table">
         <thead>
@@ -98,10 +100,11 @@ export function SystemMetalChip({ m }: { m: SystemMetalDTO }) {
         </tbody>
       </table>
       <p className="sys-metal-pop__line">{types}</p>
-      <p className="sys-metal-pop__line dim">
-        Metallicity sets how many bodies and gas giants a system holds, not whether it has planets. Measured on{" "}
-        {here[0].toLocaleString("en-GB")} fully scanned systems of this band in the EDDN year; the Boxels table's body
-        counts use it.
+      <p
+        className="sys-metal-pop__line dim"
+        title="Fully scanned systems of the EDDN year in boxels of this band. The Boxels table's body counts use the same figures."
+      >
+        From {here[0].toLocaleString("en-GB")} fully scanned systems.
       </p>
     </Popover>
   );

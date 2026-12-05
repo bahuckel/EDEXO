@@ -39,10 +39,10 @@ describe("the System card's metallicity chip", () => {
     expect(host.contains(panel)).toBe(false);
     const pop = document.body.textContent!;
     expect(pop).toContain("Boxel metallicity: very metal-rich");
-    expect(pop).toContain("Factor 1.0150 (band 1.011–1.0205), read off 2 arrival stars you scanned in this boxel");
+    expect(pop).toContain("Factor 1.0150 · band 1.011–1.0205 · 2 of your scans");
     expect(pop).toContain("Bodies, when a system has planets");
     expect(pop).toContain("Mass code d average");
-    expect(pop).toContain("Its planets lean rocky");
+    expect(pop).toContain("Planets lean rocky");
   });
 
   it("says where a file's value came from, and a poor boxel's planet types", () => {
@@ -50,8 +50,8 @@ describe("the System card's metallicity chip", () => {
     act(() => root.render(<SystemMetalChip m={m} />));
     act(() => host.querySelector("button")!.click());
     const pop = document.body.textContent!;
-    expect(pop).toContain("read off one arrival star of this boxel scanned in the EDDN year");
-    expect(pop).toContain("lean to high metal content");
+    expect(pop).toContain("· 1 star, EDDN year");
+    expect(pop).toContain("Planets lean high metal content");
   });
 
   it("has nothing for a band not measured", () => {

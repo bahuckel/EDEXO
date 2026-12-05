@@ -56,8 +56,10 @@ export function temperatureWitness(
   code: MassCode,
   after: number,
   scan: ArrivalStarScan,
+  /** Any code the temperature rule covers (the boxel's metallicity, b to e), not only the ones whose class it sharpens. */
+  forMetal = false,
 ): { ratio: number; calm: boolean } | null {
-  if (STAR_CLASS_SHARE[code]?.sharpened == null) return null;
+  if (!forMetal && STAR_CLASS_SHARE[code]?.sharpened == null) return null;
   if (!(MAIN_SEQUENCE as readonly string[]).includes(scan.starType)) return null;
   const dice = starDice(address, code, after);
   if (!dice || Math.round(scan.stellarMass * 256) !== dice.birthMass) return null;

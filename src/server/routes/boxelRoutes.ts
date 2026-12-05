@@ -28,7 +28,7 @@ import { boxelArrivalScans, boxelStarCheck, boxelStarSet, setBoxelNebulaSource, 
 import { loadSpatialCatalogue } from "../spatialCatalogue.js";
 import { loadReplacedTable, nearReplaced, noteOwnReplaced, ownReplaced, ownReplacedVersion } from "../boxelReplacedMap.js";
 import { boxelHeliumOf, loadHeliumTable, systemHeliumOf } from "../boxelHelium.js";
-import { boxelMetalOf, loadMetalTable } from "../boxelMetal.js";
+import { boxelMetalOf, loadMetalTable, scansMetalFactor } from "../boxelMetal.js";
 import { systemMetalOf } from "../../shared/metallicity.js";
 import { boxelFrame } from "../../shared/stellarPlacement.js";
 import { logBoxelStarMisses } from "../boxelStarMissLog.js";
@@ -421,10 +421,10 @@ export function registerBoxelRoutes(
           return frame ? boxelHeliumOf(Number(frame.base), mine, loadHeliumTable(ctx.root)) : null;
         },
         // The boxel's metallicity (docs/plan-1.4.5.md §1d): his scans' temperature factor, else the EDDN year's file.
-        metal: (b, scans, known) => {
+        metal: (b, scans) => {
           const frame = boxelFrameFor(b.prefix);
           if (!frame) return null;
-          const set = scans.size ? boxelStarSet(b.prefix, b.end, hereOf(store), scans, known) : null;
+          const set = scansMetalFactor(b.prefix, b.end, hereOf(store), scans);
           return boxelMetalOf(set, loadMetalTable(ctx.root), "abcdefgh".indexOf(frame.code), Number(frame.base));
         },
         dice: (b) => {
@@ -477,7 +477,7 @@ export function registerBoxelRoutes(
     }
     const store = opts.getJournalStore?.() ?? null;
     const scans = store ? boxelArrivalScans(b.prefix, store.visitedSystems.entries(), (a) => arrivalStarScan(store, a)) : new Map();
-    const set = scans.size ? boxelStarSet(b.prefix, Math.max(b.index ?? 0, ...scans.keys()), hereOf(store), scans) : null;
+    const set = scansMetalFactor(b.prefix, Math.max(b.index ?? 0, ...scans.keys()), hereOf(store), scans);
     const metal = boxelMetalOf(set, loadMetalTable(ctx.root), "abcdefgh".indexOf(frame.code), Number(frame.base));
     res.json({ ok: true, metal: metal ? systemMetalOf(frame.code, metal) : null });
   });
