@@ -213,6 +213,13 @@ export function EddnRulesView({ onChanged }: { onChanged: () => void }) {
               </div>
             );
           })}
+          {draft.conditions.some((c) => c.field === "wasDiscovered" && c.op === "isFalse") ? (
+            // Owner 2026-12-05: a "new discovery" rule needs a word that the rest of it must be rare.
+            <p className="dim tiny eddn-rule-edit__note" role="note">
+              New discoveries only: thousands of bodies a day are first scans. Pair it with a rare condition (a green gas giant, a rare star class, a codex
+              entry). A common one fills the Kept list, and with the bell on the hourly limit holds the rest back.
+            </p>
+          ) : null}
           <div className="eddn-tab__bar">
             <button
               type="button"
