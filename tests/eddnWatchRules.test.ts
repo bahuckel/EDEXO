@@ -329,3 +329,89 @@ describe("finds into the bell", () => {
     }
   });
 });
+
+describe("only new discoveries (owner 2026-12-05)", () => {
+  it("is off by default and kept when saved", () => {
+    expect(DEFAULT_EDDN_WATCH_PREFS.newOnly).toBe(false);
+    expect(mergeEddnWatchPrefs(undefined, { newOnly: true }).newOnly).toBe(true);
+    expect(mergeEddnWatchPrefs({ ...DEFAULT_EDDN_WATCH_PREFS, newOnly: true }, { newOnly: "yes" }).newOnly).toBe(true);
+  });
+
+  it("a body counts only when its scan says nobody had discovered it", () => {
+    const p = with_({ newOnly: true });
+    const he = { planetClass: "Helium gas giant" };
+    expect(keys(eddnBodyFinds(body(he, { discovered: false }), p, ctx))).toEqual(["preset:helium"]);
+    expect(eddnBodyFinds(body(he, { discovered: true }), p, ctx)).toEqual([]);
+    expect(eddnBodyFinds(body(he, { discovered: null }), p, ctx)).toEqual([]);
+    expect(eddnBodyFinds(body(he), p, ctx)).toEqual([]);
+    expect(keys(eddnBodyFinds(body(he, { discovered: true }), ON, ctx))).toEqual(["preset:helium"]);
+  });
+
+  it("a codex entry waits for a body of its system heard undiscovered, and is dropped after the wait", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "edexo-eddn-new-"));
+    try {
+      const notices = createNoticesService({ filePath: path.join(dir, "edexo-notices.json") });
+      notices.setPrefs({ eddnWatch: { on: true, newOnly: true } });
+      let t = Date.parse("2026-12-05T20:00:00Z");
+      const glue = createEddnWatchNotices({ notices, here: () => null, push: () => undefined, now: () => t });
+      const codex = (sys: string) => ({
+        kind: "codex" as const,
+        systemId64: sys,
+        system: `Sys ${sys}`,
+        bodyId: 0,
+        body: null,
+        pos: null,
+        token: "$Codex_Ent_Green_Sudarsky_Class_II_Name;",
+        name: "green sudarsky class ii",
+        entryId: null,
+        category: null,
+        subCategory: null,
+        region: null,
+        at: "2026-12-05T20:00:00Z",
+        software: "EDMC",
+      });
+      const scanned = (sys: string, discovered: boolean | null) => ({
+        key: `${sys}:5`,
+        systemId64: sys,
+        bodyId: 5,
+        system: `Sys ${sys}`,
+        body: `Sys ${sys} 5`,
+        pos: null,
+        scan: { planetClass: "Sudarsky class II gas giant" },
+        discovered,
+        mapped: null,
+        footfall: null,
+        bio: null,
+        geo: null,
+        genuses: [],
+        species: [],
+        firstAt: "2026-12-05T20:00:00Z",
+        lastAt: "2026-12-05T20:00:00Z",
+        software: "EDMC",
+        heardAt: 0,
+      });
+      const ggg = () => notices.list().filter((n) => n.kind === "eddn").map((n) => n.system);
+      // Codex first, then an undiscovered body of that system: told.
+      glue.onCodex(codex("1"));
+      expect(ggg()).toEqual([]);
+      t += 60_000;
+      glue.onBody(scanned("1", false));
+      expect(ggg()).toEqual(["Sys 1"]);
+      // A body heard undiscovered first: its system's codex entry is told at once.
+      glue.onBody(scanned("2", false));
+      glue.onCodex(codex("2"));
+      expect(ggg().sort()).toEqual(["Sys 1", "Sys 2"]);
+      // An already-discovered system: never told.
+      glue.onCodex(codex("3"));
+      glue.onBody(scanned("3", true));
+      // Too late: the undiscovered body comes after the wait.
+      glue.onCodex(codex("4"));
+      t += 6 * 60_000;
+      glue.tick();
+      glue.onBody(scanned("4", false));
+      expect(ggg().sort()).toEqual(["Sys 1", "Sys 2"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

@@ -53,7 +53,7 @@ export function eddnSummary(p: EddnWatchPrefsDTO): string {
     p.codexRules.filter((r) => r.on).length +
     (p.bioMin != null ? 1 : 0) +
     (p.myRules ? 1 : 0);
-  return `on · ${rules} rule${rules === 1 ? "" : "s"} · ${p.maxLy == null ? "anywhere" : `within ${p.maxLy.toLocaleString("en-US")} ly`}`;
+  return `on · ${rules} rule${rules === 1 ? "" : "s"} · ${p.maxLy == null ? "anywhere" : `within ${p.maxLy.toLocaleString("en-US")} ly`}${p.newOnly ? " · new discoveries only" : ""}`;
 }
 
 const FIND_CSV = [
@@ -273,6 +273,20 @@ export function EddnWatchSection({
               <DraftNumber min={1} max={100_000} value={prefs.maxLy} disabled={busy} ariaLabel="Within light years" onCommit={(maxLy) => onSave({ maxLy })} />{" "}
               <span className="dim">ly of you</span>
             </>
+          ) : null}
+        </span>
+        <label htmlFor="eddn-new-only">Only new</label>
+        <span>
+          <label className="options-toggle" title="A body counts only when its scan says nobody had discovered it; a codex entry only when a body of its system is heard undiscovered within 5 minutes">
+            <input id="eddn-new-only" type="checkbox" checked={prefs.newOnly} disabled={busy} onChange={(ev) => onSave({ newOnly: ev.target.checked })} />
+            <span>New discoveries only: bodies nobody had scanned before</span>
+          </label>
+          {prefs.newOnly ? (
+            <span className="dim tiny options-eddn__note" role="note">
+              {" "}
+              Pair it with rare rules (green gas giants, rare star classes, a codex entry). A common one (Earth-like, terraformable, neutron stars, high
+              biological counts) can still bring many notices an hour across the galaxy: the hourly cap holds the rest back, but keep the rules narrow.
+            </span>
           ) : null}
         </span>
         <label htmlFor="eddn-per-hour">At most</label>

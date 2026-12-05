@@ -9,6 +9,7 @@ import {
   eddnCodexFinds,
   EddnFindGate,
   DEFAULT_EDDN_WATCH_PREFS,
+  EDDN_NEW_CODEX_WAIT_MS,
   type EddnFind,
   type EddnWatchPrefsDTO,
   type Pos,
@@ -57,6 +58,29 @@ export function createEddnWatchNotices(opts: {
   filePath?: string;
 }): EddnWatchNotices {
   const gate = new EddnFindGate(opts.now);
+  const now = opts.now ?? Date.now;
+  /*
+    "Only new discoveries" for codex entries: a codex line says nothing of discovery, so an entry counts as new when a
+    body of its system is heard undiscovered (WasDiscovered false) within EDDN_NEW_CODEX_WAIT_MS, before or after it
+    (a codex entry usually comes just before its scan). Both maps are bounded.
+  */
+  const newSystems = new Map<string, number>();
+  const pending = new Map<string, { finds: EddnFind[]; at: number }>();
+  const NEW_SYSTEMS_MAX = 5000;
+  const PENDING_MAX = 500;
+  const markNew = (sys: string) => {
+    newSystems.delete(sys);
+    newSystems.set(sys, now());
+    if (newSystems.size > NEW_SYSTEMS_MAX) newSystems.delete(newSystems.keys().next().value!);
+  };
+  const seenNew = (sys: string) => {
+    const at = newSystems.get(sys);
+    return at != null && now() - at <= EDDN_NEW_CODEX_WAIT_MS;
+  };
+  const expirePending = () => {
+    const t = now();
+    for (const [sys, v] of pending) if (t - v.at > EDDN_NEW_CODEX_WAIT_MS) pending.delete(sys);
+  };
   let list: EddnFind[] = [];
   if (opts.filePath && existsSync(opts.filePath)) {
     try {
@@ -103,8 +127,27 @@ export function createEddnWatchNotices(opts: {
     onBody(b) {
       const p = prefs();
       if (!p.on) return;
+      if (b.discovered === false) {
+        markNew(b.systemId64);
+        const waiting = pending.get(b.systemId64);
+        if (waiting) {
+          pending.delete(b.systemId64);
+          if (now() - waiting.at <= EDDN_NEW_CODEX_WAIT_MS) tell(waiting.finds);
+        }
+      }
       const finds = eddnBodyFinds(
-        { key: b.key, systemId64: b.systemId64, system: b.system, body: b.body, pos: b.pos, scan: b.scan, bio: b.bio, at: b.lastAt, software: b.software },
+        {
+          key: b.key,
+          systemId64: b.systemId64,
+          system: b.system,
+          body: b.body,
+          pos: b.pos,
+          scan: b.scan,
+          bio: b.bio,
+          discovered: b.discovered,
+          at: b.lastAt,
+          software: b.software,
+        },
         p,
         ctx(),
       );
@@ -118,12 +161,19 @@ export function createEddnWatchNotices(opts: {
         p,
         ctx(),
       );
-      if (finds.length) tell(finds);
+      if (!finds.length) return;
+      if (!p.newOnly || seenNew(e.systemId64)) return void tell(finds);
+      // Wait for a body of this system heard undiscovered (or drop it after EDDN_NEW_CODEX_WAIT_MS).
+      expirePending();
+      const cur = pending.get(e.systemId64);
+      if (cur) cur.finds.push(...finds);
+      else if (pending.size < PENDING_MAX) pending.set(e.systemId64, { finds, at: now() });
     },
     announce(f) {
       tell([f]);
     },
     tick() {
+      expirePending();
       const p = prefs();
       let added = false;
       for (const h of gate.close()) added = opts.notices.announceEddnHeldBack(h, p.perHour) || added;

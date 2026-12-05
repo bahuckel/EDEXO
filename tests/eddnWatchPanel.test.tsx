@@ -121,6 +121,18 @@ describe("the section", () => {
     expect(saved[1]).toEqual({ maxLy: 1000 });
   });
 
+  it("new discoveries only: saves the tick and, once on, says to keep the rules narrow", () => {
+    const saved = mount({ ...DEFAULT_EDDN_WATCH_PREFS, on: true });
+    expect(box("New discoveries only").checked).toBe(false);
+    expect(host.textContent).not.toContain("keep the rules narrow");
+    act(() => box("New discoveries only").click());
+    expect(saved).toEqual([{ newOnly: true }]);
+    mount({ ...DEFAULT_EDDN_WATCH_PREFS, on: true, newOnly: true });
+    expect(box("New discoveries only").checked).toBe(true);
+    expect(host.querySelector('[role="note"]')!.textContent).toContain("keep the rules narrow");
+    expect(eddnSummary({ ...DEFAULT_EDDN_WATCH_PREFS, on: true, newOnly: true })).toBe("on · 2 rules · anywhere · new discoveries only");
+  });
+
   it("lists the last finds, the newest twenty first, with all of them a click away", async () => {
     mount({ ...DEFAULT_EDDN_WATCH_PREFS, on: true }, Array.from({ length: 25 }, (_, i) => find(i)));
     await act(async () => {

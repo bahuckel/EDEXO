@@ -13,6 +13,9 @@
  * - **Codex rules**: an entry whose name holds a text ("Green Gas Giant", "Amphora", "Fumerola Aquatis").
  * - **Range**: within N ly of him, or anywhere.
  * - **At most N notices an hour per rule**; the rest of that hour is counted and told in one line.
+ * - **Only new discoveries** (owner 2026-12-05: "a "is New Discovery" rule ... get only ones that are not scanned"):
+ *   with it on, a body counts only when its scan says nobody had discovered it (`WasDiscovered: false`), and a codex
+ *   entry only when a body of its system was heard undiscovered within EDDN_NEW_CODEX_WAIT_MS (server side).
  *
  * Defaults are the plan's proposals (§5, not yet answered): off; green and Helium gas giants ticked; anywhere; ten an
  * hour per rule.
@@ -98,7 +101,12 @@ export interface EddnWatchPrefsDTO {
   maxLy: number | null;
   /** At most this many notices an hour per rule. */
   perHour: number;
+  /** Only new discoveries: bodies nobody had discovered; codex entries in a system heard undiscovered. */
+  newOnly: boolean;
 }
+
+/** A codex entry under "only new discoveries" waits this long for a body of its system heard undiscovered. */
+export const EDDN_NEW_CODEX_WAIT_MS = 5 * 60_000;
 
 export const EDDN_CODEX_RULES_MAX = 20;
 export const EDDN_PER_HOUR_MAX = 100;
@@ -131,6 +139,7 @@ export const DEFAULT_EDDN_WATCH_PREFS: EddnWatchPrefsDTO = {
   codexRules: [],
   maxLy: null,
   perHour: 10,
+  newOnly: false,
 };
 
 /** A saved or sent setting made whole: what is missing or malformed keeps the previous value. */
@@ -152,6 +161,7 @@ export function mergeEddnWatchPrefs(prev: EddnWatchPrefsDTO | undefined, raw: un
     codexRules: Array.isArray(r.codexRules) ? sanitizeCodexRules(r.codexRules) : sanitizeCodexRules(p.codexRules),
     maxLy: "maxLy" in r ? count(r.maxLy, p.maxLy, 1, 100_000) : p.maxLy,
     perHour: count(r.perHour, p.perHour, 1, EDDN_PER_HOUR_MAX) ?? p.perHour,
+    newOnly: bool(r.newOnly, p.newOnly),
   };
 }
 
@@ -200,6 +210,8 @@ export interface EddnBodyFacts {
   pos: Pos | null;
   scan: (Parameters<typeof customRuleHits>[0] & { starType?: string; subclass?: number; heliumPct?: number }) | null;
   bio: number | null;
+  /** The scan's `WasDiscovered`; null or absent: not heard yet. */
+  discovered?: boolean | null;
   at: string;
   software?: string | null;
 }
@@ -286,6 +298,8 @@ const RARE_FAMILY_PRESET: Partial<Record<RareStarFamily, EddnPresetKey>> = {
 /** What one body (as it now stands) meets: each switched-on rule once. Empty while the watch is off. */
 export function eddnBodyFinds(b: EddnBodyFacts, prefs: EddnWatchPrefsDTO, ctx: EddnMatchContext): EddnFind[] {
   if (!prefs.on) return [];
+  // Only new discoveries: the scan must say nobody had discovered it (asked again when the scan arrives).
+  if (prefs.newOnly && b.discovered !== false) return [];
   const d = dist(b.pos, ctx.here);
   if (!inRange(prefs, d)) return [];
   const out: EddnFind[] = [];
