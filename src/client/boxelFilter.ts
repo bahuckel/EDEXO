@@ -15,10 +15,10 @@ import { RARE_STAR_KEYS, RARE_STAR_SUMMARY, rareFamilyOfLabel } from "@shared/ra
 export type BoxelFilterKind = "system" | "body" | "star" | "species";
 
 export const BOXEL_FILTER_KINDS: readonly { value: BoxelFilterKind; label: string; hint: string }[] = [
-  { value: "system", label: "System name", hint: "e.g. d1-12" },
-  { value: "body", label: "Body type", hint: "e.g. Earth-like, Water world, Helium gas giant, green" },
-  { value: "star", label: "Star type", hint: "pick a type (≈ predicted ones too)" },
-  { value: "species", label: "Exobio species", hint: "e.g. Stratum, Tussock Ignis, Anemone" },
+  { value: "system", label: "a name", hint: "e.g. d1-12" },
+  { value: "body", label: "a body type", hint: "e.g. Earth-like, Water world, Helium gas giant, green" },
+  { value: "star", label: "a star type", hint: "pick a type (≈ predicted ones too)" },
+  { value: "species", label: "an exobio species", hint: "e.g. Stratum, Tussock Ignis, Anemone" },
 ];
 
 /** Short names for the notable kinds, as the table shows them. */
@@ -112,7 +112,7 @@ export function boxelRowFilter(kind: BoxelFilterKind, raw: string): (r: BoxelTab
  */
 export const BOXEL_STAR_OPTIONS: readonly { value: string; label: string }[] = [
   { value: "", label: "Any star type" },
-  { value: RARE_STAR_FILTER, label: `Rare stars: ${RARE_STAR_SUMMARY}` },
+  { value: RARE_STAR_FILTER, label: `Any rare star (${RARE_STAR_SUMMARY})` },
   ...STAR_CLASSES.map((c) => ({ value: c.key, label: c.label })),
 ];
 

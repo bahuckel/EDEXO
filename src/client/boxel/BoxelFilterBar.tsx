@@ -38,6 +38,8 @@ export function BoxelFilterBar({
   const kindDef = BOXEL_FILTER_KINDS.find((k) => k.value === filterKind)!;
   return (
     <div className="boxel-filter" role="search">
+      {/* Not "Looking for" above it, which says where to fly (owner 2026-12-05: "a bit misleading"): this narrows the table. */}
+      <span className="dim tiny">Show only systems with</span>
       <Select
         ariaLabel="What the search looks at"
         className="boxel-filter__kind"
@@ -51,7 +53,7 @@ export function BoxelFilterBar({
       />
       {filterKind === "star" ? (
         <Select
-          ariaLabel="Star type"
+          ariaLabel="Show only systems with a star type"
           className="boxel-filter__input boxel-filter__star"
           value={BOXEL_STAR_OPTIONS.some((o) => o.value === filterQuery) ? filterQuery : ""}
           options={[...BOXEL_STAR_OPTIONS]}
@@ -61,8 +63,8 @@ export function BoxelFilterBar({
         <input
           type="search"
           className="my-exo-search-input boxel-filter__input"
-          placeholder={`${kindDef.label}: ${kindDef.hint}`}
-          aria-label={`Filter by ${kindDef.label.toLowerCase()}`}
+          placeholder={kindDef.hint}
+          aria-label={`Show only systems with ${kindDef.label}`}
           list={suggestions.length ? "boxel-filter-suggest" : undefined}
           value={filterQuery}
           onChange={(ev) => setFilterQuery(ev.target.value)}
