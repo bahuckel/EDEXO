@@ -25,6 +25,7 @@ import {
 } from "@shared/journalHistoryPreset";
 import { ExoMissLogPanel } from "./SpeciesCard";
 import { StarPredictionsPanel } from "./options/StarPredictionsPanel";
+import { OwnerToolsPanel } from "./options/OwnerToolsPanel";
 import { fmtCrExact } from "@shared/format";
 import {
   EXO_MAP_CR_MAX,
@@ -548,6 +549,7 @@ export function MapOptionsModal({
             </label>
           </FoldPanel>
           ) : null}
+          {compare ? <OwnerToolsPanel /> : null}
           <h4 className="options-group-head" title="What this install runs on, for a bug report">
             About
           </h4>

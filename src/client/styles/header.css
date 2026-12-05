@@ -750,3 +750,48 @@
 .modal-panel.options-modal {
   width: min(640px, 100%);
 }
+
+/* Options › Research, the owner's exe only (options/OwnerToolsPanel.tsx). */
+.owner-table {
+  /* Wider than a narrow Options window: it scrolls sideways rather than spill out. */
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 0.5rem 0;
+  font-size: var(--fs-xs);
+}
+.owner-table caption {
+  text-align: left;
+  font-weight: 600;
+  padding: 0.3rem 0 0.15rem;
+}
+.owner-table th,
+.owner-table td {
+  padding: 0.12rem 0.35rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--accent-a22);
+  white-space: nowrap;
+}
+.owner-table th[scope="row"],
+.owner-table td.dim {
+  text-align: left;
+  font-weight: 400;
+}
+.owner-table thead th {
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+.owner-legend {
+  margin: 0.4rem 0;
+  padding-left: 1.1rem;
+  font-size: var(--fs-xs);
+}
+.owner-saved {
+  white-space: pre-line;
+  font-size: var(--fs-xs);
+}
+

@@ -13,6 +13,7 @@ import { answerErrorsAsJson, catchAsyncRejections, redactForOtherDevices } from 
 import { registerSpeciesFilesRoutes } from "./routes/speciesFilesRoutes.js";
 import { registerGalaxyRoutes } from "./routes/galaxyRoutes.js";
 import { registerBoxelRoutes } from "./routes/boxelRoutes.js";
+import { registerOwnerRoutes } from "./routes/ownerRoutes.js";
 import { registerDiscoveriesRoutes } from "./routes/discoveriesRoutes.js";
 import { registerExpeditionRoutes } from "./routes/expeditionRoutes.js";
 import { registerNeutronRoutes } from "./routes/neutronRoutes.js";
@@ -149,6 +150,7 @@ export function createHttpServer(opts: HttpServerOptions): {
 
   registerGalaxyRoutes(app, opts, routeCtx);
   registerBoxelRoutes(app, opts, routeCtx);
+  registerOwnerRoutes(app, opts, routeCtx);
   registerDiscoveriesRoutes(app, opts, routeCtx);
   registerExpeditionRoutes(app, opts, routeCtx);
   registerNeutronRoutes(app, opts, routeCtx);

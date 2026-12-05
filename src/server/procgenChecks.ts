@@ -105,7 +105,7 @@ export function bodiesSeen(store: GameStateStore, addr: number): ProcgenBodiesSe
 }
 
 /** The arrival star's scan as the record keeps it. */
-function realScan(store: GameStateStore, addr: number): ProcgenCheckRecord["real"]["scan"] {
+export function realScan(store: GameStateStore, addr: number): ProcgenCheckRecord["real"]["scan"] {
   const stars = [...store.liveScansInSystem(addr), ...store.soldScansInSystem(addr)].filter(
     (r) => !r.isSynthetic && explorationRecordIsStellar(r) && !!r.starType?.trim(),
   );

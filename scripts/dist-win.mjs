@@ -196,5 +196,18 @@ runBuilder("Portable (server+client in one folder)");
 const out = join("dist", "electron-out");
 if (existsSync(out)) writeFileSync(join(out, "README.txt"), readme, "utf8");
 
+/*
+  The owner's research tools (owner 2026-12-05: "Only in my .exe, not shipping to others"; src/server/ownerTools.ts):
+  with EDEXO_OWNER_TOOLS=1 the flag goes into win-unpacked only, after the portable exe is packed, so the exe and any
+  release build never carry it.
+*/
+if (process.env.EDEXO_OWNER_TOOLS === "1") {
+  const res = join(out, "win-unpacked", "resources");
+  if (existsSync(join(res, "web", "index.html"))) {
+    writeFileSync(join(res, "owner-tools.flag"), "Research tools on (owner build only; never ship this file).\n", "utf8");
+    console.info("[dist:win] owner tools: on in win-unpacked only");
+  }
+}
+
 console.info("\nPackaged:");
 console.info(" ", out);

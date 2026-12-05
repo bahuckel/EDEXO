@@ -55,6 +55,11 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/galaxy/regions": "lan",
   "GET /api/galaxy/possible": "lan",
   "GET /api/galaxy/worth": "lan",
+  // routes/ownerRoutes.ts: the owner's research trackers, his exe only (404 elsewhere), this PC only
+  "GET /api/owner/status": "pc",
+  "GET /api/owner/bodies": "pc",
+  "GET /api/owner/materials": "pc",
+  "POST /api/owner/export": "pc",
   // routes/boxelRoutes.ts
   "GET /api/boxel": "lan",
   "GET /api/boxel/metal": "lan", // the System card's metallicity chip: read-only, like the boxel itself
