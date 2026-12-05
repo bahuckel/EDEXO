@@ -90,8 +90,10 @@ describe("mass code h: Wolf-Rayet odds from the address", () => {
       const h = hStarOdds(BigInt(s.address), null);
       expect(h.birthMass, s.address).toBe(s.birthMass);
       expect(h.young, s.address).toBe(s.path === "young");
-      // A possible Herbig pick makes Herbig one of the answers; a sure miss never does (bar a tenth of a per cent).
-      expect(share(h.odds, "AeBe") > 0.05, s.address).toBe(s.maybe);
+      // A possible Herbig pick makes Herbig one of the answers; a sure miss never does (bar a tenth of a per cent). With
+      // nothing known the boxel's window kind gives the row (2026-12-04): a wide (old) boxel's Herbig stars are rarer,
+      // 3.8 to 6.1 % of its "maybe" systems.
+      expect(share(h.odds, "AeBe") > 0.03, s.address).toBe(s.maybe);
     }
   });
 
@@ -118,14 +120,29 @@ describe("mass code h: Wolf-Rayet odds from the address", () => {
     // Only small stars known on the calm paths: a boxel that replaces its stars, T Tauri most often, no Wolf-Rayet.
     expect(hStarOdds(a, "small").odds[0]!.key).toBe("TTS");
     expect(share(hStarOdds(a, "small").odds, "W")).toBe(0);
-    // Nothing known of the boxel (2026-12-02: refitted on boxels known whole, away from Sol and Colonia).
+    // Nothing known of the boxel: its window kind's row, read at its low corner (2026-12-04, plan-1.4.5 §5a; the "any"
+    // row before, H 0.643 / W 0.179): this one is a wide (old) boxel's, mostly black holes.
     expect(hStarOdds(a, null).odds.slice(0, 2)).toEqual([
-      { key: "H", share: 0.643 },
-      { key: "W", share: 0.179 },
+      { key: "H", share: 0.884 },
+      { key: "W", share: 0.054 },
     ]);
     const young = golden.h.find((s) => s.birthMass >= WOLF_RAYET_FROM_MASS && s.path === "young" && !s.maybe)!;
     expect(hStarOdds(BigInt(young.address), "dead").odds[0]).toEqual({ key: "W", share: 0.612 });
     expect(hStarOdds(BigInt(young.address), "dead").sub).toBe(young.birthMass < 15360 ? "WC" : "WO");
+  });
+
+  it("with nothing known, reads the window's kind at the boxel's low corner: only the boxels from -25 ly are disc", () => {
+    // plan-1.4.5 §5a (2026-12-04): the h boxels from -1,305 ly (centred -665, under the plane) are old ones, those
+    // from -25 (centred 615) the disc; a boxel's centre put both in the disc.
+    const heavyCalmFree = golden.h.filter((s) => s.birthMass >= WOLF_RAYET_FROM_MASS && s.path !== "young" && !s.maybe);
+    const from = (y: number) => heavyCalmFree.find((s) => boxelFrame(BigInt(s.address))?.origin[1] === y);
+    const disc = from(-25);
+    const under = from(-1305);
+    expect(disc && under).toBeTruthy();
+    expect(hStarOdds(BigInt(disc!.address), null).odds[0]).toEqual({ key: "W", share: 0.514 });
+    expect(hStarOdds(BigInt(under!.address), null).odds[0]).toEqual({ key: "H", share: 0.884 });
+    // A known calm star still decides over the kind.
+    expect(hStarOdds(BigInt(under!.address), "alive").odds[0]).toEqual({ key: "W", share: 0.523 });
   });
 });
 

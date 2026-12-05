@@ -19,15 +19,21 @@ describe("the height factor", () => {
     expect(starKeyOfName("Barycentre")).toBeNull();
   });
 
-  it("raises the dead types out of the plane and lowers the living ones, from 1,024 ly", () => {
+  it("raises the dead types out of the plane and lowers the living ones, from a low corner 1,000 ly out", () => {
     // Mass code d: neutron stars 7.0 % in the disc, 41.7 % out there (Spansh).
     expect(starHeightFactor("d", 10, "Neutron Star")).toBe(0.54);
     expect(starHeightFactor("d", -1025, "Neutron Star")).toBe(3.17);
     expect(starHeightFactor("d", 1015, "Neutron Star")).toBe(0.54);
     expect(starHeightFactor("d", 1100, "F (White) Star")).toBe(0.51);
     expect(starHeightFactor("d", 10, "White Dwarf")).toBe(0);
-    expect(starHeightFactor("f", 1500, "Black Hole")).toBe(1.4);
-    expect(starHeightFactor("h", 1500, "Wolf-Rayet")).toBe(0.75);
+    expect(starHeightFactor("f", 1500, "Black Hole")).toBe(1.45);
+    // The low corner, not the centre (plan-1.4.5 §5a, 2026-12-04): an f boxel from 935 ly (centred 1,095) is a disc one,
+    // the h boxels from -1,305 (centred -665) wide ones, those from -25 (centred 615) the disc.
+    expect(starHeightFactor("f", 1095, "Black Hole")).toBe(0.32);
+    expect(starHeightFactor("h", -665, "Wolf-Rayet")).toBe(0.75);
+    expect(starHeightFactor("h", 615, "Wolf-Rayet")).toBe(1.64);
+    expect(starHeightFactor("h", 615, "Black Hole")).toBe(0.05);
+    expect(starHeightFactor("h", 1895, "Wolf-Rayet")).toBe(0.75);
     // Nothing to split: 1.
     expect(starHeightFactor("d", 1500, "Barycentre")).toBe(1);
     expect(starHeightFactor("a", 10, "Neutron Star")).toBe(1);

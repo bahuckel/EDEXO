@@ -22,7 +22,8 @@
  * - **Black holes**: mass codes f to h, dead stars (f: one in seventeen a neutron star).
  */
 import type { MassCode } from "./boxelAdvice.js";
-import { systemRolls } from "./stellarPlacement.js";
+import { windowKindOfCorner } from "./stellarClass.js";
+import { boxelFrame, systemRolls } from "./stellarPlacement.js";
 import { FG_CLASS, FG_ODDS, H_ODDS } from "./stellarTypesTable.js";
 
 /** A share of each type a star may be (STAR_CLASSES keys), likeliest first. */
@@ -106,6 +107,18 @@ export const WOLF_RAYET_WO_FROM = 15360;
  */
 export type WindowVerdict = "alive" | "dead" | "mixedDead" | "mixedAlive" | "small" | "none" | null;
 
+/**
+ * With no verdict (nothing of the boxel known on path A or old), the row of the boxel's window kind ("disc" or "wide",
+ * read at its low corner: shared/stellarClass.ts windowKindOfCorner; plan-1.4.5 §5a, 2026-12-04), else "any". Judged by
+ * halves on Spansh boxels known 80 %+ (docs/perf/1.4.5/kind_rows.ts): Brier per system, any → kind, h disc 0.99 → 0.60
+ * (likeliest type right 17 → 52 %), h wide 0.40 → 0.35, g wide 0.67 → 0.41 (right 30 → 74 %), g disc 0.33 → 0.16,
+ * f wide 0.59 → 0.47, f disc 0.27 → 0.22.
+ */
+function noVerdictKind(address: bigint): string {
+  const frame = boxelFrame(address);
+  return frame ? windowKindOfCorner(frame.origin[1]) : "any";
+}
+
 /** A table row, else the next one down the list that the tables hold (a row stands on 30 systems or more). */
 function rowOf(table: Readonly<Record<string, Readonly<Record<string, number>>>>, keys: string[]): Record<string, number> {
   for (const k of keys) if (table[k]) return { ...table[k] };
@@ -120,8 +133,8 @@ export const TYPED_MASS_BAND = { f: [1560, 2280], g: [3840, 3840], h: [7680, 230
 
 /**
  * The odds of a mass code h system's arrival star from its address and the boxel's window verdict
- * (shared/stellarTypesTable.ts H_ODDS). The Herbig roll is not known for sure (h is not placed): path A's star may read
- * it at roll 10 or 11, the others at 11, 12 or 13.
+ * (shared/stellarTypesTable.ts H_ODDS; no verdict: the boxel's window kind, {@link noVerdictKind}). The Herbig roll is
+ * not known for sure (h is not placed): path A's star may read it at roll 10 or 11, the others at 11, 12 or 13.
  */
 export function hStarOdds(
   address: bigint,
@@ -134,7 +147,7 @@ export function hStarOdds(
   const maybe = rolls.some((i) => v[i]! % 100 < HERBIG_PICK_BELOW) ? "maybe" : "free";
   const heavy = birthMass >= WOLF_RAYET_FROM_MASS;
   const head = `${heavy ? "heavy" : "light"}.${path === "young" ? "young" : "calm"}`;
-  const row = rowOf(H_ODDS, [`${head}.${verdict ?? "any"}.${maybe}`, `${head}.any.${maybe}`]);
+  const row = rowOf(H_ODDS, [`${head}.${verdict ?? noVerdictKind(address)}.${maybe}`, `${head}.any.${maybe}`]);
   return { odds: toOdds(row), ...(heavy ? { sub: wolfRayetSub(birthMass) } : {}), birthMass, young: path === "young" };
 }
 
@@ -156,7 +169,7 @@ export function fgStarOdds(
   const birthMass = TYPED_MASS_BAND[code][0] + (v[0]! % TYPED_MASS_BAND[code][1]);
   const path = v[1]! % 100 > 50 && v[2]! % 100 < 75 ? "young" : "calm";
   const pick = after == null ? "unknown" : herbigPicked(address, after) ? "picked" : "free";
-  const window = verdict ?? "any";
+  const window = verdict ?? noVerdictKind(address);
   const row = rowOf(FG_ODDS[code], [
     `${path}.${window}.${pick}`,
     `${path}.${window}.unknown`,

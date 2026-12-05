@@ -129,6 +129,20 @@ export function windowKindAt(centreY: number): WindowKind {
   return Math.abs(centreY) >= WIDE_FROM_HEIGHT_LY ? "wide" : "disc";
 }
 /**
+ * The kind of window by the height of the boxel's LOW corner (its origin, `originY` ly), which is what the game reads
+ * (plan-1.4.5 §5a, 2026-12-04, Spansh main stars of f, g and h boxels, docs/perf/1.4.5/window_layer_probe.ts and
+ * window_y_probe.py): a boxel's dead share is flat across its own height and steps at its edges (f boxels holding y
+ * -1,000 .. -960: 3.9 % dead in the one from -985, 71 % in the one from -1,305), and the disc boxels by this rule show
+ * no dead window at all (0 of 1,760 h boxels; by the centre 29 %). For the big cubes it differs from
+ * {@link windowKindAt}: h boxels from -1,305 (centred -665) are wide, f boxels from 935 (centred 1,095) disc. For
+ * mass codes d and e the two agree on every layer. Mass code g's boxels from -1,305 read wide here but are about
+ * half disc, fewer the farther from the galaxy's centre (75 % dead inside 10,000 ly, 19 % at 30,000): not explained.
+ */
+export const WIDE_FROM_CORNER_LY = 1000;
+export function windowKindOfCorner(originY: number): WindowKind {
+  return Math.abs(originY) >= WIDE_FROM_CORNER_LY ? "wide" : "disc";
+}
+/**
  * The windows of each kind, [width, lowest base, highest base] (My): the disc's for mass code d (1,270 and 1,271),
  * the wide one (4,000 with a base from 250 to 9,200; a base spread evenly is as good as the bases EDDN scans show:
  * 87.7 against 87.3 % right). Mass code e's disc windows (59 and 60) tell the stage only where every base agrees:
