@@ -34,7 +34,7 @@ describe("the Boxels [?]", () => {
       expect((i.getAttribute("title") ?? "").length).toBeGreaterThan(60);
     }
     const all = items.map((i) => `${i.textContent} ${i.getAttribute("title")}`).join("\n");
-    for (const word of ["address", "low corner", "nebula", "Bubble", "Wolf-Rayet", "Herbig", "Replaced", "scoopable", "against your scans"])
+    for (const word of ["address", "low corner", "nebula", "Bubble", "Wolf-Rayet", "Herbig", "Replaced", "scoopable", "vs your scans"])
       expect(all).toContain(word);
     // The tables follow the list.
     const table = host.querySelector(".boxel-rates");

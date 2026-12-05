@@ -29,10 +29,13 @@ afterEach(() => {
 
 const boxel = (extra: Partial<SavedBoxelDTO>): SavedBoxelDTO =>
   ({ id: "1", prefix: "Eol Prou AB-C d1-", shortest: true, placed: 3, orderLy: 120, numericLy: 300, ...extra }) as SavedBoxelDTO;
+/** The line and its hover text: the line is short, the how is on hover (owner 2026-12-05). */
 const show = (b: SavedBoxelDTO) => {
   act(() => root.render(<BoxelOrderLine b={b} />));
-  return host.textContent ?? "";
+  return `${host.textContent ?? ""}
+${host.querySelector("p")?.getAttribute("title") ?? ""}`;
 };
+const line = () => host.textContent ?? "";
 
 describe("the shortest-order line", () => {
   it("marks the predicted positions and says how often they are exact", () => {
@@ -109,10 +112,28 @@ describe("the shortest-order line", () => {
         order: [{ n: 4, ly: 12 }, { n: 7, ly: 30, predicted: true, star }, { n: 5, ly: 78, star: { ...star, cls: "A" } }, { n: 9, ly: null }],
       }),
     );
-    expect(text).toContain("Shortest order from you: the table lists what is left in that order, each stop with its light years from the one before, then d1-9 onward by number.");
+    expect(text).toContain("The table lists what is left in the shortest order from you, each stop with its light years from the one before, then d1-9 onward by number.");
+    expect(line()).toBe("Shortest order: 120 ly (by number 300) · 1 by number, no position");
     expect(text).not.toContain("d1-4 12 ly");
     expect(text).not.toContain("(F?)");
     expect(text).not.toContain("brackets");
     expect(text).toContain("120 ly for the 3 with a position");
+  });
+
+  it("is one short line, the how on hover (owner 2026-12-05: \"needs to go or be A LOT shorter\")", () => {
+    show(
+      boxel({
+        prefix: "Dryi Aoc NO-Q e5-",
+        order: Array.from({ length: 46 }, (_, i) => ({ n: i, ly: 30, predicted: true })),
+        placed: 46,
+        orderLy: 1656,
+        numericLy: 2646,
+        predicted: 46,
+        predictedExact: 0.99,
+        predictedChecked: 11,
+      }),
+    );
+    expect(line()).toBe("Shortest order: 1,656 ly (by number 2,646) · 46 ≈ predicted, 99 % exact");
+    expect(show(boxel({ order: [{ n: 4, ly: null }], placed: 0 }))).toContain("Shortest order: no positions yet, by number.");
   });
 });

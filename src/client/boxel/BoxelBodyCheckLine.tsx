@@ -16,6 +16,14 @@ export function BoxelBodyCheckLine({
   const shown = checks.filter((c) => c.checked > 0);
   if (!shown.length) return null;
   const signed = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : "±"}${Math.abs(x).toFixed(1)}`;
+  const fmt = (n: number) => n.toLocaleString("en-US");
+  const detail = shown
+    .map((c) => {
+      const b = byId.get(c.boxelId);
+      return `${b ? `${b.boxel}: ` : ""}off by ${c.shown.miss.toFixed(1)} bodies a system as shown (${signed(c.shown.bias)}), ${c.dice.miss.toFixed(1)} by the dice alone (${signed(c.dice.bias)}), on ${fmt(c.checked)} system${c.checked === 1 ? "" : "s"}.`;
+    })
+    .join(" ");
+  // One short line, the how on hover (owner 2026-12-05: "needs to go or be A LOT shorter").
   return (
     <p
       className="boxel-order dim"
@@ -23,20 +31,17 @@ export function BoxelBodyCheckLine({
         "Every system you scanned whole: the bodies its address expects, and what the table would show for it unscanned " +
         "(planets or none by its main star, moved by the boxel's other known systems, never by itself), against its honk. " +
         "Off by: the mean miss a system; in brackets, too many (+) or too few (−) on average. One system can differ a lot " +
-        "from the mean of systems like it, so a miss of several bodies a system is expected."
+        `from the mean of systems like it, so a miss of several bodies a system is expected. ${detail}`
       }
     >
-      Body counts against your scans:{" "}
+      Bodies vs your scans:{" "}
       {shown.map((c, i) => {
         const b = byId.get(c.boxelId);
         return (
           <span key={c.boxelId}>
-            {i ? " " : ""}
-            <strong>
-              off by {c.shown.miss.toFixed(1)} a system as shown, {c.dice.miss.toFixed(1)} by the dice alone
-            </strong>{" "}
-            ({signed(c.shown.bias)} / {signed(c.dice.bias)}) on {c.checked.toLocaleString("en-US")} system{c.checked === 1 ? "" : "s"}
-            {b ? ` in ${b.boxel}` : ""}.
+            {i ? " · " : ""}
+            off <strong>{c.shown.miss.toFixed(1)}</strong> a system (dice {c.dice.miss.toFixed(1)}), {fmt(c.checked)}
+            {b ? ` in ${b.boxel}` : ""}
           </span>
         );
       })}

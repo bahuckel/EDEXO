@@ -194,7 +194,7 @@ const HOW: readonly { what: string; short: string; long: string }[] = [
     what: "Self-checks",
     short: "the lines under the table, from your scans",
     long:
-      "Star predictions against your scans: each arrival star you scanned predicted from your other scans in its boxel, never from its own. Body counts against your scans: the bodies each fully scanned system's address expects, against its honk.",
+      "Stars vs your scans: each arrival star you scanned predicted from your other scans in its boxel, never from its own (hover it for the misses). Bodies vs your scans: the bodies each fully scanned system's address expects, against its honk.",
   },
 ];
 

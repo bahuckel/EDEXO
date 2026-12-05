@@ -49,17 +49,19 @@ describe("the star predictions against your scans", () => {
       },
       { boxelId: "b", checked: 3, right: 3, misses: [] },
     ]);
-    expect(text).toContain("Star predictions against your scans: 12 of 14 right in AB-C d1");
-    expect(text).toContain("(d1-23: predicted F?, found class A; d1-41: predicted neutron star, found a black hole).");
-    expect(text).toContain("3 of 3 right in EG-Y g.");
-    expect(host.querySelector("p")!.getAttribute("title")).toContain("never from its own");
+    // One short line (owner 2026-12-05: "needs to go or be A LOT shorter"), the misses on hover.
+    expect(text).toBe("Stars vs your scans: 12/14 AB-C d1 · 3/3 EG-Y g");
+    const title = host.querySelector("p")!.getAttribute("title")!;
+    expect(title).toContain("never from its own");
+    expect(title).toContain("Missed: d1-23: predicted F?, found class A; d1-41: predicted neutron star, found a black hole.");
   });
 
   it("counts the misses past the fifth, and shows nothing with nothing checked", () => {
     const many = Array.from({ length: 8 }, (_, i) => miss(i, { cls: "K", right: 0.964, alive: 0.99 }, i ? "small" : "tTauri"));
-    const text = show([{ boxelId: "a", checked: 20, right: 12, misses: many }]);
-    expect(text).toContain("d1-0: predicted K, found a T Tauri star; d1-1: predicted K, found a small star in its place");
-    expect(text).toContain("; 3 more).");
+    expect(show([{ boxelId: "a", checked: 20, right: 12, misses: many }])).toBe("Stars vs your scans: 12/20 AB-C d1");
+    const title = host.querySelector("p")!.getAttribute("title")!;
+    expect(title).toContain("d1-0: predicted K, found a T Tauri star; d1-1: predicted K, found a small star in its place");
+    expect(title).toContain("; 3 more.");
     expect(show([])).toBe("");
     expect(show([{ boxelId: "a", checked: 0, right: 0, misses: [] }])).toBe("");
   });
