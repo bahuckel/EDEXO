@@ -129,6 +129,10 @@
   border-color: var(--accent);
   color: var(--accent-bright);
 }
+.sys-chip--metal-none {
+  color: var(--text-dim);
+  border-style: dashed;
+}
 .sys-chip--metal-poor,
 .sys-chip--metal-low {
   color: #8fa3b8;

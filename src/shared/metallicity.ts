@@ -132,6 +132,22 @@ export interface SystemMetalDTO {
   /** The band's row and the mass code's whole: [systems, share with planets, bodies with / without planets, gas giant share, He-rich share of those]. */
   here: MetalRow;
   all: MetalRow;
+  /** His own fully scanned systems added to `here` (server/ownMetal.ts; outside the table's EDDN year). */
+  mine?: number;
+}
+
+/** A procedural boxel nothing has read yet: what would read it (owner 2026-12-05: a "No data" chip). */
+export interface SystemMetalNoData {
+  code: string;
+  /** "factor": scan arrival stars there (b to e); "helium": scan a gas giant there (a, f, g, h). */
+  kind: "factor" | "helium";
+}
+
+/** What `/api/boxel/metal` answers. */
+export interface SystemMetalAnswer {
+  ok: true;
+  metal: SystemMetalDTO | null;
+  noData?: SystemMetalNoData;
 }
 
 export function systemMetalOf(code: string, metal: BoxelMetal): SystemMetalDTO | null {

@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
-import { SystemMetalChip } from "../src/client/SystemMetalChip";
+import { SystemMetalChip, SystemMetalNoDataChip } from "../src/client/SystemMetalChip";
 import { systemMetalOf } from "../src/shared/metallicity";
 
 let host: HTMLDivElement;
@@ -63,6 +63,22 @@ describe("the System card's metallicity chip", () => {
     expect(pop).toContain("Helium 27.10 % · band 27–28 % · 4 systems, EDAstro");
     expect(pop).not.toContain("Planets lean");
     expect(pop).toContain("Mass code g average");
+  });
+
+  it("adds how many of the band's systems are his own", () => {
+    const m = { ...systemMetalOf("d", { factor: 1.005, witnesses: 1, from: "eddn" })!, mine: 7 };
+    act(() => root.render(<SystemMetalChip m={m} />));
+    act(() => host.querySelector("button")!.click());
+    expect(document.body.textContent).toMatch(/fully scanned systems in this band, 7 of them yours\./);
+  });
+
+  it("a boxel nothing has read: No data, and what to scan to see it", () => {
+    act(() => root.render(<SystemMetalNoDataChip d={{ code: "g", kind: "helium" }} />));
+    const chip = host.querySelector("button")!;
+    expect(chip.textContent).toBe("No data");
+    act(() => chip.click());
+    expect(document.body.textContent).toContain("scan a gas giant in one of its systems");
+    act(() => root.render(<SystemMetalNoDataChip d={{ code: "d", kind: "factor" }} />));
   });
 
   it("has nothing for a band not measured", () => {

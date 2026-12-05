@@ -1,16 +1,16 @@
 /**
  * The boxel's metallicity on the System card (owner 2026-12-05: "display current boxel metallicity in the system card
  * ... and make it clickable, so it displays data about it"). One chip with the level; a click opens what it means for
- * the boxel's systems against the mass code's average (shared/metallicity.ts, docs/plan-1.4.5.md §1d). Shown only for
- * procedural systems of mass codes b to e whose boxel's metallicity is known (his scans, else the EDDN year's file).
+ * the boxel's systems against the mass code's average (shared/metallicity.ts, docs/plan-1.4.5.md §1d). Procedural
+ * systems only; a boxel nothing has read yet shows "No data" and what to scan to read it (owner 2026-12-05).
  */
 import { useEffect, useState } from "react";
-import { METAL_LEVEL_SHORT, type SystemMetalDTO } from "@shared/metallicity";
+import { METAL_LEVEL_SHORT, type SystemMetalAnswer, type SystemMetalDTO, type SystemMetalNoData } from "@shared/metallicity";
 import { Popover } from "./ui/Popover";
 
-/** The boxel's metallicity for `name` (`address` when the snapshot holds it exactly); null when not known. */
-export function useSystemMetal(name: string | null, address: number | null, refresh: number): SystemMetalDTO | null {
-  const [got, setGot] = useState<{ key: string; metal: SystemMetalDTO | null } | null>(null);
+/** The boxel's metallicity for `name` (`address` when the snapshot holds it exactly); null before the answer. */
+export function useSystemMetal(name: string | null, address: number | null, refresh: string): SystemMetalAnswer | null {
+  const [got, setGot] = useState<{ key: string; answer: SystemMetalAnswer | null } | null>(null);
   const key = `${name ?? ""}|${address ?? ""}|${refresh}`;
   useEffect(() => {
     if (!name) return;
@@ -19,17 +19,45 @@ export function useSystemMetal(name: string | null, address: number | null, refr
     if (address != null && Number.isSafeInteger(address)) q.set("address", String(address));
     void fetch(`/api/boxel/metal?${q}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { metal?: SystemMetalDTO | null } | null) => {
-        if (live) setGot({ key, metal: j?.metal ?? null });
+      .then((j: SystemMetalAnswer | null) => {
+        if (live) setGot({ key, answer: j?.ok ? j : null });
       })
       .catch(() => {
-        if (live) setGot({ key, metal: null });
+        if (live) setGot({ key, answer: null });
       });
     return () => {
       live = false;
     };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return got?.key === key ? got.metal : null;
+  return got?.key === key ? got.answer : null;
+}
+
+/** A boxel nothing has read yet: "No data", and a click says what to scan there (owner 2026-12-05). */
+export function SystemMetalNoDataChip({ d }: { d: SystemMetalNoData }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      label="Boxel metallicity: no data"
+      className="sys-metal-pop cockpit-card"
+      portal
+      contained
+      trigger={
+        <button type="button" className="sys-chip sys-chip--btn sys-chip--metal-none" title="No metallicity data for this boxel yet: click for how to get it">
+          No data
+        </button>
+      }
+    >
+      <h3 className="sys-metal-pop__head">Boxel metallicity: no data</h3>
+      <p className="sys-metal-pop__line">Nothing has read this boxel's metallicity yet: not your scans, not the shipped data.</p>
+      <p className="sys-metal-pop__line">
+        {d.kind === "helium"
+          ? `To see it, scan a gas giant in one of its systems: mass code ${d.code} stars cannot show it, its gas giants' helium does.`
+          : `To see it, scan the arrival star in a few of its systems: main-sequence stars (O to M) show it, though not every one does.`}
+      </p>
+    </Popover>
+  );
 }
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
@@ -123,7 +151,8 @@ export function SystemMetalChip({ m }: { m: SystemMetalDTO }) {
             : "Fully scanned systems of the EDDN year in boxels of this band. The Boxels table's body counts use the same figures."
         }
       >
-        From {here[0].toLocaleString("en-GB")} fully scanned systems.
+        From {here[0].toLocaleString("en-GB")} fully scanned systems in this band
+        {m.mine ? <>, {m.mine.toLocaleString("en-GB")} of them yours</> : null}.
       </p>
     </Popover>
   );

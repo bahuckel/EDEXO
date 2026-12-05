@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listenLocal } from "./helpers/listenLocal.js";
 import { registerBoxelRoutes } from "../src/server/routes/boxelRoutes.js";
 import { fileMetalOf, loadMetalTable } from "../src/server/boxelMetal.js";
-import { systemMetalOf, type SystemMetalDTO } from "../src/shared/metallicity.js";
+import { systemMetalOf, type SystemMetalAnswer, type SystemMetalDTO } from "../src/shared/metallicity.js";
 
 const root = path.join(__dirname, "..");
 let server: Server;
@@ -22,8 +22,9 @@ beforeAll(async () => {
 });
 afterAll(() => new Promise<void>((r) => server.close(() => r())));
 
-const ask = async (q: Record<string, string>): Promise<SystemMetalDTO | null> =>
-  ((await (await fetch(`${base}/api/boxel/metal?${new URLSearchParams(q)}`)).json()) as { metal: SystemMetalDTO | null }).metal;
+const answer = async (q: Record<string, string>): Promise<SystemMetalAnswer> =>
+  (await (await fetch(`${base}/api/boxel/metal?${new URLSearchParams(q)}`)).json()) as SystemMetalAnswer;
+const ask = async (q: Record<string, string>): Promise<SystemMetalDTO | null> => (await answer(q)).metal;
 
 describe("the boxel metallicity route", () => {
   it("reads a d boxel's metallicity off the file by the system's address", async () => {
@@ -63,9 +64,10 @@ describe("the boxel metallicity route", () => {
   });
 
   it("gives nothing for a hand-named system or a mass code it does not hold", async () => {
-    expect(await ask({ name: "Sol" })).toBeNull();
-    expect(await ask({ name: "" })).toBeNull();
-    // An address whose mass code is not the name's, and no other way to place the boxel: nothing.
-    expect(await ask({ name: "Test AB-C h1-0", address: "3" })).toBeNull();
+    expect(await answer({ name: "Sol" })).toEqual({ ok: true, metal: null });
+    expect(await answer({ name: "" })).toEqual({ ok: true, metal: null });
+    // A procedural boxel nothing has read (here: not even placed): "No data", and what would read it (owner 2026-12-05).
+    expect(await answer({ name: "Test AB-C h1-0", address: "3" })).toEqual({ ok: true, metal: null, noData: { code: "h", kind: "helium" } });
+    expect((await answer({ name: "Test AB-C d1-0", address: "11" })).noData).toEqual({ code: "d", kind: "factor" });
   });
 });
