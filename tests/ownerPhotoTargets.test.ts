@@ -24,6 +24,10 @@ describe("the open windows", () => {
     expect(photoWindowOf("Sudarsky class III gas giant", 603)).toBeNull();
     expect(photoWindowOf("Sudarsky class IV gas giant", 1230)).toBeNull();
     expect(photoWindowOf("Sudarsky class III gas giant", 602)?.priority).toBe(2);
+    // Shots 0157 (641 K, pale) and 0163 (265 K, blue) closed those ends.
+    expect(photoWindowOf("Sudarsky class III gas giant", 641)).toBeNull();
+    expect(photoWindowOf("Sudarsky class III gas giant", 265)).toBeNull();
+    expect(photoWindowOf("Sudarsky class III gas giant", 250)?.priority).toBe(2);
     expect(photoWindowOf("Icy body", 100)).toBeNull();
   });
 });
