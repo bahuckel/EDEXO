@@ -12,6 +12,7 @@ import {
   type BodyTrackReport,
   type MaterialsReport,
 } from "@shared/ownerTrackers";
+import type { PhotoTargetsReport } from "@shared/ownerPhotoTargets";
 import { FoldPanel } from "../ui/Fold";
 import { sendJson } from "../http";
 
@@ -193,6 +194,87 @@ function MaterialsTracker() {
   );
 }
 
+const shortClass = (c: string) => c.replace(/^Sudarsky class (\w+) gas giant$/i, "Class $1").replace(/ gas giant$/i, "");
+
+/** Gas giants worth a System map photo in the boxel he is in (owner 2026-12-05: "build the photo list"). */
+function PhotoTargets() {
+  const [r, setR] = useState<PhotoTargetsReport | { ok: false; error: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/owner/photo-targets");
+      setR(res.ok ? ((await res.json()) as PhotoTargetsReport) : { ok: false, error: `HTTP ${res.status}` });
+    } catch (e) {
+      setR({ ok: false, error: String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  // Once shown, it follows him: again every 30 s (a jump, a new scan).
+  useEffect(() => {
+    if (!r) return;
+    const t = window.setInterval(() => void run(), 30_000);
+    return () => window.clearInterval(t);
+  }, [r != null]); // eslint-disable-line react-hooks/exhaustive-deps
+  const summary = r && r.ok ? `${r.rows.length} worth a photo${r.boxel ? ` in ${r.boxel}` : ""}` : "System map shots that close open questions";
+  return (
+    <FoldPanel foldKey="owner-photos" defaultOpen={false} className="options-meta-block" title="Gas giants worth a photo" summary={summary}>
+      <p className="dim">
+        The gas giants you scanned in the boxel you are in whose class and temperature fall where the looks are not known yet: a class nobody has shot (★), or a
+        temperature near an edge between two looks. A boxel with low helium (under 26.5 %) tests whether the edges move. The journal does not say which body a
+        screenshot shows, so the last column counts your shots in that system.
+      </p>
+      <button type="button" className="btn secondary ui-btn ui-btn--secondary ui-btn--sm" disabled={busy} onClick={() => void run()}>
+        {busy ? "Looking…" : r ? "Look again" : "Show the list"}
+      </button>
+      {r && !r.ok ? <p className="dim">{r.error}</p> : null}
+      {r && r.ok ? (
+        <>
+          <p className="dim">
+            {r.system ?? "No system"}
+            {r.boxel ? ` · boxel ${r.boxel}` : " · not a procedural system: this system only"} · {r.gasGiants} gas giant{r.gasGiants === 1 ? "" : "s"} scanned
+            {r.boxelHelium != null ? ` · helium ${r.boxelHelium.toFixed(2)} %${r.lowHelium ? " (low: every edge shot here counts double)" : ""}` : ""}
+          </p>
+          {r.rows.length ? (
+            <table className="owner-table">
+              <thead>
+                <tr>
+                  <th>Body</th>
+                  <th>Class</th>
+                  <th>K</th>
+                  <th>He %</th>
+                  <th>ls</th>
+                  <th>Why</th>
+                  <th title="Screenshots you took in that system">Shots</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.rows.map((x) => (
+                  <tr key={x.body} className={x.here ? "owner-here" : undefined}>
+                    <th scope="row" title={x.system}>
+                      {x.priority === 1 ? "★ " : ""}
+                      {x.body}
+                    </th>
+                    <td>{shortClass(x.cls)}</td>
+                    <td>{x.tempK ?? "–"}</td>
+                    <td>{x.heliumPct != null ? x.heliumPct.toFixed(1) : "–"}</td>
+                    <td>{x.distLs != null ? x.distLs.toLocaleString("en-US") : "–"}</td>
+                    <td className="dim">{x.why}</td>
+                    <td>{x.shots || ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="dim">Nothing here falls in an open window: every gas giant you scanned in this boxel sits inside a known look.</p>
+          )}
+        </>
+      ) : null}
+    </FoldPanel>
+  );
+}
+
 export function OwnerToolsPanel() {
   const [on, setOn] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -214,6 +296,7 @@ export function OwnerToolsPanel() {
       <h4 className="options-group-head" title="Research tools in your own exe only: they never ship to others">
         Research (your exe only)
       </h4>
+      <PhotoTargets />
       <BodyTracker />
       <MaterialsTracker />
       <p className="options-oneline">

@@ -8,6 +8,7 @@ import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { ownerToolsOn } from "../ownerTools.js";
 import { bodyTrackReport, materialsReport, warmOwnerReadings, writeOwnerCsvs } from "../ownerTrackers.js";
 import { errorText } from "../errorText.js";
+import { journalScreenshots, photoTargets } from "../ownerPhotoTargets.js";
 
 export function registerOwnerRoutes(app: express.Express, opts: HttpServerOptions, ctx: RouteContext): void {
   const gate: express.RequestHandler = (_req, res, next) => {
@@ -32,6 +33,13 @@ export function registerOwnerRoutes(app: express.Express, opts: HttpServerOption
     if (!s) return void res.json({ ok: false, error: "The journals are not read yet" });
     await warmOwnerReadings(s);
     res.json(materialsReport(s, ctx.root));
+  });
+  // Gas giants worth a System map photo in the boxel he is in (ownerPhotoTargets.ts).
+  app.get("/api/owner/photo-targets", gate, localOnly, async (_req, res) => {
+    const s = store();
+    if (!s) return void res.json({ ok: false, error: "The journals are not read yet" });
+    const dir = opts.getJournalDir?.();
+    res.json(photoTargets(s, dir ? await journalScreenshots(dir) : new Map()));
   });
   app.post("/api/owner/export", gate, localOnly, async (_req, res) => {
     const s = store();

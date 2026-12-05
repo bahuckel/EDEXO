@@ -785,6 +785,10 @@
   letter-spacing: 0.06em;
   color: var(--text-dim);
 }
+.owner-table tr.owner-here th[scope="row"] {
+  color: var(--accent);
+  font-weight: 600;
+}
 .owner-legend {
   margin: 0.4rem 0;
   padding-left: 1.1rem;

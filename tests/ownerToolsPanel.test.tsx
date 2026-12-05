@@ -40,6 +40,7 @@ describe("Options › Research", () => {
     act(() => root.render(<OwnerToolsPanel />));
     await flush();
     expect(host.textContent).toContain("Research (your exe only)");
+    expect(host.textContent).toContain("Gas giants worth a photo");
     expect(host.textContent).toContain("Body count tracker");
     expect(host.textContent).toContain("Materials by metallicity");
   });
