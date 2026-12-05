@@ -27,7 +27,7 @@ const IV = "Sudarsky class IV gas giant";
 const V = "Sudarsky class V gas giant";
 const ANY = { from: -1, to: 100_000 };
 
-/** The open windows (2026-12-05, after shots 0040-0163: the bounds are shot temperatures, K). */
+/** The open windows (2026-12-05, after shots 0040-0171: the bounds are shot temperatures, K). */
 export const PHOTO_WINDOWS: readonly PhotoWindow[] = [
   { cls: I, ...ANY, priority: 1, why: "class I: no shot yet" },
   { cls: V, ...ANY, priority: 1, why: "class V: no shot yet" },
@@ -38,8 +38,8 @@ export const PHOTO_WINDOWS: readonly PhotoWindow[] = [
   { cls: "Gas giant with water based life", ...ANY, priority: 1, why: "water-based life: no shot yet (a link to green?)" },
   { cls: "Gas giant with ammonia based life", ...ANY, priority: 1, why: "ammonia-based life: no shot yet (a link to green?)" },
   { cls: II, from: -1, to: 174, priority: 2, why: "the class I / II edge (no class II under 174 K shot)" },
-  { cls: II, from: 228, to: 320, priority: 2, why: "the class II / III edge (between 228 and 265 K)" },
-  { cls: III, from: 240, to: 265, priority: 2, why: "the class II / III edge (between 228 and 265 K)" },
+  { cls: II, from: 228, to: 320, priority: 2, why: "the class II / III edge (between 228 and 256 K)" },
+  { cls: III, from: 240, to: 256, priority: 2, why: "the class II / III edge (between 228 and 256 K)" },
   { cls: III, from: 580, to: 603, priority: 2, why: "blue → grey edge (between 580 and 603 K)" },
   { cls: III, from: 641, to: 685, priority: 2, why: "pale → dark maroon edge (between 641 and 685 K)" },
   { cls: IV, from: 1191, to: 1230, priority: 2, why: "dark maroon → banded edge (between 1,191 and 1,230 K)" },
