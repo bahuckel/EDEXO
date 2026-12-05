@@ -429,7 +429,7 @@ export function BoxelScreen({
             className={`fold-help-btn boxel-help-btn${helpOpen ? " fold-help-btn--on" : ""}`}
             onClick={() => setHelpOpen(!helpOpen)}
             aria-expanded={helpOpen}
-            title={helpOpen ? "Hide the mass code tables" : "What do the mass codes hold?"}
+            title={helpOpen ? "Hide the help" : "How the predictions work, and what the mass codes hold"}
           >
             ?
           </button>

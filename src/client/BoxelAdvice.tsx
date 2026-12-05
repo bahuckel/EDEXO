@@ -131,6 +131,86 @@ const FOUND: { key: string; label: string; title?: string; fmt?: (v: number) => 
 const MASS_ROWS = MASS_CODE_LETTERS as readonly string[];
 
 /** Behind the screen's [?]: what a mass code says, as measured. */
+/**
+ * What the boxel screen predicts and how (owner 2026-12-05: "re-work the [?] in boxels to include the new things
+ * including procgen related stuff"). Straight to the point, the how on hover (owner, 2026-10-06).
+ */
+const HOW: readonly { what: string; short: string; long: string }[] = [
+  {
+    what: "≈ Predicted",
+    short: "from the system's address, recorded nowhere",
+    long:
+      "A procgen system's address holds its own dice: the game places the system and rolls its main star from them. EDEXO rolls the same dice, so a system nobody recorded gets a position (Distance ≈) and a main star (Main star ≈) without a scan. Flown or looked-up systems show what was seen instead.",
+  },
+  {
+    what: "? Likely",
+    short: "right for under 95 %; the % is its share",
+    long:
+      "A predicted star without a ? is right for 95 % or more of such stars in the checks. With a ? it is the likeliest answer, and the odds on hover say how often each type turns up with those dice.",
+  },
+  {
+    what: "Positions",
+    short: "where the dice place it, seen ones over them",
+    long:
+      "Each system's position comes from its dice inside the boxel's cube. A position you flew, plotted, or Spansh holds always wins. Catalogue stars (real stars with real names) are not rolled: their known positions are used and they get no predicted star.",
+  },
+  {
+    what: "Age",
+    short: "by the boxel's age window, read at its low corner",
+    long:
+      "A star's age decides whether it is still itself, a giant, a dead star, or a young T Tauri or Herbig star. The window of ages a boxel can hold goes by its place: read at the boxel's low corner, \"disc\" within 1,000 ly of the galactic plane and \"wide\" beyond, with rows of its own for the big mass codes f, g and h. Your own scans of a boxel tighten its window.",
+  },
+  {
+    what: "T Tauri",
+    short: "b and c: a share by Sol and the nearest nebula",
+    long:
+      "Which b and c systems are young enough to still be T Tauri stars is on no roll found, so it is a share: about a fifth of young systems near Sol, 1 % beyond 10,000 ly, and several times more next to a nebula, even systems whose dice say they are not young. Shown as likely with the T Tauri share in its odds.",
+  },
+  {
+    what: "Replaced",
+    short: "some boxels swap their stars for small ones",
+    long:
+      "Some boxels replace all their heavy (or all their light) stars with a small star. Your scans of a boxel decide it; otherwise the boxels round it and its distance from Sol give the chance. In mass code e such boxels hold a young T Tauri star in a heavy star's place most often.",
+  },
+  {
+    what: "Big stars",
+    short: "e to h: Herbig, Wolf-Rayet, black hole, O, B",
+    long:
+      "Mass code e: a Herbig roll and enough birth mass make a Herbig star. Mass codes f to h: the likeliest type with its share, and a rare one that is not the likeliest. Mass code a: no class, only \"not scoopable\" where the birth mass says so.",
+  },
+  {
+    what: "Scoop dot",
+    short: "green scoopable, purple not",
+    long:
+      "After a predicted star: green 90 % and more of such stars are scoopable, a green ring half and more, a purple ring likely not, purple under 10 %.",
+  },
+  {
+    what: "Not predicted",
+    short: "the Bubble, hand-placed and catalogue systems",
+    long:
+      "Frontier placed the Bubble's systems and a few others by hand, so the dice do not say what is there: no star predictions in the Bubble, and the hand-placed numbers of a boxel are skipped. Exobiology odds keep the Bubble.",
+  },
+  {
+    what: "Self-checks",
+    short: "the lines under the table, from your scans",
+    long:
+      "Star predictions against your scans: each arrival star you scanned predicted from your other scans in its boxel, never from its own. Body counts against your scans: the bodies each fully scanned system's address expects, against its honk.",
+  },
+];
+
+function BoxelHowItWorks() {
+  return (
+    <dl className="boxel-help__how" aria-label="How the boxel screen predicts">
+      {HOW.map((h) => (
+        <div key={h.what} title={h.long}>
+          <dt>{h.what}</dt>
+          <dd>{h.short}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function BoxelMassCodeHelp({ closing = false }: { closing?: boolean }) {
   const genera = useMemo(() => {
     const g = new Set<string>();
@@ -162,6 +242,9 @@ export function BoxelMassCodeHelp({ closing = false }: { closing?: boolean }) {
         <strong>Mass code</strong> = the small letter in <strong>AK-Y c14</strong>: <strong>a</strong> 10 ly …{" "}
         <strong>h</strong> 1,280 ly. Best per column in <span className="boxel-best">green</span>.
       </p>
+      <h4 className="boxel-help__head">How it predicts · hover for how</h4>
+      <BoxelHowItWorks />
+      <h4 className="boxel-help__head">What each mass code holds</h4>
       <RateTable caption="Main star" columns={MAIN_STARS} rows={MASS_ROWS} value={main} />
       <RateTable caption="Found in a system" columns={FOUND} rows={MASS_ROWS} value={found} />
       <RateTable

@@ -547,6 +547,35 @@
   margin: 0 0 0.4rem;
   cursor: help;
 }
+.boxel-help__head {
+  margin: 0.5rem 0 0.25rem;
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+/* How it predicts (owner 2026-12-05): one line each, the how on hover. */
+.boxel-help__how {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 0.15rem 1rem;
+  margin: 0 0 0.6rem;
+  font-size: var(--fs-xs);
+}
+.boxel-help__how > div {
+  display: flex;
+  gap: 0.4rem;
+  min-width: 0;
+  cursor: help;
+}
+.boxel-help__how dt {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+.boxel-help__how dd {
+  margin: 0;
+  color: var(--text-dim);
+}
 
 /* A saved boxel at a golden place (BoxelAdvice GoldenTag). */
 .boxel-golden {
