@@ -209,6 +209,17 @@ describe("a group's photographs", () => {
   });
 });
 
+describe("the owner's Fonticulua segmentatus Maroon (2026-12-05)", () => {
+  it("replaces ED-DSN's photograph of the species, with his credit", () => {
+    clearPhotoCreditsCache();
+    const p = resolveSpeciesPhoto(find("Fonticulua segmentatus"), root);
+    expect(p.photoVariants.map((v) => v.colour)).toEqual(["Maroon"]);
+    expect(p.photoUrl).toContain("Fonticulua-segmentatus-Maroon");
+    expect(p.photoCreditByUrl?.[p.photoUrl]?.name).toBe("Bahuckel — CMDR FALrenica");
+    expect(p.photoUrls.some((u) => /Fonticulua-segmentatus\.(jpg|webp)/.test(u))).toBe(false);
+  });
+});
+
 describe("a commander of another squadron (By CMDR Nimblor [TSEG], owner 2026-11-02)", () => {
   it("is credited with the squadron tag and without the clan prefix", () => {
     clearPhotoCreditsCache();
