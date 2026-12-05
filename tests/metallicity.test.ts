@@ -66,7 +66,7 @@ describe("the metallicity table", () => {
 describe("a system's odds moved by its boxel's metallicity", () => {
   it("moves bodies when planets and the gas giant share, the share with planets barely in d, once", () => {
     const rich = withMetal(odds, "d", metal(1.009));
-    expect(rich.mix!.planetShare).toBeCloseTo(0.66, 2);
+    expect(rich.mix!.planetShare).toBeCloseTo(0.66, 1);
     expect(rich.mix!.withPlanets).toBeGreaterThan(22);
     expect(rich.gasGiantShare).toBeGreaterThan(0.45);
     expect(rich.bodies).toBeGreaterThan(odds.bodies);

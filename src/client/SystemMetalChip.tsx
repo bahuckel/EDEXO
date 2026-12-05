@@ -148,7 +148,7 @@ export function SystemMetalChip({ m }: { m: SystemMetalDTO }) {
         title={
           helium
             ? `Fully scanned systems of the EDDN year in mass code ${code} boxels of this helium band. The Boxels table's body counts are not moved by it: for mass code ${code} it did not make them better on held-out boxels.`
-            : "Fully scanned systems of the EDDN year in boxels of this band. The Boxels table's body counts use the same figures."
+            : "Fully scanned systems from Spansh's dump and the EDDN year in boxels of this band. The Boxels table's body counts use the same figures."
         }
       >
         From {here[0].toLocaleString("en-GB")} fully scanned systems in this band
