@@ -15,8 +15,8 @@ export interface PhotoWindow {
    */
   from: number;
   to: number;
-  /** 1: nothing shot of it yet; 2: an edge between two looks still open. */
-  priority: 1 | 2;
+  /** 1: nothing shot of it yet; 2: an edge between two looks still open; 3: the nudge test (every class II). */
+  priority: 1 | 2 | 3;
   why: string;
 }
 
@@ -47,11 +47,26 @@ export const PHOTO_WINDOWS: readonly PhotoWindow[] = [
   { cls: IV, from: 1341, to: 100_000, priority: 2, why: "class IV above 1,341 K: no shot yet" },
 ];
 
+/**
+ * The nudge test (owner 2026-12-05: "yes build the nudge test mode"; docs/plan-1.4.5.md §5c). Every class II is
+ * nudged: its ladder starts from a hidden draw in 250 - 280 K, not its own temperature, and the 270 K crack sits inside
+ * that range, so if a photo can tell a draw below 270 from one above (about 2 : 1), class II shots read one bit of the
+ * draw each. Step 1: two looks among one boxel's class II, or one only (then photos cannot see the draw). Step 2:
+ * about 8 per boxel in 3 - 4 boxels: all alike within a boxel = the draw is tied to the boxel; mixed = per planet.
+ * With the test on, every class II he scans is worth a shot, whatever its temperature.
+ */
+export const NUDGE_TEST_WINDOW: PhotoWindow = {
+  cls: II,
+  ...ANY,
+  priority: 3,
+  why: "nudge test: class II (draw 250 - 280 K, below or above 270?)",
+};
+
 /** A boxel whose gas giants' helium is under this tests whether the edges move (his two boxels: 27.5-28.7 %). */
 export const LOW_HELIUM_PCT = 26.5;
 
-/** The open window a gas giant falls in (the highest priority first), or null. */
-export function photoWindowOf(cls: string | null | undefined, tempK: number | null | undefined): PhotoWindow | null {
+/** The open window a gas giant falls in (the highest priority first), or null; with the nudge test, every class II. */
+export function photoWindowOf(cls: string | null | undefined, tempK: number | null | undefined, nudgeTest = false): PhotoWindow | null {
   if (!cls) return null;
   const c = cls.trim().toLowerCase();
   let best: PhotoWindow | null = null;
@@ -60,6 +75,7 @@ export function photoWindowOf(cls: string | null | undefined, tempK: number | nu
     if (w.priority === 2 && (tempK == null || tempK <= w.from || tempK >= w.to)) continue;
     if (!best || w.priority < best.priority) best = w;
   }
+  if (!best && nudgeTest && c === II.toLowerCase()) return NUDGE_TEST_WINDOW;
   return best;
 }
 
@@ -69,15 +85,19 @@ const shortClassOf = (c: string) => c.replace(/^Sudarsky class (\w+) gas giant$/
  * The notice for a gas giant just scanned that falls in an open window (owner 2026-12-05: "a in-system notification on
  * the main screen if I scan a gas giant that I need to take a photo of"), or null.
  */
-export function photoNoticeOf(scan: { planetClass?: string | null; surfaceTemperature?: number | null; heliumPct?: number | null }): {
+export function photoNoticeOf(
+  scan: { planetClass?: string | null; surfaceTemperature?: number | null; heliumPct?: number | null },
+  nudgeTest = false,
+): {
   title: string;
   why: string;
 } | null {
   const t = scan.surfaceTemperature != null ? Math.round(scan.surfaceTemperature) : null;
-  const w = photoWindowOf(scan.planetClass, t);
+  const w = photoWindowOf(scan.planetClass, t, nudgeTest);
   if (!w || !scan.planetClass) return null;
   const he = scan.heliumPct != null ? ` · He ${scan.heliumPct.toFixed(1)} %` : "";
-  return { title: `Photo${w.priority === 1 ? " ★" : ""}: ${shortClassOf(scan.planetClass.trim())}${t != null ? ` ${t} K` : ""}`, why: `${w.why}${he}` };
+  const head = w.priority === 1 ? "Photo ★" : w.priority === 3 ? "Nudge test photo" : "Photo";
+  return { title: `${head}: ${shortClassOf(scan.planetClass.trim())}${t != null ? ` ${t} K` : ""}`, why: `${w.why}${he}` };
 }
 
 export interface PhotoTargetRow {
@@ -87,7 +107,7 @@ export interface PhotoTargetRow {
   tempK: number | null;
   heliumPct: number | null;
   distLs: number | null;
-  priority: 1 | 2;
+  priority: 1 | 2 | 3;
   why: string;
   /** In the system he is in now. */
   here: boolean;
@@ -105,5 +125,9 @@ export interface PhotoTargetsReport {
   lowHelium: boolean;
   /** Gas giants he scanned there, all classes. */
   gasGiants: number;
+  /** The nudge test is on (every class II listed). */
+  nudgeTest: boolean;
+  /** Class II gas giants he scanned there (the nudge test's sample). */
+  classII: number;
   rows: PhotoTargetRow[];
 }

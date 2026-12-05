@@ -9,6 +9,7 @@ import { ownerToolsOn } from "../ownerTools.js";
 import { bodyTrackReport, materialsReport, warmOwnerReadings, writeOwnerCsvs } from "../ownerTrackers.js";
 import { errorText } from "../errorText.js";
 import { journalScreenshots, photoTargets } from "../ownerPhotoTargets.js";
+import { nudgeTestOn, setNudgeTest } from "../ownerNudgeTest.js";
 
 export function registerOwnerRoutes(app: express.Express, opts: HttpServerOptions, ctx: RouteContext): void {
   const gate: express.RequestHandler = (_req, res, next) => {
@@ -19,7 +20,7 @@ export function registerOwnerRoutes(app: express.Express, opts: HttpServerOption
     next();
   };
   const store = () => opts.getJournalStore?.() ?? null;
-  app.get("/api/owner/status", gate, (_req, res) => res.json({ ok: true, on: true, store: store() != null }));
+  app.get("/api/owner/status", gate, (_req, res) => res.json({ ok: true, on: true, store: store() != null, nudgeTest: nudgeTestOn() }));
   app.get("/api/owner/bodies", gate, localOnly, async (_req, res) => {
     const s = store();
     if (!s) return void res.json({ ok: false, error: "The journals are not read yet" });
@@ -39,7 +40,17 @@ export function registerOwnerRoutes(app: express.Express, opts: HttpServerOption
     const s = store();
     if (!s) return void res.json({ ok: false, error: "The journals are not read yet" });
     const dir = opts.getJournalDir?.();
-    res.json(photoTargets(s, dir ? await journalScreenshots(dir) : new Map()));
+    res.json(photoTargets(s, dir ? await journalScreenshots(dir) : new Map(), nudgeTestOn()));
+  });
+  // The nudge test switch (ownerNudgeTest.ts): every class II a photo target.
+  app.post("/api/owner/nudge-test", gate, localOnly, (req, res) => {
+    const v = (req.body as { on?: unknown } | undefined)?.on;
+    if (typeof v !== "boolean") return void res.status(400).json({ ok: false, error: "on: true or false" });
+    try {
+      res.json({ ok: true, on: setNudgeTest(v) });
+    } catch (e) {
+      res.json({ ok: false, error: errorText(e) });
+    }
   });
   app.post("/api/owner/export", gate, localOnly, async (_req, res) => {
     const s = store();

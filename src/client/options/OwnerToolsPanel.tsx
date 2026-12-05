@@ -253,7 +253,7 @@ function PhotoTargets() {
                 {r.rows.map((x) => (
                   <tr key={x.body} className={x.here ? "owner-here" : undefined}>
                     <th scope="row" title={x.system}>
-                      {x.priority === 1 ? "★ " : ""}
+                      {x.priority === 1 ? "★ " : x.priority === 3 ? "🎲 " : ""}
                       {x.body}
                     </th>
                     <td>{shortClass(x.cls)}</td>
@@ -275,15 +275,43 @@ function PhotoTargets() {
   );
 }
 
+/** The nudge test switch (server/ownerNudgeTest.ts): every class II a photo target, notice and main-screen banner. */
+function NudgeTestSwitch({ initial }: { initial: boolean }) {
+  const [on, setOn] = useState(initial);
+  const [err, setErr] = useState<string | null>(null);
+  const flip = async (v: boolean) => {
+    setErr(null);
+    try {
+      const j = (await (await sendJson("/api/owner/nudge-test", { on: v })).json()) as { ok: boolean; on?: boolean; error?: string };
+      if (j.ok) setOn(j.on === true);
+      else setErr(j.error ?? "Not saved");
+    } catch (e) {
+      setErr(String(e));
+    }
+  };
+  return (
+    <p className="options-oneline">
+      <label title="Every class II starts its cloud ladder from a hidden draw in 250 - 280 K; photos of many class II per boxel may show whether that draw is per planet or per boxel">
+        <input type="checkbox" checked={on} onChange={(e) => void flip(e.target.checked)} /> Nudge test: every class II gas giant is a photo target (notice +
+        main screen)
+      </label>
+      {err ? <span className="dim"> · {err}</span> : null}
+    </p>
+  );
+}
+
 export function OwnerToolsPanel() {
   const [on, setOn] = useState(false);
+  const [nudge, setNudge] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     void fetch("/api/owner/status")
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { on?: boolean } | null) => {
-        if (live) setOn(j?.on === true);
+      .then((j: { on?: boolean; nudgeTest?: boolean } | null) => {
+        if (!live) return;
+        setNudge(j?.nudgeTest === true);
+        setOn(j?.on === true);
       })
       .catch(() => undefined);
     return () => {
@@ -296,6 +324,7 @@ export function OwnerToolsPanel() {
       <h4 className="options-group-head" title="Research tools in your own exe only: they never ship to others">
         Research (your exe only)
       </h4>
+      <NudgeTestSwitch initial={nudge} />
       <PhotoTargets />
       <BodyTracker />
       <MaterialsTracker />

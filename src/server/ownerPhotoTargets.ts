@@ -68,10 +68,20 @@ export async function journalScreenshots(dir: string, now = Date.now()): Promise
 const isGiant = (cls: string) => /giant/i.test(cls);
 
 /** The list for the system he is in now (its boxel's systems he visited; a named system alone). */
-export function photoTargets(store: GameStateStore, shots: ReadonlyMap<string, number>): PhotoTargetsReport {
+export function photoTargets(store: GameStateStore, shots: ReadonlyMap<string, number>, nudgeTest = false): PhotoTargetsReport {
   const hereAddr = store.currentSystemAddress;
   const hereName = (hereAddr != null ? store.visitedSystems.get(hereAddr) : null) ?? store.currentSystem ?? null;
-  const empty: PhotoTargetsReport = { ok: true, boxel: null, system: hereName, boxelHelium: null, lowHelium: false, gasGiants: 0, rows: [] };
+  const empty: PhotoTargetsReport = {
+    ok: true,
+    boxel: null,
+    system: hereName,
+    boxelHelium: null,
+    lowHelium: false,
+    gasGiants: 0,
+    nudgeTest,
+    classII: 0,
+    rows: [],
+  };
   if (!hereName) return empty;
   const b = parseBoxel(hereName);
   const prefix = b && b.index != null ? b.prefix : null;
@@ -82,6 +92,7 @@ export function photoTargets(store: GameStateStore, shots: ReadonlyMap<string, n
   const rows: PhotoTargetRow[] = [];
   const helium: number[] = [];
   let gasGiants = 0;
+  let classII = 0;
   for (const [addr, name] of mates) {
     const live = store.liveScansInSystem(addr);
     const ids = new Set(live.map((r) => r.bodyId));
@@ -92,8 +103,9 @@ export function photoTargets(store: GameStateStore, shots: ReadonlyMap<string, n
     if (he != null) helium.push(he);
     for (const r of recs) {
       gasGiants++;
+      if (/^sudarsky class ii gas giant$/i.test(r.planetClass!.trim())) classII++;
       const t = r.surfaceTemperature != null ? Math.round(r.surfaceTemperature) : null;
-      const w = photoWindowOf(r.planetClass, t);
+      const w = photoWindowOf(r.planetClass, t, nudgeTest);
       if (!w) continue;
       const hp = gasSharePercent(r as unknown as PlanetScan, "Helium");
       rows.push({
@@ -119,6 +131,8 @@ export function photoTargets(store: GameStateStore, shots: ReadonlyMap<string, n
     boxelHelium,
     lowHelium: boxelHelium != null && boxelHelium < LOW_HELIUM_PCT,
     gasGiants,
+    nudgeTest,
+    classII,
     rows,
   };
 }

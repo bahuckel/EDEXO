@@ -45,6 +45,8 @@ describe("the photo banner", () => {
       boxelHelium: 26,
       lowHelium: true,
       gasGiants: 3,
+      nudgeTest: false,
+      classII: 0,
       rows: [
         { system: "Test AB-C e5-2", body: "Test AB-C e5-2 1", cls: "Sudarsky class I gas giant", tempK: 90, heliumPct: 26.1, distLs: 4000, priority: 1, why: "class I: no shot yet", here: true, shots: 0 },
         { system: "Test AB-C e5-2", body: "Test AB-C e5-2 3", cls: "Sudarsky class III gas giant", tempK: 595, heliumPct: 26.1, distLs: 900, priority: 2, why: "blue → grey edge", here: true, shots: 0 },
@@ -62,5 +64,37 @@ describe("the photo banner", () => {
     act(() => (host.querySelector("button") as HTMLButtonElement).click());
     expect(host.textContent).not.toContain("Class I 90 K");
     expect(JSON.parse(localStorage.getItem("edexo.ownerPhotosShot")!)).toEqual(["Test AB-C e5-2 1"]);
+  });
+
+  it("names the nudge test and turns it off from the banner", async () => {
+    const rep: PhotoTargetsReport = {
+      ok: true,
+      boxel: "Test AB-C e5",
+      system: "Test AB-C e5-2",
+      boxelHelium: 27,
+      lowHelium: false,
+      gasGiants: 2,
+      nudgeTest: true,
+      classII: 4,
+      rows: [
+        { system: "Test AB-C e5-2", body: "Test AB-C e5-2 4", cls: "Sudarsky class II gas giant", tempK: 205, heliumPct: 27, distLs: 1200, priority: 3, why: "nudge test", here: true, shots: 0 },
+      ],
+    };
+    const posts: unknown[] = [];
+    globalThis.fetch = (async (_u: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ ok: true, on: false }), { status: 200 });
+      }
+      return new Response(JSON.stringify(rep), { status: 200 });
+    }) as typeof fetch;
+    act(() => root.render(<OwnerPhotoBanner systemAddress={2} scans={1} />));
+    await flush();
+    expect(host.textContent).toContain("nudge test (4 class II scanned in this boxel)");
+    expect(host.textContent).toContain("🎲 4 Class II 205 K");
+    const off = [...host.querySelectorAll("button")].find((b) => b.textContent === "Nudge test off")!;
+    act(() => off.click());
+    await flush();
+    expect(posts).toEqual([{ on: false }]);
   });
 });

@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { PhotoTargetsReport } from "@shared/ownerPhotoTargets";
+import { sendJson } from "./http";
 
 const DONE_KEY = "edexo.ownerPhotosShot";
 
@@ -67,12 +68,29 @@ export function OwnerPhotoBanner({ systemAddress, scans }: { systemAddress: numb
     <div className="owner-photo-banner" role="status" aria-label="Gas giants worth a photo here">
       <span className="owner-photo-banner__head">
         📷 Photo{rows.length === 1 ? "" : "s"} here{r.lowHelium ? " · low-helium boxel" : ""}
+        {r.nudgeTest ? (
+          <>
+            {` · nudge test (${r.classII} class II scanned in this boxel)`}
+            <button
+              type="button"
+              className="owner-photo-banner__done"
+              title="Stop listing every class II (Options › Research turns it on again)"
+              onClick={() =>
+                void sendJson("/api/owner/nudge-test", { on: false })
+                  .then(() => load())
+                  .catch(() => undefined)
+              }
+            >
+              Nudge test off
+            </button>
+          </>
+        ) : null}
       </span>
       <ul className="owner-photo-banner__list">
         {rows.map((x) => (
           <li key={x.body}>
             <b>
-              {x.priority === 1 ? "★ " : ""}
+              {x.priority === 1 ? "★ " : x.priority === 3 ? "🎲 " : ""}
               {x.body.startsWith(x.system) ? x.body.slice(x.system.length).trim() || x.body : x.body}
             </b>{" "}
             {shortClass(x.cls)}

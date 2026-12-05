@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { photoWindowOf } from "../src/shared/ownerPhotoTargets.js";
+import { photoNoticeOf, photoWindowOf } from "../src/shared/ownerPhotoTargets.js";
 import { journalScreenshots, photoTargets, screenshotSystems } from "../src/server/ownerPhotoTargets.js";
 
 describe("the open windows", () => {
@@ -29,6 +29,16 @@ describe("the open windows", () => {
     expect(photoWindowOf("Sudarsky class III gas giant", 265)).toBeNull();
     expect(photoWindowOf("Sudarsky class III gas giant", 250)?.priority).toBe(2);
     expect(photoWindowOf("Icy body", 100)).toBeNull();
+  });
+
+  it("the nudge test makes every class II a target; a class II at an open edge keeps its edge", () => {
+    expect(photoWindowOf("Sudarsky class II gas giant", 200)).toBeNull();
+    expect(photoWindowOf("Sudarsky class II gas giant", 200, true)?.priority).toBe(3);
+    expect(photoWindowOf("Sudarsky class II gas giant", null, true)?.priority).toBe(3);
+    expect(photoWindowOf("Sudarsky class II gas giant", 160, true)?.priority).toBe(2);
+    expect(photoWindowOf("Sudarsky class III gas giant", 450, true)).toBeNull();
+    expect(photoNoticeOf({ planetClass: "Sudarsky class II gas giant", surfaceTemperature: 199.6 }, true)?.title).toBe("Nudge test photo: Class II 200 K");
+    expect(photoNoticeOf({ planetClass: "Sudarsky class II gas giant", surfaceTemperature: 199.6 })).toBeNull();
   });
 });
 
@@ -82,6 +92,17 @@ describe("the list", () => {
       ["Test AB-C e5-2 1", 1, true, 0],
       ["Test AB-C e5-1 2", 2, false, 3],
     ]);
+  });
+
+  it("with the nudge test on, the boxel's class II join the list and are counted", () => {
+    const withII = new Map(scans);
+    withII.set(2, [...(scans.get(2) ?? []), gg(3, "Test AB-C e5-2 3", "Sudarsky class II gas giant", 205, 26.1, 2500)]);
+    const s = { ...(store as object), liveScansInSystem: (a: number) => withII.get(a) ?? [] } as never;
+    expect(photoTargets(s, new Map())).toMatchObject({ nudgeTest: false, classII: 1 });
+    expect(photoTargets(s, new Map()).rows.map((x) => x.body)).not.toContain("Test AB-C e5-2 3");
+    const r = photoTargets(s, new Map(), true);
+    expect(r).toMatchObject({ nudgeTest: true, classII: 1 });
+    expect(r.rows.find((x) => x.body === "Test AB-C e5-2 3")).toMatchObject({ priority: 3, here: true });
   });
 
   it("nothing without a current system", () => {
