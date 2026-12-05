@@ -158,7 +158,7 @@ export const CHIME_OCCASIONS: readonly {
   on: boolean;
 }[] = [
   { key: "record", group: "progress", label: "Personal records", prefixes: ["record:"], on: true },
-  { key: "ggg", group: "scans", label: "Green gas giants and K10 anomalies", prefixes: ["ggg:", "ggg-research:", "k10:"], on: true },
+  { key: "ggg", group: "scans", label: "Green gas giants and K10 anomalies", prefixes: ["ggg:", "ggg-research:", "k10:", "photo:"], on: true },
   { key: "rareStar", group: "scans", label: "Rare stars", prefixes: ["rarestar:"], on: true },
   { key: "notable", group: "scans", label: "Notable bodies (Earth-like, water, ammonia, terraformable, Helium)", prefixes: ["notable:"], on: true },
   { key: "rule", group: "scans", label: "Your own rules", prefixes: ["rule:"], on: true },

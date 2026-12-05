@@ -23,6 +23,7 @@ import { prefetchMenuModals } from "./SharedModals";
 import { EDEXO_HEADER_TRAY_LS, readLsBool, writeLsBool } from "./lsPrefs";
 import { CopySystemButton } from "./CopySystemButton";
 import { SystemCardRow } from "./SystemCard";
+import { OwnerPhotoBanner } from "./OwnerPhotoBanner";
 import { JournalSystemSearch } from "./JournalSystemSearch";
 import { useScreenOpen } from "./tabs/TabHost";
 import { useTabSelector } from "./tabs/tabStore";
@@ -480,6 +481,8 @@ export const HeaderBar = memo(function HeaderBar({
           onNotableHover={hoverNotable}
         />
       ) : null}
+      {/* The owner's photo targets in this system (his exe only: nothing renders elsewhere). */}
+      {compare ? <OwnerPhotoBanner systemAddress={snap.currentSystemAddress} scans={snap.dScanBodies?.found ?? 0} /> : null}
 
       {compare && tray.mounted ? (
         <CompareTray

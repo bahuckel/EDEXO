@@ -19,6 +19,8 @@ import {
 import { EARTH_G_MS2 } from "../shared/journalPhysics.js";
 import { rareFamilyOfStarType, rareFamilyOneIn } from "../shared/rareStars.js";
 import { starTypeLabel } from "../shared/starTypeNames.js";
+import { gasSharePercent } from "../shared/atmosphereGasShare.js";
+import type { PlanetScan } from "../shared/types.js";
 import { add, num, shortBodyName, str, type NoticesCore } from "./noticesCore.js";
 import { recordKey, sameBody, scanSubject, seed, versusGalactic } from "./noticesRecords.js";
 import type { Line, NoticesContext } from "./noticesTypes.js";
@@ -86,6 +88,23 @@ export function onScan(c: NoticesCore, line: Line, ctx: NoticesContext): boolean
       added =
         add(c, { ...base, id: `ggg:${bodyKey}`, kind: "notable", title: greenGiantLabel(v), text: `${body} in ${system} — ${v.why}` }) ||
         added;
+    }
+  }
+
+  // The owner's photo list (his exe only: ctx.photoTarget is absent elsewhere): a gas giant worth a System map photo.
+  if (ctx.photoTarget && /giant/i.test(planetClass)) {
+    const he = gasSharePercent({ atmosphereComposition: line.AtmosphereComposition } as unknown as PlanetScan, "Helium");
+    const p = ctx.photoTarget({ planetClass, surfaceTemperature: num(line.SurfaceTemperature), heliumPct: he });
+    if (p) {
+      const ls = num(line.DistanceFromArrivalLS);
+      added =
+        add(c, {
+          ...base,
+          id: `photo:${bodyKey}`,
+          kind: "notable",
+          title: p.title,
+          text: `${body} in ${system} — ${p.why}${ls != null ? ` · ${Math.round(ls).toLocaleString("en-US")} ls` : ""}`,
+        }) || added;
     }
   }
 

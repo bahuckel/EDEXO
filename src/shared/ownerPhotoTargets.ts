@@ -63,6 +63,23 @@ export function photoWindowOf(cls: string | null | undefined, tempK: number | nu
   return best;
 }
 
+const shortClassOf = (c: string) => c.replace(/^Sudarsky class (\w+) gas giant$/i, "Class $1").replace(/ gas giant$/i, "");
+
+/**
+ * The notice for a gas giant just scanned that falls in an open window (owner 2026-12-05: "a in-system notification on
+ * the main screen if I scan a gas giant that I need to take a photo of"), or null.
+ */
+export function photoNoticeOf(scan: { planetClass?: string | null; surfaceTemperature?: number | null; heliumPct?: number | null }): {
+  title: string;
+  why: string;
+} | null {
+  const t = scan.surfaceTemperature != null ? Math.round(scan.surfaceTemperature) : null;
+  const w = photoWindowOf(scan.planetClass, t);
+  if (!w || !scan.planetClass) return null;
+  const he = scan.heliumPct != null ? ` · He ${scan.heliumPct.toFixed(1)} %` : "";
+  return { title: `Photo${w.priority === 1 ? " ★" : ""}: ${shortClassOf(scan.planetClass.trim())}${t != null ? ` ${t} K` : ""}`, why: `${w.why}${he}` };
+}
+
 export interface PhotoTargetRow {
   system: string;
   body: string;

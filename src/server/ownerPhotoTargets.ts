@@ -15,6 +15,8 @@ import { LOW_HELIUM_PCT, photoWindowOf, type PhotoTargetRow, type PhotoTargetsRe
 import { systemHeliumOf } from "./boxelHelium.js";
 
 const perFile = new Map<string, { size: number; mtimeMs: number; systems: string[] }>();
+/** The main screen asks every 20 s: the whole count is kept 30 s (each file is cached anyway). */
+let lastCount: { dir: string; at: number; map: Map<string, number> } | null = null;
 
 /** The systems named by a journal's Screenshot lines, one entry a shot. */
 export function screenshotSystems(text: string): string[] {
@@ -36,7 +38,8 @@ export function screenshotSystems(text: string): string[] {
 }
 
 /** System name (lower case) → screenshots he took there, from every journal. */
-export async function journalScreenshots(dir: string): Promise<Map<string, number>> {
+export async function journalScreenshots(dir: string, now = Date.now()): Promise<Map<string, number>> {
+  if (lastCount && lastCount.dir === dir && now - lastCount.at < 30_000) return lastCount.map;
   const out = new Map<string, number>();
   let names: string[];
   try {
@@ -58,6 +61,7 @@ export async function journalScreenshots(dir: string): Promise<Map<string, numbe
       /* the next report reads it */
     }
   }
+  lastCount = { dir, at: now, map: out };
   return out;
 }
 

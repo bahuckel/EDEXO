@@ -882,3 +882,36 @@
     grid-column: 1 / -1;
   }
 }
+
+/* The owner's photo targets on the main screen (OwnerPhotoBanner.tsx), his exe only. */
+.owner-photo-banner {
+  margin: 0.4rem 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--accent);
+  border-left-width: 4px;
+  background: var(--accent-a12, rgba(255, 140, 0, 0.12));
+  font-size: var(--fs-sm, 13px);
+}
+.owner-photo-banner__head {
+  display: block;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.04em;
+}
+.owner-photo-banner__list {
+  margin: 0.2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.owner-photo-banner__list li {
+  padding: 0.1rem 0;
+}
+.owner-photo-banner__done {
+  margin-left: 0.3rem;
+  padding: 0 0.4rem;
+  font-size: var(--fs-2xs);
+  border: 1px solid var(--accent-a22);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}

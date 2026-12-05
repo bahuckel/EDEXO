@@ -70,6 +70,33 @@ describe("notices", () => {
     expect(item!.text).toContain(SYS);
   });
 
+  it("the owner's photo list: a gas giant worth a System map photo, only where the context offers it (his exe)", async () => {
+    const { photoNoticeOf } = await import("../src/shared/ownerPhotoTargets.js");
+    const n = createNoticesService({ filePath: null });
+    n.setPrefs({ records: false });
+    const gg = (id: number, t: number) =>
+      scan(id, {
+        PlanetClass: "Sudarsky class III gas giant",
+        SurfaceTemperature: t,
+        DistanceFromArrivalLS: 1156.4,
+        AtmosphereComposition: [
+          { Name: "Hydrogen", Percent: 72.4 },
+          { Name: "Helium", Percent: 27.6 },
+        ],
+      });
+    // Not offered (every build but his): no notice.
+    expect(n.observe(gg(4, 595), ctx())).toBe(false);
+    const c = { ...ctx(), photoTarget: photoNoticeOf };
+    expect(n.observe(gg(5, 595), c)).toBe(true);
+    expect(n.list().find((x) => x.id.startsWith("photo:"))).toMatchObject({
+      kind: "notable",
+      title: "Photo: Class III 595 K",
+      text: expect.stringContaining("blue → grey edge (between 580 and 603 K) · He 27.6 % · 1,156 ls"),
+    });
+    // Inside a known band: nothing.
+    expect(n.observe(gg(6, 450), c)).toBe(false);
+  });
+
   it("announces a rare star class, each one switched on (owner 2026-12-05: \"add them to notable bodies\")", () => {
     const n = createNoticesService({ filePath: null });
     n.setPrefs({ records: false });

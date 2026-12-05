@@ -36,6 +36,11 @@ export interface NoticesContext {
       "systemAddress" | "bodyId" | "bodyName" | "planetClass" | "surfaceTemperature" | "massEM" | "radius"
     >,
   ): GreenGiantVerdict | null;
+  /**
+   * The owner's photo list (his exe only, server/ownerTools.ts; shared/ownerPhotoTargets.ts): a gas giant just scanned
+   * that is worth a System map photo, or null. Absent in every other build.
+   */
+  photoTarget?(scan: { planetClass?: string | null; surfaceTemperature?: number | null; heliumPct?: number | null }): { title: string; why: string } | null;
   /** A body the store already has, by `system:body` key — a moon's parent, for the ring features. */
   scanOf?(bodyKey: string): ExplorationScanRecord | null;
   /** Raw materials aboard (shared/jumponium.ts), null until a login line gave them. */
