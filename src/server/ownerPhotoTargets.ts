@@ -105,7 +105,7 @@ export function photoTargets(store: GameStateStore, shots: ReadonlyMap<string, n
       gasGiants++;
       if (/^sudarsky class ii gas giant$/i.test(r.planetClass!.trim())) classII++;
       const t = r.surfaceTemperature != null ? Math.round(r.surfaceTemperature) : null;
-      const w = photoWindowOf(r.planetClass, t, nudgeTest);
+      const w = photoWindowOf(r.planetClass, r.surfaceTemperature, nudgeTest);
       if (!w) continue;
       const hp = gasSharePercent(r as unknown as PlanetScan, "Helium");
       rows.push({

@@ -21,27 +21,52 @@ export function registerOwnerRoutes(app: express.Express, opts: HttpServerOption
   };
   const store = () => opts.getJournalStore?.() ?? null;
   app.get("/api/owner/status", gate, (_req, res) => res.json({ ok: true, on: true, store: store() != null, nudgeTest: nudgeTestOn() }));
-  app.get("/api/owner/bodies", gate, localOnly, async (_req, res) => {
-    const s = store();
-    if (!s) return void res.json({ ok: false, error: "The journals are not read yet" });
-    const t0 = performance.now();
-    await warmOwnerReadings(s);
-    const journalMs = Math.round(performance.now() - t0);
-    res.json({ ...bodyTrackReport(s, ctx.root), journalMs });
-  });
-  app.get("/api/owner/materials", gate, localOnly, async (_req, res) => {
-    const s = store();
-    if (!s) return void res.json({ ok: false, error: "The journals are not read yet" });
-    await warmOwnerReadings(s);
-    res.json(materialsReport(s, ctx.root));
-  });
+  // An async handler's throw would reach the process's unhandledRejection (Express 4): each answers it instead.
+  const safe =
+    (fn: (req: express.Request, res: express.Response) => Promise<void> | void): express.RequestHandler =>
+    (req, res) => {
+      Promise.resolve()
+        .then(() => fn(req, res))
+        .catch((e: unknown) => {
+          if (!res.headersSent) res.json({ ok: false, error: errorText(e) });
+        });
+    };
+  app.get(
+    "/api/owner/bodies",
+    gate,
+    localOnly,
+    safe(async (_req, res) => {
+      const s = store();
+      if (!s) return void res.json({ ok: false, error: "The journals are not read yet" });
+      const t0 = performance.now();
+      await warmOwnerReadings(s);
+      const journalMs = Math.round(performance.now() - t0);
+      res.json({ ...bodyTrackReport(s, ctx.root), journalMs });
+    }),
+  );
+  app.get(
+    "/api/owner/materials",
+    gate,
+    localOnly,
+    safe(async (_req, res) => {
+      const s = store();
+      if (!s) return void res.json({ ok: false, error: "The journals are not read yet" });
+      await warmOwnerReadings(s);
+      res.json(materialsReport(s, ctx.root));
+    }),
+  );
   // Gas giants worth a System map photo in the boxel he is in (ownerPhotoTargets.ts).
-  app.get("/api/owner/photo-targets", gate, localOnly, async (_req, res) => {
-    const s = store();
-    if (!s) return void res.json({ ok: false, error: "The journals are not read yet" });
-    const dir = opts.getJournalDir?.();
-    res.json(photoTargets(s, dir ? await journalScreenshots(dir) : new Map(), nudgeTestOn()));
-  });
+  app.get(
+    "/api/owner/photo-targets",
+    gate,
+    localOnly,
+    safe(async (_req, res) => {
+      const s = store();
+      if (!s) return void res.json({ ok: false, error: "The journals are not read yet" });
+      const dir = opts.getJournalDir?.();
+      res.json(photoTargets(s, dir ? await journalScreenshots(dir) : new Map(), nudgeTestOn()));
+    }),
+  );
   // The nudge test switch (ownerNudgeTest.ts): every class II a photo target.
   app.post("/api/owner/nudge-test", gate, localOnly, (req, res) => {
     const v = (req.body as { on?: unknown } | undefined)?.on;

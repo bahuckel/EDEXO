@@ -75,15 +75,18 @@ function groupMetal(store: GameStateStore, root: string, g: BoxelGroup): BoxelMe
 }
 
 /**
- * His own reading of a boxel, kept while he has visited the same number of its systems: reading it predicts the
+ * His own reading of a boxel, kept while he has visited the same number of its systems and holds the same number of
+ * scans there (a gas giant scanned after the jump reads the helium; review 2026-12-05 night): reading it predicts the
  * boxel's positions (the witness rule needs them), about 1.5 ms a boxel, so the first report takes seconds and the next
  * ones do not.
  */
-const ownMemo = new Map<string, { visits: number; metal: BoxelMetal | null }>();
+const ownMemo = new Map<string, { visits: number; scans: number; metal: BoxelMetal | null }>();
 
 function ownReading(store: GameStateStore, g: BoxelGroup): BoxelMetal | null {
   const had = ownMemo.get(g.prefix);
-  if (had && had.visits === g.mates.length) return had.metal;
+  let scans = 0;
+  for (const [a] of g.mates) scans += store.liveScansInSystem(a).length + store.soldScansInSystem(a).length;
+  if (had && had.visits === g.mates.length && had.scans === scans) return had.metal;
   let metal: BoxelMetal | null = null;
   if (HELIUM_METAL_CODES.includes(g.code)) {
     const he: number[] = [];
@@ -100,7 +103,7 @@ function ownReading(store: GameStateStore, g: BoxelGroup): BoxelMetal | null {
       if (f?.factor != null && f.witnesses > 0) metal = { factor: f.factor, witnesses: f.witnesses, from: "scan" };
     }
   }
-  ownMemo.set(g.prefix, { visits: g.mates.length, metal });
+  ownMemo.set(g.prefix, { visits: g.mates.length, scans, metal });
   return metal;
 }
 

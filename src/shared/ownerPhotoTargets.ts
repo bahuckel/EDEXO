@@ -63,9 +63,9 @@ export const NUDGE_TEST_WINDOWS: readonly PhotoWindow[] = [
   { cls: III, from: -1, to: 365, priority: 3, why: "nudge test: class III under 365 K, always nudged (draw 365 - 415 K, below or above 370?)" },
   { cls: III, from: 365, to: 415, priority: 3, why: "nudge test: class III 365 - 415 K, maybe nudged (only 370 K is green)" },
   { cls: I, from: 80, to: 100, priority: 3, why: "nudge test: cold class I, always nudged (draw 100 - 122 K, below or above 115?)" },
-  { cls: I, from: 100, to: 122.23, priority: 3, why: "nudge test: class I 100 - 122 K, maybe nudged (keeps its own T with (T - 100) / 22.2)" },
+  { cls: I, from: 100, to: 122.2223, priority: 3, why: "nudge test: class I 100 - 122 K, maybe nudged (keeps its own T with (T - 100) / 22.2)" },
   { cls: AMMONIA, from: 80, to: 100, priority: 3, why: "nudge test: cold ammonia life, always nudged (draw 100 - 122 K)" },
-  { cls: AMMONIA, from: 100, to: 122.23, priority: 3, why: "nudge test: ammonia life 100 - 122 K, maybe nudged" },
+  { cls: AMMONIA, from: 100, to: 122.2223, priority: 3, why: "nudge test: ammonia life 100 - 122 K, maybe nudged" },
 ];
 
 /** A boxel whose gas giants' helium is under this tests whether the edges move (his two boxels: 27.5-28.7 %). */
@@ -79,9 +79,12 @@ export function photoWindowOf(cls: string | null | undefined, tempK: number | nu
   if (!cls) return null;
   const c = cls.trim().toLowerCase();
   let best: PhotoWindow | null = null;
+  // The edge windows' bounds are shot temperatures as shown (whole kelvin), so they compare the rounded value: a body
+  // already shot is not listed again. The nudge ranges compare the real temperature (364.6 K is under 365).
+  const shown = tempK != null ? Math.round(tempK) : null;
   for (const w of PHOTO_WINDOWS) {
     if (w.cls.toLowerCase() !== c) continue;
-    if (w.priority === 2 && (tempK == null || tempK <= w.from || tempK >= w.to)) continue;
+    if (w.priority === 2 && (shown == null || shown <= w.from || shown >= w.to)) continue;
     if (!best || w.priority < best.priority) best = w;
   }
   if (best || !nudgeTest) return best;
@@ -108,7 +111,7 @@ export function photoNoticeOf(
   why: string;
 } | null {
   const t = scan.surfaceTemperature != null ? Math.round(scan.surfaceTemperature) : null;
-  const w = photoWindowOf(scan.planetClass, t, nudgeTest);
+  const w = photoWindowOf(scan.planetClass, scan.surfaceTemperature, nudgeTest);
   if (!w || !scan.planetClass) return null;
   const he = scan.heliumPct != null ? ` · He ${scan.heliumPct.toFixed(1)} %` : "";
   const head = w.priority === 1 ? "Photo ★" : w.priority === 3 ? "Nudge test photo" : "Photo";

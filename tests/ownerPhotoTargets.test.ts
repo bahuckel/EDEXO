@@ -44,6 +44,9 @@ describe("the open windows", () => {
     expect(photoWindowOf("Sudarsky class III gas giant", 415, true)).toBeNull();
     expect(photoWindowOf("Sudarsky class I gas giant", 90, true)?.priority).toBe(1); // class I: nobody shot one yet (★ wins)
     expect(photoWindowOf("Sudarsky class III gas giant", null, true)).toBeNull();
+    // The nudge ranges read the real temperature, the edge windows the shown one (review 2026-12-05 night).
+    expect(photoWindowOf("Sudarsky class III gas giant", 364.6, true)?.why).toMatch(/under 365 K/);
+    expect(photoWindowOf("Sudarsky class III gas giant", 602.7)).toBeNull();
     expect(photoNoticeOf({ planetClass: "Sudarsky class II gas giant", surfaceTemperature: 199.6 }, true)?.title).toBe("Nudge test photo: Class II 200 K");
     expect(photoNoticeOf({ planetClass: "Sudarsky class II gas giant", surfaceTemperature: 199.6 })).toBeNull();
   });

@@ -17,18 +17,22 @@ export function nudgeTestOn(): boolean {
   if (on == null) {
     try {
       on = (JSON.parse(readFileSync(filePath(), "utf8")) as { on?: unknown }).on === true;
-    } catch {
-      on = false;
+    } catch (e) {
+      // No file: off. A file that could not be read just now (busy, cut mid-write): off this time, asked again next
+      // time rather than kept off for the session (review 2026-12-05 night).
+      if ((e as NodeJS.ErrnoException)?.code === "ENOENT") on = false;
+      else return false;
     }
   }
   return on;
 }
 
+/** Saved first, then used: a write that fails leaves the switch as it was (the route answers the error). */
 export function setNudgeTest(v: boolean): boolean {
-  on = v;
   const file = filePath();
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileAtomic(file, `${JSON.stringify({ on: v })}\n`, "utf8");
+  on = v;
   return v;
 }
 

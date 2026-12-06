@@ -334,8 +334,9 @@ export function OwnerToolsPanel() {
           className="btn secondary ui-btn ui-btn--secondary ui-btn--sm"
           onClick={() =>
             void sendJson("/api/owner/export", {})
-              .then((r) => r.json())
-              .then((j: { ok: boolean; bodies?: string; materials?: string; error?: string }) => setSaved(j.ok ? `${j.bodies}\n${j.materials}` : (j.error ?? "Failed")))
+              .then(async (r) => (r.ok ? ((await r.json()) as { ok: boolean; bodies?: string; materials?: string; error?: string }) : { ok: false, error: `HTTP ${r.status}` }))
+              .then((j) => setSaved(j.ok ? `${j.bodies}\n${j.materials}` : (j.error ?? "Failed")))
+              .catch((e: unknown) => setSaved(String(e)))
           }
         >
           Save both as CSV
