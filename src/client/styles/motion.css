@@ -93,7 +93,8 @@ html[data-motion="off"] *::after {
 
 /* ---- rest while playing (motionCore.ts "rest", 1.4.4): the endless decorations wait while the game is in front;
    every one of them made the window draw at the screen's full rate, ~17 % of a core in the page and ~36 % in the GPU
-   process on a 165 Hz screen (measured 2026-12-02). Loading spinners keep turning: they end. ---- */
+   process on a 165 Hz screen (measured 2026-12-02). Loading spinners keep turning: they end. The radar sweep and
+   the header's turning sky keep moving too (owner 2026-12-06: "I don't really like the animation stop"). ---- */
 html[data-game-front]:not([data-fx-off~="rest"])
   :is(
     .is-update-due,
@@ -101,8 +102,7 @@ html[data-game-front]:not([data-fx-off~="rest"])
     .lifeless-emblem__sprout,
     .lifeless-emblem__scanline,
     .header-route-bar-track--unknown
-  ),
-html[data-game-front]:not([data-fx-off~="rest"]) .bio-empty-scope::after {
+  ) {
   animation-play-state: paused;
 }
 

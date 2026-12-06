@@ -10,10 +10,11 @@
  * - drag: the launcher's HUD order is dragged, the row lifts to 105 % and the others slide aside;
  * - expand: the "?" explanations open fast first, then slow (ease-out, 350 ms);
  * - tick: a circle, then a tick (470 ms) when the journal has loaded.
- * - rest (1.4.4): the endless decorations (the radar sweep, the lifeless emblem's glow and scan line, the update
- *   pulse, the route bar's shimmer, the header's turning sky) wait while the game itself is in front: idle on the
- *   main screen they held ~17 % of a core in the page and ~36 % in the GPU process (measured 2026-12-02, 165 Hz
- *   screen), and the game is using that GPU. `<html data-game-front>` says the game is in front (desktop app only).
+ * - rest (1.4.4): the endless decorations (the lifeless emblem's glow and scan line, the update pulse, the route
+ *   bar's shimmer) wait while the game itself is in front: idle on the main screen they held ~17 % of a core in
+ *   the page and ~36 % in the GPU process (measured 2026-12-02, 165 Hz screen), and the game is using that GPU.
+ *   The radar sweep and the header's turning sky keep moving (owner 2026-12-06: "I don't really like the
+ *   animation stop"). `<html data-game-front>` says the game is in front (desktop app only).
  *
  * `<html data-motion>` carries the level and `<html data-fx-off>` the effects switched off (space-separated), so CSS
  * keys on them: `html[data-motion="full"]:not([data-fx-off~="press"])`.
@@ -31,7 +32,7 @@ export const MOTION_FX: { fx: MotionFx; label: string; note: string }[] = [
   {
     fx: "rest",
     label: "Rest while playing",
-    note: "the turning sky, the glows and the scan lines wait while the game is in front, sparing the graphics card it uses",
+    note: "the glows, the scan lines and the shimmers wait while the game is in front, sparing the graphics card it uses (the radar and the header's sky keep moving)",
   },
 ];
 

@@ -30,7 +30,7 @@ import { plantsOfGenera } from "./headerArt/plants";
 import { turningScene, type TurningScene } from "./headerArt/scene";
 import { ROTATION_S, paintSky, skyGeometry, type SkyGeometry } from "./headerArt/sky";
 import type { SkyDone, SkyJob } from "./headerArt/skyWorker";
-import { MOTION_EVENT, motionLevel, restingForGame } from "./motionCore";
+import { MOTION_EVENT, motionLevel } from "./motionCore";
 
 /**
  * The sky is redrawn 60 times a second, each time at its exact place (a fraction of a pixel on), so it glides
@@ -136,9 +136,9 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
       return;
     }
     const calm = mode === "calm";
-    // Moving at all (the setting and Motion Full); turning now (not resting while the game is in front, 1.4.4).
+    // Moving at all: the setting and Motion Full. It keeps turning while the game is in front (owner 2026-12-06: "I
+    // don't really like the animation stop"; 1.4.4 had it rest), ~3 % of one core and 0.02 % GPU measured.
     const moving = () => mode === "turning" && motionLevel() === "full";
-    const turning = () => moving() && !restingForGame();
     const seed = seedOf(system);
     const plants = plantsOfGenera(genera ? genera.split(",") : []);
     let scene: TurningScene | null = null;
@@ -179,7 +179,7 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
           if (alive && wanted === skyKey) scene?.setSky(image, geometry);
         });
       }
-      // moving(), as onMotion: a rebuild while resting for the game keeps the sky where it is turning (review R28).
+      // A rebuild keeps the sky where it is turning (review R28).
       made.step(moving() ? turnNow() : 0);
       box.replaceChildren(layers);
     };
@@ -199,7 +199,6 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
     mo.observe(host, { childList: true, subtree: true });
     window.addEventListener(APP_THEME_EVENT, schedule);
     // Motion switched: the sky goes back to where the turn starts, or carries on.
-    // Resting for the game keeps the sky where it is; it carries on from the clock when the game leaves the front.
     const onMotion = () => {
       scene?.step(moving() ? turnNow() : 0);
       run();
@@ -211,7 +210,7 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
     let last = 0;
     const tick = (now: number) => {
       frame = 0;
-      if (!turning()) return;
+      if (!moving()) return;
       // A little early still counts, or a 60 Hz screen would skip every other frame; counted from when the last one
       // was due, so a 164 Hz screen averages 60 too, not 55.
       if (now - last >= STEP_MS - 2) {
@@ -221,7 +220,7 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
       frame = requestAnimationFrame(tick);
     };
     const run = () => {
-      if (!frame && turning()) frame = requestAnimationFrame(tick);
+      if (!frame && moving()) frame = requestAnimationFrame(tick);
     };
     run();
 
