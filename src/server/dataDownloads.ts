@@ -205,7 +205,15 @@ export function dataDownloadRows(ctx: DataDownloadContext, now = Date.now()): Da
     here: jp.present ? join(jp.bodies != null && `${fmtCount(jp.bodies)} bodies`, jp.dump && `dump ${dayOf(jp.dump)}`, onPc(jumponiumFilePath(ctx.root))) : null,
     latest: jp.release ? join(`${fmtCount(jp.release.bodies)} bodies`, jp.release.dump && `dump ${dayOf(jp.release.dump)}`) : up(JUMPONIUM_REMOTE),
     bytes: jp.release?.bytes ?? a.get(JUMPONIUM_REMOTE)?.size ?? null,
-    state: !jp.present ? "missing" : jp.release ? (jp.release.bodies !== jp.bodies || (jp.release.dump != null && jp.release.dump !== jp.dump) ? "update" : "current") : "unknown",
+    // The file's own header carries no dump date (only its meta does): the date is compared only when both have one,
+    // else the row never read "current" and "Update all" fetched it every time (review 2026-12-05 night).
+    state: !jp.present
+      ? "missing"
+      : jp.release
+        ? jp.release.bodies !== jp.bodies || (jp.release.dump != null && jp.dump != null && jp.release.dump !== jp.dump)
+          ? "update"
+          : "current"
+        : "unknown",
     downloading: jp.downloading,
     error: jp.error,
   });
@@ -326,11 +334,25 @@ export function dataDownloadRows(ctx: DataDownloadContext, now = Date.now()): Da
   return rows;
 }
 
+/**
+ * The galaxy index's size probe has no throttle of its own (its route keeps one): the same here, every ten minutes
+ * while unknown and every hour after, so the panel's polling does not ask GitHub three times a second.
+ */
+let indexProbedAt = 0;
+async function probeIndexThrottled(fetchImpl: typeof fetch, now: number): Promise<void> {
+  const st = galaxyIndexStatus();
+  const since = now - indexProbedAt;
+  if (((st.downloadBytes == null || st.updateAvailable == null) && since > 600_000) || since > 3_600_000) {
+    indexProbedAt = now;
+    await probeGalaxyIndexSize(fetchImpl);
+  }
+}
+
 /** Ask every source what it has now (each module throttles its own asking). */
 export async function probeDataDownloads(fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<void> {
   await Promise.all([
     releaseAssets(fetchImpl, now),
-    probeGalaxyIndexSize(fetchImpl),
+    probeIndexThrottled(fetchImpl, now),
     probeStationsRelease(fetchImpl),
     probeNeutronsRelease(fetchImpl),
     probeJumponiumRelease(fetchImpl),

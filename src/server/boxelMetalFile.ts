@@ -71,9 +71,12 @@ export function metalFileStatus(): MetalFileStatus {
   return { present: boxels != null, boxels, downloading, error: lastError, release };
 }
 
-/** Ask the release what it holds (every ten minutes at most). Quiet on failure: no button then. */
-export async function probeMetalFileRelease(fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<void> {
-  if (now - releaseAskedAt < 600_000) return;
+/**
+ * Ask the release what it holds (every ten minutes at most; `force` asks now, as a download does, so it checks against
+ * the newest upload). Quiet on failure: no button then.
+ */
+export async function probeMetalFileRelease(fetchImpl: typeof fetch = fetch, now = Date.now(), force = false): Promise<void> {
+  if (!force && now - releaseAskedAt < 600_000) return;
   releaseAskedAt = now;
   try {
     const r = await fetchImpl(`${GALAXY_INDEX_BASE_URL}/${METAL_FULL_META_REMOTE}`, { redirect: "follow", signal: AbortSignal.timeout(10_000) });
@@ -100,15 +103,18 @@ export function resetMetalFileRelease(): void {
  */
 export async function downloadMetalFile(onDone: () => void, fetchImpl: typeof fetch = fetch): Promise<void> {
   if (downloading) return;
+  // Taken before the first await: a second press while the release is asked must not start a second download into the
+  // same .part (review 2026-12-05 night).
+  downloading = { done: 0, total: null };
   lastError = null;
   const file = metalFullFilePath();
   const part = `${file}.part`;
   try {
-    if (!release) await probeMetalFileRelease(fetchImpl, Number.MAX_SAFE_INTEGER);
+    // Asked again now (not frozen: a forced ask used to poison the ten-minute wait for the rest of the session).
+    await probeMetalFileRelease(fetchImpl, Date.now(), true);
     const want = release;
     if (!want) throw new Error("The release does not offer the metallicity file yet");
     mkdirSync(path.dirname(file), { recursive: true });
-    downloading = { done: 0, total: null };
     const guard = stallGuard(METAL_FULL_REMOTE);
     const r = await fetchImpl(`${GALAXY_INDEX_BASE_URL}/${METAL_FULL_REMOTE}`, { redirect: "follow", signal: guard.signal });
     if (!r.ok || !r.body) throw new Error(`${METAL_FULL_REMOTE}: HTTP ${r.status}`);

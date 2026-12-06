@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { downloadMetalFile, metalFileStatus, metalFullFilePath, resetMetalFileRelease } from "../src/server/boxelMetalFile.js";
+import { downloadMetalFile, metalFileStatus, metalFullFilePath, probeMetalFileRelease, resetMetalFileRelease } from "../src/server/boxelMetalFile.js";
 import { clearMetalTable, fileMetalOf, loadMetalTable } from "../src/server/boxelMetal.js";
 
 /** A boxel-metal file with one code-d boxel (key 5, factor byte 170 → 0.95 + 170 × 0.0003 = 1.001, 2 witnesses). */
@@ -78,6 +78,33 @@ describe("the full metallicity file", () => {
     expect(existsSync(metalFullFilePath())).toBe(false);
     expect(existsSync(`${metalFullFilePath()}.part`)).toBe(false);
     expect(metalFileStatus().error).toMatch(/checksum/);
+  });
+
+  it("a download asks the release anew, and does not freeze the ten-minute asking (review 2026-12-05 night)", async () => {
+    const file = tinyFile();
+    let metaAsks = 0;
+    const base = fakeFetch(file, createHash("sha256").update(file).digest("hex"));
+    const counting = (async (url: string | URL, init?: RequestInit) => {
+      if (String(url).endsWith("boxel-metal.meta.json")) metaAsks++;
+      return base(url, init);
+    }) as typeof fetch;
+    await downloadMetalFile(() => undefined, counting);
+    expect(metaAsks).toBe(1);
+    expect(metalFileStatus().present).toBe(true);
+    await probeMetalFileRelease(counting, Date.now() + 11 * 60_000);
+    expect(metaAsks).toBe(2);
+  });
+
+  it("a second press while the release is asked starts nothing more", async () => {
+    const file = tinyFile();
+    let gzAsks = 0;
+    const base = fakeFetch(file, createHash("sha256").update(file).digest("hex"));
+    const counting = (async (url: string | URL, init?: RequestInit) => {
+      if (String(url).endsWith("boxel-metal.bin.gz")) gzAsks++;
+      return base(url, init);
+    }) as typeof fetch;
+    await Promise.all([downloadMetalFile(() => undefined, counting), downloadMetalFile(() => undefined, counting)]);
+    expect(gzAsks).toBe(1);
   });
 
   it("says so when the release offers no such file", async () => {

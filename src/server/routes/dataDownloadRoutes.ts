@@ -14,8 +14,9 @@ export function registerDataDownloadRoutes(app: express.Express, opts: HttpServe
     broadcast: () => opts.scheduleBroadcast?.(),
     ...(opts.fetchGalacticRecords ? { fetchRecords: (force: boolean) => opts.fetchGalacticRecords!(force) } : {}),
   };
-  app.get("/api/data-downloads", async (_req, res) => {
-    await probeDataDownloads();
+  // `?poll=1` (the panel's once-a-second refresh while something runs): the rows only, nothing asked of the sources.
+  app.get("/api/data-downloads", async (req, res) => {
+    if (req.query.poll !== "1") await probeDataDownloads().catch(() => undefined);
     res.json(dataDownloadsSnapshot(dctx));
   });
   app.post("/api/data-downloads/all", localOnly, (_req, res) => {

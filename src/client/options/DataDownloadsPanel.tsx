@@ -4,11 +4,12 @@
  * have additional downloads)"). One row per optional download (server/dataDownloads.ts): what is on this PC, what the
  * source has now, a button each, and "Update all" for every row with something newer. Polls while anything runs.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { rowsToUpdate, type DataDownloadDTO, type DataDownloadsDTO } from "@shared/dataDownloads";
 import { Dialog } from "../ui/Dialog";
 import { sendJson } from "../http";
 import { isThisPc } from "../thisPc";
+import { bumpMetalFileVersion } from "../SystemMetalChip";
 
 const mb = (n: number) => `${n >= 1e8 ? Math.round(n / 1e6) : (n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} MB`;
 
@@ -63,9 +64,9 @@ export function DataDownloadsDialog({ onClose }: { onClose: () => void }) {
   const [st, setSt] = useState<DataDownloadsDTO | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const local = isThisPc();
-  const load = useCallback(async () => {
+  const load = useCallback(async (poll = false) => {
     try {
-      const r = await fetch("/api/data-downloads");
+      const r = await fetch(poll ? "/api/data-downloads?poll=1" : "/api/data-downloads");
       if (r.ok) {
         setSt((await r.json()) as DataDownloadsDTO);
         setErr(null);
@@ -78,12 +79,18 @@ export function DataDownloadsDialog({ onClose }: { onClose: () => void }) {
     void load();
   }, [load]);
   const busy = !!st && (st.allRunning || st.rows.some((r) => r.downloading));
+  // A download finished: the System card's metallicity chip asks again (the metal file may be what landed).
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (wasBusy.current && !busy) bumpMetalFileVersion();
+    wasBusy.current = busy;
+  }, [busy]);
   useEffect(() => {
     if (!busy) return;
-    const t = window.setInterval(() => void load(), 1000);
+    const t = window.setInterval(() => void load(true), 1000);
     return () => window.clearInterval(t);
   }, [busy, load]);
-  const start = (path: string) => void sendJson(path, {}).then(() => load());
+  const start = (path: string) => void sendJson(path, {}).then(() => load(true));
   const due = st ? rowsToUpdate(st.rows) : [];
   const release = st?.rows.filter((r) => r.source === "release") ?? [];
   const edastro = st?.rows.filter((r) => r.source === "edastro") ?? [];

@@ -4,7 +4,7 @@
  * the boxel's systems against the mass code's average (shared/metallicity.ts, docs/plan-1.4.5.md §1d). Procedural
  * systems only; a boxel nothing has read yet shows "No data" and what to scan to read it (owner 2026-12-05).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { METAL_LEVEL_SHORT, type SystemMetalAnswer, type SystemMetalDTO, type SystemMetalNoData } from "@shared/metallicity";
 import { Popover } from "./ui/Popover";
 import { sendJson } from "./http";
@@ -17,6 +17,22 @@ interface MetalFileStatus {
   release: { boxels: number; bytes: number } | null;
 }
 
+/*
+  A metallicity file landed (this offer or Options → Download / update data): every chip asks again. The server lets
+  go of its tables when the file is in place, but the chip's own answer was keyed on the system and its scans only
+  (review 2026-12-05 night: it kept "No data" until the next jump).
+*/
+let metalFileVersion = 0;
+const metalFileListeners = new Set<() => void>();
+export function bumpMetalFileVersion(): void {
+  metalFileVersion++;
+  for (const f of metalFileListeners) f();
+}
+const subscribeMetalFile = (f: () => void) => {
+  metalFileListeners.add(f);
+  return () => metalFileListeners.delete(f);
+};
+
 /**
  * The full metallicity file, offered where the shipped one has nothing or only the EDDN year (owner 2026-12-05: "Big
  * factor file > Separate download"; server/boxelMetalFile.ts). Nothing shows when it is here or the release has none.
@@ -25,10 +41,15 @@ export function MetalFileOffer() {
   const [st, setSt] = useState<MetalFileStatus | null>(null);
   // Started from this panel: once it is in place, say so here (and nowhere else).
   const [started, setStarted] = useState(false);
+  const wasDownloading = useRef(false);
   const load = useCallback(async () => {
     try {
       const r = await fetch("/api/boxel/metal-file");
-      if (r.ok) setSt((await r.json()) as MetalFileStatus);
+      if (!r.ok) return;
+      const next = (await r.json()) as MetalFileStatus;
+      if (wasDownloading.current && !next.downloading && next.present) bumpMetalFileVersion();
+      wasDownloading.current = !!next.downloading;
+      setSt(next);
     } catch {
       /* no offer */
     }
@@ -44,7 +65,7 @@ export function MetalFileOffer() {
   if (!st) return null;
   if (st.present)
     return started && st.boxels != null ? (
-      <p className="sys-metal-pop__line dim">Full file in place: {(st.boxels / 1e6).toFixed(1)} million boxels. Close and reopen the panel.</p>
+      <p className="sys-metal-pop__line dim">Full file in place: {(st.boxels / 1e6).toFixed(1)} million boxels.</p>
     ) : null;
   if (!st.release) return null;
   const d = st.downloading;
@@ -73,7 +94,8 @@ export function MetalFileOffer() {
 /** The boxel's metallicity for `name` (`address` when the snapshot holds it exactly); null before the answer. */
 export function useSystemMetal(name: string | null, address: number | null, refresh: string): SystemMetalAnswer | null {
   const [got, setGot] = useState<{ key: string; answer: SystemMetalAnswer | null } | null>(null);
-  const key = `${name ?? ""}|${address ?? ""}|${refresh}`;
+  const fileVersion = useSyncExternalStore(subscribeMetalFile, () => metalFileVersion);
+  const key = `${name ?? ""}|${address ?? ""}|${refresh}|${fileVersion}`;
   useEffect(() => {
     if (!name) return;
     let live = true;
