@@ -43,11 +43,16 @@ describe("the System map's bodies", () => {
 
 describe("when Spansh is asked", () => {
   it("not when his own scans hold every body the discovery scan counted", () => {
-    expect(ownScansCoverSystem(store([rec(0), rec(1)], [], [], 2), 7)).toBe(true);
-    expect(ownScansCoverSystem(store([rec(0)], [], [], 2), 7)).toBe(false);
+    // As journal scans come: a star with its mass, a planet with its class.
+    const star = rec(0, { starType: "K", stellarMass: 0.8 });
+    const planet = (id: number, extra: Record<string, unknown> = {}) => rec(id, { planetClass: "Icy body", ...extra });
+    expect(ownScansCoverSystem(store([star, planet(1)], [], [], 2), 7)).toBe(true);
+    expect(ownScansCoverSystem(store([star], [], [], 2), 7)).toBe(false);
     // No discovery scan: not known to be whole, so asked (cached 30 days).
-    expect(ownScansCoverSystem(store([rec(0), rec(1)], []), 7)).toBe(false);
+    expect(ownScansCoverSystem(store([star, planet(1)], []), 7)).toBe(false);
     // Placeholders and others' rows do not count as his.
-    expect(ownScansCoverSystem(store([rec(0), rec(1, { isSynthetic: true })], [], [], 2), 7)).toBe(false);
+    expect(ownScansCoverSystem(store([star, planet(1, { isSynthetic: true })], [], [], 2), 7)).toBe(false);
+    // Nor a belt cluster: the honk does not count those (review 2026-12-05 night).
+    expect(ownScansCoverSystem(store([star, rec(1, { bodyName: "X A Belt Cluster 1" })], [], [], 2), 7)).toBe(false);
   });
 });

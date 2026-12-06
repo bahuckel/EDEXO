@@ -144,8 +144,10 @@ export type SoldTally = { credits: number; items: number; sales: number; lastAt:
       plan-1.4.5.md §4c): cached French, German, … runs never completed, priced or matched their species.
   49: `honkBodyCountBySystem` — each system's honk body count, kept after a sale (owner 2026-12-05: "fix the honk gap
       after a sale"); a cache from before had dropped the count of every sold system, which a full re-read restores.
+  50: the `FSSAllBodiesFound` count is kept there too (review 2026-12-05 night: a system finished without a honk lost its
+      total at a sale); a cache from before lacks it for systems sold before.
 */
-export const JOURNAL_MERGE_CACHE_FORMAT = 49;
+export const JOURNAL_MERGE_CACHE_FORMAT = 50;
 
 /** Serializable journal-derived slice of {@link GameStateStore} (not user prefs). */
 export type JournalMergeCachePayload = {

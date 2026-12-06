@@ -221,7 +221,8 @@ export function buildDScanBodiesSnapshot(
   const complete = store.fssAllBodiesCompleteSystems.has(focusAddr);
   // Owner, 2026-09-25: say whether the system was honked. FSSAllBodiesFound counts as yes — a one-
   // or two-star system is finished without one, and "no honk" there tells the commander nothing.
-  const honked = disc != null || fromAllFound != null || complete;
+  // A sold system keeps its honk's count (honkBodyCountBySystem): it was honked, even if the live record is gone.
+  const honked = disc != null || fromAllFound != null || complete || store.honkBodyCountBySystem.has(focusAddr);
   if (complete) {
     return { systemName, found: total, total, complete: true, honked };
   }
@@ -320,7 +321,7 @@ function isPlanetLikeExplorationRecord(rec: ExplorationScanRecord): boolean {
 }
 
 /** Bodies that count toward D-scan “found” as journal `Scan` rows merge (stars + worlds; not belts/rings/bary rows). */
-function explorationRecordCountsTowardDScanFound(rec: ExplorationScanRecord): boolean {
+export function explorationRecordCountsTowardDScanFound(rec: ExplorationScanRecord): boolean {
   if (rec.isBarycentreJournal === true) return false;
   if (isBarycentreSyntheticBodyId(rec.bodyId)) return false;
   if (rec.isSynthetic === true) return false;

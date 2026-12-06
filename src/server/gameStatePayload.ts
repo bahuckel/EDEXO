@@ -222,6 +222,7 @@ export function hydrateJournalMergePayload(store: GameStateStore, data: JournalM
   for (const [addr, cnt] of data.fssAllBodiesFoundCountBySystem ?? []) {
     if (typeof addr === "number" && typeof cnt === "number" && cnt > 0) {
       store.fssAllBodiesFoundCountBySystem.set(addr, cnt);
+      if (!store.honkBodyCountBySystem.has(addr)) store.honkBodyCountBySystem.set(addr, cnt);
     }
   }
   for (const [target, rows] of [

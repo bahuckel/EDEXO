@@ -4,6 +4,7 @@
  */
 import type { GameStateStore } from "./gameState.js";
 import { fetchRemoteSystem, readRemoteSystemsCache, writeRemoteSystemToCache } from "./remoteSystems.js";
+import { explorationRecordCountsTowardDScanFound } from "./snapshotSystemInfo.js";
 
 /** A failed Spansh fetch is not tried again for this long (the snapshot asks on every push). */
 const RETRY_MS = 10 * 60_000;
@@ -12,7 +13,8 @@ const RETRY_MS = 10 * 60_000;
 export function ownScansCoverSystem(store: GameStateStore, systemAddress: number): boolean {
   const ids = new Set<number>();
   for (const r of [...store.liveScansInSystem(systemAddress), ...store.soldScansInSystem(systemAddress)]) {
-    if (!r.isSynthetic && !r.edsmHydrated && !r.isBarycentreJournal) ids.add(r.bodyId);
+    // The bodies the honk counts: not belt clusters or rings (review 2026-12-05 night), not synthetic or barycentre rows.
+    if (!r.edsmHydrated && explorationRecordCountsTowardDScanFound(r)) ids.add(r.bodyId);
   }
   const total = Math.max(
     store.systemBodyCount(systemAddress) ?? 0,

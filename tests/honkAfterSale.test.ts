@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
 import { hydrateJournalMergePayload, serializeJournalMergePayload } from "../src/server/gameStatePayload.js";
 import { bodiesSeen } from "../src/server/procgenChecks.js";
-import { systemBodyTally } from "../src/server/snapshotSystemInfo.js";
+import { buildDScanBodiesSnapshot, systemBodyTally } from "../src/server/snapshotSystemInfo.js";
 import type { JournalLine } from "../src/shared/types.js";
 
 const SYS = 6914570015099;
@@ -70,5 +70,49 @@ describe("a sold system's body count", () => {
     const back = new GameStateStore();
     hydrateJournalMergePayload(back, JSON.parse(JSON.stringify(payload)));
     expect(back.honkBodyCountBySystem.get(SYS)).toBe(12);
+  });
+});
+
+describe("a system finished without a honk (review 2026-12-05 night)", () => {
+  const allFound = j({ timestamp: "2026-12-05T10:02:00Z", event: "FSSAllBodiesFound", SystemName: SYSNAME, SystemAddress: SYS, Count: 2 });
+  it("keeps its FSSAllBodiesFound count after a sale", () => {
+    const s = new GameStateStore();
+    s.apply(jump);
+    s.apply(allFound);
+    s.apply(sale);
+    expect(s.fssAllBodiesFoundCountBySystem.has(SYS)).toBe(false);
+    expect(s.systemBodyCount(SYS)).toBe(2);
+    expect(systemBodyTally(s, SYS).total).toBe(2);
+  });
+
+  it("a sold system he is back in reads as honked with its count", () => {
+    const s = honkedAndSold();
+    expect(buildDScanBodiesSnapshot(s, SYS, SYSNAME, null)).toMatchObject({ total: 12, honked: true });
+  });
+  it("a cache with only the all-found count fills the kept count", () => {
+    const s = new GameStateStore();
+    s.apply(jump);
+    s.apply(allFound);
+    const payload = serializeJournalMergePayload(s);
+    delete (payload as { honkBodyCountBySystem?: unknown }).honkBodyCountBySystem;
+    const back = new GameStateStore();
+    hydrateJournalMergePayload(back, JSON.parse(JSON.stringify(payload)));
+    expect(back.systemBodyCount(SYS)).toBe(2);
+  });
+});
+
+describe("own scans cover a system: the honk's bodies only (review 2026-12-05 night)", () => {
+  it("belt clusters do not count toward the honk's total", async () => {
+    const { ownScansCoverSystem } = await import("../src/server/remoteSystemView.js");
+    const s = new GameStateStore();
+    s.apply(jump);
+    s.apply(j({ ...(honk as unknown as Record<string, unknown>), BodyCount: 2 }));
+    const scan = (id: number, extra: Record<string, unknown>) =>
+      s.apply(j({ timestamp: "2026-12-05T10:05:00Z", event: "Scan", ScanType: "Detailed", StarSystem: SYSNAME, SystemAddress: SYS, BodyID: id, DistanceFromArrivalLS: 10, ...extra }));
+    scan(0, { BodyName: SYSNAME, StarType: "K", Subclass: 3, StellarMass: 0.8 });
+    scan(3, { BodyName: `${SYSNAME} A Belt Cluster 1` });
+    expect(ownScansCoverSystem(s, SYS)).toBe(false);
+    scan(4, { BodyName: `${SYSNAME} 1`, PlanetClass: "Icy body" });
+    expect(ownScansCoverSystem(s, SYS)).toBe(true);
   });
 });

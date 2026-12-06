@@ -104,7 +104,8 @@ const NEW_BOXELS_MS = 400;
  * b to e, helium's for a, f, g, h). Worked out again only when he has visited more systems or honked more.
  */
 export function ownMetalSums(store: GameStateStore, root: string, clock: () => number = () => performance.now()): Map<string, OwnMetalSums> {
-  const key = `${root}|${store.visitedSystems.size}|${store.honkBodyCountBySystem.size}`;
+  // A sale moves scans from live to sold (soldExplorationBySystem); a system finished adds to the complete set.
+  const key = `${root}|${store.visitedSystems.size}|${store.honkBodyCountBySystem.size}|${store.soldExplorationBySystem.size}|${store.fssAllBodiesCompleteSystems.size}`;
   if (cache && cache.key === key) return cache.sums;
   const started = clock();
   let partial = false;

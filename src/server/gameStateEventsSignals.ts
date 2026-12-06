@@ -188,7 +188,11 @@ export function onFSSAllBodiesFound(store: GameStateStore, line: JournalLine): v
     store.fssAllBodiesCompleteSystems.add(addr);
     if (typeof cntRaw === "number" && Number.isFinite(cntRaw)) {
       const n = Math.max(0, Math.floor(cntRaw));
-      if (n > 0) store.fssAllBodiesFoundCountBySystem.set(addr, n);
+      if (n > 0) {
+        store.fssAllBodiesFoundCountBySystem.set(addr, n);
+        // Kept after a sale like a honk's count: a system finished without a honk has only this one.
+        store.honkBodyCountBySystem.set(addr, n);
+      }
     }
     if (sysRaw?.trim()) store.rememberVisitedSystem(sysRaw.trim(), addr);
   }
