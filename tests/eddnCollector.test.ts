@@ -285,3 +285,79 @@ describe("the scoreboard", () => {
     expect(rows[0]).toMatchObject({ app: "EDMC", uploaders: 2, points: want, bubble: 1 });
   });
 });
+
+describe("a green gas giant's codex entry reaches the giant (its BodyID is the ship's body)", () => {
+  const green = (at: string) =>
+    codex({ bodyId: 0, body: "Far Away", token: "$Codex_Ent_Green_Sudarsky_Class_II_Name;", name: "green sudarsky class ii", category: "$Codex_Category_StellarBodies;", at });
+  const giant = (bodyId: number, at: string, planetClass = "Sudarsky class II gas giant") =>
+    body({ bodyId, scan: { planetClass, surfaceTemperature: 200, massEM: 300, radius: 7e7 }, discovered: false, firstAt: at, lastAt: at, scanAts: [at] });
+  /** A collector on a clock the test moves; `settle()` lets the decision's wait pass and runs the minute tick. */
+  const make = () => {
+    let now = T0;
+    const c = createEddnCollector(deps({ now: () => now }));
+    return {
+      c,
+      settle: (ms = 11_000) => {
+        now += ms;
+        c.tick();
+      },
+    };
+  };
+
+  it("codex first, then the giant scanned in the same second: kept as green once the wait has passed", () => {
+    const { c, settle } = make();
+    c.onCodex(green("2026-12-04T10:00:00Z"));
+    c.onBody(giant(7, "2026-12-04T10:00:00Z"));
+    expect(c.body("9999:7")).toBeNull();
+    settle();
+    expect(c.body("9999:7")?.values.greenGasGiant).toBe(true);
+    expect(c.body("9999:7")?.rules).toContain("Green gas giants");
+  });
+
+  it("the giant first, then its codex entry", () => {
+    const { c, settle } = make();
+    c.onBody(giant(7, "2026-12-04T10:00:01Z"));
+    c.onCodex(green("2026-12-04T10:00:00Z"));
+    settle();
+    expect(c.body("9999:7")?.values.greenGasGiant).toBe(true);
+  });
+
+  it("the giant of the very second wins over a sibling a second off that arrived first", () => {
+    const { c, settle } = make();
+    c.onBody(giant(6, "2026-12-04T09:59:59Z"));
+    c.onCodex(green("2026-12-04T10:00:00Z"));
+    c.onBody(giant(7, "2026-12-04T10:00:00Z"));
+    settle();
+    expect(c.body("9999:7")?.values.greenGasGiant).toBe(true);
+    expect(c.body("9999:6")).toBeNull();
+  });
+
+  it("not another class, not a giant scanned minutes apart, not a tie between two in either order", () => {
+    const { c, settle } = make();
+    c.onBody(giant(5, "2026-12-04T10:00:00Z", "Sudarsky class III gas giant"));
+    c.onBody(giant(6, "2026-12-04T09:55:00Z"));
+    c.onCodex(green("2026-12-04T10:00:00Z"));
+    settle();
+    expect(c.body("9999:5")).toBeNull();
+    expect(c.body("9999:6")).toBeNull();
+    for (const codexFirst of [true, false]) {
+      const t = make();
+      if (codexFirst) t.c.onCodex(green("2026-12-04T10:00:00Z"));
+      t.c.onBody(giant(8, "2026-12-04T10:00:00Z"));
+      t.c.onBody(giant(9, "2026-12-04T10:00:00Z"));
+      if (!codexFirst) t.c.onCodex(green("2026-12-04T10:00:00Z"));
+      t.settle();
+      expect(t.c.body("9999:8")).toBeNull();
+      expect(t.c.body("9999:9")).toBeNull();
+    }
+  });
+
+  it("an entry waits at most ten minutes for its giant", () => {
+    const { c, settle } = make();
+    c.onCodex(green("2026-12-04T10:00:00Z"));
+    settle(11 * 60_000);
+    c.onBody(giant(7, "2026-12-04T10:00:00Z"));
+    settle();
+    expect(c.body("9999:7")).toBeNull();
+  });
+});

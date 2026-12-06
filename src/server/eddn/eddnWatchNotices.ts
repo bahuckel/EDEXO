@@ -65,7 +65,7 @@ export function createEddnWatchNotices(opts: {
     (a codex entry usually comes just before its scan). Both maps are bounded.
   */
   const newSystems = new Map<string, number>();
-  const pending = new Map<string, { finds: EddnFind[]; at: number }>();
+  const pending = new Map<string, { find: EddnFind; at: number }[]>();
   const NEW_SYSTEMS_MAX = 5000;
   const PENDING_MAX = 500;
   const markNew = (sys: string) => {
@@ -79,7 +79,11 @@ export function createEddnWatchNotices(opts: {
   };
   const expirePending = () => {
     const t = now();
-    for (const [sys, v] of pending) if (t - v.at > EDDN_NEW_CODEX_WAIT_MS) pending.delete(sys);
+    for (const [sys, v] of pending) {
+      const live = v.filter((w) => t - w.at <= EDDN_NEW_CODEX_WAIT_MS);
+      if (live.length) pending.set(sys, live);
+      else pending.delete(sys);
+    }
   };
   let list: EddnFind[] = [];
   if (opts.filePath && existsSync(opts.filePath)) {
@@ -127,12 +131,18 @@ export function createEddnWatchNotices(opts: {
     onBody(b) {
       const p = prefs();
       if (!p.on) return;
-      if (b.discovered === false) {
+      // A system is "new" by a fresh undiscovered scan: not by a later commander's signals on a body scanned hours ago
+      // (the window keeps the flag for two hours; review 2026-12-05 night).
+      const lastScan = b.scanAts?.at(-1);
+      const freshScan = lastScan != null && Date.parse(b.lastAt) - Date.parse(lastScan) <= EDDN_NEW_CODEX_WAIT_MS;
+      if (b.discovered === false && freshScan) {
         markNew(b.systemId64);
         const waiting = pending.get(b.systemId64);
         if (waiting) {
           pending.delete(b.systemId64);
-          if (now() - waiting.at <= EDDN_NEW_CODEX_WAIT_MS) tell(waiting.finds);
+          const t = now();
+          const live = waiting.filter((w) => t - w.at <= EDDN_NEW_CODEX_WAIT_MS).map((w) => w.find);
+          if (live.length) tell(live);
         }
       }
       const finds = eddnBodyFinds(
@@ -165,9 +175,11 @@ export function createEddnWatchNotices(opts: {
       if (!p.newOnly || seenNew(e.systemId64)) return void tell(finds);
       // Wait for a body of this system heard undiscovered (or drop it after EDDN_NEW_CODEX_WAIT_MS).
       expirePending();
+      // Each entry waits its own five minutes (review 2026-12-05 night: one added late used to expire with the first).
       const cur = pending.get(e.systemId64);
-      if (cur) cur.finds.push(...finds);
-      else if (pending.size < PENDING_MAX) pending.set(e.systemId64, { finds, at: now() });
+      const at = now();
+      if (cur) cur.push(...finds.map((find) => ({ find, at })));
+      else if (pending.size < PENDING_MAX) pending.set(e.systemId64, finds.map((find) => ({ find, at })));
     },
     announce(f) {
       tell([f]);

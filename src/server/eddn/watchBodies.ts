@@ -31,6 +31,8 @@ export interface WatchBody {
   software: string | null;
   /** Milliseconds (the window's clock) it was last heard of. */
   heardAt: number;
+  /** The journal times of its Scan lines (the last few): a green codex entry is joined to the giant scanned with it. */
+  scanAts?: string[];
 }
 
 export const WATCH_WINDOW_MAX = 50_000;
@@ -87,9 +89,12 @@ export class WatchBodies {
       case "scan":
         // A later scan of the same body (a detailed one after an auto scan) adds what the first lacked.
         b.scan = { ...(b.scan ?? {}), ...e.scan };
-        b.discovered = e.discovered ?? b.discovered;
+        // Once any upload said nobody had discovered it, it stays a new discovery for the window: a later commander's
+        // scan says "discovered" because the first one just did (review 2026-12-05 night).
+        b.discovered = b.discovered === false ? false : (e.discovered ?? b.discovered);
         b.mapped = e.mapped ?? b.mapped;
         b.footfall = e.footfall ?? b.footfall;
+        if (!b.scanAts?.includes(e.at)) b.scanAts = [...(b.scanAts ?? []), e.at].slice(-4);
         break;
       case "signals":
         b.bio = e.bio ?? b.bio;
