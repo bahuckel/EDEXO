@@ -1,0 +1,110 @@
+/**
+ * The one-time "share your discoveries?" question (owner 2026-12-06: "If users do not have reporting to EDDN or
+ * EDEXO-API enabled in settings, prompt them once, explaining this will benefit both EDEXO and other apps (friendly
+ * tone, costs nothing)").
+ *
+ * Shown in the desktop app only (the answer route is local-only), once the journals are read, when the server says
+ * it is due (neither sending is on and the question was never answered). Any answer, "Not now" included, closes it
+ * for good; the switches stay in Options → Online data.
+ */
+import { useCallback, useState } from "react";
+import { createPortal } from "react-dom";
+import type { AppSnapshot } from "@shared/types";
+import { useModal } from "./ui/useModal";
+import { postSetting } from "./options/postSetting";
+
+const isDesktopApp = (): boolean => !!(window as unknown as { edexoElectron?: unknown }).edexoElectron;
+
+export function ContributePrompt({ snap }: { snap: AppSnapshot }) {
+  const [closed, setClosed] = useState(false);
+  if (closed || !snap.contributePromptDue || !isDesktopApp()) return null;
+  return <ContributeDialog onDone={() => setClosed(true)} />;
+}
+
+export function ContributeDialog({ onDone }: { onDone: () => void }) {
+  const [eddn, setEddn] = useState(true);
+  const [edexoApi, setEdexoApi] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const answer = useCallback(
+    (share: boolean) => {
+      setBusy(true);
+      void postSetting("/api/settings/contribute-prompt", { eddn: share && eddn, edexoApi: share && edexoApi }).finally(
+        () => {
+          setBusy(false);
+          onDone();
+        },
+      );
+    },
+    [eddn, edexoApi, onDone],
+  );
+  const notNow = useCallback(() => answer(false), [answer]);
+  const ref = useModal<HTMLDivElement>(true, notNow, { autoFocus: false });
+  return createPortal(
+    <div className="modal-backdrop confirm-backdrop" role="presentation">
+      <div
+        ref={ref}
+        className="modal confirm-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="contribute-title"
+        aria-describedby="contribute-body"
+        tabIndex={-1}
+        data-testid="contribute-prompt"
+      >
+        <h3 id="contribute-title" className="confirm-title">
+          Share what you discover?
+        </h3>
+        <div id="contribute-body" className="confirm-body">
+          <p>
+            Every system you jump to and every body you scan can help other commanders, and it costs you nothing: no
+            account, no slowdown, nothing to pay.
+          </p>
+          <p>
+            <strong>EDDN</strong> is the network EDSM, Spansh, Inara and most community tools are built from.{" "}
+            <strong>EDEXO-API</strong> is EDEXO&rsquo;s own galaxy service: the more it hears, the better everyone&rsquo;s
+            predictions get, yours included.
+          </p>
+          <p className="dim">
+            Only live events from now on are sent, never your old journals. EDEXO-API never gets your CMDR name; EDDN
+            scrambles it before passing anything on. You can change this any time in Options → Online data.
+          </p>
+        </div>
+        <label className="tw:flex tw:items-center tw:gap-[8px] tw:text-sm tw:m-[4px_0_4px]">
+          <input type="checkbox" checked={eddn} onChange={(e) => setEddn(e.target.checked)} data-testid="contribute-eddn" />
+          Share with EDDN (helps every Elite tool)
+        </label>
+        <label className="tw:flex tw:items-center tw:gap-[8px] tw:text-sm tw:m-[0_0_12px]">
+          <input
+            type="checkbox"
+            checked={edexoApi}
+            onChange={(e) => setEdexoApi(e.target.checked)}
+            data-testid="contribute-edexo-api"
+          />
+          Share with EDEXO-API (helps EDEXO)
+        </label>
+        <div className="confirm-actions">
+          <button
+            type="button"
+            className="ui-btn ui-btn--secondary ui-btn--md"
+            disabled={busy}
+            onClick={notNow}
+            data-testid="contribute-not-now"
+          >
+            Not now
+          </button>
+          <button
+            type="button"
+            className="ui-btn ui-btn--primary ui-btn--md"
+            autoFocus
+            disabled={busy || (!eddn && !edexoApi)}
+            onClick={() => answer(true)}
+            data-testid="contribute-share"
+          >
+            Share
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

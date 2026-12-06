@@ -80,6 +80,21 @@ export function eddnStatusIsRetryable(status: number): boolean {
   return status !== 400 && status !== 426 && status !== 413;
 }
 
+/**
+ * The EDDN message a live journal line makes, or null (shared with the EDEXO-API sender, edexoApiUploader.ts, which
+ * sends the same messages to EDEXO's own service).
+ */
+export function buildEddnForLine(
+  state: EddnSessionState,
+  line: JournalLine,
+  readStatus?: () => EddnStatusView | null,
+  readNavRoute?: () => unknown,
+): { schema: string; message: Record<string, unknown> } | null {
+  if (line.event === "NavRoute") return buildEddnNavRoute(state, line, readNavRoute?.() ?? null);
+  const status = line.event === "ScanOrganic" || line.event === "CodexEntry" ? (readStatus?.() ?? null) : null;
+  return buildEddnMessage(state, line, status);
+}
+
 export interface Queued {
   envelope: EddnEnvelope;
   attempts: number;
@@ -119,16 +134,7 @@ export class EddnUploader {
     observeEddnLine(this.state, line);
     if (!this.deps.isEnabled()) return;
     if (!eddnGameIsLive(this.state)) return;
-    let built: { schema: string; message: Record<string, unknown> } | null;
-    if (line.event === "NavRoute") {
-      built = buildEddnNavRoute(this.state, line, this.deps.readNavRoute?.() ?? null);
-    } else {
-      const status =
-        line.event === "ScanOrganic" || line.event === "CodexEntry"
-          ? (this.deps.readStatus?.() ?? null)
-          : null;
-      built = buildEddnMessage(this.state, line, status);
-    }
+    const built = buildEddnForLine(this.state, line, this.deps.readStatus, this.deps.readNavRoute);
     if (!built) return;
     const cmdr = this.deps.cmdrName();
     if (!cmdr) {

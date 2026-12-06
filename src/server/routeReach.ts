@@ -262,6 +262,8 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "POST /api/settings/edsm-catch-up-cancel": "pc",
   "POST /api/settings/canonn-upload": "pc",
   "POST /api/settings/eddn-upload": "pc",
+  "POST /api/settings/edexo-api-upload": "pc",
+  "POST /api/settings/contribute-prompt": "pc",
   "POST /api/system/hydrate-from-edsm": "lan",
   // routes/uiRoutes.ts
   "POST /api/ui/view-system": "lan",

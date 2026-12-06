@@ -27,7 +27,9 @@ type UploadSettingsKeys =
   | "setEdsmLiveUploadEnabled"
   | "cancelEdsmCatchUp"
   | "setCanonnUploadEnabled"
-  | "setEddnUploadEnabled";
+  | "setEddnUploadEnabled"
+  | "setEdexoApiUploadEnabled"
+  | "answerContributePrompt";
 
 export function uploadSettingsOptions({
   store,
@@ -113,6 +115,19 @@ export function uploadSettingsOptions({
     },
     setEddnUploadEnabled: (enabled) => {
       store.setEddnUploadEnabled(enabled);
+      persistUserPreferences();
+      return { ok: true };
+    },
+    setEdexoApiUploadEnabled: (enabled) => {
+      store.setEdexoApiUploadEnabled(enabled);
+      persistUserPreferences();
+      return { ok: true };
+    },
+    answerContributePrompt: ({ eddn, edexoApi }) => {
+      // Asked once (owner 2026-12-06): any answer, "Not now" included, closes the question for good.
+      if (eddn) store.setEddnUploadEnabled(true);
+      if (edexoApi) store.setEdexoApiUploadEnabled(true);
+      store.setContributePromptAnswered(true);
       persistUserPreferences();
       return { ok: true };
     },

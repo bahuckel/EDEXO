@@ -95,6 +95,7 @@ export function updateDiagnosticsOptions({
           edsmUpload: store.edsmUploadEnabled,
           canonn: store.canonnUploadEnabled,
           eddn: store.eddnUploadEnabled,
+          edexoApi: store.edexoApiUploadEnabled,
         },
         update: {
           latest: upd.latest,

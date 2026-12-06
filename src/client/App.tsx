@@ -5,6 +5,7 @@ import type { NotableBodyInfo } from "@shared/types";
 import { isBool, usePersistedState } from "./usePersistedState";
 import { NOTABLE_HOVER_EVENT, NOTABLE_QUICK_EVENT } from "./HeaderBar";
 import { UI_COMMAND_EVENT, useLiveSnapshot } from "./useLiveSnapshot";
+import { ContributePrompt } from "./ContributePrompt";
 import { useToast } from "./ui/feedback";
 import { arrivalTripRanks, type ArrivalTrip } from "@shared/systemTriage";
 import { useCallback, Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -606,6 +607,7 @@ export function App() {
         </TabSlot>
       ) : null}
 
+      <ContributePrompt snap={snapshot} />
       <AppLegalFooter />
     </div>
     </TabHost>

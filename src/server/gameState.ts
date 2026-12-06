@@ -200,6 +200,14 @@ export class GameStateStore extends GameStateSessionFields {
     this.eddnUploadEnabled = value;
   }
 
+  setEdexoApiUploadEnabled(value: boolean): void {
+    this.edexoApiUploadEnabled = value;
+  }
+
+  setContributePromptAnswered(value: boolean): void {
+    this.contributePromptAnswered = value;
+  }
+
   setEdsmUploadEnabled(value: boolean): void {
     this.edsmUploadEnabled = value;
   }
@@ -220,6 +228,11 @@ export class GameStateStore extends GameStateSessionFields {
   recordEddnUploadResult(ok: boolean): void {
     if (ok) this.eddnUploadSent++;
     else this.eddnUploadFailed++;
+  }
+
+  recordEdexoApiUploadResult(ok: boolean, count: number): void {
+    if (ok) this.edexoApiUploadSent += count;
+    else this.edexoApiUploadFailed += count;
   }
 
   setJournalHistoryPreset(value: JournalHistoryPreset): void {

@@ -12,6 +12,7 @@ import { readEdsmCredentials } from "./edsmCredentials.js";
 import { EdsmAutoFetcher } from "./edsmAutoFetch.js";
 import { CANONN_CLIENT_VERSION, CanonnUploader } from "./canonnUpload.js";
 import { EddnUploader } from "./eddnUploader.js";
+import { EdexoApiUploader } from "./edexoApiUploader.js";
 import { fetchEdsmBodiesAsExplorationRecords } from "./edsmSystemHydration.js";
 import { runEdsmCatchUp, type EdsmCatchUpScope } from "./edsmCatchUp.js";
 
@@ -186,13 +187,41 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
     },
   });
 
+  /**
+   * The same live events to EDEXO-API, EDEXO's own galaxy service (owner 2026-12-06), when the commander has asked
+   * for it: batched, without the commander's name (edexoApiUploader.ts).
+   */
+  const edexoApiUploader = new EdexoApiUploader({
+    isEnabled: () => store.edexoApiUploadEnabled,
+    onResult: (ok, count) => store.recordEdexoApiUploadResult(ok, count),
+    readStatus: () => {
+      try {
+        return JSON.parse(readFileSync(path.join(getJournalDir(), "Status.json"), "utf8")) as Record<string, unknown>;
+      } catch {
+        return null;
+      }
+    },
+    readNavRoute: () => {
+      try {
+        return JSON.parse(readFileSync(path.join(getJournalDir(), "NavRoute.json"), "utf8")) as unknown;
+      } catch {
+        return null;
+      }
+    },
+  });
+  store.edexoApiPending = () => edexoApiUploader.pending;
+
   /** Re-learn the session from the newest log without sending anything. */
   async function primeEddnFromNewestJournal(): Promise<void> {
     eddnUploader.resetSession();
+    edexoApiUploader.resetSession();
     const journalPath = getJournalPath();
     if (!journalPath) return;
     try {
-      await readJournalFull(journalPath, (line) => eddnUploader.observe(line));
+      await readJournalFull(journalPath, (line) => {
+        eddnUploader.observe(line);
+        edexoApiUploader.observe(line);
+      });
     } catch {
       /* the sender stays unprimed, which means it sends nothing until the next Fileheader */
     }
@@ -222,6 +251,7 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
   return {
     canonnUploader,
     eddnUploader,
+    edexoApiUploader,
     maybeAutoFetchOnArrival,
     primeEddnFromNewestJournal,
     startEdsmRun,

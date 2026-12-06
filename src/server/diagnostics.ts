@@ -107,7 +107,7 @@ export interface DiagnosticsInput {
   bindHost: string;
   lanAccess: { saved: boolean; active: boolean } | null;
   gameRunning: boolean | null;
-  uploads: { edsmFetch: boolean; edsmUpload: boolean; canonn: boolean; eddn: boolean };
+  uploads: { edsmFetch: boolean; edsmUpload: boolean; canonn: boolean; eddn: boolean; edexoApi?: boolean };
   update: {
     latest: string | null;
     checkedAt: string | null;
@@ -191,7 +191,7 @@ export function buildDiagnosticsText(d: DiagnosticsInput, home?: string): string
         : "set on the command line"
     }`,
     `Elite running: ${d.gameRunning === null ? "unknown" : d.gameRunning ? "yes" : "no"}`,
-    `Uploads: EDSM fetch ${onOff(d.uploads.edsmFetch)}, EDSM upload ${onOff(d.uploads.edsmUpload)}, Canonn ${onOff(d.uploads.canonn)}, EDDN ${onOff(d.uploads.eddn)}`,
+    `Uploads: EDSM fetch ${onOff(d.uploads.edsmFetch)}, EDSM upload ${onOff(d.uploads.edsmUpload)}, Canonn ${onOff(d.uploads.canonn)}, EDDN ${onOff(d.uploads.eddn)}, EDEXO-API ${onOff(d.uploads.edexoApi === true)}`,
     `Update: latest ${d.update.latest ?? "unknown"}${d.update.checkedAt ? ` (asked ${d.update.checkedAt.slice(0, 16).replace("T", " ")})` : ""}${
       d.update.error ? `, error: ${d.update.error}` : ""
     }${d.update.download ? `, download ${d.update.download}` : ""}`,

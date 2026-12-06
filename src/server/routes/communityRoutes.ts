@@ -220,6 +220,38 @@ export function registerCommunityRoutes(app: express.Express, opts: HttpServerOp
     res.status(r.ok ? 200 : 400).json(r);
   });
 
+  app.post("/api/settings/edexo-api-upload", localOnly, (req, res) => {
+    if (typeof opts.setEdexoApiUploadEnabled !== "function") {
+      res.status(501).json({ ok: false, error: "Not available" });
+      return;
+    }
+    const enabled = req.body?.enabled;
+    if (typeof enabled !== "boolean") {
+      res.status(400).json({ ok: false, error: "enabled must be a boolean." });
+      return;
+    }
+    const r = opts.setEdexoApiUploadEnabled(enabled);
+    if (r.ok) opts.scheduleBroadcast?.();
+    res.status(r.ok ? 200 : 400).json(r);
+  });
+
+  /** The one-time "share your discoveries?" answer (owner 2026-12-06). */
+  app.post("/api/settings/contribute-prompt", localOnly, (req, res) => {
+    if (typeof opts.answerContributePrompt !== "function") {
+      res.status(501).json({ ok: false, error: "Not available" });
+      return;
+    }
+    const eddn = req.body?.eddn;
+    const edexoApi = req.body?.edexoApi;
+    if (typeof eddn !== "boolean" || typeof edexoApi !== "boolean") {
+      res.status(400).json({ ok: false, error: "eddn and edexoApi must be booleans." });
+      return;
+    }
+    const r = opts.answerContributePrompt({ eddn, edexoApi });
+    if (r.ok) opts.scheduleBroadcast?.();
+    res.status(r.ok ? 200 : 400).json(r);
+  });
+
   app.post("/api/system/hydrate-from-edsm", async (req, res) => {
     if (typeof opts.hydrateSystemFromEdsm !== "function") {
       res.status(501).json({ ok: false, error: "Not available" });

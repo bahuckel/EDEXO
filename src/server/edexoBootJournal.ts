@@ -129,6 +129,7 @@ export function createJournalServices(ctx: BootContext): void {
       maybeAutoFetchOnArrival,
       canonnUploader,
       eddnUploader,
+      edexoApiUploader: uploads.edexoApiUploader,
       liveSideFiles: ctx.liveSideFiles,
       applyNavRoute: ctx.applyNavRoute,
       carrierFollow: ctx.carrierFollow,

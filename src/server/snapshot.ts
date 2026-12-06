@@ -326,6 +326,14 @@ export function buildSnapshot(
       sent: store.eddnUploadSent,
       failed: store.eddnUploadFailed,
     },
+    edexoApiUpload: {
+      enabled: store.edexoApiUploadEnabled,
+      sent: store.edexoApiUploadSent,
+      failed: store.edexoApiUploadFailed,
+      pending: store.edexoApiPending(),
+    },
+    contributePromptDue:
+      !store.contributePromptAnswered && !store.eddnUploadEnabled && !store.edexoApiUploadEnabled,
     edsmAutoFetch: {
       enabled: store.edsmAutoFetchEnabled,
       ...edsmCredentialsStatus(),

@@ -5,7 +5,7 @@
   Each panel has its own module under options/ since the audit of 2026-10-22 (this file was 1,586 lines
   of nine independent panels). This barrel keeps the old import path for OptionsModal.
 */
-export { CanonnUploadPanel, EddnUploadPanel } from "./options/UploadPanels";
+export { CanonnUploadPanel, EddnUploadPanel, EdexoApiUploadPanel } from "./options/UploadPanels";
 export { CollectionFocusPanel } from "./options/CollectionFocusPanel";
 export { NotifyPanel } from "./options/NotifyPanel";
 export { ColourSchemePanel } from "./options/ColourSchemePanel";

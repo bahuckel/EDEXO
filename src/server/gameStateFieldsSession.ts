@@ -178,6 +178,18 @@ export class GameStateSessionFields extends GameStateJournalFields {
   eddnUploadEnabled = false;
 
   /**
+   * Send the same live events to EDEXO-API, EDEXO's own galaxy service (owner, 2026-12-06). Default off, the switch
+   * is the consent; no commander name is sent. See `edexoApiUploader.ts`.
+   */
+  edexoApiUploadEnabled = false;
+
+  /**
+   * The one-time "share your discoveries?" question (owner, 2026-12-06: ask once when neither EDDN nor EDEXO-API
+   * sending is on). True once answered either way; never asked again.
+   */
+  contributePromptAnswered = false;
+
+  /**
    * Contributing the journal itself to EDSM, the way EDMC and EDDiscovery do.
    *
    * **Default off, and gated on the API key like auto-fetch** — but this one sends far more than the
@@ -217,6 +229,12 @@ export class GameStateSessionFields extends GameStateJournalFields {
   /** This session's tally of what EDDN accepted and refused. Not persisted, for the same reason. */
   eddnUploadSent = 0;
   eddnUploadFailed = 0;
+
+  /** This session's tally for EDEXO-API (messages), and how many wait for the service. */
+  edexoApiUploadSent = 0;
+  edexoApiUploadFailed = 0;
+  /** Messages waiting for EDEXO-API (set by communityUploads.ts to its sender's queue). */
+  edexoApiPending: () => number = () => 0;
 
   /**
    * How much journal history to merge: all logs in the folder, or a rolling window from “now”.

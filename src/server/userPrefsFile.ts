@@ -32,6 +32,8 @@ export function persistUserPreferences(store: GameStateStore, file: string): voi
           edsmAutoFetchEnabled: store.edsmAutoFetchEnabled,
           canonnUploadEnabled: store.canonnUploadEnabled,
           eddnUploadEnabled: store.eddnUploadEnabled,
+          edexoApiUploadEnabled: store.edexoApiUploadEnabled,
+          contributePromptAnswered: store.contributePromptAnswered,
           edsmUploadEnabled: store.edsmUploadEnabled,
           edsmLiveUploadEnabled: store.edsmLiveUploadEnabled,
           statusPollMs: store.statusPollMs,
@@ -66,6 +68,8 @@ export type PersistedUserPrefs = {
   edsmAutoFetchEnabled?: boolean;
   canonnUploadEnabled?: boolean;
   eddnUploadEnabled?: boolean;
+  edexoApiUploadEnabled?: boolean;
+  contributePromptAnswered?: boolean;
   edsmUploadEnabled?: boolean;
   edsmLiveUploadEnabled?: boolean;
   statusPollMs?: number;
@@ -117,6 +121,8 @@ export function applyPersistedUserPrefs(store: GameStateStore, j: PersistedUserP
   // the switch is the whole consent — so a settings file that says on means the commander said on.
   if (j.canonnUploadEnabled === true) store.setCanonnUploadEnabled(true);
   if (j.eddnUploadEnabled === true) store.setEddnUploadEnabled(true);
+  if (j.edexoApiUploadEnabled === true) store.setEdexoApiUploadEnabled(true);
+  if (j.contributePromptAnswered === true) store.setContributePromptAnswered(true);
   if (j.edsmUploadEnabled === true) store.setEdsmUploadEnabled(true);
   // Only meaningful with the upload on; a settings file saying otherwise is a file that was edited.
   if (j.edsmLiveUploadEnabled === true && store.edsmUploadEnabled) store.setEdsmLiveUploadEnabled(true);

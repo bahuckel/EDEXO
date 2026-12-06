@@ -41,6 +41,8 @@ export type LiveJournalLineDeps = {
   maybeAutoFetchOnArrival: (line: JournalLine) => void;
   canonnUploader: Offer;
   eddnUploader: Offer;
+  /** EDEXO-API, EDEXO's own galaxy service (edexoApiUploader.ts). */
+  edexoApiUploader?: Offer;
   liveSideFiles: SideFiles["liveSideFiles"];
   applyNavRoute: SideFiles["applyNavRoute"];
   carrierFollow: { tick(): void };
@@ -105,6 +107,7 @@ export function createLiveJournalLine(d: LiveJournalLineDeps): (line: JournalLin
       d.maybeAutoFetchOnArrival(line);
       d.canonnUploader.offer(raw);
       d.eddnUploader.offer(raw);
+      d.edexoApiUploader?.offer(raw);
       const side = d.liveSideFiles();
       d.applyNavRoute(side.route);
       d.carrierFollow.tick();

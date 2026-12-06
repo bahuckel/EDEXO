@@ -339,6 +339,10 @@ export interface HttpServerOptions {
   setCanonnUploadEnabled?: (enabled: boolean) => { ok: boolean; error?: string };
   /** POST /api/settings/eddn-upload — JSON { enabled }. The switch is the whole consent. */
   setEddnUploadEnabled?: (enabled: boolean) => { ok: boolean; error?: string };
+  /** POST /api/settings/edexo-api-upload — JSON { enabled }. The switch is the whole consent. */
+  setEdexoApiUploadEnabled?: (enabled: boolean) => { ok: boolean; error?: string };
+  /** POST /api/settings/contribute-prompt — JSON { eddn, edexoApi }: the one-time question's answer. */
+  answerContributePrompt?: (a: { eddn: boolean; edexoApi: boolean }) => { ok: boolean; error?: string };
   /** GET /api/system/edsm-search?q= — galaxy name prefix via EDSM (returns id64 as systemAddress, x y z when known). */
   searchEdsmSystems?: (query: string) => Promise<SearchEdsmSystemsResult>;
   /** GET /api/system/spansh-search?q= — the same shape from Spansh (id64 = SystemAddress). */
