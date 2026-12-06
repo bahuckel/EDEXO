@@ -22,6 +22,7 @@ import {
 import { catalogueSystemsIn, loadCatalogueTable } from "../boxelCatalogue.js";
 import type { Vec3 } from "../../shared/boxelOrder.js";
 import { createBoxelLookups } from "../boxelLookup.js";
+import { sharedEdexoApi } from "../edexoApiClient.js";
 import { setGalaxyHuntLookupService } from "../galaxyHuntLookups.js";
 import { arrivalStarScan, boxelJournalFacts, notableBodiesForSystem, systemBodyTally } from "../snapshotSystemInfo.js";
 import { boxelArrivalScans, boxelStarCheck, boxelStarSet, setBoxelNebulaSource, setBoxelReplacedSource } from "../boxelStars.js";
@@ -114,7 +115,7 @@ export function registerBoxelRoutes(
     Saved boxels (server/savedBoxels.ts): the commander types a boxel's last system, the list keeps it,
     and each read ticks off what the journals say he has flown.
   */
-  // Spansh look-ups of whole boxels (server/boxelLookup.ts), kept 30 days beside the saved boxels.
+  // Look-ups of whole boxels (server/boxelLookup.ts): EDEXO-API first, then Spansh; kept 30 days beside the saved boxels.
   const lookups = createBoxelLookups({
     filePath: opts.savedBoxels
       ? path.join(resolveCommanderDataDir(), "edexo-boxel-lookups.json")
@@ -126,6 +127,7 @@ export function registerBoxelRoutes(
         return n === g || n.startsWith(`${g} `) || n.endsWith(` ${g}`);
       });
     },
+    edexoApi: sharedEdexoApi(),
   });
   setBoxelLookupSource((prefix) => lookups.get(prefix));
   // The whole-galaxy hunt looks up its nearest boxels with it too (server/galaxyHuntLookups.ts).

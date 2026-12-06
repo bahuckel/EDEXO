@@ -29,6 +29,7 @@ import { APP_USER_AGENT } from "./appVersion.js";
 import { BOXEL_MAX_ROWS } from "./boxel.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 import { errorText } from "./errorText.js";
+import { edexoApiSystemAsSpansh, type EdexoApiBoxelPage, type EdexoApiClient } from "./edexoApiClient.js";
 
 const SEARCH_URL = "https://spansh.co.uk/api/systems/search";
 /** EDSM's system list by name prefix: the fallback when Spansh cannot be read (owner 2026-11-24). */
@@ -39,6 +40,9 @@ const PAGE = 100;
 /** As far as a boxel can list (it was 30 pages, 3,000 systems: core boxels go to -17,719; T-MVS9JTOP-A782). */
 const MAX_PAGES = Math.ceil(BOXEL_MAX_ROWS / PAGE);
 export const LOOKUP_CACHE_DAYS = 30;
+/** EDEXO-API serves up to 1,000 systems a page; the deepest boxel (-17,719) is 18 pages. */
+const EDEXO_API_PAGE = 1000;
+const EDEXO_API_MAX_PAGES = Math.ceil(BOXEL_MAX_ROWS / EDEXO_API_PAGE) + 1;
 /** The highest-system ask: one page sorted by address, so the highest numbers first; a short wait (it runs on Add). */
 const HIGHEST_PAGE = 25;
 const HIGHEST_TIMEOUT_MS = 10_000;
@@ -65,8 +69,12 @@ export interface BoxelLookupRecord {
   /** Every page was read: a system missing from `systems` is not on Spansh. */
   complete: boolean;
   systems: Record<string, LookupSystemFacts>;
-  /** Read from EDSM because Spansh could not be: names, main stars and places only, no bodies. Absent: Spansh. */
-  source?: "edsm";
+  /**
+   * Absent: Spansh. "edsm": read from EDSM because Spansh could not be (names, main stars and places only, no bodies).
+   * "edexo-api": EDEXO's own service (owner 2026-12-06), asked first: the Spansh dump plus EDDN since, the whole
+   * boxel in a few asks instead of a page every five seconds.
+   */
+  source?: "edsm" | "edexo-api";
   /**
    * The systems EDSM lists and Spansh does not (Spansh lags: owner 2026-12-04, systems he flew were missing), by
    * number: known systems for the hunt and its card, not rows of Spansh's list.
@@ -216,6 +224,8 @@ export function createBoxelLookups(opts: {
   fetchImpl?: FetchLike;
   gapMs?: number;
   now?: () => number;
+  /** Asked before Spansh; null / absent: Spansh only. */
+  edexoApi?: EdexoApiClient | null;
 }): BoxelLookupService {
   const now = opts.now ?? Date.now;
   const gapMs = opts.gapMs ?? LOOKUP_GAP_MS;
@@ -249,6 +259,34 @@ export function createBoxelLookups(opts: {
       ];
     };
     try {
+      // EDEXO-API first: the whole boxel in a page per 1,000 systems. Not reached / not known: Spansh as before.
+      const own = await fromEdexoApi(prefix);
+      if (own && !stopAsked) {
+        Object.assign(systems, own);
+        complete = true;
+        const edsm = await fromEdsm(prefix).catch(() => null);
+        if (edsm) {
+          extra = {};
+          for (const [n, f] of Object.entries(edsm)) if (!systems[n]) extra[n] = f;
+          if (!Object.keys(extra).length) extra = null;
+        }
+        records = [
+          { prefix, fetchedAt: new Date(now()).toISOString(), complete, systems: { ...systems }, ...(extra ? { edsmExtra: extra } : {}), source: "edexo-api" as const, q: LOOKUP_QUERY },
+          ...records.filter((r) => !same(r)),
+        ];
+        persist();
+        const nSys = Object.keys(systems).length;
+        state = {
+          ...state!,
+          running: false,
+          pages: 1,
+          systems: nSys,
+          note: nSys
+            ? `${nSys} systems known (EDEXO-API)${extra ? `, ${Object.keys(extra).length} more on EDSM` : ""}; the rest are not there.`
+            : "No system of it is known yet (EDEXO-API).",
+        };
+        return;
+      }
       for (let page = 0; page < MAX_PAGES && !stopAsked; page++) {
         if (page > 0) await new Promise((r) => setTimeout(r, gapMs));
         if (stopAsked) break;
@@ -338,6 +376,28 @@ export function createBoxelLookups(opts: {
     }
   }
 
+  /** The boxel's systems from EDEXO-API, by number; null when it can't be asked, doesn't know the boxel or failed midway. */
+  async function fromEdexoApi(prefix: string): Promise<Record<string, LookupSystemFacts> | null> {
+    const api = opts.edexoApi;
+    if (!api?.usable) return null;
+    const out: Record<string, LookupSystemFacts> = {};
+    let from = 0;
+    for (let i = 0; i < EDEXO_API_MAX_PAGES && !stopAsked; i++) {
+      const page = await api.getJson<EdexoApiBoxelPage>(
+        `/v1/boxel?prefix=${encodeURIComponent(prefix)}&from=${from}&limit=${EDEXO_API_PAGE}`,
+      );
+      if (!page || !Array.isArray(page.systems)) return null;
+      for (const s of page.systems) {
+        const f = spanshSearchSystemFacts(edexoApiSystemAsSpansh(s), opts.isPlant);
+        if (f && Number.isInteger(s.n)) out[String(s.n)] = f;
+      }
+      if (state) state = { ...state, pages: i + 1, systems: Object.keys(out).length };
+      if (page.next == null) return out;
+      from = page.next;
+    }
+    return null;
+  }
+
   /** The boxel's systems on EDSM, by system number; null when EDSM cannot be read either. */
   async function fromEdsm(prefix: string): Promise<Record<string, LookupSystemFacts> | null> {
     const url = `${EDSM_SYSTEMS_URL}?systemName=${encodeURIComponent(prefix)}&showPrimaryStar=1&showCoordinates=1&showId=1`;
@@ -379,6 +439,10 @@ export function createBoxelLookups(opts: {
     async highest(prefix) {
       const b = parseBoxel(prefix);
       if (!b) return null;
+      if (opts.edexoApi?.usable) {
+        const page = await opts.edexoApi.getJson<EdexoApiBoxelPage>(`/v1/boxel?prefix=${encodeURIComponent(b.prefix)}&limit=1`);
+        if (page && typeof page.top === "number") return Math.min(BOXEL_MAX_ROWS - 1, page.top);
+      }
       try {
         const res = await (opts.fetchImpl ?? fetch)(SEARCH_URL, {
           method: "POST",

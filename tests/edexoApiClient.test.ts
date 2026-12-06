@@ -1,0 +1,137 @@
+/**
+ * Reading from EDEXO-API (owner 2026-12-06): asked first where its data is whole, Spansh / EDSM as the fallback; a
+ * service that can't be reached is left alone for a while (the breaker).
+ */
+import { describe, expect, it } from "vitest";
+import { EdexoApiClient, edexoApiSystemAsSpansh, type EdexoApiBoxelSystem, type EdexoApiReply } from "../src/server/edexoApiClient.js";
+import { createBoxelLookups } from "../src/server/boxelLookup.js";
+
+const isPlant = (g: string) => ["Bacterium"].includes(g);
+
+function client(replies: Array<EdexoApiReply | ((url: string) => EdexoApiReply)>) {
+  const urls: string[] = [];
+  const clock = { t: 1_000_000 };
+  const c = new EdexoApiClient({
+    base: "http://api.test",
+    now: () => clock.t,
+    isEnabled: () => true,
+    get: async (url) => {
+      urls.push(url);
+      const r = replies.length > 1 ? replies.shift()! : replies[0]!;
+      return typeof r === "function" ? r(url) : r;
+    },
+  });
+  return { c, urls, clock };
+}
+
+const sys = (n: number, bodyList: EdexoApiBoxelSystem["bodyList"] = []): EdexoApiBoxelSystem => ({
+  n,
+  id64: String(8_480_706_851 + n * 2 ** 35),
+  name: `Eol Prou AB-C d1-${n}`,
+  x: 1,
+  y: 2,
+  z: 3,
+  mainStar: "K (Yellow-Orange) Star",
+  bodies: bodyList.length,
+  bodyList,
+});
+const b = (bodyId: number, name: string | null, kind: number, type: string, terraform: number | null = null, main = false) => ({
+  bodyId,
+  name,
+  kind,
+  type,
+  terraform,
+  main,
+  bio: null,
+  genera: null,
+});
+const ok = (body: unknown): EdexoApiReply => ({ status: 200, body: JSON.stringify(body) });
+
+describe("EDEXO-API reader", () => {
+  it("404 is an answer; not reached opens the breaker, which closes again later", async () => {
+    const { c, urls, clock } = client([{ status: 404, body: "{}" }, { status: 0, body: "" }, ok({ a: 1 })]);
+    expect(await c.getJson("/v1/system/1")).toBeNull();
+    expect(c.usable).toBe(true);
+    expect(await c.getJson("/v1/system/1")).toBeUndefined();
+    expect(c.usable).toBe(false);
+    expect(await c.getJson("/v1/system/1")).toBeUndefined(); // not asked while open
+    expect(urls).toHaveLength(2);
+    clock.t += 5 * 60_000;
+    expect(await c.getJson("/v1/system/1")).toEqual({ a: 1 });
+    expect(urls[0]).toBe("http://api.test/v1/system/1");
+  });
+
+  it("an EDEXO-API system reads like a Spansh search result (full body names, terraforming words)", () => {
+    const s = edexoApiSystemAsSpansh({
+      ...sys(4, [b(0, null, 1, "K (Yellow-Orange) Star", null, true), b(1, null, 3, "Barycentre"), b(3, "1 a", 2, "Water world", 1)]),
+      fssBodies: 7,
+    });
+    expect(s.id64).toBe(8_480_706_851 + 4 * 2 ** 35);
+    expect(s.body_count).toBe(7);
+    expect(edexoApiSystemAsSpansh(sys(5, [b(1, null, 3, "Barycentre"), b(2, "1", 2, "Icy body")])).body_count).toBe(1);
+    expect(s.bodies).toEqual([
+      { name: "Eol Prou AB-C d1-4", type: "Star", subtype: "K (Yellow-Orange) Star", is_main_star: true },
+      { name: "Eol Prou AB-C d1-4 1 a", type: "Planet", subtype: "Water world", is_main_star: false, terraforming_state: "Candidate for terraforming" },
+    ]);
+  });
+});
+
+describe("a boxel looked up on EDEXO-API first", () => {
+  it("reads every page from EDEXO-API, asks Spansh nothing, EDSM once for what it lacks", async () => {
+    const pages = [
+      ok({ prefix: "Eol Prou AB-C d1-", count: 3, top: 9, next: 5, systems: [sys(0, [b(0, null, 1, "K (Yellow-Orange) Star", null, true), b(2, "1", 2, "Earth-like world", 1)]), sys(4)] }),
+      ok({ prefix: "Eol Prou AB-C d1-", count: 3, top: 9, next: null, systems: [sys(9)] }),
+    ];
+    const { c, urls } = client(pages);
+    const fetched: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      fetched.push(url);
+      // EDSM knows one more (number 12) than EDEXO-API.
+      return new Response(JSON.stringify([{ name: "Eol Prou AB-C d1-12", id64: 5, primaryStar: { type: "M (Red dwarf) Star" } }]), { status: 200 });
+    }) as unknown as typeof fetch;
+    const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl, gapMs: 0, edexoApi: c });
+    expect(l.start("Eol Prou AB-C d1-5")).toBe(true);
+    while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
+    expect(urls.map((u) => u.replace("http://api.test", ""))).toEqual([
+      "/v1/boxel?prefix=Eol%20Prou%20AB-C%20d1-&from=0&limit=1000",
+      "/v1/boxel?prefix=Eol%20Prou%20AB-C%20d1-&from=5&limit=1000",
+    ]);
+    expect(fetched.every((u) => u.startsWith("https://www.edsm.net/"))).toBe(true);
+    const rec = l.get("Eol Prou AB-C d1-")!;
+    expect(rec.source).toBe("edexo-api");
+    expect(rec.complete).toBe(true);
+    expect(Object.keys(rec.systems).sort()).toEqual(["0", "4", "9"]);
+    expect(rec.systems["0"]!.mainStar).toBe("K");
+    expect(rec.systems["0"]!.notables).toEqual([{ kind: "earthlike", n: 1 }]);
+    expect(rec.systems["0"]!.bodyTypes).toContain("terraformable");
+    expect(rec.systems["0"]!.pos).toEqual([1, 2, 3]);
+    expect(Object.keys(rec.edsmExtra ?? {})).toEqual(["12"]);
+    expect(l.status()?.note).toContain("3 systems known (EDEXO-API), 1 more on EDSM");
+  });
+
+  it("falls back to Spansh when EDEXO-API can't be reached, and doesn't ask it again for a while", async () => {
+    const { c, urls } = client([{ status: 0, body: "" }]);
+    const spansh: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      spansh.push(url);
+      if (url.startsWith("https://spansh.co.uk")) return new Response(JSON.stringify({ count: 0, results: [] }), { status: 200 });
+      return new Response("[]", { status: 200 });
+    }) as unknown as typeof fetch;
+    const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl, gapMs: 0, edexoApi: c });
+    l.start("Eol Prou AB-C d1-5");
+    while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
+    expect(spansh[0]).toBe("https://spansh.co.uk/api/systems/search");
+    expect(l.get("Eol Prou AB-C d1-")?.source).toBeUndefined();
+    l.start("Eol Prou AB-C d2-5");
+    while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
+    expect(urls).toHaveLength(1);
+  });
+
+  it("the highest number comes from EDEXO-API's count, Spansh only when it can't say", async () => {
+    const { c } = client([ok({ count: 40, top: 7450, next: 1, systems: [] }), { status: 404, body: "" }]);
+    const fetchImpl = (async () => new Response(JSON.stringify({ results: [{ name: "Screakao UT-Z d13-12" }] }), { status: 200 })) as unknown as typeof fetch;
+    const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl, edexoApi: c });
+    expect(await l.highest("Screakao UT-Z d13-0")).toBe(7450);
+    expect(await l.highest("Screakao UT-Z d13-0")).toBe(12);
+  });
+});

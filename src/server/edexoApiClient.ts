@@ -1,0 +1,156 @@
+/**
+ * Reading from EDEXO-API, EDEXO's own galaxy service (owner 2026-12-06: "to replace our API calls to Spansh and EDSM
+ * to get system info"). Asked first where its data is whole; Spansh / EDSM stay the fallback, so a service that is
+ * down, not live yet or slow costs one short timeout and then nothing for a while (the breaker).
+ *
+ * What it serves today: systems (name, place, main star, body count), bodies with type / terraforming / signals /
+ * genera, and a boxel's systems in one key range. Not yet: the gas shares, materials, orbits and the rest a body's
+ * full hydration needs, so Spansh keeps that (plan-1.4.6 §7).
+ */
+import { gunzipSync } from "node:zlib";
+import { APP_USER_AGENT } from "./appVersion.js";
+import { EDEXO_API_URL } from "./edexoApiUploader.js";
+
+export interface EdexoApiReply {
+  status: number;
+  body: string;
+}
+export type EdexoApiGet = (url: string, headers: Record<string, string>, timeoutMs: number) => Promise<EdexoApiReply>;
+
+/** status 0 = not reached (network, timeout). */
+async function defaultGet(url: string, headers: Record<string, string>, timeoutMs: number): Promise<EdexoApiReply> {
+  try {
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
+    const buf = Buffer.from(await res.arrayBuffer());
+    // fetch inflates gzip itself; a proxy that hands it on raw is read here.
+    const text = buf[0] === 0x1f && buf[1] === 0x8b ? gunzipSync(buf).toString("utf8") : buf.toString("utf8");
+    return { status: res.status, body: text };
+  } catch {
+    return { status: 0, body: "" };
+  }
+}
+
+const BREAK_FIRST_MS = 5 * 60_000;
+const BREAK_MAX_MS = 60 * 60_000;
+
+export class EdexoApiClient {
+  private readonly base: string;
+  private readonly get: EdexoApiGet;
+  private readonly now: () => number;
+  private readonly isEnabled: () => boolean;
+  private readonly timeoutMs: number;
+  private openUntil = 0;
+  private breakMs = BREAK_FIRST_MS;
+
+  constructor(opts: { base?: string; get?: EdexoApiGet; now?: () => number; isEnabled?: () => boolean; timeoutMs?: number } = {}) {
+    this.base = (opts.base ?? EDEXO_API_URL).replace(/\/+$/, "");
+    this.get = opts.get ?? defaultGet;
+    this.now = opts.now ?? Date.now;
+    this.isEnabled = opts.isEnabled ?? (() => process.env.EDEXO_API_READ !== "0");
+    this.timeoutMs = opts.timeoutMs ?? 8_000;
+  }
+
+  /** False while the breaker is open (the service failed lately) or reading is switched off. */
+  get usable(): boolean {
+    return this.isEnabled() && this.now() >= this.openUntil;
+  }
+
+  /**
+   * GET a path; the parsed JSON, `null` for a 404 (the service answered: it does not know it), `undefined` when it
+   * could not be asked or answered badly (the caller falls back; the breaker opens).
+   */
+  async getJson<T>(path: string): Promise<T | null | undefined> {
+    if (!this.usable) return undefined;
+    const r = await this.get(`${this.base}${path}`, { "User-Agent": APP_USER_AGENT, "Accept-Encoding": "gzip" }, this.timeoutMs);
+    if (r.status === 404) return this.ok(null);
+    if (r.status >= 200 && r.status < 300) {
+      try {
+        return this.ok(JSON.parse(r.body) as T);
+      } catch {
+        /* a broken answer counts as a failure */
+      }
+    }
+    // 429 (rate limit) and 4xx other than 404 back off too: asking again at once would not help.
+    this.openUntil = this.now() + this.breakMs;
+    this.breakMs = Math.min(BREAK_MAX_MS, this.breakMs * 2);
+    return undefined;
+  }
+
+  private ok<T>(v: T): T {
+    this.breakMs = BREAK_FIRST_MS;
+    return v;
+  }
+}
+
+/** One body of a boxel page (EDEXO-API GET /v1/boxel, slim). kind: 1 star, 2 planet, 3 barycentre. */
+export interface EdexoApiBoxelBody {
+  bodyId: number;
+  name: string | null;
+  kind: number | null;
+  type: string | null;
+  terraform: number | null;
+  main: boolean | null;
+  bio: number | null;
+  genera: string | null;
+}
+export interface EdexoApiBoxelSystem {
+  n: number;
+  id64: string;
+  name: string | null;
+  x: number;
+  y: number;
+  z: number;
+  mainStar: string | null;
+  /** Body rows the service holds, barycentres included. */
+  bodies: number | null;
+  /** The game's body count (an FSS scan's), when one was reported. */
+  fssBodies?: number | null;
+  bodyList: EdexoApiBoxelBody[];
+}
+export interface EdexoApiBoxelPage {
+  prefix: string;
+  count: number;
+  top: number | null;
+  systems: EdexoApiBoxelSystem[];
+  next: number | null;
+}
+
+const TERRAFORM = ["Not terraformable", "Candidate for terraforming", "Terraformed"];
+const KIND = ["", "Star", "Planet"];
+
+/**
+ * An EDEXO-API boxel system in the shape of a Spansh search result, so the one reader (spanshSearchSystemFacts) makes
+ * the facts for both. Body names come back without the system's name in front (null = the system's own star).
+ */
+export function edexoApiSystemAsSpansh(s: EdexoApiBoxelSystem): Record<string, unknown> {
+  const id = Number(s.id64);
+  // Spansh lists stars and planets only, and counts them with the FSS scan's number: barycentres are left out here.
+  const real = s.bodyList.filter((b) => b.kind !== 3);
+  return {
+    name: s.name,
+    ...(Number.isSafeInteger(id) ? { id64: id } : {}),
+    x: s.x,
+    y: s.y,
+    z: s.z,
+    body_count: Math.max(s.fssBodies ?? 0, real.length),
+    bodies: real.map((b) => ({
+      name: b.name ? `${s.name} ${b.name}` : s.name,
+      type: KIND[b.kind ?? 0] || null,
+      subtype: b.type,
+      is_main_star: b.main === true,
+      ...(b.terraform != null ? { terraforming_state: TERRAFORM[b.terraform] ?? null } : {}),
+    })),
+  };
+}
+
+let shared: EdexoApiClient | null = null;
+/**
+ * The app's one reader (one breaker for every caller). Off under the test runner unless a test points EDEXO_API_URL
+ * somewhere itself, so no test asks the real service.
+ */
+export function sharedEdexoApi(): EdexoApiClient {
+  shared ??= new EdexoApiClient({
+    isEnabled: () => process.env.EDEXO_API_READ !== "0" && (!process.env.VITEST || !!process.env.EDEXO_API_URL),
+  });
+  return shared;
+}
