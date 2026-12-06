@@ -201,3 +201,50 @@ describe("resolveCoordMapForSystems", () => {
     expect(new URL(calls[0]!.url).searchParams.getAll("systemName[]")).toEqual(["Bad", "Short"]);
   });
 });
+
+// Owner 2026-12-06: EDEXO's own service before EDSM and Spansh; they stay the fallback.
+describe("EDEXO-API first", () => {
+  function stubWithApi(opts: { apiUp: boolean; apiKnows: (name: string) => boolean; edsmKnows: (name: string) => boolean }) {
+    const calls: string[] = [];
+    vi.stubEnv("EDEXO_API_URL", "http://api.test");
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      const u = new URL(String(input));
+      if (u.hostname === "api.test") {
+        calls.push(`api ${u.pathname}`);
+        if (!opts.apiUp) throw new TypeError("fetch failed");
+        const body = JSON.parse(String(init?.body ?? "{}")) as { names?: string[]; ids?: string[] };
+        if (u.pathname === "/v1/names")
+          return new Response(JSON.stringify({ ids: Object.fromEntries((body.names ?? []).map((n) => [n, opts.apiKnows(n) ? `9${n.length}` : null])) }));
+        if (u.pathname === "/v1/systems")
+          return new Response(
+            JSON.stringify({ systems: Object.fromEntries((body.ids ?? []).map((id) => [id, { name: "Api Spelling", x: Number(id), y: 7, z: 7 }])) }),
+          );
+        return new Response("{}", { status: 404 });
+      }
+      calls.push(u.hostname.endsWith("edsm.net") ? "edsm" : "spansh");
+      const names = u.searchParams.getAll("systemName[]");
+      return new Response(JSON.stringify(names.filter(opts.edsmKnows).map((n) => ({ name: n, coords: { x: 1, y: 1, z: 1 } }))));
+    });
+    return calls;
+  }
+
+  it("places what it knows in two asks; only the rest goes to EDSM", async () => {
+    const calls = stubWithApi({ apiUp: true, apiKnows: (n) => n !== "Edsm Only", edsmKnows: () => true });
+    const mod = await load();
+    const m = await mod.resolveCoordMapForSystems(["Sol", "Achenar", "Edsm Only"]);
+    expect(calls).toEqual(["api /v1/names", "api /v1/systems", "edsm"]);
+    expect(m.get("sol")).toEqual([93, 7, 7]);
+    expect(m.get("achenar")).toEqual([97, 7, 7]);
+    expect(m.get("edsm only")).toEqual([1, 1, 1]);
+    vi.unstubAllEnvs();
+  });
+
+  it("can't be reached: EDSM and Spansh as before, and it isn't asked again at once", async () => {
+    const calls = stubWithApi({ apiUp: false, apiKnows: () => true, edsmKnows: () => true });
+    const mod = await load();
+    expect((await mod.resolveCoordMapForSystems(["Sol"])).get("sol")).toEqual([1, 1, 1]);
+    await mod.resolveCoordMapForSystems(["Achenar"]);
+    expect(calls).toEqual(["api /v1/names", "edsm", "edsm"]);
+    vi.unstubAllEnvs();
+  });
+});

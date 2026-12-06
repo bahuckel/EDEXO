@@ -6,6 +6,7 @@ import { normSystemName } from "../../shared/colonize/stationFilter";
 import { mapPool } from "../../shared/colonize/mapPool";
 import { edsmGate, fetchJson, spanshGate } from "./httpGate";
 import { readJson, writeJsonAtomic } from "./jsonFs";
+import { sharedEdexoApi } from "../edexoApiClient";
 
 const EDSM_SYSTEMS = "https://www.edsm.net/api-v1/systems";
 const SPANSH_SEARCH = "https://www.spansh.co.uk/api/search?q=";
@@ -361,11 +362,49 @@ async function fetchSpanshSystemCoords(systemName: string): Promise<Coords | nul
   return null;
 }
 
-/** EDSM in batches, then Spansh one by one for whatever EDSM did not know. */
+/** Names per EDEXO-API ask (its /v1/names and /v1/systems take up to 1,000). */
+const EDEXO_API_COORDS_BATCH = 1000;
+
+/**
+ * EDEXO-API first (owner 2026-12-06: our own service before Spansh and EDSM): names to id64s in one ask, then their
+ * positions in a second, 1,000 at a time. Whatever it can't place, or everything when it can't be reached, goes on to
+ * EDSM and Spansh as before.
+ */
+async function lookUpCoordsEdexoApi(entries: Array<[string, string]>, found: Map<string, Coords>): Promise<void> {
+  const api = sharedEdexoApi();
+  for (let i = 0; i < entries.length && api.usable; i += EDEXO_API_COORDS_BATCH) {
+    const chunk = entries.slice(i, i + EDEXO_API_COORDS_BATCH);
+    const named = await api.postJson<{ ids?: Record<string, string | null> }>("/v1/names", { names: chunk.map(([, l]) => l) });
+    if (!named?.ids) return;
+    const idOf = new Map<string, string>();
+    for (const [norm, label] of chunk) {
+      const id = named.ids[label];
+      if (typeof id === "string") idOf.set(norm, id);
+    }
+    if (!idOf.size) continue;
+    const sys = await api.postJson<{ systems?: Record<string, { name?: unknown; x?: unknown; y?: unknown; z?: unknown } | null> }>(
+      "/v1/systems",
+      { ids: [...new Set(idOf.values())] },
+    );
+    if (!sys?.systems) return;
+    for (const [norm, id] of idOf) {
+      const s = sys.systems[id];
+      const c = s ? parseCoordsFromRecord(s as Record<string, unknown>) : null;
+      if (!c) continue;
+      found.set(norm, c);
+      // Its spelling is Spansh's (the service is built from Spansh's dump): kept like one Spansh gave.
+      if (typeof s!.name === "string" && normSystemName(s!.name) === norm) knownSpelling.set(norm, s!.name);
+    }
+  }
+}
+
+/** EDEXO-API, then EDSM in batches, then Spansh one by one for whatever neither knew. */
 async function lookUpCoords(entries: Array<[string, string]>): Promise<Map<string, Coords>> {
   const found = new Map<string, Coords>();
-  for (let i = 0; i < entries.length; i += EDSM_COORDS_BATCH) {
-    const chunk = entries.slice(i, i + EDSM_COORDS_BATCH);
+  await lookUpCoordsEdexoApi(entries, found).catch(() => undefined);
+  const forEdsm = entries.filter(([norm]) => !found.has(norm));
+  for (let i = 0; i < forEdsm.length; i += EDSM_COORDS_BATCH) {
+    const chunk = forEdsm.slice(i, i + EDSM_COORDS_BATCH);
     try {
       const byNorm = await fetchEdsmCoordsBatch(chunk.map(([, label]) => label));
       for (const [norm] of chunk) {

@@ -16,11 +16,20 @@ export interface EdexoApiReply {
   body: string;
 }
 export type EdexoApiGet = (url: string, headers: Record<string, string>, timeoutMs: number) => Promise<EdexoApiReply>;
+export type EdexoApiPost = (url: string, body: string, headers: Record<string, string>, timeoutMs: number) => Promise<EdexoApiReply>;
 
 /** status 0 = not reached (network, timeout). */
 async function defaultGet(url: string, headers: Record<string, string>, timeoutMs: number): Promise<EdexoApiReply> {
+  return send(url, { headers }, timeoutMs);
+}
+
+async function defaultPost(url: string, body: string, headers: Record<string, string>, timeoutMs: number): Promise<EdexoApiReply> {
+  return send(url, { method: "POST", body, headers: { ...headers, "Content-Type": "application/json" } }, timeoutMs);
+}
+
+async function send(url: string, init: RequestInit, timeoutMs: number): Promise<EdexoApiReply> {
   try {
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     const buf = Buffer.from(await res.arrayBuffer());
     // fetch inflates gzip itself; a proxy that hands it on raw is read here.
     const text = buf[0] === 0x1f && buf[1] === 0x8b ? gunzipSync(buf).toString("utf8") : buf.toString("utf8");
@@ -36,15 +45,19 @@ const BREAK_MAX_MS = 60 * 60_000;
 export class EdexoApiClient {
   private readonly base: string;
   private readonly get: EdexoApiGet;
+  private readonly post: EdexoApiPost;
   private readonly now: () => number;
   private readonly isEnabled: () => boolean;
   private readonly timeoutMs: number;
   private openUntil = 0;
   private breakMs = BREAK_FIRST_MS;
 
-  constructor(opts: { base?: string; get?: EdexoApiGet; now?: () => number; isEnabled?: () => boolean; timeoutMs?: number } = {}) {
+  constructor(
+    opts: { base?: string; get?: EdexoApiGet; post?: EdexoApiPost; now?: () => number; isEnabled?: () => boolean; timeoutMs?: number } = {},
+  ) {
     this.base = (opts.base ?? EDEXO_API_URL).replace(/\/+$/, "");
     this.get = opts.get ?? defaultGet;
+    this.post = opts.post ?? defaultPost;
     this.now = opts.now ?? Date.now;
     this.isEnabled = opts.isEnabled ?? (() => process.env.EDEXO_API_READ !== "0");
     this.timeoutMs = opts.timeoutMs ?? 8_000;
@@ -61,7 +74,20 @@ export class EdexoApiClient {
    */
   async getJson<T>(path: string): Promise<T | null | undefined> {
     if (!this.usable) return undefined;
-    const r = await this.get(`${this.base}${path}`, { "User-Agent": APP_USER_AGENT, "Accept-Encoding": "gzip" }, this.timeoutMs);
+    return this.answer<T>(await this.get(`${this.base}${path}`, this.headers(), this.timeoutMs));
+  }
+
+  /** POST JSON; the same answers as getJson. */
+  async postJson<T>(path: string, body: unknown): Promise<T | null | undefined> {
+    if (!this.usable) return undefined;
+    return this.answer<T>(await this.post(`${this.base}${path}`, JSON.stringify(body), this.headers(), this.timeoutMs));
+  }
+
+  private headers(): Record<string, string> {
+    return { "User-Agent": APP_USER_AGENT, "Accept-Encoding": "gzip" };
+  }
+
+  private answer<T>(r: EdexoApiReply): T | null | undefined {
     if (r.status === 404) return this.ok(null);
     if (r.status >= 200 && r.status < 300) {
       try {
