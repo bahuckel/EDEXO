@@ -11,42 +11,42 @@ import { photoNoticeOf, photoWindowOf } from "../src/shared/ownerPhotoTargets.js
 import { journalScreenshots, photoTargets, screenshotSystems } from "../src/server/ownerPhotoTargets.js";
 
 describe("the open windows", () => {
-  it("a class nobody shot is always worth it; an edge only at its temperatures", () => {
-    expect(photoWindowOf("Sudarsky class I gas giant", 90)?.priority).toBe(1);
-    expect(photoWindowOf("Gas giant with water based life", null)?.priority).toBe(1);
-    expect(photoWindowOf("Sudarsky class III gas giant", 590)?.why).toMatch(/blue → grey/);
-    expect(photoWindowOf("Sudarsky class III gas giant", 660)?.why).toMatch(/maroon/);
-    expect(photoWindowOf("Sudarsky class III gas giant", 450)).toBeNull();
-    expect(photoWindowOf("Sudarsky class III gas giant", null)).toBeNull();
-    expect(photoWindowOf("Sudarsky class IV gas giant", 900)).toBeNull();
-    expect(photoWindowOf("Sudarsky class IV gas giant", 1250)?.priority).toBe(2);
-    // The bounds are the shots themselves: a body already shot there is not listed again.
-    expect(photoWindowOf("Sudarsky class III gas giant", 603)).toBeNull();
-    expect(photoWindowOf("Sudarsky class IV gas giant", 1230)).toBeNull();
-    expect(photoWindowOf("Sudarsky class III gas giant", 602)?.priority).toBe(2);
-    // Shots 0157 (641 K, pale), 0163 (265 K, blue) and 0171 (256 K, blue) closed those ends.
-    expect(photoWindowOf("Sudarsky class III gas giant", 641)).toBeNull();
-    expect(photoWindowOf("Sudarsky class III gas giant", 256)).toBeNull();
-    expect(photoWindowOf("Sudarsky class III gas giant", 250)?.priority).toBe(2);
+  it("open only where shots are still few (re-done 2026-12-06 from 390 shots)", () => {
+    expect(photoWindowOf("Helium gas giant", null)?.priority).toBe(1);
+    expect(photoWindowOf("Water giant", 300)?.priority).toBe(1);
+    expect(photoWindowOf("Sudarsky class V gas giant", 1420)?.why).toMatch(/olive/);
+    expect(photoWindowOf("Sudarsky class V gas giant", 1600)).toBeNull();
+    expect(photoWindowOf("Sudarsky class IV gas giant", 1415)?.priority).toBe(1);
+    expect(photoWindowOf("Sudarsky class IV gas giant", 910)?.why).toMatch(/violet → dark red/);
+    expect(photoWindowOf("Sudarsky class IV gas giant", 1000)).toBeNull();
+    expect(photoWindowOf("Sudarsky class I gas giant", 78)?.why).toMatch(/ceiling jump/);
+    expect(photoWindowOf("Sudarsky class I gas giant", 50)).toBeNull();
+    expect(photoWindowOf("Gas giant with ammonia based life", null)?.priority).toBe(2);
+    // Closed: class III everywhere, cold class I, water-based life under 223 K.
+    expect(photoWindowOf("Sudarsky class III gas giant", 590)).toBeNull();
+    expect(photoWindowOf("Sudarsky class I gas giant", 90)).toBeNull();
+    expect(photoWindowOf("Gas giant with water based life", 180)).toBeNull();
+    expect(photoWindowOf("Gas giant with water based life", 230)?.priority).toBe(2);
+    // Exclusive bounds on the shown temperature: 74 and 81 K are outside the 75-80 K window.
+    expect(photoWindowOf("Sudarsky class I gas giant", 74.4)).toBeNull();
+    expect(photoWindowOf("Sudarsky class I gas giant", 80.4)?.priority).toBe(2);
+    expect(photoWindowOf("Sudarsky class I gas giant", 81)).toBeNull();
+    // A bounded window needs a temperature.
+    expect(photoWindowOf("Sudarsky class V gas giant", null)).toBeNull();
     expect(photoWindowOf("Icy body", 100)).toBeNull();
   });
 
-  it("the nudge test makes every class II a target; a class II at an open edge keeps its edge", () => {
+  it("the nudge test makes every class II a target, and only class II", () => {
     expect(photoWindowOf("Sudarsky class II gas giant", 200)).toBeNull();
     expect(photoWindowOf("Sudarsky class II gas giant", 200, true)?.priority).toBe(3);
     expect(photoWindowOf("Sudarsky class II gas giant", null, true)?.priority).toBe(3);
-    expect(photoWindowOf("Sudarsky class II gas giant", 160, true)?.priority).toBe(2);
-    expect(photoWindowOf("Sudarsky class III gas giant", 450, true)).toBeNull();
-    // Every nudge range, always and maybe; outside them nothing (bounds [from, to)).
-    expect(photoWindowOf("Sudarsky class III gas giant", 300, true)?.why).toMatch(/always nudged/);
-    expect(photoWindowOf("Sudarsky class III gas giant", 300)).toBeNull();
-    expect(photoWindowOf("Sudarsky class III gas giant", 390, true)?.why).toMatch(/maybe nudged/);
-    expect(photoWindowOf("Sudarsky class III gas giant", 415, true)).toBeNull();
-    expect(photoWindowOf("Sudarsky class I gas giant", 90, true)?.priority).toBe(1); // class I: nobody shot one yet (★ wins)
-    expect(photoWindowOf("Sudarsky class III gas giant", null, true)).toBeNull();
-    // The nudge ranges read the real temperature, the edge windows the shown one (review 2026-12-05 night).
-    expect(photoWindowOf("Sudarsky class III gas giant", 364.6, true)?.why).toMatch(/under 365 K/);
-    expect(photoWindowOf("Sudarsky class III gas giant", 602.7)).toBeNull();
+    expect(photoWindowOf("Sudarsky class II gas giant", 160, true)?.why).toMatch(/class II research/);
+    // The other nudge ranges are closed (enough shots).
+    expect(photoWindowOf("Sudarsky class III gas giant", 300, true)).toBeNull();
+    expect(photoWindowOf("Sudarsky class III gas giant", 390, true)).toBeNull();
+    expect(photoWindowOf("Sudarsky class I gas giant", 90, true)).toBeNull();
+    // An open window wins over the nudge test.
+    expect(photoWindowOf("Sudarsky class I gas giant", 78, true)?.priority).toBe(2);
     expect(photoNoticeOf({ planetClass: "Sudarsky class II gas giant", surfaceTemperature: 199.6 }, true)?.title).toBe("Nudge test photo: Class II 200 K");
     expect(photoNoticeOf({ planetClass: "Sudarsky class II gas giant", surfaceTemperature: 199.6 })).toBeNull();
   });
@@ -79,8 +79,8 @@ describe("the list", () => {
     ],
   });
   const scans = new Map<number, unknown[]>([
-    [1, [gg(1, "Test AB-C e5-1 1", "Sudarsky class III gas giant", 450, 25.9, 900), gg(2, "Test AB-C e5-1 2", "Sudarsky class III gas giant", 595, 25.9, 1500)]],
-    [2, [gg(1, "Test AB-C e5-2 1", "Sudarsky class I gas giant", 90, 26.1, 4000), { bodyId: 2, bodyName: "Test AB-C e5-2 2", planetClass: "Icy body" }]],
+    [1, [gg(1, "Test AB-C e5-1 1", "Sudarsky class III gas giant", 450, 25.9, 900), gg(2, "Test AB-C e5-1 2", "Sudarsky class I gas giant", 78, 25.9, 1500)]],
+    [2, [gg(1, "Test AB-C e5-2 1", "Sudarsky class V gas giant", 1420, 26.1, 4000), { bodyId: 2, bodyName: "Test AB-C e5-2 2", planetClass: "Icy body" }]],
   ]);
   const store = {
     currentSystemAddress: 2,

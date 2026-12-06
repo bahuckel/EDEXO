@@ -74,7 +74,7 @@ export function OwnerPhotoBanner({ systemAddress, scans }: { systemAddress: numb
             <button
               type="button"
               className="owner-photo-banner__done"
-              title="Stop listing every nudged gas giant (Options › Research turns it on again)"
+              title="Stop listing every class II gas giant (Options › Research turns it on again)"
               onClick={() =>
                 void sendJson("/api/owner/nudge-test", { on: false })
                   .then(() => load())

@@ -1,71 +1,66 @@
 /**
  * Gas giants worth a System map photo (owner 2026-12-05: "build the photo list, only my exe"; docs/plan-1.4.5.md §5c).
- * His shots so far (56, two boxels) show each gas giant class's look set by its temperature in sharp bands; what is
- * still open is where some bands end, the classes nobody has shot, and whether a boxel's helium moves the edges. A
- * gas giant whose class and temperature fall in an open window is worth a shot; one in the middle of a known band is
- * not. Update the windows as the photos close them.
+ * Re-done 2026-12-06 from the research so far (owner: "include the current research, so I don't take photos of things
+ * we already have enough of"): 390 shots of 374 gas giants (docs/plan-1.4.6.md §13-§20, docs/ggg-gates-06122026.md).
+ * Each class's look follows its cloud ladder (temperature bands, cracks) with the star's light as a tint; a window is
+ * open only where the shots are still few (about 8 wanted per window) or an edge is not pinned. Update the windows and
+ * the counts in their `why` as the photos close them.
  */
 
 export interface PhotoWindow {
   /** The journal's PlanetClass. */
   cls: string;
   /**
-   * Surface temperature window, K, both ends EXCLUSIVE: an edge window's ends are the temperatures of the shots that
-   * bound it, so a body he already shot there is not listed again.
+   * Surface temperature window, K, both ends EXCLUSIVE, compared with the shown (whole-kelvin) temperature; a window
+   * from -1 to 100,000 takes any temperature, even none.
    */
   from: number;
   to: number;
-  /** 1: nothing shot of it yet; 2: an edge between two looks still open; 3: the nudge test (a nudge range). */
+  /** 1: none or almost none shot yet; 2: few shots or an edge still open; 3: the nudge test (class II research). */
   priority: 1 | 2 | 3;
   why: string;
 }
 
 const I = "Sudarsky class I gas giant";
 const II = "Sudarsky class II gas giant";
-const III = "Sudarsky class III gas giant";
 const IV = "Sudarsky class IV gas giant";
 const V = "Sudarsky class V gas giant";
+const AMMONIA = "Gas giant with ammonia based life";
 const ANY = { from: -1, to: 100_000 };
 
-/** The open windows (2026-12-05, after shots 0040-0171: the bounds are shot temperatures, K). */
+/**
+ * The open windows (2026-12-06, after shots up to 0495). Closed, enough shots: class I 27-75 K and 80-137 K, class III
+ * everywhere (blue, the 585 / 610 / 685 K edges, the 650-685 K warm / lavender split = the star), class IV 800-900 K and
+ * 925-1,160 K and 1,215-1,365 K, class V from 1,500 K, water-based life under 223 K.
+ */
 export const PHOTO_WINDOWS: readonly PhotoWindow[] = [
-  { cls: I, ...ANY, priority: 1, why: "class I: no shot yet" },
-  { cls: V, ...ANY, priority: 1, why: "class V: no shot yet" },
-  { cls: "Helium rich gas giant", ...ANY, priority: 1, why: "helium-rich: no shot yet" },
-  { cls: "Helium gas giant", ...ANY, priority: 1, why: "helium gas giant: no shot yet" },
-  { cls: "Water giant", ...ANY, priority: 1, why: "water giant: no shot yet" },
+  { cls: "Helium gas giant", ...ANY, priority: 1, why: "helium gas giant: no shot yet (18 known in the galaxy)" },
   { cls: "Water giant with life", ...ANY, priority: 1, why: "water giant with life: no shot yet" },
-  { cls: "Gas giant with water based life", ...ANY, priority: 1, why: "water-based life: no shot yet (a link to green?)" },
-  { cls: "Gas giant with ammonia based life", ...ANY, priority: 1, why: "ammonia-based life: no shot yet (a link to green?)" },
-  { cls: II, from: -1, to: 174, priority: 2, why: "the class I / II edge (no class II under 174 K shot)" },
-  { cls: II, from: 228, to: 320, priority: 2, why: "the class II / III edge (between 228 and 256 K)" },
-  { cls: III, from: 240, to: 256, priority: 2, why: "the class II / III edge (between 228 and 256 K)" },
-  { cls: III, from: 580, to: 603, priority: 2, why: "blue → grey edge (between 580 and 603 K)" },
-  { cls: III, from: 641, to: 685, priority: 2, why: "pale → dark maroon edge (between 641 and 685 K)" },
-  { cls: IV, from: 1191, to: 1230, priority: 2, why: "dark maroon → banded edge (between 1,191 and 1,230 K)" },
-  { cls: IV, from: 1230, to: 1341, priority: 2, why: "banded → pale edge (between 1,230 and 1,341 K)" },
-  { cls: IV, from: 1341, to: 100_000, priority: 2, why: "class IV above 1,341 K: no shot yet" },
+  { cls: "Water giant", ...ANY, priority: 1, why: "water giant: 3 shots (one green water giant known, at 158 K)" },
+  { cls: "Helium rich gas giant", ...ANY, priority: 1, why: "helium-rich: 3 shots (they cross 23 green gates; none found yet)" },
+  { cls: IV, from: 1364, to: 100_000, priority: 1, why: "class IV at 1,365 K and up: 1 shot (every layer above 1,400 K: does it look like class V?)" },
+  { cls: V, from: 1399, to: 1501, priority: 1, why: "class V under 1,500 K: 6 shots (olive under ~1,440 K, pale above; the only green gate is exactly 1,400 K)" },
+  { cls: I, from: -1, to: 27, priority: 2, why: "class I under 27 K: 4 shots (pale tan → lavender)" },
+  { cls: I, from: 74, to: 81, priority: 2, why: "class I 75-80 K: 4 shots (the ceiling jump: density decides how many layers cross 115 K)" },
+  { cls: I, from: 136, to: 151, priority: 2, why: "class I 137-150 K: 4 shots (brown with storms → pale, next to class II)" },
+  { cls: AMMONIA, ...ANY, priority: 2, why: "ammonia-based life: 9 shots" },
+  { cls: IV, from: 899, to: 926, priority: 2, why: "class IV 900-925 K: 1 shot (violet → dark red edge; 850 / 900 K are green gates)" },
+  { cls: IV, from: 1159, to: 1216, priority: 2, why: "class IV 1,160-1,215 K: 4 shots (dark red → violet-grey → lavender edges)" },
+  { cls: "Gas giant with water based life", from: 222, to: 251, priority: 2, why: "water-based life 223-250 K: 3 shots (brown → pale edge)" },
 ];
 
 /**
- * The nudge test (owner 2026-12-05: "yes build the nudge test mode", then "Add all that have a point of uncertainty";
- * docs/plan-1.4.5.md §5c). A nudged gas giant's cloud ladder starts from a hidden draw, not its own temperature. Each
- * draw range holds one crack, so if a photo can tell a draw below it from one above, every shot reads one bit of the
- * draw. Step 1: two looks among one boxel's class II, or one only (then photos cannot see the draw). Step 2: about 8
- * per boxel in 3 - 4 boxels: all alike within a boxel = the draw is tied to the boxel; mixed = per planet.
- * With the test on, every gas giant in a nudge range is worth a shot: always nudged (class II, class III under 365 K,
- * cold class I / ammonia life at 80 - 100 K) and "maybe" (class III 365 - 415 K, class I / ammonia life 100 - 122.22 K).
- * Ammonia life, class V and the helium classes are listed anyway (★, nobody shot one). Ranges [from, to) in K.
+ * The nudge test (owner 2026-12-05: "yes build the nudge test mode"). Every class II is 150-249.9997 K, so every one
+ * is always nudged: its ladder starts from a hidden 250-280 K draw, green only on 270.000 or 258.333 K
+ * (docs/ggg-gates-06122026.md §5). Two cases a photo might tell apart: the draw under 270 K (lowest layer in the
+ * 210-270 K band, about 2 in 3) or over it (1 in 3); the star's tint hides it unless the stars match, so class II under
+ * one star type (single-star K systems: docs/photo-list-classII-K-06122026.md) count most. Owner 2026-12-06: "I want
+ * Class II solved, even if it takes a lot of photos" — every class II stays a target. Closed 2026-12-06, enough shots:
+ * class III under 365 K (22) and 365-415 K (14), class I 80-100 K (15) and 100-122 K (10); ammonia life has its own
+ * window above. Ranges [from, to) in K, the real temperature.
  */
-const AMMONIA = "Gas giant with ammonia based life";
 export const NUDGE_TEST_WINDOWS: readonly PhotoWindow[] = [
-  { cls: II, ...ANY, priority: 3, why: "nudge test: class II, always nudged (draw 250 - 280 K, below or above 270?)" },
-  { cls: III, from: -1, to: 365, priority: 3, why: "nudge test: class III under 365 K, always nudged (draw 365 - 415 K, below or above 370?)" },
-  { cls: III, from: 365, to: 415, priority: 3, why: "nudge test: class III 365 - 415 K, maybe nudged (only 370 K is green)" },
-  { cls: I, from: 80, to: 100, priority: 3, why: "nudge test: cold class I, always nudged (draw 100 - 122 K, below or above 115?)" },
-  { cls: I, from: 100, to: 122.2223, priority: 3, why: "nudge test: class I 100 - 122 K, maybe nudged (keeps its own T with (T - 100) / 22.2)" },
-  { cls: AMMONIA, from: 80, to: 100, priority: 3, why: "nudge test: cold ammonia life, always nudged (draw 100 - 122 K)" },
-  { cls: AMMONIA, from: 100, to: 122.2223, priority: 3, why: "nudge test: ammonia life 100 - 122 K, maybe nudged" },
+  { cls: II, ...ANY, priority: 3, why: "class II research: every one (draw under 270 K or over it? pink / green spots near the equator or storms: extra shots)" },
 ];
 
 /** A boxel whose gas giants' helium is under this tests whether the edges move (his two boxels: 27.5-28.7 %). */
@@ -73,25 +68,24 @@ export const LOW_HELIUM_PCT = 26.5;
 
 /**
  * The open window a gas giant falls in (the highest priority first), or null; with the nudge test, also every gas giant
- * in a nudge range (NUDGE_TEST_WINDOWS).
+ * in a nudge window (NUDGE_TEST_WINDOWS).
  */
 export function photoWindowOf(cls: string | null | undefined, tempK: number | null | undefined, nudgeTest = false): PhotoWindow | null {
   if (!cls) return null;
   const c = cls.trim().toLowerCase();
   let best: PhotoWindow | null = null;
-  // The edge windows' bounds are shot temperatures as shown (whole kelvin), so they compare the rounded value: a body
-  // already shot is not listed again. The nudge ranges compare the real temperature (364.6 K is under 365).
+  // The windows' bounds compare the shown temperature (whole kelvin); the nudge windows the real one.
   const shown = tempK != null ? Math.round(tempK) : null;
+  const anyT = (w: PhotoWindow) => w.from === ANY.from && w.to === ANY.to;
   for (const w of PHOTO_WINDOWS) {
     if (w.cls.toLowerCase() !== c) continue;
-    if (w.priority === 2 && (shown == null || shown <= w.from || shown >= w.to)) continue;
+    if (!anyT(w) && (shown == null || shown <= w.from || shown >= w.to)) continue;
     if (!best || w.priority < best.priority) best = w;
   }
   if (best || !nudgeTest) return best;
   for (const w of NUDGE_TEST_WINDOWS) {
     if (w.cls.toLowerCase() !== c) continue;
-    const any = w.from === ANY.from && w.to === ANY.to;
-    if (!any && (tempK == null || tempK < w.from || tempK >= w.to)) continue;
+    if (!anyT(w) && (tempK == null || tempK < w.from || tempK >= w.to)) continue;
     return w;
   }
   return null;
