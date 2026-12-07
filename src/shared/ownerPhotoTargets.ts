@@ -35,7 +35,8 @@ const ANY = { from: -1, to: 100_000 };
  * the disc (docs/plan-1.4.6.md §56), and exactly on one is a GGG. Class III from 490 K: rung k + 1 crosses 700 K at
  * 700 - 30k (520 ... 700 K); class IV: 900 K at 850 / 900 K and 1,400 K at 1,150 ... 1,400 K. Closed, enough shots:
  * class I 36-75 K and 81-136 K, class III away from the 700 K crossings, class IV 864-886 K, 927-1,136 K and between
- * the 1,150-1,350 K crossings, class V from 1,500 K, water-based life under 223 K.
+ * the 1,150-1,350 K crossings, class V from 1,500 K, water-based life under 223 K. Left out (owner 2026-12-07): helium gas giants, which look like the
+ * ordinary class of their temperature (52 Herculis shots), and only 18 are known.
  */
 const rungIII = (k: number): PhotoWindow => {
   const c = 700 - 30 * k;
@@ -49,7 +50,6 @@ const rungIV = (c: number, rungs: string): PhotoWindow => ({
   why: `class IV ${c - 12}-${c + 12} K: ${rungs} at ${c} K (one each side measures its weight; exactly ${c} K = GGG)`,
 });
 export const PHOTO_WINDOWS: readonly PhotoWindow[] = [
-  { cls: "Helium gas giant", ...ANY, priority: 1, why: "helium gas giant: no shot yet (18 known in the galaxy)" },
   { cls: "Water giant with life", ...ANY, priority: 1, why: "water giant with life: no shot yet" },
   { cls: "Water giant", ...ANY, priority: 1, why: "water giant: 3 shots (one green water giant known, at 158 K)" },
   { cls: "Helium rich gas giant", ...ANY, priority: 1, why: "helium-rich: 3 shots (they cross 23 green gates; none found yet)" },

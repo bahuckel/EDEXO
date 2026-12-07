@@ -155,4 +155,12 @@ describe("tintStepOf", () => {
     expect(tintStepOf("DA", 1)).toBeNull();
     expect(tintStepOf(null, null)).toBeNull();
   });
+
+  it("draws a helium gas giant as the ordinary class of its temperature (52 Herculis shots, 2026-12-07)", () => {
+    const he = (t: number) => predictGasGiantLook({ planetClass: "Helium gas giant", surfaceTempK: t, massEM: 2000, radiusM: 3.4e7 })!;
+    const as = (cls: string, t: number) => predictGasGiantLook({ planetClass: cls, surfaceTempK: t, massEM: 2000, radiusM: 3.4e7 })!;
+    expect(he(666).disc).toEqual(as(C3, 666).disc);
+    expect(he(1024).disc).toEqual(as("Sudarsky class IV gas giant", 1024).disc);
+    expect(he(1700).disc).toEqual(as("Sudarsky class V gas giant", 1700).disc);
+  });
 });

@@ -256,10 +256,20 @@ function rampLab(cls: LadderClass, cracks: readonly number[], rung: number): { i
   return { iv, lab };
 }
 
+/**
+ * The class whose look a body takes. A helium gas giant looks like the ordinary giant of its temperature (owner
+ * 2026-12-07, from System map shots of all 11 in 52 Herculis: pale grey at 1,690-1,700 K like class V, maroon at
+ * 1,024 / 1,153 K like class IV, class III looks at 630-800 K, pale at 325 K); only its helium is high.
+ */
+function lookClassOf(cls: ReturnType<typeof ladderClassOf>, t: number | null | undefined): ReturnType<typeof ladderClassOf> {
+  if (cls !== "helium" || t == null) return cls;
+  return t < 150 ? "I" : t < 250 ? "II" : t < 800 ? "III" : t < 1400 ? "IV" : "V";
+}
+
 /** The predicted look, or null for a body that is not a gas or water giant (or has no temperature). */
 export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | null {
-  const cls = ladderClassOf(input.planetClass);
   const t = input.surfaceTempK;
+  const cls = lookClassOf(ladderClassOf(input.planetClass), t);
   if (!cls || t == null || !(t > 0)) return null;
   const nudge = nudgeOf(cls, t);
   const range = nudge === "none" ? null : nudgeRange(cls);

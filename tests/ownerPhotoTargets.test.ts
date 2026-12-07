@@ -12,7 +12,7 @@ import { journalScreenshots, photoTargets, screenshotSystems } from "../src/serv
 
 describe("the open windows", () => {
   it("open only where shots are still few (re-done 2026-12-06 from 390 shots)", () => {
-    expect(photoWindowOf("Helium gas giant", null)?.priority).toBe(1);
+    expect(photoWindowOf("Helium gas giant", null)).toBeNull();
     expect(photoWindowOf("Water giant", 300)?.priority).toBe(1);
     expect(photoWindowOf("Sudarsky class V gas giant", 1420)?.why).toMatch(/olive/);
     expect(photoWindowOf("Sudarsky class V gas giant", 1600)).toBeNull();
