@@ -20,6 +20,7 @@ import {
   type ScanNames,
   starColour,
   planetColour,
+  gasGiantTexture,
   bodySize,
   PX_PER_SIZE,
   LABEL_MIN_PX,
@@ -248,7 +249,11 @@ export function createScanRouteScene(
         m.geometry?.dispose?.();
         const mat = m.material as THREE.Material | THREE.Material[] | undefined;
         if (Array.isArray(mat)) mat.forEach((q) => q.dispose());
-        else mat?.dispose?.();
+        else {
+          // A gas giant's look texture goes with its material (a material's dispose leaves its map).
+          (mat as THREE.MeshBasicMaterial | undefined)?.map?.dispose?.();
+          mat?.dispose?.();
+        }
       });
     }
   }
@@ -410,11 +415,16 @@ export function createScanRouteScene(
       const size = bodySize(b);
       const mesh = new THREE.Mesh(
         mode === "true" ? sphere : new THREE.SphereGeometry(size, 20, 14),
-        new THREE.MeshBasicMaterial({
-          color: b.kind === "star" ? starColour(b.cls) : planetColour(b.cls),
-          transparent: b.mapped,
-          opacity: b.mapped ? 0.45 : 1,
-        }),
+        (() => {
+          // A gas giant in its predicted colours (shared/gasGiantLook.ts); every other body its flat colour.
+          const tex = gasGiantTexture(b, d.mainStar);
+          return new THREE.MeshBasicMaterial({
+            color: tex ? 0xffffff : b.kind === "star" ? starColour(b.cls) : planetColour(b.cls),
+            map: tex,
+            transparent: b.mapped,
+            opacity: b.mapped ? 0.45 : 1,
+          });
+        })(),
       );
       mesh.position.copy(at);
       group.add(mesh);

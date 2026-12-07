@@ -74,6 +74,9 @@ export interface ScanRouteBodyDTO {
   moon: boolean;
   orbitLs: number | null;
   radiusKm: number | null;
+  /** Planets: journal SurfaceTemperature (K) and MassEM, for the gas giant look (shared/gasGiantLook.ts). */
+  tempK?: number | null;
+  massEM?: number | null;
   fssCr: number;
   /** Mapped value (planets), at the rate this commander would get. */
   dssCr: number | null;
@@ -164,6 +167,8 @@ export interface ScanRouteDTO {
    */
   startId: number | null;
   startShip?: boolean;
+  /** The system's main (most luminous) star: the System map tints gas giants by it (shared/gasGiantLook.ts). */
+  mainStar?: { starType: string; subclass: number | null } | null;
   bodies: ScanRouteBodyDTO[];
   /** Body ids in the order to fly them, and the whole way (ls). */
   route: { order: number[]; totalLs: number };

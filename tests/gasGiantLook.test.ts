@@ -1,0 +1,158 @@
+/**
+ * The gas giant look predictor (src/shared/gasGiantLook.ts): built on the cloud ladder, colours from the palette
+ * fitted on the owner's System map photos (gasGiantPalette.ts), the main star's tint on top.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_GREEN_LAB,
+  gasGiantStripes,
+  predictGasGiantLook,
+  renderGasGiantDisc,
+  renderGasGiantMap,
+  tintStepOf,
+} from "../src/shared/gasGiantLook.js";
+import { ladderGreen, ladderRungs, gasGiantDensity } from "../src/shared/gggLadder.js";
+
+const C2 = "Sudarsky class II gas giant";
+const C3 = "Sudarsky class III gas giant";
+const C4 = "Sudarsky class IV gas giant";
+const C1 = "Sudarsky class I gas giant";
+const lum = ([r, g, b]: readonly [number, number, number]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+describe("predictGasGiantLook", () => {
+  it("is null for bodies that are not giants or have no temperature", () => {
+    expect(predictGasGiantLook({ planetClass: "Icy body", surfaceTempK: 100 })).toBeNull();
+    expect(predictGasGiantLook({ planetClass: C3, surfaceTempK: null })).toBeNull();
+  });
+
+  it("builds the stops from the same ladder the green check uses", () => {
+    const look = predictGasGiantLook({ planetClass: C3, surfaceTempK: 480, massEM: 400, radiusM: 7e7 })!;
+    expect(look.nudge).toBe("none");
+    expect(look.rungs).toEqual(ladderRungs("III", 480, gasGiantDensity(400, 7e7)));
+    expect(look.stops).toHaveLength(7);
+    expect(look.layers).toHaveLength(7);
+    // the layer of each rung is the number of cracks at or below it
+    for (let k = 1; k < 7; k++) expect(look.layers[k]!).toBeGreaterThanOrEqual(look.layers[k - 1]!);
+  });
+
+  it("builds an always-nudged giant's ladder from the middle of its nudge range", () => {
+    const c2 = predictGasGiantLook({ planetClass: C2, surfaceTempK: 180, massEM: 300, radiusM: 7e7 })!;
+    expect(c2.nudge).toBe("always");
+    expect(c2.ladderTempK).toBe(265);
+    expect(c2.nudgeRangeK).toEqual([250, 280]);
+    const c3 = predictGasGiantLook({ planetClass: C3, surfaceTempK: 300, massEM: 300, radiusM: 7e7 })!;
+    expect(c3.ladderTempK).toBe(390);
+  });
+
+  it("gives the same body the same look, other bodies another pattern", () => {
+    const a = predictGasGiantLook({ planetClass: C4, surfaceTempK: 900, massEM: 2000, radiusM: 7.5e7, seed: "x 1" })!;
+    const b = predictGasGiantLook({ planetClass: C4, surfaceTempK: 900, massEM: 2000, radiusM: 7.5e7, seed: "x 1" })!;
+    const c = predictGasGiantLook({ planetClass: C4, surfaceTempK: 900, massEM: 2000, radiusM: 7.5e7, seed: "x 2" })!;
+    expect(gasGiantStripes(a)).toEqual(gasGiantStripes(b));
+    expect(gasGiantStripes(a)).not.toEqual(gasGiantStripes(c));
+    expect(a.disc).toEqual(c.disc); // colours do not depend on the seed
+  });
+
+  it("tints by the main star as the System map does: B bluer than M0-M3", () => {
+    const base = { planetClass: C3, surfaceTempK: 500, massEM: 500, radiusM: 7e7 };
+    const blue = predictGasGiantLook({ ...base, mainStar: { starType: "B", subclass: 5 } })!;
+    const red = predictGasGiantLook({ ...base, mainStar: { starType: "M", subclass: 2 } })!;
+    expect(blue.disc[2] - blue.disc[0]).toBeGreaterThan(red.disc[2] - red.disc[0]);
+    expect(blue.tintStep).toBe("B");
+    expect(red.tintStep).toBe("M0-3");
+  });
+
+  it("keeps the colours the photos showed: class III at 370-700 K blue-violet, class II pale", () => {
+    // a class III with the middle stops in the 370-700 K interval is the dark blue disc of his photos
+    const c3 = predictGasGiantLook({ planetClass: C3, surfaceTempK: 420, massEM: 300, radiusM: 7e7 })!;
+    expect(c3.disc[2]).toBeGreaterThan(c3.disc[0]);
+    // class II (nudged to 250-280 K, five of seven stops in 270-370 K) is a pale, light disc
+    const c2 = predictGasGiantLook({ planetClass: C2, surfaceTempK: 200, massEM: 300, radiusM: 7e7 })!;
+    expect(lum(c2.disc)).toBeGreaterThan(lum(c3.disc));
+  });
+
+  it("stripes cover the disc top to bottom with valid colours", () => {
+    const look = predictGasGiantLook({ planetClass: C3, surfaceTempK: 600, massEM: 800, radiusM: 7e7, seed: 7 })!;
+    const s = gasGiantStripes(look, 32);
+    expect(s).toHaveLength(32);
+    expect(s[0]!.y0).toBe(0);
+    expect(s[31]!.y1).toBe(1);
+    for (const x of s) for (const c of x.rgb) expect(c >= 0 && c <= 255 && Number.isInteger(c)).toBe(true);
+  });
+});
+
+describe("the default green of a rung on a crack", () => {
+  // catalogued GGGs (Spansh numbers): Floasly TE-X d2-25 B 1 (class III, rung 4 on 700 K), Phraa Eaec ER-I c11-1 11
+  // (class I, rung 4 on 115 K), Nyeajaae IT-M c9-19 3 (class I, rung 5 on 250 K)
+  const greens = [
+    { planetClass: C3, surfaceTempK: 610, massEM: 2053.430664, radiusM: 72844936 },
+    { planetClass: C1, surfaceTempK: 77.45047760009766, massEM: 43.344685, radiusM: 47203172 },
+    { planetClass: C1, surfaceTempK: 135.43409729003906, massEM: 362.59903, radiusM: 73737584 },
+  ];
+
+  it("comes out of the ladder alone, on the same rung ladderGreen finds", () => {
+    for (const g of greens) {
+      const look = predictGasGiantLook(g)!;
+      const v = ladderGreen({ planetClass: g.planetClass, tempK: g.surfaceTempK, massEM: g.massEM, radiusM: g.radiusM })!;
+      expect(look.greenStop).toBe(v.rung - 1);
+    }
+  });
+
+  it("turns a disc whose green rung sits under the field green", () => {
+    const look = predictGasGiantLook(greens[0]!)!; // rung 4: ED-GGG's map shot is 98 % green
+    expect(look.disc[1]).toBeGreaterThan(look.disc[0] + 30);
+    expect(look.disc[1]).toBeGreaterThan(look.disc[2] + 30);
+    expect(DEFAULT_GREEN_LAB[1]).toBeLessThan(-40);
+  });
+
+  it("gives no green to a giant one float step off its crack, nor to an always-nudged class II", () => {
+    const off = predictGasGiantLook({ ...greens[0]!, surfaceTempK: Math.fround(610) + 0.0001 })!;
+    expect(off.greenStop).toBeNull();
+    // Pru Thae BF-C c27-1 1: a catalogued class II GGG, but class II is always nudged (not solved)
+    const c2 = predictGasGiantLook({ planetClass: C2, surfaceTempK: 217.8753204345703, massEM: 412.289856, radiusM: 74042648 })!;
+    expect(c2.greenStop).toBeNull();
+  });
+});
+
+describe("cold class I", () => {
+  it("is cream at 17 K and blue at 50 K (a layer is a gradient, not one colour)", () => {
+    // his photos: Eorgh Prou WJ-F b54-17 8 at 16.9 K cream; class I at 30-75 K blue-violet
+    const c17 = predictGasGiantLook({ planetClass: C1, surfaceTempK: 16.878805, massEM: 24.598316, radiusM: 39793188 })!;
+    const c50 = predictGasGiantLook({ planetClass: C1, surfaceTempK: 50, massEM: 300, radiusM: 6e7 })!;
+    expect(c17.disc[0]).toBeGreaterThan(c17.disc[2]);
+    expect(c50.disc[2]).toBeGreaterThan(c50.disc[0]);
+  });
+});
+
+describe("generated pictures", () => {
+  const look = predictGasGiantLook({ planetClass: C3, surfaceTempK: 600, massEM: 800, radiusM: 7e7, seed: "x" })!;
+
+  it("draw a round, opaque disc with transparent corners, the same each time", () => {
+    const n = 32;
+    const a = renderGasGiantDisc(look, n);
+    expect(a).toHaveLength(n * n * 4);
+    expect(a[3]).toBe(0); // corner
+    expect(a[((n / 2) * n + n / 2) * 4 + 3]).toBe(255); // centre
+    expect(renderGasGiantDisc(look, n)).toEqual(a);
+  });
+
+  it("draw a full map for a sphere", () => {
+    const m = renderGasGiantMap(look, 16, 8);
+    expect(m).toHaveLength(16 * 8 * 4);
+    for (let i = 3; i < m.length; i += 4) expect(m[i]).toBe(255);
+  });
+});
+
+describe("tintStepOf", () => {
+  it("maps star types to the tint steps", () => {
+    expect(tintStepOf("K", 0)).toBe("K0");
+    expect(tintStepOf("K", 3)).toBe("K1-4");
+    expect(tintStepOf("K", 9)).toBe("K8-9");
+    expect(tintStepOf("M", 5)).toBe("M4-9");
+    expect(tintStepOf("TTS", 2)).toBe("TTS");
+    expect(tintStepOf("F", 1)).toBe("F");
+    expect(tintStepOf("O", 0)).toBe("B");
+    expect(tintStepOf("DA", 1)).toBeNull();
+    expect(tintStepOf(null, null)).toBeNull();
+  });
+});

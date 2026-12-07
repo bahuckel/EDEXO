@@ -1,0 +1,557 @@
+/**
+ * How a gas giant will look on the game's System map, predicted from its cloud ladder (owner 2026-12-07: "build
+ * something that would help us put similar-looking gas giants on the system map and route planner ... uses the same
+ * math for the cloud layers"; then "use the current understanding on how the cloud layers are generated ... to the
+ * point that if I visit a GGG the code should match it without knowing it's a GGG").
+ *
+ * The model (plan-1.4.6 §44, §52; measured on the owner's own photos, checked on ED-GGG's System map shots of GGGs):
+ *  - the ladder's seven rungs (gggLadder.ts) are seven colour stops;
+ *  - a stop takes its colour from the layer its rung sits in, read along that layer's colour ramp by the rung's place
+ *    inside the crack interval (gasGiantPalette.ts: a layer is a gradient, not one colour — class I runs cream at
+ *    17-27 K, blue at 30-75 K inside the same layer);
+ *  - a rung that lands exactly on a crack gets no layer colour and stays the game's default green (the same exact
+ *    test as ladderGreen): nothing here knows which giants are green, the green comes out of the ladder;
+ *  - a field over the planet (belts, eddies, storms) reads the stops: it sits mostly on stops 4-5. Two sources agree:
+ *    the colour fit on his photos (centre 4.0) and how much of a GGG's disc is green against which rung is on the
+ *    crack (rung 4 ≈ 93 % of the disc, rung 5 ≈ 71 %, rung 3 ≈ 35 %: centre ≈ 4.5);
+ *  - band strength follows class and density (BAND_SHAPE), texture (eddies, streaks, storms) the class (TEXTURE);
+ *  - the System map draws every giant with its bands at the same slant (≈ 11.5°, rising to the right; measured on
+ *    430 discs, independent of the axial tilt) and tints it by the system's main star (STAR_TINT_GAIN).
+ * Where each belt sits is not known (no seed found): the pattern is generated per body from a seed, the same body
+ * always looks the same; its statistics (band count, contrast, eddies, storms) follow the class.
+ *
+ * Nudged giants: an always-nudged giant builds its ladder from a hidden temperature in its class's nudge range; the
+ * look uses the middle of that range (class II: no green predicted until the nudge is solved).
+ */
+import {
+  gasGiantDensity,
+  ladderClassOf,
+  ladderRungs,
+  nudgeOf,
+  nudgeRange,
+  cracksOf,
+  type LadderClass,
+} from "./gggLadder";
+import { BAND_SHAPE, FIELD, FIELD_SHADE, FIELD_SHADE_LAYER, LAYER_RAMP, LAYER_RAMP_ANY, STAR_TINT_GAIN, SURFACE_OFFSET } from "./gasGiantPalette";
+
+export type Rgb = [number, number, number];
+type Lab = [number, number, number];
+
+export interface GasGiantLookInput {
+  /** Journal PlanetClass ("Sudarsky class III gas giant", "Gas giant with water based life", …). */
+  planetClass: string | null | undefined;
+  /** Journal SurfaceTemperature, K. */
+  surfaceTempK: number | null | undefined;
+  massEM?: number | null;
+  /** Journal Radius, metres. */
+  radiusM?: number | null;
+  /** The system's main (most luminous) star; null: no tint (the K1-K4 look). */
+  mainStar?: { starType?: string | null; subclass?: number | null } | null;
+  /** Anything that tells this body apart (its key or name): the generated pattern is seeded from it. */
+  seed?: string | number;
+}
+
+export interface GasGiantLook {
+  cls: LadderClass;
+  /** The temperature the ladder was built from (own, or the middle of the nudge range). */
+  ladderTempK: number;
+  nudge: "none" | "maybe" | "always";
+  /** For a nudged giant: the range its hidden temperature lies in. */
+  nudgeRangeK: readonly [number, number] | null;
+  rungs: number[];
+  /** Crack interval of each rung (0 = below the first crack). */
+  layers: number[];
+  /** The stop (0-6) whose rung sits exactly on a crack: no layer colour, the default green. null: none. */
+  greenStop: number | null;
+  /** The seven colour stops, sRGB 0-255, with the main star's tint. */
+  stops: Rgb[];
+  /** The same stops in CIELAB without the tint, the class's lightness swing per unit of z, and the tint gain. */
+  stopsLab: [number, number, number][];
+  shadeLab: [number, number, number];
+  tintGain: Rgb | null;
+  /** Whole disc, light bands, dark bands (sRGB, tinted). */
+  disc: Rgb;
+  light: Rgb;
+  dark: Rgb;
+  /** Band strength, 0 (plain) … 1 (strong). */
+  contrast: number;
+  /** About how many bands across the disc. */
+  bandCount: number;
+  /** The main star's tint step used ("K1-4", "B", …), null: none. */
+  tintStep: string | null;
+  /** Seed for the generated pattern. */
+  seed: number;
+}
+
+/** The tint steps of plan-1.4.6 §24. */
+export function tintStepOf(starType: string | null | undefined, subclass: number | null | undefined): string | null {
+  if (!starType) return null;
+  const t = starType.trim();
+  const sc = subclass ?? 0;
+  if (t === "K" || t.startsWith("K_")) return sc === 0 ? "K0" : sc <= 4 ? "K1-4" : sc <= 7 ? "K5-7" : "K8-9";
+  if (t === "M" || t.startsWith("M_")) return sc <= 3 ? "M0-3" : "M4-9";
+  if (t.startsWith("TTS")) return "TTS";
+  if (t.startsWith("AeBe")) return "AeBe";
+  if (t === "N") return "N";
+  if (t[0] && "ABFG".includes(t[0])) return t[0];
+  // No class II was photographed by an O star; its giants look as blue as by a B star (class V by O0, his photos).
+  if (t[0] === "O") return "B";
+  return null;
+}
+
+/**
+ * The game's default green, the colour a rung on a crack keeps (CIELAB, tint off): ED-GGG's System map shots of the
+ * four GGGs whose green rung is rung 4 (nearly all-green discs: hue 116-122°, saturation 0.76-0.86, value 0.63-0.69).
+ */
+export const DEFAULT_GREEN_LAB: readonly [number, number, number] = [60.4, -58.8, 54.8];
+
+/**
+ * How far the default green of a rung on a crack reaches along the stops (kernel width, in stops) when it sits BELOW the
+ * field's middle (a lower, lighter stop): wider than a layer's colour (FIELD.kernel). Above the middle it reaches like
+ * any stop. ED-GGG's System map shots: green rung 3 → ~35 % of the disc green, rung 6 → none (except two class IV),
+ * while the fitted field barely reaches either.
+ */
+export let GREEN_KERNEL = 1.2;
+/** Research only: try another reach (docs/perf/1.4.6). */
+export function setGreenKernel(k: number): void {
+  GREEN_KERNEL = k;
+}
+
+/**
+ * Texture per class: eddies (how far band edges are stirred, in latitude radians), streaks (fine along-band noise),
+ * storms (oval spots per hemisphere-facing disc, their size as a share of the radius, light or dark). From the class
+ * medians of his photos (giant_texture.json: spots, fine, coherence), as statistics only.
+ */
+const TEXTURE: Record<string, { eddy: number; streak: number; storms: number; stormSize: number; stormLight: boolean; shade: number }> = {
+  I: { eddy: 0.075, streak: 0.88, storms: 20, stormSize: 0.077, stormLight: true, shade: 0.69 },
+  ammonia: { eddy: 0.0525, streak: 0.6, storms: 10, stormSize: 0.077, stormLight: true, shade: 1.33 },
+  II: { eddy: 0.09, streak: 0.72, storms: 4, stormSize: 0.064, stormLight: true, shade: 0.69 },
+  III: { eddy: 0.0975, streak: 0.8, storms: 14, stormSize: 0.064, stormLight: true, shade: 2.5 },
+  IV: { eddy: 0.045, streak: 1.5, storms: 30, stormSize: 0.058, stormLight: false, shade: 1.28 },
+  V: { eddy: 0.045, streak: 1.0, storms: 6, stormSize: 0.064, stormLight: false, shade: 1.33 },
+  water: { eddy: 0.06, streak: 0.9, storms: 10, stormSize: 0.077, stormLight: true, shade: 1.6 },
+  waterGiant: { eddy: 0.075, streak: 1.2, storms: 8, stormSize: 0.064, stormLight: true, shade: 1 },
+  heliumRich: { eddy: 0.075, streak: 1.2, storms: 8, stormSize: 0.064, stormLight: true, shade: 1 },
+  helium: { eddy: 0.075, streak: 1.2, storms: 8, stormSize: 0.064, stormLight: true, shade: 1 },
+};
+
+/** Band pattern tuning: bands = scale on the class band count, decay = how fast finer band waves weaken. */
+const LOOK_TUNE = { bands: 3.0, decay: 0.5 } as const;
+
+/**
+ * Texture by the layers under the field (stops 3-5), on top of the class's TEXTURE: the photos show the look follows
+ * the cloud layer, not only the class (class III with its middle rungs in the 700-900 K layer is mottled, coherence
+ * 0.36 against 0.68 below; class IV reaching the layer above 1,400 K has strong bands). Key "class:B:LLL" (B = crack
+ * interval of the bottom rung, LLL = of stops 3, 4, 5), else "class:LLL"; shade / storms (at most 4×) / bands / eddy
+ * multiply the class's values, mottle (blotches that mix the stops round the field's middle) is added. Calibrated on his photos' texture measures per key (plan-1.4.6 §54).
+ */
+export const GAS_GIANT_LAYER_TEXTURE: Record<string, { shade?: number; storms?: number; bands?: number; eddy?: number; mottle?: number }> = {
+  "I:000": { shade: 0.5, storms: 2.21, bands: 1.03, mottle: 0.74 },
+  "I:011": { shade: 8.18, storms: 1.52, bands: 0.6, mottle: 0.3 },
+  "I:0:111": { shade: 0.92, storms: 1.45, bands: 0.93, mottle: 0.24 },
+  "I:111": { shade: 0.56, storms: 2.07, bands: 0.94, mottle: 0.17 },
+  "I:112": { shade: 1.67, storms: 4.0, bands: 0.86, mottle: 0.0 },
+  "I:1:111": { shade: 0.57, storms: 2.83, bands: 0.96, mottle: 0.13 },
+  "II:333": { shade: 2.79, storms: 0.07, bands: 1.02, mottle: 0.97 },
+  "III:444": { shade: 0.85, storms: 1.72, bands: 1.12, mottle: 0.64 },
+  "III:455": { shade: 1.79, storms: 0.73, bands: 0.95, mottle: 0.55 },
+  "III:4:444": { shade: 1.12, storms: 1.48, bands: 1.05, mottle: 0.68 },
+  "III:4:566": { shade: 2.0, storms: 4.0, bands: 1.1, mottle: 1.75 },
+  "III:555": { shade: 0.19, storms: 4.0, bands: 0.79, mottle: 1.72 },
+  "III:566": { shade: 1.27, storms: 4.0, bands: 1.1, mottle: 1.72 },
+  "III:5:566": { shade: 0.62, storms: 4.0, bands: 1.34, mottle: 1.8 },
+  "IV:5:666": { shade: 1.08, storms: 2.15, bands: 0.63, mottle: 1.14 },
+  "IV:666": { shade: 1.32, storms: 1.79, bands: 0.78, mottle: 0.96 },
+  "IV:667": { shade: 6.91, storms: 0.03, bands: 0.79, mottle: 0.01 },
+  "IV:6:666": { shade: 2.34, storms: 0.91, bands: 1.36, mottle: 0.77 },
+  "IV:777": { shade: 1.92, storms: 2.02, bands: 0.99, mottle: 0.42 },
+  "V:777": { shade: 1.18, storms: 2.36, bands: 0.99, mottle: 0.2 },
+  "ammonia:111": { shade: 0.7, storms: 4.0, bands: 1.11, mottle: 0.29 },
+  "ammonia:112": { shade: 1.33, storms: 4.0, bands: 0.87, mottle: 0.63 },
+  "ammonia:1:111": { shade: 0.78, storms: 4.0, bands: 1.12, mottle: 0.32 },
+  "water:223": { shade: 3.52, storms: 1.8, bands: 0.81, mottle: 0.0 },
+  "water:233": { shade: 2.2, storms: 3.17, bands: 1.22, mottle: 0.46 },
+  "water:333": { shade: 1.09, storms: 1.55, bands: 0.96, mottle: 0.82 },
+};
+
+/** The System map's band slant: bands rise to the right by this angle (radians), whatever the axial tilt. */
+export const MAP_BAND_SLANT = (11.5 * Math.PI) / 180;
+
+// ---- colour maths (CIELAB D65 ↔ sRGB) ----
+const XN = 0.95047;
+const ZN = 1.08883;
+function labToLinear([L, a, b]: Lab): Rgb {
+  const fy = (L + 16) / 116;
+  const fx = fy + a / 500;
+  const fz = fy - b / 200;
+  const inv = (t: number) => (t ** 3 > 0.008856 ? t ** 3 : (t - 16 / 116) / 7.787);
+  const X = XN * inv(fx);
+  const Y = inv(fy);
+  const Z = ZN * inv(fz);
+  return [
+    3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z,
+    -0.969266 * X + 1.8760108 * Y + 0.041556 * Z,
+    0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z,
+  ];
+}
+function toSrgb(c: number): number {
+  const v = Math.min(1, Math.max(0, c));
+  return Math.round((v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 255);
+}
+function labToRgb(lab: Lab, gain: Rgb | null): Rgb {
+  const l = labToLinear(lab);
+  const g = gain ?? [1, 1, 1];
+  return [toSrgb(l[0] * g[0]), toSrgb(l[1] * g[1]), toSrgb(l[2] * g[2])];
+}
+
+/**
+ * The colour where the field's value is z (a normal score: the pixel's lightness rank on the disc): the stops read at
+ * FIELD.centre − FIELD.spread · z as a kernel mix FIELD.kernel stops wide, plus the class's swing · z (CIELAB).
+ * Fitted on 64 colour samples per body (docs/perf/1.4.6/fit_q64.py).
+ */
+function fieldLab(stops: Lab[], shade: Lab, z: number, shadeScale = 1, greenStop: number | null = null): Lab {
+  const s = FIELD.centre - FIELD.spread * z;
+  const out: Lab = [0, 0, 0];
+  let sum = 0;
+  for (let k = 0; k < 7; k++) {
+    const off = k + 1 - s;
+    const d = off / (k === greenStop && off < 0 ? GREEN_KERNEL : FIELD.kernel);
+    const w = Math.exp(-0.5 * d * d);
+    sum += w;
+    const st = stops[k]!;
+    out[0] += w * st[0];
+    out[1] += w * st[1];
+    out[2] += w * st[2];
+  }
+  return [out[0] / sum + shade[0] * z * shadeScale, out[1] / sum + shade[1] * z * shadeScale, out[2] / sum + shade[2] * z * shadeScale];
+}
+
+function hashSeed(s: string | number | undefined): number {
+  const str = String(s ?? "");
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** A layer's colour at a rung: its interval's ramp (RAMP_KNOTS knots over the place inside the interval). */
+function rampLab(cls: LadderClass, cracks: readonly number[], rung: number): { iv: number; lab: Lab } {
+  let iv = 0;
+  while (iv < cracks.length && rung >= cracks[iv]!) iv++;
+  const lo = iv === 0 ? 0 : cracks[iv - 1]!;
+  const hi = iv < cracks.length ? cracks[iv]! : 2 * cracks[cracks.length - 1]!;
+  const u = Math.min(1, Math.max(0, (rung - lo) / (hi - lo)));
+  const knots = LAYER_RAMP[cls]?.[iv] ?? LAYER_RAMP_ANY[iv] ?? null;
+  if (!knots || knots.length === 0) return { iv, lab: [40, 5, 10] };
+  const n = knots.length; // RAMP_KNOTS
+  const x = u * (n - 1);
+  const i = Math.min(Math.max(0, n - 2), Math.max(0, Math.floor(x)));
+  const f = n === 1 ? 0 : x - i;
+  const a = knots[i] ?? knots[0]!;
+  const b = knots[i + 1] ?? a;
+  const lab: Lab = [a[0] * (1 - f) + b[0] * f, a[1] * (1 - f) + b[1] * f, a[2] * (1 - f) + b[2] * f];
+  lab[0] = Math.min(95, Math.max(4, lab[0]));
+  return { iv, lab };
+}
+
+/** The predicted look, or null for a body that is not a gas or water giant (or has no temperature). */
+export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | null {
+  const cls = ladderClassOf(input.planetClass);
+  const t = input.surfaceTempK;
+  if (!cls || t == null || !(t > 0)) return null;
+  const nudge = nudgeOf(cls, t);
+  const range = nudge === "none" ? null : nudgeRange(cls);
+  const ladderTempK = nudge === "always" && range ? (range[0] + range[1]) / 2 : t;
+  const density =
+    input.massEM && input.radiusM && input.massEM > 0 && input.radiusM > 0 ? gasGiantDensity(input.massEM, input.radiusM) : null;
+  const rungs = ladderRungs(cls, ladderTempK, density);
+  const cracks = cracksOf(cls);
+  const placed = rungs.map((r) => rampLab(cls, cracks, r));
+  const layers = placed.map((p) => p.iv);
+  // A rung exactly on a crack (32-bit, as ladderGreen tests it) gets no layer colour: the default green.
+  const greenIdx = nudge === "always" ? -1 : rungs.findIndex((r) => cracks.includes(r));
+  const greenStop = greenIdx >= 0 ? greenIdx : null;
+  // colour borders at the surface the ladder does not explain (class I: lighter from 140 K, cream below 28.5 K), on
+  // every layer stop
+  const lift: Lab = [0, 0, 0];
+  for (const b of SURFACE_OFFSET) {
+    if (b.cls !== cls || t < b.fromK || t >= b.toK) continue;
+    lift[0] += b.lab[0];
+    lift[1] += b.lab[1];
+    lift[2] += b.lab[2];
+  }
+  // the body's own numbers (fitted on 64 colour samples per body): density, radius, temperature
+  const fs = FIELD_SHADE[cls];
+  if (fs) {
+    const lr = density ? Math.log(density / 1300) : 0;
+    const lR = input.radiusM && input.radiusM > 0 ? Math.log(input.radiusM / 7e7) : 0;
+    const lT = Math.log(t / 150);
+    for (let c = 0; c < 3; c++) lift[c] = lift[c]! + fs.lnRho[c]! * lr + fs.lnR[c]! * lR + fs.lnT[c]! * lT;
+  }
+  const stopsLab: Lab[] = placed.map((p, k) =>
+    k === greenStop
+      ? ([...DEFAULT_GREEN_LAB] as Lab)
+      : ([Math.min(95, Math.max(4, p.lab[0] + lift[0])), p.lab[1] + lift[1], p.lab[2] + lift[2]] as Lab),
+  );
+  // the lightness swing of the cloud layer under the field (stops 3-5), else the class's
+  const shadeLab: Lab = [...(FIELD_SHADE_LAYER[`${cls}:${layers[2]}${layers[3]}${layers[4]}`] ?? fs?.shade ?? [2, 0, 0])];
+  const tintStep = tintStepOf(input.mainStar?.starType, input.mainStar?.subclass);
+  const gain = tintStep ? (STAR_TINT_GAIN[tintStep] ?? null) : null;
+  // disc = the field's middle (z 0); light / dark bands = the top / bottom 15 % of the disc's lightness (z ±1.04)
+  const disc = labToRgb(fieldLab(stopsLab, shadeLab, 0), gain);
+  const light = labToRgb(fieldLab(stopsLab, shadeLab, 1.04), gain);
+  const dark = labToRgb(fieldLab(stopsLab, shadeLab, -1.04), gain);
+  const shape = BAND_SHAPE[cls] ?? { at: 2, slope: 0, bands: 6 };
+  const contrastL = shape.at + shape.slope * Math.log(density ?? 1300);
+  return {
+    cls,
+    ladderTempK,
+    nudge,
+    nudgeRangeK: range,
+    rungs,
+    layers,
+    greenStop,
+    stops: stopsLab.map((s) => labToRgb(s, gain)),
+    stopsLab,
+    shadeLab,
+    tintGain: gain,
+    disc,
+    light,
+    dark,
+    contrast: Math.min(1, Math.max(0, contrastL / 5)),
+    bandCount: Math.max(3, Math.round(shape.bands)),
+    tintStep,
+    seed: hashSeed(input.seed),
+  };
+}
+
+/** mulberry32: a small seeded generator for the pattern. */
+function rand(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let x = a;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---- seeded 3-D value noise on the sphere (no seam at the date line) ----
+function hash3(seed: number, x: number, y: number, z: number): number {
+  let h = seed ^ Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1103515245);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function noise3(seed: number, x: number, y: number, z: number): number {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const zi = Math.floor(z);
+  const fx = x - xi;
+  const fy = y - yi;
+  const fz = z - zi;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const sz = fz * fz * (3 - 2 * fz);
+  const c = (dx: number, dy: number, dz: number) => hash3(seed, xi + dx, yi + dy, zi + dz);
+  const l = (a: number, b: number, t: number) => a + (b - a) * t;
+  return l(
+    l(l(c(0, 0, 0), c(1, 0, 0), sx), l(c(0, 1, 0), c(1, 1, 0), sx), sy),
+    l(l(c(0, 0, 1), c(1, 0, 1), sx), l(c(0, 1, 1), c(1, 1, 1), sx), sy),
+    sz,
+  );
+}
+/** fbm, centred on 0 (about −1 … 1). */
+function fbm3(seed: number, x: number, y: number, z: number, octaves: number): number {
+  let s = 0;
+  let a = 1;
+  let n = 0;
+  let f = 1;
+  for (let o = 0; o < octaves; o++) {
+    s += a * (noise3(seed + o * 7919, x * f, y * f, z * f) * 2 - 1);
+    n += a;
+    a *= 0.5;
+    f *= 2.03;
+  }
+  return s / n;
+}
+
+/**
+ * The cloud field of a look: for a point on the sphere (unit vector, z = the rotation axis), the field value v (about
+ * −1.6 … 1.6; the stops are read at centre − amp·v, so negative v = higher stops). Bands from a seeded sum of waves in
+ * latitude (about the class's band count), their edges stirred by eddies, fine streaks along the bands, oval storms.
+ */
+export interface GasGiantField {
+  at(x: number, y: number, z: number): number;
+  /** The stops' colour at field value v, made lighter or darker with it (sRGB 0-255, three numbers). */
+  colour(v: number): Rgb;
+}
+
+export function gasGiantField(look: GasGiantLook): GasGiantField {
+  const r = rand(look.seed);
+  const base = TEXTURE[look.cls] ?? TEXTURE.III!;
+  const mid = `${look.layers[2]}${look.layers[3]}${look.layers[4]}`;
+  const lay =
+    GAS_GIANT_LAYER_TEXTURE[`${look.cls}:${look.layers[0]}:${mid}`] ?? GAS_GIANT_LAYER_TEXTURE[`${look.cls}:${mid}`] ?? {};
+  const tex = {
+    ...base,
+    shade: base.shade * (lay.shade ?? 1),
+    storms: Math.round(base.storms * Math.min(4, lay.storms ?? 1)),
+    eddy: base.eddy * (lay.eddy ?? 1),
+    bands: lay.bands ?? 1,
+    mottle: lay.mottle ?? 0,
+  };
+  const waves = [0, 1, 2, 3, 4].map((i) => ({
+    f: look.bandCount * (1 + 0.62 * i) * (0.85 + 0.3 * r()),
+    p: r() * Math.PI * 2,
+    a: 1 / (1 + LOOK_TUNE.decay * i),
+  }));
+  const norm = waves.reduce((t, w) => t + w.a, 0) * 0.55;
+  const nSeed = (look.seed ^ 0x9e3779b9) >>> 0;
+  const storms = Array.from({ length: tex.storms }, () => {
+    const lat = (r() * 2 - 1) * 1.05;
+    const lon = r() * Math.PI * 2;
+    const size = tex.stormSize * (0.4 + 1.2 * r() * r());
+    return {
+      x: Math.cos(lat) * Math.cos(lon),
+      y: Math.cos(lat) * Math.sin(lon),
+      z: Math.sin(lat),
+      size,
+      light: tex.stormLight ? r() < 0.8 : r() < 0.25,
+    };
+  });
+  const T = LOOK_TUNE;
+  const raw = (x: number, y: number, z: number): number => {
+    const lat = Math.asin(Math.max(-1, Math.min(1, z)));
+    // eddies: the latitude the bands are read at is pushed about by a smooth field
+    // sheared, not marbled: the stirring changes slowly along a band and quickly across it
+    const e = fbm3(nSeed, x * 1.6, y * 1.6, z * 7, 3) + 0.6 * fbm3(nSeed + 11, x * 5, y * 5, z * 16, 2);
+    const latW = lat + tex.eddy * e * 2;
+    let v = 0;
+    for (const w of waves) v += w.a * Math.sin(w.f * T.bands * tex.bands * latW + w.p);
+    v /= norm;
+    // mottle: near-round blotches, so the layers round the field's middle show as patches, not bands (the bands fade
+    // as the blotches take over)
+    if (tex.mottle > 0) v = v / (1 + tex.mottle) + tex.mottle * 1.6 * fbm3(nSeed + 41, x * 6, y * 6, z * 7, 4);
+    // streaks: thin in latitude, long in longitude
+    v += tex.streak * fbm3(nSeed + 29, x * 2, y * 2, z * 55, 3);
+    for (const s of storms) {
+      const dx = x - s.x;
+      const dy = y - s.y;
+      const dz = (z - s.z) * 2; // ovals: twice as tall in latitude units as wide
+      const d2 = (dx * dx + dy * dy + dz * dz) / (s.size * s.size);
+      if (d2 < 1.6) {
+        // an oval: a solid core and a thin rim of the opposite shade
+        const core = Math.exp(-d2 * d2 * 1.4);
+        const rim = Math.exp(-((Math.sqrt(d2) - 1) ** 2) * 18) * 0.5;
+        const sign = s.light ? -1 : 1;
+        v = v * (1 - core) + sign * 1.7 * core - sign * rim;
+      }
+    }
+    return Math.max(-1.8, Math.min(1.8, v));
+  };
+  // the field as a normal score: its spread measured once on 256 seeded points of the sphere
+  const rs = rand(look.seed ^ 0x51ed270b);
+  let s1 = 0;
+  let s2 = 0;
+  for (let i = 0; i < 256; i++) {
+    const zz = rs() * 2 - 1;
+    const ph = rs() * Math.PI * 2;
+    const cl = Math.sqrt(1 - zz * zz);
+    const v = raw(cl * Math.cos(ph), cl * Math.sin(ph), zz);
+    s1 += v;
+    s2 += v * v;
+  }
+  const mean = s1 / 256;
+  const sd = Math.sqrt(Math.max(1e-6, s2 / 256 - mean * mean));
+  const at = (x: number, y: number, z: number): number => (raw(x, y, z) - mean) / sd;
+  // positive field = lighter (the light bands read the lower stops)
+  const colour = (v: number): Rgb => labToRgb(fieldLab(look.stopsLab, look.shadeLab, v, 1, look.greenStop), look.tintGain);
+  return { at, colour };
+}
+
+/**
+ * The disc as the System map shows it: `size` × `size` RGBA pixels (transparent outside the disc), bands slanted as
+ * the map draws them, a soft limb. Same body, same picture.
+ */
+export function renderGasGiantDisc(look: GasGiantLook, size: number): Uint8ClampedArray {
+  const field = gasGiantField(look);
+  const px = new Uint8ClampedArray(size * size * 4);
+  const c = Math.cos(MAP_BAND_SLANT);
+  const s = Math.sin(MAP_BAND_SLANT);
+  const R = size / 2;
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      const sx = (i + 0.5 - R) / R;
+      const sy = (R - (j + 0.5)) / R; // up
+      const rr = sx * sx + sy * sy;
+      const o = (j * size + i) * 4;
+      if (rr > 1) continue;
+      // screen → planet: undo the slant (bands rise to the right), the axis is screen-up after that
+      const ux = sx * c + sy * s;
+      const uy = -sx * s + sy * c;
+      const depth = Math.sqrt(Math.max(0, 1 - rr));
+      // planet coordinates: z = axis (up), x towards the viewer, y to the right
+      const v = field.at(depth, ux, uy);
+      const col = field.colour(v);
+      const limb = 1 - 0.38 * Math.pow(1 - depth, 1.6);
+      const edge = Math.min(1, (1 - Math.sqrt(rr)) * R * 1.5); // anti-aliased rim
+      px[o] = col[0] * limb;
+      px[o + 1] = col[1] * limb;
+      px[o + 2] = col[2] * limb;
+      px[o + 3] = Math.round(255 * edge);
+    }
+  }
+  return px;
+}
+
+/** The whole planet as an equirectangular map (`w` × `h` RGBA, longitude across, north up), for a 3-D sphere. */
+export function renderGasGiantMap(look: GasGiantLook, w: number, h: number): Uint8ClampedArray {
+  const field = gasGiantField(look);
+  const px = new Uint8ClampedArray(w * h * 4);
+  for (let j = 0; j < h; j++) {
+    const lat = Math.PI / 2 - ((j + 0.5) / h) * Math.PI;
+    const z = Math.sin(lat);
+    const cl = Math.cos(lat);
+    for (let i = 0; i < w; i++) {
+      const lon = ((i + 0.5) / w) * Math.PI * 2;
+      const col = field.colour(field.at(cl * Math.cos(lon), cl * Math.sin(lon), z));
+      const o = (j * w + i) * 4;
+      px[o] = col[0];
+      px[o + 1] = col[1];
+      px[o + 2] = col[2];
+      px[o + 3] = 255;
+    }
+  }
+  return px;
+}
+
+export interface GasGiantStripe {
+  /** 0 = top (north) … 1 = bottom. */
+  y0: number;
+  y1: number;
+  rgb: Rgb;
+}
+
+/**
+ * Horizontal stripes for drawing the disc where no pixels can be drawn (`count` of them, top to bottom): the field
+ * read down the disc's central meridian. Same colours as the pixel picture, without eddies' sideways detail.
+ */
+export function gasGiantStripes(look: GasGiantLook, count = 64): GasGiantStripe[] {
+  const field = gasGiantField(look);
+  const out: GasGiantStripe[] = [];
+  for (let k = 0; k < count; k++) {
+    const y = (k + 0.5) / count;
+    const z = 1 - 2 * y;
+    const v = field.at(Math.sqrt(Math.max(0, 1 - z * z)), 0, z);
+    out.push({ y0: k / count, y1: (k + 1) / count, rgb: field.colour(v) });
+  }
+  return out;
+}
+
+export function rgbCss([r, g, b]: Rgb): string {
+  return `rgb(${r},${g},${b})`;
+}

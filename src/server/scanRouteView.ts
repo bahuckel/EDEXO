@@ -99,6 +99,25 @@ export function shipBodyIn(store: GameStateStore, addr: number): number | null {
   return Number.isInteger(id) ? id : null;
 }
 
+/**
+ * The system's most luminous star (lowest absolute magnitude; the heaviest when no star has one): the System map
+ * tints gas giants by it, and so does the route's predicted look (shared/gasGiantLook.ts).
+ */
+function mainStarOfRecords(records: ScanRouteInput["records"]): { starType: string; subclass: number | null } | null {
+  let best: (typeof records)[number] | null = null;
+  for (const r of records) {
+    if (r.isSynthetic || !r.starType || !explorationRecordIsStellar(r)) continue;
+    if (!best) {
+      best = r;
+      continue;
+    }
+    const a = r.absoluteMagnitude;
+    const b = best.absoluteMagnitude;
+    if (a != null && b != null ? a < b : (r.stellarMass ?? 0) > (best.stellarMass ?? 0)) best = r;
+  }
+  return best?.starType ? { starType: best.starType, subclass: best.subclass ?? null } : null;
+}
+
 /** The view from records: positions, values, targets and the route. Pure, for tests. */
 export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
   const { records, bio, minDssCr, atMs } = input;
@@ -168,6 +187,8 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
       moon: Array.isArray(r.parents) && r.parents.some((p) => !!p && typeof p === "object" && "Planet" in (p as object)),
       orbitLs: r.semiMajorAxis ? r.semiMajorAxis / METRES_PER_LS : null,
       radiusKm: r.radius ? r.radius / 1000 : null,
+      tempK: star ? null : (r.surfaceTemperature ?? null),
+      massEM: star ? null : (r.massEM ?? null),
       fssCr,
       dssCr,
       mapped,
@@ -208,6 +229,7 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
     },
     startId,
     startShip,
+    mainStar: mainStarOfRecords(records),
     bodies,
     route: { order: route.order.map((s) => s.item), totalLs: route.totalLs },
     bodyCount: { known: bodies.length, total, missing: total != null ? Math.max(0, total - bodies.length) : 0 },

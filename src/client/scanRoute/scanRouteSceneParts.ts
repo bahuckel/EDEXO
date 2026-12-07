@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { type ScanRouteBodyDTO, type ScanRouteDTO } from "@shared/dto/routeSystem.js";
+import { predictGasGiantLook, renderGasGiantMap } from "@shared/gasGiantLook";
 
 export type ScanScale = "true" | "compact";
 /** Which bodies are named (owner, 2026-11-05): every one (as the zoom allows), the route's stops, or the next stop. */
@@ -31,6 +32,37 @@ export function planetColour(cls: string | null): number {
   if (c.includes("metal rich")) return 0x9a8f86;
   if (c.includes("high metal")) return 0xb08a68;
   return 0xa8927a;
+}
+
+/**
+ * A gas giant's predicted look as a texture for its sphere (owner 2026-12-07: similar-looking gas giants on the route
+ * planner): the generated planet of shared/gasGiantLook.ts (bands, eddies, storms, the default green of a rung on a
+ * crack), tinted by the system's main star, as an equirectangular map round the sphere. Null for every other body (it keeps its flat colour).
+ */
+export function gasGiantTexture(b: ScanRouteBodyDTO, mainStar: ScanRouteDTO["mainStar"]): THREE.Texture | null {
+  if (b.kind !== "planet") return null;
+  const look = predictGasGiantLook({
+    planetClass: b.cls,
+    surfaceTempK: b.tempK ?? null,
+    massEM: b.massEM ?? null,
+    radiusM: b.radiusKm != null ? b.radiusKm * 1000 : null,
+    mainStar: mainStar ?? null,
+    seed: b.name,
+  });
+  if (!look || typeof document === "undefined") return null;
+  const w = 128;
+  const h = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const img = ctx.createImageData(w, h);
+  img.data.set(renderGasGiantMap(look, w, h));
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 /** Drawn size in the compact view (its units), and in pixels in the true one; a moon smaller than a planet. */
