@@ -94,7 +94,8 @@ export function onScan(c: NoticesCore, line: Line, ctx: NoticesContext): boolean
   // The owner's photo list (his exe only: ctx.photoTarget is absent elsewhere): a gas giant worth a System map photo.
   if (ctx.photoTarget && /giant/i.test(planetClass)) {
     const he = gasSharePercent({ atmosphereComposition: line.AtmosphereComposition } as unknown as PlanetScan, "Helium");
-    const p = ctx.photoTarget({ planetClass, surfaceTemperature: num(line.SurfaceTemperature), heliumPct: he });
+    const ringed = Array.isArray(line.Rings) && line.Rings.length > 0;
+    const p = ctx.photoTarget({ planetClass, surfaceTemperature: num(line.SurfaceTemperature), heliumPct: he, ringed });
     if (p) {
       const ls = num(line.DistanceFromArrivalLS);
       added =

@@ -11,7 +11,7 @@ import type { GameStateStore } from "./gameState.js";
 import { boxelIndexOf, parseBoxel } from "../shared/boxel.js";
 import { gasSharePercent } from "../shared/atmosphereGasShare.js";
 import type { PlanetScan } from "../shared/types.js";
-import { LOW_HELIUM_PCT, photoWindowOf, type PhotoTargetRow, type PhotoTargetsReport } from "../shared/ownerPhotoTargets.js";
+import { LOW_HELIUM_PCT, photoWindowOf, repeatShotOf, type PhotoTargetRow, type PhotoTargetsReport } from "../shared/ownerPhotoTargets.js";
 import { systemHeliumOf } from "./boxelHelium.js";
 
 const perFile = new Map<string, { size: number; mtimeMs: number; systems: string[] }>();
@@ -105,7 +105,7 @@ export function photoTargets(store: GameStateStore, shots: ReadonlyMap<string, n
       gasGiants++;
       if (/^sudarsky class ii gas giant$/i.test(r.planetClass!.trim())) classII++;
       const t = r.surfaceTemperature != null ? Math.round(r.surfaceTemperature) : null;
-      const w = photoWindowOf(r.planetClass, r.surfaceTemperature, nudgeTest);
+      const w = repeatShotOf(r.bodyName) ?? photoWindowOf(r.planetClass, r.surfaceTemperature, nudgeTest);
       if (!w) continue;
       const hp = gasSharePercent(r as unknown as PlanetScan, "Helium");
       rows.push({

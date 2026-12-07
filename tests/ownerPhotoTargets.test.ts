@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { photoNoticeOf, photoWindowOf } from "../src/shared/ownerPhotoTargets.js";
+import { photoNoticeOf, photoWindowOf, repeatShotOf, repeatShotsIn } from "../src/shared/ownerPhotoTargets.js";
 import { journalScreenshots, photoTargets, screenshotSystems } from "../src/server/ownerPhotoTargets.js";
 
 describe("the open windows", () => {
@@ -49,6 +49,40 @@ describe("the open windows", () => {
     expect(photoWindowOf("Sudarsky class I gas giant", 78, true)?.priority).toBe(2);
     expect(photoNoticeOf({ planetClass: "Sudarsky class II gas giant", surfaceTemperature: 199.6 }, true)?.title).toBe("Nudge test photo: Class II 200 K");
     expect(photoNoticeOf({ planetClass: "Sudarsky class II gas giant", surfaceTemperature: 199.6 })).toBeNull();
+  });
+
+  it("opens ±6 K round each class III rung crossing of 700 K and ±12 K round class IV's (ladder tests 2026-12-07)", () => {
+    const III = "Sudarsky class III gas giant";
+    const IV = "Sudarsky class IV gas giant";
+    for (const c of [520, 550, 580, 610, 640, 670, 700]) {
+      expect(photoWindowOf(III, c - 6)?.priority).toBe(1);
+      expect(photoWindowOf(III, c)?.why).toMatch(new RegExp(`at ${c} K`));
+      expect(photoWindowOf(III, c + 6.4)?.priority).toBe(1);
+      expect(photoWindowOf(III, c + 7)).toBeNull();
+    }
+    expect(photoWindowOf(III, 580)?.why).toMatch(/rung 5 crosses/);
+    expect(photoWindowOf(III, 610)?.why).toMatch(/rung 4 crosses/);
+    expect(photoWindowOf(III, 535)).toBeNull();
+    expect(photoWindowOf(IV, 838)?.why).toMatch(/rung 2 crosses the 900 K border/);
+    expect(photoWindowOf(IV, 870)).toBeNull();
+    expect(photoWindowOf(IV, 1140)?.priority).toBe(1);
+    expect(photoWindowOf(IV, 1225)).toBeNull();
+    expect(photoWindowOf(IV, 1262)?.why).toMatch(/rung 4 crosses the 1,400 K border at 1250 K/);
+    expect(photoWindowOf(IV, 1350)?.why).toMatch(/rung 2/);
+    expect(photoWindowOf(IV, 1390)?.why).toMatch(/1,365 K and up/);
+    expect(photoWindowOf("Sudarsky class I gas giant", 33)?.why).toMatch(/under 36 K/);
+    expect(photoWindowOf("Sudarsky class I gas giant", 36)).toBeNull();
+  });
+
+  it("marks a ringed body and lists the repeat shots", () => {
+    const n = photoNoticeOf({ planetClass: "Sudarsky class III gas giant", surfaceTemperature: 612, ringed: true });
+    expect(n?.title).toBe("Photo ★: Class III 612 K");
+    expect(n?.why).toMatch(/ringed \(a ringless one counts more\)$/);
+    expect(photoNoticeOf({ planetClass: "Sudarsky class III gas giant", surfaceTemperature: 612 })?.why).not.toMatch(/ringed/);
+    expect(repeatShotOf("dryi aoc no-q e5-123 2")?.why).toMatch(/shot 0148/);
+    expect(repeatShotOf("Dryi Aoc NO-Q e5-123 1")).toBeNull();
+    expect(repeatShotsIn("Sifi VP-O d6-10").map((r) => r.body)).toEqual(["Sifi VP-O d6-10 AB 5"]);
+    expect(repeatShotsIn("Dryi Aoc NO-Q e5-1")).toEqual([]);
   });
 });
 

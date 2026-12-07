@@ -90,11 +90,30 @@ describe("notices", () => {
     expect(n.observe(gg(5, 910), c)).toBe(true);
     expect(n.list().find((x) => x.id.startsWith("photo:"))).toMatchObject({
       kind: "notable",
-      title: "Photo: Class IV 910 K",
-      text: expect.stringContaining("violet → dark red edge; 850 / 900 K are green gates) · He 27.6 % · 1,156 ls"),
+      title: "Photo ★: Class IV 910 K",
+      text: expect.stringContaining("then the violet → dark red edge (exactly 900 K = GGG) · He 27.6 % · 1,156 ls"),
     });
     // Inside a known band: nothing.
     expect(n.observe(gg(6, 1000), c)).toBe(false);
+  });
+
+  it("the owner's repeat shots: arriving in the system names the body once (his exe)", async () => {
+    const { repeatShotsIn } = await import("../src/shared/ownerPhotoTargets.js");
+    const n = createNoticesService({ filePath: null });
+    n.setPrefs({ records: false });
+    const jump = (sys: string, ts: string) => ({ timestamp: ts, event: "FSDJump", StarSystem: sys, SystemAddress: 42 });
+    // Not offered (every build but his): nothing.
+    n.observe(jump("Sifi VP-O d6-10", "2026-12-07T10:00:00Z"), ctx());
+    expect(n.list().some((x) => x.id.startsWith("photo-repeat:"))).toBe(false);
+    const c = { ...ctx(), photoRepeats: repeatShotsIn };
+    expect(n.observe(jump("Sifi VP-O d6-10", "2026-12-07T10:05:00Z"), c)).toBe(true);
+    expect(n.list().find((x) => x.id.startsWith("photo-repeat:"))).toMatchObject({
+      kind: "notable",
+      title: "Photo ★: repeat shot of Sifi VP-O d6-10 AB 5",
+      text: expect.stringContaining("same framing as shot 0689"),
+    });
+    n.observe(jump("Sifi VP-O d6-10", "2026-12-07T11:00:00Z"), c);
+    expect(n.list().filter((x) => x.id.startsWith("photo-repeat:"))).toHaveLength(1);
   });
 
   it("announces a rare star class, each one switched on (owner 2026-12-05: \"add them to notable bodies\")", () => {

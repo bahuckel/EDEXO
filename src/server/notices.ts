@@ -297,6 +297,25 @@ export function createNoticesService(opts: {
         case "CarrierJump":
           c.nspDrop = null;
           changed = onJump(c, line, ctx);
+          // The owner's repeat shots (his exe only): the bodies are scanned already, so arrival is the cue.
+          if (ctx.photoRepeats) {
+            const sys = str(line.StarSystem);
+            const at = str(line.timestamp) || new Date(c.now()).toISOString();
+            for (const r of ctx.photoRepeats(sys)) {
+              changed =
+                add(c, {
+                  id: `photo-repeat:${r.body.toLowerCase()}`,
+                  at,
+                  kind: "notable",
+                  title: `Photo ★: repeat shot of ${r.body}`,
+                  text: `${r.body} — ${r.why}`,
+                  system: sys,
+                  systemAddress: typeof line.SystemAddress === "number" ? line.SystemAddress : null,
+                  body: null,
+                  bodyKey: null,
+                }) || changed;
+            }
+          }
           break;
       }
       if (changed) save(c);
