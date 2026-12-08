@@ -339,6 +339,16 @@ describe("restore", () => {
     expect(readFileSync(path.join(target, "Status.json"), "utf8")).toBe("mine");
   });
 
+  it("a dry run counts the missing journals and writes nothing (plan-1.4.6 §59)", async () => {
+    const w = world();
+    writeFileSync(path.join(w.journals, "Journal.2026-09-02T100000.01.log"), "second\n");
+    const b = await runBackup(w.src, w.settings, minute(0));
+    const target = path.join(w.root, "dry");
+    const r = await restoreJournals(w.out, b.file, target, { dryRun: true });
+    expect(r.written).toBe(3); // both journals and the Status.json of the journal folder
+    expect(existsSync(target)).toBe(false);
+  });
+
   it("an old-style incremental backup restores through the one it builds on, and says when that is missing", async () => {
     const w = world();
     mkdirSync(w.out, { recursive: true });

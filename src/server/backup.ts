@@ -603,13 +603,14 @@ export interface JournalRestoreResult {
  * Write the journals of a backup (walking its chain back to the full one) into `target`. A file that
  * already exists there is left alone — a journal never changes once closed, so the one there is at
  * least as complete. The game's own folder is refused unless `allowGameFolder` says the commander
- * confirmed it twice.
+ * confirmed it twice. `dryRun` counts what would be written and writes nothing (the launcher's "Restore
+ * logs from backup" asks with the count first, plan-1.4.6 §59).
  */
 export async function restoreJournals(
   folder: string,
   file: string,
   target: string,
-  opts: { gameJournalDir?: string | null; allowGameFolder?: boolean } = {},
+  opts: { gameJournalDir?: string | null; allowGameFolder?: boolean; dryRun?: boolean } = {},
 ): Promise<JournalRestoreResult> {
   if (opts.gameJournalDir && sameDir(target, opts.gameJournalDir) && !opts.allowGameFolder) {
     throw new Error("That is the game's journal folder; restoring there needs a second confirmation.");
@@ -632,7 +633,7 @@ export async function restoreJournals(
       if (rel && !rel.includes("/")) newest.set(rel, { zip: b.path, entry: e });
     }
   }
-  await mkdir(target, { recursive: true });
+  if (!opts.dryRun) await mkdir(target, { recursive: true });
   let written = 0;
   let skippedExisting = 0;
   for (const [name, { zip, entry }] of newest) {
@@ -642,7 +643,7 @@ export async function restoreJournals(
       skippedExisting++;
       continue;
     }
-    await writeFile(to, await readZipEntry(zip, entry), { flag: "wx" });
+    if (!opts.dryRun) await writeFile(to, await readZipEntry(zip, entry), { flag: "wx" });
     written++;
   }
   return { written, skippedExisting, target };

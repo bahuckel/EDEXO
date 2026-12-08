@@ -24,6 +24,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import {
+  backupComplete,
   defaultBackupFolder,
   listBackups,
   normaliseBackupSettings,
@@ -107,6 +108,11 @@ export interface BackupService {
   checkFolder(folder?: string): Promise<FolderRisk & { folder: string }>;
   restoreAppData(file: string): Promise<{ staged: number }>;
   restoreJournals(file: string, target: string, allowGameFolder: boolean): Promise<JournalRestoreResult>;
+  /**
+   * "Restore logs from backup" (plan-1.4.6 §59): the newest complete backup's journals into the journal folder the
+   * app reads, missing files only (never replaces). `dryRun` only counts.
+   */
+  restoreMissingLogs(dryRun: boolean): Promise<JournalRestoreResult & { backup: string; created: string }>;
   /** Every live journal line (not the replay). */
   onJournalLine(event: string | undefined): void;
   /** For tests: run the periodic check now. */
@@ -314,6 +320,16 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
     },
     restoreJournals: (file, target, allowGameFolder) =>
       restoreJournals(folder(), file, target, { gameJournalDir: o.getJournalDir(), allowGameFolder }),
+    async restoreMissingLogs(dryRun) {
+      const target = o.getJournalDir();
+      if (!target) throw new Error("The app has no journal folder yet: set it in Options first.");
+      const complete = (await listBackups(folder())).filter(backupComplete);
+      const newest = complete[complete.length - 1];
+      if (!newest) throw new Error(`No complete backup in ${folder()} yet.`);
+      // The journal folder the app reads is usually the game's own: missing files only, so it is allowed here.
+      const r = await restoreJournals(folder(), newest.file, target, { gameJournalDir: target, allowGameFolder: true, dryRun });
+      return { ...r, backup: newest.file, created: newest.manifest.created };
+    },
     onJournalLine(event) {
       lastJournalLineAt = now();
       if (event === "Shutdown" && settings.onLeaveGame && settings.folder) scheduleAfterShutdown();

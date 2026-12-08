@@ -30,6 +30,7 @@ const PC_ONLY = [
   "/api/backup/settings",
   "/api/backup/open-folder",
   "/api/backup/restore",
+  "/api/backup/restore-missing",
   "/api/visited-cache/import",
   "/api/visited-cache/remove",
   "/api/exomastery/open-shared-folder",

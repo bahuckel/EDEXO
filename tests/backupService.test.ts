@@ -2,7 +2,7 @@
  * When backups run (src/server/backupService.ts): a minute after Shutdown, every N hours, after a
  * crash once the journal is quiet and the game is gone, and never two at once.
  */
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -49,6 +49,31 @@ function setup(opts: { gameRunning?: boolean | null; everyHours?: number } = {})
 async function settle(svc: BackupService) {
   for (let i = 0; i < 200 && (await svc.status()).running; i++) await new Promise((r) => setTimeout(r, 10));
 }
+
+describe("restore logs from backup (plan-1.4.6 §59)", () => {
+  it("counts first, then writes only the journals missing from the folder the app reads, never replacing one", async () => {
+    const { svc, journals } = setup();
+    writeFileSync(path.join(journals, "Journal.2026-09-30T100000.01.log"), "kept\n");
+    await svc.runNow("test");
+    await settle(svc);
+    rmSync(path.join(journals, "Journal.2026-09-29T100000.01.log")); // lost since
+    writeFileSync(path.join(journals, "Journal.2026-09-30T100000.01.log"), "newer\n"); // changed since: stays
+    const dry = await svc.restoreMissingLogs(true);
+    expect(dry).toMatchObject({ written: 1, target: journals });
+    expect(dry.backup).toMatch(/^EDExoCompare-backup-FALrenica-/);
+    expect(existsSync(path.join(journals, "Journal.2026-09-29T100000.01.log"))).toBe(false);
+    const r = await svc.restoreMissingLogs(false);
+    expect(r.written).toBe(1);
+    expect(readFileSync(path.join(journals, "Journal.2026-09-29T100000.01.log"), "utf8")).toBe("{}\n");
+    expect(readFileSync(path.join(journals, "Journal.2026-09-30T100000.01.log"), "utf8")).toBe("newer\n");
+    expect((await svc.restoreMissingLogs(true)).written).toBe(0);
+  });
+
+  it("says so when there is no backup yet", async () => {
+    const { svc } = setup();
+    await expect(svc.restoreMissingLogs(true)).rejects.toThrow(/No complete backup/);
+  });
+});
 
 describe("backup service", () => {
   it("backs up a minute after the game's Shutdown line, and says it is waiting", async () => {

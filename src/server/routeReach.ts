@@ -296,6 +296,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/backup/folder-check": "pc",
   "GET /api/backup/list": "pc",
   "POST /api/backup/restore": "pc",
+  "POST /api/backup/restore-missing": "pc",
   // routes/bookmarksRoutes.ts
   "GET /api/bookmarks": "lan",
   "POST /api/bookmarks": "lan",

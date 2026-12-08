@@ -212,8 +212,12 @@ describe("backup routes", () => {
         })),
       restoreAppData: async () => ({ staged: true }),
       restoreJournals: async () => ({ written: 2 }),
+      restoreMissingLogs: async (dryRun: boolean) => ({ written: 3, dryRun }),
     };
     const s = await start({ backup: backup as never });
+    // "Restore logs from backup": anything but an explicit false only counts (plan-1.4.6 §59).
+    expect((await s.call("POST", "/api/backup/restore-missing", {})).json).toEqual({ ok: true, written: 3, dryRun: true });
+    expect((await s.call("POST", "/api/backup/restore-missing", { dryRun: false })).json).toEqual({ ok: true, written: 3, dryRun: false });
     expect((await s.call("POST", "/api/backup/restore", {})).json?.error).toBe("Which backup?");
     expect((await s.call("POST", "/api/backup/restore", { file: "a", what: "journals" })).json?.error).toBe(
       "Choose a folder for the journals.",

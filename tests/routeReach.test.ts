@@ -59,6 +59,7 @@ describe("the phone rule, read off the table", () => {
   it("keeps restores, installs, browsers, folders, LAN access, game files and the screen reader on this PC", () => {
     for (const k of [
       "POST /api/backup/restore",
+      "POST /api/backup/restore-missing",
       "POST /api/app/update/download",
       "POST /api/app/open-update",
       "POST /api/ui/open-external",

@@ -213,27 +213,23 @@ function backupCheckFolder(folder, forTile) {
       var there = r.dataVolume ? " (" + r.dataVolume + ")" : "";
       var usb = r.usb ? " It is on a USB drive." : "";
       box.hidden = false;
+      box.title = "";
       if (r.level === "same-volume") {
         box.className = "backup-risk backup-risk--red";
         box.innerHTML = "";
         var b = document.createElement("strong");
         b.textContent = "Same partition as " + what + there + ". ";
         box.appendChild(b);
-        box.appendChild(document.createTextNode(
-          "Backups here still bring back deleted or damaged files, but if the drive fails, is wiped or Windows is " +
-          "reinstalled, they are lost together with the originals. Another drive, a USB drive or a synced folder is safer. " +
-          "If this is the only drive you have, backing up here is still better than no backup."
-        ));
+        box.appendChild(document.createTextNode("A failed drive or a reinstall loses both. Another drive or a USB drive is safer."));
+        box.title = "Backups here still bring back deleted or damaged files. If this is the only drive you have, backing up here is still better than no backup.";
       } else if (r.level === "same-disk") {
         box.className = "backup-risk backup-risk--yellow";
         box.innerHTML = "";
         var y = document.createElement("strong");
         y.textContent = "Same physical drive. ";
         box.appendChild(y);
-        box.appendChild(document.createTextNode(
-          "This folder" + here + " is on another partition of the drive that holds " + what + there + ". It survives a wiped " +
-          "partition, but if the drive itself fails, the data and its backups are lost for good. Another drive or a USB drive is safer."
-        ));
+        box.appendChild(document.createTextNode("If the drive fails, both are lost. Another drive or a USB drive is safer."));
+        box.title = "This folder" + here + " is on another partition of the drive that holds " + what + there + ". It survives a wiped partition, not a failed drive.";
       } else if (r.level === "separate") {
         box.className = "backup-risk backup-risk--ok";
         box.textContent = r.network
@@ -319,6 +315,38 @@ function backupRestoreJournals(file) {
   });
 }
 
+/**
+ * "Restore logs from backup" (owner 2026-12-08, plan-1.4.6 §59): count the journals missing from the folder the app
+ * reads, ask once with that number, then copy them back from the newest backup. Nothing already there is replaced.
+ */
+function backupRestoreMissing() {
+  backupShowErr("");
+  backupNote("Checking the newest backup…");
+  backupJson("/api/backup/restore-missing", { dryRun: true })
+    .then(function (d) {
+      if (!d.written) {
+        backupNote("Nothing to restore: every journal in the newest backup (" + backupWhen(d.created) + ") is already in " + d.target + ".");
+        return null;
+      }
+      if (!window.confirm(
+        d.written + (d.written === 1 ? " file is" : " files are") + " missing from your logs folder (" + d.target + ").\n\n" +
+        "Copy " + (d.written === 1 ? "it" : "them") + " back from the backup of " + backupWhen(d.created) + "? Nothing already there is replaced."
+      )) {
+        backupNote("");
+        return null;
+      }
+      return backupJson("/api/backup/restore-missing", { dryRun: false });
+    })
+    .then(function (r) {
+      if (!r) return;
+      backupNote(r.written + (r.written === 1 ? " file" : " files") + " copied back to " + r.target + (r.skippedExisting ? "; " + r.skippedExisting + " already there were left alone." : "."));
+    })
+    .catch(function (e) {
+      backupNote("");
+      backupShowErr("Could not restore the logs: " + (e && e.message ? e.message : e));
+    });
+}
+
 /** What ran when the page loaded, in the order it ran (main.js calls each module's in the file's old order). */
 export function start() {
 
@@ -364,6 +392,7 @@ export function start() {
         .then(backupLoadList)
         .catch(function (e) { backupShowErr("Backup failed: " + (e && e.message ? e.message : e)); backupRefresh(false); });
     });
+    /** @type {HTMLElement} */ (document.getElementById("backupRestoreMissing")).addEventListener("click", backupRestoreMissing);
     /** @type {HTMLElement} */ (document.getElementById("backupOpenFolder")).addEventListener("click", function () {
       backupJson("/api/backup/open-folder", {}).catch(function (e) { backupShowErr(String(e && e.message ? e.message : e)); });
     });

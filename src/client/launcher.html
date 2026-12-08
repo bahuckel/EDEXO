@@ -765,15 +765,16 @@
     <div class="modal-bg" id="backupModal">
       <div class="modal">
         <div class="modal-in">
-          <h3>Backups</h3>
-          <p class="hint" style="margin-top: 0">
-            Your journals, this app's data (settings, on-foot scans, surface marks, statistics, the miss
-            log) and your exomastery and codex downloads, in one zip each time.
-          </p>
+          <!-- Owner 2026-12-08 (plan-1.4.6 §59): "too text heavy and is intimidating" - the controls only; the
+               explanations live in the tooltips. -->
+          <h3 title="Your journals, this app's data (settings, on-foot scans, surface marks, statistics, the miss log) and your exomastery and codex downloads, in one zip each time.">Backups</h3>
           <div class="backup-state" id="backupState">…</div>
           <div class="row">
             <button type="button" class="btn secondary" id="backupOpenFolder"><span class="btn-lines"><strong>Open folder</strong></span></button>
             <button type="button" class="btn" id="backupNow"><span class="btn-lines"><strong>Back up now</strong></span></button>
+          </div>
+          <div class="row">
+            <button type="button" class="btn secondary" id="backupRestoreMissing" title="Copies every journal missing from your logs folder back from the newest backup. Files already there are never replaced. Shows the count before it writes anything."><span class="btn-lines"><strong>Restore logs from backup</strong></span></button>
           </div>
           <div class="backup-state" id="backupMsg" hidden></div>
           <div class="import-newer" id="backupRestartRow" hidden>
@@ -787,10 +788,7 @@
               <label><input type="checkbox" id="backupOnLeave" /> When I leave the game</label>
             </div>
             <div class="import-newer" id="backupNeedsFolder" hidden>
-              <span>
-                <strong>Confirm a folder first.</strong> Nothing is backed up on its own until you do. Any
-                folder works — the one below, another drive, or a USB drive.
-              </span>
+              <span title="Nothing is backed up on its own until a folder is confirmed. Any folder works: the one below, another drive, or a USB drive."><strong>Confirm a folder first.</strong></span>
               <button type="button" class="btn-mini" id="backupUseFolder">Use this folder</button>
             </div>
             <div class="hud-set-row">
@@ -807,53 +805,30 @@
           <div class="modal-section">
             <h4>Where</h4>
             <div class="backup-folder hud-set-row">
-              <input type="text" id="backupFolder" autocomplete="off" aria-label="Backup folder" />
+              <input type="text" id="backupFolder" autocomplete="off" aria-label="Backup folder" title="Another drive, a USB drive, or a folder OneDrive or Dropbox keeps survives a failed disk or a reinstall. USB drives work: if it is not plugged in when a backup is due, the next backup after you plug it in catches up." />
               <button type="button" class="btn-mini" id="backupBrowse">Browse…</button>
             </div>
             <div class="backup-risk" id="backupRisk" role="status" hidden></div>
-            <p class="hint">
-              A folder on another drive, or one OneDrive or Dropbox keeps, survives a failed disk or a
-              reinstall. The app data folder itself does not.
-            </p>
-            <p class="hint">
-              <strong>USB drives work</strong>, and are the best choice when the computer has only one
-              drive (most laptops). If it is not plugged in when a backup is due, the launcher says so,
-              and the next backup after you plug it in catches up.
-            </p>
             <div class="hud-set-row">
-              <label for="backupKeep">Keep at least</label>
+              <label for="backupKeep" title="Every backup holds everything, so keeping 5 means 5 complete copies; the oldest goes when a new one is made.">Keep at least</label>
               <span><input type="number" id="backupKeep" min="1" max="100" step="1" /> backups</span>
             </div>
-            <p class="hint">
-              Every backup holds everything, so keeping 5 means 5 complete copies; the oldest goes when a
-              new one is made. Files that have not changed are copied from the backup before instead of
-              compressed again, which keeps it quick.
-            </p>
           </div>
 
           <div class="modal-section">
             <h4>Also include</h4>
             <div class="hud-set-row">
-              <label><input type="checkbox" id="backupKeys" /> Your EDSM and LAN keys</label>
+              <label title="Off by default: a backup gets copied around, and a key in it goes with it."><input type="checkbox" id="backupKeys" /> Your EDSM and LAN keys</label>
             </div>
             <div class="hud-set-row">
-              <label><input type="checkbox" id="backupBio" /> The bio-bodies file (about 0.5 GB)</label>
+              <label title="It also comes back by importing the Spansh export again."><input type="checkbox" id="backupBio" /> The bio-bodies file (about 0.5 GB)</label>
             </div>
-            <p class="hint">
-              Keys are off by default: a backup gets copied around, and a key in it goes with it. The
-              bio-bodies file comes back by importing the Spansh export again.
-            </p>
           </div>
 
-          <div class="modal-section">
-            <h4>Restore</h4>
-            <p class="hint" style="margin-top: 6px">
-              <strong>App data</strong> is put back when the app next starts; every file it replaces is
-              kept in a <em>before-restore</em> folder. <strong>Journals</strong> go into a folder you
-              choose, and never replace a file that is already there.
-            </p>
+          <details class="hud-group modal-section" id="backupOlder">
+            <summary title="App data is put back when the app next starts; every file it replaces is kept in a before-restore folder. Journals go into a folder you choose and never replace a file that is already there.">Older backups</summary>
             <ul class="backup-list" id="backupList"></ul>
-          </div>
+          </details>
 
           <div class="err-msg" id="backupErr" style="display: none"></div>
           <div class="row">
