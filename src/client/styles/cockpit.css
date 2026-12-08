@@ -1350,7 +1350,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 }
 .eddn-kept__row {
   display: grid;
-  grid-template-columns: 6.5rem minmax(0, 1.3fr) minmax(0, 2fr) minmax(0, 1.2fr) 5rem;
+  grid-template-columns: 6.5rem minmax(0, 1.3fr) minmax(0, 2fr) minmax(0, 1.2fr) 5rem 1.6rem;
   gap: 0.6rem;
   align-items: baseline;
   padding: 0.22rem 0.2rem;
@@ -1380,6 +1380,32 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 .eddn-kept__row:not(.eddn-kept__row--head):hover,
 .eddn-kept__row--open {
   background: var(--surface-2, rgba(255, 255, 255, 0.04));
+}
+/* The row's own remove button: quiet until the row or the button is under the pointer. */
+.eddn-kept__remove-cell {
+  align-self: center;
+}
+.eddn-kept__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  color: var(--muted);
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  opacity: 0.55;
+}
+.eddn-kept__row:hover .eddn-kept__remove,
+.eddn-kept__remove:focus-visible {
+  opacity: 1;
+}
+.eddn-kept__remove:hover,
+.eddn-kept__remove:focus-visible {
+  color: var(--danger, #ff6b5a);
+  border-color: currentColor;
 }
 .eddn-kept__detail {
   padding: 0.4rem 0.6rem 0.7rem;
@@ -1498,7 +1524,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 }
 @media (max-width: 720px) {
   .eddn-kept__row {
-    grid-template-columns: minmax(0, 1fr) 4.5rem;
+    grid-template-columns: minmax(0, 1fr) 4.5rem 1.6rem;
   }
   .eddn-kept__row > span:nth-child(1),
   .eddn-kept__row > span:nth-child(4),

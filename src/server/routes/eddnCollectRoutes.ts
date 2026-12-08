@@ -79,6 +79,11 @@ export function registerEddnCollectRoutes(app: express.Express, opts: HttpServer
     else res.json({ ok: true, body: b });
   });
 
+  app.delete("/api/eddn/collect/bodies", (_req, res) => {
+    const c = collector(res);
+    if (c) res.json({ ok: true, removed: c.clearBodies() });
+  });
+
   app.delete("/api/eddn/collect/bodies/:key", (req, res) => {
     const c = collector(res);
     if (c) res.json({ ok: c.deleteBody(req.params.key) });
@@ -88,6 +93,11 @@ export function registerEddnCollectRoutes(app: express.Express, opts: HttpServer
     const c = collector(res);
     if (!c) return;
     res.json({ ok: true, ...c.codex({ newOnly: req.query.new === "1", text: text(req.query.q), sort: text(req.query.sort, 40), dir: dirOf(req.query.dir), page: num(req.query.page), size: num(req.query.size) }) });
+  });
+
+  app.delete("/api/eddn/collect/codex", (_req, res) => {
+    const c = collector(res);
+    if (c) res.json({ ok: true, removed: c.clearCodex() });
   });
 
   app.get("/api/eddn/collect/scoreboard", (req, res) => {

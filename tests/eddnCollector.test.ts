@@ -161,6 +161,23 @@ describe("the collector", () => {
     expect(kept[0]!.values.species).toEqual(["Stratum Tectonicas"]);
   });
 
+  it("empties the kept list and the codex ledger on request, and an entry heard again is not new again (owner 2026-12-08)", () => {
+    const c = createEddnCollector(deps());
+    c.onCodex(codex({}));
+    c.onCodex(codex({ systemId64: "8888", body: "Other 3", system: "Other" }));
+    expect(c.status().kept).toBe(1);
+    expect(c.clearBodies()).toBe(1);
+    expect(c.bodies({}).total).toBe(0);
+    expect(c.clearCodex()).toBe(2);
+    expect(c.codex({}).total).toBe(0);
+    // The same plant heard again in the same region: back on the list, but what was first heard there is remembered.
+    c.onCodex(codex({ systemId64: "7777", body: "Third 3", system: "Third" }));
+    expect(c.codex({}).total).toBe(1);
+    expect(c.codex({ newOnly: true }).total).toBe(0);
+    expect(c.status().kept).toBe(0);
+    expect(c.clearBodies()).toBe(0);
+  });
+
   it("does not call a plant new when the codex data already has it there", () => {
     const c = createEddnCollector(deps({ plantNewInRegion: () => false }));
     c.onCodex(codex({}));

@@ -123,8 +123,15 @@ export interface EddnCollector {
   bodies(q: { text?: string; rule?: string; sort?: string; dir?: 1 | -1; page?: number; size?: number }): { total: number; rows: EddnBodyRowDTO[] };
   body(key: string): (EddnBodyRowDTO & { codex: BodyCodexHit[]; scan: WatchBody["scan"]; genusTokens: string[]; speciesTokens: string[] }) | null;
   deleteBody(key: string): boolean;
+  /** Empties the kept list (owner 2026-12-08: a way to clear it); returns how many were dropped. */
+  clearBodies(): number;
   /** The codex ledger, sorted by "firstAt" (default, newest first), "lastAt", "name", "region", "place", "count" or "newInRegion". */
   codex(q: { newOnly?: boolean; text?: string; sort?: string; dir?: 1 | -1; page?: number; size?: number }): { total: number; rows: EddnCodexRowDTO[] };
+  /**
+   * Empties the codex ledger (owner 2026-12-08: "needs an Empty list"); returns how many rows went. What was first
+   * heard where (codexFirsts) stays: without it every entry heard again would count as new in its region.
+   */
+  clearCodex(): number;
   scoreboard(days: number): ReturnType<EddnScorer["table"]>;
   /** Writes the file now if anything changed (shutdown). */
   flush(): void;
@@ -708,6 +715,18 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
       const ok = kept.delete(key);
       if (ok) changed();
       return ok;
+    },
+    clearBodies() {
+      const n = kept.size;
+      kept.clear();
+      if (n) changed();
+      return n;
+    },
+    clearCodex() {
+      const n = codexRows.size;
+      codexRows.clear();
+      if (n) changed();
+      return n;
     },
     codex(q) {
       const text = (q.text ?? "").trim().toLowerCase();

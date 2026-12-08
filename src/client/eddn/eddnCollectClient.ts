@@ -82,6 +82,8 @@ export const eddnCollect = {
     getJson<{ total: number; rows: EddnBodyRowDTO[] }>(`/api/eddn/collect/bodies${qs({ ...q, dir: dirText(q.dir) })}`),
   body: async (key: string) => (await getJson<{ body: EddnBodyDetail }>(`/api/eddn/collect/bodies/${encodeURIComponent(key)}`))?.body ?? null,
   deleteBody: (key: string) => send<object>(`/api/eddn/collect/bodies/${encodeURIComponent(key)}`, "DELETE"),
+  clearBodies: () => send<{ removed: number }>("/api/eddn/collect/bodies", "DELETE"),
+  clearCodex: () => send<{ removed: number }>("/api/eddn/collect/codex", "DELETE"),
   codex: (q: { q?: string; new?: boolean; sort?: string; dir?: 1 | -1; page?: number; size?: number }) =>
     getJson<{ total: number; rows: EddnCodexRowDTO[] }>(`/api/eddn/collect/codex${qs({ ...q, dir: dirText(q.dir) })}`),
   scoreboard: (days: number) => getJson<EddnScoreboard>(`/api/eddn/collect/scoreboard${qs({ days })}`),

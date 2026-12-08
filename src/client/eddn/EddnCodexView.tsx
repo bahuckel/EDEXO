@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { EddnCodexRowDTO } from "@shared/eddnCollect";
 import { CopySystemButton } from "../CopySystemButton";
 import { csvFileName, downloadCsv, toCsv } from "../csv";
+import { useConfirm, useToast } from "../ui/feedback";
 import { EddnSortHead } from "./EddnSortHead";
 import { eddnCollect, nextEddnSort, type EddnSort } from "./eddnCollectClient";
 
@@ -34,7 +35,8 @@ const CSV = [
 export function EddnCodexView() {
   const [draft, setDraft] = useState("");
   const [q, setQ] = useState("");
-  const [newOnly, setNewOnly] = useState(false);
+  // On by default (owner 2026-12-08): the ledger hears tens of thousands of entries, the new ones are the point.
+  const [newOnly, setNewOnly] = useState(true);
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<EddnSort>({ key: "firstAt", dir: -1 });
   const [data, setData] = useState<{ total: number; rows: EddnCodexRowDTO[] } | null>(null);
@@ -48,6 +50,26 @@ export function EddnCodexView() {
     const t = setInterval(() => void load(), 5000);
     return () => clearInterval(t);
   }, [load]);
+
+  const confirm = useConfirm();
+  const toast = useToast();
+  // The whole ledger, after a yes (owner 2026-12-08: "needs a Empty list"). What was first heard where is kept on the
+  // server, so an entry heard again is not taken for new in its region.
+  const empty = async () => {
+    const ok = await confirm({
+      title: "Empty the codex list?",
+      message:
+        "Every codex entry the watch has heard is removed from this list. It fills again as EDDN tells of new ones, and what was already heard in a region is remembered, so those do not come back as new in their region. This cannot be undone.",
+      confirmLabel: "Empty list",
+      tone: "danger",
+    });
+    if (!ok) return;
+    const r = await eddnCollect.clearCodex();
+    if (r.ok) toast.success(`Removed ${(("removed" in r && r.removed) || 0).toLocaleString("en-US")} codex rows.`);
+    else toast.error(r.error ?? "Could not empty the list.");
+    setPage(0);
+    void load();
+  };
 
   const pages = data ? Math.max(1, Math.ceil(data.total / SIZE)) : 1;
   return (
@@ -92,12 +114,21 @@ export function EddnCodexView() {
             Export CSV
           </button>
         ) : null}
+        {data && (data.total || newOnly || q) ? (
+          <button type="button" className="btn-top-neutral ui-btn ui-btn--secondary ui-btn--sm" onClick={() => void empty()}>
+            Empty list
+          </button>
+        ) : null}
       </div>
       <p className="dim tiny" role="status">
         {!data
           ? "Reading…"
           : data.total === 0
-            ? "No codex entries heard yet."
+            ? q
+              ? "Nothing matches."
+              : newOnly
+                ? "No entry new in its region yet: a plant counts when neither EDSM's codex data, EDAstro's, nor anything the watch heard has it there, which is rare. Untick “Only new in their region” to see every entry heard."
+                : "No codex entries heard yet."
             : `${data.total.toLocaleString("en-US")} rows${pages > 1 ? ` · page ${page + 1} of ${pages}` : ""}. A plant is new in its region when neither EDSM's codex data, EDAstro's, nor anything the watch heard has it there. Star and planet types are never marked new: nothing says where they have been seen.`}
       </p>
       {data && data.rows.length ? (

@@ -4,9 +4,11 @@
  * field the collector knows of it and the codex entries heard on it.
  */
 import { Fragment, useCallback, useEffect, useState } from "react";
+import { X } from "lucide-react";
 import { EDDN_FIELDS, type EddnBodyRowDTO, type EddnCollectStatusDTO } from "@shared/eddnCollect";
 import { CopySystemButton } from "../CopySystemButton";
 import { csvFileName, downloadCsv, toCsv } from "../csv";
+import { useConfirm, useToast } from "../ui/feedback";
 import { eddnBodySummary, eddnCollect, eddnValueText, nextEddnSort, type EddnBodyDetail, type EddnSort } from "./eddnCollectClient";
 import { EddnSortHead } from "./EddnSortHead";
 
@@ -96,9 +98,28 @@ export function EddnKeptView({ status }: { status: EddnCollectStatusDTO | null }
     };
   }, [open]);
 
+  const confirm = useConfirm();
+  const toast = useToast();
   const remove = async (key: string) => {
     await eddnCollect.deleteBody(key);
+    if (open === key) setOpen(null);
+    void load();
+  };
+  // Everything kept, after a yes (owner 2026-12-08: a way to clear the list); the rules stay as they are.
+  const removeAll = async () => {
+    if (!data?.total) return;
+    const ok = await confirm({
+      title: "Empty the kept list?",
+      message: `All ${data.total.toLocaleString("en-US")} kept bodies are removed. Your rules stay, and keep new ones as EDDN tells of them. This cannot be undone.`,
+      confirmLabel: "Empty list",
+      tone: "danger",
+    });
+    if (!ok) return;
+    const r = await eddnCollect.clearBodies();
+    if (r.ok) toast.success(`Removed ${(("removed" in r && r.removed) || 0).toLocaleString("en-US")} kept bodies.`);
+    else toast.error(r.error ?? "Could not empty the list.");
     setOpen(null);
+    setPage(0);
     void load();
   };
 
@@ -181,6 +202,11 @@ export function EddnKeptView({ status }: { status: EddnCollectStatusDTO | null }
             Export CSV
           </button>
         ) : null}
+        {data && data.total ? (
+          <button type="button" className="btn-top-neutral ui-btn ui-btn--secondary ui-btn--sm" onClick={() => void removeAll()}>
+            Empty list
+          </button>
+        ) : null}
       </div>
       <p className="dim tiny" role="status">
         {!data
@@ -208,6 +234,7 @@ export function EddnKeptView({ status }: { status: EddnCollectStatusDTO | null }
                 }}
               />
             ))}
+            <span aria-hidden="true" />
           </div>
           {data.rows.map((r) => (
             <Fragment key={r.key}>
@@ -245,6 +272,22 @@ export function EddnKeptView({ status }: { status: EddnCollectStatusDTO | null }
                 </span>
                 <span className="dim tiny" role="cell">
                   {eddnValueText("distanceFromYouLy", r.values.distanceFromYouLy)}
+                </span>
+                {/* Right on the row, not only inside it once opened (owner 2026-12-08: no way to remove one). */}
+                <span role="cell" className="eddn-kept__remove-cell">
+                  <button
+                    type="button"
+                    className="eddn-kept__remove"
+                    aria-label={`Remove ${r.body ?? r.system ?? "this body"} from kept`}
+                    title="Remove from kept"
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      void remove(r.key);
+                    }}
+                    onKeyDown={(ev) => ev.stopPropagation()}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
                 </span>
               </div>
               {open === r.key ? (
