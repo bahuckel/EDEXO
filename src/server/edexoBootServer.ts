@@ -10,13 +10,18 @@ import { clearSharedExomasteryCache } from "./sharedExomastery.js";
 import { openUrlInBrowser, openLocalFile } from "./openUrl.js";
 import { createHttpServer, type HttpServerOptions } from "./httpServer.js";
 import { appViewUrl } from "./appViews.js";
-import { getCachedSpeciesDatabase, loadSpeciesDatabase } from "./snapshot.js";
+import { getCachedPriceIndex, getCachedSpeciesDatabase, loadSpeciesDatabase } from "./snapshot.js";
 import { writeExoDataAlertFixFiles } from "./exoDataAlertFix.js";
 import { buildDiscoveries } from "./discoveries.js";
 import { getProjectRoot, resolveExoOutlierLogPath, resolveStarChecksPath } from "./paths.js";
 import { searchEdsmSystemsByName } from "./edsmSystemHydration.js";
 import { searchSpanshSystemsByName } from "./spanshSystemHydration.js";
-import { backlogMap, firstDiscoveryBacklogSliced, firstDiscoveryBacklogWithDistance } from "./firstDiscoveryBacklog.js";
+import {
+  backlogBodyRanges,
+  backlogMap,
+  firstDiscoveryBacklogSliced,
+  firstDiscoveryBacklogWithDistance,
+} from "./firstDiscoveryBacklog.js";
 import { galaxySpeciesCatalogue, galaxyValueSearch } from "./galaxyValueSearch.js";
 import { galaxyBodyScan, galaxyRegions } from "./galaxyBodyScan.js";
 import { commanderSectorsDto } from "./galaxySectorTiers.js";
@@ -52,7 +57,15 @@ function journalAndGalaxyOptions(ctx: BootContext) {
     getCommanderPosition: () => store.commanderPos,
     getFirstDiscoveryBacklog: () => firstDiscoveryBacklogWithDistance(store),
     getBacklogMap: async () => backlogMap(store, await firstDiscoveryBacklogSliced(store)),
-    getDiscoveries: (only) => buildDiscoveries(store, getProjectRoot(), ctx.greenExtras, only),
+    // Biology priced from the backlog's ranges (GitHub issue 3); the Stars list has none to price.
+    getDiscoveries: async (only) =>
+      buildDiscoveries(
+        store,
+        getProjectRoot(),
+        ctx.greenExtras,
+        only,
+        only === "stars" ? undefined : { prices: getCachedPriceIndex(), ranges: await backlogBodyRanges(store) },
+      ),
     searchGalaxyByValue: (query, limit) => galaxyValueSearch({ ...query, from: store.commanderPos, limit }),
     getGalaxySpecies: () => galaxySpeciesCatalogue(),
     getGalaxyRegions: () => galaxyRegions(),

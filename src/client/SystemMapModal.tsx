@@ -436,6 +436,20 @@ export const SystemMapModal = memoOnSnapSlice(SYSTEM_MAP_FIELDS, function System
               {fmtCrExact(map.journalExplorationSaleCreditsFocused)}
             </div>
           </div>
+          {map.exoTotal ? (
+            <div
+              title={`Every body's biology payout range added up: ${map.exoTotal.bodies} ${
+                map.exoTotal.bodies === 1 ? "body" : "bodies"
+              }, ${map.exoTotal.signals} signals. The floor sells the cheapest candidate of each signal, the ceiling the priciest.`}
+            >
+              <div className="dim small-caps">System exobiology:</div>
+              <div className="system-map-total-val">
+                {map.exoTotal.minCr === map.exoTotal.maxCr
+                  ? fmtCrExact(map.exoTotal.minCr)
+                  : `${fmtCrExact(map.exoTotal.minCr)} – ${fmtCrExact(map.exoTotal.maxCr)}`}
+              </div>
+            </div>
+          ) : null}
         </div>
         {snap.dScanBodies ? (
           <div className="system-map-dscan-wrap">

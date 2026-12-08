@@ -9,7 +9,7 @@ import { fuzzyRankAny } from "../fuzzyMatch";
 import { CopySystemButton } from "../CopySystemButton";
 import { Table, type Column } from "../ui/DataTable";
 import { ChipRow, featureOptions, hasPickedFeature, lastAnswer, Search, topValues } from "./filters";
-import { count, cr, date } from "./format";
+import { count, cr, crRange, date, worthFloor, worthOptions } from "./format";
 import type { DiscoveriesTabContext } from "./tabContext";
 
 const columnsFor = lastAnswer<Column<DiscoverySystemRow>[]>();
@@ -109,6 +109,18 @@ export function renderSystemsTab({
       title: "What the app values the system's scan data at",
     },
     {
+      key: "exobio",
+      label: "Biology",
+      numeric: true,
+      // By the floor, as the first-discovery backlog sorts: the guaranteed number first.
+      value: (r) => (r.exobioMaxCr > 0 ? r.exobioMinCr : null),
+      render: (r) => (
+        <span className={r.exobioEstimated ? "dim" : undefined}>{crRange(r.exobioMinCr, r.exobioMaxCr)}</span>
+      ),
+      title:
+        "What the system's biology pays, floor – ceiling: species you found on foot (×5 with your first footfall), plus the candidate range of bio bodies not worked yet (dim when part of it is that estimate)",
+    },
+    {
       key: "sold",
       label: "Sold",
       numeric: true,
@@ -130,6 +142,7 @@ export function renderSystemsTab({
   ]);
 
   const regions = optionsFor([data.systems], () => topValues(data.systems, (r) => r.region));
+  const worth = worthFloor(flagFilter);
   const filtered = filteredFor([data.systems, q, classFilter, flagFilter, featureFilter], () =>
     data.systems.filter((r) => {
       if (classFilter.size && !(r.region && classFilter.has(r.region))) return false;
@@ -158,6 +171,7 @@ export function renderSystemsTab({
       if (flagFilter.has("ammonia") && r.ammoniaWorlds <= 0) return false;
       if (flagFilter.has("terra") && r.terraformables <= 0) return false;
       if (flagFilter.has("full") && !r.fullyScanned) return false;
+      if (worth && !(r.exobioMaxCr > 0 && r.exobioMinCr >= worth)) return false;
       if (!hasPickedFeature(featureFilter, r.featureKeys)) return false;
       if (!q) return true;
       return fuzzyRankAny([r.name, r.region ?? "", r.primaryStarType ?? ""], q) != null;
@@ -190,6 +204,12 @@ export function renderSystemsTab({
           { key: "sold", label: "Sold" },
           { key: "unsold", label: "Unsold" },
         ]}
+        picked={flagFilter}
+        onToggle={toggleFlag}
+      />
+      <ChipRow
+        label="Biology worth"
+        options={worthOptions([10e6, 50e6, 100e6, 250e6])}
         picked={flagFilter}
         onToggle={toggleFlag}
       />

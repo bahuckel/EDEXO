@@ -508,6 +508,7 @@ export function buildSystemMapSnapshot(
 
   const roughTotals = approximateSystemRoughFssDssTotals(store, focusSystemAddress, recs);
   const journalSaleFocused = estimateExplorationJournalDataCreditsForSystem(store, focusSystemAddress);
+  const exoTotal = systemExoTotal(detailsByBodyId);
 
   return {
     systemAddress: focusSystemAddress,
@@ -523,5 +524,28 @@ export function buildSystemMapSnapshot(
     approxSystemFssValue: roughTotals.roughSystemFss,
     approxSystemDssValue: roughTotals.roughSystemDss,
     journalExplorationSaleCreditsFocused: journalSaleFocused,
+    ...(exoTotal ? { exoTotal } : {}),
   };
+}
+
+/**
+ * Every body's payout range added up (GitHub issue 3): the floor and the ceiling of the system's biology, from the
+ * ranges the body cards already show. Null when no body has one.
+ */
+export function systemExoTotal(
+  details: Record<string, Pick<SystemMapBodyDetailDTO, "exoPayoutRange">>,
+): NonNullable<SystemMapSnapshot["exoTotal"]> | null {
+  let minCr = 0;
+  let maxCr = 0;
+  let bodies = 0;
+  let signals = 0;
+  for (const d of Object.values(details)) {
+    const r = d.exoPayoutRange;
+    if (!r) continue;
+    minCr += r.minCr;
+    maxCr += r.maxCr;
+    bodies += 1;
+    signals += r.slotCount;
+  }
+  return bodies ? { minCr, maxCr, bodies, signals } : null;
 }

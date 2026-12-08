@@ -145,6 +145,18 @@ export function codexWorthATrip(
   ];
 }
 
+/** One unworked bio body's payout range from the last pass: x5 unless somebody walked it, then x1. */
+export interface BacklogBodyRange {
+  minCr: number;
+  maxCr: number;
+}
+
+/**
+ * Every unworked bio body's range from the last finished pass, the ones the list leaves out (walked by others, no
+ * codex entry) included: My discoveries prices bodies with it (GitHub issue 3). Null before the first pass.
+ */
+let bodyRanges: ReadonlyMap<string, BacklogBodyRange> | null = null;
+
 export function computeFirstDiscoveryBacklog(store: GameStateStore): FirstDiscoveryBacklogDTO {
   return runSync(backlogSteps(store));
 }
@@ -167,6 +179,7 @@ function* backlogSteps(store: GameStateStore): Generator<void, FirstDiscoveryBac
   };
 
   const rows: FirstDiscoveryBacklogRowDTO[] = [];
+  const ranges = new Map<string, BacklogBodyRange>();
   // Bodies someone else walked are matched too, for their codex entries alone (see `footfallLost`).
   for (const b of candidates(store, true)) {
     yield;
@@ -197,6 +210,7 @@ function* backlogSteps(store: GameStateStore): Generator<void, FirstDiscoveryBac
       store.bodyMappedFlag.get(b.key),
     );
     if (!range) continue;
+    ranges.set(b.key, { minCr: range.minCr, maxCr: range.maxCr });
 
     const codexNew = region && logged.size ? codexWorthATrip(shownSpeciesMatches(run.matches), logged, region) : [];
     if (lost && !codexNew.length) continue;
@@ -225,6 +239,7 @@ function* backlogSteps(store: GameStateStore): Generator<void, FirstDiscoveryBac
   // ceiling would put a body with one wild outlier candidate above a body that always pays well.
   rows.sort((a, b) => b.minCr - a.minCr || b.maxCr - a.maxCr || a.bodyKey.localeCompare(b.bodyKey));
 
+  bodyRanges = ranges;
   // The totals are the 5x backlog: the codex-only rows are not worth a trip for their money.
   const open = rows.filter((r) => !r.footfallLost);
   return {
@@ -302,6 +317,17 @@ export function firstDiscoveryBacklogNow(store: GameStateStore): FirstDiscoveryB
   return cache?.value ?? EMPTY_BACKLOG;
 }
 
+/**
+ * The ranges of the last finished pass at once, a fresh pass started in the background when the store has moved on
+ * (a journal line moves the key, so waiting would cost a pass per open while he plays); before the first pass, wait
+ * for it.
+ */
+export async function backlogBodyRanges(store: GameStateStore): Promise<ReadonlyMap<string, BacklogBodyRange>> {
+  if (!bodyRanges) await firstDiscoveryBacklogSliced(store);
+  else firstDiscoveryBacklogNow(store);
+  return bodyRanges ?? new Map();
+}
+
 const EMPTY_BACKLOG: FirstDiscoveryBacklogDTO = {
   rows: [],
   systemCount: 0,
@@ -351,6 +377,7 @@ export async function firstDiscoveryBacklogWithDistance(store: GameStateStore): 
 export function clearFirstDiscoveryBacklogCache(): void {
   cache = null;
   running = null;
+  bodyRanges = null;
 }
 
 /**

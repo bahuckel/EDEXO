@@ -171,4 +171,10 @@ export interface SystemMapSnapshot {
    * depending on completion) — scales with discoveries and DSS state.
    */
   journalExplorationSaleCreditsFocused: number;
+  /**
+   * The system's biology in one number (GitHub issue 3, 2026-12-02: "I could see the individual body redemption
+   * totals, I could not find a way to view the total for the entire system"): the sum of every body's
+   * {@link ExoPayoutRangeDTO} floor and ceiling, the same ranges the body cards show. Absent when no body has one.
+   */
+  exoTotal?: { minCr: number; maxCr: number; bodies: number; signals: number };
 }

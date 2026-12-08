@@ -50,6 +50,9 @@ import { journalSurfaceGravityToG, SOLAR_RADIUS_METERS } from "../shared/journal
 import { commanderFirstDiscoveredBody } from "./developerPopulatedSystems.js";
 import { isTerraformableState } from "../shared/terraformState.js";
 import { bodyKey } from "../shared/bodyKey.js";
+import { footOrganicLocks } from "./organicLocks.js";
+import { lookupPriceStrict, type PriceIndex } from "./priceList.js";
+import type { BacklogBodyRange } from "./firstDiscoveryBacklog.js";
 
 /**
  * Radii are reported against the Sun and the Earth, never in kilometres.
@@ -111,6 +114,40 @@ export function confirmedOn(b: BodyExoState | undefined): string[] {
   return [...out].sort();
 }
 
+/** What My discoveries prices biology with (GitHub issue 3): the price list and the backlog's unworked ranges. */
+export interface DiscoveriesExo {
+  prices: PriceIndex;
+  ranges: ReadonlyMap<string, BacklogBodyRange>;
+}
+
+/**
+ * A body's biology, floor and ceiling: the species he scanned on foot there (x5 with his first footfall) once he
+ * worked it, else the backlog's range for its signals. Null with neither.
+ */
+export function bodyExobio(
+  b: BodyExoState | undefined,
+  key: string,
+  firstFootfall: boolean,
+  exo: DiscoveriesExo,
+): { minCr: number; maxCr: number; basis: "found" | "estimate" } | null {
+  const foot = footOrganicLocks(b?.organicGenusLocks);
+  if (foot.length) {
+    const mult = firstFootfall ? 5 : 1;
+    let cr = 0;
+    const seen = new Set<string>();
+    for (const l of foot) {
+      const name = (l.speciesLocalised || "").trim();
+      if (!name || seen.has(name.toLowerCase())) continue;
+      seen.add(name.toLowerCase());
+      const p = lookupPriceStrict(exo.prices, name, l.speciesSymbol || name);
+      if (p != null && Number.isFinite(p) && p > 0) cr += p * mult;
+    }
+    return cr > 0 ? { minCr: Math.round(cr), maxCr: Math.round(cr), basis: "found" } : null;
+  }
+  const r = exo.ranges.get(key);
+  return r ? { minCr: r.minCr, maxCr: r.maxCr, basis: "estimate" } : null;
+}
+
 export function buildDiscoveries(
   store: GameStateStore,
   projectRoot: string,
@@ -121,6 +158,8 @@ export function buildDiscoveries(
    * rows, features and green giant checks are not built. The system counters every list relies on are kept.
    */
   only?: "systems" | "bodies" | "stars",
+  /** Biology prices (GitHub issue 3); without it every exobiology field reads none. */
+  exo?: DiscoveriesExo,
 ): DiscoveriesDTO {
   const wantSystems = !only || only === "systems";
   const wantBodies = !only || only === "bodies";
@@ -174,6 +213,9 @@ export function buildDiscoveries(
         estimatedCredits: 0,
         soldExplorationCredits: null,
         soldExobiologyCredits: null,
+        exobioMinCr: 0,
+        exobioMaxCr: 0,
+        exobioEstimated: false,
         fullyScanned: store.fssAllBodiesCompleteSystems.has(addr),
         firstVisit: null,
         lastVisit: null,
@@ -337,6 +379,12 @@ export function buildDiscoveries(
     sys.speciesConfirmed += species.length;
     if (dssComplete) sys.dssMapped += 1;
     if (footfall) sys.firstFootfalls += 1;
+    const bio = exo && signals && signals > 0 ? bodyExobio(b, key, footfall, exo) : null;
+    if (bio) {
+      sys.exobioMinCr += bio.minCr;
+      sys.exobioMaxCr += bio.maxCr;
+      if (bio.basis === "estimate") sys.exobioEstimated = true;
+    }
 
     if (!wantBodies && !wantSystems) continue;
     const dp = directParent(rec.parents);
@@ -378,6 +426,9 @@ export function buildDiscoveries(
       firstDiscoveredSystem,
       firstFootfall: footfall,
       estimatedCredits: Math.round(estimated),
+      exobioMinCr: bio?.minCr ?? null,
+      exobioMaxCr: bio?.maxCr ?? null,
+      exobioBasis: bio?.basis ?? null,
       scannedAt: at || null,
     });
   }

@@ -113,7 +113,7 @@ export interface HttpServerOptions {
   getBacklogMap?: () => BacklogMapDTO | Promise<BacklogMapDTO>;
   /** Everything scanned, for the "My discoveries" panel. Built on request; see discoveries.ts. */
   /** `only`: one list, the others empty (1.4.4: the tab My discoveries shows). */
-  getDiscoveries?: (only?: "systems" | "bodies" | "stars") => DiscoveriesDTO;
+  getDiscoveries?: (only?: "systems" | "bodies" | "stars") => DiscoveriesDTO | Promise<DiscoveriesDTO>;
   /**
    * GET /api/galaxy/worth — systems the codex says hold a species worth at least `minCr`.
    *

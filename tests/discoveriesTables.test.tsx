@@ -45,6 +45,9 @@ function sys(over: Partial<DiscoverySystemRow>): DiscoverySystemRow {
     estimatedCredits: 1000,
     soldExplorationCredits: null,
     soldExobiologyCredits: null,
+    exobioMinCr: 0,
+    exobioMaxCr: 0,
+    exobioEstimated: false,
     fullyScanned: false,
     firstVisit: "2026-09-01T00:00:00Z",
     lastVisit: "2026-09-01T00:00:00Z",
@@ -77,6 +80,9 @@ function bod(over: Partial<DiscoveryBodyRow>): DiscoveryBodyRow {
     firstDiscoveredSystem: null,
     firstFootfall: false,
     estimatedCredits: 500,
+    exobioMinCr: null,
+    exobioMaxCr: null,
+    exobioBasis: null,
     scannedAt: "2026-09-01T00:00:00Z",
     ...over,
   };
@@ -277,6 +283,42 @@ describe("the discoveries tables", () => {
  * (`mainStarWasDiscoveredBySystem`) and `discoveries.ts` never read. Unknown stays out: a main star
  * that was never scanned with the flag is not evidence of anything.
  */
+describe("the most profitable biology (GitHub issue 3)", () => {
+  const data: DiscoveriesDTO = {
+    generatedAt: "2026-12-08T00:00:00Z",
+    systems: [
+      sys({ systemAddress: 1, name: "Poor", exobioMinCr: 2_000_000, exobioMaxCr: 3_000_000 }),
+      sys({ systemAddress: 2, name: "Rich", exobioMinCr: 120_000_000, exobioMaxCr: 300_000_000, exobioEstimated: true }),
+      sys({ systemAddress: 3, name: "Middling", exobioMinCr: 60_000_000, exobioMaxCr: 60_000_000 }),
+    ],
+    bodies: [
+      bod({ key: "1:1", bodyName: "Poor 1", exobioMinCr: 2_000_000, exobioMaxCr: 2_000_000, exobioBasis: "found" }),
+      bod({ key: "2:1", bodyName: "Rich 1", exobioMinCr: 95_000_000, exobioMaxCr: 95_000_000, exobioBasis: "found" }),
+      bod({ key: "3:1", bodyName: "None 1" }),
+    ],
+    stars: [],
+  };
+
+  it("sorts systems by the biology floor and filters by its worth", () => {
+    const r = render(data, "systems");
+    r.click(r.header("Biology"));
+    expect(r.firstCells()).toEqual(["Rich", "Middling", "Poor"]);
+    r.click(r.chip("≥ 50 M"));
+    expect(r.firstCells()).toEqual(["Rich", "Middling"]);
+    r.click(r.chip("≥ 100 M"));
+    expect(r.firstCells()).toEqual(["Rich"]);
+    expect(r.host.textContent).toContain("120,000,000");
+    r.unmount();
+  });
+
+  it("filters bodies by worth, a body with none never passing", () => {
+    const r = render(data, "bodies");
+    r.click(r.chip("≥ 5 M"));
+    expect(r.firstCells()).toEqual(["Rich 1"]);
+    r.unmount();
+  });
+});
+
 describe("the Systems first-discovery filter", () => {
   const rows: DiscoverySystemRow[] = [
     sys({ systemAddress: 10, name: "Mine", firstDiscoveredSystem: true, firstDiscoveries: 3 }),

@@ -680,7 +680,8 @@
 
 .system-map-totals {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  /* Three columns, four with the system's exobiology total (GitHub issue 3). */
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   gap: var(--s-7);
 }
 

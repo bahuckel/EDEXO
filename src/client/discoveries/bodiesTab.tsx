@@ -12,7 +12,7 @@ import { fuzzyRankAny } from "../fuzzyMatch";
 import { CopySystemButton } from "../CopySystemButton";
 import { Table, type Column } from "../ui/DataTable";
 import { ChipRow, featureOptions, hasPickedFeature, lastAnswer, Search, topValues } from "./filters";
-import { cr, date, num } from "./format";
+import { cr, crRange, date, num, worthFloor, worthOptions } from "./format";
 import { GreenMarkControl } from "./GreenMarkControl";
 import type { DiscoveriesTabContext } from "./tabContext";
 
@@ -153,6 +153,27 @@ export function renderBodiesTab({
       render: (r) => cr(r.estimatedCredits),
     },
     {
+      key: "exobio",
+      label: "Biology",
+      numeric: true,
+      value: (r) => r.exobioMinCr,
+      render: (r) => (
+        <span
+          className={r.exobioBasis === "estimate" ? "dim" : undefined}
+          title={
+            r.exobioBasis === "found"
+              ? "Species you scanned here on foot, at list price (×5 with your first footfall)"
+              : r.exobioBasis === "estimate"
+                ? "Not worked yet: the cheapest to the priciest candidates for its signals (×5 unless somebody walked it)"
+                : undefined
+          }
+        >
+          {crRange(r.exobioMinCr, r.exobioMaxCr)}
+        </span>
+      ),
+      title: "What the body's biology pays, floor – ceiling: found on foot, or (dim) the candidate range of one not worked yet",
+    },
+    {
       key: "system",
       label: "System",
       value: (r) => r.system,
@@ -169,6 +190,7 @@ export function renderBodiesTab({
   // Every class present, however few: see `topValues`. Seventeen of them on this commander's
   // data, which is a readable row of chips and a complete one.
   const classes = classesFor([data.bodies], () => topValues(data.bodies, (r) => r.planetClass, Infinity));
+  const worth = worthFloor(flagFilter);
   const filtered = filteredFor([data.bodies, q, classFilter, flagFilter, featureFilter, greenOf], () =>
     data.bodies.filter((r) => {
       if (classFilter.size && !classFilter.has(r.planetClass)) return false;
@@ -193,6 +215,7 @@ export function renderBodiesTab({
       if (flagFilter.has("volcanic") && !r.volcanism) return false;
       if (flagFilter.has("atmo") && !r.atmosphere) return false;
       if (flagFilter.has("green") && !greenOf(r).verdict) return false;
+      if (worth && !((r.exobioMinCr ?? 0) >= worth)) return false;
       if (!hasPickedFeature(featureFilter, r.featureKeys)) return false;
       if (!q) return true;
       return (
@@ -236,6 +259,7 @@ export function renderBodiesTab({
         picked={flagFilter}
         onToggle={toggleFlag}
       />
+      <ChipRow label="Biology worth" options={worthOptions([5e6, 20e6, 50e6, 100e6])} picked={flagFilter} onToggle={toggleFlag} />
       <ChipRow
         label="Feature"
         options={featuresFor([data.bodies], () => featureOptions(data.bodies))}

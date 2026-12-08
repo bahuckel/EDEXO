@@ -64,6 +64,14 @@ export interface DiscoverySystemRow {
    */
   soldExplorationCredits: number | null;
   soldExobiologyCredits: number | null;
+  /**
+   * The system's biology, floor and ceiling (GitHub issue 3): its bodies' {@link DiscoveryBodyRow.exobioMinCr} and
+   * {@link DiscoveryBodyRow.exobioMaxCr} added up. 0 / 0 with no priced bio body.
+   */
+  exobioMinCr: number;
+  exobioMaxCr: number;
+  /** Some of it is an estimate (a bio body not yet worked), not only species he found. */
+  exobioEstimated: boolean;
   /** Journal `FSSAllBodiesFound` — the honk finished, so the body list is complete. */
   fullyScanned: boolean;
   firstVisit: string | null;
@@ -121,6 +129,16 @@ export interface DiscoveryBodyRow {
   firstDiscoveredSystem: boolean | null;
   firstFootfall: boolean;
   estimatedCredits: number;
+  /**
+   * What its biology pays, floor and ceiling (GitHub issue 3), null when it has none priced.
+   *
+   * `found`: he worked it on foot, so the species he scanned there at their list price, x5 with his first footfall
+   * (min = max). `estimate`: not worked yet, the first-discovery backlog's range for its signals (x5 unless somebody
+   * walked it). Never added to {@link estimatedCredits}, which is the scan data.
+   */
+  exobioMinCr: number | null;
+  exobioMaxCr: number | null;
+  exobioBasis: "found" | "estimate" | null;
   scannedAt: string | null;
 }
 
