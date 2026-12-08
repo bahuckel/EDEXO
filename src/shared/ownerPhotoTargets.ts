@@ -91,6 +91,13 @@ export const PHOTO_WINDOWS: readonly PhotoWindow[] = [
     why: "class III 573-577 K under a B / early-A star: the hot edge of the blue -> neutral switch (cooler stars turn by 563 K)",
   },
 
+  // Class III wisps come in bands set by the ladder (plan §77 test 4): a rung in the first ~25 K above a crack fits both
+  // band edges (rung 4 over 700 K at 582-603 K, rung 3 over 900 K at 681-718 K), but rung 3 over 700 K (611-633 K) shows
+  // none. These four ranges settle it.
+  { cls: III, from: 602, to: 611, priority: 1, why: "class III 603-610 K: top edge of the 582-603 K wisp band (rung 4 leaves the first 25 K above 700 K)" },
+  { cls: III, from: 610, to: 634, priority: 1, why: "class III 611-633 K: rung 3 sits just above 700 K here, yet no wisps so far (always clear?)" },
+  { cls: III, from: 645, to: 661, priority: 1, why: "class III 646-660 K: rung 2 just above 700 K; wisps on 2 of 12 so far" },
+  { cls: III, from: 717, to: 742, priority: 1, why: "class III 718-741 K: top edge of the 681-718 K wisp band (rung 3 between 24 and 38 K above 900 K)" },
   rungIV(850, "rung 2 crosses the 900 K border", 4),
   rungIV(1250, "rung 4 crosses the 1,400 K border", 4),
   rungIV(1300, "rung 3 crosses the 1,400 K border", 3),

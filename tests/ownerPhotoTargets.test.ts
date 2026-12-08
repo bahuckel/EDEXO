@@ -28,7 +28,7 @@ describe("the open windows", () => {
     expect(photoWindowOf("Sudarsky class I gas giant", 140)).toBeNull();
     expect(photoWindowOf("Gas giant with ammonia based life", null)).toBeNull();
     expect(photoWindowOf("Gas giant with water based life", 230)).toBeNull();
-    for (const c of [520, 610, 640, 670, 700]) expect(photoWindowOf("Sudarsky class III gas giant", c)).toBeNull();
+    for (const c of [520, 640, 670, 700]) expect(photoWindowOf("Sudarsky class III gas giant", c)).toBeNull();
     // Exclusive bounds on the shown temperature: 74 and 81 K are outside the 75-80 K window.
     expect(photoWindowOf("Sudarsky class I gas giant", 74.4)).toBeNull();
     expect(photoWindowOf("Sudarsky class I gas giant", 80.4)?.priority).toBe(2);
@@ -56,6 +56,21 @@ describe("the open windows", () => {
     expect(photoWindowOf(III, 578, false, "B0")).toBeNull();
     expect(photoNoticeOf({ planetClass: III, surfaceTemperature: 575, star: "B1" })?.title).toBe("Photo ★: Class III 575 K");
     expect(photoNoticeOf({ planetClass: III, surfaceTemperature: 575, star: "K3" })).toBeNull();
+  });
+
+  it("asks for class III at the edges of the wisp bands (plan §77)", () => {
+    const III = "Sudarsky class III gas giant";
+    expect(photoWindowOf(III, 603)?.why).toMatch(/top edge of the 582-603 K wisp band/);
+    expect(photoWindowOf(III, 610.4)?.why).toMatch(/603-610 K/);
+    expect(photoWindowOf(III, 611)?.why).toMatch(/always clear/);
+    expect(photoWindowOf(III, 633)?.why).toMatch(/611-633 K/);
+    expect(photoWindowOf(III, 634)).toBeNull();
+    expect(photoWindowOf(III, 650, false, "B0")?.why).toMatch(/rung 2/);
+    expect(photoWindowOf(III, 661)).toBeNull();
+    expect(photoWindowOf(III, 718)?.why).toMatch(/681-718 K wisp band/);
+    expect(photoWindowOf(III, 741)?.priority).toBe(1);
+    expect(photoWindowOf(III, 742)).toBeNull();
+    expect(photoWindowOf(III, 602)).toBeNull();
   });
 
   it("sorts star classes into hot and cool, and finds the brightest star", () => {
