@@ -111,8 +111,7 @@ function requestSky(job: Omit<SkyJob, "id">, done: (image: CanvasImageSource) =>
 
 function measure(host: HTMLElement, art: Element): Layout {
   const text: Layout["taken"] = [];
-  const shapes: NonNullable<Layout["shapes"]> = new Map();
-  return { w: host.clientWidth, h: host.clientHeight, taken: drawnRects(host, art, text, shapes), text, shapes };
+  return { w: host.clientWidth, h: host.clientHeight, taken: drawnRects(host, art, text), text };
 }
 
 interface Props {

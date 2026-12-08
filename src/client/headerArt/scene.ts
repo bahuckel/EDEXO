@@ -6,14 +6,14 @@
  * stacked in the header, so a step is cheap: only the sky is copied to its new place, and the light on the land
  * is redrawn a few times a second while the star is near. The land never repaints.
  *   sky    the turning picture, as much of it as the header shows
- *   back   the shade behind the content (so the sky stays calm there), then the far ranges, mist, middle hills
+ *   back   the far ranges, mist, middle hills (nothing under the content: each card has its own ground, header.css)
  *   light  the star's light on the far ranges and along the edges of the ground and the plants
  *   front  the ground and the plants, their glow and the sample rings
  * The sky picture is handed in (`setSky`): it is painted off the page and can arrive after the land.
  */
 import type { AnyCanvas, Ctx } from "./canvas";
 import { drawBackLand, drawRingsAndGlints, grainPattern, landModel, plantsLayer, type LandStyle } from "./land";
-import type { Corners, Layout } from "./layout";
+import type { Layout } from "./layout";
 import { clamp, lerp, palette, rng, sstep } from "./maths";
 import type { PlantKind } from "./plants";
 import { skyPlace, type SkyGeometry } from "./sky";
@@ -45,42 +45,18 @@ function pageLayer(w: number, h: number, dpr: number): [HTMLCanvasElement, Ctx] 
   const cv = document.createElement("canvas");
   cv.width = Math.max(1, Math.round(w * dpr));
   cv.height = Math.max(1, Math.round(h * dpr));
+  // Its size on the page in pixels, not the header's 100 %: while the window is resized it is clipped or leaves a
+  // strip bare for a frame, but never stretches (owner, 2026-12-08).
+  cv.style.width = `${w}px`;
+  cv.style.height = `${h}px`;
   const cx = cv.getContext("2d")!;
   cx.scale(dpr, dpr);
   return [cv, cx];
 }
 
-/**
- * A box as a path, with its corners cut or rounded as the page draws them (`inset`: px the box was shrunk by, taken
- * off the corners too so the shape stays inside the page's own edge).
- */
-function boxPath(cx: Ctx, l: number, t: number, r: number, b: number, shape: Corners | undefined, inset: number): void {
-  cx.beginPath();
-  if (!shape) {
-    cx.rect(l, t, r - l, b - t);
-    return;
-  }
-  const max = Math.min(r - l, b - t) / 2;
-  const [tl, tr, br, bl] = shape.r.map((v) => clamp(v - inset, 0, max)) as [number, number, number, number];
-  const corner = (x: number, y: number, x2: number, y2: number, rad: number) => {
-    if (shape.bevel || rad <= 0) cx.lineTo(x2, y2);
-    else cx.arcTo(x, y, x2, y2, rad);
-  };
-  cx.moveTo(l + tl, t);
-  cx.lineTo(r - tr, t);
-  corner(r, t, r, t + tr, tr);
-  cx.lineTo(r, b - br);
-  corner(r, b, r - br, b, br);
-  cx.lineTo(l + bl, b);
-  corner(l, b, l, b - bl, bl);
-  cx.lineTo(l, t + tl);
-  corner(l, t, l + tl, t, tl);
-  cx.closePath();
-}
-
 /** Builds the land's layers into `box`. */
 export function turningScene(box: HTMLElement, L: Layout, look: SceneLook): TurningScene {
-  const { w, h, taken } = L;
+  const { w, h } = L;
   const { dpr, seed } = look;
   const pal = palette(look.accent);
   const rnd = rng(look.plantSeed * 7919 + 13);
@@ -98,58 +74,17 @@ export function turningScene(box: HTMLElement, L: Layout, look: SceneLook): Turn
   const [backCv, bx] = pageLayer(w, h, dpr);
   const [lightCv, lx] = band();
   const [frontCv, fx] = pageLayer(w, h, dpr);
-  lightCv.style.cssText = `top:auto;bottom:0;height:${hb}px`;
+  lightCv.style.cssText = `top:auto;bottom:0;width:${w}px;height:${hb}px`;
   box.append(skyCv, backCv, lightCv, frontCv);
 
-  // back: the shade behind every block and line of text (the sky stays calm there), then the land behind the plants.
-  const bare = new Set(L.text ?? []);
-  const shadeContent = (alpha: number) => {
-    const off = w + 400;
-    bx.save();
-    bx.fillStyle = `rgba(${look.shade},${alpha})`;
-    /*
-      Under a card: dark inside its own edge (hidden by it, it keeps the sky calm behind its text), and round it only
-      a soft drop shadow, the blur of the same box drawn off the canvas and a little lower. A dark box larger than the
-      card with a 26 px edge read as a cut-out round every card, the search and the buttons (owner, 2026-11-17: "soft
-      shadows to give them some depth, but nothing that aggressively cut out").
-    */
-    // In the box's own shape: a square shade showed in a cut card's corners as a black triangle (owner, 2026-12-08).
-    for (const rect of taken) {
-      if (bare.has(rect)) continue;
-      const [l, t, r, b] = rect;
-      boxPath(bx, l + 1, t + 1, r - 1, b - 1, L.shapes?.get(rect), 1);
-      bx.fill();
-    }
-    bx.shadowColor = `rgba(${look.shade},${alpha * 0.55})`;
-    bx.shadowOffsetX = off * dpr;
-    bx.shadowOffsetY = 4 * dpr;
-    bx.shadowBlur = 20 * dpr;
-    for (const rect of taken) {
-      if (bare.has(rect)) continue;
-      const [l, t, r, b] = rect;
-      boxPath(bx, l - off, t, r - off, b, L.shapes?.get(rect), 0);
-      bx.fill();
-    }
-    /*
-      Bare text has no box, so it gets none: only the blur of a thin bar along its middle (owner, 2026-11-17: the
-      logo's words sat in a dark square, "it should just be a shadow").
-    */
-    bx.shadowColor = `rgba(${look.shade},${alpha})`;
-    bx.shadowOffsetY = 0;
-    bx.shadowBlur = 18 * dpr;
-    for (const rect of bare) {
-      const [l, t, r, b] = rect;
-      const mid = (t + b) / 2;
-      const half = Math.max(2, (b - t) * 0.22);
-      bx.fillRect(l + 2 - off, mid - half, Math.max(1, r - l - 4), half * 2);
-    }
-    bx.restore();
-  };
-  shadeContent(0.94);
+  /*
+    back: the land behind the plants. Nothing is drawn under the header's cards any more: each card, tile and button
+    carries its own ground and shadow in CSS (header.css), and bare text its own dark edge. The dark plate this layer
+    drew under every box (2026-11-17, to keep the sky calm behind see-through boxes) showed as a square behind the
+    cut corners and slid off the cards while the window was resized (owner, 2026-12-08: "the background of the
+    cards is an afterthought that's drawn behind it ... instead of being one card").
+  */
   const far = look.calm ? null : drawBackLand(bx, lm, pal, seed, rnd, look.plants);
-  // And over the land's mist, which lies across the whole bottom of the header: measured, it took a quarter of the
-  // contrast from the bare text there (the commander line). The land itself is already a thin line under content.
-  if (far) shadeContent(0.85);
   // front: the plants' layer, their marks, the grain.
   const { pc, glints, hero } = plantsLayer(lm, pal, look.plantSeed, rnd, dpr, look.calm ? [] : look.plants);
   fx.drawImage(pc, 0, 0, w, h);

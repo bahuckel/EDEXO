@@ -253,7 +253,7 @@
   text-shadow:
     0 0 10px rgba(100, 190, 255, 0.35),
     0 0 16px rgba(60, 140, 220, 0.2);
-  background: rgba(10, 24, 40, 0.55);
+  --tile-tint: rgba(10, 24, 40, 0.55);
   box-shadow: 0 0 14px rgba(90, 160, 255, 0.22);
 }
 
@@ -261,7 +261,7 @@
 @keyframes route-refuel-breathe-red {
   0%,
   100% {
-    background: rgba(44, 10, 12, 0.55);
+    --tile-tint: rgba(44, 10, 12, 0.55);
     border-color: rgba(220, 90, 75, 0.38);
     color: #ffc8be;
     box-shadow: 0 0 12px rgba(255, 70, 50, 0.18);
@@ -270,7 +270,7 @@
       0 0 14px rgba(180, 40, 30, 0.2);
   }
   50% {
-    background: rgba(90, 22, 20, 0.82);
+    --tile-tint: rgba(90, 22, 20, 0.82);
     border-color: rgba(255, 130, 100, 0.75);
     color: #fff5f0;
     box-shadow: 0 0 22px rgba(255, 100, 70, 0.42);
@@ -283,7 +283,7 @@
 @keyframes route-refuel-breathe-yellow {
   0%,
   100% {
-    background: rgba(36, 32, 8, 0.55);
+    --tile-tint: rgba(36, 32, 8, 0.55);
     border-color: rgba(220, 180, 60, 0.4);
     color: #ffe8a8;
     box-shadow: 0 0 12px rgba(255, 200, 60, 0.2);
@@ -292,7 +292,7 @@
       0 0 14px rgba(160, 120, 30, 0.2);
   }
   50% {
-    background: rgba(68, 54, 10, 0.82);
+    --tile-tint: rgba(68, 54, 10, 0.82);
     border-color: rgba(255, 220, 90, 0.8);
     color: #fffbea;
     box-shadow: 0 0 22px rgba(255, 210, 80, 0.38);
@@ -315,7 +315,7 @@
 .d-scan-card.header-neutron {
   border-color: rgba(170, 130, 255, 0.65);
   color: #c9b3ff;
-  background: rgba(30, 18, 58, 0.6);
+  --tile-tint: rgba(30, 18, 58, 0.6);
   box-shadow: 0 0 14px rgba(150, 110, 255, 0.22);
   text-shadow: 0 0 10px rgba(160, 120, 255, 0.45);
 }
@@ -323,7 +323,7 @@
 .d-scan-card.header-fsd-warn {
   border-color: rgba(255, 90, 70, 0.75);
   color: #ff8a78;
-  background: rgba(60, 14, 10, 0.65);
+  --tile-tint: rgba(60, 14, 10, 0.65);
   box-shadow: 0 0 16px rgba(255, 70, 50, 0.28);
   text-shadow: 0 0 10px rgba(255, 80, 60, 0.5);
 }
@@ -332,7 +332,7 @@
 .d-scan-card.header-carrier--warn {
   border-color: rgba(255, 190, 70, 0.75);
   color: #ffc864;
-  background: rgba(56, 38, 8, 0.65);
+  --tile-tint: rgba(56, 38, 8, 0.65);
   box-shadow: 0 0 14px rgba(255, 180, 50, 0.25);
 }
 
@@ -914,4 +914,52 @@
   background: transparent;
   color: inherit;
   cursor: pointer;
+}
+
+/*
+  The header's boxes over its picture, each one whole (owner, 2026-12-08: "I want the card background as part of
+  the card itself ... right now it looks like the background of the cards is an afterthought that's drawn behind
+  it"). The picture (HeaderArt.tsx) used to draw a dark plate and a soft shadow on its canvas under every box, to
+  keep the sky calm behind the see-through ones: square behind the cut corners, and a frame late or more while the
+  window was resized. Now nothing is drawn under them; each box brings its own:
+    - a tile's colour (--tile-tint, shell.css / above) lies over --tile-ground, the header's dark, inside the tile;
+    - a card a soft shadow of its own, in its own cut shape (corner-shape, chamfer.css);
+    - text standing on the picture with no box (the wordmark, CMDR, NOTABLE, the commander line) a dark edge.
+*/
+@property --tile-tint {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+.top {
+  --tile-ground: rgba(var(--shade-top-rgb), 0.94);
+  --header-text-edge:
+    0 0 2px rgba(var(--shade-top-rgb), 0.95), 0 0 9px rgba(var(--shade-top-rgb), 0.85),
+    0 0 18px rgba(var(--shade-top-rgb), 0.6);
+}
+/* Zero weight: a card's own shadow (a record star's gold glow) wins. */
+:where(.top .cockpit-card) {
+  box-shadow: 0 4px 18px rgba(var(--shade-top-rgb), 0.6);
+}
+.top .appbar-wordmark {
+  text-shadow:
+    var(--header-text-edge),
+    0 0 10px var(--accent-glow);
+}
+.top .appbar-wordmark__app,
+.top .appbar-cmdr,
+.top .header-commander-away,
+.top .header-edsm-map-note,
+.top .sys-notable-card__k {
+  text-shadow: var(--header-text-edge);
+}
+.top .top-playing-as-cmdr {
+  text-shadow:
+    var(--header-text-edge),
+    0 0 10px var(--accent-glow);
+}
+/* The glass styles make the cards, the search and the status pills see-through; over the picture they take the
+   header's dark (their own tint, a background image, stays on top of it). */
+:where(html[data-ui-style]) .top :is(.cockpit-card, .journal-system-search-input, .appbar-dot) {
+  background-color: rgba(var(--shade-top-rgb), 0.94);
 }

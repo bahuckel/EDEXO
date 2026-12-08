@@ -5,7 +5,7 @@
  * noise repeats without a seam, and any accent gives real colours.
  */
 import { describe, expect, it } from "vitest";
-import { cornersOf, drawnRects, envelope, freeRect, type Layout, type Rect } from "../src/client/headerArt/layout";
+import { drawnRects, envelope, freeRect, type Layout, type Rect } from "../src/client/headerArt/layout";
 import { fbmP, palette, rng } from "../src/client/headerArt/maths";
 
 /** A header of random size with random blocks in it, the same for the same seed. */
@@ -184,26 +184,5 @@ describe("how much of the picture shows (Options › Look › Header picture)", 
     localStorage.setItem("edexo.headerArt", "spinning");
     expect(headerArtMode()).toBe("turning");
     localStorage.clear();
-  });
-});
-
-describe("header art: the shade under a box takes the box's corners (owner 2026-12-08: black triangles in the cut corners)", () => {
-  const style = (radii: [string, string, string, string], shape = "") =>
-    ({
-      borderTopLeftRadius: radii[0],
-      borderTopRightRadius: radii[1],
-      borderBottomRightRadius: radii[2],
-      borderBottomLeftRadius: radii[3],
-      getPropertyValue: (k: string) => (k === "corner-shape" ? shape : ""),
-    }) as unknown as CSSStyleDeclaration;
-
-  it("reads a chamfered card (top-right and bottom-left cut) as bevelled", () => {
-    expect(cornersOf(style(["0px", "9px", "0px", "9px"], "bevel"))).toEqual({ r: [0, 9, 0, 9], bevel: true });
-  });
-  it("reads rounded corners as round", () => {
-    expect(cornersOf(style(["4px", "4px", "4px", "4px"]))).toEqual({ r: [4, 4, 4, 4], bevel: false });
-  });
-  it("gives a square box no shape", () => {
-    expect(cornersOf(style(["0px", "0px", "0px", "0px"], "bevel"))).toBeNull();
   });
 });

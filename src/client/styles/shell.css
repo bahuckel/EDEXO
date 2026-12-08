@@ -495,7 +495,9 @@ html.custom-title-bar:not([data-streamer]) .app-shell {
   padding: 0.45rem 0.75rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--accent-bright);
-  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.14) 0%, rgba(var(--tint-20-18-16), 0.95) 100%);
+  background:
+    linear-gradient(180deg, rgba(var(--accent-rgb), 0.14) 0%, rgba(var(--tint-20-18-16), 0.95) 100%),
+    var(--tile-ground, transparent);
   box-shadow:
     0 0 14px var(--accent-glow),
     inset 0 1px 0 rgba(255, 200, 120, 0.18);
@@ -566,7 +568,10 @@ button.data-value-pill.data-value-pill--clickable:hover {
   text-shadow:
     0 0 10px rgba(var(--tint-255-130-60), 0.55),
     0 0 18px rgba(var(--tint-255-100-40), 0.25);
-  background: rgba(var(--shade-warm-rgb), 0.55);
+  /* Its colour is --tile-tint, laid over --tile-ground: transparent here, the header's own dark in the header
+     (header.css), so a see-through tile is one solid tile over the header's sky. */
+  --tile-tint: rgba(var(--shade-warm-rgb), 0.55);
+  background: linear-gradient(var(--tile-tint), var(--tile-tint)), var(--tile-ground, transparent);
   box-shadow: 0 0 14px rgba(var(--tint-255-120-60), 0.18);
 }
 
@@ -581,7 +586,7 @@ button.data-value-pill.data-value-pill--clickable:hover {
   text-shadow:
     0 0 10px rgba(80, 220, 130, 0.45),
     0 0 16px rgba(40, 180, 100, 0.22);
-  background: rgba(12, 42, 28, 0.55);
+  --tile-tint: rgba(12, 42, 28, 0.55);
   box-shadow: 0 0 14px rgba(80, 200, 130, 0.2);
 }
 
