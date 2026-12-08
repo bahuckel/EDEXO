@@ -32,7 +32,19 @@ import {
   cracksOf,
   type LadderClass,
 } from "./gggLadder";
-import { BAND_SHAPE, FIELD, FIELD_SHADE, FIELD_SHADE_LAYER, LAYER_RAMP, LAYER_RAMP_ANY, STAR_TINT_GAIN, SURFACE_OFFSET } from "./gasGiantPalette";
+import {
+  BAND_SHAPE,
+  CLASS_III_SWITCH,
+  CLASS_III_WISP,
+  FIELD,
+  FIELD_SHADE,
+  FIELD_SHADE_LAYER,
+  LAYER_RAMP,
+  LAYER_RAMP_ANY,
+  LAYER_RAMP_RUNG3_III,
+  STAR_TINT_GAIN,
+  SURFACE_OFFSET,
+} from "./gasGiantPalette";
 
 export type Rgb = [number, number, number];
 type Lab = [number, number, number];
@@ -68,6 +80,8 @@ export interface GasGiantLook {
   /** The same stops in CIELAB without the tint, the class's lightness swing per unit of z, and the tint gain. */
   stopsLab: [number, number, number][];
   shadeLab: [number, number, number];
+  /** Class III in a wisp band: the extra colour per unit of z on the light half of the disc (z > 0); null: none. */
+  tailLab: [number, number, number] | null;
   tintGain: Rgb | null;
   /** Whole disc, light bands, dark bands (sRGB, tinted). */
   disc: Rgb;
@@ -209,7 +223,7 @@ function labToRgb(lab: Lab, gain: Rgb | null): Rgb {
  * FIELD.centre − FIELD.spread · z as a kernel mix FIELD.kernel stops wide, plus the class's swing · z (CIELAB).
  * Fitted on 64 colour samples per body (docs/perf/1.4.6/fit_q64.py).
  */
-function fieldLab(stops: Lab[], shade: Lab, z: number, shadeScale = 1, greenStop: number | null = null): Lab {
+function fieldLab(stops: Lab[], shade: Lab, z: number, shadeScale = 1, greenStop: number | null = null, tail: Lab | null = null): Lab {
   const s = FIELD.centre - FIELD.spread * z;
   const out: Lab = [0, 0, 0];
   let sum = 0;
@@ -223,7 +237,25 @@ function fieldLab(stops: Lab[], shade: Lab, z: number, shadeScale = 1, greenStop
     out[1] += w * st[1];
     out[2] += w * st[2];
   }
-  return [out[0] / sum + shade[0] * z * shadeScale, out[1] / sum + shade[1] * z * shadeScale, out[2] / sum + shade[2] * z * shadeScale];
+  const zt = tail && z > 0 ? z : 0;
+  const t = tail ?? ([0, 0, 0] as Lab);
+  return [
+    out[0] / sum + shade[0] * z * shadeScale + t[0] * zt,
+    out[1] / sum + shade[1] * z * shadeScale + t[1] * zt,
+    out[2] / sum + shade[2] * z * shadeScale + t[2] * zt,
+  ];
+}
+
+/**
+ * Which side of class III's blue -> neutral switch table a main star takes (plan-1.4.6 §76): "hot" for O, B and A0-A3,
+ * "cool" for A4 and cooler (and an A star without a subclass), "other" for anything else. Mirrors star_side() in
+ * docs/perf/1.4.6/fit_q64.py, which fitted CLASS_III_SWITCH.
+ */
+export function switchSide(starType: string | null | undefined, subclass: number | null | undefined): "hot" | "cool" | "other" {
+  const t = (starType ?? "").trim();
+  if (t === "O" || t === "B" || (t === "A" && subclass != null && subclass <= 3)) return "hot";
+  if (["A", "F", "G", "K", "M", "TTS", "L", "T", "Y"].includes(t)) return "cool";
+  return "other";
 }
 
 function hashSeed(s: string | number | undefined): number {
@@ -236,14 +268,19 @@ function hashSeed(s: string | number | undefined): number {
   return h >>> 0;
 }
 
-/** A layer's colour at a rung: its interval's ramp (RAMP_KNOTS knots over the place inside the interval). */
-function rampLab(cls: LadderClass, cracks: readonly number[], rung: number): { iv: number; lab: Lab } {
+/**
+ * A layer's colour at a rung: its interval's ramp (RAMP_KNOTS knots over the place inside the interval). Class III's
+ * rung 3 (`stop` 3) reads a ramp of its own where its photos showed one (plan-1.4.6 §80: the same interval paints
+ * differently by rung).
+ */
+function rampLab(cls: LadderClass, cracks: readonly number[], rung: number, stop = -1): { iv: number; lab: Lab } {
   let iv = 0;
   while (iv < cracks.length && rung >= cracks[iv]!) iv++;
   const lo = iv === 0 ? 0 : cracks[iv - 1]!;
   const hi = iv < cracks.length ? cracks[iv]! : 2 * cracks[cracks.length - 1]!;
   const u = Math.min(1, Math.max(0, (rung - lo) / (hi - lo)));
-  const knots = LAYER_RAMP[cls]?.[iv] ?? LAYER_RAMP_ANY[iv] ?? null;
+  const own = cls === "III" && stop === 3 ? LAYER_RAMP_RUNG3_III[iv] : null;
+  const knots = own ?? LAYER_RAMP[cls]?.[iv] ?? LAYER_RAMP_ANY[iv] ?? null;
   if (!knots || knots.length === 0) return { iv, lab: [40, 5, 10] };
   const n = knots.length; // RAMP_KNOTS
   const x = u * (n - 1);
@@ -278,7 +315,7 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
     input.massEM && input.radiusM && input.massEM > 0 && input.radiusM > 0 ? gasGiantDensity(input.massEM, input.radiusM) : null;
   const rungs = ladderRungs(cls, ladderTempK, density);
   const cracks = cracksOf(cls);
-  const placed = rungs.map((r) => rampLab(cls, cracks, r));
+  const placed = rungs.map((r, k) => rampLab(cls, cracks, r, k));
   const layers = placed.map((p) => p.iv);
   // A rung exactly on a crack (32-bit, as ladderGreen tests it) gets no layer colour: the default green.
   const greenIdx = nudge === "always" ? -1 : rungs.findIndex((r) => cracks.includes(r));
@@ -300,6 +337,20 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
     const lT = Math.log(t / 150);
     for (let c = 0; c < 3; c++) lift[c] = lift[c]! + fs.lnRho[c]! * lr + fs.lnR[c]! * lR + fs.lnT[c]! * lT;
   }
+  // Class III (plan-1.4.6 §76, §77, §80): past the blue -> neutral switch, which the main star moves, and in the wisp
+  // bands (an offset, and more light on the light half of the disc).
+  let tailLab: Lab | null = null;
+  if (cls === "III") {
+    const side = switchSide(input.mainStar?.starType, input.mainStar?.subclass);
+    const switchK = side === "hot" ? CLASS_III_SWITCH.hotK : side === "cool" ? CLASS_III_SWITCH.coolK : CLASS_III_SWITCH.otherK;
+    const adds: (readonly number[])[] = [];
+    if (t >= switchK) adds.push(CLASS_III_SWITCH.lab);
+    if (CLASS_III_WISP.bands.some(([lo, hi]) => t >= lo && t <= hi)) {
+      adds.push(CLASS_III_WISP.lab);
+      tailLab = [...CLASS_III_WISP.lightTail] as Lab;
+    }
+    for (const a of adds) for (let c = 0; c < 3; c++) lift[c] = lift[c]! + a[c]!;
+  }
   const stopsLab: Lab[] = placed.map((p, k) =>
     k === greenStop
       ? ([...DEFAULT_GREEN_LAB] as Lab)
@@ -310,9 +361,9 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
   const tintStep = tintStepOf(input.mainStar?.starType, input.mainStar?.subclass);
   const gain = tintStep ? (STAR_TINT_GAIN[tintStep] ?? null) : null;
   // disc = the field's middle (z 0); light / dark bands = the top / bottom 15 % of the disc's lightness (z ±1.04)
-  const disc = labToRgb(fieldLab(stopsLab, shadeLab, 0), gain);
-  const light = labToRgb(fieldLab(stopsLab, shadeLab, 1.04), gain);
-  const dark = labToRgb(fieldLab(stopsLab, shadeLab, -1.04), gain);
+  const disc = labToRgb(fieldLab(stopsLab, shadeLab, 0, 1, null, tailLab), gain);
+  const light = labToRgb(fieldLab(stopsLab, shadeLab, 1.04, 1, null, tailLab), gain);
+  const dark = labToRgb(fieldLab(stopsLab, shadeLab, -1.04, 1, null, tailLab), gain);
   const shape = BAND_SHAPE[cls] ?? { at: 2, slope: 0, bands: 6 };
   const contrastL = shape.at + shape.slope * Math.log(density ?? 1300);
   return {
@@ -326,6 +377,7 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
     stops: stopsLab.map((s) => labToRgb(s, gain)),
     stopsLab,
     shadeLab,
+    tailLab,
     tintGain: gain,
     disc,
     light,
@@ -479,7 +531,7 @@ export function gasGiantField(look: GasGiantLook): GasGiantField {
   const sd = Math.sqrt(Math.max(1e-6, s2 / 256 - mean * mean));
   const at = (x: number, y: number, z: number): number => (raw(x, y, z) - mean) / sd;
   // positive field = lighter (the light bands read the lower stops)
-  const colour = (v: number): Rgb => labToRgb(fieldLab(look.stopsLab, look.shadeLab, v, 1, look.greenStop), look.tintGain);
+  const colour = (v: number): Rgb => labToRgb(fieldLab(look.stopsLab, look.shadeLab, v, 1, look.greenStop, look.tailLab), look.tintGain);
   return { at, colour };
 }
 

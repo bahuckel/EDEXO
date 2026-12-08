@@ -9,8 +9,10 @@ import {
   predictGasGiantLook,
   renderGasGiantDisc,
   renderGasGiantMap,
+  switchSide,
   tintStepOf,
 } from "../src/shared/gasGiantLook.js";
+import { CLASS_III_SWITCH, CLASS_III_WISP } from "../src/shared/gasGiantPalette.js";
 import { ladderGreen, ladderRungs, gasGiantDensity } from "../src/shared/gggLadder.js";
 
 const C2 = "Sudarsky class II gas giant";
@@ -162,5 +164,44 @@ describe("tintStepOf", () => {
     expect(he(666).disc).toEqual(as(C3, 666).disc);
     expect(he(1024).disc).toEqual(as("Sudarsky class IV gas giant", 1024).disc);
     expect(he(1700).disc).toEqual(as("Sudarsky class V gas giant", 1700).disc);
+  });
+});
+
+describe("class III: the star-sided switch, the wisp bands, rung 3's own ramp (owner 2026-12-08, plan-1.4.6 §80)", () => {
+  const at = (t: number, starType: string | null, subclass: number | null = 0) =>
+    predictGasGiantLook({ planetClass: C3, surfaceTempK: t, massEM: 300, radiusM: 7e7, mainStar: starType ? { starType, subclass } : null })!;
+
+  it("sides the switch by the main star as the fit did", () => {
+    expect(switchSide("B", 9)).toBe("hot");
+    expect(switchSide("A", 3)).toBe("hot");
+    expect(switchSide("A", 4)).toBe("cool");
+    expect(switchSide("A", null)).toBe("cool");
+    expect(switchSide("K", 5)).toBe("cool");
+    expect(switchSide("TTS", 0)).toBe("cool");
+    expect(switchSide("DA", 2)).toBe("other");
+    expect(switchSide(null, null)).toBe("other");
+  });
+
+  it("adds the switch's colour from 563 K under a cool star, from 574 K under a hot one", () => {
+    // 568 K: past the switch under a K star, not yet under a B star; the rest of the look is the same body
+    const cool = at(568, "K", 5);
+    const hot = at(568, "B", 0);
+    for (let c = 0; c < 3; c++) {
+      const d = cool.stopsLab[3]![c]! - hot.stopsLab[3]![c]!;
+      expect(c === 0 ? Math.abs(d) : d).toBeCloseTo(c === 0 ? Math.abs(CLASS_III_SWITCH.lab[0]) : CLASS_III_SWITCH.lab[c]!, 5);
+    }
+    expect(at(575, "B", 0).stopsLab[3]![2]).toBeCloseTo(at(575, "K", 5).stopsLab[3]![2]!, 5);
+  });
+
+  it("lights the light half of the disc in the wisp bands only, and only there", () => {
+    expect(CLASS_III_WISP.bands).toEqual([
+      [582, 603],
+      [681, 718],
+    ]);
+    expect(at(590, "K", 5).tailLab).toEqual(CLASS_III_WISP.lightTail);
+    expect(at(700, "K", 5).tailLab).toEqual(CLASS_III_WISP.lightTail);
+    expect(at(610, "K", 5).tailLab).toBeNull();
+    expect(at(480, "K", 5).tailLab).toBeNull();
+    expect(predictGasGiantLook({ planetClass: C4, surfaceTempK: 700, massEM: 300, radiusM: 7e7 })!.tailLab).toBeNull();
   });
 });
