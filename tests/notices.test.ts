@@ -97,6 +97,28 @@ describe("notices", () => {
     expect(n.observe(gg(6, 1000), c)).toBe(false);
   });
 
+  it("a helium-rich boxel is named once per system, not once per gas giant (owner 2026-12-08)", () => {
+    const n = createNoticesService({ filePath: null });
+    n.setPrefs({ records: false, features: { heliumRich: true } });
+    const he = (id: number, extra: Record<string, unknown> = {}) =>
+      scan(id, {
+        PlanetClass: "Sudarsky class I gas giant",
+        SurfaceTemperature: 90,
+        AtmosphereComposition: [
+          { Name: "Hydrogen", Percent: 69 },
+          { Name: "Helium", Percent: 31 },
+        ],
+        ...extra,
+      });
+    expect(n.observe(he(1), ctx())).toBe(true);
+    expect(n.observe(he(2), ctx())).toBe(false);
+    expect(n.observe(he(3), ctx())).toBe(false);
+    expect(n.list().filter((x) => x.title === "Helium-rich boxel")).toHaveLength(1);
+    // Another system: its own notice.
+    expect(n.observe(he(1, { StarSystem: "Other", SystemAddress: 42, BodyName: "Other 1" }), ctx())).toBe(true);
+    expect(n.list().filter((x) => x.title === "Helium-rich boxel")).toHaveLength(2);
+  });
+
   it("the owner's repeat shots: arriving in the system names the body once (his exe)", async () => {
     // The shipped list is empty since T8 was done (2026-12-08); the mechanism is tested with a list of its own.
     const repeatShotsIn = (sys: string | null | undefined) =>

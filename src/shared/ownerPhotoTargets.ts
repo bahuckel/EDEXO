@@ -19,6 +19,22 @@ export interface PhotoWindow {
   /** 1: none or almost none shot yet; 2: few shots or an edge still open; 3: the nudge test (class II research). */
   priority: 1 | 2 | 3;
   why: string;
+  /**
+   * Only under this kind of brightest star (starSide): "hot" = O, B, A0-A3; "cool" = A4 and later, F, G, K, M, T Tauri,
+   * brown dwarfs. An unknown or other star (Herbig, white dwarf, neutron star) keeps the window open.
+   */
+  star?: "hot" | "cool";
+}
+
+/** "hot" / "cool" / null for a star class as `${StarType}${Subclass}` (B0, A8, K1, TTS4, AeBe6 ...). */
+export function starSide(star: string | null | undefined): "hot" | "cool" | null {
+  const m = /^([A-Z][A-Za-z_]*?)(\d)?$/.exec((star ?? "").trim());
+  if (!m) return null;
+  const [, t, sub] = m;
+  if (t === "O" || t === "B" || t!.startsWith("B_")) return "hot";
+  if (t === "A") return sub != null && Number(sub) >= 4 ? "cool" : "hot";
+  if (["F", "G", "K", "M", "TTS", "L", "T", "Y", "MS", "S", "C"].includes(t!) || /^[FGKM]_/.test(t!)) return "cool";
+  return null;
 }
 
 const I = "Sudarsky class I gas giant";
@@ -56,13 +72,25 @@ export const PHOTO_WINDOWS: readonly PhotoWindow[] = [
   { cls: "Water giant with life", ...ANY, priority: 1, why: "water giant with life: no shot yet" },
   { cls: "Water giant", ...ANY, priority: 1, why: "water giant: 5 shots (one green water giant known, at 158 K)" },
   { cls: "Helium rich gas giant", ...ANY, priority: 1, why: "helium-rich: 1 shot (they cross 23 green gates; none found yet)" },
+  // The class III blue -> neutral switch moves with the star (plan §76): ~574 K under B / A0 stars, by 563 K under A8 and
+  // cooler. Wanted: where it sits under a cooler star, and the hot edge.
   {
     cls: III,
-    from: 557,
-    to: 575,
+    from: 544,
+    to: 563,
     priority: 1,
-    why: "class III 558-574 K: blue and neutral overlap here; density or the star decides? (dense under a B / A star, or light under a K / G / F / M star, counts most)",
+    star: "cool",
+    why: "class III 545-562 K under a cooler star (A4 or later): where does it turn from blue to neutral? (under B / A0 stars it stays blue to ~574 K)",
   },
+  {
+    cls: III,
+    from: 572,
+    to: 578,
+    priority: 1,
+    star: "hot",
+    why: "class III 573-577 K under a B / early-A star: the hot edge of the blue -> neutral switch (cooler stars turn by 563 K)",
+  },
+
   rungIV(850, "rung 2 crosses the 900 K border", 4),
   rungIV(1250, "rung 4 crosses the 1,400 K border", 4),
   rungIV(1300, "rung 3 crosses the 1,400 K border", 3),
@@ -95,8 +123,14 @@ export const LOW_HELIUM_PCT = 26.5;
  * The open window a gas giant falls in (the highest priority first), or null; with the nudge test, also every gas giant
  * in a nudge window (NUDGE_TEST_WINDOWS).
  */
-export function photoWindowOf(cls: string | null | undefined, tempK: number | null | undefined, nudgeTest = false): PhotoWindow | null {
+export function photoWindowOf(
+  cls: string | null | undefined,
+  tempK: number | null | undefined,
+  nudgeTest = false,
+  star?: string | null,
+): PhotoWindow | null {
   if (!cls) return null;
+  const side = starSide(star);
   const c = cls.trim().toLowerCase();
   let best: PhotoWindow | null = null;
   // The windows' bounds compare the shown temperature (whole kelvin); the nudge windows the real one.
@@ -105,6 +139,7 @@ export function photoWindowOf(cls: string | null | undefined, tempK: number | nu
   for (const w of PHOTO_WINDOWS) {
     if (w.cls.toLowerCase() !== c) continue;
     if (!anyT(w) && (shown == null || shown <= w.from || shown >= w.to)) continue;
+    if (w.star && side && side !== w.star) continue;
     if (!best || w.priority < best.priority) best = w;
   }
   if (best || !nudgeTest) return best;
@@ -123,7 +158,7 @@ const shortClassOf = (c: string) => c.replace(/^Sudarsky class (\w+) gas giant$/
  * the main screen if I scan a gas giant that I need to take a photo of"), or null.
  */
 export function photoNoticeOf(
-  scan: { planetClass?: string | null; surfaceTemperature?: number | null; heliumPct?: number | null; ringed?: boolean },
+  scan: { planetClass?: string | null; surfaceTemperature?: number | null; heliumPct?: number | null; ringed?: boolean; star?: string | null },
   nudgeTest = false,
 ): {
   title: string;
@@ -133,7 +168,7 @@ export function photoNoticeOf(
   // 2026-12-08: "if they are not worth it, exclude them"). Comes back if a ring mask is built (plan-1.4.6 §75).
   if (scan.ringed) return null;
   const t = scan.surfaceTemperature != null ? Math.round(scan.surfaceTemperature) : null;
-  const w = photoWindowOf(scan.planetClass, scan.surfaceTemperature, nudgeTest);
+  const w = photoWindowOf(scan.planetClass, scan.surfaceTemperature, nudgeTest, scan.star);
   if (!w || !scan.planetClass) return null;
   const he = scan.heliumPct != null ? ` · He ${scan.heliumPct.toFixed(1)} %` : "";
   const head = w.priority === 1 ? "Photo ★" : w.priority === 3 ? "Class II photo" : "Photo";

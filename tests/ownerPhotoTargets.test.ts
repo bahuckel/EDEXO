@@ -7,8 +7,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { photoNoticeOf, photoWindowOf, repeatShotOf, repeatShotsIn } from "../src/shared/ownerPhotoTargets.js";
-import { journalScreenshots, photoTargets, screenshotSystems } from "../src/server/ownerPhotoTargets.js";
+import { photoNoticeOf, photoWindowOf, repeatShotOf, repeatShotsIn, starSide } from "../src/shared/ownerPhotoTargets.js";
+import { brightestStarClass, journalScreenshots, photoTargets, screenshotSystems } from "../src/server/ownerPhotoTargets.js";
 
 describe("the open windows", () => {
   it("open only where ringless shots are still few (re-done 2026-12-08 from 929 shots)", () => {
@@ -38,13 +38,42 @@ describe("the open windows", () => {
     expect(photoWindowOf("Icy body", 100)).toBeNull();
   });
 
-  it("keeps the class III 558-574 K gap and class IV round the 1,400 K crossings", () => {
+  it("asks for class III near the blue -> neutral switch only under the star that is still open (plan §76)", () => {
     const III = "Sudarsky class III gas giant";
+    // 545-562 K: only under a cooler star (or an unknown one).
+    expect(photoWindowOf(III, 550, false, "K1")?.why).toMatch(/cooler star/);
+    expect(photoWindowOf(III, 550, false, "A8")?.why).toMatch(/cooler star/);
+    expect(photoWindowOf(III, 550, false, null)?.why).toMatch(/cooler star/);
+    expect(photoWindowOf(III, 550, false, "B0")).toBeNull();
+    expect(photoWindowOf(III, 550, false, "A0")).toBeNull();
+    expect(photoWindowOf(III, 544, false, "K1")).toBeNull();
+    // 563-572 K: both known now.
+    expect(photoWindowOf(III, 566, false, "K1")).toBeNull();
+    expect(photoWindowOf(III, 566, false, "B0")).toBeNull();
+    // 573-577 K: only under a B / early-A star.
+    expect(photoWindowOf(III, 575, false, "B0")?.why).toMatch(/hot edge/);
+    expect(photoWindowOf(III, 575, false, "G2")).toBeNull();
+    expect(photoWindowOf(III, 578, false, "B0")).toBeNull();
+    expect(photoNoticeOf({ planetClass: III, surfaceTemperature: 575, star: "B1" })?.title).toBe("Photo ★: Class III 575 K");
+    expect(photoNoticeOf({ planetClass: III, surfaceTemperature: 575, star: "K3" })).toBeNull();
+  });
+
+  it("sorts star classes into hot and cool, and finds the brightest star", () => {
+    expect(["O5", "B0", "B_BlueWhiteSuperGiant", "A0", "A3"].map(starSide)).toEqual(["hot", "hot", "hot", "hot", "hot"]);
+    expect(["A4", "A8", "F5", "G2", "K", "M4", "TTS4", "L3", "M_RedGiant"].map(starSide)).toEqual(Array(9).fill("cool"));
+    expect(["AeBe6", "N0", "DA4", "H", "", null].map(starSide)).toEqual(Array(6).fill(null));
+    expect(
+      brightestStarClass([
+        { starType: "AeBe", subclass: 6, radius: 1.5e9, surfaceTemperature: 9_000 },
+        { starType: "B", subclass: 0, radius: 2e9, surfaceTemperature: 30_000 },
+        { starType: undefined, radius: 9e9, surfaceTemperature: 100_000 },
+      ]),
+    ).toBe("B0");
+    expect(brightestStarClass([])).toBeNull();
+  });
+
+  it("keeps class IV round the 1,400 K crossings", () => {
     const IV = "Sudarsky class IV gas giant";
-    expect(photoWindowOf(III, 558)?.why).toMatch(/density or the star/);
-    expect(photoWindowOf(III, 574.4)?.priority).toBe(1);
-    expect(photoWindowOf(III, 557)).toBeNull();
-    expect(photoWindowOf(III, 575)).toBeNull();
     expect(photoWindowOf(IV, 838)?.why).toMatch(/rung 2 crosses the 900 K border/);
     expect(photoWindowOf(IV, 870)).toBeNull();
     expect(photoWindowOf(IV, 1225)).toBeNull();
@@ -68,9 +97,9 @@ describe("the open windows", () => {
   });
 
   it("never asks for a ringed body (not measured: owner 2026-12-08), and the repeat list is done", () => {
-    expect(photoNoticeOf({ planetClass: "Sudarsky class III gas giant", surfaceTemperature: 566, ringed: true })).toBeNull();
+    expect(photoNoticeOf({ planetClass: "Sudarsky class III gas giant", surfaceTemperature: 575, ringed: true })).toBeNull();
     expect(photoNoticeOf({ planetClass: "Sudarsky class II gas giant", surfaceTemperature: 200, ringed: true }, true)).toBeNull();
-    expect(photoNoticeOf({ planetClass: "Sudarsky class III gas giant", surfaceTemperature: 566 })?.title).toBe("Photo ★: Class III 566 K");
+    expect(photoNoticeOf({ planetClass: "Sudarsky class III gas giant", surfaceTemperature: 575 })?.title).toBe("Photo ★: Class III 575 K");
     expect(repeatShotOf("dryi aoc no-q e5-123 2")).toBeNull();
     expect(repeatShotsIn("Sifi VP-O d6-10")).toEqual([]);
   });

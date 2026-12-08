@@ -68,6 +68,20 @@ export async function journalScreenshots(dir: string, now = Date.now()): Promise
 const isGiant = (cls: string) => /giant/i.test(cls);
 
 /** The list for the system he is in now (its boxel's systems he visited; a named system alone). */
+/**
+ * The system's brightest star as `${StarType}${Subclass}` (radius² x T⁴), the star the map tint and the class III switch
+ * follow (plan-1.4.6 §24, §76); null when no star is scanned.
+ */
+export function brightestStarClass(recs: Iterable<{ starType?: string | null; subclass?: number | null; radius?: number | null; surfaceTemperature?: number | null }>): string | null {
+  let best: { lum: number; cls: string } | null = null;
+  for (const r of recs) {
+    if (!r.starType?.trim() || !r.radius || !r.surfaceTemperature) continue;
+    const lum = r.radius ** 2 * r.surfaceTemperature ** 4;
+    if (!best || lum > best.lum) best = { lum, cls: `${r.starType.trim()}${r.subclass ?? ""}` };
+  }
+  return best?.cls ?? null;
+}
+
 export function photoTargets(store: GameStateStore, shots: ReadonlyMap<string, number>, nudgeTest = false): PhotoTargetsReport {
   const hereAddr = store.currentSystemAddress;
   const hereName = (hereAddr != null ? store.visitedSystems.get(hereAddr) : null) ?? store.currentSystem ?? null;
@@ -96,7 +110,9 @@ export function photoTargets(store: GameStateStore, shots: ReadonlyMap<string, n
   for (const [addr, name] of mates) {
     const live = store.liveScansInSystem(addr);
     const ids = new Set(live.map((r) => r.bodyId));
-    const recs = [...live, ...store.soldScansInSystem(addr).filter((r) => !ids.has(r.bodyId))].filter(
+    const all = [...live, ...store.soldScansInSystem(addr).filter((r) => !ids.has(r.bodyId))];
+    const star = brightestStarClass(all);
+    const recs = all.filter(
       (r) => !r.isSynthetic && !r.isBarycentreJournal && !r.edsmHydrated && !!r.planetClass && isGiant(r.planetClass),
     );
     const he = systemHeliumOf(recs);
@@ -107,7 +123,7 @@ export function photoTargets(store: GameStateStore, shots: ReadonlyMap<string, n
       // Ringed discs are not measured (no 64 samples, no grid): not on the list (owner 2026-12-08, plan-1.4.6 §75).
       if ((r.rings?.length ?? 0) > 0) continue;
       const t = r.surfaceTemperature != null ? Math.round(r.surfaceTemperature) : null;
-      const w = repeatShotOf(r.bodyName) ?? photoWindowOf(r.planetClass, r.surfaceTemperature, nudgeTest);
+      const w = repeatShotOf(r.bodyName) ?? photoWindowOf(r.planetClass, r.surfaceTemperature, nudgeTest, star);
       if (!w) continue;
       const hp = gasSharePercent(r as unknown as PlanetScan, "Helium");
       rows.push({

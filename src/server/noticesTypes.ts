@@ -40,7 +40,7 @@ export interface NoticesContext {
    * The owner's photo list (his exe only, server/ownerTools.ts; shared/ownerPhotoTargets.ts): a gas giant just scanned
    * that is worth a System map photo, or null. Absent in every other build.
    */
-  photoTarget?(scan: { planetClass?: string | null; surfaceTemperature?: number | null; heliumPct?: number | null; ringed?: boolean }): { title: string; why: string } | null;
+  photoTarget?(scan: { planetClass?: string | null; surfaceTemperature?: number | null; heliumPct?: number | null; ringed?: boolean; systemAddress?: number }): { title: string; why: string } | null;
   /** The owner's repeat shots waiting in a system he just arrived in (his exe only; shared/ownerPhotoTargets.ts). */
   photoRepeats?(system: string): { body: string; why: string }[];
   /** A body the store already has, by `system:body` key — a moon's parent, for the ring features. */
