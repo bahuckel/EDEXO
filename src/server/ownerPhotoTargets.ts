@@ -104,6 +104,8 @@ export function photoTargets(store: GameStateStore, shots: ReadonlyMap<string, n
     for (const r of recs) {
       gasGiants++;
       if (/^sudarsky class ii gas giant$/i.test(r.planetClass!.trim())) classII++;
+      // Ringed discs are not measured (no 64 samples, no grid): not on the list (owner 2026-12-08, plan-1.4.6 §75).
+      if ((r.rings?.length ?? 0) > 0) continue;
       const t = r.surfaceTemperature != null ? Math.round(r.surfaceTemperature) : null;
       const w = repeatShotOf(r.bodyName) ?? photoWindowOf(r.planetClass, r.surfaceTemperature, nudgeTest);
       if (!w) continue;

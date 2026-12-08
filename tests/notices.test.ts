@@ -85,20 +85,22 @@ describe("notices", () => {
         ],
       });
     // Not offered (every build but his): no notice.
-    expect(n.observe(gg(4, 910), ctx())).toBe(false);
+    expect(n.observe(gg(4, 1300), ctx())).toBe(false);
     const c = { ...ctx(), photoTarget: photoNoticeOf };
-    expect(n.observe(gg(5, 910), c)).toBe(true);
+    expect(n.observe(gg(5, 1300), c)).toBe(true);
     expect(n.list().find((x) => x.id.startsWith("photo:"))).toMatchObject({
       kind: "notable",
-      title: "Photo ★: Class IV 910 K",
-      text: expect.stringContaining("then the violet → dark red edge (exactly 900 K = GGG) · He 27.6 % · 1,156 ls"),
+      title: "Photo ★: Class IV 1300 K",
+      text: expect.stringContaining("at 1300 K, 3 shots (one each side measures its weight; exactly 1300 K = GGG) · He 27.6 % · 1,156 ls"),
     });
     // Inside a known band: nothing.
     expect(n.observe(gg(6, 1000), c)).toBe(false);
   });
 
   it("the owner's repeat shots: arriving in the system names the body once (his exe)", async () => {
-    const { repeatShotsIn } = await import("../src/shared/ownerPhotoTargets.js");
+    // The shipped list is empty since T8 was done (2026-12-08); the mechanism is tested with a list of its own.
+    const repeatShotsIn = (sys: string | null | undefined) =>
+      sys === "Sifi VP-O d6-10" ? [{ body: "Sifi VP-O d6-10 AB 5", why: "repeat shot, same framing as shot 0689: same belts as before, or new ones?" }] : [];
     const n = createNoticesService({ filePath: null });
     n.setPrefs({ records: false });
     const jump = (sys: string, ts: string) => ({ timestamp: ts, event: "FSDJump", StarSystem: sys, SystemAddress: 42 });

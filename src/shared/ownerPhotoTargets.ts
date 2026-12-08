@@ -26,7 +26,6 @@ const II = "Sudarsky class II gas giant";
 const III = "Sudarsky class III gas giant";
 const IV = "Sudarsky class IV gas giant";
 const V = "Sudarsky class V gas giant";
-const AMMONIA = "Gas giant with ammonia based life";
 const ANY = { from: -1, to: 100_000 };
 
 /**
@@ -38,35 +37,39 @@ const ANY = { from: -1, to: 100_000 };
  * the 1,150-1,350 K crossings, class V from 1,500 K, water-based life under 223 K. Left out (owner 2026-12-07): helium gas giants, which look like the
  * ordinary class of their temperature (52 Herculis shots), and only 18 are known.
  */
-const rungIII = (k: number): PhotoWindow => {
-  const c = 700 - 30 * k;
-  return { cls: III, from: c - 7, to: c + 7, priority: 1, why: `class III ${c - 6}-${c + 6} K: rung ${k + 1} crosses the 700 K border at ${c} K (one each side measures its weight; exactly ${c} K = GGG)` };
-};
-const rungIV = (c: number, rungs: string): PhotoWindow => ({
+const rungIV = (c: number, rungs: string, shots: number): PhotoWindow => ({
   cls: IV,
   from: c - 13,
   to: c + 13,
   priority: 1,
-  why: `class IV ${c - 12}-${c + 12} K: ${rungs} at ${c} K (one each side measures its weight; exactly ${c} K = GGG)`,
+  why: `class IV ${c - 12}-${c + 12} K: ${rungs} at ${c} K, ${shots} shots (one each side measures its weight; exactly ${c} K = GGG)`,
 });
+/*
+ * Re-done 2026-12-08 from 929 shots (630 ringless; docs/plan-1.4.6.md §69-§75): about 8 ringless shots wanted per
+ * window. Closed then: the class III rung crossings of 700 K (T1 done, §69; the 680 K switch confirmed, §71), class IV
+ * 887-925 K (10 shots) and 1,137-1,215 K (12), class I under 36 K (8) and 137-150 K (8), ammonia-based life (34),
+ * water-based life 223-250 K (11). Still open: the class III 558-574 K gap (blue and neutral overlap: density or the
+ * star? §71), class IV round the 1,400 K crossings and above 1,365 K, class V under 1,500 K, class I 75-80 K, water
+ * giants and helium-rich giants. Counts in `why` are ringless shots.
+ */
 export const PHOTO_WINDOWS: readonly PhotoWindow[] = [
   { cls: "Water giant with life", ...ANY, priority: 1, why: "water giant with life: no shot yet" },
-  { cls: "Water giant", ...ANY, priority: 1, why: "water giant: 3 shots (one green water giant known, at 158 K)" },
-  { cls: "Helium rich gas giant", ...ANY, priority: 1, why: "helium-rich: 3 shots (they cross 23 green gates; none found yet)" },
-  ...[6, 5, 4, 3, 2, 1, 0].map(rungIII),
-  rungIV(850, "rung 2 crosses the 900 K border"),
-  { cls: IV, from: 886, to: 926, priority: 1, why: "class IV 887-925 K: rung 1 crosses the 900 K border at 900 K, then the violet → dark red edge (exactly 900 K = GGG)" },
-  { cls: IV, from: 1136, to: 1216, priority: 1, why: "class IV 1,137-1,215 K: rungs 6 / 5 cross the 1,400 K border at 1,150 / 1,200 K (one each side measures their weight; exactly on one = GGG)" },
-  rungIV(1250, "rung 4 crosses the 1,400 K border"),
-  rungIV(1300, "rung 3 crosses the 1,400 K border"),
-  rungIV(1350, "rung 2 crosses the 1,400 K border"),
-  { cls: IV, from: 1364, to: 100_000, priority: 1, why: "class IV at 1,365 K and up: 1 shot (rung 1 crosses 1,400 K at 1,400 K; above it, does it look like class V?)" },
-  { cls: V, from: 1399, to: 1501, priority: 1, why: "class V under 1,500 K: 6 shots (olive under ~1,440 K, pale above; the only green gate is exactly 1,400 K)" },
-  { cls: I, from: -1, to: 36, priority: 2, why: "class I under 36 K: cream to 27 K, blue from 29 K, one blue at 22 K (where does it turn, and was 22 K odd?)" },
-  { cls: I, from: 74, to: 81, priority: 2, why: "class I 75-80 K: 4 shots (the ceiling jump: density decides how many layers cross 115 K)" },
-  { cls: I, from: 136, to: 151, priority: 2, why: "class I 137-150 K: 4 shots (brown with storms → pale, next to class II)" },
-  { cls: AMMONIA, ...ANY, priority: 2, why: "ammonia-based life: 9 shots" },
-  { cls: "Gas giant with water based life", from: 222, to: 251, priority: 2, why: "water-based life 223-250 K: 3 shots (brown → pale edge)" },
+  { cls: "Water giant", ...ANY, priority: 1, why: "water giant: 5 shots (one green water giant known, at 158 K)" },
+  { cls: "Helium rich gas giant", ...ANY, priority: 1, why: "helium-rich: 1 shot (they cross 23 green gates; none found yet)" },
+  {
+    cls: III,
+    from: 557,
+    to: 575,
+    priority: 1,
+    why: "class III 558-574 K: blue and neutral overlap here; density or the star decides? (dense under a B / A star, or light under a K / G / F / M star, counts most)",
+  },
+  rungIV(850, "rung 2 crosses the 900 K border", 4),
+  rungIV(1250, "rung 4 crosses the 1,400 K border", 4),
+  rungIV(1300, "rung 3 crosses the 1,400 K border", 3),
+  rungIV(1350, "rung 2 crosses the 1,400 K border", 5),
+  { cls: IV, from: 1364, to: 100_000, priority: 1, why: "class IV at 1,365 K and up: 2 shots (rung 1 crosses 1,400 K at 1,400 K; above it, does it look like class V?)" },
+  { cls: V, from: 1399, to: 1501, priority: 1, why: "class V under 1,500 K: 3 shots (olive under ~1,440 K, pale above; the only green gate is exactly 1,400 K)" },
+  { cls: I, from: 74, to: 81, priority: 2, why: "class I 75-80 K: 6 shots (the ceiling jump: density decides how many layers cross 115 K)" },
 ];
 
 /**
@@ -80,7 +83,9 @@ export const PHOTO_WINDOWS: readonly PhotoWindow[] = [
  * window above. Ranges [from, to) in K, the real temperature.
  */
 export const NUDGE_TEST_WINDOWS: readonly PhotoWindow[] = [
-  { cls: II, ...ANY, priority: 3, why: "class II research: every one (draw under 270 K or over it? pink / green spots near the equator or storms: extra shots)" },
+  // 2026-12-08 (plan §71-§74): the look is a per-body draw, not the body's numbers; what sets the draw is tested by
+  // class II that share a seed (same system, one boxel, same-star twins), so every ringless one still counts.
+  { cls: II, ...ANY, priority: 3, why: "class II seed research: every ringless one (all the class II of one system together count most)" },
 ];
 
 /** A boxel whose gas giants' helium is under this tests whether the edges move (his two boxels: 27.5-28.7 %). */
@@ -124,14 +129,15 @@ export function photoNoticeOf(
   title: string;
   why: string;
 } | null {
+  // Ringed: the measuring pipeline skips ringed discs (no 64 samples, no grid), so they add nothing yet (owner
+  // 2026-12-08: "if they are not worth it, exclude them"). Comes back if a ring mask is built (plan-1.4.6 §75).
+  if (scan.ringed) return null;
   const t = scan.surfaceTemperature != null ? Math.round(scan.surfaceTemperature) : null;
   const w = photoWindowOf(scan.planetClass, scan.surfaceTemperature, nudgeTest);
   if (!w || !scan.planetClass) return null;
   const he = scan.heliumPct != null ? ` · He ${scan.heliumPct.toFixed(1)} %` : "";
-  // The colour samples skip what rings cover, so a ringless body of the same window counts more (plan-1.4.6 §55).
-  const ring = scan.ringed ? " · ringed (a ringless one counts more)" : "";
-  const head = w.priority === 1 ? "Photo ★" : w.priority === 3 ? "Nudge test photo" : "Photo";
-  return { title: `${head}: ${shortClassOf(scan.planetClass.trim())}${t != null ? ` ${t} K` : ""}`, why: `${w.why}${he}${ring}` };
+  const head = w.priority === 1 ? "Photo ★" : w.priority === 3 ? "Class II photo" : "Photo";
+  return { title: `${head}: ${shortClassOf(scan.planetClass.trim())}${t != null ? ` ${t} K` : ""}`, why: `${w.why}${he}` };
 }
 
 /**
@@ -145,18 +151,9 @@ export interface RepeatShot {
   /** His earlier screenshot's number. */
   earlier: string;
 }
-export const REPEAT_SHOTS: readonly RepeatShot[] = [
-  { system: "Eorgh Prou PZ-G b53-0", body: "Eorgh Prou PZ-G b53-0 3", earlier: "0731" },
-  { system: "Eol Prou QO-R e4-1190", body: "Eol Prou QO-R e4-1190 11", earlier: "0691" },
-  { system: "Flyai Flyuae VO-A c0", body: "Flyai Flyuae VO-A c0 3", earlier: "0694" },
-  { system: "Dryi Aoc NO-Q e5-123", body: "Dryi Aoc NO-Q e5-123 2", earlier: "0148" },
-  { system: "Dryi Aoc NO-Q e5-92", body: "Dryi Aoc NO-Q e5-92 5", earlier: "0225" },
-  { system: "Dryi Aoc NO-Q e5-155", body: "Dryi Aoc NO-Q e5-155 12", earlier: "0195" },
-  { system: "Dryi Aoc NO-Q e5-140", body: "Dryi Aoc NO-Q e5-140 11", earlier: "0139" },
-  { system: "Sifi VP-O d6-10", body: "Sifi VP-O d6-10 AB 5", earlier: "0689" },
-  { system: "Eorgh Prou LX-U f2-2130", body: "Eorgh Prou LX-U f2-2130 8", earlier: "0241" },
-  { system: "Weqea PX-U e2-5", body: "Weqea PX-U e2-5 3 a", earlier: "0359" },
-];
+// Emptied 2026-12-08: test T8 is done (76 bodies shot twice; belts and patches are fixed per body, the disc grid matches
+// repeat shots at r 0.98, plan-1.4.6 §66 / §74). The mechanism stays for a future repeat test.
+export const REPEAT_SHOTS: readonly RepeatShot[] = [];
 
 const repeatWhy = (r: RepeatShot) => `repeat shot, same framing as shot ${r.earlier}: same belts as before, or new ones?`;
 
