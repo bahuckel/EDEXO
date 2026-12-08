@@ -111,7 +111,8 @@ function requestSky(job: Omit<SkyJob, "id">, done: (image: CanvasImageSource) =>
 
 function measure(host: HTMLElement, art: Element): Layout {
   const text: Layout["taken"] = [];
-  return { w: host.clientWidth, h: host.clientHeight, taken: drawnRects(host, art, text), text };
+  const shapes: NonNullable<Layout["shapes"]> = new Map();
+  return { w: host.clientWidth, h: host.clientHeight, taken: drawnRects(host, art, text, shapes), text, shapes };
 }
 
 interface Props {
@@ -188,9 +189,31 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
       timer = window.setTimeout(build, scene ? 250 : 0);
     };
     schedule();
+    /*
+      The header itself resized (the window dragged wider or narrower): built again on the next frame, not 250 ms
+      later. Its canvases are sized by CSS, so until then the picture stretched and the shade under each card slid
+      off it, a dark box beside the card (owner, 2026-12-08). A build takes ~15-45 ms.
+    */
+    let sizeFrame = 0;
+    let size = "";
+    const onResize = () => {
+      const next = `${host.clientWidth}x${host.clientHeight}`;
+      if (next === size || !scene) {
+        size = next;
+        schedule();
+        return;
+      }
+      size = next;
+      window.clearTimeout(timer);
+      if (!sizeFrame)
+        sizeFrame = requestAnimationFrame(() => {
+          sizeFrame = 0;
+          build();
+        });
+    };
 
     // The header's size, each of its blocks, and blocks coming and going (a Notable card, a route card).
-    const ro = new ResizeObserver(schedule);
+    const ro = new ResizeObserver(onResize);
     ro.observe(host);
     for (const child of host.children) if (child !== box) ro.observe(child);
     const mo = new MutationObserver((records) => {
@@ -228,6 +251,7 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
       alive = false;
       window.clearTimeout(timer);
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(sizeFrame);
       cancelSky?.();
       ro.disconnect();
       mo.disconnect();

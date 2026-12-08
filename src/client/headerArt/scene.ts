@@ -13,7 +13,7 @@
  */
 import type { AnyCanvas, Ctx } from "./canvas";
 import { drawBackLand, drawRingsAndGlints, grainPattern, landModel, plantsLayer, type LandStyle } from "./land";
-import type { Layout } from "./layout";
+import type { Corners, Layout } from "./layout";
 import { clamp, lerp, palette, rng, sstep } from "./maths";
 import type { PlantKind } from "./plants";
 import { skyPlace, type SkyGeometry } from "./sky";
@@ -48,6 +48,34 @@ function pageLayer(w: number, h: number, dpr: number): [HTMLCanvasElement, Ctx] 
   const cx = cv.getContext("2d")!;
   cx.scale(dpr, dpr);
   return [cv, cx];
+}
+
+/**
+ * A box as a path, with its corners cut or rounded as the page draws them (`inset`: px the box was shrunk by, taken
+ * off the corners too so the shape stays inside the page's own edge).
+ */
+function boxPath(cx: Ctx, l: number, t: number, r: number, b: number, shape: Corners | undefined, inset: number): void {
+  cx.beginPath();
+  if (!shape) {
+    cx.rect(l, t, r - l, b - t);
+    return;
+  }
+  const max = Math.min(r - l, b - t) / 2;
+  const [tl, tr, br, bl] = shape.r.map((v) => clamp(v - inset, 0, max)) as [number, number, number, number];
+  const corner = (x: number, y: number, x2: number, y2: number, rad: number) => {
+    if (shape.bevel || rad <= 0) cx.lineTo(x2, y2);
+    else cx.arcTo(x, y, x2, y2, rad);
+  };
+  cx.moveTo(l + tl, t);
+  cx.lineTo(r - tr, t);
+  corner(r, t, r, t + tr, tr);
+  cx.lineTo(r, b - br);
+  corner(r, b, r - br, b, br);
+  cx.lineTo(l + bl, b);
+  corner(l, b, l, b - bl, bl);
+  cx.lineTo(l, t + tl);
+  corner(l, t, l + tl, t, tl);
+  cx.closePath();
 }
 
 /** Builds the land's layers into `box`. */
@@ -85,10 +113,12 @@ export function turningScene(box: HTMLElement, L: Layout, look: SceneLook): Turn
       card with a 26 px edge read as a cut-out round every card, the search and the buttons (owner, 2026-11-17: "soft
       shadows to give them some depth, but nothing that aggressively cut out").
     */
+    // In the box's own shape: a square shade showed in a cut card's corners as a black triangle (owner, 2026-12-08).
     for (const rect of taken) {
       if (bare.has(rect)) continue;
       const [l, t, r, b] = rect;
-      bx.fillRect(l + 1, t + 1, r - l - 2, b - t - 2);
+      boxPath(bx, l + 1, t + 1, r - 1, b - 1, L.shapes?.get(rect), 1);
+      bx.fill();
     }
     bx.shadowColor = `rgba(${look.shade},${alpha * 0.55})`;
     bx.shadowOffsetX = off * dpr;
@@ -97,7 +127,8 @@ export function turningScene(box: HTMLElement, L: Layout, look: SceneLook): Turn
     for (const rect of taken) {
       if (bare.has(rect)) continue;
       const [l, t, r, b] = rect;
-      bx.fillRect(l - off, t, r - l, b - t);
+      boxPath(bx, l - off, t, r - off, b, L.shapes?.get(rect), 0);
+      bx.fill();
     }
     /*
       Bare text has no box, so it gets none: only the blur of a thin bar along its middle (owner, 2026-11-17: the

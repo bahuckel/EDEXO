@@ -16,10 +16,33 @@ export interface Layout {
   taken: Rect[];
   /** The runs of bare text among them: shaded with a soft shadow, not a box (they have no box of their own). */
   text?: Rect[];
+  /** The boxes whose corners are cut or rounded, and how: their shade follows that shape, not the square box. */
+  shapes?: Map<Rect, Corners>;
+}
+
+/** A box's corners, top-left, top-right, bottom-right, bottom-left (px); `bevel` cuts them straight, else round. */
+export interface Corners {
+  r: [number, number, number, number];
+  bevel: boolean;
+}
+
+/**
+ * A box's corners as the page paints them: its border radii, cut straight where corner-shape is bevel (the
+ * chamfered cards, the search box, the bell: chamfer.css). Null for a square box.
+ */
+export function cornersOf(cs: CSSStyleDeclaration): Corners | null {
+  const r: Corners["r"] = [
+    parseFloat(cs.borderTopLeftRadius) || 0,
+    parseFloat(cs.borderTopRightRadius) || 0,
+    parseFloat(cs.borderBottomRightRadius) || 0,
+    parseFloat(cs.borderBottomLeftRadius) || 0,
+  ];
+  if (!r.some((v) => v > 0)) return null;
+  return { r, bevel: cs.getPropertyValue("corner-shape").includes("bevel") };
 }
 
 /** Every box laid out in the header and every run of bare text; the runs of text also go in `text`, if given. */
-export function drawnRects(host: HTMLElement, art: Element, text?: Rect[]): Rect[] {
+export function drawnRects(host: HTMLElement, art: Element, text?: Rect[], shapes?: Map<Rect, Corners>): Rect[] {
   const box = host.getBoundingClientRect();
   const out: Rect[] = [];
   const add = (r: DOMRect) => out.push([r.left - box.left, r.top - box.top, r.right - box.left, r.bottom - box.top]);
@@ -42,6 +65,8 @@ export function drawnRects(host: HTMLElement, art: Element, text?: Rect[]): Rect
     if (cs.visibility === "hidden") continue;
     if (cs.backgroundColor !== "rgba(0, 0, 0, 0)" || cs.backgroundImage !== "none" || parseFloat(cs.borderTopWidth) > 0) {
       add(r);
+      const corners = shapes ? cornersOf(cs) : null;
+      if (corners) shapes!.set(out[out.length - 1]!, corners);
       continue;
     }
     // Bare text: the text itself, not its box (a full-width line with a few words on the left).
