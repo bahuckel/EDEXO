@@ -241,3 +241,37 @@
   }
 }
 
+
+/*
+  Cut corners painted, not clipped, where the header's turning sky is behind them (owner, 2026-12-08: black marks in
+  the cut corners of the Notable cards, the star and System cards, the search box and the bell, since the sky turns).
+  The sky's canvases are GPU layers, so every card drawn over them gets a GPU layer of its own, and a clip-path on
+  such a layer is a GPU mask; on his graphics card the masked-off corners came out black. A bevelled corner-shape
+  is how the box is painted (its border follows the bevel), so no mask is left to fail and the cut-edge bands above
+  are not needed. Browsers without corner-shape keep the clip-path and the bands.
+*/
+@supports (corner-shape: bevel) {
+  .cockpit-card {
+    clip-path: none;
+    border-radius: 0 var(--cut) 0 var(--cut);
+    corner-shape: bevel;
+  }
+  .cockpit-card::before,
+  .cockpit-card::after {
+    content: none;
+  }
+  .top :is(input[type="search"], input[type="text"], .btn-top-neutral, .btn-top-toggle) {
+    clip-path: none;
+    /* !important: cockpit.css squares these buttons with border-radius: 0 !important. */
+    border-radius: var(--cut) 0 var(--cut) 0 !important;
+    corner-shape: bevel;
+  }
+  .top :is(.btn-top-neutral, .btn-top-toggle)::before,
+  .top :is(.btn-top-neutral, .btn-top-toggle)::after {
+    content: none;
+  }
+  /* The inputs' two cut-edge gradients go too; the bevelled border draws those edges. */
+  .top :is(input[type="search"], input[type="text"]) {
+    background-image: none !important;
+  }
+}

@@ -13,7 +13,7 @@
  * figures, and the journal is the default source. Each star is one line with a coloured dot for what it
  * is good for.
  */
-import type { MouseEvent as ReactMouseEvent } from "react";
+import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import type { NotableBodyInfo, PrimaryStarHeaderEntryDTO, SystemKind } from "@shared/types";
 import { CopySystemButton } from "./CopySystemButton";
 import { BOOKMARK_STAR_FIELDS, BookmarkStar } from "./BookmarkButton";
@@ -197,6 +197,9 @@ export const SystemCardRow = memoOnSnapSlice(SYSTEM_CARD_FIELDS, function System
           <section
             className={`sys-notable-card${notable.length === 1 ? " sys-notable-card--solo" : ""}`}
             aria-label="Notable bodies"
+            // Two to a column up to 6; more get a third row (and more), three columns at most, so a long list
+            // does not run off the header (owner 2026-12-08: 8 notables ran past the right edge).
+            style={{ "--notable-rows": notable.length <= 6 ? 2 : Math.ceil(notable.length / 3) } as CSSProperties}
           >
             <span className="sys-card__k sys-notable-card__k">Notable</span>
             <ul>
