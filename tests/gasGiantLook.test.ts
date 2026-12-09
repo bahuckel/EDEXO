@@ -189,7 +189,7 @@ describe("class III: the star-sided switch, the wisp bands, rung 3's own ramp (o
     // two stars' star-light offsets)
     const cool = at(568, "K", 5);
     const hot = at(568, "B", 0);
-    const star = [0, 1, 2].map((c) => starOffsetLab("III", "K")[c]! - starOffsetLab("III", "B")[c]!);
+    const star = [0, 1, 2].map((c) => starOffsetLab("III", "K", 5)[c]! - starOffsetLab("III", "B", 0)[c]!);
     for (let c = 0; c < 3; c++) {
       const d = cool.stopsLab[3]![c]! - hot.stopsLab[3]![c]! - star[c]!;
       expect(c === 0 ? Math.abs(d) : d).toBeCloseTo(c === 0 ? Math.abs(CLASS_III_SWITCH.lab[0]) : CLASS_III_SWITCH.lab[c]!, 5);
@@ -231,6 +231,13 @@ describe("star light (owner 2026-12-09, plan-1.4.6 §81-§82): the tint keeps th
     expect(starOffsetLab("II", "N")[0]).toBeLessThan(starOffsetLab("II", "B")[0] - 3);
   });
 
+  it("lights a giant by a hotter star of the same group bluer (the subclass slope)", () => {
+    expect(starOffsetLab("II", "A", 0)[2]).toBeLessThan(starOffsetLab("II", "A", 9)[2]);
+    expect(starOffsetLab("II", "TTS", 1)[2]).toBeLessThan(starOffsetLab("II", "TTS", 9)[2]);
+    // no subclass known: the group's offset alone
+    expect(starOffsetLab("II", "A", null)).toEqual(starOffsetLab("II", "A"));
+  });
+
   it("gives a star of no group the class's mean offset, the same as no main star", () => {
     expect(starOffsetLab("II", "DA")).toEqual(starOffsetLab("II", null));
     expect(c2("H").stopsLab).toEqual(c2(null).stopsLab);
@@ -239,7 +246,7 @@ describe("star light (owner 2026-12-09, plan-1.4.6 §81-§82): the tint keeps th
   it("adds the offset to every layer stop and leaves the default green alone", () => {
     const b = c2("B", 2);
     const n = c2("N");
-    const d = [0, 1, 2].map((c) => starOffsetLab("II", "N")[c]! - starOffsetLab("II", "B")[c]!);
+    const d = [0, 1, 2].map((c) => starOffsetLab("II", "N", 0)[c]! - starOffsetLab("II", "B", 2)[c]!);
     for (let k = 0; k < 7; k++) for (let c = 0; c < 3; c++) {
       // stops clamp lightness to 4-95; class II stops sit well inside it
       expect(n.stopsLab[k]![c]! - b.stopsLab[k]![c]!).toBeCloseTo(d[c]!, 5);

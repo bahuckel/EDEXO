@@ -46,6 +46,7 @@ import {
   LAYER_RAMP_RUNG3_III,
   STAR_OFFSET,
   STAR_OFFSET_ANY_CLASS,
+  STAR_SUB_SLOPE,
   STAR_TINT_GAIN,
   SURFACE_OFFSET,
 } from "./gasGiantPalette";
@@ -129,11 +130,22 @@ export function starOffsetGroup(starType: string | null | undefined): string | n
   return null;
 }
 
-/** The star-light offset (CIELAB) for a class and main star: the class's own table, else the pooled one; `any` for no group. */
-export function starOffsetLab(cls: string, starType: string | null | undefined): readonly [number, number, number] {
+/**
+ * The star-light offset (CIELAB) for a class and main star: the class's own table, else the pooled one; `any` for no
+ * group. With the subclass known, the group's slope (STAR_SUB_SLOPE) moves it: hotter stars of a group light bluer.
+ */
+export function starOffsetLab(
+  cls: string,
+  starType: string | null | undefined,
+  subclass?: number | null,
+): readonly [number, number, number] {
   const row = STAR_OFFSET[cls] ?? STAR_OFFSET_ANY_CLASS;
   const g = starOffsetGroup(starType);
-  return (g ? row[g] : undefined) ?? row.any ?? [0, 0, 0];
+  const base = (g ? row[g] : undefined) ?? row.any ?? [0, 0, 0];
+  const slope = g && g in row && subclass != null ? STAR_SUB_SLOPE[g] : undefined;
+  if (!slope) return base;
+  const f = (subclass! - 4.5) / 4.5;
+  return [base[0] + slope[0] * f, base[1] + slope[1] * f, base[2] + slope[2] * f];
 }
 
 /**
@@ -343,7 +355,7 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
   // A rung exactly on a crack (32-bit, as ladderGreen tests it) gets no layer colour: the default green.
   const greenIdx = nudge === "always" ? -1 : rungs.findIndex((r) => cracks.includes(r));
   const greenStop = greenIdx >= 0 ? greenIdx : null;
-  // colour borders at the surface the ladder does not explain (class I: lighter from 140 K, cream below 28.5 K), on
+  // colour borders at the surface the ladder does not explain (class I: lighter from 140 K, cream below 25.4 K), on
   // every layer stop
   const lift: Lab = [0, 0, 0];
   for (const b of SURFACE_OFFSET) {
@@ -375,15 +387,17 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
     for (const a of adds) for (let c = 0; c < 3; c++) lift[c] = lift[c]! + a[c]!;
   }
   // star light the photo tint leaves (plan-1.4.6 §81-§82)
-  const so = starOffsetLab(cls, input.mainStar?.starType);
+  const so = starOffsetLab(cls, input.mainStar?.starType, input.mainStar?.subclass);
   for (let c = 0; c < 3; c++) lift[c] = lift[c]! + so[c]!;
   const stopsLab: Lab[] = placed.map((p, k) =>
     k === greenStop
       ? ([...DEFAULT_GREEN_LAB] as Lab)
       : ([Math.min(95, Math.max(4, p.lab[0] + lift[0])), p.lab[1] + lift[1], p.lab[2] + lift[2]] as Lab),
   );
-  // the lightness swing of the cloud layer under the field (stops 3-5), else the class's
-  const shadeLab: Lab = [...(FIELD_SHADE_LAYER[`${cls}:${layers[2]}${layers[3]}${layers[4]}`] ?? fs?.shade ?? [2, 0, 0])];
+  // the lightness swing of the cloud layers under the field (stops 3-6: the dark end reaches stop 6), else the class's
+  const shadeLab: Lab = [
+    ...(FIELD_SHADE_LAYER[`${cls}:${layers[2]}${layers[3]}${layers[4]}${layers[5]}`] ?? fs?.shade ?? [2, 0, 0]),
+  ];
   const tintStep = tintStepOf(input.mainStar?.starType, input.mainStar?.subclass);
   const gain = tintStep ? (STAR_TINT_GAIN[tintStep] ?? null) : null;
   // disc = the field's middle (z 0); light / dark bands = the top / bottom 15 % of the disc's lightness (z ±1.04)
