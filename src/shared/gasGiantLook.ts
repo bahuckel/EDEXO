@@ -16,7 +16,9 @@
  *    crack (rung 4 ≈ 93 % of the disc, rung 5 ≈ 71 %, rung 3 ≈ 35 %: centre ≈ 4.5);
  *  - band strength follows class and density (BAND_SHAPE), texture (eddies, streaks, storms) the class (TEXTURE);
  *  - the System map draws every giant with its bands at the same slant (≈ 11.5°, rising to the right; measured on
- *    430 discs, independent of the axial tilt) and tints it by the system's main star (STAR_TINT_GAIN).
+ *    430 discs, independent of the axial tilt) and tints it by the system's main star (STAR_TINT_GAIN);
+ *  - the tint keeps the star's brightness, so a star-light offset per class and main-star group lifts or darkens the
+ *    stops (STAR_OFFSET: by a neutron star darker, by a B star lighter; plan-1.4.6 §81-§82).
  * Where each belt sits is not known (no seed found): the pattern is generated per body from a seed, the same body
  * always looks the same; its statistics (band count, contrast, eddies, storms) follow the class.
  *
@@ -42,6 +44,8 @@ import {
   LAYER_RAMP,
   LAYER_RAMP_ANY,
   LAYER_RAMP_RUNG3_III,
+  STAR_OFFSET,
+  STAR_OFFSET_ANY_CLASS,
   STAR_TINT_GAIN,
   SURFACE_OFFSET,
 } from "./gasGiantPalette";
@@ -111,6 +115,25 @@ export function tintStepOf(starType: string | null | undefined, subclass: number
   // No class II was photographed by an O star; its giants look as blue as by a B star (class V by O0, his photos).
   if (t[0] === "O") return "B";
   return null;
+}
+
+/**
+ * The main star's star-light offset group (STAR_OFFSET): O B A F G K M (giant forms too: "K_OrangeGiant"), N, TTS, AeBe;
+ * null for any other star (white dwarfs, black holes, Wolf-Rayet, carbon, brown dwarfs). Mirrors star_group() in
+ * docs/perf/1.4.6/fit_q64.py, which fitted STAR_OFFSET.
+ */
+export function starOffsetGroup(starType: string | null | undefined): string | null {
+  const t = (starType ?? "").trim();
+  if (["O", "B", "A", "F", "G", "K", "M", "N", "TTS", "AeBe"].includes(t)) return t;
+  if (t.length > 2 && t[1] === "_" && "OBAFGKM".includes(t[0]!)) return t[0]!;
+  return null;
+}
+
+/** The star-light offset (CIELAB) for a class and main star: the class's own table, else the pooled one; `any` for no group. */
+export function starOffsetLab(cls: string, starType: string | null | undefined): readonly [number, number, number] {
+  const row = STAR_OFFSET[cls] ?? STAR_OFFSET_ANY_CLASS;
+  const g = starOffsetGroup(starType);
+  return (g ? row[g] : undefined) ?? row.any ?? [0, 0, 0];
 }
 
 /**
@@ -351,6 +374,9 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
     }
     for (const a of adds) for (let c = 0; c < 3; c++) lift[c] = lift[c]! + a[c]!;
   }
+  // star light the photo tint leaves (plan-1.4.6 §81-§82)
+  const so = starOffsetLab(cls, input.mainStar?.starType);
+  for (let c = 0; c < 3; c++) lift[c] = lift[c]! + so[c]!;
   const stopsLab: Lab[] = placed.map((p, k) =>
     k === greenStop
       ? ([...DEFAULT_GREEN_LAB] as Lab)

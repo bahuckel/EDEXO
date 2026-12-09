@@ -9,6 +9,8 @@ import {
   predictGasGiantLook,
   renderGasGiantDisc,
   renderGasGiantMap,
+  starOffsetGroup,
+  starOffsetLab,
   switchSide,
   tintStepOf,
 } from "../src/shared/gasGiantLook.js";
@@ -183,14 +185,16 @@ describe("class III: the star-sided switch, the wisp bands, rung 3's own ramp (o
   });
 
   it("adds the switch's colour from 563 K under a cool star, from 574 K under a hot one", () => {
-    // 568 K: past the switch under a K star, not yet under a B star; the rest of the look is the same body
+    // 568 K: past the switch under a K star, not yet under a B star; the rest of the look is the same body (less the
+    // two stars' star-light offsets)
     const cool = at(568, "K", 5);
     const hot = at(568, "B", 0);
+    const star = [0, 1, 2].map((c) => starOffsetLab("III", "K")[c]! - starOffsetLab("III", "B")[c]!);
     for (let c = 0; c < 3; c++) {
-      const d = cool.stopsLab[3]![c]! - hot.stopsLab[3]![c]!;
+      const d = cool.stopsLab[3]![c]! - hot.stopsLab[3]![c]! - star[c]!;
       expect(c === 0 ? Math.abs(d) : d).toBeCloseTo(c === 0 ? Math.abs(CLASS_III_SWITCH.lab[0]) : CLASS_III_SWITCH.lab[c]!, 5);
     }
-    expect(at(575, "B", 0).stopsLab[3]![2]).toBeCloseTo(at(575, "K", 5).stopsLab[3]![2]!, 5);
+    expect(at(575, "B", 0).stopsLab[3]![2]! + star[2]!).toBeCloseTo(at(575, "K", 5).stopsLab[3]![2]!, 5);
   });
 
   it("lights the light half of the disc in the wisp bands only, and only there", () => {
@@ -203,5 +207,46 @@ describe("class III: the star-sided switch, the wisp bands, rung 3's own ramp (o
     expect(at(610, "K", 5).tailLab).toBeNull();
     expect(at(480, "K", 5).tailLab).toBeNull();
     expect(predictGasGiantLook({ planetClass: C4, surfaceTempK: 700, massEM: 300, radiusM: 7e7 })!.tailLab).toBeNull();
+  });
+});
+
+describe("star light (owner 2026-12-09, plan-1.4.6 §81-§82): the tint keeps the star's brightness", () => {
+  const c2 = (starType: string | null, subclass: number | null = 0) =>
+    predictGasGiantLook({ planetClass: C2, surfaceTempK: 200, massEM: 300, radiusM: 7e7, mainStar: starType ? { starType, subclass } : null })!;
+
+  it("maps star types to the offset groups as the fit did", () => {
+    expect(starOffsetGroup("K")).toBe("K");
+    expect(starOffsetGroup("K_OrangeGiant")).toBe("K");
+    expect(starOffsetGroup("B_BlueWhiteSuperGiant")).toBe("B");
+    expect(starOffsetGroup("AeBe")).toBe("AeBe");
+    expect(starOffsetGroup("TTS")).toBe("TTS");
+    expect(starOffsetGroup("N")).toBe("N");
+    expect(starOffsetGroup("MS")).toBeNull();
+    expect(starOffsetGroup("DA")).toBeNull();
+    expect(starOffsetGroup(null)).toBeNull();
+  });
+
+  it("darkens a giant by a neutron star against one by a B star", () => {
+    expect(lum(c2("N").disc)).toBeLessThan(lum(c2("B", 2).disc));
+    expect(starOffsetLab("II", "N")[0]).toBeLessThan(starOffsetLab("II", "B")[0] - 3);
+  });
+
+  it("gives a star of no group the class's mean offset, the same as no main star", () => {
+    expect(starOffsetLab("II", "DA")).toEqual(starOffsetLab("II", null));
+    expect(c2("H").stopsLab).toEqual(c2(null).stopsLab);
+  });
+
+  it("adds the offset to every layer stop and leaves the default green alone", () => {
+    const b = c2("B", 2);
+    const n = c2("N");
+    const d = [0, 1, 2].map((c) => starOffsetLab("II", "N")[c]! - starOffsetLab("II", "B")[c]!);
+    for (let k = 0; k < 7; k++) for (let c = 0; c < 3; c++) {
+      // stops clamp lightness to 4-95; class II stops sit well inside it
+      expect(n.stopsLab[k]![c]! - b.stopsLab[k]![c]!).toBeCloseTo(d[c]!, 5);
+    }
+    // Phraa Eaec ER-I c11-1 11 (class I GGG, rung 4 on 115 K) as if by a neutron star
+    const green = predictGasGiantLook({ planetClass: C1, surfaceTempK: 77.45047760009766, massEM: 43.344685, radiusM: 47203172, mainStar: { starType: "N", subclass: 0 } })!;
+    expect(green.greenStop).toBe(3);
+    expect(green.stopsLab[3]).toEqual([...DEFAULT_GREEN_LAB]);
   });
 });
