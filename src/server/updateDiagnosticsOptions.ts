@@ -16,6 +16,7 @@ import { currentReleaseForm } from "./updateCheck.js";
 import { APP_VERSION } from "./appVersion.js";
 import { buildDiagnosticsText, loggedLines, serverMemory } from "./diagnostics.js";
 import { galaxyMemoryState } from "./galaxyMemory.js";
+import { edexoApiAvailable } from "./edexoApiUploader.js";
 import { loadPersistedJournalDir } from "./journalDirPreference.js";
 import { getCachedSpeciesDatabase } from "./snapshot.js";
 import { openUrlInBrowser } from "./openUrl.js";
@@ -95,7 +96,8 @@ export function updateDiagnosticsOptions({
           edsmUpload: store.edsmUploadEnabled,
           canonn: store.canonnUploadEnabled,
           eddn: store.eddnUploadEnabled,
-          edexoApi: store.edexoApiUploadEnabled,
+          // What is really sent: nothing while EDEXO-API is "coming soon", whatever the stored switch says.
+          edexoApi: store.edexoApiUploadEnabled && edexoApiAvailable(),
         },
         update: {
           latest: upd.latest,

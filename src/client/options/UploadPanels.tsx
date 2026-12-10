@@ -190,8 +190,9 @@ export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpl
             </p>
           ) : null}
           <p>
-            EDEXO-API is EDEXO&rsquo;s own galaxy service: the systems and bodies EDEXO looks up come from it, and what
-            players send keeps it current, so every commander&rsquo;s predictions get better.
+            EDEXO-API is EDEXO&rsquo;s own galaxy service: {soon ? "once it is online, " : ""}the systems and bodies
+            EDEXO looks up {soon ? "will come" : "come"} from it, and what players send keeps it current, so every
+            commander&rsquo;s predictions get better.
           </p>
           <p>
             <strong>What is sent</strong> — jumps, body scans, surface and FSS signals, discovery scans and your plotted

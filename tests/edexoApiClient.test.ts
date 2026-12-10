@@ -127,6 +127,49 @@ describe("a boxel looked up on EDEXO-API first", () => {
     expect(urls).toHaveLength(1);
   });
 
+  it("an empty answer (a boxel it holds nothing of) asks Spansh, not 'none on Spansh' for 30 days (review 2026-12-10)", async () => {
+    const { c } = client([ok({ prefix: "Eol Prou AB-C d1-", count: 0, top: null, next: null, systems: [] })]);
+    const spansh: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      spansh.push(url);
+      if (url.startsWith("https://spansh.co.uk"))
+        return new Response(JSON.stringify({ count: 1, results: [{ name: "Eol Prou AB-C d1-3", bodies: [] }] }), { status: 200 });
+      return new Response("[]", { status: 200 });
+    }) as unknown as typeof fetch;
+    const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl, gapMs: 0, edexoApi: c });
+    l.start("Eol Prou AB-C d1-5");
+    while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
+    expect(spansh[0]).toBe("https://spansh.co.uk/api/systems/search");
+    const rec = l.get("Eol Prou AB-C d1-")!;
+    expect(rec.source).toBeUndefined();
+    expect(Object.keys(rec.systems)).toEqual(["3"]);
+  });
+
+  it("an earlier Spansh look-up's species stay when EDEXO-API (no landmarks) reads the boxel again", async () => {
+    const spanshPage = { count: 1, results: [{ name: "Eol Prou AB-C d1-4", bodies: [{ name: "Eol Prou AB-C d1-4 1", type: "Planet", subtype: "Rocky body", landmarks: [{ type: "Bacterium", subtype: "Bacterium Aurasus" }] }] }] };
+    let api = false;
+    const { c } = client([
+      (url) => (api ? ok({ prefix: "Eol Prou AB-C d1-", count: 1, top: 4, next: null, systems: [sys(4)] }) : { status: 0, body: url }),
+    ]);
+    const fetchImpl = (async (url: string) =>
+      url.startsWith("https://spansh.co.uk") ? new Response(JSON.stringify(spanshPage), { status: 200 }) : new Response("[]", { status: 200 })) as unknown as typeof fetch;
+    let t = 1_000_000;
+    const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl, gapMs: 0, edexoApi: c, now: () => t });
+    l.start("Eol Prou AB-C d1-5");
+    while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
+    const first = l.get("Eol Prou AB-C d1-")!.systems["4"]!.species;
+    expect(first.length).toBeGreaterThan(0);
+    // Later, with EDEXO-API reachable again (the breaker closed).
+    api = true;
+    t += 2 * 3_600_000;
+    (c as unknown as { openUntil: number }).openUntil = 0;
+    l.start("Eol Prou AB-C d1-5");
+    while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
+    const rec = l.get("Eol Prou AB-C d1-")!;
+    expect(rec.source).toBe("edexo-api");
+    expect(rec.systems["4"]!.species).toEqual(first);
+  });
+
   it("the highest number comes from EDEXO-API's count, Spansh only when it can't say", async () => {
     const { c } = client([ok({ count: 40, top: 7450, next: 1, systems: [] }), { status: 404, body: "" }]);
     const fetchImpl = (async () => new Response(JSON.stringify({ results: [{ name: "Screakao UT-Z d13-12" }] }), { status: 200 })) as unknown as typeof fetch;

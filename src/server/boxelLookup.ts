@@ -261,9 +261,22 @@ export function createBoxelLookups(opts: {
     try {
       // EDEXO-API first: the whole boxel in a page per 1,000 systems. Not reached / not known: Spansh as before.
       const own = await fromEdexoApi(prefix);
-      if (own && !stopAsked) {
+      if (stopAsked) {
+        // Stopped while EDEXO-API was asked: nothing new read, so the last look-up stays (an empty one never replaces it).
+        records = [...(before ? [before] : []), ...records.filter((r) => !same(r))];
+        state = { ...state!, running: false, note: "Stopped before anything was read; the last look-up is kept." };
+        return;
+      }
+      if (own) {
         Object.assign(systems, own);
         complete = true;
+        // EDEXO-API carries no landmark species: an earlier Spansh look-up's species stay with their systems.
+        if (before && !before.source) {
+          for (const [n, f] of Object.entries(systems)) {
+            const old = before.systems[n];
+            if (old?.species.length && !f.species.length) systems[n] = { ...f, species: old.species };
+          }
+        }
         const edsm = await fromEdsm(prefix).catch(() => null);
         if (edsm) {
           extra = {};
@@ -281,9 +294,7 @@ export function createBoxelLookups(opts: {
           running: false,
           pages: 1,
           systems: nSys,
-          note: nSys
-            ? `${nSys} systems known (EDEXO-API)${extra ? `, ${Object.keys(extra).length} more on EDSM` : ""}; the rest are not there.`
-            : "No system of it is known yet (EDEXO-API).",
+          note: `${nSys} systems known (EDEXO-API)${extra ? `, ${Object.keys(extra).length} more on EDSM` : ""}; the rest are not there.`,
         };
         return;
       }
@@ -392,7 +403,8 @@ export function createBoxelLookups(opts: {
         if (f && Number.isInteger(s.n)) out[String(s.n)] = f;
       }
       if (state) state = { ...state, pages: i + 1, systems: Object.keys(out).length };
-      if (page.next == null) return out;
+      // None known there (a real boxel it holds nothing of): Spansh is asked as before, not "none on Spansh" for 30 days.
+      if (page.next == null) return Object.keys(out).length ? out : null;
       from = page.next;
     }
     return null;
