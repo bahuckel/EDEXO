@@ -9,7 +9,7 @@
  */
 import { gunzipSync } from "node:zlib";
 import { APP_USER_AGENT } from "./appVersion.js";
-import { EDEXO_API_URL } from "./edexoApiUploader.js";
+import { EDEXO_API_URL, edexoApiAvailable } from "./edexoApiUploader.js";
 
 export interface EdexoApiReply {
   status: number;
@@ -176,7 +176,8 @@ let shared: EdexoApiClient | null = null;
  */
 export function sharedEdexoApi(): EdexoApiClient {
   shared ??= new EdexoApiClient({
-    isEnabled: () => process.env.EDEXO_API_READ !== "0" && (!process.env.VITEST || !!process.env.EDEXO_API_URL),
+    isEnabled: () =>
+      process.env.EDEXO_API_READ !== "0" && (!process.env.VITEST || !!process.env.EDEXO_API_URL) && edexoApiAvailable(),
   });
   return shared;
 }

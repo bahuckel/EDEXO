@@ -12,7 +12,7 @@ import { readEdsmCredentials } from "./edsmCredentials.js";
 import { EdsmAutoFetcher } from "./edsmAutoFetch.js";
 import { CANONN_CLIENT_VERSION, CanonnUploader } from "./canonnUpload.js";
 import { EddnUploader } from "./eddnUploader.js";
-import { EdexoApiUploader } from "./edexoApiUploader.js";
+import { EdexoApiUploader, edexoApiAvailable } from "./edexoApiUploader.js";
 import { fetchEdsmBodiesAsExplorationRecords } from "./edsmSystemHydration.js";
 import { runEdsmCatchUp, type EdsmCatchUpScope } from "./edsmCatchUp.js";
 
@@ -192,7 +192,8 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
    * for it: batched, without the commander's name (edexoApiUploader.ts).
    */
   const edexoApiUploader = new EdexoApiUploader({
-    isEnabled: () => store.edexoApiUploadEnabled,
+    // Nothing goes out while the service is "coming soon" (edexoApiAvailable), whatever the stored switch says.
+    isEnabled: () => store.edexoApiUploadEnabled && edexoApiAvailable(),
     onResult: (ok, count) => store.recordEdexoApiUploadResult(ok, count),
     readStatus: () => {
       try {

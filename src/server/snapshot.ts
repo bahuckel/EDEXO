@@ -37,6 +37,7 @@ import {
 } from "./snapshotSystemInfo.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import { hudReadDistance } from "./shipInSystem.js";
+import { edexoApiAvailable } from "./edexoApiUploader.js";
 import { ownCarrierJump } from "../shared/ownAssets.js";
 // The unsold exobiology's value moved to organicValue.ts (item 30); the live strip is still importable from here.
 export { organicLiveSummary } from "./organicValue.js";
@@ -326,14 +327,18 @@ export function buildSnapshot(
       sent: store.eddnUploadSent,
       failed: store.eddnUploadFailed,
     },
+    // "Coming soon" until the service is online (edexoApiAvailable): shown off and greyed out, the stored switch kept.
     edexoApiUpload: {
-      enabled: store.edexoApiUploadEnabled,
+      enabled: store.edexoApiUploadEnabled && edexoApiAvailable(),
+      comingSoon: !edexoApiAvailable(),
       sent: store.edexoApiUploadSent,
       failed: store.edexoApiUploadFailed,
       pending: store.edexoApiPending(),
     },
     contributePromptDue:
-      !store.contributePromptAnswered && !store.eddnUploadEnabled && !store.edexoApiUploadEnabled,
+      !store.contributePromptAnswered &&
+      !store.eddnUploadEnabled &&
+      !(store.edexoApiUploadEnabled && edexoApiAvailable()),
     edsmAutoFetch: {
       enabled: store.edsmAutoFetchEnabled,
       ...edsmCredentialsStatus(),

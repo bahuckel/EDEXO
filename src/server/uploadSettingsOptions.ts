@@ -3,6 +3,7 @@
   edexoBootstrap.ts, plan 2026-11-10 Phase 7.1).
 */
 import type { GameStateStore } from "./gameState.js";
+import { edexoApiAvailable } from "./edexoApiUploader.js";
 import type { HttpServerOptions } from "./httpServerTypes.js";
 import type { createCommunityUploads } from "./communityUploads.js";
 import type { createRemoteSystemView } from "./remoteSystemView.js";
@@ -119,6 +120,7 @@ export function uploadSettingsOptions({
       return { ok: true };
     },
     setEdexoApiUploadEnabled: (enabled) => {
+      if (enabled && !edexoApiAvailable()) return { ok: false, error: "EDEXO-API is coming soon." };
       store.setEdexoApiUploadEnabled(enabled);
       persistUserPreferences();
       return { ok: true };
@@ -126,7 +128,7 @@ export function uploadSettingsOptions({
     answerContributePrompt: ({ eddn, edexoApi }) => {
       // Asked once (owner 2026-12-06): any answer, "Not now" included, closes the question for good.
       if (eddn) store.setEddnUploadEnabled(true);
-      if (edexoApi) store.setEdexoApiUploadEnabled(true);
+      if (edexoApi && edexoApiAvailable()) store.setEdexoApiUploadEnabled(true);
       store.setContributePromptAnswered(true);
       persistUserPreferences();
       return { ok: true };

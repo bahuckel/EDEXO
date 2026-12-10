@@ -171,6 +171,8 @@ export function EddnUploadPanel({ state }: { state: AppSnapshot["eddnUpload"] })
 export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpload"] }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  // Owner 2026-12-10: shown as "coming soon", greyed out, until the service is online.
+  const soon = state.comingSoon;
 
   return (
     <FoldPanel
@@ -178,9 +180,15 @@ export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpl
       defaultOpen={false}
       className="options-meta-block"
       title="Send to EDEXO-API"
-      summary={state.enabled ? "on" : "off"}
+      summary={soon ? "coming soon" : state.enabled ? "on" : "off"}
       help={
         <>
+          {soon ? (
+            <p>
+              <strong>Coming soon.</strong> EDEXO-API is not online yet; a later EDEXO update opens this switch.
+              Until then EDEXO looks systems up on Spansh and EDSM, as before.
+            </p>
+          ) : null}
           <p>
             EDEXO-API is EDEXO&rsquo;s own galaxy service: the systems and bodies EDEXO looks up come from it, and what
             players send keeps it current, so every commander&rsquo;s predictions get better.
@@ -201,11 +209,15 @@ export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpl
         code.
       </p>
 
-      <label className="options-toggle">
+      <label
+        className={`options-toggle${soon ? " options-toggle--soon" : ""}`}
+        title={soon ? "Coming soon: EDEXO-API is not online yet" : undefined}
+        data-testid="edexo-api-toggle"
+      >
         <input
           type="checkbox"
           checked={state.enabled}
-          disabled={busy}
+          disabled={busy || soon}
           onChange={(ev) => {
             const enabled = ev.target.checked;
             setBusy(true);
@@ -218,6 +230,7 @@ export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpl
           }}
         />
         <span>Send my live events to EDEXO-API</span>
+        {soon ? <span className="options-soon-tag">Coming soon</span> : null}
       </label>
 
       {state.enabled && state.sent + state.failed + state.pending > 0 ? (

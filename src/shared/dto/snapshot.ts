@@ -160,8 +160,11 @@ export interface AppSnapshot {
   canonnUpload: { enabled: boolean; sent: number; failed: number };
   /** Sending live events to EDDN. `sent` / `failed` are this session's tally. See `eddnUpload.ts`. */
   eddnUpload: { enabled: boolean; sent: number; failed: number };
-  /** Sending the same live events to EDEXO-API (no CMDR name). `pending`: waiting for the service. */
-  edexoApiUpload: { enabled: boolean; sent: number; failed: number; pending: number };
+  /**
+   * Sending the same live events to EDEXO-API (no CMDR name). `pending`: waiting for the service. `comingSoon`: the
+   * service is not online yet; the switch is shown greyed out and `enabled` is false.
+   */
+  edexoApiUpload: { enabled: boolean; comingSoon: boolean; sent: number; failed: number; pending: number };
   /** Ask once whether to share discoveries (neither EDDN nor EDEXO-API on, never answered). */
   contributePromptDue: boolean;
   edsmAutoFetch: {

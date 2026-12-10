@@ -305,6 +305,32 @@
   cursor: pointer;
 }
 
+/* EDEXO-API until it is online (owner 2026-12-10: "coming soon", greyed out); Options and the share question. */
+.options-toggle--soon,
+.options-modal .options-toggle--soon {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* The row is dimmed already; the app's own disabled box (cockpit.css) on top of it would all but vanish. */
+.options-toggle--soon input[type="checkbox"][disabled] {
+  border-color: var(--accent-dim);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.options-soon-tag {
+  margin-left: 0.25rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font-size: var(--fs-2xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
 .options-modal .options-canonn-tally {
   margin-top: 0.45rem;
 }

@@ -29,6 +29,16 @@ import { resolveUserSettingsJsonPath } from "./paths.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 
 export const EDEXO_API_URL = (process.env.EDEXO_API_URL ?? "https://api.bahuckel.com").replace(/\/+$/, "");
+
+/**
+ * EDEXO-API is not online yet (owner 2026-12-10: "Add EDEXO-API as a 'coming soon' feature (grayed out)"): until this
+ * is true, nothing is sent to it or asked of it, and Options and the share question show it greyed out. Setting
+ * EDEXO_API_URL (a local service, a test) turns it on.
+ */
+const EDEXO_API_LIVE: boolean = false;
+export function edexoApiAvailable(): boolean {
+  return EDEXO_API_LIVE || !!process.env.EDEXO_API_URL?.trim();
+}
 const SCHEMA_BASE = "https://eddn.edcd.io/schemas/";
 const BATCH_MAX = 200;
 const BATCH_MS = 15_000;
