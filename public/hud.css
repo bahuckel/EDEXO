@@ -1283,13 +1283,15 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
   text-transform: uppercase;
   color: var(--hud);
 }
+/* The values bold (owner 2026-12-10: "readable, but barely", and a bigger HUD barely helped). */
 .jump__dice-v {
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 700;
   color: var(--hud-hi);
 }
 .jump__dice-c--dice .jump__dice-v {
-  opacity: 0.7;
+  opacity: 0.85;
   font-style: italic;
 }
 .jump--none .jump__tri {

@@ -73,7 +73,7 @@ describe("EDEXO-API reads", () => {
   it("a system's facts: the main star's age and the honk count, kept a while; they come before Spansh's copy in the grid", async () => {
     const { c, urls } = client(() =>
       ok({
-        system: { id64: "10477373803", name: "Sol", bodies: 40 },
+        system: { id64: "10477373803", name: "Sol", bodies: 3, fssBodies: 40 },
         bodies: [
           { bodyId: 0, kind: 1, main: true, age: 4600 },
           { bodyId: 3, kind: 2, main: false, age: null },
@@ -88,6 +88,11 @@ describe("EDEXO-API reads", () => {
     expect(dto.age).toMatchObject({ text: "4,600 My", from: "others" });
     expect(dto.age?.title).toContain("EDEXO-API");
     expect(dto.bodies).toMatchObject({ text: "40", from: "others" });
+  });
+
+  it("scanned bodies with no honk count give no body count (2026-12-10: an arrival star alone read 1)", async () => {
+    const { c } = client(() => ok({ system: { id64: "5", name: "X", bodies: 1, fssBodies: null }, bodies: [{ bodyId: 0, kind: 1, main: true, age: 300 }] }));
+    expect(await edexoApiSystemFacts(5, c)).toEqual({ age: 300, bodies: null });
   });
 
   it("a system the service does not know: null, remembered (no second ask)", async () => {

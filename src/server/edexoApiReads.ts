@@ -167,7 +167,8 @@ export async function edexoApiSystemFacts(address: number, api: EdexoApiClient =
     const stars = bodies.filter((b) => b.kind === 1);
     const main = stars.find((b) => b.main === true) ?? stars.find((b) => b.bodyId === 0);
     const age = num(main?.age);
-    const count = num(r.system.bodies);
+    // The honk's count (fssBodies), not `bodies` (how many it holds scanned: an arrival star alone reads 1).
+    const count = num(r.system.fssBodies);
     facts = { age: age != null && age >= 0 ? age : null, bodies: count != null && count > 0 ? count : null };
     if (facts.age == null && facts.bodies == null) facts = null;
   }
