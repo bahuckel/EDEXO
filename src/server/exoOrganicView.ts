@@ -335,8 +335,6 @@ export function buildExoOrganicOverlayDto(
     finalCredits = payEstimate;
   }
 
-  const celebrationRemainSec =
-    t.phase === "celebrate" ? Math.max(0, Math.ceil((t.celebrationUntil - Date.now()) / 1000)) : 0;
 
   const runStartedMs =
     typeof store.organicRunStartedAtMs === "function"
@@ -346,7 +344,7 @@ export function buildExoOrganicOverlayDto(
   return {
     visible: true,
     phase: t.phase,
-    celebrationRemainSec,
+    celebrationUntilMs: t.phase === "celebrate" ? t.celebrationUntil : null,
     runStartedIso:
       runStartedMs != null && Number.isFinite(runStartedMs) ? new Date(runStartedMs).toISOString() : null,
     speciesDisplay: label,

@@ -302,6 +302,41 @@ describe("HUD tracker", () => {
     }
   });
 
+  it("stops the radar's sweep while the tracker is folded (nothing of it shows)", async () => {
+    // Off a surface: a run's overlay, no radar marks -> folded.
+    HUD.render({ exoOrganicOverlay: { visible: true, phase: "tracking", sampleCount: 1, minSampleDistanceM: 500, speciesDisplay: "Bacterium Acies" } });
+    const trk = document.querySelector('[data-f="trk"]');
+    expect(trk?.classList.contains("trk--away")).toBe(true);
+    expect(trk?.querySelector("svg.trk__radar")).not.toBeNull();
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("public/hud.css", "utf8")).toMatch(/\.trk--away \.minimap-sweep \{\s*animation-play-state: paused;/);
+  });
+
+  it("counts the completion banner down from its end time (the frame no longer changes every second)", () => {
+    const show = (celebrationUntilMs: number | null) => {
+      HUD.render({
+        exoMinimap: { headingDeg: 0, radiusM: 500, minSampleDistanceM: 500, marks: [] },
+        exoOrganicOverlay: {
+          visible: true,
+          phase: "celebrate",
+          sampleCount: 3,
+          minSampleDistanceM: 500,
+          speciesDisplay: "Bacterium Acies",
+          payEstimate: 1_000_000,
+          finalCredits: 1_000_000,
+          footfallMult: 1,
+          celebrationUntilMs,
+        },
+      });
+      return document.body.textContent ?? "";
+    };
+    expect(show(Date.now() + 41_500)).toContain("hiding in 42s");
+    // A clock a little off never shows more than the banner's minute, or less than nothing.
+    expect(show(Date.now() + 600_000)).toContain("hiding in 60s");
+    expect(show(Date.now() - 5_000)).toContain("hiding in 0s");
+    expect(show(null)).toContain("hiding in 0s");
+  });
+
   it("draws the walk-this-way arc only when the second sample would be too close", () => {
     const mm = {
       headingDeg: 0,

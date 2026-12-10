@@ -857,6 +857,13 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
   transform-origin: 0 0;
   animation: hudRadarSweep 4s linear infinite;
 }
+/*
+  Folded shut (off a surface): nothing of the radar shows, so its sweep stops instead of keeping the window drawing at
+  the screen's refresh rate next to the game (plan-1.4.6 §88a item 9). Paused, not removed: it goes on where it was.
+*/
+.trk--away .minimap-sweep {
+  animation-play-state: paused;
+}
 .minimap-you {
   fill: var(--hud-hi);
   stroke: #fff3e6;

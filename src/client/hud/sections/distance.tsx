@@ -150,7 +150,9 @@ function Distance({ d, waiting = false }: { d: HudSnapshot; waiting?: boolean })
           fmtCr(null)
         );
       note = e.footfallMult === 5 ? "Includes the first-footfall 5× on this body." : "No first-footfall 5× on this body.";
-      cele = "Complete — hiding in " + (e.celebrationRemainSec || 0) + "s";
+      // The end time, counted here on the section's 1 s tick (a phone's clock may differ a little: kept 0..60).
+      const left = e.celebrationUntilMs != null ? Math.ceil((e.celebrationUntilMs - Date.now()) / 1000) : 0;
+      cele = "Complete — hiding in " + Math.min(60, Math.max(0, left)) + "s";
     } else {
       /*
         The estimate from the first scan (owner, 2026-10-02: "show the value after Log, not after
