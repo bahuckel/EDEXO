@@ -16,6 +16,7 @@
  * Every colour and stroke is an SVG attribute, never a CSS class: the snapshot camera clones the
  * SVG without its stylesheet, and a class-only stroke is why snapshots used to lose every line.
  */
+import { useEffect, useState } from "react";
 import type { SystemMapBodyDetailDTO, SystemMapSnapshot } from "@shared/types";
 import { RECORD_GOLD } from "./noticesClient";
 import { MARK_PAD, NAME_FONT, type MapItem, type MapLayout, type StarClassKey } from "./systemMapLayout";
@@ -352,14 +353,24 @@ function lookOf(det: SystemMapBodyDetailDTO | undefined, mainStar: MainStar): Ga
 const discUrlCache = new Map<string, string | null>();
 
 /**
- * The generated picture of a gas giant (shared/gasGiantLook.ts renderGasGiantDisc: bands, eddies, storms, the
- * default green of a rung on a crack) as a PNG data URL, or null where no canvas can draw (tests, jsdom: they get the
- * stripes). `px`: the picture's side in pixels.
+ * Can this page draw a disc picture? A page with a document, not jsdom (tests: its canvas only logs "not
+ * implemented"; they get the stripes). The check used to be OffscreenCanvas, which the picture does not use: a browser
+ * without it (an older phone) got stripes for nothing (review 2026-12-10).
  */
-function gasGiantDiscUrl(look: GasGiantLook, px: number): string | null {
-  if (typeof document === "undefined" || typeof OffscreenCanvas === "undefined") return null;
-  // The whole look in the key (review 2026-12-10: the green stop and the class III tail were not in it).
-  const key = `${JSON.stringify(look)}|${px}`;
+function canDrawDisc(): boolean {
+  return typeof document !== "undefined" && !(typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent));
+}
+
+/** The cache key: the whole look (review 2026-12-10: the green stop and the class III tail were not in it) + size. */
+const discKey = (look: GasGiantLook, px: number) => `${JSON.stringify(look)}|${px}`;
+
+/**
+ * The generated picture of a gas giant (shared/gasGiantLook.ts renderGasGiantDisc: bands, eddies, storms, the
+ * default green of a rung on a crack) as a PNG data URL, or null where no canvas can draw. `px`: the picture's side in
+ * pixels. About 30 ms the first time at 96 px: called after paint (GasGiantDisc), never in a render.
+ */
+function gasGiantDiscUrl(look: GasGiantLook, px: number, key = discKey(look, px)): string | null {
+  if (!canDrawDisc()) return null;
   const hit = discUrlCache.get(key);
   if (hit !== undefined) return hit;
   let url: string | null = null;
@@ -385,7 +396,24 @@ function gasGiantDiscUrl(look: GasGiantLook, px: number): string | null {
  */
 function GasGiantDisc({ look, cx, cy, r }: { look: GasGiantLook; cx: number; cy: number; r: number }) {
   const px = Math.max(24, Math.min(96, Math.ceil(r * 4)));
-  const url = gasGiantDiscUrl(look, px);
+  const key = discKey(look, px);
+  const cached = discUrlCache.get(key);
+  // A picture not drawn yet: the stripes now, the picture in its own task after paint (one giant per task, so a map
+  // of many giants never holds a frame), then this disc again (review 2026-12-10: ~30 ms per giant was in the render).
+  const [, setDrawn] = useState(0);
+  useEffect(() => {
+    if (cached !== undefined || !canDrawDisc()) return;
+    let live = true;
+    const t = setTimeout(() => {
+      gasGiantDiscUrl(look, px, key);
+      if (live) setDrawn((n) => n + 1);
+    }, 0);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const url = cached ?? null;
   if (url) {
     return (
       <g pointerEvents="none">
