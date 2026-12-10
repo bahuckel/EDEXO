@@ -5,6 +5,7 @@
   is still an own property of the store, initialised in the same order as before.
 */
 import type { BodyExoState, ExplorationScanRecord, HudPrefsDTO, PhotoStampPrefs } from "../shared/types.js";
+import { DEFAULT_SYSTEM_CARD_CHIPS, type SystemCardChipsPrefs } from "../shared/systemCardChips.js";
 import { DEFAULT_STAR_PREDICTIONS, type StarPredictionMode } from "../shared/starPredictions.js";
 import type { JournalHistoryPreset } from "../shared/journalHistoryPreset.js";
 import { JOURNAL_POLL_DEFAULT_MS, STATUS_POLL_DEFAULT_MS } from "../shared/pollRates.js";
@@ -83,6 +84,8 @@ export class GameStateSessionFields extends GameStateJournalFields {
   footTravelOdometerEnabled = false;
   /** User pref: extra lines on a branded panel snapshot (Options), all off by default. */
   photoStamp: PhotoStampPrefs = { commander: false, system: false, timestamp: false };
+  /** User pref: the header System card's chips, his order, two rows (plan-1.4.6 §91); the old row by default. */
+  systemCardChips: SystemCardChipsPrefs = DEFAULT_SYSTEM_CARD_CHIPS;
   /** True while odometer accumulates distance for the persisted organic sample session body. */
   footTravelOdometerTracking = false;
   /** Metres accumulated while tracking (great-circle); cleared when a new tracking session starts or pref off. */

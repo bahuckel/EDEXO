@@ -4,6 +4,7 @@
   plain switches stay on the class).
 */
 import type { HudPrefsDTO, PhotoStampPrefs } from "../shared/types.js";
+import { sanitizeSystemCardChips } from "../shared/systemCardChips.js";
 import { clampJournalPollMs, clampStatusPollMs } from "../shared/pollRates.js";
 import { clampRadarRadiusM } from "../shared/radarRadius.js";
 import { sanitizeHudPrefs } from "./hudPrefsSanitize.js";
@@ -47,6 +48,11 @@ export function setPhotoStamp(s: GameStateStore, p: Partial<PhotoStampPrefs>): v
     if (typeof p[k] === "boolean") next[k] = p[k]!;
   }
   s.photoStamp = next;
+}
+
+/** The System card's chips (plan-1.4.6 §91): whatever arrives, made a whole order. */
+export function setSystemCardChips(s: GameStateStore, raw: unknown): void {
+  s.systemCardChips = sanitizeSystemCardChips(raw);
 }
 
 export function setExoMapTierThresholds(s: GameStateStore, plusMinCr: number, plusPlusMinCr: number): void {

@@ -5,8 +5,11 @@
  * first. Dice backup"), each cell saying which it is.
  */
 
-/** Where a cell's value comes from: his own journals, the boxel's read metallicity, or the system's dice. */
-export type NextJumpDiceSource = "scan" | "honk" | "boxel" | "dice";
+/**
+ * Where a cell's value comes from: his own journals, other commanders' data (Spansh's copy of a system he looked up;
+ * EDEXO-API's once it is online, plan-1.4.6 §90/§91), the boxel's read metallicity, or the system's dice.
+ */
+export type NextJumpDiceSource = "scan" | "honk" | "others" | "boxel" | "dice";
 
 export interface NextJumpDiceCell {
   /** What the cell shows ("4,210 My", "≈ 10", "High", "1.19 M☉"). */

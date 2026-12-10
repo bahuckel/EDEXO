@@ -41,6 +41,7 @@ export function persistUserPreferences(store: GameStateStore, file: string): voi
           minimapRadiusM: store.minimapRadiusM,
           hudPrefs: store.hudPrefs,
           photoStamp: store.photoStamp,
+          systemCardChips: store.systemCardChips,
           trackedAchievementId: store.trackedAchievementId,
         },
         null,
@@ -77,12 +78,14 @@ export type PersistedUserPrefs = {
   minimapRadiusM?: number;
   hudPrefs?: unknown;
   photoStamp?: Partial<PhotoStampPrefs>;
+  systemCardChips?: unknown;
   trackedAchievementId?: string | null;
 };
 
 export function applyPersistedUserPrefs(store: GameStateStore, j: PersistedUserPrefs): void {
   if (j.hudPrefs && typeof j.hudPrefs === "object") store.setHudPrefs(j.hudPrefs);
   if (j.photoStamp && typeof j.photoStamp === "object") store.setPhotoStamp(j.photoStamp);
+  if (j.systemCardChips && typeof j.systemCardChips === "object") store.setSystemCardChips(j.systemCardChips);
   if (typeof j.trackedAchievementId === "string") store.setTrackedAchievement(j.trackedAchievementId);
   if (typeof j.statusPollMs === "number" || typeof j.journalPollMs === "number") {
     // Read back through the same clamp that wrote them: a hand-edited settings file is the case

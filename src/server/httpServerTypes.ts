@@ -292,6 +292,8 @@ export interface HttpServerOptions {
   setFleetCarrierIsOwn?: (value: boolean) => void;
   /** POST /api/settings/photo-stamp — JSON { commander?, system?, timestamp?: boolean } */
   setPhotoStamp?: (p: Partial<PhotoStampPrefs>) => void;
+  /** POST /api/settings/system-card-chips — JSON { order, off } (shared/systemCardChips.ts), plan-1.4.6 §91. */
+  setSystemCardChips?: (raw: unknown) => void;
   /** POST /api/settings/foot-travel-odometer — JSON { value: boolean } */
   setFootTravelOdometer?: (value: boolean) => void;
   /** POST /api/settings/exo-map-tiers — JSON { plusMinCr: number, plusPlusMinCr: number } */

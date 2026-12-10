@@ -391,6 +391,7 @@ export function buildSnapshot(
     liveShipFuelRange: bootLoading ? null : buildLiveShipFuelRangeDTO(store, cachedStarRoles!),
     footTravelOdometerEnabled: store.footTravelOdometerEnabled,
     photoStamp: store.photoStamp,
+    systemCardChips: store.systemCardChips,
     footTravelOdometerTracking: bootLoading ? false : store.footTravelOdometerTracking,
     footTravelDistanceMeters: bootLoading ? 0 : store.footTravelDistanceMeters,
     exoOrganicOverlay: bootLoading ? null : buildExoOrganicOverlayDto(store, getCachedPrices()),

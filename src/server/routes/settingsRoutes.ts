@@ -173,6 +173,22 @@ export function registerSettingsRoutes(
     res.json({ ok: true });
   });
 
+  /** The header System card's chips (plan-1.4.6 §91): `{ order, off }`, made whole by the store. */
+  app.post("/api/settings/system-card-chips", (req, res) => {
+    if (typeof opts.setSystemCardChips !== "function") {
+      res.status(501).json({ ok: false, error: "Not available" });
+      return;
+    }
+    const body = req.body as unknown;
+    if (!body || typeof body !== "object" || !Array.isArray((body as { order?: unknown }).order)) {
+      res.status(400).json({ ok: false, error: 'JSON body must include "order" (and "off").' });
+      return;
+    }
+    opts.setSystemCardChips(body);
+    opts.scheduleBroadcast?.();
+    res.json({ ok: true });
+  });
+
   boolSetting("/api/settings/foot-travel-odometer", () => opts.setFootTravelOdometer);
 
   app.post("/api/settings/exo-map-tiers", (req, res) => {

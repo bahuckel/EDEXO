@@ -30,6 +30,7 @@ import type { RemoteViewDTO } from "./remote.js";
 import type { JumpTargetSource } from "./scan.js";
 import type { SystemMapSnapshot } from "./systemMap.js";
 import type { NoticesSnapshotDTO } from "../notices.js";
+import type { SystemCardChipsPrefs } from "../systemCardChips.js";
 import type { BookmarkDTO } from "../bookmarks.js";
 import type { FsdHealthDTO, NeutronLiveDTO } from "./neutron.js";
 import type { JumponiumDTO } from "../jumponium.js";
@@ -321,6 +322,8 @@ export interface AppSnapshot {
    * default; the EDEXO stamp itself has no option.
    */
   photoStamp: PhotoStampPrefs;
+  /** The header System card's chips, his order, two rows (shared/systemCardChips.ts, plan-1.4.6 §91). */
+  systemCardChips?: SystemCardChipsPrefs;
   /** True when the odometer is accumulating for the active `organic_sample_session` body (survives Embark). */
   footTravelOdometerTracking: boolean;
   /** Metres walked while tracking (great-circle on `PlanetRadius`); persisted in `data/organic_sample_session.json`. */

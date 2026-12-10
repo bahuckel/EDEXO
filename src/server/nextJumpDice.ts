@@ -6,7 +6,9 @@
  * - bodies: the FSS's count (his honk, kept after a sale), else what systems with its dice hold (shared/planetOdds.ts);
  * - metallicity: the boxel's, as the System card's chip reads it (server/systemMetal.ts: his scans, else the files);
  * - birth mass: the arrival star's, from the dice only (a scan gives the star's mass now, not at birth).
- * EDEXO-API's view of systems he has not flown slots in between the two once it is online (§91; "coming soon").
+ * Between his own and the dice: other commanders' data (§91: "Real first. Dice backup (with EDEXO-API support for
+ * this)"): Spansh's copy of a system he looked up (kept 30 days), and EDEXO-API's system facts in the same slot once it
+ * is online (`othersFacts`; "coming soon", §90).
  * Asked by the HUD once per next system, only while the option is on: nothing here runs per snapshot.
  */
 import type { GameStateStore } from "./gameState.js";
@@ -18,6 +20,7 @@ import { planetOddsOf, planetOddsWords } from "../shared/planetOdds.js";
 import { METAL_LEVEL_SHORT } from "../shared/metallicity.js";
 import { systemMetalAnswer } from "./systemMetal.js";
 import { arrivalStarScan, systemBodyTally } from "./snapshotSystemInfo.js";
+import { explorationRecordIsStellar } from "./explorationStellar.js";
 import type { NextJumpDiceCell, NextJumpDiceDTO } from "../shared/nextJumpDice.js";
 
 /** The system's exact address from its procedural name and its boxel's frame (as the Boxels table builds it). */
@@ -31,6 +34,21 @@ function diceAddress(name: string, address: number): { code: string; address: bi
 }
 
 const fmtMass = (m: number) => (m >= 10 ? m.toFixed(1) : m.toFixed(2));
+
+/**
+ * What other commanders' scans say of a system: the arrival star's age and the honk's body count. Today Spansh's copy
+ * of a system he looked up (store.remoteSystems, kept 30 days); EDEXO-API's system answer goes here once it is online
+ * (plan-1.4.6 §90: its system endpoint has to carry the main star's age and the body count).
+ */
+function othersFacts(store: GameStateStore | null, address: number | null): { age: number | null; bodies: number | null; where: string } | null {
+  const sys = store && address != null ? store.remoteSystems.get(address) : undefined;
+  if (!sys) return null;
+  const stars = sys.records.filter((r) => !r.isSynthetic && explorationRecordIsStellar(r) && !!r.starType?.trim());
+  const main = stars.find((r) => r.bodyId === 0) ?? stars.find((r) => !((r.distanceFromArrivalLs ?? 0) > 0));
+  const age = main?.ageMy != null && main.ageMy >= 0 ? main.ageMy : null;
+  const bodies = typeof sys.bodyCount === "number" && sys.bodyCount > 0 ? sys.bodyCount : null;
+  return age == null && bodies == null ? null : { age, bodies, where: `Spansh (other commanders' scans, fetched ${sys.fetchedAt.slice(0, 10)})` };
+}
 
 export function nextJumpDice(
   store: GameStateStore | null,
@@ -46,8 +64,11 @@ export function nextJumpDice(
 
   let age: NextJumpDiceCell | null = null;
   const scan = store && addr != null ? arrivalStarScan(store, addr) : null;
+  const others = othersFacts(store, addr);
   if (scan?.age != null && scan.age >= 0) {
     age = { text: `${Math.round(scan.age).toLocaleString("en-US")} My`, title: "The system's age, from your scan of its arrival star", from: "scan" };
+  } else if (others?.age != null) {
+    age = { text: `${Math.round(others.age).toLocaleString("en-US")} My`, title: `The arrival star's age, from ${others.where}`, from: "others" };
   } else if (dice) {
     const t = AGE_PATH_TEXT[dice.path];
     age = { text: t.short, title: `${t.title} (the system's dice; no scan of it yet)`, from: "dice" };
@@ -57,6 +78,8 @@ export function nextJumpDice(
   const total = store && addr != null ? systemBodyTally(store, addr).total : null;
   if (total != null && total > 0) {
     bodies = { text: `${total}`, title: "Bodies in the system, from your discovery scan (FSS)", from: "honk" };
+  } else if (others?.bodies != null) {
+    bodies = { text: `${others.bodies}`, title: `Bodies in the system as a honk counted them, from ${others.where}`, from: "others" };
   } else if (odds) {
     const w = planetOddsWords(odds);
     bodies = { text: w.bodies, title: `${w.title}\n(the system's dice; not honked yet)`, from: "dice" };

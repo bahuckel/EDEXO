@@ -25,6 +25,7 @@ type PrefsKeys =
   | "setFleetCarrierIsOwn"
   | "setFootTravelOdometer"
   | "setPhotoStamp"
+  | "setSystemCardChips"
   | "setExoMapTierThresholds";
 
 /** A settings setter that writes the settings file after it (audit 2026-10-22: ten copies of the pair). */
@@ -81,6 +82,7 @@ export function prefsOptions({
     setFleetCarrierIsOwn: persisted((v) => store.setFleetCarrierIsOwn(v)),
     setFootTravelOdometer: persisted((v) => store.setFootTravelOdometerEnabled(v)),
     setPhotoStamp: persisted((p) => store.setPhotoStamp(p)),
+    setSystemCardChips: persisted((raw) => store.setSystemCardChips(raw)),
     setExoMapTierThresholds: persisted((plus, pp) => store.setExoMapTierThresholds(plus, pp)),
   };
 }

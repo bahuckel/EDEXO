@@ -71,6 +71,120 @@
   border-color: var(--accent);
   color: var(--accent-bright);
 }
+/* The gear at the card's top-right (plan-1.4.6 §91): what the card shows under the name. */
+.sys-card__gear {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  padding: 0;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--accent-a22);
+  cursor: pointer;
+}
+.sys-card__gear:hover,
+.sys-card__gear:focus-visible,
+.sys-card__gear[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent-bright);
+}
+.sys-chooser {
+  z-index: 60;
+  width: min(19rem, 92vw);
+  padding: 0.6rem 0.75rem;
+  font-size: var(--fs-xs);
+  background: var(--surface-2);
+  border: 1px solid var(--accent-a22);
+}
+.sys-chooser__head {
+  margin: 0 0 0.4rem;
+  font-size: var(--fs-sm);
+  color: var(--accent-bright);
+  letter-spacing: 0.04em;
+}
+.sys-chooser__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.sys-chooser__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.1rem 0;
+}
+.sys-chooser__row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+.sys-chooser__row--break {
+  margin: 0.2rem 0;
+  border-top: 1px dashed var(--accent-a45);
+  padding-top: 0.25rem;
+}
+.sys-chooser__break {
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.sys-chooser__arrows {
+  display: inline-flex;
+  gap: 0.2rem;
+  flex: 0 0 auto;
+}
+/*
+  The chooser's buttons as the launcher's HUD order list draws them (launcher.css .hud-order button, owner 2026-12-10:
+  "theme specific, not just default white"): the theme's accent on clear ground, filled with it on hover. The accent
+  follows the UI style (ui-styles.css), so they change with it.
+*/
+.sys-chooser__btn {
+  display: inline-grid;
+  place-items: center;
+  font: inherit;
+  font-size: var(--fs-2xs);
+  line-height: 1;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--accent-a45);
+  cursor: pointer;
+}
+.sys-chooser__btn:hover:not(:disabled),
+.sys-chooser__btn:focus-visible {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: rgb(var(--shade-top-rgb));
+}
+.sys-chooser__btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.sys-chooser__arrows .sys-chooser__btn {
+  width: 1.6rem;
+  height: 1.4rem;
+  padding: 0;
+}
+.sys-chooser__reset {
+  padding: 0.25rem 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+.sys-chooser__note {
+  margin: 0.5rem 0 0.4rem;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
 .sys-card__name {
   font-size: var(--fs-xl);
   font-weight: 700;
@@ -116,6 +230,15 @@
 .sys-chip--src {
   color: var(--accent-bright);
   border-style: dashed;
+}
+/* Age, bodies, birth mass (plan-1.4.6 §91): the value bright; the dice's own values dimmer and slanted, as on the HUD. */
+.sys-chip--fact b {
+  color: var(--text);
+  font-weight: 700;
+}
+.sys-chip--dice {
+  font-style: italic;
+  opacity: 0.72;
 }
 /* The boxel's metallicity (SystemMetalChip.tsx): a button, its colour by level. */
 .sys-chip--btn {

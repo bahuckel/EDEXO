@@ -334,6 +334,10 @@ export class GameStateStore extends GameStateSessionFields {
     prefs.setTrackedAchievement(this, id);
   }
 
+  setSystemCardChips(raw: unknown): void {
+    prefs.setSystemCardChips(this, raw);
+  }
+
   setPhotoStamp(p: Partial<PhotoStampPrefs>): void {
     prefs.setPhotoStamp(this, p);
   }

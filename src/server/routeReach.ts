@@ -214,6 +214,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "POST /api/settings/feeder": "lan",
   "POST /api/settings/fleet-carrier-own": "lan",
   "POST /api/settings/photo-stamp": "lan",
+  "POST /api/settings/system-card-chips": "lan",
   "POST /api/settings/foot-travel-odometer": "lan",
   "POST /api/settings/exo-map-tiers": "lan",
   // routes/journalSettingsRoutes.ts
