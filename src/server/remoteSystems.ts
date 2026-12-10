@@ -139,6 +139,14 @@ async function getJson(
 
 type RemoteResult = { ok: true; system: RemoteSystemRecord } | { ok: false; error: string };
 
+/** EDEXO-API's "no record": the answer, not a failure (owner 2026-12-10); the route list shows it as "not on EDEXO-API". */
+export const EDEXO_API_NO_RECORD = "EDEXO-API has no record of this system.";
+
+/** A system EDEXO-API gave in a batch (edexoApiSystemDumps), shaped as the cached record (routeSystemValues.ts). */
+export function remoteFromEdexoApiDump(dump: unknown, systemAddress: number, nameHint: string, now: () => Date = () => new Date()): RemoteResult {
+  return shapeRemote(dump, null, Math.trunc(systemAddress), nameHint, now, "edexo-api");
+}
+
 /**
  * Fetch one system and shape it: from EDEXO-API while it is online, Spansh behind it as Options allows (lookupPolicy);
  * from Spansh otherwise. `edexoApi` stands in for EDEXO-API in tests.
@@ -158,7 +166,9 @@ export async function fetchRemoteSystem(
       const r = shapeRemote(dump, null, id, nameHint, now, "edexo-api");
       if (r.ok) return r;
     }
-    apiSaid = dump === null ? "EDEXO-API has no record of this system." : "EDEXO-API could not be asked.";
+    // Its "no record" is the answer (owner 2026-12-10): Spansh is its backup only when it could not be asked.
+    if (dump === null) return { ok: false, error: EDEXO_API_NO_RECORD };
+    apiSaid = "EDEXO-API could not be asked.";
     if (!otherLookupsAllowed()) return { ok: false, error: `${apiSaid} Spansh is switched off as its backup (Options).` };
   }
   const r = await fetchFromSpansh(id, nameHint, fetchImpl, now);

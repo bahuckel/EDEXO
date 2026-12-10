@@ -268,6 +268,12 @@ export function createBoxelLookups(opts: {
         state = { ...state!, running: false, note: "Stopped before anything was read; the last look-up is kept." };
         return;
       }
+      // It knows none of the boxel's systems and an earlier look-up does: that one stays (its answer replaces nothing).
+      if (own && !Object.keys(own).length && before && Object.keys(before.systems).length) {
+        records = [before, ...records.filter((r) => !same(r))];
+        state = { ...state!, running: false, pages: 1, systems: 0, note: "EDEXO-API knows none of this boxel's systems; the last look-up is kept." };
+        return;
+      }
       if (own) {
         Object.assign(systems, own);
         // EDEXO-API carries no landmark species: an earlier Spansh look-up's species stay with their systems.
@@ -278,13 +284,7 @@ export function createBoxelLookups(opts: {
           }
         }
         complete = true;
-        // EDSM's names for what EDEXO-API lacks: a backup, so only as Options allows (lookupPolicy.ts, owner 2026-12-10).
-        const edsm = otherLookupsAllowed() ? await fromEdsm(prefix).catch(() => null) : null;
-        if (edsm) {
-          extra = {};
-          for (const [n, f] of Object.entries(edsm)) if (!systems[n]) extra[n] = f;
-          if (!Object.keys(extra).length) extra = null;
-        }
+        // Its answer is the whole of it (owner 2026-12-10: "no record" counts): EDSM is not asked for what it lacks.
         records = [
           { prefix, fetchedAt: new Date(now()).toISOString(), complete, systems: { ...systems }, ...(extra ? { edsmExtra: extra } : {}), source: "edexo-api" as const, q: LOOKUP_QUERY },
           ...records.filter((r) => !same(r)),
@@ -296,7 +296,7 @@ export function createBoxelLookups(opts: {
           running: false,
           pages: 1,
           systems: nSys,
-          note: `${nSys} systems known (EDEXO-API)${extra ? `, ${Object.keys(extra).length} more on EDSM` : ""}; the rest are not there.`,
+          note: nSys ? `${nSys} systems known (EDEXO-API); the rest are not there.` : "EDEXO-API knows none of this boxel's systems.",
         };
         return;
       }
@@ -395,7 +395,10 @@ export function createBoxelLookups(opts: {
     }
   }
 
-  /** The boxel's systems from EDEXO-API, by number; null when it can't be asked, doesn't know the boxel or failed midway. */
+  /**
+   * The boxel's systems from EDEXO-API, by number (none when it doesn't know the boxel: its "no record" is the answer,
+   * owner 2026-12-10); null when it can't be asked or failed midway.
+   */
   async function fromEdexoApi(prefix: string): Promise<Record<string, LookupSystemFacts> | null> {
     const api = opts.edexoApi;
     if (!api?.usable) return null;
@@ -405,14 +408,14 @@ export function createBoxelLookups(opts: {
       const page = await api.getJson<EdexoApiBoxelPage>(
         `/v1/boxel?prefix=${encodeURIComponent(prefix)}&from=${from}&limit=${EDEXO_API_PAGE}`,
       );
+      if (page === null && i === 0) return out;
       if (!page || !Array.isArray(page.systems)) return null;
       for (const s of page.systems) {
         const f = spanshSearchSystemFacts(edexoApiSystemAsSpansh(s), opts.isPlant);
         if (f && Number.isInteger(s.n)) out[String(s.n)] = f;
       }
       if (state) state = { ...state, pages: i + 1, systems: Object.keys(out).length };
-      // None known there (a real boxel it holds nothing of): Spansh is asked as before, not "none on Spansh" for 30 days.
-      if (page.next == null) return Object.keys(out).length ? out : null;
+      if (page.next == null) return out;
       from = page.next;
     }
     return null;
@@ -462,6 +465,8 @@ export function createBoxelLookups(opts: {
       if (opts.edexoApi?.usable) {
         const page = await opts.edexoApi.getJson<EdexoApiBoxelPage>(`/v1/boxel?prefix=${encodeURIComponent(b.prefix)}&limit=1`);
         if (page && typeof page.top === "number") return Math.min(BOXEL_MAX_ROWS - 1, page.top);
+        // It answered and knows no system there: final (owner 2026-12-10); Spansh only when it could not be asked.
+        if (page !== undefined) return null;
       }
       if (!otherLookupsAllowed()) return null;
       try {

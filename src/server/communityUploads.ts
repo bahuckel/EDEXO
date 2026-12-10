@@ -48,7 +48,9 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
       if (edexoApiFirst()) {
         const own = await edexoApiSystemDump(systemAddress).catch(() => undefined);
         if (own) return { ok: true };
-        if (!otherLookupsAllowed()) return { ok: false, error: "EDEXO-API had no answer; EDSM is off as its backup (Options)." };
+        // Its "no record" is the answer (owner 2026-12-10): EDSM only when it could not be asked.
+        if (own === null) return { ok: false, error: "EDEXO-API has no bodies of this system." };
+        if (!otherLookupsAllowed()) return { ok: false, error: "EDEXO-API could not be asked; EDSM is off as its backup (Options)." };
       }
       const edsm = await fetchEdsmBodiesAsExplorationRecords(
         systemName,

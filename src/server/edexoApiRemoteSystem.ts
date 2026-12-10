@@ -178,3 +178,44 @@ export async function edexoApiSystemDump(address: number, api: EdexoApiClient = 
   if (r === null) return null;
   return edexoApiSystemAsSpanshDump(r);
 }
+
+/** Systems per POST /v1/systems, and systems whose bodies per POST /v1/bodies (EDEXO-API's own caps). */
+const SYSTEMS_PER_REQUEST = 1000;
+const BODIES_PER_REQUEST = 200;
+
+/**
+ * Many systems from EDEXO-API as Spansh dumps, in a few requests (owner 2026-12-10: a 150-system route took 1.5
+ * minutes one system at a time): which it knows (POST /v1/systems), then their bodies (POST /v1/bodies). Address ->
+ * the dump, or `null` when it does not know the system or has no bodies of it; `undefined` when it could not be asked.
+ */
+export async function edexoApiSystemDumps(
+  addresses: readonly number[],
+  api: EdexoApiClient = sharedEdexoApi(),
+): Promise<Map<number, Obj | null> | undefined> {
+  const ids = [...new Set(addresses.map((a) => Math.trunc(a)).filter((a) => a > 0))];
+  const out = new Map<number, Obj | null>();
+  const systems = new Map<number, Obj>();
+  for (let i = 0; i < ids.length; i += SYSTEMS_PER_REQUEST) {
+    if (!api.usable) return undefined;
+    const chunk = ids.slice(i, i + SYSTEMS_PER_REQUEST);
+    const r = await api.postJson<{ systems?: Record<string, unknown> }>("/v1/systems", { ids: chunk.map(String) });
+    if (!r || !r.systems || typeof r.systems !== "object") return undefined;
+    for (const id of chunk) {
+      const s = r.systems[String(id)];
+      if (s && typeof s === "object") systems.set(id, s as Obj);
+      else out.set(id, null);
+    }
+  }
+  const known = [...systems.keys()];
+  for (let i = 0; i < known.length; i += BODIES_PER_REQUEST) {
+    if (!api.usable) return undefined;
+    const chunk = known.slice(i, i + BODIES_PER_REQUEST);
+    const r = await api.postJson<{ bodies?: Record<string, unknown> }>("/v1/bodies", { ids: chunk.map(String) });
+    if (!r || !r.bodies || typeof r.bodies !== "object") return undefined;
+    for (const id of chunk) {
+      const bodies = r.bodies[String(id)];
+      out.set(id, edexoApiSystemAsSpanshDump({ system: systems.get(id), bodies: Array.isArray(bodies) ? bodies : [] }));
+    }
+  }
+  return out;
+}

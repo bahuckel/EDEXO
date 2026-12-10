@@ -280,13 +280,15 @@ export async function resolveSpanshReferenceSystem(systemName: string): Promise<
 
   let resolved: string | null = null;
 
-  // EDEXO-API first while it is online (owner 2026-12-10, lookupPolicy.ts): its answer leaves the spelling in knownSpelling.
+  // EDEXO-API first while it is online (owner 2026-12-10, lookupPolicy.ts): its answer leaves the spelling in knownSpelling,
+  // and its "no record" is final; Spansh and EDSM only when it could not be asked.
+  let apiAnswered = false;
   if (edexoApiFirst()) {
-    await lookUpCoordsEdexoApi([[norm, q]], new Map()).catch(() => undefined);
+    apiAnswered = await lookUpCoordsEdexoApi([[norm, q]], new Map()).catch(() => false);
     resolved = knownSpelling.get(norm) ?? null;
   }
 
-  if (!resolved && otherLookupsAllowed()) {
+  if (!resolved && !apiAnswered && otherLookupsAllowed()) {
     try {
       const payload = await fetchSpanshJson(`${SPANSH_SYSTEM_TYPEAHEAD}?q=${encodeURIComponent(q)}`);
       resolved = spanshNameFromTypeahead(payload, norm);
@@ -295,7 +297,7 @@ export async function resolveSpanshReferenceSystem(systemName: string): Promise<
     }
   }
 
-  if (!resolved && otherLookupsAllowed()) {
+  if (!resolved && !apiAnswered && otherLookupsAllowed()) {
     try {
       const payload = await fetchEdsmJson(`${EDSM_SYSTEMS}?systemName=${encodeURIComponent(q)}`);
       if (Array.isArray(payload)) {
@@ -376,15 +378,16 @@ const EDEXO_API_COORDS_BATCH = 1000;
 
 /**
  * EDEXO-API first (owner 2026-12-06: our own service before Spansh and EDSM): names to id64s in one ask, then their
- * positions in a second, 1,000 at a time. Whatever it can't place, or everything when it can't be reached, goes on to
- * EDSM and Spansh as before.
+ * positions in a second, 1,000 at a time. True when it answered for every name (owner 2026-12-10: its "no record" is
+ * the answer); false when it could not be asked, and everything goes on to EDSM and Spansh as Options allows.
  */
-async function lookUpCoordsEdexoApi(entries: Array<[string, string]>, found: Map<string, Coords>): Promise<void> {
+async function lookUpCoordsEdexoApi(entries: Array<[string, string]>, found: Map<string, Coords>): Promise<boolean> {
   const api = sharedEdexoApi();
-  for (let i = 0; i < entries.length && api.usable; i += EDEXO_API_COORDS_BATCH) {
+  for (let i = 0; i < entries.length; i += EDEXO_API_COORDS_BATCH) {
+    if (!api.usable) return false;
     const chunk = entries.slice(i, i + EDEXO_API_COORDS_BATCH);
     const named = await api.postJson<{ ids?: Record<string, string | null> }>("/v1/names", { names: chunk.map(([, l]) => l) });
-    if (!named?.ids) return;
+    if (!named?.ids) return false;
     const idOf = new Map<string, string>();
     for (const [norm, label] of chunk) {
       const id = named.ids[label];
@@ -395,7 +398,7 @@ async function lookUpCoordsEdexoApi(entries: Array<[string, string]>, found: Map
       "/v1/systems",
       { ids: [...new Set(idOf.values())] },
     );
-    if (!sys?.systems) return;
+    if (!sys?.systems) return false;
     for (const [norm, id] of idOf) {
       const s = sys.systems[id];
       const c = s ? parseCoordsFromRecord(s as Record<string, unknown>) : null;
@@ -405,16 +408,18 @@ async function lookUpCoordsEdexoApi(entries: Array<[string, string]>, found: Map
       if (typeof s!.name === "string" && normSystemName(s!.name) === norm) knownSpelling.set(norm, s!.name);
     }
   }
+  return true;
 }
 
 /**
  * EDEXO-API, then EDSM in batches, then Spansh one by one for whatever neither knew; EDSM and Spansh as EDEXO-API's
- * backup only as Options allows while it is online (lookupPolicy.ts, owner 2026-12-10).
+ * backup only when it could not be asked (its "no record" is final) and Options allows (lookupPolicy.ts, owner
+ * 2026-12-10).
  */
 async function lookUpCoords(entries: Array<[string, string]>): Promise<Map<string, Coords>> {
   const found = new Map<string, Coords>();
-  await lookUpCoordsEdexoApi(entries, found).catch(() => undefined);
-  if (!otherLookupsAllowed()) return found;
+  const answered = await lookUpCoordsEdexoApi(entries, found).catch(() => false);
+  if ((answered && edexoApiFirst()) || !otherLookupsAllowed()) return found;
   const forEdsm = entries.filter(([norm]) => !found.has(norm));
   for (let i = 0; i < forEdsm.length; i += EDSM_COORDS_BATCH) {
     const chunk = forEdsm.slice(i, i + EDSM_COORDS_BATCH);

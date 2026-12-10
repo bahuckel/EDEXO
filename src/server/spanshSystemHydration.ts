@@ -36,13 +36,12 @@ export type SpanshSearchResult = { ok: true; systems: SpanshSystemHit[]; source?
 export async function searchSpanshSystemsByName(query: string, maxResults = 25): Promise<SpanshSearchResult> {
   const q = query.trim();
   if (q.length < 2) return { ok: false, error: "Enter at least 2 characters." };
-  // EDEXO-API first (plan-1.4.6 §90a; nothing while it is "coming soon"); Spansh behind it as Options allows
-  // (lookupPolicy.ts, owner 2026-12-10), and every time while EDEXO-API is not online.
+  // EDEXO-API first (plan-1.4.6 §90a; nothing while it is "coming soon"); its answer is final, an empty one too
+  // (owner 2026-12-10: "no record" counts). Spansh only when it could not be asked and Options allows (lookupPolicy.ts),
+  // and every time while EDEXO-API is not online.
   const own = edexoApiFirst() ? await edexoApiNameHits(q, maxResults).catch(() => undefined) : undefined;
-  if (own?.length) return { ok: true, systems: own, source: "edexo-api" };
-  if (!otherLookupsAllowed()) {
-    return own ? { ok: true, systems: [], source: "edexo-api" } : { ok: false, error: "EDEXO-API could not be asked; Spansh is off as its backup (Options)." };
-  }
+  if (own) return { ok: true, systems: own, source: "edexo-api" };
+  if (!otherLookupsAllowed()) return { ok: false, error: "EDEXO-API could not be asked; Spansh is off as its backup (Options)." };
   let res: Response;
   try {
     res = await fetch(`${SPANSH_NAMES_URL}?q=${encodeURIComponent(q)}`, {

@@ -1,8 +1,10 @@
 /**
  * The route's systems valued (plan 1.3.3 R-1 / R-3, owner 2026-10-30: "values for FSS and DSS of entire systems
  * added to the planned route (if discovered)"): each one's FSS, DSS and expected exobiology from Spansh
- * (`/api/route/system-values`), read in the background one system at a time while a route list is open, and kept for
- * the session so another list (the NavRoute finder, the neutron drawer) does not ask again.
+ * (`/api/route/system-values`), read in the background while a route list is open, and kept for the session so another
+ * list (the NavRoute finder, the neutron drawer) does not ask again. Many at once first (owner 2026-12-10: a
+ * 150-system route took 1.5 minutes one by one): what the server has kept or cached and EDEXO-API's answers come back
+ * in one request; the systems that batch left out are asked one at a time.
  */
 import { useEffect, useState } from "react";
 import type { RouteSystemValuesDTO } from "@shared/dto/routeSystem.js";
@@ -10,10 +12,14 @@ import { fmtCrShort } from "@shared/format";
 
 /** Between two systems (ms): Spansh's server is a volunteer's; the server asks one at a time as well. */
 const GAP_MS = 250;
+/** Systems per batch request (the server's cap). */
+const BATCH = 200;
 
 const known = new Map<number, RouteSystemValuesDTO>();
 /** Asked and not answered (Spansh down, the journals still loading): counted as read, asked again next time. */
 const failed = new Set<number>();
+/** In a batch already and left out of its answer: asked one at a time (cleared when a list wants them again). */
+const batched = new Set<number>();
 const listeners = new Set<() => void>();
 let queue: { addr: number; name: string }[] = [];
 let running = false;
@@ -23,6 +29,24 @@ async function work(): Promise<void> {
   running = true;
   try {
     while (queue.length) {
+      const head = queue.filter((s) => !known.has(s.addr) && !batched.has(s.addr)).slice(0, BATCH);
+      if (head.length > 1) {
+        for (const s of head) batched.add(s.addr);
+        try {
+          const r = await fetch("/api/route/system-values", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ systems: head.map((s) => ({ addr: s.addr, name: s.name })) }),
+          });
+          const j = r.ok ? ((await r.json().catch(() => null)) as { values?: RouteSystemValuesDTO[] } | null) : null;
+          for (const v of j?.values ?? []) if (v.state !== "error") known.set(Number(v.addr), v);
+        } catch {
+          /* asked one at a time below */
+        }
+        queue = queue.filter((s) => !known.has(s.addr));
+        for (const l of listeners) l();
+        continue;
+      }
       const next = queue.shift()!;
       if (known.has(next.addr)) continue;
       try {
@@ -44,7 +68,10 @@ async function work(): Promise<void> {
 
 /** Ask for these systems, in their order, ahead of anything asked before. */
 function want(systems: readonly { addr: number; name: string }[]): void {
-  for (const s of systems) failed.delete(s.addr);
+  for (const s of systems) {
+    failed.delete(s.addr);
+    batched.delete(s.addr);
+  }
   const fresh = systems.filter((s) => !known.has(s.addr));
   const ids = new Set(fresh.map((s) => s.addr));
   queue = [...fresh, ...queue.filter((s) => !ids.has(s.addr))];

@@ -120,18 +120,29 @@ describe("a looked-up system from EDEXO-API", () => {
     expect(remoteBodyStates(r.system)[0]!.remote).toEqual({ source: "edexo-api", fetchedAt: "2026-12-10T00:00:00.000Z" });
   });
 
-  it("Spansh only as its backup: asked when EDEXO-API has nothing and the switch is on, never when it is off", async () => {
+  it("its 'no record' is the answer: Spansh never asked for it, switch on or off (owner 2026-12-10)", async () => {
+    online();
+    const spansh = vi.fn(async () => new Response("{}", { status: 404 }));
+    for (const on of [false, true]) {
+      setLookupBackupEnabled(on);
+      const r = await fetchRemoteSystem(1, "X", spansh as unknown as typeof fetch, () => new Date(), async () => null);
+      expect(r).toEqual({ ok: false, error: "EDEXO-API has no record of this system." });
+    }
+    expect(spansh).not.toHaveBeenCalled();
+  });
+
+  it("Spansh only as its backup: asked when EDEXO-API can't be asked and the switch is on, never when it is off", async () => {
     online();
     const spansh = vi.fn(async () => new Response("{}", { status: 404 }));
     setLookupBackupEnabled(false);
-    const off = await fetchRemoteSystem(1, "X", spansh as unknown as typeof fetch, () => new Date(), async () => null);
-    expect(off).toEqual({ ok: false, error: "EDEXO-API has no record of this system. Spansh is switched off as its backup (Options)." });
+    const off = await fetchRemoteSystem(1, "X", spansh as unknown as typeof fetch, () => new Date(), async () => undefined);
+    expect(off).toEqual({ ok: false, error: "EDEXO-API could not be asked. Spansh is switched off as its backup (Options)." });
     expect(spansh).not.toHaveBeenCalled();
     setLookupBackupEnabled(true);
-    const on = await fetchRemoteSystem(1, "X", spansh as unknown as typeof fetch, () => new Date(), async () => null);
+    const on = await fetchRemoteSystem(1, "X", spansh as unknown as typeof fetch, () => new Date(), async () => undefined);
     expect(spansh).toHaveBeenCalled();
     expect(on.ok).toBe(false);
-    if (!on.ok) expect(on.error).toMatch(/^EDEXO-API has no record of this system\. Spansh has no record/);
+    if (!on.ok) expect(on.error).toMatch(/^EDEXO-API could not be asked\. Spansh has no record/);
   });
 
   it("asks Spansh alone while EDEXO-API is not online", async () => {

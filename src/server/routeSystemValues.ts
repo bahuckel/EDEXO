@@ -6,7 +6,8 @@
  * system the ship is in (bodyCompute.ts), at 1× — other commanders reported the system.
  *
  * Fetched one system at a time (a 150-hop route asks for 150 systems), answered from the 30-day lookup cache when
- * it has the system, and kept for the session. Never written into the store: the route's systems are not the ones
+ * it has the system, and kept for the session; while EDEXO-API is online many at once (many(), owner 2026-12-10: a
+ * 150-system route took 1.5 minutes one by one). Never written into the store: the route's systems are not the ones
  * the commander looks at, and the main screen must not switch to one of them.
  */
 import { edexoApiFirst } from "./lookupPolicy.js";
@@ -16,7 +17,8 @@ import type { GameStateStore } from "./gameState.js";
 import { bodyScanValueCredits, starScanValueCredits, systemHonkCredits, type HonkBody } from "./explorationValue.js";
 import { explorationRecordIsStellar } from "./explorationStellar.js";
 import { isTerraformableState } from "../shared/terraformState.js";
-import { fetchRemoteSystem, readRemoteSystemsCache, remoteBodyStates } from "./remoteSystems.js";
+import { EDEXO_API_NO_RECORD, fetchRemoteSystem, readRemoteSystemsCache, remoteBodyStates, remoteFromEdexoApiDump } from "./remoteSystems.js";
+import { edexoApiSystemDumps } from "./edexoApiRemoteSystem.js";
 import { notableTagForRecord } from "./snapshotSystemInfo.js";
 import { computeBodyUncached } from "./bodyCompute.js";
 import { statSync } from "node:fs";
@@ -176,9 +178,32 @@ export function routeSystemValues(store: GameStateStore, sys: RemoteSystemRecord
 }
 
 type FetchSystem = typeof fetchRemoteSystem;
+type FetchMany = typeof edexoApiSystemDumps;
 
-/** The session's route systems, one Spansh fetch at a time. */
-export function createRouteSystemValues(store: () => GameStateStore | null, fetchSystem: FetchSystem = fetchRemoteSystem) {
+/** A system with nothing valued yet (an error, none known, or the journals not loaded). */
+const emptyValues = (addr: number, name: string) => ({
+  addr: String(addr),
+  name,
+  bodyCount: 0,
+  bodyTotal: null,
+  missing: 0,
+  codexNew: 0,
+  codexFirst: 0,
+  fssCr: 0,
+  dssCr: 0,
+  dssBodies: 0,
+  totalCr: 0,
+  bioCr: 0,
+  bodies: [],
+  fetchedAt: null,
+});
+
+/** The session's route systems, one Spansh fetch at a time; EDEXO-API's many at once. */
+export function createRouteSystemValues(
+  store: () => GameStateStore | null,
+  fetchSystem: FetchSystem = fetchRemoteSystem,
+  fetchMany: FetchMany = edexoApiSystemDumps,
+) {
   const kept = new Map<number, RemoteSystemRecord | { none: string } | { error: string; at?: number }>();
   let queue: Promise<unknown> = Promise.resolve();
   const usable = (v: RemoteSystemRecord | { none: string } | { error: string; at?: number } | null | undefined) =>
@@ -190,11 +215,17 @@ export function createRouteSystemValues(store: () => GameStateStore | null, fetc
     if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
   };
 
-  async function system(addr: number, name: string): Promise<RemoteSystemRecord | { none: string } | { error: string }> {
+  /** What is kept or cached for the system, and a Spansh copy EDEXO-API is to be asked about again (null: none). */
+  function lookUp(addr: number) {
     const hit = kept.get(addr) ?? cachedLookup(addr);
     // While EDEXO-API is online (lookupPolicy.ts) a cached copy Spansh gave is asked of it again; kept if it has nothing.
-    const older = hit && "records" in hit && edexoApiFirst() && hit.source !== "edexo-api" ? hit : null;
-    if (hit && usable(hit) && !older) return hit;
+    const older = hit && "records" in hit && edexoApiFirst() && hit.source !== "edexo-api" && !kept.has(addr) ? hit : null;
+    return { hit, older, ready: !!hit && usable(hit) && !older };
+  }
+
+  async function system(addr: number, name: string): Promise<RemoteSystemRecord | { none: string } | { error: string }> {
+    const { hit, older, ready } = lookUp(addr);
+    if (ready) return hit!;
     const run = queue.then(async () => {
       const again = kept.get(addr);
       if (again && usable(again) && again !== older) return again;
@@ -213,7 +244,7 @@ export function createRouteSystemValues(store: () => GameStateStore | null, fetc
 
   /** One system valued, or why not. */
   async function values(addr: number, name: string): Promise<RouteSystemValuesDTO> {
-    const empty = { addr: String(addr), name, bodyCount: 0, bodyTotal: null, missing: 0, codexNew: 0, codexFirst: 0, fssCr: 0, dssCr: 0, dssBodies: 0, totalCr: 0, bioCr: 0, bodies: [], fetchedAt: null };
+    const empty = emptyValues(addr, name);
     const s = store();
     if (!s) return { ...empty, state: "error", error: "The journals are not loaded yet." };
     const sys = await system(addr, name);
@@ -222,5 +253,35 @@ export function createRouteSystemValues(store: () => GameStateStore | null, fetc
     return routeSystemValues(s, sys);
   }
 
-  return { values, system };
+  /**
+   * Many systems valued at once: what is kept or cached, and while EDEXO-API is online the rest in a few requests to
+   * it (its "no record" is an answer, owner 2026-12-10). The systems it could not be asked about are left out: the
+   * caller asks those one by one (values(), Spansh behind EDEXO-API as Options allows).
+   */
+  async function many(list: readonly { addr: number; name: string }[]): Promise<RouteSystemValuesDTO[]> {
+    const s = store();
+    if (!s) return [];
+    const ask = edexoApiFirst() ? list.filter((w) => !lookUp(w.addr).ready) : [];
+    if (ask.length) {
+      const dumps = await fetchMany(ask.map((w) => w.addr)).catch(() => undefined);
+      for (const w of dumps ? ask : []) {
+        const d = dumps!.get(Math.trunc(w.addr));
+        if (d === undefined) continue;
+        const r = d ? remoteFromEdexoApiDump(d, w.addr, w.name) : null;
+        const older = lookUp(w.addr).older;
+        if (r?.ok) keep(w.addr, r.system);
+        else if (older) keep(w.addr, older);
+        else keep(w.addr, { none: EDEXO_API_NO_RECORD });
+      }
+    }
+    const out: RouteSystemValuesDTO[] = [];
+    for (const w of list) {
+      const { hit, ready } = lookUp(w.addr);
+      if (!ready || !hit || "error" in hit) continue;
+      out.push("none" in hit ? { ...emptyValues(w.addr, w.name), state: "none", error: hit.none } : routeSystemValues(s, hit));
+    }
+    return out;
+  }
+
+  return { values, system, many };
 }

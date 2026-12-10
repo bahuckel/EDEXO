@@ -59,8 +59,8 @@ export function localStopLookup(
 }
 
 /*
-  EDEXO-API / Spansh first (searchSpanshSystemsByName: EDEXO-API while it is online), EDSM when they have nothing by
-  that name. Remembered for the
+  EDEXO-API / Spansh first (searchSpanshSystemsByName: EDEXO-API while it is online), EDSM when Spansh has nothing by
+  that name (EDEXO-API's "nothing" is final, owner 2026-12-10). Remembered for the
   app's life: a kept stop is planned again and again, and a system's address never changes.
 */
 const remembered = new Map<string, NamedSystem[]>();
@@ -76,8 +76,10 @@ export async function remoteStopLookup(name: string): Promise<NamedSystem[]> {
   let out: NamedSystem[] = sp.ok
     ? sp.systems.filter((s) => exact(s.starSystem)).map((s) => ({ name: s.starSystem, addr: s.systemAddress, x: s.x, y: s.y, z: s.z }))
     : [];
-  // EDSM is EDEXO-API's backup too while it is online (lookupPolicy.ts, owner 2026-12-10): only as Options allows.
-  if (!out.length && otherLookupsAllowed()) {
+  // EDSM is EDEXO-API's backup too while it is online (lookupPolicy.ts, owner 2026-12-10): only when it could not be
+  // asked (its "no record" is the answer) and Options allows.
+  const apiAnswered = sp.ok && sp.source === "edexo-api";
+  if (!out.length && !apiAnswered && otherLookupsAllowed()) {
     const ed = await searchEdsmSystemsByName(name, 30);
     answered &&= ed.ok;
     out = ed.ok

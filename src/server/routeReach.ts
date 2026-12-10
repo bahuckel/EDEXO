@@ -118,6 +118,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/scan-route/ship": "lan",
   "POST /api/scan-route/netlog": "pc",  // the game's AppConfigLocal.xml (review 2026-11-10 C3)
   "GET /api/route/system-values": "lan",
+  "POST /api/route/system-values": "lan",
   "GET /api/scan-route": "lan",
   // routes/spanshRouteRoutes.ts
   "GET /api/spansh-route": "lan",

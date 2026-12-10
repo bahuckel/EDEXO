@@ -77,7 +77,7 @@ describe("EDEXO-API reader", () => {
 });
 
 describe("a boxel looked up on EDEXO-API first", () => {
-  it("reads every page from EDEXO-API, asks Spansh nothing, EDSM once for what it lacks", async () => {
+  it("reads every page from EDEXO-API and asks neither Spansh nor EDSM: its answer is the whole of it (owner 2026-12-10)", async () => {
     const pages = [
       ok({ prefix: "Eol Prou AB-C d1-", count: 3, top: 9, next: 5, systems: [sys(0, [b(0, null, 1, "K (Yellow-Orange) Star", null, true), b(2, "1", 2, "Earth-like world", 1)]), sys(4)] }),
       ok({ prefix: "Eol Prou AB-C d1-", count: 3, top: 9, next: null, systems: [sys(9)] }),
@@ -96,7 +96,7 @@ describe("a boxel looked up on EDEXO-API first", () => {
       "/v1/boxel?prefix=Eol%20Prou%20AB-C%20d1-&from=0&limit=1000",
       "/v1/boxel?prefix=Eol%20Prou%20AB-C%20d1-&from=5&limit=1000",
     ]);
-    expect(fetched.every((u) => u.startsWith("https://www.edsm.net/"))).toBe(true);
+    expect(fetched).toEqual([]);
     const rec = l.get("Eol Prou AB-C d1-")!;
     expect(rec.source).toBe("edexo-api");
     expect(rec.complete).toBe(true);
@@ -105,8 +105,8 @@ describe("a boxel looked up on EDEXO-API first", () => {
     expect(rec.systems["0"]!.notables).toEqual([{ kind: "earthlike", n: 1 }]);
     expect(rec.systems["0"]!.bodyTypes).toContain("terraformable");
     expect(rec.systems["0"]!.pos).toEqual([1, 2, 3]);
-    expect(Object.keys(rec.edsmExtra ?? {})).toEqual(["12"]);
-    expect(l.status()?.note).toContain("3 systems known (EDEXO-API), 1 more on EDSM");
+    expect(rec.edsmExtra).toBeUndefined();
+    expect(l.status()?.note).toBe("3 systems known (EDEXO-API); the rest are not there.");
   });
 
   it("falls back to Spansh when EDEXO-API can't be reached, and doesn't ask it again for a while", async () => {
@@ -127,22 +127,46 @@ describe("a boxel looked up on EDEXO-API first", () => {
     expect(urls).toHaveLength(1);
   });
 
-  it("an empty answer (a boxel it holds nothing of) asks Spansh, not 'none on Spansh' for 30 days (review 2026-12-10)", async () => {
-    const { c } = client([ok({ prefix: "Eol Prou AB-C d1-", count: 0, top: null, next: null, systems: [] })]);
-    const spansh: string[] = [];
-    const fetchImpl = (async (url: string) => {
-      spansh.push(url);
-      if (url.startsWith("https://spansh.co.uk"))
-        return new Response(JSON.stringify({ count: 1, results: [{ name: "Eol Prou AB-C d1-3", bodies: [] }] }), { status: 200 });
-      return new Response("[]", { status: 200 });
-    }) as unknown as typeof fetch;
-    const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl, gapMs: 0, edexoApi: c });
+  it("an empty answer or an unknown boxel is final: Spansh not asked (owner 2026-12-10: its 'no record' is the answer)", async () => {
+    for (const answer of [ok({ prefix: "Eol Prou AB-C d1-", count: 0, top: null, next: null, systems: [] }), { status: 404, body: "" }]) {
+      const { c } = client([answer]);
+      const spansh: string[] = [];
+      const fetchImpl = (async (url: string) => {
+        spansh.push(url);
+        return new Response("[]", { status: 200 });
+      }) as unknown as typeof fetch;
+      const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl, gapMs: 0, edexoApi: c });
+      l.start("Eol Prou AB-C d1-5");
+      while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
+      expect(spansh).toEqual([]);
+      const rec = l.get("Eol Prou AB-C d1-")!;
+      expect(rec.source).toBe("edexo-api");
+      expect(rec.systems).toEqual({});
+      expect(l.status()?.note).toBe("EDEXO-API knows none of this boxel's systems.");
+    }
+  });
+
+  it("an empty answer never replaces an earlier look-up that found systems (review 2026-12-10)", async () => {
+    let api = false;
+    const { c } = client([(url) => (api ? ok({ prefix: "Eol Prou AB-C d1-", count: 0, top: null, next: null, systems: [] }) : { status: 0, body: url })]);
+    const fetchImpl = (async (url: string) =>
+      url.startsWith("https://spansh.co.uk")
+        ? new Response(JSON.stringify({ count: 1, results: [{ name: "Eol Prou AB-C d1-3", bodies: [] }] }), { status: 200 })
+        : new Response("[]", { status: 200 })) as unknown as typeof fetch;
+    let t = 1_000_000;
+    const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl, gapMs: 0, edexoApi: c, now: () => t });
     l.start("Eol Prou AB-C d1-5");
     while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
-    expect(spansh[0]).toBe("https://spansh.co.uk/api/systems/search");
+    expect(Object.keys(l.get("Eol Prou AB-C d1-")!.systems)).toEqual(["3"]);
+    api = true;
+    t += 2 * 3_600_000;
+    (c as unknown as { openUntil: number }).openUntil = 0;
+    l.start("Eol Prou AB-C d1-5");
+    while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
     const rec = l.get("Eol Prou AB-C d1-")!;
     expect(rec.source).toBeUndefined();
     expect(Object.keys(rec.systems)).toEqual(["3"]);
+    expect(l.status()?.note).toBe("EDEXO-API knows none of this boxel's systems; the last look-up is kept.");
   });
 
   it("an earlier Spansh look-up's species stay when EDEXO-API (no landmarks) reads the boxel again", async () => {
@@ -170,11 +194,12 @@ describe("a boxel looked up on EDEXO-API first", () => {
     expect(rec.systems["4"]!.species).toEqual(first);
   });
 
-  it("the highest number comes from EDEXO-API's count, Spansh only when it can't say", async () => {
-    const { c } = client([ok({ count: 40, top: 7450, next: 1, systems: [] }), { status: 404, body: "" }]);
+  it("the highest number comes from EDEXO-API's count; its unknown boxel is final, Spansh only when it can't be asked", async () => {
+    const { c } = client([ok({ count: 40, top: 7450, next: 1, systems: [] }), { status: 404, body: "" }, { status: 0, body: "" }]);
     const fetchImpl = (async () => new Response(JSON.stringify({ results: [{ name: "Screakao UT-Z d13-12" }] }), { status: 200 })) as unknown as typeof fetch;
     const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl, edexoApi: c });
     expect(await l.highest("Screakao UT-Z d13-0")).toBe(7450);
+    expect(await l.highest("Screakao UT-Z d13-0")).toBeNull();
     expect(await l.highest("Screakao UT-Z d13-0")).toBe(12);
   });
 });

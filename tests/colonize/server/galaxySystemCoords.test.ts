@@ -228,14 +228,14 @@ describe("EDEXO-API first", () => {
     return calls;
   }
 
-  it("places what it knows in two asks; only the rest goes to EDSM", async () => {
+  it("places what it knows in two asks; its 'no record' for the rest is final, EDSM not asked (owner 2026-12-10)", async () => {
     const calls = stubWithApi({ apiUp: true, apiKnows: (n) => n !== "Edsm Only", edsmKnows: () => true });
     const mod = await load();
     const m = await mod.resolveCoordMapForSystems(["Sol", "Achenar", "Edsm Only"]);
-    expect(calls).toEqual(["api /v1/names", "api /v1/systems", "edsm"]);
+    expect(calls).toEqual(["api /v1/names", "api /v1/systems"]);
     expect(m.get("sol")).toEqual([93, 7, 7]);
     expect(m.get("achenar")).toEqual([97, 7, 7]);
-    expect(m.get("edsm only")).toEqual([1, 1, 1]);
+    expect(m.has("edsm only")).toBe(false);
     vi.unstubAllEnvs();
   });
 

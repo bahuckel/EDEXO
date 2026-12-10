@@ -1,6 +1,7 @@
 /**
- * Find Tritium and the name search, EDEXO-API first (owner 2026-12-10; server/lookupPolicy.ts): Spansh for a list
- * EDEXO-API can't give while the backup switch allows, never when it is off; Spansh alone while EDEXO-API is not online.
+ * Find Tritium and the name search, EDEXO-API first (owner 2026-12-10; server/lookupPolicy.ts): Spansh for a Tritium
+ * list EDEXO-API can't give while the backup switch allows, never when it is off; the name search's empty answer from
+ * EDEXO-API is final; Spansh alone while EDEXO-API is not online.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -88,5 +89,17 @@ describe("the name search", () => {
     api.names.mockResolvedValue([]);
     expect(await searchSpanshSystemsByName("Nowhere")).toEqual({ ok: true, systems: [], source: "edexo-api" });
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("an empty EDEXO-API answer stands with the backup on too; Spansh only when it could not be asked (owner 2026-12-10)", async () => {
+    vi.stubEnv("EDEXO_API_URL", "http://127.0.0.1:9");
+    const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ min_max: [] }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    api.names.mockResolvedValue([]);
+    expect(await searchSpanshSystemsByName("Nowhere")).toEqual({ ok: true, systems: [], source: "edexo-api" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    api.names.mockResolvedValue(undefined);
+    await searchSpanshSystemsByName("Nowhere");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

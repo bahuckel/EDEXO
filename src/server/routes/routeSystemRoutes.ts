@@ -12,6 +12,9 @@ import { createNetlogPosition } from "../netlogPosition.js";
 import type { RouteSystemValuesDTO } from "../../shared/dto/routeSystem.js";
 import { errorText } from "../errorText.js";
 
+/** Systems per batch request (POST /api/route/system-values). */
+const BATCH_MAX = 200;
+
 /** Bodies with biology in a system's values: a signal count or a value for its species. */
 const bioBodies = (v: RouteSystemValuesDTO): number => v.bodies.filter((b) => (b.bioSignals ?? 0) > 0 || (b.bioCr ?? 0) > 0).length;
 
@@ -58,6 +61,45 @@ export function registerRouteSystemRoutes(app: express.Express, opts: HttpServer
         return void res.json(own);
       }
       res.json(await values.values(addr, name));
+    } catch (e) {
+      res.status(500).json({ error: errorText(e) });
+    }
+  });
+
+  /**
+   * `POST /api/route/system-values` `{ systems: [{ addr, name }] }` (up to 200): many at once (owner 2026-12-10: a
+   * 150-system route took 1.5 minutes one by one). His records when they have the whole system, the kept and cached
+   * look-ups, and while EDEXO-API is online its answers in a few requests; the systems left out of the answer are
+   * asked one by one (GET above), which also decides between his partial records and the look-up.
+   */
+  app.post("/api/route/system-values", async (req, res) => {
+    const raw = (req.body as { systems?: unknown } | undefined)?.systems;
+    if (!Array.isArray(raw) || raw.length > BATCH_MAX)
+      return void res.status(400).json({ error: `systems: up to ${BATCH_MAX} { addr, name }` });
+    const list: { addr: number; name: string }[] = [];
+    for (const w of raw as unknown[]) {
+      const o = w && typeof w === "object" ? (w as Record<string, unknown>) : {};
+      const addr = Number(o.addr);
+      if (Number.isSafeInteger(addr) && addr > 0) list.push({ addr, name: String(o.name ?? "").slice(0, 80) });
+    }
+    try {
+      const store = opts.getJournalStore?.() ?? null;
+      const own = new Map<number, RouteSystemValuesDTO>();
+      for (const w of store ? list : []) {
+        const v = journalSystemValues(store!, w.addr, w.name);
+        if (v) own.set(w.addr, v);
+      }
+      const whole = (v: RouteSystemValuesDTO | undefined) => !!v && v.bodyTotal != null && v.missing === 0;
+      const looked = new Map((await values.many(list.filter((w) => !whole(own.get(w.addr))))).map((v) => [Number(v.addr), v]));
+      const out: RouteSystemValuesDTO[] = [];
+      for (const w of list) {
+        const mine = own.get(w.addr);
+        const sp = looked.get(w.addr);
+        if (whole(mine)) out.push(mine!);
+        else if (mine && sp) out.push(sp.state === "ok" && bioBodies(sp) > bioBodies(mine) ? sp : mine);
+        else if (!mine && sp) out.push(sp);
+      }
+      res.json({ values: out });
     } catch (e) {
       res.status(500).json({ error: errorText(e) });
     }

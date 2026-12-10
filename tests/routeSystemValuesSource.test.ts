@@ -21,6 +21,9 @@ const sys = (source: string, bodies: RouteSystemBodyDTO[], total: number | null,
 let own: RouteSystemValuesDTO | null = null;
 let spansh: RouteSystemValuesDTO;
 let asked = 0;
+/** What the batch's look-up answers (values.many), and the systems it was given. */
+let looked: RouteSystemValuesDTO[] = [];
+let manyGot: number[] = [];
 vi.mock("../src/server/scanRouteView.js", () => ({
   journalSystemValues: () => own,
   journalScanRoute: () => null,
@@ -33,13 +36,36 @@ vi.mock("../src/server/routeSystemValues.js", () => ({
       return spansh;
     },
     system: async () => ({ none: "" }),
+    many: async (list: { addr: number }[]) => {
+      manyGot = list.map((w) => w.addr);
+      return looked;
+    },
   }),
 }));
 const { registerRouteSystemRoutes } = await import("../src/server/routes/routeSystemRoutes.js");
 
 afterEach(() => {
   asked = 0;
+  looked = [];
+  manyGot = [];
 });
+
+async function askMany(): Promise<RouteSystemValuesDTO[]> {
+  const app = express();
+  app.use(express.json());
+  registerRouteSystemRoutes(app, { getJournalStore: () => ({}) } as never);
+  const { server, base } = await listenLocal(app);
+  try {
+    const r = await fetch(`${base}/api/route/system-values`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ systems: [{ addr: 7505623126738, name: "Blatrimpe" }] }),
+    });
+    return ((await r.json()) as { values: RouteSystemValuesDTO[] }).values;
+  } finally {
+    server.close();
+  }
+}
 
 async function ask(): Promise<RouteSystemValuesDTO> {
   const app = express();
@@ -74,5 +100,30 @@ describe("a route system's values", () => {
     own = null;
     spansh = sys("spansh", sevenBodies, 30, 0);
     expect((await ask()).source).toBe("spansh");
+  });
+});
+
+describe("a route's systems many at once (owner 2026-12-10: 1.5 minutes one by one)", () => {
+  const sevenBodies = ["12 d", "12 c", "12 b", "14 a", "14 c", "14 d", "14 e"].map((b) => body(`Blatrimpe ${b}`, 17_000_000));
+
+  it("answers a system he scanned whole from his records, without a look-up", async () => {
+    own = sys("journal", [body("Blatrimpe 14 e", 35_275_300)], 30, 0);
+    expect((await askMany()).map((v) => v.source)).toEqual(["journal"]);
+    expect(manyGot).toEqual([]);
+  });
+
+  it("picks the look-up where it knows more bodies with biology, as one at a time does", async () => {
+    own = sys("journal", [body("Blatrimpe 14 e", 35_275_300)], 30, 25);
+    looked = [sys("edexo-api", sevenBodies, 30, 0)];
+    expect((await askMany()).map((v) => v.source)).toEqual(["edexo-api"]);
+    expect(manyGot).toEqual([7505623126738]);
+  });
+
+  it("leaves out a system the batch could not look up, partial records or none: asked one at a time", async () => {
+    own = sys("journal", [body("Blatrimpe 14 e", 35_275_300)], 30, 25);
+    expect(await askMany()).toEqual([]);
+    own = null;
+    expect(await askMany()).toEqual([]);
+    expect(asked).toBe(0);
   });
 });
