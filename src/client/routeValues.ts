@@ -107,7 +107,12 @@ export function routeTotals(values: Iterable<RouteSystemValuesDTO>): { fss: numb
 /** A route system's worth in a line (plan 1.3.3 R-3): mapping the worthwhile planets, the biology, the bodies missing. */
 export function routeValueLine(v: RouteSystemValuesDTO | null | undefined): string | null {
   if (!v) return null;
-  if (v.state === "none") return "not on Spansh: nobody reported it";
+  if (v.state === "none") {
+    // The server's reason names who was asked (EDEXO-API first while it is online, owner 2026-12-10).
+    const api = /EDEXO-API/.test(v.error ?? "");
+    const spansh = /Spansh/.test(v.error ?? "") || !api;
+    return `not on ${api && spansh ? "EDEXO-API or Spansh" : api ? "EDEXO-API" : "Spansh"}: nobody reported it`;
+  }
   if (v.state === "error") return null;
   const parts = [`scan ${fmtCrShort(v.fssCr)}`];
   if (v.dssBodies) parts.push(`map ${fmtCrShort(v.dssCr)} (${v.dssBodies})`);

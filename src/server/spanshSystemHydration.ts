@@ -10,11 +10,14 @@
  *   type `Barycentre` are Spansh's own: they become the records a journal `ScanBaryCentre` makes,
  *   the barycentre's orbit, which is how far a planet pair is from its star.
  */
+import { edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
 import type { ExplorationScanRecord } from "../shared/types.js";
 import {
   mapBarycentreBodyToExplorationRecord,
   mapEdsmBodyToExplorationRecord,
 } from "./edsmSystemHydration.js";
+
+import { edexoApiNameHits } from "./edexoApiReads.js";
 
 const SPANSH_NAMES_URL = "https://spansh.co.uk/api/systems/field_values/system_names";
 const SPANSH_DUMP_URL = "https://spansh.co.uk/api/dump";
@@ -27,11 +30,19 @@ function pickNum(v: unknown): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 }
 
-export type SpanshSearchResult = { ok: true; systems: SpanshSystemHit[] } | { ok: false; error: string };
+/** `source`: who answered (owner 2026-12-10: "Lookups should show EDEXO-API"); absent = Spansh. */
+export type SpanshSearchResult = { ok: true; systems: SpanshSystemHit[]; source?: "edexo-api" } | { ok: false; error: string };
 
 export async function searchSpanshSystemsByName(query: string, maxResults = 25): Promise<SpanshSearchResult> {
   const q = query.trim();
   if (q.length < 2) return { ok: false, error: "Enter at least 2 characters." };
+  // EDEXO-API first (plan-1.4.6 §90a; nothing while it is "coming soon"); Spansh behind it as Options allows
+  // (lookupPolicy.ts, owner 2026-12-10), and every time while EDEXO-API is not online.
+  const own = edexoApiFirst() ? await edexoApiNameHits(q, maxResults).catch(() => undefined) : undefined;
+  if (own?.length) return { ok: true, systems: own, source: "edexo-api" };
+  if (!otherLookupsAllowed()) {
+    return own ? { ok: true, systems: [], source: "edexo-api" } : { ok: false, error: "EDEXO-API could not be asked; Spansh is off as its backup (Options)." };
+  }
   let res: Response;
   try {
     res = await fetch(`${SPANSH_NAMES_URL}?q=${encodeURIComponent(q)}`, {

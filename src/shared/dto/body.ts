@@ -67,7 +67,7 @@ export interface BodyExoState {
   confirmedVariants: string[];
   updatedAt: string;
   /** Set on a body built from a Spansh lookup, not from this commander's journal. */
-  remote?: { source: "spansh"; fetchedAt: string };
+  remote?: { source: "spansh" | "edexo-api"; fetchedAt: string };
 }
 
 export interface ExoPayoutRangeDTO {

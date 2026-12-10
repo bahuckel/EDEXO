@@ -205,7 +205,7 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
         <h2 className="g3d-panel__name">
           {h.starSystem} <CopySystemButton system={h.starSystem} />
         </h2>
-        <p className="g3d-panel__meta">From Spansh · not in the galaxy index (no biology recorded there)</p>
+        <p className="g3d-panel__meta">From {h.from ?? "Spansh"} · not in the galaxy index (no biology recorded there)</p>
         <p className="g3d-panel__meta">
           <PredictedStar name={h.starSystem} />
         </p>
@@ -217,7 +217,7 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
           <button
             type="button"
             className="g3d-btn ui-btn ui-btn--secondary ui-btn--sm"
-            title="Open it on the main screen: its bodies are fetched from Spansh"
+            title="Open it on the main screen: its bodies are fetched (EDEXO-API while it is online, else Spansh)"
             onClick={() => {
               void sendJson("/api/ui/view-system", { systemAddress: h.systemAddress, starSystem: h.starSystem });
               showPickedSystem();

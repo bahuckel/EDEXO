@@ -40,7 +40,7 @@ export function BoxelLookupLine({ lookup, onStop }: { lookup: BoxelLookupStatus;
     <p className="boxel-lookup-status" role="status">
       {lookup.running ? (
         <>
-          Looking up <strong>{lookup.boxel}</strong> on Spansh: {lookup.systems.toLocaleString("en-US")}{" "}
+          Looking up <strong>{lookup.boxel}</strong> on {lookup.asking === "edexo-api" ? "EDEXO-API" : "Spansh"}: {lookup.systems.toLocaleString("en-US")}{" "}
           systems in {lookup.pages} page{lookup.pages === 1 ? "" : "s"}…{" "}
           <button
             type="button"

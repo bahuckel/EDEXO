@@ -33,6 +33,7 @@ export function persistUserPreferences(store: GameStateStore, file: string): voi
           canonnUploadEnabled: store.canonnUploadEnabled,
           eddnUploadEnabled: store.eddnUploadEnabled,
           edexoApiUploadEnabled: store.edexoApiUploadEnabled,
+          lookupBackupEnabled: store.lookupBackupEnabled,
           contributePromptAnswered: store.contributePromptAnswered,
           edsmUploadEnabled: store.edsmUploadEnabled,
           edsmLiveUploadEnabled: store.edsmLiveUploadEnabled,
@@ -70,6 +71,7 @@ export type PersistedUserPrefs = {
   canonnUploadEnabled?: boolean;
   eddnUploadEnabled?: boolean;
   edexoApiUploadEnabled?: boolean;
+  lookupBackupEnabled?: boolean;
   contributePromptAnswered?: boolean;
   edsmUploadEnabled?: boolean;
   edsmLiveUploadEnabled?: boolean;
@@ -125,6 +127,8 @@ export function applyPersistedUserPrefs(store: GameStateStore, j: PersistedUserP
   if (j.canonnUploadEnabled === true) store.setCanonnUploadEnabled(true);
   if (j.eddnUploadEnabled === true) store.setEddnUploadEnabled(true);
   if (j.edexoApiUploadEnabled === true) store.setEdexoApiUploadEnabled(true);
+  // On by default (owner 2026-12-10): only an explicit false turns the backup off.
+  if (j.lookupBackupEnabled === false) store.setLookupBackupEnabled(false);
   if (j.contributePromptAnswered === true) store.setContributePromptAnswered(true);
   if (j.edsmUploadEnabled === true) store.setEdsmUploadEnabled(true);
   // Only meaningful with the upload on; a settings file saying otherwise is a file that was edited.

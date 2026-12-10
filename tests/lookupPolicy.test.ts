@@ -1,0 +1,206 @@
+/**
+ * EDEXO-API first, Spansh and EDSM as its backup (owner 2026-12-10: "if EDEXO-API is on, users can only send data and
+ * have other API services as backup, if enabled"; on = the service is online, the backup switch on by default).
+ * EDEXO_API_URL stands for the service being online here.
+ */
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { edexoApiFirst, lookupBackupEnabled, otherLookupsAllowed, setLookupBackupEnabled } from "../src/server/lookupPolicy.js";
+import { GameStateStore } from "../src/server/gameState.js";
+import { applyPersistedUserPrefs } from "../src/server/userPrefsFile.js";
+import { edexoApiSystemAsSpanshDump, genusTokensOf, parentsFromNames } from "../src/server/edexoApiRemoteSystem.js";
+import { fetchRemoteSystem, remoteBioFromDump, remoteBodyStates } from "../src/server/remoteSystems.js";
+import { spanshDumpToExplorationRecords } from "../src/server/spanshSystemHydration.js";
+import { FirstFootfallLookup } from "../src/server/firstFootfallLookup.js";
+import { checkNavRouteSystemsOnEdsm, navRouteLog, recordNavRoute, resetNavRouteLogForTests } from "../src/server/navRouteLog.js";
+import type { NavRouteWaypointDTO } from "../src/server/navRouteFuel.js";
+
+const online = () => vi.stubEnv("EDEXO_API_URL", "http://127.0.0.1:9");
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  setLookupBackupEnabled(true);
+});
+
+/** /v1/system's answer for a small system: a K star, a planet with a moon, a second star's planet, a barycentre. */
+const API_SYSTEM = {
+  system: { id64: "10477373803", name: "Glyph Test", x: 1, y: 2, z: 3, bodies: 5, fssBodies: 5, updated: "2026-12-01T00:00:00.000Z" },
+  bodies: [
+    { bodyId: 0, name: null, kind: 1, type: "K (Yellow-Orange) Star", mass: 0.8, temp: 4800, main: true },
+    { bodyId: 1, name: null, kind: 3 },
+    { bodyId: 2, name: "B", kind: 1, type: "M (Red dwarf) Star", mass: 0.3 },
+    {
+      bodyId: 3, name: "1", kind: 2, type: "High metal content world", landable: true, gravity: 0.3, temp: 180, pressure: 0.05,
+      atmosphere: "Thin Carbon dioxide", volcanism: "No volcanism", terraform: 1, mass: 0.12, radius: 2500, rings: 2,
+      bio: 3, geo: 1, genera: String((1 << 1) | (1 << 12)), distLs: 512,
+    },
+    { bodyId: 4, name: "1 a", kind: 2, type: "Icy body", landable: true, gravity: 0.05, temp: 60, mass: 0.001, radius: 600 },
+    { bodyId: 5, name: "B 1", kind: 2, type: "Rocky body", landable: true, mass: 0.02, radius: 900 },
+  ],
+};
+
+describe("the switch", () => {
+  it("EDEXO-API first only while it is online; the backup only matters then", () => {
+    vi.stubEnv("EDEXO_API_URL", "");
+    setLookupBackupEnabled(false);
+    expect(edexoApiFirst()).toBe(false);
+    expect(otherLookupsAllowed()).toBe(true);
+    online();
+    expect(edexoApiFirst()).toBe(true);
+    expect(otherLookupsAllowed()).toBe(false);
+    setLookupBackupEnabled(true);
+    expect(otherLookupsAllowed()).toBe(true);
+  });
+});
+
+describe("the Options switch", () => {
+  it("is on by default, kept in the store and the settings file, and read by the look-ups", () => {
+    const store = new GameStateStore();
+    expect(store.lookupBackupEnabled).toBe(true);
+    applyPersistedUserPrefs(store, { lookupBackupEnabled: false });
+    expect(store.lookupBackupEnabled).toBe(false);
+    expect(lookupBackupEnabled()).toBe(false);
+    store.setLookupBackupEnabled(true);
+    expect(lookupBackupEnabled()).toBe(true);
+    // Only an explicit false turns it off: an older settings file leaves it on.
+    applyPersistedUserPrefs(store, {});
+    expect(store.lookupBackupEnabled).toBe(true);
+  });
+});
+
+describe("a looked-up system from EDEXO-API", () => {
+  it("reads parents from the names", () => {
+    const p = parentsFromNames(API_SYSTEM.bodies.map((b) => ({ bodyId: b.bodyId, name: b.name, kind: b.kind })));
+    expect(p.get(0)).toEqual([]);
+    expect(p.get(3)).toEqual([{ Star: 0 }]);
+    expect(p.get(4)).toEqual([{ Planet: 3 }, { Star: 0 }]);
+    expect(p.get(5)).toEqual([{ Star: 2 }]);
+    // A second star stays at the top; a barycentre has no entry.
+    expect(p.get(2)).toEqual([]);
+    expect(p.has(1)).toBe(false);
+  });
+
+  it("decodes the genus bits to the codex's tokens", () => {
+    expect(genusTokensOf(String((1 << 1) | (1 << 20)))).toEqual(["$Codex_Ent_Bacterial_Genus_Name;", "$Codex_Ent_Ground_Struct_Ice_Name;"]);
+    expect(genusTokensOf(null)).toEqual([]);
+  });
+
+  it("becomes the records and biology the Spansh dump made", () => {
+    const dump = edexoApiSystemAsSpanshDump(API_SYSTEM)!;
+    const shaped = spanshDumpToExplorationRecords(dump, 10477373803, "");
+    expect(shaped.ok).toBe(true);
+    if (!shaped.ok) return;
+    expect(shaped.starSystem).toBe("Glyph Test");
+    expect(shaped.records.map((r) => r.bodyName)).toEqual(["Glyph Test", "Glyph Test B", "Glyph Test 1", "Glyph Test 1 a", "Glyph Test B 1"]);
+    const planet = shaped.records.find((r) => r.bodyId === 3)!;
+    expect(planet.planetClass).toBe("High metal content body");
+    expect(planet.surfacePressure).toBeCloseTo(0.05 * 101_325, 0);
+    expect(planet.ringCount).toBe(2);
+    expect(planet.terraformState).toBe("Candidate for terraforming");
+    expect(planet.parents).toEqual([{ Star: 0 }]);
+    expect(shaped.records.find((r) => r.bodyId === 0)!.starType).toBe("K");
+    const bio = remoteBioFromDump(dump).get(3)!;
+    expect(bio.biologicalSignals).toBe(3);
+    expect(bio.genuses).toEqual(["$Codex_Ent_Bacterial_Genus_Name;", "$Codex_Ent_Stratum_Genus_Name;"]);
+  });
+
+  it("is asked first while online, and the record says so", async () => {
+    online();
+    const spansh = vi.fn(async () => new Response("{}", { status: 500 }));
+    const r = await fetchRemoteSystem(10477373803, "Glyph Test", spansh as unknown as typeof fetch, () => new Date("2026-12-10T00:00:00Z"), async () =>
+      edexoApiSystemAsSpanshDump(API_SYSTEM),
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.system.source).toBe("edexo-api");
+    expect(r.system.bodyCount).toBe(5);
+    expect(spansh).not.toHaveBeenCalled();
+    expect(remoteBodyStates(r.system)[0]!.remote).toEqual({ source: "edexo-api", fetchedAt: "2026-12-10T00:00:00.000Z" });
+  });
+
+  it("Spansh only as its backup: asked when EDEXO-API has nothing and the switch is on, never when it is off", async () => {
+    online();
+    const spansh = vi.fn(async () => new Response("{}", { status: 404 }));
+    setLookupBackupEnabled(false);
+    const off = await fetchRemoteSystem(1, "X", spansh as unknown as typeof fetch, () => new Date(), async () => null);
+    expect(off).toEqual({ ok: false, error: "EDEXO-API has no record of this system. Spansh is switched off as its backup (Options)." });
+    expect(spansh).not.toHaveBeenCalled();
+    setLookupBackupEnabled(true);
+    const on = await fetchRemoteSystem(1, "X", spansh as unknown as typeof fetch, () => new Date(), async () => null);
+    expect(spansh).toHaveBeenCalled();
+    expect(on.ok).toBe(false);
+    if (!on.ok) expect(on.error).toMatch(/^EDEXO-API has no record of this system\. Spansh has no record/);
+  });
+
+  it("asks Spansh alone while EDEXO-API is not online", async () => {
+    vi.stubEnv("EDEXO_API_URL", "");
+    const api = vi.fn(async () => edexoApiSystemAsSpanshDump(API_SYSTEM));
+    const spansh = vi.fn(async () => new Response("{}", { status: 404 }));
+    await fetchRemoteSystem(1, "X", spansh as unknown as typeof fetch, () => new Date(), api);
+    expect(api).not.toHaveBeenCalled();
+    expect(spansh).toHaveBeenCalled();
+  });
+});
+
+describe("the route ahead and the planned route (owner 2026-12-10: EDEXO-API instead of EDSM)", () => {
+  it("would I be first: EDEXO-API's known names, EDSM not asked", async () => {
+    online();
+    const edsm = vi.fn();
+    const look = new FirstFootfallLookup({
+      hasVisited: () => false,
+      fetchImpl: edsm as unknown as typeof fetch,
+      edexoApiKnown: async (names) => new Map(names.map((n) => [n, n.includes("known")])),
+    });
+    expect(look.note("Known One")).toBe("Waiting for EDEXO-API");
+    look.request(["Known One", "Fresh Two"]);
+    await vi.waitFor(() => expect(look.verdict("Fresh Two")).not.toBeNull());
+    expect(look.verdict("Known One")).toBe(false);
+    expect(look.verdict("Fresh Two")).toBe(true);
+    expect(edsm).not.toHaveBeenCalled();
+  });
+
+  it("would I be first: no answer and the backup off leaves the arrows grey, EDSM not asked", async () => {
+    online();
+    setLookupBackupEnabled(false);
+    const edsm = vi.fn();
+    const look = new FirstFootfallLookup({ hasVisited: () => false, fetchImpl: edsm as unknown as typeof fetch, edexoApiKnown: async () => undefined });
+    look.request(["Somewhere"]);
+    await vi.waitFor(() => expect(look.note("Somewhere")).toBe("Could not reach EDEXO-API — will retry"));
+    expect(look.verdict("Somewhere")).toBeNull();
+    expect(edsm).not.toHaveBeenCalled();
+  });
+
+  describe("the planned route's check", () => {
+    let dir = "";
+    let before: string | undefined;
+    beforeEach(() => {
+      before = process.env.EDEXO_USER_DATA_DIR;
+      dir = mkdtempSync(path.join(os.tmpdir(), "edexo-lookup-policy-"));
+      process.env.EDEXO_USER_DATA_DIR = dir;
+      resetNavRouteLogForTests();
+    });
+    afterEach(() => {
+      if (before === undefined) delete process.env.EDEXO_USER_DATA_DIR;
+      else process.env.EDEXO_USER_DATA_DIR = before;
+      resetNavRouteLogForTests();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    const wp = (a: number, name: string): NavRouteWaypointDTO =>
+      ({ systemAddress: a, starSystem: name, starClass: "K", starPos: [a, 0, 0] }) as unknown as NavRouteWaypointDTO;
+
+    it("asks EDEXO-API in one go and says who answered", async () => {
+      online();
+      const route = [wp(1, "Sys 1"), wp(2, "Sys 2"), wp(3, "Sys 3")];
+      recordNavRoute(route);
+      const edsm = vi.fn();
+      await checkNavRouteSystemsOnEdsm([1, 2, 3], edsm as unknown as typeof fetch, 0, async (names) => new Map(names.map((n) => [n, n !== "Sys 2"])));
+      const by = (n: string) => navRouteLog().systems.find((s) => s.name === n)!;
+      expect(by("Sys 1")).toMatchObject({ edsm: true, knownBy: "edexo-api" });
+      expect(by("Sys 2")).toMatchObject({ edsm: false, knownBy: "edexo-api" });
+      expect(edsm).not.toHaveBeenCalled();
+      expect(navRouteLog().checking).toBeNull();
+    });
+  });
+});

@@ -152,7 +152,7 @@ export function hoverTip(
     return h ? (
       <>
         <strong>{h.starSystem}</strong>
-        <em>From Spansh · click for details</em>
+        <em>From {h.from ?? "Spansh"} · click for details</em>
       </>
     ) : null;
   }

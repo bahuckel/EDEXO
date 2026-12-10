@@ -13,6 +13,7 @@
  * figures, and the journal is the default source. Each star is one line with a coloured dot for what it
  * is good for.
  */
+import { lookupSourceName } from "@shared/lookupSource";
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import type { NotableBodyInfo, PrimaryStarHeaderEntryDTO, SystemKind } from "@shared/types";
 import { CopySystemButton } from "./CopySystemButton";
@@ -25,8 +26,8 @@ import { NspCard } from "./NspCard";
 import { Disclosure } from "./ui/glyphs";
 import { SystemMetalChip, SystemMetalNoDataChip, useSystemMetal } from "./SystemMetalChip";
 import { SystemCardChooser, SystemFactChip, useSystemFacts } from "./SystemCardChooser";
-import { systemCardRows, type SystemCardChip, type SystemCardChipsPrefs } from "@shared/systemCardChips";
 import { useToast } from "./ui/feedback";
+import { systemCardRows, type SystemCardChip, type SystemCardChipsPrefs } from "@shared/systemCardChips";
 import { useState, type ReactNode } from "react";
 
 const KIND_LABEL: Record<SystemKind, string> = {
@@ -202,9 +203,13 @@ export const SystemCardRow = memoOnSnapSlice(SYSTEM_CARD_FIELDS, function System
                 <span
                   key="src"
                   className="sys-chip sys-chip--src"
-                  title="Not from your journals: bodies, signals and logged species from Spansh, kept 30 days."
+                  title={
+                    rv.source === "edexo-api"
+                      ? "Not from your journals: bodies, signals and genera from EDEXO-API, kept 30 days."
+                      : "Not from your journals: bodies, signals and logged species from Spansh, kept 30 days."
+                  }
                 >
-                  Spansh · {rv.fetchedAt?.slice(5, 10) ?? ""}
+                  {lookupSourceName(rv.source)} · {rv.fetchedAt?.slice(5, 10) ?? ""}
                 </span>
               ) : null;
             if (!chips.length && !src) return null;

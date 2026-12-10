@@ -1,3 +1,4 @@
+import { lookupSourceName, primaryLookupName } from "@shared/lookupSource";
 import { TabHost, TabSlot, useScreenOpen } from "./tabs/TabHost";
 import { tabStore } from "./tabs/tabStore";
 import type { MouseEvent as ReactMouseEvent } from "react";
@@ -75,27 +76,30 @@ const BRAND_AUTHOR = "FALrenica";
 function remoteEmptyText(snap: AppSnapshot): { hed: string; sub: string } | null {
   const rv = snap.remoteView;
   if (!rv) return null;
-  if (rv.state === "loading") return { hed: "Fetching from Spansh…", sub: `Looking up ${rv.starSystem}.` };
+  // Who was asked: EDEXO-API while it is online, else Spansh (owner 2026-12-10: "Lookups should show EDEXO-API").
+  const asked = primaryLookupName(snap.lookups);
+  if (rv.state === "loading") return { hed: `Fetching from ${asked}…`, sub: `Looking up ${rv.starSystem}.` };
   if (rv.state === "error") {
-    return { hed: "Spansh could not be reached", sub: `${rv.starSystem}: ${rv.error ?? "no answer."}` };
+    return { hed: `${asked} could not answer`, sub: `${rv.starSystem}: ${rv.error ?? "no answer."}` };
   }
+  const who = lookupSourceName(rv.source);
   const n = rv.bodyCount ?? 0;
   if (rv.signalBodyCount === 0) {
     return {
-      hed: "No signal data on Spansh",
-      sub: `Spansh knows ${n} ${n === 1 ? "body" : "bodies"} here, but none has a signal count — nobody has uploaded an FSS scan of this system. The bodies are on the system map; whether anything grows here stays unknown until someone scans it.`,
+      hed: `No signal data on ${who}`,
+      sub: `${who} knows ${n} ${n === 1 ? "body" : "bodies"} here, but none has a signal count — nobody has uploaded an FSS scan of this system. The bodies are on the system map; whether anything grows here stays unknown until someone scans it.`,
     };
   }
   if (rv.signalBodyCount === undefined) {
     // Fetched before the app counted signal data (the 30-day cache).
     return {
-      hed: "No biology on Spansh",
-      sub: `Spansh knows ${n} ${n === 1 ? "body" : "bodies"} here and reports no biological signals — either nobody has uploaded an FSS scan of this system, or nothing grows here. The bodies are on the system map.`,
+      hed: `No biology on ${who}`,
+      sub: `${who} knows ${n} ${n === 1 ? "body" : "bodies"} here and reports no biological signals — either nobody has uploaded an FSS scan of this system, or nothing grows here. The bodies are on the system map.`,
     };
   }
   return {
-    hed: "No biology on Spansh",
-    sub: `Spansh has signal counts for ${rv.signalBodyCount} of its ${n} bodies here, and none of them is biological.`,
+    hed: `No biology on ${who}`,
+    sub: `${who} has signal counts for ${rv.signalBodyCount} of its ${n} bodies here, and none of them is biological.`,
   };
 }
 

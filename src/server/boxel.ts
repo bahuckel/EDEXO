@@ -332,6 +332,7 @@ export function boxelTable(opts: {
         complete: looked.complete,
         systems: Object.keys(looked.systems).length,
         highest: Math.max(-1, ...Object.keys(looked.systems).map(Number)),
+        ...(looked.source ? { source: looked.source } : {}),
       });
     /*
       The highest system anything knows (owner, 2026-10-06, after SHBOXSEARCH's "gaps"): below it every
@@ -399,6 +400,7 @@ export function boxelTable(opts: {
         row = {
           ...row,
           from: "lookup",
+          ...(looked.source ? { lookupFrom: looked.source } : {}),
           mainStar: l.mainStar,
           otherStars: l.otherStars,
           starClasses: l.starClasses,
@@ -434,7 +436,10 @@ export function boxelTable(opts: {
         Not on Spansh only when its search listed the boxel at all: a look-up that found none of it
         cannot tell an undiscovered boxel from a search that missed it, so it marks nothing.
       */
-      if (!flown && looked?.complete && foundAny && !looked.systems[String(n)]) row.notOnSpansh = true;
+      if (!flown && looked?.complete && foundAny && !looked.systems[String(n)]) {
+        row.notOnSpansh = true;
+        if (looked.source) row.lookupFrom = looked.source;
+      }
       /*
         A catalogue star's number (owner's test flight 2026-12-02): a real star named by its catalogue, so nothing
         carries this name and nothing of the dice is its own. It gets its distance and no odds, dice or star.

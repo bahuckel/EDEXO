@@ -1,6 +1,7 @@
 /**
  * The options modal and its panels, split out of App.tsx (7.3).
  */
+import { LookupPanel } from "./options/LookupPanel";
 import { useToast } from "./ui/feedback";
 import { withTransition } from "./motion";
 import { MotionSetting } from "./options/MotionSetting";
@@ -415,9 +416,10 @@ export function MapOptionsModal({
             Downloaded data
           </h4>
           <DataDownloadsButton />
-          <h4 className="options-group-head" title="What the app fetches from EDSM, and what it sends to EDSM, Canonn, EDDN and EDEXO-API">
+          <h4 className="options-group-head" title="Where the app looks systems up (EDEXO-API, Spansh, EDSM), and what it sends to EDSM, Canonn, EDDN and EDEXO-API">
             Online data
           </h4>
+          <LookupPanel lookups={snap.lookups} comingSoon={snap.edexoApiUpload.comingSoon} />
           <EdsmFetchPanel state={snap.edsmAutoFetch} />
           <EdsmUploadPanel state={snap.edsmUpload} hasKey={snap.edsmAutoFetch.hasKey} />
           <CanonnUploadPanel state={snap.canonnUpload} />

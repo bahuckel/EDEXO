@@ -2,6 +2,7 @@
  * One expedition boxel's card in the galaxy map's selection panel (split out of ExpeditionDrawer.tsx,
  * docs/plan-1.4.5.md §3): its score, what it holds, its unrecorded systems and the Spansh look-up.
  */
+import { lookupSourceName } from "@shared/lookupSource";
 import { useEffect, useRef, useState } from "react";
 import type { ExpeditionBoxelDTO, ExpeditionCandidatesDTO } from "@shared/dto/expedition";
 import { fmtLy } from "@shared/format";
@@ -100,7 +101,7 @@ export function ExpeditionBoxelCard({
         ) : null}
         {b.spansh ? (
           <>
-            <dt>Spansh</dt>
+            <dt>{lookupSourceName(b.spansh.source)}</dt>
             <dd>
               {b.spansh.known.toLocaleString("en-US")} of its systems known
               {b.spansh.found != null ? `, ${b.spansh.found} of them with it already` : ""} (looked up{" "}
@@ -145,16 +146,16 @@ export function ExpeditionBoxelCard({
       {c?.lookup ? (
         <p className="dim" data-testid="g3d-expedition-lookup">
           {c.lookup.state === "done" ? (
-            <>Checked against Spansh {c.lookup.fetchedAt?.slice(0, 10)}: the systems it knows are left out below.</>
+            <>Checked against {lookupSourceName(c.lookup.source)} {c.lookup.fetchedAt?.slice(0, 10)}: the systems it knows are left out below.</>
           ) : c.lookup.state === "running" ? (
-            <>Looking it up on Spansh… (a page every 5 s)</>
+            <>Looking it up… (EDEXO-API while it is online, else Spansh a page every 5 s)</>
           ) : c.lookup.state === "queued" ? (
-            <>Waiting for its Spansh look-up…</>
+            <>Waiting for its look-up…</>
           ) : (
             <>
-              Not checked against Spansh yet: systems found without biology may still be listed below.{" "}
+              Not looked up yet: systems found without biology may still be listed below.{" "}
               <button type="button" className="btn-top-toggle" onClick={lookUp}>
-                Look up on Spansh
+                Look up
               </button>
             </>
           )}

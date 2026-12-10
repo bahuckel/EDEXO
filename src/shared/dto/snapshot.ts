@@ -166,6 +166,12 @@ export interface AppSnapshot {
    * service is not online yet; the switch is shown greyed out and `enabled` is false.
    */
   edexoApiUpload: { enabled: boolean; comingSoon: boolean; sent: number; failed: number; pending: number };
+  /**
+   * Where look-ups go now (owner 2026-12-10, lookupPolicy.ts): `primary` EDEXO-API while it is online, else Spansh;
+   * `backup` the Options switch (Spansh and EDSM behind EDEXO-API); `local` the owner's own service on this PC answers.
+   * Optional: older test snapshots leave it out (read as Spansh).
+   */
+  lookups?: { primary: "edexo-api" | "spansh"; backup: boolean; local: boolean };
   /** Ask once whether to share discoveries (neither EDDN nor EDEXO-API on, never answered). */
   contributePromptDue: boolean;
   edsmAutoFetch: {

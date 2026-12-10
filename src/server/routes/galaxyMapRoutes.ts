@@ -187,7 +187,7 @@ export function registerGalaxyMapRoutes(app: express.Express, opts: HttpServerOp
         ordinal: null,
         addr: String(p.address),
         mine: false,
-        plotted: plottedTag({ visited, edsm: p.edsm }) ?? "Plotted in-game, visited",
+        plotted: plottedTag({ visited, edsm: p.edsm, by: p.knownBy }) ?? "Plotted in-game, visited",
       });
     }
     // A procedural name nothing above knows (owner 2026-12-01, queue item 5): placed from its address, marked ≈.

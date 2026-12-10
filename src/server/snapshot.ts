@@ -37,7 +37,8 @@ import {
 } from "./snapshotSystemInfo.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import { hudReadDistance } from "./shipInSystem.js";
-import { edexoApiAvailable } from "./edexoApiUploader.js";
+import { edexoApiAvailable, ownerLocalEdexoApiUp } from "./edexoApiUploader.js";
+import { edexoApiFirst } from "./lookupPolicy.js";
 import { hyperspaceJumpView } from "./hyperspaceJump.js";
 import { ownCarrierJump } from "../shared/ownAssets.js";
 // The unsold exobiology's value moved to organicValue.ts (item 30); the live strip is still importable from here.
@@ -335,6 +336,12 @@ export function buildSnapshot(
       sent: store.edexoApiUploadSent,
       failed: store.edexoApiUploadFailed,
       pending: store.edexoApiPending(),
+    },
+    // Where look-ups go now (owner 2026-12-10: "Lookups should show EDEXO-API"; lookupPolicy.ts).
+    lookups: {
+      primary: edexoApiFirst() ? "edexo-api" : "spansh",
+      backup: store.lookupBackupEnabled,
+      local: ownerLocalEdexoApiUp(),
     },
     contributePromptDue:
       !store.contributePromptAnswered &&

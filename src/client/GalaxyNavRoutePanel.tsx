@@ -29,11 +29,15 @@ export interface NavRouteSystemDTO {
   starClass: string;
   pos: [number, number, number];
   edsm?: boolean;
+  /** Who said it is known or not: EDEXO-API, else EDSM. */
+  knownBy?: "edexo-api";
   visited?: boolean;
 }
 interface NavRoutesDTO {
-  systems: { address: number; edsm?: boolean }[];
+  systems: { address: number; edsm?: boolean; knownBy?: "edexo-api" }[];
   checking: { done: number; total: number; note: string | null } | null;
+  /** Who a check asks now: EDEXO-API while it is online (owner 2026-12-10), else EDSM. Absent from older servers. */
+  checkWith?: "edexo-api" | "edsm";
 }
 
 type Half = "none" | "next" | "previous";
@@ -128,13 +132,14 @@ export function GalaxyNavRoutePanel({
 
   const list: (NavRouteSystemDTO & { at?: string })[] = useMemo(() => {
     if (half === "next") {
-      const edsm = new Map((log?.systems ?? []).map((s) => [s.address, s.edsm]));
+      const known = new Map((log?.systems ?? []).map((s) => [s.address, s]));
       return next.map((s) => ({
         address: s.address,
         name: s.name,
         starClass: s.starClass,
         pos: [s.x, s.y, s.z],
-        edsm: edsm.get(s.address),
+        edsm: known.get(s.address)?.edsm,
+        ...(known.get(s.address)?.knownBy ? { knownBy: "edexo-api" as const } : {}),
         visited: s.visited,
       }));
     }
@@ -186,6 +191,9 @@ export function GalaxyNavRoutePanel({
     });
   const unchecked = shown.filter((s) => s.edsm === undefined);
   const ck = log?.checking ?? null;
+  // The check asks EDEXO-API while it is online (owner 2026-12-10: "the Planned route using EDEXO-API"), else EDSM.
+  const checkWith = log?.checkWith === "edexo-api" ? "EDEXO-API" : "EDSM";
+  const whoOf = (s: { knownBy?: "edexo-api" }) => (s.knownBy === "edexo-api" ? "EDEXO-API" : "EDSM");
   // Each listed system's worth from Spansh, read in the background while Next is open (routeValues.ts).
   // The systems ahead first: the ones already flown through are read last.
   const valued = useMemo(
@@ -196,6 +204,9 @@ export function GalaxyNavRoutePanel({
     [half, shown],
   );
   const { values, read } = useRouteValues(valued, half === "next");
+  // Who the values came from (owner 2026-12-10: "Lookups should show EDEXO-API").
+  const valuesFrom =
+    [...values.values()].some((v) => v?.source === "edexo-api") || (values.size === 0 && log?.checkWith === "edexo-api") ? "EDEXO-API" : "Spansh";
   const totals = routeTotals(values.values());
 
   const halfButton = (h: Exclude<Half, "none">, label: string, sub: string) => {
@@ -296,14 +307,14 @@ export function GalaxyNavRoutePanel({
             {half === "next" ? (
               <select
                 className="g3d-select"
-                aria-label="EDSM"
+                aria-label={checkWith}
                 value={edsmFilter}
                 onChange={(ev) => setEdsmFilter(ev.target.value as EdsmFilter)}
-                title="Whether EDSM knows the system: one it does not is a candidate nobody has reported"
+                title={`Whether ${checkWith} knows the system: one it does not is a candidate nobody has reported`}
               >
-                <option value="all">EDSM: all</option>
-                <option value="missing">Not in EDSM</option>
-                <option value="known">In EDSM</option>
+                <option value="all">{checkWith}: all</option>
+                <option value="missing">Not in {checkWith}</option>
+                <option value="known">In {checkWith}</option>
                 <option value="unchecked">Not checked yet</option>
               </select>
             ) : null}
@@ -317,23 +328,27 @@ export function GalaxyNavRoutePanel({
                 onClick={() =>
                   void sendJson("/api/navroutes/edsm-check", { addresses: unchecked.map((s) => s.address) }).then(() => loadLog())
                 }
-                title="Ask EDSM about the systems listed that have not been checked: forty a request, five seconds apart"
+                title={
+                  checkWith === "EDEXO-API"
+                    ? "Ask EDEXO-API about the systems listed that have not been checked: all of them in one request"
+                    : "Ask EDSM about the systems listed that have not been checked: forty a request, five seconds apart"
+                }
               >
-                Check EDSM ({unchecked.length.toLocaleString("en-US")})
+                Check {checkWith} ({unchecked.length.toLocaleString("en-US")})
               </button>
               {ck ? (
                 <span className="g3d-navroute__progress" aria-live="polite">
-                  {ck.note ?? `Asking EDSM… ${ck.done.toLocaleString("en-US")} / ${ck.total.toLocaleString("en-US")}`}
+                  {ck.note ?? `Asking ${checkWith}… ${ck.done.toLocaleString("en-US")} / ${ck.total.toLocaleString("en-US")}`}
                 </span>
               ) : null}
             </div>
           ) : null}
           {half === "next" && valued.length ? (
-            <p className="g3d-panel__note" title="From Spansh (others' scans, at 1×): every body scanned, the worthwhile planets mapped, the expected exobiology">
+            <p className="g3d-panel__note" title={`From ${valuesFrom} (others' scans, at 1×): every body scanned, the worthwhile planets mapped, the expected exobiology`}>
               {read < valued.length ? `Reading the systems… ${read} of ${valued.length}. ` : ""}
               {totals.known
                 ? `${totals.known} discovered: scan ${fmtCrShort(totals.fss)} · map ${fmtCrShort(totals.dss)} · bio ${fmtCrShort(totals.bio)}${totals.missing ? ` · ${totals.missing} bodies missing` : ""}`
-                : read ? "None of them is on Spansh yet." : ""}
+                : read ? `None of them is on ${valuesFrom} yet.` : ""}
             </p>
           ) : null}
           <ul className="g3d-navroute__list">
@@ -352,10 +367,14 @@ export function GalaxyNavRoutePanel({
                   <span
                     className={`g3d-navroute__edsm g3d-navroute__edsm--${s.edsm === true ? "known" : s.edsm === false ? "missing" : "unchecked"}`}
                     title={
-                      s.edsm === true ? "EDSM knows this system" : s.edsm === false ? "Not in EDSM: nobody has reported it there" : "Not checked yet"
+                      s.edsm === true
+                        ? `${whoOf(s)} knows this system`
+                        : s.edsm === false
+                          ? `Not in ${whoOf(s)}: nobody has reported it there`
+                          : "Not checked yet"
                     }
                   >
-                    {s.edsm === true ? <>EDSM <Done /></> : s.edsm === false ? "not in EDSM" : "—"}
+                    {s.edsm === true ? <>{whoOf(s)} <Done /></> : s.edsm === false ? `not in ${whoOf(s)}` : "—"}
                   </span>
                 ) : null}
                 <CopySystemButton system={s.name} />

@@ -16,13 +16,17 @@ export interface BoxelSources {
 export function boxelSources(allRows: readonly BoxelTableRowDTO[]): BoxelSources {
   const n = (keep: (r: BoxelTableRowDTO) => boolean) => allRows.filter(keep).length;
   const index = n((r) => !r.flown && r.from === "index");
-  const spansh = n((r) => !r.flown && r.from === "lookup");
+  const spansh = n((r) => !r.flown && r.from === "lookup" && !r.lookupFrom);
+  const api = n((r) => !r.flown && r.from === "lookup" && r.lookupFrom === "edexo-api");
+  const edsm = n((r) => !r.flown && r.from === "lookup" && r.lookupFrom === "edsm");
   const routes = n((r) => !r.flown && !!r.onRoute);
   const gaps = n((r) => !r.flown && !!r.gap);
   const catalogue = n((r) => !!r.catalogue);
   const parts = [
     [index, "in the galaxy index"],
+    [api, "from EDEXO-API"],
     [spansh, "from Spansh"],
+    [edsm, "from EDSM"],
     [routes, "on your routes (plotted or targeted, not flown)"],
     [gaps, "exist unrecorded (a higher system is known; mass codes a–g number without gaps)"],
     [catalogue, "are catalogue stars (named by their catalogue, not by the boxel)"],

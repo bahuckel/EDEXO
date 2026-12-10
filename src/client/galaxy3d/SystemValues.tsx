@@ -3,6 +3,7 @@
  * DSS of the whole system, the expected exobiology, and its notable planets and bodies with biology, from Spansh's
  * bodies (`/api/route/system-values`). At 1×: other commanders reported it.
  */
+import { lookupSourceName } from "@shared/lookupSource";
 import { useEffect, useState } from "react";
 import type { RouteSystemValuesDTO } from "@shared/dto/routeSystem.js";
 import { fmtCrExact, fmtCrShort } from "@shared/format";
@@ -32,15 +33,17 @@ export function SystemValues({ addr, name }: { addr: string; name: string }) {
 
   if (d === "loading") return <p className="g3d-panel__note">Asking Spansh for the bodies…</p>;
   if (d === "error") return <p className="g3d-panel__note">Could not ask Spansh for the bodies.</p>;
-  if (d.state === "none") return <p className="g3d-panel__note">Spansh has no bodies for it: nobody has reported them.</p>;
-  if (d.state === "error") return <p className="g3d-panel__note">Spansh: {d.error}</p>;
+  // Who was asked: the server's reason names EDEXO-API when it answered (owner 2026-12-10: "Lookups should show EDEXO-API").
+  if (d.state === "none") return <p className="g3d-panel__note">{/EDEXO-API/.test(d.error ?? "") ? "EDEXO-API" : "Spansh"} has no bodies for it: nobody has reported them.</p>;
+  if (d.state === "error") return <p className="g3d-panel__note">{d.error}</p>;
+  const who = d.source === "journal" ? "your journals" : lookupSourceName(d.source === "edexo-api" ? "edexo-api" : "spansh");
   const hidden = Math.max(0, d.bodies.length - SHOWN);
   return (
     <>
       <h3 className="g3d-panel__sub">
         What the system pays ({d.bodyCount}
         {d.bodyTotal != null && d.bodyTotal > d.bodyCount ? ` of ${d.bodyTotal}` : ""} bodies{" "}
-        {d.source === "journal" ? "in your journals" : "on Spansh"})
+        {d.source === "journal" ? "in your journals" : `on ${who}`})
       </h3>
       {d.missing ? <p className="g3d-panel__todo">{d.missing} bodies missing: the honk counted them, nobody has scanned them.</p> : null}
       <table className="g3d-species">
@@ -107,7 +110,7 @@ export function SystemValues({ addr, name }: { addr: string; name: string }) {
           ))}
         </ul>
       ) : (
-        <p className="g3d-panel__note">No notable planets or biology on Spansh.</p>
+        <p className="g3d-panel__note">No notable planets or biology {d.source === "journal" ? "in your journals" : `on ${who}`}.</p>
       )}
       {hidden ? <p className="g3d-panel__note">{hidden} more bodies worth less.</p> : null}
       <p className="g3d-panel__note"><Done /> logged by other commanders · ? predicted, with its chance.</p>

@@ -1,6 +1,7 @@
 /**
  * The Boxels screen's labels, page sizes and small helpers (moved out of Boxel.tsx, audit 2026-10-22).
  */
+import { lookupSourceName } from "@shared/lookupSource";
 import type { BoxelTableRowDTO } from "@shared/boxel";
 import { predictedStarKeys } from "@shared/predictedStarWords";
 import { NOTABLE_KINDS, type NotableKind } from "@shared/notices";
@@ -21,10 +22,15 @@ export const FROM_TITLE = {
   route: "From a route you plotted or a system you targeted in the galaxy map: the main star's class only",
 } as const;
 
-/** A fact from the galaxy index or a Spansh look-up (not your own scan) reads dimmer, and says so on hover. */
+/** Who a row's look-up asked (owner 2026-12-10: "Lookups should show EDEXO-API"). */
+export function lookupName(r: Pick<BoxelTableRowDTO, "lookupFrom">): string {
+  return lookupSourceName(r.lookupFrom);
+}
+
+/** A fact from the galaxy index or a look-up (not your own scan) reads dimmer, and says so on hover. */
 export function fromIndex(r: BoxelTableRowDTO, text: string) {
   return r.from === "index" || r.from === "lookup" || r.from === "route" ? (
-    <span className="boxel-from-index" title={FROM_TITLE[r.from]}>
+    <span className="boxel-from-index" title={r.from === "lookup" ? `From ${lookupName(r)} (Look up)` : FROM_TITLE[r.from]}>
       {text}
     </span>
   ) : (

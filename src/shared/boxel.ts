@@ -357,6 +357,11 @@ export interface BoxelTableRowDTO {
   catalogue?: boolean;
   /** The boxel was looked up on Spansh and this system is not there: undiscovered, as far as anyone uploaded. */
   notOnSpansh?: boolean;
+  /**
+   * Who the look-up asked (from "lookup", and with notOnSpansh): EDEXO-API or EDSM; absent = Spansh (owner
+   * 2026-12-10: "Lookups should show EDEXO-API").
+   */
+  lookupFrom?: "edexo-api" | "edsm";
   /** "K5 V" from a scan, "K" from the index or the jump. */
   mainStar: string | null;
   /**
@@ -420,8 +425,8 @@ export interface BoxelTableDTO {
   /** The species recorded most often across the ticked boxels. */
   common: { name: string; systems: number }[];
   noIndex: boolean;
-  /** The ticked boxels looked up on Spansh: when, and whether every page was read. */
-  lookups: { boxelId: string; fetchedAt: string; complete: boolean; systems: number; highest: number }[];
+  /** The ticked boxels looked up (EDEXO-API, Spansh or EDSM: `source`, absent = Spansh): when, and whether every page was read. */
+  lookups: { boxelId: string; fetchedAt: string; complete: boolean; systems: number; highest: number; source?: "edexo-api" | "edsm" }[];
   /** The star predictions checked against his scans, for the ticked boxels where any could be. */
   starChecks?: BoxelStarCheckDTO[];
   bodyChecks?: BoxelBodyCheckDTO[];
@@ -453,7 +458,7 @@ export interface PreviousBoxelDTO {
   saved: boolean;
 }
 
-/** A Spansh look-up of a boxel in progress, or the last one's outcome (server/boxelLookup.ts). */
+/** A boxel look-up in progress, or the last one's outcome (server/boxelLookup.ts). */
 export interface BoxelLookupStatus {
   prefix: string;
   boxel: string;
@@ -461,4 +466,6 @@ export interface BoxelLookupStatus {
   pages: number;
   systems: number;
   note: string | null;
+  /** Who is being asked now: EDEXO-API while it is online, else Spansh (owner 2026-12-10). Absent: Spansh. */
+  asking?: "edexo-api" | "spansh";
 }

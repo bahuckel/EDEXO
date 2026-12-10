@@ -9,6 +9,7 @@
  * it has the system, and kept for the session. Never written into the store: the route's systems are not the ones
  * the commander looks at, and the main screen must not switch to one of them.
  */
+import { edexoApiFirst } from "./lookupPolicy.js";
 import type { ExplorationScanRecord, RemoteSystemRecord } from "../shared/types.js";
 import type { RouteSystemBodyDTO, RouteSystemValuesDTO } from "../shared/dto/routeSystem.js";
 import type { GameStateStore } from "./gameState.js";
@@ -170,6 +171,7 @@ export function routeSystemValues(store: GameStateStore, sys: RemoteSystemRecord
     codexFirst: out.reduce((a, x) => a + x.codexFirst, 0),
     bodies: out,
     fetchedAt: sys.fetchedAt,
+    ...(sys.source === "edexo-api" ? { source: "edexo-api" as const } : {}),
   };
 }
 
@@ -190,11 +192,17 @@ export function createRouteSystemValues(store: () => GameStateStore | null, fetc
 
   async function system(addr: number, name: string): Promise<RemoteSystemRecord | { none: string } | { error: string }> {
     const hit = kept.get(addr) ?? cachedLookup(addr);
-    if (hit && usable(hit)) return hit;
+    // While EDEXO-API is online (lookupPolicy.ts) a cached copy Spansh gave is asked of it again; kept if it has nothing.
+    const older = hit && "records" in hit && edexoApiFirst() && hit.source !== "edexo-api" ? hit : null;
+    if (hit && usable(hit) && !older) return hit;
     const run = queue.then(async () => {
       const again = kept.get(addr);
-      if (again && usable(again)) return again;
+      if (again && usable(again) && again !== older) return again;
       const r = await fetchSystem(addr, name);
+      if (!r.ok && older) {
+        keep(addr, older);
+        return older;
+      }
       const v = r.ok ? r.system : /no record|no bodies/i.test(r.error) ? { none: r.error } : { error: r.error, at: Date.now() };
       keep(addr, v);
       return v;

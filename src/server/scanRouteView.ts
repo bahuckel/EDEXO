@@ -72,7 +72,7 @@ export interface ScanRouteInput {
   addr: number;
   name: string;
   records: readonly ExplorationScanRecord[];
-  source: "journal" | "spansh";
+  source: "journal" | "spansh" | "edexo-api";
   bio: Bio;
   /** Body keys mapped already (journal), and whether the commander's scans were the first. */
   mapped?: (key: string) => boolean;
@@ -374,7 +374,7 @@ export function spanshScanRoute(
     addr: sys.systemAddress,
     name: sys.starSystem,
     records: sys.records,
-    source: "spansh",
+    source: sys.source === "edexo-api" ? "edexo-api" : "spansh",
     bio: spanshBio(store, sys),
     totalBodies: sys.bodyCount ?? null,
     ...opts,

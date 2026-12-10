@@ -7,6 +7,7 @@ import { setHudPitch } from "../liveFix.js";
 import { setHudDistance } from "../shipInSystem.js";
 import { fail } from "../errorText.js";
 import { nextJumpDice } from "../nextJumpDice.js";
+import { edexoApiSystemFacts } from "../edexoApiReads.js";
 
 export function registerHudRoutes(app: express.Express, opts: HttpServerOptions, ctx: RouteContext): void {
   /*
@@ -75,13 +76,16 @@ export function registerHudRoutes(app: express.Express, opts: HttpServerOptions,
     The next jump's dice under the Next jump HUD's route line (plan-1.4.6 §89): `?name=` the system, `?address=` its
     id64 when exact. Asked once per next system while the launcher's option is on.
   */
-  app.get("/api/hud/next-dice", (req, res) => {
+  app.get("/api/hud/next-dice", async (req, res) => {
     const store = opts.getJournalStore?.() ?? null;
     const p = store?.commanderPos;
     const here = p && store?.currentSystem ? { name: store.currentSystem, pos: [p.x, p.y, p.z] as const } : null;
     const name = String(req.query.name ?? "").trim().slice(0, 80);
     if (!name) return void res.status(400).json({ ok: false, error: "name is required." });
-    res.json({ ok: true, ...nextJumpDice(store, ctx.root, name, Number(req.query.address), here) });
+    const address = Number(req.query.address);
+    // Other commanders' facts from EDEXO-API (§90/§91); instant while it is "coming soon" (not asked).
+    const facts = await edexoApiSystemFacts(address).catch(() => undefined);
+    res.json({ ok: true, ...nextJumpDice(store, ctx.root, name, address, here, facts) });
   });
 
   app.get("/api/hud/overlay", async (_req, res) => {

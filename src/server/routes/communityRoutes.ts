@@ -22,7 +22,7 @@ export function registerCommunityRoutes(app: express.Express, opts: HttpServerOp
         res.status(400).json({ error: result.error });
         return;
       }
-      res.json({ systems: result.systems });
+      res.json({ systems: result.systems, source: result.source ?? "spansh" });
     } catch (e) {
       res.status(500).json({ error: errorText(e) });
     }
@@ -231,6 +231,22 @@ export function registerCommunityRoutes(app: express.Express, opts: HttpServerOp
       return;
     }
     const r = opts.setEdexoApiUploadEnabled(enabled);
+    if (r.ok) opts.scheduleBroadcast?.();
+    res.status(r.ok ? 200 : 400).json(r);
+  });
+
+  /** Spansh and EDSM as EDEXO-API's backup (owner 2026-12-10; lookupPolicy.ts). */
+  app.post("/api/settings/lookup-backup", localOnly, (req, res) => {
+    if (typeof opts.setLookupBackupEnabled !== "function") {
+      res.status(501).json({ ok: false, error: "Not available" });
+      return;
+    }
+    const enabled = req.body?.enabled;
+    if (typeof enabled !== "boolean") {
+      res.status(400).json({ ok: false, error: "enabled must be a boolean." });
+      return;
+    }
+    const r = opts.setLookupBackupEnabled(enabled);
     if (r.ok) opts.scheduleBroadcast?.();
     res.status(r.ok ? 200 : 400).json(r);
   });

@@ -39,7 +39,8 @@ export function drawerFromUrl(): Drawer {
   return d === "finder" || d === "stations" || d === "neutron" ? d : "none";
 }
 /** A Spansh name hit with its coordinates (`/api/system/spansh-search`). */
-export type SpanshFindHit = { systemAddress: number; starSystem: string; x?: number; y?: number; z?: number };
+/** A name search's hit; `from` who answered it (owner 2026-12-10: "Lookups should show EDEXO-API"), absent = Spansh. */
+export type SpanshFindHit = { systemAddress: number; starSystem: string; x?: number; y?: number; z?: number; from?: "EDEXO-API" };
 export type MineRow = GalaxyMineDTO["systems"][number];
 
 /** The commander's systems: waiting for them amber, done (DSS or plants on foot) green, visited grey. */

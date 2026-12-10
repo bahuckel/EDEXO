@@ -12,6 +12,10 @@
  *   - `GET /api/system/<id64>` — `landmarks`, the species commanders logged on each body, and the
  *     system's coordinates. Optional: without it there are no logged species, only predictions.
  *
+ * EDEXO-API first (owner 2026-12-10; lookupPolicy.ts): while it is online its /v1/system answers, shaped as a Spansh
+ * dump (edexoApiRemoteSystem.ts), and Spansh is its backup only while Options allows. The record says which answered
+ * (`source`), and the UI says so.
+ *
  * Kept apart from everything the journals say. Nothing here enters the journal merge cache, the
  * discoveries, the data value or the visited-systems list; it lives in its own file in the user data
  * folder for 30 days, then is fetched again.
@@ -27,6 +31,8 @@ import { genusNameForCodexToken } from "../shared/codexGenusNames.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 import { errorText } from "./errorText.js";
+import { edexoApiSystemDump } from "./edexoApiRemoteSystem.js";
+import { edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
 
 const DUMP_URL = "https://spansh.co.uk/api/dump";
 const SYSTEM_URL = "https://spansh.co.uk/api/system";
@@ -131,14 +137,35 @@ async function getJson(
   }
 }
 
-/** Fetch one system from Spansh and shape it. */
+type RemoteResult = { ok: true; system: RemoteSystemRecord } | { ok: false; error: string };
+
+/**
+ * Fetch one system and shape it: from EDEXO-API while it is online, Spansh behind it as Options allows (lookupPolicy);
+ * from Spansh otherwise. `edexoApi` stands in for EDEXO-API in tests.
+ */
 export async function fetchRemoteSystem(
   systemAddress: number,
   nameHint: string,
   fetchImpl: FetchLike = fetch,
   now: () => Date = () => new Date(),
-): Promise<{ ok: true; system: RemoteSystemRecord } | { ok: false; error: string }> {
+  edexoApi: (id: number) => Promise<Record<string, unknown> | null | undefined> = edexoApiSystemDump,
+): Promise<RemoteResult> {
   const id = Math.trunc(systemAddress);
+  let apiSaid = "";
+  if (edexoApiFirst()) {
+    const dump = await edexoApi(id).catch(() => undefined);
+    if (dump) {
+      const r = shapeRemote(dump, null, id, nameHint, now, "edexo-api");
+      if (r.ok) return r;
+    }
+    apiSaid = dump === null ? "EDEXO-API has no record of this system." : "EDEXO-API could not be asked.";
+    if (!otherLookupsAllowed()) return { ok: false, error: `${apiSaid} Spansh is switched off as its backup (Options).` };
+  }
+  const r = await fetchFromSpansh(id, nameHint, fetchImpl, now);
+  return r.ok || !apiSaid ? r : { ok: false, error: `${apiSaid} ${r.error}` };
+}
+
+async function fetchFromSpansh(id: number, nameHint: string, fetchImpl: FetchLike, now: () => Date): Promise<RemoteResult> {
   const [dump, sys] = await Promise.all([
     getJson(fetchImpl, `${DUMP_URL}/${id}`, 25_000),
     getJson(fetchImpl, `${SYSTEM_URL}/${id}`, 25_000),
@@ -152,17 +179,29 @@ export async function fetchRemoteSystem(
           : `Could not fetch from Spansh: ${dump.error}`,
     };
   }
-  const shaped = spanshDumpToExplorationRecords(dump.data, id, nameHint);
-  if (!shaped.ok) return { ok: false, error: shaped.error };
-  const bio = remoteBioFromDump(dump.data);
-  const logged = sys.ok
-    ? loggedSpeciesFromSystem(sys.data)
+  return shapeRemote(dump.data, sys.ok ? sys.data : null, id, nameHint, now, "spansh");
+}
+
+/** A dump (Spansh's, or EDEXO-API's in its shape) and Spansh's optional system record, as the cached record. */
+function shapeRemote(
+  dumpData: unknown,
+  sysData: unknown,
+  id: number,
+  nameHint: string,
+  now: () => Date,
+  source: "spansh" | "edexo-api",
+): RemoteResult {
+  const shaped = spanshDumpToExplorationRecords(dumpData, id, nameHint);
+  if (!shaped.ok) return { ok: false, error: source === "edexo-api" ? shaped.error.replace(/^Spansh/, "EDEXO-API") : shaped.error };
+  const bio = remoteBioFromDump(dumpData);
+  const logged = sysData
+    ? loggedSpeciesFromSystem(sysData)
     : {
         byBodyName: new Map<string, { genus: string; species: string }[]>(),
         coords: null,
         updatedAt: null,
       };
-  const dumpSys = obj(obj(dump.data)?.system) ?? obj(dump.data);
+  const dumpSys = obj(obj(dumpData)?.system) ?? obj(dumpData);
   const dc = obj(dumpSys?.coords);
   const coords =
     logged.coords ??
@@ -207,6 +246,7 @@ export async function fetchRemoteSystem(
       bio: out,
       signalBodyCount: bio.size,
       bodyCount: num(dumpSys?.bodyCount) ?? null,
+      ...(source === "edexo-api" ? { source } : {}),
     },
   };
 }
@@ -306,7 +346,7 @@ export function remoteBodyStates(sys: RemoteSystemRecord): BodyExoState[] {
       })),
       confirmedVariants: [],
       updatedAt: sys.fetchedAt,
-      remote: { source: "spansh", fetchedAt: sys.fetchedAt },
+      remote: { source: sys.source ?? "spansh", fetchedAt: sys.fetchedAt },
     });
   }
   return out;

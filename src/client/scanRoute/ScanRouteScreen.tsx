@@ -5,6 +5,7 @@
  * current system first, < and > through the route ahead (NavRoute). The current system follows the journals: a body
  * FSSed joins at once; the bodies the honk counted and nobody scanned stand on an outer ring as "?".
  */
+import { lookupSourceName } from "@shared/lookupSource";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ScanRouteBodyDTO, ScanRouteDTO, ScanRouteShipDTO } from "@shared/dto/routeSystem.js";
 import type { GalaxyRouteDTO } from "@shared/dto/galaxy.js";
@@ -346,7 +347,7 @@ export function ScanRouteScreen({ onClose }: { onClose?: () => void }) {
           disabled={nextKnown < 0}
           title={
             nextKnown >= 0
-              ? `${stops[nextKnown]!.name}: the next system ahead with its bodies known (your scans, EDSM or Spansh)`
+              ? `${stops[nextKnown]!.name}: the next system ahead with its bodies known (your scans, EDEXO-API, EDSM or Spansh)`
               : aheadRead < ahead.length
                 ? `Reading the route ahead… ${aheadRead} of ${ahead.length}`
                 : "No system ahead has its bodies known"
@@ -470,11 +471,11 @@ export function ScanRouteScreen({ onClose }: { onClose?: () => void }) {
         <aside className="scan-route__side">
           {view === "loading" ? <p className="scan-route__note">Loading…</p> : null}
           {view === "error" ? <p className="scan-route__note">Could not load this system.</p> : null}
-          {d && d.state !== "ok" ? <p className="scan-route__note">{d.state === "none" ? "Spansh has no bodies for it: nobody has reported them." : `Spansh: ${d.error}`}</p> : null}
+          {d && d.state !== "ok" ? <p className="scan-route__note">{d.state === "none" ? `${/EDEXO-API/.test(d.error ?? "") ? "EDEXO-API" : "Spansh"} has no bodies for it: nobody has reported them.` : d.error}</p> : null}
           {d && d.state === "ok" ? (
             <>
               <p className="scan-route__src">
-                {d.source === "journal" ? "Your scans" : "From Spansh (others' scans, base rate)"} · {d.bodyCount.known} bodies
+                {d.source === "journal" ? "Your scans" : `From ${lookupSourceName(d.source)} (others' scans, base rate)`} · {d.bodyCount.known} bodies
                 {d.bodyCount.total != null ? ` of ${d.bodyCount.total}` : ""}
               </p>
               {d.bodyCount.missing > 0 ? (

@@ -6,11 +6,15 @@
  * ten bodies) and `stations/search` with Tritium in the market and supply above zero, markets seen in the last 30
  * days (a carrier's market goes stale as soon as it jumps; without the date the nearest "seller" to Sol was a carrier
  * last seen in 2022). Spansh takes `reference_coords`, so the point needs no system name. Held ten minutes per point.
+ * EDEXO-API first while it is online (owner 2026-12-10; lookupPolicy.ts), Spansh for a list it can't give as Options
+ * allows; Spansh alone while it is "coming soon" (plan-1.4.6 §90a, §96).
  */
+import { edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
 import { TtlCache } from "../shared/colonize/ttlCache.js";
 import { fetchJson, spanshGate } from "./colonize/httpGate.js";
 import { playerBuyPriceOf } from "../shared/colonize/marketPrice.js";
 import { errorText } from "./errorText.js";
+import { edexoApiTritiumRings, edexoApiTritiumSellers } from "./edexoApiReads.js";
 
 const BODIES_SEARCH = "https://spansh.co.uk/api/bodies/search";
 const STATIONS_SEARCH = "https://spansh.co.uk/api/stations/search";
@@ -56,6 +60,10 @@ export interface TritiumResult {
   sellers: TritiumSeller[];
   /** Set when one of the two searches failed; the other list still stands. */
   errors: string[];
+  /** The lists EDEXO-API answered ("rings", "sellers"); the rest came from Spansh. */
+  fromEdexoApi?: Array<"rings" | "sellers">;
+  /** EDEXO-API was asked first (it is online; lookupPolicy.ts). */
+  askedFirst?: "edexo-api";
 }
 
 type Obj = Record<string, unknown>;
@@ -137,42 +145,71 @@ export async function findTritium(from: { x: number; y: number; z: number }, now
   if (hit) return hit;
   const reference_coords = { x: from.x, y: from.y, z: from.z };
   const since = new Date(nowMs - TRITIUM_MARKET_MAX_AGE_DAYS * 86_400_000).toISOString();
+  /*
+    EDEXO-API first while it is online (owner 2026-12-10: "users can only send data and have other API services as
+    backup, if enabled"; lookupPolicy.ts). An empty list counts as no answer: its rings and markets come from EDDN
+    until its weekly Spansh fill carries them (EDEXO-API README "Next"). Spansh for a list it could not give, as
+    Options allows; Spansh alone while EDEXO-API is not online.
+  */
+  const first = edexoApiFirst();
+  const [apiRings, apiSellers] = first
+    ? await Promise.all([
+        edexoApiTritiumRings(reference_coords, LIMIT).catch(() => undefined),
+        edexoApiTritiumSellers(reference_coords, TRITIUM_MARKET_MAX_AGE_DAYS, LIMIT).catch(() => undefined),
+      ])
+    : [undefined, undefined];
+  const ringsFromApi = !!apiRings?.length;
+  const sellersFromApi = !!apiSellers?.length;
+  const backup = otherLookupsAllowed();
   const errors: string[] = [];
   const say = (what: string) => (e: unknown) => {
     errors.push(`${what}: ${errorText(e)}`);
     return null;
   };
   const [bodies, stations] = await Promise.all([
-    fetchJson(spanshGate, BODIES_SEARCH, {
-      timeoutMs: TIMEOUT_MS,
-      body: {
-        filters: { ring_signals: [{ name: "Tritium", value: [1, 9999], comparison: "<=>" }] },
-        sort: [{ distance: { direction: "asc" } }],
-        size: LIMIT,
-        page: 0,
-        reference_coords,
-      },
-    }).catch(say("Rings")),
-    fetchJson(spanshGate, STATIONS_SEARCH, {
-      timeoutMs: TIMEOUT_MS,
-      body: {
-        filters: {
-          market: [{ name: "Tritium", supply: { value: ["1", "999999999"], comparison: "<=>" } }],
-          market_updated_at: { value: [since, "2100-01-01T00:00:00Z"], comparison: "<=>" },
-        },
-        sort: [{ distance: { direction: "asc" } }],
-        size: LIMIT,
-        page: 0,
-        reference_coords,
-      },
-    }).catch(say("Sellers")),
+    ringsFromApi || !backup
+      ? null
+      : fetchJson(spanshGate, BODIES_SEARCH, {
+          timeoutMs: TIMEOUT_MS,
+          body: {
+            filters: { ring_signals: [{ name: "Tritium", value: [1, 9999], comparison: "<=>" }] },
+            sort: [{ distance: { direction: "asc" } }],
+            size: LIMIT,
+            page: 0,
+            reference_coords,
+          },
+        }).catch(say("Rings")),
+    sellersFromApi || !backup
+      ? null
+      : fetchJson(spanshGate, STATIONS_SEARCH, {
+          timeoutMs: TIMEOUT_MS,
+          body: {
+            filters: {
+              market: [{ name: "Tritium", supply: { value: ["1", "999999999"], comparison: "<=>" } }],
+              market_updated_at: { value: [since, "2100-01-01T00:00:00Z"], comparison: "<=>" },
+            },
+            sort: [{ distance: { direction: "asc" } }],
+            size: LIMIT,
+            page: 0,
+            reference_coords,
+          },
+        }).catch(say("Sellers")),
   ]);
+  // Backup off and EDEXO-API without an answer: say so (an empty EDEXO-API list stands as its answer).
+  if (!backup && apiRings === undefined) errors.push("Rings: EDEXO-API could not be asked; Spansh is off as its backup (Options).");
+  if (!backup && apiSellers === undefined) errors.push("Sellers: EDEXO-API could not be asked; Spansh is off as its backup (Options).");
   const result: TritiumResult = {
     from: reference_coords,
-    rings: bodies ? tritiumRingsFrom(bodies) : [],
-    sellers: stations ? tritiumSellersFrom(stations) : [],
+    rings: ringsFromApi ? apiRings! : bodies ? tritiumRingsFrom(bodies) : (apiRings ?? []),
+    sellers: sellersFromApi ? apiSellers! : stations ? tritiumSellersFrom(stations) : (apiSellers ?? []),
     errors,
   };
+  const took: Array<"rings" | "sellers"> = [];
+  if (ringsFromApi || (!bodies && apiRings)) took.push("rings");
+  if (sellersFromApi || (!stations && apiSellers)) took.push("sellers");
+  if (took.length) result.fromEdexoApi = took;
+  if (first) result.askedFirst = "edexo-api";
+  // Kept ten minutes when every list was answered.
   if (!errors.length) cache.set(key, result);
   return result;
 }

@@ -36,10 +36,15 @@ export function useSystemSearch(query: string, setFound: (rows: FoundStop[]) => 
       if (!ac.signal.aborted) setFound(merged.slice(0, 40));
     };
     type Hit = { systemAddress: number; starSystem: string; x?: number; y?: number; z?: number };
+    // Who answered the name search: EDEXO-API while it is online (owner 2026-12-10: "Lookups should show EDEXO-API").
+    let namedBy = "Spansh";
     const named = (url: string): Promise<Hit[]> =>
       fetch(url, { signal: ac.signal })
-        .then(jsonOrNull<{ systems?: Hit[] }>)
-        .then((j) => j?.systems ?? [])
+        .then(jsonOrNull<{ systems?: Hit[]; source?: "edexo-api" | "spansh" }>)
+        .then((j) => {
+          if (j?.source === "edexo-api" && url.includes("spansh-search")) namedBy = "EDEXO-API";
+          return j?.systems ?? [];
+        })
         .catch(() => []);
     // The name typed in full first: Spansh's and EDSM's completion list near names in their own order.
     const rows = (hits: Hit[], source: string) =>
@@ -70,7 +75,8 @@ export function useSystemSearch(query: string, setFound: (rows: FoundStop[]) => 
         .catch(() => undefined)
         .then(async () => {
           if (remote) {
-            add(rows(await remote.spansh, "Spansh"));
+            const hits = await remote.spansh;
+            add(rows(hits, namedBy));
             add(rows(await remote.edsm, "EDSM"));
           }
           add(fromName);

@@ -25,8 +25,8 @@ export interface RouteSystemValuesDTO {
   name: string;
   /** `none`: Spansh has no bodies for it (undiscovered, or never reported). */
   state: "ok" | "none" | "error";
-  /** Where the bodies come from: his journals (own scans, then EDSM) or Spansh (absent: Spansh). */
-  source?: "journal" | "spansh";
+  /** Where the bodies come from: his journals (own scans, then EDSM), Spansh (absent: Spansh) or EDEXO-API. */
+  source?: "journal" | "spansh" | "edexo-api";
   error?: string;
   bodyCount: number;
   /** The honk's count (Spansh `bodyCount`), when somebody reported it; and how many of those nobody scanned. */
@@ -149,8 +149,8 @@ export interface ScanRouteShipDTO {
 export interface ScanRouteDTO {
   addr: string;
   name: string;
-  /** Where the bodies come from: the commander's journals (own scans, then EDSM), or Spansh. */
-  source: "journal" | "spansh";
+  /** Where the bodies come from: the commander's journals (own scans, then EDSM), Spansh or EDEXO-API. */
+  source: "journal" | "spansh" | "edexo-api";
   state: "ok" | "none" | "error";
   error?: string;
   atMs: number;

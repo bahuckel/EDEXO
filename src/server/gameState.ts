@@ -8,6 +8,7 @@ import type {
   SystemKind,
   PhotoStampPrefs,
 } from "../shared/types.js";
+import { setLookupBackupEnabled } from "./lookupPolicy.js";
 import type { StarPredictionMode } from "../shared/starPredictions.js";
 import type { JournalHistoryPreset } from "../shared/journalHistoryPreset.js";
 import type { ObservationSource } from "../shared/observedFlag.js";
@@ -202,6 +203,12 @@ export class GameStateStore extends GameStateSessionFields {
 
   setEdexoApiUploadEnabled(value: boolean): void {
     this.edexoApiUploadEnabled = value;
+  }
+
+  /** The store keeps the switch; lookupPolicy.ts is what the look-ups read (they have no store). */
+  setLookupBackupEnabled(value: boolean): void {
+    this.lookupBackupEnabled = value;
+    setLookupBackupEnabled(value);
   }
 
   setContributePromptAnswered(value: boolean): void {

@@ -5,6 +5,7 @@
 import type { GameStateStore } from "./gameState.js";
 import { fetchRemoteSystem, readRemoteSystemsCache, writeRemoteSystemToCache } from "./remoteSystems.js";
 import { explorationRecordCountsTowardDScanFound } from "./snapshotSystemInfo.js";
+import { edexoApiFirst } from "./lookupPolicy.js";
 
 /** A failed Spansh fetch is not tried again for this long (the snapshot asks on every push). */
 const RETRY_MS = 10 * 60_000;
@@ -38,7 +39,8 @@ export function createRemoteSystemView({ store, push }: { store: GameStateStore;
     if (lookup?.state === "loading") return;
     if (lookup?.state === "error" && lookup.at != null && nowMs - lookup.at < RETRY_MS) return;
     const cached = readRemoteSystemsCache().find((r) => r.systemAddress === systemAddress);
-    if (cached) {
+    // While EDEXO-API is online (lookupPolicy.ts) a copy Spansh gave is asked of it again, and kept if it has nothing.
+    if (cached && (!edexoApiFirst() || cached.source === "edexo-api")) {
       store.remoteSystems.set(systemAddress, cached);
       push();
       return;
@@ -46,6 +48,12 @@ export function createRemoteSystemView({ store, push }: { store: GameStateStore;
     store.remoteLookups.set(systemAddress, { starSystem, state: "loading" });
     push();
     const r = await fetchRemoteSystem(systemAddress, starSystem);
+    if (!r.ok && cached) {
+      store.remoteSystems.set(systemAddress, cached);
+      store.remoteLookups.delete(systemAddress);
+      push();
+      return;
+    }
     if (r.ok) {
       store.remoteSystems.set(systemAddress, r.system);
       store.remoteLookups.delete(systemAddress);

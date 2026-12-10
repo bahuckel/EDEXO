@@ -1,0 +1,162 @@
+/**
+ * EDEXO-API's answers for the fronts EDEXO asked Spansh for (plan-1.4.6 §90a, 2026-12-10): system names as they are
+ * typed, Find Tritium's rings and sellers, and a system's facts for the next-jump grid (main star age, honk body
+ * count). Each returns `undefined` when the service can't be asked (down, "coming soon", breaker open): the caller
+ * goes on as before.
+ *
+ * Order per front (owner 2026-12-06: "to replace our API calls to Spansh and EDSM"):
+ * - names and system facts: EDEXO-API first, Spansh behind it (the names are the Spansh dump's, kept current by EDDN);
+ * - Tritium: Spansh first, EDEXO-API when Spansh fails: ring hotspots and stations reach EDEXO-API from EDDN only
+ *   until its weekly Spansh fill carries them (EDEXO-API README "Next"), so its lists are shorter for now.
+ */
+import { sharedEdexoApi, type EdexoApiClient } from "./edexoApiClient.js";
+import type { SpanshSystemHit } from "./spanshSystemHydration.js";
+import type { TritiumRing, TritiumSeller } from "./tritiumSearch.js";
+
+type Obj = Record<string, unknown>;
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/** System names starting with `q` (EDEXO-API /v1/names/prefix: 3 characters at least). */
+export async function edexoApiNameHits(q: string, max = 25, api: EdexoApiClient = sharedEdexoApi()): Promise<SpanshSystemHit[] | undefined> {
+  const t = q.trim();
+  if (t.length < 3 || t.length > 80 || !api.usable) return undefined;
+  const r = await api.getJson<{ names?: Obj[] }>(`/v1/names/prefix?q=${encodeURIComponent(t)}&limit=${Math.min(25, Math.max(1, max))}`);
+  if (!r || !Array.isArray(r.names)) return undefined;
+  const out: SpanshSystemHit[] = [];
+  for (const n of r.names) {
+    const id = Number(n.id64);
+    const name = str(n.name);
+    const [x, y, z] = [num(n.x), num(n.y), num(n.z)];
+    if (!name || !Number.isFinite(id) || id <= 0) continue;
+    // The id64 as a number, as Spansh's JSON gives it (the app's system addresses are numbers).
+    out.push({ systemAddress: Math.trunc(id), starSystem: name, ...(x != null && y != null && z != null ? { x, y, z } : {}) });
+  }
+  return out;
+}
+
+/**
+ * Which of these system names EDEXO-API knows (POST /v1/names, 1,000 a request): name as asked -> known. A known name
+ * is a system somebody has been to and reported (Spansh's dump, EDDN): the route ahead's "would I be first?" and the
+ * planned route's check (owner 2026-12-10: EDEXO-API instead of EDSM). `undefined` when it can't be asked.
+ */
+export async function edexoApiKnownNames(names: string[], api: EdexoApiClient = sharedEdexoApi()): Promise<Map<string, boolean> | undefined> {
+  const want = [...new Set(names.map((n) => n.trim()).filter((n) => n && n.length <= 80))];
+  const out = new Map<string, boolean>();
+  for (let i = 0; i < want.length; i += 1000) {
+    if (!api.usable) return undefined;
+    const chunk = want.slice(i, i + 1000);
+    const r = await api.postJson<{ ids?: Record<string, string | null> }>("/v1/names", { names: chunk });
+    if (!r || !r.ids || typeof r.ids !== "object") return undefined;
+    for (const n of chunk) out.set(n, typeof r.ids[n] === "string");
+  }
+  return out;
+}
+
+const tritiumQuery = (from: { x: number; y: number; z: number }) =>
+  `x=${from.x}&y=${from.y}&z=${from.z}`;
+
+/** The nearest rings with Tritium hotspots (EDEXO-API /v1/hotspots), as Find Tritium lists them. */
+export async function edexoApiTritiumRings(
+  from: { x: number; y: number; z: number },
+  limit = 10,
+  api: EdexoApiClient = sharedEdexoApi(),
+): Promise<TritiumRing[] | undefined> {
+  if (!api.usable) return undefined;
+  const r = await api.getJson<{ rings?: Obj[] }>(`/v1/hotspots?type=Tritium&${tritiumQuery(from)}&r=1000&limit=${limit}`);
+  if (!r || !Array.isArray(r.rings)) return undefined;
+  return r.rings.map((g) => {
+    const system = str(g.system);
+    // The ring's name without its system ("5 A Ring"); the body is the ring's name without " A Ring".
+    const ring = str(g.ring);
+    const full = ring ? `${system} ${ring}` : system;
+    return {
+      system,
+      body: full.replace(/ [A-Z] Ring$/i, ""),
+      ring: full,
+      ringType: "",
+      hotspots: num(g.count) ?? 0,
+      distanceLy: num(g.distanceLy) ?? 0,
+      distanceLs: null,
+      x: num(g.x),
+      y: num(g.y),
+      z: num(g.z),
+    };
+  });
+}
+
+/** The nearest stations and carriers with Tritium in stock, markets seen in the last `maxAgeDays` (EDEXO-API /v1/commodity). */
+export async function edexoApiTritiumSellers(
+  from: { x: number; y: number; z: number },
+  maxAgeDays: number,
+  limit = 10,
+  api: EdexoApiClient = sharedEdexoApi(),
+): Promise<TritiumSeller[] | undefined> {
+  if (!api.usable) return undefined;
+  const r = await api.getJson<{ stations?: Obj[] }>(
+    `/v1/commodity/tritium?mode=buy&${tritiumQuery(from)}&r=500&limit=${limit}&carriers=1&maxAgeDays=${maxAgeDays}&sort=distance`,
+  );
+  // 404: the service knows no Tritium market at all; an empty list, not a failure.
+  if (r === null) return [];
+  if (!r || !Array.isArray(r.stations)) return undefined;
+  return r.stations.map((s) => {
+    const pads = Array.isArray(s.pads) ? (s.pads as unknown[]).map((p) => num(p) ?? 0) : [];
+    const type = str(s.type);
+    return {
+      system: str(s.system),
+      station: str(s.name),
+      type,
+      carrier: s.carrier === true || /carrier/i.test(type),
+      pad: (pads[2] ?? 0) > 0 ? "L" : (pads[1] ?? 0) > 0 ? "M" : (pads[0] ?? 0) > 0 ? "S" : "",
+      distanceLy: num(s.distanceLy) ?? 0,
+      distanceLs: num(s.distLs),
+      supply: num(s.stock) ?? 0,
+      price: num(s.buy) ?? 0,
+      updatedAt: str(s.updated) || null,
+      x: num(s.x),
+      y: num(s.y),
+      z: num(s.z),
+    };
+  });
+}
+
+export interface EdexoApiSystemFacts {
+  /** The main star's age (My), when a scan of it reached EDEXO-API. */
+  age: number | null;
+  /** The honk's body count. */
+  bodies: number | null;
+}
+
+const factsCache = new Map<number, { at: number; facts: EdexoApiSystemFacts | null }>();
+const FACTS_TTL_MS = 30 * 60_000;
+
+/**
+ * Other commanders' facts of a system from EDEXO-API /v1/system (the next-jump grid's middle step, between his own
+ * scans and the dice). Kept 30 minutes per system; null when the service does not know the system.
+ */
+export async function edexoApiSystemFacts(address: number, api: EdexoApiClient = sharedEdexoApi(), now = Date.now()): Promise<EdexoApiSystemFacts | null | undefined> {
+  if (!Number.isSafeInteger(address) || address <= 0) return undefined;
+  const hit = factsCache.get(address);
+  if (hit && now - hit.at < FACTS_TTL_MS) return hit.facts;
+  if (!api.usable) return undefined;
+  const r = await api.getJson<{ system?: Obj; bodies?: Obj[] }>(`/v1/system/${address}`);
+  if (r === undefined) return undefined;
+  let facts: EdexoApiSystemFacts | null = null;
+  if (r?.system) {
+    const bodies = Array.isArray(r.bodies) ? r.bodies : [];
+    const stars = bodies.filter((b) => b.kind === 1);
+    const main = stars.find((b) => b.main === true) ?? stars.find((b) => b.bodyId === 0);
+    const age = num(main?.age);
+    const count = num(r.system.bodies);
+    facts = { age: age != null && age >= 0 ? age : null, bodies: count != null && count > 0 ? count : null };
+    if (facts.age == null && facts.bodies == null) facts = null;
+  }
+  factsCache.set(address, { at: now, facts });
+  if (factsCache.size > 500) factsCache.delete(factsCache.keys().next().value!);
+  return facts;
+}
+
+/** Tests: forget the facts kept per system. */
+export function resetEdexoApiFactsCache(): void {
+  factsCache.clear();
+}

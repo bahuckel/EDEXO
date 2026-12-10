@@ -46,7 +46,7 @@ export interface ExpeditionBoxelDTO {
    * A whole-galaxy hunt's boxel looked up on Spansh (plan-1.4.0 §6.2): the systems it knows there and how many of
    * them already hold the target (absent when a look-up cannot tell). `matches` is after both.
    */
-  spansh?: { known: number; found?: number; fetchedAt: string };
+  spansh?: { known: number; found?: number; fetchedAt: string; source?: "edexo-api" | "edsm" };
   /**
    * Where a Stars hunt's `matches` came from: "predictor" = the star predictor's own count of the boxel's unlogged
    * numbers (h boxels it covers, plan-1.4.5.md §4a3); absent = the region tables (the average of boxels like it).
@@ -157,5 +157,5 @@ export interface ExpeditionCandidatesDTO {
   /** Systems in the boxel the journals, the galaxy index or a Spansh / EDSM look-up already know. */
   knownSystems: number;
   /** Where the boxel's Spansh look-up stands (named boxels only); its known systems are left out of `candidates`. */
-  lookup?: { state: "done" | "queued" | "running" | "none"; fetchedAt?: string };
+  lookup?: { state: "done" | "queued" | "running" | "none"; fetchedAt?: string; source?: "edexo-api" | "edsm" };
 }

@@ -30,6 +30,7 @@ type UploadSettingsKeys =
   | "setCanonnUploadEnabled"
   | "setEddnUploadEnabled"
   | "setEdexoApiUploadEnabled"
+  | "setLookupBackupEnabled"
   | "answerContributePrompt";
 
 export function uploadSettingsOptions({
@@ -122,6 +123,11 @@ export function uploadSettingsOptions({
     setEdexoApiUploadEnabled: (enabled) => {
       if (enabled && !edexoApiAvailable()) return { ok: false, error: "EDEXO-API is coming soon." };
       store.setEdexoApiUploadEnabled(enabled);
+      persistUserPreferences();
+      return { ok: true };
+    },
+    setLookupBackupEnabled: (enabled) => {
+      store.setLookupBackupEnabled(enabled);
       persistUserPreferences();
       return { ok: true };
     },

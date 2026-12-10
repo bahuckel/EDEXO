@@ -153,7 +153,7 @@ export function resolveViewingSystemName(store: GameStateStore, viewingAddr: num
   );
 }
 
-/** The looked-up system on screen, while it is one: fetching, failed, or showing Spansh's bodies. */
+/** The looked-up system on screen, while it is one: fetching, failed, or showing EDEXO-API's or Spansh's bodies. */
 export function buildRemoteView(store: GameStateStore): RemoteViewDTO | null {
   const addr = store.viewingSystemAddress;
   if (addr == null) return null;
@@ -177,6 +177,7 @@ export function buildRemoteView(store: GameStateStore): RemoteViewDTO | null {
     bodyCount: sys.records.length,
     bioBodyCount: sys.bio.length,
     ...(typeof sys.signalBodyCount === "number" ? { signalBodyCount: sys.signalBodyCount } : {}),
+    source: sys.source ?? "spansh",
   };
 }
 

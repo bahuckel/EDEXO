@@ -550,7 +550,7 @@ export async function expeditionField(
           // Already found there (owner 2026-11-24): ranked lower by what was found, and kept in the list.
           const found = knownTargetsIn(look, target);
           if (predicted == null) m = Math.max(0, m - (found ?? 0));
-          dto.spansh = { known: spanshKnown, ...(found != null ? { found } : {}), fetchedAt: look.fetchedAt };
+          dto.spansh = { known: spanshKnown, ...(found != null ? { found } : {}), fetchedAt: look.fetchedAt, ...(look.source ? { source: look.source } : {}) };
         } else if (!(m > 0)) continue;
         dto.matches = Math.round(m * 1000) / 1000;
         dto.matchesPerJump = Math.round((m / dto.jumps) * 10000) / 10000;

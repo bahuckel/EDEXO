@@ -7,8 +7,8 @@
  * - metallicity: the boxel's, as the System card's chip reads it (server/systemMetal.ts: his scans, else the files);
  * - birth mass: the arrival star's, from the dice only (a scan gives the star's mass now, not at birth).
  * Between his own and the dice: other commanders' data (§91: "Real first. Dice backup (with EDEXO-API support for
- * this)"): Spansh's copy of a system he looked up (kept 30 days), and EDEXO-API's system facts in the same slot once it
- * is online (`othersFacts`; "coming soon", §90).
+ * this)"): EDEXO-API's system facts (main star age, honk body count; the route asks them, server/edexoApiReads.ts,
+ * nothing while it is "coming soon"), else Spansh's copy of a system he looked up (kept 30 days) (`othersFacts`).
  * Asked by the HUD once per next system, only while the option is on: nothing here runs per snapshot.
  */
 import type { GameStateStore } from "./gameState.js";
@@ -22,6 +22,7 @@ import { systemMetalAnswer } from "./systemMetal.js";
 import { arrivalStarScan, systemBodyTally } from "./snapshotSystemInfo.js";
 import { explorationRecordIsStellar } from "./explorationStellar.js";
 import type { NextJumpDiceCell, NextJumpDiceDTO } from "../shared/nextJumpDice.js";
+import type { EdexoApiSystemFacts } from "./edexoApiReads.js";
 
 /** The system's exact address from its procedural name and its boxel's frame (as the Boxels table builds it). */
 function diceAddress(name: string, address: number): { code: string; address: bigint } | null {
@@ -36,13 +37,30 @@ function diceAddress(name: string, address: number): { code: string; address: bi
 const fmtMass = (m: number) => (m >= 10 ? m.toFixed(1) : m.toFixed(2));
 
 /**
- * What other commanders' scans say of a system: the arrival star's age and the honk's body count. Today Spansh's copy
- * of a system he looked up (store.remoteSystems, kept 30 days); EDEXO-API's system answer goes here once it is online
- * (plan-1.4.6 §90: its system endpoint has to carry the main star's age and the body count).
+ * What other commanders' scans say of a system: the arrival star's age and the honk's body count. EDEXO-API's answer
+ * (plan-1.4.6 §90: its system endpoint carries the main star's age and the body count) for what it has, the rest from
+ * Spansh's copy of a system he looked up (store.remoteSystems, kept 30 days).
  */
-function othersFacts(store: GameStateStore | null, address: number | null): { age: number | null; bodies: number | null; where: string } | null {
+function othersFacts(
+  store: GameStateStore | null,
+  address: number | null,
+  api?: EdexoApiSystemFacts | null,
+): { age: number | null; bodies: number | null; where: string; whereBodies: string } | null {
   const sys = store && address != null ? store.remoteSystems.get(address) : undefined;
-  if (!sys) return null;
+  const spansh = sys ? spanshFacts(sys) : null;
+  const apiWhere = "EDEXO-API (other commanders' scans)";
+  const age = api?.age ?? spansh?.age ?? null;
+  const bodies = api?.bodies ?? spansh?.bodies ?? null;
+  if (age == null && bodies == null) return null;
+  return {
+    age,
+    bodies,
+    where: api?.age != null ? apiWhere : (spansh?.where ?? apiWhere),
+    whereBodies: api?.bodies != null ? apiWhere : (spansh?.where ?? apiWhere),
+  };
+}
+
+function spanshFacts(sys: NonNullable<ReturnType<GameStateStore["remoteSystems"]["get"]>>): { age: number | null; bodies: number | null; where: string } | null {
   const stars = sys.records.filter((r) => !r.isSynthetic && explorationRecordIsStellar(r) && !!r.starType?.trim());
   const main = stars.find((r) => r.bodyId === 0) ?? stars.find((r) => !((r.distanceFromArrivalLs ?? 0) > 0));
   const age = main?.ageMy != null && main.ageMy >= 0 ? main.ageMy : null;
@@ -56,6 +74,8 @@ export function nextJumpDice(
   name: string,
   address: number,
   here: { name: string; pos: readonly [number, number, number] } | null,
+  /** EDEXO-API's facts of the system (the route asks them); undefined / null: none. */
+  edexoApi?: EdexoApiSystemFacts | null,
 ): NextJumpDiceDTO {
   const at = diceAddress(name, address);
   const dice = at ? systemDiceOf(at.code, at.address) : null;
@@ -64,7 +84,7 @@ export function nextJumpDice(
 
   let age: NextJumpDiceCell | null = null;
   const scan = store && addr != null ? arrivalStarScan(store, addr) : null;
-  const others = othersFacts(store, addr);
+  const others = othersFacts(store, addr, edexoApi);
   if (scan?.age != null && scan.age >= 0) {
     age = { text: `${Math.round(scan.age).toLocaleString("en-US")} My`, title: "The system's age, from your scan of its arrival star", from: "scan" };
   } else if (others?.age != null) {
@@ -79,7 +99,7 @@ export function nextJumpDice(
   if (total != null && total > 0) {
     bodies = { text: `${total}`, title: "Bodies in the system, from your discovery scan (FSS)", from: "honk" };
   } else if (others?.bodies != null) {
-    bodies = { text: `${others.bodies}`, title: `Bodies in the system as a honk counted them, from ${others.where}`, from: "others" };
+    bodies = { text: `${others.bodies}`, title: `Bodies in the system as a honk counted them, from ${others.whereBodies}`, from: "others" };
   } else if (odds) {
     const w = planetOddsWords(odds);
     bodies = { text: w.bodies, title: `${w.title}\n(the system's dice; not honked yet)`, from: "dice" };

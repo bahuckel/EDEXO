@@ -83,7 +83,9 @@ describe("the NavRoute log", () => {
 
   it("tags a plotted system by what is known of it", () => {
     expect(plottedTag({ visited: false, edsm: false })).toBe("Plotted in-game, not visited · not on EDSM");
-    expect(plottedTag({ visited: false, edsm: undefined })).toBe("Plotted in-game, not visited · EDSM not asked");
+    expect(plottedTag({ visited: false, edsm: undefined })).toBe("Plotted in-game, not visited · not checked yet");
+    // Answered by EDEXO-API (owner 2026-12-10: the planned route checks with EDEXO-API while it is online).
+    expect(plottedTag({ visited: false, edsm: false, by: "edexo-api" })).toBe("Plotted in-game, not visited · not on EDEXO-API");
     expect(plottedTag({ visited: true, edsm: false })).toBeNull();
   });
 

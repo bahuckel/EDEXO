@@ -193,6 +193,13 @@ export class GameStateSessionFields extends GameStateJournalFields {
   edexoApiUploadEnabled = false;
 
   /**
+   * Spansh and EDSM as EDEXO-API's backup (owner 2026-12-10: "if EDEXO-API is on, users can only send data and have
+   * other API services as backup, if enabled"; on by default, his pick). Read through lookupPolicy.ts; no effect
+   * while EDEXO-API is not online (Spansh and EDSM are asked as before then).
+   */
+  lookupBackupEnabled = true;
+
+  /**
    * The one-time "share your discoveries?" question (owner, 2026-12-06: ask once when neither EDDN nor EDEXO-API
    * sending is on). True once answered either way; never asked again.
    */

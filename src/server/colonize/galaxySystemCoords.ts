@@ -1,3 +1,4 @@
+import { edexoApiFirst, otherLookupsAllowed } from "../lookupPolicy.js";
 import { TtlCache } from "../../shared/colonize/ttlCache";
 import path from "node:path";
 import { galaxyDistanceLy3d } from "../../shared/colonize/galaxyDistanceCompute";
@@ -279,14 +280,22 @@ export async function resolveSpanshReferenceSystem(systemName: string): Promise<
 
   let resolved: string | null = null;
 
-  try {
-    const payload = await fetchSpanshJson(`${SPANSH_SYSTEM_TYPEAHEAD}?q=${encodeURIComponent(q)}`);
-    resolved = spanshNameFromTypeahead(payload, norm);
-  } catch {
-    /* typeahead optional */
+  // EDEXO-API first while it is online (owner 2026-12-10, lookupPolicy.ts): its answer leaves the spelling in knownSpelling.
+  if (edexoApiFirst()) {
+    await lookUpCoordsEdexoApi([[norm, q]], new Map()).catch(() => undefined);
+    resolved = knownSpelling.get(norm) ?? null;
   }
 
-  if (!resolved) {
+  if (!resolved && otherLookupsAllowed()) {
+    try {
+      const payload = await fetchSpanshJson(`${SPANSH_SYSTEM_TYPEAHEAD}?q=${encodeURIComponent(q)}`);
+      resolved = spanshNameFromTypeahead(payload, norm);
+    } catch {
+      /* typeahead optional */
+    }
+  }
+
+  if (!resolved && otherLookupsAllowed()) {
     try {
       const payload = await fetchEdsmJson(`${EDSM_SYSTEMS}?systemName=${encodeURIComponent(q)}`);
       if (Array.isArray(payload)) {
@@ -398,10 +407,14 @@ async function lookUpCoordsEdexoApi(entries: Array<[string, string]>, found: Map
   }
 }
 
-/** EDEXO-API, then EDSM in batches, then Spansh one by one for whatever neither knew. */
+/**
+ * EDEXO-API, then EDSM in batches, then Spansh one by one for whatever neither knew; EDSM and Spansh as EDEXO-API's
+ * backup only as Options allows while it is online (lookupPolicy.ts, owner 2026-12-10).
+ */
 async function lookUpCoords(entries: Array<[string, string]>): Promise<Map<string, Coords>> {
   const found = new Map<string, Coords>();
   await lookUpCoordsEdexoApi(entries, found).catch(() => undefined);
+  if (!otherLookupsAllowed()) return found;
   const forEdsm = entries.filter(([norm]) => !found.has(norm));
   for (let i = 0; i < forEdsm.length; i += EDSM_COORDS_BATCH) {
     const chunk = forEdsm.slice(i, i + EDSM_COORDS_BATCH);

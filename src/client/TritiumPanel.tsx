@@ -45,6 +45,9 @@ interface Result {
   rings: Ring[];
   sellers: Seller[];
   errors: string[];
+  /** The lists EDEXO-API answered; the rest came from Spansh (owner 2026-12-10: "Lookups should show EDEXO-API"). */
+  fromEdexoApi?: Array<"rings" | "sellers">;
+  askedFirst?: "edexo-api";
 }
 
 const ls = (n: number | null) => (n == null ? "—" : `${Math.round(n).toLocaleString("en-US")} ls`);
@@ -116,15 +119,17 @@ export function TritiumPanel({
             ? `These are from ${askedFrom ? "the system picked before" : "your ship"}: search again for ${from ? "the picked system" : "your ship"}.`
             : `The nearest rings with Tritium hotspots and the nearest stations and carriers selling it, ${
                 from ? "from the system picked on the map" : "from your ship"
-              }. Two searches at Spansh; markets seen in the last 30 days.`}
+              }. ${result?.askedFirst === "edexo-api" ? "Asked EDEXO-API first, Spansh behind it" : "Asked EDEXO-API while it is online, else Spansh"}; markets seen in the last 30 days.`}
         </span>
       </div>
       {error ? <EmptyState tone="error">{error}</EmptyState> : null}
-      {busy && !result ? <LoadingNote className="fdb-empty" label="Asking Spansh…" /> : null}
+      {busy && !result ? <LoadingNote className="fdb-empty" label="Searching…" /> : null}
       {result ? (
         <div className="fdb-scroll tritium-lists">
           {result.errors.length ? <EmptyState tone="error">{result.errors.join(" · ")}</EmptyState> : null}
-          <h3 className="tritium-lists__head">Rings with hotspots</h3>
+          <h3 className="tritium-lists__head">
+            Rings with hotspots <small className="dim">· {result.fromEdexoApi?.includes("rings") ? "EDEXO-API" : "Spansh"}</small>
+          </h3>
           {result.rings.length ? (
             <table className="fdb-table carriers-table">
               <thead>
@@ -157,7 +162,9 @@ export function TritiumPanel({
           ) : (
             <EmptyState>No ring with a Tritium hotspot is known near there.</EmptyState>
           )}
-          <h3 className="tritium-lists__head">Stations and carriers selling it</h3>
+          <h3 className="tritium-lists__head">
+            Stations and carriers selling it <small className="dim">· {result.fromEdexoApi?.includes("sellers") ? "EDEXO-API" : "Spansh"}</small>
+          </h3>
           {result.sellers.length ? (
             <table className="fdb-table carriers-table">
               <thead>

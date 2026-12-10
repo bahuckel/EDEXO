@@ -639,7 +639,7 @@ export function ExpeditionDrawer({
             {field.bubbleOut
               ? ` · ${field.bubbleOut.toLocaleString("en-US")} boxel${field.bubbleOut === 1 ? "" : "s"} in the Bubble left out (Frontier changes things there)`
               : ""}
-            {lookupsQueued ? ` · looking up the nearest on Spansh (${lookupsQueued} to go)` : ""} · jump range{" "}
+            {lookupsQueued ? ` · looking up the nearest (${lookupsQueued} to go)` : ""} · jump range{" "}
             {Math.round(field.jumpRangeLy)} ly
           </p>
         ) : null}

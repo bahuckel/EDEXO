@@ -13,14 +13,15 @@ export interface PlottedSystem {
   x: number;
   y: number;
   z: number;
-  /** EDSM's answer: true it knows the system, false it does not, undefined not asked. */
+  /** The answer: true the system is known, false it is not, undefined not asked (`by`: EDEXO-API answered, else EDSM). */
   edsm: boolean | undefined;
+  by?: "edexo-api";
   routes: number;
   visited: boolean;
   tag: string | null;
 }
 
-type Row = [number, string, string, number, number, number, 0 | 1 | 2, number, 0 | 1];
+type Row = [number, string, string, number, number, number, 0 | 1 | 2 | 3 | 4, number, 0 | 1];
 
 let byAddr = new Map<string, PlottedSystem>();
 let list: PlottedSystem[] = [];
@@ -46,13 +47,15 @@ export async function loadPlotted(): Promise<void> {
       const seen = new Set(j.visited);
       list = list.map((s) => {
         const visited = seen.has(s.address);
-        return visited === s.visited ? s : { ...s, visited, tag: plottedTag({ visited, edsm: s.edsm }) };
+        return visited === s.visited ? s : { ...s, visited, tag: plottedTag({ visited, edsm: s.edsm, by: s.by }) };
       });
     } else {
       list = j.systems.map(([address, name, starClass, x, y, z, e, routes, v]) => {
-        const edsm = e === 0 ? undefined : e === 1;
+        // 0 not asked, 1 / 2 EDSM's yes / no, 3 / 4 EDEXO-API's (navRouteLog plottedSystemsCompact).
+        const edsm = e === 0 ? undefined : e === 1 || e === 3;
+        const by = e >= 3 ? ("edexo-api" as const) : undefined;
         const visited = v === 1;
-        return { address, name, starClass, x, y, z, edsm, routes, visited, tag: plottedTag({ visited, edsm }) };
+        return { address, name, starClass, x, y, z, edsm, ...(by ? { by } : {}), routes, visited, tag: plottedTag({ visited, edsm, by }) };
       });
     }
     heldRev = j.rev;

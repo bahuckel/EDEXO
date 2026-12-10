@@ -3,6 +3,8 @@
   hydration on jump, the EDSM upload catch-up and its live loop, and the Canonn and EDDN senders fed from the live
   journal tail.
 */
+import { edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
+import { edexoApiSystemDump } from "./edexoApiRemoteSystem.js";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import type { JournalLine } from "../shared/types.js";
@@ -39,6 +41,15 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
       (arrived ? store.isKnownJournalSystem(systemAddress) : true) &&
       !store.hasMappableJournalExplorationForSystem(systemAddress),
     hydrate: async (systemAddress, systemName) => {
+      /*
+        EDEXO-API first while it is online (owner 2026-12-10: other services as its backup, if enabled; lookupPolicy):
+        when it knows the system, the System card shows its bodies (remoteSystemView) and EDSM is not asked.
+      */
+      if (edexoApiFirst()) {
+        const own = await edexoApiSystemDump(systemAddress).catch(() => undefined);
+        if (own) return { ok: true };
+        if (!otherLookupsAllowed()) return { ok: false, error: "EDEXO-API had no answer; EDSM is off as its backup (Options)." };
+      }
       const edsm = await fetchEdsmBodiesAsExplorationRecords(
         systemName,
         systemAddress,

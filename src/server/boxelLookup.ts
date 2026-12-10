@@ -30,6 +30,7 @@ import { BOXEL_MAX_ROWS } from "./boxel.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 import { errorText } from "./errorText.js";
 import { edexoApiSystemAsSpansh, type EdexoApiBoxelPage, type EdexoApiClient } from "./edexoApiClient.js";
+import { edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
 
 const SEARCH_URL = "https://spansh.co.uk/api/systems/search";
 /** EDSM's system list by name prefix: the fallback when Spansh cannot be read (owner 2026-11-24). */
@@ -269,7 +270,6 @@ export function createBoxelLookups(opts: {
       }
       if (own) {
         Object.assign(systems, own);
-        complete = true;
         // EDEXO-API carries no landmark species: an earlier Spansh look-up's species stay with their systems.
         if (before && !before.source) {
           for (const [n, f] of Object.entries(systems)) {
@@ -277,7 +277,9 @@ export function createBoxelLookups(opts: {
             if (old?.species.length && !f.species.length) systems[n] = { ...f, species: old.species };
           }
         }
-        const edsm = await fromEdsm(prefix).catch(() => null);
+        complete = true;
+        // EDSM's names for what EDEXO-API lacks: a backup, so only as Options allows (lookupPolicy.ts, owner 2026-12-10).
+        const edsm = otherLookupsAllowed() ? await fromEdsm(prefix).catch(() => null) : null;
         if (edsm) {
           extra = {};
           for (const [n, f] of Object.entries(edsm)) if (!systems[n]) extra[n] = f;
@@ -296,6 +298,12 @@ export function createBoxelLookups(opts: {
           systems: nSys,
           note: `${nSys} systems known (EDEXO-API)${extra ? `, ${Object.keys(extra).length} more on EDSM` : ""}; the rest are not there.`,
         };
+        return;
+      }
+      // EDEXO-API could not answer and Spansh / EDSM are off as its backup (Options): the last look-up stays.
+      if (!otherLookupsAllowed()) {
+        records = [...(before ? [before] : []), ...records.filter((r) => !same(r))];
+        state = { ...state!, running: false, note: "EDEXO-API could not answer; Spansh and EDSM are off as its backup (Options). The last look-up is kept." };
         return;
       }
       for (let page = 0; page < MAX_PAGES && !stopAsked; page++) {
@@ -441,7 +449,7 @@ export function createBoxelLookups(opts: {
       const b = parseBoxel(prefix);
       if (!b) return false;
       stopAsked = false;
-      state = { prefix: b.prefix, boxel: b.boxel, running: true, pages: 0, systems: 0, note: null };
+      state = { prefix: b.prefix, boxel: b.boxel, running: true, pages: 0, systems: 0, note: null, asking: opts.edexoApi?.usable && edexoApiFirst() ? "edexo-api" : "spansh" };
       void run(b.prefix);
       return true;
     },
@@ -455,6 +463,7 @@ export function createBoxelLookups(opts: {
         const page = await opts.edexoApi.getJson<EdexoApiBoxelPage>(`/v1/boxel?prefix=${encodeURIComponent(b.prefix)}&limit=1`);
         if (page && typeof page.top === "number") return Math.min(BOXEL_MAX_ROWS - 1, page.top);
       }
+      if (!otherLookupsAllowed()) return null;
       try {
         const res = await (opts.fetchImpl ?? fetch)(SEARCH_URL, {
           method: "POST",

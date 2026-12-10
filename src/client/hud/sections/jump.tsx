@@ -43,7 +43,7 @@ type JumpTarget = NonNullable<HudSnapshot["jumpTarget"]> & {
 /*
   Who has been to the system ahead (owner, 2026-10-06; it read "nobody has been here"): Undiscovered in
   light green, Discovered in dark orange-red, Discovered by you in blue, each with a shadow so it reads
-  on a green-tinted custom HUD. Undiscovered / Discovered come from EDSM (server/firstFootfallLookup.ts:
+  on a green-tinted custom HUD. Undiscovered / Discovered come from EDEXO-API while it is online, else EDSM (server/firstFootfallLookup.ts:
   no answer yet shows nothing); "by you" from the commander's journals. Only before arriving.
 */
 function Discovered({ jt }: { jt: JumpTarget | null }) {
@@ -514,7 +514,7 @@ export function renderRouteStrip(d: HudSnapshot, el: HTMLElement): void {
     const h = hops[i]!;
     const k = starKind(h.starClass);
     /*
-      The arrow's colour says what EDSM knows about the system it points at (owner, 2026-09-24):
+      The arrow's colour says what EDEXO-API (while it is online) or EDSM knows about the system it points at (owner, 2026-09-24):
       orange = someone has been there, electric blue = no record at all, grey = no answer.
       The arrow only — the hop keeps the star-class colour, which is the fuel question.
     */

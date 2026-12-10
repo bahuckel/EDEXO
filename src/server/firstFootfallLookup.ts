@@ -36,6 +36,8 @@
  * in its default colour, and the next snapshot after the reply carries the verdict.
  */
 import { EDSM_USER_AGENT } from "./edsmSystemHydration.js";
+import { edexoApiKnownNames } from "./edexoApiReads.js";
+import { edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
 
 const EDSM_SYSTEMS_URL = "https://www.edsm.net/api-v1/systems";
 
@@ -67,11 +69,12 @@ export const RATE_LIMIT_BACKOFF_MS = 60_000;
 /** Why a name has no verdict. The HUD shows the arrow grey for all of them (owner, 2026-09-24). */
 export type LookupFailure = "rate-limit" | "http" | "network" | "bad-response";
 
-const FAILURE_NOTE: Record<LookupFailure, string> = {
-  "rate-limit": "EDSM rate limit — will retry",
-  http: "EDSM answered with an error — will retry",
-  network: "Could not reach EDSM — will retry",
-  "bad-response": "EDSM sent an unexpected reply — will retry",
+/** The service in the notes: EDEXO-API while it is online (owner 2026-12-10, lookupPolicy.ts), else EDSM. */
+const FAILURE_NOTE: Record<LookupFailure, (who: string) => string> = {
+  "rate-limit": (who) => `${who} rate limit — will retry`,
+  http: (who) => `${who} answered with an error — will retry`,
+  network: (who) => `Could not reach ${who} — will retry`,
+  "bad-response": (who) => `${who} sent an unexpected reply — will retry`,
 };
 
 export interface FirstFootfallDeps {
@@ -80,6 +83,8 @@ export interface FirstFootfallDeps {
   /** Seam for tests. Defaults to `fetch`. */
   fetchImpl?: typeof fetch;
   now?: () => number;
+  /** Seam for tests: EDEXO-API's known names (edexoApiReads). */
+  edexoApiKnown?: (names: string[]) => Promise<Map<string, boolean> | undefined>;
 }
 
 const key = (name: string) => name.trim().toLowerCase();
@@ -130,7 +135,8 @@ export class FirstFootfallLookup {
     const name = systemName?.trim();
     if (!name) return null;
     const failure = this.failures.get(key(name));
-    return failure ? FAILURE_NOTE[failure] : "Waiting for EDSM";
+    const who = edexoApiFirst() ? "EDEXO-API" : "EDSM";
+    return failure ? FAILURE_NOTE[failure](who) : `Waiting for ${who}`;
   }
 
   /** Queue whatever is still unanswered, and send one request for the lot. Never throws. */
@@ -156,6 +162,28 @@ export class FirstFootfallLookup {
     if (now < this.backoffUntil) return;
     this.inFlight = true;
     this.lastRequestAt = now;
+    /*
+      EDEXO-API first while it is online (owner 2026-12-10: "users can only send data and have other API services as
+      backup, if enabled"): one request for every name waiting; EDSM only when it can't be asked and Options allows.
+    */
+    if (edexoApiFirst()) {
+      const all = [...this.pending];
+      const known = await (this.deps.edexoApiKnown ?? edexoApiKnownNames)(all).catch(() => undefined);
+      if (known) {
+        for (const n of all) {
+          this.known.set(key(n), known.get(n) === true);
+          this.pending.delete(key(n));
+          this.failures.delete(key(n));
+        }
+        this.inFlight = false;
+        return;
+      }
+      if (!otherLookupsAllowed()) {
+        for (const n of all) this.failures.set(key(n), "network");
+        this.inFlight = false;
+        return;
+      }
+    }
     const batch = [...this.pending].slice(0, MAX_NAMES_PER_REQUEST);
     const fail = (why: LookupFailure) => {
       for (const n of batch) this.failures.set(key(n), why);

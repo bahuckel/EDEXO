@@ -83,9 +83,9 @@ export function lookupRecordFor(prefix: string): BoxelLookupRecord | null {
 }
 
 /** Where one boxel's look-up stands: kept (with its date), waiting in the queue, being read, or none. */
-export function lookupStateOf(prefix: string): { state: "done" | "queued" | "running" | "none"; fetchedAt?: string } {
+export function lookupStateOf(prefix: string): { state: "done" | "queued" | "running" | "none"; fetchedAt?: string; source?: "edexo-api" | "edsm" } {
   const r = service?.get(prefix) ?? null;
-  if (r?.complete || r?.source === "edsm") return { state: "done", fetchedAt: r.fetchedAt };
+  if (r?.complete || r?.source === "edsm") return { state: "done", fetchedAt: r.fetchedAt, ...(r.source ? { source: r.source } : {}) };
   if (service?.status()?.running && current === prefix) return { state: "running" };
   if (queue.includes(prefix) || current === prefix) return { state: "queued" };
   return { state: "none" };

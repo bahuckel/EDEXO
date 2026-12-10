@@ -35,6 +35,8 @@ export interface RemoteSystemRecord {
   signalBodyCount?: number;
   /** The system's bodies as its honk counted them (Spansh `bodyCount`); null or absent when nobody reported it. */
   bodyCount?: number | null;
+  /** Who answered: EDEXO-API (owner 2026-12-10, lookupPolicy.ts); absent = Spansh (and every record cached before). */
+  source?: "edexo-api";
 }
 
 /** What the main screen shows about a looked-up system that is not in the journals. */
@@ -49,4 +51,6 @@ export interface RemoteViewDTO {
   bioBodyCount?: number;
   /** See {@link RemoteSystemRecord.signalBodyCount}. */
   signalBodyCount?: number;
+  /** Who answered (ready only): "Spansh" or "EDEXO-API" on the labels (owner 2026-12-10: "Lookups should show EDEXO-API"). */
+  source?: "spansh" | "edexo-api";
 }

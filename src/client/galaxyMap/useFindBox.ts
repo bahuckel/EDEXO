@@ -92,9 +92,10 @@ export function useFindBox({
     setSpanshFind({ q, hits: [], busy: true });
     const t = setTimeout(() => {
       fetch(`/api/system/spansh-search?q=${encodeURIComponent(q)}`)
-        .then(jsonOrNull<{ systems?: SpanshFindHit[] }>)
+        .then(jsonOrNull<{ systems?: SpanshFindHit[]; source?: "edexo-api" | "spansh" }>)
         .then((d) => {
-          if (live) setSpanshFind({ q, hits: (d?.systems ?? []).filter((h) => h.x != null), busy: false });
+          const from = d?.source === "edexo-api" ? { from: "EDEXO-API" as const } : {};
+          if (live) setSpanshFind({ q, hits: (d?.systems ?? []).filter((h) => h.x != null).map((h) => ({ ...h, ...from })), busy: false });
         })
         .catch(() => live && setSpanshFind({ q, hits: [], busy: false }));
     }, 600);
