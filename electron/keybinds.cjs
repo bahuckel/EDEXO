@@ -30,8 +30,14 @@ const { writeFileAtomic } = require("./atomicWrite.cjs");
   `group` is the launcher's folding section (owner, 2026-10-06: "key-binds in launcher under collapsible
   categories"), in the order of GROUPS.
 */
-const GROUPS = ["HUD", "Body tabs", "Screen tabs", "Notices", "Radar", "Boxels"];
-/** @type {Record<string, { default: string, label: string, gameOnly?: boolean, group: string }>} */
+const GROUPS = ["HUD", "Body tabs", "Screen tabs", "Notices", "Radar", "Boxels", "In the EDEXO window"];
+/*
+  `windowOnly` (plan-1.4.6 §92, owner 2026-12-10: "/ is fine as default ... add to keybinds in EDEXO launcher for users
+  to customize"): never registered with Windows, which would take "/" from Discord, browsers and the game's chat. The
+  EDEXO page reads the bind (getKeybinds) and acts on it itself, only while it has the focus and no field is typed in
+  (src/client/windowKeys.ts). Still checked for a duplicate of a global bind, which would never reach the page.
+*/
+/** @type {Record<string, { default: string, label: string, gameOnly?: boolean, windowOnly?: boolean, group: string }>} */
 const ACTIONS = {
   hudToggle: { default: "Control+Alt+H", label: "Show / hide the HUDs", group: "HUD" },
   bodyPrev: { default: "F1", label: "Previous body tab", gameOnly: true, group: "Body tabs" },
@@ -47,6 +53,7 @@ const ACTIONS = {
   boxelRun: { default: "F7", label: "Start / finish a boxel run", gameOnly: true, group: "Boxels" },
   boxelPrev: { default: "F8", label: "Copy the previous boxel system", gameOnly: true, group: "Boxels" },
   boxelNext: { default: "F9", label: "Copy the next boxel system after that", gameOnly: true, group: "Boxels" },
+  searchOpen: { default: "/", label: "Open the system search", windowOnly: true, group: "In the EDEXO window" },
 };
 
 const MODIFIERS = new Set(["Control", "Ctrl", "CommandOrControl", "CmdOrCtrl", "Alt", "Shift", "Super", "Meta"]);
@@ -139,6 +146,10 @@ function createKeybinds(deps) {
         continue;
       }
       seen.add(acc.toLowerCase());
+      if (ACTIONS[k].windowOnly) {
+        status[k] = "window";
+        continue;
+      }
       if (ACTIONS[k].gameOnly && !gameFocused) {
         status[k] = "standby";
         continue;
@@ -189,7 +200,7 @@ function createKeybinds(deps) {
       actions: Object.fromEntries(
         Object.entries(ACTIONS).map(([k, v]) => [
           k,
-          { label: v.label, default: v.default, gameOnly: v.gameOnly === true, group: v.group },
+          { label: v.label, default: v.default, gameOnly: v.gameOnly === true, windowOnly: v.windowOnly === true, group: v.group },
         ]),
       ),
       groups: [...GROUPS],

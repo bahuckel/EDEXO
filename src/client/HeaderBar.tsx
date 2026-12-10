@@ -361,16 +361,18 @@ export const HeaderBar = memo(function HeaderBar({
       */}
       <div className="appbar">
         <div className="appbar-left">
-          <img src="/edexo-icon-124.webp" alt="" className="appbar-mark" width={24} height={24} />
-          <span className="appbar-wordmark logo">
-            EDEXO <span className="appbar-wordmark__app">{compare ? "Compare" : "Colonize"}</span>
+          {/* Two rows (plan-1.4.6 §92, owner 2026-12-10): the mark as tall as both, EDEXO over the app's name. */}
+          <img src="/edexo-icon-124.webp" alt="" className="appbar-mark" width={36} height={36} />
+          <span className="appbar-wordmark logo" aria-label={compare ? "EDEXO Compare" : "EDEXO Colonize"}>
+            <span className="appbar-wordmark__brand">EDEXO</span>
+            <span className="appbar-wordmark__app">{compare ? "Compare" : "Colonize"}</span>
           </span>
         </div>
 
         <div className="appbar-centre">
           {compare ? (
             <div className="appbar-search">
-              <JournalSystemSearch snap={snap} onGoToBioBody={onGoToBioBody} />
+              <JournalSystemSearch snap={snap} onGoToBioBody={onGoToBioBody} collapsible />
             </div>
           ) : null}
         </div>

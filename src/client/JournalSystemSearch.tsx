@@ -11,6 +11,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Tooltip } from "./ui/Tooltip";
 import { sendJson } from "./http";
 import { useLazyList } from "./useLazyList";
+import { Search } from "lucide-react";
+import { useWindowKey } from "./windowKeys";
 
 /**
  * The header's system search: the journals first, Spansh as you type (owner, 2026-09-25).
@@ -38,13 +40,34 @@ const SEARCH_FIELDS = [
 export const JournalSystemSearch = memoOnSnapSlice(SEARCH_FIELDS, function JournalSystemSearch({
   snap,
   onGoToBioBody,
+  collapsible = false,
 }: {
   snap: SnapSlice<(typeof SEARCH_FIELDS)[number]>;
   onGoToBioBody?: (bodyKey: string) => void;
+  /**
+   * The header's search (plan-1.4.6 §92, owner 2026-12-10: "Search bar hidden behind a magnifying glass icon that needs
+   * to be clicked to show it"): a magnifier until it is clicked or the window key ("/" by default, the launcher's key
+   * binds) is pressed; Escape, a click outside with nothing typed, or a chosen system closes the field again. The
+   * "Return to commander" button and the Spansh line stay beside the magnifier.
+   */
+  collapsible?: boolean;
 }) {
   const toast = useToast();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(!collapsible);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const showField = () => {
+    setShown(true);
+    // Focused once it is in the page (the effect below), or now when it already is.
+    inputRef.current?.focus();
+  };
+  const searchKey = useWindowKey("searchOpen", "/", () => {
+    if (collapsible || inputRef.current) showField();
+  });
+  useEffect(() => {
+    if (shown && collapsible) inputRef.current?.focus();
+  }, [shown, collapsible]);
   // Not in the live state (server/wsChannels.ts APP_LAZY): fetched when the search opens, again when it changes.
   const fetchedSystems = useLazyList<JournalSystemInfo>(
     "/api/journal-systems",
@@ -66,14 +89,18 @@ export const JournalSystemSearch = memoOnSnapSlice(SEARCH_FIELDS, function Journ
   const journalLoading = snap.journalBoot != null;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open && !(collapsible && shown)) return;
     const onDoc = (ev: MouseEvent) => {
       const el = wrapRef.current;
-      if (el && ev.target instanceof Node && !el.contains(ev.target)) setOpen(false);
+      if (el && ev.target instanceof Node && !el.contains(ev.target)) {
+        setOpen(false);
+        // A half-typed name keeps the field open; an empty one goes back behind the magnifier.
+        if (collapsible && !inputRef.current?.value) setShown(false);
+      }
     };
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
-  }, [open]);
+  }, [open, collapsible, shown]);
 
   const typed = query.trim();
   const q = typed.toLowerCase();
@@ -174,28 +201,50 @@ export const JournalSystemSearch = memoOnSnapSlice(SEARCH_FIELDS, function Journ
     })();
     setQuery("");
     setOpen(false);
+    if (collapsible) setShown(false);
   };
 
   const rv = snap.remoteView ?? null;
+  const keyHint = searchKey ? ` (${searchKey.replace(/Control/g, "Ctrl").replace(/\+/g, " + ")})` : "";
 
   return (
-    <div className="journal-system-search" ref={wrapRef}>
-      <input
-        type="search"
-        className="journal-system-search-input"
-        autoComplete="off"
-        placeholder={journalLoading ? "Loading journals…" : "Search or paste a system name…"}
-        value={query}
-        disabled={journalLoading}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setOpen(true);
-        }}
-        onFocus={() => !journalLoading && setOpen(true)}
-        aria-label="Search systems in your journals and on Spansh"
-        aria-expanded={open}
-        aria-controls="journal-system-search-results"
-      />
+    <div className={"journal-system-search" + (shown ? "" : " journal-system-search--closed")} ref={wrapRef}>
+      {shown ? (
+        <input
+          ref={inputRef}
+          type="search"
+          className="journal-system-search-input"
+          autoComplete="off"
+          placeholder={journalLoading ? "Loading journals…" : "Search or paste a system name…"}
+          value={query}
+          disabled={journalLoading}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => !journalLoading && setOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || !collapsible) return;
+            e.preventDefault();
+            setQuery("");
+            setOpen(false);
+            setShown(false);
+          }}
+          aria-label="Search systems in your journals and on Spansh"
+          aria-expanded={open}
+          aria-controls="journal-system-search-results"
+        />
+      ) : (
+        <button
+          type="button"
+          className="journal-system-search-toggle"
+          onClick={showField}
+          title={"Search systems in your journals and on Spansh" + keyHint}
+          aria-label={"Search systems" + keyHint}
+        >
+          <Search size={16} strokeWidth={2.4} aria-hidden />
+        </button>
+      )}
       {(snap.viewingSystemAddress != null || rv) && !journalLoading ? (
         <div className="journal-system-view-actions">
           {snap.viewingSystemAddress != null ? (
@@ -228,7 +277,7 @@ export const JournalSystemSearch = memoOnSnapSlice(SEARCH_FIELDS, function Journ
           ) : null}
         </div>
       ) : null}
-      {open && !journalLoading ? (
+      {shown && open && !journalLoading ? (
         <ul
           className="journal-system-search-results"
           id="journal-system-search-results"

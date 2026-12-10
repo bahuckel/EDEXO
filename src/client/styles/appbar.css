@@ -54,28 +54,40 @@
   min-width: 0;
 }
 
+/* As tall as the two rows of the wordmark (plan-1.4.6 §92). */
 .appbar-mark {
-  width: 24px;
-  height: 24px;
+  width: 36px;
+  height: 36px;
   object-fit: contain;
   flex: 0 0 auto;
   filter: drop-shadow(0 0 8px var(--accent-a45));
 }
 
+/* EDEXO over the app's name, both rows the same width (owner 2026-12-10: "top row EDEXO, bottom row COMPARE"). */
 .appbar-wordmark {
   flex: 0 0 auto;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.12rem;
   font-size: var(--fs-md) !important;
-  font-weight: 800;
-  letter-spacing: 0.09em;
+  line-height: 1;
   color: var(--accent-bright);
-  text-shadow: 0 0 10px var(--accent-glow);
   white-space: nowrap;
+}
+.appbar-wordmark__brand {
+  font-size: 1.2em;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  margin-right: -0.2em; /* the last letter's tracking: the row ends at the O */
+  text-shadow: 0 0 10px var(--accent-glow);
 }
 /* Which of the two apps on this shell (1.3.0): "EDEXO Compare", "EDEXO Colonize". */
 .appbar-wordmark__app {
-  margin-left: 0.35em;
+  font-size: 0.74em;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
+  margin-right: -0.16em;
   text-transform: uppercase;
   color: var(--accent);
   text-shadow: none;
@@ -109,6 +121,41 @@
 .appbar-search .journal-system-view-actions {
   flex: 0 1 auto;
   flex-wrap: nowrap;
+}
+
+/* Behind the magnifier (plan-1.4.6 §92): the block shrinks to the button and whatever stays beside it. */
+.appbar-search:has(.journal-system-search--closed),
+.top > .appbar .appbar-search:has(.journal-system-search--closed) {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+/* Dark ground and shadow: it stands on the header art (owner: "shadow behind icon so its more visible"). */
+.journal-system-search-toggle {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--accent-dim);
+  border-radius: 50%;
+  background: rgba(var(--shade-top-rgb), 0.72);
+  color: var(--accent-bright);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.75),
+    0 0 14px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+}
+.journal-system-search-toggle svg {
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
+}
+.journal-system-search-toggle:hover,
+.journal-system-search-toggle:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent-bright);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.75),
+    0 0 12px var(--accent-a45);
 }
 
 .appbar-search .journal-system-follow-btn {
@@ -571,7 +618,8 @@
 /* Bubble / Colony / Colonising / Empty — the first three pay no first-footfall ×5 */
 
 /* ---- narrow: give the middle everything, and let the right shed its labels -------------------- */
-@media (max-width: 1000px) {
+/* Two rows take half the width the one-row wordmark did (plan-1.4.6 §92): it stays down to the phone layout. */
+@media (max-width: 700px) {
   .appbar-wordmark {
     display: none;
   }

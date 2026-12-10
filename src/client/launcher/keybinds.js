@@ -40,6 +40,8 @@ export function start() {
       invalid: "Not a key this app can bind.",
       // Registered only while Elite is in front, so the key keeps working in every other program.
       standby: "Works while Elite is in front; other programs keep the key.",
+      // Never given to Windows (electron/keybinds.cjs windowOnly): the EDEXO page acts on it itself.
+      window: "Works in an EDEXO window while you are not typing in a field; other programs keep the key.",
     };
     /** @param {string | null | undefined} acc */
     function pretty(acc) {

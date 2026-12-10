@@ -87,6 +87,7 @@ describe("registering them", () => {
       boxelRun: "ok",
       boxelPrev: "ok",
       boxelNext: "ok",
+      searchOpen: "window",
     });
     held.get("F1")!();
     held.get("F2")!();
@@ -176,6 +177,7 @@ describe("registering them", () => {
       boxelRun: "standby",
       boxelPrev: "standby",
       boxelNext: "standby",
+      searchOpen: "window",
     });
     expect([...held.keys()]).toEqual(["Control+Alt+H"]);
     k.setGameFocused(true);
@@ -191,5 +193,23 @@ describe("the launcher's sections", () => {
     const g = make().get();
     for (const a of Object.values(g.actions)) expect(g.groups).toContain(a.group);
     expect(g.actions.tabNext!.group).toBe("Screen tabs");
+  });
+});
+
+describe("a key for the EDEXO window (plan-1.4.6 §92)", () => {
+  it('"/" opens the system search: never given to Windows, so other programs keep it; still a duplicate of a global key', () => {
+    const k = make();
+    k.load();
+    k.setGameFocused(true);
+    expect(k.apply().searchOpen).toBe("window");
+    expect(held.has("/")).toBe(false);
+    const g = k.get();
+    expect(g.binds.searchOpen).toBe("/");
+    expect(g.groups).toContain("In the EDEXO window");
+    expect((g.actions.searchOpen as unknown as { windowOnly: boolean }).windowOnly).toBe(true);
+    // Moved onto a key a global action has, it would never reach the page.
+    expect(k.set({ searchOpen: "F5" }).status.searchOpen).toBe("duplicate");
+    expect(k.set({ searchOpen: "Control+K" }).status.searchOpen).toBe("window");
+    expect(held.has("Control+K")).toBe(false);
   });
 });

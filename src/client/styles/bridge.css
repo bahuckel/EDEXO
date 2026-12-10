@@ -112,6 +112,12 @@
   .top > .appbar .appbar-search {
     max-width: none;
   }
+  /* Behind its magnifier (plan-1.4.6 §92) the search needs no row of its own: it stays in row 1. */
+  .top > .appbar > .appbar-centre:has(.journal-system-search--closed) {
+    order: 0;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
 }
 .top > .header-tray > * {
   flex: 0 0 auto;
