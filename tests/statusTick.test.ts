@@ -125,3 +125,47 @@ describe("createStatusTick: a push only when something shown changed (HUD review
     expect(push).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("the HUD's jump view ends without an event (review 2026-12-10)", () => {
+  const withFlags = (flags: number) => () => JSON.stringify({ timestamp: "2026-12-10T10:00:00Z", event: "Status", Flags: flags });
+
+  it("a cancelled charge: no FsdCharging and no FsdJump for a few seconds clears it and pushes", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.parse("2026-12-10T10:00:00Z"));
+      let flags = 1 << 17; // charging
+      const { tick, store, push } = setup(() => withFlags(flags)());
+      store.hyperspaceJump = { starSystem: "B", systemAddress: 2, starClass: "M", at: "2026-12-10T10:00:00Z" };
+      tick();
+      expect(store.hyperspaceJump).not.toBeNull();
+      flags = 0; // the charge stopped
+      vi.setSystemTime(Date.parse("2026-12-10T10:00:05Z"));
+      tick();
+      expect(store.hyperspaceJump).not.toBeNull(); // not yet: a gap between charge and tunnel is not an end
+      push.mockClear();
+      vi.setSystemTime(Date.parse("2026-12-10T10:00:09Z"));
+      tick();
+      expect(store.hyperspaceJump).toBeNull();
+      expect(push).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("in the tunnel (FsdJump) it stays; a game that stopped mid-jump is cleared after three minutes", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.parse("2026-12-10T10:00:00Z"));
+      const { tick, store } = setup(withFlags(1 << 30));
+      store.hyperspaceJump = { starSystem: "B", systemAddress: 2, starClass: "M", at: "2026-12-10T10:00:00Z" };
+      vi.setSystemTime(Date.parse("2026-12-10T10:00:30Z"));
+      tick();
+      expect(store.hyperspaceJump).not.toBeNull();
+      vi.setSystemTime(Date.parse("2026-12-10T10:03:30Z"));
+      tick();
+      expect(store.hyperspaceJump).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

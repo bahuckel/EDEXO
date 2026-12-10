@@ -27,6 +27,9 @@ function liveCargoAt(s: GameStateStore, iso: string | null | undefined): number 
   return Math.abs(t - s.liveStatusCargoAtMs) <= 5 * 60_000 ? s.liveStatusCargoT : null;
 }
 
+/** Synthesis FSD injections (Name as the journal writes it) → their range boost for the next jump. */
+const FSD_INJECTION: Record<string, number> = { "FSD Basic": 1.25, "FSD Standard": 1.5, "FSD Premium": 2 };
+
 /** A journal line's word on the main tank (see `lastFuelMainT`). */
 export function noteJournalFuel(s: GameStateStore, event: string, line: Record<string, unknown>, ts: string | null): void {
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
@@ -71,6 +74,10 @@ export function noteShipLine(s: GameStateStore, event: string | undefined, line:
   if (event === "JetConeBoost") {
     const b = raw.BoostValue;
     s.jetConeBoost = typeof b === "number" && b > 1 ? b : null;
+  } else if (event === "Synthesis" && FSD_INJECTION[String(raw.Name ?? "")]) {
+    // An FSD injection boosts the next jump the same way (×1.25 / ×1.5 / ×2): its fuel is for length / boost
+    // (review 2026-12-10: the jump view read up to ~5× high after an injection).
+    s.jetConeBoost = FSD_INJECTION[String(raw.Name)]!;
   } else if (event === "FSDJump" || event === "CarrierJump" || event === "LoadGame" || event === "Died") s.jetConeBoost = null;
   if (typeof event === "string" && (event.startsWith("Carrier") || event.startsWith("ColonisationSystemClaim")))
     ownAssetsLine(s.ownAssets, raw);

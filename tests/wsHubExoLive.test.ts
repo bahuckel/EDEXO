@@ -60,6 +60,13 @@ describe("the radar frame for a HUD that connects later", () => {
     expect(Object.keys(frames[0]!.payload as object)).not.toContain("exoMinimap");
   });
 
+  it("with no radar frame kept, a HUD gets an empty one, so it drops a radar it kept from before (review 2026-12-10)", async () => {
+    const { port } = await hubOnPort();
+    const frames = await collect(port, "hud", 2);
+    expect(frames.map((f) => f.type)).toEqual(["state", "exoLive"]);
+    expect(frames[1]!.payload).toEqual({ exoOrganicOverlay: null, exoMinimap: null });
+  });
+
   it("an app socket gets no radar frame", async () => {
     const { hub, port } = await hubOnPort();
     hub.broadcastExoLive(live(45));

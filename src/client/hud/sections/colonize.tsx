@@ -22,17 +22,24 @@ const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(1
 const ASK_AGAIN_MS = 60_000;
 let lastAskAt = 0;
 function StartColonize({ have }: { have: boolean }) {
+  // On its own timer (review 2026-12-10): the section draws only when colonizeHud changes, and it stays null.
   useEffect(() => {
-    if (have || (lastAskAt && Date.now() - lastAskAt < ASK_AGAIN_MS)) return;
-    lastAskAt = Date.now();
-    void fetch(api("/api/colonize/rpc/getSnapshot"), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ args: [] }),
-    }).catch(() => {
-      lastAskAt = 0; // the server was not up yet: the next snapshot asks again
-    });
-  });
+    if (have) return;
+    const ask = () => {
+      if (lastAskAt && Date.now() - lastAskAt < ASK_AGAIN_MS) return;
+      lastAskAt = Date.now();
+      void fetch(api("/api/colonize/rpc/getSnapshot"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ args: [] }),
+      }).catch(() => {
+        lastAskAt = 0; // the server was not up yet: the next round asks again
+      });
+    };
+    ask();
+    const t = setInterval(ask, ASK_AGAIN_MS);
+    return () => clearInterval(t);
+  }, [have]);
   return null;
 }
 

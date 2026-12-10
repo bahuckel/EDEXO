@@ -562,17 +562,17 @@ HUD.mount = function (names: string[] | null | undefined, opts?: { noTimers?: bo
 
   /*
     The radar's own frame (server: ExoLiveDTO): the two fields the radar draws, at the Status.json poll rate rather
-    than through the snapshot's coalescing window. Merged into the snapshot in place; only the tracker draws again.
+    than through the snapshot's coalescing window. Merged into a new snapshot object (hudStore.mergeLive): the tracker
+    and every section reading the overlay (Candidates' sample count) draw again, the rest keep their objects.
     Nothing before the first snapshot: there is nothing to merge into, and guessing an empty one would blank the rest.
   */
   const renderExoLive = (live: HudExoLive) => {
     if (live) lastLive = live;
-    const d = HUD.lastSnapshot as HudSnapshot | null;
-    if (!d || !live) return;
-    d.exoOrganicOverlay = live.exoOrganicOverlay;
-    d.exoMinimap = live.exoMinimap;
-    if (list.indexOf("distance") === -1) return;
-    flushSync(() => hudStore.bumpLive());
+    if (!HUD.lastSnapshot || !live) return;
+    flushSync(() => {
+      const next = hudStore.mergeLive({ exoOrganicOverlay: live.exoOrganicOverlay, exoMinimap: live.exoMinimap });
+      if (next) HUD.lastSnapshot = next;
+    });
   };
 
   if (!o.noTimers) {
@@ -590,13 +590,17 @@ HUD.mount = function (names: string[] | null | undefined, opts?: { noTimers?: bo
       hold may run out. Every page used to redraw each second, with nothing to count.
     */
     let lastMinute = Math.floor(Date.now() / 60_000);
+    // The second a count stops (a notice's 20 s up, a carrier's countdown at zero) still draws once (review 2026-12-10).
+    let tickedLast = false;
     setInterval(() => {
       tiltCheck();
       const d = HUD.lastSnapshot as HudSnapshot | null;
       const minute = Math.floor(Date.now() / 60_000);
       const newMinute = minute !== lastMinute && list.some((n) => SECTIONS[n]?.ticks === "minute");
       lastMinute = minute;
-      if (newMinute || relevantOn() || list.some((n) => SECTIONS[n] && sectionTicks(SECTIONS[n]!, d))) hudStore.bumpTick();
+      const ticking = list.some((n) => SECTIONS[n] && sectionTicks(SECTIONS[n]!, d));
+      if (newMinute || relevantOn() || ticking || tickedLast) hudStore.bumpTick();
+      tickedLast = ticking;
     }, 1000);
   }
 
@@ -641,6 +645,9 @@ HUD.mount = function (names: string[] | null | undefined, opts?: { noTimers?: bo
         ws.onopen = () => {
           wsRetryMs = 1000;
           wsOpen = true;
+          // The server sends its radar frame with the first state frame (an empty one when it has none): the last
+          // connection's radar is not carried into this one's snapshots (review 2026-12-10).
+          lastLive = null;
           try {
             ws.send(JSON.stringify({ type: "hello", channel: "hud" }));
           } catch {

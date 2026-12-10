@@ -350,7 +350,8 @@ export function slimSnapshotForChannel(snap: AppSnapshot, channel: WsChannel): P
     // The HUD shows the newest few and a count; the whole unread list and the chime settings stay with the app.
     if (snap.notices) {
       const unread = snap.notices.items.filter((n) => !n.read);
-      out.notices = { items: unread.slice(0, 5), unread: unread.length } as unknown as AppSnapshot["notices"];
+      // recordMarks: the Notable section's record medals (review 2026-12-10: lost when the slice was cut).
+      out.notices = { items: unread.slice(0, 5), unread: unread.length, recordMarks: snap.notices.recordMarks } as unknown as AppSnapshot["notices"];
     }
     // What the jump section reads of the hold (injections, AFMU refills): not the Guardian sites, 24 of the frame's 40 kB.
     const jp = snap.jumponium;

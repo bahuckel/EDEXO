@@ -188,7 +188,7 @@ describe("socket channels: slim snapshots per client kind", () => {
     const s = snap() as unknown as Record<string, unknown>;
     s.statusDestination = { systemAddress: 1, bodyId: 3, name: "A 3" };
     s.jumponium = { known: true, loginAt: "x", stock: [{ key: "C" }], tiers: [{ tier: 1 }], afmTiers: [], afmu: null, guardian: { big: "x".repeat(1000) }, matsKnown: true };
-    s.notices = { items: [{ id: 1, read: false }, { id: 2, read: true }], unread: 1, chime: true, chimeVolume: 0.5 };
+    s.notices = { items: [{ id: 1, read: false }, { id: 2, read: true }], unread: 1, chime: true, chimeVolume: 0.5, recordMarks: [{ bodyId: 3 }] };
     s.exoMinimap = { marks: [] };
     s.exoOrganicOverlay = { visible: false };
     const out = slimSnapshotForChannel(s as unknown as AppSnapshot, "hud") as unknown as Record<string, unknown>;
@@ -196,7 +196,8 @@ describe("socket channels: slim snapshots per client kind", () => {
     expect(bodies.map((b) => b.state.key).sort()).toEqual(["1:2", "1:3"]);
     for (const k of Object.keys(bodies[0]!.state)) expect(["key", "bodyName", "biologicalSignals", "dssComplete", "organicGenusLocks"]).toContain(k);
     expect(out.jumponium).toEqual({ known: true, tiers: [{ tier: 1 }], afmu: null, afmTiers: [] });
-    expect(out.notices).toEqual({ items: [{ id: 1, read: false }], unread: 1 });
+    // The record medals stay: the Notable section draws them (review 2026-12-10).
+    expect(out.notices).toEqual({ items: [{ id: 1, read: false }], unread: 1, recordMarks: [{ bodyId: 3 }] });
     // The radar has its own frame (statusTick.ts); the HUD's poll gets it from /api/state (stateRoutes.ts).
     expect(out.exoMinimap).toBeUndefined();
     expect(out.exoOrganicOverlay).toBeUndefined();

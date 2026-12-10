@@ -31,6 +31,11 @@ export interface HudSection {
    * object). Without it, every snapshot draws it. tests/hudSectionKeys.test.tsx fails on a read it does not list.
    */
   keys?: readonly (keyof HudSnapshot)[];
+  /**
+   * A key compared by the part this section reads, not by the whole object (review 2026-12-10): Candidates reads four
+   * fields of the radar's overlay (its sample count), not the metres that change with every radar frame.
+   */
+  same?: { [K in keyof HudSnapshot]?: (v: HudSnapshot[K]) => unknown };
 }
 
 export function Head({ title, status }: { title: string; status: ReactNode }) {

@@ -45,6 +45,32 @@ export function createStatusTick(d: StatusTickDeps): () => void {
     lastTrackKey = key;
     return key !== null;
   };
+  /*
+    The HUD's jump view (StartJump → FSDJump) ends without an event when the charge is cancelled (mass lock, a turn
+    away, an interdiction) or the game stops mid-jump (review 2026-12-10). Status.json says it: neither FsdCharging
+    (bit 17) nor FsdJump (bit 30) for a few seconds after StartJump = no jump under way. Past 3 minutes it is stale
+    whatever the file says (a crashed game leaves the last flags behind).
+  */
+  let jumpIdleSince: number | null = null;
+  const JUMP_IDLE_MS = 3_000;
+  const JUMP_STALE_MS = 3 * 60_000;
+  const jumpEndedNow = (flags: number | null, nowMs: number): boolean => {
+    const j = store.hyperspaceJump;
+    if (!j) {
+      jumpIdleSince = null;
+      return false;
+    }
+    const at = Date.parse(j.at);
+    const stale = Number.isFinite(at) && nowMs - at > JUMP_STALE_MS;
+    const busy = flags != null && (flags & ((1 << 17) | (1 << 30))) !== 0;
+    if (flags == null || busy) jumpIdleSince = null;
+    else jumpIdleSince ??= nowMs;
+    const idle = jumpIdleSince != null && nowMs - jumpIdleSince >= JUMP_IDLE_MS && (!Number.isFinite(at) || nowMs - at >= JUMP_IDLE_MS);
+    if (!stale && !idle) return false;
+    store.hyperspaceJump = null;
+    jumpIdleSince = null;
+    return true;
+  };
   const jumpChangedNow = (): boolean => {
     const jt = store.nextJumpTarget();
     const key = jt ? `${jt.source}|${jt.systemAddress}|${jt.starSystem}|${jt.arrived ? 1 : 0}` : "";
@@ -68,6 +94,8 @@ export function createStatusTick(d: StatusTickDeps): () => void {
         blanked the radar and re-armed the sample cue.
       */
       if ((e as NodeJS.ErrnoException)?.code !== "ENOENT") return;
+      const jumpGone = store.hyperspaceJump != null;
+      store.hyperspaceJump = null;
       const hadFix = store.exoOrganicLastFix != null;
       store.exoOrganicLastFix = null;
       const hadDest = store.statusDestination != null;
@@ -76,7 +104,7 @@ export function createStatusTick(d: StatusTickDeps): () => void {
       const footHudEmpty = store.footTravelOdometerEnabled && store.footTravelOdometerTracking;
       // The file gone (the game closed): the radar loses its fix once, which is news; every tick after it is not.
       if (hadFix) d.broadcastExoLive(d.buildExoLive());
-      if ((hadFix && (footHudEmpty || store.exoOrganicTracker)) || fuelGone || navChanged || hadDest || jumpChanged) push();
+      if ((hadFix && (footHudEmpty || store.exoOrganicTracker)) || fuelGone || navChanged || hadDest || jumpChanged || jumpGone) push();
       return;
     }
     /*
@@ -91,6 +119,8 @@ export function createStatusTick(d: StatusTickDeps): () => void {
     */
     const status = parseStatusJson(raw);
     if (!status) return;
+    const flagsRaw = (status as Record<string, unknown>).Flags;
+    const jumpEnded = jumpEndedNow(typeof flagsRaw === "number" && Number.isFinite(flagsRaw) ? flagsRaw : null, Date.now());
     const read = statusFootFix(status);
     const fix = read.kind === "fix" ? read.fix : null;
     // The odometer's sample, the nose's pitch from the flight path, and the radar's fix (null: off the surface).
@@ -122,6 +152,6 @@ export function createStatusTick(d: StatusTickDeps): () => void {
 
     const footHud = store.footTravelOdometerEnabled && store.footTravelOdometerTracking;
     const trackChanged = trackChangedNow(live, footHud);
-    if (trackChanged || fuelChanged || navChanged || destChanged || jumpChanged) push();
+    if (trackChanged || fuelChanged || navChanged || destChanged || jumpChanged || jumpEnded) push();
   };
 }

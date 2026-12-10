@@ -335,6 +335,8 @@ function Candidates({ d }: { d: HudSnapshot }) {
 export const candidates: HudSection = {
   // What it reads of the snapshot: drawn again only when one of these changed (Panel.tsx; tests/hudSectionKeys.test.tsx).
   keys: ["bodies", "exoOrganicOverlay", "exoOverlayFocusBody", "exoOverlayFocusBodyKey", "journalBoot", "shipRegion", "statusDestination"],
+  // Only what speciesProgress reads: a radar frame moving the metres does not redraw the list, a new sample does.
+  same: { exoOrganicOverlay: (eo) => (eo ? [eo.visible, eo.trackingBodyKey, eo.speciesDisplay, eo.sampleCount] : null) },
   initial: () => <Shell d={{}} status="Waiting for journal" facts={NONE} />,
   /* "Only when relevant": a body with biological signals is in focus. */
   relevant: (d) => {

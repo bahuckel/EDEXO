@@ -1,6 +1,6 @@
 /*
   What the HUD's React tree reads: the last snapshot, and three counters that say "draw again" without a new one —
-  a radar frame (merged into the snapshot in place, read only by the tracker), the one-second tick (clocks, the
+  a radar frame (merged into a new snapshot object: mergeLive), the one-second tick (clocks, the
   "only when relevant" hold, notices leaving) and a settings change. Each part subscribes to what it needs, so a
   radar frame ten times a second re-renders the tracker and nothing else (exoLiveRadarFrame.test.ts).
 */
@@ -56,6 +56,26 @@ export const hudStore = {
   bumpLive(): void {
     liveRev++;
     emit();
+  },
+  /**
+   * A radar frame's fields into a NEW snapshot object (review 2026-12-10): changed fields are new objects, so the
+   * sections that read them (Candidates' sample count, the tracker) draw again; written in place, the next state frame
+   * carried the same object and Candidates stayed at "1/3". Returns the new snapshot (main.tsx keeps it).
+   */
+  mergeLive(fields: Partial<HudSnapshot>): HudSnapshot | null {
+    if (!snapshot || typeof snapshot !== "object") return snapshot;
+    const next = { ...snapshot, ...fields } as HudSnapshot;
+    const n = next as Record<string, unknown>;
+    const p = snapshot as Record<string, unknown>;
+    for (const k of Object.keys(fields)) {
+      const j = JSON.stringify(n[k]) ?? "undefined";
+      if (fieldJson.get(k) === j) n[k] = p[k];
+      else fieldJson.set(k, j);
+    }
+    snapshot = next;
+    liveRev++;
+    emit();
+    return next;
   },
   bumpTick(): void {
     tickRev++;

@@ -147,6 +147,32 @@ describe("the radar's own frame", () => {
     expect(calls, "a radar frame re-rendered the candidate list").toBe(0);
   });
 
+  it("a new sample in a radar frame redraws the candidate list, and the next state frame keeps it (review 2026-12-10)", async () => {
+    /*
+      The frame used to be written into the snapshot in place: the next state frame then carried the same overlay
+      object, Candidates compared it as unchanged and its row stayed at "1/3" until the analysis.
+    */
+    const HUD = await loadHud();
+    const root = HUD.mount(["candidates", "distance"], { noTimers: true });
+    const focus = {
+      state: { key: "b1", bodyName: "A 1 a", biologicalSignals: 3, dssComplete: true, organicGenusLocks: [] },
+      tabLabel: "A 1 a",
+      genusLikelihoods: [{ genus: "Stratum" }],
+      matches: [{ entry: { genus: "Stratum", displayName: "Stratum tectonicas" }, priceCredits: 19_010_800 }],
+    };
+    const live = (n: number, m: number) => ({ ...overlay(m), trackingBodyKey: "b1", sampleCount: n });
+    const state = () => ({ port: 7111, exoOverlayFocusBodyKey: "b1", exoOverlayFocusBody: focus });
+    HUD.render({ ...state(), exoOrganicOverlay: live(1, 120), exoMinimap: minimap(120) });
+    expect(root.textContent).toContain("1/3");
+    HUD.renderExoLive({ exoOrganicOverlay: live(2, 0), exoMinimap: minimap(0) });
+    expect(root.textContent).toContain("2/3");
+    // The next state frame (no radar in it: the page carries the last frame over).
+    HUD.render(state());
+    expect(root.textContent).toContain("2/3");
+    HUD.renderExoLive({ exoOrganicOverlay: live(3, 0), exoMinimap: minimap(0) });
+    expect(root.textContent).toContain("3/3");
+  });
+
   it("does nothing before the first snapshot, rather than rendering half a HUD", async () => {
     /*
       A socket can deliver one of these before the first state frame — the poll that produces them

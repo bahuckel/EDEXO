@@ -64,9 +64,15 @@ export function sectionHostSame(
   if (a.name !== b.name || a.sections !== b.sections || a.idle !== b.idle || a.single !== b.single || a.rev !== b.rev) return false;
   if (a.d === b.d) return true;
   if (!a.d || !b.d) return false;
-  const keys = b.sections[b.name]?.keys;
+  const sec = b.sections[b.name];
+  const keys = sec?.keys;
   if (!keys) return false;
-  for (const k of keys) if (!Object.is(a.d[k], b.d[k])) return false;
+  for (const k of keys) {
+    if (Object.is(a.d[k], b.d[k])) continue;
+    const part = sec.same?.[k] as ((v: unknown) => unknown) | undefined;
+    if (part && JSON.stringify(part(a.d[k])) === JSON.stringify(part(b.d[k]))) continue;
+    return false;
+  }
   return true;
 }
 

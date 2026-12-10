@@ -113,3 +113,15 @@ describe("the Discovery scan section during a jump", () => {
     expect(host.textContent).toContain("1 / 3");
   });
 });
+
+describe("an FSD injection (review 2026-12-10)", () => {
+  it("boosts the next jump like a jet cone: its fuel is for length / boost, cleared by FSDJump", () => {
+    const s = arrivedAtA();
+    s.apply(j({ timestamp: "2026-12-10T09:59:30Z", event: "Synthesis", Name: "FSD Premium", Materials: [] }));
+    expect(s.jetConeBoost).toBe(2);
+    s.apply(j({ timestamp: "2026-12-10T10:00:20Z", event: "FSDJump", StarSystem: "Beta AB-C d1-2", SystemAddress: 222, StarPos: [30, 40, 0], JumpDist: 50, FuelUsed: 2.1 }));
+    expect(s.jetConeBoost).toBeNull();
+    s.apply(j({ timestamp: "2026-12-10T10:01:00Z", event: "Synthesis", Name: "Life Support Basic", Materials: [] }));
+    expect(s.jetConeBoost).toBeNull();
+  });
+});
