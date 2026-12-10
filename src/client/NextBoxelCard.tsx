@@ -35,7 +35,7 @@ export function NextBoxelCard({ systemAddress }: { systemAddress: number | null 
   const name = b.name ?? `${b.code} boxel`;
   return (
     <Tooltip
-      text={`The boxel within ${NEXT_BOXEL_RADIUS_LY} ly likely to pay most in first footfalls per jump: ${crShort(b.ev)} CR expected over about ${b.systems} systems, ${b.jumps} jumps to fly it. Click to see it on the galaxy map.`}
+      text={`${name}, ${fmtLy(b.distanceLy)} away, ${crShort(b.evPerJump)} CR a jump. The boxel within ${NEXT_BOXEL_RADIUS_LY} ly likely to pay most in first footfalls per jump: ${crShort(b.ev)} CR expected over about ${b.systems} systems, ${b.jumps} jumps to fly it. Click to see it on the galaxy map.`}
     >
       <button
         type="button"
@@ -48,7 +48,8 @@ export function NextBoxelCard({ systemAddress }: { systemAddress: number | null 
       >
         <span className="tray-tile__label">Next boxel</span>
         <span className="tray-tile__value">
-          {name}
+          {/* Its own span: a narrow window shortens the name, never the distance (header.css / tray-tiles.css). */}
+          <span className="tray-tile__name">{name}</span>
           <span className="tray-tile__meta">
             {fmtLy(b.distanceLy)} · {crShort(b.evPerJump)}/jump
           </span>

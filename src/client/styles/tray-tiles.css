@@ -91,13 +91,36 @@
   height: 3px;
 }
 
-/* Next boxel may shrink in a narrow window: its value line is cut with an ellipsis (the tooltip has it all). */
+/*
+  Next boxel gives way in a narrow window, the name first: "Dryoea Flyao FW…  78.0 ly · 27.4 M/jump" (the tooltip
+  has the name and the distance). Its tooltip wrapper and the cluster may shrink too: neither could, and at 700-990 px
+  the cluster ran up to 243 px past the window and the page scrolled sideways (2026-12-10). Same tiles, same places.
+*/
+.top > .header-tray .header-dscan-cluster {
+  max-width: 100%;
+}
+.top > .header-tray .header-dscan-cluster > .tip-anchor:has(> .header-next-boxel) {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.top > .header-tray .tray-tile.header-next-boxel {
+  min-width: 0;
+  overflow: hidden;
+}
 .top > .header-tray .tray-tile.header-next-boxel .tray-tile__value {
-  display: block;
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  max-width: 100%;
+}
+.top > .header-tray .tray-tile.header-next-boxel .tray-tile__name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .top > .header-tray .tray-tile.header-next-boxel .tray-tile__meta {
+  flex: 0 0 auto;
   margin-left: 0.45em;
 }
 
