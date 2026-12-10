@@ -93,9 +93,10 @@ export function MetalFileOffer() {
 
 /** The boxel's metallicity for `name` (`address` when the snapshot holds it exactly); null before the answer. */
 export function useSystemMetal(name: string | null, address: number | null, refresh: string): SystemMetalAnswer | null {
-  const [got, setGot] = useState<{ key: string; answer: SystemMetalAnswer | null } | null>(null);
+  const [got, setGot] = useState<Kept<SystemMetalAnswer> | null>(null);
   const fileVersion = useSyncExternalStore(subscribeMetalFile, () => metalFileVersion);
-  const key = `${name ?? ""}|${address ?? ""}|${refresh}|${fileVersion}`;
+  const sys = `${name ?? ""}|${address ?? ""}`;
+  const key = `${sys}|${refresh}|${fileVersion}`;
   useEffect(() => {
     if (!name) return;
     let live = true;
@@ -104,16 +105,28 @@ export function useSystemMetal(name: string | null, address: number | null, refr
     void fetch(`/api/boxel/metal?${q}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((j: SystemMetalAnswer | null) => {
-        if (live) setGot({ key, answer: j?.ok ? j : null });
+        if (live) setGot((g) => keepIfSame(g, sys, j?.ok ? j : null));
       })
       .catch(() => {
-        if (live) setGot({ key, answer: null });
+        // A failed ask keeps what the card shows for this system; another system's is not shown.
+        if (live) setGot((g) => (g?.sys === sys ? g : { sys, value: null, json: "null" }));
       });
     return () => {
       live = false;
     };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return got?.key === key ? got.answer : null;
+  return got?.sys === sys ? got.value : null;
+}
+
+/**
+ * The last answer for a system, kept while a newer ask runs (owner 2026-12-10: the System card "gets refreshed on every
+ * body scan ... only change it if values change"): the asks still follow the scans, but the chips stay as they are
+ * and change only when an answer differs.
+ */
+export type Kept<T> = { sys: string; value: T | null; json: string };
+export function keepIfSame<T>(g: Kept<T> | null, sys: string, value: T | null): Kept<T> {
+  const json = JSON.stringify(value);
+  return g && g.sys === sys && g.json === json ? g : { sys, value, json };
 }
 
 /** A boxel nothing has read yet: "No data", and a click says what to scan there (owner 2026-12-05). */

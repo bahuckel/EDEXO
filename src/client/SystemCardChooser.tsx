@@ -23,14 +23,16 @@ import {
 import type { NextJumpDiceCell, NextJumpDiceDTO } from "@shared/nextJumpDice";
 import { Popover } from "./ui/Popover";
 import { postSetting } from "./options/postSetting";
+import { keepIfSame, type Kept } from "./SystemMetalChip";
 
 /**
  * The system's age, bodies and birth mass, asked only while one of those chips is on; again when `refresh` changes
  * (a star scanned, the FSS finding more bodies).
  */
 export function useSystemFacts(name: string | null, address: number | null, on: boolean, refresh: string): NextJumpDiceDTO | null {
-  const key = `${name ?? ""}|${address ?? ""}|${refresh}`;
-  const [got, setGot] = useState<{ key: string; facts: NextJumpDiceDTO | null } | null>(null);
+  const sys = `${name ?? ""}|${address ?? ""}`;
+  const key = `${sys}|${refresh}`;
+  const [got, setGot] = useState<Kept<NextJumpDiceDTO> | null>(null);
   useEffect(() => {
     if (!on || !name) return;
     let live = true;
@@ -39,16 +41,17 @@ export function useSystemFacts(name: string | null, address: number | null, on: 
     void fetch(`/api/hud/next-dice?${q}`)
       .then((r) => (r.ok ? (r.json() as Promise<NextJumpDiceDTO>) : null))
       .then((j) => {
-        if (live) setGot({ key, facts: j && typeof j === "object" ? j : null });
+        // Kept while a newer ask runs; changed only when the answer differs (keepIfSame, owner 2026-12-10).
+        if (live) setGot((g) => keepIfSame(g, sys, j && typeof j === "object" ? j : null));
       })
       .catch(() => {
-        if (live) setGot({ key, facts: null });
+        if (live) setGot((g) => (g?.sys === sys ? g : { sys, value: null, json: "null" }));
       });
     return () => {
       live = false;
     };
   }, [key, on]); // eslint-disable-line react-hooks/exhaustive-deps
-  return on && got?.key === key ? got.facts : null;
+  return on && got?.sys === sys ? got.value : null;
 }
 
 /** One of the three: its label and value; the dice's own values dimmer, the hover says where it came from. */
