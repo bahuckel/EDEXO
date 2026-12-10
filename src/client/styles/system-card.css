@@ -240,6 +240,27 @@
   font-style: italic;
   opacity: 0.72;
 }
+/*
+  Age and birth mass by where they sit in the galaxy (owner 2026-12-11; shared/galacticRanks.ts), in the metallicity
+  chip's colours: the bottom 30 % grey-blue, the middle 40 % as they are, the top 30 % bright, the top tenth gold.
+*/
+.sys-chip--band-lowest,
+.sys-chip--band-low {
+  border-color: rgba(143, 163, 184, 0.35);
+}
+.sys-chip--band-lowest b,
+.sys-chip--band-low b {
+  color: #8fa3b8;
+}
+.sys-chip--band-high b {
+  color: var(--accent-bright);
+}
+.sys-chip--band-highest {
+  border-color: rgba(255, 210, 63, 0.45);
+}
+.sys-chip--band-highest b {
+  color: var(--warn);
+}
 /* The boxel's metallicity (SystemMetalChip.tsx): a button, its colour by level. */
 .sys-chip--btn {
   background: none;

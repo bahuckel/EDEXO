@@ -26,8 +26,11 @@ describe("the next jump's dice on the server", () => {
     const d = nextJumpDice(new GameStateStore(), ROOT, NAME, ADDR, null);
     expect(d.dice).toBe(true);
     expect(d.age).toMatchObject({ text: "young", from: "dice" });
+    // A dice age path has no number: no band (owner 2026-12-11: coloured by where it sits in the galaxy).
+    expect(d.age?.band).toBeUndefined();
     expect(d.bodies).toMatchObject({ text: "≈ 11", from: "dice" });
-    expect(d.birthMass).toMatchObject({ text: "1.21 M☉", from: "dice" });
+    expect(d.birthMass).toMatchObject({ text: "1.21 M☉", from: "dice", band: "high" });
+    expect(d.birthMass?.title).toMatch(/Heavier at birth than 8\d % of arrival stars/);
     expect(d.metal?.from).toBe("boxel");
   });
 
@@ -56,7 +59,7 @@ describe("the next jump's dice on the server", () => {
       }),
     );
     const d = nextJumpDice(s, ROOT, NAME, ADDR, null);
-    expect(d.age).toMatchObject({ text: "4,210 My", from: "scan" });
+    expect(d.age).toMatchObject({ text: "4,210 My", from: "scan", band: "mid" });
     expect(d.bodies).toMatchObject({ text: "14", from: "honk" });
     // Birth mass stays the dice's: a scan gives the star's mass now, not at its birth.
     expect(d.birthMass?.from).toBe("dice");

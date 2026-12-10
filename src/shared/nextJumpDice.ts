@@ -9,6 +9,8 @@
  * Where a cell's value comes from: his own journals, other commanders' data (Spansh's copy of a system he looked up;
  * EDEXO-API's once it is online, plan-1.4.6 §90/§91), the boxel's read metallicity, or the system's dice.
  */
+import type { RankBand } from "./galacticRanks.js";
+
 export type NextJumpDiceSource = "scan" | "honk" | "others" | "boxel" | "dice";
 
 export interface NextJumpDiceCell {
@@ -17,6 +19,11 @@ export interface NextJumpDiceCell {
   /** The hover text: what the value is and where it comes from. */
   title: string;
   from: NextJumpDiceSource;
+  /**
+   * Where the value sits in the galaxy's spread (shared/galacticRanks.ts): age and birth mass with a number. A dice
+   * age path (window / young / old) has no number: none.
+   */
+  band?: RankBand;
 }
 
 /** What `/api/hud/next-dice` answers for one system. Null cells: nothing known and no dice to fall back on. */

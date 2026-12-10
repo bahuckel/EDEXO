@@ -22,6 +22,7 @@ import { systemMetalAnswer } from "./systemMetal.js";
 import { arrivalStarScan, systemBodyTally } from "./snapshotSystemInfo.js";
 import { explorationRecordIsStellar } from "./explorationStellar.js";
 import type { NextJumpDiceCell, NextJumpDiceDTO } from "../shared/nextJumpDice.js";
+import { AGE_PERCENTILES_MY, BIRTH_MASS_PERCENTILES_MSUN, percentileOf, rankBand } from "../shared/galacticRanks.js";
 import type { EdexoApiSystemFacts } from "./edexoApiReads.js";
 
 /** The system's exact address from its procedural name and its boxel's frame (as the Boxels table builds it). */
@@ -35,6 +36,24 @@ function diceAddress(name: string, address: number): { code: string; address: bi
 }
 
 const fmtMass = (m: number) => (m >= 10 ? m.toFixed(1) : m.toFixed(2));
+
+/**
+ * Where an age / a birth mass sits in the galaxy (owner 2026-12-11: coloured "based on how low and high they are in the
+ * galactic range"): its band for the chip's colour, and a line for its hover text.
+ */
+function ageRank(my: number): { band: ReturnType<typeof rankBand>; title: string } {
+  const p = percentileOf(my, AGE_PERCENTILES_MY);
+  return { band: rankBand(p), title: `
+${rankWords(p, "older", "younger")} than ${rankShare(p)} of arrival stars in the galaxy` };
+}
+function massRank(m: number): { band: ReturnType<typeof rankBand>; title: string } {
+  const p = percentileOf(m, BIRTH_MASS_PERCENTILES_MSUN);
+  return { band: rankBand(p), title: `
+${rankWords(p, "heavier", "lighter")} at birth than ${rankShare(p)} of arrival stars in the galaxy` };
+}
+/** The larger side: "older than 82 %" rather than "younger than 18 %". */
+const rankWords = (p: number, up: string, down: string) => (p >= 50 ? up.charAt(0).toUpperCase() + up.slice(1) : down.charAt(0).toUpperCase() + down.slice(1));
+const rankShare = (p: number) => `${Math.round(p >= 50 ? p : 100 - p)} %`;
 
 /**
  * What other commanders' scans say of a system: the arrival star's age and the honk's body count. EDEXO-API's answer
@@ -86,9 +105,9 @@ export function nextJumpDice(
   const scan = store && addr != null ? arrivalStarScan(store, addr) : null;
   const others = othersFacts(store, addr, edexoApi);
   if (scan?.age != null && scan.age >= 0) {
-    age = { text: `${Math.round(scan.age).toLocaleString("en-US")} My`, title: "The system's age, from your scan of its arrival star", from: "scan" };
+    age = { text: `${Math.round(scan.age).toLocaleString("en-US")} My`, title: `The system's age, from your scan of its arrival star${ageRank(scan.age).title}`, from: "scan", band: ageRank(scan.age).band };
   } else if (others?.age != null) {
-    age = { text: `${Math.round(others.age).toLocaleString("en-US")} My`, title: `The arrival star's age, from ${others.where}`, from: "others" };
+    age = { text: `${Math.round(others.age).toLocaleString("en-US")} My`, title: `The arrival star's age, from ${others.where}${ageRank(others.age).title}`, from: "others", band: ageRank(others.age).band };
   } else if (dice) {
     const t = AGE_PATH_TEXT[dice.path];
     age = { text: t.short, title: `${t.title} (the system's dice; no scan of it yet)`, from: "dice" };
@@ -128,7 +147,12 @@ export function nextJumpDice(
   }
 
   const birthMass: NextJumpDiceCell | null = dice
-    ? { text: `${fmtMass(dice.birthMass)} M☉`, title: "The arrival star's birth mass, from the system's dice (solar masses)", from: "dice" }
+    ? {
+        text: `${fmtMass(dice.birthMass)} M☉`,
+        title: `The arrival star's birth mass, from the system's dice (solar masses)${massRank(dice.birthMass).title}`,
+        from: "dice",
+        band: massRank(dice.birthMass).band,
+      }
     : null;
 
   return { system: name, dice: !!at, age, bodies, metal, birthMass };

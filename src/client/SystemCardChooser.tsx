@@ -59,7 +59,9 @@ export function SystemFactChip({ label, cell }: { label: string; cell: NextJumpD
   if (!cell) return null;
   return (
     <span
-      className={`sys-chip sys-chip--fact${cell.from === "dice" ? " sys-chip--dice" : cell.from === "others" ? " sys-chip--others" : ""}`}
+      className={`sys-chip sys-chip--fact${cell.from === "dice" ? " sys-chip--dice" : cell.from === "others" ? " sys-chip--others" : ""}${
+        cell.band ? ` sys-chip--band-${cell.band}` : ""
+      }`}
       title={cell.title}
       data-from={cell.from}
     >
