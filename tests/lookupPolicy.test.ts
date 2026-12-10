@@ -15,6 +15,8 @@ import { fetchRemoteSystem, remoteBioFromDump, remoteBodyStates } from "../src/s
 import { spanshDumpToExplorationRecords } from "../src/server/spanshSystemHydration.js";
 import { FirstFootfallLookup } from "../src/server/firstFootfallLookup.js";
 import { checkNavRouteSystemsOnEdsm, navRouteLog, recordNavRoute, resetNavRouteLogForTests } from "../src/server/navRouteLog.js";
+import { edexoApiKnownNames } from "../src/server/edexoApiReads.js";
+import type { EdexoApiClient } from "../src/server/edexoApiClient.js";
 import type { NavRouteWaypointDTO } from "../src/server/navRouteFuel.js";
 
 const online = () => vi.stubEnv("EDEXO_API_URL", "http://127.0.0.1:9");
@@ -213,5 +215,33 @@ describe("the route ahead and the planned route (owner 2026-12-10: EDEXO-API ins
       expect(edsm).not.toHaveBeenCalled();
       expect(navRouteLog().checking).toBeNull();
     });
+  });
+});
+
+describe("would I be first: known means somebody has been there (2026-12-10)", () => {
+  it("a system EDEXO-API has only from a plotted route (no bodies, no FSS count) is not known", async () => {
+    const postJson = vi.fn(async (p: string) =>
+      p === "/v1/names"
+        ? { ids: { "Plotted Only": "11", Scanned: "12", Honked: "13", Nowhere: null } }
+        : {
+            systems: {
+              "11": { name: "Plotted Only", bodies: 0, fssBodies: null },
+              "12": { name: "Scanned", bodies: 26, fssBodies: 42 },
+              "13": { name: "Honked", bodies: 0, fssBodies: 5 },
+            },
+          },
+    );
+    const api = { usable: true, postJson } as unknown as EdexoApiClient;
+    const known = await edexoApiKnownNames(["Plotted Only", "Scanned", "Honked", "Nowhere"], api);
+    expect(Object.fromEntries(known!)).toEqual({ "Plotted Only": false, Scanned: true, Honked: true, Nowhere: false });
+    expect(postJson.mock.calls.map((c) => c[0])).toEqual(["/v1/names", "/v1/systems"]);
+  });
+
+  it("can't say when the second ask fails", async () => {
+    const api = {
+      usable: true,
+      postJson: async (p: string) => (p === "/v1/names" ? { ids: { A: "11" } } : undefined),
+    } as unknown as EdexoApiClient;
+    expect(await edexoApiKnownNames(["A"], api)).toBeUndefined();
   });
 });

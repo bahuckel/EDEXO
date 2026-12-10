@@ -2,7 +2,7 @@
  * The NavRoute star finder's log (owner, 2026-10-04): every plotted route kept with its star classes,
  * one list of systems, and EDSM asked politely about the ones the commander chooses.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -151,5 +151,26 @@ describe("the plotted list's revision (review 2026-11-10 F3)", () => {
     } finally {
       await new Promise((r) => server.close(() => r(null)));
     }
+  });
+});
+
+describe("EDEXO-API answers saved before the visited rule (2026-12-10: 'Discovered' for a system he reached first)", () => {
+  it("a version 1 file's EDEXO-API answers are asked again; EDSM's stay", () => {
+    const sys = (address: number, extra: Record<string, unknown>) => ({
+      address, name: `S${address}`, starClass: "M", pos: [0, 0, 0], firstSeen: "2026-12-10T00:00:00Z",
+      lastSeen: "2026-12-10T00:00:00Z", routes: 1, ...extra,
+    });
+    writeFileSync(
+      path.join(dir, "edexo-navroutes.json"),
+      JSON.stringify({
+        formatVersion: 1,
+        routes: [],
+        systems: [sys(1, { edsm: true, edsmAt: "2026-12-10T18:00:00Z", knownBy: "edexo-api" }), sys(2, { edsm: true, edsmAt: "2026-11-01T00:00:00Z" })],
+      }),
+    );
+    resetNavRouteLogForTests();
+    const known = new Map(plottedSystemsCompact().map((r) => [r[0], r[6]]));
+    expect(known.get(1)).toBe(0);
+    expect(known.get(2)).toBe(1);
   });
 });

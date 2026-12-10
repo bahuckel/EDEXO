@@ -46,7 +46,8 @@ export interface NavRouteRecord {
 }
 
 interface FileShape {
-  formatVersion: 1;
+  /** 2 (2026-12-10): EDEXO-API's answers count a system known only when somebody has been there (edexoApiReads.ts). */
+  formatVersion: 1 | 2;
   routes: NavRouteRecord[];
   systems: NavRouteSystem[];
 }
@@ -91,6 +92,16 @@ function ensureLoaded(): void {
     const j = JSON.parse(readFileSync(f, "utf8")) as FileShape;
     routes = Array.isArray(j.routes) ? j.routes : [];
     for (const s of j.systems ?? []) if (typeof s?.address === "number") systems.set(s.address, s);
+    // A version 1 file's EDEXO-API answers counted a system known from anybody's plotted route ("Discovered" for a
+    // system the owner reached first, 2026-12-10): asked again. EDSM's answers stay.
+    if (j.formatVersion !== 2) {
+      for (const s of systems.values()) {
+        if (s.knownBy !== "edexo-api") continue;
+        delete s.edsm;
+        delete s.edsmAt;
+        delete s.knownBy;
+      }
+    }
     lastKey = routes.length ? routes[routes.length - 1]!.systems.join(":") : "";
   } catch {
     /* unreadable: start a new list */
@@ -118,7 +129,7 @@ function saveNow(): void {
   revision++;
   try {
     const f = filePath();
-    const body: FileShape = { formatVersion: 1, routes, systems: [...systems.values()] };
+    const body: FileShape = { formatVersion: 2, routes, systems: [...systems.values()] };
     writeFileAtomic(f, JSON.stringify(body), "utf8");
   } catch {
     /* a later save tries again */

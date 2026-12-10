@@ -36,8 +36,19 @@ export async function edexoApiNameHits(q: string, max = 25, api: EdexoApiClient 
 }
 
 /**
- * Which of these system names EDEXO-API knows (POST /v1/names, 1,000 a request): name as asked -> known. A known name
- * is a system somebody has been to and reported (Spansh's dump, EDDN): the route ahead's "would I be first?" and the
+ * Somebody has been there: bodies scanned or an FSS count reported, both only possible in the system. A system
+ * EDEXO-API knows only from a plotted route is not (EDDN navroute/1 puts every system of anybody's route in, and
+ * Spansh's dump has those too): 2026-12-10 the HUD said "Discovered" for Dryoea Flyao EC-I c24-650 (0 bodies, there
+ * from the owner's own plotted route) and he arrived first.
+ */
+const visited = (s: unknown): boolean => {
+  const o = s && typeof s === "object" ? (s as Obj) : null;
+  return !!o && ((Number(o.bodies) || 0) > 0 || (o.fssBodies != null && Number.isFinite(Number(o.fssBodies))));
+};
+
+/**
+ * Which of these system names somebody has been to, by EDEXO-API (POST /v1/names, then POST /v1/systems for the ones
+ * it knows; 1,000 a request): name as asked -> visited (see `visited`). The route ahead's "would I be first?" and the
  * planned route's check (owner 2026-12-10: EDEXO-API instead of EDSM). `undefined` when it can't be asked.
  */
 export async function edexoApiKnownNames(names: string[], api: EdexoApiClient = sharedEdexoApi()): Promise<Map<string, boolean> | undefined> {
@@ -48,7 +59,16 @@ export async function edexoApiKnownNames(names: string[], api: EdexoApiClient = 
     const chunk = want.slice(i, i + 1000);
     const r = await api.postJson<{ ids?: Record<string, string | null> }>("/v1/names", { names: chunk });
     if (!r || !r.ids || typeof r.ids !== "object") return undefined;
-    for (const n of chunk) out.set(n, typeof r.ids[n] === "string");
+    const idOf = new Map<string, string>();
+    for (const n of chunk) {
+      const id = r.ids[n];
+      if (typeof id === "string") idOf.set(n, id);
+      else out.set(n, false);
+    }
+    if (!idOf.size) continue;
+    const sys = await api.postJson<{ systems?: Record<string, unknown> }>("/v1/systems", { ids: [...new Set(idOf.values())] });
+    if (!sys || !sys.systems || typeof sys.systems !== "object") return undefined;
+    for (const [n, id] of idOf) out.set(n, visited(sys.systems[id]));
   }
   return out;
 }
