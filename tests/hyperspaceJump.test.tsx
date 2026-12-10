@@ -62,6 +62,19 @@ describe("the jump under way", () => {
     expect(v).toMatchObject({ starSystem: "Beta AB-C d1-2", starClass: "M", distanceLy: 50 });
   });
 
+  it("keeps its length when a one-jump route is cleared mid-jump (owner 2026-12-11: dashes after 2-3 s)", () => {
+    const s = arrivedAtA();
+    s.apply(startJump());
+    const before = hyperspaceJumpView(s, AT + 1000);
+    expect(before?.distanceLy).toBe(50);
+    // NavRouteClear ~6 s in: NavRoute.json is empty.
+    s.liveNavRoute = [];
+    const after = hyperspaceJumpView(s, AT + 7000);
+    expect(after?.distanceLy).toBe(50);
+    // The fuel follows the length (it was null with it).
+    expect(after?.fuelT).toBe(before?.fuelT);
+  });
+
   it("a target off the route has no known length; a jump that never arrived is dropped after three minutes", () => {
     const s = arrivedAtA();
     s.apply(startJump({ StarSystem: "Elsewhere", SystemAddress: 999 }));

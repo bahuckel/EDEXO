@@ -4,7 +4,9 @@
  * the right"): the jump under way (GameStateStore.hyperspaceJump, StartJump → FSDJump), its length and its fuel.
  *
  * The length: from where the ship left (its position is still the old system's until FSDJump) to the target's position
- * in NavRoute.json; a target off the plotted route has no known position, so no length. The fuel: the drive's law at
+ * in NavRoute.json, kept from the jump's start (owner 2026-12-11: the numbers turned to dashes 2-3 s into the jump: on a
+ * one-jump route the game writes NavRouteClear and empties the file ~6 s after StartJump); a target off the plotted
+ * route has no known position, so no length. The fuel: the drive's law at
  * the ship's mass now (shared/fsdFuel.ts fuelForJump), an estimate; FSDJump's own FuelUsed ends the view. Checked on
  * his 7,319 journal jumps: |error| median 0.0 %, 99 % within 0.3 % (the one miss a taxi, whose fuel is not his).
  */
@@ -23,7 +25,10 @@ export function hyperspaceJumpView(store: GameStateStore, nowMs = Date.now()): N
   if (Number.isFinite(at) && nowMs - at > STALE_MS) return null;
   const from = store.commanderPos;
   const hop = (store.liveNavRoute ?? []).find((w) => (j.systemAddress ? w.systemAddress === j.systemAddress : w.starSystem === j.starSystem));
-  const ly = from && hop ? distanceLy3d([from.x, from.y, from.z], hop.starPos) : null;
+  // The route read after StartJump (a journal replayed before the file) also fills the kept place.
+  if (hop && !j.targetPos) j.targetPos = [hop.starPos[0], hop.starPos[1], hop.starPos[2]];
+  const target = hop?.starPos ?? j.targetPos ?? null;
+  const ly = from && target ? distanceLy3d([from.x, from.y, from.z], target) : null;
   const model = fsdFuelModel(store.fsdFuel);
   // A supercharged jump (neutron ×4, white dwarf ×1.5) burns fuel for its length over the boost: without this 190 of
   // his 7,319 jumps were off by up to ~90× (docs/perf/1.4.6/jump_fuel_check.ts). The boost is cleared by FSDJump.

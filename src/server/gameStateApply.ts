@@ -66,7 +66,16 @@ export function apply(s: GameStateStore, line: JournalLine): void {
         const starClass = typeof line.StarClass === "string" ? line.StarClass : "";
         if (starSystem) {
           s.lastJumpTarget = { starSystem, systemAddress, starClass, at: ts, arrived: false };
-          s.hyperspaceJump = { starSystem, systemAddress, starClass, at: ts, ...(line.Taxi === true ? { taxi: true } : {}) };
+          // The target's place now: a one-jump route's NavRoute.json is emptied ~6 s into the jump (NavRouteClear).
+          const hop = (s.liveNavRoute ?? []).find((w) => (systemAddress ? w.systemAddress === systemAddress : w.starSystem === starSystem));
+          s.hyperspaceJump = {
+            starSystem,
+            systemAddress,
+            starClass,
+            at: ts,
+            ...(line.Taxi === true ? { taxi: true } : {}),
+            ...(hop ? { targetPos: [hop.starPos[0], hop.starPos[1], hop.starPos[2]] as [number, number, number] } : {}),
+          };
         }
       }
     }
