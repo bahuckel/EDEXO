@@ -640,6 +640,72 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
 .fss-line .honk--no {
   color: var(--warn, #ffd23f);
 }
+/* The jump view (owner 2026-12-10): StartJump to FSDJump; the triangles take turns, then it is gone. */
+.fss-jump {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.fss-jump__hex {
+  flex: 0 0 auto;
+  width: 2.6rem;
+  height: 2.6rem;
+  overflow: visible;
+}
+.fss-jump__rim {
+  fill: none;
+  stroke: var(--hud);
+  stroke-width: 3;
+  opacity: 0.8;
+}
+.fss-jump__tri {
+  fill: var(--hud-hi);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fss-jump-dance 1.08s ease-in-out infinite;
+}
+@keyframes fss-jump-dance {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scale(0.7);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fss-jump__tri {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+.fss-jump__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--hud-text);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.fss-jump__nums {
+  flex: 0 0 auto;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 0.85rem;
+  line-height: 1.25;
+  color: var(--hud-hi);
+  text-shadow: var(--hud-glow), var(--hud-outline);
+}
+.fss-jump__nums small {
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--hud);
+  margin-left: 0.25rem;
+}
 .fss-line .nums {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;

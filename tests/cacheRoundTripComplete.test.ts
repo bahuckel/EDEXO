@@ -35,6 +35,8 @@ const NOT_CACHED = new Set([
   "pendingUiAutoSelectBodyKey",
   // A counter the Boxels screen watches (routes, targets, runs, copies), not journal state.
   "boxelsRevision",
+  // The hyperspace jump under way (HUD jump view, 2026-12-10): session only on purpose; lines after the cache replay it.
+  "hyperspaceJump",
 ]);
 
 const shape = (v: unknown): unknown =>

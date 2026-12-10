@@ -38,6 +38,7 @@ import {
 import { bodyKey } from "../shared/bodyKey.js";
 import { hudReadDistance } from "./shipInSystem.js";
 import { edexoApiAvailable } from "./edexoApiUploader.js";
+import { hyperspaceJumpView } from "./hyperspaceJump.js";
 import { ownCarrierJump } from "../shared/ownAssets.js";
 // The unsold exobiology's value moved to organicValue.ts (item 30); the live strip is still importable from here.
 export { organicLiveSummary } from "./organicValue.js";
@@ -380,6 +381,7 @@ export function buildSnapshot(
     statusDestination: bootLoading ? null : store.statusDestination,
     hudReadDistance: !bootLoading && hudReadDistance(store),
     jumpTarget: bootLoading ? null : withFirstFootfall(store.nextJumpTarget(), store),
+    hyperspaceJump: bootLoading ? null : hyperspaceJumpView(store),
     boxelCopied: store.boxelCopied,
     boxelsRevision: store.boxelsRevision,
     focusedSystemUndiscovered:

@@ -411,4 +411,18 @@ export interface AppSnapshot {
     /** The commander's journals say he discovered it (first to scan its arrival star). */
     discoveredByYou?: boolean;
   } | null;
+  /**
+   * A hyperspace jump under way, StartJump to FSDJump (owner 2026-12-10: the HUD Discovery scan's jump view); null
+   * when none. See server/hyperspaceJump.ts.
+   */
+  hyperspaceJump?: {
+    starSystem: string;
+    starClass: string;
+    /** ISO time of the StartJump line. */
+    at: string;
+    /** The jump's length, ly: where the ship left to the target's NavRoute.json position; null off the plotted route. */
+    distanceLy: number | null;
+    /** Fuel the jump takes, t, by the drive's law at the ship's mass (an estimate); null when not known. */
+    fuelT: number | null;
+  } | null;
 }

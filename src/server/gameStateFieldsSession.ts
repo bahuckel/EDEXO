@@ -127,6 +127,12 @@ export class GameStateSessionFields extends GameStateJournalFields {
     at: string;
     arrived: boolean;
   } | null = null;
+  /**
+   * A hyperspace jump under way, for the HUD's "Hyperspace jump in progress" (owner 2026-12-10): set by StartJump
+   * (JumpType Hyperspace), kept through the FSDTarget the game writes for the next hop mid-jump, cleared by FSDJump or
+   * by whatever else ends it (Location, LoadGame, Died, Resurrect, Shutdown). Session only: never in the journal cache.
+   */
+  hyperspaceJump: { starSystem: string; systemAddress: number; starClass: string; at: string; taxi?: boolean } | null = null;
 
   /**
    * How often the two live files are re-read, in milliseconds. Both were compiled-in constants.

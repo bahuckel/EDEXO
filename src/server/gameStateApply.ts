@@ -16,6 +16,9 @@ export function apply(s: GameStateStore, line: JournalLine): void {
   const ts = (line.timestamp as string) ?? new Date().toISOString();
   s.lastEventIso = ts;
   if (event) journalEvents.noteAboard(s, event, line);
+  // The jump under way ends with the arrival, or with anything that puts the ship somewhere else (the HUD's jump view).
+  if (s.hyperspaceJump && (event === "FSDJump" || event === "Location" || event === "LoadGame" || event === "Died" || event === "Resurrect" || event === "Shutdown"))
+    s.hyperspaceJump = null;
 
   try {
     // The ship's SRVs, fighters and the Nomad (1.3.1): launched, docked, lost, rebuilt, taken over. First, because
@@ -61,8 +64,10 @@ export function apply(s: GameStateStore, line: JournalLine): void {
         const starSystem = typeof line.StarSystem === "string" ? line.StarSystem : "";
         const systemAddress = typeof line.SystemAddress === "number" ? line.SystemAddress : 0;
         const starClass = typeof line.StarClass === "string" ? line.StarClass : "";
-        if (starSystem)
+        if (starSystem) {
           s.lastJumpTarget = { starSystem, systemAddress, starClass, at: ts, arrived: false };
+          s.hyperspaceJump = { starSystem, systemAddress, starClass, at: ts, ...(line.Taxi === true ? { taxi: true } : {}) };
+        }
       }
     }
 

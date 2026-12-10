@@ -91,6 +91,8 @@ const HUD_KEYS = [
   // The Scan route's distance reader: when to read (shipInSystem.ts hudReadDistance).
   "hudReadDistance",
   "jumpTarget",
+  // The Discovery scan section's jump view, StartJump to FSDJump (owner 2026-12-10).
+  "hyperspaceJump",
   // A route the game did not save to NavRoute.json: the Next jump section's line with the jumps left (2026-11-01).
   "navRouteUnsaved",
   "remainingJumpsInRoute",

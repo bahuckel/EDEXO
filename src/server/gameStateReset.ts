@@ -114,6 +114,7 @@ export function resetAll(s: GameStateStore): void {
   s.lastLiveNavRoutePushKey = null;
   s.fsdTarget = null;
   s.lastJumpTarget = null;
+  s.hyperspaceJump = null;
   s.resetFootTravelRuntime();
   s.exoOrganicTracker = null;
   s.exoOrganicLastFix = null;
