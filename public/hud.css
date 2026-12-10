@@ -1301,6 +1301,21 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
   opacity: 0.85;
   font-style: italic;
 }
+/*
+  Age, birth mass and metallicity by where they sit in the galaxy (owner 2026-12-11: the System card's colours on the
+  grid too; shared/galacticRanks.ts): the bottom 30 % grey-blue, the middle as it is, the top 30 % white (the values
+  are already the HUD's bright orange), the top tenth gold. Fixed colours: they read the same in the blue and red states.
+*/
+.jump__dice-c--band-lowest .jump__dice-v,
+.jump__dice-c--band-low .jump__dice-v {
+  color: #8fa3b8;
+}
+.jump__dice-c--band-high .jump__dice-v {
+  color: #fff4e8;
+}
+.jump__dice-c--band-highest .jump__dice-v {
+  color: var(--warn, #ffd23f);
+}
 .jump--none .jump__tri {
   opacity: 0.35;
 }

@@ -674,7 +674,10 @@ function askNextDice(key: string, name: string, address: number | null): void {
 
 function DiceCell({ k, c }: { k: string; c: NextJumpDiceCell | null }) {
   return (
-    <div className={"jump__dice-c" + (c && c.from === "dice" ? " jump__dice-c--dice" : "")} title={c ? c.title : undefined}>
+    <div
+      className={"jump__dice-c" + (c && c.from === "dice" ? " jump__dice-c--dice" : "") + (c?.band ? " jump__dice-c--band-" + c.band : "")}
+      title={c ? c.title : undefined}
+    >
       <span className="jump__dice-k">{k}</span> <span className="jump__dice-v">{c ? c.text : "—"}</span>
     </div>
   );

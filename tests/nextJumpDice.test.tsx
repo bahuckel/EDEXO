@@ -32,6 +32,17 @@ describe("the next jump's dice on the server", () => {
     expect(d.birthMass).toMatchObject({ text: "1.21 M☉", from: "dice", band: "high" });
     expect(d.birthMass?.title).toMatch(/Heavier at birth than 8\d % of arrival stars/);
     expect(d.metal?.from).toBe("boxel");
+    // A read level carries its band for the HUD grid's colour ("No data" none).
+    const levelBand: Record<string, string | undefined> = {
+      "Metal-poor": "lowest",
+      "Low metal": "low",
+      "Average metal": "mid",
+      "Metal-rich": "high",
+      "Very metal-rich": "highest",
+      "No data": undefined,
+    };
+    expect(Object.keys(levelBand)).toContain(d.metal!.text);
+    expect(d.metal!.band).toBe(levelBand[d.metal!.text]);
   });
 
   it("a system he has flown: his scan's age and his honk's body count come first", () => {
@@ -91,10 +102,10 @@ describe("the grid on the Next jump HUD", () => {
   const answer: NextJumpDiceDTO = {
     system: NAME,
     dice: true,
-    age: { text: "4,210 My", title: "scan", from: "scan" },
+    age: { text: "4,210 My", title: "scan", from: "scan", band: "mid" },
     bodies: { text: "≈ 11", title: "dice", from: "dice" },
-    metal: { text: "High metal", title: "boxel", from: "boxel" },
-    birthMass: { text: "1.21 M☉", title: "dice", from: "dice" },
+    metal: { text: "High metal", title: "boxel", from: "boxel", band: "high" },
+    birthMass: { text: "1.21 M☉", title: "dice", from: "dice", band: "highest" },
   };
 
   it("off by default: asks nothing, shows nothing", async () => {
@@ -125,5 +136,10 @@ describe("the grid on the Next jump HUD", () => {
     expect(grid.textContent).toContain("4,210 My");
     expect(grid.textContent).toContain("1.21 M☉");
     expect(grid.querySelectorAll(".jump__dice-c--dice")).toHaveLength(2);
+    // Coloured as on the System card (owner 2026-12-11): each cell with a band carries it; bodies has none.
+    expect(grid.querySelector(".jump__dice-c--band-mid")?.textContent).toContain("4,210 My");
+    expect(grid.querySelector(".jump__dice-c--band-high")?.textContent).toContain("High metal");
+    expect(grid.querySelector(".jump__dice-c--band-highest")?.textContent).toContain("1.21 M☉");
+    expect(grid.querySelectorAll('[class*="jump__dice-c--band-"]')).toHaveLength(3);
   });
 });

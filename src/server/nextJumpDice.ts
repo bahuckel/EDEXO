@@ -17,12 +17,12 @@ import { boxelFrame } from "../shared/stellarPlacement.js";
 import { boxelFrameFor } from "./boxelPositions.js";
 import { systemDiceOf, AGE_PATH_TEXT } from "../shared/systemDice.js";
 import { planetOddsOf, planetOddsWords } from "../shared/planetOdds.js";
-import { METAL_LEVEL_SHORT } from "../shared/metallicity.js";
+import { METAL_LEVEL_SHORT, type MetalLevel } from "../shared/metallicity.js";
 import { systemMetalAnswer } from "./systemMetal.js";
 import { arrivalStarScan, systemBodyTally } from "./snapshotSystemInfo.js";
 import { explorationRecordIsStellar } from "./explorationStellar.js";
 import type { NextJumpDiceCell, NextJumpDiceDTO } from "../shared/nextJumpDice.js";
-import { AGE_PERCENTILES_MY, BIRTH_MASS_PERCENTILES_MSUN, percentileOf, rankBand } from "../shared/galacticRanks.js";
+import { AGE_PERCENTILES_MY, BIRTH_MASS_PERCENTILES_MSUN, percentileOf, rankBand, type RankBand } from "../shared/galacticRanks.js";
 import type { EdexoApiSystemFacts } from "./edexoApiReads.js";
 
 /** The system's exact address from its procedural name and its boxel's frame (as the Boxels table builds it). */
@@ -36,6 +36,9 @@ function diceAddress(name: string, address: number): { code: string; address: bi
 }
 
 const fmtMass = (m: number) => (m >= 10 ? m.toFixed(1) : m.toFixed(2));
+
+/** The metallicity levels on the galactic bands (the System card's metal chip: poor / low grey-blue, high bright, rich gold). */
+const METAL_BAND: Record<MetalLevel, RankBand> = { poor: "lowest", low: "low", average: "mid", high: "high", rich: "highest" };
 
 /**
  * Where an age / a birth mass sits in the galaxy (owner 2026-12-11: coloured "based on how low and high they are in the
@@ -134,6 +137,8 @@ export function nextJumpDice(
       text: METAL_LEVEL_SHORT[v.level],
       title: `The boxel's metallicity: ${what}, read from ${mine ? "your scans" : "the shipped data"} (${v.witnesses} ${m.metal.kind === "helium" ? "systems" : "stars"})`,
       from: "boxel",
+      // The HUD grid colours it as the System card's chip does (owner 2026-12-11: the colours on the grid too).
+      band: METAL_BAND[v.level],
     };
   } else if (m.noData) {
     metal = {
