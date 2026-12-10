@@ -69,7 +69,9 @@ export function EddnKeptView({ status }: { status: EddnCollectStatusDTO | null }
   const [rule, setRule] = useState("");
   const [sort, setSort] = useState<EddnSort>({ key: "keptAt", dir: -1 });
   const [page, setPage] = useState(0);
-  const [data, setData] = useState<{ total: number; rows: EddnBodyRowDTO[] } | null>(null);
+  const [data, setData] = useState<{ total: number; all?: number; rows: EddnBodyRowDTO[] } | null>(null);
+  // Every kept body, not what the filter shows (an older server sends no `all`: the filtered count stands in).
+  const all = data ? (data.all ?? data.total) : 0;
   const [open, setOpen] = useState<string | null>(null);
   const [detail, setDetail] = useState<EddnBodyDetail | null>(null);
 
@@ -107,10 +109,12 @@ export function EddnKeptView({ status }: { status: EddnCollectStatusDTO | null }
   };
   // Everything kept, after a yes (owner 2026-12-08: a way to clear the list); the rules stay as they are.
   const removeAll = async () => {
-    if (!data?.total) return;
+    if (!all) return;
     const ok = await confirm({
       title: "Empty the kept list?",
-      message: `All ${data.total.toLocaleString("en-US")} kept bodies are removed. Your rules stay, and keep new ones as EDDN tells of them. This cannot be undone.`,
+      message: `All ${all.toLocaleString("en-US")} kept bodies are removed${
+        all !== data?.total ? ", not only those the filter shows" : ""
+      }. Your rules stay, and keep new ones as EDDN tells of them. This cannot be undone.`,
       confirmLabel: "Empty list",
       tone: "danger",
     });
@@ -202,7 +206,7 @@ export function EddnKeptView({ status }: { status: EddnCollectStatusDTO | null }
             Export CSV
           </button>
         ) : null}
-        {data && data.total ? (
+        {all > 0 ? (
           <button type="button" className="btn-top-neutral ui-btn ui-btn--secondary ui-btn--sm" onClick={() => void removeAll()}>
             Empty list
           </button>

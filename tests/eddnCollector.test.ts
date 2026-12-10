@@ -154,6 +154,9 @@ describe("the collector", () => {
     const ledger = c.codex({});
     expect(ledger.total).toBe(2);
     expect(ledger.rows.filter((r) => r.newInRegion)).toHaveLength(1);
+    // A filter that hides everything still says how big the whole ledger is ("Empty list" removes all of it).
+    expect(c.codex({ text: "no such plant" })).toMatchObject({ total: 0, all: 2 });
+    expect(c.bodies({ text: "no such body" })).toMatchObject({ total: 0, all: 1 });
     expect(ledger.rows[0]!.region).toBe("Inner Orion Spur");
     const kept = c.bodies({}).rows;
     expect(kept.map((r) => r.key)).toEqual(["9999:3"]);

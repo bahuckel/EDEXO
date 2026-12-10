@@ -39,7 +39,9 @@ export function EddnCodexView() {
   const [newOnly, setNewOnly] = useState(true);
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<EddnSort>({ key: "firstAt", dir: -1 });
-  const [data, setData] = useState<{ total: number; rows: EddnCodexRowDTO[] } | null>(null);
+  const [data, setData] = useState<{ total: number; all?: number; rows: EddnCodexRowDTO[] } | null>(null);
+  // The whole ledger, not what the filter shows (an older server sends no `all`: the filtered count stands in).
+  const all = data ? (data.all ?? data.total) : 0;
 
   const load = useCallback(async () => {
     const d = await eddnCollect.codex({ q, new: newOnly, sort: sort.key, dir: sort.dir, page, size: SIZE });
@@ -58,8 +60,9 @@ export function EddnCodexView() {
   const empty = async () => {
     const ok = await confirm({
       title: "Empty the codex list?",
-      message:
-        "Every codex entry the watch has heard is removed from this list. It fills again as EDDN tells of new ones, and what was already heard in a region is remembered, so those do not come back as new in their region. This cannot be undone.",
+      message: `All ${all.toLocaleString("en-US")} codex entries the watch has heard are removed${
+        newOnly || q ? ", not only those the filter shows" : ""
+      }. It fills again as EDDN tells of new ones, and what was already heard in a region is remembered, so those do not come back as new in their region. This cannot be undone.`,
       confirmLabel: "Empty list",
       tone: "danger",
     });
@@ -114,7 +117,7 @@ export function EddnCodexView() {
             Export CSV
           </button>
         ) : null}
-        {data && (data.total || newOnly || q) ? (
+        {all > 0 ? (
           <button type="button" className="btn-top-neutral ui-btn ui-btn--secondary ui-btn--sm" onClick={() => void empty()}>
             Empty list
           </button>
