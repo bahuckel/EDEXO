@@ -828,6 +828,17 @@ option:focus-visible::checkmark {
   padding-top: 14px;
   border-top: 1px solid var(--hud-dim);
 }
+/*
+  The Backups dialog keeps its explanations in tooltips (owner 2026-12-08: "too text heavy"). Text that has one says so:
+  a dotted underline and the help cursor (review 2026-12-10: nothing showed there was anything to hover). Buttons and
+  fields keep their own look.
+*/
+#backupModal :is(h3, label, summary, span)[title] {
+  cursor: help;
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+}
 .modal-section h4 {
   margin: 0;
   font-size: 0.82rem;
