@@ -34,7 +34,7 @@ export function persistUserPreferences(store: GameStateStore, file: string): voi
           eddnUploadEnabled: store.eddnUploadEnabled,
           edexoApiUploadEnabled: store.edexoApiUploadEnabled,
           lookupBackupEnabled: store.lookupBackupEnabled,
-          contributePromptAnswered: store.contributePromptAnswered,
+          contributePromptAnsweredIn: store.contributePromptAnsweredIn,
           edsmUploadEnabled: store.edsmUploadEnabled,
           edsmLiveUploadEnabled: store.edsmLiveUploadEnabled,
           statusPollMs: store.statusPollMs,
@@ -72,6 +72,8 @@ export type PersistedUserPrefs = {
   eddnUploadEnabled?: boolean;
   edexoApiUploadEnabled?: boolean;
   lookupBackupEnabled?: boolean;
+  /** The version the share question was answered in (2026-12-10); `contributePromptAnswered` is the older flag. */
+  contributePromptAnsweredIn?: string | null;
   contributePromptAnswered?: boolean;
   edsmUploadEnabled?: boolean;
   edsmLiveUploadEnabled?: boolean;
@@ -129,7 +131,9 @@ export function applyPersistedUserPrefs(store: GameStateStore, j: PersistedUserP
   if (j.edexoApiUploadEnabled === true) store.setEdexoApiUploadEnabled(true);
   // On by default (owner 2026-12-10): only an explicit false turns the backup off.
   if (j.lookupBackupEnabled === false) store.setLookupBackupEnabled(false);
-  if (j.contributePromptAnswered === true) store.setContributePromptAnswered(true);
+  if (typeof j.contributePromptAnsweredIn === "string") store.setContributePromptAnsweredIn(j.contributePromptAnsweredIn);
+  // The flag from before it was asked once per update: answered in an earlier version, so a new one asks again.
+  else if (j.contributePromptAnswered === true) store.setContributePromptAnsweredIn("before 1.4.6");
   if (j.edsmUploadEnabled === true) store.setEdsmUploadEnabled(true);
   // Only meaningful with the upload on; a settings file saying otherwise is a file that was edited.
   if (j.edsmLiveUploadEnabled === true && store.edsmUploadEnabled) store.setEdsmLiveUploadEnabled(true);

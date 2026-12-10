@@ -15,6 +15,7 @@ import {
 } from "./edsmCredentials.js";
 import { fetchEdsmBodiesAsExplorationRecords } from "./edsmSystemHydration.js";
 import { fetchSpanshBodiesAsExplorationRecords } from "./spanshSystemHydration.js";
+import { APP_VERSION } from "./appVersion.js";
 
 type UploadSettingsKeys =
   | "hydrateSystemFromEdsm"
@@ -132,10 +133,11 @@ export function uploadSettingsOptions({
       return { ok: true };
     },
     answerContributePrompt: ({ eddn, edexoApi }) => {
-      // Asked once (owner 2026-12-06): any answer, "Not now" included, closes the question for good.
+      // Any answer, "Not now" included, closes the question until the next update (owner 2026-12-10: once an update,
+      // only while EDDN and EDEXO-API sending are both off).
       if (eddn) store.setEddnUploadEnabled(true);
       if (edexoApi && edexoApiAvailable()) store.setEdexoApiUploadEnabled(true);
-      store.setContributePromptAnswered(true);
+      store.setContributePromptAnsweredIn(APP_VERSION);
       persistUserPreferences();
       return { ok: true };
     },

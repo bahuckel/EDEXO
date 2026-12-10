@@ -1,11 +1,12 @@
 /**
- * The one-time "share your discoveries?" question (owner 2026-12-06: "If users do not have reporting to EDDN or
- * EDEXO-API enabled in settings, prompt them once, explaining this will benefit both EDEXO and other apps (friendly
- * tone, costs nothing)").
+ * The "share your discoveries?" question (owner 2026-12-06: "If users do not have reporting to EDDN or EDEXO-API
+ * enabled in settings, prompt them once, explaining this will benefit both EDEXO and other apps (friendly tone, costs
+ * nothing)"; 2026-12-10: "prompt once an update if they have both EDDN and EDEXO disabled, in a nice tone, explaining
+ * that while its optional, the benefits to the ED society and sharing the information makes tools like this possible").
  *
  * Shown in the desktop app only (the answer route is local-only), once the journals are read, when the server says
- * it is due (neither sending is on and the question was never answered). Any answer, "Not now" included, closes it
- * for good; the switches stay in Options → Online data.
+ * it is due (neither sending is on and this version has not asked). Any answer, "Not now" included, closes it until
+ * the next update; the switches stay in Options → Online data.
  */
 import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
@@ -60,8 +61,9 @@ export function ContributeDialog({ onDone, edexoApiSoon = false }: { onDone: () 
         </h3>
         <div id="contribute-body" className="confirm-body">
           <p>
-            Every system you jump to and every body you scan can help other commanders, and it costs you nothing: no
-            account, no slowdown, nothing to pay.
+            EDEXO, EDSM, Spansh, Inara and the rest exist because commanders share what they find. Every system you jump
+            to and every body you scan can help someone plan their next trip, and it costs you nothing: no account, no
+            slowdown, nothing to pay.
           </p>
           <p>
             <strong>EDDN</strong> is the network EDSM, Spansh, Inara and most community tools are built from.{" "}
@@ -73,8 +75,9 @@ export function ContributeDialog({ onDone, edexoApiSoon = false }: { onDone: () 
             )}
           </p>
           <p className="dim">
-            Only live events from now on are sent, never your old journals. EDEXO-API never gets your CMDR name; EDDN
-            scrambles it before passing anything on. You can change this any time in Options → Online data.
+            It is optional, and EDEXO works the same either way. Only live events from now on are sent, never your old
+            journals. EDEXO-API never gets your CMDR name; EDDN scrambles it before passing anything on. You can change
+            this any time in Options → Online data; while both stay off, EDEXO asks once more after its next update.
           </p>
         </div>
         <label className="tw:flex tw:items-center tw:gap-[8px] tw:text-sm tw:m-[4px_0_4px]">

@@ -62,6 +62,7 @@ import {
 // The species database moved to speciesDb.ts (item 30); still importable from here.
 export { loadSpeciesDatabase, getCachedPrices, getCachedSpeciesDatabase, getCachedPriceIndex, clearEncyclopediaPayloadCache, buildEncyclopediaPayload, findSpeciesEntryForEncyclopedia } from "./speciesDb.js";
 import { getCachedPrices, getCachedSpeciesDatabase, loadSpeciesDatabase } from "./speciesDb.js";
+import { APP_VERSION } from "./appVersion.js";
 export { PRESENCE_FLOOR_PCT, demoteBelowPresenceFloor, GENUS_SHARE_FLOOR_PCT } from "./presenceFloors.js";
 
 /**
@@ -343,8 +344,9 @@ export function buildSnapshot(
       backup: store.lookupBackupEnabled,
       local: ownerLocalEdexoApiUp(),
     },
+    // Once per update, only while both sendings are off (owner 2026-12-10).
     contributePromptDue:
-      !store.contributePromptAnswered &&
+      store.contributePromptAnsweredIn !== APP_VERSION &&
       !store.eddnUploadEnabled &&
       !(store.edexoApiUploadEnabled && edexoApiAvailable()),
     edsmAutoFetch: {

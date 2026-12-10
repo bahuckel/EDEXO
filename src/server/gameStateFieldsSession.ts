@@ -200,10 +200,11 @@ export class GameStateSessionFields extends GameStateJournalFields {
   lookupBackupEnabled = true;
 
   /**
-   * The one-time "share your discoveries?" question (owner, 2026-12-06: ask once when neither EDDN nor EDEXO-API
-   * sending is on). True once answered either way; never asked again.
+   * The app version the "share your discoveries?" question was last answered in, either way (null: never). Owner
+   * 2026-12-06: ask when neither EDDN nor EDEXO-API sending is on; 2026-12-10: once per update, only while both are
+   * off ("prompt once an update if they have both EDDN and EDEXO disabled, in a nice tone").
    */
-  contributePromptAnswered = false;
+  contributePromptAnsweredIn: string | null = null;
 
   /**
    * Contributing the journal itself to EDSM, the way EDMC and EDDiscovery do.

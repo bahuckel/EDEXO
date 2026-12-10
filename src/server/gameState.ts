@@ -211,8 +211,8 @@ export class GameStateStore extends GameStateSessionFields {
     setLookupBackupEnabled(value);
   }
 
-  setContributePromptAnswered(value: boolean): void {
-    this.contributePromptAnswered = value;
+  setContributePromptAnsweredIn(version: string | null): void {
+    this.contributePromptAnsweredIn = version;
   }
 
   setEdsmUploadEnabled(value: boolean): void {
