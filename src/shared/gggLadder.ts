@@ -158,8 +158,9 @@ export function inNudgeRange(cls: LadderClass, tempK: number): boolean {
  * The chance the nudge leaves a giant alone: 1 outside the nudge ranges, 0 where it always moves, and
  * in a "maybe" range the giant's place in it, (T − lower) / (upper − lower) — the draw is even over
  * the range and never lowers a temperature. Cold giants: (T − 100) / 22.22; the five catalogued GGGs
- * there that kept their temperature stand at 0.62 to 0.95 of the range, the four that were moved at
- * 0.00 to 0.44. For class II–V it is his description of the nudge, with one GGG to go by.
+ * there that kept their temperature stand at 0.62 to 0.95 of the range, the five that were moved at
+ * 0.00 to 0.72 (#73, 2026-12-09, moved from 0.72: no clean cut, as an even draw expects). For class
+ * II–V it is his description of the nudge, with one GGG to go by.
  */
 export function nudgeKeepChance(cls: LadderClass, tempK: number): number {
   const t = f(tempK);
