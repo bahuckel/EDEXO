@@ -66,16 +66,27 @@ export function SystemFactChip({ label, cell }: { label: string; cell: NextJumpD
 }
 
 /** Saved at once; the card shows it before the snapshot that follows the save says the same (SystemCard.tsx). */
-export function saveSystemCardChips(next: SystemCardChipsPrefs): void {
-  void postSetting("/api/settings/system-card-chips", next);
+export function saveSystemCardChips(next: SystemCardChipsPrefs): Promise<{ ok: boolean; error?: string }> {
+  return postSetting("/api/settings/system-card-chips", next);
 }
 
-export function SystemCardChooser({ prefs, onChange }: { prefs: SystemCardChipsPrefs | undefined; onChange: (next: SystemCardChipsPrefs) => void }) {
+export function SystemCardChooser({
+  prefs,
+  onChange,
+  onFailed,
+}: {
+  prefs: SystemCardChipsPrefs | undefined;
+  onChange: (next: SystemCardChipsPrefs) => void;
+  /** The save was refused or never arrived (review 2026-12-10: the card kept showing a choice that was not kept). */
+  onFailed?: (error: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const cur = sanitizeSystemCardChips(prefs ?? DEFAULT_SYSTEM_CARD_CHIPS);
   const save = (next: SystemCardChipsPrefs) => {
     onChange(next);
-    saveSystemCardChips(next);
+    void saveSystemCardChips(next).then((r) => {
+      if (!r.ok) onFailed?.(r.error || "Could not save the card's chips.");
+    });
   };
   const off = new Set(cur.off);
   const last = cur.order.length - 1;
@@ -97,12 +108,14 @@ export function SystemCardChooser({ prefs, onChange }: { prefs: SystemCardChipsP
       <h3 className="sys-chooser__head">Under the system name</h3>
       <ol className="sys-chooser__list">
         {cur.order.map((slot, i) => {
+          // Each arrow names what it moves: a screen reader heard "Move up" nine times (review 2026-12-10).
+          const what = slot === SYSTEM_CARD_ROW_BREAK ? "the second row's start" : SYSTEM_CARD_CHIP_LABEL[slot];
           const arrows = (
             <span className="sys-chooser__arrows">
-              <button type="button" className="sys-chooser__btn" disabled={i === 0} onClick={() => save(moveSystemCardSlot(cur, slot, -1))} title="Move up" aria-label="Move up">
+              <button type="button" className="sys-chooser__btn" disabled={i === 0} onClick={() => save(moveSystemCardSlot(cur, slot, -1))} title="Move up" aria-label={`Move ${what} up`}>
                 ▲
               </button>
-              <button type="button" className="sys-chooser__btn" disabled={i === last} onClick={() => save(moveSystemCardSlot(cur, slot, 1))} title="Move down" aria-label="Move down">
+              <button type="button" className="sys-chooser__btn" disabled={i === last} onClick={() => save(moveSystemCardSlot(cur, slot, 1))} title="Move down" aria-label={`Move ${what} down`}>
                 ▼
               </button>
             </span>

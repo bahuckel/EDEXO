@@ -178,6 +178,23 @@ describe("the collector", () => {
     expect(c.clearBodies()).toBe(0);
   });
 
+  it("a body he removed is not kept again when another scan of it comes in (review 2026-12-10)", () => {
+    const c = createEddnCollector(deps());
+    c.putRule({ name: "Icy", conditions: [{ field: "planetClass", op: "eq", value: "Icy body" }] });
+    c.onBody(body({ bodyId: 7, scan: { planetClass: "Icy body", landable: true } }));
+    c.onBody(body({ bodyId: 8, scan: { planetClass: "Icy body", landable: true } }));
+    expect(c.status().kept).toBe(2);
+    const [one] = c.bodies({}).rows.map((r) => r.key);
+    expect(c.deleteBody(one!)).toBe(true);
+    expect(c.clearBodies()).toBe(1);
+    c.onBody(body({ bodyId: 7, scan: { planetClass: "Icy body", landable: true } }));
+    c.onBody(body({ bodyId: 8, scan: { planetClass: "Icy body", landable: true } }));
+    expect(c.status().kept).toBe(0);
+    // A body never removed still comes in.
+    c.onBody(body({ bodyId: 9, scan: { planetClass: "Icy body", landable: true } }));
+    expect(c.status().kept).toBe(1);
+  });
+
   it("does not call a plant new when the codex data already has it there", () => {
     const c = createEddnCollector(deps({ plantNewInRegion: () => false }));
     c.onCodex(codex({}));

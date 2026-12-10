@@ -593,6 +593,79 @@ export function applyPendingRestore(appDataDir: string, now = new Date()): strin
   ];
 }
 
+/**
+ * The newest copy of every entry under `prefix` in a backup and the chain it builds on (`previous`, the incremental
+ * backups of the first test build): later backups hold the newer copy of a file.
+ */
+async function chainEntries(folder: string, file: string, prefix: string): Promise<Map<string, { zip: string; entry: ZipEntry }>> {
+  const all = await listBackups(folder);
+  const chosen = all.find((b) => b.file === file);
+  if (!chosen) throw new Error(`No backup named ${file} in ${folder}`);
+  const chain: BackupInfo[] = [];
+  for (let b: BackupInfo | undefined = chosen; b; ) {
+    chain.unshift(b);
+    const prev: string | null = b.manifest.previous;
+    b = prev ? all.find((x) => x.file === prev) : undefined;
+    if (prev && !b) throw new Error(`${prev}, which ${chain[0]!.file} builds on, is missing`);
+  }
+  const newest = new Map<string, { zip: string; entry: ZipEntry }>();
+  for (const b of chain) {
+    for (const e of await listZip(b.path)) {
+      const rel = safeZipRel(e.name, prefix);
+      if (rel) newest.set(rel, { zip: b.path, entry: e });
+    }
+  }
+  return newest;
+}
+
+/**
+ * The app-data files of a backup that are missing from the app data folder, staged for the next start
+ * ({@link applyPendingRestore}) — "Restore logs from backup" brings back every missing file, EDEXO's own as well as
+ * the journals (owner 2026-12-10: "should copy all missing files. Not just journals, thats why we have the option to
+ * save edexo files as well"). Staged, not written live: the app keeps much of its data in memory and would write its
+ * own copy over a file put back under it. Nothing there is replaced; what {@link restoreExclusion} names is left out;
+ * a file an earlier restore already staged keeps that copy. `dryRun` only counts.
+ */
+export async function stageMissingAppData(
+  folder: string,
+  file: string,
+  appDataDir: string,
+  opts: { dryRun?: boolean } = {},
+): Promise<{ written: number; skippedExisting: number }> {
+  const staging = path.join(appDataDir, RESTORE_PENDING_DIR);
+  const marker = path.join(appDataDir, `${RESTORE_PENDING_DIR}.json`);
+  let written = 0;
+  let skippedExisting = 0;
+  for (const [rel, { zip, entry }] of await chainEntries(folder, file, "app-data/")) {
+    if (restoreExclusion(rel)) continue;
+    const dest = path.join(appDataDir, ...rel.split("/"));
+    const to = path.join(staging, ...rel.split("/"));
+    if (!insideFolder(appDataDir, dest) || !insideFolder(staging, to)) continue;
+    if (existsSync(dest)) {
+      skippedExisting++;
+      continue;
+    }
+    if (existsSync(to)) continue;
+    if (!opts.dryRun) {
+      await mkdir(path.dirname(to), { recursive: true });
+      await writeFile(to, restoredFileText(rel, await readZipEntry(zip, entry)));
+    }
+    written++;
+  }
+  if (!opts.dryRun && written) {
+    // Written after the files: a staging cut short is applied only under a marker that was already there.
+    let from = path.basename(file);
+    try {
+      const was = (JSON.parse(readFileSync(marker, "utf8")) as { from?: string }).from;
+      if (was && was !== from) from = `${was} and ${from}`;
+    } catch {
+      /* no earlier staging */
+    }
+    await writeFile(marker, JSON.stringify({ from, staged: new Date().toISOString(), files: written }), "utf8");
+  }
+  return { written, skippedExisting };
+}
+
 export interface JournalRestoreResult {
   written: number;
   skippedExisting: number;
@@ -615,24 +688,8 @@ export async function restoreJournals(
   if (opts.gameJournalDir && sameDir(target, opts.gameJournalDir) && !opts.allowGameFolder) {
     throw new Error("That is the game's journal folder; restoring there needs a second confirmation.");
   }
-  const all = await listBackups(folder);
-  const chosen = all.find((b) => b.file === file);
-  if (!chosen) throw new Error(`No backup named ${file} in ${folder}`);
-  // The chain up to and including the chosen one; later backups hold the newer copy of a file.
-  const chain: BackupInfo[] = [];
-  for (let b: BackupInfo | undefined = chosen; b; ) {
-    chain.unshift(b);
-    const prev: string | null = b.manifest.previous;
-    b = prev ? all.find((x) => x.file === prev) : undefined;
-    if (prev && !b) throw new Error(`${prev}, which ${chain[0]!.file} builds on, is missing`);
-  }
   const newest = new Map<string, { zip: string; entry: ZipEntry }>();
-  for (const b of chain) {
-    for (const e of await listZip(b.path)) {
-      const rel = safeZipRel(e.name, "journals/");
-      if (rel && !rel.includes("/")) newest.set(rel, { zip: b.path, entry: e });
-    }
-  }
+  for (const [rel, src] of await chainEntries(folder, file, "journals/")) if (!rel.includes("/")) newest.set(rel, src);
   if (!opts.dryRun) await mkdir(target, { recursive: true });
   let written = 0;
   let skippedExisting = 0;

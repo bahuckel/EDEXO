@@ -157,5 +157,26 @@ describe("the card", () => {
     expect(body.off).toEqual(["bodies", "birthMass"]);
     // Shown at once, before the snapshot follows.
     expect(rowTexts()[1]).toEqual(["Age young"]);
+    // Each arrow says what it moves.
+    expect(pop.querySelector('[aria-label="Move Age down"]')).not.toBeNull();
+  });
+
+  it("a refused save puts the card back and says so (review 2026-12-10)", async () => {
+    fetchMock.mockImplementation((async (url: string) => {
+      if (String(url).startsWith("/api/hud/next-dice"))
+        return { ok: true, json: async () => ({ system: "X", dice: true, age: { text: "young", title: "t", from: "dice" }, bodies: null, metal: null, birthMass: null }) };
+      return { ok: true, json: async () => ({ ok: false, error: "Settings are read-only here." }) };
+    }) as never);
+    try {
+      await show(undefined);
+      await act(async () => host.querySelector<HTMLButtonElement>(".sys-card__gear")!.click());
+      const age = [...document.querySelectorAll(".sys-chooser label")].find((l) => l.textContent?.includes("Age"))!.querySelector("input")!;
+      await act(async () => age.click());
+      await act(async () => {});
+      expect(rowTexts()).toEqual([["Empty", "Inner Orion Spur", "Honk: yes", "◆ First discovery"]]);
+      expect(document.body.textContent).toContain("Settings are read-only here.");
+    } finally {
+      fetchMock.mockReset();
+    }
   });
 });

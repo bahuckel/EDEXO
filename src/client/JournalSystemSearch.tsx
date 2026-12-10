@@ -59,6 +59,14 @@ export const JournalSystemSearch = memoOnSnapSlice(SEARCH_FIELDS, function Journ
   const inputRef = useRef<HTMLInputElement | null>(null);
   const showField = () => {
     setShown(true);
+  // Closed from the keyboard (Escape, a pick): the focus goes back to the magnifier, not to the page (review 2026-12-10).
+  const toggleRef = useRef<HTMLButtonElement | null>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (shown || !refocus.current) return;
+    refocus.current = false;
+    toggleRef.current?.focus();
+  }, [shown]);
     // Focused once it is in the page (the effect below), or now when it already is.
     inputRef.current?.focus();
   };
@@ -201,7 +209,10 @@ export const JournalSystemSearch = memoOnSnapSlice(SEARCH_FIELDS, function Journ
     })();
     setQuery("");
     setOpen(false);
-    if (collapsible) setShown(false);
+    if (collapsible) {
+      refocus.current = !!wrapRef.current?.contains(document.activeElement);
+      setShown(false);
+    }
   };
 
   const rv = snap.remoteView ?? null;
@@ -235,6 +246,7 @@ export const JournalSystemSearch = memoOnSnapSlice(SEARCH_FIELDS, function Journ
           aria-controls="journal-system-search-results"
         />
       ) : (
+            refocus.current = true;
         <button
           type="button"
           className="journal-system-search-toggle"
@@ -244,6 +256,7 @@ export const JournalSystemSearch = memoOnSnapSlice(SEARCH_FIELDS, function Journ
         >
           <Search size={16} strokeWidth={2.4} aria-hidden />
         </button>
+          ref={toggleRef}
       )}
       {(snap.viewingSystemAddress != null || rv) && !journalLoading ? (
         <div className="journal-system-view-actions">

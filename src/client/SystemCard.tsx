@@ -26,6 +26,7 @@ import { Disclosure } from "./ui/glyphs";
 import { SystemMetalChip, SystemMetalNoDataChip, useSystemMetal } from "./SystemMetalChip";
 import { SystemCardChooser, SystemFactChip, useSystemFacts } from "./SystemCardChooser";
 import { systemCardRows, type SystemCardChip, type SystemCardChipsPrefs } from "@shared/systemCardChips";
+import { useToast } from "./ui/feedback";
 import { useState, type ReactNode } from "react";
 
 const KIND_LABEL: Record<SystemKind, string> = {
@@ -92,9 +93,16 @@ export const SystemCardRow = memoOnSnapSlice(SYSTEM_CARD_FIELDS, function System
   const address = snap.viewingSystemAddress ?? (name === snap.currentSystem ? snap.currentSystemAddress : null) ?? null;
   // Asked again when a star is added or the FSS finds more bodies (a gas giant reads a, f, g, h boxels).
   const refresh = `${header?.stars?.length ?? 0}|${snap.dScanBodies?.found ?? 0}`;
-  // A change in the gear shows at once; the next snapshot (which carries the saved one) replaces it.
-  const [picked, setPicked] = useState<{ over: unknown; p: SystemCardChipsPrefs } | null>(null);
-  const chipPrefs = picked && picked.over === snap.systemCardChips ? picked.p : snap.systemCardChips;
+  /*
+    A change in the gear shows at once and stays until a snapshot carries the same choice (review 2026-12-10: two quick
+    changes, then a snapshot with only the first, and the next click started from it and lost the second). A choice no
+    snapshot confirms within a few seconds (another window changed it meanwhile) gives way to the snapshot's.
+  */
+  const [picked, setPicked] = useState<{ over: unknown; p: SystemCardChipsPrefs; at: number } | null>(null);
+  const toast = useToast();
+  const confirmed = picked != null && JSON.stringify(picked.p) === JSON.stringify(snap.systemCardChips ?? null);
+  const chipPrefs =
+    picked && !confirmed && (picked.over === snap.systemCardChips || Date.now() - picked.at < 4000) ? picked.p : snap.systemCardChips;
   const rows = systemCardRows(chipPrefs);
   const shown = new Set<SystemCardChip>([...rows[0], ...rows[1]]);
   const metal = useSystemMetal(shown.has("metal") ? name : null, address, refresh);
@@ -177,7 +185,14 @@ export const SystemCardRow = memoOnSnapSlice(SYSTEM_CARD_FIELDS, function System
             >
               Map <Disclosure open={false} />
             </button>
-            <SystemCardChooser prefs={chipPrefs} onChange={(p) => setPicked({ over: snap.systemCardChips, p })} />
+            <SystemCardChooser
+              prefs={chipPrefs}
+              onChange={(p) => setPicked({ over: snap.systemCardChips, p, at: Date.now() })}
+              onFailed={(err) => {
+                setPicked(null);
+                toast.error(err);
+              }}
+            />
           </div>
           {[0, 1].map((row) => {
             const chips = rows[row]!.map(chipNode).filter((n) => n != null);

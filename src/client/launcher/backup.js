@@ -316,21 +316,30 @@ function backupRestoreJournals(file) {
 }
 
 /**
- * "Restore logs from backup" (owner 2026-12-08, plan-1.4.6 §59): count the journals missing from the folder the app
- * reads, ask once with that number, then copy them back from the newest backup. Nothing already there is replaced.
+ * "Restore logs from backup" (owner 2026-12-08, plan-1.4.6 §59): count every file missing since the newest backup —
+ * the journal folder's (journals and the game's other files) and EDEXO's own when the backup has them (owner
+ * 2026-12-10: "should copy all missing files. Not just journals") — ask once with those numbers, then copy them back.
+ * The journal folder's go in at once; EDEXO's wait for a restart ("Restart now" shows). Nothing already there is
+ * replaced.
  */
 function backupRestoreMissing() {
   backupShowErr("");
   backupNote("Checking the newest backup…");
+  /** @param {number} n @param {string} one @param {string} many */
+  var count = function (n, one, many) { return n + " " + (n === 1 ? one : many); };
   backupJson("/api/backup/restore-missing", { dryRun: true })
     .then(function (d) {
       if (!d.written) {
-        backupNote("Nothing to restore: every journal in the newest backup (" + backupWhen(d.created) + ") is already in " + d.target + ".");
+        backupNote("Nothing to restore: every file in the newest backup (" + backupWhen(d.created) + ") is still there.");
         return null;
       }
+      var logs = d.logs ? d.logs.written : d.written;
+      var app = d.appData ? d.appData.written : 0;
+      var lines = [];
+      if (logs) lines.push(count(logs, "file is", "files are") + " missing from your logs folder (" + d.target + ").");
+      if (app) lines.push(count(app, "EDEXO file is", "EDEXO files are") + " missing; " + (app === 1 ? "it comes" : "they come") + " back when EDEXO restarts.");
       if (!window.confirm(
-        d.written + (d.written === 1 ? " file is" : " files are") + " missing from your logs folder (" + d.target + ").\n\n" +
-        "Copy " + (d.written === 1 ? "it" : "them") + " back from the backup of " + backupWhen(d.created) + "? Nothing already there is replaced."
+        lines.join("\n") + "\n\nCopy " + (d.written === 1 ? "it" : "them") + " back from the backup of " + backupWhen(d.created) + "? Nothing already there is replaced."
       )) {
         backupNote("");
         return null;
@@ -339,7 +348,13 @@ function backupRestoreMissing() {
     })
     .then(function (r) {
       if (!r) return;
-      backupNote(r.written + (r.written === 1 ? " file" : " files") + " copied back to " + r.target + (r.skippedExisting ? "; " + r.skippedExisting + " already there were left alone." : "."));
+      var logs = r.logs ? r.logs.written : r.written;
+      var app = r.appData ? r.appData.written : 0;
+      var parts = [];
+      if (logs || !app) parts.push(count(logs, "file", "files") + " copied back to " + r.target);
+      if (app) parts.push(count(app, "EDEXO file", "EDEXO files") + " ready: restart the app to finish");
+      backupNote(parts.join("; ") + ".");
+      backupRefresh(false);
     })
     .catch(function (e) {
       backupNote("");

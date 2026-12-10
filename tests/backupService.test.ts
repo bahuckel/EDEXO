@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, w
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { listBackups } from "../src/server/backup.js";
+import { applyPendingRestore, listBackups, RESTORE_PENDING_DIR } from "../src/server/backup.js";
 import { AFTER_SHUTDOWN_MS, createBackupService, QUIET_MS, type BackupService } from "../src/server/backupService.js";
 
 const cleanup: (() => void)[] = [];
@@ -66,6 +66,30 @@ describe("restore logs from backup (plan-1.4.6 §59)", () => {
     expect(r.written).toBe(1);
     expect(readFileSync(path.join(journals, "Journal.2026-09-29T100000.01.log"), "utf8")).toBe("{}\n");
     expect(readFileSync(path.join(journals, "Journal.2026-09-30T100000.01.log"), "utf8")).toBe("newer\n");
+    expect((await svc.restoreMissingLogs(true)).written).toBe(0);
+  });
+
+  it("brings back every missing file: the journal folder's all, EDEXO's own staged for the next start (owner 2026-12-10)", async () => {
+    const { svc, journals, root } = setup();
+    const app = path.join(root, "app");
+    writeFileSync(path.join(journals, "NavRoute.json"), '{"Route":[]}');
+    await svc.runNow("test");
+    await settle(svc);
+    rmSync(path.join(journals, "NavRoute.json"));
+    rmSync(path.join(journals, "Journal.2026-09-29T100000.01.log"));
+    rmSync(path.join(app, "edexo-foot-scanned.json"));
+    const dry = await svc.restoreMissingLogs(true);
+    expect(dry).toMatchObject({ written: 3, logs: { written: 2 }, appData: { written: 1 } });
+    expect(existsSync(path.join(app, RESTORE_PENDING_DIR))).toBe(false);
+    const r = await svc.restoreMissingLogs(false);
+    expect(r).toMatchObject({ written: 3, logs: { written: 2 }, appData: { written: 1 } });
+    expect(existsSync(path.join(journals, "Journal.2026-09-29T100000.01.log"))).toBe(true);
+    expect(readFileSync(path.join(journals, "NavRoute.json"), "utf8")).toBe('{"Route":[]}');
+    // EDEXO's file waits for the restart (the launcher's "Restart now" row), then comes back; nothing else moves.
+    expect(existsSync(path.join(app, "edexo-foot-scanned.json"))).toBe(false);
+    expect((await svc.status()).restorePending).toBe(true);
+    applyPendingRestore(app);
+    expect(readFileSync(path.join(app, "edexo-foot-scanned.json"), "utf8")).toBe("{}");
     expect((await svc.restoreMissingLogs(true)).written).toBe(0);
   });
 

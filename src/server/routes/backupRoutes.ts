@@ -98,8 +98,9 @@ export function registerBackupRoutes(app: express.Express, opts: HttpServerOptio
   });
 
   /**
-   * "Restore logs from backup" (plan-1.4.6 §59): `{dryRun: true}` counts the journals missing from the folder the app
-   * reads; `{dryRun: false}` writes them from the newest complete backup. Never replaces a file.
+   * "Restore logs from backup" (plan-1.4.6 §59): `{dryRun: true}` counts every file of the newest complete backup that
+   * is missing — the journal folder's and EDEXO's own; `{dryRun: false}` writes the first and stages the second for the
+   * next start. Never replaces a file.
    */
   app.post("/api/backup/restore-missing", localOnly, async (req, res) => {
     if (!guard(req, res)) return;

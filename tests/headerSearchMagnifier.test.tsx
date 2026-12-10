@@ -77,6 +77,20 @@ describe("the header's search", () => {
     key("Escape", "Escape", input);
     expect(host.querySelector("input")).toBeNull();
     expect(host.querySelector(".journal-system-search-toggle")).not.toBeNull();
+    // The focus is back on the magnifier, not lost to the page (review 2026-12-10).
+    expect(document.activeElement).toBe(host.querySelector(".journal-system-search-toggle"));
+  });
+
+  it('"/" does nothing under an open dialog (review 2026-12-10)', () => {
+    show();
+    const dlg = document.createElement("div");
+    dlg.setAttribute("aria-modal", "true");
+    document.body.appendChild(dlg);
+    key("/", "Slash", document.body);
+    expect(host.querySelector("input")).toBeNull();
+    dlg.remove();
+    key("/", "Slash", document.body);
+    expect(host.querySelector("input")).not.toBeNull();
   });
 
   it('"/" opens it, but not while another field is being typed in', () => {

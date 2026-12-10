@@ -112,7 +112,9 @@ export function useWindowKey(action: string, fallback: string, run: () => void):
   useEffect(() => {
     if (!bind) return;
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.defaultPrevented || ev.repeat || typingInField(ev.target)) return;
+      if (ev.defaultPrevented || ev.repeat || ev.isComposing || typingInField(ev.target)) return;
+      // Not under an open dialog (the System map, Options ...): the key belongs to what is in front (review 2026-12-10).
+      if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
       if (!acceleratorMatches(bind, ev)) return;
       ev.preventDefault();
       runRef.current();

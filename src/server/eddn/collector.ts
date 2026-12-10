@@ -169,6 +169,17 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
   const systems = new Map<string, { stars: Map<number, string> }>();
   const codexRows = new Map<string, CodexRow>();
   const codexFirsts = new Set<string>();
+  /*
+    Bodies he removed from Kept (one, or the whole list): not kept again when another commander's scan of them comes
+    in, and no new notice (review 2026-12-10). Insertion order, the oldest dropped past REMOVED_MAX.
+  */
+  const removed = new Set<string>();
+  const REMOVED_MAX = 20_000;
+  const forget = (key: string) => {
+    removed.delete(key);
+    removed.add(key);
+    if (removed.size > REMOVED_MAX) removed.delete(removed.values().next().value!);
+  };
   const scorer = new EddnScorer(deps.bubble, now);
   const recent: EddnCollectRecentDTO[] = [];
   const byEvent: Record<string, number> = {};
@@ -197,6 +208,7 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
       for (const r of Array.isArray(j.codexRows) ? (j.codexRows as CodexRow[]) : [])
         if (r?.token) codexRows.set(`${r.token}|${r.systemId64}|${r.body ?? ""}`, r);
       for (const f of Array.isArray(j.codexFirsts) ? (j.codexFirsts as unknown[]) : []) if (typeof f === "string") codexFirsts.add(f);
+      for (const r of Array.isArray(j.removed) ? (j.removed as unknown[]) : []) if (typeof r === "string") forget(r);
       scorer.restore(j.score as { daily?: unknown; uploaders?: unknown });
       clearNonPlantNew();
     } catch {
@@ -236,6 +248,7 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
       kept: [...kept.values()],
       codexRows: [...codexRows.values()],
       codexFirsts: [...codexFirsts],
+      removed: [...removed],
       score: scorer.rollups(),
     };
     try {
@@ -376,6 +389,7 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
       changed();
       return;
     }
+    if (removed.has(b.key)) return;
     pending.set(b.key, { body: b, codex });
     if (pending.size > 60_000) pending.delete(pending.keys().next().value!);
     const here = deps.here();
@@ -713,11 +727,15 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
     },
     deleteBody(key) {
       const ok = kept.delete(key);
-      if (ok) changed();
+      if (ok) {
+        forget(key);
+        changed();
+      }
       return ok;
     },
     clearBodies() {
       const n = kept.size;
+      for (const key of kept.keys()) forget(key);
       kept.clear();
       if (n) changed();
       return n;
