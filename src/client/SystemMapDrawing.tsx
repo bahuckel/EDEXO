@@ -2,7 +2,9 @@
  * The system map drawing: the layout from `systemMapLayout.ts`, drawn to look like the game's map
  * (owner, 2026-09-27). No rendered planets or backdrops — a schematic with the game's language:
  * - stars coloured and sized by class, the class letter inside, their full class under the name;
- * - planets and moons tinted by type with the type letter inside (I, RI, HMC…);
+ * - planets and moons tinted by type with a placeholder picture inside (snowflake for ice, a rock for rocky, half of
+ *   each for rocky ice, stacked ingots for metal, leaf / drop / NH3 molecule for Earth-like / water / ammonia worlds;
+ *   systemMapGlyphs.tsx), else the type letter;
  * - a **full ring = atmosphere**, a **⅔ arc = landable** (the game's two blue marks);
  * - a badge with the biological signal count, orange with ×5 when first footfall pays;
  * - ▼ where the ship is, the planet's rings, and a faint grid behind it all;
@@ -20,6 +22,7 @@ import { MARK_PAD, NAME_FONT, type MapItem, type MapLayout, type StarClassKey } 
 import { atmosphereRingColor } from "./planetDisplayUtils";
 import { greenGiantLabel, type GreenGiantVerdict } from "@shared/greenGasGiant";
 import { isGiantStarType, starTypeLabel } from "@shared/starTypeNames";
+import { BodyGlyph, bodyGlyphOf, GLYPH_MIN_R } from "./systemMapGlyphs";
 import { brightestStar, gasGiantStripes, predictGasGiantLook, renderGasGiantDisc, rgbCss, type GasGiantLook } from "@shared/gasGiantLook";
 
 /** The game's blue for the landable arc (and the atmosphere ring when its gas has no colour). */
@@ -341,10 +344,10 @@ function lookOf(det: SystemMapBodyDetailDTO | undefined, mainStar: MainStar): Ga
     radiusM: det.radius,
     mainStar,
     seed: det.bodyKey || det.bodyName,
+    tempPrecise: !det.edsmTemp,
   });
 }
 
-    tempPrecise: !det.edsmTemp,
 /** Generated disc pictures, by body + tint + size: drawn once, reused on every render. */
 const discUrlCache = new Map<string, string | null>();
 
@@ -480,6 +483,8 @@ function MapNode({
       ? "?"
       : n.label.replace(/[*+]/g, "");
   const letterSize = Math.min(r * 0.95, (r * 1.45) / Math.max(1, letter.length * 0.62));
+  // A placeholder picture instead of the letter, for the types that have one (owner 2026-12-10), not over a drawn giant.
+  const glyph = starLike || look || n.isInferredPlaceholder || r < GLYPH_MIN_R ? null : bodyGlyphOf(n.label);
   const name =
     (!n.isStar && !n.isInferredPlaceholder && n.mapLabel.includes("*") ? "*" : "") +
     n.bodyName +
@@ -600,11 +605,13 @@ function MapNode({
           />
         </>
       ) : null}
+      {glyph ? <BodyGlyph kind={glyph} cx={cx} cy={cy} r={r} colours={bc!} /> : null}
       <text
         x={cx}
         y={cy}
         textAnchor="middle"
         dominantBaseline="central"
+        visibility={glyph ? "hidden" : undefined}
         fill={starLike ? starText(sc!.core) : look ? "#f4f0ff" : bc!.text}
         stroke={look ? HALO : undefined}
         strokeWidth={look ? Math.max(1.5, letterSize * 0.16) : undefined}
