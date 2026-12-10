@@ -412,6 +412,14 @@ html[data-ui-style="nebula"] .tab-strip {
   background-color: rgba(var(--shade-top-rgb), 0.5);
   background-image: linear-gradient(rgba(var(--accent-rgb), 0.06), rgba(var(--accent-rgb), 0.06));
 }
+/* A window opened over the header (the metallicity table, the System card's gear) is read over the cards and the sky
+   behind it: nearly solid and frosted, like a window (owner 2026-12-11: the metallicity window "too transparent"). */
+html[data-ui-style="nebula"] :is(.sys-metal-pop, .sys-chooser) {
+  background-color: rgba(var(--shade-top-rgb), 0.92);
+  background-image: linear-gradient(rgba(var(--accent-rgb), 0.08), rgba(var(--accent-rgb), 0.08));
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
+}
 /* What stays put while a list scrolls under it stays solid (or the rows read through), in the same tint. */
 :where(html[data-ui-style="nebula"]) :is(.disc-th, .ency-genus-head, .fdb-scroll th, .tab-pane--backlog th) {
   background: linear-gradient(rgba(var(--accent-rgb), 0.08), rgba(var(--accent-rgb), 0.08)), rgb(var(--shade-top-rgb));
