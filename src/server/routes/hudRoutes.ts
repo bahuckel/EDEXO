@@ -6,8 +6,9 @@ import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { setHudPitch } from "../liveFix.js";
 import { setHudDistance } from "../shipInSystem.js";
 import { fail } from "../errorText.js";
+import { nextJumpDice } from "../nextJumpDice.js";
 
-export function registerHudRoutes(app: express.Express, opts: HttpServerOptions, _ctx: RouteContext): void {
+export function registerHudRoutes(app: express.Express, opts: HttpServerOptions, ctx: RouteContext): void {
   /*
     The pitch the screen marker's page read off the game's HUD (aim/main.tsx, the launcher's pitch reader): local, from
     this PC's own capture, to this PC's own server. `{ pitchDeg, rollDeg }`, or `{}` when it could not read the HUD.
@@ -69,6 +70,19 @@ export function registerHudRoutes(app: express.Express, opts: HttpServerOptions,
       }
     };
   };
+
+  /*
+    The next jump's dice under the Next jump HUD's route line (plan-1.4.6 §89): `?name=` the system, `?address=` its
+    id64 when exact. Asked once per next system while the launcher's option is on.
+  */
+  app.get("/api/hud/next-dice", (req, res) => {
+    const store = opts.getJournalStore?.() ?? null;
+    const p = store?.commanderPos;
+    const here = p && store?.currentSystem ? { name: store.currentSystem, pos: [p.x, p.y, p.z] as const } : null;
+    const name = String(req.query.name ?? "").trim().slice(0, 80);
+    if (!name) return void res.status(400).json({ ok: false, error: "name is required." });
+    res.json({ ok: true, ...nextJumpDice(store, ctx.root, name, Number(req.query.address), here) });
+  });
 
   app.get("/api/hud/overlay", async (_req, res) => {
     const bridge = hudBridgeOr501(res);

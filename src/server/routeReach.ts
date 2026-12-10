@@ -280,6 +280,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   // routes/hudRoutes.ts
   "POST /api/hud-pitch": "pc",
   "POST /api/hud-target-distance": "pc",
+  "GET /api/hud/next-dice": "lan", // the Next jump HUD's dice grid; the phone's HUD asks too
   "GET /api/hud/overlay": "lan",
   // The HUD's windows on the PC's screen: the phone is a window or a HUD, it does not drive the PC (owner 2026-11-13;
   // was "lan" under the 2026-11-07 rule). The PC's own windows use IPC, not these.

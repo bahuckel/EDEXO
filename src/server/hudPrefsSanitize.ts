@@ -32,6 +32,7 @@ export function sanitizeHudPrefs(raw: unknown): HudPrefsDTO | null {
   if (r.hudType === "original" || r.hudType === "title" || r.hudType === "elite") out.hudType = r.hudType;
   if (r.credit === "off" || r.credit === "top" || r.credit === "bottom") out.credit = r.credit;
   if (typeof r.nextBoxel === "boolean") out.nextBoxel = r.nextBoxel;
+  if (typeof r.nextDice === "boolean") out.nextDice = r.nextDice;
   if (typeof r.refuelBar === "boolean") out.refuelBar = r.refuelBar;
   if (typeof r.radarAlways === "boolean") out.radarAlways = r.radarAlways;
   if (typeof r.pitchReader === "boolean") out.pitchReader = r.pitchReader;

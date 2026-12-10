@@ -1,0 +1,92 @@
+/**
+ * The next jump's four facts for the HUD (plan-1.4.6 §89; shared/nextJumpDice.ts): age, bodies, metallicity and birth
+ * mass, as the Boxels table's dice columns have them (client/boxel/boxelColumns.tsx), real values first (owner
+ * 2026-12-10: "Real first. Dice backup"):
+ * - age: his scan of the arrival star, else the system's age path from its dice (window / young / old);
+ * - bodies: the FSS's count (his honk, kept after a sale), else what systems with its dice hold (shared/planetOdds.ts);
+ * - metallicity: the boxel's, as the System card's chip reads it (server/systemMetal.ts: his scans, else the files);
+ * - birth mass: the arrival star's, from the dice only (a scan gives the star's mass now, not at birth).
+ * EDEXO-API's view of systems he has not flown slots in between the two once it is online (§91; "coming soon").
+ * Asked by the HUD once per next system, only while the option is on: nothing here runs per snapshot.
+ */
+import type { GameStateStore } from "./gameState.js";
+import { parseBoxel } from "../shared/boxel.js";
+import { boxelFrame } from "../shared/stellarPlacement.js";
+import { boxelFrameFor } from "./boxelPositions.js";
+import { systemDiceOf, AGE_PATH_TEXT } from "../shared/systemDice.js";
+import { planetOddsOf, planetOddsWords } from "../shared/planetOdds.js";
+import { METAL_LEVEL_SHORT } from "../shared/metallicity.js";
+import { systemMetalAnswer } from "./systemMetal.js";
+import { arrivalStarScan, systemBodyTally } from "./snapshotSystemInfo.js";
+import type { NextJumpDiceCell, NextJumpDiceDTO } from "../shared/nextJumpDice.js";
+
+/** The system's exact address from its procedural name and its boxel's frame (as the Boxels table builds it). */
+function diceAddress(name: string, address: number): { code: string; address: bigint } | null {
+  const b = parseBoxel(name);
+  if (!b || b.index == null) return null;
+  const own = Number.isSafeInteger(address) && address > 0 ? boxelFrame(address) : null;
+  const frame = own?.code === b.massCode ? own : boxelFrameFor(b.prefix);
+  if (!frame) return null;
+  return { code: frame.code, address: frame.base | (BigInt(b.index) << frame.shift) };
+}
+
+const fmtMass = (m: number) => (m >= 10 ? m.toFixed(1) : m.toFixed(2));
+
+export function nextJumpDice(
+  store: GameStateStore | null,
+  root: string,
+  name: string,
+  address: number,
+  here: { name: string; pos: readonly [number, number, number] } | null,
+): NextJumpDiceDTO {
+  const at = diceAddress(name, address);
+  const dice = at ? systemDiceOf(at.code, at.address) : null;
+  const odds = at ? planetOddsOf(at.code, at.address) : null;
+  const addr = Number.isSafeInteger(address) && address > 0 ? address : null;
+
+  let age: NextJumpDiceCell | null = null;
+  const scan = store && addr != null ? arrivalStarScan(store, addr) : null;
+  if (scan?.age != null && scan.age >= 0) {
+    age = { text: `${Math.round(scan.age).toLocaleString("en-US")} My`, title: "The system's age, from your scan of its arrival star", from: "scan" };
+  } else if (dice) {
+    const t = AGE_PATH_TEXT[dice.path];
+    age = { text: t.short, title: `${t.title} (the system's dice; no scan of it yet)`, from: "dice" };
+  }
+
+  let bodies: NextJumpDiceCell | null = null;
+  const total = store && addr != null ? systemBodyTally(store, addr).total : null;
+  if (total != null && total > 0) {
+    bodies = { text: `${total}`, title: "Bodies in the system, from your discovery scan (FSS)", from: "honk" };
+  } else if (odds) {
+    const w = planetOddsWords(odds);
+    bodies = { text: w.bodies, title: `${w.title}\n(the system's dice; not honked yet)`, from: "dice" };
+  }
+
+  let metal: NextJumpDiceCell | null = null;
+  const m = systemMetalAnswer(store, root, name, address, here);
+  if (m.metal) {
+    const v = m.metal.metal;
+    const what = m.metal.kind === "helium" ? `gas giant helium ${v.factor.toFixed(2)} %` : `temperature factor ${v.factor.toFixed(4)}`;
+    const mine = v.from === "scan" || v.from === "gasGiants";
+    metal = {
+      text: METAL_LEVEL_SHORT[v.level],
+      title: `The boxel's metallicity: ${what}, read from ${mine ? "your scans" : "the shipped data"} (${v.witnesses} ${m.metal.kind === "helium" ? "systems" : "stars"})`,
+      from: "boxel",
+    };
+  } else if (m.noData) {
+    metal = {
+      text: "No data",
+      title:
+        m.noData.kind === "helium"
+          ? "Nothing has read this boxel's metallicity yet: scan a gas giant in it"
+          : "Nothing has read this boxel's metallicity yet: scan arrival stars in it",
+      from: "boxel",
+    };
+  }
+
+  const birthMass: NextJumpDiceCell | null = dice
+    ? { text: `${fmtMass(dice.birthMass)} M☉`, title: "The arrival star's birth mass, from the system's dice (solar masses)", from: "dice" }
+    : null;
+
+  return { system: name, dice: !!at, age, bodies, metal, birthMass };
+}

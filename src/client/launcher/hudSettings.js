@@ -46,6 +46,7 @@ var LS_HUD_RELEVANT = "edexoHudRelevant";
 var LS_HUD_TYPE = "edexoHudType";
 var LS_HUD_CREDIT = "edexoHudCredit";
 var LS_HUD_NEXT_BOXEL = "edexoHudNextBoxel";
+var LS_HUD_NEXT_DICE = "edexoHudNextDice";
 /* The fuel bar at a neutron route's refuel stop (2026-10-29): on unless switched off. */
 var LS_HUD_REFUEL_BAR = "edexoHudRefuelBar";
 var LS_HUD_RADAR_ALWAYS = "edexoHudRadarAlways";
@@ -103,6 +104,7 @@ function hudPrefsNow() {
   try { prefs.hudType = localStorage.getItem(LS_HUD_TYPE) || "original"; } catch (e) { caught("read " + LS_HUD_TYPE, e); }
   try { prefs.credit = localStorage.getItem(LS_HUD_CREDIT) || "off"; } catch (e) { caught("read " + LS_HUD_CREDIT, e); }
   try { prefs.nextBoxel = localStorage.getItem(LS_HUD_NEXT_BOXEL) === "1"; } catch (e) { caught("read " + LS_HUD_NEXT_BOXEL, e); }
+  try { prefs.nextDice = localStorage.getItem(LS_HUD_NEXT_DICE) === "1"; } catch (e) { caught("read " + LS_HUD_NEXT_DICE, e); }
   try { prefs.refuelBar = localStorage.getItem(LS_HUD_REFUEL_BAR) !== "0"; } catch (e) { caught("read " + LS_HUD_REFUEL_BAR, e); }
   try { prefs.radarAlways = localStorage.getItem(LS_HUD_RADAR_ALWAYS) === "1"; } catch (e) { caught("read " + LS_HUD_RADAR_ALWAYS, e); }
   try { prefs.pitchReader = localStorage.getItem(LS_HUD_PITCH_READER) === "1"; } catch (e) { caught("read " + LS_HUD_PITCH_READER, e); }
@@ -291,6 +293,7 @@ function syncHudTypeUi() {
 const hudCredit = /** @type {HTMLSelectElement} */ (document.getElementById("hudCredit"));
 /* "Next boxel" under the Next jump HUD (plan 2.7): off unless chosen. */
 const hudNextBoxel = /** @type {HTMLInputElement} */ (document.getElementById("hudNextBoxel"));
+const hudNextDice = /** @type {HTMLInputElement} */ (document.getElementById("hudNextDice"));
 const hudRefuelBar = /** @type {HTMLInputElement} */ (document.getElementById("hudRefuelBar"));
 const hudRadarAlways = /** @type {HTMLInputElement} */ (document.getElementById("hudRadarAlways"));
 const hudAim = /** @type {HTMLInputElement} */ (document.getElementById("hudAim"));
@@ -538,6 +541,7 @@ async function loadHudSettingsIntoModal() {
   if (hudType) hudType.value = (function () { try { return localStorage.getItem(LS_HUD_TYPE) || "original"; } catch (e) { return "original"; } })();
   if (hudCredit) hudCredit.value = (function () { try { var v = localStorage.getItem(LS_HUD_CREDIT); return v === "top" || v === "bottom" ? v : "off"; } catch (e) { return "off"; } })();
   if (hudNextBoxel) hudNextBoxel.checked = (function () { try { return localStorage.getItem(LS_HUD_NEXT_BOXEL) === "1"; } catch (e) { return false; } })();
+  if (hudNextDice) hudNextDice.checked = (function () { try { return localStorage.getItem(LS_HUD_NEXT_DICE) === "1"; } catch (e) { return false; } })();
   if (hudRefuelBar) hudRefuelBar.checked = (function () { try { return localStorage.getItem(LS_HUD_REFUEL_BAR) !== "0"; } catch (e) { return true; } })();
   if (hudRadarAlways) hudRadarAlways.checked = (function () { try { return localStorage.getItem(LS_HUD_RADAR_ALWAYS) === "1"; } catch (e) { return false; } })();
   HUD_CZ_PREFS.forEach(function (p) {
@@ -651,6 +655,12 @@ export function start() {
   if (hudNextBoxel) {
     hudNextBoxel.addEventListener("change", function () {
       try { localStorage.setItem(LS_HUD_NEXT_BOXEL, hudNextBoxel.checked ? "1" : "0"); } catch (e) { caught("save " + LS_HUD_NEXT_BOXEL, e); }
+      syncHudPrefs();
+    });
+  }
+  if (hudNextDice) {
+    hudNextDice.addEventListener("change", function () {
+      try { localStorage.setItem(LS_HUD_NEXT_DICE, hudNextDice.checked ? "1" : "0"); } catch (e) { caught("save " + LS_HUD_NEXT_DICE, e); }
       syncHudPrefs();
     });
   }

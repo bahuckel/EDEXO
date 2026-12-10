@@ -8,6 +8,7 @@ import { liveProgressShort } from "@shared/routeProgress";
 import { fsdPercent } from "@shared/fsdWear";
 import { isGiantStarType, starTypeLabel, starTypeShort } from "@shared/starTypeNames";
 import { scoopableStarType } from "@shared/stellarScoop";
+import type { NextJumpDiceCell, NextJumpDiceDTO } from "@shared/nextJumpDice";
 
 /* ============================================================== Next jump ==================== */
 /*
@@ -610,6 +611,79 @@ function RouteStrip({ d }: { d: HudSnapshot }) {
   return <div className="jump__route" data-f="route" hidden ref={el} />;
 }
 
+/*
+  The next jump's dice (owner 2026-12-10, plan-1.4.6 §89): age, bodies, metallicity and birth mass of the system the
+  Next jump section names, in a 2×2 grid under the route line. Off unless chosen in the launcher (edexoHudNextDice).
+  Asked once per system (server/nextJumpDice.ts: real values first, the dice where none), never per snapshot; a failed
+  ask is asked again after half a minute.
+*/
+const nextDice: { key: string | null; value: NextJumpDiceDTO | null; failedAt: number } = { key: null, value: null, failedAt: 0 };
+const diceListeners = new Set<() => void>();
+let diceRev = 0;
+function askNextDice(key: string, name: string, address: number | null): void {
+  const retry = nextDice.failedAt && Date.now() - nextDice.failedAt > 30000;
+  if (!key || (key === nextDice.key && !retry)) return;
+  nextDice.key = key;
+  nextDice.failedAt = 0;
+  nextDice.value = null;
+  const q = "name=" + encodeURIComponent(name) + (address != null ? "&address=" + address : "");
+  fetch(api("/api/hud/next-dice?" + q), { cache: "no-store" })
+    .then((r) => {
+      if (!r.ok) nextDice.failedAt = Date.now();
+      return r.ok ? (r.json() as Promise<NextJumpDiceDTO>) : null;
+    })
+    .then((j) => {
+      // A newer system was asked for meanwhile: this answer is not for it.
+      if (nextDice.key !== key) return;
+      nextDice.value = j;
+      diceRev++;
+      for (const l of diceListeners) l();
+    })
+    .catch(() => {
+      nextDice.failedAt = Date.now();
+    });
+}
+
+function DiceCell({ k, c }: { k: string; c: NextJumpDiceCell | null }) {
+  return (
+    <div className={"jump__dice-c" + (c && c.from === "dice" ? " jump__dice-c--dice" : "")} title={c ? c.title : undefined}>
+      <span className="jump__dice-k">{k}</span> <span className="jump__dice-v">{c ? c.text : "—"}</span>
+    </div>
+  );
+}
+
+function NextDice({ d }: { d: HudSnapshot }) {
+  useSyncExternalStore(
+    (l) => {
+      diceListeners.add(l);
+      return () => diceListeners.delete(l);
+    },
+    () => diceRev,
+  );
+  const on = pref("edexoHudNextDice", "0") === "1";
+  const jt = d.jumpTarget;
+  const name = jt && jt.starSystem ? jt.starSystem : "";
+  const address = jt && Number.isSafeInteger(jt.systemAddress) ? jt.systemAddress : null;
+  const key = name ? name + "|" + (address ?? "") : "";
+  useLayoutEffect(() => {
+    if (on) askNextDice(key, name, address);
+  });
+  const v = on && nextDice.key === key ? nextDice.value : null;
+  const any = !!v && !!(v.age || v.bodies || v.metal || v.birthMass);
+  return (
+    <div className="jump__dice" data-f="dice" hidden={!any}>
+      {any ? (
+        <>
+          <DiceCell k="Age" c={v!.age} />
+          <DiceCell k="Bodies" c={v!.bodies} />
+          <DiceCell k="Metal" c={v!.metal} />
+          <DiceCell k="Birth mass" c={v!.birthMass} />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 function Jump({ d }: { d: HudSnapshot }) {
   const jt = d.jumpTarget as JumpTarget | null | undefined;
   const has = !!(jt && jt.starSystem);
@@ -656,6 +730,7 @@ function Jump({ d }: { d: HudSnapshot }) {
         </div>
       </div>
       <RouteStrip d={d} />
+      <NextDice d={d} />
       <UnsavedRoute d={d} />
       <NeutronLive d={d} />
       <RefuelBar d={d} />

@@ -1192,6 +1192,40 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
 .jump__boxel-v {
   color: var(--bio);
 }
+/* The next jump's dice (plan-1.4.6 §89): 2×2 under the route line; a value from the dice is dimmer than a real one. */
+.jump__dice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.1rem 0.6rem;
+  margin-top: 0.3rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+}
+.jump__dice[hidden] {
+  display: none;
+}
+.jump__dice-c {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+.jump__dice-k {
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hud);
+}
+.jump__dice-v {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--hud-hi);
+}
+.jump__dice-c--dice .jump__dice-v {
+  opacity: 0.7;
+  font-style: italic;
+}
 .jump--none .jump__tri {
   opacity: 0.35;
 }

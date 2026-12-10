@@ -71,6 +71,8 @@ export function serverPref(key: string): string | null {
       return str(p.credit);
     case "edexoHudNextBoxel":
       return bool(p.nextBoxel);
+    case "edexoHudNextDice":
+      return bool(p.nextDice);
     case "edexoHudRefuelBar":
       return bool(p.refuelBar);
     case "edexoHudRadarAlways":
