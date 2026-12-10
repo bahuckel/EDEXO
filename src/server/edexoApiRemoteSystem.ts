@@ -11,6 +11,7 @@
  * Predictions run without the gas shares and the ice content.
  */
 import { sharedEdexoApi, type EdexoApiClient } from "./edexoApiClient.js";
+import { journalSymbolKey, lastGameEnglishNames, type GameEnglishNames } from "./journalEnglish.js";
 
 type Obj = Record<string, unknown>;
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -106,6 +107,41 @@ export function parentsFromNames(bodies: ApiBody[]): Map<number, Array<Record<st
 }
 
 /** /v1/system/<id64>'s answer as a Spansh dump; null when it has no bodies. */
+/**
+ * EDEXO-API's species per body (other commanders' codex entries and organic scans, owner 2026-12-10) as a Spansh
+ * system record's landmarks, so loggedSpeciesFromSystem reads them like Spansh's ("logged by others"). Symbols to the
+ * game's English names (data/codex/game-english-names.json); a symbol it has no name for is left out. Null: none.
+ */
+export function edexoApiLoggedAsSpanshRecord(
+  systemName: string,
+  bodies: readonly Obj[],
+  bio: unknown,
+  names: GameEnglishNames | null = lastGameEnglishNames(),
+): Obj | null {
+  if (!bio || typeof bio !== "object" || !names) return null;
+  const nameOf = (sym: string) => {
+    const k = journalSymbolKey(sym);
+    return names.game.get(k) ?? names.edsm.get(k) ?? null;
+  };
+  const relOf = new Map(bodies.map((b) => [num(b.bodyId), str(b.name)]));
+  const out: Obj[] = [];
+  for (const [id, list] of Object.entries(bio as Record<string, unknown>)) {
+    if (!Array.isArray(list)) continue;
+    const bodyId = Number(id);
+    // A body EDEXO-API has no row for has no name to put them on (not the main star's).
+    if (!relOf.has(bodyId)) continue;
+    const rel = relOf.get(bodyId);
+    const landmarks: Obj[] = [];
+    for (const s of list) {
+      const species = s && typeof s === "object" ? nameOf(String((s as Obj).species ?? "")) : null;
+      if (!species || landmarks.some((l) => l.subtype === species)) continue;
+      landmarks.push({ type: species.split(" ")[0], subtype: species, value: 1 });
+    }
+    if (landmarks.length) out.push({ name: rel ? `${systemName} ${rel}` : systemName, landmarks });
+  }
+  return out.length ? { bodies: out } : null;
+}
+
 export function edexoApiSystemAsSpanshDump(answer: unknown): Obj | null {
   const root = answer && typeof answer === "object" ? (answer as Obj) : null;
   const sys = root?.system && typeof root.system === "object" ? (root.system as Obj) : null;
@@ -155,7 +191,10 @@ export function edexoApiSystemAsSpanshDump(answer: unknown): Obj | null {
   const x = num(sys.x);
   const y = num(sys.y);
   const z = num(sys.z);
+  // Not Spansh's dump shape: remoteSystems.ts shapeRemote reads it as the "logged by others" record for EDEXO-API.
+  const logged = edexoApiLoggedAsSpanshRecord(name, list, root?.bio);
   return {
+    ...(logged ? { edexoLogged: logged } : {}),
     system: {
       name,
       id64: Number(sys.id64),
@@ -210,11 +249,12 @@ export async function edexoApiSystemDumps(
   for (let i = 0; i < known.length; i += BODIES_PER_REQUEST) {
     if (!api.usable) return undefined;
     const chunk = known.slice(i, i + BODIES_PER_REQUEST);
-    const r = await api.postJson<{ bodies?: Record<string, unknown> }>("/v1/bodies", { ids: chunk.map(String) });
+    const r = await api.postJson<{ bodies?: Record<string, unknown>; bio?: Record<string, unknown> }>("/v1/bodies", { ids: chunk.map(String) });
     if (!r || !r.bodies || typeof r.bodies !== "object") return undefined;
     for (const id of chunk) {
       const bodies = r.bodies[String(id)];
-      out.set(id, edexoApiSystemAsSpanshDump({ system: systems.get(id), bodies: Array.isArray(bodies) ? bodies : [] }));
+      const bio = r.bio && typeof r.bio === "object" ? (r.bio as Record<string, unknown>)[String(id)] : undefined;
+      out.set(id, edexoApiSystemAsSpanshDump({ system: systems.get(id), bodies: Array.isArray(bodies) ? bodies : [], bio }));
     }
   }
   return out;

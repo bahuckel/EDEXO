@@ -204,9 +204,13 @@ function shapeRemote(
   const shaped = spanshDumpToExplorationRecords(dumpData, id, nameHint);
   if (!shaped.ok) return { ok: false, error: source === "edexo-api" ? shaped.error.replace(/^Spansh/, "EDEXO-API") : shaped.error };
   const bio = remoteBioFromDump(dumpData);
+  // EDEXO-API's species seen per body ride in its dump (edexoApiRemoteSystem.ts edexoLogged), Spansh's in its record.
+  const apiLogged = source === "edexo-api" ? obj(dumpData)?.edexoLogged : undefined;
   const logged = sysData
     ? loggedSpeciesFromSystem(sysData)
-    : {
+    : apiLogged
+      ? loggedSpeciesFromSystem(apiLogged)
+      : {
         byBodyName: new Map<string, { genus: string; species: string }[]>(),
         coords: null,
         updatedAt: null,

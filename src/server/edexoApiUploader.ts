@@ -69,10 +69,12 @@ const QUEUE_MAX = 2_000;
 const BACKOFF_MIN_MS = 60_000;
 const BACKOFF_MAX_MS = 30 * 60_000;
 
-/** What EDEXO-API keeps (its ingest.ts); the rest is not sent there. */
+/** What EDEXO-API keeps (its ingest.ts); the rest is not sent there. Biology since 2026-12-10 (owner: keep it). */
 export function edexoApiWants(schema: string, event: string): boolean {
   if (schema.startsWith("journal/")) return ["FSDJump", "Location", "CarrierJump", "Scan", "SAASignalsFound"].includes(event);
-  return ["fssbodysignals/", "fssdiscoveryscan/", "fssallbodiesfound/", "navroute/"].some((p) => schema.startsWith(p));
+  return ["fssbodysignals/", "fssdiscoveryscan/", "fssallbodiesfound/", "navroute/", "codexentry/", "scanorganic/"].some((p) =>
+    schema.startsWith(p),
+  );
 }
 
 export interface EdexoApiPostResult {

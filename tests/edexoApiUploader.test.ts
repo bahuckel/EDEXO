@@ -55,6 +55,9 @@ describe("EDEXO-API sender", () => {
     expect(edexoApiWants("journal/1", "Docked")).toBe(false);
     expect(edexoApiWants("navroute/1", "NavRoute")).toBe(true);
     expect(edexoApiWants("commodity/3", "")).toBe(false);
+    // Biology since 2026-12-10 (owner: keep other commanders' biology in EDEXO-API).
+    expect(edexoApiWants("codexentry/1", "CodexEntry")).toBe(true);
+    expect(edexoApiWants("scanorganic/1", "ScanOrganic")).toBe(true);
   });
 
   it("batches, gets a token once, sends gzipped without the commander's name", async () => {

@@ -57,6 +57,11 @@ export function gameEnglishNames(projectRoot: string): GameEnglishNames | null {
   return names;
 }
 
+/** The table as last read (the boot's journal replay reads it): for code with no project root at hand; null before. */
+export function lastGameEnglishNames(): GameEnglishNames | null {
+  return memo?.names ?? null;
+}
+
 /** Refresh exomastery (speciesCacheReload.ts) and tests: the table is read again. */
 export function clearGameEnglishNames(): void {
   memo = null;
