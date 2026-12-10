@@ -890,17 +890,23 @@ describe("HUD carrier (owner, 2026-11-02: carrier jump timer)", () => {
       expect(f("to")).toBe("G 224-46");
       expect(f("lockdown")).toBe("06:40");
       expect(f("who")).toBe("NO MONEY FOR SQUADRON (KBX-05T) · 512 t tritium");
+      // The same snapshot later: the page's one-second clock draws the countdown again (sections draw on their own
+      // fields since 2026-12-10, plan-1.4.6 §88a item 5).
+      const clock = () => (HUD as unknown as { applyRelevance: () => void }).applyRelevance();
       vi.setSystemTime(dep - 60_000);
       HUD.render({ carrierJump: cj });
+      clock();
       expect(f("status")).toBe("Locked down");
       expect(f("depart")).toBe("01:00");
       vi.setSystemTime(dep + 30_000);
       HUD.render({ carrierJump: cj });
-      HUD.render({ carrierJump: cj });
+      clock();
+      clock();
       expect(f("status")).toBe("Jumping");
       expect(cues).toEqual(["carrierLockdown", "carrierJump"]);
       vi.setSystemTime(dep + 120_000);
       HUD.render({ carrierJump: cj });
+      clock();
       expect(f("cooldown")).toBe("04:00");
       HUD.render({ carrierJump: null });
       expect(f("idle")).toBe("No carrier jump scheduled.");

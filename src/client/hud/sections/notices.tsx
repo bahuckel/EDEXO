@@ -78,6 +78,8 @@ function Notices({ d }: { d: HudSnapshot }) {
 }
 
 export const notices: HudSection = {
+  // What it reads of the snapshot: drawn again only when one of these changed (Panel.tsx; tests/hudSectionKeys.test.tsx).
+  keys: ["notices"],
   title: "Notices",
   // Not through freshItems: a notice already in the first snapshot is not news, so nothing may be seen before it.
   initial: () => (

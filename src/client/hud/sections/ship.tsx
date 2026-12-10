@@ -271,6 +271,8 @@ function Ship({ s }: { s: ShipDamageState }) {
 }
 
 export const ship: HudSection = {
+  // What it reads of the snapshot: drawn again only when one of these changed (Panel.tsx; tests/hudSectionKeys.test.tsx).
+  keys: ["shipDamage"],
   title: "Ship",
   /* "Only when relevant": the hull or a module is damaged (under 95 %), not merely worn. */
   relevant: (d: HudSnapshot) => {
@@ -308,4 +310,6 @@ export const ship: HudSection = {
         <p className="hud-note">No loadout yet: the game writes one when you load in, outfit or repair.</p>
       </>
     ),
+  // "Its hull as of its last hit, 5 min ago": the minutes move without a new snapshot.
+  ticks: "minute",
 };

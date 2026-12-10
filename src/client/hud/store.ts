@@ -8,6 +8,32 @@ import { useSyncExternalStore } from "react";
 import type { HudSnapshot } from "./types";
 
 let snapshot: HudSnapshot | null = null;
+/** Each field's JSON as last seen, to keep an unchanged field as the same object (setSnapshot). */
+const fieldJson = new Map<string, string>();
+
+/*
+  A new snapshot keeps the previous one's object for every field whose JSON did not change (HUD review 2026-12-10, plan
+  §88a item 5): a section is drawn again only when a field it reads is a new object (Panel.tsx sectionHostSame). Done in
+  place on the new snapshot, which main.tsx also keeps as HUD.lastSnapshot. ~16 kB of JSON per frame, well under 1 ms.
+*/
+function keepUnchanged(prev: HudSnapshot | null, next: HudSnapshot): void {
+  const n = next as Record<string, unknown>;
+  const p = prev as Record<string, unknown> | null;
+  const seen = new Set<string>();
+  for (const k of Object.keys(n)) {
+    seen.add(k);
+    let j: string | undefined;
+    try {
+      j = JSON.stringify(n[k]) ?? "undefined";
+    } catch {
+      fieldJson.delete(k);
+      continue;
+    }
+    if (p && k in p && fieldJson.get(k) === j) n[k] = p[k];
+    else fieldJson.set(k, j);
+  }
+  for (const k of [...fieldJson.keys()]) if (!seen.has(k)) fieldJson.delete(k);
+}
 let liveRev = 0;
 let tickRev = 0;
 let prefsRev = 0;
@@ -23,6 +49,7 @@ export const hudStore = {
   },
   snapshot: () => snapshot,
   setSnapshot(d: HudSnapshot): void {
+    if (d && typeof d === "object") keepUnchanged(snapshot, d);
     snapshot = d;
     emit();
   },

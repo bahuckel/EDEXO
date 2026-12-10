@@ -253,6 +253,8 @@ function Distance({ d, waiting = false }: { d: HudSnapshot; waiting?: boolean })
 }
 
 export const distance: HudSection = {
+  // What it reads of the snapshot: drawn again only when one of these changed (Panel.tsx; tests/hudSectionKeys.test.tsx).
+  keys: ["exoMinimap", "exoOrganicOverlay", "journalBoot"],
   /* "Only when relevant": on or near a surface, where the tracker is live. */
   relevant: (d) => !d.journalBoot && !!d.exoOrganicOverlay && d.exoOrganicOverlay.visible === true,
   title: "Exo-distance tracker",

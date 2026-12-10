@@ -90,6 +90,8 @@ function Achievement({ d }: { d: HudSnapshot }) {
 }
 
 export const achievement: HudSection = {
+  // What it reads of the snapshot: drawn again only when one of these changed (Panel.tsx; tests/hudSectionKeys.test.tsx).
+  keys: ["trackedAchievement"],
   title: "Achievement",
   state: (d) => {
     const a = d.trackedAchievement;

@@ -53,6 +53,23 @@ function relevantNow(
   merged HUD only the section itself retints, so a finished discovery scan does not paint the sample tracker blue
   for the rest of the visit.
 */
+/**
+ * Draw a section again? On its rev (a tick, a radar frame, a settings change), its idle / single place, or a change in
+ * a snapshot field it reads (HudSection.keys). Before this every section drew on every snapshot (HUD review 2026-12-10).
+ */
+export function sectionHostSame(
+  a: { sections: Record<string, HudSection>; name: string; d: HudSnapshot | null; idle: boolean; single: boolean; rev: string },
+  b: typeof a,
+): boolean {
+  if (a.name !== b.name || a.sections !== b.sections || a.idle !== b.idle || a.single !== b.single || a.rev !== b.rev) return false;
+  if (a.d === b.d) return true;
+  if (!a.d || !b.d) return false;
+  const keys = b.sections[b.name]?.keys;
+  if (!keys) return false;
+  for (const k of keys) if (!Object.is(a.d[k], b.d[k])) return false;
+  return true;
+}
+
 const SectionHost = memo(function SectionHost({
   sections,
   name,
@@ -104,7 +121,7 @@ const SectionHost = memo(function SectionHost({
       {content}
     </section>
   );
-});
+}, sectionHostSame);
 
 function Credit({ bottom }: { bottom: boolean }) {
   return (
@@ -122,7 +139,13 @@ function Credit({ bottom }: { bottom: boolean }) {
 
 /** Whether a section is drawn again on the clock now (HudSection.ticks). */
 export function sectionTicks(sec: HudSection, d: HudSnapshot | null): boolean {
-  return typeof sec.ticks === "function" ? !!d && sec.ticks(d) : !!sec.ticks;
+  return typeof sec.ticks === "function" ? !!d && sec.ticks(d) : sec.ticks === true;
+}
+
+/** The clock's part of a section's rev: each second while it counts, the minute for a "minute" section, else none. */
+export function sectionTickPart(sec: HudSection, d: HudSnapshot | null, tick: number, nowMs: number): string | number {
+  if (sec.ticks === "minute") return `m${Math.floor(nowMs / 60_000)}`;
+  return sectionTicks(sec, d) ? tick : 0;
 }
 
 export function Panel({
@@ -143,7 +166,8 @@ export function Panel({
   const live = useLiveRev();
   const prefs = usePrefsRev();
   const lastRelevantAt = useRef<Record<string, number>>({});
-  const shown = relevantNow(sections, list, d, Date.now(), lastRelevantAt.current);
+  const now = Date.now();
+  const shown = relevantNow(sections, list, d, now, lastRelevantAt.current);
   const idle = !list.some((n) => shown[n]);
   const single = list.length === 1;
   useLayoutEffect(() => {
@@ -157,7 +181,7 @@ export function Panel({
       {credit === "top" ? <Credit bottom={false} /> : null}
       {list.map((n) => {
         const sec = sections[n]!;
-        const rev = `${prefs}|${sectionTicks(sec, d) ? tick : 0}|${sec.live ? live : 0}`;
+        const rev = `${prefs}|${sectionTickPart(sec, d, tick, now)}|${sec.live ? live : 0}`;
         return (
           <SectionHost
             key={n}

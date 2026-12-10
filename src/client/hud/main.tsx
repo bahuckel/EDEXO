@@ -589,10 +589,14 @@ HUD.mount = function (names: string[] | null | undefined, opts?: { noTimers?: bo
       section counts something (the run clock, notices leaving, a carrier's countdown) or the "only when relevant"
       hold may run out. Every page used to redraw each second, with nothing to count.
     */
+    let lastMinute = Math.floor(Date.now() / 60_000);
     setInterval(() => {
       tiltCheck();
       const d = HUD.lastSnapshot as HudSnapshot | null;
-      if (relevantOn() || list.some((n) => SECTIONS[n] && sectionTicks(SECTIONS[n]!, d))) hudStore.bumpTick();
+      const minute = Math.floor(Date.now() / 60_000);
+      const newMinute = minute !== lastMinute && list.some((n) => SECTIONS[n]?.ticks === "minute");
+      lastMinute = minute;
+      if (newMinute || relevantOn() || list.some((n) => SECTIONS[n] && sectionTicks(SECTIONS[n]!, d))) hudStore.bumpTick();
     }, 1000);
   }
 

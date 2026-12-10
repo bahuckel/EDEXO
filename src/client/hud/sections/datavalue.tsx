@@ -44,6 +44,8 @@ function DataValue({ d }: { d: HudSnapshot }) {
 }
 
 export const datavalue: HudSection = {
+  // What it reads of the snapshot: drawn again only when one of these changed (Panel.tsx; tests/hudSectionKeys.test.tsx).
+  keys: ["explorationScanDataValueCredits", "includeExplorationScanDataInDataValue", "organicDataValueCredits", "organicPendingSampleCount"],
   title: "Data value",
   initial: () => (
     <>

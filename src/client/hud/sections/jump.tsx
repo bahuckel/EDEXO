@@ -771,6 +771,8 @@ function Jump({ d }: { d: HudSnapshot }) {
 }
 
 export const jump: HudSection = {
+  // What it reads of the snapshot: drawn again only when one of these changed (Panel.tsx; tests/hudSectionKeys.test.tsx).
+  keys: ["boxelCopied", "currentSystemAddress", "fsdHealth", "huntRev", "jumpTarget", "jumponium", "liveShipFuelRange", "navRouteUnsaved", "neutronLive", "remainingJumpsInRoute"],
   title: "Next jump",
   render: (d) => <Jump d={d} />,
 };

@@ -333,6 +333,8 @@ function Candidates({ d }: { d: HudSnapshot }) {
 }
 
 export const candidates: HudSection = {
+  // What it reads of the snapshot: drawn again only when one of these changed (Panel.tsx; tests/hudSectionKeys.test.tsx).
+  keys: ["bodies", "exoOrganicOverlay", "exoOverlayFocusBody", "exoOverlayFocusBodyKey", "journalBoot", "shipRegion", "statusDestination"],
   initial: () => <Shell d={{}} status="Waiting for journal" facts={NONE} />,
   /* "Only when relevant": a body with biological signals is in focus. */
   relevant: (d) => {

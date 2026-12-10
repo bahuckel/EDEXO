@@ -134,6 +134,8 @@ function Waiting() {
 }
 
 export const fss: HudSection = {
+  // What it reads of the snapshot: drawn again only when one of these changed (Panel.tsx; tests/hudSectionKeys.test.tsx).
+  keys: ["dScanBodies", "hyperspaceJump"],
   initial: () => <Waiting />,
   /* "Only when relevant": a jump under way, or the system still has bodies to find. */
   relevant: (d) => {

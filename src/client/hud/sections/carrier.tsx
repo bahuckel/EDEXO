@@ -90,6 +90,8 @@ function Carrier({ d }: { d: HudSnapshot }) {
 }
 
 export const carrier: HudSection = {
+  // What it reads of the snapshot: drawn again only when one of these changed (Panel.tsx; tests/hudSectionKeys.test.tsx).
+  keys: ["carrierJump"],
   title: "Carrier",
   relevant: (d) => carrierPhase(d.carrierJump, Date.now()) != null,
   // Amber while the pads are closed or the jump is under way: no docking or launching now.

@@ -19,11 +19,18 @@ export interface HudSection {
   initial?: () => ReactNode;
   /**
    * Drawn again every second (clocks, notices leaving); a function: only while it has something to count (HUD review
-   * 2026-12-10: the Carrier with no jump, Notices with nothing new and the tracker off a run ticked anyway).
+   * 2026-12-10: the Carrier with no jump, Notices with nothing new and the tracker off a run ticked anyway); "minute":
+   * once a minute (an "N min ago" line, which drew with every snapshot before sections drew only on their own fields).
    */
-  ticks?: boolean | ((d: HudSnapshot) => boolean);
+  ticks?: boolean | "minute" | ((d: HudSnapshot) => boolean);
   /** Drawn again on each radar frame. */
   live?: boolean;
+  /**
+   * The snapshot fields it reads, in render, state, relevant and ticks (HUD review 2026-12-10, plan-1.4.6 §88a item 5):
+   * a new snapshot draws it again only when one of them changed (hud/store.ts keeps unchanged fields as the same
+   * object). Without it, every snapshot draws it. tests/hudSectionKeys.test.tsx fails on a read it does not list.
+   */
+  keys?: readonly (keyof HudSnapshot)[];
 }
 
 export function Head({ title, status }: { title: string; status: ReactNode }) {

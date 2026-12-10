@@ -69,6 +69,8 @@ function Notable({ d }: { d: HudSnapshot }) {
 }
 
 export const notable: HudSection = {
+  // What it reads of the snapshot: drawn again only when one of these changed (Panel.tsx; tests/hudSectionKeys.test.tsx).
+  keys: ["notableBodies", "notices"],
   title: "Notable",
   relevant: (d) => !!(d.notableBodies && d.notableBodies.length),
   state: (d) => {

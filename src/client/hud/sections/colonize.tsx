@@ -223,6 +223,8 @@ function credits(n: number): string {
 }
 
 export const colonize: HudSection = {
+  // What it reads of the snapshot: drawn again only when one of these changed (Panel.tsx; tests/hudSectionKeys.test.tsx).
+  keys: ["colonizeHud"],
   title: "Colonize",
   /* "Only when relevant": a site is being built. */
   relevant: (d) => !!d.colonizeHud?.sites.length,
