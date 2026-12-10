@@ -510,10 +510,15 @@ export function notableBodiesForSystem(
  * 2026-10-05: the Boxels table "should get the same data as the main screen"): FSS honk progress and
  * bodies EDSM already knows count as found, not only the ones he scanned. Without the system map,
  * which only the system on screen has; the Boxels screen takes that one's figures from the snapshot.
+ *
+ * His own scans count too, sold or lost (bug report 2026-12-10, "0/39"): a sale clears the honk's progress and moves
+ * the scans to the archive, which the D-Scan line without the map does not read, while the total survives the sale
+ * (honkBodyCountBySystem, 1.4.5). The main screen has the map, which holds the sold scans.
  */
 function dScanTally(store: GameStateStore, systemAddress: number): { scanned: number; total: number | null } {
   const d = buildDScanBodiesSnapshot(store, systemAddress, null, null);
-  return d ? { scanned: d.found, total: d.total } : systemBodyTally(store, systemAddress);
+  const own = systemBodyTally(store, systemAddress);
+  return d ? { scanned: Math.min(d.total, Math.max(d.found, own.scanned)), total: d.total } : own;
 }
 
 /** "K5 V", or the words for a giant, a dwarf remnant or a black hole ("M4 red giant", "neutron star"). */
