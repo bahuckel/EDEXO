@@ -31,13 +31,36 @@ import { writeFileAtomic } from "./atomicWrite.js";
 export const EDEXO_API_URL = (process.env.EDEXO_API_URL ?? "https://api.bahuckel.com").replace(/\/+$/, "");
 
 /**
+ * The owner's own EDEXO-API on this PC (owner 2026-12-10: "When I ask, the API should be able to run on this PC so I
+ * can test how things are being called before throwing it on the NAS (my PC only, others get the coming soon mark)").
+ * Watched in his exe only (owner tools; edexoApiLocal.ts): while a service answers here, EDEXO-API is on and every
+ * call goes to it; when it stops, back to "coming soon". EDEXO-API's own default address (its main.ts).
+ */
+export const OWNER_LOCAL_EDEXO_API = "http://127.0.0.1:8790";
+let ownerLocalUp = false;
+/** edexoApiLocal.ts: the owner's local service answered (true) or stopped answering (false). */
+export function setOwnerLocalEdexoApi(up: boolean): void {
+  ownerLocalUp = up;
+}
+export function ownerLocalEdexoApiUp(): boolean {
+  return ownerLocalUp;
+}
+
+/** Where EDEXO-API is asked and sent to right now: EDEXO_API_URL when set, the owner's local service while it answers. */
+export function edexoApiUrl(): string {
+  const set = process.env.EDEXO_API_URL?.trim();
+  if (set) return set.replace(/\/+$/, "");
+  return ownerLocalUp ? OWNER_LOCAL_EDEXO_API : EDEXO_API_URL;
+}
+
+/**
  * EDEXO-API is not online yet (owner 2026-12-10: "Add EDEXO-API as a 'coming soon' feature (grayed out)"): until this
  * is true, nothing is sent to it or asked of it, and Options and the share question show it greyed out. Setting
- * EDEXO_API_URL (a local service, a test) turns it on.
+ * EDEXO_API_URL (a local service, a test) turns it on, and so does the owner's local service while it answers.
  */
 const EDEXO_API_LIVE: boolean = false;
 export function edexoApiAvailable(): boolean {
-  return EDEXO_API_LIVE || !!process.env.EDEXO_API_URL?.trim();
+  return EDEXO_API_LIVE || !!process.env.EDEXO_API_URL?.trim() || ownerLocalUp;
 }
 const SCHEMA_BASE = "https://eddn.edcd.io/schemas/";
 const BATCH_MAX = 200;
@@ -182,7 +205,7 @@ export class EdexoApiUploader {
     try {
       let token = this.readToken();
       if (!token) {
-        const r = await post(`${EDEXO_API_URL}/v1/install`, "{}", { "content-type": "application/json" });
+        const r = await post(`${edexoApiUrl()}/v1/install`, "{}", { "content-type": "application/json" });
         try {
           token = r.status === 200 ? ((JSON.parse(r.body) as { token?: string }).token ?? null) : null;
         } catch {
@@ -193,7 +216,7 @@ export class EdexoApiUploader {
       }
       const batch = this.queue.slice(0, BATCH_MAX);
       const body = gzipSync(JSON.stringify({ messages: batch }));
-      const r = await post(`${EDEXO_API_URL}/v1/upload`, body, {
+      const r = await post(`${edexoApiUrl()}/v1/upload`, body, {
         "content-type": "application/json",
         "content-encoding": "gzip",
         authorization: `Bearer ${token}`,

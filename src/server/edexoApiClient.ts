@@ -9,7 +9,7 @@
  */
 import { gunzipSync } from "node:zlib";
 import { APP_USER_AGENT } from "./appVersion.js";
-import { EDEXO_API_URL, edexoApiAvailable } from "./edexoApiUploader.js";
+import { edexoApiAvailable, edexoApiUrl } from "./edexoApiUploader.js";
 
 export interface EdexoApiReply {
   status: number;
@@ -43,7 +43,8 @@ const BREAK_FIRST_MS = 5 * 60_000;
 const BREAK_MAX_MS = 60 * 60_000;
 
 export class EdexoApiClient {
-  private readonly base: string;
+  /** Fixed by the caller (tests), else where EDEXO-API is right now (edexoApiUrl: the owner's local service moves it). */
+  private readonly fixedBase: string | null;
   private readonly get: EdexoApiGet;
   private readonly post: EdexoApiPost;
   private readonly now: () => number;
@@ -55,12 +56,22 @@ export class EdexoApiClient {
   constructor(
     opts: { base?: string; get?: EdexoApiGet; post?: EdexoApiPost; now?: () => number; isEnabled?: () => boolean; timeoutMs?: number } = {},
   ) {
-    this.base = (opts.base ?? EDEXO_API_URL).replace(/\/+$/, "");
+    this.fixedBase = opts.base ? opts.base.replace(/\/+$/, "") : null;
     this.get = opts.get ?? defaultGet;
     this.post = opts.post ?? defaultPost;
     this.now = opts.now ?? Date.now;
     this.isEnabled = opts.isEnabled ?? (() => process.env.EDEXO_API_READ !== "0");
     this.timeoutMs = opts.timeoutMs ?? 8_000;
+  }
+
+  private base(): string {
+    return this.fixedBase ?? edexoApiUrl();
+  }
+
+  /** Close the breaker: the service just came (back) up (the owner's local one, edexoApiLocal.ts). */
+  resetBreaker(): void {
+    this.openUntil = 0;
+    this.breakMs = BREAK_FIRST_MS;
   }
 
   /** False while the breaker is open (the service failed lately) or reading is switched off. */
@@ -74,13 +85,13 @@ export class EdexoApiClient {
    */
   async getJson<T>(path: string): Promise<T | null | undefined> {
     if (!this.usable) return undefined;
-    return this.answer<T>(await this.get(`${this.base}${path}`, this.headers(), this.timeoutMs));
+    return this.answer<T>(await this.get(`${this.base()}${path}`, this.headers(), this.timeoutMs));
   }
 
   /** POST JSON; the same answers as getJson. */
   async postJson<T>(path: string, body: unknown): Promise<T | null | undefined> {
     if (!this.usable) return undefined;
-    return this.answer<T>(await this.post(`${this.base}${path}`, JSON.stringify(body), this.headers(), this.timeoutMs));
+    return this.answer<T>(await this.post(`${this.base()}${path}`, JSON.stringify(body), this.headers(), this.timeoutMs));
   }
 
   private headers(): Record<string, string> {

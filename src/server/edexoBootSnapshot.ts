@@ -18,6 +18,9 @@ import { createPushScheduler } from "./pushScheduler.js";
 import { onColonizeHudChange } from "./colonize/hudSummary";
 import { createCommanderWatch } from "./commanderWatch.js";
 import { resolveCommanderDataDir, resolveUserSettingsJsonPath } from "./paths.js";
+import { ownerToolsOn } from "./ownerTools.js";
+import { watchOwnerLocalEdexoApi } from "./edexoApiLocal.js";
+import { sharedEdexoApi } from "./edexoApiClient.js";
 import type { BootContext } from "./edexoBootContext.js";
 
 export function createSnapshotAndPush(ctx: BootContext): void {
@@ -101,4 +104,13 @@ export function createSnapshotAndPush(ctx: BootContext): void {
   // Who the game is playing and every commander the journals name (per-commander profiles, 1.3.1).
   const commanderWatch = createCommanderWatch({ getJournalDir: () => ctx.journalDir, onChange: () => push() });
   ctx.commanderWatch = commanderWatch;
+  // The owner's EDEXO-API on this PC, his exe only (edexoApiLocal.ts): on while it answers; Options follows.
+  if (ownerToolsOn(ctx.projectRoot)) {
+    watchOwnerLocalEdexoApi({
+      onChange: () => {
+        sharedEdexoApi().resetBreaker();
+        push();
+      },
+    });
+  }
 }
