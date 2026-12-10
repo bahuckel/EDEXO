@@ -6,6 +6,7 @@
  * open only where the shots are still few (about 8 wanted per window) or an edge is not pinned. Update the windows and
  * the counts in their `why` as the photos close them.
  */
+import { switchSide } from "./gasGiantLook";
 
 export interface PhotoWindow {
   /** The journal's PlanetClass. */
@@ -26,15 +27,16 @@ export interface PhotoWindow {
   star?: "hot" | "cool";
 }
 
-/** "hot" / "cool" / null for a star class as `${StarType}${Subclass}` (B0, A8, K1, TTS4, AeBe6 ...). */
+/**
+ * "hot" / "cool" / null for a star class as `${StarType}${Subclass}` (B0, A8, K1, TTS4, AeBe6 ...): the look's own
+ * switchSide (shared/gasGiantLook.ts, the side the class III switch was fitted with), "other" as null (review
+ * 2026-12-10: the two sorted an A star without a subclass, giant forms and MS / S / C stars differently).
+ */
 export function starSide(star: string | null | undefined): "hot" | "cool" | null {
   const m = /^([A-Z][A-Za-z_]*?)(\d)?$/.exec((star ?? "").trim());
   if (!m) return null;
-  const [, t, sub] = m;
-  if (t === "O" || t === "B" || t!.startsWith("B_")) return "hot";
-  if (t === "A") return sub != null && Number(sub) >= 4 ? "cool" : "hot";
-  if (["F", "G", "K", "M", "TTS", "L", "T", "Y", "MS", "S", "C"].includes(t!) || /^[FGKM]_/.test(t!)) return "cool";
-  return null;
+  const side = switchSide(m[1], m[2] != null ? Number(m[2]) : null);
+  return side === "other" ? null : side;
 }
 
 const I = "Sudarsky class I gas giant";

@@ -81,6 +81,8 @@ export interface SystemMapBodyDetailDTO {
   stellarMass?: number;
   semiMajorAxis?: number;
   surfaceTemperature?: number;
+  /** The temperature is EDSM's (whole kelvin): the gas giant look draws no default green from it. */
+  edsmTemp?: boolean;
   surfaceGravity?: number;
   surfacePressure?: number;
   atmosphereType?: string;

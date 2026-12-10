@@ -39,7 +39,7 @@ export function planetColour(cls: string | null): number {
  * planner): the generated planet of shared/gasGiantLook.ts (bands, eddies, storms, the default green of a rung on a
  * crack), tinted by the system's main star, as an equirectangular map round the sphere. Null for every other body (it keeps its flat colour).
  */
-export function gasGiantTexture(b: ScanRouteBodyDTO, mainStar: ScanRouteDTO["mainStar"]): THREE.Texture | null {
+export function gasGiantTexture(b: ScanRouteBodyDTO, mainStar: ScanRouteDTO["mainStar"], systemAddress?: number): THREE.Texture | null {
   if (b.kind !== "planet") return null;
   const look = predictGasGiantLook({
     planetClass: b.cls,
@@ -47,23 +47,38 @@ export function gasGiantTexture(b: ScanRouteBodyDTO, mainStar: ScanRouteDTO["mai
     massEM: b.massEM ?? null,
     radiusM: b.radiusKm != null ? b.radiusKm * 1000 : null,
     mainStar: mainStar ?? null,
-    seed: b.name,
+    // The System map's seed (its bodyKey), so both draw the same belts and storms (review 2026-12-10).
+    seed: systemAddress != null ? `${systemAddress}:${b.id}` : b.name,
+    tempPrecise: !b.edsmTemp,
   });
   if (!look || typeof document === "undefined") return null;
   const w = 128;
   const h = 64;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  const img = ctx.createImageData(w, h);
-  img.data.set(renderGasGiantMap(look, w, h));
-  ctx.putImageData(img, 0, 0);
+  /*
+    The picture is drawn once per look (review 2026-12-10: ~75 ms a giant, redone on every show(): each scan in the
+    system, each scale toggle). The texture is new each time over the kept canvas: the scene disposes its own.
+  */
+  const key = JSON.stringify(look);
+  let canvas = mapCanvasCache.get(key);
+  if (!canvas) {
+    canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    const img = ctx.createImageData(w, h);
+    img.data.set(renderGasGiantMap(look, w, h));
+    ctx.putImageData(img, 0, 0);
+    mapCanvasCache.set(key, canvas);
+    if (mapCanvasCache.size > MAP_CANVAS_MAX) mapCanvasCache.delete(mapCanvasCache.keys().next().value!);
+  }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+/** Gas giant pictures already drawn, by look (oldest dropped past the cap: ~32 KB each). */
+const mapCanvasCache = new Map<string, HTMLCanvasElement>();
+const MAP_CANVAS_MAX = 200;
 
 /** Drawn size in the compact view (its units), and in pixels in the true one; a moon smaller than a planet. */
 export function bodySize(b: ScanRouteBodyDTO): number {

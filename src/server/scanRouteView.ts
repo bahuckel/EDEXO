@@ -29,6 +29,7 @@ import { bodyKey } from "../shared/bodyKey.js";
 import { likelyCodex } from "../shared/codexCount.js";
 import { systemHonkCredits, type HonkBody } from "./explorationValue.js";
 import { explorationDataValueBreakdown } from "./explorationDataEstimate.js";
+import { brightestStar } from "../shared/gasGiantLook.js";
 
 const isBelt = (r: ExplorationScanRecord) =>
   /asteroidcluster/i.test((r.bodyType ?? "").replace(/\s+/g, "")) || /belt cluster/i.test(r.bodyName ?? "");
@@ -100,21 +101,11 @@ export function shipBodyIn(store: GameStateStore, addr: number): number | null {
 }
 
 /**
- * The system's most luminous star (lowest absolute magnitude; the heaviest when no star has one): the System map
- * tints gas giants by it, and so does the route's predicted look (shared/gasGiantLook.ts).
+ * The system's brightest star (radius² × T⁴, shared/gasGiantLook.ts brightestStar): the System map tints gas giants by
+ * the same star, and so does the route's predicted look (review 2026-12-10: the two picked differently).
  */
 function mainStarOfRecords(records: ScanRouteInput["records"]): { starType: string; subclass: number | null } | null {
-  let best: (typeof records)[number] | null = null;
-  for (const r of records) {
-    if (r.isSynthetic || !r.starType || !explorationRecordIsStellar(r)) continue;
-    if (!best) {
-      best = r;
-      continue;
-    }
-    const a = r.absoluteMagnitude;
-    const b = best.absoluteMagnitude;
-    if (a != null && b != null ? a < b : (r.stellarMass ?? 0) > (best.stellarMass ?? 0)) best = r;
-  }
+  const best = brightestStar(records.filter((r) => !r.isSynthetic && !!r.starType && explorationRecordIsStellar(r)));
   return best?.starType ? { starType: best.starType, subclass: best.subclass ?? null } : null;
 }
 
@@ -188,6 +179,7 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
       orbitLs: r.semiMajorAxis ? r.semiMajorAxis / METRES_PER_LS : null,
       radiusKm: r.radius ? r.radius / 1000 : null,
       tempK: star ? null : (r.surfaceTemperature ?? null),
+      ...(!star && r.edsmHydrated ? { edsmTemp: true } : {}),
       massEM: star ? null : (r.massEM ?? null),
       fssCr,
       dssCr,
@@ -230,6 +222,7 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
     startId,
     startShip,
     mainStar: mainStarOfRecords(records),
+    systemAddress: input.addr,
     bodies,
     route: { order: route.order.map((s) => s.item), totalLs: route.totalLs },
     bodyCount: { known: bodies.length, total, missing: total != null ? Math.max(0, total - bodies.length) : 0 },

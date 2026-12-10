@@ -13,6 +13,7 @@ import { gasSharePercent } from "../shared/atmosphereGasShare.js";
 import type { PlanetScan } from "../shared/types.js";
 import { LOW_HELIUM_PCT, photoWindowOf, repeatShotOf, type PhotoTargetRow, type PhotoTargetsReport } from "../shared/ownerPhotoTargets.js";
 import { systemHeliumOf } from "./boxelHelium.js";
+import { brightestStar, type StarForLook } from "../shared/gasGiantLook.js";
 
 const perFile = new Map<string, { size: number; mtimeMs: number; systems: string[] }>();
 /** The main screen asks every 20 s: the whole count is kept 30 s (each file is cached anyway). */
@@ -72,14 +73,10 @@ const isGiant = (cls: string) => /giant/i.test(cls);
  * The system's brightest star as `${StarType}${Subclass}` (radius² x T⁴), the star the map tint and the class III switch
  * follow (plan-1.4.6 §24, §76); null when no star is scanned.
  */
-export function brightestStarClass(recs: Iterable<{ starType?: string | null; subclass?: number | null; radius?: number | null; surfaceTemperature?: number | null }>): string | null {
-  let best: { lum: number; cls: string } | null = null;
-  for (const r of recs) {
-    if (!r.starType?.trim() || !r.radius || !r.surfaceTemperature) continue;
-    const lum = r.radius ** 2 * r.surfaceTemperature ** 4;
-    if (!best || lum > best.lum) best = { lum, cls: `${r.starType.trim()}${r.subclass ?? ""}` };
-  }
-  return best?.cls ?? null;
+export function brightestStarClass(recs: Iterable<StarForLook>): string | null {
+  // The look's own pick (shared/gasGiantLook.ts), so the alert and the drawn giant follow the same star.
+  const best = brightestStar(recs);
+  return best?.starType?.trim() ? `${best.starType.trim()}${best.subclass ?? ""}` : null;
 }
 
 export function photoTargets(store: GameStateStore, shots: ReadonlyMap<string, number>, nudgeTest = false): PhotoTargetsReport {

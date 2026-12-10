@@ -417,7 +417,7 @@ export function createScanRouteScene(
         mode === "true" ? sphere : new THREE.SphereGeometry(size, 20, 14),
         (() => {
           // A gas giant in its predicted colours (shared/gasGiantLook.ts); every other body its flat colour.
-          const tex = gasGiantTexture(b, d.mainStar);
+          const tex = gasGiantTexture(b, d.mainStar, d.systemAddress);
           return new THREE.MeshBasicMaterial({
             color: tex ? 0xffffff : b.kind === "star" ? starColour(b.cls) : planetColour(b.cls),
             map: tex,

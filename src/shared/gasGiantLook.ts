@@ -12,7 +12,7 @@
  *  - a rung that lands exactly on a crack gets no layer colour and stays the game's default green (the same exact
  *    test as ladderGreen): nothing here knows which giants are green, the green comes out of the ladder;
  *  - a field over the planet (belts, eddies, storms) reads the stops: it sits mostly on stops 4-5. Two sources agree:
- *    the colour fit on his photos (centre 4.0) and how much of a GGG's disc is green against which rung is on the
+ *    the colour fit on his photos (centre 4.5) and how much of a GGG's disc is green against which rung is on the
  *    crack (rung 4 ≈ 93 % of the disc, rung 5 ≈ 71 %, rung 3 ≈ 35 %: centre ≈ 4.5);
  *  - band strength follows class and density (BAND_SHAPE), texture (eddies, streaks, storms) the class (TEXTURE);
  *  - the System map draws every giant with its bands at the same slant (≈ 11.5°, rising to the right; measured on
@@ -66,6 +66,8 @@ export interface GasGiantLookInput {
   mainStar?: { starType?: string | null; subclass?: number | null } | null;
   /** Anything that tells this body apart (its key or name): the generated pattern is seeded from it. */
   seed?: string | number;
+  /** False when the temperature is EDSM's rounded one: no default green from it (a rung "on" a crack by rounding). */
+  tempPrecise?: boolean;
 }
 
 export interface GasGiantLook {
@@ -293,6 +295,46 @@ export function switchSide(starType: string | null | undefined, subclass: number
   return "other";
 }
 
+/** A star as the System map, the scan route and the photo alerts know it (any of the fields may be missing). */
+export interface StarForLook {
+  starType?: string | null;
+  subclass?: number | null;
+  /** Metres. */
+  radius?: number | null;
+  surfaceTemperature?: number | null;
+  absoluteMagnitude?: number | null;
+  stellarMass?: number | null;
+  bodyId?: number | null;
+}
+
+/**
+ * The star the tint, the star offset and class III's switch follow (review 2026-12-10: the System map took the heaviest
+ * star, the scan route the lowest absolute magnitude, the fit the brightest): the brightest by radius² × T⁴, as
+ * main_star() in docs/perf/1.4.6/all_bands_tint.py; with neither radius nor temperature known, the lowest absolute
+ * magnitude, then the heaviest, then the lowest body id.
+ */
+export function brightestStar<T extends StarForLook>(stars: Iterable<T>): T | null {
+  const lum = (s: StarForLook) => (s.radius && s.surfaceTemperature ? s.radius ** 2 * s.surfaceTemperature ** 4 : null);
+  let best: T | null = null;
+  for (const s of stars) {
+    if (!s.starType?.trim()) continue;
+    if (!best) {
+      best = s;
+      continue;
+    }
+    const a = lum(s);
+    const b = lum(best);
+    let better: boolean;
+    if (a != null || b != null) better = (a ?? -1) > (b ?? -1);
+    else if (s.absoluteMagnitude != null || best.absoluteMagnitude != null)
+      better = (s.absoluteMagnitude ?? Infinity) < (best.absoluteMagnitude ?? Infinity);
+    else if ((s.stellarMass ?? 0) !== (best.stellarMass ?? 0)) better = (s.stellarMass ?? 0) > (best.stellarMass ?? 0);
+    else better = (s.bodyId ?? Infinity) < (best.bodyId ?? Infinity);
+    if (better) best = s;
+  }
+  return best;
+}
+
 function hashSeed(s: string | number | undefined): number {
   const str = String(s ?? "");
   let h = 2166136261;
@@ -341,7 +383,8 @@ function lookClassOf(cls: ReturnType<typeof ladderClassOf>, t: number | null | u
 /** The predicted look, or null for a body that is not a gas or water giant (or has no temperature). */
 export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | null {
   const t = input.surfaceTempK;
-  const cls = lookClassOf(ladderClassOf(input.planetClass), t);
+  const ladderCls = ladderClassOf(input.planetClass);
+  const cls = lookClassOf(ladderCls, t);
   if (!cls || t == null || !(t > 0)) return null;
   const nudge = nudgeOf(cls, t);
   const range = nudge === "none" ? null : nudgeRange(cls);
@@ -352,8 +395,23 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
   const cracks = cracksOf(cls);
   const placed = rungs.map((r, k) => rampLab(cls, cracks, r, k));
   const layers = placed.map((p) => p.iv);
-  // A rung exactly on a crack (32-bit, as ladderGreen tests it) gets no layer colour: the default green.
-  const greenIdx = nudge === "always" ? -1 : rungs.findIndex((r) => cracks.includes(r));
+  /*
+    A rung exactly on a crack (32-bit, as ladderGreen tests it) gets no layer colour: the default green. Review
+    2026-12-10: from the body's OWN ladder (a helium giant's helium ladder, as the GGG check reads it; its colours stay
+    the ordinary class's), and never from EDSM's whole-kelvin temperatures (tempPrecise false: a rounded value can
+    land a rung on a crack; a catalogued GGG's own exact 610 K stays green).
+  */
+  let greenIdx = -1;
+  if (input.tempPrecise !== false) {
+    if (ladderCls && ladderCls !== cls) {
+      const ln = nudgeOf(ladderCls, t);
+      const lrange = ln === "none" ? null : nudgeRange(ladderCls);
+      const lt = ln === "always" && lrange ? (lrange[0] + lrange[1]) / 2 : t;
+      const lc = cracksOf(ladderCls);
+      greenIdx = ln === "always" ? -1 : ladderRungs(ladderCls, lt, density).findIndex((r) => lc.includes(r));
+      if (greenIdx >= rungs.length) greenIdx = -1;
+    } else greenIdx = nudge === "always" ? -1 : rungs.findIndex((r) => cracks.includes(r));
+  }
   const greenStop = greenIdx >= 0 ? greenIdx : null;
   // colour borders at the surface the ladder does not explain (class I: lighter from 140 K, cream below 25.4 K), on
   // every layer stop

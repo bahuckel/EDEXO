@@ -74,9 +74,10 @@ describe("the open windows", () => {
   });
 
   it("sorts star classes into hot and cool, and finds the brightest star", () => {
-    expect(["O5", "B0", "B_BlueWhiteSuperGiant", "A0", "A3"].map(starSide)).toEqual(["hot", "hot", "hot", "hot", "hot"]);
-    expect(["A4", "A8", "F5", "G2", "K", "M4", "TTS4", "L3", "M_RedGiant"].map(starSide)).toEqual(Array(9).fill("cool"));
-    expect(["AeBe6", "N0", "DA4", "H", "", null].map(starSide)).toEqual(Array(6).fill(null));
+    // The look's own switchSide (review 2026-12-10): giant forms are "other" (null) there, an A without subclass cool.
+    expect(["O5", "B0", "A0", "A3"].map(starSide)).toEqual(["hot", "hot", "hot", "hot"]);
+    expect(["A", "A4", "A8", "F5", "G2", "K", "M4", "TTS4", "L3"].map(starSide)).toEqual(Array(9).fill("cool"));
+    expect(["AeBe6", "N0", "DA4", "H", "B_BlueWhiteSuperGiant", "M_RedGiant", "", null].map(starSide)).toEqual(Array(8).fill(null));
     expect(
       brightestStarClass([
         { starType: "AeBe", subclass: 6, radius: 1.5e9, surfaceTemperature: 9_000 },

@@ -20,7 +20,7 @@ import { MARK_PAD, NAME_FONT, type MapItem, type MapLayout, type StarClassKey } 
 import { atmosphereRingColor } from "./planetDisplayUtils";
 import { greenGiantLabel, type GreenGiantVerdict } from "@shared/greenGasGiant";
 import { isGiantStarType, starTypeLabel } from "@shared/starTypeNames";
-import { gasGiantStripes, predictGasGiantLook, renderGasGiantDisc, rgbCss, type GasGiantLook } from "@shared/gasGiantLook";
+import { brightestStar, gasGiantStripes, predictGasGiantLook, renderGasGiantDisc, rgbCss, type GasGiantLook } from "@shared/gasGiantLook";
 
 /** The game's blue for the landable arc (and the atmosphere ring when its gas has no colour). */
 export const MAP_BLUE = "#4aa3ff";
@@ -320,16 +320,12 @@ export function SystemMapDrawing({
 type MainStar = { starType: string; subclass: number | null } | null;
 
 /**
- * The system's main star for the System map's tint: the game tints by the most luminous star; the map knows no
- * luminosity, so the heaviest star stands in (the primary when no star has a mass).
+ * The system's main star for the System map's tint: the brightest (radius² × T⁴, shared/gasGiantLook.ts brightestStar),
+ * the same star the scan route and the photo alerts take.
  */
 export function mainStarOf(map: SystemMapSnapshot): MainStar {
-  let best: SystemMapBodyDetailDTO | null = null;
-  for (const d of Object.values(map.detailsByBodyId)) {
-    if (!d?.isStar || !d.starType) continue;
-    if (!best || (d.stellarMass ?? 0) > (best.stellarMass ?? 0) || ((d.stellarMass ?? 0) === (best.stellarMass ?? 0) && d.bodyId < best.bodyId))
-      best = d;
-  }
+  const stars = Object.values(map.detailsByBodyId).filter((d): d is SystemMapBodyDetailDTO => !!d?.isStar && !!d.starType);
+  const best = brightestStar(stars);
   if (!best?.starType) return null;
   const m = /^[A-Z]+[a-z]*\s*(\d)/.exec(best.fullSpectralNotation ?? "");
   return { starType: best.starType, subclass: m ? Number(m[1]) : null };
@@ -348,6 +344,7 @@ function lookOf(det: SystemMapBodyDetailDTO | undefined, mainStar: MainStar): Ga
   });
 }
 
+    tempPrecise: !det.edsmTemp,
 /** Generated disc pictures, by body + tint + size: drawn once, reused on every render. */
 const discUrlCache = new Map<string, string | null>();
 
@@ -358,7 +355,8 @@ const discUrlCache = new Map<string, string | null>();
  */
 function gasGiantDiscUrl(look: GasGiantLook, px: number): string | null {
   if (typeof document === "undefined" || typeof OffscreenCanvas === "undefined") return null;
-  const key = `${look.seed}|${look.stops.map((c) => c.join(",")).join(";")}|${px}`;
+  // The whole look in the key (review 2026-12-10: the green stop and the class III tail were not in it).
+  const key = `${JSON.stringify(look)}|${px}`;
   const hit = discUrlCache.get(key);
   if (hit !== undefined) return hit;
   let url: string | null = null;

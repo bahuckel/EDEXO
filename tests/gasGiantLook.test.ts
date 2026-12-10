@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  brightestStar,
   DEFAULT_GREEN_LAB,
   gasGiantStripes,
   predictGasGiantLook,
@@ -115,6 +116,37 @@ describe("the default green of a rung on a crack", () => {
     // Pru Thae BF-C c27-1 1: a catalogued class II GGG, but class II is always nudged (not solved)
     const c2 = predictGasGiantLook({ planetClass: C2, surfaceTempK: 217.8753204345703, massEM: 412.289856, radiusM: 74042648 })!;
     expect(c2.greenStop).toBeNull();
+  });
+});
+
+describe("review 2026-12-10", () => {
+  it("draws no default green from EDSM's rounded temperature; the GGG's own exact 610 K stays green", () => {
+    const g = { planetClass: C3, surfaceTempK: 610, massEM: 2053.430664, radiusM: 72844936 };
+    expect(predictGasGiantLook(g)!.greenStop).toBe(3);
+    expect(predictGasGiantLook({ ...g, tempPrecise: false })!.greenStop).toBeNull();
+  });
+
+  it("a helium giant's green comes from its own (helium) ladder, as the GGG check reads it", () => {
+    const he = "Helium gas giant";
+    let checked = 0;
+    for (let t = 60; t <= 1800 && checked < 3; t++) {
+      const v = ladderGreen({ planetClass: he, tempK: t, massEM: 2000, radiusM: 3.4e7 });
+      const look = predictGasGiantLook({ planetClass: he, surfaceTempK: t, massEM: 2000, radiusM: 3.4e7 })!;
+      if (!v) continue;
+      checked++;
+      expect(look.greenStop === null || look.greenStop === v.rung - 1).toBe(true);
+    }
+  });
+
+  it("one main star for the map, the route and the alerts: the brightest by radius² × T⁴", () => {
+    const heavyDwarf = { starType: "DA", subclass: 4, radius: 8e6, surfaceTemperature: 20_000, stellarMass: 1.2, absoluteMagnitude: 11, bodyId: 0 };
+    const brightK = { starType: "K", subclass: 2, radius: 5e8, surfaceTemperature: 4_800, stellarMass: 0.7, absoluteMagnitude: 6, bodyId: 1 };
+    expect(brightestStar([heavyDwarf, brightK])).toBe(brightK);
+    // Without radius and temperature: the lowest absolute magnitude, then the heaviest, then the lowest body id.
+    expect(brightestStar([{ starType: "M", absoluteMagnitude: 9 }, { starType: "K", absoluteMagnitude: 6 }])?.starType).toBe("K");
+    expect(brightestStar([{ starType: "M", stellarMass: 0.3 }, { starType: "K", stellarMass: 0.7 }])?.starType).toBe("K");
+    expect(brightestStar([{ starType: "M", bodyId: 3 }, { starType: "K", bodyId: 1 }])?.starType).toBe("K");
+    expect(brightestStar([{ starType: "" }])).toBeNull();
   });
 });
 

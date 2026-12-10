@@ -305,6 +305,7 @@ export function buildSystemMapSnapshot(
       stellarMass: r.stellarMass,
       semiMajorAxis: r.semiMajorAxis,
       surfaceTemperature: r.surfaceTemperature,
+      ...(r.edsmHydrated ? { edsmTemp: true } : {}),
       surfaceGravity: r.surfaceGravity,
       surfacePressure: r.surfacePressure,
       atmosphereType: r.atmosphereType,
