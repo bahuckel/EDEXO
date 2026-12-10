@@ -120,6 +120,11 @@ function Credit({ bottom }: { bottom: boolean }) {
   );
 }
 
+/** Whether a section is drawn again on the clock now (HudSection.ticks). */
+export function sectionTicks(sec: HudSection, d: HudSnapshot | null): boolean {
+  return typeof sec.ticks === "function" ? !!d && sec.ticks(d) : !!sec.ticks;
+}
+
 export function Panel({
   sections,
   list,
@@ -152,7 +157,7 @@ export function Panel({
       {credit === "top" ? <Credit bottom={false} /> : null}
       {list.map((n) => {
         const sec = sections[n]!;
-        const rev = `${prefs}|${sec.ticks ? tick : 0}|${sec.live ? live : 0}`;
+        const rev = `${prefs}|${sectionTicks(sec, d) ? tick : 0}|${sec.live ? live : 0}`;
         return (
           <SectionHost
             key={n}

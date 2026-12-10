@@ -87,3 +87,41 @@ describe("createStatusTick", () => {
     expect(broadcastExoLive).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("createStatusTick: a push only when something shown changed (HUD review 2026-12-10)", () => {
+  it("on a sample run, the same radar frame and the same metres push nothing; a new frame pushes once", () => {
+    let frame = { exoOrganicOverlay: { visible: true, sampleCount: 1 }, exoMinimap: { marks: [{ m: 1 }] } };
+    const { tick, store, push, broadcastExoLive } = setup(() => status(20), { buildExoLive: () => frame as never });
+    store.exoOrganicTracker = { bodyKey: "1:2", minSampleDistanceM: 100 } as never;
+    tick();
+    expect(push).toHaveBeenCalledTimes(1); // the fuel's first reading and the run's first frame
+    tick();
+    tick();
+    expect(push).toHaveBeenCalledTimes(1);
+    // The radar still goes out on every tick: the broadcaster drops the identical ones.
+    expect(broadcastExoLive).toHaveBeenCalledTimes(3);
+    frame = { ...frame, exoMinimap: { marks: [{ m: 2 }] } };
+    tick();
+    expect(push).toHaveBeenCalledTimes(2);
+    tick();
+    expect(push).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends the radar frame with no run and no touchdown too: the planet flown over has a radar", () => {
+    const { tick, broadcastExoLive, push } = setup(() => status(20));
+    tick();
+    tick();
+    expect(broadcastExoLive).toHaveBeenCalledTimes(2);
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  it("the game closed on a run: the radar's lost fix goes out once, then nothing", () => {
+    const { tick, store, push, broadcastExoLive } = setup(enoent);
+    store.exoOrganicTracker = { bodyKey: "1:2", minSampleDistanceM: 100 } as never;
+    store.exoOrganicLastFix = { lat: 1, lon: 2 } as never;
+    tick();
+    tick();
+    expect(broadcastExoLive).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+});

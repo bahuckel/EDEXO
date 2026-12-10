@@ -189,7 +189,12 @@ export function onThemeApplied(l: () => void): () => void {
   return () => themeListeners.delete(l);
 }
 
-export function applyTheme(): void {
+/**
+ * `quiet`: the CSS variables only, no "settings changed" to the listeners (HUD review 2026-12-10, plan-1.4.6 §88a item
+ * 4). A window resized or moved needs its slant and padding again, not every section drawn again: the resize while the
+ * tracker folds, and the stack's relayout after each height report, redrew every section of the window each frame.
+ */
+export function applyTheme(opts?: { quiet?: boolean }): void {
   const th = readTheme();
   const a = th.accent;
   const st = document.documentElement.style;
@@ -247,5 +252,6 @@ export function applyTheme(): void {
   st.setProperty("--hud-slant", -slant + "deg");
   const halfLift = (Math.tan((Math.abs(slant) * Math.PI) / 180) * (window.innerWidth || 420)) / 2;
   st.setProperty("--hud-slant-pad", Math.ceil(halfLift + 4) + "px");
+  if (opts?.quiet) return;
   for (const l of themeListeners) l();
 }

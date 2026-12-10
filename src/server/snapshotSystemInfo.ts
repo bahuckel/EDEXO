@@ -24,7 +24,7 @@ import {
 import { FirstFootfallLookup } from "./firstFootfallLookup.js";
 import type { GameStateStore } from "./gameState.js";
 import { fsdFuelModel, maxJumpLy } from "../shared/fsdFuel.js";
-import { analyzeNavRouteFuel } from "./navRouteFuel.js";
+import { analyzeNavRouteFuel, routeIndexOf } from "./navRouteFuel.js";
 import { isBarycentreSyntheticBodyId } from "./orbitUtils.js";
 import { StarRolesConfig, countPhysicalBodiesInSystemMapTree } from "./systemMap.js";
 import { bodyKey } from "../shared/bodyKey.js";
@@ -250,7 +250,13 @@ export function buildLiveShipFuelRangeDTO(
     inside the lookup; nothing here waits on the network.
   */
   const lookup = firstFootfallLookupFor(store);
-  lookup.request((store.liveNavRoute ?? []).map((w) => w.starSystem));
+  /*
+    The hops AHEAD, as the strip shows them (HUD review 2026-12-10): the lookup keeps the first 40 names it is given,
+    and given the whole route its arrows went grey from about hop 27 of a long one, past the route's first 40.
+  */
+  const route = store.liveNavRoute ?? [];
+  const here = routeIndexOf(route, store.currentSystemAddress, store.currentSystem);
+  lookup.request(route.slice(here + 1).map((w) => w.starSystem));
 
   const fuelModel = fsdFuelModel(store.fsdFuel);
   const navRoute = analyzeNavRouteFuel({

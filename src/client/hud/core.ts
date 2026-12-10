@@ -30,7 +30,8 @@ export function listRowLimit(rows: number): number {
 
 export function fmtCr(n: number | null | undefined): string {
   if (n == null || !isFinite(n)) return "—";
-  return Number(n).toLocaleString("en-US") + " CR";
+  // Whole credits (HUD review 2026-12-10): an average or a bonus share came out as "1,234.5 CR".
+  return Math.round(Number(n)).toLocaleString("en-US") + " CR";
 }
 export function fmtM(n: number | null | undefined): string {
   if (n == null || !isFinite(n)) return "—";

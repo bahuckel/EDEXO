@@ -80,13 +80,12 @@ const COLONIZE_KEYS = [
 const HUD_KEYS = [
   "port",
   "journalBoot",
-  "currentRegion",
   // The candidates section's region line is where the ship is, not the system on show (2026-10-12).
   "shipRegion",
   "exoOverlayFocusBodyKey",
   "exoOverlayFocusBody",
-  "exoOrganicOverlay",
-  "exoMinimap",
+  // Not exoOrganicOverlay / exoMinimap: the radar has its own frame (statusTick.ts), sent once more to a new HUD
+  // socket (wsHub.ts) and merged by the page (hud/main.tsx); /api/state?channel=hud adds them back for the poll.
   "statusDestination",
   // The Scan route's distance reader: when to read (shipInSystem.ts hudReadDistance).
   "hudReadDistance",
@@ -113,9 +112,6 @@ const HUD_KEYS = [
   "organicPendingSampleCount",
   "explorationScanDataValueCredits",
   "includeExplorationScanDataInDataValue",
-  "pranavAntalBonus",
-  "sellAtFleetCarrier",
-  "fleetCarrierIsOwn",
   "hudPrefs",
   "trackedAchievement",
   // The Notable and Notices overlays (2026-09-30); notices are cut down below.
@@ -151,8 +147,16 @@ function hudFootfall(b: BodyComputed): { footfall?: FootfallCertainty } {
 }
 
 export function slimBodyForHud(b: BodyComputed): Partial<BodyComputed> & { footfall?: FootfallCertainty } {
+  const st = b.state;
   return {
-    state: b.state,
+    // The five state fields the candidate list reads (HUD review 2026-12-10): not the planet's whole journal scan.
+    state: {
+      key: st.key,
+      bodyName: st.bodyName,
+      biologicalSignals: st.biologicalSignals,
+      ...(st.dssComplete ? { dssComplete: true } : {}),
+      ...(st.organicGenusLocks?.length ? { organicGenusLocks: st.organicGenusLocks } : {}),
+    } as BodyComputed["state"],
     tabLabel: b.tabLabel,
     /*
       The body's first-footfall answer, so the HUD prices a row as the app does: ×5 once nobody has
@@ -187,11 +191,10 @@ export function slimBodyForHud(b: BodyComputed): Partial<BodyComputed> & { footf
       ...(m.codexNew ? { codexNew: true } : {}),
       ...(m.codexFirst ? { codexFirst: true } : {}),
       priceCredits: m.priceCredits,
-      presenceProbabilityPercent: m.presenceProbabilityPercent,
       unlikely: m.unlikely,
       organicAnalysisComplete: m.organicAnalysisComplete,
-      sampledHere: m.sampledHere,
-      exomasterySimilarityPercent: m.exomasterySimilarityPercent,
+      // A species he sampled here is a candidate, banner and all, as in the app (sampledDespiteUnlikely.test.ts).
+      ...(m.sampledHere ? { sampledHere: true } : {}),
     })) as unknown as BodyComputed["matches"],
   };
 }
@@ -335,13 +338,23 @@ export function slimSnapshotForChannel(snap: AppSnapshot, channel: WsChannel): P
     channel === "hud" ? HUD_KEYS : channel === "colonize" ? COLONIZE_KEYS : LAUNCHER_KEYS;
   for (const k of keys) out[k] = snap[k];
   if (channel === "hud") {
-    out.bodies = (snap.bodies ?? []).map(slimBodyForHud);
+    /*
+      The bodies the HUD looks up (hud/sections/candidates.tsx resolveListBody): the targeted one and the focus, not
+      every bio body of the system with its scan (HUD review 2026-12-10).
+    */
+    const dest = snap.statusDestination;
+    const destKey = dest && dest.bodyId > 0 && dest.name ? `${dest.systemAddress}:${dest.bodyId}` : null;
+    const focusKey = snap.exoOverlayFocusBodyKey ?? null;
+    out.bodies = (snap.bodies ?? []).filter((b) => b.state.key === destKey || b.state.key === focusKey).map(slimBodyForHud);
     if (snap.exoOverlayFocusBody) out.exoOverlayFocusBody = slimBodyForHud(snap.exoOverlayFocusBody);
-    // The HUD shows the newest few and a count; the whole unread list stays with the app.
+    // The HUD shows the newest few and a count; the whole unread list and the chime settings stay with the app.
     if (snap.notices) {
       const unread = snap.notices.items.filter((n) => !n.read);
-      out.notices = { ...snap.notices, items: unread.slice(0, 5), unread: unread.length };
+      out.notices = { items: unread.slice(0, 5), unread: unread.length } as unknown as AppSnapshot["notices"];
     }
+    // What the jump section reads of the hold (injections, AFMU refills): not the Guardian sites, 24 of the frame's 40 kB.
+    const jp = snap.jumponium;
+    if (jp) out.jumponium = { known: jp.known, tiers: jp.tiers, afmu: jp.afmu, afmTiers: jp.afmTiers } as AppSnapshot["jumponium"];
   }
   return out as Partial<AppSnapshot>;
 }

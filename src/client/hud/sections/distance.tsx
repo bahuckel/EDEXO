@@ -68,10 +68,17 @@ function Distance({ d, waiting = false }: { d: HudSnapshot; waiting?: boolean })
   // 1 / 3: the game keeps the run until a sample elsewhere, Status.json has no position there); the head still says
   // "Sampling 1 / 3".
   const showTracker = waiting || onSurface || (live && !!map);
+  // What the radar last drew (HUD review 2026-12-10): the clock, a snapshot and a settings change drew the same map
+  // again, folded too. A new radar frame is a new object; an unchanged one is the same object, merged into each snapshot.
+  const drawn = useRef<{ el: SVGSVGElement | null; map: unknown; tooClose: boolean } | null>(null);
   useLayoutEffect(() => {
     // The cue fires on the edge, once per frame of the run, as the tracker's render always fed it.
     cueFromOverlay(eo);
-    if (svg.current && !d.journalBoot) drawMinimap(svg.current, d.exoMinimap, tooClose);
+    if (!svg.current || d.journalBoot || !showTracker) return;
+    const last = drawn.current;
+    if (last && last.el === svg.current && last.map === d.exoMinimap && last.tooClose === tooClose) return;
+    drawMinimap(svg.current, d.exoMinimap, tooClose);
+    drawn.current = { el: svg.current, map: d.exoMinimap, tooClose };
   });
 
   let status: string;
@@ -256,7 +263,7 @@ export const distance: HudSection = {
   },
   initial: () => <Distance d={{}} waiting />,
   render: (d) => <Distance d={d} />,
-  // The run clock counts each second; the radar follows each live frame.
-  ticks: true,
+  // The run clock counts each second while a run is on; the radar follows each live frame.
+  ticks: (d) => !!d.exoOrganicOverlay && d.exoOrganicOverlay.visible === true,
   live: true,
 };

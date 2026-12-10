@@ -66,6 +66,17 @@ interface Catalogue {
 
 let memo: Catalogue | null = null;
 let names: { root: string; value: Record<string, string> } | null = null;
+/*
+  The POI file's state for the catalogue's key, read at most once a second (HUD review 2026-12-10, §88a item 12): with a
+  set tracked, each snapshot asked it three times (the body list, the summary, the HUD line), each a stat and a file read.
+*/
+let poiState: { atMs: number; have: boolean; fetchedAtMs: number | null } | null = null;
+function poiStateNow(nowMs = Date.now()): { have: boolean; fetchedAtMs: number | null } {
+  if (poiState && nowMs - poiState.atMs >= 0 && nowMs - poiState.atMs < 1000) return poiState;
+  const s = readPoiStatus(nowMs);
+  poiState = { atMs: nowMs, have: s.haveData, fetchedAtMs: s.fetchedAtMs };
+  return poiState;
+}
 
 export function achievementNamesPath(projectRoot: string): string {
   return path.join(projectRoot, "data", "achievements", "names.json");
@@ -91,6 +102,7 @@ function loadNames(projectRoot: string): Record<string, string> {
 export function clearAchievementsCache(): void {
   memo = null;
   names = null;
+  poiState = null;
 }
 
 /** GEC names arrive HTML-escaped ("Icarus&#39; Cradle"). */
@@ -163,10 +175,10 @@ function catalogue(
 ): Catalogue | null {
   const data = codexRegionsData(projectRoot);
   if (!data) return null;
-  const poi = readPoiStatus();
+  const poi = poiStateNow();
   // Completions add entries to region sets (done there = found there), so their count is in the key;
   // so is the POI file, which the commander can download at any time.
-  const signature = `${projectRoot}|${done.size}|${matchCacheEpoch()}|${species.length}|${poi.haveData ? poi.fetchedAtMs : "-"}`;
+  const signature = `${projectRoot}|${done.size}|${matchCacheEpoch()}|${species.length}|${poi.have ? poi.fetchedAtMs : "-"}`;
   if (memo?.signature === signature) return memo;
 
   const entries = new Map<string, PlantEntry>();
@@ -236,7 +248,7 @@ function catalogue(
 
   const poiCoords = new Map<string, { x: number; y: number; z: number }>();
   let regionPois: Map<string, { key: string; label: string; hint: string }[]> | null = null;
-  if (poi.haveData) {
+  if (poi.have) {
     const chosen = chooseRegionSights(poiRecords(), (r) =>
       regionJoinKey(regionForSystem(projectRoot, r.x, r.y, r.z) ?? r.region),
     );
@@ -280,7 +292,7 @@ function catalogue(
     bySpecies,
     regionNames,
     poiCoords,
-    poiData: poi.haveData,
+    poiData: poi.have,
   };
   return memo;
 }

@@ -144,8 +144,8 @@ function Facts({
 
 function Region({ d }: { d: HudSnapshot }) {
   const showRegion = pref("edexoHudRegion", "1") !== "0";
-  // Where the ship is (shipRegion), not the system the app is showing; currentRegion for an older server.
-  const here = d.shipRegion !== undefined ? d.shipRegion : d.currentRegion;
+  // Where the ship is (shipRegion), not the system the app is showing.
+  const here = d.shipRegion;
   const regionName = here && here.name ? here.name : null;
   return (
     <div className="region" data-f="region" style={{ display: showRegion && regionName ? "" : "none" }}>
@@ -207,7 +207,8 @@ function Candidates({ d }: { d: HudSnapshot }) {
   const rows: { m: Match; prog: Progress | null; idx: number; rank: number; cr: number }[] = [];
   for (const m of bc.matches || []) {
     const prog = speciesProgress(m, st, eo, pick.key);
-    if (m.unlikely && !(prog && prog.confirmed)) continue;
+    // As the app's list (BodyPane likelyMatches): an unlikely species he sampled here stays, with its banner.
+    if (m.unlikely && m.sampledHere !== true && !(prog && prog.confirmed)) continue;
     rows.push({ m, prog, idx: 0, rank: 0, cr: 0 });
   }
   // The app's order (genus likelihood from the co-occurrence solver, then as delivered), or by

@@ -164,11 +164,13 @@ describe("socket channels: slim snapshots per client kind", () => {
   it("gives the HUD its fields plus bodies cut to what the candidate rows read", () => {
     const out = slimSnapshotForChannel(snap(), "hud") as unknown as AppSnapshot;
     expect(out.jumpTarget?.starSystem).toBe("A");
-    expect(out.currentRegion?.name).toBe("Inner Orion Spur");
+    // The HUD reads where the ship is (shipRegion), not the system on show (HUD review 2026-12-10).
+    expect(out.currentRegion).toBeUndefined();
     expect(out.colonizeHud).toEqual({ sites: [], moreSites: 0, deliver: null, next: null, hold: { used: 0, capacity: null } });
     expect((out as unknown as Record<string, unknown>).journalSystems).toBeUndefined();
     expect((out as unknown as Record<string, unknown>).speciesCount).toBeUndefined();
-    expect(out.bodies).toHaveLength(2);
+    // The focus body only: 1:3 is neither targeted nor in focus (HUD review 2026-12-10).
+    expect(out.bodies).toHaveLength(1);
     const b = out.bodies[0]!;
     expect(b.state.key).toBe("1:2");
     expect(b.tabLabel).toBe("1:2");
@@ -180,6 +182,24 @@ describe("socket channels: slim snapshots per client kind", () => {
     expect(m.exomasteryDetail).toBeUndefined();
     expect((m.entry as unknown as Record<string, unknown>).notes).toBeUndefined();
     expect(out.exoOverlayFocusBody?.matches[0]?.entry.displayName).toBe("Tubus compagibus");
+  });
+
+  it("sends the HUD what it reads: the targeted and focus bodies, five state fields, the hold without the Guardian tab, no radar", () => {
+    const s = snap() as unknown as Record<string, unknown>;
+    s.statusDestination = { systemAddress: 1, bodyId: 3, name: "A 3" };
+    s.jumponium = { known: true, loginAt: "x", stock: [{ key: "C" }], tiers: [{ tier: 1 }], afmTiers: [], afmu: null, guardian: { big: "x".repeat(1000) }, matsKnown: true };
+    s.notices = { items: [{ id: 1, read: false }, { id: 2, read: true }], unread: 1, chime: true, chimeVolume: 0.5 };
+    s.exoMinimap = { marks: [] };
+    s.exoOrganicOverlay = { visible: false };
+    const out = slimSnapshotForChannel(s as unknown as AppSnapshot, "hud") as unknown as Record<string, unknown>;
+    const bodies = out.bodies as { state: Record<string, unknown> }[];
+    expect(bodies.map((b) => b.state.key).sort()).toEqual(["1:2", "1:3"]);
+    for (const k of Object.keys(bodies[0]!.state)) expect(["key", "bodyName", "biologicalSignals", "dssComplete", "organicGenusLocks"]).toContain(k);
+    expect(out.jumponium).toEqual({ known: true, tiers: [{ tier: 1 }], afmu: null, afmTiers: [] });
+    expect(out.notices).toEqual({ items: [{ id: 1, read: false }], unread: 1 });
+    // The radar has its own frame (statusTick.ts); the HUD's poll gets it from /api/state (stateRoutes.ts).
+    expect(out.exoMinimap).toBeUndefined();
+    expect(out.exoOrganicOverlay).toBeUndefined();
   });
 
   it("carries the rarity tier and the new-codex mark to the HUD rows, and no more of them", () => {

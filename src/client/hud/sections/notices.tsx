@@ -90,6 +90,6 @@ export const notices: HudSection = {
   relevant: (d) => freshItems(d).length > 0,
   state: (d) => (freshItems(d).length ? "ok" : null),
   render: (d) => <Notices d={d} />,
-  // Drawn again each second so a notice leaves when its twenty seconds are up.
-  ticks: true,
+  // Drawn again each second so a notice leaves when its twenty seconds are up: only while one is showing.
+  ticks: (d) => freshItems(d).length > 0,
 };

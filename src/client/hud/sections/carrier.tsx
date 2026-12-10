@@ -98,5 +98,6 @@ export const carrier: HudSection = {
     return k === "lockdown" || k === "jumping" ? "warn" : null;
   },
   render: (d) => <Carrier d={d} />,
-  ticks: true,
+  // The countdown runs only while there is a phase to count.
+  ticks: (d) => carrierPhase(d.carrierJump, Date.now()) != null,
 };

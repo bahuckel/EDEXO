@@ -49,7 +49,10 @@ export function registerStateRoutes(app: express.Express, opts: HttpServerOption
       rebuild. A push replaces it, so a client fetching after the revision moved still gets the new one.
     */
     const snap = hub.recentSnapshot();
-    const body = perfTime("http.apiState.serialize", () => JSON.stringify(slimSnapshotForChannel(snap, chq)));
+    const slim = slimSnapshotForChannel(snap, chq);
+    // The HUD's fallback poll has no radar frames: its radar rides along here (wsChannels.ts HUD_KEYS).
+    if (chq === "hud") Object.assign(slim, { exoOrganicOverlay: snap.exoOrganicOverlay, exoMinimap: snap.exoMinimap });
+    const body = perfTime("http.apiState.serialize", () => JSON.stringify(slim));
     sendJson(req, res, body, (raw, sent) => {
       perfBytes("http.apiState.bytes", raw);
       perfBytes("http.apiState.sent", sent);

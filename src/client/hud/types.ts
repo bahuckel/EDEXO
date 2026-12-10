@@ -13,8 +13,6 @@ export type HudBody = BodyComputed & {
 export type HudSnapshot = Omit<Partial<AppSnapshot>, "bodies" | "exoOverlayFocusBody"> & {
   bodies?: HudBody[];
   exoOverlayFocusBody?: HudBody | null;
-  /** An older server's name for shipRegion. */
-  currentRegion?: { name: string } | null;
   port?: number;
 };
 

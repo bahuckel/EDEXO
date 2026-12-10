@@ -17,8 +17,11 @@ export interface HudSection {
   render: (d: HudSnapshot) => ReactNode;
   /** Before the first snapshot (else `render({})`): what the page shows while it waits. */
   initial?: () => ReactNode;
-  /** Drawn again every second (clocks, notices leaving). */
-  ticks?: boolean;
+  /**
+   * Drawn again every second (clocks, notices leaving); a function: only while it has something to count (HUD review
+   * 2026-12-10: the Carrier with no jump, Notices with nothing new and the tracker off a run ticked anyway).
+   */
+  ticks?: boolean | ((d: HudSnapshot) => boolean);
   /** Drawn again on each radar frame. */
   live?: boolean;
 }

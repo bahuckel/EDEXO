@@ -30,6 +30,21 @@ export function createStatusTick(d: StatusTickDeps): () => void {
   const { store, push } = d;
   const readStatus = d.readStatus ?? ((file: string) => readFileSync(file, "utf8"));
   let lastJumpKey: string | null = null;
+  /*
+    While a sample run or the foot odometer is on, what the snapshot shows of it: the radar's frame and the metres
+    walked (HUD review 2026-12-10, plan-1.4.6 §88a item 1). Every tick used to push, and the 250 ms window made that four
+    full snapshot builds a second for the whole time on a body, while Status.json changes about once in two seconds:
+    nine in ten of those frames went out identical and were dropped. Now only a change pushes. A time-driven change
+    (the celebration's countdown, its end) shows in the radar's frame, which is built on every tick.
+  */
+  let lastTrackKey: string | null = null;
+  const trackChangedNow = (live: ExoLiveDTO, footHud: boolean): boolean => {
+    const on = footHud || !!store.exoOrganicTracker;
+    const key = on ? `${JSON.stringify(live)}|${footHud ? Math.round(store.footTravelDistanceMeters * 10) : ""}` : null;
+    if (key === lastTrackKey) return false;
+    lastTrackKey = key;
+    return key !== null;
+  };
   const jumpChangedNow = (): boolean => {
     const jt = store.nextJumpTarget();
     const key = jt ? `${jt.source}|${jt.systemAddress}|${jt.starSystem}|${jt.arrived ? 1 : 0}` : "";
@@ -53,12 +68,15 @@ export function createStatusTick(d: StatusTickDeps): () => void {
         blanked the radar and re-armed the sample cue.
       */
       if ((e as NodeJS.ErrnoException)?.code !== "ENOENT") return;
+      const hadFix = store.exoOrganicLastFix != null;
       store.exoOrganicLastFix = null;
       const hadDest = store.statusDestination != null;
       store.statusDestination = null;
-      store.applyLiveShipFuel(null, null);
+      const fuelGone = store.applyLiveShipFuel(null, null);
       const footHudEmpty = store.footTravelOdometerEnabled && store.footTravelOdometerTracking;
-      if (footHudEmpty || store.exoOrganicTracker || navChanged || hadDest || jumpChanged) push();
+      // The file gone (the game closed): the radar loses its fix once, which is news; every tick after it is not.
+      if (hadFix) d.broadcastExoLive(d.buildExoLive());
+      if ((hadFix && (footHudEmpty || store.exoOrganicTracker)) || fuelGone || navChanged || hadDest || jumpChanged) push();
       return;
     }
     /*
@@ -94,9 +112,16 @@ export function createStatusTick(d: StatusTickDeps): () => void {
 
       Identical frames are dropped inside the broadcaster, so standing still costs nothing.
     */
-    if (store.exoOrganicTracker || store.overlayTouchdownBodyKey) d.broadcastExoLive(d.buildExoLive());
+    /*
+      Also with no body underfoot (2026-12-10): the radar of the planet flown over ("near") came only with the HUD's
+      state frames, which no longer carry the radar (wsChannels.ts). Both builders return nothing without a surface
+      position, so in space this is a null frame, sent once.
+    */
+    const live = d.buildExoLive();
+    d.broadcastExoLive(live);
 
     const footHud = store.footTravelOdometerEnabled && store.footTravelOdometerTracking;
-    if (footHud || store.exoOrganicTracker || fuelChanged || navChanged || destChanged || jumpChanged) push();
+    const trackChanged = trackChangedNow(live, footHud);
+    if (trackChanged || fuelChanged || navChanged || destChanged || jumpChanged) push();
   };
 }

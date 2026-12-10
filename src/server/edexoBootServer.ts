@@ -183,7 +183,7 @@ function eddnPredictionOptions(ctx: BootContext) {
       if (store.setMinimapRadiusM(raw)) {
         ctx.persistUserPreferences();
         ctx.statusPoller.noteRan();
-        if (store.exoOrganicTracker || store.overlayTouchdownBodyKey) ctx.broadcastExoLive(ctx.buildExoLive());
+        ctx.broadcastExoLive(ctx.buildExoLive());
         ctx.push();
       }
       return store.minimapRadiusM;

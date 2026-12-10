@@ -603,11 +603,39 @@ function UnsavedRoute({ d }: { d: HudSnapshot }) {
   );
 }
 
+/*
+  Built and cut only when the hops, the look or the width changed (HUD review 2026-12-10, plan-1.4.6 §88a item 3): it was
+  rebuilt on every render of the section, and each hop cut read the layout again (~25 forced layouts per snapshot on a
+  long route). The width is watched on its own now: a resized window no longer redraws the sections (theme.ts quiet).
+*/
 function RouteStrip({ d }: { d: HudSnapshot }) {
   const el = useRef<HTMLDivElement>(null);
+  const drawnKey = useRef("");
+  const last = useRef(d);
+  last.current = d;
   useLayoutEffect(() => {
-    if (el.current) renderRouteStrip(d, el.current);
+    if (!el.current) return;
+    const root = document.documentElement;
+    const key = JSON.stringify(d.liveShipFuelRange?.navRoute ?? null) + "|" + root.className + "|" + root.style.fontSize;
+    if (key === drawnKey.current) return;
+    drawnKey.current = key;
+    renderRouteStrip(d, el.current);
   });
+  useEffect(() => {
+    const node = el.current;
+    if (!node || typeof ResizeObserver !== "function") return;
+    let width = -1;
+    const ro = new ResizeObserver(() => {
+      const w = node.clientWidth;
+      const was = width;
+      width = w;
+      // Shown or hidden is the build's own doing (it cut at the width it had); only a real width change cuts again.
+      if (was <= 0 || w <= 0 || w === was) return;
+      renderRouteStrip(last.current, node);
+    });
+    ro.observe(node);
+    return () => ro.disconnect();
+  }, []);
   return <div className="jump__route" data-f="route" hidden ref={el} />;
 }
 
