@@ -108,6 +108,23 @@ describe("whole-galaxy hunt", () => {
     expect(likely.boxels.find((b) => b.key === tables.key)?.matches).toBe(tables.matches);
   });
 
+  it("a jump ranks the kept scores from the new place, the same as scoring all again (HUD review §88a item 10)", async () => {
+    const d = deps();
+    const q = { radiusLy: 0, jumpRangeLy: 58, target: WR, galaxy: true, limit: 25 } as const;
+    await expeditionField({ ...q, from: SOL }, d);
+    const from = { x: SOL.x + 900, y: SOL.y, z: SOL.z + 400 };
+    const t0 = performance.now();
+    const ranked = await expeditionField({ ...q, from }, d);
+    const ms = performance.now() - t0;
+    // minEv is part of the scores' key and unused by a Stars hunt: a whole new scoring from `from`.
+    const fresh = await expeditionField({ ...q, from, minEv: 1e-9 }, d);
+    expect(ranked.boxels.map((b) => [b.key, b.distanceLy, b.jumps, b.matchesPerJump])).toEqual(
+      fresh.boxels.map((b) => [b.key, b.distanceLy, b.jumps, b.matchesPerJump]),
+    );
+    expect(ranked.scored).toBe(fresh.scored);
+    expect(ms).toBeLessThan(200);
+  });
+
   it("counts the recorded systems once per index, wherever the ship is next (review R11)", async () => {
     const top = (await expeditionField({ from: SOL, radiusLy: 0, jumpRangeLy: 61, target: WR, galaxy: true, limit: 1 }, deps())).boxels[0]!;
     const points = Array.from({ length: 12 }, () => top.center);

@@ -276,6 +276,78 @@ function rulePoints(
 }
 
 const fieldCache = new Map<string, { at: number; value: ExpeditionFieldDTO }>();
+/**
+ * A whole-galaxy hunt's scores without the ship's place (HUD review 2026-12-10, plan-1.4.6 §88a item 10): every g / h
+ * boxel scores the same from anywhere, so they are scored once and each jump only measures distance and jumps again
+ * and picks (a stars hunt took ~420 ms of the app's main thread per jump, a bodies hunt ~50 ms; docs/perf/1.4.6/
+ * hunt_cost.ts). `own`: a row's jumps less the jumps to reach it.
+ */
+type GalaxyBase = {
+  at: number;
+  rows: { d: ExpeditionBoxelDTO; own: number }[];
+  passing: number;
+  bubbleOut: number;
+  skipped: MassCode[];
+  checked: number;
+  /** The Spansh look-ups the scores used, by boxel key (its prefix, lookSig): one that lands or changes scores again. */
+  looked: Map<string, { prefix: string; sig: string }>;
+};
+/** What of a look-up the scores read (a record fetched again, or finished, scores differently). */
+function lookSig(r: { fetchedAt?: string; complete?: boolean; source?: string; systems?: object } | null): string {
+  return r ? `${r.fetchedAt ?? ""}|${r.complete ? 1 : 0}|${r.source ?? ""}|${r.systems ? Object.keys(r.systems).length : 0}` : "";
+}
+/**
+ * Whether a look-up landed or changed since the base was scored, for the boxels it ranks first or that had one. The
+ * hunt's own look-ups bump huntLookupRevision (in the key); one from the Boxels screen or the System card does not
+ * (2026-12-10 gate: the base kept a boxel's old count after its look-up came in).
+ */
+function lookupsMoved(base: GalaxyBase, top: readonly ExpeditionBoxelDTO[]): boolean {
+  for (const { prefix, sig } of base.looked.values()) if (lookSig(huntLookupFor(prefix)) !== sig) return true;
+  for (const d of top) if (d.name && lookSig(huntLookupFor(systemPrefixOf(d.name))) !== (base.looked.get(d.key)?.sig ?? "")) return true;
+  return false;
+}
+/** Per bio index (a reloaded index, or a test's own, scores again), then by the base key. */
+const galaxyBases = new WeakMap<object, Map<string, GalaxyBase>>();
+const NO_INDEX = {};
+function galaxyBaseFor(index: object | null): Map<string, GalaxyBase> {
+  const k = index ?? NO_INDEX;
+  let m = galaxyBases.get(k);
+  if (!m) galaxyBases.set(k, (m = new Map()));
+  return m;
+}
+
+/** The galaxy rows from `from`: distance, jumps and the per-jump numbers again, the best `limit` first. */
+function rankGalaxy(
+  rows: readonly { d: ExpeditionBoxelDTO; own: number }[],
+  from: Xyz,
+  jumpRangeLy: number,
+  by: "matches" | "species" | "ev",
+  limit: number,
+): ExpeditionBoxelDTO[] {
+  const jr = Math.max(1, jumpRangeLy);
+  const scoreOf = (d: ExpeditionBoxelDTO, jumps: number) =>
+    by === "matches" ? (d.matches ?? 0) / jumps : by === "species" ? (d.speciesBodies ?? 0) / jumps : d.ev / jumps;
+  // The best `limit` by a running insertion (the HUD asks for 1; the drawer for up to MAX_FIELD_BOXELS).
+  const best: { row: { d: ExpeditionBoxelDTO; own: number }; dist: number; jumps: number; v: number }[] = [];
+  for (const row of rows) {
+    const c = row.d.center;
+    const dist = Math.hypot(c.x - from.x, c.y - from.y, c.z - from.z);
+    const jumps = Math.max(1, Math.ceil(dist / jr)) + row.own;
+    const v = scoreOf(row.d, jumps);
+    if (best.length >= limit && v <= best[best.length - 1]!.v) continue;
+    let i = best.length;
+    while (i > 0 && best[i - 1]!.v < v) i--;
+    best.splice(i, 0, { row, dist, jumps, v });
+    if (best.length > limit) best.pop();
+  }
+  return best.map(({ row: { d }, dist, jumps }) => ({
+    ...d,
+    distanceLy: Math.round(dist),
+    jumps,
+    evPerJump: Math.round(d.ev / jumps),
+    ...(d.matches != null ? { matchesPerJump: Math.round((d.matches / jumps) * 10000) / 10000 } : {}),
+  }));
+}
 
 export function clearExpeditionCache(): void {
   fieldCache.clear();
@@ -340,7 +412,7 @@ export async function expeditionField(
   const targetKey = target.kind === "body" ? `body:${target.body}` : target.kind === "star" ? `star:${target.star}` : target.kind === "value" ? `value:${target.minM}` : "exobio";
   const to = galaxy ? null : (q.to ?? null);
   const widthLy = Math.max(50, Math.min(MAX_ROUTE_WIDTH_LY, q.widthLy || DEFAULT_ROUTE_WIDTH_LY));
-  const key = [
+  const parts = [
     galaxy ? "galaxy" : "",
     targetKey,
     to ? `${Math.round(to.x / 10)},${Math.round(to.y / 10)},${Math.round(to.z / 10)},${widthLy}` : "",
@@ -350,9 +422,25 @@ export async function expeditionField(
     visitShare,
     // Scored again when a Spansh look-up of one of its boxels comes in.
     huntLookupRevision(),
-  ].join("|");
+  ];
+  const key = parts.join("|");
   const hit = fieldCache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+  // The galaxy's scores leave out the place (3-5), the jump range (7) and the limit (11): see galaxyBase.
+  const baseKey = parts.filter((_, i) => ![3, 4, 5, 7, 11].includes(i)).join("|");
+  const galaxyBase = galaxyBaseFor(deps.index);
+  const kept = galaxy ? galaxyBase.get(baseKey) : undefined;
+  const rankBy = features ? "matches" : entry ? "species" : "ev";
+  let reuse = !!kept && Date.now() - kept.at < CACHE_MS;
+  let ranked: ExpeditionBoxelDTO[] | null = null;
+  if (reuse) {
+    ranked = rankGalaxy(kept!.rows, q.from, jumpRangeLy, rankBy, limit);
+    if (lookupsMoved(kept!, ranked)) {
+      reuse = false;
+      ranked = null;
+      galaxyBase.delete(baseKey);
+    }
+  }
 
   const table = loadEvTable(deps.root);
   const barrenTable = loadBarrenTable(deps.root);
@@ -361,9 +449,11 @@ export async function expeditionField(
   // A sphere round the ship, or a tube along the route (plan 5.2); the recorded systems are counted in a
   // sphere that holds either.
   const along = to ? boxelsAlong(q.from, to, widthLy, codes, names) : null;
-  const { boxels, skipped } = galaxy
-    ? { boxels: boxelsInGalaxy(codes, names, q.from), skipped: [] as MassCode[] }
-    : (along ?? boxelsWithin(q.from, radiusLy, codes, names));
+  const { boxels, skipped } = reuse
+    ? { boxels: [] as ExpeditionBoxel[], skipped: kept!.skipped }
+    : galaxy
+      ? { boxels: boxelsInGalaxy(codes, names, q.from), skipped: [] as MassCode[] }
+      : (along ?? boxelsWithin(q.from, radiusLy, codes, names));
   const mid = to ? { x: (q.from.x + to.x) / 2, y: (q.from.y + to.y) / 2, z: (q.from.z + to.z) / 2 } : q.from;
   /*
     A route keeps boxels whose centre is up to the width plus a half-diagonal past either end (boxelsAlong), so their
@@ -386,6 +476,9 @@ export async function expeditionField(
     ? catalogueNear(deps.catalogue, mid, reach + gate.thresholdLy + (gate.records?.withinLy ?? 0) + 1280 * Math.sqrt(3) / 2)
     : deps.catalogue;
   const scored: ExpeditionBoxelDTO[] = [];
+  const galaxyDist = new Map<ExpeditionBoxelDTO, number>();
+  const looked = new Map<string, { prefix: string; sig: string }>();
+  let galaxyRows: number | null = null;
   let passing = 0;
   // A Stars hunt leaves the Bubble out (owner 2026-12-04, shared/bubble.ts): Frontier changes things there.
   const skipBubble = target.kind === "star";
@@ -405,7 +498,9 @@ export async function expeditionField(
       const barren = barrenIn(barrenTable, b.code, gridIdOf(b));
       // A boxel looked up on Spansh (a whole-galaxy hunt's nearest, the HUD's, the card's): its known numbers size it
       // where there are 5 or more (plan §4h, every hunt since 2026-12-05).
-      const look = b.name ? huntLookupFor(systemPrefixOf(b.name)) : null;
+      const prefix = b.name ? systemPrefixOf(b.name) : null;
+      const look = prefix ? huntLookupFor(prefix) : null;
+      if (look && galaxy) looked.set(boxelKey(b), { prefix: prefix!, sig: lookSig(look) });
       const s = boxelEV(b, { table, region, genusValue, recorded: rec, visited: vis, barren, systems: lookedUpSize(look, b, deps.root) });
       const routed = b as typeof b & { detourLy?: number; offLy?: number; t?: number };
       const dto = dtoOf(b, region, s, rec, jumpRangeLy, vis, routed.detourLy);
@@ -459,6 +554,7 @@ export async function expeditionField(
         } else if (!(m > 0)) continue;
         dto.matches = Math.round(m * 1000) / 1000;
         dto.matchesPerJump = Math.round((m / dto.jumps) * 10000) / 10000;
+        if (galaxy) galaxyDist.set(dto, b.distanceLy);
         scored.push(dto);
         continue;
       }
@@ -472,10 +568,28 @@ export async function expeditionField(
         // Under half a thousandth of a body reads 0.000 in the list: not worth a row.
         if (!(dto.speciesBodies > 0)) continue;
       } else if (dto.ev < (q.minEv ?? 0)) continue;
+      if (galaxy) galaxyDist.set(dto, b.distanceLy);
       scored.push(dto);
     }
   }
-  await runSliced(scoreAll());
+  // The galaxy: each row's distance, kept apart from what it scored (rankGalaxy measures it again from each place).
+  if (!reuse) await runSliced(scoreAll());
+  if (galaxy) {
+    const rows = reuse
+      ? kept!.rows
+      : scored.map((d) => ({ d, own: d.jumps - Math.max(1, Math.ceil((galaxyDist.get(d) ?? d.distanceLy) / Math.max(1, jumpRangeLy))) }));
+    if (!reuse) {
+      galaxyBase.set(baseKey, { at: Date.now(), rows, passing, bubbleOut, skipped, checked: boxels.length, looked });
+      if (galaxyBase.size > 4) galaxyBase.delete(galaxyBase.keys().next().value!);
+    } else {
+      passing = kept!.passing;
+      bubbleOut = kept!.bubbleOut;
+    }
+    const top = ranked ?? rankGalaxy(rows, q.from, jumpRangeLy, rankBy, limit);
+    scored.length = 0;
+    scored.push(...top);
+    galaxyRows = rows.length;
+  }
   scored.sort(
     features
       ? (a, b) => (b.matchesPerJump ?? 0) - (a.matchesPerJump ?? 0)
@@ -487,7 +601,7 @@ export async function expeditionField(
     from: q.from,
     radiusLy,
     jumpRangeLy,
-    scored: scored.length,
+    scored: galaxyRows ?? scored.length,
     skipped,
     ...(bubbleOut > 0 ? { bubbleOut } : {}),
     ...(visitShare > 0 ? { visitShare } : {}),
@@ -504,7 +618,7 @@ export async function expeditionField(
         }
       : {}),
     rule: gate
-      ? { text: ruleText(gate), ...rulePoints(gate, deps.catalogue, mid, reach), boxelsChecked: boxels.length, boxelsPassing: passing }
+      ? { text: ruleText(gate), ...rulePoints(gate, deps.catalogue, mid, reach), boxelsChecked: reuse ? kept!.checked : boxels.length, boxelsPassing: passing }
       : null,
     boxels: scored.slice(0, limit),
     builtAt: table.builtAt,
