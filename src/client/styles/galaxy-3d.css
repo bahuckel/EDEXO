@@ -1415,6 +1415,13 @@
 .g3d-navroute__name:hover {
   color: var(--accent-bright);
 }
+/* A known planetary nebula on the route (owner 2026-12-11): the map layer's pink, a small tag after the name. */
+.g3d-navroute__pn {
+  margin-right: 0.4em;
+  padding: 0 0.3em;
+  border: 1px solid rgba(255, 115, 190, 0.5);
+  color: #ff8ccb;
+}
 .g3d-navroute__edsm {
   white-space: nowrap;
   color: var(--text-dim);

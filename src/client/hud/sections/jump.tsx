@@ -672,10 +672,10 @@ function askNextDice(key: string, name: string, address: number | null): void {
     });
 }
 
-function DiceCell({ k, c }: { k: string; c: NextJumpDiceCell | null }) {
+function DiceCell({ k, c, wide }: { k: string; c: NextJumpDiceCell | null; wide?: boolean }) {
   return (
     <div
-      className={"jump__dice-c" + (c && c.from === "dice" ? " jump__dice-c--dice" : "") + (c?.band ? " jump__dice-c--band-" + c.band : "")}
+      className={"jump__dice-c" + (c && c.from === "dice" ? " jump__dice-c--dice" : "") + (c?.band ? " jump__dice-c--band-" + c.band : "") + (wide ? " jump__dice-c--wide" : "")}
       title={c ? c.title : undefined}
     >
       <span className="jump__dice-k">{k}</span> <span className="jump__dice-v">{c ? c.text : "—"}</span>
@@ -703,7 +703,7 @@ function NextDice({ d }: { d: HudSnapshot }) {
     if (on) askNextDice(key, name, address);
   });
   const v = on && nextDice.key === key ? nextDice.value : null;
-  const any = !!v && !!(v.age || v.bodies || v.metal || v.birthMass);
+  const any = !!v && !!(v.age || v.bodies || v.metal || v.birthMass || v.nebula);
   return (
     <div className="jump__dice" data-f="dice" hidden={!any}>
       {any ? (
@@ -712,6 +712,7 @@ function NextDice({ d }: { d: HudSnapshot }) {
           <DiceCell k="Bodies" c={v!.bodies} />
           <DiceCell k="Metal" c={v!.metal} />
           <DiceCell k="Birth mass" c={v!.birthMass} />
+          {v!.nebula ? <DiceCell k="Planetary nebula" c={v!.nebula} wide /> : null}
         </>
       ) : null}
     </div>

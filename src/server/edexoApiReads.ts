@@ -145,6 +145,8 @@ export interface EdexoApiSystemFacts {
   age: number | null;
   /** The honk's body count. */
   bodies: number | null;
+  /** The main star's type in EDEXO-API's words ("Neutron Star"), with its age for the planetary nebula chance. */
+  mainStar?: string | null;
 }
 
 const factsCache = new Map<number, { at: number; facts: EdexoApiSystemFacts | null }>();
@@ -169,7 +171,8 @@ export async function edexoApiSystemFacts(address: number, api: EdexoApiClient =
     const age = num(main?.age);
     // The honk's count (fssBodies), not `bodies` (how many it holds scanned: an arrival star alone reads 1).
     const count = num(r.system.fssBodies);
-    facts = { age: age != null && age >= 0 ? age : null, bodies: count != null && count > 0 ? count : null };
+    const mainStar = typeof main?.type === "string" ? main.type : typeof r.system.mainStar === "string" ? r.system.mainStar : null;
+    facts = { age: age != null && age >= 0 ? age : null, bodies: count != null && count > 0 ? count : null, mainStar };
     if (facts.age == null && facts.bodies == null) facts = null;
   }
   factsCache.set(address, { at: now, facts });

@@ -22,6 +22,8 @@ import {
   shortClass,
 } from "../shared/greenGasGiant.js";
 import type { GalaxyLayerDTO, GalaxyLayerKind } from "../shared/galaxyLayers.js";
+import { loadSpatialCatalogue } from "./spatialCatalogue.js";
+import { splitNebulaName } from "../shared/planetaryNebula.js";
 
 export type { GalaxyLayerDTO, GalaxyLayerKind } from "../shared/galaxyLayers.js";
 
@@ -89,8 +91,18 @@ export function galaxyLayer(
   bookmarks: BookmarksService | undefined,
   nowMs = Date.now(),
   ownGreen?: () => readonly OwnGreenGiant[],
+  /** The project root, for the shipped spatial catalogue (the planetary nebulae layer). */
+  root?: string,
 ): GalaxyLayerDTO {
   const out = builder();
+  if (kind === "planetary") {
+    const points = root ? (loadSpatialCatalogue(root)?.planetary ?? []) : [];
+    for (const p of points) {
+      const { system, label } = splitNebulaName(p.n);
+      out.add(p.x, p.y, p.z, label ?? system, "Planetary nebula · EDAstro's list", label ? system : "");
+    }
+    return out.done(kind, points.length > 0);
+  }
   if (kind === "ggg") {
     // The edGGG catalogue (shipped with the app), then the commander's own confirmed finds.
     const catalogued = new Set<string>();

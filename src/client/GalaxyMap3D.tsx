@@ -210,6 +210,7 @@ export function GalaxyMap3D() {
   const [stationsOn, setStationsOn] = usePersistedState("galaxy.layer.stations", false, isBool);
   const [guardianOn, setGuardianOn] = usePersistedState("galaxy.layer.guardian", false, isBool);
   const [thargoidOn, setThargoidOn] = usePersistedState("galaxy.layer.thargoid", false, isBool);
+  const [planetaryOn, setPlanetaryOn] = usePersistedState("galaxy.layer.planetary", false, isBool);
   // The plotted route's systems you have not been to (owner, 2026-10-04): placed from NavRoute.json.
   const [navUnvisitedOn, setNavUnvisitedOn] = usePersistedState("galaxy.layer.navUnvisited", true, isBool);
   // Every plotted route's systems not visited (plan 1.3.3 R-2): on unless switched off.
@@ -249,6 +250,7 @@ export function GalaxyMap3D() {
     stations: stationsOn,
     guardian: guardianOn,
     thargoid: thargoidOn,
+    planetary: planetaryOn,
   };
   const extraSet: Record<GalaxyLayerKind, (v: boolean) => void> = {
     poi: setPoiOn,
@@ -260,6 +262,7 @@ export function GalaxyMap3D() {
     stations: setStationsOn,
     guardian: setGuardianOn,
     thargoid: setThargoidOn,
+    planetary: setPlanetaryOn,
   };
   const [extraData, setExtraData] = useState<Partial<Record<GalaxyLayerKind, GalaxyLayerDTO>>>({});
   const [worthStep, setWorthStep] = useKeptState("galaxy.worthStep", 0);

@@ -11,7 +11,7 @@
  */
 import type { RankBand } from "./galacticRanks.js";
 
-export type NextJumpDiceSource = "scan" | "honk" | "others" | "boxel" | "dice";
+export type NextJumpDiceSource = "scan" | "honk" | "others" | "boxel" | "dice" | "list";
 
 export interface NextJumpDiceCell {
   /** What the cell shows ("4,210 My", "≈ 10", "High", "1.19 M☉"). */
@@ -35,4 +35,9 @@ export interface NextJumpDiceDTO {
   bodies: NextJumpDiceCell | null;
   metal: NextJumpDiceCell | null;
   birthMass: NextJumpDiceCell | null;
+  /**
+   * A planetary nebula (shared/planetaryNebula.ts): known (EDAstro's list, from "list") or possible (the arrival
+   * star's age, from "scan" / "others"); null when neither. Absent from an older server.
+   */
+  nebula?: NextJumpDiceCell | null;
 }

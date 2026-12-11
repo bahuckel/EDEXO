@@ -38,6 +38,8 @@ interface NavRoutesDTO {
   checking: { done: number; total: number; note: string | null } | null;
   /** Who a check asks now: EDEXO-API while it is online (owner 2026-12-10), else EDSM. Absent from older servers. */
   checkWith?: "edexo-api" | "edsm";
+  /** The route plotted now's known planetary nebulae: address → the nebula's own name ("" when none). */
+  nebulae?: Record<number, string>;
 }
 
 type Half = "none" | "next" | "previous";
@@ -360,6 +362,15 @@ export function GalaxyNavRoutePanel({
                 <button type="button" className="g3d-navroute__name" onClick={() => onFly(s)} title={`Show it on the map · ${coords(s.pos)}`}>
                   {s.name}
                   <small className="g3d-navroute__sub">
+                    {/* First on the second line: the name's line cuts off a long name (owner 2026-12-11: planetary nebulae). */}
+                    {half === "next" && log?.nebulae?.[s.address] != null ? (
+                      <span
+                        className="g3d-navroute__pn"
+                        title={`A planetary nebula${log.nebulae[s.address] ? ` (${log.nebulae[s.address]})` : ""}, on EDAstro's list`}
+                      >
+                        Planetary nebula
+                      </span>
+                    ) : null}
                     {s.at ? s.at.slice(0, 16).replace("T", " ") : (half === "next" ? routeValueLine(values.get(s.address)) : null) ?? coords(s.pos)}
                   </small>
                 </button>

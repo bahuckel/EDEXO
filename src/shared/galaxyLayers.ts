@@ -2,9 +2,20 @@
  * The 3D galaxy map's extra layers (server/galaxyLayers.ts builds them; D10, guild tester report
  * 2026-09-30). Each is a list the commander already has on this PC.
  */
-export type GalaxyLayerKind = "poi" | "nsp" | "carriers" | "bookmarks" | "ggg" | "helium" | "stations" | "guardian" | "thargoid";
+export type GalaxyLayerKind = "poi" | "nsp" | "carriers" | "bookmarks" | "ggg" | "helium" | "stations" | "guardian" | "thargoid" | "planetary";
 
-export const GALAXY_LAYER_KINDS: readonly GalaxyLayerKind[] = ["poi", "nsp", "carriers", "bookmarks", "ggg", "helium", "stations", "guardian", "thargoid"];
+export const GALAXY_LAYER_KINDS: readonly GalaxyLayerKind[] = [
+  "poi",
+  "nsp",
+  "carriers",
+  "bookmarks",
+  "ggg",
+  "helium",
+  "stations",
+  "guardian",
+  "thargoid",
+  "planetary",
+];
 
 /**
  * [x, y, z, label, detail, system]: label is the name; detail indexes {@link GalaxyLayerDTO.details},
@@ -69,4 +80,9 @@ export const GALAXY_LAYERS: readonly {
   */
   { kind: "guardian", label: "Guardian sites", needs: "", colour: [0.3, 0.6, 1], size: 9 },
   { kind: "thargoid", label: "Thargoid sites", needs: "", colour: [0.5, 1, 0.75], size: 8 },
+  /*
+    Planetary nebulae (owner 2026-12-11, docs/research-pn-11122026.md): EDAstro's list, shipped in the spatial
+    catalogue (5,500-odd systems, each around a young neutron star or black hole). A nebula pink.
+  */
+  { kind: "planetary", label: "Planetary nebulae", needs: "", colour: [1, 0.45, 0.75], size: 8 },
 ];

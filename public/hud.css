@@ -1306,6 +1306,10 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
   grid too; shared/galacticRanks.ts): the bottom 30 % grey-blue, the middle as it is, the top 30 % white (the values
   are already the HUD's bright orange), the top tenth gold. Fixed colours: they read the same in the blue and red states.
 */
+/* The planetary nebula row (owner 2026-12-11): across both columns, only when the system has one or may have one. */
+.jump__dice-c--wide {
+  grid-column: 1 / -1;
+}
 .jump__dice-c--band-lowest .jump__dice-v,
 .jump__dice-c--band-low .jump__dice-v {
   color: #8fa3b8;

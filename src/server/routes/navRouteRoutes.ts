@@ -16,8 +16,9 @@ import {
   plottedSystemsCompact,
 } from "../navRouteLog.js";
 import { plottedTag } from "../../shared/plottedTag.js";
+import { knownPlanetaryNebula } from "../planetaryNebulae.js";
 
-export function registerNavRouteRoutes(app: express.Express, opts: HttpServerOptions): void {
+export function registerNavRouteRoutes(app: express.Express, opts: HttpServerOptions, root?: string): void {
   /**
    * The NavRoute star finder (owner, 2026-10-04): every plotted route's systems with their star class,
    * EDSM's answer per system once asked, and the check in progress. Not under /api/galaxy's memory
@@ -28,10 +29,19 @@ export function registerNavRouteRoutes(app: express.Express, opts: HttpServerOpt
     const last = lastNavRoute();
     const ids = new Set(last.map((s) => s.address));
     const log = navRouteLog();
+    // The route's known planetary nebulae (owner 2026-12-11): address → the nebula's own name, "" when it has none.
+    const nebulae: Record<number, string> = {};
+    if (root) {
+      for (const s of last) {
+        const pn = knownPlanetaryNebula(root, s.name);
+        if (pn) nebulae[s.address] = pn.label ?? "";
+      }
+    }
     res.json({
       ...log,
       systems: log.systems.filter((s) => ids.has(s.address)),
       last: last.map((s) => s.address),
+      nebulae,
       // Who a check asks now (owner 2026-12-10: the planned route checks with EDEXO-API, not EDSM, while it is online).
       checkWith: edexoApiFirst() ? "edexo-api" : "edsm",
     });

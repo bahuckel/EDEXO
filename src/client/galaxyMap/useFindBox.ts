@@ -61,7 +61,7 @@ export function useFindBox({
   */
   useEffect(() => {
     if (findText.trim().length < 2) return;
-    for (const kind of ["ggg", "helium", "bookmarks", "guardian", "thargoid"] as const) {
+    for (const kind of ["ggg", "helium", "bookmarks", "guardian", "thargoid", "planetary"] as const) {
       if (extraData[kind]) continue;
       void fetch(`/api/galaxy/layers?kind=${kind}`)
         .then(jsonOrNull<GalaxyLayerDTO>)

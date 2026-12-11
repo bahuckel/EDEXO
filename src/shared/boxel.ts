@@ -364,6 +364,8 @@ export interface BoxelTableRowDTO {
   lookupFrom?: "edexo-api" | "edsm";
   /** "K5 V" from a scan, "K" from the index or the jump. */
   mainStar: string | null;
+  /** On EDAstro's list of planetary nebulae (owner 2026-12-11): the nebula's own name, "" when it has none. */
+  nebula?: string;
   /**
    * No main star recorded anywhere: the one its address predicts. Never part of `starClasses`: the Star type filter
    * asks it on its own (client/boxelFilter.ts), so a recorded class is never confused with a predicted one.

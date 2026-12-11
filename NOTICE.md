@@ -65,7 +65,8 @@ licence ([`data/LICENSE-DATA.txt`](data/LICENSE-DATA.txt)). The EDAstro-derived 
   EDAstro's `codex-data.csv`;
 - `data/exomastery/sector-map.json` — sector names from EDAstro's sector list;
 - `data/exomastery/spatial-catalogue.json` — nebula coordinates (`nebulae-coordinates.csv`) and
-  Guardian sites (`edsmPOI.csv`);
+  Guardian sites (`edsmPOI.csv`); its planetary nebulae (from 1.4.6) also mark those systems on the
+  System card, the HUD, the route, the Boxels table and the galaxy map's Planetary nebulae layer;
 - `data/rarity/extra/edastro-codex-*.json` — the species–system pairs EDSM's dump does not have,
   added to the rarity counts;
 - `data/rarity/body-share.json` — the rarity tiers, from the Spansh galaxy dump's bodies with EDSM's

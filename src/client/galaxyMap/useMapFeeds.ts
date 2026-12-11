@@ -145,6 +145,7 @@ export function useExtraLayers({
     stations: stationsOn,
     guardian: guardianOn,
     thargoid: thargoidOn,
+    planetary: planetaryOn,
   } = extraOn;
   // The extra layers: fetched the first time each is switched on, then only shown or hidden.
   useEffect(() => {
@@ -162,7 +163,7 @@ export function useExtraLayers({
       ).finally(() => layerAsked.current.delete(l.kind));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [poiOn, nspOn, carriersOn, bookmarksOn, gggOn, heliumOn, stationsOn, guardianOn, thargoidOn, extraData]);
+  }, [poiOn, nspOn, carriersOn, bookmarksOn, gggOn, heliumOn, stationsOn, guardianOn, thargoidOn, planetaryOn, extraData]);
   useEffect(() => {
     const e = engine.current;
     if (!e) return;
@@ -185,7 +186,7 @@ export function useExtraLayers({
       e.setMarkerLayerVisible(name, extraOn[l.kind]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [extraData, poiOn, nspOn, carriersOn, bookmarksOn, gggOn, heliumOn, stationsOn, guardianOn, thargoidOn, stats?.phase]);
+  }, [extraData, poiOn, nspOn, carriersOn, bookmarksOn, gggOn, heliumOn, stationsOn, guardianOn, thargoidOn, planetaryOn, stats?.phase]);
 }
 
 /** The commander's carrier and colonies as badges, read again when they change. */

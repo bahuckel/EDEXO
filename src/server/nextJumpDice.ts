@@ -22,6 +22,8 @@ import { systemMetalAnswer } from "./systemMetal.js";
 import { arrivalStarScan, systemBodyTally } from "./snapshotSystemInfo.js";
 import { explorationRecordIsStellar } from "./explorationStellar.js";
 import type { NextJumpDiceCell, NextJumpDiceDTO } from "../shared/nextJumpDice.js";
+import { knownPlanetaryNebula } from "./planetaryNebulae.js";
+import { pnChanceFromAge } from "../shared/planetaryNebula.js";
 import { AGE_PERCENTILES_MY, BIRTH_MASS_PERCENTILES_MSUN, percentileOf, rankBand, type RankBand } from "../shared/galacticRanks.js";
 import type { EdexoApiSystemFacts } from "./edexoApiReads.js";
 
@@ -36,6 +38,55 @@ function diceAddress(name: string, address: number): { code: string; address: bi
 }
 
 const fmtMass = (m: number) => (m >= 10 ? m.toFixed(1) : m.toFixed(2));
+
+/**
+ * His scan of the arrival star: its type and age, whatever its temperature (a black hole reads 0 K, which
+ * arrivalStarScan turns away).
+ */
+function arrivalKindAge(store: GameStateStore, address: number): { starType: string; age?: number } | null {
+  const stars = [...store.liveScansInSystem(address), ...store.soldScansInSystem(address)].filter(
+    (r) => !r.isSynthetic && explorationRecordIsStellar(r) && !!r.starType?.trim(),
+  );
+  const main = stars.find((r) => r.bodyId === 0) ?? stars.find((r) => !((r.distanceFromArrivalLs ?? 0) > 0));
+  return main ? { starType: main.starType!.trim(), ...(main.ageMy != null && main.ageMy >= 0 ? { age: main.ageMy } : {}) } : null;
+}
+
+/**
+ * A planetary nebula (owner 2026-12-11, docs/research-pn-11122026.md): on EDAstro's list, else the chance its arrival
+ * star's kind and age give (his scan first, then other commanders'), else none.
+ */
+function nebulaCell(
+  root: string,
+  name: string,
+  code: string | null,
+  scan: { starType: string; age?: number } | null,
+  others: { age: number | null; mainStar: string | null; where: string } | null,
+): NextJumpDiceCell | null {
+  const known = knownPlanetaryNebula(root, name);
+  if (known) {
+    return {
+      text: known.label ?? "Known",
+      title: `A planetary nebula${known.label ? ` (${known.label})` : ""}, on EDAstro's list of planetary nebulae`,
+      from: "list",
+      band: "highest",
+    };
+  }
+  const read = scan?.age != null ? { type: scan.starType, age: scan.age, from: "scan" as const, where: "your scan of its arrival star" } : null;
+  const theirs = !read && others?.age != null ? { type: others.mainStar, age: others.age, from: "others" as const, where: others.where } : null;
+  const src = read ?? theirs;
+  if (!src) return null;
+  const chance = pnChanceFromAge(code, src.type, src.age);
+  if (chance == null) return null;
+  const kind = /^(N|neutron)/i.test(src.type ?? "") ? "neutron star" : "black hole";
+  return {
+    text: `≈ ${chance < 10 ? chance.toFixed(1) : Math.round(chance)} %`,
+    title:
+      `A planetary nebula possible: a ${kind} ${Math.round(src.age)} My old (from ${src.where}). Of such systems somebody ` +
+      `visited, ${chance} % have one (planetary nebulae form only around young dead stars: none past 400 My)`,
+    from: src.from,
+    ...(chance >= 30 ? { band: "high" as const } : {}),
+  };
+}
 
 /** The metallicity levels on the galactic bands (the System card's metal chip: poor / low grey-blue, high bright, rich gold). */
 const METAL_BAND: Record<MetalLevel, RankBand> = { poor: "lowest", low: "low", average: "mid", high: "high", rich: "highest" };
@@ -67,7 +118,7 @@ function othersFacts(
   store: GameStateStore | null,
   address: number | null,
   api?: EdexoApiSystemFacts | null,
-): { age: number | null; bodies: number | null; where: string; whereBodies: string } | null {
+): { age: number | null; bodies: number | null; where: string; whereBodies: string; mainStar: string | null } | null {
   const sys = store && address != null ? store.remoteSystems.get(address) : undefined;
   const spansh = sys ? spanshFacts(sys) : null;
   const apiWhere = "EDEXO-API (other commanders' scans)";
@@ -77,17 +128,23 @@ function othersFacts(
   return {
     age,
     bodies,
+    // The main star's type from the same source as the age (the planetary nebula chance reads the two together).
+    mainStar: api?.age != null ? (api.mainStar ?? null) : (spansh?.mainStar ?? null),
     where: api?.age != null ? apiWhere : (spansh?.where ?? apiWhere),
     whereBodies: api?.bodies != null ? apiWhere : (spansh?.where ?? apiWhere),
   };
 }
 
-function spanshFacts(sys: NonNullable<ReturnType<GameStateStore["remoteSystems"]["get"]>>): { age: number | null; bodies: number | null; where: string } | null {
+function spanshFacts(
+  sys: NonNullable<ReturnType<GameStateStore["remoteSystems"]["get"]>>,
+): { age: number | null; bodies: number | null; where: string; mainStar: string | null } | null {
   const stars = sys.records.filter((r) => !r.isSynthetic && explorationRecordIsStellar(r) && !!r.starType?.trim());
   const main = stars.find((r) => r.bodyId === 0) ?? stars.find((r) => !((r.distanceFromArrivalLs ?? 0) > 0));
   const age = main?.ageMy != null && main.ageMy >= 0 ? main.ageMy : null;
   const bodies = typeof sys.bodyCount === "number" && sys.bodyCount > 0 ? sys.bodyCount : null;
-  return age == null && bodies == null ? null : { age, bodies, where: `Spansh (other commanders' scans, fetched ${sys.fetchedAt.slice(0, 10)})` };
+  return age == null && bodies == null
+    ? null
+    : { age, bodies, where: `Spansh (other commanders' scans, fetched ${sys.fetchedAt.slice(0, 10)})`, mainStar: main?.starType?.trim() || null };
 }
 
 export function nextJumpDice(
@@ -160,5 +217,5 @@ export function nextJumpDice(
       }
     : null;
 
-  return { system: name, dice: !!at, age, bodies, metal, birthMass };
+  return { system: name, dice: !!at, age, bodies, metal, birthMass, nebula: nebulaCell(root, name, at?.code ?? parseBoxel(name)?.massCode ?? null, store && addr != null ? arrivalKindAge(store, addr) : null, others) };
 }

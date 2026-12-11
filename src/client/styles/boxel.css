@@ -213,6 +213,15 @@
   color: var(--accent-bright);
   font-weight: 700;
 }
+/* A known planetary nebula (owner 2026-12-11): the galaxy map layer's pink, a small tag after the name. */
+.boxel-pn {
+  margin-left: 0.4em;
+  padding: 0 0.3em;
+  border: 1px solid rgba(255, 115, 190, 0.5);
+  color: #ff8ccb;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
 .boxel-skipped {
   color: var(--text-dim);
   font-style: italic;

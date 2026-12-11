@@ -22,21 +22,21 @@ import { SystemCardRow } from "../src/client/SystemCard";
 import { UiFeedbackProvider } from "../src/client/ui/feedback";
 
 describe("the chips' order and rows", () => {
-  it("by default the card as it always was: five chips on one row, the HUD's three off", () => {
-    expect(systemCardRows(undefined)).toEqual([["kind", "region", "metal", "honk", "first"], []]);
+  it("by default the card as it always was: five chips on one row (and the planetary nebula's, shown only for one), the HUD's three off", () => {
+    expect(systemCardRows(undefined)).toEqual([["kind", "region", "metal", "honk", "first", "nebula"], []]);
     expect(systemCardRows(DEFAULT_SYSTEM_CARD_CHIPS)).toEqual(systemCardRows(null));
   });
 
   it("switched on, the three go to the second row; the row break moves like a chip", () => {
     let p = toggleSystemCardChip(DEFAULT_SYSTEM_CARD_CHIPS, "age", true);
     p = toggleSystemCardChip(p, "birthMass", true);
-    expect(systemCardRows(p)).toEqual([["kind", "region", "metal", "honk", "first"], ["age", "birthMass"]]);
-    p = moveSystemCardSlot(p, "row2", -1); // above "first"
-    expect(systemCardRows(p)).toEqual([["kind", "region", "metal", "honk"], ["first", "age", "birthMass"]]);
+    expect(systemCardRows(p)).toEqual([["kind", "region", "metal", "honk", "first", "nebula"], ["age", "birthMass"]]);
+    p = moveSystemCardSlot(p, "row2", -1); // above "nebula"
+    expect(systemCardRows(p)).toEqual([["kind", "region", "metal", "honk", "first"], ["nebula", "age", "birthMass"]]);
     p = moveSystemCardSlot(p, "honk", -1);
-    expect(systemCardRows(p)[0]).toEqual(["kind", "region", "honk", "metal"]);
+    expect(systemCardRows(p)[0]).toEqual(["kind", "region", "honk", "metal", "first"]);
     p = toggleSystemCardChip(p, "region", false);
-    expect(systemCardRows(p)[0]).toEqual(["kind", "honk", "metal"]);
+    expect(systemCardRows(p)[0]).toEqual(["kind", "honk", "metal", "first"]);
     // The ends do not move further.
     expect(moveSystemCardSlot(p, p.order[0]!, -1)).toBe(p);
   });
@@ -44,7 +44,7 @@ describe("the chips' order and rows", () => {
   it("a saved order made whole: unknown and repeated names dropped, a missing chip put back where the default has it", () => {
     const p = sanitizeSystemCardChips({ order: ["honk", "honk", "nonsense", "kind", "row2", "region"], off: ["kind", "bogus"] });
     // Each missing one goes after the nearest slot the default has before it.
-    expect(p.order).toEqual(["honk", "first", "kind", "row2", "age", "bodies", "birthMass", "region", "metal"]);
+    expect(p.order).toEqual(["honk", "first", "nebula", "kind", "row2", "age", "bodies", "birthMass", "region", "metal"]);
     // Missing chips the default shows come back on; the default-off ones come back off.
     expect(p.off).toEqual(["kind", "age", "bodies", "birthMass"]);
     expect(sanitizeSystemCardChips(null)).toEqual(DEFAULT_SYSTEM_CARD_CHIPS);
@@ -53,7 +53,7 @@ describe("the chips' order and rows", () => {
 
   it("kept in the user settings file", () => {
     const s = new GameStateStore();
-    const order = ["first", "kind", "row2", "region", "metal", "honk", "age", "bodies", "birthMass"];
+    const order = ["first", "kind", "row2", "region", "metal", "honk", "nebula", "age", "bodies", "birthMass"];
     applyPersistedUserPrefs(s, { systemCardChips: { order, off: ["bodies"] } });
     expect(s.systemCardChips).toEqual({ order, off: ["bodies"] });
   });
@@ -130,10 +130,10 @@ describe("the card", () => {
   };
   const rowTexts = () => [...host.querySelectorAll(".sys-card__chips")].map((r) => [...r.children].map((c) => c.textContent?.trim()));
 
-  it("draws the default row and asks for no dice", async () => {
+  it("draws the default row; the planetary nebula chip asks the facts and stays hidden without one", async () => {
     await show(undefined);
     expect(rowTexts()).toEqual([["Empty", "Inner Orion Spur", "Honk: yes", "◆ First discovery"]]);
-    expect(fetchMock.mock.calls.some(([u]) => String(u).startsWith("/api/hud/next-dice"))).toBe(false);
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).startsWith("/api/hud/next-dice"))).toHaveLength(1);
   });
 
   it("draws his order on two rows, with the dice's chips dimmer", async () => {
@@ -147,7 +147,7 @@ describe("the card", () => {
     await show(undefined);
     await act(async () => host.querySelector<HTMLButtonElement>(".sys-card__gear")!.click());
     const pop = document.querySelector(".sys-chooser")!;
-    expect(pop.querySelectorAll(".sys-chooser__row")).toHaveLength(9);
+    expect(pop.querySelectorAll(".sys-chooser__row")).toHaveLength(10);
     expect(pop.textContent).toContain("Second row from here");
     const age = [...pop.querySelectorAll("label")].find((l) => l.textContent?.includes("Age"))!.querySelector("input")!;
     await act(async () => age.click());

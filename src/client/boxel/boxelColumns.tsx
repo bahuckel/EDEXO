@@ -100,6 +100,11 @@ export function boxelColumns({
         ) : (
           <span className="boxel-sys">
             {r.name}
+            {r.nebula != null ? (
+              <span className="boxel-pn" title={`A planetary nebula${r.nebula ? ` (${r.nebula})` : ""}, on EDAstro's list`}>
+                Planetary nebula
+              </span>
+            ) : null}
             <CopySystemButton system={r.name} />
           </span>
         ),

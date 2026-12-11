@@ -9,7 +9,7 @@
  * here: it says where a looked-up system's data came from and stays automatic.
  */
 
-export const SYSTEM_CARD_CHIPS = ["kind", "region", "metal", "honk", "first", "age", "bodies", "birthMass"] as const;
+export const SYSTEM_CARD_CHIPS = ["kind", "region", "metal", "honk", "first", "nebula", "age", "bodies", "birthMass"] as const;
 export type SystemCardChip = (typeof SYSTEM_CARD_CHIPS)[number];
 /** Where the second row starts, as an item of the order (moved up and down like a chip). */
 export const SYSTEM_CARD_ROW_BREAK = "row2";
@@ -31,6 +31,7 @@ export const SYSTEM_CARD_CHIP_LABEL: Record<SystemCardChip, string> = {
   age: "Age",
   bodies: "Bodies",
   birthMass: "Birth mass",
+  nebula: "Planetary nebula",
 };
 
 export const SYSTEM_CARD_CHIP_HINT: Record<SystemCardChip, string> = {
@@ -42,11 +43,15 @@ export const SYSTEM_CARD_CHIP_HINT: Record<SystemCardChip, string> = {
   age: "Your scan of the arrival star, else other commanders' data, else the system's dice",
   bodies: "Your discovery scan's count, else other commanders' data, else what systems with its dice hold",
   birthMass: "The arrival star's mass at birth, from the system's dice",
+  nebula: "Shown for a planetary nebula on EDAstro's list, or the chance of one when its young dead arrival star's age is known",
 };
 
-/** The card as it always was: the five chips on one row; the HUD's three switched on in the gear, under them. */
+/**
+ * The card as it always was: the five chips on one row; the HUD's three switched on in the gear, under them. The
+ * planetary nebula chip (owner 2026-12-11) is on: it shows only in a system that has one or may have one.
+ */
 export const DEFAULT_SYSTEM_CARD_CHIPS: SystemCardChipsPrefs = {
-  order: ["kind", "region", "metal", "honk", "first", SYSTEM_CARD_ROW_BREAK, "age", "bodies", "birthMass"],
+  order: ["kind", "region", "metal", "honk", "first", "nebula", SYSTEM_CARD_ROW_BREAK, "age", "bodies", "birthMass"],
   off: ["age", "bodies", "birthMass"],
 };
 

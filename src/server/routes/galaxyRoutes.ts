@@ -39,7 +39,7 @@ export function registerGalaxyRoutes(
       res.status(400).json({ ok: false, error: `kind must be one of ${GALAXY_LAYER_KINDS.join(", ")}` });
       return;
     }
-    res.json(galaxyLayer(kind, opts.bookmarks, Date.now(), opts.ownGreenGiants));
+    res.json(galaxyLayer(kind, opts.bookmarks, Date.now(), opts.ownGreenGiants, ctx.root));
   });
 
   /**
@@ -125,7 +125,7 @@ export function registerGalaxyRoutes(
 
   registerGalaxyDataRoutes(app);
   registerGalaxyIndexRoutes(app, opts);
-  registerNavRouteRoutes(app, opts);
+  registerNavRouteRoutes(app, opts, ctx.root);
   registerGalaxyMapRoutes(app, opts);
   registerGalaxyMineRoutes(app, opts, ctx);
   registerGalaxySearchRoutes(app, opts);

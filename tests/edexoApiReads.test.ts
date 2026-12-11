@@ -75,13 +75,14 @@ describe("EDEXO-API reads", () => {
       ok({
         system: { id64: "10477373803", name: "Sol", bodies: 3, fssBodies: 40 },
         bodies: [
-          { bodyId: 0, kind: 1, main: true, age: 4600 },
+          { bodyId: 0, kind: 1, main: true, age: 4600, type: "G (White-Yellow) Star" },
           { bodyId: 3, kind: 2, main: false, age: null },
         ],
       }),
     );
     const facts = await edexoApiSystemFacts(10477373803, c);
-    expect(facts).toEqual({ age: 4600, bodies: 40 });
+    // The main star's type with its age (the planetary nebula chance reads the two together, owner 2026-12-11).
+    expect(facts).toEqual({ age: 4600, bodies: 40, mainStar: "G (White-Yellow) Star" });
     await edexoApiSystemFacts(10477373803, c);
     expect(urls).toHaveLength(1);
     const dto = nextJumpDice(null, ".", "Sol", 10477373803, null, facts);
@@ -92,7 +93,7 @@ describe("EDEXO-API reads", () => {
 
   it("scanned bodies with no honk count give no body count (2026-12-10: an arrival star alone read 1)", async () => {
     const { c } = client(() => ok({ system: { id64: "5", name: "X", bodies: 1, fssBodies: null }, bodies: [{ bodyId: 0, kind: 1, main: true, age: 300 }] }));
-    expect(await edexoApiSystemFacts(5, c)).toEqual({ age: 300, bodies: null });
+    expect(await edexoApiSystemFacts(5, c)).toEqual({ age: 300, bodies: null, mainStar: null });
   });
 
   it("a system the service does not know: null, remembered (no second ask)", async () => {

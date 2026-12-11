@@ -108,7 +108,7 @@ export const SystemCardRow = memoOnSnapSlice(SYSTEM_CARD_FIELDS, function System
   const shown = new Set<SystemCardChip>([...rows[0], ...rows[1]]);
   const metal = useSystemMetal(shown.has("metal") ? name : null, address, refresh);
   // Age, bodies, birth mass (plan-1.4.6 §91): asked only while one of them is on.
-  const facts = useSystemFacts(name, address, shown.has("age") || shown.has("bodies") || shown.has("birthMass"), refresh);
+  const facts = useSystemFacts(name, address, shown.has("age") || shown.has("bodies") || shown.has("birthMass") || shown.has("nebula"), refresh);
   if (!name) return null;
 
   const rv = snap.remoteView?.state === "ready" ? snap.remoteView : null;
@@ -163,6 +163,8 @@ export const SystemCardRow = memoOnSnapSlice(SYSTEM_CARD_FIELDS, function System
         return facts?.age ? <SystemFactChip key={c} label="Age" cell={facts.age} /> : null;
       case "bodies":
         return facts?.bodies ? <SystemFactChip key={c} label="Bodies" cell={facts.bodies} /> : null;
+      case "nebula":
+        return facts?.nebula ? <SystemFactChip key={c} label="Planetary nebula" cell={facts.nebula} /> : null;
       case "birthMass":
         return facts?.birthMass ? <SystemFactChip key={c} label="Birth mass" cell={facts.birthMass} /> : null;
     }

@@ -106,6 +106,7 @@ describe("the grid on the Next jump HUD", () => {
     bodies: { text: "≈ 11", title: "dice", from: "dice" },
     metal: { text: "High metal", title: "boxel", from: "boxel", band: "high" },
     birthMass: { text: "1.21 M☉", title: "dice", from: "dice", band: "highest" },
+    nebula: { text: "Lazurite Nebula", title: "list", from: "list", band: "highest" },
   };
 
   it("off by default: asks nothing, shows nothing", async () => {
@@ -132,7 +133,9 @@ describe("the grid on the Next jump HUD", () => {
     expect(String((fetchMock.mock.calls[0] as unknown as [string])[0])).toContain("/api/hud/next-dice?name=Other%20AB-C%20d1-2");
     const grid = host.querySelector<HTMLElement>('[data-f="dice"]')!;
     expect(grid.hidden).toBe(false);
-    expect(grid.querySelectorAll(".jump__dice-c")).toHaveLength(4);
+    // The four cells, and the planetary nebula across both columns (owner 2026-12-11).
+    expect(grid.querySelectorAll(".jump__dice-c")).toHaveLength(5);
+    expect(grid.querySelector(".jump__dice-c--wide")?.textContent).toContain("Lazurite Nebula");
     expect(grid.textContent).toContain("4,210 My");
     expect(grid.textContent).toContain("1.21 M☉");
     expect(grid.querySelectorAll(".jump__dice-c--dice")).toHaveLength(2);
@@ -140,6 +143,6 @@ describe("the grid on the Next jump HUD", () => {
     expect(grid.querySelector(".jump__dice-c--band-mid")?.textContent).toContain("4,210 My");
     expect(grid.querySelector(".jump__dice-c--band-high")?.textContent).toContain("High metal");
     expect(grid.querySelector(".jump__dice-c--band-highest")?.textContent).toContain("1.21 M☉");
-    expect(grid.querySelectorAll('[class*="jump__dice-c--band-"]')).toHaveLength(3);
+    expect(grid.querySelectorAll('[class*="jump__dice-c--band-"]')).toHaveLength(4);
   });
 });

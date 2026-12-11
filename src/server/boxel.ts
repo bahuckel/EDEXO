@@ -24,6 +24,7 @@ import type { BoxelLookupRecord } from "./boxelLookup.js";
 import type { ArrivalStarScan } from "../shared/stellarClass.js";
 import type { Vec3 } from "../shared/boxelOrder.js";
 import { heliumRichShare, type BoxelHelium } from "../shared/heliumRich.js";
+import { knownPlanetaryNebula } from "./planetaryNebulae.js";
 import { metalHeliumShare, withMetal, type BoxelMetal } from "../shared/metallicity.js";
 import {
   bodyCheckSummary,
@@ -452,6 +453,8 @@ export function boxelTable(opts: {
         continue;
       }
       if (!flown && row.from == null && gapless && n < highestKnown) row.gap = true;
+      const pn = knownPlanetaryNebula(getProjectRoot(), row.name);
+      if (pn) row.nebula = pn.label ?? "";
       const predictedStar = row.mainStar == null ? predictedStars?.get(n) : undefined;
       if (predictedStar) row.predictedStar = predictedStar;
       // Nothing known of its biology: the chance its age path gives (owner 2026-11-28).
