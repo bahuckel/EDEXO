@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
-import { uploadSettingsOptions } from "../src/server/uploadSettingsOptions.js";
+import { contributePromptDue as due, uploadSettingsOptions } from "../src/server/uploadSettingsOptions.js";
 import { applyPersistedUserPrefs, type PersistedUserPrefs } from "../src/server/userPrefsFile.js";
 import { APP_VERSION } from "../src/server/appVersion.js";
 
@@ -21,8 +21,6 @@ function setup() {
   return { store, persist, opts };
 }
 
-/** As snapshot.ts says it (once per update, only while both sendings are off; owner 2026-12-10). */
-const due = (s: GameStateStore) => s.contributePromptAnsweredIn !== APP_VERSION && !s.eddnUploadEnabled && !s.edexoApiUploadEnabled;
 
 afterEach(() => vi.unstubAllEnvs());
 const online = () => vi.stubEnv("EDEXO_API_URL", "http://127.0.0.1:9");

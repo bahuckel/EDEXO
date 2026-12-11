@@ -75,6 +75,8 @@ export function apply(s: GameStateStore, line: JournalLine): void {
             at: ts,
             ...(line.Taxi === true ? { taxi: true } : {}),
             ...(hop ? { targetPos: [hop.starPos[0], hop.starPos[1], hop.starPos[2]] as [number, number, number] } : {}),
+            ...(s.liveStatusFuelMainT != null ? { fuelT0: s.liveStatusFuelMainT } : {}),
+            ...(s.liveStatusCargoT != null ? { cargoT0: s.liveStatusCargoT } : {}),
           };
         }
       }

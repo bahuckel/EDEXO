@@ -39,9 +39,9 @@ export async function searchSpanshSystemsByName(query: string, maxResults = 25):
   // EDEXO-API first (plan-1.4.6 §90a; nothing while it is "coming soon"); its answer is final, an empty one too
   // (owner 2026-12-10: "no record" counts). Spansh only when it could not be asked and Options allows (lookupPolicy.ts),
   // and every time while EDEXO-API is not online.
-  const own = edexoApiFirst() ? await edexoApiNameHits(q, maxResults).catch(() => undefined) : undefined;
+  const own = edexoApiFirst("names") ? await edexoApiNameHits(q, maxResults).catch(() => undefined) : undefined;
   if (own) return { ok: true, systems: own, source: "edexo-api" };
-  if (!otherLookupsAllowed()) return { ok: false, error: "EDEXO-API could not be asked; Spansh is off as its backup (Options)." };
+  if (!otherLookupsAllowed("names")) return { ok: false, error: "EDEXO-API could not be asked; Spansh is off as its backup (Options)." };
   let res: Response;
   try {
     res = await fetch(`${SPANSH_NAMES_URL}?q=${encodeURIComponent(q)}`, {
@@ -153,6 +153,8 @@ export function spanshDumpToExplorationRecords(
       type === "barycentre"
         ? mapBarycentreBodyToExplorationRecord(body, systemAddress, starSystem)
         : mapEdsmBodyToExplorationRecord(body, systemAddress, starSystem);
+    // Spansh and EDEXO-API (read through this dump shape) carry the full temperature (review 2026-12-11 C2).
+    if (rec && rec.surfaceTemperature != null) rec.tempPrecise = true;
     if (rec) out.push(rec);
   }
   if (out.length === 0) return { ok: false, error: "Spansh bodies could not be read for this system." };

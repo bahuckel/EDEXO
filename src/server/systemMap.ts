@@ -305,7 +305,8 @@ export function buildSystemMapSnapshot(
       stellarMass: r.stellarMass,
       semiMajorAxis: r.semiMajorAxis,
       surfaceTemperature: r.surfaceTemperature,
-      ...(r.edsmHydrated ? { edsmTemp: true } : {}),
+      // Whole kelvin only from EDSM: Spansh's and EDEXO-API's rows carry the full value (review 2026-12-11 C2).
+      ...(r.edsmHydrated && !r.tempPrecise ? { edsmTemp: true } : {}),
       surfaceGravity: r.surfaceGravity,
       surfacePressure: r.surfacePressure,
       atmosphereType: r.atmosphereType,

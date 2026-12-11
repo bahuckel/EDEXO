@@ -93,6 +93,37 @@ describe("restore logs from backup (plan-1.4.6 §59)", () => {
     expect((await svc.restoreMissingLogs(true)).written).toBe(0);
   });
 
+  it("a missing file the app writes again before the restart keeps the app's copy (review 2026-12-11 B1)", async () => {
+    const { svc, root } = setup();
+    const app = path.join(root, "app");
+    await svc.runNow("test");
+    await settle(svc);
+    rmSync(path.join(app, "edexo-foot-scanned.json"));
+    expect((await svc.restoreMissingLogs(false)).appData.written).toBe(1);
+    // The app writes its own copy between the click and the restart.
+    writeFileSync(path.join(app, "edexo-foot-scanned.json"), '{"newer":true}');
+    const log = applyPendingRestore(app);
+    expect(readFileSync(path.join(app, "edexo-foot-scanned.json"), "utf8")).toBe('{"newer":true}');
+    expect(log[0]).toMatch(/1 written by the app since the restore was asked kept as they are/);
+    expect(existsSync(path.join(app, RESTORE_PENDING_DIR))).toBe(false);
+  });
+
+  it("a failed full restore's leftovers (no marker) are cleared, not applied by the missing-files button (B2)", async () => {
+    const { svc, root } = setup();
+    const app = path.join(root, "app");
+    await svc.runNow("test");
+    await settle(svc);
+    // What a full restore that failed half way leaves: a staged copy of a live file, no marker.
+    mkdirSync(path.join(app, RESTORE_PENDING_DIR), { recursive: true });
+    writeFileSync(path.join(app, RESTORE_PENDING_DIR, "edexo-user-prefs.json"), '{"old":true}');
+    writeFileSync(path.join(app, "edexo-user-prefs.json"), '{"live":true}');
+    rmSync(path.join(app, "edexo-foot-scanned.json"));
+    await svc.restoreMissingLogs(false);
+    applyPendingRestore(app);
+    expect(readFileSync(path.join(app, "edexo-user-prefs.json"), "utf8")).toBe('{"live":true}');
+    expect(readFileSync(path.join(app, "edexo-foot-scanned.json"), "utf8")).toBe("{}");
+  });
+
   it("says so when there is no backup yet", async () => {
     const { svc } = setup();
     await expect(svc.restoreMissingLogs(true)).rejects.toThrow(/No complete backup/);

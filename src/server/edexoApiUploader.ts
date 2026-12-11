@@ -59,8 +59,19 @@ export function edexoApiUrl(): string {
  * EDEXO_API_URL (a local service, a test) turns it on, and so does the owner's local service while it answers.
  */
 const EDEXO_API_LIVE: boolean = false;
+export function edexoApiLive(): boolean {
+  return EDEXO_API_LIVE;
+}
+/**
+ * Once live, online only while the public service answers its health and has a front on (review 2026-12-11 §1.5: a
+ * service that is down, or says nothing is ready, is "coming soon" without a new release). edexoApiLocal.ts asks.
+ */
+let publicUp = false;
+export function setPublicEdexoApiUp(up: boolean): void {
+  publicUp = up;
+}
 export function edexoApiAvailable(): boolean {
-  return EDEXO_API_LIVE || !!process.env.EDEXO_API_URL?.trim() || ownerLocalUp;
+  return (EDEXO_API_LIVE && publicUp) || !!process.env.EDEXO_API_URL?.trim() || ownerLocalUp;
 }
 const SCHEMA_BASE = "https://eddn.edcd.io/schemas/";
 const BATCH_MAX = 200;

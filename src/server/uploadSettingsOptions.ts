@@ -16,6 +16,7 @@ import {
 import { fetchEdsmBodiesAsExplorationRecords } from "./edsmSystemHydration.js";
 import { fetchSpanshBodiesAsExplorationRecords } from "./spanshSystemHydration.js";
 import { APP_VERSION } from "./appVersion.js";
+import { LOOKUP_MODES, type LookupMode } from "./lookupPolicy.js";
 
 type UploadSettingsKeys =
   | "hydrateSystemFromEdsm"
@@ -32,7 +33,16 @@ type UploadSettingsKeys =
   | "setEddnUploadEnabled"
   | "setEdexoApiUploadEnabled"
   | "setLookupBackupEnabled"
+  | "setLookupMode"
   | "answerContributePrompt";
+
+/**
+ * Whether the share question shows: once per update, only while both sendings are off (owner 2026-12-10; EDEXO-API's
+ * switch counts only once it is online). One rule for the snapshot and its tests (review 2026-12-11 B8).
+ */
+export function contributePromptDue(store: GameStateStore): boolean {
+  return store.contributePromptAnsweredIn !== APP_VERSION && !store.eddnUploadEnabled && !(store.edexoApiUploadEnabled && edexoApiAvailable());
+}
 
 export function uploadSettingsOptions({
   store,
@@ -129,6 +139,12 @@ export function uploadSettingsOptions({
     },
     setLookupBackupEnabled: (enabled) => {
       store.setLookupBackupEnabled(enabled);
+      persistUserPreferences();
+      return { ok: true };
+    },
+    setLookupMode: (mode) => {
+      if (!(LOOKUP_MODES as readonly string[]).includes(mode)) return { ok: false, error: "Unknown choice." };
+      store.setLookupMode(mode as LookupMode);
       persistUserPreferences();
       return { ok: true };
     },

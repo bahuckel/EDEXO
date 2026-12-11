@@ -38,6 +38,8 @@ import {
 import { bodyKey } from "../shared/bodyKey.js";
 import { hudReadDistance } from "./shipInSystem.js";
 import { edexoApiAvailable, ownerLocalEdexoApiUp } from "./edexoApiUploader.js";
+import { contributePromptDue } from "./uploadSettingsOptions.js";
+import { currentFronts } from "./edexoApiFronts.js";
 import { edexoApiFirst } from "./lookupPolicy.js";
 import { hyperspaceJumpView } from "./hyperspaceJump.js";
 import { ownCarrierJump } from "../shared/ownAssets.js";
@@ -62,7 +64,6 @@ import {
 // The species database moved to speciesDb.ts (item 30); still importable from here.
 export { loadSpeciesDatabase, getCachedPrices, getCachedSpeciesDatabase, getCachedPriceIndex, clearEncyclopediaPayloadCache, buildEncyclopediaPayload, findSpeciesEntryForEncyclopedia } from "./speciesDb.js";
 import { getCachedPrices, getCachedSpeciesDatabase, loadSpeciesDatabase } from "./speciesDb.js";
-import { APP_VERSION } from "./appVersion.js";
 export { PRESENCE_FLOOR_PCT, demoteBelowPresenceFloor, GENUS_SHARE_FLOOR_PCT } from "./presenceFloors.js";
 
 /**
@@ -343,12 +344,11 @@ export function buildSnapshot(
       primary: edexoApiFirst() ? "edexo-api" : "spansh",
       backup: store.lookupBackupEnabled,
       local: ownerLocalEdexoApiUp(),
+      mode: store.lookupMode,
+      ...(edexoApiAvailable() ? { fronts: { ...currentFronts() } } : {}),
     },
     // Once per update, only while both sendings are off (owner 2026-12-10).
-    contributePromptDue:
-      store.contributePromptAnsweredIn !== APP_VERSION &&
-      !store.eddnUploadEnabled &&
-      !(store.edexoApiUploadEnabled && edexoApiAvailable()),
+    contributePromptDue: contributePromptDue(store),
     edsmAutoFetch: {
       enabled: store.edsmAutoFetchEnabled,
       ...edsmCredentialsStatus(),

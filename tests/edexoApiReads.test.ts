@@ -12,6 +12,7 @@ import {
   resetEdexoApiFactsCache,
 } from "../src/server/edexoApiReads.js";
 import { nextJumpDice } from "../src/server/nextJumpDice.js";
+import { edexoApiSystemDump } from "../src/server/edexoApiRemoteSystem.js";
 
 function client(answer: (url: string) => EdexoApiReply, enabled = true) {
   const urls: string[] = [];
@@ -89,6 +90,16 @@ describe("EDEXO-API reads", () => {
     expect(dto.age).toMatchObject({ text: "4,600 My", from: "others" });
     expect(dto.age?.title).toContain("EDEXO-API");
     expect(dto.bodies).toMatchObject({ text: "40", from: "others" });
+  });
+
+  it("the jump's look-up and the dice's facts share one /v1/system answer (review 2026-12-11 2b.2)", async () => {
+    const { c, urls } = client(() =>
+      ok({ system: { id64: "77", name: "Shared", bodies: 1, fssBodies: 3 }, bodies: [{ bodyId: 0, kind: 1, main: true, age: 300, type: "K (Yellow-Orange) Star" }] }),
+    );
+    const [dump, facts] = await Promise.all([edexoApiSystemDump(77, c), edexoApiSystemFacts(77, c)]);
+    expect(dump).not.toBeNull();
+    expect(facts).toMatchObject({ age: 300, bodies: 3 });
+    expect(urls).toEqual(["http://api.test/v1/system/77"]);
   });
 
   it("scanned bodies with no honk count give no body count (2026-12-10: an arrival star alone read 1)", async () => {

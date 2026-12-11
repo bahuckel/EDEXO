@@ -292,7 +292,7 @@ export async function checkNavRouteSystemsOnEdsm(
     .map((a) => systems.get(a))
     .filter((s): s is NavRouteSystem => !!s && s.edsm === undefined);
   checking = { done: 0, total: todo.length, note: null };
-  if (edexoApiFirst() && todo.length) {
+  if (edexoApiFirst("known") && todo.length) {
     const known = await edexoApiKnown(todo.map((s) => s.name)).catch(() => undefined);
     if (known) {
       const at = new Date().toISOString();
@@ -305,7 +305,7 @@ export async function checkNavRouteSystemsOnEdsm(
       saveSoon();
       return;
     }
-    if (!otherLookupsAllowed()) {
+    if (!otherLookupsAllowed("known")) {
       checking = { done: 0, total: todo.length, note: "EDEXO-API could not be asked; Spansh and EDSM are off as its backup (Options)" };
       setTimeout(() => {
         checking = null;

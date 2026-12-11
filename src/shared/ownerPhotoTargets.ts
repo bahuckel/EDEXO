@@ -67,13 +67,14 @@ const rungIV = (c: number, rungs: string, shots: number): PhotoWindow => ({
  * window. Closed then: the class III rung crossings of 700 K (T1 done, §69; the 680 K switch confirmed, §71), class IV
  * 887-925 K (10 shots) and 1,137-1,215 K (12), class I under 36 K (8) and 137-150 K (8), ammonia-based life (34),
  * water-based life 223-250 K (11). Still open: the class III 558-574 K gap (blue and neutral overlap: density or the
- * star? §71), class IV round the 1,400 K crossings and above 1,365 K, class V under 1,500 K, class I 75-80 K, water
- * giants and helium-rich giants. Counts in `why` are ringless shots.
+ * star? §71), class IV round the 1,400 K crossings and above 1,365 K, class V under 1,500 K, class I 75-80 K and water
+ * giants (helium-rich giants closed 2026-12-11). Counts in `why` are ringless shots.
  */
 export const PHOTO_WINDOWS: readonly PhotoWindow[] = [
   { cls: "Water giant with life", ...ANY, priority: 1, why: "water giant with life: no shot yet" },
   { cls: "Water giant", ...ANY, priority: 1, why: "water giant: 5 shots (one green water giant known, at 158 K)" },
-  { cls: "Helium rich gas giant", ...ANY, priority: 1, why: "helium-rich: 1 shot (they cross 23 green gates; none found yet)" },
+  // Helium-rich giants closed 2026-12-11 (Fable review, docs/fable-ggg-breakdown-09122026.md §15): they draw at their
+  // own temperature, 15 of 15, with 20+ shots now.
   // The class III blue -> neutral switch moves with the star (plan §76): ~574 K under B / A0 stars, by 563 K under A8 and
   // cooler. Wanted: where it sits under a cooler star, and the hot edge.
   {

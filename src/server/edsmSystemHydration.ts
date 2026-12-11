@@ -206,6 +206,17 @@ export function mapEdsmBodyToExplorationRecord(
     distanceFromArrivalLs: distLs,
     parents: mapEdsmParents(body.parents),
   };
+  // Other commanders' flags as EDEXO-API kept them (edexoApiRemoteSystem.ts deepFieldsOf; review 2026-12-11 2b.1).
+  const flags = body.edexoFlags;
+  if (flags && typeof flags === "object") {
+    const f = flags as Record<string, unknown>;
+    const o: NonNullable<ExplorationScanRecord["othersFlags"]> = {};
+    if (typeof f.discovered === "boolean") o.discovered = f.discovered;
+    if (typeof f.mapped === "boolean") o.mapped = f.mapped;
+    if (typeof f.footfalled === "boolean") o.footfalled = f.footfalled;
+    if (typeof f.at === "string") o.at = f.at;
+    if (Object.keys(o).length) rec.othersFlags = o;
+  }
 
   if (isStar) {
     rec.bodyType = "Star";
@@ -232,6 +243,13 @@ export function mapEdsmBodyToExplorationRecord(
     if (sr !== undefined && sr > 0) rec.radius = sr * SOLAR_RADIUS_METERS;
     const mag = pickNum(body.absoluteMagnitude);
     if (mag !== undefined) rec.absoluteMagnitude = mag;
+    /*
+      The star's age (My): Spansh's and EDSM's dumps and EDEXO-API all send it as `age`; it was never read (review
+      2026-12-11: 270 looked-up star records, none with an age), so the System card's and HUD's "age from other
+      commanders" and the planetary nebula chance only ever had EDEXO-API's separate facts.
+    */
+    const age = pickNum(body.age);
+    if (age !== undefined && age >= 0) rec.ageMy = age;
     const stSemi = edsmSemiMajorAxisToM(pickNum(body.semiMajorAxis));
     if (stSemi !== undefined) rec.semiMajorAxis = stSemi;
     orbitFromBody(rec, body);

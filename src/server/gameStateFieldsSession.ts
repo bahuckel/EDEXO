@@ -146,6 +146,9 @@ export class GameStateSessionFields extends GameStateJournalFields {
     at: string;
     taxi?: boolean;
     targetPos?: [number, number, number];
+    /** The tank and cargo when it started (review 2026-12-11: the game may write the lower fuel during the tunnel). */
+    fuelT0?: number;
+    cargoT0?: number;
   } | null = null;
 
   /**
@@ -209,6 +212,8 @@ export class GameStateSessionFields extends GameStateJournalFields {
    * while EDEXO-API is not online (Spansh and EDSM are asked as before then).
    */
   lookupBackupEnabled = true;
+  /** Options' choice of three (review 2026-12-11 §1.5; lookupPolicy.ts): EDEXO-API then Spansh / EDSM by default. */
+  lookupMode: "api-then-others" | "api-only" | "others-only" = "api-then-others";
 
   /**
    * The app version the "share your discoveries?" question was last answered in, either way (null: never). Owner

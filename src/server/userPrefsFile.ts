@@ -34,6 +34,7 @@ export function persistUserPreferences(store: GameStateStore, file: string): voi
           eddnUploadEnabled: store.eddnUploadEnabled,
           edexoApiUploadEnabled: store.edexoApiUploadEnabled,
           lookupBackupEnabled: store.lookupBackupEnabled,
+          lookupMode: store.lookupMode,
           contributePromptAnsweredIn: store.contributePromptAnsweredIn,
           edsmUploadEnabled: store.edsmUploadEnabled,
           edsmLiveUploadEnabled: store.edsmLiveUploadEnabled,
@@ -72,6 +73,8 @@ export type PersistedUserPrefs = {
   eddnUploadEnabled?: boolean;
   edexoApiUploadEnabled?: boolean;
   lookupBackupEnabled?: boolean;
+  /** Options' choice of three (2026-12-11); a file with only `lookupBackupEnabled` is read through that. */
+  lookupMode?: string;
   /** The version the share question was answered in (2026-12-10); `contributePromptAnswered` is the older flag. */
   contributePromptAnsweredIn?: string | null;
   contributePromptAnswered?: boolean;
@@ -130,7 +133,8 @@ export function applyPersistedUserPrefs(store: GameStateStore, j: PersistedUserP
   if (j.eddnUploadEnabled === true) store.setEddnUploadEnabled(true);
   if (j.edexoApiUploadEnabled === true) store.setEdexoApiUploadEnabled(true);
   // On by default (owner 2026-12-10): only an explicit false turns the backup off.
-  if (j.lookupBackupEnabled === false) store.setLookupBackupEnabled(false);
+  if (j.lookupMode === "api-then-others" || j.lookupMode === "api-only" || j.lookupMode === "others-only") store.setLookupMode(j.lookupMode);
+  else if (j.lookupBackupEnabled === false) store.setLookupBackupEnabled(false);
   if (typeof j.contributePromptAnsweredIn === "string") store.setContributePromptAnsweredIn(j.contributePromptAnsweredIn);
   // The flag from before it was asked once per update: answered in an earlier version, so a new one asks again.
   else if (j.contributePromptAnswered === true) store.setContributePromptAnsweredIn("before 1.4.6");

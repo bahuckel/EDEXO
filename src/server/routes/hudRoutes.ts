@@ -85,7 +85,15 @@ export function registerHudRoutes(app: express.Express, opts: HttpServerOptions,
     const address = Number(req.query.address);
     // Other commanders' facts from EDEXO-API (§90/§91); instant while it is "coming soon" (not asked).
     const facts = await edexoApiSystemFacts(address).catch(() => undefined);
-    res.json({ ok: true, ...nextJumpDice(store, ctx.root, name, address, here, facts) });
+    /*
+      Guarded (review 2026-12-11 H1): an async handler's throw is an unhandled rejection, which ends the app
+      (devEntry.ts); the HUD and the System card ask this for every system, so one system that throws would close it.
+    */
+    try {
+      res.json({ ok: true, ...nextJumpDice(store, ctx.root, name, address, here, facts) });
+    } catch (e) {
+      fail(res, e);
+    }
   });
 
   app.get("/api/hud/overlay", async (_req, res) => {

@@ -1,57 +1,114 @@
 /**
- * The owner's own EDEXO-API on this PC (owner 2026-12-10: "When I ask, the API should be able to run on this PC so I
- * can test how things are being called before throwing it on the NAS (my PC only, others get the coming soon mark)").
+ * Watching whether EDEXO-API answers, and which fronts it says are whole (edexoApiFronts.ts).
  *
- * His exe only (owner tools, ownerTools.ts): every 30 s the service's health is asked at OWNER_LOCAL_EDEXO_API. While
+ * The owner's own EDEXO-API on this PC (owner 2026-12-10: "When I ask, the API should be able to run on this PC so I
+ * can test how things are being called before throwing it on the NAS (my PC only, others get the coming soon mark)"):
+ * his exe only (owner tools, ownerTools.ts), every 30 s the service's health is asked at OWNER_LOCAL_EDEXO_API. While
  * it answers, EDEXO-API is on for this run (look-ups ask it first, sharing can be switched on, Options shows it
- * online); when it stops answering, back to "coming soon". A release build never starts this, so everyone else keeps
- * the "coming soon" mark until the service is live.
+ * online); when it stops answering, back to "coming soon". A release build never starts this.
+ *
+ * The public service (review 2026-12-11 §1.5): once EDEXO_API_LIVE is set, every build asks its health at start and
+ * every 30 minutes; online only while it answers and has a front on, so the NAS can say "not now" without a release.
  */
-import { OWNER_LOCAL_EDEXO_API, ownerLocalEdexoApiUp, setOwnerLocalEdexoApi } from "./edexoApiUploader.js";
+import {
+  EDEXO_API_URL,
+  OWNER_LOCAL_EDEXO_API,
+  ownerLocalEdexoApiUp,
+  setOwnerLocalEdexoApi,
+  setPublicEdexoApiUp,
+} from "./edexoApiUploader.js";
+import { resetFronts, setFrontsFromHealth } from "./edexoApiFronts.js";
 
-export type HealthProbe = (url: string) => Promise<boolean>;
+/** The health answer (its JSON, or true when it answered without one), or false when it did not answer. */
+export type HealthProbe = (url: string) => Promise<boolean | Record<string, unknown>>;
 
 const defaultProbe: HealthProbe = async (url) => {
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(1_500) });
-    return r.ok;
+    const r = await fetch(url, { signal: AbortSignal.timeout(3_000) });
+    if (!r.ok) return false;
+    const j = (await r.json().catch(() => null)) as unknown;
+    return j && typeof j === "object" ? (j as Record<string, unknown>) : true;
   } catch {
     return false;
   }
 };
 
-/**
- * Watch the owner's local EDEXO-API; `onChange` when it comes up or goes away (the caller resets the reader's breaker
- * and pushes a snapshot so Options follows). Returns the stop.
- */
-export function watchOwnerLocalEdexoApi(opts: {
+interface WatchOpts {
   onChange?: (up: boolean) => void;
   probe?: HealthProbe;
   everyMs?: number;
   log?: (line: string) => void;
-}): { stop: () => void; check: () => Promise<boolean> } {
+}
+
+function watchHealth(
+  base: string,
+  isUp: () => boolean,
+  setUp: (up: boolean) => void,
+  words: { up: string; down: string },
+  everyDefaultMs: number,
+  opts: WatchOpts,
+): { stop: () => void; check: () => Promise<boolean> } {
   const probe = opts.probe ?? defaultProbe;
   const log = opts.log ?? ((l: string) => console.log(l));
   // One question at a time: a check asked while one runs gets that one's answer.
   let running: Promise<boolean> | null = null;
   const ask = async (): Promise<boolean> => {
-    const up = await probe(`${OWNER_LOCAL_EDEXO_API}/v1/health`);
-    if (up !== ownerLocalEdexoApiUp()) {
-      setOwnerLocalEdexoApi(up);
-      log(up ? `EDEXO-API: the local service on this PC answers (${OWNER_LOCAL_EDEXO_API}); using it` : "EDEXO-API: the local service stopped answering; coming soon again");
+    const got = await probe(`${base}/v1/health`);
+    // Its fronts as it says them (an older service names none: the defaults); every front off counts as not up.
+    let up = got !== false;
+    if (got === true) resetFronts();
+    else if (got) up = setFrontsFromHealth(got);
+    else resetFronts();
+    if (up !== isUp()) {
+      setUp(up);
+      log(up ? words.up : words.down);
       opts.onChange?.(up);
     }
     return up;
   };
   const check = (): Promise<boolean> => (running ??= ask().finally(() => (running = null)));
   void check();
-  const timer = setInterval(() => void check(), opts.everyMs ?? 30_000);
+  const timer = setInterval(() => void check(), opts.everyMs ?? everyDefaultMs);
   timer.unref?.();
   return {
     stop: () => {
       clearInterval(timer);
-      setOwnerLocalEdexoApi(false);
+      setUp(false);
     },
     check,
   };
+}
+
+/**
+ * Watch the owner's local EDEXO-API; `onChange` when it comes up or goes away (the caller resets the reader's breaker
+ * and pushes a snapshot so Options follows). Returns the stop.
+ */
+export function watchOwnerLocalEdexoApi(opts: WatchOpts): { stop: () => void; check: () => Promise<boolean> } {
+  return watchHealth(
+    OWNER_LOCAL_EDEXO_API,
+    ownerLocalEdexoApiUp,
+    setOwnerLocalEdexoApi,
+    {
+      up: `EDEXO-API: the local service on this PC answers (${OWNER_LOCAL_EDEXO_API}); using it`,
+      down: "EDEXO-API: the local service stopped answering; coming soon again",
+    },
+    30_000,
+    opts,
+  );
+}
+
+let publicUpNow = false;
+/** Watch the public service (only once EDEXO_API_LIVE is set: edexoBootSnapshot.ts). */
+export function watchPublicEdexoApi(opts: WatchOpts): { stop: () => void; check: () => Promise<boolean> } {
+  return watchHealth(
+    EDEXO_API_URL,
+    () => publicUpNow,
+    (up) => {
+      publicUpNow = up;
+      setPublicEdexoApiUp(up);
+    },
+    { up: "EDEXO-API: online", down: "EDEXO-API: not answering (or nothing ready); Spansh and EDSM answer meanwhile" },
+    30 * 60_000,
+    opts,
+  );
 }

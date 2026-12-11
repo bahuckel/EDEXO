@@ -307,7 +307,8 @@ function lookupsMoved(base: GalaxyBase, top: readonly ExpeditionBoxelDTO[]): boo
   return false;
 }
 /** Per bio index (a reloaded index, or a test's own, scores again), then by the base key. */
-const galaxyBases = new WeakMap<object, Map<string, GalaxyBase>>();
+// Replaced (not cleared: a WeakMap cannot be) by clearExpeditionCache, with the other caches (review 2026-12-11 H2).
+let galaxyBases = new WeakMap<object, Map<string, GalaxyBase>>();
 const NO_INDEX = {};
 function galaxyBaseFor(index: object | null): Map<string, GalaxyBase> {
   const k = index ?? NO_INDEX;
@@ -352,6 +353,8 @@ function rankGalaxy(
 export function clearExpeditionCache(): void {
   fieldCache.clear();
   valueMemo = null;
+  // A species or price reload re-scores the hunt at once, not up to 10 minutes later (review 2026-12-11 H2).
+  galaxyBases = new WeakMap();
 }
 
 export function parseCodes(raw: unknown): MassCode[] {
@@ -579,8 +582,14 @@ export async function expeditionField(
       ? kept!.rows
       : scored.map((d) => ({ d, own: d.jumps - Math.max(1, Math.ceil((galaxyDist.get(d) ?? d.distanceLy) / Math.max(1, jumpRangeLy))) }));
     if (!reuse) {
-      galaxyBase.set(baseKey, { at: Date.now(), rows, passing, bubbleOut, skipped, checked: boxels.length, looked });
-      if (galaxyBase.size > 4) galaxyBase.delete(galaxyBase.keys().next().value!);
+      /*
+        Kept: the newest two, none past their ten minutes (review 2026-12-11 H2: each finished hunt look-up changes the
+        key, so up to four whole-galaxy score sets, ~105,000 rows each, stayed in memory).
+      */
+      const now = Date.now();
+      for (const [k, b] of galaxyBase) if (now - b.at >= CACHE_MS) galaxyBase.delete(k);
+      galaxyBase.set(baseKey, { at: now, rows, passing, bubbleOut, skipped, checked: boxels.length, looked });
+      while (galaxyBase.size > 2) galaxyBase.delete(galaxyBase.keys().next().value!);
     } else {
       passing = kept!.passing;
       bubbleOut = kept!.bubbleOut;

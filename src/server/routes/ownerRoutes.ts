@@ -20,7 +20,8 @@ export function registerOwnerRoutes(app: express.Express, opts: HttpServerOption
     next();
   };
   const store = () => opts.getJournalStore?.() ?? null;
-  app.get("/api/owner/status", gate, (_req, res) => res.json({ ok: true, on: true, store: store() != null, nudgeTest: nudgeTestOn() }));
+  // PC only, as routeReach.ts says and its data routes are (review 2026-12-11).
+  app.get("/api/owner/status", gate, localOnly, (_req, res) => res.json({ ok: true, on: true, store: store() != null, nudgeTest: nudgeTestOn() }));
   // An async handler's throw would reach the process's unhandledRejection (Express 4): each answers it instead.
   const safe =
     (fn: (req: express.Request, res: express.Response) => Promise<void> | void): express.RequestHandler =>

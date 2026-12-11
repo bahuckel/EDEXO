@@ -83,20 +83,28 @@ function askNextBoxel(key: string): void {
   if (!key || (key === nextBoxel.key && !retry)) return;
   nextBoxel.key = key;
   nextBoxel.failedAt = 0;
+  const changed = () => {
+    boxelRev++;
+    for (const l of boxelListeners) l();
+  };
+  // As the dice (review 2026-12-11 H3): a failure counts only for the system still asked, and wakes the line later.
+  const failed = () => {
+    if (nextBoxel.key !== key) return;
+    nextBoxel.failedAt = Date.now();
+    setTimeout(changed, 30_500);
+  };
   fetch(api("/api/expedition/field?radius=500&limit=1&light=1"), { cache: "no-store" })
     .then((r) => {
-      if (!r.ok) nextBoxel.failedAt = Date.now();
+      if (!r.ok) failed();
       return r.ok ? (r.json() as Promise<{ boxels?: { name?: string; code?: string; distanceLy: number; evPerJump: number }[] }>) : null;
     })
     .then((j) => {
+      if (nextBoxel.key !== key) return;
       const b = j && j.boxels && j.boxels[0];
       nextBoxel.boxel = b ? { name: b.name || b.code + " boxel", distanceLy: b.distanceLy, evPerJump: b.evPerJump } : null;
-      boxelRev++;
-      for (const l of boxelListeners) l();
+      changed();
     })
-    .catch(() => {
-      nextBoxel.failedAt = Date.now();
-    });
+    .catch(failed);
 }
 const millions = (v: number) =>
   v >= 1e9 ? (v / 1e9).toFixed(1) + " B" : v >= 1e6 ? (v / 1e6).toFixed(1) + " M" : Math.round(v / 1e3) + " k";
@@ -645,31 +653,50 @@ function RouteStrip({ d }: { d: HudSnapshot }) {
   Asked once per system (server/nextJumpDice.ts: real values first, the dice where none), never per snapshot; a failed
   ask is asked again after half a minute.
 */
-const nextDice: { key: string | null; value: NextJumpDiceDTO | null; failedAt: number } = { key: null, value: null, failedAt: 0 };
+const nextDice: { key: string | null; name: string | null; value: NextJumpDiceDTO | null; failedAt: number } = {
+  key: null,
+  name: null,
+  value: null,
+  failedAt: 0,
+};
 const diceListeners = new Set<() => void>();
 let diceRev = 0;
+const diceChanged = () => {
+  diceRev++;
+  for (const l of diceListeners) l();
+};
 function askNextDice(key: string, name: string, address: number | null): void {
   const retry = nextDice.failedAt && Date.now() - nextDice.failedAt > 30000;
   if (!key || (key === nextDice.key && !retry)) return;
   nextDice.key = key;
   nextDice.failedAt = 0;
-  nextDice.value = null;
+  // The same system asked again (arrival, its star's scan, the honk): the grid keeps what it shows until the new
+  // answer (review 2026-12-11: it hid and showed three times in a few seconds, moving the section each time).
+  if (nextDice.name !== name) nextDice.value = null;
+  nextDice.name = name;
+  /*
+    A failure counts only while it is still the system asked for (review 2026-12-11 H3: system A's late failure marked
+    B), and brings a re-render half a minute later: the section renders only when its fields change, so parked with
+    nothing moving the retry never came.
+  */
+  const failed = () => {
+    if (nextDice.key !== key) return;
+    nextDice.failedAt = Date.now();
+    setTimeout(diceChanged, 30_500);
+  };
   const q = "name=" + encodeURIComponent(name) + (address != null ? "&address=" + address : "");
   fetch(api("/api/hud/next-dice?" + q), { cache: "no-store" })
     .then((r) => {
-      if (!r.ok) nextDice.failedAt = Date.now();
+      if (!r.ok) failed();
       return r.ok ? (r.json() as Promise<NextJumpDiceDTO>) : null;
     })
     .then((j) => {
       // A newer system was asked for meanwhile: this answer is not for it.
       if (nextDice.key !== key) return;
-      nextDice.value = j;
-      diceRev++;
-      for (const l of diceListeners) l();
+      if (j || nextDice.name !== name) nextDice.value = j;
+      diceChanged();
     })
-    .catch(() => {
-      nextDice.failedAt = Date.now();
-    });
+    .catch(failed);
 }
 
 function DiceCell({ k, c, wide }: { k: string; c: NextJumpDiceCell | null; wide?: boolean }) {

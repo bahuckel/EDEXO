@@ -77,7 +77,7 @@ export function ContributeDialog({ onDone, edexoApiSoon = false }: { onDone: () 
           <p className="dim">
             It is optional, and EDEXO works the same either way. Only live events from now on are sent, never your old
             journals. EDEXO-API never gets your CMDR name; EDDN scrambles it before passing anything on. You can change
-            this any time in Options → Online data; while both stay off, EDEXO asks once more after its next update.
+            this any time in Options → Online data; while both stay off, EDEXO asks again after each update.
           </p>
         </div>
         <label className="tw:flex tw:items-center tw:gap-[8px] tw:text-sm tw:m-[4px_0_4px]">
@@ -105,13 +105,15 @@ export function ContributeDialog({ onDone, edexoApiSoon = false }: { onDone: () 
             disabled={busy}
             onClick={notNow}
             data-testid="contribute-not-now"
+            // The focus on "Not now" (review 2026-12-11 B5): the dialog comes up by itself after start-up, so a key press
+            // meant for something else must not switch EDDN sending on (it sends the commander's name, scrambled by EDDN).
+            autoFocus
           >
             Not now
           </button>
           <button
             type="button"
             className="ui-btn ui-btn--primary ui-btn--md"
-            autoFocus
             disabled={busy || (!eddn && !edexoApi)}
             onClick={() => answer(true)}
             data-testid="contribute-share"

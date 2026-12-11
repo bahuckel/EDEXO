@@ -37,6 +37,8 @@ export interface RemoteSystemRecord {
   bodyCount?: number | null;
   /** Who answered: EDEXO-API (owner 2026-12-10, lookupPolicy.ts); absent = Spansh (and every record cached before). */
   source?: "edexo-api";
+  /** EDEXO-API's record with the fields it does not keep filled from Spansh (review 2026-12-11 §1.5, "basic" bodies). */
+  deepFromSpansh?: boolean;
 }
 
 /** What the main screen shows about a looked-up system that is not in the journals. */

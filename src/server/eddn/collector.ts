@@ -731,7 +731,9 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
       const ok = kept.delete(key);
       if (ok) {
         forget(key);
-        changed();
+        // Saved at once, as rule edits are (review 2026-12-11 B7: a crash inside the minute brought it back).
+        dirty = true;
+        save();
       }
       return ok;
     },
@@ -739,13 +741,19 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
       const n = kept.size;
       for (const key of kept.keys()) forget(key);
       kept.clear();
-      if (n) changed();
+      if (n) {
+        dirty = true;
+        save();
+      }
       return n;
     },
     clearCodex() {
       const n = codexRows.size;
       codexRows.clear();
-      if (n) changed();
+      if (n) {
+        dirty = true;
+        save();
+      }
       return n;
     },
     codex(q) {

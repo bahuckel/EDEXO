@@ -2,6 +2,7 @@
  * Reading from EDEXO-API (owner 2026-12-06): asked first where its data is whole, Spansh / EDSM as the fallback; a
  * service that can't be reached is left alone for a while (the breaker).
  */
+import { gameEnglishNames } from "../src/server/journalEnglish.js";
 import { describe, expect, it } from "vitest";
 import { EdexoApiClient, edexoApiSystemAsSpansh, type EdexoApiBoxelSystem, type EdexoApiReply } from "../src/server/edexoApiClient.js";
 import { createBoxelLookups } from "../src/server/boxelLookup.js";
@@ -56,9 +57,36 @@ describe("EDEXO-API reader", () => {
     expect(c.usable).toBe(false);
     expect(await c.getJson("/v1/system/1")).toBeUndefined(); // not asked while open
     expect(urls).toHaveLength(2);
-    clock.t += 5 * 60_000;
+    // A first failure opens it for half a minute only (review 2026-12-11 A7).
+    clock.t += 30_000;
     expect(await c.getJson("/v1/system/1")).toEqual({ a: 1 });
     expect(urls[0]).toBe("http://api.test/v1/system/1");
+  });
+
+  it("the breaker: failures in a row open it longer; a 400 opens nothing; a 429 pauses that kind of request only (A7)", async () => {
+    const { c, urls, clock } = client([
+      { status: 400, body: "{}" },
+      ok({ a: 1 }),
+      { status: 429, body: "" },
+      ok({ b: 2 }),
+      { status: 500, body: "" },
+      { status: 0, body: "" },
+      ok({ c: 3 }),
+    ]);
+    expect(await c.getJson("/v1/boxel/x")).toBeUndefined(); // 400: that request falls back
+    expect(c.usable).toBe(true);
+    expect(await c.getJson("/v1/system/1")).toEqual({ a: 1 });
+    expect(await c.getJson("/v1/boxel/x")).toBeUndefined(); // 429
+    expect(await c.getJson("/v1/boxel/y")).toBeUndefined(); // paused, not asked
+    expect(await c.getJson("/v1/system/2")).toEqual({ b: 2 }); // another kind still asked
+    expect(urls).toHaveLength(4);
+    expect(await c.getJson("/v1/system/3")).toBeUndefined(); // 500: half a minute
+    clock.t += 30_000;
+    expect(await c.getJson("/v1/system/3")).toBeUndefined(); // a second in a row: 5 minutes
+    clock.t += 60_000;
+    expect(c.usable).toBe(false);
+    clock.t += 4 * 60_000;
+    expect(await c.getJson("/v1/system/3")).toEqual({ c: 3 });
   });
 
   it("an EDEXO-API system reads like a Spansh search result (full body names, terraforming words)", () => {
@@ -107,6 +135,23 @@ describe("a boxel looked up on EDEXO-API first", () => {
     expect(rec.systems["0"]!.pos).toEqual([1, 2, 3]);
     expect(rec.edsmExtra).toBeUndefined();
     expect(l.status()?.note).toBe("3 systems known (EDEXO-API); the rest are not there.");
+  });
+
+  it("a boxel page's species seen per body become the system's logged species (review 2026-12-11 A5)", async () => {
+    gameEnglishNames(process.cwd());
+    const page = ok({
+      prefix: "Eol Prou AB-C d1-",
+      count: 1,
+      top: 0,
+      next: null,
+      systems: [sys(0, [b(0, null, 1, "K (Yellow-Orange) Star", null, true), b(2, "1", 2, "Rocky body")])],
+      bio: { [String(8_480_706_851)]: { 2: [{ species: "$Codex_Ent_Bacterial_04_Name;", variant: "$Codex_Ent_Bacterial_04_Antimony_Name;" }] } },
+    });
+    const { c } = client([page]);
+    const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl: (async () => new Response("[]")) as unknown as typeof fetch, gapMs: 0, edexoApi: c });
+    l.start("Eol Prou AB-C d1-0");
+    while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
+    expect(l.get("Eol Prou AB-C d1-")!.systems["0"]!.species).toEqual(["Bacterium Acies"]);
   });
 
   it("falls back to Spansh when EDEXO-API can't be reached, and doesn't ask it again for a while", async () => {

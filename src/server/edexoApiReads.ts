@@ -10,6 +10,7 @@
  *   until its weekly Spansh fill carries them (EDEXO-API README "Next"), so its lists are shorter for now.
  */
 import { sharedEdexoApi, type EdexoApiClient } from "./edexoApiClient.js";
+import { edexoApiSystemAnswer, resetEdexoApiSystemAnswers } from "./edexoApiRemoteSystem.js";
 import type { SpanshSystemHit } from "./spanshSystemHydration.js";
 import type { TritiumRing, TritiumSeller } from "./tritiumSearch.js";
 
@@ -57,6 +58,16 @@ export async function edexoApiKnownNames(names: string[], api: EdexoApiClient = 
   for (let i = 0; i < want.length; i += 1000) {
     if (!api.usable) return undefined;
     const chunk = want.slice(i, i + 1000);
+    // One request on a service with /v1/route (2b.2); an older one answers 404 (null): names, then systems.
+    const one = await api.postJson<{ ids?: Record<string, string | null>; systems?: Record<string, unknown> }>("/v1/route", { names: chunk });
+    if (one === undefined) return undefined;
+    if (one && one.ids && typeof one.ids === "object" && one.systems && typeof one.systems === "object") {
+      for (const n of chunk) {
+        const id = one.ids[n];
+        out.set(n, typeof id === "string" ? visited(one.systems[id]) : false);
+      }
+      continue;
+    }
     const r = await api.postJson<{ ids?: Record<string, string | null> }>("/v1/names", { names: chunk });
     if (!r || !r.ids || typeof r.ids !== "object") return undefined;
     const idOf = new Map<string, string>();
@@ -161,7 +172,8 @@ export async function edexoApiSystemFacts(address: number, api: EdexoApiClient =
   const hit = factsCache.get(address);
   if (hit && now - hit.at < FACTS_TTL_MS) return hit.facts;
   if (!api.usable) return undefined;
-  const r = await api.getJson<{ system?: Obj; bodies?: Obj[] }>(`/v1/system/${address}`);
+  // The same answer the jump's look-up asked for (edexoApiSystemAnswer, review 2026-12-11 2b.2): no second request.
+  const r = (await edexoApiSystemAnswer(address, api, now)) as { system?: Obj; bodies?: Obj[] } | null | undefined;
   if (r === undefined) return undefined;
   let facts: EdexoApiSystemFacts | null = null;
   if (r?.system) {
@@ -183,4 +195,5 @@ export async function edexoApiSystemFacts(address: number, api: EdexoApiClient =
 /** Tests: forget the facts kept per system. */
 export function resetEdexoApiFactsCache(): void {
   factsCache.clear();
+  resetEdexoApiSystemAnswers();
 }

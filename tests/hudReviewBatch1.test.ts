@@ -63,8 +63,10 @@ describe("the route strip (item 3)", () => {
     const mark = document.createElement("i");
     mark.className = "test-mark";
     strip.appendChild(mark);
-    // Same hops, another snapshot (the fuel moved): the strip is left as it is.
-    HUD.render({ port: 7111, jumpTarget: jt, ...nav(["K", "G", "M"]), liveShipFuelRangeNote: 1 });
+    // Same hops, another snapshot where the fuel moved inside the same object the strip reads (review 2026-12-11: the
+    // test changed a field nothing reads, so it passed whatever the key was): the strip is left as it is.
+    const moved = nav(["K", "G", "M"]);
+    HUD.render({ port: 7111, jumpTarget: jt, liveShipFuelRange: { ...moved.liveShipFuelRange, fuelMainT: 12.5, jumpsLeft: 7 } });
     expect(strip.querySelector(".test-mark")).not.toBeNull();
     // A hop flown: built again.
     HUD.render({ port: 7111, jumpTarget: jt, ...nav(["G", "M"]) });

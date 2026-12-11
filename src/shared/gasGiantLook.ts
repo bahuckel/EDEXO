@@ -108,6 +108,15 @@ export interface GasGiantLook {
 export function tintStepOf(starType: string | null | undefined, subclass: number | null | undefined): string | null {
   if (!starType) return null;
   const t = starType.trim();
+  /*
+    No subclass (a looked-up star: Spansh's without a spectral class, EDEXO-API's always): the class's neutral step,
+    not subclass 0 (review 2026-12-11 C1: an M7 was tinted as M0-3). K1-4 is the identity gain; M has no middle step,
+    so none (no tint), as switchSide and starOffsetLab treat a missing subclass as unknown.
+  */
+  if (subclass == null) {
+    if (t === "K" || t.startsWith("K_")) return "K1-4";
+    if (t === "M" || t.startsWith("M_")) return null;
+  }
   const sc = subclass ?? 0;
   if (t === "K" || t.startsWith("K_")) return sc === 0 ? "K0" : sc <= 4 ? "K1-4" : sc <= 7 ? "K5-7" : "K8-9";
   if (t === "M" || t.startsWith("M_")) return sc <= 3 ? "M0-3" : "M4-9";

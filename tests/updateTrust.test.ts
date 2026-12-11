@@ -110,6 +110,9 @@ describe("restoring app data", () => {
     expect(restoreExclusion("update/ready.json")).not.toBeNull();
     expect(restoreExclusion("edexo-compare-lan-key.txt")).not.toBeNull();
     expect(restoreExclusion("edexo-foot-scanned.json")).toBeNull();
+    // Windows ignores case: so do the rules (review 2026-12-11).
+    expect(restoreExclusion("Update/ready.json")).not.toBeNull();
+    expect(restoreExclusion("Edexo-Compare-LAN-key.txt")).not.toBeNull();
     const zip = path.join(dir, "b.zip");
     const z = new ZipWriter(zip);
     const when = new Date("2026-11-11T00:00:00Z");

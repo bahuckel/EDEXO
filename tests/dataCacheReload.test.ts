@@ -294,6 +294,8 @@ describe("every cache of a refreshed data file", () => {
   const NOT_DATA: Record<string, string> = {
     "paths.ts": "the install's folders, not a data file",
     "routes/galaxyDataRoutes.ts": "a WeakMap keyed by the species database: a reload makes a new key",
+    "edexoApiFronts.ts": "EDEXO-API's front list (\"species\" is a front's name), not a data file",
+    "edexoApiRemoteSystem.ts": "its kept answers are EDEXO-API's for a minute; the English names are read through journalEnglish.ts",
   };
 
   it("is cleared by Refresh exomastery", async () => {

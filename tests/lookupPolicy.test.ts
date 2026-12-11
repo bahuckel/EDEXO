@@ -108,6 +108,58 @@ describe("a looked-up system from EDEXO-API", () => {
     expect(bio.genuses).toEqual(["$Codex_Ent_Bacterial_Genus_Name;", "$Codex_Ent_Stratum_Genus_Name;"]);
   });
 
+  it("keeps a star's radius and age, and counts stars and planets when the honk's count is missing (review 2026-12-11 A4)", () => {
+    const withStar = {
+      ...API_SYSTEM,
+      // Six rows (a barycentre and a belt cluster among them), no honk count: the count is the four stars and planets
+      // and the K star, five.
+      system: { ...API_SYSTEM.system, bodies: 7, fssBodies: null },
+      bodies: [
+        ...API_SYSTEM.bodies.map((b): Record<string, unknown> => (b.bodyId === 0 ? { ...b, radius: 0.83, age: 262 } : b)),
+        { bodyId: 9, name: "A Belt Cluster 1", kind: 3 },
+      ],
+    };
+    const dump = edexoApiSystemAsSpanshDump(withStar)!;
+    expect((dump.system as { bodyCount: number }).bodyCount).toBe(5);
+    const shaped = spanshDumpToExplorationRecords(dump, 10477373803, "");
+    if (!shaped.ok) throw new Error("not shaped");
+    const star = shaped.records.find((r) => r.bodyId === 0)!;
+    expect(star.ageMy).toBe(262);
+    expect(star.radius).toBeCloseTo(0.83 * 695_700_000, -3);
+  });
+
+  it("reads the rest of a Scan EDEXO-API keeps since 2b.1: subclass, luminosity, orbit, composition, gases, flags", () => {
+    const deep = {
+      ...API_SYSTEM,
+      bodies: API_SYSTEM.bodies.map((b): Record<string, unknown> =>
+        b.bodyId === 0
+          ? { ...b, starType: "K", subclass: 4, luminosity: "Va", absMag: 6.1 }
+          : b.bodyId === 3
+            ? {
+                ...b, sma: 1.5, ecc: 0.1, incl: 2, peri: 30, period: 400, rot: -2, tilt: 0.2, tidal: true, parents: [{ Star: 0 }],
+                solid: { Ice: 0, Rock: 70, Metal: 30 }, atmComp: [{ Name: "CarbonDioxide", Percent: 99 }], materials: { Iron: 20 },
+                discovered: true, mapped: false, footfalled: false, flagsAt: "2026-12-11T00:00:00.000Z",
+              }
+            : b,
+      ),
+    };
+    const shaped = spanshDumpToExplorationRecords(edexoApiSystemAsSpanshDump(deep)!, 10477373803, "");
+    if (!shaped.ok) throw new Error("not shaped");
+    const star = shaped.records.find((r) => r.bodyId === 0)!;
+    expect([star.starType, star.subclass, star.luminosity, star.absoluteMagnitude]).toEqual(["K", 4, "Va", 6.1]);
+    const p = shaped.records.find((r) => r.bodyId === 3)!;
+    expect(p.semiMajorAxis).toBeCloseTo(1.5 * 149_597_870_700, -3);
+    expect(p.orbitalPeriod).toBeCloseTo(400 * 86_400, 0);
+    expect(p.tidalLock).toBe(true);
+    expect(p.parents).toEqual([{ Star: 0 }]);
+    expect(p.composition).toEqual({ Ice: 0, Rock: 0.7, Metal: 0.3 });
+    expect(p.atmosphereComposition).toEqual([{ Name: "CarbonDioxide", Percent: 99 }]);
+    expect(p.materials).toEqual([{ Name: "Iron", Percent: 20 }]);
+    expect(p.othersFlags).toEqual({ discovered: true, mapped: false, footfalled: false, at: "2026-12-11T00:00:00.000Z" });
+    // His own flags are not touched by others'.
+    expect(p.wasDiscovered).toBeUndefined();
+  });
+
   it("is asked first while online, and the record says so", async () => {
     online();
     const spansh = vi.fn(async () => new Response("{}", { status: 500 }));
@@ -220,8 +272,11 @@ describe("the route ahead and the planned route (owner 2026-12-10: EDEXO-API ins
 
 describe("would I be first: known means somebody has been there (2026-12-10)", () => {
   it("a system EDEXO-API has only from a plotted route (no bodies, no FSS count) is not known", async () => {
+    // A service older than /v1/route (404: null): names, then systems.
     const postJson = vi.fn(async (p: string) =>
-      p === "/v1/names"
+      p === "/v1/route"
+        ? null
+        : p === "/v1/names"
         ? { ids: { "Plotted Only": "11", Scanned: "12", Honked: "13", Nowhere: null } }
         : {
             systems: {
@@ -234,7 +289,18 @@ describe("would I be first: known means somebody has been there (2026-12-10)", (
     const api = { usable: true, postJson } as unknown as EdexoApiClient;
     const known = await edexoApiKnownNames(["Plotted Only", "Scanned", "Honked", "Nowhere"], api);
     expect(Object.fromEntries(known!)).toEqual({ "Plotted Only": false, Scanned: true, Honked: true, Nowhere: false });
-    expect(postJson.mock.calls.map((c) => c[0])).toEqual(["/v1/names", "/v1/systems"]);
+    expect(postJson.mock.calls.map((c) => c[0])).toEqual(["/v1/route", "/v1/names", "/v1/systems"]);
+  });
+
+  it("one request on a service with /v1/route (review 2026-12-11 2b.2)", async () => {
+    const postJson = vi.fn(async () => ({
+      ids: { "Plotted Only": "11", Scanned: "12", Nowhere: null },
+      systems: { "11": { bodies: 0, fssBodies: null }, "12": { bodies: 26, fssBodies: 42 } },
+    }));
+    const api = { usable: true, postJson } as unknown as EdexoApiClient;
+    const known = await edexoApiKnownNames(["Plotted Only", "Scanned", "Nowhere"], api);
+    expect(Object.fromEntries(known!)).toEqual({ "Plotted Only": false, Scanned: true, Nowhere: false });
+    expect(postJson).toHaveBeenCalledTimes(1);
   });
 
   it("can't say when the second ask fails", async () => {

@@ -283,12 +283,12 @@ export async function resolveSpanshReferenceSystem(systemName: string): Promise<
   // EDEXO-API first while it is online (owner 2026-12-10, lookupPolicy.ts): its answer leaves the spelling in knownSpelling,
   // and its "no record" is final; Spansh and EDSM only when it could not be asked.
   let apiAnswered = false;
-  if (edexoApiFirst()) {
+  if (edexoApiFirst("systems")) {
     apiAnswered = await lookUpCoordsEdexoApi([[norm, q]], new Map()).catch(() => false);
     resolved = knownSpelling.get(norm) ?? null;
   }
 
-  if (!resolved && !apiAnswered && otherLookupsAllowed()) {
+  if (!resolved && !apiAnswered && otherLookupsAllowed("systems")) {
     try {
       const payload = await fetchSpanshJson(`${SPANSH_SYSTEM_TYPEAHEAD}?q=${encodeURIComponent(q)}`);
       resolved = spanshNameFromTypeahead(payload, norm);
@@ -297,7 +297,7 @@ export async function resolveSpanshReferenceSystem(systemName: string): Promise<
     }
   }
 
-  if (!resolved && !apiAnswered && otherLookupsAllowed()) {
+  if (!resolved && !apiAnswered && otherLookupsAllowed("systems")) {
     try {
       const payload = await fetchEdsmJson(`${EDSM_SYSTEMS}?systemName=${encodeURIComponent(q)}`);
       if (Array.isArray(payload)) {
@@ -419,7 +419,7 @@ async function lookUpCoordsEdexoApi(entries: Array<[string, string]>, found: Map
 async function lookUpCoords(entries: Array<[string, string]>): Promise<Map<string, Coords>> {
   const found = new Map<string, Coords>();
   const answered = await lookUpCoordsEdexoApi(entries, found).catch(() => false);
-  if ((answered && edexoApiFirst()) || !otherLookupsAllowed()) return found;
+  if ((answered && edexoApiFirst("systems")) || !otherLookupsAllowed("systems")) return found;
   const forEdsm = entries.filter(([norm]) => !found.has(norm));
   for (let i = 0; i < forEdsm.length; i += EDSM_COORDS_BATCH) {
     const chunk = forEdsm.slice(i, i + EDSM_COORDS_BATCH);

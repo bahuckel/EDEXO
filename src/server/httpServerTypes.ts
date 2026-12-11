@@ -345,6 +345,8 @@ export interface HttpServerOptions {
   setEdexoApiUploadEnabled?: (enabled: boolean) => { ok: boolean; error?: string };
   /** POST /api/settings/lookup-backup — JSON { enabled }: Spansh and EDSM as EDEXO-API's backup (lookupPolicy.ts). */
   setLookupBackupEnabled?: (enabled: boolean) => { ok: boolean; error?: string };
+  /** POST /api/settings/lookup-mode — JSON { mode }: Options' choice of three (review 2026-12-11 §1.5). */
+  setLookupMode?: (mode: string) => { ok: boolean; error?: string };
   /** POST /api/settings/contribute-prompt — JSON { eddn, edexoApi }: the one-time question's answer. */
   answerContributePrompt?: (a: { eddn: boolean; edexoApi: boolean }) => { ok: boolean; error?: string };
   /** GET /api/system/edsm-search?q= — galaxy name prefix via EDSM (returns id64 as systemAddress, x y z when known). */

@@ -43,7 +43,7 @@ export function registerNavRouteRoutes(app: express.Express, opts: HttpServerOpt
       last: last.map((s) => s.address),
       nebulae,
       // Who a check asks now (owner 2026-12-10: the planned route checks with EDEXO-API, not EDSM, while it is online).
-      checkWith: edexoApiFirst() ? "edexo-api" : "edsm",
+      checkWith: edexoApiFirst("known") ? "edexo-api" : "edsm",
     });
   });
   /**

@@ -1,6 +1,6 @@
 /**
- * Find Tritium and the name search, EDEXO-API first (owner 2026-12-10; server/lookupPolicy.ts): Spansh for a Tritium
- * list EDEXO-API can't give while the backup switch allows, never when it is off; the name search's empty answer from
+ * Find Tritium and the name search, EDEXO-API first (owner 2026-12-10; server/lookupPolicy.ts): Find Tritium merges
+ * EDEXO-API's lists with Spansh's while the backup switch allows (review 2026-12-11 A1), Spansh never when it is off; the name search's empty answer from
  * EDEXO-API is final; Spansh alone while EDEXO-API is not online.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,7 +24,8 @@ vi.mock("../src/server/colonize/httpGate.js", async (orig) => ({
 
 import { findTritium } from "../src/server/tritiumSearch.js";
 import { searchSpanshSystemsByName } from "../src/server/spanshSystemHydration.js";
-import { setLookupBackupEnabled } from "../src/server/lookupPolicy.js";
+import { setLookupBackupEnabled, setLookupMode } from "../src/server/lookupPolicy.js";
+import { resetFronts, setFrontsFromHealth } from "../src/server/edexoApiFronts.js";
 
 const ring = { system: "Tri", body: "Tri 1", ring: "Tri 1 A Ring", ringType: "", hotspots: 1, distanceLy: 3, distanceLs: null, x: 0, y: 0, z: 0 };
 let at = 0;
@@ -45,16 +46,33 @@ afterEach(() => {
 });
 
 describe("Find Tritium", () => {
-  it("EDEXO-API's lists first; Spansh only for the one it left empty", async () => {
+  it("EDEXO-API's thin lists and Spansh's merged, nearest first (review 2026-12-11 A1: 450 ly against 4.5 ly)", async () => {
     vi.stubEnv("EDEXO_API_URL", "http://127.0.0.1:9");
-    api.rings.mockResolvedValue([ring]);
+    const far = { ...ring, system: "Far", body: "Far 1", ring: "Far 1 A Ring", distanceLy: 450 };
+    api.rings.mockResolvedValue([far, ring]);
     api.sellers.mockResolvedValue([]);
+    // Spansh: a nearer ring, and the same ring EDEXO-API has (kept once, the higher hotspot count).
+    spansh.mockImplementation(async (_gate: unknown, url: string) =>
+      url.includes("bodies")
+        ? {
+            results: [
+              { system_name: "Near", name: "Near 6", distance: 4.5, rings: [{ name: "Near 6 A Ring", type: "Icy", signals: [{ name: "Tritium", count: 2 }] }] },
+              { system_name: "Tri", name: "Tri 1", distance: 3, rings: [{ name: "Tri 1 A Ring", type: "", signals: [{ name: "Tritium", count: 4 }] }] },
+            ],
+          }
+        : { results: [] },
+    );
     const r = await findTritium(here());
-    expect(r.rings).toEqual([ring]);
+    expect(r.rings.map((x) => [x.system, x.hotspots])).toEqual([
+      ["Tri", 4],
+      ["Near", 2],
+      ["Far", 1],
+    ]);
     expect(r.fromEdexoApi).toEqual(["rings"]);
+    expect(r.fromSpansh).toEqual(["rings"]);
     expect(r.askedFirst).toBe("edexo-api");
-    // One Spansh search: the sellers.
-    expect(spansh).toHaveBeenCalledTimes(1);
+    // Both Spansh searches, whatever EDEXO-API had.
+    expect(spansh).toHaveBeenCalledTimes(2);
   });
 
   it("the backup off: no Spansh, and a list EDEXO-API could not give says why", async () => {
@@ -66,6 +84,30 @@ describe("Find Tritium", () => {
     expect(spansh).not.toHaveBeenCalled();
     expect(r.rings).toEqual([ring]);
     expect(r.errors).toEqual(["Sellers: EDEXO-API could not be asked; Spansh is off as its backup (Options)."]);
+  });
+
+  it("a front the service calls whole: its list is final, Spansh asked only for the other (review 2026-12-11 §1.5)", async () => {
+    vi.stubEnv("EDEXO_API_URL", "http://127.0.0.1:9");
+    setFrontsFromHealth({ fronts: { hotspots: "whole" } });
+    api.rings.mockResolvedValue([]);
+    api.sellers.mockResolvedValue([]);
+    const r = await findTritium(here());
+    expect(r.rings).toEqual([]);
+    // Sellers stay thin (the default): Spansh's stations search only.
+    expect(spansh).toHaveBeenCalledTimes(1);
+    expect(String(spansh.mock.calls[0]![1])).toContain("stations");
+    resetFronts();
+  });
+
+  it("Options' 'Spansh and EDSM only': EDEXO-API not asked", async () => {
+    vi.stubEnv("EDEXO_API_URL", "http://127.0.0.1:9");
+    setLookupMode("others-only");
+    const r = await findTritium(here());
+    expect(api.rings).not.toHaveBeenCalled();
+    expect(api.sellers).not.toHaveBeenCalled();
+    expect(spansh).toHaveBeenCalledTimes(2);
+    expect(r.askedFirst).toBeUndefined();
+    setLookupMode("api-then-others");
   });
 
   it("Spansh alone while EDEXO-API is not online", async () => {

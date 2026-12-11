@@ -384,7 +384,8 @@ function gasGiantDiscUrl(look: GasGiantLook, px: number, key = discKey(look, px)
     ctx.putImageData(img, 0, 0);
     url = canvas.toDataURL("image/png");
   }
-  if (discUrlCache.size > 400) discUrlCache.clear();
+  // The oldest picture out, not all of them (review 2026-12-11 C3: a clear left every disc on screen as stripes).
+  if (discUrlCache.size >= 400) discUrlCache.delete(discUrlCache.keys().next().value!);
   discUrlCache.set(key, url);
   return url;
 }
@@ -412,7 +413,8 @@ function GasGiantDisc({ look, cx, cy, r }: { look: GasGiantLook; cx: number; cy:
       live = false;
       clearTimeout(t);
     };
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Also when its picture left the cache: drawn again rather than stripes until the map is reopened (C3).
+  }, [key, cached === undefined]); // eslint-disable-line react-hooks/exhaustive-deps
   const url = cached ?? null;
   if (url) {
     return (

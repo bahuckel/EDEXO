@@ -160,7 +160,7 @@ export async function fetchRemoteSystem(
 ): Promise<RemoteResult> {
   const id = Math.trunc(systemAddress);
   let apiSaid = "";
-  if (edexoApiFirst()) {
+  if (edexoApiFirst("bodies")) {
     const dump = await edexoApi(id).catch(() => undefined);
     if (dump) {
       const r = shapeRemote(dump, null, id, nameHint, now, "edexo-api");
@@ -169,10 +169,32 @@ export async function fetchRemoteSystem(
     // Its "no record" is the answer (owner 2026-12-10): Spansh is its backup only when it could not be asked.
     if (dump === null) return { ok: false, error: EDEXO_API_NO_RECORD };
     apiSaid = "EDEXO-API could not be asked.";
-    if (!otherLookupsAllowed()) return { ok: false, error: `${apiSaid} Spansh is switched off as its backup (Options).` };
+    if (!otherLookupsAllowed("bodies")) return { ok: false, error: `${apiSaid} Spansh is switched off as its backup (Options).` };
   }
   const r = await fetchFromSpansh(id, nameHint, fetchImpl, now);
   return r.ok || !apiSaid ? r : { ok: false, error: `${apiSaid} ${r.error}` };
+}
+
+/**
+ * The "basic" bodies front (review 2026-12-11 §1.5): EDEXO-API's record with what it does not keep yet filled from
+ * Spansh's (orbits, star subclass and luminosity, gas shares, materials, ice / rock / metal; the honk's count). Its own
+ * values win, its body list stays (a body only Spansh has is not added: its "no record" is final), its species stay.
+ */
+export function withDeepFields(api: RemoteSystemRecord, spansh: RemoteSystemRecord): RemoteSystemRecord {
+  const byId = new Map(spansh.records.map((r) => [r.bodyId, r]));
+  const records = api.records.map((r) => {
+    const sp = byId.get(r.bodyId);
+    if (!sp) return r;
+    const out: Record<string, unknown> = { ...r };
+    for (const [k, v] of Object.entries(sp)) if (out[k] == null && v != null) out[k] = v;
+    return out as unknown as typeof r;
+  });
+  return { ...api, records, bodyCount: api.bodyCount ?? spansh.bodyCount ?? null, deepFromSpansh: true };
+}
+
+/** Spansh's record of one system (the deep fields for withDeepFields; the backup). */
+export function fetchSpanshRemoteSystem(id: number, nameHint: string, fetchImpl: FetchLike = fetch, now: () => Date = () => new Date()): Promise<RemoteResult> {
+  return fetchFromSpansh(Math.trunc(id), nameHint, fetchImpl, now);
 }
 
 async function fetchFromSpansh(id: number, nameHint: string, fetchImpl: FetchLike, now: () => Date): Promise<RemoteResult> {

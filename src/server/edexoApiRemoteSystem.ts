@@ -142,6 +142,41 @@ export function edexoApiLoggedAsSpanshRecord(
   return out.length ? { bodies: out } : null;
 }
 
+/**
+ * The rest of a Scan EDEXO-API keeps since 2026-12-11 (its body_extra, Fable review 2b.1), already in Spansh's units,
+ * under Spansh's dump names: what the "basic" bodies front lacked (A3: subclass, luminosity, orbits, gas shares,
+ * materials, ice / rock / metal). The was-discovered / mapped / walked-on flags ride as `edexoFlags`.
+ */
+function deepFieldsOf(b: Obj, isStar: boolean): Obj {
+  const out: Obj = {};
+  const put = (k: string, v: unknown) => {
+    if (v != null) out[k] = v;
+  };
+  if (isStar) {
+    const t = str(b.starType);
+    const sc = num(b.subclass);
+    // Spansh's spectralClass is the journal's type and subclass ("K2", "M_RedGiant8"): the mapper splits it again.
+    if (t) put("spectralClass", sc != null ? `${t}${sc}` : t);
+    put("luminosity", str(b.luminosity));
+    put("absoluteMagnitude", num(b.absMag));
+  }
+  put("semiMajorAxis", num(b.sma));
+  put("orbitalEccentricity", num(b.ecc));
+  put("orbitalInclination", num(b.incl));
+  put("argOfPeriapsis", num(b.peri));
+  put("orbitalPeriod", num(b.period));
+  put("rotationalPeriod", num(b.rot));
+  put("axialTilt", num(b.tilt));
+  if (b.tidal === true) out.rotationalPeriodTidallyLocked = true;
+  if (b.solid && typeof b.solid === "object") out.solidComposition = b.solid;
+  if (Array.isArray(b.atmComp) && b.atmComp.length) out.atmosphereComposition = b.atmComp;
+  if (b.materials && typeof b.materials === "object") out.materials = b.materials;
+  const flags: Obj = {};
+  for (const k of ["discovered", "mapped", "footfalled"]) if (typeof b[k] === "boolean") flags[k] = b[k];
+  if (Object.keys(flags).length) out.edexoFlags = { ...flags, ...(str(b.flagsAt) ? { at: str(b.flagsAt) } : {}) };
+  return out;
+}
+
 export function edexoApiSystemAsSpanshDump(answer: unknown): Obj | null {
   const root = answer && typeof answer === "object" ? (answer as Obj) : null;
   const sys = root?.system && typeof root.system === "object" ? (root.system as Obj) : null;
@@ -168,6 +203,7 @@ export function edexoApiSystemAsSpanshDump(answer: unknown): Obj | null {
     if (geo != null && geo > 0) counts["$SAA_SignalType_Geological;"] = geo;
     const rings = num(b.rings);
     const terraform = num(b.terraform);
+    const apiParents = Array.isArray(b.parents) && b.parents.length ? (b.parents as Obj[]) : null;
     bodies.push({
       bodyId,
       name: rel ? `${name} ${rel}` : name,
@@ -181,10 +217,15 @@ export function edexoApiSystemAsSpanshDump(answer: unknown): Obj | null {
       atmosphereType: str(b.atmosphere) ?? undefined,
       volcanismType: str(b.volcanism) ?? undefined,
       ...(terraform != null && TERRAFORM[terraform] ? { terraformingState: TERRAFORM[terraform] } : {}),
-      ...(isStar ? { solarMasses: num(b.mass) ?? undefined } : { earthMasses: num(b.mass) ?? undefined, radius: num(b.radius) ?? undefined }),
+      // A star's radius (solar radii) and age (My) too (review 2026-12-11 A4: they were dropped, and the age asked again).
+      ...(isStar
+        ? { solarMasses: num(b.mass) ?? undefined, solarRadius: num(b.radius) ?? undefined, age: num(b.age) ?? undefined }
+        : { earthMasses: num(b.mass) ?? undefined, radius: num(b.radius) ?? undefined }),
       ...(rings != null && rings > 0 ? { rings: Array.from({ length: rings }, (_, i) => ({ name: `${rel ? `${name} ${rel}` : name} ${RING_LETTERS[i] ?? "A"} Ring` })) } : {}),
       ...(Object.keys(counts).length || genuses.length ? { signals: { signals: counts, genuses } } : {}),
-      parents: parents.get(bodyId) ?? [],
+      // The game's own Parents when EDEXO-API kept the Scan's (review 2026-12-11 2b.1), else worked out from the names.
+      parents: apiParents ?? parents.get(bodyId) ?? [],
+      ...deepFieldsOf(b, isStar),
     });
   }
   if (!bodies.length) return null;
@@ -199,7 +240,11 @@ export function edexoApiSystemAsSpanshDump(answer: unknown): Obj | null {
       name,
       id64: Number(sys.id64),
       ...(x != null && y != null && z != null ? { coords: { x, y, z } } : {}),
-      bodyCount: num(sys.fssBodies) ?? num(sys.bodies) ?? undefined,
+      /*
+        The honk's count, else the stars and planets it holds (review 2026-12-11 A4): `bodies` counts its rows, belt
+        clusters and barycentres too, which the honk leaves out, so a whole system read "2 missing".
+      */
+      bodyCount: num(sys.fssBodies) ?? (bodies.length || undefined),
       date: str(sys.updated) ?? undefined,
       bodies,
     },
@@ -211,11 +256,36 @@ export function edexoApiSystemAsSpanshDump(answer: unknown): Obj | null {
  * `undefined` when it could not be asked (the caller's backup decides).
  */
 export async function edexoApiSystemDump(address: number, api: EdexoApiClient = sharedEdexoApi()): Promise<Obj | null | undefined> {
-  if (!api.usable) return undefined;
-  const r = await api.getJson<Obj>(`/v1/system/${Math.trunc(address)}`);
+  const r = await edexoApiSystemAnswer(address, api);
   if (r === undefined) return undefined;
   if (r === null) return null;
   return edexoApiSystemAsSpanshDump(r);
+}
+
+const answers = new Map<number, { at: number; p: Promise<Obj | null | undefined> }>();
+const ANSWER_TTL_MS = 60_000;
+/**
+ * /v1/system/<id64>'s answer, asked once a minute per system at most (review 2026-12-11 A8 / 2b.2: each jump asked it
+ * for the look-up, the System card and the HUD dice's facts; three requests where one does). A question asked while
+ * one runs gets that one's answer; one that could not be asked is not kept.
+ */
+export function edexoApiSystemAnswer(address: number, api: EdexoApiClient = sharedEdexoApi(), now = Date.now()): Promise<Obj | null | undefined> {
+  const id = Math.trunc(address);
+  const hit = answers.get(id);
+  if (hit && now - hit.at < ANSWER_TTL_MS) return hit.p;
+  if (!api.usable) return Promise.resolve(undefined);
+  const p = api.getJson<Obj>(`/v1/system/${id}`).then((r) => {
+    if (r === undefined) answers.delete(id);
+    return r;
+  });
+  answers.set(id, { at: now, p });
+  if (answers.size > 200) answers.delete(answers.keys().next().value!);
+  return p;
+}
+
+/** Tests: forget the answers kept. */
+export function resetEdexoApiSystemAnswers(): void {
+  answers.clear();
 }
 
 /** Systems per POST /v1/systems, and systems whose bodies per POST /v1/bodies (EDEXO-API's own caps). */
@@ -233,6 +303,33 @@ export async function edexoApiSystemDumps(
 ): Promise<Map<number, Obj | null> | undefined> {
   const ids = [...new Set(addresses.map((a) => Math.trunc(a)).filter((a) => a > 0))];
   const out = new Map<number, Obj | null>();
+  // One request per 1,000 systems on a service with /v1/route (2b.2); an older one answers 404 (null): the two steps.
+  let routeOk = true;
+  for (let i = 0; i < ids.length && routeOk; i += SYSTEMS_PER_REQUEST) {
+    if (!api.usable) return undefined;
+    const chunk = ids.slice(i, i + SYSTEMS_PER_REQUEST);
+    const r = await api.postJson<{ systems?: Record<string, unknown>; bodies?: Record<string, unknown>; bio?: Record<string, unknown> }>(
+      "/v1/route",
+      { ids: chunk.map(String), bodies: true },
+    );
+    if (r === null) {
+      routeOk = false;
+      break;
+    }
+    if (!r || !r.systems || typeof r.systems !== "object" || !r.bodies || typeof r.bodies !== "object") return undefined;
+    for (const id of chunk) {
+      const s = r.systems[String(id)];
+      if (!s || typeof s !== "object") {
+        out.set(id, null);
+        continue;
+      }
+      const bodies = r.bodies[String(id)];
+      const bio = r.bio && typeof r.bio === "object" ? (r.bio as Record<string, unknown>)[String(id)] : undefined;
+      out.set(id, edexoApiSystemAsSpanshDump({ system: s, bodies: Array.isArray(bodies) ? bodies : [], bio }));
+    }
+  }
+  if (routeOk) return out;
+  out.clear();
   const systems = new Map<number, Obj>();
   for (let i = 0; i < ids.length; i += SYSTEMS_PER_REQUEST) {
     if (!api.usable) return undefined;

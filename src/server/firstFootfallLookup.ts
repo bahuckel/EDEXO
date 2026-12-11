@@ -135,7 +135,7 @@ export class FirstFootfallLookup {
     const name = systemName?.trim();
     if (!name) return null;
     const failure = this.failures.get(key(name));
-    const who = edexoApiFirst() ? "EDEXO-API" : "EDSM";
+    const who = edexoApiFirst("known") ? "EDEXO-API" : "EDSM";
     return failure ? FAILURE_NOTE[failure](who) : `Waiting for ${who}`;
   }
 
@@ -166,7 +166,7 @@ export class FirstFootfallLookup {
       EDEXO-API first while it is online (owner 2026-12-10: "users can only send data and have other API services as
       backup, if enabled"): one request for every name waiting; EDSM only when it can't be asked and Options allows.
     */
-    if (edexoApiFirst()) {
+    if (edexoApiFirst("known")) {
       const all = [...this.pending];
       const known = await (this.deps.edexoApiKnown ?? edexoApiKnownNames)(all).catch(() => undefined);
       if (known) {
@@ -178,7 +178,7 @@ export class FirstFootfallLookup {
         this.inFlight = false;
         return;
       }
-      if (!otherLookupsAllowed()) {
+      if (!otherLookupsAllowed("known")) {
         for (const n of all) this.failures.set(key(n), "network");
         this.inFlight = false;
         return;

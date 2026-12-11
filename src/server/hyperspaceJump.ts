@@ -34,7 +34,7 @@ export function hyperspaceJumpView(store: GameStateStore, nowMs = Date.now()): N
   // his 7,319 jumps were off by up to ~90× (docs/perf/1.4.6/jump_fuel_check.ts). The boost is cleared by FSDJump.
   const boost = store.jetConeBoost != null && store.jetConeBoost > 1 ? store.jetConeBoost : 1;
   const fuelT =
-    ly != null && ly > 0 && model && !j.taxi ? fuelForJump(model, ly / boost, store.liveStatusFuelMainT ?? 0, store.liveStatusCargoT ?? 0) : null;
+    ly != null && ly > 0 && model && !j.taxi ? fuelForJump(model, ly / boost, j.fuelT0 ?? store.liveStatusFuelMainT ?? 0, j.cargoT0 ?? store.liveStatusCargoT ?? 0) : null;
   return {
     starSystem: j.starSystem,
     starClass: j.starClass,

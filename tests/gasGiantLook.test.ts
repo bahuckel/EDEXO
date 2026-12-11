@@ -192,6 +192,13 @@ describe("tintStepOf", () => {
     expect(tintStepOf(null, null)).toBeNull();
   });
 
+  it("no subclass: the class's neutral step, not subclass 0 (review 2026-12-11 C1)", () => {
+    expect(tintStepOf("K", null)).toBe("K1-4");
+    expect(tintStepOf("K_OrangeGiant", undefined)).toBe("K1-4");
+    expect(tintStepOf("M", null)).toBeNull();
+    expect(tintStepOf("G", null)).toBe("G");
+  });
+
   it("draws a helium gas giant as the ordinary class of its temperature (52 Herculis shots, 2026-12-07)", () => {
     const he = (t: number) => predictGasGiantLook({ planetClass: "Helium gas giant", surfaceTempK: t, massEM: 2000, radiusM: 3.4e7 })!;
     const as = (cls: string, t: number) => predictGasGiantLook({ planetClass: cls, surfaceTempK: t, massEM: 2000, radiusM: 3.4e7 })!;

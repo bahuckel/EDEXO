@@ -47,6 +47,7 @@ interface Result {
   errors: string[];
   /** The lists EDEXO-API answered; the rest came from Spansh (owner 2026-12-10: "Lookups should show EDEXO-API"). */
   fromEdexoApi?: Array<"rings" | "sellers">;
+  fromSpansh?: Array<"rings" | "sellers">;
   askedFirst?: "edexo-api";
 }
 
@@ -60,6 +61,13 @@ function age(iso: string | null): string {
 }
 
 /** The ring's own part of its name: "Barnard's Star 6 B Ring" under body "Barnard's Star 6" is "B Ring". */
+/** Who gave a list's rows: EDEXO-API, Spansh, or both merged (review 2026-12-11 A1). */
+function sourceOf(r: Result, list: "rings" | "sellers"): string {
+  const api = r.fromEdexoApi?.includes(list);
+  const sp = r.fromSpansh?.includes(list);
+  return api && sp ? "EDEXO-API + Spansh" : api ? "EDEXO-API" : "Spansh";
+}
+
 function ringLabel(r: Ring): string {
   return r.ring.startsWith(`${r.body} `) ? r.ring.slice(r.body.length + 1) : r.ring;
 }
@@ -119,7 +127,7 @@ export function TritiumPanel({
             ? `These are from ${askedFrom ? "the system picked before" : "your ship"}: search again for ${from ? "the picked system" : "your ship"}.`
             : `The nearest rings with Tritium hotspots and the nearest stations and carriers selling it, ${
                 from ? "from the system picked on the map" : "from your ship"
-              }. ${result?.askedFirst === "edexo-api" ? "Asked EDEXO-API first, Spansh behind it" : "Asked EDEXO-API while it is online, else Spansh"}; markets seen in the last 30 days.`}
+              }. ${result?.askedFirst === "edexo-api" ? "Asked EDEXO-API and Spansh, the nearest of both lists" : "Asked EDEXO-API (with Spansh) while it is online, else Spansh"}; markets seen in the last 30 days.`}
         </span>
       </div>
       {error ? <EmptyState tone="error">{error}</EmptyState> : null}
@@ -128,7 +136,7 @@ export function TritiumPanel({
         <div className="fdb-scroll tritium-lists">
           {result.errors.length ? <EmptyState tone="error">{result.errors.join(" · ")}</EmptyState> : null}
           <h3 className="tritium-lists__head">
-            Rings with hotspots <small className="dim">· {result.fromEdexoApi?.includes("rings") ? "EDEXO-API" : "Spansh"}</small>
+            Rings with hotspots <small className="dim">· {sourceOf(result, "rings")}</small>
           </h3>
           {result.rings.length ? (
             <table className="fdb-table carriers-table">
@@ -163,7 +171,7 @@ export function TritiumPanel({
             <EmptyState>No ring with a Tritium hotspot is known near there.</EmptyState>
           )}
           <h3 className="tritium-lists__head">
-            Stations and carriers selling it <small className="dim">· {result.fromEdexoApi?.includes("sellers") ? "EDEXO-API" : "Spansh"}</small>
+            Stations and carriers selling it <small className="dim">· {sourceOf(result, "sellers")}</small>
           </h3>
           {result.sellers.length ? (
             <table className="fdb-table carriers-table">

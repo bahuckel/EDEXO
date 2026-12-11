@@ -179,7 +179,7 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
       orbitLs: r.semiMajorAxis ? r.semiMajorAxis / METRES_PER_LS : null,
       radiusKm: r.radius ? r.radius / 1000 : null,
       tempK: star ? null : (r.surfaceTemperature ?? null),
-      ...(!star && r.edsmHydrated ? { edsmTemp: true } : {}),
+      ...(!star && r.edsmHydrated && !r.tempPrecise ? { edsmTemp: true } : {}),
       massEM: star ? null : (r.massEM ?? null),
       fssCr,
       dssCr,

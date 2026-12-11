@@ -29,7 +29,7 @@
  * touched.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
-import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileCrc32, listZip, readZipEntry, verifyZipEntry, ZipWriter, type ZipEntry } from "./backupZip.js";
@@ -510,6 +510,8 @@ function insideFolder(root: string, to: string): boolean {
  * the launcher prefs come back without `lanAccess` (see {@link restoredFileText}).
  */
 export function restoreExclusion(rel: string): string | null {
+  // Judged in lower case: Windows writes `Update/ready.json` where the rules name `update/ready.json` (review 2026-12-11).
+  rel = rel.toLowerCase();
   const never = appDataExclusion(rel, { includeKeys: true, includeBioBodies: true });
   if (never) return never;
   if (path.posix.basename(rel) === "edexo-compare-lan-key.txt") return "the LAN key (pair the devices again)";
@@ -518,7 +520,7 @@ export function restoreExclusion(rel: string): string | null {
 
 /** What a restored file is written as: the launcher prefs without LAN access, which is switched on here only. */
 export function restoredFileText(rel: string, data: Buffer): Buffer {
-  if (path.posix.basename(rel) !== "edexo-launcher-prefs.json") return data;
+  if (path.posix.basename(rel).toLowerCase() !== "edexo-launcher-prefs.json") return data;
   try {
     const j = JSON.parse(data.toString("utf8")) as Record<string, unknown>;
     if (!j || typeof j !== "object" || Array.isArray(j) || !("lanAccess" in j)) return data;
@@ -564,16 +566,30 @@ export function applyPendingRestore(appDataDir: string, now = new Date()): strin
   if (!existsSync(staging) || !existsSync(marker)) return [];
   const aside = path.join(appDataDir, `${BEFORE_RESTORE_PREFIX}${stamp(now, true)}`);
   let from = "a backup";
+  let missingOnly = new Set<string>();
   try {
-    from = (JSON.parse(readFileSync(marker, "utf8")) as { from?: string }).from ?? from;
+    const m = JSON.parse(readFileSync(marker, "utf8")) as { from?: string; missingOnly?: unknown };
+    from = m.from ?? from;
+    if (Array.isArray(m.missingOnly)) missingOnly = new Set(m.missingOnly.filter((x): x is string => typeof x === "string"));
   } catch {
     /* the marker only names the backup */
   }
   let moved = 0;
   let asideCount = 0;
+  let keptNewer = 0;
   const unread: string[] = [];
   for (const f of walk(staging, (m) => unread.push(m))) {
     const dest = path.join(appDataDir, ...f.rel.split("/"));
+    /*
+      A file "Restore logs from backup" staged because it was missing, and the app wrote it since (the settings file
+      on any change): the newer one stays and the backup's copy is dropped (review 2026-12-11 B1: it went over it,
+      while the button says nothing already there is replaced).
+    */
+    if (missingOnly.has(f.rel) && existsSync(dest)) {
+      rmSync(f.abs, { force: true });
+      keptNewer++;
+      continue;
+    }
     if (existsSync(dest)) {
       const keep = path.join(aside, ...f.rel.split("/"));
       mkdirSync(path.dirname(keep), { recursive: true });
@@ -588,7 +604,8 @@ export function applyPendingRestore(appDataDir: string, now = new Date()): strin
   rmSync(marker, { force: true });
   return [
     `restore: ${moved} files from ${from}` +
-      (asideCount ? `; the ${asideCount} they replaced are in ${path.basename(aside)}` : ""),
+      (asideCount ? `; the ${asideCount} they replaced are in ${path.basename(aside)}` : "") +
+      (keptNewer ? `; ${keptNewer} written by the app since the restore was asked kept as they are` : ""),
     ...unread.map((m) => `restore: staged copy, ${m}`),
   ];
 }
@@ -602,7 +619,10 @@ async function chainEntries(folder: string, file: string, prefix: string): Promi
   const chosen = all.find((b) => b.file === file);
   if (!chosen) throw new Error(`No backup named ${file} in ${folder}`);
   const chain: BackupInfo[] = [];
-  for (let b: BackupInfo | undefined = chosen; b; ) {
+  // A `previous` naming itself or an earlier link (a damaged manifest) ends the walk (review 2026-12-11 B4: it hung).
+  const seen = new Set<string>();
+  for (let b: BackupInfo | undefined = chosen; b && !seen.has(b.file); ) {
+    seen.add(b.file);
     chain.unshift(b);
     const prev: string | null = b.manifest.previous;
     b = prev ? all.find((x) => x.file === prev) : undefined;
@@ -631,13 +651,28 @@ export async function stageMissingAppData(
   file: string,
   appDataDir: string,
   opts: { dryRun?: boolean } = {},
-): Promise<{ written: number; skippedExisting: number }> {
+): Promise<{ written: number; skippedExisting: number; damaged: number }> {
   const staging = path.join(appDataDir, RESTORE_PENDING_DIR);
   const marker = path.join(appDataDir, `${RESTORE_PENDING_DIR}.json`);
+  /*
+    A staging folder with no marker is what a failed "App data" restore leaves (stageAppDataRestore removes the marker
+    first): cleared before anything is staged here, or the marker written below would have the next start apply those
+    files over live ones that were never missing (review 2026-12-11 B2). A dry run only looks past it.
+  */
+  const stale = existsSync(staging) && !existsSync(marker);
+  if (stale && !opts.dryRun) await rm(staging, { recursive: true, force: true });
   let written = 0;
   let skippedExisting = 0;
+  let damaged = 0;
+  const staged: string[] = [];
   for (const [rel, { zip, entry }] of await chainEntries(folder, file, "app-data/")) {
     if (restoreExclusion(rel)) continue;
+    /*
+      A key's absence is a choice (forgetting the EDSM key deletes its file): "missing" does not bring it back (review
+      2026-12-11 B6). A whole "App data" restore still does.
+    */
+    const base = path.posix.basename(rel).toLowerCase();
+    if (base === "edexo-compare-edsm-key.json" || base === "edexo-compare-lan-key.txt") continue;
     const dest = path.join(appDataDir, ...rel.split("/"));
     const to = path.join(staging, ...rel.split("/"));
     if (!insideFolder(appDataDir, dest) || !insideFolder(staging, to)) continue;
@@ -645,31 +680,46 @@ export async function stageMissingAppData(
       skippedExisting++;
       continue;
     }
-    if (existsSync(to)) continue;
+    if (!stale && existsSync(to)) continue;
     if (!opts.dryRun) {
+      // One damaged entry is skipped and counted, not the end of the button (review 2026-12-11 B3).
+      let data: Buffer;
+      try {
+        data = await readZipEntry(zip, entry);
+      } catch {
+        damaged++;
+        continue;
+      }
       await mkdir(path.dirname(to), { recursive: true });
-      await writeFile(to, restoredFileText(rel, await readZipEntry(zip, entry)));
+      await writeFile(to, restoredFileText(rel, data));
+      staged.push(rel);
     }
     written++;
   }
   if (!opts.dryRun && written) {
     // Written after the files: a staging cut short is applied only under a marker that was already there.
     let from = path.basename(file);
+    let missingOnly: string[] = [];
     try {
-      const was = (JSON.parse(readFileSync(marker, "utf8")) as { from?: string }).from;
-      if (was && was !== from) from = `${was} and ${from}`;
+      const was = JSON.parse(readFileSync(marker, "utf8")) as { from?: string; missingOnly?: unknown };
+      if (was.from && was.from !== from) from = `${was.from} and ${from}`;
+      if (Array.isArray(was.missingOnly)) missingOnly = was.missingOnly.filter((x): x is string => typeof x === "string");
     } catch {
       /* no earlier staging */
     }
-    await writeFile(marker, JSON.stringify({ from, staged: new Date().toISOString(), files: written }), "utf8");
+    // The files staged here are applied only where their place is still empty at the next start (B1).
+    missingOnly = [...new Set([...missingOnly, ...staged])];
+    await writeFile(marker, JSON.stringify({ from, staged: new Date().toISOString(), files: written, missingOnly }), "utf8");
   }
-  return { written, skippedExisting };
+  return { written, skippedExisting, damaged };
 }
 
 export interface JournalRestoreResult {
   written: number;
   skippedExisting: number;
   target: string;
+  /** Entries that could not be read (a checksum mismatch): skipped and counted (review 2026-12-11 B3). */
+  damaged?: number;
 }
 
 /**
@@ -693,6 +743,7 @@ export async function restoreJournals(
   if (!opts.dryRun) await mkdir(target, { recursive: true });
   let written = 0;
   let skippedExisting = 0;
+  let damaged = 0;
   for (const [name, { zip, entry }] of newest) {
     const to = path.join(target, name);
     if (!insideFolder(target, to)) continue;
@@ -700,8 +751,30 @@ export async function restoreJournals(
       skippedExisting++;
       continue;
     }
-    if (!opts.dryRun) await writeFile(to, await readZipEntry(zip, entry), { flag: "wx" });
+    if (!opts.dryRun) {
+      let data: Buffer;
+      try {
+        data = await readZipEntry(zip, entry);
+      } catch {
+        damaged++;
+        continue;
+      }
+      /*
+        Written beside it, then moved in, with the backup's file date (review 2026-12-11: a restore cut short left a
+        short log under its final name, counted as there next time; and today's date put old journals in EDSM
+        catch-up's "day" scope). An existing file is never replaced: the move only goes where nothing is.
+      */
+      const part = `${to}.restoring`;
+      await writeFile(part, data);
+      if (Number.isFinite(entry.mtime.getTime())) await utimes(part, entry.mtime, entry.mtime).catch(() => {});
+      if (existsSync(to)) {
+        await rm(part, { force: true });
+        skippedExisting++;
+        continue;
+      }
+      await rename(part, to);
+    }
     written++;
   }
-  return { written, skippedExisting, target };
+  return { written, skippedExisting, target, ...(damaged ? { damaged } : {}) };
 }

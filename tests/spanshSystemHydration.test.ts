@@ -24,6 +24,13 @@ describe("Spansh as a galaxy source", () => {
     expect(parseSpanshNameHits(null)).toEqual([]);
   });
 
+  it("keeps a star's age: Spansh, EDSM and EDEXO-API send it as `age` (review 2026-12-11: never read before)", () => {
+    const star = mapEdsmBodyToExplorationRecord({ type: "Star", name: "S", bodyId: 0, subType: "Neutron Star", age: 262 }, 1, "S")!;
+    expect(star.ageMy).toBe(262);
+    const noAge = mapEdsmBodyToExplorationRecord({ type: "Star", name: "S", bodyId: 0, subType: "K (Yellow-Orange) Star" }, 1, "S")!;
+    expect(noAge.ageMy).toBeUndefined();
+  });
+
   it("maps a dump's bodies through the EDSM mapper and skips a barycentre with no orbit", () => {
     const dump = {
       system: {

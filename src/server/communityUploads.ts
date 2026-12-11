@@ -5,6 +5,7 @@
 */
 import { edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
 import { edexoApiSystemDump } from "./edexoApiRemoteSystem.js";
+import { remoteFromEdexoApiDump, writeRemoteSystemToCache } from "./remoteSystems.js";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import type { JournalLine } from "../shared/types.js";
@@ -45,12 +46,25 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
         EDEXO-API first while it is online (owner 2026-12-10: other services as its backup, if enabled; lookupPolicy):
         when it knows the system, the System card shows its bodies (remoteSystemView) and EDSM is not asked.
       */
-      if (edexoApiFirst()) {
+      if (edexoApiFirst("bodies")) {
         const own = await edexoApiSystemDump(systemAddress).catch(() => undefined);
-        if (own) return { ok: true };
+        if (own) {
+          /*
+            Kept as the system's looked-up record (review 2026-12-11 A8: the answer was dropped and the System card asked
+            the same again; a jump target, not arrived yet, kept nothing): remoteSystemView finds it and asks no more.
+          */
+          const r = remoteFromEdexoApiDump(own, systemAddress, systemName);
+          if (r.ok) {
+            store.remoteSystems.set(systemAddress, r.system);
+            store.remoteLookups.delete(systemAddress);
+            writeRemoteSystemToCache(r.system);
+            push();
+          }
+          return { ok: true };
+        }
         // Its "no record" is the answer (owner 2026-12-10): EDSM only when it could not be asked.
         if (own === null) return { ok: false, error: "EDEXO-API has no bodies of this system." };
-        if (!otherLookupsAllowed()) return { ok: false, error: "EDEXO-API could not be asked; EDSM is off as its backup (Options)." };
+        if (!otherLookupsAllowed("bodies")) return { ok: false, error: "EDEXO-API could not be asked; EDSM is off as its backup (Options)." };
       }
       const edsm = await fetchEdsmBodiesAsExplorationRecords(
         systemName,

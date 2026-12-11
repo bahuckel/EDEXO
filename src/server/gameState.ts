@@ -8,7 +8,7 @@ import type {
   SystemKind,
   PhotoStampPrefs,
 } from "../shared/types.js";
-import { setLookupBackupEnabled } from "./lookupPolicy.js";
+import { setLookupMode, type LookupMode } from "./lookupPolicy.js";
 import type { StarPredictionMode } from "../shared/starPredictions.js";
 import type { JournalHistoryPreset } from "../shared/journalHistoryPreset.js";
 import type { ObservationSource } from "../shared/observedFlag.js";
@@ -205,10 +205,16 @@ export class GameStateStore extends GameStateSessionFields {
     this.edexoApiUploadEnabled = value;
   }
 
-  /** The store keeps the switch; lookupPolicy.ts is what the look-ups read (they have no store). */
+  /** The store keeps the choice; lookupPolicy.ts is what the look-ups read (they have no store). */
+  setLookupMode(value: LookupMode): void {
+    this.lookupMode = value;
+    this.lookupBackupEnabled = value !== "api-only";
+    setLookupMode(value);
+  }
+
+  /** The old switch (settings files and the route from before the choice of three, review 2026-12-11 §1.5). */
   setLookupBackupEnabled(value: boolean): void {
-    this.lookupBackupEnabled = value;
-    setLookupBackupEnabled(value);
+    this.setLookupMode(value ? "api-then-others" : "api-only");
   }
 
   setContributePromptAnsweredIn(version: string | null): void {

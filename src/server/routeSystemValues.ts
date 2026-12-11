@@ -219,7 +219,7 @@ export function createRouteSystemValues(
   function lookUp(addr: number) {
     const hit = kept.get(addr) ?? cachedLookup(addr);
     // While EDEXO-API is online (lookupPolicy.ts) a cached copy Spansh gave is asked of it again; kept if it has nothing.
-    const older = hit && "records" in hit && edexoApiFirst() && hit.source !== "edexo-api" && !kept.has(addr) ? hit : null;
+    const older = hit && "records" in hit && edexoApiFirst("bodies") && hit.source !== "edexo-api" && !kept.has(addr) ? hit : null;
     return { hit, older, ready: !!hit && usable(hit) && !older };
   }
 
@@ -261,7 +261,7 @@ export function createRouteSystemValues(
   async function many(list: readonly { addr: number; name: string }[]): Promise<RouteSystemValuesDTO[]> {
     const s = store();
     if (!s) return [];
-    const ask = edexoApiFirst() ? list.filter((w) => !lookUp(w.addr).ready) : [];
+    const ask = edexoApiFirst("bodies") ? list.filter((w) => !lookUp(w.addr).ready) : [];
     if (ask.length) {
       const dumps = await fetchMany(ask.map((w) => w.addr)).catch(() => undefined);
       for (const w of dumps ? ask : []) {

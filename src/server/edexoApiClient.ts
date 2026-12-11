@@ -10,6 +10,7 @@
 import { gunzipSync } from "node:zlib";
 import { APP_USER_AGENT } from "./appVersion.js";
 import { edexoApiAvailable, edexoApiUrl } from "./edexoApiUploader.js";
+import { lookupMode } from "./lookupPolicy.js";
 
 export interface EdexoApiReply {
   status: number;
@@ -39,8 +40,18 @@ async function send(url: string, init: RequestInit, timeoutMs: number): Promise<
   }
 }
 
+/*
+  The breaker (review 2026-12-11 A7: one failed request of any kind shut every look-up out for 5 to 60 minutes): a
+  first failure to reach the service (network, timeout, 5xx, a broken answer) opens it for half a minute; a second in
+  a row for 5 minutes, doubling to an hour. A 4xx other than 404 and 429 is that one request's fault (the service is
+  fine): it falls back alone and opens nothing. A 429 pauses that kind of request only (its path), a minute.
+*/
+const BREAK_SHORT_MS = 30_000;
 const BREAK_FIRST_MS = 5 * 60_000;
 const BREAK_MAX_MS = 60 * 60_000;
+const RATE_PAUSE_MS = 60_000;
+/** The kind of a request, for a 429's pause: its first two path parts ("/v1/boxel"). */
+const kindOf = (path: string) => path.split("?")[0]!.split("/").slice(0, 3).join("/");
 
 export class EdexoApiClient {
   /** Fixed by the caller (tests), else where EDEXO-API is right now (edexoApiUrl: the owner's local service moves it). */
@@ -52,6 +63,10 @@ export class EdexoApiClient {
   private readonly timeoutMs: number;
   private openUntil = 0;
   private breakMs = BREAK_FIRST_MS;
+  /** Failures to reach the service in a row (the first opens it briefly). */
+  private failsInRow = 0;
+  /** A 429's pause per kind of request (kindOf). */
+  private readonly pausedUntil = new Map<string, number>();
 
   constructor(
     opts: { base?: string; get?: EdexoApiGet; post?: EdexoApiPost; now?: () => number; isEnabled?: () => boolean; timeoutMs?: number } = {},
@@ -72,6 +87,8 @@ export class EdexoApiClient {
   resetBreaker(): void {
     this.openUntil = 0;
     this.breakMs = BREAK_FIRST_MS;
+    this.failsInRow = 0;
+    this.pausedUntil.clear();
   }
 
   /** False while the breaker is open (the service failed lately) or reading is switched off. */
@@ -84,21 +101,26 @@ export class EdexoApiClient {
    * could not be asked or answered badly (the caller falls back; the breaker opens).
    */
   async getJson<T>(path: string): Promise<T | null | undefined> {
-    if (!this.usable) return undefined;
-    return this.answer<T>(await this.get(`${this.base()}${path}`, this.headers(), this.timeoutMs));
+    if (!this.usable || this.paused(path)) return undefined;
+    return this.answer<T>(await this.get(`${this.base()}${path}`, this.headers(), this.timeoutMs), path);
   }
 
   /** POST JSON; the same answers as getJson. */
   async postJson<T>(path: string, body: unknown): Promise<T | null | undefined> {
-    if (!this.usable) return undefined;
-    return this.answer<T>(await this.post(`${this.base()}${path}`, JSON.stringify(body), this.headers(), this.timeoutMs));
+    if (!this.usable || this.paused(path)) return undefined;
+    return this.answer<T>(await this.post(`${this.base()}${path}`, JSON.stringify(body), this.headers(), this.timeoutMs), path);
+  }
+
+  private paused(path: string): boolean {
+    const until = this.pausedUntil.get(kindOf(path));
+    return until != null && this.now() < until;
   }
 
   private headers(): Record<string, string> {
     return { "User-Agent": APP_USER_AGENT, "Accept-Encoding": "gzip" };
   }
 
-  private answer<T>(r: EdexoApiReply): T | null | undefined {
+  private answer<T>(r: EdexoApiReply, path: string): T | null | undefined {
     if (r.status === 404) return this.ok(null);
     if (r.status >= 200 && r.status < 300) {
       try {
@@ -107,14 +129,25 @@ export class EdexoApiClient {
         /* a broken answer counts as a failure */
       }
     }
-    // 429 (rate limit) and 4xx other than 404 back off too: asking again at once would not help.
-    this.openUntil = this.now() + this.breakMs;
-    this.breakMs = Math.min(BREAK_MAX_MS, this.breakMs * 2);
+    if (r.status === 429) {
+      this.pausedUntil.set(kindOf(path), this.now() + RATE_PAUSE_MS);
+      return undefined;
+    }
+    // This one request's fault (400, 413, …): it falls back, the service stays in use.
+    if (r.status >= 400 && r.status < 500) return undefined;
+    this.failsInRow++;
+    if (this.failsInRow === 1) {
+      this.openUntil = this.now() + BREAK_SHORT_MS;
+    } else {
+      this.openUntil = this.now() + this.breakMs;
+      this.breakMs = Math.min(BREAK_MAX_MS, this.breakMs * 2);
+    }
     return undefined;
   }
 
   private ok<T>(v: T): T {
     this.breakMs = BREAK_FIRST_MS;
+    this.failsInRow = 0;
     return v;
   }
 }
@@ -150,6 +183,8 @@ export interface EdexoApiBoxelPage {
   top: number | null;
   systems: EdexoApiBoxelSystem[];
   next: number | null;
+  /** Species seen per body, id64 → body id → species (review 2026-12-11 A5); absent from an older service. */
+  bio?: Record<string, Record<string, { species: string; variant: string | null }[]>>;
 }
 
 const TERRAFORM = ["Not terraformable", "Candidate for terraforming", "Terraformed"];
@@ -188,7 +223,11 @@ let shared: EdexoApiClient | null = null;
 export function sharedEdexoApi(): EdexoApiClient {
   shared ??= new EdexoApiClient({
     isEnabled: () =>
-      process.env.EDEXO_API_READ !== "0" && (!process.env.VITEST || !!process.env.EDEXO_API_URL) && edexoApiAvailable(),
+      process.env.EDEXO_API_READ !== "0" &&
+      (!process.env.VITEST || !!process.env.EDEXO_API_URL) &&
+      edexoApiAvailable() &&
+      // Options' "Spansh and EDSM only" (review 2026-12-11 §1.5): nothing is asked of EDEXO-API.
+      lookupMode() !== "others-only",
   });
   return shared;
 }

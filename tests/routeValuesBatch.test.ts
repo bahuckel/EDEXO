@@ -22,8 +22,22 @@ const BODIES = [
 ];
 
 describe("EDEXO-API's batch reads", () => {
-  it("asks which it knows, then their bodies: a dump for each known system, null for the rest", async () => {
+  it("one request on a service with /v1/route (review 2026-12-11 2b.2)", async () => {
+    const postJson = vi.fn(async (path: string, body: { ids: string[]; bodies?: boolean }) => {
+      expect(path).toBe("/v1/route");
+      expect(body.bodies).toBe(true);
+      return { ids: {}, systems: { "900000001": SYSTEM, "900000002": null }, bodies: { "900000001": BODIES }, bio: {} };
+    });
+    const api = { usable: true, postJson } as unknown as EdexoApiClient;
+    const out = await edexoApiSystemDumps([900000001, 900000002], api);
+    expect(postJson).toHaveBeenCalledTimes(1);
+    expect(out!.get(900000001)).toEqual(edexoApiSystemAsSpanshDump({ system: SYSTEM, bodies: BODIES }));
+    expect(out!.get(900000002)).toBeNull();
+  });
+
+  it("an older service (no /v1/route): asks which it knows, then their bodies", async () => {
     const postJson = vi.fn(async (path: string, body: { ids: string[] }) => {
+      if (path === "/v1/route") return null;
       if (path === "/v1/systems") return { systems: { "900000001": SYSTEM, "900000002": null } };
       if (path === "/v1/bodies") {
         expect(body.ids).toEqual(["900000001"]);
@@ -33,8 +47,8 @@ describe("EDEXO-API's batch reads", () => {
     });
     const api = { usable: true, postJson } as unknown as EdexoApiClient;
     const out = await edexoApiSystemDumps([900000001, 900000002, 900000003, 900000001], api);
-    expect(postJson).toHaveBeenCalledTimes(2);
-    expect(postJson.mock.calls[0]![1]).toEqual({ ids: ["900000001", "900000002", "900000003"] });
+    expect(postJson).toHaveBeenCalledTimes(3);
+    expect(postJson.mock.calls[1]![1]).toEqual({ ids: ["900000001", "900000002", "900000003"] });
     expect(out!.get(900000001)).toEqual(edexoApiSystemAsSpanshDump({ system: SYSTEM, bodies: BODIES }));
     expect(out!.get(900000002)).toBeNull();
     expect(out!.get(900000003)).toBeNull();

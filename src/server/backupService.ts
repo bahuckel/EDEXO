@@ -343,6 +343,7 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
       return {
         written: logs.written + appData.written,
         skippedExisting: logs.skippedExisting + appData.skippedExisting,
+        damaged: (logs.damaged ?? 0) + appData.damaged,
         target,
         logs: { written: logs.written, skippedExisting: logs.skippedExisting },
         appData,

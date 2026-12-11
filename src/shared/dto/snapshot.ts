@@ -171,7 +171,15 @@ export interface AppSnapshot {
    * `backup` the Options switch (Spansh and EDSM behind EDEXO-API); `local` the owner's own service on this PC answers.
    * Optional: older test snapshots leave it out (read as Spansh).
    */
-  lookups?: { primary: "edexo-api" | "spansh"; backup: boolean; local: boolean };
+  lookups?: {
+    primary: "edexo-api" | "spansh";
+    backup: boolean;
+    local: boolean;
+    /** Options' choice of three (review 2026-12-11 §1.5). */
+    mode?: "api-then-others" | "api-only" | "others-only";
+    /** How whole the service says each front is (whole, basic, thin, off), while it is online. */
+    fronts?: Record<string, "whole" | "basic" | "thin" | "off">;
+  };
   /** Ask once whether to share discoveries (neither EDDN nor EDEXO-API on, never answered). */
   contributePromptDue: boolean;
   edsmAutoFetch: {

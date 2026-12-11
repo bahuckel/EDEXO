@@ -79,7 +79,7 @@ export async function remoteStopLookup(name: string): Promise<NamedSystem[]> {
   // EDSM is EDEXO-API's backup too while it is online (lookupPolicy.ts, owner 2026-12-10): only when it could not be
   // asked (its "no record" is the answer) and Options allows.
   const apiAnswered = sp.ok && sp.source === "edexo-api";
-  if (!out.length && !apiAnswered && otherLookupsAllowed()) {
+  if (!out.length && !apiAnswered && otherLookupsAllowed("names")) {
     const ed = await searchEdsmSystemsByName(name, 30);
     answered &&= ed.ok;
     out = ed.ok

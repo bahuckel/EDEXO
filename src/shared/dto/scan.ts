@@ -144,6 +144,11 @@ export interface ExplorationScanRecord {
   isSynthetic?: boolean;
   /** When true, row was loaded from EDSM because the journal had no `Scan` for this system yet. */
   edsmHydrated?: boolean;
+  /**
+   * A loaded row whose temperature is the full value (Spansh's dump, EDEXO-API), not EDSM's whole kelvin: the gas
+   * giant look may run its green check on it (review 2026-12-11 C2). Absent on EDSM's rows and older saved ones.
+   */
+  tempPrecise?: boolean;
   scanType?: string;
   /**
    * False when every scan of this body so far was a `NavBeaconDetail`: data a nav beacon hands over
@@ -199,6 +204,11 @@ export interface ExplorationScanRecord {
    * was already mapped before that scan; later scans after your DSS often flip to `true`, so payouts freeze at `SAAScanComplete`.
    */
   wasMapped?: boolean;
+  /**
+   * Other commanders' scans as EDEXO-API kept them (review 2026-12-11 2b.1): whether the body was discovered, mapped
+   * and walked on before the newest scan it holds, as of `at`. Looked-up records only; never his own scan's flags.
+   */
+  othersFlags?: { discovered?: boolean; mapped?: boolean; footfalled?: boolean; at?: string };
   /** Journal `Scan.DistanceFromArrivalLS`. `0` marks the arrival / primary entry body in the system map. */
   distanceFromArrivalLs?: number;
   /** Planetary rings from `Scan.Rings` (belts excluded); undefined when the scan listed none at all. */

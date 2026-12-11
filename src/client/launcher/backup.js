@@ -353,6 +353,8 @@ function backupRestoreMissing() {
       var parts = [];
       if (logs || !app) parts.push(count(logs, "file", "files") + " copied back to " + r.target);
       if (app) parts.push(count(app, "EDEXO file", "EDEXO files") + " ready: restart the app to finish");
+      // An entry the backup could not give back (damaged in the zip) is skipped, not the end of the restore.
+      if (r.damaged) parts.push(count(r.damaged, "file", "files") + " in the backup could not be read (damaged) and " + (r.damaged === 1 ? "was" : "were") + " skipped");
       backupNote(parts.join("; ") + ".");
       backupRefresh(false);
     })

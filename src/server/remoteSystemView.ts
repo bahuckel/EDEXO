@@ -3,9 +3,10 @@
  * pass before they fill a system's map. Moved out of edexoBootstrap.ts (2026-10-27, size cap); unchanged.
  */
 import type { GameStateStore } from "./gameState.js";
-import { fetchRemoteSystem, readRemoteSystemsCache, writeRemoteSystemToCache } from "./remoteSystems.js";
+import { fetchRemoteSystem, fetchSpanshRemoteSystem, readRemoteSystemsCache, withDeepFields, writeRemoteSystemToCache } from "./remoteSystems.js";
+import type { RemoteSystemRecord } from "../shared/dto/remote.js";
 import { explorationRecordCountsTowardDScanFound } from "./snapshotSystemInfo.js";
-import { edexoApiFirst } from "./lookupPolicy.js";
+import { deepFieldsFromSpansh, edexoApiFirst } from "./lookupPolicy.js";
 
 /** A failed Spansh fetch is not tried again for this long (the snapshot asks on every push). */
 const RETRY_MS = 10 * 60_000;
@@ -24,7 +25,41 @@ export function ownScansCoverSystem(store: GameStateStore, systemAddress: number
   return total > 0 && ids.size >= total;
 }
 
-export function createRemoteSystemView({ store, push }: { store: GameStateStore; push: () => void }) {
+export function createRemoteSystemView({
+  store,
+  push,
+  spansh = fetchSpanshRemoteSystem,
+}: {
+  store: GameStateStore;
+  push: () => void;
+  /** Tests: stands in for Spansh's record. */
+  spansh?: (id: number, name: string) => Promise<{ ok: true; system: RemoteSystemRecord } | { ok: false; error: string }>;
+}) {
+  const deepAsked = new Set<number>();
+  /**
+   * The "basic" bodies front (review 2026-12-11 §1.5): an EDEXO-API record the user opens gets the fields EDEXO-API
+   * does not keep from Spansh, in the background, once per system and run: from a copy Spansh gave earlier when there
+   * is one (A3: it was replaced on disk by the thinner copy), else asked. Its own values win (withDeepFields).
+   */
+  function fillDeepFields(rec: RemoteSystemRecord, older: RemoteSystemRecord | undefined): RemoteSystemRecord {
+    if (rec.source !== "edexo-api" || rec.deepFromSpansh || !deepFieldsFromSpansh()) return rec;
+    if (older && older.source !== "edexo-api") return withDeepFields(rec, older);
+    if (deepAsked.has(rec.systemAddress)) return rec;
+    deepAsked.add(rec.systemAddress);
+    void spansh(rec.systemAddress, rec.starSystem)
+      .then((r) => {
+        if (!r.ok) return;
+        const now = store.remoteSystems.get(rec.systemAddress);
+        if (!now || now.source !== "edexo-api" || now.deepFromSpansh) return;
+        const merged = withDeepFields(now, r.system);
+        store.remoteSystems.set(rec.systemAddress, merged);
+        writeRemoteSystemToCache(merged);
+        push();
+      })
+      .catch(() => {});
+    return rec;
+  }
+
   /**
    * Show a system the journals know nothing about, from Spansh (owner, 2026-09-25), and fill in the bodies his own
    * scans lack (owner 2026-12-05: "systems from Spansh to get filled in with bodies"; his own records always come
@@ -34,14 +69,19 @@ export function createRemoteSystemView({ store, push }: { store: GameStateStore;
    */
   async function ensureRemoteSystem(systemAddress: number, starSystem: string, nowMs = Date.now()): Promise<void> {
     if (ownScansCoverSystem(store, systemAddress)) return;
-    if (store.remoteSystems.has(systemAddress)) return;
+    const have = store.remoteSystems.get(systemAddress);
+    if (have) {
+      // Kept from the jump's look-up (communityUploads.ts): its deep fields are still filled once (§1.5 "basic").
+      fillDeepFields(have, undefined);
+      return;
+    }
     const lookup = store.remoteLookups.get(systemAddress);
     if (lookup?.state === "loading") return;
     if (lookup?.state === "error" && lookup.at != null && nowMs - lookup.at < RETRY_MS) return;
     const cached = readRemoteSystemsCache().find((r) => r.systemAddress === systemAddress);
     // While EDEXO-API is online (lookupPolicy.ts) a copy Spansh gave is asked of it again, and kept if it has nothing.
-    if (cached && (!edexoApiFirst() || cached.source === "edexo-api")) {
-      store.remoteSystems.set(systemAddress, cached);
+    if (cached && (!edexoApiFirst("bodies") || cached.source === "edexo-api")) {
+      store.remoteSystems.set(systemAddress, fillDeepFields(cached, undefined));
       push();
       return;
     }
@@ -55,9 +95,10 @@ export function createRemoteSystemView({ store, push }: { store: GameStateStore;
       return;
     }
     if (r.ok) {
-      store.remoteSystems.set(systemAddress, r.system);
+      const rec = fillDeepFields(r.system, cached);
+      store.remoteSystems.set(systemAddress, rec);
       store.remoteLookups.delete(systemAddress);
-      writeRemoteSystemToCache(r.system);
+      writeRemoteSystemToCache(rec);
     } else {
       store.remoteLookups.set(systemAddress, { starSystem, state: "error", error: r.error, at: Date.now() });
     }

@@ -14,7 +14,8 @@ describe("the open windows", () => {
   it("open only where ringless shots are still few (re-done 2026-12-08 from 929 shots)", () => {
     expect(photoWindowOf("Helium gas giant", null)).toBeNull();
     expect(photoWindowOf("Water giant", 300)?.priority).toBe(1);
-    expect(photoWindowOf("Helium rich gas giant", 500)?.priority).toBe(1);
+    // Closed 2026-12-11: helium-rich giants draw at their own temperature (Fable review §15, 15 of 15).
+    expect(photoWindowOf("Helium rich gas giant", 500)).toBeNull();
     expect(photoWindowOf("Sudarsky class V gas giant", 1420)?.why).toMatch(/olive/);
     expect(photoWindowOf("Sudarsky class V gas giant", 1600)).toBeNull();
     expect(photoWindowOf("Sudarsky class IV gas giant", 1415)?.priority).toBe(1);
