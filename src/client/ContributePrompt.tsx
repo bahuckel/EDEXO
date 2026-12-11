@@ -105,11 +105,8 @@ export function ContributeDialog({ onDone, edexoApiSoon = false }: { onDone: () 
             disabled={busy}
             onClick={notNow}
             data-testid="contribute-not-now"
-            // The focus on "Not now" (review 2026-12-11 B5): the dialog comes up by itself after start-up, so a key press
-            // meant for something else must not switch EDDN sending on (it sends the commander's name, scrambled by EDDN).
-            autoFocus
           >
-            Not now
+            Skip for now
           </button>
           <button
             type="button"
@@ -117,8 +114,14 @@ export function ContributeDialog({ onDone, edexoApiSoon = false }: { onDone: () 
             disabled={busy || (!eddn && !edexoApi)}
             onClick={() => answer(true)}
             data-testid="contribute-share"
+            /*
+              Owner 2026-12-11 (review B5, his call): both boxes ticked, "Next" highlighted and focused, "Skip for now" the
+              darker one: "I know its the oldest trick in the book but this is important for the community of Elite Tool
+              makers and the people who use them".
+            */
+            autoFocus
           >
-            Share
+            Next
           </button>
         </div>
       </div>

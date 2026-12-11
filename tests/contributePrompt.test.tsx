@@ -58,6 +58,19 @@ describe("the one-time share question", () => {
     expect(document.body.textContent).toContain("EDEXO-API never gets your CMDR name");
   });
 
+  it("both boxes ticked, Next highlighted and focused, Skip for now the darker one (owner 2026-12-11)", () => {
+    win.edexoElectron = {};
+    show(true);
+    expect((q("contribute-eddn") as HTMLInputElement).checked).toBe(true);
+    expect((q("contribute-edexo-api") as HTMLInputElement).checked).toBe(true);
+    const next = q("contribute-share") as HTMLButtonElement;
+    const skip = q("contribute-not-now") as HTMLButtonElement;
+    expect([next.textContent, skip.textContent]).toEqual(["Next", "Skip for now"]);
+    expect(next.className).toContain("ui-btn--primary");
+    expect(skip.className).toContain("ui-btn--secondary");
+    expect(document.activeElement).toBe(next);
+  });
+
   it("Share sends the ticks, Not now sends none, either closes it", async () => {
     win.edexoElectron = {};
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true })));
