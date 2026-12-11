@@ -14,7 +14,8 @@
  *  - a field over the planet (belts, eddies, storms) reads the stops: it sits mostly on stops 4-5. Two sources agree:
  *    the colour fit on his photos (centre 4.5) and how much of a GGG's disc is green against which rung is on the
  *    crack (rung 4 ≈ 93 % of the disc, rung 5 ≈ 71 %, rung 3 ≈ 35 %: centre ≈ 4.5);
- *  - band strength follows class and density (BAND_SHAPE), texture (eddies, streaks, storms) the class (TEXTURE);
+ *  - band strength follows class, the layers under the field and density (TEXTURE shade × GAS_GIANT_LAYER_TEXTURE shade ×
+ *    bandShade from BAND_SHAPE), texture (eddies, streaks, storms) the class (TEXTURE);
  *  - the System map draws every giant with its bands at the same slant (≈ 11.5°, rising to the right; measured on
  *    430 discs, independent of the axial tilt) and tints it by the system's main star (STAR_TINT_GAIN);
  *  - the tint keeps the star's brightness, so a star-light offset per class and main-star group lifts or darkens the
@@ -94,8 +95,12 @@ export interface GasGiantLook {
   disc: Rgb;
   light: Rgb;
   dark: Rgb;
-  /** Band strength, 0 (plain) … 1 (strong). */
-  contrast: number;
+  /**
+   * How much stronger or weaker this body's bands are than its class's middle (BAND_SHAPE: band contrast against
+   * density, fitted on his photos), as a factor on the cloud layers' lightness swing (0.5 … 2; 1 = the class's middle).
+   * Review 2026-12-11 C4: the old 0-1 `contrast` was worked out and never drawn.
+   */
+  bandShade: number;
   /** About how many bands across the disc. */
   bandCount: number;
   /** The main star's tint step used ("K1-4", "B", …), null: none. */
@@ -183,16 +188,34 @@ export function setGreenKernel(k: number): void {
  * medians of his photos (giant_texture.json: spots, fine, coherence), as statistics only.
  */
 const TEXTURE: Record<string, { eddy: number; streak: number; storms: number; stormSize: number; stormLight: boolean; shade: number }> = {
-  I: { eddy: 0.075, streak: 0.88, storms: 20, stormSize: 0.077, stormLight: true, shade: 0.69 },
-  ammonia: { eddy: 0.0525, streak: 0.6, storms: 10, stormSize: 0.077, stormLight: true, shade: 1.33 },
-  II: { eddy: 0.09, streak: 0.72, storms: 4, stormSize: 0.064, stormLight: true, shade: 0.69 },
-  III: { eddy: 0.0975, streak: 0.8, storms: 14, stormSize: 0.064, stormLight: true, shade: 2.5 },
-  IV: { eddy: 0.045, streak: 1.5, storms: 30, stormSize: 0.058, stormLight: false, shade: 1.28 },
-  V: { eddy: 0.045, streak: 1.0, storms: 6, stormSize: 0.064, stormLight: false, shade: 1.33 },
-  water: { eddy: 0.06, streak: 0.9, storms: 10, stormSize: 0.077, stormLight: true, shade: 1.6 },
+  I: { eddy: 0.075, streak: 0.88, storms: 20, stormSize: 0.077, stormLight: true, shade: 1 },
+  ammonia: { eddy: 0.0525, streak: 0.6, storms: 10, stormSize: 0.077, stormLight: true, shade: 1 },
+  II: { eddy: 0.09, streak: 0.72, storms: 4, stormSize: 0.064, stormLight: true, shade: 1 },
+  III: { eddy: 0.0975, streak: 0.8, storms: 14, stormSize: 0.064, stormLight: true, shade: 1 },
+  IV: { eddy: 0.045, streak: 1.5, storms: 30, stormSize: 0.058, stormLight: false, shade: 1 },
+  V: { eddy: 0.045, streak: 1.0, storms: 6, stormSize: 0.064, stormLight: false, shade: 1 },
+  water: { eddy: 0.06, streak: 0.9, storms: 10, stormSize: 0.077, stormLight: true, shade: 1 },
   waterGiant: { eddy: 0.075, streak: 1.2, storms: 8, stormSize: 0.064, stormLight: true, shade: 1 },
   heliumRich: { eddy: 0.075, streak: 1.2, storms: 8, stormSize: 0.064, stormLight: true, shade: 1 },
   helium: { eddy: 0.075, streak: 1.2, storms: 8, stormSize: 0.064, stormLight: true, shade: 1 },
+};
+
+/**
+ * The middle density (kg/m³) of each class's photographed ringless giants (look_gallery_input.json, 2026-12-07: 440
+ * bodies): BAND_SHAPE's density effect is read against it, so bandShade is 1 for a typical giant of its class. No
+ * class IV: drawn with it, its band strength followed his photos worse (Spearman 0.75 -> 0.66 over 36 bodies; class V
+ * 0.37 the wrong way -> 0.24 the right way with it), c4_final*.out.
+ */
+const BAND_REF_DENSITY: Record<string, number> = {
+  I: 1098,
+  II: 2086,
+  III: 2778,
+  V: 3061,
+  ammonia: 1037,
+  water: 2193,
+  waterGiant: 8204,
+  heliumRich: 1220,
+  helium: 1220,
 };
 
 /** Band pattern tuning: bands = scale on the class band count, decay = how fast finer band waves weaken. */
@@ -206,32 +229,32 @@ const LOOK_TUNE = { bands: 3.0, decay: 0.5 } as const;
  * multiply the class's values, mottle (blotches that mix the stops round the field's middle) is added. Calibrated on his photos' texture measures per key (plan-1.4.6 §54).
  */
 export const GAS_GIANT_LAYER_TEXTURE: Record<string, { shade?: number; storms?: number; bands?: number; eddy?: number; mottle?: number }> = {
-  "I:000": { shade: 0.5, storms: 2.21, bands: 1.03, mottle: 0.74 },
-  "I:011": { shade: 8.18, storms: 1.52, bands: 0.6, mottle: 0.3 },
-  "I:0:111": { shade: 0.92, storms: 1.45, bands: 0.93, mottle: 0.24 },
-  "I:111": { shade: 0.56, storms: 2.07, bands: 0.94, mottle: 0.17 },
-  "I:112": { shade: 1.67, storms: 4.0, bands: 0.86, mottle: 0.0 },
-  "I:1:111": { shade: 0.57, storms: 2.83, bands: 0.96, mottle: 0.13 },
-  "II:333": { shade: 2.79, storms: 0.07, bands: 1.02, mottle: 0.97 },
-  "III:444": { shade: 0.85, storms: 1.72, bands: 1.12, mottle: 0.64 },
-  "III:455": { shade: 1.79, storms: 0.73, bands: 0.95, mottle: 0.55 },
-  "III:4:444": { shade: 1.12, storms: 1.48, bands: 1.05, mottle: 0.68 },
-  "III:4:566": { shade: 2.0, storms: 4.0, bands: 1.1, mottle: 1.75 },
-  "III:555": { shade: 0.19, storms: 4.0, bands: 0.79, mottle: 1.72 },
-  "III:566": { shade: 1.27, storms: 4.0, bands: 1.1, mottle: 1.72 },
-  "III:5:566": { shade: 0.62, storms: 4.0, bands: 1.34, mottle: 1.8 },
-  "IV:5:666": { shade: 1.08, storms: 2.15, bands: 0.63, mottle: 1.14 },
-  "IV:666": { shade: 1.32, storms: 1.79, bands: 0.78, mottle: 0.96 },
-  "IV:667": { shade: 6.91, storms: 0.03, bands: 0.79, mottle: 0.01 },
-  "IV:6:666": { shade: 2.34, storms: 0.91, bands: 1.36, mottle: 0.77 },
-  "IV:777": { shade: 1.92, storms: 2.02, bands: 0.99, mottle: 0.42 },
-  "V:777": { shade: 1.18, storms: 2.36, bands: 0.99, mottle: 0.2 },
-  "ammonia:111": { shade: 0.7, storms: 4.0, bands: 1.11, mottle: 0.29 },
-  "ammonia:112": { shade: 1.33, storms: 4.0, bands: 0.87, mottle: 0.63 },
-  "ammonia:1:111": { shade: 0.78, storms: 4.0, bands: 1.12, mottle: 0.32 },
-  "water:223": { shade: 3.52, storms: 1.8, bands: 0.81, mottle: 0.0 },
-  "water:233": { shade: 2.2, storms: 3.17, bands: 1.22, mottle: 0.46 },
-  "water:333": { shade: 1.09, storms: 1.55, bands: 0.96, mottle: 0.82 },
+  "I:000": { shade: 0.933, storms: 2.21, bands: 1.03, mottle: 0.74 },
+  "I:011": { shade: 1, storms: 1.52, bands: 0.6, mottle: 0.3 },
+  "I:0:111": { shade: 1.306, storms: 1.45, bands: 0.93, mottle: 0.24 },
+  "I:111": { shade: 1, storms: 2.07, bands: 0.94, mottle: 0.17 },
+  "I:112": { shade: 0.764, storms: 4.0, bands: 0.86, mottle: 0.0 },
+  "I:1:111": { shade: 0.667, storms: 2.83, bands: 0.96, mottle: 0.13 },
+  "II:333": { shade: 1.188, storms: 0.07, bands: 1.02, mottle: 0.97 },
+  "III:444": { shade: 1, storms: 1.72, bands: 1.12, mottle: 0.64 },
+  "III:455": { shade: 1.103, storms: 0.73, bands: 0.95, mottle: 0.55 },
+  "III:4:444": { shade: 1.035, storms: 1.48, bands: 1.05, mottle: 0.68 },
+  "III:4:566": { shade: 3.356, storms: 4.0, bands: 1.1, mottle: 1.75 },
+  "III:555": { shade: 0.618, storms: 4.0, bands: 0.79, mottle: 1.72 },
+  "III:566": { shade: 1, storms: 4.0, bands: 1.1, mottle: 1.72 },
+  "III:5:566": { shade: 0.856, storms: 4.0, bands: 1.34, mottle: 1.8 },
+  "IV:5:666": { shade: 0.789, storms: 2.15, bands: 0.63, mottle: 1.14 },
+  "IV:666": { shade: 1, storms: 1.79, bands: 0.78, mottle: 0.96 },
+  "IV:667": { shade: 1.025, storms: 0.03, bands: 0.79, mottle: 0.01 },
+  "IV:6:666": { shade: 1.358, storms: 0.91, bands: 1.36, mottle: 0.77 },
+  "IV:777": { shade: 1.537, storms: 2.02, bands: 0.99, mottle: 0.42 },
+  "V:777": { shade: 1.039, storms: 2.36, bands: 0.99, mottle: 0.2 },
+  "ammonia:111": { shade: 1, storms: 4.0, bands: 1.11, mottle: 0.29 },
+  "ammonia:112": { shade: 1.106, storms: 4.0, bands: 0.87, mottle: 0.63 },
+  "ammonia:1:111": { shade: 1.241, storms: 4.0, bands: 1.12, mottle: 0.32 },
+  "water:223": { shade: 0.987, storms: 1.8, bands: 0.81, mottle: 0.0 },
+  "water:233": { shade: 1.122, storms: 3.17, bands: 1.22, mottle: 0.46 },
+  "water:333": { shade: 0.799, storms: 1.55, bands: 0.96, mottle: 0.82 },
 };
 
 /** The System map's band slant: bands rise to the right by this angle (radians), whatever the axial tilt. */
@@ -472,7 +495,11 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
   const light = labToRgb(fieldLab(stopsLab, shadeLab, 1.04, 1, null, tailLab), gain);
   const dark = labToRgb(fieldLab(stopsLab, shadeLab, -1.04, 1, null, tailLab), gain);
   const shape = BAND_SHAPE[cls] ?? { at: 2, slope: 0, bands: 6 };
-  const contrastL = shape.at + shape.slope * Math.log(density ?? 1300);
+  // Band strength against the class's middle density (BAND_REF_DENSITY): only the density's own effect, the class's
+  // level is the layers' shade (review 2026-12-11 C4).
+  const ref = BAND_REF_DENSITY[cls];
+  const cAt = (rho: number) => shape.at + shape.slope * Math.log(rho);
+  const bandShade = density != null && ref != null && cAt(ref) > 0.3 ? Math.min(2, Math.max(0.5, cAt(density) / cAt(ref))) : 1;
   return {
     cls,
     ladderTempK,
@@ -489,7 +516,7 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
     disc,
     light,
     dark,
-    contrast: Math.min(1, Math.max(0, contrastL / 5)),
+    bandShade,
     bandCount: Math.max(3, Math.round(shape.bands)),
     tintStep,
     seed: hashSeed(input.seed),
@@ -637,8 +664,14 @@ export function gasGiantField(look: GasGiantLook): GasGiantField {
   const mean = s1 / 256;
   const sd = Math.sqrt(Math.max(1e-6, s2 / 256 - mean * mean));
   const at = (x: number, y: number, z: number): number => (raw(x, y, z) - mean) / sd;
-  // positive field = lighter (the light bands read the lower stops)
-  const colour = (v: number): Rgb => labToRgb(fieldLab(look.stopsLab, look.shadeLab, v, 1, look.greenStop, look.tailLab), look.tintGain);
+  /*
+    positive field = lighter (the light bands read the lower stops). The lightness swing scaled by the class's and the
+    layers' shade and the body's density factor (review 2026-12-11 C4: worked out since bb8ff109, never drawn until now;
+    the factors re-fitted against his photos with it drawn, docs/perf/1.4.6/c4_calibrate.py).
+  */
+  const shadeScale = tex.shade * look.bandShade;
+  const colour = (v: number): Rgb =>
+    labToRgb(fieldLab(look.stopsLab, look.shadeLab, v, shadeScale, look.greenStop, look.tailLab), look.tintGain);
   return { at, colour };
 }
 
