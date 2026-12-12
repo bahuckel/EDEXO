@@ -9,30 +9,105 @@
  * in the owner's journals (461,413 lines, 2023-10 .. 2026-12) each get a row; the common ones have their own wording
  * (DESCRIBE), the rest the line's first few plain fields.
  *
- * Read straight from the journal files on each ask, nothing kept: files whose span misses the range are skipped by
- * their first and last timestamp (cached per file), lines are read newest first, and a page stops at `limit` rows with
- * a cursor to go on from. A search matches the event's name, the row's text and the raw line (so a system, body or
- * station name always matches).
+ * Read straight from the journal files on each ask: files whose span misses the range are skipped by their first and
+ * last timestamp (cached per file), lines are read newest first, and a page stops at `limit` rows with a cursor to go
+ * on from. A search matches the event's name, the row's text and the raw line (so a system, body or station name
+ * always matches). Each row carries an id (its file and line) and a category for its icon.
+ *
+ * Live (owner 2026-12-12: "session log does not get live events"): the window asks every 2 s for the rows after its
+ * newest id (`readJournalLogNewer`), which reads only the newest file or two, and those only when they changed.
+ * Every event shows but Music (owner: "Should include all types of alerts aside from music").
  */
 import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { JournalLogPageDTO, JournalLogRowDTO } from "../shared/journalLog.js";
+import type { JournalLogCategory, JournalLogLineDTO, JournalLogNewerDTO, JournalLogPageDTO, JournalLogRowDTO } from "../shared/journalLog.js";
 import { playerBuyPriceOf, stationBuyPriceOf } from "../shared/colonize/marketPrice.js";
 
 export type { JournalLogPageDTO, JournalLogRowDTO };
 
-/** Lines that only say "the game refreshed a side file" or tick on their own: left out unless asked for. */
-export const BACKGROUND_EVENTS = new Set([
-  "Music",
-  "ReservoirReplenished",
-  "ShipLocker",
-  "Backpack",
-  "Cargo",
-  "ModuleInfo",
-  "NavRoute",
-  "NavRouteClear",
-]);
+/** The only lines left out (owner 2026-12-12: "all types of alerts aside from music"). */
+export const HIDDEN_EVENTS = new Set(["Music"]);
+
+/* ------------------------------------------------------------------------------------------------ icons */
+
+const CATEGORY_EVENTS: Record<JournalLogCategory, string[]> = {
+  travel: [
+    "FSDJump", "StartJump", "FSDTarget", "Location", "SupercruiseEntry", "SupercruiseExit", "SupercruiseDestinationDrop",
+    "NavRoute", "NavRouteClear", "JetConeBoost", "JetConeDamage", "USSDrop", "BookTaxi", "BookDropship",
+  ],
+  scan: [
+    "Scan", "FSSDiscoveryScan", "FSSAllBodiesFound", "FSSSignalDiscovered", "FSSBodySignals", "SAAScanComplete",
+    "SAASignalsFound", "DiscoveryScan", "NavBeaconScan", "ScanBaryCentre", "CodexEntry", "DataScanned", "DatalinkScan",
+    "MaterialDiscovered",
+  ],
+  bio: ["ScanOrganic", "SellOrganicData"],
+  dock: [
+    "DockingRequested", "DockingGranted", "DockingDenied", "DockingCancelled", "DockingTimeout", "Docked", "Undocked",
+    "ApproachBody", "LeaveBody", "ApproachSettlement", "Touchdown", "Liftoff",
+  ],
+  combat: [
+    "ShipTargeted", "UnderAttack", "ShieldState", "HullDamage", "Died", "Resurrect", "Bounty", "FactionKillBond",
+    "Interdicted", "Interdiction", "EscapeInterdiction", "CommitCrime", "CrimeVictim", "PayFines", "PayBounties",
+    "HeatWarning", "HeatDamage", "SystemsShutdown", "SRVDestroyed", "FighterDestroyed", "CapShipBond", "DatalinkVoucher",
+  ],
+  comms: [
+    "ReceiveText", "SendText", "Friends", "WingAdd", "WingInvite", "WingJoin", "WingLeave", "CrewMemberJoins",
+    "CrewMemberQuits", "CrewMemberRoleChange", "KickCrewMember", "EndCrewSession", "CrewLaunchFighter",
+    "SharedBookmarkToSquadron", "SquadronStartup",
+  ],
+  mission: [
+    "MissionAccepted", "MissionCompleted", "MissionFailed", "MissionAbandoned", "MissionRedirected", "Missions",
+    "CargoDepot", "CommunityGoal", "CommunityGoalJoin", "CommunityGoalReward", "CommunityGoalDiscard",
+  ],
+  trade: [
+    "Market", "MarketBuy", "MarketSell", "Cargo", "CollectCargo", "EjectCargo", "CargoTransfer", "MiningRefined",
+    "ProspectedAsteroid", "AsteroidCracked", "LaunchDrone", "BuyDrones", "SellDrones", "BuyTradeData",
+    "ColonisationConstructionDepot", "ColonisationContribution", "ColonisationSystemClaim",
+    "ColonisationBeaconDeployed", "CompleteConstruction",
+  ],
+  money: [
+    "RefuelAll", "RefuelPartial", "RepairAll", "Repair", "BuyAmmo", "RedeemVoucher", "SellExplorationData",
+    "MultiSellExplorationData", "BuyExplorationData", "PowerplaySalary", "Statistics",
+  ],
+  ship: [
+    "Loadout", "ModuleInfo", "ModuleBuy", "ModuleSell", "ModuleSellRemote", "ModuleStore", "ModuleRetrieve", "ModuleSwap",
+    "MassModuleStore", "FetchRemoteModule", "StoredModules", "StoredShips", "Shipyard", "ShipyardBuy", "ShipyardNew",
+    "ShipyardSell", "ShipyardSwap", "ShipyardTransfer", "ShipyardRedeem", "ShipRedeemed", "SetUserShipName", "Outfitting",
+    "FuelScoop", "ReservoirReplenished", "AfmuRepairs", "RepairDrone", "RebootRepair", "LaunchSRV", "DockSRV",
+    "LaunchFighter", "DockFighter", "LaunchVessel", "RestockVehicle", "ClearImpound", "UseConsumable",
+  ],
+  materials: [
+    "MaterialCollected", "MaterialDiscarded", "MaterialTrade", "Materials", "Synthesis", "EngineerCraft",
+    "EngineerProgress", "EngineerContribution", "ShipLocker", "Backpack", "BackpackChange", "CollectItems", "DropItems",
+    "TechnologyBroker", "BuyMicroResources", "SellMicroResources", "TradeMicroResources",
+  ],
+  onfoot: [
+    "Embark", "Disembark", "SuitLoadout", "SwitchSuitLoadout", "CreateSuitLoadout", "DeleteSuitLoadout",
+    "LoadoutEquipModule", "BuySuit", "SellSuit", "BuyWeapon", "SellWeapon", "UpgradeSuit", "UpgradeWeapon",
+  ],
+  carrier: [
+    "CarrierJump", "CarrierJumpRequest", "CarrierJumpCancelled", "CarrierLocation", "CarrierStats", "CarrierFinance",
+    "CarrierBankTransfer", "CarrierBuy", "CarrierCrewServices", "CarrierDockingPermission", "CarrierTradeOrder",
+    "CarrierDepositFuel", "CarrierNameChange", "CarrierDecommission",
+  ],
+  game: [
+    "Fileheader", "LoadGame", "Commander", "Shutdown", "Rank", "Progress", "Reputation", "Promotion", "Powerplay",
+    "GameModeChange", "Music", "Continued",
+  ],
+  media: ["Screenshot"],
+  other: [],
+};
+
+const CATEGORY = new Map<string, JournalLogCategory>();
+for (const [cat, events] of Object.entries(CATEGORY_EVENTS) as [JournalLogCategory, string[]][]) {
+  for (const e of events) if (!CATEGORY.has(e)) CATEGORY.set(e, cat);
+}
+
+/** The icon group an event belongs to (1.4.7 puts an image per event in the same slot). */
+export function eventCategory(event: string): JournalLogCategory {
+  return CATEGORY.get(event) ?? (event.startsWith("Carrier") ? "carrier" : event.startsWith("Colonisation") ? "trade" : "other");
+}
 
 /**
  * Snapshots of a whole state (statistics, materials, lockers, stored ships...): their raw line holds hundreds of
@@ -422,15 +497,40 @@ interface Cursor {
   i: number;
 }
 
+/** A row's id and a page's cursor: its file and line, in letters a URL carries as they are. */
 const encodeCursor = (c: Cursor): string => Buffer.from(JSON.stringify(c)).toString("base64url");
 function decodeCursor(v: string | null | undefined): Cursor | null {
   if (!v) return null;
   try {
     const c = JSON.parse(Buffer.from(v, "base64url").toString("utf8")) as Cursor;
-    return typeof c?.f === "string" && typeof c?.i === "number" ? c : null;
+    // -1: before a file's first line (a head in a file with no whole line yet).
+    return typeof c?.f === "string" && JOURNAL_NAME.test(c.f) && Number.isInteger(c?.i) && c.i >= -1 ? c : null;
   } catch {
     return null;
   }
+}
+
+/** A journal file's name, and nothing that leaves the folder. */
+const JOURNAL_NAME = /^Journal\.[^\\/]+\.log$/i;
+/**
+ * Today's journal names ("Journal.2026-12-12T140806.01.log"), whose order is their time order. The live reads take
+ * only these: an older name ("Journal.210510123456.01.log", before 2021) would sort after them.
+ */
+const CURRENT_NAME = /^Journal\.\d{4}-\d{2}-\d{2}T\d{6}\.\d{2}\.log$/;
+
+/** Where the newest file ends: its last whole line (the game may be writing the next one). */
+function headOf(dir: string): string | null {
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((f) => CURRENT_NAME.test(f));
+  } catch {
+    return null;
+  }
+  if (!names.length) return null;
+  names.sort();
+  const last = names[names.length - 1]!;
+  const lines = linesOf(dir, last);
+  return lines ? encodeCursor({ f: last, i: lines.length - 2 }) : null;
 }
 
 export interface JournalLogQuery {
@@ -440,10 +540,33 @@ export interface JournalLogQuery {
   /** "This session": from the last LoadGame. Overrides `from`. */
   session?: boolean;
   q?: string;
-  /** Leave out BACKGROUND_EVENTS (default true). */
-  hideBackground?: boolean;
   limit?: number;
   cursor?: string | null;
+}
+
+/** One journal line as a row, or null when it is hidden, not a journal line, or does not match the search. */
+function rowOf(line: string, file: string, i: number, q: string): JournalLogRowDTO | null {
+  if (!line || line.charCodeAt(0) !== 123) return null;
+  const ts = TS.exec(line)?.[1];
+  if (!ts) return null;
+  const event = EV.exec(line)?.[1] ?? "";
+  if (HIDDEN_EVENTS.has(event)) return null;
+  let o: Line;
+  try {
+    o = JSON.parse(line) as Line;
+  } catch {
+    return null;
+  }
+  const label = eventLabel(event);
+  const text = describeLine(o);
+  if (
+    q &&
+    !label.toLowerCase().includes(q) &&
+    !text.toLowerCase().includes(q) &&
+    (SNAPSHOT_EVENTS.has(event) || !line.toLowerCase().includes(q))
+  )
+    return null;
+  return { id: encodeCursor({ f: file, i }), at: ts, event, label, text, cat: eventCategory(event) };
 }
 
 /**
@@ -457,12 +580,14 @@ export async function readJournalLog(dir: string, query: JournalLogQuery, signal
   const to = query.to;
   const limit = Math.max(1, Math.min(2000, query.limit ?? 300));
   const q = (query.q ?? "").trim().toLowerCase();
-  const hide = query.hideBackground !== false;
   const cursor = decodeCursor(query.cursor);
   const rows: JournalLogRowDTO[] = [];
   let scanned = 0;
+  // Before the page is read: a line written meanwhile comes in through the live ask (the window drops a repeat by id).
+  const head = headOf(dir);
+  const done = (next: string | null): JournalLogPageDTO => ({ rows, cursor: next, from, to, files: files.length, scanned, head });
   // A "this session" with no login line anywhere has nothing to show.
-  if (query.session && !from) return { rows, cursor: null, from: null, to, files: files.length, scanned };
+  if (query.session && !from) return done(null);
 
   let started = !cursor;
   for (let fi = files.length - 1; fi >= 0; fi--) {
@@ -479,7 +604,7 @@ export async function readJournalLog(dir: string, query: JournalLogQuery, signal
     } catch {
       continue;
     }
-    if (signal?.aborted) return { rows, cursor: null, from, to, files: files.length, scanned };
+    if (signal?.aborted) return done(null);
     let i = lines.length - 1;
     if (!started) {
       i = cursor!.i - 1;
@@ -487,35 +612,89 @@ export async function readJournalLog(dir: string, query: JournalLogQuery, signal
     }
     for (; i >= 0; i--) {
       const line = lines[i]!;
-      if (!line || line.charCodeAt(0) !== 123) continue;
-      const ts = TS.exec(line)?.[1];
+      const ts = line.charCodeAt(0) === 123 ? TS.exec(line)?.[1] : undefined;
       if (!ts) continue;
       if (to && ts > to) continue;
-      if (from && ts < from) return { rows, cursor: null, from, to, files: files.length, scanned };
+      if (from && ts < from) return done(null);
       scanned++;
-      const event = EV.exec(line)?.[1] ?? "";
-      if (hide && BACKGROUND_EVENTS.has(event)) continue;
-      let o: Line;
-      try {
-        o = JSON.parse(line) as Line;
-      } catch {
-        continue;
-      }
-      const label = eventLabel(event);
-      const text = describeLine(o);
-      if (
-        q &&
-        !label.toLowerCase().includes(q) &&
-        !text.toLowerCase().includes(q) &&
-        (SNAPSHOT_EVENTS.has(event) || !line.toLowerCase().includes(q))
-      )
-        continue;
-      rows.push({ at: ts, event, label, text });
-      if (rows.length >= limit) {
-        const more = i > 0 || fi > 0;
-        return { rows, cursor: more ? encodeCursor({ f: f.name, i }) : null, from, to, files: files.length, scanned };
-      }
+      const row = rowOf(line, f.name, i, q);
+      if (!row) continue;
+      rows.push(row);
+      if (rows.length >= limit) return done(i > 0 || fi > 0 ? encodeCursor({ f: f.name, i }) : null);
     }
   }
-  return { rows, cursor: null, from, to, files: files.length, scanned };
+  return done(null);
+}
+
+/* The newest files' lines, kept while they do not change, so the live ask every 2 s reads nothing when nothing moved. */
+const linesCache = new Map<string, { key: string; lines: string[] }>();
+function linesOf(dir: string, name: string): string[] | null {
+  const file = path.join(dir, name);
+  let st;
+  try {
+    st = statSync(file);
+  } catch {
+    return null;
+  }
+  const key = `${st.size}|${st.mtimeMs}`;
+  const hit = linesCache.get(file);
+  if (hit && hit.key === key) return hit.lines;
+  let lines: string[];
+  try {
+    lines = readFileSync(file, "utf8").split("\n");
+  } catch {
+    return null;
+  }
+  linesCache.delete(file);
+  linesCache.set(file, { key, lines });
+  while (linesCache.size > 3) linesCache.delete(linesCache.keys().next().value!);
+  return lines;
+}
+
+/**
+ * The rows written after `after` (a head or row id), newest first, for the live list, and the new head. Only the file
+ * of `after` and the files named after it are read (today's journal names carry their start time), each only when
+ * its size or time changed. `reset` when that file is gone (the folder changed): the window reads its page again.
+ */
+export function readJournalLogNewer(dir: string, after: string, q = "", to: string | null = null): JournalLogNewerDTO {
+  const c = decodeCursor(after);
+  if (!c) return { rows: [], reset: true, head: null };
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((f) => f === c.f || (CURRENT_NAME.test(f) && f > c.f));
+  } catch {
+    return { rows: [], reset: true, head: null };
+  }
+  if (!names.includes(c.f)) return { rows: [], reset: true, head: null };
+  names.sort();
+  const needle = q.trim().toLowerCase();
+  const rows: JournalLogRowDTO[] = [];
+  let head = after;
+  for (const name of names) {
+    const lines = linesOf(dir, name);
+    if (!lines) continue;
+    // The last element is the line the game may still be writing ("" after a whole last line): read next time.
+    const end = lines.length - 1;
+    for (let i = name === c.f ? c.i + 1 : 0; i < end; i++) {
+      const row = rowOf(lines[i]!, name, i, needle);
+      if (!row || (to && row.at > to)) continue;
+      rows.push(row);
+    }
+    head = encodeCursor({ f: name, i: end - 1 });
+  }
+  return { rows: rows.reverse().slice(0, 2000), reset: false, head };
+}
+
+/** One line in full, for the row the commander opens: its fields as the game wrote them. */
+export function readJournalLogLine(dir: string, id: string): JournalLogLineDTO | null {
+  const c = decodeCursor(id);
+  if (!c) return null;
+  const lines = linesOf(dir, c.f);
+  const line = lines?.[c.i];
+  if (!line || line.charCodeAt(0) !== 123) return null;
+  try {
+    return { id, fields: JSON.parse(line) as Record<string, unknown> };
+  } catch {
+    return null;
+  }
 }

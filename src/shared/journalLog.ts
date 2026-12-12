@@ -1,11 +1,34 @@
 /** The Session log's full journal list (server/journalLog.ts, GET /api/journal-log). */
+
+/** The icon group of an event; 1.4.7 puts an image per event in the same slot. */
+export type JournalLogCategory =
+  | "travel"
+  | "scan"
+  | "bio"
+  | "dock"
+  | "combat"
+  | "comms"
+  | "mission"
+  | "trade"
+  | "money"
+  | "ship"
+  | "materials"
+  | "onfoot"
+  | "carrier"
+  | "game"
+  | "media"
+  | "other";
+
 export interface JournalLogRowDTO {
+  /** The line's file and place in it: the key for the live list and for opening the line. */
+  id: string;
   /** The line's own timestamp (UTC ISO). */
   at: string;
   event: string;
   /** The event in words ("Docking Granted"). */
   label: string;
   text: string;
+  cat: JournalLogCategory;
 }
 
 export interface JournalLogPageDTO {
@@ -18,4 +41,21 @@ export interface JournalLogPageDTO {
   /** Journal files in the folder, and lines looked at for this page. */
   files: number;
   scanned: number;
+  /** Where the newest journal ended when the page was read: the live list asks for the lines after it. */
+  head: string | null;
+}
+
+/** The rows written since the window's newest one (GET /api/journal-log/newer). */
+export interface JournalLogNewerDTO {
+  rows: JournalLogRowDTO[];
+  /** The newest row's file is gone (the folder changed): read the page again. */
+  reset: boolean;
+  /** Where to ask from next time. */
+  head: string | null;
+}
+
+/** One line in full (GET /api/journal-log/line). */
+export interface JournalLogLineDTO {
+  id: string;
+  fields: Record<string, unknown>;
 }

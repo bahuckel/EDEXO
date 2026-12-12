@@ -1,8 +1,17 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { describeLine, eventLabel, readJournalLog, sessionStart, tidySymbol } from "../src/server/journalLog.js";
+import {
+  describeLine,
+  eventCategory,
+  eventLabel,
+  readJournalLog,
+  readJournalLogLine,
+  readJournalLogNewer,
+  sessionStart,
+  tidySymbol,
+} from "../src/server/journalLog.js";
 
 const dir = mkdtempSync(path.join(tmpdir(), "edexo-jlog-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -68,7 +77,7 @@ describe("the session log's journal list", () => {
     expect(describeLine({ event: "SomeNewEvent", ServerId: 123456, Thing: "Value", Count: 3 })).toBe("Thing: Value, Count: 3");
   });
 
-  it("lists a range newest first, across files, with the background lines left out", async () => {
+  it("lists a range newest first, across files, with every event but Music, each with an id and a kind", async () => {
     const page = await readJournalLog(dir, { from: "2026-12-10T00:00:00Z", to: null });
     expect(page.files).toBe(3);
     expect(page.rows.map((r) => r.event)).toEqual([
@@ -86,8 +95,54 @@ describe("the session log's journal list", () => {
       "Fileheader",
     ]);
     expect(page.cursor).toBeNull();
-    const all = await readJournalLog(dir, { from: null, to: null, hideBackground: false });
-    expect(all.rows.some((r) => r.event === "Music")).toBe(true);
+    expect(new Set(page.rows.map((r) => r.id)).size).toBe(page.rows.length);
+    const kinds = Object.fromEntries(page.rows.map((r) => [r.event, r.cat]));
+    expect(kinds).toMatchObject({ Died: "combat", DockingGranted: "dock", FSDJump: "travel", ReceiveText: "comms", LoadGame: "game" });
+    expect(eventCategory("CarrierSomethingNew")).toBe("carrier");
+    expect(eventCategory("NoSuchEvent")).toBe("other");
+    // Where the newest file ends, for the live list to ask from.
+    expect(page.head).toBeTruthy();
+  });
+
+  it("opens one line in full", async () => {
+    const page = await readJournalLog(dir, { from: null, to: null });
+    const died = page.rows.find((r) => r.event === "Died")!;
+    expect(readJournalLogLine(dir, died.id)?.fields).toMatchObject({ event: "Died", KillerShip: "viper_mkiii" });
+    expect(readJournalLogLine(dir, "not-an-id")).toBeNull();
+    // An id cannot leave the journal folder.
+    const outside = Buffer.from(JSON.stringify({ f: "../secret.log", i: 0 })).toString("base64url");
+    expect(readJournalLogLine(dir, outside)).toBeNull();
+  });
+
+  it("gives the live list the lines written since, once each, and waits for a line still being written", async () => {
+    const d3 = mkdtempSync(path.join(tmpdir(), "edexo-jlog3-"));
+    try {
+      const f1 = path.join(d3, "Journal.2026-12-12T100000.01.log");
+      writeFileSync(f1, [L("2026-12-12T10:00:00Z", "Fileheader", { part: 1 }), L("2026-12-12T10:00:05Z", "LoadGame", {})].join("\n") + "\n");
+      const page = await readJournalLog(d3, { from: null, to: null, session: true });
+      expect(page.rows.map((r) => r.event)).toEqual(["LoadGame"]); // this session starts at the login
+      const head = page.head!;
+      expect(readJournalLogNewer(d3, head)).toMatchObject({ rows: [], reset: false, head });
+
+      // Two whole lines and half of a third.
+      appendFileSync(f1, L("2026-12-12T10:01:00Z", "Music", { MusicTrack: "X" }) + "\n" + L("2026-12-12T10:01:01Z", "FSDJump", { StarSystem: "Beta" }) + "\n" + '{ "timestamp":"2026-12-12T10:01:02Z", "event":"Sc');
+      const a = readJournalLogNewer(d3, head);
+      expect(a.rows.map((r) => r.event)).toEqual(["FSDJump"]);
+      // The rest of the half line, then a new file.
+      appendFileSync(f1, 'an", "BodyName":"Beta 1" }\n');
+      writeFileSync(path.join(d3, "Journal.2026-12-12T110000.01.log"), L("2026-12-12T11:00:00Z", "Fileheader", { part: 2 }) + "\n");
+      const b = readJournalLogNewer(d3, a.head!);
+      expect(b.rows.map((r) => r.event)).toEqual(["Fileheader", "Scan"]);
+      expect(readJournalLogNewer(d3, b.head!).rows).toEqual([]);
+      // A search applies to the live lines too.
+      appendFileSync(path.join(d3, "Journal.2026-12-12T110000.01.log"), L("2026-12-12T11:00:01Z", "FSDJump", { StarSystem: "Gamma" }) + "\n" + L("2026-12-12T11:00:02Z", "FSDJump", { StarSystem: "Delta" }) + "\n");
+      expect(readJournalLogNewer(d3, b.head!, "gamma").rows.map((r) => r.text)).toEqual(["Gamma"]);
+      // The file of the head is gone: start again.
+      const gone = Buffer.from(JSON.stringify({ f: "Journal.2026-12-01T000000.01.log", i: 3 })).toString("base64url");
+      expect(readJournalLogNewer(d3, gone).reset).toBe(true);
+    } finally {
+      rmSync(d3, { recursive: true, force: true });
+    }
   });
 
   it("keeps to the range's two ends", async () => {
