@@ -14,6 +14,7 @@ import { createBoxelAndNeutron } from "./edexoBootBoxels.js";
 import { createSnapshotAndPush } from "./edexoBootSnapshot.js";
 import { createAppServices, createJournalServices } from "./edexoBootJournal.js";
 import { startHttpServer } from "./edexoBootServer.js";
+import { installApiActivity } from "./apiActivity.js";
 import { edexoRuntime, startBootRun } from "./edexoBootRun.js";
 import type { UiCommand } from "../shared/types.js";
 export { backfillCommanderPosition } from "./commanderPositionBackfill.js";
@@ -68,6 +69,8 @@ export type EdexoRuntime = {
 
 export async function startEdexo(cli: CliOptions): Promise<EdexoRuntime> {
   prepareStart();
+  // Count every call to an online service from here on, for the header's APIs light (owner 2026-12-12).
+  installApiActivity();
   // Filled in by the steps below, in this order; a closure reads a later step's part only when it runs.
   const ctx = { cli } as BootContext;
   createUpdateServices(ctx);

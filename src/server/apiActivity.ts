@@ -1,0 +1,100 @@
+/**
+ * What the header's APIs light shows (owner 2026-12-12): every call this server makes to an online service, counted
+ * per service and direction (asked / sent) with the last answer and the last failure. One wrapper around the global
+ * fetch, installed once at start (edexoBootstrap.ts), so no caller has to report anything and none is missed.
+ * Calls to this PC and to hosts EDEXO does not list (apiServices.ts) pass through uncounted. Nothing is stored: the
+ * counts start again with the app.
+ */
+import {
+  API_SERVICES,
+  apiCallSends,
+  apiServiceOfHost,
+  type ApiActivityDTO,
+  type ApiDirectionStats,
+  type ApiServiceId,
+} from "../shared/apiServices.js";
+import { OWNER_LOCAL_EDEXO_API, edexoApiUrl, ownerLocalEdexoApiUp } from "./edexoApiUploader.js";
+
+const empty = (): ApiDirectionStats => ({ ok: 0, failed: 0, lastOkAt: null, lastErrAt: null, lastError: null });
+const stats = new Map<ApiServiceId, { received: ApiDirectionStats; sent: ApiDirectionStats }>();
+for (const s of API_SERVICES) stats.set(s.id, { received: empty(), sent: empty() });
+
+/** The service a URL is for: the listed hosts, plus wherever EDEXO-API is asked right now (the owner's local one). */
+export function apiServiceOfUrl(url: URL): ApiServiceId | null {
+  if (url.origin === OWNER_LOCAL_EDEXO_API || url.origin === new URL(edexoApiUrl()).origin) return "edexo-api";
+  return apiServiceOfHost(url.host);
+}
+
+function failureText(e: unknown): string {
+  const name = (e as { name?: string })?.name;
+  if (name === "AbortError" || name === "TimeoutError") return "timed out";
+  const code = (e as { cause?: { code?: string } })?.cause?.code;
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "not found (DNS)";
+  if (code === "ECONNREFUSED") return "refused";
+  if (code === "ECONNRESET") return "connection reset";
+  return "unreachable";
+}
+
+/** Count one finished call (exported for tests). */
+export function recordApiCall(id: ApiServiceId, sends: boolean, error: string | null, now = Date.now()): void {
+  const s = stats.get(id);
+  if (!s) return;
+  const d = sends ? s.sent : s.received;
+  if (error == null) {
+    d.ok++;
+    d.lastOkAt = now;
+  } else {
+    d.failed++;
+    d.lastErrAt = now;
+    d.lastError = error;
+  }
+}
+
+let installed = false;
+/** Wrap the global fetch once; later calls do nothing. */
+export function installApiActivity(): void {
+  if (installed) return;
+  installed = true;
+  const inner = globalThis.fetch.bind(globalThis);
+  globalThis.fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    let url: URL | null = null;
+    try {
+      url = new URL(input instanceof Request ? input.url : String(input));
+    } catch {
+      url = null;
+    }
+    const id = url ? apiServiceOfUrl(url) : null;
+    if (!id || !url) return inner(input, init);
+    const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+    const sends = apiCallSends(id, method, url.pathname);
+    try {
+      const r = await inner(input, init);
+      // 304 Not Modified is an answer; a 4xx / 5xx is the service failing the call.
+      recordApiCall(id, sends, r.ok || r.status === 304 ? null : `HTTP ${r.status}`);
+      return r;
+    } catch (e) {
+      recordApiCall(id, sends, failureText(e));
+      throw e;
+    }
+  };
+}
+
+export function apiActivity(now = Date.now()): ApiActivityDTO {
+  return {
+    at: now,
+    services: API_SERVICES.map((s) => {
+      const st = stats.get(s.id)!;
+      return {
+        id: s.id,
+        received: { ...st.received },
+        sent: { ...st.sent },
+        ...(s.id === "edexo-api" && ownerLocalEdexoApiUp() ? { local: true } : {}),
+      };
+    }),
+  };
+}
+
+/** Tests only: counts back to zero. */
+export function resetApiActivityForTests(): void {
+  for (const s of API_SERVICES) stats.set(s.id, { received: empty(), sent: empty() });
+}

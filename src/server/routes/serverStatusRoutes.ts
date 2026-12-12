@@ -1,5 +1,6 @@
 import express from "express";
 import { EDSM_USER_AGENT } from "../edsmSystemHydration.js";
+import { apiActivity } from "../apiActivity.js";
 
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 
@@ -33,6 +34,11 @@ export function registerServerStatusRoutes(
     res.json(c.body);
     return true;
   };
+
+  /** The online services EDEXO asked and sent to this session, for the header's APIs light (apiActivity.ts). */
+  app.get("/api/apis", (_req, res) => {
+    res.json(apiActivity());
+  });
 
   /** Proxies FDev / Frontier status (browser-safe; avoids CORS). */
   app.get("/api/elite-server-status/orerve", async (_req, res) => {

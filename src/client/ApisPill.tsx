@@ -1,0 +1,193 @@
+/**
+ * The header's APIs light (owner 2026-12-12: "make another of these windows for the APIs, clicking it shows the
+ * current APIs EDEXO uses to send/receive data"). Beside Live and FDev: green while every service EDEXO uses answered
+ * its last call, red when one failed it (or EDEXO-API is not answering). Clicking opens the list: what EDEXO asks each
+ * service for and what it sends where, whether that is on, and this session's calls (apiActivity.ts, GET /api/apis).
+ */
+import { useEffect, useState } from "react";
+import type { AppSnapshot } from "@shared/types";
+import {
+  API_SERVICES,
+  apiDirectionFailing,
+  type ApiActivityDTO,
+  type ApiActivityRow,
+  type ApiDirectionStats,
+  type ApiService,
+} from "@shared/apiServices";
+import { Popover } from "./ui/Popover";
+
+/** The light's own look once a minute; every 5 s while the list is open. */
+const POLL_MS = 60_000;
+const POLL_OPEN_MS = 5_000;
+
+type Tone = "ok" | "err" | "off" | "idle";
+type Line = { tone: Tone; text: string };
+
+function ago(at: number, now: number): string {
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  if (s < 60) return `${s} s ago`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min ago`;
+  return `${Math.round(m / 60)} h ago`;
+}
+
+function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+}
+
+/** This session's calls in one direction, as a status line. */
+function activityLine(d: ApiDirectionStats | undefined, now: number, verb: { done: string; none: string }): Line {
+  if (!d || d.ok + d.failed === 0) return { tone: "idle", text: verb.none };
+  if (apiDirectionFailing(d))
+    return {
+      tone: "err",
+      text: `Last call failed ${ago(d.lastErrAt!, now)} (${d.lastError ?? "error"})${d.ok ? `; ${plural(d.ok, verb.done)} before` : ""}`,
+    };
+  const fails = d.failed ? `, ${plural(d.failed, "failed call")}` : "";
+  return { tone: "ok", text: `${plural(d.ok, verb.done)}${fails}; last ${ago(d.lastOkAt!, now)}` };
+}
+
+/** Whether sending to this service is switched on (Options → Online data), when EDEXO sends to it at all. */
+function sendSwitch(id: ApiService["id"], snap: AppSnapshot): boolean | null {
+  switch (id) {
+    case "eddn":
+      return !!snap.eddnUpload?.enabled;
+    case "edexo-api":
+      return !!snap.edexoApiUpload?.enabled;
+    case "edsm":
+      return !!snap.edsmUpload?.enabled;
+    case "canonn":
+      return !!snap.canonnUpload?.enabled;
+    default:
+      return null;
+  }
+}
+
+function receiveLine(s: ApiService, row: ApiActivityRow | undefined, snap: AppSnapshot, now: number): Line {
+  const asked = activityLine(row?.received, now, { done: "answer", none: "Not asked yet this session" });
+  if (s.id !== "edexo-api") return asked;
+  const mode = snap.lookups?.mode ?? "api-then-others";
+  if (mode === "others-only") return { tone: "off", text: "Not asked: Look-ups is set to Spansh and EDSM only" };
+  if (snap.edexoApiUpload?.comingSoon)
+    return snap.edexoApiUpload.live
+      ? { tone: "err", text: "Not answering right now; Spansh and EDSM answer meanwhile (asked again every 30 min)" }
+      : { tone: "off", text: "Coming soon" };
+  const fronts = Object.entries(snap.lookups?.fronts ?? {});
+  const thin = fronts.filter(([, v]) => v === "thin").map(([k]) => k);
+  const off = fronts.filter(([, v]) => v === "off").map(([k]) => k);
+  const where = row?.local ? "Your PC's own service answers (owner tools). " : "";
+  const notes = [thin.length ? `still thin: ${thin.join(", ")}` : "", off.length ? `not served yet: ${off.join(", ")}` : ""].filter(Boolean);
+  return { tone: asked.tone, text: `${where}${asked.text}${notes.length ? `. ${notes.join("; ")} (Spansh and EDSM fill in)` : ""}` };
+}
+
+function sendLine(s: ApiService, row: ApiActivityRow | undefined, snap: AppSnapshot, now: number): Line {
+  const on = sendSwitch(s.id, snap);
+  if (s.id === "edexo-api" && snap.edexoApiUpload?.comingSoon)
+    return snap.edexoApiUpload.live
+      ? // Grey, not red: the look-up row carries the red, and sending may be off anyway (its switch reads off while down).
+        { tone: "off", text: "Not answering right now: nothing is sent until it is back" }
+      : { tone: "off", text: "Coming soon" };
+  if (on === false) return { tone: "off", text: "Off (Options → Online data)" };
+  const line = activityLine(row?.sent, now, { done: "call", none: "On; nothing sent yet this session" });
+  const pending = s.id === "edexo-api" && snap.edexoApiUpload?.pending ? `; ${plural(snap.edexoApiUpload.pending, "event")} waiting` : "";
+  return { ...line, text: `${line.text}${pending}` };
+}
+
+/** Red when anything in use is failing; grey until the first answer from the server. */
+export function apisLightTone(activity: ApiActivityDTO | null, snap: AppSnapshot): "ok" | "err" | "pending" {
+  if (!activity) return "pending";
+  const now = activity.at;
+  for (const s of API_SERVICES) {
+    const row = activity.services.find((r) => r.id === s.id);
+    if (s.receives && receiveLine(s, row, snap, now).tone === "err") return "err";
+    if (s.sends && sendLine(s, row, snap, now).tone === "err") return "err";
+  }
+  return "ok";
+}
+
+export function ApisPill({ snap }: { snap: AppSnapshot }) {
+  const [open, setOpen] = useState(false);
+  const [activity, setActivity] = useState<ApiActivityDTO | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const r = await fetch("/api/apis");
+        if (!r.ok) return;
+        const j = (await r.json()) as ApiActivityDTO;
+        if (!cancelled && j && Array.isArray(j.services)) setActivity(j);
+      } catch {
+        /* the next tick asks again */
+      }
+    };
+    void load();
+    const t = setInterval(() => void load(), open ? POLL_OPEN_MS : POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(t);
+    };
+  }, [open]);
+
+  const tone = apisLightTone(activity, snap);
+  const now = activity?.at ?? Date.now();
+  const rows = (dir: "receives" | "sends") =>
+    API_SERVICES.filter((s) => s[dir]).map((s) => {
+      const row = activity?.services.find((r) => r.id === s.id);
+      const line = dir === "receives" ? receiveLine(s, row, snap, now) : sendLine(s, row, snap, now);
+      return (
+        <li key={`${dir}-${s.id}`} className={`apis-row apis-row--${line.tone}`} data-testid={`apis-${dir}-${s.id}`}>
+          <span className="apis-row__dot" aria-hidden />
+          <div className="apis-row__body">
+            <div className="apis-row__head">
+              <span className="apis-row__name">{s.name}</span>
+              <span className="apis-row__host">{row?.local && s.id === "edexo-api" ? "127.0.0.1 (this PC)" : s.hosts[0]}</span>
+            </div>
+            <div className="apis-row__what">{s[dir]}</div>
+            <div className="apis-row__state">{line.text}</div>
+          </div>
+        </li>
+      );
+    });
+
+  return (
+    <div className="appbar-status apis-pill">
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        label="Online services"
+        className="exo-data-alerts-popover apis-panel"
+        align="end"
+        trigger={
+          <button
+            type="button"
+            className={`appbar-dot appbar-dot--button appbar-dot--${tone}`}
+            aria-label={`Online services: ${tone === "err" ? "one is failing" : tone === "ok" ? "answering" : "checking"}`}
+            title={
+              tone === "err"
+                ? "A service EDEXO uses failed its last call: click for the list"
+                : "Online services EDEXO asks and sends to: click for the list"
+            }
+            data-testid="apis-pill"
+          >
+            <span className="top-live-dot" aria-hidden />
+            <span className="appbar-dot-text appbar-dot-text--compact">APIs</span>
+          </button>
+        }
+      >
+        <div className="notices-group__head">
+          <span className="notices-group__title">Online services</span>
+          <span className="dim tiny">this session</span>
+        </div>
+        <p className="dim tiny apis-panel__intro">
+          What EDEXO asks for and sends, and where. Sending is always your choice in Options → Online data.
+        </p>
+        {!activity ? <p className="dim tiny">Asking EDEXO&hellip;</p> : null}
+        <div className="apis-group__title">EDEXO asks</div>
+        <ul className="apis-list">{rows("receives")}</ul>
+        <div className="apis-group__title">EDEXO sends</div>
+        <ul className="apis-list">{rows("sends")}</ul>
+      </Popover>
+    </div>
+  );
+}

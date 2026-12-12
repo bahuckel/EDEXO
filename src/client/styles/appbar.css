@@ -646,3 +646,105 @@
     justify-content: flex-end;
   }
 }
+
+/* The APIs light (owner 2026-12-12): a pill like Live and FDev, but a button: its list of online services opens below. */
+.appbar-dot--button {
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+.appbar-dot--button:hover,
+.appbar-dot--button[aria-expanded="true"] {
+  border-color: var(--accent-a38);
+  background: rgba(20, 20, 28, 0.92);
+}
+.appbar-dot--button:focus-visible {
+  outline: 2px solid var(--accent-a38);
+  outline-offset: 2px;
+}
+
+.apis-panel {
+  min-width: min(420px, calc(100vw - 24px));
+  max-width: 480px;
+}
+.apis-panel__intro {
+  margin: 0 0 0.45rem;
+}
+.apis-group__title {
+  margin: 0.55rem 0 0.25rem;
+  font-size: var(--fs-2xs);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.apis-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+.apis-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: start;
+  padding: 0.35rem 0.45rem;
+  border-radius: var(--radius-sm, 6px);
+  background: rgba(255, 255, 255, 0.03);
+}
+.apis-row__dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 0.38rem;
+  border-radius: 50%;
+  background: #6b7280;
+}
+.apis-row--ok .apis-row__dot {
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.55);
+}
+.apis-row--err .apis-row__dot {
+  background: #ff5a3c;
+  box-shadow: 0 0 8px rgba(255, 90, 60, 0.55);
+}
+.apis-row--off .apis-row__dot {
+  background: transparent;
+  border: 1px solid #6b7280;
+}
+.apis-row__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.apis-row__name {
+  font-weight: 700;
+  font-size: var(--fs-sm);
+}
+.apis-row__host {
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.apis-row__what {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.apis-row__state {
+  margin-top: 0.1rem;
+  font-size: var(--fs-xs);
+}
+.apis-row--ok .apis-row__state {
+  color: #6ee7b7;
+}
+.apis-row--err .apis-row__state {
+  color: var(--danger-soft);
+}
+.apis-row--off .apis-row__state,
+.apis-row--idle .apis-row__state {
+  color: var(--text-faint);
+}

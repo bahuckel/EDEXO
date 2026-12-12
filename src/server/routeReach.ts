@@ -176,6 +176,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/foot-scanned": "lan",
   "GET /api/journal-systems": "lan",
   // routes/serverStatusRoutes.ts
+  "GET /api/apis": "lan",
   "GET /api/elite-server-status/orerve": "lan",
   "GET /api/elite-server-status/edsm": "lan",
   // routes/encyclopediaRoutes.ts
