@@ -338,6 +338,7 @@ export function buildSnapshot(
       enabled: store.edexoApiUploadEnabled && edexoApiAvailable(),
       comingSoon: !edexoApiAvailable(),
       live: edexoApiLive(),
+      switchOn: store.edexoApiUploadEnabled,
       sent: store.edexoApiUploadSent,
       failed: store.edexoApiUploadFailed,
       pending: store.edexoApiPending(),

@@ -88,7 +88,7 @@ export function LookupPanel({
           </p>
           {down ? (
             <p>
-              <strong>Not answering right now.</strong> EDEXO asks EDEXO-API again every 30 minutes and at each start;
+              <strong>Not answering right now.</strong> EDEXO asks EDEXO-API again every 2 minutes until it is back;
               meanwhile EDEXO looks systems up on Spansh and EDSM. Your choice here is kept.
             </p>
           ) : comingSoon ? (

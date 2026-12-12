@@ -2,7 +2,7 @@
  * Sending live events to EDEXO-API (owner 2026-12-06): the EDDN messages, filtered to what the service keeps, batched,
  * gzipped, under an install token, without the commander's name; backing off when the service can't be reached.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { gunzipSync } from "node:zlib";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -145,5 +145,18 @@ describe("EDEXO-API sender", () => {
     expect(h.up.pending).toBe(0);
     h.cleanup();
     h2.cleanup();
+  });
+
+  it("sends what waited as soon as EDEXO-API is back, not after the rest of its backoff (owner 2026-12-12)", async () => {
+    const h = harness({ replies: [{ status: 200, body: JSON.stringify({ token: "t" }) }, { status: 0 }, { status: 200, body: "{}" }] });
+    h.up.offer(JUMP);
+    await h.up.flush(); // unreachable: waits a minute
+    await h.up.flush();
+    expect(h.calls).toHaveLength(2);
+    expect(h.up.pending).toBe(1);
+    h.up.retryNow(); // the watcher saw it answer again
+    await vi.waitFor(() => expect(h.up.pending).toBe(0));
+    expect(h.calls).toHaveLength(3);
+    h.cleanup();
   });
 });

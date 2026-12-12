@@ -188,8 +188,9 @@ export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpl
         <>
           {down ? (
             <p>
-              <strong>Not answering right now.</strong> EDEXO asks EDEXO-API again every 30 minutes and at each start;
-              meanwhile EDEXO looks systems up on Spansh and EDSM, and your switch stays as you set it.
+              <strong>Not answering right now.</strong> EDEXO asks EDEXO-API again every 2 minutes until it is back.
+              With the switch on, what you would send waits and goes when it answers again; EDDN, EDSM and the others
+              get theirs as usual.
             </p>
           ) : soon ? (
             <p>

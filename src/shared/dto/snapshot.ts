@@ -164,9 +164,18 @@ export interface AppSnapshot {
   /**
    * Sending the same live events to EDEXO-API (no CMDR name). `pending`: waiting for the service. `comingSoon`: the
    * service can't be used now; the switch is shown greyed out and `enabled` is false. `live`: the service is released
-   * (so `comingSoon` means "not answering right now", asked again every 30 minutes), not "not online yet".
+   * (so `comingSoon` means "not answering right now", asked again every 2 minutes), not "not online yet".
    */
-  edexoApiUpload: { enabled: boolean; comingSoon: boolean; live?: boolean; sent: number; failed: number; pending: number };
+  edexoApiUpload: {
+    enabled: boolean;
+    comingSoon: boolean;
+    live?: boolean;
+    /** The stored switch, whatever the service's state (events wait while it is not answering). */
+    switchOn?: boolean;
+    sent: number;
+    failed: number;
+    pending: number;
+  };
   /**
    * Where look-ups go now (owner 2026-12-10, lookupPolicy.ts): `primary` EDEXO-API while it is online, else Spansh;
    * `backup` the Options switch (Spansh and EDSM behind EDEXO-API); `local` the owner's own service on this PC answers.

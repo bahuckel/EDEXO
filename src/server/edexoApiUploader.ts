@@ -68,11 +68,27 @@ export function edexoApiLive(): boolean {
  * service that is down, or says nothing is ready, is "coming soon" without a new release). edexoApiLocal.ts asks.
  */
 let publicUp = false;
+/** Called when EDEXO-API answers again after an outage (the uploader sends what waited, at once). */
+const backListeners = new Set<() => void>();
+export function onEdexoApiBack(fn: () => void): () => void {
+  backListeners.add(fn);
+  return () => backListeners.delete(fn);
+}
 export function setPublicEdexoApiUp(up: boolean): void {
+  const back = up && !publicUp;
   publicUp = up;
+  if (back) for (const fn of backListeners) fn();
 }
 export function edexoApiAvailable(): boolean {
   return (EDEXO_API_LIVE && publicUp) || !!process.env.EDEXO_API_URL?.trim() || ownerLocalUp;
+}
+/**
+ * Whether events may be queued for EDEXO-API (owner 2026-12-12: "Sending data - Everywhere ... if they are enabled"):
+ * whenever it is released, answering right now or not. While it is not answering the queue waits and the uploader's
+ * backoff tries again (1 to 30 min); before, an outage dropped every event meant for it.
+ */
+export function edexoApiCanSend(): boolean {
+  return EDEXO_API_LIVE || !!process.env.EDEXO_API_URL?.trim() || ownerLocalUp;
 }
 const SCHEMA_BASE = "https://eddn.edcd.io/schemas/";
 const BATCH_MAX = 200;
@@ -261,6 +277,17 @@ export class EdexoApiUploader {
     } finally {
       this.sending = false;
     }
+  }
+
+  /** EDEXO-API answers again: what waited goes now, not after the rest of its backoff (owner 2026-12-12). */
+  retryNow(): void {
+    this.backoff = 0;
+    this.notBefore = 0;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    void this.flush();
   }
 
   private fail(): void {

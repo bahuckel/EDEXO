@@ -82,7 +82,7 @@ function receiveLine(
   if (mode === "others-only") return { tone: "off", text: "Not asked: Look-ups is set to Spansh and EDSM only" };
   if (snap.edexoApiUpload?.comingSoon)
     return snap.edexoApiUpload.live
-      ? { tone: "err", text: "Not answering right now; Spansh and EDSM answer meanwhile (asked again every 30 min)" }
+      ? { tone: "err", text: "Not answering right now; Spansh and EDSM answer meanwhile (asked again every 2 min)" }
       : { tone: "off", text: "Coming soon" };
   const fronts = Object.entries(snap.lookups?.fronts ?? {});
   const thin = fronts.filter(([, v]) => v === "thin").map(([k]) => k);
@@ -96,13 +96,27 @@ function sendLine(s: ApiService, row: ApiActivityRow | undefined, snap: AppSnaps
   const on = sendSwitch(s.id, snap);
   if (s.id === "edexo-api" && snap.edexoApiUpload?.comingSoon)
     return snap.edexoApiUpload.live
-      ? // Grey, not red: the look-up row carries the red, and sending may be off anyway (its switch reads off while down).
-        { tone: "off", text: "Not answering right now: nothing is sent until it is back" }
+      ? // Grey, not red: the look-up row carries the red. Events wait in the queue and go when it is back.
+        snap.edexoApiUpload.switchOn
+        ? {
+            tone: "off",
+            text: `Not answering right now: ${snap.edexoApiUpload.pending ? plural(snap.edexoApiUpload.pending, "event") : "your events"} wait and go when it is back`,
+          }
+        : { tone: "off", text: "Off (Options → Online data); not answering right now" }
       : { tone: "off", text: "Coming soon" };
   if (on === false) return { tone: "off", text: "Off (Options → Online data)" };
   const line = activityLine(row?.sent, now, { done: "call", none: "On; nothing sent yet this session" });
   const pending = s.id === "edexo-api" && snap.edexoApiUpload?.pending ? `; ${plural(snap.edexoApiUpload.pending, "event")} waiting` : "";
-  return { ...line, text: `${line.text}${pending}` };
+  // Nothing is lost on a failed send: these keep it and try again (eddnUploader, edexoApiUploader, edsmCatchUp).
+  const again =
+    line.tone !== "err"
+      ? ""
+      : s.id === "edsm"
+        ? ". The next run sends it again from where it stopped"
+        : s.id === "eddn" || s.id === "edexo-api"
+          ? ". Kept and tried again"
+          : "";
+  return { ...line, text: `${line.text}${pending}${again}` };
 }
 
 /** Red when anything in use is failing; grey until the first answer from the server. */

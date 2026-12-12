@@ -15,7 +15,7 @@ import { readEdsmCredentials } from "./edsmCredentials.js";
 import { EdsmAutoFetcher } from "./edsmAutoFetch.js";
 import { CANONN_CLIENT_VERSION, CanonnUploader } from "./canonnUpload.js";
 import { EddnUploader } from "./eddnUploader.js";
-import { EdexoApiUploader, edexoApiAvailable } from "./edexoApiUploader.js";
+import { edexoApiCanSend, EdexoApiUploader, onEdexoApiBack } from "./edexoApiUploader.js";
 import { fetchEdsmBodiesAsExplorationRecords } from "./edsmSystemHydration.js";
 import { runEdsmCatchUp, type EdsmCatchUpScope } from "./edsmCatchUp.js";
 
@@ -228,8 +228,9 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
    * for it: batched, without the commander's name (edexoApiUploader.ts).
    */
   const edexoApiUploader = new EdexoApiUploader({
-    // Nothing goes out while the service is "coming soon" (edexoApiAvailable), whatever the stored switch says.
-    isEnabled: () => store.edexoApiUploadEnabled && edexoApiAvailable(),
+    // Nothing goes out while it is "coming soon"; once released, the switch alone decides (edexoApiCanSend): an outage
+    // keeps the events waiting instead of dropping them (owner 2026-12-12).
+    isEnabled: () => store.edexoApiUploadEnabled && edexoApiCanSend(),
     onResult: (ok, count) => store.recordEdexoApiUploadResult(ok, count),
     readStatus: () => {
       try {
@@ -248,6 +249,8 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
     readMarket: () => readJournalSidecar("Market.json"),
   });
   store.edexoApiPending = () => edexoApiUploader.pending;
+  // Back after an outage: the events that waited go at once (owner 2026-12-12: "Sending data - Everywhere").
+  onEdexoApiBack(() => edexoApiUploader.retryNow());
 
   /** Re-learn the session from the newest log without sending anything. */
   async function primeEddnFromNewestJournal(): Promise<void> {

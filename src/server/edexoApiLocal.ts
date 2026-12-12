@@ -33,6 +33,9 @@ const defaultProbe: HealthProbe = async (url) => {
   }
 };
 
+/** How soon a service that is not answering is asked again. */
+const DOWN_RECHECK_MS = 2 * 60_000;
+
 interface WatchOpts {
   onChange?: (up: boolean) => void;
   probe?: HealthProbe;
@@ -68,12 +71,22 @@ function watchHealth(
     return up;
   };
   const check = (): Promise<boolean> => (running ??= ask().finally(() => (running = null)));
-  void check();
-  const timer = setInterval(() => void check(), opts.everyMs ?? everyDefaultMs);
-  timer.unref?.();
+  // While it is not answering, asked again within 2 minutes (owner 2026-12-12: EDEXO-API first; after an outage it
+  // used to stay on Spansh and EDSM for up to 30 minutes).
+  const every = opts.everyMs ?? everyDefaultMs;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let stopped = false;
+  const next = () => {
+    if (stopped) return;
+    timer = setTimeout(() => void check().finally(next), isUp() ? every : Math.min(every, DOWN_RECHECK_MS));
+    timer.unref?.();
+  };
+  // The first check now; the next one timed by its answer.
+  void check().finally(next);
   return {
     stop: () => {
-      clearInterval(timer);
+      stopped = true;
+      if (timer) clearTimeout(timer);
       setUp(false);
       resetFronts(source);
     },

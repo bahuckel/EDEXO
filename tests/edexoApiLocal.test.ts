@@ -4,13 +4,44 @@
  * call goes there, when it stops it is "coming soon" again.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { watchOwnerLocalEdexoApi } from "../src/server/edexoApiLocal.js";
-import { EDEXO_API_URL, edexoApiAvailable, edexoApiUrl, OWNER_LOCAL_EDEXO_API, setOwnerLocalEdexoApi } from "../src/server/edexoApiUploader.js";
+import { watchOwnerLocalEdexoApi, watchPublicEdexoApi } from "../src/server/edexoApiLocal.js";
+import { EDEXO_API_URL, edexoApiAvailable, edexoApiCanSend, edexoApiUrl, OWNER_LOCAL_EDEXO_API, setOwnerLocalEdexoApi } from "../src/server/edexoApiUploader.js";
 import { EdexoApiClient } from "../src/server/edexoApiClient.js";
 
 afterEach(() => {
   setOwnerLocalEdexoApi(false);
   vi.unstubAllEnvs();
+});
+
+describe("the public EDEXO-API after an outage (owner 2026-12-12)", () => {
+  it("is asked again within 2 minutes while it is not answering, then every 30 once it is back", async () => {
+    vi.useFakeTimers();
+    try {
+      let up = false;
+      let asked = 0;
+      const w = watchPublicEdexoApi({ probe: async () => (asked++, up), log: () => undefined });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(asked).toBe(1);
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(asked).toBe(2);
+      up = true;
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(asked).toBe(3);
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(asked).toBe(3); // back up: the 30-minute rhythm
+      await vi.advanceTimersByTimeAsync(20 * 60_000);
+      expect(asked).toBe(4);
+      w.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("events may still be queued for it while it is not answering ('sending data - everywhere')", () => {
+    vi.stubEnv("EDEXO_API_URL", "");
+    expect(edexoApiAvailable()).toBe(false);
+    expect(edexoApiCanSend()).toBe(true);
+  });
 });
 
 describe("the owner's local EDEXO-API", () => {
