@@ -216,7 +216,7 @@ export const AppMenuEntries = memo(function AppMenuEntries({
           <IconAchievements />
         </button>
       </Tooltip>
-      <Tooltip text="Session log — tonight's systems, landings, species analysed and sales; copy as Markdown.">
+      <Tooltip text="Session log — every journal entry: this session, the last day, weeks, months, a year or two dates, with search.">
         <button
           type="button"
           {...item}

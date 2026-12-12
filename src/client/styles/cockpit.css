@@ -1562,9 +1562,117 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   }
 }
 
-/* ---- session log modal (NEXT-TASKS 11) --------------------------------------------------------- */
+/* ---- session log modal (NEXT-TASKS 11; the full journal list, owner 2026-12-12) ---------------- */
 .modal-panel--session {
-  width: min(96vw, 56rem);
+  width: min(96vw, 76rem);
+}
+.modal-body--session {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: min(82vh, 60rem);
+}
+.jlog-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.jlog-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.jlog-dates {
+  display: inline-flex;
+  gap: 0.5rem;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.jlog-dates input {
+  margin-left: 0.3rem;
+}
+.jlog-search {
+  flex: 1 1 18rem;
+  min-width: 12rem;
+}
+.jlog-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.jlog-status {
+  margin: 0;
+}
+.jlog-list {
+  flex: 1 1 auto;
+  min-height: 12rem;
+  overflow-y: auto;
+  padding-right: 0.3rem;
+}
+.jlog-day + .jlog-day {
+  margin-top: 0.8rem;
+}
+.jlog-day__h {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 0 0.2rem;
+  padding: 0.2rem 0;
+  background: var(--panel-bg, var(--bg));
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+/* A list to read, not a sheet: no cell lines, the event name carries the colour. */
+.jlog-row {
+  display: grid;
+  grid-template-columns: 5.2rem 12.5rem minmax(0, 1fr);
+  gap: 0.8rem;
+  align-items: baseline;
+  padding: 0.18rem 0.35rem;
+  border-radius: 3px;
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+}
+.jlog-row:hover {
+  background: var(--accent-a08, rgba(255, 255, 255, 0.04));
+}
+.jlog-t {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+.jlog-ev {
+  font-weight: 600;
+  color: var(--accent-bright);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jlog-n {
+  font-weight: 400;
+  color: var(--muted);
+}
+.jlog-text {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.jlog-more {
+  display: block;
+  margin: 0.8rem auto 0.4rem;
+}
+@media (max-width: 720px) {
+  .jlog-row {
+    grid-template-columns: 4.6rem minmax(0, 1fr);
+  }
+  .jlog-text {
+    grid-column: 2;
+  }
 }
 .facts--session {
   grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -26,6 +26,7 @@ import { registerSystemInfoRoutes } from "./routes/systemInfoRoutes.js";
 import { registerCarriersPoiRoutes } from "./routes/carriersPoiRoutes.js";
 import { registerJumponiumRoutes } from "./routes/jumponiumRoutes.js";
 import { registerServerStatusRoutes } from "./routes/serverStatusRoutes.js";
+import { registerJournalLogRoutes } from "./routes/journalLogRoutes.js";
 import { registerEncyclopediaRoutes } from "./routes/encyclopediaRoutes.js";
 import { registerLauncherRoutes } from "./routes/launcherRoutes.js";
 import { registerAppInfoRoutes } from "./routes/appInfoRoutes.js";
@@ -183,6 +184,8 @@ export function createHttpServer(opts: HttpServerOptions): {
   registerStateRoutes(app, opts, hub);
 
   registerServerStatusRoutes(app, opts, routeCtx);
+  // The Session log's full journal list (owner 2026-12-12).
+  registerJournalLogRoutes(app, opts);
 
   registerEncyclopediaRoutes(app, opts, routeCtx);
   registerLauncherRoutes(app, opts, routeCtx);
