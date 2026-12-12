@@ -19,9 +19,14 @@ const empty = (): ApiDirectionStats => ({ ok: 0, failed: 0, lastOkAt: null, last
 const stats = new Map<ApiServiceId, { received: ApiDirectionStats; sent: ApiDirectionStats }>();
 for (const s of API_SERVICES) stats.set(s.id, { received: empty(), sent: empty() });
 
-/** The service a URL is for: the listed hosts, plus wherever EDEXO-API is asked right now (the owner's local one). */
+/**
+ * The service a URL is for: the listed hosts, plus wherever EDEXO-API is asked right now. The owner's local one counts
+ * only while it answers: his exe checks it every 30 s, and those checks failing while it is off are not EDEXO-API
+ * failing (it showed red "refused" with the NAS answering fine, owner 2026-12-12).
+ */
 export function apiServiceOfUrl(url: URL): ApiServiceId | null {
-  if (url.origin === OWNER_LOCAL_EDEXO_API || url.origin === new URL(edexoApiUrl()).origin) return "edexo-api";
+  if (url.origin === OWNER_LOCAL_EDEXO_API) return ownerLocalEdexoApiUp() ? "edexo-api" : null;
+  if (url.origin === new URL(edexoApiUrl()).origin) return "edexo-api";
   return apiServiceOfHost(url.host);
 }
 

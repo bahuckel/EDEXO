@@ -29,21 +29,32 @@ export const DEFAULT_FRONTS: Readonly<Record<ApiFront, FrontState>> = {
   honk: "thin",
 };
 
-let fronts: Record<ApiFront, FrontState> = { ...DEFAULT_FRONTS };
+/**
+ * Each watched service's own word (2026-12-12): the public one and, in the owner's exe, his local one. Kept apart so a
+ * failed check of one cannot wipe what the other said: the owner-tools exe checks the (stopped) local service every
+ * 30 s, and that used to put the defaults back over the NAS's fronts each time. The local one wins while it answers
+ * (it is the one asked then); with neither, the defaults.
+ */
+export type FrontsSource = "public" | "local";
+const bySource: Record<FrontsSource, Record<ApiFront, FrontState> | null> = { public: null, local: null };
+
+function active(): Readonly<Record<ApiFront, FrontState>> {
+  return bySource.local ?? bySource.public ?? DEFAULT_FRONTS;
+}
 
 export function frontState(f: ApiFront): FrontState {
-  return fronts[f];
+  return active()[f];
 }
 
 export function currentFronts(): Readonly<Record<ApiFront, FrontState>> {
-  return fronts;
+  return active();
 }
 
 /**
  * A /v1/health answer's `fronts`: each known front with a known state is taken, the rest keep the defaults. Returns
  * whether the service has any front on (a service saying every front is off is "coming soon").
  */
-export function setFrontsFromHealth(health: unknown): boolean {
+export function setFrontsFromHealth(health: unknown, source: FrontsSource = "public"): boolean {
   const next: Record<ApiFront, FrontState> = { ...DEFAULT_FRONTS };
   const given = health && typeof health === "object" ? (health as { fronts?: unknown }).fronts : undefined;
   if (given && typeof given === "object") {
@@ -52,11 +63,19 @@ export function setFrontsFromHealth(health: unknown): boolean {
       if (typeof v === "string" && (STATES as readonly string[]).includes(v)) next[f] = v as FrontState;
     }
   }
-  fronts = next;
-  return API_FRONTS.some((f) => next[f] !== "off");
+  const on = API_FRONTS.some((f) => next[f] !== "off");
+  // A service saying every front is off is not up: its word must not hide the other one's.
+  bySource[source] = on ? next : null;
+  return on;
 }
 
-/** Tests, and a service that stopped answering: back to the defaults. */
-export function resetFronts(): void {
-  fronts = { ...DEFAULT_FRONTS };
+/** A service that answered without naming fronts (older than them): up, with the defaults. */
+export function setDefaultFronts(source: FrontsSource): void {
+  bySource[source] = { ...DEFAULT_FRONTS };
+}
+
+/** A service that stopped answering forgets its word; with no source (tests), both do. */
+export function resetFronts(source?: FrontsSource): void {
+  if (source) bySource[source] = null;
+  else bySource.public = bySource.local = null;
 }

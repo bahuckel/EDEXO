@@ -17,7 +17,7 @@ import {
   setOwnerLocalEdexoApi,
   setPublicEdexoApiUp,
 } from "./edexoApiUploader.js";
-import { resetFronts, setFrontsFromHealth } from "./edexoApiFronts.js";
+import { resetFronts, setDefaultFronts, setFrontsFromHealth, type FrontsSource } from "./edexoApiFronts.js";
 
 /** The health answer (its JSON, or true when it answered without one), or false when it did not answer. */
 export type HealthProbe = (url: string) => Promise<boolean | Record<string, unknown>>;
@@ -41,6 +41,7 @@ interface WatchOpts {
 }
 
 function watchHealth(
+  source: FrontsSource,
   base: string,
   isUp: () => boolean,
   setUp: (up: boolean) => void,
@@ -56,9 +57,9 @@ function watchHealth(
     const got = await probe(`${base}/v1/health`);
     // Its fronts as it says them (an older service names none: the defaults); every front off counts as not up.
     let up = got !== false;
-    if (got === true) resetFronts();
-    else if (got) up = setFrontsFromHealth(got);
-    else resetFronts();
+    if (got === true) setDefaultFronts(source);
+    else if (got) up = setFrontsFromHealth(got, source);
+    else resetFronts(source);
     if (up !== isUp()) {
       setUp(up);
       log(up ? words.up : words.down);
@@ -74,6 +75,7 @@ function watchHealth(
     stop: () => {
       clearInterval(timer);
       setUp(false);
+      resetFronts(source);
     },
     check,
   };
@@ -85,6 +87,7 @@ function watchHealth(
  */
 export function watchOwnerLocalEdexoApi(opts: WatchOpts): { stop: () => void; check: () => Promise<boolean> } {
   return watchHealth(
+    "local",
     OWNER_LOCAL_EDEXO_API,
     ownerLocalEdexoApiUp,
     setOwnerLocalEdexoApi,
@@ -101,6 +104,7 @@ let publicUpNow = false;
 /** Watch the public service (only once EDEXO_API_LIVE is set: edexoBootSnapshot.ts). */
 export function watchPublicEdexoApi(opts: WatchOpts): { stop: () => void; check: () => Promise<boolean> } {
   return watchHealth(
+    "public",
     EDEXO_API_URL,
     () => publicUpNow,
     (up) => {

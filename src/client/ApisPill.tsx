@@ -76,7 +76,7 @@ function receiveLine(s: ApiService, row: ApiActivityRow | undefined, snap: AppSn
   const thin = fronts.filter(([, v]) => v === "thin").map(([k]) => k);
   const off = fronts.filter(([, v]) => v === "off").map(([k]) => k);
   const where = row?.local ? "Your PC's own service answers (owner tools). " : "";
-  const notes = [thin.length ? `still thin: ${thin.join(", ")}` : "", off.length ? `not served yet: ${off.join(", ")}` : ""].filter(Boolean);
+  const notes = [thin.length ? `Still thin: ${thin.join(", ")}` : "", off.length ? `Not served yet: ${off.join(", ")}` : ""].filter(Boolean);
   return { tone: asked.tone, text: `${where}${asked.text}${notes.length ? `. ${notes.join("; ")} (Spansh and EDSM fill in)` : ""}` };
 }
 

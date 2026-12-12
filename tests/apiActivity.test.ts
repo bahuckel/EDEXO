@@ -104,3 +104,16 @@ describe("the light", () => {
     ).toBe("ok"); // not asked, and its sending row is grey while it is down
   });
 });
+
+describe("the owner's local service", () => {
+  it("its checks count only while it answers (a stopped one failing is not EDEXO-API failing)", async () => {
+    const { apiServiceOfUrl } = await import("../src/server/apiActivity.js");
+    const { setOwnerLocalEdexoApi } = await import("../src/server/edexoApiUploader.js");
+    setOwnerLocalEdexoApi(false);
+    expect(apiServiceOfUrl(new URL("http://127.0.0.1:8790/v1/health"))).toBeNull();
+    setOwnerLocalEdexoApi(true);
+    expect(apiServiceOfUrl(new URL("http://127.0.0.1:8790/v1/system/1"))).toBe("edexo-api");
+    setOwnerLocalEdexoApi(false);
+    expect(apiServiceOfUrl(new URL("https://api.bahuckel.com/v1/health"))).toBe("edexo-api");
+  });
+});

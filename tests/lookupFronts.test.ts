@@ -54,6 +54,30 @@ describe("the fronts the service names", () => {
     w.stop();
   });
 
+  it("a failed check of the (stopped) local service does not wipe the NAS's fronts (owner 2026-12-12)", async () => {
+    vi.stubEnv("EDEXO_API_URL", "");
+    expect(setFrontsFromHealth({ ok: true, fronts: { hotspots: "whole", ages: "whole", honk: "whole" } }, "public")).toBe(true);
+    const w = watchOwnerLocalEdexoApi({ probe: async () => false, everyMs: 3_600_000, log: () => undefined });
+    expect(await w.check()).toBe(false);
+    expect(frontState("hotspots")).toBe("whole");
+    expect(frontState("ages")).toBe("whole");
+    w.stop();
+    expect(frontState("honk")).toBe("whole");
+  });
+
+  it("the local service's word wins while it answers, and goes when it stops", async () => {
+    vi.stubEnv("EDEXO_API_URL", "");
+    setFrontsFromHealth({ ok: true, fronts: { boxels: "whole" } }, "public");
+    let answer: false | Record<string, unknown> = { ok: true, fronts: { boxels: "thin" } };
+    const w = watchOwnerLocalEdexoApi({ probe: async () => answer, everyMs: 3_600_000, log: () => undefined });
+    expect(await w.check()).toBe(true);
+    expect(frontState("boxels")).toBe("thin");
+    answer = false;
+    expect(await w.check()).toBe(false);
+    expect(frontState("boxels")).toBe("whole");
+    w.stop();
+  });
+
   it("the local watcher reads the fronts from the health answer", async () => {
     vi.stubEnv("EDEXO_API_URL", "");
     const w = watchOwnerLocalEdexoApi({ probe: async () => ({ ok: true, fronts: { boxels: "off" } }), everyMs: 3_600_000, log: () => undefined });
