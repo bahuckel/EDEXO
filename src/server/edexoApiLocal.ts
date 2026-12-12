@@ -90,7 +90,7 @@ export function watchOwnerLocalEdexoApi(opts: WatchOpts): { stop: () => void; ch
     setOwnerLocalEdexoApi,
     {
       up: `EDEXO-API: the local service on this PC answers (${OWNER_LOCAL_EDEXO_API}); using it`,
-      down: "EDEXO-API: the local service stopped answering; coming soon again",
+      down: "EDEXO-API: the local service stopped answering; back to the public service",
     },
     30_000,
     opts,

@@ -149,4 +149,13 @@ describe("Send to EDEXO-API panel", () => {
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("live but not answering (owner 2026-12-12: EDEXO-API on the NAS): greyed out, says so, not 'coming soon'", () => {
+    act(() => {
+      root!.render(<EdexoApiUploadPanel state={{ enabled: false, comingSoon: true, live: true, sent: 0, failed: 0, pending: 0 }} />);
+    });
+    expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled).toBe(true);
+    expect(host.textContent).toContain("Not answering");
+    expect(host.textContent).not.toContain("Coming soon");
+  });
 });

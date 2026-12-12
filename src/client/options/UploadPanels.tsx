@@ -172,8 +172,10 @@ export function EddnUploadPanel({ state }: { state: AppSnapshot["eddnUpload"] })
 export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpload"] }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  // Owner 2026-12-10: shown as "coming soon", greyed out, until the service is online.
+  // Owner 2026-12-10: shown as "coming soon", greyed out, until the service is online. Once live (2026-12-12), the
+  // same grey state means it is not answering right now.
   const soon = state.comingSoon;
+  const down = soon && !!state.live;
 
   return (
     <FoldPanel
@@ -181,10 +183,15 @@ export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpl
       defaultOpen={false}
       className="options-meta-block"
       title="Send to EDEXO-API"
-      summary={soon ? "coming soon" : state.enabled ? "on" : "off"}
+      summary={down ? "not answering" : soon ? "coming soon" : state.enabled ? "on" : "off"}
       help={
         <>
-          {soon ? (
+          {down ? (
+            <p>
+              <strong>Not answering right now.</strong> EDEXO asks EDEXO-API again every 30 minutes and at each start;
+              meanwhile EDEXO looks systems up on Spansh and EDSM, and your switch stays as you set it.
+            </p>
+          ) : soon ? (
             <p>
               <strong>Coming soon.</strong> EDEXO-API is not online yet; a later EDEXO update opens this switch.
               Until then EDEXO looks systems up on Spansh and EDSM, as before.
@@ -214,7 +221,7 @@ export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpl
 
       <label
         className={`options-toggle${soon ? " options-toggle--soon" : ""}`}
-        title={soon ? "Coming soon: EDEXO-API is not online yet" : undefined}
+        title={down ? "EDEXO-API is not answering right now" : soon ? "Coming soon: EDEXO-API is not online yet" : undefined}
         data-testid="edexo-api-toggle"
       >
         <input
@@ -233,7 +240,7 @@ export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpl
           }}
         />
         <span>Send my live events to EDEXO-API</span>
-        {soon ? <span className="options-soon-tag">Coming soon</span> : null}
+        {soon ? <span className="options-soon-tag">{down ? "Not answering" : "Coming soon"}</span> : null}
       </label>
 
       {state.enabled && state.sent + state.failed + state.pending > 0 ? (

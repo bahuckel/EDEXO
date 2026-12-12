@@ -33,7 +33,17 @@ const FRONT_WORDS: Record<string, string> = {
   honk: "honk body counts",
 };
 
-export function LookupPanel({ lookups, comingSoon }: { lookups: AppSnapshot["lookups"]; comingSoon: boolean }) {
+export function LookupPanel({
+  lookups,
+  comingSoon,
+  live = false,
+}: {
+  lookups: AppSnapshot["lookups"];
+  comingSoon: boolean;
+  /** EDEXO-API is released: greyed out then means "not answering right now", not "not online yet". */
+  live?: boolean;
+}) {
+  const down = comingSoon && live;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const mode: Mode = lookups?.mode ?? (lookups?.backup === false ? "api-only" : "api-then-others");
@@ -76,7 +86,12 @@ export function LookupPanel({ lookups, comingSoon }: { lookups: AppSnapshot["loo
             What only Spansh or EDSM can do (Spansh route links, Colonize searches, carriers by callsign) keeps working
             either way. Sending to EDSM, EDDN, Canonn and EDEXO-API is set below and is not changed here.
           </p>
-          {comingSoon ? (
+          {down ? (
+            <p>
+              <strong>Not answering right now.</strong> EDEXO asks EDEXO-API again every 30 minutes and at each start;
+              meanwhile EDEXO looks systems up on Spansh and EDSM. Your choice here is kept.
+            </p>
+          ) : comingSoon ? (
             <p>
               <strong>Coming soon.</strong> EDEXO-API is not online yet: EDEXO looks systems up on Spansh and EDSM, as
               before.
@@ -95,7 +110,13 @@ export function LookupPanel({ lookups, comingSoon }: { lookups: AppSnapshot["loo
           <label
             key={m.key}
             className={`options-toggle${comingSoon ? " options-toggle--soon" : ""}`}
-            title={comingSoon ? "No effect until EDEXO-API is online: Spansh and EDSM answer now" : m.hint}
+            title={
+              down
+                ? "No effect while EDEXO-API is not answering: Spansh and EDSM answer now"
+                : comingSoon
+                  ? "No effect until EDEXO-API is online: Spansh and EDSM answer now"
+                  : m.hint
+            }
           >
             <input
               type="radio"
@@ -116,7 +137,7 @@ export function LookupPanel({ lookups, comingSoon }: { lookups: AppSnapshot["loo
             <span>{m.label}</span>
           </label>
         ))}
-        {comingSoon ? <span className="options-soon-tag">Coming soon</span> : null}
+        {comingSoon ? <span className="options-soon-tag">{down ? "Not answering" : "Coming soon"}</span> : null}
       </div>
       {!comingSoon && mode !== "others-only" && (thin.length || off.length) ? (
         <p className="dim tiny" data-testid="lookup-fronts">

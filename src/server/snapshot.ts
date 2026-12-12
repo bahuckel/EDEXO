@@ -37,7 +37,7 @@ import {
 } from "./snapshotSystemInfo.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import { hudReadDistance } from "./shipInSystem.js";
-import { edexoApiAvailable, ownerLocalEdexoApiUp } from "./edexoApiUploader.js";
+import { edexoApiAvailable, edexoApiLive, ownerLocalEdexoApiUp } from "./edexoApiUploader.js";
 import { contributePromptDue } from "./uploadSettingsOptions.js";
 import { currentFronts } from "./edexoApiFronts.js";
 import { edexoApiFirst } from "./lookupPolicy.js";
@@ -331,10 +331,12 @@ export function buildSnapshot(
       sent: store.eddnUploadSent,
       failed: store.eddnUploadFailed,
     },
-    // "Coming soon" until the service is online (edexoApiAvailable): shown off and greyed out, the stored switch kept.
+    // Greyed out while the service can't be used (edexoApiAvailable): "coming soon" before it was live, "not answering"
+    // since (live); shown off, the stored switch kept.
     edexoApiUpload: {
       enabled: store.edexoApiUploadEnabled && edexoApiAvailable(),
       comingSoon: !edexoApiAvailable(),
+      live: edexoApiLive(),
       sent: store.edexoApiUploadSent,
       failed: store.edexoApiUploadFailed,
       pending: store.edexoApiPending(),

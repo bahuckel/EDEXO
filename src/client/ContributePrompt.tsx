@@ -19,11 +19,28 @@ const isDesktopApp = (): boolean => !!(window as unknown as { edexoElectron?: un
 export function ContributePrompt({ snap }: { snap: AppSnapshot }) {
   const [closed, setClosed] = useState(false);
   if (closed || !snap.contributePromptDue || !isDesktopApp()) return null;
-  return <ContributeDialog onDone={() => setClosed(true)} edexoApiSoon={snap.edexoApiUpload.comingSoon} />;
+  return (
+    <ContributeDialog
+      onDone={() => setClosed(true)}
+      edexoApiSoon={snap.edexoApiUpload.comingSoon}
+      edexoApiLive={!!snap.edexoApiUpload.live}
+    />
+  );
 }
 
-/** `edexoApiSoon`: EDEXO-API is not online yet (owner 2026-12-10): its box is greyed out, unticked, "coming soon". */
-export function ContributeDialog({ onDone, edexoApiSoon = false }: { onDone: () => void; edexoApiSoon?: boolean }) {
+/**
+ * `edexoApiSoon`: EDEXO-API can't be used now (owner 2026-12-10): its box is greyed out, unticked. `edexoApiLive`: it is
+ * released, so that means "not answering right now" (switch it on later in Options), not "coming soon".
+ */
+export function ContributeDialog({
+  onDone,
+  edexoApiSoon = false,
+  edexoApiLive = false,
+}: {
+  onDone: () => void;
+  edexoApiSoon?: boolean;
+  edexoApiLive?: boolean;
+}) {
   const [eddn, setEddn] = useState(true);
   const [edexoApi, setEdexoApi] = useState(!edexoApiSoon);
   const [busy, setBusy] = useState(false);
@@ -68,7 +85,9 @@ export function ContributeDialog({ onDone, edexoApiSoon = false }: { onDone: () 
           <p>
             <strong>EDDN</strong> is the network EDSM, Spansh, Inara and most community tools are built from.{" "}
             <strong>EDEXO-API</strong> is EDEXO&rsquo;s own galaxy service
-            {edexoApiSoon ? (
+            {edexoApiSoon && edexoApiLive ? (
+              <>; it is not answering right now, so its box waits: you can switch it on later in Options.</>
+            ) : edexoApiSoon ? (
               <>, coming soon: it is not online yet, and a later EDEXO update lets you switch it on in Options.</>
             ) : (
               <>: the more it hears, the better everyone&rsquo;s predictions get, yours included.</>
@@ -86,7 +105,9 @@ export function ContributeDialog({ onDone, edexoApiSoon = false }: { onDone: () 
         </label>
         <label
           className={`tw:flex tw:items-center tw:gap-[8px] tw:text-sm tw:m-[0_0_12px]${edexoApiSoon ? " options-toggle--soon" : ""}`}
-          title={edexoApiSoon ? "Coming soon: EDEXO-API is not online yet" : undefined}
+          title={
+            edexoApiSoon ? (edexoApiLive ? "EDEXO-API is not answering right now" : "Coming soon: EDEXO-API is not online yet") : undefined
+          }
         >
           <input
             type="checkbox"
@@ -96,7 +117,7 @@ export function ContributeDialog({ onDone, edexoApiSoon = false }: { onDone: () 
             data-testid="contribute-edexo-api"
           />
           Share with EDEXO-API (helps EDEXO)
-          {edexoApiSoon ? <span className="options-soon-tag">Coming soon</span> : null}
+          {edexoApiSoon ? <span className="options-soon-tag">{edexoApiLive ? "Not answering" : "Coming soon"}</span> : null}
         </label>
         <div className="confirm-actions">
           <button

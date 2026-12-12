@@ -54,11 +54,12 @@ export function edexoApiUrl(): string {
 }
 
 /**
- * EDEXO-API is not online yet (owner 2026-12-10: "Add EDEXO-API as a 'coming soon' feature (grayed out)"): until this
- * is true, nothing is sent to it or asked of it, and Options and the share question show it greyed out. Setting
- * EDEXO_API_URL (a local service, a test) turns it on, and so does the owner's local service while it answers.
+ * EDEXO-API is live (owner 2026-12-12: "switch EDEXO to the NAS API"; the service runs on the NAS behind
+ * https://api.bahuckel.com since that day). Before, it was "coming soon" (owner 2026-12-10: greyed out, nothing sent
+ * or asked). Live does not mean always used: edexoApiAvailable() still needs its health to answer with a front on.
+ * Setting EDEXO_API_URL (a local service, a test) turns it on, and so does the owner's local service while it answers.
  */
-const EDEXO_API_LIVE: boolean = false;
+const EDEXO_API_LIVE: boolean = true;
 export function edexoApiLive(): boolean {
   return EDEXO_API_LIVE;
 }
