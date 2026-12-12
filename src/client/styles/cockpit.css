@@ -1692,6 +1692,11 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   text-transform: uppercase;
   color: var(--accent);
 }
+/* A whole session can be thousands of rows: the ones out of sight are not laid out. */
+.jlog-rowwrap {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 33px;
+}
 .jlog-row {
   appearance: none;
   display: grid;

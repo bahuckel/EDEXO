@@ -1,5 +1,7 @@
 import type express from "express";
-import { readJournalLog, readJournalLogLine, readJournalLogNewer } from "../journalLog.js";
+import { readJournalLog, readJournalLogLine, readJournalLogNewer, readJournalStats } from "../journalLog.js";
+import { getCachedPrices } from "../speciesDb.js";
+import { lookupPrice } from "../priceList.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
 
 const isoOrNull = (v: unknown): string | null => {
@@ -16,6 +18,7 @@ const str = (v: unknown, max = 200): string => (typeof v === "string" ? v.slice(
  *   for the next page.
  * - GET /api/journal-log/newer?after=<row id>&q=&to=: the rows written since, for the live list.
  * - GET /api/journal-log/line?id=<row id>: one line's fields.
+ * - GET /api/journal-log/stats?from=&to= or ?session=1: the cards for the whole period.
  */
 export function registerJournalLogRoutes(app: express.Express, opts: HttpServerOptions): void {
   const dir = () => opts.getJournalDir?.() ?? opts.getSnapshot().journalDir;
@@ -38,6 +41,25 @@ export function registerJournalLogRoutes(app: express.Express, opts: HttpServerO
       gone.signal,
     );
     if (!res.writableEnded && !gone.signal.aborted) res.json(page);
+  });
+
+  // The cards for the whole period; first footfalls from the store (its replay holds every journal), values from the
+  // price list.
+  app.get("/api/journal-log/stats", async (req, res) => {
+    const gone = new AbortController();
+    res.on("close", () => gone.abort());
+    const store = opts.getJournalStore?.();
+    const prices = getCachedPrices();
+    const stats = await readJournalStats(
+      dir(),
+      { from: isoOrNull(req.query.from), to: isoOrNull(req.query.to), session: req.query.session === "1" },
+      {
+        firstFootfall: (key) => store?.firstFootfallBodies.has(key) ?? false,
+        price: (label, id) => lookupPrice(prices, label, id),
+      },
+      gone.signal,
+    );
+    if (!res.writableEnded && !gone.signal.aborted) res.json(stats);
   });
 
   app.get("/api/journal-log/newer", (req, res) => {

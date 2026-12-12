@@ -64,3 +64,19 @@ export interface JournalLogLineDTO {
   id: string;
   fields: Record<string, unknown>;
 }
+
+/** The cards above the list, for the whole period (GET /api/journal-log/stats). */
+export interface JournalLogStatsDTO {
+  from: string | null;
+  to: string | null;
+  /** Systems jumped to, each once; jumps, every one. */
+  systems: number;
+  jumps: number;
+  landings: number;
+  firstFootfalls: number;
+  /** Species analysed (third scan), each once per body, and their price-list value (x5 on a first footfall). */
+  analysed: number;
+  analysedValue: number;
+  /** Organic data sold, value and bonus. */
+  sold: number;
+}

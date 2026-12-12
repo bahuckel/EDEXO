@@ -14,6 +14,7 @@ import {
   readJournalLog,
   readJournalLogLine,
   readJournalLogNewer,
+  readJournalStats,
   sessionStart,
   tidySymbol,
 } from "../src/server/journalLog.js";
@@ -270,5 +271,45 @@ describe("the session log's journal list", () => {
   it("answers an empty list for a folder with no journals", async () => {
     const page = await readJournalLog(path.join(dir, "missing"), { from: null, to: null, session: true });
     expect(page).toMatchObject({ rows: [], cursor: null, files: 0 });
+  });
+
+  it("counts the cards over the whole period, not the rows shown", async () => {
+    const d4 = mkdtempSync(path.join(tmpdir(), "edexo-jlog4-"));
+    try {
+      writeFileSync(
+        path.join(d4, "Journal.2026-12-11T100000.01.log"),
+        [
+          L("2026-12-11T10:00:00Z", "FSDJump", { StarSystem: "Old", SystemAddress: 9 }), // before the period
+          L("2026-12-11T10:01:00Z", "Scan", { BodyName: "Beta 1", BodyID: 1, SystemAddress: 2, Landable: true, WasFootfalled: false }),
+        ].join("\n") + "\n",
+      );
+      writeFileSync(
+        path.join(d4, "Journal.2026-12-12T100000.01.log"),
+        [
+          L("2026-12-12T10:00:00Z", "FSDJump", { StarSystem: "Alpha", SystemAddress: 1 }),
+          L("2026-12-12T10:10:00Z", "FSDJump", { StarSystem: "Beta", SystemAddress: 2 }),
+          L("2026-12-12T10:20:00Z", "FSDJump", { StarSystem: "Alpha", SystemAddress: 1 }), // a system again
+          L("2026-12-12T10:21:00Z", "FSDJump", { StarSystem: "Beta", SystemAddress: 2 }),
+          L("2026-12-12T10:22:00Z", "Touchdown", { Body: "Beta 1", BodyID: 1, SystemAddress: 2, PlayerControlled: true }),
+          L("2026-12-12T10:24:00Z", "Touchdown", { Body: "Beta 1", BodyID: 1, SystemAddress: 2, PlayerControlled: true }), // a hop
+          L("2026-12-12T10:25:00Z", "Touchdown", { Body: "Beta 2", BodyID: 3, SystemAddress: 2, PlayerControlled: false }), // the autopilot
+          L("2026-12-12T10:26:00Z", "Disembark", { Body: "Beta 1", BodyID: 1, SystemAddress: 2, OnPlanet: true, OnStation: false }),
+          L("2026-12-12T10:30:00Z", "ScanOrganic", { ScanType: "Analyse", Species: "$Codex_Ent_A;", Variant_Localised: "Bacterium A - Teal", SystemAddress: 2, Body: 1 }),
+          L("2026-12-12T10:31:00Z", "ScanOrganic", { ScanType: "Analyse", Species: "$Codex_Ent_A;", Variant_Localised: "Bacterium A - Teal", SystemAddress: 2, Body: 1 }), // again
+          L("2026-12-12T10:32:00Z", "ScanOrganic", { ScanType: "Sample", Species: "$Codex_Ent_B;", Variant_Localised: "Bacterium B", SystemAddress: 2, Body: 1 }),
+          L("2026-12-12T10:40:00Z", "SellOrganicData", { BioData: [{ Value: 100, Bonus: 400 }, { Value: 50, Bonus: 0 }] }),
+        ].join("\n") + "\n",
+      );
+      const price = (label: string) => (label.startsWith("Bacterium A") ? 1000 : null);
+      const day = await readJournalStats(d4, { from: "2026-12-12T00:00:00Z", to: null }, { price });
+      expect(day).toMatchObject({ systems: 2, jumps: 4, landings: 1, firstFootfalls: 1, analysed: 1, analysedValue: 5000, sold: 550 });
+      // Read again from the kept file parts: the same answer.
+      expect(await readJournalStats(d4, { from: "2026-12-12T00:00:00Z", to: null }, { price })).toEqual(day);
+      // The store's own list of first footfalls counts too (a scan before the journals EDEXO reads).
+      const all = await readJournalStats(d4, { from: null, to: null }, { price, firstFootfall: (k) => k === "9:1" });
+      expect(all).toMatchObject({ systems: 3, jumps: 5 });
+    } finally {
+      rmSync(d4, { recursive: true, force: true });
+    }
   });
 });

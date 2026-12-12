@@ -24,6 +24,7 @@ import type {
   JournalLogNewerDTO,
   JournalLogPageDTO,
   JournalLogRowDTO,
+  JournalLogStatsDTO,
 } from "@shared/journalLog";
 import { copyText } from "./copyText";
 
@@ -42,8 +43,12 @@ const PERIODS: readonly [Period, string][] = [
 
 const DAY_MS = 86_400_000;
 const PERIOD_DAYS: Partial<Record<Period, number>> = { day: 1, "7d": 7, "30d": 30, "90d": 90, "182d": 182, "365d": 365 };
+/** The longer periods come 300 rows at a time; "This session" all at once (owner 2026-12-12). */
 const PAGE = 300;
+const SESSION_PAGE = 100_000;
 const LIVE_MS = 2000;
+/** Live lines that change the cards: they are read again a moment after one comes in. */
+const STATS_EVENTS = new Set(["FSDJump", "CarrierJump", "Touchdown", "Disembark", "Scan", "ScanOrganic", "SellOrganicData"]);
 
 /** The request's range for a period (custom: local midnight of the first day to the end of the last). */
 export function periodRange(
@@ -294,7 +299,7 @@ function asText(rows: JournalLogRowDTO[]): string {
 
 /* ------------------------------------------------------------------------------------------------ screen */
 
-export function SessionLogModal({ log, onClose }: { log: SessionLogDTO | null; onClose: () => void }) {
+export function SessionLogModal({ onClose }: { log: SessionLogDTO | null; onClose: () => void }) {
   const dialogRef = useModal<HTMLDivElement>(true, onClose);
   const screenRole = useScreenRole();
   const toast = useToast();
@@ -311,6 +316,10 @@ export function SessionLogModal({ log, onClose }: { log: SessionLogDTO | null; o
   const [open, setOpen] = useState<string | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
   const [tick, setTick] = useState(0);
+  const [stats, setStats] = useState<JournalLogStatsDTO | null>(null);
+  const [statsAsk, setStatsAsk] = useState(0);
+  /** The next card read follows a live line: it waits a moment so a burst of lines makes one read. */
+  const liveStats = useRef(false);
   const ask = useRef<AbortController | null>(null);
   const detailsHead = useRef<HTMLSpanElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -335,7 +344,7 @@ export function SessionLogModal({ log, onClose }: { log: SessionLogDTO | null; o
     if (range.from) p.set("from", range.from);
     if (range.to) p.set("to", range.to);
     if (q) p.set("q", q);
-    p.set("limit", String(PAGE));
+    p.set("limit", String(range.session ? SESSION_PAGE : PAGE));
     if (cursor) p.set("cursor", cursor);
     setLoading(true);
     setFailed(false);
@@ -370,6 +379,34 @@ export function SessionLogModal({ log, onClose }: { log: SessionLogDTO | null; o
     return () => ask.current?.abort();
   }, [range, q]);
 
+  // The cards: the whole period from the journals, whatever the list shows (owner 2026-12-12). Asked again a moment
+  // after a live line that changes them; a year is read once, then only the file the game is writing.
+  useEffect(() => {
+    const ac = new AbortController();
+    const p = new URLSearchParams();
+    if (range.session) p.set("session", "1");
+    if (range.from) p.set("from", range.from);
+    if (range.to) p.set("to", range.to);
+    const delay = liveStats.current ? 1500 : 0;
+    liveStats.current = false;
+    const t = setTimeout(
+      () => {
+        fetch(`/api/journal-log/stats?${p.toString()}`, { signal: ac.signal })
+          .then((r) => (r.ok ? (r.json() as Promise<JournalLogStatsDTO>) : null))
+          .then((d) => {
+            if (d && !ac.signal.aborted) setStats(d);
+          })
+          .catch(() => {});
+      },
+      delay,
+    );
+    return () => {
+      ac.abort();
+      clearTimeout(t);
+    };
+  }, [range, statsAsk]);
+  useEffect(() => setStats(null), [range]);
+
   // The live rows: asked for after the last line read, every LIVE_MS while the window is visible.
   useEffect(() => {
     if (!live || !head || loading) return;
@@ -399,6 +436,10 @@ export function SessionLogModal({ log, onClose }: { log: SessionLogDTO | null; o
               return add.length ? [...add, ...old] : old;
             });
             setFresh(new Set(d.rows.map((r) => r.id)));
+            if (d.rows.some((r) => STATS_EVENTS.has(r.event))) {
+              liveStats.current = true;
+              setStatsAsk((n) => n + 1);
+            }
           }
           setHead(d.head ?? head);
           setTick((n) => n + 1);
@@ -505,34 +546,32 @@ export function SessionLogModal({ log, onClose }: { log: SessionLogDTO | null; o
               />
             </div>
           </div>
-          {period === "session" && log ? (
-            <div className="facts facts--session">
-              <div className="fact">
-                <span className="fact-k">Systems</span>
-                <span className="fact-v">{log.systems.length}</span>
-              </div>
-              <div className="fact">
-                <span className="fact-k">Landings</span>
-                <span className="fact-v">{log.landings.length}</span>
-              </div>
-              <div className="fact fact--tone-open">
-                <span className="fact-k">First footfalls</span>
-                <span className="fact-v">{log.firstFootfalls}</span>
-              </div>
-              <div className="fact">
-                <span className="fact-k">Species analysed</span>
-                <span className="fact-v">{log.samples.length}</span>
-              </div>
-              <div className="fact">
-                <span className="fact-k">Analysed value</span>
-                <span className="fact-v">{fmtCrShort(log.creditsAnalysed)} CR</span>
-              </div>
-              <div className="fact">
-                <span className="fact-k">Sold</span>
-                <span className="fact-v">{fmtCrShort(log.creditsSold)} CR</span>
-              </div>
+          <div className="facts facts--session" aria-busy={!stats} title="The whole period, from your journals">
+            <div className="fact" title={stats ? `${stats.jumps.toLocaleString("en-US")} jumps` : undefined}>
+              <span className="fact-k">Systems</span>
+              <span className="fact-v">{stats ? stats.systems.toLocaleString("en-US") : "…"}</span>
             </div>
-          ) : null}
+            <div className="fact">
+              <span className="fact-k">Landings</span>
+              <span className="fact-v">{stats ? stats.landings.toLocaleString("en-US") : "…"}</span>
+            </div>
+            <div className="fact fact--tone-open">
+              <span className="fact-k">First footfalls</span>
+              <span className="fact-v">{stats ? stats.firstFootfalls.toLocaleString("en-US") : "…"}</span>
+            </div>
+            <div className="fact">
+              <span className="fact-k">Species analysed</span>
+              <span className="fact-v">{stats ? stats.analysed.toLocaleString("en-US") : "…"}</span>
+            </div>
+            <div className="fact">
+              <span className="fact-k">Analysed value</span>
+              <span className="fact-v">{stats ? `${fmtCrShort(stats.analysedValue)} CR` : "…"}</span>
+            </div>
+            <div className="fact">
+              <span className="fact-k">Sold</span>
+              <span className="fact-v">{stats ? `${fmtCrShort(stats.sold)} CR` : "…"}</span>
+            </div>
+          </div>
           <div className="jlog-status" aria-live="polite">
             {live && !failed ? (
               <span className="jlog-live" title="New journal lines come in at the top as the game writes them">
@@ -605,7 +644,7 @@ export function SessionLogModal({ log, onClose }: { log: SessionLogDTO | null; o
                   disabled={loading}
                   onClick={() => load(page.cursor)}
                 >
-                  {loading ? "Reading…" : `Older entries (${PAGE} more)`}
+                  {loading ? "Reading…" : `Older entries (${range.session ? "the rest" : `${PAGE} more`})`}
                 </button>
               ) : null}
             </div>
@@ -626,6 +665,11 @@ function SessionLogHelp() {
         refreshes), each with the time, an icon for the event, the event and what it says.
       </p>
       <p>
+        The cards at the top count the whole period from your journals, not only the rows shown: systems jumped to
+        (each once), landings, first footfalls, species analysed and their value (×5 on a first footfall), and organic
+        data sold. This session lists every row; the longer periods come 300 rows at a time.
+      </p>
+      <p>
         Each row is one line. A long list ends in <strong>(+N others)</strong>; click the row for all of it and every
         field of its journal line. A burst of one event in the same second (a system&apos;s signals on arrival) is one
         row with a count, and a line the game wrote twice shows once.
@@ -634,8 +678,8 @@ function SessionLogHelp() {
         <strong>This session</strong> starts at your last login to the game. <strong>Dates…</strong> shows two dates;
         both days count in full. While the period reaches today the list is <strong>live</strong>: new lines come in at
         the top as the game writes them. The search looks in the event&apos;s name, the text and the journal line
-        itself, so a system, body or station name always finds its lines. <strong>Copy</strong> puts the rows shown on
-        the clipboard as text.
+        itself, so a system, body or station name always finds its lines (the cards stay the whole period).{" "}
+        <strong>Copy</strong> puts the rows shown on the clipboard as text.
       </p>
     </>
   );

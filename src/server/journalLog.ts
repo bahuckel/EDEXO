@@ -21,7 +21,15 @@
 import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { JournalLogCategory, JournalLogLineDTO, JournalLogNewerDTO, JournalLogPageDTO, JournalLogRowDTO } from "../shared/journalLog.js";
+import type {
+  JournalLogCategory,
+  JournalLogLineDTO,
+  JournalLogNewerDTO,
+  JournalLogPageDTO,
+  JournalLogRowDTO,
+  JournalLogStatsDTO,
+} from "../shared/journalLog.js";
+import { bodyKey } from "../shared/bodyKey.js";
 import { playerBuyPriceOf, stationBuyPriceOf } from "../shared/colonize/marketPrice.js";
 
 export type { JournalLogPageDTO, JournalLogRowDTO };
@@ -999,7 +1007,9 @@ export async function readJournalLog(dir: string, query: JournalLogQuery, signal
   const files = journalFiles(dir);
   const from = query.session ? sessionStart(dir, files) : query.from;
   const to = query.to;
-  const limit = Math.max(1, Math.min(2000, query.limit ?? 300));
+  // "This session" shows every row (owner 2026-12-12: "for This session it shouldn't be limited"); the longer periods
+  // come in pages to keep the window's memory small.
+  const limit = Math.max(1, Math.min(query.session ? 100_000 : 2000, query.limit ?? 300));
   const q = (query.q ?? "").trim().toLowerCase();
   const cursor = decodeCursor(query.cursor);
   const rows: JournalLogRowDTO[] = [];
@@ -1118,4 +1128,196 @@ export function readJournalLogLine(dir: string, id: string): JournalLogLineDTO |
   } catch {
     return null;
   }
+}
+
+/* ------------------------------------------------------------------------------------------------ stats */
+
+/*
+  The cards above the list, for the whole period (owner 2026-12-12: "The cards on top should always include the entire
+  period, so if I click on 1 year, while only 300 messages or something are being shown, it should include the total
+  number of systems I visited"). The same rules as the live session log (sessionLog.ts): systems jumped to (here each
+  system once), landings by the commander's own hand (one per body within 5 minutes), first footfalls, species
+  analysed (each species once per body) priced from the price list (x5 on a first-footfall body), and organic data
+  sold (value and bonus).
+
+  Each file's part is kept by its size and time, so a year is read once (~3 s on the owner's journals) and after that
+  only the file the game is writing is read again.
+*/
+
+/** What one file holds for the cards, each entry with its time so a period can take its part of the file. */
+interface FileStats {
+  /** [time, system address or name] per jump. */
+  systems: Array<[string, string]>;
+  /** [time, body key or name] per landing by the commander's own hand. */
+  landings: Array<[string, string]>;
+  /** [time, body key] per step out on a planet. */
+  disembarks: Array<[string, string]>;
+  /** Landable bodies a scan said nobody had walked. */
+  unwalked: string[];
+  /** [time, body key, species label, species id] per third scan (Analyse). */
+  analysed: Array<[string, string, string, string]>;
+  /** [time, credits] per organic data sale. */
+  sold: Array<[string, number]>;
+}
+
+const STATS_EVENTS = /"event"\s*:\s*"(FSDJump|CarrierJump|Touchdown|Disembark|Scan|ScanOrganic|SellOrganicData)"/;
+
+function fileStatsOf(text: string): FileStats {
+  const st: FileStats = { systems: [], landings: [], disembarks: [], unwalked: [], analysed: [], sold: [] };
+  for (const line of text.split("\n")) {
+    const m = STATS_EVENTS.exec(line);
+    if (!m) continue;
+    let o: Line;
+    try {
+      o = JSON.parse(line) as Line;
+    } catch {
+      continue;
+    }
+    const at = s(o.timestamp);
+    const addr = typeof o.SystemAddress === "number" ? o.SystemAddress : null;
+    switch (m[1]) {
+      case "FSDJump":
+      case "CarrierJump": {
+        const key = addr != null ? String(addr) : s(o.StarSystem);
+        if (key) st.systems.push([at, key]);
+        break;
+      }
+      case "Touchdown":
+        if (o.PlayerControlled !== false && s(o.Body)) {
+          st.landings.push([at, addr != null && typeof o.BodyID === "number" ? bodyKey(addr, o.BodyID) : s(o.Body)]);
+        }
+        break;
+      case "Disembark":
+        if (o.OnPlanet === true && o.OnStation !== true && addr != null && typeof o.BodyID === "number") {
+          st.disembarks.push([at, bodyKey(addr, o.BodyID)]);
+        }
+        break;
+      case "Scan":
+        if (o.WasFootfalled === false && o.Landable === true && addr != null && typeof o.BodyID === "number") {
+          st.unwalked.push(bodyKey(addr, o.BodyID));
+        }
+        break;
+      case "ScanOrganic":
+        if (s(o.ScanType) === "Analyse") {
+          const label =
+            s(o.Variant_Localised) || [s(o.Genus_Localised), s(o.Species_Localised)].filter(Boolean).join(" ") || s(o.Species);
+          const key = addr != null && typeof o.Body === "number" ? bodyKey(addr, o.Body) : "";
+          if (label) st.analysed.push([at, key, label, s(o.Species) || label]);
+        }
+        break;
+      case "SellOrganicData": {
+        const credits = arr(o.BioData).reduce(
+          (t, b) => t + (typeof b.Value === "number" ? b.Value : 0) + (typeof b.Bonus === "number" ? b.Bonus : 0),
+          0,
+        );
+        if (credits) st.sold.push([at, credits]);
+        break;
+      }
+    }
+  }
+  return st;
+}
+
+const statsCache = new Map<string, { key: string; stats: FileStats }>();
+
+async function statsOfFile(dir: string, name: string): Promise<FileStats | null> {
+  const file = path.join(dir, name);
+  let st;
+  try {
+    st = statSync(file);
+  } catch {
+    return null;
+  }
+  const key = `${st.size}|${st.mtimeMs}`;
+  const hit = statsCache.get(file);
+  if (hit && hit.key === key) return hit.stats;
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch {
+    return null;
+  }
+  const stats = fileStatsOf(text);
+  statsCache.set(file, { key, stats });
+  return stats;
+}
+
+export interface JournalStatsDeps {
+  /** A body EDEXO's store knows as this commander's first footfall (its replay holds every journal). */
+  firstFootfall?: (bodyKey: string) => boolean;
+  /** A species' price-list value, before the first-footfall x5. */
+  price?: (label: string, id: string) => number | null;
+}
+
+/** The cards for a period: every journal line in it, not only the rows shown. */
+export async function readJournalStats(
+  dir: string,
+  query: Pick<JournalLogQuery, "from" | "to" | "session">,
+  deps: JournalStatsDeps = {},
+  signal?: AbortSignal,
+): Promise<JournalLogStatsDTO> {
+  const files = journalFiles(dir);
+  const from = query.session ? sessionStart(dir, files) : query.from;
+  const to = query.to;
+  const empty: JournalLogStatsDTO = { from, to, systems: 0, jumps: 0, landings: 0, firstFootfalls: 0, analysed: 0, analysedValue: 0, sold: 0 };
+  if (query.session && !from) return empty;
+  const inRange = (at: string) => (!from || at >= from) && (!to || at <= to);
+
+  const systems = new Set<string>();
+  let jumps = 0;
+  const landings: Array<[string, string]> = [];
+  const disembarks: Array<[string, string]> = [];
+  const unwalked = new Set<string>();
+  const analysed: Array<[string, string, string, string]> = [];
+  let sold = 0;
+  // The file just before the period too, for its scans only: a body scanned at the end of one session and walked on at
+  // the start of the next (the store, when given, knows the older ones).
+  const firstIn = files.findIndex((f) => !((from && f.last < from) || (to && f.first > to)));
+  if (firstIn > 0) {
+    const before = await statsOfFile(dir, files[firstIn - 1]!.name);
+    for (const k of before?.unwalked ?? []) unwalked.add(k);
+  }
+  for (const f of files) {
+    if ((from && f.last < from) || (to && f.first > to)) continue;
+    const st = await statsOfFile(dir, f.name);
+    if (signal?.aborted) return empty;
+    if (!st) continue;
+    for (const [at, key] of st.systems) {
+      if (!inRange(at)) continue;
+      systems.add(key);
+      jumps++;
+    }
+    for (const x of st.landings) if (inRange(x[0])) landings.push(x);
+    for (const x of st.disembarks) if (inRange(x[0])) disembarks.push(x);
+    for (const k of st.unwalked) unwalked.add(k);
+    for (const x of st.analysed) if (inRange(x[0])) analysed.push(x);
+    for (const [at, credits] of st.sold) if (inRange(at)) sold += credits;
+  }
+
+  // One landing per body within 5 minutes (a hop to move the ship is not a second landing).
+  landings.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  let landed = 0;
+  const lastAt = new Map<string, number>();
+  for (const [at, body] of landings) {
+    const t = Date.parse(at);
+    const prev = lastAt.get(body);
+    if (prev == null || t - prev >= 5 * 60_000) landed++;
+    lastAt.set(body, t);
+  }
+
+  // A first footfall: stepping out on a body a scan said nobody had walked, or one the store holds as one.
+  const firsts = new Set<string>();
+  for (const [, key] of disembarks) if (unwalked.has(key) || deps.firstFootfall?.(key)) firsts.add(key);
+
+  // Each species once per body, priced, x5 where this commander had the first footfall.
+  const seen = new Set<string>();
+  let value = 0;
+  for (const [, key, label, id] of analysed) {
+    const k = `${key}|${label.toLowerCase()}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const list = deps.price?.(label, id) ?? null;
+    if (list != null) value += list * (key && (firsts.has(key) || deps.firstFootfall?.(key)) ? 5 : 1);
+  }
+  return { from, to, systems: systems.size, jumps, landings: landed, firstFootfalls: firsts.size, analysed: seen.size, analysedValue: value, sold };
 }
