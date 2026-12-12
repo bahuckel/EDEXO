@@ -1563,14 +1563,19 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 }
 
 /* ---- session log modal (NEXT-TASKS 11; the full journal list, owner 2026-12-12) ---------------- */
+/* As a pop-up it takes most of the window; in a tab it fills the tab (tabs.css), and the list takes what is left. */
 .modal-panel--session {
   width: min(96vw, 80rem);
+  height: min(92vh, 80rem);
+  max-height: min(92vh, 80rem);
 }
 .modal-body--session {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
   gap: 0.6rem;
-  max-height: min(84vh, 64rem);
+  overflow: hidden;
 }
 .jlog-toolbar {
   display: flex;
@@ -1600,12 +1605,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 .jlog-dates {
   display: inline-flex;
   align-items: center;
-  gap: 0.7rem;
-}
-.jlog-dates label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 .jlog-dates__k {
   font-size: var(--fs-2xs);
@@ -1613,12 +1613,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
-}
-/* The theme's field, and the browser's own calendar in the dark. */
-.jlog-date.my-exo-search-input {
-  flex: 0 0 auto;
-  font-size: var(--fs-sm);
-  color-scheme: dark;
 }
 .jlog-status {
   display: flex;
@@ -1657,7 +1651,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  min-height: 14rem;
+  min-height: 0;
   border: 1px solid var(--accent-a15);
   background: var(--surface-1);
 }
@@ -1676,7 +1670,10 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 }
 .jlog-list {
   flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent-dim) transparent;
 }
 .jlog-empty {
   padding: 1rem 0.7rem;
@@ -1804,9 +1801,23 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   font-weight: 400;
   color: var(--muted);
 }
+/* One line: the text cut to fit, and "(+N others)" kept whole at its end. */
 .jlog-text {
+  display: flex;
+  min-width: 0;
+  gap: 0.45rem;
   color: var(--text-dim);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+}
+.jlog-text__main {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jlog-text__more {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-size: var(--fs-xs);
 }
 /* An open row: every field of its line, under the event column. */
 .jlog-detail {
@@ -1815,11 +1826,24 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   background: var(--accent-a06);
   font-size: var(--fs-sm);
 }
-.jlog-detail__burst {
-  margin: 0 0 0.6rem;
-  padding-left: 1.4rem;
+.jlog-detail__lead {
+  margin: 0 0 0.4rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.jlog-detail__list {
+  margin-bottom: 0.7rem;
+}
+.jlog-detail__list ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  columns: 3 16rem;
+  column-gap: 1.6rem;
   color: var(--text-dim);
-  columns: 2 20rem;
+}
+.jlog-detail__list li {
+  break-inside: avoid;
+  overflow-wrap: anywhere;
 }
 .jlog-detail__note {
   margin: 0 0 0.3rem;
@@ -1863,6 +1887,148 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   .jlog-detail {
     padding-left: 0.7rem;
   }
+}
+/* ---- the app's own date field and calendar (ui/DatePicker.tsx) ---------------------------------- */
+.dpick-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 9.5rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--accent-a38);
+  border-radius: 0;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+.dpick-field:hover,
+.dpick-field[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+.dpick-field:focus-visible {
+  outline: 1px solid var(--accent-bright);
+  outline-offset: 1px;
+}
+.dpick-field__v {
+  flex: 1 1 auto;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.dpick-field__ico {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+.dpick {
+  z-index: var(--z-popover, 60);
+  width: 17.5rem;
+  padding: 0.6rem 0.65rem 0.5rem;
+  border: 1px solid var(--accent-dim);
+  background: var(--panel);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), inset 0 0 18px var(--accent-a06);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+.dpick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.45rem;
+}
+.dpick-title {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent-bright);
+}
+.dpick-nav {
+  width: 1.8rem;
+  height: 1.6rem;
+  border: 1px solid var(--accent-a30);
+  background: transparent;
+  color: var(--accent);
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.dpick-nav:hover {
+  border-color: var(--accent);
+  background: var(--accent-a10);
+}
+.dpick-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.dpick-wd {
+  padding: 0.15rem 0 0.3rem;
+  text-align: center;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.dpick-day {
+  height: 1.95rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.dpick-day:hover:not(:disabled) {
+  border-color: var(--accent-a38);
+  background: var(--accent-a10);
+}
+.dpick-day:focus-visible {
+  outline: 1px solid var(--accent-bright);
+  outline-offset: -1px;
+}
+.dpick-day--out {
+  color: var(--text-faint);
+}
+.dpick-day--today {
+  border-color: var(--accent-a45);
+  color: var(--accent-bright);
+}
+.dpick-day--on,
+.dpick-day--on:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+}
+.dpick-day:disabled {
+  color: var(--text-faint);
+  opacity: 0.35;
+  cursor: default;
+}
+.dpick-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.45rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--accent-a15);
+}
+.dpick-link {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.dpick-link:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .facts--session {
   grid-template-columns: repeat(6, minmax(0, 1fr));

@@ -1,19 +1,22 @@
 /**
  * The session log (owner 2026-12-12: "It should be a full log similar to EDDiscovery's main screen, not just visited
- * systems landings footfalls and so on"): every journal line of a period but Music, newest first, one row each with
- * the time, an icon for its kind, the event in words and what it says (server/journalLog.ts, GET /api/journal-log).
- * Periods: this game session, the last day, 7 / 30 days, 3 / 6 months, a year, or two dates; a search box.
+ * systems landings footfalls and so on"): every journal line of a period but Music and ShipLocker, newest first, one
+ * row each with the time, an icon for the event, the event in words and what it says (server/journalLog.ts,
+ * GET /api/journal-log). Periods: this game session, the last day, 7 / 30 days, 3 / 6 months, a year, or two dates.
  *
- * Live (owner: "session log does not get live events"): while the period reaches today, the rows written since the
- * newest one are asked for every 2 s and come in at the top. A row opens to every field of its line. The icon is a
- * slot per row (a category glyph now); 1.4.7 puts an image per event in it.
+ * Live: while the period reaches today, the rows written since the newest one are asked for every 2 s and come in at
+ * the top. Every row is one line (owner: "if some message is too long (more than 1 line) just add something like
+ * (+12 others)"): a list is cut to what fits with "(+N others)", the rest of the row in its drawer with every field of
+ * its line. A burst of one event in the same second is one row; the same line written twice shows once.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { withTransition } from "./motion";
 import { fmtCrShort } from "@shared/format";
 import { useToast } from "./ui/feedback";
 import { ModalHead } from "./ui/ModalHead";
 import { useModal, useScreenRole } from "./ui/useModal";
+import { DatePicker, ymdOf as ymd } from "./ui/DatePicker";
+import { EventIcon } from "./sessionLogIcons";
 import type { SessionLogDTO } from "@shared/types";
 import type {
   JournalLogCategory,
@@ -42,10 +45,6 @@ const PERIOD_DAYS: Partial<Record<Period, number>> = { day: 1, "7d": 7, "30d": 3
 const PAGE = 300;
 const LIVE_MS = 2000;
 
-/** A local date as YYYY-MM-DD, for the date inputs. */
-const ymd = (d: Date): string =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
 /** The request's range for a period (custom: local midnight of the first day to the end of the last). */
 export function periodRange(
   period: Period,
@@ -68,94 +67,56 @@ const timeOf = (iso: string): string =>
 const dayOf = (iso: string): string =>
   new Date(iso).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
-/* ------------------------------------------------------------------------------------------------ icons */
+/* ------------------------------------------------------------------------------------------------ one line */
 
-/** One glyph per kind of event, drawn in the kind's colour: the slot 1.4.7 fills with an image per event. */
-const ICON_PATHS: Record<JournalLogCategory, ReactNode> = {
-  travel: <path d="M5 6l6 6-6 6M12 6l6 6-6 6" />,
-  scan: (
-    <>
-      <circle cx="12" cy="12" r="8" />
-      <circle cx="12" cy="12" r="3" />
-      <path d="M12 12l5.5-5.5" />
-    </>
-  ),
-  bio: <path d="M5 19c0-8 6-14 14-14 0 8-6 14-14 14zM5 19l8-8" />,
-  dock: <path d="M12 4v10M8 10l4 4 4-4M5 19h14" />,
-  combat: (
-    <>
-      <circle cx="12" cy="12" r="6.5" />
-      <path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5" />
-    </>
-  ),
-  comms: <path d="M4 5h16v11H10l-6 4z" />,
-  mission: <path d="M6 21V4h11l-2 4 2 4H6" />,
-  trade: <path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8" />,
-  money: (
-    <>
-      <circle cx="12" cy="12" r="8" />
-      <path d="M14.5 9h-3.5a1.5 1.5 0 000 3h2a1.5 1.5 0 010 3H9.5M12 7.5v1.5M12 15v1.5" />
-    </>
-  ),
-  ship: <path d="M12 3l7 17-7-4-7 4z" />,
-  materials: <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5" />,
-  onfoot: (
-    <>
-      <circle cx="12" cy="5.5" r="2.3" />
-      <path d="M12 8.5v6.5M8 21l4-6 4 6M7 11.5h10" />
-    </>
-  ),
-  carrier: <path d="M3 14h18l-2 4H5zM7 14V9h10v5M10.5 9V6h3v3" />,
-  game: <path d="M12 3v8M7.5 6.2a7.5 7.5 0 109 0" />,
-  media: (
-    <>
-      <rect x="3" y="7" width="18" height="13" rx="2" />
-      <circle cx="12" cy="13.5" r="3.3" />
-      <path d="M8.5 7l1.5-2.5h4L15.5 7" />
-    </>
-  ),
-  other: <circle cx="12" cy="12" r="2.5" />,
-};
+/** A row's whole text: the lead, then its list. */
+const fullText = (text: string, items?: string[]): string =>
+  items?.length ? `${text}${text ? ": " : ""}${items.join(" · ")}` : text;
 
-const CATEGORY_NAME: Record<JournalLogCategory, string> = {
-  travel: "Travel",
-  scan: "Scans and signals",
-  bio: "Exobiology",
-  dock: "Docking and landing",
-  combat: "Combat and crime",
-  comms: "Messages and wing",
-  mission: "Missions",
-  trade: "Trade, mining and colonisation",
-  money: "Credits",
-  ship: "Ship and outfitting",
-  materials: "Materials and engineering",
-  onfoot: "On foot",
-  carrier: "Fleet carrier",
-  game: "Game and commander",
-  media: "Screenshots",
-  other: "Other",
-};
+const others = (k: number): string => `(+${k.toLocaleString("en-US")} other${k === 1 ? "" : "s"})`;
 
-function EventIcon({ cat, event }: { cat: JournalLogCategory; event: string }) {
-  return (
-    <span className={`jlog-ico jlog-ico--${cat}`} data-event={event} title={CATEGORY_NAME[cat]} aria-hidden>
-      <svg
-        viewBox="0 0 24 24"
-        width="16"
-        height="16"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {ICON_PATHS[cat]}
-      </svg>
-    </span>
-  );
+/**
+ * As much of a list as fits `budget` characters after its lead, at least one item, and how many are left for
+ * "(+N others)". A row with no list is cut by the cell itself (an ellipsis); its drawer has the rest.
+ */
+export function fitLine(text: string, items: string[] | undefined, budget: number): { main: string; rest: number } {
+  if (!items?.length) return { main: text, rest: 0 };
+  let main = text;
+  let shown = 0;
+  for (let i = 0; i < items.length; i++) {
+    const left = items.length - i - 1;
+    const next = `${main}${i === 0 ? (text ? ": " : "") : " · "}${items[i]}`;
+    if (shown > 0 && next.length + (left ? others(left).length + 1 : 0) > budget) break;
+    main = next;
+    shown++;
+  }
+  return { main, rest: items.length - shown };
 }
 
-/* ------------------------------------------------------------------------------------------------ rows */
+/** Same texts counted once each, the most frequent first: ["A", "B", "A"] -> ["A ×2", "B"]. */
+function counted(list: string[]): string[] {
+  const m = new Map<string, number>();
+  for (const x of list) m.set(x, (m.get(x) ?? 0) + 1);
+  return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([k, c]) => (c > 1 ? `${k} ×${c}` : k));
+}
+
+/**
+ * The words every text starts with, cut back to a whole word ("Beta AB 8, …" and "Beta AB 6, …" -> "Beta AB"), when
+ * they are long enough to be a name worth saying once (a burst of scans in one system).
+ */
+export function sharedStart(texts: string[]): string {
+  if (texts.length < 2) return "";
+  let p = texts[0]!;
+  for (const t of texts) {
+    let i = 0;
+    while (i < p.length && i < t.length && p[i] === t[i]) i++;
+    p = p.slice(0, i);
+    if (!p) return "";
+  }
+  const cut = p.lastIndexOf(" ");
+  const start = cut > 0 ? p.slice(0, cut) : "";
+  return start.length >= 10 && texts.every((t) => t.length > start.length + 1) ? start : "";
+}
 
 /** One row on screen: a journal line, or a same-second burst of one event (like EDDiscovery's "2 Texts From npc"). */
 interface ShownRow {
@@ -164,13 +125,72 @@ interface ShownRow {
   event: string;
   label: string;
   cat: JournalLogCategory;
+  icon: string;
+  /** Lines in the burst (exact repeats counted once). */
   count: number;
-  texts: string[];
+  text: string;
+  items?: string[];
 }
 
-function asText(rows: JournalLogRowDTO[]): string {
-  return rows.map((r) => `${ymd(new Date(r.at))} ${timeOf(r.at)}  ${r.label}${r.text ? `  ${r.text}` : ""}`).join("\n") + "\n";
+/** Day headings between the rows; a burst as one row, its lines as the list; a line written twice as one. */
+export function groupRows(rows: JournalLogRowDTO[]): Array<{ day: string; rows: ShownRow[] }> {
+  const out: Array<{ day: string; rows: ShownRow[]; texts: string[][] }> = [];
+  for (const r of rows) {
+    const day = dayOf(r.at);
+    let last = out[out.length - 1];
+    if (!last || last.day !== day) {
+      last = { day, rows: [], texts: [] };
+      out.push(last);
+    }
+    const prev = last.rows[last.rows.length - 1];
+    const full = fullText(r.text, r.items);
+    if (prev && prev.event === r.event && prev.at === r.at) {
+      last.texts[last.texts.length - 1]!.push(full);
+      continue;
+    }
+    last.rows.push({ id: r.id, at: r.at, event: r.event, label: r.label, cat: r.cat, icon: r.icon, count: 1, text: r.text, items: r.items });
+    last.texts.push([full]);
+  }
+  return out.map((g) => ({
+    day: g.day,
+    rows: g.rows.map((row, i) => {
+      const texts = g.texts[i]!;
+      const distinct = new Set(texts);
+      if (texts.length === 1 || distinct.size === 1) return row; // one line, or the same line written again
+      // A shared start (the system of a burst of scans) is said once, before the list.
+      const start = sharedStart([...distinct]);
+      const rest = start ? texts.map((t) => t.slice(start.length).replace(/^[\s,:]+/, "")) : texts;
+      return { ...row, count: texts.length, text: start, items: counted(rest) };
+    }),
+  }));
 }
+
+/** How many characters fit the Details column: its width over the width of the list's own letters. */
+function useCharBudget(headCell: React.RefObject<HTMLElement | null>, list: React.RefObject<HTMLElement | null>): number {
+  const [budget, setBudget] = useState(120);
+  useLayoutEffect(() => {
+    const cell = headCell.current;
+    const box = list.current;
+    if (!cell || !box) return;
+    const ctx = document.createElement("canvas").getContext("2d");
+    const measure = () => {
+      const sample = box.querySelector(".jlog-text") ?? box;
+      if (ctx) ctx.font = getComputedStyle(sample).font;
+      const probe = "Resource Extraction Site [High] · Conflict Zone · 6 Planetary Mining Location";
+      const per = ctx ? ctx.measureText(probe).width / probe.length : 7;
+      // The narrow layout hides the column's head: the list minus the time and icon columns.
+      const width = cell.offsetWidth || box.clientWidth - 140;
+      setBudget(Math.max(24, Math.floor(width / Math.max(4, per)) - 2));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [headCell, list]);
+  return budget;
+}
+
+/* ------------------------------------------------------------------------------------------------ drawer */
 
 /** An id is a name, not an amount: no thousands separators ("SystemAddress", "MarketID", "BodyID"). */
 const IS_ID = /(ID|Id|Address)$/;
@@ -193,36 +213,41 @@ function fieldText(v: unknown, key = ""): string {
     .filter(([k]) => !k.endsWith("_Localised"))
     .map(([k, x]) => {
       const words = o[`${k}_Localised`];
-      return `${k}: ${typeof words === "string" && words ? words : fieldText(x, k)}`;
+      return `${k}: ${typeof words === "string" && words && !words.startsWith("$") ? words : fieldText(x, k)}`;
     })
     .join(", ");
 }
 
-/** Every field of one line, fetched when the row opens. */
-function LineDetail({ id, burst }: { id: string; burst: string[] | null }) {
+/** The rest of a row: its whole text or list, then every field of its line (fetched when it opens). */
+function LineDetail({ row }: { row: ShownRow }) {
   const [line, setLine] = useState<JournalLogLineDTO | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const ac = new AbortController();
-    fetch(`/api/journal-log/line?id=${encodeURIComponent(id)}`, { signal: ac.signal })
+    fetch(`/api/journal-log/line?id=${encodeURIComponent(row.id)}`, { signal: ac.signal })
       .then((r) => (r.ok ? (r.json() as Promise<JournalLogLineDTO>) : Promise.reject(new Error(String(r.status)))))
       .then(setLine)
       .catch(() => {
         if (!ac.signal.aborted) setFailed(true);
       });
     return () => ac.abort();
-  }, [id]);
+  }, [row.id]);
   const fields = line
     ? Object.entries(line.fields).filter(([k]) => k !== "timestamp" && k !== "event" && !k.endsWith("_Localised"))
     : [];
   return (
     <div className="jlog-detail">
-      {burst && burst.length > 1 ? (
-        <ol className="jlog-detail__burst">
-          {burst.map((t, i) => (
-            <li key={i}>{t}</li>
-          ))}
-        </ol>
+      {row.items?.length ? (
+        <div className="jlog-detail__list">
+          {row.text ? <p className="jlog-detail__lead">{row.text}</p> : null}
+          <ul>
+            {row.items.map((t, i) => (
+              <li key={i}>{t}</li>
+            ))}
+          </ul>
+        </div>
+      ) : row.text ? (
+        <p className="jlog-detail__lead">{row.text}</p>
       ) : null}
       {failed ? (
         <p className="dim tiny">This line could not be read (the journal file moved or changed).</p>
@@ -230,7 +255,7 @@ function LineDetail({ id, burst }: { id: string; burst: string[] | null }) {
         <p className="dim tiny">Reading the line…</p>
       ) : (
         <>
-          {burst && burst.length > 1 ? <p className="jlog-detail__note dim tiny">The first of the {burst.length} lines:</p> : null}
+          {row.count > 1 ? <p className="jlog-detail__note dim tiny">Fields of the first of the {row.count} lines:</p> : null}
           <dl className="jlog-detail__fields">
             {fields.map(([k, v]) => {
               const words = line.fields[`${k}_Localised`];
@@ -238,7 +263,7 @@ function LineDetail({ id, burst }: { id: string; burst: string[] | null }) {
                 <div key={k} className="jlog-detail__f">
                   <dt>{k}</dt>
                   <dd>
-                    {typeof words === "string" && words ? (
+                    {typeof words === "string" && words && !words.startsWith("$") ? (
                       <>
                         {words} <span className="dim">({fieldText(v, k)})</span>
                       </>
@@ -255,6 +280,19 @@ function LineDetail({ id, burst }: { id: string; burst: string[] | null }) {
     </div>
   );
 }
+
+function asText(rows: JournalLogRowDTO[]): string {
+  return (
+    rows
+      .map((r) => {
+        const t = fullText(r.text, r.items);
+        return `${ymd(new Date(r.at))} ${timeOf(r.at)}  ${r.label}${t ? `  ${t}` : ""}`;
+      })
+      .join("\n") + "\n"
+  );
+}
+
+/* ------------------------------------------------------------------------------------------------ screen */
 
 export function SessionLogModal({ log, onClose }: { log: SessionLogDTO | null; onClose: () => void }) {
   const dialogRef = useModal<HTMLDivElement>(true, onClose);
@@ -274,6 +312,9 @@ export function SessionLogModal({ log, onClose }: { log: SessionLogDTO | null; o
   const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
   const [tick, setTick] = useState(0);
   const ask = useRef<AbortController | null>(null);
+  const detailsHead = useRef<HTMLSpanElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const budget = useCharBudget(detailsHead, listRef);
 
   // The search waits for a pause in typing.
   useEffect(() => {
@@ -372,24 +413,7 @@ export function SessionLogModal({ log, onClose }: { log: SessionLogDTO | null; o
     };
   }, [live, head, loading, q, range.to, tick]);
 
-  // Day headings between the rows, and a same-second burst of one event as one row.
-  const grouped = useMemo(() => {
-    const out: Array<{ day: string; rows: ShownRow[] }> = [];
-    for (const r of rows) {
-      const day = dayOf(r.at);
-      let last = out[out.length - 1];
-      if (!last || last.day !== day) {
-        last = { day, rows: [] };
-        out.push(last);
-      }
-      const prev = last.rows[last.rows.length - 1];
-      if (prev && prev.event === r.event && prev.at === r.at) {
-        prev.count++;
-        if (r.text) prev.texts.push(r.text);
-      } else last.rows.push({ id: r.id, at: r.at, event: r.event, label: r.label, cat: r.cat, count: 1, texts: r.text ? [r.text] : [] });
-    }
-    return out;
-  }, [rows]);
+  const grouped = useMemo(() => groupRows(rows), [rows]);
 
   const copy = async () => {
     if (!rows.length) return;
@@ -451,26 +475,21 @@ export function SessionLogModal({ log, onClose }: { log: SessionLogDTO | null; o
             <div className="jlog-tools">
               {period === "custom" ? (
                 <span className="jlog-dates">
-                  <label>
-                    <span className="jlog-dates__k">From</span>
-                    <input
-                      type="date"
-                      className="my-exo-search-input jlog-date"
-                      value={custom.from}
-                      max={custom.to || undefined}
-                      onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))}
-                    />
-                  </label>
-                  <label>
-                    <span className="jlog-dates__k">To</span>
-                    <input
-                      type="date"
-                      className="my-exo-search-input jlog-date"
-                      value={custom.to}
-                      min={custom.from || undefined}
-                      onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))}
-                    />
-                  </label>
+                  <span className="jlog-dates__k">From</span>
+                  <DatePicker
+                    label="From"
+                    value={custom.from}
+                    max={custom.to || undefined}
+                    onChange={(v) => setCustom((c) => ({ ...c, from: v }))}
+                  />
+                  <span className="jlog-dates__k">To</span>
+                  <DatePicker
+                    label="To"
+                    value={custom.to}
+                    min={custom.from || undefined}
+                    max={ymd(new Date())}
+                    onChange={(v) => setCustom((c) => ({ ...c, to: v }))}
+                  />
                 </span>
               ) : null}
               <input
@@ -536,9 +555,9 @@ export function SessionLogModal({ log, onClose }: { log: SessionLogDTO | null; o
               <span>Time</span>
               <span />
               <span>Event</span>
-              <span>Details</span>
+              <span ref={detailsHead}>Details</span>
             </div>
-            <div className="jlog-list">
+            <div className="jlog-list" ref={listRef}>
               {!loading && !failed && !rows.length ? (
                 <p className="dim jlog-empty">
                   {q
@@ -553,6 +572,7 @@ export function SessionLogModal({ log, onClose }: { log: SessionLogDTO | null; o
                   <h4 className="jlog-day__h">{g.day}</h4>
                   {g.rows.map((r) => {
                     const isOpen = open === r.id;
+                    const fit = fitLine(r.text, r.items, budget);
                     return (
                       <div key={r.id} className="jlog-rowwrap">
                         <button
@@ -562,14 +582,17 @@ export function SessionLogModal({ log, onClose }: { log: SessionLogDTO | null; o
                           onClick={() => setOpen(isOpen ? null : r.id)}
                         >
                           <span className="jlog-t">{timeOf(r.at)}</span>
-                          <EventIcon cat={r.cat} event={r.event} />
+                          <EventIcon icon={r.icon} cat={r.cat} event={r.event} />
                           <span className="jlog-ev" title={r.label}>
                             {r.label}
                             {r.count > 1 ? <span className="jlog-n"> ×{r.count}</span> : null}
                           </span>
-                          <span className="jlog-text">{r.texts.join(" · ")}</span>
+                          <span className="jlog-text">
+                            <span className="jlog-text__main">{fit.main}</span>
+                            {fit.rest > 0 ? <span className="jlog-text__more">{others(fit.rest)}</span> : null}
+                          </span>
                         </button>
-                        {isOpen ? <LineDetail id={r.id} burst={r.count > 1 ? r.texts : null} /> : null}
+                        {isOpen ? <LineDetail row={r} /> : null}
                       </div>
                     );
                   })}
@@ -599,19 +622,20 @@ function SessionLogHelp() {
     <>
       <p>
         Every line the game writes to its journal in the period you pick, newest first: jumps, scans, docking, messages,
-        combat, missions, trade, materials, biology and the rest (all but the music changes), each with the time, an
-        icon for its kind, the event and what it says. Click a row for every field of its line.
+        combat, missions, trade, materials, biology and the rest (all but the music changes and the ship locker
+        refreshes), each with the time, an icon for the event, the event and what it says.
+      </p>
+      <p>
+        Each row is one line. A long list ends in <strong>(+N others)</strong>; click the row for all of it and every
+        field of its journal line. A burst of one event in the same second (a system&apos;s signals on arrival) is one
+        row with a count, and a line the game wrote twice shows once.
       </p>
       <p>
         <strong>This session</strong> starts at your last login to the game. <strong>Dates…</strong> shows two dates;
         both days count in full. While the period reaches today the list is <strong>live</strong>: new lines come in at
-        the top as the game writes them.
-      </p>
-      <p>
-        The search looks in the event&apos;s name, the text and the journal line itself, so a system, body or station
-        name always finds its lines. A burst of one event in the same second (a system&apos;s signals on arrival) is one
-        row with a count. The counts at the top of This session are what EDEXO tracked since it started.{" "}
-        <strong>Copy</strong> puts the rows shown on the clipboard as text.
+        the top as the game writes them. The search looks in the event&apos;s name, the text and the journal line
+        itself, so a system, body or station name always finds its lines. <strong>Copy</strong> puts the rows shown on
+        the clipboard as text.
       </p>
     </>
   );

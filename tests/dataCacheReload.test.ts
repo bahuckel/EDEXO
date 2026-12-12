@@ -296,6 +296,7 @@ describe("every cache of a refreshed data file", () => {
     "routes/galaxyDataRoutes.ts": "a WeakMap keyed by the species database: a reload makes a new key",
     "edexoApiFronts.ts": "EDEXO-API's front list (\"species\" is a front's name), not a data file",
     "edexoApiRemoteSystem.ts": "its kept answers are EDEXO-API's for a minute; the English names are read through journalEnglish.ts",
+    "journalLog.ts": "the Session log's wording (\"species\" is a word in a row) and the journal files' spans, not a data file",
   };
 
   it("is cleared by Refresh exomastery", async () => {

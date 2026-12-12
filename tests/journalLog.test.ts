@@ -2,9 +2,14 @@ import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { fitLine, groupRows } from "../src/client/SessionLogModal.js";
+import { ICON_KEYS } from "../src/client/sessionLogIcons.js";
 import {
+  HIDDEN_EVENTS,
   describeLine,
+  describeRow,
   eventCategory,
+  eventIcon,
   eventLabel,
   readJournalLog,
   readJournalLogLine,
@@ -60,13 +65,20 @@ describe("the session log's journal list", () => {
 
   it("says what a line says, and turns game symbols into words", () => {
     expect(describeLine({ event: "DockingGranted", StationName: "Kershner Terminal", LandingPad: 2, StationType: "Coriolis" })).toBe(
-      "Kershner Terminal on pad 2, Type: Coriolis",
+      "Kershner Terminal, pad 2",
     );
     expect(describeLine({ event: "Died", KillerName: "Power Security Force", KillerShip_Localised: "Viper Mk III", KillerRank: "Competent" })).toBe(
-      "Killed by Power Security Force, Ship: Viper Mk III, Rank: Competent",
+      "Killed by Power Security Force (Viper Mk III, Competent)",
     );
-    expect(describeLine({ event: "ShieldState", ShieldsUp: false })).toBe("Shields Down");
-    expect(describeLine({ event: "HullDamage", Health: 0.19 })).toBe("19%");
+    // A ship id with no words of its own, and a code where the game's words should be.
+    expect(describeLine({ event: "Died", KillerName: "Lille Skutt", KillerShip: "federation_gunship" })).toBe("Killed by Lille Skutt (Federal Gunship)");
+    expect(describeLine({ event: "BuySuit", Name: "$ExplorationSuit_Class2_Name;", Name_Localised: "$ExplorationSuit_Class2_Name;", Price: 750000 })).toBe(
+      "Artemis Suit G2, 750,000 cr",
+    );
+    expect(describeLine({ event: "ShieldState", ShieldsUp: false })).toBe("Shields down");
+    expect(describeLine({ event: "HullDamage", Health: 0.19 })).toBe("Hull at 19%");
+    expect(describeLine({ event: "MarketBuy", Type: "palladium", Count: 2, TotalCost: 100 })).toBe("2 Palladium, 100 cr, 50 cr each");
+    expect(describeLine({ event: "FSDJump", StarSystem: "Beta", JumpDist: 4.381, FuelUsed: 0.004 })).toBe("Beta, 4.38 ly, fuel 0.004 t");
     expect(describeLine({ event: "ReceiveText", From: "", Message: "Entered Channel: Alpha" })).toBe("Entered Channel: Alpha");
     expect(describeLine({ event: "MissionAccepted", Name: "Mission_Collect_name", LocalisedName: "Collect 10 units", Reward: 5000 })).toBe(
       "Collect 10 units, 5,000 cr",
@@ -75,6 +87,55 @@ describe("the session log's journal list", () => {
     expect(tidySymbol("Plain text")).toBe("Plain text");
     // An event without its own wording still says something, and leaves ids out.
     expect(describeLine({ event: "SomeNewEvent", ServerId: 123456, Thing: "Value", Count: 3 })).toBe("Thing: Value, Count: 3");
+  });
+
+  it("keeps a list apart from its lead, for the window to shorten", () => {
+    expect(describeRow({ event: "FSSBodySignals", BodyName: "Beta 1", Signals: [{ Type_Localised: "Geological", Count: 3 }, { Type: "$SAA_SignalType_Biological;", Type_Localised: "Biological", Count: 2 }] })).toEqual({
+      text: "Beta 1",
+      items: ["3 Geological", "2 Biological"],
+    });
+    expect(describeRow({ event: "Docked", StationName: "Daedalus", StarSystem: "Sol" })).toEqual({ text: "Daedalus, Sol" });
+  });
+
+  it("gives every line an icon the window draws, and hides Music and ShipLocker", () => {
+    expect(HIDDEN_EVENTS.has("Music") && HIDDEN_EVENTS.has("ShipLocker")).toBe(true);
+    expect(eventIcon("Scan", { StarType: "F" })).toBe("star");
+    expect(eventIcon("Scan", { PlanetClass: "Sudarsky class I gas giant" })).toBe("giant");
+    expect(eventIcon("Scan", { PlanetClass: "Icy body" })).toBe("planet");
+    expect(eventIcon("Scan", {})).toBe("belt");
+    expect(eventIcon("ShieldState", { ShieldsUp: true })).toBe("shield");
+    expect(eventIcon("NoSuchEvent", {})).toBe("");
+    // Every key the server can give, the client can draw.
+    for (const ev of ["FSDJump", "Docked", "Died", "ReceiveText", "MarketBuy", "Loadout", "Screenshot", "Scanned", "CarrierStats", "Rank"]) {
+      expect(ICON_KEYS).toContain(eventIcon(ev, {}));
+    }
+  });
+
+  it("fits a list on one line and counts the rest", () => {
+    const items = ["Conflict Zone ×6", "Resource Extraction Site [High] ×7", "Beer Gateway", "Bulgakov Gateway"];
+    expect(fitLine("", items, 70)).toEqual({ main: "Conflict Zone ×6 · Resource Extraction Site [High] ×7", rest: 2 });
+    expect(fitLine("", items, 10)).toEqual({ main: "Conflict Zone ×6", rest: 3 }); // at least one item
+    expect(fitLine("Beta 1", ["3 Geological"], 80)).toEqual({ main: "Beta 1: 3 Geological", rest: 0 });
+    expect(fitLine("Plain text", undefined, 5)).toEqual({ main: "Plain text", rest: 0 });
+  });
+
+  it("folds a same-second burst into one row and shows a line written twice once", () => {
+    const row = (id: string, event: string, text: string, at = "2026-12-12T10:00:00Z") =>
+      ({ id, at, event, label: event, text, cat: "scan", icon: "signal" }) as const;
+    const g = groupRows([
+      row("a", "FSSAllBodiesFound", "Beta: all 5 bodies found"),
+      row("b", "FSSAllBodiesFound", "Beta: all 5 bodies found"),
+      row("c", "FSSSignalDiscovered", "Conflict Zone"),
+      row("d", "FSSSignalDiscovered", "Beer Gateway"),
+      row("e", "FSSSignalDiscovered", "Conflict Zone"),
+      row("f", "FSSSignalDiscovered", "Nav Beacon", "2026-12-12T09:59:59Z"),
+    ]);
+    const rows = g[0]!.rows;
+    expect(rows.map((r) => [r.event, r.count, r.text, r.items])).toEqual([
+      ["FSSAllBodiesFound", 1, "Beta: all 5 bodies found", undefined],
+      ["FSSSignalDiscovered", 3, "", ["Conflict Zone ×2", "Beer Gateway"]],
+      ["FSSSignalDiscovered", 1, "Nav Beacon", undefined],
+    ]);
   });
 
   it("lists a range newest first, across files, with every event but Music, each with an id and a kind", async () => {

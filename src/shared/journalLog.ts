@@ -27,8 +27,13 @@ export interface JournalLogRowDTO {
   event: string;
   /** The event in words ("Docking Granted"). */
   label: string;
+  /** What it says; for a list (signals, species, items) the lead before it. */
   text: string;
+  /** The list, which the window shortens to fit one line ("(+12 others)"). */
+  items?: string[];
   cat: JournalLogCategory;
+  /** The icon of this line (client/sessionLogIcons.tsx); "" = its kind's glyph. */
+  icon: string;
 }
 
 export interface JournalLogPageDTO {
