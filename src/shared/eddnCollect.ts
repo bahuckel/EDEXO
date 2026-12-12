@@ -391,10 +391,15 @@ export interface EddnCodexRowDTO {
 
 export interface EddnScoreRowDTO {
   app: string;
-  uploaders: number;
+  /**
+   * EDDN's anonymous sender ids x 3 minutes (an id lasts about 3 minutes, so commanders can't be counted:
+   * server/eddn/collectScoreboard.ts). One decimal.
+   */
+  commanderHours: number;
   events: number;
   points: number;
-  perUploader: number;
+  /** Points per commander-hour. */
+  perHour: number;
   newShare: number;
   footfallShare: number;
   bubble: number;

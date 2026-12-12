@@ -10,9 +10,23 @@
  *     ScanOrganic Log           50, or 500 with the first-footfall bonus
  *     ScanOrganic Analyse       +50, or +500 (EDDN refuses Analyse: the third scan of a species stands in)
  *
- * Points go to the app (`header.softwareName`); the fair figure is points per uploader. Pairing (honk ↔ arrival star,
- * DSS ↔ scan, samples ↔ log) keys on the gateway's anonymous uploader hash plus the app, in memory with a time limit.
- * Only rollups per day are kept (per app and category, per app and uploader).
+ * Points go to the app (`header.softwareName`).
+ *
+ * ### EDDN's sender id lasts 3 minutes (owner 2026-12-12: "issues with it when it comes to either the points or the
+ * amount of users")
+ *
+ * The relay gives every sender a new anonymous `uploaderID` about every 3 minutes (the EDDN archive, 2026-12-08/09: of
+ * 2,150 ids with 3+ messages none lasted past 179 s; 1 of 7,828 ids came back the next day). So:
+ *
+ * - **Commanders can't be counted.** An id is one commander active for up to 3 minutes; the scoreboard counted ids as
+ *   commanders (his own EDEXO showed 108 "commanders" for a day of his play). Now ids are counted per app and day and
+ *   shown as commander-hours (ids x 3 minutes), and apps are ranked by points per commander-hour.
+ * - **Pairing by id lost the firsts.** A first map needs the body's earlier scan, the footfall bonus too, the third
+ *   organic scan the first two: minutes apart, so usually under another id (his data, 2026-12-12: 3 % of maps first
+ *   while 63 % of scans were; 24 % of organic logs reached a third scan, the archive says nearly all do). Pairing now
+ *   keys on the app and the system / body, kept 6 hours: two commanders of one app on one body at once can mix.
+ * - **One row per id per day** (232,000 after 9 days, 36 MB of the collector file, written every minute) became one
+ *   count per app and day; the old rows are folded into it on load.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { toId64String } from "../../feeder/bigIntJson.js";
@@ -34,6 +48,9 @@ export const SCORE_POINTS = {
 
 export type ScoreCategory = keyof typeof SCORE_POINTS | "bubble";
 
+/** How long EDDN keeps one anonymous sender id (see the header). */
+export const ID_MINUTES = 3;
+
 export const SCORE_RULES_TEXT = [
   "Exploring within the Bubble gives no points. Outside it:",
   "Honk (FSSDiscoveryScan): 1 point, 10 for a system nobody had discovered.",
@@ -41,19 +58,22 @@ export const SCORE_RULES_TEXT = [
   "DSS (mapping): 10 points, 50 for a first map.",
   "Organic log: 50 points, 500 with the first-footfall bonus.",
   "Organic analyse (the third scan): another 50, or 500 with the first-footfall bonus.",
+  "Apps are ranked by points per commander-hour: one commander playing for an hour.",
 ];
 
 export const SCORE_CAVEATS = [
+  "EDDN gives every sender a new anonymous id about every 3 minutes, so commanders can't be counted: an id is one commander active for up to 3 minutes, and commander-hours are ids x 3 minutes (time spent sending, not time in the game).",
+  "Scans, maps and organic samples are matched by app and system / body, not by commander: two commanders using the same app on the same body at the same time can be mixed up.",
   "EDDN has no SAAScanComplete; SAASignalsFound (sent when a DSS finishes) stands in for it, so a body mapped without any signal counts for nobody.",
   "EDDN refuses ScanOrganic Analyse; the third scan of a species on a body is scored as the analyse.",
-  "A honk carries no discovered flag: it is new when the same uploader's arrival-star scan says nobody had discovered it.",
+  "A honk carries no discovered flag: it is new when the system's arrival-star scan (same app) says nobody had discovered it.",
   "The first-footfall bonus needs the body's scan to say nobody walked there (Odyssey senders only), outside the Bubble and any populated system.",
   "The Bubble is the list of systems Frontier populated (data/galaxy/developer-populated-systems.json).",
   "Points go to the uploading app; one commander running two apps counts under each.",
 ];
 
 interface SysState {
-  honk: { at: number } | null;
+  honk: { at: number; uploader: string } | null;
   arrivalNew: boolean | null;
   populated: boolean | null;
   touched: number;
@@ -74,12 +94,11 @@ export interface ScoreDaily {
   points: number;
 }
 
-export interface ScoreUploader {
+/** Anonymous sender ids seen scoring, per day and app (one id = one commander for up to 3 minutes). */
+export interface ScoreIds {
   day: string;
   app: string;
-  uploader: string;
-  events: number;
-  points: number;
+  ids: number;
 }
 
 /** "E:D Market Connector [Windows]" → "E:D Market Connector". */
@@ -108,35 +127,47 @@ const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 const HONK_WINDOW_MS = 10 * 60_000;
 const STATE_TTL_MS = 6 * 60 * 60_000;
 const STATE_MAX = 200_000;
+/** An id is forgotten this long after it was last seen (it lasts 3 minutes). */
+const ID_TTL_MS = 10 * 60_000;
 
 export class EddnScorer {
   private readonly sys = new Map<string, SysState>();
   private readonly bodies = new Map<string, BodyState>();
   private daily = new Map<string, ScoreDaily>();
-  private uploaders = new Map<string, ScoreUploader>();
+  private ids = new Map<string, ScoreIds>();
+  /** `app|uploader` → last seen: each id counted once. */
+  private readonly seen = new Map<string, number>();
 
   constructor(
     private readonly bubble: ReadonlySet<string>,
     private readonly now: () => number = Date.now,
   ) {}
 
-  /** What was scored, kept: per day, app and category, and per day, app and uploader. */
-  rollups(): { daily: ScoreDaily[]; uploaders: ScoreUploader[] } {
-    return { daily: [...this.daily.values()], uploaders: [...this.uploaders.values()] };
+  /** What was scored, kept: per day, app and category, and the ids per day and app. */
+  rollups(): { daily: ScoreDaily[]; ids: ScoreIds[] } {
+    return { daily: [...this.daily.values()], ids: [...this.ids.values()] };
   }
 
-  restore(r: { daily?: unknown; uploaders?: unknown } | null | undefined): void {
+  /** Reads what `rollups` wrote; an older file's one row per uploader is counted into ids per day and app. */
+  restore(r: { daily?: unknown; ids?: unknown; uploaders?: unknown } | null | undefined): void {
     for (const d of Array.isArray(r?.daily) ? (r!.daily as ScoreDaily[]) : [])
       if (d && typeof d.day === "string" && typeof d.app === "string") this.daily.set(`${d.day}|${d.app}|${d.category}`, { ...d });
-    for (const u of Array.isArray(r?.uploaders) ? (r!.uploaders as ScoreUploader[]) : [])
-      if (u && typeof u.day === "string" && typeof u.uploader === "string") this.uploaders.set(`${u.day}|${u.app}|${u.uploader}`, { ...u });
+    for (const i of Array.isArray(r?.ids) ? (r!.ids as ScoreIds[]) : [])
+      if (i && typeof i.day === "string" && typeof i.app === "string" && typeof i.ids === "number") this.ids.set(`${i.day}|${i.app}`, { ...i });
+    for (const u of Array.isArray(r?.uploaders) ? (r!.uploaders as Array<{ day?: unknown; app?: unknown }>) : []) {
+      if (!u || typeof u.day !== "string" || typeof u.app !== "string") continue;
+      const k = `${u.day}|${u.app}`;
+      const row = this.ids.get(k) ?? { day: u.day, app: u.app, ids: 0 };
+      row.ids++;
+      this.ids.set(k, row);
+    }
   }
 
   /** Drops days older than `keepDays`. */
   prune(keepDays: number): void {
     const cut = dayOf(this.now() - keepDays * 86_400_000);
     for (const [k, d] of this.daily) if (d.day < cut) this.daily.delete(k);
-    for (const [k, u] of this.uploaders) if (u.day < cut) this.uploaders.delete(k);
+    for (const [k, i] of this.ids) if (i.day < cut) this.ids.delete(k);
   }
 
   ingest(env: EddnEnvelope): void {
@@ -163,8 +194,9 @@ export class EddnScorer {
     }
   }
 
+  /** The system as this app's senders saw it (not per id: an id lasts 3 minutes). */
   private sysState(c: Ctx): SysState {
-    const k = `${c.uploader}|${c.app}|${c.systemId64}`;
+    const k = `${c.app}|${c.systemId64}`;
     let st = this.sys.get(k);
     if (!st) {
       st = { honk: null, arrivalNew: null, populated: null, touched: this.now() };
@@ -176,7 +208,7 @@ export class EddnScorer {
   }
 
   private bodyState(c: Ctx, bodyId: number): BodyState {
-    const k = `${c.uploader}|${c.app}|${c.systemId64}|${bodyId}`;
+    const k = `${c.app}|${c.systemId64}|${bodyId}`;
     let st = this.bodies.get(k);
     if (!st) {
       st = { wasMapped: null, wasFootfalled: null, organics: {}, touched: this.now() };
@@ -191,7 +223,7 @@ export class EddnScorer {
     const st = this.sysState(c);
     if (c.inBubble) return this.score(c, "bubble");
     if (st.arrivalNew !== null) return this.score(c, st.arrivalNew ? "honkNew" : "honk");
-    st.honk = { at: this.now() };
+    st.honk = { at: this.now(), uploader: c.uploader };
   }
 
   private onScan(c: Ctx): void {
@@ -201,8 +233,10 @@ export class EddnScorer {
     if (typeof m.StarType === "string" && (num(m.DistanceFromArrivalLS) === 0 || bodyId === 0)) {
       st.arrivalNew = !c.inBubble && bool(m.WasDiscovered) === false;
       if (st.honk) {
+        const honk = st.honk;
         st.honk = null;
-        this.score(c, st.arrivalNew ? "honkNew" : "honk");
+        // The honk's own id: it was the honk that scored.
+        this.score({ ...c, uploader: honk.uploader }, st.arrivalNew ? "honkNew" : "honk");
       }
     }
     if (bodyId != null) {
@@ -243,35 +277,46 @@ export class EddnScorer {
   }
 
   private score(c: Ctx, category: ScoreCategory): void {
+    const t = this.now();
     const points = category === "bubble" ? 0 : SCORE_POINTS[category];
-    const day = dayOf(this.now());
+    const day = dayOf(t);
     const dk = `${day}|${c.app}|${category}`;
     const d = this.daily.get(dk) ?? { day, app: c.app, category, events: 0, points: 0 };
     d.events++;
     d.points += points;
     this.daily.set(dk, d);
-    const uk = `${day}|${c.app}|${c.uploader}`;
-    const u = this.uploaders.get(uk) ?? { day, app: c.app, uploader: c.uploader, events: 0, points: 0 };
-    u.events++;
-    u.points += points;
-    this.uploaders.set(uk, u);
+    // Each id once: one commander, up to 3 minutes.
+    const sk = `${c.app}|${c.uploader}`;
+    if (!this.seen.has(sk)) {
+      const ik = `${day}|${c.app}`;
+      const row = this.ids.get(ik) ?? { day, app: c.app, ids: 0 };
+      row.ids++;
+      this.ids.set(ik, row);
+      if (this.seen.size >= STATE_MAX) this.seen.delete(this.seen.keys().next().value!);
+    }
+    this.seen.set(sk, t);
   }
 
-  /** Honks past their window score as "discovered"; idle pairing state is forgotten. */
+  /** Honks past their window score as "discovered"; idle pairing state and old ids are forgotten. */
   sweep(): void {
     const t = this.now();
     for (const [k, st] of this.sys) {
       if (st.honk && t - st.honk.at > HONK_WINDOW_MS) {
+        const { uploader } = st.honk;
         st.honk = null;
-        const [uploader, app, systemId64] = k.split("|") as [string, string, string];
-        this.score({ uploader, app, systemId64, m: {}, inBubble: this.bubble.has(systemId64) }, this.bubble.has(systemId64) ? "bubble" : "honk");
+        const cut = k.lastIndexOf("|");
+        const app = k.slice(0, cut);
+        const systemId64 = k.slice(cut + 1);
+        const inBubble = this.bubble.has(systemId64);
+        this.score({ uploader, app, systemId64, m: {}, inBubble }, inBubble ? "bubble" : "honk");
       }
       if (t - st.touched > STATE_TTL_MS && !st.honk) this.sys.delete(k);
     }
     for (const [k, b] of this.bodies) if (t - b.touched > STATE_TTL_MS) this.bodies.delete(k);
+    for (const [k, at] of this.seen) if (t - at > ID_TTL_MS) this.seen.delete(k);
   }
 
-  /** The table for the last `days` days (0: everything kept), sorted by points per uploader. */
+  /** The table for the last `days` days (0: everything kept), sorted by points per commander-hour. */
   table(days: number): EddnScoreRowDTO[] {
     const cut = days > 0 ? dayOf(this.now() - (days - 1) * 86_400_000) : "";
     const apps = new Map<string, { events: number; points: number; fresh: number; footfall: number; bubble: number; scored: number; organic: number }>();
@@ -287,28 +332,23 @@ export class EddnScorer {
       if (d.category === "organicLogFootfall" || d.category === "organicAnalyseFootfall") a.footfall += d.events;
       apps.set(d.app, a);
     }
-    const people = new Map<string, Set<string>>();
-    for (const u of this.uploaders.values()) {
-      if (u.day < cut) continue;
-      const s = people.get(u.app) ?? new Set<string>();
-      s.add(u.uploader);
-      people.set(u.app, s);
-    }
+    const ids = new Map<string, number>();
+    for (const i of this.ids.values()) if (i.day >= cut) ids.set(i.app, (ids.get(i.app) ?? 0) + i.ids);
     return [...apps.entries()]
       .map(([app, a]) => {
-        const uploaders = people.get(app)?.size ?? 0;
+        const hours = ((ids.get(app) ?? 0) * ID_MINUTES) / 60;
         return {
           app,
-          uploaders,
+          commanderHours: Math.round(hours * 10) / 10,
           events: a.events,
           points: a.points,
-          perUploader: uploaders ? Math.round(a.points / uploaders) : 0,
+          perHour: hours ? Math.round(a.points / hours) : 0,
           newShare: a.scored ? a.fresh / a.scored : 0,
           footfallShare: a.organic ? a.footfall / a.organic : 0,
           bubble: a.bubble,
         };
       })
-      .sort((x, y) => y.perUploader - x.perUploader || y.points - x.points);
+      .sort((x, y) => y.perHour - x.perHour || y.points - x.points);
   }
 }
 

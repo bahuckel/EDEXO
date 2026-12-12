@@ -211,7 +211,7 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
         if (r?.token) codexRows.set(`${r.token}|${r.systemId64}|${r.body ?? ""}`, r);
       for (const f of Array.isArray(j.codexFirsts) ? (j.codexFirsts as unknown[]) : []) if (typeof f === "string") codexFirsts.add(f);
       for (const r of Array.isArray(j.removed) ? (j.removed as unknown[]) : []) if (typeof r === "string") forget(r);
-      scorer.restore(j.score as { daily?: unknown; uploaders?: unknown });
+      scorer.restore(j.score as { daily?: unknown; ids?: unknown; uploaders?: unknown });
       clearNonPlantNew();
     } catch {
       /* a broken file: start again, it is written over at the next save */

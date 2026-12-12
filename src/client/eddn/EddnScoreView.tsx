@@ -1,6 +1,7 @@
 /**
  * The EDDN watch tab's Scoreboard (the collector's, server/eddn/collectScoreboard.ts): points per uploading app over
  * a window of days, from what the relay carried while the watch was on, with the scoring rules and their caveats.
+ * Ranked by points per commander-hour (owner 2026-12-12: EDDN's sender ids last 3 minutes, so commanders can't be counted).
  * Every column sorts both ways (owner 2026-12-04).
  */
 import { useEffect, useMemo, useState } from "react";
@@ -17,19 +18,28 @@ const WINDOWS: readonly [number, string][] = [
 
 const pct = (v: number) => `${Math.round(v * 100)} %`;
 const n = (v: number) => v.toLocaleString("en-US");
+const h = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 const COLUMNS: Column<EddnScoreRowDTO>[] = [
   { key: "app", label: "App", value: (r) => r.app, render: (r) => r.app },
   {
-    key: "perUploader",
-    label: "Points per commander",
+    key: "perHour",
+    label: "Points per commander-hour",
     numeric: true,
-    title: "Points divided by the commanders uploading with it",
-    value: (r) => r.perUploader,
-    render: (r) => <b>{n(r.perUploader)}</b>,
+    title: "Points for one commander playing an hour with this app",
+    value: (r) => r.perHour,
+    render: (r) => <b>{n(r.perHour)}</b>,
   },
   { key: "points", label: "Points", numeric: true, value: (r) => r.points, render: (r) => n(r.points) },
-  { key: "uploaders", label: "Commanders", numeric: true, value: (r) => r.uploaders, render: (r) => n(r.uploaders) },
+  {
+    key: "commanderHours",
+    label: "Commander-hours",
+    numeric: true,
+    // Owner 2026-12-12: the old "Commanders" counted EDDN's 3-minute ids as people.
+    title: "Time commanders spent sending with this app. EDDN gives each sender a new anonymous id about every 3 minutes, so commanders themselves can't be counted",
+    value: (r) => r.commanderHours,
+    render: (r) => h(r.commanderHours),
+  },
   { key: "events", label: "Events", numeric: true, value: (r) => r.events, render: (r) => n(r.events) },
   {
     key: "newShare",
@@ -61,7 +71,7 @@ const NUMERIC = new Set(COLUMNS.filter((c) => c.numeric).map((c) => c.key));
 export function EddnScoreView() {
   const [days, setDays] = useState(1);
   const [data, setData] = useState<EddnScoreboard | null>(null);
-  const [sort, setSort] = useState<EddnSort>({ key: "perUploader", dir: -1 });
+  const [sort, setSort] = useState<EddnSort>({ key: "perHour", dir: -1 });
   useEffect(() => {
     let alive = true;
     const load = () =>
