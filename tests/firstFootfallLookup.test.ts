@@ -33,6 +33,18 @@ const make = (opts: { known?: string[]; visited?: string[]; now?: () => number }
   return { lookup, calls: f.calls, impl: f.impl };
 };
 
+describe("who answered (owner 2026-12-12)", () => {
+  it("EDSM when EDSM settled it, his journals when he has been there, nothing while unknown", async () => {
+    const { lookup } = make({ known: ["Sol"], visited: ["Shinrarta Dezhra"] });
+    expect(lookup.answeredBy("Sol")).toBeNull();
+    expect(lookup.answeredBy("Shinrarta Dezhra")).toBe("journal");
+    lookup.request(["Sol", "Nowhere AA-A z0-0"]);
+    await vi.waitFor(() => expect(lookup.verdict("Sol")).not.toBeNull());
+    expect(lookup.answeredBy("Sol")).toBe("edsm");
+    expect(lookup.answeredBy("Nowhere AA-A z0-0")).toBe("edsm");
+  });
+});
+
 describe("what is sent", () => {
   it("only system names: never the commander's EDSM name or key (owner, 2026-09-29)", async () => {
     const urls: string[] = [];

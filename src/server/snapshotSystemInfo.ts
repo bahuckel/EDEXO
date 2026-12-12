@@ -274,6 +274,7 @@ export function buildLiveShipFuelRangeDTO(
     starRoles,
     firstFootfallVerdict: (name) => lookup.verdict(name),
     firstFootfallNote: (name) => lookup.note(name),
+    firstFootfallBy: (name) => lookup.answeredBy(name),
   });
 
   if (!hasLiveStatusFuel && !navRoute) return null;

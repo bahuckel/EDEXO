@@ -236,6 +236,8 @@ export interface RouteAheadHopDTO {
   likelyFirstFootfall: boolean | null;
   /** When `likelyFirstFootfall` is null: why — "Waiting for EDSM", "EDSM rate limit — will retry"… */
   firstFootfallNote?: string | null;
+  /** Who settled `likelyFirstFootfall` (EDEXO-API, EDSM, or his own journals); null while unknown. */
+  firstFootfallBy?: "edexo-api" | "edsm" | "journal" | null;
 }
 
 /** Live ship fuel from `Status.json` + jump calibration from merged `Loadout` / `FSDJump`. */

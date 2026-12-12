@@ -224,6 +224,10 @@ describe("the route ahead and the planned route (owner 2026-12-10: EDEXO-API ins
     expect(look.verdict("Known One")).toBe(false);
     expect(look.verdict("Fresh Two")).toBe(true);
     expect(edsm).not.toHaveBeenCalled();
+    // Who answered, for the HUD (owner 2026-12-12).
+    expect(look.answeredBy("Known One")).toBe("edexo-api");
+    expect(look.answeredBy("Fresh Two")).toBe("edexo-api");
+    expect(look.answeredBy("Never Asked")).toBeNull();
   });
 
   it("would I be first: no answer and the backup off leaves the arrows grey, EDSM not asked", async () => {

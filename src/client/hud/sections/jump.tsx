@@ -38,7 +38,13 @@ type JumpTarget = NonNullable<HudSnapshot["jumpTarget"]> & {
   source?: string;
   discoveredByYou?: boolean;
   likelyFirstFootfall?: boolean | null;
+  firstFootfallBy?: "edexo-api" | "edsm" | "journal" | null;
 };
+
+/** Who answered a first-footfall verdict, as the HUD writes it (owner 2026-12-12). */
+export function footfallByName(by: "edexo-api" | "edsm" | "journal" | null | undefined): string | null {
+  return by === "edexo-api" ? "EDEXO-API" : by === "edsm" ? "EDSM" : by === "journal" ? "your journals" : null;
+}
 
 /*
   Who has been to the system ahead (owner, 2026-10-06; it read "nobody has been here"): Undiscovered in
@@ -49,6 +55,8 @@ type JumpTarget = NonNullable<HudSnapshot["jumpTarget"]> & {
 function Discovered({ jt }: { jt: JumpTarget | null }) {
   let label: string | null = null;
   let kind = "";
+  // Who answered (owner 2026-12-12): EDEXO-API or EDSM after Undiscovered / Discovered; "by you" needs no source.
+  const by = footfallByName(jt?.firstFootfallBy);
   if (jt && jt.starSystem && !jt.arrived) {
     if (jt.discoveredByYou) {
       label = "Discovered by you";
@@ -61,9 +69,16 @@ function Discovered({ jt }: { jt: JumpTarget | null }) {
       kind = "known";
     }
   }
+  const from = label && kind !== "you" && by ? by : null;
   return (
-    <div className={"jump__disc" + (kind ? " jump__disc--" + kind : "")} data-f="disc" hidden={!label}>
+    <div
+      className={"jump__disc" + (kind ? " jump__disc--" + kind : "")}
+      data-f="disc"
+      hidden={!label}
+      title={from ? `${label}: answered by ${from}` : undefined}
+    >
       {label || ""}
+      {from ? <span className="jump__disc-by"> · {from}</span> : null}
     </div>
   );
 }
@@ -528,13 +543,19 @@ export function renderRouteStrip(d: HudSnapshot, el: HTMLElement): void {
     */
     const ff = h.likelyFirstFootfall;
     const sepClass = ff === true ? " hop__sep--first" : ff === false ? "" : " hop__sep--unknown";
-    const sepTitle = ff == null && h.firstFootfallNote ? ' title="' + esc(h.firstFootfallNote) + '"' : "";
+    const byName = footfallByName(h.firstFootfallBy);
+    const sepTitle =
+      ff == null && h.firstFootfallNote
+        ? ' title="' + esc(h.firstFootfallNote) + '"'
+        : ff != null && byName
+          ? ' title="' + esc((ff ? "Nobody has been there" : "Someone has been there") + " (" + byName + ")") + '"'
+          : "";
     html +=
       (i ? '<span class="hop__sep' + sepClass + '"' + sepTitle + ' aria-hidden="true">››</span>' : "") +
       '<span class="hop hop--' +
       k.kind +
       '" title="' +
-      esc(h.starSystem + " — " + k.label + (ff === true ? " — nobody has been here" : "")) +
+      esc(h.starSystem + " — " + k.label + (ff === true ? " — nobody has been here" : "") + (ff != null && byName ? " (" + byName + ")" : "")) +
       '">' +
       esc(starTypeShort(h.starClass) || "?") +
       (h.refuel && h.refuel !== "none" ? fuelPumpHtml(h.refuel) : "") +

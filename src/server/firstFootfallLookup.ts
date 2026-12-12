@@ -66,6 +66,12 @@ const MIN_REQUEST_GAP_MS = 5_000;
 /** After EDSM says HTTP 429, wait this long before asking again. */
 export const RATE_LIMIT_BACKOFF_MS = 60_000;
 
+/**
+ * Who settled a verdict (owner 2026-12-12: "add who answered to the HUD discovered verdict"): EDEXO-API or EDSM, or
+ * the commander's own journals (he has been there). Shown beside Discovered / Undiscovered and in the arrows' titles.
+ */
+export type FirstFootfallBy = "edexo-api" | "edsm" | "journal";
+
 /** Why a name has no verdict. The HUD shows the arrow grey for all of them (owner, 2026-09-24). */
 export type LookupFailure = "rate-limit" | "http" | "network" | "bad-response";
 
@@ -92,6 +98,8 @@ const key = (name: string) => name.trim().toLowerCase();
 export class FirstFootfallLookup {
   /** name → EDSM has a record. Absent means "not asked yet or still in flight". */
   private readonly known = new Map<string, boolean>();
+  /** name → which service gave that answer. */
+  private readonly by = new Map<string, "edexo-api" | "edsm">();
   private readonly pending = new Set<string>();
   /**
    * `-Infinity` so the first request is never held back.
@@ -120,6 +128,14 @@ export class FirstFootfallLookup {
     if (this.deps.hasVisited(name)) return false;
     const hit = this.known.get(key(name));
     return hit === undefined ? null : !hit;
+  }
+
+  /** Who settled `verdict(name)`, or null while it is unknown. */
+  answeredBy(systemName: string): FirstFootfallBy | null {
+    const name = systemName?.trim();
+    if (!name) return null;
+    if (this.deps.hasVisited(name)) return "journal";
+    return this.known.has(key(name)) ? (this.by.get(key(name)) ?? null) : null;
   }
 
   /**
@@ -172,6 +188,7 @@ export class FirstFootfallLookup {
       if (known) {
         for (const n of all) {
           this.known.set(key(n), known.get(n) === true);
+          this.by.set(key(n), "edexo-api");
           this.pending.delete(key(n));
           this.failures.delete(key(n));
         }
@@ -233,6 +250,7 @@ export class FirstFootfallLookup {
       */
       for (const n of batch) {
         this.known.set(key(n), returned.has(key(n)));
+        this.by.set(key(n), "edsm");
         this.pending.delete(key(n));
         this.failures.delete(key(n));
       }

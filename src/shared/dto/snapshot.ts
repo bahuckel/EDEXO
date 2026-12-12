@@ -426,6 +426,8 @@ export interface AppSnapshot {
      * guess from EDSM would be the weaker source.
      */
     likelyFirstFootfall: boolean | null;
+    /** Who settled `likelyFirstFootfall` (server/firstFootfallLookup.ts); null while unknown. */
+    firstFootfallBy?: "edexo-api" | "edsm" | "journal" | null;
     /** The commander's journals say he discovered it (first to scan its arrival star). */
     discoveredByYou?: boolean;
   } | null;

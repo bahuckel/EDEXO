@@ -85,6 +85,7 @@ function withFirstFootfall(
   return {
     ...jt,
     likelyFirstFootfall: lookup.verdict(jt.starSystem),
+    firstFootfallBy: lookup.answeredBy(jt.starSystem),
     // The Next jump card's "Discovered by you" (owner, 2026-10-06): your journals say you were first.
     discoveredByYou: jt.systemAddress ? store.commanderDiscoveredSystem(jt.systemAddress) === true : false,
   };

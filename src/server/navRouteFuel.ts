@@ -98,6 +98,8 @@ export interface RouteAheadHop {
   likelyFirstFootfall: boolean | null;
   /** See `RouteAheadHopDTO.firstFootfallNote`. */
   firstFootfallNote?: string | null;
+  /** See `RouteAheadHopDTO.firstFootfallBy`. */
+  firstFootfallBy?: "edexo-api" | "edsm" | "journal" | null;
 }
 
 export interface NavRouteFuelAnalysis {
@@ -257,6 +259,8 @@ export function analyzeNavRouteFuel(opts: {
   firstFootfallVerdict?: (systemName: string) => boolean | null;
   /** Why a system has no verdict yet, for the HUD tooltip. See `FirstFootfallLookup.note`. */
   firstFootfallNote?: (systemName: string) => string | null;
+  /** Who settled a system's verdict. See `FirstFootfallLookup.answeredBy`. */
+  firstFootfallBy?: (systemName: string) => "edexo-api" | "edsm" | "journal" | null;
 }): NavRouteFuelAnalysis | null {
   const {
     route,
@@ -430,6 +434,7 @@ export function analyzeNavRouteFuel(opts: {
       refuel: j === refuelIdx ? refuelLevel : "none",
       likelyFirstFootfall: opts.firstFootfallVerdict?.(w.starSystem) ?? null,
       firstFootfallNote: opts.firstFootfallNote?.(w.starSystem) ?? null,
+      firstFootfallBy: opts.firstFootfallBy?.(w.starSystem) ?? null,
     });
   }
 
