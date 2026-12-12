@@ -99,10 +99,25 @@ export interface ApiDirectionStats {
   lastError: string | null;
 }
 
+/** One of a service's last calls (owner 2026-12-12: see what Spansh was asked, and why). */
+export interface ApiRecentCall {
+  at: number;
+  method: string;
+  /** Path and query, cut to 120 characters. */
+  path: string;
+  sends: boolean;
+  /** null: answered; else the failure ("HTTP 503", "timed out"). */
+  error: string | null;
+  /** HTTP status when there was an answer. */
+  status: number | null;
+}
+
 export interface ApiActivityRow {
   id: ApiServiceId;
   received: ApiDirectionStats;
   sent: ApiDirectionStats;
+  /** The last calls, newest first (at most 8). */
+  recent?: ApiRecentCall[];
   /** EDEXO-API only: the owner's own service on this PC answers the calls instead (owner tools). */
   local?: boolean;
 }

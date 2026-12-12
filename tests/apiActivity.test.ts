@@ -90,6 +90,13 @@ describe("the light", () => {
     expect(apisLightTone(recovered, snap())).toBe("ok");
   });
 
+  it("the game servers' status (the old FDev pill) turns the light red while they are not Good", () => {
+    const servers = (healthy: boolean, statusText: string) => ({ healthy, statusText, fromEdsm: false });
+    expect(apisLightTone(activity([]), snap(), servers(true, "Good"))).toBe("ok");
+    expect(apisLightTone(activity([]), snap(), servers(false, "Maintenance"))).toBe("err");
+    expect(apisLightTone(activity([]), snap(), servers(true, "Checking…"))).toBe("ok");
+  });
+
   it("red while EDEXO-API is live but not answering, unless look-ups leave it out", () => {
     const down = snap({ edexoApiUpload: { enabled: false, comingSoon: true, live: true, sent: 0, failed: 0, pending: 0 } });
     expect(apisLightTone(activity([]), down)).toBe("err");

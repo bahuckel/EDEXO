@@ -15,6 +15,7 @@ import {
   type ApiService,
 } from "@shared/apiServices";
 import { Popover } from "./ui/Popover";
+import { useFdevServerStatus, type FdevServerStatusDisplay } from "./useFdevServerStatus";
 
 /** The light's own look once a minute; every 5 s while the list is open. */
 const POLL_MS = 60_000;
@@ -63,8 +64,19 @@ function sendSwitch(id: ApiService["id"], snap: AppSnapshot): boolean | null {
   }
 }
 
-function receiveLine(s: ApiService, row: ApiActivityRow | undefined, snap: AppSnapshot, now: number): Line {
+function receiveLine(
+  s: ApiService,
+  row: ApiActivityRow | undefined,
+  snap: AppSnapshot,
+  now: number,
+  fdev: FdevServerStatusDisplay | null,
+): Line {
   const asked = activityLine(row?.received, now, { done: "answer", none: "Not asked yet this session" });
+  // The game servers' own status (the FDev pill until 2026-12-12): red while they are not Good.
+  if (s.id === "frontier" && fdev && fdev.statusText !== "Checking…") {
+    const servers = `Game servers: ${fdev.statusText}${fdev.fromEdsm ? " (via EDSM)" : ""}`;
+    return fdev.healthy ? { tone: asked.tone, text: `${servers}. ${asked.text}` } : { tone: "err", text: `${servers}. ${asked.text}` };
+  }
   if (s.id !== "edexo-api") return asked;
   const mode = snap.lookups?.mode ?? "api-then-others";
   if (mode === "others-only") return { tone: "off", text: "Not asked: Look-ups is set to Spansh and EDSM only" };
@@ -94,12 +106,16 @@ function sendLine(s: ApiService, row: ApiActivityRow | undefined, snap: AppSnaps
 }
 
 /** Red when anything in use is failing; grey until the first answer from the server. */
-export function apisLightTone(activity: ApiActivityDTO | null, snap: AppSnapshot): "ok" | "err" | "pending" {
+export function apisLightTone(
+  activity: ApiActivityDTO | null,
+  snap: AppSnapshot,
+  fdev: FdevServerStatusDisplay | null = null,
+): "ok" | "err" | "pending" {
   if (!activity) return "pending";
   const now = activity.at;
   for (const s of API_SERVICES) {
     const row = activity.services.find((r) => r.id === s.id);
-    if (s.receives && receiveLine(s, row, snap, now).tone === "err") return "err";
+    if (s.receives && receiveLine(s, row, snap, now, fdev).tone === "err") return "err";
     if (s.sends && sendLine(s, row, snap, now).tone === "err") return "err";
   }
   return "ok";
@@ -108,6 +124,7 @@ export function apisLightTone(activity: ApiActivityDTO | null, snap: AppSnapshot
 export function ApisPill({ snap }: { snap: AppSnapshot }) {
   const [open, setOpen] = useState(false);
   const [activity, setActivity] = useState<ApiActivityDTO | null>(null);
+  const fdev = useFdevServerStatus();
 
   useEffect(() => {
     let cancelled = false;
@@ -129,12 +146,14 @@ export function ApisPill({ snap }: { snap: AppSnapshot }) {
     };
   }, [open]);
 
-  const tone = apisLightTone(activity, snap);
+  const tone = apisLightTone(activity, snap, fdev);
   const now = activity?.at ?? Date.now();
   const rows = (dir: "receives" | "sends") =>
     API_SERVICES.filter((s) => s[dir]).map((s) => {
       const row = activity?.services.find((r) => r.id === s.id);
-      const line = dir === "receives" ? receiveLine(s, row, snap, now) : sendLine(s, row, snap, now);
+      const line = dir === "receives" ? receiveLine(s, row, snap, now, fdev) : sendLine(s, row, snap, now);
+      // Its last calls in this direction (owner 2026-12-12: "I have no idea why we are still using it").
+      const calls = (row?.recent ?? []).filter((c) => c.sends === (dir === "sends")).slice(0, 5);
       return (
         <li key={`${dir}-${s.id}`} className={`apis-row apis-row--${line.tone}`} data-testid={`apis-${dir}-${s.id}`}>
           <span className="apis-row__dot" aria-hidden />
@@ -145,6 +164,19 @@ export function ApisPill({ snap }: { snap: AppSnapshot }) {
             </div>
             <div className="apis-row__what">{s[dir]}</div>
             <div className="apis-row__state">{line.text}</div>
+            {calls.length ? (
+              <details className="apis-row__calls">
+                <summary>Last {calls.length === 1 ? "call" : `${calls.length} calls`}</summary>
+                <ul>
+                  {calls.map((c, i) => (
+                    <li key={i} className={c.error ? "apis-call--err" : undefined}>
+                      <span className="apis-call__when">{ago(c.at, now)}</span> {c.method} {c.path}{" "}
+                      <span className="apis-call__result">{c.error ?? c.status}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
           </div>
         </li>
       );

@@ -3,7 +3,7 @@
  * pass before they fill a system's map. Moved out of edexoBootstrap.ts (2026-10-27, size cap); unchanged.
  */
 import type { GameStateStore } from "./gameState.js";
-import { fetchRemoteSystem, fetchSpanshRemoteSystem, readRemoteSystemsCache, withDeepFields, writeRemoteSystemToCache } from "./remoteSystems.js";
+import { fetchRemoteSystem, fetchSpanshRemoteSystem, hasDeepFields, readRemoteSystemsCache, withDeepFields, writeRemoteSystemToCache } from "./remoteSystems.js";
 import type { RemoteSystemRecord } from "../shared/dto/remote.js";
 import { explorationRecordCountsTowardDScanFound } from "./snapshotSystemInfo.js";
 import { deepFieldsFromSpansh, edexoApiFirst } from "./lookupPolicy.js";
@@ -43,6 +43,8 @@ export function createRemoteSystemView({
    */
   function fillDeepFields(rec: RemoteSystemRecord, older: RemoteSystemRecord | undefined): RemoteSystemRecord {
     if (rec.source !== "edexo-api" || rec.deepFromSpansh || !deepFieldsFromSpansh()) return rec;
+    // Spansh only for what EDEXO-API does not have (owner 2026-12-12): a record whose bodies carry it is not filled.
+    if (hasDeepFields(rec)) return rec;
     if (older && older.source !== "edexo-api") return withDeepFields(rec, older);
     if (deepAsked.has(rec.systemAddress)) return rec;
     deepAsked.add(rec.systemAddress);

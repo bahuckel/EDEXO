@@ -176,6 +176,25 @@ export async function fetchRemoteSystem(
 }
 
 /**
+ * Whether EDEXO-API's record already carries what the "basic" front would fetch from Spansh (owner 2026-12-12: "use
+ * Spansh only for things that are not in EDEXO"): every star its subclass and luminosity, every planet its orbit
+ * (both come with a full Scan, which EDEXO-API keeps from EDDN since 2b.1). Belts and barycentres are not judged.
+ */
+export function hasDeepFields(rec: Pick<RemoteSystemRecord, "records">): boolean {
+  let judged = 0;
+  for (const r of rec.records as unknown as { starType?: string; planetClass?: string; subclass?: number | null; luminosity?: string | null; semiMajorAxis?: number | null }[]) {
+    if (r.starType) {
+      judged++;
+      if (r.subclass == null || !r.luminosity) return false;
+    } else if (r.planetClass) {
+      judged++;
+      if (r.semiMajorAxis == null) return false;
+    }
+  }
+  return judged > 0;
+}
+
+/**
  * The "basic" bodies front (review 2026-12-11 §1.5): EDEXO-API's record with what it does not keep yet filled from
  * Spansh's (orbits, star subclass and luminosity, gas shares, materials, ice / rock / metal; the honk's count). Its own
  * values win, its body list stays (a body only Spansh has is not added: its "no record" is final), its species stay.

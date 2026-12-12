@@ -17,7 +17,7 @@ import {
 } from "../src/server/lookupPolicy.js";
 import { watchOwnerLocalEdexoApi } from "../src/server/edexoApiLocal.js";
 import { edexoApiAvailable, setOwnerLocalEdexoApi } from "../src/server/edexoApiUploader.js";
-import { withDeepFields } from "../src/server/remoteSystems.js";
+import { hasDeepFields, withDeepFields } from "../src/server/remoteSystems.js";
 import { createRemoteSystemView } from "../src/server/remoteSystemView.js";
 import { GameStateStore } from "../src/server/gameState.js";
 import { applyPersistedUserPrefs, type PersistedUserPrefs } from "../src/server/userPrefsFile.js";
@@ -198,5 +198,24 @@ describe("the basic bodies front's deep fields", () => {
     const view2 = createRemoteSystemView({ store: store2, push: () => {}, spansh: async (id) => (asked2.push(id), { ok: false, error: "x" }) });
     await view2.ensureRemoteSystem(43, "Deep");
     expect(asked2).toEqual([]);
+  });
+
+  it("a record EDEXO-API already has whole (star subclass and luminosity, planet orbits) asks Spansh nothing (owner 2026-12-12)", async () => {
+    online();
+    const whole = rec({
+      source: "edexo-api",
+      records: [body(0, { starType: "K", subclass: 3, luminosity: "Va" }), body(1, { planetClass: "Icy body", semiMajorAxis: 2e9 }), body(2, {})],
+    });
+    expect(hasDeepFields(whole)).toBe(true);
+    expect(hasDeepFields(rec({ records: [body(0, { starType: "K", subclass: 3 })] }))).toBe(false); // no luminosity
+    expect(hasDeepFields(rec({ records: [body(1, { planetClass: "Icy body" })] }))).toBe(false); // no orbit
+    expect(hasDeepFields(rec({ records: [] }))).toBe(false);
+    const store = new GameStateStore();
+    store.remoteSystems.set(42, whole);
+    const asked: number[] = [];
+    const view = createRemoteSystemView({ store, push: () => {}, spansh: async (id) => (asked.push(id), { ok: false, error: "x" }) });
+    await view.ensureRemoteSystem(42, "Deep");
+    await new Promise((r) => setTimeout(r, 5));
+    expect(asked).toEqual([]);
   });
 });

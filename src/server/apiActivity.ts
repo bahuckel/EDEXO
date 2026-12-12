@@ -11,6 +11,7 @@ import {
   apiServiceOfHost,
   type ApiActivityDTO,
   type ApiDirectionStats,
+  type ApiRecentCall,
   type ApiServiceId,
 } from "../shared/apiServices.js";
 import { OWNER_LOCAL_EDEXO_API, edexoApiUrl, ownerLocalEdexoApiUp } from "./edexoApiUploader.js";
@@ -18,6 +19,16 @@ import { OWNER_LOCAL_EDEXO_API, edexoApiUrl, ownerLocalEdexoApiUp } from "./edex
 const empty = (): ApiDirectionStats => ({ ok: 0, failed: 0, lastOkAt: null, lastErrAt: null, lastError: null });
 const stats = new Map<ApiServiceId, { received: ApiDirectionStats; sent: ApiDirectionStats }>();
 for (const s of API_SERVICES) stats.set(s.id, { received: empty(), sent: empty() });
+const RECENT_MAX = 8;
+const recent = new Map<ApiServiceId, ApiRecentCall[]>();
+
+/** Keep a call in the service's short list, newest first. */
+function remember(id: ApiServiceId, call: ApiRecentCall): void {
+  const list = recent.get(id) ?? [];
+  list.unshift(call);
+  if (list.length > RECENT_MAX) list.length = RECENT_MAX;
+  recent.set(id, list);
+}
 
 /**
  * The service a URL is for: the listed hosts, plus wherever EDEXO-API is asked right now. The owner's local one counts
@@ -70,8 +81,10 @@ export function installApiActivity(): void {
     }
     const id = url ? apiServiceOfUrl(url) : null;
     if (!id || !url) return inner(input, init);
-    const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     const sends = apiCallSends(id, method, url.pathname);
+    const path = (url.pathname + url.search).slice(0, 120);
+    const call = (status: number | null, error: string | null) => remember(id, { at: Date.now(), method, path, sends, status, error });
     try {
       const r = await inner(input, init);
       // 304 Not Modified and 404 Not Found are answers: EDEXO-API's 404 is its "no record" ("unknown system", "not a
@@ -85,13 +98,21 @@ export function installApiActivity(): void {
           .json()
           .then((j: unknown) => (j as { error?: unknown } | null)?.error === "not found")
           .catch(() => false)
-          .then((noRoute) => recordApiCall(id, sends, noRoute ? "HTTP 404 (no such endpoint)" : null));
+          .then((noRoute) => {
+            const err = noRoute ? "HTTP 404 (no such endpoint)" : null;
+            recordApiCall(id, sends, err);
+            call(404, err);
+          });
         return r;
       }
-      recordApiCall(id, sends, r.ok || r.status === 304 || r.status === 404 ? null : `HTTP ${r.status}`);
+      const err = r.ok || r.status === 304 || r.status === 404 ? null : `HTTP ${r.status}`;
+      recordApiCall(id, sends, err);
+      call(r.status, err);
       return r;
     } catch (e) {
-      recordApiCall(id, sends, failureText(e));
+      const err = failureText(e);
+      recordApiCall(id, sends, err);
+      call(null, err);
       throw e;
     }
   };
@@ -106,6 +127,7 @@ export function apiActivity(now = Date.now()): ApiActivityDTO {
         id: s.id,
         received: { ...st.received },
         sent: { ...st.sent },
+        recent: [...(recent.get(s.id) ?? [])],
         ...(s.id === "edexo-api" && ownerLocalEdexoApiUp() ? { local: true } : {}),
       };
     }),
@@ -115,4 +137,5 @@ export function apiActivity(now = Date.now()): ApiActivityDTO {
 /** Tests only: counts back to zero. */
 export function resetApiActivityForTests(): void {
   for (const s of API_SERVICES) stats.set(s.id, { received: empty(), sent: empty() });
+  recent.clear();
 }

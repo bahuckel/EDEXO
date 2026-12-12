@@ -11,7 +11,6 @@ import { IconChevronDown } from "./ui/icons";
 import { useValueFlash } from "./ui/useValueFlash";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, ReactNode } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
-import { useFdevServerStatus } from "./useFdevServerStatus";
 import type { EncyclopediaSpawnCompare } from "./EncyclopediaModal";
 import type { AppSnapshot, FootScannedEntry, NotableBodyInfo } from "@shared/types";
 import { useFeederStatus } from "./FeederStatusPanel";
@@ -325,14 +324,6 @@ export const HeaderBar = memo(function HeaderBar({
   };
 
   const cmdr = snap.commanderName?.trim();
-  const fdev = useFdevServerStatus();
-  const fdevDotClass =
-    fdev.statusText === "Checking…"
-      ? "appbar-dot--pending"
-      : fdev.healthy
-        ? "appbar-dot--ok"
-        : "appbar-dot--err";
-
   /*
     What the header picture says about the body on show (HeaderArt.tsx): its kind of land, and the genera the app
     shows for it (not the unlikely ones), likeliest first. Plain strings, so the picture rebuilds only when they change.
@@ -400,17 +391,9 @@ export const HeaderBar = memo(function HeaderBar({
             </span>
           </Tooltip>
 
-          <Tooltip
-            className="appbar-status"
-            text={`Frontier server status: ${fdev.statusText}${fdev.fromEdsm ? " (via EDSM)" : ""}`}
-          >
-            <span className={`appbar-dot ${fdevDotClass}`}>
-              <span className="top-live-dot" aria-hidden />
-              <span className="appbar-dot-text appbar-dot-text--compact">FDev</span>
-            </span>
-          </Tooltip>
 
-          {/* Online services EDEXO asks and sends to (owner 2026-12-12); a button: its list opens below. */}
+          {/* Online services EDEXO asks and sends to (owner 2026-12-12); a button: its list opens below. The game
+              servers' status (the FDev pill until 2026-12-12) is its Frontier row. */}
           <ApisPill snap={snap} />
 
           {/* Pinned to the right, on the same row as the wordmark and the system — the owner's ask. */}
