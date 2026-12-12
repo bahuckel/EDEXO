@@ -105,6 +105,46 @@ describe("the light", () => {
   });
 });
 
+describe("not found is an answer", () => {
+  it("EDEXO-API's 404 (no record) counts as answered; a 500 or 429 fails", async () => {
+    resetApiActivityForTests();
+    const codes = [404, 500, 404, 429];
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: codes.shift() ?? 200 })));
+    // installApiActivity wrapped the fetch of the first test once; wrap this stub directly through a fresh module.
+    vi.resetModules();
+    const fresh = await import("../src/server/apiActivity.js");
+    fresh.installApiActivity();
+    await fetch("https://api.bahuckel.com/v1/system/629707460851");
+    await new Promise((res) => setTimeout(res, 10)); // EDEXO-API's 404 is counted once its body is read
+    expect(fresh.apiActivity().services.find((s) => s.id === "edexo-api")!.received).toMatchObject({ ok: 1, failed: 0 });
+    await fetch("https://api.bahuckel.com/v1/route");
+    await fetch("https://spansh.co.uk/api/system/1");
+    await fetch("https://www.edsm.net/api-v1/system");
+    const by = (id: string) => fresh.apiActivity().services.find((s) => s.id === id)!.received;
+    expect(by("edexo-api")).toMatchObject({ ok: 1, failed: 1, lastError: "HTTP 500" });
+    expect(by("spansh")).toMatchObject({ ok: 1, failed: 0 });
+    expect(by("edsm")).toMatchObject({ ok: 0, failed: 1, lastError: "HTTP 429" });
+  });
+
+  it("EDEXO-API's own 'not found' (a path it does not have) still fails; its 'unknown system' does not", async () => {
+    resetApiActivityForTests();
+    const bodies = ['{"error":"unknown system"}', '{"error":"not found"}'];
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(bodies.shift() ?? "{}", { status: 404 })));
+    vi.resetModules();
+    const fresh = await import("../src/server/apiActivity.js");
+    fresh.installApiActivity();
+    const r = await fetch("https://api.bahuckel.com/v1/system/1");
+    expect(await r.json()).toEqual({ error: "unknown system" }); // the caller still reads the body
+    await fetch("https://api.bahuckel.com/v1/nothing-here");
+    await new Promise((res) => setTimeout(res, 10));
+    expect(fresh.apiActivity().services.find((s) => s.id === "edexo-api")!.received).toMatchObject({
+      ok: 1,
+      failed: 1,
+      lastError: "HTTP 404 (no such endpoint)",
+    });
+  });
+});
+
 describe("the owner's local service", () => {
   it("its checks count only while it answers (a stopped one failing is not EDEXO-API failing)", async () => {
     const { apiServiceOfUrl } = await import("../src/server/apiActivity.js");

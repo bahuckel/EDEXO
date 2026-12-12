@@ -74,8 +74,21 @@ export function installApiActivity(): void {
     const sends = apiCallSends(id, method, url.pathname);
     try {
       const r = await inner(input, init);
-      // 304 Not Modified is an answer; a 4xx / 5xx is the service failing the call.
-      recordApiCall(id, sends, r.ok || r.status === 304 ? null : `HTTP ${r.status}`);
+      // 304 Not Modified and 404 Not Found are answers: EDEXO-API's 404 is its "no record" ("unknown system", "not a
+      // known boxel" ...) for a system nobody logged (the HUD asks for the systems ahead), and it turned the light red
+      // until a call that found something (owner 2026-12-12). Its 404 for a path it does not have says only "not
+      // found": that one fails, so a missing endpoint still shows. Failing too: 5xx, 429 (rate limit), 401 / 403 (a
+      // key refused), other 4xx, and no answer at all.
+      if (r.status === 404 && id === "edexo-api") {
+        void r
+          .clone()
+          .json()
+          .then((j: unknown) => (j as { error?: unknown } | null)?.error === "not found")
+          .catch(() => false)
+          .then((noRoute) => recordApiCall(id, sends, noRoute ? "HTTP 404 (no such endpoint)" : null));
+        return r;
+      }
+      recordApiCall(id, sends, r.ok || r.status === 304 || r.status === 404 ? null : `HTTP ${r.status}`);
       return r;
     } catch (e) {
       recordApiCall(id, sends, failureText(e));
