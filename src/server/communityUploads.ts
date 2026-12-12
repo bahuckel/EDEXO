@@ -27,6 +27,14 @@ export type CommunityUploadsDeps = {
 };
 
 export function createCommunityUploads({ store, push, getJournalDir, getJournalPath }: CommunityUploadsDeps) {
+  /** A file the game writes beside the journal (Market.json), parsed; null when it cannot be read. */
+  const readJournalSidecar = (file: string): unknown => {
+    try {
+      return JSON.parse(readFileSync(path.join(getJournalDir(), file), "utf8")) as unknown;
+    } catch {
+      return null;
+    }
+  };
   /**
    * Auto-hydration on jump (§50). Enabled only when the toggle is on **and** the commander has
    * stored their own EDSM key — the key is the consent, the toggle is the switch.
@@ -212,6 +220,7 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
         return null;
       }
     },
+    readMarket: () => readJournalSidecar("Market.json"),
   });
 
   /**
@@ -236,6 +245,7 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
         return null;
       }
     },
+    readMarket: () => readJournalSidecar("Market.json"),
   });
   store.edexoApiPending = () => edexoApiUploader.pending;
 

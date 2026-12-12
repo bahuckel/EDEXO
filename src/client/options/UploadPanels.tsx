@@ -113,7 +113,8 @@ export function EddnUploadPanel({ state }: { state: AppSnapshot["eddnUpload"] })
           </p>
           <p>
             <strong>What is sent</strong> — jumps, body scans, surface and FSS signals, organic scans (log and
-            sample), codex entries, your plotted route, and the stations you dock at. Fuel, fines, reputation
+            sample), codex entries, your plotted route, the stations you dock at, and the market of a station when you open
+            it (prices, stock, demand). Fuel, fines, reputation
             and anything else about you are removed first, as EDDN requires.
           </p>
           <p>
@@ -195,8 +196,9 @@ export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpl
             commander&rsquo;s predictions get better.
           </p>
           <p>
-            <strong>What is sent</strong> — jumps, body scans, surface and FSS signals, discovery scans and your plotted
-            route: the same messages EDDN gets, without the ones EDEXO-API does not use.
+            <strong>What is sent</strong> — jumps, body scans, surface and FSS signals, discovery scans, organic scans and
+            codex entries, your plotted route, and the market of a station when you open it: the same messages EDDN
+            gets, without the ones EDEXO-API does not use.
           </p>
           <p>
             <strong>Only live events.</strong> Turning this on never uploads your existing journals; it starts from the

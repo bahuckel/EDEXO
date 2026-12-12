@@ -83,7 +83,7 @@ const BACKOFF_MAX_MS = 30 * 60_000;
 /** What EDEXO-API keeps (its ingest.ts); the rest is not sent there. Biology since 2026-12-10 (owner: keep it). */
 export function edexoApiWants(schema: string, event: string): boolean {
   if (schema.startsWith("journal/")) return ["FSDJump", "Location", "CarrierJump", "Scan", "SAASignalsFound"].includes(event);
-  return ["fssbodysignals/", "fssdiscoveryscan/", "fssallbodiesfound/", "navroute/", "codexentry/", "scanorganic/"].some((p) =>
+  return ["fssbodysignals/", "fssdiscoveryscan/", "fssallbodiesfound/", "navroute/", "codexentry/", "scanorganic/", "commodity/"].some((p) =>
     schema.startsWith(p),
   );
 }
@@ -97,6 +97,8 @@ export interface EdexoApiUploadDeps {
   isEnabled: () => boolean;
   readStatus?: () => EddnStatusView | null;
   readNavRoute?: () => unknown;
+  /** `Market.json`, parsed: the commander's markets go to EDEXO-API too (owner 2026-12-11). */
+  readMarket?: () => unknown;
   onResult?: (ok: boolean, count: number) => void;
   /** Injected in tests. */
   post?: (url: string, body: Buffer | string, headers: Record<string, string>) => Promise<EdexoApiPostResult>;
@@ -172,7 +174,7 @@ export class EdexoApiUploader {
   offer(line: JournalLine): void {
     observeEddnLine(this.state, line);
     if (!this.deps.isEnabled() || !eddnGameIsLive(this.state)) return;
-    const built = buildEddnForLine(this.state, line, this.deps.readStatus, this.deps.readNavRoute);
+    const built = buildEddnForLine(this.state, line, this.deps.readStatus, this.deps.readNavRoute, this.deps.readMarket);
     if (!built || !edexoApiWants(built.schema, String(built.message.event ?? (built.schema.startsWith("navroute/") ? "NavRoute" : "")))) return;
     if (this.queue.length >= QUEUE_MAX) {
       this.queue.shift();

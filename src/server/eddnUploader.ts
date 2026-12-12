@@ -4,6 +4,7 @@
  */
 import type { JournalLine } from "../shared/types.js";
 import {
+  buildEddnMarket,
   buildEddnMessage,
   buildEddnNavRoute,
   EDDN_MAX_ATTEMPTS,
@@ -40,6 +41,8 @@ export interface EddnUploadDeps {
   readStatus?: () => EddnStatusView | null;
   /** `NavRoute.json`, parsed. Null when it cannot be read. */
   readNavRoute?: () => unknown;
+  /** `Market.json`, parsed. Null when it cannot be read. */
+  readMarket?: () => unknown;
   /** Send to EDDN's `/test` schemas (EDDN asks senders to while testing). */
   testMode?: boolean;
   /** Injected so tests neither sleep nor talk to EDDN. */
@@ -89,8 +92,10 @@ export function buildEddnForLine(
   line: JournalLine,
   readStatus?: () => EddnStatusView | null,
   readNavRoute?: () => unknown,
+  readMarket?: () => unknown,
 ): { schema: string; message: Record<string, unknown> } | null {
   if (line.event === "NavRoute") return buildEddnNavRoute(state, line, readNavRoute?.() ?? null);
+  if (line.event === "Market") return buildEddnMarket(state, line, readMarket?.() ?? null);
   const status = line.event === "ScanOrganic" || line.event === "CodexEntry" ? (readStatus?.() ?? null) : null;
   return buildEddnMessage(state, line, status);
 }
@@ -134,7 +139,7 @@ export class EddnUploader {
     observeEddnLine(this.state, line);
     if (!this.deps.isEnabled()) return;
     if (!eddnGameIsLive(this.state)) return;
-    const built = buildEddnForLine(this.state, line, this.deps.readStatus, this.deps.readNavRoute);
+    const built = buildEddnForLine(this.state, line, this.deps.readStatus, this.deps.readNavRoute, this.deps.readMarket);
     if (!built) return;
     const cmdr = this.deps.cmdrName();
     if (!cmdr) {

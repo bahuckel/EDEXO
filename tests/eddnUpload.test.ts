@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  buildEddnMarket,
   buildEddnMessage,
   buildEddnNavRoute,
   EDDN_RETRY_DELAY_MS,
@@ -302,6 +303,45 @@ describe("building messages", () => {
     expect(buildEddnNavRoute(session(), ev, file)!.message.Route).toHaveLength(2);
     expect(buildEddnNavRoute(session(), ev, { ...file, timestamp: "2026-09-24T11:00:00Z" })).toBeNull();
     expect(buildEddnNavRoute(session(), ev, { ...file, Route: [] })).toBeNull();
+  });
+
+  it("commodity/3 from Market.json: names, skips, brackets, flags; the same market not sent twice", () => {
+    const ev = line({ event: "Market", MarketID: 3228342528, StationName: "Ohm City", StarSystem: "LHS 3447" });
+    const file = {
+      timestamp: "2026-09-24T12:00:00Z",
+      event: "Market",
+      MarketID: 3228342528,
+      StationName: "Ohm City",
+      StationType: "Coriolis",
+      StarSystem: "LHS 3447",
+      Items: [
+        { id: 128961249, Name: "$tritium_name;", Name_Localised: "Tritium", Category: "$MARKET_category_chemicals;", Category_Localised: "Chemicals",
+          BuyPrice: 51000, SellPrice: 50000, MeanPrice: 50500, StockBracket: 2, DemandBracket: 0, Stock: 900, Demand: 0, Consumer: false, Producer: true, Rare: false },
+        { id: 128064338, Name: "$Drones_Name;", Name_Localised: "Limpet", Category: "$MARKET_category_nonmarketable;",
+          BuyPrice: 101, SellPrice: 0, MeanPrice: 101, StockBracket: 3, DemandBracket: 0, Stock: 9999, Demand: 0, Consumer: false, Producer: false, Rare: false },
+        { id: 128049202, Name: "$hydrogenfuel_name;", Category: "$MARKET_category_chemicals;",
+          BuyPrice: 0, SellPrice: 90, MeanPrice: 110, StockBracket: 0, DemandBracket: "", Stock: 0, Demand: 1, Consumer: true, Producer: false, Rare: false },
+      ],
+    };
+    const s = session();
+    const built = buildEddnMarket(s, ev, file)!;
+    expect(built.schema).toBe("commodity/3");
+    expect(Object.keys(built.message).sort()).toEqual(["commodities", "horizons", "marketId", "odyssey", "stationName", "systemName", "timestamp"]);
+    expect(built.message).toMatchObject({ timestamp: "2026-09-24T12:00:00Z", systemName: "LHS 3447", stationName: "Ohm City", marketId: 3228342528 });
+    expect(built.message.stationType).toBeUndefined();
+    expect(built.message.economies).toBeUndefined();
+    expect(built.message.commodities).toEqual([
+      { name: "tritium", meanPrice: 50500, buyPrice: 51000, stock: 900, stockBracket: 2, sellPrice: 50000, demand: 0, demandBracket: 0, statusFlags: ["Producer"] },
+      { name: "hydrogenfuel", meanPrice: 110, buyPrice: 0, stock: 0, stockBracket: 0, sellPrice: 90, demand: 1, demandBracket: "", statusFlags: ["Consumer"] },
+    ]);
+    // the same market again (screen reopened): nothing; a changed one: sent
+    expect(buildEddnMarket(s, ev, file)).toBeNull();
+    const changed = { ...file, Items: [{ ...file.Items[0]!, Stock: 850 }] };
+    expect(buildEddnMarket(s, ev, changed)).not.toBeNull();
+    // a file from another screen (time or market id differ): nothing
+    expect(buildEddnMarket(session(), ev, { ...file, timestamp: "2026-09-24T11:00:00Z" })).toBeNull();
+    expect(buildEddnMarket(session(), ev, { ...file, MarketID: 1 })).toBeNull();
+    expect(buildEddnMarket(session(), ev, { ...file, Items: [] })).toBeNull();
   });
 
   it("ignores events EDDN has no schema for", () => {

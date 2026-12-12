@@ -21,7 +21,7 @@ const DOCKED = line({ event: "Docked", StationName: "X", StationType: "Coriolis"
 
 type Call = { url: string; body: Buffer | string; headers: Record<string, string> };
 
-function harness(opts: { enabled?: () => boolean; replies?: Array<{ status: number; body?: string }> } = {}) {
+function harness(opts: { enabled?: () => boolean; replies?: Array<{ status: number; body?: string }>; market?: unknown } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), "edexo-api-up-"));
   const calls: Call[] = [];
   const replies = [...(opts.replies ?? [])];
@@ -29,6 +29,7 @@ function harness(opts: { enabled?: () => boolean; replies?: Array<{ status: numb
   const results: Array<[boolean, number]> = [];
   const up = new EdexoApiUploader({
     isEnabled: opts.enabled ?? (() => true),
+    readMarket: () => opts.market ?? null,
     tokenFile: path.join(dir, "token.json"),
     noTimers: true,
     now: () => clock.t,
@@ -54,7 +55,8 @@ describe("EDEXO-API sender", () => {
     expect(edexoApiWants("journal/1", "Scan")).toBe(true);
     expect(edexoApiWants("journal/1", "Docked")).toBe(false);
     expect(edexoApiWants("navroute/1", "NavRoute")).toBe(true);
-    expect(edexoApiWants("commodity/3", "")).toBe(false);
+    // Markets since 2026-12-11 (owner: EDEXO sends market data through EDEXO-API and EDDN).
+    expect(edexoApiWants("commodity/3", "")).toBe(true);
     // Biology since 2026-12-10 (owner: keep other commanders' biology in EDEXO-API).
     expect(edexoApiWants("codexentry/1", "CodexEntry")).toBe(true);
     expect(edexoApiWants("scanorganic/1", "ScanOrganic")).toBe(true);
@@ -85,6 +87,28 @@ describe("EDEXO-API sender", () => {
     h.up.offer(JUMP);
     await h.up.flush();
     expect(h.calls.filter((c) => c.url.endsWith("/v1/install"))).toHaveLength(1);
+    h.cleanup();
+  });
+
+  it("sends the commander's market (Market.json) as commodity/3, once per change (owner 2026-12-11)", async () => {
+    const market = {
+      timestamp: "2026-12-06T12:00:00Z",
+      event: "Market",
+      MarketID: 3228342528,
+      StationName: "Ohm City",
+      StarSystem: SYS.name,
+      Items: [{ id: 1, Name: "$tritium_name;", Category: "$MARKET_category_chemicals;", BuyPrice: 51000, SellPrice: 50000, MeanPrice: 50500,
+        StockBracket: 2, DemandBracket: 0, Stock: 900, Demand: 0, Consumer: false, Producer: true, Rare: false }],
+    };
+    const h = harness({ market });
+    const ev = line({ event: "Market", MarketID: 3228342528, StationName: "Ohm City", StarSystem: SYS.name });
+    h.up.offer(ev);
+    h.up.offer(ev); // the screen opened again, nothing changed
+    expect(h.up.pending).toBe(1);
+    await h.up.flush();
+    const { messages } = uploaded(h.calls[1]!);
+    expect(messages[0]!.message).toMatchObject({ marketId: 3228342528, stationName: "Ohm City", commodities: [{ name: "tritium", stock: 900 }] });
+    expect(JSON.stringify(messages)).not.toContain("TestCmdr");
     h.cleanup();
   });
 

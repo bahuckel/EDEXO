@@ -14,9 +14,12 @@
  * - `codexentry/1`, `fssbodysignals/1`, `fssdiscoveryscan/1`, `fssallbodiesfound/1`,
  *   `scanbarycentre/1`, `navbeaconscan/1`
  * - `navroute/1` — the plotted route, read from `NavRoute.json` when the journal says it changed
+ * - `commodity/3` — the station's market, read from `Market.json` when the journal's `Market` event says the
+ *   commander opened it (owner 2026-12-11: markets to EDDN and EDEXO-API); the same market again for the same
+ *   station is not sent twice in a session
  *
- * Not market, outfitting, shipyard or fleet-carrier data: this app does not read those files, and a
- * sender that half-understands a schema is worse than none.
+ * Not outfitting, shipyard or fleet-carrier data: this app does not read those files, and a sender that
+ * half-understands a schema is worse than none.
  *
  * ## The rules, from EDCD's `docs/Developers.md` and the per-schema READMEs
  *
@@ -48,6 +51,7 @@
  */
 import type { JournalLine } from "../shared/types.js";
 import { APP_VERSION } from "./appVersion.js";
+import { marketJsonPricesOf } from "../shared/colonize/marketPrice.js";
 
 export const EDDN_UPLOAD_URL = "https://eddn.edcd.io:4430/upload/";
 
@@ -83,6 +87,8 @@ export interface EddnSessionState {
   system: { name: string; address: number; pos: [number, number, number] } | null;
   /** The last `ApproachBody` / `Location` body, cleared by `LeaveBody` and jumps. */
   journalBody: { name: string; id: number } | null;
+  /** commodity/3 already built this session, by market id: the commodities as sent (the same market is not resent). */
+  marketsSent?: Map<string, string>;
 }
 
 /** The parts of `Status.json` the body-name rule needs, read at the moment the line arrived. */
@@ -437,6 +443,68 @@ export function buildEddnMessage(
     default:
       return null;
   }
+}
+
+/**
+ * The `commodity/3` message from a freshly written `Market.json` (EDCD's commodity-README, read 2026-12-11).
+ *
+ * Only when the file's timestamp and market id are the journal event's (otherwise the file is another market screen:
+ * read too early, or already replaced). Per item: `Name` without its `$` and `_name;` ("$tritium_name;" -> "tritium"),
+ * the prices, stock, demand and brackets (an empty bracket "" stays: "temporarily for sale / purchase"), and
+ * `statusFlags` from `Producer` / `Consumer` / `Rare`; `id`, `Category`, `_Localised` and the flags themselves are not
+ * sent, and non-marketable goods (limpets) are skipped. The message has no `StationType` (the README's elisions), no
+ * `economies` or `prohibited` (Market.json has neither, and empty lists are not allowed). An empty market, or the same
+ * one already sent for this station this session, builds nothing.
+ */
+export function buildEddnMarket(
+  state: EddnSessionState,
+  event: JournalLine,
+  marketJson: unknown,
+): { schema: string; message: Record<string, unknown> } | null {
+  const ev = event as unknown as Record<string, unknown>;
+  if (!isObj(marketJson) || marketJson.event !== "Market" || !Array.isArray(marketJson.Items)) return null;
+  if (marketJson.timestamp !== ev.timestamp || marketJson.MarketID !== ev.MarketID) return null;
+  const systemName = str(marketJson.StarSystem);
+  const stationName = str(marketJson.StationName);
+  const marketId = int(marketJson.MarketID);
+  const timestamp = str(marketJson.timestamp);
+  if (!systemName || !stationName || marketId === null || !timestamp) return null;
+  const bracket = (v: unknown): number | "" | null => (v === "" ? "" : v === 0 || v === 1 || v === 2 || v === 3 ? v : null);
+  const commodities: Record<string, unknown>[] = [];
+  for (const it of marketJson.Items) {
+    if (!isObj(it)) continue;
+    if (/nonmarketable/i.test(String(it.Category ?? ""))) continue;
+    const raw = str(it.Name);
+    const name = raw ? raw.replace(/^\$/, "").replace(/_name;$/i, "").toLowerCase() : null;
+    const { buyPrice, sellPrice } = marketJsonPricesOf(it);
+    const nums = [it.MeanPrice, it.Stock, it.Demand].map(int);
+    const sb = bracket(it.StockBracket);
+    const db = bracket(it.DemandBracket);
+    if (!name || buyPrice === null || sellPrice === null || nums.some((n) => n === null) || sb === null || db === null) continue;
+    const [meanPrice, stock, demand] = nums as number[];
+    const flags = (["Producer", "Consumer", "Rare"] as const).filter((f) => it[f] === true);
+    commodities.push({
+      name,
+      meanPrice,
+      buyPrice,
+      stock,
+      stockBracket: sb,
+      sellPrice,
+      demand,
+      demandBracket: db,
+      ...(flags.length ? { statusFlags: flags } : {}),
+    });
+  }
+  if (commodities.length === 0) return null;
+  const key = String(marketId);
+  const sig = JSON.stringify(commodities);
+  const sent = (state.marketsSent ??= new Map());
+  if (sent.get(key) === sig) return null;
+  sent.set(key, sig);
+  return {
+    schema: "commodity/3",
+    message: withFlags(state, { timestamp, systemName, stationName, marketId, commodities }),
+  };
 }
 
 /**

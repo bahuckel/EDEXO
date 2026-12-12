@@ -30,3 +30,15 @@ export function stationBuyPriceOf(row: unknown): StationBuyPrice | null {
   const r = row as Record<string, unknown>;
   return (positive(r.sell_price) ?? positive(r.sellPrice) ?? positive(r.SellPrice)) as StationBuyPrice | null;
 }
+
+/**
+ * Market.json's two prices as the game wrote them, 0 included (0 = the side the station does not trade), for passing a
+ * market on unchanged (EDDN's commodity/3: `buyPrice` = what the commander pays, `sellPrice` = what the station pays).
+ * Null for a missing or non-integer price.
+ */
+export function marketJsonPricesOf(row: unknown): { buyPrice: number | null; sellPrice: number | null } {
+  if (!row || typeof row !== "object") return { buyPrice: null, sellPrice: null };
+  const r = row as Record<string, unknown>;
+  const int = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+  return { buyPrice: int(r.BuyPrice), sellPrice: int(r.SellPrice) };
+}
