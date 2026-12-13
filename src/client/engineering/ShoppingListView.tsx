@@ -8,6 +8,7 @@ import { useMemo } from "react";
 import { CAP, KIND_NAME, addNeeds, blueprintRolls, cargoKnown, heldOf, nameOf, tradeCost, tradeable, type EngData, type EngReply, type MatKind } from "./engData";
 import type { ListItem } from "./useEngineering";
 import { MaterialBodies } from "./MaterialBodies";
+import { SiteHint, useMaterialSites } from "./MaterialSites";
 
 /**
  * What one list item takes, `qty` times. A blueprint counts every roll (since Update 18.08 the rolls a grade takes are
@@ -90,6 +91,7 @@ export function ShoppingListView({
     ls.sort((a, b) => Number(b.short > 0) - Number(a.short > 0) || a.kind.localeCompare(b.kind) || (a.grade ?? 0) - (b.grade ?? 0) || nameOf(data, a.sym).localeCompare(nameOf(data, b.sym)));
     return { lines: ls, used: total };
   }, [data, reply, items]);
+  const sites = useMaterialSites(lines.filter((l) => l.short > 0 && l.kind !== "commodity" && l.kind !== "onfoot").map((l) => l.sym));
 
   if (!items.length)
     return (
@@ -173,7 +175,10 @@ export function ShoppingListView({
                   <td className="eng-num">{l.need}</td>
                   <td className="eng-num">{l.kind === "commodity" && !cargoKnown(reply) ? "—" : l.have}</td>
                   <td className="eng-num">{l.short || ""}</td>
-                  <td className="dim tiny">{where}</td>
+                  <td className="dim tiny">
+                    {where}
+                    {l.short > 0 ? <SiteHint sym={l.sym} sites={sites[l.sym]} /> : null}
+                  </td>
                 </tr>
               );
             })}

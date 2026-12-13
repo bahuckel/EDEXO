@@ -9,6 +9,7 @@ import { commodityMergeBucket } from "../../shared/colonize/commodityKey.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
 import { loadEngStations, nearestEngStations } from "../engineeringStations.js";
 import { findMaterialBodies } from "../materialBodies.js";
+import { loadMaterialSites, nearestMaterialSites } from "../materialSites.js";
 import { errorText } from "../errorText.js";
 
 /**
@@ -114,6 +115,25 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
       res.json(await findMaterialBodies(name, from));
     } catch (e) {
       res.status(502).json({ error: errorText(e) });
+    }
+  });
+
+  /*
+    Known farm sites for materials (materialSites.ts; owner 2026-12-13): per symbol, the nearest fixed sites from
+    data/engineering/material-sites.json, from x/y/z or the ship. Local data: no look-up.
+  */
+  app.get("/api/engineering/material-sites", (req, res) => {
+    const q = req.query;
+    const syms = (typeof q.syms === "string" ? q.syms : "").split(",").map((s) => s.trim()).filter((s) => /^[a-z0-9_]{2,60}$/.test(s)).slice(0, 80);
+    const x = Number(q.x);
+    const y = Number(q.y);
+    const z = Number(q.z);
+    const from = q.x !== undefined && [x, y, z].every(Number.isFinite) ? { x, y, z } : (opts.getCommanderPosition?.() ?? null);
+    if (!from) return void res.status(400).json({ error: "No position: give x, y, z, or fly a jump so the journals have one." });
+    try {
+      res.json({ from, sites: nearestMaterialSites(loadMaterialSites(), syms, from) });
+    } catch (e) {
+      res.status(503).json({ error: `material sites: ${errorText(e)}` });
     }
   });
 

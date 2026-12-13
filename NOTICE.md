@@ -218,6 +218,12 @@ data in all of them is Frontier's:
   technology broker unlocks, engineer unlock steps and on-foot modifications. The Laboratory's Guardian
   recipes (`src/shared/guardianTech.ts`, since 1.3.7) come from it too.
 
+`data/engineering/material-sites.json` (the shopping list's known sites, from 1.4.7) lists fixed places where
+community guides farm engineering materials, compiled as facts (place, body, which materials) from the
+**[Elite Dangerous Fandom wiki](https://elite-dangerous.fandom.com/)**, the
+**[AXI wiki](https://wiki.antixenoinitiative.com/)**, **[Canonn](https://canonn.science/)** and player guides;
+each site names the pages read. System coordinates are from **[EDSM](https://www.edsm.net/)**. No text is copied.
+
 The frame shift drive constants (`src/shared/fsdDrives.ts`) are as published in
 **[ed-odyssey-materials-helper](https://github.com/jixxed/ed-odyssey-materials-helper)** by jixxed (MIT).
 

@@ -1,0 +1,903 @@
+{
+ "format": 1,
+ "built": "2026-12-13",
+ "note": "Fixed places community guides recommend for engineering materials, compiled 2026-12-13 from the Elite Dangerous Fandom wiki, the AXI wiki, Canonn and player guides (each site lists the pages read); coordinates from EDSM. 'unconfirmed' = one weak or possibly outdated source.",
+ "sites": [
+  {
+   "site": "Jameson Crash Site (CMDR John Jameson's crashed Cobra Mk III)",
+   "type": "crash site, data points",
+   "system": "HIP 12099",
+   "body": "1 B",
+   "coords": [
+    -101.90625,
+    -95.46875,
+    -165.59375
+   ],
+   "materials": [
+    "adaptiveencryptors",
+    "encryptionarchives",
+    "industrialfirmware",
+    "consumerfirmware"
+   ],
+   "unconfirmed": [],
+   "how": "Data-link scan of the red data points around the wreck from the SRV, or from a front-cockpit ship hovering over them. Relog or switch mode to respawn them. One 2026 guide says a 2025 overhaul raised the count from 4 to 9 points. Modified Embedded Firmware is NOT a drop here: trade for it or get it from missions.",
+   "surface": {
+    "lat": -54.3735,
+    "lon": -50.3516,
+    "src": "Canonn, Live/4.0 (AXI gives -54.3803, -50.3575)"
+   },
+   "sources": [
+    "https://canonn.science/codex/cmdr-john-jameson-crashed-cobra-mkiii/",
+    "https://wiki.antixenoinitiative.com/en/engineering-materials",
+    "https://inara.cz/elite/logbook/56357/",
+    "https://edblackbox.com/guides/engineering/materials-and-farming/jameson-crash-site.html",
+    "https://gamerant.com/elite-dangerous-best-locations-farm-materials/",
+    "https://elite-dangerous.fandom.com/wiki/John_Jameson"
+   ]
+  },
+  {
+   "site": "Dav's Hope (abandoned mining settlement)",
+   "type": "abandoned settlement, salvage",
+   "system": "Hyades Sector DR-V c2-23",
+   "body": "A 5",
+   "coords": [
+    -104.625,
+    -0.8125,
+    -151.90625
+   ],
+   "materials": [
+    "wornshieldemitters",
+    "uncutfocuscrystals",
+    "galvanisingalloys",
+    "phasealloys",
+    "highdensitycomposites",
+    "chemicalmanipulators",
+    "configurablecomponents",
+    "heatvanes",
+    "polymercapacitors",
+    "refinedfocuscrystals"
+   ],
+   "unconfirmed": [
+    "chemicaldistillery",
+    "chemicalprocessors",
+    "compoundshielding",
+    "conductiveceramics",
+    "conductivecomponents",
+    "conductivepolymers",
+    "electrochemicalarrays",
+    "focuscrystals",
+    "gridresistors",
+    "heatconductionwiring",
+    "heatdispersionplate",
+    "heatexchangers",
+    "hybridcapacitors",
+    "mechanicalcomponents",
+    "mechanicalequipment",
+    "mechanicalscrap",
+    "salvagedalloys",
+    "shieldemitters",
+    "shieldingsensors"
+   ],
+   "how": "Drive the SRV round the settlement and scoop the free manufactured-material canisters at about 10 drop points (about 30 pickups per lap, mostly G1-G3 with some G4). Relog or switch mode to respawn. There is also one data point; no source says which encoded material it gives.",
+   "surface": {
+    "lat": 50.5322,
+    "lon": 137.4363,
+    "src": "Canonn, Live/4.0 (Legacy/3.8: 44.8181, -31.3892)"
+   },
+   "sources": [
+    "https://forums.frontier.co.uk/threads/list-of-goodies-at-davs-hope.354425/",
+    "https://edblackbox.com/guides/engineering/materials-and-farming/davs-hope.html",
+    "https://canonn.science/codex/davs-hope/",
+    "https://elite-dangerous.fandom.com/wiki/Dav%27s_Hope",
+    "https://elite-dangerous.fandom.com/wiki/Chemical_Distillery"
+   ]
+  },
+  {
+   "site": "The Bug Killer (crashed Anaconda)",
+   "type": "crash site, cargo racks and data points",
+   "system": "HIP 16613",
+   "body": "1 A",
+   "coords": [
+    -63.9375,
+    -186.6875,
+    -325.4375
+   ],
+   "materials": [
+    "ruthenium",
+    "tellurium",
+    "antimony",
+    "adaptiveencryptors",
+    "encryptionarchives",
+    "consumerfirmware",
+    "industrialfirmware",
+    "arsenic"
+   ],
+   "unconfirmed": [
+    "molybdenum"
+   ],
+   "how": "Shoot the 3 cargo racks for G4 raw materials. Scan the 3 data points at the wreck for encoded materials; a 4th data point is at the crashed SRV, about 5 km away on bearing 270. Arsenic (and maybe molybdenum) comes from outcrops on the planet, not from the wreck. Relog to respawn. Thargoids are often present. Yields were last reported in 2018.",
+   "surface": {
+    "lat": -11.0187,
+    "lon": -95.6912,
+    "src": "Canonn, Live/4.0 (Legacy/3.8: -11.0059, -95.6686)"
+   },
+   "sources": [
+    "https://canonn.science/codex/bug-killer-crashed-anaconda/",
+    "https://forums.frontier.co.uk/threads/the-other-crashed-anacondas.430906/page-3"
+   ]
+  },
+  {
+   "site": "Orrere crashed Anaconda (Guin Survey supply run)",
+   "type": "crash site, cargo racks",
+   "system": "Orrere",
+   "body": "2 B",
+   "coords": [
+    68.84375,
+    48.75,
+    76.75
+   ],
+   "materials": [
+    "antimony",
+    "ruthenium",
+    "tellurium",
+    "tungsten"
+   ],
+   "unconfirmed": [
+    "zirconium"
+   ],
+   "how": "Shoot the 3 cargo racks with the SRV for raw materials. Relog to respawn. The terrain is rough. Still recommended for G4 raw in a Dec 2024 forum reply.",
+   "surface": {
+    "lat": 43.8214,
+    "lon": -173.98,
+    "src": "Canonn 2017 post, not marked Live or Legacy; may differ in 4.0"
+   },
+   "sources": [
+    "https://forums.frontier.co.uk/threads/the-other-crashed-anacondas.430906/",
+    "https://canonn.science/codex/orrere-crashed-ship/",
+    "https://forums.frontier.co.uk/threads/looking-for-arsenic.632365/",
+    "https://elite-dangerous.fandom.com/wiki/Arsenic"
+   ]
+  },
+  {
+   "site": "Koli Discii crashed Anaconda",
+   "type": "crash site, cargo racks",
+   "system": "Koli Discii",
+   "body": "C 6 A",
+   "coords": [
+    108.84375,
+    83.53125,
+    -58.71875
+   ],
+   "materials": [
+    "antimony",
+    "zirconium",
+    "tungsten",
+    "ruthenium",
+    "tellurium"
+   ],
+   "unconfirmed": [
+    "rhenium"
+   ],
+   "how": "Shoot the 3 cargo racks for raw materials and relog to respawn. The ground is flat, but the planet is about 90,600 Ls from the arrival star. Guides call it the same as Orrere.",
+   "surface": {
+    "lat": 28.5743,
+    "lon": 7.2182,
+    "src": "Canonn, same in Live/4.0 and Legacy/3.8"
+   },
+   "sources": [
+    "https://canonn.science/codex/koli-discii-crashed-ship/",
+    "https://forums.frontier.co.uk/threads/the-other-crashed-anacondas.430906/",
+    "https://forums.frontier.co.uk/threads/the-other-crashed-anacondas.430906/page-3"
+   ]
+  },
+  {
+   "site": "Gregory's Rest (abandoned settlement)",
+   "type": "abandoned settlement, data point",
+   "system": "Koli Discii",
+   "body": "C 6 A",
+   "coords": [
+    108.84375,
+    83.53125,
+    -58.71875
+   ],
+   "materials": [
+    "industrialfirmware",
+    "consumerfirmware",
+    "encryptioncodes"
+   ],
+   "unconfirmed": [
+    "classifiedscandata",
+    "encryptedfiles",
+    "legacyfirmware"
+   ],
+   "how": "Scan the settlement data point. It reset on relog in 2018. There is no security.",
+   "surface": {
+    "lat": -21.5144,
+    "lon": 136.1326,
+    "src": "Canonn, Live/4.0 (3.70 Mm from the crashed Anaconda in Live; 2 km in Legacy)"
+   },
+   "sources": [
+    "https://canonn.science/codex/gregorys-rest/",
+    "https://forums.frontier.co.uk/threads/the-other-crashed-anacondas.430906/",
+    "https://forums.frontier.co.uk/threads/the-other-crashed-anacondas.430906/page-3"
+   ]
+  },
+  {
+   "site": "Crashed Thargoid Ship (third crash site)",
+   "type": "crashed Thargoid ship",
+   "system": "HIP 17403",
+   "body": "A 4 A",
+   "coords": [
+    -93.6875,
+    -158.96875,
+    -367.625
+   ],
+   "materials": [
+    "unknownenergysource"
+   ],
+   "unconfirmed": [],
+   "how": "Shoot the Thargoid Sensors on the ground until they break into Sensor Fragments, then scoop the fragments; loose fragments also lie around. Do not scoop the sensors, which are corrosive. One source says the sensors respawn on relog.",
+   "surface": {
+    "lat": -7.3362,
+    "lon": -6.277,
+    "src": "Canonn, Live/4.0 (Legacy/3.8: -35.0120, -141.3890)"
+   },
+   "sources": [
+    "https://canonn.science/codex/crashed-thargoid-ship-3/",
+    "https://elite-dangerous.fandom.com/wiki/Crashed_Thargoid_Ship",
+    "https://elite-dangerous.fandom.com/wiki/Sensor_Fragment",
+    "https://lars-bodin.dk/?page_id=3643",
+    "https://github.com/dseelinger/d47/issues/243"
+   ]
+  },
+  {
+   "site": "Crashed Thargoid Ship (second crash site)",
+   "type": "crashed Thargoid ship",
+   "system": "HIP 17862",
+   "body": "6 C A",
+   "coords": [
+    -81.4375,
+    -151.90625,
+    -359.59375
+   ],
+   "materials": [
+    "unknownenergysource"
+   ],
+   "unconfirmed": [],
+   "how": "Scoop the Sensor Fragments broken off the dead Thargoid Sensors around the wreck. Canonn says live sensors have been very rare here since Aug 3304.",
+   "surface": {
+    "lat": 30.3456,
+    "lon": -98.588,
+    "src": "Canonn, same in Live/4.0 and Legacy/3.8"
+   },
+   "sources": [
+    "https://canonn.science/codex/crashed-thargoid-ship-2/",
+    "https://elite-dangerous.fandom.com/wiki/Crashed_Thargoid_Ship"
+   ]
+  },
+  {
+   "site": "Halla crashed ship (Thargoid Sensor near Palin)",
+   "type": "crash site, Thargoid Sensor and cargo rack",
+   "system": "Solati",
+   "body": "Halla",
+   "coords": [
+    66.53125,
+    29.1875,
+    34.6875
+   ],
+   "materials": [
+    "unknownenergysource",
+    "vanadium",
+    "chromium",
+    "zirconium",
+    "zinc",
+    "manganese",
+    "antimony"
+   ],
+   "unconfirmed": [],
+   "how": "Shoot the Thargoid Sensor near the back of the wreck and scoop the fragments. The single cargo rack drops one of V, Cr, Zr, Zn, Mn or Sb. Relog to respawn. Under 28 ly from Arque (Professor Palin). Only one source (AXI).",
+   "surface": {
+    "lat": 36.9423,
+    "lon": -100.2683,
+    "src": "AXI wiki, version not stated"
+   },
+   "sources": [
+    "https://wiki.antixenoinitiative.com/en/engineering-materials"
+   ]
+  },
+  {
+   "site": "Crystalline shard field (Polonium)",
+   "type": "crystalline shards",
+   "system": "HIP 36601",
+   "body": "C 1 A",
+   "coords": [
+    337.8125,
+    562.96875,
+    -1457.84375
+   ],
+   "materials": [
+    "polonium"
+   ],
+   "unconfirmed": [],
+   "how": "Map the body with the DSS; the shards show as Biological signals. Shoot the crystal needles with the SRV (AXI prefers flak or missiles plus collector limpets) and scoop. Relog does not reliably respawn shards, so move on to the next cluster. The fields are many and the sources' lat/long disagree, so no single point is given.",
+   "surface": null,
+   "sources": [
+    "https://wiki.antixenoinitiative.com/en/engineering-materials",
+    "https://elite-dangerous.fandom.com/wiki/Crystalline_Shard",
+    "https://edblackbox.com/guides/engineering/materials-and-farming/crystalline-shards.html",
+    "https://gamerant.com/elite-dangerous-best-locations-farm-materials/"
+   ]
+  },
+  {
+   "site": "Crystalline shard field (Ruthenium)",
+   "type": "crystalline shards",
+   "system": "HIP 36601",
+   "body": "C 1 D",
+   "coords": [
+    337.8125,
+    562.96875,
+    -1457.84375
+   ],
+   "materials": [
+    "ruthenium"
+   ],
+   "unconfirmed": [],
+   "how": "As for HIP 36601 C 1 A: find the shards with the DSS, shoot and scoop.",
+   "surface": null,
+   "sources": [
+    "https://wiki.antixenoinitiative.com/en/engineering-materials",
+    "https://elite-dangerous.fandom.com/wiki/Crystalline_Shard",
+    "https://edblackbox.com/guides/engineering/materials-and-farming/crystalline-shards.html",
+    "https://gamerant.com/elite-dangerous-best-locations-farm-materials/"
+   ]
+  },
+  {
+   "site": "Crystalline shard field (Tellurium)",
+   "type": "crystalline shards",
+   "system": "HIP 36601",
+   "body": "C 3 B",
+   "coords": [
+    337.8125,
+    562.96875,
+    -1457.84375
+   ],
+   "materials": [
+    "tellurium"
+   ],
+   "unconfirmed": [],
+   "how": "As for HIP 36601 C 1 A: find the shards with the DSS, shoot and scoop.",
+   "surface": null,
+   "sources": [
+    "https://wiki.antixenoinitiative.com/en/engineering-materials",
+    "https://elite-dangerous.fandom.com/wiki/Crystalline_Shard",
+    "https://edblackbox.com/guides/engineering/materials-and-farming/crystalline-shards.html",
+    "https://gamerant.com/elite-dangerous-best-locations-farm-materials/"
+   ]
+  },
+  {
+   "site": "Crystalline shard field (Technetium)",
+   "type": "crystalline shards",
+   "system": "HIP 36601",
+   "body": "C 5 A",
+   "coords": [
+    337.8125,
+    562.96875,
+    -1457.84375
+   ],
+   "materials": [
+    "technetium"
+   ],
+   "unconfirmed": [],
+   "how": "As for HIP 36601 C 1 A: find the shards with the DSS, shoot and scoop.",
+   "surface": null,
+   "sources": [
+    "https://wiki.antixenoinitiative.com/en/engineering-materials",
+    "https://elite-dangerous.fandom.com/wiki/Crystalline_Shard",
+    "https://edblackbox.com/guides/engineering/materials-and-farming/crystalline-shards.html",
+    "https://gamerant.com/elite-dangerous-best-locations-farm-materials/"
+   ]
+  },
+  {
+   "site": "Crystalline shard field (Yttrium)",
+   "type": "crystalline shards",
+   "system": "Outotz LS-K d8-3",
+   "body": "B 5 A",
+   "coords": [
+    526.3125,
+    238.46875,
+    -1613.75
+   ],
+   "materials": [
+    "yttrium"
+   ],
+   "unconfirmed": [],
+   "how": "As for HIP 36601 C 1 A: find the shards with the DSS, shoot and scoop. One article also claims Selenium here; that conflicts with AXI, so it is not listed.",
+   "surface": null,
+   "sources": [
+    "https://wiki.antixenoinitiative.com/en/engineering-materials",
+    "https://elite-dangerous.fandom.com/wiki/Crystalline_Shard",
+    "https://edblackbox.com/guides/engineering/materials-and-farming/crystalline-shards.html",
+    "https://gamerant.com/elite-dangerous-best-locations-farm-materials/"
+   ]
+  },
+  {
+   "site": "Crystalline shard field (Antimony)",
+   "type": "crystalline shards",
+   "system": "Outotz LS-K d8-3",
+   "body": "B 5 C",
+   "coords": [
+    526.3125,
+    238.46875,
+    -1613.75
+   ],
+   "materials": [
+    "antimony"
+   ],
+   "unconfirmed": [],
+   "how": "As for HIP 36601 C 1 A: find the shards with the DSS, shoot and scoop.",
+   "surface": null,
+   "sources": [
+    "https://wiki.antixenoinitiative.com/en/engineering-materials",
+    "https://elite-dangerous.fandom.com/wiki/Crystalline_Shard",
+    "https://edblackbox.com/guides/engineering/materials-and-farming/crystalline-shards.html",
+    "https://gamerant.com/elite-dangerous-best-locations-farm-materials/"
+   ]
+  },
+  {
+   "site": "Crystalline shard field (Ruthenium, alternative)",
+   "type": "crystalline shards",
+   "system": "Outotz LS-K d8-3",
+   "body": "B 7 B",
+   "coords": [
+    526.3125,
+    238.46875,
+    -1613.75
+   ],
+   "materials": [
+    "ruthenium"
+   ],
+   "unconfirmed": [],
+   "how": "As for HIP 36601 C 1 A: find the shards with the DSS, shoot and scoop.",
+   "surface": null,
+   "sources": [
+    "https://wiki.antixenoinitiative.com/en/engineering-materials",
+    "https://elite-dangerous.fandom.com/wiki/Crystalline_Shard"
+   ]
+  },
+  {
+   "site": "Brain tree forest (Selenium)",
+   "type": "brain trees",
+   "system": "HR 3230",
+   "body": "3 A A",
+   "coords": [
+    394.15625,
+    19.25,
+    -152.375
+   ],
+   "materials": [
+    "selenium"
+   ],
+   "unconfirmed": [],
+   "how": "Shoot the seed pods on fruiting brain trees with the SRV and scoop. You get less per pod than from a shard needle. Pods do not respawn on a simple relog. The published coordinates disagree (45.66, -30.49 vs 52.60, -165.88), so use the DSS.",
+   "surface": null,
+   "sources": [
+    "https://wiki.antixenoinitiative.com/en/engineering-materials",
+    "https://edblackbox.com/guides/engineering/materials-and-farming/crystalline-shards.html"
+   ]
+  },
+  {
+   "site": "Brain tree forest (Selenium)",
+   "type": "brain trees",
+   "system": "Kappa-1 Volantis",
+   "body": "B 3 F A",
+   "coords": [
+    396.90625,
+    -142.5625,
+    106.09375
+   ],
+   "materials": [
+    "selenium"
+   ],
+   "unconfirmed": [],
+   "how": "Shoot brain-tree pods with the SRV and scoop. Only AXI names Selenium here. The Canonn list confirms Lividum brain trees on this body.",
+   "surface": {
+    "lat": -46.4189,
+    "lon": 168.312,
+    "src": "Canonn brain-tree list via EDUtilities (second field at -72.0888, 119.5107); version not stated"
+   },
+   "sources": [
+    "https://wiki.antixenoinitiative.com/en/engineering-materials",
+    "https://edutilities.redsupergiant.uk/customtable/display?id=brain%20trees"
+   ]
+  },
+  {
+   "site": "Brain tree forest (Arsenic)",
+   "type": "brain trees",
+   "system": "Synuefe NU-M d8-37",
+   "body": "A 1",
+   "coords": [
+    377.09375,
+    -181.71875,
+    -311.21875
+   ],
+   "materials": [],
+   "unconfirmed": [
+    "arsenic"
+   ],
+   "how": "Shoot brain-tree pods with the SRV. Only one forum reply (Dec 2024) names this; the wiki line cites the same reply.",
+   "surface": null,
+   "sources": [
+    "https://forums.frontier.co.uk/threads/looking-for-arsenic.632365/",
+    "https://elite-dangerous.fandom.com/wiki/Arsenic"
+   ]
+  },
+  {
+   "site": "Guardian Structure (module blueprints)",
+   "type": "Guardian structure (small)",
+   "system": "Synuefe LQ-T b50-1",
+   "body": "B 2",
+   "coords": [
+    728.5,
+    -155.65625,
+    19.3125
+   ],
+   "materials": [
+    "guardian_moduleblueprint"
+   ],
+   "unconfirmed": [
+    "guardian_powercell",
+    "guardian_powerconduit",
+    "guardian_techcomponent",
+    "guardian_sentinel_weaponparts",
+    "guardian_sentinel_wreckagecomponents"
+   ],
+   "how": "Activate the Ancient Data Terminal (small structures need an Ancient Relic) and data-link scan its core for a Module Blueprint Segment. One scan per person per relog. AXI recommends this site for modules. The panel and Sentinel materials apply to Guardian Structures as a type; no source names them at this site.",
+   "surface": null,
+   "sources": [
+    "https://wiki.antixenoinitiative.com/en/engineering-materials",
+    "https://elite-dangerous.fandom.com/wiki/Guardian_Module_Blueprint_Fragment",
+    "https://elite-dangerous.fandom.com/wiki/Guardian_Structure"
+   ]
+  },
+  {
+   "site": "Guardian Structure (weapon blueprints)",
+   "type": "Guardian structure (small)",
+   "system": "Synuefe GV-T b50-4",
+   "body": "B 1",
+   "coords": [
+    663.46875,
+    -127.5625,
+    27.25
+   ],
+   "materials": [
+    "guardian_weaponblueprint"
+   ],
+   "unconfirmed": [
+    "guardian_powercell",
+    "guardian_powerconduit",
+    "guardian_techcomponent",
+    "guardian_sentinel_weaponparts",
+    "guardian_sentinel_wreckagecomponents"
+   ],
+   "how": "Activate the Ancient Data Terminal with an Ancient Relic and scan the core for a Weapon Blueprint Segment. One scan per person per relog. AXI recommends this site for weapons. The panel and Sentinel materials are type-level only.",
+   "surface": null,
+   "sources": [
+    "https://wiki.antixenoinitiative.com/en/engineering-materials",
+    "https://elite-dangerous.fandom.com/wiki/Guardian_Structure"
+   ]
+  },
+  {
+   "site": "Large Guardian Structure (vessel blueprints; key from beacon in Synuefe KU-F b44-4, planet 4)",
+   "type": "Guardian structure (large)",
+   "system": "Synuefe EU-Q c21-15",
+   "body": "A 1",
+   "coords": [
+    754.15625,
+    -171.84375,
+    -138.09375
+   ],
+   "materials": [
+    "guardian_vesselblueprint"
+   ],
+   "unconfirmed": [
+    "guardian_sentinel_weaponparts",
+    "guardian_sentinel_wreckagecomponents"
+   ],
+   "how": "Get an Ancient Key from the Guardian Beacon (Synuefe KU-F b44-4, planet 4; system at x 714.34375, y -173.84375, z -113.59375), then use it at this structure's Ancient Data Terminal. Large structures give only Vessel Blueprint Segments and have up to 12 Sentinels. You need a new key to repeat. Only 3 segments are needed in total.",
+   "surface": null,
+   "sources": [
+    "https://elite-dangerous.fandom.com/wiki/Guardian_Structure",
+    "https://elite-dangerous.fandom.com/wiki/Guardian_Beacon"
+   ]
+  },
+  {
+   "site": "Guardian Structure (Technology Component farm)",
+   "type": "Guardian structure",
+   "system": "Synuefe HT-F d12-29",
+   "body": "C 3",
+   "coords": [
+    665.78125,
+    -131.96875,
+    38.65625
+   ],
+   "materials": [
+    "guardian_techcomponent",
+    "guardian_sentinel_weaponparts",
+    "guardian_sentinel_wreckagecomponents"
+   ],
+   "unconfirmed": [
+    "guardian_powercell",
+    "guardian_powerconduit"
+   ],
+   "how": "Shoot the destructible panels (8 spawns, about 24 GTCs a run per AXI; 6-8 per the Elite Materials site) and scoop. All 4 Sentinels spawn here, and destroying them drops the Sentinel parts. Relog to repeat.",
+   "surface": null,
+   "sources": [
+    "https://wiki.antixenoinitiative.com/en/engineering-materials",
+    "https://sites.google.com/view/elite-materials/collection/guardian-materials",
+    "https://elite-dangerous.fandom.com/wiki/Guardian_Sentinel_Weapon_Parts"
+   ]
+  },
+  {
+   "site": "Guardian Structure (panels and module blueprints)",
+   "type": "Guardian structure",
+   "system": "Synuefe NL-N c23-4",
+   "body": "B 3",
+   "coords": [
+    860.125,
+    -124.59375,
+    -61.0625
+   ],
+   "materials": [
+    "guardian_techcomponent",
+    "guardian_powercell",
+    "guardian_powerconduit",
+    "guardian_moduleblueprint",
+    "guardian_sentinel_weaponparts",
+    "guardian_sentinel_wreckagecomponents"
+   ],
+   "unconfirmed": [],
+   "how": "Five angled towers with three destructible panels each drop Technology Components, Power Cells and Power Conduits. Land south-east of the 'head', outside the berm. The data terminal gives Module Blueprint Segments. Sentinels are present; destroy them for the parts, or route round them.",
+   "surface": null,
+   "sources": [
+    "https://sites.google.com/view/elitedangerousguides/guardian-technology/guardian-components",
+    "https://sites.google.com/view/elite-materials/collection/guardian-materials",
+    "https://elite-dangerous.fandom.com/wiki/Guardian_Module_Blueprint_Fragment"
+   ]
+  },
+  {
+   "site": "Guardian site with 4 obelisks side by side (pattern data)",
+   "type": "Guardian ruins/structure (type not stated)",
+   "system": "Synuefe XR-H d11-102",
+   "body": "1 B",
+   "coords": [
+    357.34375,
+    -49.34375,
+    -74.75
+   ],
+   "materials": [
+    "ancientbiologicaldata",
+    "ancientculturaldata",
+    "ancienthistoricaldata",
+    "ancientlanguagedata",
+    "ancienttechnologicaldata"
+   ],
+   "unconfirmed": [],
+   "how": "Data-link scan the active obelisks. AXI says the pattern type you get is random and many relogs are needed. It recommends this site because four obelisks stand together.",
+   "surface": null,
+   "sources": [
+    "https://wiki.antixenoinitiative.com/en/engineering-materials",
+    "https://elite-dangerous.fandom.com/wiki/Pattern_Alpha_Obelisk_Data"
+   ]
+  },
+  {
+   "site": "Titan Taranis wreck (Titan graveyard)",
+   "type": "Thargoid Titan wreck",
+   "system": "Hyades Sector FB-N b7-6",
+   "body": null,
+   "coords": [
+    88.4375,
+    -74.90625,
+    -122
+   ],
+   "materials": [
+    "tg_wreckagecomponents",
+    "unknowncarapace",
+    "unknownorganiccircuitry",
+    "tg_propulsionelement",
+    "tg_weaponparts",
+    "tg_biomechanicalconduits"
+   ],
+   "unconfirmed": [],
+   "how": "Fly the wreck area with collector limpets and pick up the scoopables floating around the dead Titan. They are rare random spawns; relogging and picking up other items may help. Taranis was destroyed 2 Mar 3310.",
+   "surface": null,
+   "sources": [
+    "https://elite-dangerous.fandom.com/wiki/Thargoid_Titan",
+    "https://wiki.antixenoinitiative.com/en/engineering-materials"
+   ]
+  },
+  {
+   "site": "Titan Indra wreck (Titan graveyard)",
+   "type": "Thargoid Titan wreck",
+   "system": "HIP 20567",
+   "body": null,
+   "coords": [
+    -2.8125,
+    -63.8125,
+    -162.4375
+   ],
+   "materials": [
+    "tg_wreckagecomponents",
+    "unknowncarapace",
+    "unknownorganiccircuitry",
+    "tg_propulsionelement",
+    "tg_weaponparts",
+    "tg_biomechanicalconduits"
+   ],
+   "unconfirmed": [],
+   "how": "As for Taranis. Indra was destroyed 9 Jul 3310.",
+   "surface": null,
+   "sources": [
+    "https://elite-dangerous.fandom.com/wiki/Thargoid_Titan",
+    "https://wiki.antixenoinitiative.com/en/engineering-materials"
+   ]
+  },
+  {
+   "site": "Titan Leigong wreck (Titan graveyard)",
+   "type": "Thargoid Titan wreck",
+   "system": "HIP 8887",
+   "body": null,
+   "coords": [
+    -66.4375,
+    -144.40625,
+    -106.28125
+   ],
+   "materials": [
+    "tg_wreckagecomponents",
+    "unknowncarapace",
+    "unknownorganiccircuitry",
+    "tg_propulsionelement",
+    "tg_weaponparts",
+    "tg_biomechanicalconduits"
+   ],
+   "unconfirmed": [],
+   "how": "As for Taranis. Leigong was destroyed 17 Mar 3310.",
+   "surface": null,
+   "sources": [
+    "https://elite-dangerous.fandom.com/wiki/Thargoid_Titan",
+    "https://wiki.antixenoinitiative.com/en/engineering-materials"
+   ]
+  },
+  {
+   "site": "Titan Oya wreck (Titan graveyard)",
+   "type": "Thargoid Titan wreck",
+   "system": "Cephei Sector BV-Y b4",
+   "body": null,
+   "coords": [
+    -97.8125,
+    44.3125,
+    -83.84375
+   ],
+   "materials": [
+    "tg_wreckagecomponents",
+    "unknowncarapace",
+    "unknownorganiccircuitry",
+    "tg_propulsionelement",
+    "tg_weaponparts",
+    "tg_biomechanicalconduits"
+   ],
+   "unconfirmed": [],
+   "how": "As for Taranis. Oya was destroyed 21 Mar 3310.",
+   "surface": null,
+   "sources": [
+    "https://elite-dangerous.fandom.com/wiki/Thargoid_Titan",
+    "https://wiki.antixenoinitiative.com/en/engineering-materials"
+   ]
+  },
+  {
+   "site": "Titan Thor wreck (Titan graveyard)",
+   "type": "Thargoid Titan wreck",
+   "system": "Col 285 Sector IG-O c6-5",
+   "body": null,
+   "coords": [
+    125.5,
+    -169.75,
+    -97.125
+   ],
+   "materials": [
+    "tg_wreckagecomponents",
+    "unknowncarapace",
+    "unknownorganiccircuitry",
+    "tg_propulsionelement",
+    "tg_weaponparts",
+    "tg_biomechanicalconduits"
+   ],
+   "unconfirmed": [],
+   "how": "As for Taranis. Thor was destroyed 18 Aug 3310.",
+   "surface": null,
+   "sources": [
+    "https://elite-dangerous.fandom.com/wiki/Thargoid_Titan",
+    "https://wiki.antixenoinitiative.com/en/engineering-materials"
+   ]
+  },
+  {
+   "site": "Titan Raijin wreck (Titan graveyard)",
+   "type": "Thargoid Titan wreck",
+   "system": "Pegasi Sector IH-U b3-3",
+   "body": null,
+   "coords": [
+    -147.5625,
+    -61.78125,
+    -27.5
+   ],
+   "materials": [
+    "tg_wreckagecomponents",
+    "unknowncarapace",
+    "unknownorganiccircuitry",
+    "tg_propulsionelement",
+    "tg_weaponparts",
+    "tg_biomechanicalconduits"
+   ],
+   "unconfirmed": [],
+   "how": "As for Taranis. Raijin was destroyed 24 Oct 3310.",
+   "surface": null,
+   "sources": [
+    "https://elite-dangerous.fandom.com/wiki/Thargoid_Titan",
+    "https://wiki.antixenoinitiative.com/en/engineering-materials"
+   ]
+  },
+  {
+   "site": "Titan Hadad wreck (Titan graveyard)",
+   "type": "Thargoid Titan wreck",
+   "system": "HIP 30377",
+   "body": null,
+   "coords": [
+    178.78125,
+    -81.71875,
+    -47.9375
+   ],
+   "materials": [
+    "tg_wreckagecomponents",
+    "unknowncarapace",
+    "unknownorganiccircuitry",
+    "tg_propulsionelement",
+    "tg_weaponparts",
+    "tg_biomechanicalconduits"
+   ],
+   "unconfirmed": [],
+   "how": "As for Taranis. Hadad was destroyed 26 May 3310.",
+   "surface": null,
+   "sources": [
+    "https://elite-dangerous.fandom.com/wiki/Thargoid_Titan",
+    "https://wiki.antixenoinitiative.com/en/engineering-materials"
+   ]
+  },
+  {
+   "site": "Thargoid barnacle site",
+   "type": "Thargoid barnacles",
+   "system": "Hyades Sector AQ-Y d81",
+   "body": "C 2",
+   "coords": [
+    -83.4375,
+    -82.78125,
+    -244.21875
+   ],
+   "materials": [],
+   "unconfirmed": [
+    "unknowncarapace",
+    "unknownenergycell",
+    "unknowntechnologycomponents",
+    "unknownorganiccircuitry"
+   ],
+   "how": "Barnacles themselves yield Meta-Alloys, a commodity that is not in the app's material list. One personal guide lists Thargoid Carapace, Energy Cell, Technological Components and Organic Circuitry by 'surface collection' at an old 'site 3' here; no second source.",
+   "surface": {
+    "lat": 9.29,
+    "lon": -153.98,
+    "src": "Fandom wiki barnacle list, version not stated"
+   },
+   "sources": [
+    "https://elite-dangerous.fandom.com/wiki/Thargoid_Barnacle",
+    "https://lars-bodin.dk/?page_id=3643"
+   ]
+  }
+ ]
+}

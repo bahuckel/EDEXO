@@ -423,6 +423,14 @@
 .eng-card__body {
   margin-top: 0.4rem;
 }
+/* Shopping list: a known farm site / the High Grade Emissions rule under "Where". */
+.eng-sitehint {
+  display: block;
+}
+.eng-sitehint__line {
+  display: block;
+  margin-top: 0.15rem;
+}
 /* Shopping list: bodies near the ship for the short raw materials. */
 .eng-matbodies {
   margin-top: 0.8rem;
