@@ -99,7 +99,7 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
             ) : !data || !reply ? (
               <p className="dim">Loading…</p>
             ) : view === "modules" ? (
-              <ModulesView data={data} reply={reply} ship={ship} canSave={canSave} onAdd={list.add} onMaterial={pickMaterial} />
+              <ModulesView data={data} reply={reply} ship={ship} canSave={canSave} onAdd={list.add} onAddMany={list.addMany} onShowList={() => setView("list")} onMaterial={pickMaterial} />
             ) : view === "inventory" ? (
               <InventoryView data={data} reply={reply} picked={material} onPick={setMaterial} />
             ) : view === "synthesis" ? (

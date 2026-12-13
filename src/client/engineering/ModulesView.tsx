@@ -22,6 +22,7 @@ import {
 import { AddButton, GradePips, Ingredients, UnlockBadge } from "./EngParts";
 import { EngShipOutline } from "./EngShipOutline";
 import { ShipExport } from "./ShipExport";
+import { PlanFromEdsy } from "./PlanFromEdsy";
 import { BrokerList } from "./BrokerList";
 import type { ListItem } from "./useEngineering";
 
@@ -58,6 +59,8 @@ export function ModulesView({
   ship,
   canSave,
   onAdd,
+  onAddMany,
+  onShowList,
   onMaterial,
 }: {
   data: EngData;
@@ -65,9 +68,11 @@ export function ModulesView({
   ship: EngShip | null;
   canSave: boolean;
   onAdd: (it: ListItem) => void;
+  onAddMany: (its: ListItem[]) => void;
+  onShowList: () => void;
   onMaterial: (sym: string) => void;
 }) {
-  const [mode, setMode] = useState<"ship" | "types" | "broker">("ship");
+  const [mode, setMode] = useState<"ship" | "types" | "broker" | "plan">("ship");
   const [picked, setPicked] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const modules = ship?.modules ?? null;
@@ -81,6 +86,7 @@ export function ModulesView({
             ["ship", "This ship"],
             ["types", "Every module type"],
             ["broker", "Technology broker modules"],
+            ["plan", "Plan from EDSY"],
           ] as const
         ).map(([k, label]) => (
           <button key={k} type="button" role="radio" aria-checked={mode === k} className={`fdb-chip${mode === k ? " fdb-chip--on" : ""}`} onClick={() => setMode(k)}>
@@ -88,7 +94,9 @@ export function ModulesView({
           </button>
         ))}
       </div>
-      {mode === "broker" ? (
+      {mode === "plan" ? (
+        <PlanFromEdsy data={data} ship={ship} canSave={canSave} onAddMany={onAddMany} onShowList={onShowList} />
+      ) : mode === "broker" ? (
         <BrokerList data={data} reply={reply} canSave={canSave} onAdd={onAdd} onMaterial={onMaterial} />
       ) : mode === "types" ? (
         <TypeBrowser data={data} reply={reply} canSave={canSave} onAdd={onAdd} onMaterial={onMaterial} />

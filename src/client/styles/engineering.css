@@ -101,6 +101,28 @@
   /* Solid under the tint: nothing shows through while it stays in view. */
   background: linear-gradient(var(--accent-a06), var(--accent-a06)), var(--panel);
 }
+/* Modules → Plan from EDSY. */
+.eng-plan {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 60rem;
+}
+.eng-plan__paste {
+  width: 100%;
+  min-height: 5rem;
+  font-family: var(--font-mono, monospace);
+  font-size: var(--fs-2xs);
+  resize: vertical;
+}
+.eng-plan__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.eng-plan__table tr.is-done td {
+  color: var(--text-dim);
+}
 /* Under the ship: EDSY / SLEF export. */
 .eng-shipexport {
   display: flex;

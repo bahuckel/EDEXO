@@ -114,5 +114,20 @@ export function useShoppingList(canSave: boolean) {
     },
     [canSave],
   );
-  return { items, save, add };
+  /** Several at once (a plan from EDSY): one save, so no earlier request can land after the last. */
+  const addMany = useCallback(
+    (its: readonly ListItem[]) => {
+      setItems((cur) => {
+        let next = cur;
+        for (const it of its) {
+          const i = next.findIndex((x) => sameItem(x, it));
+          next = i >= 0 ? next.map((x, k) => (k === i ? { ...x, qty: x.qty + it.qty } : x)) : [...next, it];
+        }
+        if (canSave) void sendJson("/api/engineering/list", { items: next }, { method: "PUT" }).catch(() => {});
+        return next;
+      });
+    },
+    [canSave],
+  );
+  return { items, save, add, addMany };
 }
