@@ -59,13 +59,19 @@ export function Ingredients({
   );
 }
 
+/** A hex nut face-on (the game draws engineering grades as nuts; owner 2026-12-13): the hexagon and its hole. */
+const NUT = "M9.6 5L7.3 9H2.7L0.4 5L2.7 1H7.3Z M6.8 5A1.8 1.8 0 1 0 3.2 5A1.8 1.8 0 1 0 6.8 5Z";
+
+/** The grade as a row of nuts, the reached ones filled (owner 2026-12-13: "nuts there, like the game"). */
 export function GradePips({ grade, max = 5, title }: { grade: number; max?: number; title?: string }) {
+  const label = title ?? `Grade ${grade}`;
   return (
-    <span className="eng-pips" title={title ?? `Grade ${grade}`} aria-label={title ?? `Grade ${grade}`}>
+    <svg className="eng-pips" viewBox={`0 0 ${max * 11 - 1} 10`} role="img" aria-label={label}>
+      <title>{label}</title>
       {Array.from({ length: max }, (_, i) => (
-        <span key={i} className={`eng-pip${i < grade ? " is-on" : ""}`} />
+        <path key={i} className={`eng-pip${i < grade ? " is-on" : ""}`} d={NUT} transform={`translate(${i * 11} 0)`} fillRule="evenodd" />
       ))}
-    </span>
+    </svg>
   );
 }
 

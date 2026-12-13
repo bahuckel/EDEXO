@@ -319,20 +319,24 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Grades as hex nuts (EngParts GradePips): reached ones filled, the rest drawn in outline. */
 .eng-pips {
-  display: inline-flex;
-  gap: 2px;
+  display: inline-block;
+  height: 11px;
+  width: auto;
+  aspect-ratio: 54 / 10;
   vertical-align: middle;
+  overflow: visible;
 }
 .eng-pip {
-  width: 6px;
-  height: 6px;
-  border: 1px solid var(--accent-dim);
-  border-radius: 1px;
+  fill: none;
+  stroke: var(--accent-dim);
+  stroke-width: 0.9;
+  stroke-linejoin: round;
 }
 .eng-pip.is-on {
-  border-color: var(--accent-bright);
-  background: var(--accent-bright);
+  fill: var(--accent-bright);
+  stroke: var(--accent-bright);
 }
 .eng-bp__grades {
   display: flex;
