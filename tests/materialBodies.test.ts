@@ -55,3 +55,20 @@ describe("bodies for a raw material", () => {
     expect(bodyPart("Sol", "Mercury")).toBe("Mercury");
   });
 });
+
+describe("Look again after a jump (review 2026-12-13)", () => {
+  it("asks again for elements found from another place, never asked or failed; all of them when none is", async () => {
+    const { posKey, toAsk } = await import("../src/client/engineering/MaterialBodies");
+    const here = posKey({ x: 10.2, y: -3.6, z: 400.4 });
+    expect(here).toBe("10,-4,400");
+    expect(posKey(null)).toBe("");
+    const found = {
+      iron: { bodies: [], bestShare: null, at: here },
+      nickel: { bodies: [], bestShare: null, at: "0,0,0" },
+      zinc: { bodies: [], bestShare: null, error: "Spansh did not answer", at: here },
+    };
+    expect(toAsk(["iron", "nickel", "zinc", "tin"], found, here)).toEqual(["nickel", "zinc", "tin"]);
+    expect(toAsk(["iron"], found, here)).toEqual(["iron"]);
+    expect(toAsk(["iron", "nickel"], found, "0,0,0")).toEqual(["iron"]);
+  });
+});

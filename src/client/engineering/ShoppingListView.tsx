@@ -247,7 +247,7 @@ export function ShoppingListView({
         <p className="dim tiny">
           {cargoKnown(reply) ? "Commodities are counted from your ship's hold (the game's Cargo.json)." : "Commodities are not counted until the game writes your hold (Cargo.json)."} A trade uses only what the rest of the list and the trades above it do not need.
         </p>
-        <MaterialBodies data={data} syms={short.filter((l) => l.kind === "raw").map((l) => l.sym)} />
+        <MaterialBodies data={data} syms={short.filter((l) => l.kind === "raw").map((l) => l.sym)} pos={reply.position} />
       </section>
     </div>
   );
