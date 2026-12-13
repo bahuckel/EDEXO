@@ -18,6 +18,13 @@
  * (`dssSoften`, owner 2026-11-26) softens (T < 1) or sharpens (T > 1) its rows as p^T, scaled back to the genus's own
  * total: the order inside the genus, the genus total and which rows show stay as they were (the 1 % minimum can add
  * a point to a sharpened genus). A genus with a row at 99.5 % or more is left alone.
+ *
+ * 2026-12-13 (1.4.7): the refitted species split (speciesSplit.ts, eight genera) made the split inside Stratum, Tubus,
+ * Cactoida, Clypeus, Concha and Fungoida trustworthy, and the old powers (0.05-0.65) flattened it: after a DSS rows
+ * said 65-80 % came true 81 %. Refitted the 1.4.0 way to 0.9-1.1 (every band within 2.9 points, held-back Brier
+ * 0.05132 -> 0.05106, no true row added under 1 %); the FSS maps of Stratum, Tubus, Cactoida and Sinuous Tuber
+ * refitted on the new split's chances (research-13122026/species-logodds.md §10). The five near-neutral powers stay
+ * just off 1 on purpose: at exactly 1 the softening and its 1 % floor are skipped.
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";

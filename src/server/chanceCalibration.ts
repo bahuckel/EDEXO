@@ -14,6 +14,10 @@
  * `dssSoften`): rows said 65-80 % now come true 73 % (were 60 %), rows said 0-10 % 3 % (were 7 %). The band is looked up
  * by the chance as shown (chanceWhy.ts), the one the table was built on.
  *
+ * Rebuilt 2026-12-13 (1.4.7) on the eight-genus species split with its refitted FSS maps and after-DSS powers:
+ * after a DSS rows said 65-80 % come true 69 % (said 69.8), rows said 0-10 % 2 % (said 2.3); before a DSS every band
+ * still within about two points (research-13122026/species-logodds.md §10).
+ *
  * Per genus where its band holds at least `minRows` rows, else all genera together. Read-only: this changes no chance.
  */
 import { existsSync, readFileSync } from "node:fs";

@@ -1,6 +1,6 @@
 /**
  * The fitted which-of-the-genus tables (owner, 2026-10-10: "build point 2"; speciesSplit.ts): only the
- * five covered genera are re-split, a genus keeps its total chance, and a genus with a shown species
+ * seven covered genera are re-split, a genus keeps its total chance, and a genus with a shown species
  * the table does not know is left as the model had it.
  */
 import { describe, expect, it } from "vitest";
@@ -37,9 +37,19 @@ const inputs = {
 };
 
 describe("species split", () => {
-  it("covers the five genera that ordered better on all three hold-outs", () => {
-    // Cactoida and Recepta came out on the sealed sample c (plan 1.6, 2026-10-11).
-    expect(speciesSplitGenera(root).sort()).toEqual(["Clypeus", "Concha", "Electricae", "Fungoida", "Stratum"]);
+  it("covers the eight genera of the 2026-12-13 refit", () => {
+    // Better on validation (Sinuous Tuber: cross-fitted test) and not worse on hold-out D or the fresh bodies
+    // (docs/research-13122026/species-logodds.md §10); Recepta, Tussock and the rest stay out.
+    expect(speciesSplitGenera(root).sort()).toEqual([
+      "Cactoida",
+      "Clypeus",
+      "Concha",
+      "Electricae",
+      "Fungoida",
+      "Sinuous Tuber",
+      "Stratum",
+      "Tubus",
+    ]);
   });
 
   it("shares a genus between its species, summing to one", () => {

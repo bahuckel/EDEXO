@@ -5,27 +5,28 @@
  * The formula's "which of the genus" level: for each species an additive log-odds table, one entry per
  * band of each fact of the body (planet class, atmosphere and every gas's share, temperature, gravity,
  * pressure, orbit, materials, host and main star, region, distance to the core, the nearest nebula and
- * Guardian site, signal count), softmaxed within the genus. Fitted on the EDDN year's complete-list
- * bodies before September 2026 (docs/perf/formula/fit_eval.py v5, exported by export_split.py).
+ * Guardian site, signal count), softmaxed within the genus.
  *
- * Used only for the five genera where it put the true species first more often than the app on both
- * September hold-outs, the one the formula was chosen on and a fresh one (first-in-genus rows, app →
- * formula): Stratum 1,567 → 1,591, Clypeus 184 → 200, Concha 635 → 644, Electricae 88 → 94, Fungoida
- * 1,103 → 1,106 — and did not lose on the third, sealed until then (plan 1.6, 2026-10-11). Cactoida and
- * Recepta were in it for 1.2.14 and came out on that sample (first in genus −13 / −8 and −12 / −11 of
- * 468 and 110 rows). Elsewhere (Tussock, Aleoida, Osseus, Tubus) the codex windows order better and the
- * app's split stays.
+ * Refitted 2026-12-13 (1.4.7) on every sighting of the corpus but hold-out D and the FDev-placed systems,
+ * 16 quantile bands, one L2 multinomial per genus (owner: install). Used for the eight genera where the
+ * refit ordered better on validation and did not lose on hold-out D: Stratum, Tubus and Cactoida (new or
+ * much better), Clypeus, Concha, Fungoida and Electricae (refitted, about even), and Sinuous Tuber (no
+ * validation rows: chosen on the cross-fitted test set, then +2 on D and +3 on 76,381 bodies first seen by
+ * EDEXO-API, research-13122026/species-logodds.md §10). On D the true species is
+ * first in its genus 94.84 → 95.40 % (+108 rows), with the same misses and wrong rows: the rows shown never
+ * change. Recepta stays out. The October fit (EDDN year before September, five genera, plan 1.6) is in git
+ * history.
  *
  * Only the order inside a genus changes: the genus keeps its chance, the rows shown stay the ones shown,
  * and each shown row of the genus gets its share of the genus from the table.
  */
 import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
 import type { ExplorationScanRecord, PlanetScan, SpeciesMatch } from "../shared/types.js";
 import { atmosphereTypeKeyOf } from "../shared/scanAtmosphereMatch.js";
 import type { SpatialCatalogue } from "../shared/spatialGates.js";
 import { regionForSystem } from "./regionMapData.js";
 import { ATM_TO_PA, EARTH_G_MS2, LIGHT_SECOND_METERS } from "../shared/journalPhysics.js";
+import { speciesTablePath } from "./speciesTables.js";
 
 interface SpeciesTable {
   b?: number;
@@ -48,7 +49,7 @@ function load(root: string) {
   if (cache?.root === root) return cache.file;
   let file: (SplitFile & { supportSets: Map<string, Set<string>> }) | null = null;
   try {
-    const p = path.join(root, "data", "exomastery", "species-split.json");
+    const p = speciesTablePath(root, "species-split.json");
     if (existsSync(p)) {
       const j = JSON.parse(readFileSync(p, "utf8")) as SplitFile;
       if (j?.formatVersion === 1 && j.genera) {

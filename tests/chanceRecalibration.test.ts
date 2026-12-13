@@ -60,8 +60,9 @@ const sum = (rows: SpeciesMatch[]) => rows.reduce((a, m) => a + (m.presenceProba
 
 describe("after a DSS, the split inside a genus (owner 2026-11-26)", () => {
   it("softens a genus whose split was too sure, keeping its order and its total", () => {
-    // Tubus rows said 70 % after a DSS came true about as often as an even split.
-    const rows = [row("Tubus", 70), row("Tubus", 30)];
+    // Tussock rows said 70 % after a DSS came true about as often as an even split (Tubus was the example until
+    // the 2026-12-13 split refit, which made its rows trustworthy enough for a power of 0.9).
+    const rows = [row("Tussock", 70), row("Tussock", 30)];
     recalibrateChances(rows, true, root);
     const [a, b] = pcts(rows) as number[];
     expect(a).toBeLessThan(60);
