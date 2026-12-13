@@ -10,6 +10,8 @@ import { edexoApiSystemAsSpanshDump } from "../src/server/edexoApiRemoteSystem.j
 import { GameStateStore } from "../src/server/gameState.js";
 import { setLookupMode } from "../src/server/lookupPolicy.js";
 import { createHttpServer, type HttpServerOptions } from "../src/server/httpServer.js";
+import { forgetHunt, rememberKnownHunt } from "../src/server/galaxyHuntLookups.js";
+import type { KnownBodiesDTO } from "../src/shared/dto/expedition.js";
 import {
   KNOWN_BODIES_LIMIT,
   UNKNOWN_OPEN_SHARE,
@@ -98,7 +100,12 @@ const hit = (id64: string, system: string, bodyId: number, distanceLy: number, f
   id64, system, x: 0, y: 0, z: 0, distanceLy, bodyId, name: `${system} ${bodyId}`, footfall, footfallAt: footfall === "open" ? "2026-11-03T10:00:00.000Z" : null,
   bioSignals: 2, type: "Rocky body", distLs: 100,
 });
-const pred = (baseCr: number): BodyPrediction => ({ baseCr, species: [{ name: "Stratum Tectonicas", chancePct: 60, cr: 19_010_800 }], loggedByOthers: false });
+const pred = (baseCr: number): BodyPrediction => ({
+  baseCr,
+  species: [{ name: "Stratum Tectonicas", chancePct: 60, cr: 19_010_800 }],
+  genera: ["Stratum"],
+  loggedByOthers: false,
+});
 
 describe("the ranking", () => {
   it("values an open body at ×5 and an unknown one at the measured share still open", () => {
@@ -256,5 +263,49 @@ describe("the routes", () => {
     expect(r.status).toBe(503);
     expect(((await r.json()) as { error: string }).error).toContain("Spansh and EDSM only");
     expect((await fetch(`${base}/api/expedition/known-bodies`)).status).toBe(400);
+  });
+
+  it("give the HUD's Hunt line the last answer's best body from the ship, by its genus, without asking EDEXO-API", async () => {
+    const store = new GameStateStore();
+    store.commanderPos = { x: 0, y: 0, z: 0 };
+    store.currentSystemAddress = 3;
+    store.visitedSystems.set(2, "Old");
+    const { server, listening } = createHttpServer({
+      port: 0,
+      bindHost: "127.0.0.1",
+      getSnapshot: () => ({}) as never,
+      getStatus: () => ({}) as never,
+      getCommanderPosition: () => null,
+      getCommanderSystem: () => null,
+      getJournalStore: () => store,
+      scheduleBroadcast: () => undefined,
+    } as HttpServerOptions);
+    await listening;
+    closers.push(() => new Promise((res) => server.close(() => res())));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const b = (bodyId: number, valueCr: number, genera: string[], footfall: "open" | "unknown" = "open") => ({
+      bodyId, name: `B ${bodyId}`, footfall, footfallAt: null, bioSignals: 1, type: null, distLs: null, baseCr: valueCr / 5, valueCr, species: [], genera,
+    });
+    const s = (id64: string, x: number, bodies: ReturnType<typeof b>[]) => ({
+      id64, name: `S ${id64}`, x, y: 0, z: 0, distanceLy: 0, jumps: 1, valueCr: 0, valuePerJump: 0, bodies,
+    });
+    const dto: KnownBodiesDTO = {
+      source: "edexo-api", store: null, asOf: null, from: { x: 0, y: 0, z: 0 }, radiusLy: 1000, jumpRangeLy: 50, unknown: "include",
+      unknownShare: 0.5, bodiesAsked: 4, more: false, missing: 0,
+      systems: [s("1", 40, [b(1, 40_000_000, ["Stratum"])]), s("2", 10, [b(2, 90_000_000, ["Bacterium"])]), s("3", 500, [b(3, 30_000_000, ["Stratum"], "unknown")]), s("4", 10, [b(4, 5_000_000, ["Bacterium"])])],
+    };
+    const hunt = async () => ((await (await fetch(`${base}/api/expedition/hunt`)).json()) as { hunt: { label: string; body: { name: string; distanceLy: number; footfall: string } | null } | null }).hunt;
+    // System 2 was flown to before the answer came: it stays in.
+    rememberKnownHunt(dto, null, new Set(["2"]));
+    expect((await hunt())!.body).toMatchObject({ name: "B 2", distanceLy: 10, footfall: "open" });
+    // By genus: Stratum's best from here is system 1 (40 M in 1 jump) over 3 (30 M in 10).
+    rememberKnownHunt(dto, "Stratum", new Set(["2"]));
+    expect(await hunt()).toMatchObject({ label: "Stratum, first footfall", body: { name: "B 1" } });
+    // Flown to since: system 1 drops off; the one the ship is in (3) stays, so the body to land on shows.
+    store.visitedSystems.set(1, "S 1");
+    store.visitedSystems.set(3, "S 3");
+    expect((await hunt())!.body).toMatchObject({ name: "B 3", footfall: "unknown" });
+    forgetHunt();
+    expect(await hunt()).toBeNull();
   });
 });

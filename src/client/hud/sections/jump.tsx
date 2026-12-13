@@ -158,7 +158,14 @@ function NextBoxel({ d }: { d: HudSnapshot }) {
   Shown only once a hunt was run; asked once per system and every 30 seconds, so a new or stopped hunt shows without
   a jump (owner 2026-12-04: the line stayed after the plan was cleared).
 */
-type Hunt = { label: string; boxel: { name: string; distanceLy: number; matches: number; spansh?: { known: number; found?: number } } | null };
+type Hunt = {
+  label: string;
+  boxel: { name: string; distanceLy: number; matches: number; spansh?: { known: number; found?: number } } | null;
+  /** The drawer's "Known bodies" answer (2026-12-13): its best body from where the ship is now. */
+  body?: { name: string; system: string; distanceLy: number; valueCr: number; footfall: "open" | "unknown" } | null;
+};
+/** "94.9 M" / "850 k" credits. */
+const crWords = (cr: number) => (cr >= 1e6 ? `${(cr / 1e6).toFixed(1)} M` : `${Math.round(cr / 1e3)} k`);
 const HUNT_EVERY_MS = 30_000;
 const hunt: { key: string | null; at: number; value: Hunt | null } = { key: null, at: 0, value: null };
 const huntListeners = new Set<() => void>();
@@ -203,9 +210,18 @@ function NextHunt({ d }: { d: HudSnapshot }) {
   }, [key, rev]);
   const h = hunt.value;
   const b = h?.boxel ?? null;
+  const k = h?.body ?? null;
   return (
-    <div className="jump__boxel" data-f="hunt" hidden={!b}>
-      {h && b ? (
+    <div className="jump__boxel" data-f="hunt" hidden={!b && !k}>
+      {h && k ? (
+        <>
+          <span className="jump__boxel-k">Hunt</span> {k.name}{" "}
+          <span className="jump__boxel-v">
+            {k.distanceLy < 0.5 ? "here" : `${Math.round(k.distanceLy).toLocaleString("en-US")} ly`} ·{" "}
+            {k.footfall === "open" ? `${crWords(k.valueCr)} CR ${h.label}` : `≈${crWords(k.valueCr)} CR · walked on: unknown`}
+          </span>
+        </>
+      ) : h && b ? (
         <>
           <span className="jump__boxel-k">Hunt</span> {b.name}{" "}
           <span className="jump__boxel-v">

@@ -10,6 +10,7 @@ import { fmtLy } from "@shared/format";
 import { MenuRow } from "./galaxy3d/G3dMenu";
 import { CopySystemButton } from "./CopySystemButton";
 import { crShort } from "./expeditionFocus";
+import { knownGenera, rerankKnownSystems } from "@shared/knownBodiesRank";
 
 type Xyz = { x: number; y: number; z: number };
 
@@ -50,6 +51,9 @@ export function ExpeditionKnownBodies({ from, onFly }: { from: Xyz | null; onFly
   const [radius, setRadius] = useState(1000);
   const [unknown, setUnknown] = useState<"include" | "exclude">("include");
   const [minM, setMinM] = useState(0);
+  const [genus, setGenus] = useState("");
+  // The HUD's Hunt line stopped (button): this list's asks no longer set it again until the search changes.
+  const [hudOff, setHudOff] = useState(false);
   const [data, setData] = useState<KnownBodiesDTO | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +65,9 @@ export function ExpeditionKnownBodies({ from, onFly }: { from: Xyz | null; onFly
     setBusy(true);
     setError(null);
     const q = new URLSearchParams({ x: String(from.x), y: String(from.y), z: String(from.z), radius: String(radius), unknown });
+    // The server keeps an answer ten minutes, so a change of genus only tells the HUD which one to follow.
+    if (genus) q.set("genus", genus);
+    if (hudOff) q.set("hud", "0");
     void fetch(`/api/expedition/known-bodies?${q}`, { signal: ac.signal })
       .then(async (r) => {
         const j = (await r.json()) as KnownBodiesDTO & { error?: string };
@@ -75,9 +82,19 @@ export function ExpeditionKnownBodies({ from, onFly }: { from: Xyz | null; onFly
       });
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromKey, radius, unknown]);
+  }, [fromKey, radius, unknown, genus, hudOff]);
 
-  const rows = useMemo(() => (data?.systems ?? []).filter((s) => s.valuePerJump >= minM * 1e6).slice(0, LIST_ROWS), [data, minM]);
+  // A changed search hands the HUD this list again (a jump does not: stopped stays stopped, as the boxel hunt).
+  useEffect(() => setHudOff(false), [radius, unknown, genus]);
+  const genera = useMemo(() => knownGenera(data?.systems ?? []), [data]);
+  const rows = useMemo(
+    () => rerankKnownSystems(data?.systems ?? [], { genus: genus || null }).filter((s) => s.valuePerJump >= minM * 1e6).slice(0, LIST_ROWS),
+    [data, minM, genus],
+  );
+  const stopHud = () => {
+    setHudOff(true);
+    void fetch("/api/expedition/hunt/stop", { method: "POST" }).catch(() => undefined);
+  };
 
   return (
     <>
@@ -107,6 +124,22 @@ export function ExpeditionKnownBodies({ from, onFly }: { from: Xyz | null; onFly
           >
             <option value="include">Show, marked</option>
             <option value="exclude">Leave out</option>
+          </select>
+        </MenuRow>
+        <MenuRow label="Genus" hint="Only bodies where EDEXO's predictor shows a species of this genus; their systems ranked by those bodies alone">
+          <select
+            className="g3d-select g3d-row__val"
+            value={genus}
+            onChange={(e) => setGenus(e.target.value)}
+            aria-label="Genus"
+            data-testid="g3d-expedition-known-genus"
+          >
+            <option value="">Any</option>
+            {(genus && !genera.includes(genus) ? [genus, ...genera] : genera).map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
           </select>
         </MenuRow>
         <MenuRow label="At least" hint="Hide systems worth less than this per jump">
@@ -156,6 +189,14 @@ export function ExpeditionKnownBodies({ from, onFly }: { from: Xyz | null; onFly
           ))}
         </ol>
         {data && !rows.length && !busy ? <p className="dim g3d-panel__note">Nothing here meets that.</p> : null}
+        {data && rows.length ? (
+          <p className="dim tiny">
+            {hudOff ? "Stopped: the HUD shows no hunt until you change the search." : "The HUD shows this list's best body from where you are."}{" "}
+            <button type="button" className="btn-top-toggle" onClick={stopHud} disabled={hudOff} data-testid="g3d-expedition-known-stop-hunt">
+              Stop the HUD hunt
+            </button>
+          </p>
+        ) : null}
       </div>
       {data ? (
         <p className="dim tiny" data-testid="g3d-expedition-known-source">

@@ -467,6 +467,8 @@ export function ExpeditionDrawer({
         onChange={(e) => {
           const next = e.target.value as Mode;
           if (mode === "galaxy" && next !== "galaxy") stopHunt();
+          // Leaving Known bodies: its HUD line goes too.
+          if (mode === "known" && next !== "known") stopHudHunt();
           setMode(next);
         }}
         aria-label="Type"

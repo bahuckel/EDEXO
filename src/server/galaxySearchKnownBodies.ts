@@ -144,6 +144,8 @@ export function knownBodyHits(answers: readonly unknown[], from: Xyz): KnownBody
 export interface BodyPrediction {
   baseCr: number;
   species: KnownBodyDTO["species"];
+  /** The genera of every shown species (the drawer's Genus filter). */
+  genera: string[];
   loggedByOthers: boolean;
 }
 
@@ -173,6 +175,7 @@ export function predictSystemBodies(store: GameStateStore, sys: RemoteSystemReco
           }))
           .sort((a, b) => (b.chancePct ?? -1) - (a.chancePct ?? -1) || (b.cr ?? 0) - (a.cr ?? 0))
           .slice(0, SPECIES_SHOWN),
+        genera: [...new Set(shown.map((m) => m.entry.genus?.trim()).filter((g): g is string => !!g))].sort(),
         loggedByOthers: computed.matches.some((m) => m.loggedBy === "others"),
       });
     }
@@ -229,6 +232,7 @@ export function rankKnownSystems(
       baseCr,
       valueCr: rankedValue(baseCr, h.footfall),
       species: p?.species ?? [],
+      ...(p?.genera.length ? { genera: p.genera } : {}),
       ...(p?.loggedByOthers ? { loggedByOthers: true } : {}),
     };
     s.bodies.push(body);

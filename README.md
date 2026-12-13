@@ -332,6 +332,10 @@ there named it (✓).
   off the plane the heavy stars are dead: mass code d neutron stars 7 % in the disc, 42 % out there). Looking for
   a Wolf-Rayet lists the nearest sectors with **predicted first-discovery Wolf-Rayets** (30,600 at 50 % and more,
   about six in ten of them real), with the likeliest names to copy.
+  **Known bodies** (while EDEXO-API offers it) lists the bodies other commanders have scanned that, by the newest
+  scan's word, nobody has walked on yet, valued by EDEXO's own predictor at five times for the first footfall and
+  ranked per jump; a body no scan said anything about is marked unknown. A genus filter keeps the bodies where it is
+  predicted, and the HUD's Hunt line follows the list's best body from where you are.
 - The galaxy index, the stations and the neutron stars are one download from inside the map; its
   update button says how many systems it adds.
 

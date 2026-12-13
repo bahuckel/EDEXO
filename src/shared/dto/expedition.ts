@@ -182,6 +182,8 @@ export interface KnownBodyDTO {
   valueCr: number;
   /** The likeliest species (up to three). */
   species: { name: string; chancePct: number | null; cr: number | null }[];
+  /** The genera of every species the predictor shows on it (not only the three above): the drawer's Genus filter. */
+  genera?: string[];
   /** Other commanders logged species here (EDEXO-API's codex entries / organic scans): somebody may have walked on it since. */
   loggedByOthers?: true;
 }
