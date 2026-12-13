@@ -303,7 +303,7 @@ export function planetOddsWords(o: PlanetOdds): { bodies: string; gasGiants: str
       mixLine,
       o.age ? ageClassLine(o.age) : "",
       `Nobody has scanned it. By its address (age path ${o.path}, ${rich}: ${o.richness + 1} of 10), systems with the same dice hold`,
-      `${one(o.bodies)} bodies on average (${one(o.average.bodies)} for this mass code),`,
+      `${one(o.bodies)} bodies on average by the discovery scan's count (${one(o.average.bodies)} for this mass code),`,
       `a gas giant in ${pct(o.gasGiantShare)} of them (${pct(o.average.gasGiantShare)}),`,
       `${one(o.landable)} landable bodies (${one(o.average.landable)}),`,
       `an Earth-like, water or ammonia world in ${pct(o.valuableShare)} (${pct(o.average.valuableShare)}).`,

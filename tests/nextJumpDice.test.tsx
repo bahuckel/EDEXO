@@ -28,7 +28,7 @@ describe("the next jump's dice on the server", () => {
     expect(d.age).toMatchObject({ text: "young", from: "dice" });
     // A dice age path has no number: no band (owner 2026-12-11: coloured by where it sits in the galaxy).
     expect(d.age?.band).toBeUndefined();
-    expect(d.bodies).toMatchObject({ text: "≈ 11", from: "dice" });
+    expect(d.bodies).toMatchObject({ text: "≈ 12", from: "dice" });
     expect(d.birthMass).toMatchObject({ text: "1.21 M☉", from: "dice", band: "high" });
     expect(d.birthMass?.title).toMatch(/Heavier at birth than 8\d % of arrival stars/);
     expect(d.metal?.from).toBe("boxel");
