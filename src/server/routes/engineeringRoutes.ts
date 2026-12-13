@@ -4,7 +4,8 @@ import path from "node:path";
 import { getProjectRoot, resolveCommanderDataDir } from "../paths.js";
 import { readFileSync } from "node:fs";
 import { writeFileAtomic } from "../atomicWrite.js";
-import { newEngineering } from "../../shared/engineeringState.js";
+import { lockerFrom, newEngineering, type EngineeringState } from "../../shared/engineeringState.js";
+import { commodityMergeBucket } from "../../shared/colonize/commodityKey.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
 import { loadEngStations, nearestEngStations } from "../engineeringStations.js";
 
@@ -47,15 +48,18 @@ const KINDS = new Set(["raw", "manufactured", "encoded", "human", "guardian"]);
  *   confirm a kind.
  */
 export function registerEngineeringRoutes(app: express.Express, opts: HttpServerOptions): void {
-  app.get("/api/engineering", (_req, res) => {
+  app.get("/api/engineering", async (_req, res) => {
     const store = opts.getJournalStore?.() ?? null;
     const st = store?.engineering ?? newEngineering();
     const jp = store?.jumponium ?? null;
+    const dir = opts.getJournalDir?.() ?? null;
+    const [cargo, lockerFile] = dir ? await Promise.all([readCargoFile(dir), readLockerFile(dir)]) : [null, null];
     res.json({
       rev: store?.engineeringRev ?? 0,
       position: opts.getCommanderPosition?.() ?? null,
-      state: st,
+      state: withLockerFile(st, lockerFile),
       materials: { raw: jp?.raw ?? null, mats: jp?.mats ?? null, at: jp?.loginAt ?? null },
+      cargo,
     });
   });
 
@@ -120,6 +124,46 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
   });
 }
 
+/**
+ * The ship's hold from Cargo.json (1.4.7: commodities in recipes and broker costs are counted). Only 442 of the owner's
+ * 7,924 Cargo lines carry the list inline; the file always does. Keyed like Colonize keys commodities
+ * (commodityMergeBucket), so "@Gold" in a recipe and "gold" in the hold meet. Null when there is no file or it is the
+ * SRV's.
+ */
+export async function readCargoFile(dir: string): Promise<{ items: Record<string, number>; at: string | null } | null> {
+  try {
+    const j = JSON.parse(await readFile(path.join(dir, "Cargo.json"), "utf8")) as Record<string, unknown>;
+    if (j.event !== "Cargo" || j.Vessel !== "Ship" || !Array.isArray(j.Inventory)) return null;
+    const items: Record<string, number> = {};
+    for (const row of j.Inventory as Record<string, unknown>[]) {
+      if (!row || typeof row !== "object") continue;
+      const n = typeof row.Count === "number" ? row.Count : 0;
+      const key = commodityMergeBucket(typeof row.Name === "string" ? row.Name : "") || commodityMergeBucket(typeof row.Name_Localised === "string" ? row.Name_Localised : "");
+      if (n > 0 && key) items[key] = (items[key] ?? 0) + n;
+    }
+    return { items, at: typeof j.timestamp === "string" ? j.timestamp : null };
+  } catch {
+    return null;
+  }
+}
+
+/** ShipLocker.json: the lists the empty ShipLocker lines point at (17 % of the owner's lines). */
+export async function readLockerFile(dir: string): Promise<{ locker: NonNullable<ReturnType<typeof lockerFrom>>; at: string } | null> {
+  try {
+    const j = JSON.parse(await readFile(path.join(dir, "ShipLocker.json"), "utf8")) as Record<string, unknown>;
+    const locker = lockerFrom(j);
+    return locker && typeof j.timestamp === "string" ? { locker, at: j.timestamp } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The file's lists when they are newer than the last full ShipLocker line (the store is not changed). */
+export function withLockerFile(st: EngineeringState, f: { locker: NonNullable<EngineeringState["locker"]>; at: string } | null): EngineeringState {
+  if (!f || (st.lockerAt && st.lockerAt >= f.at)) return st;
+  return { ...st, locker: f.locker, lockerAt: f.at };
+}
+
 export interface EngListItem {
   /** "blueprint" | "effect" | "synthesis" | "broker" | "onfoot" */
   kind: string;
@@ -129,6 +173,8 @@ export interface EngListItem {
   mtype?: string;
   from?: number;
   to?: number;
+  /** How far grade `from` is done (0–1) when the item was added from a fitted module: the rest is counted. */
+  quality?: number;
   /** How many times (synthesis, rolls bought ahead). */
   qty: number;
   label: string;
@@ -154,6 +200,7 @@ export function cleanList(v: unknown): EngListItem[] | null {
     const to = n(o.to, 1, 5);
     if (from !== undefined) it.from = from;
     if (to !== undefined) it.to = to;
+    if (typeof o.quality === "number" && Number.isFinite(o.quality) && o.quality >= 0 && o.quality < 1) it.quality = Math.round(o.quality * 1000) / 1000;
     out.push(it);
   }
   return out;

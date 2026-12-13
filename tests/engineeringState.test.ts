@@ -186,6 +186,29 @@ describe("Engineering state (shared/engineeringState.ts)", () => {
     expect(st.locker!.components.graphene).toBe(6);
   });
 
+  it("keeps what a broker purchase charged, by the item it gave (his SCO FSD line)", () => {
+    const st = newEngineering();
+    engineeringLine(st, {
+      timestamp: "2026-11-02T10:00:00Z",
+      event: "TechnologyBroker",
+      BrokerType: "human",
+      MarketID: 3228854528,
+      ItemsUnlocked: [{ Name: "Int_Hyperdrive_Overcharge_Size5_Class5", Name_Localised: "$Int_Hyperdrive_Overcharge_Size2_Class3_Name;" }],
+      Commodities: [{ Name: "tg_titandrivecomponent", Count: 1 }],
+      Materials: [
+        { Name: "dataminedwake", Count: 15, Category: "Encoded" },
+        { Name: "tellurium", Count: 24, Category: "Raw" },
+      ],
+    });
+    expect(st.brokerPaid.int_hyperdrive_overcharge_size5_class5).toEqual({
+      at: "2026-11-02T10:00:00Z",
+      broker: "human",
+      materials: { dataminedwake: 15, tellurium: 24 },
+      commodities: { tg_titandrivecomponent: 1 },
+    });
+    expect(hydrateEngineering({ ...st, brokerPaid: undefined }).brokerPaid).toEqual({});
+  });
+
   it("says when a line changed it, and reads an older cache's copy back", () => {
     const st = newEngineering();
     expect(engineeringLine(st, { timestamp: T, event: "Loadout", Ship: "asp", ShipID: 4, Modules: [] })).toBe(true);

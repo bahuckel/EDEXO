@@ -5,12 +5,16 @@
  * cover it (one grade down gives 3 for 1), the nearest trader of the kind, or a market for commodities.
  */
 import { useMemo } from "react";
-import { CAP, KIND_NAME, addNeeds, blueprintNeed, heldOf, nameOf, type EngData, type EngReply, type MatKind } from "./engData";
+import { CAP, KIND_NAME, addNeeds, blueprintRolls, cargoKnown, heldOf, nameOf, tradeCost, tradeable, type EngData, type EngReply, type MatKind } from "./engData";
 import type { ListItem } from "./useEngineering";
 
-export function needOf(data: EngData, it: ListItem): Record<string, number> {
+/**
+ * What one list item takes, `qty` times. A blueprint counts every roll (since Update 18.08 the rolls a grade takes are
+ * fixed by the best unlocked engineer's rank; 5 where none can roll it yet).
+ */
+export function needOf(data: EngData, it: ListItem, reply: EngReply | null = null): Record<string, number> {
   const out: Record<string, number> = {};
-  if (it.kind === "blueprint") addNeeds(out, blueprintNeed(data, it.ref, it.from ?? 0, it.to ?? 1), it.qty);
+  if (it.kind === "blueprint") addNeeds(out, blueprintRolls(data, reply, it.mtype ?? "", it.ref, it.from ?? 0, it.to ?? 1, it.quality ?? 1).need, it.qty);
   else if (it.kind === "effect") addNeeds(out, data.effects[it.ref]?.mats ?? {}, it.qty);
   else if (it.kind === "synthesis") {
     const [type, grade] = it.ref.split("|");
@@ -24,7 +28,7 @@ export function needOf(data: EngData, it: ListItem): Record<string, number> {
   return out;
 }
 
-interface Line {
+export interface Line {
   sym: string;
   need: number;
   have: number;
@@ -33,15 +37,20 @@ interface Line {
   grade: number | null;
 }
 
-/** A trade from surplus of the same kind, one or more grades up (each grade down gives 3 for 1). */
-function tradeFor(data: EngData, reply: EngReply, l: Line, used: Record<string, number>): string | null {
-  if (l.kind === "commodity" || l.kind === "onfoot" || l.grade == null || /^(guardian_|tg_)/.test(l.sym)) return null;
-  let best: { sym: string; cost: number } | null = null;
-  for (const [sym, m] of Object.entries(data.materials)) {
-    if (m.kind !== l.kind || m.grade == null || m.grade <= l.grade || /^(guardian_|tg_)/.test(sym)) continue;
+/**
+ * The cheapest trade from the commander's own surplus (what the rest of the list does not need) at a trader of the
+ * material's kind, by the trader's rates (tradeCost); the share of the surplus it uses breaks ties.
+ */
+export function tradeFor(data: EngData, reply: EngReply, l: Line, used: Record<string, number>): string | null {
+  if (l.kind === "commodity" || l.kind === "onfoot" || !tradeable(data, l.sym)) return null;
+  let best: { sym: string; cost: number; share: number } | null = null;
+  for (const sym of Object.keys(data.materials)) {
+    const cost = tradeCost(data, sym, l.sym, l.short);
+    if (cost == null) continue;
     const spare = heldOf(reply, sym) - (used[sym] ?? 0);
-    const cost = Math.ceil(l.short / 3 ** (m.grade - l.grade));
-    if (spare >= cost && (!best || cost < best.cost)) best = { sym, cost };
+    if (spare < cost) continue;
+    const share = cost / spare;
+    if (!best || share < best.share) best = { sym, cost, share };
   }
   return best ? `trade ${best.cost} ${nameOf(data, best.sym)}` : null;
 }
@@ -63,16 +72,16 @@ export function ShoppingListView({
 }) {
   const { lines, used } = useMemo(() => {
     const total: Record<string, number> = {};
-    for (const it of items) addNeeds(total, needOf(data, it));
+    for (const it of items) addNeeds(total, needOf(data, it, reply));
     const ls: Line[] = Object.entries(total).map(([sym, need]) => {
       const commodity = sym.startsWith("@");
       const m = data.materials[sym];
-      const have = commodity ? 0 : heldOf(reply, sym);
+      const have = heldOf(reply, sym);
       return {
         sym,
         need,
         have,
-        short: commodity ? need : Math.max(0, need - have),
+        short: commodity && !cargoKnown(reply) ? need : Math.max(0, need - have),
         kind: commodity ? "commodity" : m ? m.kind : "onfoot",
         grade: m?.grade ?? null,
       };
@@ -144,8 +153,8 @@ export function ShoppingListView({
                     ? "a commodity market"
                     : l.kind === "onfoot"
                       ? "on foot (settlements, bartenders)"
-                      : /^(guardian_|tg_)/.test(l.sym)
-                        ? "Guardian / Thargoid sites"
+                      : !tradeable(data, l.sym)
+                        ? "Guardian / Thargoid sites (no trader)"
                         : (trade ?? `a ${KIND_NAME[l.kind].toLowerCase()} trader`);
               return (
                 <tr key={l.sym} className={l.short > 0 ? "is-short" : "is-ok"}>
@@ -161,7 +170,7 @@ export function ShoppingListView({
                     {l.grade && l.need > (CAP[l.grade] ?? Infinity) ? <span className="eng-badge is-mid" title="More than the storage cap: gather it in steps">over cap</span> : null}
                   </td>
                   <td className="eng-num">{l.need}</td>
-                  <td className="eng-num">{l.kind === "commodity" ? "—" : l.have}</td>
+                  <td className="eng-num">{l.kind === "commodity" && !cargoKnown(reply) ? "—" : l.have}</td>
                   <td className="eng-num">{l.short || ""}</td>
                   <td className="dim tiny">{where}</td>
                 </tr>
@@ -169,7 +178,9 @@ export function ShoppingListView({
             })}
           </tbody>
         </table>
-        <p className="dim tiny">Commodities are not counted (the cargo hold is not read here). A trade suggestion uses only what the rest of the list does not need.</p>
+        <p className="dim tiny">
+          {cargoKnown(reply) ? "Commodities are counted from your ship's hold (the game's Cargo.json)." : "Commodities are not counted until the game writes your hold (Cargo.json)."} A trade suggestion uses only what the rest of the list does not need.
+        </p>
       </section>
     </div>
   );

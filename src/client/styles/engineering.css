@@ -563,3 +563,18 @@
     position: static;
   }
 }
+
+/* A blueprint's note (MercGear only, pre-engineered, Ram Tah's G1) and cost notes. */
+.eng-bpnote {
+  margin: 0.2rem 0 0.5rem;
+  padding: 0.3rem 0.55rem;
+  border-left: 2px solid var(--accent-a30);
+  background: var(--accent-a06);
+  font-size: var(--fs-sm);
+}
+.eng-bpnote.is-pre {
+  border-left-color: var(--warn);
+}
+.eng-bpnote.is-merc {
+  border-left-color: var(--info);
+}

@@ -3,13 +3,17 @@
  * up, the shopping list's totals, broker items matched to the modules a TechnologyBroker line names, and the list
  * the server keeps (cleanList).
  */
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { newEngineering } from "@shared/engineeringState";
 import { shipTypeName } from "@shared/shipNames";
-import { blueprintNeed, brokerModules, coverage, heldOf, rollsAbout, type EngData, type EngReply } from "../src/client/engineering/engData";
-import { needOf } from "../src/client/engineering/ShoppingListView";
-import { cleanList } from "../src/server/routes/engineeringRoutes";
+import { blueprintNeed, blueprintRolls, brokerModules, coverage, heldOf, rollsAbout, tradeCost, tradeable, type EngData, type EngReply } from "../src/client/engineering/engData";
+import { needOf, tradeFor } from "../src/client/engineering/ShoppingListView";
+import { isPreEngineered } from "../src/client/engineering/ModulesView";
+import { cleanList, readCargoFile, readLockerFile, withLockerFile } from "../src/server/routes/engineeringRoutes";
+import { commodityMergeBucket } from "@shared/colonize/commodityKey";
 
 const data = JSON.parse(readFileSync("data/engineering/engineering.json", "utf8")) as EngData;
 
@@ -80,15 +84,17 @@ describe("broker items to modules", () => {
     expect(brokerModules(data, "Guardian Gauss Cannon (Fixed, Medium)")).toEqual(["hpt_guardian_gausscannon_fixed_medium"]);
   });
 
-  it("knows the broker names that differ from the modules' (his journals: the 4D corrosion rack)", () => {
-    const racks = brokerModules(data, "Corrosion Resistant Cargo Rack (2D and 4D)");
+  it("knows the broker names that differ from the modules' (his journals: the 4E corrosion rack)", () => {
+    const racks = brokerModules(data, "Corrosion Resistant Cargo Rack (4E)");
     expect(racks).toContain("int_corrosionproofcargorack_size4_class1");
-    expect(racks.every((fd) => [2, 4].includes(data.modules[fd]!.class ?? 0))).toBe(true);
+    expect(racks.every((fd) => data.modules[fd]!.class === 4)).toBe(true);
     expect(brokerModules(data, "Guardian FSD Booster").length).toBeGreaterThan(0);
   });
 
-  it("leaves pre-engineered variants unmatched rather than guess", () => {
-    expect(brokerModules(data, "Engineered FSD V1")).toEqual([]);
+  it("matches pre-engineered items by the plain module the journal writes (his SCO FSD 5A)", () => {
+    expect(brokerModules(data, "Engineered FSD V1")).toEqual(["int_hyperdrive_size5_class5"]);
+    expect(brokerModules(data, "Engineered FSD (SCO) V1 (5A)")).toEqual(["int_hyperdrive_overcharge_size5_class5"]);
+    expect(data.broker.find((b) => b.item === "Engineered FSD (SCO) V1 (5A)")?.perPurchase).toBe(true);
     expect(brokerModules(data, "Trident (Fighter)")).toEqual([]);
   });
 });
@@ -103,6 +109,12 @@ describe("the saved shopping list", () => {
       "text",
     ]);
     expect(out).toEqual([{ kind: "blueprint", ref: "Increased Range", mtype: "cfsd", from: 0, to: 5, qty: 999, label: "FSD" }]);
+    // A half-done grade's progress is kept (0 ≤ q < 1); anything else is dropped.
+    const q = cleanList([
+      { kind: "blueprint", ref: "FSD_LongRange", mtype: "cfsd", from: 3, to: 5, quality: 0.4, qty: 1, label: "a" },
+      { kind: "blueprint", ref: "FSD_LongRange", mtype: "cfsd", from: 3, to: 5, quality: 1.5, qty: 1, label: "b" },
+    ])!;
+    expect(q.map((x) => x.quality)).toEqual([0.4, undefined]);
     expect(cleanList("no")).toBeNull();
     expect(cleanList(Array.from({ length: 301 }, () => ({})))).toBeNull();
   });
@@ -114,5 +126,134 @@ describe("ship names", () => {
     expect(shipTypeName("Explorer_NX")).toBe("Caspian Explorer");
     expect(shipTypeName("new_ship_mk2")).toBe("New Ship Mk2");
     expect(shipTypeName(null)).toBe("");
+  });
+});
+
+describe("material trader rates (his 10 trades, 2026-12-13)", () => {
+  // paid material, paid count, received material, received count — from his MaterialTrade lines.
+  const trades: [string, number, string, number][] = [
+    ["encryptionarchives", 72, "dataminedwake", 2],
+    ["hyperspacetrajectories", 6, "dataminedwake", 1],
+    ["highdensitycomposites", 36, "fedproprietarycomposites", 6],
+    ["adaptiveencryptors", 42, "dataminedwake", 7],
+    ["decodedemissiondata", 10, "wakesolutions", 5],
+    ["biotechconductors", 10, "fedproprietarycomposites", 5],
+    ["hybridcapacitors", 5, "gridresistors", 15],
+    ["industrialfirmware", 2, "legacyfirmware", 18],
+    ["encryptionarchives", 10, "disruptedwakeechoes", 45],
+  ];
+  it.each(trades)("%s %i -> %s %i", (from, paid, to, got) => {
+    expect(tradeCost(data, from, to, got)).toBe(paid);
+  });
+
+  it("never trades across kinds or untradeable materials", () => {
+    expect(tradeCost(data, "carbon", "gridresistors", 1)).toBeNull();
+    const g = Object.keys(data.materials).find((k) => data.materials[k]!.family === 0)!;
+    expect(tradeable(data, g)).toBe(false);
+    expect(tradeCost(data, g, "dataminedwake", 1)).toBeNull();
+    // Obelisk data and the Thargoid "unknown…" materials are untradeable too (a name pattern missed 12 of them).
+    expect(tradeable(data, "ancientbiologicaldata")).toBe(false);
+    expect(tradeable(data, "unknowncarapace")).toBe(false);
+    expect(tradeable(data, "carbon")).toBe(true);
+  });
+
+  it("suggests the trade that uses the least of the surplus", () => {
+    const r = reply({}, { gridresistors: 0, hybridcapacitors: 30, heatconductionwiring: 300 });
+    const line = { sym: "gridresistors", need: 6, have: 0, short: 6, kind: "manufactured" as const, grade: 1 };
+    // Hybrid Capacitors (same row, G2): 2 for 6. Another row costs 6x more.
+    expect(tradeFor(data, r, line, {})).toBe("trade 2 Hybrid Capacitors");
+  });
+});
+
+describe("the hold, the locker file, pre-engineered modules", () => {
+  it("counts commodities from the hold when it is known", () => {
+    const r = reply({ carbon: 5 });
+    expect(heldOf(r, "@Gold")).toBe(0);
+    expect(coverage(r, { "@Gold": 1 }).times).toBe(0);
+    r.cargo = { items: { [commodityMergeBucket("gold")]: 3 }, at: null };
+    expect(heldOf(r, "@Gold")).toBe(3);
+    expect(coverage(r, { "@Gold": 1, carbon: 2 }).times).toBe(2);
+  });
+
+  it("reads Cargo.json and ShipLocker.json, newer file only", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "edexo-eng-files-"));
+    try {
+      writeFileSync(
+        path.join(dir, "Cargo.json"),
+        JSON.stringify({ timestamp: "2026-12-13T01:00:00Z", event: "Cargo", Vessel: "Ship", Count: 5, Inventory: [{ Name: "gold", Count: 3 }, { Name: "painite", Name_Localised: "Painite", Count: 2 }] }),
+      );
+      writeFileSync(
+        path.join(dir, "ShipLocker.json"),
+        JSON.stringify({ timestamp: "2026-12-13T02:00:00Z", event: "ShipLocker", Items: [{ Name: "SuitSchematic", Count: 4 }], Components: [], Consumables: [], Data: [] }),
+      );
+      const cargo = await readCargoFile(dir);
+      expect(cargo?.items[commodityMergeBucket("Gold")]).toBe(3);
+      expect(cargo?.items[commodityMergeBucket("Painite")]).toBe(2);
+      const f = await readLockerFile(dir);
+      expect(f?.locker.items).toEqual({ suitschematic: 4 });
+      const st = newEngineering();
+      st.lockerAt = "2026-12-13T01:30:00Z";
+      expect(withLockerFile(st, f).locker?.items).toEqual({ suitschematic: 4 });
+      st.lockerAt = "2026-12-13T03:00:00Z";
+      expect(withLockerFile(st, f)).toBe(st);
+      expect(await readCargoFile(path.join(dir, "nope"))).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("marks modules bought engineered", () => {
+    expect(isPreEngineered({ engineer: null, engineerId: 399999 })).toBe(true);
+    expect(isPreEngineered({ engineer: "Felicity Farseer", engineerId: 300100 })).toBe(false);
+  });
+});
+
+describe("rolls per grade since Update 18.08", () => {
+  const withEngineer = (name: string, rank: number) => {
+    const r = reply({});
+    const id = data.engineers[name]!.id;
+    r.state.engineers[String(id)] = { id, name, progress: "Unlocked", rank, rankProgress: 0 } as never;
+    return r;
+  };
+  it("counts each grade's materials once per roll at the best unlocked rank", () => {
+    const [mt, t] = Object.entries(data.moduleTypes).find(([, x]) => x.engineers.FSD_LongRange)!;
+    const eng = Object.entries(t.engineers.FSD_LongRange!).find(([, g]) => g === 5)![0];
+    const r = withEngineer(eng, 5);
+    const plan = blueprintRolls(data, r, mt, "FSD_LongRange", 0, 5);
+    expect(plan.rolls.map((x) => x.rolls)).toEqual([1, 2, 3, 4, 5]);
+    expect(plan.rolls.every((x) => x.known)).toBe(true);
+    const g = data.blueprints.FSD_LongRange!.grades;
+    const k = Object.keys(g[4]!.mats)[0]!;
+    // G5's materials five times, plus any lower grade that shares the material.
+    expect(plan.need[k]).toBeGreaterThanOrEqual(5 * g[4]!.mats[k]!);
+  });
+
+  it("counts the rest of a grade half done, and 5 where no unlocked engineer can roll", () => {
+    const [mt] = Object.entries(data.moduleTypes).find(([, x]) => x.engineers.FSD_LongRange)!;
+    const none = blueprintRolls(data, reply({}), mt, "FSD_LongRange", 2, 3);
+    expect(none.rolls).toEqual([{ grade: 3, rolls: 5, known: false, engineer: null }]);
+    const half = blueprintRolls(data, reply({}), mt, "FSD_LongRange", 3, 3, 0.4);
+    expect(half.rolls).toEqual([{ grade: 3, rolls: 3, known: false, engineer: null }]);
+    // The shopping list counts the same rest of the grade when the item carries it.
+    const item = { kind: "blueprint" as const, ref: "FSD_LongRange", mtype: mt, from: 3, to: 4, quality: 0.4, qty: 1, label: "x" };
+    const g = data.blueprints.FSD_LongRange!.grades;
+    const k = Object.keys(g[2]!.mats).find((m) => !(m in g[3]!.mats))!;
+    if (k) expect(needOf(data, item, reply({}))[k]).toBe(3 * g[2]!.mats[k]!);
+    expect(rollsAbout(3, 5)).toBe(3);
+  });
+
+  it("sends the blueprint notes along (Merc, pre-engineered, Ram Tah)", () => {
+    expect(data.moduleTypes.hmtl!.notes?.Weapon_FarReaching?.kind).toBe("merc");
+    expect(data.moduleTypes.icr!.notes?.CargoRack_IncreasedCapacity?.kind).toBe("pre");
+    expect(data.moduleTypes.ifsdb!.engineers.GuardianModule_Sturdy).toEqual({ "Ram Tah": 1 });
+    const missing = Object.entries(data.moduleTypes).flatMap(([mt, x]) => x.blueprints.filter((bp) => !x.engineers[bp] && !x.notes?.[bp]).map((bp) => `${mt} ${bp}`));
+    expect(missing).toEqual([]);
+  });
+
+  it("has the on-foot upgrades as since 18.08 (no Power Regulators)", () => {
+    const m3 = data.onFoot.find((o) => o.mod === "Maverick" && o.grade === 3)!;
+    expect(m3.ingredients).toEqual({ suitschematic: 2, healthmonitor: 2, manufacturinginstructions: 2, graphene: 5, carbonfibreplating: 5 });
+    expect(m3.credits).toBe(2_250_000);
+    expect(data.onFoot.some((o) => o.grade != null && o.ingredients.largecapacitypowerregulator)).toBe(false);
   });
 });

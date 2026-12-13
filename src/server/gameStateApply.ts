@@ -31,6 +31,8 @@ export function apply(s: GameStateStore, line: JournalLine): void {
     // The Engineering tab (shared/engineeringState.ts): every owned ship and its modules, engineers, suits, the
     // locker. Here, before LoadGame and Loadout return early below.
     if (event && ENGINEERING_EVENTS.has(event) && engineeringLine(s.engineering, line as Record<string, unknown>)) s.engineeringRev++;
+    // The hold (Cargo.json) and an empty ShipLocker line (ShipLocker.json) are read by GET /api/engineering: the tab asks again.
+    else if (event === "Cargo" || event === "ShipLocker") s.engineeringRev++;
     // The Laboratory's fitted AFMUs come from Loadout too, which never reached it below (found 2026-12-13).
     if (event === "Loadout") jumponiumLine(s.jumponium, line as Record<string, unknown>);
     if (event === "Commander") return journalEvents.onCommander(s, line);

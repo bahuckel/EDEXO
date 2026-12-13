@@ -4,7 +4,7 @@
  * experimental effects, synthesis, broker unlocks), the nearest trader of its kind and the trade rates.
  */
 import { useMemo, useState } from "react";
-import { CAP, KIND_NAME, heldOf, type EngData, type EngReply, type MatKind } from "./engData";
+import { CAP, KIND_NAME, heldOf, tradeable, type EngData, type EngReply, type MatKind } from "./engData";
 import { NearestStations } from "./NearestStations";
 
 export function InventoryView({
@@ -136,7 +136,7 @@ function MaterialPanel({ data, reply, sym, onClose }: { data: EngData; reply: En
   const m = data.materials[sym]!;
   const have = heldOf(reply, sym);
   const u = useMemo(() => usesOf(data, sym), [data, sym]);
-  const special = /^(guardian_|tg_)/.test(sym) || /guardian|thargoid/i.test(m.name);
+  const special = !tradeable(data, sym);
   return (
     <aside className="eng-matpanel" aria-label={m.name}>
       <header className="eng-detail__head">
@@ -152,12 +152,14 @@ function MaterialPanel({ data, reply, sym, onClose }: { data: EngData; reply: En
         {m.nameUnverified ? <span className="dim tiny"> (name not confirmed yet)</span> : null}
       </p>
       {special ? (
-        <p className="dim tiny">Guardian and Thargoid materials do not trade at material traders: they come from their sites (Synthesis → Laboratory → Guardian).</p>
+        <p className="dim tiny">
+          Material traders do not take or give it (Guardian, Thargoid and obelisk materials): it comes from their sites (Synthesis → Laboratory → Guardian for the Guardian ones).
+        </p>
       ) : (
         <>
           <NearestStations what="trader" kind={m.kind} title={`Nearest ${KIND_NAME[m.kind].toLowerCase()} material traders`} limit={4} />
           <p className="dim tiny">
-            Trader rates in the same kind: one grade down gives 3 for 1, one grade up costs 6 for 1; another kind costs 6 for 1 at the same grade (and each step multiplies).
+            Trader rates: within one row (family) a grade down gives 3 for 1 and a grade up costs 6 for 1; another row of the same kind costs a further 6 for 1. A trader trades only its own kind.
           </p>
         </>
       )}

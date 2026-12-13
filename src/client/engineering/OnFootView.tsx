@@ -3,11 +3,12 @@
  * weapons with their grade and mods (SuitLoadout), what the next grade takes (upgraded at a suit or weapon merchant),
  * the mods each on-foot engineer fits, and the ship locker's items, components, consumables and data.
  */
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { EngSuit, EngWeapon } from "@shared/engineeringState";
 import { coverage, nameOf, type EngData, type EngReply } from "./engData";
 import { AddButton, GradePips, Ingredients } from "./EngParts";
 import type { ListItem } from "./useEngineering";
+import { unlockText } from "./ModulesView";
 
 const SUIT_FAMILY: Record<string, string> = { utilitysuit: "Maverick", explorationsuit: "Artemis", tacticalsuit: "Dominator", flightsuit: "Flight suit" };
 
@@ -138,11 +139,14 @@ function GearCard({
       {next ? (
         <>
           <div className="eng-synth__gh">
-            <span className="tiny">To grade {next.grade} (at a {kind} merchant)</span>
+            <span className="tiny">
+              To grade {next.grade} (at a {kind} merchant{next.credits ? `, ${next.credits.toLocaleString("en-US")} cr` : ""})
+            </span>
             <span className="eng-card__can">{coverage(reply, next.ingredients).times ? "materials on hand" : "short"}</span>
             <AddButton disabled={!canSave} onAdd={() => onAdd({ kind: "onfoot", ref: `${kind}|${family}|${next.grade}`, qty: 1, label: `${title} to G${next.grade}` })} />
           </div>
           <Ingredients data={data} reply={reply} need={next.ingredients} />
+          {next.costsSince ? <p className="dim tiny">Cost as since Update 18.08 (Aug 2024): no Power Regulators.</p> : null}
         </>
       ) : grade === 5 ? (
         <p className="dim tiny">Top grade.</p>
@@ -176,9 +180,15 @@ function ModCatalog({ data, reply, canSave, onAdd }: { data: EngData; reply: Eng
             <p className="tiny">
               {o.engineers
                 .filter((e) => !e.startsWith("@"))
-                .map((e) => `${e}${standing(e) ? ` (${standing(e)!.toLowerCase()})` : ""}`)
-                .join(", ")}
+                .map((e) => (
+                  <span key={e} title={standing(e) !== "Unlocked" && unlockText(data, e) ? `To unlock: ${unlockText(data, e)}` : undefined}>
+                    {e}
+                    {standing(e) ? ` (${standing(e)!.toLowerCase()})` : ""}
+                  </span>
+                ))
+                .reduce<ReactNode[]>((acc, el, i) => (i ? [...acc, ", ", el] : [el]), [])}
             </p>
+            {o.costNote ? <p className="eng-bpnote is-pre">{o.costNote}</p> : null}
             <Ingredients data={data} reply={reply} need={o.ingredients} />
           </li>
         ))}

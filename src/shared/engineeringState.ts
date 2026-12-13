@@ -145,6 +145,18 @@ export interface EngineeringState {
   brokerKinds: Record<string, string>;
   /** Broker items unlocked (the journal's item name, lower case) -> when. */
   brokerUnlocked: Record<string, string>;
+  /**
+   * What each broker purchase charged (TechnologyBroker Materials / Commodities), by item: the game's own cost, which
+   * beats the published tables (they disagree for some items; research 2026-12-13).
+   */
+  brokerPaid: Record<string, EngBrokerPaid>;
+}
+
+export interface EngBrokerPaid {
+  at: string;
+  broker: string | null;
+  materials: Record<string, number>;
+  commodities: Record<string, number>;
 }
 
 export function newEngineering(): EngineeringState {
@@ -164,6 +176,7 @@ export function newEngineering(): EngineeringState {
     traderKinds: {},
     brokerKinds: {},
     brokerUnlocked: {},
+    brokerPaid: {},
   };
 }
 
@@ -302,6 +315,17 @@ function counts(list: unknown): Record<string, number> {
     if (n) out[n] = (out[n] ?? 0) + (numOr(x.Count) ?? 0);
   }
   return out;
+}
+
+/**
+ * The ship locker from a ShipLocker line or the ShipLocker.json file the empty lines point at (17 % of the owner's
+ * lines are empty, 2026-12-13); null when it holds no lists.
+ */
+export function lockerFrom(o: unknown): EngLocker | null {
+  if (!o || typeof o !== "object") return null;
+  const j = o as Line;
+  if (!Array.isArray(j.Items) && !Array.isArray(j.Components)) return null;
+  return { items: counts(j.Items), components: counts(j.Components), consumables: counts(j.Consumables), data: counts(j.Data) };
 }
 
 function weaponFrom(st: EngineeringState, m: Line): number | null {
@@ -623,8 +647,11 @@ export function engineeringLine(st: EngineeringState, line: Line): boolean {
     }
     case "ShipLocker":
       // An empty line points at ShipLocker.json; the full ones (nearly all) carry the lists.
-      if (!Array.isArray(line.Items) && !Array.isArray(line.Components)) return false;
-      st.locker = { items: counts(line.Items), components: counts(line.Components), consumables: counts(line.Consumables), data: counts(line.Data) };
+      {
+        const l = lockerFrom(line);
+        if (!l) return false;
+        st.locker = l;
+      }
       st.lockerAt = at;
       break;
     case "MaterialTrade": {
@@ -638,9 +665,12 @@ export function engineeringLine(st: EngineeringState, line: Line): boolean {
       const m = id(line.MarketID);
       const k = lc(line.BrokerType);
       if (m != null && k) st.brokerKinds[String(m)] = k;
+      const paid: EngBrokerPaid = { at: at ?? "", broker: k || null, materials: counts(line.Materials), commodities: counts(line.Commodities) };
       for (const it of arr(line.ItemsUnlocked)) {
         const n = lc(it.Name);
-        if (n) st.brokerUnlocked[n] ??= at ?? "";
+        if (!n) continue;
+        st.brokerUnlocked[n] ??= at ?? "";
+        st.brokerPaid[n] = paid;
       }
       break;
     }
@@ -668,5 +698,6 @@ export function hydrateEngineering(v: unknown): EngineeringState {
     traderKinds: o.traderKinds && typeof o.traderKinds === "object" ? o.traderKinds : {},
     brokerKinds: o.brokerKinds && typeof o.brokerKinds === "object" ? o.brokerKinds : {},
     brokerUnlocked: o.brokerUnlocked && typeof o.brokerUnlocked === "object" ? o.brokerUnlocked : {},
+    brokerPaid: o.brokerPaid && typeof o.brokerPaid === "object" ? o.brokerPaid : {},
   };
 }

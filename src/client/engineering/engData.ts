@@ -5,6 +5,7 @@
  * - GET /api/engineering: shared/engineeringState.ts plus the materials aboard and the commander's position.
  * And the arithmetic the views share: what is held, the storage caps, who offers a blueprint, how far.
  */
+import { commodityMergeBucket } from "@shared/colonize/commodityKey";
 import type { EngineeringState } from "@shared/engineeringState";
 
 export type MatKind = "raw" | "manufactured" | "encoded";
@@ -12,11 +13,22 @@ export type MatKind = "raw" | "manufactured" | "encoded";
 export interface EngData {
   format: number;
   sources: { name: string; repo: string; commit: string; date: string; licence: string }[];
-  materials: Record<string, { name: string; kind: MatKind; grade: number | null; nameUnverified?: boolean }>;
+  /** family = a material trader's row (EDSY matgrp); 0 = not tradeable (Guardian, Thargoid, obelisk data). */
+  materials: Record<string, { name: string; kind: MatKind; grade: number | null; family?: number | null; nameUnverified?: boolean }>;
   attributes: Record<string, { name: string; unit: string; bad: boolean }>;
   blueprints: Record<string, { name: string; grades: { mats: Record<string, number>; mods: Record<string, number> }[] }>;
   effects: Record<string, { name: string; mats: Record<string, number>; mods: Record<string, number>; note: string }>;
-  moduleTypes: Record<string, { name: string; blueprints: string[]; effects: string[]; engineers: Record<string, Record<string, number>> }>;
+  moduleTypes: Record<
+    string,
+    {
+      name: string;
+      blueprints: string[];
+      effects: string[];
+      engineers: Record<string, Record<string, number>>;
+      /** Blueprints no ordinary engineer roll covers (research 2026-12-13): MercGear only, pre-engineered only, Ram Tah's G1. */
+      notes?: Record<string, { kind: "merc" | "pre" | "ram"; note: string; inferred?: boolean }>;
+    }
+  >;
   modules: Record<string, { mtype: string; name: string; class: number | null; rating: string; mount: string }>;
   armourType: string;
   engineers: Record<
@@ -32,7 +44,7 @@ export interface EngData {
       coords: { x: number; y: number; z: number } | null;
     }
   >;
-  engineerUnlocks: Record<string, { ingredients: Record<string, number> }>;
+  engineerUnlocks: Record<string, { ingredients: Record<string, number>; anyOf?: { items: string[]; total: number }; note?: string }>;
   synthesis: {
     type: string;
     grade: string;
@@ -40,7 +52,17 @@ export interface EngData {
     effects: { name: string | null; value: string | null; good: boolean | null }[];
     journalName?: string;
   }[];
-  broker: { broker: string; item: string; ingredients: Record<string, number> }[];
+  broker: {
+    broker: string;
+    item: string;
+    ingredients: Record<string, number>;
+    /** The module symbols the TechnologyBroker line writes for it (pre-engineered items: the plain module). */
+    symbols?: string[];
+    /** Bought one at a time (pre-engineered), not a lasting unlock. */
+    perPurchase?: boolean;
+    costNote?: string;
+    since?: string;
+  }[];
   onFoot: {
     kind: "suit" | "weapon";
     mod: string;
@@ -49,6 +71,10 @@ export interface EngData {
     ingredients: Record<string, number>;
     effects: { name: string | null; value: string | null; good: boolean | null }[];
     symbol?: string;
+    credits?: number;
+    /** "18.08": the grade-up cost as since Update 18.08 (Aug 2024). */
+    costsSince?: string;
+    costNote?: string;
   }[];
   microResources: Record<string, { name: string; category: string }>;
 }
@@ -58,6 +84,13 @@ export interface EngReply {
   position: { x: number; y: number; z: number } | null;
   state: EngineeringState;
   materials: { raw: Record<string, number> | null; mats: Record<string, number> | null; at: string | null };
+  /** The ship's hold (Cargo.json), keyed by commodityMergeBucket; null when the game has not written it. */
+  cargo?: { items: Record<string, number>; at: string | null } | null;
+}
+
+/** True when the hold is known, so a commodity can be counted. */
+export function cargoKnown(reply: EngReply | null): boolean {
+  return !!reply?.cargo;
 }
 
 /** Storage caps by grade (raw stops at grade 4). */
@@ -65,9 +98,10 @@ export const CAP = [0, 300, 250, 200, 150, 100] as const;
 
 export const KIND_NAME: Record<MatKind, string> = { raw: "Raw", manufactured: "Manufactured", encoded: "Encoded" };
 
-/** How many of a material, an on-foot item or a commodity (commodities are not tracked: 0) the commander holds. */
+/** How many of a material, an on-foot item or a commodity ("@Gold": in the ship's hold, 0 when it is not known) the commander holds. */
 export function heldOf(reply: EngReply | null, sym: string): number {
-  if (!reply || sym.startsWith("@")) return 0;
+  if (!reply) return 0;
+  if (sym.startsWith("@")) return reply.cargo?.items[commodityMergeBucket(sym.slice(1))] ?? 0;
   const m = reply.materials;
   const v = m.raw?.[sym] ?? m.mats?.[sym];
   if (v != null) return v;
@@ -156,12 +190,52 @@ export function unlockRank(p: string | null): number {
 }
 
 /**
- * About how many rolls a grade takes at the engineer's rank: since the 2021 change each roll gives a fixed share of the
- * grade by rank — 5 at the grade's own rank, one fewer per rank above (Elite wiki). An estimate, said as such.
+ * The rolls a grade takes at the engineer's rank since Update 18.08 (Aug 2024; each roll fills a fixed share): 5 at
+ * the grade's own rank, one fewer per rank above. His journals agree exactly (0.2 / 0.25 / 0.333 / 0.5 a roll; plan
+ * 1.4.7 §19a). Null below the grade's rank (the engineer can't roll it).
  */
 export function rollsAbout(grade: number, rank: number | null): number | null {
   if (rank == null || rank < grade) return null;
   return Math.max(1, 5 - (rank - grade));
+}
+
+/** The best rank among the engineers the commander unlocked who offer `blueprint` on `mtype` up to `grade`. */
+export function bestRank(data: EngData, reply: EngReply | null, mtype: string, blueprint: string, grade: number): { name: string; rank: number } | null {
+  let best: { name: string; rank: number } | null = null;
+  for (const o of offersFor(data, reply, mtype, blueprint)) {
+    if (o.progress !== "Unlocked" || o.rank == null || o.maxGrade < grade) continue;
+    if (!best || o.rank > best.rank) best = { name: o.name, rank: o.rank };
+  }
+  return best;
+}
+
+/**
+ * What a blueprint takes from grade `from` (with `quality` of it done) to `to`, roll by roll: each grade's materials
+ * times the rolls it takes at the best unlocked engineer's rank (rollsAbout). A grade no unlocked engineer can roll is
+ * counted at 5 rolls (the most a grade takes) and marked. `quality` < 1 leaves the rest of the current grade to do.
+ */
+export function blueprintRolls(
+  data: EngData,
+  reply: EngReply | null,
+  mtype: string,
+  blueprint: string,
+  from: number,
+  to: number,
+  quality = 1,
+): { need: Record<string, number>; rolls: { grade: number; rolls: number; known: boolean; engineer: string | null }[] } {
+  const need: Record<string, number> = {};
+  const rolls: { grade: number; rolls: number; known: boolean; engineer: string | null }[] = [];
+  const g = data.blueprints[blueprint]?.grades ?? [];
+  const add = (grade: number, share: number) => {
+    const best = bestRank(data, reply, mtype, blueprint, grade);
+    const per = (best && rollsAbout(grade, best.rank)) ?? null;
+    const n = Math.max(1, Math.ceil((per ?? 5) * share - 1e-9));
+    addNeeds(need, g[grade - 1]!.mats, n);
+    rolls.push({ grade, rolls: n, known: per != null, engineer: best?.name ?? null });
+  };
+  if (from >= 1 && from <= g.length && quality < 1) add(from, 1 - quality);
+  for (let grade = Math.max(1, from + 1); grade <= Math.min(to, g.length); grade++) add(grade, 1);
+  return { need, rolls };
 }
 
 /** How many times the materials on hand cover a recipe, and what is short for one more. */
@@ -170,8 +244,9 @@ export function coverage(reply: EngReply | null, need: Record<string, number>): 
   const short: Record<string, number> = {};
   for (const [k, n] of Object.entries(need)) {
     if (!(n > 0)) continue;
-    if (k.startsWith("@")) {
-      times = Math.min(times, 0); // commodities are not tracked: never claim they are on hand
+    if (k.startsWith("@") && !cargoKnown(reply)) {
+      times = Math.min(times, 0); // the hold is not known: never claim a commodity is on hand
+      short[k] = n;
       continue;
     }
     const have = heldOf(reply, k);
@@ -213,8 +288,15 @@ const SIZE: Record<string, number> = { small: 1, medium: 2, large: 3, huge: 4 };
 const MOUNT: Record<string, string> = { fixed: "F", gimballed: "G", turreted: "T" };
 const bareName = (s: string) => s.replace(/\(.*?\)/g, "").trim().toLowerCase();
 
-/** The modules a broker item unlocks: same name (or its alias), and the size, mount or classes its note gives. */
-export function brokerModules(data: EngData, item: string): string[] {
+/**
+ * The modules a broker item unlocks: the symbols the TechnologyBroker line writes for it when the data has them
+ * (pre-engineered items log the plain module), else same name (or its alias) and the size, mount or classes its note
+ * gives.
+ */
+export function brokerModules(data: EngData, item: string | EngData["broker"][number]): string[] {
+  const row = typeof item === "string" ? data.broker.find((b) => b.item === item) : item;
+  if (row?.symbols?.length) return row.symbols.map((s) => s.toLowerCase());
+  item = typeof item === "string" ? item : item.item;
   const base = bareName(item);
   const name = BROKER_ALIAS[base] ?? base;
   const note = /\((.*?)\)/.exec(item)?.[1]?.toLowerCase() ?? "";
@@ -231,4 +313,26 @@ export function brokerModules(data: EngData, item: string): string[] {
         (!classes.length || (m.class != null && classes.includes(m.class))),
     )
     .map(([fd]) => fd);
+}
+
+/** A material a trader takes or gives (not Guardian, Thargoid or obelisk data: family 0). */
+export function tradeable(data: EngData, sym: string): boolean {
+  const m = data.materials[sym];
+  return !!m && m.grade != null && m.family !== 0;
+}
+
+/**
+ * How many of `from` a material trader takes for `want` of `to` (null when it can't): a trader trades only its own
+ * kind; within one family (a row) a grade down gives 3 for 1 and a grade up costs 6 for 1, and another family of the
+ * same kind costs a further 6 for 1 (checked on the owner's 10 trades, 2026-12-13).
+ */
+export function tradeCost(data: EngData, from: string, to: string, want: number): number | null {
+  const a = data.materials[from];
+  const b = data.materials[to];
+  if (!a || !b || from === to || !tradeable(data, from) || !tradeable(data, to) || a.kind !== b.kind) return null;
+  const up = b.grade! - a.grade!;
+  let perOne = up > 0 ? 6 ** up : 1 / 3 ** -up;
+  if (a.family == null || b.family == null) return null;
+  if (a.family !== b.family) perOne *= 6;
+  return Math.ceil(want * perOne - 1e-9);
 }

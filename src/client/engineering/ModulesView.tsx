@@ -9,12 +9,12 @@ import type { EngModule, EngShip } from "@shared/engineeringState";
 import { partOf } from "@shared/shipDamage";
 import { shipTypeName } from "@shared/shipNames";
 import {
-  blueprintNeed,
+  blueprintRolls,
   coverage,
   fmtLy,
   itemName,
+  nameOf,
   offersFor,
-  rollsAbout,
   typeOfItem,
   type EngData,
   type EngReply,
@@ -38,6 +38,11 @@ function words(label: string): string {
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
     .replace(/^./, (c) => c.toUpperCase())
     .replace(/ ([A-Z])([a-z])/g, (_m, a: string, b: string) => ` ${a.toLowerCase()}${b}`);
+}
+
+/** The game marks a module bought engineered with EngineerID 399999 and no engineer (his SCO FSD, size 5 / 6 racks). */
+export function isPreEngineered(e: { engineer: string | null; engineerId: number | null }): boolean {
+  return e.engineerId === 399999 || (!e.engineer && e.engineerId == null);
 }
 
 function fmtNum(v: number | null): string {
@@ -183,6 +188,11 @@ export function ModuleDetail({
             <strong>{data.blueprints[e.blueprint]?.name ?? e.blueprint}</strong> <GradePips grade={e.level} /> grade {e.level}
             {e.quality < 1 ? `, ${Math.round(e.quality * 100)} % of the way to the next` : ", complete"}
             {e.engineer ? ` · by ${e.engineer}` : ""}
+            {isPreEngineered(e) ? (
+              <span className="eng-badge is-mid" title="Bought engineered (technology broker, Powerplay or a reward): no engineer rolled it">
+                pre-engineered
+              </span>
+            ) : null}
           </p>
           {e.effect ? <p>Experimental: {e.effectName ?? data.effects[e.effect]?.name ?? e.effect}</p> : null}
           {e.modifiers.length ? (
@@ -228,7 +238,20 @@ export function ModuleDetail({
               </button>
             ))}
           </div>
-          {bp ? <BlueprintPanel data={data} reply={reply} mtype={mtype!} blueprint={bp} fromGrade={e?.blueprint === bp ? e.level : 0} canSave={canSave} onAdd={onAdd} onMaterial={onMaterial} /> : null}
+          {bp ? (
+            <BlueprintPanel
+              key={bp}
+              data={data}
+              reply={reply}
+              mtype={mtype!}
+              blueprint={bp}
+              fromGrade={e?.blueprint === bp ? e.level : 0}
+              quality={e?.blueprint === bp ? e.quality : 1}
+              canSave={canSave}
+              onAdd={onAdd}
+              onMaterial={onMaterial}
+            />
+          ) : null}
           {t.effects.length ? (
             <>
               <h4 className="eng-h4">Experimental effects</h4>
@@ -264,6 +287,7 @@ export function BlueprintPanel({
   mtype,
   blueprint,
   fromGrade,
+  quality = 1,
   canSave,
   onAdd,
   onMaterial,
@@ -273,6 +297,8 @@ export function BlueprintPanel({
   mtype: string;
   blueprint: string;
   fromGrade: number;
+  /** How far the fitted grade is done (0–1): the rest of it is counted first. */
+  quality?: number;
   canSave: boolean;
   onAdd: (it: ListItem) => void;
   onMaterial: (sym: string) => void;
@@ -283,10 +309,23 @@ export function BlueprintPanel({
   const offers = useMemo(() => offersFor(data, reply, mtype, blueprint), [data, reply, mtype, blueprint]);
   if (!b) return null;
   const target = Math.min(to, max);
-  const need = blueprintNeed(data, blueprint, fromGrade, target);
-  const best = offers.find((o) => o.progress === "Unlocked" && o.maxGrade >= target);
+  const plan = blueprintRolls(data, reply, mtype, blueprint, fromGrade, target, quality);
+  const need = plan.need;
+  const note = data.moduleTypes[mtype]?.notes?.[blueprint];
+  if (note?.kind === "pre")
+    return (
+      <div className="eng-bp">
+        <p className="eng-bpnote">{note.note}</p>
+      </div>
+    );
   return (
     <div className="eng-bp">
+      {note ? (
+        <p className={`eng-bpnote is-${note.kind}`}>
+          {note.note}
+          {note.inferred ? " Engineers inferred from the module type's usual ones." : ""}
+        </p>
+      ) : null}
       <div className="eng-bp__grades" role="radiogroup" aria-label="Up to grade">
         {b.grades.map((_, i) => (
           <button
@@ -304,14 +343,17 @@ export function BlueprintPanel({
         ))}
         <AddButton
           disabled={!canSave || target <= fromGrade}
-          onAdd={() => onAdd({ kind: "blueprint", ref: blueprint, mtype, from: fromGrade, to: target, qty: 1, label: `${b.name} G${fromGrade + 1}–${target} (${data.moduleTypes[mtype]?.name ?? mtype})` })}
+          onAdd={() => onAdd({ kind: "blueprint", ref: blueprint, mtype, from: fromGrade, to: target, ...(quality < 1 && fromGrade > 0 ? { quality } : {}), qty: 1, label: `${b.name} G${fromGrade + 1}–${target} (${data.moduleTypes[mtype]?.name ?? mtype})` })}
         />
       </div>
       {target > fromGrade ? (
         <>
           <p className="dim tiny">
-            One roll of each grade from G{fromGrade + 1} to G{target}
-            {best && best.rank != null ? `; at ${best.name}'s rank ${best.rank} a grade takes about ${rollsAbout(target, best.rank) ?? "?"} roll(s) (estimate)` : ""}.
+            {plan.rolls.map((r) => `G${r.grade} ×${r.rolls}${r.known ? "" : "?"}`).join(", ")} rolls
+            {plan.rolls.every((r) => r.known)
+              ? ` (at ${[...new Set(plan.rolls.map((r) => r.engineer))].join(" / ")}'s rank: 5 at the grade's own rank, one fewer per rank above)`
+              : " — ? = no engineer you unlocked rolls that grade yet: counted at 5, the most a grade takes"}
+            .
           </p>
           <Ingredients data={data} reply={reply} need={need} onPick={onMaterial} />
         </>
@@ -324,7 +366,10 @@ export function BlueprintPanel({
           <tbody>
             {offers.map((o) => (
               <tr key={o.name} className={o.maxGrade < target ? "is-dim" : ""}>
-                <td>{o.name}</td>
+                <td>
+                  {o.name}
+                  {o.progress !== "Unlocked" && unlockText(data, o.name) ? <div className="dim tiny">To unlock: {unlockText(data, o.name)}</div> : null}
+                </td>
                 <td>up to G{o.maxGrade}</td>
                 <td>
                   <UnlockBadge progress={o.progress} rank={o.rank} />
@@ -342,6 +387,15 @@ export function BlueprintPanel({
       )}
     </div>
   );
+}
+
+/** An engineer's unlock steps in words: the items, an "any of" total, and the steps no item covers. */
+export function unlockText(data: EngData, name: string): string | null {
+  const u = data.engineerUnlocks[name];
+  if (!u) return null;
+  if (u.note) return u.note;
+  const items = Object.entries(u.ingredients).map(([k, n]) => `${n} ${nameOf(data, k)}`);
+  return items.length ? items.join(", ") : null;
 }
 
 function TypeBrowser({ data, reply, canSave, onAdd, onMaterial }: { data: EngData; reply: EngReply; canSave: boolean; onAdd: (it: ListItem) => void; onMaterial: (sym: string) => void }) {

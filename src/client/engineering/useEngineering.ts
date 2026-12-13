@@ -74,6 +74,8 @@ export interface ListItem {
   mtype?: string;
   from?: number;
   to?: number;
+  /** How far grade `from` is done (0–1), from a fitted module: the rest of it is counted. */
+  quality?: number;
   qty: number;
   label: string;
 }

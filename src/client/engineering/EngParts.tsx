@@ -1,8 +1,8 @@
 /** Small parts the Engineering tab's views share: an ingredient list with what is held, a grade pip, a list button. */
 import type { ReactNode } from "react";
-import { CAP, heldOf, nameOf, type EngData, type EngReply } from "./engData";
+import { CAP, cargoKnown, heldOf, nameOf, type EngData, type EngReply } from "./engData";
 
-/** Each ingredient with held / needed; short ones marked. Commodities are named, not counted (the journals lack them). */
+/** Each ingredient with held / needed; short ones marked. Commodities count the ship's hold (Cargo.json) once it is known. */
 export function Ingredients({
   data,
   reply,
@@ -23,11 +23,12 @@ export function Ingredients({
       {rows.map(([k, n]) => {
         const want = n * times;
         const commodity = k.startsWith("@");
-        const have = commodity ? null : heldOf(reply, k);
+        const counted = !commodity || cargoKnown(reply);
+        const have = counted ? heldOf(reply, k) : null;
         const ok = have != null && have >= want;
         const grade = data?.materials[k]?.grade ?? null;
         return (
-          <li key={k} className={`eng-ingr__row${commodity ? " is-commodity" : ok ? " is-ok" : " is-short"}`}>
+          <li key={k} className={`eng-ingr__row${!counted ? " is-commodity" : ok ? " is-ok" : " is-short"}`} title={commodity ? (counted ? "A commodity: in your ship's hold / needed" : "A commodity: the hold is not known yet") : undefined}>
             {onPick && !commodity ? (
               <button type="button" className="eng-link" onClick={() => onPick(k)} title="What uses it and where to get it">
                 {nameOf(data, k)}
@@ -36,7 +37,7 @@ export function Ingredients({
               <span>{nameOf(data, k)}</span>
             )}
             {grade ? <span className="eng-ingr__g" title={`Grade ${grade}, cap ${CAP[grade]}`}>G{grade}</span> : null}
-            <span className="eng-ingr__n">{commodity ? `${want} (commodity)` : `${have} / ${want}`}</span>
+            <span className="eng-ingr__n">{!counted ? `${want} (commodity)` : `${have} / ${want}${commodity ? " in hold" : ""}`}</span>
           </li>
         );
       })}
