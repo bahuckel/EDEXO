@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ExpeditionKnownBodies, footfallWords, knownBodyLine, knownSourceLine } from "../src/client/ExpeditionKnownBodies.js";
+import { ExpeditionKnownBodies, footfallWords, knownBodyCells, knownBodyLine, knownSourceLine, knownSourceShort } from "../src/client/ExpeditionKnownBodies.js";
 import type { KnownBodyDTO } from "../src/shared/dto/expedition.js";
 
 const body = (over: Partial<KnownBodyDTO> = {}): KnownBodyDTO => ({
@@ -37,6 +37,39 @@ describe("known bodies", () => {
     expect(knownSourceLine({ asOf: null, bodiesAsked: 3, more: false, unknownShare: 0.5, unknown: "exclude", missing: 1 })).toBe(
       "Answered by EDEXO-API · 3 bodies · 1 system without bodies left out",
     );
+  });
+
+  it("shows a body in one short row, the whole sentence in its tooltip (owner 2026-12-13: \"very text heavy\")", () => {
+    expect(knownBodyCells({ name: "Sys A" }, body())).toEqual({
+      name: "3 a",
+      worth: "10.0 M",
+      marks: "",
+      genera: "Stratum 61 % · Bacterium 40 %",
+      title: knownBodyLine({ name: "Sys A" }, body()),
+    });
+    // Unknown and logged by others: the two marks; a likely genus without its chance; a genus that ends the name.
+    const c = knownBodyCells(
+      { name: "Sys A" },
+      body({
+        footfall: "unknown",
+        footfallAt: null,
+        loggedByOthers: true,
+        species: [
+          { name: "Luteolum Anemone", chancePct: 100, cr: 1 },
+          { name: "Stratum Tectonicas", chancePct: 95, cr: 1 },
+          { name: "Stratum Paleas", chancePct: 40, cr: 1 },
+        ],
+      }),
+    );
+    expect(c).toMatchObject({ worth: "≈10.0 M", marks: "?!", genera: "Anemone · Stratum" });
+  });
+
+  it("says in the footer how far the nearest bodies reach", () => {
+    const sys = (distanceLy: number) => ({ distanceLy }) as never;
+    expect(knownSourceShort({ asOf: "2026-12-10T13:20:29", bodiesAsked: 387, more: true, systems: [sys(12), sys(683.6)] })).toBe(
+      "EDEXO-API · file 2026-12-10 · nearest 387 bodies, to 684 ly",
+    );
+    expect(knownSourceShort({ asOf: null, bodiesAsked: 3, more: false, systems: [sys(40)] })).toBe("EDEXO-API · 3 bodies");
   });
 
   it("asks for a position when there is none; unknown bodies shown and marked by default", () => {

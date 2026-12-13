@@ -11,6 +11,7 @@ import { MenuRow } from "./galaxy3d/G3dMenu";
 import { CopySystemButton } from "./CopySystemButton";
 import { crShort } from "./expeditionFocus";
 import { knownGenera, rerankKnownSystems } from "@shared/knownBodiesRank";
+import { genusNameOfSpecies } from "@shared/codexGenusNames";
 
 type Xyz = { x: number; y: number; z: number };
 
@@ -18,6 +19,8 @@ export const KNOWN_RADII = [250, 500, 1000, 2000, 5000];
 const MIN_PER_JUMP = [0, 5, 10, 25, 50, 100];
 const LIST_ROWS = 15;
 const BODIES_SHOWN = 3;
+/** A body's row: name, worth, marks, genera in fixed columns so the rows line up (knownBodyCells). */
+const KB_ROW = "tw:grid tw:grid-cols-[4.2em_5.4em_1.3em_minmax(0,1fr)] tw:gap-[4px] tw:text-2xs tw:text-text-dim tw:min-w-0";
 const EXP_LIST = "tw:list-none tw:m-[4px_0_0] tw:p-0 tw:grid tw:gap-[3px]";
 const EXP_GO =
   "g3d-exp-row__go tw:grid tw:gap-[1px] tw:text-left tw:p-[4px_6px] tw:[background:var(--accent-a06)] tw:[border:1px_solid_var(--accent-a15)] tw:text-text tw:[font:inherit] tw:cursor-pointer tw:min-w-0 tw:[&:hover]:[border-color:var(--accent)] tw:[&:hover]:[background:var(--accent-a15)] tw:[&:focus-visible]:[border-color:var(--accent)] tw:[&:focus-visible]:[background:var(--accent-a15)]";
@@ -34,6 +37,37 @@ export function knownBodyLine(sys: Pick<KnownSystemDTO, "name">, b: KnownBodyDTO
   const worth = b.footfall === "open" ? `${crShort(b.valueCr)} CR first footfall` : `≈${crShort(b.valueCr)} CR`;
   const species = b.species.length ? ` · ${b.species.slice(0, 2).map((s) => (s.chancePct != null ? `${s.name} ${s.chancePct} %` : s.name)).join(", ")}` : "";
   return `${short} · ${worth} · ${footfallWords(b)}${species}${b.loggedByOthers ? " · others logged species here" : ""}`;
+}
+
+/**
+ * A body's row as the list shows it (owner 2026-12-13: "very text heavy"): its short name, its worth, the marks
+ * (`?` no scan said whether anyone walked on it, `!` others logged species there) and its likeliest genera, the
+ * chance only when below 90 % (above it reads as "there"). The whole sentence (knownBodyLine) is its tooltip.
+ */
+export function knownBodyCells(sys: Pick<KnownSystemDTO, "name">, b: KnownBodyDTO): { name: string; worth: string; marks: string; genera: string; title: string } {
+  const name = b.name.startsWith(`${sys.name} `) ? b.name.slice(sys.name.length + 1) : b.name;
+  const seen = new Set<string>();
+  const genera: string[] = [];
+  for (const sp of b.species) {
+    const g = genusNameOfSpecies(sp.name) ?? sp.name;
+    if (seen.has(g)) continue;
+    seen.add(g);
+    genera.push(sp.chancePct != null && sp.chancePct < 90 ? `${g} ${sp.chancePct} %` : g);
+  }
+  return {
+    name,
+    worth: `${b.footfall === "open" ? "" : "≈"}${crShort(b.valueCr)}`,
+    marks: `${b.footfall === "unknown" ? "?" : ""}${b.loggedByOthers ? "!" : ""}`,
+    genera: genera.slice(0, 2).join(" · "),
+    title: knownBodyLine(sys, b),
+  };
+}
+
+/** The footer, short: who answered, the file's date, how far the nearest bodies reach (the long words: its tooltip). */
+export function knownSourceShort(d: Pick<KnownBodiesDTO, "asOf" | "bodiesAsked" | "more" | "systems">): string {
+  const far = d.systems.reduce((m, s) => Math.max(m, s.distanceLy), 0);
+  const n = `${d.bodiesAsked.toLocaleString("en-US")} ${d.bodiesAsked === 1 ? "body" : "bodies"}`;
+  return [`EDEXO-API${d.asOf ? ` · file ${d.asOf.slice(0, 10)}` : ""}`, d.more && far ? `nearest ${n}, to ${fmtLy(far)}` : n].join(" · ");
 }
 
 /** The answer's footer: who answered, how fresh, what was asked. */
@@ -162,33 +196,48 @@ export function ExpeditionKnownBodies({ from, onFly }: { from: Xyz | null; onFly
             {error}
           </p>
         ) : data ? (
-          <p className="dim g3d-panel__note" data-testid="g3d-expedition-known-status">
-            {data.systems.length.toLocaleString("en-US")} system{data.systems.length === 1 ? "" : "s"} within {data.radiusLy.toLocaleString("en-US")} ly,
-            ranked by credits per jump · jump range {Math.round(data.jumpRangeLy)} ly
+          <p className="dim g3d-panel__note" data-testid="g3d-expedition-known-status" title="Ranked by first-footfall credits per jump at your jump range">
+            {data.systems.length.toLocaleString("en-US")} system{data.systems.length === 1 ? "" : "s"} within {data.radiusLy.toLocaleString("en-US")} ly · jump
+            range {Math.round(data.jumpRangeLy)} ly
           </p>
         ) : null}
         <ol className={`g3d-exp-list ${EXP_LIST}`} data-testid="g3d-expedition-known-list">
           {rows.map((s) => (
             <li key={s.id64} className="g3d-exp-row tw:grid tw:grid-cols-[minmax(0,1fr)_auto] tw:gap-[4px] tw:items-start">
               <button type="button" className={EXP_GO} onClick={() => onFly?.({ x: s.x, y: s.y, z: s.z })} title="Show it on the map">
-                <strong className="tw:text-accent-bright tw:whitespace-nowrap tw:overflow-hidden tw:text-ellipsis">{s.name}</strong>
-                <span className="tw:text-2xs tw:text-text-dim">
-                  {fmtLy(s.distanceLy)} · {s.jumps} jump{s.jumps === 1 ? "" : "s"} · {crShort(s.valuePerJump)} CR per jump
-                </span>
-                {s.bodies.slice(0, BODIES_SHOWN).map((b) => (
-                  <span key={b.bodyId} className="tw:text-2xs tw:text-text-dim">
-                    {knownBodyLine(s, b)}
+                <span className="tw:flex tw:items-baseline tw:gap-[6px] tw:min-w-0">
+                  <strong className="tw:text-accent-bright tw:whitespace-nowrap tw:overflow-hidden tw:text-ellipsis tw:min-w-0 tw:flex-1">{s.name}</strong>
+                  <span className="tw:whitespace-nowrap tw:text-accent-bright" title="First-footfall credits per jump">
+                    {crShort(s.valuePerJump)}/jump
                   </span>
-                ))}
-                {s.bodies.length > BODIES_SHOWN ? (
-                  <span className="tw:text-2xs tw:text-text-dim">and {s.bodies.length - BODIES_SHOWN} more</span>
-                ) : null}
+                </span>
+                <span className="tw:text-2xs tw:text-text-dim">
+                  {fmtLy(s.distanceLy)} · {s.jumps} jump{s.jumps === 1 ? "" : "s"}
+                </span>
+                {s.bodies.slice(0, BODIES_SHOWN).map((b) => {
+                  const c = knownBodyCells(s, b);
+                  return (
+                    <span key={b.bodyId} className={KB_ROW} title={c.title} data-testid="g3d-expedition-known-body">
+                      <span className="tw:whitespace-nowrap tw:overflow-hidden tw:text-ellipsis">{c.name}</span>
+                      <span className="tw:whitespace-nowrap tw:text-right tw:text-text">{c.worth}</span>
+                      <span className="tw:text-accent tw:font-bold">{c.marks}</span>
+                      <span className="tw:whitespace-nowrap tw:overflow-hidden tw:text-ellipsis">{c.genera}</span>
+                    </span>
+                  );
+                })}
+                {s.bodies.length > BODIES_SHOWN ? <span className="tw:text-2xs tw:text-text-dim">+{s.bodies.length - BODIES_SHOWN} more</span> : null}
               </button>
               <CopySystemButton system={s.name} />
             </li>
           ))}
         </ol>
         {data && !rows.length && !busy ? <p className="dim g3d-panel__note">Nothing here meets that.</p> : null}
+        {data && rows.length ? (
+          <p className="dim tiny" data-testid="g3d-expedition-known-legend">
+            <b className="tw:text-accent">?</b> no scan said whether anyone walked on it · <b className="tw:text-accent">!</b> others logged species
+            there. Hover a body for the details.
+          </p>
+        ) : null}
         {data && rows.length ? (
           <p className="dim tiny">
             {hudOff ? "Stopped: the HUD shows no hunt until you change the search." : "The HUD shows this list's best body from where you are."}{" "}
@@ -199,8 +248,8 @@ export function ExpeditionKnownBodies({ from, onFly }: { from: Xyz | null; onFly
         ) : null}
       </div>
       {data ? (
-        <p className="dim tiny" data-testid="g3d-expedition-known-source">
-          {knownSourceLine(data)}. Somebody may have walked on a body since its flag was reported.
+        <p className="dim tiny" data-testid="g3d-expedition-known-source" title={`${knownSourceLine(data)}. Somebody may have walked on a body since its flag was reported.`}>
+          {knownSourceShort(data)}
         </p>
       ) : null}
     </>
