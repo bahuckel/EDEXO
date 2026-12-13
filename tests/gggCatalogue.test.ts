@@ -1,7 +1,9 @@
 /**
- * All 73 GGGs of the edGGG catalogue (CMDR Arcanic; 72 on 2026-10-07, #73 added 2026-12-09), with the scans
- * Spansh holds for them (tests/fixtures/ggg-catalogue-scans.json: [number, body, journal PlanetClass, surface
- * temperature K, MassEM, radius km], from Spansh's system dumps on 2026-10-07 and 2026-12-09):
+ * All 74 GGGs of the catalogue: the 73 of edGGG (CMDR Arcanic; 72 on 2026-10-07, #73 added 2026-12-09) and #74,
+ * added 2026-12-13 on the owner's word before edGGG lists it (a green class II codex entry seen on EDDN, joined to
+ * the system's only class II). With their scans (tests/fixtures/ggg-catalogue-scans.json: [number, body, journal
+ * PlanetClass, surface temperature K, MassEM, radius km], from Spansh's system dumps on 2026-10-07 and 2026-12-09;
+ * #74 from the EDDN Scan of 2026-12-13):
  * - every one is marked by its name, with its catalogue number;
  * - under no name, the cloud ladder alone (aligned to his code) finds every one it can judge.
  */
@@ -36,7 +38,7 @@ const ladder = (s: Scan) => {
 const NUDGED_MAYBE = [10, 16, 50, 58, 73];
 /** Always nudged (class II below 250 K, class III below 365 K, any giant at 80–100 K): only a visit tells. */
 const NUDGED_ALWAYS = [
-  11, 18, 20, 22, 23, 24, 25, 27, 28, 33, 34, 44, 46, 51, 52, 53, 54, 55, 63, 65, 66, 69, 70,
+  11, 18, 20, 22, 23, 24, 25, 27, 28, 33, 34, 44, 46, 51, 52, 53, 54, 55, 63, 65, 66, 69, 70, 74,
 ];
 /**
  * In a maybe range and on a crack ("can escape the nudge"). #19, #29 and #43 are a float step off it
@@ -44,9 +46,9 @@ const NUDGED_ALWAYS = [
  */
 const MAYBE_EXACT = [19, 29, 38, 40, 41, 43];
 
-describe("the 73 GGGs of the edGGG catalogue", () => {
+describe("the 74 GGGs of the catalogue", () => {
   it("are all here, each with Spansh's scan", () => {
-    expect(GGG_CATALOGUE).toHaveLength(73);
+    expect(GGG_CATALOGUE).toHaveLength(74);
     expect(ROWS.map((r) => r[0])).toEqual(GGG_CATALOGUE.map((r) => r[0]));
     for (const [n, body, cls] of ROWS) {
       const cat = GGG_CATALOGUE.find((r) => r[0] === n)!;
@@ -84,6 +86,6 @@ describe("the 73 GGGs of the edGGG catalogue", () => {
     }
     for (const n of NUDGED_ALWAYS)
       expect(nudgeOf(ladderClassOf(byN.get(n)![2])!, byN.get(n)![3]), `#${n}`).toBe("always");
-    expect(MAYBE_EXACT.length + NUDGED_MAYBE.length + NUDGED_ALWAYS.length + 39).toBe(73);
+    expect(MAYBE_EXACT.length + NUDGED_MAYBE.length + NUDGED_ALWAYS.length + 39).toBe(74);
   });
 });
