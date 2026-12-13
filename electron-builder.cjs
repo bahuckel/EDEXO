@@ -1,7 +1,25 @@
 "use strict";
 
-const { existsSync } = require("node:fs");
+const { existsSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
+
+/**
+ * The Linux AppImage's AppStream file (packaging/linux/*.metainfo.xml.in) with this build's version and date, written
+ * under /build/ for `linux.extraFiles`. electron-builder copies the app folder to the AppDir's root, so the file
+ * lands at usr/share/metainfo/ where the AppImage catalog and software centres read it (screenshot, description).
+ */
+function linuxMetainfo() {
+  const id = "com.bahuckel.edexo";
+  const version = JSON.parse(readFileSync(path.join(__dirname, "package.json"), "utf8")).version;
+  const date = new Date().toISOString().slice(0, 10);
+  const xml = readFileSync(path.join(__dirname, "packaging", "linux", `${id}.metainfo.xml.in`), "utf8")
+    .replaceAll("@VERSION@", version)
+    .replaceAll("@DATE@", date);
+  const out = path.join(__dirname, "build", "linux", `${id}.metainfo.xml`);
+  mkdirSync(path.dirname(out), { recursive: true });
+  writeFileSync(out, xml);
+  return { from: out, to: `usr/share/metainfo/${id}.metainfo.xml` };
+}
 
 /** Dev-only PFX from scripts/create-self-signed-codesign-cert.ps1 — gitignored under /build/. */
 const defaultSelfPfxPath = path.resolve(__dirname, "build", "self-signed-codesign.pfx");
@@ -68,6 +86,13 @@ module.exports = {
   appId: "com.edexo.compare",
   productName: "EDExoCompare",
   copyright,
+  /*
+    The AppImage's runtime (owner 2026-12-13 "Yes, test it"; AppImage catalog PR 11415 warned about the old one):
+    toolset 1.0.3 = the AppImage project's static type2-runtime, so new distros without libfuse2 start it. Tested in
+    WSL: builds, mounts, hands over to Electron like the old runtime, docs/release/check-appimage.sh passes. Beta in
+    electron-builder 26; Windows builds ignore it.
+  */
+  toolsets: { appimage: "1.0.3" },
   /*
     Electron fuses (review 2026-11-07 §7): the built exe ignores ELECTRON_RUN_AS_NODE, NODE_OPTIONS and --inspect, so
     it cannot be started as a bare Node or with a debugger attached by whatever runs it. Nothing here uses them: the
@@ -186,6 +211,7 @@ module.exports = {
     artifactName: "EDExoCompare-${version}-x86_64.${ext}",
     synopsis: "Exobiology companion for Elite Dangerous: journal-linked predictions and HUD overlays",
     desktop: { entry: { StartupWMClass: "EDExoCompare" } },
+    extraFiles: [linuxMetainfo()],
   },
   portable: {
     artifactName: "${productName}.exe",

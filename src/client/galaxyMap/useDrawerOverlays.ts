@@ -3,6 +3,7 @@
   "Next boxel" focus), the neutron route, the Jumponium and finder markers, and the finder's "A system" (1.4.4
   refactor: GalaxyMap3D.tsx's effects, moved as they were and called in the same order).
 */
+import { GALAXY_FLY_EVENT, takeGalaxyFly } from "../galaxyFlyRequest";
 import { useEffect, useRef, useState } from "react";
 import type { EngineStats, Selection } from "../galaxy3d/GalaxyEngine";
 import { EXPEDITION_FOCUS_EVENT, expeditionColours, expeditionSize, takeExpeditionFocus } from "../ExpeditionDrawer";
@@ -137,42 +138,55 @@ export function useNeutronOverlay({
   }, [neutronHops, stats?.phase, engine]);
 }
 
-/** The Jumponium bodies and the finder's hits and references, while their drawer is open. */
+/** The Laboratory's picked body, and the finder's hits and references while its drawer is open. */
 export function useDrawerMarkers({
   engine,
-  jumpRows,
+  jumpPicked,
+  setJumpPicked,
   finderHits,
   finderRefs,
   drawer,
   stats,
 }: {
   engine: EngineRef;
-  jumpRows: JumpRow[];
+  jumpPicked: JumpRow | null;
+  setJumpPicked: (r: JumpRow | null) => void;
   finderHits: FinderHit[];
   finderRefs: FinderResult["references"];
   drawer: Drawer;
   stats: EngineStats | null;
 }): void {
-  // Jumponium bodies (1.2.16): violet-pink, the commander's own scans brighter, while the tab is open.
+  // The Laboratory lives in the Engineering tab since 1.4.7 (owner 2026-12-13: "Fold into Engineering"): a body picked
+  // there is one violet-pink marker here (the commander's own scan brighter), selected and flown to once
+  // (galaxyFlyRequest.ts).
+  const flyTo = useRef<JumpRow | null>(null);
+  useEffect(() => {
+    const take = () => {
+      const r = takeGalaxyFly();
+      if (!r) return;
+      flyTo.current = r;
+      setJumpPicked(r);
+    };
+    take();
+    window.addEventListener(GALAXY_FLY_EVENT, take);
+    return () => window.removeEventListener(GALAXY_FLY_EVENT, take);
+  }, [setJumpPicked]);
   useEffect(() => {
     const e = engine.current;
     if (!e) return;
-    e.setMarkers(
-      "jumponium",
-      drawer === "jumponium"
-        ? jumpRows.map((r) => ({
-            id: r.id,
-            x: r.x,
-            y: r.y,
-            z: r.z,
-            color: r.own ? [1, 0.55, 0.95] : [0.85, 0.4, 0.8],
-            size: r.own ? 8 : 6,
-          }))
-        : [],
-      2,
-    );
-    e.setMarkerLayerVisible("jumponium", drawer === "jumponium");
-  }, [jumpRows, drawer, stats?.phase, engine]);
+    const p = jumpPicked;
+    const color: [number, number, number] = p?.own ? [1, 0.55, 0.95] : [0.85, 0.4, 0.8];
+    e.setMarkers("jumponium", p ? [{ id: p.id, x: p.x, y: p.y, z: p.z, color, size: 9 }] : [], 2);
+    e.setMarkerLayerVisible("jumponium", p != null);
+    const phase = stats?.phase;
+    const f = flyTo.current;
+    if (f && p && f.id === p.id && phase && phase !== "loading") {
+      flyTo.current = null;
+      const at = { x: p.x, y: p.y, z: p.z };
+      e.flyTo(at, 300);
+      e.select({ kind: "marker", layer: "jumponium", id: p.id, ...at });
+    }
+  }, [jumpPicked, stats?.phase, engine]);
 
   // The colonisation candidate search: hits in teal (fully scanned brighter), the references they are measured from in gold.
   useEffect(() => {

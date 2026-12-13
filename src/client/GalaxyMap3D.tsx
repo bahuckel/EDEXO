@@ -7,6 +7,7 @@
  * names over the canvas, the hover card, the panels, the commander's own layer and route, the Search
  * and Codex drawers, and what to say when the machine cannot draw it.
  */
+import { openEngineering } from "./engineeringRequest";
 import { useInTab, useTabInFront } from "./tabs/TabHost";
 import { GALAXY_DRAWER_EVENT, peekGalaxyDrawer, takeGalaxyDrawer } from "./galaxyDrawerRequest";
 import { withTransition } from "./motion";
@@ -134,11 +135,10 @@ export function GalaxyMap3D() {
   const [expPlan, setExpPlan] = useKeptState<ExpeditionPlanDTO | null>("galaxy.expPlan", null);
   // The neutron route (plan 8): its line and stops, drawn whichever drawer is open (owner, 2026-10-28).
   const [neutronHops, setNeutronHops] = useState<NeutronMark[]>(keptNeutronMarks);
-  // The Jumponium tab's results (1.2.16), drawn while it is open.
-  const [jumpRows, setJumpRows] = useState<JumpRow[]>([]);
-  // The picked one is kept apart, so its card stays when the list changes or the tab closes (review 1.2.16).
+  // The Laboratory body picked in the Engineering tab (1.4.7; the map's own Laboratory drawer before), kept so its
+  // card stays (review 1.2.16).
   const [jumpPicked, setJumpPicked] = useKeptState<JumpRow | null>("galaxy.jumpPicked", null);
-  const jumpById = useMemo(() => new Map(jumpRows.map((r) => [r.id, r])), [jumpRows]);
+  const jumpById = useMemo(() => new Map(jumpPicked ? [[jumpPicked.id, jumpPicked]] : []), [jumpPicked]);
   // The colonisation candidate search's hits (renamed from Find systems, owner 2026-10-19) and the references they
   // were measured from (plan-finder-1.2.20), drawn while open;
   // the picked hit kept apart like the Laboratory's, so its card outlives the list.
@@ -161,7 +161,11 @@ export function GalaxyMap3D() {
   const [mine, setMine] = useState<Map<string, MineRow>>(new Map());
   const [route, setRoute] = useState<GalaxyRouteDTO | null>(null);
   // Peeked, not taken: this render may be thrown away (galaxyDrawerRequest.ts); taken below once the map is on screen.
-  const [drawer, setDrawer] = useKeptState<Drawer>("galaxy.drawer", (kept) => peekGalaxyDrawer() ?? kept ?? drawerFromUrl());
+  // A Laboratory drawer kept from before 1.4.7 opens nothing: it lives in the Engineering tab now.
+  const [drawer, setDrawer] = useKeptState<Drawer>("galaxy.drawer", (kept) => {
+    const d = peekGalaxyDrawer() ?? kept ?? drawerFromUrl();
+    return d === "jumponium" ? "none" : d;
+  });
   // A newer galaxy index on the release: the View tab pulses (its Galaxy index row holds the Update).
   const indexDue = useGalaxyIndexDue();
   // A drawer asked for from another screen while the map is open (Colonize's "Find colony sites", in the Galaxy tab).
@@ -334,7 +338,7 @@ export function GalaxyMap3D() {
   useOwnBadges({ engine, stats, inFront });
   useExpeditionOverlays({ engine, expField, drawer, setDrawer, stats, expByKey, expPlan, route });
   useNeutronOverlay({ engine, neutronHops, stats });
-  useDrawerMarkers({ engine, jumpRows, finderHits, finderRefs, drawer, stats });
+  useDrawerMarkers({ engine, jumpPicked, setJumpPicked, finderHits, finderRefs, drawer, stats });
   useFinderAround({ drawer, selection, finderHitFor, setFinderAround });
   const nearest = useYouLayer({ waitMinM, engine, mine, layers, route });
   useFilterAnswer({ filter, engine, filterAnswer, setFilterMatched, setFilterBusy });
@@ -417,6 +421,11 @@ export function GalaxyMap3D() {
   };
   // A drawer closing or giving way to another fades out (motion.ts); opening slides in (layout.css).
   const openDrawer = (d: Drawer) => {
+    // The Laboratory lives in the Engineering tab since 1.4.7 (owner 2026-12-13: "Fold into Engineering").
+    if (d === "jumponium") {
+      openEngineering("synthesis");
+      return;
+    }
     withTransition(() => setDrawer((cur) => (cur === d ? "none" : d)));
     engine.current?.select(null);
   };
@@ -558,8 +567,6 @@ export function GalaxyMap3D() {
         csFrom={csFrom}
         csOwnPick={csOwnPick}
         extraSet={extraSet}
-        setJumpRows={setJumpRows}
-        setJumpPicked={setJumpPicked}
         finderAround={finderAround}
         onFinderHits={onFinderHits}
         setFinderPicked={setFinderPicked}

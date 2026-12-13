@@ -34,6 +34,7 @@ export type TabKind =
   | "carriers"
   | "backlog"
   | "session"
+  | "engineering"
   | "eddn"
   | "browser";
 
@@ -62,6 +63,8 @@ export const TAB_SCREENS: readonly { kind: TabKind; label: string }[] = [
   { kind: "carriers", label: "Carriers & Stations" },
   { kind: "backlog", label: "Unfinished business" },
   { kind: "session", label: "Session log" },
+  // Owner, 2026-12-12 (1.4.7): engineering, synthesis, materials and on-foot gear in one tab.
+  { kind: "engineering", label: "Engineering" },
   { kind: "eddn", label: "EDDN watch" },
   ...(BROWSER_AVAILABLE ? [{ kind: "browser" as const, label: "Browser" }] : []),
 ];

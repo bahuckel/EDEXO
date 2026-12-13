@@ -15,6 +15,7 @@ import {
   IconPoi, IconBookmark, IconBoxel,
   IconStats,
   IconSession,
+  IconEngineering,
   IconEddn,
 } from "../ui/icons";
 import { MENU_ITEM } from "../ui/Menu";
@@ -38,6 +39,7 @@ export type MenuOpeners = Record<
   | "setEncyclopediaOpen"
   | "setAchievementsOpen"
   | "setSessionOpen"
+  | "setEngineeringOpen"
   | "setEddnOpen"
   | "setScanRouteOpen"
   | "setOptionsOpen",
@@ -225,6 +227,11 @@ export const AppMenuEntries = memo(function AppMenuEntries({
           aria-label="Session log"
         >
           <IconSession />
+        </button>
+      </Tooltip>
+      <Tooltip text="Engineering — your ships' modules and their engineering, blueprints and engineers, materials, synthesis and the Laboratory, on-foot gear, and a shopping list.">
+        <button type="button" {...item} className="appbar-icon-btn" onClick={() => open.setEngineeringOpen(true)} aria-label="Engineering">
+          <IconEngineering />
         </button>
       </Tooltip>
       {/* On the PC only (owner 2026-12-01: "Do not show on phone"). */}

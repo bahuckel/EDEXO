@@ -9,14 +9,12 @@ import type { GalaxySearchApplied } from "../GalaxySearchPanel";
 import type { NavRouteSystemDTO } from "../GalaxyNavRoutePanel";
 import type { GalaxyFilterState } from "../GalaxyFilterPanel";
 import { ExpeditionDrawer } from "../ExpeditionDrawer";
-import type { JumpRow } from "../galaxy3d/jumpRow";
 import type { FinderHit, FinderResult } from "@shared/finder";
 import type { CarriersStationsPick, CarriersStationsTab } from "../carriersStationsTab";
 import {
   CodexMenu,
   DrawerLoading,
   FinderDrawer,
-  JumponiumDrawer,
   NeutronDrawer,
   SpanshRouteDrawer,
 } from "../galaxy3d/lazyDrawers";
@@ -52,8 +50,6 @@ export function GalaxyDrawers({
   csFrom,
   csOwnPick,
   extraSet,
-  setJumpRows,
-  setJumpPicked,
   finderAround,
   onFinderHits,
   setFinderPicked,
@@ -93,8 +89,6 @@ export function GalaxyDrawers({
   csFrom: { x: number; y: number; z: number } | null;
   csOwnPick: RefObject<string>;
   extraSet: Record<GalaxyLayerKind, (v: boolean) => void>;
-  setJumpRows: Setter<JumpRow[]>;
-  setJumpPicked: Setter<JumpRow | null>;
   finderAround: { name: string; x: number; y: number; z: number } | null;
   onFinderHits: (hits: FinderHit[], refs: FinderResult["references"]) => void;
   setFinderPicked: Setter<FinderHit | null>;
@@ -158,22 +152,6 @@ export function GalaxyDrawers({
       />
     ) : null}
 
-    {drawer === "jumponium" ? (
-      <JumponiumDrawer
-        onRows={setJumpRows}
-        shipKey={
-          route?.position
-            ? `${Math.round(route.position.x)},${Math.round(route.position.y)},${Math.round(route.position.z)}`
-            : ""
-        }
-        onPick={(r) => {
-          setJumpPicked(r);
-          const at = { x: r.x, y: r.y, z: r.z };
-          engine.current?.flyTo(at, 300);
-          engine.current?.select({ kind: "marker", layer: "jumponium", id: r.id, ...at });
-        }}
-      />
-    ) : null}
 
     {drawer === "finder" ? (
       <FinderDrawer

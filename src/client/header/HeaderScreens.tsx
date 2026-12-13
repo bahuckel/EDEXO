@@ -42,6 +42,7 @@ const ScanRouteScreen = lazy(() => import("../scanRoute/ScanRouteScreen").then((
 /** The EDEXO browser's tab (plan 9): its code loads only when the tab opens. */
 const BrowserScreen = lazy(() => import("../BrowserScreen").then((m) => ({ default: m.BrowserScreen })));
 const EddnWatchScreen = lazy(() => import("../eddn/EddnWatchScreen").then((m) => ({ default: m.EddnWatchScreen })));
+const EngineeringScreen = lazy(() => import("../engineering/EngineeringScreen").then((m) => ({ default: m.EngineeringScreen })));
 
 
 
@@ -90,6 +91,9 @@ export interface HeaderScreensProps {
   /** The EDDN watch tab (docs/plan-01122026-eddn-watch.md §4b): open in the strip, in front or not. */
   eddnOpen: boolean;
   closeEddn: () => void;
+  /** The Engineering tab (1.4.7). */
+  engineeringOpen: boolean;
+  closeEngineering: () => void;
   scanRouteOpen: boolean;
   closeScanRoute: () => void;
   dataBreakdownOpen: boolean;
@@ -140,6 +144,8 @@ export function HeaderScreens({
   closeSession,
   eddnOpen,
   closeEddn,
+  engineeringOpen,
+  closeEngineering,
   scanRouteOpen,
   closeScanRoute,
   dataBreakdownOpen,
@@ -306,6 +312,13 @@ export function HeaderScreens({
         <TabSlot kind="eddn">
           <Suspense fallback={<ModalLoading />}>
             <EddnWatchScreen onClose={closeEddn} />
+          </Suspense>
+        </TabSlot>
+      ) : null}
+      {engineeringOpen ? (
+        <TabSlot kind="engineering">
+          <Suspense fallback={<ModalLoading />}>
+            <EngineeringScreen rev={snap.engineeringRev} onClose={closeEngineering} />
           </Suspense>
         </TabSlot>
       ) : null}

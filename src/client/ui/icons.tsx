@@ -32,6 +32,7 @@ import {
   Telescope,
   Trophy,
   type LucideIcon,
+  Wrench,
 } from "lucide-react";
 
 type IconProps = { className?: string };
@@ -115,6 +116,7 @@ export const IconBookmark = glyph(Bookmark);
 export const IconAchievements = glyph(Trophy);
 /** A clock turned back — this session. */
 export const IconSession = glyph(History);
+export const IconEngineering = glyph(Wrench);
 /** A radio mast — the EDDN watch (other commanders' finds, heard over the relay). */
 export const IconEddn = glyph(RadioTower);
 /** Two sheets — copy. */

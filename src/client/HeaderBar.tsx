@@ -89,6 +89,7 @@ export const HeaderBar = memo(function HeaderBar({
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [sessionOpen, setSessionOpen] = useScreenOpen("session");
   const [eddnOpen, setEddnOpen] = useScreenOpen("eddn");
+  const [engineeringOpen, setEngineeringOpen] = useScreenOpen("engineering");
   const [scanRouteOpen, setScanRouteOpen] = useScreenOpen("scanRoute");
   const [feederOpen, setFeederOpen] = useState(false);
   /**
@@ -122,6 +123,7 @@ export const HeaderBar = memo(function HeaderBar({
       setEncyclopediaOpen,
       setAchievementsOpen,
       setSessionOpen,
+      setEngineeringOpen,
       setEddnOpen,
       setScanRouteOpen,
       setOptionsOpen,
@@ -137,6 +139,7 @@ export const HeaderBar = memo(function HeaderBar({
       setEncyclopediaOpen,
       setAchievementsOpen,
       setSessionOpen,
+      setEngineeringOpen,
       setEddnOpen,
       setScanRouteOpen,
     ],
@@ -159,6 +162,7 @@ export const HeaderBar = memo(function HeaderBar({
   const closeEncyclopedia = useCallback(() => setEncyclopediaOpen(false), [setEncyclopediaOpen]);
   const closeSession = useCallback(() => setSessionOpen(false), [setSessionOpen]);
   const closeEddn = useCallback(() => setEddnOpen(false), [setEddnOpen]);
+  const closeEngineering = useCallback(() => setEngineeringOpen(false), [setEngineeringOpen]);
   const closeScanRoute = useCallback(() => setScanRouteOpen(false), [setScanRouteOpen]);
   /*
     A notable body's quick facts (owner, 2026-10-31, plan 1.3.4 S-8): shown while it is hovered and gone when the
@@ -527,6 +531,8 @@ export const HeaderBar = memo(function HeaderBar({
         closeSession={closeSession}
         eddnOpen={eddnOpen}
         closeEddn={closeEddn}
+        engineeringOpen={engineeringOpen}
+        closeEngineering={closeEngineering}
         scanRouteOpen={scanRouteOpen}
         closeScanRoute={closeScanRoute}
         dataBreakdownOpen={dataBreakdownOpen}

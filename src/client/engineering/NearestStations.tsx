@@ -1,0 +1,85 @@
+/** The nearest material traders or technology brokers of a kind, from where the commander is (/api/engineering/nearest). */
+import { useEffect, useState } from "react";
+import { CopySystemButton } from "../CopySystemButton";
+import { fmtLy } from "./engData";
+
+interface Row {
+  name: string;
+  system: string;
+  pad: "S" | "M" | "L" | null;
+  ls: number | null;
+  kind: string | null;
+  kindConfirmed: boolean;
+  distanceLy: number;
+  state: string | null;
+}
+
+const STATE: Record<string, string> = { DamagedHuman: "damaged", UnderRepairs: "under repair", UnderAttack: "under attack" };
+
+export function NearestStations({ what, kind, title, limit = 5 }: { what: "trader" | "broker"; kind: string; title: string; limit?: number }) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pad, setPad] = useState<"" | "M" | "L">("");
+  useEffect(() => {
+    let alive = true;
+    setRows(null);
+    setError(null);
+    const p = new URLSearchParams({ what, kind, limit: String(limit) });
+    if (pad) p.set("pad", pad);
+    fetch(`/api/engineering/nearest?${p}`)
+      .then(async (r) => {
+        const j = (await r.json()) as { stations?: Row[]; error?: string };
+        if (!r.ok) throw new Error(j.error ?? `Failed (${r.status})`);
+        return j.stations ?? [];
+      })
+      .then((s) => alive && setRows(s))
+      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      alive = false;
+    };
+  }, [what, kind, pad, limit]);
+  return (
+    <div className="eng-nearest">
+      <div className="eng-nearest__head">
+        <h4 className="eng-h4">{title}</h4>
+        <label className="dim tiny">
+          Pad{" "}
+          <select value={pad} onChange={(e) => setPad(e.target.value as "" | "M" | "L")}>
+            <option value="">any</option>
+            <option value="M">M or L</option>
+            <option value="L">L</option>
+          </select>
+        </label>
+      </div>
+      {error ? (
+        <p className="dim tiny">{error}</p>
+      ) : !rows ? (
+        <p className="dim tiny">Looking…</p>
+      ) : !rows.length ? (
+        <p className="dim tiny">None found.</p>
+      ) : (
+        <table className="eng-engs">
+          <tbody>
+            {rows.map((r) => (
+              <tr key={`${r.system}|${r.name}`}>
+                <td>
+                  {r.name}
+                  {r.state ? <span className="eng-badge is-mid" title="Its services may be down">{STATE[r.state] ?? r.state}</span> : null}
+                </td>
+                <td className="dim">
+                  {r.system} <CopySystemButton system={r.system} />
+                </td>
+                <td className="dim">{r.pad ? `pad ${r.pad}` : ""}</td>
+                <td className="dim" title={r.kindConfirmed ? "Your own trade or unlock there named it" : "From the station's economy: a strong guess"}>
+                  {r.kind}
+                  {r.kindConfirmed ? " ✓" : ""}
+                </td>
+                <td className="eng-num">{fmtLy(r.distanceLy)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}

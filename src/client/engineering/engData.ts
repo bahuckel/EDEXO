@@ -1,0 +1,234 @@
+/**
+ * The Engineering tab's data and the commander's state, as the server sends them (1.4.7):
+ * - GET /api/engineering/data: data/engineering/engineering.json (docs/perf/build_engineering.py) with each engineer's
+ *   system position joined in;
+ * - GET /api/engineering: shared/engineeringState.ts plus the materials aboard and the commander's position.
+ * And the arithmetic the views share: what is held, the storage caps, who offers a blueprint, how far.
+ */
+import type { EngineeringState } from "@shared/engineeringState";
+
+export type MatKind = "raw" | "manufactured" | "encoded";
+
+export interface EngData {
+  format: number;
+  sources: { name: string; repo: string; commit: string; date: string; licence: string }[];
+  materials: Record<string, { name: string; kind: MatKind; grade: number | null; nameUnverified?: boolean }>;
+  attributes: Record<string, { name: string; unit: string; bad: boolean }>;
+  blueprints: Record<string, { name: string; grades: { mats: Record<string, number>; mods: Record<string, number> }[] }>;
+  effects: Record<string, { name: string; mats: Record<string, number>; mods: Record<string, number>; note: string }>;
+  moduleTypes: Record<string, { name: string; blueprints: string[]; effects: string[]; engineers: Record<string, Record<string, number>> }>;
+  modules: Record<string, { mtype: string; name: string; class: number | null; rating: string; mount: string }>;
+  armourType: string;
+  engineers: Record<
+    string,
+    {
+      id: number;
+      system: string;
+      systemAddress: number;
+      base: string;
+      marketId: number;
+      body: string;
+      onFoot: boolean;
+      coords: { x: number; y: number; z: number } | null;
+    }
+  >;
+  engineerUnlocks: Record<string, { ingredients: Record<string, number> }>;
+  synthesis: {
+    type: string;
+    grade: string;
+    ingredients: Record<string, number>;
+    effects: { name: string | null; value: string | null; good: boolean | null }[];
+    journalName?: string;
+  }[];
+  broker: { broker: string; item: string; ingredients: Record<string, number> }[];
+  onFoot: {
+    kind: "suit" | "weapon";
+    mod: string;
+    engineers: string[];
+    grade: number | null;
+    ingredients: Record<string, number>;
+    effects: { name: string | null; value: string | null; good: boolean | null }[];
+    symbol?: string;
+  }[];
+  microResources: Record<string, { name: string; category: string }>;
+}
+
+export interface EngReply {
+  rev: number;
+  position: { x: number; y: number; z: number } | null;
+  state: EngineeringState;
+  materials: { raw: Record<string, number> | null; mats: Record<string, number> | null; at: string | null };
+}
+
+/** Storage caps by grade (raw stops at grade 4). */
+export const CAP = [0, 300, 250, 200, 150, 100] as const;
+
+export const KIND_NAME: Record<MatKind, string> = { raw: "Raw", manufactured: "Manufactured", encoded: "Encoded" };
+
+/** How many of a material, an on-foot item or a commodity (commodities are not tracked: 0) the commander holds. */
+export function heldOf(reply: EngReply | null, sym: string): number {
+  if (!reply || sym.startsWith("@")) return 0;
+  const m = reply.materials;
+  const v = m.raw?.[sym] ?? m.mats?.[sym];
+  if (v != null) return v;
+  const l = reply.state.locker;
+  if (!l) return 0;
+  return l.items[sym] ?? l.components[sym] ?? l.consumables[sym] ?? l.data[sym] ?? 0;
+}
+
+/** A name for anything an ingredient list names. */
+export function nameOf(data: EngData | null, sym: string): string {
+  if (sym.startsWith("@")) return sym.slice(1);
+  return data?.materials[sym]?.name ?? data?.microResources[sym]?.name ?? sym;
+}
+
+/** The module type a fitted item is (bulkheads are named per ship: "asp_armour_grade3"). */
+export function typeOfItem(data: EngData, item: string): string | null {
+  const m = data.modules[item];
+  if (m) return m.mtype;
+  if (/_armour_/.test(item)) return data.armourType;
+  return null;
+}
+
+/** "Int_Hyperdrive_Size5_Class5" without its own name in the data: the readable part. */
+export function itemName(data: EngData | null, item: string): string {
+  const m = data?.modules[item];
+  if (m) return `${m.name}${m.class ? ` ${m.class}${m.rating}` : ""}${m.mount ? ` (${m.mount === "F" ? "fixed" : m.mount === "G" ? "gimballed" : m.mount === "T" ? "turret" : m.mount})` : ""}`;
+  if (/_armour_/.test(item)) {
+    const g = /_armour_(grade\d|mirrored|reflective|reactive)/.exec(item)?.[1] ?? "";
+    const names: Record<string, string> = {
+      grade1: "Lightweight Alloy",
+      grade2: "Reinforced Alloy",
+      grade3: "Military Grade Composite",
+      mirrored: "Mirrored Surface Composite",
+      reflective: "Reflective Surface Composite",
+      reactive: "Reactive Surface Composite",
+    };
+    return `Bulkheads: ${names[g] ?? g}`;
+  }
+  return item.replace(/^\$|_name;$/g, "").replace(/_/g, " ");
+}
+
+export function distanceLy(a: { x: number; y: number; z: number } | null, b: { x: number; y: number; z: number } | null): number | null {
+  if (!a || !b) return null;
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
+export function fmtLy(d: number | null): string {
+  if (d == null) return "";
+  return d < 10 ? `${d.toFixed(1)} ly` : `${Math.round(d).toLocaleString("en-US")} ly`;
+}
+
+/** Who offers a blueprint on a module type, up to which grade, with the commander's standing and the distance. */
+export interface EngineerOffer {
+  name: string;
+  maxGrade: number;
+  progress: string | null;
+  rank: number | null;
+  distance: number | null;
+  system: string;
+  base: string;
+}
+
+export function offersFor(data: EngData, reply: EngReply | null, mtype: string, blueprint: string): EngineerOffer[] {
+  const byName = data.moduleTypes[mtype]?.engineers[blueprint] ?? {};
+  const states = Object.values(reply?.state.engineers ?? {});
+  return Object.entries(byName)
+    .map(([name, maxGrade]) => {
+      const e = data.engineers[name];
+      const s = states.find((x) => x.name === name);
+      return {
+        name,
+        maxGrade,
+        progress: s?.progress ?? null,
+        rank: s?.rank ?? null,
+        distance: distanceLy(reply?.position ?? null, e?.coords ?? null),
+        system: e?.system ?? "",
+        base: e?.base ?? "",
+      };
+    })
+    .sort((a, b) => b.maxGrade - a.maxGrade || unlockRank(a.progress) - unlockRank(b.progress) || (a.distance ?? 1e12) - (b.distance ?? 1e12));
+}
+
+/** Unlocked first, then invited, known, unknown. */
+export function unlockRank(p: string | null): number {
+  return p === "Unlocked" ? 0 : p === "Invited" || p === "Acquainted" ? 1 : p === "Known" ? 2 : 3;
+}
+
+/**
+ * About how many rolls a grade takes at the engineer's rank: since the 2021 change each roll gives a fixed share of the
+ * grade by rank — 5 at the grade's own rank, one fewer per rank above (Elite wiki). An estimate, said as such.
+ */
+export function rollsAbout(grade: number, rank: number | null): number | null {
+  if (rank == null || rank < grade) return null;
+  return Math.max(1, 5 - (rank - grade));
+}
+
+/** How many times the materials on hand cover a recipe, and what is short for one more. */
+export function coverage(reply: EngReply | null, need: Record<string, number>): { times: number; short: Record<string, number> } {
+  let times = Infinity;
+  const short: Record<string, number> = {};
+  for (const [k, n] of Object.entries(need)) {
+    if (!(n > 0)) continue;
+    if (k.startsWith("@")) {
+      times = Math.min(times, 0); // commodities are not tracked: never claim they are on hand
+      continue;
+    }
+    const have = heldOf(reply, k);
+    times = Math.min(times, Math.floor(have / n));
+    if (have < n) short[k] = n - have;
+  }
+  return { times: Number.isFinite(times) ? times : 0, short };
+}
+
+/** Sum several ingredient lists, `times` each. */
+export function addNeeds(into: Record<string, number>, need: Record<string, number>, times = 1): void {
+  for (const [k, n] of Object.entries(need)) into[k] = (into[k] ?? 0) + n * times;
+}
+
+/** The materials from grade `from` (exclusive) to `to` (inclusive), each grade's once. */
+export function blueprintNeed(data: EngData, blueprint: string, from: number, to: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  const g = data.blueprints[blueprint]?.grades ?? [];
+  for (let i = Math.max(0, from); i < Math.min(to, g.length); i++) addNeeds(out, g[i]!.mats);
+  return out;
+}
+
+/**
+ * EDEngineer's broker names where the modules' names differ ("Guardian FSD Booster" is the "Guardian Frame Shift Drive
+ * Booster"). Pre-engineered variants (Sirius, "Modified ...", "Engineered ... V1") and fighters have no module of their
+ * own in the data and stay unmatched: better "not seen" than a wrong "unlocked".
+ */
+const BROKER_ALIAS: Record<string, string> = {
+  "corrosion resistant cargo rack": "anti-corrosion cargo rack",
+  "guardian hull reinforcement": "guardian hull reinforcement package",
+  "guardian module reinforcement": "guardian module reinforcement package",
+  "guardian shield reinforcement": "guardian shield reinforcement package",
+  "guardian fsd booster": "guardian frame shift drive booster",
+  "guardian power distributor": "guardian hybrid power distributor",
+  "guardian power plant": "guardian hybrid power plant",
+  "meta alloy hull reinforcement": "meta alloy hull reinforcement package",
+};
+const SIZE: Record<string, number> = { small: 1, medium: 2, large: 3, huge: 4 };
+const MOUNT: Record<string, string> = { fixed: "F", gimballed: "G", turreted: "T" };
+const bareName = (s: string) => s.replace(/\(.*?\)/g, "").trim().toLowerCase();
+
+/** The modules a broker item unlocks: same name (or its alias), and the size, mount or classes its note gives. */
+export function brokerModules(data: EngData, item: string): string[] {
+  const base = bareName(item);
+  const name = BROKER_ALIAS[base] ?? base;
+  const note = /\((.*?)\)/.exec(item)?.[1]?.toLowerCase() ?? "";
+  const words = note.split(/[\s,]+/);
+  const size = words.map((w) => SIZE[w]).find((x) => x != null);
+  const mount = words.map((w) => MOUNT[w]).find((x) => x != null);
+  const classes = [...note.matchAll(/(\d)[a-e]\b/g)].map((m) => Number(m[1]));
+  return Object.entries(data.modules)
+    .filter(
+      ([, m]) =>
+        bareName(m.name) === name &&
+        (size == null || m.class === size) &&
+        (mount == null || m.mount === mount) &&
+        (!classes.length || (m.class != null && classes.includes(m.class))),
+    )
+    .map(([fd]) => fd);
+}

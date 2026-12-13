@@ -81,7 +81,7 @@ export const G3D_TABS: { key: G3dTabKey; label: string; hint: string }[] = [
   {
     key: "jumponium",
     label: "Laboratory",
-    hint: "Laboratory: the jumponium and AFM refill materials you hold, what they make, and the nearest bodies rich in the ones you pick, shown on the map",
+    hint: "Laboratory: opens the Engineering tab's Synthesis view — the jumponium, AFM refill and Guardian materials you hold, what they make, and the nearest bodies and sites (a body picked there comes back here on the map)",
   },
 ];
 
