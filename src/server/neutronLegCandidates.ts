@@ -13,6 +13,13 @@ export interface CandidateEnv {
   to: LegEnd;
   /** The refining passes' kept lists, per star, shared by every pass of the leg. */
   lists: Map<string, Kept>;
+  /**
+   * The first passes' picks, per star and range ({@link firstPickKey}), shared by the first passes of the leg: the same
+   * star, range and leg end give the same picks, and a star is expanded again with other fuel and in the next pass
+   * (on the owner's 22,500 ly route 69,000 look-ups for 11,600 stars, 3.4 of the first passes' 4.6 s; 1.4.7).
+   * Absent: worked out on every expansion, as before.
+   */
+  firstLists?: Map<string, Picked>;
   boost: number;
   /** The range at the fuel that gives the longest, and at the fuel that gives the shortest (ly). */
   maxR: number;
@@ -21,9 +28,23 @@ export interface CandidateEnv {
   bound: number;
 }
 
+/**
+ * A state's picks as the search reads them: the neutron stars to try, and whether any of them is in a supercharge's
+ * reach. The stars alone (not their gain and distance): the first passes keep one of these per star and range.
+ */
+export type Picked = { stars: NeutronStar[]; anyNear: boolean };
+const picked = (p: { cands: Cand[]; anyNear: boolean }): Picked => ({ stars: p.cands.map((c) => c.n), anyNear: p.anyNear });
+
+/**
+ * The first passes' picks from a star depend on the star (its place, the leg's end), the range the fuel aboard gives
+ * (the reach, the hop, the least gain) and nothing else: one entry per star and range. Fuel counted in whole jumps
+ * gives a range per jump of fuel at most; the drive's law one per fuel level reached, still one per state.
+ */
+export const firstPickKey = (key: string, r: number): string => `${key}|${r}`;
+
 /** The candidate picker of one leg's search: from a state, the neutron stars to try next. */
 export function legCandidates(env: CandidateEnv) {
-  const { index, to, lists, boost, maxR, minR, bound } = env;
+  const { index, to, lists, boost, maxR, minR, bound, firstLists } = env;
   /*
     With predicted neutron stars in the index (server/predictedNeutrons.ts, `predicted`), the best 32 by gain fill
     with them, and none is a refuel stop (their scoopable stars are not known): a part tank then found no fuel-safe
@@ -36,9 +57,17 @@ export function legCandidates(env: CandidateEnv) {
     bubble has 2 within 240 ly of Sol), the extra distance in normal jumps. Kept per star and range: a star is
     expanded again with other fuel, and building the list (thousands of stars near the core) was most of a plan's time.
   */
-  const candidates = (u: Node, left: number, r: number, reach: number, isNeutron: boolean) => {
+  const candidates = (u: Node, left: number, r: number, reach: number, isNeutron: boolean): Picked => {
+    if (bound === Infinity && firstLists && isNeutron && u.key !== "start") {
+      const k = firstPickKey(u.key, r);
+      const hit = firstLists.get(k);
+      if (hit) return hit;
+      const got = picked(firstCandidates(u, left, r, reach, isNeutron));
+      firstLists.set(k, got);
+      return got;
+    }
     const got = bound === Infinity ? firstCandidates(u, left, r, reach, isNeutron) : keptCandidates(u, left, r, reach, isNeutron);
-    if (isNeutron && u.key !== "start") return got;
+    if (isNeutron && u.key !== "start") return picked(got);
     /*
       Where no supercharge starts (a leg's start off a neutron star), the neutron stars a normal jump away go on
       whatever they gain: one next to the start brings the end no nearer by itself, and the gain rule left it out for
@@ -60,7 +89,7 @@ export function legCandidates(env: CandidateEnv) {
     scoop.sort((a, b) => a.d - b.d);
     const extra = close.slice(0, NEIGHBOURS / 4);
     for (const c of scoop.slice(0, NEIGHBOURS / 4)) if (!extra.includes(c)) extra.push(c);
-    return extra.length ? { ...got, cands: [...got.cands, ...extra] } : got;
+    return picked(extra.length ? { ...got, cands: [...got.cands, ...extra] } : got);
   };
   /*
     The first passes pick neighbours as plans always did, from the stars in reach at this fuel, so their route is the

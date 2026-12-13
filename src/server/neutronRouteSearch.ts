@@ -35,7 +35,10 @@ import {
   reachedPairs,
   tankModel,
 } from "./neutronSearchParts.js";
-import { legCandidates } from "./neutronLegCandidates.js";
+import { legCandidates, type Picked } from "./neutronLegCandidates.js";
+
+/** A leg's neighbour lists, shared by its passes: the refining passes' per star, the first passes' per star and range. */
+type LegLists = { kept: Map<string, Kept>; first: Map<string, Picked> };
 
 /**
  * The fuel along a route found on the pessimistic model, recounted on the drive's law: what each hop really burns
@@ -68,8 +71,8 @@ export async function planLeg(
   /** Aborted: the search stops at its next yield and the plan rejects (the page that asked has gone). */
   signal?: AbortSignal,
 ): Promise<{ nodes: Node[]; fuel: number } | null> {
-  // The neighbours of a star are the same in every pass: read once.
-  const lists = new Map<string, Kept>();
+  // The neighbours of a star are the same in every pass: read once (the first passes' per star and range).
+  const lists: LegLists = { kept: new Map<string, Kept>(), first: new Map<string, Picked>() };
   const began = Date.now();
   let best: Leg | null = null;
   /*
@@ -144,7 +147,7 @@ async function searchLeg(
   fuel: number,
   weight: number,
   maxExpansions: number,
-  lists: Map<string, Kept>,
+  lists: LegLists,
   /** Only a route cheaper than this is wanted (a refining pass). */
   bound = Infinity,
   deadline = Infinity,
@@ -167,7 +170,7 @@ async function searchLeg(
   // passes (which can only improve on it); the refining ones go deeper first on a tie, a plateau of equal counts.
   const open = new Heap(bound !== Infinity);
   const { reached, near, dominated, remember } = reachedPairs(ship, rangeWith);
-  const candidates = legCandidates({ index, to, lists, boost, maxR, minR, bound });
+  const candidates = legCandidates({ index, to, lists: lists.kept, firstLists: lists.first, boost, maxR, minR, bound });
   pushStartStates(open, from, fuel, tank, ship, h);
   let expansions = 0;
   let lastYield = Date.now();
@@ -247,11 +250,11 @@ async function searchLeg(
         onWay: endFuel.onWay,
       });
     }
-    const { cands, anyNear } = candidates(u, left, r, reach, isNeutron);
+    const { stars: next, anyNear } = candidates(u, left, r, reach, isNeutron);
     // A hop past reach costs more only where one in reach goes on: in sparse space every hop is past reach, and the
     // cost on each ran the search out of steps (Sol to Beagle Point, 60 ly x4: the plain plot).
     const pastReach = isNeutron && anyNear ? PAST_REACH_COST : 0;
-    for (const { n } of cands) {
+    for (const n of next) {
       const d = dist(u.pos, n);
       const j = jumpsFrom(isNeutron, d, r, boost);
       const arrive = afterHop(j, d);
