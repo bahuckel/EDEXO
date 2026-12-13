@@ -6,13 +6,14 @@
  * line. A selected boxel's card lists the system names nobody has recorded (`/api/expedition/boxel`).
  */
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import type { ExpeditionBoxelDTO, ExpeditionFieldDTO, ExpeditionPlanDTO } from "@shared/dto/expedition";
+import type { ExpeditionBoxelDTO, ExpeditionFieldDTO, ExpeditionPlanDTO, KnownBodiesStatusDTO } from "@shared/dto/expedition";
 import { fmtLy } from "@shared/format";
 import type { GalaxyFindDTO } from "@shared/dto/galaxy";
 import { G3D_HELP, MenuHead, MenuRow } from "./galaxy3d/G3dMenu";
 import { PickList, type PickOption } from "./galaxy3d/PickList";
 import { CopySystemButton } from "./CopySystemButton";
 import { crShort } from "./expeditionFocus";
+import { ExpeditionKnownBodies } from "./ExpeditionKnownBodies";
 import { jsonOrNull } from "./http";
 import { FROM_NAME_SHORT } from "@shared/fromNameWords";
 import { STAR_FAMILY_LABEL, STAR_FAMILY_ORDER, starTargetWords, type StarFamily } from "@shared/starGroups";
@@ -46,7 +47,8 @@ const GALAXY_CODE_CHOICES: { value: string; label: string }[] = [
   { value: "g", label: "g boxels (640 ly)" },
   { value: "gh", label: "g and h" },
 ];
-type Mode = "sphere" | "route" | "galaxy";
+/** "known": bodies somebody scanned that nobody has walked on (EDEXO-API, plan-galaxy-search-11122026). */
+type Mode = "sphere" | "route" | "galaxy" | "known";
 /** `/api/galaxy/wolf-rayets` (server/wolfRayetList.ts): the nearest predicted first-discovery Wolf-Rayets. */
 type WolfRayetList = {
   min: number;
@@ -213,6 +215,7 @@ export function ExpeditionDrawer({
   plan,
   setPlan,
   onFocus,
+  onFly,
 }: {
   ship: Xyz | null;
   /** The map's selected point, when "from" is set to it. */
@@ -224,6 +227,8 @@ export function ExpeditionDrawer({
   plan: ExpeditionPlanDTO | null;
   setPlan: (p: ExpeditionPlanDTO | null) => void;
   onFocus: (b: ExpeditionBoxelDTO) => void;
+  /** Show a point on the map (a known body's system). */
+  onFly?: (p: Xyz) => void;
 }) {
   // 500 ly, as the header's "Next boxel" scores: c boxels count up to here, so its pick is in this list.
   const [radius, setRadius] = useState(500);
@@ -260,6 +265,17 @@ export function ExpeditionDrawer({
   const [found, setFound] = useState<EndPoint[]>([]);
   const [endQuery, setEndQuery] = useState("");
   const from = fromSelected && selected ? selected : ship;
+  // "Known bodies, first footfall open" is offered only while EDEXO-API is online and asked (Options' Look-ups).
+  const [known, setKnown] = useState<KnownBodiesStatusDTO | null>(null);
+  useEffect(() => {
+    void fetch("/api/expedition/known-bodies/status")
+      .then(jsonOrNull<KnownBodiesStatusDTO>)
+      .then((j: KnownBodiesStatusDTO | null) => setKnown(j))
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    if (mode === "known" && known && !known.offered) setMode("sphere");
+  }, [mode, known]);
   const speciesOptions = useMemo<PickOption[]>(
     () => [{ value: "", label: "Any (credits)" }, ...speciesList.map((s) => ({ value: s.id, label: s.name, note: s.genus }))],
     [speciesList],
@@ -364,6 +380,11 @@ export function ExpeditionDrawer({
   }, [wolfRayet, fromKey]);
   useEffect(() => {
     if (!from) return;
+    // Known bodies are not boxels: their own list (ExpeditionKnownBodies), no boxels on the map.
+    if (mode === "known") {
+      setField(null);
+      return;
+    }
     // A route waits for its end.
     if (mode === "route" && !end) {
       setField(null);
@@ -435,44 +456,64 @@ export function ExpeditionDrawer({
   );
   const toggle = (key: string) => setPlanKeys((keys) => (keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key].slice(0, 20)));
 
+  const typeRow = (
+    <MenuRow
+      label="Type"
+      hint="A sphere round your ship (or the selected point), a route to a system (the boxels along the way), every big boxel in the galaxy, nearest first, or the known bodies nobody has walked on yet (EDEXO-API)"
+    >
+      <select
+        className="g3d-select g3d-row__val"
+        value={mode}
+        onChange={(e) => {
+          const next = e.target.value as Mode;
+          if (mode === "galaxy" && next !== "galaxy") stopHunt();
+          setMode(next);
+        }}
+        aria-label="Type"
+      >
+        <option value="sphere">Sphere</option>
+        <option value="route">To a system</option>
+        <option value="galaxy">Whole galaxy</option>
+        {known?.offered || mode === "known" ? <option value="known">Known bodies</option> : null}
+      </select>
+    </MenuRow>
+  );
+  const fromRow = (
+    <MenuRow label="From" hint="Score the boxels around your ship, or around the point selected on the map">
+      <select
+        className="g3d-select g3d-row__val"
+        value={fromSelected ? "selected" : "ship"}
+        onChange={(e) => setFromSelected(e.target.value === "selected")}
+        aria-label="From"
+      >
+        <option value="ship">Your ship</option>
+        <option value="selected" disabled={!selected}>
+          Selected point
+        </option>
+      </select>
+    </MenuRow>
+  );
+
+  if (mode === "known")
+    return (
+      <aside className="g3d-drawer g3d-menu g3d-plan" aria-label="Expedition" data-testid="g3d-expedition">
+        <MenuHead title="Expedition" help={G3D_HELP.expedition} />
+        <div className="g3d-menu__section g3d-menu__section--first">
+          {typeRow}
+          {fromRow}
+        </div>
+        <ExpeditionKnownBodies from={from} onFly={onFly} />
+      </aside>
+    );
+
   return (
     <aside className="g3d-drawer g3d-menu g3d-plan" aria-label="Expedition" data-testid="g3d-expedition">
       <MenuHead title="Expedition" help={G3D_HELP.expedition} />
       <div className="g3d-menu__section g3d-menu__section--first">
-        <MenuRow
-          label="Type"
-          hint="A sphere round your ship (or the selected point), a route to a system (the boxels along the way), or every big boxel in the galaxy, nearest first"
-        >
-          <select
-            className="g3d-select g3d-row__val"
-            value={mode}
-            onChange={(e) => {
-              const next = e.target.value as Mode;
-              if (mode === "galaxy" && next !== "galaxy") stopHunt();
-              setMode(next);
-            }}
-            aria-label="Type"
-          >
-            <option value="sphere">Sphere</option>
-            <option value="route">To a system</option>
-            <option value="galaxy">Whole galaxy</option>
-          </select>
-        </MenuRow>
+        {typeRow}
         {mode === "sphere" || mode === "galaxy" ? (
           <>
-            <MenuRow label="From" hint="Score the boxels around your ship, or around the point selected on the map">
-              <select
-                className="g3d-select g3d-row__val"
-                value={fromSelected ? "selected" : "ship"}
-                onChange={(e) => setFromSelected(e.target.value === "selected")}
-                aria-label="From"
-              >
-                <option value="ship">Your ship</option>
-                <option value="selected" disabled={!selected}>
-                  Selected point
-                </option>
-              </select>
-            </MenuRow>
+            {fromRow}
             {mode === "sphere" ? (
               <MenuRow label="Radius" hint="How far out to score boxels (the smallest boxels drop out past their limit)">
                 <select className="g3d-select g3d-row__val" value={radius} onChange={(e) => setRadius(Number(e.target.value))} aria-label="Radius">

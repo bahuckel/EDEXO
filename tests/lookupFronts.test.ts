@@ -5,7 +5,7 @@
  * asks EDEXO-API nothing.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { currentFronts, DEFAULT_FRONTS, frontState, resetFronts, setFrontsFromHealth } from "../src/server/edexoApiFronts.js";
+import { currentFronts, DEFAULT_FRONTS, frontState, galaxyFootfallSearch, resetFronts, setFrontsFromHealth } from "../src/server/edexoApiFronts.js";
 import {
   askBothFor,
   deepFieldsFromSpansh,
@@ -217,5 +217,20 @@ describe("the basic bodies front's deep fields", () => {
     await view.ensureRemoteSystem(42, "Deep");
     await new Promise((r) => setTimeout(r, 5));
     expect(asked).toEqual([]);
+  });
+
+  it("offers the known-bodies search only where the service's galaxy file has the footfall flags", () => {
+    resetFronts();
+    expect(galaxyFootfallSearch()).toBe(false);
+    setFrontsFromHealth({ ok: true, galaxy: null }, "public");
+    expect(galaxyFootfallSearch()).toBe(false);
+    setFrontsFromHealth({ ok: true, galaxy: { asOf: null, flags: true } }, "public");
+    expect(galaxyFootfallSearch()).toBe(true);
+    // The local service, while it answers, speaks for both.
+    setFrontsFromHealth({ ok: true, galaxy: { flags: false } }, "local");
+    expect(galaxyFootfallSearch()).toBe(false);
+    resetFronts("local");
+    expect(galaxyFootfallSearch()).toBe(true);
+    resetFronts();
   });
 });

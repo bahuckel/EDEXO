@@ -132,6 +132,7 @@ export function GalaxyDrawers({
             ...b.center,
           })
         }
+        onFly={(p) => engine.current?.flyTo(p, 250)}
       />
     ) : null}
 

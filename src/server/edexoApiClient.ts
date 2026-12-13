@@ -111,6 +111,28 @@ export class EdexoApiClient {
     return this.answer<T>(await this.post(`${this.base()}${path}`, JSON.stringify(body), this.headers(), this.timeoutMs), path);
   }
 
+  /**
+   * POST JSON to a part of the service it may not have switched on (the galaxy searches: no DuckDB file there, a file
+   * without the footfall flags, or two searches already running): its 503 is the service's answer, not a failure, so
+   * it opens no breaker and comes back with the service's words. The rest as postJson (`value` null for a 404);
+   * status 0 = not asked or not reached.
+   */
+  async postJsonAnswer<T>(path: string, body: unknown): Promise<{ status: number; value?: T | null; error?: string }> {
+    if (!this.usable || this.paused(path)) return { status: 0, error: "EDEXO-API can't be asked right now." };
+    const r = await this.post(`${this.base()}${path}`, JSON.stringify(body), this.headers(), this.timeoutMs);
+    const said = (): string | undefined => {
+      try {
+        const e = (JSON.parse(r.body) as { error?: unknown }).error;
+        return typeof e === "string" && e ? e.slice(0, 300) : undefined;
+      } catch {
+        return undefined;
+      }
+    };
+    if (r.status === 503 && said()) return { status: 503, error: said() };
+    const value = this.answer<T>(r, path);
+    return value === undefined ? { status: r.status, error: said() ?? (r.status ? `EDEXO-API answered ${r.status}.` : "EDEXO-API was not reached.") } : { status: r.status, value };
+  }
+
   private paused(path: string): boolean {
     const until = this.pausedUntil.get(kindOf(path));
     return until != null && this.now() < until;

@@ -37,6 +37,12 @@ export const DEFAULT_FRONTS: Readonly<Record<ApiFront, FrontState>> = {
  */
 export type FrontsSource = "public" | "local";
 const bySource: Record<FrontsSource, Record<ApiFront, FrontState> | null> = { public: null, local: null };
+/**
+ * Whether each service's galaxy search has the first-footfall flags (/v1/health `galaxy.flags`; `galaxy` is null where
+ * the service has no galaxy file): the Expedition drawer's "Known bodies" mode is offered only then (1.4.7). The NAS
+ * runs without a galaxy file today, so the mode stays hidden there until the owner switches it on.
+ */
+const footfallBySource: Record<FrontsSource, boolean> = { public: false, local: false };
 
 function active(): Readonly<Record<ApiFront, FrontState>> {
   return bySource.local ?? bySource.public ?? DEFAULT_FRONTS;
@@ -66,16 +72,29 @@ export function setFrontsFromHealth(health: unknown, source: FrontsSource = "pub
   const on = API_FRONTS.some((f) => next[f] !== "off");
   // A service saying every front is off is not up: its word must not hide the other one's.
   bySource[source] = on ? next : null;
+  const g = health && typeof health === "object" ? (health as { galaxy?: unknown }).galaxy : undefined;
+  footfallBySource[source] = on && !!g && typeof g === "object" && (g as { flags?: unknown }).flags === true;
   return on;
 }
 
 /** A service that answered without naming fronts (older than them): up, with the defaults. */
 export function setDefaultFronts(source: FrontsSource): void {
   bySource[source] = { ...DEFAULT_FRONTS };
+  footfallBySource[source] = false;
+}
+
+/** The answering service's galaxy search has the first-footfall flags (the local one while it answers, as fronts). */
+export function galaxyFootfallSearch(): boolean {
+  return bySource.local ? footfallBySource.local : bySource.public ? footfallBySource.public : false;
 }
 
 /** A service that stopped answering forgets its word; with no source (tests), both do. */
 export function resetFronts(source?: FrontsSource): void {
-  if (source) bySource[source] = null;
-  else bySource.public = bySource.local = null;
+  if (source) {
+    bySource[source] = null;
+    footfallBySource[source] = false;
+  } else {
+    bySource.public = bySource.local = null;
+    footfallBySource.public = footfallBySource.local = false;
+  }
 }

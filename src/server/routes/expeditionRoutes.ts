@@ -44,6 +44,7 @@ import {
 import { starTargetWords } from "../../shared/starGroups.js";
 import { expeditionCandidates, expeditionField, expeditionPlan, parseCodes, type ExpeditionDeps } from "../expeditionService.js";
 import { BODY_KINDS, circleSuggestions, loadFeatureTable, parseTarget, starGroups, starTypes } from "../expeditionTargets.js";
+import { knownBodies, knownBodiesStatus } from "../galaxySearchKnownBodies.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { errorText } from "../errorText.js";
 
@@ -274,6 +275,33 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
     const out = expeditionCandidates(key, { from, jumpRangeLy: s.jumpRangeLy, knownNames, starsOf, target }, await deps(false));
     if (!out) return void res.status(400).json({ error: "Not a boxel key: <code>:<cx,cy,cz>:<position>." });
     res.json({ ...out, ...(out.boxel.name ? { lookup: lookupStateOf(systemPrefixOf(out.boxel.name)) } : {}) });
+  }));
+
+  /*
+    "Known bodies, first footfall open" (plan-galaxy-search-11122026): EDEXO-API's galaxy search for bodies nobody has
+    walked on near the ship (or `x, y, z`), the app's predictor over them, ranked per jump. `radius` (ly, up to 5,000),
+    `unknown=exclude` to leave out the bodies no Scan carried the flag for (default: shown, marked "unknown").
+    `status`: whether the mode is offered (not with Look-ups "Spansh and EDSM only", nor while EDEXO-API is offline).
+  */
+  app.get("/api/expedition/known-bodies/status", (_req, res) => {
+    res.json(knownBodiesStatus());
+  });
+  app.get("/api/expedition/known-bodies", safe(async (req, res) => {
+    const s = ship();
+    const from = pointOf(req.query, s.from);
+    if (!from) return void res.status(400).json({ error: "No position: give x, y, z, or fly a jump so the journals have one." });
+    const radius = Number(req.query.radius);
+    const r = await knownBodies(
+      {
+        from,
+        radiusLy: Number.isFinite(radius) && radius > 0 ? radius : 1000,
+        jumpRangeLy: s.jumpRangeLy,
+        unknown: req.query.unknown === "exclude" ? "exclude" : "include",
+      },
+      opts.getJournalStore?.() ?? null,
+    );
+    if (!r.ok) return void res.status(r.status).json({ error: r.error });
+    res.json(r.dto);
   }));
 
   // The drawer's "Stop the HUD hunt", "Clear plan" or leaving the whole-galaxy mode: the HUD's Hunt line goes.
