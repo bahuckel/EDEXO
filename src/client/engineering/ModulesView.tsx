@@ -68,6 +68,7 @@ export function ModulesView({
 }) {
   const [mode, setMode] = useState<"ship" | "types" | "broker">("ship");
   const [picked, setPicked] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
   const modules = ship?.modules ?? null;
   const pickedModule = modules?.find((m) => m.slot === picked) ?? null;
 
@@ -99,29 +100,45 @@ export function ModulesView({
       ) : (
         <div className="eng-ship">
           <div className="eng-ship__left">
-            <EngShipOutline ship={ship.type} modules={modules} picked={picked} onPick={setPicked} />
+            <EngShipOutline ship={ship.type} modules={modules} picked={picked} hovered={hovered} onPick={setPicked} onHover={setHovered} />
             <p className="dim tiny">
-              Modules as of {ship.loadoutAt ? new Date(ship.loadoutAt).toLocaleString(undefined) : "?"}. Lit marks are engineered, with their grade.
+              Centre line: core modules; beside it: optional internals; squares: weapons; small rings: utilities. Lit marks are engineered,
+              with their grade. Modules as of {ship.loadoutAt ? new Date(ship.loadoutAt).toLocaleString(undefined) : "?"}.
             </p>
           </div>
+          {/* The module's panel sits under the list, beside the ship: the ship stays in view (sticky) without covering it. */}
           <div className="eng-ship__right">
-            <ModuleList data={data} modules={modules} picked={picked} onPick={setPicked} />
+            <ModuleList data={data} modules={modules} picked={picked} hovered={hovered} onPick={setPicked} onHover={setHovered} />
+            {pickedModule ? (
+              <ModuleDetail data={data} reply={reply} module={pickedModule} canSave={canSave} onAdd={onAdd} onMaterial={onMaterial} />
+            ) : (
+              <p className="dim eng-hint">Pick a module on the ship or in the list for its engineering.</p>
+            )}
           </div>
-          {pickedModule ? (
-            <ModuleDetail data={data} reply={reply} module={pickedModule} canSave={canSave} onAdd={onAdd} onMaterial={onMaterial} />
-          ) : (
-            <p className="dim eng-hint">Pick a module on the ship or in the list for its engineering.</p>
-          )}
         </div>
       )}
     </div>
   );
 }
 
-function ModuleList({ data, modules, picked, onPick }: { data: EngData; modules: EngModule[]; picked: string | null; onPick: (s: string) => void }) {
+function ModuleList({
+  data,
+  modules,
+  picked,
+  hovered,
+  onPick,
+  onHover,
+}: {
+  data: EngData;
+  modules: EngModule[];
+  picked: string | null;
+  hovered: string | null;
+  onPick: (s: string) => void;
+  onHover: (s: string | null) => void;
+}) {
   const rows = modules.map((m) => ({ m, p: partOf(m.slot, m.item) }));
   return (
-    <div className="eng-modlist">
+    <div className="eng-modlist" onMouseLeave={() => onHover(null)}>
       {GROUPS.map(([g, title]) => {
         const list = rows.filter((r) => (r.p?.group ?? (r.m.slot === "Armour" ? "core" : null)) === g);
         if (!list.length) return null;
@@ -133,7 +150,13 @@ function ModuleList({ data, modules, picked, onPick }: { data: EngData; modules:
                 const e = m.engineering;
                 return (
                   <li key={m.slot}>
-                    <button type="button" className={`eng-modrow${picked === m.slot ? " is-picked" : ""}${e ? " is-eng" : ""}`} onClick={() => onPick(m.slot)}>
+                    <button
+                      type="button"
+                      className={`eng-modrow${picked === m.slot ? " is-picked" : ""}${hovered === m.slot ? " is-hover" : ""}${e ? " is-eng" : ""}`}
+                      onClick={() => onPick(m.slot)}
+                      onMouseEnter={() => onHover(m.slot)}
+                      onFocus={() => onHover(m.slot)}
+                    >
                       <span className="eng-modrow__name">{m.slot === "Armour" ? itemName(data, m.item) : (p?.label ?? itemName(data, m.item))}</span>
                       {e ? (
                         <span className="eng-modrow__eng">
