@@ -54,18 +54,10 @@ saying what worked and what did not — distro, desktop, X11 or Wayland — is t
 | **[AppImage — launcher + HUD](https://github.com/bahuckel/EDEXO/releases/download/v1.4.6-zip/EDExoCompare-1.4.6-x86_64.AppImage)** | The same app as on Windows: launcher window, tray, HUD overlays. One file, x86_64.       |
 | **[Browser build — .tar.gz](https://github.com/bahuckel/EDEXO/releases/download/v1.4.6-zip/EDExoCompare-1.4.6-linux-x64.tar.gz)** | No Electron. The app and the HUD pages open in your browser. For anything the AppImage cannot run on. |
 
-**AppImage:** `chmod +x EDExoCompare-1.4.6-x86_64.AppImage`, then run it. It needs FUSE 2:
-
-| Distro                                            | Command                                   |
-| ------------------------------------------------- | ----------------------------------------- |
-| Ubuntu 24.04+, Mint 22+, Debian 13+               | `sudo apt install libfuse2t64`            |
-| Ubuntu 22.04, Mint 21, Pop!\_OS 22.04, Debian 12  | `sudo apt install libfuse2`               |
-| Fedora, Nobara                                    | `sudo dnf install fuse-libs`              |
-| Bazzite, Silverblue (read-only)                   | `rpm-ostree install fuse-libs`, reboot    |
-| openSUSE                                          | `sudo zypper install libfuse2`            |
-| Arch, CachyOS, Manjaro                            | `sudo pacman -S --needed fuse2`           |
-
-Without FUSE, `./EDExoCompare-1.4.6-x86_64.AppImage --appimage-extract-and-run` works too.
+**AppImage:** `chmod +x EDExoCompare-1.4.6-x86_64.AppImage`, then run it. From 1.4.7 it carries its own FUSE
+library, so the old libfuse2 package is no longer needed; it uses the FUSE mount tool most desktops already have
+(package `fuse3`). If it says FUSE is missing, install `fuse3` with your distro's package manager, or run
+`./EDExoCompare-1.4.6-x86_64.AppImage --appimage-extract-and-run`.
 
 On start the launcher checks your desktop and lists anything the HUD needs that is missing, with the
 install command for your distro: XWayland on a Wayland session, a compositor on a bare window
@@ -203,8 +195,9 @@ game) or as pop-ups if Tab view is off.
   position), as a list or cards, with CSV
   export.
 - **Unfinished business**: the biology you left behind and what it was worth.
-- **System map**: every body by class with orbits, rings and moons, terraformables, the biology worth
-  chasing, and a _GGG ladder_ drawer for where a gas giant stands on the cloud ladder.
+- **System map**: every body by class with orbits, rings and moons (a scanned planet's rings at their real spacing,
+  coloured by class), terraformables, the biology worth chasing, and a _GGG ladder_ drawer for where a gas giant
+  stands on the cloud ladder.
 - **Encyclopedia**: every species' conditions checked against the body you are at, each card coloured
   by the same check the body tab runs; gravity, temperature and pressure bands per atmosphere, measured
   on a year of finds. Also online as the
@@ -257,6 +250,36 @@ game) or as pop-ups if Tab view is off.
 - **Bookmarks** with tags, notes and distances; **Green gas giants** by CMDR Arcanic's cloud ladder;
   **Data feeder** for your own Spansh Exomastery dumps (Options → Developer tools, off by default); a **Session log**.
 
+### Engineering
+
+A tab (the wrench) for everything that can be engineered, upgraded or made, read from your journals and set
+against the game's engineering data:
+
+- **Modules**: pick any ship you own; its outline (the HUD's) shows every module where it sits, engineered ones lit
+  with their grade. A module shows its blueprint, grade, progress, engineer, experimental effect and every modifier
+  against the original; every blueprint its type takes, the materials for every roll from where it is to the grade
+  you pick (the rolls a grade takes are fixed by your best unlocked engineer's rank since Update 18.08) against what
+  you hold, and the engineers who offer it (top grade, unlocked / invited / known and what unlocks them, your rank,
+  how far); MercGear-only and pre-engineered-only blueprints say so; its experimental effects and how often you could
+  apply them now. **Every module type** browses all blueprints; **Technology broker modules** lists the Guardian,
+  human and rescue megaship items, the ones you unlocked or bought (with what your purchase was charged), and the
+  nearest brokers of each kind.
+- **Inventory**: your materials (raw and manufactured) and encoded data by grade against the storage caps; a
+  material shows what uses it, the trader rates and the nearest material traders of its kind.
+- **Synthesis**: the **Laboratory** (Jumponium, AFM Refill and Guardian: the materials you hold, how many FSD
+  injections, AFM refills or Guardian unlocks they make, and the nearest landable bodies rich in the elements you
+  pick or the nearest Guardian sites; a body opens the galaxy map on it), and every synthesis recipe with what it
+  takes and how many you could make.
+- **On foot**: your suits and weapons with their grade and mods, the next grade's materials, every engineer's mods
+  with your standing with them, and your ship locker.
+- **Shopping list**: "+ List" on any blueprint, effect, synthesis, broker unlock or on-foot upgrade; the list adds
+  up what it all takes, shows what is short and where to get it (a trade from your own surplus where a material
+  trader covers it). Kept with your commander's files; a phone window shows it read-only.
+
+A ship you have not flown since your journals begin has no module list until you board it once. Traders and
+brokers come from Spansh's station dump; a station's kind follows its economy unless your own trade or unlock
+there named it (✓).
+
 ### Galaxy map
 
 - All 5.4 million systems with recorded biology in 3D, by region, sector and neighbourhood, with your
@@ -270,12 +293,8 @@ game) or as pop-ups if Tab view is off.
   logged in a region that is not in your codex yet, rarest first — a click flies to the nearest system in
   that same region that has it.
 - **Carriers & Stations** drawer: the same three tabs, measured from the system you picked, else from your ship.
-- **Laboratory** tab, with a Jumponium, an AFM Refill and a Guardian tab inside: the materials you hold (from your
-  journals) and how many FSD injections or AFM refills of each tier they make, whether an AFMU is fitted, then
-  the nearest landable bodies rich in the elements you pick — any or all of them, rich or the top 1 %, by
-  gravity and distance from arrival — from your own scans and the galaxy's top 1 % of landable bodies for each
-  of thirteen elements. The Guardian tab joins the 29 Guardian technology broker unlocks to the materials they
-  take, what you hold and what one more lacks, where each material comes from and the nearest Guardian sites.
+- **Laboratory** button: opens the Engineering tab's Synthesis view (above); a body picked there is shown here
+  with its card.
 - **Colonisation candidate search** tab: the systems within 15 to 150 ly of your colonies, of a system you pick or of every
   colonised system, by what their bodies are — at least so many Earth-like, water or ammonia worlds, gas giants of
   each class, rocky or icy bodies, ringed, landable (with or without atmosphere) or terraformable bodies, bodies with
@@ -597,8 +616,8 @@ docs/           internal notes and research — not tracked, see .gitignore
 Built on these communities' work, none of them affiliated with this project:
 
 - **[Spansh](https://spansh.co.uk)** — where this project started: its Exomastery dumps, the species
-  profiles built from them, the galaxy dump behind the genus chances, and the stations and neutron
-  stars on the galaxy map.
+  profiles built from them, the galaxy dump behind the genus chances, the stations and neutron
+  stars on the galaxy map, and the material traders and technology brokers of the Engineering tab.
 - **[EDSM](https://edsm.net)** — body records, system coordinates and the codex dump behind the rarity
   tiers.
 - **[ED-DSN](https://ed-dsn.net)** — the species photographs.
@@ -619,6 +638,14 @@ Built on these communities' work, none of them affiliated with this project:
 - **[Canonn Research Group](https://canonn.science)** — the optional upload of your discoveries. Its
   Bioforge figures and codex reference were used later to check one rule (Bacterium tela) and the colour
   variants' names; the project did not start from Canonn, and its rules do not come from there.
+- **Engineering data**: **[EDSY](https://github.com/taleden/EDSY)** by taleden (blueprints, their materials and
+  modifiers per grade, experimental effects, modules), **[coriolis-data](https://github.com/EDCD/coriolis-data)**
+  (which engineers offer what), **[EDDI](https://github.com/EDCD/EDDI)** (the engineers' bases),
+  **[FDevIDs](https://github.com/EDCD/FDevIDs)** (material grades and names) and
+  **[EDEngineer](https://github.com/msarilar/EDEngineer)** by msarilar (synthesis, technology broker unlocks,
+  engineer unlocks, on-foot mods, and the Laboratory's Guardian recipes);
+  **[ed-odyssey-materials-helper](https://github.com/jixxed/ed-odyssey-materials-helper)** by jixxed for the frame
+  shift drive constants. The game data in all of them is Frontier's.
 - **[Ghostery's adblocker](https://github.com/ghostery/adblocker)** (MPL-2.0), with the
   [EasyList](https://easylist.to) and [uBlock Origin](https://github.com/uBlockOrigin/uAssets) filter
   lists — the browser's blocking.
