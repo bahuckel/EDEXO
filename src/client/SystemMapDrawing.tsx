@@ -24,6 +24,7 @@ import { atmosphereRingColor } from "./planetDisplayUtils";
 import { greenGiantLabel, type GreenGiantVerdict } from "@shared/greenGasGiant";
 import { isGiantStarType, starTypeLabel } from "@shared/starTypeNames";
 import { BodyGlyph, bodyGlyphOf, GLYPH_MIN_R } from "./systemMapGlyphs";
+import { RingBack, RingFront, ringBands, ringWords } from "./systemMapRings";
 import { brightestStar, gasGiantStripes, predictGasGiantLook, renderGasGiantDisc, rgbCss, type GasGiantLook } from "@shared/gasGiantLook";
 
 /** The game's blue for the landable arc (and the atmosphere ring when its gas has no colour). */
@@ -241,7 +242,7 @@ export function itemTitle(it: MapItem, det: SystemMapBodyDetailDTO | undefined):
     parts.push(
       `${bio} biological signal${bio === 1 ? "" : "s"}${n.firstFootfallX5 ? ", first footfall ×5" : ""}`,
     );
-  if ((n.rings ?? 0) > 0) parts.push(`${n.rings} ring${n.rings === 1 ? "" : "s"}`);
+  if ((n.rings ?? 0) > 0) parts.push(ringWords(det?.ringList, n.rings ?? 0));
   if (det?.green) parts.push(greenGiantLabel(det.green));
   const look = it.starClass ? null : lookOf(det, null);
   if (look)
@@ -507,6 +508,8 @@ function MapNode({
   const ringRx = r + 9;
   const ringRy = Math.max(3, ringRx * 0.3);
   const ringTilt = `rotate(-18 ${cx} ${cy})`;
+  // Each ring at its distance, in its class's colour and density (systemMapRings.tsx); a count only: the old ring.
+  const bands = ringed ? ringBands(det?.ringList, det?.radius, r) : [];
   const letter = starLike
     ? STAR_COLOURS[it.starClass!].label
     : n.isInferredPlaceholder
@@ -559,7 +562,8 @@ function MapNode({
           pointerEvents="none"
         />
       ) : null}
-      {ringed ? (
+      {bands.length ? <RingBack bands={bands} cx={cx} cy={cy} tilt={ringTilt} /> : null}
+      {ringed && !bands.length ? (
         <ellipse
           cx={cx}
           cy={cy}
@@ -584,7 +588,8 @@ function MapNode({
         strokeWidth={starLike ? 1 : 1.6}
         strokeDasharray={n.isInferredPlaceholder ? "3 2.5" : undefined}
       />
-      {ringed ? (
+      {bands.length ? <RingFront bands={bands} cx={cx} cy={cy} tilt={ringTilt} /> : null}
+      {ringed && !bands.length ? (
         <path
           d={`M ${cx - ringRx} ${cy} A ${ringRx} ${ringRy} 0 0 0 ${cx + ringRx} ${cy}`}
           transform={ringTilt}

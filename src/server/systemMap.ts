@@ -4,6 +4,8 @@ import { notableOptions } from "./notableOptions.js";
 import { customRuleHits } from "../shared/customBodyRules.js";
 import type {
   ExplorationScanRecord,
+  MapRingDTO,
+  ScanRing,
   SpeciesDatabase,
   SystemMapBodyDetailDTO,
   SystemMapNodeDTO,
@@ -63,6 +65,13 @@ import {
   explorationRecordsForSystem,
   type StarRolesConfig,
 } from "./systemMapParts.js";
+
+/** A Scan ring for the map: eRingClass_Icy / _Rocky / _MetalRich / _Metalic (sic) → its class name. */
+function mapRing(x: ScanRing): MapRingDTO {
+  const c = x.ringClass.replace(/^eRingClass_/i, "").toLowerCase();
+  const cls = c === "icy" ? "icy" : c === "rocky" ? "rocky" : c === "metalrich" ? "metalrich" : c === "metalic" || c === "metallic" ? "metallic" : "other";
+  return { cls, massMt: x.massMt, innerRadM: x.innerRadM, outerRadM: x.outerRadM };
+}
 // The parts' public names stay importable from here, as before the split.
 export {
   loadStarRolesConfig,
@@ -298,6 +307,7 @@ export function buildSystemMapSnapshot(
         : null,
       starRole: role,
       planetClass: r.planetClass,
+      ...(!isStar && r.rings?.length ? { ringList: r.rings.map(mapRing) } : {}),
       terraformState: r.terraformState,
       landable: r.landable,
       massEM: r.massEM,

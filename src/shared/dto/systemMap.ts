@@ -53,8 +53,18 @@ export interface SystemMapNodeDTO {
   youAreHere?: boolean;
 }
 
+/** One planetary ring for the System map's drawing (1.4.7): its class, mass (Mt) and radii (m), from Scan.Rings. */
+export interface MapRingDTO {
+  cls: "icy" | "rocky" | "metalrich" | "metallic" | "other";
+  massMt: number;
+  innerRadM: number;
+  outerRadM: number;
+}
+
 export interface SystemMapBodyDetailDTO {
   bodyId: number;
+  /** The planet's rings (belts left out), when its scan listed them; the map draws each by class and density. */
+  ringList?: MapRingDTO[];
   /** Green gas giant verdict, when this gas giant is a candidate (shared/greenGasGiant.ts). */
   green?: GreenGiantVerdict;
   /** The commander's own call on this gas giant (null: none); absent when it cannot be green. */
