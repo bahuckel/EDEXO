@@ -4,6 +4,8 @@
   in the same order; the class keeps one-line methods that call these). The handlers themselves live in
   gameStateEvents*.ts, gameStateSales.ts and gameStateShip.ts.
 */
+import { ENGINEERING_EVENTS, engineeringLine } from "../shared/engineeringState.js";
+import { jumponiumLine } from "../shared/jumponium.js";
 import type { JournalLine } from "../shared/types.js";
 import { shipDamageVehicle } from "../shared/shipDamage.js";
 import * as journalEvents from "./gameStateEvents.js";
@@ -26,6 +28,11 @@ export function apply(s: GameStateStore, line: JournalLine): void {
     shipDamageVehicle(s.shipDamage, line as Record<string, unknown>);
     // The tank's last known level, before LoadGame and others return early below.
     if (event) ship.noteJournalFuel(s, event, line as Record<string, unknown>, ts);
+    // The Engineering tab (shared/engineeringState.ts): every owned ship and its modules, engineers, suits, the
+    // locker. Here, before LoadGame and Loadout return early below.
+    if (event && ENGINEERING_EVENTS.has(event) && engineeringLine(s.engineering, line as Record<string, unknown>)) s.engineeringRev++;
+    // The Laboratory's fitted AFMUs come from Loadout too, which never reached it below (found 2026-12-13).
+    if (event === "Loadout") jumponiumLine(s.jumponium, line as Record<string, unknown>);
     if (event === "Commander") return journalEvents.onCommander(s, line);
 
     if (event === "LoadGame") return journalEvents.onLoadGame(s, line);

@@ -1,0 +1,672 @@
+/**
+ * The Engineering tab's state (1.4.7; owner 2026-12-12: "Each module shown on the ship outline ... With options to
+ * switch between ships that the user owns", on-foot engineering and the shopping list in too). Fed from the journal
+ * like the Laboratory (shared/jumponium.ts, which keeps the materials); this keeps the rest:
+ *
+ * - **ships** by ShipID: type, name, ident, where it is (StoredShips), and its modules with their engineering as of
+ *   its last `Loadout`. A ship never boarded since the journals began has no modules (shown as "board it once").
+ *   `StoredShips` lists every owned ship but the one flown, so a ship missing from it (and not flown) was sold.
+ * - **stored modules** (`StoredModules`, then the module store / retrieve / sell lines until the next one).
+ * - **engineers**: known / invited / unlocked and rank (`EngineerProgress`).
+ * - **on foot**: suits and their mods, weapons with grade and mods, loadouts (`SuitLoadout`, buys, sells, upgrades),
+ *   and the ship locker's items, components, consumables and data (`ShipLocker`, full in nearly every line: 3,168 of
+ *   3,427 in the owner's last 40 journals).
+ * - **traders and brokers used**: the kind the game named at each market (`MaterialTrade.TraderType`,
+ *   `TechnologyBroker.BrokerType`), which beats the economy rule's guess (docs/perf/build_engineering_stations.py),
+ *   and the broker items unlocked.
+ *
+ * Pure: one journal line in, the state changed in place (true when it changed); the server keeps it in the journal
+ * cache. Reading a line twice leaves the same state (tests/journalReplayGolden.test.ts).
+ */
+
+export interface EngModifier {
+  label: string;
+  value: number | null;
+  original: number | null;
+  /** True when a lower value is the better one. */
+  lessIsGood: boolean;
+  /** Text values (some modifiers have no number). */
+  text?: string;
+}
+
+export interface EngEngineering {
+  engineer: string | null;
+  engineerId: number | null;
+  blueprintId: number | null;
+  blueprint: string;
+  level: number;
+  quality: number;
+  effect: string | null;
+  effectName: string | null;
+  modifiers: EngModifier[];
+}
+
+export interface EngModule {
+  slot: string;
+  item: string;
+  on: boolean;
+  priority: number | null;
+  health: number | null;
+  value: number | null;
+  engineering: EngEngineering | null;
+}
+
+export interface EngShip {
+  id: number;
+  type: string;
+  typeName: string | null;
+  name: string;
+  ident: string;
+  /** When its modules were read (its last `Loadout`), null when never boarded since the journals began. */
+  loadoutAt: string | null;
+  modules: EngModule[] | null;
+  /** Where it is: the commander's place for the ship flown; from `StoredShips` for the others. */
+  system: string | null;
+  station: string | null;
+  marketId: number | null;
+  inTransit: boolean;
+  hot: boolean;
+  value: number | null;
+}
+
+export interface EngStoredModule {
+  item: string;
+  itemName: string | null;
+  storageSlot: number | null;
+  system: string | null;
+  marketId: number | null;
+  inTransit: boolean;
+  hot: boolean;
+  blueprint: string | null;
+  level: number | null;
+  quality: number | null;
+  /** The `ModuleStore` line that put it here, so a re-read line is not stored twice; null from `StoredModules`. */
+  at?: string | null;
+}
+
+export interface EngEngineerState {
+  id: number;
+  name: string;
+  /** "Known" | "Invited" | "Acquainted" | "Unlocked" | "Barred" as the journal writes it. */
+  progress: string | null;
+  rank: number | null;
+  rankProgress: number | null;
+}
+
+export interface EngSuit {
+  id: number;
+  /** The journal's name, e.g. "utilitysuit_class3". */
+  name: string;
+  displayName: string | null;
+  grade: number | null;
+  mods: string[];
+}
+
+export interface EngWeapon {
+  id: number;
+  name: string;
+  displayName: string | null;
+  grade: number | null;
+  mods: string[];
+}
+
+export interface EngSuitLoadout {
+  id: number;
+  name: string;
+  suitId: number;
+  /** Slot name ("PrimaryWeapon1", ...) -> weapon id. */
+  weapons: Record<string, number>;
+}
+
+export interface EngLocker {
+  items: Record<string, number>;
+  components: Record<string, number>;
+  consumables: Record<string, number>;
+  data: Record<string, number>;
+}
+
+export interface EngineeringState {
+  currentShipId: number | null;
+  /** Where the commander is (the ship flown sits here). */
+  here: { system: string | null; station: string | null; marketId: number | null };
+  ships: Record<string, EngShip>;
+  stored: EngStoredModule[] | null;
+  storedAt: string | null;
+  engineers: Record<string, EngEngineerState>;
+  suits: Record<string, EngSuit>;
+  weapons: Record<string, EngWeapon>;
+  loadouts: Record<string, EngSuitLoadout>;
+  currentLoadoutId: number | null;
+  locker: EngLocker | null;
+  lockerAt: string | null;
+  /** MarketID -> "raw" | "manufactured" | "encoded", from the commander's own trades there. */
+  traderKinds: Record<string, string>;
+  /** MarketID -> "human" | "guardian", from the commander's own unlocks there. */
+  brokerKinds: Record<string, string>;
+  /** Broker items unlocked (the journal's item name, lower case) -> when. */
+  brokerUnlocked: Record<string, string>;
+}
+
+export function newEngineering(): EngineeringState {
+  return {
+    currentShipId: null,
+    here: { system: null, station: null, marketId: null },
+    ships: {},
+    stored: null,
+    storedAt: null,
+    engineers: {},
+    suits: {},
+    weapons: {},
+    loadouts: {},
+    currentLoadoutId: null,
+    locker: null,
+    lockerAt: null,
+    traderKinds: {},
+    brokerKinds: {},
+    brokerUnlocked: {},
+  };
+}
+
+export const ENGINEERING_EVENTS: ReadonlySet<string> = new Set([
+  "LoadGame",
+  "Loadout",
+  "SetUserShipName",
+  "StoredShips",
+  "ShipyardNew",
+  "ShipyardSwap",
+  "ShipyardSell",
+  "SellShipOnRebuy",
+  "ShipyardTransfer",
+  "StoredModules",
+  "ModuleStore",
+  "MassModuleStore",
+  "ModuleRetrieve",
+  "ModuleSellRemote",
+  "FetchRemoteModule",
+  "EngineerProgress",
+  "Location",
+  "FSDJump",
+  "CarrierJump",
+  "Docked",
+  "Undocked",
+  "SuitLoadout",
+  "SwitchSuitLoadout",
+  "CreateSuitLoadout",
+  "DeleteSuitLoadout",
+  "RenameSuitLoadout",
+  "LoadoutEquipModule",
+  "LoadoutRemoveModule",
+  "BuySuit",
+  "SellSuit",
+  "UpgradeSuit",
+  "BuyWeapon",
+  "SellWeapon",
+  "UpgradeWeapon",
+  "ShipLocker",
+  "MaterialTrade",
+  "TechnologyBroker",
+]);
+
+type Line = Record<string, unknown>;
+
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const lc = (v: unknown): string => str(v).trim().toLowerCase();
+const numOr = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const id = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) ? v : null);
+const arr = (v: unknown): Line[] => (Array.isArray(v) ? (v.filter((x) => x && typeof x === "object") as Line[]) : []);
+/** A `_Localised` text, unless it is a game symbol the localiser left as is ("$...;"). */
+const loc = (v: unknown): string | null => {
+  const s = str(v).trim();
+  return s && !s.startsWith("$") ? s : null;
+};
+/** "utilitysuit_class3" -> 3; "wpn_m_assaultrifle_kinetic_fauto" + Class 2 -> 2. */
+const gradeOf = (name: string, cls: unknown): number | null => numOr(cls) ?? numOr(Number(/_class(\d)/i.exec(name)?.[1]));
+
+function engineeringOf(v: unknown): EngEngineering | null {
+  if (!v || typeof v !== "object") return null;
+  const e = v as Line;
+  const blueprint = str(e.BlueprintName);
+  if (!blueprint) return null;
+  return {
+    engineer: str(e.Engineer) || null,
+    engineerId: id(e.EngineerID),
+    blueprintId: id(e.BlueprintID),
+    blueprint,
+    level: numOr(e.Level) ?? 0,
+    quality: numOr(e.Quality) ?? 0,
+    effect: str(e.ExperimentalEffect) || null,
+    effectName: loc(e.ExperimentalEffect_Localised),
+    modifiers: arr(e.Modifiers).map((m) => {
+      const out: EngModifier = {
+        label: str(m.Label),
+        value: numOr(m.Value),
+        original: numOr(m.OriginalValue),
+        lessIsGood: m.LessIsGood === 1 || m.LessIsGood === true,
+      };
+      if (typeof m.ValueStr === "string" && m.ValueStr) out.text = m.ValueStr;
+      return out;
+    }),
+  };
+}
+
+function ship(st: EngineeringState, shipId: number, type?: string): EngShip {
+  const k = String(shipId);
+  let s = st.ships[k];
+  if (!s) {
+    s = {
+      id: shipId,
+      type: lc(type),
+      typeName: null,
+      name: "",
+      ident: "",
+      loadoutAt: null,
+      modules: null,
+      system: null,
+      station: null,
+      marketId: null,
+      inTransit: false,
+      hot: false,
+      value: null,
+    };
+    st.ships[k] = s;
+  } else if (type && lc(type) !== s.type) {
+    // A ShipID of another type is another ship (the owner's journals reuse id 1: a Cobra Mk V's in 2025, a Cobra
+    // Mk III's now): the old one's modules, name and value are not this one's.
+    if (s.type) {
+      s.modules = null;
+      s.loadoutAt = null;
+      s.name = "";
+      s.ident = "";
+      s.typeName = null;
+      s.value = null;
+    }
+    s.type = lc(type);
+  }
+  return s;
+}
+
+/** The ship flown sits where the commander is. */
+function placeCurrent(st: EngineeringState): void {
+  const s = st.currentShipId != null ? st.ships[String(st.currentShipId)] : undefined;
+  if (!s) return;
+  s.system = st.here.system;
+  s.station = st.here.station;
+  s.marketId = st.here.marketId;
+  s.inTransit = false;
+}
+
+function counts(list: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const x of arr(list)) {
+    const n = lc(x.Name);
+    if (n) out[n] = (out[n] ?? 0) + (numOr(x.Count) ?? 0);
+  }
+  return out;
+}
+
+function weaponFrom(st: EngineeringState, m: Line): number | null {
+  const wid = id(m.SuitModuleID);
+  if (wid == null) return null;
+  const name = lc(m.ModuleName);
+  st.weapons[String(wid)] = {
+    id: wid,
+    name,
+    displayName: loc(m.ModuleName_Localised),
+    grade: gradeOf(name, m.Class),
+    mods: Array.isArray(m.WeaponMods) ? (m.WeaponMods as unknown[]).map(lc).filter(Boolean) : [],
+  };
+  return wid;
+}
+
+function suitFrom(st: EngineeringState, line: Line, nameKey = "SuitName"): number | null {
+  const sid = id(line.SuitID);
+  if (sid == null) return null;
+  const name = lc(line[nameKey]);
+  const old = st.suits[String(sid)];
+  st.suits[String(sid)] = {
+    id: sid,
+    name: name || old?.name || "",
+    displayName: loc(line[`${nameKey}_Localised`]) ?? old?.displayName ?? null,
+    grade: gradeOf(name || old?.name || "", line.Class) ?? old?.grade ?? null,
+    mods: Array.isArray(line.SuitMods) ? (line.SuitMods as unknown[]).map(lc).filter(Boolean) : (old?.mods ?? []),
+  };
+  return sid;
+}
+
+function loadoutFrom(st: EngineeringState, line: Line): void {
+  const lid = id(line.LoadoutID);
+  const sid = suitFrom(st, line);
+  if (lid == null || sid == null) return;
+  const weapons: Record<string, number> = {};
+  for (const m of arr(line.Modules)) {
+    const wid = weaponFrom(st, m);
+    const slot = str(m.SlotName);
+    if (wid != null && slot) weapons[slot] = wid;
+  }
+  st.loadouts[String(lid)] = { id: lid, name: str(line.LoadoutName), suitId: sid, weapons };
+}
+
+export function engineeringLine(st: EngineeringState, line: Line): boolean {
+  const ev = line.event;
+  const at = str(line.timestamp) || null;
+  switch (ev) {
+    case "LoadGame": {
+      const sid = id(line.ShipID);
+      if (sid == null) return false; // on foot or in a taxi: the ship flown is not known from this line
+      const s = ship(st, sid, str(line.Ship));
+      if (typeof line.ShipName === "string") s.name = line.ShipName.trim();
+      if (typeof line.ShipIdent === "string") s.ident = line.ShipIdent.trim();
+      st.currentShipId = sid;
+      placeCurrent(st);
+      break;
+    }
+    case "Loadout": {
+      const sid = id(line.ShipID);
+      if (sid == null) return false;
+      const s = ship(st, sid, str(line.Ship));
+      if (typeof line.ShipName === "string") s.name = line.ShipName.trim();
+      if (typeof line.ShipIdent === "string") s.ident = line.ShipIdent.trim();
+      s.value = numOr(line.HullValue) != null ? (numOr(line.HullValue) ?? 0) + (numOr(line.ModulesValue) ?? 0) : s.value;
+      s.loadoutAt = at;
+      s.modules = arr(line.Modules).map((m) => ({
+        slot: str(m.Slot),
+        item: lc(m.Item),
+        on: m.On !== false,
+        priority: numOr(m.Priority),
+        health: numOr(m.Health),
+        value: numOr(m.Value),
+        engineering: engineeringOf(m.Engineering),
+      }));
+      st.currentShipId = sid;
+      placeCurrent(st);
+      break;
+    }
+    case "SetUserShipName": {
+      const sid = id(line.ShipID);
+      if (sid == null) return false;
+      const s = ship(st, sid, str(line.Ship));
+      s.name = str(line.UserShipName).trim();
+      s.ident = str(line.UserShipId).trim();
+      break;
+    }
+    case "StoredShips": {
+      const owned = new Set<string>();
+      if (st.currentShipId != null) owned.add(String(st.currentShipId));
+      for (const x of arr(line.ShipsHere)) {
+        const sid = id(x.ShipID);
+        if (sid == null) continue;
+        const s = ship(st, sid, str(x.ShipType));
+        owned.add(String(sid));
+        s.typeName = loc(x.ShipType_Localised) ?? s.typeName;
+        if (typeof x.Name === "string") s.name = x.Name.trim();
+        s.system = str(line.StarSystem) || null;
+        s.station = str(line.StationName) || null;
+        s.marketId = id(line.MarketID);
+        s.inTransit = false;
+        s.hot = x.Hot === true;
+        s.value = numOr(x.Value) ?? s.value;
+      }
+      for (const x of arr(line.ShipsRemote)) {
+        const sid = id(x.ShipID);
+        if (sid == null) continue;
+        const s = ship(st, sid, str(x.ShipType));
+        owned.add(String(sid));
+        s.typeName = loc(x.ShipType_Localised) ?? s.typeName;
+        if (typeof x.Name === "string") s.name = x.Name.trim();
+        s.inTransit = x.InTransit === true;
+        s.system = s.inTransit ? null : str(x.StarSystem) || null;
+        s.station = null;
+        s.marketId = s.inTransit ? null : id(x.ShipMarketID);
+        s.hot = x.Hot === true;
+        s.value = numOr(x.Value) ?? s.value;
+      }
+      // Every owned ship but the one flown is in the list: any other was sold (or lost) since.
+      for (const k of Object.keys(st.ships)) if (!owned.has(k)) delete st.ships[k];
+      break;
+    }
+    case "ShipyardNew": {
+      const sid = id(line.NewShipID);
+      if (sid == null) return false;
+      ship(st, sid, str(line.ShipType)).typeName = loc(line.ShipType_Localised);
+      st.currentShipId = sid;
+      placeCurrent(st);
+      break;
+    }
+    case "ShipyardSwap": {
+      const sid = id(line.ShipID);
+      if (sid == null) return false;
+      const old = id(line.StoreShipID);
+      if (old != null && st.ships[String(old)]) {
+        const o = st.ships[String(old)]!;
+        o.system = st.here.system;
+        o.station = st.here.station;
+        o.marketId = st.here.marketId;
+      }
+      const sold = id(line.SellShipID);
+      if (sold != null) delete st.ships[String(sold)];
+      ship(st, sid, str(line.ShipType)).typeName = loc(line.ShipType_Localised) ?? st.ships[String(sid)]?.typeName ?? null;
+      st.currentShipId = sid;
+      placeCurrent(st);
+      break;
+    }
+    case "ShipyardSell":
+    case "SellShipOnRebuy": {
+      const sid = id(line.SellShipID ?? line.SellShipId);
+      if (sid == null) return false;
+      delete st.ships[String(sid)];
+      break;
+    }
+    case "ShipyardTransfer": {
+      const sid = id(line.ShipID);
+      if (sid == null) return false;
+      const s = ship(st, sid, str(line.ShipType));
+      // On its way here; it arrives after TransferTime seconds.
+      s.inTransit = true;
+      s.system = st.here.system;
+      s.station = st.here.station;
+      s.marketId = id(line.MarketID) ?? st.here.marketId;
+      break;
+    }
+    case "Location":
+    case "FSDJump":
+    case "CarrierJump":
+      st.here = {
+        system: str(line.StarSystem) || st.here.system,
+        station: line.Docked === true ? str(line.StationName) || null : null,
+        marketId: line.Docked === true ? id(line.MarketID) : null,
+      };
+      placeCurrent(st);
+      break;
+    case "Docked":
+      st.here = { system: str(line.StarSystem) || st.here.system, station: str(line.StationName) || null, marketId: id(line.MarketID) };
+      placeCurrent(st);
+      break;
+    case "Undocked":
+      st.here = { ...st.here, station: null, marketId: null };
+      placeCurrent(st);
+      break;
+    case "StoredModules":
+      st.stored = arr(line.Items).map((x) => ({
+        item: lc(x.Name),
+        itemName: loc(x.Name_Localised),
+        storageSlot: id(x.StorageSlot),
+        system: x.InTransit === true ? null : str(x.StarSystem) || null,
+        marketId: x.InTransit === true ? null : id(x.MarketID),
+        inTransit: x.InTransit === true,
+        hot: x.Hot === true,
+        blueprint: str(x.EngineerModifications) || null,
+        level: numOr(x.Level),
+        quality: numOr(x.Quality),
+      }));
+      st.storedAt = at;
+      break;
+    case "ModuleStore":
+    case "MassModuleStore": {
+      if (!st.stored) return false; // nothing known to add to until the first StoredModules
+      const items = ev === "ModuleStore" ? [line] : arr(line.Items);
+      for (const x of items) {
+        const item = lc(ev === "ModuleStore" ? x.StoredItem : x.Name);
+        if (!item || st.stored.some((m) => m.at === at && m.item === item)) continue;
+        st.stored.push({
+          item,
+          itemName: loc(ev === "ModuleStore" ? x.StoredItem_Localised : x.Name_Localised),
+          storageSlot: null,
+          system: st.here.system,
+          marketId: id(line.MarketID) ?? st.here.marketId,
+          inTransit: false,
+          hot: x.Hot === true,
+          blueprint: str(x.EngineerModifications) || null,
+          level: numOr(x.Level),
+          quality: numOr(x.Quality),
+          at,
+        });
+      }
+      break;
+    }
+    case "ModuleRetrieve": {
+      if (!st.stored) return false;
+      const item = lc(line.RetrievedItem);
+      const market = id(line.MarketID) ?? st.here.marketId;
+      const i = st.stored.findIndex((x) => x.item === item && (market == null || x.marketId === market));
+      if (i >= 0) st.stored.splice(i, 1);
+      break;
+    }
+    case "ModuleSellRemote": {
+      if (!st.stored) return false;
+      const slot = id(line.StorageSlot);
+      const item = lc(line.SellItem);
+      const i = st.stored.findIndex((x) => (slot != null && x.storageSlot === slot) || (slot == null && x.item === item));
+      if (i >= 0) st.stored.splice(i, 1);
+      break;
+    }
+    case "FetchRemoteModule": {
+      if (!st.stored) return false;
+      const slot = id(line.StorageSlot);
+      const x = st.stored.find((m) => slot != null && m.storageSlot === slot);
+      if (x) {
+        x.inTransit = true;
+        x.system = st.here.system;
+        x.marketId = st.here.marketId;
+      }
+      break;
+    }
+    case "EngineerProgress": {
+      const list = Array.isArray(line.Engineers) ? arr(line.Engineers) : [line];
+      for (const e of list) {
+        const eid = id(e.EngineerID);
+        if (eid == null) continue;
+        const old = st.engineers[String(eid)];
+        st.engineers[String(eid)] = {
+          id: eid,
+          name: str(e.Engineer) || old?.name || "",
+          progress: str(e.Progress) || old?.progress || null,
+          rank: numOr(e.Rank) ?? old?.rank ?? null,
+          rankProgress: numOr(e.RankProgress) ?? old?.rankProgress ?? null,
+        };
+      }
+      break;
+    }
+    case "SuitLoadout":
+    case "SwitchSuitLoadout":
+    case "CreateSuitLoadout":
+      loadoutFrom(st, line);
+      if (ev !== "CreateSuitLoadout") st.currentLoadoutId = id(line.LoadoutID);
+      break;
+    case "DeleteSuitLoadout": {
+      const lid = id(line.LoadoutID);
+      if (lid != null) delete st.loadouts[String(lid)];
+      break;
+    }
+    case "RenameSuitLoadout": {
+      const l = st.loadouts[String(id(line.LoadoutID))];
+      if (l) l.name = str(line.LoadoutName);
+      break;
+    }
+    case "LoadoutEquipModule": {
+      const wid = weaponFrom(st, line);
+      const l = st.loadouts[String(id(line.LoadoutID))];
+      if (l && wid != null && str(line.SlotName)) l.weapons[str(line.SlotName)] = wid;
+      break;
+    }
+    case "LoadoutRemoveModule": {
+      const l = st.loadouts[String(id(line.LoadoutID))];
+      if (l && str(line.SlotName)) delete l.weapons[str(line.SlotName)];
+      break;
+    }
+    case "BuySuit":
+      suitFrom(st, line, "Name");
+      break;
+    case "UpgradeSuit": {
+      const s = st.suits[String(id(line.SuitID))];
+      if (s) s.grade = numOr(line.Class) ?? s.grade;
+      else suitFrom(st, line, "Name");
+      break;
+    }
+    case "SellSuit": {
+      const sid = id(line.SuitID);
+      if (sid != null) delete st.suits[String(sid)];
+      break;
+    }
+    case "BuyWeapon":
+      weaponFrom(st, { ...line, ModuleName: line.Name, ModuleName_Localised: line.Name_Localised });
+      break;
+    case "UpgradeWeapon": {
+      const w = st.weapons[String(id(line.SuitModuleID))];
+      if (w) w.grade = numOr(line.Class) ?? w.grade;
+      else weaponFrom(st, { ...line, ModuleName: line.Name, ModuleName_Localised: line.Name_Localised });
+      break;
+    }
+    case "SellWeapon": {
+      const wid = id(line.SuitModuleID);
+      if (wid != null) delete st.weapons[String(wid)];
+      break;
+    }
+    case "ShipLocker":
+      // An empty line points at ShipLocker.json; the full ones (nearly all) carry the lists.
+      if (!Array.isArray(line.Items) && !Array.isArray(line.Components)) return false;
+      st.locker = { items: counts(line.Items), components: counts(line.Components), consumables: counts(line.Consumables), data: counts(line.Data) };
+      st.lockerAt = at;
+      break;
+    case "MaterialTrade": {
+      const m = id(line.MarketID);
+      const k = lc(line.TraderType);
+      if (m == null || !k || st.traderKinds[String(m)] === k) return false;
+      st.traderKinds[String(m)] = k;
+      break;
+    }
+    case "TechnologyBroker": {
+      const m = id(line.MarketID);
+      const k = lc(line.BrokerType);
+      if (m != null && k) st.brokerKinds[String(m)] = k;
+      for (const it of arr(line.ItemsUnlocked)) {
+        const n = lc(it.Name);
+        if (n) st.brokerUnlocked[n] ??= at ?? "";
+      }
+      break;
+    }
+    default:
+      return false;
+  }
+  return true;
+}
+
+/** A cache's copy back to a state, tolerating fields an older cache lacks. */
+export function hydrateEngineering(v: unknown): EngineeringState {
+  const base = newEngineering();
+  if (!v || typeof v !== "object") return base;
+  const o = v as Partial<EngineeringState>;
+  return {
+    ...base,
+    ...o,
+    here: { ...base.here, ...(o.here ?? {}) },
+    ships: o.ships && typeof o.ships === "object" ? o.ships : {},
+    engineers: o.engineers && typeof o.engineers === "object" ? o.engineers : {},
+    suits: o.suits && typeof o.suits === "object" ? o.suits : {},
+    weapons: o.weapons && typeof o.weapons === "object" ? o.weapons : {},
+    loadouts: o.loadouts && typeof o.loadouts === "object" ? o.loadouts : {},
+    stored: Array.isArray(o.stored) ? o.stored : null,
+    traderKinds: o.traderKinds && typeof o.traderKinds === "object" ? o.traderKinds : {},
+    brokerKinds: o.brokerKinds && typeof o.brokerKinds === "object" ? o.brokerKinds : {},
+    brokerUnlocked: o.brokerUnlocked && typeof o.brokerUnlocked === "object" ? o.brokerUnlocked : {},
+  };
+}

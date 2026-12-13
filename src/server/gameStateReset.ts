@@ -9,6 +9,7 @@ import { emptyFsdFuel } from "../shared/fsdFuel.js";
 import { newFsdWear } from "../shared/fsdWear.js";
 import { newOwnAssets } from "../shared/ownAssets.js";
 import { newJumponium } from "../shared/jumponium.js";
+import { newEngineering } from "../shared/engineeringState.js";
 import { newShipDamage } from "../shared/shipDamage.js";
 import { emptyJumpRange } from "../shared/jumpRange.js";
 import { CACHED_MAPS, CACHED_SETS } from "./gameStatePayload.js";
@@ -102,6 +103,7 @@ export function resetAll(s: GameStateStore): void {
   s.shipDamage = newShipDamage();
   s.ownAssets = newOwnAssets();
   s.jumponium = newJumponium();
+  s.engineering = newEngineering();
   s.liveStatusFuelMainT = null;
   s.liveStatusFuelReserveT = null;
   s.lastFuelMainT = null;

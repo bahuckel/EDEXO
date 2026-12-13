@@ -98,6 +98,7 @@ export function addSnapshotExtras(
           };
   }
   snap.jumponium = snap.journalBoot ? null : jumponiumView(store.jumponium);
+  snap.engineeringRev = store.engineeringRev;
   snap.bookmarksHere = bookmarks.forSystem(
     store.viewingSystemAddress ?? store.currentSystemAddress ?? null,
     snap.viewingSystemName ?? store.currentSystem ?? null,

@@ -1,0 +1,227 @@
+import { describe, expect, it } from "vitest";
+import { engineeringLine, hydrateEngineering, newEngineering, type EngineeringState } from "../src/shared/engineeringState.js";
+import { GameStateStore } from "../src/server/gameState.js";
+
+const T = "2026-12-13T10:00:00Z";
+function feed(st: EngineeringState, ...lines: Record<string, unknown>[]): EngineeringState {
+  for (const l of lines) engineeringLine(st, { timestamp: T, ...l });
+  return st;
+}
+
+const fsd = {
+  Slot: "FrameShiftDrive",
+  Item: "Int_Hyperdrive_Size5_Class5",
+  On: true,
+  Priority: 0,
+  Health: 1,
+  Value: 5103950,
+  Engineering: {
+    Engineer: "Felicity Farseer",
+    EngineerID: 300100,
+    BlueprintID: 128673694,
+    BlueprintName: "FSD_LongRange",
+    Level: 5,
+    Quality: 1,
+    ExperimentalEffect: "special_fsd_heavy",
+    ExperimentalEffect_Localised: "Mass Manager",
+    Modifiers: [
+      { Label: "Mass", Value: 26, OriginalValue: 20, LessIsGood: 1 },
+      { Label: "FSDOptimalMass", Value: 1692.6, OriginalValue: 1050, LessIsGood: 0 },
+    ],
+  },
+};
+
+describe("Engineering state (shared/engineeringState.ts)", () => {
+  it("keeps a ship's modules and their engineering from its Loadout", () => {
+    const st = feed(newEngineering(), {
+      event: "Loadout",
+      Ship: "Mandalay",
+      ShipID: 12,
+      ShipName: "Ze Zoom",
+      ShipIdent: "ZZ-01",
+      HullValue: 100,
+      ModulesValue: 50,
+      Modules: [fsd, { Slot: "Armour", Item: "Mandalay_Armour_Grade1", On: true, Priority: 1, Health: 1 }],
+    });
+    const s = st.ships["12"]!;
+    expect(st.currentShipId).toBe(12);
+    expect(s).toMatchObject({ type: "mandalay", name: "Ze Zoom", ident: "ZZ-01", value: 150, loadoutAt: T });
+    expect(s.modules).toHaveLength(2);
+    expect(s.modules![0]!.item).toBe("int_hyperdrive_size5_class5");
+    expect(s.modules![0]!.engineering).toMatchObject({
+      blueprint: "FSD_LongRange",
+      level: 5,
+      quality: 1,
+      effect: "special_fsd_heavy",
+      effectName: "Mass Manager",
+      engineerId: 300100,
+    });
+    expect(s.modules![0]!.engineering!.modifiers[0]).toEqual({ label: "Mass", value: 26, original: 20, lessIsGood: true });
+    expect(s.modules![1]!.engineering).toBeNull();
+  });
+
+  it("knows every owned ship from StoredShips and drops the ones sold", () => {
+    const st = feed(
+      newEngineering(),
+      { event: "Location", StarSystem: "Sol", Docked: true, StationName: "Abraham Lincoln", MarketID: 1 },
+      { event: "Loadout", Ship: "mandalay", ShipID: 12, Modules: [] },
+      { event: "Loadout", Ship: "asp", ShipID: 4, Modules: [] }, // flown once, then sold below
+      { event: "Loadout", Ship: "mandalay", ShipID: 12, Modules: [] },
+      {
+        event: "StoredShips",
+        StationName: "Abraham Lincoln",
+        MarketID: 1,
+        StarSystem: "Sol",
+        ShipsHere: [{ ShipID: 11, ShipType: "panthermkii", ShipType_Localised: "Panther Clipper Mk II", Name: "Ze carry", Value: 9, Hot: false }],
+        ShipsRemote: [
+          { ShipID: 15, ShipType: "lakonminer", StarSystem: "Shinrarta Dezhra", ShipMarketID: 7, TransferPrice: 1, TransferTime: 2 },
+          { ShipID: 17, ShipType: "explorer_nx", InTransit: true },
+        ],
+      },
+    );
+    expect(Object.keys(st.ships).sort()).toEqual(["11", "12", "15", "17"]);
+    expect(st.ships["11"]).toMatchObject({ name: "Ze carry", typeName: "Panther Clipper Mk II", system: "Sol", station: "Abraham Lincoln", marketId: 1 });
+    expect(st.ships["15"]).toMatchObject({ system: "Shinrarta Dezhra", station: null, marketId: 7, inTransit: false, modules: null });
+    expect(st.ships["17"]).toMatchObject({ inTransit: true, system: null });
+    expect(st.ships["12"]).toMatchObject({ system: "Sol", station: "Abraham Lincoln" });
+  });
+
+  it("treats a ShipID of another type as another ship", () => {
+    const st = feed(
+      newEngineering(),
+      { event: "Loadout", Ship: "cobramkv", ShipID: 1, ShipName: "Old", Modules: [fsd] },
+      { event: "StoredShips", StarSystem: "Sol", ShipsHere: [{ ShipID: 1, ShipType: "cobramkiii", Name: "terakilowatt" }], ShipsRemote: [] },
+    );
+    expect(st.ships["1"]).toMatchObject({ type: "cobramkiii", name: "terakilowatt", modules: null, loadoutAt: null });
+  });
+
+  it("follows swaps, sales, transfers and renames", () => {
+    const st = feed(
+      newEngineering(),
+      { event: "Docked", StarSystem: "Deciat", StationName: "Garay Terminal", MarketID: 5 },
+      { event: "Loadout", Ship: "asp", ShipID: 4, Modules: [] },
+      { event: "ShipyardSwap", ShipType: "python", ShipID: 2, StoreOldShip: "Asp", StoreShipID: 4, MarketID: 5 },
+      { event: "SetUserShipName", Ship: "python", ShipID: 2, UserShipName: "Zettawatt", UserShipId: "ZW-2" },
+      { event: "ShipyardTransfer", ShipType: "krait_mkii", ShipID: 7, System: "Far", Distance: 10, TransferPrice: 1, TransferTime: 60, MarketID: 5 },
+      { event: "ShipyardSell", ShipType: "asp", SellShipID: 4, ShipPrice: 1, MarketID: 5 },
+    );
+    expect(st.currentShipId).toBe(2);
+    expect(st.ships["4"]).toBeUndefined();
+    expect(st.ships["2"]).toMatchObject({ name: "Zettawatt", ident: "ZW-2", system: "Deciat", station: "Garay Terminal" });
+    expect(st.ships["7"]).toMatchObject({ inTransit: true, system: "Deciat", marketId: 5 });
+    feed(st, { event: "Undocked", StationName: "Garay Terminal" }, { event: "FSDJump", StarSystem: "Next" });
+    expect(st.ships["2"]).toMatchObject({ system: "Next", station: null });
+  });
+
+  it("keeps stored modules and follows store, retrieve and remote sale", () => {
+    const st = feed(
+      newEngineering(),
+      { event: "Docked", StarSystem: "Sol", StationName: "Galileo", MarketID: 9 },
+      {
+        event: "StoredModules",
+        MarketID: 9,
+        Items: [
+          { Name: "$int_hyperdrive_size5_class5_name;", Name_Localised: "FSD", StorageSlot: 1, StarSystem: "Sol", MarketID: 9, Hot: false, EngineerModifications: "FSD_LongRange", Level: 5, Quality: 1 },
+          { Name: "$int_shieldgenerator_size4_class5_name;", StorageSlot: 2, InTransit: true },
+        ],
+      },
+      { event: "ModuleStore", MarketID: 9, Slot: "Slot01", StoredItem: "$int_cargorack_size4_class1_name;", StoredItem_Localised: "Cargo", Ship: "asp", ShipID: 4 },
+      { event: "ModuleRetrieve", MarketID: 9, Slot: "FrameShiftDrive", RetrievedItem: "$int_hyperdrive_size5_class5_name;", Ship: "asp", ShipID: 4 },
+      { event: "ModuleSellRemote", StorageSlot: 2, SellItem: "$int_shieldgenerator_size4_class5_name;", ServerId: 1, SellPrice: 1, Ship: "asp", ShipID: 4 },
+    );
+    expect(st.stored!.map((m) => m.item)).toEqual(["$int_cargorack_size4_class1_name;"]);
+    expect(st.stored![0]).toMatchObject({ itemName: "Cargo", system: "Sol", marketId: 9 });
+  });
+
+  it("keeps the engineers' progress from the start-up list and later updates", () => {
+    const st = feed(
+      newEngineering(),
+      {
+        event: "EngineerProgress",
+        Engineers: [
+          { Engineer: "Felicity Farseer", EngineerID: 300100, Progress: "Unlocked", RankProgress: 0, Rank: 5 },
+          { Engineer: "Elvira Martuuk", EngineerID: 300160, Progress: "Invited" },
+        ],
+      },
+      { event: "EngineerProgress", Engineer: "Elvira Martuuk", EngineerID: 300160, Progress: "Unlocked" },
+      { event: "EngineerProgress", Engineer: "Elvira Martuuk", EngineerID: 300160, Rank: 2, RankProgress: 10 },
+    );
+    expect(st.engineers["300100"]).toMatchObject({ progress: "Unlocked", rank: 5 });
+    expect(st.engineers["300160"]).toMatchObject({ name: "Elvira Martuuk", progress: "Unlocked", rank: 2, rankProgress: 10 });
+  });
+
+  it("keeps suits, weapons and loadouts with their grades and mods", () => {
+    const st = feed(newEngineering(), {
+      event: "SuitLoadout",
+      SuitID: 1700,
+      SuitName: "utilitysuit_class3",
+      SuitName_Localised: "$UtilitySuit_Class1_Name;",
+      SuitMods: ["suit_backpackcapacity", "suit_increasedbatterycapacity"],
+      LoadoutID: 4293000001,
+      LoadoutName: "Scan",
+      Modules: [
+        { SlotName: "PrimaryWeapon1", SuitModuleID: 1800, ModuleName: "wpn_m_assaultrifle_kinetic_fauto", ModuleName_Localised: "Karma AR-50", Class: 4, WeaponMods: ["weapon_headshotdamage"] },
+      ],
+    });
+    expect(st.suits["1700"]).toEqual({ id: 1700, name: "utilitysuit_class3", displayName: null, grade: 3, mods: ["suit_backpackcapacity", "suit_increasedbatterycapacity"] });
+    expect(st.weapons["1800"]).toMatchObject({ displayName: "Karma AR-50", grade: 4, mods: ["weapon_headshotdamage"] });
+    expect(st.loadouts["4293000001"]).toEqual({ id: 4293000001, name: "Scan", suitId: 1700, weapons: { PrimaryWeapon1: 1800 } });
+    expect(st.currentLoadoutId).toBe(4293000001);
+    feed(st, { event: "UpgradeWeapon", Name: "wpn_m_assaultrifle_kinetic_fauto", SuitModuleID: 1800, Class: 5, Cost: 1, Resources: [] });
+    expect(st.weapons["1800"]!.grade).toBe(5);
+    feed(st, { event: "SellSuit", SuitID: 1700, Name: "utilitysuit_class3", Price: 1 });
+    expect(st.suits["1700"]).toBeUndefined();
+  });
+
+  it("reads the locker from full ShipLocker lines and ignores the empty ones", () => {
+    const st = feed(newEngineering(), {
+      event: "ShipLocker",
+      Items: [{ Name: "largecapacitypowerregulator", OwnerID: 0, Count: 2 }],
+      Components: [{ Name: "graphene", OwnerID: 0, Count: 5 }, { Name: "graphene", OwnerID: 0, MissionID: 9, Count: 1 }],
+      Consumables: [{ Name: "healthpack", OwnerID: 0, Count: 3 }],
+      Data: [],
+    });
+    expect(st.locker).toEqual({ items: { largecapacitypowerregulator: 2 }, components: { graphene: 6 }, consumables: { healthpack: 3 }, data: {} });
+    expect(engineeringLine(st, { timestamp: T, event: "ShipLocker" })).toBe(false);
+    expect(st.locker!.components.graphene).toBe(6);
+  });
+
+  it("says when a line changed it, and reads an older cache's copy back", () => {
+    const st = newEngineering();
+    expect(engineeringLine(st, { timestamp: T, event: "Loadout", Ship: "asp", ShipID: 4, Modules: [] })).toBe(true);
+    expect(engineeringLine(st, { timestamp: T, event: "Music", MusicTrack: "x" })).toBe(false);
+    expect(hydrateEngineering(null)).toEqual(newEngineering());
+    const back = hydrateEngineering(JSON.parse(JSON.stringify({ ships: st.ships })));
+    expect(back.ships["4"]!.type).toBe("asp");
+    expect(back.engineers).toEqual({});
+  });
+
+  it("stores a module once when its line is read twice", () => {
+    const st = newEngineering();
+    const lines = [
+      { timestamp: T, event: "StoredModules", Items: [] },
+      { timestamp: T, event: "ModuleStore", MarketID: 9, Slot: "Slot01", StoredItem: "$int_cargorack_size4_class1_name;", Ship: "asp", ShipID: 4 },
+    ];
+    for (const l of [...lines, ...lines]) engineeringLine(st, l);
+    expect(st.stored).toHaveLength(1);
+  });
+
+  it("gets LoadGame and Loadout from the store, which returns early for both", () => {
+    const s = new GameStateStore();
+    s.apply({ timestamp: T, event: "LoadGame", Commander: "X", Ship: "asp", ShipID: 4, ShipName: "A", ShipIdent: "A-1" } as never);
+    s.apply({ timestamp: T, event: "Loadout", Ship: "asp", ShipID: 4, Modules: [fsd, { Slot: "Slot01_Size3", Item: "Int_Repairer_Size3_Class5", On: true, Priority: 1, Health: 1 }] } as never);
+    expect(s.engineering.currentShipId).toBe(4);
+    expect(s.engineering.ships["4"]!.modules).toHaveLength(2);
+    // The Laboratory's fitted AFMUs come from the same line.
+    expect(s.jumponium.afmu).toHaveLength(1);
+    expect(s.engineeringRev).toBe(2);
+  });
+
+  it("goes through the store's journal cache", () => {
+    const a = new GameStateStore();
+    feed(a.engineering, { event: "Loadout", Ship: "asp", ShipID: 4, Modules: [fsd] });
+    const b = new GameStateStore();
+    expect(b.hydrateJournalMergePayload(a.serializeJournalMergePayload())).toBe(true);
+    expect(b.engineering.ships["4"]!.modules![0]!.engineering!.blueprint).toBe("FSD_LongRange");
+  });
+});

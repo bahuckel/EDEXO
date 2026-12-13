@@ -297,6 +297,8 @@ export interface AppSnapshot {
   fsdHealth?: FsdHealthDTO | null;
   /** Jumponium aboard and the FSD injections it makes (shared/jumponium.ts); null while the journals load. */
   jumponium?: JumponiumDTO | null;
+  /** Changes whenever the Engineering tab's state does (1.4.7): the tab asks /api/engineering again only then. */
+  engineeringRev?: number;
   /**
    * System map exobiology node suffixes: min estimated sell heuristic (price-list × 5) for `+` and `++`.
    * `++` threshold is always kept strictly greater than `+` (CR, integer).

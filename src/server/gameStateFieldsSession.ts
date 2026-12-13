@@ -18,6 +18,7 @@ import { emptyFsdFuel, type FsdFuelState } from "../shared/fsdFuel.js";
 import { newFsdWear, type FsdWearState } from "../shared/fsdWear.js";
 import { newOwnAssets, type OwnAssetsState } from "../shared/ownAssets.js";
 import { newJumponium, type JumponiumState } from "../shared/jumponium.js";
+import { newEngineering, type EngineeringState } from "../shared/engineeringState.js";
 import { newShipDamage, type ShipDamageState } from "../shared/shipDamage.js";
 import { emptyJumpRange, type JumpRangeState } from "../shared/jumpRange.js";
 import type { ShipFlight } from "../shared/dto/routeSystem.js";
@@ -46,6 +47,10 @@ export class GameStateSessionFields extends GameStateJournalFields {
   ownAssets: OwnAssetsState = newOwnAssets();
   /** Raw materials aboard and the FSD injections made (shared/jumponium.ts). */
   jumponium: JumponiumState = newJumponium();
+  /** Every owned ship with its modules and engineering, engineers, suits and the locker (shared/engineeringState.ts). */
+  engineering: EngineeringState = newEngineering();
+  /** Counts the Engineering state's changes this run (not cached), so a client asks again only when it moved. */
+  engineeringRev = 0;
   /** Live `Status.json` cargo (tonnes): the ship's mass now, for forecasts (the samples use the journal's, fsdFuel.ts). */
   liveStatusCargoT: number | null = null;
   /** When that cargo was read (ms): a jump the journal has no cargo for may take it only if made then. */

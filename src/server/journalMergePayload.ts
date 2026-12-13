@@ -11,6 +11,7 @@ import type { FsdWearState } from "../shared/fsdWear.js";
 import type { ShipDamageState } from "../shared/shipDamage.js";
 import type { OwnAssetsState } from "../shared/ownAssets.js";
 import type { JumponiumState } from "../shared/jumponium.js";
+import type { EngineeringState } from "../shared/engineeringState.js";
 import type { JumpRangeState } from "../shared/jumpRange.js";
 import type { ShipFlight } from "../shared/dto/routeSystem.js";
 
@@ -146,8 +147,10 @@ export type SoldTally = { credits: number; items: number; sales: number; lastAt:
       after a sale"); a cache from before had dropped the count of every sold system, which a full re-read restores.
   50: the `FSSAllBodiesFound` count is kept there too (review 2026-12-05 night: a system finished without a honk lost its
       total at a sale); a cache from before lacks it for systems sold before.
+  51: `engineering` — every owned ship with its modules and engineering, stored modules, engineers, suits, weapons,
+      loadouts and the ship locker, for the Engineering tab (1.4.7, shared/engineeringState.ts).
 */
-export const JOURNAL_MERGE_CACHE_FORMAT = 50;
+export const JOURNAL_MERGE_CACHE_FORMAT = 51;
 
 /** Serializable journal-derived slice of {@link GameStateStore} (not user prefs). */
 export type JournalMergeCachePayload = {
@@ -279,4 +282,6 @@ export type JournalMergeCachePayload = {
   ownAssets?: OwnAssetsState;
   /** Raw materials aboard and FSD injections made (shared/jumponium.ts). */
   jumponium?: JumponiumState;
+  /** The Engineering tab's ships, engineers, suits and locker (shared/engineeringState.ts). */
+  engineering?: EngineeringState;
 };

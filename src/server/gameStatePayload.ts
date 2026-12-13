@@ -7,6 +7,7 @@ import { hydrateFsdDrive } from "../shared/fsdDrives.js";
 import { hydrateFsdWear } from "../shared/fsdWear.js";
 import { hydrateOwnAssets } from "../shared/ownAssets.js";
 import { hydrateJumponium } from "../shared/jumponium.js";
+import { hydrateEngineering } from "../shared/engineeringState.js";
 import { hydrateShipDamage } from "../shared/shipDamage.js";
 import { hydrateJumpRangeOthers } from "../shared/jumpRange.js";
 import { JOURNAL_MERGE_CACHE_FORMAT, type JournalMergeCachePayload } from "./journalMergePayload.js";
@@ -112,6 +113,7 @@ export function serializeJournalMergePayload(store: GameStateStore): JournalMerg
     shipDamage: structuredClone(store.shipDamage),
     ownAssets: structuredClone(store.ownAssets),
     jumponium: structuredClone(store.jumponium),
+    engineering: structuredClone(store.engineering),
   };
 }
 
@@ -302,6 +304,7 @@ export function hydrateJournalMergePayload(store: GameStateStore, data: JournalM
   store.shipDamage = hydrateShipDamage(data.shipDamage);
   store.ownAssets = hydrateOwnAssets(data.ownAssets);
   store.jumponium = hydrateJumponium(data.jumponium);
+  store.engineering = hydrateEngineering(data.engineering);
   const ljd = data.lastFsdJumpDistLy;
   store.lastFsdJumpDistLy = typeof ljd === "number" && Number.isFinite(ljd) && ljd > 0 ? ljd : null;
   const lf = data.lastFuelMainT;
