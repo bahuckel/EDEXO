@@ -141,6 +141,23 @@
   display: grid;
   gap: 0.8rem;
   min-width: 0;
+  align-items: start;
+}
+.eng-ship__detail {
+  min-width: 0;
+  scroll-margin-top: 0.5rem;
+}
+/* A wide window: the module's panel beside the list, in view while the list scrolls (Fable review E1). */
+@media (min-width: 1400px) {
+  .eng-ship__right {
+    grid-template-columns: minmax(20rem, 1fr) minmax(26rem, 1.25fr);
+  }
+  .eng-ship__detail {
+    position: sticky;
+    top: 0;
+    max-height: calc(100vh - 12rem);
+    overflow-y: auto;
+  }
 }
 .eng-outline {
   display: block;
@@ -245,8 +262,8 @@
   color: var(--ok-bright);
   font-size: var(--fs-2xs);
 }
+/* In its own column (the ship's list, the types list), never under the list (Fable review E1, E4). */
 .eng-detail {
-  grid-column: 1 / -1;
   min-width: 0;
   overflow-x: auto;
   padding: 0.7rem 0.9rem;

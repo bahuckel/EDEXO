@@ -78,56 +78,88 @@ export interface ListItem {
   quality?: number;
   qty: number;
   label: string;
+  /** The EDSY build it came from (Plan from EDSY): reading the build again replaces its items. */
+  plan?: string;
 }
 
+/**
+ * One line on the list: the same thing from the same start to the same end (Fable review K4: two modules to the same
+ * grade from different grades are two lines, or the lower one's first grades are never counted).
+ */
 export function sameItem(a: ListItem, b: ListItem): boolean {
-  return a.kind === b.kind && a.ref === b.ref && (a.mtype ?? "") === (b.mtype ?? "") && (a.to ?? 0) === (b.to ?? 0);
+  return (
+    a.kind === b.kind &&
+    a.ref === b.ref &&
+    (a.mtype ?? "") === (b.mtype ?? "") &&
+    (a.from ?? 0) === (b.from ?? 0) &&
+    (a.to ?? 0) === (b.to ?? 0) &&
+    // The PC keeps quality to three decimals.
+    Math.abs((a.quality ?? 1) - (b.quality ?? 1)) < 0.0015 &&
+    (a.plan ?? "") === (b.plan ?? "")
+  );
+}
+
+/** Items into a list: equal ones add up; with `plan`, that plan's earlier items go first (a build read again). */
+export function mergeItems(cur: readonly ListItem[], its: readonly ListItem[], plan?: string): ListItem[] {
+  let next = plan ? cur.filter((x) => x.plan !== plan) : [...cur];
+  for (const it of its) {
+    const i = next.findIndex((x) => sameItem(x, it));
+    next = i >= 0 ? next.map((x, k) => (k === i ? { ...x, qty: x.qty + it.qty } : x)) : [...next, it];
+  }
+  return next;
 }
 
 export function useShoppingList(canSave: boolean) {
   const [items, setItems] = useState<ListItem[]>([]);
+  // Saved only once the list on the PC was read: a failed read must not let the next "+ List" write a one-item list
+  // over the file (Fable review 2026-12-13).
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     let alive = true;
     fetch("/api/engineering/list")
-      .then((r) => r.json() as Promise<{ items?: ListItem[] }>)
-      .then((j) => alive && setItems(Array.isArray(j.items) ? j.items : []))
+      .then(async (r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        return (await r.json()) as { items?: ListItem[] };
+      })
+      .then((j) => {
+        if (!alive) return;
+        setItems(Array.isArray(j.items) ? j.items : []);
+        setLoaded(true);
+      })
       .catch(() => {});
     return () => {
       alive = false;
     };
   }, []);
+  const writable = canSave && loaded;
+  const put = useCallback((next: ListItem[]) => void sendJson("/api/engineering/list", { items: next }, { method: "PUT" }).catch(() => {}), []);
   const save = useCallback(
     (next: ListItem[]) => {
       setItems(next);
-      if (canSave) void sendJson("/api/engineering/list", { items: next }, { method: "PUT" }).catch(() => {});
+      if (writable) put(next);
     },
-    [canSave],
+    [writable, put],
   );
   const add = useCallback(
     (it: ListItem) => {
       setItems((cur) => {
-        const i = cur.findIndex((x) => sameItem(x, it));
-        const next = i >= 0 ? cur.map((x, k) => (k === i ? { ...x, qty: x.qty + it.qty } : x)) : [...cur, it];
-        if (canSave) void sendJson("/api/engineering/list", { items: next }, { method: "PUT" }).catch(() => {});
+        const next = mergeItems(cur, [it]);
+        if (writable) put(next);
         return next;
       });
     },
-    [canSave],
+    [writable, put],
   );
-  /** Several at once (a plan from EDSY): one save, so no earlier request can land after the last. */
+  /** A plan from EDSY: its earlier items replaced, one save, so no earlier request can land after the last. */
   const addMany = useCallback(
-    (its: readonly ListItem[]) => {
+    (its: readonly ListItem[], plan?: string) => {
       setItems((cur) => {
-        let next = cur;
-        for (const it of its) {
-          const i = next.findIndex((x) => sameItem(x, it));
-          next = i >= 0 ? next.map((x, k) => (k === i ? { ...x, qty: x.qty + it.qty } : x)) : [...next, it];
-        }
-        if (canSave) void sendJson("/api/engineering/list", { items: next }, { method: "PUT" }).catch(() => {});
+        const next = mergeItems(cur, its, plan);
+        if (writable) put(next);
         return next;
       });
     },
-    [canSave],
+    [writable, put],
   );
-  return { items, save, add, addMany };
+  return { items, save, add, addMany, loaded };
 }

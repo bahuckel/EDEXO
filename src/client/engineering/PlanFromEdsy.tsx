@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { EngShip } from "@shared/engineeringState";
 import { shipTypeName } from "@shared/shipNames";
 import type { EngData } from "./engData";
-import { parseBuilds, planFits, planListItems, planSteps, type PlanBuild } from "./planImport";
+import { parseBuilds, planFits, planKey, planListItems, planSteps, type PlanBuild } from "./planImport";
 import type { ListItem } from "./useEngineering";
 
 const KEY = "edexo.engineering.edsyPlan";
@@ -30,7 +30,7 @@ export function PlanFromEdsy({
   data: EngData;
   ship: EngShip | null;
   canSave: boolean;
-  onAddMany: (its: ListItem[]) => void;
+  onAddMany: (its: ListItem[], plan?: string) => void;
   onShowList: () => void;
 }) {
   const [text, setText] = useState(readKept);
@@ -60,7 +60,7 @@ export function PlanFromEdsy({
   const build = builds[pick] ?? null;
   const steps = useMemo(() => (build ? planSteps(data, build, ship) : []), [data, build, ship]);
   const fits = useMemo(() => (build ? planFits(data, build, ship) : []), [data, build, ship]);
-  const items = useMemo(() => planListItems(data, steps), [data, steps]);
+  const items = useMemo(() => planListItems(data, steps, build ? planKey(build) : undefined), [data, steps, build]);
   const sameShip = !!build && !!ship && ship.type.toLowerCase() === build.ship;
 
   return (
@@ -140,7 +140,7 @@ export function PlanFromEdsy({
                         ? "pre-engineered only (technology broker)"
                         : s.done
                           ? "done"
-                          : [s.to > s.from ? (s.from ? `G${s.from + 1}–${s.to}` : `G1–${s.to}`) : null, s.effectToDo ? "the effect" : null].filter(Boolean).join(" + ")}
+                          : [s.to > s.from ? `G${s.from + 1}–${s.to}` : s.rest ? `the rest of G${s.to}` : null, s.effectToDo ? "the effect" : null].filter(Boolean).join(" + ")}
                     </td>
                   </tr>
                 ))}
@@ -160,7 +160,7 @@ export function PlanFromEdsy({
               className="ui-btn ui-btn--primary ui-btn--sm"
               disabled={!canSave || !items.length}
               onClick={() => {
-                onAddMany(items);
+                onAddMany(items, build ? planKey(build) : undefined);
                 setAdded(items.length);
               }}
             >
@@ -168,7 +168,7 @@ export function PlanFromEdsy({
             </button>
             {added != null ? (
               <span className="dim tiny" role="status">
-                Added {added}.{" "}
+                Added {added}; reading this build again replaces them.{" "}
                 <button type="button" className="eng-link" onClick={onShowList}>
                   Open the shopping list
                 </button>

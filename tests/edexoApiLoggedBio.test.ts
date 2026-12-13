@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { edexoApiLoggedAsSpanshRecord, edexoApiSystemAsSpanshDump } from "../src/server/edexoApiRemoteSystem.js";
-import { fetchRemoteSystem } from "../src/server/remoteSystems.js";
+import { fetchRemoteSystem, loggedSpeciesFromSystem } from "../src/server/remoteSystems.js";
 import { setLookupBackupEnabled } from "../src/server/lookupPolicy.js";
 import type { GameEnglishNames } from "../src/server/journalEnglish.js";
 
@@ -54,6 +54,35 @@ describe("EDEXO-API's species per body", () => {
     });
     expect(edexoApiLoggedAsSpanshRecord("Glyph Test", SYSTEM.bodies, undefined, NAMES)).toBeNull();
     expect(edexoApiLoggedAsSpanshRecord("Glyph Test", SYSTEM.bodies, SYSTEM.bio, null)).toBeNull();
+  });
+
+  it("names each species' genus as the journal does, never the first word (Fable review P1)", () => {
+    const names: GameEnglishNames = {
+      game: new Map([
+        ["codex_ent_brancae_01_name", "Roseum Brain Tree"],
+        ["codex_ent_tube_01_name", "Roseum Sinuous Tubers"],
+        ["codex_ent_sphere_01_name", "Luteolum Anemone"],
+        ["codex_ent_cone_name", "Bark Mounds"],
+        ["codex_ent_vents_name", "Amphora Plant"],
+        ["codex_ent_ground_struct_ice_name", "Crystalline Shards"],
+        ["codex_ent_bacterial_06_name", "Bacterium Alcyoneum"],
+      ]),
+      edsm: new Map(),
+    };
+    const bio = { "3": [...names.game.keys()].map((k) => ({ species: `$${k};`, variant: null })) };
+    const rec = edexoApiLoggedAsSpanshRecord("Glyph Test", SYSTEM.bodies, bio, names) as { bodies: { landmarks: { type: string; subtype: string }[] }[] };
+    expect(Object.fromEntries(rec.bodies[0]!.landmarks.map((l) => [l.subtype, l.type]))).toEqual({
+      "Roseum Brain Tree": "Brain Tree",
+      "Roseum Sinuous Tubers": "Sinuous Tubers",
+      "Luteolum Anemone": "Anemone",
+      "Bark Mounds": "Bark Mounds",
+      "Amphora Plant": "Amphora Plant",
+      "Crystalline Shards": "Crystalline Shards",
+      "Bacterium Alcyoneum": "Bacterium",
+    });
+    // The same rule for Spansh's own records.
+    const logged = loggedSpeciesFromSystem({ bodies: [{ name: "X 1", landmarks: [{ type: "Roseum", subtype: "Roseum Brain Tree", value: 1 }] }] });
+    expect(logged.byBodyName.get("X 1")).toEqual([{ genus: "Brain Tree", species: "Roseum Brain Tree" }]);
   });
 
   it("a system EDEXO-API answers lists them as logged by others", async () => {

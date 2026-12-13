@@ -115,8 +115,10 @@ export interface PlanStep {
   blueprintName: string;
   from: number;
   to: number;
-  /** How far the fitted grade is done, when the fitted module has this blueprint. */
+  /** How far the fitted grade is done, when the fitted module has this blueprint at grade `from`. */
   quality: number;
+  /** The fitted module is at the build's grade but that grade is not done (G5 at 40 %): the rest of it is open. */
+  rest: boolean;
   effect: string | null;
   effectName: string | null;
   /** The effect still has to be applied. */
@@ -148,7 +150,10 @@ export function planSteps(data: EngData, build: PlanBuild, ship: EngShip | null)
     const haveEng = !fitFirst ? have!.engineering : null;
     const sameBp = !!haveEng && !!blueprint && haveEng.blueprint.toLowerCase() === blueprint.toLowerCase();
     const from = sameBp ? Math.min(haveEng!.level, e.level) : 0;
-    const effectToDo = !!e.effect && (!haveEng || (haveEng.effect ?? "").toLowerCase() !== e.effect.toLowerCase());
+    const atFitted = sameBp && from > 0 && from === haveEng!.level;
+    const rest = atFitted && from === e.level && haveEng!.quality < 1;
+    // Another blueprint takes the module's engineering off, the effect with it: it is applied again.
+    const effectToDo = !!e.effect && (!sameBp || (haveEng!.effect ?? "").toLowerCase() !== e.effect.toLowerCase());
     const preOnly = !!(mtype && blueprint && data.moduleTypes[mtype]?.notes?.[blueprint]?.kind === "pre");
     out.push({
       slot: m.slot,
@@ -159,13 +164,14 @@ export function planSteps(data: EngData, build: PlanBuild, ship: EngShip | null)
       blueprintName: blueprint ? (data.blueprints[blueprint]?.name ?? blueprint) : e.blueprint,
       from,
       to: e.level,
-      quality: sameBp && haveEng!.level > 0 ? haveEng!.quality : 1,
+      quality: atFitted ? haveEng!.quality : 1,
+      rest,
       effect: effect ?? e.effect,
       effectName: effect ? (data.effects[effect]?.name ?? effect) : e.effect,
       effectToDo,
       fitFirst,
       preOnly,
-      done: from >= e.level && !effectToDo && !fitFirst,
+      done: from >= e.level && !rest && !effectToDo && !fitFirst,
     });
   }
   return out;
@@ -178,13 +184,17 @@ export function planFits(data: EngData, build: PlanBuild, ship: EngShip | null):
   return build.modules.filter((m) => fitted.get(m.slot) !== m.item).map((m) => ({ slot: m.slot, name: itemName(data, m.item) }));
 }
 
+/** The key a build's items carry on the shopping list: reading the same build again replaces them. */
+export const planKey = (b: PlanBuild): string => [b.ship, b.name, b.ident].join("|").slice(0, 120);
+
 /** The open steps as shopping list items: a blueprint from the fitted grade to the build's, and the effect. */
-export function planListItems(data: EngData, steps: readonly PlanStep[]): ListItem[] {
+export function planListItems(data: EngData, steps: readonly PlanStep[], plan?: string): ListItem[] {
   const out: ListItem[] = [];
   for (const s of steps) {
     if (s.done || s.preOnly || !s.mtype) continue;
     const typeName = data.moduleTypes[s.mtype]?.name ?? s.mtype;
-    if (s.blueprint && s.to > s.from)
+    const tag = plan ? { plan } : {};
+    if (s.blueprint && (s.to > s.from || s.rest))
       out.push({
         kind: "blueprint",
         ref: s.blueprint,
@@ -193,9 +203,10 @@ export function planListItems(data: EngData, steps: readonly PlanStep[]): ListIt
         to: s.to,
         ...(s.quality < 1 && s.from > 0 ? { quality: s.quality } : {}),
         qty: 1,
-        label: `${s.blueprintName} G${s.from + 1}–${s.to} (${typeName})`,
+        label: `${s.blueprintName} ${s.to > s.from ? `G${s.from + 1}–${s.to}` : `G${s.to} (the rest)`} (${typeName})`,
+        ...tag,
       });
-    if (s.effectToDo && s.effect && data.effects[s.effect]) out.push({ kind: "effect", ref: s.effect, mtype: s.mtype, qty: 1, label: `${s.effectName ?? s.effect} (${typeName})` });
+    if (s.effectToDo && s.effect && data.effects[s.effect]) out.push({ kind: "effect", ref: s.effect, mtype: s.mtype, qty: 1, label: `${s.effectName ?? s.effect} (${typeName})`, ...tag });
   }
   return out;
 }

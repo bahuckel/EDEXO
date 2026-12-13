@@ -5,7 +5,7 @@
   gameStateEvents*.ts, gameStateSales.ts and gameStateShip.ts.
 */
 import { ENGINEERING_EVENTS, engineeringLine } from "../shared/engineeringState.js";
-import { jumponiumLine } from "../shared/jumponium.js";
+import { JUMPONIUM_EVENTS, jumponiumLine } from "../shared/jumponium.js";
 import type { JournalLine } from "../shared/types.js";
 import { shipDamageVehicle } from "../shared/shipDamage.js";
 import * as journalEvents from "./gameStateEvents.js";
@@ -31,8 +31,9 @@ export function apply(s: GameStateStore, line: JournalLine): void {
     // The Engineering tab (shared/engineeringState.ts): every owned ship and its modules, engineers, suits, the
     // locker. Here, before LoadGame and Loadout return early below.
     if (event && ENGINEERING_EVENTS.has(event) && engineeringLine(s.engineering, line as Record<string, unknown>)) s.engineeringRev++;
-    // The hold (Cargo.json) and an empty ShipLocker line (ShipLocker.json) are read by GET /api/engineering: the tab asks again.
-    else if (event === "Cargo" || event === "ShipLocker") s.engineeringRev++;
+    // The hold (Cargo.json) and an empty ShipLocker line (ShipLocker.json) are read by GET /api/engineering, and so are the
+    // material counts (the Laboratory's, below): a pick-up, trade, synthesis or reward moves them (Fable review K2).
+    else if (event === "Cargo" || event === "ShipLocker" || (event && JUMPONIUM_EVENTS.has(event))) s.engineeringRev++;
     // The Laboratory's fitted AFMUs come from Loadout too, which never reached it below (found 2026-12-13).
     if (event === "Loadout") jumponiumLine(s.jumponium, line as Record<string, unknown>);
     if (event === "Commander") return journalEvents.onCommander(s, line);

@@ -240,6 +240,38 @@ describe("Engineering state (shared/engineeringState.ts)", () => {
     expect(s.engineeringRev).toBe(2);
   });
 
+  it("takes a roll at an engineer onto the module flown, and moves the counter on material lines (Fable review K1, K2)", () => {
+    const s = new GameStateStore();
+    s.apply({ timestamp: T, event: "Loadout", Ship: "asp", ShipID: 4, Modules: [fsd] } as never);
+    const rev = s.engineeringRev;
+    s.apply({
+      timestamp: T,
+      event: "EngineerCraft",
+      Slot: "FrameShiftDrive",
+      Module: "int_hyperdrive_size5_class5",
+      Ingredients: [{ Name: "arsenic", Count: 1 }],
+      Engineer: "Felicity Farseer",
+      EngineerID: 300100,
+      BlueprintID: 128673694,
+      BlueprintName: "FSD_LongRange",
+      Level: 5,
+      Quality: 0.25,
+      ApplyExperimentalEffect: "special_fsd_heavy",
+      ExperimentalEffect: "special_fsd_heavy",
+      ExperimentalEffect_Localised: "Mass Manager",
+      Modifiers: [{ Label: "FSDOptimalMass", Value: 1500, OriginalValue: 1050, LessIsGood: 0 }],
+    } as never);
+    const e = s.engineering.ships["4"]!.modules![0]!.engineering!;
+    expect(e).toMatchObject({ blueprint: "FSD_LongRange", level: 5, quality: 0.25, effect: "special_fsd_heavy", effectName: "Mass Manager", engineer: "Felicity Farseer" });
+    expect(e.modifiers[0]).toMatchObject({ label: "FSDOptimalMass", value: 1500, original: 1050 });
+    expect(s.engineeringRev).toBe(rev + 1);
+    // A craft for a slot the ship flown does not have changes nothing, and still moves the counter (its materials).
+    s.apply({ timestamp: T, event: "EngineerCraft", Slot: "Slot09_Size1", Module: "int_x", BlueprintName: "Misc_LightWeight", Level: 1, Quality: 1 } as never);
+    expect(s.engineeringRev).toBe(rev + 2);
+    for (const ev of ["MaterialCollected", "MaterialDiscarded", "MaterialTrade", "Synthesis", "TechnologyBroker"]) s.apply({ timestamp: T, event: ev } as never);
+    expect(s.engineeringRev).toBe(rev + 7);
+  });
+
   it("goes through the store's journal cache", () => {
     const a = new GameStateStore();
     feed(a.engineering, { event: "Loadout", Ship: "asp", ShipID: 4, Modules: [fsd] });

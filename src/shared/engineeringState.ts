@@ -197,6 +197,7 @@ export const ENGINEERING_EVENTS: ReadonlySet<string> = new Set([
   "ModuleSellRemote",
   "FetchRemoteModule",
   "EngineerProgress",
+  "EngineerCraft",
   "Location",
   "FSDJump",
   "CarrierJump",
@@ -403,6 +404,21 @@ export function engineeringLine(st: EngineeringState, line: Line): boolean {
       }));
       st.currentShipId = sid;
       placeCurrent(st);
+      break;
+    }
+    /*
+      A roll at an engineer (Fable review 2026-12-13, K1): the game writes no Loadout after it until the next login or
+      outfitting visit, so the module flown takes the craft's engineering here (the line carries the whole of it:
+      blueprint, grade, quality, effect, every modifier).
+    */
+    case "EngineerCraft": {
+      const s = st.currentShipId != null ? st.ships[String(st.currentShipId)] : undefined;
+      const slot = str(line.Slot);
+      const item = lc(line.Module);
+      const m = s?.modules?.find((x) => x.slot === slot && (!item || x.item === item));
+      const e = engineeringOf(line);
+      if (!m || !e) return false;
+      m.engineering = e;
       break;
     }
     case "SetUserShipName": {

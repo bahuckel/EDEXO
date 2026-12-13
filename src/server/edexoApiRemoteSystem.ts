@@ -12,6 +12,7 @@
  */
 import { sharedEdexoApi, type EdexoApiClient } from "./edexoApiClient.js";
 import { journalSymbolKey, lastGameEnglishNames, type GameEnglishNames } from "./journalEnglish.js";
+import { genusNameOfSpecies } from "../shared/codexGenusNames.js";
 
 type Obj = Record<string, unknown>;
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -135,7 +136,7 @@ export function edexoApiLoggedAsSpanshRecord(
     for (const s of list) {
       const species = s && typeof s === "object" ? nameOf(String((s as Obj).species ?? "")) : null;
       if (!species || landmarks.some((l) => l.subtype === species)) continue;
-      landmarks.push({ type: species.split(" ")[0], subtype: species, value: 1 });
+      landmarks.push({ type: genusNameOfSpecies(species) ?? species.split(" ")[0], subtype: species, value: 1 });
     }
     if (landmarks.length) out.push({ name: rel ? `${systemName} ${rel}` : systemName, landmarks });
   }

@@ -36,3 +36,15 @@ export function genusNameForCodexToken(token: string): string | null {
   const key = token.trim().replace(/;$/, "");
   return NAMES[key] ?? null;
 }
+
+const GENUS_NAMES = [...new Set(Object.values(NAMES))].sort((a, b) => b.length - a.length);
+
+/**
+ * The genus a species name belongs to, as the journal names it: "Roseum Brain Tree" → "Brain Tree", "Bacterium
+ * Aurasus" → "Bacterium", "Amphora Plant" → "Amphora Plant". Never the first word: six genera put their name last or in
+ * two words (Fable review 2026-12-13, P1). Null for a name of no genus here.
+ */
+export function genusNameOfSpecies(species: string): string | null {
+  const s = species.trim();
+  return GENUS_NAMES.find((g) => s === g || s.startsWith(`${g} `) || s.endsWith(` ${g}`)) ?? null;
+}

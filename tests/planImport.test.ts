@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { engineeringLine, newEngineering, type EngShip } from "../src/shared/engineeringState";
 import { loadoutEvent } from "../src/shared/shipExport";
 import { edsyImportUrl } from "../src/server/shipLinks";
-import { parseBuilds, planFits, planListItems, planSteps, type PlanBuild } from "../src/client/engineering/planImport";
+import { parseBuilds, planFits, planKey, planListItems, planSteps, type PlanBuild } from "../src/client/engineering/planImport";
 import type { EngData } from "../src/client/engineering/engData";
 
 const data = JSON.parse(readFileSync(path.join(__dirname, "..", "data", "engineering", "engineering.json"), "utf8")) as EngData;
@@ -116,6 +116,36 @@ describe("plan from EDSY", () => {
     expect(items.find((i) => i.ref === "PowerPlant_Armoured")).toMatchObject({ from: 0, to: 3 });
     expect(items.some((i) => i.ref === "Engine_Dirty")).toBe(false);
     expect(items.find((i) => i.ref === "ShieldGenerator_Reinforced")).toMatchObject({ from: 0, to: 2 });
+  });
+});
+
+describe("plan from EDSY: half-done grades, blueprint changes, reading again (Fable review K4, K5)", () => {
+  const one = (eng: Record<string, unknown>, fitted: Record<string, unknown>) => {
+    const build: PlanBuild = { ship: "explorer_nx", name: "B", ident: "", from: "EDSY", modules: [{ slot: "FrameShiftDrive", item: FSD, engineering: eng as never }] };
+    const st = newEngineering();
+    engineeringLine(st, { timestamp: "2026-12-13T10:00:00Z", event: "Loadout", Ship: "explorer_nx", ShipID: 9, Modules: [{ Slot: "FrameShiftDrive", Item: FSD, On: true, Priority: 0, Engineering: { Modifiers: [], ...fitted } }] });
+    return { build, steps: planSteps(data, build, st.ships["9"]!) };
+  };
+
+  it("keeps a top grade not yet done open, and lists its rest", () => {
+    const { build, steps } = one({ blueprint: "FSD_LongRange", level: 5, quality: 1, effect: null }, { BlueprintName: "FSD_LongRange", Level: 5, Quality: 0.4 });
+    expect(steps[0]).toMatchObject({ from: 5, to: 5, rest: true, quality: 0.4, done: false });
+    const items = planListItems(data, steps, planKey(build));
+    expect(items).toEqual([expect.objectContaining({ kind: "blueprint", from: 5, to: 5, quality: 0.4, plan: planKey(build) })]);
+    expect(items[0]!.label).toContain("G5 (the rest)");
+  });
+
+  it("does not carry a higher fitted grade's progress onto a lower planned grade", () => {
+    const { steps } = one({ blueprint: "FSD_LongRange", level: 4, quality: 1, effect: null }, { BlueprintName: "FSD_LongRange", Level: 5, Quality: 0.4 });
+    expect(steps[0]).toMatchObject({ from: 4, to: 4, rest: false, quality: 1, done: true });
+  });
+
+  it("applies the effect again when the blueprint changes (another blueprint takes it off)", () => {
+    const { steps } = one(
+      { blueprint: "FSD_LongRange", level: 5, quality: 1, effect: "special_fsd_heavy" },
+      { BlueprintName: "FSD_FastBoot", Level: 5, Quality: 1, ExperimentalEffect: "special_fsd_heavy" },
+    );
+    expect(steps[0]).toMatchObject({ from: 0, effectToDo: true });
   });
 });
 

@@ -4,7 +4,7 @@
  * every blueprint its type takes needs for the next grades and who offers it, and its experimental effects. Two more
  * views: every module type's blueprints (not only the fitted ones) and the technology broker modules.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { EngModule, EngShip } from "@shared/engineeringState";
 import { partOf } from "@shared/shipDamage";
 import { shipTypeName } from "@shared/shipNames";
@@ -68,7 +68,7 @@ export function ModulesView({
   ship: EngShip | null;
   canSave: boolean;
   onAdd: (it: ListItem) => void;
-  onAddMany: (its: ListItem[]) => void;
+  onAddMany: (its: ListItem[], plan?: string) => void;
   onShowList: () => void;
   onMaterial: (sym: string) => void;
 }) {
@@ -77,6 +77,15 @@ export function ModulesView({
   const [hovered, setHovered] = useState<string | null>(null);
   const modules = ship?.modules ?? null;
   const pickedModule = modules?.find((m) => m.slot === picked) ?? null;
+  // The module's panel sits beside the list on a wide window; under it on a narrower one, where a pick brings it into
+  // view (Fable review E1: it opened below the window's edge and the screen looked as if nothing happened).
+  const detailRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = detailRef.current;
+    if (!picked || !el) return;
+    const r = el.getBoundingClientRect();
+    if (r.top > window.innerHeight - 120 || r.bottom < 0) el.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [picked]);
 
   return (
     <div className="eng-modules">
@@ -116,14 +125,25 @@ export function ModulesView({
             </p>
             <ShipExport shipId={ship.id} />
           </div>
-          {/* The module's panel sits under the list, beside the ship: the ship stays in view (sticky) without covering it. */}
+          {/* The list, and the module's panel beside it (wide) or under it; the ship stays in view (sticky) without covering them. */}
           <div className="eng-ship__right">
             <ModuleList data={data} modules={modules} picked={picked} hovered={hovered} onPick={setPicked} onHover={setHovered} />
-            {pickedModule ? (
-              <ModuleDetail data={data} reply={reply} module={pickedModule} canSave={canSave} onAdd={onAdd} onMaterial={onMaterial} />
-            ) : (
-              <p className="dim eng-hint">Pick a module on the ship or in the list for its engineering.</p>
-            )}
+            <div className="eng-ship__detail" ref={detailRef}>
+              {pickedModule ? (
+                // Keyed (Fable review K3): another module, or the same slot on another ship, starts with its own blueprint.
+                <ModuleDetail
+                  key={`${ship.id}:${pickedModule.slot}:${pickedModule.item}`}
+                  data={data}
+                  reply={reply}
+                  module={pickedModule}
+                  canSave={canSave}
+                  onAdd={onAdd}
+                  onMaterial={onMaterial}
+                />
+              ) : (
+                <p className="dim eng-hint">Pick a module on the ship or in the list for its engineering.</p>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -342,6 +362,9 @@ export function BlueprintPanel({
   const offers = useMemo(() => offersFor(data, reply, mtype, blueprint), [data, reply, mtype, blueprint]);
   if (!b) return null;
   const target = Math.min(to, max);
+  // A fitted grade not yet done (G5 at 40 %) still takes rolls: it can be picked to finish it (Fable review K5).
+  const rest = fromGrade > 0 && quality < 1;
+  const open = target > fromGrade || (rest && target === fromGrade);
   const plan = blueprintRolls(data, reply, mtype, blueprint, fromGrade, target, quality);
   const need = plan.need;
   const note = data.moduleTypes[mtype]?.notes?.[blueprint];
@@ -360,26 +383,40 @@ export function BlueprintPanel({
         </p>
       ) : null}
       <div className="eng-bp__grades" role="radiogroup" aria-label="Up to grade">
-        {b.grades.map((_, i) => (
-          <button
-            key={i}
-            type="button"
-            role="radio"
-            aria-checked={target === i + 1}
-            disabled={i + 1 <= fromGrade}
-            className={`eng-grade${target === i + 1 ? " is-on" : ""}${i + 1 <= fromGrade ? " is-done" : ""}`}
-            onClick={() => setTo(i + 1)}
-            title={i + 1 <= fromGrade ? "Done" : `Up to grade ${i + 1}`}
-          >
-            G{i + 1}
-          </button>
-        ))}
+        {b.grades.map((_, i) => {
+          const done = i + 1 < fromGrade || (i + 1 === fromGrade && !rest);
+          return (
+            <button
+              key={i}
+              type="button"
+              role="radio"
+              aria-checked={target === i + 1}
+              disabled={done}
+              className={`eng-grade${target === i + 1 ? " is-on" : ""}${done ? " is-done" : ""}`}
+              onClick={() => setTo(i + 1)}
+              title={done ? "Done" : i + 1 === fromGrade ? `Finish grade ${i + 1} (${Math.round(quality * 100)} % done)` : `Up to grade ${i + 1}`}
+            >
+              G{i + 1}
+            </button>
+          );
+        })}
         <AddButton
-          disabled={!canSave || target <= fromGrade}
-          onAdd={() => onAdd({ kind: "blueprint", ref: blueprint, mtype, from: fromGrade, to: target, ...(quality < 1 && fromGrade > 0 ? { quality } : {}), qty: 1, label: `${b.name} G${fromGrade + 1}–${target} (${data.moduleTypes[mtype]?.name ?? mtype})` })}
+          disabled={!canSave || !open}
+          onAdd={() =>
+            onAdd({
+              kind: "blueprint",
+              ref: blueprint,
+              mtype,
+              from: fromGrade,
+              to: target,
+              ...(rest ? { quality } : {}),
+              qty: 1,
+              label: `${b.name} ${target > fromGrade ? `G${fromGrade + 1}–${target}` : `G${target} (the rest)`} (${data.moduleTypes[mtype]?.name ?? mtype})`,
+            })
+          }
         />
       </div>
-      {target > fromGrade ? (
+      {open ? (
         <>
           <p className="dim tiny">
             {plan.rolls.map((r) => `G${r.grade} ×${r.rolls}${r.known ? "" : "?"}`).join(", ")} rolls
@@ -391,7 +428,7 @@ export function BlueprintPanel({
           <Ingredients data={data} reply={reply} need={need} onPick={onMaterial} />
         </>
       ) : (
-        <p className="dim tiny">Already at its top grade.</p>
+        <p className="dim tiny">{fromGrade >= max ? "At its top grade, done." : "Done to this grade."}</p>
       )}
       <h4 className="eng-h4">Engineers</h4>
       {offers.length ? (

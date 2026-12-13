@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 import { newEngineering } from "@shared/engineeringState";
 import { shipTypeName } from "@shared/shipNames";
 import { blueprintNeed, blueprintRolls, brokerModules, coverage, heldOf, rollsAbout, tradeCost, tradeable, type EngData, type EngReply } from "../src/client/engineering/engData";
-import { needOf, tradeFor } from "../src/client/engineering/ShoppingListView";
+import { needOf, tradeFor, tradesFor } from "../src/client/engineering/ShoppingListView";
+import { mergeItems, sameItem, type ListItem } from "../src/client/engineering/useEngineering";
 import { isPreEngineered } from "../src/client/engineering/ModulesView";
 import { cleanList, readCargoFile, readLockerFile, withLockerFile } from "../src/server/routes/engineeringRoutes";
 import { commodityMergeBucket } from "@shared/colonize/commodityKey";
@@ -163,6 +164,17 @@ describe("material trader rates (his 10 trades, 2026-12-13)", () => {
     // Hybrid Capacitors (same row, G2): 2 for 6. Another row costs 6x more.
     expect(tradeFor(data, r, line, {})).toBe("trade 2 Hybrid Capacitors");
   });
+
+  it("never offers one surplus twice: a trade above uses it for the lines below (Fable review K6)", () => {
+    // 19 spare Hybrid Capacitors (G2): Grid Resistors (G1) short 6 take 2, Electrochemical Arrays (G3) short 3 take 18.
+    // Each alone fits; both do not.
+    const r = reply({}, { gridresistors: 0, electrochemicalarrays: 0, hybridcapacitors: 19 });
+    const a = { sym: "gridresistors", need: 6, have: 0, short: 6, kind: "manufactured" as const, grade: 1 };
+    const b = { sym: "electrochemicalarrays", need: 3, have: 0, short: 3, kind: "manufactured" as const, grade: 3 };
+    expect(tradeFor(data, r, a, {})).toBe("trade 2 Hybrid Capacitors");
+    expect(tradeFor(data, r, b, {})).toBe("trade 18 Hybrid Capacitors");
+    expect(tradesFor(data, r, [a, b], {})).toEqual({ gridresistors: "trade 2 Hybrid Capacitors" });
+  });
 });
 
 describe("the hold, the locker file, pre-engineered modules", () => {
@@ -240,6 +252,37 @@ describe("rolls per grade since Update 18.08", () => {
     const k = Object.keys(g[2]!.mats).find((m) => !(m in g[3]!.mats))!;
     if (k) expect(needOf(data, item, reply({}))[k]).toBe(3 * g[2]!.mats[k]!);
     expect(rollsAbout(3, 5)).toBe(3);
+  });
+
+  it("counts a grade a third done as two rolls left, not three (the journal's quality is rounded)", () => {
+    const [mt] = Object.entries(data.moduleTypes).find(([, x]) => x.engineers.FSD_LongRange)!;
+    // No engineer unlocked: 5 rolls a grade; 0.6 done leaves 2, 0.8 leaves 1, 0.999 still 1.
+    expect(blueprintRolls(data, reply({}), mt, "FSD_LongRange", 3, 3, 0.6).rolls[0]!.rolls).toBe(2);
+    expect(blueprintRolls(data, reply({}), mt, "FSD_LongRange", 3, 3, 0.8).rolls[0]!.rolls).toBe(1);
+    expect(blueprintRolls(data, reply({}), mt, "FSD_LongRange", 3, 3, 0.999).rolls[0]!.rolls).toBe(1);
+    expect(blueprintRolls(data, reply({}), mt, "FSD_LongRange", 3, 3, 0.4).rolls[0]!.rolls).toBe(3);
+  });
+
+  it("files every Manticore Oppressor grade under the journal's name (Fable review K7)", () => {
+    const grades = data.onFoot.filter((o) => o.mod === "Manticore Oppressor").map((o) => o.grade);
+    expect(grades.sort()).toEqual([2, 3, 4, 5]);
+    expect(JSON.stringify(data.onFoot)).not.toContain("Opressor");
+  });
+
+  it("keeps items that start from different grades apart, and a build read again replaces its items (Fable review K4)", () => {
+    const bp = (from: number, extra: Partial<ListItem> = {}): ListItem => ({ kind: "blueprint", ref: "ShieldBooster_HeavyDuty", mtype: "usb", from, to: 5, qty: 1, label: "x", ...extra });
+    expect(sameItem(bp(3), bp(0))).toBe(false);
+    expect(sameItem(bp(3, { quality: 0.4 }), bp(3, { quality: 0.4004 }))).toBe(true);
+    const two = mergeItems([], [bp(3), bp(0)]);
+    expect(two).toHaveLength(2);
+    expect(mergeItems(two, [bp(3)]).find((x) => x.from === 3)!.qty).toBe(2);
+    // A plan: its items replace its earlier ones, others stay.
+    const planned = mergeItems(two, [bp(3, { plan: "p" }), bp(3, { plan: "p" })], "p");
+    expect(planned.filter((x) => x.plan === "p")).toEqual([{ ...bp(3, { plan: "p" }), qty: 2 }]);
+    const again = mergeItems(planned, [bp(4, { plan: "p" })], "p");
+    expect(again.filter((x) => x.plan === "p").map((x) => [x.from, x.qty])).toEqual([[4, 1]]);
+    expect(again.filter((x) => !x.plan)).toHaveLength(2);
+    expect(cleanList([bp(3, { plan: "p" })])![0]!.plan).toBe("p");
   });
 
   it("sends the blueprint notes along (Merc, pre-engineered, Ram Tah)", () => {

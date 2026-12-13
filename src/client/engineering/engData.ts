@@ -229,7 +229,8 @@ export function blueprintRolls(
   const add = (grade: number, share: number) => {
     const best = bestRank(data, reply, mtype, blueprint, grade);
     const per = (best && rollsAbout(grade, best.rank)) ?? null;
-    const n = Math.max(1, Math.ceil((per ?? 5) * share - 1e-9));
+    // The journal's quality is rounded (a third done reads 0.333): (1 − 0.333) × 3 = 2.001 must stay 2 rolls (Fable review).
+    const n = Math.max(1, Math.ceil((per ?? 5) * share - 0.01));
     addNeeds(need, g[grade - 1]!.mats, n);
     rolls.push({ grade, rolls: n, known: per != null, engineer: best?.name ?? null });
   };

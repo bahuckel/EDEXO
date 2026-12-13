@@ -44,6 +44,28 @@ export interface Line {
  * material's kind, by the trader's rates (tradeCost); the share of the surplus it uses breaks ties.
  */
 export function tradeFor(data: EngData, reply: EngReply, l: Line, used: Record<string, number>): string | null {
+  const t = tradePick(data, reply, l, used);
+  return t ? `trade ${t.cost} ${nameOf(data, t.sym)}` : null;
+}
+
+/**
+ * The trades for every short line, in the list's order: each one's material counts as used for the lines after it, so
+ * one surplus is never offered twice (Fable review K6).
+ */
+export function tradesFor(data: EngData, reply: EngReply, lines: readonly Line[], used: Record<string, number>): Record<string, string> {
+  const spent = { ...used };
+  const out: Record<string, string> = {};
+  for (const l of lines) {
+    if (l.short <= 0) continue;
+    const t = tradePick(data, reply, l, spent);
+    if (!t) continue;
+    spent[t.sym] = (spent[t.sym] ?? 0) + t.cost;
+    out[l.sym] = `trade ${t.cost} ${nameOf(data, t.sym)}`;
+  }
+  return out;
+}
+
+function tradePick(data: EngData, reply: EngReply, l: Line, used: Record<string, number>): { sym: string; cost: number } | null {
   if (l.kind === "commodity" || l.kind === "onfoot" || !tradeable(data, l.sym)) return null;
   let best: { sym: string; cost: number; share: number } | null = null;
   for (const sym of Object.keys(data.materials)) {
@@ -54,7 +76,7 @@ export function tradeFor(data: EngData, reply: EngReply, l: Line, used: Record<s
     const share = cost / spare;
     if (!best || share < best.share) best = { sym, cost, share };
   }
-  return best ? `trade ${best.cost} ${nameOf(data, best.sym)}` : null;
+  return best ? { sym: best.sym, cost: best.cost } : null;
 }
 
 export function ShoppingListView({
@@ -72,7 +94,7 @@ export function ShoppingListView({
   onSave: (next: ListItem[]) => void;
   onMaterial: (sym: string) => void;
 }) {
-  const { lines, used } = useMemo(() => {
+  const { lines, trades } = useMemo(() => {
     const total: Record<string, number> = {};
     for (const it of items) addNeeds(total, needOf(data, it, reply));
     const ls: Line[] = Object.entries(total).map(([sym, need]) => {
@@ -89,7 +111,7 @@ export function ShoppingListView({
       };
     });
     ls.sort((a, b) => Number(b.short > 0) - Number(a.short > 0) || a.kind.localeCompare(b.kind) || (a.grade ?? 0) - (b.grade ?? 0) || nameOf(data, a.sym).localeCompare(nameOf(data, b.sym)));
-    return { lines: ls, used: total };
+    return { lines: ls, trades: tradesFor(data, reply, ls, total) };
   }, [data, reply, items]);
   const sites = useMaterialSites(lines.filter((l) => l.short > 0 && l.kind !== "commodity" && l.kind !== "onfoot").map((l) => l.sym));
 
@@ -148,7 +170,7 @@ export function ShoppingListView({
           </thead>
           <tbody>
             {lines.map((l) => {
-              const trade = l.short > 0 ? tradeFor(data, reply, l, used) : null;
+              const trade = trades[l.sym] ?? null;
               const where =
                 l.short <= 0
                   ? ""
@@ -185,7 +207,7 @@ export function ShoppingListView({
           </tbody>
         </table>
         <p className="dim tiny">
-          {cargoKnown(reply) ? "Commodities are counted from your ship's hold (the game's Cargo.json)." : "Commodities are not counted until the game writes your hold (Cargo.json)."} A trade suggestion uses only what the rest of the list does not need.
+          {cargoKnown(reply) ? "Commodities are counted from your ship's hold (the game's Cargo.json)." : "Commodities are not counted until the game writes your hold (Cargo.json)."} A trade suggestion uses only what the rest of the list and the trades above it do not need.
         </p>
         <MaterialBodies data={data} syms={lines.filter((l) => l.short > 0 && l.kind === "raw").map((l) => l.sym)} />
       </section>

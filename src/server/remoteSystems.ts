@@ -27,7 +27,7 @@ import { APP_USER_AGENT } from "./appVersion.js";
 import { resolveUserSettingsJsonPath } from "./paths.js";
 import { spanshDumpToExplorationRecords } from "./spanshSystemHydration.js";
 import { planetScanFromExplorationRecord } from "./footScannedCatalog.js";
-import { genusNameForCodexToken } from "../shared/codexGenusNames.js";
+import { genusNameForCodexToken, genusNameOfSpecies } from "../shared/codexGenusNames.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 import { errorText } from "./errorText.js";
@@ -105,7 +105,8 @@ export function loggedSpeciesFromSystem(system: unknown): {
         const lm = obj(l);
         const sub = str(lm?.subtype);
         if (!sub || (num(lm?.value) ?? 0) <= 0 || species.some((x) => x.species === sub)) continue;
-        species.push({ genus: str(lm?.type) ?? sub.split(" ")[0]!, species: sub });
+        // The genus as the journal names it, from the species name (P1); else what the record says.
+        species.push({ genus: genusNameOfSpecies(sub) ?? (str(lm?.type) || sub.split(" ")[0]!), species: sub });
       }
       if (species.length) byBodyName.set(name, species);
     }

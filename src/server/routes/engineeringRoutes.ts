@@ -250,6 +250,8 @@ export interface EngListItem {
   /** How many times (synthesis, rolls bought ahead). */
   qty: number;
   label: string;
+  /** The EDSY build it came from (Plan from EDSY). */
+  plan?: string;
 }
 
 /** The list as sent, checked: short strings, small numbers, at most 300 entries; null when it is not a list. */
@@ -273,6 +275,7 @@ export function cleanList(v: unknown): EngListItem[] | null {
     if (from !== undefined) it.from = from;
     if (to !== undefined) it.to = to;
     if (typeof o.quality === "number" && Number.isFinite(o.quality) && o.quality >= 0 && o.quality < 1) it.quality = Math.round(o.quality * 1000) / 1000;
+    if (typeof o.plan === "string" && o.plan) it.plan = s(o.plan, 120);
     out.push(it);
   }
   return out;
