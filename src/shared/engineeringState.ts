@@ -263,6 +263,15 @@ function engineeringOf(v: unknown): EngEngineering | null {
   };
 }
 
+/**
+ * Login lines name what the commander is in, not always a ship (review 2026-12-13, his journals): on foot a suit
+ * ("UtilitySuit_Class1" with ShipID 4293000001), in the SRV "TestBuggy" with the ship's own id, so a suit became a
+ * phantom ship and the SRV's name replaced the ship's type (and so its modules, as "another ship").
+ */
+const ON_FOOT = /suit_class\d|^flightsuit$/i;
+const VEHICLE = /^testbuggy$|^combat_multicrew_srv|_fighter$|^gdn_hybrid_fighter/i;
+export const isSuitOrVehicle = (type: unknown): boolean => typeof type === "string" && (ON_FOOT.test(type) || VEHICLE.test(type));
+
 function ship(st: EngineeringState, shipId: number, type?: string): EngShip {
   const k = String(shipId);
   let s = st.ships[k];
@@ -378,6 +387,14 @@ export function engineeringLine(st: EngineeringState, line: Line): boolean {
     case "LoadGame": {
       const sid = id(line.ShipID);
       if (sid == null) return false; // on foot or in a taxi: the ship flown is not known from this line
+      if (ON_FOOT.test(str(line.Ship))) return false; // a suit: the ship flown is not known from this line
+      if (VEHICLE.test(str(line.Ship))) {
+        // In the SRV or a fighter: the id is the ship's, its type is not.
+        if (!st.ships[String(sid)]) return false;
+        st.currentShipId = sid;
+        placeCurrent(st);
+        break;
+      }
       const s = ship(st, sid, str(line.Ship));
       if (typeof line.ShipName === "string") s.name = line.ShipName.trim();
       if (typeof line.ShipIdent === "string") s.ident = line.ShipIdent.trim();
@@ -387,7 +404,7 @@ export function engineeringLine(st: EngineeringState, line: Line): boolean {
     }
     case "Loadout": {
       const sid = id(line.ShipID);
-      if (sid == null) return false;
+      if (sid == null || isSuitOrVehicle(line.Ship)) return false;
       const s = ship(st, sid, str(line.Ship));
       if (typeof line.ShipName === "string") s.name = line.ShipName.trim();
       if (typeof line.ShipIdent === "string") s.ident = line.ShipIdent.trim();
@@ -701,11 +718,15 @@ export function hydrateEngineering(v: unknown): EngineeringState {
   const base = newEngineering();
   if (!v || typeof v !== "object") return base;
   const o = v as Partial<EngineeringState>;
+  // A cache from before the suit / SRV fix may hold a suit as a ship: dropped here rather than replaying every log.
+  const ships = o.ships && typeof o.ships === "object" ? Object.fromEntries(Object.entries(o.ships).filter(([, x]) => !isSuitOrVehicle(x?.type))) : {};
+  const current = o.currentShipId != null && ships[String(o.currentShipId)] ? o.currentShipId : null;
   return {
     ...base,
     ...o,
+    currentShipId: current,
     here: { ...base.here, ...(o.here ?? {}) },
-    ships: o.ships && typeof o.ships === "object" ? o.ships : {},
+    ships,
     engineers: o.engineers && typeof o.engineers === "object" ? o.engineers : {},
     suits: o.suits && typeof o.suits === "object" ? o.suits : {},
     weapons: o.weapons && typeof o.weapons === "object" ? o.weapons : {},

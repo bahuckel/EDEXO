@@ -272,6 +272,25 @@ describe("Engineering state (shared/engineeringState.ts)", () => {
     expect(s.engineeringRev).toBe(rev + 7);
   });
 
+  it("never takes a suit or the SRV for a ship at login, and drops a cached suit ship (review 2026-12-13)", () => {
+    const st = newEngineering();
+    feed(st, { event: "Loadout", Ship: "mandalay", ShipID: 9, ShipName: "Ze Zoom", Modules: [fsd] });
+    // On foot: a suit with its own big id.
+    engineeringLine(st, { timestamp: T, event: "LoadGame", Ship: "UtilitySuit_Class1", Ship_Localised: "Maverick Suit", ShipID: 4293000001 });
+    expect(Object.keys(st.ships)).toEqual(["9"]);
+    expect(st.currentShipId).toBe(9);
+    // In the SRV: the ship's own id; its type, name and modules stay.
+    engineeringLine(st, { timestamp: T, event: "LoadGame", Ship: "TestBuggy", Ship_Localised: "SRV Scarab", ShipID: 9, ShipName: "", ShipIdent: "" });
+    expect(st.ships["9"]).toMatchObject({ type: "mandalay", name: "Ze Zoom" });
+    expect(st.ships["9"]!.modules).toHaveLength(1);
+    expect(st.currentShipId).toBe(9);
+    // A cache written before the fix: the suit ship goes, and so does the current pick on it.
+    const old = { ...st, ships: { ...st.ships, "4293000001": { ...st.ships["9"]!, id: 4293000001, type: "utilitysuit_class1" } }, currentShipId: 4293000001 };
+    const h = hydrateEngineering(JSON.parse(JSON.stringify(old)));
+    expect(Object.keys(h.ships)).toEqual(["9"]);
+    expect(h.currentShipId).toBeNull();
+  });
+
   it("goes through the store's journal cache", () => {
     const a = new GameStateStore();
     feed(a.engineering, { event: "Loadout", Ship: "asp", ShipID: 4, Modules: [fsd] });
