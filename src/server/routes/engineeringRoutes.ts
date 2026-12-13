@@ -58,7 +58,9 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
     const store = opts.getJournalStore?.() ?? null;
     const st = store?.engineering ?? newEngineering();
     const jp = store?.jumponium ?? null;
-    const dir = opts.getJournalDir?.() ?? null;
+    // The hold and locker files are the game's live ones: when it plays another commander they are not this one's
+    // (as Status.json; review 2026-12-13).
+    const dir = gameIsAnotherCommander(opts) ? null : (opts.getJournalDir?.() ?? null);
     const [cargo, lockerFile] = dir ? await Promise.all([readCargoFile(dir), readLockerFile(dir)]) : [null, null];
     res.json({
       rev: store?.engineeringRev ?? 0,
@@ -194,6 +196,12 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
       res.status(503).json({ error: "engineering data missing" });
     }
   });
+}
+
+/** The game plays a commander other than this run's (commanderWatch's Keep): its live files are not ours. */
+export function gameIsAnotherCommander(opts: Pick<HttpServerOptions, "getCommanders">): boolean {
+  const c = opts.getCommanders?.();
+  return !!c?.active && !!c.game && c.game.fid !== c.active.fid;
 }
 
 /**

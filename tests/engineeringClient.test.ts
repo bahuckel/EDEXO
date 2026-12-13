@@ -13,7 +13,7 @@ import { blueprintNeed, blueprintRolls, brokerModules, coverage, heldOf, rollsAb
 import { needOf, tradeFor, tradesFor } from "../src/client/engineering/ShoppingListView";
 import { mergeItems, sameItem, type ListItem } from "../src/client/engineering/useEngineering";
 import { isPreEngineered } from "../src/client/engineering/ModulesView";
-import { cleanList, readCargoFile, readLockerFile, withLockerFile } from "../src/server/routes/engineeringRoutes";
+import { cleanList, gameIsAnotherCommander, readCargoFile, readLockerFile, withLockerFile } from "../src/server/routes/engineeringRoutes";
 import { commodityMergeBucket } from "@shared/colonize/commodityKey";
 
 const data = JSON.parse(readFileSync("data/engineering/engineering.json", "utf8")) as EngData;
@@ -298,5 +298,17 @@ describe("rolls per grade since Update 18.08", () => {
     expect(m3.ingredients).toEqual({ suitschematic: 2, healthmonitor: 2, manufacturinginstructions: 2, graphene: 5, carbonfibreplating: 5 });
     expect(m3.credits).toBe(2_250_000);
     expect(data.onFoot.some((o) => o.grade != null && o.ingredients.largecapacitypowerregulator)).toBe(false);
+  });
+});
+
+describe("the live hold and locker files", () => {
+  it("are not read while the game plays another commander (review 2026-12-13)", () => {
+    const me = { fid: "F1", name: "A" };
+    const other = { fid: "F2", name: "B" };
+    const c = (active: typeof me | null, game: typeof me | null) => ({ getCommanders: () => ({ active, game, list: [], canSwitch: true }) });
+    expect(gameIsAnotherCommander(c(me, other))).toBe(true);
+    expect(gameIsAnotherCommander(c(me, me))).toBe(false);
+    expect(gameIsAnotherCommander(c(me, null))).toBe(false);
+    expect(gameIsAnotherCommander({})).toBe(false);
   });
 });
