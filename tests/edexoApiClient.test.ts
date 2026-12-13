@@ -6,6 +6,7 @@ import { gameEnglishNames } from "../src/server/journalEnglish.js";
 import { describe, expect, it } from "vitest";
 import { EdexoApiClient, edexoApiSystemAsSpansh, type EdexoApiBoxelSystem, type EdexoApiReply } from "../src/server/edexoApiClient.js";
 import { createBoxelLookups, sinceFor } from "../src/server/boxelLookup.js";
+import { GALAXY_SEARCH_TIMEOUT_MS } from "../src/server/galaxySearchKnownBodies.js";
 
 const isPlant = (g: string) => ["Bacterium"].includes(g);
 
@@ -219,6 +220,23 @@ describe("a boxel looked up on EDEXO-API first", () => {
     expect(rec.fetchedAt).toBe(new Date(t).toISOString());
     expect(l.status()?.note).toBe("3 systems known (EDEXO-API); 1 changed since the last look-up.");
     expect(sinceFor("not a time")).toBeNull();
+  });
+
+  it("gives a galaxy search its own time: a look-up's 8 s cut the first one on the NAS (2026-12-13)", async () => {
+    const asked: number[] = [];
+    const c = new EdexoApiClient({
+      base: "http://api.test",
+      isEnabled: () => true,
+      post: async (_url, _body, _headers, timeoutMs) => {
+        asked.push(timeoutMs);
+        return { status: 200, body: JSON.stringify({ bodies: [] }) };
+      },
+    });
+    await c.postJsonAnswer("/v1/galaxy/bodies", { filter: {} });
+    await c.postJsonAnswer("/v1/galaxy/bodies", { filter: {} }, GALAXY_SEARCH_TIMEOUT_MS);
+    expect(asked).toEqual([8_000, 25_000]);
+    // Past the service's own 20 s limit, so its 503 (with its words) comes back before the app gives up.
+    expect(GALAXY_SEARCH_TIMEOUT_MS).toBeGreaterThan(20_000);
   });
 
   it("asks with If-None-Match: a 304 is a cheap 'same', a 200 brings the new ETag (P4)", async () => {

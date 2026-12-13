@@ -13,6 +13,7 @@ import { createHttpServer, type HttpServerOptions } from "../src/server/httpServ
 import { forgetHunt, rememberKnownHunt } from "../src/server/galaxyHuntLookups.js";
 import type { KnownBodiesDTO } from "../src/shared/dto/expedition.js";
 import {
+  KNOWN_BODIES_FIRST_LY,
   KNOWN_BODIES_LIMIT,
   UNKNOWN_OPEN_SHARE,
   knownBodies,
@@ -192,6 +193,29 @@ describe("the whole question, against a mock EDEXO-API", () => {
     expect(r.ok && r.dto.systems.map((s) => s.name)).toEqual(["Sys A"]);
     expect(r.ok && r.dto.missing).toBe(1);
     expect(asked.map((a) => a.path)).toEqual(["/v1/galaxy/bodies", "/v1/route"]);
+  });
+
+  it("asks 1,000 ly first for a bigger radius, and the whole radius only when that is not full (2026-12-13)", async () => {
+    const radii = (asked: Array<{ path: string; body: unknown }>) =>
+      asked.filter((a) => a.path === "/v1/galaxy/bodies").map((a) => (a.body as { filter: { near: { r: number } } }).filter.near.r);
+    const noSystems = ok({ systems: {}, bodies: {} });
+    // Full at 1,000 ly ("more"): the 5,000 ly sphere would bring the same nearest 200.
+    const full = mockApi([(path) => (path === "/v1/galaxy/bodies" ? ok({ more: true, bodies: [] }) : noSystems)]);
+    resetKnownBodiesCache();
+    const r1 = await knownBodies({ from: SHIP, radiusLy: 5000, jumpRangeLy: 60, unknown: "exclude" }, null, { api: full.api, status: ON, predict: () => new Map() });
+    expect(r1.ok).toBe(true);
+    expect(radii(full.asked)).toEqual([KNOWN_BODIES_FIRST_LY]);
+    // Not full: the whole radius, and its answer is the one kept.
+    const sparse = mockApi([(path, body) => (path === "/v1/galaxy/bodies" ? ok({ more: (body as { filter: { near: { r: number } } }).filter.near.r === 5000, bodies: [] }) : noSystems)]);
+    resetKnownBodiesCache();
+    const r2 = await knownBodies({ from: SHIP, radiusLy: 5000, jumpRangeLy: 60, unknown: "include" }, null, { api: sparse.api, status: ON, predict: () => new Map() });
+    expect(r2.ok && r2.dto.more).toBe(true);
+    expect(radii(sparse.asked)).toEqual([1000, 5000, 1000, 5000]);
+    // 1,000 ly and less: asked once.
+    const small = mockApi([(path) => (path === "/v1/galaxy/bodies" ? ok({ more: false, bodies: [] }) : noSystems)]);
+    resetKnownBodiesCache();
+    await knownBodies({ from: SHIP, radiusLy: 500, jumpRangeLy: 60, unknown: "exclude" }, null, { api: small.api, status: ON, predict: () => new Map() });
+    expect(radii(small.asked)).toEqual([500]);
   });
 
   it("says what the service said when it cannot search (no flags yet), and its 503 opens no breaker", async () => {

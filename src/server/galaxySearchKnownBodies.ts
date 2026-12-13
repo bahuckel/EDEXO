@@ -34,6 +34,19 @@ type Obj = Record<string, unknown>;
 
 /** Bodies asked of the service per search (plan §4: "limit 200"). */
 export const KNOWN_BODIES_LIMIT = 200;
+/**
+ * How long a galaxy search may take: EDEXO-API stops one at 20 s (DuckDB interrupt, a 503 with its words), plus the
+ * way there and back. The look-ups' 8 s cut the owner's first 1,000 ly search on the NAS (2026-12-13): "EDEXO-API was
+ * not reached" while the service went on to answer it, and the time-out counted against the whole service (breaker).
+ */
+export const GALAXY_SEARCH_TIMEOUT_MS = 25_000;
+/**
+ * Asked first when the radius is bigger: the answer is the nearest KNOWN_BODIES_LIMIT bodies, so when this sphere
+ * already holds more ("more"), the bigger one would bring the same ones, slower (2026-12-13 at the owner's position:
+ * the nearest 200 open bodies within 684 ly; 5,000 ly on the NAS 11.9 s from a sparse spot, past the old 8 s).
+ * Up to 1,360 ly the service narrows by its 160 ly cells; past that it reads the whole file.
+ */
+export const KNOWN_BODIES_FIRST_LY = 1000;
 /** The service's near search reaches this far (EDEXO-API NEAR_MAX_LY). */
 export const KNOWN_BODIES_MAX_RADIUS_LY = 5000;
 export const KNOWN_BODIES_RADII = [250, 500, 1000, 2000, 5000] as const;
@@ -282,11 +295,19 @@ export async function knownBodies(q: KnownBodiesQuery, store: GameStateStore | n
   const api = deps.api ?? sharedEdexoApi();
   const answers: Obj[] = [];
   for (const filter of knownBodiesFilters({ ...q, radiusLy })) {
-    const r = await api.postJsonAnswer<Obj>("/v1/galaxy/bodies", { filter });
-    // A 404: a service older than the galaxy search.
-    if (r.value === null) return { ok: false, status: 503, error: "EDEXO-API does not offer the galaxy search yet." };
-    if (!r.value) return { ok: false, status: 503, error: `EDEXO-API: ${r.error ?? "no answer"}` };
-    answers.push(r.value);
+    // The smaller sphere first: full there ("more"), it already holds the nearest ones.
+    const radii = radiusLy > KNOWN_BODIES_FIRST_LY ? [KNOWN_BODIES_FIRST_LY, radiusLy] : [radiusLy];
+    for (const [i, r] of radii.entries()) {
+      const near = filter.near as Obj;
+      const ans = await api.postJsonAnswer<Obj>("/v1/galaxy/bodies", { filter: { ...filter, near: { ...near, r } } }, GALAXY_SEARCH_TIMEOUT_MS);
+      // A 404: a service older than the galaxy search.
+      if (ans.value === null) return { ok: false, status: 503, error: "EDEXO-API does not offer the galaxy search yet." };
+      if (!ans.value) return { ok: false, status: 503, error: `EDEXO-API: ${ans.error ?? "no answer"}` };
+      if (ans.value.more === true || i === radii.length - 1) {
+        answers.push(ans.value);
+        break;
+      }
+    }
   }
   const hits = knownBodyHits(answers, q.from);
   const ids = [...new Set(hits.map((h) => Number(h.id64)))].filter((n) => Number.isSafeInteger(n) && n > 0);
