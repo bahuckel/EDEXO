@@ -36,6 +36,7 @@ const RAW: Record<string, string> = {
   "src/server/finderIndex.ts": "a download streamed to .part, then renamed",
   "src/server/galaxyIndexFiles.ts": "a download streamed to .part, then renamed",
   "src/server/boxelMetalFile.ts": "a download streamed to .part, checked, then renamed",
+  "src/server/speciesTables.ts": "a download written file by file (atomically) into a new folder, checked, then the folder renamed into place",
   "src/server/jumponiumIndex.ts": "a download streamed to .part, then renamed",
   "src/server/neutronIndex.ts": "a download streamed to .part, then renamed",
   "src/server/predictedNeutrons.ts": "a download streamed to .part, then renamed",

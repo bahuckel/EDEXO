@@ -7,13 +7,13 @@
  * missing table as a reason to change a candidate list.
  */
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { GenusCooccurrenceTable } from "../shared/genusCooccurrence.js";
+import { speciesTablePath } from "./speciesTables.js";
 
 const cache = new Map<string, GenusCooccurrenceTable | null>();
 
 export function genusCooccurrenceTablePath(projectRoot: string): string {
-  return join(projectRoot, "data", "exomastery", "genus-cooccurrence.json");
+  return speciesTablePath(projectRoot, "genus-cooccurrence.json");
 }
 
 function parse(raw: string): GenusCooccurrenceTable | null {

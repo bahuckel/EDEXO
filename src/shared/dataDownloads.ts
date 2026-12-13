@@ -13,6 +13,7 @@ export const DATA_DOWNLOAD_KEYS = [
   "finder",
   "boxelFacts",
   "metal",
+  "speciesTables",
   "carriers",
   "poi",
   "nsp",

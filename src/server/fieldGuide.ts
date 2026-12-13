@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { buildGuideGenus, guideBands, type FieldGuideDTO, type GuideBands } from "../shared/fieldGuide.js";
 import type { SpeciesDatabase } from "../shared/types.js";
 import { loadExomasteryProfile } from "./exomasteryProfile.js";
+import { speciesTablePath } from "./speciesTables.js";
 
 let cache: { db: SpeciesDatabase; guide: FieldGuideDTO } | null = null;
 
@@ -22,7 +23,7 @@ export function clearFieldGuideCache(): void {
 function bandsReader(projectRoot: string): (id: string) => GuideBands | null {
   let doc: { species?: Record<string, unknown>; atmoLabels?: Record<string, string> } | null = null;
   try {
-    doc = JSON.parse(readFileSync(join(projectRoot, "data", "exomastery", "species-bands.json"), "utf8"));
+    doc = JSON.parse(readFileSync(speciesTablePath(projectRoot, "species-bands.json"), "utf8"));
   } catch {
     return () => null;
   }

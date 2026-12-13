@@ -19,11 +19,11 @@
  * unreliability (§15.2).
  */
 import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
 import type { SpeciesEntry } from "../shared/types.js";
 import { hostStarClassKey } from "../shared/hostStarClass.js";
 import { loadExomasteryProfile } from "./exomasteryProfile.js";
 import { getProjectRoot } from "./paths.js";
+import { speciesTablePath } from "./speciesTables.js";
 
 /** The profile path the feeder writes host stars to. */
 const HOST_STAR_PATH = "exo.host_star_spectral_primary";
@@ -84,7 +84,7 @@ function confirmedHostClasses(root: string, speciesId: string): Map<string, numb
   if (confirmedCache?.root !== root) {
     let bySpecies: Map<string, Map<string, number>> | null = null;
     try {
-      const p = path.join(root, "data", "exomastery", "host-star-seen.json");
+      const p = speciesTablePath(root, "host-star-seen.json");
       if (existsSync(p)) {
         const j = JSON.parse(readFileSync(p, "utf8")) as { species?: Record<string, Record<string, number>> };
         bySpecies = new Map();

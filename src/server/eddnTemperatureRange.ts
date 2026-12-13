@@ -15,8 +15,8 @@
  * atmosphere-linked band has its own range, so renibus growing hot elsewhere does not stretch its carbon dioxide cap.
  */
 import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
 import { getProjectRoot } from "./paths.js";
+import { speciesTablePath } from "./speciesTables.js";
 
 export interface EddnTemperatureRange {
   minK: number;
@@ -45,7 +45,7 @@ export function eddnTemperatureRange(speciesId: string, root?: string): EddnTemp
   if (cache?.root !== r) {
     const bySpecies = new Map<string, EddnTemperatureRange>();
     try {
-      const p = path.join(r, "data", "exomastery", "eddn-temperature-range.json");
+      const p = speciesTablePath(r, "eddn-temperature-range.json");
       if (existsSync(p)) {
         const j = JSON.parse(readFileSync(p, "utf8")) as {
           species?: Record<string, Partial<EddnTemperatureRange>>;

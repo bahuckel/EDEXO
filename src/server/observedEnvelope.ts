@@ -2,8 +2,8 @@
  * Outside a species' observed-temperature envelope: the corpus factor (see below).
  */
 import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
 import { getProjectRoot } from "./paths.js";
+import { speciesTablePath } from "./speciesTables.js";
 
 /*
   Outside a species' observed-temperature envelope (`data/exomastery/observed-temperature.json`, built by
@@ -19,7 +19,7 @@ let envelopeCache: Map<string, number> | null = null;
 export function observedEnvelopeFactor(speciesId: string): number | undefined {
   if (!envelopeCache) {
     envelopeCache = new Map();
-    const file = path.join(getProjectRoot(), "data", "exomastery", "observed-temperature.json");
+    const file = speciesTablePath(getProjectRoot(), "observed-temperature.json");
     try {
       if (existsSync(file)) {
         const doc = JSON.parse(readFileSync(file, "utf8")) as {

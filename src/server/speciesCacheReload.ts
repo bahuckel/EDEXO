@@ -40,6 +40,7 @@ import { clearPlanetClassObservationsCache } from "./speciesPlanetClassObservati
 import { clearSpeciesProvenanceCache } from "./speciesProvenance.js";
 import { clearSpeciesRarityCache } from "./speciesRarityData.js";
 import { clearSpeciesSplitCache } from "./speciesSplit.js";
+import { clearSpeciesTablesCache } from "./speciesTables.js";
 import { clearGenusPhotosFolderCache } from "./speciesTreeLoader.js";
 import { clearStarlightRangesCache } from "./starlightRanges.js";
 
@@ -80,6 +81,8 @@ export function reloadSpeciesDerivedCaches(): void {
   clearBodyTypePriorCache();
   // The fitted which-of-the-genus tables (data/exomastery/species-split.json, speciesSplit.ts).
   clearSpeciesSplitCache();
+  // Which species tables are read: the shipped ones or a downloaded weekly set (speciesTables.ts).
+  clearSpeciesTablesCache();
   clearAchievementsCache();
   // Code review B10 (2026-10-14): the genus chances and limits, the Brain Tree / Tubers split and the
   // ranking's edges and prevalence were kept until a restart.

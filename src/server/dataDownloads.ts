@@ -20,7 +20,7 @@ import {
   type DataDownloadsDTO,
   type DataDownloadState,
 } from "../shared/dataDownloads.js";
-import { APP_USER_AGENT } from "./appVersion.js";
+import { APP_USER_AGENT, APP_VERSION } from "./appVersion.js";
 import { resolveUserSettingsJsonPath } from "./paths.js";
 import { errorText } from "./errorText.js";
 import {
@@ -36,6 +36,8 @@ import { downloadJumponium, jumponiumFilePath, jumponiumIndexStatus, probeJumpon
 import { downloadFinder, finderFilePath, finderStatus, probeFinderRelease } from "./finderIndex.js";
 import { boxelFactsFilePath, boxelFactsStatus, downloadBoxelFacts, FACTS_REMOTE } from "./predictedNeutrons.js";
 import { downloadMetalFile, metalFileStatus, metalFullFilePath, probeMetalFileRelease, METAL_FULL_REMOTE } from "./boxelMetalFile.js";
+import { downloadSpeciesTables, probeSpeciesTablesRelease, speciesTablesStatus } from "./speciesTables.js";
+import { reloadSpeciesDerivedCaches } from "./speciesCacheReload.js";
 import { fetchCarrierData, readCarrierStatus } from "./edastroCarriers.js";
 import { fetchPoiData, readPoiStatus } from "./edastroPoi.js";
 import { readNspStatus, startNspDownload } from "./edastroNsp.js";
@@ -266,6 +268,25 @@ export function dataDownloadRows(ctx: DataDownloadContext, now = Date.now()): Da
     offered: mt.release != null || mt.present,
   });
 
+  const sp = speciesTablesStatus();
+  const spBytes = sp.release ? Object.values(sp.release.files).reduce((t, f) => t + (f?.bytes ?? 0), 0) : null;
+  rows.push({
+    key: "speciesTables",
+    label: "Species tables (weekly)",
+    source: "release",
+    what: "The species chances' tables rebuilt from EDEXO-API's newest sightings, checked before each upload",
+    present: sp.used,
+    here: sp.used && sp.manifest ? join(`built ${sp.manifest.built}`, sp.manifest.note) : (sp.why ?? null),
+    latest: sp.release
+      ? join(`built ${sp.release.built}`, sp.release.forApp !== APP_VERSION && `for ${sp.release.forApp}`)
+      : "the app's own (none newer on the release yet)",
+    bytes: spBytes,
+    state: !sp.used ? "missing" : sp.release && sp.release.forApp === APP_VERSION && sp.manifest?.built !== sp.release.built ? "update" : "current",
+    downloading: sp.downloading,
+    error: sp.error,
+    offered: (sp.release != null && sp.release.forApp === APP_VERSION) || sp.used,
+  });
+
   const cr = readCarrierStatus(now);
   rows.push({
     key: "carriers",
@@ -358,6 +379,7 @@ export async function probeDataDownloads(fetchImpl: typeof fetch = fetch, now = 
     probeJumponiumRelease(fetchImpl),
     probeFinderRelease(fetchImpl),
     probeMetalFileRelease(fetchImpl),
+    probeSpeciesTablesRelease(fetchImpl),
   ]);
 }
 
@@ -393,6 +415,11 @@ export async function startDataDownload(key: DataDownloadKey, ctx: DataDownloadC
     case "metal":
       return downloadMetalFile(() => {
         metalFileDone();
+        ctx.broadcast();
+      });
+    case "speciesTables":
+      return downloadSpeciesTables(() => {
+        reloadSpeciesDerivedCaches();
         ctx.broadcast();
       });
     case "carriers":

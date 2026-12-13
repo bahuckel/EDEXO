@@ -1,153 +1,153 @@
 {
  "formatVersion": 2,
- "builtAt": "2026-11-15",
- "source": "Every confirmed sighting of the EDDN year (EDGalaxyData archive, 2.06 M bodies; codex entries and composition scans counted; hold-out D out), Spansh SurfaceTemperature. Lone outliers beyond a codex edge never set the range (outlier-register.json). Built by docs/perf/build_eddn_temperature_range_140.py (1.4.0).",
+ "builtAt": "2026-12-13",
+ "source": "Every confirmed sighting (EDGalaxyData EDDN archive to 2026-11-13 plus EDEXO-API's species-per-body rows to 2026-12-12; codex entries and composition scans counted; hold-out D out; 2.13 M bodies), Spansh SurfaceTemperature. Lone outliers beyond a codex edge never set the range (outlier-register.json). Built by docs/perf/build_eddn_temperature_range_140.py (2026-12-13 rebuild, docs/perf/1.4.7/ratio).",
  "minBodies": 50,
  "species": {
   "aleoida_aleoida_arcus": {
    "minK": 175.0,
    "maxK": 180.0,
-   "bodies": 28719
+   "bodies": 29828
   },
   "aleoida_aleoida_coronamus": {
    "minK": 180,
    "maxK": 190.0,
-   "bodies": 36838
+   "bodies": 38080
   },
   "aleoida_aleoida_gravis": {
    "minK": 190.0,
    "maxK": 195.5,
-   "bodies": 15894
+   "bodies": 16357
   },
   "aleoida_aleoida_laminiae": {
    "minK": 152.0,
    "maxK": 176.66,
-   "bodies": 30034
+   "bodies": 31095
   },
   "aleoida_aleoida_spica": {
    "minK": 170.0,
-   "maxK": 176.56,
-   "bodies": 18155
+   "maxK": 176.72,
+   "bodies": 18770
   },
   "amphora_amphora_plant": {
    "minK": 954.86,
    "maxK": 1808.79,
-   "bodies": 752
+   "bodies": 785
   },
   "anemone_blatteum_bioluminescent": {
    "minK": 47.4,
    "maxK": 5177.61,
-   "bodies": 5163
+   "bodies": 5292
   },
   "anemone_croceum": {
    "minK": 200.64,
    "maxK": 439.56,
-   "bodies": 407
+   "bodies": 424
   },
   "anemone_luteolum": {
    "minK": 200.15,
    "maxK": 439.92,
-   "bodies": 1514
+   "bodies": 1543
   },
   "anemone_prasinum_bioluminescent": {
    "minK": 20.01,
    "maxK": 10205.62,
-   "bodies": 1676
+   "bodies": 1717
   },
   "anemone_roseum": {
    "minK": 201.97,
    "maxK": 439.52,
-   "bodies": 370
+   "bodies": 373
   },
   "anemone_roseum_bioluminescent": {
    "minK": 30.37,
    "maxK": 5551.65,
-   "bodies": 2896
+   "bodies": 3007
   },
   "anemone_rubeum_bioluminescent": {
    "minK": 164.17,
    "maxK": 3721.55,
-   "bodies": 2869
+   "bodies": 2948
   },
   "bacterium_bacterium_acies": {
    "minK": 20.0,
    "maxK": 138.48,
-   "bodies": 110987
+   "bodies": 115890
   },
   "bacterium_bacterium_alcyoneum": {
    "minK": 152.0,
-   "maxK": 176.67,
-   "bodies": 187639
+   "maxK": 176.72,
+   "bodies": 194239
   },
   "bacterium_bacterium_aurasus": {
    "minK": 145.59,
    "maxK": 442.9,
-   "bodies": 330541
+   "bodies": 342043
   },
   "bacterium_bacterium_bullaris": {
    "minK": 67.35,
    "maxK": 144.56,
-   "bodies": 74942
+   "bodies": 78111
   },
   "bacterium_bacterium_cerbrus": {
    "minK": 132.0,
    "maxK": 4443.0,
-   "bodies": 187082
+   "bodies": 193364
   },
   "bacterium_bacterium_informem": {
    "minK": 42.76,
    "maxK": 230.14,
-   "bodies": 101166
+   "bodies": 105051
   },
   "bacterium_bacterium_nebulus": {
    "minK": 20.0,
    "maxK": 20.79,
-   "bodies": 4032
+   "bodies": 4210
   },
   "bacterium_bacterium_omentum": {
    "minK": 20.0,
    "maxK": 317.8,
-   "bodies": 8089
+   "bodies": 8447
   },
   "bacterium_bacterium_scopulum": {
    "minK": 20.0,
    "maxK": 284.44,
-   "bodies": 5556
+   "bodies": 5800
   },
   "bacterium_bacterium_tela": {
    "minK": 0.0,
    "maxK": 698.0,
-   "bodies": 65093
+   "bodies": 67681
   },
   "bacterium_bacterium_verrata": {
    "minK": 20.0,
    "maxK": 449.55,
-   "bodies": 7873
+   "bodies": 8230
   },
   "bacterium_bacterium_vesicula": {
    "minK": 50.0,
    "maxK": 946.29,
-   "bodies": 199828
+   "bodies": 207290
   },
   "bacterium_bacterium_volu": {
    "minK": 143.8,
    "maxK": 245.83,
-   "bodies": 11938
+   "bodies": 12423
   },
   "bark_mounds_bark_mounds": {
    "minK": 200.03,
    "maxK": 439.92,
-   "bodies": 4964
+   "bodies": 5104
   },
   "brain_trees_brain_tree_aureum": {
    "minK": 301.57,
    "maxK": 499.76,
-   "bodies": 733
+   "bodies": 745
   },
   "brain_trees_brain_tree_gypseeum": {
    "minK": 200.04,
    "maxK": 329.83,
-   "bodies": 1501
+   "bodies": 1521
   },
   "brain_trees_brain_tree_lindigoticum": {
    "minK": 301.63,
@@ -157,450 +157,450 @@
   "brain_trees_brain_tree_lividum": {
    "minK": 300.08,
    "maxK": 499.93,
-   "bodies": 2731
+   "bodies": 2767
   },
   "brain_trees_brain_tree_ostrinum": {
    "minK": 20.15,
    "maxK": 1926.3,
-   "bodies": 2964
+   "bodies": 3022
   },
   "brain_trees_brain_tree_puniceum": {
    "minK": 20.12,
    "maxK": 1806.32,
-   "bodies": 1238
+   "bodies": 1246
   },
   "brain_trees_brain_tree_roseum": {
-   "minK": 200.0,
+   "minK": 200,
    "maxK": 499.99,
-   "bodies": 11846
+   "bodies": 11984
   },
   "brain_trees_brain_tree_viride": {
    "minK": 100.09,
    "maxK": 254.21,
-   "bodies": 366
+   "bodies": 369
   },
   "cactoida_cactoida_cortexum": {
    "minK": 180.0,
    "maxK": 195.5,
-   "bodies": 32849
+   "bodies": 33842
   },
   "cactoida_cactoida_lapis": {
    "minK": 160.0,
    "maxK": 176.64,
-   "bodies": 47435
+   "bodies": 48873
   },
   "cactoida_cactoida_peperatis": {
    "minK": 160.0,
-   "maxK": 176.67,
-   "bodies": 21316
+   "maxK": 176.72,
+   "bodies": 21994
   },
   "cactoida_cactoida_pullulanta": {
    "minK": 180.0,
    "maxK": 195.4,
-   "bodies": 14939
+   "bodies": 15442
   },
   "cactoida_cactoida_vermis": {
    "minK": 160.04,
    "maxK": 449.99,
-   "bodies": 18489
+   "bodies": 19079
   },
   "clypeus_clypeus_lacrimam": {
    "minK": 190.0,
    "maxK": 468.0,
-   "bodies": 28853
+   "bodies": 29789
   },
   "clypeus_clypeus_margaritus": {
    "minK": 190.0,
    "maxK": 452.01,
-   "bodies": 17961
+   "bodies": 18642
   },
   "clypeus_clypeus_speculumi": {
    "minK": 190.0,
    "maxK": 452.01,
-   "bodies": 9763
+   "bodies": 10103
   },
   "concha_concha_aureolas": {
-   "minK": 152.16,
-   "maxK": 176.67,
-   "bodies": 28424
+   "minK": 152.0,
+   "maxK": 176.72,
+   "bodies": 29404
   },
   "concha_concha_biconcavis": {
    "minK": 42.76,
    "maxK": 52.85,
-   "bodies": 1434
+   "bodies": 1492
   },
   "concha_concha_labiata": {
    "minK": 150.0,
    "maxK": 195.5,
-   "bodies": 83955
+   "bodies": 86931
   },
   "concha_concha_renibus": {
    "minK": 66.06,
    "maxK": 468.0,
-   "bodies": 60338,
+   "bodies": 62373,
    "linkedMinK": 180.0,
    "linkedMaxK": 195.5,
-   "linkedBodies": 40493
+   "linkedBodies": 41857
   },
   "crystalline_shards_crystalline_shards": {
    "minK": 20.17,
    "maxK": 267.17,
-   "bodies": 4584
+   "bodies": 4718
   },
   "electricae_electricae_pluma": {
    "minK": 20.01,
    "maxK": 149.87,
-   "bodies": 9103
+   "bodies": 9497
   },
   "electricae_electricae_radialem": {
    "minK": 20.01,
    "maxK": 149.24,
-   "bodies": 17847
+   "bodies": 18265
   },
   "fonticulua_fonticulua_campestris": {
    "minK": 50.0,
    "maxK": 4566.0,
-   "bodies": 171308
+   "bodies": 176601
   },
   "fonticulua_fonticulua_digitos": {
    "minK": 82.71,
-   "maxK": 108.61,
-   "bodies": 39423
+   "maxK": 108.72,
+   "bodies": 40911
   },
   "fonticulua_fonticulua_fluctus": {
    "minK": 143.8,
    "maxK": 199.57,
-   "bodies": 893
+   "bodies": 915
   },
   "fonticulua_fonticulua_lapida": {
    "minK": 50.0,
    "maxK": 80.78,
-   "bodies": 40656
+   "bodies": 42177
   },
   "fonticulua_fonticulua_segmentatus": {
    "minK": 50.23,
-   "maxK": 74.67,
-   "bodies": 3096
+   "maxK": 75.07,
+   "bodies": 3234
   },
   "fonticulua_fonticulua_upupam": {
    "minK": 60.66,
    "maxK": 124.74,
-   "bodies": 17154
+   "bodies": 17840
   },
   "frutexa_frutexa_acus": {
    "minK": 145.97,
    "maxK": 5645.0,
-   "bodies": 81585,
+   "bodies": 84482,
    "linkedMinK": 145.97,
    "linkedMaxK": 195.5,
-   "linkedBodies": 81585
+   "linkedBodies": 84482
   },
   "frutexa_frutexa_collum": {
    "minK": 132.0,
    "maxK": 210.31,
-   "bodies": 2772
+   "bodies": 2880
   },
   "frutexa_frutexa_fera": {
    "minK": 146.07,
    "maxK": 195.4,
-   "bodies": 21553,
+   "bodies": 22564,
    "linkedMinK": 146.07,
    "linkedMaxK": 195.4,
-   "linkedBodies": 21553
+   "linkedBodies": 22564
   },
   "frutexa_frutexa_flabellum": {
    "minK": 152.0,
    "maxK": 176.64,
-   "bodies": 56991
+   "bodies": 59099
   },
   "frutexa_frutexa_flammasis": {
    "minK": 152.14,
-   "maxK": 176.67,
-   "bodies": 26151
+   "maxK": 176.72,
+   "bodies": 27183
   },
   "frutexa_frutexa_metallicum": {
    "minK": 100.11,
    "maxK": 399.94,
-   "bodies": 63568,
+   "bodies": 66086,
    "linkedMinK": 146.14,
    "linkedMaxK": 195.4,
-   "linkedBodies": 29677
+   "linkedBodies": 30872
   },
   "frutexa_frutexa_sponsae": {
    "minK": 391.27,
    "maxK": 452.15,
-   "bodies": 8659
+   "bodies": 8954
   },
   "fumerola_fumerola_aquatis": {
    "minK": 20.01,
    "maxK": 451.19,
-   "bodies": 7611
+   "bodies": 7878
   },
   "fumerola_fumerola_carbosis": {
    "minK": 20.01,
-   "maxK": 271.27,
-   "bodies": 6306
+   "maxK": 271.63,
+   "bodies": 6547
   },
   "fumerola_fumerola_extremus": {
    "minK": 50.67,
    "maxK": 642.0,
-   "bodies": 3659
+   "bodies": 3797
   },
   "fumerola_fumerola_nitris": {
    "minK": 20.01,
    "maxK": 249.78,
-   "bodies": 8561
+   "bodies": 8872
   },
   "fungoida_fungoida_bullarum": {
    "minK": 50.0,
    "maxK": 133.48,
-   "bodies": 23902
+   "bodies": 24945
   },
   "fungoida_fungoida_gelata": {
    "minK": 66.06,
    "maxK": 452.01,
-   "bodies": 56122,
+   "bodies": 58252,
    "linkedMinK": 180.0,
    "linkedMaxK": 195.5,
-   "linkedBodies": 44168
+   "linkedBodies": 45816
   },
   "fungoida_fungoida_setisis": {
    "minK": 67.18,
    "maxK": 176.67,
-   "bodies": 130498
+   "bodies": 136145
   },
   "fungoida_fungoida_stabitis": {
    "minK": 64.66,
    "maxK": 468.0,
-   "bodies": 40114,
+   "bodies": 41445,
    "linkedMinK": 180.0,
    "linkedMaxK": 195.5,
-   "linkedBodies": 32898
+   "linkedBodies": 34019
   },
   "osseus_osseus_cornibus": {
    "minK": 180.0,
    "maxK": 195.5,
-   "bodies": 14661
+   "bodies": 15245
   },
   "osseus_osseus_discus": {
    "minK": 52.96,
    "maxK": 642.0,
-   "bodies": 17061
+   "bodies": 17678
   },
   "osseus_osseus_fractus": {
    "minK": 180.0,
    "maxK": 190.0,
-   "bodies": 41699
+   "bodies": 43172
   },
   "osseus_osseus_pellebantus": {
    "minK": 191.0,
    "maxK": 195.5,
-   "bodies": 12899
+   "bodies": 13335
   },
   "osseus_osseus_pumice": {
    "minK": 42.76,
    "maxK": 135.83,
-   "bodies": 43374
+   "bodies": 44820
   },
   "osseus_osseus_spiralis": {
    "minK": 160.0,
-   "maxK": 176.64,
-   "bodies": 117914
+   "maxK": 176.72,
+   "bodies": 121759
   },
   "recepta_recepta_conditivus": {
    "minK": 132.0,
    "maxK": 272.87,
-   "bodies": 6881
+   "bodies": 7122
   },
   "recepta_recepta_deltahedronix": {
    "minK": 132.0,
    "maxK": 271.78,
-   "bodies": 4342
+   "bodies": 4487
   },
   "recepta_recepta_umbrux": {
    "minK": 132.0,
    "maxK": 272.9,
-   "bodies": 11758
+   "bodies": 12204
   },
   "sinuous_tuber_sinuous_tubers_albidum": {
    "minK": 202.95,
    "maxK": 493.84,
-   "bodies": 122
+   "bodies": 123
   },
   "sinuous_tuber_sinuous_tubers_blatteum": {
    "minK": 200.69,
    "maxK": 498.64,
-   "bodies": 211
+   "bodies": 219
   },
   "sinuous_tuber_sinuous_tubers_caeruleum": {
    "minK": 200.03,
    "maxK": 499.84,
-   "bodies": 1458
+   "bodies": 1507
   },
   "sinuous_tuber_sinuous_tubers_lindigoticum": {
    "minK": 201.04,
    "maxK": 499.38,
-   "bodies": 391
+   "bodies": 396
   },
   "sinuous_tuber_sinuous_tubers_prasinum": {
    "minK": 200.18,
    "maxK": 499.93,
-   "bodies": 2920
+   "bodies": 3012
   },
   "sinuous_tuber_sinuous_tubers_roseum": {
    "minK": 200.18,
    "maxK": 499.94,
-   "bodies": 579
+   "bodies": 591
   },
   "sinuous_tuber_sinuous_tubers_violaceum": {
    "minK": 208.72,
    "maxK": 496.0,
-   "bodies": 59
+   "bodies": 61
   },
   "sinuous_tuber_sinuous_tubers_viride": {
    "minK": 200.78,
    "maxK": 499.05,
-   "bodies": 150
+   "bodies": 152
   },
   "stratum_stratum_araneamus": {
-   "minK": 165.01,
+   "minK": 165.0,
    "maxK": 372.92,
-   "bodies": 12377
+   "bodies": 12729
   },
   "stratum_stratum_cucumisis": {
    "minK": 191.0,
    "maxK": 372.97,
-   "bodies": 16929
+   "bodies": 17437
   },
   "stratum_stratum_excutitus": {
    "minK": 165,
    "maxK": 190,
-   "bodies": 36832
+   "bodies": 38060
   },
   "stratum_stratum_frigus": {
    "minK": 191.0,
    "maxK": 372.93,
-   "bodies": 4156
+   "bodies": 4313
   },
   "stratum_stratum_laminamus": {
    "minK": 165.0,
    "maxK": 176.66,
-   "bodies": 15154
+   "bodies": 15626
   },
   "stratum_stratum_limaxus": {
    "minK": 165.0,
    "maxK": 190.0,
-   "bodies": 14453
+   "bodies": 14879
   },
   "stratum_stratum_paleas": {
    "minK": 165.0,
    "maxK": 449.99,
-   "bodies": 138652
+   "bodies": 143212
   },
   "stratum_stratum_tectonicas": {
    "minK": 165.0,
    "maxK": 3891.0,
-   "bodies": 274972
+   "bodies": 285055
   },
   "tubus_tubus_cavas": {
    "minK": 160.0,
    "maxK": 195.5,
-   "bodies": 39845
+   "bodies": 41111
   },
   "tubus_tubus_compagibus": {
    "minK": 160.0,
    "maxK": 195.5,
-   "bodies": 81483
+   "bodies": 84195
   },
   "tubus_tubus_conifer": {
    "minK": 160.0,
    "maxK": 195.4,
-   "bodies": 28071
+   "bodies": 29113
   },
   "tubus_tubus_rosarium": {
    "minK": 160.0,
-   "maxK": 176.67,
-   "bodies": 27841
+   "maxK": 176.72,
+   "bodies": 28741
   },
   "tubus_tubus_sororibus": {
    "minK": 160.0,
    "maxK": 194.61,
-   "bodies": 20251
+   "bodies": 20940
   },
   "tussock_tussock_albata": {
    "minK": 175.0,
    "maxK": 180,
-   "bodies": 40643
+   "bodies": 42063
   },
   "tussock_tussock_capillum": {
    "minK": 80.0,
    "maxK": 128.99,
-   "bodies": 19923
+   "bodies": 20606
   },
   "tussock_tussock_caputus": {
    "minK": 181.0,
    "maxK": 190.0,
-   "bodies": 43084
+   "bodies": 44493
   },
   "tussock_tussock_catena": {
    "minK": 152.0,
    "maxK": 176.67,
-   "bodies": 30727
+   "bodies": 31747
   },
   "tussock_tussock_cultro": {
    "minK": 152.0,
    "maxK": 176.66,
-   "bodies": 82080
+   "bodies": 84625
   },
   "tussock_tussock_divisa": {
    "minK": 152.16,
    "maxK": 176.64,
-   "bodies": 34500
+   "bodies": 35683
   },
   "tussock_tussock_ignis": {
    "minK": 161.0,
    "maxK": 170.0,
-   "bodies": 70301
+   "bodies": 72650
   },
   "tussock_tussock_pennata": {
    "minK": 145.63,
    "maxK": 155,
-   "bodies": 13373
+   "bodies": 13919
   },
   "tussock_tussock_pennatis": {
    "minK": 146.07,
    "maxK": 195.4,
-   "bodies": 40681
+   "bodies": 42280
   },
   "tussock_tussock_propagito": {
    "minK": 145.59,
    "maxK": 195.5,
-   "bodies": 76743
+   "bodies": 79304
   },
   "tussock_tussock_serrati": {
    "minK": 171.0,
    "maxK": 174.0,
-   "bodies": 29311
+   "bodies": 30366
   },
   "tussock_tussock_stigmasis": {
    "minK": 132.0,
    "maxK": 206.64,
-   "bodies": 5646
+   "bodies": 5866
   },
   "tussock_tussock_triticum": {
    "minK": 191.0,
    "maxK": 195.5,
-   "bodies": 15048
+   "bodies": 15543
   },
   "tussock_tussock_ventusa": {
    "minK": 155.0,
    "maxK": 160.0,
-   "bodies": 23816
+   "bodies": 24692
   },
   "tussock_tussock_virgam": {
    "minK": 390.07,
    "maxK": 449.99,
-   "bodies": 18129
+   "bodies": 18749
   }
  }
 }

@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HistogramEdgesFile } from "../shared/likelihoodBins.js";
 import type { SpeciesPrevalenceFile } from "../shared/speciesPrior.js";
+import { speciesTablePath } from "./speciesTables.js";
 
 const edgesCache = new Map<string, HistogramEdgesFile | null>();
 const prevalenceCache = new Map<string, SpeciesPrevalenceFile | null>();
@@ -26,7 +27,7 @@ export function histogramEdgesPath(projectRoot: string): string {
 }
 
 export function speciesPrevalencePath(projectRoot: string): string {
-  return join(projectRoot, "data", "exomastery", "species-prevalence.json");
+  return speciesTablePath(projectRoot, "species-prevalence.json");
 }
 
 export function loadHistogramEdges(projectRoot: string): HistogramEdgesFile | null {

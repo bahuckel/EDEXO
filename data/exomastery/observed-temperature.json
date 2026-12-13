@@ -1,7 +1,7 @@
 {
  "formatVersion": 1,
- "builtAt": "2026-11-16",
- "source": "Every confirmed sighting of the EDDN year (EDGalaxyData archive, 2.06 M bodies; codex entries and composition scans counted) against each species' 1.4.0 profile temperature envelope. Built by docs/perf/build_observed_temperature_140.py.",
+ "builtAt": "2026-12-13",
+ "source": "Every confirmed sighting (EDGalaxyData EDDN archive to 2026-11-13 plus EDEXO-API's species-per-body rows to 2026-12-12; codex entries and composition scans counted; hold-out D out; with the old corpus and Spansh DSS one-species genera: 2.14 M bodies) against each species' 1.4.0 profile temperature envelope. Built by docs/perf/build_observed_temperature_140.py (2026-12-13 rebuild, docs/perf/1.4.7/ratio).",
  "species": {
   "aleoida_aleoida_arcus": {
    "envelope": [
@@ -9,8 +9,8 @@
     179.999451
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.9523,
-   "bodies": 28728,
+   "siblingsOutside": 0.9524,
+   "bodies": 29837,
    "factor": 0.02
   },
   "aleoida_aleoida_coronamus": {
@@ -19,8 +19,8 @@
     189.999283
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.9525,
-   "bodies": 36854,
+   "siblingsOutside": 0.9526,
+   "bodies": 38096,
    "factor": 0.02
   },
   "aleoida_aleoida_gravis": {
@@ -29,8 +29,8 @@
     195.399353
    ],
    "ownOutside": 0.0001,
-   "siblingsOutside": 0.991,
-   "bodies": 15901,
+   "siblingsOutside": 0.9911,
+   "bodies": 16364,
    "factor": 0.02
   },
   "aleoida_aleoida_laminiae": {
@@ -39,8 +39,8 @@
     176.659515
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.6798,
-   "bodies": 30040,
+   "siblingsOutside": 0.6792,
+   "bodies": 31101,
    "factor": 0.02
   },
   "aleoida_aleoida_spica": {
@@ -49,8 +49,8 @@
     176.564758
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.7493,
-   "bodies": 18165,
+   "siblingsOutside": 0.7489,
+   "bodies": 18780,
    "factor": 0.02
   },
   "bacterium_bacterium_acies": {
@@ -59,8 +59,8 @@
     60.965549
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.8894,
-   "bodies": 110991,
+   "siblingsOutside": 0.8892,
+   "bodies": 115894,
    "factor": 0.02
   },
   "bacterium_bacterium_alcyoneum": {
@@ -69,8 +69,8 @@
     176.665741
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.8095,
-   "bodies": 187718,
+   "siblingsOutside": 0.8098,
+   "bodies": 194318,
    "factor": 0.02
   },
   "bacterium_bacterium_aurasus": {
@@ -79,8 +79,8 @@
     399.895935
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.5804,
-   "bodies": 330791,
+   "siblingsOutside": 0.5816,
+   "bodies": 342292,
    "factor": 0.02
   },
   "bacterium_bacterium_bullaris": {
@@ -89,8 +89,8 @@
     142.366165
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.8434,
-   "bodies": 74960,
+   "siblingsOutside": 0.8431,
+   "bodies": 78129,
    "factor": 0.02
   },
   "bacterium_bacterium_cerbrus": {
@@ -99,8 +99,8 @@
     499.993805
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.47,
-   "bodies": 187135,
+   "siblingsOutside": 0.4712,
+   "bodies": 193417,
    "factor": 0.02
   },
   "bacterium_bacterium_informem": {
@@ -109,8 +109,8 @@
     150.419235
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.7158,
-   "bodies": 101170,
+   "siblingsOutside": 0.7152,
+   "bodies": 105055,
    "factor": 0.02
   },
   "bacterium_bacterium_nebulus": {
@@ -119,8 +119,8 @@
     20.792891
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.9783,
-   "bodies": 4032,
+   "siblingsOutside": 0.978,
+   "bodies": 4210,
    "factor": 0.02
   },
   "bacterium_bacterium_omentum": {
@@ -130,7 +130,7 @@
    ],
    "ownOutside": 0.0001,
    "siblingsOutside": 0.0584,
-   "bodies": 8089,
+   "bodies": 8447,
    "factor": 0.02
   },
   "bacterium_bacterium_scopulum": {
@@ -139,8 +139,8 @@
     284.442017
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.0704,
-   "bodies": 5556,
+   "siblingsOutside": 0.0703,
+   "bodies": 5800,
    "factor": 0.02
   },
   "bacterium_bacterium_tela": {
@@ -150,7 +150,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 65112,
+   "bodies": 67700,
    "factor": 1.0
   },
   "bacterium_bacterium_verrata": {
@@ -160,7 +160,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.001,
-   "bodies": 7873,
+   "bodies": 8230,
    "factor": 0.02
   },
   "bacterium_bacterium_vesicula": {
@@ -169,8 +169,8 @@
     295.778961
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.1931,
-   "bodies": 199860,
+   "siblingsOutside": 0.1939,
+   "bodies": 207322,
    "factor": 0.02
   },
   "bacterium_bacterium_volu": {
@@ -179,8 +179,8 @@
     245.829269
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.5083,
-   "bodies": 11938,
+   "siblingsOutside": 0.5093,
+   "bodies": 12423,
    "factor": 0.02
   },
   "brain_trees_brain_tree_aureum": {
@@ -189,8 +189,8 @@
     499.758026
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.5139,
-   "bodies": 733,
+   "siblingsOutside": 0.514,
+   "bodies": 745,
    "factor": 0.02
   },
   "brain_trees_brain_tree_gypseeum": {
@@ -199,8 +199,8 @@
     329.830139
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.6232,
-   "bodies": 1501,
+   "siblingsOutside": 0.6243,
+   "bodies": 1521,
    "factor": 0.02
   },
   "brain_trees_brain_tree_lividum": {
@@ -209,8 +209,8 @@
     499.931671
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.5633,
-   "bodies": 2731,
+   "siblingsOutside": 0.5635,
+   "bodies": 2767,
    "factor": 0.02
   },
   "brain_trees_brain_tree_ostrinum": {
@@ -220,7 +220,7 @@
    ],
    "ownOutside": 0.0003,
    "siblingsOutside": 0.0001,
-   "bodies": 2964,
+   "bodies": 3022,
    "factor": 1.0
   },
   "brain_trees_brain_tree_puniceum": {
@@ -230,7 +230,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 1238,
+   "bodies": 1246,
    "factor": 0.02
   },
   "brain_trees_brain_tree_roseum": {
@@ -239,8 +239,8 @@
     499.987244
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.3777,
-   "bodies": 11846,
+   "siblingsOutside": 0.3784,
+   "bodies": 11983,
    "factor": 0.02
   },
   "brain_trees_brain_tree_viride": {
@@ -249,8 +249,8 @@
     254.210098
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.7443,
-   "bodies": 366,
+   "siblingsOutside": 0.7444,
+   "bodies": 369,
    "factor": 0.02
   },
   "cactoida_cactoida_cortexum": {
@@ -259,8 +259,8 @@
     197.317947
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.8525,
-   "bodies": 32869,
+   "siblingsOutside": 0.8522,
+   "bodies": 33861,
    "factor": 0.02
   },
   "cactoida_cactoida_lapis": {
@@ -269,8 +269,8 @@
     176.636032
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.756,
-   "bodies": 47453,
+   "siblingsOutside": 0.7559,
+   "bodies": 48891,
    "factor": 0.02
   },
   "cactoida_cactoida_peperatis": {
@@ -279,8 +279,8 @@
     176.665741
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.5825,
-   "bodies": 21350,
+   "siblingsOutside": 0.5828,
+   "bodies": 22028,
    "factor": 0.02
   },
   "cactoida_cactoida_pullulanta": {
@@ -289,8 +289,8 @@
     195.398087
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.7254,
-   "bodies": 14945,
+   "siblingsOutside": 0.7256,
+   "bodies": 15448,
    "factor": 0.02
   },
   "cactoida_cactoida_vermis": {
@@ -300,7 +300,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 18515,
+   "bodies": 19105,
    "factor": 1.0
   },
   "clypeus_clypeus_lacrimam": {
@@ -310,7 +310,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 28892,
+   "bodies": 29828,
    "factor": 1.0
   },
   "clypeus_clypeus_margaritus": {
@@ -320,7 +320,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 17969,
+   "bodies": 18650,
    "factor": 0.02
   },
   "clypeus_clypeus_speculumi": {
@@ -330,7 +330,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 9773,
+   "bodies": 10112,
    "factor": 0.02
   },
   "concha_concha_aureolas": {
@@ -339,8 +339,8 @@
     176.674271
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.4934,
-   "bodies": 28440,
+   "siblingsOutside": 0.4928,
+   "bodies": 29420,
    "factor": 0.02
   },
   "concha_concha_biconcavis": {
@@ -350,7 +350,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 1.0,
-   "bodies": 1437,
+   "bodies": 1495,
    "factor": 0.02
   },
   "concha_concha_labiata": {
@@ -360,7 +360,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.2356,
-   "bodies": 84000,
+   "bodies": 86976,
    "factor": 0.02
   },
   "concha_concha_renibus": {
@@ -369,8 +369,8 @@
     467.999969
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.0126,
-   "bodies": 60407,
+   "siblingsOutside": 0.0127,
+   "bodies": 62441,
    "factor": 0.02
   },
   "electricae_electricae_pluma": {
@@ -380,7 +380,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 9103,
+   "bodies": 9497,
    "factor": 1.0
   },
   "electricae_electricae_radialem": {
@@ -390,7 +390,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0002,
-   "bodies": 17862,
+   "bodies": 18280,
    "factor": 0.02
   },
   "fonticulua_fonticulua_campestris": {
@@ -399,8 +399,8 @@
     150.141312
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.0054,
-   "bodies": 171342,
+   "siblingsOutside": 0.0053,
+   "bodies": 176635,
    "factor": 0.02
   },
   "fonticulua_fonticulua_digitos": {
@@ -409,8 +409,8 @@
     108.606316
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.7736,
-   "bodies": 39428,
+   "siblingsOutside": 0.7737,
+   "bodies": 40916,
    "factor": 0.02
   },
   "fonticulua_fonticulua_fluctus": {
@@ -420,7 +420,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.9994,
-   "bodies": 893,
+   "bodies": 915,
    "factor": 0.02
   },
   "fonticulua_fonticulua_lapida": {
@@ -429,8 +429,8 @@
     80.78083
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.4625,
-   "bodies": 40658,
+   "siblingsOutside": 0.463,
+   "bodies": 42179,
    "factor": 0.02
   },
   "fonticulua_fonticulua_segmentatus": {
@@ -438,9 +438,9 @@
     50.228764,
     73.70327
    ],
-   "ownOutside": 0.0003,
-   "siblingsOutside": 0.5141,
-   "bodies": 3097,
+   "ownOutside": 0.0006,
+   "siblingsOutside": 0.5147,
+   "bodies": 3235,
    "factor": 0.02
   },
   "fonticulua_fonticulua_upupam": {
@@ -449,8 +449,8 @@
     124.74218
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.3332,
-   "bodies": 17154,
+   "siblingsOutside": 0.3322,
+   "bodies": 17840,
    "factor": 0.02
   },
   "frutexa_frutexa_acus": {
@@ -459,8 +459,8 @@
     196.742981
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.0627,
-   "bodies": 81655,
+   "siblingsOutside": 0.0625,
+   "bodies": 84551,
    "factor": 0.02
   },
   "frutexa_frutexa_collum": {
@@ -468,9 +468,9 @@
     132,
     167.586304
    ],
-   "ownOutside": 0.0004,
-   "siblingsOutside": 0.519,
-   "bodies": 2776,
+   "ownOutside": 0.0003,
+   "siblingsOutside": 0.5187,
+   "bodies": 2884,
    "factor": 0.02
   },
   "frutexa_frutexa_fera": {
@@ -479,8 +479,8 @@
     195.395325
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.047,
-   "bodies": 21572,
+   "siblingsOutside": 0.0469,
+   "bodies": 22583,
    "factor": 0.02
   },
   "frutexa_frutexa_flabellum": {
@@ -489,8 +489,8 @@
     176.64325
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.3014,
-   "bodies": 57002,
+   "siblingsOutside": 0.3008,
+   "bodies": 59110,
    "factor": 0.02
   },
   "frutexa_frutexa_flammasis": {
@@ -499,8 +499,8 @@
     176.665741
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.2623,
-   "bodies": 26201,
+   "siblingsOutside": 0.2619,
+   "bodies": 27233,
    "factor": 0.02
   },
   "frutexa_frutexa_metallicum": {
@@ -509,8 +509,8 @@
     399.940704
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.0436,
-   "bodies": 63580,
+   "siblingsOutside": 0.0435,
+   "bodies": 66098,
    "factor": 0.02
   },
   "frutexa_frutexa_sponsae": {
@@ -520,7 +520,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.9997,
-   "bodies": 8684,
+   "bodies": 8979,
    "factor": 0.02
   },
   "fumerola_fumerola_aquatis": {
@@ -530,7 +530,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0001,
-   "bodies": 7611,
+   "bodies": 7878,
    "factor": 0.02
   },
   "fumerola_fumerola_carbosis": {
@@ -540,7 +540,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0069,
-   "bodies": 6307,
+   "bodies": 6548,
    "factor": 0.02
   },
   "fumerola_fumerola_extremus": {
@@ -550,7 +550,7 @@
    ],
    "ownOutside": 0.0003,
    "siblingsOutside": 0.022,
-   "bodies": 3665,
+   "bodies": 3803,
    "factor": 0.02
   },
   "fumerola_fumerola_nitris": {
@@ -559,8 +559,8 @@
     249.775146
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.0107,
-   "bodies": 8561,
+   "siblingsOutside": 0.0108,
+   "bodies": 8872,
    "factor": 0.02
   },
   "fungoida_fungoida_bullarum": {
@@ -569,8 +569,8 @@
     133.481216
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.9771,
-   "bodies": 23904,
+   "siblingsOutside": 0.9772,
+   "bodies": 24947,
    "factor": 0.02
   },
   "fungoida_fungoida_gelata": {
@@ -579,8 +579,8 @@
     452.013153
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.0245,
-   "bodies": 56186,
+   "siblingsOutside": 0.0246,
+   "bodies": 58316,
    "factor": 0.02
   },
   "fungoida_fungoida_setisis": {
@@ -589,8 +589,8 @@
     176.671616
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.8388,
-   "bodies": 130573,
+   "siblingsOutside": 0.838,
+   "bodies": 136220,
    "factor": 0.02
   },
   "fungoida_fungoida_stabitis": {
@@ -599,8 +599,8 @@
     467.999969
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.02,
-   "bodies": 40150,
+   "siblingsOutside": 0.0201,
+   "bodies": 41480,
    "factor": 0.02
   },
   "osseus_osseus_cornibus": {
@@ -609,8 +609,8 @@
     195.399765
    ],
    "ownOutside": 0.0001,
-   "siblingsOutside": 0.7656,
-   "bodies": 14676,
+   "siblingsOutside": 0.7653,
+   "bodies": 15260,
    "factor": 0.02
   },
   "osseus_osseus_discus": {
@@ -620,7 +620,7 @@
    ],
    "ownOutside": 0.0001,
    "siblingsOutside": 0.0074,
-   "bodies": 17088,
+   "bodies": 17705,
    "factor": 0.02
   },
   "osseus_osseus_fractus": {
@@ -629,8 +629,8 @@
     189.999512
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.9426,
-   "bodies": 41721,
+   "siblingsOutside": 0.9421,
+   "bodies": 43194,
    "factor": 0.02
   },
   "osseus_osseus_pellebantus": {
@@ -640,7 +640,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.9879,
-   "bodies": 12909,
+   "bodies": 13344,
    "factor": 0.02
   },
   "osseus_osseus_pumice": {
@@ -650,7 +650,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.9937,
-   "bodies": 43384,
+   "bodies": 44830,
    "factor": 0.02
   },
   "osseus_osseus_spiralis": {
@@ -659,8 +659,8 @@
     187.282333
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.647,
-   "bodies": 117979,
+   "siblingsOutside": 0.6465,
+   "bodies": 121824,
    "factor": 0.02
   },
   "recepta_recepta_conditivus": {
@@ -670,7 +670,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 6881,
+   "bodies": 7122,
    "factor": 1.0
   },
   "recepta_recepta_deltahedronix": {
@@ -679,8 +679,8 @@
     271.784088
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.0004,
-   "bodies": 4346,
+   "siblingsOutside": 0.0005,
+   "bodies": 4491,
    "factor": 0.02
   },
   "recepta_recepta_umbrux": {
@@ -690,7 +690,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 11760,
+   "bodies": 12206,
    "factor": 1.0
   },
   "sinuous_tuber_sinuous_tubers_albidum": {
@@ -699,9 +699,9 @@
     492.948853
    ],
    "ownOutside": 0.0081,
-   "siblingsOutside": 0.0505,
-   "bodies": 123,
-   "factor": 0.161
+   "siblingsOutside": 0.0508,
+   "bodies": 124,
+   "factor": 0.159
   },
   "sinuous_tuber_sinuous_tubers_blatteum": {
    "envelope": [
@@ -709,8 +709,8 @@
     498.641998
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.0053,
-   "bodies": 211,
+   "siblingsOutside": 0.0055,
+   "bodies": 219,
    "factor": 0.02
   },
   "sinuous_tuber_sinuous_tubers_caeruleum": {
@@ -720,7 +720,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 1458,
+   "bodies": 1507,
    "factor": 1.0
   },
   "sinuous_tuber_sinuous_tubers_lindigoticum": {
@@ -729,8 +729,8 @@
     499.379456
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.0042,
-   "bodies": 391,
+   "siblingsOutside": 0.0041,
+   "bodies": 396,
    "factor": 0.02
   },
   "sinuous_tuber_sinuous_tubers_prasinum": {
@@ -740,7 +740,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 2922,
+   "bodies": 3014,
    "factor": 1.0
   },
   "sinuous_tuber_sinuous_tubers_roseum": {
@@ -750,7 +750,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 586,
+   "bodies": 598,
    "factor": 1.0
   },
   "sinuous_tuber_sinuous_tubers_viride": {
@@ -759,8 +759,8 @@
     499.046204
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.0045,
-   "bodies": 150,
+   "siblingsOutside": 0.0046,
+   "bodies": 152,
    "factor": 0.02
   },
   "stratum_stratum_araneamus": {
@@ -770,7 +770,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0238,
-   "bodies": 12377,
+   "bodies": 12729,
    "factor": 0.02
   },
   "stratum_stratum_cucumisis": {
@@ -779,8 +779,8 @@
     372.965179
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.758,
-   "bodies": 16939,
+   "siblingsOutside": 0.7576,
+   "bodies": 17445,
    "factor": 0.02
   },
   "stratum_stratum_excutitus": {
@@ -789,8 +789,8 @@
     189.997803
    ],
    "ownOutside": 0.0001,
-   "siblingsOutside": 0.3127,
-   "bodies": 36858,
+   "siblingsOutside": 0.313,
+   "bodies": 38086,
    "factor": 0.02
   },
   "stratum_stratum_frigus": {
@@ -799,8 +799,8 @@
     372.929504
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.739,
-   "bodies": 4156,
+   "siblingsOutside": 0.7387,
+   "bodies": 4313,
    "factor": 0.02
   },
   "stratum_stratum_laminamus": {
@@ -809,8 +809,8 @@
     176.659515
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.5345,
-   "bodies": 15160,
+   "siblingsOutside": 0.5347,
+   "bodies": 15632,
    "factor": 0.02
   },
   "stratum_stratum_limaxus": {
@@ -819,8 +819,8 @@
     189.997528
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.2987,
-   "bodies": 14470,
+   "siblingsOutside": 0.299,
+   "bodies": 14896,
    "factor": 0.02
   },
   "stratum_stratum_paleas": {
@@ -830,7 +830,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 138759,
+   "bodies": 143319,
    "factor": 0.02
   },
   "stratum_stratum_tectonicas": {
@@ -840,8 +840,8 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 275053,
-   "factor": 0.868
+   "bodies": 285136,
+   "factor": 0.864
   },
   "tubus_tubus_cavas": {
    "envelope": [
@@ -850,7 +850,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 39902,
+   "bodies": 41168,
    "factor": 1.0
   },
   "tubus_tubus_compagibus": {
@@ -860,7 +860,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 81516,
+   "bodies": 84228,
    "factor": 1.0
   },
   "tubus_tubus_conifer": {
@@ -870,7 +870,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0,
-   "bodies": 28078,
+   "bodies": 29120,
    "factor": 0.02
   },
   "tubus_tubus_rosarium": {
@@ -879,8 +879,8 @@
     176.674271
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.0994,
-   "bodies": 27850,
+   "siblingsOutside": 0.0991,
+   "bodies": 28750,
    "factor": 0.02
   },
   "tubus_tubus_sororibus": {
@@ -890,7 +890,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.0002,
-   "bodies": 20252,
+   "bodies": 20941,
    "factor": 0.02
   },
   "tussock_tussock_albata": {
@@ -899,8 +899,8 @@
     179.999786
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.9539,
-   "bodies": 40652,
+   "siblingsOutside": 0.954,
+   "bodies": 42072,
    "factor": 0.02
   },
   "tussock_tussock_capillum": {
@@ -908,9 +908,9 @@
     80,
     128.986404
    ],
-   "ownOutside": 0.0001,
+   "ownOutside": 0.0,
    "siblingsOutside": 1.0,
-   "bodies": 19926,
+   "bodies": 20609,
    "factor": 0.02
   },
   "tussock_tussock_caputus": {
@@ -919,8 +919,8 @@
     189.998978
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.9483,
-   "bodies": 43099,
+   "siblingsOutside": 0.9484,
+   "bodies": 44508,
    "factor": 0.02
   },
   "tussock_tussock_catena": {
@@ -929,8 +929,8 @@
     176.674271
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.3412,
-   "bodies": 30770,
+   "siblingsOutside": 0.3411,
+   "bodies": 31790,
    "factor": 0.02
   },
   "tussock_tussock_cultro": {
@@ -939,8 +939,8 @@
     176.659515
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.3795,
-   "bodies": 82113,
+   "siblingsOutside": 0.3792,
+   "bodies": 84658,
    "factor": 0.02
   },
   "tussock_tussock_divisa": {
@@ -949,8 +949,8 @@
     176.639496
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.3454,
-   "bodies": 34503,
+   "siblingsOutside": 0.3453,
+   "bodies": 35686,
    "factor": 0.02
   },
   "tussock_tussock_ignis": {
@@ -959,8 +959,8 @@
     169.999695
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.751,
-   "bodies": 70313,
+   "siblingsOutside": 0.7513,
+   "bodies": 72662,
    "factor": 0.02
   },
   "tussock_tussock_pennata": {
@@ -969,8 +969,8 @@
     153.999771
    ],
    "ownOutside": 0.0001,
-   "siblingsOutside": 0.9858,
-   "bodies": 13374,
+   "siblingsOutside": 0.9856,
+   "bodies": 13920,
    "factor": 0.02
   },
   "tussock_tussock_pennatis": {
@@ -979,8 +979,8 @@
     195.399155
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.0858,
-   "bodies": 40735,
+   "siblingsOutside": 0.0859,
+   "bodies": 42334,
    "factor": 0.02
   },
   "tussock_tussock_propagito": {
@@ -989,8 +989,8 @@
     197.317947
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.0924,
-   "bodies": 76842,
+   "siblingsOutside": 0.0925,
+   "bodies": 79403,
    "factor": 0.02
   },
   "tussock_tussock_serrati": {
@@ -999,8 +999,8 @@
     173.999954
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.8998,
-   "bodies": 29314,
+   "siblingsOutside": 0.9,
+   "bodies": 30369,
    "factor": 0.02
   },
   "tussock_tussock_stigmasis": {
@@ -1009,8 +1009,8 @@
     167.919678
    ],
    "ownOutside": 0.0002,
-   "siblingsOutside": 0.586,
-   "bodies": 5649,
+   "siblingsOutside": 0.5855,
+   "bodies": 5869,
    "factor": 0.02
   },
   "tussock_tussock_triticum": {
@@ -1020,7 +1020,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 0.9856,
-   "bodies": 15051,
+   "bodies": 15545,
    "factor": 0.02
   },
   "tussock_tussock_ventusa": {
@@ -1029,8 +1029,8 @@
     159.999756
    ],
    "ownOutside": 0.0,
-   "siblingsOutside": 0.9394,
-   "bodies": 23817,
+   "siblingsOutside": 0.9392,
+   "bodies": 24693,
    "factor": 0.02
   },
   "tussock_tussock_virgam": {
@@ -1040,7 +1040,7 @@
    ],
    "ownOutside": 0.0,
    "siblingsOutside": 1.0,
-   "bodies": 18161,
+   "bodies": 18781,
    "factor": 0.02
   }
  }

@@ -1,111 +1,111 @@
 {
   "formatVersion": 1,
-  "builtAt": "2026-11-15T01:57:36.456058Z",
-  "bodies": 2081985,
+  "builtAt": "2026-12-13T01:05:24.823404Z",
+  "bodies": 2158463,
   "genera": {
     "aleoida": {
       "label": "Aleoida",
-      "bodies": 131323
+      "bodies": 136032
     },
     "amphora": {
       "label": "Amphora",
-      "bodies": 758
+      "bodies": 789
     },
     "anemone": {
       "label": "Anemone",
-      "bodies": 14678
+      "bodies": 15083
     },
     "bacterium": {
       "label": "Bacterium",
-      "bodies": 1309307
+      "bodies": 1360180
     },
     "bark-mound": {
       "label": "Bark Mounds",
-      "bodies": 4977
+      "bodies": 5125
     },
     "brain-tree": {
       "label": "Brain Trees",
-      "bodies": 16530
+      "bodies": 16754
     },
     "cactoida": {
       "label": "Cactoida",
-      "bodies": 136811
+      "bodies": 141240
     },
     "clypeus": {
       "label": "Clypeus",
-      "bodies": 57205
+      "bodies": 59245
     },
     "concha": {
       "label": "Concha",
-      "bodies": 176413
+      "bodies": 182799
     },
     "crystalline-shards": {
       "label": "Crystalline Shards",
-      "bodies": 4620
+      "bodies": 4775
     },
     "electricae": {
       "label": "Electricae",
-      "bodies": 27127
+      "bodies": 28016
     },
     "fonticulua": {
       "label": "Fonticulua",
-      "bodies": 275377
+      "bodies": 285061
     },
     "frutexa": {
       "label": "Frutexa",
-      "bodies": 264649
+      "bodies": 275322
     },
     "fumerola": {
       "label": "Fumerola",
-      "bodies": 26448
+      "bodies": 27454
     },
     "fungoida": {
       "label": "Fungoida",
-      "bodies": 254245
+      "bodies": 265185
     },
     "osseus": {
       "label": "Osseus",
-      "bodies": 251023
+      "bodies": 259937
     },
     "recepta": {
       "label": "Recepta",
-      "bodies": 23201
+      "bodies": 24081
     },
     "sinuous-tubers": {
       "label": "Sinuous Tuber",
-      "bodies": 5821
+      "bodies": 6022
     },
     "stratum": {
       "label": "Stratum",
-      "bodies": 518964
+      "bodies": 537545
     },
     "tubus": {
       "label": "Tubus",
-      "bodies": 199855
+      "bodies": 206847
     },
     "tussock": {
       "label": "Tussock",
-      "bodies": 550701
+      "bodies": 570327
     }
   },
   "pairs": {
-    "aleoida|bacterium": 67120,
-    "aleoida|cactoida": 23036,
-    "aleoida|clypeus": 13107,
-    "aleoida|concha": 39530,
-    "aleoida|frutexa": 30980,
-    "aleoida|fumerola": 74,
-    "aleoida|fungoida": 47643,
-    "aleoida|osseus": 32817,
-    "aleoida|recepta": 465,
-    "aleoida|stratum": 63093,
-    "aleoida|tubus": 16343,
-    "aleoida|tussock": 69314,
-    "amphora|anemone": 3,
+    "aleoida|bacterium": 69619,
+    "aleoida|cactoida": 23780,
+    "aleoida|clypeus": 13547,
+    "aleoida|concha": 40990,
+    "aleoida|frutexa": 32188,
+    "aleoida|fumerola": 76,
+    "aleoida|fungoida": 49456,
+    "aleoida|osseus": 34059,
+    "aleoida|recepta": 487,
+    "aleoida|stratum": 65176,
+    "aleoida|tubus": 16859,
+    "aleoida|tussock": 71821,
+    "amphora|anemone": 4,
     "amphora|brain-tree": 64,
     "anemone|bacterium": 79,
-    "anemone|bark-mound": 134,
-    "anemone|brain-tree": 253,
+    "anemone|bark-mound": 140,
+    "anemone|brain-tree": 256,
     "anemone|cactoida": 4,
     "anemone|concha": 2,
     "anemone|crystalline-shards": 2,
@@ -115,28 +115,28 @@
     "anemone|fungoida": 3,
     "anemone|osseus": 3,
     "anemone|recepta": 1,
-    "anemone|sinuous-tubers": 21,
-    "anemone|stratum": 40,
+    "anemone|sinuous-tubers": 22,
+    "anemone|stratum": 41,
     "anemone|tubus": 1,
     "anemone|tussock": 4,
-    "bacterium|bark-mound": 32,
-    "bacterium|brain-tree": 98,
-    "bacterium|cactoida": 85636,
-    "bacterium|clypeus": 31706,
-    "bacterium|concha": 93201,
-    "bacterium|crystalline-shards": 153,
-    "bacterium|electricae": 13455,
-    "bacterium|fonticulua": 170451,
-    "bacterium|frutexa": 161512,
-    "bacterium|fumerola": 14904,
-    "bacterium|fungoida": 148831,
-    "bacterium|osseus": 154527,
-    "bacterium|recepta": 6159,
-    "bacterium|sinuous-tubers": 43,
-    "bacterium|stratum": 298138,
-    "bacterium|tubus": 113471,
-    "bacterium|tussock": 338853,
-    "bark-mound|brain-tree": 309,
+    "bacterium|bark-mound": 33,
+    "bacterium|brain-tree": 102,
+    "bacterium|cactoida": 88663,
+    "bacterium|clypeus": 32843,
+    "bacterium|concha": 96837,
+    "bacterium|crystalline-shards": 168,
+    "bacterium|electricae": 14013,
+    "bacterium|fonticulua": 177488,
+    "bacterium|frutexa": 168734,
+    "bacterium|fumerola": 15598,
+    "bacterium|fungoida": 155549,
+    "bacterium|osseus": 160512,
+    "bacterium|recepta": 6418,
+    "bacterium|sinuous-tubers": 44,
+    "bacterium|stratum": 308696,
+    "bacterium|tubus": 117649,
+    "bacterium|tussock": 351953,
+    "bark-mound|brain-tree": 310,
     "bark-mound|cactoida": 1,
     "bark-mound|clypeus": 1,
     "bark-mound|concha": 1,
@@ -144,7 +144,7 @@
     "bark-mound|fumerola": 6,
     "bark-mound|osseus": 1,
     "bark-mound|recepta": 5,
-    "bark-mound|stratum": 16,
+    "bark-mound|stratum": 19,
     "brain-tree|cactoida": 3,
     "brain-tree|clypeus": 3,
     "brain-tree|concha": 2,
@@ -153,93 +153,93 @@
     "brain-tree|fungoida": 1,
     "brain-tree|osseus": 3,
     "brain-tree|recepta": 10,
-    "brain-tree|sinuous-tubers": 206,
-    "brain-tree|stratum": 55,
+    "brain-tree|sinuous-tubers": 208,
+    "brain-tree|stratum": 60,
     "brain-tree|tussock": 3,
-    "cactoida|clypeus": 25015,
-    "cactoida|concha": 33251,
-    "cactoida|frutexa": 71959,
-    "cactoida|fumerola": 147,
-    "cactoida|fungoida": 64402,
-    "cactoida|osseus": 65027,
-    "cactoida|recepta": 245,
-    "cactoida|stratum": 47219,
-    "cactoida|tubus": 11105,
-    "cactoida|tussock": 80723,
-    "clypeus|concha": 23596,
-    "clypeus|frutexa": 16978,
-    "clypeus|fumerola": 78,
-    "clypeus|fungoida": 27960,
-    "clypeus|osseus": 24899,
+    "cactoida|clypeus": 25866,
+    "cactoida|concha": 34360,
+    "cactoida|frutexa": 74516,
+    "cactoida|fumerola": 153,
+    "cactoida|fungoida": 66913,
+    "cactoida|osseus": 67418,
+    "cactoida|recepta": 248,
+    "cactoida|stratum": 48703,
+    "cactoida|tubus": 11461,
+    "cactoida|tussock": 83444,
+    "clypeus|concha": 24407,
+    "clypeus|frutexa": 17641,
+    "clypeus|fumerola": 80,
+    "clypeus|fungoida": 28949,
+    "clypeus|osseus": 25782,
     "clypeus|recepta": 78,
-    "clypeus|stratum": 21579,
-    "clypeus|tubus": 827,
-    "clypeus|tussock": 35633,
-    "concha|frutexa": 55157,
-    "concha|fumerola": 458,
-    "concha|fungoida": 63892,
-    "concha|osseus": 44353,
-    "concha|recepta": 987,
-    "concha|stratum": 31390,
-    "concha|tubus": 40969,
-    "concha|tussock": 95810,
+    "clypeus|stratum": 22324,
+    "clypeus|tubus": 849,
+    "clypeus|tussock": 36918,
+    "concha|frutexa": 57109,
+    "concha|fumerola": 474,
+    "concha|fungoida": 66203,
+    "concha|osseus": 46035,
+    "concha|recepta": 1023,
+    "concha|stratum": 32424,
+    "concha|tubus": 42466,
+    "concha|tussock": 99428,
     "crystalline-shards|electricae": 2,
-    "crystalline-shards|fonticulua": 25,
-    "crystalline-shards|fumerola": 94,
+    "crystalline-shards|fonticulua": 26,
+    "crystalline-shards|fumerola": 101,
     "crystalline-shards|fungoida": 2,
     "crystalline-shards|osseus": 5,
     "crystalline-shards|recepta": 1,
     "crystalline-shards|stratum": 1,
     "crystalline-shards|tussock": 1,
-    "electricae|fonticulua": 15988,
-    "electricae|fumerola": 606,
-    "fonticulua|fumerola": 6832,
-    "fonticulua|fungoida": 7179,
-    "fonticulua|osseus": 9603,
-    "fonticulua|recepta": 76,
-    "fonticulua|tussock": 6288,
-    "frutexa|fumerola": 235,
-    "frutexa|fungoida": 91520,
-    "frutexa|osseus": 64926,
-    "frutexa|recepta": 3123,
-    "frutexa|stratum": 77412,
-    "frutexa|tubus": 44742,
-    "frutexa|tussock": 171951,
-    "fumerola|fungoida": 1189,
-    "fumerola|osseus": 2832,
-    "fumerola|recepta": 1126,
-    "fumerola|stratum": 139,
-    "fumerola|tubus": 196,
-    "fumerola|tussock": 759,
-    "fungoida|osseus": 122887,
-    "fungoida|recepta": 430,
-    "fungoida|stratum": 71480,
-    "fungoida|tubus": 14183,
-    "fungoida|tussock": 139118,
-    "osseus|recepta": 287,
-    "osseus|stratum": 78383,
-    "osseus|tubus": 19750,
-    "osseus|tussock": 131480,
-    "recepta|stratum": 550,
-    "recepta|tubus": 933,
-    "recepta|tussock": 6619,
+    "electricae|fonticulua": 16557,
+    "electricae|fumerola": 627,
+    "fonticulua|fumerola": 7078,
+    "fonticulua|fungoida": 7493,
+    "fonticulua|osseus": 9950,
+    "fonticulua|recepta": 78,
+    "fonticulua|tussock": 6505,
+    "frutexa|fumerola": 244,
+    "frutexa|fungoida": 95571,
+    "frutexa|osseus": 67610,
+    "frutexa|recepta": 3254,
+    "frutexa|stratum": 80590,
+    "frutexa|tubus": 46557,
+    "frutexa|tussock": 179221,
+    "fumerola|fungoida": 1244,
+    "fumerola|osseus": 2943,
+    "fumerola|recepta": 1169,
+    "fumerola|stratum": 144,
+    "fumerola|tubus": 203,
+    "fumerola|tussock": 802,
+    "fungoida|osseus": 128362,
+    "fungoida|recepta": 442,
+    "fungoida|stratum": 74321,
+    "fungoida|tubus": 14794,
+    "fungoida|tussock": 144936,
+    "osseus|recepta": 298,
+    "osseus|stratum": 81065,
+    "osseus|tubus": 20434,
+    "osseus|tussock": 136294,
+    "recepta|stratum": 571,
+    "recepta|tubus": 976,
+    "recepta|tussock": 6893,
     "sinuous-tubers|stratum": 28,
-    "stratum|tubus": 61636,
-    "stratum|tussock": 204411,
-    "tubus|tussock": 120915
+    "stratum|tubus": 63647,
+    "stratum|tussock": 211332,
+    "tubus|tussock": 125098
   },
   "setSizes": {
-    "1": 1052875,
-    "2": 494393,
-    "3": 219059,
-    "4": 154913,
-    "5": 83227,
-    "6": 44131,
-    "7": 20727,
-    "8": 8968,
-    "9": 3160,
-    "10": 504,
-    "11": 27,
+    "1": 1091705,
+    "2": 512061,
+    "3": 226726,
+    "4": 160828,
+    "5": 86600,
+    "6": 45848,
+    "7": 21558,
+    "8": 9313,
+    "9": 3266,
+    "10": 529,
+    "11": 28,
     "12": 1
   },
   "unmappedLabels": []
