@@ -73,9 +73,9 @@ const dBase = (gx: number, gy: number, gz: number) => {
 describe("the replaced-boxel file", () => {
   it("holds the EDDN year's verdicts for mass codes d and e", () => {
     const t = loadReplacedTable(root)!;
-    expect(t.bases.length).toBe(577_879 + 80_504);
-    expect(t.replaced.reduce((a, b) => a + b, 0)).toBe(63_020 + 3_625);
-    expect(t.meta).toMatchObject({ massCoded: { boxels: 577_879, replaced: 63_020 }, massCodee: { boxels: 80_504 } });
+    expect(t.bases.length).toBe(621_739 + 86_563);
+    expect(t.replaced.reduce((a, b) => a + b, 0)).toBe(67_374 + 3_879);
+    expect(t.meta).toMatchObject({ massCoded: { boxels: 621_739, replaced: 67_374 }, massCodee: { boxels: 86_563 } });
   });
 
   it("puts each boxel where its address does", () => {
