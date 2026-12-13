@@ -106,8 +106,8 @@ describe("the Discovery scan section during a jump", () => {
     show(d);
     const view = host.querySelector('[data-f="hyperspace"]')!;
     expect(view.textContent).toContain("Hyperspace jump in progress...");
-    // The game's mark (owner 2026-12-13): a hexagon of 54 small triangles (hudJumpMark.test.ts checks the tiling).
-    expect(view.querySelectorAll(".fss-jump__tri")).toHaveLength(54);
+    // The game's mark (owner 2026-12-13): a spinner of 24 small triangles (hudJumpMark.test.ts checks the tiling).
+    expect(view.querySelectorAll(".fss-jump__tri")).toHaveLength(24);
     const rows = view.querySelectorAll(".fss-jump__nums > div");
     expect(rows).toHaveLength(2);
     expect(rows[0]!.textContent).toBe("45.30ly");

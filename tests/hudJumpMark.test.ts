@@ -24,14 +24,16 @@ describe("the jump mark", () => {
     }
   });
 
-  it("gives each its own brightness and a place round the circle; only the outer ones drift", () => {
+  it("is 24 triangles, each with its own slight brightness, a place round the circle and a way in from outside", () => {
     const tris = jumpTriangles();
-    expect(tris.every((t) => t.base >= 0.35 && t.base <= 1 && t.turn >= 0 && t.turn < 1)).toBe(true);
-    expect(new Set(tris.map((t) => t.base)).size).toBeGreaterThan(20);
-    const drift = tris.filter((t) => t.dx || t.dy);
-    expect(drift.length).toBeGreaterThan(0);
-    expect(drift.length).toBeLessThan(tris.length);
-    // The wave covers the whole turn.
+    expect(tris).toHaveLength(24);
+    expect(tris.every((t) => t.base >= 0.7 && t.base <= 1 && t.turn >= 0 && t.turn < 1)).toBe(true);
+    expect(new Set(tris.map((t) => t.base)).size).toBeGreaterThan(8);
+    // Every one flies in from outside, the outer ring from farther.
+    const far = tris.map((t) => Math.hypot(t.dx, t.dy));
+    expect(Math.min(...far)).toBeGreaterThan(0);
+    expect(new Set(far.map((x) => Math.round(x))).size).toBe(2);
+    // The head covers the whole turn.
     expect(Math.min(...tris.map((t) => t.turn))).toBeLessThan(0.1);
     expect(Math.max(...tris.map((t) => t.turn))).toBeGreaterThan(0.9);
   });

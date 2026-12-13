@@ -654,32 +654,49 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
   filter: drop-shadow(0 0 2px var(--hud));
 }
 /*
-  The game's jump mark (owner 2026-12-13): each small triangle at its own brightness (--b), a bright wave going round
-  (the delays follow each one's angle), the outer ones drifting out (--dx, --dy) as it passes.
+  The game's jump mark (owner 2026-12-13, from his shot): a spinner of 24 triangles. Each one, as the head comes round
+  (its delay follows its angle): flies in from outside (--dx, --dy) and lights up brightest, dims through the trail to a
+  dark ember, goes out, and stays out through the gap until the head is back. --b: its own slight brightness.
 */
 .fss-jump__tri {
   fill: var(--hud-hi);
-  opacity: var(--b, 0.7);
-  animation: fss-jump-turn 1.6s linear infinite;
+  opacity: 0;
+  animation: fss-jump-turn 1.5s linear infinite;
 }
 @keyframes fss-jump-turn {
-  0%,
-  100% {
-    opacity: var(--b, 0.7);
-    transform: translate(0, 0);
-  }
-  12% {
-    opacity: 1;
+  0% {
+    opacity: 0;
+    fill: color-mix(in srgb, var(--hud-hi) 70%, #fff);
     transform: translate(var(--dx, 0), var(--dy, 0));
   }
-  30% {
-    opacity: calc(var(--b, 0.7) * 0.55);
+  7% {
+    opacity: 1;
+    fill: color-mix(in srgb, var(--hud-hi) 70%, #fff);
+    transform: translate(0, 0);
+  }
+  28% {
+    opacity: calc(var(--b, 0.85) * 0.95);
+    fill: var(--hud-hi);
+  }
+  50% {
+    opacity: calc(var(--b, 0.85) * 0.85);
+    fill: var(--hud);
+  }
+  66% {
+    opacity: calc(var(--b, 0.85) * 0.55);
+    fill: color-mix(in srgb, var(--hud) 60%, #000);
+  }
+  74%,
+  100% {
+    opacity: 0;
+    fill: color-mix(in srgb, var(--hud) 60%, #000);
     transform: translate(0, 0);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .fss-jump__tri {
     animation: none;
+    opacity: var(--b, 0.85);
   }
 }
 .fss-jump__text {

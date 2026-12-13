@@ -16,8 +16,9 @@ function complete(d: HudSnapshot): boolean {
   progress...", and the jump's length and fuel on two rows at the right (server/hyperspaceJump.ts; the fuel is the
   drive's law at the ship's mass, so "≈"). FSDJump ends it and the honk line comes back.
 
-  The mark as the game draws it (owner 2026-12-13, with a shot of it): a flat-topped hexagon tiled with small triangles
-  of different brightness, a bright wave going round it, and the outer ones drifting out a little as it passes.
+  The mark as the game draws it (owner 2026-12-13, with a shot of it): a flat-topped hexagon of 24 small triangles as a
+  spinner going round: triangles fly in at the head and light up brightest, the trail behind dims to a dark ember and
+  goes out, and a gap stays empty until the head comes round again (hud.css fss-jump-turn).
 */
 type Jump = NonNullable<HudSnapshot["hyperspaceJump"]>;
 /** Tonnes as a jump takes them: a long jump in tenths or hundredths, a short hop in thousandths (0.0021 t). */
@@ -26,11 +27,11 @@ const pts = (ps: readonly (readonly [number, number])[]) => ps.map(([x, y]) => x
 
 export interface JumpTri {
   points: string;
-  /** Its own brightness, 0.35-1 (fixed per triangle, as the game's vary). */
+  /** Its own brightness, 0.7-1 (fixed per triangle, as the game's vary a little). */
   base: number;
-  /** Where the wave reaches it: its angle round the centre, 0-1 of a turn. */
+  /** Where the head reaches it: its angle round the centre, 0-1 of a turn, clockwise from the top. */
   turn: number;
-  /** How far it drifts out at the wave (outer ring only), in the drawing's units. */
+  /** Where it flies in from (outward, the outer ring farther), in the drawing's units. */
   dx: number;
   dy: number;
 }
@@ -39,7 +40,7 @@ export interface JumpTri {
  * The hexagon's small triangles: a flat-topped hexagon of side n triangles (6·n² of them), rows of up and down
  * triangles with horizontal bases, each shrunk a little inside its own outline so the gaps show.
  */
-export function jumpTriangles(n = 3, radius = 46): JumpTri[] {
+export function jumpTriangles(n = 2, radius = 46): JumpTri[] {
   const a = radius / n;
   const h = (a * Math.sqrt(3)) / 2;
   const top = n * h;
@@ -68,16 +69,16 @@ export function jumpTriangles(n = 3, radius = 46): JumpTri[] {
       const shrink = 0.84;
       const i = out.length;
       // A fixed spread of brightness (a small hash, not random: the same on every render).
-      const base = 0.35 + 0.65 * (((((i * 7919 + r * 104729 + k * 1299709) % 997) + 997) % 997) / 996);
+      const base = 0.7 + 0.3 * (((((i * 7919 + r * 104729 + k * 1299709) % 997) + 997) % 997) / 996);
       const ang = Math.atan2(cy, cx);
       const dist = Math.hypot(cx, cy);
-      const outer = dist > radius * 0.62;
+      const fly = dist > radius * 0.55 ? 14 : 8;
       out.push({
         points: pts(tri.map(([px, py]) => [cx + (px - cx) * shrink, cy + (py - cy) * shrink] as const)),
         base: Math.round(base * 100) / 100,
         turn: (ang / (2 * Math.PI) + 1.25) % 1,
-        dx: outer ? (cx / dist) * 5 : 0,
-        dy: outer ? (cy / dist) * 5 : 0,
+        dx: (cx / dist) * fly,
+        dy: (cy / dist) * fly,
       });
     }
   }
@@ -85,8 +86,8 @@ export function jumpTriangles(n = 3, radius = 46): JumpTri[] {
 }
 
 const JUMP_TRIS = jumpTriangles();
-/** One turn of the wave, seconds. */
-const TURN_S = 1.6;
+/** One turn of the spinner, seconds. */
+const TURN_S = 1.5;
 
 function Hyperspace({ j }: { j: Jump }) {
   return (
@@ -104,7 +105,7 @@ function Hyperspace({ j }: { j: Jump }) {
                   "--b": t.base,
                   "--dx": t.dx.toFixed(2) + "px",
                   "--dy": t.dy.toFixed(2) + "px",
-                  // Negative: every triangle is mid-turn from the first frame, so the wave is already going round.
+                  // Negative: every triangle is mid-turn from the first frame, so the spinner is already going round.
                   animationDelay: (-(1 - t.turn) * TURN_S).toFixed(3) + "s",
                 } as CSSProperties
               }
