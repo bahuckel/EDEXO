@@ -648,37 +648,38 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
 }
 .fss-jump__hex {
   flex: 0 0 auto;
-  width: 2.6rem;
-  height: 2.6rem;
+  width: 2.8rem;
+  height: 2.8rem;
   overflow: visible;
+  filter: drop-shadow(0 0 2px var(--hud));
 }
-.fss-jump__rim {
-  fill: none;
-  stroke: var(--hud);
-  stroke-width: 3;
-  opacity: 0.8;
-}
+/*
+  The game's jump mark (owner 2026-12-13): each small triangle at its own brightness (--b), a bright wave going round
+  (the delays follow each one's angle), the outer ones drifting out (--dx, --dy) as it passes.
+*/
 .fss-jump__tri {
   fill: var(--hud-hi);
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: fss-jump-dance 1.08s ease-in-out infinite;
+  opacity: var(--b, 0.7);
+  animation: fss-jump-turn 1.6s linear infinite;
 }
-@keyframes fss-jump-dance {
+@keyframes fss-jump-turn {
   0%,
   100% {
-    opacity: 0.2;
-    transform: scale(0.7);
+    opacity: var(--b, 0.7);
+    transform: translate(0, 0);
   }
-  35% {
+  12% {
     opacity: 1;
-    transform: scale(1);
+    transform: translate(var(--dx, 0), var(--dy, 0));
+  }
+  30% {
+    opacity: calc(var(--b, 0.7) * 0.55);
+    transform: translate(0, 0);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .fss-jump__tri {
     animation: none;
-    opacity: 0.7;
   }
 }
 .fss-jump__text {

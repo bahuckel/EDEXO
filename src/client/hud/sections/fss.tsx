@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { HudSnapshot } from "../types";
 import { Head, type HudSection } from "../parts";
 
@@ -11,37 +12,103 @@ function complete(d: HudSnapshot): boolean {
 }
 
 /*
-  The jump view (owner 2026-12-10): from StartJump to FSDJump the section shows a hexagon of six triangles taking turns,
-  "Hyperspace jump in progress...", and the jump's length and fuel on two rows at the right (server/hyperspaceJump.ts;
-  the fuel is the drive's law at the ship's mass, so "≈"). FSDJump ends it and the honk line comes back.
+  The jump view (owner 2026-12-10): from StartJump to FSDJump the section shows the game's jump mark, "Hyperspace jump in
+  progress...", and the jump's length and fuel on two rows at the right (server/hyperspaceJump.ts; the fuel is the
+  drive's law at the ship's mass, so "≈"). FSDJump ends it and the honk line comes back.
+
+  The mark as the game draws it (owner 2026-12-13, with a shot of it): a flat-topped hexagon tiled with small triangles
+  of different brightness, a bright wave going round it, and the outer ones drifting out a little as it passes.
 */
 type Jump = NonNullable<HudSnapshot["hyperspaceJump"]>;
-const HEX_R = 44;
-const HEX = Array.from({ length: 6 }, (_, k) => {
-  const a = ((k * 60 - 90) * Math.PI) / 180;
-  return [HEX_R * Math.cos(a), HEX_R * Math.sin(a)] as const;
-});
 /** Tonnes as a jump takes them: a long jump in tenths or hundredths, a short hop in thousandths (0.0021 t). */
 const fuelText = (t: number) => (t >= 10 ? t.toFixed(1) : t >= 0.1 ? t.toFixed(2) : t >= 0.0001 ? t.toFixed(4) : "0");
 const pts = (ps: readonly (readonly [number, number])[]) => ps.map(([x, y]) => x.toFixed(2) + "," + y.toFixed(2)).join(" ");
-// Each triangle: the centre and two neighbouring corners, drawn a little inside its own outline so the six stand apart.
-const TRIS = HEX.map((v, k) => {
-  const w = HEX[(k + 1) % 6]!;
-  const cx = (v[0] + w[0]) / 3;
-  const cy = (v[1] + w[1]) / 3;
-  const s = 0.8;
-  return pts([[0, 0], v, w].map(([x, y]) => [cx + (x - cx) * s, cy + (y - cy) * s] as const));
-});
+
+export interface JumpTri {
+  points: string;
+  /** Its own brightness, 0.35-1 (fixed per triangle, as the game's vary). */
+  base: number;
+  /** Where the wave reaches it: its angle round the centre, 0-1 of a turn. */
+  turn: number;
+  /** How far it drifts out at the wave (outer ring only), in the drawing's units. */
+  dx: number;
+  dy: number;
+}
+
+/**
+ * The hexagon's small triangles: a flat-topped hexagon of side n triangles (6·n² of them), rows of up and down
+ * triangles with horizontal bases, each shrunk a little inside its own outline so the gaps show.
+ */
+export function jumpTriangles(n = 3, radius = 46): JumpTri[] {
+  const a = radius / n;
+  const h = (a * Math.sqrt(3)) / 2;
+  const top = n * h;
+  const inside = (x: number, y: number) => Math.abs(y) < top - 1e-6 && Math.abs(x) < radius - Math.abs(y) / Math.sqrt(3) - 1e-6;
+  const out: JumpTri[] = [];
+  for (let r = 0; r < 2 * n; r++) {
+    const y0 = -top + r * h;
+    const y1 = y0 + h;
+    for (let k = -4 * n; k <= 4 * n; k++) {
+      const x = (k * a) / 2;
+      const up = (((k + r + n) % 2) + 2) % 2 === 0;
+      const tri: [number, number][] = up
+        ? [
+            [x - a / 2, y1],
+            [x + a / 2, y1],
+            [x, y0],
+          ]
+        : [
+            [x - a / 2, y0],
+            [x + a / 2, y0],
+            [x, y1],
+          ];
+      const cx = (tri[0]![0] + tri[1]![0] + tri[2]![0]) / 3;
+      const cy = (tri[0]![1] + tri[1]![1] + tri[2]![1]) / 3;
+      if (!inside(cx, cy)) continue;
+      const shrink = 0.84;
+      const i = out.length;
+      // A fixed spread of brightness (a small hash, not random: the same on every render).
+      const base = 0.35 + 0.65 * (((((i * 7919 + r * 104729 + k * 1299709) % 997) + 997) % 997) / 996);
+      const ang = Math.atan2(cy, cx);
+      const dist = Math.hypot(cx, cy);
+      const outer = dist > radius * 0.62;
+      out.push({
+        points: pts(tri.map(([px, py]) => [cx + (px - cx) * shrink, cy + (py - cy) * shrink] as const)),
+        base: Math.round(base * 100) / 100,
+        turn: (ang / (2 * Math.PI) + 1.25) % 1,
+        dx: outer ? (cx / dist) * 5 : 0,
+        dy: outer ? (cy / dist) * 5 : 0,
+      });
+    }
+  }
+  return out;
+}
+
+const JUMP_TRIS = jumpTriangles();
+/** One turn of the wave, seconds. */
+const TURN_S = 1.6;
 
 function Hyperspace({ j }: { j: Jump }) {
   return (
     <>
       <Head title="Discovery scan" status="Jumping" />
       <div className="fss-jump" data-f="hyperspace" title={"Hyperspace jump to " + j.starSystem}>
-        <svg className="fss-jump__hex" viewBox="-50 -50 100 100" aria-hidden="true">
-          <polygon className="fss-jump__rim" points={pts(HEX)} />
-          {TRIS.map((p, i) => (
-            <polygon key={i} className="fss-jump__tri" points={p} style={{ animationDelay: (i * 0.18).toFixed(2) + "s" }} />
+        <svg className="fss-jump__hex" viewBox="-56 -56 112 112" aria-hidden="true">
+          {JUMP_TRIS.map((t, i) => (
+            <polygon
+              key={i}
+              className="fss-jump__tri"
+              points={t.points}
+              style={
+                {
+                  "--b": t.base,
+                  "--dx": t.dx.toFixed(2) + "px",
+                  "--dy": t.dy.toFixed(2) + "px",
+                  // Negative: every triangle is mid-turn from the first frame, so the wave is already going round.
+                  animationDelay: (-(1 - t.turn) * TURN_S).toFixed(3) + "s",
+                } as CSSProperties
+              }
+            />
           ))}
         </svg>
         <div className="fss-jump__text">Hyperspace jump in progress...</div>
