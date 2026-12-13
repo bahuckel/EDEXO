@@ -21,6 +21,7 @@ import {
 } from "./engData";
 import { AddButton, GradePips, Ingredients, UnlockBadge } from "./EngParts";
 import { EngShipOutline } from "./EngShipOutline";
+import { ShipExport } from "./ShipExport";
 import { BrokerList } from "./BrokerList";
 import type { ListItem } from "./useEngineering";
 
@@ -105,6 +106,7 @@ export function ModulesView({
               Centre line: core modules; beside it: optional internals; squares: weapons; small rings: utilities. Lit marks are engineered,
               with their grade. Modules as of {ship.loadoutAt ? new Date(ship.loadoutAt).toLocaleString(undefined) : "?"}.
             </p>
+            <ShipExport shipId={ship.id} />
           </div>
           {/* The module's panel sits under the list, beside the ship: the ship stays in view (sticky) without covering it. */}
           <div className="eng-ship__right">

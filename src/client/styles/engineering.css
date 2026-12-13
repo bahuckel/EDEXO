@@ -101,6 +101,20 @@
   /* Solid under the tint: nothing shows through while it stays in view. */
   background: linear-gradient(var(--accent-a06), var(--accent-a06)), var(--panel);
 }
+/* Under the ship: EDSY / SLEF export. */
+.eng-shipexport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+.eng-shipexport a.ui-btn {
+  text-decoration: none;
+}
+.eng-shipexport__err {
+  color: var(--warn);
+}
 .eng-ship__right {
   display: grid;
   gap: 0.8rem;

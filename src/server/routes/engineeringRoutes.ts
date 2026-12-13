@@ -4,12 +4,15 @@ import path from "node:path";
 import { getProjectRoot, resolveCommanderDataDir } from "../paths.js";
 import { readFileSync } from "node:fs";
 import { writeFileAtomic } from "../atomicWrite.js";
-import { lockerFrom, newEngineering, type EngineeringState } from "../../shared/engineeringState.js";
+import { lockerFrom, newEngineering, type EngineeringState, type EngShip } from "../../shared/engineeringState.js";
 import { commodityMergeBucket } from "../../shared/colonize/commodityKey.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
 import { loadEngStations, nearestEngStations } from "../engineeringStations.js";
 import { findMaterialBodies } from "../materialBodies.js";
 import { loadMaterialSites, nearestMaterialSites } from "../materialSites.js";
+import { loadoutEvent, slefOf } from "../../shared/shipExport.js";
+import { edsyImportUrl } from "../shipLinks.js";
+import { APP_VERSION } from "../appVersion.js";
 import { errorText } from "../errorText.js";
 
 /**
@@ -116,6 +119,33 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
     } catch (e) {
       res.status(502).json({ error: errorText(e) });
     }
+  });
+
+  /*
+    A ship for EDSY, Inara and the other outfitting tools (shared/shipExport.ts; owner 2026-12-13): SLEF for one ship or
+    every ship with known modules, and EDSY's import link. /ship-link answers with a redirect to that link, so the app
+    can hand the commander's browser a short local address (Electron's shell.openExternal stops at 2,081 characters on
+    Windows; the link is longer).
+  */
+  const shipsFor = (q: unknown): EngShip[] => {
+    const st = opts.getJournalStore?.()?.engineering;
+    if (!st) return [];
+    const all = Object.values(st.ships).filter((s) => s.modules?.length);
+    if (q === "all") return all;
+    const id = Number(q);
+    return Number.isInteger(id) ? all.filter((s) => s.id === id) : [];
+  };
+  app.get("/api/engineering/ship-export", (req, res) => {
+    const ships = shipsFor(req.query.ship);
+    if (!ships.length) return void res.status(404).json({ error: "No ship with known modules by that id (board it once)." });
+    const one = ships.length === 1 && req.query.ship !== "all" ? loadoutEvent(ships[0]!) : null;
+    res.json({ ships: ships.length, slef: slefOf(ships, APP_VERSION), edsyUrl: one ? edsyImportUrl(one) : null });
+  });
+  app.get("/api/engineering/ship-link", (req, res) => {
+    const [ship] = shipsFor(req.query.ship);
+    const lo = ship ? loadoutEvent(ship) : null;
+    if (!lo) return void res.status(404).type("text/plain").send("No ship with known modules by that id: board it once.");
+    res.redirect(302, edsyImportUrl(lo));
   });
 
   /*

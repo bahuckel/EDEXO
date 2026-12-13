@@ -24,7 +24,7 @@ const CORE = [
   ["LifeSupport", "int_lifesupport_size5_class4"],
   ["PowerDistributor", "int_powerdistributor_size5_class4"],
   ["PowerPlant", "int_powerplant_size6_class5"],
-  ["FrameShiftDrive", "int_hyperdrive_overcharge_size8_class5_mkii"],
+  ["FrameShiftDrive", "int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii"],
   ["FuelTank", "int_fueltank_size7_class3"],
   ["MainEngines", "int_engine_size7_class5"],
 ] as const;
