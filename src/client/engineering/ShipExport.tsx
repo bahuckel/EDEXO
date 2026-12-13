@@ -4,6 +4,7 @@
  * The server builds them from the ship's last Loadout (shared/shipExport.ts).
  */
 import { useState } from "react";
+import { copyText } from "../copyText";
 
 type What = "edsy" | "slef" | "fleet";
 
@@ -16,7 +17,8 @@ export function ShipExport({ shipId }: { shipId: number }) {
       if (!r.ok) throw new Error(j.error ?? `Failed (${r.status})`);
       const text = what === "edsy" ? j.edsyUrl : j.slef;
       if (!text) throw new Error("Nothing to copy");
-      await navigator.clipboard.writeText(text);
+      // copyText: the phone reaches the app over plain HTTP, with no Clipboard API there (review 2026-12-13).
+      await copyText(text);
       setDone({ what, ok: true, note: what === "fleet" ? `Copied: ${j.ships} ships` : "Copied" });
     } catch (e) {
       setDone({ what, ok: false, note: e instanceof Error ? e.message : String(e) });

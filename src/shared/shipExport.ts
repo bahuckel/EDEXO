@@ -64,7 +64,8 @@ export function slefOf(ships: readonly EngShip[], appVersion: string): string {
   for (const s of ships) {
     const lo = loadoutEvent(s);
     if (!lo) continue;
-    const { timestamp: _t, event: _e, ...data } = lo;
+    // "event":"Loadout" kept, as EDSY's own SLEF export writes it (review 2026-12-13); the timestamp is the game's line's.
+    const { timestamp: _t, ...data } = lo;
     out.push({ header: { appName: SLEF_APP.appName, appVersion, appURL: SLEF_APP.appURL }, data });
   }
   return JSON.stringify(out);

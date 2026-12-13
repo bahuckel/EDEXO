@@ -87,7 +87,9 @@ describe("ship export for EDSY and Inara", () => {
     expect(slef[0]!.header).toEqual({ appName: SLEF_APP.appName, appVersion: "1.4.7", appURL: SLEF_APP.appURL });
     // EDSY recognises SLEF by json[0].header.appName and json[0].data.Ship.
     expect(slef[0]!.data.Ship).toBe("explorer_nx");
-    expect(slef[0]!.data.event).toBeUndefined();
+    // As EDSY's own export (tests/fixtures/edsy-slef-caspian.json): the event name kept, no timestamp.
+    expect(slef[0]!.data.event).toBe("Loadout");
+    expect(slef[0]!.data.timestamp).toBeUndefined();
     expect((slef[0]!.data.Modules as unknown[]).length).toBe(3);
   });
 });
