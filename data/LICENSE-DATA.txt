@@ -25,6 +25,13 @@ WHAT "THE DATA" IS
   giants (https://ed-ggg.github.io/edggg/, CMDR Arcanic), included with credit.
   It is edGGG's, under its author's terms - not this licence, nor MIT.
 
+  Not the data either: data/engineering/engineering.json is compiled from
+  EDSY (CC BY-NC 4.0), coriolis-data (MIT), EDDI (Apache-2.0), FDevIDs and
+  EDEngineer (MIT), and stays under their terms; the game data in it is
+  Frontier Developments'. NOTICE.md names what comes from each.
+  data/engineering/stations.json is built from Spansh's station dump
+  (credited in NOTICE.md); the trader and broker kinds in it are EDEXO's.
+
 THE LICENCE
 
 The data is licensed under CC BY-NC-SA 3.0:

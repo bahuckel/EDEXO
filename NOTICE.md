@@ -35,7 +35,9 @@ index from the `galaxy-index` release). Since 1.2.16 the galaxy map's stations (
 elements, from the materials in Spansh's galaxy dump) are built from Spansh's dumps too and downloaded from the
 same release. Since 1.4.5 `data/boxel/main-giants.bin` lists the systems whose main star is a giant or supergiant
 (262,943, from Spansh's galaxy dump), so the galaxy cards can name the giant the star-class index files under its
-letter.
+letter. Since 1.4.7 `data/engineering/stations.json` lists the stations with a material trader or a technology
+broker (stations still being built left out) and the engineers' systems, from Spansh's `galaxy_stations.json.gz`;
+which kind each trader and broker is comes from the station's economies, checked against the owner's own trades.
 
 ### EDSM — [edsm.net](https://edsm.net)
 
@@ -198,6 +200,26 @@ view (elite-dangerous-blog.co.uk), and the SRV Scorpion on the game's own radar 
 Nomad have no top view anywhere and are approximated from a screenshot.
 
 Only the outline and a set of points are kept; no image from any of them ships with the app.
+
+### Engineering data — the Engineering tab (from 1.4.7) and the Laboratory
+
+`data/engineering/engineering.json` is compiled from these, each read as data at a fixed version; the game
+data in all of them is Frontier's:
+
+- **[EDSY](https://github.com/taleden/EDSY)** by taleden (CC BY-NC 4.0; Frontier's game data used with
+  Frontier's permission): materials, blueprints with their materials and modifier ranges per grade,
+  experimental effects, module types and the modules' journal names.
+- **[coriolis-data](https://github.com/EDCD/coriolis-data)** (EDCD, MIT): which engineers offer a
+  blueprint, per module and grade.
+- **[EDDI](https://github.com/EDCD/EDDI)** (EDCD, Apache-2.0): the engineers' systems, bases and bodies.
+- **[FDevIDs](https://github.com/EDCD/FDevIDs)** (EDCD): material grades, the engineers' ids and the
+  on-foot items' names.
+- **[EDEngineer](https://github.com/msarilar/EDEngineer)** by msarilar (MIT): synthesis recipes,
+  technology broker unlocks, engineer unlock steps and on-foot modifications. The Laboratory's Guardian
+  recipes (`src/shared/guardianTech.ts`, since 1.3.7) come from it too.
+
+The frame shift drive constants (`src/shared/fsdDrives.ts`) are as published in
+**[ed-odyssey-materials-helper](https://github.com/jixxed/ed-odyssey-materials-helper)** by jixxed (MIT).
 
 ---
 
