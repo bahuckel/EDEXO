@@ -255,8 +255,11 @@ game) or as pop-ups if Tab view is off.
 A tab (the wrench) for everything that can be engineered, upgraded or made, read from your journals and set
 against the game's engineering data:
 
-- **Modules**: pick any ship you own; its outline (the HUD's) shows every module where it sits, engineered ones lit
-  with their grade. A module shows its blueprint, grade, progress, engineer, experimental effect and every modifier
+- **Modules**: pick any ship you own; its outline (the HUD's) shows every module, engineered ones lit with their
+  grade (weapons and utilities where they sit, core modules down the centre line, optional internals beside them).
+  **Open in EDSY** opens the ship in EDSY with its engineering; **Copy EDSY link** and **Copy SLEF** (this ship or
+  every ship) are for EDSY's and Inara's import. **Plan from EDSY** reads a build from EDSY (Export → SLEF, pasted
+  in), compares it slot by slot with your ship and puts every open step on the shopping list. A module shows its blueprint, grade, progress, engineer, experimental effect and every modifier
   against the original; every blueprint its type takes, the materials for every roll from where it is to the grade
   you pick (the rolls a grade takes are fixed by your best unlocked engineer's rank since Update 18.08) against what
   you hold, and the engineers who offer it (top grade, unlocked / invited / known and what unlocks them, your rank,
@@ -273,8 +276,11 @@ against the game's engineering data:
 - **On foot**: your suits and weapons with their grade and mods, the next grade's materials, every engineer's mods
   with your standing with them, and your ship locker.
 - **Shopping list**: "+ List" on any blueprint, effect, synthesis, broker unlock or on-foot upgrade; the list adds
-  up what it all takes, shows what is short and where to get it (a trade from your own surplus where a material
-  trader covers it). Kept with your commander's files; a phone window shows it read-only.
+  up what it all takes, shows what is short and where to get it: a trade from your own surplus where a material
+  trader covers it, landable bodies near you rich in a raw material (**Find nearby bodies**, from Spansh), the nearest
+  known farm site (crash sites, Dav's Hope, crystalline shards, brain trees, Guardian and Thargoid sites; 33 places
+  from community guides) and, for High Grade Emissions materials, the allegiance and system state that give them.
+  Kept with your commander's files; a phone window shows it read-only.
 
 A ship you have not flown since your journals begin has no module list until you board it once. Traders and
 brokers come from Spansh's station dump; a station's kind follows its economy unless your own trade or unlock
