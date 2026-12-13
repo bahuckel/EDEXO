@@ -242,7 +242,7 @@ function shapeRemote(
   now: () => Date,
   source: "spansh" | "edexo-api",
 ): RemoteResult {
-  const shaped = spanshDumpToExplorationRecords(dumpData, id, nameHint);
+  const shaped = spanshDumpToExplorationRecords(dumpData, id, nameHint, { exactWhole: source === "edexo-api" });
   if (!shaped.ok) return { ok: false, error: source === "edexo-api" ? shaped.error.replace(/^Spansh/, "EDEXO-API") : shaped.error };
   const bio = remoteBioFromDump(dumpData);
   // EDEXO-API's species seen per body ride in its dump (edexoApiRemoteSystem.ts edexoLogged), Spansh's in its record.

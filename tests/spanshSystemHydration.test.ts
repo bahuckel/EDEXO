@@ -108,6 +108,19 @@ describe("Spansh as a galaxy source", () => {
     expect(bary?.orbitalPeriod).toBeCloseTo(821.185043012651 * 86400);
   });
 
+  it("takes Spansh's whole-number temperatures as EDSM's rounding, EDEXO-API's as the game's (gas-giants.md §1.5)", () => {
+    const giant = (t: number) => ({
+      system: { id64: 1, name: "X", bodies: [{ type: "Planet", name: "X 1", bodyId: 1, subType: "Class III gas giant", surfaceTemperature: t }] },
+    });
+    const precise = (t: number, exactWhole?: boolean) => {
+      const r = spanshDumpToExplorationRecords(giant(t), 1, "X", { exactWhole });
+      return r.ok ? r.records[0]!.tempPrecise : "no records";
+    };
+    expect(precise(610)).toBe(false);
+    expect(precise(610.41455)).toBe(true);
+    expect(precise(610, true)).toBe(true);
+  });
+
   it("says so when Spansh has no bodies yet", () => {
     const r = spanshDumpToExplorationRecords({ system: { name: "X", bodies: [] } }, 1, "X");
     expect(r).toEqual({ ok: false, error: "Spansh has no bodies for this system yet." });

@@ -129,11 +129,16 @@ export async function fetchSpanshBodiesAsExplorationRecords(
   return spanshDumpToExplorationRecords(data, systemAddress, systemNameHint);
 }
 
-/** Exported for tests: `{ system: { name, id64, bodies: [...] } }` (or the system object itself). */
+/**
+ * Exported for tests: `{ system: { name, id64, bodies: [...] } }` (or the system object itself). `exactWhole`: a
+ * whole-number temperature is the game's own value (EDEXO-API, from journals); Spansh's whole numbers are EDSM's
+ * rounding for bodies only EDSM knew (about 25 % of its gas giants), so there they are not precise.
+ */
 export function spanshDumpToExplorationRecords(
   data: unknown,
   systemAddress: number,
   systemNameHint: string,
+  opts: { exactWhole?: boolean } = {},
 ): FetchSpanshBodiesResult {
   const root = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
   const sys =
@@ -153,8 +158,10 @@ export function spanshDumpToExplorationRecords(
       type === "barycentre"
         ? mapBarycentreBodyToExplorationRecord(body, systemAddress, starSystem)
         : mapEdsmBodyToExplorationRecord(body, systemAddress, starSystem);
-    // Spansh and EDEXO-API (read through this dump shape) carry the full temperature (review 2026-12-11 C2).
-    if (rec && rec.surfaceTemperature != null) rec.tempPrecise = true;
+    // Spansh and EDEXO-API (read through this dump shape) carry the full temperature (review 2026-12-11 C2), except
+    // Spansh's whole numbers: EDSM's rounding, which put a ladder rung on a crack for ~1 % of them and painted the
+    // look green (research 2026-12-13 gas-giants.md §1.5). The GGG verdict already ignores whole numbers.
+    if (rec && rec.surfaceTemperature != null) rec.tempPrecise = opts.exactWhole === true || !Number.isInteger(rec.surfaceTemperature);
     if (rec) out.push(rec);
   }
   if (out.length === 0) return { ok: false, error: "Spansh bodies could not be read for this system." };
