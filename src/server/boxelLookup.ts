@@ -278,8 +278,12 @@ export function createBoxelLookups(opts: {
       ];
     };
     try {
-      // EDEXO-API first: the whole boxel in a page per 1,000 systems. Not reached / not known: Spansh as before.
-      const own = await fromEdexoApi(prefix);
+      // EDEXO-API first: the whole boxel in a page per 1,000 systems. Not reached / not known: Spansh as before. A whole
+      // earlier EDEXO-API look-up asks only for what changed since (Fable review 2026-12-13 P4: `since=`), its systems
+      // kept and the changed ones replaced.
+      const sinceOf = before && before.source === "edexo-api" && before.complete && before.q === LOOKUP_QUERY ? sinceFor(before.fetchedAt) : null;
+      const changed = sinceOf ? await fromEdexoApi(prefix, sinceOf) : null;
+      const own = changed ? { ...before!.systems, ...changed } : await fromEdexoApi(prefix);
       if (stopAsked) {
         // Stopped while EDEXO-API was asked: nothing new read, so the last look-up stays (an empty one never replaces it).
         records = [...(before ? [before] : []), ...records.filter((r) => !same(r))];
@@ -314,7 +318,11 @@ export function createBoxelLookups(opts: {
           running: false,
           pages: 1,
           systems: nSys,
-          note: nSys ? `${nSys} systems known (EDEXO-API); the rest are not there.` : "EDEXO-API knows none of this boxel's systems.",
+          note: changed
+            ? `${nSys} systems known (EDEXO-API); ${Object.keys(changed).length} changed since the last look-up.`
+            : nSys
+              ? `${nSys} systems known (EDEXO-API); the rest are not there.`
+              : "EDEXO-API knows none of this boxel's systems.",
         };
         return;
       }
@@ -417,7 +425,7 @@ export function createBoxelLookups(opts: {
    * The boxel's systems from EDEXO-API, by number (none when it doesn't know the boxel: its "no record" is the answer,
    * owner 2026-12-10); null when it can't be asked or failed midway.
    */
-  async function fromEdexoApi(prefix: string): Promise<Record<string, LookupSystemFacts> | null> {
+  async function fromEdexoApi(prefix: string, since?: string): Promise<Record<string, LookupSystemFacts> | null> {
     const api = opts.edexoApi;
     // Options' "Spansh and EDSM only", or the service has boxels off (review 2026-12-11 §1.5): not asked.
     if (!api?.usable || lookupMode() === "others-only" || frontState("boxels") === "off") return null;
@@ -425,7 +433,7 @@ export function createBoxelLookups(opts: {
     let from = 0;
     for (let i = 0; i < EDEXO_API_MAX_PAGES && !stopAsked; i++) {
       const page = await api.getJson<EdexoApiBoxelPage>(
-        `/v1/boxel?prefix=${encodeURIComponent(prefix)}&from=${from}&limit=${EDEXO_API_PAGE}`,
+        `/v1/boxel?prefix=${encodeURIComponent(prefix)}&from=${from}&limit=${EDEXO_API_PAGE}${since ? `&since=${encodeURIComponent(since)}` : ""}`,
       );
       if (page === null && i === 0) return out;
       if (!page || !Array.isArray(page.systems)) return null;
@@ -514,6 +522,16 @@ export function createBoxelLookups(opts: {
       }
     },
   };
+}
+
+/**
+ * The `since=` for a boxel asked again: the last look-up's time, a week and a day earlier. EDEXO-API dates a system by
+ * the newest observation in it, and the archive top-ups bring a day's (the weekly run: a week's) observations late:
+ * anything that arrived after the last look-up is newer than this.
+ */
+export function sinceFor(fetchedAt: string): string | null {
+  const t = Date.parse(fetchedAt);
+  return Number.isFinite(t) ? new Date(t - 8 * 86_400_000).toISOString() : null;
 }
 
 function load(filePath: string | null): BoxelLookupRecord[] {

@@ -7,9 +7,13 @@ import { fetchRemoteSystem, fetchSpanshRemoteSystem, hasDeepFields, readRemoteSy
 import type { RemoteSystemRecord } from "../shared/dto/remote.js";
 import { explorationRecordCountsTowardDScanFound } from "./snapshotSystemInfo.js";
 import { deepFieldsFromSpansh, edexoApiFirst } from "./lookupPolicy.js";
+import { edexoApiSystemRevalidate } from "./edexoApiRemoteSystem.js";
+import { remoteDeepPending } from "./remoteDeepFill.js";
 
 /** A failed Spansh fetch is not tried again for this long (the snapshot asks on every push). */
 const RETRY_MS = 10 * 60_000;
+/** A kept EDEXO-API copy older than this asks "anything new?" when shown (once a run; a 304 costs a few bytes). */
+export const REVALIDATE_MS = 60 * 60_000;
 
 /** His own scans hold every body the system's discovery scan counted (nothing for Spansh to add). */
 export function ownScansCoverSystem(store: GameStateStore, systemAddress: number): boolean {
@@ -29,13 +33,53 @@ export function createRemoteSystemView({
   store,
   push,
   spansh = fetchSpanshRemoteSystem,
+  revalidate = edexoApiSystemRevalidate,
+  refetch = fetchRemoteSystem,
 }: {
   store: GameStateStore;
   push: () => void;
   /** Tests: stands in for Spansh's record. */
   spansh?: (id: number, name: string) => Promise<{ ok: true; system: RemoteSystemRecord } | { ok: false; error: string }>;
+  /** Tests: stands in for EDEXO-API's "anything new?" (edexoApiSystemRevalidate). */
+  revalidate?: (id: number, etag: string) => Promise<"same" | "changed" | undefined>;
+  /** Tests: stands in for fetchRemoteSystem (the record built again from a changed answer). */
+  refetch?: (id: number, name: string) => Promise<{ ok: true; system: RemoteSystemRecord } | { ok: false; error: string }>;
 }) {
   const deepAsked = new Set<number>();
+  const revalidated = new Set<number>();
+
+  /**
+   * A kept EDEXO-API copy (the 30-day cache) asks the service whether its answer changed (Fable review 2026-12-13 P4:
+   * kept look-ups were blind, or fetched whole): a 304 keeps it and starts its 30 days again; a new answer replaces it
+   * (the Spansh fields filled into the old copy fill the new one's gaps). Once a run, and only past REVALIDATE_MS.
+   */
+  function askIfChanged(rec: RemoteSystemRecord, nowMs: number): void {
+    const id = rec.systemAddress;
+    if (rec.source !== "edexo-api" || !rec.etag || !edexoApiFirst("bodies") || revalidated.has(id)) return;
+    const age = nowMs - Date.parse(rec.fetchedAt);
+    if (!(age >= REVALIDATE_MS)) return;
+    revalidated.add(id);
+    void revalidate(id, rec.etag)
+      .then(async (said) => {
+        if (said === "same") {
+          const cur = store.remoteSystems.get(id) ?? rec;
+          const kept = { ...cur, fetchedAt: new Date(nowMs).toISOString() };
+          store.remoteSystems.set(id, kept);
+          writeRemoteSystemToCache(kept);
+          push();
+          return;
+        }
+        if (said !== "changed") return;
+        const r = await refetch(id, rec.starSystem);
+        if (!r.ok || r.system.source !== "edexo-api") return;
+        const old = store.remoteSystems.get(id) ?? rec;
+        const next = old.deepFromSpansh ? withDeepFields(r.system, old) : fillDeepFields(r.system, undefined);
+        store.remoteSystems.set(id, next);
+        writeRemoteSystemToCache(next);
+        push();
+      })
+      .catch(() => {});
+  }
   /**
    * The "basic" bodies front (review 2026-12-11 §1.5): an EDEXO-API record the user opens gets the fields EDEXO-API
    * does not keep from Spansh, in the background, once per system and run: from a copy Spansh gave earlier when there
@@ -48,6 +92,8 @@ export function createRemoteSystemView({
     if (older && older.source !== "edexo-api") return withDeepFields(rec, older);
     if (deepAsked.has(rec.systemAddress)) return rec;
     deepAsked.add(rec.systemAddress);
+    // The System card says "filling in" meanwhile, where a species field is still missing (remoteDeepFill.ts, P2).
+    remoteDeepPending.add(rec.systemAddress);
     void spansh(rec.systemAddress, rec.starSystem)
       .then((r) => {
         if (!r.ok) return;
@@ -56,9 +102,12 @@ export function createRemoteSystemView({
         const merged = withDeepFields(now, r.system);
         store.remoteSystems.set(rec.systemAddress, merged);
         writeRemoteSystemToCache(merged);
-        push();
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        remoteDeepPending.delete(rec.systemAddress);
+        push();
+      });
     return rec;
   }
 
@@ -85,6 +134,7 @@ export function createRemoteSystemView({
     if (cached && (!edexoApiFirst("bodies") || cached.source === "edexo-api")) {
       store.remoteSystems.set(systemAddress, fillDeepFields(cached, undefined));
       push();
+      askIfChanged(cached, nowMs);
       return;
     }
     store.remoteLookups.set(systemAddress, { starSystem, state: "loading" });

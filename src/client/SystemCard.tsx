@@ -214,11 +214,23 @@ export const SystemCardRow = memoOnSnapSlice(SYSTEM_CARD_FIELDS, function System
                   {lookupSourceName(rv.source)} · {rv.fetchedAt?.slice(5, 10) ?? ""}
                 </span>
               ) : null;
+            // Spansh's orbits, gases and materials are on their way: the species chances may still move (P2).
+            const filling =
+              row === 0 && rv?.filling ? (
+                <span
+                  key="filling"
+                  className="sys-chip sys-chip--warn"
+                  title="Filling in: the orbits, gases and materials EDEXO-API does not keep yet are being fetched from Spansh. The species chances may still change until they arrive."
+                >
+                  Filling in…
+                </span>
+              ) : null;
             if (!chips.length && !src) return null;
             return (
               <div key={row} className={`sys-card__chips${row === 1 ? " sys-card__chips--row2" : ""}`}>
                 {chips}
                 {src}
+                {filling}
               </div>
             );
           })}

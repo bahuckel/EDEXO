@@ -15,6 +15,8 @@ import { lookupMode } from "./lookupPolicy.js";
 export interface EdexoApiReply {
   status: number;
   body: string;
+  /** The answer's ETag, when it carried one (a kept copy asks "anything new?" with it: If-None-Match, a 304 if not). */
+  etag?: string;
 }
 export type EdexoApiGet = (url: string, headers: Record<string, string>, timeoutMs: number) => Promise<EdexoApiReply>;
 export type EdexoApiPost = (url: string, body: string, headers: Record<string, string>, timeoutMs: number) => Promise<EdexoApiReply>;
@@ -33,8 +35,9 @@ async function send(url: string, init: RequestInit, timeoutMs: number): Promise<
     const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     const buf = Buffer.from(await res.arrayBuffer());
     // fetch inflates gzip itself; a proxy that hands it on raw is read here.
-    const text = buf[0] === 0x1f && buf[1] === 0x8b ? gunzipSync(buf).toString("utf8") : buf.toString("utf8");
-    return { status: res.status, body: text };
+    const text = buf.length && buf[0] === 0x1f && buf[1] === 0x8b ? gunzipSync(buf).toString("utf8") : buf.toString("utf8");
+    const etag = res.headers.get("etag");
+    return { status: res.status, body: text, ...(etag ? { etag } : {}) };
   } catch {
     return { status: 0, body: "" };
   }
@@ -103,6 +106,20 @@ export class EdexoApiClient {
   async getJson<T>(path: string): Promise<T | null | undefined> {
     if (!this.usable || this.paused(path)) return undefined;
     return this.answer<T>(await this.get(`${this.base()}${path}`, this.headers(), this.timeoutMs), path);
+  }
+
+  /**
+   * GET a path with its ETag kept (Fable review 2026-12-13 P4): with `ifNoneMatch`, an unchanged answer comes back as
+   * `{ notModified: true }` for a few bytes (a 304). Otherwise as getJson (`value` null for a 404), with the new ETag;
+   * `undefined` when it could not be asked.
+   */
+  async getJsonTagged<T>(path: string, ifNoneMatch?: string): Promise<{ notModified: true } | { notModified?: false; value: T | null; etag: string | null } | undefined> {
+    if (!this.usable || this.paused(path)) return undefined;
+    const headers = ifNoneMatch ? { ...this.headers(), "If-None-Match": ifNoneMatch } : this.headers();
+    const r = await this.get(`${this.base()}${path}`, headers, this.timeoutMs);
+    if (r.status === 304) return this.ok({ notModified: true as const });
+    const value = this.answer<T>(r, path);
+    return value === undefined ? undefined : { value, etag: r.etag ?? null };
   }
 
   /** POST JSON; the same answers as getJson. */

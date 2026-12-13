@@ -33,6 +33,7 @@ import { isGiantStarType, starTypeLabel } from "../shared/starTypeNames.js";
 import { rareFamilyOfStarType } from "../shared/rareStars.js";
 import { BODY_TRAITS, planetClassIndex, STAR_CLASSES, starClassIndex } from "../shared/galaxyTraits.js";
 import { confirmedOn } from "./discoveries.js";
+import { remoteFillingIn } from "./remoteDeepFill.js";
 import type { JournalSystemFacts } from "./boxel.js";
 import type { ArrivalStarScan } from "../shared/stellarClass.js";
 
@@ -178,6 +179,7 @@ export function buildRemoteView(store: GameStateStore): RemoteViewDTO | null {
     bioBodyCount: sys.bio.length,
     ...(typeof sys.signalBodyCount === "number" ? { signalBodyCount: sys.signalBodyCount } : {}),
     source: sys.source ?? "spansh",
+    ...(remoteFillingIn(sys) ? { filling: true } : {}),
   };
 }
 

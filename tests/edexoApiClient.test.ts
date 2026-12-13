@@ -5,7 +5,7 @@
 import { gameEnglishNames } from "../src/server/journalEnglish.js";
 import { describe, expect, it } from "vitest";
 import { EdexoApiClient, edexoApiSystemAsSpansh, type EdexoApiBoxelSystem, type EdexoApiReply } from "../src/server/edexoApiClient.js";
-import { createBoxelLookups } from "../src/server/boxelLookup.js";
+import { createBoxelLookups, sinceFor } from "../src/server/boxelLookup.js";
 
 const isPlant = (g: string) => ["Bacterium"].includes(g);
 
@@ -189,6 +189,54 @@ describe("a boxel looked up on EDEXO-API first", () => {
       expect(rec.systems).toEqual({});
       expect(l.status()?.note).toBe("EDEXO-API knows none of this boxel's systems.");
     }
+  });
+
+  it("a whole earlier EDEXO-API look-up asks only what changed since, a week and a day before it (P4)", async () => {
+    const t0 = Date.parse("2026-12-13T10:00:00Z");
+    let t = t0;
+    let second = false;
+    const { c, urls } = client([
+      (url) =>
+        second
+          ? ok({ prefix: "Eol Prou AB-C d1-", count: 3, top: 9, next: null, systems: [sys(4, [b(0, null, 1, "M (Red dwarf) Star", null, true)])] })
+          : url.includes("from=0")
+            ? ok({ prefix: "Eol Prou AB-C d1-", count: 3, top: 9, next: null, systems: [sys(0), sys(4), sys(9)] })
+            : { status: 500, body: "" },
+    ]);
+    const l = createBoxelLookups({ filePath: null, isPlant, gapMs: 0, edexoApi: c, now: () => t });
+    l.start("Eol Prou AB-C d1-5");
+    while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
+    expect(Object.keys(l.get("Eol Prou AB-C d1-")!.systems).sort()).toEqual(["0", "4", "9"]);
+    second = true;
+    t = t0 + 3 * 86_400_000;
+    l.start("Eol Prou AB-C d1-5");
+    while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
+    expect(urls[1]).toContain(`&since=${encodeURIComponent(new Date(t0 - 8 * 86_400_000).toISOString())}`);
+    const rec = l.get("Eol Prou AB-C d1-")!;
+    // Every system kept, the changed one replaced.
+    expect(Object.keys(rec.systems).sort()).toEqual(["0", "4", "9"]);
+    expect(rec.systems["4"]!.mainStar).toBe("M");
+    expect(rec.fetchedAt).toBe(new Date(t).toISOString());
+    expect(l.status()?.note).toBe("3 systems known (EDEXO-API); 1 changed since the last look-up.");
+    expect(sinceFor("not a time")).toBeNull();
+  });
+
+  it("asks with If-None-Match: a 304 is a cheap 'same', a 200 brings the new ETag (P4)", async () => {
+    const seen: Array<Record<string, string>> = [];
+    const c = new EdexoApiClient({
+      base: "http://api.test",
+      isEnabled: () => true,
+      get: async (_url, headers) => {
+        seen.push(headers);
+        return headers["If-None-Match"] === 'W/"a"' ? { status: 304, body: "" } : { status: 200, body: JSON.stringify({ x: 1 }), etag: 'W/"b"' };
+      },
+    });
+    expect(await c.getJsonTagged("/v1/system/1", 'W/"a"')).toEqual({ notModified: true });
+    expect(await c.getJsonTagged("/v1/system/1", 'W/"old"')).toEqual({ value: { x: 1 }, etag: 'W/"b"' });
+    expect(await c.getJsonTagged("/v1/system/1")).toEqual({ value: { x: 1 }, etag: 'W/"b"' });
+    expect(seen[2]!["If-None-Match"]).toBeUndefined();
+    // A 304 is no failure: the breaker stays shut.
+    expect(c.usable).toBe(true);
   });
 
   it("an empty answer never replaces an earlier look-up that found systems (review 2026-12-10)", async () => {

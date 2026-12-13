@@ -31,7 +31,7 @@ import { genusNameForCodexToken, genusNameOfSpecies } from "../shared/codexGenus
 import { bodyKey } from "../shared/bodyKey.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 import { errorText } from "./errorText.js";
-import { edexoApiSystemDump } from "./edexoApiRemoteSystem.js";
+import { edexoApiSystemDump, edexoApiSystemEtag } from "./edexoApiRemoteSystem.js";
 import { edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
 
 const DUMP_URL = "https://spansh.co.uk/api/dump";
@@ -165,7 +165,11 @@ export async function fetchRemoteSystem(
     const dump = await edexoApi(id).catch(() => undefined);
     if (dump) {
       const r = shapeRemote(dump, null, id, nameHint, now, "edexo-api");
-      if (r.ok) return r;
+      if (r.ok) {
+        // Kept with the record: a later look at the kept copy asks "anything new?" with it (P4).
+        const etag = edexoApiSystemEtag(id);
+        return etag ? { ok: true, system: { ...r.system, etag } } : r;
+      }
     }
     // Its "no record" is the answer (owner 2026-12-10): Spansh is its backup only when it could not be asked.
     if (dump === null) return { ok: false, error: EDEXO_API_NO_RECORD };

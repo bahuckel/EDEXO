@@ -17,8 +17,10 @@ import {
 } from "../src/server/lookupPolicy.js";
 import { watchOwnerLocalEdexoApi } from "../src/server/edexoApiLocal.js";
 import { edexoApiAvailable, setOwnerLocalEdexoApi } from "../src/server/edexoApiUploader.js";
-import { hasDeepFields, withDeepFields } from "../src/server/remoteSystems.js";
-import { createRemoteSystemView } from "../src/server/remoteSystemView.js";
+import { hasDeepFields, readRemoteSystemsCache, remoteSystemsCachePath, withDeepFields, writeRemoteSystemToCache } from "../src/server/remoteSystems.js";
+import { rmSync } from "node:fs";
+import { createRemoteSystemView, REVALIDATE_MS } from "../src/server/remoteSystemView.js";
+import { predictionFieldsComplete, remoteDeepPending, remoteFillingIn } from "../src/server/remoteDeepFill.js";
 import { GameStateStore } from "../src/server/gameState.js";
 import { applyPersistedUserPrefs, type PersistedUserPrefs } from "../src/server/userPrefsFile.js";
 import type { RemoteSystemRecord } from "../src/shared/dto/remote.js";
@@ -200,6 +202,61 @@ describe("the basic bodies front's deep fields", () => {
     expect(asked2).toEqual([]);
   });
 
+  it("says 'filling in' while Spansh's fields are on their way and a species field is missing (P2)", async () => {
+    online();
+    const store = new GameStateStore();
+    const landable = (extra: Record<string, unknown>) => body(3, { planetClass: "Rocky body", landable: true, atmosphereType: "Thin Ammonia", ...extra });
+    const thin = rec({ source: "edexo-api", records: [body(0, { starType: "K", subclass: 3, luminosity: "V" }), landable({})] });
+    expect(predictionFieldsComplete(thin)).toBe(false);
+    expect(predictionFieldsComplete({ ...thin, records: [thin.records[0]!, landable({ semiMajorAxis: 1e9, materials: { Iron: 20 }, atmosphereComposition: [{ Name: "Ammonia", Percent: 100 }] })] })).toBe(true);
+    // A landable body with no atmosphere and no biology is not judged; a non-landable one neither.
+    expect(predictionFieldsComplete({ ...thin, records: [thin.records[0]!, body(4, { planetClass: "Icy body", landable: true, atmosphereType: "No atmosphere" }), body(5, { planetClass: "Icy body" })] })).toBe(true);
+    store.remoteSystems.set(42, thin);
+    let land!: () => void;
+    const view = createRemoteSystemView({
+      store,
+      push: () => {},
+      spansh: () => new Promise((r) => (land = () => r({ ok: true, system: rec({ records: [landable({ semiMajorAxis: 1e9, materials: { Iron: 20 } })] }) }))),
+    });
+    await view.ensureRemoteSystem(42, "Deep");
+    expect(remoteFillingIn(store.remoteSystems.get(42)!)).toBe(true);
+    land();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(remoteDeepPending.has(42)).toBe(false);
+    expect(remoteFillingIn(store.remoteSystems.get(42)!)).toBe(false);
+  });
+
+  it("a kept EDEXO-API copy asks 'anything new?' with its ETag: a 304 keeps it fresh, a new answer replaces it (P4)", async () => {
+    online();
+    const now = Date.parse("2026-12-13T12:00:00Z");
+    const kept = (id: number) =>
+      rec({ systemAddress: id, source: "edexo-api", etag: `W/"${id}"`, fetchedAt: new Date(now - 2 * REVALIDATE_MS).toISOString(), records: [body(0, { starType: "K", subclass: 2, luminosity: "V" })] });
+    try {
+      writeRemoteSystemToCache(kept(42), now);
+      writeRemoteSystemToCache(kept(43), now);
+      // A copy younger than REVALIDATE_MS asks nothing.
+      writeRemoteSystemToCache({ ...kept(44), fetchedAt: new Date(now - 60_000).toISOString() }, now);
+      const store = new GameStateStore();
+      const asked: Array<[number, string]> = [];
+      const view = createRemoteSystemView({
+        store,
+        push: () => {},
+        spansh: async () => ({ ok: false, error: "x" }),
+        revalidate: async (id, etag) => (asked.push([id, etag]), id === 42 ? "same" : "changed"),
+        refetch: async (id) => ({ ok: true, system: rec({ systemAddress: id, source: "edexo-api", etag: 'W/"new"', fetchedAt: new Date(now).toISOString(), records: [body(0, { starType: "M", subclass: 1, luminosity: "V" })] }) }),
+      });
+      for (const id of [42, 43, 44, 42]) await view.ensureRemoteSystem(id, "Deep", now);
+      await new Promise((r) => setTimeout(r, 10));
+      expect(asked).toEqual([[42, 'W/"42"'], [43, 'W/"43"']]);
+      expect(store.remoteSystems.get(42)!.fetchedAt).toBe(new Date(now).toISOString());
+      expect((store.remoteSystems.get(43)!.records[0] as unknown as Record<string, unknown>).starType).toBe("M");
+      expect(store.remoteSystems.get(43)!.etag).toBe('W/"new"');
+      expect(readRemoteSystemsCache(now).find((r) => r.systemAddress === 43)!.etag).toBe('W/"new"');
+    } finally {
+      rmSync(remoteSystemsCachePath(), { force: true });
+    }
+  });
+
   it("a record EDEXO-API already has whole (star subclass and luminosity, planet orbits) asks Spansh nothing (owner 2026-12-12)", async () => {
     online();
     const whole = rec({
@@ -230,6 +287,15 @@ describe("the basic bodies front's deep fields", () => {
     setFrontsFromHealth({ ok: true, galaxy: { flags: false } }, "local");
     expect(galaxyFootfallSearch()).toBe(false);
     resetFronts("local");
+    expect(galaxyFootfallSearch()).toBe(true);
+    resetFronts();
+  });
+
+  it("reads the public health answer EDEXO-API 0.1.4 gives (ok, version, fronts, galaxy; the insides behind its token)", () => {
+    resetFronts();
+    const on = setFrontsFromHealth({ ok: true, version: "0.1.4", fronts: { ...DEFAULT_FRONTS, bodies: "whole" }, galaxy: { asOf: "2026-12-13", flags: true } }, "public");
+    expect(on).toBe(true);
+    expect(currentFronts().bodies).toBe("whole");
     expect(galaxyFootfallSearch()).toBe(true);
     resetFronts();
   });

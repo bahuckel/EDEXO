@@ -39,6 +39,8 @@ export interface RemoteSystemRecord {
   source?: "edexo-api";
   /** EDEXO-API's record with the fields it does not keep filled from Spansh (review 2026-12-11 §1.5, "basic" bodies). */
   deepFromSpansh?: boolean;
+  /** EDEXO-API's ETag for the answer it was built from: a kept copy asks "anything new?" with it (P4). */
+  etag?: string;
 }
 
 /** What the main screen shows about a looked-up system that is not in the journals. */
@@ -55,4 +57,9 @@ export interface RemoteViewDTO {
   signalBodyCount?: number;
   /** Who answered (ready only): "Spansh" or "EDEXO-API" on the labels (owner 2026-12-10: "Lookups should show EDEXO-API"). */
   source?: "spansh" | "edexo-api";
+  /**
+   * EDEXO-API's record is being filled from Spansh and lacks a field the species chances read: they may still change
+   * (Fable review 2026-12-13 P2). Absent once it lands, or when nothing is missing.
+   */
+  filling?: boolean;
 }

@@ -275,18 +275,55 @@ export function edexoApiSystemAnswer(address: number, api: EdexoApiClient = shar
   const hit = answers.get(id);
   if (hit && now - hit.at < ANSWER_TTL_MS) return hit.p;
   if (!api.usable) return Promise.resolve(undefined);
-  const p = api.getJson<Obj>(`/v1/system/${id}`).then((r) => {
-    if (r === undefined) answers.delete(id);
-    return r;
+  const p = api.getJsonTagged<Obj>(`/v1/system/${id}`).then((r) => {
+    if (r === undefined || r.notModified) {
+      answers.delete(id);
+      return undefined;
+    }
+    if (r.etag) etags.set(id, r.etag);
+    else etags.delete(id);
+    return r.value;
   });
   answers.set(id, { at: now, p });
-  if (answers.size > 200) answers.delete(answers.keys().next().value!);
+  if (answers.size > 200) {
+    const old = answers.keys().next().value!;
+    answers.delete(old);
+    etags.delete(old);
+  }
   return p;
+}
+
+/** The ETag of the answer last read for a system (kept with the record it became: a later "anything new?"). */
+const etags = new Map<number, string>();
+export function edexoApiSystemEtag(address: number): string | undefined {
+  return etags.get(Math.trunc(address));
+}
+
+/**
+ * A kept record asks EDEXO-API "anything new?" with its ETag (Fable review 2026-12-13 P4): "same" (a 304, a few
+ * bytes), "changed" (the new answer is kept for the next edexoApiSystemAnswer, so building the record again asks
+ * nothing more), or undefined when it could not be asked or it no longer knows the system (the kept copy stays).
+ */
+export async function edexoApiSystemRevalidate(
+  address: number,
+  etag: string,
+  api: EdexoApiClient = sharedEdexoApi(),
+  now = Date.now(),
+): Promise<"same" | "changed" | undefined> {
+  const id = Math.trunc(address);
+  const r = await api.getJsonTagged<Obj>(`/v1/system/${id}`, etag);
+  if (r === undefined) return undefined;
+  if (r.notModified) return "same";
+  if (r.value === null) return undefined;
+  answers.set(id, { at: now, p: Promise.resolve(r.value) });
+  if (r.etag) etags.set(id, r.etag);
+  return "changed";
 }
 
 /** Tests: forget the answers kept. */
 export function resetEdexoApiSystemAnswers(): void {
   answers.clear();
+  etags.clear();
 }
 
 /** Systems per POST /v1/systems, and systems whose bodies per POST /v1/bodies (EDEXO-API's own caps). */
