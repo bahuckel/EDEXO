@@ -94,10 +94,17 @@
 .eng-ship__left {
   position: sticky;
   top: 0;
+  z-index: 1;
   padding: 0.6rem;
   border: 1px solid var(--accent-a15);
   border-radius: 6px;
-  background: var(--accent-a06);
+  /* Solid under the tint: nothing shows through while it stays in view. */
+  background: linear-gradient(var(--accent-a06), var(--accent-a06)), var(--panel);
+}
+.eng-ship__right {
+  display: grid;
+  gap: 0.8rem;
+  min-width: 0;
 }
 .eng-outline {
   display: block;
@@ -140,6 +147,8 @@
 }
 .eng-mark:hover circle,
 .eng-mark:hover rect,
+.eng-mark.is-hover circle,
+.eng-mark.is-hover rect,
 .eng-mark:focus-visible circle,
 .eng-mark:focus-visible rect {
   stroke: var(--text);
@@ -180,6 +189,7 @@
   cursor: pointer;
 }
 .eng-modrow:hover,
+.eng-modrow.is-hover,
 .eng-matrow:hover {
   background: var(--accent-a06);
 }
@@ -412,6 +422,13 @@
 }
 .eng-card__body {
   margin-top: 0.4rem;
+}
+/* Shopping list: bodies near the ship for the short raw materials. */
+.eng-matbodies {
+  margin-top: 0.8rem;
+}
+.eng-matbodies__table td:first-child {
+  white-space: nowrap;
 }
 .eng-nearest {
   margin-bottom: 0.8rem;

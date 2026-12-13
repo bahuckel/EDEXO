@@ -8,6 +8,8 @@ import { lockerFrom, newEngineering, type EngineeringState } from "../../shared/
 import { commodityMergeBucket } from "../../shared/colonize/commodityKey.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
 import { loadEngStations, nearestEngStations } from "../engineeringStations.js";
+import { findMaterialBodies } from "../materialBodies.js";
+import { errorText } from "../errorText.js";
 
 /**
  * data/engineering/engineering.json (built by docs/perf/build_engineering.py) with each engineer's system position
@@ -93,6 +95,26 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
         known: what === "trader" ? st?.traderKinds : st?.brokerKinds,
       }),
     });
+  });
+
+  /*
+    Where to pick up a raw material (materialBodies.ts; owner 2026-12-13): landable bodies with the element near x/y/z
+    or the ship, the nearest of the rich ones first. Spansh, on a press from the shopping list.
+  */
+  app.get("/api/engineering/material-bodies", async (req, res) => {
+    const q = req.query;
+    const name = typeof q.name === "string" ? q.name.trim() : "";
+    if (!/^[A-Za-z ]{2,40}$/.test(name)) return void res.status(400).json({ error: "name= an element, as the game names it" });
+    const x = Number(q.x);
+    const y = Number(q.y);
+    const z = Number(q.z);
+    const from = q.x !== undefined && [x, y, z].every(Number.isFinite) ? { x, y, z } : (opts.getCommanderPosition?.() ?? null);
+    if (!from) return void res.status(400).json({ error: "No position: give x, y, z, or fly a jump so the journals have one." });
+    try {
+      res.json(await findMaterialBodies(name, from));
+    } catch (e) {
+      res.status(502).json({ error: errorText(e) });
+    }
   });
 
   /*

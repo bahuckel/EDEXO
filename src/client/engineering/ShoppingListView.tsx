@@ -7,6 +7,7 @@
 import { useMemo } from "react";
 import { CAP, KIND_NAME, addNeeds, blueprintRolls, cargoKnown, heldOf, nameOf, tradeCost, tradeable, type EngData, type EngReply, type MatKind } from "./engData";
 import type { ListItem } from "./useEngineering";
+import { MaterialBodies } from "./MaterialBodies";
 
 /**
  * What one list item takes, `qty` times. A blueprint counts every roll (since Update 18.08 the rolls a grade takes are
@@ -181,6 +182,7 @@ export function ShoppingListView({
         <p className="dim tiny">
           {cargoKnown(reply) ? "Commodities are counted from your ship's hold (the game's Cargo.json)." : "Commodities are not counted until the game writes your hold (Cargo.json)."} A trade suggestion uses only what the rest of the list does not need.
         </p>
+        <MaterialBodies data={data} syms={lines.filter((l) => l.short > 0 && l.kind === "raw").map((l) => l.sym)} />
       </section>
     </div>
   );
