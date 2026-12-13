@@ -182,6 +182,11 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/journal-log/newer": "lan",
   "GET /api/journal-log/line": "lan",
   "GET /api/journal-log/stats": "lan",
+  "GET /api/engineering": "lan",
+  "GET /api/engineering/data": "lan",
+  "GET /api/engineering/nearest": "lan",
+  "GET /api/engineering/list": "lan",
+  "PUT /api/engineering/list": "pc",
   "GET /api/elite-server-status/orerve": "lan",
   "GET /api/elite-server-status/edsm": "lan",
   // routes/encyclopediaRoutes.ts
