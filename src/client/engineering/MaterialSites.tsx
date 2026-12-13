@@ -65,10 +65,14 @@ export function SiteHint({ sym, sites }: { sym: string; sites: NearSite[] | unde
   if (!hge && !s) return null;
   return (
     <span className="eng-sitehint">
-      {hge ? <span className="eng-sitehint__line">{hge}</span> : null}
+      {hge ? (
+        <span className="eng-sitehint__line">
+          <b className="eng-where__k">Find:</b> {hge}
+        </span>
+      ) : null}
       {s ? (
         <span className="eng-sitehint__line" title={`${s.site} (${s.type}). ${s.how}`}>
-          known site: {shortSite(s.site)}, {s.system}
+          <b className="eng-where__k">Farm:</b> {shortSite(s.site)}, {s.system}
           {s.body ? ` ${s.body}` : ""} <CopySystemButton system={s.system} /> {fmtLy(s.distanceLy)}
           {s.unconfirmed ? (
             <span className="eng-badge is-mid" title="Only one weak or possibly outdated source names it here">

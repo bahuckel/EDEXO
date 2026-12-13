@@ -6,15 +6,14 @@
  * /api/engineering again when the snapshot's engineeringRev moves.
  */
 import { useEffect, useMemo, useState } from "react";
-import { shipTypeName } from "@shared/shipNames";
 import { withTransition } from "../motion";
 import { ModalHead } from "../ui/ModalHead";
 import { useModal, useScreenRole } from "../ui/useModal";
 import { usePersistedState } from "../usePersistedState";
 import { isThisPc } from "../thisPc";
 import { ENG_VIEWS, ENGINEERING_VIEW_EVENT, takeEngineeringView, type EngView } from "../engineeringRequest";
-import { useEngData, useEngState, useShoppingList } from "./useEngineering";
-import { ModulesView } from "./ModulesView";
+import { ListContext, useEngData, useEngState, useShoppingList } from "./useEngineering";
+import { ModulesView, type ModulesMode } from "./ModulesView";
 import { InventoryView } from "./InventoryView";
 import { SynthesisView } from "./SynthesisView";
 import { OnFootView } from "./OnFootView";
@@ -29,6 +28,8 @@ const VIEW_NAME: Record<EngView, string> = {
 };
 const isView = (v: unknown): v is EngView => typeof v === "string" && (ENG_VIEWS as readonly string[]).includes(v);
 const isShip = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= -1;
+const isMode = (v: unknown): v is ModulesMode => v === "ship" || v === "types" || v === "broker" || v === "plan";
+const isBool = (v: unknown): v is boolean => typeof v === "boolean";
 
 export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; onClose: () => void }) {
   const dialogRef = useModal<HTMLDivElement>(true, onClose);
@@ -41,6 +42,9 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
   // -1: the ship flown.
   const [shipPick, setShipPick] = usePersistedState<number>("engineering.ship", -1, isShip);
   const [material, setMaterial] = useState<string | null>(null);
+  const [modulesMode, setModulesMode] = usePersistedState<ModulesMode>("engineering.modulesMode", "ship", isMode);
+  const [picture, setPicture] = usePersistedState<boolean>("engineering.picture", true, isBool);
+  const listApi = useMemo(() => ({ items: list.items, canSave, add: list.add, remove: list.remove }), [list.items, canSave, list.add, list.remove]);
 
   useEffect(() => {
     const take = () => {
@@ -80,36 +84,52 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
                 </button>
               ))}
             </div>
-            {view === "modules" && ships.length ? (
-              <label className="eng-shippick">
-                <span className="dim tiny">Ship</span>
-                <select value={ship?.id ?? ""} onChange={(e) => setShipPick(Number(e.target.value) === currentId ? -1 : Number(e.target.value))}>
-                  {ships.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {`${s.name || shipTypeName(s.type)}${s.name ? ` · ${s.typeName ?? shipTypeName(s.type)}` : ""}${s.id === currentId ? " (flying)" : s.inTransit ? " (in transit)" : s.system ? ` · ${s.system}` : ""}${s.modules ? "" : " — not boarded yet"}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
           </div>
+          <ListContext.Provider value={listApi}>
           <div className="eng-body">
             {dataError || error ? (
               <p className="dim">{dataError ?? error}</p>
             ) : !data || !reply ? (
               <p className="dim">Loading…</p>
             ) : view === "modules" ? (
-              <ModulesView data={data} reply={reply} ship={ship} canSave={canSave} onAdd={list.add} onAddMany={list.addMany} onShowList={() => setView("list")} onMaterial={pickMaterial} />
+              <ModulesView
+                data={data}
+                reply={reply}
+                ships={ships}
+                currentId={currentId}
+                ship={ship}
+                onShip={(id) => setShipPick(id === currentId ? -1 : id)}
+                mode={modulesMode}
+                onMode={setModulesMode}
+                picture={picture}
+                onPicture={setPicture}
+                canSave={canSave}
+                onAddMany={list.addMany}
+                onShowList={() => setView("list")}
+                onMaterial={pickMaterial}
+              />
             ) : view === "inventory" ? (
               <InventoryView data={data} reply={reply} picked={material} onPick={setMaterial} />
             ) : view === "synthesis" ? (
-              <SynthesisView data={data} reply={reply} canSave={canSave} onAdd={list.add} onMaterial={pickMaterial} />
+              <SynthesisView data={data} reply={reply} onMaterial={pickMaterial} />
             ) : view === "onfoot" ? (
-              <OnFootView data={data} reply={reply} canSave={canSave} onAdd={list.add} />
+              <OnFootView data={data} reply={reply} />
             ) : (
-              <ShoppingListView data={data} reply={reply} items={list.items} canSave={canSave} onSave={list.save} onMaterial={pickMaterial} />
+              <ShoppingListView
+                data={data}
+                reply={reply}
+                items={list.items}
+                canSave={canSave}
+                onSave={list.save}
+                onMaterial={pickMaterial}
+                onPlan={() => {
+                  setModulesMode("plan");
+                  setView("modules");
+                }}
+              />
             )}
           </div>
+          </ListContext.Provider>
         </div>
       </div>
     </div>
@@ -120,8 +140,9 @@ function EngineeringHelp() {
   return (
     <>
       <p>
-        <strong>Modules</strong>: pick a ship you own; every module sits where it is on the ship, engineered ones lit with their grade. A module shows its blueprint, grade and modifiers, what the next grades take
-        against what you hold, which engineers offer it (unlocked, invited or known, your rank, how far) and its experimental effects. <em>Every module type</em> lists all blueprints;{" "}
+        <strong>Modules</strong>: pick a ship you own; the line on top says how far it is and what is ready now, and every module says where it stands (top grade, ready: you hold
+        what its next step takes, or short). A module shows its blueprint and grade, what taking it further takes against what you hold, the engineer to fly to (★) and its experimental
+        effects. <em>Compare with an EDSY build</em> reads a build from EDSY and lists what is left to do. <em>Every module type</em> lists all blueprints;{" "}
         <em>Technology broker modules</em> the Guardian and human unlocks with the nearest broker of each kind.
       </p>
       <p>
@@ -134,8 +155,8 @@ function EngineeringHelp() {
         <strong>On foot</strong>: your suits and weapons, the next grade's materials, the engineers' mods, and your items and data.
       </p>
       <p>
-        <strong>Shopping list</strong>: add anything with “+ List”; the list adds up what it all takes, shows what is short and where to get it (a trade from your own surplus where the trader covers it).
-        Kept on this PC.
+        <strong>Shopping list</strong>: add anything with “Add to shopping list”; the list adds up what it all takes, shows what is short and where to get it (a trade from your own surplus, the
+        nearest trader, a farm site, bodies near you) and the engineers to fly to. Kept on this PC.
       </p>
       <p className="dim tiny">
         From your journals: a ship&apos;s modules as of the last time you flew it, materials from your last login and every change since. Game data from EDSY, coriolis-data, EDDI, FDevIDs and EDEngineer; stations from

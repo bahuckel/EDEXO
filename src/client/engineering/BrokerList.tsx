@@ -6,25 +6,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { commodityMergeBucket } from "@shared/colonize/commodityKey";
 import { brokerModules, coverage, nameOf, type EngData, type EngReply } from "./engData";
-import { AddButton, Ingredients } from "./EngParts";
+import { Ingredients, ListToggle } from "./EngParts";
 import { NearestStations } from "./NearestStations";
-import type { ListItem } from "./useEngineering";
 
 const KIND_LABEL: Record<string, string> = { guardian: "Guardian", human: "Human", rescue: "Rescue megaship" };
 
-export function BrokerList({
-  data,
-  reply,
-  canSave,
-  onAdd,
-  onMaterial,
-}: {
-  data: EngData;
-  reply: EngReply;
-  canSave: boolean;
-  onAdd: (it: ListItem) => void;
-  onMaterial: (sym: string) => void;
-}) {
+export function BrokerList({ data, reply, onMaterial }: { data: EngData; reply: EngReply; onMaterial: (sym: string) => void }) {
   const [kind, setKind] = useState<string>("guardian");
   const kinds = useMemo(() => ["guardian", "human", ...new Set(data.broker.map((b) => b.broker).filter((k) => k !== "guardian" && k !== "human"))], [data]);
   const [open, setOpen] = useState<string | null>(null);
@@ -44,11 +31,6 @@ export function BrokerList({
         ))}
       </div>
       {mine.length ? <p className="tiny">Your unlocks: {[...new Set(mine)].join(", ")}.</p> : null}
-      {kind === "guardian" || kind === "human" ? (
-        <NearestStations what="broker" kind={kind} title={`Nearest ${kind} technology brokers`} />
-      ) : (
-        <p className="dim tiny">Sold at the rescue megaships' brokers (and Prospect&apos;s Deep in Mbooni, permit): not in the station list.</p>
-      )}
       <ul className="eng-cards">
         {rows.map((b) => {
           const cov = coverage(reply, b.ingredients);
@@ -58,7 +40,13 @@ export function BrokerList({
             <li key={b.item} className={`eng-card${isDone ? " is-done" : ""}`}>
               <button type="button" className="eng-card__head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : b.item)}>
                 <strong>{b.item}</strong>
-                {isDone ? <span className="eng-badge is-ok">{b.perPurchase ? "bought" : "unlocked"}</span> : <span className="eng-card__can">{Object.keys(cov.short).length ? `${Object.keys(cov.short).length} short` : "materials on hand"}</span>}
+                {isDone ? (
+                  <span className="eng-badge is-ok">{b.perPurchase ? "bought" : "unlocked"}</span>
+                ) : (
+                  <span className="eng-card__can">
+                    {Object.keys(cov.short).length ? `${Object.keys(cov.short).length} of ${Object.keys(b.ingredients).length} short` : "materials on hand"}
+                  </span>
+                )}
               </button>
               {isOpen ? (
                 <div className="eng-card__body">
@@ -66,13 +54,19 @@ export function BrokerList({
                   {b.costNote ? <p className="eng-bpnote is-pre">{b.costNote}</p> : null}
                   <PaidLine data={data} reply={reply} item={b} />
                   <Ingredients data={data} reply={reply} need={b.ingredients} onPick={onMaterial} />
-                  <AddButton disabled={!canSave} onAdd={() => onAdd({ kind: "broker", ref: b.item, qty: 1, label: `${b.item} (${kind} broker)` })} />
+                  <ListToggle item={{ kind: "broker", ref: b.item, qty: 1, label: `${b.item} (${kind} broker)` }} />
                 </div>
               ) : null}
             </li>
           );
         })}
       </ul>
+      {/* The brokers after the items the commander came for (Fable review E12). */}
+      {kind === "guardian" || kind === "human" ? (
+        <NearestStations what="broker" kind={kind} title={`Nearest ${kind} technology brokers`} />
+      ) : (
+        <p className="dim tiny">Sold at the rescue megaships' brokers (and Prospect&apos;s Deep in Mbooni, permit): not in the station list.</p>
+      )}
       <p className="dim tiny">
         Commodities count what is in your ship's hold now (the game's Cargo.json).
       </p>

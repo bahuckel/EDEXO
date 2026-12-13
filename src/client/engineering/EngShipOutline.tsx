@@ -27,6 +27,24 @@ const CORE_ALONG: Record<string, number> = {
   MainEngines: 0.88,
 };
 const RADIUS = { core: 7, hardpoint: 6, utility: 4.5, optional: 5.5 } as const;
+/** What a mark says (Fable review E5: dots without a word needed a legend): the core module, a weapon's size, an optional slot's size. */
+const CORE_SHORT: Record<string, string> = {
+  PowerPlant: "PP",
+  MainEngines: "TH",
+  FrameShiftDrive: "FSD",
+  LifeSupport: "LS",
+  PowerDistributor: "PD",
+  Radar: "SN",
+  FuelTank: "FT",
+};
+const HARD_SHORT: Record<string, string> = { small: "S", medium: "M", large: "L", huge: "H" };
+
+export function markShort(slot: string, group: string): string {
+  if (group === "core") return CORE_SHORT[slot] ?? "";
+  if (group === "hardpoint") return HARD_SHORT[/^(small|medium|large|huge)/i.exec(slot)?.[1]?.toLowerCase() ?? ""] ?? "";
+  if (group === "optional") return /_Size(\d+)/i.exec(slot)?.[1] ?? "";
+  return "";
+}
 /** Clear space between two marks, px. */
 const GAP = 3;
 
@@ -36,6 +54,8 @@ export interface Mark {
   slot: string;
   group: Group;
   label: string;
+  /** PP, FSD, a weapon's size, an optional slot's size; "" for utilities. */
+  short: string;
   grade: number;
   x: number;
   y: number;
@@ -115,6 +135,7 @@ export function layoutMarks(o: Outline, modules: readonly EngModule[], w = W, h 
       slot: m.slot,
       group,
       label: `${p.label}${m.engineering ? `, grade ${grade}` : ""}`,
+      short: markShort(m.slot, group),
       grade,
       x: X(pos[0]),
       y: Y(pos[1]),
@@ -168,6 +189,7 @@ export function EngShipOutline({
   hovered,
   onPick,
   onHover,
+  titleOf,
 }: {
   ship: string;
   modules: EngModule[];
@@ -175,6 +197,8 @@ export function EngShipOutline({
   hovered?: string | null;
   onPick: (slot: string) => void;
   onHover?: (slot: string | null) => void;
+  /** The hover text: the module's name and engineering. */
+  titleOf?: (m: EngModule) => string;
 }) {
   const o = SHIP_OUTLINES[ship.toLowerCase()];
   if (!o) {
@@ -218,15 +242,15 @@ export function EngShipOutline({
               }
             }}
           >
-            <title>{m.label}</title>
+            <title>{(titleOf && modules.find((x) => x.slot === m.slot) && titleOf(modules.find((x) => x.slot === m.slot)!)) || m.label}</title>
             {m.group === "hardpoint" ? (
               <rect x={m.x - m.r} y={m.y - m.r} width={2 * m.r} height={2 * m.r} rx="1.5" />
             ) : (
               <circle cx={m.x} cy={m.y} r={m.r} />
             )}
-            {m.grade ? (
-              <text x={m.x} y={m.y + 3} textAnchor="middle">
-                {m.grade}
+            {m.short ? (
+              <text x={m.x} y={m.y + (m.short.length > 2 ? 2 : 2.5)} textAnchor="middle" className={m.short.length > 2 ? "is-long" : undefined}>
+                {m.short}
               </text>
             ) : null}
           </g>

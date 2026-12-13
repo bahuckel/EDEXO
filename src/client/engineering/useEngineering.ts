@@ -2,7 +2,7 @@
  * The Engineering tab's fetches: the data once per window (it is the same for everyone), the commander's state again
  * whenever the snapshot's `engineeringRev` moves, and the shopping list (saved on the PC).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { EngData, EngReply } from "./engData";
 import { sendJson } from "../http";
 
@@ -161,5 +161,29 @@ export function useShoppingList(canSave: boolean) {
     },
     [writable, put],
   );
-  return { items, save, add, addMany, loaded };
+  /** Every line equal to `it` off the list ("On the list ✓ · remove"). */
+  const remove = useCallback(
+    (it: ListItem) => {
+      setItems((cur) => {
+        const next = cur.filter((x) => !sameItem(x, it));
+        if (writable) put(next);
+        return next;
+      });
+    },
+    [writable, put],
+  );
+  return { items, save, add, addMany, remove, loaded };
 }
+
+/**
+ * The shopping list for every view's "Add to shopping list" (Fable review E6: a button that says afterwards that the
+ * thing is on the list, and takes it off again).
+ */
+export interface ListApi {
+  items: readonly ListItem[];
+  canSave: boolean;
+  add: (it: ListItem) => void;
+  remove: (it: ListItem) => void;
+}
+export const ListContext = createContext<ListApi | null>(null);
+export const useListApi = (): ListApi | null => useContext(ListContext);

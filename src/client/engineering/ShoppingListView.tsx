@@ -4,8 +4,28 @@
  * is held, what is short, and where it comes from — a trade from the commander's own surplus where the trader's rates
  * cover it (one grade down gives 3 for 1), the nearest trader of the kind, or a market for commodities.
  */
-import { useMemo } from "react";
-import { CAP, KIND_NAME, addNeeds, blueprintRolls, cargoKnown, heldOf, nameOf, tradeCost, tradeable, type EngData, type EngReply, type MatKind } from "./engData";
+import { useMemo, type ReactNode } from "react";
+import { CopySystemButton } from "../CopySystemButton";
+import {
+  CAP,
+  KIND_NAME,
+  addNeeds,
+  blueprintRolls,
+  cargoKnown,
+  fmtLy,
+  heldOf,
+  nameOf,
+  nextEngineer,
+  offersFor,
+  tradeCost,
+  tradeable,
+  type EngData,
+  type EngReply,
+  type EngineerOffer,
+  type MatKind,
+} from "./engData";
+import { unlockText } from "./ModulesView";
+import { useNearest } from "./NearestStations";
 import type { ListItem } from "./useEngineering";
 import { MaterialBodies } from "./MaterialBodies";
 import { SiteHint, useMaterialSites } from "./MaterialSites";
@@ -86,6 +106,7 @@ export function ShoppingListView({
   canSave,
   onSave,
   onMaterial,
+  onPlan,
 }: {
   data: EngData;
   reply: EngReply;
@@ -93,6 +114,8 @@ export function ShoppingListView({
   canSave: boolean;
   onSave: (next: ListItem[]) => void;
   onMaterial: (sym: string) => void;
+  /** Modules → Compare with an EDSY build (Fable review E10: the whole job in one step, offered where the list starts). */
+  onPlan: () => void;
 }) {
   const { lines, trades } = useMemo(() => {
     const total: Record<string, number> = {};
@@ -117,21 +140,75 @@ export function ShoppingListView({
 
   if (!items.length)
     return (
-      <p className="dim">
-        The list is empty. Add blueprints, experimental effects, syntheses, broker unlocks or on-foot upgrades with “+ List” in the other views.
-      </p>
+      <div className="eng-empty">
+        <p className="dim">The list is empty. Add blueprints, experimental effects, syntheses, broker unlocks or on-foot upgrades with “Add to shopping list” in the other views, or start from a build:</p>
+        <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={onPlan}>
+          Start from an EDSY build
+        </button>
+      </div>
     );
-  const shortCount = lines.filter((l) => l.short > 0).length;
+  const short = lines.filter((l) => l.short > 0);
+  const covered = lines.filter((l) => l.short <= 0);
+  const table = (rows: Line[], withWhere: boolean) => (
+    <table className="eng-total">
+      <thead>
+        <tr>
+          <th>Material</th>
+          <th>Need</th>
+          <th>Held</th>
+          {withWhere ? (
+            <>
+              <th>Short</th>
+              <th>Where</th>
+            </>
+          ) : null}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((l) => (
+          <tr key={l.sym} className={l.short > 0 ? "is-short" : "is-ok"}>
+            <td>
+              {l.kind === "commodity" || l.kind === "onfoot" ? (
+                nameOf(data, l.sym)
+              ) : (
+                <button type="button" className="eng-link" onClick={() => onMaterial(l.sym)}>
+                  {nameOf(data, l.sym)}
+                </button>
+              )}
+              {l.grade ? <span className="eng-ingr__g">G{l.grade}</span> : null}
+              {l.grade && l.need > (CAP[l.grade] ?? Infinity) ? <span className="eng-badge is-mid" title="More than the storage cap: gather it in steps">over cap</span> : null}
+            </td>
+            <td className="eng-num">{l.need}</td>
+            <td className="eng-num">{l.kind === "commodity" && !cargoKnown(reply) ? "—" : l.have}</td>
+            {withWhere ? (
+              <>
+                <td className="eng-num">{l.short || ""}</td>
+                <td className="dim tiny eng-where">
+                  {whereOf(data, l, trades[l.sym] ?? null)}
+                  <SiteHint sym={l.sym} sites={sites[l.sym]} />
+                </td>
+              </>
+            ) : null}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
   return (
     <div className="eng-list">
       <section>
-        <h4 className="eng-h4">On the list</h4>
+        <div className="eng-list__head">
+          <h4 className="eng-h4">On the list</h4>
+          <button type="button" className="eng-link" onClick={onPlan}>
+            Start from an EDSY build
+          </button>
+        </div>
         <ul className="eng-listitems">
           {items.map((it, i) => (
-            <li key={`${it.kind}|${it.ref}|${it.mtype ?? ""}|${it.to ?? ""}`}>
+            <li key={`${it.kind}|${it.ref}|${it.mtype ?? ""}|${it.from ?? ""}|${it.to ?? ""}|${it.plan ?? ""}`}>
               <span className="eng-listitems__label">{it.label}</span>
-              <label className="dim tiny">
-                ×{" "}
+              {/* "× 200" read as 200 units (Fable review E3): it is how many times. */}
+              <label className="dim tiny eng-times">
                 <input
                   type="number"
                   min={1}
@@ -142,7 +219,8 @@ export function ShoppingListView({
                     const q = Math.max(1, Math.min(999, Math.round(Number(e.target.value) || 1)));
                     onSave(items.map((x, k) => (k === i ? { ...x, qty: q } : x)));
                   }}
-                />
+                />{" "}
+                {it.qty === 1 ? "time" : "times"}
               </label>
               <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" disabled={!canSave} onClick={() => onSave(items.filter((_, k) => k !== i))} aria-label={`Remove ${it.label}`}>
                 Remove
@@ -157,60 +235,114 @@ export function ShoppingListView({
         ) : null}
       </section>
       <section>
-        <h4 className="eng-h4">{shortCount ? `Materials: ${shortCount} short` : "Materials: all on hand"}</h4>
-        <table className="eng-total">
-          <thead>
-            <tr>
-              <th>Material</th>
-              <th>Need</th>
-              <th>Held</th>
-              <th>Short</th>
-              <th>Where</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => {
-              const trade = trades[l.sym] ?? null;
-              const where =
-                l.short <= 0
-                  ? ""
-                  : l.kind === "commodity"
-                    ? "a commodity market"
-                    : l.kind === "onfoot"
-                      ? "on foot (settlements, bartenders)"
-                      : !tradeable(data, l.sym)
-                        ? "Guardian / Thargoid sites (no trader)"
-                        : (trade ?? `a ${KIND_NAME[l.kind].toLowerCase()} trader`);
-              return (
-                <tr key={l.sym} className={l.short > 0 ? "is-short" : "is-ok"}>
-                  <td>
-                    {l.kind === "commodity" || l.kind === "onfoot" ? (
-                      nameOf(data, l.sym)
-                    ) : (
-                      <button type="button" className="eng-link" onClick={() => onMaterial(l.sym)}>
-                        {nameOf(data, l.sym)}
-                      </button>
-                    )}
-                    {l.grade ? <span className="eng-ingr__g">G{l.grade}</span> : null}
-                    {l.grade && l.need > (CAP[l.grade] ?? Infinity) ? <span className="eng-badge is-mid" title="More than the storage cap: gather it in steps">over cap</span> : null}
-                  </td>
-                  <td className="eng-num">{l.need}</td>
-                  <td className="eng-num">{l.kind === "commodity" && !cargoKnown(reply) ? "—" : l.have}</td>
-                  <td className="eng-num">{l.short || ""}</td>
-                  <td className="dim tiny">
-                    {where}
-                    {l.short > 0 ? <SiteHint sym={l.sym} sites={sites[l.sym]} /> : null}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <TripStops data={data} reply={reply} items={items} lines={lines} />
+        <h4 className="eng-h4">{short.length ? `Short (${short.length})` : "Nothing short: every material is on hand"}</h4>
+        {short.length ? table(short, true) : null}
+        {covered.length ? (
+          <details className="eng-covered">
+            <summary>Covered ({covered.length})</summary>
+            {table(covered, false)}
+          </details>
+        ) : null}
         <p className="dim tiny">
-          {cargoKnown(reply) ? "Commodities are counted from your ship's hold (the game's Cargo.json)." : "Commodities are not counted until the game writes your hold (Cargo.json)."} A trade suggestion uses only what the rest of the list and the trades above it do not need.
+          {cargoKnown(reply) ? "Commodities are counted from your ship's hold (the game's Cargo.json)." : "Commodities are not counted until the game writes your hold (Cargo.json)."} A trade uses only what the rest of the list and the trades above it do not need.
         </p>
-        <MaterialBodies data={data} syms={lines.filter((l) => l.short > 0 && l.kind === "raw").map((l) => l.sym)} />
+        <MaterialBodies data={data} syms={short.filter((l) => l.kind === "raw").map((l) => l.sym)} />
       </section>
     </div>
+  );
+}
+
+/** The Where cell with its kind of advice in front (Fable review E3): Trade, Trader, Market, On foot, Sites. */
+function whereOf(data: EngData, l: Line, trade: string | null): ReactNode {
+  const k = (word: string, text: ReactNode) => (
+    <span className="eng-sitehint__line">
+      <b className="eng-where__k">{word}:</b> {text}
+    </span>
+  );
+  if (l.kind === "commodity") return k("Market", "a commodity market");
+  if (l.kind === "onfoot") return k("On foot", "settlements, bartenders");
+  if (!tradeable(data, l.sym)) return k("Sites", "Guardian or Thargoid sites (no trader takes it)");
+  const kind = KIND_NAME[l.kind as MatKind].toLowerCase();
+  const a = /^[aeiou]/.test(kind) ? "an" : "a";
+  return trade ? k("Trade", `${trade.replace(/^trade /, "")} at ${a} ${kind} trader`) : k("Trader", `${a} ${kind} trader (your surplus does not cover it)`);
+}
+
+/**
+ * The trip the list asks for (Fable review E3: it stopped at "a raw trader"): the nearest trader of each kind a short
+ * material needs, and the engineer to fly to for each blueprint (★ unlocked and nearest; else who could, with what
+ * unlocks them).
+ */
+function TripStops({ data, reply, items, lines }: { data: EngData; reply: EngReply; items: readonly ListItem[]; lines: readonly Line[] }) {
+  const kinds = (["raw", "manufactured", "encoded"] as const).filter((k) => lines.some((l) => l.short > 0 && l.kind === k && tradeable(data, l.sym)));
+  const engineers = useMemo(() => {
+    const by = new Map<string, { o: EngineerOffer; what: string[] }>();
+    const nobody: string[] = [];
+    for (const it of items) {
+      if (it.kind !== "blueprint" || !it.mtype) continue;
+      const to = it.to ?? 1;
+      const go = nextEngineer(offersFor(data, reply, it.mtype, it.ref), to);
+      const what = `${data.moduleTypes[it.mtype]?.name ?? it.mtype} G${to}`;
+      if (!go) {
+        nobody.push(what);
+        continue;
+      }
+      const e = by.get(go.name) ?? { o: go, what: [] };
+      if (!e.what.includes(what)) e.what.push(what);
+      by.set(go.name, e);
+    }
+    return { list: [...by.values()].sort((a, b) => Number(b.o.progress === "Unlocked") - Number(a.o.progress === "Unlocked") || (a.o.distance ?? 1e12) - (b.o.distance ?? 1e12)), nobody };
+  }, [data, reply, items]);
+  if (!kinds.length && !engineers.list.length && !engineers.nobody.length) return null;
+  return (
+    <div className="eng-trip">
+      <h4 className="eng-h4">Where to go</h4>
+      <ul className="eng-trip__list">
+        {kinds.map((k) => (
+          <TraderStop key={k} kind={k} />
+        ))}
+        {engineers.list.map(({ o, what }) => (
+          <li key={o.name} className={o.progress === "Unlocked" ? "is-pick" : ""}>
+            <b>{o.progress === "Unlocked" ? "★ " : ""}{o.name}</b>
+            {o.base ? `, ${o.base}` : ""}
+            {o.system ? (
+              <>
+                , {o.system} <CopySystemButton system={o.system} />
+              </>
+            ) : null}{" "}
+            <span className="dim">{fmtLy(o.distance)}</span> <span className="dim">— for {what.join(", ")}</span>
+            {o.progress !== "Unlocked" ? (
+              <div className="dim tiny">
+                Not unlocked ({(o.progress ?? "unknown").toLowerCase()}){unlockText(data, o.name) ? `. To unlock: ${unlockText(data, o.name)}` : ""}
+              </div>
+            ) : null}
+          </li>
+        ))}
+        {engineers.nobody.length ? <li className="dim tiny">No engineer in the data rolls: {engineers.nobody.join(", ")}.</li> : null}
+      </ul>
+    </div>
+  );
+}
+
+function TraderStop({ kind }: { kind: MatKind }) {
+  const { rows, error } = useNearest("trader", kind, 1);
+  const r = rows?.[0];
+  return (
+    <li>
+      <b>{KIND_NAME[kind]} trader</b>:{" "}
+      {error ? (
+        <span className="dim">{error}</span>
+      ) : !rows ? (
+        <span className="dim">looking…</span>
+      ) : !r ? (
+        <span className="dim">none found</span>
+      ) : (
+        <>
+          {r.name}, {r.system} <CopySystemButton system={r.system} /> <span className="dim">{fmtLy(r.distanceLy)}</span>
+          {r.pad ? <span className="dim"> · pad {r.pad}</span> : null}
+          {r.kindConfirmed ? <span className="dim" title="Your own trade there named it"> ✓</span> : null}
+        </>
+      )}
+    </li>
   );
 }

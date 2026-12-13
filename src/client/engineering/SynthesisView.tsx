@@ -8,23 +8,10 @@
 import { useMemo, useState } from "react";
 import { JumponiumDrawer } from "../galaxy3d/JumponiumDrawer";
 import { requestGalaxyFly } from "../galaxyFlyRequest";
-import { coverage, type EngData, type EngReply } from "./engData";
-import { AddButton, Ingredients } from "./EngParts";
-import type { ListItem } from "./useEngineering";
+import { coverage, nameOf, type EngData, type EngReply } from "./engData";
+import { Ingredients, ListToggle } from "./EngParts";
 
-export function SynthesisView({
-  data,
-  reply,
-  canSave,
-  onAdd,
-  onMaterial,
-}: {
-  data: EngData;
-  reply: EngReply;
-  canSave: boolean;
-  onAdd: (it: ListItem) => void;
-  onMaterial: (sym: string) => void;
-}) {
+export function SynthesisView({ data, reply, onMaterial }: { data: EngData; reply: EngReply; onMaterial: (sym: string) => void }) {
   const [part, setPart] = useState<"lab" | "all">("lab");
   const pos = reply.position;
   const shipKey = pos ? `${Math.round(pos.x)},${Math.round(pos.y)},${Math.round(pos.z)}` : "";
@@ -68,12 +55,14 @@ export function SynthesisView({
                   if (!r) return null;
                   const cov = coverage(reply, r.ingredients);
                   const fx = r.effects.filter((e) => e.name).map((e) => `${e.name}${e.value ? ` ${e.value}` : ""}`);
+                  // "can make 0 · short: 1 Germanium" (Fable review E12), not a bare "short".
+                  const short = Object.entries(cov.short).map(([k, n]) => `${n} ${nameOf(data, k)}`);
                   return (
                     <div key={g} className={`eng-synth__g${cov.times ? " is-ok" : ""}`}>
                       <div className="eng-synth__gh">
                         <span>{g}</span>
-                        <span className="eng-card__can">{cov.times ? `can make ${cov.times}×` : "short"}</span>
-                        <AddButton disabled={!canSave} onAdd={() => onAdd({ kind: "synthesis", ref: `${type}|${g}`, qty: 1, label: `${type} (${g})` })} />
+                        <span className="eng-card__can">{cov.times ? `can make ${cov.times}` : `can make 0 · short: ${short.join(", ")}`}</span>
+                        <ListToggle item={{ kind: "synthesis", ref: `${type}|${g}`, qty: 1, label: `${type} (${g})` }} label="Add to list" />
                       </div>
                       {fx.length ? <p className="dim tiny">{fx.join(" · ")}</p> : null}
                       <Ingredients data={data} reply={reply} need={r.ingredients} onPick={onMaterial} />

@@ -6,8 +6,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { EngSuit, EngWeapon } from "@shared/engineeringState";
 import { coverage, nameOf, type EngData, type EngReply } from "./engData";
-import { AddButton, GradePips, Ingredients } from "./EngParts";
-import type { ListItem } from "./useEngineering";
+import { GradePips, Ingredients, ListToggle } from "./EngParts";
 import { unlockText } from "./ModulesView";
 
 const SUIT_FAMILY: Record<string, string> = { utilitysuit: "Maverick", explorationsuit: "Artemis", tacticalsuit: "Dominator", flightsuit: "Flight suit" };
@@ -23,21 +22,26 @@ function modName(data: EngData, sym: string): string {
   return sym.replace(/^(suit|weapon)_/, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ");
 }
 
-export function OnFootView({
-  data,
-  reply,
-  canSave,
-  onAdd,
-}: {
-  data: EngData;
-  reply: EngReply;
-  canSave: boolean;
-  onAdd: (it: ListItem) => void;
-}) {
+/** "2 of 5 short" (Fable review E11: a bare "short" said nothing until the rows were read). */
+function shortWords(reply: EngReply, need: Record<string, number>): string {
+  const n = Object.keys(coverage(reply, need).short).length;
+  return n ? `${n} of ${Object.keys(need).length} short` : "materials on hand";
+}
+
+export function OnFootView({ data, reply }: { data: EngData; reply: EngReply }) {
   const [part, setPart] = useState<"gear" | "mods" | "locker">("gear");
   const st = reply.state;
   const suits = Object.values(st.suits);
   const weapons = Object.values(st.weapons);
+  // Which loadouts use each suit and weapon: two Artemis cards are told apart by them (Fable review E11).
+  const usedIn = (pred: (l: (typeof st.loadouts)[string]) => boolean) =>
+    Object.values(st.loadouts)
+      .filter(pred)
+      .map((l) => l.name)
+      .filter(Boolean);
+  const anyCost = [...suits.map((x) => ({ kind: "suit" as const, family: suitFamily(x), grade: x.grade })), ...weapons.map((w) => ({ kind: "weapon" as const, family: w.displayName ?? "", grade: w.grade }))].some(
+    (g) => g.grade != null && g.grade < 5 && data.onFoot.some((o) => o.kind === g.kind && o.mod === g.family && o.grade === g.grade! + 1 && o.costsSince),
+  );
   return (
     <div className="eng-foot">
       <div className="eng-subbar" role="radiogroup" aria-label="On foot">
@@ -55,12 +59,13 @@ export function OnFootView({
       </div>
       {part === "gear" ? (
         <div className="eng-gear">
+          {anyCost ? <p className="dim tiny">Grade-up costs as since Update 18.08 (Aug 2024): no Power Regulators.</p> : null}
           <section>
             <h4 className="eng-h4">Suits</h4>
             {suits.length ? (
               <ul className="eng-cards">
                 {suits.map((s) => (
-                  <GearCard key={s.id} data={data} reply={reply} title={suitFamily(s)} kind="suit" family={suitFamily(s)} grade={s.grade} mods={s.mods} canSave={canSave} onAdd={onAdd} />
+                  <GearCard key={s.id} data={data} reply={reply} title={suitFamily(s)} kind="suit" family={suitFamily(s)} grade={s.grade} mods={s.mods} loadouts={usedIn((l) => l.suitId === s.id)} />
                 ))}
               </ul>
             ) : (
@@ -86,7 +91,17 @@ export function OnFootView({
             {weapons.length ? (
               <ul className="eng-cards">
                 {weapons.map((w) => (
-                  <GearCard key={w.id} data={data} reply={reply} title={weaponTitle(w)} kind="weapon" family={w.displayName ?? ""} grade={w.grade} mods={w.mods} canSave={canSave} onAdd={onAdd} />
+                  <GearCard
+                    key={w.id}
+                    data={data}
+                    reply={reply}
+                    title={weaponTitle(w)}
+                    kind="weapon"
+                    family={w.displayName ?? ""}
+                    grade={w.grade}
+                    mods={w.mods}
+                    loadouts={usedIn((l) => Object.values(l.weapons).includes(w.id))}
+                  />
                 ))}
               </ul>
             ) : (
@@ -95,7 +110,7 @@ export function OnFootView({
           </section>
         </div>
       ) : part === "mods" ? (
-        <ModCatalog data={data} reply={reply} canSave={canSave} onAdd={onAdd} />
+        <ModCatalog data={data} reply={reply} />
       ) : (
         <Locker data={data} reply={reply} />
       )}
@@ -115,8 +130,7 @@ function GearCard({
   family,
   grade,
   mods,
-  canSave,
-  onAdd,
+  loadouts,
 }: {
   data: EngData;
   reply: EngReply;
@@ -125,8 +139,7 @@ function GearCard({
   family: string;
   grade: number | null;
   mods: string[];
-  canSave: boolean;
-  onAdd: (it: ListItem) => void;
+  loadouts: string[];
 }) {
   const next = grade != null && grade < 5 ? data.onFoot.find((o) => o.kind === kind && o.mod === family && o.grade === grade + 1) : undefined;
   return (
@@ -135,6 +148,7 @@ function GearCard({
         <strong>{title}</strong>
         {grade != null ? <GradePips grade={grade} /> : null}
       </div>
+      <p className="dim tiny">{loadouts.length ? `In loadout${loadouts.length > 1 ? "s" : ""}: ${loadouts.join(", ")}` : "In no loadout"}</p>
       {mods.length ? <p className="tiny">Mods: {mods.map((m) => modName(data, m)).join(", ")}</p> : <p className="dim tiny">No mods.</p>}
       {next ? (
         <>
@@ -142,11 +156,10 @@ function GearCard({
             <span className="tiny">
               To grade {next.grade} (at a {kind} merchant{next.credits ? `, ${next.credits.toLocaleString("en-US")} cr` : ""})
             </span>
-            <span className="eng-card__can">{coverage(reply, next.ingredients).times ? "materials on hand" : "short"}</span>
-            <AddButton disabled={!canSave} onAdd={() => onAdd({ kind: "onfoot", ref: `${kind}|${family}|${next.grade}`, qty: 1, label: `${title} to G${next.grade}` })} />
+            <span className="eng-card__can">{shortWords(reply, next.ingredients)}</span>
+            <ListToggle item={{ kind: "onfoot", ref: `${kind}|${family}|${next.grade}`, qty: 1, label: `${title} to G${next.grade}` }} label="Add to list" />
           </div>
           <Ingredients data={data} reply={reply} need={next.ingredients} />
-          {next.costsSince ? <p className="dim tiny">Cost as since Update 18.08 (Aug 2024): no Power Regulators.</p> : null}
         </>
       ) : grade === 5 ? (
         <p className="dim tiny">Top grade.</p>
@@ -155,7 +168,7 @@ function GearCard({
   );
 }
 
-function ModCatalog({ data, reply, canSave, onAdd }: { data: EngData; reply: EngReply; canSave: boolean; onAdd: (it: ListItem) => void }) {
+function ModCatalog({ data, reply }: { data: EngData; reply: EngReply }) {
   const [kind, setKind] = useState<"suit" | "weapon">("suit");
   const rows = useMemo(() => data.onFoot.filter((o) => o.kind === kind && o.grade == null).sort((a, b) => a.mod.localeCompare(b.mod)), [data, kind]);
   const engs = reply.state.engineers;
@@ -174,8 +187,8 @@ function ModCatalog({ data, reply, canSave, onAdd }: { data: EngData; reply: Eng
           <li key={o.mod} className="eng-card">
             <div className="eng-card__title">
               <strong>{o.mod}</strong>
-              <span className="eng-card__can">{coverage(reply, o.ingredients).times ? "materials on hand" : "short"}</span>
-              <AddButton disabled={!canSave} onAdd={() => onAdd({ kind: "onfoot", ref: `${o.kind}|${o.mod}|mod`, qty: 1, label: o.mod })} />
+              <span className="eng-card__can">{shortWords(reply, o.ingredients)}</span>
+              <ListToggle item={{ kind: "onfoot", ref: `${o.kind}|${o.mod}|mod`, qty: 1, label: o.mod }} label="Add to list" />
             </div>
             <p className="tiny">
               {o.engineers

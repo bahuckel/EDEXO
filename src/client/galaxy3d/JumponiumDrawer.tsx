@@ -279,9 +279,11 @@ export function JumponiumDrawer({
                     <span className="jump-tiers__name">
                       {t.name} {t.bonus ? <span className="dim">{t.bonus}</span> : null}
                     </span>
-                    <span className={t.count ? "jump-tiers__n" : "jump-tiers__n is-zero"}>{t.count}</span>
-                    <span className="dim">
-                      {t.short.length ? `next: ${t.short.map((x) => `${x.symbol} ${x.need}`).join(", ")}` : ""}
+                    <span className={t.count ? "jump-tiers__n" : "jump-tiers__n is-zero"} title={`You can make ${t.count}`}>
+                      can make {t.count}
+                    </span>
+                    <span className="dim" title="Short for one more">
+                      {t.short.length ? `· ${t.short.map((x) => `${x.need} ${x.symbol}`).join(", ")} short` : ""}
                     </span>
                   </li>
                 ))}

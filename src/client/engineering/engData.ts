@@ -6,7 +6,7 @@
  * And the arithmetic the views share: what is held, the storage caps, who offers a blueprint, how far.
  */
 import { commodityMergeBucket } from "@shared/colonize/commodityKey";
-import type { EngineeringState } from "@shared/engineeringState";
+import type { EngModule, EngineeringState } from "@shared/engineeringState";
 
 export type MatKind = "raw" | "manufactured" | "encoded";
 
@@ -337,3 +337,80 @@ export function tradeCost(data: EngData, from: string, to: string, want: number)
   if (a.family !== b.family) perOne *= 6;
   return Math.ceil(want * perOne - 1e-9);
 }
+
+/** The game marks a module bought engineered with EngineerID 399999 and no engineer (his SCO FSD, size 5 / 6 racks). */
+export function isPreEngineered(e: { engineer: string | null; engineerId: number | null }): boolean {
+  return e.engineerId === 399999 || (!e.engineer && e.engineerId == null);
+}
+
+/**
+ * Where a fitted module stands, in words for its row (Fable review E2): it takes no engineering, is not engineered, was
+ * bought engineered, is at its top grade, or its next step (the rest of a half-done grade, else the next grade) can be
+ * done now ("ready": the materials are held and an unlocked engineer rolls that grade), waits on an engineer ("locked":
+ * materials held, none unlocked rolls it) or is short of some materials.
+ */
+export type ModState =
+  | { kind: "never" | "none" | "pre" | "top" }
+  | { kind: "ready" | "locked" | "short"; mtype: string; blueprint: string; level: number; quality: number; max: number; rest: boolean; short: number; engineer: string | null };
+
+export function moduleState(data: EngData, reply: EngReply | null, m: EngModule): ModState {
+  const mtype = typeOfItem(data, m.item);
+  const t = mtype ? data.moduleTypes[mtype] : undefined;
+  const e = m.engineering;
+  if (!e) return { kind: !t || !t.blueprints.length ? "never" : "none" };
+  if (isPreEngineered(e)) return { kind: "pre" };
+  const max = data.blueprints[e.blueprint]?.grades.length ?? 0;
+  if (!mtype || !max) return { kind: "top" };
+  const rest = e.level > 0 && e.quality < 1;
+  if (e.level >= max && !rest) return { kind: "top" };
+  const to = rest ? e.level : e.level + 1;
+  const need = blueprintRolls(data, reply, mtype, e.blueprint, e.level, to, e.quality).need;
+  const cov = coverage(reply, need);
+  const short = Object.keys(cov.short).length;
+  const engineer = pickEngineer(offersFor(data, reply, mtype, e.blueprint), to)?.name ?? null;
+  const kind = cov.times < 1 ? "short" : engineer ? "ready" : "locked";
+  return { kind, mtype, blueprint: e.blueprint, level: e.level, quality: e.quality, max, rest, short, engineer };
+}
+
+/** The row's words for a state. */
+export function stateText(st: ModState): string {
+  switch (st.kind) {
+    case "never":
+      return "cannot be engineered";
+    case "none":
+      return "not engineered";
+    case "pre":
+      return "pre-engineered";
+    case "top":
+      return "top grade";
+    case "ready":
+      return `${st.rest ? `rest of G${st.level}` : `G${st.level + 1}`}: ready (${st.engineer})`;
+    case "locked":
+      return `${st.rest ? `rest of G${st.level}` : `G${st.level + 1}`}: materials in hand, no engineer for it yet`;
+    case "short":
+      return `${st.rest ? `rest of G${st.level}` : `G${st.level + 1}`}: short ${st.short} material${st.short === 1 ? "" : "s"}`;
+  }
+}
+
+/**
+ * The engineer to fly to for a blueprint to `grade` (Fable review E9): the nearest one unlocked who rolls that grade at
+ * the commander's rank with them (a grade above the rank can't be rolled there yet); null when there is none.
+ */
+export function pickEngineer(offers: readonly EngineerOffer[], grade: number): EngineerOffer | null {
+  let best: EngineerOffer | null = null;
+  for (const o of offers) {
+    if (o.progress !== "Unlocked" || o.maxGrade < grade || o.rank == null || o.rank < grade) continue;
+    if (!best || (o.distance ?? 1e12) < (best.distance ?? 1e12)) best = o;
+  }
+  return best;
+}
+
+/** The engineer for a list item when none is unlocked: who rolls that grade, invited / known first, nearest. */
+export function nextEngineer(offers: readonly EngineerOffer[], grade: number): EngineerOffer | null {
+  return (
+    pickEngineer(offers, grade) ??
+    [...offers].filter((o) => o.maxGrade >= grade).sort((a, b) => unlockRank(a.progress) - unlockRank(b.progress) || (a.distance ?? 1e12) - (b.distance ?? 1e12))[0] ??
+    null
+  );
+}
+

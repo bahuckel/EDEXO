@@ -1,8 +1,12 @@
 /** Small parts the Engineering tab's views share: an ingredient list with what is held, a grade pip, a list button. */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { CAP, cargoKnown, heldOf, nameOf, type EngData, type EngReply } from "./engData";
+import { sameItem, useListApi, type ListItem } from "./useEngineering";
 
-/** Each ingredient with held / needed; short ones marked. Commodities count the ship's hold (Cargo.json) once it is known. */
+/**
+ * Each ingredient as "have 37, need 5", short ones with what is missing (Fable review E7: "37 / 5" read like
+ * Inventory's held / cap). Commodities count the ship's hold (Cargo.json) once it is known.
+ */
 export function Ingredients({
   data,
   reply,
@@ -28,7 +32,7 @@ export function Ingredients({
         const ok = have != null && have >= want;
         const grade = data?.materials[k]?.grade ?? null;
         return (
-          <li key={k} className={`eng-ingr__row${!counted ? " is-commodity" : ok ? " is-ok" : " is-short"}`} title={commodity ? (counted ? "A commodity: in your ship's hold / needed" : "A commodity: the hold is not known yet") : undefined}>
+          <li key={k} className={`eng-ingr__row${!counted ? " is-commodity" : ok ? " is-ok" : " is-short"}`} title={commodity ? (counted ? "A commodity: counted in your ship's hold" : "A commodity: the hold is not known yet") : undefined}>
             {onPick && !commodity ? (
               <button type="button" className="eng-link" onClick={() => onPick(k)} title="What uses it and where to get it">
                 {nameOf(data, k)}
@@ -37,7 +41,17 @@ export function Ingredients({
               <span>{nameOf(data, k)}</span>
             )}
             {grade ? <span className="eng-ingr__g" title={`Grade ${grade}, cap ${CAP[grade]}`}>G{grade}</span> : null}
-            <span className="eng-ingr__n">{!counted ? `${want} (commodity)` : `${have} / ${want}${commodity ? " in hold" : ""}`}</span>
+            <span className="eng-ingr__n">
+              {!counted ? (
+                `need ${want} (commodity)`
+              ) : (
+                <>
+                  have {have}
+                  {commodity ? " in hold" : ""}, need {want}
+                  {ok ? " ✓" : <span className="eng-ingr__short"> · short {want - (have ?? 0)}</span>}
+                </>
+              )}
+            </span>
           </li>
         );
       })}
@@ -55,17 +69,51 @@ export function GradePips({ grade, max = 5, title }: { grade: number; max?: numb
   );
 }
 
-export function AddButton({ onAdd, disabled, title, children }: { onAdd: () => void; disabled?: boolean; title?: string; children?: ReactNode }) {
+/**
+ * "Add to shopping list", and once it is there "On the list ✓ · remove" (Fable review E6). The list comes from
+ * ListContext (EngineeringScreen); saving is the PC's.
+ */
+export function ListToggle({ item, disabled, label = "Add to shopping list" }: { item: ListItem; disabled?: boolean; label?: string }) {
+  const list = useListApi();
+  if (!list) return null;
+  const on = list.items.some((x) => sameItem(x, item));
+  if (on)
+    return (
+      <span className="eng-onlist" role="status">
+        <span className="eng-onlist__ok">On the list ✓</span>
+        {list.canSave ? (
+          <button type="button" className="eng-link" onClick={() => list.remove(item)}>
+            remove
+          </button>
+        ) : null}
+      </span>
+    );
   return (
     <button
       type="button"
       className="ui-btn ui-btn--secondary ui-btn--sm eng-add"
-      onClick={onAdd}
-      disabled={disabled}
-      title={disabled ? "The shopping list is kept on the PC" : (title ?? "Add to the shopping list")}
+      onClick={() => list.add(item)}
+      disabled={disabled || !list.canSave}
+      title={!list.canSave ? "The shopping list is kept on the PC" : "Add to the shopping list"}
     >
-      {children ?? "+ List"}
+      {label}
     </button>
+  );
+}
+
+/** A line that opens to show more (an experimental effect's materials). */
+export function Expander({ head, children, open: start = false }: { head: ReactNode; children: ReactNode; open?: boolean }) {
+  const [open, setOpen] = useState(start);
+  return (
+    <>
+      <div className="eng-exp__head">
+        <button type="button" className="eng-exp__toggle" aria-expanded={open} onClick={() => setOpen(!open)} aria-label={open ? "Hide the materials" : "Show the materials"}>
+          {open ? "▾" : "▸"}
+        </button>
+        {head}
+      </div>
+      {open ? <div className="eng-exp__body">{children}</div> : null}
+    </>
   );
 }
 

@@ -1,30 +1,42 @@
 /**
- * The Engineering tab's Modules view (1.4.7): the chosen ship from above with every module on its slot and the list of
- * them; a module's panel shows its engineering now (blueprint, grade, quality, modifiers against the original), what
- * every blueprint its type takes needs for the next grades and who offers it, and its experimental effects. Two more
- * views: every module type's blueprints (not only the fitted ones) and the technology broker modules.
+ * The Engineering tab's Modules view (1.4.7). Laid out by what the commander comes to do (Fable review 2026-12-13,
+ * §3.4): the ship picked, how far it is ("7 of 14 engineered · 4 below top grade · 2 ready now") and what to do with it
+ * (add what is left to the list, compare with an EDSY build, open it in EDSY) in one line on top; every module with its
+ * state in words; the picked module's panel beside the list: the blueprint and the grade to take it to, what that takes
+ * against what is held, the engineer to fly to, and the experimental effects one line each. Two more views: every
+ * module type's blueprints (not only the fitted ones) and the technology broker modules.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { EngModule, EngShip } from "@shared/engineeringState";
 import { partOf } from "@shared/shipDamage";
 import { shipTypeName } from "@shared/shipNames";
+import { CopySystemButton } from "../CopySystemButton";
 import {
   blueprintRolls,
   coverage,
   fmtLy,
+  isPreEngineered,
   itemName,
+  moduleState,
   nameOf,
   offersFor,
+  pickEngineer,
+  stateText,
   typeOfItem,
   type EngData,
   type EngReply,
+  type ModState,
 } from "./engData";
-import { AddButton, GradePips, Ingredients, UnlockBadge } from "./EngParts";
+import { Expander, GradePips, Ingredients, ListToggle, UnlockBadge } from "./EngParts";
 import { EngShipOutline } from "./EngShipOutline";
 import { ShipExport } from "./ShipExport";
 import { PlanFromEdsy } from "./PlanFromEdsy";
 import { BrokerList } from "./BrokerList";
 import type { ListItem } from "./useEngineering";
+
+export { isPreEngineered };
+
+export type ModulesMode = "ship" | "types" | "broker" | "plan";
 
 const GROUPS = [
   ["core", "Core"],
@@ -42,41 +54,69 @@ function words(label: string): string {
     .replace(/ ([A-Z])([a-z])/g, (_m, a: string, b: string) => ` ${a.toLowerCase()}${b}`);
 }
 
-/** The game marks a module bought engineered with EngineerID 399999 and no engineer (his SCO FSD, size 5 / 6 racks). */
-export function isPreEngineered(e: { engineer: string | null; engineerId: number | null }): boolean {
-  return e.engineerId === 399999 || (!e.engineer && e.engineerId == null);
-}
-
 function fmtNum(v: number | null): string {
   if (v == null) return "—";
   const a = Math.abs(v);
   return a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2);
 }
 
+const labelOf = (data: EngData, m: EngModule): string => (m.slot === "Armour" ? itemName(data, m.item) : (partOf(m.slot, m.item)?.label ?? itemName(data, m.item)));
+
+/** The list item that takes a module from where it is to its blueprint's top grade (the rest of a half-done grade first). */
+export function leftItem(data: EngData, m: EngModule, st: ModState): ListItem | null {
+  if (st.kind !== "ready" && st.kind !== "locked" && st.kind !== "short") return null;
+  const name = data.blueprints[st.blueprint]?.name ?? st.blueprint;
+  const typeName = data.moduleTypes[st.mtype]?.name ?? st.mtype;
+  const from = st.level;
+  const to = st.max;
+  return {
+    kind: "blueprint",
+    ref: st.blueprint,
+    mtype: st.mtype,
+    from,
+    to,
+    ...(st.rest ? { quality: st.quality } : {}),
+    qty: 1,
+    label: `${name} ${to > from ? `G${from + 1}–${to}` : `G${to} (the rest)`} (${typeName})`,
+  };
+}
+
 export function ModulesView({
   data,
   reply,
+  ships,
+  currentId,
   ship,
+  onShip,
+  mode,
+  onMode,
+  picture,
+  onPicture,
   canSave,
-  onAdd,
   onAddMany,
   onShowList,
   onMaterial,
 }: {
   data: EngData;
   reply: EngReply;
+  ships: EngShip[];
+  currentId: number | null;
   ship: EngShip | null;
+  onShip: (id: number) => void;
+  mode: ModulesMode;
+  onMode: (m: ModulesMode) => void;
+  picture: boolean;
+  onPicture: (v: boolean) => void;
   canSave: boolean;
-  onAdd: (it: ListItem) => void;
   onAddMany: (its: ListItem[], plan?: string) => void;
   onShowList: () => void;
   onMaterial: (sym: string) => void;
 }) {
-  const [mode, setMode] = useState<"ship" | "types" | "broker" | "plan">("ship");
   const [picked, setPicked] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const modules = ship?.modules ?? null;
   const pickedModule = modules?.find((m) => m.slot === picked) ?? null;
+  const states = useMemo(() => new Map((modules ?? []).map((m) => [m.slot, moduleState(data, reply, m)])), [data, reply, modules]);
   // The module's panel sits beside the list on a wide window; under it on a narrower one, where a pick brings it into
   // view (Fable review E1: it opened below the window's edge and the screen looked as if nothing happened).
   const detailRef = useRef<HTMLDivElement>(null);
@@ -95,20 +135,39 @@ export function ModulesView({
             ["ship", "This ship"],
             ["types", "Every module type"],
             ["broker", "Technology broker modules"],
-            ["plan", "Plan from EDSY"],
           ] as const
-        ).map(([k, label]) => (
-          <button key={k} type="button" role="radio" aria-checked={mode === k} className={`fdb-chip${mode === k ? " fdb-chip--on" : ""}`} onClick={() => setMode(k)}>
-            {label}
-          </button>
-        ))}
+        ).map(([k, label]) => {
+          const on = mode === k || (k === "ship" && mode === "plan");
+          return (
+            <button key={k} type="button" role="radio" aria-checked={on} className={`fdb-chip${on ? " fdb-chip--on" : ""}`} onClick={() => onMode(k)}>
+              {label}
+            </button>
+          );
+        })}
       </div>
+      {mode === "ship" || mode === "plan" ? (
+        <ShipHead
+          data={data}
+          ships={ships}
+          currentId={currentId}
+          ship={ship}
+          onShip={onShip}
+          mode={mode}
+          onMode={onMode}
+          picture={picture}
+          onPicture={onPicture}
+          states={states}
+          canSave={canSave}
+          onAddMany={onAddMany}
+          onShowList={onShowList}
+        />
+      ) : null}
       {mode === "plan" ? (
         <PlanFromEdsy data={data} ship={ship} canSave={canSave} onAddMany={onAddMany} onShowList={onShowList} />
       ) : mode === "broker" ? (
-        <BrokerList data={data} reply={reply} canSave={canSave} onAdd={onAdd} onMaterial={onMaterial} />
+        <BrokerList data={data} reply={reply} onMaterial={onMaterial} />
       ) : mode === "types" ? (
-        <TypeBrowser data={data} reply={reply} canSave={canSave} onAdd={onAdd} onMaterial={onMaterial} />
+        <TypeBrowser data={data} reply={reply} onMaterial={onMaterial} />
       ) : !ship ? (
         <p className="dim">No ship yet: the journals name one at the next login.</p>
       ) : !modules ? (
@@ -116,32 +175,34 @@ export function ModulesView({
           {ship.name || shipTypeName(ship.type)} has not been flown since your journals begin, so its modules are not known: board it once.
         </p>
       ) : (
-        <div className="eng-ship">
-          <div className="eng-ship__left">
-            <EngShipOutline ship={ship.type} modules={modules} picked={picked} hovered={hovered} onPick={setPicked} onHover={setHovered} />
-            <p className="dim tiny">
-              Centre line: core modules; beside it: optional internals; squares: weapons; small rings: utilities. Lit marks are engineered,
-              with their grade. Modules as of {ship.loadoutAt ? new Date(ship.loadoutAt).toLocaleString(undefined) : "?"}.
-            </p>
-            <ShipExport shipId={ship.id} />
-          </div>
+        <div className={`eng-ship${picture ? "" : " eng-ship--nopic"}`}>
+          {picture ? (
+            <div className="eng-ship__left">
+              <EngShipOutline
+                ship={ship.type}
+                modules={modules}
+                picked={picked}
+                hovered={hovered}
+                onPick={setPicked}
+                onHover={setHovered}
+                titleOf={(m) => `${labelOf(data, m)}: ${itemName(data, m.item)}${m.engineering ? `, ${data.blueprints[m.engineering.blueprint]?.name ?? m.engineering.blueprint} G${m.engineering.level}` : ""}`}
+              />
+              <p className="dim tiny">
+                PP power plant · TH thrusters · FSD frame shift drive · LS life support · PD power distributor · SN sensors · FT fuel tank; numbers: optional slots by size; squares: weapons
+                (S M L H); small rings: utilities. Filled: engineered (brightest at the top grade). Modules as of{" "}
+                {ship.loadoutAt ? new Date(ship.loadoutAt).toLocaleString(undefined) : "?"}.
+              </p>
+            </div>
+          ) : null}
           {/* The list, and the module's panel beside it (wide) or under it; the ship stays in view (sticky) without covering them. */}
           <div className="eng-ship__right">
-            <ModuleList data={data} modules={modules} picked={picked} hovered={hovered} onPick={setPicked} onHover={setHovered} />
+            <ModuleList data={data} modules={modules} states={states} picked={picked} hovered={hovered} onPick={setPicked} onHover={setHovered} />
             <div className="eng-ship__detail" ref={detailRef}>
               {pickedModule ? (
                 // Keyed (Fable review K3): another module, or the same slot on another ship, starts with its own blueprint.
-                <ModuleDetail
-                  key={`${ship.id}:${pickedModule.slot}:${pickedModule.item}`}
-                  data={data}
-                  reply={reply}
-                  module={pickedModule}
-                  canSave={canSave}
-                  onAdd={onAdd}
-                  onMaterial={onMaterial}
-                />
+                <ModuleDetail key={`${ship.id}:${pickedModule.slot}:${pickedModule.item}`} data={data} reply={reply} module={pickedModule} onMaterial={onMaterial} />
               ) : (
-                <p className="dim eng-hint">Pick a module on the ship or in the list for its engineering.</p>
+                <p className="dim eng-hint">Pick a module in the list{picture ? " or on the ship" : ""} for its engineering: the grade to take it to, what that takes, and where to go.</p>
               )}
             </div>
           </div>
@@ -151,9 +212,108 @@ export function ModulesView({
   );
 }
 
+/** The ship line on top: the picker, how far the ship is, and what to do with it (Fable review E2, E10, E12; §3.4). */
+function ShipHead({
+  data,
+  ships,
+  currentId,
+  ship,
+  onShip,
+  mode,
+  onMode,
+  picture,
+  onPicture,
+  states,
+  canSave,
+  onAddMany,
+  onShowList,
+}: {
+  data: EngData;
+  ships: EngShip[];
+  currentId: number | null;
+  ship: EngShip | null;
+  onShip: (id: number) => void;
+  mode: ModulesMode;
+  onMode: (m: ModulesMode) => void;
+  picture: boolean;
+  onPicture: (v: boolean) => void;
+  states: Map<string, ModState>;
+  canSave: boolean;
+  onAddMany: (its: ListItem[], plan?: string) => void;
+  onShowList: () => void;
+}) {
+  const [added, setAdded] = useState<number | null>(null);
+  useEffect(() => setAdded(null), [ship?.id]);
+  const modules = ship?.modules ?? null;
+  const all = [...states.values()];
+  const engineerable = all.filter((s) => s.kind !== "never").length;
+  const engineered = all.filter((s) => s.kind !== "never" && s.kind !== "none").length;
+  const below = all.filter((s) => s.kind === "ready" || s.kind === "locked" || s.kind === "short").length;
+  const ready = all.filter((s) => s.kind === "ready").length;
+  const left = (modules ?? []).map((m) => leftItem(data, m, states.get(m.slot) ?? { kind: "never" })).filter((x): x is ListItem => !!x);
+  return (
+    <div className="eng-shiphead">
+      {ships.length ? (
+        <label className="eng-shippick">
+          <span className="dim tiny">Ship</span>
+          <select value={ship?.id ?? ""} onChange={(e) => onShip(Number(e.target.value))}>
+            {ships.map((s) => (
+              <option key={s.id} value={s.id}>
+                {`${s.name || shipTypeName(s.type)}${s.name ? ` · ${s.typeName ?? shipTypeName(s.type)}` : ""}${s.id === currentId ? " (flying)" : s.inTransit ? " (in transit)" : s.system ? ` · ${s.system}` : ""}${s.modules ? "" : " — not boarded yet"}`}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {modules && mode === "ship" ? (
+        <span className="eng-shiphead__sum" title="Below top grade: an engineered module whose blueprint goes higher, or whose grade is not done. Ready now: you hold everything its next step takes and an engineer you unlocked rolls it.">
+          {engineered} of {engineerable} engineered · {below} below top grade · <strong>{ready} ready now</strong>
+        </span>
+      ) : null}
+      {modules && mode === "ship" && left.length ? (
+        added != null ? (
+          <span className="dim tiny" role="status">
+            Added {added}.{" "}
+            <button type="button" className="eng-link" onClick={onShowList}>
+              Open the shopping list
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="ui-btn ui-btn--secondary ui-btn--sm"
+            disabled={!canSave}
+            title="Every engineered module below its top grade, to the top of its blueprint. Pressed again later, it replaces these items with what is left then."
+            onClick={() => {
+              onAddMany(left, `ship:${ship!.id}`);
+              setAdded(left.length);
+            }}
+          >
+            Add what is left to the list ({left.length})
+          </button>
+        )
+      ) : null}
+      <span className="eng-shiphead__btns">
+        <button type="button" className={`ui-btn ui-btn--sm ${mode === "plan" ? "ui-btn--primary" : "ui-btn--secondary"}`} onClick={() => onMode(mode === "plan" ? "ship" : "plan")}>
+          {mode === "plan" ? "Back to the ship" : "Compare with an EDSY build"}
+        </button>
+        {mode === "ship" && modules ? (
+          <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" aria-pressed={picture} onClick={() => onPicture(!picture)}>
+            {picture ? "Hide picture" : "Show picture"}
+          </button>
+        ) : null}
+        {ship && modules ? <ShipExport shipId={ship.id} /> : null}
+      </span>
+    </div>
+  );
+}
+
+type Filter = "all" | "ready" | "below";
+
 function ModuleList({
   data,
   modules,
+  states,
   picked,
   hovered,
   onPick,
@@ -161,14 +321,42 @@ function ModuleList({
 }: {
   data: EngData;
   modules: EngModule[];
+  states: Map<string, ModState>;
   picked: string | null;
   hovered: string | null;
   onPick: (s: string) => void;
   onHover: (s: string | null) => void;
 }) {
-  const rows = modules.map((m) => ({ m, p: partOf(m.slot, m.item) }));
+  const [filter, setFilter] = useState<Filter>("all");
+  const kindOf = (m: EngModule) => states.get(m.slot)?.kind ?? "never";
+  const below = (m: EngModule) => kindOf(m) === "ready" || kindOf(m) === "locked" || kindOf(m) === "short";
+  const keep = (m: EngModule) => filter === "all" || (filter === "ready" ? kindOf(m) === "ready" : below(m));
+  const count = (f: Filter) => modules.filter((m) => f === "all" || (f === "ready" ? kindOf(m) === "ready" : below(m))).length;
+  const rows = modules.filter(keep).map((m) => ({ m, p: partOf(m.slot, m.item) }));
   return (
     <div className="eng-modlist" onMouseLeave={() => onHover(null)}>
+      <div className="eng-subbar eng-subbar--tight" role="radiogroup" aria-label="Show">
+        {(
+          [
+            ["all", "All"],
+            ["ready", "Ready now"],
+            ["below", "Below top grade"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            role="radio"
+            aria-checked={filter === k}
+            className={`fdb-chip${filter === k ? " fdb-chip--on" : ""}`}
+            onClick={() => setFilter(k)}
+            title={k === "ready" ? "What you can roll now: the materials are held and an engineer you unlocked rolls the next step" : undefined}
+          >
+            {label} ({count(k)})
+          </button>
+        ))}
+      </div>
+      {!rows.length ? <p className="dim tiny">{filter === "ready" ? "Nothing to roll now: every next step is short of a material or waits on an engineer." : "Every engineered module is at its top grade."}</p> : null}
       {GROUPS.map(([g, title]) => {
         const list = rows.filter((r) => (r.p?.group ?? (r.m.slot === "Armour" ? "core" : null)) === g);
         if (!list.length) return null;
@@ -176,27 +364,29 @@ function ModuleList({
           <section key={g}>
             <h4 className="eng-h4">{title}</h4>
             <ul>
-              {list.map(({ m, p }) => {
+              {list.map(({ m }) => {
                 const e = m.engineering;
+                const st = states.get(m.slot) ?? ({ kind: "never" } as ModState);
                 return (
                   <li key={m.slot}>
                     <button
                       type="button"
-                      className={`eng-modrow${picked === m.slot ? " is-picked" : ""}${hovered === m.slot ? " is-hover" : ""}${e ? " is-eng" : ""}`}
+                      className={`eng-modrow eng-modrow--ship${picked === m.slot ? " is-picked" : ""}${hovered === m.slot ? " is-hover" : ""}${e ? " is-eng" : ""}`}
                       onClick={() => onPick(m.slot)}
                       onMouseEnter={() => onHover(m.slot)}
                       onFocus={() => onHover(m.slot)}
                     >
-                      <span className="eng-modrow__name">{m.slot === "Armour" ? itemName(data, m.item) : (p?.label ?? itemName(data, m.item))}</span>
-                      {e ? (
-                        <span className="eng-modrow__eng">
-                          {data.blueprints[e.blueprint]?.name ?? e.blueprint}
-                          <GradePips grade={e.level} />
-                          {e.effectName || (e.effect && data.effects[e.effect]?.name) ? <span className="eng-modrow__fx">{e.effectName ?? data.effects[e.effect!]?.name}</span> : null}
-                        </span>
-                      ) : typeOfItem(data, m.item) && data.moduleTypes[typeOfItem(data, m.item)!]?.blueprints.length ? (
-                        <span className="eng-modrow__eng dim">not engineered</span>
-                      ) : null}
+                      <span className="eng-modrow__name">{labelOf(data, m)}</span>
+                      <span className="eng-modrow__eng">
+                        {e ? (
+                          <>
+                            {data.blueprints[e.blueprint]?.name ?? e.blueprint}
+                            <GradePips grade={e.level} />
+                            {e.effectName || (e.effect && data.effects[e.effect]?.name) ? <span className="eng-modrow__fx">{e.effectName ?? data.effects[e.effect!]?.name}</span> : null}
+                          </>
+                        ) : null}
+                      </span>
+                      <span className={`eng-modrow__state is-${st.kind}`}>{stateText(st)}</span>
                     </button>
                   </li>
                 );
@@ -209,26 +399,13 @@ function ModuleList({
   );
 }
 
-export function ModuleDetail({
-  data,
-  reply,
-  module: m,
-  canSave,
-  onAdd,
-  onMaterial,
-}: {
-  data: EngData;
-  reply: EngReply;
-  module: EngModule;
-  canSave: boolean;
-  onAdd: (it: ListItem) => void;
-  onMaterial: (sym: string) => void;
-}) {
+export function ModuleDetail({ data, reply, module: m, onMaterial }: { data: EngData; reply: EngReply; module: EngModule; onMaterial: (sym: string) => void }) {
   const mtype = typeOfItem(data, m.item);
   const t = mtype ? data.moduleTypes[mtype] : undefined;
   const e = m.engineering;
   const [bp, setBp] = useState<string | null>(e?.blueprint ?? t?.blueprints[0] ?? null);
-  const label = m.slot === "Armour" ? itemName(data, m.item) : (partOf(m.slot, m.item)?.label ?? itemName(data, m.item));
+  const label = labelOf(data, m);
+  const better = e?.modifiers.filter((x) => x.value != null && x.original && (x.lessIsGood ? x.value < x.original : x.value > x.original)).length ?? 0;
   return (
     <section className="eng-detail" aria-label={`${label}: engineering`}>
       <header className="eng-detail__head">
@@ -239,40 +416,45 @@ export function ModuleDetail({
         <div className="eng-now">
           <p>
             <strong>{data.blueprints[e.blueprint]?.name ?? e.blueprint}</strong> <GradePips grade={e.level} /> grade {e.level}
-            {e.quality < 1 ? `, ${Math.round(e.quality * 100)} % of the way to the next` : ", complete"}
+            {e.quality < 1 ? `, ${Math.round(e.quality * 100)} % done` : ", done"}
             {e.engineer ? ` · by ${e.engineer}` : ""}
             {isPreEngineered(e) ? (
               <span className="eng-badge is-mid" title="Bought engineered (technology broker, Powerplay or a reward): no engineer rolled it">
                 pre-engineered
               </span>
             ) : null}
+            {e.effect ? <> · experimental: {e.effectName ?? data.effects[e.effect]?.name ?? e.effect}</> : null}
           </p>
-          {e.effect ? <p>Experimental: {e.effectName ?? data.effects[e.effect]?.name ?? e.effect}</p> : null}
           {e.modifiers.length ? (
-            <table className="eng-mods">
-              <thead>
-                <tr>
-                  <th>Modifier</th>
-                  <th>Now</th>
-                  <th>Original</th>
-                  <th>Change</th>
-                </tr>
-              </thead>
-              <tbody>
-                {e.modifiers.map((x) => {
-                  const ch = x.value != null && x.original ? (x.value - x.original) / Math.abs(x.original) : null;
-                  const good = ch == null ? null : x.lessIsGood ? ch < 0 : ch > 0;
-                  return (
-                    <tr key={x.label}>
-                      <td>{words(x.label)}</td>
-                      <td>{x.text ?? fmtNum(x.value)}</td>
-                      <td>{fmtNum(x.original)}</td>
-                      <td className={good == null ? "" : good ? "is-good" : "is-bad"}>{ch == null ? "" : `${ch > 0 ? "+" : ""}${(ch * 100).toFixed(1)} %`}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <details className="eng-modsbox">
+              <summary>
+                What it changed: {e.modifiers.length} values, {better} better, {e.modifiers.length - better} worse or the same
+              </summary>
+              <table className="eng-mods">
+                <thead>
+                  <tr>
+                    <th>Value</th>
+                    <th>Now</th>
+                    <th>Original</th>
+                    <th>Change</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {e.modifiers.map((x) => {
+                    const ch = x.value != null && x.original ? (x.value - x.original) / Math.abs(x.original) : null;
+                    const good = ch == null ? null : x.lessIsGood ? ch < 0 : ch > 0;
+                    return (
+                      <tr key={x.label}>
+                        <td>{words(x.label)}</td>
+                        <td>{x.text ?? fmtNum(x.value)}</td>
+                        <td>{fmtNum(x.original)}</td>
+                        <td className={good == null ? "" : good ? "is-good" : "is-bad"}>{ch == null ? "" : `${ch > 0 ? "+" : ""}${(ch * 100).toFixed(1)} %`}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </details>
           ) : null}
         </div>
       ) : (
@@ -282,14 +464,18 @@ export function ModuleDetail({
         <p className="dim">This module takes no engineering.</p>
       ) : (
         <>
-          <h4 className="eng-h4">Blueprints for {t.name.toLowerCase()}</h4>
-          <div className="eng-chips" role="radiogroup" aria-label="Blueprint">
-            {t.blueprints.map((b) => (
-              <button key={b} type="button" role="radio" aria-checked={bp === b} className={`fdb-chip${bp === b ? " fdb-chip--on" : ""}${e?.blueprint === b ? " is-fitted" : ""}`} onClick={() => setBp(b)}>
-                {data.blueprints[b]?.name ?? b}
-                {e?.blueprint === b ? " ●" : ""}
-              </button>
-            ))}
+          <div className="eng-bpline">
+            <label>
+              <span className="dim tiny">Blueprint</span>{" "}
+              <select value={bp ?? ""} onChange={(ev) => setBp(ev.target.value)}>
+                {t.blueprints.map((b) => (
+                  <option key={b} value={b}>
+                    {data.blueprints[b]?.name ?? b}
+                    {e?.blueprint === b ? " ● fitted" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           {bp ? (
             <BlueprintPanel
@@ -300,37 +486,51 @@ export function ModuleDetail({
               blueprint={bp}
               fromGrade={e?.blueprint === bp ? e.level : 0}
               quality={e?.blueprint === bp ? e.quality : 1}
-              canSave={canSave}
-              onAdd={onAdd}
               onMaterial={onMaterial}
             />
           ) : null}
-          {t.effects.length ? (
-            <>
-              <h4 className="eng-h4">Experimental effects</h4>
-              <ul className="eng-fx">
-                {t.effects.map((f) => {
-                  const fx = data.effects[f]!;
-                  const cov = coverage(reply, fx.mats);
-                  return (
-                    <li key={f} className={e?.effect === f ? "is-fitted" : ""}>
-                      <div className="eng-fx__head">
-                        <strong>{fx.name}</strong>
-                        {e?.effect === f ? <span className="eng-badge is-ok">fitted</span> : null}
-                        <span className="dim tiny">{fx.note}</span>
-                        <span className="eng-fx__can">{cov.times ? `can apply ${cov.times}×` : "short"}</span>
-                        <AddButton disabled={!canSave} onAdd={() => onAdd({ kind: "effect", ref: f, mtype: mtype!, qty: 1, label: `${fx.name} (${t.name})` })} />
-                      </div>
-                      <Ingredients data={data} reply={reply} need={fx.mats} onPick={onMaterial} />
-                    </li>
-                  );
-                })}
-              </ul>
-            </>
-          ) : null}
+          <Effects data={data} reply={reply} mtype={mtype!} fitted={e?.effect ?? null} onMaterial={onMaterial} />
         </>
       )}
     </section>
+  );
+}
+
+/** Experimental effects one line each, the fitted one first and marked; materials when a line is opened (Fable review E8). */
+function Effects({ data, reply, mtype, fitted, onMaterial }: { data: EngData; reply: EngReply; mtype: string; fitted: string | null; onMaterial: (sym: string) => void }) {
+  const t = data.moduleTypes[mtype];
+  if (!t?.effects.length) return null;
+  const list = [...t.effects].sort((a, b) => Number(b === fitted) - Number(a === fitted));
+  return (
+    <>
+      <h4 className="eng-h4">Experimental effects</h4>
+      <ul className="eng-fx">
+        {list.map((f) => {
+          const fx = data.effects[f]!;
+          const cov = coverage(reply, fx.mats);
+          const shortN = Object.keys(cov.short).length;
+          return (
+            <li key={f} className={f === fitted ? "is-fitted" : ""}>
+              <Expander
+                head={
+                  <>
+                    <strong title={fx.note}>{fx.name}</strong>
+                    {f === fitted ? <span className="eng-badge is-ok">fitted ✓</span> : null}
+                    <span className="eng-fx__can" title={cov.times ? `What you hold covers ${cov.times} applications` : "Materials short for one application"}>
+                      {cov.times ? `you can apply it ${cov.times}×` : `short ${shortN} material${shortN === 1 ? "" : "s"}`}
+                    </span>
+                    <ListToggle item={{ kind: "effect", ref: f, mtype, qty: 1, label: `${fx.name} (${t.name})` }} />
+                  </>
+                }
+              >
+                {fx.note ? <p className="dim tiny">{fx.note}</p> : null}
+                <Ingredients data={data} reply={reply} need={fx.mats} onPick={onMaterial} />
+              </Expander>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 
@@ -341,8 +541,6 @@ export function BlueprintPanel({
   blueprint,
   fromGrade,
   quality = 1,
-  canSave,
-  onAdd,
   onMaterial,
 }: {
   data: EngData;
@@ -352,8 +550,6 @@ export function BlueprintPanel({
   fromGrade: number;
   /** How far the fitted grade is done (0–1): the rest of it is counted first. */
   quality?: number;
-  canSave: boolean;
-  onAdd: (it: ListItem) => void;
   onMaterial: (sym: string) => void;
 }) {
   const b = data.blueprints[blueprint];
@@ -366,14 +562,25 @@ export function BlueprintPanel({
   const rest = fromGrade > 0 && quality < 1;
   const open = target > fromGrade || (rest && target === fromGrade);
   const plan = blueprintRolls(data, reply, mtype, blueprint, fromGrade, target, quality);
-  const need = plan.need;
   const note = data.moduleTypes[mtype]?.notes?.[blueprint];
+  const go = pickEngineer(offers, target);
   if (note?.kind === "pre")
     return (
       <div className="eng-bp">
         <p className="eng-bpnote">{note.note}</p>
       </div>
     );
+  const item: ListItem = {
+    kind: "blueprint",
+    ref: blueprint,
+    mtype,
+    from: fromGrade,
+    to: target,
+    ...(rest ? { quality } : {}),
+    qty: 1,
+    label: `${b.name} ${target > fromGrade ? `G${fromGrade + 1}–${target}` : `G${target} (the rest)`} (${data.moduleTypes[mtype]?.name ?? mtype})`,
+  };
+  const unknown = plan.rolls.filter((r) => !r.known).map((r) => `G${r.grade}`);
   return (
     <div className="eng-bp">
       {note ? (
@@ -382,76 +589,71 @@ export function BlueprintPanel({
           {note.inferred ? " Engineers inferred from the module type's usual ones." : ""}
         </p>
       ) : null}
-      <div className="eng-bp__grades" role="radiogroup" aria-label="Up to grade">
-        {b.grades.map((_, i) => {
-          const done = i + 1 < fromGrade || (i + 1 === fromGrade && !rest);
-          return (
-            <button
-              key={i}
-              type="button"
-              role="radio"
-              aria-checked={target === i + 1}
-              disabled={done}
-              className={`eng-grade${target === i + 1 ? " is-on" : ""}${done ? " is-done" : ""}`}
-              onClick={() => setTo(i + 1)}
-              title={done ? "Done" : i + 1 === fromGrade ? `Finish grade ${i + 1} (${Math.round(quality * 100)} % done)` : `Up to grade ${i + 1}`}
-            >
-              G{i + 1}
-            </button>
-          );
-        })}
-        <AddButton
-          disabled={!canSave || !open}
-          onAdd={() =>
-            onAdd({
-              kind: "blueprint",
-              ref: blueprint,
-              mtype,
-              from: fromGrade,
-              to: target,
-              ...(rest ? { quality } : {}),
-              qty: 1,
-              label: `${b.name} ${target > fromGrade ? `G${fromGrade + 1}–${target}` : `G${target} (the rest)`} (${data.moduleTypes[mtype]?.name ?? mtype})`,
-            })
-          }
-        />
+      {/* One sentence (Fable review E6): the grade picked is what the list gets. */}
+      <div className="eng-take">
+        {fromGrade >= max && !rest ? (
+          <span className="dim">At its top grade, done.</span>
+        ) : (
+          <>
+            <label>
+              Take it to{" "}
+              <select value={target} onChange={(ev) => setTo(Number(ev.target.value))} aria-label="Up to grade">
+                {b.grades.map((_, i) => {
+                  const g = i + 1;
+                  const done = g < fromGrade || (g === fromGrade && !rest);
+                  return (
+                    <option key={g} value={g} disabled={done}>
+                      {g === fromGrade && rest ? `G${g} (finish it, ${Math.round(quality * 100)} % done)` : `G${g}${done ? " (done)" : ""}`}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+            <ListToggle item={item} disabled={!open} />
+          </>
+        )}
       </div>
       {open ? (
         <>
           <p className="dim tiny">
-            {plan.rolls.map((r) => `G${r.grade} ×${r.rolls}${r.known ? "" : "?"}`).join(", ")} rolls
-            {plan.rolls.every((r) => r.known)
-              ? ` (at ${[...new Set(plan.rolls.map((r) => r.engineer))].join(" / ")}'s rank: 5 at the grade's own rank, one fewer per rank above)`
-              : " — ? = no engineer you unlocked rolls that grade yet: counted at 5, the most a grade takes"}
-            .
+            Rolls: {plan.rolls.map((r) => `G${r.grade} × ${r.rolls}${r.known ? "" : "?"}`).join(", ")}
+            {unknown.length
+              ? ` — ? (${unknown.join(", ")}): no engineer you unlocked rolls it yet, so it is counted at 5, the most a grade takes.`
+              : ` — at ${[...new Set(plan.rolls.map((r) => r.engineer))].join(" / ")}'s rank (5 rolls at the grade's own rank, one fewer per rank above).`}
           </p>
-          <Ingredients data={data} reply={reply} need={need} onPick={onMaterial} />
+          <Ingredients data={data} reply={reply} need={plan.need} onPick={onMaterial} />
         </>
-      ) : (
-        <p className="dim tiny">{fromGrade >= max ? "At its top grade, done." : "Done to this grade."}</p>
-      )}
+      ) : null}
       <h4 className="eng-h4">Engineers</h4>
       {offers.length ? (
-        <table className="eng-engs">
-          <tbody>
-            {offers.map((o) => (
-              <tr key={o.name} className={o.maxGrade < target ? "is-dim" : ""}>
-                <td>
-                  {o.name}
-                  {o.progress !== "Unlocked" && unlockText(data, o.name) ? <div className="dim tiny">To unlock: {unlockText(data, o.name)}</div> : null}
-                </td>
-                <td>up to G{o.maxGrade}</td>
-                <td>
-                  <UnlockBadge progress={o.progress} rank={o.rank} />
-                </td>
-                <td className="dim">
-                  {o.base}, {o.system}
-                </td>
-                <td className="eng-num">{fmtLy(o.distance)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <>
+          <p className="dim tiny">
+            {go
+              ? `★ The one to fly to for G${target}: ${go.name}, the nearest you unlocked who rolls it.`
+              : `None you unlocked rolls G${target} at your rank with them yet: a rank rises by rolling lower grades there; what unlocks the others is under their names.`}
+          </p>
+          <table className="eng-engs">
+            <tbody>
+              {offers.map((o) => (
+                <tr key={o.name} className={`${o.maxGrade < target ? "is-dim" : ""}${go?.name === o.name ? " is-pick" : ""}`}>
+                  <td>
+                    {go?.name === o.name ? <span className="eng-star" aria-label="Fly here">★ </span> : null}
+                    {o.name}
+                    {o.progress !== "Unlocked" && unlockText(data, o.name) ? <div className="dim tiny">To unlock: {unlockText(data, o.name)}</div> : null}
+                  </td>
+                  <td>up to G{o.maxGrade}</td>
+                  <td>
+                    <UnlockBadge progress={o.progress} rank={o.rank} />
+                  </td>
+                  <td className="dim">
+                    {o.base}, {o.system} {o.system ? <CopySystemButton system={o.system} /> : null}
+                  </td>
+                  <td className="eng-num">{fmtLy(o.distance)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
       ) : (
         <p className="dim tiny">No engineer known for this one in the data.</p>
       )}
@@ -468,7 +670,15 @@ export function unlockText(data: EngData, name: string): string | null {
   return items.length ? items.join(", ") : null;
 }
 
-function TypeBrowser({ data, reply, canSave, onAdd, onMaterial }: { data: EngData; reply: EngReply; canSave: boolean; onAdd: (it: ListItem) => void; onMaterial: (sym: string) => void }) {
+const TYPE_GROUPS: [string, string][] = [
+  ["c", "Core"],
+  ["i", "Optional internals"],
+  ["h", "Hardpoints"],
+  ["u", "Utility mounts"],
+];
+
+/** Every module type's blueprints: a filter over the types, grouped as a ship's modules are (Fable review E4). */
+function TypeBrowser({ data, reply, onMaterial }: { data: EngData; reply: EngReply; onMaterial: (sym: string) => void }) {
   const types = useMemo(
     () =>
       Object.entries(data.moduleTypes)
@@ -476,49 +686,54 @@ function TypeBrowser({ data, reply, canSave, onAdd, onMaterial }: { data: EngDat
         .sort((a, b) => a[1].name.localeCompare(b[1].name)),
     [data],
   );
+  const [q, setQ] = useState("");
   const [mt, setMt] = useState<string>(types[0]?.[0] ?? "");
   const [bp, setBp] = useState<string | null>(null);
   const t = data.moduleTypes[mt];
   const pick = bp && t?.blueprints.includes(bp) ? bp : (t?.blueprints[0] ?? null);
+  const needle = q.trim().toLowerCase();
+  const shown = types.filter(([, x]) => !needle || x.name.toLowerCase().includes(needle));
   return (
     <div className="eng-types">
-      <ul className="eng-types__list" aria-label="Module types">
-        {types.map(([k, x]) => (
-          <li key={k}>
-            <button type="button" className={`eng-modrow${mt === k ? " is-picked" : ""}`} onClick={() => setMt(k)}>
-              {x.name}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {t ? (
-        <section className="eng-detail">
-          <h3>{t.name}</h3>
-          <div className="eng-chips" role="radiogroup" aria-label="Blueprint">
-            {t.blueprints.map((b) => (
-              <button key={b} type="button" role="radio" aria-checked={pick === b} className={`fdb-chip${pick === b ? " fdb-chip--on" : ""}`} onClick={() => setBp(b)}>
-                {data.blueprints[b]?.name ?? b}
-              </button>
-            ))}
-          </div>
-          {pick ? <BlueprintPanel key={`${mt}:${pick}`} data={data} reply={reply} mtype={mt} blueprint={pick} fromGrade={0} canSave={canSave} onAdd={onAdd} onMaterial={onMaterial} /> : null}
-          {t.effects.length ? (
-            <>
-              <h4 className="eng-h4">Experimental effects</h4>
-              <ul className="eng-fx">
-                {t.effects.map((f) => (
-                  <li key={f}>
-                    <div className="eng-fx__head">
-                      <strong>{data.effects[f]!.name}</strong>
-                      <span className="dim tiny">{data.effects[f]!.note}</span>
-                      <AddButton disabled={!canSave} onAdd={() => onAdd({ kind: "effect", ref: f, mtype: mt, qty: 1, label: `${data.effects[f]!.name} (${t.name})` })} />
-                    </div>
-                    <Ingredients data={data} reply={reply} need={data.effects[f]!.mats} onPick={onMaterial} />
+      <div className="eng-types__list">
+        <input type="search" className="eng-types__filter" placeholder="Filter: fsd, shield, laser…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter module types" />
+        {TYPE_GROUPS.map(([g, title]) => {
+          const list = shown.filter(([k]) => k[0] === g);
+          if (!list.length) return null;
+          return (
+            <section key={g}>
+              <h4 className="eng-h4">{title}</h4>
+              <ul aria-label={title}>
+                {list.map(([k, x]) => (
+                  <li key={k}>
+                    <button type="button" className={`eng-modrow${mt === k ? " is-picked" : ""}`} onClick={() => setMt(k)}>
+                      {x.name}
+                    </button>
                   </li>
                 ))}
               </ul>
-            </>
-          ) : null}
+            </section>
+          );
+        })}
+        {!shown.length ? <p className="dim tiny">No module type matches.</p> : null}
+      </div>
+      {t ? (
+        <section className="eng-detail">
+          <h3>{t.name}</h3>
+          <div className="eng-bpline">
+            <label>
+              <span className="dim tiny">Blueprint</span>{" "}
+              <select value={pick ?? ""} onChange={(ev) => setBp(ev.target.value)}>
+                {t.blueprints.map((b) => (
+                  <option key={b} value={b}>
+                    {data.blueprints[b]?.name ?? b}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {pick ? <BlueprintPanel key={`${mt}:${pick}`} data={data} reply={reply} mtype={mt} blueprint={pick} fromGrade={0} onMaterial={onMaterial} /> : null}
+          <Effects data={data} reply={reply} mtype={mt} fitted={null} onMaterial={onMaterial} />
         </section>
       ) : null}
     </div>
