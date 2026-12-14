@@ -57,7 +57,8 @@ describe("colour-variant photographs", () => {
   });
 
   it("says nothing about a species nobody has photographed by variant", () => {
-    expect(resolveSpeciesPhoto(find("Concha biconcavis"), root).photoVariants).toEqual([]);
+    // Osseus cornibus: still ED-DSN's one photograph (Concha biconcavis was until the owner's Orange, 2026-12-14).
+    expect(resolveSpeciesPhoto(find("Osseus cornibus"), root).photoVariants).toEqual([]);
   });
 
   it("does not read a number or a stray suffix as a colour", () => {
@@ -84,7 +85,8 @@ describe("who took the photograph", () => {
       Checked on a species the owner has *not* photographed, since one he has no longer shows an
       ED-DSN image to credit.
     */
-    const p = resolveSpeciesPhoto(find("Concha biconcavis"), root);
+    const p = resolveSpeciesPhoto(find("Osseus cornibus"), root);
+    expect(p.photoUrl).toContain("Osseus-cornibus");
     expect(p.photoCreditByUrl?.[p.photoUrl]).toBeUndefined();
     expect(photoContributorFor(root, "Bacterium-vesicula.png")).toBeNull();
   });
@@ -206,6 +208,16 @@ describe("a group's photographs", () => {
     expect(p.photoVariants.map((v) => v.colour)).toEqual(["Cobalt", "Magenta", "Orange"]);
     expect(p.photoCreditByUrl?.[p.photoUrl]?.name).toBe("Stellar Exobiologists Guild");
     expect(photoContributorFor(root, "Bacterium-nebulus-Orange.jpg")?.name).toBe("Bahuckel — CMDR FALrenica");
+  });
+});
+
+describe("the owner's Concha biconcavis Orange (2026-12-14)", () => {
+  it("replaces ED-DSN's photograph of the species, with his credit", () => {
+    clearPhotoCreditsCache();
+    const p = resolveSpeciesPhoto(find("Concha biconcavis"), root);
+    expect(p.photoVariants.map((v) => v.colour)).toEqual(["Orange"]);
+    expect(p.photoUrl).toContain("Concha-biconcavis-Orange");
+    expect(p.photoCreditByUrl?.[p.photoUrl]?.name).toBe("Bahuckel — CMDR FALrenica");
   });
 });
 
