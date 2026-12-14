@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   brightestStar,
   DEFAULT_GREEN_LAB,
+  gasGiantField,
   gasGiantStripes,
   predictGasGiantLook,
   renderGasGiantDisc,
@@ -294,5 +295,62 @@ describe("star light (owner 2026-12-09, plan-1.4.6 §81-§82): the tint keeps th
     const green = predictGasGiantLook({ planetClass: C1, surfaceTempK: 77.45047760009766, massEM: 43.344685, radiusM: 47203172, mainStar: { starType: "N", subclass: 0 } })!;
     expect(green.greenStop).toBe(3);
     expect(green.stopsLab[3]).toEqual([...DEFAULT_GREEN_LAB]);
+  });
+});
+
+describe("where the cloud layers sit (owner 2026-12-14: \"we hit the color most of the time, but never the cloud layers\")", () => {
+  // Fibonacci points over the sphere: z is sin(latitude)
+  const sphere = (n: number) =>
+    Array.from({ length: n }, (_, i) => {
+      const z = 1 - (2 * (i + 0.5)) / n;
+      const r = Math.sqrt(1 - z * z);
+      return [r * Math.cos(i * 2.399963), r * Math.sin(i * 2.399963), z] as const;
+    });
+  const sd = (a: number[]) => {
+    const m = a.reduce((t, x) => t + x, 0) / a.length;
+    return Math.sqrt(a.reduce((t, x) => t + (x - m) ** 2, 0) / a.length);
+  };
+  const median = (a: number[]) => [...a].sort((p, q) => p - q)[Math.floor(a.length / 2)]!;
+  const poleOverEquator = (pc: string, t: number) =>
+    median(
+      Array.from({ length: 9 }, (_, s) => {
+        const f = gasGiantField(predictGasGiantLook({ planetClass: pc, surfaceTempK: t, massEM: 300, radiusM: 7e7, seed: `p${s}` })!);
+        const pts = sphere(4000);
+        return sd(pts.filter((p) => Math.abs(p[2]) > 0.85).map((p) => f.at(...p))) / sd(pts.filter((p) => Math.abs(p[2]) < 0.3).map((p) => f.at(...p)));
+      }),
+    );
+
+  it("reads the field as normal scores, so the colours per quantile stay the fitted ones", () => {
+    const f = gasGiantField(predictGasGiantLook({ planetClass: C3, surfaceTempK: 480, massEM: 300, radiusM: 7e7, seed: "m" })!);
+    const v = sphere(6000).map((p) => f.at(...p));
+    expect(Math.abs(v.reduce((t, x) => t + x, 0) / v.length)).toBeLessThan(0.15);
+    expect(sd(v)).toBeGreaterThan(0.85);
+    expect(sd(v)).toBeLessThan(1.15);
+  });
+
+  it("fades a class I giant's bands towards the poles (his photos), not a class III's", () => {
+    expect(poleOverEquator(C1, 120)).toBeLessThan(0.5);
+    expect(poleOverEquator(C3, 480)).toBeGreaterThan(0.7);
+  });
+
+  it("lets a class IV's green rung 6 cover a good part of the disc, as ED-GGG's two class IV shots show", () => {
+    // Eor Aowsy GR-W e1-1381 AB 1 (ED-GGG: 65 % of the System map disc green)
+    const look = predictGasGiantLook({ planetClass: C4, surfaceTempK: 1149.9998779296875, massEM: 3749.639893, radiusM: 64789372, seed: "Eor Aowsy GR-W e1-1381 AB 1" })!;
+    expect(look.greenStop).toBe(5);
+    const px = renderGasGiantDisc(look, 96);
+    let green = 0;
+    let n = 0;
+    for (let i = 0; i < 96 * 96; i++) {
+      if (px[i * 4 + 3]! < 255) continue;
+      n++;
+      const [r, g, b] = [px[i * 4]! / 255, px[i * 4 + 1]! / 255, px[i * 4 + 2]! / 255];
+      // look_measure.py's test: hue 75-165 degrees, saturation >= 0.2, value >= 0.15
+      const mx = Math.max(r, g, b);
+      const mn = Math.min(r, g, b);
+      if (mx !== g || mx === mn) continue;
+      const hue = 60 * ((b - r) / (mx - mn)) + 120;
+      if (hue >= 75 && hue <= 165 && (mx - mn) / mx >= 0.2 && mx >= 0.15) green++;
+    }
+    expect(green / n).toBeGreaterThan(0.3);
   });
 });

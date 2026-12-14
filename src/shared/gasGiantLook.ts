@@ -176,11 +176,18 @@ export const DEFAULT_GREEN_LAB: readonly [number, number, number] = [60.4, -58.8
  * any stop. ED-GGG's System map shots: green rung 3 → ~35 % of the disc green, rung 6 → none (except two class IV),
  * while the fitted field barely reaches either.
  */
-export let GREEN_KERNEL = 1.2;
+export let GREEN_KERNEL = 1.7; // 1.2 until 2026-12-14; re-fitted with the remapped field (docs/perf/1.4.7/layers)
 /** Research only: try another reach (docs/perf/1.4.6). */
 export function setGreenKernel(k: number): void {
   GREEN_KERNEL = k;
 }
+
+/**
+ * The default green's reach ABOVE the field's middle (a higher, darker stop), per class; absent: FIELD.kernel like any
+ * stop. ED-GGG's System map shots: a green rung 6 shows on the two class IV (58 % and 65 % of the disc) and nowhere
+ * else, so class IV's discs read higher up the stops than the shared field says (docs/perf/1.4.7/layers).
+ */
+export const GREEN_KERNEL_UP: Record<string, number> = { IV: 2.7 };
 
 /**
  * Texture per class: eddies (how far band edges are stirred, in latitude radians), streaks (fine along-band noise),
@@ -220,6 +227,58 @@ const BAND_REF_DENSITY: Record<string, number> = {
 
 /** Band pattern tuning: bands = scale on the class band count, decay = how fast finer band waves weaken. */
 const LOOK_TUNE = { bands: 3.0, decay: 0.5 } as const;
+
+/**
+ * How the cloud layers are arranged on the disc (owner 2026-12-14: "we hit the color most of the time, but never the
+ * cloud layers"). The colours per quantile stay the fitted ones; these move where each layer sits:
+ *  - bands: scale on the band frequency (his photos: fewer, wider bands than drawn before);
+ *  - sharp: tanh sharpening of the band term, so a band is one layer with a crisp edge rather than a blend;
+ *  - streak: scale on the fine along-band streaks;
+ *  - env: strength of a per-body envelope over latitude on the band swing, so a few belts stand out and the zones
+ *    between them stay quiet (his photos: wide calm stretches and one or two strong belts, not even stripes);
+ *  - remap: the field read through its own distribution into normal scores, so the colour quantiles stay the fitted
+ *    ones however the arrangement changes (fit_q64.py reads quantile i at a normal score);
+ *  - poleFade[class]: share of the band swing lost towards the poles (×(1 − f·sin²lat)).
+ * Calibrated on his System map photos, docs/perf/1.4.7/layers (tried and left out there: lighter / darker poles, more
+ * or less eddy, an equatorial boost).
+ */
+export const LAYER_ARRANGE: {
+  bands: number;
+  sharp: number;
+  streak: number;
+  env: number;
+  remap: boolean;
+  poleFade: Record<string, number>;
+} = {
+  // docs/perf/1.4.7/layers (2026-12-14, variant f2): on the half of his photos it was tuned on, the arrangement score
+  // 7.95 -> 6.17; on the other half 7.27 -> 5.81; colour quantiles unchanged (dE 9.26 -> 9.31, 9.82 -> 9.84)
+  bands: 0.8,
+  sharp: 5,
+  streak: 1.25,
+  env: 0.5,
+  remap: true,
+  poleFade: { I: 1, ammonia: 1, water: 0.6, V: 1 },
+};
+
+/** Inverse of the standard normal CDF (Acklam's rational approximation, |error| < 1.2e-9 relative). */
+function normInv(p: number): number {
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  const q0 = Math.min(1 - 1e-9, Math.max(1e-9, p));
+  if (q0 < 0.02425) {
+    const q = Math.sqrt(-2 * Math.log(q0));
+    return (((((c[0]! * q + c[1]!) * q + c[2]!) * q + c[3]!) * q + c[4]!) * q + c[5]!) / ((((d[0]! * q + d[1]!) * q + d[2]!) * q + d[3]!) * q + 1);
+  }
+  if (q0 > 1 - 0.02425) {
+    const q = Math.sqrt(-2 * Math.log(1 - q0));
+    return -(((((c[0]! * q + c[1]!) * q + c[2]!) * q + c[3]!) * q + c[4]!) * q + c[5]!) / ((((d[0]! * q + d[1]!) * q + d[2]!) * q + d[3]!) * q + 1);
+  }
+  const q = q0 - 0.5;
+  const r = q * q;
+  return ((((((a[0]! * r + a[1]!) * r + a[2]!) * r + a[3]!) * r + a[4]!) * r + a[5]!) * q) / (((((b[0]! * r + b[1]!) * r + b[2]!) * r + b[3]!) * r + b[4]!) * r + 1);
+}
 
 /**
  * Texture by the layers under the field (stops 3-5), on top of the class's TEXTURE: the photos show the look follows
@@ -292,13 +351,21 @@ function labToRgb(lab: Lab, gain: Rgb | null): Rgb {
  * FIELD.centre − FIELD.spread · z as a kernel mix FIELD.kernel stops wide, plus the class's swing · z (CIELAB).
  * Fitted on 64 colour samples per body (docs/perf/1.4.6/fit_q64.py).
  */
-function fieldLab(stops: Lab[], shade: Lab, z: number, shadeScale = 1, greenStop: number | null = null, tail: Lab | null = null): Lab {
+function fieldLab(
+  stops: Lab[],
+  shade: Lab,
+  z: number,
+  shadeScale = 1,
+  greenStop: number | null = null,
+  tail: Lab | null = null,
+  greenUp: number | null = null,
+): Lab {
   const s = FIELD.centre - FIELD.spread * z;
   const out: Lab = [0, 0, 0];
   let sum = 0;
   for (let k = 0; k < 7; k++) {
     const off = k + 1 - s;
-    const d = off / (k === greenStop && off < 0 ? GREEN_KERNEL : FIELD.kernel);
+    const d = off / (k === greenStop ? (off < 0 ? GREEN_KERNEL : (greenUp ?? FIELD.kernel)) : FIELD.kernel);
     const w = Math.exp(-0.5 * d * d);
     sum += w;
     const st = stops[k]!;
@@ -620,6 +687,14 @@ export function gasGiantField(look: GasGiantLook): GasGiantField {
     };
   });
   const T = LOOK_TUNE;
+  const A = LAYER_ARRANGE;
+  const fade = A.poleFade[look.cls] ?? 0;
+  // the envelope's own draws (a separate stream: the storms and waves above keep their numbers)
+  const re = rand((look.seed ^ 0x2545f491) >>> 0);
+  const env = [
+    { f: 2 + 2 * re(), p: re() * Math.PI * 2, a: 1 },
+    { f: 4 + 3 * re(), p: re() * Math.PI * 2, a: 0.6 },
+  ];
   const raw = (x: number, y: number, z: number): number => {
     const lat = Math.asin(Math.max(-1, Math.min(1, z)));
     // eddies: the latitude the bands are read at is pushed about by a smooth field
@@ -627,13 +702,18 @@ export function gasGiantField(look: GasGiantLook): GasGiantField {
     const e = fbm3(nSeed, x * 1.6, y * 1.6, z * 7, 3) + 0.6 * fbm3(nSeed + 11, x * 5, y * 5, z * 16, 2);
     const latW = lat + tex.eddy * e * 2;
     let v = 0;
-    for (const w of waves) v += w.a * Math.sin(w.f * T.bands * tex.bands * latW + w.p);
+    for (const w of waves) v += w.a * Math.sin(w.f * T.bands * tex.bands * A.bands * latW + w.p);
     v /= norm;
+    if (A.sharp > 0) v = Math.tanh(A.sharp * v) / Math.tanh(A.sharp);
+    if (A.env > 0) v *= Math.exp(A.env * env.reduce((t, w) => t + w.a * Math.sin(w.f * lat + w.p), 0));
+    // z is sin(latitude) on the unit sphere: towards the poles the bands may fade
+    const s2 = z * z;
+    if (fade) v *= 1 - fade * s2;
     // mottle: near-round blotches, so the layers round the field's middle show as patches, not bands (the bands fade
     // as the blotches take over)
     if (tex.mottle > 0) v = v / (1 + tex.mottle) + tex.mottle * 1.6 * fbm3(nSeed + 41, x * 6, y * 6, z * 7, 4);
     // streaks: thin in latitude, long in longitude
-    v += tex.streak * fbm3(nSeed + 29, x * 2, y * 2, z * 55, 3);
+    v += tex.streak * A.streak * fbm3(nSeed + 29, x * 2, y * 2, z * 55, 3);
     for (const s of storms) {
       const dx = x - s.x;
       const dy = y - s.y;
@@ -651,6 +731,7 @@ export function gasGiantField(look: GasGiantLook): GasGiantField {
   };
   // the field as a normal score: its spread measured once on 256 seeded points of the sphere
   const rs = rand(look.seed ^ 0x51ed270b);
+  const pts = new Float64Array(256);
   let s1 = 0;
   let s2 = 0;
   for (let i = 0; i < 256; i++) {
@@ -658,12 +739,29 @@ export function gasGiantField(look: GasGiantLook): GasGiantField {
     const ph = rs() * Math.PI * 2;
     const cl = Math.sqrt(1 - zz * zz);
     const v = raw(cl * Math.cos(ph), cl * Math.sin(ph), zz);
+    pts[i] = v;
     s1 += v;
     s2 += v * v;
   }
   const mean = s1 / 256;
   const sd = Math.sqrt(Math.max(1e-6, s2 / 256 - mean * mean));
-  const at = (x: number, y: number, z: number): number => (raw(x, y, z) - mean) / sd;
+  // remap: the field's own distribution (the same 256 points, sorted) into normal scores
+  const sorted = A.remap ? pts.sort() : null;
+  const at = (x: number, y: number, z: number): number => {
+    const v = raw(x, y, z);
+    if (!sorted) return (v - mean) / sd;
+    let lo = 0;
+    let hi = sorted.length - 1;
+    if (v <= sorted[0]!) return normInv(0.5 / 257);
+    if (v >= sorted[hi]!) return normInv(256.5 / 257);
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1;
+      if (sorted[m]! <= v) lo = m;
+      else hi = m;
+    }
+    const f = (v - sorted[lo]!) / (sorted[hi]! - sorted[lo]! || 1);
+    return normInv((lo + f + 1) / 257);
+  };
   /*
     positive field = lighter (the light bands read the lower stops). The lightness swing scaled by the class's and the
     layers' shade and the body's density factor (review 2026-12-11 C4: worked out since bb8ff109, never drawn until now;
@@ -671,7 +769,7 @@ export function gasGiantField(look: GasGiantLook): GasGiantField {
   */
   const shadeScale = tex.shade * look.bandShade;
   const colour = (v: number): Rgb =>
-    labToRgb(fieldLab(look.stopsLab, look.shadeLab, v, shadeScale, look.greenStop, look.tailLab), look.tintGain);
+    labToRgb(fieldLab(look.stopsLab, look.shadeLab, v, shadeScale, look.greenStop, look.tailLab, GREEN_KERNEL_UP[look.cls] ?? null), look.tintGain);
   return { at, colour };
 }
 
