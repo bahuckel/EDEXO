@@ -17,6 +17,8 @@ export interface EdexoApiReply {
   body: string;
   /** The answer's ETag, when it carried one (a kept copy asks "anything new?" with it: If-None-Match, a 304 if not). */
   etag?: string;
+  /** A 429's Retry-After, in seconds (EDEXO-API 0.1.7: its budget follows its load and says when to come back). */
+  retryAfterS?: number;
 }
 export type EdexoApiGet = (url: string, headers: Record<string, string>, timeoutMs: number) => Promise<EdexoApiReply>;
 export type EdexoApiPost = (url: string, body: string, headers: Record<string, string>, timeoutMs: number) => Promise<EdexoApiReply>;
@@ -37,7 +39,8 @@ async function send(url: string, init: RequestInit, timeoutMs: number): Promise<
     // fetch inflates gzip itself; a proxy that hands it on raw is read here.
     const text = buf.length && buf[0] === 0x1f && buf[1] === 0x8b ? gunzipSync(buf).toString("utf8") : buf.toString("utf8");
     const etag = res.headers.get("etag");
-    return { status: res.status, body: text, ...(etag ? { etag } : {}) };
+    const retry = Number(res.headers.get("retry-after"));
+    return { status: res.status, body: text, ...(etag ? { etag } : {}), ...(res.status === 429 && retry > 0 ? { retryAfterS: retry } : {}) };
   } catch {
     return { status: 0, body: "" };
   }
@@ -47,7 +50,9 @@ async function send(url: string, init: RequestInit, timeoutMs: number): Promise<
   The breaker (review 2026-12-11 A7: one failed request of any kind shut every look-up out for 5 to 60 minutes): a
   first failure to reach the service (network, timeout, 5xx, a broken answer) opens it for half a minute; a second in
   a row for 5 minutes, doubling to an hour. A 4xx other than 404 and 429 is that one request's fault (the service is
-  fine): it falls back alone and opens nothing. A 429 pauses that kind of request only (its path), a minute.
+  fine): it falls back alone and opens nothing. A 429 pauses that kind of request only (its path): for the seconds its
+  Retry-After says (EDEXO-API 0.1.7's load-aware budget, owner 2026-12-14), at least 1 and at most a minute; a minute
+  without one.
 */
 const BREAK_SHORT_MS = 30_000;
 const BREAK_FIRST_MS = 5 * 60_000;
@@ -170,7 +175,8 @@ export class EdexoApiClient {
       }
     }
     if (r.status === 429) {
-      this.pausedUntil.set(kindOf(path), this.now() + RATE_PAUSE_MS);
+      const wait = r.retryAfterS != null ? Math.min(RATE_PAUSE_MS, Math.max(1_000, r.retryAfterS * 1000)) : RATE_PAUSE_MS;
+      this.pausedUntil.set(kindOf(path), this.now() + wait);
       return undefined;
     }
     // This one request's fault (400, 413, …): it falls back, the service stays in use.

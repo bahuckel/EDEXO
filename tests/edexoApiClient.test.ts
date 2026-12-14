@@ -90,6 +90,27 @@ describe("EDEXO-API reader", () => {
     expect(await c.getJson("/v1/system/3")).toEqual({ c: 3 });
   });
 
+  it("a 429 with Retry-After pauses that kind for those seconds only, a minute at most (owner 2026-12-14)", async () => {
+    const { c, urls, clock } = client([
+      { status: 429, body: "", retryAfterS: 4 },
+      ok({ a: 1 }),
+      { status: 429, body: "", retryAfterS: 3600 },
+      ok({ b: 2 }),
+    ]);
+    expect(await c.getJson("/v1/boxel/x")).toBeUndefined();
+    clock.t += 3_000;
+    expect(await c.getJson("/v1/boxel/x")).toBeUndefined(); // still paused: not asked
+    expect(urls).toHaveLength(1);
+    clock.t += 1_000;
+    expect(await c.getJson("/v1/boxel/x")).toEqual({ a: 1 });
+    expect(await c.getJson("/v1/boxel/y")).toBeUndefined(); // told an hour: capped at a minute
+    clock.t += 59_000;
+    expect(await c.getJson("/v1/boxel/y")).toBeUndefined();
+    clock.t += 1_000;
+    expect(await c.getJson("/v1/boxel/y")).toEqual({ b: 2 });
+    expect(urls).toHaveLength(4);
+  });
+
   it("an EDEXO-API system reads like a Spansh search result (full body names, terraforming words)", () => {
     const s = edexoApiSystemAsSpansh({
       ...sys(4, [b(0, null, 1, "K (Yellow-Orange) Star", null, true), b(1, null, 3, "Barycentre"), b(3, "1 a", 2, "Water world", 1)]),
