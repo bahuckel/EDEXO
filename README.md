@@ -479,7 +479,7 @@ service: a copy of the galaxy the developer runs on a small always-on home serve
 and fills the minutes it missed from the EDDN archive (EDGalaxyData, by CMDR Bravada Cadelanne). EDEXO asks it for
 systems and their bodies, system names, boxels, the values along a route, Tritium hotspots and markets, and the
 **Known bodies** search; the values along a route come back in one answer instead of one per system. The service's code is not public;
-how it works and why it is built that way is on [the project page](https://bahuckel.com/projects/edexo-compare#edexo-api).
+how it works and why it is built that way is on [its own page](https://bahuckel.com/projects/edexo-compare/api).
 
 - **Where it looks.** *Options → Online data → Look-ups*: **EDEXO-API, then Spansh / EDSM** (the default), **EDEXO-API
   only**, or **Spansh and EDSM only**. In the default, Spansh and EDSM are asked only when EDEXO-API can't be reached,
