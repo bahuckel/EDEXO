@@ -471,6 +471,29 @@ a DSS, 31,985 of 31,987 confirmed species were listed.
 To change it, edit `PRESENCE_FLOOR_PCT` in [`src/server/presenceFloors.ts`](src/server/presenceFloors.ts) and
 rebuild.
 
+## EDEXO-API
+
+Since 1.4.6, most of what EDEXO looks up goes first to **EDEXO-API** (`api.bahuckel.com`), the project's own galaxy
+service: a copy of the galaxy the developer runs on a small always-on home server. It listens to the
+[EDDN](https://github.com/EDCD/EDDN) relay around the clock, reads Spansh's weekly dump of the systems that changed,
+and fills the minutes it missed from the EDDN archive (EDGalaxyData, by CMDR Bravada Cadelanne). EDEXO asks it for
+systems and their bodies, system names, boxels, the values along a route, Tritium hotspots and markets, and the
+**Known bodies** search; the values along a route come back in one answer instead of one per system. The service's code is not public;
+how it works and why it is built that way is on [the project page](https://bahuckel.com/projects/edexo-compare#edexo-api).
+
+- **Where it looks.** *Options → Online data → Look-ups*: **EDEXO-API, then Spansh / EDSM** (the default), **EDEXO-API
+  only**, or **Spansh and EDSM only**. In the default, Spansh and EDSM are asked only when EDEXO-API can't be reached,
+  beside it where it says its data is still thin (ring hotspots, markets), and for the body details it does not keep
+  yet. When EDEXO-API has no record of a system, that is the answer: Spansh and EDSM are not asked in its place.
+- **Newer wins.** A scan replaces what the service holds only when it is at least as new; an older one only fills
+  empty fields. A system known only from somebody's plotted route is not counted as visited.
+- **Sending is yours to choose.** **Send my live events to EDEXO-API** is off by default. Turned on, it sends the live
+  events EDEXO would send to EDDN that the service keeps, with a random install token tied to no name, and **never
+  your commander name**.
+- **Nothing about you is kept.** No accounts; no request is logged and no request body stored; addresses are hashed
+  in memory for the rate limits only; uploader and software names are dropped from every message. The public
+  [health check](https://api.bahuckel.com/v1/health) shows whether it is up, its version and which data is complete.
+
 ## EDSM
 
 The app can look a system up on [EDSM](https://www.edsm.net/) so a system already in the community
@@ -502,7 +525,10 @@ carries anything about you:
   project's releases (the app's version is in the user agent);
 - the game server status — Frontier's status page, or EDSM's if that does not answer, about once a
   minute while the app's window is open;
-- EDSM's answer to which systems on your plotted route it already knows (the system names only);
+- EDEXO-API's service check, at start and every 30 minutes (nothing sent), and its answer to which systems on your
+  plotted route are already known (the system names only; EDSM when EDEXO-API can't be reached);
+- what others have scanned in the system on screen, when your own scans don't cover its bodies (its number only;
+  EDEXO-API first, Spansh for the details EDEXO-API does not keep yet);
 - whether a newer galaxy index, station list or neutron list is out — the sizes and versions of the
   files on this project's `galaxy-index` release, when the galaxy map asks;
 - Frontier's public list of Community Goals, once an hour, for the notice when a new one starts

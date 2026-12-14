@@ -21,7 +21,7 @@
 
       <main class="site-main">
         <h1 class="legal-hed">Privacy Policy</h1>
-        <p class="legal-updated">Last updated: 4 December 2026 · applies to version 1.3.0 and later (the EDDN watch: 1.4.2; its collector: 1.4.4)</p>
+        <p class="legal-updated">Last updated: 14 December 2026 · applies to version 1.3.0 and later (the EDDN watch: 1.4.2; its collector: 1.4.4; EDEXO-API: 1.4.6)</p>
 
         <div class="legal-box">
           <p>
@@ -58,6 +58,17 @@
           Every service is named here, with when and what, so you can read what leaves your machine without
           running it. Any request also shows that service your IP address, as every internet request does.
         </p>
+        <p>
+          <strong>EDEXO-API</strong> (api.bahuckel.com) is this project's own galaxy service, run by the developer:
+          a copy of the galaxy kept current from EDDN, Spansh's dumps and the EDDN archive. Since 1.4.6 many look-ups
+          below go there first. It has no accounts, logs no requests and stores no request bodies; addresses are
+          hashed in memory for its rate limits and never written down. <em>Options &rarr; Online data &rarr;
+          Look-ups</em> chooses where systems are looked up: <em>EDEXO-API, then Spansh / EDSM</em> (the default:
+          Spansh and EDSM only when EDEXO-API cannot be reached, beside it where it says its data is still thin, and
+          for the body details it does not keep yet), <em>EDEXO-API only</em>, or <em>Spansh and EDSM only</em>
+          (EDEXO-API is asked nothing but its service check). When EDEXO-API has no record of a system, that is the
+          answer: Spansh and EDSM are not asked in its place.
+        </p>
 
         <h3>Always, with no setting</h3>
         <ul>
@@ -77,10 +88,26 @@
             servers are up. Nothing about you is sent.
           </li>
           <li>
-            <strong>Route check &mdash; EDSM</strong> (www.edsm.net). When you have a route plotted, the names
-            of the systems on it (up to 40 per request, at least 5 seconds apart) are sent to EDSM to see which
-            it already knows &mdash; how the app tells whether a first footfall may still be possible.
+            <strong>Service check &mdash; EDEXO-API</strong> (api.bahuckel.com). When the app starts, then every
+            30 minutes while the service answers (every 2 minutes while it does not), the app asks whether
+            EDEXO-API is up and which of its data is complete. Nothing is sent; it runs whatever the
+            <em>Look-ups</em> choice.
+          </li>
+          <li>
+            <strong>Route check &mdash; EDEXO-API, then EDSM</strong> (www.edsm.net). When you have a route plotted,
+            the names of the systems on it (up to 40 per request, at least 5 seconds apart) are sent to see which are
+            already known &mdash; how the app tells whether a first footfall may still be possible. They go to
+            EDEXO-API, and to EDSM only when EDEXO-API cannot be reached or <em>Spansh and EDSM only</em> is chosen.
             Only the system names are sent: never your commander name or your EDSM key.
+          </li>
+          <li>
+            <strong>The system you are looking at &mdash; EDEXO-API</strong> (Spansh and EDSM per the
+            <em>Look-ups</em> choice). When the system on screen &mdash; where you are, or one you open &mdash; has
+            bodies your own scans do not cover, its number is sent to fetch what others have scanned there, and with
+            the HUD's next-jump facts switched on, the next system's too. Answers are kept on your computer for 30
+            days (up to 400 systems); a copy older than an hour is checked once with a small &ldquo;has it
+            changed?&rdquo; question. Where EDEXO-API lacks a body's orbit, star subclass or materials, Spansh is asked
+            for that system by its number in the background. Nothing about you is sent.
           </li>
           <li>
             <strong>Community Goals &mdash; Frontier</strong> (api.orerve.net). About 30 seconds after the app
@@ -94,17 +121,27 @@
         <h3>When you do something</h3>
         <ul>
           <li>
-            <strong>System search &mdash; Spansh</strong> (spansh.co.uk). Typing three or more letters in the
-            system search sends what you typed. Opening a result for a system you have not scanned yourself
-            fetches that system's data by its number; it is kept on your computer for 30 days. The carrier
-            check in the Carriers screen sends a carrier's callsign when you press it (after fetching EDAstro's
-            points-of-interest list once per session).
+            <strong>System search &mdash; EDEXO-API, then Spansh</strong> (spansh.co.uk). Typing three or more
+            letters in the system search sends what you typed to EDEXO-API (to Spansh per the <em>Look-ups</em>
+            choice). Opening a result for a system you have not scanned yourself fetches that system's data by its
+            number, as above; it is kept on your computer for 30 days. The carrier check in the Carriers screen sends
+            a carrier's callsign to Spansh when you press it (after fetching EDAstro's points-of-interest list once
+            per session).
           </li>
           <li>
-            <strong>Find Tritium &mdash; Spansh.</strong> Pressing <em>Find Tritium</em> in Carriers &amp; Stations or
-            the galaxy map sends a position &mdash; the system you picked, or your ship&rsquo;s current coordinates
-            &mdash; to find the nearest rings with Tritium hotspots and the markets selling it. No name is sent;
-            answers are kept for 10 minutes.
+            <strong>Find Tritium &mdash; EDEXO-API and Spansh.</strong> Pressing <em>Find Tritium</em> in Carriers
+            &amp; Stations or the galaxy map sends a position &mdash; the system you picked, or your ship&rsquo;s
+            current coordinates &mdash; to find the nearest rings with Tritium hotspots and the markets selling it.
+            While EDEXO-API says its hotspots and markets are still thin, both are asked and the lists merged. No name
+            is sent; answers are kept for 10 minutes.
+          </li>
+          <li>
+            <strong>Boxels, route lists and Known bodies &mdash; EDEXO-API</strong> (Spansh per the
+            <em>Look-ups</em> choice). <em>Look up</em> in the Boxels screen sends the boxel's name (adding a boxel
+            asks once for its highest system number); the answer is kept for 30 days, and asking again fetches only
+            the systems that changed. An open route list fetches its systems by number (up to 1,000 per request) to
+            value them. The Expedition drawer's <em>Known bodies</em> sends its filters and a position with a radius
+            (up to 5,000 ly), kept for 10 minutes, then the systems found by number. Nothing about you is sent.
           </li>
           <li>
             <strong>Carriers and points of interest &mdash; EDAstro</strong> (edastro.com). The download buttons
@@ -120,9 +157,10 @@
             outside your home network would use. The address is kept on your computer; <em>Forget</em> deletes it.
           </li>
           <li>
-            <strong>NavRoute check &mdash; EDSM</strong> (www.edsm.net). When you press <em>Check EDSM</em> in the
-            galaxy map's NavRoute drawer, the names of the systems listed (up to 40 per request, at least 5 seconds
-            apart) are sent to EDSM to see which it knows. Only the system names are sent.
+            <strong>NavRoute check &mdash; EDEXO-API, then EDSM</strong> (www.edsm.net). When you press
+            <em>Check EDSM</em> in the galaxy map's NavRoute drawer, the names of the systems listed (up to 40 per
+            request, at least 5 seconds apart) are sent to see which are known: to EDEXO-API, and to EDSM only when
+            EDEXO-API cannot be reached or <em>Spansh and EDSM only</em> is chosen. Only the system names are sent.
           </li>
           <li>
             <strong>Galaxy index &mdash; GitHub</strong> (github.com). When you press <em>Download</em> in the
@@ -148,14 +186,15 @@
             markets. It starts a few seconds after you dock, load cargo or a site&rsquo;s needs change, then every few
             minutes, and stops once every material has enough sellers. Switch it off in <em>Sources &rarr; Seller data
             &rarr; Ask Spansh in the background</em>; <em>Look for sellers now</em>, <em>Ask Spansh</em> and
-            <em>Ask Spansh near</em> run the same search on a press. Before a search, a system&rsquo;s name may be sent to
-            Spansh once to get its spelling, which is then kept.
+            <em>Ask Spansh near</em> run the same search on a press. Before a search, a system&rsquo;s name may be sent
+            once to get its spelling, which is then kept: to EDEXO-API, or to Spansh per the <em>Look-ups</em> choice.
           </li>
           <li>
-            <strong>System positions &mdash; EDSM, then Spansh.</strong> To measure distances to sellers, a system that
-            is not in your journals, the stations data or the positions already saved is looked up by name: up to 50
-            names per request to EDSM, and one at a time to Spansh for any EDSM does not know. A position found is
-            kept for good; nothing else is sent.
+            <strong>System positions &mdash; EDEXO-API, then EDSM and Spansh.</strong> To measure distances to sellers
+            (and to place the systems of an imported Spansh route), a system that is not in your journals, the
+            stations data or the positions already saved is looked up by name: at EDEXO-API, or, per the
+            <em>Look-ups</em> choice, up to 50 names per request to EDSM and one at a time to Spansh for any EDSM does
+            not know. A position found is kept for good; nothing else is sent.
           </li>
           <li>
             <strong>Sellers further out &mdash; EDSM.</strong> When you press <em>Ask Spansh</em> on a material that
@@ -193,9 +232,20 @@
         <h3>Only if you switch it on (all off by default)</h3>
         <ul>
           <li>
-            <strong>Look up systems when I jump &mdash; EDSM.</strong> Needs your EDSM API key. As you jump, the
-            name of a system you have no scans of is sent to EDSM with your EDSM commander name and key, so the
-            app can show what is there.
+            <strong>Look up systems when I jump &mdash; EDEXO-API, then EDSM.</strong> Needs your EDSM API key. As
+            you jump, a system you have no scans of is looked up so the app can show what is there: its number at
+            EDEXO-API, with nothing about you; its name at EDSM, with your EDSM commander name and key, only when
+            EDEXO-API cannot be reached or <em>Spansh and EDSM only</em> is chosen.
+          </li>
+          <li>
+            <strong>Send my live events to EDEXO-API</strong> (api.bahuckel.com). While you play: jumps, locations,
+            body scans and signals, discovery scans, your plotted route, codex entries, organic scans and the markets
+            you open, built as EDDN messages with personal fields removed and <strong>never your commander
+            name</strong>. The first time, the app asks EDEXO-API for a random install token, tied to no name and kept
+            on your computer, which goes with each batch (up to 200 events, or every 15 seconds). Switching it off
+            drops what is still waiting. The prompt after an update that asks whether to share can switch it on;
+            nothing is sent until you do. EDEXO-API keeps the scan data as EDDN would and drops uploader and software
+            names from every message.
           </li>
           <li>
             <strong>Send my journal to EDSM.</strong> Needs your EDSM API key. Your journal events (without the
