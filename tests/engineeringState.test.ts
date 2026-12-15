@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { engineeringLine, hydrateEngineering, newEngineering, type EngineeringState } from "../src/shared/engineeringState.js";
+import { engineeringLine, hydrateEngineering, isSuitOrVehicle, newEngineering, type EngineeringState } from "../src/shared/engineeringState.js";
 import { GameStateStore } from "../src/server/gameState.js";
 
 const T = "2026-12-13T10:00:00Z";
@@ -289,6 +289,32 @@ describe("Engineering state (shared/engineeringState.ts)", () => {
     const h = hydrateEngineering(JSON.parse(JSON.stringify(old)));
     expect(Object.keys(h.ships)).toEqual(["9"]);
     expect(h.currentShipId).toBeNull();
+  });
+
+  it("keeps the experimental effect when a roll line leaves it out (Fable review R5)", () => {
+    const st = feed(newEngineering(), { event: "Loadout", Ship: "asp", ShipID: 4, Modules: [fsd] });
+    const craft = (extra: Record<string, unknown>) =>
+      feed(st, { event: "EngineerCraft", Slot: "FrameShiftDrive", Module: "int_hyperdrive_size5_class5", Engineer: "Felicity Farseer", EngineerID: 300100, BlueprintName: "FSD_LongRange", Level: 5, Quality: 0.4, Modifiers: [], ...extra });
+    const e = () => st.ships["4"]!.modules![0]!.engineering!;
+    // A roll of the same blueprint without the effect: the module keeps Mass Manager.
+    craft({});
+    expect(e()).toMatchObject({ quality: 0.4, effect: "special_fsd_heavy", effectName: "Mass Manager" });
+    // An effect named only as applied counts.
+    craft({ ApplyExperimentalEffect: "special_fsd_fuelcapacity", ApplyExperimentalEffect_Localised: "Deep Charge" });
+    expect(e()).toMatchObject({ effect: "special_fsd_fuelcapacity", effectName: "Deep Charge" });
+    // Another blueprint clears it, as in the game.
+    craft({ BlueprintName: "FSD_FastBoot", Level: 1 });
+    expect(e()).toMatchObject({ blueprint: "FSD_FastBoot", effect: null });
+  });
+
+  it("never takes an Apex taxi for a ship", () => {
+    const st = feed(newEngineering(), { event: "Loadout", Ship: "mandalay", ShipID: 9, Modules: [fsd] });
+    expect(isSuitOrVehicle("adder_taxi")).toBe(true);
+    expect(isSuitOrVehicle("Adder_Taxi")).toBe(true);
+    expect(isSuitOrVehicle("adder")).toBe(false);
+    engineeringLine(st, { timestamp: T, event: "Loadout", Ship: "adder_taxi", ShipID: 9, Modules: [] });
+    expect(st.ships["9"]).toMatchObject({ type: "mandalay" });
+    expect(st.ships["9"]!.modules).toHaveLength(1);
   });
 
   it("goes through the store's journal cache", () => {

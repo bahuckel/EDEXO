@@ -269,7 +269,8 @@ function engineeringOf(v: unknown): EngEngineering | null {
  * phantom ship and the SRV's name replaced the ship's type (and so its modules, as "another ship").
  */
 const ON_FOOT = /suit_class\d|^flightsuit$/i;
-const VEHICLE = /^testbuggy$|^combat_multicrew_srv|_fighter$|^gdn_hybrid_fighter/i;
+// Apex taxis ("adder_taxi") too: no ship of the commander's (Fable review 2026-12-15, by the reader).
+const VEHICLE = /^testbuggy$|^combat_multicrew_srv|_fighter$|^gdn_hybrid_fighter|_taxi$/i;
 export const isSuitOrVehicle = (type: unknown): boolean => typeof type === "string" && (ON_FOOT.test(type) || VEHICLE.test(type));
 
 function ship(st: EngineeringState, shipId: number, type?: string): EngShip {
@@ -435,6 +436,18 @@ export function engineeringLine(st: EngineeringState, line: Line): boolean {
       const m = s?.modules?.find((x) => x.slot === slot && (!item || x.item === item));
       const e = engineeringOf(line);
       if (!m || !e) return false;
+      // One roll line in seven of his carries no experimental effect though the module has one (Fable review R5): the
+      // effect named as applied, else the module's own while the blueprint stays (a new blueprint clears it in the game).
+      if (!e.effect) {
+        const applied = str(line.ApplyExperimentalEffect);
+        if (applied) {
+          e.effect = applied;
+          e.effectName = loc(line.ApplyExperimentalEffect_Localised);
+        } else if (m.engineering?.effect && m.engineering.blueprint === e.blueprint) {
+          e.effect = m.engineering.effect;
+          e.effectName = m.engineering.effectName;
+        }
+      }
       m.engineering = e;
       break;
     }
