@@ -12,7 +12,7 @@ import { useModal, useScreenRole } from "../ui/useModal";
 import { usePersistedState } from "../usePersistedState";
 import { isThisPc } from "../thisPc";
 import { ENG_VIEWS, ENGINEERING_VIEW_EVENT, takeEngineeringView, type EngView } from "../engineeringRequest";
-import { ListContext, useEngData, useEngState, useShoppingList } from "./useEngineering";
+import { ListContext, listNoSaveWhy, useEngData, useEngState, useShoppingList } from "./useEngineering";
 import { ModulesView, type ModulesMode } from "./ModulesView";
 import { InventoryView } from "./InventoryView";
 import { SynthesisView } from "./SynthesisView";
@@ -36,8 +36,11 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
   const screenRole = useScreenRole();
   const { data, error: dataError } = useEngData();
   const { reply, error } = useEngState(rev);
-  const canSave = isThisPc();
-  const list = useShoppingList(canSave);
+  const thisPc = isThisPc();
+  const list = useShoppingList(thisPc);
+  // Changed only on this PC, and only once the list there was read (Fable review R3): adds kept in memory looked saved.
+  const canSave = thisPc && list.loaded;
+  const noSaveWhy = listNoSaveWhy(thisPc, list);
   const [view, setView] = usePersistedState<EngView>("engineering.view", "modules", isView);
   // -1: the ship flown.
   const [shipPick, setShipPick] = usePersistedState<number>("engineering.ship", -1, isShip);
@@ -46,7 +49,7 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
   const [pickedSlot, setPickedSlot] = useState<string | null>(null);
   const [modulesMode, setModulesMode] = usePersistedState<ModulesMode>("engineering.modulesMode", "ship", isMode);
   const [picture, setPicture] = usePersistedState<boolean>("engineering.picture", true, isBool);
-  const listApi = useMemo(() => ({ items: list.items, canSave, add: list.add, remove: list.remove }), [list.items, canSave, list.add, list.remove]);
+  const listApi = useMemo(() => ({ items: list.items, canSave, why: noSaveWhy, add: list.add, remove: list.remove }), [list.items, canSave, noSaveWhy, list.add, list.remove]);
 
   useEffect(() => {
     const take = () => {
@@ -124,6 +127,7 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
                 reply={reply}
                 items={list.items}
                 canSave={canSave}
+                notice={thisPc && list.failed ? noSaveWhy : null}
                 onSave={list.save}
                 onMaterial={pickMaterial}
                 onPlan={() => {

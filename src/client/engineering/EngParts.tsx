@@ -102,7 +102,7 @@ export function ListToggle({ item, disabled, label = "Add to shopping list" }: {
       className="ui-btn ui-btn--secondary ui-btn--sm eng-add"
       onClick={() => list.add(item)}
       disabled={disabled || !list.canSave}
-      title={!list.canSave ? "The shopping list is kept on the PC" : "Add to the shopping list"}
+      title={!list.canSave ? (list.why ?? "The shopping list is kept on the PC") : "Add to the shopping list"}
     >
       {label}
     </button>

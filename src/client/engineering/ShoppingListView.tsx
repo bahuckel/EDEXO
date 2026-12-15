@@ -104,6 +104,7 @@ export function ShoppingListView({
   reply,
   items,
   canSave,
+  notice = null,
   onSave,
   onMaterial,
   onPlan,
@@ -112,6 +113,8 @@ export function ShoppingListView({
   reply: EngReply;
   items: ListItem[];
   canSave: boolean;
+  /** Why the list cannot be changed (its read failed), shown on top (Fable review R3). */
+  notice?: string | null;
   onSave: (next: ListItem[]) => void;
   onMaterial: (sym: string) => void;
   /** Modules → Compare with an EDSY build (Fable review E10: the whole job in one step, offered where the list starts). */
@@ -141,9 +144,15 @@ export function ShoppingListView({
     reply.position,
   );
 
+  const noticeLine = notice ? (
+    <p className="tiny eng-shipexport__err" role="status">
+      {notice}
+    </p>
+  ) : null;
   if (!items.length)
     return (
       <div className="eng-empty">
+        {noticeLine}
         <p className="dim">The list is empty. Add blueprints, experimental effects, syntheses, broker unlocks or on-foot upgrades with “Add to shopping list” in the other views, or start from a build:</p>
         <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={onPlan}>
           Start from an EDSY build
@@ -200,6 +209,7 @@ export function ShoppingListView({
   return (
     <div className="eng-list">
       <section>
+        {noticeLine}
         <div className="eng-list__head">
           <h4 className="eng-h4">On the list</h4>
           <button type="button" className="eng-link" onClick={onPlan}>

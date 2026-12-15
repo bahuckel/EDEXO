@@ -118,26 +118,40 @@ export function mergeItems(cur: readonly ListItem[], items: readonly ListItem[],
   return next;
 }
 
+/** How long the list waits before it asks the PC a second time after a failed read. */
+export const LIST_RETRY_MS = 2000;
+
 export function useShoppingList(canSave: boolean) {
   const [items, setItems] = useState<ListItem[]>([]);
   // Saved only once the list on the PC was read: a failed read must not let the next "+ List" write a one-item list
-  // over the file (Fable review 2026-12-13).
+  // over the file (Fable review 2026-12-13). Until it is read nothing can be added (the screen passes `loaded` on as
+  // canSave): adds kept in memory looked saved and were gone at the next open (Fable review R3, 2026-12-15). One
+  // retry; then `failed` says so.
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let alive = true;
-    fetch("/api/engineering/list")
-      .then(async (r) => {
-        if (!r.ok) throw new Error(String(r.status));
-        return (await r.json()) as { items?: ListItem[] };
-      })
-      .then((j) => {
-        if (!alive) return;
-        setItems(Array.isArray(j.items) ? j.items : []);
-        setLoaded(true);
-      })
-      .catch(() => {});
+    let retry: number | undefined;
+    const read = (left: number) =>
+      fetch("/api/engineering/list")
+        .then(async (r) => {
+          if (!r.ok) throw new Error(String(r.status));
+          return (await r.json()) as { items?: ListItem[] };
+        })
+        .then((j) => {
+          if (!alive) return;
+          setItems(Array.isArray(j.items) ? j.items : []);
+          setLoaded(true);
+        })
+        .catch(() => {
+          if (!alive) return;
+          if (left > 0) retry = window.setTimeout(() => void read(left - 1), LIST_RETRY_MS);
+          else setFailed(true);
+        });
+    void read(1);
     return () => {
       alive = false;
+      window.clearTimeout(retry);
     };
   }, []);
   const writable = canSave && loaded;
@@ -181,16 +195,25 @@ export function useShoppingList(canSave: boolean) {
     },
     [writable, put],
   );
-  return { items, save, add, addMany, remove, loaded };
+  return { items, save, add, addMany, remove, loaded, failed };
+}
+
+/** Why the list cannot be changed here, in words for a disabled button's title; null when it can. */
+export function listNoSaveWhy(thisPc: boolean, list: { loaded: boolean; failed: boolean }): string | null {
+  if (!thisPc) return "The shopping list is kept on the PC";
+  if (list.failed) return "The shopping list on this PC could not be read: nothing can be added until it is (open the tab again)";
+  if (!list.loaded) return "Reading the shopping list…";
+  return null;
 }
 
 /**
  * The shopping list for every view's "Add to shopping list" (Fable review E6: a button that says afterwards that the
- * thing is on the list, and takes it off again).
+ * thing is on the list, and takes it off again). `canSave`: on this PC and the list read; `why` says why not.
  */
 export interface ListApi {
   items: readonly ListItem[];
   canSave: boolean;
+  why?: string | null;
   add: (it: ListItem) => void;
   remove: (it: ListItem) => void;
 }
