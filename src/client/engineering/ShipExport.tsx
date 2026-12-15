@@ -3,25 +3,34 @@
  * open it in EDSY, copy EDSY's import link, copy SLEF (EDSY's and Inara's import format) for this ship or the fleet.
  * The server builds them from the ship's last Loadout (shared/shipExport.ts).
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { copyText } from "../copyText";
 
 type What = "edsy" | "slef" | "fleet";
 
 export function ShipExport({ shipId }: { shipId: number }) {
-  const [done, setDone] = useState<{ what: What; ok: boolean; note: string } | null>(null);
+  const [done, setDone] = useState<{ what: What; ok: boolean; note: string; text?: string } | null>(null);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  // The text to copy by hand comes up selected, once.
+  useEffect(() => {
+    if (done?.text) boxRef.current?.select();
+  }, [done?.text]);
   const copy = async (what: What) => {
+    let text: string | null | undefined = null;
     try {
       const r = await fetch(`/api/engineering/ship-export?${new URLSearchParams({ ship: what === "fleet" ? "all" : String(shipId) })}`);
       const j = (await r.json()) as { slef?: string; edsyUrl?: string | null; ships?: number; error?: string };
       if (!r.ok) throw new Error(j.error ?? `Failed (${r.status})`);
-      const text = what === "edsy" ? j.edsyUrl : j.slef;
+      text = what === "edsy" ? j.edsyUrl : j.slef;
       if (!text) throw new Error("Nothing to copy");
       // copyText: the phone reaches the app over plain HTTP, with no Clipboard API there (review 2026-12-13).
       await copyText(text);
       setDone({ what, ok: true, note: what === "fleet" ? `Copied: ${j.ships} ships` : "Copied" });
     } catch (e) {
-      setDone({ what, ok: false, note: e instanceof Error ? e.message : String(e) });
+      // A copy the browser refused (Safari: the copy runs after the fetch, outside the tap) keeps the text, shown below
+      // to copy by hand (Fable review 2026-12-15, by the reader: it was thrown away).
+      const note = e instanceof Error ? e.message : String(e);
+      setDone(text ? { what, ok: false, note: `${note} Copy it from the box:`, text } : { what, ok: false, note });
     }
   };
   return (
@@ -42,6 +51,16 @@ export function ShipExport({ shipId }: { shipId: number }) {
         <span className={`tiny ${done.ok ? "dim" : "eng-shipexport__err"}`} role="status">
           {done.note}
         </span>
+      ) : null}
+      {done?.text ? (
+        <textarea
+          className="eng-plan__paste"
+          readOnly
+          value={done.text}
+          aria-label={done.what === "edsy" ? "EDSY link" : "SLEF"}
+          ref={boxRef}
+          onFocus={(e) => e.currentTarget.select()}
+        />
       ) : null}
     </div>
   );
