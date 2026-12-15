@@ -58,9 +58,9 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
     const store = opts.getJournalStore?.() ?? null;
     const st = store?.engineering ?? newEngineering();
     const jp = store?.jumponium ?? null;
-    // The hold and locker files are the game's live ones: when it plays another commander they are not this one's
-    // (as Status.json; review 2026-12-13).
-    const dir = gameIsAnotherCommander(opts) ? null : (opts.getJournalDir?.() ?? null);
+    // The hold and locker files are the game's live ones: when another commander plays, or played last, they are not
+    // this one's (as Status.json; review 2026-12-13, 2026-12-15).
+    const dir = liveFilesAreAnotherCommanders(opts) ? null : (opts.getJournalDir?.() ?? null);
     const [cargo, lockerFile] = dir ? await Promise.all([readCargoFile(dir), readLockerFile(dir)]) : [null, null];
     res.json({
       rev: store?.engineeringRev ?? 0,
@@ -198,10 +198,16 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
   });
 }
 
-/** The game plays a commander other than this run's (commanderWatch's Keep): its live files are not ours. */
-export function gameIsAnotherCommander(opts: Pick<HttpServerOptions, "getCommanders">): boolean {
+/**
+ * The game's live files (Cargo.json, ShipLocker.json) are another commander's: the one it plays, or once it is closed
+ * or at the main menu the one who played last (the journals' newest owner), is not this run's (commanderWatch's
+ * Keep). Fable review 2026-12-15 G5: with `game` null the files, still the other commander's, were read as ours.
+ */
+export function liveFilesAreAnotherCommanders(opts: Pick<HttpServerOptions, "getCommanders">): boolean {
   const c = opts.getCommanders?.();
-  return !!c?.active && !!c.game && c.game.fid !== c.active.fid;
+  if (!c?.active) return false;
+  const last = c.game ?? c.list[0] ?? null;
+  return !!last && last.fid !== c.active.fid;
 }
 
 /**

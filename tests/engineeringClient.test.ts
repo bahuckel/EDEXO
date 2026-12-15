@@ -13,7 +13,7 @@ import { blueprintNeed, blueprintRolls, brokerModules, coverage, heldOf, rollsAb
 import { needOf, tradeFor, tradesFor } from "../src/client/engineering/ShoppingListView";
 import { mergeItems, sameItem, type ListItem } from "../src/client/engineering/useEngineering";
 import { isPreEngineered } from "../src/client/engineering/ModulesView";
-import { cleanList, gameIsAnotherCommander, readCargoFile, readLockerFile, withLockerFile } from "../src/server/routes/engineeringRoutes";
+import { cleanList, liveFilesAreAnotherCommanders, readCargoFile, readLockerFile, withLockerFile } from "../src/server/routes/engineeringRoutes";
 import { commodityMergeBucket } from "@shared/colonize/commodityKey";
 
 const data = JSON.parse(readFileSync("data/engineering/engineering.json", "utf8")) as EngData;
@@ -316,13 +316,24 @@ describe("rolls per grade since Update 18.08", () => {
 });
 
 describe("the live hold and locker files", () => {
+  const me = { fid: "F1", name: "A" };
+  const other = { fid: "F2", name: "B" };
+  type Ref = typeof me;
+  /** `last`: the journals' commanders, the one who played last first. */
+  const c = (active: Ref | null, game: Ref | null, last: Ref[] = []) => ({ getCommanders: () => ({ active, game, list: last.map((x) => ({ ...x, files: 1 })), canSwitch: true }) });
+
   it("are not read while the game plays another commander (review 2026-12-13)", () => {
-    const me = { fid: "F1", name: "A" };
-    const other = { fid: "F2", name: "B" };
-    const c = (active: typeof me | null, game: typeof me | null) => ({ getCommanders: () => ({ active, game, list: [], canSwitch: true }) });
-    expect(gameIsAnotherCommander(c(me, other))).toBe(true);
-    expect(gameIsAnotherCommander(c(me, me))).toBe(false);
-    expect(gameIsAnotherCommander(c(me, null))).toBe(false);
-    expect(gameIsAnotherCommander({})).toBe(false);
+    expect(liveFilesAreAnotherCommanders(c(me, other, [other, me]))).toBe(true);
+    expect(liveFilesAreAnotherCommanders(c(me, me, [me, other]))).toBe(false);
+    expect(liveFilesAreAnotherCommanders({})).toBe(false);
+    expect(liveFilesAreAnotherCommanders(c(null, other, [other]))).toBe(false);
+  });
+
+  it("are not read once the game is closed when another commander played last (Fable review 2026-12-15 G5)", () => {
+    // Closed (or at the main menu): the files are still those of whoever played last.
+    expect(liveFilesAreAnotherCommanders(c(me, null, [other, me]))).toBe(true);
+    expect(liveFilesAreAnotherCommanders(c(me, null, [me, other]))).toBe(false);
+    // No journal names anyone: nothing says they are someone else's.
+    expect(liveFilesAreAnotherCommanders(c(me, null))).toBe(false);
   });
 });
