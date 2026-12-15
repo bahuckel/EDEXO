@@ -4,7 +4,7 @@
  * is held, what is short, and where it comes from — a trade from the commander's own surplus where the trader's rates
  * cover it (one grade down gives 3 for 1), the nearest trader of the kind, or a market for commodities.
  */
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { CopySystemButton } from "../CopySystemButton";
 import {
   CAP,
@@ -42,12 +42,19 @@ export function needOf(data: EngData, it: ListItem, reply: EngReply | null = nul
     const [type, grade] = it.ref.split("|");
     addNeeds(out, data.synthesis.find((s) => s.type === type && s.grade === grade)?.ingredients ?? {}, it.qty);
   } else if (it.kind === "broker") addNeeds(out, data.broker.find((b) => b.item === it.ref)?.ingredients ?? {}, it.qty);
-  else if (it.kind === "onfoot") {
-    const [kind, name, g] = it.ref.split("|");
-    const hit = data.onFoot.find((o) => o.kind === kind && o.mod === name && (g === "mod" ? o.grade == null : String(o.grade) === g));
-    addNeeds(out, hit?.ingredients ?? {}, it.qty);
-  }
+  else if (it.kind === "onfoot") addNeeds(out, onFootRow(data, it.ref)?.ingredients ?? {}, it.qty);
   return out;
+}
+
+/** The on-foot upgrade or mod a list item names ("suit|Maverick|3", "weapon|Magazine size|mod"). */
+export function onFootRow(data: EngData, ref: string): EngData["onFoot"][number] | null {
+  const [kind, name, g] = ref.split("|");
+  return data.onFoot.find((o) => o.kind === kind && o.mod === name && (g === "mod" ? o.grade == null : String(o.grade) === g)) ?? null;
+}
+
+/** A list item whose cost the data has from before an update lowered it (its card says so; Fable review 2026-12-15, by the reader). */
+export function oldCostNote(data: EngData, it: ListItem): string | null {
+  return it.kind === "onfoot" ? (onFootRow(data, it.ref)?.costNote ?? null) : null;
 }
 
 export interface Line {
@@ -161,6 +168,7 @@ export function ShoppingListView({
     );
   const short = lines.filter((l) => l.short > 0);
   const covered = lines.filter((l) => l.short <= 0);
+  const oldCosts = items.filter((it) => oldCostNote(data, it)).length;
   const table = (rows: Line[], withWhere: boolean) => (
     <table className="eng-total">
       <thead>
@@ -218,21 +226,18 @@ export function ShoppingListView({
         </div>
         <ul className="eng-listitems">
           {items.map((it, i) => (
-            <li key={`${it.kind}|${it.ref}|${it.mtype ?? ""}|${it.from ?? ""}|${it.to ?? ""}|${it.plan ?? ""}`}>
-              <span className="eng-listitems__label">{it.label}</span>
+            <li key={`${it.kind}|${it.ref}|${it.mtype ?? ""}|${it.from ?? ""}|${it.to ?? ""}|${it.quality ?? ""}|${it.plan ?? ""}`}>
+              <span className="eng-listitems__label">
+                {it.label}
+                {oldCostNote(data, it) ? (
+                  <span className="eng-badge is-mid" title={oldCostNote(data, it)!}>
+                    old cost
+                  </span>
+                ) : null}
+              </span>
               {/* "× 200" read as 200 units (Fable review E3): it is how many times. */}
               <label className="dim tiny eng-times">
-                <input
-                  type="number"
-                  min={1}
-                  max={999}
-                  value={it.qty}
-                  disabled={!canSave}
-                  onChange={(e) => {
-                    const q = Math.max(1, Math.min(999, Math.round(Number(e.target.value) || 1)));
-                    onSave(items.map((x, k) => (k === i ? { ...x, qty: q } : x)));
-                  }}
-                />{" "}
+                <TimesBox value={it.qty} disabled={!canSave} onCommit={(q) => onSave(items.map((x, k) => (k === i ? { ...x, qty: q } : x)))} />{" "}
                 {it.qty === 1 ? "time" : "times"}
               </label>
               <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" disabled={!canSave} onClick={() => onSave(items.filter((_, k) => k !== i))} aria-label={`Remove ${it.label}`}>
@@ -259,10 +264,47 @@ export function ShoppingListView({
         ) : null}
         <p className="dim tiny">
           {cargoKnown(reply) ? "Commodities are counted from your ship's hold (the game's Cargo.json)." : "Commodities are not counted until the game writes your hold (Cargo.json)."} A trade uses only what the rest of the list and the trades above it do not need.
+          {oldCosts
+            ? ` ${oldCosts === 1 ? "One on-foot mod" : `${oldCosts} on-foot mods`} on the list (“old cost”) ${oldCosts === 1 ? "is" : "are"} counted at a cost from before a later update lowered it: the totals may be high.`
+            : ""}
         </p>
         <MaterialBodies data={data} syms={short.filter((l) => l.kind === "raw").map((l) => l.sym)} pos={reply.position} />
       </section>
     </div>
+  );
+}
+
+/**
+ * How many times a list line is wanted (Fable review 2026-12-15, by the reader): typed freely, emptied on the way, and
+ * saved once on leaving the box or on Enter. It snapped an empty box to 1, so typing 5 over 3 gave 15, and every key
+ * was a save. An empty or nonsense entry goes back to the saved number.
+ */
+export function TimesBox({ value, disabled, onCommit }: { value: number; disabled: boolean; onCommit: (q: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const commit = () => {
+    if (text == null) return;
+    setText(null);
+    const n = Math.round(Number(text));
+    if (!text.trim() || !Number.isFinite(n) || n < 1) return;
+    const q = Math.min(999, n);
+    if (q !== value) onCommit(q);
+  };
+  return (
+    <input
+      type="number"
+      min={1}
+      max={999}
+      value={text ?? String(value)}
+      disabled={disabled}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit();
+        }
+      }}
+    />
   );
 }
 
