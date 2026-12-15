@@ -193,16 +193,21 @@ export function ModulesView({
               </p>
             </div>
           ) : null}
-          {/* The list, and the module's panel beside it (wide) or under it; the ship stays in view (sticky) without covering them. */}
+          {/*
+            The list, and the module's panel beside it when this column has room for both, else under it (a container
+            query on the column, not the window: Fable review G7); the ship stays in view (sticky) without covering them.
+          */}
           <div className="eng-ship__right">
-            <ModuleList data={data} modules={modules} states={states} picked={picked} hovered={hovered} onPick={setPicked} onHover={setHovered} />
-            <div className="eng-ship__detail" ref={detailRef}>
-              {pickedModule ? (
-                // Keyed (Fable review K3): another module, or the same slot on another ship, starts with its own blueprint.
-                <ModuleDetail key={`${ship.id}:${pickedModule.slot}:${pickedModule.item}`} data={data} reply={reply} module={pickedModule} onMaterial={onMaterial} />
-              ) : (
-                <p className="dim eng-hint">Pick a module in the list{picture ? " or on the ship" : ""} for its engineering: the grade to take it to, what that takes, and where to go.</p>
-              )}
+            <div className="eng-ship__cols">
+              <ModuleList data={data} modules={modules} states={states} picked={picked} hovered={hovered} onPick={setPicked} onHover={setHovered} />
+              <div className="eng-ship__detail" ref={detailRef}>
+                {pickedModule ? (
+                  // Keyed (Fable review K3): another module, or the same slot on another ship, starts with its own blueprint.
+                  <ModuleDetail key={`${ship.id}:${pickedModule.slot}:${pickedModule.item}`} data={data} reply={reply} module={pickedModule} onMaterial={onMaterial} />
+                ) : (
+                  <p className="dim eng-hint">Pick a module in the list{picture ? " or on the ship" : ""} for its engineering: the grade to take it to, what that takes, and where to go.</p>
+                )}
+              </div>
             </div>
           </div>
         </div>

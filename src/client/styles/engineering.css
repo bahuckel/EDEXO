@@ -7,6 +7,14 @@
   flex-direction: column;
   gap: 0.6rem;
 }
+/*
+  As a pop-up (tab view off) as wide as the Session log's frame says, min(96vw, 80rem): the base .modal-panel rule
+  capped it at 640 px, which left the module list 238 px wide beside the ship (Fable review 2026-12-15 G7). In a tab
+  it fills the tab (tabs.css).
+*/
+.modal-panel--eng {
+  max-width: min(96vw, 80rem);
+}
 .eng-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -137,19 +145,27 @@
 .eng-shipexport__err {
   color: var(--warn);
 }
+/*
+  The right column is the container its two parts are laid out by (Fable review 2026-12-15 G7): the dialog is
+  min(96vw, 80rem), so a breakpoint on the window gave one dialog width two layouts and put the panel under the list at
+  1,366 px with 966 px free.
+*/
 .eng-ship__right {
+  min-width: 0;
+  container: eng-right / inline-size;
+}
+.eng-ship__cols {
   display: grid;
   gap: 0.8rem;
-  min-width: 0;
   align-items: start;
 }
 .eng-ship__detail {
   min-width: 0;
   scroll-margin-top: 0.5rem;
 }
-/* A wide window: the module's panel beside the list, in view while the list scrolls (Fable review E1). */
-@media (min-width: 1400px) {
-  .eng-ship__right {
+/* Room for both (20 + 26 rem and the gap): the module's panel beside the list, in view while the list scrolls (Fable review E1). */
+@container eng-right (min-width: 47rem) {
+  .eng-ship__cols {
     grid-template-columns: minmax(20rem, 1fr) minmax(26rem, 1.25fr);
   }
   .eng-ship__detail {
