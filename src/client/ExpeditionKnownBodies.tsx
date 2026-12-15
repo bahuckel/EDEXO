@@ -64,20 +64,28 @@ export function knownBodyCells(sys: Pick<KnownSystemDTO, "name">, b: KnownBodyDT
 }
 
 /** The footer, short: who answered, the file's date, how far the nearest bodies reach (the long words: its tooltip). */
-export function knownSourceShort(d: Pick<KnownBodiesDTO, "asOf" | "bodiesAsked" | "more" | "systems">): string {
+export function knownSourceShort(d: Pick<KnownBodiesDTO, "asOf" | "bodiesAsked" | "more" | "systems" | "narrowedToLy">): string {
   const far = d.systems.reduce((m, s) => Math.max(m, s.distanceLy), 0);
   const n = `${d.bodiesAsked.toLocaleString("en-US")} ${d.bodiesAsked === 1 ? "body" : "bodies"}`;
-  return [`EDEXO-API${d.asOf ? ` · file ${d.asOf.slice(0, 10)}` : ""}`, d.more && far ? `nearest ${n}, to ${fmtLy(far)}` : n].join(" · ");
+  return [
+    `EDEXO-API${d.asOf ? ` · file ${d.asOf.slice(0, 10)}` : ""}`,
+    d.more && far ? `nearest ${n}, to ${fmtLy(far)}` : n,
+    ...(d.narrowedToLy ? [`only to ${fmtLy(d.narrowedToLy)}: the wider search did not answer`] : []),
+  ].join(" · ");
 }
 
 /** The answer's footer: who answered, how fresh, what was asked. */
-export function knownSourceLine(d: Pick<KnownBodiesDTO, "asOf" | "bodiesAsked" | "more" | "unknownShare" | "unknown" | "missing">): string {
+export function knownSourceLine(
+  d: Pick<KnownBodiesDTO, "asOf" | "bodiesAsked" | "more" | "unknownShare" | "unknown" | "missing" | "narrowedToLy">,
+): string {
   const parts = [
     `Answered by EDEXO-API${d.asOf ? ` (galaxy file as of ${d.asOf.slice(0, 10)})` : ""}`,
     `${d.bodiesAsked.toLocaleString("en-US")} ${d.bodiesAsked === 1 ? "body" : "bodies"}${d.more ? ", the nearest" : ""}`,
   ];
   if (d.unknown === "include") parts.push(`unknown ones ranked as ${Math.round(d.unknownShare * 100)} % still open (measured on EDDN)`);
   if (d.missing) parts.push(`${d.missing} system${d.missing === 1 ? "" : "s"} without bodies left out`);
+  if (d.narrowedToLy)
+    parts.push(`searched only to ${fmtLy(d.narrowedToLy)}: the wider search did not answer (ask again to try it)`);
   return parts.join(" · ");
 }
 

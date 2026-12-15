@@ -12,6 +12,7 @@ import { setLookupMode } from "../src/server/lookupPolicy.js";
 import { createHttpServer, type HttpServerOptions } from "../src/server/httpServer.js";
 import { forgetHunt, rememberKnownHunt } from "../src/server/galaxyHuntLookups.js";
 import type { KnownBodiesDTO } from "../src/shared/dto/expedition.js";
+import { knownSourceLine } from "../src/client/ExpeditionKnownBodies.js";
 import {
   KNOWN_BODIES_FIRST_LY,
   KNOWN_BODIES_LIMIT,
@@ -216,6 +217,29 @@ describe("the whole question, against a mock EDEXO-API", () => {
     resetKnownBodiesCache();
     await knownBodies({ from: SHIP, radiusLy: 500, jumpRangeLy: 60, unknown: "exclude" }, null, { api: small.api, status: ON, predict: () => new Map() });
     expect(radii(small.asked)).toEqual([500]);
+  });
+
+  it("the wider search failing keeps the 1,000 ly answer, said so and not kept for ten minutes (review 2026-12-15 L2)", async () => {
+    const noSystems = ok({ systems: {}, bodies: {} });
+    let wideFails = true;
+    const m = mockApi([
+      (path, body) => {
+        if (path !== "/v1/galaxy/bodies") return noSystems;
+        const r = (body as { filter: { near: { r: number } } }).filter.near.r;
+        if (r === 5000 && wideFails) return { status: 503, body: JSON.stringify({ error: "stopped at 20 s" }) };
+        return ok({ more: false, bodies: [] });
+      },
+    ]);
+    resetKnownBodiesCache();
+    const q = { from: SHIP, radiusLy: 5000, jumpRangeLy: 60, unknown: "exclude" as const };
+    const r = await knownBodies(q, null, { api: m.api, status: ON, predict: () => new Map() });
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.dto.narrowedToLy).toBe(KNOWN_BODIES_FIRST_LY);
+    expect(r.ok && knownSourceLine(r.dto)).toContain("searched only to 1,000 ly: the wider search did not answer");
+    // asked again: the whole radius is tried again (the narrowed answer was not kept)
+    wideFails = false;
+    const again = await knownBodies(q, null, { api: m.api, status: ON, predict: () => new Map() });
+    expect(again.ok && again.dto.narrowedToLy).toBeUndefined();
   });
 
   it("says what the service said when it cannot search (no flags yet), and its 503 opens no breaker", async () => {

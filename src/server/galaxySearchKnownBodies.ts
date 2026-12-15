@@ -294,19 +294,30 @@ export async function knownBodies(q: KnownBodiesQuery, store: GameStateStore | n
 
   const api = deps.api ?? sharedEdexoApi();
   const answers: Obj[] = [];
+  let narrowedToLy: number | undefined;
   for (const filter of knownBodiesFilters({ ...q, radiusLy })) {
     // The smaller sphere first: full there ("more"), it already holds the nearest ones.
     const radii = radiusLy > KNOWN_BODIES_FIRST_LY ? [KNOWN_BODIES_FIRST_LY, radiusLy] : [radiusLy];
+    let smaller: Obj | null = null;
     for (const [i, r] of radii.entries()) {
       const near = filter.near as Obj;
       const ans = await api.postJsonAnswer<Obj>("/v1/galaxy/bodies", { filter: { ...filter, near: { ...near, r } } }, GALAXY_SEARCH_TIMEOUT_MS);
       // A 404: a service older than the galaxy search.
       if (ans.value === null) return { ok: false, status: 503, error: "EDEXO-API does not offer the galaxy search yet." };
-      if (!ans.value) return { ok: false, status: 503, error: `EDEXO-API: ${ans.error ?? "no answer"}` };
+      if (!ans.value) {
+        // The wider search failed after the smaller one answered: that answer stands, said so (review 2026-12-15 L2).
+        if (smaller) {
+          answers.push(smaller);
+          narrowedToLy = radii[i - 1];
+          break;
+        }
+        return { ok: false, status: 503, error: `EDEXO-API: ${ans.error ?? "no answer"}` };
+      }
       if (ans.value.more === true || i === radii.length - 1) {
         answers.push(ans.value);
         break;
       }
+      smaller = ans.value;
     }
   }
   const hits = knownBodyHits(answers, q.from);
@@ -339,9 +350,11 @@ export async function knownBodies(q: KnownBodiesQuery, store: GameStateStore | n
     bodiesAsked: hits.length,
     more: answers.some((a) => a.more === true),
     missing,
+    ...(narrowedToLy ? { narrowedToLy } : {}),
     systems,
   };
-  cache.set(key, { at: now(), dto });
+  // A narrowed answer is not kept: the next ask tries the whole radius again.
+  if (!narrowedToLy) cache.set(key, { at: now(), dto });
   if (cache.size > 50) cache.delete(cache.keys().next().value!);
   return { ok: true, dto };
 }
