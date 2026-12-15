@@ -42,7 +42,9 @@ export const PHONE = /[?&]phone=1(&|$)/.test(String(location.search || ""));
 */
 export const COCKPIT = /[?&]cockpit=1(&|$)/.test(String(location.search || ""));
 export function serverPref(key: string): string | null {
-  const p = HUD.serverPrefs as Record<string, unknown> | null;
+  // The cockpit copy: its own Look over the launcher's settings (HUD.cockpitLook, owner 2026-12-15).
+  const own = COCKPIT && HUD.cockpitLook ? HUD.cockpitLook : null;
+  const p = (own ? { ...(HUD.serverPrefs ?? {}), ...own } : HUD.serverPrefs) as Record<string, unknown> | null;
   if (!p) return null;
   const bool = (v: unknown) => (typeof v === "boolean" ? (v ? "1" : "0") : null);
   const numStr = (v: unknown) => (typeof v === "number" ? String(v) : null);
@@ -245,7 +247,10 @@ export function applyTheme(opts?: { quiet?: boolean }): void {
     level with the middle or straight above or below it, the other way round below it).
   */
   const place = currentScreenPlace();
-  const tilt = PHONE ? 0 : Math.round(place.h * clampNum(pref("edexoHudTilt", "15"), -35, 35, 15) * 10) / 10;
+  // The cockpit copy: its slot's own angle (hudCockpit.cjs lookFor), flat until it arrives (owner 2026-12-15).
+  const ownAngle = !COCKPIT || !!HUD.cockpitLook;
+  const tilt =
+    PHONE || !ownAngle ? 0 : Math.round(place.h * clampNum(pref("edexoHudTilt", "15"), -35, 35, 15) * 10) / 10;
   st.setProperty("--hud-tilt", tilt + "deg");
   st.setProperty("--hud-tilt-origin", tilt >= 0 ? "left" : "right");
   /*
@@ -254,7 +259,7 @@ export function applyTheme(opts?: { quiet?: boolean }): void {
     lifts one end and lowers the other by half the width × tan(angle), which the window has to hold:
     that much padding above and below.
   */
-  const slantMode = !PHONE && pref("edexoHudTiltMode", "turn") === "slant";
+  const slantMode = !PHONE && ownAngle && pref("edexoHudTiltMode", "turn") === "slant";
   cls.toggle("hud-tilt--slant", slantMode);
   const slant = Math.round(place.h * place.v * clampNum(pref("edexoHudSlant", "6"), -15, 15, 6) * 10) / 10;
   st.setProperty("--hud-slant", -slant + "deg");

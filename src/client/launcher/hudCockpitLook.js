@@ -1,0 +1,148 @@
+// @ts-check
+/*
+  The d3d11 (cockpit) HUD's own Look (owner 2026-12-15: "the electron controls are also affecting all of the d3d11
+  panels"): one set for every HUD slot, apart from the window HUD's Look. Kept here (localStorage) and handed to
+  Electron (setCockpitHud { look }), which hands it to each slot's page (hudCockpit.cjs, theme.ts serverPref). The first
+  time, it starts from the window HUD's look; "Same as the Electron HUD" copies it again.
+*/
+import { PRESETS } from "../hud/presets";
+import { hudPrefsNow } from "./hudSettings.js";
+
+const LS_LOOK = "edexoCockpitLook";
+const SEND_MS = 150;
+const DETAIL_DEFAULT = 1.25;
+
+/** @param {string} where @param {unknown} e */
+function caught(where, e) {
+  console.warn("[cockpit look] " + where, e);
+}
+const el = (/** @type {string} */ id) => document.getElementById(id);
+
+/**
+ * @typedef {{ theme: { preset?: string, accent?: string, text?: string }, scale: number, opacity: number,
+ *   compact: boolean, hudType: string, credit: string, detail: number }} Look
+ */
+
+/** The window HUD's look, in the same shape. @returns {Look} */
+function fromElectron() {
+  const p = /** @type {Record<string, unknown>} */ (hudPrefsNow());
+  const theme = p.theme && typeof p.theme === "object" ? /** @type {Look["theme"]} */ ({ ...p.theme }) : {};
+  return {
+    theme,
+    scale: typeof p.scale === "number" ? p.scale : 1,
+    opacity: typeof p.opacity === "number" ? p.opacity : 0.45,
+    compact: p.compact === true,
+    hudType: typeof p.hudType === "string" ? p.hudType : "original",
+    credit: typeof p.credit === "string" ? p.credit : "off",
+    detail: DETAIL_DEFAULT, // the cockpit's own (hudCockpit.cjs DETAIL_DEFAULT)
+  };
+}
+
+/** @returns {Look} */
+function readLook() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_LOOK) || "null");
+    if (v && typeof v === "object") return { ...fromElectron(), ...v };
+  } catch (e) {
+    caught("read " + LS_LOOK, e);
+  }
+  return fromElectron();
+}
+
+/** @param {Look} look */
+function writeLook(look) {
+  try {
+    localStorage.setItem(LS_LOOK, JSON.stringify(look));
+  } catch (e) {
+    caught("save " + LS_LOOK, e);
+  }
+}
+
+/** @type {ReturnType<typeof setTimeout> | null} */
+let timer = null;
+/** To Electron, a moment after the last change (a slider dragged). @param {Look} look */
+function send(look) {
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => {
+    timer = null;
+    const ee = /** @type {any} */ (window).edexoElectron;
+    if (!ee || typeof ee.setCockpitHud !== "function") return;
+    Promise.resolve(ee.setCockpitHud({ look })).catch((/** @type {unknown} */ e) => caught("send", e));
+  }, SEND_MS);
+}
+
+const pct = (/** @type {number} */ v) => Math.round(v * 100) + " %";
+
+/** The controls as the Look says. @param {Look} look */
+function render(look) {
+  const type = /** @type {HTMLSelectElement | null} */ (el("ckLookType"));
+  const preset = /** @type {HTMLSelectElement | null} */ (el("ckLookPreset"));
+  const accent = /** @type {HTMLInputElement | null} */ (el("ckLookAccent"));
+  const text = /** @type {HTMLInputElement | null} */ (el("ckLookText"));
+  const detail = /** @type {HTMLSelectElement | null} */ (el("ckLookDetail"));
+  const shade = /** @type {HTMLInputElement | null} */ (el("ckLookShade"));
+  const compact = /** @type {HTMLInputElement | null} */ (el("ckLookCompact"));
+  const credit = /** @type {HTMLSelectElement | null} */ (el("ckLookCredit"));
+  const name = look.theme.preset && (look.theme.preset === "custom" || PRESETS[look.theme.preset]) ? look.theme.preset : "orange";
+  const scheme = name === "custom" ? null : PRESETS[name];
+  if (type) type.value = look.hudType;
+  if (preset) preset.value = name;
+  if (accent) accent.value = (name === "custom" ? look.theme.accent : scheme && scheme.accent) || "#ff8a1f";
+  if (text) text.value = look.theme.text || (scheme && scheme.text) || "#ffe6cf";
+  if (detail) detail.value = String(look.detail ?? DETAIL_DEFAULT);
+  if (shade) shade.value = String(Math.round(look.opacity * 100));
+  if (compact) compact.checked = look.compact;
+  if (credit) credit.value = look.credit;
+  const ho = el("ckLookShadeOut");
+  if (ho) ho.textContent = pct(look.opacity);
+}
+
+export function start() {
+  const preset = /** @type {HTMLSelectElement | null} */ (el("ckLookPreset"));
+  if (!preset) return;
+  for (const name of Object.keys(PRESETS)) {
+    const o = document.createElement("option");
+    o.value = name;
+    o.textContent = name.charAt(0).toUpperCase() + name.slice(1);
+    preset.appendChild(o);
+  }
+  const custom = document.createElement("option");
+  custom.value = "custom";
+  custom.textContent = "Custom accent";
+  preset.appendChild(custom);
+
+  let look = readLook();
+  render(look);
+  send(look); // Electron keeps no copy of its own: it gets the Look at every start
+
+  /** @param {(l: Look) => Look} change */
+  const update = (change) => {
+    look = change(look);
+    writeLook(look);
+    render(look);
+    send(look);
+    window.dispatchEvent(new Event("edexo:cockpit-look")); // the d3d11 tab's angle hint
+  };
+  const on = (/** @type {string} */ id, /** @type {string} */ ev, /** @type {(t: any) => void} */ fn) => {
+    const c = el(id);
+    if (c) c.addEventListener(ev, () => fn(c));
+  };
+  on("ckLookType", "change", (c) => update((l) => ({ ...l, hudType: c.value })));
+  on("ckLookPreset", "change", (c) =>
+    update((l) => ({ ...l, theme: { ...l.theme, preset: c.value, ...(c.value === "custom" ? { accent: l.theme.accent || "#ff8a1f" } : {}) } })),
+  );
+  on("ckLookAccent", "input", (c) => update((l) => ({ ...l, theme: { ...l.theme, preset: "custom", accent: c.value } })));
+  on("ckLookText", "input", (c) => update((l) => ({ ...l, theme: { ...l.theme, text: c.value } })));
+  on("ckLookTextReset", "click", () =>
+    update((l) => {
+      const { text: _t, ...rest } = l.theme;
+      return { ...l, theme: rest };
+    }),
+  );
+  on("ckLookDetail", "change", (c) => update((l) => ({ ...l, detail: Number(c.value) })));
+  on("ckLookShade", "input", (c) => update((l) => ({ ...l, opacity: Number(c.value) / 100 })));
+  on("ckLookCompact", "change", (c) => update((l) => ({ ...l, compact: !!c.checked })));
+  on("ckLookCredit", "change", (c) => update((l) => ({ ...l, credit: c.value })));
+  // the window HUD's look; the Detail is the cockpit's own and stays
+  on("ckLookCopy", "click", () => update((l) => ({ ...fromElectron(), detail: l.detail })));
+}

@@ -54,20 +54,147 @@ const MEASURE_PAGE = `(() => {
   return { h: Math.ceil(s.getBoundingClientRect().height) + 2, sc: sc > 0 ? sc : 1 };
 })()`;
 
+/** The page's HUD size as measured (`sc`), within what theme.ts allows. @param {unknown} sc */
+function pageScale(sc) {
+  const n = Number(sc);
+  return Number.isFinite(n) && n > 0 ? Math.min(2, Math.max(0.5, n)) : 1;
+}
+
 /**
  * The off-screen window's size for a page measured as `m` (device pixels: css px times the page zoom).
  * @param {{ h?: unknown, sc?: unknown } | null | undefined} m
+ * @param {number} [zoom] the slot's page zoom (slotZoom), 1.5 until the DLL has measured the slot
  * @returns {{ width: number, height: number } | null}
  */
-function cockpitWindowSize(m) {
+function cockpitWindowSize(m, zoom = ZOOM) {
   const h = Number(m && m.h);
-  const sc = Number(m && m.sc);
   if (!Number.isFinite(h) || h <= 0) return null;
-  const scale = Number.isFinite(sc) && sc > 0 ? Math.min(2, Math.max(0.5, sc)) : 1;
   return {
-    width: Math.round(CSS_WIDTH * scale * ZOOM),
-    height: Math.round(Math.min(MAX_CSS_HEIGHT, Math.max(40, h)) * ZOOM),
+    width: Math.round(CSS_WIDTH * pageScale(m && m.sc) * zoom),
+    height: Math.round(Math.min(MAX_CSS_HEIGHT, Math.max(40, h)) * zoom),
   };
+}
+
+/*
+  A texel per screen pixel (owner 2026-12-15: the d3d11 HUD far softer than the Electron one; its picture was 970 px
+  shown ~530 px wide, shrunk through mips). edexo_hud.dll measures how wide each slot shows (an occlusion query, its
+  turn allowed for) and writes `slotK = <px>` to edexo_hud.seen beside its settings; each slot's page is drawn at the
+  zoom that makes its picture that wide, so Chromium draws the text at the size it is seen.
+*/
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 3;
+/*
+  Steady (owner 2026-12-15: "the entire HUD jumps once every few seconds"; his log: 65 zoom changes in 5 minutes,
+  0.5x to 1.16x, each one a new page size and a new picture in the DLL). The measured width follows the view: smaller
+  when he looks away (the panel partly off screen is not counted) or sits back. So a slot is drawn for the largest width
+  of the last minute, grows only when that is 15 % more for 3 s running, and shrinks only once a whole minute was 15 %
+  smaller.
+*/
+const HOLD_MS = 60_000;
+const ZOOM_BAND = 0.15;
+const GROW_TICKS = 3;
+/**
+ * The picture drawn this much wider than it shows (owner 2026-12-15: "numbers misaligned, some higher others lower": the
+ * slot shows at a slant, and crisp text one texel per pixel steps along a slanted line). 1 = sharpest; more = smoother
+ * and softer. The d3d11 Look's Detail.
+ */
+const DETAIL_DEFAULT = 1.25;
+const DETAILS = [1, 1.25, 1.5, 2];
+
+/**
+ * One slot's zoom, steadied (see HOLD_MS): `st` keeps the widths seen in the last minute, the zoom in use and how long a
+ * bigger one has been wanted. Returns the new zoom when it should change, else null.
+ * @param {{ seen: { t: number, w: number }[], zoom: number | null, grow: number }} st
+ * @param {number | undefined} width  the DLL's latest measurement (px on screen)
+ * @param {unknown} sc  the page's HUD size
+ * @param {number} detail
+ * @param {number} now
+ * @returns {number | null}
+ */
+function steadyZoom(st, width, sc, detail, now) {
+  if (width && width > 0) st.seen.push({ t: now, w: width });
+  st.seen = st.seen.filter((e) => now - e.t <= HOLD_MS);
+  if (!st.seen.length) return null;
+  const most = Math.max(...st.seen.map((e) => e.w));
+  const z = slotZoom(Math.round((most * detail) / 8) * 8, sc);
+  if (!z) return null;
+  if (st.zoom == null) {
+    st.zoom = z;
+    st.grow = 0;
+    return z;
+  }
+  if (z > st.zoom * (1 + ZOOM_BAND)) {
+    if (++st.grow < GROW_TICKS) return null;
+  } else if (!(z < st.zoom / (1 + ZOOM_BAND))) {
+    st.grow = 0;
+    return null;
+  }
+  st.zoom = z;
+  st.grow = 0;
+  return z;
+}
+
+/**
+ * The d3d11 HUD's own Look (owner 2026-12-15: "the electron controls are also affecting all of the d3d11 panels"):
+ * one set for every slot, in the shape of the launcher's HUD settings (theme.ts serverPref reads it over them), kept
+ * only what is valid. Not in the DLL's file: the launcher keeps it and hands it over at start and on each change.
+ * @typedef {{ theme?: { preset?: string, accent?: string, text?: string }, scale?: number, opacity?: number,
+ *   compact?: boolean, hudType?: string, credit?: string, detail?: number }} CockpitLook
+ * @param {unknown} o
+ * @returns {CockpitLook | null}
+ */
+function cleanCockpitLook(o) {
+  if (!o || typeof o !== "object") return null;
+  const v = /** @type {Record<string, unknown>} */ (o);
+  /** @type {CockpitLook} */
+  const out = {};
+  const hex = (/** @type {unknown} */ c) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : undefined);
+  if (v.theme && typeof v.theme === "object") {
+    const t = /** @type {Record<string, unknown>} */ (v.theme);
+    /** @type {{ preset?: string, accent?: string, text?: string }} */
+    const theme = {};
+    if (typeof t.preset === "string" && /^[\w:-]{1,40}$/.test(t.preset)) theme.preset = t.preset;
+    const accent = hex(t.accent);
+    const text = hex(t.text);
+    if (accent) theme.accent = accent;
+    if (text) theme.text = text;
+    out.theme = theme;
+  }
+  const num = (/** @type {unknown} */ x, /** @type {number} */ lo, /** @type {number} */ hi) =>
+    typeof x === "number" && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : undefined;
+  const scale = num(v.scale, 0.5, 2);
+  const opacity = num(v.opacity, 0.1, 1);
+  if (scale !== undefined) out.scale = scale;
+  if (opacity !== undefined) out.opacity = opacity;
+  if (typeof v.compact === "boolean") out.compact = v.compact;
+  if (v.hudType === "original" || v.hudType === "title" || v.hudType === "elite") out.hudType = v.hudType;
+  if (v.credit === "off" || v.credit === "top" || v.credit === "bottom") out.credit = v.credit;
+  if (typeof v.detail === "number" && DETAILS.includes(v.detail)) out.detail = v.detail;
+  return out;
+}
+
+/** `slotK = <px>` lines -> slot index (0-based) -> width. @param {string} text */
+function readSeenWidths(text) {
+  /** @type {Map<number, number>} */
+  const out = new Map();
+  for (const line of String(text || "").split(/\r?\n/)) {
+    const m = /^\s*slot(\d+)\s*=\s*(\d+)\s*$/.exec(line);
+    if (!m) continue;
+    const k = Number(m[1]) - 1;
+    const w = Number(m[2]);
+    if (k >= 0 && k < MAX_SLOTS && w > 0) out.set(k, w);
+  }
+  return out;
+}
+
+/**
+ * The page zoom that draws a page of HUD size `sc` `width` device pixels wide (two decimals), or null without a width.
+ * @param {number | undefined} width @param {unknown} sc
+ */
+function slotZoom(width, sc) {
+  if (!width || !(width > 0)) return null;
+  const z = width / (CSS_WIDTH * pageScale(sc));
+  return Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z)) * 100) / 100;
 }
 
 /**
@@ -115,7 +242,11 @@ function iniValues(text) {
  * @property {number} y
  * @property {number} width
  * @property {number} height      the cut: the HUD never reaches past it
- * @property {number} turn        degrees about its upright middle line, in 3D (the DLL), -80..80
+ * @property {number} turn        degrees about its upright middle line, in 3D (the DLL), -80..80; no longer offered
+ *   (owner 2026-12-15: it "works way worse than the 3D swing and slant"): set back to 0 at start
+ * @property {"turn" | "slant"} tiltMode  the Electron HUD's angle, drawn by the page itself (Elite Style): swing / slant
+ * @property {number} tilt        swing, degrees, -35..35 (theme.ts --hud-tilt)
+ * @property {number} slant       slant, degrees, -15..15 (theme.ts --hud-slant)
  * @property {number} brightness  0..2
  * @property {number} opacity     0..1
  */
@@ -144,6 +275,9 @@ const SLOT_DEFAULTS = Object.freeze({
   width: 0.29,
   height: 0.79,
   turn: 0,
+  tiltMode: "turn",
+  tilt: 0,
+  slant: 0,
   brightness: 1,
   opacity: 1,
 });
@@ -193,13 +327,16 @@ function cleanSlot(patch, base) {
     width: has("width") ? clampNumber(p.width, 0.02, 3, base.width) : base.width,
     height: has("height") ? clampNumber(p.height, 0.02, 5, base.height) : base.height,
     turn: has("turn") ? clampNumber(p.turn, -80, 80, base.turn) : base.turn,
+    tiltMode: has("tiltMode") && (p.tiltMode === "turn" || p.tiltMode === "slant") ? p.tiltMode : (base.tiltMode ?? "turn"),
+    tilt: has("tilt") ? clampNumber(p.tilt, -35, 35, base.tilt ?? 0) : (base.tilt ?? 0),
+    slant: has("slant") ? clampNumber(p.slant, -15, 15, base.slant ?? 0) : (base.slant ?? 0),
     brightness: has("brightness") ? clampNumber(p.brightness, 0, 2, base.brightness) : base.brightness,
     opacity: has("opacity") ? clampNumber(p.opacity, 0, 1, base.opacity) : base.opacity,
   };
 }
 
 /** The slot fields a patch may carry. */
-const SLOT_KEYS = ["sections", "surface", "x", "y", "width", "height", "turn", "brightness", "opacity"];
+const SLOT_KEYS = ["sections", "surface", "x", "y", "width", "height", "turn", "tiltMode", "tilt", "slant", "brightness", "opacity"];
 
 /**
  * A new slot beside the last one: its size, look and panels, moved to the left by its width, showing the first
@@ -269,7 +406,8 @@ function slotFromIni(v, prefix) {
   if (prefix && !hasRect) return null;
   /** @type {Record<string, unknown>} */
   const out = { sections: v[prefix + "sections"] ?? "" };
-  for (const key of ["surface", "turn", "brightness", "opacity"]) if (v[prefix + key] !== undefined) out[key] = v[prefix + key];
+  for (const key of ["surface", "turn", "tilt", "slant", "brightness", "opacity"]) if (v[prefix + key] !== undefined) out[key] = v[prefix + key];
+  if (v[prefix + "tiltmode"] !== undefined) out.tiltMode = v[prefix + "tiltmode"];
   if (hasRect) [out.x, out.y, out.width, out.height] = rect;
   return out;
 }
@@ -314,6 +452,9 @@ function cockpitIniText(s) {
     `${prefix}surface = ${slot.surface}`,
     `${prefix}rect = ${num(slot.x)} ${num(slot.y)} ${num(slot.width)} ${num(slot.height)}`,
     `${prefix}turn = ${num(slot.turn)}`,
+    `${prefix}tiltmode = ${slot.tiltMode}`,
+    `${prefix}tilt = ${num(slot.tilt)}`,
+    `${prefix}slant = ${num(slot.slant)}`,
     `${prefix}brightness = ${num(slot.brightness)}`,
     `${prefix}opacity = ${num(slot.opacity)}`,
     `${prefix}sections = ${slot.sections.join(",")}`,
@@ -327,7 +468,9 @@ function cockpitIniText(s) {
     "; slotmode: 1 draws every HUD slot, 0 slot 1 only. edit: the slot with a green dotted outline (0 none).",
     "; Slot 1 is the top-level keys, slot K the slotK. ones: surface (which panel surface, by its shape at 4K); rect",
     ";   x y width height in that surface's units (the HUD keeps its shape from the width, cut at the height); turn",
-    ";   in degrees; brightness 0..2; opacity 0..1; sections (EDEXO's pick; slot 1 empty = the open overlays').",
+    ";   in degrees (no longer offered, 0); brightness 0..2; opacity 0..1; sections (EDEXO's pick; slot 1 empty = the",
+    ";   open overlays'); tiltmode turn | slant, tilt and slant in degrees (EDEXO draws them into the page; the DLL",
+    ";   skips them).",
     "; A file named dump here saves the panel surfaces and their geometry to the log.",
     `overlay = ${s.enabled ? 1 : 0}`,
     "image = live",
@@ -422,6 +565,7 @@ function cockpitPages(s, pathnames, order = []) {
  * @param {string | null} [deps.iniPath]
  * @param {string} [deps.pipeName]
  * @param {(fn: () => void, ms: number) => any} [deps.setInterval]
+ * @param {() => number} [deps.now]  the clock (tests)
  */
 function createHudCockpit(deps) {
   const log = deps.log ?? (() => {});
@@ -431,7 +575,7 @@ function createHudCockpit(deps) {
 
   /**
    * One off-screen page per slot shown (0-based slot).
-   * @typedef {{ win: any, page: string, fitTimer: ReturnType<typeof setInterval> | null, frames: number }} SlotPage
+   * @typedef {{ win: any, page: string, fitTimer: ReturnType<typeof setInterval> | null, frames: number, slot: number, zoom: number, lookSent: string, steady: { seen: { t: number, w: number }[], zoom: number | null, grow: number } }} SlotPage
    * @type {Map<number, SlotPage>}
    */
   const pages = new Map();
@@ -515,6 +659,61 @@ function createHudCockpit(deps) {
     server = null;
   }
 
+  /** @type {CockpitLook | null} */
+  let look = null;
+  /**
+   * What one slot's page is handed: the shared Look and that slot's own angle (swing / slant, owner 2026-12-15), in the
+   * shape of the launcher's HUD settings (theme.ts serverPref).
+   * @param {number} slot
+   */
+  function lookFor(slot) {
+    const s = settings.slots[slot] ?? SLOT_DEFAULTS;
+    // HUD size 1: in the cockpit the slot's Width sizes it, and the page's size only moved the zoom (MEASURE_PAGE).
+    return { ...(look ?? {}), scale: 1, tiltMode: s.tiltMode ?? "turn", tilt: s.tilt ?? 0, slant: s.slant ?? 0 };
+  }
+  /** The Look to one page, when it has another (the page's own hook, main.tsx). @param {SlotPage} sp */
+  async function sendLook(sp) {
+    const w = sp.win;
+    if (!w || w.isDestroyed() || typeof w.webContents.executeJavaScript !== "function") return;
+    const json = JSON.stringify(lookFor(sp.slot));
+    if (sp.lookSent === json) return;
+    try {
+      const done = await w.webContents.executeJavaScript(
+        `typeof window.__edexoCockpitLook === "function" ? (window.__edexoCockpitLook(${json}), 1) : 0`,
+        true,
+      );
+      if (done === 1 && sp.win === w) sp.lookSent = json;
+    } catch {
+      // still loading: the next fit tries again
+    }
+  }
+
+  const now = typeof deps.now === "function" ? deps.now : Date.now;
+  const seenPath = iniPath ? path.join(path.dirname(iniPath), "edexo_hud.seen") : null;
+  let seenStamp = "";
+  /** @type {Map<number, number>} */
+  let seen = new Map();
+  /** The DLL's measured widths (edexo_hud.seen), read again when the file changed. */
+  function seenWidths() {
+    if (!seenPath) return seen;
+    let stamp = "";
+    try {
+      const st = fs.statSync(seenPath);
+      stamp = `${st.mtimeMs}:${st.size}`;
+    } catch {
+      stamp = "";
+    }
+    if (stamp !== seenStamp) {
+      seenStamp = stamp;
+      try {
+        seen = stamp ? readSeenWidths(fs.readFileSync(seenPath, "utf8")) : new Map();
+      } catch {
+        seen = new Map();
+      }
+    }
+    return seen;
+  }
+
   /** @param {number} slot @param {string} page */
   function startPage(slot, page) {
     const base = deps.getBaseUrl();
@@ -541,14 +740,19 @@ function createHudCockpit(deps) {
         spellcheck: false,
         zoomFactor: ZOOM,
         /*
-          A session of its own, kept in memory: Chromium keeps one zoom per site per session, and this page is drawn at
-          1.5 times (hudWindowOptions.cjs: the HUDs have their own session for the same reason).
+          A session of its own per slot, kept in memory: Chromium keeps one zoom per site per session, and each slot's
+          page has its own (slotZoom; hudWindowOptions.cjs: the HUDs have their own session for the same reason).
         */
-        partition: "hud-cockpit",
+        partition: `hud-cockpit-${slot + 1}`,
       },
     });
     /** @type {SlotPage} */
-    const sp = { win, page, fitTimer: null, frames: 0 };
+    const sp = { win, page, fitTimer: null, frames: 0, slot, zoom: ZOOM, lookSent: "", steady: { seen: [], zoom: null, grow: 0 } };
+    // A page loaded again has no Look yet: handed over on the next fit.
+    win.webContents.on("did-finish-load", () => {
+      sp.lookSent = "";
+      void sendLook(sp);
+    });
     pages.set(slot, sp);
     win.webContents.setFrameRate(FRAME_RATE);
     win.webContents.on(
@@ -582,7 +786,15 @@ function createHudCockpit(deps) {
       return; // still loading, or gone
     }
     if (w !== sp.win || w.isDestroyed()) return;
-    const want = cockpitWindowSize(m);
+    void sendLook(sp);
+    const detail = look && typeof look.detail === "number" ? look.detail : DETAIL_DEFAULT;
+    const z = steadyZoom(sp.steady, seenWidths().get(sp.slot), m && m.sc, detail, now());
+    if (z && z !== sp.zoom) {
+      sp.zoom = z;
+      w.webContents.setZoomFactor(z);
+      log(`cockpit: slot ${sp.slot + 1} drawn at ${z}x (detail ${detail}x)`);
+    }
+    const want = cockpitWindowSize(m, sp.zoom);
     if (!want) return;
     const [cw, ch] = w.getSize();
     if (Math.abs(cw - want.width) <= 1 && Math.abs(ch - want.height) <= 2) return;
@@ -653,6 +865,22 @@ function createHudCockpit(deps) {
    * @param {Record<string, unknown>} patch
    */
   function setSettings(patch) {
+    // The Look is not the DLL's: kept here, handed to the pages (cleanCockpitLook).
+    if (patch && Object.prototype.hasOwnProperty.call(patch, "look")) {
+      const next = cleanCockpitLook(patch.look);
+      if (JSON.stringify(next) !== JSON.stringify(look)) {
+        const detailChanged = (next && next.detail) !== (look && look.detail);
+        look = next;
+        for (const sp of pages.values()) {
+          if (detailChanged) sp.steady.zoom = null; // its size is picked again on the next fit
+          void sendLook(sp);
+        }
+      }
+      const rest = { ...patch };
+      delete rest.look;
+      if (!Object.keys(rest).length) return { ok: true, settings: { ...readCockpitSettings(readFile()), look } };
+      patch = rest;
+    }
     if (!iniPath) return { ok: false, error: "no LOCALAPPDATA" };
     const before = readFile();
     const next = cleanCockpitSettings(patch, readCockpitSettings(before));
@@ -665,7 +893,8 @@ function createHudCockpit(deps) {
         return { ok: false, error: e instanceof Error ? e.message : String(e) };
       }
     check();
-    return { ok: true, settings: next };
+    for (const sp of pages.values()) void sendLook(sp); // a slot's angle
+    return { ok: true, settings: { ...next, look } };
   }
 
   return {
@@ -674,6 +903,12 @@ function createHudCockpit(deps) {
       // An outline left from a session that ended with the dialog open goes.
       const text = readFile();
       if (text && readCockpitSettings(text).edit) setSettings({ edit: 0 });
+      // The DLL's turn is no longer offered (owner 2026-12-15): the page's swing / slant took its place.
+      const had = text ? readCockpitSettings(text).slots : [];
+      if (had.some((s) => s.turn !== 0)) {
+        setSettings({ slots: had.map((s) => ({ ...s, turn: 0 })) });
+        log("cockpit: the DLL's turn set back to 0 (swing / slant replace it)");
+      }
       check();
       timer = every(check, CHECK_MS);
       if (timer && typeof timer.unref === "function") timer.unref();
@@ -695,7 +930,7 @@ function createHudCockpit(deps) {
     /** The settings as the launcher's d3d11 tab shows them (defaults when the file is not there). */
     getSettings() {
       const text = readFile();
-      return { ...readCockpitSettings(text), file: iniPath, fileFound: text !== "" };
+      return { ...readCockpitSettings(text), look, file: iniPath, fileFound: text !== "" };
     },
     /** Change some settings (cleanCockpitSettings' patch): the whole file written again (atomically), looked at at once. */
     setSettings,
@@ -713,6 +948,10 @@ module.exports = {
   cleanCockpitSettings,
   cockpitIniText,
   cockpitWindowSize,
+  readSeenWidths,
+  slotZoom,
+  steadyZoom,
+  cleanCockpitLook,
   COCKPIT_DEFAULTS,
   MAX_SLOTS,
   FRAME_MAGIC,

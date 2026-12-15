@@ -23,7 +23,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { Settings } from "lucide-react";
 import { HUD, api, setPort } from "./core";
 import { audioOn, cueFromOverlay } from "./audio";
-import { PHONE, PRESETS, applyTheme, onThemeApplied, pref, readOpacity, readScale, currentScreenPlace } from "./theme";
+import { COCKPIT, PHONE, PRESETS, applyTheme, onThemeApplied, pref, readOpacity, readScale, currentScreenPlace } from "./theme";
 import { hudStore } from "./store";
 import { Panel, RELEVANT_HOLD_MS, relevantOn, sectionTicks } from "./Panel";
 import type { HudSection } from "./parts";
@@ -427,6 +427,15 @@ HUD.mount = function (names: string[] | null | undefined, opts?: { noTimers?: bo
   };
   const drawChips = PHONE ? mountPhoneBar(showList) : () => {};
   drawChips(list);
+  // The cockpit HUD (edexo_hud.dll): html.cockpit for what only that copy draws differently.
+  if (COCKPIT) {
+    document.documentElement.classList.add("cockpit");
+    // Its own Look, handed in by electron/hudCockpit.cjs (executeJavaScript) whenever it changes.
+    (window as unknown as { __edexoCockpitLook?: (o: unknown) => void }).__edexoCockpitLook = (o) => {
+      HUD.cockpitLook = o && typeof o === "object" ? (o as Record<string, unknown>) : null;
+      flushSync(() => applyTheme());
+    };
+  }
   applyTheme();
   try {
     window.addEventListener("storage", (ev) => {

@@ -87,7 +87,7 @@ function readTheme() {
 /* Mirror every HUD setting to the server, so a phone renders the HUD the same way (task 13). */
 /** @type {ReturnType<typeof setTimeout> | null} */
 var syncHudPrefsTimer = null;
-function hudPrefsNow() {
+export function hudPrefsNow() {
   /** @type {Record<string, unknown>} */
   var prefs = {};
   try { prefs.theme = JSON.parse(localStorage.getItem(LS_HUD_THEME) || "{}") || {}; } catch (e) { caught("read " + LS_HUD_THEME, e); }

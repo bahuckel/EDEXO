@@ -41,9 +41,20 @@ const cockpitModule = require("../electron/hudCockpit.cjs") as {
   cleanCockpitSettings: (patch: Record<string, unknown>, base?: CockpitSettings) => CockpitSettings;
   cockpitPages: (s: CockpitSettings, paths: string[]) => Map<number, string>;
   cockpitIniText: (s: CockpitSettings) => string;
-  cockpitWindowSize: (m: unknown) => { width: number; height: number } | null;
+  cockpitWindowSize: (m: unknown, zoom?: number) => { width: number; height: number } | null;
+  readSeenWidths: (text: string) => Map<number, number>;
+  slotZoom: (width: number | undefined, sc: unknown) => number | null;
+  steadyZoom: (
+    st: { seen: { t: number; w: number }[]; zoom: number | null; grow: number },
+    width: number | undefined,
+    sc: unknown,
+    detail: number,
+    now: number,
+  ) => number | null;
+  cleanCockpitLook: (o: unknown) => Record<string, unknown> | null;
   COCKPIT_DEFAULTS: CockpitSettings;
   createHudCockpit: (deps: Record<string, unknown>) => {
+    start: () => void;
     check: () => void;
     dispose: () => void;
     state: () => { wanted: boolean; page: string; pages: { slot: number; page: string }[]; clients: number; frames: number };
@@ -66,6 +77,10 @@ const {
   cockpitPages,
   cockpitIniText,
   cockpitWindowSize,
+  readSeenWidths,
+  slotZoom,
+  steadyZoom,
+  cleanCockpitLook,
   COCKPIT_DEFAULTS,
   createHudCockpit,
   FRAME_MAGIC,
@@ -207,6 +222,22 @@ describe("the off-screen page's size", () => {
     expect(cockpitWindowSize(null)).toBeNull();
     expect(cockpitWindowSize({ h: 0, sc: 1 })).toBeNull();
   });
+  it("is drawn a texel per screen pixel once the DLL measured the slot (owner 2026-12-15: softer than Electron)", () => {
+    // his slot 1: HUD size 1.6, measured 530 px wide on his 3440x1440 screen
+    const seen = readSeenWidths("; edexo_hud.dll: ...\r\nslot1 = 530\r\nslot2 = 612\r\nslot9 = 400\r\nbad = 3\r\n");
+    expect([...seen.entries()]).toEqual([
+      [0, 530],
+      [1, 612],
+    ]);
+    const z = slotZoom(seen.get(0), 1.6)!;
+    expect(z).toBe(0.82);
+    expect(cockpitWindowSize({ h: 900, sc: 1.6 }, z)).toEqual({ width: 530, height: 738 });
+    // not measured yet (an older DLL, or the slot not drawn): the old 1.5
+    expect(slotZoom(undefined, 1.6)).toBeNull();
+    // bounded either way
+    expect(slotZoom(20, 1)).toBe(0.5);
+    expect(slotZoom(99999, 1)).toBe(3);
+  });
 });
 
 describe("the card order (Overlay > Card order)", () => {
@@ -250,13 +281,14 @@ function fakeElectron() {
     destroyed: boolean;
     paint: Painter | null;
     rate: number;
+    scripts: string[];
   };
   const made: Made[] = [];
   class FakeWindow {
     rec: Made;
     webContents: Record<string, unknown>;
     constructor(options: Made["options"]) {
-      this.rec = { options, url: "", destroyed: false, paint: null, rate: 0 };
+      this.rec = { options, url: "", destroyed: false, paint: null, rate: 0, scripts: [] };
       made.push(this.rec);
       const rec = this.rec;
       this.webContents = {
@@ -265,6 +297,11 @@ function fakeElectron() {
           if (ev === "paint") rec.paint = fn;
         },
         setWindowOpenHandler: () => {},
+        // the page's own hook for the Look answers 1 once it is there (main.tsx)
+        executeJavaScript: (code: string) => {
+          rec.scripts.push(code);
+          return Promise.resolve(code.includes("__edexoCockpitLook") ? 1 : null);
+        },
       };
     }
     loadURL(url: string) {
@@ -336,6 +373,73 @@ describe("the cockpit feed", () => {
     return { ini, pipe, fake, cockpit };
   }
 
+  it("keeps the d3d11 HUD's own Look apart from the DLL's file and hands it to every slot's page (owner 2026-12-15)", async () => {
+    const { ini, fake, cockpit } = setup();
+    writeFileSync(ini, "overlay = 1\nimage = live\n");
+    cockpit.check();
+    const before = readFileSync(ini, "utf8");
+    const r = cockpit.setSettings({ look: { theme: { preset: "blue", text: "#FFFFFF" }, scale: 1.2, opacity: 0.6, compact: true, hudType: "elite", credit: "bottom", tilt: 30 } }) as unknown as {
+      ok: boolean;
+      settings: { look: unknown };
+    };
+    expect(r.ok).toBe(true);
+    const want = { theme: { preset: "blue", text: "#ffffff" }, scale: 1.2, opacity: 0.6, compact: true, hudType: "elite", credit: "bottom" };
+    expect(r.settings.look).toEqual(want);
+    expect((cockpit.getSettings() as unknown as { look: unknown }).look).toEqual(want);
+    // not the DLL's business: its file is not written
+    expect(readFileSync(ini, "utf8")).toBe(before);
+    const w = only(fake.made);
+    // with the slot's own angle (flat until set); the Look's tilt key is not taken from the Look
+    await until(() => w.scripts.some((c) => c.includes(JSON.stringify({ ...want, scale: 1, tiltMode: "turn", tilt: 0, slant: 0 }))));
+  });
+
+  it("gives each slot the Electron HUD's swing / slant of its own, in place of the DLL's turn (owner 2026-12-15)", async () => {
+    const { ini, fake, cockpit } = setup();
+    // an older file with a DLL turn: set back to 0 at start
+    writeFileSync(ini, "overlay = 1\nimage = live\nrect = 1.25 -0.45 0.29 0.79\nturn = 10\n");
+    cockpit.start();
+    expect(readFileSync(ini, "utf8")).toMatch(/^turn = 0$/m);
+    cockpit.setSettings({ slot: 1, tiltMode: "slant", slant: -40, tilt: 12 });
+    const text = readFileSync(ini, "utf8");
+    expect(text).toMatch(/^tiltmode = slant$/m);
+    expect(text).toMatch(/^slant = -15$/m); // clamped
+    expect(text).toMatch(/^tilt = 12$/m);
+    const slot = (cockpit.getSettings() as unknown as { slots: { tiltMode: string; tilt: number; slant: number }[] }).slots[0]!;
+    expect([slot.tiltMode, slot.tilt, slot.slant]).toEqual(["slant", 12, -15]);
+    const w = only(fake.made);
+    await until(() => w.scripts.some((c) => c.includes('"tiltMode":"slant","tilt":12,"slant":-15')));
+  });
+
+  it("keeps a slot's size steady: the largest width of the last minute, grown after 3 s, shrunk after a minute (owner 2026-12-15: the HUD jumped)", () => {
+    const st = { seen: [] as { t: number; w: number }[], zoom: null as number | null, grow: 0 };
+    const at = (sec: number) => sec * 1000;
+    // first measurement: drawn at once, 1.25x the 400 px it shows (HUD size 1: 404 css px across)
+    expect(steadyZoom(st, 400, 1, 1.25, at(0))).toBe(1.25);
+    // looking away (the panel partly off screen measures 150 px): no change
+    for (let t = 1; t < 30; t++) expect(steadyZoom(st, 150, 1, 1.25, at(t))).toBeNull();
+    // leaning in: 500 px (25 % more) must hold for 3 s
+    expect(steadyZoom(st, 500, 1, 1.25, at(30))).toBeNull();
+    expect(steadyZoom(st, 500, 1, 1.25, at(31))).toBeNull();
+    expect(steadyZoom(st, 500, 1, 1.25, at(32))).toBe(1.54);
+    // small moves inside the band: nothing
+    expect(steadyZoom(st, 470, 1, 1.25, at(40))).toBeNull();
+    // a whole minute smaller: shrinks
+    let z: number | null = null;
+    for (let t = 41; t <= 110 && z == null; t++) z = steadyZoom(st, 300, 1, 1.25, at(t));
+    expect(z).toBe(0.93);
+  });
+
+  it("takes only a valid Look", () => {
+    expect(cleanCockpitLook(null)).toBeNull();
+    expect(cleanCockpitLook({ detail: 1.5 })).toEqual({ detail: 1.5 });
+    expect(cleanCockpitLook({ detail: 7 })).toEqual({});
+    expect(cleanCockpitLook({ scale: 9, opacity: -1, hudType: "weird", credit: 3, compact: "yes", theme: { preset: "a b", accent: "red" } })).toEqual({
+      scale: 2,
+      opacity: 0.1,
+      theme: {},
+    });
+  });
+
   it("does nothing while the DLL's settings name a file", () => {
     const { ini, fake, cockpit } = setup();
     writeFileSync(ini, "overlay = 1\nimage = test.png\n");
@@ -351,7 +455,7 @@ describe("the cockpit feed", () => {
     expect(fake.made).toHaveLength(1);
     const w = only(fake.made);
     expect(w.url).toBe("http://127.0.0.1:17999/hud-overlay.html?s=fss,jump&cockpit=1");
-    expect(w.options.webPreferences).toMatchObject({ offscreen: true, sandbox: true, partition: "hud-cockpit" });
+    expect(w.options.webPreferences).toMatchObject({ offscreen: true, sandbox: true, partition: "hud-cockpit-1" });
     expect(w.options.webPreferences.preload).toBeUndefined();
     expect(w.options.transparent).toBe(true);
 

@@ -81,6 +81,11 @@ export type SectionState = "ok" | "warn" | null;
 /** The page's HUD object: main.tsx fills it; theme and audio read `serverPrefs` / `onCue` off it. */
 export interface HudObject {
   serverPrefs: Record<string, unknown> | null;
+  /**
+   * The cockpit copy's own Look (owner 2026-12-15: the d3d11 HUD gets settings of its own), over the launcher's:
+   * theme, scale, opacity, compact, hudType, credit. Set by electron/hudCockpit.cjs; null elsewhere.
+   */
+  cockpitLook?: Record<string, unknown> | null;
   lastSnapshot: HudSnapshot | null;
   onCue?: (kind: string) => unknown;
   [k: string]: unknown;

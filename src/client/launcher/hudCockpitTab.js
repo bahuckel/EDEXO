@@ -39,6 +39,9 @@ const el = (id) => document.getElementById(id);
  * @property {number} width
  * @property {number} height
  * @property {number} turn
+ * @property {"turn" | "slant"} tiltMode
+ * @property {number} tilt
+ * @property {number} slant
  * @property {number} brightness
  * @property {number} opacity
  */
@@ -103,12 +106,13 @@ function bridge() {
 }
 
 /** The slider rows: id, the slot's setting, how its value reads. */
-const SLIDERS = /** @type {[string, "x" | "y" | "width" | "height" | "turn" | "brightness" | "opacity", (v: number) => string][]} */ ([
+const SLIDERS = /** @type {[string, "x" | "y" | "width" | "height" | "tilt" | "slant" | "brightness" | "opacity", (v: number) => string][]} */ ([
   ["ckX", "x", (v) => v.toFixed(2)],
   ["ckY", "y", (v) => v.toFixed(2)],
   ["ckWidth", "width", (v) => v.toFixed(2)],
   ["ckHeight", "height", (v) => v.toFixed(2)],
-  ["ckTurn", "turn", (v) => Math.round(v) + "°"],
+  ["ckTilt", "tilt", (v) => Math.round(v) + "°"],
+  ["ckSlant", "slant", (v) => Math.round(v) + "°"],
   ["ckBrightness", "brightness", (v) => Math.round(v * 100) + " %"],
   ["ckOpacity", "opacity", (v) => Math.round(v * 100) + " %"],
 ]);
@@ -242,6 +246,15 @@ function render(s) {
     if (input && document.activeElement !== input) input.value = String(slot[key]);
     if (out) out.textContent = fmt(slot[key]);
   }
+  // the angle: swing or slant, the one picked shown; a hint when the d3d11 Look is not the Elite Style
+  const tiltMode = /** @type {HTMLSelectElement | null} */ (el("ckTiltMode"));
+  const slantMode = slot.tiltMode === "slant";
+  if (tiltMode) tiltMode.value = slantMode ? "slant" : "turn";
+  const tiltRow = el("ckTiltRow");
+  const slantRow = el("ckSlantRow");
+  if (tiltRow) tiltRow.hidden = slantMode;
+  if (slantRow) slantRow.hidden = !slantMode;
+  showAngleHint();
   const colour = /** @type {HTMLSelectElement | null} */ (el("ckColour"));
   if (colour) colour.value = s.colour;
   const place = /** @type {HTMLSelectElement | null} */ (el("ckPlace"));
@@ -254,6 +267,20 @@ function render(s) {
   const file = el("ckFile");
   if (file)
     file.textContent = s.file ? "Settings file: " + s.file + (s.fileFound ? "" : " (made on the first change)") : "";
+}
+
+/** The swing / slant need the Elite Style: said when the d3d11 Look has another (hudCockpitLook.js). */
+function showAngleHint() {
+  const hint = el("ckAngleHint");
+  if (!hint) return;
+  let type = "original";
+  try {
+    const v = JSON.parse(localStorage.getItem("edexoCockpitLook") || "null");
+    if (v && typeof v.hudType === "string") type = v.hudType;
+  } catch (e) {
+    caught("read edexoCockpitLook", e);
+  }
+  hint.hidden = type === "elite";
 }
 
 async function load() {
@@ -411,6 +438,9 @@ export function start() {
       timers[id] = setTimeout(() => void send({ slot, [key]: v }), SEND_MS);
     });
   }
+  const tiltMode = /** @type {HTMLSelectElement | null} */ (el("ckTiltMode"));
+  if (tiltMode) tiltMode.addEventListener("change", () => void send({ slot: picked, tiltMode: tiltMode.value }));
+  window.addEventListener("edexo:cockpit-look", showAngleHint);
   const colour = /** @type {HTMLSelectElement | null} */ (el("ckColour"));
   if (colour) colour.addEventListener("change", () => void send({ colour: colour.value }));
   const place = /** @type {HTMLSelectElement | null} */ (el("ckPlace"));

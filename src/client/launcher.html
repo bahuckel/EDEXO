@@ -622,7 +622,8 @@
               <p class="hud-hint">Needs the Exo-distance tracker HUD open (Overlays, above).</p>
             </details>
 
-            <details class="hud-group" data-group="look">
+            <!-- The window HUD's Look only: the d3d11 tab has its own (owner 2026-12-15: the two were mixed). -->
+            <details class="hud-group ov-win-only" data-group="look">
               <summary title="Style, colour, size and how much of the game shows through">Look</summary>
               <div class="hud-set-row">
                 <label for="hudType" title="Original: the app's own panel. Title Background: flat, each title on a solid bar. Elite Style: the game's own panels — no plate, two neon lines round each title, status squares, an angle of its own.">Style</label>
@@ -839,12 +840,76 @@
                   <label for="ckHeight" title="The HUD is cut here when it grows taller, so it never reaches another panel.">Height limit <output id="ckHeightOut"></output></label>
                   <input type="range" id="ckHeight" min="0.1" max="3" step="0.01" />
                 </div>
+                <!-- The Electron HUD's swing and slant, per slot (owner 2026-12-15: in place of the DLL's turn). -->
                 <div class="hud-set-row">
-                  <label for="ckTurn" title="Turns the HUD about its upright middle line in the cockpit, like a door: positive, its right edge goes away from you. 0: flat on the game panel's plane. Needs the HUD-slots DLL (2026-12-15 or newer).">Turn <output id="ckTurnOut"></output></label>
-                  <input type="range" id="ckTurn" min="-80" max="80" step="1" />
+                  <label for="ckTiltMode" title="Swing: the panel swings like a door, its far edge going into the picture. Slant: the panel stays the same width and only its lines and text run at the angle. Drawn with the Elite Style (Look).">Angle</label>
+                  <select id="ckTiltMode">
+                    <option value="turn">Swing (3D, like a door)</option>
+                    <option value="slant">Slant (flat, same width)</option>
+                  </select>
                 </div>
+                <div class="hud-set-row" id="ckTiltRow">
+                  <label for="ckTilt" title="How far this slot's HUD swings. Positive: its right edge goes away from you; a slot on the left usually wants it negative.">Swing <output id="ckTiltOut"></output></label>
+                  <input type="range" id="ckTilt" min="-35" max="35" step="1" />
+                </div>
+                <div class="hud-set-row" id="ckSlantRow">
+                  <label for="ckSlant" title="How far this slot's lines and text slant. A slot on the other side usually wants the other sign.">Slant <output id="ckSlantOut"></output></label>
+                  <input type="range" id="ckSlant" min="-15" max="15" step="1" />
+                </div>
+                <p class="hud-hint" id="ckAngleHint" hidden>The swing and the slant are drawn with the Elite Style: pick it under Look.</p>
                 <div class="hud-set-row">
                   <button type="button" class="btn secondary" id="ckPosReset" title="Back to the top right of the cockpit.">Reset position</button>
+                </div>
+              </details>
+              <!--
+                The cockpit HUD's own Look, one set for every slot (owner 2026-12-15: the window HUD's Look also changed
+                the d3d11 panels). hudCockpitLook.js.
+              -->
+              <details class="hud-group" data-group="cockpit-style">
+                <summary title="How the cockpit HUD looks: its own settings, apart from the window HUD's Look. Every slot shares them.">Look</summary>
+                <div class="hud-set-row">
+                  <label for="ckLookType" title="Original: the app's own panel. Title Background: each title on a solid bar. Elite Style: the game's own panels, no plate.">Style</label>
+                  <select id="ckLookType">
+                    <option value="original">Original</option>
+                    <option value="title">Title Background</option>
+                    <option value="elite">Elite Style</option>
+                  </select>
+                </div>
+                <div class="hud-set-row">
+                  <label for="ckLookPreset" title="The accent colour: lines, titles and labels.">Colour</label>
+                  <select id="ckLookPreset"></select>
+                </div>
+                <div class="hud-set-row">
+                  <label for="ckLookAccent" title="Your own accent: lines, titles and labels.">Custom accent <input type="color" id="ckLookAccent" value="#ff8a1f" /></label>
+                  <label for="ckLookText" title="Your own text colour: the readings themselves.">Custom text <input type="color" id="ckLookText" value="#ffe6cf" /></label>
+                  <button type="button" class="btn secondary" id="ckLookTextReset" title="Back to the colour scheme's own text colour.">Scheme's text</button>
+                </div>
+                <div class="hud-set-row">
+                  <label for="ckLookDetail" title="How much larger than it shows the HUD's picture is drawn. 1x: the sharpest, but text on a slanted panel steps (digits a pixel higher or lower). More: smoother along the slant, a little softer. The HUD's size in the cockpit is its Width (Position).">Detail</label>
+                  <select id="ckLookDetail">
+                    <option value="1">1x (sharpest)</option>
+                    <option value="1.25">1.25x</option>
+                    <option value="1.5">1.5x</option>
+                    <option value="2">2x (smoothest)</option>
+                  </select>
+                </div>
+                <div class="hud-set-row">
+                  <label for="ckLookShade" title="How dark the plate behind the text is; the text and lines stay solid. The Elite Style has no plate.">Plate shade <output id="ckLookShadeOut"></output></label>
+                  <input type="range" id="ckLookShade" min="10" max="100" step="1" value="45" />
+                </div>
+                <div class="hud-set-row">
+                  <label title="Hides the explanatory lines under the readings."><input type="checkbox" id="ckLookCompact" /> Compact</label>
+                </div>
+                <div class="hud-set-row">
+                  <label for="ckLookCredit" title="A small &quot;HUD Overlay by EDEXO&quot; line on the HUD.">Credit line</label>
+                  <select id="ckLookCredit">
+                    <option value="off">Off</option>
+                    <option value="top">Top</option>
+                    <option value="bottom">Bottom</option>
+                  </select>
+                </div>
+                <div class="hud-set-row">
+                  <button type="button" class="btn secondary" id="ckLookCopy" title="Copy the window HUD's style, colours, size, shade, compact and credit line into the cockpit HUD's Look.">Same as the Electron HUD</button>
                 </div>
               </details>
               <details class="hud-group" data-group="cockpit-look">
