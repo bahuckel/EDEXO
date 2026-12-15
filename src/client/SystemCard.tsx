@@ -224,6 +224,14 @@ export const SystemCardRow = memoOnSnapSlice(SYSTEM_CARD_FIELDS, function System
                 >
                   Filling in…
                 </span>
+              ) : row === 0 && rv?.fillFailed ? (
+                <span
+                  key="filling"
+                  className="sys-chip sys-chip--warn"
+                  title="Not filled in: Spansh could not be asked for the orbits, gases and materials EDEXO-API does not keep yet. The species chances may be missing some; it is asked again in a few minutes."
+                >
+                  Not filled in
+                </span>
               ) : null;
             if (!chips.length && !src) return null;
             return (

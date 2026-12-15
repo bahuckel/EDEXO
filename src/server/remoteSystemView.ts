@@ -8,7 +8,7 @@ import type { RemoteSystemRecord } from "../shared/dto/remote.js";
 import { explorationRecordCountsTowardDScanFound } from "./snapshotSystemInfo.js";
 import { deepFieldsFromSpansh, edexoApiFirst } from "./lookupPolicy.js";
 import { edexoApiSystemRevalidate } from "./edexoApiRemoteSystem.js";
-import { remoteDeepPending } from "./remoteDeepFill.js";
+import { DEEP_RETRY_MS, remoteDeepFailed, remoteDeepPending } from "./remoteDeepFill.js";
 
 /** A failed Spansh fetch is not tried again for this long (the snapshot asks on every push). */
 const RETRY_MS = 10 * 60_000;
@@ -90,20 +90,30 @@ export function createRemoteSystemView({
     // Spansh only for what EDEXO-API does not have (owner 2026-12-12): a record whose bodies carry it is not filled.
     if (hasDeepFields(rec)) return rec;
     if (older && older.source !== "edexo-api") return withDeepFields(rec, older);
-    if (deepAsked.has(rec.systemAddress)) return rec;
+    if (deepAsked.has(rec.systemAddress)) {
+      // Once per run, but a fill that failed is asked again after a while (review 2026-12-15).
+      const failedAt = remoteDeepFailed.get(rec.systemAddress);
+      if (failedAt == null || Date.now() - failedAt < DEEP_RETRY_MS) return rec;
+    }
     deepAsked.add(rec.systemAddress);
     // The System card says "filling in" meanwhile, where a species field is still missing (remoteDeepFill.ts, P2).
     remoteDeepPending.add(rec.systemAddress);
     void spansh(rec.systemAddress, rec.starSystem)
       .then((r) => {
-        if (!r.ok) return;
+        if (!r.ok) {
+          remoteDeepFailed.set(rec.systemAddress, Date.now());
+          return;
+        }
+        remoteDeepFailed.delete(rec.systemAddress);
         const now = store.remoteSystems.get(rec.systemAddress);
         if (!now || now.source !== "edexo-api" || now.deepFromSpansh) return;
         const merged = withDeepFields(now, r.system);
         store.remoteSystems.set(rec.systemAddress, merged);
         writeRemoteSystemToCache(merged);
       })
-      .catch(() => {})
+      .catch(() => {
+        remoteDeepFailed.set(rec.systemAddress, Date.now());
+      })
       .finally(() => {
         remoteDeepPending.delete(rec.systemAddress);
         push();

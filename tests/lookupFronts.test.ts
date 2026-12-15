@@ -20,7 +20,7 @@ import { edexoApiAvailable, setOwnerLocalEdexoApi } from "../src/server/edexoApi
 import { hasDeepFields, readRemoteSystemsCache, remoteSystemsCachePath, withDeepFields, writeRemoteSystemToCache } from "../src/server/remoteSystems.js";
 import { rmSync } from "node:fs";
 import { createRemoteSystemView, REVALIDATE_MS } from "../src/server/remoteSystemView.js";
-import { predictionFieldsComplete, remoteDeepPending, remoteFillingIn } from "../src/server/remoteDeepFill.js";
+import { DEEP_RETRY_MS, predictionFieldsComplete, remoteDeepFailed, remoteDeepPending, remoteFillFailed, remoteFillingIn } from "../src/server/remoteDeepFill.js";
 import { GameStateStore } from "../src/server/gameState.js";
 import { applyPersistedUserPrefs, type PersistedUserPrefs } from "../src/server/userPrefsFile.js";
 import type { RemoteSystemRecord } from "../src/shared/dto/remote.js";
@@ -224,6 +224,29 @@ describe("the basic bodies front's deep fields", () => {
     await new Promise((r) => setTimeout(r, 5));
     expect(remoteDeepPending.has(42)).toBe(false);
     expect(remoteFillingIn(store.remoteSystems.get(42)!)).toBe(false);
+  });
+
+  it("a failed deep fill says so and is asked again after a while, not never (review 2026-12-15)", async () => {
+    online();
+    const store = new GameStateStore();
+    const thin = rec({ systemAddress: 77, source: "edexo-api", records: [body(0, { starType: "K" })] });
+    store.remoteSystems.set(77, thin);
+    const asked: number[] = [];
+    const view = createRemoteSystemView({ store, push: () => {}, spansh: async (id) => (asked.push(id), { ok: false, error: "Spansh 503" }) });
+    try {
+      await view.ensureRemoteSystem(77, "Deep");
+      await new Promise((r) => setTimeout(r, 5));
+      expect(remoteFillFailed(store.remoteSystems.get(77)!)).toBe(true);
+      expect(remoteFillingIn(store.remoteSystems.get(77)!)).toBe(false);
+      await view.ensureRemoteSystem(77, "Deep");
+      expect(asked).toEqual([77]); // not at once
+      remoteDeepFailed.set(77, Date.now() - DEEP_RETRY_MS - 1);
+      await view.ensureRemoteSystem(77, "Deep");
+      await new Promise((r) => setTimeout(r, 5));
+      expect(asked).toEqual([77, 77]);
+    } finally {
+      remoteDeepFailed.delete(77);
+    }
   });
 
   it("a kept EDEXO-API copy asks 'anything new?' with its ETag: a 304 keeps it fresh, a new answer replaces it (P4)", async () => {
