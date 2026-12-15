@@ -7,6 +7,7 @@ import { UiFeedbackProvider } from "./ui/feedback";
 import { applyAppTheme, followAppThemeChanges } from "./appTheme";
 import { applyMotion } from "./motion";
 import { installPressFx } from "./ui/pressFx";
+import { installRadioGroupKeys } from "./ui/radioGroupKeys";
 import { applyUiFont } from "./uiFont";
 import { applyUiStyle } from "./uiStyle";
 import { applyStreamerMode, STREAMER_MODE } from "./streamerMode";
@@ -47,6 +48,7 @@ applyAppTheme();
 followAppThemeChanges();
 applyMotion();
 installPressFx();
+installRadioGroupKeys();
 applyUiFont();
 applyUiStyle();
 // `?view=stream`: the same app, as a picture for a stream (streamerMode.ts).
