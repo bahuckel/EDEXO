@@ -227,7 +227,7 @@ describe("rolls per grade since Update 18.08", () => {
     r.state.engineers[String(id)] = { id, name, progress: "Unlocked", rank, rankProgress: 0 } as never;
     return r;
   };
-  it("counts each grade's materials once per roll at the best unlocked rank", () => {
+  it("counts each grade's materials once per roll at the unlocked engineer's rank", () => {
     const [mt, t] = Object.entries(data.moduleTypes).find(([, x]) => x.engineers.FSD_LongRange)!;
     const eng = Object.entries(t.engineers.FSD_LongRange!).find(([, g]) => g === 5)![0];
     const r = withEngineer(eng, 5);

@@ -199,20 +199,13 @@ export function rollsAbout(grade: number, rank: number | null): number | null {
   return Math.max(1, 5 - (rank - grade));
 }
 
-/** The best rank among the engineers the commander unlocked who offer `blueprint` on `mtype` up to `grade`. */
-export function bestRank(data: EngData, reply: EngReply | null, mtype: string, blueprint: string, grade: number): { name: string; rank: number } | null {
-  let best: { name: string; rank: number } | null = null;
-  for (const o of offersFor(data, reply, mtype, blueprint)) {
-    if (o.progress !== "Unlocked" || o.rank == null || o.maxGrade < grade) continue;
-    if (!best || o.rank > best.rank) best = { name: o.name, rank: o.rank };
-  }
-  return best;
-}
-
 /**
- * What a blueprint takes from grade `from` (with `quality` of it done) to `to`, roll by roll: each grade's materials
- * times the rolls it takes at the best unlocked engineer's rank (rollsAbout). A grade no unlocked engineer can roll is
- * counted at 5 rolls (the most a grade takes) and marked. `quality` < 1 leaves the rest of the current grade to do.
+ * What a blueprint takes from grade `from` (with `quality` of it done) to `to`, roll by roll. The engineer is picked
+ * first (pickEngineer: the nearest unlocked who rolls grade `to`, the ★ and the row's "ready (name)") and every grade
+ * is counted at that engineer's rank (rollsAbout; Fable review 2026-12-15 G2: they were counted at the best rank
+ * while the ★ named the nearest, so a commander flying to the nearest ran out part way). With nobody for grade `to`,
+ * each grade is counted at the nearest who rolls it, and a grade nobody unlocked rolls at 5 rolls (the most a grade
+ * takes) and marked. `quality` < 1 leaves the rest of the current grade to do.
  */
 export function blueprintRolls(
   data: EngData,
@@ -222,21 +215,23 @@ export function blueprintRolls(
   from: number,
   to: number,
   quality = 1,
-): { need: Record<string, number>; rolls: { grade: number; rolls: number; known: boolean; engineer: string | null }[] } {
+): { need: Record<string, number>; rolls: { grade: number; rolls: number; known: boolean; engineer: string | null }[]; engineer: EngineerOffer | null } {
   const need: Record<string, number> = {};
   const rolls: { grade: number; rolls: number; known: boolean; engineer: string | null }[] = [];
   const g = data.blueprints[blueprint]?.grades ?? [];
+  const offers = offersFor(data, reply, mtype, blueprint);
+  const go = pickEngineer(offers, to);
   const add = (grade: number, share: number) => {
-    const best = bestRank(data, reply, mtype, blueprint, grade);
-    const per = (best && rollsAbout(grade, best.rank)) ?? null;
+    const at = go ?? pickEngineer(offers, grade);
+    const per = at ? rollsAbout(grade, at.rank) : null;
     // The journal's quality is rounded (a third done reads 0.333): (1 − 0.333) × 3 = 2.001 must stay 2 rolls (Fable review).
     const n = Math.max(1, Math.ceil((per ?? 5) * share - 0.01));
     addNeeds(need, g[grade - 1]!.mats, n);
-    rolls.push({ grade, rolls: n, known: per != null, engineer: best?.name ?? null });
+    rolls.push({ grade, rolls: n, known: per != null, engineer: per != null ? at!.name : null });
   };
   if (from >= 1 && from <= g.length && quality < 1) add(from, 1 - quality);
   for (let grade = Math.max(1, from + 1); grade <= Math.min(to, g.length); grade++) add(grade, 1);
-  return { need, rolls };
+  return { need, rolls, engineer: go };
 }
 
 /** How many times the materials on hand cover a recipe, and what is short for one more. */
@@ -364,10 +359,11 @@ export function moduleState(data: EngData, reply: EngReply | null, m: EngModule)
   const rest = e.level > 0 && e.quality < 1;
   if (e.level >= max && !rest) return { kind: "top" };
   const to = rest ? e.level : e.level + 1;
-  const need = blueprintRolls(data, reply, mtype, e.blueprint, e.level, to, e.quality).need;
-  const cov = coverage(reply, need);
+  // One engineer for both (G2): the materials are counted at the rank of the engineer the row names.
+  const plan = blueprintRolls(data, reply, mtype, e.blueprint, e.level, to, e.quality);
+  const cov = coverage(reply, plan.need);
   const short = Object.keys(cov.short).length;
-  const engineer = pickEngineer(offersFor(data, reply, mtype, e.blueprint), to)?.name ?? null;
+  const engineer = plan.engineer?.name ?? null;
   const kind = cov.times < 1 ? "short" : engineer ? "ready" : "locked";
   return { kind, mtype, blueprint: e.blueprint, level: e.level, quality: e.quality, max, rest, short, engineer };
 }

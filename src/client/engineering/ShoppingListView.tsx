@@ -32,7 +32,7 @@ import { SiteHint, useMaterialSites } from "./MaterialSites";
 
 /**
  * What one list item takes, `qty` times. A blueprint counts every roll (since Update 18.08 the rolls a grade takes are
- * fixed by the best unlocked engineer's rank; 5 where none can roll it yet).
+ * fixed by the engineer's rank: here the one to fly to, as in Where to go; 5 where none can roll it yet).
  */
 export function needOf(data: EngData, it: ListItem, reply: EngReply | null = null): Record<string, number> {
   const out: Record<string, number> = {};

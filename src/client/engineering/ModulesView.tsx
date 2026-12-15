@@ -20,7 +20,6 @@ import {
   moduleState,
   nameOf,
   offersFor,
-  pickEngineer,
   stateText,
   typeOfItem,
   type EngData,
@@ -563,7 +562,8 @@ export function BlueprintPanel({
   const open = target > fromGrade || (rest && target === fromGrade);
   const plan = blueprintRolls(data, reply, mtype, blueprint, fromGrade, target, quality);
   const note = data.moduleTypes[mtype]?.notes?.[blueprint];
-  const go = pickEngineer(offers, target);
+  // The ★ is the engineer the rolls above are counted at (Fable review G2).
+  const go = plan.engineer;
   if (note?.kind === "pre")
     return (
       <div className="eng-bp">
