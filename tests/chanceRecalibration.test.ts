@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getProjectRoot } from "../src/server/paths.js";
-import { recalibratedChance, recalibrateChances, softenAfterDss } from "../src/server/chanceRecalibration.js";
+import { DSS_MIN_PCT, floorAfterDss, recalibratedChance, recalibrateChances, softenAfterDss } from "../src/server/chanceRecalibration.js";
 import type { SpeciesMatch } from "../src/shared/types.js";
 
 const root = getProjectRoot();
@@ -106,6 +106,27 @@ describe("after a DSS, the split inside a genus (owner 2026-11-26)", () => {
       // The 1 % minimum can lift a sharpened small row back up: the total gains a point at most here.
       expect(Math.abs(sum(rows) - 100)).toBeLessThanOrEqual(2);
     }
+  });
+
+  it("floors rows under 0.3 % (owner 2026-12-15), keeping the chance before and the order", () => {
+    // A sure row leaves the softening out, so its sibling kept the model's 0.1 %; rows under 1 % after a DSS came
+    // true 0.31 % of the time over the EDDN year.
+    const sure = [row("Concha", 99.7), row("Concha", 0.1), row("Concha", 0.2)];
+    const demoted = [row("Concha", 0.1, true)];
+    recalibrateChances([...sure, ...demoted], true, root);
+    expect(pcts(sure)).toEqual([99.7, DSS_MIN_PCT, DSS_MIN_PCT]);
+    expect(sure.map((m) => m.chanceBeforeRecal)).toEqual([undefined, 0.1, 0.2]);
+    expect(pcts(demoted)).toEqual([0.1]);
+    // At or over the floor: untouched. Before a DSS the floor is not used (the FSS map keeps rows at 1 % or more).
+    const at = [row("X", DSS_MIN_PCT), row("X", 0.5)];
+    floorAfterDss(at);
+    expect(pcts(at)).toEqual([DSS_MIN_PCT, 0.5]);
+    expect(at.every((m) => m.chanceBeforeRecal === undefined)).toBe(true);
+    // A softened row keeps the chance before the softening, not the floor's.
+    const soft = [row("X", 0.1)];
+    soft[0]!.chanceBeforeRecal = 0.05;
+    floorAfterDss(soft);
+    expect(soft[0]!.chanceBeforeRecal).toBe(0.05);
   });
 
   it("the shipped powers are sane", () => {

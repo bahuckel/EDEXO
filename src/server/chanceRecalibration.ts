@@ -125,6 +125,28 @@ export function softenAfterDss(matches: SpeciesMatch[], soften: Readonly<Record<
 }
 
 /**
+ * After a DSS no shown row reads under this (owner 2026-12-15: "Floor at 0.3 %"). The softening leaves a genus alone
+ * when one of its rows is at 99.5 % or more, so its other rows kept the model's 0.1-0.5 %; over the EDDN year rows
+ * under 1 % after a DSS came true 0.31 % of the time (10 of 3,216; 0 of 47 on hold-out D, 1 of 68 on the fresh judge;
+ * docs/perf/1.4.7/dss-floor/measure.py). A 1 % floor would have said three times that.
+ */
+export const DSS_MIN_PCT = 0.3;
+
+/**
+ * Raises every shown row under {@link DSS_MIN_PCT} after a DSS to it. Display only, like the softening's 1 % minimum:
+ * which rows show and their order stay as they were (a tie is broken by the chance before, kept on the row for its
+ * "why this chance"); the genus total can grow by a few tenths.
+ */
+export function floorAfterDss(matches: SpeciesMatch[]): void {
+  for (const m of matches) {
+    const p = m.presenceProbabilityPercent;
+    if (m.unlikely || typeof p !== "number" || !Number.isFinite(p) || p >= DSS_MIN_PCT) continue;
+    m.chanceBeforeRecal ??= p;
+    m.presenceProbabilityPercent = DSS_MIN_PCT;
+  }
+}
+
+/**
  * Corrects the shown rows' chances: per row before a DSS, per genus after one. The chance before is kept on the row
  * for its "why this chance".
  */
@@ -132,6 +154,7 @@ export function recalibrateChances(matches: SpeciesMatch[], afterDss: boolean, r
   if (afterDss) {
     const file = load(root);
     if (file) softenAfterDss(matches, file.dssSoften);
+    floorAfterDss(matches);
     return;
   }
   for (const m of matches) {

@@ -78,4 +78,15 @@ describe("why this chance", () => {
     expect(cap).toBeGreaterThan(0);
     expect(pen).toBeCloseTo(-cap!, 1);
   });
+
+  // Owner 2026-12-15: after a DSS a row under 0.3 % is raised to 0.3 %, and says so instead of a band's rate.
+  it("names the floor after a DSS on a raised row", () => {
+    const m = [row("concha_concha_renibus", "Concha", 99.7), row("concha_concha_labiata", "Concha", 0.3)];
+    m[1]!.chanceBeforeRecal = 0.1;
+    const body = { biologicalSignals: 1, genusHints: ["Concha"], systemAddress: 1, bodyId: 2 } as unknown as BodyExoState;
+    explainChances(m, body, { scan, rec: null, ctx: {}, journalHost: null }, root, { splitGenera: new Set(), splitInputs: null });
+    const cal = m[1]!.chanceWhy?.find((l) => l.kind === "calibration")?.label;
+    expect(cal).toMatch(/^raised from 0\.1 % to 0\.3 %: after a DSS, rows under 1 % came true 0\.3 %/);
+    expect(m.map((x) => x.presenceProbabilityPercent)).toEqual([99.7, 0.3]);
+  });
 });

@@ -22,6 +22,7 @@ import {
   genusPriorKey,
 } from "./genusPrior.js";
 import { calibrationLine } from "./chanceCalibration.js";
+import { DSS_MIN_PCT } from "./chanceRecalibration.js";
 import { measuredOddsNote } from "./measuredOdds.js";
 import { regionalSpeciesCount } from "./regionSpeciesData.js";
 import { REGION_PRIOR_WEIGHT, speciesLogScore, TERM_DAMPING } from "./speciesLikelihood.js";
@@ -248,7 +249,14 @@ export function explainChances(
       // row says what it was (chanceRecalibration.ts, 2026-11-02).
       const before = m.chanceBeforeRecal;
       const calibration = calibrationLine(root, genus, m.presenceProbabilityPercent, !!b.genusHints?.length);
-      if (before != null && m.presenceProbabilityPercent != null) {
+      if (before != null && b.genusHints?.length && m.presenceProbabilityPercent === DSS_MIN_PCT && before < DSS_MIN_PCT) {
+        // The floor after a DSS (chanceRecalibration.ts floorAfterDss, owner 2026-12-15): its own measure, not a band's.
+        lines.push({
+          label: `raised from ${before.toFixed(1)} % to ${DSS_MIN_PCT} %: after a DSS, rows under 1 % came true 0.3 % of the time (10 of 3,216, EDDN year)`,
+          weight: null,
+          kind: "calibration",
+        });
+      } else if (before != null && m.presenceProbabilityPercent != null) {
         const said = `corrected from ${before.toFixed(before < 10 ? 1 : 0)} % to ${m.presenceProbabilityPercent.toFixed(m.presenceProbabilityPercent < 10 ? 1 : 0)} %`;
         lines.push({ label: calibration ? `${said}: ${calibration}` : `${said}, to how often such ${genus} rows came true (EDDN year)`, weight: null, kind: "calibration" });
       } else if (calibration) lines.push({ label: calibration, weight: null, kind: "calibration" });
