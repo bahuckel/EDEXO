@@ -37,6 +37,7 @@ import { orderConchaPair } from "./conchaOrder.js";
 import { recalibrateChances } from "./chanceRecalibration.js";
 import { collectResolvedOrganicLockSpeciesIds } from "./organicLocks.js";
 import { ownGenusEvidence } from "../shared/genusEvidence.js";
+import { isBacteriumSpeciesEntry } from "../shared/speciesBacterium.js";
 
 /** What the matcher and the passes after it read about the body. */
 export interface CandidateInputs {
@@ -81,6 +82,36 @@ export function matchCandidates(
     biologicalSignals: b.biologicalSignals,
     signalCountAssumed: b.autoScanOnly === true,
   });
+}
+
+/** A genus left out of the shown rows that still counts towards the body's signals (bodyDecorations.ts). */
+export interface HiddenGenus {
+  /** Its data folder, as `SpeciesEntry.genusDataDir` ("bacterium"). */
+  dir: string;
+  /** Its display name ("Bacterium"). */
+  name: string;
+}
+
+/**
+ * With Bacterium left out of the search (the owner's switch; off in a new profile), whether it could still grow here:
+ * a Bacterium row passes the gates on its own (not put back to fill the count). Before a DSS only.
+ *
+ * Owner 2026-12-15 ("judge as if on"): with it off, a body whose other candidate genera numbered its signals was
+ * called "certain", and was wrong 66-73 % of the time (Bacterium took a slot; with it on: 0.04 %; docs/perf/1.4.7/
+ * bact-off/measure.py). The signal-count verdict and the genus chances count it; its rows stay hidden.
+ */
+export function hiddenBacteriumGenus(
+  b: BodyExoState,
+  inputs: CandidateInputs & { scan: PlanetScan },
+  db: SpeciesDatabase,
+  root: string,
+): HiddenGenus | null {
+  if (b.genusHints?.length || !b.biologicalSignals) return null;
+  const only: SpeciesDatabase = { ...db, species: db.species.filter(isBacteriumSpeciesEntry) };
+  if (!only.species.length) return null;
+  const { matches } = matchCandidates(b, inputs, only, root, { includeBacterium: true });
+  const row = matches.find((m) => !m.unlikely && !m.entry.predictionUnsupported && !m.restoredForSignalCount);
+  return row ? { dir: row.entry.genusDataDir, name: row.entry.genus?.trim() || row.entry.genusDataDir } : null;
 }
 
 /**

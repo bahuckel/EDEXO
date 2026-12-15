@@ -32,6 +32,7 @@ import { buildOtherMatchDetailDecks, otherMatchHasSimilarity } from "./exomaster
 import { buildOtherMatchDetailCards, exomasteryOtherMatchCardDeckScore } from "./exomasteryProfile.js";
 import { collectOwnOrganicLockSpeciesIds } from "./organicLocks.js";
 import { loadGenusCooccurrenceTable } from "./genusCooccurrenceTable.js";
+import type { HiddenGenus } from "./candidatePipeline.js";
 import { codexHasSpecies, codexNewColoursInRegion, codexSpeciesKey, gameOrderSpeciesName } from "../shared/codexLog.js";
 import { predictedColourFor, profileForBody } from "./colourProfiles.js";
 import { genusLikelihoods, type GenusLikelihood } from "../shared/genusCooccurrence.js";
@@ -151,11 +152,21 @@ export function syncRarity(store: GameStateStore, db: SpeciesDatabase): void {
 export function genusCertaintyForBodyForTests(
   b: BodyExoState,
   matches: SpeciesMatch[],
+  hidden: HiddenGenus | null = null,
 ): GenusCertaintyDTO | null {
-  return genusCertaintyForBody(b, matches);
+  return genusCertaintyForBody(b, matches, hidden);
 }
 
-export function genusCertaintyForBody(b: BodyExoState, matches: SpeciesMatch[]): GenusCertaintyDTO | null {
+/**
+ * `hidden`: a genus that could grow here but whose rows are not shown (Bacterium with the switch off;
+ * candidatePipeline.ts hiddenBacteriumGenus). It counts as a candidate, so "certain" means the same with the switch
+ * on or off (owner 2026-12-15).
+ */
+export function genusCertaintyForBody(
+  b: BodyExoState,
+  matches: SpeciesMatch[],
+  hidden: HiddenGenus | null = null,
+): GenusCertaintyDTO | null {
   const signalCount = b.biologicalSignals;
   if (signalCount == null || !Number.isFinite(signalCount) || signalCount <= 0) return null;
 
@@ -169,6 +180,10 @@ export function genusCertaintyForBody(b: BodyExoState, matches: SpeciesMatch[]):
     if (!m.restoredForSignalCount) earned.add(dir);
     if (byDir.has(dir)) continue;
     byDir.set(dir, m.entry.genus?.trim() || dir);
+  }
+  if (hidden && !byDir.has(hidden.dir)) {
+    byDir.set(hidden.dir, hidden.name);
+    earned.add(hidden.dir);
   }
   const genera = [...byDir.values()].sort((x, y) => x.localeCompare(y));
   const candidateGenera = genera.length;
@@ -217,6 +232,7 @@ export function genusLikelihoodsForBody(
   matches: SpeciesMatch[],
   db: SpeciesDatabase,
   root: string,
+  hidden: HiddenGenus | null = null,
 ): GenusLikelihood[] | null {
   const signalCount = b.biologicalSignals;
   if (signalCount == null || !Number.isFinite(signalCount) || signalCount <= 0) return null;
@@ -229,13 +245,16 @@ export function genusLikelihoodsForBody(
     ),
   ].filter(Boolean);
   if (candidates.length === 0) return null;
+  // A hidden genus takes its share of the slots, and is left out of the answer (its rows are not shown).
+  if (hidden && !candidates.includes(hidden.dir)) candidates.push(hidden.dir);
 
   const confirmedIds = new Set(collectOwnOrganicLockSpeciesIds(b.organicGenusLocks, db));
   const known = [
     ...new Set(db.species.filter((e) => confirmedIds.has(e.id)).map((e) => e.genusDataDir)),
   ].filter((g) => candidates.includes(g));
 
-  return genusLikelihoods(table, candidates, signalCount, known)?.likelihoods ?? null;
+  const out = genusLikelihoods(table, candidates, signalCount, known)?.likelihoods ?? null;
+  return out && hidden ? out.filter((l) => l.genus !== hidden.dir) : out;
 }
 
 /**

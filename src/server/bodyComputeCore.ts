@@ -28,7 +28,7 @@ import { getProjectRoot } from "./paths.js";
 import type { GameStateStore } from "./gameState.js";
 import { shownSpeciesMatches, speciesMatchesCriteria } from "./matchSpecies.js";
 import { buildSpeciesMatchContext } from "./speciesMatchContext.js";
-import { candidateInputs, matchCandidates, rankCandidates, splitInputsFor } from "./candidatePipeline.js";
+import { candidateInputs, hiddenBacteriumGenus, matchCandidates, rankCandidates, splitInputsFor } from "./candidatePipeline.js";
 import { explainChances } from "./chanceWhy.js";
 import { resolveSpeciesPhoto } from "./speciesPhotos.js";
 import { lookupPrice, type PriceIndex } from "./priceList.js";
@@ -539,6 +539,11 @@ export function computeBodyUncached(
     includeBacterium: store.includeBacteriumInSearch,
   });
 
+  // Bacterium switched off: still counted towards the signals where it could grow, its rows hidden (owner 2026-12-15).
+  const hiddenGenus = store.includeBacteriumInSearch
+    ? null
+    : hiddenBacteriumGenus(b, { ...inputs, scan: mergedScan }, db, root);
+
   // Last, so no later copy of a row builds it (lazyMatchDetail.ts).
   if (scanForExo) {
     for (const m of matches) {
@@ -560,8 +565,8 @@ export function computeBodyUncached(
     matches,
     genusFilterActive: gfa,
     ambiguityNote: note,
-    genusCertainty: genusCertaintyForBody(b, matches),
-    genusLikelihoods: genusLikelihoodsForBody(b, matches, db, root),
+    genusCertainty: genusCertaintyForBody(b, matches, hiddenGenus),
+    genusLikelihoods: genusLikelihoodsForBody(b, matches, db, root, hiddenGenus),
     estimatedSurfaceTempK,
     speciesMatchContext: speciesMatchCtx,
     approximateMatchingUsed,
