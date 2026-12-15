@@ -43,6 +43,8 @@ const PAGE = 100;
 /** As far as a boxel can list (it was 30 pages, 3,000 systems: core boxels go to -17,719; T-MVS9JTOP-A782). */
 const MAX_PAGES = Math.ceil(BOXEL_MAX_ROWS / PAGE);
 export const LOOKUP_CACHE_DAYS = 30;
+/** A boxel kept by `since=` pages is read whole again after this long (see BoxelLookupRecord.wholeAt). */
+export const WHOLE_EVERY_MS = 7 * 86_400_000;
 /** EDEXO-API serves up to 1,000 systems a page; the deepest boxel (-17,719) is 18 pages. */
 const EDEXO_API_PAGE = 1000;
 const EDEXO_API_MAX_PAGES = Math.ceil(BOXEL_MAX_ROWS / EDEXO_API_PAGE) + 1;
@@ -89,6 +91,12 @@ export interface BoxelLookupRecord {
    * count as not looked up.
    */
   q?: number;
+  /**
+   * When EDEXO-API last gave the whole boxel (not a `since=` page). A `since=` page misses what the service took in
+   * late with an old date (a Spansh delta, the month file, an archive day read by hand; Fable review 2026-12-15 L1),
+   * so a boxel kept this way is read whole again once a week (WHOLE_EVERY_MS). Absent (older records): read whole.
+   */
+  wholeAt?: string;
 }
 
 /** The record format of a look-up made with the prefix search. */
@@ -280,10 +288,19 @@ export function createBoxelLookups(opts: {
     try {
       // EDEXO-API first: the whole boxel in a page per 1,000 systems. Not reached / not known: Spansh as before. A whole
       // earlier EDEXO-API look-up asks only for what changed since (Fable review 2026-12-13 P4: `since=`), its systems
-      // kept and the changed ones replaced.
-      const sinceOf = before && before.source === "edexo-api" && before.complete && before.q === LOOKUP_QUERY ? sinceFor(before.fetchedAt) : null;
-      const changed = sinceOf ? await fromEdexoApi(prefix, sinceOf) : null;
-      const own = changed ? { ...before!.systems, ...changed } : await fromEdexoApi(prefix);
+      // kept and the changed ones replaced. The page's `count` is the boxel's whole number of systems: when the kept
+      // ones and the changed ones do not add up to it, the service took in systems with an old date (review 2026-12-15
+      // L1) and the boxel is read whole; so it is once a week whatever the count says (a body added to a known system).
+      const kept = before && before.source === "edexo-api" && before.complete && before.q === LOOKUP_QUERY ? before : null;
+      const wholeDue = !kept?.wholeAt || !(now() - Date.parse(kept.wholeAt) < WHOLE_EVERY_MS);
+      const sinceOf = kept && !wholeDue ? sinceFor(kept.fetchedAt) : null;
+      const sincePage = sinceOf ? await fromEdexoApi(prefix, sinceOf) : null;
+      let changed = sincePage ? sincePage.systems : null;
+      if (sincePage && kept && sincePage.count != null && sincePage.count !== Object.keys({ ...kept.systems, ...sincePage.systems }).length)
+        changed = null;
+      const whole = changed || stopAsked ? null : await fromEdexoApi(prefix);
+      const own = changed ? { ...kept!.systems, ...changed } : (whole?.systems ?? null);
+      const wholeAt = changed ? kept!.wholeAt : new Date(now()).toISOString();
       if (stopAsked) {
         // Stopped while EDEXO-API was asked: nothing new read, so the last look-up stays (an empty one never replaces it).
         records = [...(before ? [before] : []), ...records.filter((r) => !same(r))];
@@ -308,7 +325,7 @@ export function createBoxelLookups(opts: {
         complete = true;
         // Its answer is the whole of it (owner 2026-12-10: "no record" counts): EDSM is not asked for what it lacks.
         records = [
-          { prefix, fetchedAt: new Date(now()).toISOString(), complete, systems: { ...systems }, ...(extra ? { edsmExtra: extra } : {}), source: "edexo-api" as const, q: LOOKUP_QUERY },
+          { prefix, fetchedAt: new Date(now()).toISOString(), complete, systems: { ...systems }, ...(extra ? { edsmExtra: extra } : {}), source: "edexo-api" as const, q: LOOKUP_QUERY, ...(wholeAt ? { wholeAt } : {}) },
           ...records.filter((r) => !same(r)),
         ];
         persist();
@@ -423,26 +440,32 @@ export function createBoxelLookups(opts: {
 
   /**
    * The boxel's systems from EDEXO-API, by number (none when it doesn't know the boxel: its "no record" is the answer,
-   * owner 2026-12-10); null when it can't be asked or failed midway.
+   * owner 2026-12-10), with the boxel's whole number of systems as the service counts it (also on a `since=` page);
+   * null when it can't be asked or failed midway.
    */
-  async function fromEdexoApi(prefix: string, since?: string): Promise<Record<string, LookupSystemFacts> | null> {
+  async function fromEdexoApi(
+    prefix: string,
+    since?: string,
+  ): Promise<{ systems: Record<string, LookupSystemFacts>; count: number | null } | null> {
     const api = opts.edexoApi;
     // Options' "Spansh and EDSM only", or the service has boxels off (review 2026-12-11 §1.5): not asked.
     if (!api?.usable || lookupMode() === "others-only" || frontState("boxels") === "off") return null;
     const out: Record<string, LookupSystemFacts> = {};
+    let count: number | null = null;
     let from = 0;
     for (let i = 0; i < EDEXO_API_MAX_PAGES && !stopAsked; i++) {
       const page = await api.getJson<EdexoApiBoxelPage>(
         `/v1/boxel?prefix=${encodeURIComponent(prefix)}&from=${from}&limit=${EDEXO_API_PAGE}${since ? `&since=${encodeURIComponent(since)}` : ""}`,
       );
-      if (page === null && i === 0) return out;
+      if (page === null && i === 0) return { systems: out, count: 0 };
       if (!page || !Array.isArray(page.systems)) return null;
+      if (i === 0 && typeof page.count === "number" && Number.isFinite(page.count)) count = page.count;
       for (const s of page.systems) {
         const f = spanshSearchSystemFacts(withLoggedSpecies(edexoApiSystemAsSpansh(s), s, page.bio?.[s.id64]), opts.isPlant);
         if (f && Number.isInteger(s.n)) out[String(s.n)] = f;
       }
       if (state) state = { ...state, pages: i + 1, systems: Object.keys(out).length };
-      if (page.next == null) return out;
+      if (page.next == null) return { systems: out, count };
       from = page.next;
     }
     return null;
@@ -525,9 +548,11 @@ export function createBoxelLookups(opts: {
 }
 
 /**
- * The `since=` for a boxel asked again: the last look-up's time, a week and a day earlier. EDEXO-API dates a system by
- * the newest observation in it, and the archive top-ups bring a day's (the weekly run: a week's) observations late:
- * anything that arrived after the last look-up is newer than this.
+ * The `since=` for a boxel asked again: the last look-up's time, a week and a day earlier. EDEXO-API up to 0.1.9 dates a
+ * system by the newest observation in it, and the archive top-ups bring a day's (the weekly run: a week's) observations
+ * late: anything that arrived after the last look-up is newer than this. What arrives with an older date still is
+ * caught by the count check and the weekly whole read in `run` (review 2026-12-15 L1); 0.1.10 answers `since=` by the
+ * time it wrote a system, which needs no slack at all.
  */
 export function sinceFor(fetchedAt: string): string | null {
   const t = Date.parse(fetchedAt);

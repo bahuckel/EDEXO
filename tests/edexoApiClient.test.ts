@@ -5,7 +5,7 @@
 import { gameEnglishNames } from "../src/server/journalEnglish.js";
 import { describe, expect, it } from "vitest";
 import { EdexoApiClient, edexoApiSystemAsSpansh, type EdexoApiBoxelSystem, type EdexoApiReply } from "../src/server/edexoApiClient.js";
-import { createBoxelLookups, sinceFor } from "../src/server/boxelLookup.js";
+import { createBoxelLookups, sinceFor, WHOLE_EVERY_MS } from "../src/server/boxelLookup.js";
 import { GALAXY_SEARCH_TIMEOUT_MS } from "../src/server/galaxySearchKnownBodies.js";
 
 const isPlant = (g: string) => ["Bacterium"].includes(g);
@@ -241,6 +241,46 @@ describe("a boxel looked up on EDEXO-API first", () => {
     expect(rec.fetchedAt).toBe(new Date(t).toISOString());
     expect(l.status()?.note).toBe("3 systems known (EDEXO-API); 1 changed since the last look-up.");
     expect(sinceFor("not a time")).toBeNull();
+  });
+
+  it("a since= page whose count does not add up, or a week since the last whole read, reads the boxel whole (review 2026-12-15 L1)", async () => {
+    const t0 = Date.parse("2026-12-13T10:00:00Z");
+    let t = t0;
+    let round = 0;
+    const whole3 = { prefix: "Eol Prou AB-C d1-", count: 3, top: 9, next: null, systems: [sys(0), sys(4), sys(9)] };
+    const whole5 = { prefix: "Eol Prou AB-C d1-", count: 5, top: 12, next: null, systems: [sys(0), sys(4), sys(7), sys(9), sys(12)] };
+    const { c, urls } = client([
+      (url) => {
+        if (round === 0) return ok(whole3);
+        // the service took in systems 7 and 12 late, dated years back: the since= page has none of them, its count has
+        if (url.includes("since=")) return ok({ prefix: "Eol Prou AB-C d1-", count: 5, top: 12, next: null, systems: [] });
+        return ok(whole5);
+      },
+    ]);
+    const l = createBoxelLookups({ filePath: null, isPlant, gapMs: 0, edexoApi: c, now: () => t });
+    const look = async () => {
+      l.start("Eol Prou AB-C d1-5");
+      while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
+    };
+    await look();
+    expect(l.get("Eol Prou AB-C d1-")!.wholeAt).toBe(new Date(t0).toISOString());
+    round = 1;
+    t = t0 + 2 * 86_400_000;
+    await look();
+    expect(urls[1]).toContain("since=");
+    expect(urls[2]).not.toContain("since=");
+    expect(Object.keys(l.get("Eol Prou AB-C d1-")!.systems).sort()).toEqual(["0", "12", "4", "7", "9"]);
+    expect(l.get("Eol Prou AB-C d1-")!.wholeAt).toBe(new Date(t).toISOString());
+    // counts agree now: a since= page only
+    const asked = urls.length;
+    t = t0 + 4 * 86_400_000;
+    await look();
+    expect(urls.length).toBe(asked + 1);
+    expect(urls[asked]).toContain("since=");
+    // a week after the last whole read: whole again, no since=
+    t = t0 + 2 * 86_400_000 + WHOLE_EVERY_MS + 1;
+    await look();
+    expect(urls[urls.length - 1]).not.toContain("since=");
   });
 
   it("gives a galaxy search its own time: a look-up's 8 s cut the first one on the NAS (2026-12-13)", async () => {
