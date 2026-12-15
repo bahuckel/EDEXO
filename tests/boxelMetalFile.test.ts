@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { downloadMetalFile, metalFileStatus, metalFullFilePath, probeMetalFileRelease, resetMetalFileRelease } from "../src/server/boxelMetalFile.js";
+import { downloadMetalFile, metalFileSha, metalFileStatus, metalFullFilePath, probeMetalFileRelease, resetMetalFileRelease } from "../src/server/boxelMetalFile.js";
 import { clearMetalTable, fileMetalOf, loadMetalTable } from "../src/server/boxelMetal.js";
 
 /** A boxel-metal file with one code-d boxel (key 5, factor byte 170 → 0.95 + 170 × 0.0003 = 1.001, 2 witnesses). */
@@ -39,14 +39,15 @@ afterAll(() => {
 beforeEach(() => {
   resetMetalFileRelease();
   rmSync(metalFullFilePath(), { force: true });
+  rmSync(`${metalFullFilePath()}.sha256`, { force: true });
   clearMetalTable();
 });
 
-function fakeFetch(file: Buffer, sha: string): typeof fetch {
+function fakeFetch(file: Buffer, sha: string, boxels = 1): typeof fetch {
   const gz = gzipSync(file);
   return (async (url: string | URL) => {
     const u = String(url);
-    if (u.endsWith("boxel-metal.meta.json")) return new Response(JSON.stringify({ boxels: 1, bytes: gz.length, sha256: sha }), { status: 200 });
+    if (u.endsWith("boxel-metal.meta.json")) return new Response(JSON.stringify({ boxels, bytes: gz.length, sha256: sha }), { status: 200 });
     if (u.endsWith("boxel-metal.bin.gz")) return new Response(gz, { status: 200, headers: { "content-length": String(gz.length) } });
     return new Response("", { status: 404 });
   }) as typeof fetch;
@@ -69,6 +70,32 @@ describe("the full metallicity file", () => {
     const t = loadMetalTable(path.join(__dirname, ".."));
     expect(t?.from).toBe("spansh");
     expect(fileMetalOf(t, 3, 5)).toEqual({ factor: 1.001, witnesses: 2, from: "spansh" });
+  });
+
+  // Owner 2026-12-15 ("update check + upload"): a file already here is offered again when the release holds another.
+  it("says when the release holds a newer file: another count, or another checksum once it is known", async () => {
+    const file = tinyFile();
+    const sha = createHash("sha256").update(file).digest("hex");
+    await downloadMetalFile(() => {}, fakeFetch(file, sha));
+    expect(metalFileSha()).toBe(sha);
+    expect(metalFileStatus()).toMatchObject({ present: true, update: false });
+    // The same count, another checksum (a rebuild of the same boxels).
+    resetMetalFileRelease();
+    await probeMetalFileRelease(fakeFetch(file, "a".repeat(64)), 1, true);
+    expect(metalFileStatus().update).toBe(true);
+    // A file from before 1.4.7 has no checksum beside it: only the count tells.
+    rmSync(`${metalFullFilePath()}.sha256`, { force: true });
+    expect(metalFileSha()).toBeNull();
+    expect(metalFileStatus().update).toBe(false);
+    resetMetalFileRelease();
+    await probeMetalFileRelease(fakeFetch(file, "a".repeat(64), 2), 1, true);
+    expect(metalFileStatus().update).toBe(true);
+    // The update replaces it whole and keeps the new checksum.
+    const newer = tinyFile(2);
+    const newerSha = createHash("sha256").update(newer).digest("hex");
+    await downloadMetalFile(() => {}, fakeFetch(newer, newerSha, 2));
+    expect(metalFileStatus()).toMatchObject({ present: true, boxels: 2, update: false });
+    expect(metalFileSha()).toBe(newerSha);
   });
 
   it("leaves out a download that does not match the release's checksum", async () => {

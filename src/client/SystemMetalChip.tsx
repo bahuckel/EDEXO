@@ -15,6 +15,8 @@ interface MetalFileStatus {
   downloading: { done: number; total: number | null } | null;
   error: string | null;
   release: { boxels: number; bytes: number } | null;
+  /** Here, and the release holds another one (server/boxelMetalFile.ts). */
+  update?: boolean;
 }
 
 /*
@@ -35,7 +37,8 @@ const subscribeMetalFile = (f: () => void) => {
 
 /**
  * The full metallicity file, offered where the shipped one has nothing or only the EDDN year (owner 2026-12-05: "Big
- * factor file > Separate download"; server/boxelMetalFile.ts). Nothing shows when it is here or the release has none.
+ * factor file > Separate download"; server/boxelMetalFile.ts), and its update when the release holds a newer one (owner
+ * 2026-12-15). Nothing shows when it is here and current, or the release has none.
  */
 export function MetalFileOffer() {
   const [st, setSt] = useState<MetalFileStatus | null>(null);
@@ -63,17 +66,29 @@ export function MetalFileOffer() {
     return () => window.clearInterval(t);
   }, [st?.downloading, load]);
   if (!st) return null;
-  if (st.present)
+  const d = st.downloading;
+  if (st.present && !st.update && !d)
     return started && st.boxels != null ? (
       <p className="sys-metal-pop__line dim">Full file in place: {(st.boxels / 1e6).toFixed(1)} million boxels.</p>
     ) : null;
-  if (!st.release) return null;
-  const d = st.downloading;
+  if (!st.release && !d) return null;
   const pct = d && d.total ? Math.round((d.done / d.total) * 100) : null;
   return (
     <p className="sys-metal-pop__line" title="Every main star in Spansh's dump and the EDDN year: the boxel's metallicity for far more boxels than the installer carries. It lands beside your settings; an update leaves it alone.">
       {d ? (
         <>Downloading the full metallicity file{pct != null ? ` (${pct} %)` : ""}…</>
+      ) : !st.release ? null : st.present ? (
+        <button
+          type="button"
+          className="btn secondary ui-btn ui-btn--secondary ui-btn--sm"
+          title="The release holds a newer full file. It replaces yours whole."
+          onClick={() => {
+            setStarted(true);
+            void sendJson("/api/boxel/metal-file/download", {}).then(() => load());
+          }}
+        >
+          Update the full metallicity file ({(st.release.boxels / 1e6).toFixed(1)} million boxels, {Math.round(st.release.bytes / 1e6)} MB)
+        </button>
       ) : (
         <button
           type="button"

@@ -262,7 +262,7 @@ export function dataDownloadRows(ctx: DataDownloadContext, now = Date.now()): Da
     here: mt.present ? join(mt.boxels != null && `${fmtCount(mt.boxels)} boxels`, onPc(mtFile)) : null,
     latest: mt.release ? join(`${fmtCount(mt.release.boxels)} boxels`, up(METAL_FULL_REMOTE)) : "not on the release yet",
     bytes: mt.release?.bytes ?? null,
-    state: !mt.present ? "missing" : mt.release ? (mt.release.boxels !== mt.boxels || newerUpload(mtFile, a.get(METAL_FULL_REMOTE)) === true ? "update" : "current") : "unknown",
+    state: !mt.present ? "missing" : mt.release ? (mt.update || newerUpload(mtFile, a.get(METAL_FULL_REMOTE)) === true ? "update" : "current") : "unknown",
     downloading: mt.downloading,
     error: mt.error,
     offered: mt.release != null || mt.present,
