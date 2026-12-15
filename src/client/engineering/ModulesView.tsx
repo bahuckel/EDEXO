@@ -632,7 +632,8 @@ export function BlueprintPanel({
               ? `★ The one to fly to for G${target}: ${go.name}, the nearest you unlocked who rolls it.`
               : `None you unlocked rolls G${target} at your rank with them yet: a rank rises by rolling lower grades there; what unlocks the others is under their names.`}
           </p>
-          <table className="eng-engs">
+          {/* eng-engs--offers: each engineer on two lines on a phone (Fable review G6; engineering.css). */}
+          <table className="eng-engs eng-engs--offers">
             <tbody>
               {offers.map((o) => (
                 <tr key={o.name} className={`${o.maxGrade < target ? "is-dim" : ""}${go?.name === o.name ? " is-pick" : ""}`}>

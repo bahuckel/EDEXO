@@ -730,6 +730,55 @@
 .eng-engs tr.is-pick td {
   background: var(--accent-a06);
 }
+/* "up to G5" on one line (it wrapped to "up to / G5" on a wide window; Fable review 2026-12-13 R4). */
+.eng-engs--offers td:nth-child(2) {
+  white-space: nowrap;
+}
+/*
+  A phone (Fable review 2026-12-15 G6: at 420 px the names wrapped a word a line and the distance left the screen):
+  each engineer on two lines, the name and the distance, then the grade, the standing and the base.
+*/
+@media (max-width: 600px) {
+  .eng-engs--offers,
+  .eng-engs--offers tbody {
+    display: block;
+  }
+  .eng-engs--offers tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0.1rem 0.5rem;
+    padding: 0.3rem 0.5rem;
+    border-bottom: 1px solid var(--accent-a06);
+  }
+  .eng-engs--offers tr.is-pick {
+    background: var(--accent-a06);
+  }
+  .eng-engs--offers td,
+  .eng-engs--offers tr.is-pick td {
+    min-width: 0;
+    padding: 0;
+    border-bottom: 0;
+    background: none;
+  }
+  .eng-engs--offers td:nth-child(1) {
+    grid-area: 1 / 1 / 2 / 4;
+    overflow-wrap: anywhere;
+  }
+  .eng-engs--offers td:nth-child(5) {
+    grid-area: 1 / 4;
+  }
+  .eng-engs--offers td:nth-child(2) {
+    grid-area: 2 / 1;
+  }
+  .eng-engs--offers td:nth-child(3) {
+    grid-area: 2 / 2;
+  }
+  .eng-engs--offers td:nth-child(4) {
+    grid-area: 2 / 3 / 3 / 5;
+    overflow-wrap: anywhere;
+  }
+}
 .eng-star {
   color: var(--accent-bright);
 }
