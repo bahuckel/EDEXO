@@ -277,6 +277,21 @@ describe("rolls per grade since Update 18.08", () => {
     expect(blueprintRolls(data, reply({}), mt, "FSD_LongRange", 3, 3, 0.4).rolls[0]!.rolls).toBe(3);
   });
 
+  it("counts two thirds written 0.66 as one roll left at 3 rolls a grade (Fable review R2, 2026-12-15 G8)", () => {
+    const [mt, t] = Object.entries(data.moduleTypes).find(([, x]) => x.engineers.FSD_LongRange)!;
+    const eng = Object.entries(t.engineers.FSD_LongRange!).find(([, g]) => g === 5)![0];
+    // Rank 5 rolls G3 in 3: a third a roll. His journals write two thirds as 0.6657, 0.666 and 0.66.
+    const r = withEngineer(eng, 5);
+    const left = (q: number) => blueprintRolls(data, r, mt, "FSD_LongRange", 3, 3, q).rolls[0]!.rolls;
+    expect(left(0.66)).toBe(1);
+    expect(left(0.666)).toBe(1);
+    expect(left(0.6657)).toBe(1);
+    // A third done: two left; a true 0.65 (1.05 rolls) still two.
+    expect(left(0.33)).toBe(2);
+    expect(left(0.3329)).toBe(2);
+    expect(left(0.65)).toBe(2);
+  });
+
   it("files every Manticore Oppressor grade under the journal's name (Fable review K7)", () => {
     const grades = data.onFoot.filter((o) => o.mod === "Manticore Oppressor").map((o) => o.grade);
     expect(grades.sort()).toEqual([2, 3, 4, 5]);

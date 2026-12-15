@@ -224,8 +224,9 @@ export function blueprintRolls(
   const add = (grade: number, share: number) => {
     const at = go ?? pickEngineer(offers, grade);
     const per = at ? rollsAbout(grade, at.rank) : null;
-    // The journal's quality is rounded (a third done reads 0.333): (1 − 0.333) × 3 = 2.001 must stay 2 rolls (Fable review).
-    const n = Math.max(1, Math.ceil((per ?? 5) * share - 0.01));
+    // The journal's quality is rounded: a third done reads 0.3329, 0.333 or 0.3333, two thirds 0.6657, 0.666 or 0.66.
+    // (1 − 0.66) × 3 = 1.02 must stay 1 roll and a true 0.65 (1.05) 2 (Fable review R2, G8): a margin of 0.03.
+    const n = Math.max(1, Math.ceil((per ?? 5) * share - 0.03));
     addNeeds(need, g[grade - 1]!.mats, n);
     rolls.push({ grade, rolls: n, known: per != null, engineer: per != null ? at!.name : null });
   };
