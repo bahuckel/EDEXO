@@ -56,6 +56,8 @@ function Tab({ opened, ship, reply }: { opened: number; ship: EngShip; reply: En
         onAddMany={list.addMany}
         onShowList={() => {}}
         onMaterial={() => {}}
+        picked={null}
+        onPicked={() => {}}
       />
       <output>{JSON.stringify(list.items)}</output>
     </ListContext.Provider>

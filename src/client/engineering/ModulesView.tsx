@@ -95,6 +95,8 @@ export function ModulesView({
   onAddMany,
   onShowList,
   onMaterial,
+  picked = null,
+  onPicked,
 }: {
   data: EngData;
   reply: EngReply;
@@ -110,9 +112,20 @@ export function ModulesView({
   onAddMany: (its: ListItem[], plan?: string) => void;
   onShowList: () => void;
   onMaterial: (sym: string) => void;
+  /**
+   * The picked module's slot, kept by the screen: a material opens Inventory and the way back finds the module still
+   * open (Fable review 2026-12-15, by the reader: it was forgotten).
+   */
+  picked?: string | null;
+  onPicked: (slot: string | null) => void;
 }) {
-  const [picked, setPicked] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
+  // Counts the picks: picking the same module again after scrolling away brings its panel back too (Fable review R4).
+  const [picks, setPicks] = useState(0);
+  const setPicked = (slot: string) => {
+    onPicked(slot);
+    setPicks((n) => n + 1);
+  };
   const modules = ship?.modules ?? null;
   const pickedModule = modules?.find((m) => m.slot === picked) ?? null;
   const states = useMemo(() => new Map((modules ?? []).map((m) => [m.slot, moduleState(data, reply, m)])), [data, reply, modules]);
@@ -124,7 +137,8 @@ export function ModulesView({
     if (!picked || !el) return;
     const r = el.getBoundingClientRect();
     if (r.top > window.innerHeight - 120 || r.bottom < 0) el.scrollIntoView({ block: "start", behavior: "smooth" });
-  }, [picked]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on each pick (and on the way back from Inventory), not on a new reply
+  }, [picks]);
 
   return (
     <div className="eng-modules">
@@ -561,9 +575,11 @@ export function BlueprintPanel({
   const [to, setTo] = useState(Math.min(max, Math.max(fromGrade + 1, 1)));
   const offers = useMemo(() => offersFor(data, reply, mtype, blueprint), [data, reply, mtype, blueprint]);
   if (!b) return null;
-  const target = Math.min(to, max);
   // A fitted grade not yet done (G5 at 40 %) still takes rolls: it can be picked to finish it (Fable review K5).
   const rest = fromGrade > 0 && quality < 1;
+  // Never a grade already done: after a roll lands the panel moves on with it (it stayed on a disabled "G4 (done)";
+  // Fable review 2026-12-15, by the reader).
+  const target = Math.min(max, Math.max(to, rest ? fromGrade : fromGrade + 1));
   const open = target > fromGrade || (rest && target === fromGrade);
   const plan = blueprintRolls(data, reply, mtype, blueprint, fromGrade, target, quality);
   const note = data.moduleTypes[mtype]?.notes?.[blueprint];

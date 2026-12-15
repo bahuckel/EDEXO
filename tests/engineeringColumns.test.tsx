@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { ModulesView } from "../src/client/engineering/ModulesView";
-import { click, engData, engModule, engReply, engShip, mount } from "./helpers/engFixture";
+import { engData, engModule, engReply, engShip, mount } from "./helpers/engFixture";
 
 const data = engData();
 const css = readFileSync("src/client/styles/engineering.css", "utf8");
@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 describe("the module list and its panel (Fable review G7)", () => {
-  it("sit in one container, the right column", async () => {
+  it("sit in one container, the right column", () => {
     view = mount();
     const ship = engShip(7, [engModule({ level: 3, quality: 1 })]);
     view.render(
@@ -39,9 +39,10 @@ describe("the module list and its panel (Fable review G7)", () => {
         onAddMany={() => {}}
         onShowList={() => {}}
         onMaterial={() => {}}
+        picked="FrameShiftDrive"
+        onPicked={() => {}}
       />,
     );
-    await click(view.host.querySelector(".eng-modrow--ship"));
     const cols = view.host.querySelector(".eng-ship__right > .eng-ship__cols");
     expect(cols).not.toBeNull();
     expect([...cols!.children].map((c) => c.className)).toEqual(["eng-modlist", "eng-ship__detail"]);

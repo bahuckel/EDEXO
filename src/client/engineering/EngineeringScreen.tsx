@@ -42,6 +42,8 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
   // -1: the ship flown.
   const [shipPick, setShipPick] = usePersistedState<number>("engineering.ship", -1, isShip);
   const [material, setMaterial] = useState<string | null>(null);
+  // The module picked in Modules, kept here so that a material's trip to Inventory and back keeps it open.
+  const [pickedSlot, setPickedSlot] = useState<string | null>(null);
   const [modulesMode, setModulesMode] = usePersistedState<ModulesMode>("engineering.modulesMode", "ship", isMode);
   const [picture, setPicture] = usePersistedState<boolean>("engineering.picture", true, isBool);
   const listApi = useMemo(() => ({ items: list.items, canSave, add: list.add, remove: list.remove }), [list.items, canSave, list.add, list.remove]);
@@ -107,6 +109,8 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
                 onAddMany={list.addMany}
                 onShowList={() => setView("list")}
                 onMaterial={pickMaterial}
+                picked={pickedSlot}
+                onPicked={setPickedSlot}
               />
             ) : view === "inventory" ? (
               <InventoryView data={data} reply={reply} picked={material} onPick={setMaterial} />
