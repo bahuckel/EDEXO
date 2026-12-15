@@ -250,8 +250,10 @@ export const LAYER_ARRANGE: {
   remap: boolean;
   poleFade: Record<string, number>;
 } = {
-  // docs/perf/1.4.7/layers (2026-12-14, variant f2): on the half of his photos it was tuned on, the arrangement score
-  // 7.95 -> 6.17; on the other half 7.27 -> 5.81; colour quantiles unchanged (dE 9.26 -> 9.31, 9.82 -> 9.84)
+  // docs/perf/1.4.7/layers (2026-12-14, variant f2 / hf2), the final score (with peakedness and the equator share):
+  // on the half of his photos it was tuned on 10.72 -> 7.87, on the other half 9.37 -> 7.76; colour quantiles
+  // unchanged (dE 9.26 -> 9.31, 9.82 -> 9.84). (7.95 -> 6.17 and 7.27 -> 5.81 were the same variant on the earlier
+  // score, before those two terms; review 2026-12-15 §5.)
   bands: 0.8,
   sharp: 5,
   streak: 1.25,
