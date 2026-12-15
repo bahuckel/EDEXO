@@ -60,7 +60,7 @@ export function PlanFromEdsy({
   const build = builds[pick] ?? null;
   const steps = useMemo(() => (build ? planSteps(data, build, ship) : []), [data, build, ship]);
   const fits = useMemo(() => (build ? planFits(data, build, ship) : []), [data, build, ship]);
-  const items = useMemo(() => planListItems(data, steps, build ? planKey(build) : undefined), [data, steps, build]);
+  const items = useMemo(() => planListItems(data, steps, build ? planKey(build, builds) : undefined), [data, steps, build, builds]);
   const sameShip = !!build && !!ship && ship.type.toLowerCase() === build.ship;
 
   return (
@@ -160,7 +160,7 @@ export function PlanFromEdsy({
               className="ui-btn ui-btn--primary ui-btn--sm"
               disabled={!canSave || !items.length}
               onClick={() => {
-                onAddMany(items, build ? planKey(build) : undefined);
+                onAddMany(items, build ? planKey(build, builds) : undefined);
                 setAdded(items.length);
               }}
             >

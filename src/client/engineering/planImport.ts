@@ -184,8 +184,24 @@ export function planFits(data: EngData, build: PlanBuild, ship: EngShip | null):
   return build.modules.filter((m) => fitted.get(m.slot) !== m.item).map((m) => ({ slot: m.slot, name: itemName(data, m.item) }));
 }
 
-/** The key a build's items carry on the shopping list: reading the same build again replaces them. */
-export const planKey = (b: PlanBuild): string => [b.ship, b.name, b.ident].join("|").slice(0, 120);
+/**
+ * The key a build's items carry on the shopping list: reading the same build again replaces them. Ship, name and ident
+ * alone let two unnamed builds of one ship type in the same paste (a fleet) share a key, so adding the second replaced
+ * the first's items (Fable review 2026-12-13 R4): with the paste's builds given, the second and later of a key get
+ * "#2", "#3" by their order, which the same paste read again gives back. The first keeps the old key (lists saved
+ * before stay matched); the server keeps 120 characters, so a numbered key shortens its base to fit the number.
+ */
+export function planKey(b: PlanBuild, all?: readonly PlanBuild[]): string {
+  const keyOf = (x: PlanBuild) => [x.ship, x.name, x.ident].join("|").slice(0, 120);
+  const base = keyOf(b);
+  if (!all) return base;
+  let n = 0;
+  for (const o of all) {
+    if (o === b) break;
+    if (keyOf(o) === base) n++;
+  }
+  return n ? `${base.slice(0, 115)}#${n + 1}` : base;
+}
 
 /** The open steps as shopping list items: a blueprint from the fitted grade to the build's, and the effect. */
 export function planListItems(data: EngData, steps: readonly PlanStep[], plan?: string): ListItem[] {

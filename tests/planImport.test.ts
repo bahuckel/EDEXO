@@ -147,6 +147,22 @@ describe("plan from EDSY: half-done grades, blueprint changes, reading again (Fa
     );
     expect(steps[0]).toMatchObject({ from: 0, effectToDo: true });
   });
+
+  it("gives two unnamed builds of one ship type in one paste their own keys, the same on a second read (review R4)", () => {
+    const b = (): PlanBuild => ({ ship: "python", name: "", ident: "", from: "EDSY", modules: [] });
+    const paste = [b(), { ...b(), ship: "anaconda" }, b(), b()];
+    const keys = paste.map((x) => planKey(x, paste));
+    expect(keys).toEqual(["python||", "anaconda||", "python||#2", "python||#3"]);
+    // the first keeps the key a list saved before carries; read again, the same keys come back
+    expect(planKey(paste[0]!)).toBe(keys[0]);
+    const again = [b(), { ...b(), ship: "anaconda" }, b(), b()];
+    expect(again.map((x) => planKey(x, again))).toEqual(keys);
+    // the server keeps 120 characters: a numbered key stays distinct within them
+    const long = [{ ...b(), name: "x".repeat(200) }, { ...b(), name: "x".repeat(200) }];
+    const lk = long.map((x) => planKey(x, long));
+    expect(lk[1]!.length).toBeLessThanOrEqual(120);
+    expect(lk[1]!.slice(0, 120)).not.toBe(lk[0]!.slice(0, 120));
+  });
 });
 
 describe("plan from EDSY: a real export", () => {
