@@ -19,6 +19,12 @@ function complete(d: HudSnapshot): boolean {
   The mark as the game draws it (owner 2026-12-13, with a shot of it): a flat-topped hexagon of 24 small triangles as a
   spinner going round: triangles fly in at the head and light up brightest, the trail behind dims to a dark ember and
   goes out, and a gap stays empty until the head comes round again (hud.css fss-jump-turn).
+
+  Opacity only (review 2026-12-15; owner: "apply it"): animating `fill` made the browser restyle and repaint the mark
+  every frame (84 ms a second in the HUD). Each triangle is a group that carries the opacity and the fly-in, holding
+  one copy per colour of the trail (near white, bright, HUD, ember); the next colour fades in over the last, so the
+  group shows the same colour at the same opacity (docs/perf/1.4.7/jumpmark: 1.6 ms a second instead of 123, mean
+  difference 2 of 255).
 */
 type Jump = NonNullable<HudSnapshot["hyperspaceJump"]>;
 /** Tonnes as a jump takes them: a long jump in tenths or hundredths, a short hop in thousandths (0.0021 t). */
@@ -86,6 +92,8 @@ export function jumpTriangles(n = 2, radius = 46): JumpTri[] {
 }
 
 const JUMP_TRIS = jumpTriangles();
+/** The trail's colours, bottom to top (hud.css .fss-jump__c0-3). */
+const JUMP_LAYERS = [0, 1, 2, 3] as const;
 /** One turn of the spinner, seconds. */
 const TURN_S = 1.5;
 
@@ -96,20 +104,23 @@ function Hyperspace({ j }: { j: Jump }) {
       <div className="fss-jump" data-f="hyperspace" title={"Hyperspace jump to " + j.starSystem}>
         <svg className="fss-jump__hex" viewBox="-56 -56 112 112" aria-hidden="true">
           {JUMP_TRIS.map((t, i) => (
-            <polygon
+            <g
               key={i}
               className="fss-jump__tri"
-              points={t.points}
               style={
                 {
                   "--b": t.base,
                   "--dx": t.dx.toFixed(2) + "px",
                   "--dy": t.dy.toFixed(2) + "px",
                   // Negative: every triangle is mid-turn from the first frame, so the spinner is already going round.
-                  animationDelay: (-(1 - t.turn) * TURN_S).toFixed(3) + "s",
+                  "--delay": (-(1 - t.turn) * TURN_S).toFixed(3) + "s",
                 } as CSSProperties
               }
-            />
+            >
+              {JUMP_LAYERS.map((c) => (
+                <polygon key={c} className={"fss-jump__c" + c} points={t.points} />
+              ))}
+            </g>
           ))}
         </svg>
         <div className="fss-jump__text">Hyperspace jump in progress...</div>

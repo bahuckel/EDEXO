@@ -108,6 +108,11 @@ describe("the Discovery scan section during a jump", () => {
     expect(view.textContent).toContain("Hyperspace jump in progress...");
     // The game's mark (owner 2026-12-13): a spinner of 24 small triangles (hudJumpMark.test.ts checks the tiling).
     expect(view.querySelectorAll(".fss-jump__tri")).toHaveLength(24);
+    // Opacity only (review 2026-12-15): each triangle a group of one copy per trail colour, each with its own delay.
+    expect(view.querySelectorAll(".fss-jump__tri > polygon")).toHaveLength(96);
+    const g = view.querySelector<SVGGElement>(".fss-jump__tri")!;
+    expect(g.style.getPropertyValue("--delay")).toMatch(/^-?\d+\.\d{3}s$/);
+    expect([...g.children].map((c) => c.getAttribute("class"))).toEqual(["fss-jump__c0", "fss-jump__c1", "fss-jump__c2", "fss-jump__c3"]);
     const rows = view.querySelectorAll(".fss-jump__nums > div");
     expect(rows).toHaveLength(2);
     expect(rows[0]!.textContent).toBe("45.30ly");

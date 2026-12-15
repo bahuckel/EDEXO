@@ -657,46 +657,121 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
   The game's jump mark (owner 2026-12-13, from his shot): a spinner of 24 triangles. Each one, as the head comes round
   (its delay follows its angle): flies in from outside (--dx, --dy) and lights up brightest, dims through the trail to a
   dark ember, goes out, and stays out through the gap until the head is back. --b: its own slight brightness.
+  Opacity and transform only (review 2026-12-15): the group (.fss-jump__tri) carries the opacity and the fly-in; inside
+  it one copy per colour, bottom to top, each fading in over the one below, which stays at 1 until it is covered.
 */
 .fss-jump__tri {
-  fill: var(--hud-hi);
   opacity: 0;
   animation: fss-jump-turn 1.5s linear infinite;
+}
+.fss-jump__tri,
+.fss-jump__tri > polygon {
+  animation-delay: var(--delay, 0s);
+}
+.fss-jump__tri > polygon {
+  animation-duration: 1.5s;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+.fss-jump__c0 {
+  fill: color-mix(in srgb, var(--hud-hi) 70%, #fff);
+  animation-name: fss-jump-c0;
+}
+.fss-jump__c1 {
+  fill: var(--hud-hi);
+  animation-name: fss-jump-c1;
+}
+.fss-jump__c2 {
+  fill: var(--hud);
+  animation-name: fss-jump-c2;
+}
+.fss-jump__c3 {
+  fill: color-mix(in srgb, var(--hud) 60%, #000);
+  animation-name: fss-jump-c3;
 }
 @keyframes fss-jump-turn {
   0% {
     opacity: 0;
-    fill: color-mix(in srgb, var(--hud-hi) 70%, #fff);
     transform: translate(var(--dx, 0), var(--dy, 0));
   }
   7% {
     opacity: 1;
-    fill: color-mix(in srgb, var(--hud-hi) 70%, #fff);
     transform: translate(0, 0);
   }
   28% {
     opacity: calc(var(--b, 0.85) * 0.95);
-    fill: var(--hud-hi);
   }
   50% {
     opacity: calc(var(--b, 0.85) * 0.85);
-    fill: var(--hud);
   }
   66% {
     opacity: calc(var(--b, 0.85) * 0.55);
-    fill: color-mix(in srgb, var(--hud) 60%, #000);
   }
   74%,
   100% {
     opacity: 0;
-    fill: color-mix(in srgb, var(--hud) 60%, #000);
     transform: translate(0, 0);
   }
 }
+/* near white to 28 %, bright 7-28 % in and to 50 %, HUD 28-50 % in and to 66 %, ember 50-66 % in to the end */
+@keyframes fss-jump-c0 {
+  0%,
+  28% {
+    opacity: 1;
+  }
+  28.01%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes fss-jump-c1 {
+  0%,
+  7% {
+    opacity: 0;
+  }
+  28%,
+  50% {
+    opacity: 1;
+  }
+  50.01%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes fss-jump-c2 {
+  0%,
+  28% {
+    opacity: 0;
+  }
+  50%,
+  66% {
+    opacity: 1;
+  }
+  66.01%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes fss-jump-c3 {
+  0%,
+  50% {
+    opacity: 0;
+  }
+  66%,
+  100% {
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .fss-jump__tri {
+  .fss-jump__tri,
+  .fss-jump__tri > polygon {
     animation: none;
+  }
+  .fss-jump__tri {
     opacity: var(--b, 0.85);
+  }
+  .fss-jump__tri > polygon:not(.fss-jump__c1) {
+    opacity: 0;
   }
 }
 .fss-jump__text {
