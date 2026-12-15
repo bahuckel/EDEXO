@@ -224,12 +224,14 @@ export function EngShipOutline({
       <path className="eng-outline__hull" d={curvePath(full.map(([x, y]) => [X(x), Y(y)] as const))} />
       {marks.map((m) => {
         const cls = `eng-mark eng-mark--${m.group}${m.grade ? ` is-eng g${m.grade}` : ""}${picked === m.slot ? " is-picked" : ""}${hovered === m.slot ? " is-hover" : ""}`;
+        // Not a tab stop (Fable review 2026-12-15, by the reader: ~35 marks stood ahead of the list): the list beside it
+        // has every module and is the keyboard's way to pick one.
         return (
           <g
             key={m.slot}
             className={cls}
             role="button"
-            tabIndex={0}
+            tabIndex={-1}
             aria-label={m.label}
             aria-pressed={picked === m.slot}
             onClick={() => onPick(m.slot)}

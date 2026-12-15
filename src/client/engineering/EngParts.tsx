@@ -1,5 +1,5 @@
 /** Small parts the Engineering tab's views share: an ingredient list with what is held, a grade pip, a list button. */
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CAP, cargoKnown, heldOf, nameOf, type EngData, type EngReply } from "./engData";
 import { sameWork, useListApi, type ListItem } from "./useEngineering";
 
@@ -84,13 +84,31 @@ export function ListToggle({ item, disabled, label = "Add to shopping list" }: {
   // On the list when any line is the same work, also one "Add what is left" or an EDSY build put there (Fable review
   // G1: those carry their plan, and a second line of the same work would count it twice).
   const on = !!list?.items.some((x) => sameWork(x, item));
+  // The pressed button is replaced by the other one: focus goes with it instead of dropping to the page (Fable review
+  // 2026-12-15, by the reader).
+  const addRef = useRef<HTMLButtonElement>(null);
+  const removeRef = useRef<HTMLButtonElement>(null);
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    (on ? removeRef : addRef).current?.focus();
+  }, [on]);
   if (!list) return null;
   if (on)
     return (
       <span className="eng-onlist" role="status">
         <span className="eng-onlist__ok">On the list ✓</span>
         {list.canSave ? (
-          <button type="button" className="eng-link" onClick={() => list.remove(item)}>
+          <button
+            ref={removeRef}
+            type="button"
+            className="eng-link"
+            onClick={() => {
+              pressed.current = true;
+              list.remove(item);
+            }}
+          >
             remove
           </button>
         ) : null}
@@ -98,9 +116,13 @@ export function ListToggle({ item, disabled, label = "Add to shopping list" }: {
     );
   return (
     <button
+      ref={addRef}
       type="button"
       className="ui-btn ui-btn--secondary ui-btn--sm eng-add"
-      onClick={() => list.add(item)}
+      onClick={() => {
+        pressed.current = true;
+        list.add(item);
+      }}
       disabled={disabled || !list.canSave}
       title={!list.canSave ? (list.why ?? "The shopping list is kept on the PC") : "Add to the shopping list"}
     >

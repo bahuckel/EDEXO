@@ -390,6 +390,7 @@ function ModuleList({
                     <button
                       type="button"
                       className={`eng-modrow eng-modrow--ship${picked === m.slot ? " is-picked" : ""}${hovered === m.slot ? " is-hover" : ""}${e ? " is-eng" : ""}`}
+                      aria-pressed={picked === m.slot}
                       onClick={() => onPick(m.slot)}
                       onMouseEnter={() => onHover(m.slot)}
                       onFocus={() => onHover(m.slot)}
