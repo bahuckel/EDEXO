@@ -26,7 +26,8 @@ import {
 } from "./engData";
 import { unlockText } from "./ModulesView";
 import { useNearest } from "./NearestStations";
-import type { ListItem } from "./useEngineering";
+import { moduleKey, type ListItem } from "./useEngineering";
+import { liveLine } from "./listLines";
 import { MaterialBodies } from "./MaterialBodies";
 import { SiteHint, useMaterialSites } from "./MaterialSites";
 
@@ -127,9 +128,19 @@ export function ShoppingListView({
   /** Modules → Compare with an EDSY build (Fable review E10: the whole job in one step, offered where the list starts). */
   onPlan: () => void;
 }) {
+  // Each line as it counts now: a module's line from the module as it is, done ones left out (listLines.ts; the PC
+  // also takes them off the saved list: usePruneDone). `i`: the line's place in `items`, for the times box and Remove.
+  const open = useMemo(
+    () =>
+      items
+        .map((it, i) => ({ ...liveLine(data, reply, it), i }))
+        .filter((l) => !l.done),
+    [data, reply, items],
+  );
+  const openItems = useMemo(() => open.map((l) => l.it), [open]);
   const { lines, trades } = useMemo(() => {
     const total: Record<string, number> = {};
-    for (const it of items) addNeeds(total, needOf(data, it, reply));
+    for (const l of open) addNeeds(total, needOf(data, l.it, reply));
     const ls: Line[] = Object.entries(total).map(([sym, need]) => {
       const commodity = sym.startsWith("@");
       const m = data.materials[sym];
@@ -145,7 +156,7 @@ export function ShoppingListView({
     });
     ls.sort((a, b) => Number(b.short > 0) - Number(a.short > 0) || a.kind.localeCompare(b.kind) || (a.grade ?? 0) - (b.grade ?? 0) || nameOf(data, a.sym).localeCompare(nameOf(data, b.sym)));
     return { lines: ls, trades: tradesFor(data, reply, ls, total) };
-  }, [data, reply, items]);
+  }, [data, reply, open]);
   const sites = useMaterialSites(
     lines.filter((l) => l.short > 0 && l.kind !== "commodity" && l.kind !== "onfoot").map((l) => l.sym),
     reply.position,
@@ -156,7 +167,7 @@ export function ShoppingListView({
       {notice}
     </p>
   ) : null;
-  if (!items.length)
+  if (!open.length)
     return (
       <div className="eng-empty">
         {noticeLine}
@@ -168,7 +179,7 @@ export function ShoppingListView({
     );
   const short = lines.filter((l) => l.short > 0);
   const covered = lines.filter((l) => l.short <= 0);
-  const oldCosts = items.filter((it) => oldCostNote(data, it)).length;
+  const oldCosts = open.filter((l) => oldCostNote(data, l.it)).length;
   const table = (rows: Line[], withWhere: boolean) => (
     <table className="eng-total">
       <thead>
@@ -225,13 +236,19 @@ export function ShoppingListView({
           </button>
         </div>
         <ul className="eng-listitems">
-          {items.map((it, i) => (
-            <li key={`${it.kind}|${it.ref}|${it.mtype ?? ""}|${it.from ?? ""}|${it.to ?? ""}|${it.quality ?? ""}|${it.plan ?? ""}`}>
+          {open.map(({ it, i, fitted }) => (
+            // A module's line is one a module (four boosters: four keys); another by its work and plan.
+            <li key={moduleKey(it) ? `${it.kind}|${moduleKey(it)}` : `${it.kind}|${it.ref}|${it.mtype ?? ""}|${it.from ?? ""}|${it.to ?? ""}|${it.quality ?? ""}|${it.plan ?? ""}`}>
               <span className="eng-listitems__label">
                 {it.label}
                 {oldCostNote(data, it) ? (
                   <span className="eng-badge is-mid" title={oldCostNote(data, it)!}>
                     old cost
+                  </span>
+                ) : null}
+                {fitted === false ? (
+                  <span className="eng-badge is-dim" title="The ship's slot holds another module, or none: counted as it was added until this module is fitted there.">
+                    not fitted
                   </span>
                 ) : null}
               </span>
@@ -253,7 +270,7 @@ export function ShoppingListView({
         ) : null}
       </section>
       <section>
-        <TripStops data={data} reply={reply} items={items} lines={lines} />
+        <TripStops data={data} reply={reply} items={openItems} lines={lines} />
         <h4 className="eng-h4">{short.length ? `Short (${short.length})` : "Nothing short: every material is on hand"}</h4>
         {short.length ? table(short, true) : null}
         {covered.length ? (

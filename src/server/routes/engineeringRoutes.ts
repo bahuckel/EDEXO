@@ -266,6 +266,13 @@ export interface EngListItem {
   label: string;
   /** The EDSY build it came from (Plan from EDSY). */
   plan?: string;
+  /**
+   * The fitted module the line is for (owner 2026-12-15): the ship's id (the journal's ShipID), the slot and the module
+   * in it. Kept only together (ship and slot); a list saved before has none and is read as it was.
+   */
+  ship?: number;
+  slot?: string;
+  item?: string;
 }
 
 /** The list as sent, checked: short strings, small numbers, at most 300 entries; null when it is not a list. */
@@ -290,6 +297,14 @@ export function cleanList(v: unknown): EngListItem[] | null {
     if (to !== undefined) it.to = to;
     if (typeof o.quality === "number" && Number.isFinite(o.quality) && o.quality >= 0 && o.quality < 1) it.quality = Math.round(o.quality * 1000) / 1000;
     if (typeof o.plan === "string" && o.plan) it.plan = s(o.plan, 120);
+    // A module's line: a ShipID (a whole number) and a slot name ("TinyHardpoint3"), the module's symbol beside them.
+    const slot = s(o.slot, 60);
+    if (typeof o.ship === "number" && Number.isSafeInteger(o.ship) && o.ship >= 0 && slot) {
+      it.ship = o.ship;
+      it.slot = slot;
+      const item = s(o.item);
+      if (item) it.item = item;
+    }
     out.push(it);
   }
   return out;

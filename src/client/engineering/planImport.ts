@@ -12,6 +12,7 @@
 import type { EngShip } from "@shared/engineeringState";
 import { itemName, typeOfItem, type EngData } from "./engData";
 import type { ListItem } from "./useEngineering";
+import { blueprintLabel, tiedTo } from "./listLines";
 
 export interface PlanModule {
   slot: string;
@@ -203,26 +204,35 @@ export function planKey(b: PlanBuild, all?: readonly PlanBuild[]): string {
   return n ? `${base.slice(0, 115)}#${n + 1}` : base;
 }
 
-/** The open steps as shopping list items: a blueprint from the fitted grade to the build's, and the effect. */
-export function planListItems(data: EngData, steps: readonly PlanStep[], plan?: string): ListItem[] {
+/**
+ * The open steps as shopping list items: a blueprint from the fitted grade to the build's, and the effect. With `ship`
+ * (the ship the build was compared with, of the build's type) each item is that ship's module's line, slot by slot
+ * (owner 2026-12-15): "Add what is left" and the build then name the same module once, and the line follows the rolls.
+ * A slot the build fills with another module is tied to the build's module, so it counts from the start until that
+ * module is fitted.
+ */
+export function planListItems(data: EngData, steps: readonly PlanStep[], plan?: string, ship?: EngShip | null): ListItem[] {
   const out: ListItem[] = [];
   for (const s of steps) {
     if (s.done || s.preOnly || !s.mtype) continue;
     const typeName = data.moduleTypes[s.mtype]?.name ?? s.mtype;
     const tag = plan ? { plan } : {};
+    const tie = (it: ListItem) => (ship ? tiedTo(it, ship, s) : it);
     if (s.blueprint && (s.to > s.from || s.rest))
-      out.push({
-        kind: "blueprint",
-        ref: s.blueprint,
-        mtype: s.mtype,
-        from: s.from,
-        to: s.to,
-        ...(s.quality < 1 && s.from > 0 ? { quality: s.quality } : {}),
-        qty: 1,
-        label: `${s.blueprintName} ${s.to > s.from ? `G${s.from + 1}–${s.to}` : `G${s.to} (the rest)`} (${typeName})`,
-        ...tag,
-      });
-    if (s.effectToDo && s.effect && data.effects[s.effect]) out.push({ kind: "effect", ref: s.effect, mtype: s.mtype, qty: 1, label: `${s.effectName ?? s.effect} (${typeName})`, ...tag });
+      out.push(
+        tie({
+          kind: "blueprint",
+          ref: s.blueprint,
+          mtype: s.mtype,
+          from: s.from,
+          to: s.to,
+          ...(s.quality < 1 && s.from > 0 ? { quality: s.quality } : {}),
+          qty: 1,
+          label: blueprintLabel(data, s.blueprint, s.mtype, s.from, s.to),
+          ...tag,
+        }),
+      );
+    if (s.effectToDo && s.effect && data.effects[s.effect]) out.push(tie({ kind: "effect", ref: s.effect, mtype: s.mtype, qty: 1, label: `${s.effectName ?? s.effect} (${typeName})`, ...tag }));
   }
   return out;
 }

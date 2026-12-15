@@ -7,6 +7,7 @@
  */
 import { commodityMergeBucket } from "@shared/colonize/commodityKey";
 import type { EngModule, EngineeringState } from "@shared/engineeringState";
+import { partOf } from "@shared/shipDamage";
 
 export type MatKind = "raw" | "manufactured" | "encoded";
 
@@ -235,8 +236,11 @@ export function blueprintRolls(
   return { need, rolls, engineer: go };
 }
 
-/** How many times the materials on hand cover a recipe, and what is short for one more. */
-export function coverage(reply: EngReply | null, need: Record<string, number>): { times: number; short: Record<string, number> } {
+/**
+ * How many times the materials on hand cover a recipe, and what is short for one more. `used`: what is already spoken
+ * for (the modules counted ready before this one; shipStates), taken off what is held first.
+ */
+export function coverage(reply: EngReply | null, need: Record<string, number>, used?: Record<string, number>): { times: number; short: Record<string, number> } {
   let times = Infinity;
   const short: Record<string, number> = {};
   for (const [k, n] of Object.entries(need)) {
@@ -246,7 +250,7 @@ export function coverage(reply: EngReply | null, need: Record<string, number>): 
       short[k] = n;
       continue;
     }
-    const have = heldOf(reply, k);
+    const have = Math.max(0, heldOf(reply, k) - (used?.[k] ?? 0));
     times = Math.min(times, Math.floor(have / n));
     if (have < n) short[k] = n - have;
   }
@@ -347,12 +351,28 @@ export function isPreEngineered(e: { engineer: string | null; engineerId: number
  * bought engineered, is at its top grade, or its next step (the rest of a half-done grade, else the next grade) can be
  * done now ("ready": the materials are held and an unlocked engineer rolls that grade), waits on an engineer ("locked":
  * materials held, none unlocked rolls it) or is short of some materials.
+ *
+ * `used`: the materials the modules counted ready before this one take (shipStates). A step its own materials cover
+ * but those left after them do not is "short" with `shared` (Fable review 2026-12-15, by the reader: four boosters
+ * needing the same materials, enough for one, read "4 ready"). `need`: what the step takes.
  */
 export type ModState =
   | { kind: "never" | "none" | "pre" | "top" }
-  | { kind: "ready" | "locked" | "short"; mtype: string; blueprint: string; level: number; quality: number; max: number; rest: boolean; short: number; engineer: string | null };
+  | {
+      kind: "ready" | "locked" | "short";
+      mtype: string;
+      blueprint: string;
+      level: number;
+      quality: number;
+      max: number;
+      rest: boolean;
+      short: number;
+      engineer: string | null;
+      need: Record<string, number>;
+      shared: boolean;
+    };
 
-export function moduleState(data: EngData, reply: EngReply | null, m: EngModule): ModState {
+export function moduleState(data: EngData, reply: EngReply | null, m: EngModule, used?: Record<string, number>): ModState {
   const mtype = typeOfItem(data, m.item);
   const t = mtype ? data.moduleTypes[mtype] : undefined;
   const e = m.engineering;
@@ -365,11 +385,47 @@ export function moduleState(data: EngData, reply: EngReply | null, m: EngModule)
   const to = rest ? e.level : e.level + 1;
   // One engineer for both (G2): the materials are counted at the rank of the engineer the row names.
   const plan = blueprintRolls(data, reply, mtype, e.blueprint, e.level, to, e.quality);
-  const cov = coverage(reply, plan.need);
+  const alone = coverage(reply, plan.need);
+  const cov = used ? coverage(reply, plan.need, used) : alone;
   const short = Object.keys(cov.short).length;
   const engineer = plan.engineer?.name ?? null;
   const kind = cov.times < 1 ? "short" : engineer ? "ready" : "locked";
-  return { kind, mtype, blueprint: e.blueprint, level: e.level, quality: e.quality, max, rest, short, engineer };
+  const shared = alone.times >= 1 && cov.times < 1;
+  return { kind, mtype, blueprint: e.blueprint, level: e.level, quality: e.quality, max, rest, short, engineer, need: plan.need, shared };
+}
+
+/** The groups a ship's modules are listed in, in this order (Modules view, and the order "ready now" counts in). */
+export const MODULE_GROUPS = ["core", "hardpoint", "utility", "optional"] as const;
+export type ModuleGroup = (typeof MODULE_GROUPS)[number];
+
+/** A fitted module's group (bulkheads are core); null for slots the list does not show (paint, cockpit, …). */
+export function moduleGroup(m: Pick<EngModule, "slot" | "item">): ModuleGroup | null {
+  return partOf(m.slot, m.item)?.group ?? (m.slot === "Armour" ? "core" : null);
+}
+
+/**
+ * Every fitted module's state, with materials two modules share counted once (Fable review 2026-12-15, by the reader:
+ * four shield boosters needing the same materials, enough for one, read "4 ready"). The modules are taken in the order
+ * the Modules view lists them, top to bottom (core, hardpoints, utility, optional internals; within a group the
+ * Loadout's slot order, which the game keeps), and a module is ready only when its next step's materials are still held
+ * after the ready ones above it took theirs. That order because it is the one on screen: a row that says "after the
+ * ones above" means the rows the commander sees above it, the core modules (FSD, thrusters, distributor) come first,
+ * and the same ship gives the same answer every time. A module that waits on an engineer takes nothing.
+ */
+export function shipStates(data: EngData, reply: EngReply | null, modules: readonly EngModule[]): Map<string, ModState> {
+  const rank = (m: EngModule) => {
+    const g = moduleGroup(m);
+    return g ? MODULE_GROUPS.indexOf(g) : MODULE_GROUPS.length;
+  };
+  const ordered = modules.map((m, i) => ({ m, i })).sort((a, b) => rank(a.m) - rank(b.m) || a.i - b.i);
+  const used: Record<string, number> = {};
+  const out = new Map<string, ModState>();
+  for (const { m } of ordered) {
+    const st = moduleState(data, reply, m, used);
+    if (st.kind === "ready") addNeeds(used, st.need);
+    out.set(m.slot, st);
+  }
+  return out;
 }
 
 /** The row's words for a state. */
@@ -388,7 +444,7 @@ export function stateText(st: ModState): string {
     case "locked":
       return `${st.rest ? `rest of G${st.level}` : `G${st.level + 1}`}: materials in hand, no engineer for it yet`;
     case "short":
-      return `${st.rest ? `rest of G${st.level}` : `G${st.level + 1}`}: short ${st.short} material${st.short === 1 ? "" : "s"}`;
+      return `${st.rest ? `rest of G${st.level}` : `G${st.level + 1}`}: short ${st.short} material${st.short === 1 ? "" : "s"}${st.shared ? " after the ones above" : ""}`;
   }
 }
 

@@ -18,6 +18,7 @@ import { InventoryView } from "./InventoryView";
 import { SynthesisView } from "./SynthesisView";
 import { OnFootView } from "./OnFootView";
 import { ShoppingListView } from "./ShoppingListView";
+import { liveLine, usePruneDone } from "./listLines";
 
 const VIEW_NAME: Record<EngView, string> = {
   modules: "Modules",
@@ -50,6 +51,10 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
   const [modulesMode, setModulesMode] = usePersistedState<ModulesMode>("engineering.modulesMode", "ship", isMode);
   const [picture, setPicture] = usePersistedState<boolean>("engineering.picture", true, isBool);
   const listApi = useMemo(() => ({ items: list.items, canSave, why: noSaveWhy, add: list.add, remove: list.remove }), [list.items, canSave, noSaveWhy, list.add, list.remove]);
+  // A module's line goes once the module reached it (owner 2026-12-15); the tab's count leaves done ones out (the phone
+  // cannot take them off the saved list).
+  usePruneDone(list.items, list.save, data, reply, canSave);
+  const openCount = useMemo(() => (data && reply ? list.items.filter((it) => !liveLine(data, reply, it).done).length : list.items.length), [data, reply, list.items]);
 
   useEffect(() => {
     const take = () => {
@@ -85,7 +90,7 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
               {ENG_VIEWS.map((v) => (
                 <button key={v} type="button" role="tab" aria-selected={view === v} className={`disc-tab${view === v ? " disc-tab--on" : ""}`} onClick={() => setView(v)}>
                   {VIEW_NAME[v]}
-                  {v === "list" && list.items.length ? <span className="eng-count">{list.items.length}</span> : null}
+                  {v === "list" && openCount ? <span className="eng-count">{openCount}</span> : null}
                 </button>
               ))}
             </div>
@@ -149,7 +154,7 @@ function EngineeringHelp() {
     <>
       <p>
         <strong>Modules</strong>: pick a ship you own; the line on top says how far it is and what is ready now, and every module says where it stands (top grade, ready: you hold
-        what its next step takes, or short). A module shows its blueprint and grade, what taking it further takes against what you hold, the engineer to fly to (★) and its experimental
+        what its next step takes, or short; materials two modules share count for the one higher in the list, so “ready now” is what you can roll together). A module shows its blueprint and grade, what taking it further takes against what you hold, the engineer to fly to (★) and its experimental
         effects. <em>Compare with an EDSY build</em> reads a build from EDSY and lists what is left to do. <em>Every module type</em> lists all blueprints;{" "}
         <em>Technology broker modules</em> the Guardian and human unlocks with the nearest broker of each kind.
       </p>
@@ -164,7 +169,8 @@ function EngineeringHelp() {
       </p>
       <p>
         <strong>Shopping list</strong>: add anything with “Add to shopping list”; the list adds up what it all takes, shows what is short and where to get it (a trade from your own surplus, the
-        nearest trader, a farm site, bodies near you) and the engineers to fly to. Kept on this PC.
+        nearest trader, a farm site, bodies near you) and the engineers to fly to. A line added from a fitted module is that module&apos;s: one line a module, it
+        follows the rolls that land and goes when the module gets there. Kept on this PC.
       </p>
       <p className="dim tiny">
         From your journals: a ship&apos;s modules as of the last time you flew it, materials from your last login and every change since. Game data from EDSY, coriolis-data, EDDI, FDevIDs and EDEngineer; stations from

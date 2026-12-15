@@ -687,12 +687,16 @@
 .eng-modrow--ship {
   grid-template-columns: minmax(8rem, 1fr) auto minmax(7.5rem, auto);
 }
+/*
+  One line where the row has room; wrapped where it has not (a phone, a narrow list column): kept on one line it ran over
+  the blueprint and its grade ("G4: short 3 materials after the ones above", 2026-12-15).
+*/
 .eng-modrow__state {
   justify-self: end;
   color: var(--text-dim);
   font-size: var(--fs-2xs);
   text-align: right;
-  white-space: nowrap;
+  text-wrap: balance;
 }
 .eng-modrow__state.is-ready {
   color: var(--ok-bright);

@@ -60,8 +60,10 @@ export function PlanFromEdsy({
   const build = builds[pick] ?? null;
   const steps = useMemo(() => (build ? planSteps(data, build, ship) : []), [data, build, ship]);
   const fits = useMemo(() => (build ? planFits(data, build, ship) : []), [data, build, ship]);
-  const items = useMemo(() => planListItems(data, steps, build ? planKey(build, builds) : undefined), [data, steps, build, builds]);
   const sameShip = !!build && !!ship && ship.type.toLowerCase() === build.ship;
+  // Compared with a ship of its type, each item is that ship's module's line (owner 2026-12-15): beside "Add what is
+  // left" a module is counted once. Against another type (or none) the items stand alone, as before.
+  const items = useMemo(() => planListItems(data, steps, build ? planKey(build, builds) : undefined, sameShip ? ship : null), [data, steps, build, builds, sameShip, ship]);
 
   return (
     <div className="eng-plan">

@@ -1,7 +1,7 @@
 /** Small parts the Engineering tab's views share: an ingredient list with what is held, a grade pip, a list button. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CAP, cargoKnown, heldOf, nameOf, type EngData, type EngReply } from "./engData";
-import { sameWork, useListApi, type ListItem } from "./useEngineering";
+import { lineReplaced, onList, useListApi, type ListItem } from "./useEngineering";
 
 /**
  * Each ingredient as "have 37, need 5", short ones with what is missing (Fable review E7: "37 / 5" read like
@@ -81,9 +81,12 @@ export function GradePips({ grade, max = 5, title }: { grade: number; max?: numb
  */
 export function ListToggle({ item, disabled, label = "Add to shopping list" }: { item: ListItem; disabled?: boolean; label?: string }) {
   const list = useListApi();
-  // On the list when any line is the same work, also one "Add what is left" or an EDSY build put there (Fable review
-  // G1: those carry their plan, and a second line of the same work would count it twice).
-  const on = !!list?.items.some((x) => sameWork(x, item));
+  // A module's item: on the list when that module's own line is this work, whoever added it ("Add what is left", an
+  // EDSY build, this button); the other boosters' lines do not count (owner 2026-12-15, list lines tied to modules).
+  // Another item: a line of the same work not tied to a module (Fable review G1).
+  const on = !!list && onList(list.items, item);
+  // The module has a line for other work (another grade, blueprint or effect): adding takes its place, and says so.
+  const swap = list ? lineReplaced(list.items, item) : null;
   // The pressed button is replaced by the other one: focus goes with it instead of dropping to the page (Fable review
   // 2026-12-15, by the reader).
   const addRef = useRef<HTMLButtonElement>(null);
@@ -124,9 +127,9 @@ export function ListToggle({ item, disabled, label = "Add to shopping list" }: {
         list.add(item);
       }}
       disabled={disabled || !list.canSave}
-      title={!list.canSave ? (list.why ?? "The shopping list is kept on the PC") : "Add to the shopping list"}
+      title={!list.canSave ? (list.why ?? "The shopping list is kept on the PC") : swap ? `Takes the place of this module's line on the list: ${swap.label}` : "Add to the shopping list"}
     >
-      {label}
+      {swap ? "Replace on the list" : label}
     </button>
   );
 }
