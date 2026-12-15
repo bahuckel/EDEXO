@@ -82,11 +82,8 @@ export interface ListItem {
   plan?: string;
 }
 
-/**
- * One line on the list: the same thing from the same start to the same end (Fable review K4: two modules to the same
- * grade from different grades are two lines, or the lower one's first grades are never counted).
- */
-export function sameItem(a: ListItem, b: ListItem): boolean {
+/** The same work: the same thing from the same start to the same end, whichever plan added it. */
+export function sameWork(a: ListItem, b: ListItem): boolean {
   return (
     a.kind === b.kind &&
     a.ref === b.ref &&
@@ -94,14 +91,26 @@ export function sameItem(a: ListItem, b: ListItem): boolean {
     (a.from ?? 0) === (b.from ?? 0) &&
     (a.to ?? 0) === (b.to ?? 0) &&
     // The PC keeps quality to three decimals.
-    Math.abs((a.quality ?? 1) - (b.quality ?? 1)) < 0.0015 &&
-    (a.plan ?? "") === (b.plan ?? "")
+    Math.abs((a.quality ?? 1) - (b.quality ?? 1)) < 0.0015
   );
 }
 
-/** Items into a list: equal ones add up; with `plan`, that plan's earlier items go first (a build read again). */
-export function mergeItems(cur: readonly ListItem[], its: readonly ListItem[], plan?: string): ListItem[] {
+/**
+ * One line on the list: the same work from the same plan (Fable review K4: two modules to the same grade from
+ * different grades are two lines, or the lower one's first grades are never counted).
+ */
+export function sameItem(a: ListItem, b: ListItem): boolean {
+  return sameWork(a, b) && (a.plan ?? "") === (b.plan ?? "");
+}
+
+/**
+ * Items into a list: equal ones add up; with `plan`, that plan's earlier items go first (a build read again, or "Add
+ * what is left" pressed again) and the new ones carry it (Fable review 2026-12-15 G1: "Add what is left" passed a
+ * plan its items did not carry, so nothing was replaced and a second press doubled every line).
+ */
+export function mergeItems(cur: readonly ListItem[], items: readonly ListItem[], plan?: string): ListItem[] {
   let next = plan ? cur.filter((x) => x.plan !== plan) : [...cur];
+  const its = plan ? items.map((it) => (it.plan === plan ? it : { ...it, plan })) : items;
   for (const it of its) {
     const i = next.findIndex((x) => sameItem(x, it));
     next = i >= 0 ? next.map((x, k) => (k === i ? { ...x, qty: x.qty + it.qty } : x)) : [...next, it];
@@ -161,11 +170,11 @@ export function useShoppingList(canSave: boolean) {
     },
     [writable, put],
   );
-  /** Every line equal to `it` off the list ("On the list ✓ · remove"). */
+  /** Every line of the same work off the list, whichever plan added it ("On the list ✓ · remove"). */
   const remove = useCallback(
     (it: ListItem) => {
       setItems((cur) => {
-        const next = cur.filter((x) => !sameItem(x, it));
+        const next = cur.filter((x) => !sameWork(x, it));
         if (writable) put(next);
         return next;
       });

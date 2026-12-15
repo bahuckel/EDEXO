@@ -1,7 +1,7 @@
 /** Small parts the Engineering tab's views share: an ingredient list with what is held, a grade pip, a list button. */
 import { useState, type ReactNode } from "react";
 import { CAP, cargoKnown, heldOf, nameOf, type EngData, type EngReply } from "./engData";
-import { sameItem, useListApi, type ListItem } from "./useEngineering";
+import { sameWork, useListApi, type ListItem } from "./useEngineering";
 
 /**
  * Each ingredient as "have 37, need 5", short ones with what is missing (Fable review E7: "37 / 5" read like
@@ -81,8 +81,10 @@ export function GradePips({ grade, max = 5, title }: { grade: number; max?: numb
  */
 export function ListToggle({ item, disabled, label = "Add to shopping list" }: { item: ListItem; disabled?: boolean; label?: string }) {
   const list = useListApi();
+  // On the list when any line is the same work, also one "Add what is left" or an EDSY build put there (Fable review
+  // G1: those carry their plan, and a second line of the same work would count it twice).
+  const on = !!list?.items.some((x) => sameWork(x, item));
   if (!list) return null;
-  const on = list.items.some((x) => sameItem(x, item));
   if (on)
     return (
       <span className="eng-onlist" role="status">
