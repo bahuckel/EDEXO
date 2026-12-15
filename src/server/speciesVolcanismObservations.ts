@@ -125,3 +125,21 @@ export function observedWithVolcanism(
   if (total <= 0 || observations < MIN_VOLCANISM_OBSERVATIONS) return null;
   return { observations, total, key };
 }
+
+/**
+ * The matcher's rescue of a volcanism type outside the codex list (matchSpeciesGatesBody volcanismGate), for every
+ * caller that must agree with it. It stays out where the row's own list names intensities: Amphora's "Major Metallic
+ * Magma" was measured on intensity, so a minor one is not rescued by its observations. (That a species needs any
+ * volcanism at all is never overruled — the matcher's separate check; a caller asking about "no volcanism" must say so
+ * itself.)
+ */
+export function volcanismTypeObserved(
+  entry: SpeciesEntry,
+  criteria: SpeciesEntry["criteria"],
+  volcanism: string | null | undefined,
+  rootArg?: string,
+): VolcanismObservation | null {
+  const frags = criteria.volcanismIncludes;
+  const intensityListed = !!frags?.length && frags.every((f) => /^\s*(major|minor)\s/i.test(f));
+  return intensityListed ? null : observedWithVolcanism(entry, volcanism, rootArg);
+}

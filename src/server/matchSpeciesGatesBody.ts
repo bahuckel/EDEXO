@@ -7,7 +7,7 @@ import { gameGravityLimitG } from "../shared/gameLimits.js";
 import { observedAtGravity } from "./speciesGravityObservations.js";
 import { GENUS_DATA_DIR_REQUIRING_VOLCANISM } from "../shared/speciesSpawnConditionCards.js";
 import { observedOnPlanetClass } from "./speciesPlanetClassObservations.js";
-import { observedWithVolcanism } from "./speciesVolcanismObservations.js";
+import { volcanismTypeObserved } from "./speciesVolcanismObservations.js";
 import { NUMERIC_GATE_TOLERANCE, rangeFit } from "./matchSpeciesBands.js";
 import { volcanismJournalMatchesFragments } from "../shared/volcanismMatch.js";
 import { isBacteriumSpeciesEntry } from "../shared/speciesBacterium.js";
@@ -103,9 +103,7 @@ export function volcanismGate(run: GateRun): void {
    * list names one: Amphora's "Major Metallic Magma" was measured on intensity (all 926 known bodies
    * major, none minor; 2026-10-14), and a minor metallic magma body is not rescued by them.
    */
-  const intensityListed =
-    criteriaVolcanoFragments && c.volcanismIncludes!.every((f) => /^\s*(major|minor)\s/i.test(f));
-  const volcanismSeen = intensityListed ? null : observedWithVolcanism(entry, scan.Volcanism);
+  const volcanismSeen = volcanismTypeObserved(entry, c, scan.Volcanism);
 
   if (
     (genusNeedsVolcano || criteriaVolcanoFragments || explicitVolcanoRequired) &&

@@ -21,6 +21,7 @@ import { getProjectRoot } from "./paths.js";
 import { reportsVolcanism } from "../shared/volcanismText.js";
 import { volcanismJournalMatchesFragments } from "../shared/volcanismMatch.js";
 import { dssHintsMissingCandidateGenera, resolveSpeciesEntryFromOrganicLock } from "./footScannedCatalog.js";
+import { volcanismTypeObserved } from "./speciesVolcanismObservations.js";
 
 const PROFILE_VOLCANISM_MISMATCH_FRAC = 0.2;
 
@@ -52,9 +53,17 @@ function profileVolcanismLabelAllowedByCodex(volLabel: string, c: SpeciesEntry["
   return volcanismJournalMatchesFragments(volLabel, frags);
 }
 
+/*
+  A volcanism type the corpus has proven for the species is not a conflict (owner 2026-12-15: Fumerola extremus raised
+  "Feeder vs codex (volcanism)" for Minor Metallic Magma, 20.2 % of its samples, 1,327 of 3,663): the matcher already
+  admits it (volcanismTypeObserved, the same rule), so the alert only repeated a settled question. Only what the matcher
+  still refuses is reported: a type on a row that lists intensities, and "no volcanism" where the row needs some (never
+  overruled, speciesVolcanismObservations.ts §42).
+*/
 function collectProfileVolcanismViolations(
   profile: ExomasteryProfileV1,
   entry: SpeciesEntry,
+  root?: string,
 ): { label: string; fraction: number }[] {
   if (!speciesCodexConstrainsVolcanism(entry.criteria)) return [];
   const out: { label: string; fraction: number }[] = [];
@@ -67,6 +76,7 @@ function collectProfileVolcanismViolations(
     for (const [label, n] of pairs) {
       const frac = n / total;
       if (frac < PROFILE_VOLCANISM_MISMATCH_FRAC) continue;
+      if (reportsVolcanism(label) && volcanismTypeObserved(entry, entry.criteria, label, root)) continue; // see above
       if (!profileVolcanismLabelAllowedByCodex(label, entry.criteria)) {
         out.push({ label, fraction: Math.round(frac * 1000) / 10 });
       }
@@ -287,7 +297,7 @@ export function computeExoDataAlertsForBody(input: {
     const entry = m.entry;
     const prof = profileByEntry.get(entry.id);
     if (!prof) continue;
-    const viol = collectProfileVolcanismViolations(prof, entry);
+    const viol = collectProfileVolcanismViolations(prof, entry, root);
     if (viol.length === 0) continue;
     const id = `warn-feeder-${body.key}-${entry.id}`;
     if (seenWarn.has(id)) continue;
