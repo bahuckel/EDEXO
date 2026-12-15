@@ -1694,6 +1694,64 @@ input[type="checkbox"] {
   padding: 4px 8px;
   font-size: 0.64rem;
 }
+/* The Overlay dialog's two tabs, Electron and d3d11 (owner, 2026-12-14): the Show / Hide switch's look. */
+.hud-vis.overlay-tabs {
+  display: flex;
+  margin: 0 0 12px;
+}
+.hud-vis.overlay-tabs .hud-vis-btn {
+  flex: 1;
+  padding: 7px 12px;
+}
+.hud-vis.overlay-tabs .hud-vis-btn[aria-pressed="true"] {
+  cursor: default;
+}
+/* The shared settings sit in whichever tab is open; rows for one kind of HUD only stay out of the other's. */
+#ovPaneD3d .ov-win-only,
+#ovPaneElectron .ov-cockpit-only {
+  display: none !important;
+}
+#ovPaneD3d #ovSharedSettings {
+  margin-top: 10px;
+  border-top: 1px solid var(--hud-dim);
+  padding-top: 4px;
+}
+/* HUD slots: the picked one lit, + Add and Remove beside them. */
+.ck-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+.ck-slot-bar {
+  flex-wrap: wrap;
+}
+/* `hidden` has to win over the rows' own display (flex). */
+.ck-slots[hidden],
+#ovPaneD3d .hud-set-row[hidden] {
+  display: none;
+}
+.ck-slot-bar .hud-vis-btn {
+  min-width: 2.4rem;
+}
+/* The section rows' drawer: closed, it still says what is on. */
+.overlay-sections > summary .overlay-sections-count {
+  margin-left: 0.6em;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--hud-text);
+  opacity: 0.8;
+}
+.overlay-sections .overlay-menu-grid {
+  margin-top: 6px;
+}
+.hud-set-row input[type="range"] {
+  flex: 1;
+  max-width: 14rem;
+}
+
 /* Show / Hide: a two-way switch, the current state lit (owner, 2026-09-28). */
 .hud-vis {
   display: inline-flex;

@@ -96,6 +96,10 @@ contextBridge.exposeInMainWorld("edexoElectron", {
   getTrayPref: () => ipcRenderer.invoke("edexo:get-tray-pref"),
   /** @param {{ enabled: boolean }} opts */
   setTrayPref: (opts) => ipcRenderer.invoke("edexo:set-tray-pref", opts),
+  /** The cockpit HUD's settings (hudCockpit.cjs; the launcher's Overlay > d3d11 tab). */
+  getCockpitHud: () => ipcRenderer.invoke("edexo:get-cockpit-hud"),
+  /** @param {Record<string, unknown>} patch  only the launcher's change counts */
+  setCockpitHud: (patch) => ipcRenderer.invoke("edexo:set-cockpit-hud", patch),
   /** Closing the app window (plan-1.4.5.md §4f): `{ choice: "ask" | "both" | "app" }`. */
   getCloseAppPref: () => ipcRenderer.invoke("edexo:get-close-app-pref"),
   /** @param {{ choice: "ask" | "both" | "app" }} opts */

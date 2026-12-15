@@ -36,6 +36,11 @@ export function toHex(c: Rgb): string {
   which the launcher writes on every change. On the PC the local keys still win.
 */
 export const PHONE = /[?&]phone=1(&|$)/.test(String(location.search || ""));
+/*
+  The cockpit's copy (electron/hudCockpit.cjs, owner test): drawn off screen for edexo_hud.dll, so it has no place on
+  a screen; the angle is the one set, as a HUD at the top right has it.
+*/
+export const COCKPIT = /[?&]cockpit=1(&|$)/.test(String(location.search || ""));
 export function serverPref(key: string): string | null {
   const p = HUD.serverPrefs as Record<string, unknown> | null;
   if (!p) return null;
@@ -146,9 +151,12 @@ export function hudScreenPlace(win: { x: number; y: number; w: number; h: number
   return { h: axis(win.x, win.w, screen.x, screen.w), v: down === 0 ? 0 : -down };
 }
 
-/** This window's place on its screen; a phone (held in the hand) counts as flush right and top: the angle as set. */
+/**
+ * This window's place on its screen; a phone (held in the hand) and the cockpit's copy count as flush right and top:
+ * the angle as set.
+ */
 export function currentScreenPlace(): { h: number; v: number } {
-  if (PHONE || typeof window === "undefined" || !window.screen) return { h: 1, v: 1 };
+  if (PHONE || COCKPIT || typeof window === "undefined" || !window.screen) return { h: 1, v: 1 };
   const sc = window.screen as Screen & { availLeft?: number; availTop?: number };
   // A screen of no size (some embedded browsers): the angle as set, not flat.
   if (!(sc.availWidth > 0 && sc.availHeight > 0)) return { h: 1, v: 1 };

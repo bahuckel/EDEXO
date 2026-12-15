@@ -1,0 +1,469 @@
+/**
+ * The HUD in the cockpit (electron/hudCockpit.cjs, owner test): EDEXO's HUD page drawn off screen, its frames sent to
+ * the game's edexo_hud.dll down a local pipe, only while the DLL's settings file says `image = live`.
+ *
+ * The frame header is what native/edexo-hud/src/overlay.cpp reads (its self-test sends the same shape); the window is a
+ * fake, the pipe a real one under a name of the test's own.
+ */
+import { createRequire } from "node:module";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+const require = createRequire(import.meta.url);
+type CockpitSlot = {
+  sections: string[];
+  surface: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  turn: number;
+  brightness: number;
+  opacity: number;
+};
+type CockpitSettings = {
+  enabled: boolean;
+  place: "panel" | "texture";
+  colour: "auto" | "linear" | "screen";
+  slotMode: boolean;
+  edit: number;
+  slots: CockpitSlot[];
+};
+const cockpitModule = require("../electron/hudCockpit.cjs") as {
+  frameHeader: (w: number, h: number, flags: number, slot?: number) => Buffer;
+  liveWanted: (text: string) => boolean;
+  cockpitPage: (paths: string[], own?: string[], order?: string[]) => string;
+  sectionOrderOf: (keys: unknown) => string[];
+  readCockpitSettings: (text: string) => CockpitSettings;
+  cleanCockpitSettings: (patch: Record<string, unknown>, base?: CockpitSettings) => CockpitSettings;
+  cockpitPages: (s: CockpitSettings, paths: string[]) => Map<number, string>;
+  cockpitIniText: (s: CockpitSettings) => string;
+  cockpitWindowSize: (m: unknown) => { width: number; height: number } | null;
+  COCKPIT_DEFAULTS: CockpitSettings;
+  createHudCockpit: (deps: Record<string, unknown>) => {
+    check: () => void;
+    dispose: () => void;
+    state: () => { wanted: boolean; page: string; pages: { slot: number; page: string }[]; clients: number; frames: number };
+    getSettings: () => CockpitSettings & { file: string | null; fileFound: boolean };
+    setSettings: (patch: Record<string, unknown>) => { ok: boolean; settings?: CockpitSettings; error?: string };
+  };
+  FRAME_MAGIC: number;
+  HELLO_MAGIC: number;
+  MAX_SLOTS: number;
+  FLAG_PREMULTIPLIED: number;
+  FLAG_BGRA: number;
+};
+const {
+  frameHeader,
+  liveWanted,
+  cockpitPage,
+  sectionOrderOf,
+  readCockpitSettings,
+  cleanCockpitSettings,
+  cockpitPages,
+  cockpitIniText,
+  cockpitWindowSize,
+  COCKPIT_DEFAULTS,
+  createHudCockpit,
+  FRAME_MAGIC,
+  HELLO_MAGIC,
+  MAX_SLOTS,
+  FLAG_PREMULTIPLIED,
+  FLAG_BGRA,
+} = cockpitModule;
+
+describe("frame header", () => {
+  it("is the 24 bytes the DLL reads: magic, version 1, size, flags, byte count", () => {
+    const h = frameHeader(606, 1000, FLAG_PREMULTIPLIED | FLAG_BGRA);
+    expect(h.length).toBe(24);
+    expect(h.readUInt32LE(0)).toBe(FRAME_MAGIC);
+    expect(h.subarray(0, 4).toString("latin1")).toBe("EDXH");
+    expect([h.readUInt32LE(4), h.readUInt32LE(8), h.readUInt32LE(12), h.readUInt32LE(16)]).toEqual([1, 606, 1000, 3]);
+    expect(h.readUInt32LE(20)).toBe(606 * 1000 * 4);
+  });
+});
+
+describe("the DLL's settings", () => {
+  it("ask for the live HUD only with `image = live`", () => {
+    expect(liveWanted("overlay = 1\r\nimage = live\r\n")).toBe(true);
+    expect(liveWanted("image=LIVE")).toBe(true);
+    expect(liveWanted("image = live ; EDEXO's own")).toBe(true);
+    expect(liveWanted("image = test.png")).toBe(false);
+    expect(liveWanted("; image = live\nimage = test.png")).toBe(false);
+    expect(liveWanted("# image = live")).toBe(false);
+    expect(liveWanted("")).toBe(false);
+  });
+});
+
+describe("the cockpit's settings (the launcher's d3d11 tab)", () => {
+  it("read back what they wrote, the DLL's own keys included (slot 1 = the top-level keys)", () => {
+    const s = cleanCockpitSettings({ enabled: true, slot: 1, sections: ["fss", "jump"], x: 1.25, y: -0.45, brightness: 0.45 });
+    const text = cockpitIniText(s);
+    expect(text).toContain("overlay = 1\r\nimage = live\r\nplace = panel\r\ncolour = auto\r\nslotmode = 0\r\nedit = 0\r\n");
+    expect(text).toContain("surface = 2048x1280\r\nrect = 1.25 -0.45 0.29 0.79\r\nturn = 0\r\n");
+    expect(text).toContain("sections = fss,jump\r\n");
+    expect(text).not.toContain("slot2.");
+    expect(readCockpitSettings(text)).toEqual(s);
+  });
+  it("are checked: unknown sections dropped, numbers clamped, odd values back to what they were", () => {
+    const s = cleanCockpitSettings({
+      slot: 1,
+      sections: ["fss", "bogus", "fss", "notices"],
+      x: -99,
+      width: "0.5",
+      opacity: 7,
+      brightness: "lots",
+      turn: 300,
+      surface: "640x480",
+      colour: "purple",
+      place: "texture",
+    });
+    const one = s.slots[0]!;
+    expect(one.sections).toEqual(["fss", "notices"]);
+    expect([one.x, one.width, one.opacity, one.brightness, one.turn]).toEqual([-4, 0.5, 1, 1, 80]);
+    expect([s.colour, one.surface, s.place]).toEqual(["auto", "2048x1280", "texture"]);
+  });
+  it("a file written by hand (the owner test's) still reads; nothing there = the defaults, off", () => {
+    const hand = "overlay = 1\nsurface = 2048x1280\nrect = 1.25 -0.45 0.29 0.79\nimage = live\nplace = panel\nbrightness = 0.45\n";
+    const s = readCockpitSettings(hand);
+    expect(s).toMatchObject({ enabled: true, slotMode: false, edit: 0 });
+    expect(s.slots).toHaveLength(1);
+    expect(s.slots[0]).toMatchObject({ x: 1.25, y: -0.45, brightness: 0.45, sections: [], turn: 0 });
+    expect(readCockpitSettings("")).toEqual(cleanCockpitSettings({}, COCKPIT_DEFAULTS));
+  });
+  it("the feed runs only while on: overlay = 0 stops it even with image = live", () => {
+    expect(liveWanted("overlay = 0\nimage = live")).toBe(false);
+    expect(liveWanted("image = live")).toBe(true);
+  });
+});
+
+describe("HUD slots", () => {
+  const base = readCockpitSettings("overlay = 1\nimage = live\nrect = 1.25 -0.45 0.29 0.79\nbrightness = 0.45\n");
+  it("a new slot sits left of the last, with its look, a section no slot shows yet, and is the one being edited", () => {
+    const s = cleanCockpitSettings({ slotMode: true, addSlot: true, taken: ["jump", "fss"] }, base);
+    expect(s.slots).toHaveLength(2);
+    expect(s.slots[1]).toMatchObject({ x: 0.91, y: -0.45, width: 0.29, brightness: 0.45, sections: ["candidates"] });
+    expect(s.edit).toBe(2);
+  });
+  it("a slot's change touches that slot only", () => {
+    let s = cleanCockpitSettings({ slotMode: true, addSlot: true }, base);
+    s = cleanCockpitSettings({ slot: 2, y: 0.2, turn: 20, sections: ["notices"] }, s);
+    expect(s.slots[0]).toEqual(base.slots[0]);
+    expect(s.slots[1]).toMatchObject({ y: 0.2, turn: 20, sections: ["notices"] });
+  });
+  it("write and read back: slot K as slotK. keys, after slot 1's", () => {
+    let s = cleanCockpitSettings({ slotMode: true, addSlot: true }, base);
+    s = cleanCockpitSettings({ addSlot: true }, s);
+    s = cleanCockpitSettings({ slot: 3, turn: -12.5 }, s);
+    const text = cockpitIniText(s);
+    expect(text).toContain("slotmode = 1\r\nedit = 3\r\n");
+    expect(text).toContain("slot3.turn = -12.5\r\n");
+    expect(readCockpitSettings(text)).toEqual(s);
+  });
+  it("removing one renumbers the rest; slot 1 stays; the outline follows its slot", () => {
+    let s = cleanCockpitSettings({ slotMode: true, addSlot: true }, base);
+    s = cleanCockpitSettings({ addSlot: true }, s);
+    const third = s.slots[2]!.sections;
+    s = cleanCockpitSettings({ removeSlot: 2 }, s);
+    expect(s.slots).toHaveLength(2);
+    expect(s.slots[1]!.sections).toEqual(third);
+    expect(s.edit).toBe(2);
+    expect(cleanCockpitSettings({ removeSlot: 1 }, s).slots).toHaveLength(2);
+  });
+  it("no more than the most slots", () => {
+    let s = cleanCockpitSettings({ slotMode: true }, base);
+    for (let i = 0; i < MAX_SLOTS + 3; ++i) s = cleanCockpitSettings({ addSlot: true }, s);
+    expect(s.slots).toHaveLength(MAX_SLOTS);
+  });
+  it("pages: slot 1 always (the windows' sections when it has none), the others only with slots on and a section", () => {
+    let s = cleanCockpitSettings({ addSlot: true, taken: ["fss", "jump"] }, base);
+    s = cleanCockpitSettings({ addSlot: true }, s);
+    s = cleanCockpitSettings({ slot: 3, sections: [] }, s);
+    expect([...cockpitPages(s, ["/hud-overlay.html?s=fss,jump"])]).toEqual([[0, "/hud-overlay.html?s=fss,jump&cockpit=1"]]);
+    s = cleanCockpitSettings({ slotMode: true }, s);
+    expect([...cockpitPages(s, ["/hud-overlay.html?s=fss,jump"])]).toEqual([
+      [0, "/hud-overlay.html?s=fss,jump&cockpit=1"],
+      [1, "/hud-overlay.html?s=candidates&cockpit=1"],
+    ]);
+  });
+  it("frames: slot 1 stays version 1 (24 bytes); another slot is version 2 with its number", () => {
+    expect(frameHeader(2, 2, 3).length).toBe(24);
+    const h = frameHeader(2, 2, 3, 2);
+    expect([h.length, h.readUInt32LE(4), h.readUInt32LE(24)]).toEqual([28, 2, 2]);
+  });
+});
+
+describe("the off-screen page's size", () => {
+  it("is the content's height and the HUD size's width, at the page zoom (1.5)", () => {
+    expect(cockpitWindowSize({ h: 900, sc: 1 })).toEqual({ width: 606, height: 1350 });
+    expect(cockpitWindowSize({ h: 900, sc: 1.2 })).toEqual({ width: 727, height: 1350 });
+  });
+  it("stays within bounds and waits for a page that measured nothing", () => {
+    expect(cockpitWindowSize({ h: 99999, sc: 9 })).toEqual({ width: 1212, height: 4500 });
+    expect(cockpitWindowSize({ h: 5, sc: 0 })).toEqual({ width: 606, height: 60 });
+    expect(cockpitWindowSize(null)).toBeNull();
+    expect(cockpitWindowSize({ h: 0, sc: 1 })).toBeNull();
+  });
+});
+
+describe("the card order (Overlay > Card order)", () => {
+  it("comes from the windows' layout keys; the merged page's key names no section", () => {
+    expect(sectionOrderOf(["/hud-overlay.html", "/notices-overlay.html", "/jump-overlay.html?x=1", "/nope.html"])).toEqual([
+      "notices",
+      "jump",
+    ]);
+    expect(sectionOrderOf(null)).toEqual([]);
+  });
+  it("orders a page's cards; a section it does not name keeps its place after the rest", () => {
+    expect(cockpitPage([], ["fss", "jump", "notices", "distance"], ["notices", "jump"])).toBe(
+      "/hud-overlay.html?s=notices,jump,fss,distance&cockpit=1",
+    );
+    expect(cockpitPage(["/hud-overlay.html?s=fss,jump"], [], ["jump"])).toBe("/hud-overlay.html?s=jump,fss&cockpit=1");
+  });
+});
+
+describe("the page the cockpit shows", () => {
+  it("is the cockpit's own pick when it has one", () => {
+    expect(cockpitPage(["/jump-overlay.html"], ["distance", "bogus", "fss"])).toBe("/hud-overlay.html?s=distance,fss&cockpit=1");
+  });
+  it("is one merged page with the open overlays' sections, in their order, each once", () => {
+    expect(cockpitPage(["/hud-overlay.html?s=fss,jump,distance"])).toBe("/hud-overlay.html?s=fss,jump,distance&cockpit=1");
+    expect(cockpitPage(["/jump-overlay.html", "/hud-overlay.html?s=fss,jump", "/nope.html"])).toBe(
+      "/hud-overlay.html?s=jump,fss&cockpit=1",
+    );
+  });
+  it("is every section when no overlay is known", () => {
+    expect(cockpitPage([])).toBe("/hud-overlay.html?cockpit=1");
+  });
+});
+
+type Painter = (e: unknown, dirty: unknown, image: { getSize: () => { width: number; height: number }; toBitmap: () => Buffer }) => void;
+
+/** A BrowserWindow that records what it was asked for and lets the test paint. */
+function fakeElectron() {
+  type Made = {
+    options: { transparent?: boolean; webPreferences: Record<string, unknown> };
+    url: string;
+    destroyed: boolean;
+    paint: Painter | null;
+    rate: number;
+  };
+  const made: Made[] = [];
+  class FakeWindow {
+    rec: Made;
+    webContents: Record<string, unknown>;
+    constructor(options: Made["options"]) {
+      this.rec = { options, url: "", destroyed: false, paint: null, rate: 0 };
+      made.push(this.rec);
+      const rec = this.rec;
+      this.webContents = {
+        setFrameRate: (n: number) => (rec.rate = n),
+        on: (ev: string, fn: Painter) => {
+          if (ev === "paint") rec.paint = fn;
+        },
+        setWindowOpenHandler: () => {},
+      };
+    }
+    loadURL(url: string) {
+      this.rec.url = url;
+      return Promise.resolve();
+    }
+    isDestroyed() {
+      return this.rec.destroyed;
+    }
+    destroy() {
+      this.rec.destroyed = true;
+    }
+  }
+  return { made, BrowserWindow: FakeWindow };
+}
+
+/** One frame read from the pipe, as the DLL reads it. */
+function readFrame(pipe: string): Promise<{ header: Buffer; pixels: Buffer; sock: net.Socket }> {
+  return new Promise((resolve, reject) => {
+    const sock = net.connect(pipe);
+    let buf = Buffer.alloc(0);
+    sock.on("error", reject);
+    sock.on("data", (d) => {
+      buf = Buffer.concat([buf, d]);
+      if (buf.length >= 24 && buf.length >= 24 + buf.readUInt32LE(20))
+        resolve({ header: buf.subarray(0, 24), pixels: buf.subarray(24, 24 + buf.readUInt32LE(20)), sock });
+    });
+  });
+}
+
+/** The window the feed made (the test fails here if there is none). */
+function only<T>(list: T[]): T {
+  const x = list[0];
+  if (!x) throw new Error("no window was made");
+  return x;
+}
+
+const until = async (ok: () => boolean, ms = 2000) => {
+  const t = Date.now();
+  while (!ok()) {
+    if (Date.now() - t > ms) throw new Error("timed out");
+    await new Promise((r) => setTimeout(r, 10));
+  }
+};
+
+describe("the cockpit feed", () => {
+  const dirs: string[] = [];
+  const stops: (() => void)[] = [];
+  afterEach(() => {
+    for (const s of stops.splice(0)) s();
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+
+  function setup() {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "edexo-cockpit-"));
+    dirs.push(dir);
+    const ini = path.join(dir, "edexo_hud.ini");
+    const pipe = `\\\\.\\pipe\\edexo-hud-test-${process.pid}-${dirs.length}`;
+    const fake = fakeElectron();
+    const cockpit = createHudCockpit({
+      electron: { BrowserWindow: fake.BrowserWindow },
+      getBaseUrl: () => "http://127.0.0.1:17999",
+      getPathnames: () => ["/hud-overlay.html?s=fss,jump"],
+      iniPath: ini,
+      pipeName: pipe,
+      setInterval: () => null,
+    });
+    stops.push(() => cockpit.dispose());
+    return { ini, pipe, fake, cockpit };
+  }
+
+  it("does nothing while the DLL's settings name a file", () => {
+    const { ini, fake, cockpit } = setup();
+    writeFileSync(ini, "overlay = 1\nimage = test.png\n");
+    cockpit.check();
+    expect(fake.made).toHaveLength(0);
+    expect(cockpit.state().wanted).toBe(false);
+  });
+
+  it("with `image = live`: draws the HUD page off screen and sends its frames down the pipe", async () => {
+    const { ini, pipe, fake, cockpit } = setup();
+    writeFileSync(ini, "overlay = 1\nimage = live\n");
+    cockpit.check();
+    expect(fake.made).toHaveLength(1);
+    const w = only(fake.made);
+    expect(w.url).toBe("http://127.0.0.1:17999/hud-overlay.html?s=fss,jump&cockpit=1");
+    expect(w.options.webPreferences).toMatchObject({ offscreen: true, sandbox: true, partition: "hud-cockpit" });
+    expect(w.options.webPreferences.preload).toBeUndefined();
+    expect(w.options.transparent).toBe(true);
+
+    const got = readFrame(pipe);
+    await until(() => cockpit.state().clients === 1);
+    const px = Buffer.from([1, 2, 3, 4, 5, 6, 7, 8]);
+    w.paint!(null, null, { getSize: () => ({ width: 2, height: 1 }), toBitmap: () => px });
+    const { header, pixels, sock } = await got;
+    sock.destroy();
+    expect(header.readUInt32LE(0)).toBe(FRAME_MAGIC);
+    expect([header.readUInt32LE(8), header.readUInt32LE(12), header.readUInt32LE(16)]).toEqual([2, 1, 3]);
+    expect([...pixels]).toEqual([...px]);
+  });
+
+  it("a DLL connecting later gets the last frame at once", async () => {
+    const { ini, pipe, fake, cockpit } = setup();
+    writeFileSync(ini, "image = live\n");
+    cockpit.check();
+    const first = readFrame(pipe);
+    await until(() => cockpit.state().clients === 1);
+    only(fake.made).paint!(null, null, { getSize: () => ({ width: 1, height: 1 }), toBitmap: () => Buffer.from([9, 9, 9, 9]) });
+    (await first).sock.destroy();
+    const again = await readFrame(pipe);
+    again.sock.destroy();
+    expect([...again.pixels]).toEqual([9, 9, 9, 9]);
+  });
+
+  it("stops (window gone, pipe closed) when the settings stop asking", async () => {
+    const { ini, pipe, fake, cockpit } = setup();
+    writeFileSync(ini, "image = live\n");
+    cockpit.check();
+    const sock = net.connect(pipe);
+    const closed = new Promise((r) => sock.on("close", r));
+    sock.on("error", () => {});
+    await until(() => cockpit.state().clients === 1);
+    writeFileSync(ini, "image = test.png ; back to the file\n");
+    cockpit.check();
+    expect(only(fake.made).destroyed).toBe(true);
+    await closed;
+    expect(cockpit.state()).toMatchObject({ wanted: false, clients: 0 });
+  });
+
+  it("the launcher's changes are written to the DLL's file and start the feed", () => {
+    const { ini, fake, cockpit } = setup();
+    expect(cockpit.getSettings()).toMatchObject({ enabled: false, fileFound: false });
+    const r = cockpit.setSettings({ enabled: true, slot: 1, sections: ["notices"], y: -0.5 });
+    expect(r.ok).toBe(true);
+    const text = readFileSync(ini, "utf8");
+    expect(text).toContain("overlay = 1");
+    expect(text).toContain("sections = notices");
+    const got = cockpit.getSettings();
+    expect(got).toMatchObject({ enabled: true, fileFound: true });
+    expect(got.slots[0]).toMatchObject({ sections: ["notices"], y: -0.5 });
+    expect(only(fake.made).url).toBe("http://127.0.0.1:17999/hud-overlay.html?s=notices&cockpit=1");
+    cockpit.setSettings({ enabled: false });
+    expect(only(fake.made).destroyed).toBe(true);
+  });
+
+  it("HUD slots: a page per slot; a slot's frames reach only a DLL that said hello", async () => {
+    const { pipe, fake, cockpit } = setup();
+    cockpit.setSettings({ enabled: true, slotMode: true, addSlot: true, taken: ["fss", "jump"] });
+    expect(cockpit.state().pages).toEqual([
+      { slot: 1, page: "/hud-overlay.html?s=fss,jump&cockpit=1" },
+      { slot: 2, page: "/hud-overlay.html?s=candidates&cockpit=1" },
+    ]);
+    expect(fake.made).toHaveLength(2);
+    const [one, two] = fake.made;
+    // an older DLL: no hello, slot 1 only
+    const old = net.connect(pipe);
+    const oldBytes: Buffer[] = [];
+    old.on("data", (d) => oldBytes.push(d));
+    old.on("error", () => {});
+    await until(() => cockpit.state().clients === 1);
+    one!.paint!(null, null, { getSize: () => ({ width: 1, height: 1 }), toBitmap: () => Buffer.from([1, 1, 1, 1]) });
+    two!.paint!(null, null, { getSize: () => ({ width: 1, height: 1 }), toBitmap: () => Buffer.from([2, 2, 2, 2]) });
+    // a slot DLL: says hello, then gets slot 2's last frame
+    const fresh = net.connect(pipe);
+    let got = Buffer.alloc(0);
+    fresh.on("data", (d) => (got = Buffer.concat([got, d])));
+    fresh.on("error", () => {});
+    const hello = Buffer.alloc(8);
+    hello.writeUInt32LE(HELLO_MAGIC, 0);
+    hello.writeUInt32LE(2, 4);
+    fresh.write(hello);
+    await until(() => got.length >= 28 + 4 + 24 + 4);
+    await new Promise((r) => setTimeout(r, 50));
+    old.destroy();
+    fresh.destroy();
+    const oldAll = Buffer.concat(oldBytes);
+    expect(oldAll.length).toBe(24 + 4);
+    expect(oldAll.readUInt32LE(4)).toBe(1);
+    // slot 1 at connect (v1), slot 2 after the hello (v2, slot 1 = 0-based)
+    expect(got.readUInt32LE(4)).toBe(1);
+    const second = got.subarray(28);
+    expect([second.readUInt32LE(4), second.readUInt32LE(24), second[28]]).toEqual([2, 1, 2]);
+    cockpit.setSettings({ slotMode: false });
+    expect(two!.destroyed).toBe(true);
+    expect(one!.destroyed).toBe(false);
+  });
+
+  it("a frame of the wrong size is not sent", async () => {
+    const { ini, pipe, fake, cockpit } = setup();
+    writeFileSync(ini, "image = live\n");
+    cockpit.check();
+    const sock = net.connect(pipe);
+    let bytes = 0;
+    sock.on("data", (d) => (bytes += d.length));
+    sock.on("error", () => {});
+    await until(() => cockpit.state().clients === 1);
+    only(fake.made).paint!(null, null, { getSize: () => ({ width: 4, height: 4 }), toBitmap: () => Buffer.alloc(8) });
+    await new Promise((r) => setTimeout(r, 50));
+    sock.destroy();
+    expect(bytes).toBe(0);
+  });
+});

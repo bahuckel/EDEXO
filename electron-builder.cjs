@@ -126,6 +126,7 @@ module.exports = {
     "electron/hudWindows.cjs",
     "electron/hudGeometry.cjs",
     "electron/hudWindowOptions.cjs",
+    "electron/hudCockpit.cjs",
     "electron/aimWindow.cjs",
     "electron/hudHost.cjs",
     "electron/tray.cjs",
