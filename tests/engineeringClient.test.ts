@@ -165,6 +165,20 @@ describe("material trader rates (his 10 trades, 2026-12-13)", () => {
     expect(tradeFor(data, r, line, {})).toBe("trade 2 Hybrid Capacitors");
   });
 
+  it("trades across families going down in pairs (Fable review 2026-12-15 G3)", () => {
+    // G5 to G1 of another family: two give 27. Short 163 takes 14 (13 gave nothing for the 13th), 162 takes 12.
+    expect(tradeCost(data, "adaptiveencryptors", "disruptedwakeechoes", 163)).toBe(14);
+    expect(tradeCost(data, "adaptiveencryptors", "disruptedwakeechoes", 162)).toBe(12);
+    expect(tradeCost(data, "adaptiveencryptors", "disruptedwakeechoes", 1)).toBe(2);
+    // One grade down: two for one, as before; the same family: one at a time, as before.
+    expect(tradeCost(data, "decodedemissiondata", "wakesolutions", 3)).toBe(6);
+    expect(tradeCost(data, "dataminedwake", "disruptedwakeechoes", 163)).toBe(3);
+    // The surplus must cover the real cost: 13 spare cannot buy 163, 14 can.
+    const line = { sym: "disruptedwakeechoes", need: 163, have: 0, short: 163, kind: "encoded" as const, grade: 1 };
+    expect(tradeFor(data, reply({}, { adaptiveencryptors: 13 }), line, {})).toBeNull();
+    expect(tradeFor(data, reply({}, { adaptiveencryptors: 14 }), line, {})).toBe("trade 14 Adaptive Encryptors Capture");
+  });
+
   it("never offers one surplus twice: a trade above uses it for the lines below (Fable review K6)", () => {
     // 19 spare Hybrid Capacitors (G2): Grid Resistors (G1) short 6 take 2, Electrochemical Arrays (G3) short 3 take 18.
     // Each alone fits; both do not.

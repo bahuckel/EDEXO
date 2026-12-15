@@ -320,16 +320,19 @@ export function tradeable(data: EngData, sym: string): boolean {
 /**
  * How many of `from` a material trader takes for `want` of `to` (null when it can't): a trader trades only its own
  * kind; within one family (a row) a grade down gives 3 for 1 and a grade up costs 6 for 1, and another family of the
- * same kind costs a further 6 for 1 (checked on the owner's 10 trades, 2026-12-13).
+ * same kind costs a further 6 for 1 (checked on the owner's 10 trades, 2026-12-13). Another family going down `d`
+ * grades trades in pairs, two for 3^(d−1) (his trades: 10 → 45, 10 → 5, 10 → 5), so it takes an even number: 163
+ * Atypical Disrupted Wake Echoes (G1) take 14 Adaptive Encryptors Capture (G5), not 13 (Fable review 2026-12-15 G3).
  */
 export function tradeCost(data: EngData, from: string, to: string, want: number): number | null {
   const a = data.materials[from];
   const b = data.materials[to];
   if (!a || !b || from === to || !tradeable(data, from) || !tradeable(data, to) || a.kind !== b.kind) return null;
-  const up = b.grade! - a.grade!;
-  let perOne = up > 0 ? 6 ** up : 1 / 3 ** -up;
   if (a.family == null || b.family == null) return null;
-  if (a.family !== b.family) perOne *= 6;
+  const up = b.grade! - a.grade!;
+  const other = a.family !== b.family;
+  if (other && up < 0) return 2 * Math.ceil(want / 3 ** (-up - 1) - 1e-9);
+  const perOne = (up > 0 ? 6 ** up : 1 / 3 ** -up) * (other ? 6 : 1);
   return Math.ceil(want * perOne - 1e-9);
 }
 
