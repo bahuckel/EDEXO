@@ -1668,7 +1668,8 @@ test("launcher: Backups backs up into the chosen folder and lists it for restore
     // The temp folder shares a partition with the test's app data (also in the temp folder): red.
     await expect(page.locator("#backupRisk")).toHaveClass(/backup-risk--red/, { timeout: 30_000 });
     await expect(page.locator("#backupRisk")).toContainText("Same partition as the app's data");
-    await expect(page.locator("#backupRisk")).toContainText("still better than no backup");
+    // the reassurance is the hover text since the shorter dialog (55101fb3)
+    await expect(page.locator("#backupRisk")).toHaveAttribute("title", /still better than no backup/);
 
     await page.locator("#backupNow").click();
     await expect(page.locator("#backupState")).toContainText("Last backup", { timeout: 60_000 });
@@ -1686,6 +1687,8 @@ test("launcher: Backups backs up into the chosen folder and lists it for restore
 
     // Journals restored into another folder, through the panel.
     const target = path.join(folder, "restored");
+    // the list sits in the "Older backups" fold since the shorter dialog (55101fb3)
+    await page.locator("#backupOlder summary").click();
     page.once("dialog", (d) => void d.accept(target));
     await page.locator("#backupList li").first().getByRole("button", { name: "Journals" }).click();
     await expect(page.locator("#backupMsg")).toContainText("journal files written", { timeout: 30_000 });
