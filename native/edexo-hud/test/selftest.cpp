@@ -13,6 +13,8 @@
 #include <d3dcompiler.h>
 
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -389,8 +391,9 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
       s2 = Pixel(dev, ctx, rt, 224, 134);
     }
     frameDraw();
-    const UINT dash = Pixel(dev, ctx, rt, 211, 130), gapOfDash = Pixel(dev, ctx, rt, 211, 134);
-    const UINT slot1Edge = Pixel(dev, ctx, rt, 96, 98);
+    // One pixel in from the quads' edges (x 211.2 and 96): the edge pixel itself fades (the soft edge, checked below).
+    const UINT dash = Pixel(dev, ctx, rt, 211, 130), gapOfDash = Pixel(dev, ctx, rt, 212, 134);
+    const UINT slot1Edge = Pixel(dev, ctx, rt, 97, 98), slot1Rim = Pixel(dev, ctx, rt, 96, 98);
     auto outline = [](UINT px) {
       const UINT r = px & 255, g = (px >> 8) & 255, b = (px >> 16) & 255;
       return g >= 220 && r <= 60 && b <= 100;
@@ -402,6 +405,32 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
     Check(Near(s2, 0xFF0000FF), "slots: slot 2's picture (a version-2 frame) where its own rect puts it");
     Check(outline(dash) && Near(gapOfDash, 0xFF0000FF), "slots: the slot being edited has a green dotted outline");
     Check(Near(slot1Edge, 0xFF00FF00), "slots: the other slot has none");
+    {
+      const UINT r = slot1Rim & 255, g = (slot1Rim >> 8) & 255, b = (slot1Rim >> 16) & 255;
+      std::printf("slots: slot 1's rim pixel %08X\n", slot1Rim);
+      Check(g > 40 && g < 235 && r < 30 && b < 30,
+            "slots: a picture's edge fades over its last pixel (soft edge, owner 2026-12-15: aliasing)");
+    }
+    {
+      // The size measurement for EDEXO (edexo_hud.seen): both quads 25.6 px wide, 8x4 pictures, so 26 px each.
+      std::string seen;
+      for (ULONGLONG t2 = GetTickCount64(); GetTickCount64() - t2 < 5000; Sleep(50)) {
+        frameDraw();
+        std::ifstream sf(dir + L"\\edexo_hud.seen");
+        std::stringstream sb;
+        sb << sf.rdbuf();
+        seen = sb.str();
+        if (seen.find("slot2 = ") != std::string::npos) break;
+      }
+      auto widthOf = [&](const char* key) {
+        const size_t at = seen.find(key);
+        return at == std::string::npos ? -1 : std::atoi(seen.c_str() + at + std::strlen(key));
+      };
+      const int w1 = widthOf("slot1 = "), w2 = widthOf("slot2 = ");
+      std::printf("slots: measured widths %d and %d px\n", w1, w2);
+      Check(w1 >= 24 && w1 <= 28 && w2 >= 24 && w2 <= 28,
+            "slots: each slot's on-screen width is measured and written for EDEXO (edexo_hud.seen, a texel per pixel)");
+    }
 
     // turned 60 degrees about its upright middle line: half as wide on this flat view (x 217.6..230.4)
     const char turnIni[] =
@@ -755,6 +784,9 @@ int wmain(int argc, wchar_t** argv) {
   Check(log.find("live HUD: slot 2 first frame 8x4") != std::string::npos &&
             log.find("slot 2 placed on the panel quad") != std::string::npos,
         "log: slot 2's frame and its placement");
+  Check(log.find("slot 2's picture 8x4, 4 mip levels") != std::string::npos &&
+            log.find("no mips for this format") == std::string::npos,
+        "log: the pictures get a full mip chain (8x4: 4 levels), read anisotropically (owner 2026-12-15: 1 px lines)");
   Check(log.find("overlay: picture") != std::string::npos && log.find("8x8") != std::string::npos,
         "log: the picture was read");
   Check(log.find("overlay: drawing into a copy of surface 2200x1800") != std::string::npos,

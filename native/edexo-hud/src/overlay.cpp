@@ -11,7 +11,9 @@
 #include <d3d11.h>
 #include <wincodec.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
 #include <cstdio>
 #include <cwchar>
@@ -70,6 +72,12 @@ struct Picture {
 };
 Picture g_pic[kMaxSlots];  // a file's picture is slot 1's
 volatile LONG g_liveWanted = 0;  // the settings say `image = live`: the pipe reader runs
+/*
+  Each slot's picture width that puts one texel on one screen pixel, as last measured on the render thread (0 = not
+  yet). The worker writes them to edexo_hud.seen, and EDEXO draws that slot's page at that size (owner 2026-12-15: the
+  picture was 970 px shown ~530 px wide, through mips: far softer than the Electron HUD).
+*/
+volatile LONG g_seenW[kMaxSlots] = {};
 volatile LONG g_liveFrames = 0;  // frames read since the last summary
 std::deque<DumpJob> g_dumps;
 volatile LONG g_dumpWanted = 0;  // a `dump` file is there
@@ -343,8 +351,36 @@ DWORD WINAPI Worker(void*) {
   }
   FILETIME iniTime{}, imgTime{};
   std::wstring imgPath;
+  LONG seenWritten[kMaxSlots] = {};
+  ULONGLONG seenAt = 0;
   for (;;) {
     FILETIME t;
+    // The measured widths (Measure) for EDEXO, when one moved by 4 % or more, once a second at most.
+    {
+      bool moved = false;
+      LONG now[kMaxSlots];
+      for (int k = 0; k < kMaxSlots; ++k) {
+        now[k] = g_seenW[k];
+        const LONG was = seenWritten[k];
+        if (now[k] && (!was || labs(now[k] - was) * 25 >= was)) moved = true;
+      }
+      if (moved && GetTickCount64() - seenAt >= 1000) {
+        std::string text = "; edexo_hud.dll: each HUD slot's picture width for a texel per screen pixel (EDEXO reads it)\r\n";
+        for (int k = 0; k < kMaxSlots; ++k)
+          if (now[k]) text += "slot" + std::to_string(k + 1) + " = " + std::to_string(now[k]) + "\r\n";
+        const std::wstring tmp = dir + L"\\edexo_hud.seen.tmp", seen = dir + L"\\edexo_hud.seen";
+        HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (h != INVALID_HANDLE_VALUE) {
+          DWORD wrote = 0;
+          const BOOL ok = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &wrote, nullptr);
+          CloseHandle(h);
+          if (ok && MoveFileExW(tmp.c_str(), seen.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+            for (int k = 0; k < kMaxSlots; ++k) seenWritten[k] = now[k];
+          }
+        }
+        seenAt = GetTickCount64();
+      }
+    }
     if (FileTime(ini, &t) && CompareFileTime(&t, &iniTime) != 0) {
       iniTime = t;
       Settings s = ReadIni(ini);
@@ -432,6 +468,16 @@ ID3D11PixelShader* r_ps = nullptr;
 ID3D11SamplerState* r_samp = nullptr;
 ID3D11BlendState* r_blend = nullptr;        // straight alpha (a file's picture)
 ID3D11BlendState* r_blendPremul = nullptr;  // premultiplied (the live feed)
+ID3D11BlendState* r_blendNone = nullptr;    // writes no colour: the size measurement
+struct SlotMeasure {
+  ID3D11Query* q = nullptr;
+  bool pending = false;
+  ULONGLONG issued = 0;
+  UINT samples = 1;  // the target's MSAA count: the query counts samples
+  float aspect = 1.0f, turn = 0.0f;
+};
+SlotMeasure r_meas[kMaxSlots];
+constexpr ULONGLONG kMeasureMs = 500;
 ID3D11Buffer* r_look = nullptr;  // the pixel shader's Look and edge constants (32 bytes)
 // Each slot's picture on the GPU.
 struct SlotTex {
@@ -439,6 +485,10 @@ struct SlotTex {
   ID3D11ShaderResourceView* srv = nullptr;
   D3D11_TEXTURE2D_DESC desc{};
   bool premul = false;
+  // A full mip chain, made again from each frame (owner 2026-12-15: 1 px lines broke up and shimmered): the panel is
+  // drawn smaller than the picture and at an angle, and one level read bilinearly skips texels. False: one level, as
+  // before (a device that cannot make mips of the format).
+  bool mips = false;
   UINT w = 0, h = 0;
   uint64_t version = 0;
 };
@@ -482,7 +532,10 @@ bool Ensure(ID3D11Device* dev) {
   if (r_vs) return true;
   if (r_failed) return false;
   D3D11_SAMPLER_DESC sd{};
-  sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+  // Anisotropic over the mip chain (EnsureImage): the panel is seen at an angle, and plain trilinear blurs it along
+  // the slant or, without mips, drops thin lines (owner 2026-12-15).
+  sd.Filter = D3D11_FILTER_ANISOTROPIC;
+  sd.MaxAnisotropy = 16;
   sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
   sd.MaxLOD = D3D11_FLOAT32_MAX;
   D3D11_BLEND_DESC bd{};
@@ -509,7 +562,11 @@ bool Ensure(ID3D11Device* dev) {
                   SUCCEEDED(dev->CreateSamplerState(&sd, &r_samp)) && SUCCEEDED(dev->CreateBlendState(&bd, &r_blend)) &&
                   [&] {
                     rt.SrcBlend = D3D11_BLEND_ONE;
-                    return SUCCEEDED(dev->CreateBlendState(&bd, &r_blendPremul));
+                    if (FAILED(dev->CreateBlendState(&bd, &r_blendPremul))) return false;
+                    rt.RenderTargetWriteMask = 0;
+                    const bool none = SUCCEEDED(dev->CreateBlendState(&bd, &r_blendNone));
+                    rt.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+                    return none;
                   }() &&
                   SUCCEEDED(dev->CreateRasterizerState(&rd, &r_rs)) &&
                   [&] {
@@ -534,6 +591,7 @@ void DropTexture(int k) {
   if (t.tex) t.tex->Release();
   t.srv = nullptr;
   t.tex = nullptr;
+  t.mips = false;
   t.w = t.h = 0;
 }
 
@@ -557,7 +615,11 @@ bool EnsureImage(ID3D11Device* dev, ID3D11DeviceContext* ctx, int k) {
   const DXGI_FORMAT fmt = pic.bgra ? DXGI_FORMAT_B8G8R8A8_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
   t.premul = pic.premul;
   bool ok = false;
-  if (t.tex && t.desc.Width == pic.w && t.desc.Height == pic.h && t.desc.Format == fmt) {
+  if (t.tex && t.mips && t.desc.Width == pic.w && t.desc.Height == pic.h && t.desc.Format == fmt) {
+    ctx->UpdateSubresource(t.tex, 0, nullptr, pic.px.data(), pic.w * 4, 0);
+    ctx->GenerateMips(t.srv);
+    ok = true;
+  } else if (t.tex && !t.mips && t.desc.Width == pic.w && t.desc.Height == pic.h && t.desc.Format == fmt) {
     D3D11_MAPPED_SUBRESOURCE m{};
     if (SUCCEEDED(ctx->Map(t.tex, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
       for (UINT y = 0; y < pic.h; ++y)
@@ -571,19 +633,44 @@ bool EnsureImage(ID3D11Device* dev, ID3D11DeviceContext* ctx, int k) {
     D3D11_TEXTURE2D_DESC td{};
     td.Width = pic.w;
     td.Height = pic.h;
-    td.MipLevels = td.ArraySize = 1;
+    td.ArraySize = 1;
     td.Format = fmt;
     td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_DYNAMIC;
-    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    td.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    D3D11_SUBRESOURCE_DATA init{pic.px.data(), pic.w * 4, 0};
-    if (SUCCEEDED(dev->CreateTexture2D(&td, &init, &t.tex)) && SUCCEEDED(dev->CreateShaderResourceView(t.tex, nullptr, &t.srv))) {
-      t.desc = td;
-      ok = true;
-    } else {
-      DropTexture(k);
-      Log("overlay: no texture for slot %d's picture (%ux%u)", k + 1, pic.w, pic.h);
+    // The mip chain: a default texture the GPU shrinks itself (GenerateMips), filled from each frame.
+    UINT support = 0;
+    if (SUCCEEDED(dev->CheckFormatSupport(fmt, &support)) && (support & D3D11_FORMAT_SUPPORT_MIP_AUTOGEN) &&
+        (support & D3D11_FORMAT_SUPPORT_RENDER_TARGET)) {
+      td.MipLevels = 0;  // every level down to 1x1
+      td.Usage = D3D11_USAGE_DEFAULT;
+      td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+      td.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+      if (SUCCEEDED(dev->CreateTexture2D(&td, nullptr, &t.tex)) && SUCCEEDED(dev->CreateShaderResourceView(t.tex, nullptr, &t.srv))) {
+        t.tex->GetDesc(&t.desc);
+        t.mips = true;
+        ctx->UpdateSubresource(t.tex, 0, nullptr, pic.px.data(), pic.w * 4, 0);
+        ctx->GenerateMips(t.srv);
+        ok = true;
+        Log("overlay: slot %d's picture %ux%u, %u mip levels", k + 1, pic.w, pic.h, t.desc.MipLevels);
+      } else {
+        DropTexture(k);
+      }
+    }
+    if (!ok) {
+      td.MipLevels = 1;
+      td.Usage = D3D11_USAGE_DYNAMIC;
+      td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+      td.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+      td.MiscFlags = 0;
+      D3D11_SUBRESOURCE_DATA init{pic.px.data(), pic.w * 4, 0};
+      if (SUCCEEDED(dev->CreateTexture2D(&td, &init, &t.tex)) && SUCCEEDED(dev->CreateShaderResourceView(t.tex, nullptr, &t.srv))) {
+        t.desc = td;
+        t.mips = false;
+        ok = true;
+        Log("overlay: slot %d's picture %ux%u, one level (no mips for this format here)", k + 1, pic.w, pic.h);
+      } else {
+        DropTexture(k);
+        Log("overlay: no texture for slot %d's picture (%ux%u)", k + 1, pic.w, pic.h);
+      }
     }
   }
   if (ok) {
@@ -820,6 +907,7 @@ struct Pending {
   float corners[4][5] = {};  // x y z (local), u v (picture)
   float vcut = 1.0f;
   float brightness = 1.0f, opacity = 1.0f;
+  float turn = 0.0f;  // degrees, for the size measurement
   int colour = 0;
   bool outline = false;
 };
@@ -1108,7 +1196,64 @@ bool PlanAnchor(const PanelMesh& here, SurfaceMeshes& sm, const SlotSet& s, int 
     out->corners[c4][4] = pv[c4];
   }
   out->vcut = vcut;
+  out->turn = s.turn;
   return true;
+}
+
+/*
+  The slot's on-screen size: its quad drawn once more, writing nothing and with no depth test, inside an occlusion
+  query (the samples it covers, cockpit struts or not), twice a second at most; the answer is read a few frames later
+  without waiting. pixels = W x H with W / H the picture's shape; a turn about the upright line narrows W by cos(turn)
+  while the texels across stay as many, so the width that gives a texel per pixel up the picture is
+  sqrt(pixels x shape / cos(turn)).
+*/
+void Measure(ID3D11DeviceContext* c, const Pending& p, ID3D11RenderTargetView* rtv) {
+  SlotMeasure& m = r_meas[p.slot];
+  const SlotTex& tex = r_tex[p.slot];
+  if (m.pending) {
+    UINT64 n = 0;
+    const HRESULT hr = c->GetData(m.q, &n, sizeof(n), D3D11_ASYNC_GETDATA_DONOTFLUSH);
+    if (hr == S_FALSE) return;  // not there yet
+    m.pending = false;
+    if (hr == S_OK && n > 0) {
+      const double pixels = static_cast<double>(n) / m.samples;
+      const double ct = (std::max)(0.2, cos(m.turn * 3.14159265358979 / 180.0));
+      const LONG w = static_cast<LONG>(sqrt(pixels * m.aspect / ct) + 0.5);
+      if (InterlockedExchange(&g_seenW[p.slot], w) == 0) Log("overlay: slot %d measured %ld px wide on screen", p.slot + 1, w);
+    }
+  }
+  const ULONGLONG now = GetTickCount64();
+  if (now - m.issued < kMeasureMs || !tex.w || !tex.h || !rtv) return;
+  if (!m.q) {
+    ID3D11Device* dev = nullptr;
+    c->GetDevice(&dev);
+    D3D11_QUERY_DESC qd{D3D11_QUERY_OCCLUSION, 0};
+    const bool ok = dev && SUCCEEDED(dev->CreateQuery(&qd, &m.q));
+    if (dev) dev->Release();
+    if (!ok) {
+      m.issued = now + 3600000;  // no queries here: not tried again this hour
+      return;
+    }
+  }
+  ID3D11Resource* res = nullptr;
+  rtv->GetResource(&res);
+  ID3D11Texture2D* t2 = nullptr;
+  if (res && SUCCEEDED(res->QueryInterface(IID_PPV_ARGS(&t2)))) {
+    D3D11_TEXTURE2D_DESC d{};
+    t2->GetDesc(&d);
+    m.samples = (std::max)(1u, d.SampleDesc.Count);
+    t2->Release();
+  }
+  if (res) res->Release();
+  m.aspect = static_cast<float>(tex.w) / (static_cast<float>(tex.h) * (std::max)(0.01f, p.vcut));
+  m.turn = p.turn;
+  c->OMSetBlendState(r_blendNone, nullptr, 0xFFFFFFFF);
+  c->OMSetDepthStencilState(r_ds, 0);
+  c->Begin(m.q);
+  c->DrawInstanced(4, 1, 0, p.instance);
+  c->End(m.q);
+  m.issued = now;
+  m.pending = true;
 }
 
 void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
@@ -1158,6 +1303,7 @@ void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
   c->OMSetBlendState(tex.premul ? r_blendPremul : r_blend, nullptr, 0xFFFFFFFF);
   c->OMSetRenderTargets(1, &s.rtv[0], s.dsv);  // the game's colour target and depth, the panel's own depth test
   c->DrawInstanced(4, 1, 0, p.instance);
+  Measure(c, p, s.rtv[0]);
   c->IASetVertexBuffers(1, 1, &vb1, &stride1, &off1);
   if (vb1) vb1->Release();
   Restore(c, s);

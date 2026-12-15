@@ -28,10 +28,10 @@ static const float kOutlinePx = 4.0;  // thickness, in screen pixels
 static const float kDashPx = 8.0;     // dashes and gaps
 
 float4 PsMain(VsOut i) : SV_Target {
+  // how far this pixel is from the quad's nearest edge, in screen pixels (the picture's own size does not matter)
+  const float2 w = max(fwidth(i.uv), 1e-6);
+  const float d = min(min(i.uv.x, 1.0 - i.uv.x) / w.x, min(i.uv.y, edge.y - i.uv.y) / w.y);
   if (edge.x > 0.5) {
-    // how far this pixel is from the quad's nearest edge, in screen pixels (the picture's own size does not matter)
-    const float2 w = max(fwidth(i.uv), 1e-6);
-    const float d = min(min(i.uv.x, 1.0 - i.uv.x) / w.x, min(i.uv.y, edge.y - i.uv.y) / w.y);
     const float2 px = floor(i.pos.xy);
     if (d < kOutlinePx && fmod(px.x + px.y, 2.0 * kDashPx) < kDashPx) {
       float3 g = float3(0.15, 1.0, 0.3);
@@ -45,7 +45,9 @@ float4 PsMain(VsOut i) : SV_Target {
     else c.rgb = pow(saturate(c.rgb), 2.2);
   }
   c.rgb *= look.x;
-  if (look.z > 0.5) c *= look.y;  // premultiplied: colour fades with alpha
-  else c.a *= look.y;
+  // The quad's own edge fades over its last pixel instead of a stair step (owner 2026-12-15: aliasing).
+  const float a = look.y * saturate(d);
+  if (look.z > 0.5) c *= a;  // premultiplied: colour fades with alpha
+  else c.a *= a;
   return c;
 }
