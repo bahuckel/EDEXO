@@ -1,0 +1,600 @@
+// edexo_hud.dll P1: watch the game's device and log the cockpit panels it draws (HUD float, owner test only;
+// docs/spec-hud-float-14122026.md §12.1, §13). Nothing is drawn or changed: every call goes on to the original.
+//
+// How the cockpit panels are found (the method of the MIT projects arturbac/edworld and the EDVR unofficial patch,
+// written here from their description, not copied):
+// - Device::CreateVertexShader: each vertex shader gets a fingerprint, FNV-1a 64 over its bytecode with EDWorld's basis
+//   (one digit short of the published one, on purpose), so the panel shaders they list are recognised by name.
+// - A shader not on the list is watched for its first 64 draws: if the pixel shader's t2 (or t1) holds a texture with
+//   the shape of a known cockpit panel surface, it is taken as a panel shader too (EDHM replaces some shaders, which
+//   changes their fingerprint, and a game update can change them all).
+// - Each panel draw on the game's immediate context is counted; a gap of more than 2.5 ms between panel draws starts a
+//   new frame. Every 10 s the log gets what was seen, and one panel's vertex constants cb0 rows 4..7 (the rows that place
+//   it on the screen), copied to a staging buffer and read later without waiting (no stall).
+#include <windows.h>
+#include <d3d11.h>
+
+#include <cstdint>
+#include <map>
+#include <tuple>
+#include <unordered_map>
+#include <vector>
+
+#include "hooks.h"
+#include "log.h"
+#include "geometry.h"
+#include "overlay.h"
+
+namespace {
+
+// ---- the panel shaders EDWorld lists (src/shader_ids.h), by their fingerprint ----------------------------------------
+constexpr uint64_t kKnownPanelVs[] = {
+    0x81216C77F90DEDD6ull,  // the cockpit holo panel family
+    0x1989E6D3B405FDE0ull,  // the same with the game's "GUI effects" off
+    0x925ACEDA0153AA5Bull,  // near a war settlement
+};
+
+// The shapes of the cockpit panel surfaces (width / height; EDWorld: 3072x660, 2200x1800, 1024x1534 scaled to the
+// resolution, 2048x1280).
+constexpr double kPanelAspects[] = {3072.0 / 660.0, 2200.0 / 1800.0, 1024.0 / 1534.0, 2048.0 / 1280.0};
+constexpr UINT kMinSurfaceWidth = 256;
+constexpr UINT kProbeDraws = 64;
+constexpr double kFrameGapUs = 2500.0;
+constexpr ULONGLONG kSummaryMs = 10000;
+constexpr LONG kMaxFaults = 8;
+
+uint64_t Fingerprint(const void* data, SIZE_T size) {
+  uint64_t h = 1469598103934665603ull;  // EDWorld's basis, kept as theirs so their fingerprints match
+  const auto* p = static_cast<const unsigned char*>(data);
+  for (SIZE_T i = 0; i < size; ++i) {
+    h ^= p[i];
+    h *= 1099511628211ull;
+  }
+  return h;
+}
+
+bool IsKnownPanel(uint64_t h) {
+  for (uint64_t k : kKnownPanelVs)
+    if (k == h) return true;
+  return false;
+}
+
+struct VsInfo {
+  uint64_t hash = 0;
+  bool known = false;
+  bool adopted = false;
+  UINT probes = 0;
+};
+
+// ---- state (the game draws on one thread; shaders may be created on others) -------------------------------------------
+SRWLOCK g_vsLock = SRWLOCK_INIT;
+// Every vertex shader's bytecode by fingerprint, for a dump (geometry.cpp saves the panel's; ~100 shaders, small).
+std::unordered_map<uint64_t, std::vector<uint8_t>>* g_vsCode = nullptr;
+std::unordered_map<ID3D11VertexShader*, VsInfo>* g_vs = nullptr;  // never freed: lives as long as the game
+ID3D11Device* g_dev = nullptr;
+ID3D11DeviceContext* g_ctx = nullptr;
+VsInfo* g_cur = nullptr;  // the vertex shader bound on the game's context
+volatile LONG g_faults = 0;
+volatile bool g_off = false;
+LONG g_vsCreated = 0;
+LONG g_vsKnownCreated = 0;
+int g_adoptedLogged = 0;
+
+// Per summary window.
+struct Combo {
+  uint64_t hash;
+  UINT slot, w, h, fmt;
+  bool operator<(const Combo& o) const { return std::tie(hash, slot, w, h, fmt) < std::tie(o.hash, o.slot, o.w, o.h, o.fmt); }
+};
+struct ComboStats {
+  uint64_t draws = 0;
+  UINT lastIndexCount = 0, lastInstances = 0;
+  bool adopted = false;
+};
+std::map<Combo, ComboStats>* g_combos = nullptr;
+uint64_t g_draws = 0, g_panelDraws = 0, g_panelFrames = 0;
+DrawArgs g_args;  // the draw being looked at (the hooks set it; geometry.cpp logs it)
+uint64_t g_drawsTotal = 0;  // since the device, never reset (the test harness reads it)
+double g_lastPanelUs = -1e18;
+ULONGLONG g_lastSummary = 0;
+LARGE_INTEGER g_qpf{};
+
+// The cb0 sample.
+ID3D11Buffer* g_staging = nullptr;
+UINT g_stagingBytes = 0;
+bool g_samplePending = false, g_sampleWanted = true;
+Combo g_sampleOf{};
+int g_sampleTries = 0;
+
+double NowUs() {
+  LARGE_INTEGER t;
+  QueryPerformanceCounter(&t);
+  return static_cast<double>(t.QuadPart) * 1e6 / static_cast<double>(g_qpf.QuadPart);
+}
+
+void Fault(const char* where) {
+  LONG n = InterlockedIncrement(&g_faults);
+  Log("FAULT in %s (%ld of %ld)", where, n, kMaxFaults);
+  if (n >= kMaxFaults) {
+    g_off = true;
+    Log("too many faults: watching stops for this session (the game goes on untouched)");
+  }
+}
+
+// ---- originals --------------------------------------------------------------------------------------------------------
+using CreateIL_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, const D3D11_INPUT_ELEMENT_DESC*, UINT, const void*,
+                                               SIZE_T, ID3D11InputLayout**);
+using CreateVS_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*,
+                                               ID3D11VertexShader**);
+using VSSetShader_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11VertexShader*,
+                                               ID3D11ClassInstance* const*, UINT);
+using DrawIndexed_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, INT);
+using Draw_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT);
+using DrawIndexedInstanced_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
+using DrawInstanced_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT);
+
+// Vtable slots (d3d11.h order: IUnknown 0-2, ID3D11DeviceChild 3-6 for the context).
+constexpr int kSlotCreateInputLayout = 11;
+constexpr int kSlotCreateVertexShader = 12;
+constexpr int kSlotVSSetShader = 11;
+constexpr int kSlotDrawIndexed = 12;
+constexpr int kSlotDraw = 13;
+constexpr int kSlotDrawIndexedInstanced = 20;
+constexpr int kSlotDrawInstanced = 21;
+
+/*
+  A live copy of an object's vtable (EDVR's "LiveCopy", as EDWorld describes it). Windows' d3d11 rewrites the draw
+  entries of its own context table after the first frame (seen in the self-test: after 72 draws Draw and DrawIndexed
+  were no longer ours, VSSetShader still was), so a slot patched in place is lost. Instead the object gets its own
+  table: every entry is a stub that jumps through Windows' table at call time (so its rewrites still apply), and only
+  our slots point at our functions, which also call Windows' current entry. The table's entry -1 holds Windows' table.
+*/
+constexpr int kDeviceSlots = 80;    // ID3D11Device5 has 64 methods; the rest are never called
+constexpr int kContextSlots = 160;  // ID3D11DeviceContext4 has 156
+constexpr int kStubBytes = 16;
+
+// Windows' current function for `slot` of an object whose table is one of our live copies.
+template <typename T>
+T Orig(void* object, int slot) {
+  void** copy = *static_cast<void***>(object);
+  void** original = static_cast<void**>(copy[-1]);
+  return reinterpret_cast<T>(original[slot]);
+}
+
+// How many of `want` entries from `table` on can be read (the rest of its memory region).
+int Readable(void** table, int want) {
+  MEMORY_BASIC_INFORMATION mbi{};
+  if (!VirtualQuery(table, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT) return 0;
+  const auto end = static_cast<unsigned char*>(mbi.BaseAddress) + mbi.RegionSize;
+  const auto avail = static_cast<int>((end - reinterpret_cast<unsigned char*>(table)) / static_cast<ptrdiff_t>(sizeof(void*)));
+  return avail < want ? avail : want;
+}
+
+struct Hook {
+  int slot;
+  void* fn;
+};
+
+// Give `object` a live copy of its table with `hooks` in it. Returns the copy, or null (the object is left as it was).
+void** LiveCopy(void* object, int slots, const Hook* hooks, int hookCount, const char* what) {
+  void** original = *static_cast<void***>(object);
+  const int n = Readable(original, slots);
+  int needed = 0;
+  for (int i = 0; i < hookCount; ++i)
+    if (hooks[i].slot >= needed) needed = hooks[i].slot + 1;
+  if (n < needed) {
+    Log("ERROR: %s table not readable (%d entries)", what, n);
+    return nullptr;
+  }
+  auto* stubs = static_cast<unsigned char*>(VirtualAlloc(nullptr, static_cast<SIZE_T>(n) * kStubBytes,
+                                                          MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+  auto** block = static_cast<void**>(VirtualAlloc(nullptr, static_cast<SIZE_T>(n + 1) * sizeof(void*),
+                                                  MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+  if (!stubs || !block) {
+    Log("ERROR: no memory for the %s table copy", what);
+    if (stubs) VirtualFree(stubs, 0, MEM_RELEASE);
+    if (block) VirtualFree(block, 0, MEM_RELEASE);
+    return nullptr;
+  }
+  for (int i = 0; i < n; ++i) {
+    unsigned char* p = stubs + static_cast<ptrdiff_t>(i) * kStubBytes;
+    const auto addr = reinterpret_cast<unsigned long long>(&original[i]);
+    p[0] = 0x48;  // mov rax, [addr]
+    p[1] = 0xA1;
+    memcpy(p + 2, &addr, 8);
+    p[10] = 0xFF;  // jmp rax
+    p[11] = 0xE0;
+    p[12] = p[13] = p[14] = p[15] = 0xCC;
+  }
+  DWORD old = 0;
+  VirtualProtect(stubs, static_cast<SIZE_T>(n) * kStubBytes, PAGE_EXECUTE_READ, &old);
+  FlushInstructionCache(GetCurrentProcess(), stubs, static_cast<SIZE_T>(n) * kStubBytes);
+  block[0] = original;
+  void** copy = block + 1;
+  for (int i = 0; i < n; ++i) copy[i] = stubs + static_cast<ptrdiff_t>(i) * kStubBytes;
+  for (int i = 0; i < hookCount; ++i) copy[hooks[i].slot] = hooks[i].fn;
+  InterlockedExchangePointer(reinterpret_cast<PVOID*>(object), copy);
+  HMODULE owner = nullptr;
+  wchar_t path[MAX_PATH] = L"?";
+  if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                         static_cast<LPCWSTR>(original[hooks[0].slot]), &owner))
+    GetModuleFileNameW(owner, path, MAX_PATH);
+  Log("hooked %s: live table copy of %d entries, %d ours (its functions in %ls)", what, n, hookCount, path);
+  return copy;
+}
+
+// ---- the work, outside the fault guard's functions (they hold no C++ objects) -------------------------------------------
+void RecordVs(ID3D11Device* dev, const void* code, SIZE_T size, ID3D11VertexShader* vs) {
+  if (dev != g_dev || !vs || !code) return;
+  VsInfo info;
+  info.hash = Fingerprint(code, size);
+  info.known = IsKnownPanel(info.hash);
+  AcquireSRWLockExclusive(&g_vsLock);
+  (*g_vs)[vs] = info;
+  if (!g_vsCode) g_vsCode = new std::unordered_map<uint64_t, std::vector<uint8_t>>();
+  auto& kept = (*g_vsCode)[info.hash];
+  if (kept.empty()) kept.assign(static_cast<const uint8_t*>(code), static_cast<const uint8_t*>(code) + size);
+  ReleaseSRWLockExclusive(&g_vsLock);
+  InterlockedIncrement(&g_vsCreated);
+  if (info.known) {
+    InterlockedIncrement(&g_vsKnownCreated);
+    Log("panel vertex shader created: %016llX (%zu bytes)", info.hash, static_cast<size_t>(size));
+  }
+}
+
+void SetVs(ID3D11DeviceContext* ctx, ID3D11VertexShader* vs) {
+  if (ctx != g_ctx) return;
+  VsInfo* found = nullptr;
+  if (vs) {
+    AcquireSRWLockShared(&g_vsLock);
+    auto it = g_vs->find(vs);
+    if (it != g_vs->end()) found = &it->second;
+    ReleaseSRWLockShared(&g_vsLock);
+  }
+  g_cur = found;
+}
+
+// The pixel shader's t1/t2 texture, if it has the shape of a cockpit panel surface: its slot, size and format.
+bool PanelSurface(ID3D11DeviceContext* ctx, UINT* slot, UINT* w, UINT* h, UINT* fmt,
+                  ID3D11Texture2D** surface = nullptr) {
+  ID3D11ShaderResourceView* srv[2] = {};
+  ctx->PSGetShaderResources(1, 2, srv);
+  bool ok = false;
+  for (int i = 1; i >= 0 && !ok; --i) {  // t2 first, then t1
+    if (!srv[i]) continue;
+    ID3D11Resource* res = nullptr;
+    srv[i]->GetResource(&res);
+    if (!res) continue;
+    ID3D11Texture2D* tex = nullptr;
+    if (SUCCEEDED(res->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&tex))) && tex) {
+      D3D11_TEXTURE2D_DESC d;
+      tex->GetDesc(&d);
+      if (d.Width >= kMinSurfaceWidth && d.Height > 0) {
+        const double a = static_cast<double>(d.Width) / static_cast<double>(d.Height);
+        for (double k : kPanelAspects)
+          if (a > k * 0.98 && a < k * 1.02) {
+            ok = true;
+            *slot = static_cast<UINT>(i + 1);
+            *w = d.Width;
+            *h = d.Height;
+            *fmt = static_cast<UINT>(d.Format);
+            if (surface) {
+              tex->AddRef();
+              *surface = tex;
+            }
+            break;
+          }
+      }
+      tex->Release();
+    }
+    res->Release();
+  }
+  for (auto* s : srv)
+    if (s) s->Release();
+  return ok;
+}
+
+void TrySample(ID3D11DeviceContext* ctx);
+
+void Summary() {
+  const ULONGLONG now = GetTickCount64();
+  if (now - g_lastSummary < kSummaryMs) return;
+  const double secs = static_cast<double>(now - g_lastSummary) / 1000.0;
+  g_lastSummary = now;
+  UINT adopted = 0;
+  AcquireSRWLockShared(&g_vsLock);
+  for (auto& kv : *g_vs)
+    if (kv.second.adopted) ++adopted;
+  ReleaseSRWLockShared(&g_vsLock);
+  Log("summary %.1fs: draws %llu, panel draws %llu in %llu panel frames (%.2f a frame); vertex shaders %ld, %ld on "
+      "the list, %u taken by surface",
+      secs, g_draws, g_panelDraws, g_panelFrames,
+      g_panelFrames ? static_cast<double>(g_panelDraws) / static_cast<double>(g_panelFrames) : 0.0, g_vsCreated,
+      g_vsKnownCreated, adopted);
+  int shown = 0;
+  for (auto& [c, s] : *g_combos) {
+    if (++shown > 16) break;
+    Log("  panel %016llX%s t%u %ux%u fmt %u: %llu draws (last: %u indices, %u instances)", c.hash,
+        s.adopted ? " (by surface)" : "", c.slot, c.w, c.h, c.fmt, s.draws, s.lastIndexCount, s.lastInstances);
+  }
+  if (g_draws && !g_panelDraws) Log("  no cockpit panel drawn (a menu, the galaxy map, on foot, or not found yet)");
+  OverlayLogStats();
+  g_combos->clear();
+  g_draws = g_panelDraws = g_panelFrames = 0;
+  g_sampleWanted = true;
+}
+
+bool PanelDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
+  UINT slot = 0, w = 0, h = 0, fmt = 0;
+  ID3D11Texture2D* surface = nullptr;
+  PanelSurface(ctx, &slot, &w, &h, &fmt, &surface);
+  const double now = NowUs();
+  if (now - g_lastPanelUs > kFrameGapUs) ++g_panelFrames;
+  g_lastPanelUs = now;
+  ++g_panelDraws;
+  Combo c{g_cur->hash, slot, w, h, fmt};
+  ComboStats& s = (*g_combos)[c];
+  ++s.draws;
+  s.lastIndexCount = indexCount;
+  s.lastInstances = instances;
+  s.adopted = g_cur->adopted;
+  // One sample of the vertex constants a window, from the HUD surface (2200x1800 shape) when there is one.
+  if (g_sampleWanted && !g_samplePending && w && (static_cast<double>(w) / static_cast<double>(h) > 1.2 &&
+                                                  static_cast<double>(w) / static_cast<double>(h) < 1.25)) {
+    ID3D11Buffer* cb = nullptr;
+    ctx->VSGetConstantBuffers(0, 1, &cb);
+    if (cb) {
+      D3D11_BUFFER_DESC d;
+      cb->GetDesc(&d);
+      if (d.ByteWidth >= 128) {
+        if (!g_staging || g_stagingBytes != d.ByteWidth) {
+          if (g_staging) g_staging->Release();
+          g_staging = nullptr;
+          D3D11_BUFFER_DESC sd{};
+          sd.ByteWidth = d.ByteWidth;
+          sd.Usage = D3D11_USAGE_STAGING;
+          sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+          if (SUCCEEDED(g_dev->CreateBuffer(&sd, nullptr, &g_staging))) g_stagingBytes = d.ByteWidth;
+        }
+        if (g_staging) {
+          ctx->CopyResource(g_staging, cb);
+          g_samplePending = true;
+          g_sampleWanted = false;
+          g_sampleOf = c;
+          g_sampleTries = 0;
+        }
+      }
+      cb->Release();
+    }
+  }
+  bool swapped = false;
+  if (surface) {
+    GeomOnPanelDraw(g_dev, ctx, g_args, w, h, slot, g_cur->hash);  // only while a dump round is open
+    swapped = OverlayBeforePanelDraw(g_dev, ctx, surface, slot, g_args);  // before the game's own draw of this panel
+    surface->Release();
+  }
+  return swapped;
+}
+
+void TrySample(ID3D11DeviceContext* ctx) {
+  if (!g_samplePending || !g_staging) return;
+  D3D11_MAPPED_SUBRESOURCE m{};
+  HRESULT hr = ctx->Map(g_staging, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &m);
+  if (hr == DXGI_ERROR_WAS_STILL_DRAWING) {
+    if (++g_sampleTries > 5000) g_samplePending = false;
+    return;
+  }
+  g_samplePending = false;
+  if (FAILED(hr) || !m.pData) {
+    Log("  cb0 sample: map failed (0x%08lX)", static_cast<unsigned long>(hr));
+    return;
+  }
+  const float* f = static_cast<const float*>(m.pData) + 16;  // rows 4..7
+  Log("  cb0 rows 4..7 of %016llX %ux%u: (%.4f %.4f %.4f %.4f) (%.4f %.4f %.4f %.4f) (%.4f %.4f %.4f %.4f) "
+      "(%.4f %.4f %.4f %.4f)",
+      g_sampleOf.hash, g_sampleOf.w, g_sampleOf.h, f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10],
+      f[11], f[12], f[13], f[14], f[15]);
+  ctx->Unmap(g_staging, 0);
+}
+
+bool OnDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
+  if (ctx != g_ctx || g_off) return false;
+  ++g_draws;
+  ++g_drawsTotal;
+  if ((g_draws & 63) == 0) TrySample(ctx);  // a waiting sample is asked for every 64 draws, never waited on
+  Summary();
+  VsInfo* vi = g_cur;
+  if (!vi) return false;
+  if (vi->known || vi->adopted) return PanelDraw(ctx, indexCount, instances);
+  if (vi->probes < kProbeDraws) {
+    ++vi->probes;
+    UINT slot = 0, w = 0, h = 0, fmt = 0;
+    if (PanelSurface(ctx, &slot, &w, &h, &fmt)) {
+      vi->adopted = true;
+      if (++g_adoptedLogged <= 50)
+        Log("panel vertex shader taken by its surface: %016llX (t%u %ux%u fmt %u)", vi->hash, slot, w, h, fmt);
+      return PanelDraw(ctx, indexCount, instances);
+    }
+  }
+  return false;
+}
+
+// ---- the hooks: the fault guard, then the original ---------------------------------------------------------------------
+void GuardRecordVs(ID3D11Device* dev, const void* code, SIZE_T size, ID3D11VertexShader* vs) {
+  __try {
+    RecordVs(dev, code, size, vs);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    Fault("CreateVertexShader");
+  }
+}
+
+void GuardSetVs(ID3D11DeviceContext* ctx, ID3D11VertexShader* vs) {
+  __try {
+    SetVs(ctx, vs);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    Fault("VSSetShader");
+  }
+}
+
+bool GuardDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
+  __try {
+    return OnDraw(ctx, indexCount, instances);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    Fault("draw");
+    return false;
+  }
+}
+
+void GuardAfterDraw(ID3D11DeviceContext* ctx) {
+  __try {
+    OverlayAfterPanelDraw(ctx);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    Fault("after draw");
+  }
+}
+
+void GuardRecordLayout(ID3D11InputLayout* il, const D3D11_INPUT_ELEMENT_DESC* e, UINT n) {
+  __try {
+    GeomRecordLayout(il, e, n);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    Fault("CreateInputLayout");
+  }
+}
+
+HRESULT STDMETHODCALLTYPE H_CreateIL(ID3D11Device* dev, const D3D11_INPUT_ELEMENT_DESC* e, UINT n, const void* code,
+                                     SIZE_T size, ID3D11InputLayout** out) {
+  HRESULT hr = Orig<CreateIL_t>(dev, kSlotCreateInputLayout)(dev, e, n, code, size, out);
+  if (SUCCEEDED(hr) && out && *out && !g_off && !g_overlayBusy) GuardRecordLayout(*out, e, n);
+  return hr;
+}
+
+HRESULT STDMETHODCALLTYPE H_CreateVS(ID3D11Device* dev, const void* code, SIZE_T size, ID3D11ClassLinkage* link,
+                                     ID3D11VertexShader** out) {
+  HRESULT hr = Orig<CreateVS_t>(dev, kSlotCreateVertexShader)(dev, code, size, link, out);
+  if (SUCCEEDED(hr) && out && !g_off && !g_overlayBusy) GuardRecordVs(dev, code, size, *out);
+  return hr;
+}
+
+void STDMETHODCALLTYPE H_VSSetShader(ID3D11DeviceContext* ctx, ID3D11VertexShader* vs,
+                                     ID3D11ClassInstance* const* inst, UINT n) {
+  if (!g_off && !g_overlayBusy) GuardSetVs(ctx, vs);
+  Orig<VSSetShader_t>(ctx, kSlotVSSetShader)(ctx, vs, inst, n);
+}
+
+void STDMETHODCALLTYPE H_DrawIndexed(ID3D11DeviceContext* ctx, UINT count, UINT start, INT base) {
+  g_args = {"DrawIndexed", count, 1, start, 0, base, true};
+  const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, 1);
+  Orig<DrawIndexed_t>(ctx, kSlotDrawIndexed)(ctx, count, start, base);
+  if (swapped) GuardAfterDraw(ctx);
+}
+
+void STDMETHODCALLTYPE H_Draw(ID3D11DeviceContext* ctx, UINT count, UINT start) {
+  g_args = {"Draw", count, 1, start, 0, 0, false};
+  const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, 1);
+  Orig<Draw_t>(ctx, kSlotDraw)(ctx, count, start);
+  if (swapped) GuardAfterDraw(ctx);
+}
+
+void STDMETHODCALLTYPE H_DrawIndexedInstanced(ID3D11DeviceContext* ctx, UINT count, UINT instances, UINT start,
+                                              INT base, UINT startInstance) {
+  g_args = {"DrawIndexedInstanced", count, instances, start, startInstance, base, true};
+  const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, instances);
+  Orig<DrawIndexedInstanced_t>(ctx, kSlotDrawIndexedInstanced)(ctx, count, instances, start, base, startInstance);
+  if (swapped) GuardAfterDraw(ctx);
+}
+
+void STDMETHODCALLTYPE H_DrawInstanced(ID3D11DeviceContext* ctx, UINT count, UINT instances, UINT start,
+                                       UINT startInstance) {
+  g_args = {"DrawInstanced", count, instances, start, startInstance, 0, false};
+  const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, instances);
+  Orig<DrawInstanced_t>(ctx, kSlotDrawInstanced)(ctx, count, instances, start, startInstance);
+  if (swapped) GuardAfterDraw(ctx);
+}
+
+void** g_devCopy = nullptr;  // the live copies given to the watched device and its context
+void** g_ctxCopy = nullptr;
+
+}  // namespace
+
+void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3D_DRIVER_TYPE type, UINT flags,
+                     const char* via) {
+  Log("%s: hr 0x%08lX, driver type %d, flags 0x%X, device %p", via, static_cast<unsigned long>(hr),
+      static_cast<int>(type), flags, static_cast<void*>(dev));
+  if (FAILED(hr) || !dev) return;
+  if (type != D3D_DRIVER_TYPE_HARDWARE && type != D3D_DRIVER_TYPE_UNKNOWN) {
+    Log("  not a hardware device: not watched");
+    return;
+  }
+  if (!g_vs) {
+    g_vs = new std::unordered_map<ID3D11VertexShader*, VsInfo>();
+    g_combos = new std::map<Combo, ComboStats>();
+    QueryPerformanceFrequency(&g_qpf);
+    g_lastSummary = GetTickCount64();
+  }
+  ID3D11DeviceContext* immediate = ctx;
+  if (!immediate) {
+    dev->GetImmediateContext(&immediate);
+    if (immediate) immediate->Release();  // the device keeps it; only its address is kept here
+  }
+  if (!immediate) {
+    Log("  no immediate context: not watched");
+    return;
+  }
+  // Each watched object gets its own live table, so a newer device (another kind or not) is simply watched instead;
+  // an older one keeps its copy, whose functions still reach its own Windows table.
+  if (g_dev) Log("  a newer device: watching it instead of %p", static_cast<void*>(g_dev));
+  const Hook devHooks[] = {{kSlotCreateInputLayout, reinterpret_cast<void*>(&H_CreateIL)},
+                           {kSlotCreateVertexShader, reinterpret_cast<void*>(&H_CreateVS)}};
+  const Hook ctxHooks[] = {
+      {kSlotVSSetShader, reinterpret_cast<void*>(&H_VSSetShader)},
+      {kSlotDrawIndexed, reinterpret_cast<void*>(&H_DrawIndexed)},
+      {kSlotDraw, reinterpret_cast<void*>(&H_Draw)},
+      {kSlotDrawIndexedInstanced, reinterpret_cast<void*>(&H_DrawIndexedInstanced)},
+      {kSlotDrawInstanced, reinterpret_cast<void*>(&H_DrawInstanced)},
+  };
+  AcquireSRWLockExclusive(&g_vsLock);
+  g_vs->clear();
+  ReleaseSRWLockExclusive(&g_vsLock);
+  g_cur = nullptr;
+  if (g_staging) {
+    g_staging->Release();
+    g_staging = nullptr;
+    g_samplePending = false;
+  }
+  void** devCopy = LiveCopy(dev, kDeviceSlots, devHooks, 2, "Device (CreateInputLayout, CreateVertexShader)");
+  void** ctxCopy = LiveCopy(immediate, kContextSlots, ctxHooks, 5, "Context (VSSetShader, Draw x4)");
+  if (!devCopy || !ctxCopy) {
+    Log("  not watched (a table could not be copied)");
+    return;
+  }
+  g_dev = dev;
+  g_ctx = immediate;
+  g_devCopy = devCopy;
+  g_ctxCopy = ctxCopy;
+  Log("  watching device %p, context %p", static_cast<void*>(dev), static_cast<void*>(immediate));
+  OverlayStart();
+}
+
+// For the test harness: whether the context it holds still has our table, and how many draws were seen.
+extern "C" void WINAPI EdexoHud_Debug(void* ctx) {
+  if (!ctx) return;
+  void** now = *static_cast<void***>(ctx);
+  Log("debug: draws seen %llu; context table %p, ours %p (%s); Draw slot ours %d", g_drawsTotal,
+      static_cast<void*>(now), static_cast<void*>(g_ctxCopy), now == g_ctxCopy ? "same" : "REPLACED",
+      now[kSlotDraw] == reinterpret_cast<void*>(&H_Draw));
+}
+
+// geometry.cpp: a vertex shader's bytecode by fingerprint (false when it was not seen created).
+bool VsCodeOf(uint64_t hash, std::vector<uint8_t>* out) {
+  bool ok = false;
+  AcquireSRWLockShared(&g_vsLock);
+  if (g_vsCode) {
+    auto it = g_vsCode->find(hash);
+    if (it != g_vsCode->end()) {
+      *out = it->second;
+      ok = true;
+    }
+  }
+  ReleaseSRWLockShared(&g_vsLock);
+  return ok;
+}

@@ -1,0 +1,51 @@
+// edexo_hud.dll P2: EDEXO's picture drawn into an area of a cockpit panel's surface texture (HUD float, owner test
+// only; docs/spec-hud-float-14122026.md §13). The viewport is the area; four vertices from SV_VertexID make a strip.
+// Compiled by build.mjs with fxc into headers (kOverlayVs, kOverlayPs).
+
+struct VsOut {
+  float4 pos : SV_Position;
+  float2 uv : TEXCOORD0;
+};
+
+VsOut VsMain(uint id : SV_VertexID) {
+  VsOut o;
+  float2 t = float2(id & 1, (id >> 1) & 1);  // (0,0) (1,0) (0,1) (1,1)
+  o.pos = float4(t.x * 2 - 1, 1 - t.y * 2, 0, 1);
+  o.uv = t;
+  return o;
+}
+
+Texture2D picture : register(t0);
+SamplerState linearClamp : register(s0);
+// x: brightness (colour times), y: opacity, z: 1 when the picture's colour is already multiplied by its alpha,
+// w: 1 when the target holds linear light (the game's 3D scene: a float or sRGB target), so the picture's screen
+// colours are turned linear first (else mid-tones come out too bright and too saturated, owner 2026-12-14).
+// edge: x 1 = the green dotted outline of the HUD slot being edited (owner 2026-12-15: "maybe marked with a green
+// dotted line so you know which one you are going to edit"), y = the picture's cut (its v at the bottom edge).
+cbuffer Look : register(b0) { float4 look; float4 edge; };
+
+static const float kOutlinePx = 4.0;  // thickness, in screen pixels
+static const float kDashPx = 8.0;     // dashes and gaps
+
+float4 PsMain(VsOut i) : SV_Target {
+  if (edge.x > 0.5) {
+    // how far this pixel is from the quad's nearest edge, in screen pixels (the picture's own size does not matter)
+    const float2 w = max(fwidth(i.uv), 1e-6);
+    const float d = min(min(i.uv.x, 1.0 - i.uv.x) / w.x, min(i.uv.y, edge.y - i.uv.y) / w.y);
+    const float2 px = floor(i.pos.xy);
+    if (d < kOutlinePx && fmod(px.x + px.y, 2.0 * kDashPx) < kDashPx) {
+      float3 g = float3(0.15, 1.0, 0.3);
+      if (look.w > 0.5) g = pow(g, 2.2);
+      return float4(g, 1.0);  // opaque: both blends (straight and premultiplied) give the colour itself
+    }
+  }
+  float4 c = picture.Sample(linearClamp, i.uv);
+  if (look.w > 0.5) {
+    if (look.z > 0.5) c.rgb = c.a > 0.0 ? pow(saturate(c.rgb / c.a), 2.2) * c.a : 0.0;
+    else c.rgb = pow(saturate(c.rgb), 2.2);
+  }
+  c.rgb *= look.x;
+  if (look.z > 0.5) c *= look.y;  // premultiplied: colour fades with alpha
+  else c.a *= look.y;
+  return c;
+}
