@@ -25,7 +25,7 @@ interface Found {
   at?: string;
 }
 
-type Pos = { x: number; y: number; z: number } | null;
+export type Pos = { x: number; y: number; z: number } | null;
 /** The ship's place to the light year: a jump changes it, drifting in supercruise does not. */
 export const posKey = (p: Pos): string => (p ? `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}` : "");
 

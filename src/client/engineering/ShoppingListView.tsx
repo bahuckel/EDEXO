@@ -136,7 +136,10 @@ export function ShoppingListView({
     ls.sort((a, b) => Number(b.short > 0) - Number(a.short > 0) || a.kind.localeCompare(b.kind) || (a.grade ?? 0) - (b.grade ?? 0) || nameOf(data, a.sym).localeCompare(nameOf(data, b.sym)));
     return { lines: ls, trades: tradesFor(data, reply, ls, total) };
   }, [data, reply, items]);
-  const sites = useMaterialSites(lines.filter((l) => l.short > 0 && l.kind !== "commodity" && l.kind !== "onfoot").map((l) => l.sym));
+  const sites = useMaterialSites(
+    lines.filter((l) => l.short > 0 && l.kind !== "commodity" && l.kind !== "onfoot").map((l) => l.sym),
+    reply.position,
+  );
 
   if (!items.length)
     return (
@@ -299,7 +302,7 @@ function TripStops({ data, reply, items, lines }: { data: EngData; reply: EngRep
       <h4 className="eng-h4">Where to go</h4>
       <ul className="eng-trip__list">
         {kinds.map((k) => (
-          <TraderStop key={k} kind={k} />
+          <TraderStop key={k} kind={k} pos={reply.position} />
         ))}
         {engineers.list.map(({ o, what }) => (
           <li key={o.name} className={o.progress === "Unlocked" ? "is-pick" : ""}>
@@ -324,8 +327,8 @@ function TripStops({ data, reply, items, lines }: { data: EngData; reply: EngRep
   );
 }
 
-function TraderStop({ kind }: { kind: MatKind }) {
-  const { rows, error } = useNearest("trader", kind, 1);
+function TraderStop({ kind, pos }: { kind: MatKind; pos: EngReply["position"] }) {
+  const { rows, error } = useNearest("trader", kind, 1, "", pos);
   const r = rows?.[0];
   return (
     <li>

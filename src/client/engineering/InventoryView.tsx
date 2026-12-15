@@ -157,7 +157,7 @@ function MaterialPanel({ data, reply, sym, onClose }: { data: EngData; reply: En
         </p>
       ) : (
         <>
-          <NearestStations what="trader" kind={m.kind} title={`Nearest ${KIND_NAME[m.kind].toLowerCase()} material traders`} limit={4} />
+          <NearestStations what="trader" kind={m.kind} title={`Nearest ${KIND_NAME[m.kind].toLowerCase()} material traders`} limit={4} pos={reply.position} />
           <p className="dim tiny">
             Trader rates: within one row (family) a grade down gives 3 for 1 and a grade up costs 6 for 1; another row of the same kind costs a further 6 for 1, and going down it trades in pairs: two for 1, 3, 9 or 27 (one to four grades down). A trader trades only its own kind.
           </p>

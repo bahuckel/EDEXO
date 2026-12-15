@@ -63,7 +63,7 @@ export function BrokerList({ data, reply, onMaterial }: { data: EngData; reply: 
       </ul>
       {/* The brokers after the items the commander came for (Fable review E12). */}
       {kind === "guardian" || kind === "human" ? (
-        <NearestStations what="broker" kind={kind} title={`Nearest ${kind} technology brokers`} />
+        <NearestStations what="broker" kind={kind} title={`Nearest ${kind} technology brokers`} pos={reply.position} />
       ) : (
         <p className="dim tiny">Sold at the rescue megaships' brokers (and Prospect&apos;s Deep in Mbooni, permit): not in the station list.</p>
       )}

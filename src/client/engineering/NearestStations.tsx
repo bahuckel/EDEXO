@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { CopySystemButton } from "../CopySystemButton";
 import { fmtLy } from "./engData";
+import { posKey, type Pos } from "./MaterialBodies";
 
 export interface StationRow {
   name: string;
@@ -16,10 +17,15 @@ export interface StationRow {
 
 const STATE: Record<string, string> = { DamagedHuman: "damaged", UnderRepairs: "under repair", UnderAttack: "under attack" };
 
-/** The nearest stations of a kind from where the commander is; asked again when the kind, pad or count changes. */
-export function useNearest(what: "trader" | "broker", kind: string, limit = 5, pad: "" | "M" | "L" = ""): { rows: StationRow[] | null; error: string | null } {
+/**
+ * The nearest stations of a kind from where the commander is; asked again when the kind, pad or count changes, and
+ * after a jump (`pos`, the position the tab has: the server answers from the same one; Fable review 2026-12-15 G4: a
+ * trader 11,057 ly away stood beside engineer distances that had moved).
+ */
+export function useNearest(what: "trader" | "broker", kind: string, limit = 5, pad: "" | "M" | "L" = "", pos: Pos = null): { rows: StationRow[] | null; error: string | null } {
   const [rows, setRows] = useState<StationRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const at = posKey(pos);
   useEffect(() => {
     let alive = true;
     setRows(null);
@@ -37,13 +43,13 @@ export function useNearest(what: "trader" | "broker", kind: string, limit = 5, p
     return () => {
       alive = false;
     };
-  }, [what, kind, pad, limit]);
+  }, [what, kind, pad, limit, at]);
   return { rows, error };
 }
 
-export function NearestStations({ what, kind, title, limit = 5 }: { what: "trader" | "broker"; kind: string; title: string; limit?: number }) {
+export function NearestStations({ what, kind, title, limit = 5, pos = null }: { what: "trader" | "broker"; kind: string; title: string; limit?: number; pos?: Pos }) {
   const [pad, setPad] = useState<"" | "M" | "L">("");
-  const { rows, error } = useNearest(what, kind, limit, pad);
+  const { rows, error } = useNearest(what, kind, limit, pad, pos);
   return (
     <div className="eng-nearest">
       <div className="eng-nearest__head">

@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { CopySystemButton } from "../CopySystemButton";
 import { fmtLy } from "./engData";
+import { posKey, type Pos } from "./MaterialBodies";
 
 export interface NearSite {
   site: string;
@@ -38,9 +39,13 @@ export const HGE: Record<string, string> = {
 /** "Jameson Crash Site (CMDR John Jameson's crashed Cobra Mk III)" → "Jameson Crash Site". */
 export const shortSite = (name: string): string => name.replace(/\s*\(.*\)\s*$/, "").trim() || name;
 
-/** The nearest known sites for each symbol, from the ship (local data: asked once per set of symbols). */
-export function useMaterialSites(syms: string[]): Record<string, NearSite[]> {
+/**
+ * The nearest known sites for each symbol, from the ship (local data: asked once per set of symbols, and again after a
+ * jump: `pos`, the position the tab has; Fable review 2026-12-15 G4).
+ */
+export function useMaterialSites(syms: string[], pos: Pos = null): Record<string, NearSite[]> {
   const key = [...syms].sort().join(",");
+  const at = posKey(pos);
   const [sites, setSites] = useState<Record<string, NearSite[]>>({});
   useEffect(() => {
     if (!key) {
@@ -55,7 +60,7 @@ export function useMaterialSites(syms: string[]): Record<string, NearSite[]> {
     return () => {
       alive = false;
     };
-  }, [key]);
+  }, [key, at]);
   return sites;
 }
 
