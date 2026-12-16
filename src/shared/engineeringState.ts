@@ -574,9 +574,15 @@ export function engineeringLine(st: EngineeringState, line: Line): boolean {
     case "MassModuleStore": {
       if (!st.stored) return false; // nothing known to add to until the first StoredModules
       const items = ev === "ModuleStore" ? [line] : arr(line.Items);
+      // A line read twice stores nothing new, but two identical modules in one line are two (review 2026-12-13
+      // 3.5): the n-th copy of an item in this line is new while fewer than n of it carry this line's time.
+      const nth = new Map<string, number>();
       for (const x of items) {
         const item = lc(ev === "ModuleStore" ? x.StoredItem : x.Name);
-        if (!item || st.stored.some((m) => m.at === at && m.item === item)) continue;
+        if (!item) continue;
+        const n = (nth.get(item) ?? 0) + 1;
+        nth.set(item, n);
+        if (st.stored.filter((m) => m.at === at && m.item === item).length >= n) continue;
         st.stored.push({
           item,
           itemName: loc(ev === "ModuleStore" ? x.StoredItem_Localised : x.Name_Localised),
@@ -605,14 +611,20 @@ export function engineeringLine(st: EngineeringState, line: Line): boolean {
       if (!st.stored) return false;
       const slot = id(line.StorageSlot);
       const item = lc(line.SellItem);
-      const i = st.stored.findIndex((x) => (slot != null && x.storageSlot === slot) || (slot == null && x.item === item));
+      // A module stored since the last StoredModules has no slot yet: matched by its item then.
+      let i = slot == null ? -1 : st.stored.findIndex((x) => x.storageSlot === slot);
+      if (i < 0) i = st.stored.findIndex((x) => x.item === item && (slot == null || x.storageSlot == null));
       if (i >= 0) st.stored.splice(i, 1);
       break;
     }
     case "FetchRemoteModule": {
       if (!st.stored) return false;
       const slot = id(line.StorageSlot);
-      const x = st.stored.find((m) => slot != null && m.storageSlot === slot);
+      const item = lc(line.StoredItem);
+      // As for a sale: a module stored since the last StoredModules has no slot yet, so it is found by its item.
+      const x =
+        (slot != null ? st.stored.find((m) => m.storageSlot === slot) : undefined) ??
+        (item ? st.stored.find((m) => m.storageSlot == null && m.item === item && !m.inTransit) : undefined);
       if (x) {
         x.inTransit = true;
         x.system = st.here.system;

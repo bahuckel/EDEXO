@@ -229,6 +229,33 @@ describe("Engineering state (shared/engineeringState.ts)", () => {
     expect(st.stored).toHaveLength(1);
   });
 
+  it("keeps two identical modules stored by one line, and still stores nothing new when that line is read again", () => {
+    const st = newEngineering();
+    const twin = { Slot: "Slot05", Name: "$int_hullreinforcement_size5_class2_name;", Hot: false };
+    const lines = [
+      { timestamp: T, event: "StoredModules", Items: [] },
+      { timestamp: T, event: "MassModuleStore", MarketID: 9, Ship: "asp", ShipID: 4, Items: [twin, { ...twin, Slot: "Slot06" }] },
+    ];
+    for (const l of lines) engineeringLine(st, l);
+    expect(st.stored).toHaveLength(2);
+    engineeringLine(st, lines[1]!);
+    expect(st.stored).toHaveLength(2);
+  });
+
+  it("finds a module stored this session (no slot yet) when it is sold or fetched by its slot", () => {
+    const st = newEngineering();
+    feed(
+      st,
+      { timestamp: T, event: "StoredModules", Items: [] },
+      { timestamp: T, event: "ModuleStore", MarketID: 9, Slot: "Slot01", StoredItem: "$int_cargorack_size4_class1_name;", Ship: "asp", ShipID: 4 },
+      { timestamp: T, event: "ModuleStore", MarketID: 9, Slot: "Slot02", StoredItem: "$int_repairer_size3_class5_name;", Ship: "asp", ShipID: 4 },
+    );
+    engineeringLine(st, { timestamp: T, event: "ModuleSellRemote", StorageSlot: 7, SellItem: "$int_cargorack_size4_class1_name;", ServerId: 1, ShipID: 4 });
+    expect(st.stored!.map((m) => m.item)).toEqual(["$int_repairer_size3_class5_name;"]);
+    engineeringLine(st, { timestamp: T, event: "FetchRemoteModule", StorageSlot: 8, StoredItem: "$int_repairer_size3_class5_name;", ShipID: 4 });
+    expect(st.stored![0]!.inTransit).toBe(true);
+  });
+
   it("gets LoadGame and Loadout from the store, which returns early for both", () => {
     const s = new GameStateStore();
     s.apply({ timestamp: T, event: "LoadGame", Commander: "X", Ship: "asp", ShipID: 4, ShipName: "A", ShipIdent: "A-1" } as never);
