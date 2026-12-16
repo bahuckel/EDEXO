@@ -35,7 +35,9 @@ import {
 } from "@shared/fieldGuide";
 import { journalPressureToAtm } from "@shared/journalPhysics";
 import { fmtPct } from "@shared/format";
-import { colourRarityLabel, COLOUR_RARITY_TIERS, fmtSharePct, type SpeciesColourCount } from "@shared/rareColour";
+import { COLOUR_GEM_RULE, fmtSharePct, type SpeciesColourCount } from "@shared/rareColour";
+import { rarityTierInfo } from "@shared/speciesRarity";
+import { RarityGem } from "./RarityGem";
 import { useState, type ReactNode } from "react";
 
 /** One formatter for every chart label: `toLocaleString` per call was a tenth of the Encyclopedia's open. */
@@ -415,7 +417,8 @@ export function GuideColoursBlock({ c }: { c: GuideColours | null }) {
 
 /**
  * How often each colour is found (1.4.8, owner 2026-12-16): the systems it was logged in, its share of the species'
- * finds and its rarity, commonest first; the colours the table names that nobody has logged yet, after.
+ * finds and its helix on the species' rarity scale (2026-12-17), commonest first; the colours the table names that
+ * nobody has logged yet, after.
  */
 export function GuideColourCountsBlock({
   counts,
@@ -430,14 +433,19 @@ export function GuideColourCountsBlock({
   const top = counts[0]!.systems;
   const logged = new Set(counts.map((c) => c.colour.toLowerCase()));
   const never = tableColours.filter((c) => !logged.has(c.toLowerCase()));
-  const rules = COLOUR_RARITY_TIERS.map((t) => `${t.label}: ${t.rule}`).join("\n");
   return (
     <div className="fg-rarity">
-      <p className="fg-sub" title={rules}>
+      <p className="fg-sub" title={COLOUR_GEM_RULE}>
         How often each colour is found: systems it was logged in, share of all its finds
       </p>
       <ul className="fg-rarity-list">
-        {counts.map((c) => (
+        {counts.map((c) => {
+          const t = rarityTierInfo(c.tier);
+          const why =
+            c.bodyShare != null
+              ? `${t.label}: on ${fmtSharePct(c.bodyShare * 100)} of the bio bodies of its planet types (the species' share × this colour's).`
+              : `${t.label}: logged in ${GROUPED.format(c.systems)} systems (the species has no body share).`;
+          return (
           <li key={c.colour} className={`fg-rarity-${c.tier}`}>
             <i style={{ background: SWATCH[c.colour.toLowerCase().split(/[\s/]/)[0]!] ?? "transparent" }} />
             <span className="fg-rarity-name">{c.colour}</span>
@@ -446,11 +454,13 @@ export function GuideColourCountsBlock({
             </span>
             <span className="fg-rarity-n">{GROUPED.format(c.systems)}</span>
             <span className="fg-rarity-pct">{fmtSharePct(c.sharePct)}</span>
-            <span className="fg-rarity-tier" title={COLOUR_RARITY_TIERS.find((t) => t.tier === c.tier)?.rule}>
-              {colourRarityLabel(c.tier)}
+            <span className="fg-rarity-tier" title={why} style={{ color: t.colour }}>
+              <RarityGem rarity={{ tier: c.tier, systems: c.systems }} className="rarity-gem--ency" title={why} />
+              {t.label}
             </span>
           </li>
-        ))}
+          );
+        })}
       </ul>
       <p className="fg-sub">
         {never.length ? (

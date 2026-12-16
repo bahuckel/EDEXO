@@ -1018,14 +1018,13 @@
   color: var(--text-dim);
 }
 .fg-rarity-tier {
-  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
 }
-.fg-rarity-rare .fg-rarity-tier {
-  color: var(--accent);
-}
-.fg-rarity-very-rare .fg-rarity-tier,
-.fg-rarity-very-rare .fg-rarity-name {
-  color: var(--accent);
+.fg-rarity-epic .fg-rarity-tier,
+.fg-rarity-legendary .fg-rarity-tier,
+.fg-rarity-legendary .fg-rarity-name {
   font-weight: 600;
 }
 @media (max-width: 520px) {

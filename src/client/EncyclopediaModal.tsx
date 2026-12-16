@@ -29,7 +29,8 @@ import { useInlineExomastery } from "./encyclopedia/useInlineExomastery";
 import { EncyclopediaSpeciesRow, type SpeciesRowContext } from "./encyclopedia/EncyclopediaSpeciesRow";
 import { jsonOrNull } from "./http";
 import { Done, NotDone } from "./ui/glyphs";
-import { COLOUR_RARITY_TIERS, type ColourRarityTier } from "@shared/rareColour";
+import { COLOUR_GEM_RULE } from "@shared/rareColour";
+import { RARITY_TIERS, type RarityTier } from "@shared/speciesRarity";
 import { keepByColour, speciesColours } from "./encyclopedia/colourFilter";
 
 /*
@@ -39,8 +40,7 @@ import { keepByColour, speciesColours } from "./encyclopedia/colourFilter";
 */
 export type { EncyclopediaSpawnCompare } from "./encyclopedia/types";
 
-const isRarity = (v: unknown): v is ColourRarityTier | "" =>
-  v === "" || COLOUR_RARITY_TIERS.some((t) => t.tier === v);
+const isRarity = (v: unknown): v is RarityTier | "" => v === "" || RARITY_TIERS.some((t) => t.tier === v);
 
 export function EncyclopediaModal({
   footScannedEntries,
@@ -189,10 +189,10 @@ export function EncyclopediaModal({
 
   /*
     Colour variants: the field guide's colour tables (the species' own, else its genus') and every colour the codex
-    counts logged for it; Rarity: how rare that colour is among the species' finds (1.4.8).
+    counts logged for it; Rarity: that colour's helix on the species' rarity scale (1.4.8).
   */
   const [colour, setColour] = usePersistedState("encyclopedia.colour", "", isStr);
-  const [rarity, setRarity] = usePersistedState<ColourRarityTier | "">("encyclopedia.rarity", "", isRarity);
+  const [rarity, setRarity] = usePersistedState<RarityTier | "">("encyclopedia.colourGem", "", isRarity);
   const countsOf = useCallback((entry: SpeciesEntry) => guide?.species.get(entry.id)?.colourCounts, [guide]);
   const coloursOf = useCallback(
     (entry: SpeciesEntry): string[] => {
@@ -394,12 +394,12 @@ export function EncyclopediaModal({
                 {guide?.colourCounts ? (
                   <label
                     className="ency-colour-pick"
-                    title={`Only species with a colour this rare among its finds (with a Colour picked: that colour).\n${COLOUR_RARITY_TIERS.map((t) => `${t.label}: ${t.rule}`).join("\n")}`}
+                    title={`Only species with a colour of this rarity (with a Colour picked: that colour).\n${COLOUR_GEM_RULE}`}
                   >
                     <span className="dim tiny">Rarity</span>
                     <select value={rarity} onChange={(e) => setRarity(isRarity(e.target.value) ? e.target.value : "")}>
                       <option value="">any</option>
-                      {COLOUR_RARITY_TIERS.map((t) => (
+                      {RARITY_TIERS.map((t) => (
                         <option key={t.tier} value={t.tier}>
                           {t.label}
                         </option>

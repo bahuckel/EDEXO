@@ -126,14 +126,22 @@ export function colourRarity(
 }
 
 /**
- * Every colour of a species with the systems it was logged in, its share of the species' finds and its rarity tier
- * (1.4.8, owner 2026-12-16), commonest first. Empty for a species the file names no colour of (or an older file).
+ * Every colour of a species with the systems it was logged in, its share of the species' finds and its helix on the
+ * species' rarity scale (1.4.8, owner 2026-12-16/17), commonest first. Empty for a species the file names no colour of (or an older file).
  */
-export function speciesColourCountsFor(root: string, displayName: string): SpeciesColourCount[] {
+export function speciesColourCountsFor(
+  root: string,
+  displayName: string,
+  /** The species' share of the bio bodies of its planet types (`SpeciesRarity.share`): the colours' helix scale. */
+  speciesBodyShare: number | null = null,
+): SpeciesColourCount[] {
   const table = load(root);
   const list = table?.bySpecies.get(speciesKeyOf(displayName));
   if (!table || !list) return [];
-  return countsOf(list.map(({ colour, i }) => ({ colour, systems: table.galaxy[i] ?? 0 })));
+  return countsOf(
+    list.map(({ colour, i }) => ({ colour, systems: table.galaxy[i] ?? 0 })),
+    speciesBodyShare,
+  );
 }
 
 /** How fresh the colour counts are and where they come from (the Encyclopedia's footnote). */

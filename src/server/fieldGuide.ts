@@ -63,10 +63,11 @@ export function buildFieldGuide(projectRoot: string, db: SpeciesDatabase): Field
       ),
     );
   }
-  // Each colour's systems, share and rarity (1.4.8): the Encyclopedia's colour list and its Rarity filter.
+  // Each colour's systems, share and helix on the species' rarity scale (1.4.8): the Encyclopedia's colour list and
+  // its Rarity filter.
   for (const g of genera)
     for (const s of g.species) {
-      const counts = speciesColourCountsFor(projectRoot, s.name);
+      const counts = speciesColourCountsFor(projectRoot, s.name, byId.get(s.id)?.rarity?.share ?? null);
       if (counts.length) s.colourCounts = counts;
     }
   const source = colourCountsSource(projectRoot);
