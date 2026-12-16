@@ -447,15 +447,32 @@ function measuredWithBands(
   };
 }
 
+/** A colour rule as the predictor reads it (server/eddsnColourVariants.ts `colourVariantRuleFor`): the field guide's tables. */
+export interface GuideColourRule {
+  source: string;
+  map: Record<string, string>;
+}
+
+/** A predictor's colour rule as the guide's table; null when it names no colour. */
+export function guideColoursFromRule(rule: GuideColourRule | null | undefined): GuideColours | null {
+  if (!rule || typeof rule.map !== "object" || !rule.map) return null;
+  return colourTable({ mapping: rule.map });
+}
+
 /**
  * One genus file (`<genus>_new.json`, parsed) and a profile per species, slimmed. `profileFor` gets
- * the species id and display name and returns the parsed profile or null.
+ * the species id and display name and returns the parsed profile or null. `coloursFor` gives a species' colour
+ * rule as the predictor reads it (ED-DSN's table per species, the corpus fills under it): the guide's colours are
+ * the same ones the candidate list shows (owner 2026-12-16: Aleoida + Indigo found nothing, because the genus file's
+ * own table leaves the white dwarf out while every Aleoida species' table has it). Without it, or with no rule, the
+ * file's own `color_rules`.
  */
 export function buildGuideGenus(
   dir: string,
   genusJson: unknown,
   profileFor: (id: string, name: string) => unknown,
   bandsFor: (id: string) => GuideBands | null = () => null,
+  coloursFor: (name: string) => GuideColourRule | null = () => null,
 ): GuideGenus {
   const j = isObj(genusJson) ? genusJson : {};
   const meta = isObj(j.meta) ? j.meta : {};
@@ -478,7 +495,7 @@ export function buildGuideGenus(
       name,
       sampleDistanceM: own != null && own >= 10 && own !== genusDist ? own : null,
       requires: requirements(c),
-      colours: colourTable(s.color_rules),
+      colours: guideColoursFromRule(coloursFor(name)) ?? colourTable(s.color_rules),
       ...measuredWithBands(guideMeasured(profileFor(id, name)), bandsFor(id)),
     };
   });

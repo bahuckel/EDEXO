@@ -12,6 +12,7 @@ import { buildGuideGenus, guideBands, type FieldGuideDTO, type GuideBands } from
 import type { SpeciesDatabase } from "../shared/types.js";
 import { loadExomasteryProfile } from "./exomasteryProfile.js";
 import { speciesTablePath } from "./speciesTables.js";
+import { colourVariantRuleFor } from "./eddsnColourVariants.js";
 
 let cache: { db: SpeciesDatabase; guide: FieldGuideDTO } | null = null;
 
@@ -48,10 +49,17 @@ export function buildFieldGuide(projectRoot: string, db: SpeciesDatabase): Field
       continue;
     }
     genera.push(
-      buildGuideGenus(dir, json, (id) => {
-        const entry = byId.get(id);
-        return entry ? loadExomasteryProfile(projectRoot, entry) : null;
-      }, bandsFor),
+      buildGuideGenus(
+        dir,
+        json,
+        (id) => {
+          const entry = byId.get(id);
+          return entry ? loadExomasteryProfile(projectRoot, entry) : null;
+        },
+        bandsFor,
+        // The colours the candidate list shows (the predictor's per-species table), not the genus file's own.
+        (name) => colourVariantRuleFor(projectRoot, dir, name),
+      ),
     );
   }
   const guide = { genera };

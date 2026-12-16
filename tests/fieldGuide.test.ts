@@ -30,6 +30,18 @@ describe("field guide", () => {
     expect(buildFieldGuide(getProjectRoot(), db)).toBe(guide);
   });
 
+  it("gives each species the colours the candidate list shows, so the Colour filter finds them (owner 2026-12-16)", () => {
+    const guide = buildFieldGuide(getProjectRoot(), getCachedSpeciesDatabase());
+    const aleoida = guide.genera.find((g) => g.id === "aleoida")!;
+    const arcus = aleoida.species.find((s) => s.name === "Aleoida arcus")!;
+    const colours = Object.fromEntries(arcus.colours!.map);
+    // The genus file's own table leaves the white dwarf out and gives a Y dwarf Teal; ED-DSN's per species does not.
+    expect(colours.D).toBe("Indigo");
+    expect(colours.Y).toBe("Amethyst");
+    expect(arcus.colours!.by).toBe("star");
+    expect(aleoida.species.filter((s) => s.colours?.map.some(([, c]) => c === "Indigo")).length).toBe(aleoida.species.length);
+  });
+
   it("reads the published conditions and profile shares the way the website does", () => {
     const g = buildGuideGenus(
       "x",
