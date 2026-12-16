@@ -37,6 +37,8 @@ import { poiRecords, readPoiStatus, type PoiRecord } from "./edastroPoi.js";
 import { matchCacheEpoch } from "./matchCacheEpoch.js";
 import { regionForSystem } from "./regionMapData.js";
 import { regionalRarity, speciesIdForCodexKey, speciesRarity } from "./speciesRarityData.js";
+import { namedColourVariants, speciesColourCountsFor, speciesColourCountsInRegion } from "./codexVariantCounts.js";
+import type { RarityTier } from "../shared/speciesRarity.js";
 
 export interface AchievementStoreView {
   achievementDone: ReadonlyMap<string, string>;
@@ -202,6 +204,17 @@ function catalogue(
     entries.set(e.key, e);
     for (const r of x.regions) extraByRegion.set(regionJoinKey(r), [...(extraByRegion.get(regionJoinKey(r)) ?? []), e.key]);
   }
+  /*
+    Colour variants the codex counts name that EDSM's dump lacks (1.4.8: 36, Cactoida pullulanta Green in 1,329
+    systems, Aleoida arcus Amethyst in 7), with the regions they were logged in: every set that holds colour
+    variants gains them, as the [RARE] mark and the Encyclopedia's colour list already do.
+  */
+  for (const x of namedColourVariants(projectRoot)) {
+    const e = plantEntry(x.key, x.name);
+    if (!e || entries.has(e.key)) continue;
+    entries.set(e.key, e);
+    for (const r of x.regions) extraByRegion.set(regionJoinKey(r), [...(extraByRegion.get(regionJoinKey(r)) ?? []), e.key]);
+  }
 
   const byName = new Map(species.map((s) => [codexSpeciesKey(s.displayName), s.id]));
   const speciesOf = new Map<string, string | null>();
@@ -265,6 +278,46 @@ function catalogue(
     }
   }
 
+  // Colour sets (1.4.8): each variant's colour, and its helix galaxy-wide and per region (shared/rareColour.ts).
+  const displayOf = new Map(species.map((s) => [s.id, s.displayName]));
+  const colourOf = (k: string): string | null => {
+    const n = entries.get(k)?.name ?? "";
+    const dash = n.indexOf(" - ");
+    return dash >= 0 ? n.slice(dash + 3).trim() || null : null;
+  };
+  const tierIn = (list: readonly { colour: string; tier: RarityTier }[], colour: string) =>
+    list.find((c) => c.colour.toLowerCase() === colour.toLowerCase())?.tier ?? null;
+  const galaxyColours = new Map<string, { colour: string; tier: RarityTier }[]>();
+  const regionColours = new Map<string, { colour: string; tier: RarityTier }[]>();
+  const colourTier = (k: string): RarityTier | null => {
+    const id = speciesOf.get(k);
+    const colour = colourOf(k);
+    if (!id || !colour) return null;
+    let list = galaxyColours.get(id);
+    if (!list) {
+      list = speciesColourCountsFor(projectRoot, displayOf.get(id) ?? "", speciesRarity(projectRoot, id)?.share ?? null);
+      galaxyColours.set(id, list);
+    }
+    return tierIn(list, colour);
+  };
+  const regionColourTier = (region: string, k: string): RarityTier | null => {
+    const id = speciesOf.get(k);
+    const colour = colourOf(k);
+    if (!id || !colour) return null;
+    const ck = `${region}|${id}`;
+    let list = regionColours.get(ck);
+    if (!list) {
+      // Only where the species counts as found there with a body share, as its own regional tier.
+      const r = regionalRarity(projectRoot, region, id);
+      list =
+        r?.found && typeof r.share === "number"
+          ? speciesColourCountsInRegion(projectRoot, displayOf.get(id) ?? "", region, r.share)
+          : [];
+      regionColours.set(ck, list);
+    }
+    return tierIn(list, colour);
+  };
+
   const sets = buildAchievementSets({
     entries,
     regions,
@@ -282,6 +335,9 @@ function catalogue(
       const r = id ? regionalRarity(projectRoot, region, id) : null;
       return r ? { found: r.found, ...(r.tier ? { tier: r.tier } : {}) } : null;
     },
+    colourOf,
+    colourTier,
+    regionColourTier,
   });
   memo = {
     signature,

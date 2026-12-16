@@ -32,6 +32,9 @@ const KIND_LABEL: Record<AchievementDTO["kind"], string> = {
   regionSights: "Sights",
   regionGeology: "Geology",
   regionSpace: "Space-borne",
+  colour: "Colour",
+  colourRarity: "Colour rarity",
+  regionColourRarity: "Colour rarity",
 };
 
 /** What makes one entry count, for the tooltip. */
@@ -231,8 +234,19 @@ const SECTION_OF: Record<AchievementDTO["kind"], string> = {
   regionGenus: "By genus",
   rarity: "By rarity",
   regionRarity: "By rarity",
+  colourRarity: "By colour rarity",
+  regionColourRarity: "By colour rarity",
+  colour: "By colour",
 };
-const SECTION_ORDER = ["Everything", "Overview", "Geology and phenomena", "By genus", "By rarity"];
+const SECTION_ORDER = [
+  "Everything",
+  "Overview",
+  "Geology and phenomena",
+  "By genus",
+  "By rarity",
+  "By colour rarity",
+  "By colour",
+];
 
 function medalCounts(sets: readonly AchievementDTO[]): [number, number, number] {
   const n: [number, number, number] = [0, 0, 0];
@@ -475,8 +489,10 @@ export function AchievementsModal({ onClose }: { onClose: () => void }) {
                     Every colour variant counts once per set: a plant counts on its third sample, a legacy
                     plant (Anemone, Brain Tree, Sinuous Tubers, Shards, Amphora, Bark Mounds) on its codex
                     entry. Each region also has Stars and Worlds (codex entries), a Sampler (one plant of each
-                    rarity) and Sights (points of interest to fly to). From your journals only. Bronze at 25
-                    %, Silver at 50 %, Gold at all of it.
+                    rarity) and Sights (points of interest to fly to). Colour sets: every variant of one colour,
+                    and the variants by their own colour rarity (the species&apos; rarity scale, so a common plant
+                    can have a Legendary colour). From your journals only. Bronze at 25 %, Silver at 50 %, Gold
+                    at all of it.
                   </p>
                   {!data.poiData ? (
                     <p className="ach-poi-card">

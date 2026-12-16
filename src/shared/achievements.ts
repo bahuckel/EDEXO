@@ -86,6 +86,12 @@ export interface AchievementInputs {
   galaxyTier: (entryKey: string) => RarityTier | null;
   /** Regional verdict for an entry's species: not found → left out; tier when known. */
   regionTier: (regionName: string, entryKey: string) => { found: boolean; tier?: RarityTier } | null;
+  /** An entry's colour ("Indigo"), null for a plant without colours (the legacy ones). Colour sets need it. */
+  colourOf?: (entryKey: string) => string | null;
+  /** An entry's own colour helix, galaxy-wide (shared/rareColour.ts `colourGemTier`), when known. */
+  colourTier?: (entryKey: string) => RarityTier | null;
+  /** An entry's colour helix in one region (the species' body share there × the colour's share there), when known. */
+  regionColourTier?: (regionName: string, entryKey: string) => RarityTier | null;
   /** `regionJoinKey|entryKey` → ISO time of first completion. */
   done: ReadonlyMap<string, string>;
   /** Names he chose, by achievement id ("galaxy" → "End Game"). */
@@ -118,6 +124,8 @@ export interface AchievementSet {
   region?: { name: string; key: string };
   genus?: string;
   tier?: RarityTier;
+  /** The colour of a colour set. */
+  colour?: string;
   /** Slots: plant variant keys, or group keys when {@link groups} is set. */
   entries: string[];
   /** Where progress comes from; plants when absent. */
@@ -163,6 +171,26 @@ export function buildAchievementSets(i: AchievementInputs): AchievementSet[] {
     if (!keys.length) continue;
     const id = `galaxy:tier:${t}`;
     out.push({ id, kind: "rarity", name: name(id, `${TIER_LABEL[t]} — Galaxy`), tier: t, entries: keys });
+  }
+  // Colour sets (1.4.8, owner 2026-12-17): by each variant's own colour helix, and one per colour.
+  if (i.colourTier) {
+    for (const t of TIERS) {
+      const keys = all.filter((k) => i.colourTier!(k) === t);
+      if (!keys.length) continue;
+      const id = `galaxy:colour-tier:${t}`;
+      out.push({ id, kind: "colourRarity", name: name(id, `${TIER_LABEL[t]} colours — Galaxy`), tier: t, entries: keys });
+    }
+  }
+  if (i.colourOf) {
+    const byColour = new Map<string, string[]>();
+    for (const k of all) {
+      const c = i.colourOf(k);
+      if (c) byColour.set(c, [...(byColour.get(c) ?? []), k]);
+    }
+    for (const [c, keys] of [...byColour].sort((a, b) => a[0].localeCompare(b[0]))) {
+      const id = `galaxy:colour:${slug(c)}`;
+      out.push({ id, kind: "colour", name: name(id, `${c} — Galaxy`), colour: c, entries: keys });
+    }
   }
 
   for (const r of i.regions) {
@@ -287,6 +315,22 @@ export function buildAchievementSets(i: AchievementInputs): AchievementSet[] {
         entries: tk,
       });
     }
+    if (i.regionColourTier) {
+      const colourTiers = new Map(keys.map((k) => [k, i.regionColourTier!(r.name, k)] as const));
+      for (const t of TIERS) {
+        const tk = keys.filter((k) => colourTiers.get(k) === t);
+        if (!tk.length) continue;
+        const id = `${rid}:colour-tier:${t}`;
+        out.push({
+          id,
+          kind: "regionColourRarity",
+          name: name(id, `${TIER_LABEL[t]} colours — ${r.name}`),
+          region,
+          tier: t,
+          entries: tk,
+        });
+      }
+    }
   }
   return out;
 }
@@ -372,6 +416,7 @@ export function achievementDto(set: AchievementSet, p: AchievementProgress): Ach
     ...(set.region ? { region: set.region.name } : {}),
     ...(set.genus ? { genus: set.genus } : {}),
     ...(set.tier ? { tier: set.tier } : {}),
+    ...(set.colour ? { colour: set.colour } : {}),
     ...(set.needsPoi ? { needsPoi: true } : {}),
     done: n,
     total,

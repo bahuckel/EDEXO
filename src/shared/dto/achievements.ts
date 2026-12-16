@@ -32,7 +32,13 @@ export type AchievementKind =
   /** Codex entries for the surface geology found in the region: fumaroles, vents, geysers, lava spouts. */
   | "regionGeology"
   /** Codex entries for the space-borne phenomena found in the region: clouds, molluscs, pods, trees, crystals. */
-  | "regionSpace";
+  | "regionSpace"
+  /** Every variant of one colour, galaxy-wide (1.4.8). */
+  | "colour"
+  /** Every variant whose own colour helix is this tier, galaxy-wide (1.4.8). */
+  | "colourRarity"
+  /** The variants found in the region whose colour helix there is this tier (1.4.8). */
+  | "regionColourRarity";
 
 /** 0 = none yet, 1 = bronze, 2 = silver, 3 = gold. */
 export type AchievementStep = 0 | 1 | 2 | 3;
@@ -46,6 +52,8 @@ export interface AchievementDTO {
   region?: string;
   genus?: string;
   tier?: RarityTier;
+  /** The colour of a colour set ("Indigo"). */
+  colour?: string;
   done: number;
   total: number;
   step: AchievementStep;

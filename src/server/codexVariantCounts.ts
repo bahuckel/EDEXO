@@ -29,6 +29,10 @@ interface Table {
    */
   byName: Map<string, number>;
   bySpecies: Map<string, { colour: string; i: number }[]>;
+  /** The file's own name per variant index (formatVersion 2), null where it has none. */
+  names: (string | null)[];
+  /** regionJoinKey → the region's display name, as the file spells it. */
+  regionNames: Map<string, string>;
   asOf: string | null;
   source: string | null;
 }
@@ -57,7 +61,11 @@ function load(root: string): Table | null {
       };
       if (Array.isArray(j.ids) && Array.isArray(j.galaxy)) {
         const regions = new Map<string, Map<number, number>>();
-        for (const [name, cells] of Object.entries(j.regions ?? {})) regions.set(regionJoinKey(name), new Map(cells));
+        const regionNames = new Map<string, string>();
+        for (const [name, cells] of Object.entries(j.regions ?? {})) {
+          regions.set(regionJoinKey(name), new Map(cells));
+          regionNames.set(regionJoinKey(name), name);
+        }
         const byName = new Map<string, number>();
         const bySpecies = new Map<string, { colour: string; i: number }[]>();
         (Array.isArray(j.names) ? j.names : []).forEach((name, i) => {
@@ -78,6 +86,8 @@ function load(root: string): Table | null {
           regions,
           byName,
           bySpecies,
+          names: Array.isArray(j.names) ? j.names.map((n) => (typeof n === "string" ? n : null)) : [],
+          regionNames,
           asOf: typeof j.asOf === "string" ? j.asOf : typeof j.builtAt === "string" ? j.builtAt : null,
           source: typeof j.source === "string" ? j.source : null,
         };
@@ -142,6 +152,45 @@ export function speciesColourCountsFor(
     list.map(({ colour, i }) => ({ colour, systems: table.galaxy[i] ?? 0 })),
     speciesBodyShare,
   );
+}
+
+/**
+ * A species' colours in one region: the systems each was logged in there, with its helix by the species' body share in
+ * that region (Achievements' regional colour sets, 1.4.8). Empty when the region or the species has none.
+ */
+export function speciesColourCountsInRegion(
+  root: string,
+  displayName: string,
+  region: string,
+  regionalBodyShare: number | null,
+): SpeciesColourCount[] {
+  const table = load(root);
+  const list = table?.bySpecies.get(speciesKeyOf(displayName));
+  const cells = table?.regions.get(regionJoinKey(region));
+  if (!table || !list || !cells) return [];
+  return countsOf(
+    list.map(({ colour, i }) => ({ colour, systems: cells.get(i) ?? 0 })),
+    regionalBodyShare,
+  );
+}
+
+/**
+ * Every colour variant the file names ("Aleoida Arcus - Amethyst"), by codex id, with the regions it was logged in:
+ * Achievements adds the ones EDSM's codex dump lacks (1.4.8).
+ */
+export function namedColourVariants(root: string): { key: string; name: string; regions: string[] }[] {
+  const table = load(root);
+  if (!table) return [];
+  const regionsOf = new Map<number, string[]>();
+  for (const [rk, cells] of table.regions) {
+    const name = table.regionNames.get(rk) ?? rk;
+    for (const [i, n] of cells) if (n > 0) regionsOf.set(i, [...(regionsOf.get(i) ?? []), name]);
+  }
+  const out: { key: string; name: string; regions: string[] }[] = [];
+  table.names.forEach((name, i) => {
+    if (name && name.includes(" - ")) out.push({ key: table.ids[i]!, name, regions: (regionsOf.get(i) ?? []).sort() });
+  });
+  return out;
 }
 
 /** How fresh the colour counts are and where they come from (the Encyclopedia's footnote). */
