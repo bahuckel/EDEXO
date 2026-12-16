@@ -50,6 +50,30 @@ export function pnChanceFromAge(massCode: string | null | undefined, starType: s
   return kind === "N" ? row[1] : row[2];
 }
 
+/**
+ * Mark C, from the dice alone (owner 2026-12-11: "A + B for 1.4.6, C after"; docs/perf/1.4.8/pn_dice_c.ts): for a
+ * system whose arrival star nobody has scanned. Of the EDDN year's 310,823 mass code e systems with an arrival star,
+ * the 2,237 with a planetary nebula are old-path systems (2,220; path A 17 in 162,831, young none in 80,385) whose
+ * star was born with 5.46 solar masses or more (none of 1,641 lighter old-path ones): heavy enough to be dead, young
+ * enough a death to still glow. [from birth mass M☉, percent], both halves of the systems agreeing (by the address's
+ * bit 32): 5.6 and up 6.2-7.5 % per tenth of a solar mass, 6.7 % pooled. Visited systems, so a little high for one
+ * nobody has flown to (see the module's note).
+ */
+export const PN_CHANCE_BY_BIRTH_MASS: readonly (readonly [number, number])[] = [
+  [5.46, 1.8],
+  [5.5, 2.8],
+  [5.55, 3.8],
+  [5.6, 6.7],
+];
+
+/** The chance (percent) from a system's dice: mass code e, the old age path, its arrival star's birth mass; else null. */
+export function pnChanceFromDice(massCode: string | null | undefined, path: string | null | undefined, birthMass: number | null | undefined): number | null {
+  if (massCode !== "e" || path !== "old" || birthMass == null || !Number.isFinite(birthMass)) return null;
+  let chance: number | null = null;
+  for (const [from, pc] of PN_CHANCE_BY_BIRTH_MASS) if (birthMass >= from) chance = pc;
+  return chance;
+}
+
 /** "Eos Brai KR-W e1-4 (Osprey Stellar Remnant)" → the system and the nebula's own name, when it has one. */
 export function splitNebulaName(n: string): { system: string; label: string | null } {
   const m = /^(.*?)\s*\(([^)]*)\)\s*$/.exec(n);

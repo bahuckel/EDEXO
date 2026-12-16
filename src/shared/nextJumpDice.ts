@@ -37,7 +37,8 @@ export interface NextJumpDiceDTO {
   birthMass: NextJumpDiceCell | null;
   /**
    * A planetary nebula (shared/planetaryNebula.ts): known (EDAstro's list, from "list") or possible (the arrival
-   * star's age, from "scan" / "others"); null when neither. Absent from an older server.
+   * star's age, from "scan" / "others"; with no age known, the system's dice, from "dice"); null when none of them.
+   * Absent from an older server.
    */
   nebula?: NextJumpDiceCell | null;
 }

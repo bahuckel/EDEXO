@@ -7,7 +7,7 @@ import { GameStateStore } from "../src/server/gameState.js";
 import { nextJumpDice } from "../src/server/nextJumpDice.js";
 import { knownPlanetaryNebula } from "../src/server/planetaryNebulae.js";
 import { galaxyLayer } from "../src/server/galaxyLayers.js";
-import { pnChanceFromAge, remnantKind, splitNebulaName } from "../src/shared/planetaryNebula.js";
+import { pnChanceFromAge, pnChanceFromDice, remnantKind, splitNebulaName } from "../src/shared/planetaryNebula.js";
 import type { JournalLine } from "../src/shared/types.js";
 
 const ROOT = process.cwd();
@@ -94,5 +94,51 @@ describe("the System card / HUD facts' nebula cell", () => {
 
   it("nothing known of the arrival star: no cell", () => {
     expect(nextJumpDice(new GameStateStore(), ROOT, "Aemonz EQ-Y e1898", 0, null).nebula).toBeNull();
+  });
+});
+
+describe("mark C: the chance from the dice alone (docs/perf/1.4.8/pn_dice_c.ts)", () => {
+  it("only an old system of mass code e born with 5.46 solar masses or more", () => {
+    expect(pnChanceFromDice("e", "old", 5.848)).toBe(6.7);
+    expect(pnChanceFromDice("e", "old", 5.57)).toBe(3.8);
+    expect(pnChanceFromDice("e", "old", 5.52)).toBe(2.8);
+    expect(pnChanceFromDice("e", "old", 5.47)).toBe(1.8);
+    // None of 1,641 lighter old-path systems, 17 in 162,831 on path A, none of 80,385 young ones.
+    expect(pnChanceFromDice("e", "old", 5.45)).toBeNull();
+    expect(pnChanceFromDice("e", "A", 5.9)).toBeNull();
+    expect(pnChanceFromDice("e", "young", 5.9)).toBeNull();
+    expect(pnChanceFromDice("d", "old", 5.9)).toBeNull();
+    expect(pnChanceFromDice("e", "old", null)).toBeNull();
+  });
+
+  it("a system nobody scanned: its dice's chance, dimmed as a dice value", () => {
+    const d = nextJumpDice(new GameStateStore(), ROOT, "Aemonz NI-B e3947", 16953651489604, null);
+    expect(d.nebula).toMatchObject({ text: "≈ 6.7 %", from: "dice" });
+    expect(d.nebula?.title).toContain("5.85 solar masses");
+    expect(d.nebula?.band).toBeUndefined();
+    // Path A, or old but born too light: none.
+    expect(nextJumpDice(new GameStateStore(), ROOT, "Aemonz RY-S e3-1362", 5851160972132, null).nebula).toBeNull();
+    expect(nextJumpDice(new GameStateStore(), ROOT, "Aemonz RD-T e3-16", 70143388516, null).nebula).toBeNull();
+  });
+
+  it("a scan that shows a living arrival star, even without its age: none", () => {
+    const name = "Aemonz NI-B e3947";
+    const s = new GameStateStore();
+    s.apply(
+      j({
+        timestamp: "2026-12-16T10:02:00Z",
+        event: "Scan",
+        ScanType: "AutoScan",
+        StarSystem: name,
+        SystemAddress: 16953651489604,
+        BodyName: name,
+        BodyID: 0,
+        DistanceFromArrivalLS: 0,
+        StarType: "B",
+        StellarMass: 5.1,
+        SurfaceTemperature: 15000,
+      }),
+    );
+    expect(nextJumpDice(s, ROOT, name, 16953651489604, null).nebula).toBeNull();
   });
 });

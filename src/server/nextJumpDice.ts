@@ -23,7 +23,7 @@ import { arrivalStarScan, systemBodyTally } from "./snapshotSystemInfo.js";
 import { explorationRecordIsStellar } from "./explorationStellar.js";
 import type { NextJumpDiceCell, NextJumpDiceDTO } from "../shared/nextJumpDice.js";
 import { knownPlanetaryNebula } from "./planetaryNebulae.js";
-import { pnChanceFromAge } from "../shared/planetaryNebula.js";
+import { pnChanceFromAge, pnChanceFromDice, remnantKind } from "../shared/planetaryNebula.js";
 import { AGE_PERCENTILES_MY, BIRTH_MASS_PERCENTILES_MSUN, percentileOf, rankBand, type RankBand } from "../shared/galacticRanks.js";
 import type { EdexoApiSystemFacts } from "./edexoApiReads.js";
 
@@ -53,7 +53,8 @@ function arrivalKindAge(store: GameStateStore, address: number): { starType: str
 
 /**
  * A planetary nebula (owner 2026-12-11, docs/research-pn-11122026.md): on EDAstro's list, else the chance its arrival
- * star's kind and age give (his scan first, then other commanders'), else none.
+ * star's kind and age give (his scan first, then other commanders'), else, with no age known, the chance its dice give
+ * (mark C: an old system born heavy enough), unless a scan shows a living arrival star; else none.
  */
 function nebulaCell(
   root: string,
@@ -61,6 +62,7 @@ function nebulaCell(
   code: string | null,
   scan: { starType: string; age?: number } | null,
   others: { age: number | null; mainStar: string | null; where: string } | null,
+  dice: { path: string; birthMass: number } | null,
 ): NextJumpDiceCell | null {
   const known = knownPlanetaryNebula(root, name);
   if (known) {
@@ -74,7 +76,21 @@ function nebulaCell(
   const read = scan?.age != null ? { type: scan.starType, age: scan.age, from: "scan" as const, where: "your scan of its arrival star" } : null;
   const theirs = !read && others?.age != null ? { type: others.mainStar, age: others.age, from: "others" as const, where: others.where } : null;
   const src = read ?? theirs;
-  if (!src) return null;
+  if (!src) {
+    // No age known. A star seen and not a remnant (his scan, or the main star in others' data): no nebula forms there.
+    const seen = scan?.starType || others?.mainStar;
+    if (seen && !remnantKind(seen)) return null;
+    const c = dice ? pnChanceFromDice(code, dice.path, dice.birthMass) : null;
+    if (c == null) return null;
+    return {
+      text: `≈ ${c < 10 ? c.toFixed(1) : Math.round(c)} %`,
+      title:
+        `A planetary nebula possible, from the system's dice: an old system whose arrival star was born with ` +
+        `${fmtMass(dice!.birthMass)} solar masses, heavy enough to be dead by now. Of such systems somebody visited, ${c} % ` +
+        `have one (no scan of its arrival star yet)`,
+      from: "dice",
+    };
+  }
   const chance = pnChanceFromAge(code, src.type, src.age);
   if (chance == null) return null;
   const kind = /^(N|neutron)/i.test(src.type ?? "") ? "neutron star" : "black hole";
@@ -217,5 +233,5 @@ export function nextJumpDice(
       }
     : null;
 
-  return { system: name, dice: !!at, age, bodies, metal, birthMass, nebula: nebulaCell(root, name, at?.code ?? parseBoxel(name)?.massCode ?? null, store && addr != null ? arrivalKindAge(store, addr) : null, others) };
+  return { system: name, dice: !!at, age, bodies, metal, birthMass, nebula: nebulaCell(root, name, at?.code ?? parseBoxel(name)?.massCode ?? null, store && addr != null ? arrivalKindAge(store, addr) : null, others, dice) };
 }
