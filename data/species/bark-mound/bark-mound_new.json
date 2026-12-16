@@ -34,9 +34,9 @@
         "temperature_K": { "min": 89, "max": 440 },
         "min_sample_distance_m": 100,
         "matchContextNotes": [
-          "Measured: 4,551 Bioforge sightings at 89-440 K, up to 1.37 g, host stars spread F/A/M/K/G, 21 regions; no volcanism on 0.2 %.",
-          "6.6 % of the Spansh dump's Bark Mound bodies have a thin atmosphere: carbon dioxide 5.7 % (nearly all High Metal Content), sulphur dioxide 0.5 %, argon-rich and carbon dioxide-rich 0.2 % each. Listed since 2026-10-07: demoted, they were 8 of the 42 known-spawn Bark Mound bodies the app hid (precision sample, new export).",
-          "Added 2026-09-25 after Tegnae HT-Z d13-1 1 a (airless rocky, silicate vapour geysers) grew Bark Mounds and the app had no row for them."
+          "4,551 Bioforge sightings at 89-440 K, up to 1.37 g, host stars spread over F, A, M, K and G, in 21 regions; no volcanism on only 0.2 %.",
+          "6.6 % of Bark Mound bodies have a thin atmosphere: carbon dioxide 5.7 % (nearly all high metal content), sulphur dioxide 0.5 %, argon-rich and carbon dioxide-rich 0.2 % each. They are in its list, at a lower chance.",
+          "Also on airless rocky bodies with silicate vapour geysers: it grows on Tegnae HT-Z d13-1 1 a."
         ]
       }
     }

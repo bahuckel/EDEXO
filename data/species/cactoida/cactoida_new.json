@@ -119,7 +119,7 @@
         "temperature_K": null,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "Sulphur Dioxide added 2026-10-09: 28 of 6,677 bodies (3 with an organic sample) in a year of EDDN codex entries (EDGalaxyData archive); the codex list left it out, so each was listed as unlikely before a DSS."
+          "Also on thin sulphur dioxide: 28 of the 6,677 bodies with it in a year of codex entries (3 with an organic sample)."
         ]
       }
     }

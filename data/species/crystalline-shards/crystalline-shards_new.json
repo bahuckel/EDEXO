@@ -49,13 +49,13 @@
         "parent_star": "A, F, G, K, M, S or a brown dwarf (hostStarGates.ts)",
         "min_sample_distance_m": 100,
         "matchContextNotes": [
-          "Measured 2026-09-28 on the Spansh dump's 5,932 Shards bodies (DSS genus $Codex_Ent_Ground_Struct_Ice_Name;): every one is ≥ 12,004 Ls from the arrival star (the owner's 12,000 Ls rule, measured from the arrival star, not the body's own), 20-267 K, Icy 61 % / Rocky 23 % / HMC 14 % / Rocky Ice 2 %, never Metal-rich.",
-          "81 % airless; the rest thin Carbon dioxide, Neon, Neon-rich, Helium, Methane or Argon — listed, so those are not demoted.",
-          "Companion body: 245 of 259 systems the dump holds whole (94.6 %) have one of the listed classes; 4 of the 14 without have a Water World, which is added.",
-          "Every condition must be known and met (owner, 2026-10-04: no guesswork): until a body of a listed class has been scanned in the system, the host star is known and the distance from arrival is ≥ 12,000 Ls, Shards are not listed at all — not even as unlikely. A DSS naming the genus lists them regardless.",
-          "Host star: K, M, G, F, brown dwarfs and A — never O, B, white dwarf, neutron or black hole (hostStarGates.ts).",
-          "Volcanism required (owner's plan, 2026-10-09: \"time to fix them\"): every Shards body has some — the EDDN year 70 of 70 (all minor), Bioforge's 4,450 sightings list 4,297 with a volcanism type and never 'no volcanism' (one major silicate vapour geysers, the rest minor). The EDDN year's other candidate bodies are 92 % without, so the rule removes most of the bodies where Shards were offered at 0 %.",
-          "Thin carbon dioxide only up to 0.01 atm (owner, 2026-10-10: \"Shards are found only on very low atmospheric pressures\" — true for this atmosphere alone): in the galaxy query database all 285 Shards bodies on thin carbon dioxide are at 0.0097 atm or less, while 79 % of comparable bodies with other plants are above it. On neon, neon-rich, helium, methane and argon they share the other plants' pressures, and 77 % of Shards bodies have no atmosphere."
+          "Every one of the 5,932 Crystalline Shards bodies in Spansh's data is at least 12,004 ls from the arrival star (the 12,000 ls rule counts from the arrival star, not the body's own star), 20-267 K, icy 61 %, rocky 23 %, high metal content 14 %, rocky ice 2 %, never metal-rich.",
+          "81 % airless; the rest thin carbon dioxide, neon, neon-rich, helium, methane or argon, all in its list.",
+          "Companion body: 245 of the 259 systems known in full (94.6 %) have one of the listed classes; 4 of the 14 without one have a water world, which is listed too.",
+          "Every condition must be known and met: until a body of a listed class has been scanned in the system, the host star is known and the distance from arrival is at least 12,000 ls, Shards are not listed at all, not even as unlikely. A surface scan that names the genus lists them anyway.",
+          "Host star: K, M, G, F, brown dwarfs and A; never O, B, white dwarf, neutron star or black hole.",
+          "Volcanism required: every Shards body has some. A year of EDDN finds has 70 of 70 (all minor), and Bioforge's 4,450 sightings list 4,297 with a volcanism type and never 'no volcanism' (one major silicate vapour geysers, the rest minor). 92 % of the other candidate bodies have none, so the rule takes Shards off most of the bodies where they were offered at 0 %.",
+          "Thin carbon dioxide only up to 0.01 atm: all 285 Shards bodies on thin carbon dioxide are at 0.0097 atm or less, while 79 % of similar bodies with other plants are above it. On neon, neon-rich, helium, methane and argon they share the other plants' pressures, and 77 % of Shards bodies have no atmosphere."
         ]
       }
     }

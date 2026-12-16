@@ -105,9 +105,9 @@
         },
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "Moon orbit ceiling removed 2026-11-27 (with its x0.15 for a planet round a star): on every thin-CO2 body of the EDDN year under 0.3 g orbiting past 27 ls (41,281), dropping it shows 23 more true labiata rows, drops none, and adds 39 wrong rows on 9,563 fully identified bodies; the measured exclusions already cover its wide orbits.",
-          "Moon orbit ceiling 20 -> 28 ls and moons only, 2026-10-09: of 26,489 Concha labiata moons in a year of EDDN codex entries (EDGalaxyData archive), 99.5 % orbit within 18.6 ls and 99.9 % within 27.8 ls; the 926 bodies orbiting a star are no longer demoted for it.",
-          "Removed 2026-11-14 (1.4.0): Carbon dioxide rich (thin) — the codex row names it, but the EDDN year has no more than one body of this species there (\"-rich\" is its own atmosphere since 1.4.0; a list says where the data sees it grow). Still listed as unlikely there, not hidden."
+          "No limit on how far out it orbits: on the thin carbon dioxide bodies under 0.3 g orbiting past 27 ls in a year of finds (41,281), dropping the limit shows 23 more true rows, loses none, and adds 39 wrong ones on 9,563 fully identified bodies.",
+          "Of 26,489 Concha Labiata moons in a year of codex entries, 99.5 % orbit within 18.6 ls of their planet and 99.9 % within 27.8 ls; 926 grew on bodies orbiting a star.",
+          "Carbon dioxide-rich atmospheres are not in its list: the codex names them, but a year of finds has no more than one body of this species on one. Still shown there, as unlikely."
         ]
       },
       "color_rules": {
@@ -158,10 +158,10 @@
           }
         ],
         "matchContextNotes": [
-          "For carbon dioxide atmospheres the codex mean temperature must sit between 180 K and 195 K. Water atmospheres carry no temperature rule at all, so the band is linked to the atmosphere rather than applied flat.",
-          "Ammonia added 2026-10-09: 19 of 20,697 bodies in a year of EDDN codex entries (EDGalaxyData archive) grew on it, one per system; the codex list left it out, so each was listed as unlikely.",
-          "Volcanism or 180 K, every atmosphere (2026-10-15): in a year of EDDN finds the 3,901 carbon dioxide bodies without volcanism are never under 180.0 K, its 7 ammonia and 27 methane bodies are all volcanic, and 21,625 ammonia bodies without volcanism under 180 K have none.",
-          "Removed 2026-11-14 (1.4.0): Water-rich (thin) — the codex row names it, but the EDDN year has no more than one body of this species there (\"-rich\" is its own atmosphere since 1.4.0; a list says where the data sees it grow). Still listed as unlikely there, not hidden."
+          "On carbon dioxide atmospheres the mean temperature must be between 180 K and 195 K. Water atmospheres have no temperature limit, so the band depends on the atmosphere.",
+          "Also on thin ammonia: 19 of the 20,697 bodies with it in a year of codex entries, one per system.",
+          "Volcanism or at least 180 K, on every atmosphere: in a year of finds its 3,901 carbon dioxide bodies without volcanism are never under 180 K, its 7 ammonia and 27 methane bodies are all volcanic, and 21,625 ammonia bodies without volcanism under 180 K have none.",
+          "Water-rich atmospheres are not in its list: the codex names them, but a year of finds has no more than one body of this species on one. Still shown there, as unlikely."
         ]
       },
       "color_rules": {

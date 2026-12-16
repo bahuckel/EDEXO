@@ -76,11 +76,11 @@
         "max_gravity": 0.28,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "Codex: surface structures on high ground — mountains, cliffs, plateau edges (not a hard planet-class gate).",
-          "Morph colour is driven by planetary rare materials (genus meta.color_variants), not star class.",
-          "Nitrogen added 2026-10-09: 232 of its 8,188 Rocky ice bodies (253 systems, 10 with an organic sample) in a year of EDDN codex entries (EDGalaxyData archive); the codex list left it out, so each was listed as unlikely before a DSS.",
-          "High Metal Content added 2026-10-15 (outlier register, a pattern): 14 of the 22 High metal content bodies with life under thin Argon at 76 K or less in a year of EDDN finds carry it (64 %), one per system, 59-75 K; the codex list left it out, so each was listed as unlikely.",
-          "Removed 2026-11-14 (1.4.0): Argon-rich — the codex row names it, but the EDDN year has no more than one body of this species there (\"-rich\" is its own atmosphere since 1.4.0; a list says where the data sees it grow). Still listed as unlikely there, not hidden."
+          "Grows on high ground: mountains, cliffs and plateau edges.",
+          "Its colour follows the planet's rare materials, not the star's class.",
+          "Also on thin nitrogen: 232 of its 8,188 rocky ice bodies in a year of codex entries, 10 of them with an organic sample.",
+          "Also on high metal content worlds under thin argon at 76 K or less: 14 of the 22 such bodies with life in a year of finds carry it (64 %), one per system, 59-75 K.",
+          "Argon-rich atmospheres are not in its list: the codex names them, but a year of finds has no more than one body of this species on one. Still shown there, as unlikely."
         ]
       }
     },
@@ -111,9 +111,9 @@
         "max_gravity": 0.28,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "High Metal Content added 2026-11-03 (hand list vs data): 1,028 of 7,758 bodies with it in the EDDN year are High Metal Content (13 %); the row left it out and only the observed-class rescue showed it.",
-          "Codex: surface structures on high ground — mountains, cliffs, plateau edges (not a hard planet-class gate).",
-          "Morph colour is driven by planetary rare materials (genus meta), not star class."
+          "Also on high metal content worlds: 1,028 of the 7,758 bodies with it in a year of finds (13 %).",
+          "Grows on high ground: mountains, cliffs and plateau edges.",
+          "Its colour follows the planet's rare materials, not the star's class."
         ]
       }
     },
@@ -135,9 +135,9 @@
         "max_gravity": 0.28,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "High Metal Content added 2026-11-03 (hand list vs data): 6,775 of 19,505 bodies with it in the EDDN year are High Metal Content (35 %); the row left it out and only the observed-class rescue showed it.",
-          "Codex: surface structures on high ground — mountains, cliffs, plateau edges (not a hard planet-class gate).",
-          "Morph colour is driven by planetary rare materials (genus meta), not star class."
+          "Also on high metal content worlds: 6,775 of the 19,505 bodies with it in a year of finds (35 %).",
+          "Grows on high ground: mountains, cliffs and plateau edges.",
+          "Its colour follows the planet's rare materials, not the star's class."
         ]
       }
     },
@@ -168,9 +168,9 @@
         "max_gravity": 0.28,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "High Metal Content added 2026-11-03 (hand list vs data): 539 of 3,978 bodies with it in the EDDN year are High Metal Content (14 %); the row left it out and only the observed-class rescue showed it.",
-          "Codex: surface structures on high ground — mountains, cliffs, plateau edges (not a hard planet-class gate).",
-          "Morph colour is driven by planetary rare materials (genus meta), not star class."
+          "Also on high metal content worlds: 539 of the 3,978 bodies with it in a year of finds (14 %).",
+          "Grows on high ground: mountains, cliffs and plateau edges.",
+          "Its colour follows the planet's rare materials, not the star's class."
         ]
       }
     }

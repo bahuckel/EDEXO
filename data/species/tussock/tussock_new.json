@@ -76,7 +76,7 @@
         "max_gravity": 0.275,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "High Metal Content added 2026-11-03 (hand list vs data): 1,051 of 4,502 bodies with it in the EDDN year are High Metal Content (23 %); the row left it out and only the observed-class rescue showed it."
+          "Also on high metal content worlds: 1,051 of the 4,502 bodies with it in a year of finds (23 %)."
         ]
       }
     },
@@ -97,8 +97,8 @@
         "max_gravity": 0.275,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "Rocky Ice added 2026-11-03 (hand list vs data): 1,556 of 1,724 bodies with it in the EDDN year are Rocky Ice (90 %); the row left it out and only the observed-class rescue showed it.",
-          "-rich types added 2026-11-14 (1.4.0): Argon-rich 2 bodies in the EDDN year (2+ bodies, never one system alone; a lone body is not enough). The list check now keeps \"-rich\" apart from the plain gas."
+          "Also on rocky ice bodies: 1,556 of the 1,724 bodies with it in a year of finds (90 %).",
+          "Also grows on argon-rich atmospheres: 2 bodies in a year of finds, in more than one system."
         ]
       }
     },
@@ -137,7 +137,7 @@
         "max_gravity": 0.275,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "High Metal Content added 2026-11-03 (hand list vs data): 1,108 of 4,234 bodies with it in the EDDN year are High Metal Content (26 %); the row left it out and only the observed-class rescue showed it."
+          "Also on high metal content worlds: 1,108 of the 4,234 bodies with it in a year of finds (26 %)."
         ]
       }
     },
@@ -192,7 +192,7 @@
         "max_gravity": 0.275,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "High Metal Content added 2026-11-03 (hand list vs data): 1,351 of 8,380 bodies with it in the EDDN year are High Metal Content (16 %); the row left it out and only the observed-class rescue showed it."
+          "Also on high metal content worlds: 1,351 of the 8,380 bodies with it in a year of finds (16 %)."
         ]
       }
     },
@@ -235,7 +235,7 @@
         "max_gravity": 0.275,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "High Metal Content added 2026-11-03 (hand list vs data): 966 of 5,565 bodies with it in the EDDN year are High Metal Content (17 %); the row left it out and only the observed-class rescue showed it."
+          "Also on high metal content worlds: 966 of the 5,565 bodies with it in a year of finds (17 %)."
         ]
       }
     },
@@ -278,7 +278,7 @@
         "max_gravity": 0.275,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "High Metal Content added 2026-11-03 (hand list vs data): 624 of 3,063 bodies with it in the EDDN year are High Metal Content (20 %); the row left it out and only the observed-class rescue showed it."
+          "Also on high metal content worlds: 624 of the 3,063 bodies with it in a year of finds (20 %)."
         ]
       }
     },
@@ -354,7 +354,7 @@
         "max_gravity": 0.275,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "High Metal Content added 2026-11-03 (hand list vs data): 992 of 2,387 bodies with it in the EDDN year are High Metal Content (42 %); the row left it out and only the observed-class rescue showed it."
+          "Also on high metal content worlds: 992 of the 2,387 bodies with it in a year of finds (42 %)."
         ]
       }
     }

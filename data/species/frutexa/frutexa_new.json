@@ -66,8 +66,8 @@
         "temperature_K": null,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "Codex: prefers exposed rocky terrain (not a separate planet-class gate).",
-          "Shrub colour follows host star type (see genus meta.color_variants)."
+          "Prefers exposed rocky terrain.",
+          "Its colour follows the host star's class."
         ]
       }
     },
@@ -86,8 +86,8 @@
         "temperature_K": null,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "Codex: prefers exposed rocky terrain (not a separate planet-class gate).",
-          "Shrub colour follows host star type (see genus meta.color_variants)."
+          "Prefers exposed rocky terrain.",
+          "Its colour follows the host star's class."
         ]
       }
     },
@@ -114,10 +114,10 @@
           "Carbon Dioxide"
         ],
         "matchContextNotes": [
-          "For carbon dioxide atmospheres, codex mean temperature must stay below ~195 K (matcher uses upper bound of estimated band).",
-          "Thin water added 2026-10-29: the EDDN year logged it on 27 water HMC bodies (27 systems, 4 by ScanOrganic), all 391.9-399.8 K, the only Frutexa there (27 of 86 such bodies at 390-400 K); none on the 5,500 water HMC bodies above 400 K.",
-          "Codex: prefers exposed rocky terrain (not a separate planet-class gate).",
-          "Shrub colour follows host star type (see genus meta.color_variants)."
+          "On carbon dioxide atmospheres the mean temperature must stay below about 195 K (the top of the body's estimated range counts).",
+          "Also on thin water: logged on 27 high metal content bodies with a water atmosphere in a year of finds (27 systems), all at 391.9-399.8 K and the only Frutexa there (27 of 86 such bodies at 390-400 K); none on the 5,500 such bodies above 400 K.",
+          "Prefers exposed rocky terrain.",
+          "Its colour follows the host star's class."
         ]
       }
     },
@@ -136,9 +136,9 @@
         "atmospherePressureCategory": "thin",
         "whenAtmosphereLinkedMaxTempK": 195,
         "matchContextNotes": [
-          "Codex: CO₂ worlds need mean temperature below ~195 K (matcher uses upper bound of estimated band).",
-          "Codex: prefers exposed rocky terrain (not a separate planet-class gate).",
-          "Shrub colour follows host star type (see genus meta.color_variants)."
+          "Carbon dioxide worlds need a mean temperature below about 195 K (the top of the body's estimated range counts).",
+          "Prefers exposed rocky terrain.",
+          "Its colour follows the host star's class."
         ]
       }
     },
@@ -157,9 +157,9 @@
         "atmospherePressureCategory": "thin",
         "whenAtmosphereLinkedMaxTempK": 195,
         "matchContextNotes": [
-          "Codex: CO₂ worlds need mean temperature below ~195 K (matcher uses upper bound of estimated band).",
-          "Codex: prefers exposed rocky terrain (not a separate planet-class gate).",
-          "Shrub colour follows host star type (see genus meta.color_variants)."
+          "Carbon dioxide worlds need a mean temperature below about 195 K (the top of the body's estimated range counts).",
+          "Prefers exposed rocky terrain.",
+          "Its colour follows the host star's class."
         ]
       }
     },
@@ -180,8 +180,8 @@
         "temperature_K": null,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "Codex: prefers exposed rocky terrain (not a separate planet-class gate).",
-          "Shrub colour follows host star type (see genus meta.color_variants)."
+          "Prefers exposed rocky terrain.",
+          "Its colour follows the host star's class."
         ]
       }
     },
@@ -200,8 +200,8 @@
         "temperature_K": null,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "Codex: prefers exposed rocky terrain (not a separate planet-class gate).",
-          "Shrub colour follows host star type (see genus meta.color_variants)."
+          "Prefers exposed rocky terrain.",
+          "Its colour follows the host star's class."
         ]
       }
     }

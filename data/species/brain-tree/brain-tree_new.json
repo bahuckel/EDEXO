@@ -53,7 +53,7 @@
           "Helium"
         ],
         "matchContextNotes": [
-          "Measured 2026-09-28 on Spansh dump single-species bodies and Bioforge: airless or thin (sulphur dioxide, carbon dioxide, helium); 315-496 K."
+          "Found airless or under thin sulphur dioxide, carbon dioxide or helium (Spansh and Bioforge records); 315-496 K."
         ]
       }
     },
@@ -78,9 +78,9 @@
           "Carbon dioxide-rich"
         ],
         "matchContextNotes": [
-          "Measured 2026-09-28 on Spansh dump single-species bodies and Bioforge: airless or thin (sulphur dioxide, carbon dioxide, helium); 20-1,780 K, no temperature rule; a gas giant with water-based life in 50 of 58 whole systems.",
-          "Measured 2026-10-04 (owner: no misses): of 1,022 confirmed single-species bodies, 46 have a thin atmosphere: helium 27, carbon dioxide 13, neon-rich 3, argon-rich 2, silicate vapour 1 (not listed: one body). A genus-wide airless-only gate hid every Brain Tree on such bodies; it is gone and this list says where they grow.",
-          "-rich types added 2026-11-14 (1.4.0): Carbon dioxide-rich 4 bodies in the EDDN year (2+ bodies, never one system alone; a lone body is not enough). The list check now keeps \"-rich\" apart from the plain gas."
+          "Found airless or under thin sulphur dioxide, carbon dioxide or helium (Spansh and Bioforge records); 20-1,780 K, so no temperature limit; a gas giant with water-based life is in 50 of the 58 systems known in full.",
+          "Of 1,022 confirmed bodies, 46 have a thin atmosphere: helium 27, carbon dioxide 13, neon-rich 3, argon-rich 2, silicate vapour 1 (not listed: one body). This list says where they grow.",
+          "Also grows on carbon dioxide-rich atmospheres: 4 bodies in a year of finds, in more than one system."
         ]
       }
     },
@@ -102,7 +102,7 @@
           "Helium"
         ],
         "matchContextNotes": [
-          "Measured 2026-09-28 on Spansh dump single-species bodies and Bioforge: airless or thin (sulphur dioxide, carbon dioxide, helium); 20-1,810 K, no temperature rule; a gas giant with water-based life in 23 of 29 whole systems."
+          "Found airless or under thin sulphur dioxide, carbon dioxide or helium (Spansh and Bioforge records); 20-1,810 K, so no temperature limit; a gas giant with water-based life is in 23 of the 29 systems known in full."
         ]
       }
     },
@@ -127,7 +127,7 @@
           "Helium"
         ],
         "matchContextNotes": [
-          "Measured 2026-09-28 on Spansh dump single-species bodies and Bioforge: airless or thin (sulphur dioxide, carbon dioxide, helium); 320-473 K."
+          "Found airless or under thin sulphur dioxide, carbon dioxide or helium (Spansh and Bioforge records); 320-473 K."
         ]
       }
     },
@@ -151,7 +151,7 @@
           "Helium"
         ],
         "matchContextNotes": [
-          "Measured 2026-09-28 on Spansh dump single-species bodies and Bioforge: airless or thin (sulphur dioxide, carbon dioxide, helium); 201-326 K."
+          "Found airless or under thin sulphur dioxide, carbon dioxide or helium (Spansh and Bioforge records); 201-326 K."
         ]
       }
     },
@@ -175,7 +175,7 @@
           "Helium"
         ],
         "matchContextNotes": [
-          "Measured 2026-09-28 on Spansh dump single-species bodies and Bioforge: airless or thin (sulphur dioxide, carbon dioxide, helium); 277-499 K (Bioforge from 231 K); a companion body in only 2 of 19 whole systems, so the companion rule is off."
+          "Found airless or under thin sulphur dioxide, carbon dioxide or helium (Spansh and Bioforge records); 277-499 K (Bioforge from 231 K); a companion body is in only 2 of the 19 systems known in full, so none is required."
         ]
       }
     },
@@ -200,8 +200,8 @@
           "Helium"
         ],
         "matchContextNotes": [
-          "Measured 2026-09-28 on Spansh dump single-species bodies and Bioforge: airless or thin (sulphur dioxide, carbon dioxide, helium); 101-219 K.",
-          "Temperature ceiling 220 → 255 K (1.4.0, 2026-11-15): 9 of its 366 bodies in the EDDN year lie at 226-254 K, each in its own system (7 airless, 2 thin sulphur dioxide), a thin tail of 2-3 bodies every 5 K from 190 K with no pile-up at 220."
+          "Found airless or under thin sulphur dioxide, carbon dioxide or helium (Spansh and Bioforge records); 101-219 K.",
+          "Up to 255 K: 9 of its 366 bodies in a year of finds lie at 226-254 K, each in its own system (7 airless, 2 thin sulphur dioxide), a thin tail of 2-3 bodies every 5 K from 190 K."
         ]
       }
     },
@@ -235,9 +235,9 @@
           "Carbon dioxide-rich"
         ],
         "matchContextNotes": [
-          "Measured 2026-09-28 on Spansh dump single-species bodies and Bioforge: airless or thin (sulphur dioxide, carbon dioxide, helium); 200-500 K; companion rule off (about 30 of 313 whole systems).",
-          "Measured 2026-10-04 (owner: no misses): of 2,558 confirmed single-species bodies, 252 have a thin atmosphere: carbon dioxide 194 (5 of them carbon-dioxide-rich), sulphur dioxide 38, argon-rich 8, oxygen 4, argon 1, water 1, water-rich 1. A genus-wide airless-only gate hid every Brain Tree on such bodies; it is gone and this list says where they grow.",
-          "-rich types added 2026-11-14 (1.4.0): Carbon dioxide-rich 14 bodies in the EDDN year (2+ bodies, never one system alone; a lone body is not enough). The list check now keeps \"-rich\" apart from the plain gas."
+          "Found airless or under thin sulphur dioxide, carbon dioxide or helium (Spansh and Bioforge records); 200-500 K; no companion body required (one is in about 30 of the 313 systems known in full).",
+          "Of 2,558 confirmed bodies, 252 have a thin atmosphere: carbon dioxide 194 (5 of them carbon dioxide-rich), sulphur dioxide 38, argon-rich 8, oxygen 4, argon 1, water 1, water-rich 1. This list says where they grow.",
+          "Also grows on carbon dioxide-rich atmospheres: 14 bodies in a year of finds, in more than one system."
         ]
       }
     }

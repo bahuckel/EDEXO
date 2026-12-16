@@ -32,7 +32,7 @@
         "max_gravity": 0.51,
         "soft_no_volcanism": true,
         "matchContextNotes": [
-          "Where it was sampled on foot, not limits: 5 bodies in the EDDN year (2025-2026), all at Thargoid spire sites (45 known systems, Inner Orion Spur, EDAstro codex). The genus is DSS-only, so the app never predicts it and does not check these (1.2.20, owner 2026-10-18)."
+          "Where it was sampled on foot, not limits: 5 bodies in a year of EDDN finds, all at Thargoid spire sites (45 known systems, Inner Orion Spur, EDAstro codex). Only a surface scan shows this genus, so the app never predicts it and does not check these."
         ]
       }
     },
@@ -58,7 +58,7 @@
         "max_gravity": 0.51,
         "soft_no_volcanism": true,
         "matchContextNotes": [
-          "Where it was sampled on foot, not limits: 5 bodies in the EDDN year (2025-2026), all at Thargoid spire sites (45 known systems, Inner Orion Spur, EDAstro codex). The genus is DSS-only, so the app never predicts it and does not check these (1.2.20, owner 2026-10-18)."
+          "Where it was sampled on foot, not limits: 5 bodies in a year of EDDN finds, all at Thargoid spire sites (45 known systems, Inner Orion Spur, EDAstro codex). Only a surface scan shows this genus, so the app never predicts it and does not check these."
         ]
       }
     }

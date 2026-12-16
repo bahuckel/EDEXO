@@ -93,7 +93,7 @@
         "temperature_K": null,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "Removed 2026-11-14 (1.4.0): Methane-rich — the codex row names it, but the EDDN year has no more than one body of this species there (\"-rich\" is its own atmosphere since 1.4.0; a list says where the data sees it grow). Still listed as unlikely there, not hidden."
+          "Methane-rich atmospheres are not in its list: the codex names them, but a year of finds has no more than one body of this species on one. Still shown there, as unlikely."
         ]
       }
     },

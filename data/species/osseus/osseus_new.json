@@ -77,9 +77,9 @@
         "max_gravity": 0.275,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "Codex: almost always on rocky outcrops, ridges, and exposed stone — not a hard planet-class filter.",
-          "Morph colour follows host star type (genus meta.color_variants).",
-          "Removed 2026-11-14 (1.4.0): CO2-rich — the codex row names it, but the EDDN year has no more than one body of this species there (\"-rich\" is its own atmosphere since 1.4.0; a list says where the data sees it grow). Still listed as unlikely there, not hidden."
+          "Almost always on rocky outcrops, ridges and exposed stone.",
+          "Its colour follows the host star's class.",
+          "Carbon dioxide-rich atmospheres are not in its list: the codex names them, but a year of finds has no more than one body of this species on one. Still shown there, as unlikely."
         ]
       }
     },
@@ -102,12 +102,12 @@
         "minPressure": 0.001,
         "off_list_atmosphere_needs_volcanism": true,
         "matchContextNotes": [
-          "High Metal Content added 2026-11-03 (hand list vs data): 384 of 2,221 bodies with it in the EDDN year are High Metal Content (17 %); the row left it out and only the observed-class rescue showed it.",
-          "Codex: almost always on rocky outcrops, ridges, and exposed stone — not a hard planet-class filter.",
-          "Morph colour follows host star type (genus meta.color_variants).",
-          "Argon added 2026-10-09: 24 of 6,852 bodies, all Rocky ice in a year of EDDN codex entries (EDGalaxyData archive) grew on it, one per system; the codex list left it out, so each was listed as unlikely.",
-          "Lowest pressure 0.009 → 0.001 atm (2026-10-14): of the 6,852 bodies of the EDDN year whose codex or on-foot scan names discus, 65 (0.95 %) sit under 0.009 atm, every one on ammonia (51) or argon (14); water bodies never do. The lowest is 0.00102 atm. The 0.009 floor hid 5 known finds on the two September hold-outs (plan 1.2.17 Part 4).",
-          "Removed 2026-11-14 (1.4.0): Water-rich — the codex row names it, but the EDDN year has no more than one body of this species there (\"-rich\" is its own atmosphere since 1.4.0; a list says where the data sees it grow). Still listed as unlikely there, not hidden."
+          "Also on high metal content worlds: 384 of the 2,221 bodies with it in a year of finds (17 %).",
+          "Almost always on rocky outcrops, ridges and exposed stone.",
+          "Its colour follows the host star's class.",
+          "Also on thin argon: 24 of the 6,852 bodies with it in a year of codex entries, all rocky ice, one per system.",
+          "Down to 0.001 atm: of the 6,852 bodies in a year of finds whose codex or on-foot scan names Osseus Discus, 65 (0.95 %) sit under 0.009 atm, every one on ammonia (51) or argon (14); water bodies never do. The lowest is 0.00102 atm.",
+          "Water-rich atmospheres are not in its list: the codex names them, but a year of finds has no more than one body of this species on one. Still shown there, as unlikely."
         ]
       }
     },
@@ -131,10 +131,10 @@
         "max_gravity": 0.275,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "High Metal Content added 2026-11-03 (hand list vs data): 795 of 4,691 bodies with it in the EDDN year are High Metal Content (17 %); the row left it out and only the observed-class rescue showed it.",
-          "Codex: almost always on rocky outcrops, ridges, and exposed stone — not a hard planet-class filter.",
-          "Morph colour follows host star type (genus meta.color_variants).",
-          "Removed 2026-11-14 (1.4.0): CO2-rich — the codex row names it, but the EDDN year has no more than one body of this species there (\"-rich\" is its own atmosphere since 1.4.0; a list says where the data sees it grow). Still listed as unlikely there, not hidden."
+          "Also on high metal content worlds: 795 of the 4,691 bodies with it in a year of finds (17 %).",
+          "Almost always on rocky outcrops, ridges and exposed stone.",
+          "Its colour follows the host star's class.",
+          "Carbon dioxide-rich atmospheres are not in its list: the codex names them, but a year of finds has no more than one body of this species on one. Still shown there, as unlikely."
         ]
       }
     },
@@ -158,10 +158,10 @@
         "max_gravity": 0.275,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "High Metal Content added 2026-11-03 (hand list vs data): 315 of 1,225 bodies with it in the EDDN year are High Metal Content (26 %); the row left it out and only the observed-class rescue showed it.",
-          "Codex: almost always on rocky outcrops, ridges, and exposed stone — not a hard planet-class filter.",
-          "Morph colour follows host star type (genus meta.color_variants).",
-          "Removed 2026-11-14 (1.4.0): CO2-rich — the codex row names it, but the EDDN year has no more than one body of this species there (\"-rich\" is its own atmosphere since 1.4.0; a list says where the data sees it grow). Still listed as unlikely there, not hidden."
+          "Also on high metal content worlds: 315 of the 1,225 bodies with it in a year of finds (26 %).",
+          "Almost always on rocky outcrops, ridges and exposed stone.",
+          "Its colour follows the host star's class.",
+          "Carbon dioxide-rich atmospheres are not in its list: the codex names them, but a year of finds has no more than one body of this species on one. Still shown there, as unlikely."
         ]
       }
     },
@@ -184,9 +184,9 @@
         "max_gravity": 0.275,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "Codex: almost always on rocky outcrops, ridges, and exposed stone — not a hard planet-class filter.",
-          "Morph colour follows host star type (genus meta.color_variants).",
-          "-rich types added 2026-11-14 (1.4.0): Argon-rich 423 bodies in the EDDN year (2+ bodies, never one system alone; a lone body is not enough). The list check now keeps \"-rich\" apart from the plain gas."
+          "Almost always on rocky outcrops, ridges and exposed stone.",
+          "Its colour follows the host star's class.",
+          "Also grows on argon-rich atmospheres: 423 bodies in a year of finds, in more than one system."
         ]
       }
     },
@@ -206,10 +206,10 @@
         "max_gravity": 0.275,
         "atmospherePressureCategory": "thin",
         "matchContextNotes": [
-          "High Metal Content added 2026-11-03 (hand list vs data): 2,318 of 12,327 bodies with it in the EDDN year are High Metal Content (19 %); the row left it out and only the observed-class rescue showed it.",
-          "Volcanism no longer demotes it (2026-10-29): the whole EDDN year has it on 14 volcanic ammonia bodies in 14 systems (29 % of the count its usual rate gives), against discus on 124; 38,029 of its 38,043 bodies have none.",
-          "Codex: almost always on rocky outcrops, ridges, and exposed stone — not a hard planet-class filter.",
-          "Morph colour follows host star type (genus meta.color_variants)."
+          "Also on high metal content worlds: 2,318 of the 12,327 bodies with it in a year of finds (19 %).",
+          "Volcanism does not lower its chance: a year of finds has it on 14 volcanic ammonia bodies in 14 systems, against Osseus Discus on 124; 38,029 of its 38,043 bodies have none.",
+          "Almost always on rocky outcrops, ridges and exposed stone.",
+          "Its colour follows the host star's class."
         ]
       }
     }
