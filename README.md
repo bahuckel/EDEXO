@@ -476,15 +476,17 @@ rebuild.
 Since 1.4.6, most of what EDEXO looks up goes first to **EDEXO-API** (`api.bahuckel.com`), the project's own galaxy
 service: a copy of the galaxy the developer runs on a small always-on home server. It listens to the
 [EDDN](https://github.com/EDCD/EDDN) relay around the clock, reads Spansh's weekly dump of the systems that changed,
-and fills the minutes it missed from the EDDN archive (EDGalaxyData, by CMDR Bravada Cadelanne). EDEXO asks it for
+and fills the minutes it missed from the EDDN archive (EDGalaxyData, by CMDR Bravada Cadelanne). In December 2026 its
+copy was rebuilt from Spansh's full dump and every year of the EDDN archive: every system Spansh knows with every body
+field, plus what only EDDN carries (FSS signals, codex entries, barycentres, settlements, politics). EDEXO asks it for
 systems and their bodies, system names, boxels, the values along a route, Tritium hotspots and markets, and the
 **Known bodies** search; the values along a route come back in one answer instead of one per system. The service's code is not public;
 how it works and why it is built that way is on [its own page](https://bahuckel.com/projects/edexo-compare/api).
 
 - **Where it looks.** *Options → Online data → Look-ups*: **EDEXO-API, then Spansh / EDSM** (the default), **EDEXO-API
   only**, or **Spansh and EDSM only**. In the default, Spansh and EDSM are asked only when EDEXO-API can't be reached,
-  beside it where it says its data is still thin (ring hotspots, markets), and for the body details it does not keep
-  yet. When EDEXO-API has no record of a system, that is the answer: Spansh and EDSM are not asked in its place.
+  and beside it for any kind of data its health check calls incomplete (since December 2026 only station markets).
+  When EDEXO-API has no record of a system, that is the answer: Spansh and EDSM are not asked in its place.
 - **Newer wins.** A scan replaces what the service holds only when it is at least as new; an older one only fills
   empty fields. A system known only from somebody's plotted route is not counted as visited.
 - **Sending is yours to choose.** **Send my live events to EDEXO-API** is off by default. Turned on, it sends the live
@@ -528,7 +530,7 @@ carries anything about you:
 - EDEXO-API's service check, at start and every 30 minutes (nothing sent), and its answer to which systems on your
   plotted route are already known (the system names only; EDSM when EDEXO-API can't be reached);
 - what others have scanned in the system on screen, when your own scans don't cover its bodies (its number only;
-  EDEXO-API first, Spansh for the details EDEXO-API does not keep yet);
+  EDEXO-API first, Spansh only when EDEXO-API can't be reached or calls its bodies incomplete);
 - whether a newer galaxy index, station list or neutron list is out — the sizes and versions of the
   files on this project's `galaxy-index` release, when the galaxy map asks;
 - Frontier's public list of Community Goals, once an hour, for the notice when a new one starts
