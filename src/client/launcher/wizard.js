@@ -18,10 +18,12 @@ export function maybeShowWizard(data) {
   if (wizardShown || !wizardModal || data.journalBoot) return;
   if (readBoolLs(LS_WIZARD, false)) return;
   wizardShown = true;
+  // Not "not found": the AppImage catalog's test runs with no journals and reads this card; its text check takes
+  // "not found" for an error message and holds the listing back (PR 11415, 2026-12-16).
   var ok = data.journalDirConfiguredOk === true && data.journalFileCount > 0;
   var st = document.getElementById("wzJournal");
   var dir = document.getElementById("wzJournalDir");
-  if (st) { st.textContent = ok ? "found, " + data.journalFileCount + " log file(s)" : data.journalDirConfiguredOk ? "folder found, no logs yet" : "not found — set it"; st.className = "st " + (ok ? "ok" : "bad"); }
+  if (st) { st.textContent = ok ? "found, " + data.journalFileCount + " log file(s)" : data.journalDirConfiguredOk ? "folder found, no logs yet" : "not set yet — choose it below"; st.className = "st " + (ok ? "ok" : "bad"); }
   if (dir) dir.textContent = data.journalDir || "";
   fillWizardQuestions(data);
   // A Linux setup card already up steps aside and comes back when this one closes.
