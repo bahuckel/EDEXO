@@ -76,7 +76,7 @@ export function knownSourceShort(d: Pick<KnownBodiesDTO, "asOf" | "bodiesAsked" 
 
 /** The answer's footer: who answered, how fresh, what was asked. */
 export function knownSourceLine(
-  d: Pick<KnownBodiesDTO, "asOf" | "bodiesAsked" | "more" | "unknownShare" | "unknown" | "missing" | "narrowedToLy">,
+  d: Pick<KnownBodiesDTO, "asOf" | "bodiesAsked" | "more" | "unknownShare" | "unknown" | "missing" | "walkedByYou" | "narrowedToLy">,
 ): string {
   const parts = [
     `Answered by EDEXO-API${d.asOf ? ` (galaxy file as of ${d.asOf.slice(0, 10)})` : ""}`,
@@ -84,6 +84,7 @@ export function knownSourceLine(
   ];
   if (d.unknown === "include") parts.push(`unknown ones ranked as ${Math.round(d.unknownShare * 100)} % still open (measured on EDDN)`);
   if (d.missing) parts.push(`${d.missing} system${d.missing === 1 ? "" : "s"} without bodies left out`);
+  if (d.walkedByYou) parts.push(`${d.walkedByYou} ${d.walkedByYou === 1 ? "body" : "bodies"} you already walked on left out`);
   if (d.narrowedToLy)
     parts.push(`searched only to ${fmtLy(d.narrowedToLy)}: the wider search did not answer (ask again to try it)`);
   return parts.join(" · ");

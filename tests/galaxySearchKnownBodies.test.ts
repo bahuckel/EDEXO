@@ -196,6 +196,28 @@ describe("the whole question, against a mock EDEXO-API", () => {
     expect(asked.map((a) => a.path)).toEqual(["/v1/galaxy/bodies", "/v1/route"]);
   });
 
+  it("leaves out a body his journals show walked on, whatever the service's older flag says (2026-12-16)", async () => {
+    const { api } = mockApi([
+      ok({ store: "duckdb", asOf: null, bodies: [apiBody("7", "Sys A", 1, { footfalled: false }), apiBody("7", "Sys A", 2, { footfalled: false })] }),
+      () =>
+        ok({
+          systems: { "7": { id64: "7", name: "Sys A", x: SHIP.x + 10, y: SHIP.y, z: SHIP.z, bodies: 3 } },
+          bodies: { "7": [{ bodyId: 0, name: null, kind: 1, type: "K (Yellow-Orange) Star", main: true }, apiBody("7", "Sys A", 1), apiBody("7", "Sys A", 2)] },
+        }),
+    ]);
+    const store = new GameStateStore();
+    // His own disembark on body 1 (gameStateEventsOrganic records every walk this way).
+    store.observeFootfall("7:1", true, "journal", "2026-05-01T10:00:00Z");
+    const r = await knownBodies({ from: SHIP, radiusLy: 500, jumpRangeLy: 60, unknown: "exclude" }, store, {
+      api,
+      status: ON,
+      predict: () => new Map([[1, pred(1_000_000)], [2, pred(2_000_000)]]),
+    });
+    expect(r.ok && r.dto.systems[0]!.bodies.map((b) => b.bodyId)).toEqual([2]);
+    expect(r.ok && r.dto.walkedByYou).toBe(1);
+    expect(r.ok && knownSourceLine(r.dto)).toContain("1 body you already walked on left out");
+  });
+
   it("asks 1,000 ly first for a bigger radius, and the whole radius only when that is not full (2026-12-13)", async () => {
     const radii = (asked: Array<{ path: string; body: unknown }>) =>
       asked.filter((a) => a.path === "/v1/galaxy/bodies").map((a) => (a.body as { filter: { near: { r: number } } }).filter.near.r);

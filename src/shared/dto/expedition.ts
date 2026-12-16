@@ -221,6 +221,11 @@ export interface KnownBodiesDTO {
   /** Systems of the answer it knew no bodies of when asked again (left out). */
   missing: number;
   /**
+   * Bodies the service called open or unknown that his journals show walked on (his own walk, or his later scan
+   * saying so): left out. Absent or 0: none.
+   */
+  walkedByYou?: number;
+  /**
    * Set when the wider search did not answer (an error or the service's 20 s): the answer is the smaller sphere's,
    * this far out (review 2026-12-15 L2). Absent: the whole radius was searched.
    */

@@ -18,6 +18,7 @@
  */
 import type { GameStateStore } from "./gameState.js";
 import type { RemoteSystemRecord } from "../shared/types.js";
+import { bodyKey } from "../shared/bodyKey.js";
 import type { KnownBodiesDTO, KnownBodiesStatusDTO, KnownBodyDTO, KnownSystemDTO } from "../shared/dto/expedition.js";
 import { sharedEdexoApi, type EdexoApiClient } from "./edexoApiClient.js";
 import { edexoApiAvailable } from "./edexoApiUploader.js";
@@ -320,7 +321,12 @@ export async function knownBodies(q: KnownBodiesQuery, store: GameStateStore | n
       smaller = ans.value;
     }
   }
-  const hits = knownBodyHits(answers, q.from);
+  // A body his journals show walked on is not open, whatever the service's flag says: that flag is the newest Scan's,
+  // and Scans come before landings, so a walk seldom reaches it. Of the 82 bodies he walked on first that carry a
+  // flag, 79 still read "open" (docs/perf/1.4.8/galaxy_search_measures.py, 2026-12-16). A walk is for good (sticky).
+  const allHits = knownBodyHits(answers, q.from);
+  const hits = store ? allHits.filter((h) => store.bodyFootfallFlag.get(bodyKey(Number(h.id64), h.bodyId))?.value !== true) : allHits;
+  const walkedByYou = allHits.length - hits.length;
   const ids = [...new Set(hits.map((h) => Number(h.id64)))].filter((n) => Number.isSafeInteger(n) && n > 0);
   const dumps = ids.length ? await (deps.fetchSystems ?? ((list: number[]) => edexoApiSystemDumps(list, api)))(ids) : new Map<number, Obj | null>();
   if (!dumps) return { ok: false, status: 503, error: "EDEXO-API could not be asked for the systems' bodies." };
@@ -350,6 +356,7 @@ export async function knownBodies(q: KnownBodiesQuery, store: GameStateStore | n
     bodiesAsked: hits.length,
     more: answers.some((a) => a.more === true),
     missing,
+    ...(walkedByYou ? { walkedByYou } : {}),
     ...(narrowedToLy ? { narrowedToLy } : {}),
     systems,
   };
