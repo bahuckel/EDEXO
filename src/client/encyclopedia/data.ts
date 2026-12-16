@@ -6,7 +6,12 @@
 import type { EncyclopediaSpeciesRowDTO } from "@shared/types";
 import type { FieldGuideDTO, GuideGenus, GuideSpecies } from "@shared/fieldGuide";
 
-export type GuideMaps = { species: Map<string, GuideSpecies>; genera: Map<string, GuideGenus> };
+export type GuideMaps = {
+  species: Map<string, GuideSpecies>;
+  genera: Map<string, GuideGenus>;
+  /** Where the colour counts come from and how fresh (1.4.8). */
+  colourCounts?: FieldGuideDTO["colourCounts"];
+};
 
 /*
   The Encyclopedia's two requests, made when it opens; every open asks again and updates the list if anything changed.
@@ -37,6 +42,7 @@ export async function loadGuide(): Promise<GuideMaps | null> {
   guideCache = {
     species: new Map(j.genera.flatMap((g) => g.species.map((s) => [s.id, s] as const))),
     genera: new Map(j.genera.map((g) => [g.id, g] as const)),
+    ...(j.colourCounts ? { colourCounts: j.colourCounts } : {}),
   };
   return guideCache;
 }

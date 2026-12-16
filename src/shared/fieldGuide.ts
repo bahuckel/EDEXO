@@ -12,6 +12,8 @@
  * list to draw and to place the current body on each chart.
  */
 
+import type { SpeciesColourCount } from "./rareColour.js";
+
 /** A measured parameter: equal-width bins over min..max, and the profile's mode. */
 export interface GuideHist {
   min: number;
@@ -68,6 +70,8 @@ export interface GuideSpecies {
   measured: GuideMeasured | null;
   /** Where most of its bodies lie, by atmosphere, and its share of its genus (plan 1.8); null when too few. */
   bands?: GuideBands | null;
+  /** Each colour by the systems it was logged in, its share of the species' finds and its rarity (1.4.8). */
+  colourCounts?: SpeciesColourCount[];
 }
 
 /** 5 / 25 / 50 / 75 / 95 % of a parameter over the bodies it was confirmed on. */
@@ -166,6 +170,8 @@ export interface GuideGenus {
 
 export interface FieldGuideDTO {
   genera: GuideGenus[];
+  /** Where each species' colour counts come from and how fresh they are (absent: no counts file). */
+  colourCounts?: { asOf: string | null; source: string | null };
 }
 
 export interface GuideParam {

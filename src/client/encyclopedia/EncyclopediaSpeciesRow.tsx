@@ -9,7 +9,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { photoCreditTitle } from "../photoCredit";
 import { RarityGem } from "../RarityGem";
 import { ExomasteryPlanetsBody } from "../EncyclopediaPanels";
-import { GuideColoursBlock, GuideMeasuredBlock, type GuideBody } from "../FieldGuide";
+import { GuideColourCountsBlock, GuideColoursBlock, GuideMeasuredBlock, type GuideBody } from "../FieldGuide";
 import { GuideBandsBlock, GuideWithinBlock } from "../FieldGuideBands";
 import { EncyclopediaSpeciesConditions, type CardVerdicts } from "./conditions";
 import type { GuideMaps } from "./data";
@@ -212,6 +212,11 @@ export function EncyclopediaSpeciesRow({
             </p>
           ) : null}
           <GuideColoursBlock c={g?.colours ?? null} />
+          <GuideColourCountsBlock
+            counts={g?.colourCounts}
+            tableColours={[...new Set((g?.colours?.map ?? []).map(([, c]) => c))]}
+            asOf={guide?.colourCounts?.asOf ?? null}
+          />
           <div className="encyclopedia-species-actions">
             <button
               type="button"

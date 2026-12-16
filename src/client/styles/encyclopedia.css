@@ -975,3 +975,65 @@
   border: 1px solid var(--accent-a35);
   padding: 0.15rem 0.3rem;
 }
+
+/* How often each colour is found (1.4.8): systems, share of the species' finds, rarity tier */
+.fg-rarity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.fg-rarity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 9px minmax(5.5rem, max-content) minmax(3rem, 1fr) max-content max-content max-content;
+  column-gap: 0.5rem;
+  row-gap: 0.15rem;
+  align-items: center;
+  font-size: var(--fs-xs);
+}
+.fg-rarity-list li {
+  display: contents;
+}
+.fg-rarity-list i {
+  width: 9px;
+  height: 9px;
+  display: inline-block;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.fg-rarity-bar {
+  height: 5px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.fg-rarity-bar b {
+  display: block;
+  height: 100%;
+  background: var(--accent-a35);
+}
+.fg-rarity-n,
+.fg-rarity-pct {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+.fg-rarity-tier {
+  color: var(--muted);
+}
+.fg-rarity-rare .fg-rarity-tier {
+  color: var(--accent);
+}
+.fg-rarity-very-rare .fg-rarity-tier,
+.fg-rarity-very-rare .fg-rarity-name {
+  color: var(--accent);
+  font-weight: 600;
+}
+@media (max-width: 520px) {
+  .fg-rarity-list {
+    grid-template-columns: 9px 1fr max-content max-content max-content;
+    column-gap: 0.4rem;
+  }
+  .fg-rarity-bar {
+    display: none;
+  }
+}

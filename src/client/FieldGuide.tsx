@@ -35,6 +35,7 @@ import {
 } from "@shared/fieldGuide";
 import { journalPressureToAtm } from "@shared/journalPhysics";
 import { fmtPct } from "@shared/format";
+import { colourRarityLabel, COLOUR_RARITY_TIERS, fmtSharePct, type SpeciesColourCount } from "@shared/rareColour";
 import { useState, type ReactNode } from "react";
 
 /** One formatter for every chart label: `toLocaleString` per call was a tenth of the Encyclopedia's open. */
@@ -408,6 +409,57 @@ export function GuideColoursBlock({ c }: { c: GuideColours | null }) {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * How often each colour is found (1.4.8, owner 2026-12-16): the systems it was logged in, its share of the species'
+ * finds and its rarity, commonest first; the colours the table names that nobody has logged yet, after.
+ */
+export function GuideColourCountsBlock({
+  counts,
+  tableColours,
+  asOf,
+}: {
+  counts: SpeciesColourCount[] | undefined;
+  tableColours: string[];
+  asOf: string | null;
+}) {
+  if (!counts?.length) return null;
+  const top = counts[0]!.systems;
+  const logged = new Set(counts.map((c) => c.colour.toLowerCase()));
+  const never = tableColours.filter((c) => !logged.has(c.toLowerCase()));
+  const rules = COLOUR_RARITY_TIERS.map((t) => `${t.label}: ${t.rule}`).join("\n");
+  return (
+    <div className="fg-rarity">
+      <p className="fg-sub" title={rules}>
+        How often each colour is found: systems it was logged in, share of all its finds
+      </p>
+      <ul className="fg-rarity-list">
+        {counts.map((c) => (
+          <li key={c.colour} className={`fg-rarity-${c.tier}`}>
+            <i style={{ background: SWATCH[c.colour.toLowerCase().split(/[\s/]/)[0]!] ?? "transparent" }} />
+            <span className="fg-rarity-name">{c.colour}</span>
+            <span className="fg-rarity-bar" aria-hidden="true">
+              <b style={{ width: `${Math.max(1, Math.round((c.systems / top) * 100))}%` }} />
+            </span>
+            <span className="fg-rarity-n">{GROUPED.format(c.systems)}</span>
+            <span className="fg-rarity-pct">{fmtSharePct(c.sharePct)}</span>
+            <span className="fg-rarity-tier" title={COLOUR_RARITY_TIERS.find((t) => t.tier === c.tier)?.rule}>
+              {colourRarityLabel(c.tier)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="fg-sub">
+        {never.length ? (
+          <>
+            Not logged yet: <b>{never.join(", ")}</b>.{" "}
+          </>
+        ) : null}
+        EDAstro&apos;s codex and EDDN{asOf ? `, to ${asOf}` : ""}.
+      </p>
     </div>
   );
 }

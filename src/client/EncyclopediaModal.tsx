@@ -29,6 +29,8 @@ import { useInlineExomastery } from "./encyclopedia/useInlineExomastery";
 import { EncyclopediaSpeciesRow, type SpeciesRowContext } from "./encyclopedia/EncyclopediaSpeciesRow";
 import { jsonOrNull } from "./http";
 import { Done, NotDone } from "./ui/glyphs";
+import { COLOUR_RARITY_TIERS, type ColourRarityTier } from "@shared/rareColour";
+import { keepByColour, speciesColours } from "./encyclopedia/colourFilter";
 
 /*
   The data caches, the condition rows, the catalogue matching, the photograph, the inline exomastery
@@ -36,6 +38,9 @@ import { Done, NotDone } from "./ui/glyphs";
   type is re-exported for App and HeaderBar, which import it from here.
 */
 export type { EncyclopediaSpawnCompare } from "./encyclopedia/types";
+
+const isRarity = (v: unknown): v is ColourRarityTier | "" =>
+  v === "" || COLOUR_RARITY_TIERS.some((t) => t.tier === v);
 
 export function EncyclopediaModal({
   footScannedEntries,
@@ -182,15 +187,20 @@ export function EncyclopediaModal({
   const [inRegionOnly, setInRegionOnly] = usePersistedState("encyclopedia.inRegion", false, isBool);
   const inRegion = useCallback((id: string) => regionInfo?.species[id]?.found === true, [regionInfo]);
 
-  /* Colour variants, from the field guide's colour tables (the species' own, else its genus'). */
+  /*
+    Colour variants: the field guide's colour tables (the species' own, else its genus') and every colour the codex
+    counts logged for it; Rarity: how rare that colour is among the species' finds (1.4.8).
+  */
   const [colour, setColour] = usePersistedState("encyclopedia.colour", "", isStr);
+  const [rarity, setRarity] = usePersistedState<ColourRarityTier | "">("encyclopedia.rarity", "", isRarity);
+  const countsOf = useCallback((entry: SpeciesEntry) => guide?.species.get(entry.id)?.colourCounts, [guide]);
   const coloursOf = useCallback(
     (entry: SpeciesEntry): string[] => {
       const table =
         guide?.species.get(entry.id)?.colours ?? guide?.genera.get(entry.genusDataDir)?.colours ?? null;
-      return table ? table.map.map(([, name]) => name.trim()) : [];
+      return speciesColours(table ? table.map.map(([, name]) => name) : [], countsOf(entry));
     },
-    [guide],
+    [guide, countsOf],
   );
   const colourOptions = useMemo(() => {
     const all = new Set<string>();
@@ -203,11 +213,11 @@ export function EncyclopediaModal({
     const keep = (r: EncyclopediaSpeciesRowDTO) =>
       (!notFoundOnly || (footHitCounts.get(r.entry.id) ?? 0) === 0) &&
       (!inRegionOnly || !regionInfo || inRegion(r.entry.id)) &&
-      (!colour || coloursOf(r.entry).includes(colour));
-    return notFoundOnly || (inRegionOnly && regionInfo) || colour
+      keepByColour(coloursOf(r.entry), countsOf(r.entry), colour, rarity);
+    return notFoundOnly || (inRegionOnly && regionInfo) || colour || rarity
       ? { ...ranked, rows: ranked.rows.filter(keep) }
       : ranked;
-  }, [rows, filters, notFoundOnly, footHitCounts, inRegionOnly, regionInfo, inRegion, colour, coloursOf]);
+  }, [rows, filters, notFoundOnly, footHitCounts, inRegionOnly, regionInfo, inRegion, colour, rarity, coloursOf, countsOf]);
   const notFoundCount = useMemo(
     () => (rows ?? []).filter((r) => (footHitCounts.get(r.entry.id) ?? 0) === 0).length,
     [rows, footHitCounts],
@@ -376,6 +386,22 @@ export function EncyclopediaModal({
                       {colourOptions.map((c) => (
                         <option key={c} value={c}>
                           {c}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
+                {guide?.colourCounts ? (
+                  <label
+                    className="ency-colour-pick"
+                    title={`Only species with a colour this rare among its finds (with a Colour picked: that colour).\n${COLOUR_RARITY_TIERS.map((t) => `${t.label}: ${t.rule}`).join("\n")}`}
+                  >
+                    <span className="dim tiny">Rarity</span>
+                    <select value={rarity} onChange={(e) => setRarity(isRarity(e.target.value) ? e.target.value : "")}>
+                      <option value="">any</option>
+                      {COLOUR_RARITY_TIERS.map((t) => (
+                        <option key={t.tier} value={t.tier}>
+                          {t.label}
                         </option>
                       ))}
                     </select>
