@@ -56,6 +56,8 @@ const ACTIONS = {
   // Screenshots (plan-1.4.8 item 14): presses the game's own F10 for him, then the launcher converts the shot.
   screenshot: { default: "", label: "Take a screenshot (the game's F10, saved in your format)", gameOnly: true, group: "Screenshots" },
   searchOpen: { default: "/", label: "Open the system search", windowOnly: true, group: "In the EDEXO window" },
+  // Compare's Simple / Advanced look (plan-1.4.8 item 18; src/client/SimpleLook.tsx).
+  compareLook: { default: "Shift+L", label: "Switch Compare's Simple / Advanced look", windowOnly: true, group: "In the EDEXO window" },
 };
 
 const MODIFIERS = new Set(["Control", "Ctrl", "CommandOrControl", "CmdOrCtrl", "Alt", "Shift", "Super", "Meta"]);

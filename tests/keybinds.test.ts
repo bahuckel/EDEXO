@@ -89,6 +89,7 @@ describe("registering them", () => {
       boxelNext: "ok",
       screenshot: "off",
       searchOpen: "window",
+      compareLook: "window",
     });
     held.get("F1")!();
     held.get("F2")!();
@@ -180,6 +181,7 @@ describe("registering them", () => {
       boxelNext: "standby",
       screenshot: "off",
       searchOpen: "window",
+      compareLook: "window",
     });
     expect([...held.keys()]).toEqual(["Control+Alt+H"]);
     k.setGameFocused(true);

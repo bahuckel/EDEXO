@@ -3,7 +3,9 @@ import { TabHost, TabSlot, useScreenOpen } from "./tabs/TabHost";
 import { tabStore } from "./tabs/tabStore";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import type { NotableBodyInfo } from "@shared/types";
-import { isBool, usePersistedState } from "./usePersistedState";
+import { isBool, oneOf, usePersistedState } from "./usePersistedState";
+import { LookSwitch, SimpleLook, type CompareLook } from "./SimpleLook";
+import { useWindowKey } from "./windowKeys";
 import { NOTABLE_HOVER_EVENT, NOTABLE_QUICK_EVENT } from "./HeaderBar";
 import { UI_COMMAND_EVENT, useLiveSnapshot } from "./useLiveSnapshot";
 import { ContributePrompt } from "./ContributePrompt";
@@ -507,6 +509,19 @@ export function App() {
     },
     [focusBodyKey, toast],
   );
+  /*
+    Simple look / Advanced look (plan-1.4.8 item 18; SimpleLook.tsx): Advanced is the default and today's page; the
+    window key (Shift+L, Key binds) switches; a Simple card's name opens that body in Advanced.
+  */
+  const [compareLook, setCompareLook] = usePersistedState<CompareLook>("edexo.compareLook", "advanced", oneOf("advanced", "simple"));
+  const lookKey = useWindowKey("compareLook", "Shift+L", () => setCompareLook(compareLook === "simple" ? "advanced" : "simple"));
+  const openInAdvanced = useCallback(
+    (key: string) => {
+      setCompareLook("advanced");
+      focusBodyKey(key);
+    },
+    [setCompareLook, focusBodyKey],
+  );
   // The boot screen, held for the loaded tick (M6) once the journal is in.
   const bootScreen = useBootTick(snapshot?.journalBoot);
 
@@ -564,8 +579,14 @@ export function App() {
       />
       {orderedBodies.length === 0 ? (
         <BioEmptyState snap={snapshot} />
+      ) : compareLook === "simple" ? (
+        <div className="body-stage body-stage--simple">
+          <LookSwitch look={compareLook} onChange={setCompareLook} keyBind={lookKey} />
+          <SimpleLook bodies={orderedBodies} onOpenBody={openInAdvanced} />
+        </div>
       ) : (
         <div className="body-stage">
+          <LookSwitch look={compareLook} onChange={setCompareLook} keyBind={lookKey} />
           <BodyTabStrip
             sections={tabSections}
             selectedBodyKey={selectedBodyKey}
