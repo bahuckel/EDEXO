@@ -17,8 +17,11 @@ import {
   packEdastroArchive,
   parseArchiveMeta,
   resetEdastroArchive,
+  sameEdastroContent,
+  downloadEdastroArchive,
   type EdastroArchive,
 } from "../src/server/edastroArchive.js";
+import { createHash } from "node:crypto";
 import { poiRecords, readPoiStatus, resetPoiMemo, resolvePoiCachePath, resolvePoiMetaPath } from "../src/server/edastroPoi.js";
 import { readNspStatus, resetNspMemo } from "../src/server/edastroNsp.js";
 import { readGalacticRecordsStatus } from "../src/server/galacticRecords.js";
@@ -116,5 +119,66 @@ describe("EDAstro archive", () => {
     resetNspMemo();
     expect(Object.values(localFetchTimes()).every((t) => t == null)).toBe(true);
     expect(installEdastroArchive(back)).toEqual(["poi", "nsp", "records"]);
+  });
+});
+
+/** The daily build (owner 2026-12-17: "it gets a daily update"): only what EDAstro changed counts as newer. */
+describe("EDAstro archive, daily", () => {
+  it("compares the data, not the time it was fetched", () => {
+    expect(sameEdastroContent("nsp", nspText(T_OLD), nspText(T_NEW))).toBe(true);
+    expect(sameEdastroContent("records", recordsText(T_OLD), recordsText(T_NEW))).toBe(true);
+    expect(sameEdastroContent("records", recordsText(T_OLD), recordsText(T_OLD).replace('"value":1', '"value":2'))).toBe(false);
+    expect(sameEdastroContent("poi", POI, POI)).toBe(true);
+    expect(sameEdastroContent("poi", POI, POI.replace("Brain Tree Forest", "Brain Tree Grove"))).toBe(false);
+    expect(sameEdastroContent("nsp", "not json", nspText(T_NEW))).toBe(false);
+  });
+
+  it("keeps the previous entry, and its fetch time, for a file EDAstro did not change", () => {
+    installEdastroArchive(archive(T_NEW));
+    const previous = archive(T_OLD);
+    previous.files.records = { fetchedAtMs: T_OLD, rows: 1, text: recordsText(T_OLD).replace('"value":1', '"value":0') };
+    const { meta, changed } = packEdastroArchive("2026-12-18T09:23:00Z", (b) => gzipSync(b), previous);
+    expect(changed).toEqual(["records"]);
+    expect(meta.files.poi!.fetchedAtMs).toBe(T_OLD);
+    expect(meta.files.nsp!.fetchedAtMs).toBe(T_OLD);
+    expect(meta.files.records!.fetchedAtMs).toBe(T_NEW);
+    // A user who has the old build is told about the records only.
+    expect(newerInRelease(meta, { poi: T_OLD, nsp: T_OLD, records: T_OLD })).toEqual(["records"]);
+    expect(packEdastroArchive("x", (b) => gzipSync(b), archive(T_OLD)).changed).toEqual([]);
+    expect(packEdastroArchive("x", (b) => gzipSync(b), null).changed).toEqual(["poi", "nsp", "records"]);
+  });
+
+  it("tries once more when it catches the release between the archive and its meta", async () => {
+    const oldGz = gzipSync(Buffer.from(JSON.stringify(archive(T_OLD))));
+    const newGz = gzipSync(Buffer.from(JSON.stringify(archive(T_NEW))));
+    const metaOf = (gz: Buffer, at: number) => ({
+      formatVersion: 1,
+      builtAt: new Date(at).toISOString(),
+      bytes: gz.length,
+      sha256: createHash("sha256").update(gz).digest("hex"),
+      files: { poi: { fetchedAtMs: at, rows: 2 }, nsp: { fetchedAtMs: at, rows: 1 }, records: { fetchedAtMs: at, rows: 1 } },
+    });
+    let metaAsks = 0;
+    const fake = (async (url: string | URL | Request) => {
+      const u = String(url);
+      if (u.endsWith(".meta.json")) return Response.json(metaAsks++ === 0 ? metaOf(oldGz, T_OLD) : metaOf(newGz, T_NEW));
+      return new Response(newGz, { status: 200 });
+    }) as typeof fetch;
+    let done = 0;
+    await downloadEdastroArchive(() => done++, fake, 0);
+    expect(done).toBe(1);
+    expect(edastroArchiveStatus().error).toBeNull();
+    expect(readPoiStatus().fetchedAtMs).toBe(T_NEW);
+  });
+
+  it("reports a checksum that is still wrong after the second try", async () => {
+    const gz = gzipSync(Buffer.from(JSON.stringify(archive(T_NEW))));
+    const fake = (async (url: string | URL | Request) =>
+      String(url).endsWith(".meta.json")
+        ? Response.json({ formatVersion: 1, builtAt: "x", bytes: gz.length, sha256: "0".repeat(64), files: {} })
+        : new Response(gz, { status: 200 })) as typeof fetch;
+    await downloadEdastroArchive(() => undefined, fake, 0);
+    expect(edastroArchiveStatus().error).toMatch(/checksum/);
+    expect(readNspStatus().haveData).toBe(false);
   });
 });

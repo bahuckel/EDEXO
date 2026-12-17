@@ -204,35 +204,67 @@ export function installEdastroArchive(a: EdastroArchive): EdastroArchiveKey[] {
   return wrote;
 }
 
-/** Download, check (size and SHA-256 against the meta) and install the archive. `onDone` lets the screens re-read. */
-export async function downloadEdastroArchive(onDone: () => void, fetchImpl: typeof fetch = fetch): Promise<void> {
+/** The release swapping its two files (the daily build replaces the .gz, then the meta): worth one more try. */
+class ReleaseMidSwap extends Error {}
+
+async function fetchArchiveOnce(fetchImpl: typeof fetch): Promise<EdastroArchive> {
+  await probeEdastroArchive(fetchImpl, Date.now(), true);
+  const want = release;
+  if (!want) throw new Error("The release does not offer the EDAstro archive yet");
+  const guard = stallGuard(EDASTRO_ARCHIVE_REMOTE);
+  const r = await fetchImpl(`${GALAXY_INDEX_BASE_URL}/${EDASTRO_ARCHIVE_REMOTE}`, { redirect: "follow", signal: guard.signal });
+  if (r.status === 404) {
+    guard.done();
+    throw new ReleaseMidSwap(`${EDASTRO_ARCHIVE_REMOTE}: HTTP 404`);
+  }
+  if (!r.ok || !r.body) {
+    guard.done();
+    throw new Error(`${EDASTRO_ARCHIVE_REMOTE}: HTTP ${r.status}`);
+  }
+  downloading = { done: 0, total: want.bytes };
+  const chunks: Buffer[] = [];
+  const reader = (r.body as ReadableStream<Uint8Array>).getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      guard.touch();
+      chunks.push(Buffer.from(value));
+      downloading = { done: downloading.done + value.length, total: want.bytes };
+    }
+  } finally {
+    guard.done();
+  }
+  const gz = Buffer.concat(chunks);
+  if (createHash("sha256").update(gz).digest("hex") !== want.sha256) {
+    throw new ReleaseMidSwap("The EDAstro archive does not match the release's checksum");
+  }
+  return JSON.parse(gunzipSync(gz).toString("utf8")) as EdastroArchive;
+}
+
+/**
+ * Download, check (size and SHA-256 against the meta) and install the archive. `onDone` lets the screens re-read. A
+ * missing file or a checksum that does not match is tried once more after `retryAfterMs`: the daily build may be
+ * between replacing the archive and replacing its meta.
+ */
+export async function downloadEdastroArchive(
+  onDone: () => void,
+  fetchImpl: typeof fetch = fetch,
+  retryAfterMs = 20_000,
+): Promise<void> {
   if (downloading) return;
   downloading = { done: 0, total: null };
   lastError = null;
   try {
-    await probeEdastroArchive(fetchImpl, Date.now(), true);
-    const want = release;
-    if (!want) throw new Error("The release does not offer the EDAstro archive yet");
-    const guard = stallGuard(EDASTRO_ARCHIVE_REMOTE);
-    const r = await fetchImpl(`${GALAXY_INDEX_BASE_URL}/${EDASTRO_ARCHIVE_REMOTE}`, { redirect: "follow", signal: guard.signal });
-    if (!r.ok || !r.body) throw new Error(`${EDASTRO_ARCHIVE_REMOTE}: HTTP ${r.status}`);
-    downloading = { done: 0, total: want.bytes };
-    const chunks: Buffer[] = [];
-    const reader = (r.body as ReadableStream<Uint8Array>).getReader();
+    let archive: EdastroArchive;
     try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        guard.touch();
-        chunks.push(Buffer.from(value));
-        downloading = { done: downloading.done + value.length, total: want.bytes };
-      }
-    } finally {
-      guard.done();
+      archive = await fetchArchiveOnce(fetchImpl);
+    } catch (e) {
+      if (!(e instanceof ReleaseMidSwap)) throw e;
+      downloading = { done: 0, total: null };
+      await new Promise((r) => setTimeout(r, retryAfterMs));
+      archive = await fetchArchiveOnce(fetchImpl);
     }
-    const gz = Buffer.concat(chunks);
-    if (createHash("sha256").update(gz).digest("hex") !== want.sha256) throw new Error("The EDAstro archive does not match the release's checksum");
-    const archive = JSON.parse(gunzipSync(gz).toString("utf8")) as EdastroArchive;
     installEdastroArchive(archive);
     downloading = null;
     onDone();
@@ -242,10 +274,40 @@ export async function downloadEdastroArchive(onDone: () => void, fetchImpl: type
   }
 }
 
-/** Build an archive (and its meta) from the files in this profile — the builder's half. */
-export function packEdastroArchive(builtAt: string, gzip: (b: Buffer) => Buffer): { gz: Buffer; meta: EdastroArchiveMeta } {
+/**
+ * The same data, fetched at another time? The phenomena and records files carry their fetch time (and the codex file's
+ * etag and size) inside; those are left out of the comparison. The points of interest file is EDAstro's own text.
+ */
+export function sameEdastroContent(key: EdastroArchiveKey, a: string, b: string): boolean {
+  if (key === "poi") return a === b;
+  try {
+    const strip = (t: string) => {
+      const j = JSON.parse(t) as Record<string, unknown>;
+      delete j.fetchedAtMs;
+      delete j.etag;
+      delete j.sourceBytes;
+      return JSON.stringify(j);
+    };
+    return strip(a) === strip(b);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Build an archive (and its meta) from the files in this profile — the builder's half. A file whose content matches
+ * `previous` (the release's current archive) keeps the previous entry and its fetch time, so the daily build (owner
+ * 2026-12-17: "it gets a daily update") calls a file newer only when EDAstro changed it, and the header icon shows only
+ * then. `changed` lists the files that differ; empty means there is nothing to upload.
+ */
+export function packEdastroArchive(
+  builtAt: string,
+  gzip: (b: Buffer) => Buffer,
+  previous?: EdastroArchive | null,
+): { gz: Buffer; meta: EdastroArchiveMeta; changed: EdastroArchiveKey[] } {
   const files: EdastroArchive["files"] = {};
   const metaFiles: EdastroArchiveMeta["files"] = {};
+  const changed: EdastroArchiveKey[] = [];
   const here = localFetchTimes();
   const paths: Record<EdastroArchiveKey, string> = {
     poi: resolvePoiCachePath(),
@@ -258,12 +320,16 @@ export function packEdastroArchive(builtAt: string, gzip: (b: Buffer) => Buffer)
     const text = readFileSync(paths[k], "utf8");
     const rows = checkFile(k, text);
     if (!rows) throw new Error(`The ${k} file could not be read`);
-    files[k] = { fetchedAtMs: at, rows, text };
-    metaFiles[k] = { fetchedAtMs: at, rows };
+    const prev = previous?.files?.[k];
+    const keep = prev && typeof prev.text === "string" && sameEdastroContent(k, prev.text, text);
+    files[k] = keep ? prev : { fetchedAtMs: at, rows, text };
+    metaFiles[k] = { fetchedAtMs: files[k]!.fetchedAtMs, rows: files[k]!.rows };
+    if (!keep) changed.push(k);
   }
   const gz = gzip(Buffer.from(JSON.stringify({ formatVersion: 1, builtAt, files } satisfies EdastroArchive), "utf8"));
   return {
     gz,
     meta: { formatVersion: 1, builtAt, bytes: gz.length, sha256: createHash("sha256").update(gz).digest("hex"), files: metaFiles },
+    changed,
   };
 }
