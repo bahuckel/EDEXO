@@ -39,9 +39,13 @@ const el = (id) => document.getElementById(id);
  * @property {number} width
  * @property {number} height
  * @property {number} turn
- * @property {"turn" | "slant"} tiltMode
+ * @property {"turn" | "slant" | "rotate"} tiltMode
  * @property {number} tilt
  * @property {number} slant
+ * @property {number} pitch
+ * @property {number} yaw
+ * @property {number} roll
+ * @property {number} depth
  * @property {number} brightness
  * @property {number} opacity
  */
@@ -106,13 +110,17 @@ function bridge() {
 }
 
 /** The slider rows: id, the slot's setting, how its value reads. */
-const SLIDERS = /** @type {[string, "x" | "y" | "width" | "height" | "tilt" | "slant" | "brightness" | "opacity", (v: number) => string][]} */ ([
+const SLIDERS = /** @type {[string, "x" | "y" | "width" | "height" | "depth" | "tilt" | "slant" | "pitch" | "yaw" | "roll" | "brightness" | "opacity", (v: number) => string][]} */ ([
   ["ckX", "x", (v) => v.toFixed(2)],
   ["ckY", "y", (v) => v.toFixed(2)],
   ["ckWidth", "width", (v) => v.toFixed(2)],
   ["ckHeight", "height", (v) => v.toFixed(2)],
+  ["ckDepth", "depth", (v) => (v > 0 ? "+" : "") + v.toFixed(2)],
   ["ckTilt", "tilt", (v) => Math.round(v) + "°"],
   ["ckSlant", "slant", (v) => Math.round(v) + "°"],
+  ["ckPitch", "pitch", (v) => Math.round(v) + "°"],
+  ["ckYaw", "yaw", (v) => Math.round(v) + "°"],
+  ["ckRoll", "roll", (v) => Math.round(v) + "°"],
   ["ckBrightness", "brightness", (v) => Math.round(v * 100) + " %"],
   ["ckOpacity", "opacity", (v) => Math.round(v * 100) + " %"],
 ]);
@@ -243,17 +251,25 @@ function render(s) {
   for (const [id, key, fmt] of SLIDERS) {
     const input = /** @type {HTMLInputElement | null} */ (el(id));
     const out = el(id + "Out");
-    if (input && document.activeElement !== input) input.value = String(slot[key]);
-    if (out) out.textContent = fmt(slot[key]);
+    const v = slot[key] ?? 0; // an older main process has no depth / pitch / yaw / roll
+    if (input && document.activeElement !== input) input.value = String(v);
+    if (out) out.textContent = fmt(v);
   }
-  // the angle: swing or slant, the one picked shown; a hint when the d3d11 Look is not the Elite Style
+  // the angle: swing, slant or 3D rotate, the picked one's sliders shown; a hint when swing / slant lack the Elite Style
   const tiltMode = /** @type {HTMLSelectElement | null} */ (el("ckTiltMode"));
-  const slantMode = slot.tiltMode === "slant";
-  if (tiltMode) tiltMode.value = slantMode ? "slant" : "turn";
-  const tiltRow = el("ckTiltRow");
-  const slantRow = el("ckSlantRow");
-  if (tiltRow) tiltRow.hidden = slantMode;
-  if (slantRow) slantRow.hidden = !slantMode;
+  const angle = slot.tiltMode === "slant" || slot.tiltMode === "rotate" ? slot.tiltMode : "turn";
+  if (tiltMode) tiltMode.value = angle;
+  for (const [id, on] of /** @type {[string, boolean][]} */ ([
+    ["ckTiltRow", angle === "turn"],
+    ["ckSlantRow", angle === "slant"],
+    ["ckPitchRow", angle === "rotate"],
+    ["ckYawRow", angle === "rotate"],
+    ["ckRollRow", angle === "rotate"],
+  ])) {
+    const row = el(id);
+    if (row) row.hidden = !on;
+  }
+  shownMode = angle;
   showAngleHint();
   const colour = /** @type {HTMLSelectElement | null} */ (el("ckColour"));
   if (colour) colour.value = s.colour;
@@ -269,10 +285,17 @@ function render(s) {
     file.textContent = s.file ? "Settings file: " + s.file + (s.fileFound ? "" : " (made on the first change)") : "";
 }
 
+/** The shown slot's angle: 3D rotate needs no Elite Style (the DLL turns the picture). */
+let shownMode = "turn";
+
 /** The swing / slant need the Elite Style: said when the d3d11 Look has another (hudCockpitLook.js). */
 function showAngleHint() {
   const hint = el("ckAngleHint");
   if (!hint) return;
+  if (shownMode === "rotate") {
+    hint.hidden = true;
+    return;
+  }
   let type = "original";
   try {
     const v = JSON.parse(localStorage.getItem("edexoCockpitLook") || "null");

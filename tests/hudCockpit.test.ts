@@ -21,6 +21,13 @@ type CockpitSlot = {
   width: number;
   height: number;
   turn: number;
+  tiltMode: "turn" | "slant" | "rotate";
+  tilt: number;
+  slant: number;
+  pitch: number;
+  yaw: number;
+  roll: number;
+  depth: number;
   brightness: number;
   opacity: number;
 };
@@ -172,11 +179,29 @@ describe("HUD slots", () => {
   it("write and read back: slot K as slotK. keys, after slot 1's", () => {
     let s = cleanCockpitSettings({ slotMode: true, addSlot: true }, base);
     s = cleanCockpitSettings({ addSlot: true }, s);
-    s = cleanCockpitSettings({ slot: 3, turn: -12.5 }, s);
+    s = cleanCockpitSettings({ slot: 3, tiltMode: "rotate", yaw: -12.5, depth: 0.2 }, s);
     const text = cockpitIniText(s);
     expect(text).toContain("slotmode = 1\r\nedit = 3\r\n");
     expect(text).toContain("slot3.turn = -12.5\r\n");
-    expect(readCockpitSettings(text)).toEqual(s);
+    expect(text).toContain("slot3.depth = 0.2\r\n");
+    // the DLL's turn is read back as the file has it
+    expect(readCockpitSettings(text)).toEqual({ ...s, slots: s.slots.map((x, i) => (i === 2 ? { ...x, turn: -12.5 } : x)) });
+  });
+  // Owner 2026-12-15: "3D rotate" beside swing and slant, and closer / further without zooming.
+  it("3D rotate: the DLL gets turn / pitch / roll only in that mode, its values kept while another angle is picked", () => {
+    let s = cleanCockpitSettings({ slot: 1, tiltMode: "rotate", pitch: 20, yaw: -15, roll: 200, depth: -3 }, base);
+    expect(s.slots[0]).toMatchObject({ tiltMode: "rotate", pitch: 20, yaw: -15, roll: 180, depth: -1 });
+    let text = cockpitIniText(s);
+    expect(text).toContain("turn = -15\r\npitch = 20\r\nroll = 180\r\ndepth = -1\r\ntiltmode = rotate\r\n");
+    expect(readCockpitSettings(text).slots[0]).toMatchObject({ tiltMode: "rotate", pitch: 20, yaw: -15, roll: 180, depth: -1 });
+    // swing again: the DLL flat (depth stays: every mode has it), the 3D values still in the file for later
+    s = cleanCockpitSettings({ slot: 1, tiltMode: "turn" }, s);
+    text = cockpitIniText(s);
+    expect(text).toContain("turn = 0\r\npitch = 0\r\nroll = 0\r\ndepth = -1\r\ntiltmode = turn\r\n");
+    expect(text).toContain("rotpitch = 20\r\nrotyaw = -15\r\nrotroll = 180\r\n");
+    expect(readCockpitSettings(text).slots[0]).toMatchObject({ tiltMode: "turn", pitch: 20, yaw: -15, roll: 180, turn: 0 });
+    // an unknown angle keeps the one before
+    expect(cleanCockpitSettings({ slot: 1, tiltMode: "spin" }, s).slots[0]!.tiltMode).toBe("turn");
   });
   it("removing one renumbers the rest; slot 1 stays; the outline follows its slot", () => {
     let s = cleanCockpitSettings({ slotMode: true, addSlot: true }, base);
@@ -408,6 +433,15 @@ describe("the cockpit feed", () => {
     expect([slot.tiltMode, slot.tilt, slot.slant]).toEqual(["slant", 12, -15]);
     const w = only(fake.made);
     await until(() => w.scripts.some((c) => c.includes('"tiltMode":"slant","tilt":12,"slant":-15')));
+  });
+
+  it("3D rotate: the page is drawn flat, the DLL turns it; a 3D rotate slot keeps its turn at start", async () => {
+    const { ini, fake, cockpit } = setup();
+    writeFileSync(ini, "overlay = 1\nimage = live\nrect = 1.25 -0.45 0.29 0.79\nturn = 10\ntiltmode = rotate\nrotyaw = 10\ntilt = 20\n");
+    cockpit.start();
+    expect(readFileSync(ini, "utf8")).toMatch(/^turn = 10$/m);
+    const w = only(fake.made);
+    await until(() => w.scripts.some((c) => c.includes('"tiltMode":"turn","tilt":0,"slant":0')));
   });
 
   it("keeps a slot's size steady: the largest width of the last minute, grown after 3 s, shrunk after a minute (owner 2026-12-15: the HUD jumped)", () => {

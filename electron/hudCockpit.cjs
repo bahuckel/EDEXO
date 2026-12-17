@@ -242,11 +242,17 @@ function iniValues(text) {
  * @property {number} y
  * @property {number} width
  * @property {number} height      the cut: the HUD never reaches past it
- * @property {number} turn        degrees about its upright middle line, in 3D (the DLL), -80..80; no longer offered
- *   (owner 2026-12-15: it "works way worse than the 3D swing and slant"): set back to 0 at start
- * @property {"turn" | "slant"} tiltMode  the Electron HUD's angle, drawn by the page itself (Elite Style): swing / slant
+ * @property {number} turn        the DLL's turn as the file has it (read only: written from `yaw` in 3D rotate, else 0;
+ *   the plain DLL turn "works way worse than the 3D swing and slant", owner 2026-12-15)
+ * @property {"turn" | "slant" | "rotate"} tiltMode  swing / slant: the Electron HUD's angle, drawn by the page itself
+ *   (Elite Style); rotate: 3D rotate, the DLL turns the picture in the cockpit (owner 2026-12-15), the page flat
  * @property {number} tilt        swing, degrees, -35..35 (theme.ts --hud-tilt)
  * @property {number} slant       slant, degrees, -15..15 (theme.ts --hud-slant)
+ * @property {number} pitch       3D rotate: the top edge toward you (+), degrees, -80..80
+ * @property {number} yaw         3D rotate: the right edge away from you (+), degrees, -80..80 (the DLL's turn)
+ * @property {number} roll        3D rotate: clockwise in its own plane (+), degrees, -180..180
+ * @property {number} depth       toward you (+) or back (-) along the panel's normal, in shares of the surface's width,
+ *   -1..1 (owner 2026-12-15: "closer or further without zooming"; a real object: closer looks bigger), every mode
  * @property {number} brightness  0..2
  * @property {number} opacity     0..1
  */
@@ -278,6 +284,10 @@ const SLOT_DEFAULTS = Object.freeze({
   tiltMode: "turn",
   tilt: 0,
   slant: 0,
+  pitch: 0,
+  yaw: 0,
+  roll: 0,
+  depth: 0,
   brightness: 1,
   opacity: 1,
 });
@@ -327,16 +337,23 @@ function cleanSlot(patch, base) {
     width: has("width") ? clampNumber(p.width, 0.02, 3, base.width) : base.width,
     height: has("height") ? clampNumber(p.height, 0.02, 5, base.height) : base.height,
     turn: has("turn") ? clampNumber(p.turn, -80, 80, base.turn) : base.turn,
-    tiltMode: has("tiltMode") && (p.tiltMode === "turn" || p.tiltMode === "slant") ? p.tiltMode : (base.tiltMode ?? "turn"),
+    tiltMode:
+      has("tiltMode") && (p.tiltMode === "turn" || p.tiltMode === "slant" || p.tiltMode === "rotate")
+        ? p.tiltMode
+        : (base.tiltMode ?? "turn"),
     tilt: has("tilt") ? clampNumber(p.tilt, -35, 35, base.tilt ?? 0) : (base.tilt ?? 0),
     slant: has("slant") ? clampNumber(p.slant, -15, 15, base.slant ?? 0) : (base.slant ?? 0),
+    pitch: has("pitch") ? clampNumber(p.pitch, -80, 80, base.pitch ?? 0) : (base.pitch ?? 0),
+    yaw: has("yaw") ? clampNumber(p.yaw, -80, 80, base.yaw ?? 0) : (base.yaw ?? 0),
+    roll: has("roll") ? clampNumber(p.roll, -180, 180, base.roll ?? 0) : (base.roll ?? 0),
+    depth: has("depth") ? clampNumber(p.depth, -1, 1, base.depth ?? 0) : (base.depth ?? 0),
     brightness: has("brightness") ? clampNumber(p.brightness, 0, 2, base.brightness) : base.brightness,
     opacity: has("opacity") ? clampNumber(p.opacity, 0, 1, base.opacity) : base.opacity,
   };
 }
 
 /** The slot fields a patch may carry. */
-const SLOT_KEYS = ["sections", "surface", "x", "y", "width", "height", "turn", "tiltMode", "tilt", "slant", "brightness", "opacity"];
+const SLOT_KEYS = ["sections", "surface", "x", "y", "width", "height", "turn", "tiltMode", "tilt", "slant", "pitch", "yaw", "roll", "depth", "brightness", "opacity"];
 
 /**
  * A new slot beside the last one: its size, look and panels, moved to the left by its width, showing the first
@@ -406,8 +423,11 @@ function slotFromIni(v, prefix) {
   if (prefix && !hasRect) return null;
   /** @type {Record<string, unknown>} */
   const out = { sections: v[prefix + "sections"] ?? "" };
-  for (const key of ["surface", "turn", "tilt", "slant", "brightness", "opacity"]) if (v[prefix + key] !== undefined) out[key] = v[prefix + key];
+  for (const key of ["surface", "turn", "tilt", "slant", "depth", "brightness", "opacity"]) if (v[prefix + key] !== undefined) out[key] = v[prefix + key];
   if (v[prefix + "tiltmode"] !== undefined) out.tiltMode = v[prefix + "tiltmode"];
+  // 3D rotate's own values (EDEXO's keys; the DLL reads turn / pitch / roll, which are 0 outside 3D rotate)
+  for (const [key, field] of [["rotpitch", "pitch"], ["rotyaw", "yaw"], ["rotroll", "roll"]])
+    if (v[prefix + key] !== undefined) out[field] = v[prefix + key];
   if (hasRect) [out.x, out.y, out.width, out.height] = rect;
   return out;
 }
@@ -448,17 +468,27 @@ const num = (n) => String(Math.round(n * 1000) / 1000);
  */
 function cockpitIniText(s) {
   /** @param {CockpitSlot} slot @param {string} prefix */
-  const slotLines = (slot, prefix) => [
+  const slotLines = (slot, prefix) => {
+    // 3D rotate: the DLL turns the picture; any other angle is the page's, and the DLL's stays flat
+    const rotate = slot.tiltMode === "rotate";
+    return [
     `${prefix}surface = ${slot.surface}`,
     `${prefix}rect = ${num(slot.x)} ${num(slot.y)} ${num(slot.width)} ${num(slot.height)}`,
-    `${prefix}turn = ${num(slot.turn)}`,
+    `${prefix}turn = ${num(rotate ? slot.yaw : 0)}`,
+    `${prefix}pitch = ${num(rotate ? slot.pitch : 0)}`,
+    `${prefix}roll = ${num(rotate ? slot.roll : 0)}`,
+    `${prefix}depth = ${num(slot.depth)}`,
     `${prefix}tiltmode = ${slot.tiltMode}`,
     `${prefix}tilt = ${num(slot.tilt)}`,
     `${prefix}slant = ${num(slot.slant)}`,
+    `${prefix}rotpitch = ${num(slot.pitch)}`,
+    `${prefix}rotyaw = ${num(slot.yaw)}`,
+    `${prefix}rotroll = ${num(slot.roll)}`,
     `${prefix}brightness = ${num(slot.brightness)}`,
     `${prefix}opacity = ${num(slot.opacity)}`,
     `${prefix}sections = ${slot.sections.join(",")}`,
-  ];
+    ];
+  };
   return [
     "; EDEXO cockpit HUD (owner test only). Written by EDEXO's launcher (Overlay > d3d11); the DLL reads it again",
     "; within a second when it changes, nothing to restart.",
@@ -467,10 +497,11 @@ function cockpitIniText(s) {
     ";   (drawn into the panel's own picture; slot 1 only). colour auto | linear | screen.",
     "; slotmode: 1 draws every HUD slot, 0 slot 1 only. edit: the slot with a green dotted outline (0 none).",
     "; Slot 1 is the top-level keys, slot K the slotK. ones: surface (which panel surface, by its shape at 4K); rect",
-    ";   x y width height in that surface's units (the HUD keeps its shape from the width, cut at the height); turn",
-    ";   in degrees (no longer offered, 0); brightness 0..2; opacity 0..1; sections (EDEXO's pick; slot 1 empty = the",
-    ";   open overlays'); tiltmode turn | slant, tilt and slant in degrees (EDEXO draws them into the page; the DLL",
-    ";   skips them).",
+    ";   x y width height in that surface's units (the HUD keeps its shape from the width, cut at the height); turn,",
+    ";   pitch, roll in degrees (3D rotate; 0 otherwise); depth toward the viewer in the surface's widths; brightness",
+    ";   0..2; opacity 0..1; sections (EDEXO's pick; slot 1 empty = the open overlays'); tiltmode turn | slant | rotate,",
+    ";   tilt and slant in degrees (EDEXO draws them into the page; the DLL skips them), rotpitch / rotyaw / rotroll",
+    ";   3D rotate's values kept while another angle is picked (EDEXO's; the DLL skips them).",
     "; A file named dump here saves the panel surfaces and their geometry to the log.",
     `overlay = ${s.enabled ? 1 : 0}`,
     "image = live",
@@ -669,6 +700,8 @@ function createHudCockpit(deps) {
   function lookFor(slot) {
     const s = settings.slots[slot] ?? SLOT_DEFAULTS;
     // HUD size 1: in the cockpit the slot's Width sizes it, and the page's size only moved the zoom (MEASURE_PAGE).
+    // 3D rotate: the DLL turns the picture, so the page is drawn flat
+    if (s.tiltMode === "rotate") return { ...(look ?? {}), scale: 1, tiltMode: "turn", tilt: 0, slant: 0 };
     return { ...(look ?? {}), scale: 1, tiltMode: s.tiltMode ?? "turn", tilt: s.tilt ?? 0, slant: s.slant ?? 0 };
   }
   /** The Look to one page, when it has another (the page's own hook, main.tsx). @param {SlotPage} sp */
@@ -903,11 +936,11 @@ function createHudCockpit(deps) {
       // An outline left from a session that ended with the dialog open goes.
       const text = readFile();
       if (text && readCockpitSettings(text).edit) setSettings({ edit: 0 });
-      // The DLL's turn is no longer offered (owner 2026-12-15): the page's swing / slant took its place.
+      // The DLL turns a slot only in 3D rotate (owner 2026-12-15): an older file's turn elsewhere is written back as 0.
       const had = text ? readCockpitSettings(text).slots : [];
-      if (had.some((s) => s.turn !== 0)) {
+      if (had.some((s) => s.turn !== 0 && s.tiltMode !== "rotate")) {
         setSettings({ slots: had.map((s) => ({ ...s, turn: 0 })) });
-        log("cockpit: the DLL's turn set back to 0 (swing / slant replace it)");
+        log("cockpit: the DLL's turn set back to 0 (swing / slant replace it; 3D rotate has its own)");
       }
       check();
       timer = every(check, CHECK_MS);

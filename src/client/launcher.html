@@ -840,12 +840,18 @@
                   <label for="ckHeight" title="The HUD is cut here when it grows taller, so it never reaches another panel.">Height limit <output id="ckHeightOut"></output></label>
                   <input type="range" id="ckHeight" min="0.1" max="3" step="0.01" />
                 </div>
+                <!-- Depth (owner 2026-12-15): moved toward you or back in the cockpit, a real object (closer looks bigger). -->
+                <div class="hud-set-row">
+                  <label for="ckDepth" title="Toward you (higher) or back into the cockpit (lower), off the panel's surface. It moves like a real object: closer looks a little bigger and shifts against the cockpit when you look around. In the panel's widths.">Closer / further <output id="ckDepthOut"></output></label>
+                  <input type="range" id="ckDepth" min="-1" max="1" step="0.01" />
+                </div>
                 <!-- The Electron HUD's swing and slant, per slot (owner 2026-12-15: in place of the DLL's turn). -->
                 <div class="hud-set-row">
-                  <label for="ckTiltMode" title="Swing: the panel swings like a door, its far edge going into the picture. Slant: the panel stays the same width and only its lines and text run at the angle. Drawn with the Elite Style (Look).">Angle</label>
+                  <label for="ckTiltMode" title="Swing: the panel swings like a door, its far edge going into the picture. Slant: the panel stays the same width and only its lines and text run at the angle. Both drawn with the Elite Style (Look). 3D rotate: the whole HUD turned in the cockpit on three axes, by the game's renderer (any Look).">Angle</label>
                   <select id="ckTiltMode">
                     <option value="turn">Swing (3D, like a door)</option>
                     <option value="slant">Slant (flat, same width)</option>
+                    <option value="rotate">3D rotate (pitch, yaw, roll)</option>
                   </select>
                 </div>
                 <div class="hud-set-row" id="ckTiltRow">
@@ -855,6 +861,19 @@
                 <div class="hud-set-row" id="ckSlantRow">
                   <label for="ckSlant" title="How far this slot's lines and text slant. A slot on the other side usually wants the other sign.">Slant <output id="ckSlantOut"></output></label>
                   <input type="range" id="ckSlant" min="-15" max="15" step="1" />
+                </div>
+                <!-- 3D rotate (owner 2026-12-15): the DLL turns the picture about its middle, a real turn in the cockpit. -->
+                <div class="hud-set-row" id="ckPitchRow" hidden>
+                  <label for="ckPitch" title="Tip it: positive brings its top edge toward you, negative its bottom edge.">Pitch <output id="ckPitchOut"></output></label>
+                  <input type="range" id="ckPitch" min="-80" max="80" step="1" />
+                </div>
+                <div class="hud-set-row" id="ckYawRow" hidden>
+                  <label for="ckYaw" title="Turn it left or right: positive sends its right edge away from you.">Yaw <output id="ckYawOut"></output></label>
+                  <input type="range" id="ckYaw" min="-80" max="80" step="1" />
+                </div>
+                <div class="hud-set-row" id="ckRollRow" hidden>
+                  <label for="ckRoll" title="Turn it in its own plane: positive is clockwise.">Roll <output id="ckRollOut"></output></label>
+                  <input type="range" id="ckRoll" min="-180" max="180" step="1" />
                 </div>
                 <p class="hud-hint" id="ckAngleHint" hidden>The swing and the slant are drawn with the Elite Style: pick it under Look.</p>
                 <div class="hud-set-row">
