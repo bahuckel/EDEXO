@@ -18,7 +18,7 @@
  * highest number, u8 readings, per reading varint number and varint journal age, varint skipped numbers, per number
  * varint delta.
  */
-import { closeSync, createWriteStream, existsSync, fstatSync, mkdirSync, openSync, readSync, renameSync, rmSync } from "node:fs";
+import { closeSync, createWriteStream, existsSync, fstatSync, mkdirSync, openSync, readSync, rmSync } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -44,6 +44,7 @@ import { superchargeReach } from "./neutronRoute.js";
 import { GALAXY_INDEX_BASE_URL } from "./galaxyIndexFiles.js";
 import { stallGuard } from "./stallGuard.js";
 import { errorText } from "./errorText.js";
+import { replaceOpenFile } from "./atomicWrite.js";
 
 /** The least chance a predicted neutron star needs to be planned with, unless the drawer says otherwise (owner, 2026-11-29: "80%"). */
 export const PREDICTED_MIN_CHANCE = 0.8;
@@ -676,7 +677,7 @@ export async function downloadBoxelFacts(onDone: () => void, fetchImpl: typeof f
     closeSync(pfd);
     if (head.toString("latin1") !== MAGIC) throw new Error("the download is not a boxel facts table");
     clearBoxelFacts();
-    renameSync(part, path.join(dir, FACTS_FILE));
+    replaceOpenFile(part, path.join(dir, FACTS_FILE));
     factsDownloading = null;
     onDone();
   } catch (e) {

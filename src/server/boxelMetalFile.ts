@@ -15,7 +15,7 @@
  * Options then offer the update; the download replaces the file whole.
  */
 import { createHash } from "node:crypto";
-import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -24,6 +24,7 @@ import { resolveUserSettingsJsonPath } from "./paths.js";
 import { GALAXY_INDEX_BASE_URL } from "./galaxyIndexFiles.js";
 import { stallGuard } from "./stallGuard.js";
 import { errorText } from "./errorText.js";
+import { replaceOpenFile } from "./atomicWrite.js";
 
 export const METAL_FULL_FILE = "boxel-metal-full.bin";
 export const METAL_FULL_REMOTE = "boxel-metal.bin.gz";
@@ -155,7 +156,7 @@ export async function downloadMetalFile(onDone: () => void, fetchImpl: typeof fe
     await pipeline(body, createGunzip(), hashing, createWriteStream(part), { signal: guard.signal }).finally(guard.done);
     if (hash.digest("hex") !== want.sha256) throw new Error("The metallicity file does not match the release's checksum");
     if (metalFileBoxels(part) == null) throw new Error("The download is not a metallicity file");
-    renameSync(part, file);
+    replaceOpenFile(part, file);
     try {
       writeFileSync(`${file}.sha256`, `${want.sha256}
 `);

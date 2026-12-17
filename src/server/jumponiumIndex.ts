@@ -22,7 +22,6 @@ import {
   mkdirSync,
   openSync,
   readSync,
-  renameSync,
   rmSync,
 } from "node:fs";
 import path from "node:path";
@@ -44,6 +43,7 @@ import {
 import { EARTH_G_MS2 } from "../shared/journalPhysics.js";
 import { stallGuard } from "./stallGuard.js";
 import { errorText } from "./errorText.js";
+import { replaceOpenFile } from "./atomicWrite.js";
 
 const MAGIC = "EDEXOLAB";
 const CELL_B = 14;
@@ -473,7 +473,7 @@ export async function downloadJumponium(onDone: () => void, fetchImpl: typeof fe
     closeSync(pfd);
     if (head.toString("latin1") !== MAGIC) throw new Error("the download is not a jumponium index");
     clearJumponiumIndex();
-    renameSync(part, path.join(dir, JUMPONIUM_FILE));
+    replaceOpenFile(part, path.join(dir, JUMPONIUM_FILE));
     // The 1.2.16 test builds' jumponium-only file (69 MB) is replaced by this one.
     rmSync(path.join(dir, "jumponium.bin"), { force: true });
     downloading = null;

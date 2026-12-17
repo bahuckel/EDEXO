@@ -19,7 +19,6 @@ import {
   mkdirSync,
   openSync,
   readSync,
-  renameSync,
   rmSync,
 } from "node:fs";
 import path from "node:path";
@@ -33,6 +32,7 @@ import { proceduralSystemName } from "../shared/id64.js";
 import { SECTOR_ORIGIN, SECTOR_SIZE_LY } from "../shared/sectorName.js";
 import { stallGuard } from "./stallGuard.js";
 import { errorText } from "./errorText.js";
+import { replaceOpenFile } from "./atomicWrite.js";
 
 const MAGIC = "EDEXONEU";
 const CELL_B = 14;
@@ -425,7 +425,7 @@ export async function downloadNeutrons(onDone: () => void, fetchImpl: typeof fet
     closeSync(pfd);
     if (head.toString("latin1") !== MAGIC) throw new Error("the download is not a neutron index");
     clearNeutronIndex();
-    renameSync(part, path.join(dir, NEUTRONS_FILE));
+    replaceOpenFile(part, path.join(dir, NEUTRONS_FILE));
     downloading = null;
     onDone();
   } catch (e) {

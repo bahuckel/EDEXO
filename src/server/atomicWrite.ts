@@ -8,7 +8,8 @@
  * file in place of both), and the rename is tried again for a moment when Windows reports the file busy — antivirus
  * or the search indexer opening the new file for a few milliseconds made a save fail outright.
  */
-import { closeSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync, type WriteFileOptions } from "node:fs";
+import { closeSync, fsyncSync, openSync, readdirSync, renameSync, rmSync, writeFileSync, type WriteFileOptions } from "node:fs";
+import path from "node:path";
 
 const BUSY = new Set(["EPERM", "EBUSY", "EACCES"]);
 
@@ -65,5 +66,48 @@ export function setAsideUnreadable(file: string): string | null {
     return aside;
   } catch {
     return null;
+  }
+}
+
+/**
+ * A finished download put in place of a file the app may still have open (owner 2026-12-18: "Boxel facts - Update
+ * available · failed - retry failed too": EPERM renaming boxel-neutron-facts.bin.part over the table the predictions
+ * still read). Windows refuses to replace an open file, but lets it be renamed (Node opens files with share-delete): the
+ * old one is moved aside as `<name>.old-<time>`, the new one takes its name, and the old one is removed (at once where
+ * Windows allows, else when the last handle closes; leftovers from an earlier run are removed first). Readers keep their
+ * handle on the old file until they let go, as the deferred closes in neutronIndex.ts and predictedNeutrons.ts expect.
+ */
+export function replaceOpenFile(part: string, target: string): void {
+  try {
+    renameWithRetry(part, target, 2);
+    return;
+  } catch (e) {
+    if (!BUSY.has((e as NodeJS.ErrnoException)?.code ?? "")) throw e;
+  }
+  const dir = path.dirname(target);
+  const base = `${path.basename(target)}.old-`;
+  for (const f of readdirSync(dir))
+    if (f.startsWith(base))
+      try {
+        rmSync(path.join(dir, f), { force: true });
+      } catch {
+        /* still held: the next replace tries again */
+      }
+  const aside = `${target}.old-${Date.now()}`;
+  renameWithRetry(target, aside);
+  try {
+    renameWithRetry(part, target);
+  } catch (e) {
+    try {
+      renameSync(aside, target);
+    } catch {
+      /* the old file stays aside; the part is the caller's to remove */
+    }
+    throw e;
+  }
+  try {
+    rmSync(aside, { force: true });
+  } catch {
+    /* removed by the next replace */
   }
 }

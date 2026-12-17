@@ -19,7 +19,6 @@ import {
   mkdirSync,
   openSync,
   readSync,
-  renameSync,
   rmSync,
   statSync,
 } from "node:fs";
@@ -33,6 +32,7 @@ import { GALAXY_INDEX_BASE_URL } from "./galaxyIndexFiles.js";
 import { getProjectRoot, resolveUserSettingsJsonPath } from "./paths.js";
 import { stallGuard } from "./stallGuard.js";
 import { errorText } from "./errorText.js";
+import { replaceOpenFile } from "./atomicWrite.js";
 
 const gunzip = promisify(gunzipCb);
 const MAGIC = "EDXFND01";
@@ -406,7 +406,7 @@ export async function downloadFinder(onDone: () => void, fetchImpl: typeof fetch
     if (last && last.offset + last.bytes > statSync(part).size) throw new Error(`${FINDER_FILE} is truncated`);
     await check.clearCache();
     await clearFinderIndex();
-    renameSync(part, path.join(dir, FINDER_FILE));
+    replaceOpenFile(part, path.join(dir, FINDER_FILE));
     downloading = null;
     onDone();
   } catch (e) {

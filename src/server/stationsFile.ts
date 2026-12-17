@@ -10,7 +10,6 @@ import {
   openSync,
   readFileSync,
   readSync,
-  renameSync,
   rmSync,
   statSync,
 } from "node:fs";
@@ -30,6 +29,7 @@ import {
   StationsIndex,
   StationsMeta,
 } from "./stationsIndex.js";
+import { replaceOpenFile } from "./atomicWrite.js";
 
 export function userGalaxyDir(): string {
   return path.join(path.dirname(resolveUserSettingsJsonPath()), "galaxy");
@@ -172,7 +172,7 @@ export async function downloadStations(onDone: () => void, fetchImpl: typeof fet
     await pipeline(body, createGunzip(), createWriteStream(part), { signal: guard.signal }).finally(guard.done);
     new StationsIndex(readFileSync(part)); // refuse a file that is not one before it replaces the old
     clearStationsIndex();
-    renameSync(part, path.join(dir, STATIONS_FILE));
+    replaceOpenFile(part, path.join(dir, STATIONS_FILE));
     downloading = null;
     onDone();
   } catch (e) {
