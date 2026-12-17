@@ -16,7 +16,7 @@
  * Every colour and stroke is an SVG attribute, never a CSS class: the snapshot camera clones the
  * SVG without its stylesheet, and a class-only stroke is why snapshots used to lose every line.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { SystemMapBodyDetailDTO, SystemMapSnapshot } from "@shared/types";
 import { RECORD_GOLD } from "./noticesClient";
 import { MARK_PAD, NAME_FONT, type MapItem, type MapLayout, type StarClassKey } from "./systemMapLayout";
@@ -26,6 +26,8 @@ import { isGiantStarType, starTypeLabel } from "@shared/starTypeNames";
 import { BodyGlyph, bodyGlyphOf, GLYPH_MIN_R } from "./systemMapGlyphs";
 import { RingBack, RingFront, ringBands, ringWords } from "./systemMapRings";
 import { brightestStar, gasGiantStripes, predictGasGiantLook, renderGasGiantDisc, rgbCss, type GasGiantLook } from "@shared/gasGiantLook";
+import { PLANET_TEXTURE_H, PLANET_TEXTURE_W, planetKindOf, planetSeed, planetTurnSeconds, renderPlanetTexture, type PlanetKind } from "@shared/planetLook";
+import { motionLevel } from "./motionCore";
 
 /** The game's blue for the landable arc (and the atmosphere ring when its gas has no colour). */
 export const MAP_BLUE = "#4aa3ff";
@@ -441,6 +443,77 @@ function GasGiantDisc({ look, cx, cy, r }: { look: GasGiantLook; cx: number; cy:
   );
 }
 
+/**
+ * A planet's surface picture (shared/planetLook.ts: one look per type, varied per body) as a PNG data URL, or null where
+ * no canvas can draw. Kept with the gas giants' pictures (same cache, same limit).
+ */
+function planetTextureUrl(kind: PlanetKind, seed: number): string | null {
+  const key = `planet|${kind}|${seed}`;
+  if (!canDrawDisc()) return null;
+  const hit = discUrlCache.get(key);
+  if (hit !== undefined) return hit;
+  let url: string | null = null;
+  const canvas = document.createElement("canvas");
+  canvas.width = PLANET_TEXTURE_W;
+  canvas.height = PLANET_TEXTURE_H;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const img = ctx.createImageData(PLANET_TEXTURE_W, PLANET_TEXTURE_H);
+    img.data.set(renderPlanetTexture(kind, seed));
+    ctx.putImageData(img, 0, 0);
+    url = canvas.toDataURL("image/png");
+  }
+  if (discUrlCache.size >= 400) discUrlCache.delete(discUrlCache.keys().next().value!);
+  discUrlCache.set(key, url);
+  return url;
+}
+
+/**
+ * A planet's disc in its type's look (plan-1.4.8 item 20): one turn of its surface slides behind the disc, so the body
+ * turns, each at its own pace; still with Motion below "full". Nothing until the picture is drawn (after paint, one per
+ * task, as the gas giants): the plain disc in the type's colour stays under it.
+ */
+function PlanetDisc({ kind, seed, cx, cy, r }: { kind: PlanetKind; seed: number; cx: number; cy: number; r: number }) {
+  const key = `planet|${kind}|${seed}`;
+  const cached = discUrlCache.get(key);
+  const clip = `sm-pl-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const [, setDrawn] = useState(0);
+  useEffect(() => {
+    if (cached !== undefined || !canDrawDisc()) return;
+    let live = true;
+    const t = setTimeout(() => {
+      planetTextureUrl(kind, seed);
+      if (live) setDrawn((n) => n + 1);
+    }, 0);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [key, cached === undefined]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!cached) return null;
+  // Half a turn shows on the disc: the whole picture is twice the disc wide; a second copy follows it round.
+  const w = 4 * r;
+  const rr = Math.max(0.5, r - 0.8);
+  const turning = motionLevel() === "full";
+  return (
+    <g pointerEvents="none">
+      <clipPath id={clip}>
+        <circle cx={cx} cy={cy} r={rr} />
+      </clipPath>
+      <g clipPath={`url(#${clip})`}>
+        <g>
+          <image href={cached} x={cx - r} y={cy - r} width={w} height={2 * r} preserveAspectRatio="none" />
+          <image href={cached} x={cx - r + w} y={cy - r} width={w} height={2 * r} preserveAspectRatio="none" />
+          {turning ? (
+            <animateTransform attributeName="transform" type="translate" from="0 0" to={`${-w} 0`} dur={`${planetTurnSeconds(seed)}s`} repeatCount="indefinite" />
+          ) : null}
+        </g>
+      </g>
+      <circle cx={cx} cy={cy} r={rr} fill="url(#smGasLimb)" />
+    </g>
+  );
+}
+
 function MapNode({
   it,
   det,
@@ -501,6 +574,9 @@ function MapNode({
   const sc = starLike ? STAR_COLOURS[it.starClass!] : null;
   const bc = starLike ? null : bodyColours(n.isInferredPlaceholder ? "?" : n.label);
   const look = starLike ? null : lookOf(det, mainStar);
+  // Every other planet in its type's look (plan-1.4.8 item 20; shared/planetLook.ts).
+  const planetKind = starLike || look || n.isInferredPlaceholder ? null : planetKindOf(n.label);
+  const drawn = look != null || planetKind != null;
   const atmo = starLike || n.isInferredPlaceholder ? null : hasAtmosphere(det);
   const landable = !starLike && det?.landable === true;
   const bio = n.bioSignals ?? 0;
@@ -517,7 +593,7 @@ function MapNode({
       : n.label.replace(/[*+]/g, "");
   const letterSize = Math.min(r * 0.95, (r * 1.45) / Math.max(1, letter.length * 0.62));
   // A placeholder picture instead of the letter, for the types that have one (owner 2026-12-10), not over a drawn giant.
-  const glyph = starLike || look || n.isInferredPlaceholder || r < GLYPH_MIN_R ? null : bodyGlyphOf(n.label);
+  const glyph = starLike || drawn || n.isInferredPlaceholder || r < GLYPH_MIN_R ? null : bodyGlyphOf(n.label);
   const name =
     (!n.isStar && !n.isInferredPlaceholder && n.mapLabel.includes("*") ? "*" : "") +
     n.bodyName +
@@ -588,6 +664,7 @@ function MapNode({
         strokeWidth={starLike ? 1 : 1.6}
         strokeDasharray={n.isInferredPlaceholder ? "3 2.5" : undefined}
       />
+      {planetKind ? <PlanetDisc kind={planetKind} seed={planetSeed(det?.bodyKey ?? `${n.bodyName}:${n.bodyId}`)} cx={cx} cy={cy} r={r} /> : null}
       {bands.length ? <RingFront bands={bands} cx={cx} cy={cy} tilt={ringTilt} /> : null}
       {ringed && !bands.length ? (
         <path
@@ -647,12 +724,12 @@ function MapNode({
         textAnchor="middle"
         dominantBaseline="central"
         visibility={glyph ? "hidden" : undefined}
-        fill={starLike ? starText(sc!.core) : look ? "#f4f0ff" : bc!.text}
-        stroke={look ? HALO : undefined}
-        strokeWidth={look ? Math.max(1.5, letterSize * 0.16) : undefined}
-        strokeOpacity={look ? 0.85 : undefined}
-        paintOrder={look ? "stroke" : undefined}
-        fontSize={look ? letterSize * 0.6 : letterSize}
+        fill={starLike ? starText(sc!.core) : drawn ? "#f4f0ff" : bc!.text}
+        stroke={drawn ? HALO : undefined}
+        strokeWidth={drawn ? Math.max(1.5, letterSize * 0.16) : undefined}
+        strokeOpacity={drawn ? 0.85 : undefined}
+        paintOrder={drawn ? "stroke" : undefined}
+        fontSize={drawn ? letterSize * 0.6 : letterSize}
         fontWeight={800}
         pointerEvents="none"
       >
