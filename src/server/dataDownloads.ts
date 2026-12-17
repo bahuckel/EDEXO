@@ -38,6 +38,13 @@ import { boxelFactsFilePath, boxelFactsStatus, downloadBoxelFacts, FACTS_REMOTE 
 import { downloadMetalFile, metalFileStatus, metalFullFilePath, probeMetalFileRelease, METAL_FULL_REMOTE } from "./boxelMetalFile.js";
 import { downloadSpeciesTables, probeSpeciesTablesRelease, speciesTablesStatus } from "./speciesTables.js";
 import { reloadSpeciesDerivedCaches } from "./speciesCacheReload.js";
+import {
+  downloadEdastroArchive,
+  edastroArchiveStatus,
+  EDASTRO_ARCHIVE_KEYS,
+  EDASTRO_ARCHIVE_REMOTE,
+  probeEdastroArchive,
+} from "./edastroArchive.js";
 import { fetchCarrierData, readCarrierStatus } from "./edastroCarriers.js";
 import { fetchPoiData, readPoiStatus } from "./edastroPoi.js";
 import { readNspStatus, startNspDownload } from "./edastroNsp.js";
@@ -287,6 +294,29 @@ export function dataDownloadRows(ctx: DataDownloadContext, now = Date.now()): Da
     offered: (sp.release != null && sp.release.forApp === APP_VERSION) || sp.used,
   });
 
+  // EDEXO's own archive of the three EDAstro files that never refresh on their own (owner 2026-12-17), before the
+  // EDAstro rows so "Update all" installs it first.
+  const ea = edastroArchiveStatus();
+  const heres = EDASTRO_ARCHIVE_KEYS.map((k) => ea.here[k]).filter((t): t is number => t != null);
+  rows.push({
+    key: "edastroArchive",
+    label: "EDAstro archive",
+    source: "release",
+    what: "Points of interest, stellar phenomena and galactic records in one download from EDEXO's release, instead of three asks of EDAstro (855 MB for the phenomena)",
+    present: heres.length > 0,
+    here: heres.length
+      ? join(ea.installedBuiltAt && `archive of ${dayOf(ea.installedBuiltAt)}`, `oldest file fetched ${dayOf(Math.min(...heres))}`)
+      : null,
+    latest: ea.release
+      ? join(`built ${dayOf(ea.release.builtAt)}`, ea.newer.length && `newer: ${ea.newer.join(", ")}`)
+      : up(EDASTRO_ARCHIVE_REMOTE) ?? "not on the release yet",
+    bytes: ea.release?.bytes ?? a.get(EDASTRO_ARCHIVE_REMOTE)?.size ?? null,
+    state: !ea.release ? (heres.length ? "unknown" : "missing") : ea.due ? "update" : heres.length === EDASTRO_ARCHIVE_KEYS.length ? "current" : "missing",
+    downloading: ea.downloading,
+    error: ea.error,
+    offered: ea.release != null,
+  });
+
   const cr = readCarrierStatus(now);
   rows.push({
     key: "carriers",
@@ -380,6 +410,7 @@ export async function probeDataDownloads(fetchImpl: typeof fetch = fetch, now = 
     probeFinderRelease(fetchImpl),
     probeMetalFileRelease(fetchImpl),
     probeSpeciesTablesRelease(fetchImpl),
+    probeEdastroArchive(fetchImpl, now),
   ]);
 }
 
@@ -422,6 +453,8 @@ export async function startDataDownload(key: DataDownloadKey, ctx: DataDownloadC
         reloadSpeciesDerivedCaches();
         ctx.broadcast();
       });
+    case "edastroArchive":
+      return downloadEdastroArchive(ctx.broadcast);
     case "carriers":
       return tracked(() => fetchCarrierData());
     case "poi":

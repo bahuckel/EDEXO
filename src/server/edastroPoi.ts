@@ -53,7 +53,7 @@ export function resolvePoiCachePath(): string {
   return join(dirname(resolveUserSettingsJsonPath()), "edexo-compare-poi.json");
 }
 
-function resolvePoiMetaPath(): string {
+export function resolvePoiMetaPath(): string {
   return join(dirname(resolveUserSettingsJsonPath()), "edexo-compare-poi.meta.json");
 }
 

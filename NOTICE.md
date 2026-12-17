@@ -86,6 +86,9 @@ licence ([`data/LICENSE-DATA.txt`](data/LICENSE-DATA.txt)). The EDAstro-derived 
   EDAstro's `codex-data.csv` has in each system, joined with the systems Spansh's galaxy dump shows
   with biological signals (a separate download from the app's `galaxy-index` release; not in this
   repository);
+- `edastro-archive.json.gz` (from 1.4.8; a separate download from the app's `galaxy-index` release, not in this
+  repository) — EDAstro's points of interest feed, the stellar phenomena from its `codex-data.csv` and its galactic
+  records, each as the app fetches and stores it, packed into one download;
 - `data/exomastery/genus-body-split.json` — per Sinuous Tubers and Brain Tree species, counts of
   planet type, volcanism, temperature band and atmosphere on the Spansh galaxy dump's bodies where
   EDSM's and EDAstro's codex log exactly one species of the genus in the system;
