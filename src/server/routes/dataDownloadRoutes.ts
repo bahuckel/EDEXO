@@ -5,9 +5,16 @@
 import type express from "express";
 import { localOnly } from "../lanAuth.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
-import { edastroArchiveStatus, probeEdastroArchive } from "../edastroArchive.js";
 import { DATA_DOWNLOAD_KEYS, type DataDownloadKey } from "../../shared/dataDownloads.js";
-import { dataDownloadsSnapshot, probeDataDownloads, startDataDownload, updateAllData, type DataDownloadContext } from "../dataDownloads.js";
+import {
+  checkDataAtLaunch,
+  dataDownloadsSnapshot,
+  dataDue,
+  probeDataDownloads,
+  startDataDownload,
+  updateAllData,
+  type DataDownloadContext,
+} from "../dataDownloads.js";
 
 export function registerDataDownloadRoutes(app: express.Express, opts: HttpServerOptions, ctx: RouteContext): void {
   const dctx: DataDownloadContext = {
@@ -20,11 +27,13 @@ export function registerDataDownloadRoutes(app: express.Express, opts: HttpServe
     if (req.query.poll !== "1") await probeDataDownloads().catch(() => undefined);
     res.json(dataDownloadsSnapshot(dctx));
   });
-  /** The header's EDAstro-archive icon (owner 2026-12-17): due while a file here is older than the release's archive. */
-  app.get("/api/edastro-archive", async (_req, res) => {
-    await probeEdastroArchive().catch(() => undefined);
-    const st = edastroArchiveStatus();
-    res.json({ ok: true, due: st.due, newer: st.newer, builtAt: st.release?.builtAt ?? null });
+  /**
+   * The header's data icon (plan-1.4.8 item 16): how many downloads are due. Waits for the launch check the first time
+   * (it asks every source once per run); after that it answers from what is known, never asking a source itself.
+   */
+  app.get("/api/data-downloads/due", async (_req, res) => {
+    await checkDataAtLaunch();
+    res.json({ ok: true, ...dataDue(dctx) });
   });
   app.post("/api/data-downloads/all", localOnly, (_req, res) => {
     void updateAllData(dctx);

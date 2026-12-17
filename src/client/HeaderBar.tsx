@@ -17,7 +17,7 @@ import { useFeederStatus } from "./FeederStatusPanel";
 import { ExoDataAlertsHeaderHub } from "./ExoDataAlertsHub";
 import { NoticesBell } from "./NoticesBell";
 import { ApisPill } from "./ApisPill";
-import { EdastroArchiveIcon } from "./EdastroArchiveIcon";
+import { DataUpdatesIcon } from "./DataUpdatesIcon";
 import { measurePopoverSide, type PopoverSide } from "./ui/popoverSide";
 import { useMediaQuery, useMenuButton } from "./ui/Menu";
 import { prefetchMenuModals } from "./SharedModals";
@@ -400,8 +400,8 @@ export const HeaderBar = memo(function HeaderBar({
           {/* Online services EDEXO asks and sends to (owner 2026-12-12); a button: its list opens below. The game
               servers' status (the FDev pill until 2026-12-12) is its Frontier row. */}
           <ApisPill snap={snap} />
-          {/* A newer EDAstro archive on EDEXO's release (owner 2026-12-17): a download icon beside the APIs pill. */}
-          <EdastroArchiveIcon />
+          {/* Download / update data, always there (plan-1.4.8 item 16): pulses with a count while downloads are due. */}
+          <DataUpdatesIcon />
 
           {/* Pinned to the right, on the same row as the wordmark and the system — the owner's ask. */}
           {cmdr ? (

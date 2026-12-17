@@ -20,10 +20,14 @@ import { flushPendingOrganicSampleSession } from "./organicSampleSessionFile.js"
 import { resolveUpdateDir } from "./appUpdater.js";
 import { logFatal } from "./startupChecks.js";
 import { warmBoxelsAfterBoot } from "./boxelWarmup.js";
+import { checkDataAtLaunch } from "./dataDownloads.js";
 import { createStatusTick } from "./statusTick.js";
 import { errorText } from "./errorText.js";
 import type { BootContext } from "./edexoBootContext.js";
 import type { EdexoRuntime } from "./edexoBootstrap.js";
+
+/** The launch check of the optional downloads waits this long after boot (the journals and the first screens first). */
+const DATA_CHECK_AFTER_BOOT_MS = 20_000;
 
 /** Starts the boot that runs once the server listens; `ready` settles with the listener, `booted` after the boot. */
 export function startBootRun(ctx: BootContext): { ready: Promise<void>; booted: Promise<void> } {
@@ -128,6 +132,9 @@ export function startBootRun(ctx: BootContext): { ready: Promise<void>; booted: 
         console.info(`Merged ${journal.filesMerged()} journal log file(s) (oldest → newest), tailing latest.`);
       }
       ctx.scheduleWarmUp();
+      // Every download's source asked once per run (plan-1.4.8 item 16): the header's data icon shows what is due.
+      // After the boot's own work; nothing is downloaded.
+      setTimeout(() => void checkDataAtLaunch(), DATA_CHECK_AFTER_BOOT_MS).unref?.();
       bootedResolve();
       // The journals are in: the procgen checks' pass over them (in the background, unless predictions are off).
       procgenChecks.kick();

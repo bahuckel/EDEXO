@@ -6,8 +6,12 @@
  *
  * "Latest" for the app's own release: each file's meta where it has one (counts, the dump's date), and GitHub's own
  * listing of the release (each asset's size and upload time), so a file without a meta (the boxel facts) can still say
- * whether the one here predates the upload. EDAstro rebuilds its files about daily and has no listing: a file fetched
- * more than a day ago is due, and its cooldown is kept (Update never forces EDAstro).
+ * whether the one here predates the upload. EDAstro's files come from EDAstro directly (owner 2026-12-17, plan-1.4.8
+ * item 16: "direct links to EDAstro's CSVs"; the 1.4.8 dev archive on the release is gone): the carriers and the codex
+ * file by a HEAD against the validators kept with the file (edastroFreshness.ts); the points of interest and the
+ * records send none, so one fetched more than a day ago is due. Cooldowns are kept (Update never forces EDAstro).
+ * Every source is asked once at launch (checkDataAtLaunch) and again whenever the panel opens; the header's data icon
+ * shows the due count (dataDue).
  */
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
@@ -38,16 +42,10 @@ import { boxelFactsFilePath, boxelFactsStatus, downloadBoxelFacts, FACTS_REMOTE 
 import { downloadMetalFile, metalFileStatus, metalFullFilePath, probeMetalFileRelease, METAL_FULL_REMOTE } from "./boxelMetalFile.js";
 import { downloadSpeciesTables, probeSpeciesTablesRelease, speciesTablesStatus } from "./speciesTables.js";
 import { reloadSpeciesDerivedCaches } from "./speciesCacheReload.js";
-import {
-  downloadEdastroArchive,
-  edastroArchiveStatus,
-  EDASTRO_ARCHIVE_KEYS,
-  EDASTRO_ARCHIVE_REMOTE,
-  probeEdastroArchive,
-} from "./edastroArchive.js";
-import { fetchCarrierData, readCarrierStatus } from "./edastroCarriers.js";
+import { edastroFileIsNewer, edastroSourceFile, probeEdastroFiles } from "./edastroFreshness.js";
+import { carrierSourceValidators, fetchCarrierData, readCarrierStatus } from "./edastroCarriers.js";
 import { fetchPoiData, readPoiStatus } from "./edastroPoi.js";
-import { readNspStatus, startNspDownload } from "./edastroNsp.js";
+import { nspSourceValidators, readNspStatus, startNspDownload } from "./edastroNsp.js";
 import { readGalacticRecordsStatus } from "./galacticRecords.js";
 import { clearBioIndexCache } from "./bioIndex.js";
 import { clearSystemTraits } from "./galaxyTraits.js";
@@ -104,12 +102,13 @@ async function releaseAssets(fetchImpl: typeof fetch, now: number): Promise<Map<
   return map;
 }
 
-/** Tests: forget the release listing and the runs. */
+/** Tests: forget the release listing, the runs and the launch check. */
 export function resetDataDownloads(): void {
   assets = null;
   busy.clear();
   lastError.clear();
   allRunning = false;
+  launchCheck = null;
 }
 
 /** When the file was downloaded: its time when it sits beside the settings (a developer tree's own copy has none). */
@@ -145,9 +144,16 @@ let allRunning = false;
 
 const DAY_MS = 86_400_000;
 
-function edastroState(have: boolean, fetchedAtMs: number | null, now: number): DataDownloadState {
+function edastroState(have: boolean, fetchedAtMs: number | null, now: number, newer: boolean | null = null): DataDownloadState {
   if (!have) return "missing";
+  if (newer != null) return newer ? "update" : "current";
   return fetchedAtMs != null && now - fetchedAtMs > DAY_MS ? "update" : "current";
+}
+
+/** "EDAstro's file of 2026-12-16" from its last HEAD, else the fallback line. */
+function edastroLatest(key: "carriers" | "nsp", fallback: string): string {
+  const src = edastroSourceFile(key);
+  return src?.lastModified ? `EDAstro's file of ${dayOf(src.lastModified) ?? src.lastModified}` : fallback;
 }
 
 const running = (key: DataDownloadKey) => (busy.has(key) ? { done: 0, total: null } : null);
@@ -294,29 +300,6 @@ export function dataDownloadRows(ctx: DataDownloadContext, now = Date.now()): Da
     offered: (sp.release != null && sp.release.forApp === APP_VERSION) || sp.used,
   });
 
-  // EDEXO's own archive of the three EDAstro files that never refresh on their own (owner 2026-12-17), before the
-  // EDAstro rows so "Update all" installs it first.
-  const ea = edastroArchiveStatus();
-  const heres = EDASTRO_ARCHIVE_KEYS.map((k) => ea.here[k]).filter((t): t is number => t != null);
-  rows.push({
-    key: "edastroArchive",
-    label: "EDAstro archive",
-    source: "release",
-    what: "Points of interest, stellar phenomena and galactic records in one download from EDEXO's release, instead of three asks of EDAstro (855 MB for the phenomena)",
-    present: heres.length > 0,
-    here: heres.length
-      ? join(ea.installedBuiltAt && `archive of ${dayOf(ea.installedBuiltAt)}`, `oldest file fetched ${dayOf(Math.min(...heres))}`)
-      : null,
-    latest: ea.release
-      ? join(`built ${dayOf(ea.release.builtAt)}`, ea.newer.length && `newer: ${ea.newer.join(", ")}`)
-      : up(EDASTRO_ARCHIVE_REMOTE) ?? "not on the release yet",
-    bytes: ea.release?.bytes ?? a.get(EDASTRO_ARCHIVE_REMOTE)?.size ?? null,
-    state: !ea.release ? (heres.length ? "unknown" : "missing") : ea.due ? "update" : heres.length === EDASTRO_ARCHIVE_KEYS.length ? "current" : "missing",
-    downloading: ea.downloading,
-    error: ea.error,
-    offered: ea.release != null,
-  });
-
   const cr = readCarrierStatus(now);
   rows.push({
     key: "carriers",
@@ -325,9 +308,9 @@ export function dataDownloadRows(ctx: DataDownloadContext, now = Date.now()): Da
     what: "Carriers' last sightings, for Carriers & Stations",
     present: cr.haveData,
     here: cr.haveData ? join(`${fmtCount(cr.rowCount)} carriers`, cr.fetchedAtMs != null && `fetched ${dayOf(cr.fetchedAtMs)}`, cr.sourceLastModified && `EDAstro's file of ${dayOf(cr.sourceLastModified)}`) : null,
-    latest: "EDAstro rebuilds it about daily",
-    bytes: null,
-    state: edastroState(cr.haveData, cr.fetchedAtMs, now),
+    latest: edastroLatest("carriers", "EDAstro rebuilds it about daily"),
+    bytes: edastroSourceFile("carriers")?.bytes ?? null,
+    state: edastroState(cr.haveData, cr.fetchedAtMs, now, cr.haveData ? edastroFileIsNewer("carriers", carrierSourceValidators()) : null),
     downloading: running("carriers"),
     error: lastError.get("carriers") ?? null,
     waitMs: cr.cooldownMsRemaining,
@@ -357,9 +340,12 @@ export function dataDownloadRows(ctx: DataDownloadContext, now = Date.now()): Da
     what: `EDAstro's codex file (${nsp.sizeLabel}), for notable stellar phenomena and plants per region`,
     present: nsp.haveData,
     here: nsp.haveData ? join(`${fmtCount(nsp.rowCount)} entries in ${fmtCount(nsp.systemCount)} systems`, nsp.fetchedAtMs != null && `fetched ${dayOf(nsp.fetchedAtMs)}`) : null,
-    latest: nsp.haveData && !nsp.plantRegions ? "a newer format with plants per region" : "EDAstro rebuilds it about daily",
-    bytes: null,
-    state: nsp.haveData && !nsp.plantRegions ? "update" : edastroState(nsp.haveData, nsp.fetchedAtMs, now),
+    latest: nsp.haveData && !nsp.plantRegions ? "a newer format with plants per region" : edastroLatest("nsp", "EDAstro rebuilds it about daily"),
+    bytes: edastroSourceFile("nsp")?.bytes ?? null,
+    state:
+      nsp.haveData && !nsp.plantRegions
+        ? "update"
+        : edastroState(nsp.haveData, nsp.fetchedAtMs, now, nsp.haveData ? edastroFileIsNewer("nsp", nspSourceValidators()) : null),
     downloading: nsp.running ? { done: nsp.bytesDone, total: nsp.bytesTotal } : null,
     error: nsp.error,
     waitMs: nsp.haveData && !nsp.plantRegions ? 0 : nsp.cooldownMsRemaining,
@@ -410,8 +396,21 @@ export async function probeDataDownloads(fetchImpl: typeof fetch = fetch, now = 
     probeFinderRelease(fetchImpl),
     probeMetalFileRelease(fetchImpl),
     probeSpeciesTablesRelease(fetchImpl),
-    probeEdastroArchive(fetchImpl, now),
+    probeEdastroFiles(fetchImpl, now),
   ]);
+}
+
+/** The launch check (owner 2026-12-17: "also done automatically at every app launch"): every source asked once per run. */
+let launchCheck: Promise<void> | null = null;
+export function checkDataAtLaunch(fetchImpl: typeof fetch = fetch): Promise<void> {
+  launchCheck ??= probeDataDownloads(fetchImpl).catch(() => undefined);
+  return launchCheck;
+}
+
+/** What the header's data icon shows: the rows "Update all" would take now. */
+export function dataDue(ctx: DataDownloadContext, now = Date.now()): { due: number; labels: string[] } {
+  const rows = rowsToUpdate(dataDownloadRows(ctx, now));
+  return { due: rows.length, labels: rows.map((r) => r.label) };
 }
 
 /** Download one; resolves when it has finished (or failed: the row shows the error). */
@@ -453,8 +452,6 @@ export async function startDataDownload(key: DataDownloadKey, ctx: DataDownloadC
         reloadSpeciesDerivedCaches();
         ctx.broadcast();
       });
-    case "edastroArchive":
-      return downloadEdastroArchive(ctx.broadcast);
     case "carriers":
       return tracked(() => fetchCarrierData());
     case "poi":

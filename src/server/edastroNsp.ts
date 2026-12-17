@@ -81,6 +81,8 @@ interface NspFile {
   filterVersion?: number;
   fetchedAtMs: number;
   etag: string | null;
+  /** EDAstro's Last-Modified for the file read (from 1.4.8; absent in older files). */
+  sourceLastModified?: string | null;
   sourceBytes: number | null;
   /** [id, name, system, address, x, y, z] — short, because there are tens of thousands. */
   rows: [string, string, string, number | null, number, number, number][];
@@ -344,6 +346,12 @@ export function resetNspMemo(): void {
 
 const job = { running: false, bytesDone: 0, bytesTotal: null as number | null, error: null as string | null };
 
+/** The validators kept with the file here (Download / update data compares them with EDAstro's HEAD). */
+export function nspSourceValidators(): { etag: string | null; lastModified: string | null; fetchedAtMs: number | null } {
+  const f = loadFile();
+  return { etag: f?.file.etag ?? null, lastModified: f?.file.sourceLastModified ?? null, fetchedAtMs: f?.file.fetchedAtMs ?? null };
+}
+
 export function readNspStatus(nowMs: number = Date.now()): NspStatusDTO {
   const f = loadFile();
   const since = f ? nowMs - f.file.fetchedAtMs : Number.POSITIVE_INFINITY;
@@ -444,6 +452,7 @@ async function downloadNsp(fetchImpl: typeof fetch): Promise<void> {
     filterVersion: NSP_FILTER_VERSION,
     fetchedAtMs: Date.now(),
     etag: res.headers.get("etag"),
+    sourceLastModified: res.headers.get("last-modified"),
     sourceBytes: job.bytesDone,
     rows,
     bioRegionIds: [...bio].sort(),

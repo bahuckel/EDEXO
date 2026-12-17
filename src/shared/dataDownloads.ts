@@ -14,7 +14,6 @@ export const DATA_DOWNLOAD_KEYS = [
   "boxelFacts",
   "metal",
   "speciesTables",
-  "edastroArchive",
   "carriers",
   "poi",
   "nsp",

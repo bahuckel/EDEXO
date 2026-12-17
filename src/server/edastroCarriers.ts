@@ -89,6 +89,12 @@ interface CarrierCacheMeta {
   rowCount?: number;
 }
 
+/** The validators kept with the file here (Download / update data compares them with EDAstro's HEAD). */
+export function carrierSourceValidators(): { etag: string | null; lastModified: string | null; fetchedAtMs: number | null } {
+  const m = readMeta();
+  return { etag: m?.etag ?? null, lastModified: m?.sourceLastModified ?? m?.lastModified ?? null, fetchedAtMs: m?.fetchedAtMs ?? null };
+}
+
 function readMeta(): CarrierCacheMeta | null {
   try {
     const raw = readFileSync(resolveCarrierMetaPath(), "utf8");

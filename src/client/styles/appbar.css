@@ -313,6 +313,13 @@
   transform: translateY(0);
 }
 
+/* The data icon carries the notices bell's count badge (DataUpdatesIcon.tsx, plan-1.4.8 item 16). */
+.data-updates-btn {
+  position: relative;
+  /* Room for the badge, which sits over the corner (the CMDR name follows). */
+  margin-right: 0.35rem;
+}
+
 .appbar-tray-toggle svg {
   transition: transform 0.16s ease;
 }
