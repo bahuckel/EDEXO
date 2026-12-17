@@ -98,7 +98,7 @@ const GROW_TICKS = 3;
  * slot shows at a slant, and crisp text one texel per pixel steps along a slanted line). 1 = sharpest; more = smoother
  * and softer. The d3d11 Look's Detail.
  */
-const DETAIL_DEFAULT = 1.25;
+const DETAIL_DEFAULT = 2; // owner 2026-12-18: "1.25 good but best at 2.0"
 const DETAILS = [1, 1.25, 1.5, 2];
 
 /**

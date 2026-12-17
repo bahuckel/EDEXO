@@ -10,7 +10,7 @@ import { hudPrefsNow } from "./hudSettings.js";
 
 const LS_LOOK = "edexoCockpitLook";
 const SEND_MS = 150;
-const DETAIL_DEFAULT = 1.25;
+const DETAIL_DEFAULT = 2; // owner 2026-12-18: "best at 2.0" (hudCockpit.cjs DETAIL_DEFAULT)
 
 /** @param {string} where @param {unknown} e */
 function caught(where, e) {
