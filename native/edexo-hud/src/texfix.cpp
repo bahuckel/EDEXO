@@ -36,7 +36,7 @@ constexpr size_t kMaxCleaned = 64;    // clean copies held; past this all are dr
 constexpr uint64_t kDefaultPs[] = {0x855C469156AB997Full, 0xBD0FEB3276C8B2D7ull, 0x539A4858CE3A3477ull};
 
 const char kDefaultFile[] =
-    "; EDEXO texture fix (edexo_hud.dll, owner test). Read again within a second when it changes; nothing to restart.\r\n"
+    "; EDEXO system map fix (edexo_hud.dll). Read again within a second when it changes; nothing to restart.\r\n"
     "; The system map's streaks beside the bodies (since the game's 4.5.0.0 update): the bodies' small icons\r\n"
     "; (atmosphere, landable) are pictures whose empty parts still hold a tiny alpha; the map is so dark that the game\r\n"
     "; brightens it about a thousand times, and that faint colour shows as streaks.\r\n"

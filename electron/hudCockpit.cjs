@@ -2,7 +2,7 @@
 "use strict";
 
 /*
-  The HUD in the cockpit (owner test only; docs/spec-hud-float-14122026.md §13, step 3).
+  The HUD in the cockpit (docs/spec-hud-float-14122026.md §13, step 3; ships from 1.4.8, plan-1.4.8 item 17).
 
   edexo_hud.dll (native/edexo-hud) sits in the game's d3d11 chain and draws a picture into a cockpit panel's own
   surface, so it rides the cockpit as the game's panels do. With `image = live` in its settings file it takes that
@@ -490,7 +490,7 @@ function cockpitIniText(s) {
     ];
   };
   return [
-    "; EDEXO cockpit HUD (owner test only). Written by EDEXO's launcher (Overlay > d3d11); the DLL reads it again",
+    "; EDEXO cockpit HUD. Written by EDEXO's launcher (Overlay > d3d11); the DLL reads it again",
     "; within a second when it changes, nothing to restart.",
     "; overlay: 1 draws the HUD, 0 stops. image: live (EDEXO's own HUD, while EDEXO runs) or a PNG beside this file.",
     "; place: panel (a panel of ours, placed through the nearest game panel; the rect may go past 0..1) or texture",

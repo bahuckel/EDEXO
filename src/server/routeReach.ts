@@ -58,6 +58,11 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   // routes/dataDownloadRoutes.ts: Options → Download / update data (the downloads run on this PC)
   "GET /api/data-downloads": "lan",
   "POST /api/data-downloads/all": "pc",
+  "GET /api/hud-dll": "pc",
+  "POST /api/hud-dll/install": "pc",
+  "POST /api/hud-dll/uninstall": "pc",
+  "POST /api/hud-dll/open": "pc",
+  "POST /api/hud-dll/texture-fix": "pc",
   "POST /api/data-downloads/:key": "pc",
   // routes/ownerRoutes.ts: the owner's research trackers, his exe only (404 elsewhere), this PC only
   "GET /api/owner/status": "pc",

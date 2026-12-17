@@ -2,12 +2,16 @@
  * Where the commander is, the launcher-sized status, and two checks of this PC (moved out of
  * httpServer.ts, audit 2026-10-22).
  */
+import path from "node:path";
 import type express from "express";
 import { eliteDisplaySettingsPath, eliteDisplayWarning, readEliteDisplayMode, readEliteView } from "../eliteDisplayMode.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { linuxCheckForThisMachine } from "../linuxProbes.js";
 import { perfCount } from "../perf.js";
 import { readEdhmColours } from "../edhmColours.js";
+import { localOnly } from "../lanAuth.js";
+import { openLocalFile } from "../openUrl.js";
+import { bundledHudDll, hudDllGameFolders, hudDllStatus, installHudDll, setTextureFix, textureFixFile, uninstallHudDll } from "../hudDllInstall.js";
 
 export function registerSystemInfoRoutes(
   app: express.Express,
@@ -66,5 +70,48 @@ export function registerSystemInfoRoutes(
   app.get("/api/elite-display-mode", (_req, res) => {
     const status = readEliteDisplayMode(eliteDisplaySettingsPath(opts.getSnapshot().journalDir));
     res.json({ ...status, warning: eliteDisplayWarning(status) });
+  });
+
+  /*
+    The cockpit HUD's DLL in the game folder (hudDllInstall.ts, plan-1.4.8 item 17): what each game folder has, and
+    Install / Uninstall / Open folder for one of them. Only a folder from the list is accepted.
+  */
+  app.get("/api/hud-dll", localOnly, (_req, res) => {
+    res.json(hudDllStatus(ctx.root));
+  });
+  const knownDir = (body: unknown): string | null => {
+    const dir = typeof (body as { dir?: unknown })?.dir === "string" ? (body as { dir: string }).dir : "";
+    return hudDllGameFolders().find((d) => d === dir) ?? null;
+  };
+  app.post("/api/hud-dll/install", localOnly, (req, res) => {
+    const dir = knownDir(req.body);
+    const dll = bundledHudDll(ctx.root);
+    if (!dir) return void res.status(404).json({ ok: false, message: "Not one of this PC's game folders." });
+    if (!dll) return void res.status(409).json({ ok: false, message: "This build of EDEXO carries no edexo_hud.dll." });
+    res.json(installHudDll(dir, dll));
+  });
+  app.post("/api/hud-dll/uninstall", localOnly, (req, res) => {
+    const dir = knownDir(req.body);
+    if (!dir) return void res.status(404).json({ ok: false, message: "Not one of this PC's game folders." });
+    res.json(uninstallHudDll(dir));
+  });
+  // The system map fix on or off (texture_fix.ini's `fix`, read by the DLL within a second).
+  app.post("/api/hud-dll/texture-fix", localOnly, (req, res) => {
+    const file = textureFixFile();
+    if (!file) return void res.status(409).json({ ok: false, message: "No LOCALAPPDATA folder." });
+    try {
+      setTextureFix(file, (req.body as { on?: unknown })?.on === true);
+      res.json({ ok: true });
+    } catch (e) {
+      res.status(500).json({ ok: false, message: e instanceof Error ? e.message : String(e) });
+    }
+  });
+  // Opens the game folder, or (dir "dll") the folder holding the DLL this app carries, for the steps by hand.
+  app.post("/api/hud-dll/open", localOnly, (req, res) => {
+    const dll = bundledHudDll(ctx.root);
+    const dir = (req.body as { dir?: unknown })?.dir === "dll" ? (dll ? path.dirname(dll) : null) : knownDir(req.body);
+    if (!dir) return void res.status(404).json({ ok: false });
+    openLocalFile(dir);
+    res.json({ ok: true });
   });
 }

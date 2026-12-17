@@ -2,8 +2,9 @@
 /**
  * Builds native/ (1.3.1, owner 2026-10-25: "use Rust") and copies the two Windows helpers to build/native/:
  * edexo-fgwatch.exe (the HUD's foreground watcher, shipped in resources/edexo/ by electron-builder.cjs) and
- * EDExoCompare-Client-CLI.exe (the console client, which starts the Server-CLI beside it; scripts/dist-win-cli.mjs).
- * Needs Rust (cargo) on the building PC; a release must not ship without them, so a failed build stops here.
+ * EDExoCompare-Client-CLI.exe (the console client, which starts the Server-CLI beside it; scripts/dist-win-cli.mjs),
+ * then edexo_hud.dll (the cockpit HUD, native/edexo-hud/build.mjs). Needs Rust (cargo) and the Visual Studio C++ build
+ * tools on the building PC; a release must not ship without them, so a failed build stops here.
  */
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, statSync } from "node:fs";
@@ -24,3 +25,14 @@ for (const f of ["edexo-fgwatch.exe", "EDExoCompare-Client-CLI.exe"]) {
   copyFileSync(join("native", "target", "release", f), to);
   console.info(`[native] ${to} (${(statSync(to).size / 1024).toFixed(0)} KB)`);
 }
+/*
+  The cockpit HUD's DLL (plan-1.4.8 item 17), with the Visual Studio C++ build tools: native/edexo-hud/build.mjs writes
+  build/native/edexo-hud/edexo_hud.dll, which electron-builder.cjs ships in resources/edexo/. A release must carry it.
+*/
+const hud = spawnSync(process.execPath, [join("native", "edexo-hud", "build.mjs")], { stdio: "inherit" });
+if (hud.error || hud.status !== 0) {
+  console.error("[native] edexo_hud.dll build failed (Visual Studio C++ build tools installed?)");
+  process.exit(hud.status || 1);
+}
+const dll = join("build", "native", "edexo-hud", "edexo_hud.dll");
+console.info(`[native] ${dll} (${(statSync(dll).size / 1024).toFixed(0)} KB)`);

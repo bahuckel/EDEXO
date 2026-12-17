@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 /**
- * Builds edexo_hud.dll (HUD float, owner test only, branch hud-float; docs/spec-hud-float-14122026.md §13) with the
- * Visual Studio C++ build tools: the .def and the jump thunks from d3d11_exports.txt, then ml64, cl and link.
- * Output: build/native/edexo-hud/edexo_hud.dll (+ .pdb). Windows x64 only. Never part of dist:win or a release.
+ * Builds edexo_hud.dll (the cockpit HUD; docs/spec-hud-float-14122026.md §13) with the Visual Studio C++ build tools:
+ * the .def and the jump thunks from d3d11_exports.txt, then ml64, cl and link. Output: build/native/edexo-hud/
+ * edexo_hud.dll (+ .pdb, which stays here). Windows x64 only. Part of dist:win since 1.4.8 (scripts/build-native.mjs;
+ * plan-1.4.8 item 17): the app ships it and the launcher's d3d11 tab installs it. The DLL names its .pdb without this
+ * PC's folder (/PDBALTPATH).
  */
+/* global console, process */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -86,7 +89,7 @@ const cmd = [
     `"${join(src, "proxy.cpp")}" "${join(src, "hooks.cpp")}" "${join(src, "log.cpp")}" "${join(src, "overlay.cpp")}" "${join(src, "geometry.cpp")}" "${join(src, "framelog.cpp")}" "${join(src, "texfix.cpp")}"`,
   ].join(" "),
   [
-    "link /nologo /DLL /OUT:edexo_hud.dll /DEBUG /OPT:REF /OPT:ICF",
+    "link /nologo /DLL /OUT:edexo_hud.dll /DEBUG /PDBALTPATH:edexo_hud.pdb /OPT:REF /OPT:ICF",
     `/DEF:"${join(gen, "edexo_hud.def")}"`,
     "proxy.obj hooks.obj log.obj overlay.obj geometry.obj framelog.obj texfix.obj thunks.obj kernel32.lib user32.lib ole32.lib windowscodecs.lib",
   ].join(" "),

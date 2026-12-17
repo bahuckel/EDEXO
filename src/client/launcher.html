@@ -787,13 +787,67 @@
               EDEXO's HUD inside the cockpit, drawn by edexo_hud.dll in the game: it moves with the cockpit as the
               game's own panels do. Same look as the windows. Every change shows in the game at once.
             </p>
+            <!--
+              EDEXO's DLL in the game (plan-1.4.8 item 17, owner 2026-12-17: "copied/replaced by the user (with
+              instructions on how to do it and how to backup the old one) but only if it cant be automated").
+              Filled by launcher/hudDllInstall.js: one row per game folder, Install / Update / Uninstall.
+            -->
+            <div class="hud-dll" id="hudDllBox">
+              <p class="hint" id="hudDllStatus">Looking for the game folders…</p>
+              <ul class="hud-dll-rows" id="hudDllRows"></ul>
+              <label class="overlay-merge" for="hudDllTexFix">
+                <input type="checkbox" id="hudDllTexFix" />
+                <span class="btn-lines">
+                  <strong>System map fix</strong>
+                  <span class="subline">The streaks beside the bodies on the system map (since the game's 4.5 update). Applies within a second.</span>
+                </span>
+              </label>
+              <p class="hint" id="hudDllMsg" hidden></p>
+              <div class="hud-dll-actions">
+                <button type="button" class="btn-mini" id="hudDllRefresh" title="Look at the game folders again.">Check again</button>
+              </div>
+              <details class="hud-dll-manual" id="hudDllManual">
+                <summary>Install by hand</summary>
+                <p class="hint">
+                  For a game folder EDEXO did not find, one it may not write (Program Files), or one with another
+                  mod's d3d11.dll.
+                </p>
+                <ol class="hint hud-dll-steps">
+                  <li>Close Elite Dangerous.</li>
+                  <li>
+                    Open the game folder: Steam › right-click Elite Dangerous › Manage › Browse local files, then
+                    <code>Products\elite-dangerous-odyssey-64</code> (the folder with EliteDangerous64.exe).
+                  </li>
+                  <li>
+                    Back up first: make a folder <code>EDEXO-backup</code> there and copy <code>d3d11.dll</code> and
+                    <code>d3dx.ini</code> into it (whichever of the two exist).
+                  </li>
+                  <li>
+                    With EDHM (there is a <code>d3dx.ini</code>): copy <code>edexo_hud.dll</code> into the game folder,
+                    open <code>d3dx.ini</code>, find the line <code>[System]</code> and add under it
+                    <code>proxy_d3d11 = edexo_hud.dll</code>. If a <code>proxy_d3d11</code> line there already names
+                    another file, only one of the two can be loaded.
+                  </li>
+                  <li>
+                    Without EDHM and with no <code>d3d11.dll</code> in the folder: copy <code>edexo_hud.dll</code> in
+                    and rename the copy to <code>d3d11.dll</code>.
+                  </li>
+                  <li>
+                    Another mod's <code>d3d11.dll</code>: EDEXO's cannot take its place without turning that mod off.
+                    Keep it unless you choose EDEXO's instead.
+                  </li>
+                  <li>To undo: delete what you added and copy the backup back.</li>
+                </ol>
+                <button type="button" class="btn-mini" id="hudDllShowDll" title="Open the folder holding the edexo_hud.dll this EDEXO carries.">Show edexo_hud.dll</button>
+              </details>
+            </div>
             <p class="hud-warn" id="ckNoApp" hidden>The cockpit HUD is set from the EDEXO app.</p>
             <p class="hud-warn" id="ckError" hidden></p>
             <label class="overlay-merge" for="ckOn">
               <input type="checkbox" id="ckOn" />
               <span class="btn-lines">
                 <strong>Cockpit HUD</strong>
-                <span class="subline">Needs edexo_hud.dll in the game folder (owner test)</span>
+                <span class="subline">Needs EDEXO's DLL in the game (above)</span>
               </span>
             </label>
             <!--
