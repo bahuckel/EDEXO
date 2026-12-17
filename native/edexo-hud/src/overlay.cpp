@@ -23,6 +23,8 @@
 #include <utility>
 #include <vector>
 
+#include "framelog.h"
+#include "texfix.h"
 #include "geometry.h"
 #include "log.h"
 #include "overlay.h"
@@ -41,7 +43,10 @@ struct SlotSet {
   bool present = false;
   UINT shapeW = 2200, shapeH = 1800;             // which surface, by its shape (EDWorld's sizes, at 4K)
   float rect[4] = {0.03f, 0.38f, 0.24f, 0.24f};  // x, y, width, height as shares of the surface
-  float turn = 0.0f;        // degrees about its upright middle line (place = panel)
+  float turn = 0.0f;        // yaw: degrees about its upright middle line (place = panel)
+  // 3D rotate (owner 2026-12-15): pitch tips the top edge toward the viewer (+), roll turns it in its own plane (+
+  // clockwise); depth moves it along the panel's normal, toward the viewer (+), in shares of the surface's width.
+  float pitch = 0.0f, roll = 0.0f, depth = 0.0f;
   float brightness = 1.0f;  // the picture's colour times this (the cockpit's holo panels glow)
   float opacity = 1.0f;
 };
@@ -116,7 +121,7 @@ const char kDefaultIni[] =
     "rect = 0.03 0.38 0.24 0.24\r\n"
     "image = test.png\r\n";
 
-// One slot's key (surface, rect, turn, brightness, opacity); false when it is not one of them.
+// One slot's key (surface, rect, turn, pitch, roll, depth, brightness, opacity); false when it is not one of them.
 bool SlotKey(SlotSet* t, const std::wstring& k, const std::wstring& v) {
   if (k == L"surface") {
     UINT w = 0, h = 0;
@@ -130,6 +135,15 @@ bool SlotKey(SlotSet* t, const std::wstring& k, const std::wstring& v) {
   } else if (k == L"turn") {
     float a = 0;
     if (swscanf_s(v.c_str(), L"%f", &a) == 1) t->turn = a < -80 ? -80 : a > 80 ? 80 : a;
+  } else if (k == L"pitch") {
+    float a = 0;
+    if (swscanf_s(v.c_str(), L"%f", &a) == 1) t->pitch = a < -80 ? -80 : a > 80 ? 80 : a;
+  } else if (k == L"roll") {
+    float a = 0;
+    if (swscanf_s(v.c_str(), L"%f", &a) == 1) t->roll = a < -180 ? -180 : a > 180 ? 180 : a;
+  } else if (k == L"depth") {
+    float d = 0;
+    if (swscanf_s(v.c_str(), L"%f", &d) == 1) t->depth = d < -1 ? -1 : d > 1 ? 1 : d;
   } else if (k == L"brightness") {
     float b = 1;
     if (swscanf_s(v.c_str(), L"%f", &b) == 1) t->brightness = b < 0 ? 0 : b > 2 ? 2 : b;
@@ -405,8 +419,10 @@ DWORD WINAPI Worker(void*) {
           s.edit);
       for (int k = 1; k < count; ++k) {
         const SlotSet& o = s.slot[k];
-        Log("overlay:   slot %d: surface %ux%u, rect %.3f %.3f %.3f %.3f, turn %.1f, brightness %.2f, opacity %.2f", k + 1,
-            o.shapeW, o.shapeH, o.rect[0], o.rect[1], o.rect[2], o.rect[3], o.turn, o.brightness, o.opacity);
+        Log("overlay:   slot %d: surface %ux%u, rect %.3f %.3f %.3f %.3f, turn %.1f, pitch %.1f, roll %.1f, depth %.3f, "
+            "brightness %.2f, opacity %.2f",
+            k + 1, o.shapeW, o.shapeH, o.rect[0], o.rect[1], o.rect[2], o.rect[3], o.turn, o.pitch, o.roll, o.depth,
+            o.brightness, o.opacity);
       }
     }
     if (!imgPath.empty() && FileTime(imgPath, &t) && CompareFileTime(&t, &imgTime) != 0) {
@@ -439,6 +455,8 @@ DWORD WINAPI Worker(void*) {
         Log("overlay: dump done");
       }
     }
+    FrameLogCheckFile(dir);  // a `framelog` file asks for a frame log (framelog.h)
+    TexFixCheckFile(dir);    // texture_fix.ini (texfix.h)
     for (;;) {
       DumpJob job;
       AcquireSRWLockExclusive(&g_lock);
@@ -474,7 +492,7 @@ struct SlotMeasure {
   bool pending = false;
   ULONGLONG issued = 0;
   UINT samples = 1;  // the target's MSAA count: the query counts samples
-  float aspect = 1.0f, turn = 0.0f;
+  float aspect = 1.0f, turn = 0.0f, pitch = 0.0f;
 };
 SlotMeasure r_meas[kMaxSlots];
 constexpr ULONGLONG kMeasureMs = 500;
@@ -907,7 +925,7 @@ struct Pending {
   float corners[4][5] = {};  // x y z (local), u v (picture)
   float vcut = 1.0f;
   float brightness = 1.0f, opacity = 1.0f;
-  float turn = 0.0f;  // degrees, for the size measurement
+  float turn = 0.0f, pitch = 0.0f;  // degrees, for the size measurement
   int colour = 0;
   bool outline = false;
 };
@@ -1137,8 +1155,12 @@ bool EnsurePanel(ID3D11Device* dev) {
   return ok;
 }
 
-// Slot k's rect, through the nearest learned quad of this surface: its four corners, if this draw is that quad's. The
-// turn swings it about its upright middle line, out of the panel's plane (the plane's normal, scaled as the u axis).
+// Slot k's rect, through the nearest learned quad of this surface: its four corners, if this draw is that quad's.
+// 3D rotate (owner 2026-12-15): about the picture's middle, roll in its own plane, then pitch about its level middle
+// line, then the turn (yaw) about its upright one, out of the panel's plane; then depth along the plane's normal. The
+// normal du x dv points away from the viewer (owner 2026-12-15: "further/closer are actually switched up"), so toward
+// the viewer is its opposite. All zero: the corners as before (the turn alone gives what it always gave: + sends the
+// right edge away).
 bool PlanAnchor(const PanelMesh& here, SurfaceMeshes& sm, const SlotSet& s, int k, Pending* out) {
   const PanelQuad* best = nullptr;
   const PanelMesh* bestMesh = nullptr;
@@ -1182,21 +1204,31 @@ bool PlanAnchor(const PanelMesh& here, SurfaceMeshes& sm, const SlotSet& s, int 
   const float nl = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
   if (nl <= 0) return false;
   for (float& c : n) c *= lenU / nl;
-  const float t = s.turn * 3.14159265f / 180.0f, ct = cosf(t), st = sinf(t);
-  const float mid = s.rect[0] + w * 0.5f;
-  const float side[4] = {-0.5f, 0.5f, -0.5f, 0.5f};  // each corner's u from the middle line, in widths
-  const float cv4[4] = {s.rect[1], s.rect[1], s.rect[1] + h, s.rect[1] + h};
+  const float kDeg = 3.14159265f / 180.0f;
+  const float ct = cosf(s.turn * kDeg), st = sinf(s.turn * kDeg);
+  const float cp = cosf(s.pitch * kDeg), sp = sinf(s.pitch * kDeg);
+  const float cr = cosf(s.roll * kDeg), sr = sinf(s.roll * kDeg);
+  const float mid = s.rect[0] + w * 0.5f, midV = s.rect[1] + h * 0.5f;
+  // unit axes: right (u), down (v), toward the viewer (n); offsets below are in the panel's local length
+  float eu[3], ev[3], en[3];
+  for (int c = 0; c < 3; ++c) eu[c] = best->du[c] / lenU, ev[c] = best->dv[c] / lenV, en[c] = -n[c] / lenU;
+  const float sideU[4] = {-0.5f, 0.5f, -0.5f, 0.5f}, sideV[4] = {-0.5f, -0.5f, 0.5f, 0.5f};  // from the middle
   const float pu[4] = {0, 1, 0, 1}, pv[4] = {0, 0, vcut, vcut};
+  const float depthL = s.depth * lenU;  // a share of the surface's width
   for (int c4 = 0; c4 < 4; ++c4) {
-    const float off = side[c4] * w;
+    const float x0 = sideU[c4] * w * lenU, y0 = sideV[c4] * h * lenV;
+    const float x1 = x0 * cr - y0 * sr, y1 = x0 * sr + y0 * cr;  // roll, in its own plane (y down: + is clockwise)
+    const float y2 = y1 * cp, z2 = -y1 * sp;                     // pitch: the top (y < 0) comes toward the viewer
+    const float x3 = x1 * ct + z2 * st, z3 = -x1 * st + z2 * ct;  // turn (yaw): + the right edge away, as always
     for (int c = 0; c < 3; ++c)
-      out->corners[c4][c] = best->p0[c] + (mid - best->uo) * best->du[c] + (cv4[c4] - best->vo) * best->dv[c] +
-                            off * (ct * best->du[c] + st * n[c]);
+      out->corners[c4][c] = best->p0[c] + (mid - best->uo) * best->du[c] + (midV - best->vo) * best->dv[c] +
+                            x3 * eu[c] + y2 * ev[c] + (z3 + depthL) * en[c];
     out->corners[c4][3] = pu[c4];
     out->corners[c4][4] = pv[c4];
   }
   out->vcut = vcut;
   out->turn = s.turn;
+  out->pitch = s.pitch;
   return true;
 }
 
@@ -1205,7 +1237,8 @@ bool PlanAnchor(const PanelMesh& here, SurfaceMeshes& sm, const SlotSet& s, int 
   query (the samples it covers, cockpit struts or not), twice a second at most; the answer is read a few frames later
   without waiting. pixels = W x H with W / H the picture's shape; a turn about the upright line narrows W by cos(turn)
   while the texels across stay as many, so the width that gives a texel per pixel up the picture is
-  sqrt(pixels x shape / cos(turn)).
+  sqrt(pixels x shape / cos(turn)). A pitch narrows H by cos(pitch) the same way (3D rotate, owner 2026-12-15): the
+  area shrinks by both; a roll keeps it.
 */
 void Measure(ID3D11DeviceContext* c, const Pending& p, ID3D11RenderTargetView* rtv) {
   SlotMeasure& m = r_meas[p.slot];
@@ -1217,7 +1250,8 @@ void Measure(ID3D11DeviceContext* c, const Pending& p, ID3D11RenderTargetView* r
     m.pending = false;
     if (hr == S_OK && n > 0) {
       const double pixels = static_cast<double>(n) / m.samples;
-      const double ct = (std::max)(0.2, cos(m.turn * 3.14159265358979 / 180.0));
+      const double ct =
+          (std::max)(0.2, cos(m.turn * 3.14159265358979 / 180.0) * cos(m.pitch * 3.14159265358979 / 180.0));
       const LONG w = static_cast<LONG>(sqrt(pixels * m.aspect / ct) + 0.5);
       if (InterlockedExchange(&g_seenW[p.slot], w) == 0) Log("overlay: slot %d measured %ld px wide on screen", p.slot + 1, w);
     }
@@ -1247,6 +1281,7 @@ void Measure(ID3D11DeviceContext* c, const Pending& p, ID3D11RenderTargetView* r
   if (res) res->Release();
   m.aspect = static_cast<float>(tex.w) / (static_cast<float>(tex.h) * (std::max)(0.01f, p.vcut));
   m.turn = p.turn;
+  m.pitch = p.pitch;
   c->OMSetBlendState(r_blendNone, nullptr, 0xFFFFFFFF);
   c->OMSetDepthStencilState(r_ds, 0);
   c->Begin(m.q);

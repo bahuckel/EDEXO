@@ -493,6 +493,372 @@ int Count(const std::string& s, const std::string& what) {
   for (size_t i = s.find(what); i != std::string::npos; i = s.find(what, i + 1)) ++n;
   return n;
 }
+
+// ---- the frame log (framelog.h, owner 2026-12-17) ------------------------------------------------------------------------
+// A device with a swap chain (a window never shown); each frame a float target is drawn, its left half NaN, then read
+// into the back buffer and presented. A `framelog` file asks for 2 frames: the text, the snapshots (the target as the
+// back buffer's draw read it, the back buffer at frame 1's end) and the NaN count are checked.
+const char kFlVs[] =
+    "float4 main(uint id : SV_VertexID) : SV_Position {\n"
+    "  float2 p = float2((id << 1) & 2, id & 2);\n"
+    "  return float4(p * float2(2, -2) + float2(-1, 1), 0, 1);\n"
+    "}\n";
+const char kFlPsNan[] =
+    "float4 main(float4 pos : SV_Position) : SV_Target {\n"
+    "  if (pos.x < 32) return float4(asfloat(0x7FC00000u).xxx, 1);\n"
+    "  return float4(2, 0.5, 0.25, 1);\n"
+    "}\n";
+const char kFlPsRead[] =
+    "Texture2D t0 : register(t0);\n"
+    "SamplerState s0 : register(s0);\n"
+    "float4 main(float4 pos : SV_Position) : SV_Target { return saturate(t0.Sample(s0, pos.xy / 64)); }\n";
+
+// The frame logs a run left behind (a file each, and a folder each: PNGs, DDS files, the strips).
+void DeleteFrameLogs(const std::wstring& dir) {
+  WIN32_FIND_DATAW f;
+  HANDLE h = FindFirstFileW((dir + L"\\framelog-*").c_str(), &f);
+  if (h == INVALID_HANDLE_VALUE) return;
+  do {
+    const std::wstring p = dir + L"\\" + f.cFileName;
+    if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+      WIN32_FIND_DATAW g;
+      HANDLE k = FindFirstFileW((p + L"\\*").c_str(), &g);
+      if (k != INVALID_HANDLE_VALUE) {
+        do
+          if (!(g.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) DeleteFileW((p + L"\\" + g.cFileName).c_str());
+        while (FindNextFileW(k, &g));
+        FindClose(k);
+      }
+      RemoveDirectoryW(p.c_str());
+    } else {
+      DeleteFileW(p.c_str());
+    }
+  } while (FindNextFileW(h, &f));
+  FindClose(h);
+}
+
+// The first file matching `pattern` (empty if none), and how many there are.
+std::wstring FirstFile(const std::wstring& dir, const std::wstring& pattern, int* count = nullptr) {
+  WIN32_FIND_DATAW f;
+  std::wstring first;
+  int n = 0;
+  HANDLE h = FindFirstFileW((dir + L"\\" + pattern).c_str(), &f);
+  if (h != INVALID_HANDLE_VALUE) {
+    do {
+      if (first.empty()) first = dir + L"\\" + f.cFileName;
+      ++n;
+    } while (FindNextFileW(h, &f));
+    FindClose(h);
+  }
+  if (count) *count = n;
+  return first;
+}
+
+void FrameLogTest(HMODULE hud, const std::wstring& dir) {
+  DeleteFrameLogs(dir);
+  WNDCLASSW wc{};
+  wc.lpfnWndProc = DefWindowProcW;
+  wc.hInstance = GetModuleHandleW(nullptr);
+  wc.lpszClassName = L"edexo-hud-selftest";
+  RegisterClassW(&wc);
+  HWND wnd = CreateWindowExW(0, wc.lpszClassName, L"edexo-hud selftest", WS_OVERLAPPEDWINDOW, 0, 0, 64, 64, nullptr,
+                             nullptr, wc.hInstance, nullptr);  // never shown
+  Check(wnd != nullptr, "frame log: a hidden window for the swap chain");
+  if (!wnd) return;
+  auto create = reinterpret_cast<PFN_D3D11_CREATE_DEVICE_AND_SWAP_CHAIN>(
+      GetProcAddress(hud, "D3D11CreateDeviceAndSwapChain"));
+  DXGI_SWAP_CHAIN_DESC sd{};
+  sd.BufferDesc.Width = 64;
+  sd.BufferDesc.Height = 64;
+  sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+  sd.SampleDesc.Count = 1;
+  sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+  sd.BufferCount = 2;
+  sd.OutputWindow = wnd;
+  sd.Windowed = TRUE;
+  sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+  IDXGISwapChain* swap = nullptr;
+  ID3D11Device* dev = nullptr;
+  ID3D11DeviceContext* ctx = nullptr;
+  HRESULT hr = create ? create(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &sd, &swap,
+                               &dev, nullptr, &ctx)
+                      : E_FAIL;
+  Check(SUCCEEDED(hr) && swap && dev && ctx, "frame log: a device with a swap chain through the DLL");
+  if (FAILED(hr) || !swap || !dev || !ctx) {
+    DestroyWindow(wnd);
+    return;
+  }
+  ID3D11Texture2D* bb = nullptr;
+  swap->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb));
+  ID3D11RenderTargetView* bbv = nullptr;
+  if (bb) dev->CreateRenderTargetView(bb, nullptr, &bbv);
+  D3D11_TEXTURE2D_DESC td{};
+  td.Width = td.Height = 64;
+  td.MipLevels = td.ArraySize = 1;
+  td.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+  td.SampleDesc.Count = 1;
+  td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+  ID3D11Texture2D* hdr = nullptr;
+  ID3D11RenderTargetView* hdrRtv = nullptr;
+  ID3D11ShaderResourceView* hdrSrv = nullptr;
+  if (SUCCEEDED(dev->CreateTexture2D(&td, nullptr, &hdr))) {
+    dev->CreateRenderTargetView(hdr, nullptr, &hdrRtv);
+    dev->CreateShaderResourceView(hdr, nullptr, &hdrSrv);
+  }
+  ID3DBlob* vsb = Compile(kFlVs, "vs_5_0");
+  ID3DBlob* pnb = Compile(kFlPsNan, "ps_5_0");
+  ID3DBlob* prb = Compile(kFlPsRead, "ps_5_0");
+  ID3D11VertexShader* vs = nullptr;
+  ID3D11PixelShader* psNan = nullptr;
+  ID3D11PixelShader* psRead = nullptr;
+  if (vsb) dev->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, &vs);
+  if (pnb) dev->CreatePixelShader(pnb->GetBufferPointer(), pnb->GetBufferSize(), nullptr, &psNan);
+  if (prb) dev->CreatePixelShader(prb->GetBufferPointer(), prb->GetBufferSize(), nullptr, &psRead);
+  D3D11_SAMPLER_DESC smd{};
+  smd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+  smd.AddressU = smd.AddressV = smd.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;  // as the game's icon sampler (texfix.h)
+  smd.MaxLOD = D3D11_FLOAT32_MAX;
+  ID3D11SamplerState* smp = nullptr;
+  dev->CreateSamplerState(&smd, &smp);
+  D3D11_RASTERIZER_DESC rsd{};
+  rsd.FillMode = D3D11_FILL_SOLID;
+  rsd.CullMode = D3D11_CULL_NONE;
+  rsd.DepthClipEnable = TRUE;
+  ID3D11RasterizerState* rs = nullptr;
+  dev->CreateRasterizerState(&rsd, &rs);
+  Check(bbv && hdrRtv && hdrSrv && vs && psNan && psRead && smp && rs, "frame log: the test's targets and shaders");
+
+  // The texture fix for the read shader (by its fingerprint, FNV-1a 64 as the DLL takes it): its draw must read through
+  // a clamped copy of the wrap sampler.
+  unsigned long long fp = 1469598103934665603ull;
+  if (prb) {
+    const auto* b = static_cast<const unsigned char*>(prb->GetBufferPointer());
+    for (SIZE_T i = 0; i < prb->GetBufferSize(); ++i) fp = (fp ^ b[i]) * 1099511628211ull;
+  }
+  char fix[160];
+  snprintf(fix, sizeof(fix), "fix = 1\r\nmode = clamp\r\nps = %016llX\r\n", fp);
+  WriteFileBytes(dir + L"\\texture_fix.ini", fix, static_cast<DWORD>(strlen(fix)));
+  Sleep(800);  // the worker reads it within 300 ms
+  const char ask[] = "frames = 2\r\n";
+  WriteFileBytes(dir + L"\\framelog", ask, sizeof(ask) - 1);
+  const D3D11_VIEWPORT vp{0, 0, 64, 64, 0, 1};
+  const float black[4] = {0, 0, 0, 1};
+  ID3D11ShaderResourceView* none = nullptr;
+  std::wstring txt;
+  for (ULONGLONG t0 = GetTickCount64(); GetTickCount64() - t0 < 10000 && txt.empty();) {
+    if (bbv && hdrRtv) {
+      ctx->ClearRenderTargetView(hdrRtv, black);
+      ctx->OMSetRenderTargets(1, &hdrRtv, nullptr);
+      ctx->RSSetViewports(1, &vp);
+      ctx->RSSetState(rs);
+      ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+      ctx->IASetInputLayout(nullptr);
+      ctx->VSSetShader(vs, nullptr, 0);
+      ctx->PSSetShader(psNan, nullptr, 0);
+      ctx->Draw(3, 0);
+      ctx->OMSetRenderTargets(1, &bbv, nullptr);
+      ctx->PSSetShader(psRead, nullptr, 0);
+      ctx->PSSetShaderResources(0, 1, &hdrSrv);
+      ctx->PSSetSamplers(0, 1, &smp);
+      ctx->Draw(3, 0);
+      ctx->PSSetShaderResources(0, 1, &none);
+    }
+    swap->Present(0, 0);
+    Sleep(15);
+    txt = FirstFile(dir, L"framelog-*.txt");
+  }
+  Sleep(500);  // the writer's last bytes
+  Check(!txt.empty(), "frame log: the `framelog` file got a capture, written as framelog-<time>.txt");
+  std::string text;
+  if (!txt.empty()) {
+    std::ifstream f(txt, std::ios::binary);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    text = ss.str();
+  }
+  Check(text.find("at a frame's first draw") != std::string::npos,
+        "frame log: the capture started at a frame's first draw (after the back buffer)");
+  Check(text.find("---- frame 2") != std::string::npos && text.find("---- frame 3") == std::string::npos,
+        "frame log: frames = 2 gave two whole frames");
+  Check(text.find("Texture2D 64x64 mips 1 array 1 R16G16B16A16_FLOAT") != std::string::npos &&
+            text.find("BACK BUFFER") != std::string::npos && text.find("*BB") != std::string::npos,
+        "frame log: the float target and the back buffer described, the back buffer marked");
+  Check(text.find("ClearRenderTargetView R") != std::string::npos, "frame log: the clears logged");
+  Check(text.find(" ps=") != std::string::npos && text.find(" vs=") != std::string::npos &&
+            text.find("ps=?") == std::string::npos && text.find("vs=?") == std::string::npos,
+        "frame log: every draw's shaders known by their fingerprint");
+  Check(text.find("trilinear") != std::string::npos && text.find("address wrap wrap wrap") != std::string::npos,
+        "frame log: the sampler described");
+  Check(text.find("address clamp clamp clamp") != std::string::npos,
+        "texture fix: the listed shader's draw read through a clamped copy of the wrap sampler");
+  Check(text.find("nan 2048") != std::string::npos && text.find("tone-mapped") != std::string::npos,
+        "frame log: the float target's 2048 NaN pixels counted, its values above 1 tone-mapped");
+  Check(text.find("-read-") != std::string::npos && text.find("final-frame1") != std::string::npos,
+        "frame log: snapshots of the target as read and of the back buffer at frame 1's end");
+  int pngs = 0;
+  const std::wstring folder = txt.empty() ? std::wstring() : txt.substr(0, txt.size() - 4);
+  if (!folder.empty()) FirstFile(folder, L"*.png", &pngs);
+  Check(pngs >= 2, "frame log: the snapshots saved as PNG");
+  int ddss = 0;
+  if (!folder.empty()) FirstFile(folder, L"*.dds", &ddss);
+  Check(ddss >= 1 && text.find("raw values in the .dds") != std::string::npos,
+        "frame log: the float target's raw values saved as DDS too");
+  // The strips: 32 rows of each screen-size target after every draw of frame 1. The float target is the back buffer's
+  // size, so its strip after the NaN draw holds NaN at x 0 and 2.0 (half 0x4000) in red at x 40.
+  std::string stripsTxt, stripsBin;
+  if (!folder.empty()) {
+    std::ifstream a(folder + L"\\strips.txt", std::ios::binary), b(folder + L"\\strips.bin", std::ios::binary);
+    std::stringstream sa, sb;
+    sa << a.rdbuf();
+    sb << b.rdbuf();
+    stripsTxt = sa.str();
+    stripsBin = sb.str();
+  }
+  bool stripOk = false;
+  for (size_t at = stripsTxt.find('\n'); at != std::string::npos && at + 1 < stripsTxt.size();
+       at = stripsTxt.find('\n', at + 1)) {
+    int n = 0, res = 0;
+    unsigned long long call = 0;
+    char fmt[48] = {};
+    unsigned w = 0, rows = 0, bpp = 0;
+    size_t off = 0;
+    if (sscanf_s(stripsTxt.c_str() + at + 1, "%d %llu R%d %47s %u %u %u %zu", &n, &call, &res, fmt,
+                 static_cast<unsigned>(sizeof(fmt)), &w, &rows, &bpp, &off) != 8)
+      continue;
+    if (strcmp(fmt, "R16G16B16A16_FLOAT") || w != 64 || rows != 32 || bpp != 8) continue;
+    if (off + 64 * 32 * 8 > stripsBin.size()) break;
+    uint16_t p0 = 0, p40 = 0;
+    memcpy(&p0, stripsBin.data() + off, 2);
+    memcpy(&p40, stripsBin.data() + off + 40 * 8, 2);
+    stripOk = (p0 & 0x7C00) == 0x7C00 && (p0 & 0x3FF) != 0 && p40 == 0x4000;
+    break;
+  }
+  Check(stripOk && stripsTxt.find("R8G8B8A8_UNORM 64 32 4") != std::string::npos,
+        "frame log: strips.txt/.bin hold the float target's rows after its draw (NaN at x 0, 2.0 at x 40) and the "
+        "back buffer's");
+  Check(text.find("FAULT") == std::string::npos, "frame log: no faults");
+
+  // The texture fix, mode clean: an 8x8 picture, read point by point by the listed shader into a 64x64 target. Columns
+  // 0-1 red with alpha 3 (an island of its own), column 2 empty, column 3 red with alpha 3 touching columns 4-7, green
+  // with alpha 255. Floor 8: all alpha 3 reads 0 (colour kept); floor 0 (a live change, the copy made again): alpha 3
+  // again; island 8: only the lone island's alpha reads 0.
+  uint32_t pic[64];
+  for (int i = 0; i < 64; ++i) {
+    const int col = i % 8;  // R8G8B8A8 as 0xAABBGGRR
+    pic[i] = col == 2 ? 0u : col < 4 ? 0x030000FFu : 0xFF00FF00u;
+  }
+  D3D11_TEXTURE2D_DESC pd{};
+  pd.Width = pd.Height = 8;
+  pd.MipLevels = pd.ArraySize = 1;
+  pd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+  pd.SampleDesc.Count = 1;
+  pd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+  const D3D11_SUBRESOURCE_DATA pinit{pic, 32, 0};
+  ID3D11Texture2D* ptex = nullptr;
+  ID3D11ShaderResourceView* psrv = nullptr;
+  if (SUCCEEDED(dev->CreateTexture2D(&pd, &pinit, &ptex))) dev->CreateShaderResourceView(ptex, nullptr, &psrv);
+  D3D11_TEXTURE2D_DESC od{};
+  od.Width = od.Height = 64;
+  od.MipLevels = od.ArraySize = 1;
+  od.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+  od.SampleDesc.Count = 1;
+  od.BindFlags = D3D11_BIND_RENDER_TARGET;
+  ID3D11Texture2D* otex = nullptr;
+  ID3D11RenderTargetView* ortv = nullptr;
+  if (SUCCEEDED(dev->CreateTexture2D(&od, nullptr, &otex))) dev->CreateRenderTargetView(otex, nullptr, &ortv);
+  od.BindFlags = 0;
+  od.Usage = D3D11_USAGE_STAGING;
+  od.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+  ID3D11Texture2D* ost = nullptr;
+  dev->CreateTexture2D(&od, nullptr, &ost);
+  D3D11_SAMPLER_DESC pointd{};
+  pointd.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
+  pointd.AddressU = pointd.AddressV = pointd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+  pointd.MaxLOD = D3D11_FLOAT32_MAX;
+  ID3D11SamplerState* point = nullptr;
+  dev->CreateSamplerState(&pointd, &point);
+  Check(psrv && ortv && ost && point, "texture fix: the clean test's picture, target and sampler");
+  // Draws the picture through the listed shader; returns the target's pixels at x 10, 50 and 28 of row 32 (the middle),
+  // as 0xAABBGGRR (x 10: the picture's column 1, the lone island; x 28: column 3, faint but touching the green).
+  uint32_t inner = 0;
+  auto readBoth = [&](uint32_t* left, uint32_t* right) {
+    *left = *right = inner = 0;
+    if (!psrv || !ortv || !ost || !point) return;
+    const float clear[4] = {0, 0, 0, 0};
+    ctx->ClearRenderTargetView(ortv, clear);
+    ctx->OMSetRenderTargets(1, &ortv, nullptr);
+    ctx->RSSetViewports(1, &vp);
+    ctx->RSSetState(rs);
+    ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    ctx->IASetInputLayout(nullptr);
+    ctx->VSSetShader(vs, nullptr, 0);
+    ctx->PSSetShader(psRead, nullptr, 0);
+    ctx->PSSetShaderResources(0, 1, &psrv);
+    ctx->PSSetSamplers(0, 1, &point);
+    ctx->Draw(3, 0);
+    ctx->PSSetShaderResources(0, 1, &none);
+    ctx->CopyResource(ost, otex);
+    D3D11_MAPPED_SUBRESOURCE m{};
+    if (SUCCEEDED(ctx->Map(ost, 0, D3D11_MAP_READ, 0, &m))) {
+      const auto* row = reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(m.pData) + m.RowPitch * 32);
+      *left = row[10];
+      *right = row[50];
+      inner = row[28];
+      ctx->Unmap(ost, 0);
+    }
+  };
+  snprintf(fix, sizeof(fix), "fix = 1\r\nmode = clean\r\nfloor = 8\r\nisland = 0\r\nps = %016llX\r\n", fp);
+  WriteFileBytes(dir + L"\\texture_fix.ini", fix, static_cast<DWORD>(strlen(fix)));
+  Sleep(800);
+  uint32_t left = 0, right = 0;
+  readBoth(&left, &right);
+  Check(left == 0x000000FFu && inner == 0x000000FFu && right == 0xFF00FF00u,
+        "texture fix, clean, floor 8: alpha 3 read as 0 (red kept), alpha 255 untouched");
+  snprintf(fix, sizeof(fix), "fix = 1\r\nmode = clean\r\nfloor = 0\r\nisland = 0\r\nps = %016llX\r\n", fp);
+  WriteFileBytes(dir + L"\\texture_fix.ini", fix, static_cast<DWORD>(strlen(fix)));
+  Sleep(800);
+  readBoth(&left, &right);
+  Check(left == 0x030000FFu && inner == 0x030000FFu && right == 0xFF00FF00u,
+        "texture fix, clean, floor 0 (changed live): alpha 3 kept");
+  snprintf(fix, sizeof(fix), "fix = 1\r\nmode = clean\r\nfloor = 0\r\nisland = 8\r\nps = %016llX\r\n", fp);
+  WriteFileBytes(dir + L"\\texture_fix.ini", fix, static_cast<DWORD>(strlen(fix)));
+  Sleep(800);
+  readBoth(&left, &right);
+  Check(left == 0x000000FFu && inner == 0x030000FFu && right == 0xFF00FF00u,
+        "texture fix, clean, island 8: the lone faint island read with alpha 0, the faint texels touching green kept 3");
+  snprintf(fix, sizeof(fix), "fix = 0\r\n");
+  WriteFileBytes(dir + L"\\texture_fix.ini", fix, static_cast<DWORD>(strlen(fix)));
+  Sleep(800);
+  readBoth(&left, &right);
+  Check(left == 0x030000FFu, "texture fix off: the game's own picture read");
+  if (point) point->Release();
+  if (ost) ost->Release();
+  if (ortv) ortv->Release();
+  if (otex) otex->Release();
+  if (psrv) psrv->Release();
+  if (ptex) ptex->Release();
+
+  if (rs) rs->Release();
+  if (smp) smp->Release();
+  if (psRead) psRead->Release();
+  if (psNan) psNan->Release();
+  if (vs) vs->Release();
+  if (prb) prb->Release();
+  if (pnb) pnb->Release();
+  if (vsb) vsb->Release();
+  if (hdrSrv) hdrSrv->Release();
+  if (hdrRtv) hdrRtv->Release();
+  if (hdr) hdr->Release();
+  if (bbv) bbv->Release();
+  if (bb) bb->Release();
+  ctx->ClearState();
+  ctx->Flush();
+  ctx->Release();
+  swap->Release();
+  dev->Release();
+  DestroyWindow(wnd);
+  UnregisterClassW(wc.lpszClassName, wc.hInstance);
+}
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
@@ -503,6 +869,7 @@ int wmain(int argc, wchar_t** argv) {
   SetEnvironmentVariableW(L"EDEXO_HUD_LOG_DIR", argv[1]);
   const std::wstring dir = argv[1];
   DeleteFileW((dir + L"\\surface-2200x1800.png").c_str());
+  DeleteFileW((dir + L"\\texture_fix.ini").c_str());  // made again with the defaults
   DeleteFileW((dir + L"\\surface-2200x1800-opaque.png").c_str());
   const char ini[] = "overlay = 1\r\nsurface = 2200x1800\r\nrect = 0.25 0.25 0.5 0.5\r\nimage = test.bmp\r\n";
   WriteFileBytes(dir + L"\\edexo_hud.ini", ini, sizeof(ini) - 1);
@@ -732,6 +1099,7 @@ int wmain(int argc, wchar_t** argv) {
   }
   PanelModeTest(dev, ctx, dir, panel, panelClear, blueClear, noCull, pipeName);
   if (auto dbg = reinterpret_cast<void(WINAPI*)(void*)>(GetProcAddress(hud, "EdexoHud_Debug"))) dbg(ctx);
+  FrameLogTest(hud, dir);  // a second device (with a swap chain): the DLL watches it from here on
 
   cb->Release();
   if (noCull) noCull->Release();
@@ -757,7 +1125,26 @@ int wmain(int argc, wchar_t** argv) {
   ss << f.rdbuf();
   const std::string log = ss.str();
   Check(Count(log, "real d3d11:") == 1 && log.find("51 of 51 exports") != std::string::npos, "log: real d3d11, 51 of 51");
-  Check(Count(log, "live table copy") == 2, "log: the device and its context got their live tables");
+  Check(Count(log, "live table copy") == 4,
+        "log: each device and its context got their live tables (the test's two devices)");
+  Check(log.find("texture fix: made texture_fix.ini with the defaults") != std::string::npos &&
+            log.find("texture fix: on, mode clamp, pixel shaders ") != std::string::npos &&
+            log.find("-> a clamped copy") != std::string::npos,
+        "log: texture_fix.ini made with the defaults, the test's settings read, a clamped copy made");
+  Check(log.find("texture fix: made texture_fix.ini with the defaults (on, clean, alpha below 3/255 made 0, and islands "
+                 "whose strongest texel is below 8/255, 3 shaders)") != std::string::npos &&
+            log.find("texture fix: on, mode clean (alpha below 8/255 made 0), pixel shaders") != std::string::npos &&
+            log.find("-> a clean copy (alpha below 8/255 made 0)") != std::string::npos &&
+            log.find("-> a clean copy (alpha below 0/255 made 0)") != std::string::npos &&
+            log.find("-> a clean copy (alpha below 0/255 made 0, and islands whose strongest texel is below 8/255); 16 "
+                     "texels in islands made empty, all mips") != std::string::npos &&
+            log.find("mip 0: 2 islands, 1 made empty (16 texels); by strongest texel: 1-7: 1 (16 texels), 8-15: 0 (0), "
+                     "16-32: 0 (0), 33-128: 0 (0), 129-255: 1 (40)") != std::string::npos &&
+            log.find("mip 0 (8x8) alpha 0: 8, 1-2: 0, 3-8: 24, 9-32: 0, 33-128: 0, 129-254: 0, 255: 32") !=
+                std::string::npos,
+        "log: mode clean read, the picture's alpha counted once, its copy made for floor 8, floor 0 and island 8");
+  Check(Count(log, "frame log ready") == 1 && log.find("frame log written:") != std::string::npos,
+        "log: the frame log ready once, and its capture written");
   Check(log.find("(same); Draw slot ours 1") != std::string::npos,
         "log: at the end the context still has our table (Windows' own rewrites did not drop the hooks)");
   {

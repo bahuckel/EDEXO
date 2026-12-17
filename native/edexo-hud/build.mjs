@@ -77,15 +77,18 @@ const cmd = [
   `fxc /nologo /O3 /T vs_5_0 /E VsMain /Vn kOverlayVs /Fh "${join(gen, "overlay_vs.h")}" "${join(src, "overlay.hlsl")}" >nul`,
   `fxc /nologo /O3 /T ps_5_0 /E PsMain /Vn kOverlayPs /Fh "${join(gen, "overlay_ps.h")}" "${join(src, "overlay.hlsl")}" >nul`,
   `fxc /nologo /O3 /T vs_5_0 /E VsPanel /Vn kPanelVs /Fh "${join(gen, "panel_vs.h")}" "${join(src, "panel.hlsl")}" >nul`,
+  // the texture fix's copy pass (mode clean)
+  `fxc /nologo /O3 /T vs_5_0 /E VsFull /Vn kTexFixVs /Fh "${join(gen, "texfix_vs.h")}" "${join(src, "texfix.hlsl")}" >nul`,
+  `fxc /nologo /O3 /T ps_5_0 /E PsClean /Vn kTexFixPs /Fh "${join(gen, "texfix_ps.h")}" "${join(src, "texfix.hlsl")}" >nul`,
   [
     "cl /nologo /c /O2 /MT /EHsc /std:c++20 /W4 /WX /Zi /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN",
     `/I "${gen}"`,
-    `"${join(src, "proxy.cpp")}" "${join(src, "hooks.cpp")}" "${join(src, "log.cpp")}" "${join(src, "overlay.cpp")}" "${join(src, "geometry.cpp")}"`,
+    `"${join(src, "proxy.cpp")}" "${join(src, "hooks.cpp")}" "${join(src, "log.cpp")}" "${join(src, "overlay.cpp")}" "${join(src, "geometry.cpp")}" "${join(src, "framelog.cpp")}" "${join(src, "texfix.cpp")}"`,
   ].join(" "),
   [
     "link /nologo /DLL /OUT:edexo_hud.dll /DEBUG /OPT:REF /OPT:ICF",
     `/DEF:"${join(gen, "edexo_hud.def")}"`,
-    "proxy.obj hooks.obj log.obj overlay.obj geometry.obj thunks.obj kernel32.lib user32.lib ole32.lib windowscodecs.lib",
+    "proxy.obj hooks.obj log.obj overlay.obj geometry.obj framelog.obj texfix.obj thunks.obj kernel32.lib user32.lib ole32.lib windowscodecs.lib",
   ].join(" "),
 ].join(" && ");
 
@@ -108,7 +111,7 @@ if (process.argv.includes("--test")) {
     [
       `call "${vcvars}" >nul`,
       `cd /d "${out}"`,
-      `cl /nologo /O2 /MT /EHsc /std:c++20 /W4 /WX /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN "${join(here, "test", "selftest.cpp")}" /Fe:selftest.exe /link kernel32.lib`,
+      `cl /nologo /O2 /MT /EHsc /std:c++20 /W4 /WX /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN "${join(here, "test", "selftest.cpp")}" /Fe:selftest.exe /link kernel32.lib user32.lib`,
       `"${join(out, "selftest.exe")}" "${logDir}" "${join(out, "edexo_hud.dll")}"`,
     ].join(" && "),
   );
