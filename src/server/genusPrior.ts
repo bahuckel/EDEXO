@@ -91,13 +91,23 @@ export const GENUS_PRIOR_PRESSURE_BANDS_ATM: readonly number[] = [0.002, 0.005, 
 export const GENUS_PRIOR_GRAVITY_BANDS_G: readonly number[] = [0.05, 0.1, 0.15, 0.25, 0.4];
 const band = (v: number, edges: readonly number[]) => String(edges.filter((e) => v >= e).length);
 
-/** The table's cells for a body, finest first — the same keys docs/perf/genus_prior_eval.py writes. */
+/**
+ * The table's cells for a body, finest first — the same keys docs/perf/genus_prior_eval.py writes, and P0v / L0v
+ * (docs/perf/1.4.8/genus_prior_volc.py, 2026-12-17): volcanism kept when the host star is dropped. Star and volcanism
+ * used to go together, and on rocky methane bodies volcanism decides Fumerola against Tussock while the star does not:
+ * a T-dwarf host fell to the pressure / gravity cell without either (owner: Leamao BA-A f2076 2 c, Fumerola 0.65 and
+ * Tussock 0.44 where its silicate cell says 1.00 and 0.08). On every EDDN-year body with all its genera known (373,823)
+ * the new chain is better on every slice: volcanic bodies log-loss 0.834 → 0.743, true genera in the top n 84.8 →
+ * 86.6 %.
+ */
 export function genusPriorCells(
   scan: PlanetScan,
   signals: number,
   hostStar: string | null | undefined,
   /** Leave out the pressure / gravity cells: the veto's limits were measured on the coarser ones. */
   coarse = false,
+  /** The veto's chain: without P0v / L0v, the cells its limits were measured and checked on. */
+  forVeto = false,
 ): string[] {
   const type = bodyFacts(scan).type ?? "?";
   const n = String(Math.min(Math.trunc(signals), 5));
@@ -115,6 +125,7 @@ export function genusPriorCells(
           const gb = band(ms2 / EARTH_G_MS2, GENUS_PRIOR_GRAVITY_BANDS_G);
           return [
             ["P0", type, n, atmo, temp, pb, gb, star, volc],
+            ...(forVeto ? [] : [["P0v", type, n, atmo, temp, pb, gb, volc]]),
             ["P1", type, n, atmo, temp, pb, gb],
           ];
         })()
@@ -122,6 +133,7 @@ export function genusPriorCells(
   return [
     ...fine,
     ["L0", type, n, atmo, temp, star, volc],
+    ...(forVeto ? [] : [["L0v", type, n, atmo, temp, volc]]),
     ["L1", type, n, atmo, temp, star],
     ["L2", type, n, atmo, temp],
     ["L3", type, n, atmo],
@@ -137,10 +149,11 @@ export function genusPriorFor(
   signals: number,
   hostStar: string | null | undefined,
   coarse = false,
+  forVeto = false,
 ): { cell: string; n: number; p: Record<string, number> } | null {
   const file = load(root);
   if (!file) return null;
-  for (const key of genusPriorCells(scan, signals, hostStar, coarse)) {
+  for (const key of genusPriorCells(scan, signals, hostStar, coarse, forVeto)) {
     const c = file.cells[key];
     if (c && c.n >= file.min) return { cell: key, n: c.n, p: c.p };
   }
@@ -186,7 +199,7 @@ export function vetoUnseenGenera(
   if (signals == null || !Number.isFinite(signals) || signals < 1) return;
   // The coarse cells: the limits below were measured on them, and the finer pressure / gravity cells hid real
   // Recepta, Tubus and Aleoida finds when the veto read them (hold-outs A / B / D, 2026-10-16).
-  const prior = genusPriorFor(root, scan, signals, ctx?.parentStarType, true);
+  const prior = genusPriorFor(root, scan, signals, ctx?.parentStarType, true, true);
   if (!prior) return;
   const shown = matches.filter((m) => !m.unlikely);
   const genera = new Set(shown.map((m) => genusPriorKey(m.entry.genus)));
@@ -213,7 +226,7 @@ export function vetoUnseenGenera(
     Fumerola (hold-out D), which the finer cells hid where they grew.
   */
   const fineLimits = file?.vetoFine ?? {};
-  const fine = Object.keys(fineLimits).length ? genusPriorFor(root, scan, signals, ctx?.parentStarType) : null;
+  const fine = Object.keys(fineLimits).length ? genusPriorFor(root, scan, signals, ctx?.parentStarType, false, true) : null;
   const fineCell = fine && fine.cell.startsWith("P") ? fine : null;
   const fineSays = (g: string) => fineCell != null && g in fineLimits && (fineCell.p[g] ?? 0) < fineLimits[g]!;
   const vetoed = [...genera].filter(

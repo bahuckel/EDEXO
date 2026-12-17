@@ -41,6 +41,7 @@ describe("the table's keys", () => {
   it("reads the journal's spellings into the dump's cells, finest first", () => {
     expect(genusPriorCells(hmc({ Volcanism: "minor rocky magma volcanism" }), 1, "K")).toEqual([
       "L0|hmc|1|sulphur dioxide|13|K|rocky",
+      "L0v|hmc|1|sulphur dioxide|13|rocky",
       "L1|hmc|1|sulphur dioxide|13|K",
       "L2|hmc|1|sulphur dioxide|13",
       "L3|hmc|1|sulphur dioxide",
@@ -237,10 +238,43 @@ describe("pressure and gravity cells (2026-10-16)", () => {
   it("puts two pressure / gravity cells in front when both are known, and leaves them out for the veto", () => {
     const scan = hmc({ SurfacePressure: 0.02 * 101_325, SurfaceGravity: 0.3 * 9.80665 });
     const cells = genusPriorCells(scan, 1, "K");
-    expect(cells.slice(0, 2)).toEqual(["P0|hmc|1|sulphur dioxide|13|3|4|K|none", "P1|hmc|1|sulphur dioxide|13|3|4"]);
-    expect(cells[2]).toBe("L0|hmc|1|sulphur dioxide|13|K|none");
+    expect(cells.slice(0, 3)).toEqual([
+      "P0|hmc|1|sulphur dioxide|13|3|4|K|none",
+      "P0v|hmc|1|sulphur dioxide|13|3|4|none",
+      "P1|hmc|1|sulphur dioxide|13|3|4",
+    ]);
+    expect(cells.slice(3, 5)).toEqual(["L0|hmc|1|sulphur dioxide|13|K|none", "L0v|hmc|1|sulphur dioxide|13|none"]);
     expect(genusPriorCells(scan, 1, "K", true)[0]).toBe("L0|hmc|1|sulphur dioxide|13|K|none");
     expect(genusPriorCells(hmc(), 1, "K")[0]).toBe("L0|hmc|1|sulphur dioxide|13|K|none");
+    // The veto's chain stays the one its limits were measured on: no P0v / L0v.
+    expect(genusPriorCells(scan, 1, "K", false, true)).toEqual([
+      "P0|hmc|1|sulphur dioxide|13|3|4|K|none",
+      "P1|hmc|1|sulphur dioxide|13|3|4",
+      "L0|hmc|1|sulphur dioxide|13|K|none",
+      "L1|hmc|1|sulphur dioxide|13|K",
+      "L2|hmc|1|sulphur dioxide|13",
+      "L3|hmc|1|sulphur dioxide",
+      "L4|hmc|1",
+      "L5|1",
+    ]);
+  });
+
+  it("keeps the volcanism when the host star has too few bodies (owner 2026-12-17: Leamao BA-A f2076 2 c)", () => {
+    // Rocky, 4 signals, thin methane, 90 K, 0.063 atm, 0.101 g, a T dwarf host, silicate vapour geysers.
+    const scan = {
+      PlanetClass: "Rocky body",
+      AtmosphereType: "Methane",
+      Atmosphere: "thin methane atmosphere",
+      Volcanism: "major silicate vapour geysers volcanism",
+      SurfaceTemperature: 90.2,
+      SurfacePressure: 6379,
+      SurfaceGravity: 0.9919,
+    } as unknown as PlanetScan;
+    const p = genusPriorFor(root, scan, 4, "T")!;
+    expect(p.cell).toBe("P0v|rocky|4|methane|4|4|2|silicate");
+    // Silicate vapour bodies like it carry Fumerola nearly always and Tussock seldom (was 0.65 / 0.44 without it).
+    expect(p.p[genusPriorKey("Fumerola")]).toBeGreaterThan(0.95);
+    expect(p.p[genusPriorKey("Tussock")]).toBeLessThan(0.15);
   });
 
   it("finds a pressure / gravity cell for a common body", () => {

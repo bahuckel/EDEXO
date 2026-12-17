@@ -90,10 +90,12 @@ function bandWords(b: string | undefined, edges: readonly number[], unit: string
 
 function cellWords(cell: string): string {
   const all = cell.split("|");
-  // The pressure / gravity cells carry two more fields after the temperature band (genusPriorCells).
-  const pg = all[0] === "P0" || all[0] === "P1";
+  // The pressure / gravity cells carry two more fields after the temperature band (genusPriorCells); P0v and L0v
+  // keep the volcanism without the star (1.4.8).
+  const pg = all[0] === "P0" || all[0] === "P1" || all[0] === "P0v";
   const [level, type, n, atmo, temp] = all;
-  const [star, volc] = pg ? [all[7], all[8]] : [all[5], all[6]];
+  const [star, volc] =
+    all[0] === "P0v" ? [undefined, all[7]] : all[0] === "L0v" ? [undefined, all[5]] : pg ? [all[7], all[8]] : [all[5], all[6]];
   const parts: string[] = [];
   if (level === "L5") return `bodies with ${type} signal${type === "1" ? "" : "s"}`;
   if (type) parts.push(type === "hmc" ? "HMC" : type);
