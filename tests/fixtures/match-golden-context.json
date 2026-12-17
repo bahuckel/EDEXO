@@ -713,7 +713,7 @@
         "Landable": true,
         "MassEM": 0.080197,
         "SemiMajorAxis": 92573065161.70502,
-        "Eccentricity": 0.00001,
+        "Eccentricity": 1e-05,
         "TidalLock": false,
         "TerraformState": ""
       },
@@ -909,7 +909,6 @@
       },
       "candidates": [
         "bacterium_bacterium_aurasus",
-        "cactoida_cactoida_vermis",
         "concha_concha_labiata",
         "tussock_tussock_propagito"
       ],
@@ -931,6 +930,7 @@
         "bacterium_bacterium_volu",
         "cactoida_cactoida_lapis",
         "cactoida_cactoida_peperatis",
+        "cactoida_cactoida_vermis",
         "concha_concha_aureolas",
         "concha_concha_biconcavis",
         "electricae_electricae_pluma",

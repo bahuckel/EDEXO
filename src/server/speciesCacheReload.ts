@@ -11,6 +11,7 @@ import { clearColourStarNeverCache } from "./colourStarNever.js";
 import { clearEddnTemperatureRangeCache } from "./eddnTemperatureRange.js";
 import { clearEddsnColourVariantsCache } from "./eddsnColourVariants.js";
 import { clearExomasteryProfileCache } from "./exomasteryProfile.js";
+import { clearAtmosphereRescueVetoes } from "./speciesAtmosphereObservations.js";
 import { clearExpeditionCache } from "./expeditionService.js";
 import { clearFieldGuideCache } from "./fieldGuide.js";
 import { clearFirmTemperatureEdgesCache } from "./firmTemperatureEdges.js";
@@ -62,6 +63,7 @@ export function reloadSpeciesDerivedCaches(): void {
   clearFootScannedCatalogCache();
   clearFootCatalogSpeciesDb();
   clearExomasteryProfileCache();
+  clearAtmosphereRescueVetoes();
   clearColourProfileCache();
   clearEncyclopediaPayloadCache();
   clearFieldGuideCache();

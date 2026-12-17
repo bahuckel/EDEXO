@@ -119,7 +119,16 @@ export function atmosphereTypeGate(run: GateRun): void {
             c.offListAtmosphereNeedsVolcanism === true &&
             volcanismKnown &&
             !presenceReportsAnyVolcanism(scan);
-          if (observedHere && rescueBarred) {
+          if (observedHere?.eddnYearTotal != null) {
+            failures.push({
+              field: "AtmosphereType",
+              soft: true,
+              detail:
+                `${atmoNorm} — outside the codex list; ${observedHere.observations} of ${observedHere.total} observed bodies ` +
+                `are ${observedHere.label}, but none of its ${observedHere.eddnYearTotal.toLocaleString("en-US")} bodies in a ` +
+                `year of EDDN finds. ${DEMOTED_NOTE}`,
+            });
+          } else if (observedHere && rescueBarred) {
             failures.push({
               field: "AtmosphereType",
               soft: true,

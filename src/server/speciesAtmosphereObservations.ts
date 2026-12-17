@@ -27,6 +27,8 @@ import { loadExomasteryProfile } from "./exomasteryProfile.js";
 import { getProjectRoot } from "./paths.js";
 import { observationFloor } from "./observationFloors.js";
 import { isNoAtmosphereText, stripAtmosphereDensity } from "../shared/atmosphereText.js";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
 const ATMOSPHERE_PATH = "body.atmosphereType";
 
@@ -98,6 +100,42 @@ export interface AtmosphereObservation {
   total: number;
   /** The corpus' own label for the largest bucket that matched, for the card. */
   label: string;
+  /**
+   * Set when a year of EDDN finds contradicts the profile here (data/exomastery/atmosphere-rescue-veto.json): the
+   * species' bodies in that year, none of them under this atmosphere. The gate then does not rescue.
+   */
+  eddnYearTotal?: number;
+}
+
+/**
+ * Off-list rescues a year of EDDN finds contradicts (1.4.8, owner 2026-12-17). Cactoida vermis' profile holds 134 of
+ * 18,511 bodies under thin carbon dioxide; its 6,677 bodies over the EDDN year hold none (91 of 91 water in hold-out
+ * D), and 1,445 shown rows on fully identified carbon dioxide bodies never came true. Built by
+ * docs/perf/1.4.8/yr/atmo_rescue_veto.py: a pair is listed when the profile's share would expect >= 10 of the year's
+ * bodies under the atmosphere and none was logged.
+ */
+let vetoMemo: { root: string; byKey: Map<string, number> } | null = null;
+/** Refresh exomastery re-reads the veto file (speciesCacheReload.ts). */
+export function clearAtmosphereRescueVetoes(): void {
+  vetoMemo = null;
+}
+function rescueVetoes(root: string): Map<string, number> {
+  if (vetoMemo?.root === root) return vetoMemo.byKey;
+  const byKey = new Map<string, number>();
+  try {
+    const f = JSON.parse(readFileSync(path.join(root, "data", "exomastery", "atmosphere-rescue-veto.json"), "utf8")) as {
+      pairs?: { species?: string; atmosphere?: string; eddnYearTotal?: number }[];
+    };
+    for (const p of f.pairs ?? []) {
+      if (p.species && p.atmosphere && Number.isFinite(p.eddnYearTotal)) {
+        byKey.set(`${p.species}|${atmosphereObservationKey(p.atmosphere)}`, p.eddnYearTotal!);
+      }
+    }
+  } catch {
+    /* no file: no vetoes */
+  }
+  vetoMemo = { root, byKey };
+  return byKey;
 }
 
 let rootOverride: string | null = null;
@@ -136,5 +174,6 @@ export function observedUnderAtmosphere(
     }
   }
   if (total <= 0 || observations < MIN_ATMOSPHERE_OBSERVATIONS) return null;
-  return { observations, total, label };
+  const eddnYearTotal = rescueVetoes(root).get(`${entry.id}|${key}`);
+  return { observations, total, label, ...(eddnYearTotal != null ? { eddnYearTotal } : {}) };
 }

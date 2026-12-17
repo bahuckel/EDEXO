@@ -1,0 +1,15 @@
+{
+ "formatVersion": 1,
+ "about": "Off-list atmosphere rescues a year of EDDN finds contradicts (1.4.8, owner 2026-12-17): the species' exomastery profile holds >= 10 bodies under the atmosphere, its share would expect >= 10 of the species' EDDN-year bodies under it, and none was logged. matchSpeciesGatesAtmosphere.ts does not rescue these (the row stays behind 'unlikely'). docs/perf/1.4.8/yr/atmo_rescue_veto.py.",
+ "pairs": [
+  {
+   "species": "cactoida_cactoida_vermis",
+   "atmosphere": "Thin Carbon dioxide",
+   "profile": 134,
+   "profileTotal": 18511,
+   "eddnYear": 0,
+   "eddnYearTotal": 6677,
+   "expected": 48.3
+  }
+ ]
+}

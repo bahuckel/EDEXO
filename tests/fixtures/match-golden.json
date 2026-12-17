@@ -530,7 +530,6 @@
       "candidates": [
         "anemone_prasinum_bioluminescent",
         "bacterium_bacterium_aurasus",
-        "cactoida_cactoida_vermis",
         "concha_concha_labiata",
         "frutexa_frutexa_acus",
         "frutexa_frutexa_fera",
@@ -554,6 +553,7 @@
         "bacterium_bacterium_volu",
         "cactoida_cactoida_lapis",
         "cactoida_cactoida_peperatis",
+        "cactoida_cactoida_vermis",
         "concha_concha_aureolas",
         "concha_concha_biconcavis",
         "electricae_electricae_pluma",
