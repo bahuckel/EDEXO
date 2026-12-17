@@ -1,0 +1,81 @@
+# The station index (stations.bin.gz + stations.meta.json on the galaxy-index release), rebuilt daily from Spansh's
+# nightly galaxy_stations.json.gz (plan-1.4.8 item 16, owner 2026-12-18: the galaxy map's stations were the
+# 2026-10-12 build, colonised systems missing). The 4.8 GB dump streams through scripts/build-stations-index.py on the
+# runner and is never kept; players download the ~16 MB index. A day Spansh did not rebuild (same Last-Modified as
+# the release's meta) downloads nothing. Same names and format every day, so every app version keeps reading it. The
+# builder comes from main once main has it, from dev-1.4.8 until then.
+name: Station index
+
+on:
+  schedule:
+    # 23:47 UTC: after Spansh's nightly dumps (galaxy_stations.json.gz was last written at 21:37 UTC).
+    - cron: "47 23 * * *"
+  workflow_dispatch:
+    inputs:
+      fresh:
+        description: "Build even when Spansh's file has not changed since the release's index"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stations-index
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DUMP: https://downloads.spansh.co.uk/galaxy_stations.json.gz
+      UA: ED-Exo-Compare station index (+https://github.com/bahuckel/EDEXO)
+    steps:
+      - name: Pick the code
+        id: ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/contents/scripts/build-stations-index.py?ref=main" --silent 2>/dev/null; then
+            echo "ref=main" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=dev-1.4.8" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.ref.outputs.ref }}
+
+      - name: Has Spansh rebuilt it?
+        id: src
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          modified=$(curl -sSIL -A "$UA" "$DUMP" | tr -d '\r' | awk -F': ' 'tolower($1)=="last-modified"{v=$2} END{print v}')
+          if [ -z "$modified" ]; then echo "Spansh's file did not answer"; exit 1; fi
+          echo "modified=$modified" >> "$GITHUB_OUTPUT"
+          have=$(gh release download galaxy-index --repo "${{ github.repository }}" --pattern stations.meta.json --output - 2>/dev/null \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin).get("sourceModified") or "")' 2>/dev/null || true)
+          echo "Spansh: $modified; release index built from: ${have:-unknown}"
+          if [ "$modified" = "$have" ] && [ "${{ inputs.fresh }}" != "true" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the index
+        if: steps.src.outputs.build == 'true'
+        run: |
+          set -o pipefail
+          curl -sSL --retry 3 -A "$UA" "$DUMP" | python3 scripts/build-stations-index.py - out "${{ steps.src.outputs.modified }}"
+
+      - name: Upload to the galaxy-index release
+        if: steps.src.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The index first, then its meta: an app reads the meta to decide, so it never takes a new meta with an old file.
+          gh release upload galaxy-index out/stations.bin.gz --clobber --repo "${{ github.repository }}"
+          gh release upload galaxy-index out/stations.meta.json --clobber --repo "${{ github.repository }}"
+          cat out/stations.meta.json
