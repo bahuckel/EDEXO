@@ -49,6 +49,17 @@ export var HUD_SECTION_LABEL = {
 };
 /** @type {Record<string, string>} */
 export var HUD_PATH_BY_SECTION = {};
+
+/**
+ * "3 on: Discovery scan, Next jump, Exo-distance tracker" for a closed drawer's line (owner, 2026-12-14: the section
+ * rows went into a drawer).
+ * @param {string[]} sections
+ */
+export function sectionsLine(sections) {
+  if (!sections.length) return "none on";
+  var names = sections.map(function (s) { return HUD_SECTION_LABEL[/** @type {keyof typeof HUD_SECTION_LABEL} */ (s)] || s; });
+  return sections.length + " on: " + names.slice(0, 3).join(", ") + (names.length > 3 ? ", …" : "");
+}
 var LS_HUD_MERGE = "edexoHudMerge";
 const ovMerge = /** @type {HTMLInputElement | null} */ (document.getElementById("ovMerge"));
 export function hudMergeOn() {
@@ -215,6 +226,8 @@ async function refreshOverlayMenuChecks() {
     if (mark) mark.textContent = on ? "✓" : "";
   });
   if (ovMerge) ovMerge.checked = hudMergeOn();
+  var count = document.getElementById("ovSectionsCount");
+  if (count) count.textContent = sectionsLine(active);
   void refreshPhoneSections();
 }
 

@@ -36,8 +36,15 @@ export function toHex(c: Rgb): string {
   which the launcher writes on every change. On the PC the local keys still win.
 */
 export const PHONE = /[?&]phone=1(&|$)/.test(String(location.search || ""));
+/*
+  The cockpit's copy (electron/hudCockpit.cjs, owner test): drawn off screen for edexo_hud.dll, so it has no place on
+  a screen; the angle is the one set, as a HUD at the top right has it.
+*/
+export const COCKPIT = /[?&]cockpit=1(&|$)/.test(String(location.search || ""));
 export function serverPref(key: string): string | null {
-  const p = HUD.serverPrefs as Record<string, unknown> | null;
+  // The cockpit copy: its own Look over the launcher's settings (HUD.cockpitLook, owner 2026-12-15).
+  const own = COCKPIT && HUD.cockpitLook ? HUD.cockpitLook : null;
+  const p = (own ? { ...(HUD.serverPrefs ?? {}), ...own } : HUD.serverPrefs) as Record<string, unknown> | null;
   if (!p) return null;
   const bool = (v: unknown) => (typeof v === "boolean" ? (v ? "1" : "0") : null);
   const numStr = (v: unknown) => (typeof v === "number" ? String(v) : null);
@@ -146,9 +153,12 @@ export function hudScreenPlace(win: { x: number; y: number; w: number; h: number
   return { h: axis(win.x, win.w, screen.x, screen.w), v: down === 0 ? 0 : -down };
 }
 
-/** This window's place on its screen; a phone (held in the hand) counts as flush right and top: the angle as set. */
+/**
+ * This window's place on its screen; a phone (held in the hand) and the cockpit's copy count as flush right and top:
+ * the angle as set.
+ */
 export function currentScreenPlace(): { h: number; v: number } {
-  if (PHONE || typeof window === "undefined" || !window.screen) return { h: 1, v: 1 };
+  if (PHONE || COCKPIT || typeof window === "undefined" || !window.screen) return { h: 1, v: 1 };
   const sc = window.screen as Screen & { availLeft?: number; availTop?: number };
   // A screen of no size (some embedded browsers): the angle as set, not flat.
   if (!(sc.availWidth > 0 && sc.availHeight > 0)) return { h: 1, v: 1 };
@@ -237,7 +247,10 @@ export function applyTheme(opts?: { quiet?: boolean }): void {
     level with the middle or straight above or below it, the other way round below it).
   */
   const place = currentScreenPlace();
-  const tilt = PHONE ? 0 : Math.round(place.h * clampNum(pref("edexoHudTilt", "15"), -35, 35, 15) * 10) / 10;
+  // The cockpit copy: its slot's own angle (hudCockpit.cjs lookFor), flat until it arrives (owner 2026-12-15).
+  const ownAngle = !COCKPIT || !!HUD.cockpitLook;
+  const tilt =
+    PHONE || !ownAngle ? 0 : Math.round(place.h * clampNum(pref("edexoHudTilt", "15"), -35, 35, 15) * 10) / 10;
   st.setProperty("--hud-tilt", tilt + "deg");
   st.setProperty("--hud-tilt-origin", tilt >= 0 ? "left" : "right");
   /*
@@ -246,7 +259,7 @@ export function applyTheme(opts?: { quiet?: boolean }): void {
     lifts one end and lowers the other by half the width × tan(angle), which the window has to hold:
     that much padding above and below.
   */
-  const slantMode = !PHONE && pref("edexoHudTiltMode", "turn") === "slant";
+  const slantMode = !PHONE && ownAngle && pref("edexoHudTiltMode", "turn") === "slant";
   cls.toggle("hud-tilt--slant", slantMode);
   const slant = Math.round(place.h * place.v * clampNum(pref("edexoHudSlant", "6"), -15, 15, 6) * 10) / 10;
   st.setProperty("--hud-slant", -slant + "deg");

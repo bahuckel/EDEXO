@@ -23,6 +23,8 @@ const { hudPathFrom, hudWidthFrom, hudHeightFrom } = require("./hudWindows.cjs")
  * @property {ReturnType<typeof import("./quitFlow.cjs").createQuitFlow>} quitFlow
  * @property {{ closeToTray: () => boolean, setCloseToTray: (on: boolean) => void,
  *   trayAvailability: () => { available: boolean, reason?: string } }} tray
+ * @property {{ get: () => object, set: (patch: object) => object }} [cockpit]  the cockpit HUD's settings (hudCockpit.cjs:
+ *   the launcher's Overlay > d3d11 tab)
  * @property {{ get: () => string, set: (c: import("./closeAsk.cjs").CloseAppChoice) => void }} [closeApp]  closing the app
  *   window: ask, close both or keep the launcher (closeAsk.cjs, plan-1.4.5.md §4f)
  * @property {ReturnType<typeof gpuSafe.graphicsMode>} graphics  this start's graphics mode
@@ -37,7 +39,7 @@ const { hudPathFrom, hudWidthFrom, hudHeightFrom } = require("./hudWindows.cjs")
  * @param {import("electron").NativeImage | null} iconForChild  the app's icon for the windows it opens
  */
 function registerLauncherIpc(
-  { electron, huds, aim, appWindows, keybinds, trayControl, quitFlow, tray, closeApp, graphics, gpuSafeDir, hotkey, getRuntime, getMainWindow },
+  { electron, huds, aim, appWindows, keybinds, trayControl, quitFlow, tray, closeApp, cockpit, graphics, gpuSafeDir, hotkey, getRuntime, getMainWindow },
   iconForChild,
 ) {
   const { app, dialog, ipcMain, BrowserWindow } = electron;
@@ -77,6 +79,16 @@ function registerLauncherIpc(
   );
 
   ipcMain.handle("edexo:get-tray-pref", () => ({ enabled: closeToTray(), ...trayAvailability() }));
+  /*
+    The cockpit HUD (hudCockpit.cjs, owner test): its settings, as the launcher's Overlay > d3d11 tab shows them. Any
+    page may read them; only the launcher changes them (a refused change answers with the settings as they are).
+  */
+  ipcMain.handle("edexo:get-cockpit-hud", () => (cockpit ? cockpit.get() : { unavailable: true }));
+  ipcMain.handle("edexo:set-cockpit-hud", (evt, patch) => {
+    if (!cockpit) return { ok: false, unavailable: true };
+    if (!fromLauncher(evt) || !patch || typeof patch !== "object") return { ok: false, settings: cockpit.get() };
+    return cockpit.set(patch);
+  });
   // Closing the app window (§4f): "ask", "both" or "app"; only the launcher changes it.
   ipcMain.handle("edexo:get-close-app-pref", () => ({ choice: closeApp?.get() ?? "ask" }));
   ipcMain.handle("edexo:set-close-app-pref", (evt, opts) => {

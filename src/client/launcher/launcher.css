@@ -1694,6 +1694,64 @@ input[type="checkbox"] {
   padding: 4px 8px;
   font-size: 0.64rem;
 }
+/* The Overlay dialog's two tabs, Electron and d3d11 (owner, 2026-12-14): the Show / Hide switch's look. */
+.hud-vis.overlay-tabs {
+  display: flex;
+  margin: 0 0 12px;
+}
+.hud-vis.overlay-tabs .hud-vis-btn {
+  flex: 1;
+  padding: 7px 12px;
+}
+.hud-vis.overlay-tabs .hud-vis-btn[aria-pressed="true"] {
+  cursor: default;
+}
+/* The shared settings sit in whichever tab is open; rows for one kind of HUD only stay out of the other's. */
+#ovPaneD3d .ov-win-only,
+#ovPaneElectron .ov-cockpit-only {
+  display: none !important;
+}
+#ovPaneD3d #ovSharedSettings {
+  margin-top: 10px;
+  border-top: 1px solid var(--hud-dim);
+  padding-top: 4px;
+}
+/* HUD slots: the picked one lit, + Add and Remove beside them. */
+.ck-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+.ck-slot-bar {
+  flex-wrap: wrap;
+}
+/* `hidden` has to win over the rows' own display (flex). */
+.ck-slots[hidden],
+#ovPaneD3d .hud-set-row[hidden] {
+  display: none;
+}
+.ck-slot-bar .hud-vis-btn {
+  min-width: 2.4rem;
+}
+/* The section rows' drawer: closed, it still says what is on. */
+.overlay-sections > summary .overlay-sections-count {
+  margin-left: 0.6em;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--hud-text);
+  opacity: 0.8;
+}
+.overlay-sections .overlay-menu-grid {
+  margin-top: 6px;
+}
+.hud-set-row input[type="range"] {
+  flex: 1;
+  max-width: 14rem;
+}
+
 /* Show / Hide: a two-way switch, the current state lit (owner, 2026-09-28). */
 .hud-vis {
   display: inline-flex;
@@ -1860,6 +1918,64 @@ input[type="checkbox"] {
   border: 1px solid var(--warn, #d9822b);
   border-left-width: 3px;
   background: rgba(217, 130, 43, 0.09);
+}
+/* The d3d11 tab's "EDEXO's DLL in the game" box (hudDllInstall.js): one row per game folder. */
+.hud-dll {
+  margin: 8px 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+}
+.hud-dll .hint {
+  margin: 0 0 6px;
+}
+.hud-dll-rows {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+}
+.hud-dll-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+}
+.hud-dll-dir {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.72rem;
+}
+.hud-dll-state {
+  font-size: 0.72rem;
+}
+.hud-dll-state--installed {
+  color: var(--ok, #5fbf7a);
+}
+.hud-dll-state--outdated,
+.hud-dll-state--blocked {
+  color: var(--warn, #d9822b);
+}
+.hud-dll-actions {
+  margin-bottom: 6px;
+}
+.hud-dll-acts {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.hud-dll-manual summary {
+  cursor: pointer;
+  font-size: 0.75rem;
+}
+.hud-dll-steps {
+  padding-left: 18px;
+}
+.hud-dll-steps li {
+  margin-bottom: 4px;
 }
 /* "Experimental" beside a HUD setting that is still being tested (screen marker, pitch reader). */
 .hud-exp {

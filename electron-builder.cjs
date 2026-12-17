@@ -57,7 +57,14 @@ const win = {
   target: [{ target: "portable", arch: ["x64"] }],
   icon: "build/icon.ico",
   // The HUD's foreground watcher (native/src/fgwatch.rs, 1.3.1; scripts/build-native.mjs builds it): Windows only.
-  extraResources: [{ from: "build/native/edexo-fgwatch.exe", to: "edexo/edexo-fgwatch.exe" }],
+  /*
+    The cockpit HUD's DLL (native/edexo-hud, plan-1.4.8 item 17): the launcher's d3d11 tab installs it into the game
+    folder (src/server/hudDllInstall.ts looks for it here, beside app.cjs). scripts/build-native.mjs builds it.
+  */
+  extraResources: [
+    { from: "build/native/edexo-fgwatch.exe", to: "edexo/edexo-fgwatch.exe" },
+    { from: "build/native/edexo-hud/edexo_hud.dll", to: "edexo/edexo_hud.dll" },
+  ],
 };
 
 if (usePfx) {
@@ -126,6 +133,7 @@ module.exports = {
     "electron/hudWindows.cjs",
     "electron/hudGeometry.cjs",
     "electron/hudWindowOptions.cjs",
+    "electron/hudCockpit.cjs",
     "electron/aimWindow.cjs",
     "electron/hudHost.cjs",
     "electron/tray.cjs",

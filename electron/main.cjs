@@ -31,6 +31,7 @@ const {
 } = require("./hudWindows.cjs");
 const { createTrayControl } = require("./tray.cjs");
 const { createAimWindow } = require("./aimWindow.cjs");
+const { createHudCockpit, sectionOrderOf } = require("./hudCockpit.cjs");
 const { createKeybinds } = require("./keybinds.cjs");
 const { createTabWindows } = require("./tabWindows.cjs");
 const updater = require("./updater.cjs");
@@ -170,6 +171,23 @@ const huds = createHudWindows({
       }
     }
   },
+});
+
+/*
+  The HUD in the cockpit (owner test, hudCockpit.cjs): EDEXO's HUD page drawn off screen for the game's edexo_hud.dll,
+  only while that DLL's settings ask for it. Started with the HUD windows (below), once the app and the server run.
+*/
+const cockpit = createHudCockpit({
+  electron: { BrowserWindow },
+  getBaseUrl: () => (runtime ? runtime.getLocalBaseUrl() : null),
+  getPathnames: () => {
+    const open = huds.paths();
+    if (open.length) return open;
+    const l = /** @type {{ lastOpen?: { pathname: string }[] }} */ (huds.layout());
+    return Array.isArray(l.lastOpen) ? l.lastOpen.map((o) => o.pathname) : [];
+  },
+  getOrder: () => sectionOrderOf(/** @type {{ order?: unknown }} */ (huds.layout()).order),
+  log: (m) => huds.log(m),
 });
 
 aim = createAimWindow({
@@ -410,6 +428,7 @@ function registerFootOverlayIpc(iconForChild) {
       quitFlow,
       tray: { closeToTray, setCloseToTray, trayAvailability },
       closeApp: { get: closeAppChoice, set: setCloseAppChoice },
+      cockpit: { get: () => cockpit.getSettings(), set: (patch) => cockpit.setSettings(/** @type {Record<string, unknown>} */ (patch)) },
       graphics,
       gpuSafeDir,
       hotkey: {
@@ -900,6 +919,7 @@ async function start() {
       if (restored) return;
       restored = true;
       void huds.restore(winIcon);
+      cockpit.start();
     };
     launcher.webContents.once("did-finish-load", () => setTimeout(restoreHuds, 250));
     setTimeout(restoreHuds, 5000);
@@ -925,6 +945,7 @@ async function start() {
     if (quitFlow.holdExitForBackup(e)) return;
     huds.dispose();
     aim?.dispose();
+    cockpit.dispose();
     trayControl.destroy();
     // The launcher is still the app: closing it closes the app window too, as it always quit — and every other
     // window (galaxy map, privacy page, torn-off tabs): one left open kept the app alive with no launcher and no tray,
@@ -1218,6 +1239,7 @@ function closeForQuit() {
   }
   huds.dispose();
   aim?.dispose();
+  cockpit.dispose();
   if (foregroundStartTimer) clearTimeout(foregroundStartTimer);
   foreground?.stop();
   trayControl.destroy();

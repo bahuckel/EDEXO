@@ -18,6 +18,28 @@ interface EdexoHudOpenResult {
 /** `cb` with each message on a channel; the returned function stops it. */
 type EdexoListen = (cb: (value: BridgeAnswer) => void) => () => void;
 
+/** One HUD slot of the cockpit HUD (electron/hudCockpit.cjs CockpitSlot). */
+interface CockpitHudSlot {
+  sections: string[];
+  surface: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  turn: number;
+  brightness: number;
+  opacity: number;
+}
+/** The cockpit HUD's settings (electron/hudCockpit.cjs CockpitSettings). */
+interface CockpitHudSettings {
+  enabled: boolean;
+  place: "panel" | "texture";
+  colour: "auto" | "linear" | "screen";
+  slotMode: boolean;
+  edit: number;
+  slots: CockpitHudSlot[];
+}
+
 interface EdexoBridge {
   /** The app window with EDEXO's own title bar (main.cjs: no Windows caption). */
   customTitleBar: boolean;
@@ -53,6 +75,14 @@ interface EdexoBridge {
   onHudChainOffers: EdexoListen;
   /** Close to tray: `{ enabled, available, reason? }`. */
   getTrayPref(): Promise<BridgeAnswer>;
+  /** The cockpit HUD's settings (electron/hudCockpit.cjs; the launcher's Overlay > d3d11 tab). */
+  getCockpitHud?(): Promise<CockpitHudSettings & { file?: string | null; fileFound?: boolean; unavailable?: boolean }>;
+  setCockpitHud?(patch: Record<string, unknown>): Promise<{
+    ok: boolean;
+    settings?: CockpitHudSettings;
+    error?: string;
+    unavailable?: boolean;
+  }>;
   /** Closing the app window (plan-1.4.5.md §4f): `{ choice: "ask" | "both" | "app" }`. */
   getCloseAppPref?(): Promise<{ choice: "ask" | "both" | "app" }>;
   setCloseAppPref?(opts: { choice: "ask" | "both" | "app" }): Promise<{ choice: "ask" | "both" | "app" }>;
