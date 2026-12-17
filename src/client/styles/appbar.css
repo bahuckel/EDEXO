@@ -777,3 +777,49 @@
 .apis-call--err .apis-call__result {
   color: var(--danger-soft);
 }
+
+/* Help (plan-1.4.8 item 19; header/HelpMenu.tsx): the tour and contact links. */
+.help-menu {
+  position: relative;
+  display: inline-flex;
+}
+.help-menu__list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: var(--z-menu);
+  min-width: 15rem;
+  padding: 0.25rem;
+  background: var(--panel);
+  border: 1px solid var(--accent-a38);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+.help-menu__item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0.35rem 0.6rem;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+.help-menu__item:hover,
+.help-menu__item:focus-visible {
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--accent-bright);
+}
+.help-menu__item .dim {
+  font-size: var(--fs-xs, 0.72rem);
+}
+.help-menu__label {
+  display: block;
+  padding: 0.4rem 0.6rem 0.1rem;
+  color: var(--accent);
+  font-size: var(--fs-xs, 0.72rem);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+html.custom-title-bar .help-menu__list {
+  -webkit-app-region: no-drag;
+}

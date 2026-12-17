@@ -23,6 +23,7 @@ import { tabStore } from "../tabs/tabStore";
 import { isThisPc } from "../thisPc";
 import { DUE_CLASS, useGalaxyIndexDue } from "../galaxyIndexDue";
 import { Route } from "lucide-react";
+import { HelpMenu } from "./HelpMenu";
 
 /** An entry on the wide app bar, where the menu is the bar itself: an ordinary button. */
 const NOT_MENU_ITEM = {} as const;
@@ -265,6 +266,8 @@ export const AppMenuEntries = memo(function AppMenuEntries({
           <IconOptions />
         </button>
       </Tooltip>
+      {/* Help (plan-1.4.8 item 19): the tour and contact links. */}
+      <HelpMenu asMenu={asMenu} />
     </>
   );
 });
