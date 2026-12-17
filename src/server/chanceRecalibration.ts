@@ -25,16 +25,28 @@
  * 0.05132 -> 0.05106, no true row added under 1 %); the FSS maps of Stratum, Tubus, Cactoida and Sinuous Tuber
  * refitted on the new split's chances (research-13122026/species-logodds.md §10). The five near-neutral powers stay
  * just off 1 on purpose: at exactly 1 the softening and its 1 % floor are skipped.
+ *
+ * 2026-12-17 (1.4.8, owner: "4 signals, 8 candidates" on Leamao BA-A f2076 2 c): one map per genus cannot tell bodies
+ * apart. Tussock rows that read under 15 % came true 34 % of the time over the year, so the map lifted them, but on
+ * rocky methane bodies with major silicate volcanism the same rows came true 0 of 63 times while reading 27 %. Before a
+ * DSS each row now takes the map of the finest body type that held enough rows (`cells`, levels in `cellLevels`:
+ * atmosphere, + volcanism none / any, + signal count 1-4+, + planet class), each cell fitted toward its parent cell's
+ * map (8 pseudo-rows per 5 % bin; a cell needs 30 rows), the genus map above them. Year run of the 1.4.8 genus table,
+ * fit on 4 of 5 parts of the bodies, scored on the fifth: Brier on rows under 99.5 % 0.1481 -> 0.1411, better for every
+ * genus (docs/perf/1.4.8/yr/recal_shrink.py). Which rows show is unchanged.
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import type { SpeciesMatch } from "../shared/types.js";
+import type { PlanetScan, SpeciesMatch } from "../shared/types.js";
 
 type Point = [shown: number, real: number];
 
 interface RecalFile {
   pooled: Point[];
   genera: Record<string, Point[]>;
+  /** Before a DSS, per body type: "genus|atmosphere|volcanism|signals|class" keys, coarse levels first in `cellLevels`. */
+  cells: Record<string, Point[]>;
+  cellLevels: (keyof RecalBodyFacts)[][];
   /** After a DSS: the power each genus's chances are raised to (absent: left as they are). */
   dssSoften: Record<string, number>;
 }
@@ -57,7 +69,13 @@ function load(root: string): RecalFile | null {
     if (existsSync(p)) {
       const j = JSON.parse(readFileSync(p, "utf8")) as Partial<RecalFile>;
       if (Array.isArray(j.pooled) && j.pooled.length && j.genera) {
-        file = { pooled: j.pooled, genera: j.genera, dssSoften: j.dssSoften && typeof j.dssSoften === "object" ? j.dssSoften : {} };
+        file = {
+          pooled: j.pooled,
+          genera: j.genera,
+          dssSoften: j.dssSoften && typeof j.dssSoften === "object" ? j.dssSoften : {},
+          cells: j.cells && typeof j.cells === "object" ? j.cells : {},
+          cellLevels: Array.isArray(j.cellLevels) ? j.cellLevels : [],
+        };
       }
     }
   } catch {
@@ -81,12 +99,59 @@ function along(m: Point[], x: number): number {
   return last[1];
 }
 
-/** The corrected FSS chance of a row of `genus` shown at `pct`, or `pct` itself when there is nothing to correct. */
-export function recalibratedChance(root: string, genus: string, pct: number): number {
+/** The body facts the per-type maps are keyed on, spelt as the fit read them (EDDN's journal fields). */
+export interface RecalBodyFacts {
+  /** The journal's AtmosphereType ("Methane", "CarbonDioxideRich"; "None" when airless). */
+  atmo: string;
+  volc: "none" | "volc";
+  /** The FSS biological signal count, 1-4 ("4" = four or more); null when not known. */
+  sig: string | null;
+  cls: "rocky" | "hmc" | "icy" | "rocky-ice" | "other";
+}
+
+const CLASS_KEYS: Readonly<Record<string, RecalBodyFacts["cls"]>> = {
+  "rocky body": "rocky",
+  "high metal content body": "hmc",
+  "icy body": "icy",
+  "rocky ice body": "rocky-ice",
+};
+
+/** The facts of a scanned body for the per-type maps; null without a planet class. */
+export function recalBodyFacts(
+  scan: Pick<PlanetScan, "PlanetClass" | "AtmosphereType" | "Volcanism"> | null | undefined,
+  signals: number | null | undefined,
+): RecalBodyFacts | null {
+  const pc = scan?.PlanetClass?.trim().toLowerCase();
+  if (!pc) return null;
+  const atmo = scan?.AtmosphereType?.trim() || "None";
+  const v = (scan?.Volcanism ?? "").trim().toLowerCase();
+  const n = typeof signals === "number" && Number.isFinite(signals) && signals >= 1 ? String(Math.min(4, Math.trunc(signals))) : null;
+  return { atmo, volc: !v || v === "no volcanism" ? "none" : "volc", sig: n, cls: CLASS_KEYS[pc] ?? "other" };
+}
+
+/** The finest per-type map for a row, or null (the genus map then). A level needing an unknown fact is skipped. */
+function cellMap(file: RecalFile, genus: string, facts: RecalBodyFacts | null | undefined): Point[] | null {
+  if (!facts) return null;
+  for (let i = file.cellLevels.length - 1; i >= 0; i--) {
+    const level = file.cellLevels[i]!;
+    const parts = level.map((k) => facts[k]);
+    if (parts.some((x) => x == null)) continue;
+    const m = file.cells[`${genus}|${parts.join("|")}`];
+    if (m?.length) return m;
+  }
+  return null;
+}
+
+/**
+ * The corrected FSS chance of a row of `genus` shown at `pct`, or `pct` itself when there is nothing to correct. With
+ * the body's facts the finest per-type map that holds one is used, else the genus's.
+ */
+export function recalibratedChance(root: string, genus: string, pct: number, facts?: RecalBodyFacts | null): number {
   if (!Number.isFinite(pct) || pct >= TOP_PCT) return pct;
   const file = load(root);
   if (!file) return pct;
-  const m = file.genera[genus.trim().toLowerCase()] ?? file.pooled;
+  const g = genus.trim().toLowerCase();
+  const m = cellMap(file, g, facts) ?? file.genera[g] ?? file.pooled;
   return round1(along(m, pct / 100) * 100);
 }
 
@@ -150,7 +215,13 @@ export function floorAfterDss(matches: SpeciesMatch[]): void {
  * Corrects the shown rows' chances: per row before a DSS, per genus after one. The chance before is kept on the row
  * for its "why this chance".
  */
-export function recalibrateChances(matches: SpeciesMatch[], afterDss: boolean, root: string): void {
+export function recalibrateChances(
+  matches: SpeciesMatch[],
+  afterDss: boolean,
+  root: string,
+  /** The body, for the per-type maps before a DSS (absent: the genus maps). */
+  facts?: RecalBodyFacts | null,
+): void {
   if (afterDss) {
     const file = load(root);
     if (file) softenAfterDss(matches, file.dssSoften);
@@ -160,7 +231,7 @@ export function recalibrateChances(matches: SpeciesMatch[], afterDss: boolean, r
   for (const m of matches) {
     const p = m.presenceProbabilityPercent;
     if (m.unlikely || typeof p !== "number" || !Number.isFinite(p) || p >= TOP_PCT) continue;
-    const v = recalibratedChance(root, m.entry.genus, p);
+    const v = recalibratedChance(root, m.entry.genus, p, facts);
     if (v === p) continue;
     m.chanceBeforeRecal = p;
     m.presenceProbabilityPercent = v;
