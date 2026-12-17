@@ -1,0 +1,454 @@
+// @ts-check
+/*
+  Screenshots (plan-1.4.8 item 14, owner 2026-12-17: "Same as the F10 function, but a custom button, should feature
+  format, quality, convert already existing photos (including bulk) from folder and so on ... Should feature a
+  before/after preview of the image (or images). Should be contained in the launcher.").
+
+  The key ("Take a screenshot", Key binds) presses the game's F10 for him (electron/screenshots.cjs); the BMP the game
+  writes arrives here and is saved in his format (../screenshotEncode.ts, Chromium's codecs), dated as the shot, its
+  original sent to the Recycle Bin only if he ticked that. The same for every picture of a folder he picks: one, some
+  or all, with progress and Stop, and a before/after wipe of the one he clicks.
+*/
+import { FORMATS, cleanFormat, encodePicture, outputName, sizeText } from "../screenshotEncode";
+
+const STORE = "edexo.screenshots.v1";
+const DEFAULT_PATTERN = "{system} {body} {date} {time}";
+
+/**
+ * @typedef {{ format: import("../screenshotEncode").ShotFormat, quality: number, pattern: string, outDir: string,
+ *   recycle: boolean, highRes: boolean, convertF10: boolean, gameDir: string, srcDir: string }} ShotSettings
+ * @typedef {{ name: string, bytes: number, mtimeMs: number }} ImageFile
+ */
+
+/** @param {string} id */
+const el = (id) => document.getElementById(id);
+/** @param {string} id */
+const input = (id) => /** @type {HTMLInputElement | null} */ (document.getElementById(id));
+
+/** @returns {ShotSettings} */
+function loadSettings() {
+  /** @type {Partial<ShotSettings>} */
+  let s = {};
+  try {
+    s = JSON.parse(localStorage.getItem(STORE) || "{}") || {};
+  } catch {
+    s = {};
+  }
+  const q = Number(s.quality);
+  return {
+    format: cleanFormat(s.format),
+    quality: Number.isFinite(q) && q >= 1 && q <= 100 ? Math.round(q) : 92,
+    pattern: typeof s.pattern === "string" ? s.pattern : DEFAULT_PATTERN,
+    outDir: typeof s.outDir === "string" ? s.outDir : "",
+    recycle: s.recycle === true,
+    highRes: s.highRes === true,
+    convertF10: s.convertF10 === true,
+    gameDir: typeof s.gameDir === "string" ? s.gameDir : "",
+    srcDir: typeof s.srcDir === "string" ? s.srcDir : "",
+  };
+}
+
+/** @param {ShotSettings} s */
+function saveSettings(s) {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(s));
+  } catch {
+    /* private mode: this session only */
+  }
+}
+
+/** @param {string} dir @param {string} name */
+function join(dir, name) {
+  return dir.replace(/[\\/]+$/, "") + (dir.includes("/") && !dir.includes("\\") ? "/" : "\\") + name;
+}
+
+/** @param {string} p */
+function dirOf(p) {
+  const i = Math.max(p.lastIndexOf("\\"), p.lastIndexOf("/"));
+  return i > 0 ? p.slice(0, i) : p;
+}
+
+/** The picture's bytes from the server (this PC's files). @param {string} file */
+async function readPicture(file) {
+  const r = await fetch(`/api/screenshots/file?path=${encodeURIComponent(file)}`, { cache: "no-store" });
+  if (!r.ok) throw new Error(`Could not read ${file}`);
+  return r.blob();
+}
+
+/** The journal's system and body for a game shot (name + write time), or nulls. @param {string} name @param {number} mtimeMs */
+async function shotInfo(name, mtimeMs) {
+  try {
+    const r = await fetch(`/api/screenshots/shot-info?name=${encodeURIComponent(name)}&mtime=${mtimeMs}`);
+    const j = r.ok ? await r.json() : null;
+    return j && j.shot ? { system: j.shot.system ?? null, body: j.shot.body ?? null } : { system: null, body: null };
+  } catch {
+    return { system: null, body: null };
+  }
+}
+
+/**
+ * One picture converted and saved. Returns what was written.
+ * @param {ShotSettings} s @param {string} file @param {number} mtimeMs @param {Blob} [have]
+ */
+async function convertOne(s, file, mtimeMs, have) {
+  const name = file.split(/[\\/]/).pop() || file;
+  const src = have ?? (await readPicture(file));
+  const bitmap = await createImageBitmap(src);
+  let blob;
+  try {
+    blob = await encodePicture(bitmap, s.format, s.quality / 100);
+  } finally {
+    bitmap.close();
+  }
+  const needsJournal = /\{(system|body)\}/.test(s.pattern);
+  const info = needsJournal ? await shotInfo(name, mtimeMs) : { system: null, body: null };
+  const outName = outputName(s.pattern, { orig: name, mtimeMs, ...info }, s.format);
+  const outDir = s.outDir || join(dirOf(file), "EDEXO");
+  const target = join(outDir, outName);
+  const r = await fetch(`/api/screenshots/save?path=${encodeURIComponent(target)}&mtime=${Math.round(mtimeMs)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: blob,
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || `Could not save ${outName}`);
+  let recycled = false;
+  const bridge = window.edexoElectron;
+  if (s.recycle && j.path !== file && bridge && typeof bridge.trashFile === "function") {
+    const t = await bridge.trashFile(file);
+    recycled = !!(t && t.ok);
+  }
+  return { path: /** @type {string} */ (j.path), name: /** @type {string} */ (j.name), before: src.size, after: blob.size, recycled };
+}
+
+export function start() {
+  const btn = el("btnScreenshots");
+  const modal = el("screenshotsModal");
+  if (!btn || !modal) return;
+  const modalEl = modal;
+  const bridge = window.edexoElectron;
+  const electron = !!(bridge && typeof bridge.setScreenshotPrefs === "function");
+  let s = loadSettings();
+
+  const fmt = /** @type {HTMLSelectElement | null} */ (el("shotsFormat"));
+  if (fmt) {
+    for (const [k, f] of Object.entries(FORMATS)) {
+      const o = document.createElement("option");
+      o.value = k;
+      o.textContent = f.label;
+      fmt.append(o);
+    }
+  }
+
+  function msg(/** @type {string} */ text) {
+    const m = el("shotsMsg");
+    if (m) m.textContent = text;
+  }
+
+  function pushToMain() {
+    if (!electron || !bridge) return;
+    void bridge.setScreenshotPrefs({ highRes: s.highRes, convertF10: s.convertF10, gameDir: s.gameDir }).then((p) => {
+      const g = input("shotsGameDir");
+      if (g && !s.gameDir) g.placeholder = p.gameDir;
+    });
+  }
+
+  function example() {
+    const e = el("shotsPatternExample");
+    if (e)
+      e.textContent = outputName(
+        s.pattern,
+        { orig: "Screenshot_0106.bmp", mtimeMs: Date.now(), system: "Shinrarta Dezhra", body: "Shinrarta Dezhra A 1" },
+        s.format,
+      );
+  }
+
+  function show() {
+    if (fmt) fmt.value = s.format;
+    const q = input("shotsQuality");
+    if (q) q.value = String(s.quality);
+    const qv = el("shotsQualityVal");
+    if (qv) qv.textContent = String(s.quality);
+    const qr = el("shotsQualityRow");
+    if (qr) qr.hidden = !FORMATS[s.format].quality;
+    const set = (/** @type {string} */ id, /** @type {string} */ v) => {
+      const i = input(id);
+      if (i && document.activeElement !== i) i.value = v;
+    };
+    set("shotsPattern", s.pattern);
+    set("shotsOutDir", s.outDir);
+    set("shotsGameDir", s.gameDir);
+    set("shotsSrcDir", s.srcDir);
+    const tick = (/** @type {string} */ id, /** @type {boolean} */ v) => {
+      const i = input(id);
+      if (i) i.checked = v;
+    };
+    tick("shotsRecycle", s.recycle);
+    tick("shotsHighRes", s.highRes);
+    tick("shotsConvertF10", s.convertF10);
+    const take = el("shotsTake");
+    if (take) take.hidden = !electron;
+    const out = input("shotsOutDir");
+    if (out) out.placeholder = "A folder EDEXO beside the pictures";
+    example();
+  }
+
+  /** @param {Partial<ShotSettings>} patch */
+  function change(patch) {
+    s = { ...s, ...patch };
+    saveSettings(s);
+    show();
+    if ("highRes" in patch || "convertF10" in patch || "gameDir" in patch) pushToMain();
+    if ("format" in patch || "quality" in patch) void previewAgain();
+  }
+
+  fmt?.addEventListener("change", () => change({ format: cleanFormat(fmt.value) }));
+  input("shotsQuality")?.addEventListener("input", (e) => {
+    const v = Number(/** @type {HTMLInputElement} */ (e.target).value);
+    const qv = el("shotsQualityVal");
+    if (qv) qv.textContent = String(v);
+  });
+  input("shotsQuality")?.addEventListener("change", (e) => change({ quality: Number(/** @type {HTMLInputElement} */ (e.target).value) }));
+  input("shotsPattern")?.addEventListener("input", (e) => change({ pattern: /** @type {HTMLInputElement} */ (e.target).value }));
+  input("shotsOutDir")?.addEventListener("change", (e) => change({ outDir: /** @type {HTMLInputElement} */ (e.target).value.trim() }));
+  input("shotsGameDir")?.addEventListener("change", (e) => change({ gameDir: /** @type {HTMLInputElement} */ (e.target).value.trim() }));
+  input("shotsSrcDir")?.addEventListener("change", (e) => change({ srcDir: /** @type {HTMLInputElement} */ (e.target).value.trim() }));
+  input("shotsRecycle")?.addEventListener("change", (e) => change({ recycle: /** @type {HTMLInputElement} */ (e.target).checked }));
+  input("shotsHighRes")?.addEventListener("change", (e) => change({ highRes: /** @type {HTMLInputElement} */ (e.target).checked }));
+  input("shotsConvertF10")?.addEventListener("change", (e) => change({ convertF10: /** @type {HTMLInputElement} */ (e.target).checked }));
+
+  /** @param {string} id @param {keyof ShotSettings} key */
+  function picker(id, key) {
+    const b = el(id);
+    if (!b) return;
+    if (!bridge || typeof bridge.pickFolder !== "function") {
+      b.hidden = true;
+      return;
+    }
+    const pick = bridge.pickFolder;
+    b.addEventListener("click", async () => {
+      const r = await pick({ defaultPath: String(s[key] || "") });
+      if (r && r.path) {
+        change({ [key]: r.path });
+        if (key === "srcDir") void load();
+      }
+    });
+  }
+  picker("shotsGameDirPick", "gameDir");
+  picker("shotsOutDirPick", "outDir");
+  picker("shotsSrcPick", "srcDir");
+
+  el("shotsOpenKeybinds")?.addEventListener("click", () => {
+    modalEl.classList.remove("on");
+    el("btnKeybinds")?.click();
+  });
+
+  // ---- the folder's pictures -------------------------------------------------------------------------------------
+  /** @type {ImageFile[]} */
+  let files = [];
+  let listedDir = "";
+  /** @type {Set<string>} */
+  const picked = new Set();
+  /** @type {string | null} */
+  let previewName = null;
+  let stop = false;
+  let running = false;
+
+  function count() {
+    const c = el("shotsCount");
+    const bytes = files.filter((f) => picked.has(f.name)).reduce((a, f) => a + f.bytes, 0);
+    if (c) c.textContent = files.length ? `${picked.size} of ${files.length} picked · ${sizeText(bytes)}` : "";
+    const go = /** @type {HTMLButtonElement | null} */ (el("shotsConvert"));
+    if (go) go.disabled = running || picked.size === 0;
+    const all = input("shotsAll");
+    if (all) {
+      all.checked = files.length > 0 && picked.size === files.length;
+      all.indeterminate = picked.size > 0 && picked.size < files.length;
+    }
+  }
+
+  function drawList() {
+    const ul = el("shotsList");
+    if (!ul) return;
+    ul.replaceChildren();
+    for (const f of files) {
+      const li = document.createElement("li");
+      li.classList.toggle("on", f.name === previewName);
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = picked.has(f.name);
+      cb.addEventListener("click", (e) => e.stopPropagation());
+      cb.addEventListener("change", () => {
+        if (cb.checked) picked.add(f.name);
+        else picked.delete(f.name);
+        count();
+      });
+      const n = document.createElement("span");
+      n.textContent = f.name;
+      n.title = `${f.name} · ${new Date(f.mtimeMs).toLocaleString(undefined)}`;
+      const b = document.createElement("span");
+      b.textContent = sizeText(f.bytes);
+      li.append(cb, n, b);
+      li.addEventListener("click", () => {
+        previewName = f.name;
+        for (const x of ul.children) x.classList.toggle("on", x === li);
+        void preview(f);
+      });
+      ul.append(li);
+    }
+    count();
+  }
+
+  async function load() {
+    const dir = (input("shotsSrcDir")?.value || s.srcDir || s.gameDir || "").trim();
+    if (!dir) return msg("Choose a folder of pictures first.");
+    if (dir !== s.srcDir) change({ srcDir: dir });
+    const r = await fetch(`/api/screenshots/list?dir=${encodeURIComponent(dir)}`).then((x) => x.json()).catch(() => null);
+    if (!r || !r.ok) return msg((r && r.error) || "Could not read that folder.");
+    files = r.files;
+    listedDir = dir;
+    picked.clear();
+    previewName = null;
+    const pv = el("shotsPreview");
+    if (pv) pv.hidden = true;
+    drawList();
+    msg(files.length ? (r.more ? `The newest ${files.length} pictures shown.` : "") : "No pictures in that folder.");
+  }
+  el("shotsSrcLoad")?.addEventListener("click", () => void load());
+  input("shotsAll")?.addEventListener("change", (e) => {
+    picked.clear();
+    if (/** @type {HTMLInputElement} */ (e.target).checked) for (const f of files) picked.add(f.name);
+    drawList();
+  });
+
+  // ---- before / after --------------------------------------------------------------------------------------------
+  /** @type {string | null} */
+  let afterUrl = null;
+  let previewSeq = 0;
+  function wipe() {
+    const at = Number(input("shotsWipeAt")?.value ?? 50);
+    const after = /** @type {HTMLImageElement | null} */ (el("shotsAfter"));
+    const line = el("shotsWipeLine");
+    if (!after || !line) return;
+    after.style.clipPath = `inset(0 0 0 ${at}%)`;
+    line.style.left = `${(after.offsetWidth * at) / 100}px`;
+  }
+  input("shotsWipeAt")?.addEventListener("input", wipe);
+  input("shotsOneToOne")?.addEventListener("change", (e) => {
+    el("shotsWipe")?.classList.toggle("one-to-one", /** @type {HTMLInputElement} */ (e.target).checked);
+    requestAnimationFrame(wipe);
+  });
+
+  /** @param {ImageFile} f */
+  async function preview(f) {
+    const seq = ++previewSeq;
+    const pv = el("shotsPreview");
+    const sizes = el("shotsPreviewSizes");
+    const before = /** @type {HTMLImageElement | null} */ (el("shotsBefore"));
+    const after = /** @type {HTMLImageElement | null} */ (el("shotsAfter"));
+    if (!pv || !sizes || !before || !after) return;
+    pv.hidden = false;
+    sizes.textContent = `${f.name}: ${sizeText(f.bytes)} → …`;
+    try {
+      const file = join(listedDir, f.name);
+      const src = await readPicture(file);
+      if (seq !== previewSeq) return;
+      before.src = URL.createObjectURL(src);
+      before.onload = () => URL.revokeObjectURL(before.src);
+      const bitmap = await createImageBitmap(src);
+      const blob = await encodePicture(bitmap, s.format, s.quality / 100).finally(() => bitmap.close());
+      if (seq !== previewSeq) return;
+      if (afterUrl) URL.revokeObjectURL(afterUrl);
+      afterUrl = URL.createObjectURL(blob);
+      after.src = afterUrl;
+      after.onload = wipe;
+      const pct = f.bytes ? Math.round((blob.size / f.bytes) * 100) : 0;
+      sizes.textContent = `${f.name}: ${sizeText(f.bytes)} → ${sizeText(blob.size)} (${pct} %) as ${FORMATS[s.format].label}${FORMATS[s.format].quality ? ` ${s.quality}` : ""}`;
+    } catch (e) {
+      if (seq === previewSeq) sizes.textContent = `${f.name}: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+  async function previewAgain() {
+    const f = files.find((x) => x.name === previewName);
+    if (f) await preview(f);
+  }
+
+  // ---- converting a batch ----------------------------------------------------------------------------------------
+  el("shotsStop")?.addEventListener("click", () => {
+    stop = true;
+  });
+  el("shotsConvert")?.addEventListener("click", async () => {
+    const list = files.filter((f) => picked.has(f.name));
+    if (!list.length || running) return;
+    running = true;
+    stop = false;
+    const stopBtn = el("shotsStop");
+    if (stopBtn) stopBtn.hidden = false;
+    count();
+    const prog = el("shotsProgress");
+    let done = 0;
+    let failed = 0;
+    let before = 0;
+    let after = 0;
+    let lastError = "";
+    for (const f of list) {
+      if (stop) break;
+      if (prog) prog.textContent = `${done + failed + 1} / ${list.length}: ${f.name}`;
+      try {
+        const r = await convertOne(s, join(listedDir, f.name), f.mtimeMs);
+        done++;
+        before += r.before;
+        after += r.after;
+      } catch (e) {
+        failed++;
+        lastError = e instanceof Error ? e.message : String(e);
+      }
+    }
+    running = false;
+    if (stopBtn) stopBtn.hidden = true;
+    if (prog)
+      prog.textContent =
+        `${stop ? "Stopped: " : ""}${done} saved (${sizeText(before)} → ${sizeText(after)})` +
+        (failed ? `, ${failed} failed (${lastError})` : "");
+    await load().catch(() => {});
+    if (prog && (done || failed)) msg(`Saved to ${s.outDir || join(listedDir, "EDEXO")}`);
+  });
+
+  // ---- the key's shots, as they come ------------------------------------------------------------------------------
+  if (electron && bridge) {
+    pushToMain();
+    bridge.onScreenshotReady(async (shot) => {
+      try {
+        const r = await convertOne(s, shot.path, shot.mtimeMs);
+        const line = `Screenshot saved: ${r.name} (${sizeText(r.after)})${r.recycled ? ", the BMP is in the Recycle Bin" : ""}`;
+        msg(line);
+        const sub = el("shotsSub");
+        if (sub) sub.textContent = line;
+        if (listedDir && dirOf(r.path) === listedDir) void load();
+      } catch (e) {
+        msg(`The screenshot was not converted: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    });
+    void (async () => {
+      try {
+        const kb = typeof bridge.getKeybinds === "function" ? await bridge.getKeybinds() : null;
+        const key = el("shotsKey");
+        const acc = kb && kb.binds ? kb.binds.screenshot : "";
+        if (key) key.textContent = acc ? acc.replace(/Control/g, "Ctrl").replace(/\+/g, " + ") : "none yet";
+      } catch {
+        /* no binds */
+      }
+    })();
+  }
+
+  btn.addEventListener("click", () => {
+    show();
+    modalEl.classList.add("on");
+    if (!files.length && (s.srcDir || s.gameDir)) void load();
+  });
+  el("shotsClose")?.addEventListener("click", () => modalEl.classList.remove("on"));
+  modalEl.addEventListener("click", (e) => {
+    if (e.target === modalEl) modalEl.classList.remove("on");
+  });
+  show();
+}

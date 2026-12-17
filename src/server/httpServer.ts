@@ -23,6 +23,7 @@ import { registerSpanshRouteRoutes } from "./routes/spanshRouteRoutes.js";
 import { registerFinderRoutes } from "./routes/finderRoutes.js";
 import { registerColonizeRoutes } from "./routes/colonizeRoutes.js";
 import { registerSystemInfoRoutes } from "./routes/systemInfoRoutes.js";
+import { registerScreenshotRoutes } from "./routes/screenshotRoutes.js";
 import { registerCarriersPoiRoutes } from "./routes/carriersPoiRoutes.js";
 import { registerJumponiumRoutes } from "./routes/jumponiumRoutes.js";
 import { registerServerStatusRoutes } from "./routes/serverStatusRoutes.js";
@@ -168,6 +169,7 @@ export function createHttpServer(opts: HttpServerOptions): {
     is registered where its first route was; none of their paths is matched by a route registered in between.
   */
   registerSystemInfoRoutes(app, opts, routeCtx);
+  registerScreenshotRoutes(app, opts, routeCtx);
 
   /*
     Fleet carriers, from EDAstro. Three routes, and none of them runs by itself.

@@ -63,6 +63,8 @@ const win = {
   */
   extraResources: [
     { from: "build/native/edexo-fgwatch.exe", to: "edexo/edexo-fgwatch.exe" },
+    // Presses the game's screenshot key for EDEXO's "Take a screenshot" bind (plan-1.4.8 item 14).
+    { from: "build/native/edexo-sendkey.exe", to: "edexo/edexo-sendkey.exe" },
     { from: "build/native/edexo-hud/edexo_hud.dll", to: "edexo/edexo_hud.dll" },
   ],
 };
@@ -143,6 +145,7 @@ module.exports = {
     "electron/foregroundHost.cjs",
     "electron/windowGuards.cjs",
     "electron/keybinds.cjs",
+    "electron/screenshots.cjs",
     "electron/tabWindows.cjs",
     // The EDEXO browser (plan 9).
     "electron/browserTabs.cjs",

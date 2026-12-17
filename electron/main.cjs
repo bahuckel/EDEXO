@@ -33,6 +33,7 @@ const { createTrayControl } = require("./tray.cjs");
 const { createAimWindow } = require("./aimWindow.cjs");
 const { createHudCockpit, sectionOrderOf } = require("./hudCockpit.cjs");
 const { createKeybinds } = require("./keybinds.cjs");
+const { createScreenshots, registerScreenshotsIpc, sendShotToLauncher } = require("./screenshots.cjs");
 const { createTabWindows } = require("./tabWindows.cjs");
 const updater = require("./updater.cjs");
 const { watchForegroundOffMain, isGameOrOwn, isGame, nativeWatcherPath } = require("./foregroundWatch.cjs");
@@ -247,6 +248,22 @@ ipcMain.on("edexo:ui-ack", (_e, r) => {
 });
 
 /*
+  Screenshots (plan-1.4.8 item 14; electron/screenshots.cjs): the "Take a screenshot" bind presses the game's own
+  screenshot key, and the BMP it writes goes to the launcher to be converted. Made at the first use (app.getPath).
+*/
+/** @type {ReturnType<typeof createScreenshots> | null} */
+let screenshots = null;
+function shots() {
+  screenshots ??= createScreenshots({
+    picturesDir: app.getPath("pictures"),
+    resourcesPath: process.resourcesPath,
+    send: sendShotToLauncher(() => mainWindow),
+    log: (what) => console.log(`[edexo-compare] ${what}`),
+  });
+  return screenshots;
+}
+
+/*
   Key binds (owner, 2026-10-02): the HUD toggle and previous / next body tab, set in the launcher
   (electron/keybinds.cjs). The body keys go through the server to every app page.
 */
@@ -279,6 +296,7 @@ const keybinds = createKeybinds({
     },
     boxelPrev: () => void runtime?.boxelStep?.(-1)?.catch?.(() => {}),
     boxelNext: () => void runtime?.boxelStep?.(1)?.catch?.(() => {}),
+    screenshot: () => shots().take(),
   },
 });
 
@@ -442,6 +460,7 @@ function registerFootOverlayIpc(iconForChild) {
     },
     iconForChild,
   );
+  registerScreenshotsIpc({ ipcMain, shell, getMainWindow: () => mainWindow, screenshots: shots() });
 }
 
 /** The server child's options, kept for a restart (per-commander profiles, 1.3.1). */
@@ -946,6 +965,7 @@ async function start() {
     huds.dispose();
     aim?.dispose();
     cockpit.dispose();
+    screenshots?.dispose();
     trayControl.destroy();
     // The launcher is still the app: closing it closes the app window too, as it always quit — and every other
     // window (galaxy map, privacy page, torn-off tabs): one left open kept the app alive with no launcher and no tray,
@@ -1240,6 +1260,7 @@ function closeForQuit() {
   huds.dispose();
   aim?.dispose();
   cockpit.dispose();
+  screenshots?.dispose();
   if (foregroundStartTimer) clearTimeout(foregroundStartTimer);
   foreground?.stop();
   trayControl.destroy();

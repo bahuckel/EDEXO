@@ -87,6 +87,7 @@ describe("registering them", () => {
       boxelRun: "ok",
       boxelPrev: "ok",
       boxelNext: "ok",
+      screenshot: "off",
       searchOpen: "window",
     });
     held.get("F1")!();
@@ -177,6 +178,7 @@ describe("registering them", () => {
       boxelRun: "standby",
       boxelPrev: "standby",
       boxelNext: "standby",
+      screenshot: "off",
       searchOpen: "window",
     });
     expect([...held.keys()]).toEqual(["Control+Alt+H"]);

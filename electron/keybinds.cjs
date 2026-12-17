@@ -30,7 +30,7 @@ const { writeFileAtomic } = require("./atomicWrite.cjs");
   `group` is the launcher's folding section (owner, 2026-10-06: "key-binds in launcher under collapsible
   categories"), in the order of GROUPS.
 */
-const GROUPS = ["HUD", "Body tabs", "Screen tabs", "Notices", "Radar", "Boxels", "In the EDEXO window"];
+const GROUPS = ["HUD", "Body tabs", "Screen tabs", "Notices", "Radar", "Boxels", "Screenshots", "In the EDEXO window"];
 /*
   `windowOnly` (plan-1.4.6 §92, owner 2026-12-10: "/ is fine as default ... add to keybinds in EDEXO launcher for users
   to customize"): never registered with Windows, which would take "/" from Discord, browsers and the game's chat. The
@@ -53,6 +53,8 @@ const ACTIONS = {
   boxelRun: { default: "F7", label: "Start / finish a boxel run", gameOnly: true, group: "Boxels" },
   boxelPrev: { default: "F8", label: "Copy the previous boxel system", gameOnly: true, group: "Boxels" },
   boxelNext: { default: "F9", label: "Copy the next boxel system after that", gameOnly: true, group: "Boxels" },
+  // Screenshots (plan-1.4.8 item 14): presses the game's own F10 for him, then the launcher converts the shot.
+  screenshot: { default: "", label: "Take a screenshot (the game's F10, saved in your format)", gameOnly: true, group: "Screenshots" },
   searchOpen: { default: "/", label: "Open the system search", windowOnly: true, group: "In the EDEXO window" },
 };
 

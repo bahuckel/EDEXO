@@ -64,6 +64,10 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "POST /api/hud-dll/uninstall": "pc",
   "POST /api/hud-dll/open": "pc",
   "POST /api/hud-dll/texture-fix": "pc",
+  "GET /api/screenshots/list": "pc",
+  "GET /api/screenshots/file": "pc",
+  "POST /api/screenshots/save": "pc",
+  "GET /api/screenshots/shot-info": "pc",
   "POST /api/data-downloads/:key": "pc",
   // routes/ownerRoutes.ts: the owner's research trackers, his exe only (404 elsewhere), this PC only
   "GET /api/owner/status": "pc",

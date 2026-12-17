@@ -245,6 +245,16 @@
               <span class="subline">This computer, LAN and public URLs — visibility and toggles</span>
             </span>
           </button>
+          <!-- Screenshots (plan-1.4.8 item 14): the game's shots in the format he picks, and existing ones converted. -->
+          <button type="button" class="btn secondary" id="btnScreenshots">
+            <span class="glyph" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+            </span>
+            <span class="btn-lines">
+              <strong>Screenshots</strong>
+              <span class="subline" id="shotsSub">Your shots as JPEG, PNG or WebP; convert old ones</span>
+            </span>
+          </button>
           <!-- Key binds (owner, 2026-10-02): global keys for the HUD and the body tabs. Electron only. -->
           <button type="button" class="btn secondary" id="btnKeybinds" hidden>
             <span class="glyph" aria-hidden="true">
@@ -308,6 +318,85 @@
           <p class="hud-hint" id="kbMsg" aria-live="polite"></p>
           <div class="modal-actions">
             <button type="button" class="btn secondary" id="kbClose">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Screenshots (plan-1.4.8 item 14; launcher/screenshots.js). -->
+    <div class="modal-bg" id="screenshotsModal">
+      <div class="modal modal--shots">
+        <div class="modal-in">
+          <h3>Screenshots</h3>
+          <div class="shots-cols">
+            <div class="shots-settings">
+              <div class="modal-section shots-take" id="shotsTake">
+                <h4>Taking</h4>
+                <p class="hud-hint">
+                  Your key for "Take a screenshot" (<button type="button" class="link-btn" id="shotsOpenKeybinds">Key
+                  binds</button>: <strong id="shotsKey">none yet</strong>) presses the game's F10 for you; the picture
+                  it writes is saved in the format below.
+                </p>
+                <label class="shots-check"><input type="checkbox" id="shotsHighRes" /> High resolution (the game's Alt+F10; slower)</label>
+                <label class="shots-check"><input type="checkbox" id="shotsConvertF10" /> Also convert the shots you take with F10</label>
+                <label class="shots-field">
+                  <span>The game's screenshot folder</span>
+                  <span class="shots-path"><input type="text" id="shotsGameDir" spellcheck="false" /><button type="button" class="btn-mini" id="shotsGameDirPick">Choose</button></span>
+                </label>
+              </div>
+              <div class="modal-section">
+                <h4>Saving</h4>
+                <label class="shots-field">
+                  <span>Format</span>
+                  <select id="shotsFormat"></select>
+                </label>
+                <label class="shots-field" id="shotsQualityRow">
+                  <span>Quality <strong id="shotsQualityVal">92</strong></span>
+                  <input type="range" id="shotsQuality" min="1" max="100" step="1" value="92" />
+                </label>
+                <label class="shots-field">
+                  <span>File name</span>
+                  <input type="text" id="shotsPattern" spellcheck="false" title="{system} {body} {date} {time} {orig} (the game's name) {n} (its number)" />
+                  <span class="hud-hint">{system} {body} {date} {time} {orig} {n} · e.g. <span id="shotsPatternExample"></span></span>
+                </label>
+                <label class="shots-field">
+                  <span>Save to</span>
+                  <span class="shots-path"><input type="text" id="shotsOutDir" spellcheck="false" /><button type="button" class="btn-mini" id="shotsOutDirPick">Choose</button></span>
+                </label>
+                <label class="shots-check"><input type="checkbox" id="shotsRecycle" /> Send the original to the Recycle Bin once it is saved</label>
+              </div>
+            </div>
+            <div class="shots-convert modal-section">
+              <h4>Convert pictures you have</h4>
+              <span class="shots-path"><input type="text" id="shotsSrcDir" spellcheck="false" placeholder="A folder of pictures" /><button type="button" class="btn-mini" id="shotsSrcPick">Choose</button><button type="button" class="btn-mini" id="shotsSrcLoad">Show</button></span>
+              <div class="shots-list-head">
+                <label class="shots-check"><input type="checkbox" id="shotsAll" /> All</label>
+                <span class="hud-hint" id="shotsCount"></span>
+              </div>
+              <ul class="shots-list" id="shotsList"></ul>
+              <div class="shots-run">
+                <button type="button" class="btn-mini" id="shotsConvert" disabled>Convert</button>
+                <button type="button" class="btn-mini" id="shotsStop" hidden>Stop</button>
+                <span class="hud-hint" id="shotsProgress" aria-live="polite"></span>
+              </div>
+              <div class="shots-preview" id="shotsPreview" hidden>
+                <div class="shots-preview-head">
+                  <span class="hud-hint" id="shotsPreviewSizes"></span>
+                  <label class="shots-check"><input type="checkbox" id="shotsOneToOne" /> 1:1</label>
+                </div>
+                <div class="shots-wipe" id="shotsWipe">
+                  <img id="shotsBefore" alt="Before" />
+                  <img id="shotsAfter" alt="After" />
+                  <span class="shots-wipe-line" id="shotsWipeLine"></span>
+                </div>
+                <input type="range" id="shotsWipeAt" min="0" max="100" value="50" aria-label="Before / after" />
+                <div class="shots-wipe-labels"><span>Before</span><span>After</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="hud-hint" id="shotsMsg" aria-live="polite"></p>
+          <div class="modal-actions">
+            <button type="button" class="btn secondary" id="shotsClose">Close</button>
           </div>
         </div>
       </div>

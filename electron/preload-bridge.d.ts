@@ -110,6 +110,11 @@ interface EdexoBridge {
   resizeHudOverlay(opts: { height: number; idle?: boolean; scale?: number }): Promise<{ ok: boolean }>;
   saveTextFile(opts: { defaultName: string; text: string }): Promise<{ saved: boolean; path?: string; error?: string }>;
   pickFolder(opts?: { defaultPath?: string }): Promise<{ path: string | null }>;
+  /** Screenshots (plan-1.4.8 item 14; electron/screenshots.cjs). Launcher only. */
+  setScreenshotPrefs(p: { highRes?: boolean; convertF10?: boolean; gameDir?: string }): Promise<{ highRes: boolean; convertF10: boolean; gameDir: string }>;
+  getScreenshotPrefs(): Promise<{ highRes: boolean; convertF10: boolean; gameDir: string; defaultGameDir: string }>;
+  onScreenshotReady(cb: (shot: { path: string; name: string; bytes: number; mtimeMs: number; ours: boolean }) => void): () => void;
+  trashFile(path: string): Promise<{ ok: boolean; error?: string }>;
   relaunch(): Promise<BridgeAnswer>;
   installUpdate(): Promise<BridgeAnswer>;
   pushHudPrefs(prefs: unknown): void;

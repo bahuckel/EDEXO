@@ -1,0 +1,183 @@
+/**
+ * Screenshots (plan-1.4.8 item 14, owner 2026-12-17): the files the launcher's Screenshots dialog converts. The
+ * pictures are decoded and encoded in the launcher (Chromium's canvas: jpg, png, webp, and webp lossless at quality 1;
+ * BMP written by launcher/screenshotEncode.js); here only listing a folder, reading one picture, saving one (with its
+ * source's date), and the journal's `Screenshot` events, for the system and body in the file name.
+ *
+ * The game re-uses screenshot numbers after deletes (Screenshot_0001.bmp again): an event is matched to a file by its
+ * name and a time within two minutes of the file's write time, never by the name alone.
+ */
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync } from "node:fs";
+import path from "node:path";
+import { writeFileAtomic } from "./atomicWrite.js";
+
+export const IMAGE_EXT = /\.(bmp|png|jpe?g|webp)$/i;
+const MIME: Record<string, string> = {
+  ".bmp": "image/bmp",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+};
+const LIST_MAX = 10_000;
+const MATCH_MS = 120_000;
+
+export interface ImageFileDTO {
+  name: string;
+  bytes: number;
+  mtimeMs: number;
+}
+
+/** A picture file path from the launcher: absolute, a picture's extension, no `..` games. */
+export function pictureFile(p: unknown): string | null {
+  if (typeof p !== "string" || !p || !path.isAbsolute(p) || !IMAGE_EXT.test(p)) return null;
+  return path.normalize(p);
+}
+
+export function mimeOf(file: string): string {
+  return MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream";
+}
+
+/** The pictures in a folder (not its subfolders), newest first. */
+export function listImages(dir: string): { ok: true; dir: string; files: ImageFileDTO[]; more: boolean } | { ok: false; error: string } {
+  if (!path.isAbsolute(dir)) return { ok: false, error: "Not a folder path." };
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch (e) {
+    return { ok: false, error: (e as NodeJS.ErrnoException)?.code === "ENOENT" ? "That folder is not there." : String(e) };
+  }
+  const files: ImageFileDTO[] = [];
+  for (const name of names) {
+    if (!IMAGE_EXT.test(name)) continue;
+    try {
+      const st = statSync(path.join(dir, name));
+      if (st.isFile()) files.push({ name, bytes: st.size, mtimeMs: Math.round(st.mtimeMs) });
+    } catch {
+      /* gone meanwhile */
+    }
+  }
+  files.sort((a, b) => b.mtimeMs - a.mtimeMs || a.name.localeCompare(b.name));
+  return { ok: true, dir, files: files.slice(0, LIST_MAX), more: files.length > LIST_MAX };
+}
+
+export function openImage(file: string): { stream: NodeJS.ReadableStream; bytes: number; mime: string } | null {
+  try {
+    const st = statSync(file);
+    if (!st.isFile()) return null;
+    return { stream: createReadStream(file), bytes: st.size, mime: mimeOf(file) };
+  } catch {
+    return null;
+  }
+}
+
+/** `name (2).ext`, `name (3).ext` ... the first that is free. */
+export function freeName(file: string, exists: (f: string) => boolean = existsSync): string {
+  if (!exists(file)) return file;
+  const ext = path.extname(file);
+  const base = file.slice(0, -ext.length);
+  for (let i = 2; i < 10_000; i++) {
+    const f = `${base} (${i})${ext}`;
+    if (!exists(f)) return f;
+  }
+  throw new Error("No free file name");
+}
+
+/**
+ * Writes a converted picture: whole or not at all, beside any file of that name unless `replace`, dated as its source
+ * (`mtimeMs`), so a folder sorted by date keeps the order the shots were taken in.
+ */
+export function saveImage(target: string, data: Buffer, mtimeMs: number | null, replace: boolean): string {
+  mkdirSync(path.dirname(target), { recursive: true });
+  const file = replace ? target : freeName(target);
+  writeFileAtomic(file, data);
+  if (mtimeMs != null && Number.isFinite(mtimeMs) && mtimeMs > 0) {
+    const t = new Date(mtimeMs);
+    utimesSync(file, t, t);
+  }
+  return file;
+}
+
+/** One journal `Screenshot` event. */
+export interface ShotEvent {
+  /** The file's name in the game's folder (`Screenshot_0106.bmp`). */
+  name: string;
+  atMs: number;
+  system: string | null;
+  body: string | null;
+  width: number | null;
+  height: number | null;
+}
+
+/** The `Screenshot` lines of one journal's text. */
+export function shotEventsIn(text: string): ShotEvent[] {
+  const out: ShotEvent[] = [];
+  for (const line of text.split("\n")) {
+    if (!line.includes('"event":"Screenshot"')) continue;
+    try {
+      const j = JSON.parse(line) as Record<string, unknown>;
+      const fn = typeof j.Filename === "string" ? j.Filename : "";
+      const at = Date.parse(String(j.timestamp ?? ""));
+      if (!fn || !Number.isFinite(at)) continue;
+      out.push({
+        name: fn.split(/[\\/]/).pop() ?? fn,
+        atMs: at,
+        system: typeof j.System === "string" && j.System ? j.System : null,
+        body: typeof j.Body === "string" && j.Body ? j.Body : null,
+        width: typeof j.Width === "number" ? j.Width : null,
+        height: typeof j.Height === "number" ? j.Height : null,
+      });
+    } catch {
+      /* a torn line */
+    }
+  }
+  return out;
+}
+
+/** Every journal's Screenshot events, read again only for a journal whose size changed. */
+export function createShotIndex() {
+  const perFile = new Map<string, { size: number; events: ShotEvent[] }>();
+  function refresh(journalDir: string): ShotEvent[] {
+    let names: string[] = [];
+    try {
+      names = readdirSync(journalDir).filter((n) => /^Journal\..*\.log$/i.test(n));
+    } catch {
+      return [];
+    }
+    const all: ShotEvent[] = [];
+    for (const n of names) {
+      const f = path.join(journalDir, n);
+      let size = -1;
+      try {
+        size = statSync(f).size;
+      } catch {
+        continue;
+      }
+      let hit = perFile.get(f);
+      if (!hit || hit.size !== size) {
+        let text = "";
+        try {
+          text = readFileSync(f, "utf8");
+        } catch {
+          continue;
+        }
+        hit = { size, events: text.includes('"event":"Screenshot"') ? shotEventsIn(text) : [] };
+        perFile.set(f, hit);
+      }
+      all.push(...hit.events);
+    }
+    return all;
+  }
+  return {
+    /** The event for a file: same name, closest in time within two minutes of its write time; null when none. */
+    find(journalDir: string, name: string, mtimeMs: number): ShotEvent | null {
+      let best: ShotEvent | null = null;
+      for (const e of refresh(journalDir)) {
+        if (e.name.toLowerCase() !== name.toLowerCase()) continue;
+        const d = Math.abs(e.atMs - mtimeMs);
+        if (d <= MATCH_MS && (!best || d < Math.abs(best.atMs - mtimeMs))) best = e;
+      }
+      return best;
+    },
+  };
+}

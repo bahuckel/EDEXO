@@ -20,7 +20,7 @@ if (r.error || r.status !== 0) {
   process.exit(r.status || 1);
 }
 mkdirSync(join("build", "native"), { recursive: true });
-for (const f of ["edexo-fgwatch.exe", "EDExoCompare-Client-CLI.exe"]) {
+for (const f of ["edexo-fgwatch.exe", "EDExoCompare-Client-CLI.exe", "edexo-sendkey.exe"]) {
   const to = join("build", "native", f);
   copyFileSync(join("native", "target", "release", f), to);
   console.info(`[native] ${to} (${(statSync(to).size / 1024).toFixed(0)} KB)`);

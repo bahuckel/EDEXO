@@ -171,6 +171,14 @@ contextBridge.exposeInMainWorld("edexoElectron", {
    * @returns {Promise<{ path: string | null }>}
    */
   pickFolder: (opts) => ipcRenderer.invoke("edexo:pick-folder", opts),
+  /*
+    Screenshots (plan-1.4.8 item 14; electron/screenshots.cjs), launcher only: its settings for the key and the watch
+    of the game's folder, a finished shot to convert, and the Recycle Bin for a converted original.
+  */
+  setScreenshotPrefs: (p) => ipcRenderer.invoke("edexo:screenshots-prefs", p),
+  getScreenshotPrefs: () => ipcRenderer.invoke("edexo:screenshots-get-prefs"),
+  onScreenshotReady: (cb) => listen("edexo:screenshot-ready", cb),
+  trashFile: (p) => ipcRenderer.invoke("edexo:trash-file", p),
   /** Close and start the app again (a staged restore is applied at start). Launcher only. */
   relaunch: () => ipcRenderer.invoke("edexo:relaunch"),
   // "Download & Install": installs the downloaded, checked update on the way out (electron/updater.cjs).
