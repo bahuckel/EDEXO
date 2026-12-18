@@ -476,6 +476,9 @@ bool Make(ID3D11DeviceContext* c, ID3D11ShaderResourceView* view, Cleaned& e, co
   if (outFmt == DXGI_FORMAT_UNKNOWN || td.ArraySize != 1 || td.SampleDesc.Count != 1 ||
       (td.BindFlags & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_UNORDERED_ACCESS)))
     return false;
+  // Only pictures the game cannot rewrite unseen: a dynamic one changes through Map, which is not watched, so its
+  // clean copy would keep showing the first picture (review 2026-12-18).
+  if (td.Usage != D3D11_USAGE_DEFAULT && td.Usage != D3D11_USAGE_IMMUTABLE) return false;
   ID3D11Device* dev = nullptr;
   c->GetDevice(&dev);
   if (!dev) return false;

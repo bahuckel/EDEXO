@@ -884,10 +884,9 @@ int wmain(int argc, wchar_t** argv) {
   Check(hud != nullptr, "the DLL loads");
   if (!hud) return 1;
 
-  auto self = reinterpret_cast<int(WINAPI*)()>(GetProcAddress(hud, "EdexoHud_SelfTest"));
-  Check(self && self() == 51, "all 51 forwarded exports point at Windows' own d3d11");
-
-  // A forwarded export answers as Windows' own does (D3DKMTCloseAdapter with adapter 0: an error, the same one).
+  // A forwarded export answers as Windows' own does (D3DKMTCloseAdapter with adapter 0: an error, the same one). The
+  // first call into the DLL: its thunk finds g_real empty, loads Windows' d3d11 (not in DllMain) and passes the
+  // argument on unchanged (review 2026-12-18).
   wchar_t sys[MAX_PATH];
   GetSystemDirectoryW(sys, MAX_PATH);
   lstrcatW(sys, L"\\d3d11.dll");
@@ -896,7 +895,12 @@ int wmain(int argc, wchar_t** argv) {
   auto ours = reinterpret_cast<Close_t>(GetProcAddress(hud, "D3DKMTCloseAdapter"));
   auto theirs = reinterpret_cast<Close_t>(GetProcAddress(real, "D3DKMTCloseAdapter"));
   UINT zero[4] = {};
-  Check(ours && theirs && ours != theirs && ours(zero) == theirs(zero), "a forwarded call answers as Windows' own");
+  Check(ours && theirs && ours != theirs && ours(zero) == theirs(zero),
+        "a forwarded call answers as Windows' own (the first call: the real d3d11 loaded by its thunk)");
+  Check(ours && ours(zero) == theirs(zero), "the same call again (the thunk's fast path)");
+
+  auto self = reinterpret_cast<int(WINAPI*)()>(GetProcAddress(hud, "EdexoHud_SelfTest"));
+  Check(self && self() == 51, "all 51 forwarded exports point at Windows' own d3d11");
 
   HMODULE comp = LoadLibraryW(L"d3dcompiler_47.dll");
   g_compile = comp ? reinterpret_cast<D3DCompile_t>(GetProcAddress(comp, "D3DCompile")) : nullptr;
@@ -1100,6 +1104,31 @@ int wmain(int argc, wchar_t** argv) {
   PanelModeTest(dev, ctx, dir, panel, panelClear, blueClear, noCull, pipeName);
   if (auto dbg = reinterpret_cast<void(WINAPI*)(void*)>(GetProcAddress(hud, "EdexoHud_Debug"))) dbg(ctx);
   FrameLogTest(hud, dir);  // a second device (with a swap chain): the DLL watches it from here on
+  // Review 2026-12-18: a device made on another thread after the draws (an overlay's test device) is not watched; the
+  // switch freed the render thread's state under it.
+  {
+    struct Arg {
+      PFN_D3D11_CREATE_DEVICE create;
+    } arg{reinterpret_cast<PFN_D3D11_CREATE_DEVICE>(GetProcAddress(hud, "D3D11CreateDevice"))};
+    HANDLE t = CreateThread(
+        nullptr, 0,
+        [](void* p) -> DWORD {
+          auto* a = static_cast<Arg*>(p);
+          ID3D11Device* d = nullptr;
+          ID3D11DeviceContext* c = nullptr;
+          if (a->create && SUCCEEDED(a->create(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0,
+                                               D3D11_SDK_VERSION, &d, nullptr, &c))) {
+            c->Release();
+            d->Release();
+          }
+          return 0;
+        },
+        &arg, 0, nullptr);
+    if (t) {
+      WaitForSingleObject(t, 10000);
+      CloseHandle(t);
+    }
+  }
 
   cb->Release();
   if (noCull) noCull->Release();
@@ -1127,6 +1156,9 @@ int wmain(int argc, wchar_t** argv) {
   Check(Count(log, "real d3d11:") == 1 && log.find("51 of 51 exports") != std::string::npos, "log: real d3d11, 51 of 51");
   Check(Count(log, "live table copy") == 4,
         "log: each device and its context got their live tables (the test's two devices)");
+  Check(log.find("another thread's device after the first draw: not watched") != std::string::npos,
+        "log: a device made on another thread after the draws is not watched");
+  Check(log.find("pinned in memory: yes") != std::string::npos, "log: the DLL pinned itself in memory");
   Check(log.find("texture fix: made texture_fix.ini with the defaults") != std::string::npos &&
             log.find("texture fix: on, mode clamp, pixel shaders ") != std::string::npos &&
             log.find("-> a clamped copy") != std::string::npos,

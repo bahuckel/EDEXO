@@ -188,7 +188,8 @@ constexpr int kSlotExecuteCommandList = 58;
   entries of its own context table after the first frame (seen in the self-test: after 72 draws Draw and DrawIndexed
   were no longer ours, VSSetShader still was), so a slot patched in place is lost. Instead the object gets its own
   table: every entry is a stub that jumps through Windows' table at call time (so its rewrites still apply), and only
-  our slots point at our functions, which also call Windows' current entry. The table's entry -1 holds Windows' table.
+  our slots point at our functions, which also call Windows' current entry. Entry -1 is Windows' own entry -1 (MSVC's
+  RTTI locator: typeid / dynamic_cast through the object still work, review 2026-12-18); entry -2 holds Windows' table.
 */
 constexpr int kDeviceSlots = 80;    // ID3D11Device5 has 64 methods; the rest are never called
 constexpr int kContextSlots = 160;  // ID3D11DeviceContext4 has 156
@@ -198,7 +199,7 @@ constexpr int kStubBytes = 16;
 template <typename T>
 T Orig(void* object, int slot) {
   void** copy = *static_cast<void***>(object);
-  void** original = static_cast<void**>(copy[-1]);
+  void** original = static_cast<void**>(copy[-2]);
   return reinterpret_cast<T>(original[slot]);
 }
 
@@ -229,7 +230,7 @@ void** LiveCopy(void* object, int slots, const Hook* hooks, int hookCount, const
   }
   auto* stubs = static_cast<unsigned char*>(VirtualAlloc(nullptr, static_cast<SIZE_T>(n) * kStubBytes,
                                                           MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
-  auto** block = static_cast<void**>(VirtualAlloc(nullptr, static_cast<SIZE_T>(n + 1) * sizeof(void*),
+  auto** block = static_cast<void**>(VirtualAlloc(nullptr, static_cast<SIZE_T>(n + 2) * sizeof(void*),
                                                   MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
   if (!stubs || !block) {
     Log("ERROR: no memory for the %s table copy", what);
@@ -251,7 +252,8 @@ void** LiveCopy(void* object, int slots, const Hook* hooks, int hookCount, const
   VirtualProtect(stubs, static_cast<SIZE_T>(n) * kStubBytes, PAGE_EXECUTE_READ, &old);
   FlushInstructionCache(GetCurrentProcess(), stubs, static_cast<SIZE_T>(n) * kStubBytes);
   block[0] = original;
-  void** copy = block + 1;
+  block[1] = Readable(original - 1, 1) == 1 ? original[-1] : nullptr;
+  void** copy = block + 2;
   for (int i = 0; i < n; ++i) copy[i] = stubs + static_cast<ptrdiff_t>(i) * kStubBytes;
   for (int i = 0; i < hookCount; ++i) copy[hooks[i].slot] = hooks[i].fn;
   InterlockedExchangePointer(reinterpret_cast<PVOID*>(object), copy);
@@ -272,9 +274,13 @@ void RecordVs(ID3D11Device* dev, const void* code, SIZE_T size, ID3D11VertexShad
   info.known = IsKnownPanel(info.hash);
   AcquireSRWLockExclusive(&g_vsLock);
   (*g_vs)[vs] = info;
-  if (!g_vsCode) g_vsCode = new std::unordered_map<uint64_t, std::vector<uint8_t>>();
-  auto& kept = (*g_vsCode)[info.hash];
-  if (kept.empty()) kept.assign(static_cast<const uint8_t*>(code), static_cast<const uint8_t*>(code) + size);
+  // The bytecode only of the known panel shaders (the geometry dump saves it): every shader's, for the whole session,
+  // was memory for nothing (review 2026-12-18).
+  if (info.known) {
+    if (!g_vsCode) g_vsCode = new std::unordered_map<uint64_t, std::vector<uint8_t>>();
+    auto& kept = (*g_vsCode)[info.hash];
+    if (kept.empty()) kept.assign(static_cast<const uint8_t*>(code), static_cast<const uint8_t*>(code) + size);
+  }
   ReleaseSRWLockExclusive(&g_vsLock);
   FrameLogShader(vs, info.hash);
   InterlockedIncrement(&g_vsCreated);
@@ -484,6 +490,7 @@ bool GuardDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
   __try {
     return OnDraw(ctx, indexCount, instances);
   } __except (EXCEPTION_EXECUTE_HANDLER) {
+    g_overlayBusy = false;  // else every hook stays off for the session (review 2026-12-18)
     Fault("draw");
     return false;
   }
@@ -493,6 +500,7 @@ void GuardAfterDraw(ID3D11DeviceContext* ctx) {
   __try {
     OverlayAfterPanelDraw(ctx);
   } __except (EXCEPTION_EXECUTE_HANDLER) {
+    g_overlayBusy = false;
     Fault("after draw");
   }
 }
@@ -762,9 +770,32 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
     Log("  no immediate context: not watched");
     return;
   }
+  /*
+    Once the watched device has drawn it is the game's: a later device made on another thread (an overlay's or a
+    recorder's test device, made while the game renders) is not watched. Switching to it cleared the render thread's
+    state under it (review 2026-12-18). Before the first draw any later device replaces the watched one (a tool's device
+    made before the game's); after it, only one made on the watched device's own thread (the game making its again).
+  */
+  static DWORD devThread = 0;
+  if (g_dev && g_drawsTotal > 0 && GetCurrentThreadId() != devThread) {
+    Log("  another thread's device after the first draw: not watched (still watching %p)", static_cast<void*>(g_dev));
+    return;
+  }
   // Each watched object gets its own live table, so a newer device (another kind or not) is simply watched instead;
   // an older one keeps its copy, whose functions still reach its own Windows table.
   if (g_dev) Log("  a newer device: watching it instead of %p", static_cast<void*>(g_dev));
+  /*
+    Pinned before any table points into this DLL or its threads start: a host that frees the DLL (a tool loading
+    d3d11.dll for a test device and freeing it) must not leave the game calling code that is gone.
+  */
+  static bool pinned = false;
+  if (!pinned) {
+    HMODULE self = nullptr;
+    pinned = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                                reinterpret_cast<LPCWSTR>(&OnDeviceCreated), &self) != FALSE;
+    Log("  pinned in memory: %s", pinned ? "yes" : "NO (not watched)");
+    if (!pinned) return;
+  }
   const Hook devHooks[] = {{kSlotCreateInputLayout, reinterpret_cast<void*>(&H_CreateIL)},
                            {kSlotCreateVertexShader, reinterpret_cast<void*>(&H_CreateVS)},
                            {kSlotCreatePixelShader, reinterpret_cast<void*>(&H_CreatePS)},
@@ -809,6 +840,7 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
     return;
   }
   g_dev = dev;
+  devThread = GetCurrentThreadId();
   g_ctx = immediate;
   g_devCopy = devCopy;
   g_ctxCopy = ctxCopy;

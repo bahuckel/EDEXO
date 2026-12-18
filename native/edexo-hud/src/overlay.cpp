@@ -68,6 +68,8 @@ struct DumpJob {
 // ---- shared between the DLL's thread and the game's render thread (g_lock) ------------------------------------------
 SRWLOCK g_lock = SRWLOCK_INIT;
 Settings g_set;
+/** Bumped with every new g_set: the render thread copies it only then (review 2026-12-18: a heap copy per draw). */
+volatile LONG g_setVersion = 0;
 struct Picture {
   std::vector<uint8_t> px;
   UINT w = 0, h = 0;
@@ -278,10 +280,12 @@ DWORD WINAPI PipeReader(void*) {
       continue;
     }
     bool slots = true;
-    HANDLE h = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    // Identification only: whoever made the pipe may not act as the game (review 2026-12-18).
+    const DWORD sqos = SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION;
+    HANDLE h = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, sqos, nullptr);
     if (h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_ACCESS_DENIED) {
       slots = false;
-      h = CreateFileW(name, GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+      h = CreateFileW(name, GENERIC_READ, 0, nullptr, OPEN_EXISTING, sqos, nullptr);
     }
     if (h == INVALID_HANDLE_VALUE) {
       if (!waitLogged) Log("overlay: live HUD: waiting for EDEXO (%ls)", name);
@@ -400,6 +404,7 @@ DWORD WINAPI Worker(void*) {
       Settings s = ReadIni(ini);
       AcquireSRWLockExclusive(&g_lock);
       g_set = s;
+      InterlockedIncrement(&g_setVersion);
       ReleaseSRWLockExclusive(&g_lock);
       imgTime = {};  // read the picture again too (its name may have changed)
       const bool live = _wcsicmp(s.image.c_str(), L"live") == 0;
@@ -1410,9 +1415,15 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
   surface->GetDesc(&d);
   g_overlayBusy = true;
   if (g_dumpWanted) Dump(dev, ctx, surface, d);
-  AcquireSRWLockShared(&g_lock);
-  const Settings s = g_set;
-  ReleaseSRWLockShared(&g_lock);
+  static Settings r_set;
+  static LONG r_setVersion = -1;
+  if (r_setVersion != g_setVersion) {
+    AcquireSRWLockShared(&g_lock);
+    r_set = g_set;
+    r_setVersion = g_setVersion;
+    ReleaseSRWLockShared(&g_lock);
+  }
+  const Settings& s = r_set;
   const double have = static_cast<double>(d.Width) / d.Height;
   auto shapeOf = [&](const SlotSet& t) {
     const double want = static_cast<double>(t.shapeW) / t.shapeH;

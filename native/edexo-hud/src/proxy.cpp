@@ -13,7 +13,9 @@
 #include "hooks.h"
 #include "log.h"
 
-// The real d3d11 functions, by the index in d3d11_exports.txt; thunks.asm jumps through this table.
+// The real d3d11 functions, by the index in d3d11_exports.txt; thunks.asm jumps through this table. Filled on the first
+// call through any of them (EdexoHud_EnsureReal), not in DllMain: loading another DLL under the loader lock is what
+// Windows warns against (review 2026-12-18). A function Windows' d3d11 lacks gets NotImplemented, never address 0.
 extern "C" void* g_real[kExportCount] = {};
 
 namespace {
@@ -30,6 +32,9 @@ int IndexOf(const char* name) {
 const int kCreateDevice = IndexOf("D3D11CreateDevice");
 const int kCreateDeviceAndSwapChain = IndexOf("D3D11CreateDeviceAndSwapChain");
 
+/** What a forwarded function Windows' d3d11 does not have answers (instead of a jump to address 0). */
+HRESULT WINAPI NotImplemented() { return E_NOTIMPL; }
+
 // Windows' own d3d11.dll by its full System32 path. With proxy_d3d11, 3DMigoto turns its load_library_redirect off, so
 // this is the real one; alone as d3d11.dll our own file has another path.
 void LoadReal() {
@@ -37,26 +42,33 @@ void LoadReal() {
   UINT n = GetSystemDirectoryW(path, MAX_PATH);
   if (n == 0 || n > MAX_PATH - 12) {
     Log("ERROR: no System32 folder");
-    return;
+  } else {
+    lstrcatW(path, L"\\d3d11.dll");
+    g_sys = LoadLibraryExW(path, nullptr, 0);
+    if (!g_sys) Log("ERROR: could not load %ls (%lu)", path, GetLastError());
   }
-  lstrcatW(path, L"\\d3d11.dll");
-  g_sys = LoadLibraryExW(path, nullptr, 0);
-  if (!g_sys) {
-    Log("ERROR: could not load %ls (%lu)", path, GetLastError());
-    return;
-  }
+  wchar_t got[MAX_PATH] = L"";
+  if (g_sys) GetModuleFileNameW(g_sys, got, MAX_PATH);
   if (g_sys == g_self) {
     Log("ERROR: System32's d3d11.dll was redirected back to this DLL; nothing will work");
     g_sys = nullptr;
-    return;
+  } else if (g_sys && CompareStringOrdinal(got, -1, path, -1, TRUE) != CSTR_EQUAL) {
+    // Another front d3d11.dll answered for System32's (a redirect): calling it would come back here without end.
+    Log("ERROR: asked for %ls, got %ls (a redirect); nothing will work", path, got);
+    g_sys = nullptr;
   }
   for (int i = 0; i < kExportCount; ++i) {
-    g_real[i] = reinterpret_cast<void*>(GetProcAddress(g_sys, kExportNames[i]));
-    if (g_real[i]) ++g_resolved;
+    void* f = g_sys ? reinterpret_cast<void*>(GetProcAddress(g_sys, kExportNames[i])) : nullptr;
+    if (f) ++g_resolved;
+    g_real[i] = f ? f : reinterpret_cast<void*>(&NotImplemented);
   }
-  wchar_t got[MAX_PATH];
-  GetModuleFileNameW(g_sys, got, MAX_PATH);
   Log("real d3d11: %ls, %d of %d exports", got, g_resolved, kExportCount);
+}
+
+INIT_ONCE g_realOnce = INIT_ONCE_STATIC_INIT;
+BOOL CALLBACK LoadRealOnce(PINIT_ONCE, PVOID, PVOID*) {
+  LoadReal();
+  return TRUE;
 }
 
 void LogHost() {
@@ -82,10 +94,14 @@ void LogHost() {
 }
 }  // namespace
 
+// thunks.asm calls this (arguments saved) when its g_real entry is still empty; the wrapped creates call it first.
+extern "C" void EdexoHud_EnsureReal() { InitOnceExecuteOnce(&g_realOnce, &LoadRealOnce, nullptr, nullptr); }
+
 extern "C" HRESULT WINAPI Hook_D3D11CreateDevice(IDXGIAdapter* adapter, D3D_DRIVER_TYPE type, HMODULE software,
                                                  UINT flags, const D3D_FEATURE_LEVEL* levels, UINT count, UINT sdk,
                                                  ID3D11Device** device, D3D_FEATURE_LEVEL* level,
                                                  ID3D11DeviceContext** context) {
+  EdexoHud_EnsureReal();
   auto real = kCreateDevice >= 0 ? reinterpret_cast<PFN_D3D11_CREATE_DEVICE>(g_real[kCreateDevice]) : nullptr;
   if (!real) return E_FAIL;
   HRESULT hr = real(adapter, type, software, flags, levels, count, sdk, device, level, context);
@@ -100,6 +116,7 @@ extern "C" HRESULT WINAPI Hook_D3D11CreateDeviceAndSwapChain(IDXGIAdapter* adapt
                                                              IDXGISwapChain** swapChain, ID3D11Device** device,
                                                              D3D_FEATURE_LEVEL* level,
                                                              ID3D11DeviceContext** context) {
+  EdexoHud_EnsureReal();
   auto real = kCreateDeviceAndSwapChain >= 0
                   ? reinterpret_cast<PFN_D3D11_CREATE_DEVICE_AND_SWAP_CHAIN>(g_real[kCreateDeviceAndSwapChain])
                   : nullptr;
@@ -112,6 +129,7 @@ extern "C" HRESULT WINAPI Hook_D3D11CreateDeviceAndSwapChain(IDXGIAdapter* adapt
 
 // For the build's own check (test harness): how many forwarded exports point at Windows' own function.
 extern "C" int WINAPI EdexoHud_SelfTest() {
+  EdexoHud_EnsureReal();
   if (!g_sys) return -1;
   int same = 0;
   for (int i = 0; i < kExportCount; ++i)
@@ -124,8 +142,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved) {
     g_self = inst;
     DisableThreadLibraryCalls(inst);
     LogOpen();
-    LogHost();
-    LoadReal();
+    LogHost();  // Windows' d3d11 is loaded on the first call (EdexoHud_EnsureReal), outside the loader lock
   } else if (reason == DLL_PROCESS_DETACH) {
     // At process exit (reserved != null) other threads are gone; only close the file.
     Log("unloading (%s)", reserved ? "process exit" : "FreeLibrary");

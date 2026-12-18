@@ -1279,14 +1279,27 @@ void ExecuteImpl() {
   Line("ExecuteCommandList (work recorded on another context: its calls are not in this log)");
 }
 
+/** What a capture holds let go, even after a fault (its references kept the back buffer: ResizeBuffers failed). */
+void SafeReleaseAll() {
+  __try {
+    ReleaseAll();
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    Log("frame log: could not let go of the capture's objects after the fault");
+  }
+}
+
 void Fault(const char* where) {
   Log("frame log FAULT in %s: this capture is dropped (the game goes on)", where);
   g_flOn = false;
-  r_init = false;  // the next capture starts clean (what this one held is left as it is)
+  SafeReleaseAll();  // review 2026-12-18: what it held stayed AddRef'd (the back buffer among them)
+  r_init = false;    // the next capture starts clean
   InterlockedExchange(&g_state, kIdle);
 }
 
 // ---- asking for a capture -------------------------------------------------------------------------------------------
+/** The developer's keys on (a `framelog-keys` file beside the log; FrameLogCheckFile, read by the overlay's worker). */
+volatile bool g_keysOn = false;
+
 void Arm(const Options& o, const char* by) {
   if (InterlockedCompareExchange(&g_state, kArming, kIdle) != kIdle) {
     Log("frame log: %s asked for a capture while one is running; ignored", by);
@@ -1500,8 +1513,9 @@ DWORD WINAPI Writer(void* arg) {
 void FrameLogReady() {
   static volatile LONG once = 0;
   if (InterlockedExchange(&once, 1)) return;
-  Log("frame log ready: Ctrl+Shift+F11 in the game (Ctrl+Alt+F11: also every draw's target), or a file named "
-      "`framelog` beside this log, captures the next frames into framelog-<time>.txt");
+  Log("frame log ready: a file named `framelog` beside this log captures the next frames into framelog-<time>.txt; "
+      "with a file named `framelog-keys` here, Ctrl+Shift+F11 in the game does too (Ctrl+Alt+F11: also every draw's "
+      "target)");
 }
 
 void FrameLogShader(void* shader, uint64_t hash) {
@@ -1514,8 +1528,25 @@ void FrameLogShader(void* shader, uint64_t hash) {
 
 uint64_t FrameLogShaderHash(void* shader) { return ShaderHash(shader); }
 
+/** The game in front: keys pressed in another program never start a capture. */
+static bool GameInFront() {
+  HWND w = GetForegroundWindow();
+  DWORD pid = 0;
+  if (w) GetWindowThreadProcessId(w, &pid);
+  return pid == GetCurrentProcessId();
+}
+
 void FrameLogKeys() {
   static bool was = false;
+  /*
+    The keys are the developer's (review 2026-12-18: live for every player, GetAsyncKeyState sees keys pressed in any
+    program, and a capture is a render-thread stall and up to 1.5 GB on disk): only with a `framelog-keys` file beside
+    the log (FrameLogCheckFile), and only with the game in front.
+  */
+  if (!g_keysOn) {
+    was = false;
+    return;
+  }
   if (GetAsyncKeyState(VK_F11) >= 0) {
     was = false;
     return;
@@ -1523,7 +1554,7 @@ void FrameLogKeys() {
   const bool ctrl = GetAsyncKeyState(VK_CONTROL) < 0, shift = GetAsyncKeyState(VK_SHIFT) < 0,
              alt = GetAsyncKeyState(VK_MENU) < 0;
   const bool now = ctrl && (shift || alt);
-  if (now && !was) {
+  if (now && !was && GameInFront()) {
     Options o;
     o.every = alt && !shift;
     Arm(o, o.every ? "Ctrl+Alt+F11" : "Ctrl+Shift+F11");
@@ -1532,6 +1563,7 @@ void FrameLogKeys() {
 }
 
 void FrameLogCheckFile(const std::wstring& dir) {
+  g_keysOn = GetFileAttributesW((dir + L"\\framelog-keys").c_str()) != INVALID_FILE_ATTRIBUTES;
   const std::wstring path = dir + L"\\framelog";
   if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return;
   Options o;
