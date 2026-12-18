@@ -159,7 +159,11 @@ function edastroLatest(key: "carriers" | "nsp", fallback: string): string {
 const running = (key: DataDownloadKey) => (busy.has(key) ? { done: 0, total: null } : null);
 
 /** Every row, from what each module knows now (no network: `probeDataDownloads` asks the sources). */
-export function dataDownloadRows(ctx: DataDownloadContext, now = Date.now()): DataDownloadDTO[] {
+/**
+ * Every row. `counts` false: no "here" line where it would count a file's rows (the carriers' 21 MB CSV and the POI
+ * file are parsed for it and kept; the header icon needs the states only, review 2026-12-18).
+ */
+export function dataDownloadRows(ctx: DataDownloadContext, now = Date.now(), counts = true): DataDownloadDTO[] {
   const a = assets?.map ?? new Map<string, { size: number; updatedAt: string }>();
   const up = (name: string) => (a.get(name) ? `uploaded ${dayOf(a.get(name)!.updatedAt)}` : null);
   const rows: DataDownloadDTO[] = [];
@@ -307,7 +311,7 @@ export function dataDownloadRows(ctx: DataDownloadContext, now = Date.now()): Da
     source: "edastro",
     what: "Carriers' last sightings, for Carriers & Stations",
     present: cr.haveData,
-    here: cr.haveData ? join(`${fmtCount(cr.rowCount)} carriers`, cr.fetchedAtMs != null && `fetched ${dayOf(cr.fetchedAtMs)}`, cr.sourceLastModified && `EDAstro's file of ${dayOf(cr.sourceLastModified)}`) : null,
+    here: counts && cr.haveData ? join(`${fmtCount(cr.rowCount)} carriers`, cr.fetchedAtMs != null && `fetched ${dayOf(cr.fetchedAtMs)}`, cr.sourceLastModified && `EDAstro's file of ${dayOf(cr.sourceLastModified)}`) : null,
     latest: edastroLatest("carriers", "EDAstro rebuilds it about daily"),
     bytes: edastroSourceFile("carriers")?.bytes ?? null,
     state: edastroState(cr.haveData, cr.fetchedAtMs, now, cr.haveData ? edastroFileIsNewer("carriers", carrierSourceValidators()) : null),
@@ -323,7 +327,7 @@ export function dataDownloadRows(ctx: DataDownloadContext, now = Date.now()): Da
     source: "edastro",
     what: "The Galactic Mapping Project's and EDAstro's catalogue, for Points of interest",
     present: poi.haveData,
-    here: poi.haveData ? join(`${fmtCount(poi.rowCount)} points`, poi.fetchedAtMs != null && `fetched ${dayOf(poi.fetchedAtMs)}`) : null,
+    here: counts && poi.haveData ? join(`${fmtCount(poi.rowCount)} points`, poi.fetchedAtMs != null && `fetched ${dayOf(poi.fetchedAtMs)}`) : null,
     latest: "EDAstro rebuilds it about daily",
     bytes: null,
     state: edastroState(poi.haveData, poi.fetchedAtMs, now),
@@ -402,14 +406,32 @@ export async function probeDataDownloads(fetchImpl: typeof fetch = fetch, now = 
 
 /** The launch check (owner 2026-12-17: "also done automatically at every app launch"): every source asked once per run. */
 let launchCheck: Promise<void> | null = null;
+const launchWaiters: Array<() => void> = [];
 export function checkDataAtLaunch(fetchImpl: typeof fetch = fetch): Promise<void> {
-  launchCheck ??= probeDataDownloads(fetchImpl).catch(() => undefined);
+  launchCheck ??= probeDataDownloads(fetchImpl)
+    .catch(() => undefined)
+    .finally(() => {
+      for (const w of launchWaiters.splice(0)) w();
+    });
   return launchCheck;
+}
+
+/**
+ * The launch check's end, without starting it (review 2026-12-18: the header icon's first ask started it the moment the
+ * window opened, ten probes during the journal merge, which the boot's 20 s delay is there to avoid). Gives up after
+ * `timeoutMs` (a run without the boot's check, the tests), and the icon answers from what is known.
+ */
+export function launchCheckDone(timeoutMs = 90_000): Promise<void> {
+  if (launchCheck) return launchCheck;
+  return new Promise<void>((resolve) => {
+    launchWaiters.push(resolve);
+    setTimeout(resolve, timeoutMs).unref?.();
+  });
 }
 
 /** What the header's data icon shows: the rows "Update all" would take now. */
 export function dataDue(ctx: DataDownloadContext, now = Date.now()): { due: number; labels: string[] } {
-  const rows = rowsToUpdate(dataDownloadRows(ctx, now));
+  const rows = rowsToUpdate(dataDownloadRows(ctx, now, false));
   return { due: rows.length, labels: rows.map((r) => r.label) };
 }
 

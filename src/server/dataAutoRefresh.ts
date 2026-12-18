@@ -116,9 +116,12 @@ export async function runAutoRefresh(onChanged: () => void, nowMs = Date.now()):
     if (r?.ok && !r.unchanged) onChanged();
   }
   if (due.stations) {
-    writeState({ ...readState(), stationsCheckedAtMs: nowMs });
     await probeStationsRelease(fetch, true);
     if (stationsReleaseIsNewer()) await downloadStations(onChanged);
+    // Checked only once the release answered and the file here is its newest: a failed download (the daily job between
+    // its two uploads answers 404 for a moment) is asked again at the next tick, not in 24 h (review 2026-12-18).
+    const after = stationsStatus();
+    if (after.release && !stationsReleaseIsNewer(after)) writeState({ ...readState(), stationsCheckedAtMs: nowMs });
   }
 }
 

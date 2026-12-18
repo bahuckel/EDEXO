@@ -8,7 +8,7 @@
  * file in place of both), and the rename is tried again for a moment when Windows reports the file busy — antivirus
  * or the search indexer opening the new file for a few milliseconds made a save fail outright.
  */
-import { closeSync, fsyncSync, openSync, readdirSync, renameSync, rmSync, writeFileSync, type WriteFileOptions } from "node:fs";
+import { closeSync, existsSync, fsyncSync, openSync, readdirSync, renameSync, rmSync, writeFileSync, type WriteFileOptions } from "node:fs";
 import path from "node:path";
 
 const BUSY = new Set(["EPERM", "EBUSY", "EACCES"]);
@@ -78,6 +78,9 @@ export function setAsideUnreadable(file: string): string | null {
  * handle on the old file until they let go, as the deferred closes in neutronIndex.ts and predictedNeutrons.ts expect.
  */
 export function replaceOpenFile(part: string, target: string): void {
+  // Nothing to replace (a first download): the plain rename with its full retries. A refusal here is the part's own
+  // (antivirus still reading it), and moving a missing target aside would only hide it behind ENOENT (review 2026-12-18).
+  if (!existsSync(target)) return renameWithRetry(part, target);
   try {
     renameWithRetry(part, target, 2);
     return;

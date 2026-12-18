@@ -7,7 +7,7 @@ import { localOnly } from "../lanAuth.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { DATA_DOWNLOAD_KEYS, type DataDownloadKey } from "../../shared/dataDownloads.js";
 import {
-  checkDataAtLaunch,
+  launchCheckDone,
   dataDownloadsSnapshot,
   dataDue,
   probeDataDownloads,
@@ -32,7 +32,7 @@ export function registerDataDownloadRoutes(app: express.Express, opts: HttpServe
    * (it asks every source once per run); after that it answers from what is known, never asking a source itself.
    */
   app.get("/api/data-downloads/due", async (_req, res) => {
-    await checkDataAtLaunch();
+    await launchCheckDone();
     res.json({ ok: true, ...dataDue(dctx) });
   });
   app.post("/api/data-downloads/all", localOnly, (_req, res) => {
