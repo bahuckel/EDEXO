@@ -104,7 +104,12 @@ function TraderApp({ snapshot, connected }: { snapshot: Snapshot; connected: boo
           ))}
         </nav>
         {m.tab === "runs" ? (
-          <RunsView runs={m.state ? m.state.runs : null} pace={m.state?.pace ?? m.answer?.pace ?? null} />
+          <RunsView
+            runs={m.state ? m.state.runs : null}
+            pace={m.state?.pace ?? m.answer?.pace ?? null}
+            error={m.stateError}
+            onRetry={() => void m.reloadState()}
+          />
         ) : narrow ? (
           // Narrow: the routes first, the search a bar above them; the pace is in the tray and under Your runs.
           <div className="tr-stack">
@@ -115,7 +120,7 @@ function TraderApp({ snapshot, connected }: { snapshot: Snapshot; connected: boo
           <div className="tr-cols">
             <aside className="tr-side">
               <TraderControls m={m} here={here} />
-              <PacePanel pace={m.answer?.pace ?? m.state?.pace ?? null} />
+              <PacePanel pace={m.state?.pace ?? m.answer?.pace ?? null} />
             </aside>
             <main className="tr-wide">
               <Results m={m} here={here} />
@@ -129,8 +134,9 @@ function TraderApp({ snapshot, connected }: { snapshot: Snapshot; connected: boo
 
 /** Trader's tray under the app bar: Colonize's chips, Trader's facts. */
 function TraderTray({ m, here }: { m: TraderModel; here: string | null }) {
-  const ship = m.answer?.ship ?? m.state?.ship ?? null;
-  const pace = m.answer?.pace ?? m.state?.pace ?? null;
+  // The state's ship and pace first: read again after every jump, so a swap shows before the next search.
+  const ship = m.state?.ship ?? m.answer?.ship ?? null;
+  const pace = m.state?.pace ?? m.answer?.pace ?? null;
   const range = m.answer?.rangeLy ?? ship?.ladenRangeLy ?? null;
   return (
     <div className="tr tr-tray">
@@ -287,7 +293,7 @@ function HoldPrompt({ m }: { m: TraderModel }) {
 function Results({ m, here }: { m: TraderModel; here: string | null }) {
   const a = m.answer;
   const round = m.tab === "round";
-  const set = limitsSummary(m.limits);
+  const set = limitsSummary(m.answerLimits ?? m.limits);
   const start = m.answerFrom ?? here;
   return (
     <section className="tr-results" aria-busy={m.busy}>

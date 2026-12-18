@@ -74,3 +74,15 @@ describe("trader order and query", () => {
     expect(limitsSummary({ ...NO_LIMITS, hop: "30", permit: false })).toEqual(["≤ 30 ly A to B", "no permit systems"]);
   });
 });
+
+describe("a run's day (review 2026-12-18)", () => {
+  it("goes by calendar day, not 24-hour blocks", async () => {
+    const { when } = await import("../src/client/trader/RunsView");
+    const now = new Date(2026, 11, 18, 0, 30);
+    expect(when(new Date(2026, 11, 18, 0, 5).toISOString(), now)).toMatch(/^today /);
+    // 23:50 the evening before is 40 minutes ago: yesterday, not today
+    expect(when(new Date(2026, 11, 17, 23, 50).toISOString(), now)).toMatch(/^yesterday /);
+    // 36 hours ago is two days back: a date
+    expect(when(new Date(2026, 11, 16, 12, 30).toISOString(), now)).not.toMatch(/^(today|yesterday) /);
+  });
+});

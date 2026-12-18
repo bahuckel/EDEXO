@@ -8,12 +8,14 @@ import { FoldPanel } from "../ui/Fold";
 import { commodityName, duration } from "./traderFormat";
 import type { TraderPace, TradeRun } from "./traderTypes";
 
-function when(iso: string): string {
+/** "today 14:05", "yesterday 09:12", else "4 Jun 18:06": by calendar day, not by 24-hour blocks. */
+export function when(iso: string, now = new Date()): string {
   const d = new Date(iso);
-  const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
   const hm = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  if (days < 1 && d.getDate() === new Date().getDate()) return `today ${hm}`;
-  if (days < 2) return `yesterday ${hm}`;
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const back = Math.round((day(now) - day(d)) / 86_400_000);
+  if (back === 0) return `today ${hm}`;
+  if (back === 1) return `yesterday ${hm}`;
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + ` ${hm}`;
 }
 
@@ -66,7 +68,17 @@ export function PacePanel({ pace }: { pace: TraderPace | null }) {
   );
 }
 
-export function RunsView({ runs, pace }: { runs: TradeRun[] | null; pace: TraderPace | null }) {
+export function RunsView({
+  runs,
+  pace,
+  error = null,
+  onRetry,
+}: {
+  runs: TradeRun[] | null;
+  pace: TraderPace | null;
+  error?: string | null;
+  onRetry?: () => void;
+}) {
   const total = (runs ?? []).reduce((n, r) => n + r.profit, 0);
   const best = (runs ?? []).reduce<TradeRun | null>((b, r) => (r.perHour != null && (b?.perHour == null || r.perHour > b.perHour) ? r : b), null);
   return (
@@ -86,7 +98,22 @@ export function RunsView({ runs, pace }: { runs: TradeRun[] | null; pace: Trader
           ) : null
         }
       >
-        {!runs ? (
+        {!runs && error ? (
+          <div className="tr-pad">
+            <EmptyState
+              tone="error"
+              action={
+                onRetry ? (
+                  <button type="button" className="btn-top-neutral" onClick={onRetry}>
+                    Try again
+                  </button>
+                ) : undefined
+              }
+            >
+              {error}
+            </EmptyState>
+          </div>
+        ) : !runs ? (
           <p className="tr-dim tr-pad">Reading your journals…</p>
         ) : runs.length ? (
           <ol className="tr-runlist">

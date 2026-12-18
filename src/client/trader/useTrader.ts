@@ -26,7 +26,11 @@ export function useTrader(currentSystem: string | null) {
   const [answer, setAnswer] = useState<TradeAnswer | null>(null);
   /** Where the shown answer was asked from: a picked system's name, or the system he was in. */
   const [answerFrom, setAnswerFrom] = useState<string | null>(null);
+  /** The limits the shown answer was searched with (the line under the count says these, not ones changed since). */
+  const [answerLimits, setAnswerLimits] = useState<TradeLimits | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** /api/trader/state failed: Your runs says so instead of "Reading your journals…" for ever. */
+  const [stateError, setStateError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const seq = useRef(0);
@@ -34,12 +38,18 @@ export function useTrader(currentSystem: string | null) {
   const loadState = useCallback(async (): Promise<TraderState | null> => {
     try {
       const r = await fetch("/api/trader/state", { cache: "no-store" });
-      if (!r.ok) return null;
+      if (!r.ok) {
+        const j = (await r.json().catch(() => null)) as { error?: string } | null;
+        setStateError(j?.error || `Your journals could not be read (${r.status}).`);
+        return null;
+      }
       const st = (await r.json()) as TraderState;
       setState(st);
+      setStateError(null);
       return st;
-    } catch {
-      return null; // the search says why
+    } catch (e) {
+      setStateError(e instanceof Error ? e.message : String(e));
+      return null;
     }
   }, []);
 
@@ -54,6 +64,7 @@ export function useTrader(currentSystem: string | null) {
         if (mine !== seq.current) return;
         if (!r.ok) throw new Error(j.error || `The search failed (${r.status}).`);
         setAnswer(j);
+        setAnswerLimits(l);
         setAnswerFrom(f ? f.name : (j.fromSystem ?? currentSystem));
         setOpenKey(null);
       } catch (e) {
@@ -75,9 +86,15 @@ export function useTrader(currentSystem: string | null) {
   const limitsNow = useRef(limits);
   limitsNow.current = limits;
   const opened = useRef(false);
+  /** The first search failed for want of a position: the first jump asks again (it said "jump once"). */
+  const errorNow = useRef(error);
+  errorNow.current = error;
   useEffect(() => {
     void loadState().then((st) => {
-      if (opened.current) return;
+      if (opened.current) {
+        if (errorNow.current?.startsWith("No position yet")) void searchNow.current();
+        return;
+      }
       opened.current = true;
       if (!limitsNow.current.cargo && st?.ship.cargoT === 0) return;
       void searchNow.current();
@@ -106,7 +123,9 @@ export function useTrader(currentSystem: string | null) {
     state,
     answer,
     answerFrom,
+    answerLimits,
     error,
+    stateError,
     busy,
     rows,
     moved,

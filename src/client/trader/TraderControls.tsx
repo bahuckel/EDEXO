@@ -96,9 +96,15 @@ function FromPicker({ m, here }: { m: TraderModel; here: string | null }) {
     const ac = new AbortController();
     timer.current = window.setTimeout(() => {
       setBusy(true);
+      type Found = { systems?: Array<{ starSystem: string; x?: number; y?: number; z?: number }>; error?: string };
       fetch(`/api/system/spansh-search?q=${encodeURIComponent(t)}`, { signal: ac.signal })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j: { systems?: Array<{ starSystem: string; x?: number; y?: number; z?: number }> } | null) => {
+        .then(async (r) => {
+          const j = (await r.json().catch(() => null)) as Found | null;
+          // A failed search says so (review 2026-12-18: it read "no system by that name").
+          if (!r.ok) throw new Error(j?.error || `The system search failed (${r.status}).`);
+          return j;
+        })
+        .then((j) => {
           const placed = (j?.systems ?? [])
             .filter((s) => [s.x, s.y, s.z].every((v) => typeof v === "number"))
             .slice(0, 8)
@@ -106,7 +112,11 @@ function FromPicker({ m, here }: { m: TraderModel; here: string | null }) {
           setHits(placed);
           setNote(placed.length ? null : "No system with a known position by that name.");
         })
-        .catch(() => undefined)
+        .catch((e: unknown) => {
+          if (ac.signal.aborted) return;
+          setHits([]);
+          setNote(e instanceof Error ? e.message : "The system search failed.");
+        })
         .finally(() => setBusy(false));
     }, 300);
     return () => ac.abort();
