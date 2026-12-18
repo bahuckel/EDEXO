@@ -21,11 +21,15 @@ SamplerState linearClamp : register(s0);
 // w: 1 when the target holds linear light (the game's 3D scene: a float or sRGB target), so the picture's screen
 // colours are turned linear first (else mid-tones come out too bright and too saturated, owner 2026-12-14).
 // edge: x 1 = the green dotted outline of the HUD slot being edited (owner 2026-12-15: "maybe marked with a green
-// dotted line so you know which one you are going to edit"), y = the picture's cut (its v at the bottom edge).
+// dotted line so you know which one you are going to edit"), y = the picture's cut (its v at the bottom edge),
+// z = the shadow behind the picture, 0 (none) .. 1 (owner 2026-12-18: "Bright backgrounds make the d3d11 HUD a bit
+// unreadable ... a semi-transparent shadow behind the panel ... it's how the game does it"): black under the whole
+// quad at that alpha, soft over its last kShadowPx pixels, the picture drawn over it.
 cbuffer Look : register(b0) { float4 look; float4 edge; };
 
 static const float kOutlinePx = 4.0;  // thickness, in screen pixels
 static const float kDashPx = 8.0;     // dashes and gaps
+static const float kShadowPx = 10.0;  // the shadow's soft edge, in screen pixels
 
 float4 PsMain(VsOut i) : SV_Target {
   // how far this pixel is from the quad's nearest edge, in screen pixels (the picture's own size does not matter)
@@ -45,9 +49,12 @@ float4 PsMain(VsOut i) : SV_Target {
     else c.rgb = pow(saturate(c.rgb), 2.2);
   }
   c.rgb *= look.x;
+  // Premultiplied from here (the picture over the shadow: black adds no colour, only cover).
+  float4 p = look.z > 0.5 ? c : float4(c.rgb * c.a, c.a);
+  const float sh = edge.z * saturate(d / kShadowPx);
+  p.a += sh * (1.0 - p.a);
   // The quad's own edge fades over its last pixel instead of a stair step (owner 2026-12-15: aliasing).
-  const float a = look.y * saturate(d);
-  if (look.z > 0.5) c *= a;  // premultiplied: colour fades with alpha
-  else c.a *= a;
-  return c;
+  p *= look.y * saturate(d);
+  if (look.z > 0.5) return p;  // the premultiplied blend
+  return float4(p.a > 0.0 ? p.rgb / p.a : 0.0, p.a);
 }

@@ -48,6 +48,7 @@ const el = (id) => document.getElementById(id);
  * @property {number} depth
  * @property {number} brightness
  * @property {number} opacity
+ * @property {number} shadow
  */
 /**
  * @typedef {object} CockpitSettings
@@ -110,7 +111,7 @@ function bridge() {
 }
 
 /** The slider rows: id, the slot's setting, how its value reads. */
-const SLIDERS = /** @type {[string, "x" | "y" | "width" | "height" | "depth" | "tilt" | "slant" | "pitch" | "yaw" | "roll" | "brightness" | "opacity", (v: number) => string][]} */ ([
+const SLIDERS = /** @type {[string, "x" | "y" | "width" | "height" | "depth" | "tilt" | "slant" | "pitch" | "yaw" | "roll" | "brightness" | "opacity" | "shadow", (v: number) => string][]} */ ([
   ["ckX", "x", (v) => v.toFixed(2)],
   ["ckY", "y", (v) => v.toFixed(2)],
   ["ckWidth", "width", (v) => v.toFixed(2)],
@@ -123,6 +124,7 @@ const SLIDERS = /** @type {[string, "x" | "y" | "width" | "height" | "depth" | "
   ["ckRoll", "roll", (v) => Math.round(v) + "°"],
   ["ckBrightness", "brightness", (v) => Math.round(v * 100) + " %"],
   ["ckOpacity", "opacity", (v) => Math.round(v * 100) + " %"],
+  ["ckShadow", "shadow", (v) => (v > 0 ? Math.round(v * 100) + " %" : "off")],
 ]);
 
 /** @param {string} msg */

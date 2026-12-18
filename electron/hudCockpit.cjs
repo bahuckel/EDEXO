@@ -255,6 +255,8 @@ function iniValues(text) {
  *   -1..1 (owner 2026-12-15: "closer or further without zooming"; a real object: closer looks bigger), every mode
  * @property {number} brightness  0..2
  * @property {number} opacity     0..1
+ * @property {number} shadow      a dark see-through backing behind the HUD, 0 (none) .. 1 (owner 2026-12-18: bright
+ *   backgrounds made the d3d11 HUD hard to read; "it's how the game does it"); on by default
  */
 
 /**
@@ -290,6 +292,7 @@ const SLOT_DEFAULTS = Object.freeze({
   depth: 0,
   brightness: 1,
   opacity: 1,
+  shadow: 0.5,
 });
 
 /** @type {Readonly<CockpitSettings>} */
@@ -349,11 +352,12 @@ function cleanSlot(patch, base) {
     depth: has("depth") ? clampNumber(p.depth, -1, 1, base.depth ?? 0) : (base.depth ?? 0),
     brightness: has("brightness") ? clampNumber(p.brightness, 0, 2, base.brightness) : base.brightness,
     opacity: has("opacity") ? clampNumber(p.opacity, 0, 1, base.opacity) : base.opacity,
+    shadow: has("shadow") ? clampNumber(p.shadow, 0, 1, base.shadow ?? SLOT_DEFAULTS.shadow) : (base.shadow ?? SLOT_DEFAULTS.shadow),
   };
 }
 
 /** The slot fields a patch may carry. */
-const SLOT_KEYS = ["sections", "surface", "x", "y", "width", "height", "turn", "tiltMode", "tilt", "slant", "pitch", "yaw", "roll", "depth", "brightness", "opacity"];
+const SLOT_KEYS = ["sections", "surface", "x", "y", "width", "height", "turn", "tiltMode", "tilt", "slant", "pitch", "yaw", "roll", "depth", "brightness", "opacity", "shadow"];
 
 /**
  * A new slot beside the last one: its size, look and panels, moved to the left by its width, showing the first
@@ -423,7 +427,7 @@ function slotFromIni(v, prefix) {
   if (prefix && !hasRect) return null;
   /** @type {Record<string, unknown>} */
   const out = { sections: v[prefix + "sections"] ?? "" };
-  for (const key of ["surface", "turn", "tilt", "slant", "depth", "brightness", "opacity"]) if (v[prefix + key] !== undefined) out[key] = v[prefix + key];
+  for (const key of ["surface", "turn", "tilt", "slant", "depth", "brightness", "opacity", "shadow"]) if (v[prefix + key] !== undefined) out[key] = v[prefix + key];
   if (v[prefix + "tiltmode"] !== undefined) out.tiltMode = v[prefix + "tiltmode"];
   // 3D rotate's own values (EDEXO's keys; the DLL reads turn / pitch / roll, which are 0 outside 3D rotate)
   for (const [key, field] of [["rotpitch", "pitch"], ["rotyaw", "yaw"], ["rotroll", "roll"]])
@@ -486,6 +490,7 @@ function cockpitIniText(s) {
     `${prefix}rotroll = ${num(slot.roll)}`,
     `${prefix}brightness = ${num(slot.brightness)}`,
     `${prefix}opacity = ${num(slot.opacity)}`,
+    `${prefix}shadow = ${num(slot.shadow)}`,
     `${prefix}sections = ${slot.sections.join(",")}`,
     ];
   };
@@ -499,7 +504,8 @@ function cockpitIniText(s) {
     "; Slot 1 is the top-level keys, slot K the slotK. ones: surface (which panel surface, by its shape at 4K); rect",
     ";   x y width height in that surface's units (the HUD keeps its shape from the width, cut at the height); turn,",
     ";   pitch, roll in degrees (3D rotate; 0 otherwise); depth toward the viewer in the surface's widths; brightness",
-    ";   0..2; opacity 0..1; sections (EDEXO's pick; slot 1 empty = the open overlays'); tiltmode turn | slant | rotate,",
+    ";   0..2; opacity 0..1; shadow 0..1 (a dark backing behind it, 0 none); sections (EDEXO's pick; slot 1 empty = the",
+    ";   open overlays'); tiltmode turn | slant | rotate,",
     ";   tilt and slant in degrees (EDEXO draws them into the page; the DLL skips them), rotpitch / rotyaw / rotroll",
     ";   3D rotate's values kept while another angle is picked (EDEXO's; the DLL skips them).",
     "; A file named dump here saves the panel surfaces and their geometry to the log.",

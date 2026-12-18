@@ -49,6 +49,9 @@ struct SlotSet {
   float pitch = 0.0f, roll = 0.0f, depth = 0.0f;
   float brightness = 1.0f;  // the picture's colour times this (the cockpit's holo panels glow)
   float opacity = 1.0f;
+  // A dark see-through backing behind the picture, 0 (none) .. 1 (owner 2026-12-18: bright backgrounds made the HUD
+  // hard to read; the game's own panels have one). On unless the file says otherwise.
+  float shadow = 0.5f;
 };
 struct Settings {
   bool on = true;
@@ -114,7 +117,7 @@ const char kDefaultIni[] =
     "; image: a PNG beside this file, or live (EDEXO's own HUD, while EDEXO runs). The picture keeps its shape:\r\n"
     ";   rect height: the picture keeps its shape (from the width) and is cut at the height.\r\n"
     ";   A file named `dump` here saves every panel surface as a PNG (and the panels' geometry to the log).\r\n"
-    "; brightness: the picture's colour times this (0..2); opacity: 0..1.\r\n"
+    "; brightness: the picture's colour times this (0..2); opacity: 0..1; shadow: a dark backing behind it, 0 (none)..1.\r\n"
     "; place: texture (into the panel's own picture) or panel (a panel of ours, placed through the nearest game panel:\r\n"
     ";   the rect may go past 0..1, e.g. x = -0.3 is left of the panel, in its plane).\r\n"
     "; colour (place = panel): auto (from the game's target), linear or screen.\r\n"
@@ -123,7 +126,7 @@ const char kDefaultIni[] =
     "rect = 0.03 0.38 0.24 0.24\r\n"
     "image = test.png\r\n";
 
-// One slot's key (surface, rect, turn, pitch, roll, depth, brightness, opacity); false when it is not one of them.
+// One slot's key (surface, rect, turn, pitch, roll, depth, brightness, opacity, shadow); false when it is not one.
 bool SlotKey(SlotSet* t, const std::wstring& k, const std::wstring& v) {
   if (k == L"surface") {
     UINT w = 0, h = 0;
@@ -152,6 +155,9 @@ bool SlotKey(SlotSet* t, const std::wstring& k, const std::wstring& v) {
   } else if (k == L"opacity") {
     float o = 1;
     if (swscanf_s(v.c_str(), L"%f", &o) == 1) t->opacity = o < 0 ? 0 : o > 1 ? 1 : o;
+  } else if (k == L"shadow") {
+    float o = 0.5f;
+    if (swscanf_s(v.c_str(), L"%f", &o) == 1) t->shadow = o < 0 ? 0 : o > 1 ? 1 : o;
   } else {
     return false;
   }
@@ -417,17 +423,17 @@ DWORD WINAPI Worker(void*) {
       int count = 0;
       while (count < kMaxSlots && s.slot[count].present) ++count;
       Log("overlay: settings %s, surface %ux%u, rect %.3f %.3f %.3f %.3f, image %ls, brightness %.2f, opacity %.2f, "
-          "place %s, colour %s, turn %.1f, slots %d (%s), edit %d",
+          "shadow %.2f, place %s, colour %s, turn %.1f, slots %d (%s), edit %d",
           s.on ? "on" : "off", one.shapeW, one.shapeH, one.rect[0], one.rect[1], one.rect[2], one.rect[3],
-          s.image.c_str(), one.brightness, one.opacity, s.panel ? "panel" : "texture",
+          s.image.c_str(), one.brightness, one.opacity, one.shadow, s.panel ? "panel" : "texture",
           s.colour == 1 ? "linear" : s.colour == 2 ? "screen" : "auto", one.turn, count, s.slotMode ? "on" : "off",
           s.edit);
       for (int k = 1; k < count; ++k) {
         const SlotSet& o = s.slot[k];
         Log("overlay:   slot %d: surface %ux%u, rect %.3f %.3f %.3f %.3f, turn %.1f, pitch %.1f, roll %.1f, depth %.3f, "
-            "brightness %.2f, opacity %.2f",
+            "brightness %.2f, opacity %.2f, shadow %.2f",
             k + 1, o.shapeW, o.shapeH, o.rect[0], o.rect[1], o.rect[2], o.rect[3], o.turn, o.pitch, o.roll, o.depth,
-            o.brightness, o.opacity);
+            o.brightness, o.opacity, o.shadow);
       }
     }
     if (!imgPath.empty() && FileTime(imgPath, &t) && CompareFileTime(&t, &imgTime) != 0) {
@@ -929,7 +935,7 @@ struct Pending {
   UINT instance = 0;
   float corners[4][5] = {};  // x y z (local), u v (picture)
   float vcut = 1.0f;
-  float brightness = 1.0f, opacity = 1.0f;
+  float brightness = 1.0f, opacity = 1.0f, shadow = 0.0f;
   float turn = 0.0f, pitch = 0.0f;  // degrees, for the size measurement
   int colour = 0;
   bool outline = false;
@@ -1323,7 +1329,7 @@ void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
   }
   if (SUCCEEDED(c->Map(r_look, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
     const float look[8] = {p.brightness, p.opacity, tex.premul ? 1.0f : 0.0f, linear ? 1.0f : 0.0f,
-                           p.outline ? 1.0f : 0.0f, p.vcut, 0.0f, 0.0f};
+                           p.outline ? 1.0f : 0.0f, p.vcut, p.shadow, 0.0f};
     memcpy(m.pData, look, sizeof(look));
     c->Unmap(r_look, 0);
   }
@@ -1350,13 +1356,13 @@ void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
 }
 
 void Draw(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, const D3D11_TEXTURE2D_DESC& d, const float rect[4],
-          float brightness, float opacity) {
+          float brightness, float opacity, float shadow) {
   Saved s;
   Save(c, s);
   const SlotTex& tex = r_tex[0];
   D3D11_MAPPED_SUBRESOURCE m{};
   if (SUCCEEDED(c->Map(r_look, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-    const float look[8] = {brightness, opacity, tex.premul ? 1.0f : 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f};
+    const float look[8] = {brightness, opacity, tex.premul ? 1.0f : 0.0f, 0.0f, 0.0f, 1.0f, shadow, 0.0f};
     memcpy(m.pData, look, sizeof(look));
     c->Unmap(r_look, 0);
   }
@@ -1454,6 +1460,7 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
         p.instance = a.startInstance;
         p.brightness = t.brightness;
         p.opacity = t.opacity;
+        p.shadow = t.shadow;
         p.colour = s.colour;
         p.outline = s.edit == k + 1;
         ++r_pendCount;  // drawn after the game's draw of this panel (OverlayAfterPanelDraw)
@@ -1468,7 +1475,7 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
     if (game) game->GetDesc(&gd);
     if (game && gd.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D && EnsureComposite(dev, d, gd.Format)) {
       ctx->CopySubresourceRegion(r_comp, 0, 0, 0, 0, surface, 0, nullptr);
-      Draw(ctx, r_compRtv, d, one.rect, one.brightness, one.opacity);
+      Draw(ctx, r_compRtv, d, one.rect, one.brightness, one.opacity, one.shadow);
       ctx->PSSetShaderResources(slot, 1, &r_compSrv);
       r_gameSrv = game;  // put back after the game's draw (OverlayAfterPanelDraw)
       r_gameSlot = slot;

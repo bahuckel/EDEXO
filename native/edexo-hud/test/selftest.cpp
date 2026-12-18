@@ -1058,7 +1058,8 @@ int wmain(int argc, wchar_t** argv) {
   std::printf("live pixels: left %08X, right %08X, below %08X, corner %08X, outside %08X\n", left, right, below, corner,
               outside);
   Check(Near(left, 0xFF00FF00), "live frame drawn (opaque green on the left)");
-  Check(Near(right, 0xFF7F8000), "live frame blended as premultiplied (half green over blue: G 128, B 127)");
+  // The default shadow (0.5, owner 2026-12-18) under the picture: half green over half black over blue: G 128, B 64.
+  Check(Near(right, 0xFF408000), "live frame blended as premultiplied over the default shadow (G 128, B 64)");
   Check(Near(below, 0xFFFF0000), "live frame keeps its shape (nothing below its 550 px height)");
   Check(Near(corner, 0xFFFF0000) && Near(outside, 0xFFFF0000), "nothing drawn outside the area (still blue)");
   Check(surfaceItself == 0xFFFF0000, "the game's own surface is never written (blue under the picture)");

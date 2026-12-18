@@ -30,6 +30,7 @@ type CockpitSlot = {
   depth: number;
   brightness: number;
   opacity: number;
+  shadow: number;
 };
 type CockpitSettings = {
   enabled: boolean;
@@ -155,6 +156,19 @@ describe("the cockpit's settings (the launcher's d3d11 tab)", () => {
     expect(s.slots).toHaveLength(1);
     expect(s.slots[0]).toMatchObject({ x: 1.25, y: -0.45, brightness: 0.45, sections: [], turn: 0 });
     expect(readCockpitSettings("")).toEqual(cleanCockpitSettings({}, COCKPIT_DEFAULTS));
+  });
+  it("the shadow behind the HUD (owner 2026-12-18): on by default at 0.5, kept per slot, 0 = off, written for the DLL", () => {
+    const s = cleanCockpitSettings({});
+    expect(s.slots[0]!.shadow).toBe(0.5);
+    // A file from before the shadow (no key) reads with it on.
+    expect(readCockpitSettings("overlay = 1\nrect = 1.25 -0.45 0.29 0.79\nimage = live\n").slots[0]!.shadow).toBe(0.5);
+    const off = cleanCockpitSettings({ slot: 1, shadow: 0 }, s);
+    expect(cockpitIniText(off)).toContain("\r\nshadow = 0\r\n");
+    expect(readCockpitSettings(cockpitIniText(off)).slots[0]!.shadow).toBe(0);
+    expect(cleanCockpitSettings({ slot: 1, shadow: 3 }, s).slots[0]!.shadow).toBe(1);
+    const two = cleanCockpitSettings({ slotMode: true, addSlot: true }, cleanCockpitSettings({ slot: 1, shadow: 0.7 }, s));
+    expect(cockpitIniText(two)).toContain("slot2.shadow = ");
+    expect(readCockpitSettings(cockpitIniText(two)).slots.map((x) => x.shadow)).toEqual(two.slots.map((x) => x.shadow));
   });
   it("the feed runs only while on: overlay = 0 stops it even with image = live", () => {
     expect(liveWanted("overlay = 0\nimage = live")).toBe(false);

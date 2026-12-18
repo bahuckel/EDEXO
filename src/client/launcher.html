@@ -1085,7 +1085,7 @@
                 </div>
               </details>
               <details class="hud-group" data-group="cockpit-look">
-                <summary title="How bright and how solid the cockpit HUD is.">Brightness</summary>
+                <summary title="How bright and how solid the cockpit HUD is, and the shadow behind it.">Brightness</summary>
                 <div class="hud-set-row">
                   <label for="ckBrightness" title="The HUD's colours times this. The cockpit's own glow adds to it.">Brightness <output id="ckBrightnessOut"></output></label>
                   <input type="range" id="ckBrightness" min="0" max="2" step="0.05" />
@@ -1093,6 +1093,10 @@
                 <div class="hud-set-row">
                   <label for="ckOpacity" title="How solid the whole HUD is.">Opacity <output id="ckOpacityOut"></output></label>
                   <input type="range" id="ckOpacity" min="0" max="1" step="0.05" />
+                </div>
+                <div class="hud-set-row">
+                  <label for="ckShadow" title="A dark see-through backing behind the HUD, as the game's own panels have, so it stays readable over bright planets and stars. All the way left: off.">Shadow <output id="ckShadowOut"></output></label>
+                  <input type="range" id="ckShadow" min="0" max="1" step="0.05" />
                 </div>
                 <div class="hud-set-row">
                   <label for="ckColour" title="How the HUD's colours go into the game's picture. Auto reads it from the game; change it only if the colours look washed out or too strong.">Colours</label>
