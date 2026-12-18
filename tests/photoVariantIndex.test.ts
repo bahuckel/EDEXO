@@ -121,8 +121,10 @@ describe("a second photograph of the same colour", () => {
   });
 
   it("gives the indexed file its own name, so the second does not overwrite the first", () => {
-    expect(importer).toContain('const suffix = parsed.index ? `-${parsed.index}` : "";');
-    expect(importer).toContain('${canonicalColour.replace(/\\s+/g, "_")}${suffix}.${parsed.ext}');
+    // The file's own index first; a name another photograph holds (this run, or credited to somebody else) moves on
+    // to the next free index (2026-12-18: the owner's and CMDR Nimblor's Osseus spiralis Turquoise both kept).
+    expect(importer).toContain('yield index ? `-${index}` : "";');
+    expect(importer).toContain('${canonicalColour.replace(/\\s+/g, "_")}`, parsed.index, parsed.ext, by, src');
   });
 
   it("lets the unindexed photograph lead its colour, so the hero does not change under him", () => {

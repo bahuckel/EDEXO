@@ -69,9 +69,15 @@
  *
  * A species with no colour variants (Bark Mounds, Sinuous Tubers, Brain Trees) needs no colour in
  * its name: `Bark Mounds 2.jpg`, `Caeruleum Sinuous Tubers.jpg`, either word order.
+ *
+ * Folders may name the clan after a dash (owner, 2026-12-18, the folders renamed): `By CMDR PhoEniXDFA -
+ * Bahuckel` is CMDR PhoEniXDFA of the clan, as before; `CMDR Falrenica - Bahuckel` (no "By") is the owner's own;
+ * `By The Stellar Exobiologists Guild` is the guild, its id the same as without "The".
+ *
+ * `--dry-run` lists what would be copied, credited and retired, and writes nothing.
  */
 import {
-  copyFileSync,
+  copyFileSync as copyFile,
   existsSync,
   rmSync,
   mkdirSync,
@@ -100,6 +106,8 @@ const OWNER_ID = "falrenica";
 
 /** A folder that reassigns everything beneath it to somebody else. */
 const BY_CMDR_RE = /^By\s+CMDR\s+(.+)$/i;
+/** The owner's clan, as a folder names it after a dash: `By CMDR PhoEniXDFA - Bahuckel`. */
+const OWN_CLAN_RE = /^bahuckel$/i;
 /** The same for a group: `By Stellar Exobiologists Guild`. */
 const BY_GROUP_RE = /^By\s+(.+)$/i;
 
@@ -130,15 +138,22 @@ function contributorFromFolder(folder: string): Contributor | null {
       under its own name, without the clan prefix, since the photographs are the group's.
     */
     const g = BY_GROUP_RE.exec(folder.trim());
-    const group = g?.[1]?.trim();
+    const group = g?.[1]?.trim().replace(/\s+/g, " ");
     if (!group) return null;
     return {
-      id: group.toLowerCase().replace(/[^a-z0-9]+/g, ""),
+      // `By The Stellar Exobiologists Guild` and `By Stellar Exobiologists Guild` are one contributor.
+      id: group.toLowerCase().replace(/^the\s+/, "").replace(/[^a-z0-9]+/g, ""),
       name: group,
       licence: `Contributed to this project by ${group}.`,
     };
   }
-  const cmdr = m[1]!.trim().replace(/\s+/g, " ");
+  let cmdr = m[1]!.trim().replace(/\s+/g, " ");
+  /*
+    The clan after a dash (owner, 2026-12-18): the owner's clan is what the credit already says; another clan reads
+    as a squadron tag, `CMDR X [Clan]`, like a TSEG commander's.
+  */
+  const clan = /^(.+?)\s+-\s+(.+)$/.exec(cmdr);
+  if (clan) cmdr = OWN_CLAN_RE.test(clan[2]!.trim()) ? clan[1]!.trim() : `${clan[1]!.trim()} [${clan[2]!.trim()}]`;
   if (!cmdr) return null;
   /*
     A commander of another squadron carries its tag in the folder name: `By CMDR Nimblor [TSEG]`
@@ -213,6 +228,8 @@ function findSpecies(bySpecies: Map<string, SpeciesEntry>, name: string): Specie
     const hit = bySpecies.get([...words.slice(i), ...words.slice(0, i)].join(" "));
     if (hit) return hit;
   }
+  // `Anemone Roseum Bioluminescent Anemone` (the owner's names): the genus in front of the species' own name.
+  if (words.length > 2) return findSpecies(bySpecies, words.slice(1).join(" "));
   return undefined;
 }
 
@@ -263,7 +280,10 @@ function main(): void {
     over it (2026-10-05). `--replace` is for a new shot of the same colour, meant to take its place.
   */
   const REPLACE = args.includes("--replace");
-  const source = args.find((a) => a !== "--replace")?.trim() || DEFAULT_SOURCE;
+  const DRY = args.includes("--dry-run");
+  const source = args.find((a) => !a.startsWith("--"))?.trim() || DEFAULT_SOURCE;
+  // A dry run copies nothing; it says what it would (the lines below print the same either way).
+  const copyFileSync = DRY ? () => {} : copyFile;
   const root = getProjectRoot();
   if (!source) {
     console.error(
@@ -312,10 +332,49 @@ function main(): void {
     }
   };
   walk(source, "", OWNER);
+  /*
+    The owner's own photographs first: when he and a contributor both photographed one colour (Osseus spiralis
+    Turquoise, owner 2026-12-18), his takes the plain name and theirs the next index, whichever folder is walked first.
+  */
+  files.sort((a, b) => Number(b.by.id === OWNER.id) - Number(a.by.id === OWNER.id));
+
+  /**
+   * The name a photograph goes in under: the plain one (or its own index), else the next free index. A name is taken
+   * when another photograph of this run claimed it, or a photograph already in the tree is credited to somebody else
+   * (it was overwritten before, and its credit flipped to the second photographer, 2026-12-18). An uncredited file
+   * of that name is ED-DSN's, which a contributed photograph replaces. Names compare without the extension: a PNG
+   * handed over is kept as a JPEG (compressed), so `X.png` from the folder is the tree's `X.jpg`, already present.
+   */
+  const claimed = new Map<string, string>();
+  const onDisk = (photosDir: string, stem: string): string[] =>
+    ["jpg", "jpeg", "png", "webp"].map((e) => `${stem}.${e}`).filter((f) => existsSync(path.join(photosDir, f)));
+  const pickTarget = (photosDir: string, stem: string, index: string, ext: string, by: Contributor, src: string): string => {
+    const names = function* () {
+      yield index ? `-${index}` : "";
+      for (let n = (index ? Number(index) : 1) + 1; ; n++) yield `-${n}`;
+    };
+    for (const suffix of names()) {
+      const name = `${stem}${suffix}`;
+      const other = claimed.get(name.toLowerCase());
+      if (other !== undefined && other !== src) continue;
+      const there = onDisk(photosDir, name);
+      if (other === undefined && there.some((f) => credits.byFile[f] && credits.byFile[f] !== by.id)) continue;
+      claimed.set(name.toLowerCase(), src);
+      return there.find((f) => credits.byFile[f] === by.id) ?? `${name}.${ext}`;
+    }
+    throw new Error("unreachable");
+  };
 
   {
     for (const { genusFolder, dir, file, by } of files) {
       let parsed = parseName(file);
+      /*
+        `Anemone - Prasinum Bioluminescent Anemone.jpg`, `Roseum Sinuous Tubers - Prasinum Sinuous Tubers.jpg` (the
+        owner's names): after the dash a whole species with no colours, which is what the photograph is.
+      */
+      const after = parsed ? findSpecies(bySpecies, parsed.colour) : undefined;
+      const named = parsed && after && coloursFor(root, after).size === 0 ? { entry: after, index: parsed.index, ext: parsed.ext } : null;
+      if (named) parsed = null;
       /*
         `Sinuous Tubers - Roseum.png` (PhoEniXDFA, 2026-09-28): for a species whose colour is its name
         the part after the dash is the rest of the name, not a colour. Read it as a bare name.
@@ -330,8 +389,8 @@ function main(): void {
           Sinuous Tubers, the Brain Trees — whose file is just the species, maybe with an index:
           `Bark Mounds 2.jpg`, `Caeruleum Sinuous Tubers.jpg` (the codex's word order).
         */
-        const bare = parseBareName(file.replace(/\s*-\s*/, " "));
-        const entry = bare ? findSpecies(bySpecies, bare.species) : undefined;
+        const bare = named ? { species: named.entry.displayName, index: named.index, ext: named.ext } : parseBareName(file.replace(/\s*-\s*/, " "));
+        const entry = named?.entry ?? (bare ? findSpecies(bySpecies, bare.species) : undefined);
         if (!bare || !entry) {
           problems.push(`${genusFolder}/${file} — cannot read "Genus Species - Colour.ext" from the name`);
           continue;
@@ -347,9 +406,9 @@ function main(): void {
           continue;
         }
         // <Display-Name>[-n].<ext>: `Bark-Mounds-2.jpg` beside `Bark-Mounds.jpg` joins its gallery.
-        const target = `${entry.displayName.trim().split(/\s+/).join("-")}${bare.index ? `-${bare.index}` : ""}.${bare.ext}`;
-        const abs = path.join(photosDir, target);
         const src = path.join(dir, file);
+        const target = pickTarget(photosDir, entry.displayName.trim().split(/\s+/).join("-"), bare.index, bare.ext, by, src);
+        const abs = path.join(photosDir, target);
         if (existsSync(abs) && (statSync(abs).size === statSync(src).size || (credits.byFile[target] && !REPLACE))) {
           skipped++;
         } else {
@@ -371,6 +430,10 @@ function main(): void {
         continue;
       }
       const allowed = coloursFor(root, entry);
+      if (allowed.size === 0) {
+        problems.push(`${genusFolder}/${file} — ${entry.displayName} has no colours; name it without one`);
+        continue;
+      }
       /*
         The game's vocabulary is British and a keyboard is not.
 
@@ -409,11 +472,10 @@ function main(): void {
         an index and still calls the file that colour. Without it the second Gold would land on the
         first Gold's name and the import would look like a no-op.
       */
-      const suffix = parsed.index ? `-${parsed.index}` : "";
-      const target = `${genus}-${speciesWord}-${canonicalColour.replace(/\s+/g, "_")}${suffix}.${parsed.ext}`;
+      const src = path.join(dir, file);
+      const target = pickTarget(photosDir, `${genus}-${speciesWord}-${canonicalColour.replace(/\s+/g, "_")}`, parsed.index, parsed.ext, by, src);
       const abs = path.join(photosDir, target);
 
-      const src = path.join(dir, file);
       if (existsSync(abs) && (statSync(abs).size === statSync(src).size || (credits.byFile[target] && !REPLACE))) {
         skipped++;
       } else {
@@ -435,7 +497,7 @@ function main(): void {
     }
   }
 
-  writeFileSync(creditsPath, `${JSON.stringify(credits, null, 1)}\n`, "utf8");
+  if (!DRY) writeFileSync(creditsPath, `${JSON.stringify(credits, null, 1)}\n`, "utf8");
 
   /*
     ED-DSN's photographs are here only until a replacement arrives (the agreement with ED-DSN: many
@@ -457,14 +519,14 @@ function main(): void {
         const lower = stem.toLowerCase();
         if (!contributed.some((c) => c.startsWith(`${lower}-`) || c.startsWith(`${lower}.`))) continue;
         for (const p of [path.join(dir, f), ...["_cards", "_thumbs", "_large", "_blur"].map((d) => path.join(dir, d, `${stem}.webp`))]) {
-          if (existsSync(p)) rmSync(p);
+          if (existsSync(p) && !DRY) rmSync(p);
         }
         retired.push(`${genus}/${f}`);
       }
     }
   }
 
-  console.log(`\n${copied} copied, ${skipped} already present, ${problems.length} not imported`);
+  console.log(`\n${DRY ? "DRY RUN, nothing written: " : ""}${copied} copied, ${skipped} already present, ${problems.length} not imported`);
   console.log(`credits: ${path.relative(root, creditsPath)} (${Object.keys(credits.byFile).length} files)`);
   for (const [name, n] of [...byContributor].sort((a, b) => b[1] - a[1])) {
     console.log(`  ${String(n).padStart(4)}  ${name}`);
