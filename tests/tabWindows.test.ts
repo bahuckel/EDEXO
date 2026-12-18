@@ -11,6 +11,7 @@ const { createTabWindows } = require("../electron/tabWindows.cjs") as {
   createTabWindows: (d: unknown) => {
     attachMain(w: unknown): void;
     attachColonize(w: unknown): void;
+    attachTrader(w: unknown): void;
     freeze(): void;
     restore(): void;
     sendToMain(cmd: unknown): void;
@@ -135,6 +136,21 @@ describe("tab windows", () => {
     on.get("edexo:tab-window-empty")!({ sender: win.webContents });
     expect(win.destroyed).toBe(true);
     expect(states().tabWindows).toEqual([]);
+  });
+
+  // Review 2026-12-18: the app windows were saved as torn-off ones, so a start opened an empty window keyed "trader".
+  it("remembers torn-off windows only, never Colonize's or Trader's own window", async () => {
+    const { tw, main, handle, states } = setup();
+    tw.attachColonize(new FakeWindow({}));
+    tw.attachTrader(new FakeWindow({}));
+    await handle.get("edexo:tab-detach")!({ sender: main.webContents }, { kind: "stats", x: 0, y: 0 });
+    const key = new URL(FakeWindow.made.at(-1)!.webContents.url).searchParams.get("tabwin")!;
+    expect(states().tabWindows).toEqual([key]);
+    // An older build's list with the app keys in it: only the torn-off one comes back.
+    const again = setup({ tabWindows: ["trader", "colonize", key] });
+    again.tw.restore();
+    // made[0] is the app window setup() makes
+    expect(FakeWindow.made.slice(1).map((w) => w.webContents.url)).toEqual([`http://127.0.0.1:7111/?tabwin=${key}`]);
   });
 
   it("moves tabs between Compare's and Colonize's windows; closing Colonize leaves the others (owner, 2026-10-22)", async () => {

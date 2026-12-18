@@ -57,6 +57,13 @@ function createTabWindows(d) {
   };
   /** The app window is closing (or the app quitting): the list of detached windows is kept as it is. */
   let frozen = false;
+  /*
+    The torn-off tab windows (openDetached) by key: only these are remembered and brought back at the next start. The
+    app windows (main, Colonize, Trader) are in `windows` too and were saved as torn-off ones, so a start made an
+    empty "EDEXO Compare" window keyed "trader" (review 2026-12-18).
+  */
+  const detached = new Set();
+  const APP_KEYS = new Set(["main", "colonize", "trader"]);
 
   /**
    * @param {import("electron").BrowserWindow | null | undefined} w
@@ -75,7 +82,7 @@ function createTabWindows(d) {
     if (frozen) return;
     try {
       const all = d.readWindowStates();
-      all.tabWindows = [...windows.keys()].filter((k) => k !== "main" && live(windows.get(k)));
+      all.tabWindows = [...detached].filter((k) => live(windows.get(k)));
       d.writeWindowStates(all);
     } catch {
       /* the next start opens the app window alone */
@@ -158,6 +165,7 @@ function createTabWindows(d) {
       },
     });
     windows.set(key, win);
+    detached.add(key);
     if (saved?.maximized && !opts.at) win.maximize();
     d.trackWindowState(`tab:${key}`, win);
     d.enableZoom(win);
@@ -174,8 +182,11 @@ function createTabWindows(d) {
       });
     win.on("focus", () => focused(key));
     win.on("closed", () => {
+      // Another window may hold the key by now: leave its entries alone.
+      if (windows.get(key) !== win) return;
       focusOrder = focusOrder.filter((k) => k !== key);
       windows.delete(key);
+      detached.delete(key);
       registry.delete(key);
       broadcast();
       remember();
@@ -300,7 +311,8 @@ function createTabWindows(d) {
     restore() {
       const keys = d.readWindowStates().tabWindows;
       if (!Array.isArray(keys)) return;
-      for (const k of keys) if (typeof k === "string" && !windows.has(k)) openDetached(k);
+      // An app window's key saved by an older build is not a torn-off window.
+      for (const k of keys) if (typeof k === "string" && !APP_KEYS.has(k) && !windows.has(k)) openDetached(k);
     },
   };
 }
