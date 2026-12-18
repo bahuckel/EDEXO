@@ -21,7 +21,7 @@
 
       <main class="site-main">
         <h1 class="legal-hed">Privacy Policy</h1>
-        <p class="legal-updated">Last updated: 14 December 2026 · applies to version 1.3.0 and later (the EDDN watch: 1.4.2; its collector: 1.4.4; EDEXO-API: 1.4.6)</p>
+        <p class="legal-updated">Last updated: 18 December 2026 · applies to version 1.3.0 and later (the EDDN watch: 1.4.2; its collector: 1.4.4; EDEXO-API: 1.4.6; the data check and Trader: 1.4.8)</p>
 
         <div class="legal-box">
           <p>
@@ -144,6 +144,14 @@
             (up to 5,000 ly), kept for 10 minutes, then the systems found by number. Nothing about you is sent.
           </li>
           <li>
+            <strong>Trader &mdash; EDEXO-API</strong> (api.bahuckel.com). When the Trader window opens with a hold
+            size known, and each time you press <em>Search</em> there, it sends the position the search starts from
+            (where you are, or the system you picked), the hold size, the landing pad and the limits you set
+            (distances, price age, which stations and goods to leave out). Nothing about you is sent; the answer is not
+            kept. <em>Your runs</em> and <em>Your pace</em> are read from your journals on your computer and never
+            sent.
+          </li>
+          <li>
             <strong>Carriers and points of interest &mdash; EDAstro</strong> (edastro.com). The download buttons
             in the Carriers and Points of Interest screens fetch EDAstro's public lists (the carrier list with
             EDAstro's DSSA list). Once you have fetched the carrier list, <em>Auto refresh</em> beside its button
@@ -168,6 +176,15 @@
             is sent. Once you have the stations data, <em>Auto refresh</em> in the Stations screen checks that release
             every 24 hours (6, 12, 48 or off) and downloads the stations again only when there is a newer copy; the
             Stations screen and the map also check the release&rsquo;s file sizes, at most every 10 minutes.
+          </li>
+          <li>
+            <strong>Data check &mdash; GitHub and EDAstro</strong> (api.github.com, github.com, edastro.com). Once
+            each time the app starts (about 20 seconds in), and again when you open <em>Options &rarr; Download /
+            update data</em> or the data icon beside the service pills, the app asks this project&rsquo;s
+            <em>galaxy-index</em> release for its files&rsquo; sizes and dates, and EDAstro whether its carrier list
+            and codex file changed (it asks for their dates only, nothing is downloaded). Nothing is downloaded until
+            you press <em>Update</em>; nothing about you is sent; the app&rsquo;s version is in the request&rsquo;s
+            <em>User-Agent</em>.
           </li>
         </ul>
 

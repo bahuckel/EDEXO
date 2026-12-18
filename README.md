@@ -184,6 +184,9 @@ off until you turn it on.
   `[CODEX FIRST]` for a colour nobody has logged in the region; `[RARE]` (and a notice) for a colour
   logged in 10 systems or fewer galaxy-wide (EDAstro's codex); a _worth sampling_ marker where the data
   needs more finds.
+- **Simple look** (the switch above the bodies, or Shift+L): only the system's bodies with biology, a card each with
+  its facts and, by genus, the likeliest species with their chance and value; a body's name opens it in the full
+  screen (**Advanced look**, the default).
 
 ### Screens
 
@@ -197,10 +200,12 @@ game) or as pop-ups if Tab view is off.
 - **Unfinished business**: the biology you left behind and what it was worth.
 - **System map**: every body by class with orbits, rings and moons (a scanned planet's rings at their real spacing,
   coloured by class), terraformables, the biology worth chasing, and a _GGG ladder_ drawer for where a gas giant
-  stands on the cloud ladder.
+  stands on the cloud ladder. Gas giants wear their predicted colours and cloud bands; every other planet type has a
+  slowly turning look of its own (rocky, icy, metal-rich, water world, Earth-like and so on), varied body by body.
 - **Encyclopedia**: every species' conditions checked against the body you are at, each card coloured
   by the same check the body tab runs; gravity, temperature and pressure bands per atmosphere, measured
-  on a year of finds. Also online as the
+  on a year of finds; how often each colour of a species is found (systems, share of its finds, and its rarity on
+  the species' scale), with **Colour** and **Rarity** filters. Also online as the
   [species guide](https://bahuckel.com/projects/edexo-compare/species).
 - **Boxels**: every system in your saved boxels, flown or not, with stars, notable bodies and biology;
   one field to add a boxel from any of its systems, each boxel's actions behind ⋯ (Fetch from Spansh, run,
@@ -231,8 +236,9 @@ game) or as pop-ups if Tab view is off.
 - **Statistics**: how you made your credits, a forecast for your next exobiologist and explorer rank,
   your records against the galactic ones, your carrier's upkeep, and _How good are my predictions_:
   every species you confirmed against what the app had listed.
-- **Achievements**: quest-style goals by colour variant, region and rarity, with Bronze, Silver and
-  Gold steps and a notice when you reach one; track one on the HUD.
+- **Achievements**: quest-style goals by colour variant, region and rarity, by colour (every Indigo, every
+  Teal ...) and by colour rarity, galaxy-wide and per region, with Bronze, Silver and Gold steps and a notice when
+  you reach one; track one on the HUD.
 - **Carriers & Stations** and **Points of interest**: EDAstro's lists, downloaded when you ask, searchable by
   distance and service; carriers can refresh themselves every 12 hours and stations every 24 (or 6, 48, off). The
   **Stations** tab finds the nearest station with the services you pick (refuel, repair, Universal Cartographics,
@@ -359,6 +365,25 @@ there named it (✓).
   hauls what.
 - A read-only view for your phone, and a streamer view, from the launcher's Colonize menu.
 
+### Trader
+
+Its own window (**Open Trader** in the launcher). The most profitable trade runs for the ship you fly, from the
+markets EDEXO-API heard on EDDN: **round trips** A → B → A (a cargo each way) and **single trips** A → B.
+
+- **Your ship** is read from the journal: its hold, the landing pad it needs and its laden jump range. Plan for
+  another hold size or pad in the bar on top; a ship without cargo racks is asked for one.
+- **Limits**, each yours to set and none by default: distance from the start to A, A to B, a station's distance from
+  its star, how old the prices may be; surface ports and fleet carriers in or out; illegal goods, permit systems,
+  anarchies and unusual prices (over three times the galactic average, or under a third of it) left out or not.
+  Start where you are or at any system you name; without a distance, the 2,000 stations nearest the start are searched.
+- **Each route**: the profit a trip, the goods each way with where to buy and sell them and for how much, both
+  stations (kind, pad, distance from the star, how old their prices are), the light years and jumps between them.
+  Ordered by profit a trip, per hour, a ton, the nearest start or the shortest hop.
+- **Your pace**: once you have flown a round trip (bought at A, sold at B, docked at A again), every route also shows
+  its time and profit per hour at your own speed (seconds a jump, minutes a stop, supercruise by the stations'
+  distance). **Your runs** lists every trade run in your past year of journals with what it made and how long it
+  took.
+
 ### Overlay (HUD)
 
 Click-through panels over the game, each on or off: the exo-distance tracker (a radar with each sample
@@ -381,10 +406,26 @@ is not in front. Experimental, off by default: a **screen marker** over the game
 an optional reader of the game's own HUD pitch and heading, and a reader of the target's distance for the Scan
 route (on your PC only, nothing kept or sent).
 
+**Inside the cockpit** (Windows; the launcher's Overlay → **d3d11** tab): the same panels drawn by EDEXO's own
+`edexo_hud.dll` in the game, so they sit in the cockpit and move with it like the game's own panels, swung, slanted
+or turned in 3D, closer or further. The tab finds the game folders and installs the DLL with a backup first: beside
+EDHM (one block in its `d3dx.ini`) or, without EDHM, as the game's `d3d11.dll`; it never replaces another mod's
+DLL, and **Uninstall** puts back what was there. Folders it may not write get the steps to do it by hand. The same
+DLL carries a **System map fix** (on by default, a box in the tab) for the faint streaks beside the bodies on the
+system map since the game's 4.5 update.
+
 ### Launcher and options
 
 - **Open Compare** and **Open Colonize**, each in the app window or your browser, with a view for a phone or
-  tablet and a **Streamer view** for OBS.
+  tablet and a **Streamer view** for OBS; **Open Trader** opens the Trader window.
+- **Screenshots**: a key of your own takes the game's screenshot (EDEXO presses the game's F10, or Alt+F10 for high
+  resolution, so it is the game's own picture) and saves it as JPG, PNG, WebP (lossless or at a quality you set) or
+  BMP, named by system, body, date and time; **Convert** does the same for shots you already have, one or a whole
+  folder, with a before / after preview. The original BMP is kept or goes to the Recycle Bin, as you choose.
+- **Download / update data**: every downloadable file (galaxy index, stations, neutron stars, jumponium, the
+  Finder index, boxel facts and metallicity, species tables, EDAstro's fleet carriers, points of interest, stellar
+  phenomena and galactic records) with its date here and at the source and an Update button; checked once at every start, nothing downloaded until you press it. The
+  data icon beside the service pills opens it and counts what is due.
 - **Network settings**: this PC, your LAN (with an access key in the link) and your public address,
   each one can be hidden or turned off.
 - **Backups** of your journals and the app's data, with warnings when the folder shares a drive with
@@ -479,8 +520,8 @@ service: a copy of the galaxy the developer runs on a small always-on home serve
 and fills the minutes it missed from the EDDN archive (EDGalaxyData, by CMDR Bravada Cadelanne). In December 2026 its
 copy was rebuilt from Spansh's full dump and every year of the EDDN archive: every system Spansh knows with every body
 field, plus what only EDDN carries (FSS signals, codex entries, barycentres, settlements, politics). EDEXO asks it for
-systems and their bodies, system names, boxels, the values along a route, Tritium hotspots and markets, and the
-**Known bodies** search; the values along a route come back in one answer instead of one per system. The service's code is not public;
+systems and their bodies, system names, boxels, the values along a route, Tritium hotspots and markets, the
+**Known bodies** search and the **Trader**'s trade routes (the start's position, your hold and pad, and your limits); the values along a route come back in one answer instead of one per system. The service's code is not public;
 how it works and why it is built that way is on [its own page](https://bahuckel.com/projects/edexo-compare/api).
 
 - **Where it looks.** *Options → Online data → Look-ups*: **EDEXO-API, then Spansh / EDSM** (the default), **EDEXO-API
@@ -533,6 +574,9 @@ carries anything about you:
   EDEXO-API first, Spansh only when EDEXO-API can't be reached or calls its bodies incomplete);
 - whether a newer galaxy index, station list or neutron list is out — the sizes and versions of the
   files on this project's `galaxy-index` release, when the galaxy map asks;
+- the data check, once each time the app starts and when you open Download / update data: the same release's file
+  sizes and dates, and whether EDAstro's carrier list and codex file changed (their dates only); nothing is
+  downloaded until you press Update;
 - Frontier's public list of Community Goals, once an hour, for the notice when a new one starts
   (switch it off in **Notify me → Community goals**).
 
