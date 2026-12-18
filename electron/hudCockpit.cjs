@@ -624,6 +624,27 @@ function createHudCockpit(deps) {
   /** @type {CockpitSettings} */
   let settings = readCockpitSettings("");
   let timer = /** @type {any} */ (null);
+  /**
+   * Another EDEXO (a dev run beside the installed app) already serves the pipe: wait a minute before trying again, and
+   * draw nothing meanwhile (review 2026-12-18: it retried and logged every 3 s and kept painting for nobody).
+   */
+  let pipeBlockedUntil = 0;
+  /** Slots whose paint came while every DLL was still reading the last frame: painted again on the drain. */
+  const paintLater = new Set();
+
+  /** Every page painted again: a DLL that just connected gets today's picture, not a stale or missing one. */
+  function repaintAll() {
+    for (const s of pages.keys()) repaint(s);
+  }
+  /** @param {number} slot */
+  function repaint(slot) {
+    const win = pages.get(slot)?.win;
+    try {
+      if (win && !win.isDestroyed() && typeof win.webContents.invalidate === "function") win.webContents.invalidate();
+    } catch {
+      /* a page going away */
+    }
+  }
 
   /** @param {net.Socket} c @param {number} slot */
   function writeTo(c, slot) {
@@ -641,6 +662,8 @@ function createHudCockpit(deps) {
         const again = [...info.pending];
         info.pending.clear();
         for (const s of again) writeTo(c, s);
+        for (const s of paintLater) repaint(s);
+        paintLater.clear();
       });
     }
   }
@@ -657,6 +680,7 @@ function createHudCockpit(deps) {
       const info = { slots: false, busy: false, pending: new Set(), hello: Buffer.alloc(0) };
       clients.set(sock, info);
       log(`cockpit: the game's DLL connected (${clients.size})`);
+      repaintAll();
       sock.on("error", () => {});
       sock.on("close", () => {
         clients.delete(sock);
@@ -677,8 +701,17 @@ function createHudCockpit(deps) {
       writeTo(sock, 0);
     });
     server.on("error", (e) => {
-      log(`cockpit: pipe error ${e && /** @type {any} */ (e).code}`);
+      const code = e && /** @type {any} */ (e).code;
       server = null;
+      if (code === "EADDRINUSE") {
+        if (!pipeBlockedUntil) log("cockpit: another EDEXO already serves the cockpit HUD; trying again each minute");
+        pipeBlockedUntil = Date.now() + 60_000;
+        stopPages();
+      } else log(`cockpit: pipe error ${code}`);
+    });
+    server.on("listening", () => {
+      if (pipeBlockedUntil) log("cockpit: the pipe is ours again");
+      pipeBlockedUntil = 0;
     });
     server.listen(pipeName);
   }
@@ -792,6 +825,11 @@ function createHudCockpit(deps) {
       "paint",
       /** @param {any} _e @param {any} _dirty @param {any} image */ (_e, _dirty, image) => {
         if (!clients.size) return;
+        // Every DLL still busy with the last frame: no copy now (8 MB a frame at Detail 2), a fresh paint on the drain.
+        if ([...clients.values()].every((i) => i.busy)) {
+          paintLater.add(slot);
+          return;
+        }
         const size = image.getSize();
         const px = image.toBitmap();
         if (!size.width || !size.height || px.length !== size.width * size.height * 4) return;
@@ -871,7 +909,9 @@ function createHudCockpit(deps) {
       if (next.enabled !== settings.enabled) log(`cockpit: ${next.enabled ? "on" : "off"} (the DLL's settings)`);
       settings = next;
     }
-    if (settings.enabled) {
+    if (settings.enabled && Date.now() < pipeBlockedUntil) {
+      stopPages();
+    } else if (settings.enabled) {
       startPipe();
       // also follows a change of the open overlays (slot 1 without its own pick)
       const want = cockpitPages(settings, deps.getPathnames(), deps.getOrder ? deps.getOrder() : []);

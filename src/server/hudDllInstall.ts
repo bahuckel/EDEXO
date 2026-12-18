@@ -17,7 +17,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { writeFileAtomic } from "./atomicWrite.js";
+import { renameWithRetry, writeFileAtomic } from "./atomicWrite.js";
 import { edhmGameFolder } from "./edhmColours.js";
 import { findGameProductDirs } from "./netlogPosition.js";
 
@@ -117,6 +117,10 @@ export function hudDllFolderStatus(dir: string, bundledSha: string | null): HudD
     if (other) return { dir, state: "blocked", way: "edhm", note: `EDHM's d3dx.ini already chains ${other}` };
     if (hasBlock(lines) && existsSync(ours))
       return { dir, state: current(ours), way: "edhm", note: "Loaded through EDHM (d3dx.ini's proxy_d3d11)" };
+    // Our DLL left without its d3dx.ini lines (an EDHM update rewrote the file, or an Uninstall cut short): Update puts
+    // the lines back, Uninstall takes the DLL out (review 2026-12-18: there was no Uninstall for it).
+    if (existsSync(ours))
+      return { dir, state: "outdated", way: "edhm", note: "edexo_hud.dll is here but EDHM's d3dx.ini no longer loads it" };
     return { dir, state: "not-installed", way: "edhm", note: "EDHM found: edexo_hud.dll goes beside it, chained in d3dx.ini" };
   }
   if (existsSync(d3d11)) {
@@ -192,7 +196,53 @@ function backup(files: string[], dir: string, now: Date): string | null {
   if (!present.length) return null;
   const b = backupDir(dir, now);
   for (const f of present) copyFileSync(f, path.join(b, path.basename(f)));
+  pruneBackups(dir);
   return b;
+}
+
+/** Backups kept: the first (the folder as it was before EDEXO ever touched it) and the newest few. */
+export const HUD_DLL_BACKUPS_KEPT = 5;
+
+/**
+ * Every Install, Update and Uninstall made a backup and none was ever removed (review 2026-12-18; owner 2026-12-18
+ * "prune old installs - yes"): the oldest stays (what was there before EDEXO), then the newest HUD_DLL_BACKUPS_KEPT - 1.
+ * Only EDEXO's own stamped folders (`2026-12-18_004512`) are touched; a failure leaves the folder for the next time.
+ */
+export function pruneBackups(dir: string): string[] {
+  const root = path.join(dir, "EDEXO-backup");
+  let names: string[];
+  try {
+    names = readdirSync(root, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && /^\d{4}-\d{2}-\d{2}_\d{4,6}$/.test(d.name))
+      .map((d) => d.name)
+      .sort();
+  } catch {
+    return [];
+  }
+  const removed: string[] = [];
+  for (const n of names.slice(1, Math.max(1, names.length - (HUD_DLL_BACKUPS_KEPT - 1))))
+    try {
+      rmSync(path.join(root, n), { recursive: true, force: true });
+      removed.push(n);
+    } catch {
+      /* held open: the next backup tries again */
+    }
+  return removed;
+}
+
+/**
+ * The DLL put in place whole: copied beside it as `.part`, then renamed over it (review 2026-12-18: a copy cut short, a
+ * full disk or antivirus mid-write, left a broken d3d11.dll the game would load at its next start).
+ */
+function placeDll(bundled: string, target: string): void {
+  const part = `${target}.part`;
+  try {
+    copyFileSync(bundled, part);
+    renameWithRetry(part, target);
+  } catch (e) {
+    rmSync(part, { force: true });
+    throw e;
+  }
 }
 
 /** A file the game holds (running) or a folder Windows will not let us write, said in words. */
@@ -220,7 +270,7 @@ export function installHudDll(dir: string, bundled: string, now = new Date()): H
   try {
     if (st.way === "edhm") {
       saved = backup([ini, path.join(dir, HUD_DLL)], dir, now);
-      copyFileSync(bundled, path.join(dir, HUD_DLL));
+      placeDll(bundled, path.join(dir, HUD_DLL));
       const text = readFileSync(ini, "utf8");
       const nl = text.includes("\r\n") ? "\r\n" : "\n";
       const lines = text.split(/\r?\n/);
@@ -234,7 +284,7 @@ export function installHudDll(dir: string, bundled: string, now = new Date()): H
       return { ok: true, message: `Installed with EDHM in ${dir}`, backup: saved };
     }
     saved = backup([path.join(dir, "d3d11.dll")], dir, now);
-    copyFileSync(bundled, path.join(dir, "d3d11.dll"));
+    placeDll(bundled, path.join(dir, "d3d11.dll"));
     return { ok: true, message: `Installed as d3d11.dll in ${dir}`, backup: saved };
   } catch (e) {
     return { ok: false, message: failText(e), backup: saved };
@@ -249,8 +299,16 @@ export function uninstallHudDll(dir: string, now = new Date()): HudDllResult {
   let saved: string | null = null;
   try {
     let did = false;
-    if (existsSync(ini) && hasBlock(readFileSync(ini, "utf8").split(/\r?\n/))) {
-      saved = backup([ini, ours], dir, now);
+    const block = existsSync(ini) && hasBlock(readFileSync(ini, "utf8").split(/\r?\n/));
+    // The DLL first: one the game still holds stops the Uninstall before d3dx.ini changes, so nothing is left half done
+    // (review 2026-12-18: the block went, the DLL stayed, and the launcher showed no Uninstall for it).
+    if (existsSync(ours)) {
+      saved = backup(block ? [ini, ours] : [ours], dir, now);
+      rmSync(ours);
+      did = true;
+    }
+    if (block) {
+      saved ??= backup([ini], dir, now);
       const text = readFileSync(ini, "utf8");
       const nl = text.includes("\r\n") ? "\r\n" : "\n";
       const out: string[] = [];
@@ -261,11 +319,6 @@ export function uninstallHudDll(dir: string, now = new Date()): HudDllResult {
         else if (!inBlock) out.push(l);
       }
       writeFileAtomic(ini, out.join(nl));
-      did = true;
-    }
-    if (existsSync(ours)) {
-      saved ??= backup([ours], dir, now);
-      rmSync(ours);
       did = true;
     }
     if (existsSync(d3d11) && isOurs(d3d11)) {

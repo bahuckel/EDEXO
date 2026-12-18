@@ -148,3 +148,26 @@ describe("the system map fix (texture_fix.ini's fix line)", () => {
     expect(textureFixFile({})).toBeNull();
   });
 });
+
+describe("review 2026-12-18: backups pruned, a stray DLL can be taken out", () => {
+  it("keeps the first backup and the newest four", async () => {
+    const { pruneBackups } = await import("../src/server/hudDllInstall.js");
+    const b = path.join(game, "EDEXO-backup");
+    const names = ["2026-12-01_010000", "2026-12-02_010000", "2026-12-03_010000", "2026-12-04_010000", "2026-12-05_010000", "2026-12-06_010000", "2026-12-07_010000"];
+    for (const n of names) mkdirSync(path.join(b, n), { recursive: true });
+    mkdirSync(path.join(b, "his own folder"));
+    expect(pruneBackups(game)).toEqual(["2026-12-02_010000", "2026-12-03_010000"]);
+    expect(readdirSync(b).sort()).toEqual(["2026-12-01_010000", "2026-12-04_010000", "2026-12-05_010000", "2026-12-06_010000", "2026-12-07_010000", "his own folder"]);
+  });
+
+  it("offers Update and Uninstall for edexo_hud.dll when d3dx.ini no longer loads it", () => {
+    writeFileSync(path.join(game, "d3d11.dll"), "MZ ... 3DMigoto");
+    writeFileSync(path.join(game, "d3dx.ini"), EDHM_INI);
+    writeFileSync(path.join(game, HUD_DLL), "MZ ... edexo_hud.dll build A");
+    expect(hudDllFolderStatus(game, sha(bundled))).toMatchObject({ state: "outdated", way: "edhm" });
+    expect(uninstallHudDll(game, NOW).ok).toBe(true);
+    expect(existsSync(path.join(game, HUD_DLL))).toBe(false);
+    expect(readFileSync(path.join(game, "d3dx.ini"), "utf8")).toBe(EDHM_INI);
+    expect(readFileSync(path.join(game, "d3d11.dll"), "utf8")).toBe("MZ ... 3DMigoto");
+  });
+});
