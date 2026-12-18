@@ -249,9 +249,20 @@ export function tradeSearchQuery(q: TradeSearch): string {
  * EDEXO-API's trade routes for one ship: `null` when the service answered 404 (a version before the trade search),
  * `undefined` when it can't be asked.
  */
-export async function edexoApiTradeRoutes(q: TradeSearch, api: EdexoApiClient = sharedEdexoApi()): Promise<Obj | null | undefined> {
-  if (!api.usable) return undefined;
-  const r = await api.getJson<Obj>(`/v1/trade/routes?${tradeSearchQuery(q)}`);
-  if (r === null) return null;
-  return r && typeof r === "object" && Array.isArray(r.routes) ? r : undefined;
+/** A trade search may take seconds on a cold service: its own limit, and no breaker (getJsonAnswer). */
+export const TRADE_SEARCH_TIMEOUT_MS = 25_000;
+
+/**
+ * EDEXO Trader's search. `routes`: the answer; `none`: the service has no trade search (a 404, or its 503 "not
+ * available here"); `error`: what went wrong, in the service's words when it said any (status 0: not asked / reached).
+ */
+export async function edexoApiTradeRoutes(
+  q: TradeSearch,
+  api: EdexoApiClient = sharedEdexoApi(),
+): Promise<{ routes: Obj } | { none: true; said?: string } | { error: string; status: number }> {
+  const a = await api.getJsonAnswer<Obj>(`/v1/trade/routes?${tradeSearchQuery(q)}`, TRADE_SEARCH_TIMEOUT_MS);
+  if (a.value && typeof a.value === "object" && Array.isArray(a.value.routes)) return { routes: a.value };
+  if (a.status === 404 || (a.status === 200 && a.value === null)) return { none: true };
+  if (a.status === 503) return { none: true, said: a.error };
+  return { error: a.error ?? "EDEXO-API gave no routes.", status: a.status };
 }

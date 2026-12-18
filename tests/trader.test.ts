@@ -152,3 +152,61 @@ describe("trader runs", () => {
     expect(runs[0]!.perHour).toBe(Math.round((100_000 * 3600) / 280));
   });
 });
+
+describe("trader journal (review 2026-12-18)", () => {
+  it("counts a session that starts docked at A (Location, no Docked event)", () => {
+    const ev = roundTrip(0);
+    ev[0] = { event: "Location", timestamp: at(0), Docked: true, MarketID: 1, StationName: "Alpha Port", StarSystem: "Alpha", DistFromStarLS: 100 };
+    expect(paceFromEvents([{ event: "LoadGame", timestamp: at(-5) }, ...ev])?.roundTrips).toBe(1);
+  });
+
+  it("does not let a break set the stop, and counts A -> B -> A -> B -> A as two loops", () => {
+    const one = roundTrip(0);
+    const p1 = paceFromEvents(one)!;
+    // the second loop starts from the first one's final dock at A after an hour's break
+    const two = [...one, ...roundTrip(700 + 3600).slice(1)];
+    const p2 = paceFromEvents(two)!;
+    expect(p2.roundTrips).toBe(2);
+    // the hour docked at A is no stop: the median stays the first loop's
+    expect(p2.stopSeconds).toBeLessThan(p1.stopSeconds + 60);
+  });
+
+  it("counts only the goods bought at A in a run's profit", async () => {
+    const { tradeRunsFromEvents } = await import("../src/server/traderPace");
+    const ev = roundTrip(0).map((e) =>
+      e.event === "MarketBuy"
+        ? { ...e, Type: "gold", Count: 1 }
+        : e.event === "MarketSell"
+          ? { ...e, Type: "platinum", Count: 100, soldAt: 200_000, AvgPricePaid: 0 }
+          : e,
+    );
+    // he sold mined platinum at B, not the gold: no trade run
+    expect(tradeRunsFromEvents(ev)).toHaveLength(0);
+    const both = [...ev];
+    both.splice(9, 0, { event: "MarketSell", timestamp: at(431), MarketID: 2, Type: "gold", Count: 1, soldAt: 10_000, AvgPricePaid: 9_000 });
+    expect(tradeRunsFromEvents(both)[0]).toMatchObject({ profit: 1_000, goods: [{ name: "gold", tons: 1 }] });
+  });
+
+  it("breaks a leg flown in another ship (a swap at B)", () => {
+    const ev = roundTrip(0);
+    ev.unshift({ event: "Loadout", timestamp: at(-1), ShipID: 7 });
+    // after selling at B he swaps to ship 9 and flies back
+    ev.splice(10, 0, { event: "Loadout", timestamp: at(450), ShipID: 9 });
+    expect(paceFromEvents(ev)).toBeNull();
+  });
+});
+
+describe("the search's limits (review 2026-12-18)", () => {
+  const ship = { typeName: "Type-9", cargoT: 720, pad: "L" } as unknown as TraderShip;
+  const at = { x: 0, y: 0, z: 0 };
+  it("says a limit out of range instead of dropping it", () => {
+    expect(traderSearchOf({ cargo: "7200" }, ship, at)).toEqual({ error: "The hold must be 1 to 2,000 t." });
+    expect(traderSearchOf({ hop: "0" }, ship, at)).toEqual({ error: "The distance A to B must be at least 0.1 ly." });
+    expect(traderSearchOf({ maxAgeDays: "x" }, ship, at)).toHaveProperty("error");
+  });
+  it("leaves an empty field unset", () => {
+    const r = traderSearchOf({ cargo: "", hop: " " }, ship, at);
+    expect(r).toHaveProperty("search");
+    if ("search" in r) expect(r.search).toMatchObject({ cargo: 720, hop: null });
+  });
+});

@@ -142,7 +142,19 @@ export class EdexoApiClient {
    */
   async postJsonAnswer<T>(path: string, body: unknown, timeoutMs = this.timeoutMs): Promise<{ status: number; value?: T | null; error?: string }> {
     if (!this.usable || this.paused(path)) return { status: 0, error: "EDEXO-API can't be asked right now." };
-    const r = await this.post(`${this.base()}${path}`, JSON.stringify(body), this.headers(), timeoutMs);
+    return this.answerOf<T>(await this.post(`${this.base()}${path}`, JSON.stringify(body), this.headers(), timeoutMs), path);
+  }
+
+  /**
+   * GET a part of the service it may not have switched on, as postJsonAnswer (review 2026-12-18: the Trader's search
+   * read through getJson, so a 503 "not available here" or a slow first search opened the breaker every look-up shares).
+   */
+  async getJsonAnswer<T>(path: string, timeoutMs = this.timeoutMs): Promise<{ status: number; value?: T | null; error?: string }> {
+    if (!this.usable || this.paused(path)) return { status: 0, error: "EDEXO-API can't be asked right now." };
+    return this.answerOf<T>(await this.get(`${this.base()}${path}`, this.headers(), timeoutMs), path);
+  }
+
+  private answerOf<T>(r: EdexoApiReply, path: string): { status: number; value?: T | null; error?: string } {
     const said = (): string | undefined => {
       try {
         const e = (JSON.parse(r.body) as { error?: unknown }).error;

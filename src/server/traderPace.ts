@@ -19,7 +19,22 @@ import { listJournalFilesChronological } from "./journalWatcher.js";
 
 export { supercruiseSeconds };
 
-const EVENTS = new Set(["Docked", "Undocked", "MarketBuy", "MarketSell", "StartJump", "FSDJump", "Shutdown", "LoadGame", "Died", "Resurrect", "CarrierJump", "Loadout"]);
+const EVENTS = new Set([
+  "Docked",
+  "Undocked",
+  "MarketBuy",
+  "MarketSell",
+  "StartJump",
+  "FSDJump",
+  "Shutdown",
+  "LoadGame",
+  "Died",
+  "Resurrect",
+  "CarrierJump",
+  "Loadout",
+  // A session that starts docked says so here, not in a Docked event (review 2026-12-18: its first run went missing).
+  "Location",
+]);
 /** A leg longer than this is not a trade run (the commander did something else on the way). */
 const MAX_LEG_S = 2 * 3600;
 /** A stay longer than this is a break, not a stop. */
@@ -36,11 +51,14 @@ export interface PaceEvent {
   DistFromStarLS?: number;
   JumpType?: string;
   JumpDist?: number;
-  /** Loadout: the ship, its own name, its hold. */
+  /** Location: docked at a station when the session starts. */
+  Docked?: boolean;
+  /** Loadout: the ship's own id (a swap changes it, a refit not), the ship, its own name, its hold. */
+  ShipID?: number;
   Ship?: string;
   ShipName?: string;
   CargoCapacity?: number;
-  /** MarketSell: what, how much, what the station paid a ton (marketPrice.ts reads it), what it cost (average paid). */
+  /** MarketBuy / MarketSell: what, how much; a sale's price a ton (marketPrice.ts reads it) and its cost (average paid). */
   Type?: string;
   Type_Localised?: string;
   Count?: number;
@@ -88,8 +106,10 @@ interface Visit {
   docked: number;
   undocked: number | null;
   bought: boolean;
+  /** What was bought here, tons by commodity symbol (lower case); a purchase without a symbol counts as bought only. */
+  boughtGoods: Map<string, number>;
   sold: boolean;
-  sales: Array<{ name: string; tons: number; profit: number }>;
+  sales: Array<{ key: string; name: string; tons: number; profit: number }>;
 }
 
 interface Leg {
@@ -99,6 +119,8 @@ interface Leg {
   starts: number[];
   jumps: Array<{ t: number; ly: number }>;
   broken: boolean;
+  /** The ship it was flown in (Loadout's ShipID), when known. */
+  ship: number | null;
 }
 
 const ms = (t: string) => Date.parse(t);
@@ -118,22 +140,25 @@ function tradeJournal(events: readonly PaceEvent[]): { pace: TraderPace | null; 
   const legs: Leg[] = [];
   let cur: Visit | null = null;
   let leg: Leg | null = null;
+  let ship: number | null = null;
+  const visitAt = (e: PaceEvent, t: number): Visit => ({
+    marketId: Number(e.MarketID),
+    station: e.StationName ?? "",
+    system: e.StarSystem ?? "",
+    ls: typeof e.DistFromStarLS === "number" ? e.DistFromStarLS : null,
+    docked: t,
+    undocked: null,
+    bought: false,
+    boughtGoods: new Map(),
+    sold: false,
+    sales: [],
+  });
   for (const e of events) {
     const t = ms(e.timestamp);
     if (!Number.isFinite(t)) continue;
     switch (e.event) {
       case "Docked": {
-        const v: Visit = {
-          marketId: Number(e.MarketID),
-          station: e.StationName ?? "",
-          system: e.StarSystem ?? "",
-          ls: typeof e.DistFromStarLS === "number" ? e.DistFromStarLS : null,
-          docked: t,
-          undocked: null,
-          bought: false,
-          sold: false,
-          sales: [],
-        };
+        const v = visitAt(e, t);
         if (leg) {
           leg.to = v;
           legs.push(leg);
@@ -143,15 +168,30 @@ function tradeJournal(events: readonly PaceEvent[]): { pace: TraderPace | null; 
         cur = v;
         break;
       }
+      case "Location":
+        // The session starts here: docked at a station is a visit (its run out counts), anything else none.
+        if (leg) leg.broken = true;
+        leg = null;
+        cur = null;
+        if (e.Docked === true && typeof e.MarketID === "number") {
+          cur = visitAt(e, t);
+          visits.push(cur);
+        }
+        break;
       case "Undocked":
         if (cur && cur.undocked == null) {
           cur.undocked = t;
-          leg = { from: cur, to: cur, starts: [], jumps: [], broken: false };
+          leg = { from: cur, to: cur, starts: [], jumps: [], broken: false, ship };
         }
         cur = null;
         break;
       case "MarketBuy":
-        if (cur && Number(e.MarketID) === cur.marketId) cur.bought = true;
+        if (cur && Number(e.MarketID) === cur.marketId) {
+          cur.bought = true;
+          const key = (e.Type ?? "").toLowerCase();
+          const tons = Number(e.Count) || 0;
+          if (key && tons > 0) cur.boughtGoods.set(key, (cur.boughtGoods.get(key) ?? 0) + tons);
+        }
         break;
       case "MarketSell":
         if (cur && Number(e.MarketID) === cur.marketId) {
@@ -160,7 +200,12 @@ function tradeJournal(events: readonly PaceEvent[]): { pace: TraderPace | null; 
           const name = (e.Type_Localised || e.Type || "").trim();
           const soldAt = e.soldAt;
           if (tons > 0 && typeof soldAt === "number")
-            cur.sales.push({ name, tons, profit: (soldAt - (typeof e.AvgPricePaid === "number" ? e.AvgPricePaid : soldAt)) * tons });
+            cur.sales.push({
+              key: (e.Type ?? "").toLowerCase(),
+              name,
+              tons,
+              profit: (soldAt - (typeof e.AvgPricePaid === "number" ? e.AvgPricePaid : soldAt)) * tons,
+            });
         }
         break;
       case "StartJump":
@@ -170,7 +215,11 @@ function tradeJournal(events: readonly PaceEvent[]): { pace: TraderPace | null; 
         if (leg) leg.jumps.push({ t, ly: Number(e.JumpDist) || 0 });
         break;
       case "Loadout":
-        // a refit or the game's start: neither breaks a leg (LoadGame does)
+        // A refit or the game's start keeps the ship's id and the leg; another ship (a swap) is not this leg's.
+        if (typeof e.ShipID === "number") {
+          if (leg && leg.ship != null && leg.ship !== e.ShipID) leg.broken = true;
+          ship = e.ShipID;
+        }
         break;
       default:
         // A restart, a death or a carrier jump: whatever leg was flying is not a measure.
@@ -190,7 +239,11 @@ function tradeJournal(events: readonly PaceEvent[]): { pace: TraderPace | null; 
     if (!a.bought || !b.sold || back.to.marketId !== a.marketId || a.marketId === b.marketId) continue;
     if (out.broken || back.broken) continue;
     if (!okLeg(out) || !okLeg(back)) continue;
+    // One ship both ways (a swap at B is another ship's pace).
+    if (out.ship != null && back.ship != null && out.ship !== back.ship) continue;
     trips.push({ out, back });
+    // A -> B -> A -> B -> A is two loops, not three: the back leg is not the next loop's way out.
+    i++;
   }
   // The runs: every leg bought at its start and sold at its end, newest first.
   const inTrip = new Set<Leg>(trips.flatMap((t) => [t.out, t.back]));
@@ -199,9 +252,25 @@ function tradeJournal(events: readonly PaceEvent[]): { pace: TraderPace | null; 
     const l = legs[i]!;
     if (l.broken || !okLeg(l) || !l.from.bought || !l.to.sold || l.from.marketId === l.to.marketId) continue;
     const ms = l.to.docked - l.from.undocked!;
-    const profit = l.to.sales.reduce((n, x) => n + x.profit, 0);
+    // Only what was bought at A, up to the tons bought there (review 2026-12-18: mined Platinum sold beside 1 t of
+    // trade read as trade profit). A's purchases without a symbol: every sale counts, as before.
+    const left = new Map(l.from.boughtGoods);
+    const sales: Array<{ name: string; tons: number; profit: number }> = [];
+    for (const x of l.to.sales) {
+      if (!l.from.boughtGoods.size) {
+        sales.push(x);
+        continue;
+      }
+      const have = left.get(x.key) ?? 0;
+      if (have <= 0) continue;
+      const tons = Math.min(have, x.tons);
+      left.set(x.key, have - tons);
+      sales.push({ name: x.name, tons, profit: (x.profit * tons) / x.tons });
+    }
+    if (!sales.length) continue;
+    const profit = sales.reduce((n, x) => n + x.profit, 0);
     const goods = new Map<string, number>();
-    for (const x of l.to.sales) goods.set(x.name, (goods.get(x.name) ?? 0) + x.tons);
+    for (const x of sales) goods.set(x.name, (goods.get(x.name) ?? 0) + x.tons);
     runs.push({
       at: new Date(l.to.docked).toISOString(),
       from: { station: l.from.station, system: l.from.system },
@@ -220,6 +289,7 @@ function tradeJournal(events: readonly PaceEvent[]): { pace: TraderPace | null; 
 
   const perJump: number[] = [];
   const stops: number[] = [];
+  const capped: number[] = [];
   let longest = 0;
   for (const { out, back } of use) {
     for (const l of [out, back]) {
@@ -231,17 +301,26 @@ function tradeJournal(events: readonly PaceEvent[]): { pace: TraderPace | null; 
         perJump.push(jumpingS / l.jumps.length);
         for (const j of l.jumps) longest = Math.max(longest, j.ly);
       }
-      const stayS = l.to.undocked != null ? Math.min(MAX_STAY_S, (l.to.undocked - l.to.docked) / 1000) : 0;
-      stops.push(Math.max(30, legS - jumpingS - supercruiseSeconds(l.to.ls) + stayS));
+      const stayS = l.to.undocked != null ? (l.to.undocked - l.to.docked) / 1000 : 0;
+      const stop = (stay: number) => Math.max(30, legS - jumpingS - supercruiseSeconds(l.to.ls) + stay);
+      // A stay past MAX_STAY_S is a break: no measure of a stop (it was counted as 30 minutes before); only when every
+      // stop was a break does the capped one stand in.
+      if (stayS > MAX_STAY_S) capped.push(stop(MAX_STAY_S));
+      else stops.push(stop(stayS));
     }
   }
-  const avg = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+  // The middle, not the mean: one slow leg does not set his pace (the outlier rule).
+  const avg = (xs: number[]) => {
+    const v = [...xs].sort((x, y) => x - y);
+    const m = v.length >> 1;
+    return v.length % 2 ? v[m]! : (v[m - 1]! + v[m]!) / 2;
+  };
   const last = use[use.length - 1]!;
   return {
     pace: {
       roundTrips: use.length,
       secondsPerJump: perJump.length ? Math.round(avg(perJump) * 10) / 10 : null,
-      stopSeconds: Math.round(avg(stops)),
+      stopSeconds: Math.round(avg(stops.length ? stops : capped)),
       longestJumpLy: longest > 0 ? Math.round(longest * 100) / 100 : null,
       lastAt: new Date(last.back.to.docked).toISOString(),
       last: {
@@ -308,6 +387,8 @@ async function eventsOf(file: string): Promise<PaceEvent[]> {
         ...(typeof o.DistFromStarLS === "number" ? { DistFromStarLS: o.DistFromStarLS } : {}),
         ...(typeof o.JumpType === "string" ? { JumpType: o.JumpType } : {}),
         ...(typeof o.JumpDist === "number" ? { JumpDist: o.JumpDist } : {}),
+        ...(typeof o.Docked === "boolean" ? { Docked: o.Docked } : {}),
+        ...(typeof o.ShipID === "number" ? { ShipID: o.ShipID } : {}),
         ...(typeof o.Ship === "string" ? { Ship: o.Ship } : {}),
         ...(typeof o.ShipName === "string" ? { ShipName: o.ShipName } : {}),
         ...(typeof o.CargoCapacity === "number" ? { CargoCapacity: o.CargoCapacity } : {}),

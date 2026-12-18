@@ -25,10 +25,13 @@ export interface TraderShip {
   ladenRangeLy: number | null;
 }
 
-/** The jump range with the hold full (ly). */
-export function fullHoldRangeLy(store: GameStateStore): number | null {
+/**
+ * The jump range with the hold full (ly). `cargoT`: the hold to fill, when the caller knows it better than the state
+ * (review 2026-12-18: a state read from the journal cache had no hold yet, so the range came out empty-hold).
+ */
+export function fullHoldRangeLy(store: GameStateStore, cargoT?: number | null): number | null {
   const tank = store.loadoutFuelMainCapacityT;
-  const cargo = store.loadoutCargoCapacityT ?? 0;
+  const cargo = cargoT ?? store.loadoutCargoCapacityT ?? 0;
   const model = fsdFuelModel(store.fsdFuel);
   if (model && tank) {
     const r = maxJumpLy(model, tank, cargo);
@@ -47,22 +50,33 @@ export function fullHoldRangeLy(store: GameStateStore): number | null {
 export function traderShip(store: GameStateStore | undefined, loadout: LastLoadout | null = null): TraderShip {
   const own = store?.loadoutShipType != null;
   const type = own ? store!.loadoutShipType : (loadout?.ship ?? null);
-  const range = store ? fullHoldRangeLy(store) : null;
+  const cargoT = own ? (store!.loadoutCargoCapacityT ?? null) : (loadout?.cargoT ?? null);
+  const range = store ? fullHoldRangeLy(store, cargoT) : null;
   return {
     type,
     typeName: type ? shipTypeName(type) : "",
     name: own ? (store!.loadoutShipName ?? null) : (loadout?.name ?? null),
-    cargoT: own ? (store!.loadoutCargoCapacityT ?? null) : (loadout?.cargoT ?? null),
+    cargoT,
     pad: shipPad(type),
     ladenRangeLy: range != null ? Math.round(range * 100) / 100 : null,
   };
 }
 
+const given = (v: unknown) => !(v === undefined || v === null || String(v).trim() === "");
 const num = (v: unknown, lo: number, hi: number): number | null => {
-  if (v === undefined || v === null || String(v).trim() === "") return null;
+  if (!given(v)) return null;
   const n = Number(v);
   return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
 };
+
+/** A limit he set that is out of range: said, not quietly dropped (review 2026-12-18: 7200 t searched as the ship's hold). */
+const LIMITS: Array<[key: string, lo: number, hi: number, what: string]> = [
+  ["cargo", 1, 2000, "The hold must be 1 to 2,000 t."],
+  ["r", 0.1, 1e5, "The distance to A must be at least 0.1 ly."],
+  ["hop", 0.1, 1e5, "The distance A to B must be at least 0.1 ly."],
+  ["maxLs", 1, 1e9, "The distance from the star must be at least 1 Ls."],
+  ["maxAgeDays", 0.01, 36500, "The price age must be at least 0.01 days."],
+];
 
 /** The search a query asks for, the ship's hold and pad unless overridden. Null + why when it can't be asked. */
 export function traderSearchOf(
@@ -72,6 +86,7 @@ export function traderSearchOf(
 ): { search: TradeSearch } | { error: string } {
   const point = [q.x, q.y, q.z].every((v) => num(v, -1e5, 1e5) != null) ? { x: Number(q.x), y: Number(q.y), z: Number(q.z) } : at;
   if (!point) return { error: "No position yet: jump once with the game running." };
+  for (const [k, lo, hi, what] of LIMITS) if (given(q[k]) && num(q[k], lo, hi) == null) return { error: what };
   const cargo = num(q.cargo, 1, 2000) ?? ship.cargoT;
   if (!cargo)
     return {
@@ -153,10 +168,14 @@ export function registerTraderRoutes(app: express.Express, opts: HttpServerOptio
       const ship = traderShip(store, j.loadout);
       const asked = traderSearchOf(req.query as Record<string, unknown>, ship, opts.getCommanderPosition?.() ?? null);
       if ("error" in asked) return void res.status(400).json({ error: asked.error });
-      const answer = await edexoApiTradeRoutes(asked.search);
-      if (answer === null)
-        return void res.status(503).json({ error: "EDEXO-API has no trade search yet: it comes with its next update on the NAS." });
-      if (answer === undefined) return void res.status(503).json({ error: "EDEXO-API can't be asked right now (offline, or switched off in Options)." });
+      const got = await edexoApiTradeRoutes(asked.search);
+      if ("none" in got)
+        return void res.status(503).json({ error: `EDEXO-API has no trade search${got.said ? ` (it said: ${got.said})` : " yet"}.` });
+      if ("error" in got)
+        return void res.status(got.status >= 400 && got.status < 500 ? 400 : 503).json({
+          error: got.status ? got.error : "EDEXO-API can't be asked right now (offline, or switched off in Options).",
+        });
+      const answer = got.routes;
       // A hold set by hand plans for another ship: its range is not this one's; his longest trading jump stands in.
       const ownShip = asked.search.cargo === ship.cargoT;
       const range = (ownShip ? ship.ladenRangeLy : null) ?? j.pace?.longestJumpLy ?? null;

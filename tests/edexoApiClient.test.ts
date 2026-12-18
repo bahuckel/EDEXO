@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { EdexoApiClient, edexoApiSystemAsSpansh, type EdexoApiBoxelSystem, type EdexoApiReply } from "../src/server/edexoApiClient.js";
 import { createBoxelLookups, sinceFor, WHOLE_EVERY_MS } from "../src/server/boxelLookup.js";
 import { GALAXY_SEARCH_TIMEOUT_MS } from "../src/server/galaxySearchKnownBodies.js";
+import { edexoApiTradeRoutes, TRADE_SEARCH_TIMEOUT_MS } from "../src/server/edexoApiReads.js";
 
 const isPlant = (g: string) => ["Bacterium"].includes(g);
 
@@ -298,6 +299,32 @@ describe("a boxel looked up on EDEXO-API first", () => {
     expect(asked).toEqual([8_000, 25_000]);
     // Past the service's own 20 s limit, so its 503 (with its words) comes back before the app gives up.
     expect(GALAXY_SEARCH_TIMEOUT_MS).toBeGreaterThan(20_000);
+  });
+
+  // Review 2026-12-18: the Trader read through getJson, so its 503 "not available here" shut every look-up out.
+  it("gives the Trader's search its own time and no breaker, with the service's own words", async () => {
+    const asked: number[] = [];
+    const replies: EdexoApiReply[] = [
+      { status: 503, body: JSON.stringify({ error: "not available here" }) },
+      { status: 400, body: JSON.stringify({ error: "pad: S, M or L" }) },
+      { status: 404, body: "" },
+      { status: 200, body: JSON.stringify({ routes: [{ profit: 1 }] }) },
+    ];
+    const c = new EdexoApiClient({
+      base: "http://api.test",
+      isEnabled: () => true,
+      get: async (_url, _headers, timeoutMs) => {
+        asked.push(timeoutMs);
+        return replies.shift()!;
+      },
+    });
+    const q = { x: 0, y: 0, z: 0, cargo: 100, pad: "L" as const };
+    expect(await edexoApiTradeRoutes(q, c)).toEqual({ none: true, said: "not available here" });
+    expect(await edexoApiTradeRoutes(q, c)).toEqual({ error: "pad: S, M or L", status: 400 });
+    expect(await edexoApiTradeRoutes(q, c)).toEqual({ none: true });
+    expect(await edexoApiTradeRoutes(q, c)).toEqual({ routes: { routes: [{ profit: 1 }] } });
+    expect(asked.every((t) => t === TRADE_SEARCH_TIMEOUT_MS)).toBe(true);
+    expect(c.usable).toBe(true);
   });
 
   it("asks with If-None-Match: a 304 is a cheap 'same', a 200 brings the new ETag (P4)", async () => {
