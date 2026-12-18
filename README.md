@@ -264,8 +264,11 @@ against the game's engineering data:
 - **Modules**: pick any ship you own; its outline (the HUD's) shows every module, engineered ones lit with their
   grade (weapons and utilities where they sit, core modules down the centre line, optional internals beside them).
   **Open in EDSY** opens the ship in EDSY with its engineering; **Copy EDSY link** and **Copy SLEF** (this ship or
-  every ship) are for EDSY's and Inara's import. **Plan from EDSY** reads a build from EDSY (Export → SLEF, pasted
-  in), compares it slot by slot with your ship and puts every open step on the shopping list. A module shows its blueprint, grade, progress, engineer, experimental effect and every modifier
+  every ship) are for EDSY's and Inara's import. **Compare with an EDSY build** reads a build (EDSY's Export → SLEF,
+  an EDSY link or a journal Loadout, pasted in) and puts it beside your ship on one page: the totals both carry (jump
+  range, mass, cargo, fuel, rebuy, value); shields, resistances, armour, module protection, damage per second, how
+  long the weapons fire, power to spare and speed, worked out the same way for both; every slot side by side with
+  what differs marked; then what the build still takes, which goes on the shopping list in one go. A module shows its blueprint, grade, progress, engineer, experimental effect and every modifier
   against the original; every blueprint its type takes, the materials for every roll from where it is to the grade
   you pick (the rolls a grade takes are fixed by your best unlocked engineer's rank since Update 18.08) against what
   you hold, and the engineers who offer it (top grade, unlocked / invited / known and what unlocks them, your rank,
@@ -273,8 +276,9 @@ against the game's engineering data:
   apply them now. **Every module type** browses all blueprints; **Technology broker modules** lists the Guardian,
   human and rescue megaship items, the ones you unlocked or bought (with what your purchase was charged), and the
   nearest brokers of each kind.
-- **Inventory**: your materials (raw and manufactured) and encoded data by grade against the storage caps; a
-  material shows what uses it, the trader rates and the nearest material traders of its kind.
+- **Inventory**: your materials (raw and manufactured) and encoded data by grade against the storage caps, with a
+  search by name across all of them; a material shows what uses it, the trader rates and the nearest material
+  traders of its kind.
 - **Synthesis**: the **Laboratory** (Jumponium, AFM Refill and Guardian: the materials you hold, how many FSD
   injections, AFM refills or Guardian unlocks they make, and the nearest landable bodies rich in the elements you
   pick or the nearest Guardian sites; a body opens the galaxy map on it), and every synthesis recipe with what it
@@ -408,7 +412,8 @@ route (on your PC only, nothing kept or sent).
 
 **Inside the cockpit** (Windows; the launcher's Overlay → **d3d11** tab): the same panels drawn by EDEXO's own
 `edexo_hud.dll` in the game, so they sit in the cockpit and move with it like the game's own panels, swung, slanted
-or turned in 3D, closer or further. The tab finds the game folders and installs the DLL with a backup first: beside
+or turned in 3D, closer or further, with a see-through shadow behind each (as the game's own panels have; on by
+default, a slider per panel). The tab finds the game folders and installs the DLL with a backup first: beside
 EDHM (one block in its `d3dx.ini`) or, without EDHM, as the game's `d3d11.dll`; it never replaces another mod's
 DLL, and **Uninstall** puts back what was there. Folders it may not write get the steps to do it by hand. The same
 DLL carries a **System map fix** (on by default, a box in the tab) for the faint streaks beside the bodies on the
@@ -721,7 +726,8 @@ Built on these communities' work, none of them affiliated with this project:
   Bioforge figures and codex reference were used later to check one rule (Bacterium tela) and the colour
   variants' names; the project did not start from Canonn, and its rules do not come from there.
 - **Engineering data**: **[EDSY](https://github.com/taleden/EDSY)** by taleden (blueprints, their materials and
-  modifiers per grade, experimental effects, modules), **[coriolis-data](https://github.com/EDCD/coriolis-data)**
+  modifiers per grade, experimental effects, modules, and the ships' and modules' base values the build comparison
+  works from), **[coriolis-data](https://github.com/EDCD/coriolis-data)**
   (which engineers offer what), **[EDDI](https://github.com/EDCD/EDDI)** (the engineers' bases),
   **[FDevIDs](https://github.com/EDCD/FDevIDs)** (material grades and names) and
   **[EDEngineer](https://github.com/msarilar/EDEngineer)** by msarilar (synthesis, technology broker unlocks,
