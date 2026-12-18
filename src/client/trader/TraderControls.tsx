@@ -1,10 +1,11 @@
 /**
  * Trader's search panel: where to start, the limits (a few presets each, or a number of his own; "Any" = no limit,
  * owner 2026-12-18: "nothing set = infinite"), which stations count and what to leave out. Compare's fold panel, its
- * tab chips as toggles, Colonize's input.
+ * tab chips as toggles, Colonize's input. Beside the results on a wide window (TraderControls); a one-line bar above
+ * them that opens the same form on a narrow one (SearchBar, owner 2026-12-18: narrow must stay workable).
  */
 import { useEffect, useId, useRef, useState } from "react";
-import { MapPin, Search, X } from "lucide-react";
+import { ChevronDown, MapPin, Search, SlidersHorizontal, X } from "lucide-react";
 import { FoldPanel } from "../ui/Fold";
 import { limitsSummary } from "./traderFormat";
 import { NO_LIMITS, type TradeFrom, type TradeLimits } from "./traderTypes";
@@ -159,11 +160,22 @@ function FromPicker({ m, here }: { m: TraderModel; here: string | null }) {
   );
 }
 
+const SEARCH_HELP = (
+  <>
+    <p>
+      Every limit is yours to set; <b>Any</b> means none. Without a distance from you, the 2,000 stations nearest the start
+      are searched.
+    </p>
+    <p>
+      Prices come from EDEXO-API: what commanders' games reported through EDDN, newest per station. A price far from the
+      galactic average is marked <b>unusual</b>: it may be a real spike, or already gone.
+    </p>
+  </>
+);
+
+/** The search beside the results (a wide window). */
 export function TraderControls({ m, here }: { m: TraderModel; here: string | null }) {
-  const l = m.limits;
-  const set = <K extends keyof TradeLimits>(k: K, v: TradeLimits[K]) => m.setLimits((x) => ({ ...x, [k]: v }));
-  const set_ = (k: NumKey) => (v: string) => set(k, v);
-  const summary = limitsSummary(l);
+  const summary = limitsSummary(m.limits);
   return (
     <FoldPanel
       foldKey="tr-search"
@@ -171,64 +183,101 @@ export function TraderControls({ m, here }: { m: TraderModel; here: string | nul
       className="tr-panel"
       title="Search"
       summary={summary.length ? summary.join(" · ") : "no limits"}
-      help={
-        <>
-          <p>
-            Every limit is yours to set; <b>Any</b> means none. Without a distance from you, the 2,000 stations nearest the
-            start are searched.
-          </p>
-          <p>
-            Prices come from EDEXO-API: what commanders' games reported through EDDN, newest per station. A price far from
-            the galactic average is marked <b>unusual</b>: it may be a real spike, or already gone.
-          </p>
-        </>
-      }
+      help={SEARCH_HELP}
     >
-      <form
-        className="tr-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void m.search();
-        }}
-      >
-        <div className="tr-group">
-          <span className="tr-group__title">Start</span>
-          <FromPicker m={m} here={here} />
-        </div>
-        <div className="tr-group">
-          <span className="tr-group__title">Limits</span>
-          <LimitRow k="r" value={l.r} onChange={set_("r")} />
-          <LimitRow k="hop" value={l.hop} onChange={set_("hop")} />
-          <LimitRow k="maxLs" value={l.maxLs} onChange={set_("maxLs")} />
-          <LimitRow k="maxAgeDays" value={l.maxAgeDays} onChange={set_("maxAgeDays")} />
-        </div>
-        <div className="tr-group">
-          <span className="tr-group__title">Stations</span>
-          <div className="tr-toggles">
-            <Toggle on={l.surface} label="Surface ports" title="Planetary ports, outposts and settlements" onChange={(v) => set("surface", v)} />
-            <Toggle on={l.carriers} label="Fleet carriers" title="Carriers move and change their market: check before you fly" onChange={(v) => set("carriers", v)} />
-          </div>
-        </div>
-        <div className="tr-group">
-          <span className="tr-group__title">Leave out</span>
-          <div className="tr-toggles">
-            <Toggle tone="skip" on={!l.prohibited} label="Illegal goods" title="Goods either station prohibits" onChange={(v) => set("prohibited", !v)} />
-            <Toggle tone="skip" on={!l.permit} label="Permit systems" title="Systems that need a permit (Sol, Achenar, Alioth …)" onChange={(v) => set("permit", !v)} />
-            <Toggle tone="skip" on={!l.anarchy} label="Anarchies" title="Systems without a government: no security" onChange={(v) => set("anarchy", !v)} />
-            <Toggle tone="skip" on={!l.unusual} label="Unusual prices" title="Over three times the galactic average, or under a third of it" onChange={(v) => set("unusual", !v)} />
-          </div>
-        </div>
-        <div className="tr-form__go">
-          <button type="submit" className="btn-confirm-go ui-btn ui-btn--primary ui-btn--md" disabled={m.busy}>
-            {m.busy ? "Searching…" : "Search"}
-          </button>
-          {summary.length || l.cargo || l.pad ? (
-            <button type="button" className="tr-link" onClick={() => m.setLimits(NO_LIMITS)}>
-              Clear all limits
-            </button>
-          ) : null}
-        </div>
-      </form>
+      <SearchForm m={m} here={here} />
     </FoldPanel>
+  );
+}
+
+/**
+ * The search above the results on a narrow window: one line saying where from and which limits, the form only when
+ * he opens it, and shut again once the answer comes (the routes are what he opened the window for).
+ */
+export function SearchBar({ m, here }: { m: TraderModel; here: string | null }) {
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
+  const summary = limitsSummary(m.limits);
+  const seen = useRef(m.answer);
+  useEffect(() => {
+    if (m.answer === seen.current) return;
+    seen.current = m.answer;
+    setOpen(false);
+  }, [m.answer]);
+  return (
+    <section className={`panel tr-searchbar${open ? " tr-searchbar--open" : ""}`}>
+      <button type="button" className="tr-searchbar__head" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
+        <SlidersHorizontal size={16} aria-hidden="true" className="tr-searchbar__icon" />
+        <span className="tr-searchbar__text">
+          <span className="tr-group__title">Search</span>
+          <span className="tr-searchbar__sum">
+            From {m.from?.name ?? here ?? "where you are"} · {summary.length ? summary.join(" · ") : "no limits"}
+          </span>
+        </span>
+        <span className="tr-searchbar__edit">
+          {open ? "Close" : "Change"}
+          <ChevronDown size={14} aria-hidden="true" className={open ? "tr-flip" : undefined} />
+        </span>
+      </button>
+      {open ? (
+        <div id={bodyId} className="tr-searchbar__body">
+          <SearchForm m={m} here={here} />
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function SearchForm({ m, here }: { m: TraderModel; here: string | null }) {
+  const l = m.limits;
+  const set = <K extends keyof TradeLimits>(k: K, v: TradeLimits[K]) => m.setLimits((x) => ({ ...x, [k]: v }));
+  const set_ = (k: NumKey) => (v: string) => set(k, v);
+  const summary = limitsSummary(l);
+  return (
+    <form
+      className="tr-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void m.search();
+      }}
+    >
+      <div className="tr-group">
+        <span className="tr-group__title">Start</span>
+        <FromPicker m={m} here={here} />
+      </div>
+      <div className="tr-group">
+        <span className="tr-group__title">Limits</span>
+        <LimitRow k="r" value={l.r} onChange={set_("r")} />
+        <LimitRow k="hop" value={l.hop} onChange={set_("hop")} />
+        <LimitRow k="maxLs" value={l.maxLs} onChange={set_("maxLs")} />
+        <LimitRow k="maxAgeDays" value={l.maxAgeDays} onChange={set_("maxAgeDays")} />
+      </div>
+      <div className="tr-group">
+        <span className="tr-group__title">Stations</span>
+        <div className="tr-toggles">
+          <Toggle on={l.surface} label="Surface ports" title="Planetary ports, outposts and settlements" onChange={(v) => set("surface", v)} />
+          <Toggle on={l.carriers} label="Fleet carriers" title="Carriers move and change their market: check before you fly" onChange={(v) => set("carriers", v)} />
+        </div>
+      </div>
+      <div className="tr-group">
+        <span className="tr-group__title">Leave out</span>
+        <div className="tr-toggles">
+          <Toggle tone="skip" on={!l.prohibited} label="Illegal goods" title="Goods either station prohibits" onChange={(v) => set("prohibited", !v)} />
+          <Toggle tone="skip" on={!l.permit} label="Permit systems" title="Systems that need a permit (Sol, Achenar, Alioth …)" onChange={(v) => set("permit", !v)} />
+          <Toggle tone="skip" on={!l.anarchy} label="Anarchies" title="Systems without a government: no security" onChange={(v) => set("anarchy", !v)} />
+          <Toggle tone="skip" on={!l.unusual} label="Unusual prices" title="Over three times the galactic average, or under a third of it" onChange={(v) => set("unusual", !v)} />
+        </div>
+      </div>
+      <div className="tr-form__go">
+        <button type="submit" className="btn-confirm-go ui-btn ui-btn--primary ui-btn--md" disabled={m.busy}>
+          {m.busy ? "Searching…" : "Search"}
+        </button>
+        {summary.length || l.cargo || l.pad ? (
+          <button type="button" className="tr-link" onClick={() => m.setLimits(NO_LIMITS)}>
+            Clear all limits
+          </button>
+        ) : null}
+      </div>
+    </form>
   );
 }

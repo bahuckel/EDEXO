@@ -34,24 +34,26 @@ export function PacePanel({ pace }: { pace: TraderPace | null }) {
       }
     >
       {pace ? (
-        <div className="facts tr-facts tr-facts--pace">
-          <div className="fact">
-            <span className="fact-k">A jump</span>
-            <span className="fact-v">{pace.secondsPerJump != null ? `${Math.round(pace.secondsPerJump)} s` : "—"}</span>
-          </div>
-          <div className="fact">
-            <span className="fact-k">A stop</span>
-            <span className="fact-v">{duration(pace.stopSeconds)}</span>
-          </div>
-          <div className="fact">
-            <span className="fact-k">Longest jump</span>
-            <span className="fact-v">{pace.longestJumpLy != null ? fmtLy(pace.longestJumpLy) : "—"}</span>
-          </div>
-          <div className="fact tr-fact--wide" title={`Measured on ${pace.roundTrips} round trip${pace.roundTrips === 1 ? "" : "s"}`}>
-            <span className="fact-k">Last round trip · {when(pace.lastAt)}</span>
-            <span className="fact-v">
-              {pace.last.from} ⇄ {pace.last.to} <small>· {pace.last.minutes} min</small>
-            </span>
+        <div className="tr-pacebox">
+          <div className="facts tr-facts tr-facts--pace">
+            <div className="fact">
+              <span className="fact-k">A jump</span>
+              <span className="fact-v">{pace.secondsPerJump != null ? `${Math.round(pace.secondsPerJump)} s` : "—"}</span>
+            </div>
+            <div className="fact">
+              <span className="fact-k">A stop</span>
+              <span className="fact-v">{duration(pace.stopSeconds)}</span>
+            </div>
+            <div className="fact">
+              <span className="fact-k">Longest jump</span>
+              <span className="fact-v">{pace.longestJumpLy != null ? fmtLy(pace.longestJumpLy) : "—"}</span>
+            </div>
+            <div className="fact tr-fact--wide" title={`Measured on ${pace.roundTrips} round trip${pace.roundTrips === 1 ? "" : "s"}`}>
+              <span className="fact-k">Last round trip · {when(pace.lastAt)}</span>
+              <span className="fact-v">
+                {pace.last.from} ⇄ {pace.last.to} <small>· {pace.last.minutes} min</small>
+              </span>
+            </div>
           </div>
         </div>
       ) : (
@@ -110,16 +112,16 @@ export function RunsView({ runs, pace }: { runs: TradeRun[] | null; pace: Trader
                     · {r.from.system === r.to.system ? r.to.system : `${r.from.system} → ${r.to.system}`}
                   </span>
                 </div>
-                <div className="tr-run__goods tr-small">
+                <div className="tr-run__goods">
                   {r.goods.map((g) => `${g.tons.toLocaleString("en-US")} t ${commodityName(g.name)}`).join(", ") || "—"}
                 </div>
-                <div className="tr-run__num" title={fmtCrExact(r.profit)}>
+                <div className="tr-run__num tr-run__num--profit" title={fmtCrExact(r.profit)}>
                   <b className={r.profit >= 0 ? "tr-money" : "tr-loss"}>{fmtCrShort(r.profit)}</b>
                 </div>
-                <div className="tr-run__num tr-small">
+                <div className="tr-run__num tr-run__num--time tr-small">
                   {r.minutes} min · {r.jumps} j
                 </div>
-                <div className="tr-run__num tr-small" title="Profit over the time from undocking at A to docking at B">
+                <div className="tr-run__num tr-run__num--hour tr-small" title="Profit over the time from undocking at A to docking at B">
                   {r.perHour != null ? `${fmtCrShort(r.perHour)}/h` : "—"}
                 </div>
               </li>

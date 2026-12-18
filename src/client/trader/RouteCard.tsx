@@ -70,31 +70,53 @@ function StationBlock({ s, role }: { s: TradeStation; role: "A" | "B" }) {
   );
 }
 
+/**
+ * One way's cargo as a row he can read at a glance beside the game (owner 2026-12-18: the goods were hard to see): the
+ * goods big, then where to buy and sell and for how much, each figure under its own label.
+ */
 function LegLine({ leg, dir }: { leg: TradeLeg | null | undefined; dir: "out" | "back" }) {
+  const [buyAt, sellAt] = dir === "out" ? ["A", "B"] : ["B", "A"];
+  const label = `${buyAt} → ${sellAt}`;
+  if (!leg)
+    return (
+      <div className="tr-leg tr-leg--empty">
+        <span className="tr-leg__dir">{label}</span>
+        <span className="tr-dim">{dir === "out" ? "Fly empty" : `Fly back empty: nothing at B sells for more at A`}</span>
+      </div>
+    );
   return (
-    <div className={`tr-leg${leg ? "" : " tr-leg--empty"}`}>
-      <span className="tr-leg__dir">{dir === "out" ? "A → B" : "B → A"}</span>
-      {leg ? (
-        <>
-          <span className="tr-leg__what">
-            <b>{leg.qty.toLocaleString("en-US")} t</b> {commodityName(leg.commodity)}
-            {leg.unusual ? (
-              <span className="sys-chip tr-chip--danger" title={UNUSUAL}>
-                <TriangleAlert size={11} aria-hidden="true" /> unusual
-              </span>
-            ) : null}
-          </span>
-          <span className="tr-leg__prices" title="Buy price → sell price, a ton">
-            {fmtCrExact(leg.buy).replace(" CR", "")} → {fmtCrExact(leg.sell)}
-          </span>
-          <span className="tr-leg__unit" title="Profit a ton">
-            +{fmtCrShort(leg.unitProfit)}/t
-          </span>
-          <span className="tr-leg__sum">{fmtCrShort(leg.profit)}</span>
-        </>
-      ) : (
-        <span className="tr-leg__what tr-dim">{dir === "out" ? "Fly empty" : "Fly back empty: nothing at B sells for more at A"}</span>
-      )}
+    <div className={`tr-leg${leg.unusual ? " tr-leg--unusual" : ""}`}>
+      <span className="tr-leg__dir" title={`Buy at ${buyAt}, sell at ${sellAt}`}>
+        {label}
+      </span>
+      <div className="tr-leg__what">
+        <span className="tr-leg__k">Cargo</span>
+        <span className="tr-leg__goods">
+          <span className="tr-leg__tons">{leg.qty.toLocaleString("en-US")} t</span>
+          <span className="tr-leg__name">{commodityName(leg.commodity)}</span>
+          {leg.unusual ? (
+            <span className="sys-chip tr-chip--danger" title={UNUSUAL}>
+              <TriangleAlert size={11} aria-hidden="true" /> unusual
+            </span>
+          ) : null}
+        </span>
+      </div>
+      <div className="tr-leg__cell tr-leg__cell--buy">
+        <span className="tr-leg__k">Buy at {buyAt}</span>
+        <span className="tr-leg__v">{fmtCrExact(leg.buy)}</span>
+      </div>
+      <div className="tr-leg__cell tr-leg__cell--sell">
+        <span className="tr-leg__k">Sell at {sellAt}</span>
+        <span className="tr-leg__v">{fmtCrExact(leg.sell)}</span>
+      </div>
+      <div className="tr-leg__cell tr-leg__cell--unit" title={`${fmtCrExact(leg.unitProfit)} a ton`}>
+        <span className="tr-leg__k">A ton</span>
+        <span className="tr-leg__v">+{fmtCrShort(leg.unitProfit)}</span>
+      </div>
+      <div className="tr-leg__cell tr-leg__cell--sum" title={fmtCrExact(leg.profit)}>
+        <span className="tr-leg__k">Profit</span>
+        <span className="tr-leg__v">+{fmtCrShort(leg.profit)}</span>
+      </div>
     </div>
   );
 }
@@ -165,7 +187,9 @@ export function RouteCard({
         <span className="tr-rank">{rank}</span>
         <div className="facts tr-facts">
           <div className="fact tr-fact--money" title={fmtCrExact(r.profit)}>
-            <span className="fact-k">{round ? "Profit a round trip" : "Profit a trip"}</span>
+            <span className="fact-k">
+              Profit<span className="tr-k-more">{round ? " a round trip" : " a trip"}</span>
+            </span>
             <span className="fact-v">{fmtCrShort(r.profit)}</span>
           </div>
           {/* With his pace: the hour and the time; before his first round trip, what a ton makes and the jumps. */}

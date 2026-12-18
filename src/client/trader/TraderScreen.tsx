@@ -18,11 +18,12 @@ import { LoadingNote } from "../ui/Loading";
 import { SkeletonRows } from "../ui/Skeleton";
 import { Select } from "../ui/Select";
 import { tabListKeyDown } from "../ui/Tabs";
+import { useMediaQuery } from "../ui/Menu";
 import { useLiveSnapshot } from "../useLiveSnapshot";
 import { withTransition } from "../motion";
 import { RouteCard } from "./RouteCard";
 import { RunsView, PacePanel } from "./RunsView";
-import { TraderControls } from "./TraderControls";
+import { SearchBar, TraderControls } from "./TraderControls";
 import { duration, limitsSummary } from "./traderFormat";
 import type { Pad, TradeSort, TraderTab } from "./traderTypes";
 import { useTrader, type TraderModel } from "./useTrader";
@@ -39,6 +40,9 @@ const SORT_OPTIONS: { value: TradeSort; label: string }[] = [
 ];
 
 type Snapshot = NonNullable<ReturnType<typeof useLiveSnapshot>["snapshot"]>;
+
+/** Below this the search no longer fits beside the routes: it becomes a bar above them (trader.css uses the same). */
+const NARROW = "(max-width: 959px)";
 
 export function TraderScreen() {
   const { snapshot, connected } = useLiveSnapshot("shell");
@@ -65,6 +69,7 @@ export function TraderScreen() {
 function TraderApp({ snapshot, connected }: { snapshot: Snapshot; connected: boolean }) {
   const here = snapshot.currentSystem ?? null;
   const m = useTrader(here);
+  const narrow = useMediaQuery(NARROW);
   const tabs: Array<[TraderTab, string, number | undefined]> = [
     ["round", "Round trips", m.answer?.round?.length],
     ["single", "Single trips", m.answer?.routes.length],
@@ -100,6 +105,12 @@ function TraderApp({ snapshot, connected }: { snapshot: Snapshot; connected: boo
         </nav>
         {m.tab === "runs" ? (
           <RunsView runs={m.state ? m.state.runs : null} pace={m.state?.pace ?? m.answer?.pace ?? null} />
+        ) : narrow ? (
+          // Narrow: the routes first, the search a bar above them; the pace is in the tray and under Your runs.
+          <div className="tr-stack">
+            <SearchBar m={m} here={here} />
+            <Results m={m} here={here} />
+          </div>
         ) : (
           <div className="tr-cols">
             <aside className="tr-side">

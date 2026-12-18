@@ -172,6 +172,32 @@ button.tr-chip:hover {
   align-items: center;
   gap: 0.7rem;
 }
+/* Narrow: the chips without their small print, so the tray takes two or three lines instead of six. */
+@media (max-width: 959px) {
+  .tr.tr-tray {
+    gap: 0.4rem;
+    justify-content: flex-start;
+  }
+  .tr-chips {
+    gap: 0.35rem;
+  }
+  .tr-chip {
+    min-height: 2.1rem;
+    padding: 0 0.6rem;
+    gap: 0.45rem;
+  }
+  .tr-chip__v {
+    font-size: var(--fs-md);
+    max-width: 11rem;
+  }
+  .tr-chip__s,
+  .tr-tray__right .tr-small {
+    display: none;
+  }
+  .tr-chip__input {
+    width: 4.5rem;
+  }
+}
 
 /* ---- tabs: Compare's tab chips ---------------------------------------------------------------------------------- */
 .tr-tabs {
@@ -213,33 +239,101 @@ button.tr-chip:hover {
   font-size: var(--fs-2xs);
 }
 
-/* ---- layout: the search beside the results; stacked when narrow ------------------------------------------------- */
+/*
+ * ---- layout: from 960 px the search beside the routes (the side stays in view and scrolls on its own when taller than
+ * the window, so Search is never out of reach); below, TraderScreen puts the routes first under a search bar.
+ */
 .tr-cols {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(300px, 27rem) minmax(0, 1fr);
   gap: 1rem;
-  align-items: flex-start;
+  align-items: start;
 }
 .tr-side {
-  flex: 1 1 340px;
-  max-width: 29rem;
+  position: sticky;
+  top: 0.75rem;
+  max-height: calc(100vh - 1.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   display: flex;
   flex-direction: column;
   gap: 1rem;
   min-width: 0;
 }
-.tr-wide {
-  flex: 999 1 560px;
+.tr-wide,
+.tr-stack {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
 }
-@media (min-width: 940px) {
-  .tr-side {
-    position: sticky;
-    top: 0.75rem;
-  }
+.tr-stack {
+  gap: 0.6rem;
+}
+
+/* The search as one line above the routes (narrow). */
+.tr-searchbar {
+  padding: 0;
+}
+.tr-searchbar__head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.6rem 0.85rem;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.tr-searchbar__head:hover .tr-searchbar__edit {
+  border-color: var(--accent);
+  color: var(--accent-bright);
+}
+.tr-searchbar__icon {
+  flex: none;
+  color: var(--accent);
+}
+.tr-searchbar__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.tr-searchbar__sum {
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tr-searchbar__edit {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.6rem;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  border: 1px solid var(--accent-dim);
+}
+.tr-searchbar--open .tr-searchbar__head {
+  background: linear-gradient(90deg, var(--accent) 0 34%, var(--accent-a22) 70%, transparent) bottom left / 100% 1px
+    no-repeat;
+}
+.tr-searchbar__body {
+  padding: 0.85rem;
+}
+.tr-flip {
+  transform: rotate(180deg);
 }
 .tr .tr-panel--flush > .fold-body > .fold-inner {
   padding: 0;
@@ -523,6 +617,7 @@ button.tr-chip:hover {
 
 /* ---- a route card ----------------------------------------------------------------------------------------------- */
 .tr-card {
+  container: tr-card / inline-size;
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
@@ -565,6 +660,12 @@ button.tr-chip:hover {
 .tr-facts {
   flex: 1 1 auto;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.tr-facts .fact {
+  justify-content: space-between;
+}
+.tr-facts .fact-k {
+  white-space: normal;
 }
 .tr-fact--money {
   border-color: var(--accent-dim);
@@ -708,50 +809,175 @@ button.tr-chip:hover {
   color: var(--text-dim);
 }
 
-/* The cargo each way. */
+/*
+ * The cargo each way (owner 2026-12-18: "hard to see"): a lit row per way, the goods big and bright, each price under
+ * its own label (Buy at A, Sell at B, A ton, Profit). Two lines when the card is narrow (half a screen beside the game).
+ */
 .tr-legs {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--accent-a12);
+  gap: 0.45rem;
 }
 .tr-leg {
   display: grid;
-  grid-template-columns: 3.6rem minmax(0, 1.6fr) minmax(0, 1.3fr) 6rem 5rem;
+  grid-template-columns: 4.4rem minmax(0, 2.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.9fr);
+  grid-template-areas: "dir what buy sell unit sum";
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.4rem 0 0.1rem;
-  font-size: var(--fs-sm);
+  gap: 0.5rem 0.9rem;
+  padding: 0.6rem 0.9rem 0.6rem 0.6rem;
+  background: linear-gradient(90deg, var(--accent-a12), rgba(var(--shade-glass-rgb), 0.55) 55%);
+  border: 1px solid var(--accent-a22);
+  border-left: 3px solid var(--accent);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
+}
+.tr-leg--unusual {
+  border-left-color: rgba(255, 90, 60, 0.75);
 }
 .tr-leg--empty {
-  grid-template-columns: 3.6rem 1fr;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  background: rgba(var(--shade-glass-rgb), 0.4);
+  border-left-color: var(--accent-a35);
 }
 .tr-leg__dir {
+  grid-area: dir;
+  justify-self: start;
+  padding: 0.3rem 0.45rem;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  color: var(--accent-bright);
+  border: 1px solid var(--accent-dim);
+  background: rgba(var(--shade-glass-rgb), 0.85);
+}
+.tr-leg__k {
+  display: block;
   font-size: var(--fs-2xs);
   font-weight: 700;
   letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--accent);
+  white-space: nowrap;
 }
 .tr-leg__what {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
+  grid-area: what;
   min-width: 0;
 }
-.tr-leg__prices {
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
+.tr-leg__goods {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+  margin-top: 0.1rem;
 }
-.tr-leg__unit {
-  text-align: right;
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
-}
-.tr-leg__sum {
-  text-align: right;
-  font-weight: 700;
+.tr-leg__tons {
+  font-size: var(--fs-lg);
+  font-weight: 800;
   color: var(--accent-bright);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tr-leg__name {
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text);
+}
+.tr-leg__goods .tr-chip--danger {
+  align-self: center;
+}
+.tr-leg__cell {
+  min-width: 0;
+}
+.tr-leg__cell--buy {
+  grid-area: buy;
+}
+.tr-leg__cell--sell {
+  grid-area: sell;
+}
+.tr-leg__cell--unit {
+  grid-area: unit;
+  text-align: right;
+}
+.tr-leg__cell--sum {
+  grid-area: sum;
+  text-align: right;
+}
+.tr-leg__v {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tr-leg__cell--sum .tr-leg__v {
+  font-size: var(--fs-xl);
+  font-weight: 800;
+  color: var(--accent-bright);
+}
+/* A card under 620 px: each way on two lines (the goods, then the four figures); A and B keep their full names. */
+@container tr-card (max-width: 620px) {
+  .tr-leg {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      "dir what what what"
+      "buy sell unit sum";
+    row-gap: 0.45rem;
+  }
+  .tr-leg__what > .tr-leg__k {
+    display: none;
+  }
+  /* The four figures stay on one line: "Profit" short, no head flag (the red edges and the leg's chip say unusual). */
+  .tr-card__flag,
+  .tr-k-more {
+    display: none;
+  }
+  .tr-facts {
+    gap: 0.35rem;
+  }
+  .tr-facts .fact {
+    padding: 0.4rem 0.5rem 0.45rem;
+  }
+  .tr-facts .fact-v {
+    white-space: normal;
+  }
+  .tr-card__head {
+    gap: 0.55rem;
+  }
+  .tr-hop {
+    min-width: 3.4rem;
+    padding: 0;
+  }
+  .tr-st__sysname,
+  .tr-st__name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+/* Under 400 px: the four route figures two by two. */
+@container tr-card (max-width: 400px) {
+  .tr-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Under 400 px: A over B. */
+@container tr-card (max-width: 400px) {
+  .tr-path {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tr-hop {
+    flex-direction: row;
+    justify-content: flex-start;
+    min-width: 0;
+    padding-left: 0.4rem;
+  }
+  .tr-hop__line {
+    display: none;
+  }
 }
 
 /* Opened: the arithmetic. */
@@ -797,8 +1023,29 @@ button.tr-chip:hover {
   flex-direction: column;
   gap: 1rem;
 }
+/* Your pace (owner 2026-12-18: everything was cut): labels and values wrap; the last trip gets a row of its own. */
+.tr-pacebox {
+  container: tr-pace / inline-size;
+}
 .tr-facts--pace {
   grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr);
+}
+.tr-facts--pace .fact-v {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container tr-pace (max-width: 640px) {
+  .tr-facts--pace {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tr-facts--pace .tr-fact--wide {
+    grid-column: 1 / -1;
+  }
+}
+@container tr-pace (max-width: 300px) {
+  .tr-facts--pace {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .tr-runlist {
   margin: 0;
@@ -835,7 +1082,7 @@ button.tr-chip:hover {
 }
 .tr-run__goods {
   min-width: 0;
-  color: var(--text-dim);
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -846,37 +1093,35 @@ button.tr-chip:hover {
 }
 
 /* ---- narrow: half a screen beside the game ---------------------------------------------------------------------- */
+/* Narrow: a run in three lines: when and what it made; the way in full; the goods, the time and the hour. */
 @media (max-width: 760px) {
-  .tr-facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .tr-path {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .tr-hop {
-    flex-direction: row;
-    justify-content: flex-start;
-    min-width: 0;
-    padding-left: 0.4rem;
-  }
-  .tr-hop__line {
-    display: none;
-  }
-  .tr-leg {
-    grid-template-columns: 3.2rem minmax(0, 1fr) auto;
-  }
-  .tr-leg__prices,
-  .tr-leg__unit {
-    display: none;
-  }
   .tr-run {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "when when profit"
+      "way way way"
+      "goods time hour";
+    gap: 0.25rem 0.75rem;
   }
-  .tr-run__goods,
   .tr-run__when {
-    grid-column: 1 / -1;
+    grid-area: when;
   }
-  .tr-facts--pace {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .tr-run__way {
+    grid-area: way;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+  .tr-run__goods {
+    grid-area: goods;
+  }
+  .tr-run__num--profit {
+    grid-area: profit;
+  }
+  .tr-run__num--time {
+    grid-area: time;
+  }
+  .tr-run__num--hour {
+    grid-area: hour;
   }
 }
