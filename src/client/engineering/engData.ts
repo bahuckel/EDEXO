@@ -470,3 +470,18 @@ export function nextEngineer(offers: readonly EngineerOffer[], grade: number): E
   );
 }
 
+/** A modifier's journal label in words: "FSDOptimalMass" -> "FSD optimal mass". */
+export function modifierWords(label: string): string {
+  return label
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .replace(/^./, (c) => c.toUpperCase())
+    .replace(/ ([A-Z])([a-z])/g, (_m, a: string, b: string) => ` ${a.toLowerCase()}${b}`);
+}
+
+/** A modifier's value: whole from 100, one decimal from 10, two below; "—" for none. */
+export function fmtModValue(v: number | null): string {
+  if (v == null) return "—";
+  const a = Math.abs(v);
+  return a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2);
+}

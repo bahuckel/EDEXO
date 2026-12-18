@@ -1,11 +1,13 @@
 /**
  * Modules → "Plan from EDSY" (owner 2026-12-13: "now do the import from EDSY"): paste a build from EDSY (Export →
- * SLEF), see what it takes against the ship picked above, slot by slot, and put the open steps on the shopping list in
- * one go (planImport.ts). The pasted text is kept on this device until it is replaced.
+ * SLEF), see it beside the ship picked above (owner 2026-12-18: "build vs build comparison, same page": BuildCompare)
+ * and what it takes, slot by slot, and put the open steps on the shopping list in one go (planImport.ts). The pasted
+ * text is kept on this device until it is replaced.
  */
 import { useEffect, useMemo, useState } from "react";
 import type { EngShip } from "@shared/engineeringState";
 import { shipTypeName } from "@shared/shipNames";
+import { BuildCompare } from "./BuildCompare";
 import type { EngData } from "./engData";
 import { parseBuilds, planFits, planKey, planListItems, planSteps, type PlanBuild } from "./planImport";
 import type { ListItem } from "./useEngineering";
@@ -115,6 +117,9 @@ export function PlanFromEdsy({
           ) : (
             <p className="dim tiny">Compared with {ship.name || shipTypeName(ship.type)}, as of its last Loadout.</p>
           )}
+          <h4 className="eng-h4">Side by side</h4>
+          <BuildCompare data={data} build={build} ship={ship} />
+          <h4 className="eng-h4">What it takes</h4>
           {steps.length ? (
             <table className="eng-engs eng-plan__table">
               <thead>

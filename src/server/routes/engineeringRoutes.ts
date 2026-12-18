@@ -20,6 +20,7 @@ import { errorText } from "../errorText.js";
  * from data/engineering/stations.json joined in, read once.
  */
 let dataText: Promise<string> | null = null;
+let shipStatsText: Promise<string> | null = null;
 function engineeringData(): Promise<string> {
   dataText ??= Promise.all([
     readFile(path.join(getProjectRoot(), "data", "engineering", "engineering.json"), "utf8"),
@@ -187,6 +188,22 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
     if (!items) return void res.status(400).json({ error: "items: a list of at most 300 entries" });
     writeFileAtomic(listFile(), JSON.stringify({ items }, null, 1));
     res.json({ ok: true, count: items.length });
+  });
+
+  /*
+    Ship and module base values for the build comparison's combat numbers (shared/shipStats.ts; owner 2026-12-18:
+    "shields, damage per second, everything"), built by docs/perf/build_shipstats.py. Read once, sent as it is.
+  */
+  app.get("/api/engineering/shipstats", async (_req, res) => {
+    try {
+      shipStatsText ??= readFile(path.join(getProjectRoot(), "data", "engineering", "shipstats.json"), "utf8").catch((e: unknown) => {
+        shipStatsText = null;
+        throw e;
+      });
+      res.type("application/json").send(await shipStatsText);
+    } catch {
+      res.status(503).json({ error: "ship stats data missing" });
+    }
   });
 
   app.get("/api/engineering/data", async (_req, res) => {

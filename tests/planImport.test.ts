@@ -66,7 +66,7 @@ describe("plan from EDSY", () => {
     expect(r.error).toBeUndefined();
     expect(r.builds).toHaveLength(1);
     expect(r.builds[0]).toMatchObject({ ship: "explorer_nx", name: "Plan", ident: "PL-01", from: "EDSY" });
-    expect(r.builds[0]!.modules[0]!.engineering).toEqual({ blueprint: "FSD_LongRange", level: 5, quality: 1, effect: "special_fsd_heavy" });
+    expect(r.builds[0]!.modules[0]!.engineering).toEqual({ blueprint: "FSD_LongRange", level: 5, quality: 1, effect: "special_fsd_heavy", modifiers: [] });
     expect(r.builds[0]!.modules[3]!.engineering).toBeNull();
   });
 

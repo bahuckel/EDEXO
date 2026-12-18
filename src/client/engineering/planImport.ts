@@ -9,7 +9,7 @@
  * there yet), and which modules have to be fitted first. planListItems turns the open steps into shopping list items,
  * as "+ List" makes them (ModulesView BlueprintPlan).
  */
-import type { EngShip } from "@shared/engineeringState";
+import { loadoutStats, modifiersOf, type EngModifier, type EngShip, type EngShipStats } from "@shared/engineeringState";
 import { itemName, typeOfItem, type EngData } from "./engData";
 import type { ListItem } from "./useEngineering";
 import { blueprintLabel, tiedTo } from "./listLines";
@@ -17,7 +17,9 @@ import { blueprintLabel, tiedTo } from "./listLines";
 export interface PlanModule {
   slot: string;
   item: string;
-  engineering: { blueprint: string; level: number; quality: number; effect: string | null } | null;
+  /** false: switched off in the build (its combat numbers leave it out). */
+  on?: boolean;
+  engineering: { blueprint: string; level: number; quality: number; effect: string | null; modifiers: EngModifier[] } | null;
 }
 
 export interface PlanBuild {
@@ -27,6 +29,10 @@ export interface PlanBuild {
   /** Who wrote it: SLEF's appName, or "journal" / "EDSY link". */
   from: string;
   modules: PlanModule[];
+  /** Its totals as the SLEF or Loadout gives them (jump range, mass, …); null when it has none. */
+  stats?: EngShipStats | null;
+  /** Hull plus modules, credits. */
+  value?: number | null;
 }
 
 type Obj = Record<string, unknown>;
@@ -48,10 +54,15 @@ function buildOf(data: Obj, from: string): PlanBuild | null {
     modules.push({
       slot,
       item,
-      engineering: blueprint ? { blueprint, level: num(e!.Level) ?? 0, quality: num(e!.Quality) ?? 0, effect: str(e!.ExperimentalEffect) || null } : null,
+      ...(m.On === false ? { on: false } : {}),
+      engineering: blueprint
+        ? { blueprint, level: num(e!.Level) ?? 0, quality: num(e!.Quality) ?? 0, effect: str(e!.ExperimentalEffect) || null, modifiers: modifiersOf(e!.Modifiers) }
+        : null,
     });
   }
-  return { ship, name: str(data.ShipName), ident: str(data.ShipIdent), from, modules };
+  const hull = num(data.HullValue);
+  const value = hull != null ? hull + (num(data.ModulesValue) ?? 0) : null;
+  return { ship, name: str(data.ShipName), ident: str(data.ShipIdent), from, modules, stats: loadoutStats(data), value };
 }
 
 async function gunzipText(bytes: Uint8Array<ArrayBuffer>): Promise<string> {

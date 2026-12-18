@@ -150,8 +150,10 @@ export type SoldTally = { credits: number; items: number; sales: number; lastAt:
   51: `engineering` — every owned ship with its modules and engineering, stored modules, engineers, suits, weapons,
       loadouts and the ship locker, for the Engineering tab (1.4.7, shared/engineeringState.ts).
   52: `engineering.brokerPaid` — what each technology broker purchase charged (the game's own cost, 1.4.7).
+  53: `engineering.ships[].stats` — each ship's totals from its last Loadout (jump range, mass, cargo, fuel, rebuy), for
+      the build vs build view (owner 2026-12-18); cached ships lack them until a re-read.
 */
-export const JOURNAL_MERGE_CACHE_FORMAT = 52;
+export const JOURNAL_MERGE_CACHE_FORMAT = 53;
 
 /** Serializable journal-derived slice of {@link GameStateStore} (not user prefs). */
 export type JournalMergeCachePayload = {

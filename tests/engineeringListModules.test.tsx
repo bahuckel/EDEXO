@@ -92,8 +92,8 @@ describe("one line a module", () => {
       ident: "",
       from: "EDSY",
       modules: [
-        { slot: "FrameShiftDrive", item: FSD, engineering: { blueprint: "FSD_LongRange", level: 5, quality: 1, effect: "special_fsd_heavy" } },
-        { slot: "PowerPlant", item: "int_powerplant_size5_class5", engineering: { blueprint: "PowerPlant_Boosted", level: 4, quality: 1, effect: null } },
+        { slot: "FrameShiftDrive", item: FSD, engineering: { blueprint: "FSD_LongRange", level: 5, quality: 1, effect: "special_fsd_heavy", modifiers: [] } },
+        { slot: "PowerPlant", item: "int_powerplant_size5_class5", engineering: { blueprint: "PowerPlant_Boosted", level: 4, quality: 1, effect: null, modifiers: [] } },
       ],
     };
     const key = planKey(build);

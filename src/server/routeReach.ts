@@ -199,6 +199,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/journal-log/stats": "lan",
   "GET /api/engineering": "lan",
   "GET /api/engineering/data": "lan",
+  "GET /api/engineering/shipstats": "lan",
   "GET /api/engineering/nearest": "lan",
   "GET /api/engineering/material-bodies": "lan",
   "GET /api/engineering/material-sites": "lan",

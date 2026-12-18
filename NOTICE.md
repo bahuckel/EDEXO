@@ -203,12 +203,14 @@ Only the outline and a set of points are kept; no image from any of them ships w
 
 ### Engineering data — the Engineering tab (from 1.4.7) and the Laboratory
 
-`data/engineering/engineering.json` is compiled from these, each read as data at a fixed version; the game
-data in all of them is Frontier's:
+`data/engineering/engineering.json` and `data/engineering/shipstats.json` are compiled from these, each read as
+data at a fixed version; the game data in all of them is Frontier's:
 
 - **[EDSY](https://github.com/taleden/EDSY)** by taleden (CC BY-NC 4.0; Frontier's game data used with
   Frontier's permission): materials, blueprints with their materials and modifier ranges per grade,
-  experimental effects, module types and the modules' journal names.
+  experimental effects, module types and the modules' journal names; and (`shipstats.json`) each ship's hull
+  values and each module's base values, from which the build comparison works out shields, armour, damage per
+  second and speed (the arithmetic is EDEXO's own).
 - **[coriolis-data](https://github.com/EDCD/coriolis-data)** (EDCD, MIT): which engineers offer a
   blueprint, per module and grade.
 - **[EDDI](https://github.com/EDCD/EDDI)** (EDCD, Apache-2.0): the engineers' systems, bases and bodies.

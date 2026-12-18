@@ -16,8 +16,10 @@ import {
   blueprintRolls,
   coverage,
   fmtLy,
+  fmtModValue as fmtNum,
   isPreEngineered,
   itemName,
+  modifierWords as words,
   moduleGroup,
   nameOf,
   offersFor,
@@ -48,20 +50,6 @@ const GROUP_TITLE: Record<ModuleGroup, string> = { core: "Core", hardpoint: "Har
 const READY_TITLE =
   "Ready now: you hold everything its next step takes and an engineer you unlocked rolls it. Counted top to bottom: materials two modules share go to the one higher in the list, so the number is what you can roll together.";
 
-/** "FSDOptimalMass" -> "FSD optimal mass". */
-function words(label: string): string {
-  return label
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
-    .replace(/^./, (c) => c.toUpperCase())
-    .replace(/ ([A-Z])([a-z])/g, (_m, a: string, b: string) => ` ${a.toLowerCase()}${b}`);
-}
-
-function fmtNum(v: number | null): string {
-  if (v == null) return "—";
-  const a = Math.abs(v);
-  return a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2);
-}
 
 const labelOf = (data: EngData, m: EngModule): string => (m.slot === "Armour" ? itemName(data, m.item) : (partOf(m.slot, m.item)?.label ?? itemName(data, m.item)));
 

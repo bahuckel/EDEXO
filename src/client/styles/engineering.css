@@ -131,6 +131,50 @@
 .eng-plan__table tr.is-done td {
   color: var(--text-dim);
 }
+/* Plan from EDSY → side by side (BuildCompare). */
+.eng-cmp {
+  display: grid;
+  gap: 0.4rem;
+}
+.eng-cmp__scroll {
+  overflow-x: auto;
+}
+.eng-cmp__stats {
+  max-width: 40rem;
+}
+.eng-cmp__stats th[scope="row"] {
+  color: var(--text-dim);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.eng-cmp__table td {
+  vertical-align: top;
+}
+.eng-cmp__table td:first-child {
+  white-space: nowrap;
+}
+.eng-cmp__name,
+.eng-cmp__eng {
+  display: block;
+}
+.eng-cmp__row.is-same:not(.is-values) td {
+  color: var(--text-dim);
+}
+.eng-cmp__row.is-engineering td:nth-child(n + 2),
+.eng-cmp__row.is-module td:nth-child(n + 2),
+.eng-cmp__row.is-buildOnly td:nth-child(3),
+.eng-cmp__row.is-shipOnly td:nth-child(2) {
+  background: var(--accent-a06);
+}
+.eng-cmp__table .eng-badge {
+  margin-left: 0.4rem;
+}
+.eng-cmp__values td {
+  padding: 0.2rem 0.5rem 0.6rem 1.6rem;
+}
+.eng-cmp__mods {
+  max-width: 40rem;
+}
 /* Under the ship: EDSY / SLEF export. */
 .eng-shipexport {
   display: flex;
@@ -606,6 +650,9 @@
   align-items: center;
   gap: 0.3rem;
 }
+.eng-inv__search {
+  width: min(16rem, 100%);
+}
 
 /* On foot, list. */
 .eng-gear {
@@ -907,4 +954,8 @@
 }
 .eng-bpnote.is-merc {
   border-left-color: var(--info);
+}
+.eng-cmp__combat .eng-cmp__sub th[scope="row"] {
+  padding-left: 1.4rem;
+  font-weight: 400;
 }

@@ -51,6 +51,20 @@ export interface EngModule {
   engineering: EngEngineering | null;
 }
 
+/**
+ * A ship's totals as its Loadout gives them (owner 2026-12-18: "Engineering build vs build comparison, same page -
+ * EDSY/SLEF vs current build"): the game's own numbers, and EDSY's SLEF carries the same fields, so the two compare.
+ */
+export interface EngShipStats {
+  /** The game's "max": empty hold, fuel for one jump. */
+  maxJumpLy: number | null;
+  unladenMass: number | null;
+  cargo: number | null;
+  fuelMain: number | null;
+  fuelReserve: number | null;
+  rebuy: number | null;
+}
+
 export interface EngShip {
   id: number;
   type: string;
@@ -67,6 +81,8 @@ export interface EngShip {
   inTransit: boolean;
   hot: boolean;
   value: number | null;
+  /** From its last Loadout; absent in a cache from before (format 53 re-reads the journals). */
+  stats?: EngShipStats | null;
 }
 
 export interface EngStoredModule {
@@ -236,6 +252,34 @@ const loc = (v: unknown): string | null => {
 /** "utilitysuit_class3" -> 3; "wpn_m_assaultrifle_kinetic_fauto" + Class 2 -> 2. */
 const gradeOf = (name: string, cls: unknown): number | null => numOr(cls) ?? numOr(Number(/_class(\d)/i.exec(name)?.[1]));
 
+/** A Loadout's (or SLEF's) totals; null when it names none of them. */
+export function loadoutStats(line: Record<string, unknown>): EngShipStats | null {
+  const fuel = line.FuelCapacity && typeof line.FuelCapacity === "object" ? (line.FuelCapacity as Line) : null;
+  const out: EngShipStats = {
+    maxJumpLy: numOr(line.MaxJumpRange),
+    unladenMass: numOr(line.UnladenMass),
+    cargo: numOr(line.CargoCapacity),
+    fuelMain: numOr(fuel?.Main),
+    fuelReserve: numOr(fuel?.Reserve),
+    rebuy: numOr(line.Rebuy),
+  };
+  return Object.values(out).some((v) => v != null) ? out : null;
+}
+
+/** A module's modifiers as the journal (or SLEF) lists them. EDSY's SLEF has no LessIsGood: false there. */
+export function modifiersOf(v: unknown): EngModifier[] {
+  return arr(v).map((m) => {
+    const out: EngModifier = {
+      label: str(m.Label),
+      value: numOr(m.Value),
+      original: numOr(m.OriginalValue),
+      lessIsGood: m.LessIsGood === 1 || m.LessIsGood === true,
+    };
+    if (typeof m.ValueStr === "string" && m.ValueStr) out.text = m.ValueStr;
+    return out;
+  });
+}
+
 function engineeringOf(v: unknown): EngEngineering | null {
   if (!v || typeof v !== "object") return null;
   const e = v as Line;
@@ -250,16 +294,7 @@ function engineeringOf(v: unknown): EngEngineering | null {
     quality: numOr(e.Quality) ?? 0,
     effect: str(e.ExperimentalEffect) || null,
     effectName: loc(e.ExperimentalEffect_Localised),
-    modifiers: arr(e.Modifiers).map((m) => {
-      const out: EngModifier = {
-        label: str(m.Label),
-        value: numOr(m.Value),
-        original: numOr(m.OriginalValue),
-        lessIsGood: m.LessIsGood === 1 || m.LessIsGood === true,
-      };
-      if (typeof m.ValueStr === "string" && m.ValueStr) out.text = m.ValueStr;
-      return out;
-    }),
+    modifiers: modifiersOf(e.Modifiers),
   };
 }
 
@@ -291,6 +326,7 @@ function ship(st: EngineeringState, shipId: number, type?: string): EngShip {
       inTransit: false,
       hot: false,
       value: null,
+      stats: null,
     };
     st.ships[k] = s;
   } else if (type && lc(type) !== s.type) {
@@ -303,6 +339,7 @@ function ship(st: EngineeringState, shipId: number, type?: string): EngShip {
       s.ident = "";
       s.typeName = null;
       s.value = null;
+      s.stats = null;
     }
     s.type = lc(type);
   }
@@ -410,6 +447,7 @@ export function engineeringLine(st: EngineeringState, line: Line): boolean {
       if (typeof line.ShipName === "string") s.name = line.ShipName.trim();
       if (typeof line.ShipIdent === "string") s.ident = line.ShipIdent.trim();
       s.value = numOr(line.HullValue) != null ? (numOr(line.HullValue) ?? 0) + (numOr(line.ModulesValue) ?? 0) : s.value;
+      s.stats = loadoutStats(line);
       s.loadoutAt = at;
       s.modules = arr(line.Modules).map((m) => ({
         slot: str(m.Slot),
