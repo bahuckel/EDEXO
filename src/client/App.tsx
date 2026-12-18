@@ -452,7 +452,17 @@ export function App() {
     // The two fields it reads: on `[snapshot]` it was a new function every push and broke memo(BodyPane).
   }, [bacteriumOnNow, bootingNow, toast]);
 
-  const focusBodyKey = useCallback((bk: string) => setSelectedBodyKey(bk), []);
+  const [compareLook, setCompareLook] = usePersistedState<CompareLook>("edexo.compareLook", "advanced", oneOf("advanced", "simple"));
+  const lookKey = useWindowKey("compareLook", "Shift+L", () => setCompareLook(compareLook === "simple" ? "advanced" : "simple"));
+  // Going to a body (the map, the header, My discoveries) shows it: from the Simple look that is the Advanced one
+  // (review 2026-12-18: it only changed the hidden tab's choice).
+  const focusBodyKey = useCallback(
+    (bk: string) => {
+      setSelectedBodyKey(bk);
+      setCompareLook("advanced");
+    },
+    [setCompareLook],
+  );
 
   const openJump = useCallback(() => setJumpOpen(true), []);
   const closeJump = useCallback(() => setJumpOpen(false), []);
@@ -513,15 +523,7 @@ export function App() {
     Simple look / Advanced look (plan-1.4.8 item 18; SimpleLook.tsx): Advanced is the default and today's page; the
     window key (Shift+L, Key binds) switches; a Simple card's name opens that body in Advanced.
   */
-  const [compareLook, setCompareLook] = usePersistedState<CompareLook>("edexo.compareLook", "advanced", oneOf("advanced", "simple"));
-  const lookKey = useWindowKey("compareLook", "Shift+L", () => setCompareLook(compareLook === "simple" ? "advanced" : "simple"));
-  const openInAdvanced = useCallback(
-    (key: string) => {
-      setCompareLook("advanced");
-      focusBodyKey(key);
-    },
-    [setCompareLook, focusBodyKey],
-  );
+  const openInAdvanced = focusBodyKey;
   // The boot screen, held for the loaded tick (M6) once the journal is in.
   const bootScreen = useBootTick(snapshot?.journalBoot);
 
