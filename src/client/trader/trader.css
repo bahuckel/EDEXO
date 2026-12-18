@@ -1,247 +1,882 @@
-/* EDEXO Trader (plan-1.4.8 item 21): TraderScreen.tsx. */
-.trader {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  background: var(--bg);
+/*
+ * EDEXO Trader (plan-1.4.8 item 21) in Compare's language, as Colonize is (owner 2026-12-18: "should be more like the
+ * rest of the app"): square and chamfered, uppercase spaced labels, hairline rules, glass panels. Cockpit rule: orange =
+ * normal, blue (--ok) = information, yellow (--warn) = caution, red (--danger) = warning, green (--live) = fresh / done.
+ */
+.tr {
   color: var(--text);
+}
+.tr :focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+.tr .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.tr-dim {
+  color: var(--text-faint);
+}
+.tr-small {
   font-size: var(--fs-sm);
 }
-.trader-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--s-4);
-  min-height: 34px;
-  padding: 0 var(--s-3);
-  border-bottom: 1px solid var(--border);
-  background: var(--panel);
+.tr-num {
+  font-variant-numeric: tabular-nums;
 }
-html.custom-title-bar .trader-bar {
-  -webkit-app-region: drag;
-  padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 0.4rem);
+.tr-pad {
+  padding: 0.9rem 1rem;
+  margin: 0;
 }
-.trader-bar__title {
-  color: var(--accent);
-  font-weight: 800;
-  letter-spacing: 0.14em;
+.tr-money {
+  color: var(--accent-bright);
+}
+.tr-loss {
+  color: var(--danger);
+}
+.tr-group__title {
+  display: block;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
+  color: var(--accent);
 }
-.trader-bar__ship {
+.tr-link {
+  padding: 0;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--accent-bright);
+  background: none;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.tr-link:hover {
   color: var(--text);
 }
-.trader-bar__where {
-  color: var(--muted);
+.tr-input {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--accent-dim);
+  padding: 0.3rem 0.55rem;
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
 }
-.trader-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  padding: var(--s-3);
-  border-bottom: 1px solid var(--border);
+.tr-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 12px var(--accent-a12);
 }
-.trader-row {
+.tr-spin {
+  animation: tr-spin 0.9s linear infinite;
+}
+@keyframes tr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- tray (under the app bar): Colonize's chips ---------------------------------------------------------------- */
+.tr.tr-tray {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-2) var(--s-4);
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.5rem 0 0.15rem;
 }
-.trader-row--end {
-  gap: var(--s-3);
+.tr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.5rem;
 }
-.trader-row__label {
-  min-width: 4.5rem;
+.tr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.6rem;
+  padding: 0 0.85rem;
+  font: inherit;
+  color: var(--text);
+  background: rgba(var(--shade-glass-rgb), 0.85);
+  border: 1px solid var(--accent-dim);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  white-space: nowrap;
+}
+button.tr-chip {
+  cursor: pointer;
+}
+button.tr-chip:hover {
+  border-color: var(--accent);
+}
+.tr-chip__k {
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
   color: var(--accent);
+}
+.tr-chip__v {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tr-chip__s {
+  font-size: var(--fs-sm);
+  color: var(--text-faint);
+}
+.tr-chip--info {
+  border-color: rgba(79, 208, 255, 0.55);
+  background: rgba(79, 208, 255, 0.06);
+}
+.tr-chip--info .tr-chip__k {
+  color: var(--ok);
+}
+.tr-chip__input {
+  width: 5.5rem;
+}
+.tr-padseg {
+  display: inline-flex;
+  gap: 2px;
+}
+.tr-padseg__opt {
+  min-width: 1.9rem;
+  padding: 0.2rem 0.45rem;
+  font: inherit;
+  font-weight: 700;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid var(--accent-a22);
+  cursor: pointer;
+}
+.tr-padseg__opt:hover {
+  border-color: var(--accent);
+  color: var(--accent-bright);
+}
+.tr-padseg__opt.on {
+  color: var(--ink, #07060a);
+  background: linear-gradient(180deg, var(--accent-bright), var(--accent) 60%, var(--accent-deep));
+  border-color: var(--accent-bright);
+}
+.tr-tray__right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+/* ---- tabs: Compare's tab chips ---------------------------------------------------------------------------------- */
+.tr-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.9rem 0 0.75rem;
+}
+.tr-tabs .tab {
+  margin: 0;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 1rem;
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  background: rgba(var(--shade-glass-rgb), 0.85);
+  border: 1px solid var(--accent-dim);
+  cursor: pointer;
+}
+.tr-tabs .tab.on {
+  background: linear-gradient(180deg, var(--accent-bright), var(--accent) 60%, var(--accent-deep));
+  color: var(--ink, #07060a);
+  border-color: var(--accent-bright);
+}
+.tr-tabs .tab:not(.on):hover {
+  border-color: var(--accent);
+  color: var(--accent-bright);
+}
+.tr-tab__count {
+  padding: 0 0.35rem;
+  border: 1px solid currentColor;
+  font-size: var(--fs-2xs);
+}
+
+/* ---- layout: the search beside the results; stacked when narrow ------------------------------------------------- */
+.tr-cols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+}
+.tr-side {
+  flex: 1 1 340px;
+  max-width: 29rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+.tr-wide {
+  flex: 999 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+@media (min-width: 940px) {
+  .tr-side {
+    position: sticky;
+    top: 0.75rem;
+  }
+}
+.tr .tr-panel--flush > .fold-body > .fold-inner {
+  padding: 0;
+}
+.tr-aside {
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+
+/* ---- the search panel ------------------------------------------------------------------------------------------- */
+.tr-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.tr-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.tr-group + .tr-group {
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--accent-a12);
+}
+.tr-limit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.tr-limit__label {
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  cursor: help;
+}
+.tr-seg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+.tr-seg__opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.6rem;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+  background: rgba(var(--shade-glass-rgb), 0.85);
+  border: 1px solid var(--accent-a22);
+  cursor: pointer;
+}
+.tr-seg__opt:hover {
+  border-color: var(--accent);
+  color: var(--accent-bright);
+}
+.tr-seg__opt.on {
+  color: var(--ink, #07060a);
+  font-weight: 700;
+  background: linear-gradient(180deg, var(--accent-bright), var(--accent) 60%, var(--accent-deep));
+  border-color: var(--accent-bright);
+}
+.tr-seg__opt--own {
+  letter-spacing: 0.1em;
+}
+.tr-seg__own {
+  width: 5.5rem;
+  padding: 0.24rem 0.5rem;
+  border-color: var(--accent);
+}
+.tr-seg__unit {
+  margin-left: 0.3rem;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+.tr-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+/* A switch as Compare's tab chip: framed off, the orange fill on; "leave out" ones turn yellow (caution) when on. */
+.tr-toggle {
+  padding: 0.35rem 0.75rem;
+  font: inherit;
   font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-}
-.trader-row__label--gap {
-  margin-left: var(--s-4);
-  min-width: 0;
-}
-.trader-field {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-1);
-}
-.trader-field > span {
-  color: var(--muted);
-}
-.trader-field input,
-.trader-field select {
-  width: 7.5rem;
-  padding: 3px 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-}
-.trader-field select {
-  width: auto;
-}
-.trader-field em {
-  color: var(--muted);
-  font-style: normal;
-}
-.trader-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+  color: var(--text-dim);
+  background: rgba(var(--shade-glass-rgb), 0.85);
+  border: 1px solid var(--accent-a22);
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
   cursor: pointer;
 }
-.trader-check input {
-  accent-color: var(--accent);
+.tr-toggle:hover {
+  border-color: var(--accent);
+  color: var(--accent-bright);
 }
-.trader-go {
-  padding: 5px 18px;
-  border: 1px solid var(--accent-bright);
-  border-radius: var(--r-sm);
-  background: linear-gradient(180deg, var(--accent-bright), var(--accent) 60%, var(--accent-deep));
+.tr-toggle.on {
   color: var(--ink, #07060a);
-  font: inherit;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
+  background: linear-gradient(180deg, var(--accent-bright), var(--accent) 60%, var(--accent-deep));
+  border-color: var(--accent-bright);
 }
-.trader-go:disabled {
-  opacity: 0.6;
+.tr-toggle--skip.on {
+  color: var(--warn);
+  background: rgba(255, 210, 63, 0.1);
+  border-color: rgba(255, 210, 63, 0.6);
+}
+.tr-form__go {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+/* Where to start: here, a picked system, or a name typed. */
+.tr-from {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.tr-from__picked {
   cursor: default;
 }
-.trader-link {
-  border: none;
+.tr-from__clear {
+  display: inline-flex;
+  padding: 0 0.1rem;
+  color: inherit;
   background: none;
-  color: var(--accent);
-  font: inherit;
-  text-decoration: underline;
+  border: none;
   cursor: pointer;
 }
-.trader-pace {
-  color: var(--muted);
-}
-.trader-tabs {
+.tr-from__search {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--s-2);
-  padding: var(--s-2) var(--s-3) 0;
 }
-.trader-tabs > button {
-  padding: 5px 12px;
-  border: 1px solid var(--border);
-  border-bottom: none;
-  border-radius: var(--r-sm) var(--r-sm) 0 0;
-  background: transparent;
-  color: var(--muted);
+.tr-from__icon {
+  position: absolute;
+  left: 0.55rem;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+.tr-from__input {
+  flex: 1;
+  padding-left: 1.9rem;
+}
+.tr-from__hits {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--accent-dim);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+}
+.tr-from__hits button {
+  display: block;
+  width: 100%;
+  padding: 0.35rem 0.7rem;
   font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: none;
   cursor: pointer;
 }
-.trader-tabs > button.on {
-  border-color: var(--accent-a45);
+.tr-from__hits button:hover,
+.tr-from__hits button:focus-visible {
+  color: var(--accent-bright);
   background: var(--accent-a10);
-  color: var(--text);
 }
-.trader-searched {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: var(--fs-xs);
+.tr-from__note {
+  padding: 0.35rem 0.7rem;
+  font-size: var(--fs-sm);
+  color: var(--text-faint);
 }
-.trader-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 0 var(--s-3) var(--s-3);
-  border-top: 1px solid var(--accent-a30);
+
+/* ---- results ---------------------------------------------------------------------------------------------------- */
+.tr-resbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  padding: 0.6rem 0.9rem;
+  background: rgba(var(--shade-glass-rgb), 0.6);
+  border: 1px solid var(--accent-a22);
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
 }
-.trader-table {
-  width: 100%;
-  border-collapse: collapse;
+.tr-resbar__count {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
 }
-.trader-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 6px 8px;
-  background: var(--bg);
-  color: var(--accent);
+.tr-resbar__n {
+  font-size: var(--fs-2xl);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--accent-bright);
+  font-variant-numeric: tabular-nums;
+}
+.tr-resbar__what {
   font-size: var(--fs-xs);
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-align: left;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
+  color: var(--text-dim);
 }
-.trader-table td {
-  padding: 6px 8px;
-  border-top: 1px solid var(--accent-a12);
-  vertical-align: top;
+.tr-resbar__line {
+  flex: 1 1 18rem;
+  min-width: 0;
 }
-.trader-table tbody tr:hover td {
-  background: var(--accent-a06);
+.tr-resbar__sort {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
-.trader-table .num {
-  text-align: right;
+.tr-resbar__sort .ui-select {
+  min-width: 10.5rem;
+}
+.tr-again {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.tr-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin: 0;
+  padding: 0.6rem 1rem;
+  border: 1px solid;
+}
+.tr-note__text {
+  flex: 1 1 260px;
+}
+.tr-note--info {
+  background: rgba(79, 208, 255, 0.06);
+  border-color: rgba(79, 208, 255, 0.5);
+  color: var(--ok-soft);
+}
+.tr-note--warn {
+  background: rgba(255, 210, 63, 0.06);
+  border-color: rgba(255, 210, 63, 0.55);
+  color: var(--warn-soft);
+}
+.tr-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  transition: opacity 0.15s;
+}
+.tr-cards--busy {
+  opacity: 0.55;
+}
+
+.tr-holdprompt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem 1.1rem;
+  background: rgba(79, 208, 255, 0.05);
+  border: 1px solid rgba(79, 208, 255, 0.45);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+.tr-holdprompt .tr-group__title {
+  color: var(--ok);
+}
+.tr-holdprompt p {
+  margin: 0;
+}
+.tr-holdprompt__own {
+  display: inline-flex;
+  gap: 0.35rem;
+  margin-left: 0.5rem;
+}
+
+/* ---- a route card ----------------------------------------------------------------------------------------------- */
+.tr-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 0.8rem 0.9rem 0.85rem;
+  background: rgba(var(--shade-glass-rgb), 0.75);
+  border: 1px solid rgba(var(--peach-rgb), 0.18);
+  border-left: 3px solid var(--accent-dim);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+.tr-card:hover {
+  border-color: var(--accent-a35);
+  border-left-color: var(--accent);
+}
+.tr-card--open {
+  border-color: var(--accent);
+  border-left-color: var(--accent-bright);
+  background: linear-gradient(135deg, rgba(var(--shade-row-rgb), 0.95), rgba(var(--shade-glass-rgb), 0.75));
+}
+.tr-card--unusual {
+  border-left-color: rgba(255, 90, 60, 0.7);
+}
+.tr-card__head {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  cursor: pointer;
+}
+.tr-rank {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-bright);
+  border: 1px solid var(--accent-dim);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+.tr-facts {
+  flex: 1 1 auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.tr-fact--money {
+  border-color: var(--accent-dim);
+  background: linear-gradient(180deg, var(--accent-a12), rgba(var(--shade-glass-rgb), 0.75));
+}
+.tr-fact--money .fact-v {
+  font-size: var(--fs-xl);
+  color: var(--accent-bright);
+}
+.tr-card__flag {
+  flex: none;
+  align-self: flex-start;
+}
+.tr-chip--danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--danger);
+  border-color: rgba(255, 90, 60, 0.5);
+}
+.tr-chiprow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.tr-age--fresh {
+  color: var(--live);
+  border-color: rgba(123, 224, 123, 0.4);
+}
+.tr-age--ok {
+  color: var(--text-dim);
+}
+.tr-age--old {
+  color: var(--warn);
+  border-color: rgba(255, 210, 63, 0.35);
+}
+.tr-age--stale {
+  color: var(--danger);
+  border-color: rgba(255, 90, 60, 0.4);
+}
+
+/* The way: A, the hop, B. */
+.tr-path {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6rem;
+}
+.tr-st {
+  display: flex;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.tr-st__role {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: 0.1rem;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: var(--ink, #07060a);
+  background: var(--accent);
+}
+.tr-st__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.tr-st__system {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.tr-st__sysname {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.trader-rank {
-  color: var(--muted);
+.tr-st__name {
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.trader-station {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.trader-station__system {
-  align-self: flex-start;
-  padding: 0;
-  border: none;
+.tr-copy {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--text-faint);
   background: none;
-  color: var(--text);
-  font: inherit;
-  font-weight: 700;
-  text-align: left;
+  border: 1px solid transparent;
   cursor: copy;
 }
-.trader-station__system:hover {
+.tr-copy:hover {
   color: var(--accent-bright);
+  border-color: var(--accent-dim);
 }
-.trader-copied {
-  color: var(--ok);
-  font-weight: 400;
+.tr-copy--done {
+  color: var(--live);
 }
-.trader-station__name {
-  color: var(--text);
-}
-.trader-station__facts,
-.trader-leg__money,
-.trader-time {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-.trader-time {
-  display: block;
-}
-.trader-leg {
+.tr-hop {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  align-items: center;
+  gap: 0.15rem;
+  min-width: 5.5rem;
+  padding: 0 0.4rem;
 }
-.trader-profit {
+.tr-hop__line {
+  position: absolute;
+  top: 0.75rem;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent) 30%, var(--accent) 70%, transparent);
+}
+.tr-hop__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
   color: var(--accent-bright);
-  font-weight: 800;
+  background: var(--bg);
+  border: 1px solid var(--accent-dim);
+  border-radius: 50%;
 }
-.trader-warn {
-  color: var(--danger);
-  cursor: help;
+.tr-hop__ly {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
 }
-.trader-muted {
-  color: var(--muted);
+
+/* The cargo each way. */
+.tr-legs {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--accent-a12);
 }
-.trader-note {
-  color: var(--muted);
-  padding: var(--s-3) 0;
+.tr-leg {
+  display: grid;
+  grid-template-columns: 3.6rem minmax(0, 1.6fr) minmax(0, 1.3fr) 6rem 5rem;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0 0.1rem;
+  font-size: var(--fs-sm);
 }
-.trader-error {
-  color: var(--danger);
-  padding: var(--s-3) 0;
+.tr-leg--empty {
+  grid-template-columns: 3.6rem 1fr;
+}
+.tr-leg__dir {
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+}
+.tr-leg__what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.tr-leg__prices {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.tr-leg__unit {
+  text-align: right;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.tr-leg__sum {
+  text-align: right;
+  font-weight: 700;
+  color: var(--accent-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Opened: the arithmetic. */
+.tr-card__more {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--accent-a22);
+}
+.tr-more__col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.tr-breakdown {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+.tr-breakdown li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px dotted var(--accent-a12);
+}
+.tr-breakdown li > span:first-child {
+  color: var(--text-dim);
+}
+.tr-breakdown__sum {
+  font-weight: 700;
+}
+.tr-breakdown__sum > span:last-child {
+  color: var(--accent-bright);
+}
+
+/* ---- your runs -------------------------------------------------------------------------------------------------- */
+.tr-runs {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.tr-facts--pace {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr);
+}
+.tr-runlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tr-run {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 2.2fr) minmax(0, 1.6fr) 6rem 7rem 6.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 1rem;
+  border-bottom: 1px solid var(--accent-a12);
+}
+.tr-run:hover {
+  background: var(--accent-a06);
+}
+.tr-run--round {
+  box-shadow: inset 3px 0 0 rgba(79, 208, 255, 0.55);
+}
+.tr-run__when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+.tr-run__way {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tr-run__goods {
+  min-width: 0;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tr-run__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- narrow: half a screen beside the game ---------------------------------------------------------------------- */
+@media (max-width: 760px) {
+  .tr-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tr-path {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tr-hop {
+    flex-direction: row;
+    justify-content: flex-start;
+    min-width: 0;
+    padding-left: 0.4rem;
+  }
+  .tr-hop__line {
+    display: none;
+  }
+  .tr-leg {
+    grid-template-columns: 3.2rem minmax(0, 1fr) auto;
+  }
+  .tr-leg__prices,
+  .tr-leg__unit {
+    display: none;
+  }
+  .tr-run {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .tr-run__goods,
+  .tr-run__when {
+    grid-column: 1 / -1;
+  }
+  .tr-facts--pace {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

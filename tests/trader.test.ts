@@ -128,3 +128,27 @@ describe("trader ship from the journal", () => {
     expect(s).toMatchObject({ type: "type9", typeName: "Type-9 Heavy", cargoT: 720, pad: "L" });
   });
 });
+
+describe("trader runs", () => {
+  it("lists each run bought at A and sold at B with what it made", async () => {
+    const { tradeRunsFromEvents } = await import("../src/server/traderPace");
+    const ev = roundTrip(0).map((e) =>
+      e.event === "MarketSell" ? { ...e, Type: "gold", Count: 100, soldAt: 10_000, AvgPricePaid: 9_000 } : e,
+    );
+    const runs = tradeRunsFromEvents(ev);
+    // the way back sold nothing at A: only the run out counts
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({
+      from: { station: "Alpha Port", system: "Alpha" },
+      to: { station: "Beta Hub", system: "Beta" },
+      profit: 100_000,
+      jumps: 2,
+      ly: 38,
+      goods: [{ name: "gold", tons: 100 }],
+      minutes: 4.7,
+      // A -> B -> A was flown: the run out is part of the round trip the pace is measured on
+      round: true,
+    });
+    expect(runs[0]!.perHour).toBe(Math.round((100_000 * 3600) / 280));
+  });
+});

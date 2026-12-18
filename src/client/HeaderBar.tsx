@@ -44,6 +44,9 @@ export const NOTABLE_HOVER_EVENT = "edexo-notable-hover";
 /** How long the pointer rests on a notable body before its quick facts show (ms): crossing the list flashes none. */
 const NOTABLE_HOVER_MS = 150;
 
+/** The app's name beside EDEXO in the bar. */
+const APP_NAMES = { compare: "Compare", colonize: "Colonize", trader: "Trader" } as const;
+
 /**
  * The app bar, its tray and every screen tab — shared by the two apps on this shell (1.3.0, owner 2026-10-22):
  * Compare (`app` "compare", the default: unchanged) and Colonize, which brings its own tray (`trayContent`) and has
@@ -71,7 +74,7 @@ export const HeaderBar = memo(function HeaderBar({
   onGoToBioBody?: (bodyKey: string) => void;
   encyclopediaSpawnCompare: EncyclopediaSpawnCompare | null;
   onOpenSystemMap: () => void;
-  app?: "compare" | "colonize";
+  app?: "compare" | "colonize" | "trader";
   /** Colonize: what its tray shows (the hold, the next stop, sites building) instead of Compare's. */
   trayContent?: ReactNode;
   /** The tray toggle's words, e.g. "the hold, next stop and sites". */
@@ -360,9 +363,9 @@ export const HeaderBar = memo(function HeaderBar({
         <div className="appbar-left">
           {/* Two rows (plan-1.4.6 §92, owner 2026-12-10): the mark as tall as both, EDEXO over the app's name. */}
           <img src="/edexo-icon-124.webp" alt="" className="appbar-mark" width={36} height={36} />
-          <span className="appbar-wordmark logo" aria-label={compare ? "EDEXO Compare" : "EDEXO Colonize"}>
+          <span className="appbar-wordmark logo" aria-label={`EDEXO ${APP_NAMES[app]}`}>
             <span className="appbar-wordmark__brand">EDEXO</span>
-            <span className="appbar-wordmark__app">{compare ? "Compare" : "Colonize"}</span>
+            <span className="appbar-wordmark__app">{APP_NAMES[app]}</span>
           </span>
         </div>
 

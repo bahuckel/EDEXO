@@ -339,6 +339,8 @@ function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWin
       },
     });
     traderWindow = win;
+    // Its tabs move to and from Compare's windows, as Colonize's do.
+    tabWindows.attachTrader(win);
     getDiag()?.watchWindow(win, "trader");
     if (saved?.maximized) win.maximize();
     trackWindowState("trader", win);

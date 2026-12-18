@@ -13,13 +13,11 @@
  * the stop.
  */
 import fs from "node:fs";
+import { stationBuyPriceOf } from "../shared/colonize/marketPrice.js";
+import { supercruiseSeconds } from "../shared/tradeTime.js";
 import { listJournalFilesChronological } from "./journalWatcher.js";
 
-/** Supercruise seconds to a station `ls` from the arrival star: ~35 s at 100 ls, ~75 s at 1,000, ~3 min at 10,000, ~6.5 min at 100,000. */
-export function supercruiseSeconds(ls: number | null | undefined): number {
-  const d = typeof ls === "number" && Number.isFinite(ls) && ls > 1 ? ls : 1;
-  return 7 * d ** 0.35;
-}
+export { supercruiseSeconds };
 
 const EVENTS = new Set(["Docked", "Undocked", "MarketBuy", "MarketSell", "StartJump", "FSDJump", "Shutdown", "LoadGame", "Died", "Resurrect", "CarrierJump", "Loadout"]);
 /** A leg longer than this is not a trade run (the commander did something else on the way). */
@@ -42,6 +40,30 @@ export interface PaceEvent {
   Ship?: string;
   ShipName?: string;
   CargoCapacity?: number;
+  /** MarketSell: what, how much, what the station paid a ton (marketPrice.ts reads it), what it cost (average paid). */
+  Type?: string;
+  Type_Localised?: string;
+  Count?: number;
+  soldAt?: number;
+  AvgPricePaid?: number;
+}
+
+/** One trade run as flown: bought at A, undocked, docked at B and sold there (traderRuns). */
+export interface TradeRun {
+  /** When he docked at B (ISO). */
+  at: string;
+  from: { station: string; system: string };
+  to: { station: string; system: string };
+  /** Undocked at A to docked at B. */
+  minutes: number;
+  jumps: number;
+  ly: number;
+  /** What the sales at B made over what the goods cost (the game's average price paid). */
+  profit: number;
+  goods: Array<{ name: string; tons: number }>;
+  perHour: number | null;
+  /** Part of a round trip the pace is measured on. */
+  round: boolean;
 }
 
 export interface TraderPace {
@@ -67,6 +89,7 @@ interface Visit {
   undocked: number | null;
   bought: boolean;
   sold: boolean;
+  sales: Array<{ name: string; tons: number; profit: number }>;
 }
 
 interface Leg {
@@ -82,6 +105,15 @@ const ms = (t: string) => Date.parse(t);
 
 /** The commander's pace from his journal events, oldest first; null before his first round trip. */
 export function paceFromEvents(events: readonly PaceEvent[]): TraderPace | null {
+  return tradeJournal(events).pace;
+}
+
+/** His trade runs (bought at A, sold at B), newest first, at most `max`. */
+export function tradeRunsFromEvents(events: readonly PaceEvent[], max = 25): TradeRun[] {
+  return tradeJournal(events).runs.slice(0, max);
+}
+
+function tradeJournal(events: readonly PaceEvent[]): { pace: TraderPace | null; runs: TradeRun[] } {
   const visits: Visit[] = [];
   const legs: Leg[] = [];
   let cur: Visit | null = null;
@@ -100,6 +132,7 @@ export function paceFromEvents(events: readonly PaceEvent[]): TraderPace | null 
           undocked: null,
           bought: false,
           sold: false,
+          sales: [],
         };
         if (leg) {
           leg.to = v;
@@ -121,7 +154,14 @@ export function paceFromEvents(events: readonly PaceEvent[]): TraderPace | null 
         if (cur && Number(e.MarketID) === cur.marketId) cur.bought = true;
         break;
       case "MarketSell":
-        if (cur && Number(e.MarketID) === cur.marketId) cur.sold = true;
+        if (cur && Number(e.MarketID) === cur.marketId) {
+          cur.sold = true;
+          const tons = Number(e.Count) || 0;
+          const name = (e.Type_Localised || e.Type || "").trim();
+          const soldAt = e.soldAt;
+          if (tons > 0 && typeof soldAt === "number")
+            cur.sales.push({ name, tons, profit: (soldAt - (typeof e.AvgPricePaid === "number" ? e.AvgPricePaid : soldAt)) * tons });
+        }
         break;
       case "StartJump":
         if (leg && e.JumpType === "Hyperspace") leg.starts.push(t);
@@ -152,7 +192,30 @@ export function paceFromEvents(events: readonly PaceEvent[]): TraderPace | null 
     if (!okLeg(out) || !okLeg(back)) continue;
     trips.push({ out, back });
   }
-  if (!trips.length) return null;
+  // The runs: every leg bought at its start and sold at its end, newest first.
+  const inTrip = new Set<Leg>(trips.flatMap((t) => [t.out, t.back]));
+  const runs: TradeRun[] = [];
+  for (let i = legs.length - 1; i >= 0; i--) {
+    const l = legs[i]!;
+    if (l.broken || !okLeg(l) || !l.from.bought || !l.to.sold || l.from.marketId === l.to.marketId) continue;
+    const ms = l.to.docked - l.from.undocked!;
+    const profit = l.to.sales.reduce((n, x) => n + x.profit, 0);
+    const goods = new Map<string, number>();
+    for (const x of l.to.sales) goods.set(x.name, (goods.get(x.name) ?? 0) + x.tons);
+    runs.push({
+      at: new Date(l.to.docked).toISOString(),
+      from: { station: l.from.station, system: l.from.system },
+      to: { station: l.to.station, system: l.to.system },
+      minutes: Math.round(ms / 6000) / 10,
+      jumps: l.jumps.length,
+      ly: Math.round(l.jumps.reduce((n, j) => n + j.ly, 0) * 100) / 100,
+      profit: Math.round(profit),
+      goods: [...goods].map(([name, tons]) => ({ name, tons })),
+      perHour: ms > 0 ? Math.round((profit * 3_600_000) / ms) : null,
+      round: inTrip.has(l),
+    });
+  }
+  if (!trips.length) return { pace: null, runs };
   const use = trips.slice(-ROUND_TRIPS);
 
   const perJump: number[] = [];
@@ -175,16 +238,19 @@ export function paceFromEvents(events: readonly PaceEvent[]): TraderPace | null 
   const avg = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
   const last = use[use.length - 1]!;
   return {
-    roundTrips: use.length,
-    secondsPerJump: perJump.length ? Math.round(avg(perJump) * 10) / 10 : null,
-    stopSeconds: Math.round(avg(stops)),
-    longestJumpLy: longest > 0 ? Math.round(longest * 100) / 100 : null,
-    lastAt: new Date(last.back.to.docked).toISOString(),
-    last: {
-      from: last.out.from.station,
-      to: last.out.to.station,
-      minutes: Math.round((last.back.to.docked - last.out.from.undocked!) / 6000) / 10,
+    pace: {
+      roundTrips: use.length,
+      secondsPerJump: perJump.length ? Math.round(avg(perJump) * 10) / 10 : null,
+      stopSeconds: Math.round(avg(stops)),
+      longestJumpLy: longest > 0 ? Math.round(longest * 100) / 100 : null,
+      lastAt: new Date(last.back.to.docked).toISOString(),
+      last: {
+        from: last.out.from.station,
+        to: last.out.to.station,
+        minutes: Math.round((last.back.to.docked - last.out.from.undocked!) / 6000) / 10,
+      },
     },
+    runs,
   };
 }
 
@@ -211,10 +277,11 @@ export function legSeconds(pace: TraderPace | null, ly: number, ls: number | nul
 const LINE = new RegExp(`"event":"(${[...EVENTS].join("|")})"`);
 const fileCache = new Map<string, { key: string; events: PaceEvent[] }>();
 
-function eventsOf(file: string): PaceEvent[] {
+/** One journal's trade events; read again only when the file changed. Async, a file at a time: a year is ~400 MB. */
+async function eventsOf(file: string): Promise<PaceEvent[]> {
   let st: fs.Stats;
   try {
-    st = fs.statSync(file);
+    st = await fs.promises.stat(file);
   } catch {
     return [];
   }
@@ -224,7 +291,7 @@ function eventsOf(file: string): PaceEvent[] {
   const out: PaceEvent[] = [];
   let text = "";
   try {
-    text = fs.readFileSync(file, "utf8");
+    text = await fs.promises.readFile(file, "utf8");
   } catch {
     return [];
   }
@@ -244,6 +311,11 @@ function eventsOf(file: string): PaceEvent[] {
         ...(typeof o.Ship === "string" ? { Ship: o.Ship } : {}),
         ...(typeof o.ShipName === "string" ? { ShipName: o.ShipName } : {}),
         ...(typeof o.CargoCapacity === "number" ? { CargoCapacity: o.CargoCapacity } : {}),
+        ...(typeof o.Type === "string" ? { Type: o.Type } : {}),
+        ...(typeof o.Type_Localised === "string" ? { Type_Localised: o.Type_Localised } : {}),
+        ...(typeof o.Count === "number" ? { Count: o.Count } : {}),
+        ...(o.event === "MarketSell" && stationBuyPriceOf(o) != null ? { soldAt: Number(stationBuyPriceOf(o)) } : {}),
+        ...(typeof o.AvgPricePaid === "number" ? { AvgPricePaid: o.AvgPricePaid } : {}),
       });
     } catch {
       /* a torn last line */
@@ -270,13 +342,18 @@ export function lastLoadoutOf(events: readonly PaceEvent[]): LastLoadout | null 
 }
 
 /**
- * The pace and the newest Loadout from the last `days` of the commander's journals (each file read once while it does
- * not change).
+ * The pace, his runs and the newest Loadout from the last `days` of the commander's journals (each file read once while
+ * it does not change). A year: a trader back after months still has his pace.
  */
-export async function readTraderJournal(journalDir: string, days = 90, now = Date.now()): Promise<{ pace: TraderPace | null; loadout: LastLoadout | null }> {
-  if (!journalDir) return { pace: null, loadout: null };
+export async function readTraderJournal(
+  journalDir: string,
+  days = 365,
+  now = Date.now(),
+): Promise<{ pace: TraderPace | null; runs: TradeRun[]; loadout: LastLoadout | null }> {
+  if (!journalDir) return { pace: null, runs: [], loadout: null };
   const files = await listJournalFilesChronological(journalDir, { minFileStartUtcMs: now - days * 86_400_000 });
   const events: PaceEvent[] = [];
-  for (const f of files) for (const e of eventsOf(f)) events.push(e);
-  return { pace: paceFromEvents(events), loadout: lastLoadoutOf(events) };
+  for (const f of files) for (const e of await eventsOf(f)) events.push(e);
+  const j = tradeJournal(events);
+  return { pace: j.pace, runs: j.runs.slice(0, 25), loadout: lastLoadoutOf(events) };
 }

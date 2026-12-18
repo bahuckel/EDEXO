@@ -106,7 +106,10 @@ export function traderSearchOf(
 
 type Obj = Record<string, unknown>;
 
-/** Each route's time and profit per hour at the commander's pace (null before his first round trip). */
+/**
+ * Each route's jumps (with the range given), time and profit per hour at the commander's pace (null before his first
+ * round trip).
+ */
 export function withPace(answer: Obj, pace: TraderPace | null, rangeLy: number | null): Obj {
   const time = (r: Obj, round: boolean): number | null => {
     const ly = Number(r.ly);
@@ -121,7 +124,9 @@ export function withPace(answer: Obj, pace: TraderPace | null, rangeLy: number |
     Array.isArray(list)
       ? list.map((r: Obj) => {
           const s = time(r, round);
-          return { ...r, seconds: s != null ? Math.round(s) : null, perHour: s ? Math.round((Number(r.profit) * 3600) / s) : null };
+          const ly = Number(r.ly);
+          const jumps = rangeLy && rangeLy > 0 && Number.isFinite(ly) ? (ly < 0.01 ? 0 : Math.ceil(ly / rangeLy)) : null;
+          return { ...r, jumps, seconds: s != null ? Math.round(s) : null, perHour: s ? Math.round((Number(r.profit) * 3600) / s) : null };
         })
       : list;
   return { ...answer, routes: add(answer.routes, false), round: add(answer.round, true) };
@@ -135,7 +140,7 @@ export function registerTraderRoutes(app: express.Express, opts: HttpServerOptio
     const at = opts.getCommanderPosition?.() ?? null;
     try {
       const j = await journal();
-      res.json({ ship: traderShip(store, j.loadout), position: at ? { system: store?.currentSystem ?? null, ...at } : null, pace: j.pace });
+      res.json({ ship: traderShip(store, j.loadout), position: at ? { system: store?.currentSystem ?? null, ...at } : null, pace: j.pace, runs: j.runs });
     } catch (e) {
       res.status(500).json({ error: errorText(e) });
     }
@@ -155,7 +160,10 @@ export function registerTraderRoutes(app: express.Express, opts: HttpServerOptio
       // A hold set by hand plans for another ship: its range is not this one's; his longest trading jump stands in.
       const ownShip = asked.search.cargo === ship.cargoT;
       const range = (ownShip ? ship.ladenRangeLy : null) ?? j.pace?.longestJumpLy ?? null;
-      res.json({ search: asked.search, ship, ...withPace(answer, j.pace, range), pace: j.pace });
+      // Where it was asked from when no point was given: the system he is in.
+      const q = req.query as Record<string, unknown>;
+      const fromSystem = q.x === undefined ? (store?.currentSystem ?? null) : null;
+      res.json({ search: asked.search, ship, rangeLy: range, fromSystem, ...withPace(answer, j.pace, range), pace: j.pace });
     } catch (e) {
       res.status(502).json({ error: errorText(e) });
     }

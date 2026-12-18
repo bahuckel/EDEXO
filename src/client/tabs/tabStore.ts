@@ -86,17 +86,20 @@ const LS_ON = "edexo.tabView";
 
 const params = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 /**
- * Which app this page is (1.3.0, owner 2026-10-22): Compare and Colonize are two apps on one shell. Each keeps its own
- * open tabs; only Compare's join the desktop app's window registry (drag a tab out, focus it elsewhere).
+ * Which app this page is (1.3.0, owner 2026-10-22): Compare and Colonize are two apps on one shell, Trader the third
+ * (plan-1.4.8 item 21). Each keeps its own open tabs; only Compare's join the desktop app's window registry (drag a tab
+ * out, focus it elsewhere).
  */
-export const TAB_APP: "compare" | "colonize" = params.get("screen") === "colonize" ? "colonize" : "compare";
+const SCREEN_APP = params.get("screen");
+export const TAB_APP: "compare" | "colonize" | "trader" =
+  SCREEN_APP === "colonize" ? "colonize" : SCREEN_APP === "trader" ? "trader" : "compare";
 /** The home tab's label: the app's own main screen. */
-export const HOME_TAB_LABEL = TAB_APP === "colonize" ? "Colonize" : "Compare";
+export const HOME_TAB_LABEL = TAB_APP === "colonize" ? "Colonize" : TAB_APP === "trader" ? "Trader" : "Compare";
 /** A window a tab was dragged out into (`?tabwin=`): no home tab, and it closes with its last tab. */
 export const IS_DETACHED = params.has("tabwin");
 /** This window's key in the desktop app's registry: "main" (Compare), "colonize", or the detached window's. */
-export const WINDOW_KEY = params.get("tabwin") ?? (TAB_APP === "colonize" ? "colonize" : "main");
-const LS_TABS_BASE = TAB_APP === "colonize" ? "edexo.colonize.tabs" : "edexo.tabs";
+export const WINDOW_KEY = params.get("tabwin") ?? (TAB_APP === "compare" ? "main" : TAB_APP);
+const LS_TABS_BASE = TAB_APP === "compare" ? "edexo.tabs" : `edexo.${TAB_APP}.tabs`;
 const LS_TABS = IS_DETACHED ? `${LS_TABS_BASE}.${WINDOW_KEY}` : LS_TABS_BASE;
 /*
   The streamer view (`?view=stream`) shows the home screen only, with no tab strip (owner, 2026-10-27: it took the
@@ -335,7 +338,7 @@ export function useTabSelector<T>(select: (s: TabState) => T): T {
  */
 export function showPickedSystem(closePopup?: () => void): void {
   if (!state.on) closePopup?.();
-  if (TAB_APP === "colonize") void TAB_BRIDGE?.showInMain?.("systemMap");
+  if (TAB_APP !== "compare") void TAB_BRIDGE?.showInMain?.("systemMap");
   else if (IS_DETACHED) void TAB_BRIDGE?.showInMain?.("main");
   else if (state.on) tabStore.activate("main");
 }

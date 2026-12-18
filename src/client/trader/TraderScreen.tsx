@@ -1,436 +1,371 @@
 /**
  * EDEXO Trader (`?screen=trader`, plan-1.4.8 item 21; owner 2026-12-18): the most profitable round trips A -> B -> A
- * and single trips A -> B for the ship flown, from EDEXO-API's markets.
+ * and single trips A -> B for the ship flown, from EDEXO-API's markets, and the commander's own runs.
  *
- * His scope: the ship found by itself (hold, pad); limits he sets, nothing set = no limit (distance from him, A -> B,
- * the station's distance from its star, prices from the last n days); fleet carriers and surface stations in or out;
- * illegal goods, permit systems and anarchies as options; ranked by profit per trip, with the profit per hour at his
- * own pace once he has flown a round trip (src/server/traderPace.ts).
+ * On the app's shell as Colonize is (owner 2026-12-18: "should be more like the rest of the app"): Compare's app bar
+ * with Trader's tray (ship, hold, pad, range, where, pace), tab chips, fold panels, fact tiles, chamfered cards.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { fmtCrExact, fmtCrShort, fmtLs, fmtLy } from "../../shared/format";
-import { copyText } from "../copyText";
-import { usePersistedState } from "../usePersistedState";
-import { COMMODITY_SPANSH_SLUGS_BY_NORM_KEY } from "../../shared/colonize/commoditySpanshSlugs.gen";
+import { useEffect, useState, type ReactNode } from "react";
+import { RefreshCw } from "lucide-react";
+import { fmtLy } from "../../shared/format";
+import { AppLegalFooter } from "../AppLegalFooter";
+import { HeaderBar } from "../HeaderBar";
+import { HexSignals } from "../HexSignals";
+import { TabHost } from "../tabs/TabHost";
+import { UiFeedbackProvider } from "../ui/feedback";
+import { EmptyState } from "../ui/EmptyState";
+import { LoadingNote } from "../ui/Loading";
+import { SkeletonRows } from "../ui/Skeleton";
+import { Select } from "../ui/Select";
+import { tabListKeyDown } from "../ui/Tabs";
+import { useLiveSnapshot } from "../useLiveSnapshot";
+import { withTransition } from "../motion";
+import { RouteCard } from "./RouteCard";
+import { RunsView, PacePanel } from "./RunsView";
+import { TraderControls } from "./TraderControls";
+import { duration, limitsSummary } from "./traderFormat";
+import type { Pad, TradeSort, TraderTab } from "./traderTypes";
+import { useTrader, type TraderModel } from "./useTrader";
 import "./trader.css";
 
-type Pad = "S" | "M" | "L";
+const noop = () => undefined;
 
-interface Ship {
-  type: string | null;
-  typeName: string;
-  name: string | null;
-  cargoT: number | null;
-  pad: Pad;
-  ladenRangeLy: number | null;
-}
-interface Pace {
-  roundTrips: number;
-  secondsPerJump: number | null;
-  stopSeconds: number;
-  longestJumpLy: number | null;
-  lastAt: string;
-  last: { from: string; to: string; minutes: number };
-}
-interface Station {
-  marketId: string;
-  name: string;
-  system: string;
-  type: string | null;
-  carrier: boolean;
-  pads: [number, number, number] | null;
-  distLs: number | null;
-  updated: string;
-  youLy: number;
-}
-interface Leg {
-  commodity: string;
-  buy: number;
-  sell: number;
-  qty: number;
-  unitProfit: number;
-  profit: number;
-  unusual?: true;
-}
-interface Route {
-  from: Station;
-  to: Station;
-  ly: number;
-  out: Leg | null;
-  back?: Leg | null;
-  profit: number;
-  seconds: number | null;
-  perHour: number | null;
-}
-interface Answer {
-  routes: Route[];
-  round?: Route[];
-  searched: { stations: number; commodities: number; nearestOnly?: number; ms: number };
-  pace: Pace | null;
-  ship: Ship;
-  search: { cargo: number; pad: Pad; x: number; y: number; z: number };
-}
-interface State {
-  ship: Ship;
-  position: { system: string | null; x: number; y: number; z: number } | null;
-  pace: Pace | null;
-}
+const SORT_OPTIONS: { value: TradeSort; label: string }[] = [
+  { value: "profit", label: "Profit a trip" },
+  { value: "perHour", label: "Profit per hour" },
+  { value: "perTon", label: "Profit a ton" },
+  { value: "nearest", label: "Nearest start" },
+  { value: "hop", label: "Shortest hop" },
+];
 
-/** What the commander set; "" = no limit (owner: "nothing set = infinite"), ship values "" = the ship's own. */
-interface Limits {
-  cargo: string;
-  pad: "" | Pad;
-  r: string;
-  hop: string;
-  maxLs: string;
-  maxAgeDays: string;
-  carriers: boolean;
-  surface: boolean;
-  prohibited: boolean;
-  permit: boolean;
-  anarchy: boolean;
-  unusual: boolean;
-}
-const NO_LIMITS: Limits = {
-  cargo: "",
-  pad: "",
-  r: "",
-  hop: "",
-  maxLs: "",
-  maxAgeDays: "",
-  carriers: false,
-  surface: true,
-  prohibited: true,
-  permit: true,
-  anarchy: true,
-  unusual: true,
-};
-const isLimits = (v: unknown): v is Limits =>
-  !!v && typeof v === "object" && Object.keys(NO_LIMITS).every((k) => typeof (v as Record<string, unknown>)[k] === typeof NO_LIMITS[k as keyof Limits]);
-
-const isTab = (v: unknown): v is "round" | "single" => v === "round" || v === "single";
-
-function queryOf(l: Limits): string {
-  const p = new URLSearchParams();
-  for (const k of ["cargo", "r", "hop", "maxLs", "maxAgeDays"] as const) {
-    const v = l[k].trim();
-    if (v !== "" && Number.isFinite(Number(v)) && Number(v) > 0) p.set(k, v);
-  }
-  if (l.pad) p.set("pad", l.pad);
-  if (l.carriers) p.set("carriers", "1");
-  if (!l.surface) p.set("surface", "0");
-  if (!l.prohibited) p.set("prohibited", "0");
-  if (!l.permit) p.set("permit", "0");
-  if (!l.anarchy) p.set("anarchy", "0");
-  if (!l.unusual) p.set("unusual", "0");
-  return p.toString();
-}
-
-function ago(iso: string): string {
-  const s = (Date.now() - Date.parse(iso)) / 1000;
-  if (!Number.isFinite(s)) return "";
-  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min ago`;
-  if (s < 86_400) return `${Math.round(s / 3600)} h ago`;
-  const d = Math.round(s / 86_400);
-  return d < 60 ? `${d} d ago` : d < 730 ? `${Math.round(d / 30)} months ago` : `${Math.round(d / 365)} years ago`;
-}
-
-function duration(s: number): string {
-  if (s < 90) return `${Math.round(s)} s`;
-  const m = Math.round(s / 60);
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
-}
-
-/** A commodity's name in the game ("thermalcoolingunits" -> "Thermal Cooling Units"); the symbol when not listed. */
-export function commodityName(symbol: string): string {
-  const known = COMMODITY_SPANSH_SLUGS_BY_NORM_KEY[symbol.toLowerCase()]?.[0];
-  return known ?? symbol.charAt(0).toUpperCase() + symbol.slice(1);
-}
-
-const padText = (p: [number, number, number] | null) => (p ? (p[2] > 0 ? "L" : p[1] > 0 ? "M" : "S") : "?");
-
-const UNUSUAL =
-  "This price is over three times the galactic average (or under a third of it): it may already be gone, or be a bad report.";
-
-function StationCell({ s }: { s: Station }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="trader-station">
-      <button
-        type="button"
-        className="trader-station__system"
-        title="Copy the system name (for the galaxy map)"
-        onClick={() => {
-          void copyText(s.system).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1200);
-          });
-        }}
-      >
-        {s.system}
-        {copied ? <span className="trader-copied"> copied</span> : null}
-      </button>
-      <span className="trader-station__name">{s.name}</span>
-      <span className="trader-station__facts">
-        {s.carrier ? "Fleet carrier · " : ""}
-        {padText(s.pads)} pad · {s.distLs != null ? fmtLs(s.distLs) : "? Ls"} · {fmtLy(s.youLy)} from you · prices {ago(s.updated)}
-      </span>
-    </div>
-  );
-}
-
-function LegCell({ leg, empty }: { leg: Leg | null | undefined; empty: string }) {
-  if (!leg) return <span className="trader-muted">{empty}</span>;
-  return (
-    <div className="trader-leg" title={`Buy at ${fmtCrExact(leg.buy)}, sell at ${fmtCrExact(leg.sell)}: ${fmtCrExact(leg.unitProfit)} a ton`}>
-      <span className="trader-leg__what">
-        {leg.qty.toLocaleString(undefined)} t {commodityName(leg.commodity)}
-        {leg.unusual ? (
-          <span className="trader-warn" title={UNUSUAL}>
-            {" "}
-            ⚠
-          </span>
-        ) : null}
-      </span>
-      <span className="trader-leg__money">
-        {fmtCrShort(leg.unitProfit)} a ton · {fmtCrShort(leg.profit)}
-      </span>
-    </div>
-  );
-}
-
-function RoutesTable({ rows, round, pace }: { rows: Route[]; round: boolean; pace: Pace | null }) {
-  if (!rows.length) return <p className="trader-note">No route matches these limits.</p>;
-  return (
-    <table className="trader-table">
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>{round ? "A (start)" : "Buy at"}</th>
-          <th>{round ? "B" : "Sell at"}</th>
-          <th className="num">Ly</th>
-          <th>{round ? "A → B" : "Cargo"}</th>
-          {round ? <th>B → A</th> : null}
-          <th className="num">Profit a trip</th>
-          <th className="num" title={pace ? "At your own pace (your last round trips)" : "Fly one round trip first"}>
-            Per hour
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r, i) => (
-          <tr key={`${r.from.marketId}-${r.to.marketId}`}>
-            <td className="trader-rank">{i + 1}</td>
-            <td>
-              <StationCell s={r.from} />
-            </td>
-            <td>
-              <StationCell s={r.to} />
-            </td>
-            <td className="num">{fmtLy(r.ly)}</td>
-            <td>
-              <LegCell leg={r.out} empty="fly empty" />
-            </td>
-            {round ? (
-              <td>
-                <LegCell leg={r.back} empty="fly back empty" />
-              </td>
-            ) : null}
-            <td className="num trader-profit" title={fmtCrExact(r.profit)}>
-              {fmtCrShort(r.profit)}
-            </td>
-            <td className="num" title={r.seconds != null ? `About ${duration(r.seconds)} at your pace` : undefined}>
-              {r.perHour != null ? fmtCrShort(r.perHour) : <span className="trader-muted">—</span>}
-              {r.seconds != null ? <span className="trader-time">{duration(r.seconds)}</span> : null}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function NumberLimit(props: { label: string; unit: string; value: string; onChange: (v: string) => void; placeholder?: string; title?: string }) {
-  return (
-    <label className="trader-field" title={props.title}>
-      <span>{props.label}</span>
-      <input
-        type="number"
-        min={0}
-        inputMode="decimal"
-        value={props.value}
-        placeholder={props.placeholder ?? "no limit"}
-        onChange={(e) => props.onChange(e.target.value)}
-      />
-      <em>{props.unit}</em>
-    </label>
-  );
-}
-
-function Check(props: { label: string; checked: boolean; onChange: (v: boolean) => void; title?: string }) {
-  return (
-    <label className="trader-check" title={props.title}>
-      <input type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
-      <span>{props.label}</span>
-    </label>
-  );
-}
+type Snapshot = NonNullable<ReturnType<typeof useLiveSnapshot>["snapshot"]>;
 
 export function TraderScreen() {
-  const [limits, setLimits] = usePersistedState<Limits>("edexo.trader.limits", NO_LIMITS, isLimits);
-  const [tab, setTab] = usePersistedState<"round" | "single">("edexo.trader.tab", "round", isTab);
-  const [state, setState] = useState<State | null>(null);
-  const [answer, setAnswer] = useState<Answer | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const set = <K extends keyof Limits>(k: K, v: Limits[K]) => setLimits((l) => ({ ...l, [k]: v }));
-
+  const { snapshot, connected } = useLiveSnapshot("shell");
   useEffect(() => {
     document.title = "EDEXO Trader";
-    // The desktop app's window draws its own title bar (electron/appWindows.cjs): the bar drags it, room for Windows' buttons.
-    const bridge = (window as unknown as { edexoElectron?: { customTitleBar?: boolean } }).edexoElectron;
-    document.documentElement.classList.toggle("custom-title-bar", bridge?.customTitleBar === true);
   }, []);
-
-  const loadState = useCallback(async () => {
-    try {
-      const r = await fetch("/api/trader/state");
-      if (r.ok) setState((await r.json()) as State);
-    } catch {
-      /* the search says why */
-    }
-  }, []);
-
-  const search = useCallback(async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await fetch(`/api/trader/routes?${queryOf(limits)}`);
-      const j = (await r.json()) as Answer & { error?: string };
-      if (!r.ok) throw new Error(j.error || `The search failed (${r.status}).`);
-      setAnswer(j);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }, [limits]);
-
-  useEffect(() => {
-    void loadState();
-    void search();
-    // the first search only: later ones on the button (a search is a question of the moment)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const ship = answer?.ship ?? state?.ship ?? null;
-  const pace = answer?.pace ?? state?.pace ?? null;
-  const rows = useMemo(() => (tab === "round" ? (answer?.round ?? []) : (answer?.routes ?? [])), [answer, tab]);
-
   return (
-    <div className="trader">
-      <header className="trader-bar">
-        <span className="trader-bar__title">EDEXO Trader</span>
-        <span className="trader-bar__ship" title={ship?.ladenRangeLy ? "Jump range with the hold full" : undefined}>
-          {ship?.type ? (
-            <>
-              {ship.name ? `${ship.name} · ` : ""}
-              {ship.typeName} · {ship.cargoT ?? "?"} t · {ship.pad} pad
-              {ship.ladenRangeLy ? ` · ${fmtLy(ship.ladenRangeLy)} laden` : ""}
-            </>
-          ) : (
-            "Ship not known yet: start the game, or set the hold and pad below"
-          )}
-        </span>
-        {state?.position?.system ? <span className="trader-bar__where">at {state.position.system}</span> : null}
-      </header>
+    <UiFeedbackProvider>
+      <HexSignals />
+      {snapshot ? (
+        <TabHost>
+          <div className="app-shell">
+            <TraderApp snapshot={snapshot} connected={connected} />
+            <AppLegalFooter />
+          </div>
+        </TabHost>
+      ) : (
+        <LoadingNote className="screen-loading" />
+      )}
+    </UiFeedbackProvider>
+  );
+}
 
-      <section className="trader-panel">
-        <div className="trader-row">
-          <span className="trader-row__label">Ship</span>
-          <NumberLimit
-            label="Hold"
-            unit="t"
-            value={limits.cargo}
-            placeholder={ship?.cargoT != null ? `${ship.cargoT} (yours)` : "tons"}
-            onChange={(v) => set("cargo", v)}
-            title="Empty: your ship's hold"
-          />
-          <label className="trader-field" title="Empty: your ship's pad">
-            <span>Pad</span>
-            <select value={limits.pad} onChange={(e) => set("pad", e.target.value as Limits["pad"])}>
-              <option value="">{ship ? `${ship.pad} (yours)` : "yours"}</option>
-              <option value="S">S</option>
-              <option value="M">M</option>
-              <option value="L">L</option>
-            </select>
-          </label>
-        </div>
-        <div className="trader-row">
-          <span className="trader-row__label">Limits</span>
-          <NumberLimit label="From you" unit="ly" value={limits.r} onChange={(v) => set("r", v)} title="How far the first station may be from you" />
-          <NumberLimit label="A to B" unit="ly" value={limits.hop} onChange={(v) => set("hop", v)} title="How far apart the two stations may be" />
-          <NumberLimit label="Station from star" unit="Ls" value={limits.maxLs} onChange={(v) => set("maxLs", v)} />
-          <NumberLimit
-            label="Prices from the last"
-            unit="days"
-            value={limits.maxAgeDays}
-            onChange={(v) => set("maxAgeDays", v)}
-            placeholder="any age"
-          />
-        </div>
-        <div className="trader-row">
-          <span className="trader-row__label">Include</span>
-          <Check label="Surface stations" checked={limits.surface} onChange={(v) => set("surface", v)} title="Planetary ports and settlements" />
-          <Check label="Fleet carriers" checked={limits.carriers} onChange={(v) => set("carriers", v)} title="Carriers move: their market may be gone" />
-          <span className="trader-row__label trader-row__label--gap">Skip</span>
-          <Check label="Illegal goods" checked={!limits.prohibited} onChange={(v) => set("prohibited", !v)} title="Goods the selling or buying station prohibits" />
-          <Check label="Permit systems" checked={!limits.permit} onChange={(v) => set("permit", !v)} />
-          <Check label="Anarchy systems" checked={!limits.anarchy} onChange={(v) => set("anarchy", !v)} />
-          <Check label="Unusual prices" checked={!limits.unusual} onChange={(v) => set("unusual", !v)} title={UNUSUAL} />
-        </div>
-        <div className="trader-row trader-row--end">
-          <button type="button" className="trader-go" onClick={() => void search()} disabled={busy}>
-            {busy ? "Searching…" : "Search"}
-          </button>
-          <button type="button" className="trader-link" onClick={() => setLimits(NO_LIMITS)}>
-            Clear limits
-          </button>
-          <span className="trader-pace">
-            {pace ? (
-              <>
-                Your pace: {pace.secondsPerJump != null ? `${Math.round(pace.secondsPerJump)} s a jump · ` : ""}
-                {duration(pace.stopSeconds)} a stop plus supercruise · from {pace.roundTrips} round trip{pace.roundTrips === 1 ? "" : "s"} (last:{" "}
-                {pace.last.from} ⇄ {pace.last.to}, {pace.last.minutes} min)
-              </>
-            ) : (
-              "Per hour shows after your first round trip: buy at A, sell at B, dock at A again."
-            )}
-          </span>
-        </div>
-      </section>
+function TraderApp({ snapshot, connected }: { snapshot: Snapshot; connected: boolean }) {
+  const here = snapshot.currentSystem ?? null;
+  const m = useTrader(here);
+  const tabs: Array<[TraderTab, string, number | undefined]> = [
+    ["round", "Round trips", m.answer?.round?.length],
+    ["single", "Single trips", m.answer?.routes.length],
+    ["runs", "Your runs", m.state?.runs.length],
+  ];
+  return (
+    <>
+      <HeaderBar
+        app="trader"
+        snap={snapshot}
+        connected={connected}
+        encyclopediaSpawnCompare={null}
+        onOpenSystemMap={noop}
+        trayContent={<TraderTray m={m} here={here} />}
+        trayLabel="your ship, its hold and pad, where you are and your pace"
+      />
+      <div className="tr">
+        <nav className="tr-tabs" role="tablist" aria-label="Trader" onKeyDown={(ev) => tabListKeyDown(ev, { follow: true })}>
+          {tabs.map(([k, label, n]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              className={`tab${m.tab === k ? " on" : ""}`}
+              aria-selected={m.tab === k}
+              tabIndex={m.tab === k ? 0 : -1}
+              onClick={() => withTransition(() => m.setTab(k))}
+            >
+              {label}
+              {n ? <span className="tr-tab__count">{n}</span> : null}
+            </button>
+          ))}
+        </nav>
+        {m.tab === "runs" ? (
+          <RunsView runs={m.state ? m.state.runs : null} pace={m.state?.pace ?? m.answer?.pace ?? null} />
+        ) : (
+          <div className="tr-cols">
+            <aside className="tr-side">
+              <TraderControls m={m} here={here} />
+              <PacePanel pace={m.answer?.pace ?? m.state?.pace ?? null} />
+            </aside>
+            <main className="tr-wide">
+              <Results m={m} here={here} />
+            </main>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
 
-      <nav className="trader-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === "round"} className={tab === "round" ? "on" : ""} onClick={() => setTab("round")}>
-          Round trips A → B → A
+/** Trader's tray under the app bar: Colonize's chips, Trader's facts. */
+function TraderTray({ m, here }: { m: TraderModel; here: string | null }) {
+  const ship = m.answer?.ship ?? m.state?.ship ?? null;
+  const pace = m.answer?.pace ?? m.state?.pace ?? null;
+  const range = m.answer?.rangeLy ?? ship?.ladenRangeLy ?? null;
+  return (
+    <div className="tr tr-tray">
+      <div className="tr-chips">
+        <Chip k="Ship" v={ship?.name || ship?.typeName || "Not known yet"} s={ship?.name ? ship.typeName : undefined} />
+        <HoldChip m={m} shipCargo={ship?.cargoT ?? null} />
+        <PadChip m={m} shipPad={ship?.pad ?? null} />
+        <Chip k="Laden" v={range ? fmtLy(range) : "—"} s={range ? "a jump, hold full" : "after a jump"} />
+        <Chip k={m.from ? "Planning from" : "You"} v={m.from?.name ?? here ?? "…"} info={!!m.from} />
+        <Chip
+          k="Pace"
+          v={pace ? `${pace.secondsPerJump != null ? `${Math.round(pace.secondsPerJump)} s` : "—"} · ${duration(pace.stopSeconds)}` : "—"}
+          s={pace ? "a jump · a stop" : "after a round trip"}
+        />
+      </div>
+      <div className="tr-tray__right">
+        <span className="tr-small tr-dim">Markets from EDEXO-API</span>
+        <button type="button" className="btn-confirm-go ui-btn ui-btn--primary ui-btn--md" disabled={m.busy} onClick={() => void m.search()}>
+          {m.busy ? "Searching…" : "Search"}
         </button>
-        <button type="button" role="tab" aria-selected={tab === "single"} className={tab === "single" ? "on" : ""} onClick={() => setTab("single")}>
-          Single trips A → B
-        </button>
-        {answer ? (
-          <span className="trader-searched">
-            {answer.searched.stations.toLocaleString(undefined)} stations
-            {answer.searched.nearestOnly ? ` (the ${answer.searched.nearestOnly.toLocaleString(undefined)} nearest you)` : ""} ·{" "}
-            {answer.searched.commodities} goods · {answer.searched.ms} ms
-          </span>
-        ) : null}
-      </nav>
-
-      <main className="trader-body">
-        {error ? <p className="trader-error">{error}</p> : null}
-        {!answer && !error ? <p className="trader-note">{busy ? "Searching…" : ""}</p> : null}
-        {answer ? <RoutesTable rows={rows} round={tab === "round"} pace={pace} /> : null}
-      </main>
+      </div>
     </div>
+  );
+}
+
+function Chip({ k, v, s, info }: { k: string; v: ReactNode; s?: string; info?: boolean }) {
+  return (
+    <span className={`tr-chip${info ? " tr-chip--info" : ""}`}>
+      <span className="tr-chip__k">{k}</span>
+      <b className="tr-chip__v">{v}</b>
+      {s ? <span className="tr-chip__s">{s}</span> : null}
+    </span>
+  );
+}
+
+/** The hold: the ship's, or his own number to plan for another ship (empty: the ship's again). */
+function HoldChip({ m, shipCargo }: { m: TraderModel; shipCargo: number | null }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const set = m.limits.cargo;
+  if (editing)
+    return (
+      <form
+        className="tr-chip"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const n = Math.round(Number(draft));
+          m.setLimits((l) => ({ ...l, cargo: draft.trim() && Number.isFinite(n) && n > 0 ? String(n) : "" }));
+          setEditing(false);
+        }}
+      >
+        <label className="tr-chip__k" htmlFor="tr-hold">
+          Hold
+        </label>
+        <input
+          id="tr-hold"
+          className="tr-input tr-chip__input"
+          inputMode="numeric"
+          size={5}
+          value={draft}
+          autoFocus
+          placeholder={shipCargo != null ? String(shipCargo) : "t"}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => setEditing(false)}
+        />
+        <span className="tr-chip__s">t · Enter · empty: your ship's</span>
+      </form>
+    );
+  return (
+    <button
+      type="button"
+      className={`tr-chip${set ? " tr-chip--info" : ""}`}
+      title="The hold the search fills. Click to plan for another hold size."
+      onClick={() => {
+        setDraft(set);
+        setEditing(true);
+      }}
+    >
+      <span className="tr-chip__k">Hold</span>
+      <b className="tr-chip__v">{set ? `${Number(set).toLocaleString("en-US")} t` : shipCargo != null ? `${shipCargo.toLocaleString("en-US")} t` : "? t"}</b>
+      <span className="tr-chip__s">{set ? "set by you" : shipCargo === 0 ? "no cargo racks" : "your ship's"}</span>
+    </button>
+  );
+}
+
+/** The pad: the ship's, or S / M / L of his choosing. */
+function PadChip({ m, shipPad }: { m: TraderModel; shipPad: Pad | null }) {
+  const pad = m.limits.pad || shipPad;
+  return (
+    <span className={`tr-chip${m.limits.pad ? " tr-chip--info" : ""}`} role="group" aria-label="Landing pad">
+      <span className="tr-chip__k">Pad</span>
+      <span className="tr-padseg">
+        {(["S", "M", "L"] as Pad[]).map((p) => (
+          <button
+            key={p}
+            type="button"
+            className={`tr-padseg__opt${pad === p ? " on" : ""}`}
+            aria-pressed={pad === p}
+            title={p === shipPad ? "Your ship's pad" : `Plan for a ship that needs ${p === "L" ? "a large" : p === "M" ? "a medium" : "a small"} pad`}
+            onClick={() => m.setLimits((l) => ({ ...l, pad: p === shipPad ? "" : p }))}
+          >
+            {p}
+          </button>
+        ))}
+      </span>
+    </span>
+  );
+}
+
+/** Holds commanders trade with, from a Cobra's to a Cutter's: one click plans for it. */
+const HOLD_PRESETS = [64, 128, 256, 400, 512, 720, 784];
+
+/** His ship carries no cargo (an explorer): plan for a hold of his choosing instead of an error. */
+function HoldPrompt({ m }: { m: TraderModel }) {
+  const ship = m.state?.ship ?? m.answer?.ship ?? null;
+  const [own, setOwn] = useState("");
+  const plan = (t: number) => {
+    const l = { ...m.limits, cargo: String(t) };
+    m.setLimits(l);
+    void m.search(l);
+  };
+  return (
+    <div className="tr-holdprompt">
+      <span className="tr-group__title">No cargo racks</span>
+      <p>
+        Your {ship?.typeName || "ship"}
+        {ship?.name ? ` (${ship.name})` : ""} carries no cargo. Plan for the hold of the ship you would trade with:
+      </p>
+      <div className="tr-seg">
+        {HOLD_PRESETS.map((t) => (
+          <button key={t} type="button" className="tr-seg__opt" onClick={() => plan(t)}>
+            {t} t
+          </button>
+        ))}
+        <form
+          className="tr-holdprompt__own"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const t = Math.round(Number(own));
+            if (t > 0) plan(t);
+          }}
+        >
+          <input className="tr-input tr-seg__own" type="number" min={1} inputMode="numeric" placeholder="tons" aria-label="Hold size in tons" value={own} onChange={(e) => setOwn(e.target.value)} />
+          <button type="submit" className="btn-top-neutral" disabled={!(Number(own) > 0)}>
+            Plan
+          </button>
+        </form>
+      </div>
+      <p className="tr-dim tr-small">The pad comes from your ship too; change it in the bar above (S, M, L).</p>
+    </div>
+  );
+}
+
+function Results({ m, here }: { m: TraderModel; here: string | null }) {
+  const a = m.answer;
+  const round = m.tab === "round";
+  const set = limitsSummary(m.limits);
+  const start = m.answerFrom ?? here;
+  return (
+    <section className="tr-results" aria-busy={m.busy}>
+      <div className="tr-resbar">
+        <div className="tr-resbar__count">
+          <span className="tr-resbar__n">{a ? m.rows.length : "—"}</span>
+          <span className="tr-resbar__what">{round ? "round trips" : "single trips"}</span>
+        </div>
+        <div className="tr-resbar__line tr-small tr-dim">
+          {a ? (
+            <>
+              {start ? `From ${start} · ` : ""}
+              {a.searched.nearestOnly
+                ? `the ${a.searched.nearestOnly.toLocaleString("en-US")} nearest stations`
+                : `${a.searched.stations.toLocaleString("en-US")} stations`}
+              {` · ${a.searched.commodities} goods · ${(a.searched.ms / 1000).toFixed(2)} s`}
+              {set.length ? ` · ${set.join(" · ")}` : " · no limits"}
+            </>
+          ) : m.busy ? (
+            "Searching…"
+          ) : null}
+        </div>
+        <div className="tr-resbar__sort">
+          <span className="tr-group__title">Order</span>
+          <Select<TradeSort> value={m.sort} options={SORT_OPTIONS} onChange={m.setSort} ariaLabel="Order the routes by" />
+        </div>
+        <button type="button" className="btn-top-neutral tr-again" disabled={m.busy} onClick={() => void m.search()} title="Search again with these limits">
+          <RefreshCw size={14} aria-hidden="true" className={m.busy ? "tr-spin" : undefined} /> Again
+        </button>
+      </div>
+
+      {m.moved ? (
+        <div className="tr-note tr-note--info" role="status">
+          <span className="tr-note__text">
+            You are in {here} now; these routes start from {m.answerFrom}.
+          </span>
+          <button type="button" className="btn-top-neutral" onClick={() => void m.search()}>
+            Search from here
+          </button>
+        </div>
+      ) : null}
+      {m.sort === "perHour" && a && !a.pace ? (
+        <div className="tr-note tr-note--warn" role="status">
+          <span className="tr-note__text">Profit per hour needs your pace: fly one round trip first. Ordered by profit a trip until then.</span>
+        </div>
+      ) : null}
+
+      {m.needHold ? <HoldPrompt m={m} /> : null}
+
+      {m.error && !m.needHold ? (
+        <EmptyState
+          tone="error"
+          action={
+            <button type="button" className="btn-top-neutral" onClick={() => void m.search()}>
+              Try again
+            </button>
+          }
+        >
+          {m.error}
+        </EmptyState>
+      ) : null}
+
+      {!a && m.busy ? <SkeletonRows rows={4} /> : null}
+
+      {a && !m.error ? (
+        m.rows.length ? (
+          <div className={`tr-cards${m.busy ? " tr-cards--busy" : ""}`}>
+            {m.rows.map((r, i) => {
+              const key = `${r.from.marketId}-${r.to.marketId}`;
+              return (
+                <RouteCard
+                  key={key}
+                  r={r}
+                  rank={i + 1}
+                  round={round}
+                  pace={a.pace}
+                  rangeLy={a.rangeLy}
+                  open={m.openKey === key}
+                  onToggle={() => m.setOpenKey(m.openKey === key ? null : key)}
+                />
+              );
+            })}
+          </div>
+        ) : (
+          <EmptyState>
+            No route matches these limits. Widen a distance, allow older prices, or let fleet carriers and surface ports in.
+          </EmptyState>
+        )
+      ) : null}
+    </section>
   );
 }

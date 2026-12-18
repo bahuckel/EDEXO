@@ -61,7 +61,7 @@ function notableNotes(n: NotableBodyInfo): string[] {
 
 export interface HeaderScreensProps {
   snap: AppSnapshot;
-  app: "compare" | "colonize";
+  app: "compare" | "colonize" | "trader";
   encyclopediaSpawnCompare: EncyclopediaSpawnCompare | null;
   onFootCatalogNavigate?: (e: FootScannedEntry) => void;
   onDiscoveriesNavigate?: (systemAddress: number, bodyKey?: string) => void;

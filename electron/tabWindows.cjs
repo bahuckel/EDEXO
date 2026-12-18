@@ -98,17 +98,20 @@ function createTabWindows(d) {
     });
   }
 
-  /** Colonize's window (`?screen=colonize`): a window with a home tab of its own, like the app window.
+  /**
+   * An app's own window with a home tab of its own, like the app window: Colonize (`?screen=colonize`) and Trader
+   * (`?screen=trader`, plan-1.4.8 item 21).
+   * @param {"colonize" | "trader"} key
    * @param {import("electron").BrowserWindow} win
    */
-  function attachColonize(win) {
-    windows.set("colonize", win);
-    win.on("focus", () => focused("colonize"));
+  function attachApp(key, win) {
+    windows.set(key, win);
+    win.on("focus", () => focused(key));
     win.on("closed", () => {
-      if (windows.get("colonize") !== win) return;
-      focusOrder = focusOrder.filter((k) => k !== "colonize");
-      windows.delete("colonize");
-      registry.delete("colonize");
+      if (windows.get(key) !== win) return;
+      focusOrder = focusOrder.filter((k) => k !== key);
+      windows.delete(key);
+      registry.delete(key);
       broadcast();
     });
   }
@@ -258,7 +261,10 @@ function createTabWindows(d) {
 
   return {
     attachMain,
-    attachColonize,
+    /** @param {import("electron").BrowserWindow} win */
+    attachColonize: (win) => attachApp("colonize", win),
+    /** @param {import("electron").BrowserWindow} win */
+    attachTrader: (win) => attachApp("trader", win),
     /**
      * A key bind's command for the app window's page (owner 2026-10-07), straight over IPC: through the
      * server and the socket it queued behind the game-state messages the page was still reading, 2-3 s.
@@ -280,8 +286,8 @@ function createTabWindows(d) {
     /** The window the screen-tab keys act on. */
     focusedKey() {
       const steps = (/** @type {string} */ k) => (k === "main" ? 1 : 0) + (registry.get(k)?.length ?? 0);
-      // Colonize takes its keys from the socket (useLiveSnapshot.ts), as before it joined the registry.
-      const open = [...windows.keys()].filter((k) => k !== "colonize" && live(windows.get(k)));
+      // Colonize and Trader take their keys from the socket (useLiveSnapshot.ts), as before Colonize joined the registry.
+      const open = [...windows.keys()].filter((k) => k !== "colonize" && k !== "trader" && live(windows.get(k)));
       const many = open.filter((k) => steps(k) >= 2);
       if (!many.length) return "main";
       return focusOrder.find((k) => many.includes(k)) ?? (many.includes("main") ? "main" : many[0]);

@@ -184,8 +184,8 @@ export function MapOptionsModal({
   onResetExobiology: () => void;
   onClose: () => void;
   /** Colonize (1.3.0) keeps what is the same app-wide — look, notices, online data, devices, journals, about — and
-   *  leaves out Compare's own: map marks, the snapshot stamp, exobiology and the developer tools. */
-  app?: "compare" | "colonize";
+   *  leaves out Compare's own: map marks, the snapshot stamp, exobiology and the developer tools. Trader likewise. */
+  app?: "compare" | "colonize" | "trader";
 }) {
   const compare = app === "compare";
   const dialogRef = useModal<HTMLDivElement>(true, onClose);
