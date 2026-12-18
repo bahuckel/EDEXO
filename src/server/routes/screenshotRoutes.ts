@@ -2,6 +2,7 @@
  * The launcher's Screenshots dialog (plan-1.4.8 item 14; screenshotFiles.ts): a folder's pictures, one picture, saving
  * a converted one, and the journal's names for a shot. This PC only: the files are his.
  */
+import { pipeline } from "node:stream";
 import express from "express";
 import path from "node:path";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
@@ -26,8 +27,8 @@ export function registerScreenshotRoutes(app: express.Express, opts: HttpServerO
     res.setHeader("Content-Type", img.mime);
     res.setHeader("Content-Length", String(img.bytes));
     res.setHeader("Cache-Control", "no-store");
-    img.stream.on("error", () => res.destroy());
-    img.stream.pipe(res);
+    // pipeline closes the file when the launcher goes away mid-transfer (a held picture could not go to the Recycle Bin).
+    pipeline(img.stream, res, () => undefined);
   });
 
   // The converted picture as the body; `mtime` dates it as its source; `replace=1` writes over a file of that name.

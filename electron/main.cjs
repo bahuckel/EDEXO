@@ -258,6 +258,10 @@ function shots() {
     picturesDir: app.getPath("pictures"),
     resourcesPath: process.resourcesPath,
     send: sendShotToLauncher(() => mainWindow),
+    // What went wrong (no helper, no folder, no shot), shown in the launcher's Screenshots line.
+    note: (text) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("edexo:screenshot-note", text);
+    },
     log: (what) => console.log(`[edexo-compare] ${what}`),
   });
   return screenshots;

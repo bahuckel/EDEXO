@@ -179,6 +179,7 @@ contextBridge.exposeInMainWorld("edexoElectron", {
   setScreenshotPrefs: (p) => ipcRenderer.invoke("edexo:screenshots-prefs", p),
   getScreenshotPrefs: () => ipcRenderer.invoke("edexo:screenshots-get-prefs"),
   onScreenshotReady: (cb) => listen("edexo:screenshot-ready", cb),
+  onScreenshotNote: (cb) => listen("edexo:screenshot-note", cb),
   trashFile: (p) => ipcRenderer.invoke("edexo:trash-file", p),
   /** Close and start the app again (a staged restore is applied at start). Launcher only. */
   relaunch: () => ipcRenderer.invoke("edexo:relaunch"),

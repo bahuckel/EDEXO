@@ -3,13 +3,13 @@
  * and journal matching (screenshotFiles.ts), and the key -> game shot -> launcher hand-over (electron/screenshots.cjs).
  */
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bmpBytes, cleanFormat, outputName, sizeText } from "../src/client/screenshotEncode.js";
-import { createShotIndex, freeName, listImages, pictureFile, saveImage, shotEventsIn } from "../src/server/screenshotFiles.js";
+import { createShotIndex, freeName, journalStartFromName, listImages, pictureFile, saveImage, shotEventsIn } from "../src/server/screenshotFiles.js";
 
 const require = createRequire(import.meta.url);
 type Shots = {
@@ -112,6 +112,20 @@ describe("the server's files", () => {
     expect(idx.find(dir, "Screenshot_0001.bmp", Date.parse("2026-12-17T00:52:09Z"))?.system).toBe("New System");
     expect(idx.find(dir, "Screenshot_0001.bmp", Date.parse("2026-12-01T10:01:00Z"))?.system).toBe("Old System");
     expect(idx.find(dir, "Screenshot_0001.bmp", Date.parse("2026-12-10T10:00:00Z"))).toBeNull();
+  });
+
+  it("reads only the journals that can hold a shot of that time (review 2026-12-18)", () => {
+    expect(journalStartFromName("Journal.2026-12-17T005207.01.log")).toBe(Date.parse("2026-12-17T00:52:07Z"));
+    expect(journalStartFromName("Journal.190101120000.01.log")).toBe(Date.parse("2019-01-01T12:00:00Z"));
+    expect(journalStartFromName("Journal.weird.log")).toBeNaN();
+    // A journal last written before the shot cannot hold it: not read for a shot weeks later.
+    const old = path.join(dir, "Journal.2026-11-01T000000.01.log");
+    const shot = { timestamp: "2026-11-01T10:00:00Z", event: "Screenshot", Filename: "\\ED_Pictures\\Screenshot_0002.bmp", System: "Gone" };
+    writeFileSync(old, JSON.stringify(shot) + "\n");
+    utimesSync(old, new Date("2026-11-01T11:00:00Z"), new Date("2026-11-01T11:00:00Z"));
+    const idx = createShotIndex();
+    expect(idx.find(dir, "Screenshot_0002.bmp", Date.parse("2026-12-05T10:00:00Z"))).toBeNull();
+    expect(idx.find(dir, "Screenshot_0002.bmp", Date.parse("2026-11-01T10:00:30Z"))?.system).toBe("Gone");
   });
 });
 

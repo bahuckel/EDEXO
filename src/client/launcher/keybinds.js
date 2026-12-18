@@ -38,6 +38,8 @@ export function start() {
       taken: "Another program already uses this key, so it does nothing here. Pick another.",
       duplicate: "Already bound to another action above.",
       invalid: "Not a key this app can bind.",
+      // electron/keybinds.cjs `reserved`: the screenshot bind presses F10 / Alt+F10 itself.
+      reserved: "The game's own screenshot key: EDEXO presses it for you, so it cannot start this too. Pick another.",
       // Registered only while Elite is in front, so the key keeps working in every other program.
       standby: "Works while Elite is in front; other programs keep the key.",
       // Never given to Windows (electron/keybinds.cjs windowOnly): the EDEXO page acts on it itself.
@@ -84,7 +86,7 @@ export function start() {
     }
     /** @param {string | undefined} code */
     function isWarn(code) {
-      return code === "taken" || code === "duplicate" || code === "invalid";
+      return code === "taken" || code === "duplicate" || code === "invalid" || code === "reserved";
     }
     /*
       One folding section per group (owner, 2026-10-06: "key-binds in launcher under collapsible

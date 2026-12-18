@@ -299,7 +299,11 @@ export function start() {
     count();
   }
 
-  async function load() {
+  /** @param {boolean} [quiet] a reload of its own (a new shot, a batch's end): no message when it must wait */
+  async function load(quiet = false) {
+    // Never while a batch runs: it works through the folder it started in (review 2026-12-18, a Recycle Bin batch
+    // must not move on to another folder's files of the same names).
+    if (running) return quiet ? undefined : msg("Wait for the conversion to finish, or press Stop.");
     const dir = (input("shotsSrcDir")?.value || s.srcDir || s.gameDir || "").trim();
     if (!dir) return msg("Choose a folder of pictures first.");
     if (dir !== s.srcDir) change({ srcDir: dir });
@@ -380,6 +384,8 @@ export function start() {
   el("shotsConvert")?.addEventListener("click", async () => {
     const list = files.filter((f) => picked.has(f.name));
     if (!list.length || running) return;
+    // The folder the batch is for, held: the list may not change under it (load() waits), but the path never moves.
+    const dir = listedDir;
     running = true;
     stop = false;
     const stopBtn = el("shotsStop");
@@ -395,7 +401,7 @@ export function start() {
       if (stop) break;
       if (prog) prog.textContent = `${done + failed + 1} / ${list.length}: ${f.name}`;
       try {
-        const r = await convertOne(s, join(listedDir, f.name), f.mtimeMs);
+        const r = await convertOne(s, join(dir, f.name), f.mtimeMs);
         done++;
         before += r.before;
         after += r.after;
@@ -410,8 +416,8 @@ export function start() {
       prog.textContent =
         `${stop ? "Stopped: " : ""}${done} saved (${sizeText(before)} → ${sizeText(after)})` +
         (failed ? `, ${failed} failed (${lastError})` : "");
-    await load().catch(() => {});
-    if (prog && (done || failed)) msg(`Saved to ${s.outDir || join(listedDir, "EDEXO")}`);
+    await load(true).catch(() => {});
+    if (prog && (done || failed)) msg(`Saved to ${s.outDir || join(dir, "EDEXO")}`);
   });
 
   // ---- the key's shots, as they come ------------------------------------------------------------------------------
@@ -424,11 +430,18 @@ export function start() {
         msg(line);
         const sub = el("shotsSub");
         if (sub) sub.textContent = line;
-        if (listedDir && dirOf(r.path) === listedDir) void load();
+        if (listedDir && dirOf(r.path) === listedDir) void load(true);
       } catch (e) {
         msg(`The screenshot was not converted: ${e instanceof Error ? e.message : String(e)}`);
       }
     });
+    if (typeof bridge.onScreenshotNote === "function")
+      bridge.onScreenshotNote((text) => {
+        const line = `Screenshot: ${text}`;
+        msg(line);
+        const sub = el("shotsSub");
+        if (sub) sub.textContent = line;
+      });
     void (async () => {
       try {
         const kb = typeof bridge.getKeybinds === "function" ? await bridge.getKeybinds() : null;

@@ -134,35 +134,66 @@ export function shotEventsIn(text: string): ShotEvent[] {
   return out;
 }
 
-/** Every journal's Screenshot events, read again only for a journal whose size changed. */
+/**
+ * When a journal began, from its name (Journal.2026-12-17T005207.01.log, or the old Journal.190101120000.01.log), read
+ * as UTC: the game names them in local time, so callers allow a day either way. NaN when the name says nothing.
+ */
+export function journalStartFromName(name: string): number {
+  const m = /^Journal\.(\d{4})-(\d{2})-(\d{2})T(\d{2})(\d{2})(\d{2})/i.exec(name) ?? /^Journal\.(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\./i.exec(name);
+  if (!m) return NaN;
+  const y = m[1]!.length === 2 ? 2000 + Number(m[1]) : Number(m[1]);
+  return Date.UTC(y, Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]));
+}
+
+const DAY_MS = 86_400_000;
+const LISTING_MS = 5_000;
+
+/**
+ * The journals' Screenshot events, read only from the journals that can hold a shot of that time (review 2026-12-18:
+ * every journal was read in full on the first shot, and every one stat'ed on each): written to after the shot (its
+ * write time at least the shot's) and begun before it (by its name, a day's slack for local time). A journal is read
+ * again only when its size changed; the folder's listing is kept for 5 s across a batch.
+ */
 export function createShotIndex() {
   const perFile = new Map<string, { size: number; events: ShotEvent[] }>();
-  function refresh(journalDir: string): ShotEvent[] {
+  let listing: { dir: string; at: number; files: Array<{ f: string; size: number; mtimeMs: number; startMs: number }> } | null = null;
+  function journals(journalDir: string) {
+    const t = Date.now();
+    if (listing && listing.dir === journalDir && t - listing.at < LISTING_MS) return listing.files;
     let names: string[] = [];
     try {
       names = readdirSync(journalDir).filter((n) => /^Journal\..*\.log$/i.test(n));
     } catch {
-      return [];
+      names = [];
     }
-    const all: ShotEvent[] = [];
+    const files: Array<{ f: string; size: number; mtimeMs: number; startMs: number }> = [];
     for (const n of names) {
       const f = path.join(journalDir, n);
-      let size = -1;
       try {
-        size = statSync(f).size;
+        const st = statSync(f);
+        files.push({ f, size: st.size, mtimeMs: st.mtimeMs, startMs: journalStartFromName(n) });
       } catch {
-        continue;
+        /* gone */
       }
-      let hit = perFile.get(f);
-      if (!hit || hit.size !== size) {
+    }
+    listing = { dir: journalDir, at: t, files };
+    return files;
+  }
+  function eventsNear(journalDir: string, mtimeMs: number): ShotEvent[] {
+    const all: ShotEvent[] = [];
+    for (const j of journals(journalDir)) {
+      if (j.mtimeMs < mtimeMs - MATCH_MS) continue;
+      if (Number.isFinite(j.startMs) && j.startMs > mtimeMs + DAY_MS) continue;
+      let hit = perFile.get(j.f);
+      if (!hit || hit.size !== j.size) {
         let text = "";
         try {
-          text = readFileSync(f, "utf8");
+          text = readFileSync(j.f, "utf8");
         } catch {
           continue;
         }
-        hit = { size, events: text.includes('"event":"Screenshot"') ? shotEventsIn(text) : [] };
-        perFile.set(f, hit);
+        hit = { size: j.size, events: text.includes('"event":"Screenshot"') ? shotEventsIn(text) : [] };
+        perFile.set(j.f, hit);
       }
       all.push(...hit.events);
     }
@@ -172,7 +203,7 @@ export function createShotIndex() {
     /** The event for a file: same name, closest in time within two minutes of its write time; null when none. */
     find(journalDir: string, name: string, mtimeMs: number): ShotEvent | null {
       let best: ShotEvent | null = null;
-      for (const e of refresh(journalDir)) {
+      for (const e of eventsNear(journalDir, mtimeMs)) {
         if (e.name.toLowerCase() !== name.toLowerCase()) continue;
         const d = Math.abs(e.atMs - mtimeMs);
         if (d <= MATCH_MS && (!best || d < Math.abs(best.atMs - mtimeMs))) best = e;

@@ -217,3 +217,16 @@ describe("a key for the EDEXO window (plan-1.4.6 §92)", () => {
     expect(held.has("Control+K")).toBe(false);
   });
 });
+
+describe("the screenshot bind (review 2026-12-18)", () => {
+  it("refuses the game's own F10 and Alt+F10, which it presses itself", () => {
+    const k = make();
+    k.load();
+    k.setGameFocused(true);
+    expect(k.set({ screenshot: "F10" }).status.screenshot).toBe("reserved");
+    expect(k.set({ screenshot: "Alt+F10" }).binds.screenshot).toBe("Alt+F10");
+    expect(k.get().status.screenshot).toBe("reserved");
+    expect(held.has("F10")).toBe(false);
+    expect(k.set({ screenshot: "Control+F10" }).status.screenshot).toBe("ok");
+  });
+});

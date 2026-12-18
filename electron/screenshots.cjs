@@ -52,6 +52,7 @@ function defaultGameShotsDir(picturesDir) {
  *   picturesDir: string,
  *   resourcesPath?: string,
  *   send: (shot: Shot) => void,
+ *   note?: (text: string) => void,
  *   log?: (what: string) => void,
  *   now?: () => number,
  *   fs?: typeof fs,
@@ -63,6 +64,15 @@ function createScreenshots(deps) {
   const fsx = deps.fs ?? fs;
   const now = deps.now ?? Date.now;
   const log = deps.log ?? (() => {});
+  /** What went wrong, for the launcher to show (review 2026-12-18: it only reached the console). */
+  const note = (/** @type {string} */ text) => {
+    log(`screenshots: ${text}`);
+    deps.note?.(text);
+  };
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let retry = null;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let expire = null;
   const run = deps.run ?? ((exe, args, done) => void execFile(exe, args, { windowsHide: true, timeout: 5000 }, (e) => done(e)));
   /** @type {ShotPrefs} */
   let prefs = { highRes: false, convertF10: false, gameDir: defaultGameShotsDir(deps.picturesDir) };
@@ -75,11 +85,23 @@ function createScreenshots(deps) {
   let pending = null;
   /** name -> write time already sent */
   const sent = new Map();
+  /** Shots seen as ours whose steady check is still running. */
+  const oursWriting = new Set();
   /** name -> timer of its steady check */
   const checking = new Map();
 
   function wanted() {
     return prefs.convertF10 || (pending != null && pending.until > now());
+  }
+
+  /** The watch again in 30 s (the folder missing, moved, or the watch lost), while one is wanted. */
+  function retryWatch() {
+    if (retry) return;
+    retry = setTimeout(() => {
+      retry = null;
+      ensureWatch();
+    }, 30_000);
+    retry.unref?.();
   }
 
   function stopWatch() {
@@ -100,11 +122,15 @@ function createScreenshots(deps) {
       watcher = fsx.watch(prefs.gameDir, (_ev, name) => {
         if (typeof name === "string" && SHOT.test(name)) look(name);
       });
-      watcher.on("error", () => stopWatch());
+      watcher.on("error", () => {
+        stopWatch();
+        retryWatch();
+      });
       watchingDir = prefs.gameDir;
       if (!watchSince) watchSince = now();
     } catch (e) {
-      log(`screenshots: cannot watch ${prefs.gameDir}: ${e instanceof Error ? e.message : String(e)}`);
+      note(`cannot watch the game's screenshot folder ${prefs.gameDir}: ${e instanceof Error ? e.message : String(e)}`);
+      retryWatch();
     }
   }
 
@@ -119,13 +145,18 @@ function createScreenshots(deps) {
         st = fsx.statSync(file);
       } catch {
         checking.delete(name);
+        oursWriting.delete(name);
         return;
       }
-      // Written after the press (ours), or after "convert F10 shots too" was turned on; a second of clock slack.
-      const ours = !!pending && pending.until > now() && st.mtimeMs >= pending.since - 1000;
+      // Written after the press (ours), or after "convert F10 shots too" was turned on; a second of clock slack. Once
+      // seen as ours it stays ours while the game still writes it (review 2026-12-18: a slow high-resolution shot
+      // outlived the wait and was dropped).
+      const ours = oursWriting.has(name) || (!!pending && pending.until > now() && st.mtimeMs >= pending.since - 1000);
+      if (ours) oursWriting.add(name);
       const f10 = prefs.convertF10 && st.mtimeMs >= watchSince - 1000;
       if ((!ours && !f10) || sent.get(name) === st.mtimeMs) {
         checking.delete(name);
+        oursWriting.delete(name);
         return;
       }
       if (st.size !== last || st.size === 0) {
@@ -134,6 +165,7 @@ function createScreenshots(deps) {
         return;
       }
       checking.delete(name);
+      oursWriting.delete(name);
       if (ours) pending = null;
       sent.set(name, st.mtimeMs);
       deps.send({ path: file, name, bytes: st.size, mtimeMs: st.mtimeMs, ours });
@@ -165,14 +197,28 @@ function createScreenshots(deps) {
       if ((deps.platform ?? process.platform) !== "win32") return done({ ok: false, error: "Windows only" });
       const exe = sendkeyPath(deps.resourcesPath);
       if (!exe) return done({ ok: false, error: "edexo-sendkey.exe is missing" });
+      // One press at a time: a key held down repeats, and the game writes one shot per press anyway.
+      if (pending && now() < pending.until) return done({ ok: false, error: "a screenshot is still on its way" });
       const t = now();
-      pending = { since: t, until: t + WAIT_MS };
+      const mine = { since: t, until: t + WAIT_MS };
+      pending = mine;
       ensureWatch();
+      // No shot within the wait: say so, and let the watch go (it stayed open for good before).
+      if (expire) clearTimeout(expire);
+      expire = setTimeout(() => {
+        expire = null;
+        // A shot of ours still being written is no failure: its check ends the wait.
+        if (pending !== mine || oursWriting.size) return;
+        pending = null;
+        ensureWatch();
+        note(`no new screenshot appeared in ${prefs.gameDir} within ${WAIT_MS / 1000} s (is that the game's screenshot folder?)`);
+      }, WAIT_MS + STEADY_MS);
+      expire.unref?.();
       run(exe, [prefs.highRes ? KEY_ALT_F10 : KEY_F10], (err) => {
         if (err) {
           pending = null;
           ensureWatch();
-          log(`screenshots: the key press failed: ${err.message}`);
+          note(`the key press failed: ${err.message}`);
           return done({ ok: false, error: err.message });
         }
         done({ ok: true });
@@ -181,6 +227,9 @@ function createScreenshots(deps) {
     dispose() {
       for (const t of checking.values()) clearTimeout(t);
       checking.clear();
+      if (retry) clearTimeout(retry);
+      if (expire) clearTimeout(expire);
+      retry = expire = null;
       stopWatch();
     },
   };
@@ -209,7 +258,14 @@ function registerScreenshotsIpc({ ipcMain, shell, getMainWindow, screenshots }) 
   ipcMain.handle("edexo:trash-file", async (evt, p) => {
     if (!fromLauncher(evt)) return { ok: false, error: "launcher only" };
     const file = typeof p === "string" ? p : "";
-    if (!path.isAbsolute(file) || !IMAGE.test(file) || !fs.existsSync(file)) return { ok: false, error: "not a picture file" };
+    let isFile = false;
+    try {
+      isFile = path.isAbsolute(file) && IMAGE.test(file) && fs.statSync(file).isFile();
+    } catch {
+      isFile = false;
+    }
+    // A file only: a folder named "x.png" must never go to the Recycle Bin whole (review 2026-12-18).
+    if (!isFile) return { ok: false, error: "not a picture file" };
     try {
       await shell.trashItem(file);
       return { ok: true };

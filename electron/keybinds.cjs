@@ -37,7 +37,7 @@ const GROUPS = ["HUD", "Body tabs", "Screen tabs", "Notices", "Radar", "Boxels",
   EDEXO page reads the bind (getKeybinds) and acts on it itself, only while it has the focus and no field is typed in
   (src/client/windowKeys.ts). Still checked for a duplicate of a global bind, which would never reach the page.
 */
-/** @type {Record<string, { default: string, label: string, gameOnly?: boolean, windowOnly?: boolean, group: string }>} */
+/** @type {Record<string, { default: string, label: string, gameOnly?: boolean, windowOnly?: boolean, reserved?: string[], group: string }>} */
 const ACTIONS = {
   hudToggle: { default: "Control+Alt+H", label: "Show / hide the HUDs", group: "HUD" },
   bodyPrev: { default: "F1", label: "Previous body tab", gameOnly: true, group: "Body tabs" },
@@ -54,7 +54,15 @@ const ACTIONS = {
   boxelPrev: { default: "F8", label: "Copy the previous boxel system", gameOnly: true, group: "Boxels" },
   boxelNext: { default: "F9", label: "Copy the next boxel system after that", gameOnly: true, group: "Boxels" },
   // Screenshots (plan-1.4.8 item 14): presses the game's own F10 for him, then the launcher converts the shot.
-  screenshot: { default: "", label: "Take a screenshot (the game's F10, saved in your format)", gameOnly: true, group: "Screenshots" },
+  // Never F10 / Alt+F10 (review 2026-12-18): the bind presses them, so it would swallow the game's own key and start
+  // itself again on its own press.
+  screenshot: {
+    default: "",
+    label: "Take a screenshot (the game's F10, saved in your format)",
+    gameOnly: true,
+    reserved: ["F10", "Alt+F10"],
+    group: "Screenshots",
+  },
   searchOpen: { default: "/", label: "Open the system search", windowOnly: true, group: "In the EDEXO window" },
   // Compare's Simple / Advanced look (plan-1.4.8 item 18; src/client/SimpleLook.tsx).
   compareLook: { default: "Shift+L", label: "Switch Compare's Simple / Advanced look", windowOnly: true, group: "In the EDEXO window" },
@@ -143,6 +151,10 @@ function createKeybinds(deps) {
       }
       if (!validAccelerator(acc)) {
         status[k] = "invalid";
+        continue;
+      }
+      if (ACTIONS[k].reserved?.some((r) => r.toLowerCase() === acc.toLowerCase())) {
+        status[k] = "reserved";
         continue;
       }
       if (seen.has(acc.toLowerCase())) {

@@ -116,6 +116,8 @@ interface EdexoBridge {
   setScreenshotPrefs(p: { highRes?: boolean; convertF10?: boolean; gameDir?: string }): Promise<{ highRes: boolean; convertF10: boolean; gameDir: string }>;
   getScreenshotPrefs(): Promise<{ highRes: boolean; convertF10: boolean; gameDir: string; defaultGameDir: string }>;
   onScreenshotReady(cb: (shot: { path: string; name: string; bytes: number; mtimeMs: number; ours: boolean }) => void): () => void;
+  /** What went wrong with the screenshot key (no helper, the folder missing, no shot within 30 s). */
+  onScreenshotNote(cb: (text: string) => void): () => void;
   trashFile(path: string): Promise<{ ok: boolean; error?: string }>;
   relaunch(): Promise<BridgeAnswer>;
   installUpdate(): Promise<BridgeAnswer>;
