@@ -208,16 +208,19 @@ export function EncyclopediaModal({
     return [...all].sort((a, b) => a.localeCompare(b));
   }, [rows, coloursOf]);
 
+  // The Rarity pick counts only while its control shows (the guide's counts are in): a saved pick with no counts
+  // emptied the list with nothing on screen to clear it (review 2026-12-18).
+  const rarityOn = guide?.colourCounts ? rarity : "";
   const { rows: filtered, searching } = useMemo(() => {
     const ranked = rows ? rankEncyclopediaRows(rows, filters) : { rows: [], searching: false };
     const keep = (r: EncyclopediaSpeciesRowDTO) =>
       (!notFoundOnly || (footHitCounts.get(r.entry.id) ?? 0) === 0) &&
       (!inRegionOnly || !regionInfo || inRegion(r.entry.id)) &&
-      keepByColour(coloursOf(r.entry), countsOf(r.entry), colour, rarity);
-    return notFoundOnly || (inRegionOnly && regionInfo) || colour || rarity
+      keepByColour(coloursOf(r.entry), countsOf(r.entry), colour, rarityOn);
+    return notFoundOnly || (inRegionOnly && regionInfo) || colour || rarityOn
       ? { ...ranked, rows: ranked.rows.filter(keep) }
       : ranked;
-  }, [rows, filters, notFoundOnly, footHitCounts, inRegionOnly, regionInfo, inRegion, colour, rarity, coloursOf, countsOf]);
+  }, [rows, filters, notFoundOnly, footHitCounts, inRegionOnly, regionInfo, inRegion, colour, rarityOn, coloursOf, countsOf]);
   const notFoundCount = useMemo(
     () => (rows ?? []).filter((r) => (footHitCounts.get(r.entry.id) ?? 0) === 0).length,
     [rows, footHitCounts],

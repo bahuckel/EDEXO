@@ -167,3 +167,14 @@ describe("field guide", () => {
   });
 });
 
+
+// Review 2026-12-18: ED-DSN's star keys ("AEBE", "AE/BE", "H") are not the genus files' ("AeBe"): a star rule must still
+// read "by the star", never "the body's geology".
+describe("a colour rule's own source", () => {
+  it("decides what the colour follows", async () => {
+    const { guideColoursFromRule } = await import("../src/shared/fieldGuide.js");
+    expect(guideColoursFromRule({ source: "star", map: { AEBE: "Lime", H: "Grey", "AE/BE": "Lime" } })?.by).toBe("star");
+    expect(guideColoursFromRule({ source: "material", map: { Antimony: "Teal" } })?.by).toBe("material");
+    expect(guideColoursFromRule({ source: "star", map: {} })).toBeNull();
+  });
+});

@@ -262,7 +262,7 @@ function tempText(t: unknown): string {
   return "";
 }
 
-function colourTable(raw: unknown): GuideColours | null {
+function colourTable(raw: unknown, by?: GuideColours["by"]): GuideColours | null {
   const mapping = isObj(raw) ? (isObj(raw.mapping) ? raw.mapping : null) : null;
   if (!mapping) return null;
   const map = Object.entries(mapping)
@@ -270,8 +270,10 @@ function colourTable(raw: unknown): GuideColours | null {
     .map(([k, c]) => [k, c.trim()] as [string, string]);
   if (map.length === 0) return null;
   const keys = map.map(([k]) => k);
-  const by = keys.every((k) => STAR_KEYS.has(k)) ? "star" : keys.every((k) => MATERIALS.has(k)) ? "material" : "geology";
-  return { by, map };
+  return {
+    by: by ?? (keys.every((k) => STAR_KEYS.has(k)) ? "star" : keys.every((k) => MATERIALS.has(k)) ? "material" : "geology"),
+    map,
+  };
 }
 
 /** The published conditions of a species (or the genus-wide ones), as readable lines. */
@@ -462,7 +464,9 @@ export interface GuideColourRule {
 /** A predictor's colour rule as the guide's table; null when it names no colour. */
 export function guideColoursFromRule(rule: GuideColourRule | null | undefined): GuideColours | null {
   if (!rule || typeof rule.map !== "object" || !rule.map) return null;
-  return colourTable({ mapping: rule.map });
+  // The rule says what it follows (review 2026-12-18: ED-DSN's "AEBE", "AE/BE" and "H" keys read as geology).
+  const by = rule.source === "star" ? "star" : rule.source === "material" ? "material" : undefined;
+  return colourTable({ mapping: rule.map }, by);
 }
 
 /**
