@@ -43,7 +43,14 @@ for (const m of list.markers) {
   const [body, link] = String(m.text).split("\n");
   const n = Number(/ggg(\d+)/.exec(link ?? "")?.[1]);
   if (!Number.isFinite(n)) throw new Error(`no GGG number in ${m.text}`);
-  const html = await (await fetch(PAGE(n), { headers: UA })).text();
+  const res = await fetch(PAGE(n), { headers: UA });
+  // edGGG may list a GGG before its page is up (#74, 2026-12-18): an EXTRA row for the same body stands in.
+  const known = EXTRA.find((e) => e.n === n && e.body === body.trim());
+  if (!res.ok && known) {
+    out.push({ ...known, x: m.x, y: m.y, z: m.z });
+    continue;
+  }
+  const html = await res.text();
   const lines = html
     .replace(/<[^>]*>/g, "\n")
     .split("\n")

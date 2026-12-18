@@ -1,9 +1,10 @@
 /**
- * All 74 GGGs of the catalogue: the 73 of edGGG (CMDR Arcanic; 72 on 2026-10-07, #73 added 2026-12-09) and #74,
- * added 2026-12-13 on the owner's word before edGGG lists it (a green class II codex entry seen on EDDN, joined to
- * the system's only class II). With their scans (tests/fixtures/ggg-catalogue-scans.json: [number, body, journal
- * PlanetClass, surface temperature K, MassEM, radius km], from Spansh's system dumps on 2026-10-07 and 2026-12-09;
- * #74 from the EDDN Scan of 2026-12-13):
+ * All 75 GGGs of the catalogue: edGGG's (CMDR Arcanic; 72 on 2026-10-07, #73 added 2026-12-09, #74 and #75 listed
+ * by 2026-12-18). #74 was added here on 2026-12-13 on the owner's word before edGGG listed it (a green class II
+ * codex entry seen on EDDN, joined to the system's only class II); edGGG gave it the same number. With their scans
+ * (tests/fixtures/ggg-catalogue-scans.json: [number, body, journal PlanetClass, surface temperature K, MassEM,
+ * radius km], from Spansh's system dumps on 2026-10-07 and 2026-12-09; #74 from the EDDN Scan of 2026-12-13; #75
+ * from Spansh's search 2026-12-18, a water-life giant at 158 K the ladder finds exactly):
  * - every one is marked by its name, with its catalogue number;
  * - under no name, the cloud ladder alone (aligned to his code) finds every one it can judge.
  */
@@ -46,9 +47,9 @@ const NUDGED_ALWAYS = [
  */
 const MAYBE_EXACT = [19, 29, 38, 40, 41, 43];
 
-describe("the 74 GGGs of the catalogue", () => {
+describe("the 75 GGGs of the catalogue", () => {
   it("are all here, each with Spansh's scan", () => {
-    expect(GGG_CATALOGUE).toHaveLength(74);
+    expect(GGG_CATALOGUE).toHaveLength(75);
     expect(ROWS.map((r) => r[0])).toEqual(GGG_CATALOGUE.map((r) => r[0]));
     for (const [n, body, cls] of ROWS) {
       const cat = GGG_CATALOGUE.find((r) => r[0] === n)!;
@@ -62,9 +63,9 @@ describe("the 74 GGGs of the catalogue", () => {
     expect(greenGiantLabel(v!)).toBe(`Green gas giant #${n}`);
   });
 
-  it("are found by the cloud ladder alone wherever it can judge: all 39 out of the nudge ranges exactly", () => {
+  it("are found by the cloud ladder alone wherever it can judge: all 40 out of the nudge ranges exactly", () => {
     const judged = ROWS.filter((s) => nudgeOf(ladderClassOf(s[2])!, s[3]) === "none");
-    expect(judged).toHaveLength(39);
+    expect(judged).toHaveLength(40);
     for (const s of judged) expect(ladder(s), `#${s[0]} ${s[1]}`).toMatchObject({ nudge: "none", keepChance: 1 });
     // … and the verdict calls each likely, under no name.
     for (const s of judged) expect(classifyGreenGiant(input(s))?.level, `#${s[0]}`).toBe("likely");
@@ -86,6 +87,6 @@ describe("the 74 GGGs of the catalogue", () => {
     }
     for (const n of NUDGED_ALWAYS)
       expect(nudgeOf(ladderClassOf(byN.get(n)![2])!, byN.get(n)![3]), `#${n}`).toBe("always");
-    expect(MAYBE_EXACT.length + NUDGED_MAYBE.length + NUDGED_ALWAYS.length + 39).toBe(74);
+    expect(MAYBE_EXACT.length + NUDGED_MAYBE.length + NUDGED_ALWAYS.length + 40).toBe(75);
   });
 });
