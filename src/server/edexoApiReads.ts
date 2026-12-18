@@ -197,3 +197,61 @@ export function resetEdexoApiFactsCache(): void {
   factsCache.clear();
   resetEdexoApiSystemAnswers();
 }
+
+/** EDEXO Trader's search as sent to EDEXO-API /v1/trade/routes (its trade.ts): empty limits are no limit. */
+export interface TradeSearch {
+  x: number;
+  y: number;
+  z: number;
+  cargo: number;
+  pad: "S" | "M" | "L";
+  r?: number | null;
+  hop?: number | null;
+  maxLs?: number | null;
+  maxAgeDays?: number | null;
+  carriers?: boolean;
+  surface?: boolean;
+  prohibited?: boolean;
+  permit?: boolean;
+  anarchy?: boolean;
+  unusual?: boolean;
+  round?: boolean;
+  limit?: number;
+}
+
+/** The query string of a trade search (only the limits that are set; switches as 1 / 0). */
+export function tradeSearchQuery(q: TradeSearch): string {
+  const p = new URLSearchParams();
+  const put = (k: string, v: number | null | undefined) => {
+    if (typeof v === "number" && Number.isFinite(v)) p.set(k, String(v));
+  };
+  put("x", q.x);
+  put("y", q.y);
+  put("z", q.z);
+  put("cargo", Math.max(1, Math.round(q.cargo)));
+  p.set("pad", q.pad);
+  put("r", q.r);
+  put("hop", q.hop);
+  put("maxLs", q.maxLs);
+  put("maxAgeDays", q.maxAgeDays);
+  if (q.carriers) p.set("carriers", "1");
+  if (q.surface === false) p.set("surface", "0");
+  if (q.prohibited === false) p.set("prohibited", "0");
+  if (q.permit === false) p.set("permit", "0");
+  if (q.anarchy === false) p.set("anarchy", "0");
+  if (q.unusual === false) p.set("unusual", "0");
+  if (q.round) p.set("round", "1");
+  put("limit", q.limit);
+  return p.toString();
+}
+
+/**
+ * EDEXO-API's trade routes for one ship: `null` when the service answered 404 (a version before the trade search),
+ * `undefined` when it can't be asked.
+ */
+export async function edexoApiTradeRoutes(q: TradeSearch, api: EdexoApiClient = sharedEdexoApi()): Promise<Obj | null | undefined> {
+  if (!api.usable) return undefined;
+  const r = await api.getJson<Obj>(`/v1/trade/routes?${tradeSearchQuery(q)}`);
+  if (r === null) return null;
+  return r && typeof r === "object" && Array.isArray(r.routes) ? r : undefined;
+}

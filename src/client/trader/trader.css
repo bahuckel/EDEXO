@@ -1,0 +1,247 @@
+/* EDEXO Trader (plan-1.4.8 item 21): TraderScreen.tsx. */
+.trader {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.trader-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  min-height: 34px;
+  padding: 0 var(--s-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+html.custom-title-bar .trader-bar {
+  -webkit-app-region: drag;
+  padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 0.4rem);
+}
+.trader-bar__title {
+  color: var(--accent);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.trader-bar__ship {
+  color: var(--text);
+}
+.trader-bar__where {
+  color: var(--muted);
+}
+.trader-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border-bottom: 1px solid var(--border);
+}
+.trader-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+}
+.trader-row--end {
+  gap: var(--s-3);
+}
+.trader-row__label {
+  min-width: 4.5rem;
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.trader-row__label--gap {
+  margin-left: var(--s-4);
+  min-width: 0;
+}
+.trader-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+.trader-field > span {
+  color: var(--muted);
+}
+.trader-field input,
+.trader-field select {
+  width: 7.5rem;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+.trader-field select {
+  width: auto;
+}
+.trader-field em {
+  color: var(--muted);
+  font-style: normal;
+}
+.trader-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.trader-check input {
+  accent-color: var(--accent);
+}
+.trader-go {
+  padding: 5px 18px;
+  border: 1px solid var(--accent-bright);
+  border-radius: var(--r-sm);
+  background: linear-gradient(180deg, var(--accent-bright), var(--accent) 60%, var(--accent-deep));
+  color: var(--ink, #07060a);
+  font: inherit;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.trader-go:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.trader-link {
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.trader-pace {
+  color: var(--muted);
+}
+.trader-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3) 0;
+}
+.trader-tabs > button {
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.trader-tabs > button.on {
+  border-color: var(--accent-a45);
+  background: var(--accent-a10);
+  color: var(--text);
+}
+.trader-searched {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.trader-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--s-3) var(--s-3);
+  border-top: 1px solid var(--accent-a30);
+}
+.trader-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.trader-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 8px;
+  background: var(--bg);
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+}
+.trader-table td {
+  padding: 6px 8px;
+  border-top: 1px solid var(--accent-a12);
+  vertical-align: top;
+}
+.trader-table tbody tr:hover td {
+  background: var(--accent-a06);
+}
+.trader-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.trader-rank {
+  color: var(--muted);
+}
+.trader-station {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.trader-station__system {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: copy;
+}
+.trader-station__system:hover {
+  color: var(--accent-bright);
+}
+.trader-copied {
+  color: var(--ok);
+  font-weight: 400;
+}
+.trader-station__name {
+  color: var(--text);
+}
+.trader-station__facts,
+.trader-leg__money,
+.trader-time {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.trader-time {
+  display: block;
+}
+.trader-leg {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.trader-profit {
+  color: var(--accent-bright);
+  font-weight: 800;
+}
+.trader-warn {
+  color: var(--danger);
+  cursor: help;
+}
+.trader-muted {
+  color: var(--muted);
+}
+.trader-note {
+  color: var(--muted);
+  padding: var(--s-3) 0;
+}
+.trader-error {
+  color: var(--danger);
+  padding: var(--s-3) 0;
+}

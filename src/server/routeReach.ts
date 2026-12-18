@@ -68,6 +68,9 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/screenshots/file": "pc",
   "POST /api/screenshots/save": "pc",
   "GET /api/screenshots/shot-info": "pc",
+  // routes/traderRoutes.ts: reads only (the Trader window may sit on a phone or tablet beside the game)
+  "GET /api/trader/state": "lan",
+  "GET /api/trader/routes": "lan",
   "POST /api/data-downloads/:key": "pc",
   // routes/ownerRoutes.ts: the owner's research trackers, his exe only (404 elsewhere), this PC only
   "GET /api/owner/status": "pc",

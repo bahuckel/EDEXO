@@ -11,7 +11,7 @@ const { GALAXY_MIN } = require("./childWindows.cjs");
 
 /** The smallest a saved window may come back; a smaller saved size is ignored. */
 /** @type {Record<string, { w: number; h: number }>} */
-const WINDOW_MIN = { launcher: { w: 380, h: 420 }, app: { w: 640, h: 420 }, colonize: { w: 640, h: 420 }, galaxy: GALAXY_MIN };
+const WINDOW_MIN = { launcher: { w: 380, h: 420 }, app: { w: 640, h: 420 }, colonize: { w: 640, h: 420 }, trader: { w: 560, h: 420 }, galaxy: GALAXY_MIN };
 
 /**
  * Each dragged-out tab window keeps its own entry (`tab:<key>`), one per drag, and none was ever let go (review

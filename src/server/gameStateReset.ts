@@ -92,6 +92,9 @@ export function resetAll(s: GameStateStore): void {
   s.systemPositions.clear();
   s.remainingJumpsInRoute = null;
   s.loadoutMaxJumpRangeLy = null;
+  s.loadoutShipType = null;
+  s.loadoutShipName = null;
+  s.loadoutCargoCapacityT = null;
   s.loadoutFuelMainCapacityT = null;
   s.loadoutFuelReserveCapacityT = null;
   s.lastFsdJumpFuelUsedT = null;

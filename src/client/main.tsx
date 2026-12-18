@@ -35,6 +35,8 @@ const SCREENS: Record<string, () => Promise<ComponentType>> = {
   galaxy: () => import("./GalaxyMap3D").then((m) => m.GalaxyMap3D),
   // `?screen=colonize`: the Colonize window (1.3.0, docs/plan-colonize-integration.md).
   colonize: () => import("./colonize/ColonizeScreen").then((m) => m.ColonizeScreen),
+  // `?screen=trader`: EDEXO Trader (plan-1.4.8 item 21).
+  trader: () => import("./trader/TraderScreen").then((m) => m.TraderScreen),
 };
 const screenImport = screen && Object.hasOwn(SCREENS, screen) ? SCREENS[screen]!() : null;
 const appImport = screenImport ? null : import("./App");

@@ -101,6 +101,9 @@ export function serializeJournalMergePayload(store: GameStateStore): JournalMerg
     systemPositions: [...store.systemPositions.entries()],
     remainingJumpsInRoute: store.remainingJumpsInRoute,
     loadoutMaxJumpRangeLy: store.loadoutMaxJumpRangeLy,
+    loadoutShipType: store.loadoutShipType,
+    loadoutShipName: store.loadoutShipName,
+    loadoutCargoCapacityT: store.loadoutCargoCapacityT,
     loadoutFuelMainCapacityT: store.loadoutFuelMainCapacityT,
     loadoutFuelReserveCapacityT: store.loadoutFuelReserveCapacityT,
     lastFsdJumpFuelUsedT: store.lastFsdJumpFuelUsedT,
@@ -267,6 +270,10 @@ export function hydrateJournalMergePayload(store: GameStateStore, data: JournalM
     typeof rj === "number" && Number.isFinite(rj) ? Math.max(0, Math.floor(rj)) : null;
   const lmj = data.loadoutMaxJumpRangeLy;
   store.loadoutMaxJumpRangeLy = typeof lmj === "number" && Number.isFinite(lmj) && lmj > 0 ? lmj : null;
+  store.loadoutShipType = typeof data.loadoutShipType === "string" && data.loadoutShipType ? data.loadoutShipType : null;
+  store.loadoutShipName = typeof data.loadoutShipName === "string" && data.loadoutShipName ? data.loadoutShipName : null;
+  const lcc = data.loadoutCargoCapacityT;
+  store.loadoutCargoCapacityT = typeof lcc === "number" && Number.isFinite(lcc) && lcc >= 0 ? lcc : null;
   const lfm = data.loadoutFuelMainCapacityT;
   store.loadoutFuelMainCapacityT = typeof lfm === "number" && Number.isFinite(lfm) && lfm > 0 ? lfm : null;
   const lfr = data.loadoutFuelReserveCapacityT;

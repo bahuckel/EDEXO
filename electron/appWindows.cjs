@@ -289,9 +289,72 @@ function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWin
     return { opened: true, focused: false };
   }
 
+  /**
+   * The Trader window while it is open (plan-1.4.8 item 21): one at a time.
+   * @type {import("electron").BrowserWindow | null}
+   */
+  let traderWindow = null;
+
+  /**
+   * EDEXO Trader (plan-1.4.8 item 21, owner 2026-12-18: "own entry in the launcher"): its own window with its own page
+   * (`?screen=trader`), framed like Colonize's.
+   *
+   * @param {ChildIcon} iconForChild
+   */
+  function openTraderWindow(iconForChild) {
+    const runtime = getRuntime();
+    if (!runtime) return { opened: false, error: "Server not ready yet." };
+    if (traderWindow && !traderWindow.isDestroyed()) {
+      if (traderWindow.isMinimized()) traderWindow.restore();
+      traderWindow.show();
+      traderWindow.focus();
+      return { opened: true, focused: true };
+    }
+    const base = runtime.getLocalBaseUrl();
+    if (!base) return { opened: false, error: "Server not ready yet." };
+    const saved = readWindowState("trader");
+    const area = screen.getPrimaryDisplay().workArea;
+    const preloadPath = path.join(__dirname, "preload.cjs");
+    const customTitleBar = process.platform === "win32";
+    const win = new BrowserWindow({
+      width: saved?.width ?? Math.min(1280, Math.round(area.width * 0.8)),
+      height: saved?.height ?? Math.min(860, Math.round(area.height * 0.85)),
+      ...(saved ? { x: saved.x, y: saved.y } : {}),
+      minWidth: WINDOW_MIN.trader.w,
+      minHeight: WINDOW_MIN.trader.h,
+      backgroundColor: "#07060a",
+      autoHideMenuBar: true,
+      title: "EDEXO Trader",
+      icon: iconForChild ?? undefined,
+      ...(customTitleBar
+        ? { titleBarStyle: "hidden", titleBarOverlay: { color: "#07060a", symbolColor: "#f0a050", height: 34 } }
+        : {}),
+      webPreferences: {
+        additionalArguments: customTitleBar ? ["--edexo-custom-titlebar"] : [],
+        spellcheck: false,
+        contextIsolation: true,
+        nodeIntegration: false,
+        partition: APP_WINDOW_PARTITION,
+        preload: fs.existsSync(preloadPath) ? preloadPath : undefined,
+      },
+    });
+    traderWindow = win;
+    getDiag()?.watchWindow(win, "trader");
+    if (saved?.maximized) win.maximize();
+    trackWindowState("trader", win);
+    enableZoom(win);
+    attachAppPageLinks(win, base, iconForChild);
+    win.on("closed", () => {
+      if (traderWindow === win) traderWindow = null;
+    });
+    void win.loadURL(`${base}/?screen=trader`);
+    return { opened: true, focused: false };
+  }
+
   return {
     openAppUiWindow,
     openColonizeWindow,
+    openTraderWindow,
     /**
      * A detached tab window's links and navigation, the same as the app window's (review 2026-11-10 D4).
      * @param {import("electron").BrowserWindow} win

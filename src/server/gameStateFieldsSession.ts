@@ -27,6 +27,10 @@ import { GameStateJournalFields } from "./gameStateFieldsJournal.js";
 export class GameStateSessionFields extends GameStateJournalFields {
   /** Journal `Loadout` / `LoadGame` — FSD range with minimal fuel (Ly). */
   loadoutMaxJumpRangeLy: number | null = null;
+  /** Journal `Loadout`: the ship flown (`Ship`, journal id), its own name (`ShipName`) and its hold (`CargoCapacity`, t). */
+  loadoutShipType: string | null = null;
+  loadoutShipName: string | null = null;
+  loadoutCargoCapacityT: number | null = null;
   /** From journal `Loadout.FuelCapacity` (tonnes). */
   loadoutFuelMainCapacityT: number | null = null;
   loadoutFuelReserveCapacityT: number | null = null;

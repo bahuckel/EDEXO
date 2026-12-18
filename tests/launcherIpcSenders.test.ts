@@ -24,7 +24,11 @@ function setup() {
     setMoveMode: vi.fn(() => true),
   };
   const aim = { set: vi.fn(() => true), captureSource: () => null, setReader: () => {} };
-  const appWindows = { openAppUiWindow: vi.fn(() => ({ opened: true })), openColonizeWindow: vi.fn(() => ({ opened: true })) };
+  const appWindows = {
+    openAppUiWindow: vi.fn(() => ({ opened: true })),
+    openColonizeWindow: vi.fn(() => ({ opened: true })),
+    openTraderWindow: vi.fn(() => ({ opened: true })),
+  };
   const setCloseToTray = vi.fn();
   const cockpit = { get: vi.fn(() => ({ enabled: false })), set: vi.fn(() => ({ ok: true })) };
   registerLauncherIpc(
@@ -65,6 +69,7 @@ describe("launcher IPC senders", () => {
     // Review 2026-11-10 D6: the launcher's two window buttons.
     ["edexo:open-app-window", undefined],
     ["edexo:open-colonize-window", undefined],
+    ["edexo:open-trader-window", undefined],
   ];
 
   it("changes nothing for a page that is not the launcher", async () => {
@@ -80,6 +85,7 @@ describe("launcher IPC senders", () => {
     expect(t.setCloseToTray).not.toHaveBeenCalled();
     expect(t.appWindows.openAppUiWindow).not.toHaveBeenCalled();
     expect(t.appWindows.openColonizeWindow).not.toHaveBeenCalled();
+    expect(t.appWindows.openTraderWindow).not.toHaveBeenCalled();
     expect(t.cockpit.set).not.toHaveBeenCalled();
   });
 
@@ -97,5 +103,6 @@ describe("launcher IPC senders", () => {
     expect(t.setCloseToTray).toHaveBeenCalledWith(true);
     expect(t.appWindows.openAppUiWindow).toHaveBeenCalledTimes(1);
     expect(t.appWindows.openColonizeWindow).toHaveBeenCalledTimes(1);
+    expect(t.appWindows.openTraderWindow).toHaveBeenCalledTimes(1);
   });
 });

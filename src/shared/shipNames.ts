@@ -20,3 +20,24 @@ export function shipTypeName(id: string | null | undefined): string {
   if (!id) return "";
   return SHIP_NAMES[id.toLowerCase()] ?? id.replace(/_/g, " ").replace(/(^|\s)\w/g, (c) => c.toUpperCase());
 }
+
+export type PadSize = "S" | "M" | "L";
+
+/**
+ * The landing pad each ship needs (EDEXO Trader, plan-1.4.8 item 21: the ship found by itself). Not listed: the
+ * fighters and SRVs (they never dock) and ships newer than this table, which count as large (`shipPad`).
+ */
+export const SHIP_PADS: Record<string, PadSize> = {
+  sidewinder: "S", eagle: "S", hauler: "S", adder: "S", viper: "S", viper_mkiv: "S", cobramkiii: "S", cobramkiv: "S",
+  cobramkv: "S", vulture: "S", empire_courier: "S", empire_eagle: "S", dolphin: "S", diamondback: "S", diamondbackxl: "S",
+  asp: "M", asp_scout: "M", ferdelance: "M", krait_mkii: "M", krait_light: "M", mamba: "M", python: "M", python_nx: "M",
+  type6: "M", type8: "M", lakonminer: "M", federation_dropship: "M", federation_dropship_mkii: "M",
+  federation_gunship: "M", independant_trader: "M", typex: "M", typex_2: "M", typex_3: "M", mandalay: "M", corsair: "M",
+  type7: "L", type9: "L", type9_military: "L", empire_trader: "L", cutter: "L", federation_corvette: "L", orca: "L",
+  anaconda: "L", belugaliner: "L", explorer_nx: "L", panthermkii: "L",
+};
+
+/** A ship type's pad; an unknown type's is large (a large pad fits every ship, so no station is offered it can't use). */
+export function shipPad(id: string | null | undefined): PadSize {
+  return (id && SHIP_PADS[id.toLowerCase()]) || "L";
+}

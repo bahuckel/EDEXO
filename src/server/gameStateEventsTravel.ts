@@ -84,6 +84,13 @@ export function onLoadout(store: GameStateStore, line: JournalLine): void {
   if (typeof mjr === "number" && Number.isFinite(mjr) && mjr > 0) {
     store.loadoutMaxJumpRangeLy = mjr;
   }
+  // EDEXO Trader (plan-1.4.8 item 21): the ship and its hold, found by themselves.
+  const l = line as Record<string, unknown>;
+  if (typeof l.Ship === "string" && l.Ship.trim()) {
+    store.loadoutShipType = l.Ship.trim().toLowerCase();
+    store.loadoutShipName = typeof l.ShipName === "string" && l.ShipName.trim() ? l.ShipName.trim() : null;
+    store.loadoutCargoCapacityT = typeof l.CargoCapacity === "number" && Number.isFinite(l.CargoCapacity) && l.CargoCapacity >= 0 ? l.CargoCapacity : null;
+  }
   const fc = (line as Record<string, unknown>).FuelCapacity;
   if (fc && typeof fc === "object") {
     const o = fc as Record<string, unknown>;

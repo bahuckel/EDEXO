@@ -257,6 +257,26 @@ function openColonize() {
       launcherActionMsg.textContent = "Opened in a new tab (" + String(e && e.message ? e.message : e) + ")";
     });
 }
+/* EDEXO Trader (plan-1.4.8 item 21): its own app window; in a browser (no Electron), a new tab. */
+function openTrader() {
+  var bridge = window.edexoElectron;
+  if (bridge && typeof bridge.openTraderWindow === "function") {
+    bridge.openTraderWindow().then(
+      function (r) {
+        if (r && r.opened) return;
+        launcherActionMsg.className = "msg-launcher err";
+        launcherActionMsg.textContent = "Could not open Trader" + (r && r.error ? ": " + r.error : ".");
+      },
+      function (e) {
+        launcherActionMsg.className = "msg-launcher err";
+        launcherActionMsg.textContent = "Could not open Trader: " + (e instanceof Error ? e.message : String(e));
+      },
+    );
+    return;
+  }
+  window.open("/?screen=trader", "_blank", "noopener");
+}
+
 /* Colonize's streamer view: the plan for an OBS Browser source, nothing clickable (owner, 2026-10-22). */
 const btnColonizeStreamLink = document.getElementById("btnColonizeStreamLink");
 /*
@@ -275,6 +295,8 @@ export function start() {
   loadSavedColonizeOpenMode();
   btnMainUi.addEventListener("click", openChosenUi);
   if (btnColonize) btnColonize.addEventListener("click", openColonize);
+  const btnTrader = document.getElementById("btnTrader");
+  if (btnTrader) btnTrader.addEventListener("click", openTrader);
   if (btnColonizeMenu && colonizeMenu) {
     btnColonizeMenu.addEventListener("click", function (ev) {
       ev.stopPropagation();

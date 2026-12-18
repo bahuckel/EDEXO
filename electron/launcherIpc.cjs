@@ -77,6 +77,9 @@ function registerLauncherIpc(
   ipcMain.handle("edexo:open-colonize-window", (evt) =>
     fromLauncher(evt) ? appWindows.openColonizeWindow(iconForChild) : refusedWindow,
   );
+  ipcMain.handle("edexo:open-trader-window", (evt) =>
+    fromLauncher(evt) ? appWindows.openTraderWindow(iconForChild) : refusedWindow,
+  );
 
   ipcMain.handle("edexo:get-tray-pref", () => ({ enabled: closeToTray(), ...trayAvailability() }));
   /*

@@ -24,6 +24,7 @@ import { registerFinderRoutes } from "./routes/finderRoutes.js";
 import { registerColonizeRoutes } from "./routes/colonizeRoutes.js";
 import { registerSystemInfoRoutes } from "./routes/systemInfoRoutes.js";
 import { registerScreenshotRoutes } from "./routes/screenshotRoutes.js";
+import { registerTraderRoutes } from "./routes/traderRoutes.js";
 import { registerCarriersPoiRoutes } from "./routes/carriersPoiRoutes.js";
 import { registerJumponiumRoutes } from "./routes/jumponiumRoutes.js";
 import { registerServerStatusRoutes } from "./routes/serverStatusRoutes.js";
@@ -170,6 +171,7 @@ export function createHttpServer(opts: HttpServerOptions): {
   */
   registerSystemInfoRoutes(app, opts, routeCtx);
   registerScreenshotRoutes(app, opts, routeCtx);
+  registerTraderRoutes(app, opts, routeCtx);
 
   /*
     Fleet carriers, from EDAstro. Three routes, and none of them runs by itself.

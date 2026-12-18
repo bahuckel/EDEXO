@@ -105,6 +105,8 @@ interface EdexoBridge {
   onHudVisibility: EdexoListen;
   openAppWindow(): Promise<{ opened: boolean; focused?: boolean; error?: string }>;
   openColonizeWindow(): Promise<{ opened: boolean; focused?: boolean; error?: string }>;
+  /** EDEXO Trader's window (plan-1.4.8 item 21); from the launcher only. */
+  openTraderWindow(): Promise<{ opened: boolean; focused?: boolean; error?: string }>;
   getFootOverlayOpen(): Promise<{ opened: boolean; paths?: string[] }>;
   getHudOverlayState(): Promise<{ paths: string[] }>;
   resizeHudOverlay(opts: { height: number; idle?: boolean; scale?: number }): Promise<{ ok: boolean }>;

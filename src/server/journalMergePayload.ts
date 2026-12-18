@@ -266,6 +266,9 @@ export type JournalMergeCachePayload = {
   systemPositions?: [number, { x: number; y: number; z: number }][];
   remainingJumpsInRoute?: number | null;
   loadoutMaxJumpRangeLy?: number | null;
+  loadoutShipType?: string | null;
+  loadoutShipName?: string | null;
+  loadoutCargoCapacityT?: number | null;
   loadoutFuelMainCapacityT?: number | null;
   loadoutFuelReserveCapacityT?: number | null;
   lastFsdJumpFuelUsedT?: number | null;
