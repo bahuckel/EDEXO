@@ -8,6 +8,12 @@
  */
 import { switchSide } from "./gasGiantLook";
 
+/**
+ * Off since 2026-12-19: the questions the photos were for are answered. With this off no gas giant notice and no "Photo
+ * here" banner (server/noticesWiring.ts, routes/ownerRoutes.ts); the windows below stay as they were.
+ */
+export const PHOTO_ALERTS_ON = false;
+
 export interface PhotoWindow {
   /** The journal's PlanetClass. */
   cls: string;
