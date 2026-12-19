@@ -44,6 +44,8 @@ describe("a giant's name", () => {
     expect(starTypeShort("A_BlueWhiteSuperGiant")).toBe("A supergiant");
     expect(starTypeShort("M")).toBe("M");
     expect(starTypeShort("DA")).toBe("DA");
+    // Sagittarius A* (owner 2026-12-19: the HUD's route strip dropped it, its class too wide for the row).
+    expect(starTypeShort("SupermassiveBlackHole")).toBe("SMBH");
     expect(starTypePhrase("K_OrangeGiant")).toBe("K yellow-orange giant");
     expect(starTypePhrase("K")).toBe("K star");
     expect(starClassCell("M_RedGiant", 4)).toBe("M4 red giant");
