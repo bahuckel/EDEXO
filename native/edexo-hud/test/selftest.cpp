@@ -849,6 +849,17 @@ void FrameLogTest(HMODULE hud, const std::wstring& dir) {
   // build: the others ignore the file.
   {
     const std::wstring gdir = dir + L"\\ggg-palettes";
+    const std::wstring gpdir = gdir + L"\\pictures";
+    for (const wchar_t* pat : {L"\\*.png", L"\\*.f32"}) {
+      WIN32_FIND_DATAW fd;
+      HANDLE fh = FindFirstFileW((gpdir + pat).c_str(), &fd);
+      if (fh != INVALID_HANDLE_VALUE) {
+        do DeleteFileW((gpdir + L"\\" + fd.cFileName).c_str());
+        while (FindNextFileW(fh, &fd));
+        FindClose(fh);
+      }
+    }
+    RemoveDirectoryW(gpdir.c_str());
     for (const wchar_t* pat : {L"\\*.png", L"\\*.bin", L"\\*.tsv"}) {
       WIN32_FIND_DATAW fd;
       HANDLE fh = FindFirstFileW((gdir + pat).c_str(), &fd);
@@ -897,7 +908,9 @@ void FrameLogTest(HMODULE hud, const std::wstring& dir) {
     dev->CreateBuffer(&gbd, &gbi, &gcb);
     ID3DBlob* gpb = Compile("cbuffer k : register(b2) { float4 v; };\n"
                             "Texture2D pal : register(t0);\n"
-                            "float4 main(float4 pos : SV_Position) : SV_Target { return pal.Load(int3(200, 0, 0)) + v * 0; }\n",
+                            "struct O { float a : SV_Target0; float4 b : SV_Target1; float4 c : SV_Target2; };\n"
+                            "O main(float4 pos : SV_Position) { O o; float4 p = pal.Load(int3(200, 0, 0)) + v * 0;\n"
+                            "  o.a = p.g; o.b = p; o.c = float4(1, 0, 0, 1); return o; }\n",
                             "ps_5_0");
     ID3D11PixelShader* gpsh = nullptr;
     if (gpb) dev->CreatePixelShader(gpb->GetBufferPointer(), gpb->GetBufferSize(), nullptr, &gpsh);
@@ -947,9 +960,20 @@ void FrameLogTest(HMODULE hud, const std::wstring& dir) {
       ss << f.rdbuf();
       glog = ss.str();
     }
-    int gpngs = 0, gbins = 0;
+    int gpngs = 0, gbins = 0, gpics = 0, gf32s = 0;
     FirstFile(gdir, L"*.png", &gpngs);
     FirstFile(gdir, L"*.bin", &gbins);
+    FirstFile(gpdir, L"*-32px-?.png", &gpics);
+    const std::wstring gf32 = FirstFile(gpdir, L"*-32px-0.f32", &gf32s);
+    std::string gf32b;
+    if (!gf32.empty()) {
+      std::ifstream f(gf32, std::ios::binary);
+      std::stringstream ss;
+      ss << f.rdbuf();
+      gf32b = ss.str();
+    }
+    float gfirst = 0;
+    if (gf32b.size() >= 4) memcpy(&gfirst, gf32b.data(), 4);
     if (g_ggg) {
       Check(gt1.find("\t256x1\t32\t") != std::string::npos && gt1.find("\t12345678\t") != std::string::npos,
             "GGG detector: the palette's row (256x1, picture 32 px, slot 2's first word)");
@@ -959,9 +983,12 @@ void FrameLogTest(HMODULE hud, const std::wstring& dir) {
       Check(gpngs == 1 && gbins == 1, "GGG detector: one PNG and one .bin (the same palette drawn again is not written)");
       Check(gfound.find("\t12345678\t") != std::string::npos && glog.find("GGG detector: GREEN palette") != std::string::npos,
             "GGG detector: the green palette in ggg-found.tsv and the log");
+      Check(gpics == 2 && gf32s == 1, "GGG detector: the finished picture once (targets 1 and 2 as PNG, target 0 as .f32)");
+      Check(gf32b.size() == 32 * 32 * 4 && gfirst > 0.90f && gfirst < 0.905f,
+            "GGG detector: the picture's target 0 holds what the draw wrote (32 x 32 floats, 0.902)");
       Check(glog.find("GGG detector: FAULT") == std::string::npos, "GGG detector: no faults");
     } else {
-      Check(gt1.empty() && gpngs == 0 && glog.find("GGG detector") == std::string::npos,
+      Check(gt1.empty() && gpngs == 0 && gpics == 0 && gf32s == 0 && glog.find("GGG detector") == std::string::npos,
             "GGG detector: not in this build (the ggg-detector file is ignored)");
     }
     DeleteFileW((dir + L"\\ggg-detector").c_str());

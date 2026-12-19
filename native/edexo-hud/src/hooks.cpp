@@ -618,6 +618,7 @@ void STDMETHODCALLTYPE H_DrawInstanced(ID3D11DeviceContext* ctx, UINT count, UIN
   }
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, instances);
   Orig<DrawInstanced_t>(ctx, kSlotDrawInstanced)(ctx, count, instances, start, startInstance);
+  GGG_ONLY(if (g_gggAfter) GggAfterDraw(ctx);)  // owner build: the recorded planet picture's targets copied
   if (swapped) GuardAfterDraw(ctx);
   if (fl) FrameLogAfterDraw(ctx);
   if (tf == 1) TexFixAfter(ctx);

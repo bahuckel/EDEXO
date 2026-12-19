@@ -14,6 +14,11 @@
 // shader, slot 2's first word and palette: written once). A palette with strongly green entries (green 100 over red
 // and blue) of a gas giant (palette rows <= 8) also goes to ggg-palettes\ggg-found.tsv and the log. No sound, nothing
 // drawn, nothing changed in the game's frame.
+//
+// The finished picture too (owner 2026-12-19, for the disc's layout: belts, wisps, storms): right after the draw its
+// three targets are copied and written once per (shader, c0, picture size) to ggg-palettes\pictures\<utc>-<shader>-
+// <c0>-<size>px-0.f32 (target 0, R32_FLOAT, raw floats row by row), -1.png and -2.png (targets 1 and 2, RGBA8 as drawn,
+// alpha included).
 #pragma once
 #include <d3d11.h>
 #include <wincodec.h>
@@ -28,6 +33,10 @@ extern volatile bool g_gggOn;
 extern volatile long g_gggPending;
 // The game's context, at a DrawInstanced(3, 1, 0, 0) while on: a planet picture's draw is recorded.
 void GggBeforeDraw(ID3D11DeviceContext* c);
+// Set by GggBeforeDraw when it recorded the draw: the game's draw ran, its picture is to be copied.
+extern bool g_gggAfter;
+// The game's context, right after the recorded draw: the picture's three targets are copied.
+void GggAfterDraw(ID3D11DeviceContext* c);
 // The game's context, every 128 draws while read-backs wait.
 void GggPoll(ID3D11DeviceContext* c);
 // The overlay's worker: the switch file, then the palettes read back written out.
