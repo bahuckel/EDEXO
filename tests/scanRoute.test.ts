@@ -7,6 +7,7 @@ import type { ExplorationScanRecord } from "../src/shared/types.js";
 import { distLs, METRES_PER_LS, orbitOffset, systemPositions, type Vec3 } from "../src/shared/orbitPositions.js";
 import { EXACT_MAX, shortestScanRoute } from "../src/shared/scanRoute.js";
 import { buildScanRoute } from "../src/server/scanRouteView.js";
+import { travelSeconds } from "../src/shared/scanRouteTime.js";
 
 const EPOCH = Date.parse("2026-10-30T00:00:00Z");
 const DAY = 86_400;
@@ -134,6 +135,19 @@ describe("the scan view", () => {
     expect(v.routeDssCr).toBe(v.bodies.find((b) => b.id === 1)!.dssCr);
     // The honk counted 6: two not scanned.
     expect(v.bodyCount).toEqual({ known: 4, total: 6, missing: 2 });
+  });
+
+  it("times the route: supercruise to each stop, the work there, his pace once two stops are done (owner 2026-12-19)", () => {
+    const work = { dssS: 100, speciesS: 200, landS: 60, liftS: 30, n: { dss: 9, species: 9, land: 9, lift: 9 } };
+    const v = buildScanRoute({ ...input, bio: new Map([[3, { signals: 2, cr: 9_000_000, left: true, speciesLeft: 2, codexNew: 0, codexFirst: 0 }]]), work });
+    const t = v.time!;
+    expect(t.legS).toEqual([Math.round(travelSeconds(50)), Math.round(travelSeconds(distLs(v.bodies[3]!.pos, v.bodies[1]!.pos)))]);
+    // Body 3: biology, two species left; body 1: mapping.
+    expect(t.workS).toEqual([60 + 2 * 200 + 30, 100]);
+    expect(t.totalS).toBe(t.travelS + t.workTotalS);
+    expect(t.model).toBe(work);
+    expect(t.pace).toBeNull();
+    expect(v.bodies.map((b) => b.group)).toEqual(["0", "1", "2", "3"]);
   });
 
   it("leaves out a planet already mapped and a body sampled out", () => {

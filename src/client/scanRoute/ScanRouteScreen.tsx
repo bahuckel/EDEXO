@@ -7,7 +7,7 @@
  */
 import { lookupSourceName } from "@shared/lookupSource";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ScanRouteBodyDTO, ScanRouteDTO, ScanRouteShipDTO } from "@shared/dto/routeSystem.js";
+import type { ScanRouteBodyDTO, ScanRouteDTO, ScanRouteShipDTO, ScanRouteTimeDTO } from "@shared/dto/routeSystem.js";
 import type { GalaxyRouteDTO } from "@shared/dto/galaxy.js";
 import { useRouteValues } from "../routeValues";
 import { fmtCrExact, fmtCrShort } from "@shared/format";
@@ -34,6 +34,8 @@ import {
   FLIGHT,
   NETLOG_NOTE,
   fmtLs,
+  fmtMin,
+  fmtWork,
   type Stop,
   type Hit,
   findSystems,
@@ -321,12 +323,23 @@ export function ScanRouteScreen({ onClose }: { onClose?: () => void }) {
   const facts = factsId != null ? byId.get(factsId) : undefined;
   const start = d?.startId != null ? byId.get(d.startId) : undefined;
   let prev = start?.pos ?? null;
-  const legs = (d?.route.order ?? []).map((id) => {
+  const legs = (d?.route.order ?? []).map((id, i) => {
     const b = byId.get(id)!;
     const leg = prev ? Math.hypot(b.pos.x - prev.x, b.pos.y - prev.y, b.pos.z - prev.z) : 0;
     prev = b.pos;
-    return { b, leg };
+    // The minutes to it and at it (scanRouteTime.ts).
+    const secs = (d?.time?.legS[i] ?? 0) + (d?.time?.workS[i] ?? 0);
+    return { b, leg, secs };
   });
+  /*
+    A planet and its moons flown together get a header (owner 2026-12-19): the hop to another planetary system is what
+    costs the time, and a flat list hid it. Only for two stops or more in a row; a lone planet needs none.
+  */
+  const runOf = (i: number) => {
+    let n = 0;
+    for (let k = i; k < legs.length && legs[k]!.b.group === legs[i]!.b.group; k++) n++;
+    return n;
+  };
 
   return (
     <div className="scan-route">
@@ -522,6 +535,27 @@ export function ScanRouteScreen({ onClose }: { onClose?: () => void }) {
                     <td>Route</td>
                     <td>{legs.length ? `${legs.length} stops · ${fmtLs(d.route.totalLs)}` : "nothing to fly to"}</td>
                   </tr>
+                  {d.time && legs.length ? (
+                    <tr title={timeTitle(d.time)}>
+                      <td>Time</td>
+                      <td>
+                        ~{fmtMin(d.time.totalS)}{" "}
+                        <span className="dim">
+                          ({fmtMin(d.time.travelS)} travel + {fmtMin(d.time.workTotalS)} at the bodies)
+                        </span>
+                      </td>
+                    </tr>
+                  ) : null}
+                  {d.time?.pace && legs.length ? (
+                    <tr
+                      title={`Your stops in this system so far took ${d.time.pace.ratio.toFixed(2)}× what the estimate gave them (the median of ${d.time.pace.legs} legs); the time left is the route's estimate at that pace. Starts again at a jump or a game start.`}
+                    >
+                      <td>Your pace</td>
+                      <td>
+                        {d.time.pace.ratio.toFixed(1)}× · ~{fmtMin(d.time.totalS * d.time.pace.ratio)} left
+                      </td>
+                    </tr>
+                  ) : null}
                   <tr>
                     <td>Mapping</td>
                     <td>{fmtCrExact(d.routeDssCr)}</td>
@@ -553,10 +587,18 @@ export function ScanRouteScreen({ onClose }: { onClose?: () => void }) {
                 </div>
               ) : null}
               <ol className="scan-route__list">
-                {legs.map(({ b, leg }) => (
+                {legs.flatMap(({ b, leg, secs }, i) => [
+                  ...(i === 0 || legs[i - 1]!.b.group !== b.group) && runOf(i) >= 2
+                    ? [
+                        <li key={`g-${b.group}-${i}`} className="scan-route__group" aria-hidden="true">
+                          → {b.group} · {runOf(i)} stops{leg >= 1 ? ` · ${fmtLs(leg)} away` : ""}
+                        </li>,
+                      ]
+                    : [],
                   <li
                     key={b.id}
-                    className={`scan-route__stop scan-route__stop--${b.target}${picked === b.id ? " is-picked" : ""}${hovered === b.id ? " is-hovered" : ""}`}
+                    value={i + 1}
+                    className={`scan-route__stop scan-route__stop--${b.target}${b.moon ? " is-moon" : ""}${picked === b.id ? " is-picked" : ""}${hovered === b.id ? " is-hovered" : ""}`}
                     onClick={() => {
                       hoverList(null);
                       setPicked(picked === b.id ? null : b.id);
@@ -567,7 +609,10 @@ export function ScanRouteScreen({ onClose }: { onClose?: () => void }) {
                   >
                     <div className="scan-route__head">
                       <strong>{b.short}</strong>
-                      <span>{fmtLs(leg)}</span>
+                      <span>
+                        {fmtLs(leg)}
+                        {d.time ? ` · ${fmtMin(secs)}` : ""}
+                      </span>
                     </div>
                     <div className="scan-route__why">
                       <span>
@@ -587,8 +632,8 @@ export function ScanRouteScreen({ onClose }: { onClose?: () => void }) {
                       ) : null}
                       {b.others ? <span className="dim">not scanned by you</span> : null}
                     </div>
-                  </li>
-                ))}
+                  </li>,
+                ])}
               </ol>
               <p className="scan-route__legend">
                 <i className="k-dss" /> worth mapping <i className="k-bio" /> biology <i className="k-both" /> both{" "}
@@ -600,6 +645,19 @@ export function ScanRouteScreen({ onClose }: { onClose?: () => void }) {
       </div>
     </div>
   );
+}
+
+/** What the route's minutes rest on: the supercruise curve and his own work times, each with its count. */
+function timeTitle(t: ScanRouteTimeDTO): string {
+  const m = t.model;
+  return [
+    "Supercruise between the stops: EDEXO's curve (about 1 min to 1,000 ls, 3 min to 10,000 ls).",
+    `Mapping a body: ${fmtWork(m.dssS, m.n.dss)}`,
+    `Landing: ${fmtWork(m.landS, m.n.land)}`,
+    `A species (three samples): ${fmtWork(m.speciesS, m.n.species)}`,
+    `Take-off to supercruise: ${fmtWork(m.liftS, m.n.lift)}`,
+    "Measured on your own journals of the last 180 days (the median of the quickest 80 %); a default until 5 cases are seen.",
+  ].join("\n");
 }
 
 /** The ship's line under the start: its flight, the body targeted, and the netlog's or the HUD's fix with its age. */

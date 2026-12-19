@@ -93,6 +93,21 @@ export const NETLOG_NOTE: Record<ScanRouteShipDTO["netlog"]["state"], string> = 
 export const fmtLs = (ls: number) =>
   ls >= 10_000 ? `${Math.round(ls).toLocaleString("en-US")} ls` : ls < 1 ? `${ls.toFixed(2)} ls` : `${ls.toFixed(ls < 10 ? 1 : 0)} ls`;
 
+/** Minutes for the route: "<1 min", "12 min", "1 h 05". */
+export const fmtMin = (s: number) => {
+  const m = Math.round(s / 60);
+  if (m < 1) return "<1 min";
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+};
+
+/** A work time with how many of his own cases it rests on: "1 min 35 s (from 412)" / "(default)". */
+export const fmtWork = (s: number, n: number) => {
+  const m = Math.floor(s / 60);
+  const sec = Math.round(s % 60);
+  return `${m ? `${m} min ` : ""}${sec ? `${sec} s` : m ? "" : "0 s"}`.trim() + (n ? ` (from ${n.toLocaleString("en-US")})` : " (default)");
+};
+
 export type Stop = { addr: number | null; name: string };
 export type Hit = { addr: number; name: string; note: string };
 

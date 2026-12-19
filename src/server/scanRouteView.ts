@@ -30,6 +30,7 @@ import { likelyCodex } from "../shared/codexCount.js";
 import { systemHonkCredits, type HonkBody } from "./explorationValue.js";
 import { explorationDataValueBreakdown } from "./explorationDataEstimate.js";
 import { brightestStar } from "../shared/gasGiantLook.js";
+import { DEFAULT_WORK, paceOf, planetarySystemOf, stopWorkSeconds, travelSeconds, type ScanDone, type ScanWorkModel } from "../shared/scanRouteTime.js";
 
 const isBelt = (r: ExplorationScanRecord) =>
   /asteroidcluster/i.test((r.bodyType ?? "").replace(/\s+/g, "")) || /belt cluster/i.test(r.bodyName ?? "");
@@ -37,8 +38,8 @@ const isBelt = (r: ExplorationScanRecord) =>
 const shortName = (body: string, system: string) =>
   system && body.toLowerCase().startsWith(system.toLowerCase() + " ") ? body.slice(system.length + 1) : body;
 
-/** Bio per body id: signals, expected value, whether biology is left to sample, and CODEX ×N. */
-type Bio = Map<number, { signals: number | null; cr: number | null; left: boolean; codexNew: number; codexFirst: number }>;
+/** Bio per body id: signals, expected value, whether biology is left to sample (and how many species), and CODEX ×N. */
+type Bio = Map<number, { signals: number | null; cr: number | null; left: boolean; speciesLeft?: number | null; codexNew: number; codexFirst: number }>;
 
 /** The journals' bio bodies of a system, with what this commander would get for them. */
 function journalBio(store: GameStateStore, addr: number): Bio {
@@ -52,7 +53,8 @@ function journalBio(store: GameStateStore, addr: number): Bio {
     const signals = state.biologicalSignals ?? null;
     // Sampled out: every signal has an analysed species.
     const left = signals == null || signals <= 0 || state.confirmedVariants.length < signals;
-    out.set(state.bodyId, { signals, cr: bodyExpectedValue(computed)?.expectedCredits ?? null, left, ...likelyCodex(computed.matches) });
+    const speciesLeft = signals != null && signals > 0 ? Math.max(0, signals - state.confirmedVariants.length) : null;
+    out.set(state.bodyId, { signals, cr: bodyExpectedValue(computed)?.expectedCredits ?? null, left, speciesLeft, ...likelyCodex(computed.matches) });
   }
   return out;
 }
@@ -63,7 +65,7 @@ function spanshBio(store: GameStateStore, sys: RemoteSystemRecord): Bio {
   const out: Bio = new Map();
   for (const r of sys.records) {
     const b = byName.get(r.bodyName);
-    if (b?.bioSignals) out.set(r.bodyId, { signals: b.bioSignals, cr: b.bioCr, left: true, codexNew: b.codexNew, codexFirst: b.codexFirst });
+    if (b?.bioSignals) out.set(r.bodyId, { signals: b.bioSignals, cr: b.bioCr, left: true, speciesLeft: b.bioSignals, codexNew: b.codexNew, codexFirst: b.codexFirst });
   }
   return out;
 }
@@ -89,6 +91,10 @@ export interface ScanRouteInput {
   /** The body the ship is at, in this system: the route starts there instead of the arrival star. */
   hereId?: number | null;
   atMs: number;
+  /** The work times learnt from his journals (server/scanPace.ts); the defaults without. */
+  work?: ScanWorkModel;
+  /** What the journal saw done in this system since arriving (the current system only): for his pace. */
+  done?: readonly ScanDone[];
 }
 
 /** The body the ship is at when `addr` is the current system (GameStateStore.currentBodyKey), else null. */
@@ -190,6 +196,8 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
       codexNew: b?.codexNew ?? 0,
       codexFirst: b?.codexFirst ?? 0,
       others: input.others?.has(r.bodyId) ?? false,
+      group: planetarySystemOf(shortName(r.bodyName, name)),
+      speciesLeft: b?.speciesLeft ?? null,
     });
   }
   // No arrival star in the records: the first star, else the root.
@@ -201,8 +209,23 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
   const start = (startId != null ? bodies.find((b) => b.id === startId)?.pos : null) ?? { x: 0, y: 0, z: 0 };
   // The body the ship is at stays a stop while it still is one (the first, at no distance): its work is not done.
   const targets = bodies.filter((b) => b.target);
-  const route = shortestScanRoute(start, targets.map((b) => ({ item: b.id, pos: b.pos })));
+  const route = shortestScanRoute(start, targets.map((b) => ({ item: b.id, pos: b.pos, group: b.group })));
   const total = input.totalBodies;
+  // The minutes: supercruise to each stop and the work there; his pace in this system so far (scanRouteTime.ts).
+  const work = input.work ?? DEFAULT_WORK;
+  const legS: number[] = [];
+  const workS: number[] = [];
+  let from = start;
+  for (const s of route.order) {
+    const b = bodies.find((x) => x.id === s.item)!;
+    const ls = Math.hypot(b.pos.x - from.x, b.pos.y - from.y, b.pos.z - from.z);
+    legS.push(ls > 0.5 ? Math.round(travelSeconds(ls)) : 0);
+    workS.push(Math.round(stopWorkSeconds(b.target, b.speciesLeft ?? null, work)));
+    from = b.pos;
+  }
+  const travelS = legS.reduce((a, x) => a + x, 0);
+  const workTotalS = workS.reduce((a, x) => a + x, 0);
+  const pace = input.done?.length ? paceOf(input.done, (id) => positions.get(id), work) : null;
   return {
     addr: String(input.addr),
     name,
@@ -228,6 +251,7 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
     bodyCount: { known: bodies.length, total, missing: total != null ? Math.max(0, total - bodies.length) : 0 },
     routeDssCr: targets.reduce((a, b) => a + (b.target === "dss" || b.target === "both" ? (b.dssCr ?? 0) : 0), 0),
     routeBioCr: targets.reduce((a, b) => a + (b.target === "bio" || b.target === "both" || b.target === "codex" ? (b.bioCr ?? 0) : 0), 0),
+    time: { legS, workS, travelS, workTotalS, totalS: travelS + workTotalS, model: work, pace },
   };
 }
 
@@ -305,11 +329,13 @@ export function journalSystemValues(store: GameStateStore, addr: number, name: s
   };
 }
 
-/** The route's settings: the DSS minimum, the bio minimum, the codex switch. */
+/** The route's settings: the DSS minimum, the bio minimum, the codex switch; the timing (server/scanPace.ts). */
 export interface ScanRouteOptions {
   minDssCr: number;
   bioMinCr: number;
   codexOn: boolean;
+  work?: ScanWorkModel;
+  done?: readonly ScanDone[];
 }
 
 /**

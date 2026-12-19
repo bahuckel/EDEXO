@@ -329,3 +329,16 @@
 .scan-route__legend .k-codex {
   background: #c792ff;
 }
+/* A planet and its moons on the route (owner 2026-12-19): a header for the family, moons set in under their planet. */
+.scan-route__group {
+  list-style: none;
+  margin: 8px 0 4px -22px;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.scan-route__stop.is-moon {
+  margin-left: 14px;
+  font-size: 0.95em;
+}

@@ -11,6 +11,7 @@ import { markScanRouteViewed, scanRouteShip } from "../shipInSystem.js";
 import { createNetlogPosition } from "../netlogPosition.js";
 import type { RouteSystemValuesDTO } from "../../shared/dto/routeSystem.js";
 import { errorText } from "../errorText.js";
+import { scanDoneHere, scanWorkModel } from "../scanPace.js";
 
 /** Systems per batch request (POST /api/route/system-values). */
 const BATCH_MAX = 200;
@@ -117,7 +118,11 @@ export function registerRouteSystemRoutes(app: express.Express, opts: HttpServer
     if (addr == null || !Number.isSafeInteger(addr) || addr <= 0) return void res.status(400).json({ error: "addr: a system address" });
     const name = String(req.query.name ?? (asked == null ? (store.currentSystem ?? "") : "")).slice(0, 80);
     const min = Math.max(0, Number(req.query.min) || 0);
-    const settings = { minDssCr: min, bioMinCr: Math.max(0, Number(req.query.bioMin) || 0), codexOn: req.query.codex === "1" };
+    // The minutes: his work times from his journals (scanPace.ts), and what he did here since arriving (his pace).
+    const dir = opts.getJournalDir?.() ?? "";
+    const work = scanWorkModel(dir);
+    const done = addr === store.currentSystemAddress ? await scanDoneHere(dir, addr).catch(() => []) : [];
+    const settings = { minDssCr: min, bioMinCr: Math.max(0, Number(req.query.bioMin) || 0), codexOn: req.query.codex === "1", work, done };
     const now = Date.now();
     // The ship's body in the current system: the journal's, or the netlog's last near one when newer.
     const hereId = addr === store.currentSystemAddress ? scanRouteShip(store, netlog).atId : null;

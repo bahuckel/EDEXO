@@ -20,7 +20,6 @@ import {
   type ScanNames,
   starColour,
   planetColour,
-  gasGiantTexture,
   bodySize,
   PX_PER_SIZE,
   LABEL_MIN_PX,
@@ -35,6 +34,7 @@ import {
   type ScanRouteScene,
   type Drawn,
 } from "./scanRouteSceneParts";
+import { bodyIcon } from "./scanRouteIcons";
 // The parts' public names stay importable from here, as before the split.
 export { legSpot, nextLeg } from "./scanRouteSceneParts";
 export type { ScanNames, ScanRouteScene, ScanScale, ShipLeg, ShipMark, ShipSpot } from "./scanRouteSceneParts";
@@ -138,7 +138,7 @@ export function createScanRouteScene(
     for (const d of drawn) {
       if (mode === "true") {
         const s = d.size * PX_PER_SIZE * upp;
-        d.mesh.scale.setScalar(s);
+        d.mesh.scale.setScalar(s * d.k);
         d.halo?.scale.setScalar(s);
       }
       if (!d.label) continue;
@@ -246,11 +246,12 @@ export function createScanRouteScene(
       o.traverse((x) => {
         if (x instanceof CSS2DObject) x.element.remove();
         const m = x as THREE.Mesh;
-        m.geometry?.dispose?.();
+        // A sprite's square is three.js' own, shared by every sprite: not ours to dispose.
+        if (!(x instanceof THREE.Sprite)) m.geometry?.dispose?.();
         const mat = m.material as THREE.Material | THREE.Material[] | undefined;
         if (Array.isArray(mat)) mat.forEach((q) => q.dispose());
         else {
-          // A gas giant's look texture goes with its material (a material's dispose leaves its map).
+          // A body's picture goes with its material (a material's dispose leaves its map); the canvas stays cached.
           (mat as THREE.MeshBasicMaterial | undefined)?.map?.dispose?.();
           mat?.dispose?.();
         }
@@ -413,19 +414,34 @@ export function createScanRouteScene(
         group.add(ring);
       }
       const size = bodySize(b);
-      const mesh = new THREE.Mesh(
-        mode === "true" ? sphere : new THREE.SphereGeometry(size, 20, 14),
-        (() => {
-          // A gas giant in its predicted colours (shared/gasGiantLook.ts); every other body its flat colour.
-          const tex = gasGiantTexture(b, d.mainStar, d.systemAddress);
-          return new THREE.MeshBasicMaterial({
-            color: tex ? 0xffffff : b.kind === "star" ? starColour(b.cls) : planetColour(b.cls),
-            map: tex,
+      /*
+        The body as the System map draws it (owner 2026-12-19; scanRouteIcons.ts), facing the camera like an icon,
+        over the orbits and the route (drawn last, no depth test: it sits on the plane they are drawn in). A plain
+        sphere in its type's colour where no picture can be drawn.
+      */
+      const icon = bodyIcon(b, d.mainStar, d.systemAddress);
+      let mesh: THREE.Object3D;
+      let k = 1;
+      if (icon) {
+        const tex = new THREE.CanvasTexture(icon.canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const sprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: b.mapped ? 0.45 : 1, depthTest: false, depthWrite: false }),
+        );
+        sprite.renderOrder = 2;
+        k = 2 * icon.extent;
+        if (mode !== "true") sprite.scale.setScalar(size * k);
+        mesh = sprite;
+      } else {
+        mesh = new THREE.Mesh(
+          mode === "true" ? sphere : new THREE.SphereGeometry(size, 20, 14),
+          new THREE.MeshBasicMaterial({
+            color: b.kind === "star" ? starColour(b.cls) : planetColour(b.cls),
             transparent: b.mapped,
             opacity: b.mapped ? 0.45 : 1,
-          });
-        })(),
-      );
+          }),
+        );
+      }
       mesh.position.copy(at);
       group.add(mesh);
       meshes.set(mesh, b.id);
@@ -448,7 +464,7 @@ export function createScanRouteScene(
           `scan-route-label scan-route-label--${b.target ?? (b.kind === "star" ? "star" : "plain")}`,
           mode === "true" ? at : at.clone().add(new THREE.Vector3(0, -size - 0.4, 0)),
         );
-      drawn.push({ id: b.id, mesh, halo, size, label: lab, stop: near >= 0, orbit: 2 * r });
+      drawn.push({ id: b.id, mesh, k, halo, size, label: lab, stop: near >= 0, orbit: 2 * r });
     }
     // The route: from the arrival star (or the body the ship is at) through the stops in order.
     const start = d.bodies.find((b) => b.id === d.startId);
@@ -471,7 +487,7 @@ export function createScanRouteScene(
       m.position.copy(at);
       group.add(m);
       const lab = label("?", "scan-route-label scan-route-label--missing", mode === "true" ? at : at.clone().add(new THREE.Vector3(0, -0.9, 0)));
-      drawn.push({ id: -1, mesh: m, halo: null, size: 0.45, label: lab, stop: true, orbit: 0 });
+      drawn.push({ id: -1, mesh: m, k: 1, halo: null, size: 0.45, label: lab, stop: true, orbit: 0 });
     }
     // Framed again for another system or scale, or when this one grew or shrank a good deal.
     const key = `${d.addr}|${mode}`;

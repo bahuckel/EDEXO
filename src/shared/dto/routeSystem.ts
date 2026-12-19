@@ -3,6 +3,8 @@
  * valued the way the app values the system the ship is in. Values at 1×: other commanders reported the system, so
  * no first-discovery, first-mapped or first-footfall bonus.
  */
+import type { ScanPace, ScanWorkModel } from "../scanRouteTime.js";
+
 export interface RouteSystemBodyDTO {
   name: string;
   /** The Notable card's tag ("Earth-like", "HMC - Terraformable"), or null for a bio-only body. */
@@ -96,6 +98,10 @@ export interface ScanRouteBodyDTO {
   codexFirst: number;
   /** Known only from EDSM / Spansh: others discovered it, the commander has not scanned it (plan 1.3.4 S-1). */
   others: boolean;
+  /** Its planetary system by name ("AB 1" for "AB 1 c"; shared/scanRouteTime.ts planetarySystemOf): the list's groups. */
+  group: string;
+  /** Biological signals not sampled yet (the signals less the species analysed); null when unknown. */
+  speciesLeft?: number | null;
 }
 
 /** The ship's flight state from the journal's events (shipInSystem.ts). */
@@ -181,4 +187,19 @@ export interface ScanRouteDTO {
   /** The route's values: mapping the DSS targets, sampling the bio ones. */
   routeDssCr: number;
   routeBioCr: number;
+  /** How long the route takes (shared/scanRouteTime.ts); absent where nothing was asked for it. */
+  time?: ScanRouteTimeDTO;
+}
+
+/** The route's minutes: per stop (in `route.order`), the travel to it and the work there, the totals, the model, the pace. */
+export interface ScanRouteTimeDTO {
+  legS: number[];
+  workS: number[];
+  travelS: number;
+  workTotalS: number;
+  totalS: number;
+  /** The work times used and how many of his own measurements each rests on (0: the default). */
+  model: ScanWorkModel;
+  /** His pace in this system so far against the model (two finished legs at least); null before. */
+  pace: ScanPace | null;
 }
