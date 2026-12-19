@@ -3,9 +3,10 @@
  * SLEF), see it beside the ship picked above (owner 2026-12-18: "build vs build comparison, same page": BuildCompare)
  * and what it takes, slot by slot, and put the open steps on the shopping list in one go (planImport.ts).
  *
- * A build read here is kept for the ship picked, on this device, when it is that ship's type (shipBuilds.ts; Nimblor via
- * the owner 2026-12-19: one build per ship, so another ship picked brings its own; owner: refuse other ship types). The
- * ship page then counts what is left against it (buildTemplate.ts).
+ * "Save this build for <ship>" keeps a build read here for the ship picked, on this device, when it is that ship's type
+ * (shipBuilds.ts; Nimblor via the owner 2026-12-19: one build per ship, so another ship picked brings its own; owner:
+ * refuse other ship types; 2026-12-20: a Save button, not kept on reading). The ship page then counts what is left
+ * against it (buildTemplate.ts).
  */
 import { useEffect, useMemo, useState } from "react";
 import type { EngShip } from "@shared/engineeringState";
@@ -15,6 +16,8 @@ import type { EngData } from "./engData";
 import { parseBuilds, planFits, planKey, planListItems, planSteps, type PlanBuild } from "./planImport";
 import type { ListItem } from "./useEngineering";
 import { legacyPaste, removeShipBuild, saveShipBuild, shipBuild, useShipBuild } from "./shipBuilds";
+
+const shipLabel = (ship: EngShip) => ship.name || shipTypeName(ship.type);
 
 export function PlanFromEdsy({
   data,
@@ -37,12 +40,14 @@ export function PlanFromEdsy({
   const [pick, setPick] = useState(() => shipBuild(ship?.id ?? null)?.pick ?? 0);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<number | null>(null);
+  // The text the builds shown were read from (the box may have been edited since).
+  const [readText, setReadText] = useState("");
 
-  /** Keeps a build for the picked ship when it is that ship's type; another type is never kept (owner 2026-12-19). */
-  const keep = (t: string, all: PlanBuild[], i: number) => {
-    const b = all[i];
+  /** Saves the build shown for the picked ship; only for that ship's type (owner 2026-12-19: refuse other ship types). */
+  const save = () => {
+    const b = builds[pick];
     if (!b || !ship?.modules || ship.type.toLowerCase() !== b.ship) return;
-    saveShipBuild(ship.id, { text: t, pick: i, build: b, planKey: planKey(b, all) });
+    saveShipBuild(ship.id, { text: readText, pick, build: b, planKey: planKey(b, builds) });
   };
   const read = async (t: string, at = 0) => {
     setAdded(null);
@@ -50,8 +55,8 @@ export function PlanFromEdsy({
     const i = at < r.builds.length ? at : 0;
     setBuilds(r.builds);
     setPick(i);
+    setReadText(t);
     setError(r.error ?? null);
-    keep(t, r.builds, i);
   };
   // A build kept or pasted before comes back with the view.
   useEffect(() => {
@@ -91,11 +96,7 @@ export function PlanFromEdsy({
             Build{" "}
             <select
               value={pick}
-              onChange={(e) => {
-                const i = Number(e.target.value);
-                setPick(i);
-                keep(text, builds, i);
-              }}
+              onChange={(e) => setPick(Number(e.target.value))}
             >
               {builds.map((b, i) => (
                 <option key={i} value={i}>
@@ -116,25 +117,41 @@ export function PlanFromEdsy({
           </h4>
           {!ship ? (
             <p className="dim tiny">No ship picked: every grade is counted from the start.</p>
-          ) : !sameShip ? (
-            <p className="tiny eng-plan__refused" role="status">
-              Not kept: the ship picked above is a {shipTypeName(ship.type)}, not a {shipTypeName(build.ship)}, so its grades are counted from the start here
-              and the ship page stays as it is. Pick a {shipTypeName(build.ship)} above to keep this build for it.
-            </p>
           ) : (
-            <p className="dim tiny">
-              Compared with {ship.name || shipTypeName(ship.type)}, as of its last Loadout.{" "}
-              {kept && kept.text === text && kept.pick === pick ? (
-                <>
-                  Kept for this ship on this device: its page counts what is left for this build.{" "}
-                  <button type="button" className="eng-link" title="Forget the build kept for this ship" onClick={() => removeShipBuild(ship.id)}>
-                    Remove it
+            <div className="eng-plan__save">
+              {sameShip && ship.modules && kept && kept.text === readText && kept.pick === pick ? (
+                <span className="tiny" role="status">
+                  <span className="eng-plan__saved">✓ Saved for {shipLabel(ship)}</span> on this device: its ship page counts what is left for this build.{" "}
+                  <button type="button" className="eng-link" title="Forget the build saved for this ship" onClick={() => removeShipBuild(ship.id)}>
+                    Remove
                   </button>
+                </span>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--primary ui-btn--sm"
+                    disabled={!sameShip || !ship.modules}
+                    title={!sameShip ? `A ${shipTypeName(build.ship)} build is saved only for a ${shipTypeName(build.ship)}` : undefined}
+                    onClick={save}
+                  >
+                    Save this build for {shipLabel(ship)}
+                  </button>
+                  {!sameShip ? (
+                    <span className="tiny eng-plan__refused" role="status">
+                      Not for this ship: {shipLabel(ship)} is a {shipTypeName(ship.type)}, the build a {shipTypeName(build.ship)}. Its grades are counted from the
+                      start here; pick a {shipTypeName(build.ship)} above to save it for that one.
+                    </span>
+                  ) : !ship.modules ? (
+                    <span className="dim tiny">Board it once to save a build for it: its modules are not known yet.</span>
+                  ) : (
+                    <span className="dim tiny">
+                      {kept ? "Replaces the build saved for it. " : ""}Its ship page then counts what is left for this build; each ship keeps its own.
+                    </span>
+                  )}
                 </>
-              ) : !ship.modules ? (
-                "Board it once to keep a build for it: its modules are not known yet."
-              ) : null}
-            </p>
+              )}
+            </div>
           )}
           <h4 className="eng-h4">Side by side</h4>
           <BuildCompare data={data} build={build} ship={ship} />

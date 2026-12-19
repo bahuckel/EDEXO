@@ -66,39 +66,136 @@ const fmtCombat = (v: number | null, r: Pick<CombatRow, "digits" | "unit" | "per
   return `${n < 0 && Number(text) !== 0 ? "−" : ""}${text}${r.percent ? " %" : r.unit ? ` ${r.unit}` : ""}`;
 };
 
-function CombatTable({ rows, shipName, buildName }: { rows: CombatRow[]; shipName: string; buildName: string }) {
+/**
+ * The numbers side by side in sections (owner 2026-12-20: "needs a slight rework to make it more readable and better
+ * structured"): travel, mass and power, shields, hull, weapons, cost; one card each, the ship, the build and the
+ * difference, rows that are the same dimmed so the ones that differ stand out.
+ */
+const SECTIONS: readonly { title: string; keys: readonly string[] }[] = [
+  { title: "Travel", keys: ["maxJumpLy", "fuelMain", "speed", "boost"] },
+  { title: "Mass and power", keys: ["unladenMass", "cargo", "power"] },
+  { title: "Shields", keys: ["shield", "shield-kinetic", "shield-thermal", "shield-explosive", "shield-regen", "shield-cells"] },
+  { title: "Hull", keys: ["armour", "hull-kinetic", "hull-thermal", "hull-explosive", "hull-caustic", "module-protection"] },
+  { title: "Weapons", keys: ["dps", "dps-kinetic", "dps-thermal", "dps-explosive", "dps-absolute", "dps-sustained", "wep-time", "weapon-heat"] },
+  { title: "Cost", keys: ["rebuy", "value"] },
+];
+
+/** Shorter names inside a section that already says what they are of. */
+const SHORT: Record<string, string> = {
+  shield: "Strength",
+  "shield-kinetic": "Kinetic resistance",
+  "shield-thermal": "Thermal resistance",
+  "shield-explosive": "Explosive resistance",
+  "shield-regen": "Regeneration",
+  "shield-cells": "Cells, all of them",
+  "hull-kinetic": "Kinetic resistance",
+  "hull-thermal": "Thermal resistance",
+  "hull-explosive": "Explosive resistance",
+  "hull-caustic": "Caustic resistance",
+  "dps-sustained": "Damage per second, reloads in",
+  "wep-time": "Firing until the capacitor is dry",
+};
+
+interface NumRow {
+  key: string;
+  label: string;
+  sub: boolean;
+  title?: string;
+  ship: string;
+  build: string;
+  diff: string;
+  cls: string;
+  same: boolean;
+}
+
+function statRow(r: StatRow): NumRow {
+  const d = r.ship != null && r.build != null ? r.build - r.ship : null;
+  const same = d === 0;
+  return {
+    key: r.key,
+    label: SHORT[r.key] ?? r.label,
+    sub: false,
+    ship: fmtStat(r.ship, r),
+    build: fmtStat(r.build, r),
+    diff: d == null || d === 0 ? "" : `${d > 0 ? "+" : "−"}${fmtStat(Math.abs(d), r)}`,
+    cls: d == null || d === 0 || r.better === 0 ? "" : d * r.better > 0 ? "is-good" : "is-bad",
+    same,
+  };
+}
+
+function combatRow(r: CombatRow): NumRow {
+  const finite = r.ship != null && r.build != null && Number.isFinite(r.ship) && Number.isFinite(r.build);
+  const d = finite ? r.build! - r.ship! : null;
+  const shown = d == null ? "" : fmtCombat(Math.abs(d), r);
+  const zero = d == null || /^0(\.0+)?( |$)/.test(shown);
+  return {
+    key: r.key,
+    label: SHORT[r.key] ?? r.label.trim(),
+    sub: r.label.startsWith("  "),
+    ...(r.title ? { title: r.title } : {}),
+    ship: fmtCombat(r.ship, r),
+    build: fmtCombat(r.build, r),
+    diff: zero ? "" : `${d! > 0 ? "+" : "−"}${shown}`,
+    cls: zero || r.better === 0 ? "" : d! * r.better > 0 ? "is-good" : "is-bad",
+    same: d != null && zero,
+  };
+}
+
+function SideBySide({ stats, combat, shipName, buildName, from }: { stats: StatRow[]; combat: CombatRow[]; shipName: string; buildName: string; from: string }) {
+  const byKey = new Map<string, NumRow>([...stats.map((r) => [r.key, statRow(r)] as const), ...combat.map((r) => [r.key, combatRow(r)] as const)]);
+  // No weapons on either side: no Weapons card (its rows would all read 0 and "no limit").
+  const dps = combat.find((r) => r.key === "dps");
+  const unarmed = !!dps && !dps.ship && !dps.build;
+  const cards = SECTIONS.filter((sec) => !(unarmed && sec.title === "Weapons"))
+    .map((sec) => ({ title: sec.title, rows: sec.keys.flatMap((k) => byKey.get(k) ?? []) }))
+    .filter((c) => c.rows.length);
+  if (!cards.length) return null;
   return (
-    <div className="eng-cmp__scroll">
-      <table className="eng-total eng-cmp__stats eng-cmp__combat">
-        <thead>
-          <tr>
-            <th>Combat and flight</th>
-            <th className="eng-num">{shipName}</th>
-            <th className="eng-num">{buildName}</th>
-            <th className="eng-num">Build vs ship</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-            const finite = r.ship != null && r.build != null && Number.isFinite(r.ship) && Number.isFinite(r.build);
-            const d = finite ? r.build! - r.ship! : null;
-            const shown = d == null ? "" : fmtCombat(Math.abs(d), r);
-            const zero = d == null || /^0(\.0+)?( |$)/.test(shown);
-            const cls = zero || r.better === 0 ? "" : d! * r.better > 0 ? "is-good" : "is-bad";
-            return (
-              <tr key={r.key} className={r.label.startsWith("  ") ? "eng-cmp__sub" : undefined}>
-                <th scope="row" title={r.title}>
-                  {r.label.trim()}
-                </th>
-                <td className="eng-num">{fmtCombat(r.ship, r)}</td>
-                <td className="eng-num">{fmtCombat(r.build, r)}</td>
-                <td className={`eng-num ${cls}`}>{zero ? "" : `${d! > 0 ? "+" : "−"}${shown}`}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <p className="eng-cmp__legend tiny">
+        <span>
+          <span className="dim">Ship:</span> <strong>{shipName}</strong> <span className="dim">(its last Loadout)</span>
+        </span>
+        <span>
+          <span className="dim">Build:</span> <strong>{buildName}</strong> <span className="dim">(from {from})</span>
+        </span>
+        <span className="dim">±: the build against the ship, green where it is better</span>
+      </p>
+      <div className="eng-cmpcards">
+        {cards.map((c) => (
+          <section key={c.title} className="eng-cmpcard">
+            <table className="eng-cmpcard__table">
+              <thead>
+                <tr>
+                  <th scope="col">{c.title}</th>
+                  <th scope="col" className="eng-num">
+                    Ship
+                  </th>
+                  <th scope="col" className="eng-num">
+                    Build
+                  </th>
+                  <th scope="col" className="eng-num">
+                    ±
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {c.rows.map((r) => (
+                  <tr key={r.key} className={`${r.sub ? "eng-cmp__sub" : ""}${r.same ? " is-same" : ""}`}>
+                    <th scope="row" title={r.title}>
+                      {r.label}
+                    </th>
+                    <td className="eng-num">{r.ship}</td>
+                    <td className="eng-num">{r.build}</td>
+                    <td className={`eng-num ${r.cls}`}>{r.diff}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -187,35 +284,7 @@ export function BuildCompare({ data, build, ship }: { data: EngData; build: Plan
     });
   return (
     <div className="eng-cmp">
-      {stats.length ? (
-        <div className="eng-cmp__scroll">
-          <table className="eng-total eng-cmp__stats">
-            <thead>
-              <tr>
-                <th />
-                <th className="eng-num">{shipName}</th>
-                <th className="eng-num">{buildName}</th>
-                <th className="eng-num">Build vs ship</th>
-              </tr>
-            </thead>
-            <tbody>
-              {stats.map((r) => {
-                const d = r.ship != null && r.build != null ? r.build - r.ship : null;
-                const cls = d == null || d === 0 || r.better === 0 ? "" : d * r.better > 0 ? "is-good" : "is-bad";
-                return (
-                  <tr key={r.key}>
-                    <th scope="row">{r.label}</th>
-                    <td className="eng-num">{fmtStat(r.ship, r)}</td>
-                    <td className="eng-num">{fmtStat(r.build, r)}</td>
-                    <td className={`eng-num ${cls}`}>{d == null || d === 0 ? "" : `${d > 0 ? "+" : "−"}${fmtStat(Math.abs(d), r)}`}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-      {combat.length ? <CombatTable rows={combat} shipName={shipName} buildName={buildName} /> : null}
+      <SideBySide stats={stats} combat={combat} shipName={shipName} buildName={buildName} from={build.from} />
       {stats.some((r) => r.ship == null && r.key !== "value") ? (
         <p className="dim tiny">Totals not read for {shipName} yet: they come with its next Loadout (login, outfitting or a swap).</p>
       ) : null}
@@ -232,8 +301,12 @@ export function BuildCompare({ data, build, ship }: { data: EngData; build: Plan
           <thead>
             <tr>
               <th>Slot</th>
-              <th>{shipName}</th>
-              <th>{buildName}</th>
+              <th>
+                <span className="dim">Ship ·</span> {shipName}
+              </th>
+              <th>
+                <span className="dim">Build ·</span> {buildName}
+              </th>
             </tr>
           </thead>
           <tbody>

@@ -188,7 +188,7 @@ describe("the Modules view with a kept build", () => {
   });
 });
 
-describe("Compare with an EDSY build keeps a build only for its own ship type", () => {
+describe("Compare with an EDSY build saves a build only for its own ship type", () => {
   let m: ReturnType<typeof mount>;
   beforeEach(() => {
     localStorage.clear();
@@ -206,13 +206,15 @@ describe("Compare with an EDSY build keeps a build only for its own ship type", 
     ]);
   const wait = () => new Promise((r) => setTimeout(r, 30));
 
-  it("keeps a Mandalay build for a Mandalay, refuses an Anaconda build", async () => {
+  it("saves a Mandalay build for a Mandalay on Save only, refuses an Anaconda build", async () => {
     const ship = engShip(7, modules());
+    const saveBtn = () => [...m.host.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent?.startsWith("Save this build for"))!;
     localStorage.setItem(LEGACY_KEY, slef("Anaconda"));
     m.render(<PlanFromEdsy data={data} ship={ship} canSave onAddMany={() => {}} onShowList={() => {}} />);
     await wait();
     m.render(<PlanFromEdsy data={data} ship={ship} canSave onAddMany={() => {}} onShowList={() => {}} />);
-    expect(m.host.textContent).toContain("Not kept: the ship picked above is a Mandalay, not a Anaconda");
+    expect(m.host.textContent).toContain("Not for this ship: Ze Zoom is a Mandalay, the build a Anaconda");
+    expect(saveBtn().disabled).toBe(true);
     expect(shipBuild(7)).toBeNull();
     m.unmount();
     m = mount();
@@ -220,7 +222,11 @@ describe("Compare with an EDSY build keeps a build only for its own ship type", 
     m.render(<PlanFromEdsy data={data} ship={ship} canSave onAddMany={() => {}} onShowList={() => {}} />);
     await wait();
     m.render(<PlanFromEdsy data={data} ship={ship} canSave onAddMany={() => {}} onShowList={() => {}} />);
+    // Read, not saved until Save.
+    expect(shipBuild(7)).toBeNull();
+    expect(saveBtn().textContent).toBe("Save this build for Ze Zoom");
+    await click(saveBtn());
     expect(shipBuild(7)?.build.ship).toBe("mandalay");
-    expect(m.host.textContent).toContain("Kept for this ship on this device");
+    expect(m.host.textContent).toContain("✓ Saved for Ze Zoom");
   });
 });

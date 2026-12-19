@@ -13,6 +13,7 @@ import { loadoutStats, modifiersOf, type EngModifier, type EngShip, type EngShip
 import { itemName, typeOfItem, type EngData } from "./engData";
 import type { ListItem } from "./useEngineering";
 import { blueprintLabel, tiedTo } from "./listLines";
+import { alignToShip } from "./slotAlign";
 
 export interface PlanModule {
   slot: string;
@@ -145,7 +146,9 @@ export interface PlanStep {
 const lowerKeys = <T,>(o: Record<string, T>) => new Map(Object.keys(o).map((k) => [k.toLowerCase(), k]));
 
 /** The build against a ship (or none), slot by slot, for the modules the build has engineered. */
-export function planSteps(data: EngData, build: PlanBuild, ship: EngShip | null): PlanStep[] {
+export function planSteps(data: EngData, pasted: PlanBuild, ship: EngShip | null): PlanStep[] {
+  // On the ship's own slot names (slotAlign.ts: EDSY numbers some ships' slots otherwise).
+  const build = alignToShip(pasted, ship);
   const bps = lowerKeys(data.blueprints);
   const fxs = lowerKeys(data.effects);
   const sameShip = !!ship && ship.type.toLowerCase() === build.ship;
@@ -190,7 +193,8 @@ export function planSteps(data: EngData, build: PlanBuild, ship: EngShip | null)
 }
 
 /** Modules the build has that the ship does not (a different item in the slot, or none), engineered or not. */
-export function planFits(data: EngData, build: PlanBuild, ship: EngShip | null): { slot: string; name: string }[] {
+export function planFits(data: EngData, pasted: PlanBuild, ship: EngShip | null): { slot: string; name: string }[] {
+  const build = alignToShip(pasted, ship);
   const sameShip = !!ship && ship.type.toLowerCase() === build.ship;
   const fitted = new Map((sameShip ? (ship!.modules ?? []) : []).map((m) => [m.slot, m.item.toLowerCase()]));
   return build.modules.filter((m) => fitted.get(m.slot) !== m.item).map((m) => ({ slot: m.slot, name: itemName(data, m.item) }));

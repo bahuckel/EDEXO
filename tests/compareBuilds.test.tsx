@@ -199,7 +199,12 @@ describe("build vs build", () => {
     expect(text).toContain("Combat and flight");
     expect(text).toContain("Damage per second");
     expect(text).toContain("no limit");
-    expect(text).toContain("Hull resistance, kinetic");
+    // In sections (owner 2026-12-20): the Hull card names its resistances shorter.
+    const hull = [...host.querySelectorAll(".eng-cmpcard")].find((c) => c.querySelector("thead th")?.textContent === "Hull");
+    expect(hull?.textContent).toContain("Kinetic resistance");
+    expect([...host.querySelectorAll(".eng-cmpcard thead th:first-child")].map((t) => t.textContent)).toEqual(
+      expect.arrayContaining(["Travel", "Shields", "Hull", "Weapons"]),
+    );
     unmount();
   });
 

@@ -9,6 +9,7 @@ import { shipCombatStats, type ShipCombatStats, type ShipStatsData, type StatMod
 import { itemName, moduleGroup, MODULE_GROUPS, type EngData, type ModuleGroup } from "./engData";
 import { slotWords } from "./listLines";
 import type { PlanBuild } from "./planImport";
+import { alignToShip } from "./slotAlign";
 
 /** One side of a slot: the module and its engineering, in words. */
 export interface SideModule {
@@ -107,7 +108,9 @@ const sameEng = (a: Eng | null, b: Eng | null): boolean =>
  * optional internals); a slot one side leaves empty, or does not have (another ship type), is the other side's alone.
  * Engineering counts as the same when blueprint, grade and experimental are: a build's quality is not a roll.
  */
-export function compareBuild(data: EngData, build: PlanBuild, ship: EngShip | null): CompareRow[] {
+export function compareBuild(data: EngData, pasted: PlanBuild, ship: EngShip | null): CompareRow[] {
+  // On the ship's own slot names (slotAlign.ts): EDSY numbers some ships' slots otherwise, the same modules read as moved.
+  const build = alignToShip(pasted, ship);
   const bps = lowerKeys(data.blueprints);
   const fxs = lowerKeys(data.effects);
   const slots = new Map<string, { group: ModuleGroup; ship?: { item: string; e: Eng | null }; build?: { item: string; e: Eng | null } }>();

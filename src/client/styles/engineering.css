@@ -139,14 +139,6 @@
 .eng-cmp__scroll {
   overflow-x: auto;
 }
-.eng-cmp__stats {
-  max-width: 40rem;
-}
-.eng-cmp__stats th[scope="row"] {
-  color: var(--text-dim);
-  font-weight: 600;
-  white-space: nowrap;
-}
 .eng-cmp__table td {
   vertical-align: top;
 }
@@ -998,10 +990,6 @@
 .eng-bpnote.is-merc {
   border-left-color: var(--info);
 }
-.eng-cmp__combat .eng-cmp__sub th[scope="row"] {
-  padding-left: 1.4rem;
-  font-weight: 400;
-}
 
 /* Engineers (EngineersView.tsx): one card an engineer (Nimblor 2026-12-19). */
 .eng-kinds {
@@ -1090,4 +1078,95 @@
   .eng-kinds .fdb-chip {
     flex: none;
   }
+}
+
+/* Side by side in sections (BuildCompare SideBySide, owner 2026-12-20): one card a section, the same rows dimmed. */
+.eng-cmp__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.2rem;
+  margin: 0 0 0.4rem;
+}
+.eng-cmpcards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(23rem, 100%), 1fr));
+  gap: 0.6rem;
+  align-items: start;
+}
+.eng-cmpcard {
+  min-width: 0;
+  padding: 0.35rem 0.5rem 0.4rem;
+  border: 1px solid var(--accent-a15);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.eng-cmpcard__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+.eng-cmpcard__table thead th {
+  padding: 0.15rem 0.35rem 0.3rem;
+  border-bottom: 1px solid var(--accent-a20);
+  color: var(--text-dim);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.eng-cmpcard__table thead th:first-child {
+  color: var(--accent-bright);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: normal;
+}
+.eng-cmpcard__table thead th.eng-num {
+  text-align: right;
+}
+.eng-cmpcard__table tbody th,
+.eng-cmpcard__table td {
+  padding: 0.15rem 0.35rem;
+  border-bottom: 1px solid var(--accent-a06);
+}
+.eng-cmpcard__table tbody th {
+  font-weight: 400;
+  text-align: left;
+}
+.eng-cmpcard__table td {
+  white-space: nowrap;
+}
+.eng-cmpcard__table tr:last-child th,
+.eng-cmpcard__table tr:last-child td {
+  border-bottom: 0;
+}
+.eng-cmpcard__table .eng-cmp__sub th {
+  padding-left: 1.2rem;
+  color: var(--text-dim);
+}
+.eng-cmpcard__table tr.is-same th,
+.eng-cmpcard__table tr.is-same td {
+  color: var(--text-faint);
+}
+/* The Save bar (PlanFromEdsy). */
+.eng-plan__save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+  margin: 0.2rem 0 0.5rem;
+}
+@media (max-width: 600px) {
+  .eng-cmpcard__table td {
+    white-space: normal;
+  }
+  .eng-cmpcard__table tbody th,
+  .eng-cmpcard__table td,
+  .eng-cmpcard__table thead th {
+    padding-left: 0.2rem;
+    padding-right: 0.2rem;
+  }
+}
+.eng-plan__saved {
+  color: var(--ok-bright);
+  font-weight: 600;
 }
