@@ -9,6 +9,7 @@ import { ownerToolsOn } from "../ownerTools.js";
 import { bodyTrackReport, materialsReport, warmOwnerReadings, writeOwnerCsvs } from "../ownerTrackers.js";
 import { errorText } from "../errorText.js";
 import { journalScreenshots, photoTargets } from "../ownerPhotoTargets.js";
+import { PHOTO_ALERTS_ON } from "../../shared/ownerPhotoTargets.js";
 import { nudgeTestOn, setNudgeTest } from "../ownerNudgeTest.js";
 
 export function registerOwnerRoutes(app: express.Express, opts: HttpServerOptions, ctx: RouteContext): void {
@@ -65,7 +66,9 @@ export function registerOwnerRoutes(app: express.Express, opts: HttpServerOption
       const s = store();
       if (!s) return void res.json({ ok: false, error: "The journals are not read yet" });
       const dir = opts.getJournalDir?.();
-      res.json(photoTargets(s, dir ? await journalScreenshots(dir) : new Map(), nudgeTestOn()));
+      const r = photoTargets(s, dir ? await journalScreenshots(dir) : new Map(), nudgeTestOn());
+      // Off since 2026-12-19 (PHOTO_ALERTS_ON): the counts stay, no rows, so no "Photo here" banner.
+      res.json(PHOTO_ALERTS_ON ? r : { ...r, rows: [] });
     }),
   );
   // The nudge test switch (ownerNudgeTest.ts): every class II a photo target.

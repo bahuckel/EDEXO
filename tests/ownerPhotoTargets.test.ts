@@ -7,10 +7,14 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { photoNoticeOf, photoWindowOf, repeatShotOf, repeatShotsIn, starSide } from "../src/shared/ownerPhotoTargets.js";
+import { PHOTO_ALERTS_ON, photoNoticeOf, photoWindowOf, repeatShotOf, repeatShotsIn, starSide } from "../src/shared/ownerPhotoTargets.js";
 import { brightestStarClass, journalScreenshots, photoTargets, screenshotSystems } from "../src/server/ownerPhotoTargets.js";
 
 describe("the open windows", () => {
+  it("are switched off: the owner DLL's palettes took over (owner 2026-12-19); the windows stay for later", () => {
+    expect(PHOTO_ALERTS_ON).toBe(false);
+  });
+
   it("open only where ringless shots are still few (re-done 2026-12-08 from 929 shots)", () => {
     expect(photoWindowOf("Helium gas giant", null)).toBeNull();
     expect(photoWindowOf("Water giant", 300)?.priority).toBe(1);

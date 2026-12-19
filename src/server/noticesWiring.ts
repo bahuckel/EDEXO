@@ -16,7 +16,7 @@ import { galacticRecords } from "./galacticRecords.js";
 import { mainStarRecord } from "../shared/mainStar.js";
 import { RARE_STAR_FAMILIES } from "../shared/rareStars.js";
 import { DEFAULT_NOTIFY_PREFS } from "../shared/notices.js";
-import { photoNoticeOf, repeatShotsIn } from "../shared/ownerPhotoTargets.js";
+import { PHOTO_ALERTS_ON, photoNoticeOf, repeatShotsIn } from "../shared/ownerPhotoTargets.js";
 import { brightestStarClass } from "./ownerPhotoTargets.js";
 import { ownerToolsOn } from "./ownerTools.js";
 import { nudgeTestOn } from "./ownerNudgeTest.js";
@@ -92,7 +92,8 @@ export function createNoticesWiring({
     galacticRecord: (key) => galacticRecords().get(key) ?? null,
     greenGiant: (rec) => greenGiantForRecord(rec, greenSources()),
     // The owner's photo list, his exe only (owner 2026-12-05): a notice for a gas giant worth a System map photo.
-    ...(ownerToolsOn(getProjectRoot())
+    // Off since 2026-12-19 (PHOTO_ALERTS_ON: the DLL's palettes took over).
+    ...(PHOTO_ALERTS_ON && ownerToolsOn(getProjectRoot())
       ? {
           photoTarget: (scan) =>
             photoNoticeOf(

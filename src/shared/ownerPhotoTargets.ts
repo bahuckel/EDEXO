@@ -8,6 +8,15 @@
  */
 import { switchSide } from "./gasGiantLook";
 
+/**
+ * Off since 2026-12-19 (owner: "since we are using the d3d11 detector for the gas giants, do we still need the photo
+ * here alerts?" - no): the owner DLL's palettes (docs/ggg-other-tools-18122026.md) give each giant's colours by cloud
+ * temperature straight from the game, without the star's tint, and answered the class II nudge test. With this off no
+ * gas giant notice and no "Photo here" banner (server/noticesWiring.ts, routes/ownerRoutes.ts); the windows below stay
+ * as they were, for a later question that needs the disc itself (belts, wisps).
+ */
+export const PHOTO_ALERTS_ON = false;
+
 export interface PhotoWindow {
   /** The journal's PlanetClass. */
   cls: string;
