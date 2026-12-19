@@ -38,6 +38,9 @@ import { PlanFromEdsy } from "./PlanFromEdsy";
 import { BrokerList } from "./BrokerList";
 import { useListApi, type ListItem } from "./useEngineering";
 import { blueprintLabel, tiedTo } from "./listLines";
+import { removeShipBuild, useShipBuild, type SavedBuild } from "./shipBuilds";
+import { isFlagged, isLeft, templateCounts, templateStates } from "./buildTemplate";
+import { planFits, planListItems, planSteps, type PlanStep } from "./planImport";
 
 export { isPreEngineered };
 
@@ -118,9 +121,16 @@ export function ModulesView({
   };
   const modules = ship?.modules ?? null;
   const pickedModule = modules?.find((m) => m.slot === picked) ?? null;
+  // The EDSY build kept for this ship (shipBuilds.ts): with one, the page counts what is left for it (buildTemplate.ts,
+  // Nimblor 2026-12-19); kept only for its own ship type, checked again here.
+  const saved = useShipBuild(ship?.id ?? null);
+  const template = saved && ship && modules && saved.build.ship === ship.type.toLowerCase() ? saved : null;
   // Materials two modules share are counted once, top to bottom (engData shipStates): the line on top, the filter and
   // every row read the same states.
-  const states = useMemo(() => shipStates(data, reply, modules ?? []), [data, reply, modules]);
+  const states = useMemo(
+    () => (template && ship ? templateStates(data, reply, modules ?? [], template.build, ship) : shipStates(data, reply, modules ?? [])),
+    [data, reply, modules, template, ship],
+  );
   // The module's panel sits beside the list on a wide window; under it on a narrower one, where a pick brings it into
   // view (Fable review E1: it opened below the window's edge and the screen looked as if nothing happened).
   const detailRef = useRef<HTMLDivElement>(null);
@@ -162,13 +172,15 @@ export function ModulesView({
           picture={picture}
           onPicture={onPicture}
           states={states}
+          template={template}
           canSave={canSave}
           onAddMany={onAddMany}
           onShowList={onShowList}
         />
       ) : null}
       {mode === "plan" ? (
-        <PlanFromEdsy data={data} ship={ship} canSave={canSave} onAddMany={onAddMany} onShowList={onShowList} />
+        // Keyed by the ship: another ship picked opens with the build kept for it (shipBuilds.ts).
+        <PlanFromEdsy key={ship?.id ?? "none"} data={data} ship={ship} canSave={canSave} onAddMany={onAddMany} onShowList={onShowList} />
       ) : mode === "broker" ? (
         <BrokerList data={data} reply={reply} onMaterial={onMaterial} />
       ) : mode === "types" ? (
@@ -205,11 +217,30 @@ export function ModulesView({
           */}
           <div className="eng-ship__right">
             <div className="eng-ship__cols">
-              <ModuleList data={data} modules={modules} states={states} picked={picked} hovered={hovered} onPick={setPicked} onHover={setHovered} />
+              <ModuleList
+                data={data}
+                modules={modules}
+                states={states}
+                template={template}
+                ship={ship}
+                picked={picked}
+                hovered={hovered}
+                onPick={setPicked}
+                onHover={setHovered}
+              />
               <div className="eng-ship__detail" ref={detailRef}>
                 {pickedModule ? (
                   // Keyed (Fable review K3): another module, or the same slot on another ship, starts with its own blueprint.
-                  <ModuleDetail key={`${ship.id}:${pickedModule.slot}:${pickedModule.item}`} data={data} reply={reply} ship={ship} module={pickedModule} onMaterial={onMaterial} />
+                  <ModuleDetail
+                    key={`${ship.id}:${pickedModule.slot}:${pickedModule.item}`}
+                    data={data}
+                    reply={reply}
+                    ship={ship}
+                    module={pickedModule}
+                    onMaterial={onMaterial}
+                    target={template ? (planSteps(data, template.build, ship).find((s) => s.slot === pickedModule.slot) ?? null) : undefined}
+                    onClose={() => onPicked(null)}
+                  />
                 ) : (
                   <p className="dim eng-hint">Pick a module in the list{picture ? " or on the ship" : ""} for its engineering: the grade to take it to, what that takes, and where to go.</p>
                 )}
@@ -234,6 +265,7 @@ function ShipHead({
   picture,
   onPicture,
   states,
+  template,
   canSave,
   onAddMany,
   onShowList,
@@ -248,6 +280,8 @@ function ShipHead({
   picture: boolean;
   onPicture: (v: boolean) => void;
   states: Map<string, ModState>;
+  /** The EDSY build kept for this ship, when the page counts against it. */
+  template: SavedBuild | null;
   canSave: boolean;
   onAddMany: (its: ListItem[], plan?: string) => void;
   onShowList: () => void;
@@ -261,12 +295,16 @@ function ShipHead({
   const below = all.filter((s) => s.kind === "ready" || s.kind === "locked" || s.kind === "short").length;
   const ready = all.filter((s) => s.kind === "ready").length;
   // Each module's own line (owner 2026-12-15): pressed again, or beside an EDSY build of this ship, a module is one line.
+  // Against a kept build: the build's open steps, the same lines "Compare with an EDSY build" adds (its plan key).
   const left = ship
-    ? (modules ?? []).flatMap((m) => {
-        const it = leftItem(data, m, states.get(m.slot) ?? { kind: "never" });
-        return it ? [tiedTo(it, ship, m)] : [];
-      })
+    ? template
+      ? planListItems(data, planSteps(data, template.build, ship), template.planKey, ship)
+      : (modules ?? []).flatMap((m) => {
+          const it = leftItem(data, m, states.get(m.slot) ?? { kind: "never" });
+          return it ? [tiedTo(it, ship, m)] : [];
+        })
     : [];
+  const tc = template ? templateCounts(states, template.build) : null;
   return (
     <div className="eng-shiphead">
       {ships.length ? (
@@ -282,9 +320,19 @@ function ShipHead({
         </label>
       ) : null}
       {modules && mode === "ship" ? (
-        <span className="eng-shiphead__sum" title={`Below top grade: an engineered module whose blueprint goes higher, or whose grade is not done. ${READY_TITLE}`}>
-          {engineered} of {engineerable} engineered · {below} below top grade · <strong>{ready} ready now</strong>
-        </span>
+        tc && template ? (
+          <span
+            className="eng-shiphead__sum"
+            title={`Counted against the EDSY build kept for this ship: left = below the build's grade, another module to fit, or its experimental effect. ${READY_TITLE}`}
+          >
+            {tc.asBuild} of {tc.engineered} as the build · {tc.left} left{tc.differ ? <span className="eng-shiphead__flag"> · ⚠ {tc.differ} engineered otherwise</span> : null} ·{" "}
+            <strong>{tc.ready} ready now</strong>
+          </span>
+        ) : (
+          <span className="eng-shiphead__sum" title={`Below top grade: an engineered module whose blueprint goes higher, or whose grade is not done. ${READY_TITLE}`}>
+            {engineered} of {engineerable} engineered · {below} below top grade · <strong>{ready} ready now</strong>
+          </span>
+        )
       ) : null}
       {modules && mode === "ship" && left.length ? (
         added != null ? (
@@ -299,9 +347,13 @@ function ShipHead({
             type="button"
             className="ui-btn ui-btn--secondary ui-btn--sm"
             disabled={!canSave}
-            title="Every engineered module below its top grade, to the top of its blueprint, one line a module. Pressed again later, it replaces these lines with what is left then; a line also follows the module's rolls by itself and goes when it is done."
+            title={
+              template
+                ? "What the build still takes, one line a module: its grades and experimental effects. Pressed again later, it replaces these lines with what is left then; a line also follows the module's rolls by itself and goes when it is done."
+                : "Every engineered module below its top grade, to the top of its blueprint, one line a module. Pressed again later, it replaces these lines with what is left then; a line also follows the module's rolls by itself and goes when it is done."
+            }
             onClick={() => {
-              onAddMany(left, `ship:${ship!.id}`);
+              onAddMany(left, template ? template.planKey : `ship:${ship!.id}`);
               setAdded(left.length);
             }}
           >
@@ -320,6 +372,18 @@ function ShipHead({
         ) : null}
         {ship && modules ? <ShipExport shipId={ship.id} /> : null}
       </span>
+      {template && ship && mode === "ship" ? (
+        <span className="eng-shiphead__build dim tiny">
+          Against the EDSY build “{template.build.name || shipTypeName(template.build.ship)}”, kept for this ship on this device ·{" "}
+          <button type="button" className="eng-link" onClick={() => onMode("plan")}>
+            change
+          </button>{" "}
+          ·{" "}
+          <button type="button" className="eng-link" title="Forget the build kept for this ship: the page counts to each blueprint's top grade again" onClick={() => removeShipBuild(ship.id)}>
+            remove
+          </button>
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -330,6 +394,8 @@ function ModuleList({
   data,
   modules,
   states,
+  template,
+  ship,
   picked,
   hovered,
   onPick,
@@ -338,6 +404,8 @@ function ModuleList({
   data: EngData;
   modules: EngModule[];
   states: Map<string, ModState>;
+  template: SavedBuild | null;
+  ship: EngShip;
   picked: string | null;
   hovered: string | null;
   onPick: (s: string) => void;
@@ -345,7 +413,7 @@ function ModuleList({
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const kindOf = (m: EngModule) => states.get(m.slot)?.kind ?? "never";
-  const below = (m: EngModule) => kindOf(m) === "ready" || kindOf(m) === "locked" || kindOf(m) === "short";
+  const below = (m: EngModule) => (template ? isLeft(states.get(m.slot) ?? { kind: "never" }) : kindOf(m) === "ready" || kindOf(m) === "locked" || kindOf(m) === "short");
   const keep = (m: EngModule) => filter === "all" || (filter === "ready" ? kindOf(m) === "ready" : below(m));
   const count = (f: Filter) => modules.filter((m) => f === "all" || (f === "ready" ? kindOf(m) === "ready" : below(m))).length;
   const rows = modules.filter(keep).map((m) => ({ m }));
@@ -356,7 +424,7 @@ function ModuleList({
           [
             ["all", "All"],
             ["ready", "Ready now"],
-            ["below", "Below top grade"],
+            ["below", template ? "Left for the build" : "Below top grade"],
           ] as const
         ).map(([k, label]) => (
           <button
@@ -372,7 +440,15 @@ function ModuleList({
           </button>
         ))}
       </div>
-      {!rows.length ? <p className="dim tiny">{filter === "ready" ? "Nothing to roll now: every next step is short of a material or waits on an engineer." : "Every engineered module is at its top grade."}</p> : null}
+      {!rows.length ? (
+        <p className="dim tiny">
+          {filter === "ready"
+            ? "Nothing to roll now: every next step is short of a material or waits on an engineer."
+            : template
+              ? "Every module is as the build."
+              : "Every engineered module is at its top grade."}
+        </p>
+      ) : null}
       {MODULE_GROUPS.map((g) => {
         const list = rows.filter((r) => moduleGroup(r.m) === g);
         if (!list.length) return null;
@@ -404,11 +480,13 @@ function ModuleList({
                         ) : null}
                       </span>
                       <span
-                        className={`eng-modrow__state is-${st.kind}`}
+                        className={`eng-modrow__state is-${st.kind}${isFlagged(st) ? " is-flag" : ""}`}
                         title={
-                          st.kind === "short" && st.shared
-                            ? "Held for this one alone, but the ready modules above it use some of the same materials first: “Ready now” counts only what you can roll together."
-                            : undefined
+                          isFlagged(st)
+                            ? "Engineered otherwise than the build: another blueprint or another experimental is on it now, and comes off for the build's."
+                            : st.kind === "short" && st.shared
+                              ? "Held for this one alone, but the ready modules above it use some of the same materials first: “Ready now” counts only what you can roll together."
+                              : undefined
                         }
                       >
                         {stateText(st)}
@@ -421,8 +499,17 @@ function ModuleList({
           </section>
         );
       })}
+      {template ? <BuildOnlyFits data={data} template={template} ship={ship} modules={modules} /> : null}
     </div>
   );
+}
+
+/** The build's modules for slots that are empty on this ship: no row in the list stands for them. */
+function BuildOnlyFits({ data, template, ship, modules }: { data: EngData; template: SavedBuild; ship: EngShip; modules: EngModule[] }) {
+  const fitted = new Set(modules.map((m) => m.slot));
+  const empty = planFits(data, template.build, ship).filter((f) => !fitted.has(f.slot));
+  if (!empty.length) return null;
+  return <p className="dim tiny">The build also fits, in slots empty here: {empty.map((f) => f.name).join(", ")}.</p>;
 }
 
 export function ModuleDetail({
@@ -431,6 +518,8 @@ export function ModuleDetail({
   ship = null,
   module: m,
   onMaterial,
+  target,
+  onClose,
 }: {
   data: EngData;
   reply: EngReply;
@@ -438,6 +527,10 @@ export function ModuleDetail({
   ship?: EngShip | null;
   module: EngModule;
   onMaterial: (sym: string) => void;
+  /** The kept build's step for this slot (buildTemplate.ts): null where the build leaves it plain; undefined: no build. */
+  target?: PlanStep | null;
+  /** Closes the panel (Nimblor 2026-12-19: "an option to close the Detail window"). */
+  onClose?: () => void;
 }) {
   const at = ship ? { ship, module: m } : null;
   const mtype = typeOfItem(data, m.item);
@@ -451,7 +544,19 @@ export function ModuleDetail({
       <header className="eng-detail__head">
         <h3>{label}</h3>
         <span className="dim">{itemName(data, m.item)}</span>
+        {onClose ? (
+          <button type="button" className="eng-detail__close" aria-label="Close the module's panel" title="Close" onClick={onClose}>
+            ×
+          </button>
+        ) : null}
       </header>
+      {target !== undefined ? (
+        <p className="eng-detail__build tiny">
+          {target
+            ? `The build: ${target.blueprintName} G${target.to}${target.effectName ? ` + ${target.effectName}` : ""}${target.fitFirst ? ` on ${target.name} (fit it first)` : ""}.`
+            : "The build leaves this module plain."}
+        </p>
+      ) : null}
       {e ? (
         <div className="eng-now">
           <p>

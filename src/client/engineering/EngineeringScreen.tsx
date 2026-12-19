@@ -17,6 +17,7 @@ import { ModulesView, type ModulesMode } from "./ModulesView";
 import { InventoryView } from "./InventoryView";
 import { SynthesisView } from "./SynthesisView";
 import { OnFootView } from "./OnFootView";
+import { EngineersView } from "./EngineersView";
 import { ShoppingListView } from "./ShoppingListView";
 import { liveLine, usePruneDone } from "./listLines";
 
@@ -25,6 +26,7 @@ const VIEW_NAME: Record<EngView, string> = {
   inventory: "Inventory",
   synthesis: "Synthesis",
   onfoot: "On foot",
+  engineers: "Engineers",
   list: "Shopping list",
 };
 const isView = (v: unknown): v is EngView => typeof v === "string" && (ENG_VIEWS as readonly string[]).includes(v);
@@ -126,6 +128,8 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
               <SynthesisView data={data} reply={reply} onMaterial={pickMaterial} />
             ) : view === "onfoot" ? (
               <OnFootView data={data} reply={reply} />
+            ) : view === "engineers" ? (
+              <EngineersView data={data} reply={reply} />
             ) : (
               <ShoppingListView
                 data={data}
@@ -166,6 +170,10 @@ function EngineeringHelp() {
       </p>
       <p>
         <strong>On foot</strong>: your suits and weapons, the next grade's materials, the engineers' mods, and your items and data.
+      </p>
+      <p>
+        <strong>Engineers</strong>: <em>By module</em> lists each ship engineer with the modules they work on and the top grade, filtered by kind of module; <em>Unlocks</em> says how
+        each one is found, invited and unlocked, in the order the game reveals them, with your standing and the distance.
       </p>
       <p>
         <strong>Shopping list</strong>: add anything with “Add to shopping list”; the list adds up what it all takes, shows what is short and where to get it (a trade from your own surplus, the

@@ -341,6 +341,28 @@
 .eng-detail__head h3 {
   margin: 0;
 }
+/* The panel's close (Nimblor 2026-12-19): last in the head, at its right end. */
+.eng-detail__close {
+  order: 9;
+  margin-left: auto;
+  padding: 0 0.4rem;
+  border: 1px solid var(--accent-a20);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: var(--fs-md);
+  line-height: 1.3;
+  cursor: pointer;
+}
+.eng-detail__close:hover,
+.eng-detail__close:focus-visible {
+  color: var(--text);
+  border-color: var(--accent);
+}
+.eng-detail__build {
+  margin: 0.15rem 0 0.35rem;
+  color: var(--accent-bright);
+}
 .eng-now p {
   margin: 0.25rem 0;
 }
@@ -725,6 +747,13 @@
 .eng-shiphead .eng-shipexport {
   margin-top: 0;
 }
+/* The kept build's line (shipBuilds.ts): its own row under the counts and buttons. */
+.eng-shiphead__build {
+  flex-basis: 100%;
+}
+.eng-plan__refused {
+  color: var(--warn);
+}
 .eng-ship--nopic {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -758,6 +787,20 @@
   color: var(--accent-bright);
 }
 .eng-modrow__state.is-never {
+  color: var(--text-faint);
+}
+/* Against a kept build (buildTemplate.ts). */
+/* At the build's grade, or past it on the same blueprint: fine (owner 2026-12-20). */
+.eng-modrow__state.is-match,
+.eng-modrow__state.is-above {
+  color: var(--accent-bright);
+}
+.eng-modrow__state.is-fit,
+.eng-modrow__state.is-flag,
+.eng-shiphead__flag {
+  color: var(--warn);
+}
+.eng-modrow__state.is-extra {
   color: var(--text-faint);
 }
 .eng-modsbox {
@@ -958,4 +1001,93 @@
 .eng-cmp__combat .eng-cmp__sub th[scope="row"] {
   padding-left: 1.4rem;
   font-weight: 400;
+}
+
+/* Engineers (EngineersView.tsx): one card an engineer (Nimblor 2026-12-19). */
+.eng-kinds {
+  flex-wrap: wrap;
+}
+.eng-engcards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+.eng-engcards--unlocks {
+  grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr));
+}
+.eng-engcard {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--accent-a15);
+  border-radius: 6px;
+  background: var(--panel);
+  min-width: 0;
+}
+.eng-engcard.is-unlocked {
+  border-color: var(--accent-a30, var(--accent-a20));
+}
+.eng-engcard__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.3rem;
+  margin-bottom: 0.3rem;
+}
+.eng-engcard__name {
+  color: var(--accent-bright);
+}
+.eng-engcard__head .eng-badge {
+  margin-left: 0.2rem;
+}
+.eng-engcard__where {
+  flex-basis: 100%;
+}
+.eng-engcard__mods {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+.eng-engcard__mods li {
+  padding: 0.05rem 0;
+}
+.eng-engcard__grade {
+  display: inline-block;
+  min-width: 1.7rem;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+.eng-engcard__grade.g5 {
+  color: var(--ok-bright);
+}
+.eng-engcard__grade.g4 {
+  color: var(--accent-bright);
+}
+.eng-engcard__steps {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.2rem 0.6rem;
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.eng-engcard__steps dt {
+  color: var(--text-dim);
+}
+.eng-engcard__steps dd {
+  margin: 0;
+}
+.eng-engcard__steps .eng-ingr {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0 0 0.2rem;
+}
+/* A phone: the kinds in one row that scrolls sideways, not 14 chips stacked above the cards. */
+@media (max-width: 600px) {
+  .eng-kinds {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .eng-kinds .fdb-chip {
+    flex: none;
+  }
 }

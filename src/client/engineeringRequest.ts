@@ -5,8 +5,8 @@
  */
 import { tabStore } from "./tabs/tabStore";
 
-export type EngView = "modules" | "inventory" | "synthesis" | "onfoot" | "list";
-export const ENG_VIEWS: readonly EngView[] = ["modules", "inventory", "synthesis", "onfoot", "list"];
+export type EngView = "modules" | "inventory" | "synthesis" | "onfoot" | "engineers" | "list";
+export const ENG_VIEWS: readonly EngView[] = ["modules", "inventory", "synthesis", "onfoot", "engineers", "list"];
 export const ENGINEERING_VIEW_EVENT = "edexo:engineering-view";
 let pending: EngView | null = null;
 

@@ -358,6 +358,17 @@ export function isPreEngineered(e: { engineer: string | null; engineerId: number
  */
 export type ModState =
   | { kind: "never" | "none" | "pre" | "top" }
+  /*
+    Against an EDSY build kept for the ship (buildTemplate.ts, Nimblor 2026-12-19): at the build's grade ("match"),
+    past it ("above"), engineered where the build has nothing ("extra"), another module fitted than the build's ("fit"),
+    only the build's experimental effect left ("effect").
+  */
+  | { kind: "match"; to: number }
+  | { kind: "above"; level: number; to: number }
+  | { kind: "extra" }
+  | { kind: "fit"; name: string }
+  /** `now`: another experimental is on it (owner 2026-12-20: flagged, as another blueprint is). */
+  | { kind: "effect"; effectName: string; now: string | null }
   | {
       kind: "ready" | "locked" | "short";
       mtype: string;
@@ -370,6 +381,14 @@ export type ModState =
       engineer: string | null;
       need: Record<string, number>;
       shared: boolean;
+      /** Counted against a kept build: `max` is the build's grade; the blueprint's name when the module has another now. */
+      /**
+       * Against a kept build (buildTemplate.ts): its blueprint; `differs`, another blueprint on the module now ("Low
+       * Emissions G5"); `effectNow`, another experimental on it than the build's `effectName`. Either is flagged (owner
+       * 2026-12-20: "if it asks for G3 of upgrade A, but you have G5 of upgrade B it should get flagged. Same thing with
+       * experimentals").
+       */
+      build?: { bpName: string; differs: string | null; effectName: string | null; effectNow: string | null };
     };
 
 export function moduleState(data: EngData, reply: EngReply | null, m: EngModule, used?: Record<string, number>): ModState {
@@ -439,12 +458,28 @@ export function stateText(st: ModState): string {
       return "pre-engineered";
     case "top":
       return "top grade";
+    case "match":
+      return `as the build (G${st.to})`;
+    case "above":
+      return `above the build (G${st.level}, build G${st.to})`;
+    case "extra":
+      return "engineered, not in the build";
+    case "fit":
+      return `fit ${st.name} first (build)`;
+    case "effect":
+      return st.now ? `⚠ the build's experimental: ${st.effectName} (now ${st.now})` : `the build's experimental: ${st.effectName}`;
     case "ready":
-      return `${st.rest ? `rest of G${st.level}` : `G${st.level + 1}`}: ready (${st.engineer})`;
     case "locked":
-      return `${st.rest ? `rest of G${st.level}` : `G${st.level + 1}`}: materials in hand, no engineer for it yet`;
-    case "short":
-      return `${st.rest ? `rest of G${st.level}` : `G${st.level + 1}`}: short ${st.short} material${st.short === 1 ? "" : "s"}${st.shared ? " after the ones above" : ""}`;
+    case "short": {
+      // Against a build: its blueprint named when the module has another one now (that one comes off).
+      const flag = st.build?.differs || st.build?.effectNow ? "⚠ " : "";
+      const step = `${flag}${st.build?.differs ? `${st.build.bpName} ` : ""}${st.rest ? `rest of G${st.level}` : `G${st.level + 1}`}`;
+      const tail =
+        (st.build?.differs ? ` (now ${st.build.differs})` : "") + (st.build?.effectNow ? ` (experimental now ${st.build.effectNow}, build ${st.build.effectName})` : "");
+      if (st.kind === "ready") return `${step}: ready (${st.engineer})${tail}`;
+      if (st.kind === "locked") return `${step}: materials in hand, no engineer for it yet${tail}`;
+      return `${step}: short ${st.short} material${st.short === 1 ? "" : "s"}${st.shared ? " after the ones above" : ""}${tail}`;
+    }
   }
 }
 

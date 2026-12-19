@@ -1,8 +1,11 @@
 /**
  * Modules → "Plan from EDSY" (owner 2026-12-13: "now do the import from EDSY"): paste a build from EDSY (Export →
  * SLEF), see it beside the ship picked above (owner 2026-12-18: "build vs build comparison, same page": BuildCompare)
- * and what it takes, slot by slot, and put the open steps on the shopping list in one go (planImport.ts). The pasted
- * text is kept on this device until it is replaced.
+ * and what it takes, slot by slot, and put the open steps on the shopping list in one go (planImport.ts).
+ *
+ * A build read here is kept for the ship picked, on this device, when it is that ship's type (shipBuilds.ts; Nimblor via
+ * the owner 2026-12-19: one build per ship, so another ship picked brings its own; owner: refuse other ship types). The
+ * ship page then counts what is left against it (buildTemplate.ts).
  */
 import { useEffect, useMemo, useState } from "react";
 import type { EngShip } from "@shared/engineeringState";
@@ -11,16 +14,7 @@ import { BuildCompare } from "./BuildCompare";
 import type { EngData } from "./engData";
 import { parseBuilds, planFits, planKey, planListItems, planSteps, type PlanBuild } from "./planImport";
 import type { ListItem } from "./useEngineering";
-
-const KEY = "edexo.engineering.edsyPlan";
-
-const readKept = (): string => {
-  try {
-    return localStorage.getItem(KEY) ?? "";
-  } catch {
-    return "";
-  }
-};
+import { legacyPaste, removeShipBuild, saveShipBuild, shipBuild, useShipBuild } from "./shipBuilds";
 
 export function PlanFromEdsy({
   data,
@@ -35,27 +29,33 @@ export function PlanFromEdsy({
   onAddMany: (its: ListItem[], plan?: string) => void;
   onShowList: () => void;
 }) {
-  const [text, setText] = useState(readKept);
+  // The build kept for this ship (the view is keyed by the ship: another ship opens with its own); a ship with none
+  // starts from the one paste 1.4.8 kept for every ship.
+  const kept = useShipBuild(ship?.id ?? null);
+  const [text, setText] = useState(() => shipBuild(ship?.id ?? null)?.text ?? legacyPaste());
   const [builds, setBuilds] = useState<PlanBuild[]>([]);
-  const [pick, setPick] = useState(0);
+  const [pick, setPick] = useState(() => shipBuild(ship?.id ?? null)?.pick ?? 0);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<number | null>(null);
 
-  const read = async (t: string) => {
+  /** Keeps a build for the picked ship when it is that ship's type; another type is never kept (owner 2026-12-19). */
+  const keep = (t: string, all: PlanBuild[], i: number) => {
+    const b = all[i];
+    if (!b || !ship?.modules || ship.type.toLowerCase() !== b.ship) return;
+    saveShipBuild(ship.id, { text: t, pick: i, build: b, planKey: planKey(b, all) });
+  };
+  const read = async (t: string, at = 0) => {
     setAdded(null);
     const r = await parseBuilds(t);
+    const i = at < r.builds.length ? at : 0;
     setBuilds(r.builds);
-    setPick(0);
+    setPick(i);
     setError(r.error ?? null);
-    try {
-      if (r.builds.length) localStorage.setItem(KEY, t);
-    } catch {
-      /* storage off: the plan lasts until the view closes */
-    }
+    keep(t, r.builds, i);
   };
-  // A plan pasted before comes back with the view.
+  // A build kept or pasted before comes back with the view.
   useEffect(() => {
-    if (text.trim()) void read(text);
+    if (text.trim()) void read(text, pick);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -89,7 +89,14 @@ export function PlanFromEdsy({
         {builds.length > 1 ? (
           <label className="dim tiny">
             Build{" "}
-            <select value={pick} onChange={(e) => setPick(Number(e.target.value))}>
+            <select
+              value={pick}
+              onChange={(e) => {
+                const i = Number(e.target.value);
+                setPick(i);
+                keep(text, builds, i);
+              }}
+            >
               {builds.map((b, i) => (
                 <option key={i} value={i}>
                   {shipTypeName(b.ship)}
@@ -110,12 +117,24 @@ export function PlanFromEdsy({
           {!ship ? (
             <p className="dim tiny">No ship picked: every grade is counted from the start.</p>
           ) : !sameShip ? (
-            <p className="dim tiny">
-              The ship picked above is a {shipTypeName(ship.type)}, not a {shipTypeName(build.ship)}: every grade is counted from the start. Pick a{" "}
-              {shipTypeName(build.ship)} above to count from its modules.
+            <p className="tiny eng-plan__refused" role="status">
+              Not kept: the ship picked above is a {shipTypeName(ship.type)}, not a {shipTypeName(build.ship)}, so its grades are counted from the start here
+              and the ship page stays as it is. Pick a {shipTypeName(build.ship)} above to keep this build for it.
             </p>
           ) : (
-            <p className="dim tiny">Compared with {ship.name || shipTypeName(ship.type)}, as of its last Loadout.</p>
+            <p className="dim tiny">
+              Compared with {ship.name || shipTypeName(ship.type)}, as of its last Loadout.{" "}
+              {kept && kept.text === text && kept.pick === pick ? (
+                <>
+                  Kept for this ship on this device: its page counts what is left for this build.{" "}
+                  <button type="button" className="eng-link" title="Forget the build kept for this ship" onClick={() => removeShipBuild(ship.id)}>
+                    Remove it
+                  </button>
+                </>
+              ) : !ship.modules ? (
+                "Board it once to keep a build for it: its modules are not known yet."
+              ) : null}
+            </p>
           )}
           <h4 className="eng-h4">Side by side</h4>
           <BuildCompare data={data} build={build} ship={ship} />
