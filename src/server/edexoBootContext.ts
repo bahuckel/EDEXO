@@ -23,6 +23,7 @@ import type { createEddnWatch } from "./eddn/eddnWatch.js";
 import type { EddnCollector } from "./eddn/collector.js";
 import type { createProcgenChecks, knownStarsIndex } from "./procgenChecks.js";
 import type { createGggResearch } from "./gggResearch.js";
+import type { GggD3d11Watcher } from "./gggD3d11.js";
 import type { createSavedBoxels } from "./savedBoxels.js";
 import type { createBoxelRun } from "./boxelRun.js";
 import type { createNeutronLive } from "./neutronLive.js";
@@ -91,6 +92,8 @@ export type BootContext = {
   eddnTick: ReturnType<typeof setInterval>;
   eddnCollector: EddnCollector;
   gggResearch: ReturnType<typeof createGggResearch>;
+  /** edexo_hud.dll's green gas giants (gggD3d11.ts): the owner's exe only, else never set. */
+  gggD3d11?: GggD3d11Watcher;
 
   // Boxels and the neutron route (edexoBootBoxels.ts).
   savedBoxels: ReturnType<typeof createSavedBoxels>;

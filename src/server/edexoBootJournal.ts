@@ -36,6 +36,8 @@ import { createJournalPipeline } from "./journalPipeline.js";
 import { createSpeciesDataWatcher } from "./speciesDataWatcher.js";
 import { createLiveJournalLine } from "./liveJournalLine.js";
 import type { BootContext } from "./edexoBootContext.js";
+import { createGggD3d11Watcher, gggPalettesDir } from "./gggD3d11.js";
+import { ownerToolsOn } from "./ownerTools.js";
 
 export function createJournalServices(ctx: BootContext): void {
   const { store, projectRoot, notices, push, pushFlush } = ctx;
@@ -113,6 +115,26 @@ export function createJournalServices(ctx: BootContext): void {
       if (added) push();
     },
   });
+
+  // Green gas giants seen by edexo_hud.dll's detector in the game's own pictures (gggD3d11.ts): the owner's exe only.
+  const gggDir = gggPalettesDir();
+  if (gggDir && ownerToolsOn(projectRoot)) {
+    ctx.gggD3d11 = createGggD3d11Watcher({
+      dir: gggDir,
+      currentSystemBodies: function* () {
+        const a = store.currentSystemAddress;
+        if (a == null) return;
+        yield* store.liveScansInSystem(a);
+        yield* store.soldScansInSystem(a);
+      },
+      allBodies: function* () {
+        yield* store.explorationScans.values();
+        yield* store.soldExplorationScans.values();
+      },
+      notify: (n, at) => notices.announceGggD3d11(n, at),
+      onAdded: () => push(),
+    });
+  }
 
   // Carriers & Stations refresh themselves once fetched (dataAutoRefresh.ts): 12 h / 24 h unless changed.
   ctx.dataAutoRefresh = startDataAutoRefresh(() => push());

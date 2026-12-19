@@ -128,6 +128,14 @@ export interface NoticesService {
   /** A gas giant to photograph for the nudge research (server/gggResearch.ts; the developer's PC only). */
   announceGggResearch(n: { bodyKey: string; system: string; systemAddress: number; body: string; title: string; text: string }, at: string): boolean;
   /**
+   * A green gas giant edexo_hud.dll's detector saw in the game's own picture (server/gggD3d11.ts; the owner's exe only):
+   * once per body (or per picture key when the body is unknown), ever. True when it was added.
+   */
+  announceGggD3d11(
+    n: { id: string; system: string; systemAddress: number | null; body: string | null; bodyKey: string | null; title: string; text: string },
+    at: string,
+  ): boolean;
+  /**
    * Another commander's find, heard over EDDN, that one of his watch rules wants (docs/plan-01122026-eddn-watch.md):
    * once per rule and thing found, ever. True when it was added.
    */

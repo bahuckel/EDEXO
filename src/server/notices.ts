@@ -245,6 +245,12 @@ export function createNoticesService(opts: {
       if (added) save(c);
       return added;
     },
+    announceGggD3d11(n, at) {
+      if (!n.id.startsWith("ggg-d3d11:")) return false;
+      const added = add(c, { ...n, at, kind: "notable" });
+      if (added) save(c);
+      return added;
+    },
     announceGggResearch(n, at) {
       const added = add(c, { ...n, id: `ggg-research:${n.bodyKey}`, at, kind: "notable" });
       if (added) save(c);
