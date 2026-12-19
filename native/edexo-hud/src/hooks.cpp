@@ -23,6 +23,7 @@
 #include "hooks.h"
 #include "log.h"
 #include "framelog.h"
+#include "gggdetect.h"
 #include "texfix.h"
 #include "geometry.h"
 #include "overlay.h"
@@ -135,6 +136,8 @@ using Draw_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT);
 using DrawIndexedInstanced_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
 using DrawInstanced_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT);
 // The frame log's (framelog.h): the other shader kinds, indirect draws, dispatches, clears and copies.
+using CreateTex2D_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, const D3D11_TEXTURE2D_DESC*,
+                                                  const D3D11_SUBRESOURCE_DATA*, ID3D11Texture2D**);
 using CreatePS_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*,
                                                ID3D11PixelShader**);
 using CreateCS_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*,
@@ -158,6 +161,7 @@ using Resolve_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*
 using Execute_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11CommandList*, BOOL);
 
 // Vtable slots (d3d11.h order: IUnknown 0-2, ID3D11DeviceChild 3-6 for the context).
+constexpr int kSlotCreateTexture2D = 5;
 constexpr int kSlotCreateInputLayout = 11;
 constexpr int kSlotCreateVertexShader = 12;
 constexpr int kSlotCreatePixelShader = 15;
@@ -452,6 +456,7 @@ bool OnDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
   ++g_drawsTotal;
   if ((g_draws & 63) == 0) TrySample(ctx);  // a waiting sample is asked for every 64 draws, never waited on
   if ((g_draws & 255) == 0) FrameLogKeys();
+  GGG_ONLY(if (g_gggPending > 0 && (g_draws & 127) == 0) GggPoll(ctx);)  // owner build: palettes read back
   Summary();
   VsInfo* vi = g_cur;
   if (!vi) return false;
@@ -603,6 +608,9 @@ void STDMETHODCALLTYPE H_DrawInstanced(ID3D11DeviceContext* ctx, UINT count, UIN
   const int tf = Tf(ctx);
   if (tf == 2) return;  // texture fix, mode hide (a test)
   g_args = {"DrawInstanced", count, instances, start, startInstance, 0, false};
+  // Owner build: a planet picture's draw (a full-screen triangle) gives the GGG detector its palette (gggdetect.h).
+  GGG_ONLY(if (g_gggOn && count == 3 && instances == 1 && start == 0 && startInstance == 0 && ctx == g_ctx &&
+               !g_overlayBusy && !g_flSelf && !g_off) GggBeforeDraw(ctx);)
   const bool fl = Fl(ctx);
   if (fl) {
     const UINT a[] = {count, instances, start, startInstance};
@@ -622,6 +630,22 @@ void GuardRecordShader(ID3D11Device* dev, const void* code, SIZE_T size, void* s
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     Fault("CreatePixelShader / CreateComputeShader");
   }
+}
+
+// The frame log's watch: a square picture made starts it (framelog.h). Only while a watch runs (g_flOn).
+void GuardTextureCreated(ID3D11Device* dev, const D3D11_TEXTURE2D_DESC* d) {
+  __try {
+    if (dev == g_dev && d) FrameLogTextureCreated(*d);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    Fault("CreateTexture2D");
+  }
+}
+
+HRESULT STDMETHODCALLTYPE H_CreateTex2D(ID3D11Device* dev, const D3D11_TEXTURE2D_DESC* d, const D3D11_SUBRESOURCE_DATA* init,
+                                        ID3D11Texture2D** out) {
+  HRESULT hr = Orig<CreateTex2D_t>(dev, kSlotCreateTexture2D)(dev, d, init, out);
+  if (SUCCEEDED(hr) && out && *out && g_flOn && !g_flSelf && !g_off) GuardTextureCreated(dev, d);
+  return hr;
 }
 
 HRESULT STDMETHODCALLTYPE H_CreatePS(ID3D11Device* dev, const void* code, SIZE_T size, ID3D11ClassLinkage* link,
@@ -796,7 +820,8 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
     Log("  pinned in memory: %s", pinned ? "yes" : "NO (not watched)");
     if (!pinned) return;
   }
-  const Hook devHooks[] = {{kSlotCreateInputLayout, reinterpret_cast<void*>(&H_CreateIL)},
+  const Hook devHooks[] = {{kSlotCreateTexture2D, reinterpret_cast<void*>(&H_CreateTex2D)},
+                           {kSlotCreateInputLayout, reinterpret_cast<void*>(&H_CreateIL)},
                            {kSlotCreateVertexShader, reinterpret_cast<void*>(&H_CreateVS)},
                            {kSlotCreatePixelShader, reinterpret_cast<void*>(&H_CreatePS)},
                            {kSlotCreateComputeShader, reinterpret_cast<void*>(&H_CreateCS)}};
@@ -832,7 +857,7 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
     g_samplePending = false;
   }
   void** devCopy = LiveCopy(dev, kDeviceSlots, devHooks, 4,
-                            "Device (CreateInputLayout, CreateVertexShader; frame log: Create Pixel/ComputeShader)");
+                            "Device (CreateInputLayout, CreateVertexShader; frame log: Create Pixel/ComputeShader, CreateTexture2D)");
   void** ctxCopy = LiveCopy(immediate, kContextSlots, ctxHooks, static_cast<int>(sizeof(ctxHooks) / sizeof(ctxHooks[0])),
                             "Context (VSSetShader, Draw x4; texture fix: PSSetShader; frame log: indirect draws, dispatches, clears, copies)");
   if (!devCopy || !ctxCopy) {

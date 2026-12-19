@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "framelog.h"
+#include "gggdetect.h"
 #include "texfix.h"
 #include "geometry.h"
 #include "log.h"
@@ -468,6 +469,7 @@ DWORD WINAPI Worker(void*) {
     }
     FrameLogCheckFile(dir);  // a `framelog` file asks for a frame log (framelog.h)
     TexFixCheckFile(dir);    // texture_fix.ini (texfix.h)
+    GGG_ONLY(GggWorkerTick(dir, wic);)  // owner build: the GGG detector's switch file and palettes
     for (;;) {
       DumpJob job;
       AcquireSRWLockExclusive(&g_lock);

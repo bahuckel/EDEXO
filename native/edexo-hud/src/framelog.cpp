@@ -8,7 +8,7 @@
 #define NOMINMAX  // std::min / std::max, not windows.h's macros
 #endif
 #include <windows.h>
-#include <d3d11.h>
+#include <d3d11_1.h>
 #include <dxgi.h>
 #include <wincodec.h>
 
@@ -33,17 +33,44 @@ volatile bool g_flSelf = false;
 
 namespace {
 
-constexpr LONG kIdle = 0, kArming = 1, kArmed = 2, kCapturing = 3, kWriting = 4;
+constexpr LONG kIdle = 0, kArming = 1, kArmed = 2, kCapturing = 3, kWriting = 4, kWatching = 5;
 constexpr ULONGLONG kArmedWaitMs = 1500;  // no frame boundary seen by then: capture by time
 constexpr ULONGLONG kTimedMs = 250;
 constexpr uint64_t kMaxCalls = 60000;
+/*
+  The watch (owner 2026-12-18, the green gas giants: "build the DLL capture"): the game draws a planet's picture once
+  (into a square render target) and reuses it, so a capture asked for by a key only ever sees it read. Watching, every
+  draw's and dispatch's targets are looked at; the square pictures written in the warm-up (5 s) are the game's routine
+  ones, and the first write to any other square picture starts the capture right there, mid-frame, with every constant
+  buffer each call had bound.
+*/
+constexpr ULONGLONG kWatchMaxMs = 180000;
+constexpr UINT kCbPoolBytes = 8u << 20;  // constant buffer copies go into staging buffers this big
+constexpr size_t kCbMaxMb = 512;
+constexpr UINT kCbMaxBytes = 65536;  // of one binding
 
 struct Options {
   int frames = 3;
   bool every = false;
   int maxSnaps = 160;
   int maxMb = 1024;
-  int rows = 32;  // screen-size targets: this many whole rows kept after every draw of frame 1 (0: none)
+  int rows = 32;      // screen-size targets: this many whole rows kept after every draw of frame 1 (0: none)
+  bool watch = false;  // wait for a new square picture to be drawn, then capture from that call
+  bool cbs = false;    // every call's constant buffers (vs / ps / cs), as bound
+  /*
+    The watch's warm-up: square pictures written in it are routine. 2026-12-19: 1 s was too short, the game redraws a
+    256x256 reflection probe (a small G-buffer, then a lit R11G11B10 picture, then two RGBA8 passes) about every 1.5 s,
+    and it started both watches before he could act. 5 s, and only 8-bit colour pictures (the planets' are RGBA8).
+  */
+  int warmMs = 5000;
+  bool anyFormat = false;  // the watch takes float and 10-bit square pictures too
+  /*
+    Pixel shaders (fingerprints) that start the watch, when listed (`ps = <hex>` lines in framelog-watch): only a draw
+    with one of them starts it. 2026-12-19: GGG #67's picture is made by ps 9717AA0C835AFFD8 (64x64 in the FSS, from a
+    256x1 palette); another body's by CFE65F3E3CBACE3E (from a 256x2 one).
+  */
+  uint64_t ps[8] = {};
+  int nps = 0;
 };
 constexpr size_t kStripMb = 512;
 constexpr size_t kMaxStrips = 4000;
@@ -364,11 +391,26 @@ struct Strip {
   std::vector<uint8_t> px;                // tight rows, after the read-back
 };
 
+// One constant buffer as a call had it bound: copied into a staging pool at the call, read back when the capture ends.
+struct CbCopy {
+  int k = 0;
+  uint64_t call = 0;
+  char stage[4] = "";
+  UINT slot = 0, pool = 0, at = 0, bytes = 0, from = 0, width = 0;
+};
+struct CbPool {
+  ID3D11Buffer* buf = nullptr;
+  UINT used = 0;
+  std::vector<uint8_t> px;  // after the read-back
+};
+
 struct Result {
   std::wstring dir, txt;
   std::string text;
   std::vector<Snap> snaps;
   std::vector<Strip> strips;
+  std::vector<CbCopy> cbs;
+  std::vector<CbPool> cbPools;
   UINT screenH = 0;
 };
 
@@ -397,6 +439,16 @@ ID3D11Resource* r_rt0 = nullptr;
 UINT r_rt0Sub = 0;
 DXGI_FORMAT r_rt0Fmt = DXGI_FORMAT_UNKNOWN;
 bool r_rt0Bb = false, r_compute = false;
+// Constant buffers (Options::cbs).
+std::vector<CbCopy> r_cbs;
+std::vector<CbPool> r_cbPools;
+size_t r_cbBytes = 0;
+int r_cbSkipped = 0;
+// The watch (render thread): square pictures the game writes routinely, and what started the capture.
+std::unordered_map<ID3D11Resource*, bool> w_routine;
+volatile bool w_reset = false;  // set by Arm (any thread): the render thread clears w_routine
+ULONGLONG w_at = 0;
+std::string w_hit;
 
 void Ap(const char* fmt, ...) {
   char b[2048];
@@ -815,7 +867,259 @@ void SaveStrip(ID3D11DeviceContext* c, ID3D11Resource* r, DXGI_FORMAT viewFmt) {
   r_strips.push_back(std::move(s));
 }
 
+// ---- the watch and the constant buffers -------------------------------------------------------------------------------
+// A square picture the game could draw a planet into: a 2D texture read by shaders, 32 to 4096 pixels a side, colour.
+bool SquarePicture(const D3D11_TEXTURE2D_DESC& d) {
+  if (d.Width != d.Height || d.Width < 32 || d.Width > 4096 || d.ArraySize != 1 || d.SampleDesc.Count != 1) return false;
+  if (!(d.BindFlags & D3D11_BIND_SHADER_RESOURCE) || (d.BindFlags & D3D11_BIND_DEPTH_STENCIL)) return false;
+  switch (d.Format) {
+    case DXGI_FORMAT_R8G8B8A8_TYPELESS:
+    case DXGI_FORMAT_R8G8B8A8_UNORM:
+    case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
+    case DXGI_FORMAT_B8G8R8A8_TYPELESS:
+    case DXGI_FORMAT_B8G8R8A8_UNORM:
+    case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
+      return true;
+    case DXGI_FORMAT_R10G10B10A2_TYPELESS:
+    case DXGI_FORMAT_R10G10B10A2_UNORM:
+    case DXGI_FORMAT_R11G11B10_FLOAT:
+    case DXGI_FORMAT_R16G16B16A16_TYPELESS:
+    case DXGI_FORMAT_R16G16B16A16_FLOAT:
+      return g_opt.anyFormat;
+    default:
+      return false;
+  }
+}
+
+bool SquarePicture(ID3D11Resource* r, D3D11_TEXTURE2D_DESC* out = nullptr) {
+  if (!r) return false;
+  D3D11_RESOURCE_DIMENSION dim = D3D11_RESOURCE_DIMENSION_UNKNOWN;
+  r->GetType(&dim);
+  if (dim != D3D11_RESOURCE_DIMENSION_TEXTURE2D) return false;
+  D3D11_TEXTURE2D_DESC d{};
+  static_cast<ID3D11Texture2D*>(r)->GetDesc(&d);
+  if (out) *out = d;
+  return SquarePicture(d);
+}
+
+/*
+  A square picture made while watching (any thread: the device's CreateTexture2D), taken by the render thread at its
+  next call. 2026-12-19, the first watch at GGG #67: a draw with a depth buffer (the target panel's hologram, 512x512,
+  drawn every frame once a body is targeted) started it; the planet's own picture was never seen being written, so it
+  may be made by a copy, an upload or right after its texture is made: all three start the watch now, and draws with a
+  depth buffer do not.
+*/
+SRWLOCK w_madeLock = SRWLOCK_INIT;
+bool w_made = false;
+D3D11_TEXTURE2D_DESC w_madeDesc{};
+
+/** The watch timed out: false after ending it (kWatchMaxMs), true while it still runs. Also clears the routine set. */
+bool WatchAlive() {
+  if (w_reset) {
+    w_routine.clear();
+    w_reset = false;
+  }
+  if (GetTickCount64() - w_at <= kWatchMaxMs) return true;
+  Log("frame log: the watch saw no new square picture in %llu s; stopped", static_cast<unsigned long long>(kWatchMaxMs / 1000));
+  g_flOn = false;
+  InterlockedExchange(&g_state, kIdle);
+  if (!GetEnvironmentVariableW(L"EDEXO_HUD_LOG_DIR", nullptr, 0)) MessageBeep(MB_ICONHAND);
+  return false;
+}
+
+std::string PictureText(const D3D11_TEXTURE2D_DESC& d) {
+  return Str("%ux%u %s, mips %u, bind %s", d.Width, d.Height, Fmt(d.Format).c_str(), d.MipLevels, BindText(d.BindFlags).c_str());
+}
+
+/**
+ * The watch, at a copy or an upload into `dst`: true when it is a square picture not written in the watch's warm-up
+ * (w_hit says which); in that second, kept as routine.
+ */
+bool WatchWrite(ID3D11Resource* dst, const char* kind) {
+  if (!WatchAlive() || g_opt.nps) return false;
+  D3D11_TEXTURE2D_DESC d{};
+  if (!SquarePicture(dst, &d)) return false;
+  if (GetTickCount64() - w_at < static_cast<ULONGLONG>(g_opt.warmMs)) {
+    w_routine[dst] = true;
+    return false;
+  }
+  if (w_routine.count(dst)) return false;
+  w_hit = Str("a %s into a square picture not written in the watch's warm-up: %s", kind, PictureText(d).c_str());
+  return true;
+}
+
+/**
+ * The watch, at a draw or dispatch: true when a square picture was made since the last call, or when the call writes
+ * one the game did not write in the watch's warm-up, without a depth buffer (w_hit says which). The first
+ * second's ones are kept as routine. Ends the watch after kWatchMaxMs.
+ */
+bool WatchHit(ID3D11DeviceContext* c, bool compute) {
+  if (!WatchAlive()) return false;
+  const ULONGLONG now = GetTickCount64();
+  const bool warm = now - w_at < static_cast<ULONGLONG>(g_opt.warmMs);
+  AcquireSRWLockExclusive(&w_madeLock);
+  const bool made = w_made;
+  const D3D11_TEXTURE2D_DESC md = w_madeDesc;
+  w_made = false;
+  ReleaseSRWLockExclusive(&w_madeLock);
+  if (made && !warm && !g_opt.nps) {
+    w_hit = "a square picture made (its texture created) just before this call: " + PictureText(md);
+    return true;
+  }
+  if (g_opt.nps) {  // only the listed pixel shaders' draws
+    if (compute || warm) return false;
+    ID3D11PixelShader* ps = nullptr;
+    UINT k = 0;
+    c->PSGetShader(&ps, nullptr, &k);
+    const uint64_t h = ShaderHash(ps);
+    if (ps) ps->Release();
+    for (int i = 0; i < g_opt.nps; ++i)
+      if (h && h == g_opt.ps[i]) {
+        w_hit = Str("a draw with the listed pixel shader %016llX", static_cast<unsigned long long>(h));
+        return true;
+      }
+    return false;
+  }
+  ID3D11Resource* written[8] = {};
+  UINT n = 0;
+  if (compute) {
+    ID3D11UnorderedAccessView* u[8] = {};
+    c->CSGetUnorderedAccessViews(0, 8, u);
+    for (auto* v : u)
+      if (v) {
+        v->GetResource(&written[n++]);
+        v->Release();
+      }
+  } else {
+    ID3D11RenderTargetView* rtv[8] = {};
+    ID3D11DepthStencilView* dsv = nullptr;
+    c->OMGetRenderTargets(8, rtv, &dsv);
+    for (auto* v : rtv)
+      if (v) {
+        if (!dsv) v->GetResource(&written[n++]);  // with a depth buffer: a 3D scene (a hologram), not a picture
+        v->Release();
+      }
+    if (dsv) dsv->Release();
+  }
+  bool hit = false;
+  for (UINT i = 0; i < n; ++i) {
+    ID3D11Resource* r = written[i];
+    D3D11_TEXTURE2D_DESC d{};
+    if (!hit && r && SquarePicture(r, &d)) {
+      if (warm) w_routine[r] = true;
+      else if (!w_routine.count(r)) {
+        hit = true;
+        w_hit = Str("a %s write to a square picture not written in the watch's warm-up: ",
+                    compute ? "dispatch's" : "draw's") +
+                PictureText(d);
+      }
+    }
+    if (r) r->Release();
+  }
+  return hit;
+}
+
+/** One constant buffer binding copied into the pool: "K<n>" (and "@from+bytes" when only a part of it is bound). */
+std::string CopyCb(ID3D11DeviceContext* c, const char* stage, UINT slot, ID3D11Buffer* b, UINT first, UINT num) {
+  D3D11_BUFFER_DESC d{};
+  b->GetDesc(&d);
+  const UINT from = num ? first * 16 : 0;
+  if (from >= d.ByteWidth) return "(outside the buffer)";
+  UINT bytes = num ? std::min(num * 16, d.ByteWidth - from) : d.ByteWidth;
+  bytes = std::min(bytes, kCbMaxBytes);
+  const bool whole = from == 0 && bytes == d.ByteWidth;
+  if (r_cbBytes + bytes > (kCbMaxMb << 20)) {
+    ++r_cbSkipped;
+    return "(not kept: the cap)";
+  }
+  if (r_cbPools.empty() || r_cbPools.back().used + bytes > kCbPoolBytes) {
+    ID3D11Device* dev = nullptr;
+    c->GetDevice(&dev);
+    if (!dev) return "(no device)";
+    D3D11_BUFFER_DESC pd{};
+    pd.ByteWidth = kCbPoolBytes;
+    pd.Usage = D3D11_USAGE_STAGING;
+    pd.CPUAccessFlags = D3D11_CPU_ACCESS_READ | D3D11_CPU_ACCESS_WRITE;
+    CbPool p;
+    dev->CreateBuffer(&pd, nullptr, &p.buf);
+    dev->Release();
+    if (!p.buf) return "(no staging buffer)";
+    // 0xCD everywhere first: a copy the runtime refused reads back as CD CD CD CD, never as zeros.
+    D3D11_MAPPED_SUBRESOURCE m{};
+    g_flSelf = true;
+    if (SUCCEEDED(c->Map(p.buf, 0, D3D11_MAP_WRITE, 0, &m)) && m.pData) {
+      memset(m.pData, 0xCD, kCbPoolBytes);
+      c->Unmap(p.buf, 0);
+    }
+    g_flSelf = false;
+    r_cbPools.push_back(std::move(p));
+  }
+  CbPool& p = r_cbPools.back();
+  g_flSelf = true;
+  if (whole) {
+    c->CopySubresourceRegion(p.buf, 0, p.used, 0, 0, b, 0, nullptr);
+  } else {
+    const D3D11_BOX box{from, 0, 0, from + bytes, 1, 1};
+    c->CopySubresourceRegion(p.buf, 0, p.used, 0, 0, b, 0, &box);
+  }
+  g_flSelf = false;
+  CbCopy k;
+  k.k = static_cast<int>(r_cbs.size()) + 1;
+  k.call = r_seq;
+  strncpy_s(k.stage, stage, _TRUNCATE);
+  k.slot = slot;
+  k.pool = static_cast<UINT>(r_cbPools.size() - 1);
+  k.at = p.used;
+  k.bytes = bytes;
+  k.from = from;
+  k.width = d.ByteWidth;
+  r_cbs.push_back(k);
+  p.used += (bytes + 15) & ~15u;
+  r_cbBytes += bytes;
+  return whole ? Str("K%d", k.k) : Str("K%d@%u+%u", k.k, from, bytes);
+}
+
+/** " cb=[vs0=K1 ps2=K3@256+64 ...]" for the call being logged (Options::cbs). */
+std::string CbText(ID3D11DeviceContext* c, bool compute) {
+  ID3D11DeviceContext1* c1 = nullptr;
+  c->QueryInterface(__uuidof(ID3D11DeviceContext1), reinterpret_cast<void**>(&c1));
+  std::string s;
+  auto stage = [&](const char* name, int which) {
+    ID3D11Buffer* b[D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT] = {};
+    UINT first[D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT] = {}, num[D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT] = {};
+    const UINT count = D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT;
+    if (c1) {
+      if (which == 0) c1->VSGetConstantBuffers1(0, count, b, first, num);
+      else if (which == 1) c1->PSGetConstantBuffers1(0, count, b, first, num);
+      else c1->CSGetConstantBuffers1(0, count, b, first, num);
+    } else {
+      if (which == 0) c->VSGetConstantBuffers(0, count, b);
+      else if (which == 1) c->PSGetConstantBuffers(0, count, b);
+      else c->CSGetConstantBuffers(0, count, b);
+    }
+    for (UINT i = 0; i < count; ++i) {
+      if (!b[i]) continue;
+      s += Str("%s%s%u=%s", s.empty() ? "" : " ", name, i, CopyCb(c, name, i, b[i], first[i], num[i]).c_str());
+      b[i]->Release();
+    }
+  };
+  if (compute) {
+    stage("cs", 2);
+  } else {
+    stage("vs", 0);
+    stage("ps", 1);
+  }
+  if (c1) c1->Release();
+  return s.empty() ? std::string() : " cb=[" + s + "]";
+}
+
 void ReleaseAll() {
+  for (auto& p : r_cbPools)
+    if (p.buf) p.buf->Release();
+  r_cbPools.clear();
+  r_cbs.clear();
+  r_cbBytes = 0;
+  r_cbSkipped = 0;
   for (auto& [r, info] : r_res) r->Release();
   for (auto& [o, id] : r_states) o->Release();
   for (auto& s : r_snaps)
@@ -864,6 +1168,18 @@ void Finish(ID3D11DeviceContext* c, const char* why) {
     if (s.staging) s.staging->Release();
     s.staging = nullptr;
   }
+  for (auto& p : r_cbPools) {
+    D3D11_MAPPED_SUBRESOURCE m{};
+    if (p.buf && SUCCEEDED(c->Map(p.buf, 0, D3D11_MAP_READ, 0, &m)) && m.pData) {
+      p.px.assign(static_cast<const uint8_t*>(m.pData), static_cast<const uint8_t*>(m.pData) + p.used);
+      c->Unmap(p.buf, 0);
+    }
+    if (p.buf) p.buf->Release();
+    p.buf = nullptr;
+  }
+  if (g_opt.cbs)
+    Ap("constant buffers: %zu bindings copied (%zu KB)%s", r_cbs.size(), r_cbBytes >> 10,
+       r_cbSkipped ? Str(", %d more not kept (the %zu MB cap)", r_cbSkipped, kCbMaxMb).c_str() : "");
   Ap("");
   Ap("capture ended: %s. %llu calls (%llu draws, %llu dispatches), %zu resources, %d states and samplers, %zu snapshots "
      "(%zu MB)%s, %zu row strips (%zu MB)%s",
@@ -878,6 +1194,8 @@ void Finish(ID3D11DeviceContext* c, const char* why) {
   out->text.swap(r_out);
   out->snaps.swap(r_snaps);
   out->strips.swap(r_strips);
+  out->cbs.swap(r_cbs);
+  out->cbPools.swap(r_cbPools);
   out->screenH = r_screenH;
   Log("frame log: captured %llu calls in %d frame(s), %zu snapshots read back (%zu); writing %ls",
       static_cast<unsigned long long>(r_calls), r_timed ? 0 : std::min(r_frame, g_opt.frames), out->snaps.size(), read,
@@ -913,6 +1231,15 @@ void InitCapture() {
      "at most %d snapshots / %d MB; %d rows of each screen-size target after every draw of frame 1 (strips.txt).",
      stamp, g_by, g_opt.frames, g_opt.every ? "saved (frame 1)" : "not saved", g_opt.maxSnaps, g_opt.maxMb,
      g_opt.rows);
+  if (g_opt.watch)
+    Ap("The watch (warm-up %d ms, %s): started at the first write to a square picture the game had not written in the "
+       "warm-up, or one made; "
+       "every square picture a call writes is saved after it (\"-after-\"), and the targets calls read are saved in "
+       "every frame (not the screen-size ones).",
+       g_opt.warmMs, g_opt.anyFormat ? "any colour format" : "8-bit colour pictures only");
+  if (g_opt.cbs)
+    Ap("cb=[<stage><slot>=K<n>] on a line: the constant buffer the call had bound there, copied at the call (\"@from+bytes\": "
+       "only that part bound). Their values are listed at the end (\"constants\"), raw in cbuffers.bin.");
   Ap("Lines: #call f<frame> Call(args) vs/ps/cs=<fingerprint, FNV-1a 64 of the bytecode the device got> topo, "
      "rt=[targets] ds=<depth target> vp <x y wxh>, RS/B/DS states (+ref), t=[pixel shader textures] s=[samplers] "
      "vt=[vertex shader textures]. R<n>{view format m<first mip>+<mip count>} = resource n; \"*BB\" = a back buffer. "
@@ -924,10 +1251,22 @@ void Begin() {
   r_startAt = GetTickCount64();
   r_frame = 1;
   InterlockedExchange(&g_state, kCapturing);
-  Ap("capture started %s", r_timed ? "by time (no back-buffer frame boundary in 1.5 s): 250 ms of calls"
-                                   : "at a frame's first draw (the first after the back buffer)");
+  if (g_opt.watch)
+    Ap("capture started by the watch, %.1f s after it was asked for, at %s", static_cast<double>(r_startAt - w_at) / 1000,
+       w_hit.c_str());
+  else
+    Ap("capture started %s", r_timed ? "by time (no back-buffer frame boundary in 1.5 s): 250 ms of calls"
+                                     : "at a frame's first draw (the first after the back buffer)");
   Ap("---- frame 1 ----");
   Log("frame log: capturing (%s)", r_timed ? "by time" : "by frames");
+}
+
+/** The watch saw what it waits for (w_hit): the capture starts at this very call. */
+void WatchStart() {
+  InitCapture();
+  r_prevBb = false;
+  Begin();
+  Log("frame log: the watch started the capture (%s)", w_hit.c_str());
 }
 
 void EndFrame(ID3D11DeviceContext* c) {
@@ -947,9 +1286,18 @@ void Written(ID3D11Resource* r) {
 }
 
 void ReadInput(ID3D11DeviceContext* c, ID3D11Resource* r, UINT sub, DXGI_FORMAT fmt, const char* slot) {
-  if (!r || r_frame != 1) return;
+  if (!r || (r_frame != 1 && !g_opt.watch)) return;
   Res& info = Info(r);
-  if (!info.tex2d || info.ds || !(info.rt || info.uav) || info.snapped == info.version) return;
+  /*
+    The watch also saves the small uncompressed textures a call reads that are not targets (2026-12-19: the 256x1 palette
+    GGG #67's picture is made from). Pictures from the game's files are block-compressed (BC): never saved.
+  */
+  const bool lookup = g_opt.watch && !(info.rt || info.uav) && Bpp(info.td.Format) &&
+                     static_cast<uint64_t>(info.td.Width) * info.td.Height <= 65536;
+  if (!info.tex2d || info.ds || !(info.rt || info.uav || lookup) || info.snapped == info.version) return;
+  // The watch keeps every frame's reads, but not the big ones that are not square pictures (the G-buffer and its kin,
+  // screen-size, every frame).
+  if (g_opt.watch && (info.td.Width > 2048 || info.td.Height > 2048) && !SquarePicture(info.td)) return;
   info.snapped = info.version;
   if (TexFixIsOurs(r)) {  // a clean copy of a game picture (texfix.h): described above, never saved
     Ap("    (R%d: the texture fix's clean copy of a game picture, not saved)", info.id);
@@ -1107,13 +1455,22 @@ void LogDraw(ID3D11DeviceContext* c, const char* kind, const UINT* a, int n, boo
     smp[i]->Release();
   }
   if (!ss.empty()) line += Str(" s=[%s]", ss.c_str());
-  Ap("%s", line.c_str());
+  if (g_opt.cbs) line += CbText(c, compute);
+  r_out += line;  // not through Ap: with the constant buffers a line can pass its 2 KB
+  r_out += "\r\n";
   for (const Input& in : inputs) ReadInput(c, in.r, in.sub, in.fmt, in.slot);
 }
 
 void BeforeDraw(ID3D11DeviceContext* c, const char* kind, const UINT* a, int n, bool compute, ID3D11Buffer* indirect) {
   r_logged = false;
   const LONG st = g_state;
+  if (st == kWatching) {
+    if (!WatchHit(c, compute)) return;
+    WatchStart();
+    LogDraw(c, kind, a, n, compute, indirect);
+    r_logged = true;
+    return;
+  }
   if (st != kArmed && st != kCapturing) return;
   if (!r_init) InitCapture();
   bool bb = false;
@@ -1163,6 +1520,17 @@ void AfterDraw(ID3D11DeviceContext* c) {
   if (r_frame == 1)
     for (int i = 0; i < r_nWritten; ++i)
       SaveStrip(c, r_written[i], r_written[i] == r_rt0 ? r_rt0Fmt : DXGI_FORMAT_UNKNOWN);
+  // The watch: every square picture a call writes, as the call left it (the planet's picture as it is built).
+  if (g_opt.watch)
+    for (int i = 0; i < r_nWritten; ++i) {
+      Res& w = Info(r_written[i]);
+      if (!w.tex2d || w.ds || w.bb || !SquarePicture(w.td)) continue;
+      const bool rt0 = r_written[i] == r_rt0;
+      w.snapped = w.version;
+      SaveSnap(c, r_written[i], w.td, rt0 ? r_rt0Sub : 0, rt0 ? r_rt0Fmt : DXGI_FORMAT_UNKNOWN,
+               Str("R%d-after-%06llu", w.id, static_cast<unsigned long long>(r_seq)),
+               Str("R%d after call #%llu", w.id, static_cast<unsigned long long>(r_seq)));
+    }
   if (r_frame != 1 || r_compute || !r_rt0) return;
   Res& rt = Info(r_rt0);
   if (g_opt.every && rt.tex2d && !rt.ds) {
@@ -1244,6 +1612,7 @@ void ClearUavImpl(ID3D11UnorderedAccessView* v, bool isFloat) {
 
 void CopyImpl(const char* kind, ID3D11Resource* dst, UINT dstSub, UINT x, UINT y, UINT z, ID3D11Resource* src,
               UINT srcSub, const D3D11_BOX* box, DXGI_FORMAT fmt) {
+  if (g_state == kWatching && dst && WatchWrite(dst, kind)) WatchStart();
   if (!Capturing() || !dst) return;
   std::string s = Str("%s %s", kind, R(dst).c_str());
   if (dstSub != ~0u) s += Str("[%u]", dstSub);
@@ -1257,6 +1626,7 @@ void CopyImpl(const char* kind, ID3D11Resource* dst, UINT dstSub, UINT x, UINT y
 }
 
 void UpdateImpl(ID3D11Resource* dst, UINT sub, const D3D11_BOX* box) {
+  if (g_state == kWatching && dst && WatchWrite(dst, "UpdateSubresource")) WatchStart();
   if (!Capturing() || !dst) return;
   std::string s = Str("UpdateSubresource %s[%u]", R(dst).c_str(), sub);
   if (box) s += Str(" box %u %u %u - %u %u %u", box->left, box->top, box->front, box->right, box->bottom, box->back);
@@ -1311,10 +1681,84 @@ void Arm(const Options& o, const char* by) {
   swprintf_s(g_stamp, L"framelog-%04u%02u%02u-%02u%02u%02u", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
   strncpy_s(g_by, by, _TRUNCATE);
   r_init = false;
+  if (o.watch) {
+    w_at = GetTickCount64();
+    w_reset = true;
+    InterlockedExchange(&g_state, kWatching);
+    g_flOn = true;
+    Log("frame log: the watch asked for by %s (frames %d%s, warm-up %d ms%s%s): the first %s after the warm-up starts "
+        "it (up to %llu s)",
+        by, o.frames, o.cbs ? ", constant buffers" : "", o.warmMs, o.anyFormat ? ", any format" : "",
+        o.nps ? Str(", %d pixel shader(s) listed", o.nps).c_str() : "",
+        o.nps ? "draw with a listed pixel shader" : "new square picture the game writes",
+        static_cast<unsigned long long>(kWatchMaxMs / 1000));
+    if (!GetEnvironmentVariableW(L"EDEXO_HUD_LOG_DIR", nullptr, 0)) MessageBeep(MB_OK);
+    return;
+  }
   InterlockedExchange(&g_state, kArmed);
   g_flOn = true;
-  Log("frame log: asked for by %s (frames %d%s); starts at the next frame", by, o.frames,
-      o.every ? ", every draw's target" : "");
+  Log("frame log: asked for by %s (frames %d%s%s); starts at the next frame", by, o.frames,
+      o.every ? ", every draw's target" : "", o.cbs ? ", constant buffers" : "");
+}
+
+/**
+ * Options from a `framelog` or `framelog-watch` file's lines ("key = number"). `watch = 1` puts the watch's own
+ * defaults in first (the lines after it can change them).
+ */
+Options WatchOptions();
+void ParseOptions(const std::string& text, Options& o, bool* watchAsked) {
+  size_t at = 0;
+  while (at < text.size()) {
+    size_t end = text.find('\n', at);
+    if (end == std::string::npos) end = text.size();
+    const std::string line = text.substr(at, end - at);
+    at = end + 1;
+    char key[32] = {};
+    int value = 0;
+    unsigned long long hex = 0;
+    if (sscanf_s(line.c_str(), " ps = %llx", &hex) == 1) {
+      if (o.nps < 8) o.ps[o.nps++] = hex;
+      continue;
+    }
+    if (sscanf_s(line.c_str(), " %31[a-z_] = %d", key, static_cast<unsigned>(sizeof(key)), &value) != 2) continue;
+    const std::string k = key;
+    if (k == "watch" && value) {
+      const int frames = o.frames;
+      o = WatchOptions();
+      o.frames = frames;
+      if (watchAsked) *watchAsked = true;
+    } else if (k == "cbs") o.cbs = value != 0;
+    else if (k == "warm_ms") o.warmMs = std::clamp(value, 0, 60000);
+    else if (k == "any_format") o.anyFormat = value != 0;
+    else if (k == "frames") o.frames = std::clamp(value, 1, 10);
+    else if (k == "every") o.every = value != 0;
+    else if (k == "max_snaps") o.maxSnaps = std::clamp(value, 1, 1000);
+    else if (k == "max_mb") o.maxMb = std::clamp(value, 16, 8192);
+    else if (k == "rows") o.rows = std::clamp(value, 0, 256);
+  }
+}
+
+std::string ReadSmallFile(const std::wstring& path) {
+  HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0,
+                         nullptr);
+  if (h == INVALID_HANDLE_VALUE) return std::string();
+  char buf[1024] = {};
+  DWORD got = 0;
+  ReadFile(h, buf, sizeof(buf) - 1, &got, nullptr);
+  CloseHandle(h);
+  return std::string(buf, got);
+}
+
+/** The watch's options: four frames from the call that starts it, constant buffers, no strips, room for pictures. */
+Options WatchOptions() {
+  Options o;
+  o.watch = true;
+  o.cbs = true;
+  o.rows = 0;
+  o.frames = 4;
+  o.maxSnaps = 400;
+  o.maxMb = 2048;
+  return o;
 }
 
 // ---- writing it (a thread per capture) ----------------------------------------------------------------------------------
@@ -1468,6 +1912,54 @@ std::string Convert(IWICImagingFactory* wic, const std::wstring& dir, Snap& s) {
              mean(3), nan, inf, ok ? "" : " (the PNG could not be written)", dds ? "; raw values in the .dds" : "");
 }
 
+/**
+ * The constant buffers' values: each binding's bytes once (the same bytes again: "= K<m>"), as float rows with their
+ * bits beside them (an integer reads as a tiny float); all of them raw in cbuffers.bin, at the offset given.
+ */
+std::string ConstantsText(const std::wstring& dir, const std::vector<CbCopy>& cbs, const std::vector<CbPool>& pools) {
+  std::string out = "\r\nconstants (K<n> <call> <stage><slot>: bytes, the buffer's size, from where; c<row>: four floats | their "
+                    "bits; \"copy refused\" = the runtime did not copy it, the bytes are the pool's CD fill):\r\n";
+  std::unordered_map<uint64_t, int> seen;
+  std::string bin;
+  for (const CbCopy& k : cbs) {
+    const CbPool& p = pools[k.pool];
+    if (k.at + k.bytes > p.px.size()) {
+      out += Str("K%d #%llu %s%u: not read back\r\n", k.k, static_cast<unsigned long long>(k.call), k.stage, k.slot);
+      continue;
+    }
+    const uint8_t* b = p.px.data() + k.at;
+    uint64_t hash = 1469598103934665603ull ^ k.bytes;
+    bool refused = k.bytes >= 4;
+    for (UINT i = 0; i < k.bytes; ++i) {
+      hash = (hash ^ b[i]) * 1099511628211ull;
+      if (b[i] != 0xCD) refused = false;
+    }
+    auto it = seen.find(hash);
+    if (it != seen.end()) {
+      out += Str("K%d #%llu %s%u = K%d\r\n", k.k, static_cast<unsigned long long>(k.call), k.stage, k.slot, it->second);
+      continue;
+    }
+    seen.emplace(hash, k.k);
+    out += Str("K%d #%llu %s%u: %u bytes of %u from %u; cbuffers.bin at %zu%s\r\n", k.k,
+               static_cast<unsigned long long>(k.call), k.stage, k.slot, k.bytes, k.width, k.from, bin.size(),
+               refused ? "; copy refused" : "");
+    if (!refused)
+      for (UINT row = 0; row * 16 < k.bytes; ++row) {
+        float f[4] = {};
+        uint32_t u[4] = {};
+        const UINT n = std::min<UINT>(16, k.bytes - row * 16);
+        memcpy(f, b + row * 16, n);
+        memcpy(u, b + row * 16, n);
+        out += Str("  c%u: %.9g %.9g %.9g %.9g | %08X %08X %08X %08X\r\n", row, f[0], f[1], f[2], f[3], u[0], u[1], u[2],
+                   u[3]);
+      }
+    bin.append(reinterpret_cast<const char*>(b), k.bytes);
+  }
+  CreateDirectoryW(dir.c_str(), nullptr);
+  if (!WriteBytes(dir + L"\\cbuffers.bin", bin.data(), bin.size())) out += "(cbuffers.bin could not be written)\r\n";
+  return out;
+}
+
 DWORD WINAPI Writer(void* arg) {
   Result* r = static_cast<Result*>(arg);
   HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -1488,6 +1980,7 @@ DWORD WINAPI Writer(void* arg) {
     }
   }
   r->text += tail;
+  if (!r->cbs.empty()) r->text += ConstantsText(r->dir, r->cbs, r->cbPools);
   HANDLE h = CreateFileW(r->txt.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL,
                          nullptr);
   bool ok = false;
@@ -1528,6 +2021,16 @@ void FrameLogShader(void* shader, uint64_t hash) {
 
 uint64_t FrameLogShaderHash(void* shader) { return ShaderHash(shader); }
 
+void FrameLogTextureCreated(const D3D11_TEXTURE2D_DESC& d) {
+  if (g_state != kWatching || !SquarePicture(d) || GetTickCount64() - w_at < static_cast<ULONGLONG>(g_opt.warmMs)) return;
+  AcquireSRWLockExclusive(&w_madeLock);
+  if (!w_made) {
+    w_made = true;
+    w_madeDesc = d;
+  }
+  ReleaseSRWLockExclusive(&w_madeLock);
+}
+
 /** The game in front: keys pressed in another program never start a capture. */
 static bool GameInFront() {
   HWND w = GetForegroundWindow();
@@ -1543,17 +2046,30 @@ void FrameLogKeys() {
     program, and a capture is a render-thread stall and up to 1.5 GB on disk): only with a `framelog-keys` file beside
     the log (FrameLogCheckFile), and only with the game in front.
   */
+  static bool wasWatch = false;
   if (!g_keysOn) {
-    was = false;
+    was = wasWatch = false;
     return;
   }
-  if (GetAsyncKeyState(VK_F11) >= 0) {
-    was = false;
+  const bool f11 = GetAsyncKeyState(VK_F11) < 0, f10 = GetAsyncKeyState(VK_F10) < 0;
+  if (!f11 && !f10) {
+    was = wasWatch = false;
     return;
   }
   const bool ctrl = GetAsyncKeyState(VK_CONTROL) < 0, shift = GetAsyncKeyState(VK_SHIFT) < 0,
              alt = GetAsyncKeyState(VK_MENU) < 0;
-  const bool now = ctrl && (shift || alt);
+  // Ctrl+Shift+F10: the watch (a new square picture drawn starts the capture, with the constant buffers).
+  const bool watch = f10 && ctrl && shift && !alt;
+  if (watch && !wasWatch && GameInFront()) {
+    // A `framelog-watch` file beside the log can change the watch's options without a restart (warm_ms, frames ...).
+    Options o = WatchOptions();
+    const std::string tune = ReadSmallFile(std::wstring(LogDir()) + L"\\framelog-watch");
+    if (!tune.empty()) ParseOptions(tune, o, nullptr);
+    o.watch = true;
+    Arm(o, tune.empty() ? "Ctrl+Shift+F10 (the watch)" : "Ctrl+Shift+F10 (the watch, with framelog-watch)");
+  }
+  wasWatch = watch;
+  const bool now = f11 && ctrl && (shift || alt);
   if (now && !was && GameInFront()) {
     Options o;
     o.every = alt && !shift;
@@ -1567,33 +2083,10 @@ void FrameLogCheckFile(const std::wstring& dir) {
   const std::wstring path = dir + L"\\framelog";
   if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return;
   Options o;
-  HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0,
-                         nullptr);
-  if (h != INVALID_HANDLE_VALUE) {
-    char buf[1024] = {};
-    DWORD got = 0;
-    ReadFile(h, buf, sizeof(buf) - 1, &got, nullptr);
-    CloseHandle(h);
-    std::string text(buf, got);
-    size_t at = 0;
-    while (at < text.size()) {
-      size_t end = text.find('\n', at);
-      if (end == std::string::npos) end = text.size();
-      const std::string line = text.substr(at, end - at);
-      at = end + 1;
-      char key[32] = {};
-      int value = 0;
-      if (sscanf_s(line.c_str(), " %31[a-z_] = %d", key, static_cast<unsigned>(sizeof(key)), &value) != 2) continue;
-      const std::string k = key;
-      if (k == "frames") o.frames = std::clamp(value, 1, 10);
-      else if (k == "every") o.every = value != 0;
-      else if (k == "max_snaps") o.maxSnaps = std::clamp(value, 1, 1000);
-      else if (k == "max_mb") o.maxMb = std::clamp(value, 16, 8192);
-      else if (k == "rows") o.rows = std::clamp(value, 0, 256);
-    }
-  }
+  bool watchAsked = false;
+  ParseOptions(ReadSmallFile(path), o, &watchAsked);
   DeleteFileW(path.c_str());
-  Arm(o, "the framelog file");
+  Arm(o, watchAsked ? "the framelog file (the watch)" : "the framelog file");
 }
 
 void FrameLogBeforeDraw(ID3D11DeviceContext* c, const char* kind, const UINT* args, int n, bool compute,

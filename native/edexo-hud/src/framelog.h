@@ -10,6 +10,15 @@
 // was read (framelog-<time>\sNNN-....png), and the back buffer as it was at the frame's end: NaN pixels painted
 // magenta, infinities yellow, HDR tone-mapped; per-channel min / max / mean and NaN / infinity counts in the text.
 // The game's own textures (its files' pictures) are described, never saved. Nothing is changed in the game's frame.
+//
+// The watch (owner 2026-12-18, the green gas giants): Ctrl+Shift+F10, or `watch = 1` in the `framelog` file. The game
+// draws a planet's picture into a square render target once and reuses it, so a capture by key only sees it read.
+// Watching, the square pictures written in the warm-up (5 s; 8-bit colour ones) are taken as routine; the first draw (without a depth
+// buffer: a 3D scene such as the target panel's hologram is not a picture), dispatch, copy or upload writing another one,
+// or a square picture's texture being made, starts the capture at that very call, for `frames` frames, with every call's constant buffers (vs / ps / cs, as bound, the
+// values at the end of the text and raw in cbuffers.bin), every square picture saved after each call that writes it,
+// and the targets calls read saved in every frame. Nothing new within 3 minutes: the watch ends. `cbs = 1` adds the
+// constant buffers to an ordinary capture too.
 #pragma once
 #include <d3d11.h>
 
@@ -22,6 +31,8 @@ void FrameLogReady();
 void FrameLogShader(void* shader, uint64_t hash);
 // A shader's fingerprint (0 when it was not seen created).
 uint64_t FrameLogShaderHash(void* shader);
+// A 2D texture the device made (any thread): while watching, a square picture made starts the capture at the next call.
+void FrameLogTextureCreated(const D3D11_TEXTURE2D_DESC& d);
 // The render thread, every few hundred draws: the hotkeys.
 void FrameLogKeys();
 // The overlay's worker, every 300 ms: a `framelog` file in `dir` asks for a capture.

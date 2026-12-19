@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, rmSync, existsSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, rmSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -206,6 +206,18 @@ if (process.env.EDEXO_OWNER_TOOLS === "1") {
   if (existsSync(join(res, "web", "index.html"))) {
     writeFileSync(join(res, "owner-tools.flag"), "Research tools on (owner build only; never ship this file).\n", "utf8");
     console.info("[dist:win] owner tools: on in win-unpacked only");
+    /*
+      The GGG detector (native/edexo-hud/src/gggdetect.h; owner 2026-12-19 "GGG-Detector DLL will be only for my exe for
+      now"): the owner's build of edexo_hud.dll replaces the shipped one in win-unpacked only.
+    */
+    const ggg = spawnSync(process.execPath, [join("native", "edexo-hud", "build.mjs"), "--ggg"], { stdio: "inherit" });
+    const gggDll = join("build", "native", "edexo-hud-ggg", "edexo_hud.dll");
+    if (ggg.status === 0 && existsSync(gggDll) && existsSync(join(res, "edexo"))) {
+      copyFileSync(gggDll, join(res, "edexo", "edexo_hud.dll"));
+      console.info("[dist:win] owner tools: edexo_hud.dll with the GGG detector in win-unpacked only");
+    } else {
+      console.warn("[dist:win] owner tools: the GGG detector's DLL was not built; win-unpacked keeps the shipped one");
+    }
   }
 }
 

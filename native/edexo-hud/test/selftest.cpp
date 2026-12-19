@@ -22,6 +22,7 @@
 
 namespace {
 int g_failed = 0;
+bool g_ggg = false;  // the owner's build (build.mjs --ggg): the GGG detector is in it
 void Check(bool ok, const char* what) {
   std::printf("%s %s\n", ok ? "PASS" : "FAIL", what);
   if (!ok) ++g_failed;
@@ -738,6 +739,243 @@ void FrameLogTest(HMODULE hud, const std::wstring& dir) {
         "back buffer's");
   Check(text.find("FAULT") == std::string::npos, "frame log: no faults");
 
+  // The watch (owner 2026-12-18): `watch = 1` waits. The float target, drawn every frame from the start, is routine; a
+  // new 64x64 RGBA8 picture drawn from 1.5 s on starts the capture at that draw, with the pixel shader's constants
+  // (1.5 2 3 4) and the picture saved after the draw.
+  {
+    DeleteFrameLogs(dir);
+    D3D11_TEXTURE2D_DESC wd{};
+    wd.Width = wd.Height = 64;
+    wd.MipLevels = wd.ArraySize = 1;
+    wd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    wd.SampleDesc.Count = 1;
+    wd.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    ID3D11Texture2D* wpic = nullptr;
+    ID3D11RenderTargetView* wrtv = nullptr;
+    if (SUCCEEDED(dev->CreateTexture2D(&wd, nullptr, &wpic))) dev->CreateRenderTargetView(wpic, nullptr, &wrtv);
+    const float wvals[4] = {1.5f, 2.0f, 3.0f, 4.0f};
+    D3D11_BUFFER_DESC cbd{};
+    cbd.ByteWidth = 16;
+    cbd.Usage = D3D11_USAGE_DEFAULT;
+    cbd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    const D3D11_SUBRESOURCE_DATA cbinit{wvals, 0, 0};
+    ID3D11Buffer* wcb = nullptr;
+    dev->CreateBuffer(&cbd, &cbinit, &wcb);
+    ID3DBlob* pkb = Compile("cbuffer k : register(b0) { float4 v; };\n"
+                            "float4 main(float4 pos : SV_Position) : SV_Target { return v / 4; }\n",
+                            "ps_5_0");
+    ID3D11PixelShader* psK = nullptr;
+    if (pkb) dev->CreatePixelShader(pkb->GetBufferPointer(), pkb->GetBufferSize(), nullptr, &psK);
+    // A 4x1 palette the draw reads (a plain texture, not a target): the watch saves small uncompressed ones too.
+    const uint32_t palPx[4] = {0xFF0000FFu, 0xFF00FF00u, 0xFFFF0000u, 0xFFFFFFFFu};
+    D3D11_TEXTURE2D_DESC pald{};
+    pald.Width = 4;
+    pald.Height = 1;
+    pald.MipLevels = pald.ArraySize = 1;
+    pald.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    pald.SampleDesc.Count = 1;
+    pald.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    const D3D11_SUBRESOURCE_DATA palInit{palPx, 16, 0};
+    ID3D11Texture2D* pal = nullptr;
+    ID3D11ShaderResourceView* palSrv = nullptr;
+    if (SUCCEEDED(dev->CreateTexture2D(&pald, &palInit, &pal))) dev->CreateShaderResourceView(pal, nullptr, &palSrv);
+    Check(wrtv && wcb && psK && palSrv, "frame log watch: the new picture, its constants, its palette and its shader");
+    const char watchAsk[] = "watch = 1\r\nframes = 1\r\nwarm_ms = 1000\r\n";
+    WriteFileBytes(dir + L"\\framelog", watchAsk, sizeof(watchAsk) - 1);
+    std::wstring wtxt;
+    const ULONGLONG w0 = GetTickCount64();
+    while (GetTickCount64() - w0 < 12000 && wtxt.empty()) {
+      if (bbv && hdrRtv && wrtv && psK) {
+        ctx->ClearRenderTargetView(hdrRtv, black);
+        ctx->OMSetRenderTargets(1, &hdrRtv, nullptr);
+        ctx->RSSetViewports(1, &vp);
+        ctx->RSSetState(rs);
+        ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        ctx->IASetInputLayout(nullptr);
+        ctx->VSSetShader(vs, nullptr, 0);
+        ctx->PSSetShader(psNan, nullptr, 0);
+        ctx->Draw(3, 0);
+        if (GetTickCount64() - w0 > 1500) {
+          ctx->OMSetRenderTargets(1, &wrtv, nullptr);
+          ctx->PSSetShader(psK, nullptr, 0);
+          ctx->PSSetConstantBuffers(0, 1, &wcb);
+          ctx->PSSetShaderResources(0, 1, &palSrv);
+          ctx->Draw(3, 0);
+          ctx->PSSetShaderResources(0, 1, &none);
+        }
+        ctx->OMSetRenderTargets(1, &bbv, nullptr);
+        ctx->PSSetShader(psRead, nullptr, 0);
+        ctx->PSSetShaderResources(0, 1, &hdrSrv);
+        ctx->PSSetSamplers(0, 1, &smp);
+        ctx->Draw(3, 0);
+        ctx->PSSetShaderResources(0, 1, &none);
+      }
+      swap->Present(0, 0);
+      Sleep(15);
+      wtxt = FirstFile(dir, L"framelog-*.txt");
+    }
+    Sleep(500);
+    std::string wt;
+    if (!wtxt.empty()) {
+      std::ifstream f(wtxt, std::ios::binary);
+      std::stringstream ss;
+      ss << f.rdbuf();
+      wt = ss.str();
+    }
+    Check(wt.find("capture started by the watch") != std::string::npos &&
+              wt.find("square picture not written in the watch's warm-up: 64x64 R8G8B8A8_UNORM") != std::string::npos,
+          "frame log watch: started by the new RGBA8 picture, not by the float target drawn from the start");
+    Check(wt.find(" cb=[ps0=K") != std::string::npos, "frame log watch: the draw's pixel shader constants listed");
+    Check(wt.find("c0: 1.5 2 3 4 |") != std::string::npos, "frame log watch: the constants' values (1.5 2 3 4)");
+    std::wstring wfolder = wtxt.empty() ? std::wstring() : wtxt.substr(0, wtxt.size() - 4);
+    int afters = 0;
+    if (!wfolder.empty()) FirstFile(wfolder, L"*-after-*.png", &afters);
+    Check(afters >= 1, "frame log watch: the picture saved after the draw that wrote it");
+    Check(wt.find("as call #") != std::string::npos && wt.find("(4x1 R8G8B8A8_UNORM)") != std::string::npos,
+          "frame log watch: the small palette the draw read saved too");
+    Check(wt.find("FAULT") == std::string::npos, "frame log watch: no faults");
+    if (palSrv) palSrv->Release();
+    if (pal) pal->Release();
+    if (psK) psK->Release();
+    if (pkb) pkb->Release();
+    if (wcb) wcb->Release();
+    if (wrtv) wrtv->Release();
+    if (wpic) wpic->Release();
+  }
+
+  // The GGG detector (gggdetect.h): with the `ggg-detector` file, a planet picture's draw (full-screen triangle into a
+  // square R32_FLOAT + RGBA8 + RGBA8 set, t0 a 256x1 palette, pixel shader constants in slot 2) gives a palette PNG, its
+  // constants and a palettes.tsv row; a green palette also a ggg-found.tsv row and a log line. Only in the owner's
+  // build: the others ignore the file.
+  {
+    const std::wstring gdir = dir + L"\\ggg-palettes";
+    for (const wchar_t* pat : {L"\\*.png", L"\\*.bin", L"\\*.tsv"}) {
+      WIN32_FIND_DATAW fd;
+      HANDLE fh = FindFirstFileW((gdir + pat).c_str(), &fd);
+      if (fh != INVALID_HANDLE_VALUE) {
+        do DeleteFileW((gdir + L"\\" + fd.cFileName).c_str());
+        while (FindNextFileW(fh, &fd));
+        FindClose(fh);
+      }
+    }
+    RemoveDirectoryW(gdir.c_str());
+    ID3D11Texture2D* gt[3] = {};
+    ID3D11RenderTargetView* gr[3] = {};
+    const DXGI_FORMAT gf[3] = {DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM};
+    for (int i = 0; i < 3; ++i) {
+      D3D11_TEXTURE2D_DESC gtd{};
+      gtd.Width = gtd.Height = 32;
+      gtd.MipLevels = gtd.ArraySize = 1;
+      gtd.Format = gf[i];
+      gtd.SampleDesc.Count = 1;
+      gtd.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+      if (SUCCEEDED(dev->CreateTexture2D(&gtd, nullptr, &gt[i]))) dev->CreateRenderTargetView(gt[i], nullptr, &gr[i]);
+    }
+    uint32_t gpal[256];
+    for (int i = 0; i < 256; ++i) gpal[i] = i >= 200 ? 0xFF00E600u : 0xFF808080u;  // grey, green from 200 on (ABGR)
+    D3D11_TEXTURE2D_DESC gpd{};
+    gpd.Width = 256;
+    gpd.Height = 1;
+    gpd.MipLevels = gpd.ArraySize = 1;
+    gpd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    gpd.SampleDesc.Count = 1;
+    gpd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    const D3D11_SUBRESOURCE_DATA gpi{gpal, 1024, 0};
+    ID3D11Texture2D* gpt = nullptr;
+    ID3D11ShaderResourceView* gps = nullptr;
+    if (SUCCEEDED(dev->CreateTexture2D(&gpd, &gpi, &gpt))) dev->CreateShaderResourceView(gpt, nullptr, &gps);
+    uint32_t gk[16] = {};
+    gk[0] = 0x12345678u;
+    const float gkf[12] = {-1.0f, 0.0f, 0.0f, 232.9f, 8.0f, 1.0055f, 0.9945f, 1.0055f, 0, 0, 0, 0};
+    memcpy(gk + 4, gkf, sizeof(gkf));
+    D3D11_BUFFER_DESC gbd{};
+    gbd.ByteWidth = sizeof(gk);
+    gbd.Usage = D3D11_USAGE_DEFAULT;
+    gbd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    const D3D11_SUBRESOURCE_DATA gbi{gk, 0, 0};
+    ID3D11Buffer* gcb = nullptr;
+    dev->CreateBuffer(&gbd, &gbi, &gcb);
+    ID3DBlob* gpb = Compile("cbuffer k : register(b2) { float4 v; };\n"
+                            "Texture2D pal : register(t0);\n"
+                            "float4 main(float4 pos : SV_Position) : SV_Target { return pal.Load(int3(200, 0, 0)) + v * 0; }\n",
+                            "ps_5_0");
+    ID3D11PixelShader* gpsh = nullptr;
+    if (gpb) dev->CreatePixelShader(gpb->GetBufferPointer(), gpb->GetBufferSize(), nullptr, &gpsh);
+    Check(gr[0] && gr[1] && gr[2] && gps && gcb && gpsh, "GGG detector: the planet-shaped draw's targets, palette and constants");
+    WriteFileBytes(dir + L"\\ggg-detector", "", 0);
+    const std::wstring tsv = gdir + L"\\palettes.tsv";
+    const ULONGLONG g0 = GetTickCount64();
+    while (GetTickCount64() - g0 < (g_ggg ? 6000u : 2500u) &&
+           GetFileAttributesW(tsv.c_str()) == INVALID_FILE_ATTRIBUTES) {
+      if (gr[0] && gps && gcb && gpsh) {
+        D3D11_VIEWPORT gv{0, 0, 32, 32, 0, 1};
+        ctx->OMSetRenderTargets(3, gr, nullptr);
+        ctx->RSSetViewports(1, &gv);
+        ctx->RSSetState(rs);
+        ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        ctx->IASetInputLayout(nullptr);
+        ctx->VSSetShader(vs, nullptr, 0);
+        ctx->PSSetShader(gpsh, nullptr, 0);
+        ctx->PSSetConstantBuffers(2, 1, &gcb);
+        ctx->PSSetShaderResources(0, 1, &gps);
+        ctx->DrawInstanced(3, 1, 0, 0);
+        ctx->PSSetShaderResources(0, 1, &none);
+        ctx->OMSetRenderTargets(1, &gr[1], nullptr);
+        ctx->PSSetShader(psNan, nullptr, 0);
+        for (int i = 0; i < 300; ++i) ctx->Draw(3, 0);  // the read-back is looked at every 128 draws
+      }
+      swap->Present(0, 0);
+      Sleep(30);
+    }
+    Sleep(700);  // the worker writes every 300 ms
+    std::string gt1, gfound, glog;
+    {
+      std::ifstream f(tsv, std::ios::binary);
+      std::stringstream ss;
+      ss << f.rdbuf();
+      gt1 = ss.str();
+    }
+    {
+      std::ifstream f(gdir + L"\\ggg-found.tsv", std::ios::binary);
+      std::stringstream ss;
+      ss << f.rdbuf();
+      gfound = ss.str();
+    }
+    {
+      std::ifstream f(dir + L"\\edexo_hud.log", std::ios::binary);
+      std::stringstream ss;
+      ss << f.rdbuf();
+      glog = ss.str();
+    }
+    int gpngs = 0, gbins = 0;
+    FirstFile(gdir, L"*.png", &gpngs);
+    FirstFile(gdir, L"*.bin", &gbins);
+    if (g_ggg) {
+      Check(gt1.find("\t256x1\t32\t") != std::string::npos && gt1.find("\t12345678\t") != std::string::npos,
+            "GGG detector: the palette's row (256x1, picture 32 px, slot 2's first word)");
+      Check(gt1.find("\t-1 0 0 232.9\t8 1.0055 0.9945 1.0055\t") != std::string::npos,
+            "GGG detector: the constants c1 and c2 in the row");
+      Check(gt1.find("\t56\t200\t255\t") != std::string::npos, "GGG detector: 56 green entries, columns 200-255");
+      Check(gpngs == 1 && gbins == 1, "GGG detector: one PNG and one .bin (the same palette drawn again is not written)");
+      Check(gfound.find("\t12345678\t") != std::string::npos && glog.find("GGG detector: GREEN palette") != std::string::npos,
+            "GGG detector: the green palette in ggg-found.tsv and the log");
+      Check(glog.find("GGG detector: FAULT") == std::string::npos, "GGG detector: no faults");
+    } else {
+      Check(gt1.empty() && gpngs == 0 && glog.find("GGG detector") == std::string::npos,
+            "GGG detector: not in this build (the ggg-detector file is ignored)");
+    }
+    DeleteFileW((dir + L"\\ggg-detector").c_str());
+    if (gpsh) gpsh->Release();
+    if (gpb) gpb->Release();
+    if (gcb) gcb->Release();
+    if (gps) gps->Release();
+    if (gpt) gpt->Release();
+    for (int i = 0; i < 3; ++i) {
+      if (gr[i]) gr[i]->Release();
+      if (gt[i]) gt[i]->Release();
+    }
+  }
+
   // The texture fix, mode clean: an 8x8 picture, read point by point by the listed shader into a 64x64 target. Columns
   // 0-1 red with alpha 3 (an island of its own), column 2 empty, column 3 red with alpha 3 touching columns 4-7, green
   // with alpha 255. Floor 8: all alpha 3 reads 0 (colour kept); floor 0 (a live change, the copy made again): alpha 3
@@ -866,6 +1104,7 @@ int wmain(int argc, wchar_t** argv) {
     std::printf("usage: selftest.exe <log dir> <edexo_hud.dll>\n");
     return 2;
   }
+  g_ggg = argc > 3 && lstrcmpW(argv[3], L"ggg") == 0;
   SetEnvironmentVariableW(L"EDEXO_HUD_LOG_DIR", argv[1]);
   const std::wstring dir = argv[1];
   DeleteFileW((dir + L"\\surface-2200x1800.png").c_str());
