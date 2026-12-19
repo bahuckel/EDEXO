@@ -93,7 +93,7 @@ export interface ScanRouteInput {
   atMs: number;
   /** The work times learnt from his journals (server/scanPace.ts); the defaults without. */
   work?: ScanWorkModel;
-  /** What the journal saw done in this system since arriving (the current system only): for his pace. */
+  /** What the journal saw done in this system since arriving (the current system only, else left out): for his pace. */
   done?: readonly ScanDone[];
 }
 
@@ -226,6 +226,7 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
   const travelS = legS.reduce((a, x) => a + x, 0);
   const workTotalS = workS.reduce((a, x) => a + x, 0);
   const pace = input.done?.length ? paceOf(input.done, (id) => positions.get(id), work) : null;
+  const doneHere = input.done ? new Set(input.done.map((x) => x.bodyId)).size : null;
   return {
     addr: String(input.addr),
     name,
@@ -251,7 +252,7 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
     bodyCount: { known: bodies.length, total, missing: total != null ? Math.max(0, total - bodies.length) : 0 },
     routeDssCr: targets.reduce((a, b) => a + (b.target === "dss" || b.target === "both" ? (b.dssCr ?? 0) : 0), 0),
     routeBioCr: targets.reduce((a, b) => a + (b.target === "bio" || b.target === "both" || b.target === "codex" ? (b.bioCr ?? 0) : 0), 0),
-    time: { legS, workS, travelS, workTotalS, totalS: travelS + workTotalS, model: work, pace },
+    time: { legS, workS, travelS, workTotalS, totalS: travelS + workTotalS, model: work, pace, doneHere },
   };
 }
 

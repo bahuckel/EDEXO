@@ -147,6 +147,18 @@ describe("the scan view", () => {
     expect(t.totalS).toBe(t.travelS + t.workTotalS);
     expect(t.model).toBe(work);
     expect(t.pace).toBeNull();
+    // Not the current system: no count; the current one: bodies done since arriving, each once.
+    expect(t.doneHere).toBeNull();
+    const here = buildScanRoute({
+      ...input,
+      work,
+      done: [
+        { bodyId: 2, atMs: 1, kind: "dss" },
+        { bodyId: 3, atMs: 2, kind: "species" },
+        { bodyId: 3, atMs: 3, kind: "species" },
+      ],
+    });
+    expect(here.time!.doneHere).toBe(2);
     expect(v.bodies.map((b) => b.group)).toEqual(["0", "1", "2", "3"]);
   });
 

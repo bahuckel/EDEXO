@@ -555,6 +555,14 @@ export function ScanRouteScreen({ onClose }: { onClose?: () => void }) {
                         {d.time.pace.ratio.toFixed(1)}× · ~{fmtMin(d.time.totalS * d.time.pace.ratio)} left
                       </td>
                     </tr>
+                  ) : d.time?.doneHere != null && legs.length ? (
+                    // Where his pace will show, and when (owner 2026-12-19: "where do I see this").
+                    <tr title="Your pace against the estimate shows here once three bodies in this system are done (mapped, or a species analysed), from the time between them. Starts again at a jump or a game start.">
+                      <td>Your pace</td>
+                      <td className="dim">
+                        {d.time.doneHere < 3 ? `after 3 bodies done here · ${d.time.doneHere} so far` : `${d.time.doneHere} done here · waiting for two legs under 2 h`}
+                      </td>
+                    </tr>
                   ) : null}
                   <tr>
                     <td>Mapping</td>

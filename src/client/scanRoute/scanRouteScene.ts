@@ -7,7 +7,8 @@
  * level. The further back you are zoomed out, the faster it zooms in to your mouse"):
  * - **true**: light-seconds as they are, under a grid of squares whose size follows the zoom (1 ls to 100,000 ls, every
  *   tenth line brighter, the size in the corner); the wheel zooms to the mouse, by more a notch the further out; the
- *   bodies keep their size on screen, so a moon a light-second out is there next to a companion 100,000 ls away, and
+ *   bodies keep a size on screen (growing a little as the room round them does), so a moon a light-second out is
+ *   there next to a companion 100,000 ls away, and
  *   a name shows once its orbit is big enough on screen to tell it apart (route stops always);
  * - **compact**: each orbit on a log scale per level (orbitPositions.ts `systemViewPositions`), everything at once.
  */
@@ -21,7 +22,7 @@ import {
   starColour,
   planetColour,
   bodySize,
-  PX_PER_SIZE,
+  pxPerSize,
   LABEL_MIN_PX,
   GRID_MIN,
   GRID_MAX,
@@ -130,18 +131,22 @@ export function createScanRouteScene(
   let names: ScanNames = "all";
   let nextId: number | null = null;
   /**
-   * Bodies at their size on screen (the true view), and the names: where their orbit is big enough to tell apart (route
-   * stops always), and only the route's or the next stop's when asked.
+   * Bodies at their size on screen (sceneParts pxPerSize: bigger with room round them, never under the compact view's
+   * own size), each name just under its body, and the names: where their orbit is big enough to tell apart (route stops
+   * always), and only the route's or the next stop's when asked.
    */
   function scaleToZoom(): void {
     const upp = unitsPerPx();
     for (const d of drawn) {
-      if (mode === "true") {
-        const s = d.size * PX_PER_SIZE * upp;
-        d.mesh.scale.setScalar(s * d.k);
-        d.halo?.scale.setScalar(s);
-      }
+      const r = Math.max(d.world, d.size * pxPerSize(d.room / upp) * upp);
+      d.mesh.scale.setScalar(r * d.k);
+      d.halo?.scale.setScalar(r);
       if (!d.label) continue;
+      const gap = Math.round(r / upp + 2);
+      if (gap !== d.labelPx) {
+        d.label.element.style.paddingTop = `${gap}px`;
+        d.labelPx = gap;
+      }
       const fits = mode !== "true" || d.stop || d.orbit / upp >= LABEL_MIN_PX || d.orbit === 0;
       const wanted = names === "all" || (names === "route" ? d.stop : d.id === nextId);
       d.label.visible = fits && wanted;
@@ -270,8 +275,8 @@ export function createScanRouteScene(
     el.textContent = text;
     const o = new CSS2DObject(el);
     o.position.copy(at);
-    // Under the body, whatever its size on screen.
-    o.center.set(0.5, -0.4);
+    // Hanging from the body's centre; scaleToZoom pads it down past the body's edge.
+    o.center.set(0.5, 0);
     group.add(o);
     return o;
   };
@@ -430,11 +435,10 @@ export function createScanRouteScene(
         );
         sprite.renderOrder = 2;
         k = 2 * icon.extent;
-        if (mode !== "true") sprite.scale.setScalar(size * k);
         mesh = sprite;
       } else {
         mesh = new THREE.Mesh(
-          mode === "true" ? sphere : new THREE.SphereGeometry(size, 20, 14),
+          sphere,
           new THREE.MeshBasicMaterial({
             color: b.kind === "star" ? starColour(b.cls) : planetColour(b.cls),
             transparent: b.mapped,
@@ -447,9 +451,9 @@ export function createScanRouteScene(
       meshes.set(mesh, b.id);
       let halo: THREE.Mesh | null = null;
       if (b.target) {
-        const k = mode === "true" ? 1 : size;
+        // A ring for a body of radius 1, sized with it (scaleToZoom).
         halo = new THREE.Mesh(
-          new THREE.RingGeometry(k * 1.5, k * 1.5 + (mode === "true" ? 0.3 : 0.18), 32),
+          new THREE.RingGeometry(1.5, 1.8, 32),
           new THREE.MeshBasicMaterial({ color: TARGET_COLOUR[b.target], side: THREE.DoubleSide }),
         );
         halo.position.copy(at);
@@ -462,9 +466,10 @@ export function createScanRouteScene(
         lab = label(
           (near >= 0 ? `${near + 1}. ` : "") + b.short,
           `scan-route-label scan-route-label--${b.target ?? (b.kind === "star" ? "star" : "plain")}`,
-          mode === "true" ? at : at.clone().add(new THREE.Vector3(0, -size - 0.4, 0)),
+          at,
         );
-      drawn.push({ id: b.id, mesh, k, halo, size, label: lab, stop: near >= 0, orbit: 2 * r });
+      const world = mode === "true" ? 0 : size;
+      drawn.push({ id: b.id, mesh, k, halo, size, world, room: Infinity, label: lab, labelPx: -1, stop: near >= 0, orbit: 2 * r });
     }
     // The route: from the arrival star (or the body the ship is at) through the stops in order.
     const start = d.bodies.find((b) => b.id === d.startId);
@@ -483,11 +488,20 @@ export function createScanRouteScene(
     for (let k = 0; k < missing; k++) {
       const a = (k / Math.max(1, missing)) * Math.PI * 2 + 0.3;
       const at = new THREE.Vector3(ring * Math.cos(a), ring * Math.sin(a), 0);
-      const m = new THREE.Mesh(mode === "true" ? sphere : new THREE.SphereGeometry(0.45, 12, 8), new THREE.MeshBasicMaterial({ color: 0x55606f }));
+      const m = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ color: 0x55606f }));
       m.position.copy(at);
       group.add(m);
-      const lab = label("?", "scan-route-label scan-route-label--missing", mode === "true" ? at : at.clone().add(new THREE.Vector3(0, -0.9, 0)));
-      drawn.push({ id: -1, mesh: m, k: 1, halo: null, size: 0.45, label: lab, stop: true, orbit: 0 });
+      const lab = label("?", "scan-route-label scan-route-label--missing", at);
+      const world = mode === "true" ? 0 : 0.45;
+      drawn.push({ id: -1, mesh: m, k: 1, halo: null, size: 0.45, world, room: Infinity, label: lab, labelPx: -1, stop: true, orbit: 0 });
+    }
+    // Each body's room: how far its nearest neighbour is (it grows into a quarter of that on screen).
+    for (const a of drawn) {
+      for (const b of drawn) {
+        if (a === b) continue;
+        const dist = a.mesh.position.distanceTo(b.mesh.position);
+        if (dist < a.room) a.room = dist;
+      }
     }
     // Framed again for another system or scale, or when this one grew or shrank a good deal.
     const key = `${d.addr}|${mode}`;

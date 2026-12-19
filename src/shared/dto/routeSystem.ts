@@ -202,4 +202,6 @@ export interface ScanRouteTimeDTO {
   model: ScanWorkModel;
   /** His pace in this system so far against the model (two finished legs at least); null before. */
   pace: ScanPace | null;
+  /** Bodies finished in this system since arriving (mapped, or a species analysed): the current system only, else null. */
+  doneHere?: number | null;
 }

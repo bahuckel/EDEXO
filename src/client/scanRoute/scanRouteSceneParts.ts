@@ -40,9 +40,17 @@ export function bodySize(b: ScanRouteBodyDTO): number {
   if (c.includes("gas giant")) return b.moon ? 0.6 : 0.9;
   return b.moon ? 0.35 : 0.55;
 }
-/** Pixels on screen for a body of size 1 in the true view (10 since the System map's pictures, 2026-12-19: at 7 a
- * planet was 4 px across its radius, too small to tell its picture). */
-export const PX_PER_SIZE = 10;
+/**
+ * Pixels on screen for a body of size 1: at least {@link PX_MIN} (a planet 7.7 px across its radius), growing with the
+ * room round it on screen (a quarter of the way to its nearest neighbour) up to {@link PX_MAX}, so a planet and its moons
+ * zoomed in show their pictures and a crowded view keeps them apart (owner 2026-12-19, of a fixed 10: "way too small,
+ * make them scale just a bit better"). The compact view's own size wins where it is bigger.
+ */
+export const PX_MIN = 14;
+export const PX_MAX = 32;
+export function pxPerSize(roomPx: number): number {
+  return Math.max(PX_MIN, Math.min(PX_MAX, roomPx * 0.25));
+}
 /** A name shows in the true view once its orbit is this many pixels across (route stops always). */
 export const LABEL_MIN_PX = 28;
 /** The grid's squares: 1 ls to 10 M ls. */
@@ -149,7 +157,13 @@ export type Drawn = {
   k: number;
   halo: THREE.Mesh | null;
   size: number;
+  /** Its radius in scene units in the compact view (its size there); 0 in the true one. */
+  world: number;
+  /** How far its nearest neighbour is (scene units): the room it may grow into on screen. */
+  room: number;
   label: CSS2DObject | null;
+  /** The name's gap under the body last set (pixels). */
+  labelPx: number;
   /** Route stops keep their names at any zoom. */
   stop: boolean;
   /** The orbit's size (scene units): the name shows once it is big enough on screen. */

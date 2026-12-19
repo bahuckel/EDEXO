@@ -121,7 +121,7 @@ export function registerRouteSystemRoutes(app: express.Express, opts: HttpServer
     // The minutes: his work times from his journals (scanPace.ts), and what he did here since arriving (his pace).
     const dir = opts.getJournalDir?.() ?? "";
     const work = scanWorkModel(dir);
-    const done = addr === store.currentSystemAddress ? await scanDoneHere(dir, addr).catch(() => []) : [];
+    const done = addr === store.currentSystemAddress ? await scanDoneHere(dir, addr).catch(() => []) : undefined;
     const settings = { minDssCr: min, bioMinCr: Math.max(0, Number(req.query.bioMin) || 0), codexOn: req.query.codex === "1", work, done };
     const now = Date.now();
     // The ship's body in the current system: the journal's, or the netlog's last near one when newer.
