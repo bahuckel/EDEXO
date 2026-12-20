@@ -122,6 +122,7 @@ const cmd = [
   // the overlay's two shaders, as byte arrays (kOverlayVs, kOverlayPs) the C++ includes
   `fxc /nologo /O3 /T vs_5_0 /E VsMain /Vn kOverlayVs /Fh "${join(gen, "overlay_vs.h")}" "${join(src, "overlay.hlsl")}" >nul`,
   `fxc /nologo /O3 /T ps_5_0 /E PsMain /Vn kOverlayPs /Fh "${join(gen, "overlay_ps.h")}" "${join(src, "overlay.hlsl")}" >nul`,
+  `fxc /nologo /O3 /T ps_5_0 /E PsShadow /Vn kShadowPs /Fh "${join(gen, "shadow_ps.h")}" "${join(src, "overlay.hlsl")}" >nul`,
   `fxc /nologo /O3 /T vs_5_0 /E VsPanel /Vn kPanelVs /Fh "${join(gen, "panel_vs.h")}" "${join(src, "panel.hlsl")}" >nul`,
   // the texture fix's copy pass (mode clean)
   `fxc /nologo /O3 /T vs_5_0 /E VsFull /Vn kTexFixVs /Fh "${join(gen, "texfix_vs.h")}" "${join(src, "texfix.hlsl")}" >nul`,

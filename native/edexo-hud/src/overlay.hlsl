@@ -58,3 +58,24 @@ float4 PsMain(VsOut i) : SV_Target {
   if (look.z > 0.5) return p;  // the premultiplied blend
   return float4(p.a > 0.0 ? p.rgb / p.a : 0.0, p.a);
 }
+
+// The skin's shadow (overlay.cpp DrawSkin, owner 2026-12-20 "shadows behind"): black whose cover is the game's own
+// cover (its surface at t1) spread over a soft disc, drawn under the game's pixels. look.x: strength 0..1, look.y: the
+// reach in the surface's pixels; edge.xy: one pixel in uv.
+Texture2D gameSurface : register(t1);
+
+float4 PsShadow(VsOut i) : SV_Target {
+  float a = 0.0, wsum = 0.0;
+  [unroll] for (int y = -3; y <= 3; ++y) {
+    [unroll] for (int x = -3; x <= 3; ++x) {
+      const float r2 = float(x * x + y * y);
+      if (r2 > 10.0) continue;
+      const float w = exp(-r2 / 6.0);
+      a += gameSurface.SampleLevel(linearClamp, i.uv + float2(x, y) * (look.y / 3.0) * edge.xy, 0).a * w;
+      wsum += w;
+    }
+  }
+  // thin text covers little of the disc: lifted so a line of text gets a whole halo, not a faint one
+  const float cover = saturate(a / wsum * 3.0) * look.x;
+  return float4(0.0, 0.0, 0.0, cover);
+}
