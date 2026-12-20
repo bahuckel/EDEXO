@@ -153,6 +153,8 @@ function writeTheme(t) {
   } catch (e) { caught("save " + LS_HUD_THEME, e); }
   renderSwatches();
   syncHudPrefs();
+  // The game's HUD colour follows when it is set to (gameHudColour.js, "Same as this HUD").
+  try { window.dispatchEvent(new CustomEvent("edexo:hud-theme", { detail: t })); } catch (e) { caught("hud-theme event", e); }
 }
 const hudSwatches = /** @type {HTMLElement} */ (document.getElementById("hudSwatches"));
 /* Saved HUD colours (guild tester report, 2026-09-30: "allow people to save their own"). */

@@ -9,6 +9,8 @@ import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { linuxCheckForThisMachine } from "../linuxProbes.js";
 import { perfCount } from "../perf.js";
 import { readEdhmColours } from "../edhmColours.js";
+import { effectiveHudMatrix, gameHudColourStatus, setGameHudColour } from "../gameHudColour.js";
+import { hudColourSupport } from "../../shared/hudColourMatrix.js";
 import { localOnly } from "../lanAuth.js";
 import { openLocalFile } from "../openUrl.js";
 import { bundledHudDll, hudDllGameFolders, hudDllStatus, installHudDll, setTextureFix, textureFixFile, uninstallHudDll } from "../hudDllInstall.js";
@@ -59,7 +61,29 @@ export function registerSystemInfoRoutes(
    */
   // The game's field of view and resolution, for the screen marker (aim-overlay.html).
   app.get("/api/elite-view", (_req, res) => {
-    res.json(readEliteView(eliteDisplaySettingsPath(opts.getSnapshot().journalDir)));
+    const journalDir = opts.getSnapshot().journalDir;
+    const file = eliteDisplaySettingsPath(journalDir);
+    const view = readEliteView(file);
+    // The colour the HUD shows now (a colour EDEXO wrote shows from the game's next start; gameHudColour.ts).
+    const eff = effectiveHudMatrix(file, journalDir, view.hudMatrix);
+    res.json({ ...view, hudMatrix: eff.matrix, hudColour: hudColourSupport(eff.matrix), hudColourManaged: eff.managed });
+  });
+
+  // The game's own HUD colour from EDEXO's palette (gameHudColour.ts, owner 2026-12-20): status, and set or back to Off.
+  app.get("/api/game-hud-colour", localOnly, (_req, res) => {
+    const journalDir = opts.getSnapshot().journalDir;
+    res.json(gameHudColourStatus(eliteDisplaySettingsPath(journalDir), journalDir));
+  });
+  app.post("/api/game-hud-colour", localOnly, (req, res) => {
+    const raw = (req.body as { hex?: unknown })?.hex;
+    if (raw !== null && (typeof raw !== "string" || !/^#[0-9a-f]{6}$/i.test(raw)))
+      return void res.status(400).json({ ok: false, message: "hex: #RRGGBB, or null for the game's own colours." });
+    const journalDir = opts.getSnapshot().journalDir;
+    try {
+      res.json(setGameHudColour(eliteDisplaySettingsPath(journalDir), journalDir, raw));
+    } catch (e) {
+      res.status(500).json({ ok: false, message: e instanceof Error ? e.message : String(e) });
+    }
   });
 
   // EDHM's HUD colours from its own ini (edhmColours.ts), hints for the screen marker's pitch and distance readers; null without EDHM.

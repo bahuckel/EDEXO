@@ -228,26 +228,40 @@ function useHudLook(look: "default" | "xml", matrix: HudColourMatrix | null, xml
   return "default";
 }
 
-/** The game's view, and the XML's HUD colour matrix with whether the readers can undo it. */
-function useView(): { view: View; matrix: HudColourMatrix | null; colour: HudColourSupport } {
+type EliteViewReply = { verticalFovDeg?: number | null; hudMatrix?: HudColourMatrix | null; hudColour?: HudColourSupport; hudColourManaged?: boolean };
+
+/**
+ * The game's view, and the HUD colour matrix the game draws with now and whether the readers can undo it. Asked again
+ * each minute: a game HUD colour EDEXO set (server/gameHudColour.ts) shows from the game's next start, and `managed`
+ * then has the readers undo it whatever the launcher's "HUD colours" choice says.
+ */
+function useView(): { view: View; matrix: HudColourMatrix | null; colour: HudColourSupport; managed: boolean } {
   const [fov, setFov] = useState<number | null>(null);
   const [colour, setColour] = useState<HudColourSupport>("default");
   const [matrix, setMatrix] = useState<HudColourMatrix | null>(null);
+  const [managed, setManaged] = useState(false);
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => {
-    void fetch("/api/elite-view")
-      .then(jsonOrNull<{ verticalFovDeg?: number | null; hudMatrix?: HudColourMatrix | null; hudColour?: HudColourSupport }>)
-      .then((v: { verticalFovDeg?: number | null; hudMatrix?: HudColourMatrix | null; hudColour?: HudColourSupport } | null) => {
-        setFov(v?.verticalFovDeg ?? null);
-        setMatrix(v?.hudMatrix ?? null);
-        setColour(v?.hudColour ?? "default");
-      })
-      .catch(() => setFov(null));
+    const ask = () =>
+      void fetch("/api/elite-view")
+        .then(jsonOrNull<EliteViewReply>)
+        .then((v: EliteViewReply | null) => {
+          setFov(v?.verticalFovDeg ?? null);
+          setMatrix(v?.hudMatrix ?? null);
+          setColour(v?.hudColour ?? "default");
+          setManaged(v?.hudColourManaged === true);
+        })
+        .catch(() => setFov(null));
+    ask();
+    const t = setInterval(ask, 60_000);
     const onResize = () => setSize({ w: window.innerWidth, h: window.innerHeight });
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("resize", onResize);
+    };
   }, []);
-  return { view: viewOf(size.w, size.h, fov), matrix, colour };
+  return { view: viewOf(size.w, size.h, fov), matrix, colour, managed };
 }
 
 function Marker({ s, open }: { s: ScreenMark; open: boolean }) {
@@ -331,9 +345,9 @@ function Aim() {
   const map = !MARKS ? null : (DEMO ?? glidedMap(live.glide, Date.now()));
   // Near a planet in the ship (the first scan needs the pitch too, before there is any mark).
   const reader = usePitchReader(MARKS && !DEMO && live.reader && live.glide?.map.altitudeM != null);
-  const { view: baseView, matrix, colour: xmlColour } = useView();
+  const { view: baseView, matrix, colour: xmlColour, managed } = useView();
   // What the readers can do with the launcher's HUD colours choice (owner 2026-11-06: default, the XML, or EDHM).
-  const colour = useHudLook(live.look, matrix, xmlColour);
+  const colour = useHudLook(managed ? "xml" : live.look, matrix, xmlColour);
   // The page's own reading (held when frames go unread) over the server's echo of it (no round trip), and the screen's measured
   // pixels per degree over the one worked out from the settings' field of view.
   const own = reader.kind === "read" && reader.last ? reader.last : null;

@@ -155,6 +155,8 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/status": "lan",
   "GET /api/system/linux-check": "lan",
   "GET /api/elite-view": "lan",
+  "GET /api/game-hud-colour": "pc",
+  "POST /api/game-hud-colour": "pc",
   "GET /api/hud-colours/edhm": "lan",
   "GET /api/elite-display-mode": "lan",
   // routes/carriersPoiRoutes.ts

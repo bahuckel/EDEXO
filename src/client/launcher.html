@@ -762,6 +762,16 @@
                 <input type="text" id="hudSchemeName" maxlength="24" placeholder="Name your colours to keep them" aria-label="Scheme name" title="Give the current colours a name to keep them as a swatch above." />
                 <button type="button" class="btn secondary" id="hudSchemeSave" title="Keep the current accent and text colours as a named swatch.">Save scheme</button>
               </div>
+              <div class="hud-set-row hud-set-row--stack">
+                <span title="The game's own HUD: its orange drawn in another colour, through the game's colour setting (GraphicsConfigurationOverride.xml). Only that one block of the file is changed; what it had before is kept and put back on Game's orange. The game shows it from its next start. With EDHM active, EDHM colours the HUD and this stays off.">Game HUD colour</span>
+                <div class="hud-swatches" id="gameHudSwatches" role="radiogroup" aria-label="The game's HUD colour"></div>
+              </div>
+              <div class="hud-set-row">
+                <label for="gameHudHex" title="A colour of your own for the game's HUD.">Custom <input type="color" id="gameHudHex" value="#ff3b2f" /></label>
+                <input type="text" id="gameHudHexText" maxlength="7" placeholder="#RRGGBB" aria-label="The game's HUD colour as #RRGGBB" title="Type a colour as #RRGGBB and press Enter or Use." />
+                <button type="button" class="btn secondary" id="gameHudHexUse" title="Use the colour typed for the game's HUD.">Use</button>
+              </div>
+              <p class="hud-hint" id="gameHudNote" role="status" aria-live="polite"></p>
               <div class="hud-set-row">
                 <label for="hudScale" title="Every HUD's size: text, lines and the windows with them.">Size <output id="hudScaleOut">100 %</output></label>
                 <input type="range" id="hudScale" min="50" max="200" step="5" value="100" />
