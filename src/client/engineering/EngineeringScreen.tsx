@@ -13,6 +13,7 @@ import { usePersistedState } from "../usePersistedState";
 import { isThisPc } from "../thisPc";
 import { ENG_VIEWS, ENGINEERING_VIEW_EVENT, takeEngineeringView, type EngView } from "../engineeringRequest";
 import { ListContext, listNoSaveWhy, useEngData, useEngState, useShoppingList } from "./useEngineering";
+import { buildAsShip, useSavedBuilds } from "./shipBuilds";
 import { ModulesView, type ModulesMode } from "./ModulesView";
 import { InventoryView } from "./InventoryView";
 import { SynthesisView } from "./SynthesisView";
@@ -31,7 +32,8 @@ const VIEW_NAME: Record<EngView, string> = {
 };
 const isView = (v: unknown): v is EngView => typeof v === "string" && (ENG_VIEWS as readonly string[]).includes(v);
 const isShip = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= -1;
-const isMode = (v: unknown): v is ModulesMode => v === "ship" || v === "types" || v === "broker" || v === "plan";
+const isMode = (v: unknown): v is ModulesMode => v === "ship" || v === "types" || v === "broker" || v === "plan" || v === "compare" || v === "edit";
+const isBuildPick = (v: unknown): v is string | null => v === null || typeof v === "string";
 const isBool = (v: unknown): v is boolean => typeof v === "boolean";
 
 export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; onClose: () => void }) {
@@ -76,6 +78,11 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
   const currentId = reply?.state.currentShipId ?? null;
   const shipId = shipPick === -1 ? currentId : shipPick;
   const ship = ships.find((s) => s.id === shipId) ?? ships.find((s) => s.id === currentId) ?? ships[0] ?? null;
+  // A saved build picked in the drop-down instead of a ship (owner 2026-12-20), shown as one.
+  const [buildPick, setBuildPick] = usePersistedState<string | null>("engineering.buildPick", null, isBuildPick);
+  const library = useSavedBuilds();
+  const savedPick = buildPick ? (library.find((b) => b.id === buildPick) ?? null) : null;
+  const shown = useMemo(() => (savedPick ? buildAsShip(savedPick) : ship), [savedPick, ship]);
 
   const pickMaterial = (sym: string) => {
     setMaterial(sym);
@@ -109,8 +116,16 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
                 reply={reply}
                 ships={ships}
                 currentId={currentId}
-                ship={ship}
-                onShip={(id) => setShipPick(id === currentId ? -1 : id)}
+                ship={shown}
+                onShip={(id) => {
+                  setBuildPick(null);
+                  setShipPick(id === currentId ? -1 : id);
+                }}
+                savedPick={savedPick}
+                onPickBuild={(id) => {
+                  setBuildPick(id);
+                  setPickedSlot(null);
+                }}
                 mode={modulesMode}
                 onMode={setModulesMode}
                 picture={picture}

@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+/**
+ * Saved builds in the ship drop-down, compare two of a type, and the build editor (owner 2026-12-20: "save it and then
+ * choose it from the drop down saved as shipType (Ship Name) - EDSY ... a compare option between two ships of the same
+ * type ... edit it live ... then save it as a target build").
+ */
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { EngModule } from "@shared/engineeringState";
+import type { ShipStatsData } from "@shared/shipStats";
+import { BuildEditor, swapOptions, withChoice } from "../src/client/engineering/BuildEditor";
+import { CompareShips } from "../src/client/engineering/CompareShips";
+import { planKey, type PlanBuild } from "../src/client/engineering/planImport";
+import {
+  buildAsShip,
+  buildLabel,
+  resetShipBuildCache,
+  saveBuild,
+  savedBuild,
+  savedBuilds,
+  setTarget,
+  shipAsBuild,
+  shipBuild,
+  targetShips,
+} from "../src/client/engineering/shipBuilds";
+import { engData, engModule, engShip, mount, stubFetch } from "./helpers/engFixture";
+
+const data = engData();
+const stats = JSON.parse(readFileSync("data/engineering/shipstats.json", "utf8")) as ShipStatsData;
+const FSD = "int_hyperdrive_size5_class5";
+const SG = "int_shieldgenerator_size5_class2";
+
+const ship = (id: number, name: string) => ({
+  ...engShip(id, [
+    engModule({ blueprint: "FSD_LongRange", level: 3, quality: 1 }, "FrameShiftDrive", FSD),
+    engModule(null, "Slot04_Size5", SG),
+  ] as EngModule[]),
+  name,
+});
+
+const build = (name: string): PlanBuild => ({ ...shipAsBuild(ship(1, name)), name, from: "EDSY" });
+
+beforeEach(() => {
+  localStorage.clear();
+  resetShipBuildCache();
+});
+
+describe("saved builds (shipBuilds)", () => {
+  it("are listed as shipType (Name) - source, and a target links one to an owned ship", () => {
+    const id = saveBuild({ build: build("Roamer"), source: "EDSY", text: "paste", pick: 0, planKey: planKey(build("Roamer")) });
+    expect(buildLabel(savedBuild(id)!)).toBe("Mandalay (Roamer) - EDSY");
+    // The same paste saved again replaces it.
+    expect(saveBuild({ build: build("Roamer"), source: "EDSY", text: "paste", pick: 0, planKey: "k" })).toBe(id);
+    setTarget(7, id);
+    expect(shipBuild(7)?.id).toBe(id);
+    expect(targetShips(id)).toEqual([7]);
+    expect(buildAsShip(savedBuild(id)!).id).toBeLessThan(0);
+  });
+
+  it("takes the 2026-12-19 per-ship builds in as targets", () => {
+    localStorage.setItem("edexo.engineering.shipBuilds", JSON.stringify({ 7: { text: "t", pick: 0, build: build("Old"), planKey: "k", savedAt: "2026-12-19T00:00:00Z" } }));
+    resetShipBuildCache();
+    expect(shipBuild(7)?.build.name).toBe("Old");
+    expect(savedBuilds()).toHaveLength(1);
+    expect(localStorage.getItem("edexo.engineering.shipBuilds")).toBeNull();
+  });
+});
+
+describe("the build editor", () => {
+  it("offers modules of the same kind that fit the slot", () => {
+    const opts = swapOptions(data, stats, "mandalay", { slot: "Slot04_Size5", item: SG, engineering: null });
+    expect(opts).toContain("int_shieldgenerator_size5_class5");
+    expect(opts).toContain("int_shieldgenerator_size4_class5");
+    expect(opts.some((x) => /size6/.test(x))).toBe(false);
+    expect(opts.some((x) => /class3_fast/.test(x))).toBe(true); // Bi-Weave
+    const core = swapOptions(data, stats, "mandalay", { slot: "FrameShiftDrive", item: FSD, engineering: null });
+    expect(core.every((x) => /size5/.test(x))).toBe(true);
+  });
+
+  it("works a changed grade out, and keeps the module's own rolls when nothing changed", () => {
+    const start = build("Roamer").modules[0]!;
+    const same = withChoice(data, stats, start, { ...start });
+    expect(same.engineering).toBe(start.engineering);
+    const g5 = withChoice(data, stats, start, { ...start, engineering: { ...start.engineering!, level: 5 } });
+    const opt = g5.engineering!.modifiers.find((x) => x.label === "FSDOptimalMass")!;
+    expect(opt.value).toBeCloseTo(1050 * 1.55, 1);
+  });
+
+  let m: ReturnType<typeof mount>;
+  beforeEach(() => {
+    stubFetch((url) => (url.includes("/api/engineering/shipstats") ? { body: stats } : { status: 404, body: {} }));
+    m = mount();
+  });
+  afterEach(() => m.unmount());
+  const settle = () => new Promise((r) => setTimeout(r, 30));
+
+  it("saves an edited build as an owned ship's target", async () => {
+    let shown: string | null = null;
+    const nox = ship(7, "Nox");
+    m.render(<BuildEditor data={data} ships={[nox]} ship={nox} saved={null} onSaved={(id) => (shown = id)} />);
+    await settle();
+    const grade = m.host.querySelector<HTMLSelectElement>('select[aria-label="Grade in Frame shift drive"]')!;
+    grade.value = "5";
+    grade.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(m.host.textContent).toContain("1 module changed.");
+    expect(m.host.querySelector(".eng-cmpcard")).not.toBeNull();
+    [...m.host.querySelectorAll("button")].find((b) => b.textContent === "Save as target for")!.click();
+    await settle();
+    expect(shown).not.toBeNull();
+    const t = shipBuild(7)!;
+    expect(t.source).toBe("edited");
+    expect(t.build.modules.find((x) => x.slot === "FrameShiftDrive")!.engineering!.level).toBe(5);
+    expect(buildLabel(t)).toBe("Mandalay (Nox target) - edited");
+  });
+});
+
+describe("compare two of a type", () => {
+  let m: ReturnType<typeof mount>;
+  beforeEach(() => {
+    stubFetch((url) => (url.includes("/api/engineering/shipstats") ? { body: stats } : { status: 404, body: {} }));
+    m = mount();
+  });
+  afterEach(() => m.unmount());
+
+  it("sets an owned ship beside a saved build or another owned ship of its type", async () => {
+    const a = ship(7, "Nox");
+    const b = ship(8, "Lux");
+    saveBuild({ build: build("Roamer"), source: "EDSY", text: "p", pick: 0, planKey: "k" });
+    m.render(<CompareShips data={data} ships={[a, b]} left={a} leftSaved={null} />);
+    await new Promise((r) => setTimeout(r, 30));
+    const opts = [...m.host.querySelectorAll("select option")].map((o) => o.textContent);
+    expect(opts).toEqual(["Lux · Mandalay", "Mandalay (Roamer) - EDSY"]);
+    expect(m.host.textContent).toContain("Other · Lux");
+  });
+
+  it("says so when there is nothing of the type to compare with", () => {
+    const a = ship(7, "Nox");
+    m.render(<CompareShips data={data} ships={[a]} left={a} leftSaved={null} />);
+    expect(m.host.textContent).toContain("No other Mandalay to set beside it");
+  });
+});

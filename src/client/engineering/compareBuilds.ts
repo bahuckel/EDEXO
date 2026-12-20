@@ -257,6 +257,12 @@ export function compareCombat(data: ShipStatsData, build: PlanBuild, ship: EngSh
     rows.push({ key, label, unit, digits, better, ship: of(s), build: of(b), ...more });
   };
   const any = (get: (x: ShipCombatStats) => number) => (s ? get(s) : 0) !== 0 || (b ? get(b) : 0) !== 0;
+  // Worked out the same way for both sides (2026-12-20, the build editor: an edited build has no game totals); they
+  // agree with the game's own Loadout figures (tests/shipStats.test.ts), and stand in for them on the page.
+  add("jump", "Max jump range", (x) => x.jumpRange, "ly", 2, 1, { title: "Unladen, fuel for one jump aboard, as the game counts it" });
+  add("mass", "Unladen mass", (x) => x.unladenMass, "t", 1, -1);
+  add("cargo2", "Cargo capacity", (x) => x.cargoCap, "t", 0, 1);
+  add("fuel2", "Fuel tank", (x) => x.fuelCap, "t", 0, 0);
   add("shield", "Shields", (x) => x.shield, "MJ", 1, 1, { title: "The generator on the hull's mass, boosters and Guardian shield reinforcements" });
   for (const [k, w] of [
     ["kinetic", "kinetic"],

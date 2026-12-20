@@ -15,7 +15,7 @@ import { BuildCompare } from "./BuildCompare";
 import type { EngData } from "./engData";
 import { parseBuilds, planFits, planKey, planListItems, planSteps, type PlanBuild } from "./planImport";
 import type { ListItem } from "./useEngineering";
-import { legacyPaste, removeShipBuild, saveShipBuild, shipBuild, useShipBuild } from "./shipBuilds";
+import { legacyPaste, removeShipBuild, saveBuild, saveShipBuild, shipBuild, useSavedBuilds, useShipBuild } from "./shipBuilds";
 
 const shipLabel = (ship: EngShip) => ship.name || shipTypeName(ship.type);
 
@@ -25,12 +25,15 @@ export function PlanFromEdsy({
   canSave,
   onAddMany,
   onShowList,
+  onPickBuild = () => {},
 }: {
   data: EngData;
   ship: EngShip | null;
   canSave: boolean;
   onAddMany: (its: ListItem[], plan?: string) => void;
   onShowList: () => void;
+  /** Shows a saved build in the ship drop-down. */
+  onPickBuild?: (id: string) => void;
 }) {
   // The build kept for this ship (the view is keyed by the ship: another ship opens with its own); a ship with none
   // starts from the one paste 1.4.8 kept for every ship.
@@ -43,11 +46,15 @@ export function PlanFromEdsy({
   // The text the builds shown were read from (the box may have been edited since).
   const [readText, setReadText] = useState("");
 
-  /** Saves the build shown for the picked ship; only for that ship's type (owner 2026-12-19: refuse other ship types). */
-  const save = () => {
+  const library = useSavedBuilds();
+  /** Saves the build shown to the library (owner 2026-12-20), or as the picked ship's target: only for its own type. */
+  const save = (asTarget: boolean) => {
     const b = builds[pick];
-    if (!b || !ship?.modules || ship.type.toLowerCase() !== b.ship) return;
-    saveShipBuild(ship.id, { text: readText, pick, build: b, planKey: planKey(b, builds) });
+    if (!b) return;
+    if (asTarget) {
+      if (!ship?.modules || ship.type.toLowerCase() !== b.ship) return;
+      saveShipBuild(ship.id, { text: readText, pick, build: b, planKey: planKey(b, builds) });
+    } else saveBuild({ text: readText, pick, build: b, planKey: planKey(b, builds), source: b.from || "EDSY" });
   };
   const read = async (t: string, at = 0) => {
     setAdded(null);
@@ -115,46 +122,66 @@ export function PlanFromEdsy({
             {shipTypeName(build.ship)}
             {build.name ? ` “${build.name}”` : ""} <span className="dim tiny">from {build.from}</span>
           </h4>
-          {!ship ? (
-            <p className="dim tiny">No ship picked: every grade is counted from the start.</p>
-          ) : (
-            <div className="eng-plan__save">
-              {sameShip && ship.modules && kept && kept.text === readText && kept.pick === pick ? (
-                <span className="tiny" role="status">
-                  <span className="eng-plan__saved">✓ Saved for {shipLabel(ship)}</span> on this device: its ship page counts what is left for this build.{" "}
-                  <button type="button" className="eng-link" title="Forget the build saved for this ship" onClick={() => removeShipBuild(ship.id)}>
-                    Remove
-                  </button>
-                </span>
-              ) : (
+          <div className="eng-plan__save">
+            {(() => {
+              // Saved already: the library entry with this paste and pick.
+              const inLib = library.find((x) => x.text === readText && x.pick === pick && x.source === (build.from || "EDSY")) ?? null;
+              const isTarget = !!(ship && kept && kept.text === readText && kept.pick === pick);
+              return (
                 <>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--primary ui-btn--sm"
-                    disabled={!sameShip || !ship.modules}
-                    title={!sameShip ? `A ${shipTypeName(build.ship)} build is saved only for a ${shipTypeName(build.ship)}` : undefined}
-                    onClick={save}
-                  >
-                    Save this build for {shipLabel(ship)}
-                  </button>
-                  {!sameShip ? (
-                    <span className="tiny eng-plan__refused" role="status">
-                      Not for this ship: {shipLabel(ship)} is a {shipTypeName(ship.type)}, the build a {shipTypeName(build.ship)}. Its grades are counted from the
-                      start here; pick a {shipTypeName(build.ship)} above to save it for that one.
+                  {inLib ? (
+                    <span className="tiny" role="status">
+                      <span className="eng-plan__saved">✓ Saved</span> as “{shipTypeName(build.ship)} ({build.name || "unnamed"}) - {inLib.source}”{" "}
+                      <button type="button" className="eng-link" onClick={() => onPickBuild(inLib.id)}>
+                        show it
+                      </button>
                     </span>
-                  ) : !ship.modules ? (
-                    <span className="dim tiny">Board it once to save a build for it: its modules are not known yet.</span>
                   ) : (
-                    <span className="dim tiny">
-                      {kept ? "Replaces the build saved for it. " : ""}Its ship page then counts what is left for this build; each ship keeps its own.
+                    <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" title="Into the ship drop-down, under Saved builds" onClick={() => save(false)}>
+                      Save to my builds
+                    </button>
+                  )}
+                  {!ship ? null : isTarget ? (
+                    <span className="tiny" role="status">
+                      <span className="eng-plan__saved">✓ Target for {shipLabel(ship)}</span>: its ship page counts what is left for this build.{" "}
+                      <button type="button" className="eng-link" title="No target for this ship (the build stays saved)" onClick={() => removeShipBuild(ship.id)}>
+                        No target
+                      </button>
                     </span>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--primary ui-btn--sm"
+                        disabled={!sameShip || !ship.modules}
+                        title={!sameShip ? `A ${shipTypeName(build.ship)} build is a target only for a ${shipTypeName(build.ship)}` : undefined}
+                        onClick={() => save(true)}
+                      >
+                        Save as target for {shipLabel(ship)}
+                      </button>
+                      {!sameShip ? (
+                        <span className="tiny eng-plan__refused" role="status">
+                          Not for this ship: {shipLabel(ship)} is a {shipTypeName(ship.type)}, the build a {shipTypeName(build.ship)}. Its grades are counted from
+                          the start here; pick a {shipTypeName(build.ship)} above to make it that one&apos;s target.
+                        </span>
+                      ) : !ship.modules ? (
+                        <span className="dim tiny">Board it once to give it a target: its modules are not known yet.</span>
+                      ) : (
+                        <span className="dim tiny">{kept ? "Replaces its target. " : ""}Its ship page then counts what is left for this build.</span>
+                      )}
+                    </>
                   )}
                 </>
-              )}
-            </div>
-          )}
-          <h4 className="eng-h4">Side by side</h4>
-          <BuildCompare data={data} build={build} ship={ship} />
+              );
+            })()}
+          </div>
+          {!ship ? <p className="dim tiny">No ship picked: every grade is counted from the start.</p> : null}
+          {ship ? (
+            <>
+              <h4 className="eng-h4">Side by side</h4>
+              <BuildCompare data={data} build={build} ship={ship} />
+            </>
+          ) : null}
           <h4 className="eng-h4">What it takes</h4>
           {steps.length ? (
             <table className="eng-engs eng-plan__table">

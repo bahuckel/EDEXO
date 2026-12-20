@@ -1170,3 +1170,34 @@
   color: var(--ok-bright);
   font-weight: 600;
 }
+
+/* The build editor (BuildEditor.tsx, owner 2026-12-20). */
+.eng-editor__table select {
+  max-width: 100%;
+  font-size: var(--fs-sm);
+}
+.eng-editor__table td {
+  vertical-align: middle;
+}
+.eng-editor__table tr.is-changed td {
+  background: var(--accent-a06);
+}
+.eng-editor__table tr.is-changed td:first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.eng-editor__save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  margin: 0.6rem 0;
+}
+.eng-editor__save input[type="text"] {
+  width: min(16rem, 60vw);
+}
+.eng-editor__target {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}

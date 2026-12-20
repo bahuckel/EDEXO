@@ -8,6 +8,8 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import type { EngShip } from "@shared/engineeringState";
 import { shipTypeName } from "@shared/shipNames";
 import type { ShipStatsData } from "@shared/shipStats";
+import type { EngModifier } from "@shared/engineeringState";
+import { engineeredModifiers } from "@shared/engineeringMath";
 import {
   compareBuild,
   compareCombat,
@@ -22,12 +24,9 @@ import {
 import { fmtModValue as fmtNum, modifierWords as words, type EngData } from "./engData";
 import type { PlanBuild } from "./planImport";
 
-const DIFF_TEXT: Record<SlotDiff, string> = {
-  same: "",
-  engineering: "engineering differs",
-  module: "another module",
-  buildOnly: "only in the build",
-  shipOnly: "empty in the build",
+const diffText = (d: SlotDiff, right: string): string => {
+  const side = right === "Build" ? "the build" : right;
+  return { same: "", engineering: "engineering differs", module: "another module", buildOnly: `only in ${side}`, shipOnly: `empty in ${side}` }[d];
 };
 
 
@@ -44,7 +43,7 @@ function loadShipStats(): Promise<ShipStatsData | null> {
   return statsOnce;
 }
 
-function useShipStatsData(): ShipStatsData | null {
+export function useShipStatsData(): ShipStatsData | null {
   const [d, setD] = useState<ShipStatsData | null>(null);
   useEffect(() => {
     let live = true;
@@ -72,8 +71,8 @@ const fmtCombat = (v: number | null, r: Pick<CombatRow, "digits" | "unit" | "per
  * difference, rows that are the same dimmed so the ones that differ stand out.
  */
 const SECTIONS: readonly { title: string; keys: readonly string[] }[] = [
-  { title: "Travel", keys: ["maxJumpLy", "fuelMain", "speed", "boost"] },
-  { title: "Mass and power", keys: ["unladenMass", "cargo", "power"] },
+  { title: "Travel", keys: ["jump", "maxJumpLy", "fuel2", "fuelMain", "speed", "boost"] },
+  { title: "Mass and power", keys: ["mass", "unladenMass", "cargo2", "cargo", "power"] },
   { title: "Shields", keys: ["shield", "shield-kinetic", "shield-thermal", "shield-explosive", "shield-regen", "shield-cells"] },
   { title: "Hull", keys: ["armour", "hull-kinetic", "hull-thermal", "hull-explosive", "hull-caustic", "module-protection"] },
   { title: "Weapons", keys: ["dps", "dps-kinetic", "dps-thermal", "dps-explosive", "dps-absolute", "dps-sustained", "wep-time", "weapon-heat"] },
@@ -141,8 +140,24 @@ function combatRow(r: CombatRow): NumRow {
   };
 }
 
-function SideBySide({ stats, combat, shipName, buildName, from }: { stats: StatRow[]; combat: CombatRow[]; shipName: string; buildName: string; from: string }) {
-  const byKey = new Map<string, NumRow>([...stats.map((r) => [r.key, statRow(r)] as const), ...combat.map((r) => [r.key, combatRow(r)] as const)]);
+/** What each side is called (2026-12-20: two ships, two builds, or a build before and after the editor). */
+export interface SideLabels {
+  /** Short column heads ("Ship", "Build", "Now", "Edited"). */
+  left: string;
+  right: string;
+  /** In brackets after each name ("its last Loadout", "from EDSY"). */
+  leftNote: string;
+  rightNote: string;
+}
+
+function SideBySide({ stats, combat, shipName, buildName, labels }: { stats: StatRow[]; combat: CombatRow[]; shipName: string; buildName: string; labels: SideLabels }) {
+  // The worked-out totals stand in for the game's (the same on both sides, and an edited build has no game totals).
+  const worked: Record<string, string> = { jump: "maxJumpLy", mass: "unladenMass", cargo2: "cargo", fuel2: "fuelMain" };
+  const covered = new Set(combat.filter((r) => r.ship != null && r.build != null && worked[r.key]).map((r) => worked[r.key]!));
+  const byKey = new Map<string, NumRow>([
+    ...stats.filter((r) => !covered.has(r.key)).map((r) => [r.key, statRow(r)] as const),
+    ...combat.filter((r) => !worked[r.key] || covered.has(worked[r.key]!)).map((r) => [r.key, combatRow(r)] as const),
+  ]);
   // No weapons on either side: no Weapons card (its rows would all read 0 and "no limit").
   const dps = combat.find((r) => r.key === "dps");
   const unarmed = !!dps && !dps.ship && !dps.build;
@@ -154,12 +169,14 @@ function SideBySide({ stats, combat, shipName, buildName, from }: { stats: StatR
     <>
       <p className="eng-cmp__legend tiny">
         <span>
-          <span className="dim">Ship:</span> <strong>{shipName}</strong> <span className="dim">(its last Loadout)</span>
+          <span className="dim">{labels.left}:</span> <strong>{shipName}</strong> <span className="dim">({labels.leftNote})</span>
         </span>
         <span>
-          <span className="dim">Build:</span> <strong>{buildName}</strong> <span className="dim">(from {from})</span>
+          <span className="dim">{labels.right}:</span> <strong>{buildName}</strong> <span className="dim">({labels.rightNote})</span>
         </span>
-        <span className="dim">±: the build against the ship, green where it is better</span>
+        <span className="dim">
+          ±: {labels.right} against {labels.left}, green where it is better
+        </span>
       </p>
       <div className="eng-cmpcards">
         {cards.map((c) => (
@@ -169,10 +186,10 @@ function SideBySide({ stats, combat, shipName, buildName, from }: { stats: StatR
                 <tr>
                   <th scope="col">{c.title}</th>
                   <th scope="col" className="eng-num">
-                    Ship
+                    {labels.left}
                   </th>
                   <th scope="col" className="eng-num">
-                    Build
+                    {labels.right}
                   </th>
                   <th scope="col" className="eng-num">
                     ±
@@ -225,7 +242,7 @@ function Side({ m, empty }: { m: SideModule | null; empty: string }) {
   );
 }
 
-function Values({ row }: { row: CompareRow }) {
+function Values({ row, labels }: { row: CompareRow; labels: SideLabels }) {
   const mods = compareModifiers(row);
   if (!mods.length) return <p className="dim tiny">Neither side has engineering values here.</p>;
   return (
@@ -233,9 +250,9 @@ function Values({ row }: { row: CompareRow }) {
       <thead>
         <tr>
           <th>Value</th>
-          <th className="eng-num">This ship</th>
-          <th className="eng-num">Build</th>
-          <th className="eng-num">Build vs ship</th>
+          <th className="eng-num">{labels.left}</th>
+          <th className="eng-num">{labels.right}</th>
+          <th className="eng-num">±</th>
         </tr>
       </thead>
       <tbody>
@@ -260,13 +277,37 @@ function Values({ row }: { row: CompareRow }) {
   );
 }
 
-export function BuildCompare({ data, build, ship }: { data: EngData; build: PlanBuild; ship: EngShip | null }) {
+/** Modules whose engineering has no values get them worked out (EDSY's rules); the rest as they are. */
+function withValues<M extends { item: string; engineering: { blueprint: string; level: number; quality: number; effect: string | null; modifiers: EngModifier[] } | null }>(
+  data: EngData,
+  stats: ShipStatsData,
+  modules: readonly M[],
+): M[] {
+  return modules.map((m) =>
+    m.engineering && !m.engineering.modifiers.length
+      ? {
+          ...m,
+          engineering: {
+            ...m.engineering,
+            modifiers: engineeredModifiers(stats, data, m.item, { blueprint: m.engineering.blueprint, level: m.engineering.level, quality: m.engineering.quality, effect: m.engineering.effect }),
+          },
+        }
+      : m,
+  );
+}
+
+export function BuildCompare({ data, build, ship, labels: given }: { data: EngData; build: PlanBuild; ship: EngShip | null; labels?: SideLabels }) {
+  const labels: SideLabels = given ?? { left: "Ship", right: "Build", leftNote: "its last Loadout", rightNote: `from ${build.from}` };
   const [diffOnly, setDiffOnly] = useState(false);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const rows = useMemo(() => compareBuild(data, build, ship), [data, build, ship]);
-  const stats = useMemo(() => compareStats(build, ship), [build, ship]);
   const statsData = useShipStatsData();
-  const combat = useMemo(() => (statsData ? compareCombat(statsData, build, ship) : []), [statsData, build, ship]);
+  // A side whose engineered modules carry no values (a SLEF written without them) gets them worked out from its
+  // blueprint, grade and roll (engineeringMath.ts), so its numbers are not the stock module's.
+  const filledBuild = useMemo(() => (statsData ? { ...build, modules: withValues(data, statsData, build.modules) } : build), [data, statsData, build]);
+  const filledShip = useMemo(() => (statsData && ship?.modules ? { ...ship, modules: withValues(data, statsData, ship.modules) } : ship), [data, statsData, ship]);
+  const rows = useMemo(() => compareBuild(data, filledBuild, filledShip), [data, filledBuild, filledShip]);
+  const stats = useMemo(() => compareStats(build, ship), [build, ship]);
+  const combat = useMemo(() => (statsData ? compareCombat(statsData, filledBuild, filledShip) : []), [statsData, filledBuild, filledShip]);
   if (!ship) return <p className="dim tiny">Pick a ship above to see it beside the build.</p>;
   if (!ship.modules)
     return <p className="dim tiny">{ship.name || shipTypeName(ship.type)} has not been flown since your journals begin, so its modules are not known: board it once.</p>;
@@ -284,7 +325,7 @@ export function BuildCompare({ data, build, ship }: { data: EngData; build: Plan
     });
   return (
     <div className="eng-cmp">
-      <SideBySide stats={stats} combat={combat} shipName={shipName} buildName={buildName} from={build.from} />
+      <SideBySide stats={stats} combat={combat} shipName={shipName} buildName={buildName} labels={labels} />
       {stats.some((r) => r.ship == null && r.key !== "value") ? (
         <p className="dim tiny">Totals not read for {shipName} yet: they come with its next Loadout (login, outfitting or a swap).</p>
       ) : null}
@@ -302,10 +343,10 @@ export function BuildCompare({ data, build, ship }: { data: EngData; build: Plan
             <tr>
               <th>Slot</th>
               <th>
-                <span className="dim">Ship ·</span> {shipName}
+                <span className="dim">{labels.left} ·</span> {shipName}
               </th>
               <th>
-                <span className="dim">Build ·</span> {buildName}
+                <span className="dim">{labels.right} ·</span> {buildName}
               </th>
             </tr>
           </thead>
@@ -325,7 +366,7 @@ export function BuildCompare({ data, build, ship }: { data: EngData; build: Plan
                         r.title
                       )}
                       {r.diff !== "same" ? (
-                        <span className="eng-badge is-mid">{DIFF_TEXT[r.diff]}</span>
+                        <span className="eng-badge is-mid">{diffText(r.diff, labels.right)}</span>
                       ) : r.valuesDiffer ? (
                         <span className="eng-badge is-dim" title="The same blueprint, grade and experimental; a value apart (another roll, or the tool's own grade value): open the slot to see which">
                           values differ
@@ -342,7 +383,7 @@ export function BuildCompare({ data, build, ship }: { data: EngData; build: Plan
                   {isOpen ? (
                     <tr className="eng-cmp__values">
                       <td colSpan={3}>
-                        <Values row={r} />
+                        <Values row={r} labels={labels} />
                       </td>
                     </tr>
                   ) : null}

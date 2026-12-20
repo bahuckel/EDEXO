@@ -15,6 +15,8 @@ export type Attrs = Record<string, number>;
 
 export interface ShipStatsData {
   format: number;
+  /** How engineering changes each attribute (EDSY's attribute flags; engineeringMath.ts). */
+  rules?: Record<string, import("./engineeringMath").AttrRule>;
   labels: Record<string, string>;
   ships: Record<string, Attrs & { name?: string }>;
   armour: Record<string, Attrs>;
@@ -39,6 +41,15 @@ export interface Resist {
 export interface ShipCombatStats {
   /** Hull mass plus every module (the game's UnladenMass), t. */
   unladenMass: number;
+  /**
+   * The jump range unladen, as the game's Loadout gives it (fuel for one jump aboard): the FSD's optimal mass over the
+   * ship's mass, times (max fuel per jump / fuel multiplier) ^ (1 / fuel power), plus a Guardian booster's. 0 when the
+   * data has no FSD for it.
+   */
+  jumpRange: number;
+  /** Cargo racks' capacity and the fuel tanks' (the reserve left out), t. */
+  cargoCap: number;
+  fuelCap: number;
   /** A shield generator fitted and on: without one the shield numbers mean nothing. */
   hasShield: boolean;
   /** Shield strength, MJ (0: no generator, or it is off). */
@@ -202,12 +213,22 @@ export function shipCombatStats(data: ShipStatsData, shipType: string, modules: 
   const plant = list.find((x) => x.m.slot === "PowerPlant")?.a;
   const powerDraw = on.reduce((s, x) => s + (x.a.pwrdraw ?? 0), 0);
 
+  const fsd = list.find((x) => x.m.slot === "FrameShiftDrive")?.a;
+  const boostLy = on.reduce((s, x) => s + (x.a.jumpbst ?? 0), 0);
+  const jumpRange =
+    fsd && fsd.fsdoptmass && fsd.maxfuel && fsd.fuelmul && fsd.fuelpower
+      ? (fsd.fsdoptmass / (unladenMass + fsd.maxfuel)) * Math.pow(fsd.maxfuel / fsd.fuelmul, 1 / fsd.fuelpower) + boostLy
+      : 0;
+
   const eng = list.find((x) => x.m.slot === "MainEngines")?.a;
   const mass = unladenMass + fuel;
   const engMul = eng && eng.engoptmul != null ? massCurve(mass, eng.engminmass!, eng.engoptmass!, eng.engmaxmass!, eng.engminmul!, eng.engoptmul!, eng.engmaxmul!) / 100 : 0;
 
   return {
     unladenMass,
+    jumpRange,
+    cargoCap: list.reduce((s, x) => s + (x.a.cargocap ?? 0), 0),
+    fuelCap: fuel - (ship.fuelreserve ?? 0),
     hasShield: !!g,
     shield,
     shieldResist,

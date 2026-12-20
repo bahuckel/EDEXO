@@ -171,10 +171,10 @@ describe("the Modules view with a kept build", () => {
     const t = m.host.textContent ?? "";
     expect(t).toContain("2 of 5 as the build · 3 left · ⚠ 1 engineered otherwise");
     expect(t).toContain("Left for the build (3)");
-    expect(t).toContain("Against the EDSY build “Roamer”");
+    expect(t).toContain("Against its target build “Roamer” (EDSY)");
     expect(t).toContain("as the build (G3)");
     // Removed: back to the blueprints' top grades.
-    await click([...m.host.querySelectorAll("button")].find((b) => b.textContent === "remove")!);
+    await click([...m.host.querySelectorAll("button")].find((b) => b.textContent === "no target")!);
     expect(m.host.textContent).toContain("below top grade");
   });
 
@@ -208,7 +208,7 @@ describe("Compare with an EDSY build saves a build only for its own ship type", 
 
   it("saves a Mandalay build for a Mandalay on Save only, refuses an Anaconda build", async () => {
     const ship = engShip(7, modules());
-    const saveBtn = () => [...m.host.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent?.startsWith("Save this build for"))!;
+    const saveBtn = () => [...m.host.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent?.startsWith("Save as target for"))!;
     localStorage.setItem(LEGACY_KEY, slef("Anaconda"));
     m.render(<PlanFromEdsy data={data} ship={ship} canSave onAddMany={() => {}} onShowList={() => {}} />);
     await wait();
@@ -224,9 +224,11 @@ describe("Compare with an EDSY build saves a build only for its own ship type", 
     m.render(<PlanFromEdsy data={data} ship={ship} canSave onAddMany={() => {}} onShowList={() => {}} />);
     // Read, not saved until Save.
     expect(shipBuild(7)).toBeNull();
-    expect(saveBtn().textContent).toBe("Save this build for Ze Zoom");
+    expect(saveBtn().textContent).toBe("Save as target for Ze Zoom");
     await click(saveBtn());
     expect(shipBuild(7)?.build.ship).toBe("mandalay");
-    expect(m.host.textContent).toContain("✓ Saved for Ze Zoom");
+    expect(m.host.textContent).toContain("✓ Target for Ze Zoom");
+    // Saved as a target, it is in the library too.
+    expect(m.host.textContent).toContain("✓ Saved as “Mandalay (Roamer) - EDSY”");
   });
 });

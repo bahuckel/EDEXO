@@ -28,6 +28,11 @@ describe("ship combat stats", () => {
     for (const name of ["krait", "pythonNx", "mandalay"]) expect(stats(name).unladenMass).toBeCloseTo(loadouts[name]!.UnladenMass, 1);
   });
 
+  it("works out the game's own max jump range (the build editor's, 2026-12-20)", () => {
+    for (const name of ["krait", "pythonNx", "mandalay"])
+      expect(stats(name).jumpRange, name).toBeCloseTo((loadouts[name] as unknown as { MaxJumpRange: number }).MaxJumpRange, 1);
+  });
+
   it("Krait Mk II, a 4A Reinforced G5 generator: the engineering lifts its whole curve (EDSY 498.6 MJ)", () => {
     const s = stats("krait");
     expect(s.shield).toBeCloseTo(498.6, 1);
