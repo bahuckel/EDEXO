@@ -28,7 +28,7 @@ import { hudStore } from "./store";
 import { Panel, RELEVANT_HOLD_MS, relevantOn, sectionTicks } from "./Panel";
 import type { HudSection } from "./parts";
 import type { HudExoLive, HudSnapshot } from "./types";
-import { HUD_SECTION_KEYS } from "@shared/hudSections";
+import { HUD_COCKPIT_SECTIONS, HUD_SECTION_KEYS } from "@shared/hudSections";
 import { achievement } from "./sections/achievement";
 import { candidates } from "./sections/candidates";
 import { datavalue } from "./sections/datavalue";
@@ -40,6 +40,8 @@ import { notices } from "./sections/notices";
 import { colonize } from "./sections/colonize";
 import { ship } from "./sections/ship";
 import { carrier } from "./sections/carrier";
+import { commscard, infocard, navcard } from "./sections/cockpitCards";
+import { statuscard } from "./sections/cockpitShipCard";
 import { sharedTiltDepthPx } from "./tilt";
 
 export const SECTIONS: Record<string, HudSection> = {
@@ -54,6 +56,10 @@ export const SECTIONS: Record<string, HudSection> = {
   colonize,
   ship,
   carrier,
+  navcard,
+  statuscard,
+  commscard,
+  infocard,
 };
 // The one list of section names (shared/hudSections.ts), which the server's prefs check and the CLI read too.
 export const ORDER: string[] = [...HUD_SECTION_KEYS];
@@ -416,6 +422,11 @@ HUD.mount = function (names: string[] | null | undefined, opts?: { noTimers?: bo
   let list: string[] = [];
   for (const n of names || []) if (ORDER.indexOf(n) >= 0 && list.indexOf(n) < 0) list.push(n);
   if (!list.length) list.push("distance");
+  // Only cockpit cards: each card draws its own frame, so the HUD's panel and corner brackets step aside.
+  document.documentElement.classList.toggle(
+    "cc-only",
+    list.every((n) => (HUD_COCKPIT_SECTIONS as readonly string[]).includes(n)),
+  );
   const single = list.length === 1;
   // The phone's set changes in place: a chip, or the app opening or closing a HUD (drawPanel is set below).
   let drawPanel = () => {};
@@ -720,7 +731,8 @@ HUD.sectionsFromUrl = function (): string[] {
     return phoneSections(saved.app || ORDER, saved);
   }
   const m = /[?&]s=([^&]*)/.exec(location.search || "");
-  if (!m) return ORDER.slice();
+  // "Every section": not the cockpit cards (named only by a cockpit slot)
+  if (!m) return ORDER.filter((s) => !(HUD_COCKPIT_SECTIONS as readonly string[]).includes(s));
   return decodeURIComponent(m[1]!)
     .split(",")
     .map((s) => s.trim())

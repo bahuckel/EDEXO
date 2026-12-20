@@ -1187,6 +1187,24 @@ int wmain(int argc, wchar_t** argv) {
     for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 1000 && emptyP != 0; Sleep(20))
       emptyP = skinProbe(1210, 900, false);
     Check(emptyP == 0, "skin: no plate where the game draws nothing");
+    // interior: the right half of the surface hidden, the rest recoloured (the game's blue drawn red)
+    const char interior[] = "hide = 2200x1800 0.5 0 1 1\r\nhide2 = 1024x1024 all\r\ntint = 1 0 0 0 1 0 1 0 0\r\n";
+    WriteFileBytes(dir + L"\\skin.ini", interior, sizeof(interior) - 1);
+    UINT kept = 0;
+    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3000 && !Near(kept, 0xFF0000FF); Sleep(20))
+      kept = skinProbe(600, 900, true);
+    const UINT hidden = skinProbe(1150, 900, true);
+    std::printf("skin interior: kept %08X, hidden %08X\n", kept, hidden);
+    Check(Near(kept, 0xFF0000FF), "interior: the game's pixels left recoloured by the tint");
+    Check(hidden == 0, "interior: the game's pixels inside a hide area blanked");
+    // recolour: the game's blue is not orange: kept as it is (with the hide areas still applied)
+    const char recol[] = "hide = 2200x1800 0.5 0 1 1\r\nrecolour = 56 224 200\r\n";
+    WriteFileBytes(dir + L"\\skin.ini", recol, sizeof(recol) - 1);
+    UINT blueKept = 0;
+    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3000 && !Near(blueKept, 0xFFFF0000); Sleep(20))
+      blueKept = skinProbe(600, 900, true);
+    Check(Near(blueKept, 0xFFFF0000), "interior: recolour leaves a colour that is not orange as it is");
+    Check(skinProbe(1150, 900, true) == 0, "interior: hide areas with recolour");
     DeleteFileW((dir + L"\\skin.ini").c_str());
     UINT after = 0xFFFFFFFF;
     for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3000 && after != 0; Sleep(20))

@@ -118,3 +118,37 @@ float4 PsPlate(VsOut i) : SV_Target {
   c = Over(Pre(edgeCol, rim), c);
   return c;
 }
+
+// The interior (overlay.cpp DrawCards, owner 2026-12-20): the game's surface (t1) copied pixel for pixel, blanked inside
+// this surface's hide areas (uv x0 y0 x1 y1, `count` of them), recoloured by the matrix elsewhere (rows as the game's
+// GUIColour: out = r * row0 + g * row1 + b * row2; the colour is premultiplied and the matrix linear, so alpha is kept).
+Texture2D cardsGame : register(t1);
+cbuffer Cards : register(b1) { float4 hideArea[8]; float4 tintRow[3]; float4 cardsCount; };
+
+float4 PsCards(VsOut i) : SV_Target {
+  const int n = (int)cardsCount.x;
+  [loop] for (int k = 0; k < n; ++k) {
+    const float4 a = hideArea[k];
+    if (i.uv.x >= a.x && i.uv.x <= a.z && i.uv.y >= a.y && i.uv.y <= a.w) return float4(0.0, 0.0, 0.0, 0.0);
+  }
+  const float4 c = cardsGame.Load(int3(i.pos.xy, 0));
+  if (cardsCount.y > 1.5) {
+    // recolour: hue between red (0) and yellow (1) as (g - b) / (r - b); the HUD orange sits near 0.42, its red warnings
+    // at 0, its brightest yellow text near 0.9. Orange-ish and saturated -> the colour (tintRow[0], brightest channel 1)
+    // at the pixel's own brightness.
+    const float a = max(c.a, 1e-4);
+    float3 st = saturate(c.rgb / a);
+    const float mx = max(st.r, max(st.g, st.b)), mn = min(st.r, min(st.g, st.b));
+    float w = 0.0;
+    if (st.r >= st.g && st.g >= st.b && mx - mn > 0.04) {
+      const float h = (st.g - st.b) / (st.r - st.b);
+      const float sat = (mx - mn) / mx;
+      w = smoothstep(0.10, 0.22, h) * (1.0 - smoothstep(0.78, 0.92, h)) * smoothstep(0.25, 0.55, sat);
+    }
+    st = lerp(st, tintRow[0].rgb * mx, w);
+    return float4(st * c.a, c.a);
+  }
+  if (cardsCount.y < 0.5) return c;
+  const float3 rgb = c.r * tintRow[0].rgb + c.g * tintRow[1].rgb + c.b * tintRow[2].rgb;
+  return float4(min(saturate(rgb), c.a), c.a);
+}

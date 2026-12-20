@@ -124,6 +124,7 @@ const cmd = [
   `fxc /nologo /O3 /T ps_5_0 /E PsMain /Vn kOverlayPs /Fh "${join(gen, "overlay_ps.h")}" "${join(src, "overlay.hlsl")}" >nul`,
   `fxc /nologo /O3 /T ps_5_0 /E PsShadow /Vn kShadowPs /Fh "${join(gen, "shadow_ps.h")}" "${join(src, "overlay.hlsl")}" >nul`,
   `fxc /nologo /O3 /T ps_5_0 /E PsPlate /Vn kPlatePs /Fh "${join(gen, "plate_ps.h")}" "${join(src, "overlay.hlsl")}" >nul`,
+  `fxc /nologo /O3 /T ps_5_0 /E PsCards /Vn kCardsPs /Fh "${join(gen, "cards_ps.h")}" "${join(src, "overlay.hlsl")}" >nul`,
   `fxc /nologo /O3 /T vs_5_0 /E VsPanel /Vn kPanelVs /Fh "${join(gen, "panel_vs.h")}" "${join(src, "panel.hlsl")}" >nul`,
   // the texture fix's copy pass (mode clean)
   `fxc /nologo /O3 /T vs_5_0 /E VsFull /Vn kTexFixVs /Fh "${join(gen, "texfix_vs.h")}" "${join(src, "texfix.hlsl")}" >nul`,

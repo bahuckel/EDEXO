@@ -916,6 +916,15 @@
                 behind the game's own panel text, made each frame from what the panel shows. launcher/hudSkin.js,
                 server/hudSkin.ts (skin.ini).
               -->
+              <div class="hud-set-row">
+                <label for="hudInterior" title="A ship maker's interior: the game's own cards (nav, fuel and status, pips, INFO, notifications, comms) hidden, EDEXO's cards in that maker's style in their place; what the game writes nowhere (radar arcs, shields, hull, heat, fire groups) stays, recoloured. Applies within a second.">Interior
+                  <select id="hudInterior">
+                    <option value="game">Game's own</option>
+                    <option value="zorgon">Zorgon Peterson</option>
+                  </select>
+                </label>
+                <button type="button" class="btn-mini" id="hudCardsPlace" hidden title="Adds a HUD slot for each of EDEXO's cards (Navigation, Ship, Comms, Info) where the game's own card was; your other slots stay. Fine-tune each one in the HUD slots below.">Put the cards in place</button>
+              </div>
               <div class="hud-set-row" id="hudSkinRow">
                 <label for="hudSkinStyle" title="Plates behind the game's own panel text and lines, made each frame from what the panel shows, so they follow it. The game's text stays on top and keeps working. Applies within a second.">Skin
                   <select id="hudSkinStyle">

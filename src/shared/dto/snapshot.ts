@@ -1,5 +1,6 @@
 import type { NspOutlookDTO } from "../nspOutlook.js";
 import type { ShipDamageState } from "../shipDamage.js";
+import type { CockpitCardsDTO } from "../cockpitCards.js";
 import type { StarPredictionMode } from "../starPredictions.js";
 import type { OwnCarrierJumpDTO } from "../ownAssets.js";
 import type { ColonizeHudDTO } from "../colonize/hud.js";
@@ -128,6 +129,8 @@ export interface AppSnapshot {
   shipDamage?: ShipDamageState | null;
   /** The HUD's Carrier section (shared/ownAssets.ts, owner 2026-11-02): his carrier's jump or cooldown; null when idle. */
   carrierJump?: OwnCarrierJumpDTO | null;
+  /** EDEXO's cockpit cards in place of the game's own (shared/cockpitCards.ts, owner 2026-12-20). */
+  cockpitCards?: CockpitCardsDTO | null;
   /** Rows included in `organicDataValueCredits` (pending sales). */
   organicPendingSampleCount: number;
   /** Per-sample breakdown for the data value modal (unsold completes in journal). */

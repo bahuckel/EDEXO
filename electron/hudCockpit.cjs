@@ -19,7 +19,7 @@
 const fs = require("fs");
 const net = require("net");
 const path = require("path");
-const { HUD_MERGED_PAGE, HUD_PATH_BY_SECTION, HUD_SECTION_BY_PATH, hudSectionsOf } = require("./hudGeometry.cjs");
+const { HUD_COCKPIT_SECTIONS, HUD_MERGED_PAGE, HUD_PATH_BY_SECTION, HUD_SECTION_BY_PATH, hudSectionsOf } = require("./hudGeometry.cjs");
 const { writeFileAtomic } = require("./atomicWrite.cjs");
 
 const PIPE_NAME = "\\\\.\\pipe\\edexo-hud";
@@ -318,7 +318,7 @@ function cleanSections(v) {
   const out = [];
   for (const raw of list) {
     const s = String(raw).trim();
-    if (s && Object.prototype.hasOwnProperty.call(HUD_PATH_BY_SECTION, s) && !out.includes(s)) out.push(s);
+    if (s && (Object.prototype.hasOwnProperty.call(HUD_PATH_BY_SECTION, s) || HUD_COCKPIT_SECTIONS.includes(s)) && !out.includes(s)) out.push(s);
   }
   return out;
 }
