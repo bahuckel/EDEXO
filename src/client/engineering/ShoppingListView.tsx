@@ -12,6 +12,8 @@ import {
   addNeeds,
   blueprintRolls,
   cargoKnown,
+  mercKnown,
+  MERC_COIN,
   fmtLy,
   heldOf,
   nameOf,
@@ -63,7 +65,7 @@ export interface Line {
   need: number;
   have: number;
   short: number;
-  kind: MatKind | "commodity" | "onfoot";
+  kind: MatKind | "commodity" | "onfoot" | "merc";
   grade: number | null;
 }
 
@@ -94,7 +96,7 @@ export function tradesFor(data: EngData, reply: EngReply, lines: readonly Line[]
 }
 
 function tradePick(data: EngData, reply: EngReply, l: Line, used: Record<string, number>): { sym: string; cost: number } | null {
-  if (l.kind === "commodity" || l.kind === "onfoot" || !tradeable(data, l.sym)) return null;
+  if (l.kind === "commodity" || l.kind === "onfoot" || l.kind === "merc" || !tradeable(data, l.sym)) return null;
   let best: { sym: string; cost: number; share: number } | null = null;
   for (const sym of Object.keys(data.materials)) {
     const cost = tradeCost(data, sym, l.sym, l.short);
@@ -143,14 +145,15 @@ export function ShoppingListView({
     for (const l of open) addNeeds(total, needOf(data, l.it, reply));
     const ls: Line[] = Object.entries(total).map(([sym, need]) => {
       const commodity = sym.startsWith("@");
+      const merc = sym === MERC_COIN;
       const m = data.materials[sym];
       const have = heldOf(reply, sym);
       return {
         sym,
         need,
         have,
-        short: commodity && !cargoKnown(reply) ? need : Math.max(0, need - have),
-        kind: commodity ? "commodity" : m ? m.kind : "onfoot",
+        short: (commodity && !cargoKnown(reply)) || (merc && !mercKnown(reply)) ? need : Math.max(0, need - have),
+        kind: commodity ? "commodity" : merc ? "merc" : m ? m.kind : "onfoot",
         grade: m?.grade ?? null,
       };
     });
@@ -158,7 +161,7 @@ export function ShoppingListView({
     return { lines: ls, trades: tradesFor(data, reply, ls, total) };
   }, [data, reply, open]);
   const sites = useMaterialSites(
-    lines.filter((l) => l.short > 0 && l.kind !== "commodity" && l.kind !== "onfoot").map((l) => l.sym),
+    lines.filter((l) => l.short > 0 && l.kind !== "commodity" && l.kind !== "onfoot" && l.kind !== "merc").map((l) => l.sym),
     reply.position,
   );
 
@@ -199,7 +202,7 @@ export function ShoppingListView({
         {rows.map((l) => (
           <tr key={l.sym} className={l.short > 0 ? "is-short" : "is-ok"}>
             <td>
-              {l.kind === "commodity" || l.kind === "onfoot" ? (
+              {l.kind === "commodity" || l.kind === "onfoot" || l.kind === "merc" ? (
                 nameOf(data, l.sym)
               ) : (
                 <button type="button" className="eng-link" onClick={() => onMaterial(l.sym)}>
@@ -210,7 +213,7 @@ export function ShoppingListView({
               {l.grade && l.need > (CAP[l.grade] ?? Infinity) ? <span className="eng-badge is-mid" title="More than the storage cap: gather it in steps">over cap</span> : null}
             </td>
             <td className="eng-num">{l.need}</td>
-            <td className="eng-num">{l.kind === "commodity" && !cargoKnown(reply) ? "—" : l.have}</td>
+            <td className="eng-num">{(l.kind === "commodity" && !cargoKnown(reply)) || (l.kind === "merc" && !mercKnown(reply)) ? "—" : l.have}</td>
             {withWhere ? (
               <>
                 <td className="eng-num">{l.short || ""}</td>
@@ -334,6 +337,7 @@ function whereOf(data: EngData, l: Line, trade: string | null): ReactNode {
   );
   if (l.kind === "commodity") return k("Market", "a commodity market");
   if (l.kind === "onfoot") return k("On foot", "settlements, bartenders");
+  if (l.kind === "merc") return k("Operations", "Merc Coin from Operations (about 1,000 a week at most); held: your balance at your last login");
   if (!tradeable(data, l.sym)) return k("Sites", "Guardian or Thargoid sites (no trader takes it)");
   const kind = KIND_NAME[l.kind as MatKind].toLowerCase();
   const a = /^[aeiou]/.test(kind) ? "an" : "a";

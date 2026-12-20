@@ -17,7 +17,8 @@ export interface EngData {
   /** family = a material trader's row (EDSY matgrp); 0 = not tradeable (Guardian, Thargoid, obelisk data). */
   materials: Record<string, { name: string; kind: MatKind; grade: number | null; family?: number | null; nameUnverified?: boolean }>;
   attributes: Record<string, { name: string; unit: string; bad: boolean }>;
-  blueprints: Record<string, { name: string; grades: { mats: Record<string, number>; mods: Record<string, number> }[] }>;
+  /** `merc`: Merc Coin a roll at that grade, besides the materials (docs/perf/add_merc_coin.py, 2026-12-20). */
+  blueprints: Record<string, { name: string; grades: { mats: Record<string, number>; mods: Record<string, number>; merc?: number }[] }>;
   effects: Record<string, { name: string; mats: Record<string, number>; mods: Record<string, number>; note: string }>;
   moduleTypes: Record<
     string,
@@ -89,6 +90,19 @@ export interface EngReply {
   cargo?: { items: Record<string, number>; at: string | null } | null;
 }
 
+/** Merc Coin in an ingredient list (owner 2026-12-20: "add the Merc Coin line"): a grade's coins a roll. */
+export const MERC_COIN = "#merccoin";
+
+/** True once a Statistics event gave the Merc Coin balance (each login writes one). */
+export function mercKnown(reply: EngReply | null): boolean {
+  return !!reply?.state.mercCoins;
+}
+
+/** A grade's cost a roll: its materials, and its Merc Coin where it charges any. */
+export function gradeCost(g: { mats: Record<string, number>; merc?: number }): Record<string, number> {
+  return g.merc ? { ...g.mats, [MERC_COIN]: g.merc } : g.mats;
+}
+
 /** True when the hold is known, so a commodity can be counted. */
 export function cargoKnown(reply: EngReply | null): boolean {
   return !!reply?.cargo;
@@ -103,6 +117,7 @@ export const KIND_NAME: Record<MatKind, string> = { raw: "Raw", manufactured: "M
 export function heldOf(reply: EngReply | null, sym: string): number {
   if (!reply) return 0;
   if (sym.startsWith("@")) return reply.cargo?.items[commodityMergeBucket(sym.slice(1))] ?? 0;
+  if (sym === MERC_COIN) return reply.state.mercCoins?.current ?? 0;
   const m = reply.materials;
   const v = m.raw?.[sym] ?? m.mats?.[sym];
   if (v != null) return v;
@@ -114,6 +129,7 @@ export function heldOf(reply: EngReply | null, sym: string): number {
 /** A name for anything an ingredient list names. */
 export function nameOf(data: EngData | null, sym: string): string {
   if (sym.startsWith("@")) return sym.slice(1);
+  if (sym === MERC_COIN) return "Merc Coin";
   return data?.materials[sym]?.name ?? data?.microResources[sym]?.name ?? sym;
 }
 
@@ -228,7 +244,7 @@ export function blueprintRolls(
     // The journal's quality is rounded: a third done reads 0.3329, 0.333 or 0.3333, two thirds 0.6657, 0.666 or 0.66.
     // (1 − 0.66) × 3 = 1.02 must stay 1 roll and a true 0.65 (1.05) 2 (Fable review R2, G8): a margin of 0.03.
     const n = Math.max(1, Math.ceil((per ?? 5) * share - 0.03));
-    addNeeds(need, g[grade - 1]!.mats, n);
+    addNeeds(need, gradeCost(g[grade - 1]!), n);
     rolls.push({ grade, rolls: n, known: per != null, engineer: per != null ? at!.name : null });
   };
   if (from >= 1 && from <= g.length && quality < 1) add(from, 1 - quality);
@@ -266,7 +282,7 @@ export function addNeeds(into: Record<string, number>, need: Record<string, numb
 export function blueprintNeed(data: EngData, blueprint: string, from: number, to: number): Record<string, number> {
   const out: Record<string, number> = {};
   const g = data.blueprints[blueprint]?.grades ?? [];
-  for (let i = Math.max(0, from); i < Math.min(to, g.length); i++) addNeeds(out, g[i]!.mats);
+  for (let i = Math.max(0, from); i < Math.min(to, g.length); i++) addNeeds(out, gradeCost(g[i]!));
   return out;
 }
 

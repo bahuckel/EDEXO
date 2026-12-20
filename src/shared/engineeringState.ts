@@ -166,6 +166,11 @@ export interface EngineeringState {
    * beats the published tables (they disagree for some items; research 2026-12-13).
    */
   brokerPaid: Record<string, EngBrokerPaid>;
+  /**
+   * Merc Coin held (Operations' currency, owner 2026-12-20: engineers charge it per roll on some blueprints), from the
+   * last Statistics event (written at each login: Bank_Account.MercCoins_Current); null before one is read.
+   */
+  mercCoins?: { current: number; at: string } | null;
 }
 
 export interface EngBrokerPaid {
@@ -193,10 +198,12 @@ export function newEngineering(): EngineeringState {
     brokerKinds: {},
     brokerUnlocked: {},
     brokerPaid: {},
+    mercCoins: null,
   };
 }
 
 export const ENGINEERING_EVENTS: ReadonlySet<string> = new Set([
+  "Statistics",
   "LoadGame",
   "Loadout",
   "SetUserShipName",
@@ -670,6 +677,12 @@ export function engineeringLine(st: EngineeringState, line: Line): boolean {
       }
       break;
     }
+    case "Statistics": {
+      const bank = line.Bank_Account as Record<string, unknown> | undefined;
+      const n = bank && typeof bank.MercCoins_Current === "number" ? bank.MercCoins_Current : null;
+      if (n != null) st.mercCoins = { current: n, at: str(line.timestamp) };
+      break;
+    }
     case "EngineerProgress": {
       const list = Array.isArray(line.Engineers) ? arr(line.Engineers) : [line];
       for (const e of list) {
@@ -799,5 +812,6 @@ export function hydrateEngineering(v: unknown): EngineeringState {
     brokerKinds: o.brokerKinds && typeof o.brokerKinds === "object" ? o.brokerKinds : {},
     brokerUnlocked: o.brokerUnlocked && typeof o.brokerUnlocked === "object" ? o.brokerUnlocked : {},
     brokerPaid: o.brokerPaid && typeof o.brokerPaid === "object" ? o.brokerPaid : {},
+    mercCoins: o.mercCoins && typeof o.mercCoins.current === "number" ? o.mercCoins : null,
   };
 }

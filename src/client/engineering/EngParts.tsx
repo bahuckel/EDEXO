@@ -1,6 +1,6 @@
 /** Small parts the Engineering tab's views share: an ingredient list with what is held, a grade pip, a list button. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CAP, cargoKnown, heldOf, nameOf, type EngData, type EngReply } from "./engData";
+import { CAP, MERC_COIN, cargoKnown, heldOf, mercKnown, nameOf, type EngData, type EngReply } from "./engData";
 import { lineReplaced, onList, useListApi, type ListItem } from "./useEngineering";
 
 /**
@@ -27,13 +27,25 @@ export function Ingredients({
       {rows.map(([k, n]) => {
         const want = n * times;
         const commodity = k.startsWith("@");
-        const counted = !commodity || cargoKnown(reply);
+        const merc = k === MERC_COIN;
+        const counted = commodity ? cargoKnown(reply) : merc ? mercKnown(reply) : true;
         const have = counted ? heldOf(reply, k) : null;
         const ok = have != null && have >= want;
         const grade = data?.materials[k]?.grade ?? null;
         return (
-          <li key={k} className={`eng-ingr__row${!counted ? " is-commodity" : ok ? " is-ok" : " is-short"}`} title={commodity ? (counted ? "A commodity: counted in your ship's hold" : "A commodity: the hold is not known yet") : undefined}>
-            {onPick && !commodity ? (
+          <li key={k} className={`eng-ingr__row${!counted ? " is-commodity" : ok ? " is-ok" : " is-short"}`} title={
+              commodity
+                ? counted
+                  ? "A commodity: counted in your ship's hold"
+                  : "A commodity: the hold is not known yet"
+                : merc
+                  ? counted
+                    ? "Merc Coin, from Operations: your balance as of your last login"
+                    : "Merc Coin, from Operations: your balance comes with your next login"
+                  : undefined
+            }
+          >
+            {onPick && !commodity && !merc ? (
               <button type="button" className="eng-link" onClick={() => onPick(k)} title="What uses it and where to get it">
                 {nameOf(data, k)}
               </button>
@@ -43,11 +55,11 @@ export function Ingredients({
             {grade ? <span className="eng-ingr__g" title={`Grade ${grade}, cap ${CAP[grade]}`}>G{grade}</span> : null}
             <span className="eng-ingr__n">
               {!counted ? (
-                `need ${want} (commodity)`
+                `need ${want} (${merc ? "balance not read yet" : "commodity"})`
               ) : (
                 <>
                   have {have}
-                  {commodity ? " in hold" : ""}, need {want}
+                  {commodity ? " in hold" : merc ? " at login" : ""}, need {want}
                   {ok ? " ✓" : <span className="eng-ingr__short"> · short {want - (have ?? 0)}</span>}
                 </>
               )}
