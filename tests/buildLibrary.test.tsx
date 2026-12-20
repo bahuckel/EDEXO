@@ -130,13 +130,52 @@ describe("compare two of a type", () => {
     m.render(<CompareShips data={data} ships={[a, b]} left={a} leftSaved={null} />);
     await new Promise((r) => setTimeout(r, 30));
     const opts = [...m.host.querySelectorAll("select option")].map((o) => o.textContent);
-    expect(opts).toEqual(["Lux · Mandalay", "Mandalay (Roamer) - EDSY"]);
+    expect(opts).toEqual(["Lux · Mandalay", "Mandalay (Roamer) - EDSY", "Paste an EDSY build…"]);
     expect(m.host.textContent).toContain("Other · Lux");
   });
 
-  it("says so when there is nothing of the type to compare with", () => {
+  const slef = (type: string) =>
+    JSON.stringify([
+      {
+        header: { appName: "EDSY", appVersion: 425002 },
+        data: { event: "Loadout", Ship: type, ShipName: "Roamer", Modules: [{ Slot: "FrameShiftDrive", Item: FSD, On: true, Priority: 0, Engineering: { BlueprintName: "FSD_LongRange", Level: 5, Quality: 1 } }] },
+      },
+    ]);
+  const paste = async (text: string) => {
+    const box = m.host.querySelector<HTMLTextAreaElement>("textarea")!;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, text);
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 10));
+    [...m.host.querySelectorAll("button")].find((b) => b.textContent === "Read the build")!.click();
+    await new Promise((r) => setTimeout(r, 30));
+  };
+
+  it("opens a paste box when nothing of the type is saved: the EDSY build beside the ship at once, then saved to the list", async () => {
     const a = ship(7, "Nox");
     m.render(<CompareShips data={data} ships={[a]} left={a} leftSaved={null} />);
-    expect(m.host.textContent).toContain("No other Mandalay to set beside it");
+    expect(m.host.textContent).toContain("Nothing else of the Mandalay is saved yet.");
+    // Another type is refused.
+    await paste(slef("Anaconda"));
+    expect(m.host.textContent).toContain("That build is a Anaconda");
+    expect(m.host.querySelector(".eng-cmpcard")).toBeNull();
+    await paste(slef("Mandalay"));
+    expect(m.host.querySelector(".eng-cmpcard")).not.toBeNull();
+    expect(m.host.textContent).toContain("EDSY: Roamer (pasted, not saved yet)");
+    [...m.host.querySelectorAll("button")].find((b) => b.textContent === "Save to my builds")!.click();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(savedBuilds().map((b) => buildLabel(b))).toEqual(["Mandalay (Roamer) - EDSY"]);
+    // Saved: it is in the list and picked.
+    const sel = m.host.querySelector<HTMLSelectElement>("select")!;
+    expect(sel.selectedOptions[0]!.textContent).toBe("Mandalay (Roamer) - EDSY");
+    expect(m.host.textContent).toContain("Build · Roamer");
+  });
+
+  it("saves a pasted build as the owned ship's target", async () => {
+    const a = ship(7, "Nox");
+    m.render(<CompareShips data={data} ships={[a]} left={a} leftSaved={null} />);
+    await paste(slef("Mandalay"));
+    [...m.host.querySelectorAll("button")].find((b) => b.textContent === "Save as target for Nox")!.click();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(shipBuild(7)?.build.name).toBe("Roamer");
   });
 });
