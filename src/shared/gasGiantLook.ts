@@ -267,15 +267,27 @@ export const LAYER_ARRANGE: {
  * unrolled to latitude x longitude at the map's own view and on this model's pattern the same way
  * (docs/ggg-wind-research-18122026.md §6, docs/perf/1.4.9/wind/w9_score.py):
  *  - eddy[class], streak[class]: scale on the class's eddies (how far band edges wander) and fine streaks;
- *  - calm: the spread of a per-body draw. The game gives each giant its own level of turbulence, which nothing in
- *    the journal sets (45 numbers tested) and which the cloud layers explain only in part; drawn from the body's seed
- *    here, so the bodies of one class differ as much as his photos do. Not the planet's real value;
- *  - calmLen: how much of the draw goes into the length of the features along the band (the rest into the eddies'
- *    and blotches' strength);
+ *  - calm: how strongly the body's own draw moves its pattern. The game gives each giant its own level of turbulence,
+ *    which nothing in the journal sets (45 numbers tested) and which the cloud layers explain only in part. Two parts,
+ *    both from the body's seed (gasGiantWindDraw): the game's c4.x, which sets the streaks' length (GAS_GIANT_C4X),
+ *    and the rest of the game's per-body numbers, which no one has tied down yet (a normal draw). Not the planet's real
+ *    values: the spread of a class's looks is the game's;
+ *  - mix: how much of each part goes into the eddies' and blotches' strength (turbC, turbR) and into the length of the
+ *    features along the band (lenC, lenR);
  *  - warp: how far the fine streaks are bent by the eddies, as a share of the class's own (unscaled) eddy. His photos
  *    show straight band edges under slanted streaks: the streaks follow the stirring, the band edges hardly do.
  */
-export const WIND_SHAPE: { eddy: Record<string, number>; streak: Record<string, number>; calm: number; calmLen: number; warp: number } = {
+export const WIND_SHAPE: {
+  eddy: Record<string, number>;
+  streak: Record<string, number>;
+  calm: number;
+  mix: { turbC: number; turbR: number; lenC: number; lenR: number };
+  hotMix: { turbR: number; lenR: number } | null;
+  warp: number;
+  c4xScale: number;
+  hotOwn: boolean;
+  c4yAcross: number;
+} = {
   // docs/perf/1.4.9/wind (2026-12-19), tuned on a quarter of his ringless photos, checked on two other quarters, then
   // run on all 847: the six measures' mean distance from the photos (w9_score.py "shape") 0.450 -> 0.186, the wind
   // axis's gap over the class-and-layer groups 0.41 -> 0.33.
@@ -285,10 +297,114 @@ export const WIND_SHAPE: { eddy: Record<string, number>; streak: Record<string, 
   // edge terms were measured side-on, goes from 7.96 to 10.74 with it (docs/ggg-wind-research-18122026.md §9).
   eddy: { I: 0.3, II: 0.25, IV: 0.4, V: 0.3, ammonia: 0.5, water: 0.4, waterGiant: 0.4, heliumRich: 0.4, helium: 0.4 },
   streak: { II: 0.85, V: 0.7, ammonia: 0.7 },
+  // The game's own per-body numbers (1.4.9 plan items 1 and 5; docs/ggg-wind-research-18122026.md §11), tuned on
+  // half of his photos and run on all 847: shape 0.186 -> 0.187 (the same), the wind axis over the class-and-layer
+  // groups r +0.82 -> +0.85, and each body now follows the game's numbers as his photos do: per unit of c4.x, ln along
+  // +0.35 (photos +0.36), ln smear +0.38 (+0.44), the wind axis +0.71 (+0.68); per unit of c4.y's own part, ln across
+  // -0.31 (-0.31), ln smear +0.40 (+0.34), ln along +0.10 (+0.03).
   calm: 0.45,
-  calmLen: 0.5,
+  // c4.x sets the length along the band only (his photos: ln across -0.04 per unit c4.x); the rest of the draw the
+  // eddies' strength and a little of the length; from 650 K up, where c4.x has no spread, the rest carries the length
+  mix: { turbC: 0, turbR: 1, lenC: 1.5, lenR: 0.2 },
+  hotMix: { turbR: 1, lenR: 0.5 },
   warp: 0.6,
+  // The per-body draw is the game's c4.x (GAS_GIANT_C4X): its distance from the class's middle in units of c4xScale
+  // takes the place of a normal score; hotOwn: from C4X_HOT_K up the middle is C4X_HOT itself (those bodies keep the
+  // look they were tuned to), else the class's.
+  c4xScale: 0.73,
+  hotOwn: true,
+  // c4.y (GAS_GIANT_C4Y): how much a body's own part of it makes the fine streaks thinner across the band, as a factor
+  // exp(c4yAcross x part) on their across-band frequency (on the eddies too it shortened the streaks along the band,
+  // which his photos do not show)
+  c4yAcross: 2,
 };
+
+/**
+ * The game's own per-body wind draw (docs/ggg-wind-research-18122026.md §10.5-10.6, 1.4.9 plan item 1): the number
+ * c4.x the game hands its planet-picture shader. It sets how far the streaks run along the band: inside a class +0.66
+ * against the streak length in his photos (131 bodies), and the game's own 256 px pictures
+ * agree. From 650 K up it is about -0.9 on every body (short streaks: class III's hot end, IV, V); below that it is a
+ * draw from -1 to +1 that no Scan number sets. Measured on 382 giants: per class the 10 / 25 / 50 / 75 / 90 % points
+ * below 650 K, and the share at exactly +1. The look draws it from the body's seed with its class's spread: the spread
+ * of looks inside a class is the game's, one planet's own value stays unknown.
+ */
+export const GAS_GIANT_C4X: Readonly<Record<string, { q: readonly [number, number, number, number, number]; top: number }>> = {
+  I: { q: [-0.38, 0.16, 0.41, 0.68, 1], top: 0.14 },
+  II: { q: [-0.39, 0.11, 0.59, 0.89, 1], top: 0.16 },
+  III: { q: [-0.25, 0.02, 0.29, 0.6, 1], top: 0.12 },
+  water: { q: [-0.21, 0.08, 0.62, 1, 1], top: 0.32 },
+  ammonia: { q: [0.31, 0.48, 0.71, 0.83, 1], top: 0.25 },
+  heliumRich: { q: [-0.17, 0.09, 0.34, 0.81, 0.85], top: 0.11 },
+};
+/** Classes with no spread of their own measured: the nearest one's (IV and V are hot, so C4X_HOT, all but rarely). */
+const C4X_LIKE: Readonly<Record<string, string>> = { waterGiant: "water", helium: "heliumRich", IV: "III", V: "III" };
+/** From this temperature up c4.x is about -0.9 on every body (54 of 54 between -0.99 and -0.80, median -0.88). */
+export const C4X_HOT_K = 650;
+export const C4X_HOT = -0.88;
+
+const c4xSpread = (cls: string) => GAS_GIANT_C4X[cls] ?? GAS_GIANT_C4X[C4X_LIKE[cls] ?? "I"]!;
+
+/** c4.x at the share `u` (0..1) of the class's spread: through the measured points, the top share at +1. */
+export function c4xAt(cls: string, u: number): number {
+  const { q, top } = c4xSpread(cls);
+  return u >= 1 - top ? 1 : Math.min(1, throughPoints(q, u, -1, 1));
+}
+
+/** The value at the share u (0..1) through the 10 / 25 / 50 / 75 / 90 % points q, lo and hi at the ends. */
+function throughPoints(q: readonly number[], u: number, lo: number, hi: number): number {
+  const us = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1];
+  const vs = [lo, ...q, hi];
+  for (let i = 1; i < us.length; i++)
+    if (u <= us[i]!) return vs[i - 1]! + ((vs[i]! - vs[i - 1]!) * (u - us[i - 1]!)) / (us[i]! - us[i - 1]!);
+  return hi;
+}
+
+/**
+ * The game's second per-body wind number, c4.y (docs/ggg-wind-research-18122026.md §12, 1.4.9 plan item 5): with c4.x
+ * held, it goes with the smear (+0.46 in his photos, +0.38 on the game's own 256 px pictures) through the length across
+ * the band (photos: ln across -0.31 per unit of c4.y, ln along +0.03). Unlike c4.x it follows the temperature: class I
+ * rises from about -0.7 below 80 K to +0.3 at 120-140 K, class III sits at -0.9, class V at +1. The look model already
+ * draws that part through its layers (its across falls with temperature in class I as the photos' does), so only the
+ * body's own part is drawn here: per class the 10 / 25 / 50 / 75 / 90 % points of c4.y around its middle (class I:
+ * around its line on the temperature, c4.y = 0.0102 T - 1.17), measured on 595 giants (w12_c4y.py). Below 650 K only:
+ * its tie to the photos was measured there; from 650 K up (class III's hot end, IV, V) the body has no own part here.
+ */
+export const GAS_GIANT_C4Y: Readonly<Record<string, readonly [number, number, number, number, number]>> = {
+  I: [-0.48, -0.26, 0, 0.26, 0.4],
+  II: [-0.31, -0.17, 0, 0.21, 0.42],
+  III: [-0.11, -0.07, 0, 0.06, 0.11],
+  water: [-0.49, -0.17, 0, 0.3, 0.49],
+  ammonia: [-0.32, -0.13, 0, 0.28, 0.39],
+  heliumRich: [-0.5, -0.15, 0, 0.23, 0.39],
+};
+const C4Y_LIKE: Readonly<Record<string, string>> = { waterGiant: "water", helium: "heliumRich" };
+const c4yPart = (cls: string, u: number): number => {
+  const q = GAS_GIANT_C4Y[cls] ?? GAS_GIANT_C4Y[C4Y_LIKE[cls] ?? "I"]!;
+  return throughPoints(q, u, q[0] - (q[1] - q[0]), q[4] + (q[4] - q[3]));
+};
+
+/**
+ * The body's wind draw: its c4.x (from the seed, or C4X_HOT from 650 K up) with the score the pattern uses (z: 0 = the
+ * class's middle; above 0 calmer, longer streaks; below, more stirred, shorter), its own part of c4.y (y: 0 = the
+ * middle; above 0 thinner across the band), and the rest of the game's per-body draw as a normal score (r). Each from
+ * a stream of its own.
+ */
+export function gasGiantWindDraw(look: Pick<GasGiantLook, "cls" | "ladderTempK" | "seed">): {
+  c4x: number;
+  z: number;
+  y: number;
+  r: number;
+  hot: boolean;
+} {
+  const W = WIND_SHAPE;
+  const hot = look.ladderTempK >= C4X_HOT_K;
+  // each draw from a stream of its own (the waves, storms and envelope keep their numbers)
+  const c4x = hot ? C4X_HOT : c4xAt(look.cls, rand((look.seed ^ 0x7f4a7c15) >>> 0)());
+  const mid = hot && W.hotOwn ? C4X_HOT : c4xSpread(look.cls).q[2];
+  const r = normInv(0.02 + 0.96 * rand((look.seed ^ 0x3c6ef372) >>> 0)());
+  const y = hot ? 0 : c4yPart(look.cls, rand((look.seed ^ 0x6a09e667) >>> 0)());
+  return { c4x, z: (c4x - mid) / W.c4xScale, y, r, hot };
+}
 
 /** Inverse of the standard normal CDF (Acklam's rational approximation, |error| < 1.2e-9 relative). */
 function normInv(p: number): number {
@@ -736,10 +852,16 @@ export function gasGiantField(look: GasGiantLook): GasGiantField {
     { f: 2 + 2 * re(), p: re() * Math.PI * 2, a: 1 },
     { f: 4 + 3 * re(), p: re() * Math.PI * 2, a: 0.6 },
   ];
-  // the wind (WIND_SHAPE): the body's own draw, from its own stream (the waves, storms and envelope keep their numbers)
+  // the wind (WIND_SHAPE): the body's own draw, the game's c4.x and the rest (gasGiantWindDraw)
   const W = WIND_SHAPE;
-  const turb = W.calm > 0 ? Math.exp(-W.calm * normInv(0.02 + 0.96 * rand((look.seed ^ 0x7f4a7c15) >>> 0)())) : 1;
-  const hf = Math.pow(turb, W.calmLen); // along-band frequency: a turbulent body's features are shorter
+  const wd = gasGiantWindDraw(look);
+  // from 650 K up c4.x has no spread: the rest of the draw may carry its own share there (hotMix)
+  const mix = wd.hot && W.hotMix ? { ...W.mix, ...W.hotMix } : W.mix;
+  const turb = W.calm > 0 ? Math.exp(-W.calm * (mix.turbC * wd.z + mix.turbR * wd.r)) : 1;
+  // along-band frequency: a body with a low c4.x has shorter streaks
+  const hf = W.calm > 0 ? Math.exp(-W.calm * (mix.lenC * wd.z + mix.lenR * wd.r)) : 1;
+  // across-band frequency: a body with a high own part of c4.y has thinner features across the band
+  const vf = Math.exp(W.c4yAcross * wd.y);
   const eddyAmp = tex.eddy * (W.eddy[look.cls] ?? 1) * turb;
   const mottle = tex.mottle * turb;
   const streakAmp = tex.streak * A.streak * (W.streak[look.cls] ?? 1);
@@ -762,7 +884,7 @@ export function gasGiantField(look: GasGiantLook): GasGiantField {
     // as the blotches take over)
     if (mottle > 0) v = v / (1 + mottle) + mottle * 1.6 * fbm3(nSeed + 41, x * 6, y * 6, z * 7, 4);
     // streaks: thin in latitude, long in longitude
-    v += streakAmp * fbm3(nSeed + 29, x * 2 * hf, y * 2 * hf, (z + warp * e) * 55, 3);
+    v += streakAmp * fbm3(nSeed + 29, x * 2 * hf, y * 2 * hf, (z * vf + warp * e) * 55, 3); // vf thins the streaks, not their bend (the bend sets their length)
     for (const s of storms) {
       const dx = x - s.x;
       const dy = y - s.y;

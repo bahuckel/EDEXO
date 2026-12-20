@@ -5,7 +5,13 @@
 import { describe, expect, it } from "vitest";
 import {
   brightestStar,
+  C4X_HOT,
+  C4X_HOT_K,
+  c4xAt,
   DEFAULT_GREEN_LAB,
+  GAS_GIANT_C4X,
+  GAS_GIANT_C4Y,
+  gasGiantWindDraw,
   GAS_GIANT_LAYER_TEXTURE,
   gasGiantField,
   gasGiantStripes,
@@ -402,5 +408,123 @@ describe("the wind's footprint (owner 2026-12-18; docs/ggg-wind-research-1812202
       [C3, 480],
     ] as const)
       expect(spread(pc, t, WIND_SHAPE.calm)).toBeGreaterThan(1.5 * spread(pc, t, 0));
+  });
+});
+
+describe("the game's own wind draw, c4.x (1.4.9 plan item 1; docs/ggg-wind-research-18122026.md §10.6)", () => {
+  it("follows each class's measured spread: its points, the share at +1, -1 at the bottom", () => {
+    for (const [cls, sp] of Object.entries(GAS_GIANT_C4X)) {
+      expect(c4xAt(cls, 0)).toBe(-1);
+      expect(c4xAt(cls, 0.1)).toBeCloseTo(sp.q[0], 6);
+      expect(c4xAt(cls, 0.5)).toBeCloseTo(sp.q[2], 6);
+      expect(c4xAt(cls, 1 - sp.top / 2)).toBe(1);
+      let prev = -2;
+      for (let u = 0; u <= 1; u += 0.01) {
+        const v = c4xAt(cls, u);
+        expect(v).toBeGreaterThanOrEqual(prev);
+        expect(v).toBeLessThanOrEqual(1);
+        prev = v;
+      }
+    }
+  });
+
+  it("is about -0.9 on every body from 650 K up, and drawn from the class's spread below", () => {
+    const at = (pc: string, t: number, seed: string) => gasGiantWindDraw(predictGasGiantLook({ planetClass: pc, surfaceTempK: t, massEM: 300, radiusM: 7e7, seed })!);
+    for (let i = 0; i < 20; i++) expect(at(C3, C4X_HOT_K + 50, `h${i}`).c4x).toBe(C4X_HOT);
+    const v = Array.from({ length: 400 }, (_, i) => at(C1, 120, `b${i}`).c4x).sort((a, b) => a - b);
+    expect(v[200]!).toBeGreaterThan(GAS_GIANT_C4X.I!.q[2] - 0.12);
+    expect(v[200]!).toBeLessThan(GAS_GIANT_C4X.I!.q[2] + 0.12);
+    const top = v.filter((x) => x === 1).length / v.length;
+    expect(Math.abs(top - GAS_GIANT_C4X.I!.top)).toBeLessThan(0.06);
+  });
+
+  it("gives a body with a higher c4.x longer streaks (a smoother pattern along the band), as his photos show", () => {
+    const pts = Array.from({ length: 40 }, (_, i) => {
+      const look = predictGasGiantLook({ planetClass: C1, surfaceTempK: 120, massEM: 300, radiusM: 7e7, seed: `s${i}` })!;
+      const f = gasGiantField(look);
+      let step = 0;
+      for (const lat of [-0.4, -0.1, 0.1, 0.4]) {
+        const z = Math.sin(lat);
+        const c = Math.cos(lat);
+        let prev = f.at(c, 0, z);
+        for (let k = 1; k <= 180; k++) {
+          const lon = (k * Math.PI) / 180;
+          const val = f.at(c * Math.cos(lon), c * Math.sin(lon), z);
+          step += Math.abs(val - prev);
+          prev = val;
+        }
+      }
+      return [gasGiantWindDraw(look).c4x, step] as const;
+    });
+    const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+    const my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    let sxy = 0;
+    let sxx = 0;
+    let syy = 0;
+    for (const [x, y] of pts) {
+      sxy += (x - mx) * (y - my);
+      sxx += (x - mx) ** 2;
+      syy += (y - my) ** 2;
+    }
+    expect(sxy / Math.sqrt(sxx * syy)).toBeLessThan(-0.5);
+  });
+});
+
+describe("the game's second wind number, c4.y (docs/ggg-wind-research-18122026.md §12)", () => {
+  const draw = (pc: string, t: number, seed: string) =>
+    gasGiantWindDraw(predictGasGiantLook({ planetClass: pc, surfaceTempK: t, massEM: 300, radiusM: 7e7, seed })!);
+
+  it("draws each body's own part around its class's middle, with the class's spread; none from 650 K up", () => {
+    for (let i = 0; i < 20; i++) expect(draw(C3, C4X_HOT_K + 50, `h${i}`).y).toBe(0);
+    const v = Array.from({ length: 400 }, (_, i) => draw(C1, 120, `b${i}`).y).sort((a, b) => a - b);
+    const q = GAS_GIANT_C4Y.I!;
+    expect(Math.abs(v[200]!)).toBeLessThan(0.06);
+    expect(Math.abs(v[40]! - q[0])).toBeLessThan(0.08);
+    expect(Math.abs(v[360]! - q[4])).toBeLessThan(0.08);
+  });
+
+  it("does not follow c4.x: the two draws come from streams of their own", () => {
+    const pts = Array.from({ length: 300 }, (_, i) => draw(C2, 200, `c${i}`));
+    const mx = pts.reduce((a, p) => a + p.c4x, 0) / pts.length;
+    const my = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+    let sxy = 0;
+    let sxx = 0;
+    let syy = 0;
+    for (const p of pts) {
+      sxy += (p.c4x - mx) * (p.y - my);
+      sxx += (p.c4x - mx) ** 2;
+      syy += (p.y - my) ** 2;
+    }
+    expect(Math.abs(sxy / Math.sqrt(sxx * syy))).toBeLessThan(0.15);
+  });
+
+  it("thins the features across the band: a body with a higher own part changes faster with latitude", () => {
+    expect(WIND_SHAPE.c4yAcross).toBeGreaterThan(0);
+    const pts = Array.from({ length: 40 }, (_, i) => {
+      const look = predictGasGiantLook({ planetClass: C1, surfaceTempK: 120, massEM: 300, radiusM: 7e7, seed: `v${i}` })!;
+      const f = gasGiantField(look);
+      let step = 0;
+      for (const lon of [0.3, 1.4, 2.6, 3.9, 5.1]) {
+        let prev = f.at(Math.cos(-0.5) * Math.cos(lon), Math.cos(-0.5) * Math.sin(lon), Math.sin(-0.5));
+        for (let k = 1; k <= 200; k++) {
+          const lat = -0.5 + k * 0.005;
+          const val = f.at(Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat));
+          step += Math.abs(val - prev);
+          prev = val;
+        }
+      }
+      return [gasGiantWindDraw(look).y, step] as const;
+    });
+    const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+    const my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    let sxy = 0;
+    let sxx = 0;
+    let syy = 0;
+    for (const [x, y] of pts) {
+      sxy += (x - mx) * (y - my);
+      sxx += (x - mx) ** 2;
+      syy += (y - my) ** 2;
+    }
+    expect(sxy / Math.sqrt(sxx * syy)).toBeGreaterThan(0.3);
   });
 });
