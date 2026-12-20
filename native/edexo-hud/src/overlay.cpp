@@ -31,6 +31,7 @@
 #include "panel_vs.h"    // kPanelVs (fxc, build.mjs)
 #include "overlay_ps.h"  // kOverlayPs (fxc, build.mjs)
 #include "shadow_ps.h"   // kShadowPs
+#include "plate_ps.h"    // kPlatePs
 #include "overlay_vs.h"  // kOverlayVs
 
 volatile bool g_overlayBusy = false;
@@ -66,19 +67,26 @@ struct Settings {
 
 /*
   A skin (owner 2026-12-20, test arts: "shadows behind and text from those fields included, just a different visual"),
-  in skin.ini beside edexo_hud.ini (its own file: EDEXO's launcher writes edexo_hud.ini whole):
-  - skin: skins\<name>\<W>x<H>.png beside it, one picture per game panel surface by its size (the nearest of the same
-    shape when the size differs), drawn over the whole surface, under the game's own text and lines (mode = under) or
-    over them (over). none: no pictures.
-  - shadow 0..1: a soft dark halo under the game's own text and lines, made from their cover each time (so it follows
-    text that comes and goes, e.g. notifications); shadowsize: its reach in the surface's pixels (1..8).
+  in skin.ini beside edexo_hud.ini (its own file: EDEXO's launcher writes edexo_hud.ini whole; the launcher's Skin
+  row writes skin.ini):
+  - plates (owner 2026-12-20 after the first look: fixed plates were "all over the place"): made each frame from the
+    game's own cover, so they sit exactly behind what the panel shows and come and go with it. plate / edge / glow /
+    grid = r g b a (0..255) colours of the plate, its rim, a soft glow outside it and grid lines on it; size 1..4: how
+    far the plate reaches past the text (2^(size+1) px blocks); gain: how little cover makes a plate.
+  - shadow 0..1: a soft dark halo right under the game's own text and lines; shadowsize: its reach in pixels (1..8).
+  - art: skins\<name>\<W>x<H>.png beside it, one picture per game panel surface by its size (the nearest of the same
+    shape when the size differs), over the whole surface, under the game's pixels (mode = under) or over (over).
+    none: no pictures. (`skin =` is read as art: the first test files.)
 */
 struct SkinSettings {
-  std::wstring name;
+  std::wstring name;  // art
   bool under = true;
   float brightness = 1.0f, opacity = 1.0f;
   float shadow = 0.0f, shadowSize = 3.0f;
-  bool any() const { return !name.empty() || shadow > 0.0f; }
+  float plate[4] = {}, edge[4] = {}, glow[4] = {}, grid[4] = {};  // 0..1, alpha last
+  float size = 2.0f, gain = 6.0f, gridPx = 16.0f;
+  bool plates() const { return plate[3] > 0.0f || edge[3] > 0.0f || glow[3] > 0.0f; }
+  bool any() const { return !name.empty() || shadow > 0.0f || plates(); }
 };
 
 SkinSettings ReadSkinIni(const std::wstring& path);
@@ -250,7 +258,22 @@ SkinSettings ReadSkinIni(const std::wstring& path) {
     size_t eq = l.find(L'=');
     if (eq == std::wstring::npos) continue;
     std::wstring k = Trim(l.substr(0, eq)), v = Trim(l.substr(eq + 1));
-    if (k == L"skin") s.name = (v == L"none" || v == L"off" || v.find(L"..") != std::wstring::npos) ? L"" : v;
+    auto colour = [&](float out[4]) {
+      float c[4] = {0, 0, 0, 0};
+      const int n = swscanf_s(v.c_str(), L"%f %f %f %f", &c[0], &c[1], &c[2], &c[3]);
+      if (n < 3) return;
+      if (n == 3) c[3] = 255.0f;
+      for (int i = 0; i < 4; ++i) out[i] = (c[i] < 0 ? 0 : c[i] > 255 ? 255 : c[i]) / 255.0f;
+    };
+    if (k == L"skin" || k == L"art")
+      s.name = (v == L"none" || v == L"off" || v.find(L"..") != std::wstring::npos) ? L"" : v;
+    else if (k == L"plate") colour(s.plate);
+    else if (k == L"edge") colour(s.edge);
+    else if (k == L"glow") colour(s.glow);
+    else if (k == L"grid") colour(s.grid);
+    else if (k == L"size") s.size = num(v, 1, 4, 2);
+    else if (k == L"gain") s.gain = num(v, 1, 40, 6);
+    else if (k == L"gridpx") s.gridPx = num(v, 4, 64, 16);
     else if (k == L"mode") s.under = v != L"over";
     else if (k == L"brightness") s.brightness = num(v, 0, 2, 1);
     else if (k == L"opacity") s.opacity = num(v, 0, 1, 1);
@@ -526,9 +549,10 @@ DWORD WINAPI Worker(void*) {
         g_skinSet = ss;
         InterlockedIncrement(&g_skinSetVersion);
         ReleaseSRWLockExclusive(&g_lock);
-        Log("overlay: skin.ini: skin %ls, mode %s, brightness %.2f, opacity %.2f, shadow %.2f (size %.1f)",
-            ss.name.empty() ? L"none" : ss.name.c_str(), ss.under ? "under" : "over", ss.brightness, ss.opacity, ss.shadow,
-            ss.shadowSize);
+        Log("overlay: skin.ini: plates %s (plate a %.2f, edge a %.2f, glow a %.2f, grid a %.2f, size %.1f, gain %.1f), "
+            "shadow %.2f (size %.1f), art %ls, mode %s",
+            ss.plates() ? "on" : "off", ss.plate[3], ss.edge[3], ss.glow[3], ss.grid[3], ss.size, ss.gain, ss.shadow,
+            ss.shadowSize, ss.name.empty() ? L"none" : ss.name.c_str(), ss.under ? "under" : "over");
       }
       AcquireSRWLockShared(&g_lock);
       const std::wstring want = g_skinSet.name;
@@ -617,6 +641,8 @@ DWORD WINAPI Worker(void*) {
 ID3D11VertexShader* r_vs = nullptr;
 ID3D11PixelShader* r_ps = nullptr;
 ID3D11PixelShader* r_psShadow = nullptr;  // the skin's shadow under the game's own pixels
+ID3D11PixelShader* r_psPlate = nullptr;   // the skin's live plates
+ID3D11Buffer* r_plateCb = nullptr;        // their colours (PsPlate's cbuffer Plate, 80 bytes)
 ID3D11SamplerState* r_samp = nullptr;
 ID3D11BlendState* r_blend = nullptr;        // straight alpha (a file's picture)
 ID3D11BlendState* r_blendPremul = nullptr;  // premultiplied (the live feed)
@@ -692,6 +718,11 @@ struct SkinComp {
   ID3D11Texture2D* tex = nullptr;
   ID3D11RenderTargetView* rtv = nullptr;
   ID3D11ShaderResourceView* srv = nullptr;
+  // The copy's smaller levels (the plates read the game's cover from them, made by GenerateMips before anything of
+  // ours is drawn): `all` every level (to make them), `mask` level 1 down (read while level 0 is drawn into).
+  ID3D11ShaderResourceView* all = nullptr;
+  ID3D11ShaderResourceView* mask = nullptr;
+  UINT levels = 1;
   // the surface it was last made from and when: the game draws a surface as several panels one after another in a
   // frame, and the copy made for the first serves the rest
   ID3D11Texture2D* from = nullptr;
@@ -734,6 +765,15 @@ bool Ensure(ID3D11Device* dev) {
   const bool ok = SUCCEEDED(dev->CreateVertexShader(kOverlayVs, sizeof(kOverlayVs), nullptr, &r_vs)) &&
                   SUCCEEDED(dev->CreatePixelShader(kOverlayPs, sizeof(kOverlayPs), nullptr, &r_ps)) &&
                   SUCCEEDED(dev->CreatePixelShader(kShadowPs, sizeof(kShadowPs), nullptr, &r_psShadow)) &&
+                  SUCCEEDED(dev->CreatePixelShader(kPlatePs, sizeof(kPlatePs), nullptr, &r_psPlate)) &&
+                  [&] {
+                    D3D11_BUFFER_DESC cb{};
+                    cb.ByteWidth = 80;
+                    cb.Usage = D3D11_USAGE_DYNAMIC;
+                    cb.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+                    cb.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+                    return SUCCEEDED(dev->CreateBuffer(&cb, nullptr, &r_plateCb));
+                  }() &&
                   SUCCEEDED(dev->CreateSamplerState(&sd, &r_samp)) && SUCCEEDED(dev->CreateBlendState(&bd, &r_blend)) &&
                   [&] {
                     rt.SrcBlend = D3D11_BLEND_ONE;
@@ -981,29 +1021,55 @@ SkinComp* EnsureSkinComp(ID3D11Device* dev, const D3D11_TEXTURE2D_DESC& d, DXGI_
   D3D11_TEXTURE2D_DESC cd{};
   cd.Width = d.Width;
   cd.Height = d.Height;
-  cd.MipLevels = cd.ArraySize = 1;
+  cd.ArraySize = 1;
   cd.Format = d.Format;
   cd.SampleDesc.Count = 1;
   cd.Usage = D3D11_USAGE_DEFAULT;
   cd.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+  const DXGI_FORMAT plain = RenderFormat(d.Format);
+  UINT support = 0;
+  const bool mips = SUCCEEDED(dev->CheckFormatSupport(plain, &support)) && (support & D3D11_FORMAT_SUPPORT_MIP_AUTOGEN);
+  cd.MipLevels = mips ? 6 : 1;  // down to 1/32: the plates' widest reach
+  cd.MiscFlags = mips ? D3D11_RESOURCE_MISC_GENERATE_MIPS : 0;
   D3D11_RENDER_TARGET_VIEW_DESC rv{};
-  rv.Format = RenderFormat(d.Format);
+  rv.Format = plain;
   rv.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
   D3D11_SHADER_RESOURCE_VIEW_DESC sv{};
   sv.Format = srvFormat;
   sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-  sv.Texture2D.MipLevels = 1;
-  if (FAILED(dev->CreateTexture2D(&cd, nullptr, &c.tex)) || FAILED(dev->CreateRenderTargetView(c.tex, &rv, &c.rtv)) ||
-      FAILED(dev->CreateShaderResourceView(c.tex, &sv, &c.srv))) {
-    if (c.srv) c.srv->Release();
-    if (c.rtv) c.rtv->Release();
-    if (c.tex) c.tex->Release();
+  sv.Texture2D.MipLevels = 1;  // the panel sees level 0 only, as the game's own surface has
+  auto drop = [&] {
+    for (IUnknown* u : std::initializer_list<IUnknown*>{c.mask, c.all, c.srv, c.rtv, c.tex})
+      if (u) u->Release();
+    c.mask = c.all = c.srv = nullptr;
+    c.rtv = nullptr;
+    c.tex = nullptr;
+  };
+  bool ok = SUCCEEDED(dev->CreateTexture2D(&cd, nullptr, &c.tex)) && SUCCEEDED(dev->CreateRenderTargetView(c.tex, &rv, &c.rtv)) &&
+            SUCCEEDED(dev->CreateShaderResourceView(c.tex, &sv, &c.srv));
+  if (ok && mips) {
+    D3D11_SHADER_RESOURCE_VIEW_DESC av{};
+    av.Format = plain;
+    av.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+    av.Texture2D.MipLevels = cd.MipLevels;
+    D3D11_SHADER_RESOURCE_VIEW_DESC mv = av;
+    mv.Texture2D.MostDetailedMip = 1;
+    mv.Texture2D.MipLevels = cd.MipLevels - 1;
+    if (FAILED(dev->CreateShaderResourceView(c.tex, &av, &c.all)) || FAILED(dev->CreateShaderResourceView(c.tex, &mv, &c.mask))) {
+      if (c.all) c.all->Release();
+      if (c.mask) c.mask->Release();
+      c.all = c.mask = nullptr;
+    }
+  }
+  if (!ok) {
+    drop();
     Log("overlay: no skin copy of surface %ux%u (format %u, view %u)", d.Width, d.Height, static_cast<UINT>(d.Format),
         static_cast<UINT>(srvFormat));
     return nullptr;
   }
-  Log("overlay: skin drawn into a copy of surface %ux%u (format %u, view %u)", d.Width, d.Height, static_cast<UINT>(d.Format),
-      static_cast<UINT>(srvFormat));
+  c.levels = c.mask ? cd.MipLevels : 1;
+  Log("overlay: skin drawn into a copy of surface %ux%u (format %u, view %u, %s)", d.Width, d.Height,
+      static_cast<UINT>(d.Format), static_cast<UINT>(srvFormat), c.mask ? "live plates possible" : "no levels: no plates");
   r_skinComp.push_back(c);
   return &r_skinComp.back();
 }
@@ -1061,7 +1127,7 @@ struct Saved {
   ID3D11DomainShader* ds = nullptr;
   ID3D11ShaderResourceView* srv[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT] = {};
   ID3D11SamplerState* samp = nullptr;
-  ID3D11Buffer* pscb = nullptr;
+  ID3D11Buffer* pscb[2] = {};  // slot 1: the skin plates' colours
   UINT nVp = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
   D3D11_VIEWPORT vp[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE] = {};
   UINT nSc = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
@@ -1097,7 +1163,7 @@ void Save(ID3D11DeviceContext* c, Saved& s) {
   c->DSGetShader(&s.ds, nullptr, &n);
   c->PSGetShaderResources(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, s.srv);
   c->PSGetSamplers(0, 1, &s.samp);
-  c->PSGetConstantBuffers(0, 1, &s.pscb);
+  c->PSGetConstantBuffers(0, 2, s.pscb);
   c->RSGetViewports(&s.nVp, s.vp);
   c->RSGetScissorRects(&s.nSc, s.sc);
   c->RSGetState(&s.rs);
@@ -1115,7 +1181,7 @@ void Restore(ID3D11DeviceContext* c, Saved& s) {
   c->RSSetScissorRects(s.nSc, s.sc);
   c->PSSetShaderResources(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, s.srv);
   c->PSSetSamplers(0, 1, &s.samp);
-  c->PSSetConstantBuffers(0, 1, &s.pscb);
+  c->PSSetConstantBuffers(0, 2, s.pscb);
   c->DSSetShader(s.ds, nullptr, 0);
   c->HSSetShader(s.hs, nullptr, 0);
   c->GSSetShader(s.gs, nullptr, 0);
@@ -1131,7 +1197,7 @@ void Restore(ID3D11DeviceContext* c, Saved& s) {
   Rel(s.ds);
   for (auto*& v : s.srv) Rel(v);
   Rel(s.samp);
-  Rel(s.pscb);
+  for (auto*& v : s.pscb) Rel(v);
   Rel(s.rs);
   for (auto*& v : s.rtv) Rel(v);
   Rel(s.dsv);
@@ -1152,6 +1218,10 @@ struct PanelMesh {
   UINT start = 0;  // the draw's start index and base vertex: the mesh's place in the game's static buffers
   INT base = 0;
   bool rigid = true;
+  // When the game last made this draw (GetTickCount64). A slot is placed only through draws made in the last
+  // kMeshFreshMs (owner 2026-12-20: a slot stayed on a draw the game had stopped making and showed for one frame every
+  // few seconds, when it came once more).
+  ULONGLONG seen = 0;
   std::vector<PanelQuad> quads;
 };
 // The panel draws learned, by their surface's size (slots may be placed through different game panels).
@@ -1161,6 +1231,7 @@ struct SurfaceMeshes {
   int anchorLogged[kMaxSlots];
 };
 std::vector<SurfaceMeshes*>* r_surfaces = nullptr;
+constexpr ULONGLONG kMeshFreshMs = 400;
 ID3D11VertexShader* r_panelVs = nullptr;
 ID3D11InputLayout* r_panelIl = nullptr;
 ID3D11Buffer* r_panelVb = nullptr;
@@ -1415,8 +1486,13 @@ bool PlanAnchor(const PanelMesh& here, SurfaceMeshes& sm, const SlotSet& s, int 
   int bestIndex = 0, i = 0;
   float bestDist = 1e9f;
   const float cu = s.rect[0] + s.rect[2] * 0.5f, cv = s.rect[1];
+  const ULONGLONG now = GetTickCount64();
   for (const PanelMesh& m : sm.meshes)
     for (const PanelQuad& q : m.quads) {
+      if (&m != &here && now - m.seen > kMeshFreshMs) {
+        ++i;
+        continue;
+      }
       const float du = cu < q.u0 ? q.u0 - cu : cu > q.u1 ? cu - q.u1 : 0.0f;
       const float dv = cv < q.v0 ? q.v0 - cv : cv > q.v1 ? cv - q.v1 : 0.0f;
       const float d = du * du + dv * dv;
@@ -1639,7 +1715,7 @@ void Draw(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, const D3D11_TEXTU
 // Into the surface's copy (it holds the game's pixels): first the shadow, under the game's own pixels, made from the
 // game's surface (`game`); then the skin's picture, under all of that (mode under) or over it. Either may be absent.
 void DrawSkin(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, const D3D11_TEXTURE2D_DESC& d, ID3D11ShaderResourceView* srv,
-              ID3D11ShaderResourceView* game, const SkinSettings& ss) {
+              ID3D11ShaderResourceView* game, ID3D11ShaderResourceView* mask, const SkinSettings& ss) {
   Saved s;
   Save(c, s);
   D3D11_VIEWPORT vp{0.0f, 0.0f, static_cast<float>(d.Width), static_cast<float>(d.Height), 0.0f, 1.0f};
@@ -1669,6 +1745,29 @@ void DrawSkin(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, const D3D11_T
     look(v);
     c->PSSetShader(r_psShadow, nullptr, 0);
     c->PSSetShaderResources(1, 1, &game);
+    c->OMSetBlendState(r_blendUnder, nullptr, 0xFFFFFFFF);
+    c->Draw(4, 0);
+  }
+  if (mask && ss.plates()) {
+    // the plates, under the game's pixels and the shadow: colours premultiplied in the shader
+    D3D11_MAPPED_SUBRESOURCE pm{};
+    if (SUCCEEDED(c->Map(r_plateCb, 0, D3D11_MAP_WRITE_DISCARD, 0, &pm))) {
+      float v[20];
+      memcpy(v, ss.plate, 16);
+      memcpy(v + 4, ss.edge, 16);
+      memcpy(v + 8, ss.glow, 16);
+      memcpy(v + 12, ss.grid, 16);
+      // mask level 0 is the copy's level 1, so `size` 2 reads the copy's level 3 (8 px blocks)
+      v[16] = ss.size;
+      v[17] = ss.gain;
+      v[18] = ss.gridPx;
+      v[19] = static_cast<float>(d.Width);
+      memcpy(pm.pData, v, sizeof(v));
+      c->Unmap(r_plateCb, 0);
+    }
+    c->PSSetShader(r_psPlate, nullptr, 0);
+    c->PSSetShaderResources(3, 1, &mask);
+    c->PSSetConstantBuffers(1, 1, &r_plateCb);
     c->OMSetBlendState(r_blendUnder, nullptr, 0xFFFFFFFF);
     c->Draw(4, 0);
   }
@@ -1734,7 +1833,7 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
   if (r_skin.any() && slot < D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT && Ensure(dev)) {
     EnsureSkins(dev);
     const SkinTex* sk = r_skin.name.empty() ? nullptr : SkinFor(d.Width, d.Height);
-    if (sk || r_skin.shadow > 0.0f) {
+    if (sk || r_skin.shadow > 0.0f || r_skin.plates()) {
       ID3D11ShaderResourceView* game = nullptr;
       ctx->PSGetShaderResources(slot, 1, &game);
       D3D11_SHADER_RESOURCE_VIEW_DESC gd{};
@@ -1748,7 +1847,9 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
         // made again unless made from this surface within the last 3 ms (the same frame's earlier panel draw)
         if (cc->from != surface || (now.QuadPart - cc->at.QuadPart) * 1000 > freq.QuadPart * 3) {
           ctx->CopySubresourceRegion(cc->tex, 0, 0, 0, 0, surface, 0, nullptr);
-          DrawSkin(ctx, cc->rtv, d, sk ? sk->srv : nullptr, game, r_skin);
+          const bool plates = r_skin.plates() && cc->mask;
+          if (plates) ctx->GenerateMips(cc->all);  // the game's cover, smaller, before anything of ours is in level 0
+          DrawSkin(ctx, cc->rtv, d, sk ? sk->srv : nullptr, game, plates ? cc->mask : nullptr, r_skin);
           cc->from = surface;
           cc->at = now;
           ++r_skinDraws;
@@ -1774,10 +1875,22 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
       if (!EnsureImage(dev, ctx, k)) continue;
       if (!sm) {
         sm = &MeshesFor(d.Width, d.Height);
+        // full: the longest-unseen draw (over 5 s) makes room; pointers into the list are taken only after this
+        if (sm->meshes.size() >= 16) {
+          auto old = std::min_element(sm->meshes.begin(), sm->meshes.end(),
+                                      [](const PanelMesh& x, const PanelMesh& y) { return x.seen < y.seen; });
+          const bool known = std::any_of(sm->meshes.begin(), sm->meshes.end(),
+                                         [&](const PanelMesh& q) { return q.start == a.start && q.base == a.base; });
+          if (!known && GetTickCount64() - old->seen > 5000) {
+            sm->meshes.erase(old);
+            for (int& al : sm->anchorLogged) al = -1;
+          }
+        }
         m = sm->meshes.size() < 16 ? LearnMesh(dev, ctx, a, sm->meshes) : nullptr;
         if (!m)
           for (PanelMesh& q : sm->meshes)
             if (q.start == a.start && q.base == a.base) m = &q;
+        if (m) m->seen = GetTickCount64();
       }
       Pending& p = r_pend[r_pendCount];
       if (m && PlanAnchor(*m, *sm, t, k, &p)) {

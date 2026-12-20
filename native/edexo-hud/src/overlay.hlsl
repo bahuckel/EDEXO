@@ -79,3 +79,42 @@ float4 PsShadow(VsOut i) : SV_Target {
   const float cover = saturate(a / wsum * 3.0) * look.x;
   return float4(0.0, 0.0, 0.0, cover);
 }
+
+// The skin's live plates (overlay.cpp DrawSkin, owner 2026-12-20: fixed plates were "all over the place"). The game's
+// cover is read from the copy's smaller levels (t3, made by GenerateMips from the game's pixels alone): a level's texel
+// is the average cover of a block, so a little text in a block gives a plate over all of it, and the bilinear read
+// rounds its outline. pp.x: the level, pp.y: gain, pp.z: grid spacing in px (0 none), pp.w: the surface's width.
+// Colours r g b a, straight; the result is premultiplied, drawn under the game's pixels.
+Texture2D coverLevels : register(t3);
+cbuffer Plate : register(b1) { float4 plateCol; float4 edgeCol; float4 glowCol; float4 gridCol; float4 pp; };
+
+float4 Over(float4 top, float4 under) { return top + under * (1.0 - top.a); }
+float4 Pre(float4 c, float k) { return float4(c.rgb * c.a * k, c.a * k); }
+
+float4 PsPlate(VsOut i) : SV_Target {
+  // the level read five times (middle and four corners 3/4 of its texel away): a softer outline, no 16 px steps
+  uint w0, h0, n0;
+  coverLevels.GetDimensions(0, w0, h0, n0);
+  const float2 o = 0.75 * exp2(pp.x) / float2(w0, h0);
+  const float cover = (coverLevels.SampleLevel(linearClamp, i.uv, pp.x).a * 2.0 +
+                       coverLevels.SampleLevel(linearClamp, i.uv + float2(o.x, o.y), pp.x).a +
+                       coverLevels.SampleLevel(linearClamp, i.uv + float2(-o.x, o.y), pp.x).a +
+                       coverLevels.SampleLevel(linearClamp, i.uv + float2(o.x, -o.y), pp.x).a +
+                       coverLevels.SampleLevel(linearClamp, i.uv + float2(-o.x, -o.y), pp.x).a) / 6.0;
+  const float v = saturate(cover * pp.y);
+  const float g = saturate(coverLevels.SampleLevel(linearClamp, i.uv, pp.x + 1.0).a * pp.y * 0.7);
+  const float plate = smoothstep(0.40, 0.60, v);
+  const float rim = smoothstep(0.22, 0.42, v) * (1.0 - smoothstep(0.50, 0.68, v));
+  const float glow = g * (1.0 - plate);
+  float gridLine = 0.0;
+  if (pp.z > 0.0) {
+    const float2 px = i.uv * float2(pp.w, pp.w * float(h0) / float(w0));
+    const float2 f = abs(frac(px / pp.z + 0.5) - 0.5) * pp.z;
+    gridLine = 1.0 - smoothstep(0.4, 1.1, min(f.x, f.y));
+  }
+  float4 c = Pre(glowCol, glow);
+  c = Over(Pre(plateCol, plate), c);
+  c = Over(Pre(gridCol, gridLine * plate), c);
+  c = Over(Pre(edgeCol, rim), c);
+  return c;
+}

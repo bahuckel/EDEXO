@@ -1171,6 +1171,22 @@ int wmain(int argc, wchar_t** argv) {
     Check((near1 >> 24) > 0 && (near1 & 0xFFFFFF) == 0, "skin: a dark shadow beside the game's pixels");
     Check(far1 == 0, "skin: no shadow away from them");
     Check(Near(inside, 0xFFFF0000), "skin: the game's pixels unchanged under the shadow pass");
+    // live plates: magenta plates from the game's cover (16 px blocks), nothing far from it
+    const char plates[] = "plate = 255 0 255 255\r\nsize = 3\r\n";
+    WriteFileBytes(dir + L"\\skin.ini", plates, sizeof(plates) - 1);
+    UINT farP = 0xFFFFFFFF, nearP = 0;
+    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3000 && !Near(nearP, 0xFFFF00FF); Sleep(20))
+      nearP = skinProbe(1210, 900, true);
+    farP = skinProbe(1700, 900, true);
+    const UINT insideP = skinProbe(600, 900, true);
+    std::printf("skin plates: beside the block %08X, far %08X, inside %08X\n", nearP, farP, insideP);
+    Check(Near(nearP, 0xFFFF00FF), "skin: a live plate beside the game's pixels");
+    Check(farP == 0, "skin: no plate away from them");
+    Check(Near(insideP, 0xFFFF0000), "skin: the game's pixels on top of the plate");
+    UINT emptyP = 0xFFFFFFFF;
+    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 1000 && emptyP != 0; Sleep(20))
+      emptyP = skinProbe(1210, 900, false);
+    Check(emptyP == 0, "skin: no plate where the game draws nothing");
     DeleteFileW((dir + L"\\skin.ini").c_str());
     UINT after = 0xFFFFFFFF;
     for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3000 && after != 0; Sleep(20))

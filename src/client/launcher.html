@@ -911,6 +911,33 @@
                   <span class="subline">The streaks beside the bodies on the system map (since the game's 4.5 update). Applies within a second.</span>
                 </span>
               </label>
+              <!--
+                The game HUD skin (owner 2026-12-20: "no way to change the style from launcher"): plates EDEXO's DLL draws
+                behind the game's own panel text, made each frame from what the panel shows. launcher/hudSkin.js,
+                server/hudSkin.ts (skin.ini).
+              -->
+              <div class="hud-set-row" id="hudSkinRow">
+                <label for="hudSkinStyle" title="Plates behind the game's own panel text and lines, made each frame from what the panel shows, so they follow it. The game's text stays on top and keeps working. Applies within a second.">Skin
+                  <select id="hudSkinStyle">
+                    <option value="none">None</option>
+                    <option value="crimson">Crimson</option>
+                    <option value="smoke">Smoke</option>
+                    <option value="grid">Grid</option>
+                  </select>
+                </label>
+                <label for="hudSkinReach" title="How far a plate reaches past the text: tight ones hug each line, wide ones join a panel's lines into one plate.">Plates
+                  <select id="hudSkinReach">
+                    <option value="2">Tight</option>
+                    <option value="3">Medium</option>
+                    <option value="4">Wide</option>
+                  </select>
+                </label>
+              </div>
+              <div class="hud-set-row">
+                <label for="hudSkinShadow" title="A dark halo right under the game's text and lines, so they read over bright backgrounds. 0 = off.">Text shadow <output id="hudSkinShadowOut">0 %</output></label>
+                <input type="range" id="hudSkinShadow" min="0" max="100" step="5" value="0" />
+              </div>
+              <p class="hint" id="hudSkinMsg" hidden></p>
               <p class="hint" id="hudDllMsg" hidden></p>
               <div class="hud-dll-actions">
                 <button type="button" class="btn-mini" id="hudDllRefresh" title="Look at the game folders again.">Check again</button>

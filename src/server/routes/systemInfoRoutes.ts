@@ -14,6 +14,7 @@ import { hudColourSupport } from "../../shared/hudColourMatrix.js";
 import { localOnly } from "../lanAuth.js";
 import { openLocalFile } from "../openUrl.js";
 import { bundledHudDll, hudDllGameFolders, hudDllStatus, installHudDll, setTextureFix, textureFixFile, uninstallHudDll } from "../hudDllInstall.js";
+import { hudSkinFile, parseHudSkin, readHudSkin, writeHudSkin } from "../hudSkin.js";
 
 export function registerSystemInfoRoutes(
   app: express.Express,
@@ -126,6 +127,24 @@ export function registerSystemInfoRoutes(
     try {
       setTextureFix(file, (req.body as { on?: unknown })?.on === true);
       res.json({ ok: true });
+    } catch (e) {
+      res.status(500).json({ ok: false, message: e instanceof Error ? e.message : String(e) });
+    }
+  });
+  // The game HUD skin (hudSkin.ts): skin.ini beside the DLL's settings, read by the DLL within a second.
+  app.get("/api/hud-skin", localOnly, (_req, res) => {
+    const file = hudSkinFile();
+    if (!file) return void res.status(409).json({ ok: false, message: "No LOCALAPPDATA folder." });
+    res.json({ ok: true, ...readHudSkin(file) });
+  });
+  app.post("/api/hud-skin", localOnly, (req, res) => {
+    const file = hudSkinFile();
+    if (!file) return void res.status(409).json({ ok: false, message: "No LOCALAPPDATA folder." });
+    const skin = parseHudSkin(req.body);
+    if (typeof skin === "string") return void res.status(400).json({ ok: false, message: skin });
+    try {
+      writeHudSkin(file, skin);
+      res.json({ ok: true, ...skin });
     } catch (e) {
       res.status(500).json({ ok: false, message: e instanceof Error ? e.message : String(e) });
     }
