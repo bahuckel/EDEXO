@@ -122,8 +122,6 @@ const HUD_KEYS = [
   "shipDamage",
   // The Carrier section (owner, 2026-11-02): his carrier's jump countdown and cooldown.
   "carrierJump",
-  // EDEXO's cockpit cards in place of the game's own (owner 2026-12-20).
-  "cockpitCards",
 ] as const satisfies readonly (keyof AppSnapshot)[];
 
 /** What the launcher's `applyLauncherSnapshotData` reads; its live strip polls `/api/status` on its own. */

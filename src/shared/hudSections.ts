@@ -16,18 +16,7 @@ export const HUD_SECTION_KEYS = [
   "ship",
   "carrier",
   "notices",
-  // EDEXO's cockpit cards (owner 2026-12-20, sections/cockpitCards.tsx): only in the cockpit's HUD slots
-  "navcard",
-  "statuscard",
-  "commscard",
-  "infocard",
 ] as const;
-
-/**
- * The cockpit cards: shown only in the cockpit's HUD slots (electron/hudGeometry.cjs HUD_COCKPIT_SECTIONS, the same
- * list), never as a window of their own nor in a HUD showing "every section".
- */
-export const HUD_COCKPIT_SECTIONS: readonly HudSectionKey[] = ["navcard", "statuscard", "commscard", "infocard"];
 
 export type HudSectionKey = (typeof HUD_SECTION_KEYS)[number];
 

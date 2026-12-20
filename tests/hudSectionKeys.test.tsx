@@ -33,10 +33,6 @@ const FILE_OF: Record<string, string> = {
   notable: "notable",
   notices: "notices",
   ship: "ship",
-  navcard: "cockpitCards",
-  statuscard: "cockpitShipCard",
-  commscard: "cockpitCards",
-  infocard: "cockpitCards",
 };
 
 /** One moment for every snapshot here: a notice's time in the JSON must not differ between two "same" snapshots. */
@@ -157,7 +153,7 @@ describe("a snapshot draws only the sections whose fields changed", () => {
       expect(drawn(rich())).toEqual([]);
       const moved = rich();
       (moved.liveShipFuelRange as { fuelMainT: number }).fuelMainT = 19.5;
-      expect(drawn(moved).sort()).toEqual(["jump", "statuscard"]);
+      expect(drawn(moved)).toEqual(["jump"]);
       const news = { ...moved, notices: { items: [], unread: 0 } };
       expect(drawn(news).sort()).toEqual(["notable", "notices"]);
     } finally {

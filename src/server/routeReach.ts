@@ -64,8 +64,6 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "POST /api/hud-dll/uninstall": "pc",
   "POST /api/hud-dll/open": "pc",
   "POST /api/hud-dll/texture-fix": "pc",
-  "GET /api/hud-skin": "pc",
-  "POST /api/hud-skin": "pc",
   "GET /api/screenshots/list": "pc",
   "GET /api/screenshots/file": "pc",
   "POST /api/screenshots/save": "pc",

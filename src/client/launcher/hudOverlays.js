@@ -46,10 +46,6 @@ export var HUD_SECTION_LABEL = {
   colonize: "Colonize",
   ship: "Ship",
   carrier: "Carrier",
-  navcard: "Navigation card",
-  statuscard: "Ship status card",
-  commscard: "Comms card",
-  infocard: "Info card",
 };
 /** @type {Record<string, string>} */
 export var HUD_PATH_BY_SECTION = {};

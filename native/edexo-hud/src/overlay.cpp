@@ -30,9 +30,6 @@
 #include "overlay.h"
 #include "panel_vs.h"    // kPanelVs (fxc, build.mjs)
 #include "overlay_ps.h"  // kOverlayPs (fxc, build.mjs)
-#include "shadow_ps.h"   // kShadowPs
-#include "plate_ps.h"    // kPlatePs
-#include "cards_ps.h"    // kCardsPs
 #include "overlay_vs.h"  // kOverlayVs
 
 volatile bool g_overlayBusy = false;
@@ -66,51 +63,6 @@ struct Settings {
   SlotSet slot[kMaxSlots];
 };
 
-/*
-  A skin (owner 2026-12-20, test arts: "shadows behind and text from those fields included, just a different visual"),
-  in skin.ini beside edexo_hud.ini (its own file: EDEXO's launcher writes edexo_hud.ini whole; the launcher's Skin
-  row writes skin.ini):
-  - plates (owner 2026-12-20 after the first look: fixed plates were "all over the place"): made each frame from the
-    game's own cover, so they sit exactly behind what the panel shows and come and go with it. plate / edge / glow /
-    grid = r g b a (0..255) colours of the plate, its rim, a soft glow outside it and grid lines on it; size 1..4: how
-    far the plate reaches past the text (2^(size+1) px blocks); gain: how little cover makes a plate.
-  - shadow 0..1: a soft dark halo right under the game's own text and lines; shadowsize: its reach in pixels (1..8).
-  - art: skins\<name>\<W>x<H>.png beside it, one picture per game panel surface by its size (the nearest of the same
-    shape when the size differs), over the whole surface, under the game's pixels (mode = under) or over (over).
-    none: no pictures. (`skin =` is read as art: the first test files.)
-*/
-struct SkinSettings {
-  std::wstring name;  // art
-  bool under = true;
-  float brightness = 1.0f, opacity = 1.0f;
-  float shadow = 0.0f, shadowSize = 3.0f;
-  float plate[4] = {}, edge[4] = {}, glow[4] = {}, grid[4] = {};  // 0..1, alpha last
-  float size = 2.0f, gain = 6.0f, gridPx = 16.0f;
-  /*
-    Interior (owner 2026-12-20: "removed the in-game cards that are not the bottom radar and ship + shield ones",
-    and for what EDEXO cannot rebuild "color change for them but everything could be kept original"): `hide` areas
-    blank the game's own cards (EDEXO's cards take their place), `tint` recolours every game pixel left.
-  */
-  struct Hide {
-    double shape = 1.0;          // the surface's width / height
-    float r[4] = {0, 0, 1, 1};  // x0 y0 x1 y1, shares of the surface
-  };
-  std::vector<Hide> hides;  // at most kMaxHides
-  float tint[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
-  bool tinted = false;
-  // `recolour = r g b`: only the game's orange-ish pixels drawn in this colour at their own brightness (red warnings,
-  // the shields' cyan and white stay); wins over `tint`.
-  float recolour[3] = {1, 1, 1};
-  bool recoloured = false;
-  bool plates() const { return plate[3] > 0.0f || edge[3] > 0.0f || glow[3] > 0.0f; }
-  bool cards() const { return tinted || recoloured || !hides.empty(); }
-  bool any() const { return !name.empty() || shadow > 0.0f || plates() || cards(); }
-};
-constexpr size_t kMaxHides = 16;
-constexpr int kHidesPerSurface = 8;  // PsCards' cbuffer
-
-SkinSettings ReadSkinIni(const std::wstring& path);
-
 struct DumpJob {
   UINT w = 0, h = 0;
   std::vector<uint8_t> rgba;
@@ -129,15 +81,6 @@ struct Picture {
   bool premul = false;  // colour already multiplied by alpha (the live feed: Chromium's frames)
 };
 Picture g_pic[kMaxSlots];  // a file's picture is slot 1's
-// The skin's pictures (Settings::skin), colour multiplied by alpha; bumped g_skinVersion with every new set.
-struct SkinPic {
-  UINT w = 0, h = 0;
-  std::vector<uint8_t> px;
-};
-std::vector<SkinPic> g_skins;
-volatile LONG g_skinVersion = 0;
-SkinSettings g_skinSet;  // skin.ini (g_lock); bumped g_skinSetVersion
-volatile LONG g_skinSetVersion = 0;
 volatile LONG g_liveWanted = 0;  // the settings say `image = live`: the pipe reader runs
 /*
   Each slot's picture width that puts one texel on one screen pixel, as last measured on the render thread (0 = not
@@ -247,7 +190,6 @@ Settings ReadIni(const std::wstring& path) {
     else if (k == L"place") s.panel = v == L"panel";
     else if (k == L"colour") s.colour = v == L"linear" ? 1 : v == L"screen" ? 2 : 0;
     else if (k == L"slotmode") s.slotMode = v == L"1";
-
     else if (k == L"edit") {
       int e = 0;
       if (swscanf_s(v.c_str(), L"%d", &e) == 1) s.edit = e < 0 ? 0 : e > kMaxSlots ? 0 : e;
@@ -258,81 +200,6 @@ Settings ReadIni(const std::wstring& path) {
   // slot K is there while slot K-1 is (EDEXO writes them in a row)
   for (int k = 1; k < kMaxSlots; ++k)
     if (!s.slot[k - 1].present) s.slot[k].present = false;
-  return s;
-}
-
-SkinSettings ReadSkinIni(const std::wstring& path) {
-  SkinSettings s;
-  FILE* f = nullptr;
-  if (_wfopen_s(&f, path.c_str(), L"rt, ccs=UTF-8") != 0 || !f) return s;
-  wchar_t line[512];
-  auto num = [](const std::wstring& v, float lo, float hi, float def) {
-    float x = def;
-    if (swscanf_s(v.c_str(), L"%f", &x) != 1) return def;
-    return x < lo ? lo : x > hi ? hi : x;
-  };
-  while (fgetws(line, 512, f)) {
-    std::wstring l = line;
-    size_t c = l.find_first_of(L";#");
-    if (c != std::wstring::npos) l = l.substr(0, c);
-    size_t eq = l.find(L'=');
-    if (eq == std::wstring::npos) continue;
-    std::wstring k = Trim(l.substr(0, eq)), v = Trim(l.substr(eq + 1));
-    auto colour = [&](float out[4]) {
-      float c[4] = {0, 0, 0, 0};
-      const int n = swscanf_s(v.c_str(), L"%f %f %f %f", &c[0], &c[1], &c[2], &c[3]);
-      if (n < 3) return;
-      if (n == 3) c[3] = 255.0f;
-      for (int i = 0; i < 4; ++i) out[i] = (c[i] < 0 ? 0 : c[i] > 255 ? 255 : c[i]) / 255.0f;
-    };
-    if (k == L"skin" || k == L"art")
-      s.name = (v == L"none" || v == L"off" || v.find(L"..") != std::wstring::npos) ? L"" : v;
-    else if (k == L"plate") colour(s.plate);
-    else if (k == L"edge") colour(s.edge);
-    else if (k == L"glow") colour(s.glow);
-    else if (k == L"grid") colour(s.grid);
-    else if (k == L"size") s.size = num(v, 1, 4, 2);
-    else if (k == L"gain") s.gain = num(v, 1, 40, 6);
-    else if (k == L"gridpx") s.gridPx = num(v, 4, 64, 16);
-    else if (k.compare(0, 4, L"hide") == 0 && s.hides.size() < kMaxHides) {
-      UINT w = 0, h = 0;
-      wchar_t rest[64] = {};
-      if (swscanf_s(v.c_str(), L"%ux%u %63[^\n]", &w, &h, rest, 64) >= 2 && w && h) {
-        SkinSettings::Hide hd;
-        hd.shape = static_cast<double>(w) / h;
-        float r[4];
-        if (swscanf_s(rest, L"%f %f %f %f", &r[0], &r[1], &r[2], &r[3]) == 4) {
-          for (int i = 0; i < 4; ++i) hd.r[i] = r[i] < 0 ? 0 : r[i] > 1 ? 1 : r[i];
-          s.hides.push_back(hd);
-        } else if (Trim(rest) == L"all") {
-          s.hides.push_back(hd);
-        }
-      }
-    } else if (k == L"recolour") {
-      float rc[3];
-      if (swscanf_s(v.c_str(), L"%f %f %f", &rc[0], &rc[1], &rc[2]) == 3) {
-        const float mx = rc[0] > rc[1] ? (rc[0] > rc[2] ? rc[0] : rc[2]) : (rc[1] > rc[2] ? rc[1] : rc[2]);
-        s.recoloured = mx > 0;
-        for (int i = 0; i < 3; ++i) s.recolour[i] = mx > 0 ? (rc[i] < 0 ? 0 : rc[i]) / mx : 1;  // brightest channel 1
-      }
-    } else if (k == L"tint") {
-      float m[9];
-      if (swscanf_s(v.c_str(), L"%f %f %f %f %f %f %f %f %f", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5], &m[6], &m[7], &m[8]) == 9) {
-        bool identity = true;
-        for (int i = 0; i < 9; ++i) {
-          s.tint[i] = m[i] < -4 ? -4 : m[i] > 4 ? 4 : m[i];
-          if (std::fabs(s.tint[i] - (i % 4 == 0 ? 1.0f : 0.0f)) > 1e-4f) identity = false;
-        }
-        s.tinted = !identity;
-      }
-    }
-    else if (k == L"mode") s.under = v != L"over";
-    else if (k == L"brightness") s.brightness = num(v, 0, 2, 1);
-    else if (k == L"opacity") s.opacity = num(v, 0, 1, 1);
-    else if (k == L"shadow") s.shadow = num(v, 0, 1, 0);
-    else if (k == L"shadowsize") s.shadowSize = num(v, 1, 8, 3);
-  }
-  fclose(f);
   return s;
 }
 
@@ -508,9 +375,6 @@ DWORD WINAPI Worker(void*) {
   }
   FILETIME iniTime{}, imgTime{};
   std::wstring imgPath;
-  std::wstring skinName, skinSig;  // the skin loaded, and its files' names and times
-  const std::wstring skinIni = dir + L"\\skin.ini";
-  FILETIME skinIniTime{};
   LONG seenWritten[kMaxSlots] = {};
   ULONGLONG seenAt = 0;
   for (;;) {
@@ -589,70 +453,6 @@ DWORD WINAPI Worker(void*) {
         Log("overlay: picture %ls, %ux%u", imgPath.c_str(), w, h);
       }
     }
-    // The skin: its folder's PNGs named <W>x<H>..., read again when a file comes, goes or changes.
-    {
-      FILETIME st{};
-      const bool there = FileTime(skinIni, &st);
-      if (!there) st = {};
-      if (CompareFileTime(&st, &skinIniTime) != 0) {
-        skinIniTime = st;
-        SkinSettings ss = there ? ReadSkinIni(skinIni) : SkinSettings{};
-        AcquireSRWLockExclusive(&g_lock);
-        g_skinSet = ss;
-        InterlockedIncrement(&g_skinSetVersion);
-        ReleaseSRWLockExclusive(&g_lock);
-        Log("overlay: skin.ini: interior: %u hide areas, %s", static_cast<UINT>(ss.hides.size()),
-            ss.recoloured ? "orange recoloured" : ss.tinted ? "tint matrix" : "colours as they are");
-        Log("overlay: skin.ini: plates %s (plate a %.2f, edge a %.2f, glow a %.2f, grid a %.2f, size %.1f, gain %.1f), "
-            "shadow %.2f (size %.1f), art %ls, mode %s",
-            ss.plates() ? "on" : "off", ss.plate[3], ss.edge[3], ss.glow[3], ss.grid[3], ss.size, ss.gain, ss.shadow,
-            ss.shadowSize, ss.name.empty() ? L"none" : ss.name.c_str(), ss.under ? "under" : "over");
-      }
-      AcquireSRWLockShared(&g_lock);
-      const std::wstring want = g_skinSet.name;
-      ReleaseSRWLockShared(&g_lock);
-      std::wstring sig;
-      std::vector<std::pair<std::wstring, std::pair<UINT, UINT>>> files;
-      if (!want.empty() && want.find(L"..") == std::wstring::npos) {
-        const std::wstring folder = dir + L"\\skins\\" + want;
-        WIN32_FIND_DATAW fd;
-        HANDLE fh = FindFirstFileW((folder + L"\\*.png").c_str(), &fd);
-        if (fh != INVALID_HANDLE_VALUE) {
-          do {
-            UINT w = 0, h = 0;
-            if (swscanf_s(fd.cFileName, L"%ux%u", &w, &h) != 2 || !w || !h) continue;
-            files.push_back({folder + L"\\" + fd.cFileName, {w, h}});
-            wchar_t stamp[48];
-            swprintf_s(stamp, L"|%lu.%lu", fd.ftLastWriteTime.dwHighDateTime, fd.ftLastWriteTime.dwLowDateTime);
-            sig += fd.cFileName;
-            sig += stamp;
-          } while (FindNextFileW(fh, &fd));
-          FindClose(fh);
-        }
-      }
-      if (want != skinName || sig != skinSig) {
-        std::vector<SkinPic> pics;
-        for (const auto& f : files) {
-          SkinPic p;
-          if (!Decode(wic, f.first, &p.px, &p.w, &p.h)) continue;
-          for (size_t i = 0; i + 3 < p.px.size(); i += 4) {  // colour times alpha: drawn premultiplied
-            const unsigned a = p.px[i + 3];
-            p.px[i] = static_cast<uint8_t>((p.px[i] * a + 127) / 255);
-            p.px[i + 1] = static_cast<uint8_t>((p.px[i + 1] * a + 127) / 255);
-            p.px[i + 2] = static_cast<uint8_t>((p.px[i + 2] * a + 127) / 255);
-          }
-          Log("overlay: skin %ls: %ls (%ux%u)", want.c_str(), f.first.c_str(), p.w, p.h);
-          pics.push_back(std::move(p));
-        }
-        AcquireSRWLockExclusive(&g_lock);
-        g_skins.swap(pics);
-        InterlockedIncrement(&g_skinVersion);
-        ReleaseSRWLockExclusive(&g_lock);
-        if (want.empty() && !skinName.empty()) Log("overlay: skin off");
-        skinName = want;
-        skinSig = sig;
-      }
-    }
     const std::wstring req = dir + L"\\dump";
     if (GetFileAttributesW(req.c_str()) != INVALID_FILE_ATTRIBUTES) {
       if (!g_dumpWanted) {
@@ -694,17 +494,10 @@ DWORD WINAPI Worker(void*) {
 // ---- the game's render thread ---------------------------------------------------------------------------------------
 ID3D11VertexShader* r_vs = nullptr;
 ID3D11PixelShader* r_ps = nullptr;
-ID3D11PixelShader* r_psShadow = nullptr;  // the skin's shadow under the game's own pixels
-ID3D11PixelShader* r_psPlate = nullptr;   // the skin's live plates
-ID3D11Buffer* r_plateCb = nullptr;        // their colours (PsPlate's cbuffer Plate, 80 bytes)
-ID3D11PixelShader* r_psCards = nullptr;   // the interior: the game's cards blanked where hidden, the rest recoloured
-ID3D11Buffer* r_cardsCb = nullptr;        // PsCards' cbuffer Cards (8 areas + the matrix + a count, 192 bytes)
-ID3D11BlendState* r_blendReplace = nullptr;  // writes as it is (the interior pass replaces the copy's pixels)
 ID3D11SamplerState* r_samp = nullptr;
 ID3D11BlendState* r_blend = nullptr;        // straight alpha (a file's picture)
 ID3D11BlendState* r_blendPremul = nullptr;  // premultiplied (the live feed)
 ID3D11BlendState* r_blendNone = nullptr;    // writes no colour: the size measurement
-ID3D11BlendState* r_blendUnder = nullptr;   // premultiplied, under what is there (the skin under the game's text)
 struct SlotMeasure {
   ID3D11Query* q = nullptr;
   bool pending = false;
@@ -761,32 +554,6 @@ bool LinearTarget(DXGI_FORMAT f) {
   }
 }
 uint64_t r_draws = 0;
-// The skin on the GPU (one texture per picture) and a copy of each surface it is drawn into.
-struct SkinTex {
-  UINT w = 0, h = 0;
-  ID3D11Texture2D* tex = nullptr;
-  ID3D11ShaderResourceView* srv = nullptr;
-};
-std::vector<SkinTex> r_skinTex;
-LONG r_skinVersion = -1;
-struct SkinComp {
-  UINT w = 0, h = 0;
-  DXGI_FORMAT fmt = DXGI_FORMAT_UNKNOWN, srvFmt = DXGI_FORMAT_UNKNOWN;
-  ID3D11Texture2D* tex = nullptr;
-  ID3D11RenderTargetView* rtv = nullptr;
-  ID3D11ShaderResourceView* srv = nullptr;
-  // The copy's smaller levels (the plates read the game's cover from them, made by GenerateMips before anything of
-  // ours is drawn): `all` every level (to make them), `mask` level 1 down (read while level 0 is drawn into).
-  ID3D11ShaderResourceView* all = nullptr;
-  ID3D11ShaderResourceView* mask = nullptr;
-  UINT levels = 1;
-  // the surface it was last made from and when: the game draws a surface as several panels one after another in a
-  // frame, and the copy made for the first serves the rest
-  ID3D11Texture2D* from = nullptr;
-  LARGE_INTEGER at{};
-};
-std::vector<SkinComp> r_skinComp;
-uint64_t r_skinDraws = 0;
 LONG r_dumpRound = 0;
 std::set<std::pair<UINT, UINT>>* r_dumped = nullptr;
 
@@ -821,25 +588,6 @@ bool Ensure(ID3D11Device* dev) {
   dd.DepthFunc = D3D11_COMPARISON_ALWAYS;
   const bool ok = SUCCEEDED(dev->CreateVertexShader(kOverlayVs, sizeof(kOverlayVs), nullptr, &r_vs)) &&
                   SUCCEEDED(dev->CreatePixelShader(kOverlayPs, sizeof(kOverlayPs), nullptr, &r_ps)) &&
-                  SUCCEEDED(dev->CreatePixelShader(kShadowPs, sizeof(kShadowPs), nullptr, &r_psShadow)) &&
-                  SUCCEEDED(dev->CreatePixelShader(kPlatePs, sizeof(kPlatePs), nullptr, &r_psPlate)) &&
-                  SUCCEEDED(dev->CreatePixelShader(kCardsPs, sizeof(kCardsPs), nullptr, &r_psCards)) &&
-                  [&] {
-                    D3D11_BUFFER_DESC cb{};
-                    cb.ByteWidth = 192;
-                    cb.Usage = D3D11_USAGE_DYNAMIC;
-                    cb.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-                    cb.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-                    return SUCCEEDED(dev->CreateBuffer(&cb, nullptr, &r_cardsCb));
-                  }() &&
-                  [&] {
-                    D3D11_BUFFER_DESC cb{};
-                    cb.ByteWidth = 80;
-                    cb.Usage = D3D11_USAGE_DYNAMIC;
-                    cb.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-                    cb.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-                    return SUCCEEDED(dev->CreateBuffer(&cb, nullptr, &r_plateCb));
-                  }() &&
                   SUCCEEDED(dev->CreateSamplerState(&sd, &r_samp)) && SUCCEEDED(dev->CreateBlendState(&bd, &r_blend)) &&
                   [&] {
                     rt.SrcBlend = D3D11_BLEND_ONE;
@@ -847,16 +595,7 @@ bool Ensure(ID3D11Device* dev) {
                     rt.RenderTargetWriteMask = 0;
                     const bool none = SUCCEEDED(dev->CreateBlendState(&bd, &r_blendNone));
                     rt.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-                    // under: ours * (1 - what is there's cover) + what is there
-                    D3D11_BLEND_DESC ud = bd;
-                    auto& u = ud.RenderTarget[0];
-                    u.SrcBlend = u.SrcBlendAlpha = D3D11_BLEND_INV_DEST_ALPHA;
-                    u.DestBlend = u.DestBlendAlpha = D3D11_BLEND_ONE;
-                    D3D11_BLEND_DESC rd2{};
-                    rd2.RenderTarget[0].BlendEnable = FALSE;
-                    rd2.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-                    return none && SUCCEEDED(dev->CreateBlendState(&ud, &r_blendUnder)) &&
-                           SUCCEEDED(dev->CreateBlendState(&rd2, &r_blendReplace));
+                    return none;
                   }() &&
                   SUCCEEDED(dev->CreateRasterizerState(&rd, &r_rs)) &&
                   [&] {
@@ -1032,118 +771,6 @@ bool EnsureComposite(ID3D11Device* dev, const D3D11_TEXTURE2D_DESC& d, DXGI_FORM
   return true;
 }
 
-// The skin's pictures on the GPU, made again when the worker read a new set.
-void EnsureSkins(ID3D11Device* dev) {
-  if (r_skinVersion == g_skinVersion) return;
-  for (SkinTex& t : r_skinTex) {
-    if (t.srv) t.srv->Release();
-    if (t.tex) t.tex->Release();
-  }
-  r_skinTex.clear();
-  AcquireSRWLockShared(&g_lock);
-  r_skinVersion = g_skinVersion;
-  for (const SkinPic& p : g_skins) {
-    D3D11_TEXTURE2D_DESC td{};
-    td.Width = p.w;
-    td.Height = p.h;
-    td.MipLevels = td.ArraySize = 1;
-    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_IMMUTABLE;
-    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    D3D11_SUBRESOURCE_DATA init{p.px.data(), p.w * 4, 0};
-    SkinTex t;
-    t.w = p.w;
-    t.h = p.h;
-    if (SUCCEEDED(dev->CreateTexture2D(&td, &init, &t.tex)) && SUCCEEDED(dev->CreateShaderResourceView(t.tex, nullptr, &t.srv)))
-      r_skinTex.push_back(t);
-    else if (t.tex)
-      t.tex->Release();
-  }
-  ReleaseSRWLockShared(&g_lock);
-}
-
-// The skin picture for a surface: its own size, else the nearest in size of the same shape; null when none fits.
-const SkinTex* SkinFor(UINT w, UINT h) {
-  const SkinTex* best = nullptr;
-  double bestGap = 1e9;
-  const double have = static_cast<double>(w) / h;
-  for (const SkinTex& t : r_skinTex) {
-    if (t.w == w && t.h == h) return &t;
-    const double shape = static_cast<double>(t.w) / t.h;
-    if (shape < have * 0.98 || shape > have * 1.02) continue;
-    const double gap = std::fabs(static_cast<double>(t.w) - w);
-    if (gap < bestGap) bestGap = gap, best = &t;
-  }
-  return best;
-}
-
-// A copy of this surface for the skin (one per size and format, kept).
-SkinComp* EnsureSkinComp(ID3D11Device* dev, const D3D11_TEXTURE2D_DESC& d, DXGI_FORMAT srvFormat) {
-  for (SkinComp& c : r_skinComp)
-    if (c.w == d.Width && c.h == d.Height && c.fmt == d.Format && c.srvFmt == srvFormat) return &c;
-  if (r_skinComp.size() >= 8) return nullptr;
-  SkinComp c;
-  c.w = d.Width;
-  c.h = d.Height;
-  c.fmt = d.Format;
-  c.srvFmt = srvFormat;
-  D3D11_TEXTURE2D_DESC cd{};
-  cd.Width = d.Width;
-  cd.Height = d.Height;
-  cd.ArraySize = 1;
-  cd.Format = d.Format;
-  cd.SampleDesc.Count = 1;
-  cd.Usage = D3D11_USAGE_DEFAULT;
-  cd.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-  const DXGI_FORMAT plain = RenderFormat(d.Format);
-  UINT support = 0;
-  const bool mips = SUCCEEDED(dev->CheckFormatSupport(plain, &support)) && (support & D3D11_FORMAT_SUPPORT_MIP_AUTOGEN);
-  cd.MipLevels = mips ? 6 : 1;  // down to 1/32: the plates' widest reach
-  cd.MiscFlags = mips ? D3D11_RESOURCE_MISC_GENERATE_MIPS : 0;
-  D3D11_RENDER_TARGET_VIEW_DESC rv{};
-  rv.Format = plain;
-  rv.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
-  D3D11_SHADER_RESOURCE_VIEW_DESC sv{};
-  sv.Format = srvFormat;
-  sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-  sv.Texture2D.MipLevels = 1;  // the panel sees level 0 only, as the game's own surface has
-  auto drop = [&] {
-    for (IUnknown* u : std::initializer_list<IUnknown*>{c.mask, c.all, c.srv, c.rtv, c.tex})
-      if (u) u->Release();
-    c.mask = c.all = c.srv = nullptr;
-    c.rtv = nullptr;
-    c.tex = nullptr;
-  };
-  bool ok = SUCCEEDED(dev->CreateTexture2D(&cd, nullptr, &c.tex)) && SUCCEEDED(dev->CreateRenderTargetView(c.tex, &rv, &c.rtv)) &&
-            SUCCEEDED(dev->CreateShaderResourceView(c.tex, &sv, &c.srv));
-  if (ok && mips) {
-    D3D11_SHADER_RESOURCE_VIEW_DESC av{};
-    av.Format = plain;
-    av.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-    av.Texture2D.MipLevels = cd.MipLevels;
-    D3D11_SHADER_RESOURCE_VIEW_DESC mv = av;
-    mv.Texture2D.MostDetailedMip = 1;
-    mv.Texture2D.MipLevels = cd.MipLevels - 1;
-    if (FAILED(dev->CreateShaderResourceView(c.tex, &av, &c.all)) || FAILED(dev->CreateShaderResourceView(c.tex, &mv, &c.mask))) {
-      if (c.all) c.all->Release();
-      if (c.mask) c.mask->Release();
-      c.all = c.mask = nullptr;
-    }
-  }
-  if (!ok) {
-    drop();
-    Log("overlay: no skin copy of surface %ux%u (format %u, view %u)", d.Width, d.Height, static_cast<UINT>(d.Format),
-        static_cast<UINT>(srvFormat));
-    return nullptr;
-  }
-  c.levels = c.mask ? cd.MipLevels : 1;
-  Log("overlay: skin drawn into a copy of surface %ux%u (format %u, view %u, %s)", d.Width, d.Height,
-      static_cast<UINT>(d.Format), static_cast<UINT>(srvFormat), c.mask ? "live plates possible" : "no levels: no plates");
-  r_skinComp.push_back(c);
-  return &r_skinComp.back();
-}
-
 void Dump(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11Texture2D* surface, const D3D11_TEXTURE2D_DESC& d) {
   if (!r_dumped) r_dumped = new std::set<std::pair<UINT, UINT>>();
   const LONG round = g_dumpRound;
@@ -1197,7 +824,7 @@ struct Saved {
   ID3D11DomainShader* ds = nullptr;
   ID3D11ShaderResourceView* srv[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT] = {};
   ID3D11SamplerState* samp = nullptr;
-  ID3D11Buffer* pscb[2] = {};  // slot 1: the skin plates' colours
+  ID3D11Buffer* pscb = nullptr;
   UINT nVp = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
   D3D11_VIEWPORT vp[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE] = {};
   UINT nSc = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
@@ -1233,7 +860,7 @@ void Save(ID3D11DeviceContext* c, Saved& s) {
   c->DSGetShader(&s.ds, nullptr, &n);
   c->PSGetShaderResources(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, s.srv);
   c->PSGetSamplers(0, 1, &s.samp);
-  c->PSGetConstantBuffers(0, 2, s.pscb);
+  c->PSGetConstantBuffers(0, 1, &s.pscb);
   c->RSGetViewports(&s.nVp, s.vp);
   c->RSGetScissorRects(&s.nSc, s.sc);
   c->RSGetState(&s.rs);
@@ -1251,7 +878,7 @@ void Restore(ID3D11DeviceContext* c, Saved& s) {
   c->RSSetScissorRects(s.nSc, s.sc);
   c->PSSetShaderResources(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, s.srv);
   c->PSSetSamplers(0, 1, &s.samp);
-  c->PSSetConstantBuffers(0, 2, s.pscb);
+  c->PSSetConstantBuffers(0, 1, &s.pscb);
   c->DSSetShader(s.ds, nullptr, 0);
   c->HSSetShader(s.hs, nullptr, 0);
   c->GSSetShader(s.gs, nullptr, 0);
@@ -1267,7 +894,7 @@ void Restore(ID3D11DeviceContext* c, Saved& s) {
   Rel(s.ds);
   for (auto*& v : s.srv) Rel(v);
   Rel(s.samp);
-  for (auto*& v : s.pscb) Rel(v);
+  Rel(s.pscb);
   Rel(s.rs);
   for (auto*& v : s.rtv) Rel(v);
   Rel(s.dsv);
@@ -1291,8 +918,8 @@ struct PanelMesh {
   // When the game last made this draw (GetTickCount64), and how often: `rate` = its draws in the last whole second
   // (`count` in the one running since `winStart`). A slot is placed only through a draw made in the last kMeshFreshMs
   // and made at least half as often as the surface's busiest draw (owner 2026-12-20: a slot stayed on a draw the game
-  // makes only every few seconds and showed for one frame then; with freshness alone it jumped onto that draw for
-  // 0.4 s each time it came, "the upper left custom pane still jumps around").
+  // had stopped making and showed for one frame every few seconds; with freshness alone it jumped onto a draw the game
+  // makes every few seconds for the 0.4 s it counted as fresh, "the upper left custom pane still jumps around").
   ULONGLONG seen = 0, winStart = 0;
   UINT count = 0, rate = 0;
   std::vector<PanelQuad> quads;
@@ -1788,127 +1415,6 @@ void Draw(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, const D3D11_TEXTU
   Restore(c, s);
 }
 
-// Into the surface's copy (it holds the game's pixels): first the shadow, under the game's own pixels, made from the
-// game's surface (`game`); then the skin's picture, under all of that (mode under) or over it. Either may be absent.
-// The interior pass: every pixel of the surface's copy written again from the game's surface (`game`): 0 inside this
-// surface's hide areas, the game's pixel through the tint elsewhere. Returns false when nothing applies to this surface.
-bool DrawCards(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, const D3D11_TEXTURE2D_DESC& d, ID3D11ShaderResourceView* game,
-               const SkinSettings& ss) {
-  if (!game || !ss.cards()) return false;
-  const double have = static_cast<double>(d.Width) / d.Height;
-  float v[48] = {};
-  int n = 0;
-  for (const SkinSettings::Hide& h : ss.hides) {
-    if (have < h.shape * 0.98 || have > h.shape * 1.02 || n >= kHidesPerSurface) continue;
-    memcpy(v + n * 4, h.r, 16);
-    ++n;
-  }
-  if (!n && !ss.tinted && !ss.recoloured) return false;
-  if (ss.recoloured) {
-    memcpy(v + 32, ss.recolour, 12);
-  } else {
-    for (int row = 0; row < 3; ++row)
-      for (int col = 0; col < 3; ++col) v[32 + row * 4 + col] = ss.tint[row * 3 + col];
-  }
-  v[44] = static_cast<float>(n);
-  v[45] = ss.recoloured ? 2.0f : ss.tinted ? 1.0f : 0.0f;
-  D3D11_MAPPED_SUBRESOURCE m{};
-  if (FAILED(c->Map(r_cardsCb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return false;
-  memcpy(m.pData, v, sizeof(v));
-  c->Unmap(r_cardsCb, 0);
-  Saved s;
-  Save(c, s);
-  D3D11_VIEWPORT vp{0.0f, 0.0f, static_cast<float>(d.Width), static_cast<float>(d.Height), 0.0f, 1.0f};
-  const D3D11_RECT all{0, 0, static_cast<LONG>(d.Width), static_cast<LONG>(d.Height)};
-  c->IASetInputLayout(nullptr);
-  c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-  c->VSSetShader(r_vs, nullptr, 0);
-  c->GSSetShader(nullptr, nullptr, 0);
-  c->HSSetShader(nullptr, nullptr, 0);
-  c->DSSetShader(nullptr, nullptr, 0);
-  c->OMSetRenderTargets(1, &rtv, nullptr);
-  c->PSSetShader(r_psCards, nullptr, 0);
-  c->PSSetShaderResources(1, 1, &game);
-  c->PSSetConstantBuffers(1, 1, &r_cardsCb);
-  c->RSSetViewports(1, &vp);
-  c->RSSetScissorRects(1, &all);
-  c->RSSetState(r_rs);
-  c->OMSetBlendState(r_blendReplace, nullptr, 0xFFFFFFFF);
-  c->OMSetDepthStencilState(r_ds, 0);
-  c->Draw(4, 0);
-  Restore(c, s);
-  return true;
-}
-
-void DrawSkin(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, const D3D11_TEXTURE2D_DESC& d, ID3D11ShaderResourceView* srv,
-              ID3D11ShaderResourceView* game, ID3D11ShaderResourceView* mask, const SkinSettings& ss) {
-  Saved s;
-  Save(c, s);
-  D3D11_VIEWPORT vp{0.0f, 0.0f, static_cast<float>(d.Width), static_cast<float>(d.Height), 0.0f, 1.0f};
-  const D3D11_RECT all{0, 0, static_cast<LONG>(d.Width), static_cast<LONG>(d.Height)};
-  c->IASetInputLayout(nullptr);
-  c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-  c->VSSetShader(r_vs, nullptr, 0);
-  c->GSSetShader(nullptr, nullptr, 0);
-  c->HSSetShader(nullptr, nullptr, 0);
-  c->DSSetShader(nullptr, nullptr, 0);
-  c->OMSetRenderTargets(1, &rtv, nullptr);
-  c->PSSetSamplers(0, 1, &r_samp);
-  c->PSSetConstantBuffers(0, 1, &r_look);
-  c->RSSetViewports(1, &vp);
-  c->RSSetScissorRects(1, &all);
-  c->RSSetState(r_rs);
-  c->OMSetDepthStencilState(r_ds, 0);
-  auto look = [&](const float v[8]) {
-    D3D11_MAPPED_SUBRESOURCE m{};
-    if (SUCCEEDED(c->Map(r_look, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-      memcpy(m.pData, v, sizeof(float) * 8);
-      c->Unmap(r_look, 0);
-    }
-  };
-  if (ss.shadow > 0.0f && game) {
-    const float v[8] = {ss.shadow, ss.shadowSize, 0.0f, 0.0f, 1.0f / d.Width, 1.0f / d.Height, 0.0f, 0.0f};
-    look(v);
-    c->PSSetShader(r_psShadow, nullptr, 0);
-    c->PSSetShaderResources(1, 1, &game);
-    c->OMSetBlendState(r_blendUnder, nullptr, 0xFFFFFFFF);
-    c->Draw(4, 0);
-  }
-  if (mask && ss.plates()) {
-    // the plates, under the game's pixels and the shadow: colours premultiplied in the shader
-    D3D11_MAPPED_SUBRESOURCE pm{};
-    if (SUCCEEDED(c->Map(r_plateCb, 0, D3D11_MAP_WRITE_DISCARD, 0, &pm))) {
-      float v[20];
-      memcpy(v, ss.plate, 16);
-      memcpy(v + 4, ss.edge, 16);
-      memcpy(v + 8, ss.glow, 16);
-      memcpy(v + 12, ss.grid, 16);
-      // mask level 0 is the copy's level 1, so `size` 2 reads the copy's level 3 (8 px blocks)
-      v[16] = ss.size;
-      v[17] = ss.gain;
-      v[18] = ss.gridPx;
-      v[19] = static_cast<float>(d.Width);
-      memcpy(pm.pData, v, sizeof(v));
-      c->Unmap(r_plateCb, 0);
-    }
-    c->PSSetShader(r_psPlate, nullptr, 0);
-    c->PSSetShaderResources(3, 1, &mask);
-    c->PSSetConstantBuffers(1, 1, &r_plateCb);
-    c->OMSetBlendState(r_blendUnder, nullptr, 0xFFFFFFFF);
-    c->Draw(4, 0);
-  }
-  if (srv) {
-    // premultiplied, not linear; no outline, cut at the bottom edge, no shadow of its own
-    const float v[8] = {ss.brightness, ss.opacity, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f};
-    look(v);
-    c->PSSetShader(r_ps, nullptr, 0);
-    c->PSSetShaderResources(0, 1, &srv);
-    c->OMSetBlendState(ss.under ? r_blendUnder : r_blendPremul, nullptr, 0xFFFFFFFF);
-    c->Draw(4, 0);
-  }
-  Restore(c, s);
-}
-
 }  // namespace
 
 void OverlayStart() {
@@ -1947,49 +1453,6 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
   };
   bool swapped = false;
   r_pendCount = 0;
-  // The skin first: this surface's copy with the skin drawn in, bound in its place for the game's draw.
-  static SkinSettings r_skin;
-  static LONG r_skinSetVersion = -1;
-  if (r_skinSetVersion != g_skinSetVersion) {
-    AcquireSRWLockShared(&g_lock);
-    r_skin = g_skinSet;
-    r_skinSetVersion = g_skinSetVersion;
-    ReleaseSRWLockShared(&g_lock);
-  }
-  if (r_skin.any() && slot < D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT && Ensure(dev)) {
-    EnsureSkins(dev);
-    const SkinTex* sk = r_skin.name.empty() ? nullptr : SkinFor(d.Width, d.Height);
-    if (sk || r_skin.shadow > 0.0f || r_skin.plates() || r_skin.cards()) {
-      ID3D11ShaderResourceView* game = nullptr;
-      ctx->PSGetShaderResources(slot, 1, &game);
-      D3D11_SHADER_RESOURCE_VIEW_DESC gd{};
-      if (game) game->GetDesc(&gd);
-      SkinComp* cc = game && gd.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D ? EnsureSkinComp(dev, d, gd.Format) : nullptr;
-      if (cc) {
-        static LARGE_INTEGER freq{};
-        if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
-        LARGE_INTEGER now;
-        QueryPerformanceCounter(&now);
-        // made again unless made from this surface within the last 3 ms (the same frame's earlier panel draw)
-        if (cc->from != surface || (now.QuadPart - cc->at.QuadPart) * 1000 > freq.QuadPart * 3) {
-          ctx->CopySubresourceRegion(cc->tex, 0, 0, 0, 0, surface, 0, nullptr);
-          DrawCards(ctx, cc->rtv, d, game, r_skin);  // the interior first: what is left is what the rest works from
-          const bool plates = r_skin.plates() && cc->mask;
-          if (plates) ctx->GenerateMips(cc->all);  // the game's cover, smaller, before anything of ours is in level 0
-          DrawSkin(ctx, cc->rtv, d, sk ? sk->srv : nullptr, game, plates ? cc->mask : nullptr, r_skin);
-          cc->from = surface;
-          cc->at = now;
-          ++r_skinDraws;
-        }
-        ctx->PSSetShaderResources(slot, 1, &cc->srv);
-        r_gameSrv = game;  // put back after the game's draw (OverlayAfterPanelDraw)
-        r_gameSlot = slot;
-        game = nullptr;
-        swapped = true;
-      }
-      if (game) game->Release();
-    }
-  }
   const SlotSet& one = s.slot[0];
   if (s.on && (s.panel || s.slotMode)) {
     // every slot placed through a panel of this surface's shape; the draw is learned once, for all of them
@@ -2042,8 +1505,8 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
         swapped = true;
       }
     }
-  } else if (s.on && !s.panel && !r_gameSrv && slot < D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT && shapeOf(one) &&
-             Ensure(dev) && EnsureImage(dev, ctx, 0)) {
+  } else if (s.on && !s.panel && slot < D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT && shapeOf(one) && Ensure(dev) &&
+             EnsureImage(dev, ctx, 0)) {
     ID3D11ShaderResourceView* game = nullptr;
     ctx->PSGetShaderResources(slot, 1, &game);
     D3D11_SHADER_RESOURCE_VIEW_DESC gd{};
@@ -2086,7 +1549,5 @@ bool OverlayDumpWanted() { return g_dumpWanted != 0; }
 void OverlayLogStats() {
   const LONG frames = InterlockedExchange(&g_liveFrames, 0);
   if (r_draws || frames) Log("  overlay: %llu panel draws with the picture, %ld live frames from EDEXO", r_draws, frames);
-  if (r_skinDraws) Log("  overlay: %llu skin copies made", r_skinDraws);
   r_draws = 0;
-  r_skinDraws = 0;
 }

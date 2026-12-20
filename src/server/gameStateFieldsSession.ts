@@ -20,7 +20,6 @@ import { newOwnAssets, type OwnAssetsState } from "../shared/ownAssets.js";
 import { newJumponium, type JumponiumState } from "../shared/jumponium.js";
 import { newEngineering, type EngineeringState } from "../shared/engineeringState.js";
 import { newShipDamage, type ShipDamageState } from "../shared/shipDamage.js";
-import { newCockpitCards, type CockpitCardsState } from "../shared/cockpitCards.js";
 import { emptyJumpRange, type JumpRangeState } from "../shared/jumpRange.js";
 import type { ShipFlight } from "../shared/dto/routeSystem.js";
 import { GameStateJournalFields } from "./gameStateFieldsJournal.js";
@@ -48,8 +47,6 @@ export class GameStateSessionFields extends GameStateJournalFields {
   fsdWear: FsdWearState = newFsdWear();
   /** The ship's damage part by part, for the HUD's Ship section (shared/shipDamage.ts, discuss item 32). */
   shipDamage: ShipDamageState = newShipDamage();
-  /** What EDEXO's cockpit cards show (shared/cockpitCards.ts): the system, comms, INFO log, Status.json's ship state. */
-  cockpitCards: CockpitCardsState = newCockpitCards();
   /** The commander's own fleet carrier and colonised systems (shared/ownAssets.ts), for the map's badges. */
   ownAssets: OwnAssetsState = newOwnAssets();
   /** Raw materials aboard and the FSD injections made (shared/jumponium.ts). */

@@ -10,7 +10,6 @@
 // Usage: selftest.exe <log dir> <edexo_hud.dll>
 #include <windows.h>
 #include <d3d11.h>
-#include <d3d11_1.h>
 #include <d3dcompiler.h>
 
 #include <cstdio>
@@ -110,30 +109,6 @@ void WriteRedBmp(const std::wstring& path) {
   b[28] = 24;
   for (int i = 0; i < 64; ++i) b[54 + i * 3 + 2] = 255;  // B G R
   WriteFileBytes(path, b, size);
-}
-
-// A w x h 24-bit BMP of one colour (the DLL reads pictures through WIC, which goes by the content, not the name).
-void WriteBmp(const std::wstring& path, int w, int h, unsigned char r, unsigned char g, unsigned char b) {
-  const int row = (w * 3 + 3) & ~3;
-  std::vector<unsigned char> f(54 + static_cast<size_t>(row) * h, 0);
-  const DWORD size = static_cast<DWORD>(f.size());
-  f[0] = 'B';
-  f[1] = 'M';
-  memcpy(&f[2], &size, 4);
-  f[10] = 54;
-  f[14] = 40;
-  memcpy(&f[18], &w, 4);
-  memcpy(&f[22], &h, 4);
-  f[26] = 1;
-  f[28] = 24;
-  for (int y = 0; y < h; ++y)
-    for (int x = 0; x < w; ++x) {
-      unsigned char* p = &f[54 + static_cast<size_t>(y) * row + x * 3];
-      p[0] = b;
-      p[1] = g;
-      p[2] = r;
-    }
-  WriteFileBytes(path, f.data(), size);
 }
 
 // One pixel of a texture (RGBA bytes), copied out through a staging texture.
@@ -1126,94 +1101,6 @@ int wmain(int argc, wchar_t** argv) {
     }
     for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 1000; Sleep(4)) probe(10, 10);
     Check(Near(probe(1100, 900), 0xFF0000FF), "EDEXO's pipe closing after the switch leaves the file's picture");
-  }
-  // Skins (skin.ini, owner 2026-12-20): a picture per surface under the game's own pixels, and a shadow made from the
-  // game's cover. The surface cleared see-through, then (shadow) a blue block over its left part.
-  {
-    const char off[] = "overlay = 0\r\n";
-    WriteFileBytes(dir + L"\\edexo_hud.ini", off, sizeof(off) - 1);
-    CreateDirectoryW((dir + L"\\skins").c_str(), nullptr);
-    CreateDirectoryW((dir + L"\\skins\\green").c_str(), nullptr);
-    WriteBmp(dir + L"\\skins\\green\\22x18.png", 22, 18, 0, 255, 0);  // the 2200x1800 shape, smaller: stretched over it
-    const float none[4] = {0, 0, 0, 0};
-    ID3D11DeviceContext1* c1 = nullptr;
-    ctx->QueryInterface(__uuidof(ID3D11DeviceContext1), reinterpret_cast<void**>(&c1));
-    auto skinProbe = [&](UINT x, UINT y, bool block) {
-      ctx->ClearRenderTargetView(panelClear, none);
-      if (block && c1) {
-        const float blue[4] = {0, 0, 1, 1};
-        const D3D11_RECT r{0, 0, 1214, 1800};
-        c1->ClearView(panelClear, blue, &r, 1);
-      }
-      ctx->PSSetShaderResources(2, 1, &panel);
-      ctx->VSSetShader(vs1, nullptr, 0);
-      ctx->Draw(3, 0);
-      return Pixel(dev, ctx, rt, x * 64 / 2200, y * 64 / 1800);
-    };
-    const char green[] = "skin = green\r\n";
-    WriteFileBytes(dir + L"\\skin.ini", green, sizeof(green) - 1);
-    UINT seen = 0;
-    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3000 && !Near(seen, 0xFF00FF00); Sleep(20))
-      seen = skinProbe(1100, 900, false);
-    Check(Near(seen, 0xFF00FF00), "skin: the surface's picture under its see-through part");
-    seen = 0;
-    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 1000 && !Near(seen, 0xFFFF0000); Sleep(20))
-      seen = skinProbe(600, 900, true);
-    Check(Near(seen, 0xFFFF0000), "skin: the game's own pixels stay on top");
-    // shadow only: texel 1220 is 6 px right of the block's edge (pixel 35 of the 64 wide target), 1736 is far from it
-    const char shadow[] = "skin = none\r\nshadow = 1\r\nshadowsize = 8\r\n";
-    WriteFileBytes(dir + L"\\skin.ini", shadow, sizeof(shadow) - 1);
-    UINT far1 = 0xFFFFFFFF;  // the green picture gone first (skin.ini read again)
-    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3000 && far1 != 0; Sleep(20))
-      far1 = skinProbe(1700, 900, true);
-    const UINT near1 = skinProbe(1210, 900, true), inside = skinProbe(600, 900, true);
-    std::printf("skin shadow: beside the block %08X, far %08X, inside %08X\n", near1, far1, inside);
-    Check((near1 >> 24) > 0 && (near1 & 0xFFFFFF) == 0, "skin: a dark shadow beside the game's pixels");
-    Check(far1 == 0, "skin: no shadow away from them");
-    Check(Near(inside, 0xFFFF0000), "skin: the game's pixels unchanged under the shadow pass");
-    // live plates: magenta plates from the game's cover (16 px blocks), nothing far from it
-    const char plates[] = "plate = 255 0 255 255\r\nsize = 3\r\n";
-    WriteFileBytes(dir + L"\\skin.ini", plates, sizeof(plates) - 1);
-    UINT farP = 0xFFFFFFFF, nearP = 0;
-    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3000 && !Near(nearP, 0xFFFF00FF); Sleep(20))
-      nearP = skinProbe(1210, 900, true);
-    farP = skinProbe(1700, 900, true);
-    const UINT insideP = skinProbe(600, 900, true);
-    std::printf("skin plates: beside the block %08X, far %08X, inside %08X\n", nearP, farP, insideP);
-    Check(Near(nearP, 0xFFFF00FF), "skin: a live plate beside the game's pixels");
-    Check(farP == 0, "skin: no plate away from them");
-    Check(Near(insideP, 0xFFFF0000), "skin: the game's pixels on top of the plate");
-    UINT emptyP = 0xFFFFFFFF;
-    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 1000 && emptyP != 0; Sleep(20))
-      emptyP = skinProbe(1210, 900, false);
-    Check(emptyP == 0, "skin: no plate where the game draws nothing");
-    // interior: the right half of the surface hidden, the rest recoloured (the game's blue drawn red)
-    const char interior[] = "hide = 2200x1800 0.5 0 1 1\r\nhide2 = 1024x1024 all\r\ntint = 1 0 0 0 1 0 1 0 0\r\n";
-    WriteFileBytes(dir + L"\\skin.ini", interior, sizeof(interior) - 1);
-    UINT kept = 0;
-    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3000 && !Near(kept, 0xFF0000FF); Sleep(20))
-      kept = skinProbe(600, 900, true);
-    const UINT hidden = skinProbe(1150, 900, true);
-    std::printf("skin interior: kept %08X, hidden %08X\n", kept, hidden);
-    Check(Near(kept, 0xFF0000FF), "interior: the game's pixels left recoloured by the tint");
-    Check(hidden == 0, "interior: the game's pixels inside a hide area blanked");
-    // recolour: the game's blue is not orange: kept as it is (with the hide areas still applied)
-    const char recol[] = "hide = 2200x1800 0.5 0 1 1\r\nrecolour = 56 224 200\r\n";
-    WriteFileBytes(dir + L"\\skin.ini", recol, sizeof(recol) - 1);
-    UINT blueKept = 0;
-    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3000 && !Near(blueKept, 0xFFFF0000); Sleep(20))
-      blueKept = skinProbe(600, 900, true);
-    Check(Near(blueKept, 0xFFFF0000), "interior: recolour leaves a colour that is not orange as it is");
-    Check(skinProbe(1150, 900, true) == 0, "interior: hide areas with recolour");
-    DeleteFileW((dir + L"\\skin.ini").c_str());
-    UINT after = 0xFFFFFFFF;
-    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3000 && after != 0; Sleep(20))
-      after = skinProbe(1210, 900, true);
-    Check(after == 0, "skin: skin.ini gone, the surface as the game drew it");
-    DeleteFileW((dir + L"\\skins\\green\\22x18.png").c_str());
-    RemoveDirectoryW((dir + L"\\skins\\green").c_str());
-    RemoveDirectoryW((dir + L"\\skins").c_str());
-    if (c1) c1->Release();
   }
   PanelModeTest(dev, ctx, dir, panel, panelClear, blueClear, noCull, pipeName);
   if (auto dbg = reinterpret_cast<void(WINAPI*)(void*)>(GetProcAddress(hud, "EdexoHud_Debug"))) dbg(ctx);

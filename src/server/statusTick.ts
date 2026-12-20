@@ -10,7 +10,6 @@ import type { GameStateStore } from "./gameState.js";
 import type { createJournalSideFiles } from "./journalSideFiles.js";
 import { parseStatusJson, statusDestination, statusFootFix, statusFuel } from "./footTravelStatus.js";
 import { applyLiveFix } from "./liveFix.js";
-import { cockpitStatusRead } from "../shared/cockpitCards.js";
 
 type SideFiles = ReturnType<typeof createJournalSideFiles>;
 
@@ -120,8 +119,6 @@ export function createStatusTick(d: StatusTickDeps): () => void {
     */
     const status = parseStatusJson(raw);
     if (!status) return;
-    // EDEXO's cockpit cards: pips, fire group, flags, legal state, the body near (a change pushes, below).
-    const cardsChanged = cockpitStatusRead(store.cockpitCards, status as Record<string, unknown>);
     const flagsRaw = (status as Record<string, unknown>).Flags;
     const jumpEnded = jumpEndedNow(typeof flagsRaw === "number" && Number.isFinite(flagsRaw) ? flagsRaw : null, Date.now());
     const read = statusFootFix(status);
@@ -155,6 +152,6 @@ export function createStatusTick(d: StatusTickDeps): () => void {
 
     const footHud = store.footTravelOdometerEnabled && store.footTravelOdometerTracking;
     const trackChanged = trackChangedNow(live, footHud);
-    if (trackChanged || fuelChanged || navChanged || destChanged || jumpChanged || jumpEnded || cardsChanged) push();
+    if (trackChanged || fuelChanged || navChanged || destChanged || jumpChanged || jumpEnded) push();
   };
 }

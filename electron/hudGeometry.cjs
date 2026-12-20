@@ -101,11 +101,6 @@ const HUD_SECTION_BY_PATH = {
   "/carrier-overlay.html": "carrier",
 };
 const HUD_PATH_BY_SECTION = Object.fromEntries(Object.entries(HUD_SECTION_BY_PATH).map(([p, s]) => [s, p]));
-/*
-  EDEXO's cockpit cards (owner 2026-12-20; src/shared/hudSections.ts HUD_COCKPIT_SECTIONS, the same list): sections
-  with no window of their own, shown only by a cockpit HUD slot that names them.
-*/
-const HUD_COCKPIT_SECTIONS = ["navcard", "statuscard", "commscard", "infocard"];
 
 /**
  * The sections a window shows: its own one, or the merged page's `s` (every section when absent).
@@ -265,7 +260,6 @@ module.exports = {
   HUD_MERGED_PAGE,
   HUD_SECTION_BY_PATH,
   HUD_PATH_BY_SECTION,
-  HUD_COCKPIT_SECTIONS,
   hudSectionsOf,
   hudGroupOf,
   hudGroupPath,

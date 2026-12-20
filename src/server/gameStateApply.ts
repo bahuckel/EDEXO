@@ -8,7 +8,6 @@ import { ENGINEERING_EVENTS, engineeringLine } from "../shared/engineeringState.
 import { JUMPONIUM_EVENTS, jumponiumLine } from "../shared/jumponium.js";
 import type { JournalLine } from "../shared/types.js";
 import { shipDamageVehicle } from "../shared/shipDamage.js";
-import { cockpitJournalLine } from "../shared/cockpitCards.js";
 import * as journalEvents from "./gameStateEvents.js";
 import * as explorationSales from "./gameStateSales.js";
 import * as ship from "./gameStateShip.js";
@@ -27,8 +26,6 @@ export function apply(s: GameStateStore, line: JournalLine): void {
     // The ship's SRVs, fighters and the Nomad (1.3.1): launched, docked, lost, rebuilt, taken over. First, because
     // LoadGame and others return early below.
     shipDamageVehicle(s.shipDamage, line as Record<string, unknown>);
-    // EDEXO's cockpit cards: the system, comms, the INFO log (before the early returns below too).
-    cockpitJournalLine(s.cockpitCards, line as Record<string, unknown>);
     // The tank's last known level, before LoadGame and others return early below.
     if (event) ship.noteJournalFuel(s, event, line as Record<string, unknown>, ts);
     // The Engineering tab (shared/engineeringState.ts): every owned ship and its modules, engineers, suits, the
