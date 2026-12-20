@@ -501,6 +501,7 @@ export const SystemMapModal = memoOnSnapSlice(SYSTEM_MAP_FIELDS, function System
         <div className="system-map-zoom" role="group" aria-label="Map zoom and filters">
           <button
             type="button"
+            className="ui-btn ui-btn--secondary ui-btn--sm"
             onClick={() =>
               vp.zoomBy(1 / 1.3, { x: layout.minX + layout.width / 2, y: layout.minY + layout.height / 2 })
             }
@@ -511,6 +512,7 @@ export const SystemMapModal = memoOnSnapSlice(SYSTEM_MAP_FIELDS, function System
           <span className="system-map-zoom-val">{Math.round(vp.view.scale * 100)}%</span>
           <button
             type="button"
+            className="ui-btn ui-btn--secondary ui-btn--sm"
             onClick={() =>
               vp.zoomBy(1.3, { x: layout.minX + layout.width / 2, y: layout.minY + layout.height / 2 })
             }
@@ -518,7 +520,7 @@ export const SystemMapModal = memoOnSnapSlice(SYSTEM_MAP_FIELDS, function System
           >
             +
           </button>
-          <button type="button" onClick={() => vp.reset()} title="Fit the whole map in the window">
+          <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => vp.reset()} title="Fit the whole map in the window">
             Fit
           </button>
           <label className="system-map-bioonly">

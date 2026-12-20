@@ -458,6 +458,11 @@
 .eng-badge.is-dim {
   color: var(--text-faint);
 }
+/* A blueprint that charges Merc Coin a roll (Operations' currency): the accent, so it reads as a cost, not a state. */
+.eng-badge.is-merc {
+  color: var(--accent);
+  cursor: help;
+}
 .eng-ingr {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
@@ -666,6 +671,13 @@
 }
 .eng-inv__search {
   width: min(16rem, 100%);
+}
+/* The Engineers search (owner 2026-12-20): beside the mode chips, the rest of the row; fields are themed in
+   primitives.css. */
+.eng-engineers__bar .eng-search {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+  min-width: 0;
 }
 
 /* On foot, list. */

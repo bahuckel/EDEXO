@@ -25,6 +25,67 @@
   border-radius: var(--r-xs);
 }
 
+/* ---- fields and bare buttons: the scheme's colours, never the browser's white -----------------------------------
+ * Owner 2026-12-20: "No white fields to write in ... All buttons and fields should be theme specific." Every text
+ * field, number field, text area and select starts from the panel colour, the scheme's text and a thin accent edge
+ * (the shared dropdown's look, select.css), and a button with no class of its own gets the shared secondary button's
+ * colours (ui-system.css). :where() keeps all of it at no weight: any field's or button's own rule still wins.
+ * --field-bg is the box colour (Nebula sets it see-through, ui-styles.css).
+ */
+:root {
+  --field-bg: var(--panel);
+}
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]), textarea, select) {
+  box-sizing: border-box;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--accent-a22);
+  border-radius: 0;
+  background-color: var(--field-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  color-scheme: dark;
+}
+:where(input, textarea)::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+:where(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select):hover:not(:disabled) {
+  border-color: var(--accent-a35);
+}
+:where(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select):focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 12px var(--accent-a12);
+}
+:where(input, textarea, select):disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+:where(input[readonly], textarea[readonly]) {
+  color: var(--text-dim);
+}
+/* Colours and edge only: a bare button's size and layout stay its container's (menus and toolbars size their own). */
+:where(button:not([class])) {
+  border: 1px solid var(--accent-a35);
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--text);
+  /* The app's font at the browser's button size (13.3 px), so a bare button's box keeps its size. */
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+:where(button:not([class])):hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-a15);
+  color: var(--accent-bright);
+}
+:where(button:not([class])):disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* ---- toasts ------------------------------------------------------------- */
 .toast-stack {
   position: fixed;

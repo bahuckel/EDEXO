@@ -412,6 +412,10 @@ html[data-ui-style="nebula"] .tab-strip {
   background-color: rgba(var(--shade-top-rgb), 0.5);
   background-image: linear-gradient(rgba(var(--accent-rgb), 0.06), rgba(var(--accent-rgb), 0.06));
 }
+/* Fields on the glass (primitives.css --field-bg): the same see-through dark as the search boxes above. */
+html[data-ui-style="nebula"] {
+  --field-bg: rgba(var(--shade-top-rgb), 0.5);
+}
 /* A window opened over the header (the metallicity table, the System card's gear) is read over the cards and the sky
    behind it: nearly solid and frosted, like a window (owner 2026-12-11: the metallicity window "too transparent"). */
 html[data-ui-style="nebula"] :is(.sys-metal-pop, .sys-chooser) {

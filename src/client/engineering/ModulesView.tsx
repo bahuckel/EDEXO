@@ -41,6 +41,7 @@ import { blueprintLabel, tiedTo } from "./listLines";
 import { buildLabel, deleteBuild, removeShipBuild, setTarget, targetShips, useSavedBuilds, useShipBuild, type SavedBuild } from "./shipBuilds";
 import { CompareShips } from "./CompareShips";
 import { BuildEditor } from "./BuildEditor";
+import { moduleTypeMatches } from "./engSearch";
 import { isFlagged, isLeft, templateCounts, templateStates } from "./buildTemplate";
 import { planFits, planListItems, planSteps, type PlanStep } from "./planImport";
 
@@ -1007,11 +1008,19 @@ function TypeBrowser({ data, reply, onMaterial }: { data: EngData; reply: EngRep
   const t = data.moduleTypes[mt];
   const pick = bp && t?.blueprints.includes(bp) ? bp : (t?.blueprints[0] ?? null);
   const needle = q.trim().toLowerCase();
-  const shown = types.filter(([, x]) => !needle || x.name.toLowerCase().includes(needle));
+  // Name, short names (fsd, afmu…) and blueprint names (engSearch): the placeholder's "fsd" matched nothing by name.
+  const shown = types.filter(([k]) => moduleTypeMatches(data, k, needle));
   return (
     <div className="eng-types">
       <div className="eng-types__list">
-        <input type="search" className="eng-types__filter" placeholder="Filter: fsd, shield, laser…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter module types" />
+        <input
+          type="search"
+          className="eng-types__filter"
+          placeholder="Filter: fsd, shield, overcharged…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          aria-label="Filter module types by name or blueprint"
+        />
         {TYPE_GROUPS.map(([g, title]) => {
           const list = shown.filter(([k]) => k[0] === g);
           if (!list.length) return null;
