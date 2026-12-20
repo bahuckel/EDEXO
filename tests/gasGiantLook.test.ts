@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   brightestStar,
   DEFAULT_GREEN_LAB,
+  GAS_GIANT_LAYER_TEXTURE,
   gasGiantField,
   gasGiantStripes,
   predictGasGiantLook,
@@ -15,6 +16,7 @@ import {
   starOffsetLab,
   switchSide,
   tintStepOf,
+  WIND_SHAPE,
 } from "../src/shared/gasGiantLook.js";
 import { CLASS_III_SWITCH, CLASS_III_WISP } from "../src/shared/gasGiantPalette.js";
 import { ladderGreen, ladderRungs, gasGiantDensity } from "../src/shared/gggLadder.js";
@@ -352,5 +354,53 @@ describe("where the cloud layers sit (owner 2026-12-14: \"we hit the color most 
       if (hue >= 75 && hue <= 165 && (mx - mn) / mx >= 0.2 && mx >= 0.15) green++;
     }
     expect(green / n).toBeGreaterThan(0.3);
+  });
+});
+
+describe("the wind's footprint (owner 2026-12-18; docs/ggg-wind-research-18122026.md)", () => {
+  it("keeps a class III mottled to the class's end, as his photos at 784-799 K show", () => {
+    // Screenshot 0150's body: the fifth rung has left the 700-900 K table, the bottom rung has not
+    const look = predictGasGiantLook({ planetClass: C3, surfaceTempK: 794.104614, massEM: 1762.52124, radiusM: 73690312, seed: "x" })!;
+    const mid = `${look.layers[2]}${look.layers[3]}${look.layers[4]}`;
+    expect(`${look.layers[0]}:${mid}`).toBe("5:666");
+    const tex = GAS_GIANT_LAYER_TEXTURE[`III:${look.layers[0]}:${mid}`] ?? GAS_GIANT_LAYER_TEXTURE[`III:${mid}`];
+    expect(tex?.mottle).toBeGreaterThan(1);
+  });
+
+  it("gives each body its own level of turbulence: bodies of one class differ more with the draw than without", () => {
+    // how rough the pattern is along four latitude circles (mean step of the field per degree of longitude)
+    const rough = (pc: string, t: number, seed: string) => {
+      const f = gasGiantField(predictGasGiantLook({ planetClass: pc, surfaceTempK: t, massEM: 300, radiusM: 7e7, seed })!);
+      let s = 0;
+      for (const lat of [-0.5, -0.2, 0.2, 0.5]) {
+        const z = Math.sin(lat);
+        const c = Math.cos(lat);
+        let prev = f.at(c, 0, z);
+        for (let i = 1; i <= 180; i++) {
+          const lon = (i * Math.PI) / 180;
+          const v = f.at(c * Math.cos(lon), c * Math.sin(lon), z);
+          s += Math.abs(v - prev);
+          prev = v;
+        }
+      }
+      return s / 720;
+    };
+    const spread = (pc: string, t: number, calm: number) => {
+      const old = WIND_SHAPE.calm;
+      WIND_SHAPE.calm = calm;
+      try {
+        const v = Array.from({ length: 30 }, (_, i) => rough(pc, t, `b${i}`));
+        const m = v.reduce((a, b) => a + b, 0) / v.length;
+        return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length) / m;
+      } finally {
+        WIND_SHAPE.calm = old;
+      }
+    };
+    expect(WIND_SHAPE.calm).toBeGreaterThan(0);
+    for (const [pc, t] of [
+      [C1, 120],
+      [C3, 480],
+    ] as const)
+      expect(spread(pc, t, WIND_SHAPE.calm)).toBeGreaterThan(1.5 * spread(pc, t, 0));
   });
 });

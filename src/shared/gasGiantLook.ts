@@ -262,6 +262,34 @@ export const LAYER_ARRANGE: {
   poleFade: { I: 1, ammonia: 1, water: 0.6, V: 1 },
 };
 
+/**
+ * The wind's footprint: how drawn-out, level and smooth-edged the pattern is. Measured on his System map photos
+ * unrolled to latitude x longitude at the map's own view and on this model's pattern the same way
+ * (docs/ggg-wind-research-18122026.md §6, docs/perf/1.4.9/wind/w9_score.py):
+ *  - eddy[class], streak[class]: scale on the class's eddies (how far band edges wander) and fine streaks;
+ *  - calm: the spread of a per-body draw. The game gives each giant its own level of turbulence, which nothing in
+ *    the journal sets (45 numbers tested) and which the cloud layers explain only in part; drawn from the body's seed
+ *    here, so the bodies of one class differ as much as his photos do. Not the planet's real value;
+ *  - calmLen: how much of the draw goes into the length of the features along the band (the rest into the eddies'
+ *    and blotches' strength);
+ *  - warp: how far the fine streaks are bent by the eddies, as a share of the class's own (unscaled) eddy. His photos
+ *    show straight band edges under slanted streaks: the streaks follow the stirring, the band edges hardly do.
+ */
+export const WIND_SHAPE: { eddy: Record<string, number>; streak: Record<string, number>; calm: number; calmLen: number; warp: number } = {
+  // docs/perf/1.4.9/wind (2026-12-19), tuned on a quarter of his ringless photos, checked on two other quarters, then
+  // run on all 847: the six measures' mean distance from the photos (w9_score.py "shape") 0.450 -> 0.186, the wind
+  // axis's gap over the class-and-layer groups 0.41 -> 0.33.
+  // eddy: the band edges as straight as his photos' (ripple of class I / II / V: photos 0.26 / 0.29 / 0.16 deg, drawn
+  // 0.69 / 0.76 / 0.51 before, 0.38 / 0.28 / 0.21 with these). Class III keeps its own (0.73 against 0.67 deg). The
+  // owner's choice 2026-12-19, by eye on photo sheets, knowing that the 1.4.7 arrangement score, whose banding and
+  // edge terms were measured side-on, goes from 7.96 to 10.74 with it (docs/ggg-wind-research-18122026.md §9).
+  eddy: { I: 0.3, II: 0.25, IV: 0.4, V: 0.3, ammonia: 0.5, water: 0.4, waterGiant: 0.4, heliumRich: 0.4, helium: 0.4 },
+  streak: { II: 0.85, V: 0.7, ammonia: 0.7 },
+  calm: 0.45,
+  calmLen: 0.5,
+  warp: 0.6,
+};
+
 /** Inverse of the standard normal CDF (Acklam's rational approximation, |error| < 1.2e-9 relative). */
 function normInv(p: number): number {
   const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
@@ -296,7 +324,9 @@ export const GAS_GIANT_LAYER_TEXTURE: Record<string, { shade?: number; storms?: 
   "I:111": { shade: 1, storms: 2.07, bands: 0.94, mottle: 0.17 },
   "I:112": { shade: 0.764, storms: 4.0, bands: 0.86, mottle: 0.0 },
   "I:1:111": { shade: 0.667, storms: 2.83, bands: 0.96, mottle: 0.13 },
-  "II:333": { shade: 1.188, storms: 0.07, bands: 1.02, mottle: 0.97 },
+  // mottle 0.97 until 2026-12-19: at the map's view a class II is as drawn-out as any class (across 1.08 deg, smear
+  // 5.0 on his photos; drawn 1.83 and 2.5 with the blotches, 1.09 and 4.6 without), docs/perf/1.4.9/wind
+  "II:333": { shade: 1.188, storms: 0.07, bands: 1.02, mottle: 0.3 },
   "III:444": { shade: 1, storms: 1.72, bands: 1.12, mottle: 0.64 },
   "III:455": { shade: 1.103, storms: 0.73, bands: 0.95, mottle: 0.55 },
   "III:4:444": { shade: 1.035, storms: 1.48, bands: 1.05, mottle: 0.68 },
@@ -304,6 +334,9 @@ export const GAS_GIANT_LAYER_TEXTURE: Record<string, { shade?: number; storms?: 
   "III:555": { shade: 0.618, storms: 4.0, bands: 0.79, mottle: 1.72 },
   "III:566": { shade: 1, storms: 4.0, bands: 1.1, mottle: 1.72 },
   "III:5:566": { shade: 0.856, storms: 4.0, bands: 1.34, mottle: 1.8 },
+  // 784-799 K: the game keeps the mottled look to the class's end (6 photos; none was drawn before 2026-12-19)
+  "III:5:666": { shade: 0.7, storms: 4.0, bands: 1.34, mottle: 1.8 },
+  "III:666": { shade: 0.7, storms: 4.0, bands: 1.1, mottle: 1.72 },
   "IV:5:666": { shade: 0.789, storms: 2.15, bands: 0.63, mottle: 1.14 },
   "IV:666": { shade: 1, storms: 1.79, bands: 0.78, mottle: 0.96 },
   "IV:667": { shade: 1.025, storms: 0.03, bands: 0.79, mottle: 0.01 },
@@ -318,8 +351,14 @@ export const GAS_GIANT_LAYER_TEXTURE: Record<string, { shade?: number; storms?: 
   "water:333": { shade: 0.799, storms: 1.55, bands: 0.96, mottle: 0.82 },
 };
 
-/** The System map's band slant: bands rise to the right by this angle (radians), whatever the axial tilt. */
-export const MAP_BAND_SLANT = (11.5 * Math.PI) / 180;
+/**
+ * The System map's view of a gas giant, the same for every giant whatever its axial tilt: the bands rise to the right
+ * by MAP_BAND_SLANT and the planet is seen from MAP_VIEW_LAT above its equator, so the bands show as slight arcs
+ * (lower in the middle). Fitted on 153 well-banded photos of all classes: 12.5 deg (spread 1.0) and 7.5 deg (nine in
+ * ten between 4 and 10), docs/perf/1.4.9/wind/w7_view.py. Until 2026-12-19: 11.5 deg and side-on.
+ */
+export const MAP_BAND_SLANT = (12.5 * Math.PI) / 180;
+export const MAP_VIEW_LAT = (7.5 * Math.PI) / 180;
 
 // ---- colour maths (CIELAB D65 ↔ sRGB) ----
 const XN = 0.95047;
@@ -697,12 +736,20 @@ export function gasGiantField(look: GasGiantLook): GasGiantField {
     { f: 2 + 2 * re(), p: re() * Math.PI * 2, a: 1 },
     { f: 4 + 3 * re(), p: re() * Math.PI * 2, a: 0.6 },
   ];
+  // the wind (WIND_SHAPE): the body's own draw, from its own stream (the waves, storms and envelope keep their numbers)
+  const W = WIND_SHAPE;
+  const turb = W.calm > 0 ? Math.exp(-W.calm * normInv(0.02 + 0.96 * rand((look.seed ^ 0x7f4a7c15) >>> 0)())) : 1;
+  const hf = Math.pow(turb, W.calmLen); // along-band frequency: a turbulent body's features are shorter
+  const eddyAmp = tex.eddy * (W.eddy[look.cls] ?? 1) * turb;
+  const mottle = tex.mottle * turb;
+  const streakAmp = tex.streak * A.streak * (W.streak[look.cls] ?? 1);
+  const warp = tex.eddy * turb * W.warp * 2;
   const raw = (x: number, y: number, z: number): number => {
     const lat = Math.asin(Math.max(-1, Math.min(1, z)));
     // eddies: the latitude the bands are read at is pushed about by a smooth field
     // sheared, not marbled: the stirring changes slowly along a band and quickly across it
-    const e = fbm3(nSeed, x * 1.6, y * 1.6, z * 7, 3) + 0.6 * fbm3(nSeed + 11, x * 5, y * 5, z * 16, 2);
-    const latW = lat + tex.eddy * e * 2;
+    const e = fbm3(nSeed, x * 1.6 * hf, y * 1.6 * hf, z * 7, 3) + 0.6 * fbm3(nSeed + 11, x * 5 * hf, y * 5 * hf, z * 16, 2);
+    const latW = lat + eddyAmp * e * 2;
     let v = 0;
     for (const w of waves) v += w.a * Math.sin(w.f * T.bands * tex.bands * A.bands * latW + w.p);
     v /= norm;
@@ -713,9 +760,9 @@ export function gasGiantField(look: GasGiantLook): GasGiantField {
     if (fade) v *= 1 - fade * s2;
     // mottle: near-round blotches, so the layers round the field's middle show as patches, not bands (the bands fade
     // as the blotches take over)
-    if (tex.mottle > 0) v = v / (1 + tex.mottle) + tex.mottle * 1.6 * fbm3(nSeed + 41, x * 6, y * 6, z * 7, 4);
+    if (mottle > 0) v = v / (1 + mottle) + mottle * 1.6 * fbm3(nSeed + 41, x * 6, y * 6, z * 7, 4);
     // streaks: thin in latitude, long in longitude
-    v += tex.streak * A.streak * fbm3(nSeed + 29, x * 2, y * 2, z * 55, 3);
+    v += streakAmp * fbm3(nSeed + 29, x * 2 * hf, y * 2 * hf, (z + warp * e) * 55, 3);
     for (const s of storms) {
       const dx = x - s.x;
       const dy = y - s.y;
@@ -784,6 +831,8 @@ export function renderGasGiantDisc(look: GasGiantLook, size: number): Uint8Clamp
   const px = new Uint8ClampedArray(size * size * 4);
   const c = Math.cos(MAP_BAND_SLANT);
   const s = Math.sin(MAP_BAND_SLANT);
+  const vc = Math.cos(MAP_VIEW_LAT);
+  const vs = Math.sin(MAP_VIEW_LAT);
   const R = size / 2;
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
@@ -792,12 +841,13 @@ export function renderGasGiantDisc(look: GasGiantLook, size: number): Uint8Clamp
       const rr = sx * sx + sy * sy;
       const o = (j * size + i) * 4;
       if (rr > 1) continue;
-      // screen → planet: undo the slant (bands rise to the right), the axis is screen-up after that
+      // screen → planet: undo the slant (bands rise to the right), the axis' picture is screen-up after that
       const ux = sx * c + sy * s;
       const uy = -sx * s + sy * c;
       const depth = Math.sqrt(Math.max(0, 1 - rr));
-      // planet coordinates: z = axis (up), x towards the viewer, y to the right
-      const v = field.at(depth, ux, uy);
+      // planet coordinates: z = axis, x towards the viewer at the equator, y to the right; the axis' upper end leans
+      // towards the viewer by the view's latitude
+      const v = field.at(depth * vc - uy * vs, ux, uy * vc + depth * vs);
       const col = field.colour(v);
       const limb = 1 - 0.38 * Math.pow(1 - depth, 1.6);
       const edge = Math.min(1, (1 - Math.sqrt(rr)) * R * 1.5); // anti-aliased rim
