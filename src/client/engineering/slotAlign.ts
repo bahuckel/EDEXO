@@ -99,13 +99,32 @@ export function alignToShip(build: PlanBuild, ship: EngShip | null): PlanBuild {
     for (const [i, s] of to) if (s.slot !== build.modules[i]!.slot) renamed.set(i, s.slot);
   }
   if (!renamed.size) return build;
-  // Two build modules never end on one slot: a module whose new name another keeps stays where it was.
-  const final = build.modules.map((m, i) => renamed.get(i) ?? m.slot);
-  const seen = new Map<string, number>();
-  for (const s of final) seen.set(s, (seen.get(s) ?? 0) + 1);
-  const modules: PlanModule[] = build.modules.map((m, i) => {
-    const s = final[i]!;
-    return s !== m.slot && seen.get(s)! === 1 ? { ...m, slot: s } : m;
-  });
+  const final = settleSlots(
+    build.modules.map((m) => m.slot),
+    build.modules.map((m, i) => renamed.get(i) ?? m.slot),
+  );
+  if (final.every((s, i) => s === build.modules[i]!.slot)) return build;
+  const modules: PlanModule[] = build.modules.map((m, i) => (final[i] !== m.slot ? { ...m, slot: final[i]! } : m));
   return { ...build, modules };
+}
+
+/**
+ * Two build modules never end on one slot: a module moved onto a name another one has stays where it was, again until
+ * none clash (a module sent back to its old slot can clash with one just moved there). `was` and `want`: the slots
+ * before and after, by module.
+ */
+export function settleSlots(was: readonly string[], want: readonly string[]): string[] {
+  const final = [...want];
+  for (let changed = true; changed; ) {
+    changed = false;
+    const count = new Map<string, number>();
+    for (const s of final) count.set(s, (count.get(s) ?? 0) + 1);
+    for (let i = 0; i < final.length; i++) {
+      if (final[i] !== was[i] && count.get(final[i]!)! > 1) {
+        final[i] = was[i]!;
+        changed = true;
+      }
+    }
+  }
+  return final;
 }

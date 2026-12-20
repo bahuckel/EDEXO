@@ -79,6 +79,18 @@ export function applyModifier(rule: AttrRule, value: number, mod: number): numbe
   return v;
 }
 
+/** Each attribute's first label in the stats data, made once per data (engineeredModifiers runs for every module). */
+const labelCache = new WeakMap<ShipStatsData, Map<string, string>>();
+function labelsByAttr(stats: ShipStatsData): Map<string, string> {
+  let m = labelCache.get(stats);
+  if (!m) {
+    m = new Map<string, string>();
+    for (const [label, attr] of Object.entries(stats.labels)) if (attr && !m.has(attr)) m.set(attr, label);
+    labelCache.set(stats, m);
+  }
+  return m;
+}
+
 /**
  * The module's values that the blueprint and experimental change, as the journal's modifiers (label, value, the
  * module's own value): what the combat numbers and the side by side read. Empty when nothing is known for it.
@@ -91,8 +103,7 @@ export function engineeredModifiers(stats: ShipStatsData, tables: EngTables, ite
   const bp = tables.blueprints[choice.blueprint];
   const fx = choice.effect ? tables.effects[choice.effect] : null;
   const attrs = new Set<string>([...(bp?.grades.flatMap((g) => Object.keys(g.mods ?? {})) ?? []), ...Object.keys(fx?.mods ?? {})]);
-  const labelOf = new Map<string, string>();
-  for (const [label, attr] of Object.entries(stats.labels)) if (attr && !labelOf.has(attr)) labelOf.set(attr, label);
+  const labelOf = labelsByAttr(stats);
   const out: EngModifier[] = [];
   for (const attr of attrs) {
     const rule = rules[attr] ?? {};

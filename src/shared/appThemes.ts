@@ -40,7 +40,8 @@ export interface SavedAppTheme {
   hex: string;
 }
 
-function hexToRgb(hex: string): [number, number, number] | null {
+/** "#RRGGBB" (or without the #) as 0-255 channels; null for anything else. */
+export function hexToRgb(hex: string): [number, number, number] | null {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
   if (!m) return null;
   const n = parseInt(m[1]!, 16);

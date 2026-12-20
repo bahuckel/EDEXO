@@ -6,6 +6,9 @@
  * - by planetary system (owner 2026-12-19): a planet and its moons sit light-seconds apart and splitting them is always
  *   a loss, so each family is flown in one go (its own best path for every way in and out) and the families are
  *   ordered exactly, by subsets, for up to {@link EXACT_MAX} of them. A 40-body system is 16 decisions, not 40.
+ *
+ * Every distance is worked out once into a table (stop i to stop j; index n is the start): the searches below ask for
+ * millions of them on a big system, on the server's request path.
  */
 import { distLs, type Vec3 } from "./orbitPositions.js";
 
@@ -18,28 +21,40 @@ export interface RouteStop<T> {
   group?: string;
 }
 
+/** Distance between two stops by index; index n (the stop count) is the start. */
+type Dist = (i: number, j: number) => number;
+
 /** The stops in the order to fly them, and the whole way (ls). */
 export function shortestScanRoute<T>(start: Vec3, stops: readonly RouteStop<T>[]): { order: RouteStop<T>[]; totalLs: number } {
   const n = stops.length;
   if (n === 0) return { order: [], totalLs: 0 };
-  const d = (a: Vec3, b: Vec3) => distLs(a, b);
+  const N = n + 1;
+  const table = new Float64Array(N * N);
+  const posOf = (i: number) => (i === n ? start : stops[i]!.pos);
+  for (let i = 0; i < N; i++)
+    for (let j = 0; j < i; j++) {
+      const v = distLs(posOf(i), posOf(j));
+      table[i * N + j] = v;
+      table[j * N + i] = v;
+    }
+  const d: Dist = (i, j) => table[i * N + j]!;
   let idx: number[];
-  if (n <= EXACT_MAX) idx = exact(start, stops, d);
+  if (n <= EXACT_MAX) idx = exact(n, d);
   else {
-    idx = improved(start, stops, d);
-    const byFamily = clustered(start, stops, d);
-    if (byFamily && pathLength(start, stops, byFamily, d) < pathLength(start, stops, idx, d) - 1e-9) idx = byFamily;
+    idx = improved(n, d);
+    const byFamily = clustered(stops, d);
+    if (byFamily && pathLength(n, byFamily, d) < pathLength(n, idx, d) - 1e-9) idx = byFamily;
   }
   const order = idx.map((i) => stops[i]!);
-  return { order, totalLs: pathLength(start, stops, idx, d) };
+  return { order, totalLs: pathLength(n, idx, d) };
 }
 
-function pathLength<T>(start: Vec3, stops: readonly RouteStop<T>[], idx: readonly number[], d: (a: Vec3, b: Vec3) => number): number {
+function pathLength(n: number, idx: readonly number[], d: Dist): number {
   let total = 0;
-  let at = start;
+  let at = n;
   for (const i of idx) {
-    total += d(at, stops[i]!.pos);
-    at = stops[i]!.pos;
+    total += d(at, i);
+    at = i;
   }
   return total;
 }
@@ -53,7 +68,7 @@ const CLUSTER_WORK_MAX = 30_000_000;
  * The route by planetary system: each family flown in one go, families ordered exactly. Null when there is only one
  * family per stop, too many families, a family too big, or the search would take too long (the caller keeps 2-opt).
  */
-function clustered<T>(start: Vec3, stops: readonly RouteStop<T>[], d: (a: Vec3, b: Vec3) => number): number[] | null {
+function clustered<T>(stops: readonly RouteStop<T>[], d: Dist): number[] | null {
   const n = stops.length;
   const groups = new Map<string, number[]>();
   stops.forEach((s, i) => {
@@ -70,7 +85,7 @@ function clustered<T>(start: Vec3, stops: readonly RouteStop<T>[], d: (a: Vec3, 
   const famOf = new Int16Array(n);
   fams.forEach((f, k) => f.forEach((i) => (famOf[i] = k)));
   // Inside each family: the shortest path through all of it from every way in (a) to every way out (b).
-  const inner = fams.map((f) => familyPaths(f, stops, d));
+  const inner = fams.map((f) => familyPaths(f, d));
   const size = (1 << m) * n;
   const cost = new Float64Array(size).fill(Infinity);
   const prevExit = new Int16Array(size).fill(-1);
@@ -79,7 +94,7 @@ function clustered<T>(start: Vec3, stops: readonly RouteStop<T>[], d: (a: Vec3, 
     for (const [a, row] of inner[k]!)
       for (const [b, p] of row) {
         const at = (1 << k) * n + b;
-        const v = d(start, stops[a]!.pos) + p.len;
+        const v = d(n, a) + p.len;
         if (v < cost[at]!) {
           cost[at] = v;
           entry[at] = a;
@@ -95,7 +110,7 @@ function clustered<T>(start: Vec3, stops: readonly RouteStop<T>[], d: (a: Vec3, 
         if (mask & (1 << k)) continue;
         const next = mask | (1 << k);
         for (const [a, row] of inner[k]!) {
-          const toA = c + d(stops[e]!.pos, stops[a]!.pos);
+          const toA = c + d(e, a);
           for (const [b, p] of row) {
             const v = toA + p.len;
             const at = next * n + b;
@@ -127,11 +142,7 @@ function clustered<T>(start: Vec3, stops: readonly RouteStop<T>[], d: (a: Vec3, 
 }
 
 /** Every way through one family: from each stop a to each stop b, the shortest path visiting all of it. */
-function familyPaths<T>(
-  f: readonly number[],
-  stops: readonly RouteStop<T>[],
-  d: (a: Vec3, b: Vec3) => number,
-): Map<number, Map<number, { len: number; path: number[] }>> {
+function familyPaths(f: readonly number[], d: Dist): Map<number, Map<number, { len: number; path: number[] }>> {
   const out = new Map<number, Map<number, { len: number; path: number[] }>>();
   const s = f.length;
   if (s === 1) {
@@ -139,7 +150,7 @@ function familyPaths<T>(
     return out;
   }
   const full = (1 << s) - 1;
-  const dist = (i: number, j: number) => d(stops[f[i]!]!.pos, stops[f[j]!]!.pos);
+  const dist = (i: number, j: number) => d(f[i]!, f[j]!);
   for (let a = 0; a < s; a++) {
     const cost = new Float64Array((1 << s) * s).fill(Infinity);
     const prev = new Int8Array((1 << s) * s).fill(-1);
@@ -180,13 +191,12 @@ function familyPaths<T>(
   return out;
 }
 
-/** Held-Karp over subsets: the cheapest open path from the start through every stop. */
-function exact<T>(start: Vec3, stops: readonly RouteStop<T>[], d: (a: Vec3, b: Vec3) => number): number[] {
-  const n = stops.length;
+/** Held-Karp over subsets: the cheapest open path from the start (index n) through every stop. */
+function exact(n: number, d: Dist): number[] {
   const full = (1 << n) - 1;
   const cost = new Float64Array((1 << n) * n).fill(Infinity);
   const prev = new Int8Array((1 << n) * n).fill(-1);
-  for (let j = 0; j < n; j++) cost[(1 << j) * n + j] = d(start, stops[j]!.pos);
+  for (let j = 0; j < n; j++) cost[(1 << j) * n + j] = d(n, j);
   for (let mask = 1; mask <= full; mask++) {
     for (let j = 0; j < n; j++) {
       if (!(mask & (1 << j))) continue;
@@ -195,7 +205,7 @@ function exact<T>(start: Vec3, stops: readonly RouteStop<T>[], d: (a: Vec3, b: V
       for (let k = 0; k < n; k++) {
         if (mask & (1 << k)) continue;
         const next = mask | (1 << k);
-        const v = c + d(stops[j]!.pos, stops[k]!.pos);
+        const v = c + d(j, k);
         if (v < cost[next * n + k]!) {
           cost[next * n + k] = v;
           prev[next * n + k] = j;
@@ -215,19 +225,19 @@ function exact<T>(start: Vec3, stops: readonly RouteStop<T>[], d: (a: Vec3, b: V
   return out.reverse();
 }
 
-/** Nearest neighbour from the start, then 2-opt (reversing a stretch) while it shortens the path. */
-function improved<T>(start: Vec3, stops: readonly RouteStop<T>[], d: (a: Vec3, b: Vec3) => number): number[] {
-  const left = new Set(stops.map((_, i) => i));
+/** Nearest neighbour from the start (index n), then 2-opt (reversing a stretch) while it shortens the path. */
+function improved(n: number, d: Dist): number[] {
+  const left = new Set(Array.from({ length: n }, (_, i) => i));
   const path: number[] = [];
-  let at = start;
+  let at = n;
   while (left.size) {
     let best = -1;
-    for (const i of left) if (best < 0 || d(at, stops[i]!.pos) < d(at, stops[best]!.pos)) best = i;
+    for (const i of left) if (best < 0 || d(at, i) < d(at, best)) best = i;
     path.push(best);
     left.delete(best);
-    at = stops[best]!.pos;
+    at = best;
   }
-  const p = (k: number) => (k < 0 ? start : stops[path[k]!]!.pos);
+  const p = (k: number) => (k < 0 ? n : path[k]!);
   for (let improvedOnce = true, rounds = 0; improvedOnce && rounds < 50; rounds++) {
     improvedOnce = false;
     for (let i = 0; i < path.length - 1; i++) {

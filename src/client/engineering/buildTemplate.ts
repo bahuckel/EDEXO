@@ -17,24 +17,21 @@
  * Materials two modules share are counted once, top to bottom, as on the plain page (engData shipStates).
  */
 import type { EngModule, EngShip } from "@shared/engineeringState";
-import { MODULE_GROUPS, addNeeds, blueprintRolls, coverage, isPreEngineered, moduleGroup, moduleState, type EngData, type EngReply, type ModState } from "./engData";
+import { blueprintRolls, coverage, isPreEngineered, moduleState, statesInOrder, type EngData, type EngReply, type ModState } from "./engData";
 import { planSteps, type PlanBuild, type PlanStep } from "./planImport";
 
-export function templateStates(data: EngData, reply: EngReply | null, modules: readonly EngModule[], build: PlanBuild, ship: EngShip): Map<string, ModState> {
-  const bySlot = new Map(planSteps(data, build, ship).map((s) => [s.slot, s]));
-  const rank = (m: EngModule) => {
-    const g = moduleGroup(m);
-    return g ? MODULE_GROUPS.indexOf(g) : MODULE_GROUPS.length;
-  };
-  const ordered = modules.map((m, i) => ({ m, i })).sort((a, b) => rank(a.m) - rank(b.m) || a.i - b.i);
-  const used: Record<string, number> = {};
-  const out = new Map<string, ModState>();
-  for (const { m } of ordered) {
-    const st = stateAgainst(data, reply, m, bySlot.get(m.slot) ?? null, used);
-    if (st.kind === "ready") addNeeds(used, st.need);
-    out.set(m.slot, st);
-  }
-  return out;
+/** `steps`: the build's planSteps against the ship when the caller has them already (ModulesView works them out once). */
+export function templateStates(
+  data: EngData,
+  reply: EngReply | null,
+  modules: readonly EngModule[],
+  build: PlanBuild,
+  ship: EngShip,
+  steps: readonly PlanStep[] = planSteps(data, build, ship),
+): Map<string, ModState> {
+  const bySlot = new Map(steps.map((s) => [s.slot, s]));
+  // In the list's order, sharing materials as the plain page does (engData statesInOrder).
+  return statesInOrder(modules, (m, used) => stateAgainst(data, reply, m, bySlot.get(m.slot) ?? null, used));
 }
 
 function stateAgainst(data: EngData, reply: EngReply | null, m: EngModule, step: PlanStep | null, used: Record<string, number>): ModState {

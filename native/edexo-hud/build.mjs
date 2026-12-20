@@ -129,12 +129,12 @@ const cmd = [
   [
     "cl /nologo /c /O2 /MT /EHsc /std:c++20 /W4 /WX /Zi /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN",
     `/I "${gen}"`,
-    `"${join(src, "proxy.cpp")}" "${join(src, "hooks.cpp")}" "${join(src, "log.cpp")}" "${join(src, "overlay.cpp")}" "${join(src, "geometry.cpp")}" "${join(src, "framelog.cpp")}" "${join(src, "texfix.cpp")}"`,
+    `"${join(src, "proxy.cpp")}" "${join(src, "hooks.cpp")}" "${join(src, "log.cpp")}" "${join(src, "overlay.cpp")}" "${join(src, "geometry.cpp")}" "${join(src, "framelog.cpp")}" "${join(src, "texfix.cpp")}" "${join(src, "fileout.cpp")}"`,
   ].join(" "),
   [
     "link /nologo /DLL /OUT:edexo_hud.dll /DEBUG /PDBALTPATH:edexo_hud.pdb /OPT:REF /OPT:ICF",
     `/DEF:"${join(gen, "edexo_hud.def")}"`,
-    "proxy.obj hooks.obj log.obj overlay.obj geometry.obj framelog.obj texfix.obj thunks.obj kernel32.lib user32.lib ole32.lib windowscodecs.lib",
+    "proxy.obj hooks.obj log.obj overlay.obj geometry.obj framelog.obj texfix.obj fileout.obj thunks.obj kernel32.lib user32.lib ole32.lib windowscodecs.lib",
   ].join(" "),
 ].join(" && ");
 

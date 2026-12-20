@@ -24,6 +24,7 @@
 #include <utility>
 #include <vector>
 
+#include "fileout.h"
 #include "framelog.h"
 #include "log.h"
 #include "texfix.h"
@@ -1318,47 +1319,6 @@ void Arm(const Options& o, const char* by) {
 }
 
 // ---- writing it (a thread per capture) ----------------------------------------------------------------------------------
-bool WritePng(IWICImagingFactory* wic, const std::wstring& path, UINT w, UINT h, std::vector<uint8_t>& rgba) {
-  IWICStream* stream = nullptr;
-  IWICBitmapEncoder* enc = nullptr;
-  IWICBitmapFrameEncode* frame = nullptr;
-  IPropertyBag2* props = nullptr;
-  bool ok = false;
-  WICPixelFormatGUID pf = GUID_WICPixelFormat32bppRGBA;
-  if (SUCCEEDED(wic->CreateStream(&stream)) && SUCCEEDED(stream->InitializeFromFilename(path.c_str(), GENERIC_WRITE)) &&
-      SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &enc)) &&
-      SUCCEEDED(enc->Initialize(stream, WICBitmapEncoderNoCache)) && SUCCEEDED(enc->CreateNewFrame(&frame, &props)) &&
-      SUCCEEDED(frame->Initialize(props)) && SUCCEEDED(frame->SetSize(w, h)) && SUCCEEDED(frame->SetPixelFormat(&pf))) {
-    if (pf == GUID_WICPixelFormat32bppBGRA)
-      for (size_t i = 0; i + 3 < rgba.size(); i += 4) std::swap(rgba[i], rgba[i + 2]);
-    ok = (pf == GUID_WICPixelFormat32bppRGBA || pf == GUID_WICPixelFormat32bppBGRA) &&
-         SUCCEEDED(frame->WritePixels(h, w * 4, static_cast<UINT>(rgba.size()), rgba.data())) &&
-         SUCCEEDED(frame->Commit()) && SUCCEEDED(enc->Commit());
-  }
-  if (props) props->Release();
-  if (frame) frame->Release();
-  if (enc) enc->Release();
-  if (stream) stream->Release();
-  return ok;
-}
-
-bool WriteBytes(const std::wstring& path, const void* data, size_t size) {
-  HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL,
-                         nullptr);
-  if (h == INVALID_HANDLE_VALUE) return false;
-  bool ok = true;
-  const auto* p = static_cast<const uint8_t*>(data);
-  while (ok && size) {
-    const DWORD chunk = static_cast<DWORD>(std::min<size_t>(size, 1u << 30));
-    DWORD wrote = 0;
-    ok = WriteFile(h, p, chunk, &wrote, nullptr) && wrote == chunk;
-    p += chunk;
-    size -= chunk;
-  }
-  CloseHandle(h);
-  return ok;
-}
-
 // A float snapshot's raw values as a DDS (DX10 header): an 8-bit picture loses what a dark HDR scene holds.
 bool WriteDds(const std::wstring& path, const Snap& s) {
   uint32_t head[32 + 5] = {};
@@ -1456,7 +1416,7 @@ std::string Convert(IWICImagingFactory* wic, const std::wstring& dir, Snap& s) {
     }
   }
   const std::wstring png = dir + L"\\" + std::wstring(s.name.begin(), s.name.end());
-  const bool ok = WritePng(wic, png, s.w, s.h, rgba);
+  const bool ok = WritePng(wic, png, s.w, s.h, std::move(rgba));
   bool dds = false;
   if (isFloat) dds = WriteDds(png.substr(0, png.size() - 4) + L".dds", s);
   auto mean = [&](int k) { return finite[k] ? sum[k] / static_cast<double>(finite[k]) : 0.0; };

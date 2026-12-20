@@ -22,6 +22,7 @@
 
 #include "hooks.h"
 #include "log.h"
+#include "fileout.h"
 #include "framelog.h"
 #include "texfix.h"
 #include "geometry.h"
@@ -45,15 +46,8 @@ constexpr double kFrameGapUs = 2500.0;
 constexpr ULONGLONG kSummaryMs = 10000;
 constexpr LONG kMaxFaults = 8;
 
-uint64_t Fingerprint(const void* data, SIZE_T size) {
-  uint64_t h = 1469598103934665603ull;  // EDWorld's basis, kept as theirs so their fingerprints match
-  const auto* p = static_cast<const unsigned char*>(data);
-  for (SIZE_T i = 0; i < size; ++i) {
-    h ^= p[i];
-    h *= 1099511628211ull;
-  }
-  return h;
-}
+// EDWorld's basis, kept as theirs so their fingerprints match (fileout.h).
+uint64_t Fingerprint(const void* data, SIZE_T size) { return Fnv1a(data, size); }
 
 bool IsKnownPanel(uint64_t h) {
   for (uint64_t k : kKnownPanelVs)

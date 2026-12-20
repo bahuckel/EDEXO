@@ -62,12 +62,14 @@ export function registerOwnerRoutes(app: express.Express, opts: HttpServerOption
     "/api/owner/photo-targets",
     gate,
     localOnly,
-    safe(async (_req, res) => {
+    safe(async (req, res) => {
+      // Off since 2026-12-19 (PHOTO_ALERTS_ON): the banner (?banner=1) gets a 404 and stops asking, before any work;
+      // the Owner tools panel still gets the counts, with no rows.
+      if (!PHOTO_ALERTS_ON && req.query.banner === "1") return void res.status(404).json({ ok: false, error: "Photo alerts are off" });
       const s = store();
       if (!s) return void res.json({ ok: false, error: "The journals are not read yet" });
       const dir = opts.getJournalDir?.();
       const r = photoTargets(s, dir ? await journalScreenshots(dir) : new Map(), nudgeTestOn());
-      // Off since 2026-12-19 (PHOTO_ALERTS_ON): the counts stay, no rows, so no "Photo here" banner.
       res.json(PHOTO_ALERTS_ON ? r : { ...r, rows: [] });
     }),
   );

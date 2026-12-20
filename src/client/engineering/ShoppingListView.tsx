@@ -69,6 +69,12 @@ export interface Line {
   grade: number | null;
 }
 
+/** A material (raw, manufactured, encoded): traded, gathered, picked in the materials view; not a commodity, an on-foot item or Merc Coin. */
+const isMaterial = (l: Pick<Line, "kind">) => l.kind !== "commodity" && l.kind !== "onfoot" && l.kind !== "merc";
+
+/** What is held cannot be counted yet: the hold before Cargo.json, Merc Coin before a Statistics event. */
+const heldUnknown = (kind: Line["kind"], reply: EngReply | null) => (kind === "commodity" && !cargoKnown(reply)) || (kind === "merc" && !mercKnown(reply));
+
 /**
  * The cheapest trade from the commander's own surplus (what the rest of the list does not need) at a trader of the
  * material's kind, by the trader's rates (tradeCost); the share of the surplus it uses breaks ties.
@@ -96,7 +102,7 @@ export function tradesFor(data: EngData, reply: EngReply, lines: readonly Line[]
 }
 
 function tradePick(data: EngData, reply: EngReply, l: Line, used: Record<string, number>): { sym: string; cost: number } | null {
-  if (l.kind === "commodity" || l.kind === "onfoot" || l.kind === "merc" || !tradeable(data, l.sym)) return null;
+  if (!isMaterial(l) || !tradeable(data, l.sym)) return null;
   let best: { sym: string; cost: number; share: number } | null = null;
   for (const sym of Object.keys(data.materials)) {
     const cost = tradeCost(data, sym, l.sym, l.short);
@@ -148,12 +154,13 @@ export function ShoppingListView({
       const merc = sym === MERC_COIN;
       const m = data.materials[sym];
       const have = heldOf(reply, sym);
+      const kind: Line["kind"] = commodity ? "commodity" : merc ? "merc" : m ? m.kind : "onfoot";
       return {
         sym,
         need,
         have,
-        short: (commodity && !cargoKnown(reply)) || (merc && !mercKnown(reply)) ? need : Math.max(0, need - have),
-        kind: commodity ? "commodity" : merc ? "merc" : m ? m.kind : "onfoot",
+        short: heldUnknown(kind, reply) ? need : Math.max(0, need - have),
+        kind,
         grade: m?.grade ?? null,
       };
     });
@@ -161,7 +168,7 @@ export function ShoppingListView({
     return { lines: ls, trades: tradesFor(data, reply, ls, total) };
   }, [data, reply, open]);
   const sites = useMaterialSites(
-    lines.filter((l) => l.short > 0 && l.kind !== "commodity" && l.kind !== "onfoot" && l.kind !== "merc").map((l) => l.sym),
+    lines.filter((l) => l.short > 0 && isMaterial(l)).map((l) => l.sym),
     reply.position,
   );
 
@@ -202,7 +209,7 @@ export function ShoppingListView({
         {rows.map((l) => (
           <tr key={l.sym} className={l.short > 0 ? "is-short" : "is-ok"}>
             <td>
-              {l.kind === "commodity" || l.kind === "onfoot" || l.kind === "merc" ? (
+              {!isMaterial(l) ? (
                 nameOf(data, l.sym)
               ) : (
                 <button type="button" className="eng-link" onClick={() => onMaterial(l.sym)}>
@@ -213,7 +220,7 @@ export function ShoppingListView({
               {l.grade && l.need > (CAP[l.grade] ?? Infinity) ? <span className="eng-badge is-mid" title="More than the storage cap: gather it in steps">over cap</span> : null}
             </td>
             <td className="eng-num">{l.need}</td>
-            <td className="eng-num">{(l.kind === "commodity" && !cargoKnown(reply)) || (l.kind === "merc" && !mercKnown(reply)) ? "—" : l.have}</td>
+            <td className="eng-num">{heldUnknown(l.kind, reply) ? "—" : l.have}</td>
             {withWhere ? (
               <>
                 <td className="eng-num">{l.short || ""}</td>

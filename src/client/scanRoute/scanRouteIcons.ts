@@ -14,6 +14,7 @@ import { predictGasGiantLook, renderGasGiantDisc } from "@shared/gasGiantLook";
 import { PLANET_TEXTURE_H, PLANET_TEXTURE_W, planetKindOf, planetSeed, renderPlanetTexture } from "@shared/planetLook";
 import { STAR_COLOURS, bodyColours } from "../SystemMapDrawing";
 import { starClassOf } from "../systemMapModel";
+import { planetClassToMapBaseLabel } from "../planetDisplayUtils";
 
 /** The disc's radius in the picture, in pixels. */
 const R = 48;
@@ -29,20 +30,9 @@ export interface BodyIcon {
 
 const cache = new Map<string, BodyIcon | null>();
 
-/** The System map's short label for a planet class (server/systemMapParts.ts shortLabel, the planets' half). */
+/** The System map's short label for a planet class (planetDisplayUtils.ts, the one the planet pills use); "?" for none. */
 export function mapLabelOf(cls: string | null): string {
-  const pc = cls ?? "";
-  if (pc === "High metal content body") return "HMC";
-  if (pc === "Earthlike body") return "ELW";
-  if (pc === "Water world") return "WW";
-  if (pc === "Ammonia world") return "AW";
-  if (pc === "Metal rich body") return "MR";
-  if (pc === "Rocky body") return "R";
-  if (pc === "Rocky ice body") return "RI";
-  if (pc === "Icy body") return "I";
-  if (pc === "Water giant") return "WG";
-  if (/gas giant/i.test(pc)) return "GG";
-  return "?";
+  return (cls && planetClassToMapBaseLabel(cls)) || "?";
 }
 
 function canDraw(): boolean {

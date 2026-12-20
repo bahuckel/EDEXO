@@ -28,7 +28,8 @@ export function OwnerPhotoBanner({ systemAddress, scans }: { systemAddress: numb
   const [done, setDone] = useState<Set<string>>(readDone);
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/owner/photo-targets");
+      // `banner`: with the photo alerts off the server answers 404 at once, and the banner stops asking.
+      const res = await fetch("/api/owner/photo-targets?banner=1");
       if (res.status === 404 || res.status === 403) {
         setOff(true);
         return;

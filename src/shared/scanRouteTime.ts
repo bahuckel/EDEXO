@@ -7,6 +7,7 @@
  *   (server/scanPace.ts), with how many measurements back it; the defaults stand until enough are seen.
  * The live pace compares how long his stops in this system really took with what this model said for them.
  */
+import { distLs, type Vec3 } from "./orbitPositions.js";
 import { supercruiseSeconds } from "./tradeTime.js";
 
 export interface ScanWorkModel {
@@ -30,16 +31,32 @@ export function travelSeconds(ls: number): number {
   return supercruiseSeconds(Math.max(1, ls));
 }
 
+/** The flight between two places: none under half a light-second (the same body, or a ring and its planet). */
+export function legSeconds(a: Vec3, b: Vec3): number {
+  const ls = distLs(a, b);
+  return ls > 0.5 ? travelSeconds(ls) : 0;
+}
+
+/** The work at a body: mapping it, and for `species` species the landing, each one and the lift-off. */
+export function workSeconds(dss: boolean, species: number, m: ScanWorkModel): number {
+  return (dss ? m.dssS : 0) + (species > 0 ? m.landS + species * m.speciesS + m.liftS : 0);
+}
+
 /**
  * The work at one stop: mapping (a DSS target), and for biology the landing, each species left and the lift-off. A bio
  * stop with its species count unknown counts one species.
  */
 export function stopWorkSeconds(target: "dss" | "bio" | "both" | "codex" | null, speciesLeft: number | null, m: ScanWorkModel): number {
   if (!target) return 0;
-  const dss = target === "dss" || target === "both" ? m.dssS : 0;
-  if (target === "dss") return dss;
-  const species = Math.max(1, speciesLeft ?? 1);
-  return dss + m.landS + species * m.speciesS + m.liftS;
+  const dss = target === "dss" || target === "both";
+  return workSeconds(dss, target === "dss" ? 0 : Math.max(1, speciesLeft ?? 1), m);
+}
+
+/** The median of numbers sorted from low to high (null for none). */
+export function sortedMedian(s: readonly number[]): number | null {
+  if (!s.length) return null;
+  const mid = s.length / 2;
+  return s.length % 2 ? s[Math.floor(mid)]! : (s[mid - 1]! + s[mid]!) / 2;
 }
 
 /** A piece of work the journal saw done in this system since arriving: a body mapped, a species analysed. */
@@ -86,16 +103,12 @@ export function paceOf(
     const pa = posOf(idA);
     const pb = posOf(idB);
     if (!pa || !pb) continue;
-    const ls = Math.hypot(pb.x - pa.x, pb.y - pa.y, pb.z - pa.z);
-    const work = (b.dss ? m.dssS : 0) + (b.species ? m.landS + b.species * m.speciesS + m.liftS : 0);
-    const planned = (ls > 0.5 ? travelSeconds(ls) : 0) + work;
+    const planned = legSeconds(pa, pb) + workSeconds(b.dss, b.species, m);
     if (planned <= 0) continue;
     ratios.push(actual / 1000 / planned);
   }
   if (ratios.length < 2) return null;
-  ratios.sort((x, y) => x - y);
-  const mid = ratios.length / 2;
-  const med = ratios.length % 2 ? ratios[Math.floor(mid)]! : (ratios[mid - 1]! + ratios[mid]!) / 2;
+  const med = sortedMedian(ratios.sort((x, y) => x - y))!;
   return { ratio: Math.max(0.25, Math.min(6, med)), legs: ratios.length };
 }
 

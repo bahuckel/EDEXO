@@ -13,7 +13,10 @@
  * A matrix moves every colour at once: the blue opposite the orange (the shields) moves the other way, so with a blue
  * HUD the shields turn orange. Only a shader mod such as EDHM changes one element and not the others.
  */
-import { hudColourSupport, type HudColourMatrix, type HudColourSupport } from "./hudColourMatrix.js";
+import { hudColourSupport, invertHudMatrix, type HudColourMatrix, type HudColourSupport } from "./hudColourMatrix.js";
+import { hexToRgb } from "./appThemes.js";
+
+export { hexToRgb };
 
 type Rgb = readonly [number, number, number];
 
@@ -27,33 +30,14 @@ export const GAME_HUD_PRESETS: Readonly<Record<"red" | "blue" | "yellow", string
   yellow: "#ffd21f",
 };
 
-export function hexToRgb(hex: string): Rgb | null {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return null;
-  const n = parseInt(m[1]!, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
 type M3 = [[number, number, number], [number, number, number], [number, number, number]];
 
-function det(m: M3): number {
+function det(m: HudColourMatrix): number {
   const [[a, b, c], [d, e, f], [g, h, i]] = m;
   return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
 }
 
-function inverse(m: M3): M3 | null {
-  const D = det(m);
-  if (Math.abs(D) < 1e-9) return null;
-  const [[a, b, c], [d, e, f], [g, h, i]] = m;
-  const k = 1 / D;
-  return [
-    [(e * i - f * h) * k, (c * h - b * i) * k, (b * f - c * e) * k],
-    [(f * g - d * i) * k, (a * i - c * g) * k, (c * d - a * f) * k],
-    [(d * h - e * g) * k, (b * g - a * h) * k, (a * e - b * d) * k],
-  ];
-}
-
-function mul(a: M3, b: M3): M3 {
+function mul(a: HudColourMatrix, b: HudColourMatrix): M3 {
   const out: M3 = [
     [0, 0, 0],
     [0, 0, 0],
@@ -70,7 +54,8 @@ function solve(target: readonly number[], keep: readonly number[]): M3 | null {
   const o = [HUD_ORANGE[0] / 255, HUD_ORANGE[1] / 255, HUD_ORANGE[2] / 255] as [number, number, number];
   const S: M3 = [o, [1, 1, 1], [...keep] as [number, number, number]];
   const T: M3 = [[...target] as [number, number, number], [1, 1, 1], [...keep] as [number, number, number]];
-  const Si = inverse(S);
+  // S's rows are fixed (the orange, white, a primary): its determinant is about 0.56 (blue kept) or -0.97 (green).
+  const Si = invertHudMatrix(S);
   if (!Si) return null;
   const M = mul(Si, T);
   return Math.abs(det(M)) < 1e-6 ? null : M;

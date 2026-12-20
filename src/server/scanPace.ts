@@ -18,7 +18,8 @@
  * time; each file is read again only when it changed).
  */
 import fs from "node:fs";
-import { DEFAULT_WORK, planetarySystemOf, travelSeconds, type ScanDone, type ScanWorkModel } from "../shared/scanRouteTime.js";
+import { DEFAULT_WORK, planetarySystemOf, sortedMedian, travelSeconds, type ScanDone, type ScanWorkModel } from "../shared/scanRouteTime.js";
+import { shortBodyName } from "./noticesCore.js";
 import { listJournalFilesChronological } from "./journalWatcher.js";
 
 const DAYS = 180;
@@ -59,25 +60,14 @@ function lineOf(o: Record<string, unknown>): PaceLine | null {
   return out;
 }
 
-const fileCache = new Map<string, { key: string; lines: PaceLine[] }>();
+/**
+ * Each journal's lines read so far: `done` = the bytes parsed (up to a whole line). A file that grew (the newest, as he
+ * plays) is read on from there; one that shrank or was rewritten is read again from the start. Files no longer in the
+ * window are dropped at each refresh (pruneFileCache).
+ */
+const fileCache = new Map<string, { size: number; mtimeMs: number; done: number; lines: PaceLine[] }>();
 
-async function linesOf(file: string): Promise<PaceLine[]> {
-  let st: fs.Stats;
-  try {
-    st = await fs.promises.stat(file);
-  } catch {
-    return [];
-  }
-  const key = `${st.size}:${st.mtimeMs}`;
-  const had = fileCache.get(file);
-  if (had && had.key === key) return had.lines;
-  let text = "";
-  try {
-    text = await fs.promises.readFile(file, "utf8");
-  } catch {
-    return [];
-  }
-  const lines: PaceLine[] = [];
+function parseInto(lines: PaceLine[], text: string): void {
   for (const raw of text.split("\n")) {
     if (!LINE.test(raw)) continue;
     try {
@@ -87,17 +77,54 @@ async function linesOf(file: string): Promise<PaceLine[]> {
       /* a line cut off while the game writes it */
     }
   }
-  fileCache.set(file, { key, lines });
+}
+
+async function linesOf(file: string): Promise<PaceLine[]> {
+  let st: fs.Stats;
+  try {
+    st = await fs.promises.stat(file);
+  } catch {
+    return [];
+  }
+  const had = fileCache.get(file);
+  if (had && had.size === st.size && had.mtimeMs === st.mtimeMs) return had.lines;
+  const from = had && st.size > had.size ? had.done : 0;
+  let buf: Buffer;
+  try {
+    const fh = await fs.promises.open(file, "r");
+    try {
+      buf = Buffer.alloc(st.size - from);
+      const { bytesRead } = await fh.read(buf, 0, buf.length, from);
+      buf = buf.subarray(0, bytesRead);
+    } finally {
+      await fh.close();
+    }
+  } catch {
+    return had?.lines ?? [];
+  }
+  // Whole lines only; a last line without its line end yet is read again next time.
+  const end = buf.lastIndexOf(10) + 1;
+  const lines = from ? had!.lines : [];
+  parseInto(lines, buf.subarray(0, end).toString("utf8"));
+  parsed++;
+  fileCache.set(file, { size: from + buf.length, mtimeMs: st.mtimeMs, done: from + end, lines });
   return lines;
+}
+
+/** Counts the reads that parsed something: the model is worked out again only when it moved (refresh). */
+let parsed = 0;
+
+/** Forgets the files not in `keep` (aged out of the window, rotated away). */
+function pruneFileCache(keep: readonly string[]): void {
+  const k = new Set(keep);
+  for (const f of fileCache.keys()) if (!k.has(f)) fileCache.delete(f);
 }
 
 /** The median of the quickest 80 %: the slow tail is someone away from the keys. */
 export function quickMedian(xs: readonly number[]): number | null {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
-  const kept = s.slice(0, Math.max(1, Math.ceil(s.length * 0.8)));
-  const mid = kept.length / 2;
-  return kept.length % 2 ? kept[Math.floor(mid)]! : (kept[mid - 1]! + kept[mid]!) / 2;
+  return sortedMedian(s.slice(0, Math.max(1, Math.ceil(s.length * 0.8))));
 }
 
 const BREAKS = new Set(["FSDJump", "Location", "CarrierJump", "LoadGame", "Shutdown"]);
@@ -129,8 +156,7 @@ export function workModelOf(lines: readonly PaceLine[]): ScanWorkModel {
         break;
       case "SAAScanComplete": {
         if (l.addr == null || l.bodyId == null || !l.bodyName) break;
-        const short = system && l.bodyName.toLowerCase().startsWith(system.toLowerCase() + " ") ? l.bodyName.slice(system.length + 1) : l.bodyName;
-        const group = planetarySystemOf(short);
+        const group = planetarySystemOf(shortBodyName(l.bodyName, system));
         if (lastMap && lastMap.addr === l.addr && lastMap.group === group && lastMap.bodyId !== l.bodyId) {
           const gap = (l.ms - lastMap.ms) / 1000;
           const a = dist.get(`${l.addr}:${lastMap.bodyId}`);
@@ -222,11 +248,30 @@ let working: Promise<void> | null = null;
 /** The model is looked at again at most this often (the newest file grows as he plays). */
 const REFRESH_MS = 60_000;
 
+/** The files the last model was worked out from, and the parse count then: unchanged means the same model. */
+let modelFiles = "";
+let modelParsed = -1;
+/** Journals looked at side by side (each stat'ed, and read when it changed); a handful keeps open files few. */
+const READ_AT_ONCE = 8;
+
 async function refresh(dir: string): Promise<void> {
   const files = await listJournalFilesChronological(dir, { minFileStartUtcMs: Date.now() - DAYS * 86_400_000 });
-  const lines: PaceLine[] = [];
-  for (const f of files) for (const l of await linesOf(f)) lines.push(l);
-  model = workModelOf(lines);
+  pruneFileCache(files);
+  const per: PaceLine[][] = new Array(files.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length) {
+      const i = next++;
+      per[i] = await linesOf(files[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(READ_AT_ONCE, files.length) }, worker));
+  const key = files.join("\n");
+  if (dir !== modelDir || key !== modelFiles || parsed !== modelParsed) {
+    model = workModelOf(per.flat());
+    modelFiles = key;
+    modelParsed = parsed;
+  }
   modelDir = dir;
   modelAt = Date.now();
 }

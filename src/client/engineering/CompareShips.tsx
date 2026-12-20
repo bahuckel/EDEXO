@@ -13,21 +13,21 @@ import { shipTypeName } from "@shared/shipNames";
 import { BuildCompare } from "./BuildCompare";
 import type { EngData } from "./engData";
 import { parseBuilds, planKey, type PlanBuild } from "./planImport";
-import { buildAsShip, buildLabel, saveBuild, saveShipBuild, shipAsBuild, useSavedBuilds, type SavedBuild } from "./shipBuilds";
+import { buildAsShip, buildLabel, saveBuild, saveShipBuild, shipAsBuild, sideNote, useSavedBuilds, type SavedBuild } from "./shipBuilds";
+import { shipLabel, shipWords } from "./listLines";
 
-type Entry = { key: string; label: string; ship: EngShip; saved: SavedBuild | null };
+/** A ship or saved build to set beside the left one, with its build made once (BuildCompare keys its work on it). */
+type Entry = { key: string; label: string; ship: EngShip; saved: SavedBuild | null; build: PlanBuild };
 
 const PASTE = "paste";
-
-const shipLabel = (s: EngShip) => `${s.name || shipTypeName(s.type)}${s.name ? ` · ${s.typeName ?? shipTypeName(s.type)}` : ""}`;
 
 export function CompareShips({ data, ships, left, leftSaved }: { data: EngData; ships: EngShip[]; left: EngShip; leftSaved: SavedBuild | null }) {
   const saved = useSavedBuilds();
   const type = left.type.toLowerCase();
   const entries: Entry[] = useMemo(
     () => [
-      ...ships.filter((s) => s.modules && s.type.toLowerCase() === type && (leftSaved || s.id !== left.id)).map((s) => ({ key: `ship:${s.id}`, label: shipLabel(s), ship: s, saved: null })),
-      ...saved.filter((b) => b.build.ship === type && b.id !== leftSaved?.id).map((b) => ({ key: `build:${b.id}`, label: buildLabel(b), ship: buildAsShip(b), saved: b })),
+      ...ships.filter((s) => s.modules && s.type.toLowerCase() === type && (leftSaved || s.id !== left.id)).map((s) => ({ key: `ship:${s.id}`, label: shipLabel(s), ship: s, saved: null, build: shipAsBuild(s) })),
+      ...saved.filter((b) => b.build.ship === type && b.id !== leftSaved?.id).map((b) => ({ key: `build:${b.id}`, label: buildLabel(b), ship: buildAsShip(b), saved: b, build: b.build })),
     ],
     [ships, saved, type, left.id, leftSaved],
   );
@@ -54,12 +54,12 @@ export function CompareShips({ data, ships, left, leftSaved }: { data: EngData; 
         <BuildCompare
           data={data}
           ship={left}
-          build={right.saved ? right.saved.build : shipAsBuild(right.ship)}
+          build={right.build}
           labels={{
             left: leftSaved ? "Build" : "Ship",
             right: right.saved ? (leftSaved ? "Other" : "Build") : leftSaved ? "Ship" : "Other",
-            leftNote: leftSaved ? `saved, from ${leftSaved.source}` : "its last Loadout",
-            rightNote: right.saved ? `saved, from ${right.saved.source}` : "its last Loadout",
+            leftNote: sideNote(leftSaved),
+            rightNote: sideNote(right.saved),
           }}
         />
       ) : (
@@ -154,10 +154,10 @@ function PasteBeside({
               <button
                 type="button"
                 className="ui-btn ui-btn--secondary ui-btn--sm"
-                title={`Saved, and ${left.name || shipTypeName(left.type)}'s page counts what is left to reach it`}
+                title={`Saved, and ${shipWords(left)}'s page counts what is left to reach it`}
                 onClick={() => save(true)}
               >
-                Save as target for {left.name || shipTypeName(left.type)}
+                Save as target for {shipWords(left)}
               </button>
             ) : null}
           </div>

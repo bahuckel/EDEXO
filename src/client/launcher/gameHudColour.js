@@ -6,8 +6,9 @@
   HUD, or a hex of one's own. The server writes the game's GraphicsConfigurationOverride.xml (server/gameHudColour.ts);
   the game shows it from its next start. With EDHM active the palette is off and says why.
 */
-import { PRESETS } from "../hud/presets";
 import { GAME_HUD_PRESETS } from "../../shared/gameHudColour";
+import { sendJson } from "../http";
+import { HUD_PRESETS, readTheme } from "./hudSettings.js";
 
 const LS = "edexoGameHudColour";
 const ORANGE = "#fc6c04";
@@ -49,16 +50,11 @@ function writeChoice(c) {
   }
 }
 
-/** EDEXO's HUD accent now (hudSettings.js's theme: a preset or a custom accent). */
+/** EDEXO's HUD accent now (hudSettings.js's theme: a preset or a custom accent). @returns {string} */
 function hudAccent() {
-  try {
-    const t = JSON.parse(localStorage.getItem("edexoHudTheme") || "{}") || {};
-    if (t.preset === "custom" && isHex(t.accent)) return t.accent;
-    const p = PRESETS[t.preset || "orange"];
-    return p ? p.accent : PRESETS.orange.accent;
-  } catch (e) {
-    return PRESETS.orange.accent;
-  }
+  const t = readTheme();
+  if (t.preset === "custom" && isHex(t.accent)) return t.accent;
+  return HUD_PRESETS[t.preset || "orange"] ?? HUD_PRESETS.orange;
 }
 
 /** @param {Choice} c @returns {string | null} */
@@ -105,7 +101,7 @@ function render() {
     b.className = "hud-swatch";
     b.title = sw.title;
     b.disabled = off;
-    const colour = sw.mode === "off" ? ORANGE : sw.mode === "follow" ? hudAccent() : GAME_HUD_PRESETS[/** @type {"red" | "blue" | "yellow"} */ (sw.mode)];
+    const colour = hexOf({ mode: sw.mode, hex: c.hex }) ?? ORANGE;
     b.style.background = sw.mode === "follow" ? `linear-gradient(135deg, ${colour} 58%, ${ORANGE} 58%)` : colour;
     b.setAttribute("role", "radio");
     b.setAttribute("aria-label", sw.label);
@@ -137,7 +133,8 @@ function render() {
 /** @param {string | null} hex @returns {Promise<Status | null>} */
 async function send(hex) {
   try {
-    const r = await fetch("/api/game-hud-colour", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hex }) });
+    // The reply's JSON on a 400 too: its message says what was wrong.
+    const r = await sendJson("/api/game-hud-colour", { hex });
     return /** @type {Status} */ (await r.json());
   } catch (e) {
     return null;

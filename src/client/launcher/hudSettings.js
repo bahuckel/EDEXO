@@ -76,8 +76,8 @@ var LS_HUD_TILT = "edexoHudTilt";
 var LS_HUD_TILT_MODE = "edexoHudTiltMode";
 var LS_HUD_SLANT = "edexoHudSlant";
 // The swatches: each preset's accent, from the HUD's own colours (hud/presets.ts); a copy here until 1.3.1.
-var HUD_PRESETS = Object.fromEntries(Object.keys(PRESETS).map(function (k) { return [k, PRESETS[k].accent]; }));
-function readTheme() {
+export var HUD_PRESETS = Object.fromEntries(Object.keys(PRESETS).map(function (k) { return [k, PRESETS[k].accent]; }));
+export function readTheme() {
   try {
     return JSON.parse(localStorage.getItem(LS_HUD_THEME) || "{}") || {};
   } catch (e) {

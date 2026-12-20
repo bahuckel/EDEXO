@@ -397,7 +397,6 @@ export type ModState =
       engineer: string | null;
       need: Record<string, number>;
       shared: boolean;
-      /** Counted against a kept build: `max` is the build's grade; the blueprint's name when the module has another now. */
       /**
        * Against a kept build (buildTemplate.ts): its blueprint; `differs`, another blueprint on the module now ("Low
        * Emissions G5"); `effectNow`, another experimental on it than the build's `effectName`. Either is flagged (owner
@@ -448,15 +447,25 @@ export function moduleGroup(m: Pick<EngModule, "slot" | "item">): ModuleGroup | 
  * and the same ship gives the same answer every time. A module that waits on an engineer takes nothing.
  */
 export function shipStates(data: EngData, reply: EngReply | null, modules: readonly EngModule[]): Map<string, ModState> {
-  const rank = (m: EngModule) => {
-    const g = moduleGroup(m);
-    return g ? MODULE_GROUPS.indexOf(g) : MODULE_GROUPS.length;
-  };
-  const ordered = modules.map((m, i) => ({ m, i })).sort((a, b) => rank(a.m) - rank(b.m) || a.i - b.i);
+  return statesInOrder(modules, (m, used) => moduleState(data, reply, m, used));
+}
+
+/** A module's place in the list: its group's (core, hardpoints, utility, optional internals), the rest after. */
+export function moduleRank(m: Pick<EngModule, "slot" | "item">): number {
+  const g = moduleGroup(m);
+  return g ? MODULE_GROUPS.indexOf(g) : MODULE_GROUPS.length;
+}
+
+/**
+ * Each module's state, top to bottom as the list shows them (moduleRank, then the Loadout's order), a ready one taking
+ * its materials from what the ones below can still count on (shipStates; buildTemplate.ts against a kept build).
+ */
+export function statesInOrder<M extends Pick<EngModule, "slot" | "item">>(modules: readonly M[], stateOf: (m: M, used: Record<string, number>) => ModState): Map<string, ModState> {
+  const ordered = modules.map((m, i) => ({ m, i })).sort((a, b) => moduleRank(a.m) - moduleRank(b.m) || a.i - b.i);
   const used: Record<string, number> = {};
   const out = new Map<string, ModState>();
   for (const { m } of ordered) {
-    const st = moduleState(data, reply, m, used);
+    const st = stateOf(m, used);
     if (st.kind === "ready") addNeeds(used, st.need);
     out.set(m.slot, st);
   }

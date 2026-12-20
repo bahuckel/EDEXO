@@ -23,6 +23,7 @@
 #include <utility>
 #include <vector>
 
+#include "fileout.h"
 #include "framelog.h"
 #include "texfix.h"
 #include "geometry.h"
@@ -219,30 +220,6 @@ bool Decode(IWICImagingFactory* wic, const std::wstring& path, std::vector<uint8
   if (conv) conv->Release();
   if (frame) frame->Release();
   if (dec) dec->Release();
-  return ok;
-}
-
-bool WritePng(IWICImagingFactory* wic, const std::wstring& path, UINT w, UINT h, std::vector<uint8_t> rgba) {
-  IWICStream* stream = nullptr;
-  IWICBitmapEncoder* enc = nullptr;
-  IWICBitmapFrameEncode* frame = nullptr;
-  IPropertyBag2* props = nullptr;
-  bool ok = false;
-  WICPixelFormatGUID pf = GUID_WICPixelFormat32bppRGBA;
-  if (SUCCEEDED(wic->CreateStream(&stream)) && SUCCEEDED(stream->InitializeFromFilename(path.c_str(), GENERIC_WRITE)) &&
-      SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &enc)) &&
-      SUCCEEDED(enc->Initialize(stream, WICBitmapEncoderNoCache)) && SUCCEEDED(enc->CreateNewFrame(&frame, &props)) &&
-      SUCCEEDED(frame->Initialize(props)) && SUCCEEDED(frame->SetSize(w, h)) && SUCCEEDED(frame->SetPixelFormat(&pf))) {
-    if (pf == GUID_WICPixelFormat32bppBGRA)
-      for (size_t i = 0; i + 3 < rgba.size(); i += 4) std::swap(rgba[i], rgba[i + 2]);
-    ok = (pf == GUID_WICPixelFormat32bppRGBA || pf == GUID_WICPixelFormat32bppBGRA) &&
-         SUCCEEDED(frame->WritePixels(h, w * 4, static_cast<UINT>(rgba.size()), rgba.data())) &&
-         SUCCEEDED(frame->Commit()) && SUCCEEDED(enc->Commit());
-  }
-  if (props) props->Release();
-  if (frame) frame->Release();
-  if (enc) enc->Release();
-  if (stream) stream->Release();
   return ok;
 }
 
@@ -1190,12 +1167,12 @@ bool PlanAnchor(const PanelMesh& here, SurfaceMeshes& sm, const SlotSet& s, int 
   UINT busiest = 0;
   for (const PanelMesh& m : sm.meshes)
     if (now - m.seen <= kMeshFreshMs && m.rate > busiest) busiest = m.rate;
-  for (const PanelMesh& m : sm.meshes)
+  for (const PanelMesh& m : sm.meshes) {
+    if (now - m.seen > kMeshFreshMs || m.rate * 2 < busiest) {
+      i += static_cast<int>(m.quads.size());
+      continue;
+    }
     for (const PanelQuad& q : m.quads) {
-      if (now - m.seen > kMeshFreshMs || m.rate * 2 < busiest) {
-        ++i;
-        continue;
-      }
       const float du = cu < q.u0 ? q.u0 - cu : cu > q.u1 ? cu - q.u1 : 0.0f;
       const float dv = cv < q.v0 ? q.v0 - cv : cv > q.v1 ? cv - q.v1 : 0.0f;
       const float d = du * du + dv * dv;
@@ -1207,6 +1184,7 @@ bool PlanAnchor(const PanelMesh& here, SurfaceMeshes& sm, const SlotSet& s, int 
       }
       ++i;
     }
+  }
   const SlotTex& tex = r_tex[k];
   if (!best || bestMesh != &here || !tex.w) return false;
   if (bestIndex != sm.anchorLogged[k]) {

@@ -30,13 +30,11 @@ import { likelyCodex } from "../shared/codexCount.js";
 import { systemHonkCredits, type HonkBody } from "./explorationValue.js";
 import { explorationDataValueBreakdown } from "./explorationDataEstimate.js";
 import { brightestStar } from "../shared/gasGiantLook.js";
-import { DEFAULT_WORK, paceOf, planetarySystemOf, stopWorkSeconds, travelSeconds, type ScanDone, type ScanWorkModel } from "../shared/scanRouteTime.js";
+import { DEFAULT_WORK, legSeconds, paceOf, planetarySystemOf, stopWorkSeconds, type ScanDone, type ScanWorkModel } from "../shared/scanRouteTime.js";
+import { shortBodyName } from "./noticesCore.js";
 
 const isBelt = (r: ExplorationScanRecord) =>
   /asteroidcluster/i.test((r.bodyType ?? "").replace(/\s+/g, "")) || /belt cluster/i.test(r.bodyName ?? "");
-
-const shortName = (body: string, system: string) =>
-  system && body.toLowerCase().startsWith(system.toLowerCase() + " ") ? body.slice(system.length + 1) : body;
 
 /** Bio per body id: signals, expected value, whether biology is left to sample (and how many species), and CODEX ×N. */
 type Bio = Map<number, { signals: number | null; cr: number | null; left: boolean; speciesLeft?: number | null; codexNew: number; codexFirst: number }>;
@@ -166,7 +164,7 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
     bodies.push({
       id: r.bodyId,
       name: r.bodyName,
-      short: shortName(r.bodyName, name),
+      short: shortBodyName(r.bodyName, name),
       kind: star ? "star" : "planet",
       cls: star ? (r.starType ?? null) : (r.planetClass ?? null),
       tag: star ? null : notableTagForRecord(r),
@@ -196,7 +194,7 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
       codexNew: b?.codexNew ?? 0,
       codexFirst: b?.codexFirst ?? 0,
       others: input.others?.has(r.bodyId) ?? false,
-      group: planetarySystemOf(shortName(r.bodyName, name)),
+      group: planetarySystemOf(shortBodyName(r.bodyName, name)),
       speciesLeft: b?.speciesLeft ?? null,
     });
   }
@@ -216,10 +214,10 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
   const legS: number[] = [];
   const workS: number[] = [];
   let from = start;
+  const byId = new Map(bodies.map((x) => [x.id, x]));
   for (const s of route.order) {
-    const b = bodies.find((x) => x.id === s.item)!;
-    const ls = Math.hypot(b.pos.x - from.x, b.pos.y - from.y, b.pos.z - from.z);
-    legS.push(ls > 0.5 ? Math.round(travelSeconds(ls)) : 0);
+    const b = byId.get(s.item)!;
+    legS.push(Math.round(legSeconds(from, b.pos)));
     workS.push(Math.round(stopWorkSeconds(b.target, b.speciesLeft ?? null, work)));
     from = b.pos;
   }

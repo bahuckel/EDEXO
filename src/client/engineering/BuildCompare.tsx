@@ -6,7 +6,6 @@
  */
 import { Fragment, useEffect, useMemo, useState } from "react";
 import type { EngShip } from "@shared/engineeringState";
-import { shipTypeName } from "@shared/shipNames";
 import type { ShipStatsData } from "@shared/shipStats";
 import type { EngModifier } from "@shared/engineeringState";
 import { engineeredModifiers } from "@shared/engineeringMath";
@@ -23,6 +22,7 @@ import {
 } from "./compareBuilds";
 import { fmtModValue as fmtNum, modifierWords as words, type EngData } from "./engData";
 import type { PlanBuild } from "./planImport";
+import { shipWords } from "./listLines";
 
 const diffText = (d: SlotDiff, right: string): string => {
   const side = right === "Build" ? "the build" : right;
@@ -310,11 +310,11 @@ export function BuildCompare({ data, build, ship, labels: given }: { data: EngDa
   const combat = useMemo(() => (statsData ? compareCombat(statsData, filledBuild, filledShip) : []), [statsData, filledBuild, filledShip]);
   if (!ship) return <p className="dim tiny">Pick a ship above to see it beside the build.</p>;
   if (!ship.modules)
-    return <p className="dim tiny">{ship.name || shipTypeName(ship.type)} has not been flown since your journals begin, so its modules are not known: board it once.</p>;
+    return <p className="dim tiny">{shipWords(ship)} has not been flown since your journals begin, so its modules are not known: board it once.</p>;
   const differs = (r: CompareRow) => r.diff !== "same" || r.valuesDiffer;
   const differ = rows.filter(differs).length;
   const shown = diffOnly ? rows.filter(differs) : rows;
-  const shipName = ship.name || shipTypeName(ship.type);
+  const shipName = shipWords(ship);
   const buildName = build.name || `${build.from} build`;
   const toggle = (slot: string) =>
     setOpen((o) => {

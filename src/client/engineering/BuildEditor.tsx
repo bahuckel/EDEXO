@@ -13,11 +13,11 @@ import { shipTypeName } from "@shared/shipNames";
 import type { ShipStatsData } from "@shared/shipStats";
 import { BuildCompare, useShipStatsData } from "./BuildCompare";
 import { slotTitle } from "./compareBuilds";
-import { itemName, moduleGroup, MODULE_GROUPS, type EngData } from "./engData";
+import { itemName, moduleGroup, moduleRank, type EngData } from "./engData";
 import { planKey, type PlanBuild, type PlanModule } from "./planImport";
-import { buildAsShip, saveBuild, setTarget, shipAsBuild, type SavedBuild } from "./shipBuilds";
+import { saveBuild, setTarget, shipAsBuild, sideNote, type SavedBuild } from "./shipBuilds";
+import { shipWords } from "./listLines";
 
-const CORE = new Set(["PowerPlant", "MainEngines", "FrameShiftDrive", "LifeSupport", "PowerDistributor", "Radar", "FuelTank"]);
 const HARDPOINT_SIZE: Record<string, number> = { small: 1, medium: 2, large: 3, huge: 4 };
 /** Module types that swap for one another in a slot (an FSD for a supercruise overcharge one). */
 const FAMILY: Record<string, string> = { cfsd: "fsd", cfsdo: "fsd" };
@@ -34,7 +34,7 @@ export function swapOptions(data: EngData, stats: ShipStatsData | null, shipType
   if (!cur) return [item];
   const hp = /^(Small|Medium|Large|Huge)Hardpoint/i.exec(m.slot);
   const opt = /_Size(\d+)$/i.exec(m.slot);
-  const fits = (c: number) => (CORE.has(m.slot) ? c === cur.class : hp ? c <= HARDPOINT_SIZE[hp[1]!.toLowerCase()]! : opt ? c <= Number(opt[1]) : c === cur.class);
+  const fits = (c: number) => (moduleGroup(m) === "core" ? c === cur.class : hp ? c <= HARDPOINT_SIZE[hp[1]!.toLowerCase()]! : opt ? c <= Number(opt[1]) : c === cur.class);
   const out = Object.entries(data.modules)
     .filter(([, x]) => fam(x.mtype) === fam(cur.mtype) && fits(x.class ?? 0))
     .sort((a, b) => (b[1].class ?? 0) - (a[1].class ?? 0) || a[1].rating.localeCompare(b[1].rating) || a[1].name.localeCompare(b[1].name))
@@ -61,11 +61,6 @@ export function withChoice(data: EngData, stats: ShipStatsData | null, start: Pl
   return { ...next, engineering: { blueprint: e.blueprint, level: e.level, quality, effect: e.effect, modifiers } };
 }
 
-const rank = (m: PlanModule) => {
-  const g = moduleGroup({ slot: m.slot, item: m.item });
-  return g ? MODULE_GROUPS.indexOf(g) : MODULE_GROUPS.length;
-};
-
 export function BuildEditor({
   data,
   ships,
@@ -86,27 +81,43 @@ export function BuildEditor({
   const stats = useShipStatsData();
   const start = useMemo<PlanBuild>(() => (saved ? saved.build : shipAsBuild(ship)), [saved, ship]);
   const [draft, setDraft] = useState<PlanBuild>(start);
-  const [name, setName] = useState(() => (saved ? saved.build.name : `${ship.name || shipTypeName(ship.type)} target`));
+  const [name, setName] = useState(() => (saved ? saved.build.name : `${shipWords(ship)} target`));
   const owned = ships.filter((s) => s.modules && s.type.toLowerCase() === start.ship);
   const [targetFor, setTargetFor] = useState<number | null>(() => (!saved && ship.id >= 0 ? ship.id : (owned[0]?.id ?? null)));
   const [note, setNote] = useState<string | null>(null);
 
   const startBySlot = useMemo(() => new Map(start.modules.map((m) => [m.slot, m])), [start]);
-  const rows = draft.modules.map((m, i) => ({ m, i })).sort((a, b) => rank(a.m) - rank(b.m) || a.i - b.i).filter(({ m }) => moduleGroup({ slot: m.slot, item: m.item }) || m.slot === "Armour");
-  const changed = draft.modules.filter((m) => JSON.stringify(m) !== JSON.stringify(startBySlot.get(m.slot))).length;
+  const rows = draft.modules.map((m, i) => ({ m, i })).sort((a, b) => moduleRank(a.m) - moduleRank(b.m) || a.i - b.i).filter(({ m }) => moduleGroup(m) || m.slot === "Armour");
+  // The slots edited, worked out once per edit (each row and the count read it).
+  const changedSlots = useMemo(
+    () => new Set(draft.modules.filter((m) => JSON.stringify(m) !== JSON.stringify(startBySlot.get(m.slot))).map((m) => m.slot)),
+    [draft, startBySlot],
+  );
+  const changed = changedSlots.size;
+  // The swaps a slot offers (a pass over every module): kept per slot and item while the data and the ship type stay.
+  const swapsOf = useMemo(() => {
+    const cache = new Map<string, string[]>();
+    return (m: PlanModule) => {
+      const k = `${m.slot}|${m.item.toLowerCase()}`;
+      let v = cache.get(k);
+      if (!v) cache.set(k, (v = swapOptions(data, stats, start.ship, m)));
+      return v;
+    };
+  }, [data, stats, start.ship]);
+  // The edited build as compared below: its modules only (a name typed changes nothing there).
+  const edited = useMemo<PlanBuild>(() => ({ ...draft, from: "edited", stats: null, value: null }), [draft]);
 
   const edit = (i: number, next: PlanModule) => {
     setNote(null);
     setDraft((d) => ({ ...d, modules: d.modules.map((m, j) => (j === i ? withChoice(data, stats, startBySlot.get(next.slot), next) : m)) }));
   };
 
-  const finished = (): PlanBuild => ({ ...draft, name: name.trim() || draft.name, from: "edited", stats: null, value: null });
   const save = (asTarget: boolean, replace: boolean) => {
-    const b = finished();
+    const b: PlanBuild = { ...edited, name: name.trim() || draft.name };
     const id = saveBuild({ build: b, source: "edited", text: "", pick: 0, planKey: planKey(b) }, replace && saved ? saved.id : undefined);
     if (asTarget && targetFor != null) setTarget(targetFor, id);
     const tgt = asTarget ? owned.find((s) => s.id === targetFor) : null;
-    setNote(tgt ? `Saved, and the target for ${tgt.name || shipTypeName(tgt.type)}: its page counts what is left for it.` : "Saved: it is in the drop-down under Saved builds.");
+    setNote(tgt ? `Saved, and the target for ${shipWords(tgt)}: its page counts what is left for it.` : "Saved: it is in the drop-down under Saved builds.");
     onSaved(id);
   };
 
@@ -137,9 +148,9 @@ export function BuildEditor({
               const fxs = t?.effects ?? [];
               const e = m.engineering;
               const grades = e ? (data.blueprints[e.blueprint]?.grades.length ?? 5) : 0;
-              const swaps = swapOptions(data, stats, start.ship, m);
+              const swaps = swapsOf(m);
               const was = startBySlot.get(m.slot);
-              const isChanged = JSON.stringify(m) !== JSON.stringify(was);
+              const isChanged = changedSlots.has(m.slot);
               const setEng = (x: Eng | null) => edit(i, { ...m, engineering: x });
               return (
                 <tr key={m.slot} className={isChanged ? "is-changed" : undefined}>
@@ -245,7 +256,7 @@ export function BuildEditor({
             <select value={targetFor ?? ""} onChange={(e) => setTargetFor(Number(e.target.value))} aria-label="Target for which ship">
               {owned.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name || shipTypeName(s.type)}
+                  {shipWords(s)}
                 </option>
               ))}
             </select>
@@ -260,9 +271,9 @@ export function BuildEditor({
       <h4 className="eng-h4">How it changes</h4>
       <BuildCompare
         data={data}
-        ship={saved ? buildAsShip(saved) : ship}
-        build={finished()}
-        labels={{ left: "Now", right: "Edited", leftNote: saved ? `saved, from ${saved.source}` : "its last Loadout", rightNote: "in the editor" }}
+        ship={ship}
+        build={edited}
+        labels={{ left: "Now", right: "Edited", leftNote: sideNote(saved), rightNote: "in the editor" }}
       />
     </div>
   );

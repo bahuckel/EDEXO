@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { EngModule } from "@shared/engineeringState";
 import { compareBuild } from "../src/client/engineering/compareBuilds";
 import { planFits, planSteps, type PlanBuild, type PlanModule } from "../src/client/engineering/planImport";
-import { alignToShip } from "../src/client/engineering/slotAlign";
+import { alignToShip, settleSlots } from "../src/client/engineering/slotAlign";
 import { engData, engModule, engShip } from "./helpers/engFixture";
 
 const data = engData();
@@ -81,5 +81,16 @@ describe("a build on the ship's slot names (slotAlign)", () => {
   it("leaves another ship type's build as it is", () => {
     const other = { ...edsy, ship: "anaconda" };
     expect(alignToShip(other, ship())).toBe(other);
+  });
+});
+
+describe("settleSlots (two modules never on one slot)", () => {
+  it("sends a clashing module back, and again one that then clashes with it", () => {
+    // A wants Slot06 (kept by B), so A stays on Slot05; C, moved onto Slot05, must then stay on Slot04.
+    expect(settleSlots(["Slot05", "Slot06", "Slot04"], ["Slot06", "Slot06", "Slot05"])).toEqual(["Slot05", "Slot06", "Slot04"]);
+  });
+
+  it("keeps moves that clash with nothing", () => {
+    expect(settleSlots(["Slot05", "Slot06"], ["Slot04", "Slot05"])).toEqual(["Slot04", "Slot05"]);
   });
 });

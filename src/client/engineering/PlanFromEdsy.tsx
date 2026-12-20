@@ -15,9 +15,8 @@ import { BuildCompare } from "./BuildCompare";
 import type { EngData } from "./engData";
 import { parseBuilds, planFits, planKey, planListItems, planSteps, type PlanBuild } from "./planImport";
 import type { ListItem } from "./useEngineering";
-import { legacyPaste, removeShipBuild, saveBuild, saveShipBuild, shipBuild, useSavedBuilds, useShipBuild } from "./shipBuilds";
-
-const shipLabel = (ship: EngShip) => ship.name || shipTypeName(ship.type);
+import { buildLabel, findSaved, legacyPaste, removeShipBuild, saveBuild, saveShipBuild, useSavedBuilds, useShipBuild } from "./shipBuilds";
+import { shipWords } from "./listLines";
 
 export function PlanFromEdsy({
   data,
@@ -38,9 +37,9 @@ export function PlanFromEdsy({
   // The build kept for this ship (the view is keyed by the ship: another ship opens with its own); a ship with none
   // starts from the one paste 1.4.8 kept for every ship.
   const kept = useShipBuild(ship?.id ?? null);
-  const [text, setText] = useState(() => shipBuild(ship?.id ?? null)?.text ?? legacyPaste());
+  const [text, setText] = useState(() => kept?.text ?? legacyPaste());
   const [builds, setBuilds] = useState<PlanBuild[]>([]);
-  const [pick, setPick] = useState(() => shipBuild(ship?.id ?? null)?.pick ?? 0);
+  const [pick, setPick] = useState(() => kept?.pick ?? 0);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<number | null>(null);
   // The text the builds shown were read from (the box may have been edited since).
@@ -125,13 +124,13 @@ export function PlanFromEdsy({
           <div className="eng-plan__save">
             {(() => {
               // Saved already: the library entry with this paste and pick.
-              const inLib = library.find((x) => x.text === readText && x.pick === pick && x.source === (build.from || "EDSY")) ?? null;
+              const inLib = findSaved(readText, pick, build.from || "EDSY", library);
               const isTarget = !!(ship && kept && kept.text === readText && kept.pick === pick);
               return (
                 <>
                   {inLib ? (
                     <span className="tiny" role="status">
-                      <span className="eng-plan__saved">✓ Saved</span> as “{shipTypeName(build.ship)} ({build.name || "unnamed"}) - {inLib.source}”{" "}
+                      <span className="eng-plan__saved">✓ Saved</span> as “{buildLabel(inLib)}”{" "}
                       <button type="button" className="eng-link" onClick={() => onPickBuild(inLib.id)}>
                         show it
                       </button>
@@ -143,7 +142,7 @@ export function PlanFromEdsy({
                   )}
                   {!ship ? null : isTarget ? (
                     <span className="tiny" role="status">
-                      <span className="eng-plan__saved">✓ Target for {shipLabel(ship)}</span>: its ship page counts what is left for this build.{" "}
+                      <span className="eng-plan__saved">✓ Target for {shipWords(ship)}</span>: its ship page counts what is left for this build.{" "}
                       <button type="button" className="eng-link" title="No target for this ship (the build stays saved)" onClick={() => removeShipBuild(ship.id)}>
                         No target
                       </button>
@@ -157,11 +156,11 @@ export function PlanFromEdsy({
                         title={!sameShip ? `A ${shipTypeName(build.ship)} build is a target only for a ${shipTypeName(build.ship)}` : undefined}
                         onClick={() => save(true)}
                       >
-                        Save as target for {shipLabel(ship)}
+                        Save as target for {shipWords(ship)}
                       </button>
                       {!sameShip ? (
                         <span className="tiny eng-plan__refused" role="status">
-                          Not for this ship: {shipLabel(ship)} is a {shipTypeName(ship.type)}, the build a {shipTypeName(build.ship)}. Its grades are counted from
+                          Not for this ship: {shipWords(ship)} is a {shipTypeName(ship.type)}, the build a {shipTypeName(build.ship)}. Its grades are counted from
                           the start here; pick a {shipTypeName(build.ship)} above to make it that one&apos;s target.
                         </span>
                       ) : !ship.modules ? (

@@ -27,7 +27,12 @@ export function slotWords(slot: string): string {
   return "";
 }
 
-const shipWords = (s: Pick<EngShip, "name" | "type">): string => s.name || shipTypeName(s.type);
+/** A ship as the engineering pages name it: its own name, else its type's. */
+export const shipWords = (s: Pick<EngShip, "name" | "type">): string => s.name || shipTypeName(s.type);
+
+/** A ship with its type when it has a name of its own ("Nox Aeterna · Caspian Explorer"), as the drop-downs list it. */
+export const shipLabel = (s: Pick<EngShip, "name" | "type" | "typeName">): string =>
+  `${shipWords(s)}${s.name ? ` · ${s.typeName ?? shipTypeName(s.type)}` : ""}`;
 
 /**
  * "Increased Range G4–5 (Frame Shift Drive)", "… G5 …" for one grade (it read "G5–5"), or "… G5 (the rest) …" for the

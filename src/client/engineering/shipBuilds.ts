@@ -114,12 +114,22 @@ export function buildLabel(b: SavedBuild): string {
   return `${shipTypeName(b.build.ship)} (${buildName(b)}) - ${b.source}`;
 }
 
+/** The saved build of this paste (same text, pick and tool), or null: saved again, it is replaced. */
+export function findSaved(text: string, pick: number, source: string, builds: Iterable<SavedBuild> = Object.values(load().builds)): SavedBuild | null {
+  if (!text) return null;
+  for (const x of builds) if (x.text === text && x.pick === pick && x.source === source) return x;
+  return null;
+}
+
+/** What a side of a comparison is: a saved build and where it came from, or a ship as its last Loadout has it. */
+export const sideNote = (saved: SavedBuild | null): string => (saved ? `saved, from ${saved.source}` : "its last Loadout");
+
 /**
  * Saves a build; the same paste saved again (same text and pick), or `id` given, replaces it. Returns its id.
  */
 export function saveBuild(b: Omit<SavedBuild, "id" | "savedAt">, id?: string): string {
   const s = load();
-  const same = id ?? (b.text ? Object.values(s.builds).find((x) => x.text === b.text && x.pick === b.pick && x.source === b.source)?.id : undefined);
+  const same = id ?? findSaved(b.text, b.pick, b.source, Object.values(s.builds))?.id;
   const key = same && s.builds[same] ? same : newId();
   store({ ...s, builds: { ...s.builds, [key]: { ...b, id: key, savedAt: new Date().toISOString() } } });
   try {

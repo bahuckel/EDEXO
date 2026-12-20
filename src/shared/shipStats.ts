@@ -11,6 +11,8 @@
  * build switched off counts as off), four pips where pips matter, nothing in the hold. Pure.
  */
 
+import { driveRangeLy } from "./fsdDrives";
+
 export type Attrs = Record<string, number>;
 
 export interface ShipStatsData {
@@ -215,9 +217,10 @@ export function shipCombatStats(data: ShipStatsData, shipType: string, modules: 
 
   const fsd = list.find((x) => x.m.slot === "FrameShiftDrive")?.a;
   const boostLy = on.reduce((s, x) => s + (x.a.jumpbst ?? 0), 0);
+  // The jump law the app's route tools use (fsdDrives.ts), at full fuel for one jump: the drive's reach plus the booster's.
   const jumpRange =
     fsd && fsd.fsdoptmass && fsd.maxfuel && fsd.fuelmul && fsd.fuelpower
-      ? (fsd.fsdoptmass / (unladenMass + fsd.maxfuel)) * Math.pow(fsd.maxfuel / fsd.fuelmul, 1 / fsd.fuelpower) + boostLy
+      ? driveRangeLy({ optMassT: fsd.fsdoptmass, maxFuelT: fsd.maxfuel, mul: fsd.fuelmul, pow: fsd.fuelpower, boosterLy: boostLy }, fsd.maxfuel, unladenMass + fsd.maxfuel)
       : 0;
 
   const eng = list.find((x) => x.m.slot === "MainEngines")?.a;

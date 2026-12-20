@@ -14,6 +14,7 @@
 import { copyFileSync, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "./atomicWrite.js";
+import { filenameUtcMs } from "./journalWatcher.js";
 import { hudDllFolderStatus, hudDllGameFolders } from "./hudDllInstall.js";
 import { resolveUserSettingsJsonPath } from "./paths.js";
 import { colourSupport, guiColourBlock, matrixForColour, readGuiColourBlock, withGuiColour } from "../shared/gameHudColour.js";
@@ -82,15 +83,36 @@ export function edhmActiveFolder(folders: () => string[] = hudDllGameFolders): s
   return null;
 }
 
-/** When the game last started: the newest journal's creation time (ms), or null without journals. */
+/**
+ * When the game last started: the newest journal's creation time (ms), or null without journals. The newest is found by
+ * the time stamped in its name, so only that one file is stat'ed (the aim overlay asks each minute, and a folder holds
+ * thousands of journals); names without the stamp (pre-2017) are all stat'ed, as before.
+ */
 export function lastGameStart(journalDir: string | null | undefined): number | null {
   if (!journalDir) return null;
   try {
     const logs = readdirSync(journalDir).filter((f) => /^Journal\..*\.log$/i.test(f));
+    const born = (f: string) => {
+      const st = statSync(path.join(journalDir, f));
+      return st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
+    };
+    let newest: string | null = null;
+    let newestStamp = 0;
     let best: number | null = null;
     for (const f of logs) {
-      const st = statSync(path.join(journalDir, f));
-      const t = st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
+      const stamp = filenameUtcMs(f);
+      if (stamp > 0) {
+        if (stamp > newestStamp || (stamp === newestStamp && f > newest!)) {
+          newest = f;
+          newestStamp = stamp;
+        }
+      } else {
+        const t = born(f);
+        if (best == null || t > best) best = t;
+      }
+    }
+    if (newest) {
+      const t = born(newest);
       if (best == null || t > best) best = t;
     }
     return best;
@@ -101,11 +123,17 @@ export function lastGameStart(journalDir: string | null | undefined): number | n
 
 const pendingOf = (s: State, started: number | null) => s.writtenAt != null && started != null && started < s.writtenAt;
 
-export function gameHudColourStatus(displaySettingsFile: string, journalDir: string | null | undefined, edhm = edhmActiveFolder()): GameHudColourStatus {
+/** What every call starts from: the settings file and its GUIColour block, EDEXO's state, and whether the block is ours. */
+function current(displaySettingsFile: string) {
   const file = overrideFile(displaySettingsFile);
   const s = readState();
-  const cur = readGuiColourBlock(readText(file));
-  const ours = !!cur && cur === s.written;
+  const xml = readText(file);
+  const cur = readGuiColourBlock(xml);
+  return { file, s, xml, cur, ours: !!cur && cur === s.written };
+}
+
+export function gameHudColourStatus(displaySettingsFile: string, journalDir: string | null | undefined, edhm = edhmActiveFolder()): GameHudColourStatus {
+  const { file, s, cur, ours } = current(displaySettingsFile);
   const m = cur ? parseHudColourMatrix(cur) : null;
   const hex = ours ? s.hex : null;
   return {
@@ -134,11 +162,7 @@ export function setGameHudColour(
   now = Date.now(),
   edhm = edhmActiveFolder(),
 ): GameHudColourResult {
-  const file = overrideFile(displaySettingsFile);
-  const s = readState();
-  const xml = readText(file);
-  const cur = readGuiColourBlock(xml);
-  const ours = !!cur && cur === s.written;
+  const { file, s, xml, cur, ours } = current(displaySettingsFile);
   const started = lastGameStart(journalDir);
   // What the game shows now: kept while a write still waits for its next start.
   const loaded = pendingOf(s, started) ? s.before : cur;
@@ -148,7 +172,11 @@ export function setGameHudColour(
     if (ours) {
       writeFileAtomic(file, withGuiColour(xml, s.originalSet ? s.original : null));
       writeState({ ...EMPTY, writtenAt: now, before: loaded });
-    } else if (s.written) writeState({ ...EMPTY }); // the commander changed it since: theirs now, left alone
+    } else if (s.written) {
+      // The commander changed it since: theirs now, left alone. A write still waiting for the game's next start keeps
+      // its time and what the game loaded, so the screen readers go on undoing what is on screen (effectiveHudMatrix).
+      writeState({ ...EMPTY, writtenAt: s.writtenAt, before: s.before });
+    }
   };
 
   if (edhm) {
@@ -195,6 +223,5 @@ export function effectiveHudMatrix(
   const s = readState();
   if (s.writtenAt == null) return { matrix: fileMatrix, managed: false };
   if (pendingOf(s, lastGameStart(journalDir))) return { matrix: s.before ? parseHudColourMatrix(s.before) : null, managed: true };
-  const cur = readGuiColourBlock(readText(overrideFile(displaySettingsFile)));
-  return { matrix: fileMatrix, managed: !!cur && cur === s.written };
+  return { matrix: fileMatrix, managed: current(displaySettingsFile).ours };
 }

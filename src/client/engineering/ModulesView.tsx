@@ -37,7 +37,7 @@ import { ShipExport } from "./ShipExport";
 import { PlanFromEdsy } from "./PlanFromEdsy";
 import { BrokerList } from "./BrokerList";
 import { useListApi, type ListItem } from "./useEngineering";
-import { blueprintLabel, tiedTo } from "./listLines";
+import { blueprintLabel, shipLabel, shipWords, tiedTo } from "./listLines";
 import { buildLabel, deleteBuild, removeShipBuild, setTarget, targetShips, useSavedBuilds, useShipBuild, type SavedBuild } from "./shipBuilds";
 import { CompareShips } from "./CompareShips";
 import { BuildEditor } from "./BuildEditor";
@@ -136,11 +136,14 @@ export function ModulesView({
   // Nimblor 2026-12-19); kept only for its own ship type, checked again here.
   const saved = useShipBuild(ship?.id ?? null);
   const template = saved && ship && modules && saved.build.ship === ship.type.toLowerCase() ? saved : null;
+  // The build's steps against the ship, worked out once: the states, the ship line's list lines and the module panel read them.
+  const steps = useMemo(() => (template && ship ? planSteps(data, template.build, ship) : null), [data, template, ship]);
   // Materials two modules share are counted once, top to bottom (engData shipStates): the line on top, the filter and
   // every row read the same states.
   const states = useMemo(
-    () => (template && ship ? templateStates(data, reply, modules ?? [], template.build, ship) : shipStates(data, reply, modules ?? [])),
-    [data, reply, modules, template, ship],
+    () =>
+      template && ship && steps ? templateStates(data, reply, modules ?? [], template.build, ship, steps) : shipStates(data, reply, modules ?? []),
+    [data, reply, modules, template, ship, steps],
   );
   // The module's panel sits beside the list on a wide window; under it on a narrower one, where a pick brings it into
   // view (Fable review E1: it opened below the window's edge and the screen looked as if nothing happened).
@@ -186,6 +189,7 @@ export function ModulesView({
           onPicture={onPicture}
           states={states}
           template={template}
+          steps={steps}
           canSave={canSave}
           onAddMany={onAddMany}
           onShowList={onShowList}
@@ -203,7 +207,7 @@ export function ModulesView({
           onPickBuild={onPickBuild}
         />
       ) : (mode === "compare" || mode === "edit") && ship && !modules ? (
-        <p className="dim">{ship.name || shipTypeName(ship.type)} has not been flown since your journals begin, so its modules are not known: board it once.</p>
+        <p className="dim">{shipWords(ship)} has not been flown since your journals begin, so its modules are not known: board it once.</p>
       ) : mode === "compare" && ship ? (
         <CompareShips data={data} ships={ships} left={ship} leftSaved={savedPick} />
       ) : mode === "edit" && ship ? (
@@ -227,7 +231,7 @@ export function ModulesView({
         <p className="dim">No ship yet: the journals name one at the next login.</p>
       ) : !modules ? (
         <p className="dim">
-          {ship.name || shipTypeName(ship.type)} has not been flown since your journals begin, so its modules are not known: board it once.
+          {shipWords(ship)} has not been flown since your journals begin, so its modules are not known: board it once.
         </p>
       ) : (
         <div className={`eng-ship${picture ? "" : " eng-ship--nopic"}`}>
@@ -276,7 +280,7 @@ export function ModulesView({
                     ship={savedPick ? null : ship}
                     module={pickedModule}
                     onMaterial={onMaterial}
-                    target={template ? (planSteps(data, template.build, ship).find((s) => s.slot === pickedModule.slot) ?? null) : undefined}
+                    target={steps ? (steps.find((s) => s.slot === pickedModule.slot) ?? null) : undefined}
                     onClose={() => onPicked(null)}
                   />
                 ) : (
@@ -306,6 +310,7 @@ function ShipHead({
   onPicture,
   states,
   template,
+  steps,
   canSave,
   onAddMany,
   onShowList,
@@ -324,6 +329,8 @@ function ShipHead({
   states: Map<string, ModState>;
   /** The EDSY build kept for this ship, when the page counts against it. */
   template: SavedBuild | null;
+  /** Its steps against the ship (planSteps), with `template`. */
+  steps: readonly PlanStep[] | null;
   canSave: boolean;
   onAddMany: (its: ListItem[], plan?: string) => void;
   onShowList: () => void;
@@ -341,7 +348,7 @@ function ShipHead({
   // Against a kept build: the build's open steps, the same lines "Compare with an EDSY build" adds (its plan key).
   const left = ship && !savedPick
     ? template
-      ? planListItems(data, planSteps(data, template.build, ship), template.planKey, ship)
+      ? planListItems(data, steps ?? [], template.planKey, ship)
       : (modules ?? []).flatMap((m) => {
           const it = leftItem(data, m, states.get(m.slot) ?? { kind: "never" });
           return it ? [tiedTo(it, ship, m)] : [];
@@ -365,7 +372,7 @@ function ShipHead({
             <optgroup label="Your ships">
               {ships.map((s) => (
                 <option key={s.id} value={`ship:${s.id}`}>
-                  {`${s.name || shipTypeName(s.type)}${s.name ? ` · ${s.typeName ?? shipTypeName(s.type)}` : ""}${s.id === currentId ? " (flying)" : s.inTransit ? " (in transit)" : s.system ? ` · ${s.system}` : ""}${s.modules ? "" : " — not boarded yet"}`}
+                  {`${shipLabel(s)}${s.id === currentId ? " (flying)" : s.inTransit ? " (in transit)" : s.system ? ` · ${s.system}` : ""}${s.modules ? "" : " — not boarded yet"}`}
                 </option>
               ))}
             </optgroup>
@@ -504,7 +511,7 @@ function SavedLine({ saved, ships }: { saved: SavedBuild; ships: EngShip[] }) {
             <option value="">no ship</option>
             {same.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name || shipTypeName(s.type)}
+                {shipWords(s)}
               </option>
             ))}
           </select>
