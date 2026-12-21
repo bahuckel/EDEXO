@@ -250,11 +250,11 @@ export function itemTitle(it: MapItem, det: SystemMapBodyDetailDTO | undefined):
   if (look)
     parts.push(
       look.hiddenTempK != null && look.greenStop != null
-        ? `drawn from its measured hidden temperature of ${+look.hiddenTempK.toFixed(2)} K: cloud layer ${look.greenStop + 1} sits exactly on a colour border and keeps the default green; the pink beside it is the game's colour curve overshooting (belt pattern generated)`
+        ? `drawn from its measured hidden temperature of ${+look.hiddenTempK.toFixed(2)} K: cloud layer ${look.greenStop + 1} sits exactly on a colour border and keeps the default green${look.greenStop === 1 ? "; the pink beside it is the game's colour curve overshooting" : ""} (belt pattern generated)`
         : look.nudge === "always" && look.nudgeRangeK
         ? `drawn as predicted (its clouds use a hidden temperature of ${look.nudgeRangeK[0]}-${Math.round(look.nudgeRangeK[1])} K; the middle is shown; belt pattern generated)`
         : look.greenStop != null
-          ? `drawn as predicted: cloud layer ${look.greenStop + 1} sits exactly on a colour border and keeps the default green (belt pattern generated)`
+          ? `drawn as predicted: cloud layer ${look.greenStop + 1} sits exactly on a colour border and keeps the default green${look.blend === "spline" && look.greenStop === 1 ? "; the pink beside it is the game's colour curve overshooting" : ""} (belt pattern generated)`
           : "drawn as predicted (cloud layers from its temperature and density; belt pattern generated)",
     );
   if (n.youAreHere) parts.push("you are here");

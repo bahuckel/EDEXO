@@ -7,7 +7,8 @@ import {
   brightestStar,
   C4X_HOT,
   C4X_HOT_K,
-  CLASS_II_SPLINE,
+  GAME_CURVE,
+  gameGreenLab,
   c4xAt,
   DEFAULT_GREEN_LAB,
   GAS_GIANT_C4X,
@@ -303,7 +304,8 @@ describe("star light (owner 2026-12-09, plan-1.4.6 ยง81-ยง82): the tint keeps th
     // Phraa Eaec ER-I c11-1 11 (class I GGG, rung 4 on 115 K) as if by a neutron star
     const green = predictGasGiantLook({ planetClass: C1, surfaceTempK: 77.45047760009766, massEM: 43.344685, radiusM: 47203172, mainStar: { starType: "N", subclass: 0 } })!;
     expect(green.greenStop).toBe(3);
-    expect(green.stopsLab[3]).toEqual([...DEFAULT_GREEN_LAB]);
+    // the green stop takes no star offset (rung 4: the game's own green, drawn on the curve)
+    expect(green.stopsLab[3]).toEqual(gameGreenLab(3));
   });
 });
 
@@ -542,7 +544,7 @@ describe("the two looks of a green class II (owner 2026-12-21, ggg-class2-look ย
     // a pale disc: no pink and no green but a trace of pink in the very lightest pixels (the "one thin streak")
     for (const z of [-2.88, 0, 1.5]) expect(pinkness(f.colour(z))).toBeLessThan(0);
     for (const z of [-2.88, 0, 1.5, 2.88]) expect(f.colour(z)[1]).toBeLessThan(f.colour(z)[0]);
-    expect(l.stopsLab[0]).toEqual(CLASS_II_SPLINE.green[0]);
+    expect(l.stopsLab[0]).toEqual(gameGreenLab(0));
   });
 
   it("a second-layer-green one is built from 258.333344 K: pink belts in the light top of the disc, brown below the green", () => {
@@ -556,7 +558,7 @@ describe("the two looks of a green class II (owner 2026-12-21, ggg-class2-look ย
     // green dots in the lightest pixels
     const top = f.colour(2.88);
     expect(top[1]).toBeGreaterThan(Math.max(top[0], top[2]));
-    expect(l.stopsLab[1]).toEqual(CLASS_II_SPLINE.green[1]);
+    expect(l.stopsLab[1]).toEqual(gameGreenLab(1));
     // the stop below the green: brown (red over green over blue)
     const [r, g, b] = l.stops[0]!;
     expect(r).toBeGreaterThan(g);
@@ -571,5 +573,26 @@ describe("the two looks of a green class II (owner 2026-12-21, ggg-class2-look ย
     // from a known hidden temperature, EDSM's rounded surface value does not take the green away
     const rounded = predictGasGiantLook({ ...II, surfaceTempK: 218, tempPrecise: false, hiddenTempK: 270 })!;
     expect(rounded.greenStop).toBe(0);
+  });
+
+  it("a giant green on rung 1, 2, 4 or 5 takes the game's curve; green on rung 3 or 6 keeps the kernel", () => {
+    const III = { planetClass: "Sudarsky class III gas giant", massEM: 1000, radiusM: 7.5e7 };
+    const r1 = predictGasGiantLook({ ...III, surfaceTempK: 700 })!; // rung 1 on 700 K (#15)
+    expect(r1).toMatchObject({ greenStop: 0, blend: "spline", splineSpread: GAME_CURVE[0] });
+    expect(r1.stopsLab[0]).toEqual(gameGreenLab(0));
+    const r2 = predictGasGiantLook({ ...III, surfaceTempK: 670 })!; // rung 2 on 700 K (#59)
+    expect(r2).toMatchObject({ greenStop: 1, blend: "spline", splineSpread: 0.65 });
+    const r3 = predictGasGiantLook({ ...III, surfaceTempK: 640 })!; // rung 3 on 700 K (#12, #48)
+    expect(r3).toMatchObject({ greenStop: 2, blend: "kernel", splineSpread: null });
+    expect(r3.stopsLab[2]).toEqual([...DEFAULT_GREEN_LAB]);
+    const r4 = predictGasGiantLook({ ...III, surfaceTempK: 610 })!; // rung 4 on 700 K (#6, #21): green all over
+    expect(r4).toMatchObject({ greenStop: 3, blend: "spline", splineSpread: 0.25 });
+    expect(r4.stopsLab[3]).toEqual(gameGreenLab(3));
+    const r5 = predictGasGiantLook({ ...III, surfaceTempK: 580 })!; // rung 5 on 700 K (#37)
+    expect(r5).toMatchObject({ greenStop: 4, blend: "spline", splineSpread: 0.65 });
+    const r6 = predictGasGiantLook({ ...III, surfaceTempK: 550 })!; // rung 6 on 700 K
+    expect(r6).toMatchObject({ greenStop: 5, blend: "kernel", splineSpread: null });
+    // a giant with no green stop is never on the curve
+    expect(predictGasGiantLook({ ...III, surfaceTempK: 655 })!).toMatchObject({ greenStop: null, blend: "kernel" });
   });
 });

@@ -26,7 +26,8 @@
  * Nudged giants: an always-nudged giant builds its ladder from a hidden temperature in its class's nudge range; the
  * look uses the middle of that range, or the hidden temperature itself where it is known: a catalogued green class II
  * (shared/classIIGreenLooks.ts) takes its measured one, 270 K (bottom layer green) or 258.333344 K (second layer green),
- * and is drawn by the game's palette spline, whose overshoot above the green stop is the pink of those discs.
+ * and, like every giant green on rung 1, 2, 4 or 5, is drawn by the game's palette spline (GAME_CURVE); on rungs 1-2
+ * its overshoot above the green stop is the pink of those discs.
  */
 import {
   gasGiantDensity,
@@ -88,10 +89,12 @@ export interface GasGiantLook {
   /** The known hidden temperature the ladder was built from (a catalogued green class II); null: none known. */
   hiddenTempK: number | null;
   /**
-   * How the field reads the stops: "kernel" (the Gaussian mix fitted on his photos), or "spline" (the game's palette rule)
-   * for a green class II, whose pink is that spline's overshoot above the green stop.
+   * How the field reads the stops: "kernel" (the Gaussian mix fitted on his photos), or "spline" (the game's palette rule,
+   * GAME_CURVE) for a giant green on rung 1, 2, 4 or 5; on rungs 1-2 its overshoot above the green stop is the pink.
    */
   blend: "kernel" | "spline";
+  /** For blend "spline": the field's reach along the stops (s = FIELD.centre - splineSpread * z); else null. */
+  splineSpread: number | null;
   rungs: number[];
   /** Crack interval of each rung (0 = below the first crack). */
   layers: number[];
@@ -214,24 +217,40 @@ export function setStopBlend(mode: "kernel" | "spline", width = 0): void {
   STOP_BLEND = { mode, width };
 }
 /**
- * A green class II drawn by the game's palette spline (look.blend "spline", shared/classIIGreenLooks.ts): the field's
- * reach along the stops (s = FIELD.centre - spread * z) and the green stop's colour per green layer (CIELAB, tint off).
- * The green is the game's own green stop, sRGB (4, 248, 4), at the layer's strength 1 - 0.05 k: layer 1 0.95 (Braisoo's
- * palette reads 3.8, 235.6, 4.1), layer 2 0.90 (ggg-class2-look §9.24-§9.25). The photo green of DEFAULT_GREEN_LAB is too
- * dim for the spline's overshoot to turn pink. The reach is fitted on the pink and green shares of ED-GGG's 15 class II
- * pictures (fable-ggg-breakdown §15.7; docs/perf/1.4.9/c2look/c2look_fit.ts).
+ * The game's own palette rule (look.blend "spline") for a giant green on rung 1, 2, 4 or 5 (green stop 0, 1, 3, 4):
+ * the stops mixed by the game's cubic spline in sRGB, the palette texture's own encoding, with the game's green stop
+ * (gameGreenLab) and the field reaching GAME_CURVE[green stop] along the stops (s = FIELD.centre - reach * z); null:
+ * the kernel draws that stop. The spline's overshoot above a low green stop is the pink of those discs; the photo green
+ * of DEFAULT_GREEN_LAB is too dim to make any.
+ *  - Rungs 1-2, reach 0.65. Class II (shared/classIIGreenLooks.ts, ED-GGG's 15 pictures, fable-ggg-breakdown §15.7;
+ *    docs/perf/1.4.9/c2look/c2look_fit.ts): the nine bottom-green discs at 0-0.21 % pink and no green (pictures
+ *    0-0.49 %), the six second-layer ones at 2.8-10.9 % pink (median 7.0; pictures 6.8-18.9); on ED-GGG's own pixel
+ *    rules green error 0.004, pink 0.021 (spline/sp_measure_low.out). #59 (class III, rung 2): pink 0.10 against the
+ *    shot's 0.39, the kernel none.
+ *  - Rung 3: the kernel. On the six System map shots a wide curve (reach 1.6) is closer on lightness spread and
+ *    saturation (5 of 6) but further on hue (5 of 6) and green share (4 of 6): not shown better.
+ *  - Rung 4, reach 0.25: the four discs green all over (#1, #6, #21, #62). Against ED-GGG's System map shots (disc
+ *    medians) the kernel's mix with the stop above dulls them, hue 98 / saturation 0.50 / value 0.54 / lightness spread
+ *    5.3, the curve 110 / 0.72 / 0.65 / 11.0, the shots 116 / 0.80 / 0.65 / 11.9; green share 0.93 (kernel 1.00, shots
+ *    0.99), pink 0.01 (close-ups 0.004). Closer on 3-4 of the 4 discs per measure.
+ *  - Rung 5, reach 0.65 (11 GGGs): against the System map shots the kernel draws them 20° too yellow and flat (hue
+ *    86 / lightness spread 3.0 against 106 / 13.7), the curve 104 / 7.6, closer on spread for 11 of 11 and on hue for
+ *    9 of 11; green share the same (0.72, shots 0.72), pink 0.008.
+ *  - Rung 6 (class IV, two GGGs): the kernel; its reach above the field's middle (GREEN_KERNEL_UP) paints their polar
+ *    green, the curve at any reach 0.65-1.4 leaves 0.10-0.26 of the disc green against 0.61.
+ * docs/ggg-class2-looks-shaders-21122026.md §3-§4.
  */
-export const CLASS_II_SPLINE: { spread: number; green: [Lab, Lab] } = {
-  spread: 0.75,
-  green: [
-    [81.7, -81.0, 78.0],
-    [77.8, -77.7, 74.9],
-  ],
-};
-/** Research: set the class II spline's reach (and its two greens). */
-export function setClassIISpline(spread: number, green?: [Lab, Lab]): void {
-  CLASS_II_SPLINE.spread = spread;
-  if (green) CLASS_II_SPLINE.green = [[...green[0]], [...green[1]]];
+export const GAME_CURVE: (number | null)[] = [0.65, 0.65, null, 0.25, 0.65, null, null];
+/** Research: the curve's reach per green stop (index = green stop; null = the kernel). */
+export function setGameCurve(reach: (number | null)[]): void {
+  for (let k = 0; k < 7; k++) GAME_CURVE[k] = reach[k] ?? null;
+}
+/**
+ * The game's green stop, sRGB (4, 248, 4) before the layer's strength, at layer k's strength 1 - 0.05 (k + 1) (k = 0 the
+ * bottom layer: 0.95, as Braisoo's palette reads 3.8, 235.6, 4.1; ggg-class2-look §9.11, §9.24-§9.25), in CIELAB.
+ */
+export function gameGreenLab(k: number): Lab {
+  return srgbToLab([4, 248 * (1 - 0.05 * (k + 1)), 4]);
 }
 /** The game's palette rule: the seven stop weights at stop position s (1 = bottom rung ... 7 = top). */
 function splineWeights(s: number, out: number[]): void {
@@ -564,6 +583,18 @@ export const MAP_VIEW_LAT = (7.5 * Math.PI) / 180;
 // ---- colour maths (CIELAB D65 ↔ sRGB) ----
 const XN = 0.95047;
 const ZN = 1.08883;
+/** sRGB 0-255 to CIELAB (D65). */
+function srgbToLab([r, g, b]: Rgb): Lab {
+  const lin = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const R = lin(r);
+  const G = lin(g);
+  const B = lin(b);
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const fx = f((0.4124564 * R + 0.3575761 * G + 0.1804375 * B) / XN);
+  const fy = f(0.2126729 * R + 0.7151522 * G + 0.072175 * B);
+  const fz = f((0.0193339 * R + 0.119192 * G + 0.9503041 * B) / ZN);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
 function labToLinear([L, a, b]: Lab): Rgb {
   const fy = (L + 16) / 116;
   const fx = fy + a / 500;
@@ -601,12 +632,25 @@ function fieldLab(
   greenStop: number | null = null,
   tail: Lab | null = null,
   greenUp: number | null = null,
-  spline = false,
+  splineSpread: number | null = null,
 ): Lab {
-  const s = FIELD.centre - (spline ? CLASS_II_SPLINE.spread : FIELD.spread) * z;
+  const s = FIELD.centre - (splineSpread ?? FIELD.spread) * z;
+  const zt = tail && z > 0 ? z : 0;
+  const t = tail ?? ([0, 0, 0] as Lab);
+  if (splineSpread != null) {
+    // A green on the game's curve (GAME_CURVE): its spline over the stops as sRGB, the palette texture's own encoding.
+    const sw = stopWeightsSpline(s, 0);
+    const rgb = [0, 0, 0];
+    for (let k = 0; k < 7; k++) {
+      const c = labToRgb(stops[k]!, null);
+      for (let i = 0; i < 3; i++) rgb[i]! += sw[k]! * c[i]!;
+    }
+    const m = srgbToLab(rgb.map((v) => Math.min(255, Math.max(0, v))) as Rgb);
+    return [0, 1, 2].map((i) => m[i]! + shade[i]! * z * shadeScale + t[i]! * zt) as Lab;
+  }
   const out: Lab = [0, 0, 0];
   let sum = 0;
-  const sw = spline ? stopWeightsSpline(s, 0) : STOP_BLEND.mode === "spline" ? stopWeightsSpline(s, STOP_BLEND.width) : null;
+  const sw = STOP_BLEND.mode === "spline" ? stopWeightsSpline(s, STOP_BLEND.width) : null;
   for (let k = 0; k < 7; k++) {
     if (sw) {
       const st = stops[k]!;
@@ -625,8 +669,6 @@ function fieldLab(
     out[1] += w * st[1];
     out[2] += w * st[2];
   }
-  const zt = tail && z > 0 ? z : 0;
-  const t = tail ?? ([0, 0, 0] as Lab);
   return [
     out[0] / sum + shade[0] * z * shadeScale + t[0] * zt,
     out[1] / sum + shade[1] * z * shadeScale + t[1] * zt,
@@ -769,7 +811,8 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
     } else greenIdx = nudge === "always" ? -1 : rungs.findIndex((r) => cracks.includes(r));
   }
   const greenStop = greenIdx >= 0 ? greenIdx : null;
-  const blend = cls === "II" && hiddenTempK != null && greenStop != null ? "spline" : "kernel";
+  const splineSpread = greenStop != null ? (GAME_CURVE[greenStop] ?? null) : null;
+  const blend = splineSpread != null ? "spline" : "kernel";
   // colour borders at the surface the ladder does not explain (class I: lighter from 140 K, cream below 25.4 K), on
   // every layer stop
   const lift: Lab = [0, 0, 0];
@@ -806,7 +849,9 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
   for (let c = 0; c < 3; c++) lift[c] = lift[c]! + so[c]!;
   const stopsLab: Lab[] = placed.map((p, k) =>
     k === greenStop
-      ? ([...(blend === "spline" ? CLASS_II_SPLINE.green[Math.min(1, k)]! : DEFAULT_GREEN_LAB)] as Lab)
+      ? blend === "spline"
+        ? gameGreenLab(k)
+        : ([...DEFAULT_GREEN_LAB] as Lab)
       : ([Math.min(95, Math.max(4, p.lab[0] + lift[0])), p.lab[1] + lift[1], p.lab[2] + lift[2]] as Lab),
   );
   // the lightness swing of the cloud layers under the field (stops 3-6: the dark end reaches stop 6), else the class's
@@ -816,10 +861,9 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
   const tintStep = tintStepOf(input.mainStar?.starType, input.mainStar?.subclass);
   const gain = tintStep ? (STAR_TINT_GAIN[tintStep] ?? null) : null;
   // disc = the field's middle (z 0); light / dark bands = the top / bottom 15 % of the disc's lightness (z ±1.04)
-  const spline = blend === "spline";
-  const disc = labToRgb(fieldLab(stopsLab, shadeLab, 0, 1, null, tailLab, null, spline), gain);
-  const light = labToRgb(fieldLab(stopsLab, shadeLab, 1.04, 1, null, tailLab, null, spline), gain);
-  const dark = labToRgb(fieldLab(stopsLab, shadeLab, -1.04, 1, null, tailLab, null, spline), gain);
+  const disc = labToRgb(fieldLab(stopsLab, shadeLab, 0, 1, null, tailLab, null, splineSpread), gain);
+  const light = labToRgb(fieldLab(stopsLab, shadeLab, 1.04, 1, null, tailLab, null, splineSpread), gain);
+  const dark = labToRgb(fieldLab(stopsLab, shadeLab, -1.04, 1, null, tailLab, null, splineSpread), gain);
   const shape = BAND_SHAPE[cls] ?? { at: 2, slope: 0, bands: 6 };
   // Band strength against the class's middle density (BAND_REF_DENSITY): only the density's own effect, the class's
   // level is the layers' shade (review 2026-12-11 C4).
@@ -833,6 +877,7 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
     nudgeRangeK: range,
     hiddenTempK,
     blend,
+    splineSpread,
     rungs,
     layers,
     greenStop,
@@ -1045,7 +1090,7 @@ export function gasGiantField(look: GasGiantLook): GasGiantField {
   const shadeScale = tex.shade * look.bandShade;
   const colour = (v: number): Rgb =>
     labToRgb(
-      fieldLab(look.stopsLab, look.shadeLab, v, shadeScale, look.greenStop, look.tailLab, GREEN_KERNEL_UP[look.cls] ?? null, look.blend === "spline"),
+      fieldLab(look.stopsLab, look.shadeLab, v, shadeScale, look.greenStop, look.tailLab, GREEN_KERNEL_UP[look.cls] ?? null, look.splineSpread),
       look.tintGain,
     );
   return { at, colour };
