@@ -70,33 +70,6 @@ describe("notices", () => {
     expect(item!.text).toContain(SYS);
   });
 
-  it("the owner's photo list: a gas giant worth a System map photo, only where the context offers it (his exe)", async () => {
-    const { photoNoticeOf } = await import("../src/shared/ownerPhotoTargets.js");
-    const n = createNoticesService({ filePath: null });
-    n.setPrefs({ records: false });
-    const gg = (id: number, t: number) =>
-      scan(id, {
-        PlanetClass: "Sudarsky class IV gas giant",
-        SurfaceTemperature: t,
-        DistanceFromArrivalLS: 1156.4,
-        AtmosphereComposition: [
-          { Name: "Hydrogen", Percent: 72.4 },
-          { Name: "Helium", Percent: 27.6 },
-        ],
-      });
-    // Not offered (every build but his): no notice.
-    expect(n.observe(gg(4, 1300), ctx())).toBe(false);
-    const c = { ...ctx(), photoTarget: photoNoticeOf };
-    expect(n.observe(gg(5, 1300), c)).toBe(true);
-    expect(n.list().find((x) => x.id.startsWith("photo:"))).toMatchObject({
-      kind: "notable",
-      title: "Photo ★: Class IV 1300 K",
-      text: expect.stringContaining("at 1300 K, 3 shots (one each side measures its weight; exactly 1300 K = GGG) · He 27.6 % · 1,156 ls"),
-    });
-    // Inside a known band: nothing.
-    expect(n.observe(gg(6, 1000), c)).toBe(false);
-  });
-
   it("a helium-rich boxel is named once per system, not once per gas giant (owner 2026-12-08)", () => {
     const n = createNoticesService({ filePath: null });
     n.setPrefs({ records: false, features: { heliumRich: true } });
@@ -117,27 +90,6 @@ describe("notices", () => {
     // Another system: its own notice.
     expect(n.observe(he(1, { StarSystem: "Other", SystemAddress: 42, BodyName: "Other 1" }), ctx())).toBe(true);
     expect(n.list().filter((x) => x.title === "Helium-rich boxel")).toHaveLength(2);
-  });
-
-  it("the owner's repeat shots: arriving in the system names the body once (his exe)", async () => {
-    // The shipped list is empty since T8 was done (2026-12-08); the mechanism is tested with a list of its own.
-    const repeatShotsIn = (sys: string | null | undefined) =>
-      sys === "Sifi VP-O d6-10" ? [{ body: "Sifi VP-O d6-10 AB 5", why: "repeat shot, same framing as shot 0689: same belts as before, or new ones?" }] : [];
-    const n = createNoticesService({ filePath: null });
-    n.setPrefs({ records: false });
-    const jump = (sys: string, ts: string) => ({ timestamp: ts, event: "FSDJump", StarSystem: sys, SystemAddress: 42 });
-    // Not offered (every build but his): nothing.
-    n.observe(jump("Sifi VP-O d6-10", "2026-12-07T10:00:00Z"), ctx());
-    expect(n.list().some((x) => x.id.startsWith("photo-repeat:"))).toBe(false);
-    const c = { ...ctx(), photoRepeats: repeatShotsIn };
-    expect(n.observe(jump("Sifi VP-O d6-10", "2026-12-07T10:05:00Z"), c)).toBe(true);
-    expect(n.list().find((x) => x.id.startsWith("photo-repeat:"))).toMatchObject({
-      kind: "notable",
-      title: "Photo ★: repeat shot of Sifi VP-O d6-10 AB 5",
-      text: expect.stringContaining("same framing as shot 0689"),
-    });
-    n.observe(jump("Sifi VP-O d6-10", "2026-12-07T11:00:00Z"), c);
-    expect(n.list().filter((x) => x.id.startsWith("photo-repeat:"))).toHaveLength(1);
   });
 
   it("announces a rare star class, each one switched on (owner 2026-12-05: \"add them to notable bodies\")", () => {

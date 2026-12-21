@@ -16,10 +16,6 @@ import { galacticRecords } from "./galacticRecords.js";
 import { mainStarRecord } from "../shared/mainStar.js";
 import { RARE_STAR_FAMILIES } from "../shared/rareStars.js";
 import { DEFAULT_NOTIFY_PREFS } from "../shared/notices.js";
-import { PHOTO_ALERTS_ON, photoNoticeOf, repeatShotsIn } from "../shared/ownerPhotoTargets.js";
-import { brightestStarClass } from "./ownerPhotoTargets.js";
-import { ownerToolsOn } from "./ownerTools.js";
-import { nudgeTestOn } from "./ownerNudgeTest.js";
 import { getProjectRoot } from "./paths.js";
 import { regionForSystem } from "./regionMapData.js";
 
@@ -93,21 +89,6 @@ export function createNoticesWiring({
     regionAt: (origin) => regionForSystem(getProjectRoot(), origin.x, origin.y, origin.z),
     galacticRecord: (key) => galacticRecords().get(key) ?? null,
     greenGiant: (rec) => greenGiantForRecord(rec, greenSources()),
-    // The owner's photo list, his exe only (owner 2026-12-05): a notice for a gas giant worth a System map photo.
-    // Off since 2026-12-19 (PHOTO_ALERTS_ON).
-    ...(PHOTO_ALERTS_ON && ownerToolsOn(getProjectRoot())
-      ? {
-          photoTarget: (scan) =>
-            photoNoticeOf(
-              {
-                ...scan,
-                star: scan.systemAddress != null ? brightestStarClass([...store.liveScansInSystem(scan.systemAddress), ...store.soldScansInSystem(scan.systemAddress)]) : null,
-              },
-              nudgeTestOn(),
-            ),
-          photoRepeats: repeatShotsIn,
-        }
-      : {}),
     scanOf,
     rawStock: () => store.jumponium.raw,
   };
