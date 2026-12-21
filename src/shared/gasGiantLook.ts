@@ -190,6 +190,55 @@ export function setGreenKernel(k: number): void {
 export const GREEN_KERNEL_UP: Record<string, number> = { IV: 2.7 };
 
 /**
+ * Research only (1.4.9 plan item 9): how the field reads the seven stops. "kernel" (the shipped look) = the Gaussian
+ * mix above; "spline" = the game's own palette rule (docs/perf/1.4.9/c2/c2_lib.py spline_W: cubic Hermite pieces
+ * between neighbouring stops, tangent = next stop minus previous, the ends their own piece) read at the field's stop
+ * position, smoothed by a Gaussian `width` stops wide (0 = the bare spline), with no green reach of its own.
+ */
+let STOP_BLEND: { mode: "kernel" | "spline"; width: number } = { mode: "kernel", width: 0 };
+export function setStopBlend(mode: "kernel" | "spline", width = 0): void {
+  STOP_BLEND = { mode, width };
+}
+/** The game's palette rule: the seven stop weights at stop position s (1 = bottom rung ... 7 = top). */
+function splineWeights(s: number, out: number[]): void {
+  out.fill(0);
+  const x = Math.min(6, Math.max(0, s - 1));
+  const k = Math.min(5, Math.floor(x));
+  const t = x - k;
+  const h00 = 2 * t ** 3 - 3 * t ** 2 + 1;
+  const h10 = t ** 3 - 2 * t ** 2 + t;
+  const h01 = -2 * t ** 3 + 3 * t ** 2;
+  const h11 = t ** 3 - t ** 2;
+  out[k]! += h00;
+  out[k + 1]! += h01;
+  for (const [node, hh] of [
+    [k, h10],
+    [k + 1, h11],
+  ] as const) {
+    const a = node === 0 ? 0 : node === 6 ? 5 : node - 1;
+    const b = node === 0 ? 1 : node === 6 ? 6 : node + 1;
+    out[b]! += hh;
+    out[a]! -= hh;
+  }
+}
+const SPLINE_TAPS = Array.from({ length: 13 }, (_, i) => (i - 6) / 2); // -3 .. 3 widths
+const SPLINE_TAP_W = SPLINE_TAPS.map((o) => Math.exp(-0.5 * o * o));
+const SPLINE_TAP_SUM = SPLINE_TAP_W.reduce((a, b) => a + b, 0);
+function stopWeightsSpline(s: number, width: number): number[] {
+  const w = [0, 0, 0, 0, 0, 0, 0];
+  const one = [0, 0, 0, 0, 0, 0, 0];
+  if (width <= 0) {
+    splineWeights(s, w);
+    return w;
+  }
+  for (let i = 0; i < SPLINE_TAPS.length; i++) {
+    splineWeights(s + SPLINE_TAPS[i]! * width, one);
+    for (let k = 0; k < 7; k++) w[k]! += (SPLINE_TAP_W[i]! / SPLINE_TAP_SUM) * one[k]!;
+  }
+  return w;
+}
+
+/**
  * Texture per class: eddies (how far band edges are stirred, in latitude radians), streaks (fine along-band noise),
  * storms (oval spots per hemisphere-facing disc, their size as a share of the radius, light or dark). From the class
  * medians of his photos (giant_texture.json: spots, fine, coherence), as statistics only.
@@ -324,21 +373,22 @@ export const WIND_SHAPE: {
  * c4.x the game hands its planet-picture shader. It sets how far the streaks run along the band: inside a class +0.66
  * against the streak length in his photos (131 bodies), and the game's own 256 px pictures
  * agree. From 650 K up it is about -0.9 on every body (short streaks: class III's hot end, IV, V); below that it is a
- * draw from -1 to +1 that no Scan number sets. Measured on 382 giants: per class the 10 / 25 / 50 / 75 / 90 % points
- * below 650 K, and the share at exactly +1. The look draws it from the body's seed with its class's spread: the spread
- * of looks inside a class is the game's, one planet's own value stays unknown.
+ * draw from -1 to +1 that no Scan number sets. Measured on 1,321 giants (w13_refit.py, after the seventh System map
+ * pass; first fitted on 382): per class the 10 / 25 / 50 / 75 / 90 % points below 650 K, and the share at exactly +1.
+ * The look draws it from the body's seed with its class's spread: the spread of looks inside a class is the game's,
+ * one planet's own value stays unknown.
  */
 export const GAS_GIANT_C4X: Readonly<Record<string, { q: readonly [number, number, number, number, number]; top: number }>> = {
-  I: { q: [-0.38, 0.16, 0.41, 0.68, 1], top: 0.14 },
-  II: { q: [-0.39, 0.11, 0.59, 0.89, 1], top: 0.16 },
-  III: { q: [-0.25, 0.02, 0.29, 0.6, 1], top: 0.12 },
-  water: { q: [-0.21, 0.08, 0.62, 1, 1], top: 0.32 },
-  ammonia: { q: [0.31, 0.48, 0.71, 0.83, 1], top: 0.25 },
-  heliumRich: { q: [-0.17, 0.09, 0.34, 0.81, 0.85], top: 0.11 },
+  I: { q: [-0.3, 0.09, 0.42, 0.79, 1], top: 0.15 },
+  II: { q: [-0.29, 0.15, 0.54, 0.88, 1], top: 0.19 },
+  III: { q: [-0.31, -0.06, 0.27, 0.58, 0.94], top: 0.09 },
+  water: { q: [-0.19, 0.19, 0.56, 1, 1], top: 0.29 },
+  ammonia: { q: [0.19, 0.39, 0.69, 0.95, 1], top: 0.25 },
+  heliumRich: { q: [-0.34, -0.04, 0.33, 0.72, 1], top: 0.14 },
 };
 /** Classes with no spread of their own measured: the nearest one's (IV and V are hot, so C4X_HOT, all but rarely). */
 const C4X_LIKE: Readonly<Record<string, string>> = { waterGiant: "water", helium: "heliumRich", IV: "III", V: "III" };
-/** From this temperature up c4.x is about -0.9 on every body (54 of 54 between -0.99 and -0.80, median -0.88). */
+/** From this temperature up c4.x is about -0.9 on every body (105 of 106 between -0.99 and -0.80, median -0.89). */
 export const C4X_HOT_K = 650;
 export const C4X_HOT = -0.88;
 
@@ -366,16 +416,17 @@ function throughPoints(q: readonly number[], u: number, lo: number, hi: number):
  * rises from about -0.7 below 80 K to +0.3 at 120-140 K, class III sits at -0.9, class V at +1. The look model already
  * draws that part through its layers (its across falls with temperature in class I as the photos' does), so only the
  * body's own part is drawn here: per class the 10 / 25 / 50 / 75 / 90 % points of c4.y around its middle (class I:
- * around its line on the temperature, c4.y = 0.0102 T - 1.17), measured on 595 giants (w12_c4y.py). Below 650 K only:
- * its tie to the photos was measured there; from 650 K up (class III's hot end, IV, V) the body has no own part here.
+ * around its line on the temperature, c4.y = 0.0109 T - 1.24), measured on 1,321 giants (w13_refit.py; first 595).
+ * Below 650 K only: its tie to the photos was measured there; from 650 K up (class III's hot end, IV, V) the body has
+ * no own part here.
  */
 export const GAS_GIANT_C4Y: Readonly<Record<string, readonly [number, number, number, number, number]>> = {
-  I: [-0.48, -0.26, 0, 0.26, 0.4],
-  II: [-0.31, -0.17, 0, 0.21, 0.42],
-  III: [-0.11, -0.07, 0, 0.06, 0.11],
-  water: [-0.49, -0.17, 0, 0.3, 0.49],
-  ammonia: [-0.32, -0.13, 0, 0.28, 0.39],
-  heliumRich: [-0.5, -0.15, 0, 0.23, 0.39],
+  I: [-0.46, -0.25, 0, 0.25, 0.43],
+  II: [-0.35, -0.18, 0, 0.24, 0.4],
+  III: [-0.11, -0.07, 0, 0.07, 0.12],
+  water: [-0.47, -0.23, 0, 0.27, 0.47],
+  ammonia: [-0.3, -0.13, 0, 0.19, 0.39],
+  heliumRich: [-0.57, -0.22, 0, 0.18, 0.35],
 };
 const C4Y_LIKE: Readonly<Record<string, string>> = { waterGiant: "water", helium: "heliumRich" };
 const c4yPart = (cls: string, u: number): number => {
@@ -520,7 +571,16 @@ function fieldLab(
   const s = FIELD.centre - FIELD.spread * z;
   const out: Lab = [0, 0, 0];
   let sum = 0;
+  const sw = STOP_BLEND.mode === "spline" ? stopWeightsSpline(s, STOP_BLEND.width) : null;
   for (let k = 0; k < 7; k++) {
+    if (sw) {
+      const st = stops[k]!;
+      sum += sw[k]!;
+      out[0] += sw[k]! * st[0];
+      out[1] += sw[k]! * st[1];
+      out[2] += sw[k]! * st[2];
+      continue;
+    }
     const off = k + 1 - s;
     const d = off / (k === greenStop ? (off < 0 ? GREEN_KERNEL : (greenUp ?? FIELD.kernel)) : FIELD.kernel);
     const w = Math.exp(-0.5 * d * d);
