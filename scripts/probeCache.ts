@@ -90,7 +90,16 @@ export function loadJournalMergeCacheForTool(quiet = false): JournalMergeCachePa
   }
   if (!quiet) console.log(`cache  ${payloadPath}  (${ageOf(payloadPath)})`);
 
-  const payload = decodeJournalMergeCacheFileForTool(readFileSync(payloadPath));
+  let payload: JournalMergeCachePayload | null;
+  try {
+    payload = decodeJournalMergeCacheFileForTool(readFileSync(payloadPath));
+  } catch (e) {
+    // The app's Electron can write a newer V8 format than this Node reads.
+    if (process.versions.electron) throw e;
+    console.error(`Cannot read ${payloadPath} in plain Node (${(e as Error).message}).
+` + `Run it with the app's own Node: node scripts/in-electron.mjs <script>`);
+    process.exit(1);
+  }
   if (!payload) {
     console.error(
       `Cache at ${payloadPath} is not in the current encoding; delete it and let the app rebuild.`,

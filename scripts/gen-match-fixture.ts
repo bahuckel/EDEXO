@@ -9,7 +9,7 @@
  * Selection covers every atmosphere type in the truth set and both temperature clusters of the
  * bimodal species, which is where the interesting failures live.
  *
- *   npx tsx scripts/gen-match-fixture.ts
+ *   node scripts/in-electron.mjs scripts/gen-match-fixture.ts
  *
  * Re-run it deliberately when a change is *meant* to move predictions, and review the diff.
  */

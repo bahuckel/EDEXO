@@ -8,7 +8,7 @@
  * journal merge cache (derived values only, not the system's raw records), the body's signal count, and both tiers
  * with each row's presence factor; `tests/matchGoldenContext.test.ts` re-matches them on every run.
  *
- *   EDEXO_USER_DATA_DIR=<dir with a journal merge cache> npx tsx scripts/gen-match-fixture-context.ts
+ *   EDEXO_USER_DATA_DIR=<dir with a journal merge cache> node scripts/in-electron.mjs scripts/gen-match-fixture-context.ts
  *
  * Re-run it deliberately when a change is meant to move predictions, and review the diff.
  */

@@ -14,8 +14,8 @@
  * Reads the journal merge cache, so the answer is specific to this commander. Run the app once
  * first if the cache does not exist.
  *
- *   npx tsx scripts/probes/first-discovery-probe.ts
- *   npx tsx scripts/probes/first-discovery-probe.ts --limit 40
+ *   node scripts/in-electron.mjs scripts/probes/first-discovery-probe.ts
+ *   node scripts/in-electron.mjs scripts/probes/first-discovery-probe.ts --limit 40
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";

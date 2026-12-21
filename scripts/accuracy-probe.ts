@@ -31,9 +31,9 @@
  *     signal count, so the app can say "these genera are present" rather than "one of these twelve".
  *     A long correct list still fails the commander, so this, not recall, is what the queue optimises.
  *
- *   npx tsx scripts/accuracy-probe.ts
- *   USE_FEEDER_TEMP=1 npx tsx scripts/accuracy-probe.ts   # observed ranges instead of codex gates
- *   NO_TEMP_ENVELOPE=1 npx tsx scripts/accuracy-probe.ts  # without the observed-range demotion
+ *   node scripts/in-electron.mjs scripts/accuracy-probe.ts
+ *   USE_FEEDER_TEMP=1 node scripts/in-electron.mjs scripts/accuracy-probe.ts   # observed ranges instead of codex gates
+ *   NO_TEMP_ENVELOPE=1 node scripts/in-electron.mjs scripts/accuracy-probe.ts  # without the observed-range demotion
  *
  * Reads the local journal merge cache, so the numbers are specific to this commander's history.
  * Run the app once first if the cache does not exist yet.

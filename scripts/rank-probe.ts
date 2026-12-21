@@ -10,7 +10,7 @@
  * re-matched with the genus hints withheld, so the matcher cannot see the answer, then sorted by
  * exomastery habitat percentage — the one score the app computes per candidate today.
  *
- *   npx tsx scripts/rank-probe.ts
+ *   node scripts/in-electron.mjs scripts/rank-probe.ts
  *
  * Reads the local journal merge cache, so the numbers are specific to this commander's history.
  * Run the app once first if the cache does not exist yet.

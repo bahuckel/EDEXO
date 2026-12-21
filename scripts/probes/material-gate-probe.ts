@@ -24,7 +24,7 @@
  * absent rather than unrecorded, unlike the volcanism field in §21. A body whose scan carries no
  * material list at all is counted apart and never gated.
  *
- *   npx tsx scripts/probes/material-gate-probe.ts
+ *   node scripts/in-electron.mjs scripts/probes/material-gate-probe.ts
  */
 import path from "node:path";
 import { existsSync, readFileSync, readdirSync } from "node:fs";

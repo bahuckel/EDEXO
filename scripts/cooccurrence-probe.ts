@@ -21,7 +21,7 @@
  *     before any of it reaches the UI (acceptance rule 3);
  *   - **a reliability table** — predicted probability against observed frequency, in bins.
  *
- *   npx tsx scripts/cooccurrence-probe.ts
+ *   node scripts/in-electron.mjs scripts/cooccurrence-probe.ts
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
