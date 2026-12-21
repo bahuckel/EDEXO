@@ -156,6 +156,17 @@ export function isK10CodexName(codexName: string | null | undefined): boolean {
   return codexEntryKey(codexName) === K10_CODEX_ID;
 }
 
+/**
+ * The two regions where a K10-Type Anomaly can be met (edGGG; the EDDN codex: 8 of 8 K10 systems hold a catalogued GGG,
+ * 4 in each). An NSP signal there may be one.
+ */
+export const K10_REGIONS: readonly string[] = ["Galactic Centre", "Ryker's Hope"];
+
+/** An NSP's arrival signal (`FSSSignalDiscovered` SignalName): `$Fixed_Event_Life_Cloud;` or `…_Ring;`. */
+export const NSP_SIGNAL = /^\$fixed_event_life_/i;
+/** An NSP signal in a planet's ring (the K10s of ringed GGGs sit there) rather than in open space. */
+export const NSP_RING_SIGNAL = /^\$fixed_event_life_ring/i;
+
 export interface GreenGiantInput {
   planetClass: string | null | undefined;
   surfaceTemperatureK: number | null | undefined;

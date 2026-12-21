@@ -34,11 +34,11 @@ const STATE_TEXT: Record<EddnWatchStatusDTO["state"], string> = {
 /** One line on the connection: state, messages a minute, what was kept. */
 export function eddnStatusLine(s: EddnWatchStatusDTO | undefined): string {
   if (!s || !s.on) return "Off: nothing is opened.";
-  const kept = s.kept.scan + s.kept.signals + s.kept.organic + s.kept.codex;
+  const kept = s.kept.scan + s.kept.signals + s.kept.organic + s.kept.codex + s.kept.nsp;
   return [
     `EDDN ${STATE_TEXT[s.state]}`,
     s.state === "connected" ? `${s.perMinute.toLocaleString("en-US")} messages a minute` : "",
-    `${kept.toLocaleString("en-US")} kept (${s.kept.scan.toLocaleString("en-US")} scans, ${s.kept.signals.toLocaleString("en-US")} signals, ${s.kept.organic} organic, ${s.kept.codex} codex)`,
+    `${kept.toLocaleString("en-US")} kept (${s.kept.scan.toLocaleString("en-US")} scans, ${s.kept.signals.toLocaleString("en-US")} signals, ${s.kept.organic} organic, ${s.kept.codex} codex, ${s.kept.nsp} NSP signals)`,
     s.lastError ? `last error: ${s.lastError}` : "",
   ]
     .filter(Boolean)

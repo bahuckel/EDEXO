@@ -20,6 +20,7 @@
  */
 import { toId64String } from "../../feeder/bigIntJson.js";
 import type { RuleRecord } from "../../shared/customBodyRules.js";
+import { NSP_RING_SIGNAL, NSP_SIGNAL } from "../../shared/greenGasGiant.js";
 import type { EddnEnvelope } from "./eddnMessage.js";
 
 export const BIO_SIGNAL = "$SAA_SignalType_Biological;";
@@ -182,9 +183,39 @@ function bodyIdOf(m: Record<string, unknown>): number | null {
 
 /**
  * The schemas the watch parses (eddnWatch.ts skips every other frame before parsing it). FSSDiscoveryScan (the honk)
- * only feeds the collector's scoreboard (collectScoreboard.ts): decodeWatchEvent returns null for it.
+ * only feeds the collector's scoreboard (collectScoreboard.ts): decodeWatchEvent returns null for it. FSSSignalDiscovered
+ * is read only for its NSP signals (decodeNspSignal).
  */
-export const WATCH_SCHEMAS = ["/journal/", "/fssbodysignals/", "/scanorganic/", "/codexentry/", "/fssdiscoveryscan/"] as const;
+export const WATCH_SCHEMAS = ["/journal/", "/fssbodysignals/", "/scanorganic/", "/codexentry/", "/fssdiscoveryscan/", "/fsssignaldiscovered/"] as const;
+
+/**
+ * An NSP's arrival signal (`fsssignaldiscovered/1`, `$Fixed_Event_Life_Cloud;` / `…_Ring;`): a notable stellar phenomenon
+ * is in the system, its type unknown until someone drops at it and the codex names it (owner 2026-12-21).
+ */
+export interface NspSignalEvent extends Where {
+  kind: "nsp";
+  /** The signal sits in a planet's ring (where the K10s of ringed GGGs are). */
+  ring: boolean;
+}
+
+/** The NSP signal of an FSSSignalDiscovered message, or null (no NSP among its signals, another schema). */
+export function decodeNspSignal(env: EddnEnvelope): NspSignalEvent | null {
+  if (!String(env.$schemaRef ?? "").includes("/fsssignaldiscovered/")) return null;
+  const m = env.message;
+  if (!m || typeof m !== "object" || !Array.isArray(m.signals)) return null;
+  let nsp = false;
+  let ring = false;
+  for (const s of m.signals) {
+    const name = s && typeof s === "object" ? str((s as { SignalName?: unknown }).SignalName) : null;
+    if (!name || !NSP_SIGNAL.test(name)) continue;
+    nsp = true;
+    if (NSP_RING_SIGNAL.test(name)) ring = true;
+  }
+  const systemId64 = toId64String(m.SystemAddress);
+  const at = str(m.timestamp) ?? str(env.header?.gatewayTimestamp);
+  if (!nsp || !systemId64 || !at) return null;
+  return { kind: "nsp", systemId64, system: str(m.StarSystem), pos: posOf(m), at, software: str(env.header?.softwareName), ring };
+}
 
 /** What one EDDN envelope says that a watch rule could be about; null for everything else. */
 export function decodeWatchEvent(env: EddnEnvelope): WatchEvent | null {

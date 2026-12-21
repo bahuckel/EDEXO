@@ -589,6 +589,21 @@ export function nspK10Systems(): ReadonlySet<number> {
   return addrs;
 }
 
+/** Every system with a phenomenon in EDAstro's codex file (the EDDN watch's "nobody has named it"); per file version. */
+let anyMemo: { file: NspFileMeta; addrs: Set<number> } | null = null;
+export function nspSystemAddresses(): ReadonlySet<number> {
+  const f = loadFile();
+  if (!f) return new Set();
+  if (anyMemo?.file === f.file) return anyMemo.addrs;
+  const addrs = new Set<number>();
+  for (let i = 0; i < f.cols.sysName.length; i++) {
+    const a = addrOf(f.cols, i);
+    if (a != null) addrs.add(a);
+  }
+  anyMemo = { file: f.file, addrs };
+  return addrs;
+}
+
 /** A green gas giant report in EDAstro's codex file: which system, which codex class, where. */
 export interface EdastroGreenReport {
   system: string;

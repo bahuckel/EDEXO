@@ -3,29 +3,20 @@
   giant confirmed by the codex, and a K10-Type Anomaly. Moved out of the createNoticesService closure unchanged
   (1.4.4 split).
 */
-import { greenCodexId, isK10CodexName } from "../shared/greenGasGiant.js";
+import { greenCodexId, isK10CodexName, K10_REGIONS, NSP_RING_SIGNAL, NSP_SIGNAL } from "../shared/greenGasGiant.js";
 import { isNspCodexName } from "../shared/nspOutlook.js";
 import { add, num, shortBodyName, str, type NoticesCore } from "./noticesCore.js";
 import type { Line, NoticesContext } from "./noticesTypes.js";
 
 /** How long after dropping at a phenomenon its codex entry still counts as naming it. */
 const NSP_DROP_WINDOW_MS = 3 * 60_000;
-export const NSP_SIGNAL = /^\$fixed_event_life_/i;
-
-/**
- * The two regions where a K10-Type Anomaly, an NSP that spawns only around green gas giants, can be met (edGGG; the
- * EDDN codex: 8 of 8 K10 systems hold a catalogued GGG, 4 in each, docs/ggg-k10-21122026.md).
- */
-export const K10_REGIONS: readonly string[] = ["Galactic Centre", "Ryker's Hope"];
-/** An NSP signal in a planet's ring (the K10s of ringed GGGs sit there) rather than in open space. */
-const NSP_RING = /^\$fixed_event_life_ring/i;
 
 export function onNspSignal(c: NoticesCore, line: Line, ctx: NoticesContext): boolean {
   if (!c.state.prefs.nsp) return false;
   if (str(line.SignalType) !== "Codex" && !NSP_SIGNAL.test(str(line.SignalName))) return false;
   const cur = ctx.currentSystem();
   const addr = num(line.SystemAddress) ?? cur.address;
-  const ring = NSP_RING.test(str(line.SignalName));
+  const ring = NSP_RING_SIGNAL.test(str(line.SignalName));
   const region = c.pos && ctx.regionAt ? ctx.regionAt(c.pos) : null;
   const k10Region = region != null && K10_REGIONS.includes(region);
   const where = `In ${cur.name}${ring ? ", in a planet's ring" : ""}`;

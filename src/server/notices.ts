@@ -30,7 +30,8 @@ import { mergeNotifyPrefs, noticeIsPcOnly, type NoticeDTO } from "../shared/noti
 import { add, load, save, starPosOf, withdrawStale, str, type NoticesCore } from "./noticesCore.js";
 import { onScan } from "./noticesScan.js";
 import { jumpLy, onJump } from "./noticesNearby.js";
-import { NSP_SIGNAL, greenCodexConfirmed, onCodex, onGreenCodex, onNspSignal } from "./noticesCodex.js";
+import { greenCodexConfirmed, onCodex, onGreenCodex, onNspSignal } from "./noticesCodex.js";
+import { NSP_SIGNAL } from "../shared/greenGasGiant.js";
 import { recordRows } from "./noticesRecords.js";
 import type { CodexFirstFind, NoticesService, RareColourFind } from "./noticesTypes.js";
 

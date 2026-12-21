@@ -7,9 +7,11 @@
 import {
   eddnBodyFinds,
   eddnCodexFinds,
+  eddnNspFinds,
   EddnFindGate,
   DEFAULT_EDDN_WATCH_PREFS,
   EDDN_NEW_CODEX_WAIT_MS,
+  EDDN_NSP_NAME_WAIT_MS,
   type EddnFind,
   type EddnWatchPrefsDTO,
   type Pos,
@@ -18,7 +20,8 @@ import type { CustomBodyRule } from "../../shared/customBodyRules.js";
 import { existsSync, readFileSync } from "node:fs";
 import { writeFileAtomic } from "../atomicWrite.js";
 import type { WatchBody } from "./watchBodies.js";
-import type { WatchEvent } from "./watchEvents.js";
+import type { NspSignalEvent, WatchEvent } from "./watchEvents.js";
+import { isNspCodexName } from "../../shared/nspOutlook.js";
 
 export interface EddnWatchNoticeSink {
   prefs(): { eddnWatch?: EddnWatchPrefsDTO; customRules?: CustomBodyRule[] };
@@ -32,6 +35,8 @@ export interface EddnWatchNoticeSink {
 export interface EddnWatchNotices {
   onBody(b: WatchBody): void;
   onCodex(e: Extract<WatchEvent, { kind: "codex" }>): void;
+  /** An NSP signal: told once its system has gone EDDN_NSP_NAME_WAIT_MS without a codex entry naming the phenomenon. */
+  onNsp(e: NspSignalEvent): void;
   /** A find from elsewhere (the collector's "ring the bell" keep rules): through the same repeat check and hourly cap. */
   announce(f: EddnFind): void;
   /** Tell the held-back counts of an hour that has closed, even if no find came after it. */
@@ -51,6 +56,10 @@ export function createEddnWatchNotices(opts: {
   here: () => Pos | null;
   /** A codex token's English name, else null. */
   codexName?: (token: string) => string | null;
+  /** The galaxy region at a point, else null (the NSP rule's K10 hint). */
+  regionAt?: (pos: Pos) => string | null;
+  /** A phenomenon already named in this system before the watch heard of it (EDAstro's codex file). */
+  nspKnown?: (systemId64: string) => boolean;
   /** Something new in the bell's list: send it to the clients. */
   push: () => void;
   now?: () => number;
@@ -85,6 +94,31 @@ export function createEddnWatchNotices(opts: {
       else pending.delete(sys);
     }
   };
+  /*
+    NSP signals wait EDDN_NSP_NAME_WAIT_MS for the codex entry of the commander who drops at the phenomenon: one that
+    gets named is not told. Systems the watch heard an NSP codex entry for are kept (bounded) so a later arrival there
+    is not told either.
+  */
+  const nspNamed = new Map<string, number>();
+  const nspWaiting = new Map<string, { find: EddnFind; at: number }>();
+  const NSP_NAMED_MAX = 20_000;
+  const nameNsp = (sys: string) => {
+    nspWaiting.delete(sys);
+    nspNamed.delete(sys);
+    nspNamed.set(sys, now());
+    if (nspNamed.size > NSP_NAMED_MAX) nspNamed.delete(nspNamed.keys().next().value!);
+  };
+  const nspKnown = (sys: string) => nspNamed.has(sys) || (opts.nspKnown?.(sys) ?? false);
+  const releaseNsp = () => {
+    const t = now();
+    const due: EddnFind[] = [];
+    for (const [sys, w] of nspWaiting) {
+      if (t - w.at < EDDN_NSP_NAME_WAIT_MS) continue;
+      nspWaiting.delete(sys);
+      if (!nspKnown(sys)) due.push(w.find);
+    }
+    if (due.length) tell(due);
+  };
   let list: EddnFind[] = [];
   if (opts.filePath && existsSync(opts.filePath)) {
     try {
@@ -109,7 +143,7 @@ export function createEddnWatchNotices(opts: {
     }
   };
   const prefs = () => opts.notices.prefs().eddnWatch ?? DEFAULT_EDDN_WATCH_PREFS;
-  const ctx = () => ({ here: opts.here(), customRules: opts.notices.prefs().customRules ?? [], codexName: opts.codexName });
+  const ctx = () => ({ here: opts.here(), customRules: opts.notices.prefs().customRules ?? [], codexName: opts.codexName, regionAt: opts.regionAt, nspKnown });
   const tell = (finds: EddnFind[]) => {
     const p = prefs();
     // Repeats of what already reached the bell (more news of the same body, another commander's codex entry for the
@@ -166,6 +200,7 @@ export function createEddnWatchNotices(opts: {
     onCodex(e) {
       const p = prefs();
       if (!p.on) return;
+      if (isNspCodexName(e.token)) nameNsp(e.systemId64);
       const finds = eddnCodexFinds(
         { systemId64: e.systemId64, system: e.system, bodyId: e.bodyId, body: e.body, pos: e.pos, token: e.token, name: e.name, at: e.at, software: e.software },
         p,
@@ -181,11 +216,20 @@ export function createEddnWatchNotices(opts: {
       if (cur) cur.push(...finds.map((find) => ({ find, at })));
       else if (pending.size < PENDING_MAX) pending.set(e.systemId64, finds.map((find) => ({ find, at })));
     },
+    onNsp(e) {
+      const p = prefs();
+      if (!p.on) return;
+      releaseNsp();
+      if (nspWaiting.has(e.systemId64)) return;
+      const [find] = eddnNspFinds({ systemId64: e.systemId64, system: e.system, pos: e.pos, ring: e.ring, at: e.at, software: e.software }, p, ctx());
+      if (find && nspWaiting.size < PENDING_MAX) nspWaiting.set(e.systemId64, { find, at: now() });
+    },
     announce(f) {
       tell([f]);
     },
     tick() {
       expirePending();
+      releaseNsp();
       const p = prefs();
       let added = false;
       for (const h of gate.close()) added = opts.notices.announceEddnHeldBack(h, p.perHour) || added;

@@ -12,6 +12,8 @@ import {
   EDDN_CODEX_RULES_MAX,
   eddnBodyFinds,
   eddnCodexFinds,
+  eddnNspFinds,
+  EDDN_NSP_NAME_WAIT_MS,
   EddnFindGate,
   boxelNameOf,
   EDDN_HELIUM_RICH_FROM,
@@ -486,6 +488,84 @@ describe("only new discoveries: the night review's holes (2026-12-05)", () => {
       glue.onCodex(codexAt("2", "$Codex_Ent_Amphora_Plant_Name;"));
       glue.onBody(base("2", { lastAt: "2026-12-05T20:00:00Z", scanAts: ["2026-12-05T19:00:00Z"], bio: 2 }));
       expect(told()).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("NSP signals nobody has named (owner 2026-12-21)", () => {
+  const nsp = (over: Partial<Parameters<typeof eddnNspFinds>[0]> = {}) => ({
+    systemId64: "500",
+    system: "Myriesly AB-C d1-2",
+    pos: { x: -630, y: 116, z: 25563 },
+    ring: true,
+    at: "2026-12-21T10:00:00Z",
+    software: "EDMC",
+    ...over,
+  });
+  const gc = (p: { z: number }) => (p.z > 25000 ? "Galactic Centre" : "Inner Orion Spur");
+
+  it("is off by default; on, one find per system, with the K10 hint in its two regions only", () => {
+    expect(DEFAULT_EDDN_WATCH_PREFS.presets.nsp).toBe(false);
+    expect(eddnNspFinds(nsp(), ON, ctx)).toEqual([]);
+    const p = with_({}, { nsp: true });
+    const [f] = eddnNspFinds(nsp(), p, { ...ctx, regionAt: gc });
+    expect(f).toMatchObject({ ruleKey: "preset:nsp", subject: "500:nsp", body: null, label: "Notable stellar phenomena nobody has named yet" });
+    expect(f!.why).toBe("NSP signal in a planet's ring, not named yet (Galactic Centre: could be a K10, a green gas giant's sign)");
+    expect(eddnNspFinds(nsp({ ring: false, pos: { x: 0, y: 0, z: 10 } }), p, { ...ctx, regionAt: gc })[0]!.why).toBe("NSP signal, not named yet");
+    // Named already (EDAstro, or the watch heard its codex entry), or out of range: none.
+    expect(eddnNspFinds(nsp(), p, { ...ctx, nspKnown: (s) => s === "500" })).toEqual([]);
+    expect(eddnNspFinds(nsp(), with_({ maxLy: 1000 }, { nsp: true }), ctx)).toEqual([]);
+  });
+
+  it("waits for a codex entry naming it: told only when none came in the wait, once per system", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "edexo-eddn-nsp-"));
+    try {
+      const notices = createNoticesService({ filePath: path.join(dir, "edexo-notices.json") });
+      notices.setPrefs({ eddnWatch: { on: true, presets: { nsp: true } } });
+      let t = Date.parse("2026-12-21T10:00:00Z");
+      const glue = createEddnWatchNotices({
+        notices,
+        here: () => null,
+        push: () => undefined,
+        now: () => t,
+        nspKnown: (s) => s === "9",
+      });
+      const signal = (sys: string) => ({ kind: "nsp" as const, systemId64: sys, system: `Sys ${sys}`, pos: null, ring: false, at: "2026-12-21T10:00:00Z", software: "EDMC" });
+      const named = (sys: string) => ({
+        kind: "codex" as const,
+        systemId64: sys,
+        system: `Sys ${sys}`,
+        bodyId: null,
+        body: null,
+        pos: null,
+        token: "$Codex_Ent_L_Phn_Part_Orb_006_Name;",
+        name: "l phn part orb 006",
+        entryId: null,
+        category: null,
+        subCategory: null,
+        region: null,
+        at: "2026-12-21T10:02:00Z",
+        software: "EDMC",
+      });
+      const told = () => notices.list().filter((n) => n.kind === "eddn").map((n) => n.system).sort();
+      glue.onNsp(signal("1"));
+      glue.onNsp(signal("2"));
+      glue.onNsp(signal("9")); // EDAstro knows one there
+      glue.onCodex(named("2")); // a commander dropped at it
+      t += EDDN_NSP_NAME_WAIT_MS - 1;
+      glue.tick();
+      expect(told()).toEqual([]);
+      t += 1;
+      glue.tick();
+      expect(told()).toEqual(["Sys 1"]);
+      // Another arrival in the same systems: nothing new.
+      glue.onNsp(signal("1"));
+      glue.onNsp(signal("2"));
+      t += EDDN_NSP_NAME_WAIT_MS;
+      glue.tick();
+      expect(told()).toEqual(["Sys 1"]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

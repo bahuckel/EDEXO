@@ -5,7 +5,7 @@
  */
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { codexTokenText, decodeWatchEvent, type WatchEvent } from "../src/server/eddn/watchEvents.js";
+import { codexTokenText, decodeNspSignal, decodeWatchEvent, type WatchEvent } from "../src/server/eddn/watchEvents.js";
 import { WatchBodies } from "../src/server/eddn/watchBodies.js";
 import { createEddnWatch, type WatchSubscriber } from "../src/server/eddn/eddnWatch.js";
 import type { ZmtpSubscriberOptions } from "../src/server/eddn/zmtpSubscriber.js";
@@ -164,6 +164,26 @@ describe("the decoder", () => {
   });
 });
 
+describe("NSP signals (owner 2026-12-21)", () => {
+  const sig = (signals: unknown[]) => env("fsssignaldiscovered", { event: "FSSSignalDiscovered", signals });
+
+  it("takes the arrival signal of a phenomenon, ring or open space, and nothing else", () => {
+    expect(decodeNspSignal(sig([{ SignalName: "$Fixed_Event_Life_Cloud;", SignalType: "Codex" }]))).toMatchObject({
+      kind: "nsp",
+      systemId64: String(SYS),
+      system: "Swoiwns IZ-E d12-10",
+      pos: { x: POS[0], y: POS[1], z: POS[2] },
+      ring: false,
+    });
+    const both = sig([{ SignalName: "$USS_Type_Salvage;" }, { SignalName: "$Fixed_Event_Life_Cloud;" }, { SignalName: "$Fixed_Event_Life_Ring;" }]);
+    expect(decodeNspSignal(both)?.ring).toBe(true);
+    expect(decodeNspSignal(sig([{ SignalName: "$MULTIPLAYER_SCENARIO42_TITLE;", SignalType: "NavBeacon" }]))).toBeNull();
+    expect(decodeNspSignal(env("journal", { event: "FSSSignalDiscovered", signals: [{ SignalName: "$Fixed_Event_Life_Cloud;" }] }))).toBeNull();
+    // An NSP message is not a watch event of another kind.
+    expect(decodeWatchEvent(sig([{ SignalName: "$Fixed_Event_Life_Cloud;" }]))).toBeNull();
+  });
+});
+
 describe("the per-body window", () => {
   const ev = (e: unknown) => decodeWatchEvent(e as never)! as WatchEvent;
 
@@ -212,6 +232,7 @@ describe("the watch: switch, connection, counters", () => {
     const made: { opts: ZmtpSubscriberOptions; started: number; stopped: number }[] = [];
     const bodies: string[] = [];
     const codexes: string[] = [];
+    const nsps: string[] = [];
     const statuses: string[] = [];
     const watch = createEddnWatch({
       now: () => t,
@@ -232,9 +253,10 @@ describe("the watch: switch, connection, counters", () => {
       },
       onBody: (b) => bodies.push(b.key),
       onCodex: (e) => codexes.push(e.name),
+      onNsp: (e) => nsps.push(e.system ?? ""),
       onStatus: (s) => statuses.push(s.state),
     });
-    return { watch, made, bodies, codexes, statuses, tick: (ms: number) => (t += ms) };
+    return { watch, made, bodies, codexes, nsps, statuses, tick: (ms: number) => (t += ms) };
   };
 
   it("opens nothing while off, one connection when switched on, and closes it when switched off", () => {
@@ -269,19 +291,21 @@ describe("the watch: switch, connection, counters", () => {
     send(signals("FSSBodySignals"));
     send(env("commodity", { event: "Market" }));
     send(codex);
+    send(env("fsssignaldiscovered", { event: "FSSSignalDiscovered", signals: [{ SignalName: "$Fixed_Event_Life_Ring;", SignalType: "Codex" }] }));
     h.made[0]!.opts.onMessage(Buffer.from("not a frame"));
     expect(h.watch.status()).toMatchObject({
-      frames: 5,
-      perMinute: 5,
-      kept: { scan: 1, signals: 1, organic: 0, codex: 1 },
+      frames: 6,
+      perMinute: 6,
+      kept: { scan: 1, signals: 1, organic: 0, codex: 1, nsp: 1 },
       bodies: 1,
     });
     expect(h.bodies).toEqual([`${SYS}:41`, `${SYS}:41`]);
     expect(h.codexes).toEqual(["standard giant with water life"]);
+    expect(h.nsps).toEqual(["Swoiwns IZ-E d12-10"]);
     // The last minute only.
     h.tick(61_000);
     send(organic);
-    expect(h.watch.status()).toMatchObject({ frames: 6, perMinute: 1 });
+    expect(h.watch.status()).toMatchObject({ frames: 7, perMinute: 1 });
     expect(h.watch.status().lastFrameAt).toBe(new Date(1_061_000).toISOString());
   });
 });

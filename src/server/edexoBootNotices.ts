@@ -25,7 +25,8 @@ import { genusNameForCodexToken } from "../shared/codexGenusNames.js";
 import { getCachedPriceIndex } from "./speciesDb.js";
 import { lookupPriceStrict } from "./priceList.js";
 import { regionName } from "./galaxyBodyScanRows.js";
-import { edastroBioRegionIds } from "./edastroNsp.js";
+import { edastroBioRegionIds, nspSystemAddresses } from "./edastroNsp.js";
+import { regionForSystem } from "./regionMapData.js";
 import type { BootContext } from "./edexoBootContext.js";
 
 export function createNoticeServices(ctx: BootContext): void {
@@ -59,6 +60,8 @@ export function createNoticeServices(ctx: BootContext): void {
     notices,
     here: () => store.commanderPos ?? null,
     codexName: (token) => codexEntryName(projectRoot, token),
+    regionAt: (p) => regionForSystem(projectRoot, p.x, p.y, p.z),
+    nspKnown: (systemId64) => nspSystemAddresses().has(Number(systemId64)),
     push: () => ctx.push(),
     filePath: path.join(resolveCommanderDataDir(), "edexo-eddn-finds.json"),
   });
@@ -138,6 +141,7 @@ export function createNoticeServices(ctx: BootContext): void {
       eddnNotices.onCodex(e);
       eddnCollector.onCodex(e);
     },
+    onNsp: (e) => eddnNotices.onNsp(e),
     onEnvelope: (envelope) => eddnCollector.onEnvelope(envelope),
   });
   ctx.eddnWatch = eddnWatch;

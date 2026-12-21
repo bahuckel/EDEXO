@@ -7,7 +7,7 @@
  * - **Ready-made rules** to tick: green gas giants (the edGGG catalogue or a green codex entry; the cloud ladder's
  *   "likely" ones as a second tick), Helium gas giants, Earth-like / water / ammonia worlds, terraformable bodies, a
  *   Wolf-Rayet, Herbig, carbon star, black hole or neutron star scanned, a K10-Type Anomaly (it spawns only near green
- *   gas giants), and biological signals from a number up.
+ *   gas giants), an NSP signal where no phenomenon is named yet, and biological signals from a number up.
  * - **His own body rules** (shared/customBodyRules.ts), the same ones the Notable card uses, run on EDDN scans too when
  *   he says so.
  * - **Codex rules**: an entry whose name holds a text ("Green Gas Giant", "Amphora", "Fumerola Aquatis").
@@ -20,7 +20,7 @@
  * Defaults are the plan's proposals (§5, not yet answered): off; green and Helium gas giants ticked; anywhere; ten an
  * hour per rule.
  */
-import { classifyGreenGiant, greenCodexId, isK10CodexName } from "./greenGasGiant.js";
+import { classifyGreenGiant, greenCodexId, isK10CodexName, K10_REGIONS } from "./greenGasGiant.js";
 import { customRuleHits, type CustomBodyRule } from "./customBodyRules.js";
 import { STAR_CLASSES, starClassIndex } from "./galaxyTraits.js";
 import { heliumRichShare } from "./heliumRich.js";
@@ -46,6 +46,7 @@ export type EddnPresetKey =
   | "blackHole"
   | "neutron"
   | "k10"
+  | "nsp"
   | "heliumRich";
 
 /**
@@ -70,6 +71,7 @@ export const EDDN_PRESETS: readonly { key: EddnPresetKey; label: string; rare?: 
   { key: "exotic", label: "Exotic stars", rare: rareFamilyOneIn("exotic") },
   { key: "neutron", label: "Neutron stars" },
   { key: "k10", label: "K10-Type Anomalies (they spawn only near green gas giants)" },
+  { key: "nsp", label: "Notable stellar phenomena nobody has named yet (the arrival signal, where none is known)" },
   { key: "heliumRich", label: "Helium-rich boxels (a gas giant reads 31 % helium or more)" },
 ];
 
@@ -107,6 +109,11 @@ export interface EddnWatchPrefsDTO {
 
 /** A codex entry under "only new discoveries" waits this long for a body of its system heard undiscovered. */
 export const EDDN_NEW_CODEX_WAIT_MS = 5 * 60_000;
+/**
+ * How long an NSP signal waits for a codex entry naming the phenomenon (the commander dropping at it) before it is told
+ * as unnamed (server/eddn/eddnWatchNotices.ts).
+ */
+export const EDDN_NSP_NAME_WAIT_MS = 10 * 60_000;
 
 export const EDDN_CODEX_RULES_MAX = 20;
 export const EDDN_PER_HOUR_MAX = 100;
@@ -132,6 +139,7 @@ export const DEFAULT_EDDN_WATCH_PREFS: EddnWatchPrefsDTO = {
     blackHole: false,
     neutron: false,
     k10: false,
+    nsp: false,
     heliumRich: false,
   },
   bioMin: null,
@@ -258,6 +266,21 @@ export interface EddnMatchContext {
   customRules: readonly CustomBodyRule[];
   /** A codex token's English name (`$Codex_Ent_Green_Sudarsky_Class_I_Name;` → "Green Gas Giant"); null: unknown. */
   codexName?: (token: string) => string | null;
+  /** The galaxy region at a point; null: unknown (the NSP rule's K10 hint). */
+  regionAt?: (pos: Pos) => string | null;
+  /** A phenomenon is already named in this system (EDAstro's codex file, or a codex entry the watch heard). */
+  nspKnown?: (systemId64: string) => boolean;
+}
+
+/** An NSP's arrival signal as the watch decoded it (server/eddn/watchEvents.ts). */
+export interface EddnNspFacts {
+  systemId64: string;
+  system: string | null;
+  pos: Pos | null;
+  /** In a planet's ring rather than in open space. */
+  ring: boolean;
+  at: string;
+  software?: string | null;
 }
 
 const dist = (a: Pos | null, b: Pos | null): number | null =>
@@ -380,6 +403,32 @@ export function eddnCodexFinds(e: EddnCodexFacts, prefs: EddnWatchPrefsDTO, ctx:
     if (r.on && hay.includes(r.text.toLowerCase())) add(`codex:${r.id}`, r.name || r.text, `Codex: ${shown}`);
   }
   return out;
+}
+
+/**
+ * An NSP signal where no phenomenon is named yet (owner 2026-12-21: "add the EDDN watch for NSP signals (not discovered
+ * ones)"): once per system. In the Galactic Centre and Ryker's Hope it may be a K10-Type Anomaly, a green gas giant's sign.
+ */
+export function eddnNspFinds(e: EddnNspFacts, prefs: EddnWatchPrefsDTO, ctx: EddnMatchContext): EddnFind[] {
+  if (!prefs.on || !prefs.presets.nsp || ctx.nspKnown?.(e.systemId64)) return [];
+  const d = dist(e.pos, ctx.here);
+  if (!inRange(prefs, d)) return [];
+  const region = e.pos && ctx.regionAt ? ctx.regionAt(e.pos) : null;
+  const k10 = region != null && K10_REGIONS.includes(region) ? ` (${region}: could be a K10, a green gas giant's sign)` : "";
+  return [
+    {
+      ruleKey: "preset:nsp",
+      label: presetLabel("nsp"),
+      why: `NSP signal${e.ring ? " in a planet's ring" : ""}, not named yet${k10}`,
+      subject: `${e.systemId64}:nsp`,
+      systemId64: e.systemId64,
+      system: e.system,
+      body: null,
+      distanceLy: d,
+      at: e.at,
+      software: e.software ?? null,
+    },
+  ];
 }
 
 /* --------------------------------------------------------------------------------------------- the hourly cap */

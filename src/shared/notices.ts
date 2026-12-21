@@ -132,7 +132,7 @@ export interface EddnWatchStatusDTO {
   frames: number;
   perMinute: number;
   /** Events kept, by kind (the rest of the relay is dropped on the schema check). */
-  kept: { scan: number; signals: number; organic: number; codex: number };
+  kept: { scan: number; signals: number; organic: number; codex: number; nsp: number };
   /** Bodies held in the merge window. */
   bodies: number;
   lastFrameAt: string | null;

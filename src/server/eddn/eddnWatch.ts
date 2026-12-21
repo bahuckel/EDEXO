@@ -11,7 +11,7 @@
 import { decodeEddnFrame, type EddnEnvelope } from "./eddnMessage.js";
 import { EDDN_HOST, EDDN_PORT } from "./eddnConsumer.js";
 import { ZmtpSubscriber, type ZmtpSubscriberOptions } from "./zmtpSubscriber.js";
-import { decodeWatchEvent, WATCH_SCHEMAS, type WatchEvent } from "./watchEvents.js";
+import { decodeNspSignal, decodeWatchEvent, WATCH_SCHEMAS, type NspSignalEvent, type WatchEvent } from "./watchEvents.js";
 import { WatchBodies, type WatchBody } from "./watchBodies.js";
 import type { EddnWatchStatusDTO } from "../../shared/notices.js";
 
@@ -29,6 +29,8 @@ export interface EddnWatchOptions {
   now?: () => number;
   onBody?: (body: WatchBody, event: WatchEvent) => void;
   onCodex?: (event: Extract<WatchEvent, { kind: "codex" }>) => void;
+  /** An NSP signal heard on arrival (an FSSSignalDiscovered message). */
+  onNsp?: (event: NspSignalEvent) => void;
   /** Every decoded envelope of the schemas read, before it is sorted (the collector's tallies and scoreboard). */
   onEnvelope?: (envelope: EddnEnvelope) => void;
   /** A change of state or counters worth showing (the Options panel's status line). */
@@ -52,7 +54,7 @@ export function createEddnWatch(opts: EddnWatchOptions = {}): EddnWatch {
   let state: EddnWatchState = "off";
   let since: number | null = null;
   let frames = 0;
-  let kept = { scan: 0, signals: 0, organic: 0, codex: 0 };
+  let kept = { scan: 0, signals: 0, organic: 0, codex: 0, nsp: 0 };
   let lastFrameAt: number | null = null;
   let lastError: string | null = null;
   let everConnected = false;
@@ -91,7 +93,14 @@ export function createEddnWatch(opts: EddnWatchOptions = {}): EddnWatch {
     ring[slot]!++;
     const envelope = decodeEddnFrame(raw, WATCH_SCHEMAS);
     if (envelope) opts.onEnvelope?.(envelope);
-    const e = envelope ? decodeWatchEvent(envelope) : null;
+    if (!envelope) return;
+    const nsp = decodeNspSignal(envelope);
+    if (nsp) {
+      kept.nsp++;
+      opts.onNsp?.(nsp);
+      return;
+    }
+    const e = decodeWatchEvent(envelope);
     if (!e) return;
     kept[e.kind]++;
     if (e.kind === "codex") {
@@ -116,7 +125,7 @@ export function createEddnWatch(opts: EddnWatchOptions = {}): EddnWatch {
     }
     since = now();
     frames = 0;
-    kept = { scan: 0, signals: 0, organic: 0, codex: 0 };
+    kept = { scan: 0, signals: 0, organic: 0, codex: 0, nsp: 0 };
     lastError = null;
     everConnected = false;
     ring.fill(0);
