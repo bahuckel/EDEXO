@@ -22,8 +22,8 @@
 
 #include "hooks.h"
 #include "log.h"
+#include "ext.h"
 #include "fileout.h"
-#include "framelog.h"
 #include "texfix.h"
 #include "geometry.h"
 #include "overlay.h"
@@ -128,34 +128,23 @@ using DrawIndexed_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT,
 using Draw_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT);
 using DrawIndexedInstanced_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
 using DrawInstanced_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT);
-// The frame log's (framelog.h): the other shader kinds, indirect draws, dispatches, clears and copies.
+// The texture fix's (texfix.h): pixel shaders, indirect draws, and what writes a resource.
 using CreatePS_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*,
                                                ID3D11PixelShader**);
-using CreateCS_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*,
-                                               ID3D11ComputeShader**);
 using PSSetShader_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11PixelShader*,
                                                ID3D11ClassInstance* const*, UINT);
 using DrawIndirect_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Buffer*, UINT);
-using Dispatch_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT);
 using CopyRegion_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT, UINT, UINT, UINT,
                                               ID3D11Resource*, UINT, const D3D11_BOX*);
 using CopyResource_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, ID3D11Resource*);
 using Update_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT, const D3D11_BOX*, const void*,
                                           UINT, UINT);
-using ClearRtv_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11RenderTargetView*, const FLOAT[4]);
-using ClearUavUint_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11UnorderedAccessView*, const UINT[4]);
-using ClearUavFloat_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11UnorderedAccessView*, const FLOAT[4]);
-using ClearDsv_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11DepthStencilView*, UINT, FLOAT, UINT8);
 using GenerateMips_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11ShaderResourceView*);
-using Resolve_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT, ID3D11Resource*, UINT,
-                                           DXGI_FORMAT);
-using Execute_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11CommandList*, BOOL);
 
 // Vtable slots (d3d11.h order: IUnknown 0-2, ID3D11DeviceChild 3-6 for the context).
 constexpr int kSlotCreateInputLayout = 11;
 constexpr int kSlotCreateVertexShader = 12;
 constexpr int kSlotCreatePixelShader = 15;
-constexpr int kSlotCreateComputeShader = 18;
 constexpr int kSlotPSSetShader = 9;
 constexpr int kSlotVSSetShader = 11;
 constexpr int kSlotDrawIndexed = 12;
@@ -164,18 +153,10 @@ constexpr int kSlotDrawIndexedInstanced = 20;
 constexpr int kSlotDrawInstanced = 21;
 constexpr int kSlotDrawIndexedInstancedIndirect = 39;
 constexpr int kSlotDrawInstancedIndirect = 40;
-constexpr int kSlotDispatch = 41;
-constexpr int kSlotDispatchIndirect = 42;
 constexpr int kSlotCopySubresourceRegion = 46;
 constexpr int kSlotCopyResource = 47;
 constexpr int kSlotUpdateSubresource = 48;
-constexpr int kSlotClearRenderTargetView = 50;
-constexpr int kSlotClearUavUint = 51;
-constexpr int kSlotClearUavFloat = 52;
-constexpr int kSlotClearDepthStencilView = 53;
 constexpr int kSlotGenerateMips = 54;
-constexpr int kSlotResolveSubresource = 57;
-constexpr int kSlotExecuteCommandList = 58;
 
 /*
   A live copy of an object's vtable (EDVR's "LiveCopy", as EDWorld describes it). Windows' d3d11 rewrites the draw
@@ -189,14 +170,6 @@ constexpr int kDeviceSlots = 80;    // ID3D11Device5 has 64 methods; the rest ar
 constexpr int kContextSlots = 160;  // ID3D11DeviceContext4 has 156
 constexpr int kStubBytes = 16;
 
-// Windows' current function for `slot` of an object whose table is one of our live copies.
-template <typename T>
-T Orig(void* object, int slot) {
-  void** copy = *static_cast<void***>(object);
-  void** original = static_cast<void**>(copy[-2]);
-  return reinterpret_cast<T>(original[slot]);
-}
-
 // How many of `want` entries from `table` on can be read (the rest of its memory region).
 int Readable(void** table, int want) {
   MEMORY_BASIC_INFORMATION mbi{};
@@ -205,11 +178,6 @@ int Readable(void** table, int want) {
   const auto avail = static_cast<int>((end - reinterpret_cast<unsigned char*>(table)) / static_cast<ptrdiff_t>(sizeof(void*)));
   return avail < want ? avail : want;
 }
-
-struct Hook {
-  int slot;
-  void* fn;
-};
 
 // Give `object` a live copy of its table with `hooks` in it. Returns the copy, or null (the object is left as it was).
 void** LiveCopy(void* object, int slots, const Hook* hooks, int hookCount, const char* what) {
@@ -276,7 +244,6 @@ void RecordVs(ID3D11Device* dev, const void* code, SIZE_T size, ID3D11VertexShad
     if (kept.empty()) kept.assign(static_cast<const uint8_t*>(code), static_cast<const uint8_t*>(code) + size);
   }
   ReleaseSRWLockExclusive(&g_vsLock);
-  FrameLogShader(vs, info.hash);
   InterlockedIncrement(&g_vsCreated);
   if (info.known) {
     InterlockedIncrement(&g_vsKnownCreated);
@@ -445,7 +412,6 @@ bool OnDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
   ++g_draws;
   ++g_drawsTotal;
   if ((g_draws & 63) == 0) TrySample(ctx);  // a waiting sample is asked for every 64 draws, never waited on
-  if ((g_draws & 255) == 0) FrameLogKeys();
   Summary();
   VsInfo* vi = g_cur;
   if (!vi) return false;
@@ -527,19 +493,32 @@ void STDMETHODCALLTYPE H_VSSetShader(ID3D11DeviceContext* ctx, ID3D11VertexShade
   Orig<VSSetShader_t>(ctx, kSlotVSSetShader)(ctx, vs, inst, n);
 }
 
-// The frame log sees a call only while a capture is asked for or running, and never the overlay's or its own.
-inline bool Fl(ID3D11DeviceContext* ctx) { return g_flOn && !g_flSelf && !g_overlayBusy && !g_off && ctx == g_ctx; }
-// The texture fix (texfix.h) at a draw of one of its pixel shaders: 1 samplers swapped, 2 the draw skipped (mode hide).
 // The game wrote a resource on its own context (the texture fix makes a clean copy of it again).
 inline bool Tw(ID3D11DeviceContext* ctx) { return !g_overlayBusy && !g_off && ctx == g_ctx; }
 
+// The texture fix (texfix.h) at a draw of one of its pixel shaders: 1 samplers swapped, 2 the draw skipped (mode hide).
 inline int Tf(ID3D11DeviceContext* ctx) {
-  return g_tfActive && !g_overlayBusy && !g_flSelf && !g_off && ctx == g_ctx ? TexFixBefore(ctx) : 0;
+  return g_tfActive && !g_overlayBusy && !g_off && ctx == g_ctx ? TexFixBefore(ctx) : 0;
+}
+
+// The pixel shaders the device created, by their fingerprint (created on any thread, asked for on the render thread).
+SRWLOCK g_psLock = SRWLOCK_INIT;
+std::unordered_map<ID3D11PixelShader*, uint64_t>* g_ps = nullptr;
+
+uint64_t PsHash(ID3D11PixelShader* ps) {
+  uint64_t h = 0;
+  AcquireSRWLockShared(&g_psLock);
+  if (g_ps) {
+    auto it = g_ps->find(ps);
+    if (it != g_ps->end()) h = it->second;
+  }
+  ReleaseSRWLockShared(&g_psLock);
+  return h;
 }
 
 void STDMETHODCALLTYPE H_PSSetShader(ID3D11DeviceContext* ctx, ID3D11PixelShader* ps, ID3D11ClassInstance* const* inst,
                                      UINT n) {
-  if (ctx == g_ctx && !g_off) TexFixPixelShader(ps ? FrameLogShaderHash(ps) : 0);
+  if (ctx == g_ctx && !g_off) TexFixPixelShader(ps ? PsHash(ps) : 0);
   Orig<PSSetShader_t>(ctx, kSlotPSSetShader)(ctx, ps, inst, n);
 }
 
@@ -547,15 +526,9 @@ void STDMETHODCALLTYPE H_DrawIndexed(ID3D11DeviceContext* ctx, UINT count, UINT 
   const int tf = Tf(ctx);
   if (tf == 2) return;  // texture fix, mode hide (a test)
   g_args = {"DrawIndexed", count, 1, start, 0, base, true};
-  const bool fl = Fl(ctx);
-  if (fl) {
-    const UINT a[] = {count, start, static_cast<UINT>(base)};
-    FrameLogBeforeDraw(ctx, "DrawIndexed", a, 3, false, nullptr);
-  }
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, 1);
   Orig<DrawIndexed_t>(ctx, kSlotDrawIndexed)(ctx, count, start, base);
   if (swapped) GuardAfterDraw(ctx);
-  if (fl) FrameLogAfterDraw(ctx);
   if (tf == 1) TexFixAfter(ctx);
 }
 
@@ -563,15 +536,9 @@ void STDMETHODCALLTYPE H_Draw(ID3D11DeviceContext* ctx, UINT count, UINT start) 
   const int tf = Tf(ctx);
   if (tf == 2) return;  // texture fix, mode hide (a test)
   g_args = {"Draw", count, 1, start, 0, 0, false};
-  const bool fl = Fl(ctx);
-  if (fl) {
-    const UINT a[] = {count, start};
-    FrameLogBeforeDraw(ctx, "Draw", a, 2, false, nullptr);
-  }
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, 1);
   Orig<Draw_t>(ctx, kSlotDraw)(ctx, count, start);
   if (swapped) GuardAfterDraw(ctx);
-  if (fl) FrameLogAfterDraw(ctx);
   if (tf == 1) TexFixAfter(ctx);
 }
 
@@ -580,15 +547,9 @@ void STDMETHODCALLTYPE H_DrawIndexedInstanced(ID3D11DeviceContext* ctx, UINT cou
   const int tf = Tf(ctx);
   if (tf == 2) return;  // texture fix, mode hide (a test)
   g_args = {"DrawIndexedInstanced", count, instances, start, startInstance, base, true};
-  const bool fl = Fl(ctx);
-  if (fl) {
-    const UINT a[] = {count, instances, start, static_cast<UINT>(base), startInstance};
-    FrameLogBeforeDraw(ctx, "DrawIndexedInstanced", a, 5, false, nullptr);
-  }
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, instances);
   Orig<DrawIndexedInstanced_t>(ctx, kSlotDrawIndexedInstanced)(ctx, count, instances, start, base, startInstance);
   if (swapped) GuardAfterDraw(ctx);
-  if (fl) FrameLogAfterDraw(ctx);
   if (tf == 1) TexFixAfter(ctx);
 }
 
@@ -597,124 +558,69 @@ void STDMETHODCALLTYPE H_DrawInstanced(ID3D11DeviceContext* ctx, UINT count, UIN
   const int tf = Tf(ctx);
   if (tf == 2) return;  // texture fix, mode hide (a test)
   g_args = {"DrawInstanced", count, instances, start, startInstance, 0, false};
-  const bool fl = Fl(ctx);
-  if (fl) {
-    const UINT a[] = {count, instances, start, startInstance};
-    FrameLogBeforeDraw(ctx, "DrawInstanced", a, 4, false, nullptr);
-  }
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, instances);
   Orig<DrawInstanced_t>(ctx, kSlotDrawInstanced)(ctx, count, instances, start, startInstance);
   if (swapped) GuardAfterDraw(ctx);
-  if (fl) FrameLogAfterDraw(ctx);
   if (tf == 1) TexFixAfter(ctx);
 }
 
-// ---- the frame log's hooks: straight on to the original, logged only during a capture ------------------------------------
-void GuardRecordShader(ID3D11Device* dev, const void* code, SIZE_T size, void* shader) {
+// ---- the texture fix's hooks -------------------------------------------------------------------------------------------
+void RecordPs(ID3D11Device* dev, const void* code, SIZE_T size, ID3D11PixelShader* ps) {
+  if (dev != g_dev || !ps || !code) return;
+  const uint64_t hash = Fingerprint(code, size);
+  AcquireSRWLockExclusive(&g_psLock);
+  if (!g_ps) g_ps = new std::unordered_map<ID3D11PixelShader*, uint64_t>();
+  (*g_ps)[ps] = hash;
+  ReleaseSRWLockExclusive(&g_psLock);
+}
+
+void GuardRecordPs(ID3D11Device* dev, const void* code, SIZE_T size, ID3D11PixelShader* ps) {
   __try {
-    if (dev == g_dev && shader && code) FrameLogShader(shader, Fingerprint(code, size));
+    RecordPs(dev, code, size, ps);
   } __except (EXCEPTION_EXECUTE_HANDLER) {
-    Fault("CreatePixelShader / CreateComputeShader");
+    Fault("CreatePixelShader");
   }
 }
 
 HRESULT STDMETHODCALLTYPE H_CreatePS(ID3D11Device* dev, const void* code, SIZE_T size, ID3D11ClassLinkage* link,
                                      ID3D11PixelShader** out) {
   HRESULT hr = Orig<CreatePS_t>(dev, kSlotCreatePixelShader)(dev, code, size, link, out);
-  if (SUCCEEDED(hr) && out && *out && !g_off) GuardRecordShader(dev, code, size, *out);
-  return hr;
-}
-
-HRESULT STDMETHODCALLTYPE H_CreateCS(ID3D11Device* dev, const void* code, SIZE_T size, ID3D11ClassLinkage* link,
-                                     ID3D11ComputeShader** out) {
-  HRESULT hr = Orig<CreateCS_t>(dev, kSlotCreateComputeShader)(dev, code, size, link, out);
-  if (SUCCEEDED(hr) && out && *out && !g_off) GuardRecordShader(dev, code, size, *out);
+  if (SUCCEEDED(hr) && out && *out && !g_off) GuardRecordPs(dev, code, size, *out);
   return hr;
 }
 
 void STDMETHODCALLTYPE H_DrawIndexedInstancedIndirect(ID3D11DeviceContext* ctx, ID3D11Buffer* buf, UINT offset) {
   const int tf = Tf(ctx);
   if (tf == 2) return;  // texture fix, mode hide (a test)
-  const bool fl = Fl(ctx);
-  if (fl) FrameLogBeforeDraw(ctx, "DrawIndexedInstancedIndirect", &offset, 1, false, buf);
   Orig<DrawIndirect_t>(ctx, kSlotDrawIndexedInstancedIndirect)(ctx, buf, offset);
-  if (fl) FrameLogAfterDraw(ctx);
   if (tf == 1) TexFixAfter(ctx);
 }
 
 void STDMETHODCALLTYPE H_DrawInstancedIndirect(ID3D11DeviceContext* ctx, ID3D11Buffer* buf, UINT offset) {
   const int tf = Tf(ctx);
   if (tf == 2) return;  // texture fix, mode hide (a test)
-  const bool fl = Fl(ctx);
-  if (fl) FrameLogBeforeDraw(ctx, "DrawInstancedIndirect", &offset, 1, false, buf);
   Orig<DrawIndirect_t>(ctx, kSlotDrawInstancedIndirect)(ctx, buf, offset);
-  if (fl) FrameLogAfterDraw(ctx);
   if (tf == 1) TexFixAfter(ctx);
-}
-
-void STDMETHODCALLTYPE H_Dispatch(ID3D11DeviceContext* ctx, UINT x, UINT y, UINT z) {
-  const bool fl = Fl(ctx);
-  if (fl) {
-    const UINT a[] = {x, y, z};
-    FrameLogBeforeDraw(ctx, "Dispatch", a, 3, true, nullptr);
-  }
-  Orig<Dispatch_t>(ctx, kSlotDispatch)(ctx, x, y, z);
-  if (fl) FrameLogAfterDraw(ctx);
-}
-
-void STDMETHODCALLTYPE H_DispatchIndirect(ID3D11DeviceContext* ctx, ID3D11Buffer* buf, UINT offset) {
-  const bool fl = Fl(ctx);
-  if (fl) FrameLogBeforeDraw(ctx, "DispatchIndirect", &offset, 1, true, buf);
-  Orig<DrawIndirect_t>(ctx, kSlotDispatchIndirect)(ctx, buf, offset);
-  if (fl) FrameLogAfterDraw(ctx);
 }
 
 void STDMETHODCALLTYPE H_CopySubresourceRegion(ID3D11DeviceContext* ctx, ID3D11Resource* dst, UINT dstSub, UINT x,
                                                UINT y, UINT z, ID3D11Resource* src, UINT srcSub, const D3D11_BOX* box) {
-  if (Fl(ctx))
-    FrameLogCopy(ctx, "CopySubresourceRegion", dst, dstSub, x, y, z, src, srcSub, box, DXGI_FORMAT_UNKNOWN);
   if (Tw(ctx)) TexFixWritten(dst);
   Orig<CopyRegion_t>(ctx, kSlotCopySubresourceRegion)(ctx, dst, dstSub, x, y, z, src, srcSub, box);
 }
 
 void STDMETHODCALLTYPE H_CopyResource(ID3D11DeviceContext* ctx, ID3D11Resource* dst, ID3D11Resource* src) {
-  if (Fl(ctx)) FrameLogCopy(ctx, "CopyResource", dst, ~0u, 0, 0, 0, src, ~0u, nullptr, DXGI_FORMAT_UNKNOWN);
   if (Tw(ctx)) TexFixWritten(dst);
   Orig<CopyResource_t>(ctx, kSlotCopyResource)(ctx, dst, src);
 }
 
 void STDMETHODCALLTYPE H_UpdateSubresource(ID3D11DeviceContext* ctx, ID3D11Resource* dst, UINT sub,
                                            const D3D11_BOX* box, const void* data, UINT row, UINT depth) {
-  if (Fl(ctx)) FrameLogUpdate(ctx, dst, sub, box);
   if (Tw(ctx)) TexFixWritten(dst);
   Orig<Update_t>(ctx, kSlotUpdateSubresource)(ctx, dst, sub, box, data, row, depth);
 }
 
-void STDMETHODCALLTYPE H_ClearRenderTargetView(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* v,
-                                               const FLOAT colour[4]) {
-  if (Fl(ctx)) FrameLogClearRtv(ctx, v, colour);
-  Orig<ClearRtv_t>(ctx, kSlotClearRenderTargetView)(ctx, v, colour);
-}
-
-void STDMETHODCALLTYPE H_ClearUavUint(ID3D11DeviceContext* ctx, ID3D11UnorderedAccessView* v, const UINT values[4]) {
-  if (Fl(ctx)) FrameLogClearUav(ctx, v, false);
-  Orig<ClearUavUint_t>(ctx, kSlotClearUavUint)(ctx, v, values);
-}
-
-void STDMETHODCALLTYPE H_ClearUavFloat(ID3D11DeviceContext* ctx, ID3D11UnorderedAccessView* v,
-                                       const FLOAT values[4]) {
-  if (Fl(ctx)) FrameLogClearUav(ctx, v, true);
-  Orig<ClearUavFloat_t>(ctx, kSlotClearUavFloat)(ctx, v, values);
-}
-
-void STDMETHODCALLTYPE H_ClearDepthStencilView(ID3D11DeviceContext* ctx, ID3D11DepthStencilView* v, UINT flags,
-                                               FLOAT depth, UINT8 stencil) {
-  if (Fl(ctx)) FrameLogClearDsv(ctx, v, flags, depth, stencil);
-  Orig<ClearDsv_t>(ctx, kSlotClearDepthStencilView)(ctx, v, flags, depth, stencil);
-}
-
 void STDMETHODCALLTYPE H_GenerateMips(ID3D11DeviceContext* ctx, ID3D11ShaderResourceView* v) {
-  if (Fl(ctx)) FrameLogGenerateMips(ctx, v);
   if (Tw(ctx) && v) {
     ID3D11Resource* r = nullptr;
     v->GetResource(&r);
@@ -724,21 +630,14 @@ void STDMETHODCALLTYPE H_GenerateMips(ID3D11DeviceContext* ctx, ID3D11ShaderReso
   Orig<GenerateMips_t>(ctx, kSlotGenerateMips)(ctx, v);
 }
 
-void STDMETHODCALLTYPE H_ResolveSubresource(ID3D11DeviceContext* ctx, ID3D11Resource* dst, UINT dstSub,
-                                            ID3D11Resource* src, UINT srcSub, DXGI_FORMAT fmt) {
-  if (Fl(ctx)) FrameLogCopy(ctx, "ResolveSubresource", dst, dstSub, 0, 0, 0, src, srcSub, nullptr, fmt);
-  Orig<Resolve_t>(ctx, kSlotResolveSubresource)(ctx, dst, dstSub, src, srcSub, fmt);
-}
-
-void STDMETHODCALLTYPE H_ExecuteCommandList(ID3D11DeviceContext* ctx, ID3D11CommandList* list, BOOL restore) {
-  if (Fl(ctx)) FrameLogExecute(ctx);
-  Orig<Execute_t>(ctx, kSlotExecuteCommandList)(ctx, list, restore);
-}
-
 void** g_devCopy = nullptr;  // the live copies given to the watched device and its context
 void** g_ctxCopy = nullptr;
+void* g_drawFn = nullptr;  // what the context's table holds for Draw (EdexoHud_Debug)
 
 }  // namespace
+
+bool Watched(ID3D11Device* dev) { return dev == g_dev && !g_off; }
+bool Watched(ID3D11DeviceContext* ctx) { return ctx == g_ctx && !g_off; }
 
 void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3D_DRIVER_TYPE type, UINT flags,
                      const char* via) {
@@ -790,11 +689,10 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
     Log("  pinned in memory: %s", pinned ? "yes" : "NO (not watched)");
     if (!pinned) return;
   }
-  const Hook devHooks[] = {{kSlotCreateInputLayout, reinterpret_cast<void*>(&H_CreateIL)},
+  std::vector<Hook> devHooks = {{kSlotCreateInputLayout, reinterpret_cast<void*>(&H_CreateIL)},
                            {kSlotCreateVertexShader, reinterpret_cast<void*>(&H_CreateVS)},
-                           {kSlotCreatePixelShader, reinterpret_cast<void*>(&H_CreatePS)},
-                           {kSlotCreateComputeShader, reinterpret_cast<void*>(&H_CreateCS)}};
-  const Hook ctxHooks[] = {
+                           {kSlotCreatePixelShader, reinterpret_cast<void*>(&H_CreatePS)}};
+  std::vector<Hook> ctxHooks = {
       {kSlotVSSetShader, reinterpret_cast<void*>(&H_VSSetShader)},
       {kSlotPSSetShader, reinterpret_cast<void*>(&H_PSSetShader)},
       {kSlotDrawIndexed, reinterpret_cast<void*>(&H_DrawIndexed)},
@@ -803,19 +701,12 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
       {kSlotDrawInstanced, reinterpret_cast<void*>(&H_DrawInstanced)},
       {kSlotDrawIndexedInstancedIndirect, reinterpret_cast<void*>(&H_DrawIndexedInstancedIndirect)},
       {kSlotDrawInstancedIndirect, reinterpret_cast<void*>(&H_DrawInstancedIndirect)},
-      {kSlotDispatch, reinterpret_cast<void*>(&H_Dispatch)},
-      {kSlotDispatchIndirect, reinterpret_cast<void*>(&H_DispatchIndirect)},
       {kSlotCopySubresourceRegion, reinterpret_cast<void*>(&H_CopySubresourceRegion)},
       {kSlotCopyResource, reinterpret_cast<void*>(&H_CopyResource)},
       {kSlotUpdateSubresource, reinterpret_cast<void*>(&H_UpdateSubresource)},
-      {kSlotClearRenderTargetView, reinterpret_cast<void*>(&H_ClearRenderTargetView)},
-      {kSlotClearUavUint, reinterpret_cast<void*>(&H_ClearUavUint)},
-      {kSlotClearUavFloat, reinterpret_cast<void*>(&H_ClearUavFloat)},
-      {kSlotClearDepthStencilView, reinterpret_cast<void*>(&H_ClearDepthStencilView)},
       {kSlotGenerateMips, reinterpret_cast<void*>(&H_GenerateMips)},
-      {kSlotResolveSubresource, reinterpret_cast<void*>(&H_ResolveSubresource)},
-      {kSlotExecuteCommandList, reinterpret_cast<void*>(&H_ExecuteCommandList)},
   };
+  ExtHooks(devHooks, ctxHooks);
   AcquireSRWLockExclusive(&g_vsLock);
   g_vs->clear();
   ReleaseSRWLockExclusive(&g_vsLock);
@@ -825,10 +716,10 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
     g_staging = nullptr;
     g_samplePending = false;
   }
-  void** devCopy = LiveCopy(dev, kDeviceSlots, devHooks, 4,
-                            "Device (CreateInputLayout, CreateVertexShader; frame log: Create Pixel/ComputeShader)");
-  void** ctxCopy = LiveCopy(immediate, kContextSlots, ctxHooks, static_cast<int>(sizeof(ctxHooks) / sizeof(ctxHooks[0])),
-                            "Context (VSSetShader, Draw x4; texture fix: PSSetShader; frame log: indirect draws, dispatches, clears, copies)");
+  void** devCopy = LiveCopy(dev, kDeviceSlots, devHooks.data(), static_cast<int>(devHooks.size()),
+                            "Device (CreateInputLayout, CreateVertexShader; texture fix: CreatePixelShader)");
+  void** ctxCopy = LiveCopy(immediate, kContextSlots, ctxHooks.data(), static_cast<int>(ctxHooks.size()),
+                            "Context (VSSetShader, Draw x4; texture fix: PSSetShader, indirect draws, copies, updates, mips)");
   if (!devCopy || !ctxCopy) {
     Log("  not watched (a table could not be copied)");
     return;
@@ -838,9 +729,9 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
   g_ctx = immediate;
   g_devCopy = devCopy;
   g_ctxCopy = ctxCopy;
+  g_drawFn = ctxCopy[kSlotDraw];
   Log("  watching device %p, context %p", static_cast<void*>(dev), static_cast<void*>(immediate));
   OverlayStart();
-  FrameLogReady();
 }
 
 // For the test harness: whether the context it holds still has our table, and how many draws were seen.
@@ -849,7 +740,7 @@ extern "C" void WINAPI EdexoHud_Debug(void* ctx) {
   void** now = *static_cast<void***>(ctx);
   Log("debug: draws seen %llu; context table %p, ours %p (%s); Draw slot ours %d", g_drawsTotal,
       static_cast<void*>(now), static_cast<void*>(g_ctxCopy), now == g_ctxCopy ? "same" : "REPLACED",
-      now[kSlotDraw] == reinterpret_cast<void*>(&H_Draw));
+      now[kSlotDraw] == g_drawFn);
 }
 
 // geometry.cpp: a vertex shader's bytecode by fingerprint (false when it was not seen created).

@@ -1,5 +1,4 @@
-// Writing files from the DLL's worker threads, in one place (code review 2026-12-20: the overlay and the frame log each
-// had their own copy of the PNG writer).
+// Writing files from the DLL's worker threads, in one place.
 #pragma once
 #include <windows.h>
 #include <wincodec.h>

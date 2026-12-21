@@ -44,6 +44,7 @@ export type {
   NearbyPoi,
   NearbyCarrier,
   NoticesService,
+  OwnerExtraNotice,
 } from "./noticesTypes.js";
 export { shortBodyName } from "./noticesCore.js";
 export { versusGalactic } from "./noticesRecords.js";
@@ -247,8 +248,10 @@ export function createNoticesService(opts: {
       if (added) save(c);
       return added;
     },
-    announceGggResearch(n, at) {
-      const added = add(c, { ...n, id: `ggg-research:${n.bodyKey}`, at, kind: "notable" });
+    announceOwnerExtra(n, at) {
+      // Ids of its own: never one that could stand on a journal notice ("ggg:...").
+      if (!n.id.startsWith("ggg-")) return false;
+      const added = add(c, { ...n, at, kind: "notable" });
       if (added) save(c);
       return added;
     },

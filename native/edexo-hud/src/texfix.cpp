@@ -32,7 +32,7 @@ constexpr int kDefaultFloor = 3;   // everywhere
 constexpr int kDefaultIsland = 8;  // islands whose strongest texel is below this
 constexpr UINT kSlots = 4;            // the pixel shader's first texture and sampler slots looked at
 constexpr size_t kMaxCleaned = 64;    // clean copies held; past this all are dropped and made again as needed
-// The icon shaders of the 2026-12-17 frame log (EDHM installed: its d3d11.dll hands the device the bytecode).
+// The icon shaders, as logged in the game (EDHM installed: its d3d11.dll hands the device the bytecode).
 constexpr uint64_t kDefaultPs[] = {0x855C469156AB997Full, 0xBD0FEB3276C8B2D7ull, 0x539A4858CE3A3477ull};
 
 const char kDefaultFile[] =
@@ -49,7 +49,7 @@ const char kDefaultFile[] =
     "; island: for clean, an island (texels with alpha that touch each other) whose strongest texel is below this alpha\r\n"
     ";        counts as empty: the junk lies in such islands apart from the shapes; the glow joins brighter texels.\r\n"
     ";        0: no islands made empty.\r\n"
-    "; ps: the pixel shaders whose draws are fixed, by the fingerprints in a frame log (Ctrl+Shift+F11).\r\n"
+    "; ps: the pixel shaders whose draws are fixed, by their fingerprints (FNV-1a 64 of the bytecode).\r\n"
     "fix = 1\r\n"
     "mode = clean\r\n"
     "floor = 3\r\n"
@@ -738,13 +738,6 @@ void TexFixWritten(ID3D11Resource* r) {
   if (!r || r_cleaned.empty()) return;
   for (auto& [v, e] : r_cleaned)
     if (e.res == r && e.floor >= 0) e.floor = -2;
-}
-
-bool TexFixIsOurs(ID3D11Resource* r) {
-  if (!r) return false;
-  for (auto& [v, e] : r_cleaned)
-    if (e.tex == r) return true;
-  return false;
 }
 
 void TexFixLogStats() {

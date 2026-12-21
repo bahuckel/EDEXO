@@ -10,6 +10,9 @@ import type { NoticeDTO, NoticesSnapshotDTO, RecordRowDTO, NotifyPrefsDTO } from
 
 export type Line = Record<string, unknown>;
 
+/** The owner's extra module's notice; `id` starts with "ggg-" (it rings with the green gas giants, shared/noticeSounds.ts). */
+export type OwnerExtraNotice = Pick<NoticeDTO, "id" | "system" | "systemAddress" | "body" | "bodyKey" | "title" | "text">;
+
 /** What the service needs to know about the store, at the moment a line arrives (before it is applied). */
 export interface NoticesContext {
   /** Whether the store already has a scan of this body — a re-scan is not a find. */
@@ -127,8 +130,8 @@ export interface NoticesService {
    * step, ever. True when it was added.
    */
   announceAchievement(a: { id: string; step: number; title: string; text: string }, at: string): boolean;
-  /** A gas giant to photograph for the nudge research (server/gggResearch.ts; the developer's PC only). */
-  announceGggResearch(n: { bodyKey: string; system: string; systemAddress: number; body: string; title: string; text: string }, at: string): boolean;
+  /** A notice of the owner's extra module (server/ownerExtra.ts; his exe only): once per id, ever. True when it was added. */
+  announceOwnerExtra(n: OwnerExtraNotice, at: string): boolean;
   /**
    * Another commander's find, heard over EDDN, that one of his watch rules wants (docs/plan-01122026-eddn-watch.md):
    * once per rule and thing found, ever. True when it was added.

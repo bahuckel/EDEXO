@@ -494,10 +494,12 @@ int Count(const std::string& s, const std::string& what) {
   return n;
 }
 
-// ---- the frame log (framelog.h, owner 2026-12-17) ------------------------------------------------------------------------
-// A device with a swap chain (a window never shown); each frame a float target is drawn, its left half NaN, then read
-// into the back buffer and presented. A `framelog` file asks for 2 frames: the text, the snapshots (the target as the
-// back buffer's draw read it, the back buffer at frame 1's end) and the NaN count are checked.
+#ifdef EDEXO_HUD_EXT
+#include "selftest_ext.h"
+#endif
+
+// ---- the texture fix (texfix.h) -------------------------------------------------------------------------------------------
+// On a second device, with a swap chain (a window never shown). An extra part's own checks run here too (ExtTest).
 const char kFlVs[] =
     "float4 main(uint id : SV_VertexID) : SV_Position {\n"
     "  float2 p = float2((id << 1) & 2, id & 2);\n"
@@ -513,49 +515,7 @@ const char kFlPsRead[] =
     "SamplerState s0 : register(s0);\n"
     "float4 main(float4 pos : SV_Position) : SV_Target { return saturate(t0.Sample(s0, pos.xy / 64)); }\n";
 
-// The frame logs a run left behind (a file each, and a folder each: PNGs, DDS files, the strips).
-void DeleteFrameLogs(const std::wstring& dir) {
-  WIN32_FIND_DATAW f;
-  HANDLE h = FindFirstFileW((dir + L"\\framelog-*").c_str(), &f);
-  if (h == INVALID_HANDLE_VALUE) return;
-  do {
-    const std::wstring p = dir + L"\\" + f.cFileName;
-    if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-      WIN32_FIND_DATAW g;
-      HANDLE k = FindFirstFileW((p + L"\\*").c_str(), &g);
-      if (k != INVALID_HANDLE_VALUE) {
-        do
-          if (!(g.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) DeleteFileW((p + L"\\" + g.cFileName).c_str());
-        while (FindNextFileW(k, &g));
-        FindClose(k);
-      }
-      RemoveDirectoryW(p.c_str());
-    } else {
-      DeleteFileW(p.c_str());
-    }
-  } while (FindNextFileW(h, &f));
-  FindClose(h);
-}
-
-// The first file matching `pattern` (empty if none), and how many there are.
-std::wstring FirstFile(const std::wstring& dir, const std::wstring& pattern, int* count = nullptr) {
-  WIN32_FIND_DATAW f;
-  std::wstring first;
-  int n = 0;
-  HANDLE h = FindFirstFileW((dir + L"\\" + pattern).c_str(), &f);
-  if (h != INVALID_HANDLE_VALUE) {
-    do {
-      if (first.empty()) first = dir + L"\\" + f.cFileName;
-      ++n;
-    } while (FindNextFileW(h, &f));
-    FindClose(h);
-  }
-  if (count) *count = n;
-  return first;
-}
-
-void FrameLogTest(HMODULE hud, const std::wstring& dir) {
-  DeleteFrameLogs(dir);
+void TexFixTest(HMODULE hud, const std::wstring& dir) {
   WNDCLASSW wc{};
   wc.lpfnWndProc = DefWindowProcW;
   wc.hInstance = GetModuleHandleW(nullptr);
@@ -563,7 +523,7 @@ void FrameLogTest(HMODULE hud, const std::wstring& dir) {
   RegisterClassW(&wc);
   HWND wnd = CreateWindowExW(0, wc.lpszClassName, L"edexo-hud selftest", WS_OVERLAPPEDWINDOW, 0, 0, 64, 64, nullptr,
                              nullptr, wc.hInstance, nullptr);  // never shown
-  Check(wnd != nullptr, "frame log: a hidden window for the swap chain");
+  Check(wnd != nullptr, "texture fix: a hidden window for the swap chain");
   if (!wnd) return;
   auto create = reinterpret_cast<PFN_D3D11_CREATE_DEVICE_AND_SWAP_CHAIN>(
       GetProcAddress(hud, "D3D11CreateDeviceAndSwapChain"));
@@ -583,7 +543,7 @@ void FrameLogTest(HMODULE hud, const std::wstring& dir) {
   HRESULT hr = create ? create(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &sd, &swap,
                                &dev, nullptr, &ctx)
                       : E_FAIL;
-  Check(SUCCEEDED(hr) && swap && dev && ctx, "frame log: a device with a swap chain through the DLL");
+  Check(SUCCEEDED(hr) && swap && dev && ctx, "texture fix: a device with a swap chain through the DLL");
   if (FAILED(hr) || !swap || !dev || !ctx) {
     DestroyWindow(wnd);
     return;
@@ -626,7 +586,7 @@ void FrameLogTest(HMODULE hud, const std::wstring& dir) {
   rsd.DepthClipEnable = TRUE;
   ID3D11RasterizerState* rs = nullptr;
   dev->CreateRasterizerState(&rsd, &rs);
-  Check(bbv && hdrRtv && hdrSrv && vs && psNan && psRead && smp && rs, "frame log: the test's targets and shaders");
+  Check(bbv && hdrRtv && hdrSrv && vs && psNan && psRead && smp && rs, "texture fix: the test's targets and shaders");
 
   // The texture fix for the read shader (by its fingerprint, FNV-1a 64 as the DLL takes it): its draw must read through
   // a clamped copy of the wrap sampler.
@@ -639,104 +599,28 @@ void FrameLogTest(HMODULE hud, const std::wstring& dir) {
   snprintf(fix, sizeof(fix), "fix = 1\r\nmode = clamp\r\nps = %016llX\r\n", fp);
   WriteFileBytes(dir + L"\\texture_fix.ini", fix, static_cast<DWORD>(strlen(fix)));
   Sleep(800);  // the worker reads it within 300 ms
-  const char ask[] = "frames = 2\r\n";
-  WriteFileBytes(dir + L"\\framelog", ask, sizeof(ask) - 1);
   const D3D11_VIEWPORT vp{0, 0, 64, 64, 0, 1};
-  const float black[4] = {0, 0, 0, 1};
   ID3D11ShaderResourceView* none = nullptr;
-  std::wstring txt;
-  for (ULONGLONG t0 = GetTickCount64(); GetTickCount64() - t0 < 10000 && txt.empty();) {
-    if (bbv && hdrRtv) {
-      ctx->ClearRenderTargetView(hdrRtv, black);
-      ctx->OMSetRenderTargets(1, &hdrRtv, nullptr);
-      ctx->RSSetViewports(1, &vp);
-      ctx->RSSetState(rs);
-      ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-      ctx->IASetInputLayout(nullptr);
-      ctx->VSSetShader(vs, nullptr, 0);
-      ctx->PSSetShader(psNan, nullptr, 0);
-      ctx->Draw(3, 0);
-      ctx->OMSetRenderTargets(1, &bbv, nullptr);
-      ctx->PSSetShader(psRead, nullptr, 0);
-      ctx->PSSetShaderResources(0, 1, &hdrSrv);
-      ctx->PSSetSamplers(0, 1, &smp);
-      ctx->Draw(3, 0);
-      ctx->PSSetShaderResources(0, 1, &none);
-    }
+  if (bbv && hdrRtv) {
+    ctx->RSSetViewports(1, &vp);
+    ctx->RSSetState(rs);
+    ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    ctx->IASetInputLayout(nullptr);
+    ctx->VSSetShader(vs, nullptr, 0);
+    ctx->OMSetRenderTargets(1, &hdrRtv, nullptr);
+    ctx->PSSetShader(psNan, nullptr, 0);
+    ctx->Draw(3, 0);
+    ctx->OMSetRenderTargets(1, &bbv, nullptr);
+    ctx->PSSetShader(psRead, nullptr, 0);
+    ctx->PSSetShaderResources(0, 1, &hdrSrv);
+    ctx->PSSetSamplers(0, 1, &smp);
+    ctx->Draw(3, 0);
+    ctx->PSSetShaderResources(0, 1, &none);
     swap->Present(0, 0);
-    Sleep(15);
-    txt = FirstFile(dir, L"framelog-*.txt");
   }
-  Sleep(500);  // the writer's last bytes
-  Check(!txt.empty(), "frame log: the `framelog` file got a capture, written as framelog-<time>.txt");
-  std::string text;
-  if (!txt.empty()) {
-    std::ifstream f(txt, std::ios::binary);
-    std::stringstream ss;
-    ss << f.rdbuf();
-    text = ss.str();
-  }
-  Check(text.find("at a frame's first draw") != std::string::npos,
-        "frame log: the capture started at a frame's first draw (after the back buffer)");
-  Check(text.find("---- frame 2") != std::string::npos && text.find("---- frame 3") == std::string::npos,
-        "frame log: frames = 2 gave two whole frames");
-  Check(text.find("Texture2D 64x64 mips 1 array 1 R16G16B16A16_FLOAT") != std::string::npos &&
-            text.find("BACK BUFFER") != std::string::npos && text.find("*BB") != std::string::npos,
-        "frame log: the float target and the back buffer described, the back buffer marked");
-  Check(text.find("ClearRenderTargetView R") != std::string::npos, "frame log: the clears logged");
-  Check(text.find(" ps=") != std::string::npos && text.find(" vs=") != std::string::npos &&
-            text.find("ps=?") == std::string::npos && text.find("vs=?") == std::string::npos,
-        "frame log: every draw's shaders known by their fingerprint");
-  Check(text.find("trilinear") != std::string::npos && text.find("address wrap wrap wrap") != std::string::npos,
-        "frame log: the sampler described");
-  Check(text.find("address clamp clamp clamp") != std::string::npos,
-        "texture fix: the listed shader's draw read through a clamped copy of the wrap sampler");
-  Check(text.find("nan 2048") != std::string::npos && text.find("tone-mapped") != std::string::npos,
-        "frame log: the float target's 2048 NaN pixels counted, its values above 1 tone-mapped");
-  Check(text.find("-read-") != std::string::npos && text.find("final-frame1") != std::string::npos,
-        "frame log: snapshots of the target as read and of the back buffer at frame 1's end");
-  int pngs = 0;
-  const std::wstring folder = txt.empty() ? std::wstring() : txt.substr(0, txt.size() - 4);
-  if (!folder.empty()) FirstFile(folder, L"*.png", &pngs);
-  Check(pngs >= 2, "frame log: the snapshots saved as PNG");
-  int ddss = 0;
-  if (!folder.empty()) FirstFile(folder, L"*.dds", &ddss);
-  Check(ddss >= 1 && text.find("raw values in the .dds") != std::string::npos,
-        "frame log: the float target's raw values saved as DDS too");
-  // The strips: 32 rows of each screen-size target after every draw of frame 1. The float target is the back buffer's
-  // size, so its strip after the NaN draw holds NaN at x 0 and 2.0 (half 0x4000) in red at x 40.
-  std::string stripsTxt, stripsBin;
-  if (!folder.empty()) {
-    std::ifstream a(folder + L"\\strips.txt", std::ios::binary), b(folder + L"\\strips.bin", std::ios::binary);
-    std::stringstream sa, sb;
-    sa << a.rdbuf();
-    sb << b.rdbuf();
-    stripsTxt = sa.str();
-    stripsBin = sb.str();
-  }
-  bool stripOk = false;
-  for (size_t at = stripsTxt.find('\n'); at != std::string::npos && at + 1 < stripsTxt.size();
-       at = stripsTxt.find('\n', at + 1)) {
-    int n = 0, res = 0;
-    unsigned long long call = 0;
-    char fmt[48] = {};
-    unsigned w = 0, rows = 0, bpp = 0;
-    size_t off = 0;
-    if (sscanf_s(stripsTxt.c_str() + at + 1, "%d %llu R%d %47s %u %u %u %zu", &n, &call, &res, fmt,
-                 static_cast<unsigned>(sizeof(fmt)), &w, &rows, &bpp, &off) != 8)
-      continue;
-    if (strcmp(fmt, "R16G16B16A16_FLOAT") || w != 64 || rows != 32 || bpp != 8) continue;
-    if (off + 64 * 32 * 8 > stripsBin.size()) break;
-    uint16_t p0 = 0, p40 = 0;
-    memcpy(&p0, stripsBin.data() + off, 2);
-    memcpy(&p40, stripsBin.data() + off + 40 * 8, 2);
-    stripOk = (p0 & 0x7C00) == 0x7C00 && (p0 & 0x3FF) != 0 && p40 == 0x4000;
-    break;
-  }
-  Check(stripOk && stripsTxt.find("R8G8B8A8_UNORM 64 32 4") != std::string::npos,
-        "frame log: strips.txt/.bin hold the float target's rows after its draw (NaN at x 0, 2.0 at x 40) and the "
-        "back buffer's");
-  Check(text.find("FAULT") == std::string::npos, "frame log: no faults");
+#ifdef EDEXO_HUD_EXT
+  if (bbv && hdrRtv) ExtTest({dev, ctx, swap, bbv, hdrRtv, hdrSrv, vs, psNan, psRead, smp, rs}, dir);
+#endif
 
   // The texture fix, mode clean: an 8x8 picture, read point by point by the listed shader into a 64x64 target. Columns
   // 0-1 red with alpha 3 (an island of its own), column 2 empty, column 3 red with alpha 3 touching columns 4-7, green
@@ -1104,7 +988,7 @@ int wmain(int argc, wchar_t** argv) {
   }
   PanelModeTest(dev, ctx, dir, panel, panelClear, blueClear, noCull, pipeName);
   if (auto dbg = reinterpret_cast<void(WINAPI*)(void*)>(GetProcAddress(hud, "EdexoHud_Debug"))) dbg(ctx);
-  FrameLogTest(hud, dir);  // a second device (with a swap chain): the DLL watches it from here on
+  TexFixTest(hud, dir);  // a second device (with a swap chain): the DLL watches it from here on
   // Review 2026-12-18: a device made on another thread after the draws (an overlay's test device) is not watched; the
   // switch freed the render thread's state under it.
   {
@@ -1176,8 +1060,9 @@ int wmain(int argc, wchar_t** argv) {
             log.find("mip 0 (8x8) alpha 0: 8, 1-2: 0, 3-8: 24, 9-32: 0, 33-128: 0, 129-254: 0, 255: 32") !=
                 std::string::npos,
         "log: mode clean read, the picture's alpha counted once, its copy made for floor 8, floor 0 and island 8");
-  Check(Count(log, "frame log ready") == 1 && log.find("frame log written:") != std::string::npos,
-        "log: the frame log ready once, and its capture written");
+#ifdef EDEXO_HUD_EXT
+  ExtLogTest(log);
+#endif
   Check(log.find("(same); Draw slot ours 1") != std::string::npos,
         "log: at the end the context still has our table (Windows' own rewrites did not drop the hooks)");
   {

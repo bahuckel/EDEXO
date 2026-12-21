@@ -8,13 +8,21 @@
  */
 /* global console, process */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..", "..");
-const out = join(root, "build", "native", "edexo-hud");
+/*
+  --ext <folder>: that folder's .cpp files compiled in too (src/ext.h), into build/native/edexo-hud-ext; its selftest_ext.h
+  adds its checks to --test. Without it, as in every release, the DLL has no extra part.
+*/
+const extAt = process.argv.indexOf("--ext");
+const ext = extAt > 0 ? resolve(process.argv[extAt + 1] ?? "") : null;
+if (ext && !existsSync(join(ext, "selftest_ext.h"))) throw new Error(`--ext: no extra part in ${ext}`);
+const extSources = ext ? readdirSync(ext).filter((f) => f.endsWith(".cpp")) : [];
+const out = join(root, "build", "native", ext ? "edexo-hud-ext" : "edexo-hud");
 const gen = join(out, "gen");
 mkdirSync(gen, { recursive: true });
 
@@ -115,6 +123,8 @@ const vs = execFileSync(vswhere, ["-latest", "-products", "*", "-property", "ins
 const vcvars = join(vs, "VC", "Auxiliary", "Build", "vcvars64.bat");
 
 const src = join(here, "src");
+const sources = ["proxy", "hooks", "log", "overlay", "geometry", "texfix", "fileout"];
+const extFlags = ext ? ` /DEDEXO_HUD_EXT /I "${src}" /I "${ext}"` : "";
 const cmd = [
   `call "${vcvars}" >nul`,
   `cd /d "${out}"`,
@@ -127,14 +137,16 @@ const cmd = [
   `fxc /nologo /O3 /T vs_5_0 /E VsFull /Vn kTexFixVs /Fh "${join(gen, "texfix_vs.h")}" "${join(src, "texfix.hlsl")}" >nul`,
   `fxc /nologo /O3 /T ps_5_0 /E PsClean /Vn kTexFixPs /Fh "${join(gen, "texfix_ps.h")}" "${join(src, "texfix.hlsl")}" >nul`,
   [
-    "cl /nologo /c /O2 /MT /EHsc /std:c++20 /W4 /WX /Zi /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN",
+    `cl /nologo /c /O2 /MT /EHsc /std:c++20 /W4 /WX /Zi /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN${extFlags}`,
     `/I "${gen}"`,
-    `"${join(src, "proxy.cpp")}" "${join(src, "hooks.cpp")}" "${join(src, "log.cpp")}" "${join(src, "overlay.cpp")}" "${join(src, "geometry.cpp")}" "${join(src, "framelog.cpp")}" "${join(src, "texfix.cpp")}" "${join(src, "fileout.cpp")}"`,
+    ...sources.map((f) => `"${join(src, `${f}.cpp`)}"`),
+    ...extSources.map((f) => `"${join(ext, f)}"`),
   ].join(" "),
   [
     "link /nologo /DLL /OUT:edexo_hud.dll /DEBUG /PDBALTPATH:edexo_hud.pdb /OPT:REF /OPT:ICF",
     `/DEF:"${join(gen, "edexo_hud.def")}"`,
-    "proxy.obj hooks.obj log.obj overlay.obj geometry.obj framelog.obj texfix.obj fileout.obj thunks.obj kernel32.lib user32.lib ole32.lib windowscodecs.lib",
+    ...[...sources, ...extSources.map((f) => f.replace(/\.cpp$/, ""))].map((f) => `${f}.obj`),
+    "thunks.obj kernel32.lib user32.lib ole32.lib windowscodecs.lib",
   ].join(" "),
 ].join(" && ");
 
@@ -157,7 +169,7 @@ if (process.argv.includes("--test")) {
     [
       `call "${vcvars}" >nul`,
       `cd /d "${out}"`,
-      `cl /nologo /O2 /MT /EHsc /std:c++20 /W4 /WX /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN "${join(here, "test", "selftest.cpp")}" /Fe:selftest.exe /link kernel32.lib user32.lib`,
+      `cl /nologo /O2 /MT /EHsc /std:c++20 /W4 /WX /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN${extFlags} "${join(here, "test", "selftest.cpp")}" /Fe:selftest.exe /link kernel32.lib user32.lib`,
       `"${join(out, "selftest.exe")}" "${logDir}" "${join(out, "edexo_hud.dll")}"`,
     ].join(" && "),
   );

@@ -23,8 +23,8 @@
 #include <utility>
 #include <vector>
 
+#include "ext.h"
 #include "fileout.h"
-#include "framelog.h"
 #include "texfix.h"
 #include "geometry.h"
 #include "log.h"
@@ -443,8 +443,8 @@ DWORD WINAPI Worker(void*) {
         Log("overlay: dump done");
       }
     }
-    FrameLogCheckFile(dir);  // a `framelog` file asks for a frame log (framelog.h)
-    TexFixCheckFile(dir);    // texture_fix.ini (texfix.h)
+    TexFixCheckFile(dir);  // texture_fix.ini (texfix.h)
+    ExtWorker(dir, wic);   // an extra part's own (ext.h); nothing in a plain build
     for (;;) {
       DumpJob job;
       AcquireSRWLockExclusive(&g_lock);

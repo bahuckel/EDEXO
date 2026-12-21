@@ -1,7 +1,7 @@
 /*
   The start's notice services (edexoBootstrap.ts startEdexo, 1.4.4 refactor; moved unchanged, same order): the session
   log, the unknown exobiology log, achievement notices, the bell, the EDDN watch with its feed and timer, the procgen
-  checks and the nudge research log.
+  checks.
 */
 import path from "node:path";
 import { plottedRevision, plottedSystems } from "./navRouteLog.js";
@@ -11,7 +11,6 @@ import { getCachedSpeciesDatabase, setCodexFirstLowChanceKept } from "./snapshot
 import { getProjectRoot, resolveCommanderDataDir, resolveUserSettingsJsonPath, resolveStarChecksPath } from "./paths.js";
 import { SessionLog } from "./sessionLog.js";
 import { createUnknownExobioLog } from "./exobioUnknown.js";
-import { createGggResearch } from "./gggResearch.js";
 import { createNoticesService } from "./notices.js";
 import { createEddnWatch } from "./eddn/eddnWatch.js";
 import { createEddnWatchNotices } from "./eddn/eddnWatchNotices.js";
@@ -153,9 +152,4 @@ export function createNoticeServices(ctx: BootContext): void {
   }, 60_000);
   eddnTick.unref?.();
   ctx.eddnTick = eddnTick;
-  /* The nudge research log: the developer's PC only, where `ggg-research.on` is (server/gggResearch.ts). */
-  ctx.gggResearch = createGggResearch({
-    dir: path.dirname(resolveUserSettingsJsonPath()),
-    notify: (n, at) => notices.announceGggResearch(n, at),
-  });
 }

@@ -1,5 +1,5 @@
 // edexo_hud.dll's texture fix (owner 2026-12-17, docs/plan-1.4.8.md item 15): since the game's 4.5.0.0 update the
-// system map shows streaks beside the bodies. Frame logs (framelog.h) found them: the bodies' small icons (atmosphere,
+// system map shows streaks beside the bodies. Logs of the game's own draws found them: the bodies' small icons (atmosphere,
 // landable; 1024x1024 and smaller BC7 pictures drawn with ordinary alpha blending) write faint colour, about 1e-5 in the
 // HDR scene, where their pictures should be empty; the map is so dark that the game's exposure lifts that to visible
 // red/blue streaks. Hiding those draws removed the streaks; clamping their sampler did not. A floor of 8 on the pictures'
@@ -31,7 +31,5 @@ int TexFixBefore(ID3D11DeviceContext* c);
 void TexFixAfter(ID3D11DeviceContext* c);
 // The render thread: the game wrote this resource (copy, update, mips); a clean copy of it is made again.
 void TexFixWritten(ID3D11Resource* r);
-// One of the fix's own clean copies (the frame log never saves them).
-bool TexFixIsOurs(ID3D11Resource* r);
 // One line for the 10 s summary.
 void TexFixLogStats();

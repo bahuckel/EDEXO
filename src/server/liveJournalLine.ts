@@ -7,7 +7,6 @@ import type { JournalLine } from "../shared/types.js";
 import type { GameStateStore } from "./gameState.js";
 import type { JournalLineAt } from "./journalWatcher.js";
 import type { NoticesContext, NoticesService } from "./notices.js";
-import type { GggResearch } from "./gggResearch.js";
 import type { AchievementWatch } from "./achievementNotices.js";
 import type { NeutronLive, Here } from "./neutronLive.js";
 import type { NeutronReplanner } from "./neutronReplan.js";
@@ -36,7 +35,6 @@ export type LiveJournalLineDeps = {
   projectRoot: string;
   notices: NoticesService;
   noticesContext: NoticesContext;
-  gggResearch: GggResearch;
   achievementWatch: AchievementWatch;
   maybeAutoFetchOnArrival: (line: JournalLine) => void;
   canonnUploader: Offer;
@@ -80,7 +78,6 @@ export function createLiveJournalLine(d: LiveJournalLineDeps): (line: JournalLin
     try {
       // Before the store applies it: a body the store already has is a re-scan, not a find.
       notices.observe(line, noticesContext);
-      d.gggResearch.observe(line);
       // Read before apply() closes the run: the tracker files an Analyse under the run's body too.
       const ownLine = store.ownBodyForAnalyse(line);
       d.achievementWatch.prime();

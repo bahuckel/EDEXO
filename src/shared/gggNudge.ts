@@ -15,7 +15,7 @@
  * - a giant in a maybe range whose layers can change (`MAYBE_MIN_LAYERS`): nudged or not, by eye;
  * - a giant that cannot be nudged, as the reference for what each band looks like in its class, until
  *   `REFERENCES_PER_CLASS` of the class have been logged.
- * Only on the developer's own PC (server/gggResearch.ts); nobody else is asked for photos.
+ * The model only: nothing in the app asks anyone for photos.
  */
 import {
   cracksOf,

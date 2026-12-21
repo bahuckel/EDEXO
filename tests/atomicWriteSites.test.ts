@@ -23,7 +23,6 @@ const RAW: Record<string, string> = {
   "src/server/routes/journalSettingsRoutes.ts": "the feeder inbox: a temporary name there would be picked up as a route",
   "src/server/exoOutlierLog.ts": "appends to a log",
   "src/server/exobioUnknown.ts": "appends to a log",
-  "src/server/gggResearch.ts": "appends to a log",
   "src/server/scanLocateLog.ts": "appends to a log",
   "src/server/boxelStarMissLog.ts": "appends to a log",
   "src/server/neutronCheckLog.ts": "appends to a log",

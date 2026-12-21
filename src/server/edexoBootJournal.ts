@@ -23,7 +23,7 @@ import { APP_USER_AGENT, APP_VERSION } from "./appVersion.js";
 import { buildEncyclopediaPayload, getCachedSpeciesDatabase, getCachedPrices } from "./snapshot.js";
 import { createGamePresence } from "./gamePresence.js";
 import { buildFieldGuide } from "./fieldGuide.js";
-import { getProjectRoot } from "./paths.js";
+import { getProjectRoot, resolveUserSettingsJsonPath } from "./paths.js";
 import { persistJournalDirPreference } from "./journalDirPreference.js";
 import { buildExoMinimapDto, buildExoOrganicOverlayDto } from "./exoOrganicTracker.js";
 import { portMovedNote } from "./listenPort.js";
@@ -36,6 +36,7 @@ import { createJournalPipeline } from "./journalPipeline.js";
 import { createSpeciesDataWatcher } from "./speciesDataWatcher.js";
 import { createLiveJournalLine } from "./liveJournalLine.js";
 import type { BootContext } from "./edexoBootContext.js";
+import { startOwnerExtra } from "./ownerExtra.js";
 
 export function createJournalServices(ctx: BootContext): void {
   const { store, projectRoot, notices, push, pushFlush } = ctx;
@@ -114,6 +115,15 @@ export function createJournalServices(ctx: BootContext): void {
     },
   });
 
+  // The owner's extra module, his exe only (ownerExtra.ts): nothing anywhere else.
+  ctx.stopOwnerExtra = startOwnerExtra({
+    projectRoot,
+    settingsDir: path.dirname(resolveUserSettingsJsonPath()),
+    store,
+    notices,
+    push,
+  });
+
   // Carriers & Stations refresh themselves once fetched (dataAutoRefresh.ts): 12 h / 24 h unless changed.
   ctx.dataAutoRefresh = startDataAutoRefresh(() => push());
 
@@ -124,7 +134,6 @@ export function createJournalServices(ctx: BootContext): void {
       projectRoot,
       notices,
       noticesContext: ctx.noticesContext,
-      gggResearch: ctx.gggResearch,
       achievementWatch: ctx.achievementWatch,
       maybeAutoFetchOnArrival,
       canonnUploader,

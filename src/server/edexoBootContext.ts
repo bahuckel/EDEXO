@@ -22,7 +22,6 @@ import type { createEddnWatchNotices } from "./eddn/eddnWatchNotices.js";
 import type { createEddnWatch } from "./eddn/eddnWatch.js";
 import type { EddnCollector } from "./eddn/collector.js";
 import type { createProcgenChecks, knownStarsIndex } from "./procgenChecks.js";
-import type { createGggResearch } from "./gggResearch.js";
 import type { createSavedBoxels } from "./savedBoxels.js";
 import type { createBoxelRun } from "./boxelRun.js";
 import type { createNeutronLive } from "./neutronLive.js";
@@ -90,7 +89,8 @@ export type BootContext = {
   eddnWatch: ReturnType<typeof createEddnWatch>;
   eddnTick: ReturnType<typeof setInterval>;
   eddnCollector: EddnCollector;
-  gggResearch: ReturnType<typeof createGggResearch>;
+  /** Stops the owner's extra module (ownerExtra.ts), where there is one. */
+  stopOwnerExtra: Promise<() => void>;
 
   // Boxels and the neutron route (edexoBootBoxels.ts).
   savedBoxels: ReturnType<typeof createSavedBoxels>;

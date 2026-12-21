@@ -206,6 +206,15 @@ if (process.env.EDEXO_OWNER_TOOLS === "1") {
   if (existsSync(join(res, "web", "index.html"))) {
     writeFileSync(join(res, "owner-tools.flag"), "Research tools on (owner build only; never ship this file).\n", "utf8");
     console.info("[dist:win] owner tools: on in win-unpacked only");
+    // The owner's own extra parts (native/edexo-hud/src/ext.h, src/server/ownerExtra.ts): EDEXO_OWNER_EXTRA names his
+    // script, outside this repository, that builds them into this resources folder.
+    const extra = process.env.EDEXO_OWNER_EXTRA;
+    if (extra) {
+      const r = spawnSync(process.execPath, [extra, process.cwd(), res], { stdio: "inherit" });
+      if (r.status !== 0) throw new Error(`EDEXO_OWNER_EXTRA failed (${r.status ?? r.error?.message})`);
+    } else {
+      console.warn("[dist:win] owner tools: EDEXO_OWNER_EXTRA not set, win-unpacked has none of the owner's extra parts");
+    }
   }
 }
 
