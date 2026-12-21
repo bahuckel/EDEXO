@@ -4,6 +4,7 @@
   (1.4.4 split).
 */
 import { greenCodexId, isK10CodexName } from "../shared/greenGasGiant.js";
+import { isNspCodexName } from "../shared/nspOutlook.js";
 import { add, num, shortBodyName, str, type NoticesCore } from "./noticesCore.js";
 import type { Line, NoticesContext } from "./noticesTypes.js";
 
@@ -11,17 +12,31 @@ import type { Line, NoticesContext } from "./noticesTypes.js";
 const NSP_DROP_WINDOW_MS = 3 * 60_000;
 export const NSP_SIGNAL = /^\$fixed_event_life_/i;
 
+/**
+ * The two regions where a K10-Type Anomaly, an NSP that spawns only around green gas giants, can be met (edGGG; the
+ * EDDN codex: 8 of 8 K10 systems hold a catalogued GGG, 4 in each, docs/ggg-k10-21122026.md).
+ */
+export const K10_REGIONS: readonly string[] = ["Galactic Centre", "Ryker's Hope"];
+/** An NSP signal in a planet's ring (the K10s of ringed GGGs sit there) rather than in open space. */
+const NSP_RING = /^\$fixed_event_life_ring/i;
+
 export function onNspSignal(c: NoticesCore, line: Line, ctx: NoticesContext): boolean {
   if (!c.state.prefs.nsp) return false;
   if (str(line.SignalType) !== "Codex" && !NSP_SIGNAL.test(str(line.SignalName))) return false;
   const cur = ctx.currentSystem();
   const addr = num(line.SystemAddress) ?? cur.address;
+  const ring = NSP_RING.test(str(line.SignalName));
+  const region = c.pos && ctx.regionAt ? ctx.regionAt(c.pos) : null;
+  const k10Region = region != null && K10_REGIONS.includes(region);
+  const where = `In ${cur.name}${ring ? ", in a planet's ring" : ""}`;
   return add(c, {
     id: `nsp:${addr ?? cur.name}`,
     at: str(line.timestamp) || new Date(c.now()).toISOString(),
     kind: "nsp",
-    title: "Notable stellar phenomenon",
-    text: `In ${cur.name} — drop in at the signal to see which`,
+    title: k10Region ? "Notable stellar phenomenon — could be a K10" : "Notable stellar phenomenon",
+    text: k10Region
+      ? `${where} — in ${region} a K10-Type Anomaly spawns only around a green gas giant: drop in to see which, and check the gas giants${ring ? " with rings" : ""}`
+      : `${where} — drop in at the signal to see which`,
     system: cur.name,
     systemAddress: addr,
     body: null,
@@ -89,30 +104,47 @@ export function onGreenCodex(c: NoticesCore, line: Line, ctx: NoticesContext): b
   return false;
 }
 
+/**
+ * A phenomenon named: every codex entry of an NSP family (owner 2026-12-21: "any NSP and its type should be equal to a
+ * notice"), and any codex entry within NSP_DROP_WINDOW_MS of dropping at an NSP signal (a family the list misses).
+ * One notice per type per system; it answers the general "one is here" notice of the signal.
+ */
 export function onCodex(c: NoticesCore, line: Line): boolean {
   const { state } = c;
+  if (!state.prefs.nsp) return false;
   const drop = c.nspDrop;
-  if (!drop || !state.prefs.nsp) return false;
   const atMs = Date.parse(str(line.timestamp));
-  if (!Number.isFinite(atMs) || atMs - drop.atMs > NSP_DROP_WINDOW_MS || atMs < drop.atMs) return false;
-  const addr = num(line.SystemAddress) ?? drop.systemAddress;
-  if (drop.systemAddress != null && addr !== drop.systemAddress) return false;
-  c.nspDrop = null;
+  const lineAddr = num(line.SystemAddress);
+  const inDrop =
+    drop != null &&
+    Number.isFinite(atMs) &&
+    atMs >= drop.atMs &&
+    atMs - drop.atMs <= NSP_DROP_WINDOW_MS &&
+    (drop.systemAddress == null || (lineAddr ?? drop.systemAddress) === drop.systemAddress);
+  const codexName = str(line.Name);
+  if (!inDrop && !isNspCodexName(codexName)) return false;
+  if (inDrop) c.nspDrop = null;
+  const system = str(line.System) || drop?.system || "";
+  const addr = lineAddr ?? drop?.systemAddress ?? null;
   const name = str(line.Name_Localised) || "Notable stellar phenomenon";
   const codexNew = line.IsNewEntry === true;
+  const k10 = isK10CodexName(codexName);
   // The general "one is here" notice is answered: drop it if still unread.
-  state.items = state.items.filter((n) => n.id !== `nsp:${addr ?? drop.system}`);
-  add(c, {
-    id: `nsp:${addr ?? drop.system}:${num(line.EntryID) ?? name}`,
-    at: str(line.timestamp),
+  const before = state.items.length;
+  state.items = state.items.filter((n) => n.id !== `nsp:${addr ?? system}`);
+  const added = add(c, {
+    id: `nsp:${addr ?? system}:${num(line.EntryID) ?? name}`,
+    at: str(line.timestamp) || new Date(c.now()).toISOString(),
     kind: "nsp",
     title: codexNew ? `${name} — new codex entry` : name,
-    text: `Notable stellar phenomenon in ${str(line.System) || drop.system}`,
-    system: str(line.System) || drop.system,
+    text: k10
+      ? `Notable stellar phenomenon in ${system} — a K10 spawns only around a green gas giant: check the gas giants here`
+      : `Notable stellar phenomenon in ${system}`,
+    system,
     systemAddress: addr,
     body: null,
     bodyKey: null,
     codexNew,
   });
-  return true;
+  return added || state.items.length !== before;
 }

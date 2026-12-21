@@ -29,6 +29,8 @@ export interface NoticesContext {
   galacticRecord?(key: string): { largest: { radius: number; body: string }; smallest: { radius: number; body: string } } | null;
   /** Notable stellar phenomena (EDAstro's codex file) within the radius, by system, nearest first. */
   nearbyNsps?(origin: Vec3, radiusLy: number): NearbyNsp[];
+  /** The galaxy region at a point (shared/regionMap.ts), null without the map. */
+  regionAt?(origin: Vec3): string | null;
   /** The green gas giant verdict for a body being scanned (server/greenGiants.ts). */
   greenGiant?(
     rec: Pick<

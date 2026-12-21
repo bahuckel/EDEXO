@@ -235,6 +235,47 @@ describe("notices", () => {
     expect(n.list()[0]!.codexNew).toBe(true);
   });
 
+  it("every phenomenon's codex entry is a notice with its type, without a drop first (owner 2026-12-21)", () => {
+    const n = createNoticesService({ filePath: null });
+    const c = ctx();
+    const k10 = {
+      timestamp: "2026-12-21T10:00:00Z",
+      event: "CodexEntry",
+      EntryID: 1400350,
+      Name: "$Codex_Ent_L_Phn_Part_Cld_011_Name;",
+      Name_Localised: "K10-Type Anomaly",
+      System: SYS,
+      SystemAddress: ADDR,
+      IsNewEntry: true,
+    };
+    expect(n.observe(k10, c)).toBe(true);
+    expect(n.observe(k10, c)).toBe(false);
+    const nsp = n.list().filter((x) => x.kind === "nsp");
+    expect(nsp.map((x) => x.title)).toEqual(["K10-Type Anomaly — new codex entry"]);
+    expect(nsp[0]!.text).toMatch(/green gas giant/);
+    // a later entry of another type in the same system is its own notice; a biology entry is none
+    n.observe({ ...k10, EntryID: 1400160, Name: "$Codex_Ent_Gas_Clds_Light_Name;", Name_Localised: "Lagrange Cloud", IsNewEntry: false }, c);
+    n.observe({ ...k10, EntryID: 2420101, Name: "$Codex_Ent_Bacterial_01_Name;", Name_Localised: "Bacterium Aurasus - Teal" }, c);
+    expect(n.list().filter((x) => x.kind === "nsp").map((x) => x.title)).toEqual(["Lagrange Cloud", "K10-Type Anomaly — new codex entry"]);
+  });
+
+  it("an NSP signal says whether it sits in a ring, and in the two K10 regions that it could be a K10", () => {
+    const jump = (z: number) => ({ timestamp: "2026-12-21T09:00:00Z", event: "FSDJump", StarSystem: SYS, SystemAddress: ADDR, StarPos: [0, 0, z] });
+    const signal = { timestamp: "2026-12-21T09:00:05Z", event: "FSSSignalDiscovered", SystemAddress: ADDR, SignalName: "$Fixed_Event_Life_Ring;", SignalType: "Codex" };
+    const regionAt = (o: { z: number }) => (o.z > 25000 ? "Galactic Centre" : "Izanami");
+    const core = createNoticesService({ filePath: null });
+    const c1 = { ...ctx(), regionAt };
+    core.observe(jump(25900), c1);
+    core.observe(signal, c1);
+    expect(core.list().find((x) => x.kind === "nsp")).toMatchObject({ title: "Notable stellar phenomenon — could be a K10" });
+    expect(core.list().find((x) => x.kind === "nsp")!.text).toMatch(/in a planet's ring .* gas giants with rings/);
+    const out = createNoticesService({ filePath: null });
+    const c2 = { ...ctx(), regionAt };
+    out.observe(jump(100), c2);
+    out.observe({ ...signal, SignalName: "$Fixed_Event_Life_Cloud;" }, c2);
+    expect(out.list().find((x) => x.kind === "nsp")).toMatchObject({ title: "Notable stellar phenomenon", text: `In ${SYS} — drop in at the signal to see which` });
+  });
+
   it("a phone's 'Mark all read' leaves the PC-only EDDN notices unread; EDDN repeats are known (review R14, R17)", () => {
     const n = createNoticesService({ filePath: join(mkdtempSync(join(tmpdir(), "edexo-notices-")), "edexo-notices.json") });
     n.observe(scan(3, { PlanetClass: "Earthlike body" }), ctx());

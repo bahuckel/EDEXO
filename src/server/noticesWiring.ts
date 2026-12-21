@@ -21,6 +21,8 @@ import { brightestStarClass } from "./ownerPhotoTargets.js";
 import { ownerToolsOn } from "./ownerTools.js";
 import { nudgeTestOn } from "./ownerNudgeTest.js";
 import { getProjectRoot } from "./paths.js";
+import { loadRegionMap } from "./regionMapData.js";
+import { regionForCoords, type RegionMapData } from "../shared/regionMap.js";
 
 export function createNoticesWiring({
   store,
@@ -56,6 +58,9 @@ export function createNoticesWiring({
       rareStars: new Set(RARE_STAR_FAMILIES.filter((f) => (prefs.rareStars ?? DEFAULT_NOTIFY_PREFS.rareStars)[f.key]).map((f) => f.key)),
     };
   });
+  // The galaxy region map for the NSP notice (K10 regions), read once on first use; null without the file.
+  let regionMap: RegionMapData | null | undefined;
+  const regionMapOnce = (): RegionMapData | null => (regionMap === undefined ? (regionMap = loadRegionMap(getProjectRoot())) : regionMap);
   const noticesContext: NoticesContext = {
     isKnownBody: (k) => store.explorationScans.has(k) || store.soldExplorationScans.hasIfHeld(k),
     allScans: function* () {
@@ -89,6 +94,10 @@ export function createNoticesWiring({
           services: r.services,
         })),
     nearbyNsps: (origin, radiusLy) => nearbyNsp(origin, radiusLy),
+    regionAt: (origin) => {
+      const m = regionMapOnce();
+      return m ? regionForCoords(m, origin.x, origin.y, origin.z) : null;
+    },
     galacticRecord: (key) => galacticRecords().get(key) ?? null,
     greenGiant: (rec) => greenGiantForRecord(rec, greenSources()),
     // The owner's photo list, his exe only (owner 2026-12-05): a notice for a gas giant worth a System map photo.

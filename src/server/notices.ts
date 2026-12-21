@@ -27,7 +27,7 @@ import { emptyJumpRange } from "../shared/jumpRange.js";
 import { createGreenCodexMatcher } from "../shared/greenCodexMatch.js";
 import { mergeNotifyPrefs, noticeIsPcOnly, type NoticeDTO } from "../shared/notices.js";
 // The service's state is one object (noticesCore.ts) and each kind of line has its own module (1.4.4 split).
-import { add, load, save, withdrawStale, str, type NoticesCore } from "./noticesCore.js";
+import { add, load, save, starPosOf, withdrawStale, str, type NoticesCore } from "./noticesCore.js";
 import { onScan } from "./noticesScan.js";
 import { jumpLy, onJump } from "./noticesNearby.js";
 import { NSP_SIGNAL, greenCodexConfirmed, onCodex, onGreenCodex, onNspSignal } from "./noticesCodex.js";
@@ -68,6 +68,7 @@ export function createNoticesService(opts: {
     seen: new Set(state.seen),
     bests: null,
     nspDrop: null,
+    pos: null,
     voidInside: null,
     jumps: emptyJumpRange(),
     greenCodex: createGreenCodexMatcher(),
@@ -293,9 +294,13 @@ export function createNoticesService(opts: {
           changed = onCodex(c, line) || green;
           break;
         }
+        case "Location":
+          c.pos = starPosOf(line);
+          break;
         case "FSDJump":
         case "CarrierJump":
           c.nspDrop = null;
+          c.pos = starPosOf(line);
           changed = onJump(c, line, ctx);
           // The owner's repeat shots (his exe only): the bodies are scanned already, so arrival is the cue.
           if (ctx.photoRepeats) {
