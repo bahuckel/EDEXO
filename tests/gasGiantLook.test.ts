@@ -7,6 +7,7 @@ import {
   brightestStar,
   C4X_HOT,
   C4X_HOT_K,
+  CLASS_II_SPLINE,
   c4xAt,
   DEFAULT_GREEN_LAB,
   GAS_GIANT_C4X,
@@ -526,5 +527,49 @@ describe("the game's second wind number, c4.y (docs/ggg-wind-research-18122026.m
       syy += (y - my) ** 2;
     }
     expect(sxy / Math.sqrt(sxx * syy)).toBeGreaterThan(0.3);
+  });
+});
+
+describe("the two looks of a green class II (owner 2026-12-21, ggg-class2-look §9.24-§9.25)", () => {
+  const II = { planetClass: "Sudarsky class II gas giant", massEM: 712.92, radiusM: 3.9e7 };
+  const pinkness = (c: readonly number[]) => Math.min(c[0]! - c[1]!, c[2]! - c[1]!);
+
+  it("a bottom-green catalogue class II is built from 270 K: green bottom layer, a pale disc", () => {
+    const l = predictGasGiantLook({ ...II, surfaceTempK: 217.840744, bodyName: "Braisoo HD-Q d6-11 9" })!;
+    expect(l).toMatchObject({ nudge: "always", hiddenTempK: 270, ladderTempK: 270, greenStop: 0, blend: "spline" });
+    expect(l.rungs.map((r) => Math.round(r))).toEqual([270, 280, 290, 300, 310, 320, 330]);
+    const f = gasGiantField(l);
+    // a pale disc: no pink and no green but a trace of pink in the very lightest pixels (the "one thin streak")
+    for (const z of [-2.88, 0, 1.5]) expect(pinkness(f.colour(z))).toBeLessThan(0);
+    for (const z of [-2.88, 0, 1.5, 2.88]) expect(f.colour(z)[1]).toBeLessThan(f.colour(z)[0]);
+    expect(l.stopsLab[0]).toEqual(CLASS_II_SPLINE.green[0]);
+  });
+
+  it("a second-layer-green one is built from 258.333344 K: pink belts in the light top of the disc, brown below the green", () => {
+    const l = predictGasGiantLook({ ...II, surfaceTempK: 238.65065, bodyName: "Syrive KR-W d1-144 6" })!;
+    expect(l.hiddenTempK).toBe(Math.fround(258.333344));
+    expect(l.rungs[1]).toBe(270);
+    expect(l).toMatchObject({ greenStop: 1, blend: "spline" });
+    const f = gasGiantField(l);
+    expect(pinkness(f.colour(1.8))).toBeGreaterThan(0);
+    expect(pinkness(f.colour(0))).toBeLessThan(0);
+    // green dots in the lightest pixels
+    const top = f.colour(2.88);
+    expect(top[1]).toBeGreaterThan(Math.max(top[0], top[2]));
+    expect(l.stopsLab[1]).toEqual(CLASS_II_SPLINE.green[1]);
+    // the stop below the green: brown (red over green over blue)
+    const [r, g, b] = l.stops[0]!;
+    expect(r).toBeGreaterThan(g);
+    expect(g).toBeGreaterThan(b);
+  });
+
+  it("any other class II keeps the middle of its nudge range, and a hidden temperature outside it or on another class is ignored", () => {
+    const aucoths = predictGasGiantLook({ ...II, surfaceTempK: 153.434891, bodyName: "Aucoths JA-J c11-0 ABC 5" })!;
+    expect(aucoths).toMatchObject({ hiddenTempK: null, greenStop: null, blend: "kernel", ladderTempK: 265 });
+    expect(predictGasGiantLook({ ...II, surfaceTempK: 200, hiddenTempK: 300 })!.hiddenTempK).toBeNull();
+    expect(predictGasGiantLook({ ...II, planetClass: "Sudarsky class I gas giant", surfaceTempK: 100, bodyName: "Braisoo HD-Q d6-11 9" })!.hiddenTempK).toBeNull();
+    // from a known hidden temperature, EDSM's rounded surface value does not take the green away
+    const rounded = predictGasGiantLook({ ...II, surfaceTempK: 218, tempPrecise: false, hiddenTempK: 270 })!;
+    expect(rounded.greenStop).toBe(0);
   });
 });

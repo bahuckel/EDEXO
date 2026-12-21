@@ -24,7 +24,9 @@
  * always looks the same; its statistics (band count, contrast, eddies, storms) follow the class.
  *
  * Nudged giants: an always-nudged giant builds its ladder from a hidden temperature in its class's nudge range; the
- * look uses the middle of that range (class II: no green predicted until the nudge is solved).
+ * look uses the middle of that range, or the hidden temperature itself where it is known: a catalogued green class II
+ * (shared/classIIGreenLooks.ts) takes its measured one, 270 K (bottom layer green) or 258.333344 K (second layer green),
+ * and is drawn by the game's palette spline, whose overshoot above the green stop is the pink of those discs.
  */
 import {
   gasGiantDensity,
@@ -35,6 +37,7 @@ import {
   cracksOf,
   type LadderClass,
 } from "./gggLadder";
+import { classIIGreenTempK } from "./classIIGreenLooks";
 import {
   BAND_SHAPE,
   CLASS_III_SWITCH,
@@ -69,6 +72,10 @@ export interface GasGiantLookInput {
   seed?: string | number;
   /** False when the temperature is EDSM's rounded one: no default green from it (a rung "on" a crack by rounding). */
   tempPrecise?: boolean;
+  /** The body's name: a catalogued green class II takes its measured hidden temperature (shared/classIIGreenLooks.ts). */
+  bodyName?: string | null;
+  /** An always-nudged giant's hidden temperature when known (overrides the catalogue); outside the nudge range: ignored. */
+  hiddenTempK?: number | null;
 }
 
 export interface GasGiantLook {
@@ -78,6 +85,13 @@ export interface GasGiantLook {
   nudge: "none" | "maybe" | "always";
   /** For a nudged giant: the range its hidden temperature lies in. */
   nudgeRangeK: readonly [number, number] | null;
+  /** The known hidden temperature the ladder was built from (a catalogued green class II); null: none known. */
+  hiddenTempK: number | null;
+  /**
+   * How the field reads the stops: "kernel" (the Gaussian mix fitted on his photos), or "spline" (the game's palette rule)
+   * for a green class II, whose pink is that spline's overshoot above the green stop.
+   */
+  blend: "kernel" | "spline";
   rungs: number[];
   /** Crack interval of each rung (0 = below the first crack). */
   layers: number[];
@@ -198,6 +212,26 @@ export const GREEN_KERNEL_UP: Record<string, number> = { IV: 2.7 };
 let STOP_BLEND: { mode: "kernel" | "spline"; width: number } = { mode: "kernel", width: 0 };
 export function setStopBlend(mode: "kernel" | "spline", width = 0): void {
   STOP_BLEND = { mode, width };
+}
+/**
+ * A green class II drawn by the game's palette spline (look.blend "spline", shared/classIIGreenLooks.ts): the field's
+ * reach along the stops (s = FIELD.centre - spread * z) and the green stop's colour per green layer (CIELAB, tint off).
+ * The green is the game's own green stop, sRGB (4, 248, 4), at the layer's strength 1 - 0.05 k: layer 1 0.95 (Braisoo's
+ * palette reads 3.8, 235.6, 4.1), layer 2 0.90 (ggg-class2-look §9.24-§9.25). The photo green of DEFAULT_GREEN_LAB is too
+ * dim for the spline's overshoot to turn pink. The reach is fitted on the pink and green shares of ED-GGG's 15 class II
+ * pictures (fable-ggg-breakdown §15.7; docs/perf/1.4.9/c2look/c2look_fit.ts).
+ */
+export const CLASS_II_SPLINE: { spread: number; green: [Lab, Lab] } = {
+  spread: 0.75,
+  green: [
+    [81.7, -81.0, 78.0],
+    [77.8, -77.7, 74.9],
+  ],
+};
+/** Research: set the class II spline's reach (and its two greens). */
+export function setClassIISpline(spread: number, green?: [Lab, Lab]): void {
+  CLASS_II_SPLINE.spread = spread;
+  if (green) CLASS_II_SPLINE.green = [[...green[0]], [...green[1]]];
 }
 /** The game's palette rule: the seven stop weights at stop position s (1 = bottom rung ... 7 = top). */
 function splineWeights(s: number, out: number[]): void {
@@ -567,11 +601,12 @@ function fieldLab(
   greenStop: number | null = null,
   tail: Lab | null = null,
   greenUp: number | null = null,
+  spline = false,
 ): Lab {
-  const s = FIELD.centre - FIELD.spread * z;
+  const s = FIELD.centre - (spline ? CLASS_II_SPLINE.spread : FIELD.spread) * z;
   const out: Lab = [0, 0, 0];
   let sum = 0;
-  const sw = STOP_BLEND.mode === "spline" ? stopWeightsSpline(s, STOP_BLEND.width) : null;
+  const sw = spline ? stopWeightsSpline(s, 0) : STOP_BLEND.mode === "spline" ? stopWeightsSpline(s, STOP_BLEND.width) : null;
   for (let k = 0; k < 7; k++) {
     if (sw) {
       const st = stops[k]!;
@@ -704,7 +739,10 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
   if (!cls || t == null || !(t > 0)) return null;
   const nudge = nudgeOf(cls, t);
   const range = nudge === "none" ? null : nudgeRange(cls);
-  const ladderTempK = nudge === "always" && range ? (range[0] + range[1]) / 2 : t;
+  // A known hidden temperature (a catalogued green class II, or given): the ladder is built from it, not the middle.
+  const known = cls === ladderCls ? (input.hiddenTempK ?? (cls === "II" ? classIIGreenTempK(input.bodyName) : null)) : null;
+  const hiddenTempK = nudge === "always" && range && known != null && known >= range[0] && known <= range[1] ? known : null;
+  const ladderTempK = hiddenTempK ?? (nudge === "always" && range ? (range[0] + range[1]) / 2 : t);
   const density =
     input.massEM && input.radiusM && input.massEM > 0 && input.radiusM > 0 ? gasGiantDensity(input.massEM, input.radiusM) : null;
   const rungs = ladderRungs(cls, ladderTempK, density);
@@ -718,7 +756,9 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
     land a rung on a crack; a catalogued GGG's own exact 610 K stays green).
   */
   let greenIdx = -1;
-  if (input.tempPrecise !== false) {
+  // From a known hidden temperature the surface value's rounding does not matter.
+  if (hiddenTempK != null) greenIdx = rungs.findIndex((r) => cracks.includes(r));
+  else if (input.tempPrecise !== false) {
     if (ladderCls && ladderCls !== cls) {
       const ln = nudgeOf(ladderCls, t);
       const lrange = ln === "none" ? null : nudgeRange(ladderCls);
@@ -729,6 +769,7 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
     } else greenIdx = nudge === "always" ? -1 : rungs.findIndex((r) => cracks.includes(r));
   }
   const greenStop = greenIdx >= 0 ? greenIdx : null;
+  const blend = cls === "II" && hiddenTempK != null && greenStop != null ? "spline" : "kernel";
   // colour borders at the surface the ladder does not explain (class I: lighter from 140 K, cream below 25.4 K), on
   // every layer stop
   const lift: Lab = [0, 0, 0];
@@ -765,7 +806,7 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
   for (let c = 0; c < 3; c++) lift[c] = lift[c]! + so[c]!;
   const stopsLab: Lab[] = placed.map((p, k) =>
     k === greenStop
-      ? ([...DEFAULT_GREEN_LAB] as Lab)
+      ? ([...(blend === "spline" ? CLASS_II_SPLINE.green[Math.min(1, k)]! : DEFAULT_GREEN_LAB)] as Lab)
       : ([Math.min(95, Math.max(4, p.lab[0] + lift[0])), p.lab[1] + lift[1], p.lab[2] + lift[2]] as Lab),
   );
   // the lightness swing of the cloud layers under the field (stops 3-6: the dark end reaches stop 6), else the class's
@@ -775,9 +816,10 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
   const tintStep = tintStepOf(input.mainStar?.starType, input.mainStar?.subclass);
   const gain = tintStep ? (STAR_TINT_GAIN[tintStep] ?? null) : null;
   // disc = the field's middle (z 0); light / dark bands = the top / bottom 15 % of the disc's lightness (z ±1.04)
-  const disc = labToRgb(fieldLab(stopsLab, shadeLab, 0, 1, null, tailLab), gain);
-  const light = labToRgb(fieldLab(stopsLab, shadeLab, 1.04, 1, null, tailLab), gain);
-  const dark = labToRgb(fieldLab(stopsLab, shadeLab, -1.04, 1, null, tailLab), gain);
+  const spline = blend === "spline";
+  const disc = labToRgb(fieldLab(stopsLab, shadeLab, 0, 1, null, tailLab, null, spline), gain);
+  const light = labToRgb(fieldLab(stopsLab, shadeLab, 1.04, 1, null, tailLab, null, spline), gain);
+  const dark = labToRgb(fieldLab(stopsLab, shadeLab, -1.04, 1, null, tailLab, null, spline), gain);
   const shape = BAND_SHAPE[cls] ?? { at: 2, slope: 0, bands: 6 };
   // Band strength against the class's middle density (BAND_REF_DENSITY): only the density's own effect, the class's
   // level is the layers' shade (review 2026-12-11 C4).
@@ -789,6 +831,8 @@ export function predictGasGiantLook(input: GasGiantLookInput): GasGiantLook | nu
     ladderTempK,
     nudge,
     nudgeRangeK: range,
+    hiddenTempK,
+    blend,
     rungs,
     layers,
     greenStop,
@@ -1000,7 +1044,10 @@ export function gasGiantField(look: GasGiantLook): GasGiantField {
   */
   const shadeScale = tex.shade * look.bandShade;
   const colour = (v: number): Rgb =>
-    labToRgb(fieldLab(look.stopsLab, look.shadeLab, v, shadeScale, look.greenStop, look.tailLab, GREEN_KERNEL_UP[look.cls] ?? null), look.tintGain);
+    labToRgb(
+      fieldLab(look.stopsLab, look.shadeLab, v, shadeScale, look.greenStop, look.tailLab, GREEN_KERNEL_UP[look.cls] ?? null, look.blend === "spline"),
+      look.tintGain,
+    );
   return { at, colour };
 }
 

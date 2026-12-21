@@ -249,7 +249,9 @@ export function itemTitle(it: MapItem, det: SystemMapBodyDetailDTO | undefined):
   const look = it.starClass ? null : lookOf(det, null);
   if (look)
     parts.push(
-      look.nudge === "always" && look.nudgeRangeK
+      look.hiddenTempK != null && look.greenStop != null
+        ? `drawn from its measured hidden temperature of ${+look.hiddenTempK.toFixed(2)} K: cloud layer ${look.greenStop + 1} sits exactly on a colour border and keeps the default green; the pink beside it is the game's colour curve overshooting (belt pattern generated)`
+        : look.nudge === "always" && look.nudgeRangeK
         ? `drawn as predicted (its clouds use a hidden temperature of ${look.nudgeRangeK[0]}-${Math.round(look.nudgeRangeK[1])} K; the middle is shown; belt pattern generated)`
         : look.greenStop != null
           ? `drawn as predicted: cloud layer ${look.greenStop + 1} sits exactly on a colour border and keeps the default green (belt pattern generated)`
@@ -349,6 +351,7 @@ function lookOf(det: SystemMapBodyDetailDTO | undefined, mainStar: MainStar): Ga
     mainStar,
     seed: det.bodyKey || det.bodyName,
     tempPrecise: !det.edsmTemp,
+    bodyName: det.bodyName,
   });
 }
 

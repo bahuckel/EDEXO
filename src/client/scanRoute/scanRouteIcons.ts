@@ -161,6 +161,7 @@ export function bodyIcon(b: ScanRouteBodyDTO, mainStar: ScanRouteDTO["mainStar"]
       mainStar: mainStar ?? null,
       seed: bodyKey,
       tempPrecise: !b.edsmTemp,
+      bodyName: b.name,
     });
     if (look) {
       key = `giant|${JSON.stringify(look)}`;
