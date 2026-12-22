@@ -113,14 +113,12 @@ export function chancesForSignals(strengths: readonly number[], signals: number)
 
 /** What this pass did to a row's genus, for its "why this chance". */
 export interface TakeoverNote {
-  /** Candidate genera still competing, a hidden one included, and the signals left for them. */
+  /** Candidate genera still competing, and the signals left for them. */
   candidates: number;
   signals: number;
   /** The genus's chance now and before its rivals were counted, in %. */
   now: number;
   before: number;
-  /** A competing genus whose rows are not shown (Bacterium switched off). */
-  hidden: string | null;
 }
 const notes = new WeakMap<SpeciesMatch, TakeoverNote>();
 export function takeoverNote(m: SpeciesMatch): TakeoverNote | null {
@@ -138,8 +136,6 @@ const pctOf = (m: SpeciesMatch) => {
 /**
  * Before a DSS, with more candidate genera than signals: each shown genus's chance against the others.
  *
- * `asIfOn` is the same body ranked with Bacterium in the search, when its switch is off: the rows' chances are then
- * read from there, and Bacterium competes although its rows are not shown.
  */
 export function applyTakeoverPower(
   matches: SpeciesMatch[],
@@ -148,7 +144,6 @@ export function applyTakeoverPower(
   ctx: Pick<SpeciesMatchContext, "parentStarType"> | null | undefined,
   db: SpeciesDatabase,
   root: string,
-  asIfOn: SpeciesMatch[] | null = null,
 ): void {
   const signals = b.biologicalSignals;
   if (!scan || b.genusHints?.length || signals == null || !Number.isFinite(signals) || signals < 1) return;
@@ -173,19 +168,9 @@ export function applyTakeoverPower(
   /** A genus's chance before its rivals count: the model's own, as the fit read it; the shown one on a rare kind. */
   const modelPct = new Map<string, number>();
   const names = new Map<string, string>();
-  const onById = asIfOn ? new Map(asIfOn.map((m) => [m.entry.id, m])) : null;
   for (const [dir, rows] of shown) {
     names.set(dir, rows[0]!.entry.genus);
-    modelPct.set(dir, rows.reduce((a, m) => a + (onById ? pctOf(onById.get(m.entry.id) ?? m) : fitted ? (m.chanceBeforeRecal ?? pctOf(m)) : pctOf(m)), 0));
-  }
-  let hidden: string | null = null;
-  const listed = new Set(matches.map((m) => m.entry.id));
-  for (const m of asIfOn ?? []) {
-    const dir = m.entry.genusDataDir;
-    if (m.unlikely || listed.has(m.entry.id) || shown.has(dir) || sampledDirs.has(dir)) continue;
-    hidden = m.entry.genus;
-    names.set(dir, m.entry.genus);
-    modelPct.set(dir, (modelPct.get(dir) ?? 0) + pctOf(m));
+    modelPct.set(dir, rows.reduce((a, m) => a + (fitted ? (m.chanceBeforeRecal ?? pctOf(m)) : pctOf(m)), 0));
   }
 
   const dirs = [...modelPct.keys()];
@@ -205,7 +190,7 @@ export function applyTakeoverPower(
     const total = rows.reduce((a, m) => a + pctOf(m), 0);
     if (!(total > 0)) return;
     const now = chances[i]! * 100;
-    const note: TakeoverNote = { candidates: dirs.length, signals: left, now, before: Math.min(100, modelPct.get(dir)!), hidden };
+    const note: TakeoverNote = { candidates: dirs.length, signals: left, now, before: Math.min(100, modelPct.get(dir)!) };
     for (const m of rows) {
       const p = m.presenceProbabilityPercent;
       if (typeof p !== "number" || !Number.isFinite(p)) continue;

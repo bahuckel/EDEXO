@@ -1,6 +1,7 @@
 /**
  * Pieces of the species card: the foot-scan match card, the star-colour badge, the exomastery similarity content. Split out of SpeciesCard.tsx (code review D, 2026-09-27).
  */
+import { chanceTone } from "@shared/chanceTone";
 import {
   FootScanHitBlock,
   ThinSampleNote,
@@ -174,7 +175,7 @@ export function SpeciesExomasterySimilarityContent({ m }: { m: BodyComputed["mat
         <div className="species-similarity-index-col" title={EXO_PRESENCE_HELP}>
           <div className="species-similarity-index-label">
             Chance here{" "}
-            <span className="species-similarity-index-pct">
+            <span className={`species-similarity-index-pct chance--${chanceTone(pct) ?? "none"}`}>
               <strong>{pct}%</strong>
             </span>
           </div>

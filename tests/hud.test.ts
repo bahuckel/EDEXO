@@ -203,6 +203,46 @@ describe("HUD candidates", () => {
     expect(document.querySelector(".hud-list")?.textContent).toContain("Fonticulua");
   });
 
+  it("goes back to the picked body once a key or a tab was used after the target", () => {
+    HUD.render({
+      exoOverlayFocusBodyKey: "1:2",
+      targetLeads: false,
+      statusDestination: { systemAddress: 1, bodyId: 3, name: "Sys C 3" },
+      bodies: [body("1:2", "A 2", [match("Tussock", "propagito", 1)]), body("1:3", "C 3", [match("Fonticulua", "campestris", 5)])],
+    });
+    expect(document.querySelector('[data-f="body"]')?.textContent).toBe("A 2");
+    expect(document.querySelector(".hud-list")?.textContent).toContain("Tussock");
+  });
+
+  it("shows each chance in its colour, and what the filter leaves out", () => {
+    const row = (g: string, s: string, p: number) => ({ ...match(g, s, 1_000_000), presenceProbabilityPercent: p });
+    HUD.render({
+      exoOverlayFocusBodyKey: "1:2",
+      bodies: [
+        {
+          ...body("1:2", "A 2", [row("Stratum", "tectonicas", 80), row("Tussock", "propagito", 30), row("Osseus", "spiralis", 12), row("Bacterium", "vesicula", 5)]),
+          filtered: { count: 1, leader: "Bacterium Aurasus 95 %" },
+        },
+      ],
+    });
+    expect([...document.querySelectorAll(".hud-list .ch")].map((e) => [e.textContent, e.className])).toEqual([
+      ["80%", "ch ch--good"],
+      ["30%", "ch ch--fair"],
+      ["12%", "ch ch--low"],
+      ["5%", "ch ch--poor"],
+    ]);
+    expect(document.querySelector(".hud-list")?.textContent).toContain("1 outside your filter, most likely Bacterium Aurasus 95 %");
+  });
+
+  it("says when nothing here matches the filter", () => {
+    HUD.render({
+      exoOverlayFocusBodyKey: "1:2",
+      bodies: [{ ...body("1:2", "A 2", []), filtered: { count: 1, noMatch: true, leader: "Bacterium Aurasus 95 %" } }],
+    });
+    expect(document.body.textContent).toContain("Nothing here matches your filter");
+    expect(document.body.textContent).toContain("most likely Bacterium Aurasus 95 %");
+  });
+
   it("orders by value when asked", () => {
     window.localStorage.setItem("edexoHudCandOrder", "value");
     HUD.render({

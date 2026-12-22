@@ -1,12 +1,12 @@
 /**
  * More candidate genera than FSS signals: who gets them (takeoverPower.ts). The rows shown stay as they were, their
- * chances add up to the signals, and Bacterium counts as a rival with its switch off too.
+ * chances add up to the signals.
  */
 import { describe, expect, it } from "vitest";
 import { loadSpeciesDatabase } from "../src/server/snapshot.js";
 import { getProjectRoot } from "../src/server/paths.js";
 import { matchDatabaseToScan } from "../src/server/matchSpecies.js";
-import { hiddenBacteriumRows, rankCandidates } from "../src/server/candidatePipeline.js";
+import { rankCandidates } from "../src/server/candidatePipeline.js";
 import { explainChances } from "../src/server/chanceWhy.js";
 import { chancesForSignals } from "../src/server/takeoverPower.js";
 import type { BodyExoState, OrganicGenusLock, PlanetScan, SpeciesDatabase, SpeciesMatch, SpeciesMatchContext } from "../src/shared/types.js";
@@ -54,8 +54,7 @@ const ROCKY = scanOf({
   radius: 1100000,
 } as never);
 
-function run(scan: PlanetScan, signals: number, opts: { bacterium?: boolean; locks?: OrganicGenusLock[] } = {}) {
-  const includeBacterium = opts.bacterium ?? true;
+function run(scan: PlanetScan, signals: number, opts: { locks?: OrganicGenusLock[] } = {}) {
   const b = {
     key: "k",
     bodyName: "Test 2",
@@ -81,9 +80,9 @@ function run(scan: PlanetScan, signals: number, opts: { bacterium?: boolean; loc
     surfacePressureAtm: (scan.SurfacePressure ?? 0) / 101325,
   } as unknown as SpeciesMatchContext;
   const inputs = { scan, rec: null, ctx, journalHost: null };
-  const matches = matchDatabaseToScan(db, scan, null, b.organicGenusLocks, { includeBacterium, matchContext: ctx, biologicalSignals: signals })
+  const matches = matchDatabaseToScan(db, scan, null, b.organicGenusLocks, { matchContext: ctx, biologicalSignals: signals })
     .matches as SpeciesMatch[];
-  rankCandidates(matches, b, inputs, store, db, root, includeBacterium ? [] : hiddenBacteriumRows(b, inputs, db, root));
+  rankCandidates(matches, b, inputs, store, db, root);
   const genera = new Map<string, number>();
   for (const m of matches) {
     if (!m.unlikely) genera.set(m.entry.genus, (genera.get(m.entry.genus) ?? 0) + (m.presenceProbabilityPercent ?? 0));
@@ -154,22 +153,10 @@ describe("more candidates than signals", () => {
   });
 });
 
-describe("Bacterium switched off", () => {
-  it("still takes its share: Stratum reads the same as with the switch on", () => {
-    const on = run(scanOf({}), 1);
-    const off = run(scanOf({}), 1, { bacterium: false });
-    expect(off.genera.has("Bacterium")).toBe(false);
-    expect(Math.abs(off.genera.get("Stratum")! - on.genera.get("Stratum")!)).toBeLessThan(1);
-  });
-});
-
 describe("why this chance", () => {
-  it("names the race, and a hidden Bacterium in it", () => {
+  it("names the race", () => {
     expect(run(scanOf({}), 1).why("Stratum")).toEqual([
       expect.stringMatching(/^2 genera compete for 1 signal: against these rivals Stratum gets one \d+ % of the time, \d+ % without/),
-    ]);
-    expect(run(scanOf({}), 1, { bacterium: false }).why("Stratum")).toEqual([
-      expect.stringMatching(/^2 genera compete for 1 signal \(Bacterium counted too, its rows are switched off\)/),
     ]);
   });
 });

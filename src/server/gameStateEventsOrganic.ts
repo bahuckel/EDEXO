@@ -139,7 +139,6 @@ export function onScanOrganic(store: GameStateStore, written: JournalLine, ts: s
           scan: baseScan,
           lock,
           ts,
-          includeBacterium: store.includeBacteriumInSearch,
           confirmationSource:
             scanType === "Analyse" ? "analyse" : scanType === "Sample" ? "sample" : "log",
         });

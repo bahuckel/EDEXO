@@ -10,12 +10,10 @@ import { ExoPayoutRangeDetailModal } from "../ExoPayoutRangeDetailModal";
 
 export function SellRangeSide({
   body,
-  includeBacteriumInSearch,
   exoPayoutDetailOpen,
   setExoPayoutDetailOpen,
 }: {
   body: BodyComputed;
-  includeBacteriumInSearch: boolean;
   exoPayoutDetailOpen: boolean;
   setExoPayoutDetailOpen: (open: boolean) => void;
 }) {
@@ -42,8 +40,8 @@ export function SellRangeSide({
               <strong>Bio signals</strong> is the FSS or DSS count from the journal, falling back
               to the DSS genus list length. <strong>Candidates</strong> counts species after the
               same gates as the candidate list; only rows with a strict price-list match are
-              priced. Fewer candidates than signals means a gate is too narrow: try Include
-              Bacterium or narrow with a DSS or an on-foot confirmation.
+              priced. Fewer candidates than signals means a gate is too narrow: a DSS or
+              an on-foot confirmation narrows it down. Your filter does not change this range.
             </p>
           </>
         }
@@ -64,7 +62,6 @@ export function SellRangeSide({
         <ExoPayoutRangeDetailModal
           pr={body.exoPayoutRange}
           bodyTabLabel={body.tabLabel}
-          includeBacteriumInSearch={includeBacteriumInSearch}
           onClose={() => setExoPayoutDetailOpen(false)}
         />
       ) : null}

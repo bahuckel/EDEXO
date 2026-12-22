@@ -11,6 +11,8 @@ import { memo, useMemo } from "react";
 import type { BodyComputed, PlanetScan, SpeciesMatch } from "@shared/types";
 import { bodyGenusProgress, type GenusProgressRow } from "@shared/genusProgress";
 import { fmtLsExact } from "@shared/format";
+import { EMPTY_EXO_FILTER, exoFilterView, hiddenLeader, type ExoFilter } from "@shared/exoFilter";
+import { chanceTone } from "@shared/chanceTone";
 import { gravityFromScan } from "./planetDisplayUtils";
 import { groupedSortedMatches } from "./speciesMatchHelpers";
 import { GenusTag } from "./BodyGlance";
@@ -42,11 +44,21 @@ function facts(sc: PlanetScan | null, arrivalLs: number | null): string[] {
   return out;
 }
 
-const SimpleBodyCard = memo(function SimpleBodyCard({ body, onOpen }: { body: BodyComputed; onOpen: (key: string) => void }) {
+const SimpleBodyCard = memo(function SimpleBodyCard({
+  body,
+  filter,
+  onOpen,
+}: {
+  body: BodyComputed;
+  filter: ExoFilter;
+  onOpen: (key: string) => void;
+}) {
   const s = body.state;
   const sc = body.mergedScan?.PlanetClass?.trim() ? body.mergedScan : ((s.scan as PlanetScan | null | undefined) ?? null);
   const arrivalLs = sc?.distanceFromArrivalLs != null && Number.isFinite(sc.distanceFromArrivalLs) ? sc.distanceFromArrivalLs : null;
-  const groups = useMemo(() => groupedSortedMatches(body.matches.filter((m) => !m.unlikely)), [body.matches]);
+  const view = exoFilterView(body, filter);
+  const leader = hiddenLeader(view);
+  const groups = useMemo(() => groupedSortedMatches(view.shown.filter((m) => !m.unlikely)), [view]);
   const progress = useMemo(() => {
     const by = new Map<string, GenusProgressRow>();
     for (const r of bodyGenusProgress(s.genusHints, s.organicGenusLocks, null)) by.set(r.genus.toLowerCase(), r);
@@ -54,7 +66,7 @@ const SimpleBodyCard = memo(function SimpleBodyCard({ body, onOpen }: { body: Bo
   }, [s.genusHints, s.organicGenusLocks]);
   const signals = s.biologicalSignals;
   return (
-    <article className="simple-card">
+    <article className={`simple-card${view.match ? "" : " simple-card--no-match"}`}>
       <header className="simple-card__head">
         <button type="button" className="simple-card__name" onClick={() => onOpen(s.key)} title="Open this body in the Advanced look">
           {body.tabLabel || s.bodyName}
@@ -68,7 +80,11 @@ const SimpleBodyCard = memo(function SimpleBodyCard({ body, onOpen }: { body: Bo
       </header>
       <p className="simple-card__facts">{facts(sc, arrivalLs).join(" · ")}</p>
       {groups.length === 0 ? (
-        <p className="simple-card__none">No prediction yet{sc ? "" : ": scan the body"}.</p>
+        <p className="simple-card__none">
+          {view.hidden.length || view.bodyReason
+            ? `Nothing here matches your filter${leader ? `; most likely ${leader}` : ""}.`
+            : `No prediction yet${sc ? "" : ": scan the body"}.`}
+        </p>
       ) : (
         <ul className="simple-card__genera">
           {groups.map((g) => {
@@ -91,7 +107,7 @@ const SimpleBodyCard = memo(function SimpleBodyCard({ body, onOpen }: { body: Bo
                           {name.startsWith(g.title + " ") ? name.slice(g.title.length + 1) : name}
                           {colour ? <span className="simple-card__colour"> · {colour}</span> : null}
                         </span>
-                        <span className="simple-card__chance">{chance != null && Number.isFinite(chance) ? `${Math.round(chance)} %` : ""}</span>
+                        <span className={`simple-card__chance chance--${chanceTone(chance) ?? "none"}`}>{chance != null && Number.isFinite(chance) ? `${Math.round(chance)} %` : ""}</span>
                         <span className="simple-card__value">{credits(m.priceCredits)}</span>
                       </li>
                     );
@@ -109,16 +125,18 @@ const SimpleBodyCard = memo(function SimpleBodyCard({ body, onOpen }: { body: Bo
 
 export const SimpleLook = memo(function SimpleLook({
   bodies,
+  filter = EMPTY_EXO_FILTER,
   onOpenBody,
 }: {
   bodies: readonly BodyComputed[];
+  filter?: ExoFilter;
   /** A card's name: that body in the Advanced look. */
   onOpenBody: (key: string) => void;
 }) {
   return (
     <div className="simple-look">
       {bodies.map((b) => (
-        <SimpleBodyCard key={b.state.key} body={b} onOpen={onOpenBody} />
+        <SimpleBodyCard key={b.state.key} body={b} filter={filter} onOpen={onOpenBody} />
       ))}
     </div>
   );

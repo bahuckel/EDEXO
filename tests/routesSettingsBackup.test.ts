@@ -3,6 +3,7 @@
  * settings and backup first, since they change what is on disk). A real server on port 0 with stub
  * options: each route's "not wired" answer, its validation, and what it hands to the app.
  */
+import { EMPTY_EXO_FILTER, parseExoFilter } from "../src/shared/exoFilter.js";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHttpServer, type HttpServerOptions } from "../src/server/httpServer.js";
@@ -52,7 +53,8 @@ describe("settings routes: not wired", () => {
     const s = await start();
     for (const [m, p, b] of [
       ["POST", "/api/settings/journal-history", { preset: "all" }],
-      ["POST", "/api/settings/include-bacterium", { value: true }],
+      ["POST", "/api/settings/exo-filter", {}],
+      ["POST", "/api/ui/body-order", { keys: [] }],
       ["POST", "/api/settings/radar-radius", { radiusM: 300 }],
       ["POST", "/api/notices/test", {}],
       ["GET", "/api/app/whats-new", undefined],
@@ -63,13 +65,24 @@ describe("settings routes: not wired", () => {
   });
 });
 
+describe("settings routes: the exobiology filter", () => {
+  it("answers with the filter as kept: known fields in their bounds, the rest not set", async () => {
+    const s = await start({ setExoFilter: parseExoFilter });
+    const r = await s.call("POST", "/api/settings/exo-filter", { minCredits: 2_000_000, codex: "never", hiddenGenera: ["bacterium", 4], x: 1 });
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ ok: true, filter: { ...EMPTY_EXO_FILTER, minCredits: 2_000_000, hiddenGenera: ["bacterium"] } });
+    expect(s.broadcasts()).toBe(1);
+  });
+});
+
 describe("settings routes: validation", () => {
   it("refuses bodies of the wrong shape with 400 and a reason", async () => {
     const s = await start({
       setJournalHistoryPreset: async () => {},
       setPollRates: () => ({ statusPollMs: 0, journalPollMs: 0 }) as never,
       setRadarRadiusM: () => 0,
-      setIncludeBacterium: () => {},
+      setExoFilter: parseExoFilter,
+      setUiBodyOrder: () => true,
       setPhotoStamp: () => {},
       setViewingSystem: () => {},
       setUiSelectedBodyKey: () => true,
@@ -81,7 +94,8 @@ describe("settings routes: validation", () => {
       ["/api/settings/journal-history", { preset: "forever" }],
       ["/api/settings/poll-rates", { statusPollMs: 500 }],
       ["/api/settings/radar-radius", { radiusM: "far" }],
-      ["/api/settings/include-bacterium", { value: "yes" }],
+      ["/api/settings/exo-filter", [1]],
+      ["/api/ui/body-order", { keys: "1:2" }],
       ["/api/settings/photo-stamp", { commander: 1 }],
       ["/api/ui/view-system", { systemAddress: "Sol" }],
       ["/api/ui/selected-body", { bodyKey: 7 }],
@@ -240,10 +254,9 @@ describe("backup routes", () => {
   });
 });
 
-// The five on/off settings share one handler since 2026-10-14 (code review C7): each still answers as before.
+// The four on/off settings share one handler since 2026-10-14 (code review C7): each still answers as before.
 describe("settings routes: the boolean switches", () => {
   const routes = [
-    ["/api/settings/include-bacterium", "setIncludeBacterium"],
     ["/api/settings/include-exploration-scan-data", "setIncludeExplorationScanData"],
     ["/api/settings/pranav-antal-bonus", "setPranavAntalBonus"],
     ["/api/settings/fleet-carrier-sale", "setSellAtFleetCarrier"],

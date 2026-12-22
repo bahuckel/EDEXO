@@ -41,7 +41,7 @@ beforeAll(() => {
 });
 
 const labiata = (k: number, signals?: number) =>
-  matchDatabaseToScan(db, at(k), null, null, { includeBacterium: true, biologicalSignals: signals }).matches.find(
+  matchDatabaseToScan(db, at(k), null, null, { biologicalSignals: signals }).matches.find(
     (m) => m.entry.id === "concha_concha_labiata",
   );
 
@@ -67,7 +67,7 @@ describe("firm temperature edges", () => {
 
   it("is not taken back to fill the signal count", () => {
     // Many signals and few genera fit a cold CO2 moon: the rescue looks for rows to bring back.
-    const run = matchDatabaseToScan(db, at(149.4), null, null, { includeBacterium: true, biologicalSignals: 8 });
+    const run = matchDatabaseToScan(db, at(149.4), null, null, { biologicalSignals: 8 });
     // Room to fill: fewer genera shown than signals, and labiata the temperature row it would have taken first.
     expect(new Set(run.matches.filter((m) => !m.unlikely).map((m) => m.entry.genusDataDir)).size).toBeLessThan(8);
     const past = run.matches.find((m) => m.entry.id === "concha_concha_labiata");

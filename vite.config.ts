@@ -58,6 +58,7 @@ export default defineConfig({
           "data-value-overlay",
           "achievement-overlay",
           "notable-overlay",
+          "exo-bodies-overlay",
           "notices-overlay",
           "colonize-overlay",
           "ship-overlay",

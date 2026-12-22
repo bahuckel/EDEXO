@@ -30,6 +30,7 @@ import type { HudSection } from "./parts";
 import type { HudExoLive, HudSnapshot } from "./types";
 import { HUD_SECTION_KEYS } from "@shared/hudSections";
 import { achievement } from "./sections/achievement";
+import { bodies } from "./sections/bodies";
 import { candidates } from "./sections/candidates";
 import { datavalue } from "./sections/datavalue";
 import { distance } from "./sections/distance";
@@ -45,6 +46,7 @@ import { sharedTiltDepthPx } from "./tilt";
 export const SECTIONS: Record<string, HudSection> = {
   jump,
   fss,
+  bodies,
   candidates,
   distance,
   datavalue,

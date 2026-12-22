@@ -75,7 +75,6 @@ function replay(rec: Rec) {
     return o;
   };
   const store = new GameStateStore();
-  store.setIncludeBacteriumInSearch(true);
   const lines: Record<string, unknown>[] = [
     {
       event: "FSDJump",

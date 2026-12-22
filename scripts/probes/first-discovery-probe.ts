@@ -92,7 +92,6 @@ for (const b of bodies) {
   }
 
   const run = matchDatabaseToScan(db, b.scan, ownGenusEvidence(b), b.organicGenusLocks, {
-    includeBacterium: true,
     matchContext: matchContextFor(b) ?? null,
     biologicalSignals: b.biologicalSignals,
   });

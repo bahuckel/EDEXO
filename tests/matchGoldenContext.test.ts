@@ -30,7 +30,6 @@ beforeAll(() => {
 
 const run = (c: GoldenCase) =>
   matchDatabaseToScan(db, c.scan as unknown as PlanetScan, null, null, {
-    includeBacterium: true,
     matchContext: c.context,
     biologicalSignals: c.biologicalSignals,
   }).matches;
@@ -62,7 +61,7 @@ describe("golden candidate lists with the match context", () => {
   it("puts the context to work: the lists differ from the no-context match on most bodies", () => {
     let moved = 0;
     for (const c of fixture.cases) {
-      const bare = matchDatabaseToScan(db, c.scan as unknown as PlanetScan, null, null, { includeBacterium: true })
+      const bare = matchDatabaseToScan(db, c.scan as unknown as PlanetScan, null, null, {})
         .matches.filter((m) => !m.unlikely)
         .map((m) => m.entry.id)
         .sort();

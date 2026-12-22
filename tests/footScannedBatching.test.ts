@@ -51,7 +51,6 @@ const record = (bodyId: number) =>
     scan,
     lock,
     ts: "2026-09-25T12:00:00Z",
-    includeBacterium: true,
     confirmationSource: "sample",
   });
 

@@ -304,7 +304,6 @@ export type RunMatch = ReturnType<typeof matchDatabaseToScan>["matches"][number]
 
 export function runMatcher(db: SpeciesDatabase, p: Prepared, withHints: boolean): RunMatch[] {
   return matchDatabaseToScan(db, p.scan, withHints ? ownDssEvidence(p.hints) : null, null, {
-    includeBacterium: true,
     matchContext: p.ctx,
     spatialCatalogue: spatial,
     biologicalSignals: p.biologicalSignals,

@@ -609,6 +609,79 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
   display: none;
 }
 
+/* the chance of a candidate (shared/chanceTone.ts): white from 50 %, then yellow, orange, red */
+.hud-list .name:has(+ .ch) {
+  flex: 1 1 auto;
+}
+.hud-list .ch {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--hud-text);
+}
+.hud-list .ch--fair {
+  color: #ffd23f;
+}
+.hud-list .ch--low {
+  color: #ff9a3c;
+}
+.hud-list .ch--poor {
+  color: var(--bad);
+}
+
+/* ---- exo bodies: the system's exobiology bodies in one line, the one on show in a pill ------------- */
+.body-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 0.2rem;
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+.body-line__item {
+  padding: 0 0.42rem;
+  border: 1px solid transparent;
+  color: var(--hud-text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+/* The bar between two bodies, on the left one: a wrapped line never starts with it. */
+.body-line__item:not(:last-child) {
+  position: relative;
+  margin-right: 0.3rem;
+}
+.body-line__item:not(:last-child)::after {
+  content: "|";
+  position: absolute;
+  right: -0.32rem;
+  color: var(--hud);
+  opacity: 0.6;
+}
+.body-line__cr {
+  color: var(--hud);
+}
+.body-line__item--on {
+  border-color: var(--hud-hi);
+  background: var(--hud-faint);
+  color: var(--hud-hi);
+  font-weight: 700;
+  text-shadow: var(--hud-glow), var(--hud-outline);
+}
+.body-line__item--on .body-line__cr {
+  color: var(--hud-hi);
+}
+.body-line__item--done:not(.body-line__item--on) {
+  color: var(--ok);
+}
+.body-line__item--out {
+  opacity: 0.65;
+}
+.body-line__none {
+  margin: 0.15rem 0 0;
+  font-size: 0.64rem;
+  color: var(--hud);
+}
+
 /* ---- discovery scan: system name, count, progress bar --------------------------------------------- */
 .fss-line {
   display: flex;

@@ -325,7 +325,7 @@ export function buildSystemMapSnapshot(
       bioBodyKey: hasExo ? bk : null,
       estimatedSurfaceTempK: est != null ? { minK: est.tMin, maxK: est.tMax, midK: est.tMid } : null,
       surfaceTemperatureRangeK: estimateSurfaceTemperatureRange(r, byId, arrivalStarRecord),
-      exoMatchSummaries: exoMatchSummaries(matchRun),
+      exoMatchSummaries: exoMatchSummaries(store, prices, matchRun),
       maxExoHeuristicCredits: hasExo ? maxExo.displayMax : 0,
       exoValueTier: exoTier,
       exoPayoutRange: buildExoPayoutRangeForRecord(store, prices, r, matchRun),

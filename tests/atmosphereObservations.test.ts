@@ -147,16 +147,16 @@ describe("a rescue a year of EDDN finds contradicts", () => {
   it("demotes the species instead of rescuing it, and leaves the listed atmospheres alone", () => {
     veto();
     const db = { species: [species("vermis", "cactoida", VERMIS, ["Water", "Sulphur Dioxide"])] } as SpeciesDatabase;
-    const co2 = matchDatabaseToScan(db, scanWith("Thin Carbon dioxide"), null, null, { includeBacterium: true }).matches;
+    const co2 = matchDatabaseToScan(db, scanWith("Thin Carbon dioxide"), null, null, {}).matches;
     expect(co2[0]!.unlikely).toBe(true);
     expect(co2[0]!.reasons.some((r) => /EDDN/.test(r.detail ?? ""))).toBe(true);
-    const water = matchDatabaseToScan(db, scanWith("Thin Water"), null, null, { includeBacterium: true }).matches;
+    const water = matchDatabaseToScan(db, scanWith("Thin Water"), null, null, {}).matches;
     expect(water[0]!.unlikely).toBeUndefined();
   });
 
   it("rescues as before without the file", () => {
     const db = { species: [species("vermis", "cactoida", VERMIS, ["Water"])] } as SpeciesDatabase;
-    const co2 = matchDatabaseToScan(db, scanWith("Thin Carbon dioxide"), null, null, { includeBacterium: true }).matches;
+    const co2 = matchDatabaseToScan(db, scanWith("Thin Carbon dioxide"), null, null, {}).matches;
     expect(co2[0]!.unlikely).toBeUndefined();
   });
 });
@@ -165,7 +165,6 @@ describe("the atmosphere gate in the matcher", () => {
   it("keeps a species under an atmosphere the corpus has watched it grow in", () => {
     const db = { species: [species("discus", "osseus", DISCUS, ["Water"])] } as SpeciesDatabase;
     const { matches } = matchDatabaseToScan(db, scanWith("Thin Methane"), null, null, {
-      includeBacterium: true,
     });
     expect(shownSpeciesMatches(matches)).toHaveLength(1);
     expect(matches[0]!.unlikely).toBeUndefined();
@@ -180,7 +179,6 @@ describe("the atmosphere gate in the matcher", () => {
       species: [species("picky", "osseus", { "Thin Water": 640 }, ["Water"])],
     } as SpeciesDatabase;
     const { matches } = matchDatabaseToScan(db, scanWith("Thin Methane"), null, null, {
-      includeBacterium: true,
     });
     expect(matches).toHaveLength(1);
     expect(matches[0]!.unlikely).toBe(true);
@@ -190,7 +188,6 @@ describe("the atmosphere gate in the matcher", () => {
   it("leaves an atmosphere the codex already allows alone", () => {
     const db = { species: [species("discus", "osseus", DISCUS, ["Water"])] } as SpeciesDatabase;
     const { matches } = matchDatabaseToScan(db, scanWith("Thin Water"), null, null, {
-      includeBacterium: true,
     });
     expect(shownSpeciesMatches(matches)).toHaveLength(1);
   });

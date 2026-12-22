@@ -3,6 +3,7 @@ import type { HudBody, HudSnapshot } from "../types";
 import { HUD_LIST_ROWS, cap, listRowLimit, norm } from "../core";
 import { pref } from "../theme";
 import { Head, type HudSection } from "../parts";
+import { chanceTone } from "../../../shared/chanceTone";
 
 /* ============================================================== Exo candidates ============== */
 type Match = HudBody["matches"][number];
@@ -28,17 +29,24 @@ export function bodyByKey(d: HudSnapshot, key: string | null): HudBody | null {
 /*
   Which body the list is about.
 
-  The targeted body wins when the game reports one (`Status.json` `Destination`): the commander
-  finishing a plant on C 2 with C 3 targeted wants C 3's list already. Otherwise the app's focus:
-  the body being sampled, else the tab selected in the UI, else the last touchdown.
+  His last choice wins (owner, 2026-12-23: "targeting a body is a manual override that changes to that body, but F1
+  and F2 still changes it"): the body targeted in the game (`Status.json` `Destination`), so finishing a plant on C 2
+  with C 3 targeted he has C 3's list already, until a tab or a body key picks another (`targetLeads`). Otherwise the
+  app's focus: the tab selected in the UI, else the last touchdown.
 */
-export function resolveListBody(d: HudSnapshot): { body: HudBody | null; key: string; name: string; target: boolean } | null {
+function leadingTarget(d: HudSnapshot): { key: string; name: string } | null {
   const dest = d.statusDestination;
+  if (!dest || !(dest.bodyId > 0) || !dest.name || d.targetLeads === false) return null;
+  return { key: String(dest.systemAddress) + ":" + String(dest.bodyId), name: dest.name };
+}
+/** The key of the body the list is about, for the body line's pill. */
+export function listBodyKey(d: HudSnapshot): string | null {
+  return leadingTarget(d)?.key ?? d.exoOverlayFocusBodyKey ?? null;
+}
+export function resolveListBody(d: HudSnapshot): { body: HudBody | null; key: string; name: string; target: boolean } | null {
+  const target = leadingTarget(d);
   const focusKey = d.exoOverlayFocusBodyKey || null;
-  if (dest && dest.bodyId > 0 && dest.name) {
-    const key = String(dest.systemAddress) + ":" + String(dest.bodyId);
-    if (key !== focusKey) return { body: bodyByKey(d, key), key, name: dest.name, target: true };
-  }
+  if (target && target.key !== focusKey) return { body: bodyByKey(d, target.key), ...target, target: true };
   if (!focusKey) return null;
   const fb = bodyByKey(d, focusKey);
   return {
@@ -243,6 +251,18 @@ function Candidates({ d }: { d: HudSnapshot }) {
   if (bioZero) return <Shell d={d} status={status} facts={facts} />;
   // "Unknown plant" rows (shared/unknownPlants.ts, owner 2026-10-03): a signal nothing listed fills.
   const unknown = bc.unknownPlants || [];
+  // What his filter leaves out (shared/exoFilter.ts).
+  const out = bc.filtered;
+  const most = out?.leader ? "most likely " + out.leader : "";
+  if (out?.noMatch && !rows.length)
+    return (
+      <Shell d={d} status={(pick.target ? "Target · " : "") + "No match"} facts={facts}>
+        {plain("Nothing here matches your filter")}
+        {most || out.reason
+          ? plain([sig ? sig + " signal" + (sig === 1 ? "" : "s") : "", most, out.reason || ""].filter(Boolean).join(", "))
+          : null}
+      </Shell>
+    );
   if (!rows.length && !unknown.length)
     return (
       <Shell d={d} status={status} facts={facts}>
@@ -265,6 +285,8 @@ function Candidates({ d }: { d: HudSnapshot }) {
         */
         const tier = (m.regionRarity && m.regionRarity.found && m.regionRarity.tier) || (e.rarity && e.rarity.tier);
         const rar = tier ? RARITY[tier] : undefined;
+        const chance = m.presenceProbabilityPercent;
+        const tone = chanceTone(chance);
         return (
           <li key={`${e.id ?? ""}-${i}`} className={r.prog ? "has-" + r.prog.cls : undefined} title={(genus + " " + sp).trim()}>
             <span className="name">
@@ -294,6 +316,11 @@ function Candidates({ d }: { d: HudSnapshot }) {
               ) : null}
               {r.prog ? <span className={"prog prog--" + r.prog.cls}>{r.prog.text}</span> : null}
             </span>
+            {tone ? (
+              <span className={"ch ch--" + tone} title="Chance here: how likely this species is on this body">
+                {Math.round(chance!)}%
+              </span>
+            ) : null}
             <span
               className="cr"
               title={r.cr >= 0 && foot === "unknown" ? (r.cr * 5).toLocaleString("en-US") + " CR if you take first footfall here" : undefined}
@@ -307,18 +334,17 @@ function Candidates({ d }: { d: HudSnapshot }) {
         <li key={"u" + i} className="unknown-plant" title="A signal no listed species fills. Worth a look: it may be a new find.">
           <span className="name">
             <em>? </em>
-            {u.genus && u.maybeBacterium
-              ? cap(u.genus) + " (switched off)"
-              : u.genus
-                ? "Unknown " + cap(u.genus)
-                : u.maybeBacterium
-                  ? "Unknown plant (Bacterium?)"
-                  : "Unknown plant"}
+            {u.genus ? "Unknown " + cap(u.genus) : "Unknown plant"}
           </span>
           <span className="cr">— CR</span>
         </li>
       ))}
       {hidden ? <li className="more">+{hidden} more — all of them in the app</li> : null}
+      {out?.count ? (
+        <li className="more">
+          {out.count} outside your filter{most ? ", " + most : ""}
+        </li>
+      ) : null}
       {scannedOut ? <li className="more">{scannedOut} scanned, not listed</li> : null}
     </Shell>
   );
@@ -326,7 +352,7 @@ function Candidates({ d }: { d: HudSnapshot }) {
 
 export const candidates: HudSection = {
   // What it reads of the snapshot: drawn again only when one of these changed (Panel.tsx; tests/hudSectionKeys.test.tsx).
-  keys: ["bodies", "exoOrganicOverlay", "exoOverlayFocusBody", "exoOverlayFocusBodyKey", "journalBoot", "shipRegion", "statusDestination"],
+  keys: ["bodies", "exoOrganicOverlay", "exoOverlayFocusBody", "exoOverlayFocusBodyKey", "journalBoot", "shipRegion", "statusDestination", "targetLeads"],
   // Only what speciesProgress reads: a radar frame moving the metres does not redraw the list, a new sample does.
   same: { exoOrganicOverlay: (eo) => (eo ? [eo.visible, eo.trackingBodyKey, eo.speciesDisplay, eo.sampleCount] : null) },
   initial: () => <Shell d={{}} status="Waiting for journal" facts={NONE} />,

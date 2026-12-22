@@ -369,7 +369,6 @@ function runScenario(name: string, useHints: boolean): ScenarioResult {
 
     const hints = useHints ? ownGenusEvidence(b) : null;
     const all = matchDatabaseToScan(db, b.scan, hints, null, {
-      includeBacterium: true,
       matchContext: matchContextFor(b),
       biologicalSignals: b.biologicalSignals,
     }).matches;
@@ -466,7 +465,6 @@ function reportDecidability(shownOnly: boolean): void {
     withSignals++;
 
     const everything = matchDatabaseToScan(db, b.scan, null, null, {
-      includeBacterium: true,
       matchContext: matchContextFor(b),
       biologicalSignals: b.biologicalSignals,
     }).matches;

@@ -118,7 +118,6 @@ describe("the volcanism gate in the matcher", () => {
       ],
     } as SpeciesDatabase;
     const { matches } = matchDatabaseToScan(db, scanWith("metallic magma volcanism"), null, null, {
-      includeBacterium: true,
     });
     expect(shownSpeciesMatches(matches)).toHaveLength(1);
   });
@@ -128,7 +127,6 @@ describe("the volcanism gate in the matcher", () => {
       species: [species("picky", "fumerola", { "Silicate Vapour Geysers": 40 }, ["silicate"])],
     } as SpeciesDatabase;
     const { matches } = matchDatabaseToScan(db, scanWith("metallic magma volcanism"), null, null, {
-      includeBacterium: true,
     });
     expect(matches).toHaveLength(0);
   });
@@ -143,7 +141,7 @@ describe("the volcanism gate in the matcher", () => {
         species("tela", "bacterium", { "No volcanism": 177, "Major Water Geysers": 7 }, ["silicate"]),
       ],
     } as SpeciesDatabase;
-    const { matches } = matchDatabaseToScan(db, scanWith(""), null, null, { includeBacterium: true });
+    const { matches } = matchDatabaseToScan(db, scanWith(""), null, null, {});
     expect(matches).toHaveLength(0);
   });
 });

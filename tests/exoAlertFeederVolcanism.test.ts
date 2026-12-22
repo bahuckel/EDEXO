@@ -41,7 +41,6 @@ describe("feeder vs codex (volcanism)", () => {
       matches: [{ entry: extremus, reasons: [] } as unknown as SpeciesMatch],
       speciesMatchCtx: null,
       db,
-      includeBacterium: true,
     }).alerts.filter((a) => a.title.startsWith("Feeder vs codex"));
     expect(alerts).toEqual([]);
   });

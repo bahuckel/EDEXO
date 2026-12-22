@@ -23,6 +23,7 @@ const loadHud = () => loadHudModule<HudApi>();
 
 const FILE_OF: Record<string, string> = {
   achievement: "achievement",
+  bodies: "bodies",
   candidates: "candidates",
   carrier: "carrier",
   colonize: "colonize",
@@ -60,6 +61,8 @@ function rich(): Record<string, unknown> {
     notableBodies: [{ bodyId: 3, name: "A 3", why: "x" }],
     statusDestination: { systemAddress: 1, bodyId: 2, name: "Alpha AB-C d1-1 2" },
     exoOverlayFocusBodyKey: "1:2",
+    targetLeads: true,
+    exoBodyLine: { bodies: [{ key: "1:2", label: "2", credits: 1_000_000 }], leftOut: 1 },
     exoOverlayFocusBody: null,
     bodies: [{ state: { key: "1:2", bodyName: "Alpha AB-C d1-1 2", biologicalSignals: 2 }, tabLabel: "2", matches: [] }],
     shipRegion: { name: "Inner Orion Spur" },

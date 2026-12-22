@@ -67,7 +67,6 @@ async function tierOn(s: Sample, mode: "dss" | "fss"): Promise<Tier> {
   const r = await fetchRemoteSystem(addr, s.system.name, fakeFetch, () => new Date("2026-09-27T00:00:00Z"));
   if (!r.ok) throw new Error(`${keyOf(s)}: ${r.error}`);
   const store = new GameStateStore();
-  store.setIncludeBacteriumInSearch(true);
   store.remoteSystems.set(addr, r.system);
   store.setViewingSystemAddress(addr);
   const snap = buildSnapshot(store, null, "", "127.0.0.1", 0, [], 1);

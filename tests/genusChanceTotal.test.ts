@@ -82,7 +82,7 @@ function genusTotals(scan: PlanetScan, signals: number): Map<string, number> {
     updatedAt: "",
   } as unknown as BodyExoState;
   const c = { ...ctx, surfacePressureAtm: (scan.SurfacePressure ?? 0) / 101325 } as SpeciesMatchContext;
-  const matches = matchDatabaseToScan(db, scan, null, [], { includeBacterium: true, matchContext: c, biologicalSignals: signals })
+  const matches = matchDatabaseToScan(db, scan, null, [], { matchContext: c, biologicalSignals: signals })
     .matches as SpeciesMatch[];
   rankCandidates(matches, b, { scan, rec: null, ctx: c, journalHost: null }, store, db, root);
   const totals = new Map<string, number>();

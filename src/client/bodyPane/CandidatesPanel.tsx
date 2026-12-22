@@ -1,5 +1,5 @@
 /**
- * The body pane's Candidate species card (BodyPane.tsx): its switches (Compact, Bacterium, Evidence, Codex new),
+ * The body pane's Candidate species card (BodyPane.tsx): its switches (Compact, Filter, Evidence),
  * the likely species by genus, the unknown plants, and the unlikely ones behind their own toggle.
  */
 import type { Dispatch, SetStateAction } from "react";
@@ -15,6 +15,9 @@ import { candidateSpeciesDenomFromFss } from "../bodyHelpers";
 import { GenusMatchGroup } from "../GenusMatchGroup";
 import { Disclosure } from "../ui/glyphs";
 import { UnknownPlantCards } from "./UnknownPlantCards";
+import { FilteredOutLine, NoFilterMatch } from "./FilteredOut";
+import { ExoFilterButton } from "../ExoFilterButton";
+import type { ExoFilter, ExoFilterView } from "@shared/exoFilter";
 
 type Match = BodyComputed["matches"][0];
 type Groups = ReturnType<typeof groupedSortedMatches>;
@@ -32,14 +35,12 @@ export function CandidatesPanel({
   candidateView,
   compactCandidateView,
   setCompactCandidateView,
-  includeBacteriumInSearch,
-  onToggleIncludeBacterium,
+  filter,
+  filterView,
+  onOpenFilter,
   evidenceOnly,
   setEvidenceOnly,
   evidenceCount,
-  codexNewOnly,
-  setCodexNewOnly,
-  codexNewCount,
   showUnlikely,
   setShowUnlikely,
 }: {
@@ -55,14 +56,13 @@ export function CandidatesPanel({
   candidateView: "auto" | "rows" | "cards";
   compactCandidateView: boolean;
   setCompactCandidateView: (next: (v: boolean) => boolean) => void;
-  includeBacteriumInSearch: boolean;
-  onToggleIncludeBacterium: () => void;
+  filter: ExoFilter;
+  /** This body through the filter. */
+  filterView: ExoFilterView;
+  onOpenFilter: () => void;
   evidenceOnly: boolean;
   setEvidenceOnly: Dispatch<SetStateAction<boolean>>;
   evidenceCount: number;
-  codexNewOnly: boolean;
-  setCodexNewOnly: (v: boolean) => void;
-  codexNewCount: number;
   showUnlikely: boolean;
   setShowUnlikely: Dispatch<SetStateAction<boolean>>;
 }) {
@@ -82,12 +82,14 @@ export function CandidatesPanel({
           </p>
           <p>
             <strong>Compact</strong> shows one row per species; click a row for its full card.{" "}
-            <strong>Bacterium</strong> is off by default because it is low value on most routes; off
-            means off, even for a bacterium the catalog remembers from a similar body.{" "}
+            <strong>Filter</strong> opens a window where you choose what you want to see: value, genera, rarity, new
+            codex entries, and more. It starts empty, with everything shown.{" "}
             <strong>Evidence</strong> keeps only rows something has actually observed: scanned by you
             on this body (on foot or by the composition scanner), or confirmed in this system by Spansh. It filters on evidence, not on
-            likelihood. <strong>Codex new</strong> keeps only species that would be a new entry in
-            your codex (the ones tagged [CODEX]).
+            likelihood.
+          </p>
+          <p>
+            A chance is yellow under 50 %, orange under 25 % and red under 10 %.
           </p>
           <p>
             <strong>Unlikely</strong> rows disagree with this body on one criterion: planet class,
@@ -125,15 +127,7 @@ export function CandidatesPanel({
           >
             Compact
           </button>
-          <button
-            type="button"
-            className={`candidate-species-bacterium-toggle btn-top-toggle${includeBacteriumInSearch ? " btn-top-toggle--on" : ""}`}
-            onClick={onToggleIncludeBacterium}
-            aria-pressed={includeBacteriumInSearch}
-            title="Include bacterium species (off by default: low value)."
-          >
-            Bacterium
-          </button>
+          <ExoFilterButton filter={filter} onOpen={onOpenFilter} />
           <button
             type="button"
             className={`candidate-species-evidence-toggle btn-top-toggle${evidenceOnly ? " btn-top-toggle--on" : ""}`}
@@ -148,20 +142,6 @@ export function CandidatesPanel({
           >
             {evidenceOnly ? `Evidence (${evidenceCount})` : "Evidence"}
           </button>
-          <button
-            type="button"
-            className={`candidate-species-codex-toggle btn-top-toggle${codexNewOnly ? " btn-top-toggle--on" : ""}`}
-            onClick={() => setCodexNewOnly(!codexNewOnly)}
-            aria-pressed={codexNewOnly}
-            disabled={codexNewCount === 0 && !codexNewOnly}
-            title={
-              codexNewCount === 0
-                ? "No candidate here would be a new codex entry for you (or your codex log is not known yet)."
-                : `Only the ${codexNewCount} species that would be new in your codex here.`
-            }
-          >
-            {codexNewOnly ? `Codex new (${codexNewCount})` : "Codex new"}
-          </button>
         </div>
       }
     >
@@ -174,6 +154,8 @@ export function CandidatesPanel({
           Unknown number of signals: the ship only AutoScanned this body. Scan the planet with the FSS to
           see its possible exobiology.
         </p>
+      ) : !filterView.match && likelyMatches.length === 0 ? (
+        <NoFilterMatch view={filterView} signals={s.biologicalSignals} onOpen={onOpenFilter} />
       ) : body.matches.length === 0 ? (
         unknownSlots.length ? (
           <UnknownPlantCards slots={unknownSlots} />
@@ -184,8 +166,9 @@ export function CandidatesPanel({
         <>
           {likelyMatches.length === 0 ? (
             <p className="dim tiny">
-              Nothing clears every criterion on this body — the {unlikelyMatches.length} candidate(s)
-              below each disagree on one term.
+              {evidenceOnly
+                ? "Nothing here is confirmed yet."
+                : `Nothing clears every criterion on this body — the ${unlikelyMatches.length} candidate(s) below each disagree on one term.`}
             </p>
           ) : (
             <div className="species-list">
@@ -208,6 +191,7 @@ export function CandidatesPanel({
             </div>
           )}
           {unknownSlots.length ? <UnknownPlantCards slots={unknownSlots} /> : null}
+          <FilteredOutLine view={filterView} onOpen={onOpenFilter} />
           {unlikelyMatches.length > 0 ? (
             <div className="candidate-species-unlikely">
               <button

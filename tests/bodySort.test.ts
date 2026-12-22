@@ -3,7 +3,8 @@
  * and the distances "Closest" reads from `shipProximity`.
  */
 import { describe, expect, it } from "vitest";
-import { pickBodyTab, sortBodies } from "../src/client/bodySort.js";
+import { pickBodyTab,
+  stepBodyTab, sortBodies } from "../src/client/bodySort.js";
 import { buildShipProximity, meanSeparation, orbitDistanceLs } from "../src/server/shipProximity.js";
 import type { BodyComputed, ExplorationScanRecord, ShipProximityDTO } from "../src/shared/types.js";
 
@@ -182,5 +183,37 @@ describe("pickBodyTab (reload after landing, 2026-09-26)", () => {
     expect(pickBodyTab(keys, null, "9:9", "1:30")).toBe("1:30");
     expect(pickBodyTab(keys, null, null, null)).toBe("1:40");
     expect(pickBodyTab([], null, "1:23", null)).toBeNull();
+  });
+});
+
+describe("pickBodyTab and stepBodyTab with an exobiology filter (owner, 2026-12-23)", () => {
+  const keys = ["1:40", "1:23", "1:30"];
+  const only = (...k: string[]) => ({ matching: new Set(k), byHand: null });
+  it("never opens a body without a match by itself, not even the one the ship is at", () => {
+    expect(pickBodyTab(keys, null, "1:40", null, only("1:23", "1:30"))).toBe("1:23");
+    expect(pickBodyTab(keys, "1:40", null, null, only("1:30"))).toBe("1:30");
+  });
+  it("keeps one he opened himself, and one he targeted", () => {
+    expect(pickBodyTab(keys, "1:40", null, null, { matching: new Set(["1:30"]), byHand: "1:40" })).toBe("1:40");
+    expect(pickBodyTab(keys, null, null, "1:40", { matching: new Set(["1:30"]), byHand: "1:40" })).toBe("1:40");
+  });
+  it("does not go back to a target a body key has replaced", () => {
+    expect(pickBodyTab(keys, "1:23", null, "1:40", only("1:30"))).toBe("1:30");
+  });
+  it("still opens a body when none matches", () => {
+    expect(pickBodyTab(keys, null, "1:23", null, only())).toBe("1:23");
+    expect(pickBodyTab(keys, "1:30", null, null, only())).toBe("1:30");
+    expect(pickBodyTab(keys, null, null, null, only())).toBe("1:40");
+  });
+  it("steps over the bodies without a match, round the end, and over all when none matches", () => {
+    const m = new Set(["1:40", "1:30"]);
+    expect(stepBodyTab(keys, "1:40", 1, m)).toBe("1:30");
+    expect(stepBodyTab(keys, "1:30", 1, m)).toBe("1:40");
+    expect(stepBodyTab(keys, "1:40", -1, m)).toBe("1:30");
+    expect(stepBodyTab(keys, "1:23", 1, m)).toBe("1:30");
+    expect(stepBodyTab(keys, null, 1, new Set(["1:23"]))).toBe("1:23");
+    expect(stepBodyTab(keys, "1:23", 1, new Set(["1:23"]))).toBe("1:23");
+    expect(stepBodyTab(keys, "1:40", 1, new Set())).toBe("1:23");
+    expect(stepBodyTab([], null, 1, m)).toBeNull();
   });
 });

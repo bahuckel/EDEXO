@@ -9,12 +9,11 @@ describe("the unknown plant cards", () => {
   it("names the genus the scanner found, or says what the signal probably is", () => {
     const html = renderToStaticMarkup(
       <UnknownPlantCards
-        slots={[{ genus: "Tussock" }, { genus: null }, { genus: null, maybeBacterium: true }]}
+        slots={[{ genus: "Tussock" }, { genus: null }]}
       />,
     );
     expect(html).toContain("Unknown Tussock");
     expect(html).toContain("Unknown plant</strong>");
-    expect(html).toContain("Unknown plant — probably Bacterium");
-    expect(html.match(/species-card--unknown/g)).toHaveLength(3);
+    expect(html.match(/species-card--unknown/g)).toHaveLength(2);
   });
 });

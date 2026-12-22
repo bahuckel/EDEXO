@@ -1,3 +1,4 @@
+import { parseExoFilter } from "../shared/exoFilter.js";
 import type {
   BodyExoState,
   ExplorationScanRecord,
@@ -125,6 +126,7 @@ export class GameStateStore extends GameStateSessionFields {
 
   clearPendingUiAutoSelectBodyKey(): void {
     this.pendingUiAutoSelectBodyKey = null;
+    this.pendingUiAutoSelectByHand = false;
   }
 
   /** Take a fresh `Status.json` `Destination`, follow a newly targeted body to its tab; true when it changed. */
@@ -133,8 +135,8 @@ export class GameStateStore extends GameStateSessionFields {
   }
 
   /** Queue a one-shot tab focus when the body is already in the focused system's bio list. */
-  requestUiAutoSelectBody(systemAddress: number, bodyId: number): void {
-    surface.requestUiAutoSelectBody(this, systemAddress, bodyId);
+  requestUiAutoSelectBody(systemAddress: number, bodyId: number, byHand = false): void {
+    surface.requestUiAutoSelectBody(this, systemAddress, bodyId, byHand);
   }
 
   /** Returns whether the value changed, so callers can skip a pointless snapshot broadcast. */
@@ -167,8 +169,9 @@ export class GameStateStore extends GameStateSessionFields {
     this.fleetCarrierIsOwn = value;
   }
 
-  setIncludeBacteriumInSearch(value: boolean): void {
-    this.includeBacteriumInSearch = value;
+  /** The exobiology filter, read through its own bounds (shared/exoFilter.ts). */
+  setExoFilter(raw: unknown): void {
+    this.exoFilter = parseExoFilter(raw);
   }
 
   /** Set the radar radius, clamped. Returns whether it moved, so a no-op writes no file. */

@@ -46,7 +46,7 @@ describe("the matcher on a sibling moon", () => {
     Landable: true,
   };
   const gravisRow = (locks: OrganicGenusLock[]) =>
-    matchDatabaseToScan(db, fiveC, null, locks, { includeBacterium: true }).matches.find(
+    matchDatabaseToScan(db, fiveC, null, locks, {}).matches.find(
       (m) => m.entry.id === "aleoida_aleoida_gravis",
     );
   it("does not inject a sibling's species as found here; its own find still is", () => {
@@ -58,7 +58,7 @@ describe("the matcher on a sibling moon", () => {
   // Bacterium: the moon showed no Aleoida and no Bacterium at all.
   it("keeps the species that fits here and every Bacterium when a sibling's find is copied over", () => {
     const ids = (locks: OrganicGenusLock[]) =>
-      matchDatabaseToScan(db, fiveC, null, locks, { includeBacterium: true }).matches.map((m) => m.entry.id);
+      matchDatabaseToScan(db, fiveC, null, locks, {}).matches.map((m) => m.entry.id);
     const bare = ids([]);
     const withSibling = ids([lock(true)]);
     expect(bare).toContain("aleoida_aleoida_coronamus");
@@ -71,7 +71,7 @@ describe("the matcher on a sibling moon", () => {
   // removed every Bacterium row, though Bacterium may well be one of the signals not yet found.
   it("keeps every Bacterium after an own sample of another genus on a body with no DSS", () => {
     const bacteria = (locks: OrganicGenusLock[]) =>
-      matchDatabaseToScan(db, fiveC, null, locks, { includeBacterium: true })
+      matchDatabaseToScan(db, fiveC, null, locks, {})
         .matches.map((m) => m.entry.id)
         .filter((id) => id.startsWith("bacterium_"));
     expect(bacteria([lock(false)])).toEqual(bacteria([]));

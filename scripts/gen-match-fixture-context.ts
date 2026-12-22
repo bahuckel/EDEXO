@@ -60,7 +60,6 @@ const cases = first.cases.map((c) => {
   const context = JSON.parse(JSON.stringify(contextFor(b) ?? null)) as Record<string, unknown> | null;
   const biologicalSignals = b.biologicalSignals ?? null;
   const matches = matchDatabaseToScan(db, c.scan as unknown as PlanetScan, null, null, {
-    includeBacterium: true,
     matchContext: context as never,
     biologicalSignals,
   }).matches;

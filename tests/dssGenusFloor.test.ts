@@ -46,7 +46,7 @@ const shownGenera = (scan: PlanetScan, genera: string[], signals: number | null)
     scan,
     ownDssEvidence(genera.map((g) => ({ Genus_Localised: g }) as unknown as GenusHint)),
     null,
-    { includeBacterium: true, biologicalSignals: signals },
+    { biologicalSignals: signals },
   );
   return new Set(shownSpeciesMatches(run.matches).map((m) => m.entry.displayName.split(" ")[0]!));
 };
@@ -77,7 +77,6 @@ describe("every genus the scan named", () => {
       genus for a list that argues with itself.
     */
     const run = matchDatabaseToScan(db, BODY, ownDssEvidence(hints), null, {
-      includeBacterium: true,
       biologicalSignals: 7,
     });
     const shown = shownSpeciesMatches(run.matches).filter((m) => m.entry.displayName.startsWith("Tubus "));

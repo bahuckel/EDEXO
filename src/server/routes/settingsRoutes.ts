@@ -109,7 +109,16 @@ export function registerSettingsRoutes(
   const boolSetting = (route: string, setter: () => ((value: boolean) => void) | undefined): void =>
     switchRoute(app, route, opts, setter);
 
-  boolSetting("/api/settings/include-bacterium", () => opts.setIncludeBacterium);
+  /** The exobiology filter's window: the whole filter each time, answered as it was stored. */
+  app.post("/api/settings/exo-filter", (req, res) => {
+    if (typeof opts.setExoFilter !== "function") return void res.status(501).json({ ok: false, error: "Not available" });
+    const body: unknown = req.body;
+    if (!body || typeof body !== "object" || Array.isArray(body))
+      return void res.status(400).json({ ok: false, error: "JSON body must be the filter object." });
+    const filter = opts.setExoFilter(body);
+    opts.scheduleBroadcast?.();
+    res.json({ ok: true, filter });
+  });
 
   boolSetting("/api/settings/include-exploration-scan-data", () => opts.setIncludeExplorationScanData);
 

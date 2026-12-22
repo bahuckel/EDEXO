@@ -38,7 +38,6 @@ import { recalBodyFacts, recalibrateChances } from "./chanceRecalibration.js";
 import { applyTakeoverPower } from "./takeoverPower.js";
 import { collectResolvedOrganicLockSpeciesIds } from "./organicLocks.js";
 import { ownGenusEvidence } from "../shared/genusEvidence.js";
-import { isBacteriumSpeciesEntry } from "../shared/speciesBacterium.js";
 
 /** What the matcher and the passes after it read about the body. */
 export interface CandidateInputs {
@@ -63,7 +62,6 @@ export function candidateInputs(b: BodyExoState, store: GameStateStore): Candida
 }
 
 export interface CandidateOptions {
-  includeBacterium: boolean;
   /** The position rules' catalogue; loaded from the project when not given. */
   spatialCatalogue?: SpatialCatalogue | null;
 }
@@ -74,49 +72,13 @@ export function matchCandidates(
   inputs: CandidateInputs & { scan: PlanetScan },
   db: SpeciesDatabase,
   root: string,
-  opts: CandidateOptions,
+  opts: CandidateOptions = {},
 ): MatchDatabaseRun {
   return matchDatabaseToScan(db, inputs.scan, ownGenusEvidence(b), b.organicGenusLocks, {
-    includeBacterium: opts.includeBacterium,
     matchContext: inputs.ctx,
     spatialCatalogue: opts.spatialCatalogue === undefined ? loadSpatialCatalogue(root) : opts.spatialCatalogue,
     biologicalSignals: b.biologicalSignals,
   });
-}
-
-/** A genus left out of the shown rows that still counts towards the body's signals (bodyDecorations.ts). */
-export interface HiddenGenus {
-  /** Its data folder, as `SpeciesEntry.genusDataDir` ("bacterium"). */
-  dir: string;
-  /** Its display name ("Bacterium"). */
-  name: string;
-}
-
-/**
- * With Bacterium left out of the search (the owner's switch; off in a new profile), its rows that could still grow here:
- * they pass the gates on their own (not put back to fill the count). Before a DSS only.
- *
- * Judged as if it were on: with it left out, a body whose other candidate genera numbered its signals was called
- * "certain", and was wrong 66-73 % of the time (Bacterium took a slot; with it on: 0.04 %). The signal-count verdict
- * and the genus chances count it; its rows stay hidden.
- */
-export function hiddenBacteriumRows(
-  b: BodyExoState,
-  inputs: CandidateInputs & { scan: PlanetScan },
-  db: SpeciesDatabase,
-  root: string,
-): SpeciesMatch[] {
-  if (b.genusHints?.length || !b.biologicalSignals) return [];
-  const only: SpeciesDatabase = { ...db, species: db.species.filter(isBacteriumSpeciesEntry) };
-  if (!only.species.length) return [];
-  const { matches } = matchCandidates(b, inputs, only, root, { includeBacterium: true });
-  return (matches as SpeciesMatch[]).filter((m) => !m.unlikely && !m.entry.predictionUnsupported && !m.restoredForSignalCount);
-}
-
-/** The genus of {@link hiddenBacteriumRows}, or null when none could grow here. */
-export function hiddenGenusOf(rows: readonly SpeciesMatch[]): HiddenGenus | null {
-  const row = rows[0];
-  return row ? { dir: row.entry.genusDataDir, name: row.entry.genus?.trim() || row.entry.genusDataDir } : null;
 }
 
 /** The fitted tables' inputs for a body (speciesSplit.ts): its scan and record, the system's stars, where it is. */
@@ -190,8 +152,8 @@ function rankAndFloor(
  * Mutates `matches` (flags and percentages) as each pass always has.
  * Returns the genera the fitted tables re-split (for the rows' "why this chance").
  *
- * `hiddenRows` ({@link hiddenBacteriumRows}, with Bacterium left out of the search) never reach the list; the chances
- * are worked out as if they were in it.
+ * Always over every species: what the commander's filter leaves out (shared/exoFilter.ts) goes after this, so it
+ * still competes for the signals and no chance depends on the filter.
  */
 export function rankCandidates(
   matches: SpeciesMatch[],
@@ -200,12 +162,8 @@ export function rankCandidates(
   store: GameStateStore,
   db: SpeciesDatabase,
   root: string,
-  hiddenRows: readonly SpeciesMatch[] = [],
 ): Set<string> {
   const { scan, ctx } = inputs;
-  // Copies, taken before anything is ranked: the same passes over the list as it would be with the hidden rows.
-  const asIfOn = hiddenRows.length ? [...matches, ...hiddenRows].map((m) => ({ ...m })) : null;
-  if (asIfOn) rankAndFloor(asIfOn, b, inputs, store, db, root);
   const split = rankAndFloor(matches, b, inputs, store, db, root);
   markSampledDespiteUnlikely(matches, b, db);
   // On the chances as shown: the maps were fitted on them (chanceRecalibration.ts; owner, 2026-11-02 and 2026-11-26).
@@ -216,7 +174,7 @@ export function rankCandidates(
   */
   if (!b.genusHints?.length) capGenusTotals(matches);
   // More candidate genera than signals: each one's chance against the others (takeoverPower.ts).
-  applyTakeoverPower(matches, b, scan, ctx, db, root, asIfOn);
+  applyTakeoverPower(matches, b, scan, ctx, db, root);
   settleSampledChances(matches, b, db);
   return split;
 }
@@ -262,7 +220,7 @@ export function runCandidatePipeline(
   store: GameStateStore,
   db: SpeciesDatabase,
   root: string,
-  opts: CandidateOptions,
+  opts: CandidateOptions = {},
 ): CandidateRun | null {
   const inputs = candidateInputs(b, store);
   if (!inputs.scan?.PlanetClass?.trim()) return null;
@@ -270,6 +228,6 @@ export function runCandidatePipeline(
   const run = matchCandidates(b, withScan, db, root, opts);
   // The matcher's rows before the tab's decoration; no pass below reads a photo or a price.
   const matches = run.matches as SpeciesMatch[];
-  rankCandidates(matches, b, withScan, store, db, root, opts.includeBacterium ? [] : hiddenBacteriumRows(b, withScan, db, root));
+  rankCandidates(matches, b, withScan, store, db, root);
   return { inputs: withScan, run, matches };
 }

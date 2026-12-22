@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import type { BodyComputed, NotableBodyInfo, ShipProximityDTO } from "@shared/types";
+import { bodyBestPrice, EMPTY_EXO_FILTER, exoFilterView, type ExoFilter } from "@shared/exoFilter";
 import { BODY_SORT_OPTIONS, type BodySortMode } from "./bodySort";
 import { fmtCrExact, fmtCrShort, fmtLs } from "@shared/format";
 import { journalSurfaceGravityToG } from "@shared/journalPhysics";
@@ -54,6 +55,7 @@ function sortTitle(mode: BodySortMode, proximity: ShipProximityDTO | null): stri
 
 export const BodyTabStrip = memo(function BodyTabStrip({
   sections,
+  filter = EMPTY_EXO_FILTER,
   selectedBodyKey,
   onSelect,
   onOpenJump,
@@ -69,6 +71,8 @@ export const BodyTabStrip = memo(function BodyTabStrip({
   notableValue,
 }: {
   sections: TabSection[];
+  /** The exobiology filter: a tab's price and marks are about what it shows. */
+  filter?: ExoFilter;
   selectedBodyKey: string | null;
   onSelect: (bodyKey: string) => void;
   onOpenJump: () => void;
@@ -245,24 +249,23 @@ export const BodyTabStrip = memo(function BodyTabStrip({
                     // The micro-summary (WEBUI-REDESIGN 2.4): bio count, best list price, a dot when a
                     // species here has been analysed. Enough to choose a body without opening it.
                     const bio = b.state.biologicalSignals;
-                    const best = b.matches.reduce(
-                      (m, x) => (x.unlikely ? m : Math.max(m, x.priceCredits ?? 0)),
-                      0,
-                    );
+                    const view = exoFilterView(b, filter);
+                    const rows = view.shown;
+                    const { credits: best, x5 } = bodyBestPrice(b, filter);
                     const done = b.matches.some((x) => x.organicAnalysisComplete === true);
                     // Derived here rather than sent down: the strip already holds the matches, and a
                     // body is worth a detour exactly when something it might grow is worth sampling.
-                    const focus = !done && b.matches.some((x) => !x.unlikely && x.collectionFocus === true);
+                    const focus = !done && rows.some((x) => !x.unlikely && x.collectionFocus === true);
                     const dist = distances?.[b.state.key];
                     // CX: something here would be a new codex entry for this region (owner, 2026-09-26).
-                    const cx = b.matches.some((x) => !x.unlikely && x.codexNew === true);
+                    const cx = rows.some((x) => !x.unlikely && x.codexNew === true);
                     // FCX: and nobody has logged it in this region at all, the [CODEX FIRST] of the species
                     // rows (owner, 2026-10-01). It replaces CX, which it implies.
-                    const fcx = b.matches.some(
+                    const fcx = rows.some(
                       (x) => !x.unlikely && x.codexNew === true && x.codexFirst === true,
                     );
                     const nb = notableTabs ? notableByKey.get(b.state.key) : undefined;
-                    const rare = bodyRarest(b.matches);
+                    const rare = bodyRarest(rows);
                     // Known only from the ship's arrival AutoScan: no signal count yet (owner, 2026-10-02).
                     const auto = b.state.autoScanOnly === true;
                     const g = bodyGravityG(b);
@@ -275,12 +278,12 @@ export const BodyTabStrip = memo(function BodyTabStrip({
                         aria-selected={on}
                         tabIndex={on ? 0 : -1}
                         data-body-key={b.state.key}
-                        className={`tab${on ? " on" : ""}${done ? " tab--done" : ""}${auto ? " tab--fss-required" : ""}${heavy ? " tab--heavy" : ""}`}
+                        className={`tab${on ? " on" : ""}${done ? " tab--done" : ""}${auto ? " tab--fss-required" : ""}${heavy ? " tab--heavy" : ""}${view.match ? "" : " tab--no-match"}`}
                         onClick={() => onSelect(b.state.key)}
                         title={
                           auto
                             ? `${b.tabLabel}: the ship only AutoScanned this landable body on arrival, and the game reports biological signals only once a body is resolved in the FSS. Resolve it in the FSS to know whether there is life here.`
-                            : `${b.tabLabel}: ${bio ?? "?"} biological signal${bio === 1 ? "" : "s"}${best > 0 ? `, best candidate ${fmtCrExact(best)} list` : ""}${done ? ", a species analysed here" : ""}${focus ? ", carries a species worth sampling" : ""}${fcx ? ", a FIRST codex entry: nobody has logged it in this region yet (FCX)" : cx ? ", a new codex entry for this region (CX)" : ""}${nb ? `, notable: ${nb.tag}` : ""}${rare ? `, ${rare.title}` : ""}${heavy ? `, ${g!.toFixed(2)} g: too heavy to disembark (over ${HIGH_GRAVITY_G} g)` : ""}${typeof dist === "number" ? `, ${fmtLs(dist, estimate)} from ${proximity?.originLabel ?? "the ship"}` : ""}`
+                            : `${b.tabLabel}: ${bio ?? "?"} biological signal${bio === 1 ? "" : "s"}${view.match ? "" : ", nothing here matches your filter"}${best > 0 ? `, best candidate ${fmtCrExact(best)} ${x5 ? "with the first footfall (×5)" : "list"}` : ""}${done ? ", a species analysed here" : ""}${focus ? ", carries a species worth sampling" : ""}${fcx ? ", a FIRST codex entry: nobody has logged it in this region yet (FCX)" : cx ? ", a new codex entry for this region (CX)" : ""}${nb ? `, notable: ${nb.tag}` : ""}${rare ? `, ${rare.title}` : ""}${heavy ? `, ${g!.toFixed(2)} g: too heavy to disembark (over ${HIGH_GRAVITY_G} g)` : ""}${typeof dist === "number" ? `, ${fmtLs(dist, estimate)} from ${proximity?.originLabel ?? "the ship"}` : ""}`
                         }
                       >
                         {/* In the tab's left padding: the tab keeps its size (owner, 2026-09-30). */}
@@ -299,7 +302,7 @@ export const BodyTabStrip = memo(function BodyTabStrip({
                           <span className="tab-meta">
                             {bio ?? "?"}
                             <small>bio</small>
-                            {best > 0 ? <> · {fmtCrShort(best)}</> : null}
+                            {best > 0 ? <> · {fmtCrShort(best)}{x5 ? " ×5" : ""}</> : null}
                             {typeof dist === "number" ? (
                               <span className="tab-dist"> · {fmtLs(dist, estimate)}</span>
                             ) : null}

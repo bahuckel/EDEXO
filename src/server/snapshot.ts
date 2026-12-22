@@ -1,3 +1,4 @@
+import { exoFilterView } from "../shared/exoFilter.js";
 import { getColonizeHud } from "./colonize/hudSummary";
 import { commanderIdHash, setOwnCommander } from "./sharedExomastery.js";
 import type { SessionLogDTO } from "../shared/types.js";
@@ -177,6 +178,7 @@ export function buildSnapshot(
       scan,
       matches: c.matches,
       shown: shownSpeciesMatches(c.matches),
+      listed: shownSpeciesMatches(exoFilterView(c, store.exoFilter).shown),
       approximateMatchingUsed: c.approximateMatchingUsed,
     });
   }
@@ -312,7 +314,7 @@ export function buildSnapshot(
     organicPendingSampleCount,
     organicPendingLines,
     fssAllBodiesFoundNoBio,
-    includeBacteriumInSearch: store.includeBacteriumInSearch,
+    exoFilter: store.exoFilter,
     hudPrefs: store.hudPrefs,
     trackedAchievement: bootLoading ? null : trackedAchievementForSnapshot(store, bodies),
     sessionLog,
@@ -378,10 +380,13 @@ export function buildSnapshot(
     systemMap,
     footScannedEntries,
     uiAutoSelectBodyKey,
+    uiAutoSelectByHand: uiAutoSelectBodyKey != null && store.pendingUiAutoSelectByHand,
+    uiBodyOrder: bootLoading ? [] : store.uiBodyOrder,
     uiSelectedBodyKey: bootLoading ? null : store.uiSelectedBodyKey,
     exoOverlayFocusBodyKey,
     exoOverlayFocusBody,
     statusDestination: bootLoading ? null : store.statusDestination,
+    targetLeads: store.targetLeads,
     hudReadDistance: !bootLoading && hudReadDistance(store),
     jumpTarget: bootLoading ? null : withFirstFootfall(store.nextJumpTarget(), store),
     hyperspaceJump: bootLoading ? null : hyperspaceJumpView(store),

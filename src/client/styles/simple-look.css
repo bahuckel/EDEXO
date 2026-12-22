@@ -120,3 +120,16 @@
   color: var(--text-dim, var(--text));
   font-size: var(--fs-xs, 0.75rem);
 }
+.look-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 0.5rem;
+}
+.look-row .look-switch {
+  margin: 0;
+}
+.simple-card--no-match {
+  opacity: 0.6;
+}

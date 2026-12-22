@@ -37,7 +37,6 @@ const recepta = [{ Genus_Localised: "Recepta" } as unknown as GenusHint];
 
 function receptaRows(planetClass: string, signals: number) {
   const run = matchDatabaseToScan(db, scan(planetClass), ownDssEvidence(recepta), null, {
-    includeBacterium: true,
     biologicalSignals: signals,
   });
   const all = run.matches.filter((m) => m.entry.genusDataDir === "recepta");

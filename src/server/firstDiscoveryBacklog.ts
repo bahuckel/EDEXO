@@ -192,7 +192,7 @@ function* backlogSteps(store: GameStateStore): Generator<void, FirstDiscoveryBac
       with four fields, so the position rules could not fire and Crystalline Shards, which need a
       companion body, were dropped from every row; and it never applied the floors the tab does.
     */
-    const run = runCandidatePipeline(b, store, db, root, { includeBacterium: true });
+    const run = runCandidatePipeline(b, store, db, root);
     if (!run) continue;
     const { count: slots, source } = resolveOrganicSlotCount(b);
     if (slots <= 0 || source === "none") continue;

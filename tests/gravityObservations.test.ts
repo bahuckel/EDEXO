@@ -98,7 +98,6 @@ describe("the gravity gate in the matcher", () => {
   it("keeps a species at a gravity the corpus has watched it grow at", () => {
     const db = { species: [species("pumice", "osseus", PUMICE, 0.27)] } as SpeciesDatabase;
     const { matches } = matchDatabaseToScan(db, scanAt(OVER_THE_EDGE), null, null, {
-      includeBacterium: true,
     });
     expect(shownSpeciesMatches(matches)).toHaveLength(1);
     expect(matches[0]!.unlikely).toBeUndefined();
@@ -112,7 +111,6 @@ describe("the gravity gate in the matcher", () => {
     const quiet = { ...PUMICE, max: 0.2, counts: PUMICE.counts.map(() => 1) };
     const db = { species: [species("rosarium", "tubus", quiet, 0.27)] } as SpeciesDatabase;
     const { matches } = matchDatabaseToScan(db, scanAt(OVER_THE_EDGE), null, null, {
-      includeBacterium: true,
     });
     expect(matches).toHaveLength(1);
     expect(matches[0]!.unlikely).toBe(true);
@@ -121,7 +119,7 @@ describe("the gravity gate in the matcher", () => {
 
   it("leaves a reading inside the codex band alone", () => {
     const db = { species: [species("pumice", "osseus", PUMICE, 0.27)] } as SpeciesDatabase;
-    const { matches } = matchDatabaseToScan(db, scanAt(1.0), null, null, { includeBacterium: true });
+    const { matches } = matchDatabaseToScan(db, scanAt(1.0), null, null, {});
     expect(shownSpeciesMatches(matches)).toHaveLength(1);
   });
 });

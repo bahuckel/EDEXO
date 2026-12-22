@@ -75,6 +75,8 @@ export const SessionLogModal = lazyModal(() => import("./SessionLogModal").then(
   loading skeleton and React then held the window for 300 ms (measured: system map at 322 ms the first time,
   13-15 ms after). As lazyModal, with their chunks fetched once the page is idle, the first opening is like the rest.
 */
+/** The exobiology filter's window (its species list comes with the Encyclopedia's data module). */
+export const ExoFilterDialog = lazyModal(() => import("./ExoFilterDialog").then((m) => m.ExoFilterDialog));
 export const SystemMapModal = lazyModal(() => import("./SystemMapModal").then((m) => m.SystemMapModal));
 
 export const PlanetQuickFactsPopup = lazyModal(() =>

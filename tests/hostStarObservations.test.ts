@@ -111,7 +111,6 @@ describe("host-star demotion in the matcher", () => {
       species: [species("dwarfling", "electricae", { "White Dwarf (DA) Star": 25 }, 0.4)],
     } as SpeciesDatabase;
     const { matches } = matchDatabaseToScan(db, scan, null, null, {
-      includeBacterium: true,
       matchContext: ctx,
     });
     expect(matches).toHaveLength(1);
@@ -125,7 +124,6 @@ describe("host-star demotion in the matcher", () => {
       species: [species("dwarfling", "electricae", { "White Dwarf (DA) Star": 20, F6: 5 }, 0.4)],
     } as SpeciesDatabase;
     const { matches } = matchDatabaseToScan(db, scan, null, null, {
-      includeBacterium: true,
       matchContext: ctx,
     });
     expect(shownSpeciesMatches(matches)).toHaveLength(1);
@@ -143,11 +141,10 @@ describe("host-star demotion in the matcher", () => {
       ],
     } as SpeciesDatabase;
 
-    const without = matchDatabaseToScan(db, scan, null, null, { includeBacterium: true, matchContext: ctx });
+    const without = matchDatabaseToScan(db, scan, null, null, { matchContext: ctx });
     expect(shownSpeciesMatches(without.matches).map((m) => m.entry.id)).toEqual(["common"]);
 
     const withCount = matchDatabaseToScan(db, scan, null, null, {
-      includeBacterium: true,
       matchContext: ctx,
       biologicalSignals: 2,
     });
@@ -166,7 +163,6 @@ describe("host-star demotion in the matcher", () => {
       ],
     } as SpeciesDatabase;
     const { matches } = matchDatabaseToScan(db, scan, null, null, {
-      includeBacterium: true,
       matchContext: ctx,
       biologicalSignals: 1,
     });

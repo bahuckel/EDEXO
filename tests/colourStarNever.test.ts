@@ -57,13 +57,13 @@ describe("colourStarNever", () => {
     const scan = { PlanetClass: "Rocky body", Landable: true } as unknown as PlanetScan;
     // The body orbits a K dwarf, but a G star is the brightest in its sky: the colour star decides.
     const underG = { parentStarType: "K", colourStarType: "G" } as SpeciesMatchContext;
-    const a = matchDatabaseToScan(db, scan, null, null, { includeBacterium: true, matchContext: underG });
+    const a = matchDatabaseToScan(db, scan, null, null, { matchContext: underG });
     expect(shownSpeciesMatches(a.matches)).toHaveLength(0);
     expect(a.matches[0]!.unlikelyReasons?.[0]?.field).toBe("StarType");
     expect(a.matches[0]!.unlikelyReasons?.[0]?.detail).toMatch(/brightest in this body's sky/);
 
     const underK = { parentStarType: "G", colourStarType: "K" } as SpeciesMatchContext;
-    const b = matchDatabaseToScan(db, scan, null, null, { includeBacterium: true, matchContext: underK });
+    const b = matchDatabaseToScan(db, scan, null, null, { matchContext: underK });
     expect(shownSpeciesMatches(b.matches)).toHaveLength(1);
   });
 });
@@ -89,7 +89,6 @@ describe("Herbig Ae/Be apart from A (owner, 2026-10-16)", () => {
   const scan = { PlanetClass: "Rocky body", Landable: true } as unknown as PlanetScan;
   const run = (id: string, colourCandidateStarTypes: string[]) =>
     matchDatabaseToScan({ species: [stratum(id)] } as SpeciesDatabase, scan, null, null, {
-      includeBacterium: true,
       matchContext: { parentStarType: colourCandidateStarTypes[0], colourCandidateStarTypes } as SpeciesMatchContext,
     });
 

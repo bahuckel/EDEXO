@@ -90,6 +90,7 @@ const HUD_MERGED_PAGE = "/hud-overlay.html";
 const HUD_SECTION_BY_PATH = {
   "/jump-overlay.html": "jump",
   "/fss-scan-overlay.html": "fss",
+  "/exo-bodies-overlay.html": "bodies",
   "/exo-candidates-overlay.html": "candidates",
   "/distance-overlay.html": "distance",
   "/data-value-overlay.html": "datavalue",

@@ -201,9 +201,8 @@ const shortPct = (p: number) => `${p.toFixed(p < 10 ? 1 : 0)} %`;
 
 /** More candidates than signals: how often the genus gets one here, and what it read before its rivals were counted. */
 function takeoverLine(genus: string, t: TakeoverNote): string {
-  const rivals = t.hidden ? ` (${t.hidden} counted too, its rows are switched off)` : "";
   return (
-    `${t.candidates} genera compete for ${t.signals} signal${t.signals === 1 ? "" : "s"}${rivals}: against these rivals ` +
+    `${t.candidates} genera compete for ${t.signals} signal${t.signals === 1 ? "" : "s"}: against these rivals ` +
     `${genus} gets one ${shortPct(t.now)} of the time, ${shortPct(t.before)} without counting them (DSS lists, Spansh dump)`
   );
 }

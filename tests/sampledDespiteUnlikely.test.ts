@@ -83,7 +83,7 @@ describe("where a demoted row is filed", () => {
       them there.
     */
     const snap = readFileSync(path.resolve(__dirname, "../src/server/bodyComputeCore.ts"), "utf8");
-    expect(snap).toContain("rankCandidates(matches, b, inputs, store, db, root, hiddenRows);");
+    expect(snap).toContain("rankCandidates(matches, b, inputs, store, db, root);");
     const src = readFileSync(path.resolve(__dirname, "../src/server/candidatePipeline.ts"), "utf8");
     const floor = src.indexOf("demoteBelowPresenceFloor(matches, b, db);");
     const mark = src.indexOf("markSampledDespiteUnlikely(matches, b, db);");

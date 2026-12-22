@@ -63,7 +63,6 @@ for (const b of recent) {
   const host = ctx ? journalHostObservationFromSpeciesContext(ctx) : null;
 
   const matches = matchDatabaseToScan(db, b.scan!, ownGenusEvidence(b), null, {
-    includeBacterium: true,
     matchContext: ctx,
     biologicalSignals: b.biologicalSignals,
   }).matches.filter((m) => !m.unlikely);

@@ -1,0 +1,166 @@
+/* The exobiology filter's window (ExoFilterDialog.tsx), and what it leaves out of a body (bodyPane/FilteredOut.tsx). */
+.exo-filter {
+  width: min(44rem, 94vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+.exo-filter__body {
+  overflow-y: auto;
+  flex: 1;
+}
+.exo-filter__state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.9rem;
+}
+.exo-filter__section {
+  margin-bottom: 1.1rem;
+}
+.exo-filter__section h4 {
+  margin: 0 0 0.45rem;
+  color: var(--accent);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: var(--fs-sm);
+}
+.exo-filter__row {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.3rem 0.75rem;
+  min-height: 2.1rem;
+}
+.exo-filter__label {
+  color: var(--text-dim);
+}
+.exo-filter__field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+.exo-filter__num {
+  width: 6rem;
+}
+.exo-filter__tier {
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--accent-a22);
+  background: none;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  text-decoration: line-through;
+}
+.exo-filter__tier--on {
+  border-color: var(--tier);
+  color: var(--tier);
+  text-decoration: none;
+}
+.exo-filter__genera-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0.35rem;
+}
+.exo-filter__genera {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: 0.15rem 1.25rem;
+  align-items: start;
+}
+.exo-filter__genus-head,
+.exo-filter__species > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+.exo-filter__genus label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  cursor: pointer;
+}
+.exo-filter__price {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.exo-filter__more {
+  min-width: 4.2rem;
+  padding: 0.1rem 0.35rem;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: right;
+  cursor: pointer;
+}
+.exo-filter__more:hover {
+  color: var(--accent-bright);
+}
+.exo-filter__species {
+  list-style: none;
+  margin: 0.1rem 0 0.4rem;
+  padding: 0 0 0 1.4rem;
+  font-size: var(--fs-sm);
+}
+@media (max-width: 40rem) {
+  .exo-filter__row {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 0.3rem;
+  }
+}
+
+.filter-none {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  padding: 1.4rem 1rem;
+  text-align: center;
+}
+.filter-none strong {
+  color: var(--accent-bright);
+  font-size: var(--fs-lg);
+}
+.filter-none button {
+  margin-top: 0.4rem;
+}
+.filter-line {
+  margin: 0.6rem 0 0;
+}
+.filter-line__open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+/* A body whose exobiology his filter leaves out: at the back of the strip, and quieter. */
+.tab--no-match:not(.on) {
+  opacity: 0.55;
+}
+
+/* How good a chance is (shared/chanceTone.ts); from 50 % it keeps the look it always had. */
+.chance--fair.chance--fair {
+  color: var(--warn);
+}
+.chance--low.chance--low {
+  color: #ff9a3c;
+}
+.chance--poor.chance--poor {
+  color: var(--danger);
+}

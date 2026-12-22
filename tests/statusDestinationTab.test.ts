@@ -56,6 +56,25 @@ describe("the targeted body's tab", () => {
     expect(store.peekPendingUiAutoSelectBodyKey()).toContain("17");
   });
 
+  /* Owner, 2026-12-23: "targeting a body is a manual override that changes to that body, but F1 and F2 still changes it". */
+  it("leads the HUD until another tab is picked, and again with the next target", () => {
+    const store = storeWithTabs();
+    store.applyStatusDestination(dest(SYS, 17, "Tegnae DG-X d1-9 2 c"));
+    expect(store.targetLeads).toBe(true);
+    expect(store.uiSelectedBodyKey).toBe(`${SYS}:17`);
+    expect(store.pendingUiAutoSelectByHand).toBe(true);
+    // The app says it followed: still the target's turn.
+    store.setUiSelectedBodyKeyFromClient(`${SYS}:17`);
+    expect(store.targetLeads).toBe(true);
+    // A body key: his last action.
+    store.setUiSelectedBodyKeyFromClient(`${SYS}:18`);
+    expect(store.targetLeads).toBe(false);
+    store.applyStatusDestination(null);
+    store.applyStatusDestination(dest(SYS, 17, "Tegnae DG-X d1-9 2 c"));
+    expect(store.targetLeads).toBe(true);
+    expect(store.uiSelectedBodyKey).toBe(`${SYS}:17`);
+  });
+
   it("does nothing for a body without a tab, or in another system", () => {
     const store = storeWithTabs();
     expect(store.applyStatusDestination(dest(SYS, 3, "Tegnae DG-X d1-9 A"))).toBe(true); // still a change, for the HUD

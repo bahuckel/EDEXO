@@ -93,7 +93,6 @@ export function matchDatabaseToScan(
   genusEvidence: GenusEvidence | null,
   organicGenusLocks: OrganicGenusLock[] | null | undefined,
   options?: {
-    includeBacterium?: boolean;
     matchContext?: SpeciesMatchContext | null;
     /** Phase 7 point catalogues. Absent means the spatial gates simply do not run. */
     spatialCatalogue?: SpatialCatalogue | null;
@@ -109,16 +108,15 @@ export function matchDatabaseToScan(
   },
 ): MatchDatabaseRun {
   const genusHints = filteringGenera(genusEvidence);
-  const includeBacterium = options?.includeBacterium === true;
   const matchContext = options?.matchContext ?? null;
-  const species = includeBacterium ? db.species : db.species.filter((e) => !isBacteriumSpeciesEntry(e));
+  const species = db.species;
 
   let narrowed = filterByGenusHints(species, genusHints);
   /**
    * When DSS lists Bacterium (or bacterial codex hints), optionally keep bacterium rows alongside
    * other DSS genera. If DSS does not mention bacterium, do not re-inject it here — genus filter stands.
    */
-  if (includeBacterium && dssHintsIncludeBacterium(genusHints)) {
+  if (dssHintsIncludeBacterium(genusHints)) {
     const bacteriumRows = species.filter(isBacteriumSpeciesEntry);
     const seen = new Set(narrowed.map((e) => e.id));
     for (const e of bacteriumRows) {

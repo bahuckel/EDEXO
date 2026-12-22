@@ -32,7 +32,6 @@ describe("restoring a named genus", () => {
 
   it("puts back the species the codex allows, not one whose atmosphere is wrong", () => {
     const { matches } = matchDatabaseToScan(db, oxygenWorld, ownDssEvidence([{ Genus: "$Codex_Ent_Bacterial_Genus_Name;", Genus_Localised: "Bacterium" }]), null, {
-      includeBacterium: true,
     });
     const shown = matches.filter((m) => m.entry.genusDataDir === "bacterium" && !m.unlikely).map((m) => m.entry.id);
     expect(shown).toEqual(["bacterium_bacterium_volu"]);

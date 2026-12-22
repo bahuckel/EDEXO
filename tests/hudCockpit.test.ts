@@ -179,7 +179,7 @@ describe("HUD slots", () => {
   it("a new slot sits left of the last, with its look, a section no slot shows yet, and is the one being edited", () => {
     const s = cleanCockpitSettings({ slotMode: true, addSlot: true, taken: ["jump", "fss"] }, base);
     expect(s.slots).toHaveLength(2);
-    expect(s.slots[1]).toMatchObject({ x: 0.91, y: -0.45, width: 0.29, brightness: 0.45, sections: ["candidates"] });
+    expect(s.slots[1]).toMatchObject({ x: 0.91, y: -0.45, width: 0.29, brightness: 0.45, sections: ["bodies"] });
     expect(s.edit).toBe(2);
   });
   it("a slot's change touches that slot only", () => {
@@ -238,7 +238,7 @@ describe("HUD slots", () => {
     s = cleanCockpitSettings({ slotMode: true }, s);
     expect([...cockpitPages(s, ["/hud-overlay.html?s=fss,jump"])]).toEqual([
       [0, "/hud-overlay.html?s=fss,jump&cockpit=1"],
-      [1, "/hud-overlay.html?s=candidates&cockpit=1"],
+      [1, "/hud-overlay.html?s=bodies&cockpit=1"],
     ]);
   });
   it("frames: slot 1 stays version 1 (24 bytes); another slot is version 2 with its number", () => {
@@ -564,7 +564,7 @@ describe("the cockpit feed", () => {
     cockpit.setSettings({ enabled: true, slotMode: true, addSlot: true, taken: ["fss", "jump"] });
     expect(cockpit.state().pages).toEqual([
       { slot: 1, page: "/hud-overlay.html?s=fss,jump&cockpit=1" },
-      { slot: 2, page: "/hud-overlay.html?s=candidates&cockpit=1" },
+      { slot: 2, page: "/hud-overlay.html?s=bodies&cockpit=1" },
     ]);
     expect(fake.made).toHaveLength(2);
     const [one, two] = fake.made;

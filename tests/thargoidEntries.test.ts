@@ -31,7 +31,7 @@ const body: PlanetScan = {
   Landable: true,
 };
 const run = (hints: GenusHint[] | null, locks: OrganicGenusLock[] | null = null) =>
-  matchDatabaseToScan(db, body, ownDssEvidence(hints), locks, { includeBacterium: true }).matches.map((m) => m.entry.id);
+  matchDatabaseToScan(db, body, ownDssEvidence(hints), locks, {}).matches.map((m) => m.entry.id);
 
 describe("the Thargoid entries", () => {
   it("are in the database, DSS-only, each with its Vista price", () => {
@@ -72,7 +72,7 @@ describe("the Thargoid entries", () => {
 
   it("a genus the DSS named and the app listed is not also called missing", () => {
     const hints = [{ Genus: "$Codex_Ent_Barnacles_Name;", Genus_Localised: "Barnacles" }];
-    const r = matchDatabaseToScan(db, body, ownDssEvidence(hints), null, { includeBacterium: true });
+    const r = matchDatabaseToScan(db, body, ownDssEvidence(hints), null, {});
     expect(dssHintsMissingCandidateGenera(hints, r.matches as SpeciesMatch[])).toEqual([]);
   });
 
@@ -127,7 +127,6 @@ describe("the Thargoid entries' conditions (1.2.20, owner 2026-10-18)", () => {
       matches: [{ entry: tree, reasons: [] } as unknown as SpeciesMatch],
       speciesMatchCtx: null,
       db,
-      includeBacterium: true,
     });
     expect(alerts.filter((a) => a.speciesEntryId === tree.id)).toEqual([]);
   });

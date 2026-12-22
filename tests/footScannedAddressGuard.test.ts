@@ -51,7 +51,6 @@ const record = (systemAddress: number, starSystem: string) =>
     scan,
     lock,
     ts: "2026-09-22T12:00:00Z",
-    includeBacterium: true,
     confirmationSource: "analyse",
   });
 

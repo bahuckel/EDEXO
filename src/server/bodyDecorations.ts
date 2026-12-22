@@ -31,7 +31,6 @@ import { buildOtherMatchDetailDecks, otherMatchHasSimilarity } from "./exomaster
 import { exomasteryOtherMatchCardDeckScore } from "./exomasteryProfile.js";
 import { collectOwnOrganicLockSpeciesIds } from "./organicLocks.js";
 import { loadGenusCooccurrenceTable } from "./genusCooccurrenceTable.js";
-import type { HiddenGenus } from "./candidatePipeline.js";
 import { codexHasSpecies, codexNewColoursInRegion, codexSpeciesKey, gameOrderSpeciesName } from "../shared/codexLog.js";
 import { predictedColourFor, profileForBody } from "./colourProfiles.js";
 import { genusLikelihoods, type GenusLikelihood } from "../shared/genusCooccurrence.js";
@@ -129,15 +128,10 @@ export function syncRarity(store: GameStateStore, db: SpeciesDatabase): void {
  * letting them satisfy the signal count would manufacture a certainty nobody earned. Candidates in
  * the unlikely tier are excluded for the same reason — a verdict has to be about the list the
  * commander is actually shown, or "certain" means nothing.
- *
- * `hidden`: a genus that could grow here but whose rows are not shown (Bacterium with the switch off;
- * candidatePipeline.ts hiddenGenusOf). It counts as a candidate, so "certain" means the same with the switch
- * on or off (owner 2026-12-15).
  */
 export function genusCertaintyForBody(
   b: BodyExoState,
   matches: SpeciesMatch[],
-  hidden: HiddenGenus | null = null,
 ): GenusCertaintyDTO | null {
   const signalCount = b.biologicalSignals;
   if (signalCount == null || !Number.isFinite(signalCount) || signalCount <= 0) return null;
@@ -152,10 +146,6 @@ export function genusCertaintyForBody(
     if (!m.restoredForSignalCount) earned.add(dir);
     if (byDir.has(dir)) continue;
     byDir.set(dir, m.entry.genus?.trim() || dir);
-  }
-  if (hidden && !byDir.has(hidden.dir)) {
-    byDir.set(hidden.dir, hidden.name);
-    earned.add(hidden.dir);
   }
   const genera = [...byDir.values()].sort((x, y) => x.localeCompare(y));
   const candidateGenera = genera.length;
@@ -204,7 +194,6 @@ export function genusLikelihoodsForBody(
   matches: SpeciesMatch[],
   db: SpeciesDatabase,
   root: string,
-  hidden: HiddenGenus | null = null,
 ): GenusLikelihood[] | null {
   const signalCount = b.biologicalSignals;
   if (signalCount == null || !Number.isFinite(signalCount) || signalCount <= 0) return null;
@@ -217,8 +206,6 @@ export function genusLikelihoodsForBody(
     ),
   ].filter(Boolean);
   if (candidates.length === 0) return null;
-  // A hidden genus takes its share of the slots, and is left out of the answer (its rows are not shown).
-  if (hidden && !candidates.includes(hidden.dir)) candidates.push(hidden.dir);
 
   const confirmedIds = new Set(collectOwnOrganicLockSpeciesIds(b.organicGenusLocks, db));
   const known = [
@@ -226,7 +213,7 @@ export function genusLikelihoodsForBody(
   ].filter((g) => candidates.includes(g));
 
   const out = genusLikelihoods(table, candidates, signalCount, known)?.likelihoods ?? null;
-  return out && hidden ? out.filter((l) => l.genus !== hidden.dir) : out;
+  return out;
 }
 
 /**

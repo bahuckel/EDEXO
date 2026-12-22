@@ -91,13 +91,13 @@ describe("in the matcher", () => {
 
   it("demotes a body on a wide orbit (semi-major axis read in light-seconds), keeps a close one", () => {
     const wide = { PlanetClass: "Rocky body", Landable: true, SemiMajorAxis: 25 * 299_792_458 } as unknown as PlanetScan;
-    const a = matchDatabaseToScan(db, wide, null, null, { includeBacterium: true, matchContext: ctx });
+    const a = matchDatabaseToScan(db, wide, null, null, { matchContext: ctx });
     expect(shownSpeciesMatches(a.matches)).toHaveLength(0);
     expect(a.matches[0]!.unlikelyReasons?.[0]?.field).toBe("Never found here");
     expect(a.matches[0]!.unlikelyReasons?.[0]?.detail).toMatch(/none of its 2,367 bodies/);
 
     const close = { PlanetClass: "Rocky body", Landable: true, SemiMajorAxis: 5 * 299_792_458 } as unknown as PlanetScan;
-    const b = matchDatabaseToScan(db, close, null, null, { includeBacterium: true, matchContext: ctx });
+    const b = matchDatabaseToScan(db, close, null, null, { matchContext: ctx });
     expect(shownSpeciesMatches(b.matches)).toHaveLength(1);
   });
 
@@ -111,7 +111,7 @@ describe("in the matcher", () => {
     );
     setMeasuredExclusionsRootForTests(root);
     const wide = { PlanetClass: "Rocky body", Landable: true, SemiMajorAxis: 25 * 299_792_458 } as unknown as PlanetScan;
-    const a = matchDatabaseToScan(db, wide, null, null, { includeBacterium: true, matchContext: ctx });
+    const a = matchDatabaseToScan(db, wide, null, null, { matchContext: ctx });
     expect(a.matches[0]!.unlikelyReasons?.[0]?.detail).toMatch(/only 1 of its 9,578 bodies .* where about 775 would be expected/);
     expect(a.matches[0]!.unlikelyReasons?.[0]?.detail).not.toMatch(/none of its/);
   });
@@ -174,10 +174,10 @@ describe("1.2.19: the journal's composition reaches the rules", () => {
         Landable: true,
         atmosphereComposition: [{ Name: "CarbonDioxide", Percent: pct }, { Name: "SulphurDioxide", Percent: 100 - pct }],
       }) as unknown as PlanetScan;
-    const hi = matchDatabaseToScan(db, scan(99.5), null, null, { includeBacterium: true, matchContext: {} as SpeciesMatchContext });
+    const hi = matchDatabaseToScan(db, scan(99.5), null, null, { matchContext: {} as SpeciesMatchContext });
     expect(shownSpeciesMatches(hi.matches)).toHaveLength(0);
     expect(hi.matches[0]!.unlikelyReasons?.[0]?.detail).toMatch(/carbon dioxide in the atmosphere ≥ 98.75 %/);
-    const lo = matchDatabaseToScan(db, scan(90), null, null, { includeBacterium: true, matchContext: {} as SpeciesMatchContext });
+    const lo = matchDatabaseToScan(db, scan(90), null, null, { matchContext: {} as SpeciesMatchContext });
     expect(shownSpeciesMatches(lo.matches)).toHaveLength(1);
   });
 });

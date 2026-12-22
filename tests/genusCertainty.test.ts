@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BodyExoState, SpeciesMatch } from "../src/shared/types.js";
-import path from "node:path";
 import { genusCertaintyForBody } from "../src/server/bodyDecorations.js";
-import { hiddenBacteriumRows, hiddenGenusOf } from "../src/server/candidatePipeline.js";
-import { loadSpeciesDatabaseFromTree } from "../src/server/speciesTreeLoader.js";
-import type { PlanetScan } from "../src/shared/types.js";
 
 function match(genusDir: string, genus: string, unsupported = false): SpeciesMatch {
   return {
@@ -129,45 +125,12 @@ describe("genusCertaintyForBody", () => {
   });
 
   /*
-    Owner 2026-12-15 ("judge as if on"): with Bacterium switched off, four other genera for four signals read "certain"
-    and were wrong 66-73 % of the time; Bacterium had taken a slot (Leamao BA-A f1692 1 a).
+    Bacterium is always among the candidates since 2026-12-23 (the filter works on what is shown, after this): without it
+    four genera for four signals read "certain" and were wrong 66-73 % of the time.
   */
-  it("counts a hidden Bacterium that could grow here, so 'certain' means the same with the switch off", () => {
-    const four = [match("fumerola", "Fumerola"), match("fungoida", "Fungoida"), match("osseus", "Osseus"), match("tussock", "Tussock")];
-    const hidden = { dir: "bacterium", name: "Bacterium" };
-    expect(genusCertaintyForBody(body(4), four, hidden)).toMatchObject({ status: "ambiguous", candidateGenera: 5 });
+  it("counts Bacterium like any other genus", () => {
+    const four = [match("fumerola", "Fumerola"), match("fungoida", "Fungoida"), match("osseus", "Osseus"), match("bacterium", "Bacterium")];
     expect(genusCertaintyForBody(body(4), four)).toMatchObject({ status: "certain", candidateGenera: 4 });
-    const c = genusCertaintyForBody(body(4), four.slice(0, 3), hidden);
-    expect(c).toMatchObject({ status: "certain", candidateGenera: 4 });
-    expect(c!.genera).toContain("Bacterium");
-    // Shown already (the switch on): counted once.
-    expect(genusCertaintyForBody(body(2), [match("bacterium", "Bacterium"), match("stratum", "Stratum")], hidden)).toMatchObject({
-      status: "certain",
-      candidateGenera: 2,
-    });
-  });
-
-  it("finds Bacterium possible on a thin methane rock, not on an airless one, and not after a DSS", () => {
-    const db = loadSpeciesDatabaseFromTree(path.resolve(__dirname, ".."));
-    const root = path.resolve(__dirname, "..");
-    const leamao = {
-      PlanetClass: "Rocky body",
-      Atmosphere: "thin methane atmosphere",
-      AtmosphereType: "Methane",
-      AtmosphereComposition: [{ Name: "Methane", Percent: 100 }],
-      Volcanism: "metallic magma volcanism",
-      SurfaceTemperature: 90,
-      SurfaceGravity: 1.2,
-      SurfacePressure: 5000,
-      Landable: true,
-      Parents: [{ Star: 0 }],
-    } as unknown as PlanetScan;
-    const b = { biologicalSignals: 4, systemAddress: 1, bodyId: 2 } as unknown as BodyExoState;
-    const inputs = (scan: PlanetScan) => ({ scan, rec: null, ctx: { parentStarType: "Y" } as never, journalHost: null });
-    expect(hiddenGenusOf(hiddenBacteriumRows(b, inputs(leamao), db, root))).toEqual({ dir: "bacterium", name: "Bacterium" });
-    const airless = { ...leamao, Atmosphere: "", AtmosphereType: "None", AtmosphereComposition: [], SurfacePressure: 0 } as unknown as PlanetScan;
-    expect(hiddenGenusOf(hiddenBacteriumRows(b, inputs(airless), db, root))).toBeNull();
-    const dss = { ...b, genusHints: [{ Genus_Localised: "Osseus" }] } as unknown as BodyExoState;
-    expect(hiddenGenusOf(hiddenBacteriumRows(dss, inputs(leamao), db, root))).toBeNull();
+    expect(genusCertaintyForBody(body(4), [...four, match("tussock", "Tussock")])).toMatchObject({ status: "ambiguous", candidateGenera: 5 });
   });
 });

@@ -145,7 +145,7 @@ export function ExoPayoutRangePanel({
   const candidateHint = "Priced species passing the same gates as the candidate list.";
   const candidateShortfall = pr.pricedCandidateCount < pr.slotCount;
   const candidateShortfallHint =
-    "Fewer candidates than signals — try Include Bacterium, or narrow with a DSS.";
+    "Fewer candidates than signals: a DSS names the genera that are here.";
   const candidatesPillTitle = candidateShortfall
     ? `${candidateHint} ${candidateShortfallHint}`
     : candidateHint;

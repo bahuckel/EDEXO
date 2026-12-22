@@ -1,3 +1,4 @@
+import { chanceTone } from "@shared/chanceTone";
 import { achievementMarkTitle, codexFirstTitle, codexMarkTitle, rareColourOf, rareColourTitle } from "./codexMark";
 import { useState, type ReactNode } from "react";
 import { Flag } from "lucide-react";
@@ -357,7 +358,7 @@ export function SpeciesRow({
           ) : null}
         </span>
         <span
-          className="srow-chance"
+          className={`srow-chance chance--${chanceTone(chancePct) ?? "none"}`}
           title="Chance here: the probability this species is one of the ones actually on this body"
         >
           {chancePct != null ? `${Math.round(chancePct)}%` : "—"}

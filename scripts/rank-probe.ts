@@ -235,7 +235,6 @@ for (const b of bodies) {
   // land is a question for step 6's ranking, not for this measurement of the default panel.
   const matches = shownSpeciesMatches(
     matchDatabaseToScan(db, b.scan, null, null, {
-      includeBacterium: true,
       matchContext: matchContextFor(b),
       biologicalSignals: b.biologicalSignals,
     }).matches,

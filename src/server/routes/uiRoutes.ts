@@ -58,6 +58,15 @@ export function registerUiRoutes(app: express.Express, opts: HttpServerOptions, 
     res.json({ ok: true });
   });
 
+  /** The body tabs in the app's order, for the HUD's body line. */
+  app.post("/api/ui/body-order", (req, res) => {
+    if (typeof opts.setUiBodyOrder !== "function") return void res.status(501).json({ ok: false, error: "Not available" });
+    const keys: unknown = req.body?.keys;
+    if (!Array.isArray(keys)) return void res.status(400).json({ ok: false, error: 'JSON body must include "keys": string[].' });
+    if (opts.setUiBodyOrder(keys)) opts.scheduleBroadcast?.();
+    res.json({ ok: true });
+  });
+
 
   /*
     The streamer view's mirror of the app's own settings (uiMirror.ts). Only the app on this PC may

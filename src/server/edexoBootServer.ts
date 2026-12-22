@@ -4,6 +4,7 @@
   option bodies moved unchanged; what the server returns that an option calls (`broadcastExoLive`) is read from the
   context when the option runs, as the old closure read it then.
 */
+import { setUiBodyOrder } from "./gameStateSurface.js";
 import { existsSync } from "node:fs";
 import { achievementDetail, achievementExists, achievementsList } from "./achievements.js";
 import { clearSharedExomasteryCache } from "./sharedExomastery.js";
@@ -264,8 +265,9 @@ function appActionOptions(ctx: BootContext) {
       const sep = key.indexOf(":");
       const systemAddress = Number(key.slice(0, sep));
       const bodyId = Number(key.slice(sep + 1));
-      if (sep > 0 && Number.isFinite(systemAddress) && Number.isFinite(bodyId)) store.requestUiAutoSelectBody(systemAddress, bodyId);
+      if (sep > 0 && Number.isFinite(systemAddress) && Number.isFinite(bodyId)) store.requestUiAutoSelectBody(systemAddress, bodyId, true);
     },
+    setUiBodyOrder: (keys) => setUiBodyOrder(store, keys),
     setJournalDirectory: ctx.applyNewJournalDirectory,
     setJournalHistoryPreset: async (preset) => {
       if (store.journalHistoryPreset === preset) {

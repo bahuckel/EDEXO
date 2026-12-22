@@ -47,7 +47,6 @@ describe("golden candidate lists", () => {
 
   it.each(fixture.cases.map((c) => [c.bodyName, c] as const))("%s", (_name, c) => {
     const matches = matchDatabaseToScan(db, c.scan as unknown as PlanetScan, null, null, {
-      includeBacterium: true,
     }).matches;
     // Both tiers are pinned. A species sliding from the shown list into the unlikely one is a
     // regression the reader would never notice in the app, so it has to fail here.
@@ -74,7 +73,6 @@ describe("golden candidate lists", () => {
     for (const c of fixture.cases) {
       const wasShown = c.confirmedSpecies.filter((s) => c.candidates.includes(s));
       const matches = matchDatabaseToScan(db, c.scan as unknown as PlanetScan, null, null, {
-        includeBacterium: true,
       }).matches;
       const shown = new Set(matches.filter((m) => !m.unlikely).map((m) => m.entry.id));
       for (const s of wasShown) {

@@ -4,6 +4,7 @@
   their original order, after GameStateJournalFields'; GameStateStore (gameState.ts) extends this class, so every field
   is still an own property of the store, initialised in the same order as before.
 */
+import { EMPTY_EXO_FILTER, type ExoFilter } from "../shared/exoFilter.js";
 import type { BodyExoState, ExplorationScanRecord, HudPrefsDTO, PhotoStampPrefs } from "../shared/types.js";
 import { DEFAULT_SYSTEM_CARD_CHIPS, type SystemCardChipsPrefs } from "../shared/systemCardChips.js";
 import { DEFAULT_STAR_PREDICTIONS, type StarPredictionMode } from "../shared/starPredictions.js";
@@ -162,8 +163,11 @@ export class GameStateSessionFields extends GameStateJournalFields {
    */
   minimapRadiusM = RADAR_RADIUS_DEFAULT_M;
 
-  /** When true, bacterium genus/species rules are included in body search (default off, can leak spoilers). */
-  includeBacteriumInSearch = false;
+  /**
+   * Which species and bodies the commander wants on screen (shared/exoFilter.ts). Empty to start with, so everything
+   * is shown; it never reaches the matcher or the chances.
+   */
+  exoFilter: ExoFilter = EMPTY_EXO_FILTER;
   /** Mirrored launcher HUD settings, see AppSnapshot.hudPrefs. */
   hudPrefs: HudPrefsDTO | null = null;
 
@@ -304,9 +308,24 @@ export class GameStateSessionFields extends GameStateJournalFields {
 
   /** Consumed once in `buildSnapshot` so the client can select that bio body tab. */
   pendingUiAutoSelectBodyKey: string | null = null;
+  /** …he asked for that body himself (targeted it, or a notice's Show): opened even when his filter leaves it out. */
+  pendingUiAutoSelectByHand = false;
 
   /** Web client POST — which planetary body tab is active (for Exo-Candidates overlay). */
   uiSelectedBodyKey: string | null = null;
+
+  /**
+   * The body tabs' order as the app shows them (POST /api/ui/body-order), for the HUD's body line: the sorting and the
+   * orbit groups are the app's. Empty until the app has sent one.
+   */
+  uiBodyOrder: string[] = [];
+
+  /**
+   * Targeting a body was his last choice, over the tab picked before it (owner, 2026-12-23: "targeting a body is a
+   * manual override that changes to that body, but F1 and F2 still changes it"): the HUD shows the target until the
+   * app picks another body.
+   */
+  targetLeads = false;
 
   /** Last journal Touchdown on a planet (commander). */
   overlayTouchdownBodyKey: string | null = null;

@@ -42,7 +42,7 @@ describe("genus evidence", () => {
       Landable: true,
     } as unknown as PlanetScan;
     const genera = (ev: Parameters<typeof matchDatabaseToScan>[2]) =>
-      new Set(matchDatabaseToScan(db, scan, ev, null, { includeBacterium: true }).matches.map((m) => m.entry.genusDataDir));
+      new Set(matchDatabaseToScan(db, scan, ev, null, {}).matches.map((m) => m.entry.genusDataDir));
 
     it("lists the same genera with a twin's DSS as with none, and only Stratum with the body's own", () => {
       const none = genera(null);

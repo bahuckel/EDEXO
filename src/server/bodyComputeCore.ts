@@ -28,7 +28,7 @@ import { getProjectRoot } from "./paths.js";
 import type { GameStateStore } from "./gameState.js";
 import { shownSpeciesMatches, speciesMatchesCriteria } from "./matchSpecies.js";
 import { buildSpeciesMatchContext } from "./speciesMatchContext.js";
-import { candidateInputs, hiddenBacteriumRows, hiddenGenusOf, matchCandidates, rankCandidates, splitInputsFor } from "./candidatePipeline.js";
+import { candidateInputs, matchCandidates, rankCandidates, splitInputsFor } from "./candidatePipeline.js";
 import { explainChances } from "./chanceWhy.js";
 import { resolveSpeciesPhoto } from "./speciesPhotos.js";
 import { lookupPrice, type PriceIndex } from "./priceList.js";
@@ -162,7 +162,6 @@ export function computeBodyCacheSignature(
     rec: explorationRec,
     ctx: buildSpeciesMatchContext(b, store),
     tab: bodyTabLabel(b, store),
-    bacterium: store.includeBacteriumInSearch,
     firstFootfall: store.firstFootfallBodies.has(b.key),
     wasFootfalled: store.bodyDetailedFootfallState.get(b.key) ?? null,
     // The age is part of what is drawn, so the signature has to move when the observation does —
@@ -251,7 +250,7 @@ export function computeAutoScanOnlyBody(
     // Matched only for the estimated temperature: none of what follows it in a full run (ranking, cards, payout) is
     // shown for these bodies, and it took nine tenths of the time.
     const run = scan?.PlanetClass?.trim()
-      ? matchCandidates(b, { ...inputs, scan }, db, getProjectRoot(), { includeBacterium: store.includeBacteriumInSearch })
+      ? matchCandidates(b, { ...inputs, scan }, db, getProjectRoot())
       : null;
     return {
       state: b,
@@ -296,7 +295,6 @@ export function computeBodyUncached(
       matches: [],
       speciesMatchCtx,
       db,
-      includeBacterium: store.includeBacteriumInSearch,
     });
     return {
       state: b,
@@ -331,9 +329,7 @@ export function computeBodyUncached(
     genusFilterActive: gfa,
     estimatedSurfaceTempK,
     approximateMatchingUsed,
-  } = matchCandidates(b, { ...inputs, scan: mergedScan }, db, root, {
-    includeBacterium: store.includeBacteriumInSearch,
-  });
+  } = matchCandidates(b, { ...inputs, scan: mergedScan }, db, root);
   const scanForExo = mergedScan;
   const bodyScanDetail = buildBodyScanExomasteryDetail(mergedScan, explorationRec);
 
@@ -436,15 +432,11 @@ export function computeBodyUncached(
       explorationRec,
       journalHost,
       speciesMatchCtx,
-      { includeBacterium: store.includeBacteriumInSearch },
     );
     matches = markExomasteryZeroHabitatMatches(matches);
   }
-  // Bacterium switched off: still counted towards the signals where it could grow, its rows hidden (owner 2026-12-15).
-  const hiddenRows = store.includeBacteriumInSearch ? [] : hiddenBacteriumRows(b, { ...inputs, scan: mergedScan }, db, root);
-  const hiddenGenus = hiddenGenusOf(hiddenRows);
   // Ranking, genus split, floors, genus prior, veto, measured odds, Concha order (candidatePipeline.ts).
-  const splitGenera = rankCandidates(matches, b, inputs, store, db, root, hiddenRows);
+  const splitGenera = rankCandidates(matches, b, inputs, store, db, root);
   // The facts behind each shown row's number, for its [?] (plan 1.7): read only, body tab only.
   explainChances(matches, b, inputs, root, {
     splitGenera,
@@ -549,7 +541,6 @@ export function computeBodyUncached(
     matches,
     speciesMatchCtx,
     db,
-    includeBacterium: store.includeBacteriumInSearch,
   });
 
   // Last, so no later copy of a row builds it (lazyMatchDetail.ts).
@@ -573,8 +564,8 @@ export function computeBodyUncached(
     matches,
     genusFilterActive: gfa,
     ambiguityNote: note,
-    genusCertainty: genusCertaintyForBody(b, matches, hiddenGenus),
-    genusLikelihoods: genusLikelihoodsForBody(b, matches, db, root, hiddenGenus),
+    genusCertainty: genusCertaintyForBody(b, matches),
+    genusLikelihoods: genusLikelihoodsForBody(b, matches, db, root),
     estimatedSurfaceTempK,
     speciesMatchContext: speciesMatchCtx,
     approximateMatchingUsed,
@@ -593,7 +584,6 @@ export function computeBodyUncached(
       matches,
       genusHints: b.genusHints,
       orphanHints: dssGenusOrphanHints,
-      includeBacterium: store.includeBacteriumInSearch,
     }),
   };
 }

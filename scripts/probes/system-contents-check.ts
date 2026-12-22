@@ -62,7 +62,6 @@ for (const b of bodies) {
     .filter((x): x is string => Boolean(x));
 
   const matches = matchDatabaseToScan(db, b.scan, null, null, {
-    includeBacterium: true,
     biologicalSignals: b.biologicalSignals,
     matchContext: { systemBodyClasses: [...new Set(siblingClasses)], systemBodyListComplete: true },
   }).matches;

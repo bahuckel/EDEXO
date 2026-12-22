@@ -114,7 +114,7 @@ export function ExoSignalsPanel({
               {r.hint && genusHintIsDssOrphan(r.hint, body.dssGenusOrphanHints) ? (
                 <span
                   className="dss-genus-orphan-mark"
-                  title="DSS lists this genus, but no candidate row matches it — check filters, bacterium toggle, or codex gates."
+                  title="DSS lists this genus, but no candidate row matches it — check your filter or the codex gates."
                 >
                   (!)
                 </span>

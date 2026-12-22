@@ -45,7 +45,7 @@ export function resetExobiologyTracking(s: GameStateStore): void {
 
 /**
  * Journal file rolled or full re-parse — clears commander session context.
- * `includeBacteriumInSearch`, `includeExplorationScanDataInDataValue`, exo map tier thresholds, and
+ * `exoFilter`, `includeExplorationScanDataInDataValue`, exo map tier thresholds, and
  * DSS physical slack percents are user prefs and are intentionally preserved.
  */
 export function resetAll(s: GameStateStore): void {
@@ -82,7 +82,10 @@ export function resetAll(s: GameStateStore): void {
   s.orbitParentRevision += 1;
   s.footJournalContextBuffer.length = 0;
   s.pendingUiAutoSelectBodyKey = null;
+  s.pendingUiAutoSelectByHand = false;
   s.uiSelectedBodyKey = null;
+  s.uiBodyOrder = [];
+  s.targetLeads = false;
   s.overlayTouchdownBodyKey = null;
   s.currentBodyKey = null;
   s.shipFlight = "unknown";

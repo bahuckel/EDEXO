@@ -102,16 +102,26 @@ export function applyStatusDestination(s: GameStateStore, dest: StatusDestinatio
     s.targetedSystems.set(dest.systemAddress, { name: dest.name, starClass: "" });
     s.boxelsRevision++;
   }
-  if (dest) s.requestUiAutoSelectBody(dest.systemAddress, dest.bodyId);
+  s.targetLeads = dest != null && dest.bodyId > 0 && !!dest.name;
+  if (dest) {
+    s.requestUiAutoSelectBody(dest.systemAddress, dest.bodyId, true);
+    // At once, not after the app's round trip: the HUD's list and its pill change together.
+    const bk = bodyKey(dest.systemAddress, dest.bodyId);
+    if (s.pendingUiAutoSelectBodyKey === bk) s.uiSelectedBodyKey = bk;
+  }
   return true;
 }
 
-/** Queue a one-shot tab focus when the body is already in the focused system's bio list. */
-export function requestUiAutoSelectBody(s: GameStateStore, systemAddress: number, bodyId: number): void {
+/**
+ * Queue a one-shot tab focus when the body is already in the focused system's bio list. `byHand`: he asked for that
+ * body; without it (a landing, a finished DSS) the app leaves a body his filter hides where it is.
+ */
+export function requestUiAutoSelectBody(s: GameStateStore, systemAddress: number, bodyId: number, byHand = false): void {
   const focus = s.viewingSystemAddress ?? s.currentSystemAddress;
   if (focus === null || focus !== systemAddress) return;
   const bk = bodyKey(systemAddress, bodyId);
   if (!s.bodies.has(bk)) return;
+  s.pendingUiAutoSelectByHand = byHand || (s.pendingUiAutoSelectBodyKey === bk && s.pendingUiAutoSelectByHand);
   s.pendingUiAutoSelectBodyKey = bk;
 }
 
@@ -122,7 +132,20 @@ export function setUiSelectedBodyKeyFromClient(s: GameStateStore, key: string | 
     if (focus === null || systemAddressOfBodyKey(key) !== focus) return false;
     if (!s.bodies.has(key)) return false;
   }
-  if (s.uiSelectedBodyKey === key) return false;
+  const dest = s.statusDestination;
+  // Another body than the target: his choice from here on, also when the app had that tab open already.
+  const tookOver = key !== null && s.targetLeads && !(dest && key === bodyKey(dest.systemAddress, dest.bodyId));
+  if (tookOver) s.targetLeads = false;
+  if (s.uiSelectedBodyKey === key) return tookOver;
   s.uiSelectedBodyKey = key;
+  return true;
+}
+
+/** The app's tab order for the HUD's body line; true when it changed. */
+export function setUiBodyOrder(s: GameStateStore, raw: unknown): boolean {
+  if (!Array.isArray(raw)) return false;
+  const keys = raw.filter((k): k is string => typeof k === "string" && k.length > 0 && k.length <= 60).slice(0, 300);
+  if (keys.length === s.uiBodyOrder.length && keys.every((k, i) => k === s.uiBodyOrder[i])) return false;
+  s.uiBodyOrder = keys;
   return true;
 }

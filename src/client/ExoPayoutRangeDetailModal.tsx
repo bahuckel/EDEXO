@@ -11,12 +11,10 @@ import { fmtCrExact } from "@shared/format";
 export function ExoPayoutRangeDetailModal({
   pr,
   bodyTabLabel,
-  includeBacteriumInSearch,
   onClose,
 }: {
   pr: ExoPayoutRangeDTO;
   bodyTabLabel: string;
-  includeBacteriumInSearch: boolean;
   onClose: () => void;
 }) {
   const dialogRef = useModal<HTMLDivElement>(true, onClose);
@@ -77,8 +75,7 @@ export function ExoPayoutRangeDetailModal({
               <li>
                 <strong>Candidates ({pr.pricedCandidateCount} priced)</strong> — species that pass the same
                 matching rules as &quot;Candidate species&quot; below for this body (scan gates, DSS genus
-                filter, on-foot locks, and <strong>Include Bacterium</strong>{" "}
-                {includeBacteriumInSearch ? "ON" : "OFF"}).
+                filter, on-foot locks). Your exobiology filter does not change this range.
               </li>
               <li>
                 <strong>List price</strong> — each row uses <code>data/price-list.json</code> with a{" "}

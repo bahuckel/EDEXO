@@ -204,7 +204,7 @@ export interface BodyComputed {
   exoMarkerBasis?: "scanned" | "genus" | "signals" | "conditions" | "none";
   /** The Planetary body card's Volcanism field (shared/geology.ts); null when the body has none of it. */
   geology?: BodyGeologyDTO | null;
-  /** Total CR band if you sell one sample per bio slot from current candidates (updates with DSS / on-foot / Include Bacterium). */
+  /** Total CR band if you sell one sample per bio slot from current candidates (updates with DSS / on-foot). */
   exoPayoutRange: ExoPayoutRangeDTO | null;
   /**
    * Live organic / feeder checks vs genus JSON — errors (red) and warnings (yellow).

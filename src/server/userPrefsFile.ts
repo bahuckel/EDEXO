@@ -16,7 +16,7 @@ export function persistUserPreferences(store: GameStateStore, file: string): voi
       file,
       `${JSON.stringify(
         {
-          includeBacteriumInSearch: store.includeBacteriumInSearch,
+          exoFilter: store.exoFilter,
           includeExplorationScanDataInDataValue: store.includeExplorationScanDataInDataValue,
           pranavAntalBonus: store.pranavAntalBonus,
           sellAtFleetCarrier: store.sellAtFleetCarrier,
@@ -56,7 +56,8 @@ export function persistUserPreferences(store: GameStateStore, file: string): voi
 }
 
 export type PersistedUserPrefs = {
-  includeBacteriumInSearch?: boolean;
+  /** The exobiology filter. The Bacterium switch before it (`includeBacteriumInSearch`) is not read: everyone starts with everything shown (owner, 2026-12-23). */
+  exoFilter?: unknown;
   includeExplorationScanDataInDataValue?: boolean;
   pranavAntalBonus?: boolean;
   sellAtFleetCarrier?: boolean;
@@ -98,9 +99,7 @@ export function applyPersistedUserPrefs(store: GameStateStore, j: PersistedUserP
     store.setPollRates(j.statusPollMs ?? store.statusPollMs, j.journalPollMs ?? store.journalPollMs);
   }
   if (typeof j.minimapRadiusM === "number") store.setMinimapRadiusM(j.minimapRadiusM);
-  if (typeof j.includeBacteriumInSearch === "boolean") {
-    store.setIncludeBacteriumInSearch(j.includeBacteriumInSearch);
-  }
+  if (j.exoFilter && typeof j.exoFilter === "object") store.setExoFilter(j.exoFilter);
   if (typeof j.includeExplorationScanDataInDataValue === "boolean") {
     store.setIncludeExplorationScanDataInDataValue(j.includeExplorationScanDataInDataValue);
   }

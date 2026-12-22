@@ -111,7 +111,7 @@ describe("observedAtTemperature", () => {
 describe("the temperature gate in the matcher", () => {
   it("keeps a species at a temperature the corpus has watched it grow at", () => {
     const db = { species: [species("hot", "fungoida", HOT, 195)] } as SpeciesDatabase;
-    const { matches } = matchDatabaseToScan(db, scanAt(440), null, null, { includeBacterium: true });
+    const { matches } = matchDatabaseToScan(db, scanAt(440), null, null, {});
     expect(shownSpeciesMatches(matches)).toHaveLength(1);
   });
 
@@ -121,13 +121,13 @@ describe("the temperature gate in the matcher", () => {
    */
   it("still excludes a temperature nothing has observed it at", () => {
     const db = { species: [species("hot", "fungoida", HOT, 195)] } as SpeciesDatabase;
-    const { matches } = matchDatabaseToScan(db, scanAt(300), null, null, { includeBacterium: true });
+    const { matches } = matchDatabaseToScan(db, scanAt(300), null, null, {});
     expect(matches).toHaveLength(0);
   });
 
   it("leaves a body inside the codex band alone", () => {
     const db = { species: [species("hot", "fungoida", HOT, 195)] } as SpeciesDatabase;
-    const { matches } = matchDatabaseToScan(db, scanAt(120), null, null, { includeBacterium: true });
+    const { matches } = matchDatabaseToScan(db, scanAt(120), null, null, {});
     expect(shownSpeciesMatches(matches)).toHaveLength(1);
   });
 });

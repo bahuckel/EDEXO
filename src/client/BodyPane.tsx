@@ -22,7 +22,7 @@ import {
 import { exomasteryDetailHasContent, groupedSortedMatches } from "./speciesMatchHelpers";
 import { bodyGenusProgress } from "@shared/genusProgress";
 import { ExomasteryHabitatMatchModal } from "./SharedModals";
-import { EDEXO_CODEX_NEW_ONLY_LS, readLsBool, writeLsBool } from "./lsPrefs";
+import { exoFilterView, type ExoFilter } from "@shared/exoFilter";
 import { oneOf, usePersistedState } from "./usePersistedState";
 import type { JumponiumDTO } from "@shared/jumponium";
 import { copyText } from "./copyText";
@@ -40,8 +40,8 @@ export const BodyPane = memo(function BodyPane({
   body,
   liveRun,
   trip,
-  includeBacteriumInSearch,
-  onToggleIncludeBacterium,
+  filter,
+  onOpenFilter,
   jumponium,
 }: {
   body: BodyComputed;
@@ -51,8 +51,9 @@ export const BodyPane = memo(function BodyPane({
   liveRun: LiveRun | null;
   /** This body's flight from the arrival star, against the system's other biological bodies (A2). */
   trip?: ArrivalTrip | null;
-  includeBacteriumInSearch: boolean;
-  onToggleIncludeBacterium: () => void;
+  /** The exobiology filter, and its window. */
+  filter: ExoFilter;
+  onOpenFilter: () => void;
 }) {
   const [exoPayoutDetailOpen, setExoPayoutDetailOpen] = useState(false);
   const [journalScanModalOpen, setJournalScanModalOpen] = useState(false);
@@ -171,17 +172,9 @@ export const BodyPane = memo(function BodyPane({
    * below — a demoted row that you personally scanned still passes.
    */
   const [evidenceOnly, setEvidenceOnly] = useState(false);
-  /*
-    Only what would be a new codex entry (guild tester report, 2026-09-30: "for people who money isn't
-    a factor and just want to complete the Codex"). Remembered, like Compact. Filters on the same
-    `codexNew` mark the [CODEX] tags come from, and on nothing else.
-  */
-  const [codexNewOnly, setCodexNewOnlyState] = useState(() => readLsBool(EDEXO_CODEX_NEW_ONLY_LS, false));
-  const setCodexNewOnly = (v: boolean) => {
-    setCodexNewOnlyState(v);
-    writeLsBool(EDEXO_CODEX_NEW_ONLY_LS, v);
-  };
-  const codexNewCount = useMemo(() => body.matches.filter((m) => m.codexNew === true).length, [body.matches]);
+  // What his filter leaves of the list (shared/exoFilter.ts); the evidence switch narrows that further.
+  const filterView = exoFilterView(body, filter);
+  const filteredMatches = filterView.shown;
   const hasEvidence = useCallback(
     (m: BodyComputed["matches"][0]) =>
       // The composition scanner naming it here counts (owner, 2026-10-06), as does any log on the body.
@@ -190,11 +183,10 @@ export const BodyPane = memo(function BodyPane({
       (m.provenance != null && (m.provenance.firstHand || m.provenance.corpusInSystem > 0)),
     [],
   );
-  const evidenceCount = useMemo(() => body.matches.filter(hasEvidence).length, [body.matches, hasEvidence]);
+  const evidenceCount = useMemo(() => filteredMatches.filter(hasEvidence).length, [filteredMatches, hasEvidence]);
   const shownMatches = useMemo(
-    () =>
-      body.matches.filter((m) => (!evidenceOnly || hasEvidence(m)) && (!codexNewOnly || m.codexNew === true)),
-    [evidenceOnly, codexNewOnly, body.matches, hasEvidence],
+    () => (evidenceOnly ? filteredMatches.filter(hasEvidence) : filteredMatches),
+    [evidenceOnly, filteredMatches, hasEvidence],
   );
   /*
     A species he has sampled here is listed with the candidates, banner and all.
@@ -281,7 +273,6 @@ export const BodyPane = memo(function BodyPane({
             */}
             <SellRangeSide
               body={body}
-              includeBacteriumInSearch={includeBacteriumInSearch}
               exoPayoutDetailOpen={exoPayoutDetailOpen}
               setExoPayoutDetailOpen={setExoPayoutDetailOpen}
             />
@@ -315,14 +306,12 @@ export const BodyPane = memo(function BodyPane({
               candidateView={candidateView}
               compactCandidateView={compactCandidateView}
               setCompactCandidateView={setCompactCandidateView}
-              includeBacteriumInSearch={includeBacteriumInSearch}
-              onToggleIncludeBacterium={onToggleIncludeBacterium}
+              filter={filter}
+              filterView={filterView}
+              onOpenFilter={onOpenFilter}
               evidenceOnly={evidenceOnly}
               setEvidenceOnly={setEvidenceOnly}
               evidenceCount={evidenceCount}
-              codexNewOnly={codexNewOnly}
-              setCodexNewOnly={setCodexNewOnly}
-              codexNewCount={codexNewCount}
               showUnlikely={showUnlikely}
               setShowUnlikely={setShowUnlikely}
             />

@@ -36,7 +36,6 @@ import {
 } from "./matchSpecies.js";
 import { filterByGenusHints } from "./genusMatchUtils.js";
 import { resolveSpeciesPhoto } from "./speciesPhotos.js";
-import { isBacteriumSpeciesEntry } from "../shared/speciesBacterium.js";
 import { lookupPrice } from "./priceList.js";
 import { REL_TOLERANCE, buildFootScanMatchPayload } from "./footScanCompare.js";
 import { sampleGenusEvidence } from "../shared/genusEvidence.js";
@@ -93,7 +92,6 @@ export function recordFootScanned(
     scan: PlanetScan;
     lock: OrganicGenusLock;
     ts: string;
-    includeBacterium: boolean;
     /** When set, foot-catalog probable species uses same DSS slack as live matching. */
     confirmationSource: FootCatalogConfirmation;
   },
@@ -138,9 +136,7 @@ export function recordFootScanned(
   };
   if (!genusHint.Genus_Localised.trim()) return;
 
-  const probableRun = matchDatabaseToScan(db, scan, sampleGenusEvidence(genusHint), null, {
-    includeBacterium: meta.includeBacterium,
-  });
+  const probableRun = matchDatabaseToScan(db, scan, sampleGenusEvidence(genusHint), null);
   const probable = shownSpeciesMatches(probableRun.matches);
   const topProb = probable.find((m) => !m.approximateMatch) ?? probable[0] ?? probableRun.matches[0] ?? null;
   const dbProbableSpeciesId = topProb ? topProb.entry.id : null;
@@ -350,13 +346,6 @@ export function augmentMatchesWithFootCatalog(
   explorationRec: ExplorationScanRecord | null,
   journalHost?: JournalHostStarObservation | null,
   matchContext?: SpeciesMatchContext | null,
-  options?: {
-    /**
-     * The Candidate species "Bacterium" toggle. Off means off: a bacterium the catalog remembers on a
-     * body like this one is not brought back in through this door either (owner, 2026-09-12).
-     */
-    includeBacterium?: boolean;
-  },
 ): SpeciesMatch[] {
   const mode = footGenusMode(body, matches);
   if (mode.kind === "none") return matches;
@@ -413,7 +402,6 @@ export function augmentMatchesWithFootCatalog(
   for (const [speciesId, rawRows] of rowsBySpeciesId) {
     const entry = db.species.find((s) => s.id === speciesId);
     if (!entry) continue;
-    if (options?.includeBacterium === false && isBacteriumSpeciesEntry(entry)) continue;
 
     const rows = dedupeFootRowsById(rawRows).sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
     const gFold = genusFold(entry.genus);

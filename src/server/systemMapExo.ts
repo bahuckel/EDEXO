@@ -1,6 +1,7 @@
 /**
  * The system map's exobiology: which bodies carry exo markers, one memoised matcher run per bio body, and the value tier and payout range read from it. Split out of systemMap.ts (code review D, 2026-09-27).
  */
+import { exoFilterRules, exoFilterView } from "../shared/exoFilter.js";
 import type { SpatialCatalogue } from "../shared/spatialGates.js";
 import type {
   BodyExoState,
@@ -104,6 +105,8 @@ export interface ExoMatchRun {
   matches: MatcherRow[];
   /** `shownSpeciesMatches(matches)`, since all three consumers want the shown tier and not the rest. */
   shown: MatcherRow[];
+  /** {@link shown} through the commander's filter, for the value tier and the species list (never the sell range). */
+  listed?: MatcherRow[];
   approximateMatchingUsed: boolean;
 }
 
@@ -139,7 +142,6 @@ function exoMatchSignature(
     spatialCatalogue ? 1 : 0,
     store.explorationScansRevision,
     store.remoteSystems.get(addr)?.fetchedAt ?? "",
-    store.includeBacteriumInSearch ? 1 : 0,
     JSON.stringify(store.systemPositions.get(addr) ?? null),
     current,
     store.fssAllBodiesCompleteSystems.has(addr) ? 1 : 0,
@@ -179,7 +181,6 @@ function exoMatchRunUncached(
     the tab hid and coloured bodies by candidates the tab did not offer.
   */
   const pipe = runCandidatePipeline(exo, store, db, getProjectRoot(), {
-    includeBacterium: store.includeBacteriumInSearch,
     spatialCatalogue,
   });
   if (!pipe) return null;
@@ -190,6 +191,29 @@ function exoMatchRunUncached(
     shown: shownSpeciesMatches(pipe.matches),
     approximateMatchingUsed: pipe.run.approximateMatchingUsed,
   };
+}
+
+/** The rows the map names and colours by: the body tab's own where it has them, else this run through the filter. */
+function listedRows(store: GameStateStore, prices: PriceIndex, run: ExoMatchRun): MatcherRow[] {
+  if (run.listed) return run.listed;
+  if (exoFilterRules(store.exoFilter) === 0) return run.shown;
+  const wf = store.bodyDetailedFootfallState.get(run.exo.key);
+  const matches = run.shown.map((m) => ({
+    ...m,
+    priceCredits: lookupPriceStrict(prices, m.entry.displayName, m.entry.id),
+  })) as SpeciesMatch[];
+  return exoFilterView(
+    {
+      state: run.exo,
+      mergedScan: run.scan,
+      matches,
+      exoPayoutRange: {
+        journalWasFootfalled: wf === undefined ? null : wf === true,
+        commanderFirstFootfall: store.firstFootfallBodies.has(run.exo.key),
+      } as ExoPayoutRangeDTO,
+    },
+    store.exoFilter,
+  ).shown;
 }
 
 /**
@@ -208,7 +232,7 @@ export function maxExoHeuristicPair(
   const mult: 1 | 5 = store.firstFootfallBodies.has(bk) ? 5 : 1;
   const vals: number[] = [];
   // Value tiers colour the map. A demoted candidate must not make a body look rich.
-  for (const m of run.shown) {
+  for (const m of listedRows(store, prices, run)) {
     const p = lookupPriceStrict(prices, m.entry.displayName, m.entry.id);
     if (p != null) vals.push(p * mult);
   }
@@ -270,7 +294,11 @@ export function scanForMatch(
   };
 }
 
-export function exoMatchSummaries(run: ExoMatchRun | null): { displayName: string; id: string }[] {
+export function exoMatchSummaries(
+  store: GameStateStore,
+  prices: PriceIndex,
+  run: ExoMatchRun | null,
+): { displayName: string; id: string }[] {
   if (!run) return [];
-  return run.shown.slice(0, 48).map((m) => ({ displayName: m.entry.displayName, id: m.entry.id }));
+  return listedRows(store, prices, run).slice(0, 48).map((m) => ({ displayName: m.entry.displayName, id: m.entry.id }));
 }

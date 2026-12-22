@@ -16,7 +16,7 @@ type PrefsKeys =
   | "setHudPrefs"
   | "getCollectionFocus"
   | "setCollectionFocus"
-  | "setIncludeBacterium"
+  | "setExoFilter"
   | "setIncludeExplorationScanData"
   | "setPranavAntalBonus"
   | "setSellAtFleetCarrier"
@@ -69,7 +69,11 @@ export function prefsOptions({
       push();
       return next;
     },
-    setIncludeBacterium: persisted((v) => store.setIncludeBacteriumInSearch(v)),
+    setExoFilter: (raw) => {
+      store.setExoFilter(raw);
+      persistUserPreferences();
+      return store.exoFilter;
+    },
     setIncludeExplorationScanData: persisted((v) => store.setIncludeExplorationScanDataInDataValue(v)),
     setPranavAntalBonus: persisted((v) => store.setPranavAntalBonus(v)),
     setSellAtFleetCarrier: persisted((v) => store.setSellAtFleetCarrier(v)),

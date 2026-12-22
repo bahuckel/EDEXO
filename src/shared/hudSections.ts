@@ -7,6 +7,7 @@
 export const HUD_SECTION_KEYS = [
   "jump",
   "fss",
+  "bodies",
   "candidates",
   "distance",
   "datavalue",

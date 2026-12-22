@@ -101,7 +101,7 @@ describe("matchDatabaseToScan", () => {
    * estimated band around 163 K reached past 165 and the thermometer was ignored.
    */
   it("predicts the right species on a thin-CO₂ high metal content body", () => {
-    const r = matchDatabaseToScan(db, HMC_THIN_CO2, null, null, { includeBacterium: true });
+    const r = matchDatabaseToScan(db, HMC_THIN_CO2, null, null, {});
     /*
       Bacterium tela is **absent from both tiers** on this body, and that is the whole point of it.
 
@@ -143,14 +143,9 @@ describe("matchDatabaseToScan", () => {
     expect(tect!.unlikelyReasons![0]!.detail).toContain("163.1 K");
   });
 
-  it("drops bacterium rows unless the setting asks for them", () => {
-    const without = matchDatabaseToScan(db, HMC_THIN_CO2, null, null, { includeBacterium: false });
-    // Bacterium aurasus goes with the setting; what is left shown is the metal-world Anemones (see the
-    // test above), and Stratum tectonicas stays demoted on temperature.
-    expect(shown(without).every((m) => m.entry.genusDataDir === "anemone")).toBe(true);
-    expect(without.matches.some((m) => m.entry.id === "stratum_stratum_tectonicas")).toBe(true);
-    // The demoted tier is genus-filtered the same way; bacterium must not sneak back in through it.
-    expect(without.matches.some((m) => m.entry.genusDataDir === "bacterium")).toBe(false);
+  it("lists Bacterium like any other genus", () => {
+    const r = matchDatabaseToScan(db, HMC_THIN_CO2, null, null, {});
+    expect(shown(r).some((m) => m.entry.genusDataDir === "bacterium")).toBe(true);
   });
 
   /**
@@ -166,7 +161,7 @@ describe("matchDatabaseToScan", () => {
    * airless volcanic body; this is what the genus list is supposed to look like.
    */
   it("only offers volcanism-gated genera on a volcanic airless body", () => {
-    const r = matchDatabaseToScan(db, ROCKY_AIRLESS_VOLCANIC, null, null, { includeBacterium: true });
+    const r = matchDatabaseToScan(db, ROCKY_AIRLESS_VOLCANIC, null, null, {});
     expect(shown(r).length).toBeGreaterThan(0);
     const genera = new Set(shown(r).map((m) => m.entry.genusDataDir));
     // No pressure in this context, so the airless check on thin-only rows (Fumerola) abstains.
@@ -192,7 +187,7 @@ describe("matchDatabaseToScan", () => {
    */
   it("demotes a planet-class mismatch instead of deleting it, and says which term did it", () => {
     const rockyNotHmc = { ...HMC_THIN_CO2, PlanetClass: "Rocky body" } as unknown as PlanetScan;
-    const r = matchDatabaseToScan(db, rockyNotHmc, null, null, { includeBacterium: true });
+    const r = matchDatabaseToScan(db, rockyNotHmc, null, null, {});
 
     const tect = r.matches.find((m) => m.entry.id === "stratum_stratum_tectonicas");
     expect(tect, "Stratum tectonicas must still be listed").toBeTruthy();
@@ -206,7 +201,7 @@ describe("matchDatabaseToScan", () => {
   it("keeps a wall a wall - a missing measurement is not a habitat disagreement", () => {
     // No planet class at all is absent data, not evidence about the body. Nothing may be listed.
     const noClass = { ...HMC_THIN_CO2, PlanetClass: "" } as unknown as PlanetScan;
-    const r = matchDatabaseToScan(db, noClass, null, null, { includeBacterium: true });
+    const r = matchDatabaseToScan(db, noClass, null, null, {});
     expect(r.matches).toHaveLength(0);
   });
 
@@ -255,13 +250,13 @@ describe("matchDatabaseToScan", () => {
     expect(est.tMin).toBeLessThan(165);
     expect(est.tMax).toBeGreaterThan(165); // the estimated band would have let it through
 
-    const r = matchDatabaseToScan(db, chilly, null, null, { includeBacterium: true });
+    const r = matchDatabaseToScan(db, chilly, null, null, {});
     expect(r.matches.some((m) => m.entry.id === "stratum_stratum_tectonicas")).toBe(false);
 
     // And it still matches where the thermometer agrees with the codex.
     const warm = { ...HMC_THIN_CO2, SurfaceTemperature: 198.68 } as unknown as PlanetScan;
     expect(
-      shown(matchDatabaseToScan(db, warm, null, null, { includeBacterium: true })).some(
+      shown(matchDatabaseToScan(db, warm, null, null, {})).some(
         (m) => m.entry.id === "stratum_stratum_tectonicas",
       ),
     ).toBe(true);
@@ -271,13 +266,13 @@ describe("matchDatabaseToScan", () => {
     // The estimator is not deleted — it is the only band available before a detailed scan, and it
     // still feeds the displayed `estimatedSurfaceTempK`.
     const noReading = { ...HMC_THIN_CO2, SurfaceTemperature: undefined } as unknown as PlanetScan;
-    const r = matchDatabaseToScan(db, noReading, null, null, { includeBacterium: true });
+    const r = matchDatabaseToScan(db, noReading, null, null, {});
     expect(r.estimatedSurfaceTempK).not.toBeNull();
     expect(r.matches.length).toBeGreaterThan(0);
   });
 
   it("gives every match at least one stated reason", () => {
-    const r = matchDatabaseToScan(db, HMC_THIN_CO2, null, null, { includeBacterium: true });
+    const r = matchDatabaseToScan(db, HMC_THIN_CO2, null, null, {});
     for (const m of r.matches) {
       expect(m.reasons.length).toBeGreaterThan(0);
       for (const reason of m.reasons) expect(reason.field).toBeTruthy();
@@ -290,7 +285,7 @@ describe("matchDatabaseToScan", () => {
       HMC_THIN_CO2,
       ownDssEvidence([hint("Stratum", "$Codex_Ent_Stratum_Genus_Name;")]),
       null,
-      { includeBacterium: true },
+      {},
     );
     expect(r.genusFilterActive).toBe(true);
     expect(r.matches.every((m) => m.entry.genusDataDir === "stratum")).toBe(true);
@@ -308,8 +303,8 @@ describe("matchDatabaseToScan", () => {
   });
 
   it("is deterministic — the same scan matched twice gives the same rows", () => {
-    const a = matchDatabaseToScan(db, HMC_THIN_CO2, null, null, { includeBacterium: true });
-    const b = matchDatabaseToScan(db, HMC_THIN_CO2, null, null, { includeBacterium: true });
+    const a = matchDatabaseToScan(db, HMC_THIN_CO2, null, null, {});
+    const b = matchDatabaseToScan(db, HMC_THIN_CO2, null, null, {});
     expect(a.matches.map((m) => m.entry.id)).toEqual(b.matches.map((m) => m.entry.id));
   });
 
@@ -330,7 +325,7 @@ describe("matchDatabaseToScan", () => {
       SurfaceTemperature: 900,
       SurfaceGravity: 2,
     } as unknown as PlanetScan;
-    const r = matchDatabaseToScan(db, scorched, null, null, { includeBacterium: true });
+    const r = matchDatabaseToScan(db, scorched, null, null, {});
     // One row per Anemone colour since 2026-09-28. With no star to judge, Prasinum Bioluminescent (to 10,206 K)
     // stays. Luteolum was the other until 1.4.0: on every sighting its 1,511 bodies run 200-440 K (the 1,096 K reading
     // was an outlier), so its envelope demotes it here; Croceum and Roseum stop at 450 K.
@@ -367,7 +362,7 @@ describe("matchDatabaseToScan", () => {
       Landable: false,
     } as unknown as PlanetScan;
     const ids = (scan: PlanetScan) =>
-      shown(matchDatabaseToScan(db, scan, null, null, { includeBacterium: true }))
+      shown(matchDatabaseToScan(db, scan, null, null, {}))
         .map((m) => m.entry.id)
         .sort();
     // Three glowing Anemones stay: metal-rich is on their class list, none carries a codex temperature gate, and their
@@ -404,7 +399,7 @@ describe("matchDatabaseToScan", () => {
     const hints = [hint("Stratum", "$Codex_Ent_Stratum_Genus_Name;")];
     const chilly = { ...HMC_THIN_CO2, SurfaceTemperature: 152 } as unknown as PlanetScan;
 
-    const r = matchDatabaseToScan(db, chilly, ownDssEvidence(hints), null, { includeBacterium: true });
+    const r = matchDatabaseToScan(db, chilly, ownDssEvidence(hints), null, {});
     // 152 K is 7.9% under Stratum tectonicas' 165 K floor — past the 2% tolerance, so it is a wall,
     // and no Stratum species has room for this body. The list is empty, and that is the honest
     // answer: the DSS says the genus is here and our bands say it cannot be, which is a defect in
@@ -433,7 +428,7 @@ describe("Anemone on hot thin silicate vapour (plan 1.3.4)", () => {
       SurfacePressure: 0.0247 * 101_325,
       Landable: true,
     };
-    const ids = shown(matchDatabaseToScan(db, scan, null, null, { includeBacterium: true })).map((m) => m.entry.id);
+    const ids = shown(matchDatabaseToScan(db, scan, null, null, {})).map((m) => m.entry.id);
     expect(ids).toEqual(
       expect.arrayContaining(["anemone_blatteum_bioluminescent", "anemone_rubeum_bioluminescent", "anemone_prasinum_bioluminescent"]),
     );

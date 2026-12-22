@@ -20,6 +20,7 @@ export var HUD_MERGED = "/hud-overlay.html";
 export var HUD_SECTION_BY_PATH = {
   "/jump-overlay.html": "jump",
   "/fss-scan-overlay.html": "fss",
+  "/exo-bodies-overlay.html": "bodies",
   "/exo-candidates-overlay.html": "candidates",
   "/distance-overlay.html": "distance",
   "/data-value-overlay.html": "datavalue",
@@ -37,6 +38,7 @@ export var HUD_SECTION_ORDER = HUD_SECTION_KEYS.slice();
 export var HUD_SECTION_LABEL = {
   jump: "Next jump",
   fss: "Discovery scan",
+  bodies: "Exo bodies",
   candidates: "Exo candidates",
   distance: "Exo-distance tracker",
   datavalue: "Data value",

@@ -1,3 +1,5 @@
+import type { ExoFilter } from "../exoFilter.js";
+import type { ExoBodyLineDTO } from "../exoBodyLine.js";
 import type { NspOutlookDTO } from "../nspOutlook.js";
 import type { ShipDamageState } from "../shipDamage.js";
 import type { StarPredictionMode } from "../starPredictions.js";
@@ -132,8 +134,8 @@ export interface AppSnapshot {
   organicPendingLines: OrganicPendingLineItem[];
   /** When true, journal has `FSSAllBodiesFound` for the current system and no bodies match bio/hints/organics yet. */
   fssAllBodiesFoundNoBio: boolean;
-  /** When true, Bacterium genus is included in planet↔species matching. */
-  includeBacteriumInSearch: boolean;
+  /** The exobiology filter: what the body tabs, the candidate list, the HUD and the map leave out (shared/exoFilter.ts). */
+  exoFilter: ExoFilter;
   /**
    * The launcher's HUD settings, mirrored on the server so a phone (its own browser, its own
    * localStorage) renders the HUD in the same colours and order (owner, 2026-09-13, task 13).
@@ -362,12 +364,16 @@ export interface AppSnapshot {
    * The server clears the pending value after a single snapshot build.
    */
   uiAutoSelectBodyKey: string | null;
+  /** He asked for that body himself (targeted it, a notice's Show): opened even when his filter leaves it out. */
+  uiAutoSelectByHand?: boolean;
 
   /**
    * Web UI body tab focus (`systemAddress:bodyId`), mirrored from the client for HUD overlays.
    * May be null until the user opens the app or changes tabs.
    */
   uiSelectedBodyKey: string | null;
+  /** The body tabs in the app's order (POST /api/ui/body-order), for the HUD's body line. */
+  uiBodyOrder?: string[];
 
   /**
    * Resolved focus for the Exo-Candidates overlay: same body as foot-distance tracking when that session is
@@ -387,6 +393,10 @@ export interface AppSnapshot {
    * already be showing the next one's candidates. Null when nothing is targeted.
    */
   statusDestination?: { systemAddress: number; bodyId: number; name: string } | null;
+  /** False: he picked another body after targeting that one, so the HUD follows the pick. */
+  targetLeads?: boolean;
+  /** HUD channel only: the exobiology bodies of the system in one line (shared/exoBodyLine.ts). */
+  exoBodyLine?: ExoBodyLineDTO;
   /**
    * The Scan route's distance reader should read now (plan 1.3.8; owner 2026-11-05: only on triggers): the Scan route
    * tab showing, the ship in supercruise, a body of the current system targeted. The screen marker's page starts and

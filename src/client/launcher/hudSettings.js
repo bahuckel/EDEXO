@@ -546,6 +546,7 @@ const ovNotable = /** @type {HTMLButtonElement} */ (document.getElementById("ovN
 const ovNotices = /** @type {HTMLButtonElement} */ (document.getElementById("ovNotices"));
 const ovColonize = /** @type {HTMLButtonElement} */ (document.getElementById("ovColonize"));
 const ovShip = /** @type {HTMLButtonElement} */ (document.getElementById("ovShip"));
+const ovExoBodies = /** @type {HTMLButtonElement} */ (document.getElementById("ovExoBodies"));
 const ovCarrier = /** @type {HTMLButtonElement} */ (document.getElementById("ovCarrier"));
 
 /** What ran when the page loaded, in the order it ran (main.js calls each module's in the file's old order). */
@@ -721,5 +722,6 @@ export function start() {
   if (ovNotices) ovNotices.addEventListener("click", function () { void pickOverlay("/notices-overlay.html", HUD_W, 140); });
   if (ovColonize) ovColonize.addEventListener("click", function () { void pickOverlay("/colonize-overlay.html", HUD_W, 260); });
   if (ovShip) ovShip.addEventListener("click", function () { void pickOverlay("/ship-overlay.html", HUD_W, 300); });
+  if (ovExoBodies) ovExoBodies.addEventListener("click", function () { void pickOverlay("/exo-bodies-overlay.html", HUD_W, 110); });
   if (ovCarrier) ovCarrier.addEventListener("click", function () { void pickOverlay("/carrier-overlay.html", HUD_W, 140); });
 }

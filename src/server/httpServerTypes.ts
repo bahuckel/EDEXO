@@ -4,6 +4,7 @@
  * so the type-level cycle between httpServer.ts and routes/ is gone; httpServer.ts re-exports them for
  * edexoBootstrap and the tests.
  */
+import type { ExoFilter } from "../shared/exoFilter.js";
 import type { EddnCollector } from "./eddn/collector.js";
 import type { SpanshSystemHit } from "./spanshSystemHydration.js";
 import type { StarPredictionMode } from "../shared/starPredictions.js";
@@ -264,7 +265,8 @@ export interface HttpServerOptions {
   /** POST `/api/notices/test` — one test notice (Options → Notify me). */
   sendTestNotice?: () => void;
   setCollectionFocus?: (raw: unknown) => CollectionFocusConfig;
-  setIncludeBacterium?: (value: boolean) => void;
+  /** POST /api/settings/exo-filter — the exobiology filter (shared/exoFilter.ts); returns it as stored. */
+  setExoFilter?: (raw: unknown) => ExoFilter;
   setIncludeExplorationScanData?: (value: boolean) => void;
   /** POST /api/settings/pranav-antal-bonus — `{ value: boolean }`. */
   setPranavAntalBonus?: (value: boolean) => void;
@@ -375,6 +377,8 @@ export interface HttpServerOptions {
   setUiSelectedBodyKey?: (bodyKey: string | null) => boolean | void;
   /** Switch the main window's body tab to this body (a notice's or bookmark's Show; 1.2.19). */
   focusUiBody?: (bodyKey: string) => void;
+  /** POST /api/ui/body-order — JSON { keys: string[] }: the body tabs as the app orders them; true when it changed. */
+  setUiBodyOrder?: (keys: unknown) => boolean;
   /** POST /api/settings/journal-directory — JSON { journalDir: string } */
   setJournalDirectory?: (dir: string) => Promise<{ ok: boolean; error?: string }>;
   /** POST /api/settings/journal-history — JSON { preset: JournalHistoryPreset } */

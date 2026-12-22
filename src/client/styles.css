@@ -33,6 +33,7 @@
 @import "./styles/shell.css" layer(app);
 @import "./styles/body-pane.css" layer(app);
 @import "./styles/simple-look.css" layer(app);
+@import "./styles/exo-filter.css" layer(app);
 @import "./styles/boot-and-empty.css" layer(app);
 @import "./styles/species-compare.css" layer(app);
 @import "./styles/exomastery.css" layer(app);

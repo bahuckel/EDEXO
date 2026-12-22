@@ -119,7 +119,7 @@ describe("the planet class gate in the matcher", () => {
         ]),
       ],
     } as SpeciesDatabase;
-    const { matches } = matchDatabaseToScan(db, HMC_SCAN, null, null, { includeBacterium: true });
+    const { matches } = matchDatabaseToScan(db, HMC_SCAN, null, null, {});
     expect(shownSpeciesMatches(matches)).toHaveLength(1);
     expect(matches[0]!.unlikely).toBeUndefined();
   });
@@ -129,7 +129,7 @@ describe("the planet class gate in the matcher", () => {
     const db = {
       species: [species("homebody", "tussock", { "Rocky body": 900 }, ["Rocky body"])],
     } as SpeciesDatabase;
-    const { matches } = matchDatabaseToScan(db, HMC_SCAN, null, null, { includeBacterium: true });
+    const { matches } = matchDatabaseToScan(db, HMC_SCAN, null, null, {});
     expect(matches).toHaveLength(1);
     expect(matches[0]!.unlikely).toBe(true);
     expect(shownSpeciesMatches(matches)).toHaveLength(0);
@@ -141,7 +141,7 @@ describe("the planet class gate in the matcher", () => {
         species("native", "tussock", { "High metal content world": 900 }, ["High metal content body"]),
       ],
     } as SpeciesDatabase;
-    const { matches } = matchDatabaseToScan(db, HMC_SCAN, null, null, { includeBacterium: true });
+    const { matches } = matchDatabaseToScan(db, HMC_SCAN, null, null, {});
     expect(shownSpeciesMatches(matches)).toHaveLength(1);
   });
 });

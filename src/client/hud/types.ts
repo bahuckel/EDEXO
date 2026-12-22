@@ -7,7 +7,9 @@ import type { AppSnapshot, BodyComputed } from "@shared/types";
 /** A body as the HUD channel sends it (slimBodyForHud): priced footfall and the unfilled signals ride along. */
 export type HudBody = BodyComputed & {
   footfall?: "unwalked" | "walked" | "unknown";
-  unknownPlants?: { genus?: string | null; maybeBacterium?: boolean }[];
+  unknownPlants?: { genus?: string | null }[];
+  /** What his filter leaves out of `matches` (server/wsChannels.ts HudFilteredOut). */
+  filtered?: { count: number; leader?: string; noMatch?: true; reason?: string };
 };
 
 export type HudSnapshot = Omit<Partial<AppSnapshot>, "bodies" | "exoOverlayFocusBody"> & {

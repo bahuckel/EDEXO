@@ -46,7 +46,6 @@ describe("confirmed-species alerts use the matcher's temperature band", () => {
       matches: [{ entry: fera, reasons: [] } as unknown as SpeciesMatch],
       speciesMatchCtx: { parentStarType: "F", systemMainStarClass: "F", hostStarClasses: ["F", "K"] },
       db,
-      includeBacterium: true,
     });
     expect(alerts.filter((a) => a.speciesEntryId === fera.id)).toEqual([]);
   });

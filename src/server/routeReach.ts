@@ -235,7 +235,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/settings/collection-focus": "lan",
   "POST /api/settings/collection-focus": "lan",
   "POST /api/settings/radar-radius": "lan",
-  "POST /api/settings/include-bacterium": "lan",
+  "POST /api/settings/exo-filter": "lan",
   "POST /api/settings/include-exploration-scan-data": "lan",
   "POST /api/settings/pranav-antal-bonus": "lan",
   "POST /api/settings/fleet-carrier-sale": "lan",
@@ -297,6 +297,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   // routes/uiRoutes.ts
   "POST /api/ui/view-system": "lan",
   "POST /api/ui/selected-body": "lan",
+  "POST /api/ui/body-order": "lan",
   "GET /api/ui/mirror": "lan",
   "POST /api/ui/mirror": "pc",
   "POST /api/ui/open-external": "pc",

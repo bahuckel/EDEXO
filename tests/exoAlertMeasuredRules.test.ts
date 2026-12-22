@@ -44,7 +44,6 @@ function alertsFor(s: PlanetScan) {
     matches: [{ entry: laminamus, reasons: [] } as unknown as SpeciesMatch],
     speciesMatchCtx: ctx,
     db,
-    includeBacterium: true,
   }).alerts.filter((a) => a.speciesEntryId === laminamus.id);
 }
 
