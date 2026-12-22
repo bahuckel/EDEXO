@@ -866,12 +866,11 @@ struct PanelMesh {
   UINT start = 0;  // the draw's start index and base vertex: the mesh's place in the game's static buffers
   INT base = 0;
   bool rigid = true;
-  // When the game last made this draw (GetTickCount64), and how often: `rate` = its draws in the last whole second
-  // (`count` in the one running since `winStart`). A slot is placed only through a draw made in the last kMeshFreshMs
-  // and made at least half as often as the surface's busiest draw (owner 2026-12-20: a slot stayed on a draw the game
-  // had stopped making and showed for one frame every few seconds; with freshness alone it jumped onto a draw the game
-  // makes every few seconds for the 0.4 s it counted as fresh, "the upper left custom pane still jumps around").
-  ULONGLONG seen = 0, winStart = 0;
+  // When the game last made this draw (GetTickCount64), and how often: `rate` = its draws in the surface's last whole
+  // second, `count` in the running one (SurfaceDrawn). A slot is placed only through a draw made in the last kMeshFreshMs
+  // and made at least half as often as the surface's busiest draw: it stayed on a draw the game had stopped making and
+  // showed for one frame every few seconds, then jumped onto one the game makes every few seconds.
+  ULONGLONG seen = 0;
   UINT count = 0, rate = 0;
   std::vector<PanelQuad> quads;
 };
@@ -880,9 +879,14 @@ struct SurfaceMeshes {
   UINT w = 0, h = 0;
   std::vector<PanelMesh> meshes;
   int anchorLogged[kMaxSlots];
+  ULONGLONG last = 0;       // the surface's last draw, any of them
+  ULONGLONG winStart = 0;   // the running second of `count`, one for all its draws
+  ULONGLONG placeFrom = 0;  // a surface just met: no slot yet, its other draws come within a frame
 };
 std::vector<SurfaceMeshes*>* r_surfaces = nullptr;
 constexpr ULONGLONG kMeshFreshMs = 400;
+constexpr ULONGLONG kPauseMs = 200;  // no draw of a surface for this long: the cockpit was away, not one draw dropped
+constexpr ULONGLONG kMeetMs = 100;
 ID3D11VertexShader* r_panelVs = nullptr;
 ID3D11InputLayout* r_panelIl = nullptr;
 ID3D11Buffer* r_panelVb = nullptr;
@@ -913,6 +917,29 @@ SurfaceMeshes& MeshesFor(UINT w, UINT h) {
   for (int& a : m->anchorLogged) a = -1;
   r_surfaces->push_back(m);
   return *m;
+}
+
+/*
+  A draw of this surface came now. Its draws are compared with each other (PlanAnchor), so they are measured alike:
+  - the time the whole surface was away (a map, a menu) does not count. Without that, the first draw after it was the
+    only fresh one, and a slot of the panel's right half hung on its left half for that frame;
+  - all of them change to a new second together. With a second of its own each, the first to change was compared with the
+    others' old, lower counts: the same wrong half, one frame, a second after the cockpit came back.
+*/
+void SurfaceDrawn(SurfaceMeshes& sm, ULONGLONG now) {
+  const ULONGLONG away = sm.last ? now - sm.last : 0;
+  if (away > kPauseMs) {
+    for (PanelMesh& m : sm.meshes) m.seen += away;
+    sm.winStart += away;
+  }
+  if (!sm.last) sm.placeFrom = now + kMeetMs;
+  sm.last = now;
+  if (now - sm.winStart < 1000) return;
+  for (PanelMesh& m : sm.meshes) {
+    m.rate = m.count;
+    m.count = 0;
+  }
+  sm.winStart = now;
 }
 
 // The game's packed local position (PACKEDVERTEXDATAA), both of its forms (spec §13.6).
@@ -1111,7 +1138,8 @@ bool PlanAnchor(const PanelMesh& here, SurfaceMeshes& sm, const SlotSet& s, int 
   int bestIndex = 0, i = 0;
   float bestDist = 1e9f;
   const float cu = s.rect[0] + s.rect[2] * 0.5f, cv = s.rect[1];
-  const ULONGLONG now = GetTickCount64();
+  const ULONGLONG now = sm.last;
+  if (now < sm.placeFrom) return false;
   UINT busiest = 0;
   for (const PanelMesh& m : sm.meshes)
     if (now - m.seen <= kMeshFreshMs && m.rate > busiest) busiest = m.rate;
@@ -1391,13 +1419,14 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
       if (!EnsureImage(dev, ctx, k)) continue;
       if (!sm) {
         sm = &MeshesFor(d.Width, d.Height);
+        SurfaceDrawn(*sm, GetTickCount64());
         // full: the longest-unseen draw (over 5 s) makes room; pointers into the list are taken only after this
         if (sm->meshes.size() >= 16) {
           auto old = std::min_element(sm->meshes.begin(), sm->meshes.end(),
                                       [](const PanelMesh& x, const PanelMesh& y) { return x.seen < y.seen; });
           const bool known = std::any_of(sm->meshes.begin(), sm->meshes.end(),
                                          [&](const PanelMesh& q) { return q.start == a.start && q.base == a.base; });
-          if (!known && GetTickCount64() - old->seen > 5000) {
+          if (!known && sm->last - old->seen > 5000) {
             sm->meshes.erase(old);
             for (int& al : sm->anchorLogged) al = -1;
           }
@@ -1407,14 +1436,7 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
           for (PanelMesh& q : sm->meshes)
             if (q.start == a.start && q.base == a.base) m = &q;
         if (m) {
-          const ULONGLONG tick = GetTickCount64();
-          m->seen = tick;
-          if (tick - m->winStart >= 1000) {
-            // a whole second since the window began (or a draw back after a gap: its rate is what it got then)
-            m->rate = m->winStart ? m->count : 0;
-            m->count = 0;
-            m->winStart = tick;
-          }
+          m->seen = sm->last;
           ++m->count;
         }
       }

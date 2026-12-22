@@ -288,13 +288,22 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
   dev->CreateInputLayout(el, 4, vsb->GetBufferPointer(), vsb->GetBufferSize(), &il);
 
   // the panel: local x 0..1, y 0.5..-0.5 (texture v runs down), all of the surface
-  uint8_t verts[8 * 40] = {};
+  uint8_t verts[16 * 40] = {};
   PackCorner(0, 0.5f, 0, 0, 0, verts + 3 * 40);   // base vertex 3
   PackCorner(1, 0.5f, 0, 1, 0, verts + 4 * 40);
   PackCorner(1, -0.5f, 0, 1, 1, verts + 5 * 40);
   PackCorner(0, -0.5f, 0, 0, 1, verts + 6 * 40);
+  // the same panel in two halves, two draws, as the game draws its lower panels: left base vertex 7, right 11
+  for (int h = 0; h < 2; ++h) {
+    const float x = h * 0.5f;
+    uint8_t* at = verts + (7 + h * 4) * 40;
+    PackCorner(x, 0.5f, 0, x, 0, at);
+    PackCorner(x + 0.5f, 0.5f, 0, x + 0.5f, 0, at + 40);
+    PackCorner(x + 0.5f, -0.5f, 0, x + 0.5f, 1, at + 80);
+    PackCorner(x, -0.5f, 0, x, 1, at + 120);
+  }
   const uint16_t idx[6] = {0, 1, 2, 2, 3, 0};
-  const UINT inst[8] = {0, 0, 0, 0, 5, 0, 0, 0};  // start instance 2: record 5
+  const UINT inst[8] = {0, 0, 0, 0, 5, 0, 6, 0};  // start instance 2: record 5; 3: record 6 (the right half)
   std::vector<uint8_t> recs(8 * 336, 0);
   const float one = 1.0f;
   // rotation (0, 0, 0, 1), no turn: plain 16-bit parts (q + 1) * 32767.5 (x, y in .z; z, w in .w)
@@ -303,6 +312,9 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
   const float pos[4] = {0.2f, 0.1f, 0, 0};
   memcpy(recs.data() + 5 * 336, head, 16);
   memcpy(recs.data() + 5 * 336 + 16, pos, 16);
+  const float pos6[4] = {0.2f, 0.6f, 0, 0};  // half a panel higher, so a picture hung on the wrong half shows
+  memcpy(recs.data() + 6 * 336, head, 16);
+  memcpy(recs.data() + 6 * 336 + 16, pos6, 16);
   float view[12 * 4] = {};
   view[16] = 0.5f;  // row 4: clip x = world x / 2
   view[21] = 0.5f;  // row 5: clip y = world y / 2
@@ -335,6 +347,7 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
       "overlay = 1\r\nsurface = 2200x1800\r\nplace = panel\r\nrect = -0.6 0.25 0.5 0.4\r\nimage = test.bmp\r\n";
   WriteFileBytes(dir + L"\\edexo_hud.ini", ini, sizeof(ini) - 1);
 
+  bool halves = false;
   auto frameDraw = [&] {
     const float black[4] = {0, 0, 0, 1};
     ctx->ClearRenderTargetView(rtv, black);
@@ -355,7 +368,12 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
     D3D11_VIEWPORT vp{0, 0, 256, 256, 0, 1};
     ctx->RSSetViewports(1, &vp);
     ctx->RSSetState(noCull);
-    ctx->DrawIndexedInstanced(6, 1, 0, 3, 2);
+    if (halves) {
+      ctx->DrawIndexedInstanced(6, 1, 0, 7, 2);
+      ctx->DrawIndexedInstanced(6, 1, 0, 11, 3);
+    } else {
+      ctx->DrawIndexedInstanced(6, 1, 0, 3, 2);
+    }
     ctx->Flush();
   };
   // Expected (clip = world / 2, 256 px): the panel at x 134..198, y 96..160; the picture (u -0.6..-0.1, v 0.25..0.65
@@ -470,6 +488,46 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
     }
     CloseHandle(sp.pipe);
     CloseHandle(sp.done);
+  }
+
+  // ---- A panel in two halves: a slot beside the right half hangs on that half in every frame, also in the first one
+  // after the cockpit was away and when the draws' rates are counted anew (it flashed on the left half in both).
+  // The slot at u 1.2..1.6, v 0.5..0.9 (x 211..237): y 96..121 through the right half, 128..153 through the left one.
+  {
+    const char halvesIni[] =
+        "overlay = 1\r\nsurface = 2200x1800\r\nplace = panel\r\nrect = 1.2 0.5 0.4 0.4\r\nimage = test.bmp\r\n";
+    WriteFileBytes(dir + L"\\edexo_hud.ini", halvesIni, sizeof(halvesIni) - 1);
+    UINT onLeft = 0;
+    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !Near(onLeft, 0xFF0000FF); Sleep(20)) {
+      frameDraw();  // the panel whole, still: placed through record 5
+      onLeft = Pixel(dev, ctx, rt, 224, 140);
+    }
+    Check(Near(onLeft, 0xFF0000FF), "halves: placed on the whole panel before the game splits it");
+    halves = true;
+    UINT onRight = 0;
+    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !Near(onRight, 0xFF0000FF); Sleep(4)) {
+      frameDraw();
+      onRight = Pixel(dev, ctx, rt, 224, 108);
+    }
+    Check(Near(onRight, 0xFF0000FF), "halves: moves to the right half once the whole panel is no longer drawn");
+    int frames = 0, wrong = 0, missing = 0;
+    auto watch = [&](ULONGLONG ms) {
+      for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < ms; Sleep(4)) {
+        frameDraw();
+        ++frames;
+        if (!Near(Pixel(dev, ctx, rt, 224, 140), 0xFF000000)) ++wrong;
+        if (!Near(Pixel(dev, ctx, rt, 224, 108), 0xFF0000FF)) ++missing;
+      }
+    };
+    watch(1300);
+    for (const DWORD away : {600u, 1500u, 250u}) {  // a map, a menu, a hitch
+      Sleep(away);
+      watch(1300);
+    }
+    std::printf("halves: %d frames, %d with the picture on the wrong half, %d without it on its own\n", frames, wrong, missing);
+    Check(frames > 100 && wrong == 0, "halves: never drawn on the other half, not after a pause either");
+    Check(missing == 0, "halves: on its own half in every frame");
+    halves = false;
   }
 
   // the texture mode again for what follows
