@@ -46,22 +46,19 @@ const BUILTIN_PLACEHOLDER = BUILTIN_PLACEHOLDER_URL;
 export function EncyclopediaThumb({
   photoUrl,
   displayName,
-  className = "encyclopedia-species-img encyclopedia-species-img--thumb",
-  size = "thumb",
+  className,
 }: {
   photoUrl: string;
   displayName: string;
-  className?: string;
-  /** "card" for the field-guide banner: 1024 px (~44 KB) — the 320 px thumbnail looked dull there. */
-  size?: "thumb" | "card";
+  className: string;
 }) {
   const retriedRef = useRef(false);
   useEffect(() => {
     retriedRef.current = false;
   }, [photoUrl]);
 
-  /** A WebP variant (320 px ~6 KB, 1024 px ~44 KB) rather than the original (~600 KB average). */
-  const thumbUrl = speciesPhotoVariant(photoUrl, size);
+  /** The 1024 px WebP (~44 KB), not the original (~600 KB average): the 320 px one looked dull in the banner. */
+  const thumbUrl = speciesPhotoVariant(photoUrl, "card");
   // Its 16 px blur under it until it is in, as on the species cards (UI ideas 2026-11-16 §4.5).
   const blurUrl = photoUrl.startsWith("/species-photos/") ? speciesPhotoVariant(photoUrl, "blur") : null;
 

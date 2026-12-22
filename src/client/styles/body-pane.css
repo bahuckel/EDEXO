@@ -9,25 +9,6 @@
  * Was lines 741-1375 of the original.
  */
 
-/*
- * A card whose whole content is its label — the FIRST chip.
- *
- * The header cluster is `align-items: stretch`, so this card is as tall as the D-Scan card beside
- * it, which has a label *and* a value. An `inline-block` with one short child then pins that child
- * to the top-left of all that borrowed height, and `.d-scan-card__label`'s right margin (a gutter
- * for a value that does not exist here) pushes it further off-centre.
- */
-.d-scan-card--label-only {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-}
-
-.d-scan-card--label-only .d-scan-card__label {
-  margin-right: 0;
-}
-
 .d-scan-card__sys {
   display: inline-block;
   font-weight: 600;
@@ -76,12 +57,6 @@
   flex-wrap: wrap;
   gap: 0.25rem 0.45rem;
   font: inherit;
-}
-
-.d-scan-card__placeholder-text {
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  font-size: inherit;
 }
 
 .brand .sub-live {
@@ -327,25 +302,6 @@
     min-width: 0;
     justify-content: flex-end;
   }
-}
-
-.modal-panel.other-matching-details-modal {
-  max-width: min(920px, 100%);
-  width: min(920px, 100%);
-  max-height: min(88vh, 860px);
-}
-
-.other-matching-details-modal-title {
-  font-size: var(--fs-lg);
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--accent-bright);
-}
-
-.other-matching-details-modal-body {
-  overflow: auto;
-  max-height: min(72vh, 720px);
 }
 
 .species-other-match-cards-grid--balanced {

@@ -1,9 +1,9 @@
 /**
- * The galaxy map's Laboratory tab (1.2.16, owner: "material gathering for an FSD booster … trackable on galmap with
+ * The Laboratory in the Engineering tab's Synthesis view (on the galaxy map before 1.4.7; owner: "material gathering for an FSD booster … trackable on galmap with
  * filters"; 2026-10-13: "rename it to Laboratory and place both in different tabs in it"): two inner tabs, Jumponium
  * (the FSD injections) and AFM Refill. Each shows what is aboard of its elements and what each tier makes, then the
  * nearest bodies rich in the elements picked — the commander's own scans first-hand, the rest from the galaxy file
- * (the top 1 % of landable bodies for an element, from Spansh's dump) — drawn on the map while the tab is open. A third,
+ * (the top 1 % of landable bodies for an element, from Spansh's dump). A third,
  * Guardian (1.3.7, GuardianLab.tsx), does the same for the Guardian materials and the Guardian sites.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -21,7 +21,6 @@ import { CopySystemButton } from "../CopySystemButton";
 import { LoadingNote } from "../ui/Loading";
 import { pctLabel, type JumpRow } from "./jumpRow";
 import { tabListKeyDown } from "../ui/Tabs";
-import { G3D_HELP, MenuHead } from "./G3dMenu";
 import { LabCrafting } from "./LabCrafting";
 import { GuardianLab } from "./GuardianLab";
 import { sendJson } from "../http";
@@ -59,20 +58,12 @@ const isLevel = (v: unknown): v is "any" | "rich" | "top" => v === "any" || v ==
 
 
 export function JumponiumDrawer({
-  onRows = () => {},
   onPick,
   shipKey,
-  embedded = false,
 }: {
-  onRows?: (rows: JumpRow[]) => void;
   onPick: (r: JumpRow) => void;
   /** Changes when the ship jumps, so the list is asked again from where it is (review 1.2.16). */
   shipKey: string;
-  /**
-   * Inside the Engineering tab's Synthesis view (1.4.7; owner 2026-12-13: "Fold into Engineering"): a section there
-   * instead of a map drawer, without the drawer's head.
-   */
-  embedded?: boolean;
 }) {
   const [tab, setTab] = usePersistedState<LabTab>("galaxy.lab.kind", "fsd", isKind);
   const guardian = tab === "guardian";
@@ -143,11 +134,6 @@ export function JumponiumDrawer({
   }, [query, downloading, shipKey, guardian]);
 
   const rows = useMemo(() => reply?.bodies ?? [], [reply]);
-  // The Guardian tab draws its own sites.
-  useEffect(() => {
-    if (!guardian) onRows(rows);
-  }, [rows, onRows, guardian]);
-  useEffect(() => () => onRows([]), [onRows]);
 
   const toggle = (k: string) => {
     setEls((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
@@ -193,14 +179,8 @@ export function JumponiumDrawer({
     }
   };
 
-  const Frame = embedded ? "section" : "aside";
   return (
-    <Frame
-      className={embedded ? "eng-lab g3d-menu" : "g3d-drawer g3d-menu g3d-plan g3d-stations-drawer g3d-jump-drawer"}
-      aria-label="Laboratory"
-      data-testid="g3d-jumponium"
-    >
-      {embedded ? null : <MenuHead title="Laboratory" help={G3D_HELP.jumponium} />}
+    <section className="eng-lab g3d-menu" aria-label="Laboratory" data-testid="g3d-jumponium">
       {/* The app's keyboard for an option strip (ui/Tabs.tsx, audit 2026-10-22): one Tab stop, arrows choose. */}
       <div className="lab-tabs" role="tablist" aria-label="What to make" onKeyDown={(ev) => tabListKeyDown(ev, { follow: true })}>
         {(["fsd", "afm", "guardian"] as const).map((k) => (
@@ -238,7 +218,7 @@ export function JumponiumDrawer({
       </div>
       <div className="g3d-menu__section g3d-menu__section--first">
         {guardian ? (
-          <GuardianLab view={view} onRows={onRows} onPick={onPick} shipKey={shipKey} />
+          <GuardianLab view={view} onPick={onPick} shipKey={shipKey} />
         ) : view === "craft" ? (
           stock?.known ? (
             <>
@@ -456,8 +436,6 @@ export function JumponiumDrawer({
           </>
         )}
       </div>
-    </Frame>
+    </section>
   );
 }
-
-export { jumpLine, type JumpRow } from "./jumpRow";

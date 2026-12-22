@@ -30,9 +30,7 @@ export function useGalaxyDistances(args: {
 }) {
   const { api, constructionSiteRefs, effectiveShopHistory, checkoutBundle, extraSellerSystems } = args;
   const [systemDistanceLy, setSystemDistanceLy] = useState<Record<string, number>>(() => loadGalaxyDistanceCache());
-  const [distancesLoading, setDistancesLoading] = useState(false);
   const [distanceResolveErr, setDistanceResolveErr] = useState<string | null>(null);
-  const distanceResolveInflightRef = useRef(0);
   const attemptedTargetsRef = useRef<Map<string, number>>(new Map());
 
   // The resolve effect must not depend on the distance map identity: every resolve writes a new
@@ -99,25 +97,17 @@ export function useGalaxyDistances(args: {
 
   useEffect(() => {
     const fromSystems = constructionSiteRefsRef.current;
-    if (!fromSystems.length) {
-      setDistancesLoading(false);
-      return;
-    }
+    if (!fromSystems.length) return;
     const now = Date.now();
     const attempted = attemptedTargetsRef.current;
     for (const [name, at] of attempted) {
       if (now - at >= DISTANCE_ATTEMPT_TTL_MS) attempted.delete(name);
     }
     const toSystems = missingTargetsRef.current.filter((name) => !attempted.has(name));
-    if (!toSystems.length) {
-      setDistancesLoading(false);
-      return;
-    }
+    if (!toSystems.length) return;
     let cancelled = false;
     const CHUNK = 80;
     const timer = window.setTimeout(() => {
-      distanceResolveInflightRef.current += 1;
-      setDistancesLoading(true);
       void (async () => {
         try {
           let merged = sanitizeGalaxyDistanceMap({
@@ -166,9 +156,6 @@ export function useGalaxyDistances(args: {
           if (!cancelled) {
             startTransition(() => setDistanceResolveErr(errText(e)));
           }
-        } finally {
-          distanceResolveInflightRef.current = Math.max(0, distanceResolveInflightRef.current - 1);
-          if (distanceResolveInflightRef.current === 0) setDistancesLoading(false);
         }
       })();
     }, 500);
@@ -181,7 +168,6 @@ export function useGalaxyDistances(args: {
   return {
     systemDistanceLy,
     setSystemDistanceLy,
-    distancesLoading,
     distanceResolveErr,
     galaxyDistanceTargets,
     missingGalaxyDistanceTargets,

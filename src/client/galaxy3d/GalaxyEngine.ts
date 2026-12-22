@@ -54,7 +54,6 @@ import type {
   handles, the benchmark, dispose). Each takes the engine; the class keeps the state and a one-line method of each
   public name, so no caller changed. The fields those modules read are not `private` for that reason.
 */
-export { CORE, SOL } from "./engineGl";
 export type {
   EngineLabel,
   EngineOptions,
@@ -125,7 +124,7 @@ export class GalaxyEngine {
   overviewMatch: Uint8Array | null = null;
   /** The overview's values, kept to count what clears the value floor. */
   overviewValues: Uint16Array | null = null;
-  readonly ringUniforms = { uPixelRatio: { value: 1 }, uBase: { value: 0 } };
+  readonly ringUniforms = { uPixelRatio: { value: 1 } };
   /** Marker dots shrink from afar (autoExpose sets it). */
   readonly markerScale = { value: 1 };
   overview: THREE.Points | null = null;
@@ -567,10 +566,6 @@ export class GalaxyEngine {
   /** Elite-style controls on or off (see the note at `elite`). */
   setEliteControls(on: boolean): void {
     engineControls.setEliteControls(this, on);
-  }
-
-  getEliteControls(): boolean {
-    return this.elite;
   }
 
   onKeyDown = (ev: KeyboardEvent): void => engineControls.onKeyDown(this, ev);

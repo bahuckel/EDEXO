@@ -120,12 +120,6 @@
   border-color: rgba(180, 215, 255, 0.7);
 }
 
-.fdb-chip--on {
-  border-color: rgba(100, 220, 150, 0.75);
-  background: rgba(14, 52, 34, 0.85);
-  color: #5fdf98;
-}
-
 /* The only scrolling region, so the controls above it never leave the viewport. */
 .fdb-scroll {
   flex: 1 1 auto;
@@ -156,14 +150,6 @@
   padding: 0.3rem 0.5rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   vertical-align: baseline;
-}
-
-.fdb-row--clickable {
-  cursor: pointer;
-}
-
-.fdb-row:hover td {
-  background: rgba(120, 180, 255, 0.08);
 }
 
 .fdb-num {
@@ -425,10 +411,6 @@
   border-radius: var(--r-sm);
   border: 1px solid currentColor;
   opacity: 0.9;
-}
-
-.gsx-tier--codex {
-  color: #3fb950;
 }
 
 .gsx-tier--dss {

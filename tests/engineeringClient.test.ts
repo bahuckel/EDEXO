@@ -9,10 +9,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { newEngineering } from "@shared/engineeringState";
 import { shipTypeName } from "@shared/shipNames";
-import { blueprintNeed, blueprintRolls, brokerModules, coverage, heldOf, rollsAbout, tradeCost, tradeable, type EngData, type EngReply } from "../src/client/engineering/engData";
-import { needOf, tradeFor, tradesFor } from "../src/client/engineering/ShoppingListView";
+import { blueprintRolls, brokerModules, coverage, heldOf, isPreEngineered, rollsAbout, tradeCost, tradeable, type EngData, type EngReply } from "../src/client/engineering/engData";
+import { needOf, tradesFor, type Line } from "../src/client/engineering/ShoppingListView";
 import { mergeItems, sameItem, type ListItem } from "../src/client/engineering/useEngineering";
-import { isPreEngineered } from "../src/client/engineering/ModulesView";
 import { cleanList, liveFilesAreAnotherCommanders, readCargoFile, readLockerFile, withLockerFile } from "../src/server/routes/engineeringRoutes";
 import { commodityMergeBucket } from "@shared/colonize/commodityKey";
 
@@ -45,12 +44,13 @@ describe("engineering tab arithmetic", () => {
   it("adds a blueprint's grades from the one after `from` to `to`", () => {
     const bp = Object.keys(data.blueprints).find((k) => data.blueprints[k]!.grades.length === 5)!;
     const g = data.blueprints[bp]!.grades;
-    const all = blueprintNeed(data, bp, 0, 5);
     const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
-    expect(sum(all)).toBe(g.reduce((a, x) => a + sum(x.mats), 0));
-    expect(blueprintNeed(data, bp, 4, 5)).toEqual(g[4]!.mats);
-    expect(blueprintNeed(data, bp, 5, 5)).toEqual({});
-    expect(blueprintNeed(data, "no such blueprint", 0, 5)).toEqual({});
+    // Nobody unlocked: every grade at five rolls.
+    const need = (from: number, to: number, key = bp) => blueprintRolls(data, null, "", key, from, to).need;
+    expect(sum(need(0, 5))).toBe(5 * g.reduce((a, x) => a + sum(x.mats), 0));
+    expect(need(4, 5)).toEqual(Object.fromEntries(Object.entries(g[4]!.mats).map(([k, n]) => [k, 5 * n])));
+    expect(need(5, 5)).toEqual({});
+    expect(need(0, 5, "no such blueprint")).toEqual({});
   });
 
   it("estimates rolls only where the engineer's rank reaches the grade", () => {
@@ -79,24 +79,26 @@ describe("engineering tab arithmetic", () => {
 });
 
 describe("broker items to modules", () => {
+  const modulesOf = (item: string) => brokerModules(data, data.broker.find((b) => b.item === item)!);
+
   it("matches by size and mount, not by name alone", () => {
-    const small = brokerModules(data, "Guardian Gauss Cannon (Fixed, Small)");
+    const small = modulesOf("Guardian Gauss Cannon (Fixed, Small)");
     expect(small).toEqual(["hpt_guardian_gausscannon_fixed_small"]);
-    expect(brokerModules(data, "Guardian Gauss Cannon (Fixed, Medium)")).toEqual(["hpt_guardian_gausscannon_fixed_medium"]);
+    expect(modulesOf("Guardian Gauss Cannon (Fixed, Medium)")).toEqual(["hpt_guardian_gausscannon_fixed_medium"]);
   });
 
   it("knows the broker names that differ from the modules' (his journals: the 4E corrosion rack)", () => {
-    const racks = brokerModules(data, "Corrosion Resistant Cargo Rack (4E)");
+    const racks = modulesOf("Corrosion Resistant Cargo Rack (4E)");
     expect(racks).toContain("int_corrosionproofcargorack_size4_class1");
     expect(racks.every((fd) => data.modules[fd]!.class === 4)).toBe(true);
-    expect(brokerModules(data, "Guardian FSD Booster").length).toBeGreaterThan(0);
+    expect(modulesOf("Guardian FSD Booster").length).toBeGreaterThan(0);
   });
 
   it("matches pre-engineered items by the plain module the journal writes (his SCO FSD 5A)", () => {
-    expect(brokerModules(data, "Engineered FSD V1")).toEqual(["int_hyperdrive_size5_class5"]);
-    expect(brokerModules(data, "Engineered FSD (SCO) V1 (5A)")).toEqual(["int_hyperdrive_overcharge_size5_class5"]);
+    expect(modulesOf("Engineered FSD V1")).toEqual(["int_hyperdrive_size5_class5"]);
+    expect(modulesOf("Engineered FSD (SCO) V1 (5A)")).toEqual(["int_hyperdrive_overcharge_size5_class5"]);
     expect(data.broker.find((b) => b.item === "Engineered FSD (SCO) V1 (5A)")?.perPurchase).toBe(true);
-    expect(brokerModules(data, "Trident (Fighter)")).toEqual([]);
+    expect(modulesOf("Trident (Fighter)")).toEqual([]);
   });
 });
 
@@ -131,6 +133,8 @@ describe("ship names", () => {
 });
 
 describe("material trader rates (his 10 trades, 2026-12-13)", () => {
+  const trade = (r: EngReply, line: Line) => tradesFor(data, r, [line], {})[line.sym];
+
   // paid material, paid count, received material, received count — from his MaterialTrade lines.
   const trades: [string, number, string, number][] = [
     ["encryptionarchives", 72, "dataminedwake", 2],
@@ -162,7 +166,7 @@ describe("material trader rates (his 10 trades, 2026-12-13)", () => {
     const r = reply({}, { gridresistors: 0, hybridcapacitors: 30, heatconductionwiring: 300 });
     const line = { sym: "gridresistors", need: 6, have: 0, short: 6, kind: "manufactured" as const, grade: 1 };
     // Hybrid Capacitors (same row, G2): 2 for 6. Another row costs 6x more.
-    expect(tradeFor(data, r, line, {})).toBe("trade 2 Hybrid Capacitors");
+    expect(trade(r, line)).toBe("trade 2 Hybrid Capacitors");
   });
 
   it("trades across families going down in pairs (Fable review 2026-12-15 G3)", () => {
@@ -175,8 +179,8 @@ describe("material trader rates (his 10 trades, 2026-12-13)", () => {
     expect(tradeCost(data, "dataminedwake", "disruptedwakeechoes", 163)).toBe(3);
     // The surplus must cover the real cost: 13 spare cannot buy 163, 14 can.
     const line = { sym: "disruptedwakeechoes", need: 163, have: 0, short: 163, kind: "encoded" as const, grade: 1 };
-    expect(tradeFor(data, reply({}, { adaptiveencryptors: 13 }), line, {})).toBeNull();
-    expect(tradeFor(data, reply({}, { adaptiveencryptors: 14 }), line, {})).toBe("trade 14 Adaptive Encryptors Capture");
+    expect(trade(reply({}, { adaptiveencryptors: 13 }), line)).toBeUndefined();
+    expect(trade(reply({}, { adaptiveencryptors: 14 }), line)).toBe("trade 14 Adaptive Encryptors Capture");
   });
 
   it("never offers one surplus twice: a trade above uses it for the lines below (Fable review K6)", () => {
@@ -185,8 +189,8 @@ describe("material trader rates (his 10 trades, 2026-12-13)", () => {
     const r = reply({}, { gridresistors: 0, electrochemicalarrays: 0, hybridcapacitors: 19 });
     const a = { sym: "gridresistors", need: 6, have: 0, short: 6, kind: "manufactured" as const, grade: 1 };
     const b = { sym: "electrochemicalarrays", need: 3, have: 0, short: 3, kind: "manufactured" as const, grade: 3 };
-    expect(tradeFor(data, r, a, {})).toBe("trade 2 Hybrid Capacitors");
-    expect(tradeFor(data, r, b, {})).toBe("trade 18 Hybrid Capacitors");
+    expect(trade(r, a)).toBe("trade 2 Hybrid Capacitors");
+    expect(trade(r, b)).toBe("trade 18 Hybrid Capacitors");
     expect(tradesFor(data, r, [a, b], {})).toEqual({ gridresistors: "trade 2 Hybrid Capacitors" });
   });
 });

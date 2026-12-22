@@ -3,6 +3,7 @@
  * colours and status line, the marker colours and the Targets steps. Moved out of GalaxyMap3D.tsx
  * (audit 2026-10-22).
  */
+import type { G3dTabKey } from "./G3dMenu";
 import type { GalaxyMineDTO } from "@shared/types";
 import type { CodexMapSystemDTO } from "@shared/dto/codexMap.js";
 import type { EngineLabel } from "./engineTypes";
@@ -18,21 +19,7 @@ export const dist = (a: { x: number; y: number; z: number }, b: { x: number; y: 
   Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 export type Colour = 0 | 1 | 2;
-export type Drawer =
-  | "none"
-  | "view"
-  | "layers"
-  | "search"
-  | "filter"
-  | "navroute"
-  | "codex"
-  | "targets"
-  | "expedition"
-  | "neutron"
-  | "spansh"
-  | "stations"
-  | "jumponium"
-  | "finder";
+export type Drawer = "none" | G3dTabKey;
 /** `&drawer=finder` opens the map on a drawer (Colonize's "Find colony sites" link); only the ones a link may name. */
 export function drawerFromUrl(): Drawer {
   const d = new URLSearchParams(window.location.search).get("drawer");

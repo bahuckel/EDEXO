@@ -278,14 +278,6 @@ export function addNeeds(into: Record<string, number>, need: Record<string, numb
   for (const [k, n] of Object.entries(need)) into[k] = (into[k] ?? 0) + n * times;
 }
 
-/** The materials from grade `from` (exclusive) to `to` (inclusive), each grade's once. */
-export function blueprintNeed(data: EngData, blueprint: string, from: number, to: number): Record<string, number> {
-  const out: Record<string, number> = {};
-  const g = data.blueprints[blueprint]?.grades ?? [];
-  for (let i = Math.max(0, from); i < Math.min(to, g.length); i++) addNeeds(out, gradeCost(g[i]!));
-  return out;
-}
-
 /**
  * EDEngineer's broker names where the modules' names differ ("Guardian FSD Booster" is the "Guardian Frame Shift Drive
  * Booster"). Pre-engineered variants (Sirius, "Modified ...", "Engineered ... V1") and fighters have no module of their
@@ -310,10 +302,9 @@ const bareName = (s: string) => s.replace(/\(.*?\)/g, "").trim().toLowerCase();
  * (pre-engineered items log the plain module), else same name (or its alias) and the size, mount or classes its note
  * gives.
  */
-export function brokerModules(data: EngData, item: string | EngData["broker"][number]): string[] {
-  const row = typeof item === "string" ? data.broker.find((b) => b.item === item) : item;
-  if (row?.symbols?.length) return row.symbols.map((s) => s.toLowerCase());
-  item = typeof item === "string" ? item : item.item;
+export function brokerModules(data: EngData, row: EngData["broker"][number]): string[] {
+  if (row.symbols?.length) return row.symbols.map((s) => s.toLowerCase());
+  const item = row.item;
   const base = bareName(item);
   const name = BROKER_ALIAS[base] ?? base;
   const note = /\((.*?)\)/.exec(item)?.[1]?.toLowerCase() ?? "";

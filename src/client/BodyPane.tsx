@@ -31,9 +31,7 @@ import { PlanetaryInfoPanel } from "./bodyPane/PlanetaryInfoPanel";
 import { SellRangeSide } from "./bodyPane/SellRangeSide";
 import { ExoSignalsPanel } from "./bodyPane/ExoSignalsPanel";
 import { CandidatesPanel } from "./bodyPane/CandidatesPanel";
-export { GlanceGenera } from "./BodyGlance";
 export { UnknownPlantCards } from "./bodyPane/UnknownPlantCards";
-export { expectedValueTitle } from "./bodyPane/expectedValueTitle";
 
 /** One empty list for a body with no on-foot locks, so the rows' context value keeps its identity. */
 const NO_LOCKS: readonly OrganicGenusLock[] = [];

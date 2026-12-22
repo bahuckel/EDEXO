@@ -161,7 +161,6 @@ export const GenusMatchGroup = memo(function GenusMatchGroup({
                     comparisonBodySummary={comparisonBodySummary}
                     hostStarType={hostStarType}
                     hostStarTypes={hostStarTypes}
-                    compactCandidateView={false}
                   />
                 </SpeciesRow>
               ))}
@@ -177,7 +176,6 @@ export const GenusMatchGroup = memo(function GenusMatchGroup({
                   comparisonBodySummary={comparisonBodySummary}
                   hostStarType={hostStarType}
                   hostStarTypes={hostStarTypes}
-                  compactCandidateView={false}
                   genusOdds={
                     group.items.length > 1 ? { items: group.items, confirmed: genusConfirmed === true } : null
                   }

@@ -161,11 +161,7 @@ export function GalaxyMap3D() {
   const [mine, setMine] = useState<Map<string, MineRow>>(new Map());
   const [route, setRoute] = useState<GalaxyRouteDTO | null>(null);
   // Peeked, not taken: this render may be thrown away (galaxyDrawerRequest.ts); taken below once the map is on screen.
-  // A Laboratory drawer kept from before 1.4.7 opens nothing: it lives in the Engineering tab now.
-  const [drawer, setDrawer] = useKeptState<Drawer>("galaxy.drawer", (kept) => {
-    const d = peekGalaxyDrawer() ?? kept ?? drawerFromUrl();
-    return d === "jumponium" ? "none" : d;
-  });
+  const [drawer, setDrawer] = useKeptState<Drawer>("galaxy.drawer", (kept) => peekGalaxyDrawer() ?? kept ?? drawerFromUrl());
   // A newer galaxy index on the release: the View tab pulses (its Galaxy index row holds the Update).
   const indexDue = useGalaxyIndexDue();
   // A drawer asked for from another screen while the map is open (Colonize's "Find colony sites", in the Galaxy tab).

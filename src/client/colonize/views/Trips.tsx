@@ -231,7 +231,7 @@ export function NextTripCard({ trips, completed, onBan, sites = [], readOnly = f
 const CHIPS = 4;
 const FIRST = 8;
 
-export function TripList({ trips, completed }: TripProps) {
+export function TripList({ trips, completed }: Pick<TripProps, "trips" | "completed">) {
   const [all, setAll] = useState(false);
   const next = trips.find((tr) => !tripDone(tr, completed));
   const rest = trips.filter((tr) => tr !== next);

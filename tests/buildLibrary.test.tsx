@@ -16,7 +16,6 @@ import {
   buildLabel,
   resetShipBuildCache,
   saveBuild,
-  savedBuild,
   savedBuilds,
   setTarget,
   shipAsBuild,
@@ -38,6 +37,7 @@ const ship = (id: number, name: string) => ({
   name,
 });
 
+const byId = (id: string) => savedBuilds().find((b) => b.id === id)!;
 const build = (name: string): PlanBuild => ({ ...shipAsBuild(ship(1, name)), name, from: "EDSY" });
 
 beforeEach(() => {
@@ -48,13 +48,13 @@ beforeEach(() => {
 describe("saved builds (shipBuilds)", () => {
   it("are listed as shipType (Name) - source, and a target links one to an owned ship", () => {
     const id = saveBuild({ build: build("Roamer"), source: "EDSY", text: "paste", pick: 0, planKey: planKey(build("Roamer")) });
-    expect(buildLabel(savedBuild(id)!)).toBe("Mandalay (Roamer) - EDSY");
+    expect(buildLabel(byId(id))).toBe("Mandalay (Roamer) - EDSY");
     // The same paste saved again replaces it.
     expect(saveBuild({ build: build("Roamer"), source: "EDSY", text: "paste", pick: 0, planKey: "k" })).toBe(id);
     setTarget(7, id);
     expect(shipBuild(7)?.id).toBe(id);
     expect(targetShips(id)).toEqual([7]);
-    expect(buildAsShip(savedBuild(id)!).id).toBeLessThan(0);
+    expect(buildAsShip(byId(id)).id).toBeLessThan(0);
   });
 
   it("takes the 2026-12-19 per-ship builds in as targets", () => {

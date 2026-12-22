@@ -21,7 +21,6 @@ export function Dialog({
   closeTitle,
   help,
   helpTitle,
-  tools,
   children,
 }: {
   /** The heading; the dialog is named by it. */
@@ -36,8 +35,6 @@ export function Dialog({
   /** What the dialog shows and how to read it, behind a "?" beside the ×. */
   help?: ReactNode;
   helpTitle?: string;
-  /** Buttons in the head, left of the "?". */
-  tools?: ReactNode;
   /** The body, usually a `modal-body`. */
   children: ReactNode;
 }) {
@@ -60,7 +57,7 @@ export function Dialog({
         aria-labelledby={titleId}
         tabIndex={-1}
       >
-        <ModalHead title={title} titleId={titleId} onClose={onClose} closeTitle={closeTitle} help={help} helpTitle={helpTitle} tools={tools} />
+        <ModalHead title={title} titleId={titleId} onClose={onClose} closeTitle={closeTitle} help={help} helpTitle={helpTitle} />
         {children}
       </div>
     </div>

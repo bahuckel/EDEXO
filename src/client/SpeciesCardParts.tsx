@@ -58,11 +58,9 @@ export function FootScanMatchCard({ payload }: { payload: FootScanMatchPayload }
 export function SpeciesStarColourSoftBadge({
   entry,
   hostStarType,
-  compactLayout,
 }: {
   entry: BodyComputed["matches"][0]["entry"];
   hostStarType?: string;
-  compactLayout?: boolean;
 }) {
   const v = formatGenusStarColorSoftOneLine(entry, hostStarType);
   if (!v.show) return null;
@@ -73,7 +71,7 @@ export function SpeciesStarColourSoftBadge({
 
   return (
     <div
-      className={`species-spectral-fit species-spectral-fit--${v.tone}${compactLayout ? " species-spectral-fit--compact" : ""}`}
+      className={`species-spectral-fit species-spectral-fit--${v.tone}`}
       title={title}
     >
       <span className="visually-hidden">{title}</span>

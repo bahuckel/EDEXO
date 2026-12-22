@@ -408,51 +408,6 @@ html.custom-title-bar:not([data-streamer]) .app-shell {
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.55);
 }
 
-.exo-data-alerts-popover__detect {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-  margin-bottom: 0.5rem;
-  padding-bottom: 0.45rem;
-  border-bottom: 1px solid rgba(120, 120, 130, 0.38);
-}
-
-.exo-data-alerts-popover__detect-label {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-  margin-right: 0.1rem;
-}
-
-.exo-data-alerts-source-toggle {
-  font-size: var(--fs-sm) !important;
-  padding: 0.26rem 0.52rem !important;
-}
-
-.exo-data-alerts-scan-btn {
-  font: inherit;
-  font-size: var(--fs-sm) !important;
-  font-weight: 700;
-  padding: 0.3rem 0.65rem !important;
-  margin-left: auto;
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(52, 211, 153, 0.55);
-  background: rgba(22, 101, 70, 0.45);
-  color: #d1fae5;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.exo-data-alerts-scan-btn:hover:not(:disabled) {
-  background: rgba(34, 148, 105, 0.55);
-  border-color: rgba(110, 231, 183, 0.65);
-}
-
-.exo-data-alerts-scan-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
 .exo-data-alerts--in-popover {
   margin: 0;
 }

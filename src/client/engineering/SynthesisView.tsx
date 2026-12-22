@@ -41,7 +41,7 @@ export function SynthesisView({ data, reply, onMaterial }: { data: EngData; repl
         ))}
       </div>
       {part === "lab" ? (
-        <JumponiumDrawer embedded shipKey={shipKey} onPick={requestGalaxyFly} />
+        <JumponiumDrawer shipKey={shipKey} onPick={requestGalaxyFly} />
       ) : (
         <ul className="eng-cards eng-cards--synth">
           {types.map(([type, list]) => (

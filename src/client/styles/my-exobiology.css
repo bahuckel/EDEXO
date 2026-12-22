@@ -211,10 +211,6 @@
   cursor: pointer;
 }
 
-.modal-close:hover {
-  color: var(--accent);
-}
-
 .modal-body {
   padding: 0.75rem;
   overflow: auto;

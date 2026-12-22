@@ -36,9 +36,7 @@ import {
   type Drawn,
 } from "./scanRouteSceneParts";
 import { bodyIcon } from "./scanRouteIcons";
-// The parts' public names stay importable from here, as before the split.
-export { legSpot, nextLeg } from "./scanRouteSceneParts";
-export type { ScanNames, ScanRouteScene, ScanScale, ShipLeg, ShipMark, ShipSpot } from "./scanRouteSceneParts";
+export type { ScanNames, ScanRouteScene, ScanScale } from "./scanRouteSceneParts";
 
 export function createScanRouteScene(
   host: HTMLElement,

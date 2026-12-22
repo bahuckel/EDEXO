@@ -552,14 +552,6 @@ input[type="text"]:focus {
   text-align: left;
   color: inherit;
 }
-.species-quad-cell--other-match {
-  background: var(--accent-a06) !important;
-  border-color: var(--accent-a35) !important;
-  color: var(--accent-bright);
-}
-.species-quad-cell--other-match .species-quad-value {
-  color: var(--text);
-}
 
 /* drawer + badges */
 .species-other-match-shell-title,
@@ -1007,7 +999,6 @@ input[type="text"]:focus {
 .exo-payout-detail-table td {
   border-bottom: 1px solid var(--accent-a15);
 }
-.fdb-row--clickable:hover td,
 .fdb-row:hover td {
   background: var(--accent-a08);
 }
@@ -2047,54 +2038,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   .facts--session {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-.session-block {
-  margin-top: 0.9rem;
-}
-.session-h {
-  margin: 0 0 0.35rem;
-  font-size: var(--fs-2xs);
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-.session-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.session-row {
-  display: flex;
-  align-items: baseline;
-  gap: 0.7rem;
-  padding: 0.3rem 0.2rem;
-  border-top: 1px solid var(--accent-a15);
-  font-size: var(--fs-sm);
-}
-.session-t {
-  flex: 0 0 3.4rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-faint);
-}
-.session-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.session-cr {
-  flex: 0 0 auto;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--accent-bright);
-}
-.session-cr--ff {
-  color: var(--ok-soft);
-}
-.session-cr .price-tag {
-  margin-left: 0.3rem;
 }
 
 /*

@@ -48,8 +48,8 @@ describe("a fitted module's state in words", () => {
 
   it("puts what is left on the list from where the module is to its blueprint's top", () => {
     const st = moduleState(data, reply(), mod({ level: 3, quality: 0.6 }));
-    expect(leftItem(data, mod({ level: 3, quality: 0.6 }), st)).toMatchObject({ kind: "blueprint", ref: "FSD_LongRange", from: 3, to: 5, quality: 0.6 });
-    expect(leftItem(data, mod({ level: 5, quality: 1 }), moduleState(data, reply(), mod({ level: 5, quality: 1 })))).toBeNull();
+    expect(leftItem(data, st)).toMatchObject({ kind: "blueprint", ref: "FSD_LongRange", from: 3, to: 5, quality: 0.6 });
+    expect(leftItem(data, moduleState(data, reply(), mod({ level: 5, quality: 1 })))).toBeNull();
   });
 });
 

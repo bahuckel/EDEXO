@@ -59,15 +59,6 @@
   flex-wrap: wrap;
   gap: 0.4rem;
 }
-.eng-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin: 0.3rem 0 0.6rem;
-}
-.eng-chips .is-fitted {
-  border-color: var(--accent);
-}
 .eng-h4 {
   margin: 0.8rem 0 0.35rem;
   color: var(--accent-bright);
@@ -412,31 +403,6 @@
   fill: var(--accent-bright);
   stroke: var(--accent-bright);
 }
-.eng-bp__grades {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3rem;
-  margin-bottom: 0.4rem;
-}
-.eng-grade {
-  min-width: 2.4rem;
-  padding: 0.15rem 0.4rem;
-  border: 1px solid var(--accent-a25);
-  border-radius: 4px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.eng-grade.is-on {
-  border-color: var(--accent-bright);
-  background: var(--accent-a22);
-}
-.eng-grade.is-done {
-  opacity: 0.45;
-  cursor: default;
-}
 .eng-add {
   margin-left: auto;
 }
@@ -500,7 +466,6 @@
 .eng-fx li.is-fitted {
   background: var(--accent-a06);
 }
-.eng-fx__head,
 .eng-synth__gh,
 .eng-card__title {
   display: flex;

@@ -1,7 +1,6 @@
 /**
  * The species card's grid of planet attributes that matched (SpeciesCard.tsx): temperature switches its unit,
- * the others open the exomastery habitat match, and the compact card adds the Other matching details cell. Moved
- * out of the card unchanged (1.4.4 §4).
+ * the others open the exomastery habitat match.
  */
 import type { BodyComputed } from "@shared/types";
 import type { TempUnit } from "../planetDisplayUtils";
@@ -14,30 +13,19 @@ type Match = BodyComputed["matches"][0];
 
 export function SpeciesQuadGrid({
   quadCells,
-  compact,
-  otherMatchBlock,
-  showFootfallBadge,
   entry: e,
   hostStarType,
   setTempUnit,
   setExoDetailOpen,
-  setOtherMatchModalOpen,
 }: {
   quadCells: MatchQuadCell[];
-  compact: boolean;
-  otherMatchBlock: boolean;
-  showFootfallBadge: boolean;
   entry: Match["entry"];
   hostStarType?: string;
   setTempUnit: (next: TempUnit | ((prev: TempUnit) => TempUnit)) => void;
   setExoDetailOpen: (open: boolean) => void;
-  setOtherMatchModalOpen: (open: boolean) => void;
 }) {
   return (
-    <div
-      className={`species-quad-grid${compact ? " species-quad-grid--compact" : ""}`}
-      aria-label="Planet attributes that matched this species"
-    >
+    <div className="species-quad-grid" aria-label="Planet attributes that matched this species">
       {quadCells.map((cell) => {
         const inner = (
           <>
@@ -81,28 +69,7 @@ export function SpeciesQuadGrid({
           </div>
         );
       })}
-      {compact && otherMatchBlock ? (
-        <button
-          type="button"
-          className="species-quad-cell species-quad-cell--click species-quad-cell--other-match"
-          onClick={() => setOtherMatchModalOpen(true)}
-          title="Open feeder vs body comparison chips"
-        >
-          <span className="species-quad-label" style={pillLabelStyle}>
-            Other matching details
-          </span>
-          <span className="species-quad-value">
-            {showFootfallBadge ? (
-              <>
-                <span className="species-quad-footfall-tag">FOOTFALL</span>
-                <span className="species-quad-footfall-sep"> · </span>
-              </>
-            ) : null}
-            Open
-          </span>
-        </button>
-      ) : null}
-      <SpeciesStarColourSoftBadge entry={e} hostStarType={hostStarType} compactLayout={compact} />
+      <SpeciesStarColourSoftBadge entry={e} hostStarType={hostStarType} />
     </div>
   );
 }

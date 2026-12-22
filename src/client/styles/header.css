@@ -167,16 +167,7 @@
   justify-content: center;
 }
 
-/* Card titles: DATA VALUE, D-SCAN, ROUTE — same face as Data value label */
-.header-data-value-row .header-metric-card-label {
-  font-size: var(--header-card-label-size) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.08em !important;
-  text-transform: uppercase !important;
-}
-
 /* Values: credits line, system name, body counts, route jumps — same face as Data value amount */
-.header-data-value-row .header-metric-card-value,
 .header-data-value-row .d-scan-card__nums {
   font-size: var(--header-card-value-size) !important;
   font-weight: 700 !important;
@@ -184,20 +175,9 @@
 
 .header-data-value-row .d-scan-card__sys,
 .header-data-value-row .d-scan-card__sep,
-.header-data-value-row .d-scan-card__suffix,
-.header-data-value-row .d-scan-card__placeholder-text {
+.header-data-value-row .d-scan-card__suffix {
   font-size: var(--header-card-value-size) !important;
   font-weight: 700 !important;
-}
-
-.header-data-value-row .header-route-line {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: center;
-  gap: 0.15rem 0.35rem;
-  font-size: inherit;
-  font-weight: inherit;
 }
 
 .header-data-value-row .header-route-num {
@@ -238,13 +218,6 @@
 .header-route-mini.d-scan-card.header-next-boxel {
   flex: 0 1 auto;
   max-width: 100%;
-}
-.header-next-boxel .header-route-line {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .d-scan-card--route {
@@ -388,10 +361,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.header-route-line--compact {
-  line-height: 1.25;
-}
-
 /** Thin strip: blue = fraction of *remaining* jumps coverable on tank; red = rest of plotted route (hover for numbers). */
 .header-route-bar-track {
   width: 100%;
@@ -437,16 +406,6 @@
   font-weight: inherit;
   letter-spacing: inherit;
   line-height: inherit;
-}
-
-.header-route-line {
-  display: block;
-  width: 100%;
-  text-align: center;
-  font-weight: 700;
-  font-size: inherit;
-  letter-spacing: 0.03em;
-  line-height: 1.35;
 }
 
 .header-route-num {

@@ -45,8 +45,6 @@ import { moduleTypeMatches } from "./engSearch";
 import { isFlagged, isLeft, templateCounts, templateStates } from "./buildTemplate";
 import { planFits, planListItems, planSteps, type PlanStep } from "./planImport";
 
-export { isPreEngineered };
-
 export type ModulesMode = "ship" | "types" | "broker" | "plan" | "compare" | "edit";
 /** The modes that sit under "This ship" (the ship line on top stays). */
 const SHIP_MODES: readonly ModulesMode[] = ["ship", "plan", "compare", "edit"];
@@ -62,7 +60,7 @@ const READY_TITLE =
 const labelOf = (data: EngData, m: EngModule): string => (m.slot === "Armour" ? itemName(data, m.item) : (partOf(m.slot, m.item)?.label ?? itemName(data, m.item)));
 
 /** The list item that takes a module from where it is to its blueprint's top grade (the rest of a half-done grade first). */
-export function leftItem(data: EngData, m: EngModule, st: ModState): ListItem | null {
+export function leftItem(data: EngData, st: ModState): ListItem | null {
   if (st.kind !== "ready" && st.kind !== "locked" && st.kind !== "short") return null;
   const from = st.level;
   const to = st.max;
@@ -350,7 +348,7 @@ function ShipHead({
     ? template
       ? planListItems(data, steps ?? [], template.planKey, ship)
       : (modules ?? []).flatMap((m) => {
-          const it = leftItem(data, m, states.get(m.slot) ?? { kind: "never" });
+          const it = leftItem(data, states.get(m.slot) ?? { kind: "never" });
           return it ? [tiedTo(it, ship, m)] : [];
         })
     : [];

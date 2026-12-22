@@ -103,10 +103,6 @@ export function useSavedBuilds(): SavedBuild[] {
   });
 }
 
-export function savedBuild(id: string | null): SavedBuild | null {
-  return id ? (load().builds[id] ?? null) : null;
-}
-
 const buildName = (b: SavedBuild) => b.build.name || "unnamed";
 
 /** "Caspian Explorer (Nox Aeterna) - EDSY", as the ship drop-down lists it. */

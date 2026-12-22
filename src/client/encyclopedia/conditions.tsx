@@ -8,23 +8,9 @@ import {
   applyCardVerdicts,
   buildEncyclopediaSpawnConditionCards,
   type EncyclopediaCardVerdict,
-  type EncyclopediaSpawnTier,
 } from "@shared/speciesSpawnConditionCards";
 import type { EncyclopediaSpawnCompare } from "./types";
 import { jsonOrNull } from "../http";
-
-function spawnTierCssSuffix(tier: EncyclopediaSpawnTier): string {
-  switch (tier) {
-    case "blue":
-      return "blue";
-    case "red":
-      return "red";
-    case "yellow":
-      return "yellow";
-    default:
-      return "neutral";
-  }
-}
 
 export type CardVerdicts = Record<string, Record<string, EncyclopediaCardVerdict>>;
 
@@ -90,7 +76,7 @@ export function EncyclopediaSpeciesConditions({
       {cards.map((card) => (
         <div
           key={card.id}
-          className={`fg-req-row fg-req-row--${spawnTierCssSuffix(card.tier)}`}
+          className={`fg-req-row fg-req-row--${card.tier}`}
           title={card.lines.join("\n")}
         >
           <dt>{card.label}</dt>

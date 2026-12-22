@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { GlanceGenera } from "../src/client/BodyPane";
+import { GlanceGenera } from "../src/client/BodyGlance";
 import type { GenusProgressRow } from "../src/shared/genusProgress";
 
 let root: Root | null = null;

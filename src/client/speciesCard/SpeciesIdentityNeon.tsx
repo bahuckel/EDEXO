@@ -1,7 +1,7 @@
 /**
  * The species card's identity block (SpeciesCard.tsx): the name with its marks (rarity, focus, codex, colour,
- * provenance, demotion), the value here on the full card, the notes, the exomastery similarity, Why this chance,
- * and the genus's species split. Moved out of the card unchanged (1.4.4 §4).
+ * provenance, demotion), the value here, the notes, the exomastery similarity, Why this chance,
+ * and the genus's species split.
  */
 import type { BodyComputed } from "@shared/types";
 import type { FootfallCertainty } from "@shared/footfallValue";
@@ -22,7 +22,6 @@ type Match = BodyComputed["matches"][0];
 
 export function SpeciesIdentityNeon({
   m,
-  compact,
   footfall,
   priceTitle,
   priceMult,
@@ -42,7 +41,6 @@ export function SpeciesIdentityNeon({
   genusOdds,
 }: {
   m: Match;
-  compact: boolean;
   footfall: FootfallCertainty;
   priceTitle: string;
   priceMult: 1 | 5;
@@ -186,22 +184,18 @@ export function SpeciesIdentityNeon({
             unlikely · {demotedFields.join(", ")}
           </span>
         ) : null}
-        {compact ? null : (
-          <>
-            <span className="species-identity-sep"> · </span>
-            <span className="species-identity-value-label">Value here:</span>{" "}
-            {m.priceCredits != null ? (
-              <span
-                className={`species-identity-value-amount${footfall === "unwalked" ? " is-unwalked" : ""}`}
-                title={priceTitle}
-              >
-                {fmtCrShort(m.priceCredits * priceMult)} CR
-                <span className={`price-tag price-tag--${footfall}`}>{priceTag}</span>
-              </span>
-            ) : (
-              <span className="dim">—</span>
-            )}
-          </>
+        <span className="species-identity-sep"> · </span>
+        <span className="species-identity-value-label">Value here:</span>{" "}
+        {m.priceCredits != null ? (
+          <span
+            className={`species-identity-value-amount${footfall === "unwalked" ? " is-unwalked" : ""}`}
+            title={priceTitle}
+          >
+            {fmtCrShort(m.priceCredits * priceMult)} CR
+            <span className={`price-tag price-tag--${footfall}`}>{priceTag}</span>
+          </span>
+        ) : (
+          <span className="dim">—</span>
         )}
       </div>
       {identityNote ? (

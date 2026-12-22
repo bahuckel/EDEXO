@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 const thumb = (photoUrl: string) => {
-  act(() => root.render(createElement(EncyclopediaThumb, { photoUrl, displayName: "Aleoida arcus", size: "card" })));
+  act(() => root.render(createElement(EncyclopediaThumb, { photoUrl, displayName: "Aleoida arcus", className: "fg-photo-img" })));
   return host.querySelector("img")!;
 };
 

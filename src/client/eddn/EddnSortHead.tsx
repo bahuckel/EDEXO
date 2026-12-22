@@ -11,7 +11,6 @@ export function EddnSortHead({
   onSort,
   num,
   as = "th",
-  title,
 }: {
   label: string;
   col: string;
@@ -21,7 +20,6 @@ export function EddnSortHead({
   num?: boolean;
   /** A grid header cell (Kept's rows are a grid, not a table). */
   as?: "th" | "span";
-  title?: string;
 }) {
   const active = sort.key === col;
   const Tag = as;
@@ -29,7 +27,6 @@ export function EddnSortHead({
     <Tag
       {...(as === "th" ? { scope: "col" } : { role: "columnheader" })}
       className={`disc-th${num ? " disc-th--num" : ""}${active ? " disc-th--active" : ""} eddn-sort-head`}
-      title={title}
       aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
     >
       <button type="button" className="disc-sort" onClick={onSort}>

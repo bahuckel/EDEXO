@@ -76,15 +76,6 @@ const isMaterial = (l: Pick<Line, "kind">) => l.kind !== "commodity" && l.kind !
 const heldUnknown = (kind: Line["kind"], reply: EngReply | null) => (kind === "commodity" && !cargoKnown(reply)) || (kind === "merc" && !mercKnown(reply));
 
 /**
- * The cheapest trade from the commander's own surplus (what the rest of the list does not need) at a trader of the
- * material's kind, by the trader's rates (tradeCost); the share of the surplus it uses breaks ties.
- */
-export function tradeFor(data: EngData, reply: EngReply, l: Line, used: Record<string, number>): string | null {
-  const t = tradePick(data, reply, l, used);
-  return t ? `trade ${t.cost} ${nameOf(data, t.sym)}` : null;
-}
-
-/**
  * The trades for every short line, in the list's order: each one's material counts as used for the lines after it, so
  * one surplus is never offered twice (Fable review K6).
  */
@@ -101,6 +92,10 @@ export function tradesFor(data: EngData, reply: EngReply, lines: readonly Line[]
   return out;
 }
 
+/**
+ * The cheapest trade from the commander's own surplus (what the rest of the list does not need) at a trader of the
+ * material's kind, by the trader's rates (tradeCost); the share of the surplus it uses breaks ties.
+ */
 function tradePick(data: EngData, reply: EngReply, l: Line, used: Record<string, number>): { sym: string; cost: number } | null {
   if (!isMaterial(l) || !tradeable(data, l.sym)) return null;
   let best: { sym: string; cost: number; share: number } | null = null;

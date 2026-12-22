@@ -26,7 +26,6 @@ export function Panel({
   help,
   tone,
   className,
-  heading = "h2",
   children,
 }: {
   /** Remembered fold state, under `cz-<k>`. */
@@ -37,13 +36,12 @@ export function Panel({
   help?: ReactNode;
   tone?: "hot" | "info";
   className?: string;
-  heading?: "h2" | "h3";
   children: ReactNode;
 }) {
   return (
     <FoldPanel
       foldKey={`cz-${k}`}
-      heading={heading}
+      heading="h2"
       title={title}
       summary={summary}
       aside={aside}

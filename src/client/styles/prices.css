@@ -43,19 +43,9 @@
 }
 
 /* species cards: the value they would pay here, and the same tag */
-.species-compact-payout-amount .price-tag,
 .species-identity-value-amount .price-tag {
   margin-left: 0.35rem;
   font-size: 9px;
-}
-.species-compact-payout-alt {
-  font-size: var(--fs-2xs);
-  letter-spacing: 0.03em;
-  color: var(--text-faint);
-}
-.species-compact-payout--unwalked .species-compact-payout-amount {
-  color: var(--ok-soft);
-  text-shadow: 0 0 10px rgba(79, 208, 255, 0.35);
 }
 .species-identity-value-amount.is-unwalked {
   color: var(--ok-soft);

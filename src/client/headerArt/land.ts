@@ -240,9 +240,6 @@ export function drawBackLand(c: Ctx, lm: Land, pal: Palette, seed: number, rnd: 
   return { f1, f2 };
 }
 
-/** The line-up when nothing says which genera grow here (a preview, a test): one of each of the commoner shapes. */
-export const MIXED_PLANTS: readonly PlantKind[] = ["tussock", "stratum", "cactoida", "fungoida", "bacterium", "tubus", "aleoida", "brain", "shards", "frutexa", "osseus", "clypeus", "concha"];
-
 export interface Spot {
   x: number;
   k: PlantKind;

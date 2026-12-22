@@ -139,10 +139,6 @@
 .top > .header-tray .d-scan-card__sep {
   display: none;
 }
-.top > .header-tray .header-scan-data-plus {
-  min-height: 2.6rem;
-  align-self: stretch;
-}
 .top > .header-tray .header-route-mini.d-scan-card.d-scan-card--route {
   min-width: 11rem;
   min-height: 2.6rem;
@@ -333,11 +329,6 @@
   word-break: normal;
   hyphens: none;
 }
-.species-card--compact .species-quad-value,
-.species-card--compact .species-quad-label {
-  overflow-wrap: normal;
-  word-break: normal;
-}
 
 /* ---- fold heads: in a narrow panel the controls drop under the title instead of over it. A panel
  * whose aside is the lone "?" keeps one line; only two or more controls earn the second row. ---- */
@@ -410,9 +401,6 @@
   .top > .header-tray .header-route-mini.d-scan-card.d-scan-card--route {
     width: 100%;
     min-width: 0;
-  }
-  .top > .header-tray .header-dscan-cluster > .d-scan-card--label-only {
-    display: none;
   }
   /* On the narrowest phones a card's words wrap inside it rather than running out of it. */
   .top > .header-tray .data-value-pill,

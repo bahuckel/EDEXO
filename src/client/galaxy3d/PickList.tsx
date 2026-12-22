@@ -27,6 +27,9 @@ export function filterPick(options: readonly PickOption[], query: string): PickO
   });
 }
 
+/** Rows drawn at once; the search narrows the rest. */
+const MAX_SHOWN = 60;
+
 export function PickList({
   label,
   hint,
@@ -34,7 +37,6 @@ export function PickList({
   options,
   onChange,
   placeholder = "Search",
-  maxShown = 60,
   onQuery,
   valueLabel,
 }: {
@@ -44,8 +46,6 @@ export function PickList({
   options: readonly PickOption[];
   onChange: (value: string) => void;
   placeholder?: string;
-  /** Rows drawn at once; the search narrows the rest. */
-  maxShown?: number;
   /**
    * The search goes to the caller (a system name looked up on the server): `options` are then shown as
    * given, not filtered here.
@@ -64,16 +64,16 @@ export function PickList({
   const current =
     options.find((o) => o.value === value) ?? (valueLabel ? { value, label: valueLabel } : options[0]);
   const shown = useMemo(
-    () => (onQuery ? [...options] : filterPick(options, query)).slice(0, maxShown),
-    [options, query, maxShown, onQuery],
+    () => (onQuery ? [...options] : filterPick(options, query)).slice(0, MAX_SHOWN),
+    [options, query, onQuery],
   );
 
   useEffect(() => {
     if (!open) return;
     setQuery("");
-    // The chosen one when it is among the rows shown (only the first maxShown are), else the first row.
+    // The chosen one when it is among the rows shown (only the first MAX_SHOWN are), else the first row.
     const at = options.findIndex((o) => o.value === value);
-    setActive(at >= 0 && at < maxShown ? at : 0);
+    setActive(at >= 0 && at < MAX_SHOWN ? at : 0);
     searchRef.current?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);

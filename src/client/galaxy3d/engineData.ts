@@ -36,7 +36,7 @@ export async function load(eng: GalaxyEngine): Promise<void> {
     bindMask(eng);
     eng.pointsFrom = performance.now();
     eng.stats.phase = "ready";
-    updateLod(eng, true);
+    updateLod(eng);
   } catch (e) {
     if (eng.disposed) return; // closed while loading: cancelled, not failed
     eng.stats.phase = "failed";
@@ -105,9 +105,8 @@ function bindMask(eng: GalaxyEngine): void {
 }
 
 /** Which cells should be loaded now: the ones nearest the target, while the camera is close. */
-export function updateLod(eng: GalaxyEngine, force = false): void {
+export function updateLod(eng: GalaxyEngine): void {
   const now = performance.now();
-  if (!force && now - eng.lastLod < 200) return;
   eng.lastLod = now;
   const dist = eng.camera.position.distanceTo(eng.controls.target);
   eng.stats.distanceLy = Math.round(dist);
@@ -180,7 +179,7 @@ async function fetchTile(eng: GalaxyEngine, cell: CellCoord): Promise<void> {
   } finally {
     eng.inflight.delete(key);
     if (!eng.disposed) {
-      updateLod(eng, true);
+      updateLod(eng);
       eng.invalidate();
     }
   }

@@ -83,7 +83,7 @@ describe("one line a module", () => {
     const s = engShip(7, [fsdAt(3), pp]);
     const states = shipStates(data, replyWith(s), s.modules!);
     const left = s.modules!.flatMap((m) => {
-      const it = leftItem(data, m, states.get(m.slot)!);
+      const it = leftItem(data, states.get(m.slot)!);
       return it ? [tiedTo(it, s, m)] : [];
     });
     const build: PlanBuild = {

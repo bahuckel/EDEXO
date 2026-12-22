@@ -104,9 +104,6 @@
   text-transform: uppercase;
   margin-left: 0.15rem;
 }
-.tab.on .tab-meta {
-  color: var(--text-dim);
-}
 .tab-dot {
   position: absolute;
   top: 5px;

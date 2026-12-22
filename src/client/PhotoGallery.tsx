@@ -18,14 +18,12 @@ import { useModal } from "./ui/useModal";
 
 export function PhotoGallery({
   urls,
-  startIndex = 0,
   note,
   creditByUrl,
   variantByUrl,
   onClose,
 }: {
   urls: string[];
-  startIndex?: number;
   note?: string | null;
   /**
    * Who took each photograph, by URL. Absent for the shipped images, which are ED-DSN's.
@@ -43,7 +41,7 @@ export function PhotoGallery({
   // Modal in its own right: Escape closes the photo, not the Encyclopedia or card under it.
   const dialogRef = useModal<HTMLDivElement>(true, onClose, { lockScroll: false });
   const count = urls.length;
-  const [i, setI] = useState(() => Math.min(Math.max(startIndex, 0), Math.max(count - 1, 0)));
+  const [i, setI] = useState(0);
 
   // A species whose photo set changed under us (species-tree reload) must not keep an index past
   // the end — that renders a blank frame rather than a picture.

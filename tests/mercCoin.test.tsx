@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { engineeringLine, newEngineering } from "@shared/engineeringState";
-import { MERC_COIN, blueprintNeed, blueprintRolls, coverage, heldOf, mercKnown, nameOf } from "../src/client/engineering/engData";
+import { MERC_COIN, blueprintRolls, coverage, heldOf, mercKnown, nameOf } from "../src/client/engineering/engData";
 import { Ingredients } from "../src/client/engineering/EngParts";
 import { engData, engReply, mount, unlock } from "./helpers/engFixture";
 
@@ -25,7 +25,6 @@ describe("Merc Coin a roll", () => {
     const plan = blueprintRolls(data, reply, "ifs", "FuelScoop_ScoopRateEnhanced", 0, 5);
     expect(plan.rolls.map((r) => r.rolls)).toEqual([1, 2, 3, 4, 5]);
     expect(plan.need[MERC_COIN]).toBe(350);
-    expect(blueprintNeed(data, "FuelScoop_ScoopRateEnhanced", 0, 2)[MERC_COIN]).toBe(25);
     // No balance read yet: short of it.
     expect(coverage(reply, plan.need).short[MERC_COIN]).toBe(350);
   });

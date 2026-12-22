@@ -16,7 +16,7 @@ import { parseInaraBuyResultsHtml } from "../../shared/colonize/inaraScrapeParse
 import { INARA_INDEX_REF, type InaraImportFile } from "../../shared/colonize/inaraImportTypes";
 import { colonizeApi } from "./api";
 
-export { onBrowserUrlRequest, openInEdexoBrowser, takePendingBrowserUrl } from "../tabs/browserOpen";
+export { openInEdexoBrowser } from "../tabs/browserOpen";
 
 /** What the main process read from the page (browserTabs.cjs readInaraPage). */
 export type InaraPageRead = { url: string; table: string; near: string; commodities: string[] };

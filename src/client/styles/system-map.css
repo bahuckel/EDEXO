@@ -490,13 +490,6 @@ button.body-detail-kv-value.body-detail-kv-interactive:hover {
   text-align: left;
 }
 
-.exo-payout-detail-table th {
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
 .exo-payout-detail-num {
   text-align: right !important;
   font-variant-numeric: tabular-nums;

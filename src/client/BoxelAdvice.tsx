@@ -47,13 +47,11 @@ function RateTable({
   columns,
   rows,
   value,
-  fmt = pct,
 }: {
   caption: string;
   columns: { key: string; label: string; title?: string; fmt?: (v: number) => string }[];
   rows: readonly string[];
   value: (row: string, col: string) => number | null;
-  fmt?: (v: number) => string;
 }) {
   const best = new Map(columns.map((c) => [c.key, Math.max(...rows.map((r) => value(r, c.key) ?? -1))]));
   return (
@@ -79,7 +77,7 @@ function RateTable({
                 const top = v != null && v > 0 && v === best.get(c.key);
                 return (
                   <td key={c.key} className={top ? "boxel-best" : undefined}>
-                    {v == null ? "·" : (c.fmt ?? fmt)(v)}
+                    {v == null ? "·" : (c.fmt ?? pct)(v)}
                   </td>
                 );
               })}

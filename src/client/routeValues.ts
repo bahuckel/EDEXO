@@ -78,11 +78,6 @@ function want(systems: readonly { addr: number; name: string }[]): void {
   void work();
 }
 
-/** One system's values (null until read). */
-export function routeValueOf(addr: number): RouteSystemValuesDTO | null {
-  return known.get(addr) ?? null;
-}
-
 /**
  * Values for a route's systems while `on`: the map of what has been read, and how many of them. Re-renders as each
  * one arrives.

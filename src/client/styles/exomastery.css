@@ -73,78 +73,6 @@
   align-items: center;
 }
 
-/* Compact candidates: thumbnail column left, identity + quad grid right.
-   Use grid (not flex) so the detail column always gets remaining width inside scroll/overflow parents. */
-.species-card-inner--compact {
-  display: grid;
-  grid-template-columns: clamp(100px, 28vw, 176px) minmax(0, 1fr);
-  grid-template-rows: auto;
-  align-items: stretch;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  background: #07070c;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
-  overflow: hidden;
-}
-
-.species-card-compact-media {
-  grid-column: 1;
-  grid-row: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: #050508;
-  border-right: 1px solid var(--accent-a22);
-}
-
-.species-card-compact-detail {
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.species-card-compact-detail > .species-identity-neon:first-child {
-  border-top: none;
-}
-
-/* Grows to fill what the media column has left after the Value block, and the image fills the
-   button. The card's height comes from the detail column, so this is the only way the photo can use
-   that height instead of leaving a dead strip of dark panel below it. */
-.species-thumb-btn--compact {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-  width: 100%;
-  padding: 0;
-  margin: 0;
-  border: none;
-  background: #050508;
-  cursor: zoom-in;
-  overflow: hidden;
-  line-height: 0;
-}
-
-.species-photo-note--compact-thumb {
-  margin: 0;
-  padding: 0.35rem 0.45rem 0.4rem;
-  font-size: var(--fs-2xs);
-  line-height: 1.3;
-  color: var(--muted);
-  background: var(--shadow-a45);
-  border-top: 1px solid var(--accent-a15);
-  text-align: center;
-  text-transform: uppercase;
-  flex-shrink: 0;
-}
-
 /* Top: full-width banner + 2×2 match grid */
 .species-card-hero {
   display: flex;
@@ -337,16 +265,6 @@
   letter-spacing: 0.065em;
   color: var(--accent-bright);
   line-height: 1.25;
-  text-align: center;
-}
-
-.species-quad-value {
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  color: #fff;
-  line-height: 1.45;
-  overflow-wrap: break-word;
-  word-break: break-word;
   text-align: center;
 }
 
@@ -544,41 +462,6 @@
   box-shadow:
     0 0 12px rgba(255, 200, 80, 0.38),
     inset 0 0 0 1px var(--shadow-a35);
-}
-
-.species-spectral-fit--compact {
-  padding: 0.28rem 0.42rem 0.32rem;
-}
-
-.species-spectral-fit--compact .species-spectral-fit-row {
-  gap: 0.28rem 0.38rem;
-}
-
-.species-spectral-fit--compact .species-spectral-host-pin {
-  padding: 0.14rem 0.32rem 0.15rem 0.28rem;
-  gap: var(--s-2);
-}
-
-.species-spectral-fit--compact .species-spectral-host-pin-ic {
-  font-size: var(--fs-2xs);
-}
-
-.species-spectral-fit--compact .species-spectral-host-pin-k {
-  font-size: var(--fs-2xs);
-}
-
-.species-spectral-fit--compact .species-spectral-host-pin-v {
-  font-size: var(--fs-xs);
-}
-
-.species-spectral-fit--compact .species-spectral-chip {
-  font-size: var(--fs-2xs);
-  padding: 0.1rem 0.26rem;
-  border-radius: var(--r-xs);
-}
-
-.species-spectral-fit--compact .species-spectral-rail {
-  gap: var(--s-1);
 }
 
 @media (max-width: 980px) {
@@ -963,18 +846,6 @@ button.exo-duplex-typical-mode-hit:disabled {
   width: 100%;
   height: auto;
   max-height: 260px;
-  object-fit: cover;
-  object-position: center;
-  display: block;
-}
-
-/* After .species-img so max-height and sizing win; fills media column height next to details */
-.species-img--compact {
-  flex: 1 1 auto;
-  width: 100%;
-  min-height: 88px;
-  height: auto;
-  max-height: none;
   object-fit: cover;
   object-position: center;
   display: block;

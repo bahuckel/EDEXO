@@ -28,7 +28,7 @@ import {
   setHudDistance,
 } from "../src/server/shipInSystem.js";
 import { steadyDistance } from "../src/client/aim/useDistanceReader.js";
-import { legSpot, nextLeg, type ShipSpot } from "../src/client/scanRoute/scanRouteScene.js";
+import { legSpot, nextLeg, type ShipSpot } from "../src/client/scanRoute/scanRouteSceneParts.js";
 
 const W = 900;
 const H = 900;

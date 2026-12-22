@@ -84,7 +84,6 @@ export function BuildEditor({
   const [name, setName] = useState(() => (saved ? saved.build.name : `${shipWords(ship)} target`));
   const owned = ships.filter((s) => s.modules && s.type.toLowerCase() === start.ship);
   const [targetFor, setTargetFor] = useState<number | null>(() => (!saved && ship.id >= 0 ? ship.id : (owned[0]?.id ?? null)));
-  const [note, setNote] = useState<string | null>(null);
 
   const startBySlot = useMemo(() => new Map(start.modules.map((m) => [m.slot, m])), [start]);
   const rows = draft.modules.map((m, i) => ({ m, i })).sort((a, b) => moduleRank(a.m) - moduleRank(b.m) || a.i - b.i).filter(({ m }) => moduleGroup(m) || m.slot === "Armour");
@@ -108,7 +107,6 @@ export function BuildEditor({
   const edited = useMemo<PlanBuild>(() => ({ ...draft, from: "edited", stats: null, value: null }), [draft]);
 
   const edit = (i: number, next: PlanModule) => {
-    setNote(null);
     setDraft((d) => ({ ...d, modules: d.modules.map((m, j) => (j === i ? withChoice(data, stats, startBySlot.get(next.slot), next) : m)) }));
   };
 
@@ -116,8 +114,6 @@ export function BuildEditor({
     const b: PlanBuild = { ...edited, name: name.trim() || draft.name };
     const id = saveBuild({ build: b, source: "edited", text: "", pick: 0, planKey: planKey(b) }, replace && saved ? saved.id : undefined);
     if (asTarget && targetFor != null) setTarget(targetFor, id);
-    const tgt = asTarget ? owned.find((s) => s.id === targetFor) : null;
-    setNote(tgt ? `Saved, and the target for ${shipWords(tgt)}: its page counts what is left for it.` : "Saved: it is in the drop-down under Saved builds.");
     onSaved(id);
   };
 
@@ -265,7 +261,7 @@ export function BuildEditor({
           <span className="dim tiny">You own no {shipTypeName(start.ship)} to make it the target of.</span>
         )}
         <span className="dim tiny" role="status">
-          {note ?? (changed ? `${changed} module${changed === 1 ? "" : "s"} changed.` : "Nothing changed yet.")}
+          {changed ? `${changed} module${changed === 1 ? "" : "s"} changed.` : "Nothing changed yet."}
         </span>
       </div>
       <h4 className="eng-h4">How it changes</h4>

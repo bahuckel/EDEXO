@@ -51,18 +51,14 @@ export function MaterialRows({ rows, showOf = false, flipPrefix }: { rows: SiteM
   );
 }
 
-export function MaterialTiles({ rows, flipPrefix }: { rows: SiteMaterial[]; flipPrefix?: string }) {
+export function MaterialTiles({ rows }: { rows: SiteMaterial[] }) {
   return (
     <div className="cz-mtiles">
       {rows.map((m) => {
         const done = pct(m.provided, m.required);
         const aboard = pct(m.aboard, m.required);
         return (
-          <div
-            key={m.id || m.label}
-            className={`fact cz-mtile${m.done ? " fact--tone-yours" : ""}`}
-            data-flip-key={flipPrefix ? `${flipPrefix}:${m.id || m.label}` : undefined}
-          >
+          <div key={m.id || m.label} className={`fact cz-mtile${m.done ? " fact--tone-yours" : ""}`}>
             <span className="fact-k" title={m.label}>
               {m.label}
             </span>

@@ -220,7 +220,7 @@ export function PlanView({ m, shown = true }: { m: ColonizeModel; shown?: boolea
           onSaved={(item) => void fetchMissingMaterialLocally(item)}
         />
 
-        {trips.length > 1 ? <TripList trips={trips} completed={completedLineIds} onBan={m.stations.ban} /> : null}
+        {trips.length > 1 ? <TripList trips={trips} completed={completedLineIds} /> : null}
 
         {!trips.length && !listingsLoading ? (
           <Panel k="plan-no-trips" title="No trips yet">

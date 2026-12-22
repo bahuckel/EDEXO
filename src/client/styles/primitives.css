@@ -228,15 +228,6 @@
   color: var(--text);
 }
 
-.btn-confirm-go--danger {
-  border-color: var(--danger);
-  background: rgba(255, 90, 60, 0.18);
-}
-
-.btn-confirm-cancel:hover {
-  background: var(--accent-a10);
-}
-
 .btn-confirm-go:hover {
   background: var(--accent-a35);
 }

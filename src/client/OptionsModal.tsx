@@ -51,7 +51,6 @@ import {
 } from "./OptionsPanels";
 import { copyText } from "./copyText";
 import { sendJson } from "./http";
-export { EddnUploadPanel } from "./OptionsPanels";
 
 /**
  * EDSM auto-fetch, in Options.

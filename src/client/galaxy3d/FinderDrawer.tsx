@@ -556,5 +556,3 @@ export function FinderDrawer({
     </aside>
   );
 }
-
-export { FinderHitCard } from "./FinderHitCard";

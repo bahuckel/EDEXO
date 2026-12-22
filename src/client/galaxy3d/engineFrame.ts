@@ -100,7 +100,7 @@ export function loop(eng: GalaxyEngine): void {
   }
   if (eng.lodDirty && now - eng.lastLod >= 200) {
     eng.lodDirty = false;
-    updateLod(eng, true);
+    updateLod(eng);
     eng.needsRender = true;
   }
   if (eng.settleAt && now - eng.settleAt > 180) {

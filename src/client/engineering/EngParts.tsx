@@ -11,21 +11,18 @@ export function Ingredients({
   data,
   reply,
   need,
-  times = 1,
   onPick,
 }: {
   data: EngData | null;
   reply: EngReply | null;
   need: Record<string, number>;
-  times?: number;
   onPick?: (sym: string) => void;
 }) {
   const rows = Object.entries(need).filter(([, n]) => n > 0);
   if (!rows.length) return <p className="dim tiny">Nothing needed.</p>;
   return (
     <ul className="eng-ingr">
-      {rows.map(([k, n]) => {
-        const want = n * times;
+      {rows.map(([k, want]) => {
         const commodity = k.startsWith("@");
         const merc = k === MERC_COIN;
         const counted = commodity ? cargoKnown(reply) : merc ? mercKnown(reply) : true;
@@ -75,12 +72,12 @@ export function Ingredients({
 const NUT = "M9.6 5L7.3 9H2.7L0.4 5L2.7 1H7.3Z M6.8 5A1.8 1.8 0 1 0 3.2 5A1.8 1.8 0 1 0 6.8 5Z";
 
 /** The grade as a row of nuts, the reached ones filled (owner 2026-12-13: "nuts there, like the game"). */
-export function GradePips({ grade, max = 5, title }: { grade: number; max?: number; title?: string }) {
-  const label = title ?? `Grade ${grade}`;
+export function GradePips({ grade }: { grade: number }) {
+  const label = `Grade ${grade}`;
   return (
-    <svg className="eng-pips" viewBox={`0 0 ${max * 11 - 1} 10`} role="img" aria-label={label}>
+    <svg className="eng-pips" viewBox="0 0 54 10" role="img" aria-label={label}>
       <title>{label}</title>
-      {Array.from({ length: max }, (_, i) => (
+      {Array.from({ length: 5 }, (_, i) => (
         <path key={i} className={`eng-pip${i < grade ? " is-on" : ""}`} d={NUT} transform={`translate(${i * 11} 0)`} fillRule="evenodd" />
       ))}
     </svg>
@@ -147,8 +144,8 @@ export function ListToggle({ item, disabled, label = "Add to shopping list" }: {
 }
 
 /** A line that opens to show more (an experimental effect's materials). */
-export function Expander({ head, children, open: start = false }: { head: ReactNode; children: ReactNode; open?: boolean }) {
-  const [open, setOpen] = useState(start);
+export function Expander({ head, children }: { head: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
   return (
     <>
       <div className="eng-exp__head">

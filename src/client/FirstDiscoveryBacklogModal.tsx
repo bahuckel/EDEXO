@@ -79,11 +79,8 @@ const ly = fmtLyAway;
 
 export function FirstDiscoveryBacklogModal({
   onClose,
-  onSelectSystem,
 }: {
   onClose: () => void;
-  /** Focus the system in the main view, when the host can. */
-  onSelectSystem?: (systemAddress: number, starSystem: string) => void;
 }) {
   const dialogRef = useModal<HTMLDivElement>(true, onClose);
   const screenRole = useScreenRole();
@@ -337,11 +334,7 @@ export function FirstDiscoveryBacklogModal({
                   {/* Capped like every table (PAGE rows): all of them was ~15,000 page elements. The
                       totals above count every row; sorted, the first few hundred are the ones that matter. */}
                   {rows.slice(0, PAGE).map((r) => (
-                    <tr
-                      key={r.bodyKey}
-                      className={onSelectSystem ? "fdb-row fdb-row--clickable" : "fdb-row"}
-                      onClick={() => onSelectSystem?.(r.systemAddress, r.starSystem)}
-                    >
+                    <tr key={r.bodyKey} className="fdb-row">
                       <td className="fdb-sys">
                         {r.starSystem}
                         <CopySystemButton system={r.starSystem} />

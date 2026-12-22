@@ -207,7 +207,7 @@ export function useColonize() {
   }, [api, snap?.liveDocked, snap?.dockMarket?.starSystem, snap?.activeDepots]);
 
   /* ---- distances ------------------------------------------------------------------------------------------- */
-  const { systemDistanceLy, setSystemDistanceLy, distancesLoading, distanceResolveErr } = useGalaxyDistances({
+  const { systemDistanceLy, setSystemDistanceLy, distanceResolveErr } = useGalaxyDistances({
     api,
     constructionSiteRefs,
     effectiveShopHistory,
@@ -346,7 +346,6 @@ export function useColonize() {
     stations,
     shopHistory: shopHistoryWithDistance,
     systemDistanceLy,
-    distancesLoading,
     distanceResolveErr,
     setSearchDistanceTargets,
     wingMembers,

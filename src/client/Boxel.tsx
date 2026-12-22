@@ -472,7 +472,18 @@ export function BoxelScreen({
               value={sideQuery}
               onChange={(ev) => setSideQuery(ev.target.value)}
             />
-            {showPrevious ? null : (
+            {showPrevious ? (
+              <BoxelHistoryList
+                prevDays={prevDays}
+                setPrevDays={setPrevDays}
+                previous={previous}
+                prevTotal={prevTotal}
+                prevHasMore={prevHasMore}
+                prevLoading={prevLoading}
+                prevMore={prevMore}
+                keep={keep}
+              />
+            ) : (
               <BoxelSavedList
                 saved={saved}
                 sideShown={sideShown}
@@ -491,17 +502,6 @@ export function BoxelScreen({
                 remove={remove}
               />
             )}
-            <BoxelHistoryList
-              showPrevious={showPrevious}
-              prevDays={prevDays}
-              setPrevDays={setPrevDays}
-              previous={previous}
-              prevTotal={prevTotal}
-              prevHasMore={prevHasMore}
-              prevLoading={prevLoading}
-              prevMore={prevMore}
-              keep={keep}
-            />
           </aside>
           <button
             type="button"

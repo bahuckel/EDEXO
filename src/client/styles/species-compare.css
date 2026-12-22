@@ -132,10 +132,6 @@
   align-items: stretch;
 }
 
-.species-card--compact .foot-scan-field-grid {
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-}
-
 .foot-scan-section {
   padding: 0.3rem 0.4rem;
   border-radius: var(--r-sm);
@@ -411,28 +407,6 @@
   overflow: visible;
   background: var(--surface);
   box-shadow: 0 2px 12px var(--shadow-a35);
-}
-
-.species-card--compact {
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-}
-
-/* Avoid one-character-per-line wrapping when the flex detail column is narrow */
-.species-card--compact .species-quad-value {
-  overflow-wrap: break-word;
-  word-break: normal;
-}
-
-.species-card--compact .species-quad-label {
-  overflow-wrap: break-word;
-  word-break: normal;
-}
-
-.species-card--compact .species-identity-neon-inner {
-  overflow-wrap: break-word;
-  word-break: normal;
 }
 
 .species-identity-neon--complete .species-similarity-index {

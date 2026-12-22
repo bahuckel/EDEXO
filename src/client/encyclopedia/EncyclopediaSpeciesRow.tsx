@@ -156,7 +156,6 @@ export function EncyclopediaSpeciesRow({
             photoUrl={photoUrl}
             displayName={entry.displayName}
             className="fg-photo-img"
-            size="card"
           />
           {(photoUrls?.length ?? 0) > 1 ? (
             <span className="fg-photo-count">{photoUrls!.length} photos</span>

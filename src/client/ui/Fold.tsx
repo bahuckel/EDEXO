@@ -54,7 +54,6 @@ export function FoldPanel({
   help,
   defaultOpen = true,
   className = "",
-  bodyClassName = "",
   heading,
   children,
 }: {
@@ -77,7 +76,6 @@ export function FoldPanel({
   help?: ReactNode;
   defaultOpen?: boolean;
   className?: string;
-  bodyClassName?: string;
   /**
    * Wrap the toggle in a heading of this level (the disclosure pattern: a heading holding its button), for a panel
    * that is a section of the page, so it is found as a heading (Colonize, 1.3.0). Compare's panels leave it out.
@@ -129,7 +127,7 @@ export function FoldPanel({
         ) : null}
       </div>
       <div id={panelId} className="fold-body" aria-hidden={!open}>
-        <div className={`fold-inner${bodyClassName ? ` ${bodyClassName}` : ""}`}>
+        <div className="fold-inner">
           {help && helpShown.mounted ? (
             <div id={`${panelId}-help`} className="fold-help" {...closingAttr(helpShown.closing)}>
               {help}

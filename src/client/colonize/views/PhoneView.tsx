@@ -93,7 +93,7 @@ export function PhoneView({ streamer = false }: { streamer?: boolean }) {
         {trips.length ? (
           <>
             <NextTripCard trips={trips} completed={completed} onBan={noop} sites={active} readOnly />
-            {trips.length > 1 ? <TripList trips={trips} completed={completed} onBan={noop} readOnly /> : null}
+            {trips.length > 1 ? <TripList trips={trips} completed={completed} /> : null}
           </>
         ) : active.length ? (
           <p className="cz-dim" data-testid="phone-no-plan" style={{ margin: 0 }}>

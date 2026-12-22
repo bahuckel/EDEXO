@@ -18,14 +18,11 @@ import {
 
 export function SnapshotButton({
   what,
-  target = "section.fold, [role='dialog']",
   className,
   prepare,
 }: {
   /** What the panel is, for the file name ("exo-signals", "candidates", "system-map"). */
   what: string;
-  /** CSS selector for the element to capture, searched upward from the button. */
-  target?: string;
   className?: string;
   /**
    * Called before the capture; returns how to put things back. The system map uses it to show the
@@ -45,7 +42,7 @@ export function SnapshotButton({
       onMouseDown={(ev) => ev.preventDefault()}
       onClick={(ev) => {
         ev.stopPropagation();
-        const el = (ev.currentTarget as HTMLElement).closest(target) as HTMLElement | null;
+        const el = (ev.currentTarget as HTMLElement).closest("section.fold, [role='dialog']") as HTMLElement | null;
         if (!el) return;
         const save = ev.shiftKey;
         setBusy(true);

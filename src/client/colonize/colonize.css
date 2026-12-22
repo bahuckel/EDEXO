@@ -338,13 +338,6 @@ button.cz-chip:hover {
 .cz-note__text {
   flex: 1 1 300px;
 }
-.cz-note__tag {
-  font-size: var(--fs-2xs);
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--warn);
-}
 
 /* ---- controls: Compare's buttons (btn-top-neutral, btn-confirm-go, btn-top-toggle) plus two tones ------------- */
 .cz .btn-top-neutral,
@@ -615,11 +608,6 @@ html[data-streamer-bg="transparent"] .cz-head {
   }
 }
 
-/* useFlip wrapper (Trips): no box of its own. */
-.cz-flip {
-  display: contents;
-}
-
 /* A site's own plan rules (SiteRules.tsx, discuss item 1): one wrapping row in the site's details. */
 .cz-site-rules {
   display: flex;
@@ -629,11 +617,6 @@ html[data-streamer-bg="transparent"] .cz-head {
 }
 .cz-site-rules > .cz-label {
   flex-basis: 100%;
-}
-/* Follow on the HUD (discuss item 9): small, under the site's name. */
-.cz-follow {
-  margin-top: 6px;
-  font-size: 0.7rem;
 }
 /* The Haul plan's line naming the sites whose own rules tightened it. */
 .cz-filters__note {

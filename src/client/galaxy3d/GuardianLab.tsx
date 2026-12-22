@@ -90,12 +90,10 @@ const siteLine = (s: Pick<SiteRow, "kinds" | "first">) =>
 
 export function GuardianLab({
   view,
-  onRows,
   onPick,
   shipKey,
 }: {
   view: "craft" | "collect";
-  onRows: (rows: JumpRow[]) => void;
   onPick: (r: JumpRow) => void;
   shipKey: string;
 }) {
@@ -147,8 +145,6 @@ export function GuardianLab({
       })),
     [reply, view],
   );
-  useEffect(() => onRows(rows), [rows, onRows]);
-  useEffect(() => () => onRows([]), [onRows]);
 
   const stock = reply?.stock ?? null;
   const g = stock?.guardian ?? null;
