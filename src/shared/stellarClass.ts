@@ -36,7 +36,7 @@
  * (replacedShare (stellarReplaced.ts); most such boxels hold a real catalogue star). It is the boxel's, all or none: one
  * scanned system of the boxel tells for the others (replacementWitness (stellarReplaced.ts), boxelReplacement (stellarReplaced.ts)).
  *
- * Not told: T Tauri stars (in mass codes b and c exactly the systems under 212 My, but which young systems are
+ * Not told here (shared/stellarTypes.ts tells black holes, Herbig stars and mass codes f to h): T Tauri stars (in mass codes b and c exactly the systems under 212 My, but which young systems are
  * that young is on no roll found so far), black holes (mass code e: about one dead star in nine), Herbig stars.
  * Mass codes b to e. a gets no class, only a "not scoopable" mark (notScoopableShare (stellarScoop.ts)); f and g too few stars
  * for a temperature table, h is not placed.
@@ -303,9 +303,6 @@ export const mainSequenceClassAt = (kelvin: number): StarClass =>
   Math.floor(kelvin) < CLASS_M_FROM_KELVIN
     ? "L"
     : MAIN_SEQUENCE[CLASS_FROM_KELVIN.filter((k) => Math.floor(kelvin) >= k).length]!;
-
-/** Whether the arrival star's class can be worked out for this mass code. */
-export const starClassKnown = (code: MassCode): boolean => MASS_BAND[code] != null;
 
 /** The length of a star's main sequence, My, by its birth mass in 1/256 solar masses. */
 const mainSequenceMy = (birthMass: number): number => LENGTH_MY * (birthMass / 256) ** LENGTH_POWER;

@@ -64,10 +64,6 @@ export function sortStellarSpectralKeysForDisplay(keys: string[]): string[] {
 }
 
 /**
- * Map journal `Scan.StarType` strings to spectral keys used in `meta.color_variants.mapping`
- * (single-letter classes, TTS, etc.).
- */
-/**
  * Whether a journal spectral key falls under a colour table's "no colour" class: the genus tables name families, "D"
  * for every white dwarf and "W" for every Wolf-Rayet, while the journal names the subtype ("DA", "DAB", "WC", "WN";
  * code review A1, 2026-09-27). One rule for the matcher's gate and the spawn card (plan-1.4.4 §9c: the card compared
@@ -82,6 +78,10 @@ export function spectralKeyInTable(key: string, table: readonly string[]): boole
   });
 }
 
+/**
+ * Map journal `Scan.StarType` strings to spectral keys used in `meta.color_variants.mapping`
+ * (single-letter classes, TTS, etc.).
+ */
 export function spectralKeysFromJournalStarType(starType: string): string[] {
   const s = starType.trim();
   if (!s) return [];

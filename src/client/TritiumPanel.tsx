@@ -60,7 +60,6 @@ function age(iso: string | null): string {
   return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
 }
 
-/** The ring's own part of its name: "Barnard's Star 6 B Ring" under body "Barnard's Star 6" is "B Ring". */
 /** Who gave a list's rows: EDEXO-API, Spansh, or both merged (review 2026-12-11 A1). */
 function sourceOf(r: Result, list: "rings" | "sellers"): string {
   const api = r.fromEdexoApi?.includes(list);
@@ -68,6 +67,7 @@ function sourceOf(r: Result, list: "rings" | "sellers"): string {
   return api && sp ? "EDEXO-API + Spansh" : api ? "EDEXO-API" : "Spansh";
 }
 
+/** The ring's own part of its name: "Barnard's Star 6 B Ring" under body "Barnard's Star 6" is "B Ring". */
 function ringLabel(r: Ring): string {
   return r.ring.startsWith(`${r.body} `) ? r.ring.slice(r.body.length + 1) : r.ring;
 }

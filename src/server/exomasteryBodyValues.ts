@@ -25,8 +25,10 @@ export function journalSolidPercentFromRaw(elementKey: string, raw: number): num
   return SOLID_FRACTION_ELEMENT_KEYS.has(elementKey.toLowerCase()) ? raw * 100 : raw;
 }
 
-/** Map EDSM-style profile paths to values from journal scan / exploration record (SI + AU as stored in profile). */
-/** Exported for the ranking model, which reads the same paths out of the same scan. */
+/**
+ * Map EDSM-style profile paths to values from journal scan / exploration record (SI + AU as stored in profile).
+ * Exported for the ranking model, which reads the same paths out of the same scan.
+ */
 export function valueForNumericPath(
   path: string,
   scan: PlanetScan,
@@ -328,8 +330,10 @@ export function solidValue(
   return { v: journalSolidPercentFromRaw(el, v), known: true };
 }
 
-/** String fields from scan/rec for profile categorical paths (EDSM/journal wording). */
-/** Exported for the ranking model, which reads the same paths out of the same scan. */
+/**
+ * String fields from scan/rec for profile categorical paths (EDSM/journal wording).
+ * Exported for the ranking model, which reads the same paths out of the same scan.
+ */
 export function valueForCategoricalPath(
   path: string,
   scan: PlanetScan,

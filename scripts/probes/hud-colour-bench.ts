@@ -18,6 +18,7 @@ import { HUD_DISTANCE_GLYPHS } from "../../src/shared/hudDistanceGlyphs.js";
 import { readHudPitch } from "../../src/shared/hudPitchReader.js";
 import { HUD_PITCH_GLYPHS } from "../../src/shared/hudPitchGlyphs.js";
 import { applyHudMatrix, hudColourSupport, invertHudMatrix, recolourRgba, type HudColourMatrix } from "../../src/shared/hudColourMatrix.js";
+import { bmp } from "./bmp.js";
 
 /** Sample HUD colours: rows MatrixRed, MatrixGreen, MatrixBlue. */
 const PRESETS: Record<string, HudColourMatrix> = {
@@ -75,29 +76,6 @@ function recolourAsGame(px: Uint8Array, m: HudColourMatrix): void {
     px[i + 1] = Math.min(255, Math.max(0, ng));
     px[i + 2] = Math.min(255, Math.max(0, nb));
   }
-}
-
-function bmp(file: string): { data: Uint8Array; w: number; h: number } {
-  const b = readFileSync(file);
-  const off = b.readUInt32LE(10);
-  const w = b.readInt32LE(18);
-  const h0 = b.readInt32LE(22);
-  const by = b.readUInt16LE(28) / 8;
-  const h = Math.abs(h0);
-  const stride = Math.ceil((w * by) / 4) * 4;
-  const out = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    const sy = h0 > 0 ? h - 1 - y : y;
-    for (let x = 0; x < w; x++) {
-      const i = off + sy * stride + x * by;
-      const o = (y * w + x) * 4;
-      out[o] = b[i + 2]!;
-      out[o + 1] = b[i + 1]!;
-      out[o + 2] = b[i]!;
-      out[o + 3] = 255;
-    }
-  }
-  return { data: out, w, h };
 }
 
 function crop(img: { data: Uint8Array; w: number }, x: number, y: number, w: number, h: number): Uint8Array {

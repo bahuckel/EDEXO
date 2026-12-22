@@ -128,7 +128,6 @@ const FOUND: { key: string; label: string; title?: string; fmt?: (v: number) => 
 
 const MASS_ROWS = MASS_CODE_LETTERS as readonly string[];
 
-/** Behind the screen's [?]: what a mass code says, as measured. */
 /**
  * What the boxel screen predicts and how (owner 2026-12-05: "re-work the [?] in boxels to include the new things
  * including procgen related stuff"). Straight to the point, the how on hover (owner, 2026-10-06).
@@ -209,6 +208,7 @@ function BoxelHowItWorks() {
   );
 }
 
+/** Behind the screen's [?]: what a mass code says, as measured. */
 export function BoxelMassCodeHelp({ closing = false }: { closing?: boolean }) {
   const genera = useMemo(() => {
     const g = new Set<string>();

@@ -52,23 +52,15 @@ import {
 import { copyText } from "./copyText";
 import { sendJson } from "./http";
 
-/**
- * EDSM auto-fetch, in Options.
- *
- * Two gates, deliberately. The **key** is the consent — going to edsm.net and fetching your own is a
- * decision, where a checkbox is a reflex — and the **toggle** is the switch. Neither alone starts
- * traffic, and clearing the key takes the toggle down with it.
- *
- * The panel says what leaves the machine, in those words, above the control that starts it. The key
- * is write-only from here: the server sends back the commander name and the last four characters,
- * which is enough to recognise and useless to anyone reading over a shoulder.
- */
-/**
- * The bookmarkable second-screen address for a LAN URL that already carries the access key.
- *
- * Built with `URL` rather than string concatenation because these URLs already have a `?k=` on them,
- * and "does this one need ? or &" is exactly the question that produces a broken link on a phone.
- */
+/** The `host:port` out of a LAN URL, or the whole thing when it will not parse. */
+function lanHost(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
 /**
  * Copy one LAN URL, labelled by the address rather than by the whole link (A5).
  *
@@ -80,15 +72,6 @@ import { sendJson } from "./http";
  * Same confirmation rule as {@link CopySystemButton}: a refused clipboard leaves the label alone,
  * because a false "copied" is discovered by pasting nothing into a phone.
  */
-/** The `host:port` out of a LAN URL, or the whole thing when it will not parse. */
-function lanHost(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-}
-
 function CopyLanUrlButton({ url, label = "Copy" }: { url: string; label?: string }) {
   const [done, setDone] = useState(false);
 

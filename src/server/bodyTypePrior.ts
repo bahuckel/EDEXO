@@ -35,13 +35,13 @@
  *   weight   mean rank   top-1          top-3          B3 gap   complete gap
  *   0        2.956       217 (32.7 %)   459 (69.1 %)   0.0082   0.0114
  *   0.25     2.950       222 (33.4 %)   455 (68.5 %)   0.0061   0.0108
- *   0.4      2.973       224 (33.7 %)   445 (67.0 %)   0.0044   0.0105   <- shipped
+ *   0.4      2.973       224 (33.7 %)   445 (67.0 %)   0.0044   0.0105   <- shipped then; 0.3 now, see below
  *   0.5      2.949       227 (34.2 %)   450 (67.8 %)   0.0061   0.0115
  *   0.75     2.953       231 (34.8 %)   455 (68.5 %)   0.0120   0.0093
  *   1        2.961       230 (34.6 %)   464 (69.9 %)   0.0096   0.0101
  * ```
  *
- * Full weight takes the most top-3 and 0.75 the most top-1, and **0.4 is shipped anyway**, on the
+ * Full weight takes the most top-3 and 0.75 the most top-1, and **0.4 was shipped anyway** (0.3 since: the later measurement below), on the
  * owner's instruction and for a reason the headline columns cannot see: it is the largest weight at
  * which the model still agrees with both of his own landings.
  *

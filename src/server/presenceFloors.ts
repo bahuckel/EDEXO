@@ -17,8 +17,6 @@ import { regionIndexForSystem } from "./regionMapData.js";
 import { REGION_PRIOR_WEIGHT, rankSpeciesOnBody } from "./speciesLikelihood.js";
 import { applyMeasuredOdds } from "./measuredOdds.js";
 
-/* The region-prior weight now lives with the other model constants; see REGION_PRIOR_WEIGHT. */
-
 /**
  * klightspeed region index for the body's own system, or null when its position is not known.
  *
@@ -242,26 +240,6 @@ export function floorKeptReason(m: SpeciesMatch): { why: FloorKept; pct: number 
 }
 
 /**
- * Push the long shots behind "show unlikely".
- *
- * Reported from the field twice: an icy moon offering Fonticulua upupam at 2.6 % and a Fungoida at
- * 1.5 %, on a body where other candidates were well clear of the floor. Nothing was wrong with the
- * numbers — the panel was simply showing rows its own model had already judged.
- *
- * Three things it will not do:
- *
- *  - **Show fewer genera than the body has signals.** One signal is one genus with one species of it
- *    (owner, 2026-11-11; review 2026-11-10 A7), Brain Trees aside, several of which can grow on one body:
- *    four candidate genera for four signals are all four there, whatever the model makes of one. The best row
- *    of each genus the floor would empty comes back, likeliest first, until the count is met (signalSlots).
- *    This replaces the one-row rule of 2026-09 (a 4.7 % row beside a 100 % one was the complaint): with one
- *    signal the list still keeps one row.
- *  - **Touch an unmeasured row.** `presenceProbabilityPercent` is null when the model has no opinion
- *    — no profile, too few observed bodies. Null is "unmeasured", never "unlikely".
- *  - **Argue with the commander's own boots.** A species he has sampled on this body stays, whatever
- *    the model thinks of it.
- */
-/**
  * The likeliest shown row of each genus a similar twin moon's DSS named (`siblingGenusHints`, review 2026-11-10 A3),
  * before this body has a DSS of its own: the twin's genus is the hint, not its species (twins differ by up to 120 K).
  * These rows keep their place: the presence floor and the genus veto pass them over.
@@ -284,6 +262,26 @@ export function twinGenusRows<M extends Pick<SpeciesMatch, "entry" | "unlikely" 
   return out;
 }
 
+/**
+ * Push the long shots behind "show unlikely".
+ *
+ * Reported from the field twice: an icy moon offering Fonticulua upupam at 2.6 % and a Fungoida at
+ * 1.5 %, on a body where other candidates were well clear of the floor. Nothing was wrong with the
+ * numbers — the panel was simply showing rows its own model had already judged.
+ *
+ * Three things it will not do:
+ *
+ *  - **Show fewer genera than the body has signals.** One signal is one genus with one species of it
+ *    (owner, 2026-11-11; review 2026-11-10 A7), Brain Trees aside, several of which can grow on one body:
+ *    four candidate genera for four signals are all four there, whatever the model makes of one. The best row
+ *    of each genus the floor would empty comes back, likeliest first, until the count is met (signalSlots).
+ *    This replaces the one-row rule of 2026-09 (a 4.7 % row beside a 100 % one was the complaint): with one
+ *    signal the list still keeps one row.
+ *  - **Touch an unmeasured row.** `presenceProbabilityPercent` is null when the model has no opinion
+ *    — no profile, too few observed bodies. Null is "unmeasured", never "unlikely".
+ *  - **Argue with the commander's own boots.** A species he has sampled on this body stays, whatever
+ *    the model thinks of it.
+ */
 export function demoteBelowPresenceFloor(
   matches: SpeciesMatch[],
   b: BodyExoState,

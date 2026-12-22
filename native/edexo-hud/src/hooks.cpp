@@ -1,5 +1,5 @@
-// edexo_hud.dll P1: watch the game's device and log the cockpit panels it draws (HUD float, owner test only;
-// docs/spec-hud-float-14122026.md §12.1, §13). Nothing is drawn or changed: every call goes on to the original.
+// edexo_hud.dll: watch the game's device and find the cockpit panels it draws. Every call goes on to the original;
+// the picture (overlay.cpp) and the texture fix (texfix.cpp) do their work from here.
 //
 // How the cockpit panels are found (the method of the MIT projects arturbac/edworld and the EDVR unofficial patch,
 // written here from their description, not copied):
@@ -65,7 +65,7 @@ struct VsInfo {
 
 // ---- state (the game draws on one thread; shaders may be created on others) -------------------------------------------
 SRWLOCK g_vsLock = SRWLOCK_INIT;
-// Every vertex shader's bytecode by fingerprint, for a dump (geometry.cpp saves the panel's; ~100 shaders, small).
+// The known panel shaders' bytecode by fingerprint, for a dump (geometry.cpp saves the panel's).
 std::unordered_map<uint64_t, std::vector<uint8_t>>* g_vsCode = nullptr;
 std::unordered_map<ID3D11VertexShader*, VsInfo>* g_vs = nullptr;  // never freed: lives as long as the game
 ID3D11Device* g_dev = nullptr;

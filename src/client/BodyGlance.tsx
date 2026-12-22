@@ -11,16 +11,6 @@ import {
 import type { PlanetScan } from "@shared/types";
 import { useEffect, useState } from "react";
 
-/** Habitat fit (cross-genus) + deck match + optional same-genus rank — equal-width columns for available metrics only. */
-/**
- * The signal-count verdict.
- *
- * The game reports how many biological signals a body has before the commander goes anywhere, and it
- * places one genus per signal. When the candidate genera match that count, every one of them is
- * present — the answer is settled from orbit, which is the whole reason the app exists. When there
- * are fewer, one of our gates is wrong.
- */
-/** Landable as one glance: a pad glyph and the word, in the cockpit's state colour. */
 /**
  * `[CS]`, `[SEEN]`, `[2/3]` after a genus or a species (guild request, 2026-09-24). Nothing for a
  * genus the DSS named and nobody has scanned. See `shared/genusProgress.ts`.
@@ -113,6 +103,7 @@ export function genusRowSpecies(row: GenusProgressRow): string {
   });
 }
 
+/** Landable as one glance: a pad glyph and the word, in the cockpit's state colour. */
 export function LandableBadge({ scan }: { scan: PlanetScan | null }) {
   const state = scan == null ? "unknown" : scan.Landable === true ? "yes" : "no";
   const word = state === "unknown" ? "Unscanned" : state === "yes" ? "Landable" : "Not landable";

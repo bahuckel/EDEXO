@@ -268,7 +268,7 @@ function bodyScanOrbitTraits(
     row(
       "journal.orbit.inclination",
       "Orbital inclination",
-      inc != null && Number.isFinite(inc) ? `${formatExomasteryNum(inc)} rad` : "—",
+      inc != null && Number.isFinite(inc) ? `${formatExomasteryNum(inc)}°` : "—",
       inc == null || !Number.isFinite(inc),
     ),
   );
@@ -277,7 +277,7 @@ function bodyScanOrbitTraits(
     row(
       "journal.orbit.periapsis",
       "Periapsis",
-      peri != null && Number.isFinite(peri) ? `${formatExomasteryNum(peri)} rad` : "—",
+      peri != null && Number.isFinite(peri) ? `${formatExomasteryNum(peri)}°` : "—",
       peri == null || !Number.isFinite(peri),
     ),
   );
@@ -286,7 +286,7 @@ function bodyScanOrbitTraits(
     row(
       "journal.orbit.ascending_node",
       "Ascending node",
-      an != null && Number.isFinite(an) ? `${formatExomasteryNum(an)} rad` : "—",
+      an != null && Number.isFinite(an) ? `${formatExomasteryNum(an)}°` : "—",
       an == null || !Number.isFinite(an),
     ),
   );
@@ -295,7 +295,7 @@ function bodyScanOrbitTraits(
     row(
       "journal.orbit.mean_anomaly",
       "Mean anomaly",
-      ma != null && Number.isFinite(ma) ? `${formatExomasteryNum(ma)} rad` : "—",
+      ma != null && Number.isFinite(ma) ? `${formatExomasteryNum(ma)}°` : "—",
       ma == null || !Number.isFinite(ma),
     ),
   );

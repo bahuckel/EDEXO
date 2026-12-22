@@ -1,6 +1,7 @@
 /**
  * MK-style spectral shorthand: letter + subclass (0–9) + Yerkes luminosity (roman), e.g. F1VI.
- * Align with {@link edexo-compare} `shared/spectralNotation.ts`.
+ * Not the same as `shared/spectralNotation.ts`, on purpose: no space, and the luminosity cut to its numeral. The
+ * stored corpus has this form.
  */
 export function formatFullSpectralNotation(
   starType: string | null | undefined,

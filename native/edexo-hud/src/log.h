@@ -1,4 +1,4 @@
-// edexo_hud.dll's log (HUD float, owner test only; docs/spec-hud-float-14122026.md §13).
+// edexo_hud.dll's log.
 // One file per game session: %LOCALAPPDATA%\ED Exo Compare\hud-dll\edexo_hud.log, the last session's kept as .prev.log
 // (EDEXO_HUD_LOG_DIR overrides the folder, for the build's test harness).
 #pragma once

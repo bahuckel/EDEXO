@@ -129,13 +129,3 @@ export function colourFromStar(
   }
   return NONE;
 }
-
-/** Whichever rule this species uses. Materials first: they are on the body itself. */
-export function inferColour(
-  rules: ColourRules | null | undefined,
-  input: { materials?: readonly { Name?: string }[] | null; parentStarClass?: string | null },
-): ColourGuess {
-  const byMaterial = colourFromMaterials(rules, input.materials);
-  if (byMaterial.basis !== "none") return byMaterial;
-  return colourFromStar(rules, input.parentStarClass);
-}

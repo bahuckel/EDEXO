@@ -24,11 +24,21 @@
  */
 import { describe, expect, it } from "vitest";
 import { loadSpeciesDatabase } from "../src/server/snapshot.js";
-import { inferColour, normaliseMaterial } from "../src/shared/speciesColour.js";
+import { colourFromMaterials, colourFromStar, normaliseMaterial, type ColourGuess, type ColourRules } from "../src/shared/speciesColour.js";
 import type { SpeciesEntry } from "../src/shared/types.js";
 
 const db = loadSpeciesDatabase() as unknown as { species: SpeciesEntry[] };
 const find = (n: string) => db.species.find((e) => e.displayName.toLowerCase() === n.toLowerCase())!;
+
+/** Whichever rule this species uses. Materials first: they are on the body itself. */
+function inferColour(
+  rules: ColourRules | null | undefined,
+  input: { materials?: readonly { Name?: string }[] | null; parentStarClass?: string | null },
+): ColourGuess {
+  const byMaterial = colourFromMaterials(rules, input.materials);
+  if (byMaterial.basis !== "none") return byMaterial;
+  return colourFromStar(rules, input.parentStarClass);
+}
 
 /** The table the three star-coloured Bacterium share. */
 const STAR_TABLE: Record<string, string> = {

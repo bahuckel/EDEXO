@@ -10,7 +10,6 @@ import {
   ODYSSEY_RELEASE_ISO,
   UNOBSERVED,
   mergeObservation,
-  mergeObservations,
   observationAgeLabel,
   observationAgeMs,
   predatesExobiology,
@@ -24,6 +23,9 @@ const obs = (value: boolean, seenAt: string, source: Observation["source"] = "jo
   source,
   seenAt,
 });
+
+/** Many observations folded into one flag. */
+const mergeObservations = (all: readonly Observation[]) => all.reduce(mergeObservation, UNOBSERVED);
 
 const T2019 = "2019-06-01T00:00:00Z";
 const T2024 = "2024-06-01T00:00:00Z";

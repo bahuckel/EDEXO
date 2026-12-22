@@ -105,8 +105,8 @@ export class GameStateSessionFields extends GameStateJournalFields {
   /**
    * The system locked in the nav panel (`FSDTarget`), which fires well before the countdown. Cleared
    * on arriving there. Second rung of the next-jump ladder, see {@link nextJumpTarget}.
+   * `remaining`: the line's RemainingJumpsInRoute, when it came with a plotted route (checks NavRoute.json against it).
    */
-  /** `remaining`: the line's RemainingJumpsInRoute, when it came with a plotted route (checks NavRoute.json against it). */
   fsdTarget: { starSystem: string; systemAddress: number; starClass: string; at: string; remaining?: number } | null = null;
   /**
    * The boxel system last put on the clipboard (server/boxelRun.ts), for the HUD's next-jump card:
@@ -130,8 +130,6 @@ export class GameStateSessionFields extends GameStateJournalFields {
    * A hyperspace jump under way, for the HUD's "Hyperspace jump in progress" (owner 2026-12-10): set by StartJump
    * (JumpType Hyperspace), kept through the FSDTarget the game writes for the next hop mid-jump, cleared by FSDJump or
    * by whatever else ends it (Location, LoadGame, Died, Resurrect, Shutdown). Session only: never in the journal cache.
-   */
-  /**
    * The jump under way (hyperspaceJump.ts). `targetPos`: the target's place on the route when the jump started, kept
    * because a one-jump route is cleared mid-jump (NavRouteClear ~6 s after StartJump empties NavRoute.json).
    */

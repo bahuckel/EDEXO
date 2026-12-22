@@ -33,13 +33,6 @@ export function registerJournalSettingsRoutes(app: express.Express, opts: HttpSe
   });
 
   /**
-   * Where the feeder corpus lives, remembered across restarts.
-   *
-   * Needed because the two built-in search paths are relative to `PROJECT_ROOT`, which in a packaged
-   * build is the install directory — so a corpus kept beside the repository is unreachable and the
-   * feeder hides itself. Sending `null` forgets the path and falls back to the search.
-   */
-  /**
    * Accept a Spansh exobiology route export and queue it for the feeder.
    *
    * The file is parsed here so the panel can say what is in it immediately, and then written to the
@@ -93,6 +86,13 @@ export function registerJournalSettingsRoutes(app: express.Express, opts: HttpSe
     }
   });
 
+  /**
+   * Where the feeder corpus lives, remembered across restarts.
+   *
+   * Needed because the two built-in search paths are relative to `PROJECT_ROOT`, which in a packaged
+   * build is the install directory — so a corpus kept beside the repository is unreachable and the
+   * feeder hides itself. Sending `null` forgets the path and falls back to the search.
+   */
   app.post("/api/settings/feeder-data-directory", localOnly, (req, res) => {
     const raw = req.body?.feederDataDir;
     if (raw !== null && typeof raw !== "string") {

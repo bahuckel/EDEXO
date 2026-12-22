@@ -205,8 +205,8 @@ export function navRouteLog(): {
 /**
  * Every kept system, compact for the map's layer and the search: [address, name, star class, x, y, z, EDSM (0 not
  * asked, 1 knows it, 2 does not), routes].
+ * The answer as one number: 0 not asked, 1 / 2 known / not by EDSM, 3 / 4 known / not by EDEXO-API (owner 2026-12-10).
  */
-/** The answer as one number: 0 not asked, 1 / 2 known / not by EDSM, 3 / 4 known / not by EDEXO-API (owner 2026-12-10). */
 export function plottedSystemsCompact(): [number, string, string, number, number, number, 0 | 1 | 2 | 3 | 4, number][] {
   ensureLoaded();
   return [...systems.values()].map((s) => [

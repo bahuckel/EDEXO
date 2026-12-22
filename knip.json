@@ -12,5 +12,5 @@
     "src/client/*.html"
   ],
   "project": ["src/**/*.{ts,tsx}", "electron/**/*.cjs", "scripts/**/*.{ts,mjs,cjs}"],
-  "ignore": ["docs/**", "tests/tmpdbg/**", "**/*.gen.ts"]
+  "ignore": ["docs/**", "**/*.gen.ts"]
 }

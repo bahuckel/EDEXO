@@ -15,8 +15,6 @@ import type { FeederStore } from "./feederDb.js";
  * Bodies whose system has no coordinates are excluded rather than defaulted, because a body placed
  * at the origin would draw a false marker in the busiest part of the galaxy. Phase 2 took the
  * corpus to 100 % coordinate coverage, so this excludes nothing today.
- */
-/**
  * @param publishableOnly drop claims that are the commander's own — see {@link isPublishableClaim}.
  * The sector map is written to `data/exomastery/`, which is tracked in git, so the export defaults
  * to excluding them. A caller that wants the owner's full picture asks for it explicitly.

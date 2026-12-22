@@ -3,7 +3,7 @@
  *
  * No network. Every field this needs was written during hydration and is still there — the packed
  * sample records carry the full EDSM body record, so `targetBody.id`, `targetBody.bodyId`, the body
- * name, the system name and EDSM's system id are all recoverable for all 39,088 sightings.
+ * name, the system name and EDSM's system id were all recoverable for the 39,088 sightings of that time.
  *
  * `id64` is **not** recovered here. It was rounded by `JSON.parse` before it ever reached the disk
  * (see `bigIntJson.ts`), so the digits are gone from the archives too, and re-collecting them is

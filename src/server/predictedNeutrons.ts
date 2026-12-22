@@ -51,7 +51,7 @@ const CELL_B = 18;
 export const FACTS_FILE = "boxel-neutron-facts.bin";
 /** Cells kept in memory at once: a route across the galaxy touches a few hundred. */
 const CELL_CACHE = 2048;
-/** As the Boxels table: no prediction past this system number (server/boxelPositions.ts PREDICT_MAX_NUMBER). */
+/** No prediction past this system number: the route's own limit, below the Boxels table's (boxelPositions.ts PREDICT_MAX_NUMBER). */
 const MAX_NUMBER = 1000;
 /**
  * Mass code e: a dead star born under 5 solar masses is a neutron star; from 5 up about one in five or six is a black

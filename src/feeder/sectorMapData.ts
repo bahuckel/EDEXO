@@ -69,7 +69,6 @@ export interface SectorMapBuild {
   taxonGenus?: Record<string, string>;
 }
 
-/** Read both stores and aggregate. Everything is in memory already; this is a fold, not a query plan. */
 /**
  * Which genus a species label belongs to, for the map's Genus picker.
  *

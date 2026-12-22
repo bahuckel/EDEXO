@@ -165,7 +165,7 @@ export function pressHeatStyle(atm: number): CSSProperties {
   };
 }
 
-/** Map node palette: the system map draws these with `bodyColours` in SystemMapDrawing. */
+/** A body's class as the system map words it; the colours are `bodyColours` in SystemMapDrawing. */
 export function planetClassToMapBaseLabel(planetClass: string): string {
   const pc = planetClass.trim();
   if (!pc) return "";

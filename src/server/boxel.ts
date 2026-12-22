@@ -487,11 +487,6 @@ export function boxelTable(opts: {
       for (const sp of new Set(indexSpecies)) tally.set(sp, (tally.get(sp) ?? 0) + 1);
     }
     /*
-      Boxels hold alike beyond their dice (docs/plan-01122026-queue.md item 6; shared/planetOdds.ts sharpenByBoxel):
-      his fully scanned systems and Spansh's look-up sharpen the odds of the systems nobody scanned. The galaxy index
-      alone is left out (its systems are the ones with biology, which hold more bodies).
-    */
-    /*
       Biology is partly a boxel's own too (shared/bioByAgePath.ts sharpenBioByBoxel): his systems scanned whole, whose
       biology signals are known, sharpen the chance of the ones nobody recorded. Spansh's look-up and the galaxy index
       are left out: a species they do not list is no sign of none (the index lists only systems with biology).
@@ -536,6 +531,8 @@ export function boxelTable(opts: {
         for (let i = firstRow; i < rows.length; i++) {
           const r = rows[i]!;
           if (!r.planetOdds) continue;
+          // Boxels hold alike beyond their dice: his fully scanned systems and the look-up sharpen the odds of the
+          // rest. The galaxy index alone is left out (its systems are the ones with biology, which hold more bodies).
           r.planetOdds = sharpenByBoxel(r.planetOdds, known, heliumGg == null);
           if (r.heliumRich) r.heliumRich.share = Math.round(r.heliumRich.ggShare * r.planetOdds.gasGiantShare * 100) / 100;
         }
@@ -587,10 +584,6 @@ const NOTABLE_WEIGHT: Record<string, number> = {
 };
 
 /**
- * Every boxel the commander has flown through (owner, 2026-10-05: all of them, notable first), last
- * visit within `sinceIso` when given. A system with no recorded arrival time counts only under All.
- */
-/**
  * History a page at a time, newest first (owner, 2026-10-06: "go through the journal log from newest to
  * oldest … a loading circle … as older systems are loaded"). Grouping every flown system by boxel is
  * cheap; what the journals say about each system (notables, stars, species) is read only for the boxels
@@ -639,6 +632,10 @@ export function previousBoxelsPage(opts: {
   return { items, total: kept.length };
 }
 
+/**
+ * Every boxel the commander has flown through (owner, 2026-10-05: all of them, notable first), last
+ * visit within `sinceIso` when given. A system with no recorded arrival time counts only under All.
+ */
 export function previousBoxels(opts: {
   visited: Iterable<VisitedSystem>;
   visitedAt: (systemAddress: number) => string | null;

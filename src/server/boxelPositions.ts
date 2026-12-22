@@ -6,7 +6,7 @@
  * game's own dice give it (shared/stellarPlacement.ts; owner, 2026-11-24). A galaxy-map target gives none: FSDTarget and Status.json carry a name and an address only (owner's
  * test, 2026-11-04), and the address places a g system no closer than its 640 ly cube.
  *
- * The third source is a prediction and is told apart ({@link BoxelPositionSet.predicted}). A boxel is of one of two
+ * The last source is a prediction and is told apart ({@link BoxelPositionSet.predicted}). A boxel is of one of two
  * kinds, and the prediction is exact once the kind is right: the seen positions say which it is, where he is
  * included; with none seen, where the boxel is in the galaxy says it (far from the centre, as around Sol, every
  * boxel is of the normal kind); in the zone between it is taken from the boxels of its sector he has flown or plotted

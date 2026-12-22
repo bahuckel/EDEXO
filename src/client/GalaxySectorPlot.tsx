@@ -104,8 +104,6 @@ export function SectorPlot({
    * The backlog dots are drawn over the sector markers and used to eat the click that was meant for
    * the sector underneath — they carry a tooltip and no handler, so the click simply vanished.
    * Reported as "I cannot click the sector which is under it".
-   */
-  /**
    * Every sector in the file, not only the ones the current filter draws.
    *
    * Built from `allCells` because a mark drawn from its own coordinates — a backlog system, a search

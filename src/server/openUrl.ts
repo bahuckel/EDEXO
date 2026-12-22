@@ -2,7 +2,6 @@ import path from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 
-/** Avoid the `open` npm package — its ESM `import.meta.url` breaks esbuild+cjs bundles. */
 /**
  * `cmd /c start` arguments for a URL or a file. Quoted and verbatim: unquoted, cmd cut the address at its first `&` and ran the
  * rest as a command (owner, 2026-10-22: the Colonize streamer view opened `?screen=colonize`, its `&view=stream` lost).
@@ -12,6 +11,7 @@ export function winStartArgs(url: string): string {
   return `/d /c start "" "${url.replace(/"/g, "%22")}"`;
 }
 
+/** Avoid the `open` npm package — its ESM `import.meta.url` breaks esbuild+cjs bundles. */
 export function openUrlInBrowser(url: string): void {
   if (process.platform === "win32") {
     spawn("cmd", [winStartArgs(url)], {

@@ -318,8 +318,8 @@ export function NotifyPanel() {
             germanium, arsenic, niobium, yttrium, polonium). AFM refills: Basic (nickel, zinc, chromium, vanadium),
             Standard (tin, manganese, vanadium, molybdenum, zirconium), Premium (zinc, chromium, vanadium, zirconium,
             tellurium, ruthenium). Carbon, nickel, chromium and manganese are on most bodies and never announced.
-            With &quot;only what I am short of&quot;, only materials you hold fewer of than the number set. The
-            galaxy map&apos;s Laboratory tab shows what you hold.
+            With &quot;only what I am short of&quot;, only materials you hold fewer of than the number set. Engineering&apos;s
+            Synthesis view shows what you hold.
           </p>
         }
       >

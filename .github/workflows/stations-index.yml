@@ -3,7 +3,7 @@
 # 2026-10-12 build, colonised systems missing). The 4.8 GB dump streams through scripts/build-stations-index.py on the
 # runner and is never kept; players download the ~16 MB index. A day Spansh did not rebuild (same Last-Modified as
 # the release's meta) downloads nothing. Same names and format every day, so every app version keeps reading it. The
-# builder comes from main once main has it, from dev-1.4.8 until then.
+# builder comes from main.
 name: Station index
 
 on:
@@ -32,20 +32,9 @@ jobs:
       DUMP: https://downloads.spansh.co.uk/galaxy_stations.json.gz
       UA: ED-Exo-Compare station index (+https://github.com/bahuckel/EDEXO)
     steps:
-      - name: Pick the code
-        id: ref
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh api "repos/${{ github.repository }}/contents/scripts/build-stations-index.py?ref=main" --silent 2>/dev/null; then
-            echo "ref=main" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=dev-1.4.8" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/checkout@v4
         with:
-          ref: ${{ steps.ref.outputs.ref }}
+          ref: main
 
       - name: Has Spansh rebuilt it?
         id: src

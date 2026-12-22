@@ -263,10 +263,6 @@ export function tierRegionalPresence(
 }
 
 /**
- * A species' tier in one region (by name, any spelling), or null when the data does not know it:
- * found by the system counts (its region limit), tiered by the share of bodies there.
- */
-/**
  * How many codex systems log this species in the region, or null when the counts are not loaded or
  * the region has none at all (genusBodySplit.ts weighs a genus's candidates by these).
  */
@@ -285,6 +281,10 @@ export function codexGalaxySystems(projectRoot: string, speciesId: string): numb
   return d.species.get(speciesId)?.systems ?? 0;
 }
 
+/**
+ * A species' tier in one region (by name, any spelling), or null when the data does not know it:
+ * found by the system counts (its region limit), tiered by the share of bodies there.
+ */
 export function regionalRarity(
   projectRoot: string,
   regionName: string | null | undefined,

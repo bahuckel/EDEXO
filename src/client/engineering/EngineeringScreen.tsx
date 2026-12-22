@@ -174,7 +174,7 @@ function EngineeringHelp() {
       <p>
         <strong>Modules</strong>: pick a ship you own; the line on top says how far it is and what is ready now, and every module says where it stands (top grade, ready: you hold
         what its next step takes, or short; materials two modules share count for the one higher in the list, so “ready now” is what you can roll together). A module shows its blueprint and grade, what taking it further takes against what you hold, the engineer to fly to (★) and its experimental
-        effects. <em>Compare with an EDSY build</em> reads a build from EDSY and lists what is left to do. <em>Every module type</em> lists all blueprints;{" "}
+        effects. <em>Paste an EDSY build</em> reads a build from EDSY and lists what is left to do. <em>Every module type</em> lists all blueprints;{" "}
         <em>Technology broker modules</em> the Guardian and human unlocks with the nearest broker of each kind.
       </p>
       <p>

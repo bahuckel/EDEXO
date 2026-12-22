@@ -18,7 +18,7 @@
  * against what would have been predicted for it from his other scans in the boxel.
  *
  * Mass code a gets no class, only a "not scoopable" mark where the star's birth mass rules out an M dwarf
- * (shared/stellarClass.ts `notScoopableShare`), checked against his scans the same way.
+ * (shared/stellarScoop.ts `notScoopableShare`), checked against his scans the same way.
  */
 import { boxelIndexOf, parseBoxel, type BoxelStarCheckDTO, type PredictedStarDTO } from "../shared/boxel.js";
 import type { BoxelFrame } from "../shared/stellarPlacement.js";
@@ -392,7 +392,7 @@ function starAnswerOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alo
 
 /**
  * Mass code a (owner, 2026-11-29: "only the not scoopable mark"): no class, only "not scoopable" where the star's
- * birth mass says so (shared/stellarClass.ts `notScoopableShare`). That is on each system's own dice, wherever it
+ * birth mass says so (shared/stellarScoop.ts `notScoopableShare`). That is on each system's own dice, wherever it
  * sits, so the boxel's frame is enough: no placement needed. Catalogue stars are real stars, not rolled: left out.
  * Null when the boxel is not of mass code a, its frame is not known, or it is listed too far.
  */

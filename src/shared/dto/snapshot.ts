@@ -76,10 +76,8 @@ export interface AppSnapshot {
    * Which of the galaxy's 42 named regions the focused system sits in.
    *
    * Region is one of the strongest signals in exobiology — several species simply do not occur
-   * outside particular regions — and the app already shipped a 2 048-row region map that nothing
-   * read. It was reachable only by opening the galaxy map, which is the one place a commander does
-   * not need to be told where they are. Now it rides on every snapshot, so the header can say it and
-   * the matcher can eventually use it.
+   * outside particular regions — so it rides on every snapshot: the header says it and the matcher
+   * weighs it.
    *
    * Follows the *viewed* system, not the commander: browsing a system 5 kly away should name that
    * system's region, not the one under the ship. Null when the system has no recorded `StarPos`, or
@@ -146,13 +144,6 @@ export interface AppSnapshot {
   /** Tonight's play, from live journal lines since the app started (NEXT-TASKS 11). App channel only. */
   sessionLog: SessionLogDTO | null;
   /**
-   * EDSM auto-fetch on jump (§50): the toggle, plus enough about the stored credentials for the
-   * Options panel to tell the commander what state they are in.
-   *
-   * `keyHint` is the key's last four characters and nothing else — enough to recognise, useless to
-   * anyone who reads it. The key itself never leaves the server.
-   */
-  /**
    * Sending discoveries to Canonn Research.
    *
    * `sent` / `failed` are this session's tally, so the option can say what it has actually done
@@ -190,6 +181,13 @@ export interface AppSnapshot {
   };
   /** Ask once whether to share discoveries (neither EDDN nor EDEXO-API on, never answered). */
   contributePromptDue: boolean;
+  /**
+   * EDSM auto-fetch on jump (§50): the toggle, plus enough about the stored credentials for the
+   * Options panel to tell the commander what state they are in.
+   *
+   * `keyHint` is the key's last four characters and nothing else — enough to recognise, useless to
+   * anyone who reads it. The key itself never leaves the server.
+   */
   edsmAutoFetch: {
     enabled: boolean;
     commanderName: string | null;
@@ -224,10 +222,6 @@ export interface AppSnapshot {
       lastError: string | null;
     };
   };
-  /**
-   * DSS fallback: extra slack (0–50%) on physical gates — temperature estimator band, codex pressure, codex gravity.
-   * 0 = strict codex matching for those fallbacks. See Options.
-   */
   /**
    * When true, “Data value” adds approximate UC exploration data (FSS/DSS) from merged journal scans.
    * Not first-discoverer bonuses; see Options.
@@ -400,15 +394,15 @@ export interface AppSnapshot {
    */
   hudReadDistance?: boolean;
 
+  /** The boxel system last copied to the clipboard (boxel run / keys), and whether a run is on. */
+  boxelCopied?: { name: string; at: string; run: boolean; source?: "boxel" | "neutron" } | null;
+  /** Changes when the Boxels screen should read its lists again (a route, a target, a run, a copy). */
+  boxelsRevision?: number;
   /**
    * The last hyperspace jump target from `StartJump` (JumpType Hyperspace), for the HUD's next-jump
    * card: system name and the arrival star class, which decides whether the ship can scoop there.
    * `arrived` flips on the matching `FSDJump`. Null until the first jump this session.
    */
-  /** The boxel system last copied to the clipboard (boxel run / keys), and whether a run is on. */
-  boxelCopied?: { name: string; at: string; run: boolean; source?: "boxel" | "neutron" } | null;
-  /** Changes when the Boxels screen should read its lists again (a route, a target, a run, a copy). */
-  boxelsRevision?: number;
   jumpTarget?: {
     starSystem: string;
     systemAddress: number;

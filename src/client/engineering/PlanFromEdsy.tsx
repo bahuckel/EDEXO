@@ -1,5 +1,5 @@
 /**
- * Modules → "Plan from EDSY" (owner 2026-12-13: "now do the import from EDSY"): paste a build from EDSY (Export →
+ * Modules → "Paste an EDSY build" (owner 2026-12-13: "now do the import from EDSY"): paste a build from EDSY (Export →
  * SLEF), see it beside the ship picked above (owner 2026-12-18: "build vs build comparison, same page": BuildCompare)
  * and what it takes, slot by slot, and put the open steps on the shopping list in one go (planImport.ts).
  *

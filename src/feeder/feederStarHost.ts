@@ -12,7 +12,7 @@ export interface FeederStarSummary {
   bodyId?: number;
 }
 
-/**
+/*
  * ## Host-star luminosity: built, measured and REJECTED (§55)
  *
  * A6 accepted it and §8.2 called it "one line". It is available — EDSM supplies a Yerkes class for

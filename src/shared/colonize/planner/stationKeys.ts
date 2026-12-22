@@ -1,8 +1,6 @@
 import { buyStationPlaceKey } from "../buyStationMerge";
 import type { ListingProof } from "./types";
 
-/** Identity for a physical station, and the record of what listings prove it sells. */
-
 /** Stable planner key — same physical station even when only one source has a market id. */
 export function catalogStationKey(
   systemName: string,

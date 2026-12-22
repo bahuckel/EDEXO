@@ -46,7 +46,6 @@ export function isDeveloperPopulatedSystem(systemAddress: number): boolean {
   return developerPopulatedSystems().has(systemAddress);
 }
 
-/** Test seam. */
 /**
  * Did this commander discover this body? The game's `WasDiscovered: false`, unless the system is one
  * Frontier populated.
@@ -64,6 +63,7 @@ export function commanderFirstDiscoveredBody(
   return wasDiscovered === false && !isDeveloperPopulatedSystem(systemAddress);
 }
 
+/** Test seam. */
 export function setDeveloperPopulatedSystemsForTests(addrs: Iterable<number> | null): void {
   cached = addrs ? new Set(addrs) : null;
   byBoxel = null;

@@ -642,10 +642,9 @@ with `--port` is never moved from, and 7111 held by another copy of the app is r
 ```
 npm test               # vitest over the pure logic (matching, payouts, layout, cache encoding)
 npm run lint
-npm run typecheck      # client + shared
+npm run typecheck      # everything: server, client, tests, electron, launcher
 npm run typecheck:server
 npm run typecheck:tests
-npm run format
 ```
 
 ### Measuring it

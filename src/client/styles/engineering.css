@@ -100,7 +100,7 @@
   /* Solid under the tint: nothing shows through while it stays in view. */
   background: linear-gradient(var(--accent-a06), var(--accent-a06)), var(--panel);
 }
-/* Modules → Plan from EDSY. */
+/* Modules → Paste an EDSY build. */
 .eng-plan {
   display: grid;
   gap: 0.5rem;
@@ -122,7 +122,7 @@
 .eng-plan__table tr.is-done td {
   color: var(--text-dim);
 }
-/* Plan from EDSY → side by side (BuildCompare). */
+/* Paste an EDSY build → side by side (BuildCompare). */
 .eng-cmp {
   display: grid;
   gap: 0.4rem;

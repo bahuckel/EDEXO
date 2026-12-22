@@ -40,36 +40,8 @@ import { sendJson } from "./http";
 import { starTypeShort } from "@shared/starTypeNames";
 import { sendOrToast } from "./options/postSetting";
 
-/*
- * React first, above the `lazy()` calls below.
- *
- * Vite's dev server pre-bundles React as CJS and rewrites this import into a `const` at the import's
- * own position; with the import further down the file, the `lazy()` calls ran first and the client
- * died on "Cannot access 'lazy' before initialization" — a blank page in `npm run dev`, though the
- * production build hoists correctly and was fine.
- */
-
-/**
- * Modal-only code, split out of the initial bundle.
- *
- * These four never render on first paint but were downloaded, parsed and executed before it:
- * the system map (plus its 40 KB geometry module, which nothing else imports), the encyclopedia
- * (plus its filter bar and exomastery panels), the habitat match modal, and the quick-facts popup.
- */
-
 const BRAND_AUTHOR = "FALrenica";
 
-
-/**
- * Idle state: nothing to sample yet.
- *
- * Both art panels used to carry their guidance only in `aria-label` — the one place a sighted user
- * never looks — so the app showed a picture and no instruction. The caption is real text now.
- *
- * This is also the only surface that still shows the brand lockup and the gameplay tip. They used
- * to sit in the header on every screen, costing ~84 px of viewport during play, when the moment
- * they are actually worth reading is the moment there is nothing else on screen.
- */
 /**
  * What to say for a system looked up on Spansh that shows no bio bodies (owner's test, 2026-09-26:
  * "Spansh system bodies are still not present"). The bodies are there — the system map draws them —
@@ -106,6 +78,16 @@ function remoteEmptyText(snap: AppSnapshot): { hed: string; sub: string } | null
   };
 }
 
+/**
+ * Idle state: nothing to sample yet.
+ *
+ * Both art panels used to carry their guidance only in `aria-label` — the one place a sighted user
+ * never looks — so the app showed a picture and no instruction. The caption is real text now.
+ *
+ * This is also the only surface that still shows the brand lockup and the gameplay tip. They used
+ * to sit in the header on every screen, costing ~84 px of viewport during play, when the moment
+ * they are actually worth reading is the moment there is nothing else on screen.
+ */
 function BioEmptyState({ snap }: { snap: AppSnapshot }) {
   const dead = snap.fssAllBodiesFoundNoBio === true;
   const remote = remoteEmptyText(snap);

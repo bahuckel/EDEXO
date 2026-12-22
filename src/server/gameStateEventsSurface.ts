@@ -95,7 +95,6 @@ export function onScanBaryCentre(store: GameStateStore, line: JournalLine, ts: s
   return;
 }
 
-/** `Scan` — one of apply()'s event handlers. */
 /** A green codex entry and the gas giant scanned with it, whichever line comes first. */
 export function applyGreenCodex(store: GameStateStore, line: JournalLine): void {
   for (const e of store.greenCodexMatcher.observe(line as Record<string, unknown>)) {
@@ -104,6 +103,7 @@ export function applyGreenCodex(store: GameStateStore, line: JournalLine): void 
   }
 }
 
+/** `Scan` — one of apply()'s event handlers. */
 export function onScan(store: GameStateStore, line: JournalLine, ts: string): void {
   applyGreenCodex(store, line);
   const systemAddress = line.SystemAddress as number;

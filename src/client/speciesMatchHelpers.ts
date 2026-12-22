@@ -123,6 +123,12 @@ export function speciesCaptionParts(
   return { genusShow: g, epithet: d };
 }
 
+/** Presence probability, or -1 when the ranking model had no opinion about this row. */
+function presenceOf(m: BodyComputed["matches"][number]): number {
+  const p = m.presenceProbabilityPercent;
+  return typeof p === "number" && Number.isFinite(p) ? p : -1;
+}
+
 /**
  * Candidates grouped by genus.
  *
@@ -130,12 +136,6 @@ export function speciesCaptionParts(
  * does not name keep the alphabetical order they have always had, after the ranked ones, so a body
  * with no signal count or no co-occurrence table looks exactly as it did before.
  */
-/** Presence probability, or -1 when the ranking model had no opinion about this row. */
-function presenceOf(m: BodyComputed["matches"][number]): number {
-  const p = m.presenceProbabilityPercent;
-  return typeof p === "number" && Number.isFinite(p) ? p : -1;
-}
-
 export function groupedSortedMatches(matches: BodyComputed["matches"], genusOrder?: string[] | null) {
   const map = new Map<string, { title: string; items: BodyComputed["matches"] }>();
   for (const m of matches) {

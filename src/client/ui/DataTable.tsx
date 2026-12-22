@@ -56,12 +56,6 @@ function SortHeader<T>({
 }
 
 /**
- * One set of rows, as a table or as cards. The cards are built from the same columns — the first
- * column is the card's title, every other column one labelled fact — so a card can never show less
- * than its row, and the copy icon rides along with the name (owner: "everything it currently has but
- * in a card").
- */
-/**
  * The table in an error boundary: a row that fails to draw leaves a message and a button in its place, not an
  * empty screen (owner, 2026-10-11).
  */
@@ -73,6 +67,12 @@ export function Table<T>(props: Parameters<typeof TableInner<T>>[0]) {
   );
 }
 
+/**
+ * One set of rows, as a table or as cards. The cards are built from the same columns — the first
+ * column is the card's title, every other column one labelled fact — so a card can never show less
+ * than its row, and the copy icon rides along with the name (owner: "everything it currently has but
+ * in a card").
+ */
 function TableInner<T>({
   rows,
   columns,

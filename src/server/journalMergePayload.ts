@@ -196,13 +196,13 @@ export type JournalMergeCachePayload = {
   footJournalContextBuffer: JournalLine[];
   organicAnalyseByKey: [string, OrganicAnalyseProgress][];
   bodyDetailedFootfallState: [string, boolean][];
+  /** §10.3. Optional so a cache written before this loads; absent simply means "not drawn yet". */
+  commanderPos?: { x: number; y: number; z: number } | null;
   /**
    * Phase 3 provenance. Optional so a cache written before this existed still loads — it simply has
    * no ages until the next rebuild from the logs, and an absent flag reads as unknown, which is the
    * honest answer rather than a silent `false`.
    */
-  /** §10.3. Optional so a cache written before this loads; absent simply means "not drawn yet". */
-  commanderPos?: { x: number; y: number; z: number } | null;
   bodyFootfallFlag?: [string, ObservedFlag][];
   bodyMappedFlag?: [string, ObservedFlag][];
   firstFootfallBodies: string[];

@@ -20,8 +20,6 @@ export default tseslint.config(
       // The local scratch folder (excluded from git in .git/info/exclude): it failed `npm run lint` on this
       // machine with 23 errors that are nobody's code (code review A19).
       "tmp-t/**",
-      // The Tauri test shell (docs/plan-25102026-tauri-1.4.0.md): its own Rust project; the shim is checked by hand.
-      "tauri/**",
     ],
   },
   js.configs.recommended,
@@ -174,20 +172,11 @@ export default tseslint.config(
   {
     /*
       File size cap (item 27, after the 1.3.1 splits): 1,200 code lines, blank lines and comments not counted. A warning,
-      so it fails `npm run lint`. The files still over it have their own cap, their size when the cap came in rounded up
-      to the next hundred: they may not grow past it, and a split brings the line down (lower it when one lands). Tests
-      and generated tables are not capped.
+      so it fails `npm run lint`. Tests and generated tables are not capped.
     */
     files: ["src/**/*.{ts,tsx,js}", "electron/**/*.cjs", "public/**/*.js", "scripts/**/*.{mjs,js,ts}"],
     ignores: ["**/*.gen.ts"],
     rules: { "max-lines": ["warn", { max: 1200, skipBlankLines: true, skipComments: true }] },
   },
-  ...Object.entries({
-    "src/client/galaxy3d/GalaxyEngine.ts": 1900,
-    "src/client/GalaxyMap3D.tsx": 1500,
-  }).map(([file, max]) => ({
-    files: [file],
-    rules: { "max-lines": ["warn", { max, skipBlankLines: true, skipComments: true }] },
-  })),
   prettier,
 );

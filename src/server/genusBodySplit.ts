@@ -105,7 +105,7 @@ function load(root: string): SplitFile | null {
   return file;
 }
 
-/** For tests: forget the loaded table. */
+/** Forget the loaded table (speciesCacheReload.ts, tests). */
 export function resetGenusBodySplitCache(): void {
   cache = null;
 }

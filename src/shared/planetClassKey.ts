@@ -24,10 +24,3 @@ export function planetClassKey(value: string | null | undefined): string {
     .replace(/\s+/g, " ")
     .trim();
 }
-
-/** True when the two spellings mean the same class. Empty on either side is not a match. */
-export function planetClassMatches(a: string | null | undefined, b: string | null | undefined): boolean {
-  const ka = planetClassKey(a);
-  const kb = planetClassKey(b);
-  return ka.length > 0 && ka === kb;
-}

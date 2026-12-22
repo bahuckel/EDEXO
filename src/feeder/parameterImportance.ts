@@ -52,14 +52,6 @@ export const NO_VOLCANISM = "No volcanism";
  * only ever grows on F-type stars look undecided. The buckets are deliberately coarse — O B A F G K
  * M L T Y plus N for neutron and D for white dwarf — because that is the resolution at which the
  * question "does star type matter for this species" has an answer.
- */
-/**
- * Collapse a value to the bucket the game plausibly keys on.
- *
- * Anything finer is noise that flattens the measurement: 88 spectral classes make a species that
- * only ever grows on F-type stars look undecided. The buckets are deliberately coarse — O B A F G K
- * M L T Y plus N for neutron and D for white dwarf — because that is the resolution at which the
- * question "does star type matter for this species" has an answer.
  *
  * ### Both sides must land on the same token, and for a long time three fields did not
  *

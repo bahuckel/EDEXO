@@ -78,7 +78,7 @@ export interface ListItem {
   quality?: number;
   qty: number;
   label: string;
-  /** The EDSY build it came from (Plan from EDSY): reading the build again replaces its items. */
+  /** The EDSY build it came from (Paste an EDSY build): reading the build again replaces its items. */
   plan?: string;
   /**
    * The fitted module a blueprint or effect line is for (owner 2026-12-15, "engineering included for 1.4.7"; Fable

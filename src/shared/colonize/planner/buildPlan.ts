@@ -29,9 +29,8 @@ import { buildBuyStationPreference, buildPreferredBuyStationByCommodity, hasPrim
 import { stationKey, stationSellsCommodity } from "./stationKeys";
 import type { HaulTrip, LogisticsPlan, MaterialBuyStationFilter, MissingBuyIndexedItem, PackAllocCtx, PackLine, PackRouteContext, PickBuyStationArgs, PlannerStation, TripAllocationMap, TripBuyLine, TripStop } from "./types";
 
-/** The orchestrator: turn depot needs and a station catalog into a sequence of hauls. */
-
 /**
+ * The orchestrator: turn depot needs and a station catalog into a sequence of hauls.
  * Capacity-aware multi-trip haul planner.
  * Each trip: one or more buy stops (fill the hold) → deliver to construction → repeat.
  */
@@ -487,8 +486,6 @@ export function buildLogisticsPlan(args: {
   /**
    * S-18: the loop stops at MAX_TRIPS whether or not the list is finished. Saying so
    * beats showing a plan that quietly covers only part of what is outstanding.
-   */
-  /**
    * A material can have a preferred seller and still never be bought: the preferred station
    * is chosen from the listing's own distance, while trip eligibility uses the catalog's,
    * and when those disagree the station is filtered out of every trip. The check before the

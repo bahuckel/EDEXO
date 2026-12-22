@@ -54,7 +54,6 @@ export function exomasteryObservationForProfilePath(
   return { value: v, known: v != null };
 }
 
-/** Per-field breakdown for UI modal (numeric + categorical; composition in {@link ExomasteryDetailDTO.compositionGroups}). */
 /**
  * Whether {@link buildExomasteryDetail} gives this profile at least one stat on any body: every numeric fact it
  * does not omit and that is not a composition tail becomes one, whatever the body. Read by the lazy detail
@@ -71,6 +70,7 @@ export function exomasteryDetailAlwaysHasStats(profile: ExomasteryProfileV1): bo
   );
 }
 
+/** Per-field breakdown for UI modal (numeric + categorical; composition in {@link ExomasteryDetailDTO.compositionGroups}). */
 export function buildExomasteryDetail(
   profile: ExomasteryProfileV1,
   scan: PlanetScan,

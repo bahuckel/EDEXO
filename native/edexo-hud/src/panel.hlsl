@@ -1,5 +1,5 @@
-// edexo_hud.dll B2: EDEXO's picture as a panel of its own in the cockpit, placed as a game panel is (HUD float, owner
-// test only; docs/spec-hud-float-14122026.md §13.6-13.7). Drawn right after a game panel's draw, with that draw's
+// edexo_hud.dll: EDEXO's picture as a panel of its own in the cockpit, placed as a game panel is.
+// Drawn right after a game panel's draw, with that draw's
 // instance buffer (slot 0) and the game's own placement data still bound: the panel record (t33), the camera's origin
 // (b1 row 274) and its view-projection (b0 rows 4..7). The corners are ours (slot 1): a position in the game panel's
 // own local space, from the panel's texture-to-local map, and a 0..1 picture coordinate.

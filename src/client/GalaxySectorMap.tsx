@@ -102,6 +102,12 @@ export function GalaxySectorMap({
 
   const taxa = useMemo(() => allTaxa(file), [file]);
 
+  /** Keyed for the per-cell lookup the plot does once per marker. */
+  const mine = useMemo(
+    () => new Map((commanderSectors?.rows ?? []).map((r) => [r.key, r])),
+    [commanderSectors],
+  );
+
   /**
    * The backlog, filtered, with distances measured against the *polled* commander position.
    *
@@ -113,12 +119,6 @@ export function GalaxySectorMap({
    * Falls back to the server's figure when there is no polled position, which is the honest answer
    * before the first jump of a session rather than a distance from the origin.
    */
-  /** Keyed for the per-cell lookup the plot does once per marker. */
-  const mine = useMemo(
-    () => new Map((commanderSectors?.rows ?? []).map((r) => [r.key, r])),
-    [commanderSectors],
-  );
-
   const shownBacklog = useMemo(() => {
     const kept = (backlog?.systems ?? []).filter((s) => s.floorCr >= minCr);
     const p = commander?.position;

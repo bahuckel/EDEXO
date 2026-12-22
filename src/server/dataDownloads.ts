@@ -151,8 +151,8 @@ function edastroLatest(key: "carriers" | "nsp", fallback: string): string {
 
 const running = (key: DataDownloadKey) => (busy.has(key) ? { done: 0, total: null } : null);
 
-/** Every row, from what each module knows now (no network: `probeDataDownloads` asks the sources). */
 /**
+ * Every row, from what each module knows now (no network: `probeDataDownloads` asks the sources).
  * Every row. `counts` false: no "here" line where it would count a file's rows (the carriers' 21 MB CSV and the POI
  * file are parsed for it and kept; the header icon needs the states only, review 2026-12-18).
  */

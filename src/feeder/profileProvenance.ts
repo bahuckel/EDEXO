@@ -33,7 +33,7 @@ import { createHash } from "node:crypto";
  * Read together they tell the whole story of how many raw lines became how many observations:
  * `csvRows` \u2265 `occurrences` \u2265 `bodies`, where the first gap is duplicate rows collapsed by the
  * store's `UNIQUE(system_id, norm_body)` and the second is sightings whose body EDSM has no record
- * of (§45.2 measured 599 of those across the corpus).
+ * of. Sightings from EDDN and other captures have no CSV line, so `occurrences` can now pass `csvRows`.
  */
 export interface ProfileProvenanceCounts {
   /** CSV lines imported for this species, before de-duplication. */

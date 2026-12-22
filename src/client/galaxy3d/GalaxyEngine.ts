@@ -175,9 +175,9 @@ export class GalaxyEngine {
   /** Every group of the current grid (columns on the plane); only `shownGroups` get a ring. */
   allGroups: ShownGroup[] = [];
   shownGroups: ShownGroup[] = [];
-  /** Camera signature, and when it last changed: names and rings are chosen once it settles. */
   /** The camera at the last frame (position, then target x and z), to tell whether it moved. */
   readonly camLast = [NaN, NaN, NaN, NaN, NaN];
+  /** Camera signature, and when it last changed: names and rings are chosen once it settles. */
   settleAt = 1;
   lodDirty = true;
   readonly hoverMarker: THREE.Points;

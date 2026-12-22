@@ -13,7 +13,6 @@ import { lookupPrice, type PriceIndex } from "./priceList.js";
 import { speciesEntryMatchesOrganicLabel } from "./organicTracking.js";
 import { bodyIdOfBodyKey } from "../shared/bodyKey.js";
 
-/** Unsold exobiology (3× Analyse in journal): list ×5 on first-footfall bodies (else ×1) — same multiplier as map tier/heuristic when footfall applies. */
 /** Pranav Antal's +30 % on exobiology sales (Powerplay 2.0), as the Data value toggle applies it. */
 export const PRANAV_ANTAL_BONUS = 1.3;
 /**
@@ -24,6 +23,7 @@ export const FLEET_CARRIER_SALE_FACTOR = 0.75;
 /** At his own carrier 10 of those 25 % land in its bank, his to take back: 85 % (owner, 2026-10-04). */
 export const OWN_FLEET_CARRIER_SALE_FACTOR = 0.85;
 
+/** Unsold exobiology (3× Analyse in journal): list ×5 on first-footfall bodies (else ×1) — same multiplier as map tier/heuristic when footfall applies. */
 export function organicDataValuation(
   store: GameStateStore,
   prices: PriceIndex,

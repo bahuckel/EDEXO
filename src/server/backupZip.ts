@@ -352,10 +352,6 @@ async function entryDataOffset(path: string, e: ZipEntry): Promise<number> {
   }
 }
 
-/**
- * Does an entry still read back to its CRC and size? Streamed: a 0.5 GB entry is never held in
- * memory. False on any damage, never a throw.
- */
 /** CRC-32 and length of a file on disk, read once (no compression). */
 export function fileCrc32(path: string): Promise<{ crc: number; size: number }> {
   return new Promise((resolve, reject) => {
@@ -372,6 +368,10 @@ export function fileCrc32(path: string): Promise<{ crc: number; size: number }> 
   });
 }
 
+/**
+ * Does an entry still read back to its CRC and size? Streamed: a 0.5 GB entry is never held in
+ * memory. False on any damage, never a throw.
+ */
 export async function verifyZipEntry(path: string, e: ZipEntry): Promise<boolean> {
   if (e.method !== 8 && e.method !== 0) return false;
   let at: number;

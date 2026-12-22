@@ -111,8 +111,10 @@ export interface HttpServerOptions {
   getFirstDiscoveryBacklog?: () => FirstDiscoveryBacklogDTO | Promise<FirstDiscoveryBacklogDTO>;
   /** GET /api/backlog-map — the same backlog rolled up to placed systems, for the galaxy map. */
   getBacklogMap?: () => BacklogMapDTO | Promise<BacklogMapDTO>;
-  /** Everything scanned, for the "My discoveries" panel. Built on request; see discoveries.ts. */
-  /** `only`: one list, the others empty (1.4.4: the tab My discoveries shows). */
+  /**
+   * Everything scanned, for the "My discoveries" panel. Built on request; see discoveries.ts.
+   * `only`: one list, the others empty (1.4.4: the tab My discoveries shows).
+   */
   getDiscoveries?: (only?: "systems" | "bodies" | "stars") => DiscoveriesDTO | Promise<DiscoveriesDTO>;
   /**
    * GET /api/galaxy/worth — systems the codex says hold a species worth at least `minCr`.
@@ -186,7 +188,6 @@ export interface HttpServerOptions {
    */
   startImportDump?: (file: string, apply: boolean) => { ok: boolean; error?: string };
   getImportDumpStatus?: (file?: string | null) => ImportDumpStatusDTO;
-  /** POST /api/settings/include-bacterium */
   /** POST /api/settings/hud-prefs */
   setHudPrefs?: (raw: unknown) => void;
   /**

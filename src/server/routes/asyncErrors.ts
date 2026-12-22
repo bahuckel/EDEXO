@@ -2,15 +2,6 @@ import type express from "express";
 import { forOtherDevices } from "../otherDevices.js";
 
 /**
- * Express 4 does not catch a rejected async handler: the rejection goes unhandled and the dev entry
- * exits the process on it (combined plan 1.4). Every route handler that returns a promise has its
- * rejection passed to `next`, which answers 500. `app.get(name)` with one argument is the settings
- * getter and is left alone.
- *
- * Called first in createHttpServer, before any route is registered (moved out of httpServer.ts,
- * audit 2026-10-22).
- */
-/**
  * The last middleware: an error any route passed on (a rejected handler above, a body too big or not JSON) answers
  * JSON with its status and no detail. Without it Express's own page answered, with the stack and the install's
  * absolute paths (the Windows user name) to any LAN client (review 2026-11-07). The error is logged here instead.
@@ -26,6 +17,15 @@ export function answerErrorsAsJson(app: express.Express): void {
   });
 }
 
+/**
+ * Express 4 does not catch a rejected async handler: the rejection goes unhandled and the dev entry
+ * exits the process on it (combined plan 1.4). Every route handler that returns a promise has its
+ * rejection passed to `next`, which answers 500. `app.get(name)` with one argument is the settings
+ * getter and is left alone.
+ *
+ * Called first in createHttpServer, before any route is registered (moved out of httpServer.ts,
+ * audit 2026-10-22).
+ */
 export function catchAsyncRejections(app: express.Express): void {
   for (const method of ["get", "post", "put", "delete", "patch"] as const) {
     const register = app[method].bind(app) as (...args: unknown[]) => unknown;

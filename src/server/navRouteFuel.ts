@@ -349,7 +349,7 @@ export function analyzeNavRouteFuel(opts: {
   }
   if (estFuelForLeg && fuelTotalT != null && remainingLegs.length > 0) {
     fuelBudget = Math.max(0, fuelTotalT - FUEL_MARGIN_T);
-    // Leg by leg: each one costs what this lighter ship spends on it, and must be within reach.
+    // Leg by leg: each one costs what this lighter ship spends on it.
     let tank = fuelTotalT;
     let spent = 0;
     let done = 0;

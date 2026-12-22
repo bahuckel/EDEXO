@@ -174,11 +174,11 @@ export function createHttpServer(opts: HttpServerOptions): {
   registerTraderRoutes(app, opts, routeCtx);
 
   /*
-    Fleet carriers, from EDAstro. Three routes, and none of them runs by itself.
+    Fleet carriers, from EDAstro. The first download is always the commander's button.
 
     The commander presses a button, `fetch` downloads a 21 MB CSV to their own machine, and `query`
-    answers from that file forever after. There is no background poll and no per-jump call: the
-    source rebuilds about daily. See `docs/archive/edastro-integration.md` for the licence position
+    answers from that file after. Once it is there, dataAutoRefresh.ts keeps it current (every 12 h
+    unless changed or switched off); there is no per-jump call: the source rebuilds about daily. See `docs/archive/edastro-integration.md` for the licence position
     — the short version is that we ship the endpoint and never the data, so the fetch must stay on
     the commander's machine and must never be proxied through here.
   */

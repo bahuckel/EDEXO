@@ -3,9 +3,9 @@
  * to get system info"). Asked first where its data is whole; Spansh / EDSM stay the fallback, so a service that is
  * down, not live yet or slow costs one short timeout and then nothing for a while (the breaker).
  *
- * What it serves today: systems (name, place, main star, body count), bodies with type / terraforming / signals /
- * genera, and a boxel's systems in one key range. Not yet: the gas shares, materials, orbits and the rest a body's
- * full hydration needs, so Spansh keeps that (plan-1.4.6 §7).
+ * What it serves: systems (name, place, main star, body count), bodies with type / terraforming / signals / genera,
+ * where a Scan reached it also orbits, gas shares and materials (edexoApiRemoteSystem.ts `deepFieldsOf`), and a
+ * boxel's systems in one key range.
  */
 import { gunzipSync } from "node:zlib";
 import { APP_USER_AGENT } from "./appVersion.js";

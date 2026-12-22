@@ -1,7 +1,7 @@
 /**
  * The Encyclopedia's species list and field guide, fetched and kept for the app's life (moved out of
- * EncyclopediaModal.tsx, audit 2026-10-22). Only the modal imports this module, so it still loads, and
- * makes its two requests, with the modal's chunk.
+ * EncyclopediaModal.tsx, audit 2026-10-22). Only the modal imports this module, so it loads with
+ * the modal's chunk; the two requests are made when the modal opens.
  */
 import type { EncyclopediaSpeciesRowDTO } from "@shared/types";
 import type { FieldGuideDTO, GuideGenus, GuideSpecies } from "@shared/fieldGuide";

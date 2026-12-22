@@ -19,8 +19,8 @@ import {
   type ProfileProvenanceCounts,
 } from "./profileProvenance.js";
 
-/** Must align with ED Exo Compare {@link loadExomasteryProfile} categorical host-star matchers. */
 /**
+ * Must align with ED Exo Compare {@link loadExomasteryProfile} categorical host-star matchers.
  * Spectral class of the star the body actually orbits, resolved from its `parents` chain where
  * possible (see {@link resolveParentStarSummaryFromParents}) and from the body designation
  * otherwise. The key name predates the fix; ED Exo Compare has always compared it against the

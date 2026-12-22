@@ -22,8 +22,6 @@ import {
 import { legLy, measuredLegLy, type LegEnd, type SystemCoordsByNorm } from "./legLy";
 import type { PickBuyStationArgs, PlannerStation, TripStop } from "./types";
 
-/** Pick the next stop and put a trip's stops in a sensible order. */
-
 /**
  * Closest primary target first; sweep committed systems for opportunistic stacks before leaving.
  */

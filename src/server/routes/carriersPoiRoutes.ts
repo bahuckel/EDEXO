@@ -202,11 +202,6 @@ export function registerCarriersPoiRoutes(
   });
 
   /*
-    Points of interest, from EDAstro's Galactic Exploration Catalog. Same shape as the carrier
-    routes, same rule: the commander presses a button, the fetch happens on their machine, and it
-    never goes through a server of ours.
-  */
-  /*
     Statistics: income by source, activity and balances, over a window.
 
     The scan behind it reads 303 MB of journals and is cached on a manifest of the folder, so the

@@ -1,5 +1,5 @@
 /**
- * Look up a boxel on Spansh (owner, 2026-10-05, plan Q1: "blank until Look up — a Look up button per
+ * Look up a boxel: EDEXO-API first, Spansh behind it (owner, 2026-10-05, plan Q1: "blank until Look up — a Look up button per
  * boxel fetches the rest from Spansh, spaced like Check EDSM").
  *
  * The systems not flown are blank in the table unless the galaxy index has them, and the index never
@@ -315,7 +315,7 @@ export function createBoxelLookups(opts: {
       }
       if (own) {
         Object.assign(systems, own);
-        // EDEXO-API carries no landmark species: an earlier Spansh look-up's species stay with their systems.
+        // EDEXO-API's species can be fewer: an earlier Spansh look-up's species stay with their systems.
         if (before && !before.source) {
           for (const [n, f] of Object.entries(systems)) {
             const old = before.systems[n];

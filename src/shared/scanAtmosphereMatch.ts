@@ -45,10 +45,6 @@ export function normalizeScanAtmosphereForMatch(scan: PlanetScan): string {
 }
 
 /**
- * Normalizes journal / JSON atmosphere labels to a single comparison key
- * (e.g. NitrogenRich, nitrogen-rich, Neon → neon; Nitrogen → nitrogen).
- */
-/**
  * The atmosphere's type as one key, whichever source spelled it: "CarbonDioxide" (journal) and "Thin Carbon
  * dioxide" (EDSM / Spansh) both give "carbondioxide"; "-rich" stays apart ("neonrich"), unlike
  * {@link atmosphereCompositionKey}, because the measured tables tell neon from neon-rich (code review
@@ -74,6 +70,10 @@ export function atmosphereListKey(token: string): string {
     .replace(/[^a-z0-9]+/g, "");
 }
 
+/**
+ * Normalizes journal / JSON atmosphere labels to a single comparison key
+ * (e.g. NitrogenRich, nitrogen-rich, Neon → neon; Nitrogen → nitrogen).
+ */
 export function atmosphereCompositionKey(token: string): string {
   /*
     The game spells it both ways — `sulfur dioxide` in a scan's `Atmosphere` text, `SulphurDioxide`

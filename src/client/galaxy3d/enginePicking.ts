@@ -167,7 +167,6 @@ export function onPointerLeave(eng: GalaxyEngine): void {
   eng.invalidate();
 }
 
-/** What is under the mouse: a group ring first, else a system (only when close enough to tell). */
 /**
  * A marker dot and a group ring can both be under the cursor (the commander's thousands of dots sit
  * under the Bubble's rings); the one whose centre is nearer wins, so aiming at a ring opens the ring.
@@ -182,7 +181,10 @@ function nearerOf(eng: GalaxyEngine, x: number, y: number) {
   return { mk, g };
 }
 
-/** What is under the mouse, told to the page; true when the hover marker moved (a frame is due). */
+/**
+ * What is under the mouse: a group ring first, else a system (only when close enough to tell).
+ * What is under the mouse, told to the page; true when the hover marker moved (a frame is due).
+ */
 export function hoverAt(eng: GalaxyEngine, x: number, y: number): boolean {
   const { mk, g } = nearerOf(eng, x, y);
   if (mk) {

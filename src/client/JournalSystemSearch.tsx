@@ -15,16 +15,6 @@ import { useLazyList } from "./useLazyList";
 import { Search } from "lucide-react";
 import { useWindowKey } from "./windowKeys";
 
-/**
- * The header's system search: the journals first, Spansh as you type (owner, 2026-09-25).
- *
- * Pasting a name copied from EDSM or Spansh used to show nothing unless you then pressed a "Search:
- * EDSM / Spansh" button, and choosing a hit showed "no data" unless you pressed a "Load bodies"
- * button too. Now a name of three letters or more is looked up on Spansh by itself, the hits join
- * the dropdown — nothing is opened until you pick one — and picking a system the journals do not know
- * fetches its bodies from Spansh (see `server/remoteSystems.ts`). When a name cannot be found, the
- * list says so and says where it looked.
- */
 /** One empty list, so a snapshot without systems does not bust the memos below on every render. */
 const NO_SYSTEMS: JournalSystemInfo[] = [];
 
@@ -38,7 +28,17 @@ const SEARCH_FIELDS = [
   "lookups",
 ] as const;
 
-/** Re-rendered when the systems or the viewed system change, not on every push (snapSlice.ts). */
+/**
+ * The header's system search: the journals first, Spansh as you type (owner, 2026-09-25).
+ *
+ * Pasting a name copied from EDSM or Spansh used to show nothing unless you then pressed a "Search:
+ * EDSM / Spansh" button, and choosing a hit showed "no data" unless you pressed a "Load bodies"
+ * button too. Now a name of three letters or more is looked up on Spansh by itself, the hits join
+ * the dropdown — nothing is opened until you pick one — and picking a system the journals do not know
+ * fetches its bodies from Spansh (see `server/remoteSystems.ts`). When a name cannot be found, the
+ * list says so and says where it looked.
+ * Re-rendered when the systems or the viewed system change, not on every push (snapSlice.ts).
+ */
 export const JournalSystemSearch = memoOnSnapSlice(SEARCH_FIELDS, function JournalSystemSearch({
   snap,
   onGoToBioBody,

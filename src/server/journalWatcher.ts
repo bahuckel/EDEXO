@@ -21,7 +21,6 @@ function sameJournalPath(a: string | null, b: string | null): boolean {
   return ra === rb;
 }
 
-/** Parse Elite journal filename time; fallback 0 (sort by name). */
 /**
  * When a journal file starts, from its name (epoch ms), or 0 for a name without the stamp.
  *
@@ -61,7 +60,7 @@ export async function listJournalFilesChronological(
     const names = await fs.readdir(journalDir);
     const journals = names.filter(isJournalFile);
     /*
-      The mtime only orders logs whose names carry no timestamp (legacy names) or share one, and only
+      The mtime only orders logs whose names give no start time (`filenameUtcMs` 0) or share one, and only
       stands in for the start time of a nameless one. This runs on every 2 s poll over every journal
       (~300 here), so the others are not stat'ed at all (code review D8, 2026-10-14).
     */

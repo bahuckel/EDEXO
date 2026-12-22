@@ -166,8 +166,6 @@ export class ColonizeStore {
     this.scheduleNotify();
   }
 
-  /** Cheap depot refs for construction-depot exclusion — no resource/history copies. */
-
   /** All depot snapshots — cached per mutation generation (deep copies are expensive). */
   private allDepotSnapshots(): DepotSnapshot[] {
     if (this.depotSnapCacheGen !== this.journal.mutationGen) {

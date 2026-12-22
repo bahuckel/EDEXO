@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PlanetScan, SpeciesDatabase, SpeciesEntry } from "../src/shared/types.js";
-import { planetClassKey, planetClassMatches } from "../src/shared/planetClassKey.js";
+import { planetClassKey } from "../src/shared/planetClassKey.js";
 import {
   MIN_CLASS_OBSERVATIONS,
   observedOnPlanetClass,
@@ -29,10 +29,9 @@ describe("planetClassKey", () => {
   });
 
   it("keeps different classes apart", () => {
-    expect(planetClassMatches("Rocky body", "Rocky ice body")).toBe(false);
-    expect(planetClassMatches("Icy body", "High metal content world")).toBe(false);
-    expect(planetClassMatches("", "Rocky body")).toBe(false);
-    expect(planetClassMatches(null, null)).toBe(false);
+    expect(planetClassKey("Rocky body")).not.toBe(planetClassKey("Rocky ice body"));
+    expect(planetClassKey("Icy body")).not.toBe(planetClassKey("High metal content world"));
+    expect(planetClassKey("")).not.toBe(planetClassKey("Rocky body"));
   });
 });
 

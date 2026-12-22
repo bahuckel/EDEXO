@@ -16,10 +16,6 @@ const itemRows = (items: ReturnType<typeof parseCheckoutItems>) =>
   items.map((it) => ({ id: it.id, label: itemLabel(it) }));
 
 /**
- * The journal's markets worth reading whole (spanshStationMarket.ts): the ones that sold something the sites need,
- * then the rest, nearest to the sites first. Construction sites never sell.
- */
-/**
  * A site's own "systems per material" (discuss item 1, owner 2026-10-23): `maxSystemsByRef` maps a reference system
  * (lower case) to its cap; the others use `maxSystemsPerMaterial`.
  */
@@ -31,6 +27,10 @@ function capByRef(p: Record<string, unknown>, fallback: number | null): (ref: st
   };
 }
 
+/**
+ * The journal's markets worth reading whole (spanshStationMarket.ts): the ones that sold something the sites need,
+ * then the rest, nearest to the sites first. Construction sites never sell.
+ */
 export function journalMarketIdsForScan(
   shops: JournalShopRecord[],
   items: ReturnType<typeof parseCheckoutItems>,

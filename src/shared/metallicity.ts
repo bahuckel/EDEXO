@@ -73,11 +73,6 @@ export function metalLevelOf(code: string, factor: number): MetalLevel | null {
   return ratio < 0.6 ? "poor" : ratio < 0.85 ? "low" : ratio <= 1.15 ? "average" : ratio <= 1.4 ? "high" : "rich";
 }
 
-/**
- * `o` moved by its boxel's metallicity: bodies when planets / when none and the gas giant share by the band's ratio to
- * the mass code's whole, the share with planets too (flat in b-d, it moves in e). `o` as it was where the band
- * is not measured.
- */
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
 /** A planets-or-none mixture moved by the boxel's metallicity (bodies when planets / when none); as it was elsewhere. */
@@ -98,6 +93,11 @@ export function withMetalMix(mix: PlanetMix, code: string, metal: BoxelMetal): P
   };
 }
 
+/**
+ * `o` moved by its boxel's metallicity: bodies when planets / when none and the gas giant share by the band's ratio to
+ * the mass code's whole, the share with planets too (flat in b-d, it moves in e). `o` as it was where the band
+ * is not measured.
+ */
 export function withMetal(o: PlanetOdds, code: string, metal: BoxelMetal): PlanetOdds {
   const r = isHeliumMetal(metal) ? null : metalRowOf(code, metal.factor);
   if (!r || o.metal) return o;

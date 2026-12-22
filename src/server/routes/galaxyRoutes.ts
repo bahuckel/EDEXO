@@ -43,22 +43,6 @@ export function registerGalaxyRoutes(
   });
 
   /**
-   * Cheap status for the launcher window. It polls every 2.5 s and only renders a lamp, the journal
-   * folder, a file count and the connect URLs — but it used to call /api/state, which rebuilds the
-   * whole snapshot (~186 ms, ~630 KB) and consumed the one-shot auto-select key. This endpoint
-   * reads store fields directly and allocates nothing.
-   */
-  /**
-   * The sector heat map's data (Phase 10 step 3).
-   *
-   * Served from `data/exomastery/sector-map.json`, which the feeder writes — the app never opens the
-   * corpus store. Read on demand rather than held in the snapshot: it is 87 kB, the map is one
-   * screen among many, and most sessions never open it.
-   *
-   * A missing file is a 404 rather than an error. The map is a derived artefact; a build that has
-   * not run the feeder should show "no map yet", not a broken app.
-   */
-  /**
    * The vendored region map, for the galaxy backdrop.
    *
    * 179 kB of run-length rows, served whole and cached hard: it is checked-in data that changes only
@@ -90,7 +74,7 @@ export function registerGalaxyRoutes(
     "Not responding" for a moment as the map loaded — the server shares Electron's main process, as Boxels found).
     Only for the requests that read it (2026-10-26): every other galaxy request used to wait for the tile index and
     the traits too, so the sector map's search panel asking for its region list (`/regions`, an answer from the body
-    file's summary) loaded ~360 MB it never read, held for five idle minutes. The rest load what they need themselves
+    file's summary) loaded ~360 MB it never read, held until the map had been idle a while (galaxyMemory.ts). The rest load what they need themselves
     (`loadBioIndexAsync`, `galaxyPointsAsync`) or read only the journal.
   */
   // `/cells` reads the tile index itself, or its copy on disk (galaxyMapCache.ts), so it is not waited for here.

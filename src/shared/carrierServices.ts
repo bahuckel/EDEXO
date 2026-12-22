@@ -49,7 +49,7 @@ export const CARRIER_SERVICE_OPTIONS: readonly CarrierServiceOption[] = [
     label: "Universal Cartographics",
     hint: "Sells exploration data. EDAstro spells this service 'exploration'.",
   },
-  { key: "refuel", label: "Refuel", hint: "Tritium for you, not for the carrier." },
+  { key: "refuel", label: "Refuel", hint: "Hydrogen fuel for your ship, not tritium for the carrier." },
   { key: "repair", label: "Repair", hint: "Hull and module repair." },
   { key: "rearm", label: "Restock", hint: "Ammunition and limpets." },
   { key: "outfitting", label: "Outfitting", hint: "Module swaps." },

@@ -65,7 +65,7 @@ function load(root: string) {
   return file;
 }
 
-/** For tests: forget the loaded table. */
+/** Forget the loaded table (speciesCacheReload.ts, tests). */
 export function clearSpeciesSplitCache(): void {
   cache = null;
 }

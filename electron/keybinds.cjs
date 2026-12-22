@@ -7,7 +7,7 @@
   "Idea behind it, the user won't have to alt tab to the browser window in order to switch bodies, or
   if they have a single key stroke they want to bind the HUD to, they can."
 
-  Eleven actions: show / hide the HUDs (it was Ctrl+Alt+H, fixed), previous and next body tab (F1 and F2
+  The actions (ACTIONS below; the main ones): show / hide the HUDs (it was Ctrl+Alt+H, fixed), previous and next body tab (F1 and F2
   by default), clear the notices on the bell (F5; owner, 2026-10-05), and boxel scanning (owner,
   2026-10-06; server/boxelRun.ts): copy the next system to fly (F6), start / finish a boxel run (F7),
   and step to the previous / next system still to fly (F8 / F9); previous / next screen tab (Shift+F1 /
@@ -223,10 +223,6 @@ function createKeybinds(deps) {
     };
   }
 
-  /*
-    While the launcher records a new bind, the current ones step aside: a registered global key never
-    reaches any window, so pressing F1 to keep F1 would otherwise record nothing.
-  */
   /** The game came to the front (true) or something else did: game-only binds follow it. */
   /** @param {boolean} on */
   function setGameFocused(on) {
@@ -236,6 +232,10 @@ function createKeybinds(deps) {
     if (!paused) apply();
   }
 
+  /*
+    While the launcher records a new bind, the current ones step aside: a registered global key never
+    reaches any window, so pressing F1 to keep F1 would otherwise record nothing.
+  */
   /** @param {unknown} on */
   function pause(on) {
     paused = !!on;

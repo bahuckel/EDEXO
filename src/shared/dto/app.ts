@@ -4,13 +4,6 @@ import type { RadarRadiusDTO } from "../radarRadius.js";
 import type { ExoDataAlertDTO } from "./body.js";
 import type { JumpTargetSource } from "./scan.js";
 
-/**
- * Feeder state for the Options panel.
- *
- * The feeder is a maintainer tool: its 250 MB corpus of raw EDSM sample packs never ships, so on a
- * normal install `available` is false and the panel is not rendered at all. Where it is present, the
- * panel answers one question — is the data the app ranks with the data the corpus actually holds?
- */
 /** GET /api/app/update — the running version and the newest release on GitHub. */
 export interface UpdateInfoDTO {
   current: string;
@@ -54,6 +47,13 @@ export interface WhatsNewDTO {
   error: string | null;
 }
 
+/**
+ * Feeder state for the Options panel.
+ *
+ * The feeder is a maintainer tool: its 250 MB corpus of raw EDSM sample packs never ships, so on a
+ * normal install `available` is false and the panel is not rendered at all. Where it is present, the
+ * panel answers one question — is the data the app ranks with the data the corpus actually holds?
+ */
 export interface FeederStatusDTO {
   /** False when there is no corpus on this machine; the panel hides itself. */
   available: boolean;
@@ -195,11 +195,6 @@ export interface AppStatusDTO {
   radarRadius?: RadarRadiusDTO;
 }
 
-/**
- * Distances from where the ship is to each bio body of the viewed system (Discord batch O-F).
- * `arrival`: measured by the game, from the arrival star. `orbits`: estimated from the orbit tree
- * because the ship is at another body.
- */
 /** See AppSnapshot.sharedExomastery. */
 export interface SharedExomasteryDTO {
   folder: string;

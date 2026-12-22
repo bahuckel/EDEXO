@@ -107,15 +107,15 @@ export interface BoxelDTO {
   noIndex: boolean;
 }
 
+/** A prediction answers to every Star type filter key its {@link PredictedStarDTO.odds} give this share or more. */
+export const ODDS_FILTER_FROM = 0.05;
+
 /**
  * The arrival star a system's address predicts (shared/stellarClass.ts; owner, 2026-11-24): not seen by anyone.
  * The class is the one the star has while it is itself. What it is by now goes by the system's age, which is known
  * for a young system of mass code d or e (its own dice) and, for the others, once his scans have shown the boxel's
  * age window; with it the star's stage is told, without it only how often such a star is still itself.
  */
-/** A prediction answers to every Star type filter key its {@link PredictedStarDTO.odds} give this share or more. */
-export const ODDS_FILTER_FROM = 0.05;
-
 export interface PredictedStarDTO {
   /**
    * Mass codes d and e: how young the system is by its dice and its boxel's age window (shared/systemAgeClass.ts):
@@ -128,7 +128,7 @@ export interface PredictedStarDTO {
    */
   cls: string;
   /**
-   * Mass code a: no class is told, only that the star is not scoopable (shared/stellarClass.ts `notScoopableShare`);
+   * Mass code a: no class is told, only that the star is not scoopable (shared/stellarScoop.ts `notScoopableShare`);
    * `right` is how often that holds.
    */
   noScoop?: true;
@@ -206,12 +206,6 @@ export interface PredictedStarDTO {
 }
 
 /**
- * The star predictions of one boxel checked against his own scans (server/boxelStars.ts `boxelStarCheck`): of the
- * systems whose arrival star he scanned, how many would have been predicted right from his other scans in the
- * boxel, and the misses. `real`: the star's class while it is the one the system was born with, else "small",
- * "giant", "whiteDwarf", "neutron", "blackHole", "tTauri", "herbig" or "other".
- */
-/**
  * The body count predictions against his scans in one boxel (docs/plan-1.4.5.md §1; shared/planetOdds.ts
  * checkBoxelBodies): every system he scanned whole, its honk against its dice alone and against what the table shows.
  */
@@ -224,6 +218,12 @@ export interface BoxelBodyCheckDTO {
   shown: { miss: number; bias: number };
 }
 
+/**
+ * The star predictions of one boxel checked against his own scans (server/boxelStars.ts `boxelStarCheck`): of the
+ * systems whose arrival star he scanned, how many would have been predicted right from his other scans in the
+ * boxel, and the misses. `real`: the star's class while it is the one the system was born with, else "small",
+ * "giant", "whiteDwarf", "neutron", "blackHole", "tTauri", "herbig" or "other".
+ */
 export interface BoxelStarCheckDTO {
   boxelId: string;
   checked: number;

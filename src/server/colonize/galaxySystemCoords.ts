@@ -255,10 +255,6 @@ function spanshNameFromTypeahead(body: unknown, norm: string): string | null {
   return null;
 }
 
-/**
- * Spansh `reference_system` is case-sensitive (`b5-4` ≠ `B5-4`). Journal/EDSM often use wrong casing.
- * Spansh typeahead is authoritative for the spelling their API accepts.
- */
 /** Cached / literal ref only — no network (instant checkout from buy index). */
 export function resolveSpanshReferenceSystemLocal(systemName: string): string {
   const q = systemName.trim();
@@ -268,6 +264,10 @@ export function resolveSpanshReferenceSystemLocal(systemName: string): string {
   return knownSpelling.get(norm) ?? spanshNameCache.getStale(norm) ?? q;
 }
 
+/**
+ * Spansh `reference_system` is case-sensitive (`b5-4` ≠ `B5-4`). Journal/EDSM often use wrong casing.
+ * Spansh typeahead is authoritative for the spelling their API accepts.
+ */
 export async function resolveSpanshReferenceSystem(systemName: string): Promise<string> {
   const q = systemName.trim();
   if (!q) return "";

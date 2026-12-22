@@ -116,21 +116,21 @@ function useGlideTick(g: GlideState | null): void {
   }, [moving, g]);
 }
 
-/**
- * The pitch reader running while it is wanted: switched on in the launcher and a composition-scanned plant on the
- * planet underfoot or flown over. Stops 10 s after it is no longer wanted, so a moment without a frame does not
- * restart the capture.
- */
-/** What the pitch reader is doing, for its status line: a number read, not read, or no capture. */
 /** A reading this old is held: its pitch stays, the heading is Status.json's again, the marks are drawn dashed. */
 const HOLD_FRESH_MS = 3000;
 
+/** What the pitch reader is doing, for its status line: a number read, not read, or no capture. */
 type ReaderState =
   | { kind: "off" }
   | { kind: "starting" }
   | { kind: "failed"; error: string }
   | { kind: "read"; pitchDeg: number | null; headingDeg: number | null; last: (PitchRead & { atMs: number }) | null; heldMs: number };
 
+/**
+ * The pitch reader running while it is wanted: switched on in the launcher and a composition-scanned plant on the
+ * planet underfoot or flown over. Stops 10 s after it is no longer wanted, so a moment without a frame does not
+ * restart the capture.
+ */
 function usePitchReader(wanted: boolean): ReaderState {
   const cap = useRef<PitchCapture | null>(null);
   const starting = useRef(false);

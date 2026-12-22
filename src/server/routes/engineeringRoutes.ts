@@ -176,6 +176,7 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
     }
   });
   app.put("/api/engineering/list", (req, res) => {
+/** The list as sent, checked: short strings, small numbers, at most 300 entries; null when it is not a list. */
     const items = cleanList((req.body as { items?: unknown } | undefined)?.items);
     if (!items) return void res.status(400).json({ error: "items: a list of at most 300 entries" });
     writeFileAtomic(listFile(), JSON.stringify({ items }, null, 1));
@@ -273,7 +274,7 @@ export interface EngListItem {
   /** How many times (synthesis, rolls bought ahead). */
   qty: number;
   label: string;
-  /** The EDSY build it came from (Plan from EDSY). */
+  /** The EDSY build it came from (Paste an EDSY build). */
   plan?: string;
   /**
    * The fitted module the line is for (owner 2026-12-15): the ship's id (the journal's ShipID), the slot and the module
@@ -284,7 +285,6 @@ export interface EngListItem {
   item?: string;
 }
 
-/** The list as sent, checked: short strings, small numbers, at most 300 entries; null when it is not a list. */
 const LIST_KINDS = new Set(["blueprint", "effect", "synthesis", "broker", "onfoot"]);
 
 export function cleanList(v: unknown): EngListItem[] | null {

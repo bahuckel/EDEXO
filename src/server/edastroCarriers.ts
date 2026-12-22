@@ -1,10 +1,10 @@
 /**
  * Fleet carriers, from EDAstro's public `fleetcarriers.csv`.
  *
- * **Nothing about this runs on its own.** The commander presses a button, the file downloads to
- * their machine, and every question after that is answered locally. There is no background poll, no
- * per-jump call and no second source: the file is rebuilt about once a day, so anything faster
- * spends someone else's bandwidth to learn nothing. See `docs/archive/edastro-integration.md`.
+ * **The first download is always a button press.** The file downloads to the commander's machine, and
+ * every question after that is answered locally. From then on dataAutoRefresh.ts asks again every
+ * 12 hours (adjustable, or off). No per-jump call and no second source: the file is rebuilt about once
+ * a day, so anything faster spends someone else's bandwidth to learn nothing. See `docs/archive/edastro-integration.md`.
  *
  * The app ships the endpoint, never the data — nothing from EDAstro is in this repository, in the
  * installer or in a fixture, and the cache lives beside the user's settings. That is what keeps this
@@ -472,14 +472,6 @@ function days(fromMs: number | null, toMs: number): number | null {
 }
 
 /**
- * Nearest first, with both ages attached.
- *
- * Sorted by distance and *not* by dwell, deliberately. Dwell is the better predictor of whether the
- * carrier is still there, but the commander's question is "what is near me" — reordering the list by
- * a confidence score would hide the nearest answer behind a more reliable but distant one. The two
- * ages go on the row so the choice is visible; the sort stays the one that was asked for.
- */
-/**
  * Turn the panel's query string into a {@link CarrierQuery}.
  *
  * Lives here rather than inline in the route because the route is the one layer nothing tested. The
@@ -561,6 +553,14 @@ function rowMatchesSearch(
   return carrierMatchesQuery({ callsign: r.callsign, name, system: r.system, region: r.region, dssa }, terms);
 }
 
+/**
+ * Nearest first, with both ages attached.
+ *
+ * Sorted by distance and *not* by dwell, deliberately. Dwell is the better predictor of whether the
+ * carrier is still there, but the commander's question is "what is near me" — reordering the list by
+ * a confidence score would hide the nearest answer behind a more reliable but distant one. The two
+ * ages go on the row so the choice is visible; the sort stays the one that was asked for.
+ */
 export function queryCarriers(q: CarrierQuery, nowMs: number = Date.now()): CarrierRowDTO[] {
   const limit = Math.max(1, Math.min(500, q.limit ?? 100));
   const out: CarrierRowDTO[] = [];

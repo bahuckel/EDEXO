@@ -16,7 +16,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { infoGatherReasons, needsInfoGather } from "../src/shared/infoGather.js";
+import { infoGatherReasons } from "../src/shared/infoGather.js";
 
 describe("what counts as a gap", () => {
   it("marks a species the corpus and the commander are both short of", () => {
@@ -49,7 +49,7 @@ describe("what counts as a gap", () => {
     // A species with a known colour and a well-fed corpus needs nothing; marking it would make the
     // mark meaningless, which is the failure mode of every badge that appears on every row.
     expect(infoGatherReasons({ collectionFocus: false, colourLabel: "Lime" })).toEqual([]);
-    expect(needsInfoGather({ colourLabel: "Emerald" })).toBe(false);
+    expect(infoGatherReasons({ colourLabel: "Emerald" })).toEqual([]);
   });
 
   it("does not mistake a colour whose name contains 'or' for an ambiguous one", () => {

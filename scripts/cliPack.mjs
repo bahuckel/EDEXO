@@ -12,9 +12,9 @@ const require = createRequire(import.meta.url);
 const pkgBin = require.resolve("@yao-pkg/pkg/lib-es5/bin.js");
 
 /**
- * Thin argv wrappers so @yao-pkg/pkg can build two entrypoints from one bundle.
+ * Thin argv wrapper around the bundle for @yao-pkg/pkg.
  *
- * These supply **defaults**, and it matters that they are not overrides. They used to push
+ * It supplies **defaults**, and it matters that they are not overrides. It used to push
  * `--host` unconditionally, and `parseHost` only looks at `--local` / `--lan` when no `--host` is
  * present — so `EDExoCompare-Server-CLI.exe --local` bound `0.0.0.0` anyway, minted a LAN key and
  * printed "On your phone" links, having been asked for loopback only. A flag that is silently
@@ -25,15 +25,12 @@ const hostDefault = (host) =>
   `if (!process.argv.some((a) => a === "--host" || a === "--lan" || a === "--local")) process.argv.push("--host", "${host}");\n`;
 const portDefault = `if (!process.argv.includes("--port")) process.argv.push("--port", "7111");\n`;
 
-/** Write build/launch-server.cjs and build/launch-client.cjs; returns their paths. */
+/** Write build/launch-server.cjs; returns its path. */
 export function writeCliLaunchers() {
   const launchServer = `${hostDefault("0.0.0.0")}${portDefault}require("./app.cjs");\n`;
-  const launchClient = `${hostDefault("127.0.0.1")}${portDefault}if (!process.argv.includes("--open")) process.argv.push("--open");\nrequire("./app.cjs");\n`;
   const server = join("build", "launch-server.cjs");
-  const client = join("build", "launch-client.cjs");
   writeFileSync(server, launchServer, "utf8");
-  writeFileSync(client, launchClient, "utf8");
-  return { server, client };
+  return { server };
 }
 
 /**

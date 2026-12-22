@@ -10,7 +10,6 @@ import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { systemPlace } from "../systemPlace.js";
 
 export function registerGalaxyMineRoutes(app: express.Express, opts: HttpServerOptions, ctx: RouteContext): void {
-  /** The commander's own systems with what they did there (G3; flags in galaxyMine.ts). */
   /*
     The commander's own carrier and colonised systems, for the map's badges (owner, 2026-10-13; shared/ownAssets.ts):
     where each is from the journals' StarPos, else the boxel's centre from its address (within a boxel of it).

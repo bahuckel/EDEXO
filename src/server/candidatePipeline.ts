@@ -113,10 +113,6 @@ export function hiddenBacteriumGenus(
   return row ? { dir: row.entry.genusDataDir, name: row.entry.genus?.trim() || row.entry.genusDataDir } : null;
 }
 
-/**
- * Everything after the matcher that decides which rows are shown and at what chance, in order.
- * Mutates `matches` (flags and percentages) as each pass always has.
- */
 /** The fitted tables' inputs for a body (speciesSplit.ts): its scan and record, the system's stars, where it is. */
 export function splitInputsFor(
   b: BodyExoState,
@@ -135,7 +131,11 @@ export function splitInputsFor(
   };
 }
 
-/** Returns the genera the fitted tables re-split (for the rows' "why this chance"). */
+/**
+ * Everything after the matcher that decides which rows are shown and at what chance, in order.
+ * Mutates `matches` (flags and percentages) as each pass always has.
+ * Returns the genera the fitted tables re-split (for the rows' "why this chance").
+ */
 export function rankCandidates(
   matches: SpeciesMatch[],
   b: BodyExoState,

@@ -132,6 +132,19 @@ export function pickSpanshCommodityFromSearchResults(
 }
 
 /**
+ * Why the last station search came back empty, when it was not "Spansh has nothing": an outage, a throttle, no
+ * network. Cleared by the next answer. The Search tab shows it instead of "nothing found" (owner, 2026-10-22).
+ */
+let lastSpanshSearchError: { message: string; at: number } | null = null;
+/**
+ * The last failure, when it happened at or after `sinceMs` (review 1.3.0: a cached answer fetches nothing, so an older
+ * failure, or a background scan's, read as this search's).
+ */
+export function spanshSearchErrorSince(sinceMs: number): string | null {
+  return lastSpanshSearchError && lastSpanshSearchError.at >= sinceMs ? lastSpanshSearchError.message : null;
+}
+
+/**
  * Spansh station search for one commodity, nearest first.
  *
  * This posts the search directly rather than going through `search/save` + polling `recall`.
@@ -145,19 +158,6 @@ export function pickSpanshCommodityFromSearchResults(
  *
  * Pages are merged and de-duplicated by market id, then station identity.
  */
-/**
- * Why the last station search came back empty, when it was not "Spansh has nothing": an outage, a throttle, no
- * network. Cleared by the next answer. The Search tab shows it instead of "nothing found" (owner, 2026-10-22).
- */
-let lastSpanshSearchError: { message: string; at: number } | null = null;
-/**
- * The last failure, when it happened at or after `sinceMs` (review 1.3.0: a cached answer fetches nothing, so an older
- * failure, or a background scan's, read as this search's).
- */
-export function spanshSearchErrorSince(sinceMs: number): string | null {
-  return lastSpanshSearchError && lastSpanshSearchError.at >= sinceMs ? lastSpanshSearchError.message : null;
-}
-
 export async function searchSpanshBuyStations(args: {
   referenceSystem: string;
   commodityFilterName: string;

@@ -116,9 +116,9 @@ export type SupplyMarketRow = {
   stock: number | null;
   demandBracket: string | null;
   demand: number | null;
-  /** Credits/ton station pays you (demand side). */
+  /** Credits/ton you pay the station (stock for sale). */
   buyPrice?: number | null;
-  /** Credits/ton you pay station (stock for sale). */
+  /** Credits/ton the station pays you (demand side). */
   sellPrice?: number | null;
 };
 

@@ -6,8 +6,7 @@
  *
  * Order per front (owner 2026-12-06: "to replace our API calls to Spansh and EDSM"):
  * - names and system facts: EDEXO-API first, Spansh behind it (the names are the Spansh dump's, kept current by EDDN);
- * - Tritium: Spansh first, EDEXO-API when Spansh fails: ring hotspots and stations reach EDEXO-API from EDDN only
- *   until its weekly Spansh fill carries them (EDEXO-API README "Next"), so its lists are shorter for now.
+ * - Tritium: EDEXO-API and Spansh, as Options allows (tritiumSearch.ts, lookupPolicy.ts).
  */
 import { sharedEdexoApi, type EdexoApiClient } from "./edexoApiClient.js";
 import { edexoApiSystemAnswer, resetEdexoApiSystemAnswers } from "./edexoApiRemoteSystem.js";
@@ -245,10 +244,6 @@ export function tradeSearchQuery(q: TradeSearch): string {
   return p.toString();
 }
 
-/**
- * EDEXO-API's trade routes for one ship: `null` when the service answered 404 (a version before the trade search),
- * `undefined` when it can't be asked.
- */
 /** A trade search may take seconds on a cold service: its own limit, and no breaker (getJsonAnswer). */
 export const TRADE_SEARCH_TIMEOUT_MS = 25_000;
 

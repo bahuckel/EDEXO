@@ -56,9 +56,9 @@ function registerLauncherIpc(
   };
 
   ipcMain.handle("edexo:hud-overlay-state", () => ({ paths: huds.paths() }));
-  // The screen marker (aimWindow.cjs): the launcher's switch, off by default.
   // The screen marker's pitch reader: the game monitor's capture id, to the marker's own page only (aimWindow.cjs).
   ipcMain.handle("edexo:aim-capture-source", (evt) => (aim ? aim.captureSource(evt.sender) : null));
+  // The screen marker (aimWindow.cjs): the launcher's switch, off by default.
   ipcMain.handle("edexo:set-aim-overlay", (evt, opts) => {
     if (!fromLauncher(evt)) return { on: false, refused: true };
     return { on: aim ? aim.set(!!(opts && typeof opts === "object" && opts.on === true)) : false };
@@ -78,7 +78,7 @@ function registerLauncherIpc(
 
   ipcMain.handle("edexo:get-tray-pref", () => ({ enabled: closeToTray(), ...trayAvailability() }));
   /*
-    The cockpit HUD (hudCockpit.cjs, owner test): its settings, as the launcher's Overlay > d3d11 tab shows them. Any
+    The cockpit HUD (hudCockpit.cjs): its settings, as the launcher's Overlay > d3d11 tab shows them. Any
     page may read them; only the launcher changes them (a refused change answers with the settings as they are).
   */
   ipcMain.handle("edexo:get-cockpit-hud", () => (cockpit ? cockpit.get() : { unavailable: true }));

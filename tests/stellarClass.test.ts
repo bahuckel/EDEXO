@@ -22,7 +22,6 @@ import {
   stageAt,
   STAR_CLASS_SHARE,
   STAR_CLASS_SURE,
-  starClassKnown,
   systemAges,
   type AgeWindow,
   type ArrivalStarScan,
@@ -94,7 +93,6 @@ const boxelOf = (kind: "low" | "plain") => golden.boxels.find((b) => b.kind === 
 describe("the arrival star from the system's address", () => {
   it("knows mass codes b to e, and the class limits to the kelvin", () => {
     expect(codes).toEqual(["b", "c", "d", "e"]);
-    expect((["a", "b", "c", "d", "e", "f", "g", "h"] as const).filter(starClassKnown)).toEqual(["b", "c", "d", "e"]);
     const at = (k: number) => mainSequenceClassAt(k);
     expect([at(2000), at(3699.9), at(3700), at(5199), at(5200), at(5999), at(6000)]).toEqual(["M", "M", "K", "K", "G", "G", "F"]);
     // Too cool for M: a brown dwarf of class L, still the star itself.

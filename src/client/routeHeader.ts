@@ -83,11 +83,11 @@ export function routeNavCardTitle(snap: AppSnapshot): string {
   if (nav?.onPlot && nav.routeJumpsRemaining != null && nav.routeJumpsRemaining > 0) {
     if (nav.jumpsToLastScoopableOnRoute != null) {
       parts.push(
-        `Furthest main-sequence scoop reachable on current tank (NavRoute leg distances, your drive's own fuel law, the longest jump each tank allows): ${nav.jumpsToLastScoopableOnRoute} jump(s) ahead.`,
+        `Furthest main-sequence scoop reachable on current tank (NavRoute leg distances, your drive's own fuel law): ${nav.jumpsToLastScoopableOnRoute} jump(s) ahead.`,
       );
     } else {
       parts.push(
-        `No fuel-scoopable star ahead on the remaining plot is reachable on the current tank and max-jump limits (NavRoute + Status + last FSDJump), or NavRoute StarClass rules it out.`,
+        `No fuel-scoopable star ahead on the remaining plot is reachable on the current tank (NavRoute + Status + last FSDJump), or NavRoute StarClass rules it out.`,
       );
     }
   }

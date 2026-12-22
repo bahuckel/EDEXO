@@ -268,8 +268,6 @@ export function upsertSightingRow(
    * nothing — and only the attribution is allowed to improve. First-hand wins over second-hand;
    * anything wins over `unknown` or a NULL left by a pre-schema-4 import. Nothing else about the
    * row is touched, so this cannot alter a count.
-   */
-  /**
    * Newness is asked before the write, not inferred from it.
    *
    * The old `INSERT OR IGNORE` could report it with `getRowsModified()`, because a conflict

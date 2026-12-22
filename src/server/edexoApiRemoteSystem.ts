@@ -5,10 +5,10 @@
  *
  * What EDEXO-API keeps per body (its lookup file): type, landable, gravity (g), temperature, pressure (atm),
  * atmosphere and volcanism in Spansh's words, terraforming, mass (Earth masses; stars solar), radius (km), ring count,
- * biological / geological counts, genera, distance, main star. Not kept (the lookup file's layout, plan-1.4.6 §96):
- * orbits and parents, rotation, tilt, compositions, materials, spectral class, luminosity. Parents are read from the
- * names ("A 1 a" orbits "A 1", "A 1" orbits star "A", a lone star's "1" orbits it): enough for the System map's tree.
- * Predictions run without the gas shares and the ice content.
+ * biological / geological counts, genera, distance, main star. Where a
+ * Scan reached it also orbits, compositions, materials, spectral class and luminosity (`deepFieldsOf`). Without a
+ * Scan's own parents they are read from the names ("A 1 a" orbits "A 1", "A 1" orbits star "A", a lone star's "1"
+ * orbits it): enough for the System map's tree. A body no Scan reached is predicted without the gas shares and the ice.
  */
 import { sharedEdexoApi, type EdexoApiClient } from "./edexoApiClient.js";
 import { journalSymbolKey, lastGameEnglishNames, type GameEnglishNames } from "./journalEnglish.js";
@@ -108,7 +108,6 @@ export function parentsFromNames(bodies: ApiBody[]): Map<number, Array<Record<st
   return out;
 }
 
-/** /v1/system/<id64>'s answer as a Spansh dump; null when it has no bodies. */
 /**
  * EDEXO-API's species per body (other commanders' codex entries and organic scans, owner 2026-12-10) as a Spansh
  * system record's landmarks, so loggedSpeciesFromSystem reads them like Spansh's ("logged by others"). Symbols to the
@@ -179,6 +178,7 @@ function deepFieldsOf(b: Obj, isStar: boolean): Obj {
   return out;
 }
 
+/** /v1/system/<id64>'s answer as a Spansh dump; null when it has no bodies. */
 export function edexoApiSystemAsSpanshDump(answer: unknown): Obj | null {
   const root = answer && typeof answer === "object" ? (answer as Obj) : null;
   const sys = root?.system && typeof root.system === "object" ? (root.system as Obj) : null;

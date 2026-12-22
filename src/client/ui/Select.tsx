@@ -3,6 +3,15 @@ import { createPortal } from "react-dom";
 import { withTransition } from "../motion";
 import { Done, Caret } from "./glyphs";
 
+/** Letters typed further apart than this start a new search. */
+const TYPEAHEAD_RESET_MS = 700;
+
+export type SelectOption<V extends string = string> = {
+  value: V;
+  label: string;
+  disabled?: boolean;
+};
+
 /**
  * The app's one dropdown (owner, 2026-09-25: "same style for the whole app").
  *
@@ -22,15 +31,6 @@ import { Done, Caret } from "./glyphs";
  * Closed, typing opens it there. Not Radix Select: it throws on an empty value ("Any genus" is one)
  * and locks the page's scrolling and pointer while open; the rest of what it does this already does.
  */
-/** Letters typed further apart than this start a new search. */
-const TYPEAHEAD_RESET_MS = 700;
-
-export type SelectOption<V extends string = string> = {
-  value: V;
-  label: string;
-  disabled?: boolean;
-};
-
 export function Select<V extends string = string>({
   value,
   options,

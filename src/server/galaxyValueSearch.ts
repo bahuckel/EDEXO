@@ -125,7 +125,7 @@ const SPREAD_CELLS = 500;
  * **12 x 6 pixels** on a 1,441-pixel-wide galaxy. He saw them and asked what the line of diamonds
  * was, which is the correct reaction to a distribution collapsed onto one point.
  *
- * So the map gets a second, spatial sample: the dearest system in each sector cell that matched,
+ * So the map gets a second, spatial sample: the system with the most species in each sector cell that matched,
  * over the whole galaxy. One per cell rather than the top N overall, because the top N overall
  * would cluster in whichever corner happens to be richest and tell the same kind of lie in a
  * different place.
@@ -341,7 +341,6 @@ export function galaxySpeciesCatalogue(): GalaxySpeciesCatalogueDTO {
   return catalogue;
 }
 
-/** Test seam. */
 /**
  * Every system's recorded value at 1× (owner 2026-09-28: the index is other commanders' records, so
  * first footfall is mostly gone there), in units of 100,000 CR, saturating at 65,535 (6.5 bn).

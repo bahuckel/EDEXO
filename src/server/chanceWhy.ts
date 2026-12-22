@@ -78,7 +78,6 @@ function fieldLabel(path: string, scan: PlanetScan, rec: ExplorationScanRecord |
   return null;
 }
 
-/** One genus's cell of the genus prior, as words: "HMC · 1 signal · carbon dioxide · 180–199 K · K star". */
 /** "0.005–0.01 atm" for a band index of {@link GENUS_PRIOR_PRESSURE_BANDS_ATM} (and the gravity bands, in g). */
 function bandWords(b: string | undefined, edges: readonly number[], unit: string): string | null {
   const i = Number(b);
@@ -88,6 +87,7 @@ function bandWords(b: string | undefined, edges: readonly number[], unit: string
   return `${edges[i - 1]}–${edges[i]} ${unit}`;
 }
 
+/** One genus's cell of the genus prior, as words: "HMC · 1 signal · carbon dioxide · 180–199 K · K star". */
 function cellWords(cell: string): string {
   const all = cell.split("|");
   // The pressure / gravity cells carry two more fields after the temperature band (genusPriorCells); P0v and L0v

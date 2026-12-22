@@ -36,7 +36,6 @@ export function onSpeciesReload(listener: () => void): void {
   reloadListeners.add(listener);
 }
 
-/** Which load of the species database and price list this is: per-body caches are keyed on it. */
 /**
  * The per-body results built on the species data (snapshot.ts's computeBody, the match cache) dropped: the next read
  * computes them again. A reload of the tree does it, and so does "Refresh exomastery" (speciesCacheReload.ts), which
@@ -48,6 +47,7 @@ export function dropSpeciesComputed(): void {
   bumpMatchCacheEpoch();
 }
 
+/** Which load of the species database and price list this is: per-body caches are keyed on it. */
 export function speciesGeneration(): number {
   return speciesDataGeneration;
 }
@@ -104,7 +104,7 @@ export function getCachedSpeciesDatabase(): SpeciesDatabase {
   The Encyclopedia's rows, built once per species database (UI review P5, 2026-09-29). Building them
   re-read every species' files on every open of
   the Encyclopedia; the files only change when the feeder or a photo refresh reloads the species
-  caches, which clears this one too (edexoBootstrap `reloadSpeciesDerivedCaches`).
+  caches, which clears this one too (speciesCacheReload.ts `reloadSpeciesDerivedCaches`).
 */
 let encyclopediaCache: { db: SpeciesDatabase; rows: EncyclopediaSpeciesRowDTO[] } | null = null;
 

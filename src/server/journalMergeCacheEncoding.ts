@@ -115,7 +115,7 @@ function encodeScan(scan: PlanetScan, body: BodyExoState): Record<string, unknow
   return out;
 }
 
-/** Mutates in place: the object graph comes straight from `JSON.parse` and is not shared. */
+/** Mutates in place: the object graph comes straight from `v8.deserialize` and is not shared. */
 function decodeScan(raw: Record<string, unknown>, body: Record<string, unknown>): PlanetScan {
   if (!("BodyName" in raw)) raw.BodyName = body.bodyName;
   if (!("BodyID" in raw)) raw.BodyID = body.bodyId;

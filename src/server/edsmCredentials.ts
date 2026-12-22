@@ -1,13 +1,11 @@
 /**
  * The commander's own EDSM account, and why the feature asks for one.
  *
- * §20.1 measured that **no API key is technically required**: every endpoint this app touches —
- * `api-system-v1/bodies`, `api-v1/systems`, `api-status-v1/elite-server` — is public, and a key is
- * only meaningful on the authenticated ones (`api-logs-v1`, `api-commander-v1`) that it never calls.
- * Sending a key to a public endpoint authenticates nothing.
+ * Where the key goes: only to EDSM's own authenticated endpoints, `api-journal-v1` (sending the journal, when
+ * switched on: edsmUpload.ts) and `api-commander-v1/get-materials` (colonize/edsmCommanderCargo.ts). The look-ups —
+ * `api-system-v1/bodies`, `api-v1/systems`, `api-status-v1/elite-server` — are public and need none.
  *
- * The owner still requires one to enable auto-fetch, and that is a defensible call for reasons that
- * have nothing to do with authentication:
+ * Auto-fetch asks for one all the same, for reasons that have nothing to do with authentication:
  *
  * - **Consent with friction.** A toggle that starts sending a third party your position on every
  *   jump should cost more than one click. Going to

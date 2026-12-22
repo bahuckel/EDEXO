@@ -20,9 +20,9 @@ interface IndexStatus {
   /** Systems in the bio index here and on the release (owner, 2026-10-12: systems, not megabytes). */
   systemsHere?: number | null;
   systemsOnRelease?: number | null;
-  /** The stations and neutron stars come in the same download (owner, 2026-10-13: "combined index"). */
   /** The combined download is running (a part may be between files). */
   busy?: boolean;
+  /** The stations and neutron stars come in the same download (owner, 2026-10-13: "combined index"). */
   extrasMissing?: number;
   extraBytes?: number;
 }

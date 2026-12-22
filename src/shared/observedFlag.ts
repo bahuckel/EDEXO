@@ -91,13 +91,6 @@ export function mergeObservation(current: ObservedFlag, next: Observation): Obse
   return { value: false, source: next.source, seenAt: next.seenAt };
 }
 
-/** Fold many observations. Order-independent by construction — see {@link mergeObservation}. */
-export function mergeObservations(observations: readonly Observation[]): ObservedFlag {
-  let flag: ObservedFlag = UNOBSERVED;
-  for (const o of observations) flag = mergeObservation(flag, o);
-  return flag;
-}
-
 /** Milliseconds since the observation, or null when there is nothing to age. */
 export function observationAgeMs(flag: ObservedFlag, now: number = Date.now()): number | null {
   if (!flag.seenAt) return null;

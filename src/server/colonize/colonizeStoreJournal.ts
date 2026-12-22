@@ -18,8 +18,10 @@ function fileKey(p: string): string {
   return process.platform === "win32" ? r.toLowerCase() : r;
 }
 
-/** Bump when HISTORY_EVENTS reads more: every journal folder is read once more on the next start. */
-/** 3 (2026-10-23): the delivery ledger (credits by week) needs every ColonisationContribution read once. */
+/**
+ * Bump when HISTORY_EVENTS reads more: every journal folder is read once more on the next start.
+ * 3 (2026-10-23): the delivery ledger (credits by week) needs every ColonisationContribution read once.
+ */
 const HISTORY_VERSION = 3;
 
 /**

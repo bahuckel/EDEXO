@@ -130,9 +130,6 @@ export function speciesMatchesExcludingTempPressure(
 }
 
 /**
- * Strict match: temp/pressure are hard gates using estimated surface band vs species range.
- */
-/**
  * A moon-grower on a planet round a star (owner, 2026-10-09): Concha labiata's star-orbiting share
  * against renibus's in the same climate, 3.4 % / 22 % (a year of EDDN: 926 of its 27,415 bodies).
  */

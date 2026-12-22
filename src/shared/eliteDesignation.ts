@@ -64,12 +64,12 @@ export function parseDesignationTailFromFullBodyName(bodyName: string): ParsedDe
   return null;
 }
 
-/**
- * Sort map nodes / siblings by in-game designation (star letters, major, moon a…z), not journal `bodyId`.
- */
 /** One collator for every comparison: `localeCompare` with options builds one per call. */
 const BASE = new Intl.Collator("en", { sensitivity: "base" });
 
+/**
+ * Sort map nodes / siblings by in-game designation (star letters, major, moon a…z), not journal `bodyId`.
+ */
 export function compareByParsedDesignationOrBodyId(
   shortA: string,
   shortB: string,

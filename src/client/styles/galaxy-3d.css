@@ -1606,7 +1606,7 @@
 .g3d-neutron-table tr.is-waypoint td {
   color: var(--accent);
 }
-/* The route being flown: the stop on the clipboard (NeutronLiveStops.tsx). */
+/* The route being flown: the stop on the clipboard (NeutronLiveStops, NeutronHopTable.tsx). */
 .g3d-neutron-table tr.is-next td {
   background: var(--accent-a06);
   font-weight: 600;

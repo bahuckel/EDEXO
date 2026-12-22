@@ -236,11 +236,6 @@ export function codexRegionKeysFromLine(line: {
 }
 
 /**
- * The colours of this species not yet logged in this region, from the colour label the app shows
- * ("Green", "Cyan or Orange", "(unknown)"). With no colour to go on the question becomes "any colour
- * of it here?". Null when nothing is new.
- */
-/**
  * The colours a row's colour label names: "Green" → ["Green"], "Cyan or Orange" → both, and [] for an unknown colour
  * ("(unknown)", "(depends on …)", empty). [CODEX], [CODEX FIRST] and [RARE] read the label through this one split.
  */
@@ -253,6 +248,11 @@ export function colourLabelOptions(colourLabel: string | null | undefined): stri
     .filter(Boolean);
 }
 
+/**
+ * The colours of this species not yet logged in this region, from the colour label the app shows
+ * ("Green", "Cyan or Orange", "(unknown)"). With no colour to go on the question becomes "any colour
+ * of it here?". Null when nothing is new.
+ */
 export function codexNewColoursInRegion(
   logged: ReadonlySet<string>,
   region: string,

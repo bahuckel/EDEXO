@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Builds native/ (1.3.1, owner 2026-10-25: "use Rust") and copies the two Windows helpers to build/native/:
+ * Builds native/ (1.3.1, owner 2026-10-25: "use Rust") and copies the Windows helpers to build/native/, among them
  * edexo-fgwatch.exe (the HUD's foreground watcher, shipped in resources/edexo/ by electron-builder.cjs) and
  * EDExoCompare-Client-CLI.exe (the console client, which starts the Server-CLI beside it; scripts/dist-win-cli.mjs),
  * then edexo_hud.dll (the cockpit HUD, native/edexo-hud/build.mjs). Needs Rust (cargo) and the Visual Studio C++ build

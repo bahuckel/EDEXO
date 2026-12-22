@@ -37,7 +37,7 @@ export function toHex(c: Rgb): string {
 */
 export const PHONE = /[?&]phone=1(&|$)/.test(String(location.search || ""));
 /*
-  The cockpit's copy (electron/hudCockpit.cjs, owner test): drawn off screen for edexo_hud.dll, so it has no place on
+  The cockpit's copy (electron/hudCockpit.cjs): drawn off screen for edexo_hud.dll, so it has no place on
   a screen; the angle is the one set, as a HUD at the top right has it.
 */
 export const COCKPIT = /[?&]cockpit=1(&|$)/.test(String(location.search || ""));
@@ -176,7 +176,7 @@ export function readScale(): number {
 /*
   Background opacity (owner, 2026-09-14): the panel fill's alpha only — text, icons and lines
   stay solid, and the fill keeps its colour; the slider decides how much of the game shows
-  through it. 42 % is the design default.
+  through it. 45 % is the default.
 */
 export function readOpacity(): number {
   if (PHONE) return 0.7;

@@ -120,7 +120,7 @@ export interface DiagnosticsInput {
   log: LoggedLine[];
   /**
    * The server process's memory (owner, 2026-10-26: his server sat at 614 MB while a profile copy settled near
-   * 200 MB; the galaxy files are buffers outside the heap and stay until five idle minutes after the last map
+   * 200 MB; the galaxy files are buffers outside the heap and stay until two idle minutes after the last map
    * request). Absent in older callers and tests.
    */
   memory?: {

@@ -108,8 +108,8 @@ export function edsmGasName(journalName: string): string {
  *
  * Only these pass. The profile builder flattens every numeric field it finds into a parameter, and
  * the capture carries more than EDSM does — scan positions (`signals.organics[n].lat`), codex entry
- * ids, mining signals, `meanAnomaly`, `ascendingNode`. The first import let them through and they
- * became 56 histogram parameters that mean nothing about where a plant grows.
+ * ids, mining signals. The first import let them through and they became 56 histogram parameters that
+ * mean nothing about where a plant grows.
  */
 const EDSM_BODY_FIELDS = new Set([
   "id", "id64", "bodyId", "name", "discovery", "type", "subType", "parents", "distanceToArrival",

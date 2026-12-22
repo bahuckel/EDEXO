@@ -394,7 +394,7 @@ export function speciesMatchesCriteria(
     "506" and clears any minimum a row could write, so the gate could only ever fire on hydrated
     data. `journalPressureToAtm` is the conversion the rest of the app already uses.
 
-    **Soft, on every miss.** A pressure band is a measured separator, not an impossibility: Osseus
+    **Soft when it is outside** (a scan without a pressure is a hard miss). A pressure band is a measured separator, not an impossibility: Osseus
     discus lives above ~0.01 atm on 99 % of its bodies and spiralis below it on 99 %, and the 1 % on
     the wrong side are real plants. A hard gate hid them; this demotes them with the reason shown.
   */

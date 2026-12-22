@@ -38,20 +38,10 @@ export const GAS_BAND_NOTE = "every observed body for it sits inside that band."
 
 type PendingMatch = Omit<SpeciesMatch, "photoUrl" | "photoNote" | "priceCredits">;
 
-/**
- * Never let a demotion contradict the game's own signal count.
- *
- * The observation term demotes a species that has never been seen under this kind of star, and on a
- * handful of bodies that took the shown list below the number of genera the game reports — which is
- * impossible, and shows up in the probe as a provable data defect. The count is not a preference:
- * `k` genera are down there whatever our corpus has seen.
- *
- * So demotions are handed back, weakest evidence first, until the shown list can satisfy the count
- * again. Only rows demoted *solely* by the host-star observation term are eligible: a candidate that
- * also disagrees on temperature or planet class was not demoted by this and must not be rescued by
- * it. Restoring by ascending determinism means the species whose host star matters least gives way
- * first, which is the same ordering the demotion itself was decided on.
- */
+/** A row's soft-band factor, to carry over when it is restored. */
+const factorOf = (m: PendingMatch): { presenceFactor?: number } =>
+  m.presenceFactor !== undefined ? { presenceFactor: m.presenceFactor } : {};
+
 /**
  * A genus the DSS named keeps at least one row on the shown list.
  *
@@ -72,10 +62,6 @@ type PendingMatch = Omit<SpeciesMatch, "photoUrl" | "photoNote" | "priceCredits"
  * One row per named genus, the least-objected-to first. Everything else stays demoted: this is a
  * floor under the shown list, not a reprieve for the whole genus.
  */
-/** A row's soft-band factor, to carry over when it is restored. */
-const factorOf = (m: PendingMatch): { presenceFactor?: number } =>
-  m.presenceFactor !== undefined ? { presenceFactor: m.presenceFactor } : {};
-
 function restoreNamedGenera(
   strict: PendingMatch[],
   unlikely: PendingMatch[],
@@ -137,6 +123,20 @@ function restoreNamedGenera(
   unlikely.push(...keep);
 }
 
+/**
+ * Never let a demotion contradict the game's own signal count.
+ *
+ * The observation term demotes a species that has never been seen under this kind of star, and on a
+ * handful of bodies that took the shown list below the number of genera the game reports — which is
+ * impossible, and shows up in the probe as a provable data defect. The count is not a preference:
+ * `k` genera are down there whatever our corpus has seen.
+ *
+ * So demotions are handed back, weakest evidence first, until the shown list can satisfy the count
+ * again. Only rows demoted *solely* by the host-star observation term are eligible: a candidate that
+ * also disagrees on temperature or planet class was not demoted by this and must not be rescued by
+ * it. Restoring by ascending determinism means the species whose host star matters least gives way
+ * first, which is the same ordering the demotion itself was decided on.
+ */
 export function restoreDemotionsBelowSignalCount(
   strict: PendingMatch[],
   unlikely: PendingMatch[],
@@ -487,28 +487,6 @@ export function weighOutsideStarlight(
 }
 
 /**
- * Of two or more species of one genus shown together, demote the one the region barely records.
- *
- * The absence rule judges a species against the galaxy's biology as a whole and cannot see "12
- * divisa against thousands of cultro" — divisa clears it in Galactic Centre at 0.022 %. Given that
- * the genus is on the body, the record's answer to *which species* is each one's share of its genus
- * in the region; under `REGION_GENUS_SHARE_MIN` it is the rare one. See `shared/regionAbsence.ts`.
- *
- * A share cut alone cannot tell a species that is out of place from one that is a minority
- * everywhere, so a second test compares siblings directly: each one's regional share over its
- * galaxy-wide share, against the favourite's. Under `REGION_SIBLING_DEPLETION` of the favourite, it
- * is out of place — Tubus compagibus beside cavas in the Trojan Belt — while Bacterium scopulum,
- * rare everywhere, stays beside verrata. A species holding `REGION_SIBLING_DEPLETION_MAX_SHARE` of
- * its genus there is not out of place, whatever the ratio (Sinuous Tubers Prasinum, 18 % of them in
- * Inner Scutum-Centaurus, dominant in Empyrean Straits).
- *
- * **A tie-breaker, never an eviction.** It only acts between siblings that are shown together, and
- * never demotes the last one standing. Run as a per-species gate it demoted Fonticulua fluctus in
- * Inner Orion Spur — the commander's rarest find, 20 M — on bodies where it was the only Fonticulua
- * shown, and `restoreNamedGenera` then put back a *different* species to fill the named genus. A
- * rare species alone in its slot is still the best answer the body has.
- */
-/**
  * Kelvin either side of a species' observed temperature envelope still read as inside it.
  *
  * The envelope's edges are the coldest and hottest bodies a profile happens to hold, to the decimal.
@@ -547,6 +525,28 @@ export function demoteRegionallyDepleted(
   }
 }
 
+/**
+ * Of two or more species of one genus shown together, demote the one the region barely records.
+ *
+ * The absence rule judges a species against the galaxy's biology as a whole and cannot see "12
+ * divisa against thousands of cultro" — divisa clears it in Galactic Centre at 0.022 %. Given that
+ * the genus is on the body, the record's answer to *which species* is each one's share of its genus
+ * in the region; under `REGION_GENUS_SHARE_MIN` it is the rare one. See `shared/regionAbsence.ts`.
+ *
+ * A share cut alone cannot tell a species that is out of place from one that is a minority
+ * everywhere, so a second test compares siblings directly: each one's regional share over its
+ * galaxy-wide share, against the favourite's. Under `REGION_SIBLING_DEPLETION` of the favourite, it
+ * is out of place — Tubus compagibus beside cavas in the Trojan Belt — while Bacterium scopulum,
+ * rare everywhere, stays beside verrata. A species holding `REGION_SIBLING_DEPLETION_MAX_SHARE` of
+ * its genus there is not out of place, whatever the ratio (Sinuous Tubers Prasinum, 18 % of them in
+ * Inner Scutum-Centaurus, dominant in Empyrean Straits).
+ *
+ * **A tie-breaker, never an eviction.** It only acts between siblings that are shown together, and
+ * never demotes the last one standing. Run as a per-species gate it demoted Fonticulua fluctus in
+ * Inner Orion Spur — the commander's rarest find, 20 M — on bodies where it was the only Fonticulua
+ * shown, and `restoreNamedGenera` then put back a *different* species to fill the named genus. A
+ * rare species alone in its slot is still the best answer the body has.
+ */
 export function demoteRegionallyRareSiblings(
   strict: Omit<SpeciesMatch, "photoUrl" | "photoNote" | "priceCredits">[],
   unlikely: Omit<SpeciesMatch, "photoUrl" | "photoNote" | "priceCredits">[],

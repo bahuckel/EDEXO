@@ -192,10 +192,6 @@ h1{margin:0 0 .6rem;font-size:1.1rem;color:#ff6a1a}p{margin:.6rem 0}code{color:#
 access key that the launcher shows under <strong>Network settings &rarr; LAN</strong>.</p>
 <p>Open the full link from there — it ends in <code>?k=…</code> — and this device stays paired.</p></main>`;
 
-/**
- * Express guard. Pass `null` to disable it entirely (loopback-only binds, where there is nothing
- * to protect against that a local process could not already do).
- */
 /** A host name (no port) that means this PC. */
 export function isLoopbackHostName(host: string): boolean {
   const h = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
@@ -301,6 +297,10 @@ export const localOnly: RequestHandler = (req, res, next) => {
   res.status(403).json({ ok: false, error: "This can only be changed on the PC running the app." });
 };
 
+/**
+ * Express guard. Pass `null` to disable it entirely (loopback-only binds, where there is nothing
+ * to protect against that a local process could not already do).
+ */
 export function createLanAuthGuard(lanKey: string | null): RequestHandler {
   return (req, res, next) => {
     if (!lanKey) {

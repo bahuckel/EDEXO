@@ -133,7 +133,6 @@ export interface JournalSystemInfo {
   starSystem: string;
 }
 
-/** Discovery scanner body tally from journal `FSSDiscoveryScan` + completion from `FSSAllBodiesFound`. */
 /**
  * See `GameStateStore.systemKind`. All but `empty` pay no first-footfall bonus (unless this
  * commander discovered the system).
@@ -143,6 +142,7 @@ export type SystemKind = "bubble" | "colony" | "colonising" | "facility" | "empt
 /** Signs of life read off an arrival line — see `signsOfLife` in `gameState.ts`. */
 export type SystemLife = "populated" | "claimed" | "facility";
 
+/** Discovery scanner body tally from journal `FSSDiscoveryScan` + completion from `FSSAllBodiesFound`. */
 export interface DScanBodiesDTO {
   /** `SystemName` from the honk line (confirm against galaxy map). */
   systemName: string;
@@ -291,9 +291,12 @@ export interface NotableBodyInfo {
 }
 
 /**
- * Launcher-sized status. Everything the launcher window renders (lamp, journal folder, file count,
- * connect URLs, boot splash) without touching the snapshot builder — see GET /api/status.
+ * A command for the app pages from a key bind (owner, 2026-10-02): step the body tabs back or on, or
+ * (2026-10-06) the main window's screen tabs. Sent over the socket as `{ type: "uiCommand", payload }`
+ * to the app channel only.
  */
+export type UiCommand = { cmd: "bodyTab"; dir: -1 | 1 } | { cmd: "screenTab"; dir: -1 | 1 };
+
 /**
  * The radar's own frame, sent on its own so it is not gated on a snapshot rebuild.
  *
@@ -304,13 +307,6 @@ export interface NotableBodyInfo {
  * matter how often `Status.json` was read. These two fields are the whole of what it draws, they
  * come straight off the store, and they cost nothing to build — so they go out on every poll.
  */
-/**
- * A command for the app pages from a key bind (owner, 2026-10-02): step the body tabs back or on, or
- * (2026-10-06) the main window's screen tabs. Sent over the socket as `{ type: "uiCommand", payload }`
- * to the app channel only.
- */
-export type UiCommand = { cmd: "bodyTab"; dir: -1 | 1 } | { cmd: "screenTab"; dir: -1 | 1 };
-
 export interface ExoLiveDTO {
   exoOrganicOverlay: ExoOrganicOverlayDTO | null;
   exoMinimap: ExoMinimapDTO | null;

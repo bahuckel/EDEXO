@@ -1,5 +1,5 @@
-// edexo_hud.dll P2: EDEXO's picture drawn into an area of a cockpit panel's surface texture, so it rides the cockpit
-// exactly as the game's own panel does (HUD float, owner test only; docs/spec-hud-float-14122026.md §13). See overlay.h.
+// edexo_hud.dll: EDEXO's picture drawn into an area of a cockpit panel's surface texture, so it rides the cockpit
+// exactly as the game's own panel does. See overlay.h.
 //
 // The game renders its cockpit UI into a few surface textures, then draws each as a holo panel in the cockpit
 // (hooks.cpp finds those draws). At such a draw of the chosen surface, the surface is copied into a texture of ours, the
@@ -106,7 +106,7 @@ bool FileTime(const std::wstring& path, FILETIME* t) {
 }
 
 const char kDefaultIni[] =
-    "; EDEXO cockpit HUD (owner test only). Read again within a second when it changes; nothing to restart.\r\n"
+    "; EDEXO cockpit HUD. Read again within a second when it changes; nothing to restart.\r\n"
     "; overlay: 1 draws the picture, 0 stops.\r\n"
     "; surface: which cockpit panel surface, by its shape at 4K: 2200x1800, 3072x660, 2048x1280 or 1024x1534.\r\n"
     "; rect: x y width height, as shares of that surface (0..1, from its top left).\r\n"

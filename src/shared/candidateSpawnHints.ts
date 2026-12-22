@@ -4,21 +4,6 @@ import { colourFromMaterials } from "./speciesColour.js";
 import { colourVariantLabel, resolveColourVariant, type MaterialReading } from "./colourVariants.js";
 
 /**
- * Short morph colour for candidate title line from host star + genus `meta.color_variants` stellar map.
- * Material-driven genera (no reliable star→colour) return `(unknown)`.
- */
-/**
- * The colour variant a candidate will turn out to be, or "(unknown)" when nothing decides it.
- *
- * Two rules, and the material one was never tried. A material-driven species returned "(unknown)"
- * on the first line without looking at anything — reported on Bacterium Vesicula, on a body whose
- * only colour-driving material was yttrium, which its own rule maps to Lime. The rule was in the
- * data; the loader was not carrying it and this function would not have used it anyway.
- *
- * `materials` is the body's scan list. Without it the material rule cannot run and the answer is
- * honestly unknown rather than guessed from the star, which decides a different set of species.
- */
-/**
  * Genera whose species are one colour each: the colour is in the name ("Luteolum Anemone", "Brain
  * Tree Aureum", "Sinuous Tubers Roseum") or there is only one (Bark Mounds, Amphora Plant, Crystalline
  * Shards, Ingensradices). The codex logs them without a colour, so there is nothing to predict, and
@@ -40,7 +25,18 @@ export function speciesHasColourVariants(entry: Pick<SpeciesEntry, "genusDataDir
   return !ONE_COLOUR_GENERA.has(entry.genusDataDir);
 }
 
-/** A colour label, "(unknown)", or "" for a species with no colour variants. */
+/**
+ * The colour variant a candidate will turn out to be, or "(unknown)" when nothing decides it.
+ *
+ * Two rules, and the material one was never tried. A material-driven species returned "(unknown)"
+ * on the first line without looking at anything — reported on Bacterium Vesicula, on a body whose
+ * only colour-driving material was yttrium, which its own rule maps to Lime. The rule was in the
+ * data; the loader was not carrying it and this function would not have used it anyway.
+ *
+ * `materials` is the body's scan list. Without it the material rule cannot run and the answer is
+ * honestly unknown rather than guessed from the star, which decides a different set of species.
+ * A colour label, "(unknown)", or "" for a species with no colour variants.
+ */
 export function candidateMorphColorShortLabel(
   entry: SpeciesEntry,
   hostStarType?: string | null,
@@ -89,18 +85,6 @@ export function candidateMorphColorShortLabel(
 }
 
 /**
- * The colour, when the host star is not one star but a set.
- *
- * A body orbiting a barycentre has no single host — `AB 1` is lit by A and B, `BCD 3` by three — and
- * the app has always refused to pick one of them, for good reason: choosing a star the body does not
- * orbit is how an M-dwarf observation reached Electricae pluma from a neutron-star system. Refusing
- * to choose is right; refusing to *say anything* threw away what is actually known. If every host
- * would give the same colour, that colour is certain. If they differ, naming both beats "(unknown)".
- *
- * The `" or "` form is understood downstream: the photograph is the first of those colours somebody
- * has taken (`variantPhotoUrlFor`), never a colour the body cannot grow.
- */
-/**
  * The colour for a body lit by several stars, brightest first (owner, 2026-09-28: "if a star has no
  * color, check for other bodies with luminosity in the system for color, if not, fallback to
  * (unknown) color, do not assume F"). The first star whose class has a colour row decides.
@@ -120,6 +104,18 @@ export function candidateMorphColorLabelByLight(
   return "(unknown)";
 }
 
+/**
+ * The colour, when the host star is not one star but a set.
+ *
+ * A body orbiting a barycentre has no single host — `AB 1` is lit by A and B, `BCD 3` by three — and
+ * the app has always refused to pick one of them, for good reason: choosing a star the body does not
+ * orbit is how an M-dwarf observation reached Electricae pluma from a neutron-star system. Refusing
+ * to choose is right; refusing to *say anything* threw away what is actually known. If every host
+ * would give the same colour, that colour is certain. If they differ, naming both beats "(unknown)".
+ *
+ * The `" or "` form is understood downstream: the photograph is the first of those colours somebody
+ * has taken (`variantPhotoUrlFor`), never a colour the body cannot grow.
+ */
 export function candidateMorphColorShortLabelForHosts(
   entry: SpeciesEntry,
   hostStarTypes: readonly (string | null | undefined)[] | null | undefined,

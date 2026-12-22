@@ -39,7 +39,7 @@ export const LANDING_MINUTES = 1.2;
  */
 export const SAMPLING_MINUTES_PER_GENUS = 2.5;
 
-/**
+/*
  * Why there is no supercruise term.
  *
  * B2 asked for value per minute including the flight, and the journal cannot supply it. Timing

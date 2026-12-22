@@ -99,7 +99,7 @@ export function judgeRegionalPresence(count: number, bioSystems: number): Region
  * answer is the species' share of the genus there.
  *
  * Calibrated over 78,343 genus slots from the Spansh corpus, an EDDN capture and the commander's
- * journals (`scripts/probes/precision-region-share.ts`):
+ * journals:
  *
  * ```
  *   cut      truth lost   species per slot   exactly one     journal truth

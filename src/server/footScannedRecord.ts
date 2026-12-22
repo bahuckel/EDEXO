@@ -58,10 +58,6 @@ import {
 } from "./footScannedProfile.js";
 
 /**
- * Persist one confirmed exobiology species from `ScanOrganic` (`Analyse` and/or `Sample`) plus planet stats.
- * Runs for **all** merged journal systems when a detailed `Scan` row exists for that body key.
- */
-/**
  * The smallest `SystemAddress` the game could plausibly issue.
  *
  * ED packs sector coordinates and a body-count seed into a 64-bit value, so a real one is enormous:
@@ -83,6 +79,10 @@ function isPlausibleSystemAddress(address: number): boolean {
   return Number.isFinite(address) && address >= MIN_SYSTEM_ADDRESS;
 }
 
+/**
+ * Persist one confirmed exobiology species from `ScanOrganic` (`Analyse` and/or `Sample`) plus planet stats.
+ * Runs for **all** merged journal systems when a detailed `Scan` row exists for that body key.
+ */
 export function recordFootScanned(
   projectRoot: string,
   meta: {
@@ -284,10 +284,6 @@ export function resolveEntryForCatalogRow(e: FootScannedEntry, db: SpeciesDataba
 }
 
 /**
- * Adds learned `SpeciesMatch` rows from `foot_scanned.json` when DSS/signals are under-satisfied vs the DB,
- * and a prior on-foot record is a **close** profile match (same `PlanetClass` + atmosphere; T/P within ±10%).
- */
-/**
  * The rows learned candidates are drawn from: this commander's own catalog, plus every find in the
  * shared-exomastery folder it does not already hold (§S — other commanders' finds count exactly like
  * your own; your own backups bring back what the journals lost). A shared row carries who reported it.
@@ -340,6 +336,10 @@ export function ownFootEntriesNewestFirst(projectRoot: string): FootScannedEntry
   return rows;
 }
 
+/**
+ * Adds learned `SpeciesMatch` rows from `foot_scanned.json` when DSS/signals are under-satisfied vs the DB,
+ * and a prior on-foot record is a **close** profile match (same `PlanetClass` + atmosphere; T/P within ±10%).
+ */
 export function augmentMatchesWithFootCatalog(
   matches: SpeciesMatch[],
   body: BodyExoState,

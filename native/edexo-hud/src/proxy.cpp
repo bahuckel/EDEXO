@@ -1,11 +1,10 @@
-// edexo_hud.dll: EDEXO's cockpit HUD DLL (HUD float, owner test only, branch hud-float, never shipped until the owner
-// says; docs/spec-hud-float-14122026.md §13). P1: it loads behind EDHM (3DMigoto's `[System] proxy_d3d11 =
+// edexo_hud.dll: EDEXO's cockpit HUD DLL, shipped since 1.4.8. It loads behind EDHM (3DMigoto's `[System] proxy_d3d11 =
 // edexo_hud.dll`) or alone as the game's d3d11.dll, passes every d3d11 call on to Windows' own System32 d3d11.dll
 // unchanged, and watches the device the game creates (hooks.cpp). Display-only: no memory reads, no input.
 //
 // The approach (exports passed through by jump thunks, device creation wrapped, vtable slots patched) follows the MIT
 // projects that already do this for Elite Dangerous: arturbac/edworld and the EDVR unofficial patch
-// (characterecho-sean/edvr-unofficial-patch). No code is copied from them in P1.
+// (characterecho-sean/edvr-unofficial-patch). No code is copied from them.
 #include <windows.h>
 #include <d3d11.h>
 

@@ -47,14 +47,6 @@ export interface GalaxyValueHitDTO {
   bodyCount: number;
 }
 
-/**
- * What a commander asked the galaxy for.
- *
- * Price and species are alternatives, not a pair. Choosing *Stratum tectonicas* fixes the price at
- * 19,010,800, so a price filter beside it is either redundant or contradictory — the UI disables it
- * and says why. Choosing the *genus* Stratum leaves eight species spanning 1 M to 19 M, where "at
- * least 10 M" is a real question, so price stays live.
- */
 /** One row of the genus/species picker: what can be searched for, and what it pays. */
 export interface GalaxySpeciesOptionDTO {
   speciesId: string;
@@ -94,6 +86,14 @@ export interface CommanderSectorsDTO {
   rows: CommanderSectorDTO[];
 }
 
+/**
+ * What a commander asked the galaxy for.
+ *
+ * Price and species are alternatives, not a pair. Choosing *Stratum tectonicas* fixes the price at
+ * 19,010,800, so a price filter beside it is either redundant or contradictory — the UI disables it
+ * and says why. Choosing the *genus* Stratum leaves eight species spanning 1 M to 19 M, where "at
+ * least 10 M" is a real question, so price stays live.
+ */
 export interface GalaxyValueQueryDTO {
   /**
    * Minimum **system** total, in credits, at 1x list price.
@@ -354,7 +354,6 @@ export interface BacklogSystemDTO {
   bodies: number;
   /** Summed guaranteed floor across this system's unfinished bodies, at 5x. */
   floorCr: number;
-  /** Summed ceiling. */
   /** This commander scanned the main star first. */
   firstDiscovery: boolean;
   /** Every body here has a journal statement that it is unwalked. */

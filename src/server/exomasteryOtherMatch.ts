@@ -252,14 +252,14 @@ export function exomasteryOtherMatchCardDeckScore(cards: OtherMatchDetailCardDTO
   return Math.round(sum * 1000) / 1000;
 }
 
-/**
- * Candidate species — “Other match details”: compact feeder vs body chips (priority + colors align with encyclopedia deviation tiers).
- */
 /** Whether a candidate's similarity was measured, which narrows its deck (see {@link buildOtherMatchDetailDecks}). */
 export function otherMatchHasSimilarity(similarityPercent: number | null | undefined): boolean {
   return similarityPercent != null && Number.isFinite(similarityPercent) && similarityPercent >= 0;
 }
 
+/**
+ * Candidate species — “Other match details”: compact feeder vs body chips (priority + colors align with encyclopedia deviation tiers).
+ */
 export function buildOtherMatchDetailCards(
   profile: ExomasteryProfileV1,
   scan: PlanetScan,

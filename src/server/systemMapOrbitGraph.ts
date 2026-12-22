@@ -26,10 +26,6 @@ export function isStarOnSystemMap(r: ExplorationScanRecord, starSystemName: stri
   return explorationRecordIsStellar(r) && !explorationRecordHasPlanetSlotDesignation(r, starSystemName);
 }
 
-/**
- * Order siblings like the in-game system map: by designation (major index, then moon a…z), not raw
- * `semiMajorAxis` (journal vs synthetic scales differ, so “planet 7 discovered first” wrongly sat beside the star).
- */
 /*
   Each record's short label and parsed designation, kept across sorts: the comparator used to parse
   both sides on every comparison of every snapshot (~0.7 ms a refresh, profiled 2026-10-01). Records
@@ -50,6 +46,10 @@ function designationOf(r: ExplorationScanRecord, starSystemName: string) {
   return v;
 }
 
+/**
+ * Order siblings like the in-game system map: by designation (major index, then moon a…z), not raw
+ * `semiMajorAxis` (journal vs synthetic scales differ, so “planet 7 discovered first” wrongly sat beside the star).
+ */
 function compareExplorationScanSiblingOrder(
   a: ExplorationScanRecord,
   b: ExplorationScanRecord,

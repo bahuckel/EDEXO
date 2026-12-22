@@ -25,7 +25,6 @@ export function drawerFromUrl(): Drawer {
   const d = new URLSearchParams(window.location.search).get("drawer");
   return d === "finder" || d === "stations" || d === "neutron" ? d : "none";
 }
-/** A Spansh name hit with its coordinates (`/api/system/spansh-search`). */
 /** A name search's hit; `from` who answered it (owner 2026-12-10: "Lookups should show EDEXO-API"), absent = Spansh. */
 export type SpanshFindHit = { systemAddress: number; starSystem: string; x?: number; y?: number; z?: number; from?: "EDEXO-API" };
 export type MineRow = GalaxyMineDTO["systems"][number];

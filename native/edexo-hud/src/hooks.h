@@ -1,4 +1,4 @@
-// edexo_hud.dll's watch on the game's device (HUD float P1, owner test only; docs/spec-hud-float-14122026.md §13).
+// edexo_hud.dll's watch on the game's device.
 #pragma once
 #include <d3d11.h>
 

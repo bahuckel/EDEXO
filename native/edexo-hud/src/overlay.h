@@ -1,5 +1,4 @@
-// edexo_hud.dll P2: EDEXO's picture in a cockpit panel's surface (HUD float, owner test only;
-// docs/spec-hud-float-14122026.md §13). Settings in edexo_hud.ini beside the log, read again within a second of a change;
+// edexo_hud.dll: EDEXO's picture in a cockpit panel's surface. Settings in edexo_hud.ini beside the log, read again within a second of a change;
 // a file named `dump` there saves every cockpit panel surface as a PNG (then the file is removed).
 #pragma once
 #include <d3d11.h>

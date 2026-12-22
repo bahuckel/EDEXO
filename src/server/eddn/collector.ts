@@ -120,15 +120,17 @@ export interface EddnCollector {
   /**
    * The kept bodies, filtered and sorted: by a rule field, "keptAt", "lastAt", "body" (its name), "what" (the one-line
    * summary) or "rules"; `dir` 1 up, -1 down (default: newest, biggest, nearest first, names A to Z).
+   * `total`: rows the filter keeps; `all`: the whole list (what "Empty list" removes).
    */
-  /** `total`: rows the filter keeps; `all`: the whole list (what "Empty list" removes). */
   bodies(q: { text?: string; rule?: string; sort?: string; dir?: 1 | -1; page?: number; size?: number }): { total: number; all: number; rows: EddnBodyRowDTO[] };
   body(key: string): (EddnBodyRowDTO & { codex: BodyCodexHit[]; scan: WatchBody["scan"] }) | null;
   deleteBody(key: string): boolean;
   /** Empties the kept list (owner 2026-12-08: a way to clear it); returns how many were dropped. */
   clearBodies(): number;
-  /** The codex ledger, sorted by "firstAt" (default, newest first), "lastAt", "name", "region", "place", "count" or "newInRegion". */
-  /** `total`: rows the filter keeps; `all`: the whole ledger (what "Empty list" removes). */
+  /**
+   * The codex ledger, sorted by "firstAt" (default, newest first), "lastAt", "name", "region", "place", "count" or "newInRegion".
+   * `total`: rows the filter keeps; `all`: the whole ledger (what "Empty list" removes).
+   */
   codex(q: { newOnly?: boolean; text?: string; sort?: string; dir?: 1 | -1; page?: number; size?: number }): { total: number; all: number; rows: EddnCodexRowDTO[] };
   /**
    * Empties the codex ledger (owner 2026-12-08: "needs an Empty list"); returns how many rows went. What was first

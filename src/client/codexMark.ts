@@ -10,10 +10,6 @@ export function achievementMarkTitle(a: AchievementAdvanceDTO): string {
   return `Advances “${a.name}” — ${list} ${a.variants.length === 1 ? "is" : "are"} not done yet.`;
 }
 
-/**
- * The [CODEX] mark's tooltip (owner, 2026-09-26): which colour would be a new codex entry, and where.
- * The game keeps a codex page per galactic region and every colour variant is an entry of its own.
- */
 /** The tooltip for [CODEX FIRST]. */
 export function codexFirstTitle(
   m: Pick<
@@ -47,6 +43,10 @@ export function codexFirstTitle(
   return `${what}${where} by anyone yet (${sources}) — logging it could make you its first discoverer here.${note} ${missing}`;
 }
 
+/**
+ * The [CODEX] mark's tooltip (owner, 2026-09-26): which colour would be a new codex entry, and where.
+ * The game keeps a codex page per galactic region and every colour variant is an entry of its own.
+ */
 export function codexMarkTitle(
   m: Pick<SpeciesMatch, "codexNewColours" | "codexRegion" | "notInCodex">,
 ): string {

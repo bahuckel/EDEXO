@@ -221,8 +221,6 @@ export function brightestStarTypeFor(
  */
 export const STARLIGHT_READING: LuminosityReading = "magnitude";
 
-/** Light-seconds in an astronomical unit: the irradiance unit below is the Sun's at 1 AU (Earth = 1). */
-
 /**
  * Starlight reaching the body: the sum of every measured star's luminosity over distance², in the
  * Sun's flux at 1 AU (Earth = 1). The same stars and distances the colour rule weighs, so it is

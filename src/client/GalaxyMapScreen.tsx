@@ -3,8 +3,8 @@
  *
  * A separate screen rather than a modal inside the app: the map is something a commander leaves open
  * on a second monitor while flying, which is exactly what `?screen=triage` already exists for. It
- * shares that screen's shape — fetch once, no WebSocket, no live state — because the aggregate only
- * changes when the feeder runs.
+ * shares that screen's shape — fetch once — because the aggregate only changes when the feeder
+ * runs; only the ship's position is asked again, when it moves.
  *
  * ## The galaxy search lives here now (A3)
  *
@@ -183,13 +183,7 @@ export function GalaxyMapScreen() {
     };
   }, []);
 
-  /**
-   * The commander's position, polled (§10.3).
-   *
-   * A slow poll rather than a WebSocket: this screen has no live state and wants three numbers. At
-   * 1280 ly per cell a jump of ~50 ly rarely leaves the cell, so 15 seconds is far finer than the
-   * map can show — and a stale-by-seconds ship is honest in a way that no ship at all is not.
-   */
+  /** The commander's position: once, then whenever the server says it changed. */
   useEffect(() => {
     let cancelled = false;
     const read = () => {
@@ -203,7 +197,6 @@ export function GalaxyMapScreen() {
         });
     };
     read();
-    // Moved when the ship does (R2, 2026-10-24: was asked every 15 s).
     const stop = onServerChange("commander-position", read);
     return () => {
       cancelled = true;
@@ -215,7 +208,7 @@ export function GalaxyMapScreen() {
     <main className="galaxy-screen">
       <header>
         <h1>Where the plants are known to be</h1>
-        {/* The 3D map is being built beside this one (docs/galaxy-plan-28092026.md, G1–G4). */}
+        {/* The 3D map is the main one; this flat one is where a PC without WebGL ends up. */}
         <a className="galaxy-screen__to3d" href="?screen=galaxy">
           3D map (preview)
         </a>

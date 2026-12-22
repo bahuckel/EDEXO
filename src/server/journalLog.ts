@@ -308,7 +308,6 @@ export function words(v: unknown): string {
 const missionName = (o: Line): string =>
   s(o.LocalisedName) || s(o.Name_Localised) || s(o.Name).replace(/_name$/i, "").replace(/_/g, " ");
 
-/** The game's ship ids that turn up without words of their own (Died, Loadout, ShipTargeted at a low scan stage). */
 /** The game's words for a field, unless they are a code themselves ("$ExplorationSuit_Class1_Name;"). */
 const own = (o: Line, k: string): string => {
   const v = o[`${k}_Localised`];

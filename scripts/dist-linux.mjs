@@ -137,7 +137,7 @@ run([
   ...EXECUTABLE.flatMap((f) => ["--exclude", f]),
   folder,
 ]);
-// ...then the four that must run, executable.
+// ...then the ones that must run, executable.
 run(["-rf", plainTar, ...common, "--mode=0755", ...EXECUTABLE]);
 const gz = spawnSync(tar.gzip, ["-9", "-f", plainTar], { stdio: "inherit", env: tar.env });
 if (gz.status !== 0) process.exit(gz.status ?? 1);

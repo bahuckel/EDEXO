@@ -128,7 +128,7 @@ export function ShoppingListView({
   notice?: string | null;
   onSave: (next: ListItem[]) => void;
   onMaterial: (sym: string) => void;
-  /** Modules → Compare with an EDSY build (Fable review E10: the whole job in one step, offered where the list starts). */
+  /** Modules → Paste an EDSY build (Fable review E10: the whole job in one step, offered where the list starts). */
   onPlan: () => void;
 }) {
   // Each line as it counts now: a module's line from the module as it is, done ones left out (listLines.ts; the PC

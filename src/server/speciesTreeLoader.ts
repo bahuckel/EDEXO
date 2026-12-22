@@ -535,9 +535,6 @@ function extractSpeciesRows(parsed: unknown): Record<string, unknown>[] {
 }
 
 /**
- * Load all species from `data/species/<genusDir>/` — prefers `<genus>_new.json`, then `<genus>.json`.
- */
-/**
  * How many bodies a profile needs before its temperature range counts as an envelope.
  *
  * Swept rather than chosen, 2026-09-19, on one cache — decidable bodies and the recall it costs:
@@ -559,15 +556,6 @@ function extractSpeciesRows(parsed: unknown): Record<string, unknown>[] {
  */
 export const OBSERVED_TEMP_MIN_SAMPLES = 50;
 
-/**
- * Hang each species' observed temperature range on its entry, from the exomastery profile.
- *
- * Done here, once at load, so `matchSpecies` can read it without touching the disk — the matcher is
- * called for every species on every body and is deliberately free of file access.
- *
- * Only the range, and only when the profile has enough bodies behind it. A species with no profile,
- * or a thin one, simply gets no envelope and is never demoted for being outside it.
- */
 /**
  * Mark every codex temperature ceiling that a sibling's floor shares.
  *
@@ -596,6 +584,15 @@ function attachSharedTemperatureEdges(species: SpeciesEntry[]): void {
   }
 }
 
+/**
+ * Hang each species' observed temperature range on its entry, from the exomastery profile.
+ *
+ * Done here, once at load, so `matchSpecies` can read it without touching the disk — the matcher is
+ * called for every species on every body and is deliberately free of file access.
+ *
+ * Only the range, and only when the profile has enough bodies behind it. A species with no profile,
+ * or a thin one, simply gets no envelope and is never demoted for being outside it.
+ */
 function attachObservedTemperatureEnvelopes(projectRoot: string, species: SpeciesEntry[]): void {
   for (const entry of species) {
     try {
@@ -616,6 +613,9 @@ function attachObservedTemperatureEnvelopes(projectRoot: string, species: Specie
   }
 }
 
+/**
+ * Load all species from `data/species/<genusDir>/` — prefers `<genus>_new.json`, then `<genus>.json`.
+ */
 export function loadSpeciesDatabaseFromTree(projectRoot: string): SpeciesDatabase {
   // The list describes the tree in memory, so a reload replaces it rather than appending to it.
   clearSpeciesDataWarnings();

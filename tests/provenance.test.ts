@@ -10,30 +10,16 @@ import { describe, expect, it } from "vitest";
 import {
   BODY_DATA_ORIGINS,
   CLAIM_ORIGINS,
-  CLAIM_ORIGIN_HELP,
-  CLAIM_ORIGIN_LABEL,
-  asBodyDataOrigin,
   asClaimOrigin,
-  isFirstHand,
-  isObservedClaim,
   isPublishableClaim,
 } from "../src/shared/provenance.js";
 
 describe("the vocabulary", () => {
-  it("labels and explains every origin", () => {
-    for (const o of CLAIM_ORIGINS) {
-      expect(CLAIM_ORIGIN_LABEL[o]).toBeTruthy();
-      expect(CLAIM_ORIGIN_HELP[o]).toBeTruthy();
-    }
-  });
-
   it("narrows an unknown string instead of trusting it", () => {
     expect(asClaimOrigin("journal")).toBe("journal");
     expect(asClaimOrigin("Journal")).toBe("unknown"); // case is not silently repaired
     expect(asClaimOrigin(null)).toBe("unknown");
     expect(asClaimOrigin("spansh")).toBe("unknown"); // a body origin is not a claim origin
-    expect(asBodyDataOrigin("spansh")).toBe("spansh");
-    expect(asBodyDataOrigin("exomastery")).toBe("unknown"); // and not the reverse either
   });
 
   it("keeps the two vocabularies distinct", () => {
@@ -41,26 +27,6 @@ describe("the vocabulary", () => {
     expect(CLAIM_ORIGINS).toContain("exomastery");
     expect(BODY_DATA_ORIGINS).not.toContain("exomastery");
     expect(BODY_DATA_ORIGINS).not.toContain("eddn");
-  });
-});
-
-describe("what counts as an observation", () => {
-  it("treats only a seen species as observed", () => {
-    expect(isObservedClaim("exomastery")).toBe(true);
-    expect(isObservedClaim("journal")).toBe(true);
-    expect(isObservedClaim("eddn")).toBe(true);
-    // A dump row proves a signal and may only *infer* the species. Counting it as an observation
-    // would let a prediction be read back later as evidence for itself.
-    expect(isObservedClaim("spansh-dump")).toBe(false);
-    expect(isObservedClaim("unknown")).toBe(false);
-    expect(isObservedClaim(null)).toBe(false);
-  });
-
-  it("calls only the commander's own scan first-hand", () => {
-    expect(isFirstHand("journal")).toBe(true);
-    for (const o of CLAIM_ORIGINS.filter((x) => x !== "journal")) {
-      expect(isFirstHand(o)).toBe(false);
-    }
   });
 });
 

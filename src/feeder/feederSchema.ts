@@ -164,19 +164,6 @@ export function migrateSchema(db: Database): void {
   db.exec("CREATE INDEX IF NOT EXISTS idx_sightings_claim_origin ON sightings(claim_origin)");
 
   /**
-   * The constraint that replaces name matching: one row per physical body.
-   *
-   * Partial, so the 476 rows the archives could not name — 319 never hydrated, 157 whose body EDSM
-   * has no record of — do not all collide on NULL. Once it exists, a body arriving under a second
-   * spelling is rejected by the store instead of quietly becoming a second row.
-   *
-   * Created only when the corpus already satisfies it. A `CREATE UNIQUE INDEX` over duplicate rows
-   * throws, and throwing inside `migrateSchema` would make the store unopenable — including by the
-   * `identity` command whose whole job is to list those duplicates so they can be resolved. So the
-   * check runs first and the index simply waits. `UNIQUE(system_id, norm_body)` stays either way:
-   * belt and braces, a body with no ID still cannot duplicate by name.
-   */
-  /**
    * The EDDN body register, schema 3 (INCLUDE-BODY-IDS Phase 4).
    *
    * Separate from `planets` on purpose. `planets` means "a body with at least one confirmed
@@ -213,6 +200,19 @@ export function migrateSchema(db: Database): void {
       ON eddn_bodies(is_footfalled, is_mapped) WHERE bio_signal_count > 0;
   `);
 
+  /**
+   * The constraint that replaces name matching: one row per physical body.
+   *
+   * Partial, so the 476 rows the archives could not name — 319 never hydrated, 157 whose body EDSM
+   * has no record of — do not all collide on NULL. Once it exists, a body arriving under a second
+   * spelling is rejected by the store instead of quietly becoming a second row.
+   *
+   * Created only when the corpus already satisfies it. A `CREATE UNIQUE INDEX` over duplicate rows
+   * throws, and throwing inside `migrateSchema` would make the store unopenable — including by the
+   * `identity` command whose whole job is to list those duplicates so they can be resolved. So the
+   * check runs first and the index simply waits. `UNIQUE(system_id, norm_body)` stays either way:
+   * belt and braces, a body with no ID still cannot duplicate by name.
+   */
   const identityDupes = queryOne<[number]>(
     db,
     `SELECT COUNT(*) FROM (SELECT 1 FROM planets WHERE body_id IS NOT NULL

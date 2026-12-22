@@ -1521,7 +1521,7 @@ function createHudWindows(deps) {
 
       `restoreHudOverlays` reopens last session's set and then hides the stack, so the hotkey brings
       back exactly what the commander left. That leaves `hudHidden` true for the rest of the run, and
-      nothing in the launcher ever cleared it — the launcher has no visibility control at all. So every
+      nothing in the launcher used to clear it. So every
       overlay opened from the picker was hidden the instant it loaded (see the `hudHidden` check further
       down), the picker ticked it as on, and the commander saw nothing. Toggling anything else in the
       picker only opened more invisible windows.

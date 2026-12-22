@@ -6,7 +6,6 @@
 import { runExec, queryOne, queryAll, normSystem, normBody } from "./feederSql.js";
 import type { FeederStore } from "./feederDb.js";
 
-/** Systems with no coordinates yet, display names, for the batch fetch. */
 /**
  * Every planet row with the two names it is keyed by and whatever identity it already carries.
  *
@@ -308,6 +307,7 @@ export function duplicateIdentityGroups(
   ).map((r) => ({ systemId: r[0], systemName: r[1], bodyId: r[2], bodies: String(r[3]).split(" | ") }));
 }
 
+/** Systems with no coordinates yet, display names, for the batch fetch. */
 export function systemsMissingCoords(s: FeederStore): string[] {
   return queryAll<[string]>(
     s.db,

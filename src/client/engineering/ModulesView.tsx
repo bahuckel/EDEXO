@@ -343,7 +343,7 @@ function ShipHead({
   const below = all.filter((s) => s.kind === "ready" || s.kind === "locked" || s.kind === "short").length;
   const ready = all.filter((s) => s.kind === "ready").length;
   // Each module's own line (owner 2026-12-15): pressed again, or beside an EDSY build of this ship, a module is one line.
-  // Against a kept build: the build's open steps, the same lines "Compare with an EDSY build" adds (its plan key).
+  // Against a kept build: the build's open steps, the same lines "Paste an EDSY build" adds (its plan key).
   const left = ship && !savedPick
     ? template
       ? planListItems(data, steps ?? [], template.planKey, ship)

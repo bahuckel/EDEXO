@@ -79,11 +79,11 @@ mergeDataOverlays(join(staging, "data"));
 const readme = `EDEXO — Windows Electron build (single portable + unpacked folder)
 
 Output: dist/electron-out/
-- EDExoCompare.exe — portable launcher (journal + HUD). Default: binds 0.0.0.0:7111 (LAN + this PC).
+- EDExoCompare.exe — portable launcher (journal + HUD). Default: binds 127.0.0.1:7111 (this PC only).
 - win-unpacked/ — unpacked tree; species JSON lives under win-unpacked/resources/data/species/<Genus>/
   Large exomastery packs: keep them under data/species/ in the repo, OR put the same tree under ./exomastery-overlay/ (or EDEXO_DATA_OVERLAY=path) so each build merges them into the pack — do not copy only into win-unpacked (rebuilds wipe it).
 
-Localhost-only: run EDExoCompare.exe --local  (binds 127.0.0.1:7111).
+For a phone or second PC: switch on LAN in the launcher, or run EDExoCompare.exe --lan  (binds 0.0.0.0:7111).
 
 Console-only builds: npm run dist:win:cli  → dist/cli-pack/EDExoCompare-*-CLI.exe
 
@@ -189,7 +189,6 @@ function runBuilder(label) {
 }
 
 rimrafRetry(join("dist", "electron-out"));
-delete process.env.EDEXO_ELECTRON_MODE;
 
 runBuilder("Portable (server+client in one folder)");
 

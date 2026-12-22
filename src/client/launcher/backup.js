@@ -84,8 +84,8 @@ function backupJson(path, body) {
   });
 }
 
-/** The tile's line and, when the panel is open, its state and fields. */
 /**
+ * The tile's line and, when the panel is open, its state and fields.
  * `fillFields`: write the saved settings back into the fields. `sent`: the field values a save sent;
  * then only fields still holding them are written, so what was typed meanwhile stays (2026-10-12: a
  * save's late answer put the suggested folder back over a folder typed after it, and "Use this

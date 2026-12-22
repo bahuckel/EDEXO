@@ -539,12 +539,6 @@ function boxelStarLabel(rec: ExplorationScanRecord): string {
 }
 
 /**
- * The Boxels screen's facts for one flown system (server/boxel.ts): its stars, bodies scanned, notable
- * bodies by kind — Earth-like, water, ammonia, other terraformables, Helium gas giants (the exact class)
- * and green gas giants (the app's green rule, as on the Notable card) —, planet types and biology.
- * Sold bodies count: a cashed-in system still has its stars and its worlds.
- */
-/**
  * The arrival star of a flown system as he scanned it, for the star predictions' own check (server/boxelStars.ts);
  * null when the journals hold no scan of it with its class, mass and temperature.
  */
@@ -562,6 +556,12 @@ export function arrivalStarScan(store: GameStateStore, systemAddress: number): A
   };
 }
 
+/**
+ * The Boxels screen's facts for one flown system (server/boxel.ts): its stars, bodies scanned, notable
+ * bodies by kind — Earth-like, water, ammonia, other terraformables, Helium gas giants (the exact class)
+ * and green gas giants (the app's green rule, as on the Notable card) —, planet types and biology.
+ * Sold bodies count: a cashed-in system still has its stars and its worlds.
+ */
 export function boxelJournalFacts(store: GameStateStore, systemAddress: number): JournalSystemFacts {
   const live = store.liveScansInSystem(systemAddress);
   const liveIds = new Set(live.map((r) => r.bodyId));

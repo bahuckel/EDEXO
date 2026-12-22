@@ -1,5 +1,4 @@
-// edexo_hud.dll P2: EDEXO's picture drawn into an area of a cockpit panel's surface texture (HUD float, owner test
-// only; docs/spec-hud-float-14122026.md §13). The viewport is the area; four vertices from SV_VertexID make a strip.
+// edexo_hud.dll: EDEXO's picture drawn into an area of a cockpit panel's surface texture. The viewport is the area; four vertices from SV_VertexID make a strip.
 // Compiled by build.mjs with fxc into headers (kOverlayVs, kOverlayPs).
 
 struct VsOut {

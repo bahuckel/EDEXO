@@ -109,11 +109,6 @@ export function chimeVoices(key: string | null | undefined): readonly ChimeVoice
   return (CHIME_SOUNDS.find((s) => s.key === key) ?? CHIME_SOUNDS[0]!).voices;
 }
 
-/** How long a sound rings, seconds: its last voice's end. */
-export function chimeLength(key: ChimeSound): number {
-  return Math.max(...chimeVoices(key).map((v) => v.at + v.length));
-}
-
 /*
   When the chime rings (owner 2026-12-05: "add a volume slider, ring on custom occasions, records, GGGs, notices bar,
   everything you can think of but structured in drawers"): every notice the mail icon can get, by what raised it,

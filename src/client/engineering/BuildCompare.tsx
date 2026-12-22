@@ -1,5 +1,5 @@
 /**
- * Plan from EDSY → side by side (owner 2026-12-18: "Engineering build vs build comparison, same page - EDSY/SLEF vs
+ * Paste an EDSY build → side by side (owner 2026-12-18: "Engineering build vs build comparison, same page - EDSY/SLEF vs
  * current build"): the totals both carry, the combat and flight numbers worked out for both ("shields, damage per
  * second, everything"), then every slot, the ship picked above on the left and the pasted build on the right, the
  * differences marked; a slot's values (what the engineering changed) open under it.

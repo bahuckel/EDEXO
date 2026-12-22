@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import {
   CHIME_SOUNDS,
   chimeForNotices,
-  chimeLength,
   chimeOccasionOf,
   chimeVoices,
   DEFAULT_CHIME_SOUND,
@@ -17,7 +16,7 @@ import { DEFAULT_NOTIFY_PREFS, mergeNotifyPrefs } from "../src/shared/notices.js
 
 describe("the chime sounds", () => {
   it("each rings 1.5 s at most", () => {
-    for (const s of CHIME_SOUNDS) expect(chimeLength(s.key), s.key).toBeLessThanOrEqual(1.5);
+    for (const s of CHIME_SOUNDS) expect(Math.max(...s.voices.map((v) => v.at + v.length)), s.key).toBeLessThanOrEqual(1.5);
   });
 
   it("keeps the original as the loud chime, note for note; Codex entry is the default (owner 2026-12-05)", () => {

@@ -47,8 +47,3 @@ export function infoGatherReasons(args: {
 
   return out;
 }
-
-/** True when the row should carry the mark at all. */
-export function needsInfoGather(args: { collectionFocus?: boolean; colourLabel?: string | null }): boolean {
-  return infoGatherReasons(args).length > 0;
-}

@@ -175,7 +175,7 @@ const huds = createHudWindows({
 });
 
 /*
-  The HUD in the cockpit (owner test, hudCockpit.cjs): EDEXO's HUD page drawn off screen for the game's edexo_hud.dll,
+  The HUD in the cockpit (hudCockpit.cjs): EDEXO's HUD page drawn off screen for the game's edexo_hud.dll,
   only while that DLL's settings ask for it. Started with the HUD windows (below), once the app and the server run.
 */
 const cockpit = createHudCockpit({

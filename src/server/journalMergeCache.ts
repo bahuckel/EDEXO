@@ -335,10 +335,6 @@ function clearJournalMergeFilesInDir(cacheDir: string): void {
 }
 
 /**
- * Writes journal merge cache under user data (survives rebuilds). Clears project-local cache
- * so stale duplicates are not left next to `resources/`.
- */
-/**
  * A payload that says the commander has never seen anything.
  *
  * This is not a hypothetical. The owner's `%LOCALAPPDATA%\ED Exo Compare\.edexo-cache` held a
@@ -400,6 +396,10 @@ export function saveJournalMergeCache(
   return run;
 }
 
+/**
+ * Writes journal merge cache under user data (survives rebuilds). Clears project-local cache
+ * so stale duplicates are not left next to `resources/`.
+ */
 async function writeJournalMergeCacheFiles(
   bytes: Buffer,
   meta: JournalMergeMetaFile,

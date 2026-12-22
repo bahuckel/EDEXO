@@ -331,8 +331,8 @@ interface CacheFile {
   parts: Record<string, CachedPart>;
 }
 
-/** Bumped when the shape or the counting rules change, so a stale cache is discarded not trusted. */
 /**
+ * Bumped when the shape or the counting rules change, so a stale cache is discarded not trusted.
  * Bumped to 2 on 2026-09-21, when `carrierBreaks` joined the scan.
  *
  * A version 1 cache holds a scan with no break list at all, and reading it would measure the weekly
