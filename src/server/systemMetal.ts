@@ -1,5 +1,5 @@
 /**
- * The System card's metallicity chip (owner 2026-12-05; docs/plan-1.4.5.md §1d): what `/api/boxel/metal` answers for
+ * The System card's metallicity chip (owner 2026-12-05; plan-1.4.5 §1d): what `/api/boxel/metal` answers for
  * the system on show. Mass codes b to e: his arrival-star scans in the boxel, else the EDDN year's file; a, f, g, h:
  * his gas giant scans there, else EDAstro's helium. His own fully scanned systems join the band's row (ownMetal.ts).
  * A procedural system whose boxel nothing has read gets `noData` (owner: "we need a 'No data' chip, clicking it tells

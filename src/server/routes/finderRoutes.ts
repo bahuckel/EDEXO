@@ -1,5 +1,5 @@
 /**
- * `/api/galaxy/finder*` — the galaxy map's system finder (plan docs/plan-finder-1.2.20.md): the data file's status
+ * `/api/galaxy/finder*` — the galaxy map's system finder (plan-finder-1.2.20): the data file's status
  * and download, and the search. Under /api/galaxy, so a search keeps the map's memory alive like any map request and
  * the search's worker thread (finderWorker.ts) goes with the map's other caches when it idles.
  */

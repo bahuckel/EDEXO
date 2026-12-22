@@ -1,5 +1,5 @@
 /**
- * Predicted first-discovery Wolf-Rayets across the galaxy (owner 2026-12-01, docs/plan-01122026-queue.md item 7;
+ * Predicted first-discovery Wolf-Rayets across the galaxy (owner 2026-12-01, plan-01122026-queue item 7;
  * src/server/wolfRayetList.ts): every sector's h boxel, its unknown system numbers up to the highest known, each with
  * the app's h odds.
  */

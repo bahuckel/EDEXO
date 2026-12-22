@@ -1,5 +1,5 @@
 /**
- * Where Elite's journals are on Linux (owner, 2026-09-28: Linux build, docs/linux-plan-28092026.md).
+ * Where Elite's journals are on Linux (owner, 2026-09-28: Linux build, linux-plan-28092026).
  *
  * Elite runs on Linux through Proton (Steam) or Wine (Heroic, Lutris), inside a Windows-shaped
  * prefix, so the journals sit at the usual Windows place under that prefix's `drive_c`:

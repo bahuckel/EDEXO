@@ -1,6 +1,6 @@
 /**
- * Star predictions outside the Boxels screen and the procgen checks (owner 2026-12-01, docs/plan-01122026-procgen-
- * checks.md): the setting, one system checked with its own scan left out (the same comparison as the Boxels
+ * Star predictions outside the Boxels screen and the procgen checks (owner 2026-12-01, plan-01122026-procgen-
+ * checks): the setting, one system checked with its own scan left out (the same comparison as the Boxels
  * self-check), the line written for a visited system (prediction, why, real star, bodies seen), the pass over his
  * journals in slices, a departure, and "None" stopping all of it.
  */
@@ -317,7 +317,7 @@ describe("the check file: the pass over his journals, departures, and None", () 
     expect(checks.status()).toMatchObject({ systems: 7 });
   });
 
-  it("checks a line from before the body check again, once (docs/plan-1.4.5.md §1)", () => {
+  it("checks a line from before the body check again, once (plan-1.4.5 §1)", () => {
     const { file, checks, run, lines } = setup("all");
     // 1000 written by 1.4.4 (no bodyCheck), 1001 already in format 3.
     writeFileSync(file, `${JSON.stringify({ id64: "1000", verdict: "none" })}\n${JSON.stringify({ id64: "1001", verdict: "right", bodyCheck: null })}\n`);
@@ -402,14 +402,14 @@ describe("the setting", () => {
     expect(
       checksLine({ mode: "neutron", systems: 1200, judged: 800, right: 700, pass: { state: "running", done: 300, total: 1000 } }, "neutron"),
     ).toBe("1,200 systems checked · predicted right 88 % of 800 with a known star · going through your journals: 300 of 1,000");
-    // The guesses at a star's age told apart (docs/plan-1.4.5.md §2).
+    // The guesses at a star's age told apart (plan-1.4.5 §2).
     expect(
       checksLine({ mode: "all", systems: 1200, judged: 800, right: 700, ageUnknown: { judged: 100, right: 60 }, pass: null }, "all"),
     ).toBe("1,200 systems checked · predicted right 91 % of 700 where the age was known, 60 % of 100 where it was not");
   });
 });
 
-describe("an answer that did not know the age (docs/plan-1.4.5.md §2)", () => {
+describe("an answer that did not know the age (plan-1.4.5 §2)", () => {
   it("is read off the line: no stage, no age from his scans, its dice or the boxel's kind, and often dead by then", () => {
     expect(predictionAgeUnknown(JSON.stringify({ predicted: { cls: "A", right: 0.94, alive: 0.36, aged: "height" } }))).toBe(true);
     expect(predictionAgeUnknown(JSON.stringify({ predicted: { cls: "A", right: 0.94, alive: 0.6 } }))).toBe(true);

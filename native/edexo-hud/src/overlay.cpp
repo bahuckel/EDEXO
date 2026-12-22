@@ -856,7 +856,7 @@ void Restore(ID3D11DeviceContext* c, Saved& s) {
 // ---- B2: the picture as a panel of its own (`place = panel`) -------------------------------------------------------------
 // Each panel draw of the configured surface is learned once (its quads: texture coordinate -> the panel's local space),
 // the rect is mapped through the nearest quad's map (extended past its edges), and right after that panel's draw a quad
-// of ours is drawn with the game's own placement data (panel.hlsl). docs/spec-hud-float-14122026.md §13.6-13.7.
+// of ours is drawn with the game's own placement data (panel.hlsl). spec-hud-float-14122026 §13.6-13.7.
 struct PanelQuad {
   float u0 = 0, v0 = 0, u1 = 0, v1 = 0;  // its part of the surface
   float uo = 0, vo = 0;                  // the map: local = p0 + (u - uo) * du + (v - vo) * dv

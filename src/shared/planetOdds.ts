@@ -1,6 +1,6 @@
 /**
  * What a system nobody has scanned likely holds, by its dice (owner 2026-12-01: "build the odds hints";
- * docs/plan-01122026-procgen-checks.md §4).
+ * plan-01122026-procgen-checks §4).
  *
  * Two of a system's own rolls (shared/stellarPlacement.ts `systemRolls`) go with what it holds, measured on the EDDN
  * year's 7.36 million fully scanned systems (src/shared/planetOddsTable.ts): the **age path** (roll 1 % 100 up to 50:
@@ -20,7 +20,7 @@ import { agePathOfRolls, systemRolls } from "./stellarPlacement.js";
 import { STAR_CLASSES, starClassIndex } from "./galaxyTraits.js";
 
 /**
- * Planets or none (owner 2026-12-02: "build the bodies cell"; docs/research-edastro-01122026.md, "the number of bodies"):
+ * Planets or none (owner 2026-12-02: "build the bodies cell"; research-edastro-01122026, "the number of bodies"):
  * about a third of systems have no planets at all and the rest ~15 bodies, so one average ("≈ 10") is wrong for most.
  * The share with planets and the bodies with them, by the main star where it is known or predicted (an h system with a
  * Wolf-Rayet or O star has planets 9 % of the time, with a black hole 62 %; a T Tauri star 11-41 %).
@@ -148,7 +148,7 @@ export interface PlanetOdds extends PlanetStats {
 }
 
 /**
- * A boxel's systems are alike in what they hold beyond their dice (docs/plan-01122026-queue.md item 6): the boxel
+ * A boxel's systems are alike in what they hold beyond their dice (plan-01122026-queue item 6): the boxel
  * explains a quarter of the gas giants' spread in d (the sector 7 %). Its other systems' mean departure from their own
  * odds, shrunk by n / (n + 8), sharpens an unscanned system's: on the EDDN year's fully scanned systems, judged on half
  * the boxels with k fitted on the other, the body count's error falls 3-8 % and "a gas giant" 5-10 % (Brier d 0.224 →
@@ -213,7 +213,7 @@ export interface BodyCheckOne {
 }
 
 /**
- * The body count predictions against what he found (owner 2026-12-04, docs/plan-1.4.5.md §1), like the star check:
+ * The body count predictions against what he found (owner 2026-12-04, plan-1.4.5 §1), like the star check:
  * each judged system's odds from its dice alone, and as the Boxels table shows them for a system nobody has scanned
  * (planets or none by its main star, sharpened by the boxel's other known systems, never by itself), against its honk.
  * `gasGiants` false: the boxel sharpens the body count only (a helium-rich boxel, as the table does). `metal`: the

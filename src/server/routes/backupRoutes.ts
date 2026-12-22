@@ -1,5 +1,5 @@
 /**
- * `/api/backup/*` — the launcher's Backups row (docs/galaxy-plan-28092026.md section B).
+ * `/api/backup/*` — the launcher's Backups row (galaxy-plan-28092026 section B).
  *
  * Every route answers the PC running the app only: a backup holds the commander's journals and data,
  * and a restore writes files, neither of which is anything a phone on the LAN should reach.

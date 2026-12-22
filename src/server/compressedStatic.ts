@@ -1,5 +1,5 @@
 /**
- * The pages' scripts and styles, compressed for a browser that asks (docs/ui-ideas-16112026.md §4.6, 2026-11-23: a
+ * The pages' scripts and styles, compressed for a browser that asks (ui-ideas-16112026 §4.6, 2026-11-23: a
  * phone loaded 1.4 MB uncompressed on a cold start). Each file is compressed once, off the main thread, and kept while
  * it is unchanged: brotli at quality 5 (all 162 built files in 155 ms together, 5.2 MB to 1.2 MB; quality 11 saves
  * another 14 % for 6 s), gzip for a browser without brotli. HTML, small files and a browser that asks for neither go

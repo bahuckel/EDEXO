@@ -1,5 +1,5 @@
 /**
- * Planets or none (owner 2026-12-02: "build the bodies cell"; docs/research-edastro-01122026.md): about a third of
+ * Planets or none (owner 2026-12-02: "build the bodies cell"; research-edastro-01122026): about a third of
  * systems have no planets at all, so the Bodies cell gives the share with planets and the bodies with them, by the
  * main star seen or predicted (shared/planetOdds.ts planetMixOf; table shared/planetMixTable.ts).
  */

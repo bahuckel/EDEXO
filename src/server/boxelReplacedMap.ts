@@ -2,7 +2,7 @@
  * Boxels that replace their heavier arrival stars by small ones, read from the boxels round a place (owner,
  * 2026-11-29: "ship the file and my scans override"). Whether a boxel does it is a property of its region, about
  * 160 ly across: the mass code d boxels of one mass code e boxel agree 95 % of the time, and two nearest scanned
- * boxels that replace say the next one does 98.5 % of the time (docs/boxel-star-placement-23112026.md §3w). It is
+ * boxels that replace say the next one does 98.5 % of the time (boxel-star-placement-23112026 §3w). It is
  * not on the boxel's own dice, so it ships: `data/boxel/boxel-replaced.bin`, built by
  * docs/perf/ggg-study-23112026/forge_replaced_export.py from the EDDN year's arrival-star scans (577,879 mass code d
  * and 80,504 e boxels, 0.8 MB). Judged on a quarter held out: the stars called dead by their age that are the small

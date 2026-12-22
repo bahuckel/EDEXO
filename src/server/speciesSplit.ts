@@ -1,6 +1,6 @@
 /**
  * Which species of a genus, from fitted tables, for the genera where they order better than the
- * ranking model (owner, 2026-10-10: "build point 2"; Fable's per-species formula, docs/species-formula-10102026.md).
+ * ranking model (owner, 2026-10-10: "build point 2"; Fable's per-species formula, species-formula-10102026).
  *
  * The formula's "which of the genus" level: for each species an additive log-odds table, one entry per
  * band of each fact of the body (planet class, atmosphere and every gas's share, temperature, gravity,
@@ -11,7 +11,7 @@
  * 16 quantile bands, one L2 multinomial per genus (owner: install). Used for the eight genera where the
  * refit ordered better on validation and did not lose on hold-out D: Stratum, Tubus and Cactoida (new or
  * much better), Clypeus, Concha, Fungoida and Electricae (refitted, about even), and Sinuous Tuber (no
- * validation rows: chosen on the cross-fitted test set, then +2 on D and +3 on 76,381 bodies first seen by
+ * validation rows: chosen on the cross-fitted test set, then +2 on D and +3 on 13,319 bodies first seen by
  * EDEXO-API, research-13122026/species-logodds.md §10). On D the true species is
  * first in its genus 94.84 → 95.40 % (+108 rows), with the same misses and wrong rows: the rows shown never
  * change. Recepta stays out. The October fit (EDDN year before September, five genera, plan 1.6) is in git

@@ -1,5 +1,5 @@
 /**
- * A small zip writer and reader for the backups (docs/galaxy-plan-28092026.md, section B).
+ * A small zip writer and reader for the backups (galaxy-plan-28092026, section B).
  *
  * No dependency: Node's zlib does the deflate, this file does the container. The writer streams each
  * file through `deflateRaw` into the archive, so a 300 MB journal folder never sits in memory; sizes

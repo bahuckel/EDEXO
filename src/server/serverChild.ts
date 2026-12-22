@@ -51,7 +51,7 @@ function parentPort(): ParentPort | null {
 export const STDIO_MESSAGE_PREFIX = "@edexo ";
 
 /**
- * The same messages over stdin and stdout, one JSON object per line (Tauri test shell, docs/plan-25102026-tauri-1.4.0.md
+ * The same messages over stdin and stdout, one JSON object per line (Tauri test shell, plan-25102026-tauri-1.4.0
  * phase 0). The server's own console output goes to stderr in this mode, so stdout carries only messages; a line read
  * that is not JSON is ignored. stdin closing means the shell has gone: the server stops as on "shutdown".
  */

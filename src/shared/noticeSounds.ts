@@ -1,5 +1,5 @@
 /**
- * The notice chime's sounds (docs/plan-1.4.5.md §4k; owner 2026-12-05: "a re-make of the sounds for the notifications
+ * The notice chime's sounds (plan-1.4.5 §4k; owner 2026-12-05: "a re-make of the sounds for the notifications
  * + a few variants with a preview in the options. Current one stays as "Loud Chime" … some more subtle, not longer
  * than 1.5s. Keep it Elite themed if possible").
  *

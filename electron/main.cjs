@@ -994,7 +994,7 @@ async function start() {
 }
 
 /*
-  Linux: run under XWayland (docs/linux-plan-28092026.md). Electron 38+ starts as a native Wayland
+  Linux: run under XWayland (linux-plan-28092026). Electron 38+ starts as a native Wayland
   client on a Wayland desktop, and Wayland lets no app place its windows or keep them above another —
   the HUD stack would pile up wherever the compositor likes, under the game. Under XWayland both work,
   and so does the global hotkey while Elite (itself an XWayland window under Proton) has focus.

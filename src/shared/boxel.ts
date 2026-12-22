@@ -169,7 +169,7 @@ export interface PredictedStarDTO {
    */
   youngTTauri?: true;
   /**
-   * What the star may be, as measured for stars like it (docs/boxel-star-placement-23112026.md §3z): Star type
+   * What the star may be, as measured for stars like it (boxel-star-placement-23112026 §3z): Star type
    * filter keys (shared/galaxyTraits.ts STAR_CLASSES: "W", "AeBe", "C", "H", "O", "B", "SG" …) with their shares,
    * likeliest first, none under 1 %. Absent where the class or stage above is the whole answer.
    */
@@ -206,7 +206,7 @@ export interface PredictedStarDTO {
 }
 
 /**
- * The body count predictions against his scans in one boxel (docs/plan-1.4.5.md §1; shared/planetOdds.ts
+ * The body count predictions against his scans in one boxel (plan-1.4.5 §1; shared/planetOdds.ts
  * checkBoxelBodies): every system he scanned whole, its honk against its dice alone and against what the table shows.
  */
 export interface BoxelBodyCheckDTO {

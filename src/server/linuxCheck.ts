@@ -1,5 +1,5 @@
 /**
- * The Linux start-up check (owner, 2026-09-28; docs/linux-plan-28092026.md Phase C): what is missing
+ * The Linux start-up check (owner, 2026-09-28; linux-plan-28092026 Phase C): what is missing
  * for the HUD and the launcher on this machine, and the exact command to install it **on this
  * distro** — "dependency install commands are different between distros, so can we have a check for
  * that on start to provide the user with the correct commands".

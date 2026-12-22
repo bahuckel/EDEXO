@@ -1,7 +1,7 @@
 /**
  * The chance an unvisited system holds biology, by the path its age takes and its arrival star's birth mass (owner
- * 2026-11-28: "check if we can use this in Exobio prediction"; docs/plan-24112026-star-predictor.md §8.5 step 1,
- * measured in docs/boxel-star-placement-23112026.md §3n and §3s).
+ * 2026-11-28: "check if we can use this in Exobio prediction"; plan-24112026-star-predictor §8.5 step 1,
+ * measured in boxel-star-placement-23112026 §3n and §3s).
  *
  * A system's own dice (shared/stellarPlacement.ts `systemRolls`) say how its age is made (shared/stellarClass.ts
  * `agePathOf`): roll 1 % 100 up to 50 is path A (the age from the boxel's window), else roll 2 % 100 under 75 is a
@@ -84,7 +84,7 @@ export interface BioOdds {
 }
 
 /**
- * Biology is partly a boxel's own, beyond the dice (night 2026-12-01, docs/plan-01122026-queue.md item 6): Spansh's
+ * Biology is partly a boxel's own, beyond the dice (night 2026-12-01, plan-01122026-queue item 6): Spansh's
  * systems with bodies known, one boxel in ten of c-e (2.9 M systems), the boxel's other systems' mean departure from
  * their own odds, shrunk by n / (n + k), judged on half the boxels with k fitted on the other: Brier c 0.0691 → 0.0661
  * (k 8), d 0.0666 → 0.0632 (k 16), e 0.0293 → 0.0287 (k 16) (docs/perf/procgen-sample-01122026/bio_sharpen.ts).

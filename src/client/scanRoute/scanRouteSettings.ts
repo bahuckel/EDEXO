@@ -1,5 +1,5 @@
 /**
- * The scan route screen's settings and small helpers (split out of ScanRouteScreen.tsx, docs/plan-1.4.5.md §3): the
+ * The scan route screen's settings and small helpers (split out of ScanRouteScreen.tsx): the
  * values kept in the browser (stop thresholds, scale, names, zoom), the poll timings, and the system picker's list.
  */
 import type { ScanRouteShipDTO } from "@shared/dto/routeSystem.js";

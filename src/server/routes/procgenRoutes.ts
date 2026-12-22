@@ -1,6 +1,6 @@
 /*
   Star predictions outside the Boxels screen and the procgen check file (owner 2026-12-01,
-  docs/plan-01122026-procgen-checks.md): the check file's line for Options, opening it on the PC, and one system's
+  plan-01122026-procgen-checks): the check file's line for Options, opening it on the PC, and one system's
   predicted arrival star for the galaxy map ("All stars" only).
 */
 import type express from "express";

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Builds edexo_hud.dll (the cockpit HUD; docs/spec-hud-float-14122026.md §13) with the Visual Studio C++ build tools:
+ * Builds edexo_hud.dll (the cockpit HUD; spec-hud-float-14122026 §13) with the Visual Studio C++ build tools:
  * the .def and the jump thunks from d3d11_exports.txt, then ml64, cl and link. Output: build/native/edexo-hud/
  * edexo_hud.dll (+ .pdb, which stays here). Windows x64 only. Part of dist:win since 1.4.8 (scripts/build-native.mjs;
  * plan-1.4.8 item 17): the app ships it and the launcher's d3d11 tab installs it. The DLL names its .pdb without this

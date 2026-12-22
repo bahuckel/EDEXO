@@ -1,5 +1,5 @@
 /**
- * EDDN watch tab (docs/plan-01122026-eddn-watch.md §4b; owner, 2026-12-01: "openable in a new tab in EDEXO, displaying
+ * EDDN watch tab (plan-01122026-eddn-watch §4b; owner, 2026-12-01: "openable in a new tab in EDEXO, displaying
  * what we saw until now ... with an option to scan for specific entries"): what the watch has seen since the app
  * started, each kept event in words, newest first, searchable. Memory only, bounded (the last 20,000 events: about
  * 40 minutes of the relay), gone on restart.

@@ -1,5 +1,5 @@
 /**
- * Options → Notify me → EDDN watch (docs/plan-01122026-eddn-watch.md step 4; owner, 2026-12-01: "integrate the EDDN
+ * Options → Notify me → EDDN watch (plan-01122026-eddn-watch step 4; owner, 2026-12-01: "integrate the EDDN
  * listener as a toggle-able option in settings for 1.4.3 - custom rules on what to follow and notify you for (GGGs,
  * Helium gas giants, custom codex entries and so on"). The switch with the connection's state, the ready-made rules,
  * his codex rules, the range and the hourly limit, and the last finds (CSV).

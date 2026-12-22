@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The Neutron drawer's destination search and a system placed from its name (owner 2026-12-01,
- * docs/plan-01122026-queue.md item 5): offered tagged "≈ from its name", and only after Spansh's and EDSM's real
+ * plan-01122026-queue item 5): offered tagged "≈ from its name", and only after Spansh's and EDSM's real
  * positions — when either knows the system, that one is offered instead.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

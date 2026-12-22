@@ -304,7 +304,7 @@ export function boxelTable(opts: {
     if (!metal && !opts.stars) metal = opts.metal?.(b, new Map(), new Map()) ?? null;
     /*
       The boxel's helium: his gas giant scans, else the file's (owner 2026-12-01); with neither, its metallicity says it
-      for the very metal-rich boxels (docs/plan-1.4.5.md §1d: the top band's systems with a gas giant hold a helium-rich
+      for the very metal-rich boxels (plan-1.4.5 §1d: the top band's systems with a gas giant hold a helium-rich
       one 37-67 % of the time).
     */
     let helium = opts.boxelHelium?.(b, heliumMine) ?? null;
@@ -524,7 +524,7 @@ export function boxelTable(opts: {
             judged: r.from === "journal",
           });
       }
-      // His whole scans, each judged from the boxel's other known systems (docs/plan-1.4.5.md §1).
+      // His whole scans, each judged from the boxel's other known systems (plan-1.4.5 §1).
       const judged = boxelCode ? checkBoxelBodies(boxelCode, known, heliumGg == null, metal) : [];
       if (judged.length) bodyChecks.push(bodyCheckSummary(b.id, judged));
       if (known.length)

@@ -1,5 +1,5 @@
 /**
- * The 3D galaxy map's engine (G1–G2, docs/galaxy-plan-28092026.md): renderer, camera and controls,
+ * The 3D galaxy map's engine (G1–G2, galaxy-plan-28092026): renderer, camera and controls,
  * the layers, picking, groups, labels, and a frame loop that only runs when something changed.
  *
  * Frame: (1) the backdrop — the Milky Way picture and region borders — straight to the screen; (2) every

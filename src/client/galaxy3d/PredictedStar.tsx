@@ -1,5 +1,5 @@
 /**
- * A system's predicted arrival star in the galaxy map (owner 2026-12-01, docs/plan-01122026-procgen-checks.md, Options
+ * A system's predicted arrival star in the galaxy map (owner 2026-12-01, plan-01122026-procgen-checks, Options
  * → Star predictions "All stars"): on the selected system's card and the hover tip, where no main star is known.
  * Asked of the server once per name (GET /api/procgen/star; it answers nothing unless the setting is "All stars"),
  * kept a minute so a mouse moving over the map does not ask again.

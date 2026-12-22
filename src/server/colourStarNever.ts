@@ -5,7 +5,7 @@
  * ({@link colourStarTypeFor}), the star the host-star gates already read. Measured on the EDDN year, where each species
  * is logged on the exact body (`docs/perf/build_colour_star_never.py`): a class is listed only when none of the
  * species' bodies has that colour star although its usual rate in its own planet-class / atmosphere zone expects at
- * least 20 there. Before it was switched on (`docs/vectors-results-15102026.md`): hold-outs A / B wrong rows −8 %,
+ * least 20 there. Before it was switched on (vectors-results-15102026): hold-outs A / B wrong rows −8 %,
  * D −4 %, the owner's journals unchanged, no miss anywhere. The parent-star reading missed Stratum araneamus (which
  * follows the main star) and the main-star reading Anemone blatteum — the colour star missed neither.
  *

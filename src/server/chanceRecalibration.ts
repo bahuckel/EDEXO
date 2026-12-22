@@ -1,6 +1,6 @@
 /**
  * The FSS chance, corrected to how often rows like it came true (owner, 2026-11-02: "if no real results are lost,
- * implement the FSS chance correction"; study in docs/chance-recal-02112026.md).
+ * implement the FSS chance correction"; study in chance-recal-02112026).
  *
  * Pooled over all genera the shown chances were honest, but per genus they leaned in opposite directions: Bacterium
  * rows said 66 % came true 50 %, Stratum rows said 25 % came true 37 %, Tussock rows said 75 % came true 96 %. Each

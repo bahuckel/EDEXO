@@ -1,4 +1,4 @@
-// edexo_hud.dll's texture fix (owner 2026-12-17, docs/plan-1.4.8.md item 15): since the game's 4.5.0.0 update the
+// edexo_hud.dll's texture fix (owner 2026-12-17, plan-1.4.8 item 15): since the game's 4.5.0.0 update the
 // system map shows streaks beside the bodies. Logs of the game's own draws found them: the bodies' small icons (atmosphere,
 // landable; 1024x1024 and smaller BC7 pictures drawn with ordinary alpha blending) write faint colour, about 1e-5 in the
 // HDR scene, where their pictures should be empty; the map is so dark that the game's exposure lifts that to visible

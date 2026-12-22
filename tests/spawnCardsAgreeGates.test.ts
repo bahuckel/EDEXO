@@ -1,5 +1,5 @@
 /**
- * Plan-1.4.4 §9c, fixed in 1.4.5 (docs/plan-1.4.5.md §3): seen during the refactor and left alone then, because a
+ * Plan-1.4.4 §9c, fixed in 1.4.5 (plan-1.4.5 §3): seen during the refactor and left alone then, because a
  * refactor may not change behaviour. The spawn cards now read a body the way the matcher's gates do, and the bell's
  * held-back count takes the service's clock.
  */

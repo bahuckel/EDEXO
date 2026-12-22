@@ -1,5 +1,5 @@
 /**
- * When backups happen (docs/galaxy-plan-28092026.md section B, "When"), and the one place that runs
+ * When backups happen (galaxy-plan-28092026 section B, "When"), and the one place that runs
  * them, so two can never overlap.
  *
  * - **On leaving the game** (default on): the journal's `Shutdown` line, then a minute's wait so the

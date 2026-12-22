@@ -1,5 +1,5 @@
 /**
- * The galaxy map's Colonisation candidate search (plan docs/plan-finder-1.2.20.md; owner, 2026-10-19): systems within a radius of
+ * The galaxy map's Colonisation candidate search (plan-finder-1.2.20; owner, 2026-10-19): systems within a radius of
  * your colonies, a system picked on the map, or every colonised system, filtered by what their bodies are — counts
  * per body type, rings, landable, terraformable, star types, biology and geology — without the systems someone
  * already colonised or claimed. Hard filters, sorted by distance or by bodies; hits drawn on the map while open.

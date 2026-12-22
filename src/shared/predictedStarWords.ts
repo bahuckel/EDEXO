@@ -1,8 +1,8 @@
 /**
  * A predicted arrival star in words (moved out of client/boxel/boxelLabels.tsx, 2026-12-01): the Boxels cell, its
  * order-line short form and its hover text, the Star type filter keys it answers to. Shared so the server writes the
- * same words into the procgen check file (server/procgenChecks.ts) and the galaxy map shows them (docs/plan-01122026-
- * procgen-checks.md).
+ * same words into the procgen check file (server/procgenChecks.ts) and the galaxy map shows them
+ * (plan-01122026-procgen-checks).
  */
 import { ODDS_FILTER_FROM, type PredictedStarDTO } from "./boxel.js";
 import { SCOOP_NOT, SCOOP_SURE } from "./scoopShare.js";
@@ -83,7 +83,7 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
   const pct = (share: number) => Math.round(share * 100);
   const mark = p.likely ? "?" : "";
   const how = p.likely ? "Likely" : "Predicted";
-  // With no settled window, the ages the windows its boxel can have give (docs/boxel-star-placement-23112026.md §3x).
+  // With no settled window, the ages the windows its boxel can have give (boxel-star-placement-23112026 §3x).
   const where =
     p.window === "wide"
       ? "1,000 ly or more from the galaxy's plane, where the boxels are old,"
@@ -220,7 +220,7 @@ export function predictedShareOf(p: PredictedStarDTO, key: string): number {
 }
 
 /**
- * The scoop mark of a predicted star (shared/scoopShare.ts; docs/plan-01122026-queue.md item 2): scoopable from 90 %,
+ * The scoop mark of a predicted star (shared/scoopShare.ts; plan-01122026-queue item 2): scoopable from 90 %,
  * likely scoopable from half, likely not under half, not scoopable under 10 %; `text` for the CSV. Null where no
  * share is told.
  */

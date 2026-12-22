@@ -1,5 +1,5 @@
 /**
- * Backups (owner, 2026-09-28; docs/galaxy-plan-28092026.md section B): the journals, the app's own
+ * Backups (owner, 2026-09-28; galaxy-plan-28092026 section B): the journals, the app's own
  * data folder and the two exomastery exports, in one zip per backup, into a folder of the
  * commander's choosing.
  *

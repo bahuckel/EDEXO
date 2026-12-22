@@ -1,5 +1,5 @@
 /**
- * Predicted first-discovery Wolf-Rayet stars across the galaxy (owner 2026-12-01, docs/plan-01122026-queue.md item 7:
+ * Predicted first-discovery Wolf-Rayet stars across the galaxy (owner 2026-12-01, plan-01122026-queue item 7:
  * "Galaxy-wide Wolf-Rayet list"). Wolf-Rayets are mass code h stars, and every sector has one h boxel ("Sector AA-A
  * h"). `data/boxel/h-boxels.bin` (docs/perf/procgen-sample-01122026/h_boxels_export.ts) holds each h boxel Spansh or
  * EDAstro knows systems of: its highest system number, the numbers already known (no first discovery there) and its

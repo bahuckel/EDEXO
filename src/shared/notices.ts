@@ -113,7 +113,7 @@ export interface NotifyPrefsDTO {
    */
   communityGoals: boolean;
   /**
-   * EDDN watch (docs/plan-01122026-eddn-watch.md; owner, 2026-12-01: "integrate the EDDN listener as a toggle-able
+   * EDDN watch (plan-01122026-eddn-watch; owner, 2026-12-01: "integrate the EDDN listener as a toggle-able
    * option in settings for 1.4.3"): other commanders' public uploads, read from the EDDN relay. Off by default: on, it
    * opens an outbound connection (nothing is sent). Absent in settings saved before it: off.
    */

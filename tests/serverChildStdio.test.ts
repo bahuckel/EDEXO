@@ -1,5 +1,5 @@
 /**
- * The server's stdio transport (Tauri test shell, docs/plan-25102026-tauri-1.4.0.md phase 0): the same messages as
+ * The server's stdio transport (Tauri test shell, plan-25102026-tauri-1.4.0 phase 0): the same messages as
  * Electron's utility-process port, one JSON object per line; stdout lines carry a prefix, stdin closing stops it.
  */
 import { PassThrough } from "node:stream";

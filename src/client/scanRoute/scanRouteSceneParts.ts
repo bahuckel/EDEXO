@@ -1,5 +1,5 @@
 /**
- * The scan route scene's parts (split out of scanRouteScene.ts, docs/plan-1.4.5.md §3): the colours and sizes of
+ * The scan route scene's parts (split out of scanRouteScene.ts): the colours and sizes of
  * bodies (their pictures: scanRouteIcons.ts), the ship's mark and its leg to the target, and the scene's shape.
  */
 import * as THREE from "three";

@@ -81,7 +81,7 @@ export const GALAXY_LAYERS: readonly {
   { kind: "guardian", label: "Guardian sites", needs: "", colour: [0.3, 0.6, 1], size: 9 },
   { kind: "thargoid", label: "Thargoid sites", needs: "", colour: [0.5, 1, 0.75], size: 8 },
   /*
-    Planetary nebulae (owner 2026-12-11, docs/research-pn-11122026.md): EDAstro's list, shipped in the spatial
+    Planetary nebulae (owner 2026-12-11, research-pn-11122026): EDAstro's list, shipped in the spatial
     catalogue (5,500-odd systems, each around a young neutron star or black hole). A nebula pink.
   */
   { kind: "planetary", label: "Planetary nebulae", needs: "", colour: [1, 0.45, 0.75], size: 8 },

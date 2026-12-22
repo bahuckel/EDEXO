@@ -15,7 +15,7 @@ const ICON: Record<NoticeKind, LucideIcon> = {
   achievement: Trophy,
   jumponium: FlaskConical,
   cg: Flag,
-  // Another commander's find, heard over EDDN (docs/plan-01122026-eddn-watch.md).
+  // Another commander's find, heard over EDDN (plan-01122026-eddn-watch).
   eddn: RadioTower,
 };
 

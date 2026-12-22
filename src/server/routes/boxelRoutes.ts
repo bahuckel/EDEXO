@@ -413,7 +413,7 @@ export function registerBoxelRoutes(
           const frame = boxelFrameFor(b.prefix);
           return frame ? boxelHeliumOf(Number(frame.base), mine, loadHeliumTable(ctx.root)) : null;
         },
-        // The boxel's metallicity (docs/plan-1.4.5.md §1d): his scans' temperature factor, else the EDDN year's file.
+        // The boxel's metallicity (plan-1.4.5 §1d): his scans' temperature factor, else the EDDN year's file.
         metal: (b, scans) => {
           const frame = boxelFrameFor(b.prefix);
           if (!frame) return null;

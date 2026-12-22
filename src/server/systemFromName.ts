@@ -1,5 +1,5 @@
 /**
- * A procedural system name nothing knows, placed offline (owner 2026-12-01, docs/plan-01122026-queue.md item 5: "a
+ * A procedural system name nothing knows, placed offline (owner 2026-12-01, plan-01122026-queue item 5: "a
  * procedural name given to a planner gets its position from its address, marked ≈"). The name gives the address: the
  * sector's place on the 1,280 ly grid (data/boxel/sector-names.json, a generated sector's name), the boxel's letters
  * and number, the mass code and the system's number (server/boxelPositions.ts `boxelFrameFor`). The address gives the

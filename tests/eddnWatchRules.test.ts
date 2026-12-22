@@ -1,5 +1,5 @@
 /**
- * EDDN watch, step 3 (docs/plan-01122026-eddn-watch.md; owner, 2026-12-01: "custom rules on what to follow and notify
+ * EDDN watch, step 3 (plan-01122026-eddn-watch; owner, 2026-12-01: "custom rules on what to follow and notify
  * you for (GGGs, Helium gas giants, custom codex entries and so on"): the setting, the ready-made rules, his own body
  * rules, codex rules, the range, the hourly cap, and the way finds reach the bell.
  */

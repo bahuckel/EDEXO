@@ -1,6 +1,6 @@
 /**
  * The body count predictions checked against his scans (owner 2026-12-04: "a tracker about how system body count is
- * predicted by procgen vs reality"; docs/plan-1.4.5.md §1; src/shared/planetOdds.ts checkBoxelBodies): each system he
+ * predicted by procgen vs reality"; plan-1.4.5 §1; src/shared/planetOdds.ts checkBoxelBodies): each system he
  * scanned whole, by its dice alone and as the Boxels table shows it, never sharpened by itself.
  */
 import { describe, expect, it } from "vitest";

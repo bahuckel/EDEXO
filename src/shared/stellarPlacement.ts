@@ -1,7 +1,7 @@
 /**
  * Where the game puts a boxel's systems, worked out from the system address alone, so a system nobody has visited
  * still has a place for the shortest boxel order (owner, 2026-11-24: "Build step A";
- * docs/plan-24112026-star-predictor.md).
+ * plan-24112026-star-predictor).
  *
  * Every system rolls its own dice: the seed is Thomas Wang's 64-to-32-bit hash of its address and the generator is
  * MINSTD (state × 48271 mod 2³¹ − 1). A boxel is a grid of cells; its systems are placed one after the other by
@@ -10,12 +10,12 @@
  * took, is rolled again, five tries at most; three more rolls place it inside the cell on the game's 1/32 ly grid.
  *
  * Where the rules come from: the grid, the window and the same-cell rule were measured on Spansh's 203.6 million
- * system positions (docs/boxel-star-placement-23112026.md). The hash, the generator, which roll does what and the
+ * system positions (boxel-star-placement-23112026). The hash, the generator, which roll does what and the
  * order of the re-rolls were taken, as rules, from the ED-Procgen_ID64-XYZ project
  * (github.com/Intergalactic-Astronomical-Union/ED-Procgen_ID64-XYZ), which worked them out from EDSM and Spansh
  * data. None of its code is here; this file was written from the rules and checked against Spansh.
  *
- * A boxel is of one of two kinds ({@link BoxelKind}; found 2026-11-25, docs/boxel-star-placement-23112026.md §3f).
+ * A boxel is of one of two kinds ({@link BoxelKind}; found 2026-11-25, boxel-star-placement-23112026 §3f).
  * In a normal one a system that rolls "tied" is tied. In a scatter one nothing is tied: every system goes anywhere,
  * with the same rolls, and for mass codes a and b the grid has twice the cells per axis. With the right kind the
  * positions are exact for 99.5 to 100 % of systems, mass codes a to g. What makes a boxel scatter is not known, so
@@ -352,7 +352,7 @@ export interface BoxelPlacement {
  * kind, from {@link boxelKindFrom} or {@link likelyBoxelKind}. `notRolled`: system numbers the dice do not place
  * (catalogue stars, server/boxelCatalogue.ts): with a known position, such a system takes its cell and is the one
  * the next system sees, and it gets no prediction and no dice position (its star is not the dice's either).
- * Measured: docs/boxel-star-placement-23112026.md §3m (mass code d misses 1,422 → 133).
+ * Measured: boxel-star-placement-23112026 §3m (mass code d misses 1,422 → 133).
  */
 export function predictBoxelPositions(
   frame: BoxelFrame,

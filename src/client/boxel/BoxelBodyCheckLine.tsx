@@ -1,7 +1,7 @@
 import type { BoxelBodyCheckDTO, SavedBoxelDTO } from "@shared/boxel";
 
 /**
- * The body count predictions checked against your own scans (docs/plan-1.4.5.md §1, owner 2026-12-04: "a tracker about
+ * The body count predictions checked against your own scans (plan-1.4.5 §1, owner 2026-12-04: "a tracker about
  * how system body count is predicted by procgen vs reality"): per ticked boxel, how far the bodies its systems' dice
  * expect were from the honks of the systems you scanned whole, and how far what the table shows was (planets or none by
  * the main star, sharpened by the boxel's other systems, never by the system itself).

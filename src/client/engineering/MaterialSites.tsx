@@ -3,7 +3,7 @@
  * materials"): the nearest fixed farm site per material (/api/engineering/material-sites, data/engineering/
  * material-sites.json), and for the manufactured materials High Grade Emissions give (grade 5, two of grade 4) the
  * condition that gives them
- * (docs/research-13122026/material-sites.md "Rules").
+ * (research-13122026/material-sites "Rules").
  */
 import { useEffect, useState } from "react";
 import { CopySystemButton } from "../CopySystemButton";

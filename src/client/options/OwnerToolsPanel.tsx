@@ -1,5 +1,5 @@
 /**
- * Options › Research, the owner's own exe only (owner 2026-12-05, docs/plan-1.4.5.md §4l: "Only in my .exe, not
+ * Options › Research, the owner's own exe only (owner 2026-12-05, plan-1.4.5 §4l: "Only in my .exe, not
  * shipping to others"). Nothing renders unless /api/owner/status answers (server/ownerTools.ts). Two trackers worked
  * out from his journals on request: body counts predicted against the discovery scan, and planets' materials by the
  * boxel's metallicity; "Save CSVs" writes every row for the research scripts.

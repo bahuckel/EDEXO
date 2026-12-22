@@ -135,7 +135,7 @@ export const unique = <T extends { n: NeutronStar }>(list: T[]): T[] => {
  * The greedier pass got 120,000 steps in 1.4.7 (owner, 2026-12-13: "Double neutron step limit"). With a range that
  * follows the fuel and no drive law every fuel level is its own state, and on the owner's route (Dryoea Flyao PO-E
  * c26-228 to Vegnae RS-U d2-445, 91 ly ×4) both passes ran out at 60,000: the plain plot, 247 jumps. At 120,000: 96
- * jumps, 81 supercharged, no unsafe leg, 4.5 s (docs/research-13122026/neutron-route.md). The search is
+ * jumps, 81 supercharged, no unsafe leg, 4.5 s (research-13122026/neutron-route). The search is
  * deterministic, so a plan that finished under 60,000 finds the same route; only plans that failed change, and a leg
  * with no route at all takes longer before the plain plot (the 1.4.7 search is 2-3× faster than 1.4.6's).
  */

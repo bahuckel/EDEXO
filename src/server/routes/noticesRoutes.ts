@@ -9,7 +9,7 @@ import type { NotifySettingsDTO } from "../../shared/notices.js";
 import { registerEddnCollectRoutes } from "./eddnCollectRoutes.js";
 
 /**
- * The EDDN watch is the PC's (owner, 2026-12-01, docs/plan-01122026-eddn-watch.md §5: "Do not show on phone"): a phone
+ * The EDDN watch is the PC's (owner, 2026-12-01, plan-01122026-eddn-watch §5: "Do not show on phone"): a phone
  * or tablet is not told its settings or state, and what it sends for it is left out, so it cannot switch it on or
  * change its rules (switching it on opens a connection from the PC).
  */
@@ -35,7 +35,7 @@ export function registerNoticesRoutes(app: express.Express, opts: HttpServerOpti
     res.json({ ok: true, ...notifySettingsForDevice(opts.getNotifySettings(), requestIsFromThisPc(req)) });
   });
 
-  /* The EDDN watch's finds list (docs/plan-01122026-eddn-watch.md §3.5): what reached the bell, newest first. */
+  /* The EDDN watch's finds list (plan-01122026-eddn-watch §3.5): what reached the bell, newest first. */
   app.get("/api/eddn/finds", (_req, res) => {
     if (typeof opts.getEddnFinds !== "function") {
       res.status(501).json({ ok: false, error: "Not available" });

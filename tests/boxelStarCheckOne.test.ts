@@ -1,5 +1,5 @@
 /**
- * Review R2 (docs/review-03122026-since-139.md; docs/plan-1.4.5.md §3): the star self-checks were quadratic. In mass
+ * Review R2 (review-03122026-since-139; plan-1.4.5 §3): the star self-checks were quadratic. In mass
  * codes f to h each scan predicted every system of the boxel to read one; now only that one is predicted, from the
  * placement made once. The answers must be the ones the whole set gives, system by system.
  */

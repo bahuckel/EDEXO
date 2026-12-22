@@ -1,5 +1,5 @@
 /**
- * The procgen checks (owner, 2026-12-01, docs/plan-01122026-procgen-checks.md): "Every visited star goes through the
+ * The procgen checks (owner, 2026-12-01, plan-01122026-procgen-checks): "Every visited star goes through the
  * procgen to check if it predicted it properly and why it showed the result it did, then saves it to a file, we use
  * that file to make corrections to the procgen we have, similar to how we did it with exobio. Same goes to planets per
  * system".
@@ -242,7 +242,7 @@ export function checkVisits(
 }
 
 /**
- * The body count check of a boxel's systems he scanned whole (docs/plan-1.4.5.md §1): the same as the Boxels line
+ * The body count check of a boxel's systems he scanned whole (plan-1.4.5 §1): the same as the Boxels line
  * (shared/planetOdds.ts checkBoxelBodies), from his journals only. A system counts when its honk is known and every
  * body of it is scanned; its main star is his scan of it, else the jump's class.
  */

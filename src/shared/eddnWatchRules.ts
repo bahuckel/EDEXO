@@ -1,5 +1,5 @@
 /**
- * EDDN watch, step 3 (docs/plan-01122026-eddn-watch.md §3.4-3.5; owner, 2026-12-01: "custom rules on what to follow and
+ * EDDN watch, step 3 (plan-01122026-eddn-watch §3.4-3.5; owner, 2026-12-01: "custom rules on what to follow and
  * notify you for (GGGs, Helium gas giants, custom codex entries and so on"): which of other commanders' uploads he is
  * told of. Pure: the server feeds it bodies (server/eddn/watchBodies.ts) and codex entries (watchEvents.ts) and turns
  * what it returns into notices.

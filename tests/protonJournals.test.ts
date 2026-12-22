@@ -1,5 +1,5 @@
 /**
- * Finding Elite's journals on Linux (docs/linux-plan-28092026.md, Phase A). The game runs in a Proton
+ * Finding Elite's journals on Linux (linux-plan-28092026, Phase A). The game runs in a Proton
  * or Wine prefix; these drive the search over a fake file tree shaped like the real launchers'.
  */
 import { describe, expect, it } from "vitest";

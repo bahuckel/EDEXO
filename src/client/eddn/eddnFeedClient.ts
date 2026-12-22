@@ -1,6 +1,6 @@
 /**
  * What the EDDN watch has seen (server/eddn/watchFeed.ts, `GET /api/eddn/feed`), for the EDDN watch tab and its
- * alerts (docs/plan-01122026-eddn-watch.md §4b). Small on purpose: the alerts live in the header, the tab is loaded
+ * alerts (plan-01122026-eddn-watch §4b). Small on purpose: the alerts live in the header, the tab is loaded
  * when opened.
  */
 

@@ -1,4 +1,4 @@
-// edexo_hud.dll's texture fix: see texfix.h (owner 2026-12-17, docs/plan-1.4.8.md item 15).
+// edexo_hud.dll's texture fix: see texfix.h (owner 2026-12-17, plan-1.4.8 item 15).
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif

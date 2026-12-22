@@ -1,5 +1,5 @@
 /**
- * The galaxy map's system finder (plan docs/plan-finder-1.2.20.md): the file reader (the same layout
+ * The galaxy map's system finder (plan-finder-1.2.20): the file reader (the same layout
  * docs/perf/build_finder.py writes) and the search — radius from the nearest reference, every filter a floor,
  * the colonised and claimed hidden, sorting, the limit, the time budget.
  */

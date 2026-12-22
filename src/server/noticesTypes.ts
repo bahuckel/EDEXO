@@ -126,7 +126,7 @@ export interface NoticesService {
   /** A notice of the owner's extra module (server/ownerExtra.ts; his exe only): once per id, ever. True when it was added. */
   announceOwnerExtra(n: OwnerExtraNotice, at: string): boolean;
   /**
-   * Another commander's find, heard over EDDN, that one of his watch rules wants (docs/plan-01122026-eddn-watch.md):
+   * Another commander's find, heard over EDDN, that one of his watch rules wants (plan-01122026-eddn-watch):
    * once per rule and thing found, ever. True when it was added.
    */
   announceEddn(f: EddnFind): boolean;

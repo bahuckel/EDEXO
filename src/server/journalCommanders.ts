@@ -1,5 +1,5 @@
 /*
-  Whose journal is this (per-commander profiles, 1.3.1; plan docs/plan-25102026-commander-profiles.md). A player with
+  Whose journal is this (per-commander profiles, 1.3.1; plan-25102026-commander-profiles). A player with
   more than one account has every commander's logs in one folder; the app shows one commander at a time, built from
   that commander's files only.
 

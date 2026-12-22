@@ -1,5 +1,5 @@
 /**
- * The owner's research tools (owner 2026-12-05: "Only in my .exe, not shipping to others"; docs/plan-1.4.5.md §4l).
+ * The owner's research tools (owner 2026-12-05: "Only in my .exe, not shipping to others"; plan-1.4.5 §4l).
  * On only where `owner-tools.flag` sits in the app's root (the packaged resources folder: scripts/dist-win.mjs writes it
  * into win-unpacked when EDEXO_OWNER_TOOLS=1, never into the installer or the portable exe), or with
  * EDEXO_OWNER_TOOLS=1 in the environment (a developer tree, tests). A release build has neither: its routes answer 404

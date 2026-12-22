@@ -1,5 +1,5 @@
 /**
- * The EDDN watch tab (docs/plan-01122026-eddn-watch.md §4b; rebuilt for 1.4.4, plan-1.4.4-optimization.md §10d).
+ * The EDDN watch tab (plan-01122026-eddn-watch §4b; rebuilt for 1.4.4, plan-1.4.4-optimization.md §10d).
  *
  * Owner, 2026-12-04: "The idea was not to save everything scanned, only specific things with filters, like
  * exobiology above X amount, specific star or planet types, GGGs, helium giants ... Including first discoveries of a

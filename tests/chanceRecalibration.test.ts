@@ -1,5 +1,5 @@
 /**
- * The FSS chance correction (owner, 2026-11-02; docs/chance-recal-02112026.md): per genus, the shown chance moved to
+ * The FSS chance correction (owner, 2026-11-02; chance-recal-02112026): per genus, the shown chance moved to
  * how often such rows came true. Display only: no row is added or hidden.
  */
 import { describe, expect, it } from "vitest";

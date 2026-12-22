@@ -454,7 +454,7 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
     A green gas giant's codex entry names the body the SHIP is at (its BodyID: the arrival star in 1,382 of the EDDN
     year's 1,770 green giant entries, the giant itself in 8), so on its own it never reached the giant and a rule
     "Green gas giant is true" missed every nudged GGG. The giant is the one of the entry's class scanned in that
-    system within GREEN_JOIN_MS of the entry: one second apart or less in 1,600 of 1,602 entries (docs/plan-1.4.5.md
+    system within GREEN_JOIN_MS of the entry: one second apart or less in 1,600 of 1,602 entries (plan-1.4.5
     §4n). Either may arrive first; an entry waits GREEN_WAIT_MS for its scan. Two such giants as close: left unjoined.
     The choice is made GREEN_SETTLE_MS after the entry arrives (settleGreen), not at the first fitting scan.
     Replayed over the year (docs/perf/1.4.5/green_join_replay.ts): all 59 green systems joined, against 0 by BodyID;

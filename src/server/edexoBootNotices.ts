@@ -54,7 +54,7 @@ export function createNoticeServices(ctx: BootContext): void {
   });
   ctx.notices = notices;
   setCodexFirstLowChanceKept(() => notices.prefs().codexFirstLowChance ?? true);
-  // EDDN watch (docs/plan-01122026-eddn-watch.md): connected only while he has it switched on; finds his rules want
+  // EDDN watch (plan-01122026-eddn-watch): connected only while he has it switched on; finds his rules want
   // go to the bell, at most so many an hour per rule.
   const eddnNotices = createEddnWatchNotices({
     notices,
@@ -71,7 +71,7 @@ export function createNoticeServices(ctx: BootContext): void {
   ctx.eddnFeed = eddnFeed;
   /*
     Star predictions outside the Boxels screen and the procgen checks (owner 2026-12-01,
-    docs/plan-01122026-procgen-checks.md): every system he leaves is checked against the predictor, and once after the
+    plan-01122026-procgen-checks): every system he leaves is checked against the predictor, and once after the
     journal boot every system in his journals; nothing while Options → Star predictions is "None".
   */
   const knownStars = knownStarsIndex(

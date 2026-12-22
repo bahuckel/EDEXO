@@ -1,5 +1,5 @@
 /**
- * `?screen=galaxy` — the 3D galaxy map (G1–G4, docs/galaxy-plan-28092026.md). Its own window, loaded
+ * `?screen=galaxy` — the 3D galaxy map (G1–G4, galaxy-plan-28092026). Its own window, loaded
  * fresh every time it opens and freed when it closes (owner, 2026-09-28). Since G4 it is what the
  * top bar opens; the Classic sector map (`?screen=map`) stays as the fallback where WebGL cannot run.
  *

@@ -1,5 +1,5 @@
 /**
- * The system map's parts (split out of server/systemMap.ts, docs/plan-1.4.5.md §3): the star roles (fuel, neutron),
+ * The system map's parts (split out of server/systemMap.ts): the star roles (fuel, neutron),
  * the short labels and empty details of a body, the header's primary stars, the body count and the records of a system.
  */
 import { readFileSync } from "node:fs";

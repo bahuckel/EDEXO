@@ -14,7 +14,7 @@
  * the whole galaxy cannot be asked for fifty in one region (his words: "less and less down to 1 for
  * extremely rare ones like Fluctus"). Below the limit it is marked unlikely, never hidden.
  *
- * Measured before shipping (docs/codex-edsm-27092026.md): built from EDSM before 2026-01-01, 0.13 % of
+ * Measured before shipping (codex-edsm-27092026): built from EDSM before 2026-01-01, 0.13 % of
  * the 778,617 sightings since fell where it would have said "unlikely"; on his journals none of the
  * species he actually found would have been.
  */

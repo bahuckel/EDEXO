@@ -4,7 +4,7 @@
  * **The first download is always a button press.** The file downloads to the commander's machine, and
  * every question after that is answered locally. From then on dataAutoRefresh.ts asks again every
  * 12 hours (adjustable, or off). No per-jump call and no second source: the file is rebuilt about once
- * a day, so anything faster spends someone else's bandwidth to learn nothing. See `docs/archive/edastro-integration.md`.
+ * a day, so anything faster spends someone else's bandwidth to learn nothing. See edastro-integration.
  *
  * The app ships the endpoint, never the data — nothing from EDAstro is in this repository, in the
  * installer or in a fixture, and the cache lives beside the user's settings. That is what keeps this

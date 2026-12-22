@@ -1,6 +1,6 @@
 /**
  * The full boxel metallicity file as a separate download (owner 2026-12-05: "Big factor file > Separate download";
- * docs/plan-1.4.5.md §1d 1b). The installer ships data/boxel/boxel-metal.bin, the EDDN year's arrival stars (5.84
+ * plan-1.4.5 §1d 1b). The installer ships data/boxel/boxel-metal.bin, the EDDN year's arrival stars (5.84
  * million boxels, 20 MB). The full file adds every main star in Spansh's dump: 38.5 million boxels, 125 MB, 78 MB
  * gzipped. Too big for every installer, so it comes from the `galaxy-index` release beside the neutron stars and lands
  * beside the user's settings, where an update leaves it alone. Once it is here, server/boxelMetal.ts reads it instead

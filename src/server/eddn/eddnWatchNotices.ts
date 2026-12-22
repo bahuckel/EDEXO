@@ -1,5 +1,5 @@
 /**
- * EDDN watch, step 3's wiring (docs/plan-01122026-eddn-watch.md §3.4-3.5): what the watch hears (server/eddn/eddnWatch.ts)
+ * EDDN watch, step 3's wiring (plan-01122026-eddn-watch §3.4-3.5): what the watch hears (server/eddn/eddnWatch.ts)
  * through his rules (shared/eddnWatchRules.ts) and the hourly cap, into the bell's list (server/notices.ts kind "eddn").
  * A body is asked again each time news of it arrives (its signals after its scan), and each rule tells of it once:
  * the notice ids are remembered.

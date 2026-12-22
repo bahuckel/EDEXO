@@ -1,7 +1,7 @@
 /**
  * Predicted neutron stars for the route plotter (owner, 2026-11-29: "Route plotter should include predicted neutron
  * stars, but have a separate option for it and the % of how sure EDEXO is that its a neutron star", and "if a route is
- * set it takes Point A and Point B and only predicts between the two"; docs/plan-29112026-predicted-neutrons.md).
+ * set it takes Point A and Point B and only predicts between the two"; plan-29112026-predicted-neutrons).
  *
  * A system nobody has logged can be told a neutron star from its address alone (shared/stellarClass.ts): its arrival
  * star's birth mass and age path are its first rolls, and its age comes from its boxel's age window — the window the
@@ -55,7 +55,7 @@ const CELL_CACHE = 2048;
 const MAX_NUMBER = 1000;
 /**
  * Mass code e: a dead star born under 5 solar masses is a neutron star; from 5 up about one in five or six is a black
- * hole instead (docs/boxel-star-placement-23112026.md §3j: 11 % of the dead, 17 to 20 % at 6). A black hole does not
+ * hole instead (boxel-star-placement-23112026 §3j: 11 % of the dead, 17 to 20 % at 6). A black hole does not
  * supercharge the drive.
  */
 const E_BLACK_HOLE_FROM = 1280;
@@ -409,7 +409,7 @@ interface GridBox<S> {
  * the predicted stars sit in a corridor along the route, and a supercharge's look-up round a point (up to 1,500 ly
  * where neutron stars are few) read every 80 ly cell of its cube by a text key (59,000 at 1,500 ly, 1,000 at a ×4
  * supercharge's 360), nearly all empty, on every step of the search: 8 of a plan's 14 s on the owner's 22,500 ly
- * route (1.4.6, docs/research-13122026/neutron-route.md). Coordinates up to ±160,000 ly. `eachToward` goes as the neutron
+ * route (1.4.6, research-13122026/neutron-route). Coordinates up to ±160,000 ly. `eachToward` goes as the neutron
  * index's ({@link NeutronIndex.eachToward}): cells by the most distance to `to` they could gain, skipping those
  * that cannot beat `floor(near)` (the visits it skips are ones the planner would turn down).
  */

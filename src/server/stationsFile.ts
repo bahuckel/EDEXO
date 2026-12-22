@@ -1,5 +1,5 @@
 /**
- * The stations index's file (split out of server/stationsIndex.ts, docs/plan-1.4.5.md §3): where it is, loading it
+ * The stations index's file (split out of server/stationsIndex.ts): where it is, loading it
  * once, its status for the Options panel, and the release download.
  */
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";

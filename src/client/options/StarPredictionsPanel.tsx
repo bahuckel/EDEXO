@@ -1,5 +1,5 @@
 /**
- * Options › Star predictions (owner, 2026-12-01, docs/plan-01122026-procgen-checks.md): what the star predictor is
+ * Options › Star predictions (owner, 2026-12-01, plan-01122026-procgen-checks): what the star predictor is
  * used for outside the Boxels screen — all stars, neutron stars only (default) or none — and the check file every
  * visited system goes into (predicted against real, why, and the planets seen), to correct the predictor with.
  */
@@ -23,7 +23,7 @@ export function checksLine(s: ProcgenChecksStatusDTO | null, mode: StarPredictio
   if (!s) return "Reading…";
   const parts = [`${s.systems.toLocaleString("en-US")} system${s.systems === 1 ? "" : "s"} checked`];
   if (s.judged > 0) {
-    // Told apart (docs/plan-1.4.5.md §2): an answer that did not know the system's age is a guess at whether the star
+    // Told apart (plan-1.4.5 §2): an answer that did not know the system's age is a guess at whether the star
     // is still itself ("A?"), so the score of the ones that did is shown on its own.
     const u = s.ageUnknown;
     const aged = u ? s.judged - u.judged : 0;

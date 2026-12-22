@@ -2,7 +2,7 @@
  * The length of the main sequence as a young system's dice use it, per birth mass (1/256 solar masses), mass codes d
  * and e: a whole number of million years within one of 11000 x mass^-2.5, but neither its floor nor its rounding, so
  * it was read off the young systems of three quarters of one year of EDDN scans
- * (docs/boxel-star-placement-23112026.md §3j). One character per birth mass: the number minus
+ * (boxel-star-placement-23112026 §3j). One character per birth mass: the number minus
  * floor(11000 x mass^-2.5), plus 2; "." where too few young systems were seen to read it. Written by
  * docs/perf/ggg-study-23112026/forge_rule_export.py; do not edit by hand.
  */

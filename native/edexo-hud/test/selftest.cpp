@@ -160,7 +160,7 @@ bool Near(UINT got, UINT want) {
   return true;
 }
 
-// ---- place = panel (B2): a panel built as the game builds its cockpit panels (docs/spec-hud-float-14122026.md §13.6)
+// ---- place = panel (B2): a panel built as the game builds its cockpit panels (spec-hud-float-14122026 §13.6)
 // Packed corners, an instance word pointing at a 336-byte panel record (t33), the camera's origin (b1 row 274) and a
 // view-projection (b0 rows 4..7). This shader is the test's own reading of the game's placement math; the DLL's own
 // panel shader (panel.hlsl) and its CPU-side corner decoding must agree with it.

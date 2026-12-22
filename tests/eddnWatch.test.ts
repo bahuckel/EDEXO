@@ -1,5 +1,5 @@
 /**
- * EDDN watch, steps 1-2 (docs/plan-01122026-eddn-watch.md; owner, 2026-12-01): the switch, the connection's state
+ * EDDN watch, steps 1-2 (plan-01122026-eddn-watch; owner, 2026-12-01): the switch, the connection's state
  * and counters, the decoder of the five events a rule could be about, and the per-body merge window. Frames are built
  * the way the relay sends them (zlib over JSON); no test touches the live relay.
  */

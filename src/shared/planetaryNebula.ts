@@ -1,6 +1,6 @@
 /**
  * Planetary nebulae (owner 2026-12-11: "check the age of those systems and compare it to others, if above n% its
- * possible to have one we will think of a way to mark it"; docs/research-pn-11122026.md). Two marks:
+ * possible to have one we will think of a way to mark it"; research-pn-11122026). Two marks:
  * - known: the system is on EDAstro's list of planetary nebulae (data/exomastery/spatial-catalogue.json `planetary`,
  *   server/planetaryNebulae.ts);
  * - possible: its arrival star's age is known (a scan: his, or other commanders') and it is the kind of star a PN

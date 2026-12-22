@@ -1,5 +1,5 @@
 /**
- * The Linux AppImage (owner, 2026-09-28; docs/linux-plan-28092026.md Phase B): the Electron launcher,
+ * The Linux AppImage (owner, 2026-09-28; linux-plan-28092026 Phase B): the Electron launcher,
  * app window, tray and HUD overlays with the server inside, one file.
  *
  * Runs **on Linux** (the AppImage tools are Linux programs) — here, in WSL, from a copy of the tree

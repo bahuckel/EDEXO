@@ -108,7 +108,7 @@ describe("Bacterium tela on a body with no volcanism", () => {
     The row above says volcanism is not a *requirement*; these say what replaced the gap it left.
     Tela is on a body with volcanism, or on a body at 300 K or more, and on nothing else: 687 of 687
     corpus bodies, 33 of 33 in an independent EDDN sample, 0 of 10,630 cold non-volcanic Bacterium
-    bodies. Each case below is one of those bodies. See docs/tela-decision-20092026.md.
+    bodies. Each case below is one of those bodies. See tela-decision-20092026.
   */
   const ICY_NEON_COLD: PlanetScan = {
     BodyName: "cold icy neon, from the relay sample",

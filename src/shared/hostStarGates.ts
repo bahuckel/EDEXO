@@ -73,7 +73,7 @@ export interface HostStarGate {
    * `"orbit"` when it was measured on the star the body orbits and is judged on that star, not on the brightest star
    * at the body, which the other host gates read (speciesMatchContext.ts, 2026-09-27). Crystalline Shards: its
    * evidence was counted on the orbital host, and a neutron main star 62,680 ls away outshining the K2 a body orbits
-   * refused it on Flyae Bli SD-Z d1-97 B 4 (docs/shards-misses-24112026.md).
+   * refused it on Flyae Bli SD-Z d1-97 B 4 (shards-misses-24112026).
    */
   judgedOn?: "main" | "orbit";
   /**

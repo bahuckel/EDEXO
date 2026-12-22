@@ -1,5 +1,5 @@
 /**
- * Boxels that replace their stars by small ones (split out of shared/stellarClass.ts, docs/plan-1.4.5.md §3: the file
+ * Boxels that replace their stars by small ones (split out of shared/stellarClass.ts: the file
  * was back over 800 lines). By the boxel's place, near Sol and the galaxy's centre ({@link replacedShare}); read off
  * one of his scans in the boxel ({@link replacementWitness}); and the boxel's verdict from its witnesses
  * ({@link boxelReplacement}). The rule itself is described in shared/stellarClass.ts.

@@ -5,7 +5,7 @@
  * any: every boxel pooled) and the Herbig roll (h: "maybe" when
  * one of its possible rolls picks it, else "free"; f and g: "picked" / "free" where the placement gives it, "unknown"
  * where not). Spansh's main stars of every known system (the window from the boxel's other systems) and, for the
- * Herbig roll, the EDDN year's arrival stars with a position (docs/boxel-star-placement-23112026.md §3z). "small": a
+ * Herbig roll, the EDDN year's arrival stars with a position (boxel-star-placement-23112026 §3z). "small": a
  * small star (K, G, M, F, L, T, Y) in the star's place. The trailing number is how many systems a row stands on.
  * Written by docs/perf/ggg-study-23112026/forge_types_table.py from forge_types18_full.json (Spansh rows from boxels it
  * knows 80 %+ of: explorers steer to Wolf-Rayets and O stars, which inflates them elsewhere; class split from

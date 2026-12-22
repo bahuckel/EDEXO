@@ -44,7 +44,7 @@ const show = (r: BoxelTableRowDTO) => {
 
 describe("the Main star column", () => {
   it("puts the scoop mark after a predicted star: green from 90 %, rings for a likely answer, purple under 10 %", () => {
-    // docs/plan-01122026-queue.md item 2: shared/scoopShare.ts gives the share, the dot tells it at a glance.
+    // plan-01122026-queue item 2: shared/scoopShare.ts gives the share, the dot tells it at a glance.
     const dot = () => host.querySelector(".boxel-scoop-dot");
     const yes = row({ predictedStar: { cls: "K", right: 0.964, alive: 0.99, scoop: 0.99 } });
     expect(show(yes)).toBe("≈ K");

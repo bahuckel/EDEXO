@@ -52,7 +52,7 @@ function arrivalKindAge(store: GameStateStore, address: number): { starType: str
 }
 
 /**
- * A planetary nebula (owner 2026-12-11, docs/research-pn-11122026.md): on EDAstro's list, else the chance its arrival
+ * A planetary nebula (owner 2026-12-11, research-pn-11122026): on EDAstro's list, else the chance its arrival
  * star's kind and age give (his scan first, then other commanders'), else, with no age known, the chance its dice give
  * (mark C: an old system born heavy enough), unless a scan shows a living arrival star; else none.
  */

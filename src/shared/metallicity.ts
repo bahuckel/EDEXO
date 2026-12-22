@@ -1,5 +1,5 @@
 /**
- * A boxel's metallicity (docs/plan-1.4.5.md §1d; owner 2026-12-05: "start the build"). The arrival stars' temperature
+ * A boxel's metallicity (plan-1.4.5 §1d; owner 2026-12-05: "start the build"). The arrival stars' temperature
  * factor (real / predicted temperature; shared/stellarScoop.ts boxelTemperatureFactor) is one value per boxel, and it
  * is the same hidden value as the boxel's gas giant helium (rank correlation +0.976). It sets how many bodies its
  * systems hold when they have planets (mass code d: 5.5 at the low end, 17 at the high end), how often they hold a gas

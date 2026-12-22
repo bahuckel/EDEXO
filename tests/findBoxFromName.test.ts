@@ -1,5 +1,5 @@
 /**
- * The galaxy map's find box and a system placed from its name (owner 2026-12-01, docs/plan-01122026-queue.md item 5;
+ * The galaxy map's find box and a system placed from its name (owner 2026-12-01, plan-01122026-queue item 5;
  * src/client/galaxy3d/FindBox.tsx): tagged "≈ from its name" with how sure it is, and stepping aside when Spansh's
  * search has the system's real position.
  */

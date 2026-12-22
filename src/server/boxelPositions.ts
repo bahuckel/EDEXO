@@ -10,7 +10,7 @@
  * kinds, and the prediction is exact once the kind is right: the seen positions say which it is, where he is
  * included; with none seen, where the boxel is in the galaxy says it (far from the centre, as around Sol, every
  * boxel is of the normal kind); in the zone between it is taken from the boxels of its sector he has flown or plotted
- * (the kind is shared round a boxel: owner 2026-11-28, docs/boxel-star-placement-23112026.md §3m), else guessed from
+ * (the kind is shared round a boxel: owner 2026-11-28, boxel-star-placement-23112026 §3m), else guessed from
  * how crowded the boxel is, and nothing is predicted when that guess is close to a coin toss. Not made for mass code h.
  */
 import { boxelIndexOf, parseBoxel } from "../shared/boxel.js";
@@ -81,7 +81,7 @@ export function setBoxelSeenEverywhereSource(
 /**
  * How often "the majority of the other boxels of its sector whose kind is known" names a boxel's kind, per mass code:
  * one sector in 40 of Spansh's positions, boxels 4,000 to 22,000 ly from the galaxy's centre, where the crowding
- * guess is weakest (docs/boxel-star-placement-23112026.md §3m: crowding a 82.7, b 90.0, c 85.2, d 95.5, e 75.4,
+ * guess is weakest (boxel-star-placement-23112026 §3m: crowding a 82.7, b 90.0, c 85.2, d 95.5, e 75.4,
  * f 70.0 %). By how many boxels vote, the lowest share measured in that range (random voters of the sector, ties
  * left out: 1, 2, 3, 5 and all): one alone is right less often (b 82.7 %, below the crowding guess), and the vote is
  * taken only where it beats the crowding guess for that boxel. f: measured with all voters only (38 boxels).
@@ -199,7 +199,7 @@ export interface BoxelPositionSet {
  * A boxel listed past this number gets no predictions. The crowding guess of a boxel's kind is measured up to number
  * 1,000 only, so past it a boxel is placed (and its stars predicted) only when its kind is sure: read from seen
  * positions, settled by its zone, or mass code g's single kind (stellarPlacement.ts `likelyBoxelKind` has no row past
- * 1,000). Raised from 1,000 to 5,000 on 2026-12-01 (procgen checks, docs/plan-01122026-procgen-checks.md §4): his
+ * 1,000). Raised from 1,000 to 5,000 on 2026-12-01 (procgen checks, plan-01122026-procgen-checks §4): his
  * journals had 288 visited systems past number 1,000 (median 3,046) with no prediction at all; on Spansh's
  * well-explored boxels the app's own check got mass code d 288 of 293 right past 1,000 (98.3 %) and e 288 of 306
  * (94.1 %), and with only three systems of a boxel known d 15 of 15 and e 23 of 23, nothing changing below 1,000.

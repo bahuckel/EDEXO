@@ -2,7 +2,7 @@
  * A boxel's metallicity: its arrival stars' temperature factor (real / predicted temperature, one per boxel to 0.07 %,
  * shared/stellarScoop.ts boxelTemperatureFactor) is the same hidden value as its gas giants' helium (rank correlation
  * +0.976 over 261,000 mass code d boxels) and it sets how many bodies its systems hold when they have planets, how
- * often they hold a gas giant and whether those are helium-rich (docs/plan-1.4.5.md §1d). Per mass code and factor
+ * often they hold a gas giant and whether those are helium-rich (plan-1.4.5 §1d). Per mass code and factor
  * band, from Spansh's dump and the EDDN year (each system once; owner 2026-12-05: "I think we have way more than
  * that"): factors from both sources' main stars, systems scanned whole from both: [systems, share with planets,
  * bodies when planets, bodies when none, share with a gas giant, share of those with a helium-rich one]; "all" is

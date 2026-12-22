@@ -1,6 +1,6 @@
 /**
  * Helium-rich gas giants by the boxel's helium (owner 2026-12-01: "build the helium mark";
- * docs/research-edastro-01122026.md item 1). A gas giant's atmosphere is hydrogen and helium, and the helium share is
+ * research-edastro-01122026 item 1). A gas giant's atmosphere is hydrogen and helium, and the helium share is
  * the boxel's: every gas giant of a system reads the same, and the boxel explains 94-97 % of it (the sector 15 %, the
  * mass code 2.5 %). A system has a helium-rich gas giant only where that share is high: EDAstro's 46.6 million gas
  * giants (CC BY-NC-SA 3.0, CMDR Orvidius), the chance a system with a gas giant has a helium-rich one, by the helium

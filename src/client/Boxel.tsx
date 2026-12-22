@@ -1,6 +1,6 @@
 /**
  * Boxels (shared/boxel.ts; guild tester report, 2026-09-30; owner's redo, 2026-10-05: "I tried using
- * it and it isn't easy, reliable and functional" — plan in docs/plan-05102026-boxels.md).
+ * it and it isn't easy, reliable and functional" — plan in plan-05102026-boxels).
  *
  * A full-window screen laid out like My discoveries: a side menu of every saved boxel (a search over
  * them, a tick per boxel = "in the table"), and one table of every system of every ticked boxel, -0 up

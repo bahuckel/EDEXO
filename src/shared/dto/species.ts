@@ -12,7 +12,7 @@ export interface SpeciesCriterion {
    * is **volcanism, or a surface at 300 K or more**, and on neither condition alone. The cold branch
    * is a hard requirement and the hot branch makes volcanism irrelevant, which is why both earlier
    * readings of the codex row — "requires volcanism" and "volcanism is never required" — were each
-   * half right. See `docs/tela-decision-20092026.md`.
+   * half right. See tela-decision-20092026.
    *
    * Each branch is a full criterion object, parsed by the same loader, and evaluated with **plain
    * comparisons**: no observation rescue and no numeric tolerance. Both matter. The corpus has seen

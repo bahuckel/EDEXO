@@ -2,7 +2,7 @@
 /*
   The Overlay dialog's two tabs (owner, 2026-12-14: "2 separate tabs under the 'overlay' button. one for Electron and
   one for d3d11") and the d3d11 one's controls: the cockpit HUD drawn by edexo_hud.dll in the game
-  (electron/hudCockpit.cjs; docs/spec-hud-float-14122026.md §13). Its settings live in the DLL's own settings file;
+  (electron/hudCockpit.cjs; spec-hud-float-14122026 §13). Its settings live in the DLL's own settings file;
   Electron reads and writes it (getCockpitHud / setCockpitHud), the DLL takes every change within a second.
 
   HUD slots (owner, 2026-12-15, §13.11): several cockpit HUDs, each with its own sections and spot. The slot picked at

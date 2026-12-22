@@ -1,5 +1,5 @@
 /**
- * EDDN watch, step 2 (docs/plan-01122026-eddn-watch.md; owner, 2026-12-01: "integrate the EDDN listener as a
+ * EDDN watch, step 2 (plan-01122026-eddn-watch; owner, 2026-12-01: "integrate the EDDN listener as a
  * toggle-able option in settings for 1.4.3 - custom rules on what to follow and notify you for"): what one EDDN
  * message says that a rule could be about, in one shape.
  *

@@ -1,5 +1,5 @@
 /**
- * A procedural system name placed offline (owner 2026-12-01, docs/plan-01122026-queue.md item 5: "a procedural name
+ * A procedural system name placed offline (owner 2026-12-01, plan-01122026-queue item 5: "a procedural name
  * given to a planner gets its position from its address, marked ≈"; src/server/systemFromName.ts): the address from
  * the name, the position from the address, else the boxel's centre. Checked against Spansh's addresses and positions.
  */

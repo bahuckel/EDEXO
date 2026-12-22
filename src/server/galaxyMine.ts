@@ -1,5 +1,5 @@
 /**
- * The commander's own systems for the 3D galaxy map (G3, docs/galaxy-plan-28092026.md): where they
+ * The commander's own systems for the 3D galaxy map (G3, galaxy-plan-28092026): where they
  * have been, what they did there, and what is still waiting for them — from their journals, joined to
  * nothing else. The galaxy index is other commanders' records; this is theirs.
  *

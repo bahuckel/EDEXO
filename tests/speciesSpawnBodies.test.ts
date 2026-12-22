@@ -24,7 +24,7 @@
  * `species-spawn-baseline.json` records the tier of both readings for every body. Any change —
  * a species newly shown, newly hidden — fails the baseline test until it is looked at and the file
  * is rewritten with `UPDATE_SPAWN_BASELINE=1 npx vitest run tests/speciesSpawnBodies.test.ts`.
- * The misses are written up in docs/code-review-27092026.md §G.
+ * The misses are written up in code-review-27092026 §G.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";

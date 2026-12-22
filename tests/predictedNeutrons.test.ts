@@ -2,7 +2,7 @@
  * Predicted neutron stars in the route plotter (owner, 2026-11-29: "Route plotter should include predicted neutron
  * stars, but have a separate option for it and the % of how sure EDEXO is that its a neutron star, if plotted to it
  * and logs show its not a neutron, it should notify in HUD and recalculate the jumps automatically";
- * docs/plan-29112026-predicted-neutrons.md). The facts table's format, a real wide-window boxel's predictions, the
+ * plan-29112026-predicted-neutrons). The facts table's format, a real wide-window boxel's predictions, the
  * planner's index and its chance-weighted hops, and the flown route's check against the game's star class.
  */
 import { mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * EDDN watch, step 4 (docs/plan-01122026-eddn-watch.md; owner, 2026-12-01): the Options section (switch, status line,
+ * EDDN watch, step 4 (plan-01122026-eddn-watch; owner, 2026-12-01): the Options section (switch, status line,
  * ready-made rules, codex rules, range, hourly limit, last finds), the finds list kept across restarts, and the
  * reconnect delays that grow while the relay is down.
  */

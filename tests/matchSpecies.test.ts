@@ -109,7 +109,7 @@ describe("matchDatabaseToScan", () => {
       volcanism, or where the surface reaches 300 K, and on neither condition alone — 687 of 687
       corpus bodies, 33 of 33 in an independent EDDN sample, and **0 of 10,630** cold non-volcanic
       Bacterium bodies. So this is not a low-probability body for tela; it is a body tela is not on,
-      and `presence_any_of` fails hard rather than demoting. See docs/tela-decision-20092026.md.
+      and `presence_any_of` fails hard rather than demoting. See tela-decision-20092026.
 
       The history is worth keeping because it was wrong twice in opposite directions. The codex row
       demanded Helium/Iron/Silicate/Ammonia volcanism and 706 of 833 observed bodies had none, so the

@@ -210,7 +210,7 @@ module.exports = {
   */
   electronLanguages: ["en-US"],
   /*
-    Linux (owner, 2026-09-28; docs/linux-plan-28092026.md Phase B): an AppImage, built in WSL by
+    Linux (owner, 2026-09-28; linux-plan-28092026 Phase B): an AppImage, built in WSL by
     scripts/dist-linux-appimage.mjs. `executableName` lower-case, as Linux expects; main.cjs runs it
     under XWayland so the HUD stack can be placed and kept on top.
   */

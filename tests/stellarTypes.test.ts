@@ -1,5 +1,5 @@
 /**
- * Every star type a prediction (owner, 2026-11-30; docs/boxel-star-placement-23112026.md §3z): the Herbig roll, the
+ * Every star type a prediction (owner, 2026-11-30; boxel-star-placement-23112026 §3z): the Herbig roll, the
  * mass code d giant's type, the odds of mass codes f to h, and the boxel's age window from its known systems.
  * tests/fixtures/star-types-golden.json: real systems (EDDN arrival stars with a position for e, f, g and d giants;
  * Spansh main stars for h) with what the study (docs/perf/ggg-study-23112026/forge_types_golden.py) computed for them

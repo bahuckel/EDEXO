@@ -1,5 +1,5 @@
 /**
- * The owner's two research trackers (owner 2026-12-05, docs/plan-1.4.5.md §4l; his exe only, server/ownerTools.ts):
+ * The owner's two research trackers (owner 2026-12-05, plan-1.4.5 §4l; his exe only, server/ownerTools.ts):
  *
  * - Body counts, predicted against reality: every procedural system in his journals with a discovery scan, its count
  *   as each predictor step expects it (the dice; planets or none by the main star; the boxel's metallicity; the boxel's

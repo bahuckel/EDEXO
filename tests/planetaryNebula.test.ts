@@ -1,5 +1,5 @@
 /**
- * Planetary nebulae (owner 2026-12-11; docs/research-pn-11122026.md): EDAstro's list (known) and the chance a young
+ * Planetary nebulae (owner 2026-12-11; research-pn-11122026): EDAstro's list (known) and the chance a young
  * dead arrival star's age gives (possible), on the System card / HUD facts, the map layer and the route.
  */
 import { describe, expect, it } from "vitest";

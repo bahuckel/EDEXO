@@ -1,9 +1,9 @@
 /**
  * The arrival star a system's address predicts (src/shared/stellarClass.ts, src/server/boxelStars.ts; owner,
- * 2026-11-24: step E of docs/plan-24112026-star-predictor.md). The golden file holds real Spansh systems with the
+ * 2026-11-24: step E of plan-24112026-star-predictor). The golden file holds real Spansh systems with the
  * stars they really have, and the values a second implementation of the rule (Python,
  * docs/perf/ggg-study-23112026/forge_golden3.py) gives for them; and, for the stages a star goes through with age
- * (§3j of docs/boxel-star-placement-23112026.md), real systems of the EDDN year with their journal ages
+ * (§3j of boxel-star-placement-23112026), real systems of the EDDN year with their journal ages
  * (forge_golden4.py).
  */
 import { readFileSync } from "node:fs";

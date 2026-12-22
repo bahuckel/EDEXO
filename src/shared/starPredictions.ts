@@ -1,6 +1,6 @@
 /**
  * What the star predictor (the game's dice read from a system's address: shared/stellarClass.ts, server/boxelStars.ts)
- * is used for outside the Boxels screen (owner, 2026-12-01, docs/plan-01122026-procgen-checks.md): "options to use it
+ * is used for outside the Boxels screen (owner, 2026-12-01, plan-01122026-procgen-checks): "options to use it
  * for all stars, only neutron (default) and none (none disables the option in the galmap / gray out with note how to
  * enable it)".
  *

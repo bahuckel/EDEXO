@@ -1,6 +1,6 @@
 /**
  * Young b / c arrival stars shown as likely with their T Tauri share (owner 2026-12-01: "build the likely with T Tauri
- * odds change", then "Measure on EDDN, then tune"; docs/plan-01122026-queue.md item 0): the share goes by the distance
+ * odds change", then "Measure on EDDN, then tune"; plan-01122026-queue item 0): the share goes by the distance
  * from Sol (a fifth of young systems near Sol, about 1 % beyond 10,000 ly). Real systems: young and calm ones within
  * 500 ly of Sol (EDDN year), and the golden fixture's (22,000 ly and more from the galaxy's centre, far from Sol).
  */

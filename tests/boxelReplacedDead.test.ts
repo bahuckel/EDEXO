@@ -1,5 +1,5 @@
 /**
- * A boxel that replaces its heavier stars by small ones does it at any age (docs/boxel-star-placement-23112026.md
+ * A boxel that replaces its heavier stars by small ones does it at any age (boxel-star-placement-23112026
  * §3l), so a star its age makes a giant or a dead one is the small star there. Before this was asked first, the Boxels
  * screen called such stars "neutron star" (99 %) and was wrong every time (§3v: 0 of about 1,700 calls).
  *

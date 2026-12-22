@@ -1,6 +1,6 @@
 /**
  * What a scanned or predicted arrival star says beside its class (split out of shared/stellarClass.ts,
- * docs/plan-1.4.5.md §3): the mass code a "not scoopable" mark, whether a scanned star can be scooped, the scan as the
+ * plan-1.4.5 §3): the mass code a "not scoopable" mark, whether a scanned star can be scooped, the scan as the
  * predictor reads it, and the boxel's temperature factor read off his scans.
  */
 import { type MassCode } from "./boxelAdvice.js";
@@ -10,7 +10,7 @@ import { FACTOR_MAX, FACTOR_MIN, MAIN_SEQUENCE, STAR_CLASS_SHARE, starDice } fro
 /**
  * Mass code a's arrival star is a brown dwarf (L, T, Y) or a T Tauri star, and an M dwarf for only about one system
  * in twenty: none of them scoopable but the M. Which class it is the address does not tell: the boxel has a mass
- * budget, spent in system order, that cuts the birth mass of its later systems (docs/boxel-star-placement-23112026.md
+ * budget, spent in system order, that cuts the birth mass of its later systems (boxel-star-placement-23112026
  * §3n "W found"). But a star born under 41/256 solar masses is never cut to an M one, so the mark below says "not
  * scoopable" (owner, 2026-11-29: "only the not scoopable mark"). The shares: the lower of Spansh's 3.3 million mass
  * code a main stars and the EDDN year's 499,000 arrival stars (docs/perf/ggg-study-23112026/forge_bd14.py). Born

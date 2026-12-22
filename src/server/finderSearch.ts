@@ -1,5 +1,5 @@
 /**
- * The system finder's search (plan docs/plan-finder-1.2.20.md): systems within `radiusLy` of the nearest reference,
+ * The system finder's search (plan-finder-1.2.20): systems within `radiusLy` of the nearest reference,
  * every filter a floor, the colonised and claimed left out unless asked for.
  *
  * Cheap filters run first (a few byte compares per system), the distance only for a system that passed them: on a

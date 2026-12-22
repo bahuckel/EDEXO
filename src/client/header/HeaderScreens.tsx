@@ -88,7 +88,7 @@ export interface HeaderScreensProps {
   closeMyExo: () => void;
   sessionOpen: boolean;
   closeSession: () => void;
-  /** The EDDN watch tab (docs/plan-01122026-eddn-watch.md §4b): open in the strip, in front or not. */
+  /** The EDDN watch tab (plan-01122026-eddn-watch §4b): open in the strip, in front or not. */
   eddnOpen: boolean;
   closeEddn: () => void;
   /** The Engineering tab (1.4.7). */

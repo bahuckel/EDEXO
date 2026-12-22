@@ -1,5 +1,5 @@
 /**
- * The system finder's data (plan docs/plan-finder-1.2.20.md): `finder.bin`, built from the Spansh dump by
+ * The system finder's data (plan-finder-1.2.20): `finder.bin`, built from the Spansh dump by
  * docs/perf/build_finder.py, published beside the galaxy index and downloaded only when the commander asks.
  *
  * Every system with a listed body within 150 ly of inhabited space (6.7 M systems), in blocks of 160 ly, each block

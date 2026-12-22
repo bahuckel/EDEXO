@@ -12,7 +12,7 @@ export function isThisPc(): boolean {
 }
 
 /**
- * The notices this device shows: the EDDN watch's stay on the PC (owner, 2026-12-01, docs/plan-01122026-eddn-watch.md
+ * The notices this device shows: the EDDN watch's stay on the PC (owner, 2026-12-01, plan-01122026-eddn-watch
  * §5: "Do not show on phone"). The bell's list and its count, and the phone HUD's.
  */
 export function noticesShownHere<T extends { kind: string }>(items: readonly T[], pc: boolean = isThisPc()): T[] {

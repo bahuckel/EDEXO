@@ -1,5 +1,5 @@
 /**
- * A boxel's height and its main stars in the hunt (owner 2026-12-01, docs/plan-01122026-queue.md item 4: "hunt by
+ * A boxel's height and its main stars in the hunt (owner 2026-12-01, plan-01122026-queue item 4: "hunt by
  * predicted stars"; src/shared/starHeightMix.ts): from 1,024 ly off the plane a boxel's heavy stars are dead by now,
  * so a neutron star, white dwarf or black hole hunt ranks such boxels up and the living types down.
  */

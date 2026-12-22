@@ -1,5 +1,5 @@
 /**
- * Mass codes f to h: the odds of every star type (split out of server/boxelStars.ts, docs/plan-1.4.5.md §3: the file
+ * Mass codes f to h: the odds of every star type (split out of server/boxelStars.ts: the file
  * was back over 800 lines). What the boxel's known main stars show of its age window ({@link windowVerdictOf}), each
  * system's odds from it and its own dice ({@link typedStarSet}), and the words both the table and the self-check use.
  */
@@ -33,7 +33,7 @@ const ALIVE_KEYS = new Set(["O", "B", "A", "W", "AeBe"]);
 const MIXED_DEAD_FROM = 0.6;
 
 /**
- * What a mass code f, g or h boxel's known systems show of its age window (docs/boxel-star-placement-23112026.md
+ * What a mass code f, g or h boxel's known systems show of its age window (boxel-star-placement-23112026
  * §3z): the main or arrival stars of its systems on path A or old, alive (O, B, A, Wolf-Rayet, Herbig, their giants),
  * dead (black hole, neutron star), both, or only other stars ("small": K, M, T Tauri …, a boxel that replaces its
  * stars, where most are T Tauri stars). "none": known systems, but only young ones; null: none known.

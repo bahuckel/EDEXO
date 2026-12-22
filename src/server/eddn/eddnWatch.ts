@@ -1,5 +1,5 @@
 /**
- * EDDN watch, step 1 (docs/plan-01122026-eddn-watch.md §3.1; owner, 2026-12-01: "integrate the EDDN listener as a
+ * EDDN watch, step 1 (plan-01122026-eddn-watch §3.1; owner, 2026-12-01: "integrate the EDDN listener as a
  * toggle-able option in settings for 1.4.3"): the connection behind a switch. Off, nothing is opened. On, one outbound
  * connection to the EDDN relay (server/eddn/zmtpSubscriber.ts, zero dependencies), every frame decoded
  * (eddnMessage.ts), kept only when it is one of the five events a rule could be about (watchEvents.ts), bodies joined

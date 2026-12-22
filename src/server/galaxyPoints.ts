@@ -1,6 +1,6 @@
 /**
  * Every system in the bio index as one binary buffer: the galaxy map's overview (G0/G1, owner
- * 2026-09-28: docs/galaxy-plan-28092026.md).
+ * 2026-09-28: galaxy-plan-28092026).
  *
  * The SVG map drew 241 sector circles; the index holds 5.3 million systems with coordinates. A GPU
  * draws that many points without effort, but not from JSON: 5.3 M objects would be a gigabyte on

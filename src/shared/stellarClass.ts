@@ -1,7 +1,7 @@
 /**
  * The arrival star of a generated system, worked out from the system's address, so a system nobody has visited can
  * say what star to expect (owner, 2026-11-24: "Build step E", then "Yes, build it" for the stages;
- * docs/plan-24112026-star-predictor.md, docs/boxel-star-placement-23112026.md §3g, §3i and §3j).
+ * plan-24112026-star-predictor, boxel-star-placement-23112026 §3g, §3i and §3j).
  *
  * The star is rolled on the system's own dice (shared/stellarPlacement.ts). The first roll is its birth mass, in
  * 1/256 of a solar mass, inside the band of its mass code. Once the system is placed, the next roll but one scales
@@ -111,12 +111,12 @@ export interface AgeWindow {
 }
 
 /**
- * Which kind of window a boxel has goes by its height (docs/boxel-star-placement-23112026.md §3x;
+ * Which kind of window a boxel has goes by its height (boxel-star-placement-23112026 §3x;
  * docs/perf/ggg-study-23112026/forge_window_width.py): a boxel whose centre is under 1,000 ly from the galaxy's plane
  * has the disc's (0 % of 97 boxels from 800 to 1,000 ly are wide; 95 to 100 % disc at every distance from the
  * centre), past it the wide one (97 % of 329 mass code d boxels centred 1,025 ly below; the rest are wide windows cut
  * short). The edge lies between 1,015 and 1,025 ly: mass code e's boxels centred 1,015 ly above the plane (935 to
- * 1,095 ly) have the disc's (docs/plan-01122026-queue.md item 1: the EDDN year's arrival stars there are scoopable as
+ * 1,095 ly) have the disc's (plan-01122026-queue item 1: the EDDN year's arrival stars there are scoopable as
  * often as below 1,000 ly, and the app's own check on 3,000 such boxels is right for 89.3 % with the disc's against
  * 79.2 % with the wide one); 1,024 is taken. This is the "wall" of stars that are no longer scoopable some 1,000 ly
  * above and below the plane. The base is the boxel's own: two boxels next to each other differ as much as two
@@ -179,7 +179,7 @@ export function boxelAgeWindows(code: MassCode, centreY: number, readings: reado
   const of = WINDOW_KINDS[code]?.[kind];
   if (!of) return null;
   // Mass code e's disc windows were never seen settled, so an old system's age was never checked against them; there
-  // it fits badly (docs/plan-01122026-queue.md item 1: ages of 290 My where 168 is the most such a window gives, and
+  // it fits badly (plan-01122026-queue item 1: ages of 290 My where 168 is the most such a window gives, and
   // the 128 My twin of the journal's age lets them in): only path-A readings narrow those.
   const usable = of.sureOnly ? readings.filter((r) => !r.old) : readings;
   const ranges: (readonly [number, number, number])[] = [];
@@ -221,7 +221,7 @@ export const STAR_CLASS_SHARE: Partial<
 /**
  * Mass codes d and e when the star's age is not told (no window and no reading settles it): how often the star is
  * still itself goes by the boxel's height and the system's age path, not the mass code's one share in
- * {@link STAR_CLASS_SHARE} (docs/plan-01122026-queue.md item 1, the "wall"; docs/perf/procgen-sample-01122026/
+ * {@link STAR_CLASS_SHARE} (plan-01122026-queue item 1, the "wall"; docs/perf/procgen-sample-01122026/
  * unaged_alive.py). The app's own check on 10,000 EDDN-scanned boxels, systems whose every body was scanned (fewer
  * neutron-route jumps): in the old zone (|centre| from 1,024 ly, {@link windowKindAt}) about a quarter of them are
  * still themselves in d and e alike, against 85 and 62 % shown before; in the disc a path A star nearly always, an
@@ -262,9 +262,9 @@ export const STAR_STAGE_SHARE: Partial<
 };
 /**
  * Mass codes b and c: a young system (its age on its own dice, roll 1 % 100 over 50 and roll 2 % 100 under 75) is a T
- * Tauri star when it is under 212 My, and where that age is was found on no roll (docs/plan-01122026-procgen-checks.md
+ * Tauri star when it is under 212 My, and where that age is was found on no roll (plan-01122026-procgen-checks
  * §4: no roll 0-39, nor 8 before to 12 after the placement, by any modulus). So the share instead, and it goes by the
- * distance from Sol (docs/plan-01122026-queue.md item 0; not by the galactic centre, little by the height): of the
+ * distance from Sol (plan-01122026-queue item 0; not by the galactic centre, little by the height): of the
  * EDDN year's arrival stars on the young path (b 1,307,974, c 1,147,142), within 250 ly of Sol 22 / 24 % are T Tauri
  * stars, 1,000-2,000 ly 12.5 / 11.9 %, 2,000-10,000 ly 3-6 %, beyond 10,000 ly about 1 %; on path A or old 0.4 % even
  * near Sol. The young main-sequence stars' class goes the same way (the app's own check on 3,000 EDDN-scanned boxels
@@ -354,7 +354,7 @@ function youngModulus(code: MassCode, birthMass: number): number | null {
 
 /**
  * Mass code e stars born over this (1100/256 solar masses) read one roll more before a young system's age
- * (docs/research-edastro-01122026.md, "Option 1"; docs/perf/boxel-props-02122026/young_diag.ts and
+ * (research-edastro-01122026, "Option 1"; docs/perf/boxel-props-02122026/young_diag.ts and
  * young_modulus_e.py, every young e system the EDDN year scanned an arrival star in): that roll % 100 under
  * {@link E_NEWBORN_BELOW} makes the system newborn, its age {@link E_NEWBORN_MY} My (the journal's 2: 2,877 of 4,421
  * such systems, the rest placement misses); else the age is the next roll % the young modulus. Exact before: 16 % of
@@ -368,7 +368,7 @@ const E_NEWBORN_MY = 1;
 
 /**
  * A young star born under this (1/256 solar masses; its young modulus is over about 13,200 My) does not take its age
- * from the young roll (docs/research-edastro-01122026.md, "the replaced star's age"; young_light.ts): mass code d
+ * from the young roll (research-edastro-01122026, "the replaced star's age"; young_light.ts): mass code d
  * stars born 228-235 match {@link systemAges}' young rule 0 % of the time against 86-87 % from 240 up (24,735 systems
  * of the EDDN year), and so do replaced small stars under it (0 of 23,290). Their ages are mostly 100-1,200 My, by a
  * rule not found. {@link systemAges} still gives them the young rule's age (their stage is "main" either way).
@@ -428,7 +428,7 @@ function systemAgesFrom(v: readonly number[], code: MassCode, after: number, win
 
 /**
  * A journal age from here on says nothing of the boxel's window: the game holds ages up near 12,800-12,930 My
- * (docs/plan-01122026-queue.md item 1: of the old systems in boxels whose window path-A readings settle, every one
+ * (plan-01122026-queue item 1: of the old systems in boxels whose window path-A readings settle, every one
  * whose age disagrees reads 12,810 My or more, 367 of them; none under it).
  */
 const AGE_CLAMPED_FROM = 12800;
@@ -437,7 +437,7 @@ const AGE_CLAMPED_FROM = 12800;
  * What one scanned system says about its boxel's age window: the higher of the two ages its journal age
  * (`journalAge`, My: Scan's Age_MY of any of its stars) can stand for (the other is 128 less), the roll the age was
  * made with, and `old` for an old-path system. A path-A system's age is the base plus that roll modulo the width; an
- * old one's 1.4 times the base plus its roll (docs/plan-01122026-queue.md item 1: in boxels whose window path-A
+ * old one's 1.4 times the base plus its roll (plan-01122026-queue item 1: in boxels whose window path-A
  * readings settle, the old systems' ages fit it 4,585 times in 4,585 in the disc and 1,488 in 1,488 in the wide
  * window under the clamp). Null for a young system (its age is on its own dice), an age the rule cannot make, and
  * from {@link AGE_CLAMPED_FROM}.

@@ -1,6 +1,6 @@
 /**
  * His own fully scanned systems behind the metallicity panel's table (owner 2026-12-05: "can we include those + all
- * systems from the user's journal log that are fully scanned with that mass code"; docs/plan-1.4.5.md §1d). Each
+ * systems from the user's journal log that are fully scanned with that mass code"; plan-1.4.5 §1d). Each
  * system he scanned whole (every body the discovery scan counted) goes into its mass code's band, the band its boxel's
  * metallicity reads (the file, else his own arrival-star or gas giant scans there).
  *

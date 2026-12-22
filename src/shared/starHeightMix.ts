@@ -1,5 +1,5 @@
 /**
- * How a boxel's height shifts its main stars (docs/plan-01122026-queue.md item 4, "hunt by predicted stars", after
+ * How a boxel's height shifts its main stars (plan-01122026-queue item 4, "hunt by predicted stars", after
  * item 1's wall): a boxel whose low corner is 1,000 ly or more from the galaxy's plane has the old boxels' wide age
  * window (shared/stellarClass.ts windowKindOfCorner; until 2026-12-04 the centre's 1,024 ly, windowKindAt, which put
  * the h boxels from -1,305 ly in the disc: refitted then, docs/perf/1.4.5/hunt_height_lowcorner.py, h's black holes

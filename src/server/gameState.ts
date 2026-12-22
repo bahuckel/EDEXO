@@ -154,7 +154,7 @@ export class GameStateStore extends GameStateSessionFields {
     this.sellAtFleetCarrier = value;
   }
 
-  /** Options → Star predictions (owner 2026-12-01, docs/plan-01122026-procgen-checks.md). */
+  /** Options → Star predictions (owner 2026-12-01, plan-01122026-procgen-checks). */
   setStarPredictions(value: StarPredictionMode): void {
     this.starPredictions = value;
   }

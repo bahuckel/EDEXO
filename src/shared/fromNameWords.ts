@@ -1,5 +1,5 @@
 /**
- * The words for a system placed from its name (owner 2026-12-01, docs/plan-01122026-queue.md item 5;
+ * The words for a system placed from its name (owner 2026-12-01, plan-01122026-queue item 5;
  * server/systemFromName.ts): the galaxy map's find box, the Expedition and Neutron drawers.
  */
 import type { GalaxyFindDTO } from "./dto/galaxy.js";

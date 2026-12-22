@@ -1,7 +1,7 @@
 /**
  * The boxel's metallicity on the System card (owner 2026-12-05: "display current boxel metallicity in the system card
  * ... and make it clickable, so it displays data about it"). One chip with the level; a click opens what it means for
- * the boxel's systems against the mass code's average (shared/metallicity.ts, docs/plan-1.4.5.md §1d). Procedural
+ * the boxel's systems against the mass code's average (shared/metallicity.ts, plan-1.4.5 §1d). Procedural
  * systems only; a boxel nothing has read yet shows "No data" and what to scan to read it (owner 2026-12-05).
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";

@@ -1,5 +1,5 @@
 /**
- * A system's planets are a mixture (docs/research-edastro-01122026.md, "the number of bodies"): none at all for about a
+ * A system's planets are a mixture (research-edastro-01122026, "the number of bodies"): none at all for about a
  * quarter of systems (mass codes a-d: 22-28 %), else a bell round 15 bodies; the main star moves both (a T Tauri star:
  * 54-88 % without, 3-10 when some; mass code d's neutron stars 34 % without, ~10 when some). Per mass code and main
  * star (its class letter, or neutron / whiteDwarf / blackHole / tTauri / herbig / wolfRayet / giant; "all": any):

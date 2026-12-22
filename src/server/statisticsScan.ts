@@ -12,7 +12,7 @@
  * journal never changes, so a re-open re-reads only the file being written to, whole. The parts are
  * merged in file order, which gives exactly the scan a single pass would (everything is a sum, an
  * append, or "newest wins", and the sorts at the end are stable). There is still no
- * incremental-offset cleverness on purpose: §3 of `docs/archive/session-notes-19092026-opus.md` is
+ * incremental-offset cleverness on purpose: §3 of session-notes-19092026-opus is
  * what happens when this app gets clever about partial journal reads.
  *
  * ### What it keeps, and what it deliberately drops

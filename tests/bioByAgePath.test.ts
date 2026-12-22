@@ -1,6 +1,6 @@
 /**
  * Biology by age path and birth mass (src/shared/bioByAgePath.ts; owner 2026-11-28,
- * docs/boxel-star-placement-23112026.md §3n / §3s): the path is read off the system's own dice, rolls 1 and 2 (mass code
+ * boxel-star-placement-23112026 §3n / §3s): the path is read off the system's own dice, rolls 1 and 2 (mass code
  * a: 2 and 3), the same way the star code reads it; the birth mass from roll 0 within the mass code's band.
  */
 import { describe, expect, it } from "vitest";

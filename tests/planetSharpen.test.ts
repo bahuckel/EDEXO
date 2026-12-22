@@ -1,5 +1,5 @@
 /**
- * Planet odds sharpened by the boxel's known systems (docs/plan-01122026-queue.md item 6: boxels hold alike beyond
+ * Planet odds sharpened by the boxel's known systems (plan-01122026-queue item 6: boxels hold alike beyond
  * their dice; src/shared/planetOdds.ts sharpenByBoxel): the known systems' mean departure from their own odds, shrunk
  * by n / (n + 8), moves an unscanned system's body count and gas giant share.
  */

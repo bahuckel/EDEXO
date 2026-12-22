@@ -6,7 +6,7 @@
  * docs/perf/boxel_catalogue.py from the Intergalactic Astronomical Union's `catalog_systems.csv` (public domain;
  * credited in NOTICE.md). 143,105 systems of mass codes a to g, 2.9 MB.
  *
- * Measured (docs/boxel-star-placement-23112026.md §3m, one sector in 40): with them, the misses left of mass code d
+ * Measured (boxel-star-placement-23112026 §3m, one sector in 40): with them, the misses left of mass code d
  * drop from 1,422 to 133 (99.78 → 99.98 % exact), c from 989 to 230, e from 55 to 5.
  *
  * Read on first use into sorted typed arrays (3.4 MB), found by a binary search on the boxel.

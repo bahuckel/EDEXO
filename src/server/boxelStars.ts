@@ -9,7 +9,7 @@
  * 2026-11-24, "own scans only"): its temperature factor, which sharpens the classes of the rest, and its age
  * window, which says what each other star is by now (itself, a small star in its place, a giant, a dead star).
  * Before the window is settled the boxel's height says which kind of window it has, and the stage is the one most of
- * that kind's windows give (owner, 2026-11-29: "build those with tests"; docs/boxel-star-placement-23112026.md §3x).
+ * that kind's windows give (owner, 2026-11-29: "build those with tests"; boxel-star-placement-23112026 §3x).
  * And a third: whether the boxel replaces its heavier stars by small ones at any age, as boxels around Sol and at
  * the galaxy's centre do (in mass code e by young T Tauri stars, most often); without a scan the boxel's place and
  * the boxels round it say how likely that is.
@@ -281,7 +281,7 @@ function starAnswerOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alo
   const sure = (right: number) => (right < STAR_CLASS_SURE ? { likely: true as const } : {});
   // Is it replaced by a small star, as some boxels do to all such stars? His scans tell when they show the stars
   // kept; when they show them replaced, the place may say it louder. Asked before the age: such a boxel replaces its
-  // stars at any age (docs/boxel-star-placement-23112026.md §3l), so a star its age makes a giant or a dead one is
+  // stars at any age (boxel-star-placement-23112026 §3l), so a star its age makes a giant or a dead one is
   // the small star there too (§3v: every such dead-by-age call was wrong, 0 of about 1,700). For the heavy stars the
   // place is its distance tables and, where the file or his scans know them, the boxels round it (§3w).
   const birthMass = Math.round(star.solarMasses * 256);
@@ -300,7 +300,7 @@ function starAnswerOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alo
     return { cls: star.cls, right, stage: young ? "tTauri" : "small", aged: how, ...sure(right) };
   }
   // A giant or a dead star by its age: that is the answer. A mass code d giant's type goes by its birth mass (carbon
-  // and S-type stars among the lightest: docs/boxel-star-placement-23112026.md §3z).
+  // and S-type stars among the lightest: boxel-star-placement-23112026 §3z).
   if (byAge && byAge !== "small") {
     const right = staged!.base.stage * chance;
     const types = byAge === "giant" && frame.code === "d" ? giantOdds(birthMass) : null;
@@ -564,7 +564,7 @@ export function boxelStarCheck(
 }
 
 /**
- * One visited system checked (owner 2026-12-01, docs/plan-01122026-procgen-checks.md: "every visited star goes through
+ * One visited system checked (owner 2026-12-01, plan-01122026-procgen-checks: "every visited star goes through
  * the procgen to check if it predicted it properly and why it showed the result it did").
  */
 export interface ArrivalStarCheck {

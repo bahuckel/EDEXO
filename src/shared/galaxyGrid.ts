@@ -1,5 +1,5 @@
 /**
- * The galaxy map's tile grid (G1, docs/galaxy-plan-28092026.md): the game's own 1,280 ly sector
+ * The galaxy map's tile grid (G1, galaxy-plan-28092026): the game's own 1,280 ly sector
  * cubes (`SECTOR_ORIGIN` / `SECTOR_SIZE_LY`), shared by the server that cuts tiles and the client
  * that asks for them and hides overview points where a tile has landed.
  *

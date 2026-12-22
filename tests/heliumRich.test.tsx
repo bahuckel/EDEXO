@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * The helium mark (owner 2026-12-01: "build the helium mark"; docs/research-edastro-01122026.md item 1): a boxel's
+ * The helium mark (owner 2026-12-01: "build the helium mark"; research-edastro-01122026 item 1): a boxel's
  * gas giants share one helium share, and above about 30 % they turn helium-rich. Shares from EDAstro's metallicity
  * file (src/shared/heliumRich.ts), the shipped boxel table (server/boxelHelium.ts), his own gas giant scans over it,
  * and the Boxels table's Bodies cell.

@@ -1,5 +1,5 @@
 /**
- * The field guide's bands (plan 1.8; split out of FieldGuide.tsx, docs/plan-1.4.5.md §3): each condition's measured
+ * The field guide's bands (plan 1.8; split out of FieldGuide.tsx): each condition's measured
  * band per atmosphere with the body's value marked, and the table of where a species' bodies fall within them.
  */
 import { GUIDE_PARAMS, guideParam, type GuideBand, type GuideBands, type GuideWithinRow } from "@shared/fieldGuide";

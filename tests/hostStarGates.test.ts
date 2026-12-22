@@ -461,7 +461,7 @@ describe("Amphora's star", () => {
   });
 });
 
-// Flyae Bli SD-Z d1-97 B 4 (EDDN year, docs/shards-misses-24112026.md): Shards round a K2 whose brightest star at the
+// Flyae Bli SD-Z d1-97 B 4 (EDDN year, shards-misses-24112026): Shards round a K2 whose brightest star at the
 // body is the neutron main star. Shards' evidence was counted on the orbital host; the other gates read the brightest.
 describe("Crystalline Shards' star", () => {
   const shards = "crystalline_shards_crystalline_shards";

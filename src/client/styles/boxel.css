@@ -323,7 +323,7 @@
   flex-wrap: wrap;
   gap: 0.25rem;
 }
-/* The scoop mark after a predicted arrival star (docs/plan-01122026-queue.md item 2): his star-dot colours
+/* The scoop mark after a predicted arrival star (plan-01122026-queue item 2): his star-dot colours
    (system-card.css), smaller and in the line; a ring for a likely answer. */
 .boxel-scoop-dot {
   display: inline-block;

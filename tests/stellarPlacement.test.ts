@@ -1,6 +1,6 @@
 /**
  * Predicted system positions (src/shared/stellarPlacement.ts; owner, 2026-11-24: step A of
- * docs/plan-24112026-star-predictor.md). The golden file holds real Spansh systems: the test is "the game put it
+ * plan-24112026-star-predictor). The golden file holds real Spansh systems: the test is "the game put it
  * there", not "the code agrees with itself".
  */
 import { readFileSync } from "node:fs";

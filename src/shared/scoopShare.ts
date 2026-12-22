@@ -1,5 +1,5 @@
 /**
- * How often a predicted arrival star can be scooped (docs/plan-01122026-queue.md item 2, the scoop mark): O, B, A, F,
+ * How often a predicted arrival star can be scooped (plan-01122026-queue item 2, the scoop mark): O, B, A, F,
  * G, K and M stars, their giants included (shared/stellarScoop.ts `scoopableStarType`). Read off what the prediction
  * already says, with shares measured by the app's own check on the EDDN year's scanned arrival stars (b 3,000 boxels,
  * c 3,000, d 4,000, e 6,000, f to h 2,000 each; docs/perf/procgen-sample-01122026/scoop_table.py, fitted on half the

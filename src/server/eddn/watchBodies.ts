@@ -1,5 +1,5 @@
 /**
- * EDDN watch, step 2 (docs/plan-01122026-eddn-watch.md §3.3): one body's news, joined across messages. A Scan, its
+ * EDDN watch, step 2 (plan-01122026-eddn-watch §3.3): one body's news, joined across messages. A Scan, its
  * signals and its organic scans arrive as separate messages, often minutes apart and from different tools, so a rule
  * like "High metal content, 3+ biological signals" can only match once both are in. The window is keyed by
  * `(SystemAddress, BodyID)`, bounded in size and in time: the least recently heard body goes first, and a body not

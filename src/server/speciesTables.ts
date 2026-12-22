@@ -1,5 +1,5 @@
 /**
- * Species tables rebuilt weekly from EDEXO-API's data (docs/plan-ratio-tables-11122026.md §4.3; owner 2026-12-13:
+ * Species tables rebuilt weekly from EDEXO-API's data (plan-ratio-tables-11122026 §4.3; owner 2026-12-13:
  * the job builds, checks and reports, and a new set goes up only after his look). The app ships its tables in
  * data/exomastery; a newer set comes from the `galaxy-index` release (Options → Download / update data) and lands
  * beside the user's settings in `species-tables/`, where an update of the app leaves it alone.

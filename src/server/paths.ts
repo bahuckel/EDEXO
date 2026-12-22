@@ -177,7 +177,7 @@ export function resolveBoxelStarMissLogPath(): string {
 
 /**
  * Every visited system's arrival star as the star predictor would have shown it, against what it was, with the bodies
- * seen there (procgenChecks.ts; owner 2026-12-01, docs/plan-01122026-procgen-checks.md). Beside the other evidence logs.
+ * seen there (procgenChecks.ts; owner 2026-12-01, plan-01122026-procgen-checks). Beside the other evidence logs.
  */
 export function resolveStarChecksPath(): string {
   return join(dirname(resolveUserSettingsJsonPath()), "edexo-star-checks.jsonl");

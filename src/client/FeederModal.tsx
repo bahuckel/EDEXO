@@ -172,9 +172,10 @@ function FeederHelp() {
   return (
     <>
       <p>
-        The state of the data feeder on this machine. The feeder builds the habitat profiles the app ranks
-        candidate species with, from a corpus of EDSM sample data; this pop-up reports what it has produced and
-        whether any installed profile is behind the corpus.
+        The state of the data feeder on this machine. The feeder can build habitat profiles from your own corpus of
+        Spansh and EDSM sample data; this pop-up reports what it has produced and whether any installed profile is
+        behind the corpus. The profiles EDEXO comes with rest on far more bodies, so a smaller corpus never replaces
+        them.
       </p>
       <p>
         The figures are read when the pop-up opens. The feeder itself runs from a terminal (

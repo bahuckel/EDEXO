@@ -850,7 +850,7 @@ test("hud: a refuel stop shows the fuel bar in every HUD style, in the EDEXO fon
 });
 
 /*
-  The 3D galaxy map (G1, docs/galaxy-plan-28092026.md): the whole index loads, region names are
+  The 3D galaxy map (G1, galaxy-plan-28092026): the whole index loads, region names are
   placed, and moving close to Sol swaps the overview for precise tiles there.
 */
 test("galaxy 3D: loads every system, names the regions, fetches close-up tiles near Sol", async ({ page }) => {

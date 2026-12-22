@@ -1,5 +1,5 @@
 /**
- * How often a predicted arrival star can be scooped (src/shared/scoopShare.ts; docs/plan-01122026-queue.md item 2):
+ * How often a predicted arrival star can be scooped (src/shared/scoopShare.ts; plan-01122026-queue item 2):
  * read off the prediction, with the shares the app's own check measured on EDDN-scanned boxels.
  */
 import { describe, expect, it } from "vitest";

@@ -3,7 +3,7 @@
  *
  * Every other key on a conditions object is ANDed. This one takes a list of branches and asks the
  * body to satisfy at least one; Bacterium tela is why it exists (volcanism, or 300 K, and on neither
- * alone — see `docs/tela-decision-20092026.md`).
+ * alone — see tela-decision-20092026).
  *
  * It lives in `shared/` rather than in the matcher because **two surfaces have to agree about it**:
  * the matcher, which excludes on it, and the encyclopedia's spawn-condition cards, which explain it.

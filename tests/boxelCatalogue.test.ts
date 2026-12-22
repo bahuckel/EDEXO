@@ -2,7 +2,7 @@
  * Catalogue stars in the predicted boxel positions (owner 2026-11-28; src/server/boxelCatalogue.ts,
  * src/shared/stellarPlacement.ts `notRolled`). The cases are real: Spansh positions of the systems, the catalogue
  * star's position from the IGAU list (docs/perf/ggg-study-23112026/forge_catalogue_case.py), measured in
- * docs/boxel-star-placement-23112026.md §3m.
+ * boxel-star-placement-23112026 §3m.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

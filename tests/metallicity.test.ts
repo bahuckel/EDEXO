@@ -1,5 +1,5 @@
 /**
- * A boxel's metallicity (owner 2026-12-05: "start the build"; docs/plan-1.4.5.md §1d; src/shared/metallicity.ts,
+ * A boxel's metallicity (owner 2026-12-05: "start the build"; plan-1.4.5 §1d; src/shared/metallicity.ts,
  * src/server/boxelMetal.ts): its stars' temperature factor is one hidden value with its gas giants' helium, and it
  * moves how many bodies its systems hold when they have planets, their gas giants and whether those are helium-rich.
  */

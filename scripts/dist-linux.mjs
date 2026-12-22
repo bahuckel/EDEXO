@@ -1,5 +1,5 @@
 /**
- * The Linux tarball (owner, 2026-09-28; docs/linux-plan-28092026.md Phase A): the server and client
+ * The Linux tarball (owner, 2026-09-28; linux-plan-28092026 Phase A): the server and client
  * console builds for linux-x64, the web UI, the data tree, two `.sh` launchers, LICENSE / NOTICE and a
  * README — `dist/linux/EDExoCompare-<version>-linux-x64.tar.gz`, one folder inside.
  *

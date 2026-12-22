@@ -1,5 +1,5 @@
 /**
- * What the matcher knows of a body beside its scan (split out of shared/dto/species.ts, docs/plan-1.4.5.md §3): the
+ * What the matcher knows of a body beside its scan (split out of shared/dto/species.ts): the
  * host star, the system's stars, the signals, the region and the rest the gates read.
  */
 

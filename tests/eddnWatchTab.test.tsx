@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The EDDN watch tab (docs/plan-01122026-eddn-watch.md §4b; owner, 2026-12-01: "openable in a new tab in EDEXO,
+ * The EDDN watch tab (plan-01122026-eddn-watch §4b; owner, 2026-12-01: "openable in a new tab in EDEXO,
  * displaying what we saw until now ... with an option to scan for specific entries and notify on the main screen only
  * when its tab is opened (even if its not clicked)"): the seen list and its search, the alerts while the tab is open,
  * and the tab itself.

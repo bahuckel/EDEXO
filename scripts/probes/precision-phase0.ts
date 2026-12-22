@@ -3,7 +3,7 @@
  *
  *   npx tsx scripts/probes/precision-phase0.ts [capture.jsonl]
  *
- * The plan (`docs/species-precision-plan-20260923.md`) hunts for what separates two species of one
+ * The plan (species-precision-plan-20260923) hunts for what separates two species of one
  * genus — down to a fraction of a percent of one crust material. A separator found on mislabelled
  * rows is a separator between two labelling errors, and 2026-09-23 showed how cheaply that happens:
  * a collector's hand-typed Tussock list, one place off, "proved" a seven-cycle in a correct index.

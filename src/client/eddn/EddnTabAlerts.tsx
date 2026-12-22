@@ -1,5 +1,5 @@
 /**
- * Alerts on the main screen for the EDDN watch tab's search (docs/plan-01122026-eddn-watch.md §4b; owner, 2026-12-01:
+ * Alerts on the main screen for the EDDN watch tab's search (plan-01122026-eddn-watch §4b; owner, 2026-12-01:
  * "notify on the main screen only when its tab is opened (even if its not clicked)"). Mounted with the header, so it
  * runs while the tab is in the strip whether or not it was ever brought to the front (a tab's screen only starts when
  * first shown); nothing runs while the tab is closed, the alerts are unticked or there is no search. Each new match is

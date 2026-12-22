@@ -9,7 +9,7 @@
  * the honk's declared total (FSSDiscoveryScan BodyCount) over every honked procedural system of the same window
  * (11,073,759; FDev-placed ones left out): a lone star is scanned whole 99.7 % of the time, a system of six bodies
  * or more 53-91 %, so the fully scanned systems' mean ran 0.3-1.5 bodies under what the honk shows
- * (docs/research-13122026/boxel-stats.md). `n` stays the fully scanned systems the other columns stand on.
+ * (research-13122026/boxel-stats). `n` stays the fully scanned systems the other columns stand on.
  */
 export type PlanetStatsRow = readonly [n: number, bodies: number, gasGiants: number, gasGiantShare: number, landable: number, ringed: number, valuableShare: number];
 

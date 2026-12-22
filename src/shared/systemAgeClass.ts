@@ -1,6 +1,6 @@
 /**
  * How young an unvisited system of mass code d or e is, from its dice and its boxel's age window (owner 2026-12-02:
- * "build both app changes"; docs/research-edastro-01122026.md, tests 3, candidate 1 and options 1-2). Systems under
+ * "build both app changes"; research-edastro-01122026, tests 3, candidate 1 and options 1-2). Systems under
  * about 100 My (the dice's age, before the journal's "+ v % 256": a journal age under about 200) are bare: in the EDDN
  * year's fully scanned systems a third of the planets, a third of the biology, few rings, volcanoes or geology.
  *

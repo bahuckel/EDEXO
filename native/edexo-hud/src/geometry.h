@@ -1,4 +1,4 @@
-// edexo_hud.dll: the cockpit panels' geometry, measured (HUD float step B1; docs/spec-hud-float-14122026.md §13).
+// edexo_hud.dll: the cockpit panels' geometry, measured (HUD float step B1; spec-hud-float-14122026 §13).
 // On a dump request (a `dump` file beside the log) the next panel draws are written to the log in full: the input
 // layout, the vertex and index data they draw, the vertex shader's constant buffers and instance buffer, the viewport.
 // That is what drawing a panel of our own at an offset from a game panel is built from. Nothing is changed.

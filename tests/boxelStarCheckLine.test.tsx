@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * The line that checks the star predictions against your own scans (src/client/boxel/BoxelStarCheckLine.tsx; plan
- * §3 item 4 of docs/plan-24112026-star-predictor.md).
+ * §3 item 4 of plan-24112026-star-predictor).
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createRoot, type Root } from "react-dom/client";

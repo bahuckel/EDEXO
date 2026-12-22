@@ -1,5 +1,5 @@
 /**
- * The galaxy map's system finder (plan docs/plan-finder-1.2.20.md; owner, 2026-10-19): systems within a radius of a
+ * The galaxy map's system finder (plan-finder-1.2.20; owner, 2026-10-19): systems within a radius of a
  * reference — the commander's colonies, a system picked on the map, or every colonised system — filtered by what
  * their bodies are, without the systems someone already colonised or claimed.
  *

@@ -1,6 +1,6 @@
 /**
  * Boxels that replace their heavy arrival stars, read from the boxels round one (owner, 2026-11-29: "ship the file
- * and my scans override"; server/boxelReplacedMap.ts, docs/boxel-star-placement-23112026.md §3w). The shipped file
+ * and my scans override"; server/boxelReplacedMap.ts, boxel-star-placement-23112026 §3w). The shipped file
  * holds the EDDN year's verdicts; his own boxels' go over them.
  *
  * The boxel fixture is Pyramio BW-C d, where the owner's in-game check (2026-11-29) found the two systems the app

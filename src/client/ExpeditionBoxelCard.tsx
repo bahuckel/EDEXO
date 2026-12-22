@@ -1,6 +1,6 @@
 /**
  * One expedition boxel's card in the galaxy map's selection panel (split out of ExpeditionDrawer.tsx,
- * docs/plan-1.4.5.md §3): its score, what it holds, its unrecorded systems and the Spansh look-up.
+ * plan-1.4.5 §3): its score, what it holds, its unrecorded systems and the Spansh look-up.
  */
 import { lookupSourceName } from "@shared/lookupSource";
 import { useEffect, useRef, useState } from "react";

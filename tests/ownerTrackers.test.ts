@@ -1,5 +1,5 @@
 /**
- * The owner's research trackers (owner 2026-12-05, docs/plan-1.4.5.md §4l: "Only in my .exe, not shipping to others"):
+ * The owner's research trackers (owner 2026-12-05, plan-1.4.5 §4l: "Only in my .exe, not shipping to others"):
  * the gate (a flag file in the app's root, or EDEXO_OWNER_TOOLS=1), the body count tracker's predictors against the
  * honk, and the materials tracker's rows by metallicity.
  */

@@ -1,5 +1,5 @@
 /**
- * "Next target" (G5, docs/galaxy-plan-28092026.md — the reason the map was rebuilt): the nearest
+ * "Next target" (G5, galaxy-plan-28092026 — the reason the map was rebuilt): the nearest
  * system to the ship worth at least X that the commander has not already done.
  *
  * - Worth: the recorded species at 1× (his answer, 2026-09-28: the index is other commanders'

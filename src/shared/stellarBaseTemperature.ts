@@ -3,7 +3,7 @@
  * masses (mass codes b to e): the middle value of temperature / roll factor over the living main-sequence arrival
  * stars of a quarter of one year of EDDN scans (2,236,731 stars; 1,495 birth masses measured, the other
  * 14 filled in from their neighbours). Written by docs/perf/ggg-study-23112026/forge_rule_export.py from the rule
- * frozen for the unfitted judge (docs/boxel-star-placement-23112026.md §3i); do not edit by hand.
+ * frozen for the unfitted judge (boxel-star-placement-23112026 §3i); do not edit by hand.
  */
 export const BASE_TEMPERATURE_FIRST_MASS = 51;
 

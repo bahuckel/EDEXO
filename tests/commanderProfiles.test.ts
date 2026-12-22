@@ -1,5 +1,5 @@
 /**
- * Per-commander profiles (1.3.1, owner 2026-10-25; plan docs/plan-25102026-commander-profiles.md): whose journal each
+ * Per-commander profiles (1.3.1, owner 2026-10-25; plan-25102026-commander-profiles): whose journal each
  * file is, the journal lists of one commander, the start's choice, and the move of the files from before 1.3.1.
  */
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

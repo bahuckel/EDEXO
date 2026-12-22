@@ -1,5 +1,5 @@
 /**
- * The radar's marks besides the samples (split out of server/exoOrganicIngest.ts, docs/plan-1.4.5.md §3): composition
+ * The radar's marks besides the samples (split out of server/exoOrganicIngest.ts): composition
  * scans placed where the plant is, the SRV's spot, and the codex marks kept per body.
  */
 import type { FootTravelFix } from "./footTravelStatus.js";

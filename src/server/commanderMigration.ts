@@ -1,6 +1,6 @@
 /*
   The commander for this run, and the move of the files from before 1.3.1 into a commander's folder (per-commander
-  profiles; plan docs/plan-25102026-commander-profiles.md).
+  profiles; plan-25102026-commander-profiles).
 
   Before 1.3.1 every commander's data shared the app data folder. A start with a commander moves any per-commander
   file (paths.ts PER_COMMANDER_ENTRIES) still at the top of the app data folder into the folder of the commander that

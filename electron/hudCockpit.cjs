@@ -2,7 +2,7 @@
 "use strict";
 
 /*
-  The HUD in the cockpit (docs/spec-hud-float-14122026.md §13, step 3; ships from 1.4.8, plan-1.4.8 item 17).
+  The HUD in the cockpit (spec-hud-float-14122026 §13, step 3; ships from 1.4.8, plan-1.4.8 item 17).
 
   edexo_hud.dll (native/edexo-hud) sits in the game's d3d11 chain and draws a picture into a cockpit panel's own
   surface, so it rides the cockpit as the game's panels do. With `image = live` in its settings file it takes that

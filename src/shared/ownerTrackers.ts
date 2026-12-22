@@ -1,5 +1,5 @@
 /**
- * The owner's research trackers (owner 2026-12-05; docs/plan-1.4.5.md §4l): only in his own exe, never in a build for
+ * The owner's research trackers (owner 2026-12-05; plan-1.4.5 §4l): only in his own exe, never in a build for
  * others (server/ownerTools.ts). "Body count predictions > make something that tracks them, predicted vs reality, and we
  * will investigate further"; "Metallicity seed > ... something that tracks different materials per system and so on".
  */

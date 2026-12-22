@@ -39,7 +39,7 @@ const inputs = {
 describe("species split", () => {
   it("covers the eight genera of the 2026-12-13 refit", () => {
     // Better on validation (Sinuous Tuber: cross-fitted test) and not worse on hold-out D or the fresh bodies
-    // (docs/research-13122026/species-logodds.md §10); Recepta, Tussock and the rest stay out.
+    // (research-13122026/species-logodds §10); Recepta, Tussock and the rest stay out.
     expect(speciesSplitGenera(root).sort()).toEqual([
       "Cactoida",
       "Clypeus",

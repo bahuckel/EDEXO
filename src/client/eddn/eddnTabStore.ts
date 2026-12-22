@@ -1,5 +1,5 @@
 /**
- * The EDDN watch tab's search and its alert switch (docs/plan-01122026-eddn-watch.md §4b), shared by the tab
+ * The EDDN watch tab's search and its alert switch (plan-01122026-eddn-watch §4b), shared by the tab
  * (EddnWatchScreen) and the alerts that run while the tab is open, clicked or not (EddnTabAlerts, always mounted in
  * the header). Kept in this window's localStorage: each window keeps its own.
  */
