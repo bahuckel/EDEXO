@@ -89,7 +89,6 @@ function setup(states: Record<string, unknown> = {}) {
     writeWindowStates: (all: Record<string, unknown>) => (written = all),
     trackWindowState: () => {},
     enableZoom: () => {},
-    onExternalLink: () => {},
     attachLinks: (w: unknown) => linked.push(w),
   });
   const main = new FakeWindow({});

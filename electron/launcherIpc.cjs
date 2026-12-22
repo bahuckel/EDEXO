@@ -55,11 +55,6 @@ function registerLauncherIpc(
     return !!win && !win.isDestroyed() && evt.sender === win.webContents;
   };
 
-  ipcMain.handle("edexo:foot-overlay-state", () => ({
-    opened: huds.paths().length > 0,
-    paths: huds.paths(),
-  }));
-
   ipcMain.handle("edexo:hud-overlay-state", () => ({ paths: huds.paths() }));
   // The screen marker (aimWindow.cjs): the launcher's switch, off by default.
   // The screen marker's pitch reader: the game monitor's capture id, to the marker's own page only (aimWindow.cjs).
@@ -147,12 +142,6 @@ function registerLauncherIpc(
   });
 
   const refusedHuds = () => ({ opened: false, paths: huds.paths(), refused: true });
-  ipcMain.handle("edexo:open-hud-overlay", async (evt, opts) =>
-    fromLauncher(evt)
-      ? huds.request(hudPathFrom(opts), hudWidthFrom(opts), hudHeightFrom(opts), iconForChild, "open")
-      : refusedHuds(),
-  );
-
   ipcMain.handle("edexo:toggle-hud-overlay", async (evt, opts) =>
     fromLauncher(evt)
       ? huds.request(hudPathFrom(opts), hudWidthFrom(opts), hudHeightFrom(opts), iconForChild, "toggle")
@@ -295,16 +284,6 @@ function registerLauncherIpc(
     return huds.chainFromPage(BrowserWindow.fromWebContents(evt.sender), dir);
   });
   ipcMain.handle("edexo:hud-unchain", (evt) => huds.unchainFromPage(BrowserWindow.fromWebContents(evt.sender)));
-
-  ipcMain.handle("edexo:toggle-foot-overlay", async (evt) => {
-    if (!fromLauncher(evt)) return refusedHuds();
-    try {
-      return await huds.request("/distance-overlay.html", 404, 330, iconForChild, "toggle");
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return { opened: false, paths: huds.paths(), error: msg };
-    }
-  });
 }
 
 module.exports = { registerLauncherIpc };

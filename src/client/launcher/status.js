@@ -90,23 +90,11 @@ export function connectWs() {
     ws = sock;
     ws.onopen = function () {
       wsOk = true;
-      /* The launcher's slice only: lamp, folder, boot progress. The strip polls /api/status. */
-      try { sock.send(JSON.stringify({ type: "hello", channel: "launcher" })); } catch (e) {}
     };
-    /*
-      Every state push is the full snapshot (hundreds of KB, up to once a second while the
-      game writes Status.json). The launcher only needs the lamp, the folder and the live
-      strip, so a big frame is parsed at most every 3 s; small frames (boot progress) always.
-    */
-    var lastWsApply = 0;
     ws.onmessage = function (ev) {
-      var now = Date.now();
-      var big = typeof ev.data === "string" && ev.data.length > 60000;
-      if (big && now - lastWsApply < 3000) return;
       try {
         var msg = JSON.parse(ev.data);
         if (msg && msg.type === "state" && msg.payload) {
-          lastWsApply = now;
           applyLauncherSnapshotData(msg.payload);
         }
       } catch (e) {}

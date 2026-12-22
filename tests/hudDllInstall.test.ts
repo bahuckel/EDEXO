@@ -8,7 +8,6 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   HUD_DLL,
-  hudDllBackups,
   hudDllFolderStatus,
   installHudDll,
   readTextureFix,
@@ -103,7 +102,7 @@ describe("with EDHM (3DMigoto's d3d11.dll and d3dx.ini)", () => {
     expect(readFileSync(path.join(game, "d3dx.ini"), "utf8")).toBe(EDHM_INI);
     expect(existsSync(path.join(game, HUD_DLL))).toBe(false);
     expect(readFileSync(path.join(game, "d3d11.dll"), "utf8")).toBe("MZ ... 3DMigoto");
-    expect(hudDllBackups(game).length).toBeGreaterThan(0);
+    expect(readdirSync(path.join(game, "EDEXO-backup")).length).toBeGreaterThan(0);
   });
 
   it("reads the owner's hand-made block (a note after the marker) as installed, and takes it out", () => {

@@ -253,7 +253,6 @@ function registerScreenshotsIpc({ ipcMain, shell, getMainWindow, screenshots }) 
   ipcMain.handle("edexo:screenshots-prefs", (evt, p) =>
     fromLauncher(evt) ? screenshots.setPrefs(p) : screenshots.getPrefs(),
   );
-  ipcMain.handle("edexo:screenshots-get-prefs", () => screenshots.getPrefs());
   // Only a picture file, and only for the launcher: what it converted, when he asked for the original to go.
   ipcMain.handle("edexo:trash-file", async (evt, p) => {
     if (!fromLauncher(evt)) return { ok: false, error: "launcher only" };

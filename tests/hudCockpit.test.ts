@@ -42,7 +42,6 @@ type CockpitSettings = {
 };
 const cockpitModule = require("../electron/hudCockpit.cjs") as {
   frameHeader: (w: number, h: number, flags: number, slot?: number) => Buffer;
-  liveWanted: (text: string) => boolean;
   cockpitPage: (paths: string[], own?: string[], order?: string[]) => string;
   sectionOrderOf: (keys: unknown) => string[];
   readCockpitSettings: (text: string) => CockpitSettings;
@@ -77,7 +76,6 @@ const cockpitModule = require("../electron/hudCockpit.cjs") as {
 };
 const {
   frameHeader,
-  liveWanted,
   cockpitPage,
   sectionOrderOf,
   readCockpitSettings,
@@ -111,13 +109,13 @@ describe("frame header", () => {
 
 describe("the DLL's settings", () => {
   it("ask for the live HUD only with `image = live`", () => {
-    expect(liveWanted("overlay = 1\r\nimage = live\r\n")).toBe(true);
-    expect(liveWanted("image=LIVE")).toBe(true);
-    expect(liveWanted("image = live ; EDEXO's own")).toBe(true);
-    expect(liveWanted("image = test.png")).toBe(false);
-    expect(liveWanted("; image = live\nimage = test.png")).toBe(false);
-    expect(liveWanted("# image = live")).toBe(false);
-    expect(liveWanted("")).toBe(false);
+    expect(readCockpitSettings("overlay = 1\r\nimage = live\r\n").enabled).toBe(true);
+    expect(readCockpitSettings("image=LIVE").enabled).toBe(true);
+    expect(readCockpitSettings("image = live ; EDEXO's own").enabled).toBe(true);
+    expect(readCockpitSettings("image = test.png").enabled).toBe(false);
+    expect(readCockpitSettings("; image = live\nimage = test.png").enabled).toBe(false);
+    expect(readCockpitSettings("# image = live").enabled).toBe(false);
+    expect(readCockpitSettings("").enabled).toBe(false);
   });
 });
 
@@ -171,8 +169,8 @@ describe("the cockpit's settings (the launcher's d3d11 tab)", () => {
     expect(readCockpitSettings(cockpitIniText(two)).slots.map((x) => x.shadow)).toEqual(two.slots.map((x) => x.shadow));
   });
   it("the feed runs only while on: overlay = 0 stops it even with image = live", () => {
-    expect(liveWanted("overlay = 0\nimage = live")).toBe(false);
-    expect(liveWanted("image = live")).toBe(true);
+    expect(readCockpitSettings("overlay = 0\nimage = live").enabled).toBe(false);
+    expect(readCockpitSettings("image = live").enabled).toBe(true);
   });
 });
 
@@ -422,7 +420,7 @@ describe("the cockpit feed", () => {
       settings: { look: unknown };
     };
     expect(r.ok).toBe(true);
-    const want = { theme: { preset: "blue", text: "#ffffff" }, scale: 1.2, opacity: 0.6, compact: true, hudType: "elite", credit: "bottom" };
+    const want = { theme: { preset: "blue", text: "#ffffff" }, opacity: 0.6, compact: true, hudType: "elite", credit: "bottom" };
     expect(r.settings.look).toEqual(want);
     expect((cockpit.getSettings() as unknown as { look: unknown }).look).toEqual(want);
     // not the DLL's business: its file is not written
@@ -481,8 +479,7 @@ describe("the cockpit feed", () => {
     expect(cleanCockpitLook(null)).toBeNull();
     expect(cleanCockpitLook({ detail: 1.5 })).toEqual({ detail: 1.5 });
     expect(cleanCockpitLook({ detail: 7 })).toEqual({});
-    expect(cleanCockpitLook({ scale: 9, opacity: -1, hudType: "weird", credit: 3, compact: "yes", theme: { preset: "a b", accent: "red" } })).toEqual({
-      scale: 2,
+    expect(cleanCockpitLook({ opacity: -1, hudType: "weird", credit: 3, compact: "yes", theme: { preset: "a b", accent: "red" } })).toEqual({
       opacity: 0.1,
       theme: {},
     });

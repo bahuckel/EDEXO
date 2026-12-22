@@ -1168,14 +1168,10 @@ function createBrowserTabs(o) {
 module.exports = {
   createBrowserTabs,
   isInaraCommodityPage,
-  inaraReadScript,
-  inaraOfferScript,
   resolveTyped,
   isLocalHost,
-  chromeUserAgent,
   cosmeticScript,
   passwordCaptureScript,
   passwordFillScript,
-  PARTITION,
   DATA_TYPES_BUT_CACHE,
 };

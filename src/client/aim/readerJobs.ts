@@ -36,7 +36,7 @@ export interface PitchJob {
   colours: PitchColours | null;
   discover: boolean;
   hint: PitchColours | null;
-  /** The launcher's XML matrix to undo first (gameScreen hudRecolourFor), or null. */
+  /** The launcher's XML matrix to undo first (gameScreen hudRecolour), or null. */
   recolour?: HudColourMatrix | null;
 }
 export interface HeadingJob {

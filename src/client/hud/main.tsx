@@ -23,7 +23,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { Settings } from "lucide-react";
 import { HUD, api, setPort } from "./core";
 import { audioOn, cueFromOverlay } from "./audio";
-import { COCKPIT, PHONE, PRESETS, applyTheme, onThemeApplied, pref, readOpacity, readScale, currentScreenPlace } from "./theme";
+import { COCKPIT, PHONE, applyTheme, onThemeApplied, pref, readOpacity, readScale, currentScreenPlace } from "./theme";
 import { hudStore } from "./store";
 import { Panel, RELEVANT_HOLD_MS, relevantOn, sectionTicks } from "./Panel";
 import type { HudSection } from "./parts";
@@ -101,8 +101,6 @@ function trackTiltDepth(shell: HTMLElement | null): () => void {
 }
 
 /* ============================================================== HUD object ================== */
-HUD.SECTIONS = ORDER.slice();
-HUD.PRESETS = PRESETS;
 HUD.applyTheme = applyTheme;
 // The Elite Style's slant needs room in proportion to the window's width (theme.ts), which changes with the scale.
 window.addEventListener("resize", () => applyTheme({ quiet: true }));
@@ -546,7 +544,6 @@ HUD.mount = function (names: string[] | null | undefined, opts?: { noTimers?: bo
       d.exoMinimap = lastLive.exoMinimap;
     }
     HUD.lastSnapshot = d;
-    shell.classList.remove("shell--off");
     // The launcher's settings, mirrored: re-theme when they change (the phone's only source).
     const pj = d && d.hudPrefs ? JSON.stringify(d.hudPrefs) : "";
     const prefsChanged = pj !== lastPrefsJson;
@@ -634,7 +631,7 @@ HUD.mount = function (names: string[] | null | undefined, opts?: { noTimers?: bo
         render(d);
       })
       .catch(() => {
-        shell.classList.remove("shell--off");
+        /* the next tick asks again */
       });
   };
   if (!o.noTimers) {

@@ -16,7 +16,6 @@ type HudApi = {
   mount: (names: string[], opts?: { noTimers?: boolean }) => HTMLElement;
   render: (d: unknown) => void;
   starKind: (cls: string) => { kind: string; label: string };
-  SECTIONS: string[];
   /*
     The rest of the HUD's surface, as the newer tests drive it. This type is hand-written —
     public/hud/ is plain browser JavaScript, so nothing generates it — and
@@ -469,7 +468,6 @@ describe("HUD audio cues", () => {
     HUD.onCue = (k: string) => cues.push(k);
     const eo = (sampleCount: number, meets: boolean | null) => ({
       visible: true,
-      bodyKeyOnFoot: "1:2",
       speciesDisplay: "Tubus compagibus",
       sampleCount,
       nearestSampleMeetsMin: meets,

@@ -7,7 +7,7 @@
  */
 import type { PitchColours } from "@shared/hudPitchReader";
 import { watchEdhmHint } from "./edhmHint";
-import { acquireGameScreen, hudRecolourFor } from "./gameScreen";
+import { acquireGameScreen, hudRecolour } from "./gameScreen";
 import { readEvery, startReaderThread } from "./readerThread";
 
 /** How often a frame is read. */
@@ -68,7 +68,7 @@ export async function startPitchCapture(onRead: (r: PitchRead | null) => void): 
     const th = Math.round(vh * (TAPE.y1 - TAPE.y0));
     const px = screen.crop(tx, ty, tw, th);
     if (!px) return null;
-    const hd = await thread.run({ kind: "heading", px, w: tw, h: th, ox: tx, oy: ty, screen: { w: vw, h: vh }, recolour: hudRecolourFor("pitch") });
+    const hd = await thread.run({ kind: "heading", px, w: tw, h: th, ox: tx, oy: ty, screen: { w: vw, h: vh }, recolour: hudRecolour() });
     return hd ? hd.headingDeg : null;
   };
   const read = async () => {
@@ -90,7 +90,7 @@ export async function startPitchCapture(onRead: (r: PitchRead | null) => void): 
       colours,
       discover: misses % DISCOVER_EVERY === 0,
       hint,
-      recolour: hudRecolourFor("pitch"),
+      recolour: hudRecolour(),
     });
     if (stopped) return;
     const r = found?.reading ?? null;

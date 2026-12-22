@@ -55,14 +55,12 @@ function setup() {
 
 describe("launcher IPC senders", () => {
   const calls: [string, unknown][] = [
-    ["edexo:open-hud-overlay", { pathname: "/hud-overlay.html" }],
     ["edexo:toggle-hud-overlay", { pathname: "/hud-overlay.html" }],
     ["edexo:set-hud-overlay", { pathname: "/hud-overlay.html" }],
     ["edexo:close-hud-overlay", { pathname: "/hud-overlay.html" }],
     ["edexo:set-hud-layout", { a: 1 }],
     ["edexo:toggle-hud-visibility", { hidden: true }],
     ["edexo:set-hud-move-mode", { on: true }],
-    ["edexo:toggle-foot-overlay", undefined],
     ["edexo:set-aim-overlay", { on: true }],
     ["edexo:set-tray-pref", { enabled: true }],
     ["edexo:set-cockpit-hud", { enabled: true }],
@@ -93,7 +91,7 @@ describe("launcher IPC senders", () => {
     const t = setup();
     const own = { sender: t.launcher.webContents };
     for (const [ch, opts] of calls) await t.handle.get(ch)!(own, opts);
-    expect(t.huds.request).toHaveBeenCalledTimes(4);
+    expect(t.huds.request).toHaveBeenCalledTimes(2);
     expect(t.huds.close).toHaveBeenCalledTimes(1);
     expect(t.huds.setLayout).toHaveBeenCalledWith({ a: 1 });
     expect(t.huds.toggleVisibility).toHaveBeenCalledWith(true);

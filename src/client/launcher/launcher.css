@@ -1,5 +1,5 @@
 /*
-  The launcher's styles (launcher.html), moved out of the page's one <style> block in 1.3.1 (discuss item 19): Vite
+  The launcher's styles (launcher.html), moved out of the page's one \3c style> block in 1.3.1 (discuss item 19): Vite
   gives the file a hashed name, so it is cached for a year instead of read again with every page load.
 */
 /*
@@ -1454,10 +1454,6 @@ input[type="checkbox"] {
 }
 .journal-health[hidden] {
   display: none;
-}
-.launcher-actions > .btn--wide {
-  grid-column: 1 / -1;
-  min-height: 0;
 }
 
 /* ---- HUD settings inside the overlay modal ----------------------------------------------- */

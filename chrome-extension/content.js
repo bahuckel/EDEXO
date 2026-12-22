@@ -234,10 +234,6 @@
     return res.fileName;
   }
 
-  function tomSelectApi(el) {
-    return el?.tomselect || el?.tomSelect || window.TomSelect?.instances?.[el?.id] || null;
-  }
-
   function syncFormFromQuery() {
     const params = new URLSearchParams(location.search);
     if (params.get("edexo") !== "1") return false;
@@ -246,41 +242,16 @@
     let changed = false;
     const sel = commoditySelect();
     if (sel && id) {
-      const ts = tomSelectApi(sel);
       const current = sel.selectedOptions?.[0]?.value;
-      if (ts) {
-        if (current !== String(id)) {
-          try {
-            ts.clear(true);
-            ts.addItem(String(id), true);
-            changed = true;
-          } catch {
-            /* */
-          }
-        }
-      } else {
-        for (const opt of sel.options) opt.selected = opt.value === String(id);
-        sel.dispatchEvent(new Event("change", { bubbles: true }));
-        changed = current !== String(id);
-      }
+      for (const opt of sel.options) opt.selected = opt.value === String(id);
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      changed = current !== String(id);
     }
     const sysInput = document.querySelector("input[name='ps1'], select[name='ps1']");
     if (sysInput && sys && sysInput.value?.trim() !== sys) {
-      const ts = tomSelectApi(sysInput);
-      if (ts) {
-        try {
-          ts.clear(true);
-          ts.addItem(sys, true);
-          changed = true;
-        } catch {
-          sysInput.value = sys;
-          changed = true;
-        }
-      } else {
-        sysInput.value = sys;
-        sysInput.dispatchEvent(new Event("change", { bubbles: true }));
-        changed = true;
-      }
+      sysInput.value = sys;
+      sysInput.dispatchEvent(new Event("change", { bubbles: true }));
+      changed = true;
     }
     return changed;
   }

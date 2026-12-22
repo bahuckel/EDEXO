@@ -331,12 +331,3 @@ export function uninstallHudDll(dir: string, now = new Date()): HudDllResult {
     return { ok: false, message: failText(e), backup: saved };
   }
 }
-
-/** The backups made so far in a game folder, newest first. */
-export function hudDllBackups(dir: string): string[] {
-  try {
-    return readdirSync(path.join(dir, "EDEXO-backup")).sort().reverse();
-  } catch {
-    return [];
-  }
-}

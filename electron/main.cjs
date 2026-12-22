@@ -135,7 +135,7 @@ let carryingSettings = false;
  */
 /** @type {Record<string, (arg: any) => unknown>} */
 let hudBridge = {};
-let footOverlayIpcRegistered = false;
+let windowIpcRegistered = false;
 
 /** The screen marker (aimWindow.cjs), created below the HUDs it follows; null until then. */
 /** @type {ReturnType<typeof createAimWindow> | null} */
@@ -339,7 +339,6 @@ const tabWindows = createTabWindows({
   },
   trackWindowState,
   enableZoom,
-  onExternalLink: (url) => void shell.openExternal(url),
   // appWindows is made just below; a detached window only opens after both exist.
   attachLinks: (win) => appWindows.attachLinks(win),
 });
@@ -436,9 +435,9 @@ function setCloseToTray(on) {
  * The launcher's and the HUD pages' requests (launcherIpc.cjs), registered once.
  * @param {import("electron").NativeImage | null} iconForChild
  */
-function registerFootOverlayIpc(iconForChild) {
-  if (footOverlayIpcRegistered) return;
-  footOverlayIpcRegistered = true;
+function registerWindowIpc(iconForChild) {
+  if (windowIpcRegistered) return;
+  windowIpcRegistered = true;
   registerLauncherIpc(
     {
       electron: { app, dialog, ipcMain, BrowserWindow },
@@ -780,7 +779,7 @@ async function start() {
   }
 
   huds.setChildIcon(winIcon);
-  registerFootOverlayIpc(winIcon ?? null);
+  registerWindowIpc(winIcon ?? null);
 
   /*
     Hand the HTTP layer a way into these windows.
@@ -1171,9 +1170,9 @@ app.whenReady().then(() => {
     for (const ses of [session.defaultSession, session.fromPartition(APP_WINDOW_PARTITION), session.fromPartition("persist:hud")]) {
       restrictPermissions(ses);
     }
-    // The screen marker's pitch reader: the game's monitor, to its own page only (aimWindow.cjs); every other ask, nothing.
     const hudSession = session.fromPartition("persist:hud");
-    hudSession.setDisplayMediaRequestHandler((req, cb) => (aim ? aim.displayMedia(req, cb) : cb({})));
+    // No page asks this way: the screen marker's gets the game's monitor by its id (aimWindow.cjs captureSource).
+    hudSession.setDisplayMediaRequestHandler((_req, cb) => cb({}));
     // The same allow-list as every session, plus video (no audio) for the marker's page alone: its screen capture.
     hudSession.setPermissionRequestHandler((wc, permission, cb, details) =>
       cb(

@@ -10,12 +10,6 @@
 /** Rows MatrixRed, MatrixGreen, MatrixBlue: where the default look's red, green and blue go. */
 export type HudColourMatrix = readonly [readonly [number, number, number], readonly [number, number, number], readonly [number, number, number]];
 
-export const IDENTITY_HUD_MATRIX: HudColourMatrix = [
-  [1, 0, 0],
-  [0, 1, 0],
-  [0, 0, 1],
-];
-
 /** The matrix in a GraphicsConfigurationOverride.xml's text; null when it sets none (the default look) or is unreadable. */
 export function parseHudColourMatrix(xml: string): HudColourMatrix | null {
   const block = /<GUIColour>[\s\S]*?<Default>([\s\S]*?)<\/Default>/i.exec(xml)?.[1];

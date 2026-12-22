@@ -42,13 +42,6 @@ contextBridge.exposeInMainWorld("edexoElectron", {
     },
   },
   /** @returns {Promise<{ opened: boolean; paths?: string[]; error?: string }>} */
-  toggleFootOverlay: () => ipcRenderer.invoke("edexo:toggle-foot-overlay"),
-  /**
-   * @param {{ pathname: string, width?: number, height?: number }} opts
-   * @returns {Promise<{ opened: boolean; paths?: string[]; error?: string }>}
-   */
-  openHudOverlay: (opts) => ipcRenderer.invoke("edexo:open-hud-overlay", opts),
-  /** @returns {Promise<{ opened: boolean; paths?: string[]; error?: string }>} */
   toggleHudOverlay: (opts) => ipcRenderer.invoke("edexo:toggle-hud-overlay", opts),
   /**
    * Open a HUD at this path, or, if a HUD with the same path (query string aside) is already open,
@@ -147,8 +140,6 @@ contextBridge.exposeInMainWorld("edexoElectron", {
    */
   openColonizeWindow: () => ipcRenderer.invoke("edexo:open-colonize-window"),
   openTraderWindow: () => ipcRenderer.invoke("edexo:open-trader-window"),
-  /** @returns {Promise<{ opened: boolean; paths?: string[] }>} */
-  getFootOverlayOpen: () => ipcRenderer.invoke("edexo:foot-overlay-state"),
   /** @returns {Promise<{ paths: string[] }>} */
   getHudOverlayState: () => ipcRenderer.invoke("edexo:hud-overlay-state"),
   /**
@@ -177,7 +168,6 @@ contextBridge.exposeInMainWorld("edexoElectron", {
     of the game's folder, a finished shot to convert, and the Recycle Bin for a converted original.
   */
   setScreenshotPrefs: (p) => ipcRenderer.invoke("edexo:screenshots-prefs", p),
-  getScreenshotPrefs: () => ipcRenderer.invoke("edexo:screenshots-get-prefs"),
   onScreenshotReady: (cb) => listen("edexo:screenshot-ready", cb),
   onScreenshotNote: (cb) => listen("edexo:screenshot-note", cb),
   trashFile: (p) => ipcRenderer.invoke("edexo:trash-file", p),

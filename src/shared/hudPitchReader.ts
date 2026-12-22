@@ -23,7 +23,6 @@ export {
   GLYPH_W,
   components,
   glyphVector,
-  matchDigit,
   matchGlyph,
   scratchMask,
   styleInk,

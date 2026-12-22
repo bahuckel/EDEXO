@@ -220,7 +220,7 @@ function ReaderLine({ s, view, colour }: { s: ReaderState; view: View; colour: H
 function useHudLook(look: "default" | "xml", matrix: HudColourMatrix | null, xmlColour: HudColourSupport): HudColourSupport {
   const inverse = look === "xml" && xmlColour === "undo" && matrix ? invertHudMatrix(matrix) : null;
   useEffect(() => {
-    setHudRecolour({ pitch: inverse });
+    setHudRecolour(inverse);
     // The inverse is rebuilt from these each render; its inputs are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [look, matrix, xmlColour]);

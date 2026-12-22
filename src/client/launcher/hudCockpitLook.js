@@ -19,7 +19,7 @@ function caught(where, e) {
 const el = (/** @type {string} */ id) => document.getElementById(id);
 
 /**
- * @typedef {{ theme: { preset?: string, accent?: string, text?: string }, scale: number, opacity: number,
+ * @typedef {{ theme: { preset?: string, accent?: string, text?: string }, opacity: number,
  *   compact: boolean, hudType: string, credit: string, detail: number }} Look
  */
 
@@ -29,7 +29,6 @@ function fromElectron() {
   const theme = p.theme && typeof p.theme === "object" ? /** @type {Look["theme"]} */ ({ ...p.theme }) : {};
   return {
     theme,
-    scale: typeof p.scale === "number" ? p.scale : 1,
     opacity: typeof p.opacity === "number" ? p.opacity : 0.45,
     compact: p.compact === true,
     hudType: typeof p.hudType === "string" ? p.hudType : "original",

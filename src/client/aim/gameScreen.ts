@@ -6,30 +6,26 @@
 
 import type { HudColourMatrix } from "@shared/hudColourMatrix";
 
-/** Which reader a crop is for: each brings the commander's HUD colours back to its own part of the default look. */
-export type HudReaderName = "distance" | "pitch";
-
 type Bridge = { getAimCaptureSource?: () => Promise<string | null> };
 
 /**
- * The launcher's HUD colours choice, per reader (main.tsx sets it): the inverse of GraphicsConfigurationOverride.xml's
- * matrix. Nothing for the default look. Applied in the reader's worker with the job (readerJobs.ts), not here on the
- * page's thread, where it took 7.5 ms a read at 1440p and 16 ms at 4K (review 2026-11-10 E7).
+ * The launcher's HUD colours choice, for the pitch reader's crops (main.tsx sets it): the inverse of
+ * GraphicsConfigurationOverride.xml's matrix, or null for the default look. The distance reader needs none. Applied in
+ * the reader's worker with the job (readerJobs.ts), not here on the page's thread, where it took 7.5 ms a read at 1440p
+ * and 16 ms at 4K.
  */
-let recolour: Partial<Record<HudReaderName, HudColourMatrix | null>> = {};
-export function setHudRecolour(next: Partial<Record<HudReaderName, HudColourMatrix | null>>): void {
+let recolour: HudColourMatrix | null = null;
+export function setHudRecolour(next: HudColourMatrix | null): void {
   recolour = next;
 }
-/** The matrix a reader's crops are to be put through, or null. */
-export function hudRecolourFor(reader: HudReaderName): HudColourMatrix | null {
-  return recolour[reader] ?? null;
-}
+/** The matrix the pitch reader's crops are to be put through, or null. */
+export const hudRecolour = (): HudColourMatrix | null => recolour;
 
 export interface GameScreen {
   /** The capture's size, pixels (0 until the first frame). */
   width(): number;
   height(): number;
-  /** RGBA pixels of a part of the screen as captured (hudRecolourFor says what to undo); null without a frame. */
+  /** RGBA pixels of a part of the screen as captured (hudRecolour says what to undo); null without a frame. */
   crop(x: number, y: number, w: number, h: number): Uint8ClampedArray | null;
   /** Let go; the capture stops when nobody holds it. */
   release(): void;

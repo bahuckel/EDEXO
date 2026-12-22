@@ -34,8 +34,7 @@ const DETACHED = { w: 1180, h: 780 };
  *   writeWindowStates: (all: Record<string, unknown>) => void,
  *   trackWindowState: (name: string, win: import("electron").BrowserWindow) => void,
  *   enableZoom: (win: import("electron").BrowserWindow) => void,
- *   onExternalLink: (url: string) => void,
- *   attachLinks?: (win: import("electron").BrowserWindow) => void,
+ *   attachLinks: (win: import("electron").BrowserWindow) => void,
  * }} d
  */
 function createTabWindows(d) {
@@ -174,12 +173,7 @@ function createTabWindows(d) {
       (Privacy, Terms, the classic map did nothing here), a link out goes to the browser, and the window never
       navigates to another site with the bridge.
     */
-    if (typeof d.attachLinks === "function") d.attachLinks(win);
-    else
-      win.webContents.setWindowOpenHandler(({ url }) => {
-        if (/^https?:\/\//i.test(url) && !url.startsWith(`${base}/`)) d.onExternalLink(url);
-        return { action: "deny" };
-      });
+    d.attachLinks(win);
     win.on("focus", () => focused(key));
     win.on("closed", () => {
       // Another window may hold the key by now: leave its entries alone.

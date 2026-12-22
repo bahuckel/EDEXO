@@ -9,9 +9,9 @@ import { HUD_SECTION_KEYS } from "@shared/hudSections";
 import { hudOrder, syncHudPrefs } from "./hudSettings.js";
 
 /*
-  Two ways to show the same four HUDs: separate click-through windows, or one merged window
+  Two ways to show the same HUDs: separate click-through windows, or one merged window
   (/hud-overlay.html?s=…) whose sections are named in its query string. The merge checkbox
-  picks the form; the four rows toggle the same content either way. Every window asks for
+  picks the form; the rows toggle the same content either way. Every window asks for
   the same width so the stack lines up.
 */
 export var HUD_W = 404;
@@ -159,7 +159,7 @@ export async function showSections(sections) {
     if (!sections.length) {
       if (typeof ee.closeHudOverlay === "function") await ee.closeHudOverlay({ pathname: HUD_MERGED });
     } else if (typeof ee.setHudOverlay === "function") {
-      var ordered = (typeof hudOrder !== "undefined" ? hudOrder : HUD_SECTION_ORDER).filter(function (/** @type {string} */ x) {
+      var ordered = (hudOrder || HUD_SECTION_ORDER).filter(function (/** @type {string} */ x) {
         return sections.indexOf(x) >= 0;
       });
       var r = await ee.setHudOverlay({
@@ -241,7 +241,7 @@ export var hudPhoneSections = null;
 export async function refreshPhoneSections() {
   var ee = window.edexoElectron;
   if (!ee || typeof ee.getHudOverlayState !== "function") return;
-  var order = typeof hudOrder !== "undefined" && hudOrder ? hudOrder : HUD_SECTION_ORDER;
+  var order = hudOrder || HUD_SECTION_ORDER;
   try {
     if (typeof ee.getHudLayout === "function") {
       var lay = await ee.getHudLayout();
@@ -262,17 +262,8 @@ export async function refreshPhoneSections() {
   syncHudPrefs();
 }
 
-/** @param {string} pathname @param {number} width @param {number} height */
-async function toggleHudOverlayPath(pathname, width, height) {
-  launcherActionMsg.className = "msg-launcher";
-  launcherActionMsg.textContent = "";
-  var ee = window.edexoElectron;
-  if (ee && typeof ee.toggleHudOverlay === "function") {
-    var rOv = await ee.toggleHudOverlay({ pathname: pathname, width: width, height: height });
-    if (rOv && rOv.error) throw new Error(rOv.error);
-    await refreshOverlayMenuChecks();
-    return;
-  }
+/** A HUD page in a browser window of its own (no app around it). @param {string} pathname @param {number} width @param {number} height */
+function openHudInBrowser(pathname, width, height) {
   var base = webOriginBase();
   var name = "edexoHud" + String(pathname).replace(/[^\w-]+/g, "_");
   window.open(
@@ -308,7 +299,7 @@ async function pickOverlayNow(pathname, width, height) {
       await refreshOverlayMenuChecks();
       return;
     }
-    await toggleHudOverlayPath(pathname, width, height);
+    openHudInBrowser(pathname, width, height);
   } catch (eOv) {
     launcherActionMsg.className = "msg-launcher err";
     launcherActionMsg.textContent = eOv instanceof Error ? eOv.message : String(eOv);

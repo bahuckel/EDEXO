@@ -53,10 +53,11 @@ export function playCue(kind: "clear" | "third" | "carrierLockdown" | "carrierJu
     /* no audio device, or the page is not allowed to play: the cue is optional */
   }
 }
-let cuePrev = { key: "", count: 0, clear: false };
+/** `key`: the species of the last frame; null before the first. */
+let cuePrev: { key: string | null; count: number; clear: boolean } = { key: null, count: 0, clear: false };
 export function cueFromOverlay(eo: HudSnapshot["exoOrganicOverlay"] | undefined): void {
   if (!eo || !eo.visible) {
-    cuePrev = { key: "", count: 0, clear: false };
+    cuePrev = { key: null, count: 0, clear: false };
     return;
   }
   /*
@@ -69,9 +70,8 @@ export function cueFromOverlay(eo: HudSnapshot["exoOrganicOverlay"] | undefined)
     this makes the HUD indifferent to them whatever their source.
   */
   if (eo.nearestSampleMeetsMin == null && (eo.sampleCount === 1 || eo.sampleCount === 2)) return;
-  // `bodyKeyOnFoot` is not on the overlay DTO, so this key has always been the species alone (kept as it was in the
-  // port to React; the body would be `trackingBodyKey`).
-  const key = String((eo as { bodyKeyOnFoot?: string }).bodyKeyOnFoot || "") + "|" + String(eo.speciesDisplay || "");
+  // The species alone, not the body.
+  const key = String(eo.speciesDisplay || "");
   const count = Math.max(0, Math.min(3, eo.sampleCount || 0));
   const clear = eo.nearestSampleMeetsMin === true && (count === 1 || count === 2);
   const same = key === cuePrev.key;

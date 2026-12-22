@@ -25,11 +25,9 @@ function caught(where, e) {
 /* ------------------------------------------------------------------ HUD settings (theme, order, corner) */
 var LS_HUD_THEME = "edexoHudTheme";
 var LS_HUD_CAND = "edexoHudCandOrder";
-var LS_HUD_REGION = "edexoHudRegion";
-/* Candidate settings (owner, 2026-11-05): scanned species placed / first / hidden, the most rows, the active scan first. */
+/* Candidate settings: scanned species placed / first / hidden, the most rows. */
 var LS_HUD_CAND_SCANNED = "edexoHudCandScanned";
 var LS_HUD_CAND_MAX = "edexoHudCandMax";
-var LS_HUD_CAND_ACTIVE_TOP = "edexoHudCandActiveTop";
 function readCandMax() {
   try {
     var n = Math.round(parseFloat(localStorage.getItem(LS_HUD_CAND_MAX) || ""));
@@ -40,31 +38,32 @@ function readCandMax() {
 }
 var LS_HUD_SCALE = "edexoHudScale";
 var LS_HUD_ALPHA = "edexoHudOpacity";
-var LS_HUD_AUDIO = "edexoHudAudio";
-var LS_HUD_COMPACT = "edexoHudCompact";
-var LS_HUD_RELEVANT = "edexoHudRelevant";
 var LS_HUD_TYPE = "edexoHudType";
 var LS_HUD_CREDIT = "edexoHudCredit";
-var LS_HUD_NEXT_BOXEL = "edexoHudNextBoxel";
-var LS_HUD_NEXT_DICE = "edexoHudNextDice";
-/* The fuel bar at a neutron route's refuel stop (2026-10-29): on unless switched off. */
-var LS_HUD_REFUEL_BAR = "edexoHudRefuelBar";
-var LS_HUD_RADAR_ALWAYS = "edexoHudRadarAlways";
 var LS_HUD_AIM = "edexoHudAim";
-var LS_HUD_PITCH_READER = "edexoHudPitchReader";
-var LS_HUD_DISTANCE_READER = "edexoHudDistanceReader";
 /* The pitch reader's HUD colours (owner 2026-11-06): default or the XML's GUIColour matrix. */
 var LS_HUD_COLOUR = "edexoHudColour";
-/* Colonize HUD (1.3.0): materials and other sites on unless switched off; finished lines off unless switched on. */
-/** @typedef {{ id: string, ls: string, key: string, def: boolean }} CzPref */
-/** @type {CzPref[]} */
-var HUD_CZ_PREFS = [
+/* The checkboxes: the element, its key here and in the HUD prefs, and whether it is on until switched off. */
+/** @typedef {{ id: string, ls: string, key: string, def: boolean }} HudBox */
+/** @type {HudBox[]} */
+var HUD_BOXES = [
+  { id: "hudRegion", ls: "edexoHudRegion", key: "region", def: true },
+  { id: "hudCandActiveTop", ls: "edexoHudCandActiveTop", key: "candActiveTop", def: true },
+  { id: "hudAudio", ls: "edexoHudAudio", key: "audio", def: false },
+  { id: "hudCompact", ls: "edexoHudCompact", key: "compact", def: false },
+  { id: "hudRelevant", ls: "edexoHudRelevant", key: "relevant", def: false },
+  { id: "hudNextBoxel", ls: "edexoHudNextBoxel", key: "nextBoxel", def: false },
+  { id: "hudNextDice", ls: "edexoHudNextDice", key: "nextDice", def: false },
+  { id: "hudRefuelBar", ls: "edexoHudRefuelBar", key: "refuelBar", def: true },
+  { id: "hudRadarAlways", ls: "edexoHudRadarAlways", key: "radarAlways", def: false },
+  { id: "hudPitchReader", ls: "edexoHudPitchReader", key: "pitchReader", def: false },
+  { id: "hudDistanceReader", ls: "edexoHudDistanceReader", key: "distanceReader", def: false },
   { id: "hudCzNeeds", ls: "edexoHudCzNeeds", key: "czNeeds", def: true },
   { id: "hudCzSites", ls: "edexoHudCzSites", key: "czSites", def: true },
   { id: "hudCzFinished", ls: "edexoHudCzFinished", key: "czFinished", def: false },
 ];
-/** @param {CzPref} p */
-function readCzPref(p) {
+/** @param {HudBox} p */
+function readHudBox(p) {
   try {
     var v = localStorage.getItem(p.ls);
     return p.def ? v !== "0" : v === "1";
@@ -94,23 +93,12 @@ export function hudPrefsNow() {
   try { var sc = parseFloat(localStorage.getItem(LS_HUD_SCALE) || ""); if (isFinite(sc)) prefs.scale = sc; } catch (e) { caught("read " + LS_HUD_SCALE, e); }
   try { var op = parseFloat(localStorage.getItem(LS_HUD_ALPHA) || ""); if (isFinite(op)) prefs.opacity = op; } catch (e) { caught("read " + LS_HUD_ALPHA, e); }
   try { prefs.candOrder = localStorage.getItem(LS_HUD_CAND) || "likelihood"; } catch (e) { caught("read " + LS_HUD_CAND, e); }
-  try { prefs.region = localStorage.getItem(LS_HUD_REGION) !== "0"; } catch (e) { caught("read " + LS_HUD_REGION, e); }
   try { prefs.candScanned = localStorage.getItem(LS_HUD_CAND_SCANNED) || "place"; } catch (e) { caught("read " + LS_HUD_CAND_SCANNED, e); }
   prefs.candMax = readCandMax();
-  try { prefs.candActiveTop = localStorage.getItem(LS_HUD_CAND_ACTIVE_TOP) !== "0"; } catch (e) { caught("read " + LS_HUD_CAND_ACTIVE_TOP, e); }
-  try { prefs.audio = localStorage.getItem(LS_HUD_AUDIO) === "1"; } catch (e) { caught("read " + LS_HUD_AUDIO, e); }
-  try { prefs.compact = localStorage.getItem(LS_HUD_COMPACT) === "1"; } catch (e) { caught("read " + LS_HUD_COMPACT, e); }
-  try { prefs.relevant = localStorage.getItem(LS_HUD_RELEVANT) === "1"; } catch (e) { caught("read " + LS_HUD_RELEVANT, e); }
   try { prefs.hudType = localStorage.getItem(LS_HUD_TYPE) || "original"; } catch (e) { caught("read " + LS_HUD_TYPE, e); }
   try { prefs.credit = localStorage.getItem(LS_HUD_CREDIT) || "off"; } catch (e) { caught("read " + LS_HUD_CREDIT, e); }
-  try { prefs.nextBoxel = localStorage.getItem(LS_HUD_NEXT_BOXEL) === "1"; } catch (e) { caught("read " + LS_HUD_NEXT_BOXEL, e); }
-  try { prefs.nextDice = localStorage.getItem(LS_HUD_NEXT_DICE) === "1"; } catch (e) { caught("read " + LS_HUD_NEXT_DICE, e); }
-  try { prefs.refuelBar = localStorage.getItem(LS_HUD_REFUEL_BAR) !== "0"; } catch (e) { caught("read " + LS_HUD_REFUEL_BAR, e); }
-  try { prefs.radarAlways = localStorage.getItem(LS_HUD_RADAR_ALWAYS) === "1"; } catch (e) { caught("read " + LS_HUD_RADAR_ALWAYS, e); }
-  try { prefs.pitchReader = localStorage.getItem(LS_HUD_PITCH_READER) === "1"; } catch (e) { caught("read " + LS_HUD_PITCH_READER, e); }
-  try { prefs.distanceReader = localStorage.getItem(LS_HUD_DISTANCE_READER) === "1"; } catch (e) { caught("read " + LS_HUD_DISTANCE_READER, e); }
   try { prefs.hudColour = localStorage.getItem(LS_HUD_COLOUR) === "xml" ? "xml" : "default"; } catch (e) { caught("read " + LS_HUD_COLOUR, e); }
-  HUD_CZ_PREFS.forEach(function (p) { prefs[p.key] = readCzPref(p); });
+  HUD_BOXES.forEach(function (p) { prefs[p.key] = readHudBox(p); });
   try { var tl = parseFloat(localStorage.getItem(LS_HUD_TILT) || ""); prefs.tilt = isFinite(tl) ? tl : 15; } catch (e) { caught("read " + LS_HUD_TILT, e); }
   try { prefs.tiltMode = localStorage.getItem(LS_HUD_TILT_MODE) === "slant" ? "slant" : "turn"; } catch (e) { caught("read " + LS_HUD_TILT_MODE, e); }
   try { var sl = parseFloat(localStorage.getItem(LS_HUD_SLANT) || ""); prefs.slant = isFinite(sl) ? sl : 6; } catch (e) { caught("read " + LS_HUD_SLANT, e); }
@@ -293,23 +281,11 @@ function syncHudTypeUi() {
 }
 /* "HUD Overlay by EDEXO" (owner, 2026-10-09; "by EDEXO-Compare" until 1.3.0): off unless chosen, at the top or the bottom. */
 const hudCredit = /** @type {HTMLSelectElement} */ (document.getElementById("hudCredit"));
-/* "Next boxel" under the Next jump HUD (plan 2.7): off unless chosen. */
-const hudNextBoxel = /** @type {HTMLInputElement} */ (document.getElementById("hudNextBoxel"));
-const hudNextDice = /** @type {HTMLInputElement} */ (document.getElementById("hudNextDice"));
-const hudRefuelBar = /** @type {HTMLInputElement} */ (document.getElementById("hudRefuelBar"));
-const hudRadarAlways = /** @type {HTMLInputElement} */ (document.getElementById("hudRadarAlways"));
 const hudAim = /** @type {HTMLInputElement} */ (document.getElementById("hudAim"));
-const hudPitchReader = /** @type {HTMLInputElement} */ (document.getElementById("hudPitchReader"));
-const hudDistanceReader = /** @type {HTMLInputElement} */ (document.getElementById("hudDistanceReader"));
 const hudColourSel = /** @type {HTMLSelectElement} */ (document.getElementById("hudColour"));
-const hudCompact = /** @type {HTMLInputElement} */ (document.getElementById("hudCompact"));
-const hudRelevant = /** @type {HTMLInputElement} */ (document.getElementById("hudRelevant"));
-const hudAudio = /** @type {HTMLInputElement} */ (document.getElementById("hudAudio"));
 const hudCandOrder = /** @type {HTMLSelectElement} */ (document.getElementById("hudCandOrder"));
-const hudRegion = /** @type {HTMLInputElement} */ (document.getElementById("hudRegion"));
 const hudCandScanned = /** @type {HTMLSelectElement} */ (document.getElementById("hudCandScanned"));
 const hudCandMax = /** @type {HTMLInputElement} */ (document.getElementById("hudCandMax"));
-const hudCandActiveTop = /** @type {HTMLInputElement} */ (document.getElementById("hudCandActiveTop"));
 const hudCorner = /** @type {HTMLSelectElement} */ (document.getElementById("hudCorner"));
 const hudOrderList = /** @type {HTMLElement} */ (document.getElementById("hudOrderList"));
 /** @type {string[]} the sections in the stack's order; set in start() */
@@ -534,27 +510,18 @@ const hudHideUnfocused = /** @type {HTMLInputElement} */ (document.getElementByI
 async function loadHudSettingsIntoModal() {
   renderSwatches();
   if (hudCandOrder) hudCandOrder.value = (function () { try { return localStorage.getItem(LS_HUD_CAND) || "likelihood"; } catch (e) { return "likelihood"; } })();
-  if (hudRegion) hudRegion.checked = (function () { try { return localStorage.getItem(LS_HUD_REGION) !== "0"; } catch (e) { return true; } })();
   if (hudCandScanned) hudCandScanned.value = (function () { try { var v = localStorage.getItem(LS_HUD_CAND_SCANNED); return v === "top" || v === "hidden" ? v : "place"; } catch (e) { return "place"; } })();
   if (hudCandMax) hudCandMax.value = String(readCandMax());
-  if (hudCandActiveTop) hudCandActiveTop.checked = (function () { try { return localStorage.getItem(LS_HUD_CAND_ACTIVE_TOP) !== "0"; } catch (e) { return true; } })();
-  if (hudAudio) hudAudio.checked = (function () { try { return localStorage.getItem(LS_HUD_AUDIO) === "1"; } catch (e) { return false; } })();
-  if (hudCompact) hudCompact.checked = (function () { try { return localStorage.getItem(LS_HUD_COMPACT) === "1"; } catch (e) { return false; } })();
   if (hudType) hudType.value = (function () { try { return localStorage.getItem(LS_HUD_TYPE) || "original"; } catch (e) { return "original"; } })();
   if (hudCredit) hudCredit.value = (function () { try { var v = localStorage.getItem(LS_HUD_CREDIT); return v === "top" || v === "bottom" ? v : "off"; } catch (e) { return "off"; } })();
-  if (hudNextBoxel) hudNextBoxel.checked = (function () { try { return localStorage.getItem(LS_HUD_NEXT_BOXEL) === "1"; } catch (e) { return false; } })();
-  if (hudNextDice) hudNextDice.checked = (function () { try { return localStorage.getItem(LS_HUD_NEXT_DICE) === "1"; } catch (e) { return false; } })();
-  if (hudRefuelBar) hudRefuelBar.checked = (function () { try { return localStorage.getItem(LS_HUD_REFUEL_BAR) !== "0"; } catch (e) { return true; } })();
-  if (hudRadarAlways) hudRadarAlways.checked = (function () { try { return localStorage.getItem(LS_HUD_RADAR_ALWAYS) === "1"; } catch (e) { return false; } })();
-  HUD_CZ_PREFS.forEach(function (p) {
+  HUD_BOXES.forEach(function (p) {
     var box = /** @type {HTMLInputElement | null} */ (document.getElementById(p.id));
-    if (box) box.checked = readCzPref(p);
+    if (box) box.checked = readHudBox(p);
   });
   if (hudTilt) hudTilt.value = (function () { try { var v = parseFloat(localStorage.getItem(LS_HUD_TILT) || "15"); return String(isFinite(v) ? v : 15); } catch (e) { return "15"; } })();
   if (hudTiltMode) hudTiltMode.value = (function () { try { return localStorage.getItem(LS_HUD_TILT_MODE) === "slant" ? "slant" : "turn"; } catch (e) { return "turn"; } })();
   if (hudSlant) hudSlant.value = (function () { try { var v = parseFloat(localStorage.getItem(LS_HUD_SLANT) || "6"); return String(isFinite(v) ? v : 6); } catch (e) { return "6"; } })();
   syncHudTypeUi();
-  if (hudRelevant) hudRelevant.checked = (function () { try { return localStorage.getItem(LS_HUD_RELEVANT) === "1"; } catch (e) { return false; } })();
   if (hudScale) hudScale.value = String(Math.round((function () { try { return parseFloat(localStorage.getItem(LS_HUD_SCALE) || "1") || 1; } catch (e) { return 1; } })() * 100));
   if (hudAlpha) hudAlpha.value = String(Math.round((function () { try { var v = parseFloat(localStorage.getItem(LS_HUD_ALPHA) || "0.45"); return isFinite(v) ? v : 0.45; } catch (e) { return 0.45; } })() * 100));
   showSizeOutputs();
@@ -654,18 +621,6 @@ export function start() {
       syncHudPrefs();
     });
   }
-  if (hudNextBoxel) {
-    hudNextBoxel.addEventListener("change", function () {
-      try { localStorage.setItem(LS_HUD_NEXT_BOXEL, hudNextBoxel.checked ? "1" : "0"); } catch (e) { caught("save " + LS_HUD_NEXT_BOXEL, e); }
-      syncHudPrefs();
-    });
-  }
-  if (hudNextDice) {
-    hudNextDice.addEventListener("change", function () {
-      try { localStorage.setItem(LS_HUD_NEXT_DICE, hudNextDice.checked ? "1" : "0"); } catch (e) { caught("save " + LS_HUD_NEXT_DICE, e); }
-      syncHudPrefs();
-    });
-  }
   /* The screen marker's window (electron/aimWindow.cjs): kept on through restarts, asked for again at each start. */
   if (hudAim) {
     var aimOn = (function () { try { return localStorage.getItem(LS_HUD_AIM) === "1"; } catch (e) { return false; } })();
@@ -678,23 +633,9 @@ export function start() {
       if (ee && typeof ee.setAimOverlay === "function") ee.setAimOverlay({ on: hudAim.checked }).catch(function (e) { caught("setAimOverlay", e); });
     });
   }
-  /* The pitch reader (the screen marker's page reads it from the HUD prefs mirror; local capture, aim/pitchCapture.ts). */
-  if (hudPitchReader) {
-    hudPitchReader.checked = (function () { try { return localStorage.getItem(LS_HUD_PITCH_READER) === "1"; } catch (e) { return false; } })();
-    hudPitchReader.addEventListener("change", function () {
-      try { localStorage.setItem(LS_HUD_PITCH_READER, hudPitchReader.checked ? "1" : "0"); } catch (e) { caught("save " + LS_HUD_PITCH_READER, e); }
-      syncHudPrefs();
-    });
-  }
-  /* The Scan route's distance reader: opens the screen marker's window without its marks (electron aimWindow.cjs). */
-  if (hudDistanceReader) {
-    hudDistanceReader.checked = (function () { try { return localStorage.getItem(LS_HUD_DISTANCE_READER) === "1"; } catch (e) { return false; } })();
-    if (!window.edexoElectron) hudDistanceReader.disabled = true;
-    hudDistanceReader.addEventListener("change", function () {
-      try { localStorage.setItem(LS_HUD_DISTANCE_READER, hudDistanceReader.checked ? "1" : "0"); } catch (e) { caught("save " + LS_HUD_DISTANCE_READER, e); }
-      syncHudPrefs();
-    });
-  }
+  /* The Scan route's distance reader opens the screen marker's window without its marks (electron aimWindow.cjs): the app only. */
+  const distanceReader = /** @type {HTMLInputElement | null} */ (document.getElementById("hudDistanceReader"));
+  if (distanceReader && !window.edexoElectron) distanceReader.disabled = true;
   /* HUD colours for the pitch reader: default or the XML's matrix. */
   if (hudColourSel) {
     try { hudColourSel.value = localStorage.getItem(LS_HUD_COLOUR) === "xml" ? "xml" : "default"; } catch (e) { caught("read " + LS_HUD_COLOUR, e); }
@@ -703,57 +644,20 @@ export function start() {
       syncHudPrefs();
     });
   }
-  if (hudRadarAlways) {
-    hudRadarAlways.addEventListener("change", function () {
-      try { localStorage.setItem(LS_HUD_RADAR_ALWAYS, hudRadarAlways.checked ? "1" : "0"); } catch (e) { caught("save " + LS_HUD_RADAR_ALWAYS, e); }
-      syncHudPrefs();
-    });
-  }
-  if (hudRefuelBar) {
-    hudRefuelBar.addEventListener("change", function () {
-      try { localStorage.setItem(LS_HUD_REFUEL_BAR, hudRefuelBar.checked ? "1" : "0"); } catch (e) { caught("save " + LS_HUD_REFUEL_BAR, e); }
-      syncHudPrefs();
-    });
-  }
-  HUD_CZ_PREFS.forEach(function (p) {
+  HUD_BOXES.forEach(function (p) {
     const box = /** @type {HTMLInputElement | null} */ (document.getElementById(p.id));
     if (!box) return;
+    box.checked = readHudBox(p);
     box.addEventListener("change", function () {
       try { localStorage.setItem(p.ls, box.checked ? "1" : "0"); } catch (e) { caught("save " + p.ls, e); }
       syncHudPrefs();
     });
   });
-  if (hudCompact) {
-    hudCompact.addEventListener("change", function () {
-      try { localStorage.setItem(LS_HUD_COMPACT, hudCompact.checked ? "1" : "0"); } catch (e) { caught("save " + LS_HUD_COMPACT, e); }
-      syncHudPrefs();
-    });
-  }
-  if (hudRelevant) {
-    hudRelevant.addEventListener("change", function () {
-      try { localStorage.setItem(LS_HUD_RELEVANT, hudRelevant.checked ? "1" : "0"); } catch (e) { caught("save " + LS_HUD_RELEVANT, e); }
-      syncHudPrefs();
-    });
-  }
-  if (hudAudio) {
-    hudAudio.addEventListener("change", function () {
-      try { localStorage.setItem(LS_HUD_AUDIO, hudAudio.checked ? "1" : "0"); } catch (e) { caught("save " + LS_HUD_AUDIO, e); }
-      syncHudPrefs();
-    });
-  }
   if (hudCandOrder) {
     hudCandOrder.addEventListener("change", function () {
       try {
         localStorage.setItem(LS_HUD_CAND, hudCandOrder.value);
       } catch (e) { caught("save " + LS_HUD_CAND, e); }
-      syncHudPrefs();
-    });
-  }
-  if (hudRegion) {
-    hudRegion.addEventListener("change", function () {
-      try {
-        localStorage.setItem(LS_HUD_REGION, hudRegion.checked ? "1" : "0");
-      } catch (e) { caught("save " + LS_HUD_REGION, e); }
       syncHudPrefs();
     });
   }
@@ -767,12 +671,6 @@ export function start() {
     hudCandMax.addEventListener("change", function () {
       try { localStorage.setItem(LS_HUD_CAND_MAX, hudCandMax.value); } catch (e) { caught("save " + LS_HUD_CAND_MAX, e); }
       hudCandMax.value = String(readCandMax());
-      syncHudPrefs();
-    });
-  }
-  if (hudCandActiveTop) {
-    hudCandActiveTop.addEventListener("change", function () {
-      try { localStorage.setItem(LS_HUD_CAND_ACTIVE_TOP, hudCandActiveTop.checked ? "1" : "0"); } catch (e) { caught("save " + LS_HUD_CAND_ACTIVE_TOP, e); }
       syncHudPrefs();
     });
   }

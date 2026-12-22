@@ -138,7 +138,7 @@ function steadyZoom(st, width, sc, detail, now) {
  * The d3d11 HUD's own Look (owner 2026-12-15: "the electron controls are also affecting all of the d3d11 panels"):
  * one set for every slot, in the shape of the launcher's HUD settings (theme.ts serverPref reads it over them), kept
  * only what is valid. Not in the DLL's file: the launcher keeps it and hands it over at start and on each change.
- * @typedef {{ theme?: { preset?: string, accent?: string, text?: string }, scale?: number, opacity?: number,
+ * @typedef {{ theme?: { preset?: string, accent?: string, text?: string }, opacity?: number,
  *   compact?: boolean, hudType?: string, credit?: string, detail?: number }} CockpitLook
  * @param {unknown} o
  * @returns {CockpitLook | null}
@@ -162,9 +162,7 @@ function cleanCockpitLook(o) {
   }
   const num = (/** @type {unknown} */ x, /** @type {number} */ lo, /** @type {number} */ hi) =>
     typeof x === "number" && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : undefined;
-  const scale = num(v.scale, 0.5, 2);
   const opacity = num(v.opacity, 0.1, 1);
-  if (scale !== undefined) out.scale = scale;
   if (opacity !== undefined) out.opacity = opacity;
   if (typeof v.compact === "boolean") out.compact = v.compact;
   if (v.hudType === "original" || v.hudType === "title" || v.hudType === "elite") out.hudType = v.hudType;
@@ -518,14 +516,6 @@ function cockpitIniText(s) {
     ...s.slots.flatMap((slot, i) => slotLines(slot, i === 0 ? "" : `slot${i + 1}.`)),
     "",
   ].join("\r\n");
-}
-
-/**
- * Whether the DLL's settings ask for the live HUD: `image = live` and the overlay on.
- * @param {string} text
- */
-function liveWanted(text) {
-  return readCockpitSettings(text).enabled;
 }
 
 /**
@@ -1019,7 +1009,6 @@ function createHudCockpit(deps) {
 module.exports = {
   createHudCockpit,
   frameHeader,
-  liveWanted,
   cockpitPage,
   cockpitPages,
   sectionOrderOf,

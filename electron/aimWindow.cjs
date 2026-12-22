@@ -7,7 +7,7 @@
   with the launcher's switch (off by default); shown only while the HUDs are (not hidden with the hotkey, the game
   running and, with "hide when unfocused", in front). The page draws nothing until there is a composition-scanned
   plant on the planet underfoot or flown over, so the window costs nothing to leave open. With the pitch reader on,
-  its page captures the game's monitor (displayMedia below: that screen only, to this page only), on this PC only.
+  its page captures the game's monitor (captureSource below: that screen only, to this page only), on this PC only.
   The Scan route's distance reader (the launcher's HUD option, plan 1.3.8) uses the same page and capture: with it on
   and the marker off, the window opens with `?marks=0` and draws no marks, only reads the target's distance.
 
@@ -122,26 +122,6 @@ function createAimWindow(deps) {
   }
 
   /**
-   * The pitch reader's capture (aim/pitchCapture.ts, the launcher's option): the page asks for the screen, and gets the
-   * game's monitor only, and only when the request comes from this window's own page. Anything else gets nothing.
-   *
-   * @param {import("electron").DisplayMediaRequestHandlerHandlerRequest} request
-   * @param {(streams: import("electron").Streams) => void} callback
-   */
-  function displayMedia(request, callback) {
-    const fromAim = win && !win.isDestroyed() && request && request.frame === win.webContents.mainFrame;
-    if (!fromAim || !deps.desktopCapturer) return callback({});
-    const want = String(deps.getDisplay().id ?? "");
-    deps.desktopCapturer
-      .getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } })
-      .then((sources) => {
-        const src = gameSource(sources, want);
-        callback(src ? { video: src } : {});
-      })
-      .catch(() => callback({}));
-  }
-
-  /**
    * The marker switched while the page is open for the reader: load it again with or without the marks.
    * @param {boolean} was
    */
@@ -187,7 +167,6 @@ function createAimWindow(deps) {
       sync();
       return on;
     },
-    isOn: () => on,
     /** The distance reader (the launcher's HUD prefs, pushed at start and on each change). @param {unknown} next */
     setReader(next) {
       const was = reader;
@@ -195,7 +174,6 @@ function createAimWindow(deps) {
       if (was !== reader) sync();
       return reader;
     },
-    displayMedia,
     isAimContents,
     captureSource,
     sync,
