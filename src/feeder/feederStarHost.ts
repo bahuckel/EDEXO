@@ -1,5 +1,5 @@
 /**
- * Map planet sample → host star spectral row from `context.starSummaries` (see ED Exo Compare `feederStarHost.ts`).
+ * Map planet sample → host star spectral row from `context.starSummaries`.
  */
 import { parseDesignationTailFromFullBodyName, parseShortDesignation } from "../shared/eliteDesignation.js";
 

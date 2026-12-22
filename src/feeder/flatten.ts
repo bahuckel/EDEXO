@@ -7,11 +7,6 @@ export function speciesFileSlug(speciesLabel: string): string {
     .replace(/^_+|_+$/g, "");
 }
 
-/** Same rules as {@link speciesFileSlug} — used for genus ZIP filenames and URL segments. */
-export function genusFileSlug(genus: string): string {
-  return speciesFileSlug(genus);
-}
-
 function isPlainNumber(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v);
 }

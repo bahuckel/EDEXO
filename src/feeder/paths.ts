@@ -203,18 +203,13 @@ export function rawPlanetsDir(): string {
   return join(feederDataDir(), "raw", "planets");
 }
 
-/** Legacy JSON mirror of the species index. The SQLite store is the source of truth. */
+/** The old feeder's JSON index: read once to fill an empty SQLite store, never written. */
 export function indexPath(): string {
   return join(feederDataDir(), "exomastery_index.json");
 }
 
 export function feederDbPath(): string {
   return join(feederDataDir(), "feeder_store.sqlite");
-}
-
-/** Per-species EDSM hydration resume state, so a rate-limited run picks up where it stopped. */
-export function fetchCheckpointsDir(): string {
-  return join(feederDataDir(), "fetch_checkpoints");
 }
 
 /** Where the app reads profiles from — the whole point of the merge. */

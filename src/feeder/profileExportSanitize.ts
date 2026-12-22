@@ -20,7 +20,7 @@ function shouldOmitProfilePath(path: string): boolean {
   return false;
 }
 
-/** Drop keys from numerics / categorical / summaryLines; keep {@link ExomasteryProfileV1.materials} and atmosphere tables (not under `body.`). */
+/** Drop keys from numerics / categorical; keep {@link ExomasteryProfileV1.materials} and atmosphere tables (not under `body.`). */
 export function sanitizeExomasteryProfileForEdexo<P extends ExomasteryProfileV1>(profile: P): P {
   const numerics = { ...profile.numerics };
   for (const k of Object.keys(numerics)) {
@@ -30,9 +30,5 @@ export function sanitizeExomasteryProfileForEdexo<P extends ExomasteryProfileV1>
   for (const k of Object.keys(categorical)) {
     if (shouldOmitProfilePath(k)) delete categorical[k];
   }
-  const summaryLines = (profile.summaryLines ?? []).filter((line) => {
-    const path = line.split(":")[0]?.trim() ?? "";
-    return path.length > 0 && !shouldOmitProfilePath(path);
-  });
-  return { ...profile, numerics, categorical, summaryLines };
+  return { ...profile, numerics, categorical };
 }

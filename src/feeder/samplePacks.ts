@@ -46,7 +46,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 
 /** One sighting as hydration wrote it, plus the occurrence index its filename carried. */
 export interface SamplePackRecord {
-  /** Occurrence index — the `N` in `sample_N.json`, and the resume unit hydration checkpoints on. */
+  /** Occurrence index — the `N` in `sample_N.json`. */
   i: number;
   systemName?: string;
   bodyName?: string;

@@ -11,11 +11,10 @@
  * runs for exactly the species the import touched, analysis runs when a species finishes hydrating,
  * installation writes where the app reads, and the run ends with a report of what moved.
  *
- * Hydration is checkpointed per species, because EDSM rate-limits and a corpus this size does not
- * fit in one uninterrupted run. A resumed run keeps the samples already on disk and continues from
- * the occurrence index it stopped at.
+ * EDSM rate-limits and a corpus this size does not fit in one uninterrupted run: running it again skips every body
+ * already on disk.
  */
-import { access, mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { SpeciesDatabase } from "../shared/types.js";
@@ -35,7 +34,6 @@ import { describeInstall, installProfile, type InstallResult } from "./install.j
 import {
   feederDataDir,
   feederDbPath,
-  fetchCheckpointsDir,
   indexPath,
   rawPlanetsDir,
   rawSystemsDir,
@@ -62,7 +60,6 @@ async function ensureDirs(): Promise<void> {
   await mkdir(feederDataDir(), { recursive: true });
   await mkdir(rawSystemsDir(), { recursive: true });
   await mkdir(rawPlanetsDir(), { recursive: true });
-  await mkdir(fetchCheckpointsDir(), { recursive: true });
 }
 
 /** Open the store and read the species index out of it. The SQLite file is the source of truth. */
@@ -77,29 +74,10 @@ export async function openFeeder(): Promise<FeederContext> {
   };
 }
 
-/** JSON mirror of the index, kept only because the old feeder UI and its migration path read it. */
 /** Re-read the species index from the store after sightings were added outside `importCsv`. */
 export async function refreshSpeciesIndex(ctx: FeederContext): Promise<void> {
   ctx.speciesIndex = ctx.store.rebuildSpeciesIndex();
   ctx.cumulativeCsvRows = ctx.store.getCumulativeCsvRows();
-  await saveIndexMirror(ctx);
-}
-
-async function saveIndexMirror(ctx: FeederContext): Promise<void> {
-  await writeFile(
-    indexPath(),
-    JSON.stringify(
-      {
-        formatVersion: 2,
-        lastSavedAt: new Date().toISOString(),
-        cumulativeCsvRowsImported: ctx.cumulativeCsvRows,
-        species: ctx.speciesIndex,
-      },
-      null,
-      2,
-    ),
-    "utf8",
-  );
 }
 
 /**
@@ -210,8 +188,6 @@ export async function importCsv(ctx: FeederContext, csvPath: string): Promise<Im
 
   ctx.speciesIndex = ctx.store.rebuildSpeciesIndex();
   ctx.cumulativeCsvRows = ctx.store.getCumulativeCsvRows();
-  await saveIndexMirror(ctx);
-
   const growth = countIndexGrowth(before, ctx.speciesIndex);
   // A species is worth re-hydrating when it gained occurrences; one whose count is unchanged would
   // rebuild to the same profile from the same packs.
@@ -240,33 +216,6 @@ export async function importCsv(ctx: FeederContext, csvPath: string): Promise<Im
 // ---------------------------------------------------------------------------------------------
 // Hydration
 // ---------------------------------------------------------------------------------------------
-
-interface SpeciesCheckpoint {
-  version: 1;
-  speciesLabel: string;
-  nextOccurrenceIndex: number;
-}
-
-function checkpointPath(speciesLabel: string): string {
-  return join(fetchCheckpointsDir(), `${speciesFileSlug(speciesLabel)}__species_fetch.json`);
-}
-
-async function writeCheckpoint(speciesLabel: string, nextOccurrenceIndex: number): Promise<void> {
-  await mkdir(fetchCheckpointsDir(), { recursive: true });
-  await writeFile(
-    checkpointPath(speciesLabel),
-    JSON.stringify({ version: 1, speciesLabel, nextOccurrenceIndex } satisfies SpeciesCheckpoint, null, 2),
-    "utf8",
-  );
-}
-
-async function clearCheckpoint(speciesLabel: string): Promise<void> {
-  try {
-    await unlink(checkpointPath(speciesLabel));
-  } catch {
-    /* nothing to clear */
-  }
-}
 
 /** Stable per-system cache filename: readable prefix plus a hash, so odd system names stay safe. */
 function systemFileSlug(name: string): string {
@@ -337,25 +286,15 @@ export interface HydrateResult {
   reused: number;
   /** Systems actually requested from EDSM this run — the only number that costs anyone anything. */
   fetchedFromEdsm: number;
-  /** True when EDSM rate limiting stopped the run — the checkpoint holds the resume point. */
+  /** True when EDSM rate limiting stopped the run; the next one goes on from what is on disk. */
   halted: boolean;
 }
 
 /**
  * Fetch every occurrence of one species from EDSM into `raw/planets/<slug>/sample_N.json`.
  *
- * Resumable three ways over, because EDSM's rate limit makes a full pass take hours and the corpus
- * has now outlived several of them:
- *
- * 1. **The checkpoint** — a run that stopped at occurrence 900 of 3,000 restarts there.
- * 2. **The sample pack** — an occurrence already on disk is counted and skipped, not rewritten.
- * 3. **The system cache** — `raw/systems/` is consulted by name before any request goes out.
- *
- * Only the first of those existed at first, and it was the weakest: checkpoints are cleared on a
- * clean finish, so the next run started at zero with an empty seen-map and asked EDSM again for
- * every system it already had on disk. With 2,738 of 2,993 systems cached that was **~55 minutes of
- * requests to be told what the machine already knew** — and it is the reason §45's hydration pass
- * looked like an hours-long job rather than a minutes-long one.
+ * EDSM's rate limit makes a full pass take hours, so nothing is asked twice: a body whose sample pack is on disk is
+ * counted and skipped, and `raw/systems/` is looked up by name before any request goes out.
  */
 export async function hydrateSpecies(
   ctx: FeederContext,
@@ -378,7 +317,6 @@ export async function hydrateSpecies(
     resume than the occurrence index ever was: a position is not a name.
   */
   const known = await readSamplesByIdentity(outDir);
-  const start = 0;
   const seen = new Map<string, string>();
   for (const rec of known.values()) {
     if (rec.systemName && rec.systemCacheFile) seen.set(rec.systemName, rec.systemCacheFile);
@@ -393,11 +331,7 @@ export async function hydrateSpecies(
     halted: false,
   };
 
-  /** Checkpoint every this many occurrences; a resume redoes at most that many cached ones. */
-  const CHECKPOINT_EVERY = 50;
-  let sinceCheckpoint = 0;
-
-  for (let i = start; i < occ.length; i++) {
+  for (let i = 0; i < occ.length; i++) {
     const o = occ[i]!;
     try {
       const existing = readSamplePack(known, o.systemName, o.bodyName);
@@ -407,10 +341,6 @@ export async function hydrateSpecies(
         result.reused++;
         if (existing.systemName && existing.systemCacheFile) {
           seen.set(existing.systemName, existing.systemCacheFile);
-        }
-        if (++sinceCheckpoint >= CHECKPOINT_EVERY) {
-          await writeCheckpoint(speciesLabel, i + 1);
-          sinceCheckpoint = 0;
         }
         continue;
       }
@@ -460,11 +390,9 @@ export async function hydrateSpecies(
       );
       if (context.targetBody) result.fetched++;
       else result.unmatched++;
-      await writeCheckpoint(speciesLabel, i + 1);
-      sinceCheckpoint = 0;
     } catch (e) {
       if (isEdsmRateLimitExhausted(e)) {
-        // The checkpoint already points at this occurrence; stop rather than burn the rest of the
+        // Stop rather than burn the rest of the
         // run on requests EDSM is going to refuse.
         result.halted = true;
         onProgress?.(`    halted at occurrence ${i} of ${occ.length}: ${String(e)}`);
@@ -472,12 +400,9 @@ export async function hydrateSpecies(
       }
       onProgress?.(`    skipped ${o.systemName} — ${o.bodyName}: ${String(e)}`);
       result.unmatched++;
-      await writeCheckpoint(speciesLabel, i + 1);
-      sinceCheckpoint = 0;
     }
   }
 
-  await clearCheckpoint(speciesLabel);
   return result;
 }
 
@@ -551,7 +476,7 @@ export async function runPipeline(
         );
         if (h.halted) {
           report.halted = true;
-          log("    EDSM rate limit reached — run again later to resume from the checkpoint.");
+          log("    EDSM rate limit reached — run again later: bodies already on disk are skipped.");
           break;
         }
       }
@@ -638,7 +563,7 @@ export function formatRunReport(report: RunReport): string {
   if (report.halted) {
     lines.push("");
     lines.push(
-      "Run halted by EDSM rate limiting. Checkpoints are written — run the same command again to resume.",
+      "Run halted by EDSM rate limiting. Run the same command again: bodies already on disk are skipped.",
     );
   }
   lines.push("");
