@@ -1,4 +1,3 @@
-import type { Ly } from "../../shared/colonize/systemDistanceLy";
 import { parseMarketId } from "../../shared/colonize/marketId";
 import {
   commodityLabelsEquivalent,
@@ -7,14 +6,10 @@ import {
   commodityNormKey,
 } from "../../shared/colonize/commodityKey";
 import type { MaterialBuyStationHit } from "../../shared/colonize/materialBuyIndexTypes";
-import type { CheckoutFilters, CheckoutOfferSource } from "../../shared/colonize/types";
+import type { CheckoutOfferSource } from "../../shared/colonize/types";
 import { spanshLabelKey } from "../../shared/colonize/spanshCommodity";
-import {
-  isSurfaceStationLabel,
-  isSurfaceStationType,
-  matchesDockedStation,
-} from "../../shared/colonize/stationFilter";
-import { compareLy, lyOrLast, nearerLy, toLy } from "../../shared/colonize/systemDistanceLy";
+import { isSurfaceStationLabel, isSurfaceStationType } from "../../shared/colonize/stationFilter";
+import { nearerLy, toLy, type Ly } from "../../shared/colonize/systemDistanceLy";
 import { normalizeSpanshMarketArray } from "./spanshStationBuySearch";
 import { isCommanderBuyOffer } from "../../shared/colonize/stationSellOffer";
 import { playerBuyPriceOf } from "../../shared/colonize/marketPrice";
@@ -64,24 +59,17 @@ export function stationKey(r: SpanshStationResult): string {
   return `s:${sys != null ? String(sys) : "?"}:${String(r.name ?? "")}`;
 }
 
+/** What the market asks for this need, and how much it holds; null when it does not sell it to commanders. */
 export function marketRowForCommodity(
   market: MarketRow[] | undefined,
-  spanshCommodity: string,
-  minQty: number,
-  minSupplyFilter: number | null,
-  need?: { id: string; label: string },
+  need: { id: string; label: string },
 ): { buyPrice: number | null; supply: number | null } | null {
   if (!Array.isArray(market)) return null;
   for (const row of market) {
     const comm = typeof row.commodity === "string" ? row.commodity : "";
-    if (!comm) continue;
-    const matches = need
-      ? commodityNeedMatchesLabel(need.id, need.label, comm)
-      : commodityLabelsEquivalent(comm, spanshCommodity);
-    if (!matches) continue;
+    if (!comm || !commodityNeedMatchesLabel(need.id, need.label, comm)) continue;
     const sup = typeof row.supply === "number" ? row.supply : 0;
-    const minSup = Math.max(minQty, minSupplyFilter ?? 0);
-    if (sup < minSup) continue;
+    if (sup < 1) continue;
     const buyPrice = playerBuyPriceOf(row);
     if (!isCommanderBuyOffer(sup, buyPrice)) continue;
     return { buyPrice, supply: sup };
@@ -95,28 +83,6 @@ export function stationHasProvenCommodity(st: Unified, spanshCommodity: string):
     if (commodityLabelsEquivalent(p, spanshCommodity)) return true;
   }
   return false;
-}
-
-/** Station sells this need (full merged market / index buckets — not just one commodity row). */
-export function stationRowCompatibleWithCommodity(
-  st: Unified,
-  spanshCommodity: string,
-  minQty: number,
-  minSupplyFilter: number | null,
-  need: { id: string; label: string },
-): boolean {
-  const sell = stationSellsNeed(st, need, spanshCommodity);
-  if (!sell) return false;
-  if (
-    minSupplyFilter != null &&
-    minSupplyFilter > 0 &&
-    sell.supply != null &&
-    sell.supply < minSupplyFilter
-  ) {
-    return false;
-  }
-  if (sell.supply != null && sell.supply > 0 && sell.supply < minQty) return false;
-  return true;
 }
 
 function mergeMarketRows(a: MarketRow[] | undefined, b: MarketRow[] | undefined): MarketRow[] {
@@ -159,52 +125,10 @@ export function buildStationsByNeedId(stationByKey: Map<string, Unified>): Map<s
   return out;
 }
 
-export function noteNearestHitsForNeeds(
-  preNeeds: Array<{ id: string; label: string }>,
-  stationByKey: Map<string, Unified>,
-  nearestHitByNeed: Map<string, NearestHit>,
-): void {
-  const sellersByNeed = buildStationsByNeedId(stationByKey);
-  for (const need of preNeeds) {
-    if (!need.id || nearestHitByNeed.has(need.id)) continue;
-    let bestKey: string | null = null;
-    let bestSell: {
-      spansh: string;
-      buyPrice: number | null;
-      supply: number | null;
-      source: CheckoutOfferSource;
-    } | null = null;
-    let bestDist: Ly = null;
-    const candidates = sellersByNeed.get(need.id) ?? [];
-    for (const st of candidates) {
-      const sell = stationSellsNeed(st, need);
-      if (!sell || sell.supply == null || sell.supply <= 0) continue;
-      // compareLy, not a strict < against Infinity: an unknown-distance seller must still count.
-      if (bestKey == null || compareLy(st.distanceLy, bestDist) < 0) {
-        bestDist = st.distanceLy;
-        bestKey = st.key;
-        bestSell = sell;
-      }
-    }
-    if (bestKey && bestSell) {
-      noteNearestHit(nearestHitByNeed, need.id, bestKey, bestSell.spansh, bestDist, bestSell.source);
-    }
-  }
-}
-
 export function isPlanetaryOrGroundInstallation(r: SpanshStationResult): boolean {
   const t = typeof r.type === "string" ? r.type.trim() : "";
   const name = typeof r.name === "string" ? r.name : "";
   return isSurfaceStationType(t || null, r.is_planetary === true, name) || isSurfaceStationLabel(name);
-}
-
-export function isKnownShopStation(
-  filters: CheckoutFilters,
-  systemName: string,
-  stationName: string,
-): boolean {
-  if (matchesDockedStation({ systemName, stationName }, filters.dockedStation)) return true;
-  return (filters.knownShopStations ?? []).some((s) => matchesDockedStation({ systemName, stationName }, s));
 }
 
 export type Unified = {
@@ -222,29 +146,6 @@ export type Unified = {
   bodyName: string | null;
   marketUpdatedAt: string | null;
 };
-
-export type NearestHit = {
-  stationKey: string;
-  spansh: string;
-  distanceLy: Ly;
-  source: CheckoutOfferSource;
-};
-
-export function noteNearestHit(
-  map: Map<string, NearestHit>,
-  needId: string,
-  stationKeyStr: string,
-  spansh: string,
-  distanceLy: Ly | undefined,
-  source: CheckoutOfferSource,
-): void {
-  if (!needId || !stationKeyStr) return;
-  const d = toLy(distanceLy);
-  const prev = map.get(needId);
-  if (!prev || lyOrLast(d) < lyOrLast(prev.distanceLy)) {
-    map.set(needId, { stationKey: stationKeyStr, spansh, distanceLy: d, source });
-  }
-}
 
 export function mergeStation(
   u: Unified | undefined,
@@ -322,7 +223,7 @@ export function stationSellsNeed(
   if (st.needBuckets.has(need.id) || (needCanon && st.needBuckets.has(needCanon))) {
     const sp = forcedSpansh ?? [...st.provenSpansh].find((k) => marketRowMatchesNeed(need, k));
     if (sp) {
-      const offer = marketRowForCommodity(st.market, sp, 1, null, need);
+      const offer = marketRowForCommodity(st.market, need);
       const source = st.commoditySources.get(sp) ?? "spansh";
       if (offer && isCommanderBuyOffer(offer.supply, offer.buyPrice)) {
         return { spansh: sp, buyPrice: offer.buyPrice, supply: offer.supply, source };
@@ -344,7 +245,7 @@ export function stationSellsNeed(
   }
   for (const sp of st.provenSpansh) {
     if (!marketRowMatchesNeed(need, sp)) continue;
-    const offer = marketRowForCommodity(st.market, sp, 1, null, need);
+    const offer = marketRowForCommodity(st.market, need);
     if (offer && offer.supply != null && offer.supply > 0) {
       return {
         spansh: sp,

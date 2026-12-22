@@ -32,9 +32,9 @@ describe("the Colonize contract", () => {
     expect(Object.keys(COLONIZE_INVOKE).sort()).toEqual(
       [
         "askSpanshForMaterials",
+        "askSpanshForSystem",
         "checkoutBasketMulti",
         "clearSavedBuyData",
-        "debugSpanshSystem",
         "getBuyIndexStationCatalog",
         "getDepotMaterialListings",
         "getInaraImportDir",
@@ -63,7 +63,7 @@ describe("the Colonize contract", () => {
   it("lets a paired phone read, and keeps writes, network look-ups and files to the PC", () => {
     expect(colonizeMethodAccess("getSnapshot")).toBe("lan");
     expect(colonizeMethodAccess("searchBuyIndexSystem")).toBe("lan");
-    for (const m of ["setDepotArchived", "checkoutBasketMulti", "lookupSiteNeeds", "importInaraFile", "setInaraImportDir", "syncWingCargoFromEdsm", "debugSpanshSystem"])
+    for (const m of ["setDepotArchived", "checkoutBasketMulti", "lookupSiteNeeds", "importInaraFile", "setInaraImportDir", "syncWingCargoFromEdsm", "askSpanshForSystem"])
       expect(colonizeMethodAccess(m)).toBe("local");
     // Removed in 1.3.0: no client called them.
     for (const m of ["replayWeek", "getDebugJson", "checkoutBasket", "setBasketBlocksPassive", "searchBuyIndexMaterial", "searchBuyIndexMaterialStations"])

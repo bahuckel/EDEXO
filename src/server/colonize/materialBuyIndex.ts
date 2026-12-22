@@ -4,7 +4,7 @@ import path from "node:path";
 import { backupUnreadableJson, writeJsonAtomic } from "./jsonFs";
 import { commodityNormKey } from "../../shared/colonize/commodityKey";
 import type { BuyIndexStationMaterial, BuyIndexStationResult } from "../../shared/colonize/buyIndexSearchTypes";
-import { orderHitsByDijkstraReach } from "../../shared/colonize/dijkstraStationReach";
+import { orderHitsNearestFirst } from "../../shared/colonize/buyStationSort";
 import { constructionHopLy, type Ly } from "../../shared/colonize/systemDistanceLy";
 import { isConstructionDepotStation, type ConstructionDepotRef } from "../../shared/colonize/constructionDepot";
 import { hasBuyStationWithinLy } from "../../shared/colonize/buyStationNearby";
@@ -39,8 +39,6 @@ const MAX_STATIONS_PER_COMMODITY = 80;
 /** Re-use cached stations without live Spansh for this long. */
 export const MATERIAL_BUY_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
-export type { IndexedStationHit } from "./materialBuyIndexHits";
-
 export class MaterialBuyIndex {
   private filePath: string;
   data: MaterialBuyIndexFile = { version: INDEX_VERSION, systems: {} };
@@ -55,8 +53,6 @@ export class MaterialBuyIndex {
   lastPurgeSig: string | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private savePending = false;
-  /** Incremented by every `mergeStations`; see `mergeGeneration`. */
-  private mergeGen = 0;
   /** Shared by every concurrent `load()` so the file is read once. */
   private loadPromise: Promise<void> | null = null;
 
@@ -178,15 +174,14 @@ export class MaterialBuyIndex {
   }
 
   /**
-   * Sellers were removed (clear, clear by source, prune, sanitize, depot purge): what was derived from them goes, a
-   * save is queued and the checkout memo, keyed on mergeGeneration, sees the change. Clearing used to flush with
-   * nothing queued, so the file kept every cleared seller and they came back on the next start (review 2026-10-24).
+   * Sellers were removed (clear, clear by source, prune, sanitize, depot purge): what was derived from them goes, and a
+   * save is queued. Clearing used to flush with nothing queued, so the file kept every cleared seller and they came
+   * back on the next start (review 2026-10-24).
    */
   dropDerived(): void {
     this.snapshots.clear();
     this.rowIdsCache.clear();
     this.hitsCache.clear();
-    this.mergeGen++;
     this.savePending = true;
   }
 
@@ -362,17 +357,6 @@ export class MaterialBuyIndex {
     return true;
   }
 
-  getStations(referenceSystem: string, commodityId: string): MaterialBuyStationHit[] {
-    const row = this.getRow(referenceSystem, commodityId);
-    if (!row) return [];
-    return row.stations.filter((h) => isValidSellHit(h)).sort(sortHits);
-  }
-
-  getStationsForNeed(referenceSystem: string, commodityId: string, label = ""): MaterialBuyStationHit[] {
-    const snap = this.snapshotFor(referenceSystem);
-    return collectHitsForRowIds(snap, rowIdsForNeed(snap, commodityId, label), commodityId, label);
-  }
-
   /** Every saved seller for this SKU across all construction refs — local ref hits first. */
   getAllStationsForNeed(
     referenceSystem: string,
@@ -414,15 +398,15 @@ export class MaterialBuyIndex {
       }
     }
 
-    const useDijkstra = Object.keys(distanceBySystem).length > 0;
+    const measured = Object.keys(distanceBySystem).length > 0;
     const applyHop = (h: MaterialBuyStationHit): MaterialBuyStationHit => {
       const distanceLy = constructionHopLy(distRef, h.systemName, distanceBySystem);
       return distanceLy === h.distanceLy ? h : { ...h, distanceLy };
     };
     const order = (hits: MaterialBuyStationHit[]) => {
       const enriched = hits.map(applyHop);
-      return useDijkstra
-        ? orderHitsByDijkstraReach(distRef, enriched, distanceBySystem)
+      return measured
+        ? orderHitsNearestFirst(distRef, enriched, distanceBySystem)
         : [...enriched].sort(sortHits);
     };
     // A market older than 60 days is not planned with (discuss item 5); checked on the way out, so a cached list
@@ -431,7 +415,7 @@ export class MaterialBuyIndex {
       const now = Date.now();
       return hits.some((h) => sellerTooOld(h, now)) ? hits.filter((h) => !sellerTooOld(h, now)) : hits;
     };
-    if (!useDijkstra) {
+    if (!measured) {
       const cached = this.hitsCache.get(cacheKey);
       if (cached) return fresh(cached);
     }
@@ -442,7 +426,7 @@ export class MaterialBuyIndex {
       merged.set(k, prev ? mergeBuyStationHits(prev, h) : h);
     }
     const out = order([...merged.values()]);
-    if (!useDijkstra) this.hitsCache.set(cacheKey, out);
+    if (!measured) this.hitsCache.set(cacheKey, out);
     return fresh(out);
   }
 
@@ -478,10 +462,6 @@ export class MaterialBuyIndex {
     return prune.purgeConstructionDepotStations(this, depots);
   }
 
-  hitsGroupedByStation(referenceSystem: string): Map<string, IndexedStationHit[]> {
-    return this.snapshotFor(referenceSystem).hitsByStation;
-  }
-
   hasCheckoutData(referenceSystem: string, commodityId: string, label = ""): boolean {
     return this.getAllStationsForNeed(referenceSystem, commodityId, label).length > 0;
   }
@@ -514,23 +494,9 @@ export class MaterialBuyIndex {
     this.data.systems[ref][commodityId] = row;
     this.sanitized = false;
     this.lastPurgeSig = null;
-    this.mergeGen++;
     this.invalidateSnapshot(referenceSystem);
     this.queueSave();
     return row;
-  }
-
-  /**
-   * Bumped on every merge. Callers that memoize results derived from the index (the checkout
-   * memo) key on this, so a scan landing new stations invalidates their cache immediately
-   * instead of being masked until the memo expires.
-   */
-  mergeGeneration(): number {
-    return this.mergeGen;
-  }
-
-  allRowsForReference(referenceSystem: string): MaterialBuyIndexRow[] {
-    return this.snapshotFor(referenceSystem).rows;
   }
 
   /** Saved sellers for one depot SKU — same scan as Search (all refs, row label match). */
@@ -558,16 +524,11 @@ export class MaterialBuyIndex {
     return search.stationAccToResult(acc);
   }
 
-  searchStationsForMaterialInSystem(systemName: string, materialQuery: string): BuyIndexStationResult[] {
-    return this.searchStationsForMaterials(materialQuery, systemName);
-  }
-
   /** Saved stations in systems matching the query (partial name ok). */
   searchStationsInSystem(systemQuery: string): BuyIndexStationResult[] {
     return search.searchStationsInSystem(this, systemQuery);
   }
 
-  /** All commodities saved for a station (deduped across construction refs). */
   /** All commodities saved for a station (deduped across construction refs). */
   getStationCatalog(
     systemName: string,

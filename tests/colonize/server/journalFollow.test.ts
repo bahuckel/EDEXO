@@ -118,9 +118,9 @@ describe("Colonize following EDEXO's journal reading", () => {
     let key: string | null = "abc";
     store = new ColonizeStore(dataDir, { journalDir: () => journalDir, edsmApiKey: () => key });
     expect(store.getJournalDir()).toBe(journalDir);
-    expect(store.getSnapshot().edsmApiKeyPresent).toBe(true);
+    expect(store.getEdsmApiKey()).toBe("abc");
     key = null;
-    expect(store.getSnapshot().edsmApiKeyPresent).toBe(false);
+    expect(store.getEdsmApiKey()).toBeNull();
     await store.persistState();
     expect(existsSync(path.join(dataDir, "edexo-colonize-state.json"))).toBe(true);
   });

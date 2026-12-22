@@ -10,7 +10,8 @@
 import { TtlCache } from "../../shared/colonize/ttlCache";
 import { parseMarketId } from "../../shared/colonize/marketId";
 import { basketItemId, itemLabel } from "../../shared/colonize/commodityKey";
-import type { BasketCheckoutItem, CheckoutFilters } from "../../shared/colonize/types";
+import type { ConstructionDepotRef } from "../../shared/colonize/constructionDepot";
+import type { BasketCheckoutItem } from "../../shared/colonize/types";
 import { filterHitsForBuyIndex, hitsFromBuyPayload } from "./checkoutIndexBridge";
 import { rememberSystemFromSpansh } from "./galaxySystemCoords";
 import { fetchJson, spanshGate } from "./httpGate";
@@ -63,7 +64,7 @@ export async function refreshMarketsById(args: {
   referenceSystem: string;
   marketIds: string[];
   items: BasketCheckoutItem[];
-  constructionDepots?: CheckoutFilters["constructionDepots"];
+  constructionDepots?: ConstructionDepotRef[];
   onProgress?: (done: number, total: number) => void;
 }): Promise<number> {
   const needs = args.items

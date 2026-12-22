@@ -24,8 +24,6 @@ const site: DepotSnapshot = {
   lastTimestamp: "2026-09-08T15:50:17Z",
   resources: [{ name: "steel", nameLocalised: "Steel", required: 6000, provided: 3000, payment: 1 }],
   contributions: [],
-  progressHistory: [],
-  contributionProgressHistory: [],
 };
 const snapshot = {
   ownColonies: [{ name: "Swoilz KI-E b4-9", systemAddress: 20464042518049, claimedAt: "2026-05-15T19:04:23Z" }],

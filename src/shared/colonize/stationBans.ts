@@ -5,7 +5,6 @@ import { KEY_BANNED_STATIONS as BANNED_STATIONS_KEY } from "./uiStateKeys";
 export type BannedStation = {
   systemName: string;
   stationName: string;
-  bannedAt: string;
 };
 
 function stationBanKey(systemName: string, stationName: string): string {
@@ -62,7 +61,7 @@ export function banStation(
 ): BannedStation[] {
   if (isStationBanned(bans, systemName, stationName)) return bans;
   const next = [
-    { systemName: systemName.trim(), stationName: stationName.trim(), bannedAt: new Date().toISOString() },
+    { systemName: systemName.trim(), stationName: stationName.trim() },
     ...bans,
   ];
   saveBannedStations(next);

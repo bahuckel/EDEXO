@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { syncTripLineCompletions, tripBuyLineId, tripDeliverLineId } from "../../src/shared/colonize/tripPlanProgress";
+import { syncTripLineCompletions, tripBuyLineId } from "../../src/shared/colonize/tripPlanProgress";
 import type { TripPlanSnapshot } from "../../src/shared/colonize/tripPlanProgress";
 import type { HaulTrip, LogisticsPlan, TripStop } from "../../src/shared/colonize/logisticsPlanner";
 import type { DepotSnapshot } from "../../src/shared/colonize/types";
 
 const DEPOT_LABEL = "Site A";
 
-function depot(): DepotSnapshot {
+/** The site, with this much steel delivered since the plan was made. */
+function depot(deliveredTons = 0): DepotSnapshot {
   return {
     marketId: "depot-a",
     starSystem: "Test System",
@@ -18,9 +19,7 @@ function depot(): DepotSnapshot {
     failed: false,
     lastTimestamp: null,
     resources: [{ name: "Steel", nameLocalised: "Steel", required: 200, provided: 0, payment: null }],
-    contributions: [],
-    progressHistory: [],
-    contributionProgressHistory: [],
+    contributions: deliveredTons ? [{ commodityId: "steel", name: "Steel", nameLocalised: "Steel", totalTons: deliveredTons, lastTimestamp: null }] : [],
   };
 }
 
@@ -97,14 +96,10 @@ describe("syncTripLineCompletions", () => {
     const snap = snapshot([trip(1, 100), trip(2, 100)]);
 
     // Trip 1 is done end to end: bought and delivered.
-    const tripOneDone = [
-      tripBuyLineId(1, 1, "steel"),
-      tripDeliverLineId(1, 2, "depot-a", "steel"),
-    ];
     // The hold now carries trip 2's 100 t.
     const cargo = new Map([["steel", 100]]);
 
-    const completed = syncTripLineCompletions(snap, [depot()], cargo, tripOneDone);
+    const completed = syncTripLineCompletions(snap, [depot(100)], cargo);
 
     // Trip 1's delivered cargo used to be subtracted from the current hold as well,
     // driving the pool to zero (and below), so trip 2's buy never ticked itself off.
@@ -113,30 +108,20 @@ describe("syncTripLineCompletions", () => {
 
   it("still holds back a trip whose goods are not aboard yet", () => {
     const snap = snapshot([trip(1, 100), trip(2, 100)]);
-    const tripOneDone = [
-      tripBuyLineId(1, 1, "steel"),
-      tripDeliverLineId(1, 2, "depot-a", "steel"),
-    ];
-
-    const completed = syncTripLineCompletions(snap, [depot()], new Map(), tripOneDone);
+    const completed = syncTripLineCompletions(snap, [depot(100)], new Map());
+    expect(completed).toContain(tripBuyLineId(1, 1, "steel"));
     expect(completed).not.toContain(tripBuyLineId(2, 1, "steel"));
   });
 
   it("does not credit a trip that was bought but not yet delivered twice over", () => {
     const snap = snapshot([trip(1, 100), trip(2, 100)]);
     // Bought trip 1, still carrying it, nothing delivered.
-    const bought = [tripBuyLineId(1, 1, "steel")];
     const cargo = new Map([["steel", 100]]);
 
-    const completed = syncTripLineCompletions(snap, [depot()], cargo, bought);
+    const completed = syncTripLineCompletions(snap, [depot()], cargo);
+    expect(completed).toContain(tripBuyLineId(1, 1, "steel"));
 
     // Those 100 t are spoken for by trip 1, so trip 2 must not claim them as well.
     expect(completed).not.toContain(tripBuyLineId(2, 1, "steel"));
-  });
-
-  it("keeps every manually ticked line", () => {
-    const snap = snapshot([trip(1, 100)]);
-    const manual = [tripBuyLineId(1, 1, "steel")];
-    expect(syncTripLineCompletions(snap, [depot()], new Map(), manual)).toContain(manual[0]!);
   });
 });

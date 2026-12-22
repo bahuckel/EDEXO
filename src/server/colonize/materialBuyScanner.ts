@@ -1,4 +1,5 @@
-import type { CheckoutFilters, BasketCheckoutItem } from "../../shared/colonize/types";
+import type { ConstructionDepotRef } from "../../shared/colonize/constructionDepot";
+import type { BasketCheckoutItem } from "../../shared/colonize/types";
 import { basketItemId as itemCommodityId, itemLabel as itemCommodityLabel } from "../../shared/colonize/commodityKey";
 import { resolveSpanshReferenceSystem } from "./galaxySystemCoords";
 import { MaterialBuyIndex, MATERIAL_BUY_CACHE_TTL_MS } from "./materialBuyIndex";
@@ -21,7 +22,7 @@ type ScanJob = {
   referenceSystem: string;
   items: BasketCheckoutItem[];
   force?: boolean;
-  constructionDepots?: CheckoutFilters["constructionDepots"];
+  constructionDepots?: ConstructionDepotRef[];
   /** Stop scanning a SKU once this many distinct seller systems are saved near the ref. */
   maxSystemsPerMaterial?: number | null;
   /** Markets the commander knows (journal): their whole market is read by id before any commodity search. */

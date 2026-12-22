@@ -1,7 +1,5 @@
-import { normalizeConstructionProgress } from "../../shared/colonize/constructionProgress";
-import { personalContributionProgress } from "../../shared/colonize/personalContributionProgress";
 import { commodityMergeBucket } from "../../shared/colonize/commodityKey";
-import type { ContributionRecord, DepotSnapshot, ProgressHistoryPoint, ResourceRow } from "../../shared/colonize/types";
+import type { ContributionRecord, DepotSnapshot, ResourceRow } from "../../shared/colonize/types";
 
 /**
  * One construction site as the store holds it, plus the bookkeeping the snapshot does not carry.
@@ -23,8 +21,6 @@ export type DepotInternal = {
   lastTimestamp: string | null;
   resources: ResourceInternal[];
   contributions: ContributionRecord[];
-  progressHistory: ProgressHistoryPoint[];
-  contributionProgressHistory: ProgressHistoryPoint[];
   /** You docked at this orbital construction and/or contributed here — hide “random” market-only depots. */
   engaged: boolean;
   /** User hid this project — listed under Archived until restored. */
@@ -51,55 +47,9 @@ export function emptyDepot(marketId: string): DepotInternal {
     lastTimestamp: null,
     resources: [],
     contributions: [],
-    progressHistory: [],
-    contributionProgressHistory: [],
     engaged: false,
     userArchived: false,
   };
-}
-
-const PROGRESS_HISTORY_MAX = 240;
-
-export function appendProgressHistory(d: DepotInternal, progress: number, timestamp: string | null): void {
-  progress = normalizeConstructionProgress(progress);
-  if (!Number.isFinite(progress)) return;
-  const ts = timestamp ?? new Date().toISOString();
-  const last = d.progressHistory[d.progressHistory.length - 1];
-  /** Replayed samples at or before the newest one are repeats, not new information. */
-  if (last && ts <= last.timestamp) return;
-  if (last && Math.abs(last.progress - progress) < 0.0005 && last.timestamp === ts) return;
-  if (last && Math.abs(last.progress - progress) < 0.0005) {
-    d.progressHistory[d.progressHistory.length - 1] = { timestamp: ts, progress };
-    return;
-  }
-  d.progressHistory.push({ timestamp: ts, progress });
-  if (d.progressHistory.length > PROGRESS_HISTORY_MAX) {
-    d.progressHistory = d.progressHistory.slice(-PROGRESS_HISTORY_MAX);
-  }
-}
-
-function appendContributionProgressHistory(
-  d: DepotInternal,
-  progress: number,
-  timestamp: string | null,
-): void {
-  progress = normalizeConstructionProgress(progress);
-  if (!Number.isFinite(progress)) return;
-  const ts = timestamp ?? new Date().toISOString();
-  const last = d.contributionProgressHistory[d.contributionProgressHistory.length - 1];
-  /** Replayed samples at or before the newest one are repeats, not new information. */
-  if (last && ts < last.timestamp) return;
-  if (last && Math.abs(last.progress - progress) < 0.0005) return;
-  d.contributionProgressHistory.push({ timestamp: ts, progress });
-  if (d.contributionProgressHistory.length > PROGRESS_HISTORY_MAX) {
-    d.contributionProgressHistory = d.contributionProgressHistory.slice(-PROGRESS_HISTORY_MAX);
-  }
-}
-
-export function syncContributionProgressSample(d: DepotInternal, timestamp: string | null): void {
-  if (!d.contributions.length) return;
-  const progress = personalContributionProgress(d.contributions, d.resources);
-  appendContributionProgressHistory(d, progress, timestamp);
 }
 
 export function internalToSnapshot(d: DepotInternal): DepotSnapshot {

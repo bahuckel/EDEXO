@@ -37,17 +37,14 @@ export function PlanView({ m, shown = true }: { m: ColonizeModel; shown?: boolea
   const maxDistanceLy = f.maxDistanceLy.trim() && Number(f.maxDistanceLy) > 0 ? Number(f.maxDistanceLy) : null;
 
   const { depotNeeds, checkouts, checkoutAge, checkoutStale } = usePlannerCheckouts({
-    isActive: true,
     activeDepots,
     cargoByKey: m.cargoByKey,
     checkoutBundle: m.stations.checkoutBundle,
     bannedStations: m.bannedStations,
     constructionRefSystems: m.constructionRefSystems,
-    constructionSiteSystems: m.constructionSiteRefs,
     homeSystem: m.homeSystem,
   });
   const { listings, listingsReady, listingsLoading, localFetchingId, fetchMissingMaterialLocally, localFetchNotice } = useDepotBuyListings({
-    isActive: true,
     depotNeeds,
     activeDepots,
     constructionRefSystems: m.constructionRefSystems,
@@ -65,14 +62,12 @@ export function PlanView({ m, shown = true }: { m: ColonizeModel; shown?: boolea
   });
   const { coords, ready: coordsReady } = usePlannerSystemCoords({
     api: colonizeApi,
-    isActive: true,
     listingsReady,
     checkouts,
     buyListings: listings,
     shopHistory: m.shopHistory,
   });
   const { plan, displayPlan, completedLineIds } = useLogisticsPlan({
-    isActive: true,
     deferred,
     listingsReady,
     systemCoords: coords,
@@ -291,7 +286,7 @@ function PlanFilters({ m }: { m: ColonizeModel }) {
           ariaLabel="Landing pad"
           value={f.minLandingPad ?? "any"}
           options={PADS}
-          onChange={(v) => set({ minLandingPad: v, largePadOnly: v === "L" })}
+          onChange={(v) => set({ minLandingPad: v })}
         />
       </span>
       <label className="cz-field">
@@ -315,7 +310,7 @@ function PlanFilters({ m }: { m: ColonizeModel }) {
         className={`btn-top-toggle cz-toggle${f.showPlanetary ? " btn-top-toggle--on" : ""}`}
         aria-pressed={f.showPlanetary}
         title="Surface ports and settlements"
-        onClick={() => set({ showPlanetary: !f.showPlanetary, includePlanetaryAndGround: !f.showPlanetary })}
+        onClick={() => set({ showPlanetary: !f.showPlanetary })}
       >
         Planet ports
       </button>

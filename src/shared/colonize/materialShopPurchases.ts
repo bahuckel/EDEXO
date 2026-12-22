@@ -55,8 +55,6 @@ function purchaseOfferForNeed(
 
 function hitFromShopPurchase(
   entry: ShopHistoryEntry,
-  needId: string,
-  needLabel: string,
   offer: { buyPrice: number | null; supply: number | null; label: string },
   constructionSite: string,
   distanceMap: Record<string, number>,
@@ -98,7 +96,7 @@ function purchaseHitsForNeed(
     }
     const offer = purchaseOfferForNeed(entry, needId, needLabel);
     if (!offer) continue;
-    out.push(hitFromShopPurchase(entry, needId, needLabel, offer, constructionSite, distanceMap));
+    out.push(hitFromShopPurchase(entry, offer, constructionSite, distanceMap));
   }
   return out;
 }

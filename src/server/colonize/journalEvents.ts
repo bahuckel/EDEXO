@@ -20,8 +20,6 @@ import type { DockMarketBrief, LiveDockedInfo, ShipCargoLine, WingRosterEntry } 
 import {
   emptyDepot,
   recordContribution,
-  syncContributionProgressSample,
-  appendProgressHistory,
   type DepotInternal,
   type ResourceInternal,
 } from "./depotState";
@@ -253,8 +251,6 @@ function depotUpdateSig(d: DepotInternal | undefined): string {
     d.complete,
     d.failed,
     d.resources,
-    d.progressHistory.length,
-    d.contributionProgressHistory.length,
   ]);
 }
 
@@ -600,9 +596,7 @@ export function applyJournalObject(state: JournalState, j: Record<string, unknow
     d.starSystem = ctx.starSystem ?? d.starSystem;
     d.systemAddress = ctx.systemAddress ?? d.systemAddress;
     if (typeof j.ConstructionProgress === "number") {
-      const progress = normalizeConstructionProgress(j.ConstructionProgress);
-      d.progress = progress;
-      appendProgressHistory(d, progress, typeof j.timestamp === "string" ? j.timestamp : null);
+      d.progress = normalizeConstructionProgress(j.ConstructionProgress);
     }
     if (typeof j.ConstructionComplete === "boolean") d.complete = j.ConstructionComplete;
     if (typeof j.ConstructionFailed === "boolean") d.failed = j.ConstructionFailed;
@@ -621,7 +615,6 @@ export function applyJournalObject(state: JournalState, j: Record<string, unknow
         if (name || nl) next.push({ name, nameLocalised: nl, required: req, provided: prov, payment: pay });
       }
       d.resources = next;
-      syncContributionProgressSample(d, typeof j.timestamp === "string" ? j.timestamp : null);
     }
     state.depots[key] = d;
     changed = true;
@@ -651,7 +644,6 @@ export function applyJournalObject(state: JournalState, j: Record<string, unknow
         const amt = typeof r.Amount === "number" ? r.Amount : 0;
         recordContribution(d, cName, cNl, amt, ts);
       }
-      syncContributionProgressSample(d, ts);
     }
     state.depots[key] = d;
     changed = true;

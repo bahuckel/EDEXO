@@ -25,8 +25,6 @@ function depot(marketId: string, label: string, resources: ResourceRow[], system
     lastTimestamp: null,
     resources,
     contributions: [],
-    progressHistory: [],
-    contributionProgressHistory: [],
   };
 }
 
@@ -233,7 +231,7 @@ describe("buildLogisticsPlan", () => {
   it("keeps a banned station out of the trips", () => {
     const p = plan({
       bannedStations: [
-        { systemName: SELLER_SYSTEM, stationName: "Seller Coriolis", bannedAt: "2026-09-01T10:00:00Z" },
+        { systemName: SELLER_SYSTEM, stationName: "Seller Coriolis" },
       ],
     });
 

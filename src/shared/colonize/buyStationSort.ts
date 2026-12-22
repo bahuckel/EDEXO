@@ -1,6 +1,31 @@
 import type { MaterialBuyStationHit } from "./materialBuyIndexTypes";
 import { hasBoughtFromStation, isRecentShopStation, type ShopHistoryEntry } from "./shopHistory";
-import { galaxyLyFromSite, lyOrLast } from "./systemDistanceLy";
+import { constructionHopLy, galaxyLyFromSite, lyOrLast } from "./systemDistanceLy";
+
+/**
+ * One material's sellers, nearest to `originSystem` first by the measured distances; at the same distance a market the
+ * commander docked at comes first, then by name. A seller nobody has measured comes after every measured one.
+ */
+export function orderHitsNearestFirst(
+  originSystem: string,
+  hits: MaterialBuyStationHit[],
+  distanceBySystem: Record<string, number> = {},
+): MaterialBuyStationHit[] {
+  const lyBySystem = new Map<string, number>();
+  for (const h of hits) {
+    if (!lyBySystem.has(h.systemName)) {
+      lyBySystem.set(h.systemName, lyOrLast(constructionHopLy(originSystem, h.systemName, distanceBySystem)));
+    }
+  }
+  return [...hits].sort((a, b) => {
+    const da = lyBySystem.get(a.systemName)!;
+    const db = lyBySystem.get(b.systemName)!;
+    if (da !== db) return da - db;
+    if (a.dataSource === "journal" && b.dataSource !== "journal") return -1;
+    if (b.dataSource === "journal" && a.dataSource !== "journal") return 1;
+    return a.stationName.localeCompare(b.stationName);
+  });
+}
 
 /** 0 = bought here before, 1 = recent visit, 2 = unknown. */
 function shopHistoryStationTier(

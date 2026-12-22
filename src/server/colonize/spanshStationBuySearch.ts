@@ -163,7 +163,6 @@ export async function searchSpanshBuyStations(args: {
   commodityFilterName: string;
   /** Spansh filter field — auto-detects symbol slugs when omitted. */
   commodityFilterField?: SpanshStationSearchCommodityFilter["field"];
-  skipCache?: boolean;
   /** Pages of `SEARCH_PAGE_SIZE` to merge. More reach costs one request each. */
   pages?: number;
 }): Promise<SpanshStationSearchPayload | null> {
@@ -175,10 +174,8 @@ export async function searchSpanshBuyStations(args: {
   const field = args.commodityFilterField ?? (isFdevSymbolSlug(commodity) ? "symbol" : "name");
 
   const ckey = searchCacheKey(ref, field, commodity);
-  if (!args.skipCache) {
-    const hit = searchCache.get(ckey);
-    if (hit !== undefined) return hit;
-  }
+  const hit = searchCache.get(ckey);
+  if (hit !== undefined) return hit;
 
   const wantPages = Math.max(1, Math.min(args.pages ?? SEARCH_DEFAULT_PAGES, SEARCH_MAX_PAGES));
   const merged = new Map<string, SpanshStationSearchRow>();

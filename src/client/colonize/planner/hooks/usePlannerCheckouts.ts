@@ -7,14 +7,12 @@ import type { BasketCheckoutBundle, BasketCheckoutResult, DepotSnapshot } from "
 import { useNow } from "../../hooks/useNow";
 
 export type PlannerCheckoutsArgs = {
-  isActive: boolean;
   activeDepots: DepotSnapshot[] | undefined;
   cargoByKey: Map<string, number>;
   /** The sellers usePlannerStations holds: loaded from the saved checkout at start, saved by it whenever they change. */
   checkoutBundle: BasketCheckoutBundle | null;
   bannedStations: BannedStation[];
   constructionRefSystems: string[];
-  constructionSiteSystems: string[];
   homeSystem: string;
 };
 
@@ -31,13 +29,11 @@ export type PlannerCheckouts = {
  * usePlannerStations holds (the saved checkout until it gathers new ones).
  */
 export function usePlannerCheckouts({
-  isActive,
   activeDepots,
   cargoByKey,
   checkoutBundle,
   bannedStations,
   constructionRefSystems,
-  constructionSiteSystems,
   homeSystem,
 }: PlannerCheckoutsArgs): PlannerCheckouts {
   // The age below has to move on while nothing re-renders the plan, so it has its own clock.
@@ -56,33 +52,16 @@ export function usePlannerCheckouts({
   );
 
   const checkouts = useMemo(() => {
-    if (!isActive) return [];
     const bundlePlans = checkoutBundle?.plans ?? [];
     const fallbackRef = constructionRefSystems[0] || homeSystem || "";
     const raw = buildPlannerCheckouts({ depotNeeds, bundlePlans, fallbackReferenceSystem: fallbackRef });
-    return raw.map((plan, i) => ({
+    return raw.map((plan) => ({
       ...plan,
-      constructionSiteSystem:
-        constructionSiteSystems[i]?.trim() ||
-        plan.constructionSiteSystem?.trim() ||
-        constructionSiteSystems[0]?.trim() ||
-        "",
       catalogStations: (plan.catalogStations ?? []).filter(
         (e) => !isStationBanned(bannedStations, e.systemName, e.stationName),
       ),
-      groups: (plan.groups ?? []).filter(
-        (g) => !isStationBanned(bannedStations, g.systemName, g.stationName),
-      ),
     }));
-  }, [
-    isActive,
-    checkoutBundle,
-    bannedStations,
-    depotNeeds,
-    constructionRefSystems,
-    constructionSiteSystems,
-    homeSystem,
-  ]);
+  }, [checkoutBundle, bannedStations, depotNeeds, constructionRefSystems, homeSystem]);
 
   const checkoutAge = savedAt ? formatMarketAge(savedAt, nowMs) : null;
   const checkoutStale = savedAt ? nowMs - Date.parse(savedAt) > 30 * 60_000 : false;

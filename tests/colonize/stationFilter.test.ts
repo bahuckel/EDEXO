@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   parseMinLandingPad,
-  parseStationKindFilter,
   stationMeetsKindFilter,
   stationMeetsMinPad,
 } from "../../src/shared/colonize/stationFilter";
@@ -34,11 +33,10 @@ describe("stationMeetsKindFilter", () => {
   });
 });
 
-describe("filter parsers", () => {
-  it("migrates largePadOnly to min landing pad L", () => {
-    expect(parseMinLandingPad(undefined, true)).toBe("L");
-    expect(parseMinLandingPad("M", true)).toBe("M");
-    expect(parseStationKindFilter("ground")).toBe("ground");
-    expect(parseStationKindFilter("nope")).toBe("any");
+describe("parseMinLandingPad", () => {
+  it("takes a pad size it knows, else any", () => {
+    expect(parseMinLandingPad("M")).toBe("M");
+    expect(parseMinLandingPad("XL")).toBe("any");
+    expect(parseMinLandingPad(undefined)).toBe("any");
   });
 });

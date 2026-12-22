@@ -72,17 +72,11 @@ const snapshot: TripPlanSnapshot = {
 describe("tripBuyProgress", () => {
   it("fills the first stop's line first, and ticks exactly what syncTripLineCompletions ticks", () => {
     const cargo = new Map([["steel", 70]]);
-    const p = tripBuyProgress(snapshot, [], cargo, []);
+    const p = tripBuyProgress(snapshot, [], cargo);
     expect(p.haveByLineId.get(tripBuyLineId(1, 0, "steel"))).toBe(50);
     expect(p.haveByLineId.get(tripBuyLineId(1, 1, "steel"))).toBe(20);
-    expect([...p.completed].sort()).toEqual(syncTripLineCompletions(snapshot, [], cargo, []).sort());
+    expect([...p.completed].sort()).toEqual(syncTripLineCompletions(snapshot, [], cargo).sort());
     expect(p.completed.has(tripBuyLineId(1, 0, "steel"))).toBe(true);
     expect(p.trip?.tripNumber).toBe(1);
-  });
-
-  it("counts a line ticked by hand as full", () => {
-    const p = tripBuyProgress(snapshot, [], new Map(), [tripBuyLineId(1, 1, "steel")]);
-    expect(p.haveByLineId.get(tripBuyLineId(1, 1, "steel"))).toBe(50);
-    expect(p.haveByLineId.get(tripBuyLineId(1, 0, "steel"))).toBe(0);
   });
 });

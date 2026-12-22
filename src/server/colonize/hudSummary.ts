@@ -105,7 +105,7 @@ export function buildColonizeHud(
     const on = carrierHaulIds(ui[KEY_CARRIER_HAUL]);
     const carriers: CarrierStock[] = snap.carriers.filter((c) => on.has(c.carrierId));
     const cargo = mergeAvailability(ship, carrierAvailability(carriers, new Set(carriers.map((c) => c.carrierId))));
-    const progress = tripBuyProgress(plan, active, cargo, plan.manualCompletedLineIds);
+    const progress = tripBuyProgress(plan, active, cargo);
     const done = progress.completed;
     const trips = plan.plan.trips;
     const trip = progress.trip ?? trips.find((t) => !isTripFullyComplete(t, done));

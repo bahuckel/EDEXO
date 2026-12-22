@@ -87,7 +87,6 @@ export function useColonize() {
     () => new Set(carriers.map((c) => c.carrierId).filter((id) => ui.carrierHaul[id])),
     [carriers, ui.carrierHaul],
   );
-  const haulingCarriers = useMemo(() => carriers.filter((c) => haulingCarrierIds.has(c.carrierId)), [carriers, haulingCarrierIds]);
   /** What the commander already owns: the hold, plus every carrier switched on. Summed here and nowhere else. */
   const cargoByKey = useMemo(
     () => mergeAvailability(shipCargoByKey, carrierAvailability(carriers, haulingCarrierIds)),
@@ -119,11 +118,7 @@ export function useColonize() {
   const { filters, stricterFor } = useMemo(() => {
     const sites = (snap?.activeDepots ?? []).map((d) => ({ label: depotDisplayLabel(d), rules: ui.projects[d.marketId]?.rules }));
     const { rules, stricterFor } = strictestRules(baseFilters, sites);
-    const filters: CheckoutFilterState =
-      rules === baseFilters
-        ? baseFilters
-        : { ...rules, largePadOnly: rules.minLandingPad === "L", includePlanetaryAndGround: rules.showPlanetary };
-    return { filters, stricterFor };
+    return { filters: rules, stricterFor };
   }, [baseFilters, snap?.activeDepots, ui.projects]);
   const setFilters = useCallback((f: CheckoutFilterState) => dispatch({ type: "setCheckoutFilters", filters: f }), [dispatch]);
   const setProject = useCallback(
@@ -145,8 +140,6 @@ export function useColonize() {
   const stations = usePlannerStations({
     snap,
     cargoByKey,
-    filters,
-    routingMode,
     plannerSettings,
     maxSystemsByRef,
     resolveDepotRef,
@@ -310,7 +303,6 @@ export function useColonize() {
   return {
     api,
     snap,
-    refresh,
     ui,
     plannerSettings,
     setPlannerSettings,
@@ -318,7 +310,6 @@ export function useColonize() {
     buyIndexRefreshToken,
     inaraNotice,
     dismissInaraNotice: () => setInaraNotice(null),
-    resolveDepotRef,
     setDepotRefPin,
     constructionRefSystems,
     constructionSiteRefs,
@@ -328,7 +319,6 @@ export function useColonize() {
     cargoOnHand,
     carriers,
     haulingCarrierIds,
-    haulingCarriers,
     toggleCarrier,
     capacity,
     manualCapacity,

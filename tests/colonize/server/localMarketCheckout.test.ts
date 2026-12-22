@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { tryCheckoutFromMarketJson } from "../../../src/server/colonize/localMarketCheckout";
+import { dockedMarketCoversBasket } from "../../../src/server/colonize/localMarketCheckout";
 import { commodityMergeBucket } from "../../../src/shared/colonize/commodityKey";
 
 let dir: string;
@@ -30,18 +30,22 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const steel = (tons: number) => [{ id: commodityMergeBucket("Steel"), name: "steel", nameLocalised: "Steel", quantityTons: tons }];
 
-describe("checkout from the last Market.json", () => {
-  it("plans the stop when it holds enough and is where the plan is measured from", async () => {
-    const r = await tryCheckoutFromMarketJson(dir, steel(80), {}, "Laso");
-    expect(r?.groups[0]).toMatchObject({ stationName: "Hammond Hub", distanceLy: 0 });
+describe("the last Market.json covers the basket", () => {
+  it("when it holds enough and is where the plan is measured from", async () => {
+    expect(await dockedMarketCoversBasket(dir, steel(80), [], "Laso")).toBe(true);
   });
 
   it("not when the stock is short of what is needed", async () => {
-    expect(await tryCheckoutFromMarketJson(dir, steel(500), {}, "Laso")).toBeNull();
+    expect(await dockedMarketCoversBasket(dir, steel(500), [], "Laso")).toBe(false);
   });
 
   it("not when the market is in another system", async () => {
-    expect(await tryCheckoutFromMarketJson(dir, steel(80), {}, "Sol")).toBeNull();
-    expect(await tryCheckoutFromMarketJson(dir, steel(80), {})).toBeNull();
+    expect(await dockedMarketCoversBasket(dir, steel(80), [], "Sol")).toBe(false);
+    expect(await dockedMarketCoversBasket(dir, steel(80), [], "")).toBe(false);
+  });
+
+  it("not when it is a construction site's own market", async () => {
+    const site = { marketId: "128", systemName: "Laso", stationName: "Hammond Hub" };
+    expect(await dockedMarketCoversBasket(dir, steel(80), [site], "Laso")).toBe(false);
   });
 });

@@ -4,7 +4,7 @@ import type { MaterialBuyListing } from "../materialBuyIndexTypes";
 import { mergeMaterialListings } from "../mergeCheckoutPlans";
 import type { BasketCheckoutResult, DepotSnapshot } from "../types";
 import type { WingMember } from "../wingManifest";
-import { hasBoughtFromStation, isRecentShopStation, type ShopHistoryEntry } from "../shopHistory";
+import { hasBoughtFromStation, type ShopHistoryEntry } from "../shopHistory";
 import { toLy } from "../systemDistanceLy";
 import {
   isConstructionDepotStation,
@@ -121,7 +121,7 @@ export function buildLogisticsPlan(args: {
         distanceMap,
       });
   const buyPreference = buildBuyStationPreference(materialListings);
-  const { catalog, proof } = buildStationCatalog(args.checkouts, constructionSystems, needs, materialListings);
+  const { catalog, proof } = buildStationCatalog(args.checkouts, materialListings);
   if (!useIndexListings) {
     injectShopHistoryIntoCatalog(
       catalog,
@@ -357,7 +357,6 @@ export function buildLogisticsPlan(args: {
         pad: station.pad ?? null,
         arrivalLs: station.arrivalLs ?? null,
         bodyName: station.bodyName ?? null,
-        recentShop: isRecentShopStation(shopHistory, station.systemName, station.stationName),
         boughtBefore: hasBoughtFromStation(shopHistory, station.systemName, station.stationName),
         buys: [],
         deliverTo: [],

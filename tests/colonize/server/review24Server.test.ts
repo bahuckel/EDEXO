@@ -37,14 +37,12 @@ afterEach(async () => {
 });
 
 describe("clearing saved sellers", () => {
-  it("is written to disk and moves the merge generation", async () => {
+  it("is written to disk", async () => {
     const a = new MaterialBuyIndex(dir);
     await a.load();
     a.mergeStations("Site A", "steel", "Steel", [hit("Sys 1", "Port", "Steel")]);
     await a.flush();
-    const gen = a.mergeGeneration();
     await a.clearAll();
-    expect(a.mergeGeneration()).toBeGreaterThan(gen);
     const b = new MaterialBuyIndex(dir);
     await b.load();
     expect(b.getAllStationsForNeed("Site A", "steel", "Steel")).toEqual([]);

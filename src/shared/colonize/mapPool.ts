@@ -1,9 +1,5 @@
 /**
  * Run async work over items with bounded concurrency; results come back in input order.
- *
- * The only copy. There were five — this one returning nothing, and four private ones in
- * `spanshCheckout.ts` (two), `spanshStationBody.ts` and `spanshSystemDebug.ts` that returned
- * results — all the same loop.
  */
 export async function mapPool<T, R>(
   items: readonly T[],

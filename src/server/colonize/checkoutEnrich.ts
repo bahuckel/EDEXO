@@ -1,24 +1,23 @@
 import { readMarketJson } from "./marketJson";
 import { parseMarketId } from "../../shared/colonize/marketId";
 
-import type { CheckoutFilters } from "../../shared/colonize/types";
-import { isConstructionDepotStation } from "../../shared/colonize/constructionDepot";
-import { matchesDockedStation } from "../../shared/colonize/stationFilter";
-import { isKnownLy, toLy } from "../../shared/colonize/systemDistanceLy";
-import { resolveMinDistanceLy } from "./galaxySystemCoords";
+import { isConstructionDepotStation, type ConstructionDepotRef } from "../../shared/colonize/constructionDepot";
+import { matchesDockedStation, type DockedStationRef } from "../../shared/colonize/stationFilter";
+import { constructionHopLy, toLy } from "../../shared/colonize/systemDistanceLy";
+import { resolveSystemDistanceMap } from "./galaxySystemCoords";
 import { marketStockMap } from "./localMarketCheckout";
 import type { MarketRow, SpanshStationResult, Unified } from "./checkoutStationMap";
-import { isKnownShopStation, mergeStation, stationKey } from "./checkoutStationMap";
-import type { NeedRow } from "./checkoutRouting";
+import { mergeStation, stationKey } from "./checkoutStationMap";
+import type { NeedRow } from "./checkoutCatalog";
 
 /** Merge live `Market.json` into the docked station so planner sees what you have on screen. */
 export async function enrichStationMapFromDockMarket(
   journalDir: string,
   stationByKey: Map<string, Unified>,
   resolved: NeedRow[],
-  filters: CheckoutFilters,
+  docked: DockedStationRef | null,
+  constructionDepots: ConstructionDepotRef[],
 ): Promise<void> {
-  const docked = filters.dockedStation;
   if (!docked?.stationName?.trim() || !docked.systemName?.trim()) return;
 
   const read = await readMarketJson(journalDir);
@@ -32,7 +31,7 @@ export async function enrichStationMapFromDockMarket(
   const marketId = parseMarketId(j.MarketID) ?? "";
   const stationType = typeof j.StationType === "string" ? j.StationType : null;
   if (
-    isConstructionDepotStation(filters.constructionDepots ?? [], {
+    isConstructionDepotStation(constructionDepots, {
       systemName: starSystem,
       stationName,
       marketId,
@@ -75,66 +74,10 @@ export async function enrichStationMapFromDockMarket(
   }
 }
 
-export async function injectShopMarketSnapshots(
-  stationByKey: Map<string, Unified>,
-  resolved: NeedRow[],
-  filters: CheckoutFilters,
-  referenceSystem: string,
-): Promise<void> {
-  for (const snap of filters.shopMarketSnapshots ?? []) {
-    if (
-      isConstructionDepotStation(filters.constructionDepots ?? [], {
-        systemName: snap.systemName,
-        stationName: snap.stationName,
-        marketId: snap.marketId,
-      })
-    ) {
-      continue;
-    }
-    if (!snap.offers.length) continue;
-    const provenSpansh = new Set<string>();
-    const market: MarketRow[] = [];
-    for (const row of resolved) {
-      const hit = snap.offers.find((o) => o.commodityId === row.id);
-      if (!hit || hit.supply <= 0) continue;
-      provenSpansh.add(row.spansh);
-      market.push({ commodity: row.spansh, supply: hit.supply, buy_price: hit.buyPrice ?? undefined });
-    }
-    if (!provenSpansh.size) continue;
-
-    let dist = toLy(snap.constructionDistanceLy);
-    if (dist == null) {
-      dist = await resolveMinDistanceLy([referenceSystem], snap.systemName);
-    }
-
-    const pseudo: SpanshStationResult = {
-      name: snap.stationName,
-      system_name: snap.systemName,
-      market_id: snap.marketId ?? "",
-      distance: toLy(dist) ?? undefined,
-      market,
-    };
-    const prevKey = [...stationByKey.values()].find((st) =>
-      matchesDockedStation({ systemName: st.systemName, stationName: st.stationName }, snap),
-    )?.key;
-    const k = prevKey ?? stationKey(pseudo);
-    let merged = prevKey ? stationByKey.get(prevKey) : undefined;
-    for (const sp of provenSpansh) {
-      merged = mergeStation(merged, pseudo, sp, "journal");
-    }
-    if (merged) stationByKey.set(k, merged);
-  }
-}
-
-export async function enrichKnownShopDistances(
-  stationByKey: Map<string, Unified>,
-  referenceSystem: string,
-  filters: CheckoutFilters,
-): Promise<void> {
-  for (const st of stationByKey.values()) {
-    if (!isKnownShopStation(filters, st.systemName, st.stationName)) continue;
-    if (isKnownLy(st.distanceLy)) continue;
-    const d = await resolveMinDistanceLy([referenceSystem], st.systemName);
-    if (isKnownLy(d)) st.distanceLy = d;
-  }
+/** Sets every station's distance from the reference system; returns the distances by system pair. */
+export async function measureStations(ref: string, stationByKey: Map<string, Unified>): Promise<Record<string, number>> {
+  const systems = [...new Set([...stationByKey.values()].map((st) => st.systemName.trim()).filter(Boolean))];
+  const distanceMap = await resolveSystemDistanceMap([ref], systems);
+  for (const st of stationByKey.values()) st.distanceLy = constructionHopLy(ref, st.systemName, distanceMap);
+  return distanceMap;
 }

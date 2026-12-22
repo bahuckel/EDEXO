@@ -181,10 +181,6 @@ export class ColonizeStore {
     return stateFns.migrateDepot(raw);
   }
 
-  backfillContributionProgressHistory(d: DepotInternal): void {
-    stateFns.backfillContributionProgressHistory(d);
-  }
-
   /** Older versions only set `engaged` from Docked or Contribution (colonizeStoreState.ts). */
   reEngageDepotsWithConstructionData(): void {
     stateFns.reEngageDepotsWithConstructionData(this);
@@ -272,8 +268,6 @@ export class ColonizeStore {
     return {
       ownColonies: this.deps.ownColonies?.() ?? [],
       journalDir,
-      journalDirConfigured: true,
-      edsmApiKeyPresent: Boolean(this.deps.edsmApiKey()),
       liveJournalPath: livePath,
       activeDepots,
       completedDepots,

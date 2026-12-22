@@ -10,7 +10,6 @@ const GALAXY_DISTANCE_TARGET_CAP = 400;
 export function collectGalaxyDistanceTargets(args: {
   shopHistory: ShopHistoryEntry[];
   checkoutBundle?: BasketCheckoutBundle | null;
-  constructionRefs?: string[];
   cap?: number;
   /** Extra seller systems (e.g. Search tab material hits). */
   extraSellerSystems?: string[];
@@ -25,10 +24,6 @@ export function collectGalaxyDistanceTargets(args: {
         const s = hit.systemName.trim();
         if (s) sellers.add(s);
       }
-    }
-    for (const g of plan.groups ?? []) {
-      const s = g.systemName.trim();
-      if (s) sellers.add(s);
     }
     for (const e of plan.catalogStations ?? []) {
       const s = e.systemName.trim();

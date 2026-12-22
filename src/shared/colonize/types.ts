@@ -1,7 +1,6 @@
 import type { Ly } from "./systemDistanceLy";
 import type { SystemCredits } from "./creditsByWeek";
 import type { CarrierStock } from "./carrierStock";
-import type { ConstructionDepotRef } from "./constructionDepot";
 import type { MaterialBuyListing } from "./materialBuyIndexTypes";
 import type { ShopHistoryEntry } from "./shopHistory";
 
@@ -28,11 +27,6 @@ export type ContributionRecord = {
   lastTimestamp: string | null;
 };
 
-export type ProgressHistoryPoint = {
-  timestamp: string;
-  progress: number;
-};
-
 export type DepotSnapshot = {
   marketId: string;
   starSystem: string | null;
@@ -47,14 +41,6 @@ export type DepotSnapshot = {
   resources: ResourceRow[];
   /** Cumulative tons you contributed (journal replay + live tail). */
   contributions: ContributionRecord[];
-  /**
-   * Progress samples from `ColonisationConstructionDepot` for timeline charts. Kept in the state file per site, but no
-   * longer sent with every snapshot push (1.3.0 audit: up to 240 samples x 2 for every site, finished ones included,
-   * about 200 KB a push, and no view draws them).
-   */
-  progressHistory?: ProgressHistoryPoint[];
-  /** Your delivery share over time (from `ColonisationContribution`); like progressHistory, not pushed. */
-  contributionProgressHistory?: ProgressHistoryPoint[];
 };
 
 export type LiveDockedInfo = {
@@ -81,34 +67,6 @@ export type BasketCheckoutItem = {
 
 export type CheckoutRoutingMode = "fewest_stops" | "nearest" | "cheapest";
 
-export type CheckoutFilters = {
-  includePlanetaryAndGround: boolean;
-  maxDistanceLy: number | null;
-  minSupply: number | null;
-  largePadOnly: boolean;
-  minLandingPad?: "any" | "M" | "L";
-  stationKind?: "any" | "space" | "ground";
-  excludeFleetCarriers: boolean;
-  /** Construction site systems — surface markets in these systems are allowed. */
-  constructionSystems?: string[];
-  /** Commander's current dock — always eligible even when surface &gt; 15 Ly. */
-  dockedStation?: { systemName: string; stationName: string } | null;
-  /** Stations from dock history — always kept in scan results. */
-  knownShopStations?: { systemName: string; stationName: string }[];
-  /** Market.json snapshots from dock history — inject when Spansh omits a visited station. */
-  /** Active construction depots — never treated as buy stations. */
-  constructionDepots?: ConstructionDepotRef[];
-  /** Background Spansh scans stop once this many distinct seller systems are saved per SKU. */
-  maxSystemsPerMaterial?: number | null;
-  shopMarketSnapshots?: {
-    systemName: string;
-    stationName: string;
-    marketId?: string;
-    constructionDistanceLy?: number | null;
-    offers: { commodityId: string; label: string; supply: number; buyPrice: number | null }[];
-  }[];
-};
-
 export type CheckoutOfferSource = "journal" | "edsm" | "spansh" | "inara";
 
 export type CheckoutCommodityOffer = {
@@ -122,30 +80,7 @@ export type CheckoutCommodityOffer = {
   dataSource?: CheckoutOfferSource;
 };
 
-/** Spansh-powered station routing for basket checkout (Inara API has no market data). */
-export type CheckoutStationGroup = {
-  groupIndex: number;
-  systemName: string;
-  stationName: string;
-  distanceLy: Ly;
-  marketId: string;
-  commodityIds: string[];
-  commodityLabels: string[];
-  spanshCommodities: string[];
-  commodities: CheckoutCommodityOffer[];
-  /** Sum of buy_price × quantity when prices known. */
-  estimatedCost: number | null;
-  /** Spansh: planetary port / similar (see `stationType`). */
-  isPlanetaryOrGround?: boolean;
-  /** Spansh station `type` when present (e.g. Coriolis Starport, Settlement). */
-  stationType?: string | null;
-  /** Orbiting body or planet (Spansh `body_name`). */
-  bodyName?: string | null;
-  /** Spansh `market_updated_at` or journal `Market.json` timestamp when known. */
-  marketUpdatedAt?: string | null;
-};
-
-/** Every Spansh station that stocks at least one needed commodity (full scan, not just route stops). */
+/** A station that sells at least one needed commodity. */
 export type CheckoutStationCatalogEntry = {
   systemName: string;
   stationName: string;
@@ -159,21 +94,10 @@ export type CheckoutStationCatalogEntry = {
 
 export type BasketCheckoutResult = {
   referenceSystem: string;
-  groups: CheckoutStationGroup[];
   /** All qualifying buy stations from EDSM / Spansh — used by logistics planner. */
   catalogStations?: CheckoutStationCatalogEntry[];
   /** Every known seller per material (nearest first), including persisted index rows. */
   materialListings?: MaterialBuyListing[];
-  unresolved: { id: string; label: string; quantityNeeded: number; tried: string[] }[];
-  /** `market_json` = docked station file; `edsm` = EDSM market API; `spansh` = Spansh fallback. */
-  dataSource?: "market_json" | "edsm" | "spansh";
-  routingMode?: CheckoutRoutingMode;
-  /** When checkout runs per construction site. */
-  depotLabel?: string | null;
-  /** Journal construction star — 3D Ly is measured from here (not pinned shopping hub). */
-  constructionSiteSystem?: string | null;
-  /** Market snapshot age when data is from `market_json`. */
-  marketTimestamp?: string | null;
 };
 
 /** Live dock market from `Market.json` (game client or EDMC). */
@@ -215,10 +139,6 @@ export type ColonizeSnapshot = {
   /** The commander's colonies: what is built there is his own; a site elsewhere is helping someone else. */
   ownColonies: OwnColony[];
   journalDir: string;
-  journalDirConfigured: boolean;
-  /** Stored locally for future Inara commander/events integration (not used for market search). */
-  /** EDSM API key saved for wing cargo sync (private inventories). */
-  edsmApiKeyPresent: boolean;
   /** Other CMDRs in your wing (journal). Used for EDSM cargo sync. */
   wingRoster: WingRosterEntry[];
   /** Your own carriers and what the journal says they hold. Never someone else's. */

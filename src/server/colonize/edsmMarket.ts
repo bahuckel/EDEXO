@@ -2,7 +2,6 @@ import { lyOrLast, nearerLy, type Ly } from "../../shared/colonize/systemDistanc
 import { parseMarketId } from "../../shared/colonize/marketId";
 import { TtlCache } from "../../shared/colonize/ttlCache";
 import { commodityCatalogNormKeys, commodityMergeBucket, commodityNormKey } from "../../shared/colonize/commodityKey";
-import type { CheckoutFilters } from "../../shared/colonize/types";
 import { isSurfaceStationLabel, isSurfaceStationType } from "../../shared/colonize/stationFilter";
 import { fetchEdsmJson } from "./galaxySystemCoords";
 import { isTransientFetchError } from "./httpGate";
@@ -51,13 +50,6 @@ export type EdsmStationMarketHit = {
   isPlanetaryOrGround: boolean;
   marketUpdatedAt: string | null;
   offers: Map<string, { edsmCommodity: string; buyPrice: number; stock: number }>;
-};
-
-export type EdsmExhaustiveSearchResult = {
-  hits: EdsmStationMarketHit[];
-  stillMissing: NeedRow[];
-  maxRadiusLy: number;
-  marketsScanned: number;
 };
 
 /** `null` = EDSM answered and there is no market; a throttle is never cached. */
@@ -137,11 +129,6 @@ type StationRef = {
 
 function stationPlanetary(type: string | null, name: string): boolean {
   return isSurfaceStationType(type, false, name) || isSurfaceStationLabel(name);
-}
-
-/** Search-only filters: no Ly cap, any stock, all station types (except explicit user bans). */
-function passesSearchStationFilters(_st: StationRef, _filters: CheckoutFilters): boolean {
-  return true;
 }
 
 /** Cached system station lists are free — only uncached ones spend the station-fetch budget. */
@@ -255,12 +242,9 @@ function hitsFromBestOffers(best: Map<string, BestOffer>): EdsmStationMarketHit[
 export async function exhaustiveEdsmBuySearch(args: {
   referenceSystem: string;
   needs: NeedRow[];
-  filters: CheckoutFilters;
   /** Cap market API calls (interactive checkout uses a lower budget). */
   maxMarketFetches?: number;
-  /** Cap per-system station-list calls; they are rate-gated the same way market calls are. */
-  maxStationFetches?: number;
-}): Promise<EdsmExhaustiveSearchResult> {
+}): Promise<EdsmStationMarketHit[]> {
   const ref = args.referenceSystem.trim();
   const needs = args.needs
     .map((n) => ({
@@ -269,26 +253,18 @@ export async function exhaustiveEdsmBuySearch(args: {
       quantityTons: n.quantityTons,
     }))
     .filter((n) => n.id && n.label);
-  if (!ref || !needs.length) {
-    return { hits: [], stillMissing: needs, maxRadiusLy: 0, marketsScanned: 0 };
-  }
+  if (!ref || !needs.length) return [];
 
   const itemRows = needs.map((need) => ({ need, bucket: needBucket(need) }));
   const best = new Map<string, BestOffer>();
   const stationMap = new Map<string, StationRef>();
   const scannedMarkets = new Set<string>();
-  let marketsScanned = 0;
-  let maxRadiusLy = 0;
   const fetchBudget = Math.max(1, Math.min(args.maxMarketFetches ?? MAX_MARKET_FETCHES, MAX_MARKET_FETCHES));
-  const stationFetchBudget = Math.max(
-    1,
-    Math.min(args.maxStationFetches ?? MAX_STATION_FETCHES, MAX_STATION_FETCHES),
-  );
   let stationFetches = 0;
 
   const stationsForSystem = async (systemName: string): Promise<StationRef[]> => {
     if (!systemStationsCached(systemName)) {
-      if (stationFetches >= stationFetchBudget) return [];
+      if (stationFetches >= MAX_STATION_FETCHES) return [];
       stationFetches++;
     }
     return fetchSystemStations(systemName);
@@ -301,30 +277,14 @@ export async function exhaustiveEdsmBuySearch(args: {
     if (!prev || lyOrLast(st.distanceLy) < lyOrLast(prev.distanceLy)) stationMap.set(key, st);
   };
 
-  for (const snap of args.filters.shopMarketSnapshots ?? []) {
-    if (!snap.marketId) continue;
-    addStation({
-      systemName: snap.systemName,
-      stationName: snap.stationName,
-      marketId: snap.marketId,
-      distanceLy:
-        snap.constructionDistanceLy != null && Number.isFinite(snap.constructionDistanceLy)
-          ? snap.constructionDistanceLy
-          : 0,
-      stationType: null,
-    });
-  }
-
   for (const st of await stationsForSystem(ref)) {
     addStation({ ...st, distanceLy: 0 });
   }
 
-  const stillMissing = (): NeedRow[] =>
-    itemRows.filter(({ bucket }) => !best.has(bucket)).map(({ need }) => need);
+  const allFound = (): boolean => itemRows.every(({ bucket }) => best.has(bucket));
 
   for (const radiusLy of RADIUS_STEPS_LY) {
-    if (stillMissing().length === 0) break;
-    maxRadiusLy = radiusLy;
+    if (allFound()) break;
 
     const sphere = await fetchSphereSystems(ref, radiusLy);
     for (const sys of sphere) {
@@ -337,13 +297,11 @@ export async function exhaustiveEdsmBuySearch(args: {
     const sortedStations = [...stationMap.values()].sort((a, b) => lyOrLast(a.distanceLy) - lyOrLast(b.distanceLy));
 
     for (const st of sortedStations) {
-      if (stillMissing().length === 0) break;
-      if (!passesSearchStationFilters(st, args.filters)) continue;
+      if (allFound()) break;
       if (scannedMarkets.has(st.marketId)) continue;
-      if (marketsScanned >= fetchBudget) break;
+      if (scannedMarkets.size >= fetchBudget) break;
 
       scannedMarkets.add(st.marketId);
-      marketsScanned++;
 
       const market = await fetchStationMarket(st.marketId);
       if (!market?.length) continue;
@@ -369,10 +327,5 @@ export async function exhaustiveEdsmBuySearch(args: {
     }
   }
 
-  return {
-    hits: hitsFromBestOffers(best),
-    stillMissing: stillMissing(),
-    maxRadiusLy,
-    marketsScanned,
-  };
+  return hitsFromBestOffers(best);
 }

@@ -48,7 +48,6 @@ function plannerSystems(inputs: SellerSources): string[] {
  */
 export function usePlannerSystemCoords(args: {
   api: typeof colonizeApi;
-  isActive: boolean;
   listingsReady: boolean;
   /**
    * The live values, not the deferred bundle: `listingsReady` is not deferred, and the first plan
@@ -58,7 +57,7 @@ export function usePlannerSystemCoords(args: {
   buyListings: SellerSources["buyListings"];
   shopHistory: SellerSources["shopHistory"];
 }): { coords: SystemCoordsByNorm; ready: boolean } {
-  const { api, isActive, listingsReady, checkouts, buyListings, shopHistory } = args;
+  const { api, listingsReady, checkouts, buyListings, shopHistory } = args;
   const [coords, setCoords] = useState<Record<string, GalaxyCoords>>({});
   /** Systems asked about and when; a miss is not asked again until {@link COORDS_RETRY_MS}. */
   const [askedAt, setAskedAt] = useState<Record<string, number>>({});
@@ -79,7 +78,7 @@ export function usePlannerSystemCoords(args: {
   }, [missing]);
 
   useEffect(() => {
-    if (!isActive || !missingSig) return;
+    if (!missingSig) return;
     // Main answers at most this many per request; the rest stay missing and go in the next one.
     const ask = missingRef.current.slice(0, COORDS_REQUEST_CAP);
     const timer = window.setTimeout(() => setWaitedOut(true), COORDS_WAIT_MS);
@@ -103,7 +102,7 @@ export function usePlannerSystemCoords(args: {
       setWaitedOut(false);
     })();
     return () => window.clearTimeout(timer);
-  }, [missingSig, isActive, api]);
+  }, [missingSig, api]);
 
   /**
    * Only the first plan waits. Later, a new seller's coordinates arriving just rebuilds the plan;

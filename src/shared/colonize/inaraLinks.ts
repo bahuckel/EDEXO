@@ -5,7 +5,6 @@ import { inaraCommodityPa1 } from "./inaraCommodityIds";
 export type InaraBuySearchOptions = {
   /** Construction-site star — never the commander's current system. */
   nearSystem?: string | null;
-  largePadOnly?: boolean;
   excludeFleetCarriers?: boolean;
 };
 
@@ -31,7 +30,6 @@ export function inaraCommoditySearchUrl(
   if (pa1 != null) params.append("pa1[]", String(pa1));
   else if (q) params.set("search", q);
   if (near) params.set("ps1", near);
-  if (opts?.largePadOnly) params.set("pi10", "3");
   if (opts?.excludeFleetCarriers) params.set("pi8", "0");
   return `${base}?${params.toString()}`;
 }

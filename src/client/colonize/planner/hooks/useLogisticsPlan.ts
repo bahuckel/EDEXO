@@ -18,7 +18,6 @@ import type { WingMember } from "../../../../shared/colonize/wingManifest";
 import type { PlannerInputs } from "./useDeferredPlannerInputs";
 
 export type LogisticsPlanArgs = {
-  isActive: boolean;
   /** Already deferred — see useDeferredPlannerInputs. */
   deferred: PlannerInputs;
   listingsReady: boolean;
@@ -49,8 +48,6 @@ export type LogisticsPlanState = {
   /** What the trips render from: the live plan, or the pinned snapshot when the live one is empty. */
   displayPlan: LogisticsPlan | null;
   completedLineIds: Set<string>;
-  /** Commodity ids the current trips already buy — used to mark buy cards as planned. */
-  tripMaterialIds: Set<string>;
 };
 
 /*
@@ -66,10 +63,9 @@ export function adoptSavedPlanOnNextMount(): void {
 
 /**
  * Builds the haul plan, keeps the pinned snapshot that survives a momentarily empty rebuild, and
- * owns the per-line "done" ticks.
+ * owns the per-line "done" marks.
  */
 export function useLogisticsPlan({
-  isActive,
   deferred,
   listingsReady,
   systemCoords,
@@ -165,7 +161,7 @@ export function useLogisticsPlan({
   }, [activeDepots, effectiveCapacity, checkoutsSig, planConstraintsSig]);
 
   const plan = useMemo(() => {
-    if (!isActive || !activeDepots?.length || !coordsReady) return null;
+    if (!activeDepots?.length || !coordsReady) return null;
     return buildLogisticsPlan({
       checkouts: deferred.checkouts,
       buyListings: listingsReady ? deferred.buyListings : undefined,
@@ -190,7 +186,6 @@ export function useLogisticsPlan({
       systemCoords,
     });
   }, [
-    isActive,
     coordsReady,
     systemCoords,
     activeDepots,
@@ -229,7 +224,6 @@ export function useLogisticsPlan({
         { ...tripSnapshot, plan: displayPlan },
         activeDepots,
         deferred.cargoByKey,
-        tripSnapshot.manualCompletedLineIds,
       ),
     );
   }, [tripSnapshot, activeDepots, deferred.cargoByKey, displayPlan]);
@@ -264,17 +258,5 @@ export function useLogisticsPlan({
   }, [planRefreshKey, plan, activeDepots]);
 
 
-  const tripMaterialIds = useMemo(() => {
-    const ids = new Set<string>();
-    if (!displayPlan?.trips.length) return ids;
-    for (const trip of displayPlan.trips) {
-      for (const stop of trip.stops) {
-        if (stop.kind !== "buy") continue;
-        for (const b of stop.buys) ids.add(b.commodityId);
-      }
-    }
-    return ids;
-  }, [displayPlan]);
-
-  return { plan, displayPlan, completedLineIds, tripMaterialIds };
+  return { plan, displayPlan, completedLineIds };
 }

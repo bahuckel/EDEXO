@@ -8,7 +8,7 @@ import { isCommanderBuyOffer } from "../stationSellOffer";
 import { shopEntryBoughtNeed } from "../shopHistory";
 import { galaxyLyFromSite, isKnownLy, nearerLy, toLy } from "../systemDistanceLy";
 import { isConstructionDepotStation } from "../constructionDepot";
-import { isSurfaceStationLabel, isSurfaceStationType, normSystemName } from "../stationFilter";
+import { isSurfaceStationLabel, isSurfaceStationType } from "../stationFilter";
 import { catalogStationKey, markStationSells, stationSellsCommodity } from "./stationKeys";
 import type { ListingProof, PlannerNeed, PlannerStation } from "./types";
 
@@ -23,7 +23,6 @@ function surfaceFlag(name: string, stationType: string | null, flagged?: boolean
 function ingestCatalogStationMeta(
   catalog: Map<string, PlannerStation>,
   e: CheckoutStationCatalogEntry,
-  _fromConstructionRef: boolean,
 ): void {
   const key = catalogStationKey(e.systemName, e.stationName, e.marketId);
   const planetary = surfaceFlag(e.stationName, e.stationType, e.isPlanetaryOrGround);
@@ -65,26 +64,14 @@ function effectiveListingSupply(hit: MaterialBuyListing["stations"][number]): nu
 
 export function buildStationCatalog(
   checkouts: BasketCheckoutResult[],
-  constructionSystems: string[] = [],
-  needs?: Map<string, PlannerNeed>,
   listingsOverride?: MaterialBuyListing[],
 ): { catalog: Map<string, PlannerStation>; proof: ListingProof } {
-  const constructionRefs = new Set(constructionSystems.map((s) => normSystemName(s)));
   const catalog = new Map<string, PlannerStation>();
   const proof: ListingProof = new Map();
   const listings = listingsOverride ?? mergeMaterialListings(checkouts);
-  for (const mat of listings) {
-    const fromConstruction = checkouts.some(
-      (plan) => constructionRefs.size === 0 || constructionRefs.has(normSystemName(plan.referenceSystem)),
-    );
-    ingestMaterialListing(catalog, proof, mat, fromConstruction, needs?.get(mat.id)?.tons);
-  }
+  for (const mat of listings) ingestMaterialListing(catalog, proof, mat);
   for (const plan of checkouts) {
-    const fromConstruction =
-      constructionRefs.size === 0 || constructionRefs.has(normSystemName(plan.referenceSystem));
-    if (plan.catalogStations?.length) {
-      for (const e of plan.catalogStations) ingestCatalogStationMeta(catalog, e, fromConstruction);
-    }
+    for (const e of plan.catalogStations ?? []) ingestCatalogStationMeta(catalog, e);
   }
   return { catalog, proof };
 }
@@ -212,8 +199,6 @@ function ingestMaterialListing(
   catalog: Map<string, PlannerStation>,
   proof: ListingProof,
   mat: MaterialBuyListing,
-  _fromConstructionRef: boolean,
-  _plannerNeedTons?: number,
 ): void {
   for (const hit of mat.stations) {
     const key = catalogStationKey(hit.systemName, hit.stationName, hit.marketId);

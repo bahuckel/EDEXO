@@ -1,7 +1,6 @@
 import { combinedMissingWithQty } from "./basketGap";
 import { itemLabel } from "./commodityKey";
 import type { MaterialBuyListing } from "./materialBuyIndexTypes";
-import { mergeMaterialListings } from "./mergeCheckoutPlans";
 import type { BasketCheckoutResult, DepotSnapshot } from "./types";
 
 export type DepotNeedItem = {
@@ -64,13 +63,11 @@ export function buildPlannerCheckouts(args: {
         args.depotNeeds,
         plan.materialListings ?? [],
       ),
-      groups: plan.groups ?? [],
       catalogStations: plan.catalogStations ?? [],
     }));
   }
 
-  const mergedStations = mergeMaterialListings(args.bundlePlans);
-  const materialListings = enrichMaterialListingsForDepotNeeds(args.depotNeeds, mergedStations);
+  const materialListings = enrichMaterialListingsForDepotNeeds(args.depotNeeds, []);
 
   const ref = args.fallbackReferenceSystem.trim();
   if (!ref && !materialListings.length) return [];
@@ -78,12 +75,8 @@ export function buildPlannerCheckouts(args: {
   return [
     {
       referenceSystem: ref || "unknown",
-      groups: [],
       catalogStations: [],
       materialListings,
-      unresolved: materialListings
-        .filter((m) => !m.stations.length)
-        .map((m) => ({ id: m.id, label: m.label, quantityNeeded: m.quantityNeeded, tried: [] })),
     },
   ];
 }

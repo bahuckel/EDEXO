@@ -45,7 +45,7 @@ export function PhoneView({ streamer = false }: { streamer?: boolean }) {
     const on = carrierHaulIds(storageGet(KEY_CARRIER_HAUL));
     const carriers = snap.carriers.filter((c) => on.has(c.carrierId));
     const cargo = mergeAvailability(shipCargoByKey, carrierAvailability(carriers, on));
-    return new Set(syncTripLineCompletions(trip, active, cargo, trip.manualCompletedLineIds));
+    return new Set(syncTripLineCompletions(trip, active, cargo));
     // gen: the carriers switched on are read from storage, which another window may have changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip, snap, active, shipCargoByKey, gen]);

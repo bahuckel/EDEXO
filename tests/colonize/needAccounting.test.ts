@@ -22,8 +22,6 @@ function depot(marketId: string, label: string, resources: ResourceRow[]): Depot
     lastTimestamp: null,
     resources,
     contributions: [],
-    progressHistory: [],
-    contributionProgressHistory: [],
   };
 }
 
@@ -49,7 +47,6 @@ describe("cargo on hand is allocated once across depots", () => {
     const summary = buildLogisticsSummary(depots, cargo);
     const steel = summary.rows.find((r) => r.label === "Steel");
     expect(steel?.totalTonsNeeded).toBe(140);
-    expect(steel?.depotCount).toBe(2);
   });
 });
 

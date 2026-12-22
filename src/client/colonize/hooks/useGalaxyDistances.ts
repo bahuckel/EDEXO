@@ -62,10 +62,9 @@ export function useGalaxyDistances(args: {
       collectGalaxyDistanceTargets({
         shopHistory: effectiveShopHistory,
         checkoutBundle,
-        constructionRefs: constructionSiteRefs,
         extraSellerSystems,
       }),
-    [effectiveShopHistory, checkoutBundle, constructionSiteRefs, extraSellerSystems],
+    [effectiveShopHistory, checkoutBundle, extraSellerSystems],
   );
 
   const missingGalaxyDistanceTargets = useMemo(() => {
@@ -169,7 +168,5 @@ export function useGalaxyDistances(args: {
     systemDistanceLy,
     setSystemDistanceLy,
     distanceResolveErr,
-    galaxyDistanceTargets,
-    missingGalaxyDistanceTargets,
   };
 }

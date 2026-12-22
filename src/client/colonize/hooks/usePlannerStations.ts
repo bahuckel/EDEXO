@@ -15,7 +15,6 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import type { Dispatch, SetStateAction } from "react";
 import { colonizeApi } from "../api";
 import { combinedMissingWithQty } from "../../../shared/colonize/basketGap";
-import type { CheckoutFiltersPayload } from "../../../shared/colonize/ipc/contract";
 import type { MissingBuyIndexedItem } from "../../../shared/colonize/logisticsPlanner";
 import { mergeCheckoutPlansByRef } from "../../../shared/colonize/mergeCheckoutPlans";
 import { plannerConstructionReferenceSystems, type DepotRefResolver } from "../../../shared/colonize/plannerScan";
@@ -23,15 +22,11 @@ import { parseMaxSystemsPerMaterial, type PlannerSettings } from "../../../share
 import { errText } from "../../../shared/colonize/formatPrice";
 import { loadSavedCheckout, scheduleSaveCheckoutSnapshot } from "../../../shared/colonize/savedCheckout";
 import { banStation, unbanStation, type BannedStation } from "../../../shared/colonize/stationBans";
-import { collectConstructionSystems } from "../../../shared/colonize/stationFilter";
-import type { BasketCheckoutBundle, CheckoutRoutingMode, ColonizeSnapshot } from "../../../shared/colonize/types";
-import type { CheckoutFilterState } from "../lib/planFilters";
+import type { BasketCheckoutBundle, ColonizeSnapshot } from "../../../shared/colonize/types";
 
 export function usePlannerStations(args: {
   snap: ColonizeSnapshot | null;
   cargoByKey: Map<string, number>;
-  filters: CheckoutFilterState;
-  routingMode: CheckoutRoutingMode;
   plannerSettings: PlannerSettings;
   /** A site's own "systems per material", by reference system in lower case (discuss item 1). */
   maxSystemsByRef: Record<string, number>;
@@ -43,8 +38,6 @@ export function usePlannerStations(args: {
   const {
     snap,
     cargoByKey,
-    filters,
-    routingMode,
     plannerSettings,
     maxSystemsByRef,
     resolveDepotRef,
@@ -70,10 +63,6 @@ export function usePlannerStations(args: {
   cargoRef.current = cargoByKey;
   const cooldownRef = useRef(0);
 
-  const constructionSystems = useMemo(
-    () => (snap?.activeDepots?.length ? collectConstructionSystems(snap.activeDepots) : []),
-    [snap?.activeDepots],
-  );
   const liveStation = snap?.liveDocked?.stationName?.trim() ?? "";
   const liveSystem = snap?.liveDocked?.starSystem?.trim() || snap?.dockMarket?.starSystem?.trim() || "";
   const dockedStation = useMemo(
@@ -81,20 +70,10 @@ export function usePlannerStations(args: {
     [liveStation, liveSystem],
   );
 
-  const payloadFilters = useCallback((): CheckoutFiltersPayload => {
-    const maxLy = filters.maxDistanceLy.trim() ? Number(filters.maxDistanceLy) : null;
-    const minSup = filters.minSupply.trim() ? Number(filters.minSupply) : null;
-    return {
-      maxDistanceLy: maxLy != null && Number.isFinite(maxLy) && maxLy > 0 ? maxLy : null,
-      minSupply: minSup != null && Number.isFinite(minSup) && minSup > 0 ? minSup : null,
-      largePadOnly: filters.minLandingPad === "L",
-      minLandingPad: filters.minLandingPad,
-      stationKind: filters.showPlanetary ? "any" : "space",
-      excludeFleetCarriers: filters.excludeFleetCarriers,
-      includePlanetaryAndGround: filters.showPlanetary,
-      constructionSystems,
-      dockedStation,
-      constructionDepots: (snapRef.current?.activeDepots ?? []).map((d) => ({
+  /** The sites being built: they take deliveries and never sell. */
+  const constructionDepots = useCallback(
+    () =>
+      (snapRef.current?.activeDepots ?? []).map((d) => ({
         marketId: d.marketId,
         systemName: d.starSystem?.trim() || "",
         starSystem: d.starSystem?.trim() || "",
@@ -102,9 +81,8 @@ export function usePlannerStations(args: {
         constructionSiteLabel: d.constructionSiteLabel,
         label: d.constructionSiteLabel,
       })),
-      maxSystemsPerMaterial: parseMaxSystemsPerMaterial(plannerSettings.maxSystemsPerMaterial),
-    };
-  }, [filters, constructionSystems, dockedStation, plannerSettings.maxSystemsPerMaterial]);
+    [],
+  );
 
   /** Whether every material has enough sellers saved (the background look then rests). */
   const checkPause = useCallback(async (): Promise<boolean> => {
@@ -125,7 +103,7 @@ export function usePlannerStations(args: {
         items,
         maxSystemsPerMaterial: parseMaxSystemsPerMaterial(plannerSettings.maxSystemsPerMaterial) ?? 0,
         maxSystemsByRef,
-        constructionDepots: payloadFilters().constructionDepots,
+        constructionDepots: constructionDepots(),
       });
       if (!res.ok) return false;
       const pause = res.atCap || res.allFound;
@@ -137,7 +115,7 @@ export function usePlannerStations(args: {
     } catch {
       return false;
     }
-  }, [payloadFilters, plannerSettings.maxSystemsPerMaterial, maxSystemsByRef, resolveDepotRef]);
+  }, [constructionDepots, plannerSettings.maxSystemsPerMaterial, maxSystemsByRef, resolveDepotRef]);
 
   useEffect(() => {
     void checkPause();
@@ -161,15 +139,12 @@ export function usePlannerStations(args: {
       const refs = plannerConstructionReferenceSystems(s, resolveDepotRef);
       try {
         if (!refs.length) return;
-        const f = payloadFilters();
+        const depots = constructionDepots();
         const res = await colonizeApi.checkoutBasketMulti({
           referenceSystems: refs,
-          journalDir: s.journalDir?.trim() || null,
-          includePlanetaryAndGround: filters.showPlanetary,
-          filters: f,
-          routingMode,
-          cacheOnly: true,
           items,
+          dockedStation,
+          constructionDepots: depots,
         });
         if (res.ok && res.bundle.plans.length) {
           const next = { plans: res.bundle.plans };
@@ -183,7 +158,7 @@ export function usePlannerStations(args: {
             items,
             maxSystemsPerMaterial: parseMaxSystemsPerMaterial(plannerSettings.maxSystemsPerMaterial),
             maxSystemsByRef,
-            constructionDepots: f.constructionDepots,
+            constructionDepots: depots,
             force: opts.force === true,
           });
           if (scan.ok && (scan.atCap || scan.allFound)) {
@@ -201,7 +176,7 @@ export function usePlannerStations(args: {
         else setBusy(false);
       }
     },
-    [checkPause, filters.showPlanetary, paused, payloadFilters, plannerSettings.maxSystemsPerMaterial, maxSystemsByRef, resolveDepotRef, routingMode, setBuyIndexRefreshToken],
+    [checkPause, paused, constructionDepots, dockedStation, plannerSettings.maxSystemsPerMaterial, maxSystemsByRef, resolveDepotRef, setBuyIndexRefreshToken],
   );
 
   const reloadSaved = useCallback(() => void refresh({ background: false, askSpansh: false }), [refresh]);
@@ -224,13 +199,10 @@ export function usePlannerStations(args: {
         void colonizeApi.scheduleActiveBasketScan({ referenceSystem: refs[0]!, items: [line] });
         const res = await colonizeApi.checkoutBasketMulti({
           referenceSystems: refs,
-          journalDir: s.journalDir?.trim() || null,
-          includePlanetaryAndGround: filters.showPlanetary,
-          filters: payloadFilters(),
-          routingMode,
-          cacheOnly: false,
-          forceLiveScan: true,
           items: [line],
+          dockedStation,
+          constructionDepots: constructionDepots(),
+          live: true,
         });
         if (!res.ok) {
           setError(res.err);
@@ -251,7 +223,7 @@ export function usePlannerStations(args: {
         setFetchingMissingId(null);
       }
     },
-    [filters.showPlanetary, payloadFilters, resolveDepotRef, routingMode, setBuyIndexRefreshToken],
+    [constructionDepots, dockedStation, resolveDepotRef, setBuyIndexRefreshToken],
   );
 
   const ban = useCallback(

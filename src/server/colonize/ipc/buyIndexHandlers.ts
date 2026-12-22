@@ -1,5 +1,7 @@
 /** Search over saved sellers (the Search tab), a station's catalogue, and clearing saved data. */
 import { promises as fs } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import type { ClearBuyDataScope } from "../../../shared/colonize/buyIndexClear";
 import { INARA_INDEX_REF } from "../../../shared/colonize/inaraImportTypes";
 import {
@@ -12,9 +14,11 @@ import { cancelPassiveMaterialBuyScan } from "../materialBuyScanner";
 import { scanAndPersistMaterialHits } from "../spanshCheckout";
 import { spanshSearchErrorSince } from "../spanshStationBuySearch";
 import { materialNeedsFromQuery } from "../../../shared/colonize/buyIndexSearchQuery";
-import { spanshDebugJsonPath } from "./debugHandlers";
 import { errMessage, type ColonizeHandlers, type IpcContext } from "./handlerTypes";
 import { asRecord, trimmedString } from "./payload";
+
+/** Up to 1.4.8 the last system asked about was also kept here whole, up to tens of MB: gone with the Spansh sellers. */
+const OLD_SPANSH_DUMP = path.join(os.tmpdir(), "edexo-colonize", "spansh-debug-last.json");
 
 export function buyIndexHandlers({ store, buyIndex, userDataDir }: IpcContext) {
   /** Load the index, run a query over it, and turn a throw into the contract's failure shape. */
@@ -105,7 +109,7 @@ export function buyIndexHandlers({ store, buyIndex, userDataDir }: IpcContext) {
         await index.load();
         if (scope === "all" || scope === "spansh") {
           cancelPassiveMaterialBuyScan();
-          await fs.unlink(spanshDebugJsonPath()).catch(() => undefined);
+          await fs.unlink(OLD_SPANSH_DUMP).catch(() => undefined);
         }
         if (scope === "all") {
           await index.clearAll();

@@ -3,12 +3,9 @@ import {
   applyCargoTransfer,
   applyCarrierStats,
   carrierAvailability,
-  carrierTonsFor,
-  derivedTons,
   emptyCarrierStock,
   mergeAvailability,
   parseCarrierKind,
-  unattributedTons,
   type CarrierStock,
 } from "../../src/shared/colonize/carrierStock";
 
@@ -29,6 +26,8 @@ function stockWith(tons: Record<string, number>): CarrierStock {
   c.tonsByCommodity = { ...tons };
   return c;
 }
+
+const derivedTons = (c: CarrierStock): number => Object.values(c.tonsByCommodity).reduce((a, b) => a + b, 0);
 
 describe("carrier identity", () => {
   it("reads the type the journal reports", () => {
@@ -123,29 +122,8 @@ describe("accumulating transfers", () => {
     );
     const [id] = Object.keys(c.tonsByCommodity);
     expect(id).toBeTruthy();
-    expect(carrierTonsFor([c], id!)[0]?.tons).toBe(100);
+    expect(c.tonsByCommodity[id!]).toBe(100);
     expect(c.labels[id!]).toBe("CMM Composite");
-  });
-});
-
-describe("what we admit we do not know", () => {
-  it("reports the gap between the carrier's own total and what transfers explain", () => {
-    const c = emptyCarrierStock("1");
-    applyCarrierStats(c, statsEvent());
-    applyCargoTransfer(c, [{ Type: "steel", Count: 500, Direction: "tocarrier" }], null);
-    // 547 reported, 500 accounted for: 47 t was loaded before the replay window.
-    expect(unattributedTons(c)).toBe(47);
-  });
-
-  it("keeps the sign when we have counted more than the carrier admits holding", () => {
-    const c = emptyCarrierStock("1");
-    applyCarrierStats(c, statsEvent({ SpaceUsage: { TotalCapacity: 25000, Cargo: 100 } }));
-    applyCargoTransfer(c, [{ Type: "steel", Count: 150, Direction: "tocarrier" }], null);
-    expect(unattributedTons(c)).toBe(-50);
-  });
-
-  it("says nothing at all before any CarrierStats has been seen", () => {
-    expect(unattributedTons(emptyCarrierStock("1"))).toBeNull();
   });
 });
 
@@ -171,14 +149,5 @@ describe("availability", () => {
   it("returns the ship hold itself when no carrier is hauling", () => {
     const ship = new Map([["steel", 256]]);
     expect(mergeAvailability(ship, new Map())).toBe(ship);
-  });
-
-  it("breaks one commodity down per carrier for the hover", () => {
-    const rows = carrierTonsFor([a, b], "steel");
-    expect(rows.map((r) => [r.carrierId, r.tons])).toEqual([
-      ["a", 300],
-      ["b", 120],
-    ]);
-    expect(carrierTonsFor([a, b], "gold")).toEqual([]);
   });
 });

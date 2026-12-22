@@ -1,8 +1,8 @@
 import { readMarketJson } from "./marketJson";
 import { parseMarketId } from "../../shared/colonize/marketId";
-import { commodityMergeBucket, itemLabel } from "../../shared/colonize/commodityKey";
-import { isConstructionDepotStation } from "../../shared/colonize/constructionDepot";
-import type { BasketCheckoutItem, CheckoutFilters, BasketCheckoutResult } from "../../shared/colonize/types";
+import { commodityMergeBucket } from "../../shared/colonize/commodityKey";
+import { isConstructionDepotStation, type ConstructionDepotRef } from "../../shared/colonize/constructionDepot";
+import type { BasketCheckoutItem } from "../../shared/colonize/types";
 import { playerBuyPriceOf } from "../../shared/colonize/marketPrice";
 
 type MarketJsonRow = {
@@ -36,87 +36,37 @@ export function marketStockMap(items: unknown): Map<string, { stock: number; buy
 }
 
 /**
- * If the latest `Market.json` lists every basket commodity with enough stock for what is needed, return a single 0 Ly
- * visit plan: only when that market is in `referenceSystem` (the system the plan is measured from), since 0 Ly is
- * from there. Before, any stock above zero was enough and the market could be anywhere (review 2026-11-10 B10).
+ * Whether the latest `Market.json` lists every basket commodity with enough stock for what is needed, in
+ * `referenceSystem` (the system the plan is measured from): then nothing has to be looked up. Before, any stock above
+ * zero was enough and the market could be anywhere (review 2026-11-10 B10).
  */
-export async function tryCheckoutFromMarketJson(
+export async function dockedMarketCoversBasket(
   journalDir: string,
   uniqueItems: BasketCheckoutItem[],
-  filters?: Partial<CheckoutFilters>,
-  referenceSystem?: string,
-): Promise<BasketCheckoutResult | null> {
-  if (uniqueItems.length === 0) return null;
+  constructionDepots: ConstructionDepotRef[],
+  referenceSystem: string,
+): Promise<boolean> {
+  if (uniqueItems.length === 0) return false;
   const read = await readMarketJson(journalDir);
-  if (!read.ok) return null;
+  if (!read.ok) return false;
   const j = read.market;
 
   const stockMap = marketStockMap(j.Items);
   const needed = (it: BasketCheckoutItem) => Math.max(1, Math.ceil(it.quantityTons || 1));
   for (const it of uniqueItems) {
     const row = stockMap.get(it.id);
-    if (!row || row.stock < needed(it)) return null;
+    if (!row || row.stock < needed(it)) return false;
   }
 
   const stationName = typeof j.StationName === "string" ? j.StationName : "";
   const starSystem = typeof j.StarSystem === "string" ? j.StarSystem : "";
   const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-  if (!referenceSystem?.trim() || !same(starSystem, referenceSystem)) return null;
-  const marketId = parseMarketId(j.MarketID) ?? "";
-  const stationType = typeof j.StationType === "string" ? j.StationType : null;
-  if (
-    isConstructionDepotStation(filters?.constructionDepots ?? [], {
-      systemName: starSystem,
-      stationName,
-      marketId,
-      stationType,
-    })
-  ) {
-    return null;
-  }
-
-  const commodities = uniqueItems.map((it) => {
-    const row = stockMap.get(it.id)!;
-    const label = itemLabel(it);
-    return {
-      id: it.id,
-      label,
-      spanshCommodity: label,
-      quantityNeeded: needed(it),
-      buyPrice: row.buyPrice,
-      supply: row.stock,
-      dataSource: "journal" as const,
-    };
+  if (!referenceSystem.trim() || !same(starSystem, referenceSystem)) return false;
+  // A construction site takes deliveries and never sells.
+  return !isConstructionDepotStation(constructionDepots, {
+    systemName: starSystem,
+    stationName,
+    marketId: parseMarketId(j.MarketID) ?? "",
+    stationType: typeof j.StationType === "string" ? j.StationType : null,
   });
-
-  let estimatedCost: number | null = 0;
-  for (const c of commodities) {
-    if (c.buyPrice == null) {
-      estimatedCost = null;
-      break;
-    }
-    estimatedCost! += c.buyPrice * c.quantityNeeded;
-  }
-
-  return {
-    referenceSystem: starSystem,
-    groups: [
-      {
-        groupIndex: 0,
-        systemName: starSystem || "—",
-        stationName: stationName || "—",
-        distanceLy: 0,
-        marketId,
-        commodityIds: uniqueItems.map((x) => x.id),
-        commodityLabels: commodities.map((c) => c.label),
-        spanshCommodities: commodities.map((c) => c.spanshCommodity),
-        commodities,
-        estimatedCost,
-        marketUpdatedAt: typeof j.timestamp === "string" ? j.timestamp : null,
-      },
-    ],
-    unresolved: [],
-    dataSource: "market_json",
-    marketTimestamp: typeof j.timestamp === "string" ? j.timestamp : null,
-  };
 }

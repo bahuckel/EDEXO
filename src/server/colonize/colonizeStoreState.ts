@@ -5,7 +5,7 @@
 */
 import { normalizeConstructionProgress } from "../../shared/colonize/constructionProgress";
 import { migrateJournalShopRecord, type JournalShopRecord } from "../../shared/colonize/journalShopHistory";
-import { emptyDepot, syncContributionProgressSample, type DepotInternal, type ResourceInternal } from "./depotState";
+import { emptyDepot, type DepotInternal, type ResourceInternal } from "./depotState";
 import { emptyCarrierStock, type CarrierStock } from "../../shared/colonize/carrierStock";
 import { backupUnreadableJson, readJsonKeepingCorrupt } from "./jsonFs";
 import type { ColonizeStore } from "./colonizeStore";
@@ -40,10 +40,11 @@ export type StateFileV3 = {
 const CARRIER_TRANSFER_KEYS_MAX = 50_000;
 
 export function migrateDepot(raw: unknown): DepotInternal {
-  const d = raw as DepotInternal & { contributions?: unknown };
+  const d = raw as DepotInternal & { progressHistory?: unknown; contributionProgressHistory?: unknown };
   const mid = typeof d.marketId === "string" ? d.marketId : String(d.marketId ?? "");
   const base = emptyDepot(mid || "0");
-  const { contributions: _omitContrib, ...rest } = d;
+  // Up to 1.4.8 every site also kept up to 240 progress samples twice, which nothing read: left out as it loads.
+  const { progressHistory: _p, contributionProgressHistory: _c, ...rest } = d;
   const progress =
     typeof d.progress === "number" && Number.isFinite(d.progress)
       ? normalizeConstructionProgress(d.progress)
@@ -75,10 +76,6 @@ export function migrateDepot(raw: unknown): DepotInternal {
     userArchived: Boolean(d.userArchived),
     resources,
     contributions: Array.isArray(d.contributions) ? d.contributions : [],
-    progressHistory: Array.isArray(d.progressHistory) ? d.progressHistory : [],
-    contributionProgressHistory: Array.isArray(d.contributionProgressHistory)
-      ? d.contributionProgressHistory
-      : [],
     ledger: Array.isArray(d.ledger)
       ? d.ledger.filter(
           (e): e is { at: string; commodityId: string; tons: number } =>
@@ -86,16 +83,6 @@ export function migrateDepot(raw: unknown): DepotInternal {
         )
       : undefined,
   };
-}
-
-export function backfillContributionProgressHistory(d: DepotInternal): void {
-  if (d.contributionProgressHistory.length > 0 || !d.contributions.length || !d.resources.length) return;
-  const ts = d.contributions.reduce<string | null>((best, c) => {
-    if (!c.lastTimestamp) return best;
-    return !best || c.lastTimestamp > best ? c.lastTimestamp : best;
-  }, null);
-  if (!ts) return;
-  syncContributionProgressSample(d, ts);
 }
 
 /**
@@ -174,9 +161,6 @@ export async function load(s: ColonizeStore): Promise<void> {
       }
       s.journal.depots = next;
       s.reEngageDepotsWithConstructionData();
-      for (const d of Object.values(s.journal.depots)) {
-        s.backfillContributionProgressHistory(d);
-      }
     } else {
       s.journal.depots = {};
     }

@@ -30,8 +30,6 @@ function snap(over: Partial<ColonizeSnapshot> = {}): ColonizeSnapshot {
   return {
     ownColonies: [],
     journalDir: "J",
-    journalDirConfigured: true,
-    edsmApiKeyPresent: false,
     wingRoster: [],
     carriers: [{ ...emptyCarrierStock("3700000001"), reportedTons: 500, lastEventIso: "2026-10-20T09:00:00Z" }],
     liveJournalPath: null,

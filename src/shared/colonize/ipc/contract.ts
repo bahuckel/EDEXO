@@ -25,8 +25,8 @@ import type { MaterialBuyListing } from "../materialBuyIndexTypes";
 import type { MaterialBuyScanStatus } from "../materialBuyScanStatus";
 import type { ConstructionSiteHit, SiteNeeds } from "../siteLookup";
 import type { PartyCarrier } from "../tradeParty";
-import type { SpanshSystemDebugClientResult } from "../spanshSystemDebugTypes";
-import type { BasketCheckoutBundle, CheckoutRoutingMode, ColonizeSnapshot, SupplyMarketRow } from "../types";
+import type { DockedStationRef } from "../stationFilter";
+import type { BasketCheckoutBundle, ColonizeSnapshot, SupplyMarketRow } from "../types";
 import type { WingMember } from "../wingManifest";
 
 /**
@@ -37,7 +37,6 @@ import type { WingMember } from "../wingManifest";
 export const COLONIZE_INVOKE = {
   getSnapshot: true,
   readMarketSupplyBrief: true,
-  debugSpanshSystem: true,
   setDepotArchived: true,
   checkoutBasketMulti: true,
   scheduleActiveBasketScan: true,
@@ -59,6 +58,7 @@ export const COLONIZE_INVOKE = {
   importInaraFile: true,
   clearSavedBuyData: true,
   askSpanshForMaterials: true,
+  askSpanshForSystem: true,
 } as const satisfies Record<keyof ColonizeInvoke, true>;
 
 /** Every push, by listener method (keys only, as above). */
@@ -90,28 +90,6 @@ export type CheckoutBasketItemPayload = {
   quantityTons: number;
 };
 
-export type CheckoutFiltersPayload = {
-  maxDistanceLy?: number | null;
-  minSupply?: number | null;
-  largePadOnly?: boolean;
-  minLandingPad?: "any" | "M" | "L";
-  stationKind?: "any" | "space" | "ground";
-  excludeFleetCarriers?: boolean;
-  includePlanetaryAndGround?: boolean;
-  constructionSystems?: string[];
-  dockedStation?: { systemName: string; stationName: string } | null;
-  constructionDepots?: ConstructionDepotRef[];
-  maxSystemsPerMaterial?: number | null;
-  knownShopStations?: { systemName: string; stationName: string }[];
-  shopMarketSnapshots?: {
-    systemName: string;
-    stationName: string;
-    marketId?: string;
-    constructionDistanceLy?: number | null;
-    offers: { commodityId: string; label: string; supply: number; buyPrice: number | null }[];
-  }[];
-};
-
 export type InaraImportOutcome =
   | {
       ok: true;
@@ -131,22 +109,14 @@ export type ColonizeInvoke = {
   setDepotArchived: (marketId: string, archived: boolean) => Promise<ColonizeSnapshot>;
   /** Reads Market.json from the configured journal folder; the caller does not choose it. */
   readMarketSupplyBrief: () => Promise<MarketSupplyBriefResponse>;
-  debugSpanshSystem: (payload: {
-    systemName: string;
-    includeStationMarkets?: boolean;
-    stationNameFilter?: string;
-  }) => Promise<SpanshSystemDebugClientResult>;
   /** One IPC for all construction refs — main runs the per-ref loop with yields. */
   checkoutBasketMulti: (payload: {
     referenceSystems: string[];
-    journalDir?: string | null;
-    includePlanetaryAndGround?: boolean;
-    filters?: CheckoutFiltersPayload;
-    routingMode?: CheckoutRoutingMode;
-    skipCache?: boolean;
-    forceLiveScan?: boolean;
-    cacheOnly?: boolean;
     items: CheckoutBasketItemPayload[];
+    dockedStation?: DockedStationRef | null;
+    constructionDepots?: ConstructionDepotRef[];
+    /** Ask Spansh and EDSM now; otherwise the answer comes from the saved sellers alone. */
+    live?: boolean;
   }) => Promise<{ ok: true; bundle: BasketCheckoutBundle } | Fail>;
   scheduleActiveBasketScan: (payload: {
     referenceSystem: string;
@@ -223,6 +193,8 @@ export type ColonizeInvoke = {
   clearSavedBuyData: (payload?: { scope?: ClearBuyDataScope }) => Promise<{ ok: true; scope: ClearBuyDataScope } | Fail>;
   /** Search → Ask Spansh: sellers of each commodity asked for, near a system, saved with the others. */
   askSpanshForMaterials: (payload: { query: string; referenceSystem: string }) => Promise<{ ok: true; saved: number } | Fail>;
+  /** Search → Ask Spansh: everything one system's markets sell, saved with the others. */
+  askSpanshForSystem: (payload: { systemName: string }) => Promise<{ ok: true; system: string; saved: number } | Fail>;
 };
 
 /** Every push from main, by listener method → payload. */

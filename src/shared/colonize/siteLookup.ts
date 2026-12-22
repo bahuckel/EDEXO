@@ -52,7 +52,6 @@ export type SiteNeeds =
       complete: boolean;
       /** When Raven Colonial last heard about the project. */
       updatedAt: string | null;
-      linkedCarriers: number;
     };
 
 function asObj(v: unknown): Record<string, unknown> | null {
@@ -142,6 +141,5 @@ export function parseRavenProject(project: unknown): SiteNeeds {
     totalTons: num(p.maxNeed),
     complete: p.complete === true,
     updatedAt: str(p.timestamp) || null,
-    linkedCarriers: Array.isArray(p.linkedFC) ? p.linkedFC.length : 0,
   };
 }

@@ -96,7 +96,6 @@ describe("Raven Colonial projects", () => {
       found: true,
       remainingTons: 150,
       totalTons: 900,
-      linkedCarriers: 2,
       buildType: "coriolis",
     });
     expect(parseRavenProject(null)).toEqual({ found: false });

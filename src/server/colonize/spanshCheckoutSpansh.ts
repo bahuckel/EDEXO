@@ -7,8 +7,8 @@ import { parseMarketId } from "../../shared/colonize/marketId";
 import { basketItemId, itemLabel } from "../../shared/colonize/commodityKey";
 import { spanshPrimaryStationSearchFilters } from "../../shared/colonize/spanshCommodity";
 import type { MaterialBuyIndex } from "./materialBuyIndex";
-import type { BasketCheckoutItem, CheckoutFilters } from "../../shared/colonize/types";
-import { isConstructionDepotStation } from "../../shared/colonize/constructionDepot";
+import type { BasketCheckoutItem } from "../../shared/colonize/types";
+import { isConstructionDepotStation, type ConstructionDepotRef } from "../../shared/colonize/constructionDepot";
 import {
   normalizeSpanshMarketArray,
   pickSpanshCommodityFromSearchResults,
@@ -17,8 +17,8 @@ import {
 } from "./spanshStationBuySearch";
 import { enrichHitsWithBodyNames } from "./spanshStationBody";
 import { stationMarketSellsNeed } from "../../shared/colonize/stationSellOffer";
-import type { NearestHit, SpanshBuyPayload, SpanshStationResult, Unified } from "./checkoutStationMap";
-import { SPANSH_RESULTS_INGEST_MAX, isKnownShopStation, mergeStation, noteNearestHit, stationKey, stationSellsNeed } from "./checkoutStationMap";
+import type { SpanshBuyPayload, SpanshStationResult, Unified } from "./checkoutStationMap";
+import { SPANSH_RESULTS_INGEST_MAX, mergeStation, stationKey } from "./checkoutStationMap";
 import { filterHitsForBuyIndex, hitsFromBuyPayload } from "./checkoutIndexBridge";
 
 export function spanshSearchHitCount(search: { count?: number; results?: unknown[] } | null): number {
@@ -32,11 +32,8 @@ export async function resolveSpanshCommodityName(
   id: string,
   name: string,
   nameLocalised: string,
-): Promise<{ spansh: string | null; tried: string[]; buyPayload: SpanshBuyPayload | null }> {
-  const tried: string[] = [];
-
+): Promise<{ spansh: string | null; buyPayload: SpanshBuyPayload | null }> {
   for (const filter of spanshPrimaryStationSearchFilters(name, nameLocalised, id)) {
-    tried.push(`search:${filter.field}:${filter.value}`);
     const search = await searchSpanshBuyStations({
       referenceSystem,
       commodityFilterName: filter.value,
@@ -50,71 +47,28 @@ export async function resolveSpanshCommodityName(
       null;
     return {
       spansh,
-      tried,
       buyPayload: spanshSearchToBuyPayload(search!) as SpanshBuyPayload,
     };
   }
 
-  return { spansh: null, tried, buyPayload: null };
+  return { spansh: null, buyPayload: null };
 }
 
-export function needHasBuySeller(
-  need: { id: string; label: string },
-  stationByKey: Map<string, Unified>,
-  nearestHitByNeed: Map<string, NearestHit>,
-): boolean {
-  const recorded = nearestHitByNeed.get(need.id);
-  if (recorded) {
-    const st = stationByKey.get(recorded.stationKey);
-    if (st && stationSellsNeed(st, need, recorded.spansh)) return true;
-  }
-  for (const st of stationByKey.values()) {
-    if (stationSellsNeed(st, need)) return true;
-  }
-  return false;
-}
+/** One material's answer from Spansh, and the name it goes by there. */
+export type SpanshBuyAnswer = { id: string; label: string; spansh: string; buyPayload: SpanshBuyPayload };
 
 export function ingestSpanshBuyResults(
-  spanshResolved: Array<{
-    id: string;
-    label: string;
-    spansh: string;
-    buyPayload: SpanshBuyPayload | null;
-  }>,
+  answers: SpanshBuyAnswer[],
   stationByKey: Map<string, Unified>,
-  nearestHitByNeed: Map<string, NearestHit>,
-  searchFilters: CheckoutFilters,
-  filters: CheckoutFilters,
+  constructionDepots: ConstructionDepotRef[],
 ): void {
-  for (const row of spanshResolved) {
-    if (!row.buyPayload || !row.id) continue;
+  for (const row of answers) {
     const results = Array.isArray(row.buyPayload.results) ? row.buyPayload.results.slice(0, SPANSH_RESULTS_INGEST_MAX) : [];
-    let nearestRecorded = false;
     for (const r of results) {
       const normR: SpanshStationResult = { ...r, market: normalizeSpanshMarketArray(r.market) };
-      if (!passesBuyGatherFilters(normR, searchFilters)) continue;
+      const depotArgs = stationResultDepotArgs(normR);
+      if (!depotArgs.stationName.trim() || isConstructionDepotStation(constructionDepots, depotArgs)) continue;
       if (!stationMarketSellsNeed(normR.market, { id: row.id, label: row.label }, row.spansh)) continue;
-      const k = stationKey(normR);
-      if (!nearestRecorded) {
-        noteNearestHit(
-          nearestHitByNeed,
-          row.id,
-          k,
-          row.spansh,
-          typeof normR.distance === "number" ? normR.distance : undefined,
-          "spansh",
-        );
-        nearestRecorded = true;
-      }
-      stationByKey.set(k, mergeStation(stationByKey.get(k), normR, row.spansh, "spansh", row.id));
-    }
-    for (const r of results) {
-      const normR: SpanshStationResult = { ...r, market: normalizeSpanshMarketArray(r.market) };
-      if (!passesBuyGatherFilters(normR, searchFilters)) continue;
-      if (!stationMarketSellsNeed(normR.market, { id: row.id, label: row.label }, row.spansh)) continue;
-      const systemName = typeof normR.system_name === "string" ? normR.system_name : "";
-      const stationName = typeof normR.name === "string" ? normR.name : "";
-      if (!isKnownShopStation(filters, systemName, stationName)) continue;
       const k = stationKey(normR);
       stationByKey.set(k, mergeStation(stationByKey.get(k), normR, row.spansh, "spansh", row.id));
     }
@@ -135,13 +89,6 @@ function stationResultDepotArgs(r: SpanshStationResult): {
   };
 }
 
-/** Buy gather: only exclude construction depots — not pad/fleet/surface user prefs. */
-function passesBuyGatherFilters(r: SpanshStationResult, filters: CheckoutFilters): boolean {
-  const args = stationResultDepotArgs(r);
-  if (!args.stationName.trim()) return false;
-  return !isConstructionDepotStation(filters.constructionDepots ?? [], args);
-}
-
 /**
  * Background / warmup: one commodity Spansh scan → persist all station hits.
  *
@@ -154,7 +101,7 @@ export async function scanAndPersistMaterialHits(args: {
   index: MaterialBuyIndex;
   referenceSystem: string;
   item: BasketCheckoutItem;
-  constructionDepots?: CheckoutFilters["constructionDepots"];
+  constructionDepots?: ConstructionDepotRef[];
   alsoFor?: BasketCheckoutItem[];
 }): Promise<number> {
   const id = basketItemId(args.item);

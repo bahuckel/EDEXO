@@ -103,13 +103,12 @@ export function SearchView({ m }: { m: ColonizeModel }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await api.debugSpanshSystem({ systemName: q, includeStationMarkets: false });
+      const res = await api.askSpanshForSystem({ systemName: q });
       if (!res.ok) {
-        setError(res.err ?? "Spansh did not answer.");
+        setError(res.err);
         return;
       }
-      const sys = (res.resolvedSystem ?? q).trim();
-      const saved = typeof res.buyIndexRowsSaved === "number" ? res.buyIndexRowsSaved : 0;
+      const { system: sys, saved } = res;
       setNotice(saved > 0 ? `Saved ${saved.toLocaleString("en-US")} offers from ${sys}.` : `Spansh knows no market in ${sys} that sells to commanders.`);
       const again = await api.searchBuyIndexSystem({ query: sys });
       if (again.ok) setStations(again.stations);

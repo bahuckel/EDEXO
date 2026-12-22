@@ -3,22 +3,20 @@ import { parseMarketId } from "../../shared/colonize/marketId";
 import { commodityNeedMatchesLabel } from "../../shared/colonize/commodityKey";
 import type { MaterialBuyListing, MaterialBuyStationHit } from "../../shared/colonize/materialBuyIndexTypes";
 import type { MaterialBuyIndex } from "./materialBuyIndex";
-import type { CheckoutFilters, CheckoutOfferSource } from "../../shared/colonize/types";
-import { isConstructionDepotStation } from "../../shared/colonize/constructionDepot";
+import type { CheckoutOfferSource } from "../../shared/colonize/types";
+import { isConstructionDepotStation, type ConstructionDepotRef } from "../../shared/colonize/constructionDepot";
 import { isCommanderBuyOffer } from "../../shared/colonize/stationSellOffer";
 import { normSystemName } from "../../shared/colonize/stationFilter";
 import { constructionHopLy, lyOrLast, toLy } from "../../shared/colonize/systemDistanceLy";
-import { assignNearestStationPerCommodity, orderHitsByDijkstraReach } from "../../shared/colonize/dijkstraStationReach";
+import { orderHitsNearestFirst } from "../../shared/colonize/buyStationSort";
 import { normalizeSpanshMarketArray } from "./spanshStationBuySearch";
-import type { NearestHit, SpanshBuyPayload, SpanshStationResult, Unified } from "./checkoutStationMap";
+import type { SpanshBuyPayload, SpanshStationResult, Unified } from "./checkoutStationMap";
 import {
   SPANSH_RESULTS_INGEST_MAX,
   buildStationsByNeedId,
   inferSpanshLabelFromPayload,
   isPlanetaryOrGroundInstallation,
   mergeStation,
-  noteNearestHit,
-  noteNearestHitsForNeeds,
   pseudoFromIndexedHit,
   spanshBodyName,
   stationSellsNeed,
@@ -29,12 +27,12 @@ const MATERIAL_LISTING_MAX = 40;
 
 export function filterHitsForBuyIndex(
   hits: MaterialBuyStationHit[],
-  depots: CheckoutFilters["constructionDepots"] = [],
+  depots: ConstructionDepotRef[] = [],
 ): MaterialBuyStationHit[] {
   return hits.filter(
     (h) =>
       isCommanderBuyOffer(h.supply, h.buyPrice) &&
-      !isConstructionDepotStation(depots ?? [], {
+      !isConstructionDepotStation(depots, {
         systemName: h.systemName,
         stationName: h.stationName,
         marketId: h.marketId,
@@ -133,10 +131,8 @@ export function hydrateStationMapFromIndex(
   referenceSystem: string,
   preNeeds: Array<{ id: string; label: string; quantityTons: number }>,
   stationByKey: Map<string, Unified>,
-  nearestHitByNeed: Map<string, NearestHit>,
-  constructionDepots: CheckoutFilters["constructionDepots"] = [],
+  constructionDepots: ConstructionDepotRef[] = [],
 ): void {
-  const hitsByCommodity = new Map<string, MaterialBuyStationHit[]>();
   for (const need of preNeeds) {
     if (!need.id) continue;
     const cached = index.getAllStationsForNeed(
@@ -147,8 +143,6 @@ export function hydrateStationMapFromIndex(
       referenceSystem,
       constructionDepots,
     );
-    if (!cached.length) continue;
-    hitsByCommodity.set(need.id, cached);
     for (const hit of cached) {
       if (isConstructionDepotHit(constructionDepots, hit)) continue;
       const k = buyStationPlaceKey(hit);
@@ -164,24 +158,6 @@ export function hydrateStationMapFromIndex(
       );
     }
   }
-
-  const assigned = assignNearestStationPerCommodity({
-    originSystem: referenceSystem,
-    needs: preNeeds,
-    hitsByCommodity,
-  });
-  for (const [needId, hit] of assigned) {
-    noteNearestHit(
-      nearestHitByNeed,
-      needId,
-      buyStationPlaceKey(hit),
-      hit.spanshCommodity,
-      hit.distanceLy,
-      hit.dataSource,
-    );
-  }
-
-  noteNearestHitsForNeeds(preNeeds, stationByKey, nearestHitByNeed);
 }
 
 export function persistStationHitsToIndex(
@@ -189,7 +165,7 @@ export function persistStationHitsToIndex(
   referenceSystem: string,
   preNeeds: Array<{ id: string; label: string }>,
   stationByKey: Map<string, Unified>,
-  constructionDepots: CheckoutFilters["constructionDepots"] = [],
+  constructionDepots: ConstructionDepotRef[] = [],
 ): void {
   const sellersByNeed = buildStationsByNeedId(stationByKey);
   for (const need of preNeeds) {
@@ -197,7 +173,7 @@ export function persistStationHitsToIndex(
     const hits: MaterialBuyStationHit[] = [];
     for (const st of sellersByNeed.get(need.id) ?? []) {
       if (
-        isConstructionDepotStation(constructionDepots ?? [], {
+        isConstructionDepotStation(constructionDepots, {
           systemName: st.systemName,
           stationName: st.stationName,
           marketId: st.marketId,
@@ -216,25 +192,23 @@ export function persistStationHitsToIndex(
 }
 
 export function isConstructionDepotHit(
-  depots: CheckoutFilters["constructionDepots"],
+  depots: ConstructionDepotRef[],
   hit: Pick<MaterialBuyStationHit, "systemName" | "stationName" | "marketId" | "stationType">,
 ): boolean {
-  return Boolean(depots?.length && isConstructionDepotStation(depots, hit));
+  return depots.length > 0 && isConstructionDepotStation(depots, hit);
 }
 
 export function buildMaterialListings(
-  index: MaterialBuyIndex | null,
+  index: MaterialBuyIndex,
   referenceSystem: string,
   preNeeds: Array<{ id: string; label: string; quantityTons: number }>,
   stationByKey: Map<string, Unified>,
   liveScannedIds: Set<string>,
   distanceBySystem: Record<string, number> = {},
-  distanceOrigin?: string,
-  constructionDepots: CheckoutFilters["constructionDepots"] = [],
+  constructionDepots: ConstructionDepotRef[] = [],
   /** Hits already fetched with identical args — skips re-scanning the index per need. */
   precomputedIndexHits?: Map<string, MaterialBuyStationHit[]>,
 ): MaterialBuyListing[] {
-  const distRef = distanceOrigin?.trim() || referenceSystem;
   const sellersByNeed = buildStationsByNeedId(stationByKey);
   const out: MaterialBuyListing[] = [];
   for (const need of preNeeds) {
@@ -252,15 +226,15 @@ export function buildMaterialListings(
     };
     const indexHits = precomputedIndexHits
       ? precomputedIndexHits.get(need.id) ?? []
-      : index?.getAllStationsForNeed(
+      : index.getAllStationsForNeed(
           referenceSystem,
           need.id,
           need.label,
           distanceBySystem,
-          distRef,
+          referenceSystem,
           constructionDepots,
-        ) ?? [];
-    for (const h of orderHitsByDijkstraReach(distRef, indexHits, distanceBySystem)) {
+        );
+    for (const h of orderHitsNearestFirst(referenceSystem, indexHits, distanceBySystem)) {
       if (!isConstructionDepotHit(constructionDepots, h)) addHit(h);
     }
     for (const st of sellersByNeed.get(need.id) ?? []) {
@@ -275,18 +249,16 @@ export function buildMaterialListings(
       }
       const sell = stationSellsNeed(st, need);
       if (!sell) continue;
-      addHit(hitFromUnified(st, sell, distRef, distanceBySystem));
+      addHit(hitFromUnified(st, sell, referenceSystem, distanceBySystem));
     }
-    const stations = orderHitsByDijkstraReach(distRef, [...byKey.values()], distanceBySystem).slice(
+    const stations = orderHitsNearestFirst(referenceSystem, [...byKey.values()], distanceBySystem).slice(
       0,
       MATERIAL_LISTING_MAX,
     );
     if (!stations.length) continue;
     const servedFromCache =
       !liveScannedIds.has(need.id) &&
-      (index?.hasCheckoutData(referenceSystem, need.id, need.label) ||
-        index?.hasCheckoutDataAnyRef(need.id, need.label) ||
-        false);
+      (index.hasCheckoutData(referenceSystem, need.id, need.label) || index.hasCheckoutDataAnyRef(need.id, need.label));
     out.push({
       id: need.id,
       label: need.label,

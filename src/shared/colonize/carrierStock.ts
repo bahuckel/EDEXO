@@ -10,8 +10,8 @@ import type { ShipCargoLine } from "./types";
  *
  * So the breakdown is accumulated from transfers and the total is read from stats — and the two
  * will not agree, because the replay window starts mid-history and anything loaded before it is
- * invisible. That difference is kept as `unattributedTons` and shown, rather than hidden behind a
- * number that looks exact. A confidently wrong "you already have 400 t" costs a wasted trip.
+ * invisible. A confidently wrong "you already have 400 t" costs a wasted trip, so a carrier counts only once the
+ * commander switches it on.
  */
 
 export type CarrierKind = "fleet" | "squadron" | "unknown";
@@ -71,25 +71,6 @@ export function parseCarrierKind(raw: unknown): CarrierKind {
 
 export function carrierDisplayName(c: CarrierStock): string {
   return c.name.trim() || c.callsign.trim() || `Carrier ${c.carrierId}`;
-}
-
-/** Tons the breakdown accounts for. */
-export function derivedTons(c: CarrierStock): number {
-  let total = 0;
-  for (const tons of Object.values(c.tonsByCommodity)) total += tons;
-  return total;
-}
-
-/**
- * Tons the carrier reports holding that no transfer in the window explains.
- *
- * Positive is the normal case — cargo loaded before the replay window. Negative would mean we
- * counted transfers for cargo that has since left by a route we cannot see; both are worth
- * showing, so the sign is preserved.
- */
-export function unattributedTons(c: CarrierStock): number | null {
-  if (c.reportedTons == null) return null;
-  return c.reportedTons - derivedTons(c);
 }
 
 function addTons(c: CarrierStock, id: string, label: string, delta: number): void {
@@ -266,17 +247,4 @@ export function carrierHaulIds(text: string | null | undefined): Set<string> {
     /* unreadable: nothing switched on */
   }
   return new Set(Object.keys(parseCarrierHaul(raw) ?? {}));
-}
-
-/** Per-carrier tons of one commodity, for the hover breakdown. */
-export function carrierTonsFor(
-  carriers: CarrierStock[],
-  needId: string,
-): { carrierId: string; name: string; kind: CarrierKind; tons: number }[] {
-  const out: { carrierId: string; name: string; kind: CarrierKind; tons: number }[] = [];
-  for (const c of carriers) {
-    const tons = c.tonsByCommodity[needId] ?? 0;
-    if (tons > 0) out.push({ carrierId: c.carrierId, name: carrierDisplayName(c), kind: c.kind, tons });
-  }
-  return out;
 }

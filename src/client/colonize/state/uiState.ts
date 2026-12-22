@@ -47,29 +47,21 @@ export type UiAction =
   | { type: "setHudFollow"; marketId: string | null };
 
 const DEFAULT_CHECKOUT_FILTERS: CheckoutFilterState = {
-  includePlanetaryAndGround: true,
   showPlanetary: true,
   maxDistanceLy: "",
   minSupply: "",
   minLandingPad: "any",
-  stationKind: "any",
-  largePadOnly: false,
   excludeFleetCarriers: false,
 };
 
 function parseCheckoutFilters(raw: unknown): CheckoutFilterState | null {
   if (!raw || typeof raw !== "object") return null;
   const j = raw as Partial<CheckoutFilterState>;
-  const minLandingPad = parseMinLandingPad(j.minLandingPad);
-  const showPlanetary = typeof j.showPlanetary === "boolean" ? j.showPlanetary : true;
   return {
-    includePlanetaryAndGround: showPlanetary,
-    showPlanetary,
+    showPlanetary: typeof j.showPlanetary === "boolean" ? j.showPlanetary : true,
     maxDistanceLy: typeof j.maxDistanceLy === "string" ? j.maxDistanceLy : "",
     minSupply: typeof j.minSupply === "string" ? j.minSupply : "",
-    minLandingPad,
-    stationKind: showPlanetary ? "any" : "space",
-    largePadOnly: minLandingPad === "L",
+    minLandingPad: parseMinLandingPad(j.minLandingPad),
     excludeFleetCarriers: j.excludeFleetCarriers === true,
   };
 }

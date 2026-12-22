@@ -107,8 +107,6 @@ describe("buildLogisticsPlan with coordinates", () => {
     lastTimestamp: null,
     resources: [row("Steel", 50), row("Titanium", 50), row("Aluminium", 50)],
     contributions: [],
-    progressHistory: [],
-    contributionProgressHistory: [],
   };
   const listings: MaterialBuyListing[] = [
     { id: "steel", label: "Steel", quantityNeeded: 50, servedFromCache: true, stations: [hit("East", "10", 40, "Steel")] },

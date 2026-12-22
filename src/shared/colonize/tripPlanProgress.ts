@@ -250,25 +250,6 @@ export function isTripFullyComplete(trip: HaulTrip, completed: Set<string>): boo
   return ids.every((id) => completed.has(id));
 }
 
-function consumeCompletedDeliverLines(
-  trip: HaulTrip,
-  delta: Map<string, Map<string, number>>,
-  completed: Set<string>,
-): void {
-  for (const stop of trip.stops) {
-    if (stop.kind !== "deliver" || !stop.deliveries?.length) continue;
-    for (const depot of stop.deliveries) {
-      const row = delta.get(depot.depotMarketId);
-      if (!row) continue;
-      for (const m of depot.materials) {
-        const lineId = tripDeliverLineId(trip.tripNumber, stop.stopIndex, depot.depotMarketId, m.commodityId);
-        if (!completed.has(lineId)) continue;
-        row.set(m.commodityId, Math.max(0, (row.get(m.commodityId) ?? 0) - m.tons));
-      }
-    }
-  }
-}
-
 function autoCompleteDeliverLines(
   trip: HaulTrip,
   delta: Map<string, Map<string, number>>,
@@ -288,43 +269,6 @@ function autoCompleteDeliverLines(
           row.set(m.commodityId, avail - m.tons);
         }
       }
-    }
-  }
-}
-
-/** True once every delivery this trip schedules has been ticked off. */
-function tripDeliveriesComplete(trip: HaulTrip, completed: Set<string>): boolean {
-  let sawDelivery = false;
-  for (const stop of trip.stops) {
-    if (stop.kind !== "deliver" || !stop.deliveries?.length) continue;
-    for (const depot of stop.deliveries) {
-      for (const m of depot.materials) {
-        sawDelivery = true;
-        if (!completed.has(tripDeliverLineId(trip.tripNumber, stop.stopIndex, depot.depotMarketId, m.commodityId))) {
-          return false;
-        }
-      }
-    }
-  }
-  return sawDelivery;
-}
-
-/**
- * Account for goods an earlier trip has already bought so the next trip's auto-detect
- * sees only what is left of the hold.
- *
- * Skipped once the trip's deliveries are done: those tons were unloaded at the site and
- * are not in the hold any more, so subtracting them drove the pool negative and stopped
- * every later trip from ever auto-completing its buy lines.
- */
-function consumeCompletedBuyLines(trip: HaulTrip, cargoPool: Map<string, number>, completed: Set<string>): void {
-  if (tripDeliveriesComplete(trip, completed)) return;
-  for (const stop of trip.stops) {
-    if (stop.kind !== "buy") continue;
-    for (const b of stop.buys) {
-      const lineId = tripBuyLineId(trip.tripNumber, stop.stopIndex, b.commodityId);
-      if (!completed.has(lineId)) continue;
-      cargoPool.set(b.commodityId, Math.max(0, (cargoPool.get(b.commodityId) ?? 0) - b.buyTons));
     }
   }
 }
@@ -352,9 +296,8 @@ export function syncTripLineCompletions(
   snapshot: TripPlanSnapshot,
   depots: DepotSnapshot[],
   cargoByKey: Map<string, number>,
-  manualCompleted: string[],
 ): string[] {
-  return [...walkTripProgress(snapshot, depots, cargoByKey, manualCompleted).completed];
+  return [...walkTripProgress(snapshot, depots, cargoByKey).completed];
 }
 
 /** The walk syncTripLineCompletions makes, keeping the trip it stopped at and the cargo left over after that trip. */
@@ -362,18 +305,12 @@ function walkTripProgress(
   snapshot: TripPlanSnapshot,
   depots: DepotSnapshot[],
   cargoByKey: Map<string, number>,
-  manualCompleted: string[],
 ): { completed: Set<string>; trip: HaulTrip | null; pool: Map<string, number> } {
-  const completed = new Set(manualCompleted);
+  const completed = new Set<string>();
   const delta = contributionDeltaTons(depots, snapshot.baselineContributions);
   const cargoPool = new Map(cargoByKey);
 
   for (const trip of snapshot.plan.trips) {
-    consumeCompletedDeliverLines(trip, delta, completed);
-    consumeCompletedBuyLines(trip, cargoPool, completed);
-
-    if (isTripFullyComplete(trip, completed)) continue;
-
     autoCompleteDeliverLines(trip, delta, completed);
     /*
       Every delivery of the trip landed: its buys were made, though the cargo has left the hold. Without hand ticks
@@ -407,9 +344,8 @@ export function tripBuyProgress(
   snapshot: TripPlanSnapshot,
   depots: DepotSnapshot[],
   cargoByKey: Map<string, number>,
-  manualCompleted: string[],
 ): { completed: Set<string>; trip: HaulTrip | null; haveByLineId: Map<string, number> } {
-  const walk = walkTripProgress(snapshot, depots, cargoByKey, manualCompleted);
+  const walk = walkTripProgress(snapshot, depots, cargoByKey);
   const haveByLineId = new Map<string, number>();
   if (walk.trip) {
     const pool = new Map(walk.pool);

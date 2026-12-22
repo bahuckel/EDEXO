@@ -107,11 +107,10 @@ describe("applyJournalLine", () => {
     expect(steelContribution(state)).toBe(100);
   });
 
-  it("records a progress sample per distinct reading", () => {
+  it("keeps the site's latest progress reading", () => {
     const state = createJournalState();
     replay(state);
-    const depot = state.depots[String(MARKET_ID)]!;
-    expect(depot.progressHistory.map((p) => p.progress)).toEqual([0.1, 0.2, 0.25]);
+    expect(state.depots[String(MARKET_ID)]!.progress).toBe(0.25);
   });
 
   it("tracks the wing across WingJoin and WingAdd", () => {
@@ -167,14 +166,6 @@ describe("replaying the same journal is idempotent", () => {
 
     expect(steelContribution(twice)).toBe(steelContribution(once));
     expect(steelContribution(twice)).toBe(100);
-  });
-
-  it("does not duplicate progress history", () => {
-    const twice = createJournalState();
-    replay(twice);
-    replay(twice);
-    const depot = twice.depots[String(MARKET_ID)]!;
-    expect(depot.progressHistory.map((p) => p.progress)).toEqual([0.1, 0.2, 0.25]);
   });
 
   it("keeps contributions recorded before the replayed window", () => {

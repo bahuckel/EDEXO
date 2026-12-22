@@ -24,8 +24,6 @@ function site(marketId: string, system: string, label = "Hutton Halt", provided 
     contributions: provided
       ? [{ commodityId: "steel", name: "Steel", nameLocalised: "Steel", totalTons: provided, lastTimestamp: null }]
       : [],
-    progressHistory: [],
-    contributionProgressHistory: [],
   } as DepotSnapshot;
 }
 
@@ -93,7 +91,7 @@ describe("two sites with one name", () => {
       createdAt: "2026-09-24T00:00:00Z",
     };
     /** Only the Achenar site has received its 50 t since the plan was made. */
-    const done = syncTripLineCompletions(snap, [site("100", "Sol"), site("200", "Achenar", "Hutton Halt", 50)], new Map(), []);
+    const done = syncTripLineCompletions(snap, [site("100", "Sol"), site("200", "Achenar", "Hutton Halt", 50)], new Map());
     expect(done).toContain(tripDeliverLineId(1, 1, "200", "steel"));
     expect(done).not.toContain(tripDeliverLineId(1, 1, "100", "steel"));
   });

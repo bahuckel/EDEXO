@@ -18,13 +18,11 @@ const TWO_HOURS = 2 * 60 * 60_000;
 let seen: PlannerCheckouts | null = null;
 function Probe({ bundle }: { bundle: BasketCheckoutBundle | null }) {
   seen = usePlannerCheckouts({
-    isActive: true,
     activeDepots: [],
     cargoByKey: new Map(),
     checkoutBundle: bundle,
     bannedStations: [],
     constructionRefSystems: [],
-    constructionSiteSystems: [],
     homeSystem: "",
   });
   return null;

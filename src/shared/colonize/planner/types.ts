@@ -67,7 +67,6 @@ export type TripStop = {
   /** Largest pad (L, M, S) and light seconds from the arrival star, when known (1.3.0). */
   pad?: string | null;
   arrivalLs?: number | null;
-  recentShop?: boolean;
   boughtBefore?: boolean;
   /** Ly from construction/colonization system to this seller. */
   constructionDistanceLy?: Ly;

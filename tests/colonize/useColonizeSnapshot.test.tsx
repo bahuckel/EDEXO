@@ -16,8 +16,6 @@ function snap(over: Partial<ColonizeSnapshot> = {}): ColonizeSnapshot {
   return {
     ownColonies: [],
     journalDir: "J",
-    journalDirConfigured: true,
-    edsmApiKeyPresent: false,
     wingRoster: [],
     carriers: [],
     liveJournalPath: null,

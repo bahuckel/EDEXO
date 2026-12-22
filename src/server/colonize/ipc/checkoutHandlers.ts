@@ -6,9 +6,9 @@ import { errMessage, type ColonizeHandlers, type IpcContext } from "./handlerTyp
 import {
   asRecord,
   parseCheckoutItems,
-  parseCheckoutRequest,
   parseConstructionDepots,
   parseDistanceBySystem,
+  parseDockedStation,
   parseSystemNames,
 } from "./payload";
 
@@ -86,20 +86,21 @@ export function checkoutHandlers({ store, buyIndex }: IpcContext) {
       }
     },
 
-    /** Batched cache-only checkout: one request for all construction refs (instead of one per ref). */
+    /** One request for all construction refs, from the saved sellers unless `live` asks Spansh and EDSM now. */
     checkoutBasketMulti: async (payload) => {
       if (!payload || typeof payload !== "object") return { ok: false as const, err: "Invalid payload." };
       const p = asRecord(payload);
-      const { journalDir: asked, filters, routingMode, skipCache, forceLiveScan, cacheOnly } = parseCheckoutRequest(p);
       /*
         The docked market is read from this server's own journal folder, never from a folder the request names
-        (review 2026-11-07 §7): the page only ever echoed the snapshot's, which a LAN page gets without its home folder.
+        (review 2026-11-07 §7).
       */
-      const journalDir = asked ? store.getJournalDir().trim() || null : null;
+      const journalDir = store.getJournalDir().trim() || null;
       const refs = parseSystemNames(p.referenceSystems);
       if (!refs.length) return { ok: false as const, err: "No reference systems." };
       const items = parseCheckoutItems(p.items);
       if (items.length === 0) return { ok: false as const, err: "Basket is empty." };
+      const dockedStation = parseDockedStation(p.dockedStation);
+      const constructionDepots = parseConstructionDepots(p.constructionDepots);
       const index = buyIndex();
       try {
         const plans: Awaited<ReturnType<typeof runBasketCheckout>>[] = [];
@@ -109,12 +110,10 @@ export function checkoutHandlers({ store, buyIndex }: IpcContext) {
               referenceSystem: ref,
               items,
               journalDir,
-              filters,
-              routingMode,
-              skipCache,
-              forceLiveScan,
-              cacheOnly,
-              materialIndex: index,
+              dockedStation,
+              constructionDepots,
+              index,
+              live: p.live === true,
             }),
           );
           // Keep the event loop breathing between refs.

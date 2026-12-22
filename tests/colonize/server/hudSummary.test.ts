@@ -24,8 +24,6 @@ const depot = (marketId: string, label: string, last: string, res: [string, numb
     lastTimestamp: last,
     resources: res.map(([n, required, provided]) => ({ name: n.toLowerCase(), nameLocalised: n, required, provided, payment: 1 })),
     contributions: [],
-    progressHistory: [],
-    contributionProgressHistory: [],
   }) as DepotSnapshot;
 
 const A = depot("1", "Alpha Port", "2026-10-01T00:00:00Z", [["Steel", 1000, 400], ["Titanium", 200, 0]], 0.5);

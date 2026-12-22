@@ -26,8 +26,6 @@ const site: DepotSnapshot = {
     { name: "$cmmcomposite_name;", nameLocalised: "CMM Composite", required: 3000, provided: 700, payment: 6000 },
   ],
   contributions: [],
-  progressHistory: [],
-  contributionProgressHistory: [],
 };
 
 const elsewhere: DepotSnapshot = { ...site, marketId: "3950000002", starSystem: "Other Colony", systemAddress: 2, constructionSiteLabel: "Their Port", stationName: "Orbital Construction Site: Their Port" };
@@ -35,8 +33,6 @@ const elsewhere: DepotSnapshot = { ...site, marketId: "3950000002", starSystem: 
 const snapshot = {
   ownColonies: [{ name: "Smoke Colony", systemAddress: 1, claimedAt: "2026-05-15T19:04:23Z" }],
   journalDir: "journals",
-  journalDirConfigured: true,
-  edsmApiKeyPresent: false,
   wingRoster: [],
   carriers: [
     {

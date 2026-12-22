@@ -8,19 +8,12 @@ export type LogisticsSkuRow = {
   label: string;
   category: string;
   totalTonsNeeded: number;
-  depotCount: number;
-  depotLabels: string[];
 };
 
 export type LogisticsSummary = {
   totalTonsOutstanding: number;
-  skuCount: number;
   rows: LogisticsSkuRow[];
 };
-
-function depotLabel(d: DepotSnapshot): string {
-  return d.constructionSiteLabel || d.stationName || `Market ${d.marketId}`;
-}
 
 export function buildLogisticsSummary(
   depots: DepotSnapshot[],
@@ -28,7 +21,7 @@ export function buildLogisticsSummary(
 ): LogisticsSummary {
   const acc = new Map<
     string,
-    { label: string; category: string; totalTonsNeeded: number; depots: Set<string> }
+    { label: string; category: string; totalTonsNeeded: number }
   >();
 
   /**
@@ -39,7 +32,6 @@ export function buildLogisticsSummary(
   const cargoPool = makeCargoPool(cargoByKey);
 
   for (const d of depots) {
-    const label = depotLabel(d);
     for (const r of d.resources) {
       const need = tonsStillNeededWithPool(r, cargoPool);
       if (need <= 0) continue;
@@ -52,12 +44,10 @@ export function buildLogisticsSummary(
           label: rowLabel,
           category: getResourceTradeCategory(r),
           totalTonsNeeded: 0,
-          depots: new Set(),
         };
         acc.set(id, cur);
       }
       cur.totalTonsNeeded += need;
-      cur.depots.add(label);
     }
   }
 
@@ -67,12 +57,10 @@ export function buildLogisticsSummary(
       label: v.label,
       category: v.category,
       totalTonsNeeded: v.totalTonsNeeded,
-      depotCount: v.depots.size,
-      depotLabels: [...v.depots].sort((a, b) => a.localeCompare(b)),
     }))
     .sort((a, b) => b.totalTonsNeeded - a.totalTonsNeeded || a.label.localeCompare(b.label));
 
   const totalTonsOutstanding = rows.reduce((s, r) => s + r.totalTonsNeeded, 0);
 
-  return { totalTonsOutstanding, skuCount: rows.length, rows };
+  return { totalTonsOutstanding, rows };
 }

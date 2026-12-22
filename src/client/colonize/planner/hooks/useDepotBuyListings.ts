@@ -9,7 +9,6 @@ import type { DepotSnapshot } from "../../../../shared/colonize/types";
 import { useDebouncedValue } from "./useDebouncedValue";
 
 export type DepotBuyListingsArgs = {
-  isActive: boolean;
   depotNeeds: DepotNeedItem[];
   activeDepots: DepotSnapshot[] | undefined;
   constructionRefSystems: string[];
@@ -44,7 +43,6 @@ export type DepotBuyListings = {
  * does not fire another round trip to the server.
  */
 export function useDepotBuyListings({
-  isActive,
   depotNeeds,
   activeDepots,
   constructionRefSystems,
@@ -142,7 +140,6 @@ export function useDepotBuyListings({
   );
 
   useEffect(() => {
-    if (!isActive) return;
     if (!depotNeeds.length) {
       setIndexListings([]);
       setIndexListingsReady(false);
@@ -193,7 +190,6 @@ export function useDepotBuyListings({
     // Keyed by the *Sig strings: the arrays they summarise are new every snapshot, and distances are applied below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    isActive,
     depotNeedsSig,
     constructionRefSig,
     constructionSiteSig,

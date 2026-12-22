@@ -64,8 +64,6 @@ export function mergeCheckoutPlansByRef(plans: BasketCheckoutResult[]): BasketCh
       ...existing,
       materialListings: mergeMaterialListings([existing, plan]),
       catalogStations: [...(existing.catalogStations ?? []), ...(plan.catalogStations ?? [])],
-      unresolved: [...new Set([...existing.unresolved, ...plan.unresolved])],
-      groups: existing.groups.length ? existing.groups : plan.groups,
     };
   }
   return out;

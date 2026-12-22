@@ -17,7 +17,6 @@ type Result = ReturnType<typeof useDepotBuyListings>;
 let seen: Result | null = null;
 function Probe() {
   seen = useDepotBuyListings({
-    isActive: true,
     depotNeeds: [],
     activeDepots: [],
     constructionRefSystems: ["Hub"],

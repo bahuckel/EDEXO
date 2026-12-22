@@ -91,13 +91,8 @@ export function collectConstructionSystems(depots: DepotSnapshot[]): string[] {
 export type StationKindFilter = "any" | "space" | "ground";
 export type MinLandingPad = "any" | "M" | "L";
 
-export function parseMinLandingPad(v: unknown, largePadOnlyFallback?: boolean): MinLandingPad {
+export function parseMinLandingPad(v: unknown): MinLandingPad {
   if (v === "any" || v === "M" || v === "L") return v;
-  return largePadOnlyFallback ? "L" : "any";
-}
-
-export function parseStationKindFilter(v: unknown): StationKindFilter {
-  if (v === "any" || v === "space" || v === "ground") return v;
   return "any";
 }
 

@@ -23,7 +23,7 @@ import { setLocalStationFacts } from "./localStationFacts";
 import type { LocalGalaxy } from "./localGalaxy";
 import { buyIndexHandlers } from "./ipc/buyIndexHandlers";
 import { checkoutHandlers } from "./ipc/checkoutHandlers";
-import { debugHandlers } from "./ipc/debugHandlers";
+import { spanshSystemHandlers } from "./ipc/spanshSystemHandlers";
 import type { ColonizeHandlers, ColonizePush, IpcContext } from "./ipc/handlerTypes";
 import { createInaraWatchControl, inaraHandlers, type InaraWatchControl } from "./ipc/inaraHandlers";
 import { journalHandlers } from "./ipc/journalHandlers";
@@ -62,7 +62,7 @@ export type ColonizeService = {
 function allHandlers(ctx: IpcContext, inara: InaraWatchControl): ColonizeHandlers {
   return {
     ...journalHandlers(ctx),
-    ...debugHandlers(ctx),
+    ...spanshSystemHandlers(ctx),
     ...scanHandlers(ctx),
     ...buyIndexHandlers(ctx),
     ...checkoutHandlers(ctx),

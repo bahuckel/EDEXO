@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { derivedTons, unattributedTons } from "../../../src/shared/colonize/carrierStock";
+import type { CarrierStock } from "../../../src/shared/colonize/carrierStock";
 import {
   applyJournalLine,
   createJournalState,
@@ -60,6 +60,8 @@ function replay(events: Record<string, unknown>[]): JournalState {
   return state;
 }
 
+const derivedTons = (c: CarrierStock): number => Object.values(c.tonsByCommodity).reduce((a, b) => a + b, 0);
+
 describe("carrier stock from the journal", () => {
   it("attributes transfers to the carrier you are docked at", () => {
     const [carrier, ...rest] = ownedCarrierStocks(replay(SESSION));
@@ -70,11 +72,9 @@ describe("carrier stock from the journal", () => {
     expect(derivedTons(carrier!)).toBe(371);
   });
 
-  it("says how much of the carrier's own total it cannot explain", () => {
+  it("keeps the carrier's own total beside what the transfers add up to", () => {
     const [carrier] = ownedCarrierStocks(replay(SESSION));
-    // 547 t reported by CarrierStats, 371 t of transfers in the window.
     expect(carrier?.reportedTons).toBe(547);
-    expect(unattributedTons(carrier!)).toBe(176);
   });
 
   it("is idempotent: replaying the same journal twice gives the same tonnage", () => {

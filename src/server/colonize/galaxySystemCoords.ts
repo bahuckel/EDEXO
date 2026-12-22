@@ -522,20 +522,6 @@ export async function resolveCoordMapForSystems(names: string[]): Promise<Map<st
   return out;
 }
 
-/** Minimum 3D ly from any construction ref to the target system. */
-export async function resolveMinDistanceLy(fromSystems: string[], toSystem: string): Promise<number | null> {
-  const refs = fromSystems.map((s) => s.trim()).filter(Boolean);
-  if (!refs.length) return null;
-  const coords = await resolveCoordMapForSystems([...refs, toSystem]);
-  let best: number | null = null;
-  for (const from of refs) {
-    const d = galaxyDistanceLy3d(from, toSystem, coords);
-    if (d == null) continue;
-    if (best == null || d < best) best = d;
-  }
-  return best;
-}
-
 const DISTANCE_RESOLVE_TARGET_CAP = 400;
 
 /**

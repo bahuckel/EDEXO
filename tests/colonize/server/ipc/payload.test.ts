@@ -1,51 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   parseCheckoutItems,
-  parseCheckoutRequest,
   parseConstructionDepots,
   parseDistanceBySystem,
+  parseDockedStation,
   parseSystemNames,
 } from "../../../../src/server/colonize/ipc/payload";
-
-describe("parseCheckoutRequest", () => {
-  it("serves from the saved index unless live data is asked for", () => {
-    expect(parseCheckoutRequest({}).cacheOnly).toBe(true);
-    expect(parseCheckoutRequest({ cacheOnly: false }).cacheOnly).toBe(false);
-    const live = parseCheckoutRequest({ forceLiveScan: true, cacheOnly: true });
-    expect(live.forceLiveScan).toBe(true);
-    expect(live.cacheOnly).toBe(false);
-  });
-
-  it("falls back on anything it does not recognise", () => {
-    const r = parseCheckoutRequest({
-      routingMode: "teleport",
-      journalDir: "   ",
-      filters: { maxDistanceLy: -5, minSupply: "lots", maxSystemsPerMaterial: 3.7 },
-    });
-    expect(r.routingMode).toBe("fewest_stops");
-    expect(r.journalDir).toBeNull();
-    expect(r.filters.maxDistanceLy).toBeNull();
-    expect(r.filters.minSupply).toBeNull();
-    expect(r.filters.maxSystemsPerMaterial).toBe(3);
-  });
-
-  it("ignores known shops and market snapshots on a cache-only request", () => {
-    const filters = {
-      knownShopStations: [{ systemName: "Sol", stationName: "Abraham Lincoln" }],
-      shopMarketSnapshots: [
-        {
-          systemName: "Sol",
-          stationName: "Abraham Lincoln",
-          offers: [{ commodityId: "steel", label: "Steel", supply: 10, buyPrice: 100 }],
-        },
-      ],
-    };
-    expect(parseCheckoutRequest({ filters }).filters.knownShopStations).toEqual([]);
-    const live = parseCheckoutRequest({ filters, cacheOnly: false }).filters;
-    expect(live.knownShopStations).toHaveLength(1);
-    expect(live.shopMarketSnapshots).toHaveLength(1);
-  });
-});
 
 describe("small parsers", () => {
   it("parseCheckoutItems keeps rows with any name and defaults the tonnage", () => {
@@ -55,6 +15,15 @@ describe("small parsers", () => {
       { id: "steel", name: "", nameLocalised: "", quantityTons: 1 },
       { id: "", name: "", nameLocalised: "CMM", quantityTons: 1 },
     ]);
+  });
+
+  it("parseDockedStation needs both the system and the station", () => {
+    expect(parseDockedStation({ systemName: " Sol ", stationName: "Abraham Lincoln" })).toEqual({
+      systemName: "Sol",
+      stationName: "Abraham Lincoln",
+    });
+    expect(parseDockedStation({ systemName: "Sol", stationName: " " })).toBeNull();
+    expect(parseDockedStation("Sol")).toBeNull();
   });
 
   it("parseSystemNames trims and drops blanks", () => {
