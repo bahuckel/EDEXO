@@ -5,7 +5,7 @@
 */
 import path from "node:path";
 import { existsSync, watchFile, unwatchFile, watch } from "node:fs";
-import { loadSpeciesDatabase } from "./snapshot.js";
+import { loadSpeciesDatabase } from "./speciesDb.js";
 import { getSpeciesDataDir, reapplySpeciesDataDirDiscoveryFromDisk } from "./paths.js";
 import { reloadSpeciesDerivedCaches } from "./speciesCacheReload.js";
 

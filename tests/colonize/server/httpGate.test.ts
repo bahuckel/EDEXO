@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createHttpGate, fetchJson, HttpStatusError, isTransientFetchError, retryAfterMs, USER_AGENT } from "../../../src/server/colonize/httpGate";
+import { createHttpGate, fetchJson, HttpStatusError, isTransientFetchError, retryAfterMs } from "../../../src/server/colonize/httpGate";
+import { APP_USER_AGENT } from "../../../src/server/appVersion";
 
 /** A clock that only moves when the gate sleeps, so spacing and pauses are exact. */
 function fakeClock() {
@@ -221,7 +222,7 @@ describe("fetchJson", () => {
     });
     expect(await fetchJson(gate, "https://example.test/x", { timeoutMs: 1000 })).toEqual({ hello: "sol" });
     expect(seen?.method).toBe("GET");
-    expect((seen?.headers as Record<string, string>)["User-Agent"]).toBe(USER_AGENT);
+    expect((seen?.headers as Record<string, string>)["User-Agent"]).toBe(APP_USER_AGENT);
     expect(seen?.body).toBeUndefined();
   });
 

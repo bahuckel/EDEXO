@@ -6,35 +6,28 @@
  */
 import type express from "express";
 import { mkdirSync } from "node:fs";
-import { localOnly, requestIsFromThisPc } from "../lanAuth.js";
+import { localOnly } from "../lanAuth.js";
 import { openLocalFile } from "../openUrl.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { errorText } from "../errorText.js";
 
 export function registerBackupRoutes(app: express.Express, opts: HttpServerOptions, _ctx: RouteContext): void {
   const service = opts.backup;
-  const guard = (req: express.Request, res: express.Response): boolean => {
-    if (!requestIsFromThisPc(req)) {
-      res.status(403).json({ ok: false, error: "Backups are managed on the PC running the app." });
-      return false;
-    }
-    if (!service) {
-      res.status(501).json({ ok: false, error: "Backups are not available in this build." });
-      return false;
-    }
-    return true;
+  const guard = (res: express.Response): boolean => {
+    if (!service) res.status(501).json({ ok: false, error: "Backups are not available in this build." });
+    return !!service;
   };
   const fail = (res: express.Response, e: unknown, status = 400) =>
     res.status(status).json({ ok: false, error: errorText(e) });
 
-  app.get("/api/backup/status", async (req, res) => {
-    if (!guard(req, res)) return;
+  app.get("/api/backup/status", localOnly, async (req, res) => {
+    if (!guard(res)) return;
     res.json({ ok: true, ...(await service!.status()) });
   });
 
   /** Starts a backup and answers when it is written (a few seconds; the launcher shows it running). */
-  app.post("/api/backup/run", async (req, res) => {
-    if (!guard(req, res)) return;
+  app.post("/api/backup/run", localOnly, async (req, res) => {
+    if (!guard(res)) return;
     try {
       const r = await service!.runNow("now");
       res.json({ ok: true, result: r });
@@ -44,7 +37,7 @@ export function registerBackupRoutes(app: express.Express, opts: HttpServerOptio
   });
 
   app.post("/api/backup/settings", localOnly, (req, res) => {
-    if (!guard(req, res)) return;
+    if (!guard(res)) return;
     try {
       res.json({ ok: true, settings: service!.setSettings(req.body ?? {}) });
     } catch (e) {
@@ -54,7 +47,7 @@ export function registerBackupRoutes(app: express.Express, opts: HttpServerOptio
 
   /** Open the backups folder in Explorer / the file manager (made first, so there is one to open). */
   app.post("/api/backup/open-folder", localOnly, async (req, res) => {
-    if (!guard(req, res)) return;
+    if (!guard(res)) return;
     try {
       const { folder } = await service!.status();
       mkdirSync(folder, { recursive: true });
@@ -66,8 +59,8 @@ export function registerBackupRoutes(app: express.Express, opts: HttpServerOptio
   });
 
   /** Red / yellow / fine for a folder (`?folder=`, else the saved one): same partition, same drive, or not. */
-  app.get("/api/backup/folder-check", async (req, res) => {
-    if (!guard(req, res)) return;
+  app.get("/api/backup/folder-check", localOnly, async (req, res) => {
+    if (!guard(res)) return;
     try {
       res.json({ ok: true, ...(await service!.checkFolder(typeof req.query.folder === "string" ? req.query.folder : undefined)) });
     } catch (e) {
@@ -75,8 +68,8 @@ export function registerBackupRoutes(app: express.Express, opts: HttpServerOptio
     }
   });
 
-  app.get("/api/backup/list", async (req, res) => {
-    if (!guard(req, res)) return;
+  app.get("/api/backup/list", localOnly, async (req, res) => {
+    if (!guard(res)) return;
     const all = await service!.list();
     res.json({
       ok: true,
@@ -103,7 +96,7 @@ export function registerBackupRoutes(app: express.Express, opts: HttpServerOptio
    * next start. Never replaces a file.
    */
   app.post("/api/backup/restore-missing", localOnly, async (req, res) => {
-    if (!guard(req, res)) return;
+    if (!guard(res)) return;
     const b = (req.body ?? {}) as { dryRun?: unknown };
     try {
       res.json({ ok: true, ...(await service!.restoreMissingLogs(b.dryRun !== false)) });
@@ -117,7 +110,7 @@ export function registerBackupRoutes(app: express.Express, opts: HttpServerOptio
    * target, allowGameFolder}` writes the journals into `target`.
    */
   app.post("/api/backup/restore", localOnly, async (req, res) => {
-    if (!guard(req, res)) return;
+    if (!guard(res)) return;
     const b = (req.body ?? {}) as { file?: unknown; what?: unknown; target?: unknown; allowGameFolder?: unknown };
     if (typeof b.file !== "string" || !b.file) return void fail(res, new Error("Which backup?"));
     try {

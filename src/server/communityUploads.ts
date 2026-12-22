@@ -27,7 +27,7 @@ export type CommunityUploadsDeps = {
 };
 
 export function createCommunityUploads({ store, push, getJournalDir, getJournalPath }: CommunityUploadsDeps) {
-  /** A file the game writes beside the journal (Market.json), parsed; null when it cannot be read. */
+  /** A file the game writes beside the journal (Status, NavRoute, Market), parsed; null when it cannot be read. */
   const readJournalSidecar = (file: string): unknown => {
     try {
       return JSON.parse(readFileSync(path.join(getJournalDir(), file), "utf8")) as unknown;
@@ -203,23 +203,8 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
     cmdrName: () => store.commanderName,
     onResult: (ok) => store.recordEddnUploadResult(ok),
     testMode: process.env.EDEXO_EDDN_TEST === "1",
-    readStatus: () => {
-      try {
-        return JSON.parse(readFileSync(path.join(getJournalDir(), "Status.json"), "utf8")) as Record<
-          string,
-          unknown
-        >;
-      } catch {
-        return null;
-      }
-    },
-    readNavRoute: () => {
-      try {
-        return JSON.parse(readFileSync(path.join(getJournalDir(), "NavRoute.json"), "utf8")) as unknown;
-      } catch {
-        return null;
-      }
-    },
+    readStatus: () => readJournalSidecar("Status.json") as Record<string, unknown> | null,
+    readNavRoute: () => readJournalSidecar("NavRoute.json"),
     readMarket: () => readJournalSidecar("Market.json"),
   });
 
@@ -232,20 +217,8 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
     // again (1 to 30 min), so an outage drops none.
     isEnabled: () => store.edexoApiUploadEnabled,
     onResult: (ok, count) => store.recordEdexoApiUploadResult(ok, count),
-    readStatus: () => {
-      try {
-        return JSON.parse(readFileSync(path.join(getJournalDir(), "Status.json"), "utf8")) as Record<string, unknown>;
-      } catch {
-        return null;
-      }
-    },
-    readNavRoute: () => {
-      try {
-        return JSON.parse(readFileSync(path.join(getJournalDir(), "NavRoute.json"), "utf8")) as unknown;
-      } catch {
-        return null;
-      }
-    },
+    readStatus: () => readJournalSidecar("Status.json") as Record<string, unknown> | null,
+    readNavRoute: () => readJournalSidecar("NavRoute.json"),
     readMarket: () => readJournalSidecar("Market.json"),
   });
   store.edexoApiPending = () => edexoApiUploader.pending;

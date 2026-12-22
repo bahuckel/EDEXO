@@ -14,8 +14,10 @@
 #include <unordered_map>
 #include <vector>
 
+#include "fileout.h"
 #include "log.h"
 #include "overlay.h"  // g_overlayBusy: our own draws pass the hooks untouched
+#include "readback.h"
 #include "texfix.h"
 #include "texfix_ps.h"  // kTexFixPs (fxc, build.mjs)
 #include "texfix_vs.h"  // kTexFixVs
@@ -550,44 +552,27 @@ void AfterImpl(ID3D11DeviceContext* c) {
 }
 
 // ---- the settings file --------------------------------------------------------------------------------------------------
-std::wstring Trim(const std::wstring& s) {
-  size_t a = s.find_first_not_of(L" \t\r\n");
-  size_t b = s.find_last_not_of(L" \t\r\n");
-  return a == std::wstring::npos ? L"" : s.substr(a, b - a + 1);
-}
-
 Settings Read(const std::wstring& path) {
   Settings s;
   bool psGiven = false;
-  FILE* f = nullptr;
-  if (_wfopen_s(&f, path.c_str(), L"rt, ccs=UTF-8") == 0 && f) {
-    wchar_t line[1024];
-    while (fgetws(line, 1024, f)) {
-      std::wstring l = line;
-      size_t c = l.find_first_of(L";#");
-      if (c != std::wstring::npos) l = l.substr(0, c);
-      size_t eq = l.find(L'=');
-      if (eq == std::wstring::npos) continue;
-      const std::wstring k = Trim(l.substr(0, eq)), v = Trim(l.substr(eq + 1));
-      if (k == L"fix") s.on = v != L"0";
-      else if (k == L"floor") s.floor = std::clamp(_wtoi(v.c_str()), 0, 255);
-      else if (k == L"island") s.island = std::clamp(_wtoi(v.c_str()), 0, 255);
-      else if (k == L"ps") {
-        psGiven = true;
-        size_t at = 0;
-        while (at < v.size() && s.n < kMaxPs) {
-          size_t end = v.find_first_of(L", ", at);
-          if (end == std::wstring::npos) end = v.size();
-          const std::wstring one = v.substr(at, end - at);
-          at = end + 1;
-          if (one.empty()) continue;
-          unsigned long long h = 0;
-          if (swscanf_s(one.c_str(), L"%llx", &h) == 1 && h) s.ps[s.n++] = h;
-        }
+  ReadIniFile(path, [&](const std::wstring& k, const std::wstring& v) {
+    if (k == L"fix") s.on = v != L"0";
+    else if (k == L"floor") s.floor = std::clamp(_wtoi(v.c_str()), 0, 255);
+    else if (k == L"island") s.island = std::clamp(_wtoi(v.c_str()), 0, 255);
+    else if (k == L"ps") {
+      psGiven = true;
+      size_t at = 0;
+      while (at < v.size() && s.n < kMaxPs) {
+        size_t end = v.find_first_of(L", ", at);
+        if (end == std::wstring::npos) end = v.size();
+        const std::wstring one = v.substr(at, end - at);
+        at = end + 1;
+        if (one.empty()) continue;
+        unsigned long long h = 0;
+        if (swscanf_s(one.c_str(), L"%llx", &h) == 1 && h) s.ps[s.n++] = h;
       }
     }
-    fclose(f);
-  }
+  });
   if (!psGiven)
     for (uint64_t h : kDefaultPs) s.ps[s.n++] = h;
   return s;
@@ -603,15 +588,9 @@ void TexFixCheckFile(const std::wstring& dir) {
   if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a)) {
     if (made) return;
     made = true;
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h != INVALID_HANDLE_VALUE) {
-      DWORD wrote = 0;
-      WriteFile(h, kDefaultFile, sizeof(kDefaultFile) - 1, &wrote, nullptr);
-      CloseHandle(h);
+    if (WriteBytes(path, kDefaultFile, sizeof(kDefaultFile) - 1, /*onlyNew*/ true))
       Log("texture fix: made texture_fix.ini with the defaults (on, %s, %zu shaders)",
-          ParamText(Params{kDefaultFloor, kDefaultIsland}).c_str(),
-          sizeof(kDefaultPs) / sizeof(kDefaultPs[0]));
-    }
+          ParamText(Params{kDefaultFloor, kDefaultIsland}).c_str(), sizeof(kDefaultPs) / sizeof(kDefaultPs[0]));
     return;
   }
   if (CompareFileTime(&a.ftLastWriteTime, &seen) == 0) return;

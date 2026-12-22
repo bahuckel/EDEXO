@@ -1,28 +1,15 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { writeFileAtomicAsync } from "../atomicWrite.js";
 
-let tmpCounter = 0;
 /** A locked store file is asked again this often before it counts as unreadable (readJsonKeepingCorrupt). */
 const READ_ATTEMPTS = 10;
 const READ_RETRY_MS = 300;
 
-/** Write JSON atomically via temp file + rename to avoid corruption on crash. */
+/** Write JSON whole or not at all, as every other save (atomicWrite.ts). */
 export async function writeJsonAtomic(filePath: string, data: unknown, pretty = false): Promise<void> {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
-  const body = pretty ? JSON.stringify(data, null, 2) : JSON.stringify(data);
-  /**
-   * The temp name is unique per call: two writers racing on one destination used to share
-   * `${filePath}.tmp`, so the slower one renamed a file the faster one had already moved
-   * (ENOENT) or renamed a half-written body into place.
-   */
-  const tmp = `${filePath}.${process.pid}.${++tmpCounter}.tmp`;
-  try {
-    await fs.writeFile(tmp, body, "utf8");
-    await fs.rename(tmp, filePath);
-  } catch (e) {
-    await fs.rm(tmp, { force: true }).catch(() => undefined);
-    throw e;
-  }
+  await writeFileAtomicAsync(filePath, pretty ? JSON.stringify(data, null, 2) : JSON.stringify(data));
 }
 
 export async function readJson<T>(filePath: string, fallback: T): Promise<T> {

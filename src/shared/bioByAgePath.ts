@@ -16,7 +16,7 @@
  * carries biological signals; birth mass in thirds of each mass code's systems. Not measured for f to h.
  */
 import type { MassCode } from "./boxelAdvice.js";
-import { systemRolls } from "./stellarPlacement.js";
+import { agePathOfRolls, systemRolls } from "./stellarPlacement.js";
 
 export type AgePathName = "A" | "young" | "old";
 export type BirthMassThird = "light" | "middle" | "heavy";
@@ -102,9 +102,8 @@ export function sharpenBioByBoxel(code: MassCode, o: BioOdds, known: readonly { 
 
 /** The path a system's age takes, from its address. */
 export function agePathName(code: MassCode, address: bigint): AgePathName {
-  const v = systemRolls(address, 4);
-  const at = code === "a" ? 1 : 0;
-  return v[1 + at]! % 100 <= 50 ? "A" : v[2 + at]! % 100 < 75 ? "young" : "old";
+  const path = agePathOfRolls(systemRolls(address, 4), code === "a" ? 1 : 0);
+  return path === "a" ? "A" : path;
 }
 
 /** The chance a system holds biology, by its path and its star's birth mass; null for f to h (not measured). */

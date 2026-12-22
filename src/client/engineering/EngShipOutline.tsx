@@ -80,11 +80,8 @@ export function halfWidthAt(o: Outline, y: number): number {
 
 const slotNumber = (slot: string): number => Number(/(\d+)/.exec(slot)?.[1] ?? 0);
 
-/**
- * Where each module's mark goes, in the drawing's pixels. Marks the outline places move least when pushed apart;
- * every mark ends inside the drawing.
- */
-export function layoutMarks(o: Outline, modules: readonly EngModule[], w = W, h = H): Mark[] {
+/** How an outline (its own units) lies in a drawing of w × h pixels: centred, 12 px clear all round. */
+function drawingScale(o: Outline, w: number, h: number) {
   const half: [number, number][] = [];
   for (let k = 0; k + 1 < o.half.length; k += 2) half.push([o.half[k]!, o.half[k + 1]!]);
   const top = Math.min(...half.map((p) => p[1]));
@@ -95,6 +92,15 @@ export function layoutMarks(o: Outline, modules: readonly EngModule[], w = W, h 
   const oy = 12 + (h - 24 - len * k) / 2;
   const X = (x: number) => w / 2 + x * k;
   const Y = (y: number) => oy + (y - top) * k;
+  return { half, top, len, span, k, X, Y };
+}
+
+/**
+ * Where each module's mark goes, in the drawing's pixels. Marks the outline places move least when pushed apart;
+ * every mark ends inside the drawing.
+ */
+export function layoutMarks(o: Outline, modules: readonly EngModule[], w = W, h = H): Mark[] {
+  const { top, len, span, k, X, Y } = drawingScale(o, w, h);
 
   const parts = modules
     .filter((m) => m.slot !== "Armour")
@@ -208,16 +214,8 @@ export function EngShipOutline({
       </p>
     );
   }
-  const half: [number, number][] = [];
-  for (let k = 0; k + 1 < o.half.length; k += 2) half.push([o.half[k]!, o.half[k + 1]!]);
+  const { half, X, Y } = drawingScale(o, W, H);
   const full = [...half, ...half.slice(1, -1).reverse().map(([x, y]) => [-x, y] as [number, number])];
-  const top = Math.min(...half.map((p) => p[1]));
-  const bottom = Math.max(...half.map((p) => p[1]));
-  const span = Math.max(...half.map((p) => p[0]), 1);
-  const k = Math.min((W - 24) / (2 * span), (H - 24) / (bottom - top));
-  const oy = 12 + (H - 24 - (bottom - top) * k) / 2;
-  const X = (x: number) => W / 2 + x * k;
-  const Y = (y: number) => oy + (y - top) * k;
   const marks = layoutMarks(o, modules);
   return (
     <svg className="eng-outline" viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Modules on the ship" onMouseLeave={() => onHover?.(null)}>

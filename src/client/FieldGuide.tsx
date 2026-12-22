@@ -39,6 +39,7 @@ import { COLOUR_GEM_RULE, fmtSharePct, type SpeciesColourCount } from "@shared/r
 import { rarityTierInfo } from "@shared/speciesRarity";
 import { RarityGem } from "./RarityGem";
 import { useState, type ReactNode } from "react";
+import { EARTH_G_MS2 } from "../shared/journalPhysics";
 
 /** One formatter for every chart label: `toLocaleString` per call was a tenth of the Encyclopedia's open. */
 export const GROUPED = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -99,7 +100,7 @@ export function guideBodyFrom(
     if (typeof x === "number" && Number.isFinite(x)) v[id] = x;
   };
   put("body.surfaceTemperature", scan.SurfaceTemperature ?? est?.midK ?? null);
-  put("body.gravity", scan.SurfaceGravity != null ? scan.SurfaceGravity / 9.80665 : null);
+  put("body.gravity", scan.SurfaceGravity != null ? scan.SurfaceGravity / EARTH_G_MS2 : null);
   put("body.surfacePressure", scan.SurfacePressure != null ? journalPressureToAtm(scan.SurfacePressure) : null);
   put("body.distanceToArrival", scan.distanceFromArrivalLs ?? ctx?.distanceFromArrivalLs ?? null);
   put("body.radius", scan.radius != null ? scan.radius / 1000 : null);

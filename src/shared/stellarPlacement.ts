@@ -247,6 +247,16 @@ export function systemRolls(address: bigint, count = ROLLS): number[] {
   return rollsFrom(wang64to32(address), count);
 }
 
+/** Which of the three ways a system's age is made: path A (from the boxel's window), a young system, an old one. */
+export type AgePath = "a" | "young" | "old";
+
+/** The path from a system's rolls: rolls 1 and 2, or 2 and 3 in mass code a (`at` 1), which spends one more first. */
+export const agePathOfRolls = (v: readonly number[], at = 0): AgePath =>
+  v[1 + at]! % 100 <= 50 ? "a" : v[2 + at]! % 100 < 75 ? "young" : "old";
+
+/** An old system's age is 1.4 times its base plus its roll, as an 11-bit fixed-point multiply. */
+export const oldAgeOf = (x: number): number => (x * 2867) >> 11;
+
 function rollsFrom(hash: number, count: number): number[] {
   let state = hash % MODULUS || 1;
   const out = new Array<number>(count);
@@ -388,7 +398,7 @@ export function predictBoxelPlacement(
       continue;
     }
     const v = systemRolls(frame.base | (BigInt(n) << frame.shift));
-    const phase = (mc === 0 ? v[2]! : v[1]!) % 100 <= 50 ? 7 : 8;
+    const phase = agePathOfRolls(v, mc === 0 ? 1 : 0) === "a" ? 7 : 8;
     // g goes anywhere, always, and so does every system of a scatter boxel; the rest roll for it. The first try's
     // cell rolls start at `start`.
     let tied = mc === 6 || scatter ? false : v[phase - (mc === 0 ? 2 : 3)]! % 100 <= 49;

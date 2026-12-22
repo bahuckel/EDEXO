@@ -26,15 +26,16 @@ import { mapCacheDir } from "./galaxyMapCache.js";
 import type { IndexedSystem } from "./boxelIndexSlice.js";
 
 const MAGIC = "EDXBXI01";
-const INDEX_MAGIC = "EDEXOBIO";
-const RECORD = 25;
+/** bio-index.bin: its magic, and the bytes of one system's record (bioIndex.ts). */
+export const INDEX_MAGIC = "EDEXOBIO";
+export const RECORD = 25;
 const HEAD = 32;
 const BUCKET_BITS = 20;
 const BUCKETS = 1 << BUCKET_BITS;
 const NONE = 0xffffffff;
 /** Bumped when the layout changes, so an old build is never read. */
 const LAYOUT = 1;
-const CHUNK = 4 << 20;
+export const CHUNK = 4 << 20;
 const gunzipAsync = promisify(gunzip);
 
 /** FNV-1a over bytes `b[from, to)`, ASCII letters lowercased (the slice reader compares names that way). */
@@ -48,31 +49,53 @@ function prefixHash(b: Uint8Array, from: number, to: number): number {
   return h >>> 0;
 }
 
-/** The boxel number in `name`, case aside, or null when the name is not one of the boxel's (as boxelIndexSlice.ts). */
-function numberIn(name: string, prefix: string): number | null {
+/** The boxel number in `name`, case aside, or null when the name is not one of the boxel's (shared/boxel.ts). */
+export function numberIn(name: string, prefix: string): number | null {
   if (name.length <= prefix.length || name.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) return null;
   const rest = name.slice(prefix.length);
   return /^\d+$/.test(rest) ? Number(rest) : null;
 }
 
+/** A system from its record in bio-index.bin and the species its run names. */
+export function systemFromRecord(r: Buffer, name: string, run: Uint8Array, species: readonly string[]): BioIndexSystem {
+  const sp: string[] = [];
+  for (const s of run) {
+    const nm = species[s];
+    if (nm) sp.push(nm);
+  }
+  return {
+    id64: r.readBigUInt64LE(0),
+    name,
+    x: r.readFloatLE(8),
+    y: r.readFloatLE(12),
+    z: r.readFloatLE(16),
+    regionId: r[20]!,
+    tiers: r[22]!,
+    bodyCount: r.readUInt16LE(23),
+    species: sp,
+  };
+}
+
+/** A file's size and time, "-" without one: another file under the same name reads otherwise. */
+export function fileStamp(f: string | null): string {
+  if (!f || !existsSync(f)) return "-";
+  const st = statSync(f);
+  return `${st.size}:${st.mtimeMs}`;
+}
+
 /** The cache file for this index and traits file (named by their size and time); null without an index file. */
 export function boxelIndexCacheFile(indexFile: string, traitsFile: string | null): string | null {
-  const stamp = (f: string | null) => {
-    if (!f || !existsSync(f)) return "-";
-    const st = statSync(f);
-    return `${st.size}:${st.mtimeMs}`;
-  };
   if (!existsSync(indexFile)) return null;
   const key = createHash("sha1")
-    .update(`${LAYOUT}|${indexFile}|${stamp(indexFile)}|${traitsFile ?? ""}|${stamp(traitsFile)}`)
+    .update(`${LAYOUT}|${indexFile}|${fileStamp(indexFile)}|${traitsFile ?? ""}|${fileStamp(traitsFile)}`)
     .digest("hex")
     .slice(0, 16);
   return path.join(mapCacheDir(), `boxel-index-${key}.bin`);
 }
 
-const yieldNow = () => new Promise<void>((r) => setImmediate(r));
+export const yieldNow = () => new Promise<void>((r) => setImmediate(r));
 
-function readAt(fd: number, at: number, len: number): Buffer {
+export function readAt(fd: number, at: number, len: number): Buffer {
   const b = Buffer.alloc(len);
   let got = 0;
   while (got < len) {
@@ -282,24 +305,8 @@ export function readFromBoxelIndexCache(
         if (n == null) continue;
         const r = readAt(ifd, tableAt + ord * RECORD, RECORD);
         const run = readAt(ifd, runsAt + u32(cfd, runStartAt + ord * 4), r[21]!);
-        const sp: string[] = [];
-        for (const s of run) {
-          const nm = species[s];
-          if (nm) sp.push(nm);
-        }
-        const sys: BioIndexSystem = {
-          id64: r.readBigUInt64LE(0),
-          name,
-          x: r.readFloatLE(8),
-          y: r.readFloatLE(12),
-          z: r.readFloatLE(16),
-          regionId: r[20]!,
-          tiers: r[22]!,
-          bodyCount: r.readUInt16LE(23),
-          species: sp,
-        };
         into.set(n, {
-          sys,
+          sys: systemFromRecord(r, name, run, species),
           traits: hasTraits
             ? { main: readAt(cfd, mainAt + ord, 1)[0]!, stars: u32(cfd, starsAt + ord * 4), bodies: u32(cfd, bodiesAt + ord * 4) }
             : null,

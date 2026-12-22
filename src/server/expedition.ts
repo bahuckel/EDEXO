@@ -24,6 +24,7 @@ import path from "node:path";
 import { SECTOR_ORIGIN } from "../shared/sectorName.js";
 import { boxelNameAt, boxelsPerAxis, boxelCubeLy, MASS_CODE_LETTERS, type MassCode } from "../shared/boxelAdvice.js";
 import { evaluateSpatialGate, gateForSpeciesId, type SpatialCatalogue } from "../shared/spatialGates.js";
+import { FIRST_FOOTFALL_FACTOR } from "../shared/gameLimits.js";
 
 export interface EvCell {
   systems: number;
@@ -82,7 +83,6 @@ export interface ExpeditionBoxel {
 export const MIN_KNOWN = 1000;
 /** And this many boxels with a size estimate before its systems-per-boxel is. */
 export const MIN_BOXELS_ESTIMATED = 20;
-export const FIRST_FOOTFALL_FACTOR = 5;
 
 let evCache: { root: string; table: EvTable } | null = null;
 let namesCache: { root: string; names: SectorNames } | null = null;

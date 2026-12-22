@@ -3,7 +3,7 @@
   the miss log opened on the PC (split out of settingsRoutes.ts, plan 2026-11-10 Phase 7.2; registered from it).
 */
 import type express from "express";
-import { localOnly, requestIsFromThisPc } from "../lanAuth.js";
+import { localOnly } from "../lanAuth.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { APP_VIEWS, isAppView } from "../appViews.js";
 import { setUiMirror, uiMirror } from "../uiMirror.js";
@@ -69,13 +69,7 @@ export function registerUiRoutes(app: express.Express, opts: HttpServerOptions, 
   });
   // The streamer view redraws when the streamer changes a setting (R2: it asked every second).
   ctx.watchTopic("ui-mirror", () => uiMirror().rev);
-  app.post("/api/ui/mirror", (req, res) => {
-    if (!requestIsFromThisPc(req)) {
-      res
-        .status(403)
-        .json({ ok: false, error: "Only the app on the PC running it sets the streamer view's settings." });
-      return;
-    }
+  app.post("/api/ui/mirror", localOnly, (req, res) => {
     res.json({ ok: true, rev: setUiMirror(req.body?.values).rev });
     ctx.topicsMayHaveChanged();
   });
@@ -83,13 +77,6 @@ export function registerUiRoutes(app: express.Express, opts: HttpServerOptions, 
   app.post("/api/ui/open-external", localOnly, (req, res) => {
     if (typeof opts.openAppView !== "function") {
       res.status(501).json({ ok: false, error: "Not available" });
-      return;
-    }
-    if (!requestIsFromThisPc(req)) {
-      res.status(403).json({
-        ok: false,
-        error: "A browser opens on the PC running the app, so it can only be opened from there.",
-      });
       return;
     }
     const view: unknown = req.body?.view;
@@ -105,13 +92,6 @@ export function registerUiRoutes(app: express.Express, opts: HttpServerOptions, 
   app.post("/api/settings/open-miss-log", localOnly, (req, res) => {
     if (typeof opts.openExoMissLog !== "function") {
       res.status(501).json({ ok: false, error: "Not available" });
-      return;
-    }
-    if (!requestIsFromThisPc(req)) {
-      res.status(403).json({
-        ok: false,
-        error: "The miss log opens on the PC running the app, so it can only be opened from there.",
-      });
       return;
     }
     res.json(opts.openExoMissLog());

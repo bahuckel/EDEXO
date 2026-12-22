@@ -18,6 +18,7 @@ import type { GameStateStore } from "./gameState.js";
 import { isTerraformableState } from "../shared/terraformState.js";
 import { isStarOnSystemMap, canonicalStarSystemNameForMap } from "./systemMapOrbitGraph.js";
 import { isGiantStarType, starTypeLabel } from "../shared/starTypeNames.js";
+import { planetClassLabel } from "../shared/planetClassLabel.js";
 
 export type StarRolesConfig = {
   fuelPrefixes: string[];
@@ -136,21 +137,7 @@ export function shortLabel(r: ExplorationScanRecord, starSystemName: string): st
     return "?";
   }
   const pc = r.planetClass ?? "?";
-  if (pc === "High metal content body") return "HMC";
-  if (pc === "Earthlike body") return "ELW";
-  if (pc === "Water world") return "WW";
-  if (pc === "Ammonia world") return "AW";
-  if (pc === "Metal rich body") return "MR";
-  if (pc === "Rocky body") return "R";
-  if (pc === "Rocky ice body") return "RI";
-  if (pc === "Icy body") return "I";
-  if (/Sudarsky class I gas giant/i.test(pc)) return "GG1";
-  if (/Sudarsky class II gas giant/i.test(pc)) return "GG2";
-  if (/Sudarsky class III gas giant/i.test(pc)) return "GG3";
-  if (/Sudarsky class IV gas giant/i.test(pc)) return "GG4";
-  if (/Sudarsky class V gas giant/i.test(pc)) return "GG5";
-  if (/gas giant/i.test(pc)) return "GG";
-  return acronymFromWords(pc, 5);
+  return planetClassLabel(pc) ?? acronymFromWords(pc, 5);
 }
 
 /**

@@ -22,9 +22,8 @@ import { toId64String } from "../../feeder/bigIntJson.js";
 import type { RuleRecord } from "../../shared/customBodyRules.js";
 import { NSP_RING_SIGNAL, NSP_SIGNAL } from "../../shared/greenGasGiant.js";
 import type { EddnEnvelope } from "./eddnMessage.js";
+import { bool, num, readCoords, readGenuses, readSignals, str } from "./eddnFields.js";
 
-export const BIO_SIGNAL = "$SAA_SignalType_Biological;";
-export const GEO_SIGNAL = "$SAA_SignalType_Geological;";
 
 /** Light years, galactic coordinates as the game gives them. */
 export type StarPos = { x: number; y: number; z: number };
@@ -77,19 +76,6 @@ export type WatchEvent =
       region: string | null;
     });
 
-const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
-const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
-const bool = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
-
-function posOf(m: Record<string, unknown>): StarPos | null {
-  const p = m.StarPos;
-  if (!Array.isArray(p) || p.length < 3) return null;
-  const [x, y, z] = p;
-  return typeof x === "number" && typeof y === "number" && typeof z === "number" && [x, y, z].every(Number.isFinite)
-    ? { x, y, z }
-    : null;
-}
-
 /** A codex token, readable: strip `$Codex_Ent_` / `$Codex_` and `_Name;`, underscores to spaces, lower case. */
 export function codexTokenText(token: string): string {
   return token
@@ -98,31 +84,6 @@ export function codexTokenText(token: string): string {
     .replace(/_/g, " ")
     .trim()
     .toLowerCase();
-}
-
-function signalsOf(m: Record<string, unknown>): { bio: number | null; geo: number | null } {
-  let bio: number | null = null;
-  let geo: number | null = null;
-  if (Array.isArray(m.Signals)) {
-    for (const s of m.Signals) {
-      if (!s || typeof s !== "object") continue;
-      const { Type, Count } = s as { Type?: unknown; Count?: unknown };
-      if (typeof Count !== "number") continue;
-      if (Type === BIO_SIGNAL) bio = Count;
-      else if (Type === GEO_SIGNAL) geo = Count;
-    }
-  }
-  return { bio, geo };
-}
-
-function genusesOf(m: Record<string, unknown>): string[] {
-  if (!Array.isArray(m.Genuses)) return [];
-  const out: string[] = [];
-  for (const g of m.Genuses) {
-    const t = g && typeof g === "object" ? str((g as { Genus?: unknown }).Genus) : null;
-    if (t) out.push(t);
-  }
-  return out;
 }
 
 function scanOf(m: Record<string, unknown>): WatchScan {
@@ -214,7 +175,7 @@ export function decodeNspSignal(env: EddnEnvelope): NspSignalEvent | null {
   const systemId64 = toId64String(m.SystemAddress);
   const at = str(m.timestamp) ?? str(env.header?.gatewayTimestamp);
   if (!nsp || !systemId64 || !at) return null;
-  return { kind: "nsp", systemId64, system: str(m.StarSystem), pos: posOf(m), at, software: str(env.header?.softwareName), ring };
+  return { kind: "nsp", systemId64, system: str(m.StarSystem), pos: readCoords(m), at, software: str(env.header?.softwareName), ring };
 }
 
 /** What one EDDN envelope says that a watch rule could be about; null for everything else. */
@@ -242,7 +203,7 @@ export function decodeWatchEvent(env: EddnEnvelope): WatchEvent | null {
   const where: Where = {
     systemId64,
     system: str(m.StarSystem) ?? str(m.System) ?? str(m.SystemName),
-    pos: posOf(m),
+    pos: readCoords(m),
     at,
     software: str(env.header?.softwareName),
   };
@@ -263,8 +224,8 @@ export function decodeWatchEvent(env: EddnEnvelope): WatchEvent | null {
       };
     case "signals": {
       if (bodyId == null) return null;
-      const { bio, geo } = signalsOf(m);
-      const genuses = genusesOf(m);
+      const { bio, geo } = readSignals(m);
+      const genuses = readGenuses(m);
       if (bio == null && geo == null && !genuses.length) return null;
       return { ...where, kind, bodyId, body, bio, geo, genuses };
     }

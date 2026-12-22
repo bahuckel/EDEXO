@@ -4,7 +4,7 @@
 */
 import type express from "express";
 import type { SpeciesDatabase } from "../../shared/types.js";
-import { getCachedSpeciesDatabase } from "../snapshot.js";
+import { getCachedSpeciesDatabase } from "../speciesDb.js";
 import { galaxyPointsAsync } from "../galaxyPoints.js";
 import { loadBioIndexAsync } from "../bioIndex.js";
 import { galaxyFilterMask, loadSystemTraits, systemTraitCounts, systemTraitsStale } from "../galaxyTraits.js";

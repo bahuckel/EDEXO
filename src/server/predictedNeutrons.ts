@@ -18,11 +18,8 @@
  * highest number, u8 readings, per reading varint number and varint journal age, varint skipped numbers, per number
  * varint delta.
  */
-import { closeSync, createWriteStream, existsSync, fstatSync, mkdirSync, openSync, readSync, rmSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readSync } from "node:fs";
 import path from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import { createGunzip } from "node:zlib";
 import type { Vec3 } from "../shared/boxelOrder.js";
 import { proceduralSystemName } from "../shared/id64.js";
 import { SECTOR_ORIGIN, SECTOR_SIZE_LY } from "../shared/sectorName.js";
@@ -33,18 +30,18 @@ import {
   boxelAgeWindowFrom,
   boxelAgeWindows,
   STAR_STAGE_SHARE,
+  NEUTRON_FROM_MASS,
 } from "../shared/stellarClass.js";
 import { replacedShare } from "../shared/stellarReplaced.js";
 import type { NeutronIndex, NeutronStar } from "./neutronIndex.js";
-import { getProjectRoot, resolveUserSettingsJsonPath } from "./paths.js";
+import { getProjectRoot } from "./paths.js";
 import { loadSectorNames } from "./expedition.js";
 import { loadReplacedTable, nearReplaced, ownReplaced, ownReplacedVersion } from "./boxelReplacedMap.js";
 import { catalogueSystemsIn, loadCatalogueTable } from "./boxelCatalogue.js";
 import { superchargeReach } from "./neutronRoute.js";
-import { GALAXY_INDEX_BASE_URL } from "./galaxyIndexFiles.js";
-import { stallGuard } from "./stallGuard.js";
-import { errorText } from "./errorText.js";
-import { replaceOpenFile } from "./atomicWrite.js";
+import { readVarint } from "./boxelFile.js";
+import { checkMagic, ReleaseFile, userGalaxyDir, type DownloadProgress } from "./releaseFile.js";
+import { distToSegment } from "./neutronRouteModel.js";
 
 /** The least chance a predicted neutron star needs to be planned with, unless the drawer says otherwise (owner, 2026-11-29: "80%"). */
 export const PREDICTED_MIN_CHANCE = 0.8;
@@ -56,8 +53,6 @@ export const FACTS_FILE = "boxel-neutron-facts.bin";
 const CELL_CACHE = 2048;
 /** As the Boxels table: no prediction past this system number (server/boxelPositions.ts PREDICT_MAX_NUMBER). */
 const MAX_NUMBER = 1000;
-/** Born with 1.44 solar masses and more (1/256): a dead d star is a neutron star (stellarClass.ts NEUTRON_FROM_MASS). */
-const NEUTRON_FROM_MASS = 369;
 /**
  * Mass code e: a dead star born under 5 solar masses is a neutron star; from 5 up about one in five or six is a black
  * hole instead (docs/boxel-star-placement-23112026.md §3j: 11 % of the dead, 17 to 20 % at 6). A black hole does not
@@ -100,17 +95,6 @@ export interface BoxelFact {
   top: number;
   readings: { n: number; age: number }[];
   skip: ReadonlySet<number>;
-}
-
-function readVarint(buf: Buffer, at: { o: number }): number {
-  let v = 0;
-  let mul = 1;
-  for (;;) {
-    const b = buf[at.o++]!;
-    v += (b & 0x7f) * mul;
-    if (b < 0x80) return v;
-    mul *= 128;
-  }
 }
 
 const cellKey = (x: number, y: number, z: number) => (x * 0x10000 + y) * 0x10000 + z;
@@ -160,21 +144,21 @@ export class BoxelFacts {
     if (c) {
       const buf = Buffer.alloc(c.len);
       readSync(this.fd, buf, 0, c.len, this.blocksAt + c.off);
-      const at = { o: 0 };
+      const cur = { at: 0 };
       for (const mc of [3, 4] as const) {
         const side = 128 >> mc;
-        const count = readVarint(buf, at);
+        const count = readVarint(buf, cur);
         let place = 0;
         for (let b = 0; b < count; b++) {
-          place += readVarint(buf, at);
-          const top = readVarint(buf, at);
+          place += readVarint(buf, cur);
+          const top = readVarint(buf, cur);
           const readings: { n: number; age: number }[] = [];
-          const nr = buf[at.o++]!;
-          for (let r = 0; r < nr; r++) readings.push({ n: readVarint(buf, at), age: readVarint(buf, at) });
-          const ns = readVarint(buf, at);
+          const nr = buf[cur.at++]!;
+          for (let r = 0; r < nr; r++) readings.push({ n: readVarint(buf, cur), age: readVarint(buf, cur) });
+          const ns = readVarint(buf, cur);
           const skip = new Set<number>();
           let last = 0;
-          for (let s = 0; s < ns; s++) skip.add((last += readVarint(buf, at)));
+          for (let s = 0; s < ns; s++) skip.add((last += readVarint(buf, cur)));
           const lx = Math.floor(place / (side * side));
           const ly = Math.floor(place / side) % side;
           const lz = place % side;
@@ -197,10 +181,6 @@ export class BoxelFacts {
     this.cache.clear();
     closeSync(this.fd);
   }
-}
-
-function userGalaxyDir(): string {
-  return path.join(path.dirname(resolveUserSettingsJsonPath()), "galaxy");
 }
 
 export function boxelFactsFilePath(projectRoot = getProjectRoot()): string {
@@ -259,13 +239,6 @@ export interface PredictOptions {
   signal?: AbortSignal;
 }
 
-function distToSegment(p: Pt, a: Pt, b: Pt): number {
-  const ab = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
-  const len2 = ab.x * ab.x + ab.y * ab.y + ab.z * ab.z;
-  const t = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * ab.x + (p.y - a.y) * ab.y + (p.z - a.z) * ab.z) / len2)) : 0;
-  return Math.hypot(p.x - (a.x + t * ab.x), p.y - (a.y + t * ab.y), p.z - (a.z + t * ab.z));
-}
-
 /** The predicted neutron stars of one boxel at `minChance` and up. */
 export function boxelNeutrons(fact: BoxelFact, opts: Omit<PredictOptions, "reachLy" | "signal">): PredictedNeutron[] {
   const frame = boxelFrame(fact.base);
@@ -314,7 +287,8 @@ export function boxelNeutrons(fact: BoxelFact, opts: Omit<PredictOptions, "reach
     // Four rolls: the star's dice and its age read them too, so the star is told from these without hashing again.
     const v =
       numberShift >= 0 ? systemRollsParts((baseHi | (n << numberShift)) >>> 0, baseLo, 4) : systemRolls(addressOf(n), 4);
-    // Calm (path A or old) and heavy: the only ones a boxel's age can make a neutron star.
+    // Calm (path A or old) and heavy: the only ones a boxel's age can make a neutron star. The rule is
+    // agePathOfRolls (stellarPlacement.ts), written out here: this loop runs millions of times for a route.
     if (!(v[1]! % 100 <= 50 || v[2]! % 100 >= 75)) continue;
     const birth = code === "d" ? 230 + (v[0]! % 230) : 460 + (v[0]! % 1100);
     if (code === "d" && birth < NEUTRON_FROM_MASS) continue;
@@ -627,12 +601,11 @@ export interface BoxelFactsStatus {
   /** Boxels of mass codes d and e in the table, when present. */
   boxels: number | null;
   builtAt: string | null;
-  downloading: { done: number; total: number | null } | null;
+  downloading: DownloadProgress | null;
   error: string | null;
 }
 
-let factsDownloading: BoxelFactsStatus["downloading"] = null;
-let factsError: string | null = null;
+const remote = new ReleaseFile();
 
 export function boxelFactsStatus(root = getProjectRoot()): BoxelFactsStatus {
   let meta: Record<string, unknown> | null = null;
@@ -646,43 +619,22 @@ export function boxelFactsStatus(root = getProjectRoot()): BoxelFactsStatus {
     present: meta != null,
     boxels: meta ? count("massCoded") + count("massCodee") : null,
     builtAt: typeof meta?.builtAt === "string" ? meta.builtAt : null,
-    downloading: factsDownloading,
-    error: factsError,
+    downloading: remote.downloading,
+    error: remote.error,
   };
 }
 
 /** The facts table from the galaxy-index release, beside neutrons.bin (as neutronIndex.ts downloads that). */
 export async function downloadBoxelFacts(onDone: () => void, fetchImpl: typeof fetch = fetch): Promise<void> {
-  if (factsDownloading) return;
-  factsError = null;
-  const dir = userGalaxyDir();
-  const part = path.join(dir, `${FACTS_FILE}.part`);
-  try {
-    mkdirSync(dir, { recursive: true });
-    factsDownloading = { done: 0, total: null };
-    const guard = stallGuard(FACTS_REMOTE);
-    const r = await fetchImpl(`${GALAXY_INDEX_BASE_URL}/${FACTS_REMOTE}`, { redirect: "follow", signal: guard.signal });
-    if (!r.ok || !r.body) throw new Error(`${FACTS_REMOTE}: HTTP ${r.status}`);
-    const total = Number(r.headers.get("content-length"));
-    factsDownloading = { done: 0, total: Number.isFinite(total) && total > 0 ? total : null };
-    const body = Readable.fromWeb(r.body as import("node:stream/web").ReadableStream<Uint8Array>);
-    body.on("data", (chunk: Buffer) => {
-      guard.touch();
-      if (factsDownloading) factsDownloading = { ...factsDownloading, done: factsDownloading.done + chunk.length };
-    });
-    await pipeline(body, createGunzip(), createWriteStream(part), { signal: guard.signal }).finally(guard.done);
-    const head = Buffer.alloc(8);
-    const pfd = openSync(part, "r");
-    readSync(pfd, head, 0, 8, 0);
-    closeSync(pfd);
-    if (head.toString("latin1") !== MAGIC) throw new Error("the download is not a boxel facts table");
-    clearBoxelFacts();
-    replaceOpenFile(part, path.join(dir, FACTS_FILE));
-    factsDownloading = null;
-    onDone();
-  } catch (e) {
-    factsDownloading = null;
-    factsError = errorText(e);
-    rmSync(part, { force: true });
-  }
+  await remote.download(
+    {
+      remote: FACTS_REMOTE,
+      file: FACTS_FILE,
+      gunzip: true,
+      check: (part) => checkMagic(part, MAGIC, "the download is not a boxel facts table"),
+      letGo: clearBoxelFacts,
+    },
+    onDone,
+    fetchImpl,
+  );
 }

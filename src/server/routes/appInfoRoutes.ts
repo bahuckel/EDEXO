@@ -4,7 +4,7 @@
  */
 import type express from "express";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
-import { localOnly, requestIsFromThisPc } from "../lanAuth.js";
+import { localOnly } from "../lanAuth.js";
 import { fail } from "../errorText.js";
 
 export function registerAppInfoRoutes(
@@ -64,13 +64,6 @@ export function registerAppInfoRoutes(
   app.post("/api/app/open-update", localOnly, (req, res) => {
     if (typeof opts.openUpdatePage !== "function") {
       res.status(501).json({ ok: false, error: "Not available" });
-      return;
-    }
-    if (!requestIsFromThisPc(req)) {
-      res.status(403).json({
-        ok: false,
-        error: "A browser opens on the PC running the app, so it can only be opened from there.",
-      });
       return;
     }
     res.json(opts.openUpdatePage());

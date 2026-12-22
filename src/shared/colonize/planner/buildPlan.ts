@@ -16,6 +16,7 @@ import {
   collectConstructionSystems,
   isLargePadStationType,
   normSystemName,
+  stationNamesMatch,
   type MinLandingPad,
   type StationKindFilter,
 } from "../stationFilter";
@@ -25,7 +26,7 @@ import type { SystemCoordsByNorm } from "./legLy";
 import { packAtStation } from "./packing";
 import { orderBuyStopsForTrip, pickNextBuyStation, primaryDeliverSystem, pruneSurfaceStations, sumBuyRouteLy } from "./routing";
 import { buildBuyStationPreference, buildPreferredBuyStationByCommodity, hasPrimaryNeedAtStation, stationFillTons, stationLy } from "./stationFacts";
-import { stationKey, stationMatches, stationSellsCommodity } from "./stationKeys";
+import { stationKey, stationSellsCommodity } from "./stationKeys";
 import type { HaulTrip, LogisticsPlan, MaterialBuyStationFilter, MissingBuyIndexedItem, PackAllocCtx, PackLine, PackRouteContext, PickBuyStationArgs, PlannerStation, TripAllocationMap, TripBuyLine, TripStop } from "./types";
 
 /** The orchestrator: turn depot needs and a station catalog into a sequence of hauls. */
@@ -458,7 +459,7 @@ export function buildLogisticsPlan(args: {
       for (const stop of trip.stops) {
         if (stop.kind !== "buy") continue;
         if (stationKey(stop.systemName, stop.stationName) !== dockKey) continue;
-        if (!stationMatches(stop.stationName, args.dockedStation.stationName)) continue;
+        if (!stationNamesMatch(stop.stationName, args.dockedStation.stationName)) continue;
         dockBuys = stop.buys.map((b) => ({
           ...b,
           buyTons: Math.min(b.buyTons, cargoFree > 0 ? cargoFree : 0),
@@ -470,7 +471,7 @@ export function buildLogisticsPlan(args: {
 
     if (!dockBuys.length && cargoFree > 0) {
       const st = catalog.get(dockKey) ?? [...catalog.values()].find((s) =>
-        stationMatches(s.stationName, args.dockedStation!.stationName),
+        stationNamesMatch(s.stationName, args.dockedStation!.stationName),
       );
       if (st) {
         const needsCopy = collectPlannerNeeds(args.activeDepots, args.cargoByKey, args.wing);

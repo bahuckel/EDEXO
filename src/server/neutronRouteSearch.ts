@@ -5,26 +5,27 @@
  */
 import type { NeutronIndex, NeutronStar } from "./neutronIndex.js";
 import {
-  FSD_WARN,
+  assertHopsFit,
+  dist,
   HALF_TANK_EDGE,
+  jumpsFrom,
   LAW_FIRST_EXPANSIONS,
-  MAX_SCOOP_LS,
-  type NeutronHop,
-  type NeutronRoute,
-  type NeutronShip,
   ON_WAY_COST,
   PASSES,
   PAST_REACH_COST,
-  type Pt,
   REFINE_EXPANSIONS,
   REFINE_MS,
   REFINE_WEIGHTS,
   REFUEL_COST,
-  assertHopsFit,
-  dist,
-  jumpsFrom,
+  refuels,
   superchargeReach,
+  type NeutronHop,
+  type NeutronRoute,
+  type NeutronShip,
+  type Pt,
+  MAX_SCOOP_LS,
 } from "./neutronRouteModel.js";
+import { FSD_WARN } from "../shared/fsdWear.js";
 import {
   Heap,
   type Kept,
@@ -265,7 +266,7 @@ async function searchLeg(
         u.g + cost(j, d) + (arrive.onWay ? ON_WAY_COST : 0) + (j.boosted && j.jumps > 1 ? pastReach : 0);
       const options: { fuel: number; g: number; refuel: boolean; half?: boolean }[] = [];
       if (arrive.fuel >= perU - 1e-9) options.push({ fuel: arrive.fuel, g: base, refuel: false });
-      if (n.scoopLs != null && n.scoopLs <= MAX_SCOOP_LS && arrive.fuel < tank) {
+      if (refuels(n) && arrive.fuel < tank) {
         options.push({ fuel: tank, g: base + REFUEL_COST, refuel: true });
         /*
           Half a tank: fewer jumps before the next scoop, each of them longer (only where the range follows the fuel).

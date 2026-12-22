@@ -39,7 +39,7 @@ import { shownSpeciesMatches } from "./matchSpecies.js";
 import { runCandidatePipeline } from "./candidatePipeline.js";
 import { runSliced, runSync } from "./sliced.js";
 import { computeExoPayoutRangeFromMatches, resolveOrganicSlotCount } from "./exoPayoutRange.js";
-import { getCachedPrices, getCachedSpeciesDatabase } from "./snapshot.js";
+import { getCachedPrices, getCachedSpeciesDatabase } from "./speciesDb.js";
 import { footOrganicLocks } from "./organicLocks.js";
 import { perfTime } from "./perf.js";
 import { getProjectRoot } from "./paths.js";

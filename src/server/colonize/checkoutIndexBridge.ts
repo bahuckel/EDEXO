@@ -126,6 +126,20 @@ export function hitsFromBuyPayload(
   return hits;
 }
 
+/** One need's saved sellers into the station map; construction sites sell nothing. */
+export function addIndexedHits(
+  stationByKey: Map<string, Unified>,
+  needId: string,
+  hits: readonly MaterialBuyStationHit[],
+  constructionDepots: ConstructionDepotRef[],
+): void {
+  for (const hit of hits) {
+    if (isConstructionDepotHit(constructionDepots, hit)) continue;
+    const k = buyStationPlaceKey(hit);
+    stationByKey.set(k, mergeStation(stationByKey.get(k), pseudoFromIndexedHit(hit), hit.spanshCommodity, hit.dataSource, needId));
+  }
+}
+
 export function hydrateStationMapFromIndex(
   index: MaterialBuyIndex,
   referenceSystem: string,
@@ -143,20 +157,7 @@ export function hydrateStationMapFromIndex(
       referenceSystem,
       constructionDepots,
     );
-    for (const hit of cached) {
-      if (isConstructionDepotHit(constructionDepots, hit)) continue;
-      const k = buyStationPlaceKey(hit);
-      stationByKey.set(
-        k,
-        mergeStation(
-          stationByKey.get(k),
-          pseudoFromIndexedHit(hit),
-          hit.spanshCommodity,
-          hit.dataSource,
-          need.id,
-        ),
-      );
-    }
+    addIndexedHits(stationByKey, need.id, cached, constructionDepots);
   }
 }
 

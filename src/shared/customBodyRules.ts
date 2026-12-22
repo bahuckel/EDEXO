@@ -10,7 +10,7 @@
  * km, ls, days, degrees); the journal's (m/s², Pa, m, s) are converted here.
  */
 import type { ExplorationScanRecord } from "./dto/scan.js";
-import { ATM_TO_PA, EARTH_G_MS2 } from "./journalPhysics.js";
+import { ATM_TO_PA, EARTH_G_MS2, LIGHT_SECOND_METERS } from "./journalPhysics.js";
 import { isChimeChoice, type ChimeChoice } from "./noticeSounds.js";
 import { rareFamilyOfStarType } from "./rareStars.js";
 import { isGiantStarType, isSupergiantStarType } from "./starTypeNames.js";
@@ -265,7 +265,6 @@ export function planetTypesOf(planetClass: string | null | undefined): Set<strin
   return out;
 }
 
-const C_M_S = 299_792_458;
 
 function heliumOf(r: RuleRecord): number | undefined {
   const comp = r.atmosphereComposition as { Name?: unknown; Percent?: unknown }[] | undefined;
@@ -336,7 +335,7 @@ function valueOf(r: RuleRecord, f: RuleField): number | string | boolean | undef
     case "axialTiltDeg":
       return r.axialTilt == null ? undefined : n(Math.abs(r.axialTilt), 180 / Math.PI);
     case "orbitLs":
-      return n(r.semiMajorAxis, 1 / C_M_S);
+      return n(r.semiMajorAxis, 1 / LIGHT_SECOND_METERS);
     case "firstDiscovered":
       return r.wasDiscovered == null ? undefined : !r.wasDiscovered;
     case "firstMapped":

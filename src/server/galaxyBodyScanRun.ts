@@ -9,7 +9,7 @@ import { clearsGravityOdds, gravityBiologyOdds } from "./gravityBiologyOdds.js";
 import { speciesMatchesCriteria } from "./matchSpecies.js";
 import { estimatedTemperatureRangeForScan } from "./planetTemperature.js";
 import { loadSpatialCatalogue } from "./spatialCatalogue.js";
-import { getCachedPrices } from "./snapshot.js";
+import { getCachedPrices } from "./speciesDb.js";
 import { lookupPrice } from "./priceList.js";
 import { sectorCellFromCoords, sectorCellKey } from "../shared/sectorName.js";
 import { getProjectRoot } from "./paths.js";

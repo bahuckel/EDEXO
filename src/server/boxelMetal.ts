@@ -6,6 +6,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { readBoxelHeader, readVarint } from "./boxelFile.js";
 import type { BoxelMetal } from "../shared/metallicity.js";
 import { METAL_TABLE } from "../shared/metallicityTable.js";
 import { boxelTemperatureFactor, temperatureWitness } from "../shared/stellarScoop.js";
@@ -41,33 +42,16 @@ export interface MetalTable {
   codes: Map<number, CodePart>;
 }
 
-function readVarint(buf: Buffer, at: number): [number, number] {
-  let v = 0;
-  let scale = 1;
-  for (;;) {
-    if (at >= buf.length) throw new Error("boxel-metal file is truncated");
-    const b = buf[at++]!;
-    v += (b & 0x7f) * scale;
-    scale *= 128;
-    if (b < 0x80) return [v, at];
-  }
-}
-
 export function parseMetalTable(buf: Buffer, full = false): MetalTable {
-  if (buf.length < 16 || buf.toString("latin1", 0, 8) !== MAGIC) throw new Error("not a boxel-metal file");
-  const version = buf.readUInt32LE(8);
-  if (version !== 1) throw new Error(`boxel-metal version ${version} is not supported`);
-  const metaLen = buf.readUInt32LE(12);
-  let at = 16 + metaLen;
-  if (at > buf.length) throw new Error("boxel-metal file is truncated");
-  const meta = JSON.parse(buf.toString("utf8", 16, at)) as Record<string, unknown>;
+  const { meta, at: dataAt } = readBoxelHeader(buf, MAGIC, "boxel-metal");
+  const c = { at: dataAt };
   const codes = new Map<number, CodePart>();
-  while (at < buf.length) {
-    if (at + 5 > buf.length) throw new Error("boxel-metal file is truncated");
-    const mc = buf.readUInt8(at);
-    const count = buf.readUInt32LE(at + 1);
-    at += 5;
-    const start = at;
+  while (c.at < buf.length) {
+    if (c.at + 5 > buf.length) throw new Error("boxel-metal file is truncated");
+    const mc = buf.readUInt8(c.at);
+    const count = buf.readUInt32LE(c.at + 1);
+    c.at += 5;
+    const start = c.at;
     const slots = Math.ceil(count / STRIDE);
     const keys = new Float64Array(slots);
     const prevKeys = new Float64Array(slots);
@@ -76,14 +60,14 @@ export function parseMetalTable(buf: Buffer, full = false): MetalTable {
     for (let i = 0; i < count; i++) {
       if (i % STRIDE === 0) {
         prevKeys[i / STRIDE] = key;
-        offsets[i / STRIDE] = at;
+        offsets[i / STRIDE] = c.at;
       }
-      const [gap, next] = readVarint(buf, at);
+      const gap = readVarint(buf, c);
       if (i > 0 && gap === 0) throw new Error("boxel-metal file is not sorted");
       key += gap;
       if (i % STRIDE === 0) keys[i / STRIDE] = key;
-      at = next + 2;
-      if (at > buf.length) throw new Error("boxel-metal file is truncated");
+      c.at += 2;
+      if (c.at > buf.length) throw new Error("boxel-metal file is truncated");
     }
     codes.set(mc, { start, count, keys, prevKeys, offsets });
   }
@@ -110,19 +94,18 @@ export function fileMetalOf(table: MetalTable | null, code: number, base: number
     if (part.keys[mid]! <= base) lo = mid;
     else hi = mid - 1;
   }
-  let at = part.offsets[lo]!;
+  const c = { at: part.offsets[lo]! };
   let key = part.prevKeys[lo]!;
   const left = Math.min(STRIDE, part.count - lo * STRIDE);
   for (let i = 0; i < left; i++) {
-    const [gap, next] = readVarint(table.buf, at);
-    key += gap;
+    key += readVarint(table.buf, c);
     if (key === base) {
-      const f = table.buf.readUInt8(next);
-      const w = table.buf.readUInt8(next + 1);
+      const f = table.buf.readUInt8(c.at);
+      const w = table.buf.readUInt8(c.at + 1);
       return { factor: Math.round((table.min + f * table.q) * 10000) / 10000, witnesses: w, from: table.from };
     }
     if (key > base) return null;
-    at = next + 2;
+    c.at += 2;
   }
   return null;
 }

@@ -5,7 +5,7 @@
 import { readBioBodiesSummary, type BioBodyRow, type BioBodySystem } from "./bioBodies.js";
 import { type PlanetTemperatureBand } from "./matchSpecies.js";
 import { estimatedTemperatureRangeForScan } from "./planetTemperature.js";
-import { getCachedSpeciesDatabase } from "./snapshot.js";
+import { getCachedSpeciesDatabase } from "./speciesDb.js";
 import { ATM_TO_PA, EARTH_G_MS2 } from "../shared/journalPhysics.js";
 import { hostStarClassKeys } from "../shared/hostStarGates.js";
 import { getProjectRoot } from "./paths.js";

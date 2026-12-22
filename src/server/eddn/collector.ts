@@ -33,6 +33,7 @@ import { EddnScorer } from "./collectScoreboard.js";
 import type { EddnEnvelope } from "./eddnMessage.js";
 import type { WatchBody } from "./watchBodies.js";
 import type { StarPos, WatchEvent } from "./watchEvents.js";
+import { EARTH_G_MS2 } from "../../shared/journalPhysics.js";
 
 type CodexEvent = Extract<WatchEvent, { kind: "codex" }>;
 
@@ -102,7 +103,7 @@ const SYSTEMS_MAX = 50_000;
 const SCORE_DAYS = 90;
 const SAVE_EVERY_MS = 60_000;
 const NEAREST_FIRST = new Set(["distanceFromYouLy", "distanceFromSolLy", "distanceLs"]);
-const G = 9.80665;
+const G = EARTH_G_MS2;
 const ATM = 101325;
 
 export interface EddnCollector {

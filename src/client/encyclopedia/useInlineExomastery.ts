@@ -46,6 +46,23 @@ export function useInlineExomastery(
     }, EXO_DRAWER_TRANSITION_MS);
   }, []);
 
+  /** The planets for one species into its drawer, unless another one is open by then. */
+  const loadInto = useCallback((entryId: string, url: string) => {
+    const show = (got: { err: string | null; data: EncyclopediaExomasteryPlanetsResponseDTO | null }) =>
+      setInlineExo((prev) => (prev && prev.speciesEntryId === entryId ? { ...prev, loading: false, ...got } : prev));
+    void fetch(url)
+      .then(async (r) => {
+        const j = (await r.json().catch(() => null)) as
+          EncyclopediaExomasteryPlanetsResponseDTO | { error?: string } | null;
+        if (!r.ok) {
+          const told = j && typeof j === "object" && "error" in j && typeof j.error === "string";
+          show({ err: told ? (j.error as string) : r.statusText, data: null });
+        } else if (j && typeof j === "object" && "planets" in j && Array.isArray(j.planets)) show({ err: null, data: j });
+        else show({ err: "Invalid response", data: null });
+      })
+      .catch((e) => show({ err: e instanceof Error ? e.message : String(e), data: null }));
+  }, []);
+
   const toggleInlineExomastery = useCallback(
     (entry: SpeciesEntry) => {
       if (exoCloseTimerRef.current != null) {
@@ -61,46 +78,9 @@ export function useInlineExomastery(
       const url = encyclopediaExomasteryFetchPath(entry.genusDataDir, entry.id, {
         focusBodyKey: spawnCompare?.bodyKey,
       });
-      void fetch(url)
-        .then(async (r) => {
-          const j = (await r.json().catch(() => null)) as
-            EncyclopediaExomasteryPlanetsResponseDTO | { error?: string } | null;
-          const entryId = entry.id;
-          setInlineExo((prev) => {
-            if (!prev || prev.speciesEntryId !== entryId) return prev;
-            if (!r.ok) {
-              const msg =
-                j && typeof j === "object" && "error" in j && typeof j.error === "string"
-                  ? j.error
-                  : r.statusText;
-              return { ...prev, loading: false, err: msg, data: null };
-            }
-            if (j && typeof j === "object" && "planets" in j && Array.isArray(j.planets)) {
-              return {
-                ...prev,
-                loading: false,
-                err: null,
-                data: j as EncyclopediaExomasteryPlanetsResponseDTO,
-              };
-            }
-            return { ...prev, loading: false, err: "Invalid response", data: null };
-          });
-        })
-        .catch((e) => {
-          const entryId = entry.id;
-          setInlineExo((prev) =>
-            prev && prev.speciesEntryId === entryId
-              ? {
-                  ...prev,
-                  loading: false,
-                  err: e instanceof Error ? e.message : String(e),
-                  data: null,
-                }
-              : prev,
-          );
-        });
+      loadInto(entry.id, url);
     },
-    [inlineExo?.speciesEntryId, exoClosing, scheduleCloseExo, spawnCompare?.bodyKey],
+    [inlineExo?.speciesEntryId, exoClosing, scheduleCloseExo, loadInto, spawnCompare?.bodyKey],
   );
 
   const refetchInlineExomastery = useCallback(() => {
@@ -113,43 +93,8 @@ export function useInlineExomastery(
       force: true,
       focusBodyKey: spawnCompare?.bodyKey,
     });
-    void fetch(url)
-      .then(async (r) => {
-        const j = (await r.json().catch(() => null)) as
-          EncyclopediaExomasteryPlanetsResponseDTO | { error?: string } | null;
-        setInlineExo((prev) => {
-          if (!prev || prev.speciesEntryId !== entryId) return prev;
-          if (!r.ok) {
-            const msg =
-              j && typeof j === "object" && "error" in j && typeof j.error === "string"
-                ? j.error
-                : r.statusText;
-            return { ...prev, loading: false, err: msg, data: null };
-          }
-          if (j && typeof j === "object" && "planets" in j && Array.isArray(j.planets)) {
-            return {
-              ...prev,
-              loading: false,
-              err: null,
-              data: j as EncyclopediaExomasteryPlanetsResponseDTO,
-            };
-          }
-          return { ...prev, loading: false, err: "Invalid response", data: null };
-        });
-      })
-      .catch((e) => {
-        setInlineExo((prev) =>
-          prev && prev.speciesEntryId === entryId
-            ? {
-                ...prev,
-                loading: false,
-                err: e instanceof Error ? e.message : String(e),
-                data: null,
-              }
-            : prev,
-        );
-      });
-  }, [inlineExo, exoClosing, rows, spawnCompare?.bodyKey]);
+    loadInto(entryId, url);
+  }, [inlineExo, exoClosing, rows, loadInto, spawnCompare?.bodyKey]);
 
   useLayoutEffect(() => {
     let cancelled = false;

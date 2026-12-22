@@ -42,11 +42,27 @@ function cosmeticScript(blocked) {
 }
 
 /*
+  Which fields a login is: used by both the capture and the fill below, so a login is filled where it was read from.
+  The username is the field marked as one (autocomplete="username" or "email"), else the nearest text or email input
+  before the password.
+*/
+const LOGIN_FIELDS = `const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+  const isLoginField = (i) =>
+    (i.getAttribute("autocomplete") || "").toLowerCase().split(" ").some((w) => w === "username" || w === "email");
+  const userFor = (pw) => {
+    const inputs = [...(pw.form || document).querySelectorAll("input")].filter(shown);
+    const auto = inputs.find((i) => i !== pw && isLoginField(i));
+    if (auto) return auto;
+    for (let k = inputs.indexOf(pw) - 1; k >= 0; k--)
+      if (["text", "email", "tel"].includes(inputs[k].type)) return inputs[k];
+    return null;
+  };`;
+
+/*
   "Remember passwords" (owner, 2026-10-16): run in the password world at each page's dom-ready while the option is
   on. It watches, in the capture phase, a form's submit and a click or Enter on a submit-like button in a form or
-  beside a filled password field, then reports the password and the best username field (autocomplete="username" or
-  "email", else the nearest text or email input before the password) as a console line that starts with the nonce
-  the main process made for this page. The page's own scripts run in another world: they cannot read the nonce, so
+  beside a filled password field, then reports the password and the username as a console line that starts with the
+  nonce the main process made for this page. The page's own scripts run in another world: they cannot read the nonce, so
   they cannot forge a report. It also says whether the page has a visible password field (the toolbar's key).
 */
 /** @param {string} nonce */
@@ -56,19 +72,9 @@ function passwordCaptureScript(nonce) {
   globalThis.__pwWatch = true;
   const N = ${JSON.stringify(nonce)};
   const say = (m) => console.log(N + JSON.stringify(m));
-  const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
-  const isLoginField = (i) =>
-    (i.getAttribute("autocomplete") || "").toLowerCase().split(" ").some((w) => w === "username" || w === "email");
+  ${LOGIN_FIELDS}
   const pwFields = (root) => [...(root || document).querySelectorAll('input[type="password"]')].filter(shown);
   const filled = (root) => pwFields(root).find((x) => x.value);
-  const userFor = (pw) => {
-    const inputs = [...(pw.form || document).querySelectorAll("input")].filter(shown);
-    const auto = inputs.find((i) => i !== pw && isLoginField(i));
-    if (auto) return auto;
-    for (let k = inputs.indexOf(pw) - 1; k >= 0; k--)
-      if (["text", "email", "tel"].includes(inputs[k].type)) return inputs[k];
-    return null;
-  };
   let last = "";
   const report = (pw) => {
     if (!pw || !pw.value) return;
@@ -116,16 +122,10 @@ function passwordCaptureScript(nonce) {
 function passwordFillScript(origin, username, password, auto = false) {
   return `(() => {
   if (location.origin !== ${JSON.stringify(origin)}) return false;
-  const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
-  const isLoginField = (i) =>
-    (i.getAttribute("autocomplete") || "").toLowerCase().split(" ").some((w) => w === "username" || w === "email");
+  ${LOGIN_FIELDS}
   const pw = [...document.querySelectorAll('input[type="password"]')].find(shown);
   if (!pw) return false;
-  const inputs = [...(pw.form || document).querySelectorAll("input")].filter(shown);
-  let user = inputs.find((i) => i !== pw && isLoginField(i));
-  if (!user)
-    for (let k = inputs.indexOf(pw) - 1; k >= 0 && !user; k--)
-      if (["text", "email", "tel"].includes(inputs[k].type)) user = inputs[k];
+  let user = userFor(pw);
   const AUTO = ${auto ? "true" : "false"};
   if (AUTO && pw.value) return false;
   /*

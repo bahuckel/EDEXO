@@ -18,7 +18,7 @@ import { buildDiagnosticsText, loggedLines, serverMemory } from "./diagnostics.j
 import { galaxyMemoryState } from "./galaxyMemory.js";
 import { edexoApiAvailable } from "./edexoApiUploader.js";
 import { loadPersistedJournalDir } from "./journalDirPreference.js";
-import { getCachedSpeciesDatabase } from "./snapshot.js";
+import { getCachedSpeciesDatabase } from "./speciesDb.js";
 import { openUrlInBrowser } from "./openUrl.js";
 
 type UpdateDiagnosticsKeys =

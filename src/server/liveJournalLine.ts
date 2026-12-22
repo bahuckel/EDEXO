@@ -24,7 +24,7 @@ import { achievementNoticeText } from "./achievementNotices.js";
 import { journalLineFix } from "./liveFix.js";
 import { ingestExoOrganicJournalLine } from "./exoOrganicTracker.js";
 import { englishJournalLine, gameEnglishNames } from "./journalEnglish.js";
-import { getCachedPrices, getCachedSpeciesDatabase } from "./snapshot.js";
+import { getCachedPrices, getCachedSpeciesDatabase } from "./speciesDb.js";
 
 type Offer = { offer(line: JournalLine): void };
 type OnEvent = { onJournalLine(event: string | undefined): void };

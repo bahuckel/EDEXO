@@ -12,7 +12,7 @@ import { openUrlInBrowser, openLauncherShell } from "./openUrl.js";
 import { readJournalFull } from "./journalWatcher.js";
 import { englishJournalLine, gameEnglishNames } from "./journalEnglish.js";
 import { stopColonizeService } from "./colonize/colonizeService";
-import { getCachedSpeciesDatabase } from "./snapshot.js";
+import { getCachedSpeciesDatabase } from "./speciesDb.js";
 import { flushFootScannedCatalog } from "./footScannedCatalog.js";
 import { getProjectRoot, resolveLanKeyPath } from "./paths.js";
 import { pressClearMarksHere, restoreOrganicSessionFromJournal } from "./exoOrganicTracker.js";

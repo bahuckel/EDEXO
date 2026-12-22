@@ -4,7 +4,7 @@
  * reaches.
  */
 import type { NeutronIndex, NeutronStar } from "./neutronIndex.js";
-import { FUEL_SLOTS, MAX_SCOOP_LS, NEIGHBOURS, dist, refuels, unique } from "./neutronRouteModel.js";
+import { FUEL_SLOTS, NEIGHBOURS, dist, refuels, unique } from "./neutronRouteModel.js";
 import { TopByGain, type Cand, type Kept, type LegEnd, type Node } from "./neutronSearchParts.js";
 
 /** What the candidate picks read from the leg's search. */
@@ -83,7 +83,7 @@ export function legCandidates(env: CandidateEnv) {
       if (have.has(n.i) || n.i === u.star?.i) continue;
       const c = { n, gain: left - dist(n, to), d: dist(u.pos, n) };
       if (!isNeutron) close.push(c);
-      if (u.key === "start" && n.scoopLs != null && n.scoopLs <= MAX_SCOOP_LS) scoop.push(c);
+      if (u.key === "start" && refuels(n)) scoop.push(c);
     }
     close.sort((a, b) => a.d - b.d);
     scoop.sort((a, b) => a.d - b.d);

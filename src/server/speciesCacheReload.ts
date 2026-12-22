@@ -32,7 +32,7 @@ import { clearObservedEnvelopeCache } from "./observedEnvelope.js";
 import { clearPhotoCreditsCache } from "./photoCredits.js";
 import { clearRegionMapCache } from "./regionMapData.js";
 import { clearRegionSpeciesCache } from "./regionSpeciesData.js";
-import { clearEncyclopediaPayloadCache } from "./snapshot.js";
+import { clearEncyclopediaPayloadCache } from "./speciesDb.js";
 import { clearSpatialCatalogueCache } from "./spatialCatalogue.js";
 import { dropSpeciesComputed } from "./speciesDb.js";
 import { clearHostStarObservationsCache } from "./speciesHostStarObservations.js";

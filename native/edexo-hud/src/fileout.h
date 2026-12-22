@@ -11,8 +11,8 @@
 // RGBA8 pixels (w x h, rows top down) as a PNG; false when WIC is missing or any step fails.
 bool WritePng(IWICImagingFactory* wic, const std::wstring& path, UINT w, UINT h, std::vector<uint8_t> rgba);
 
-// The bytes as a new file (replacing one there), written whole or false.
-bool WriteBytes(const std::wstring& path, const void* data, size_t size);
+// The bytes as a new file, written whole or false. It replaces one there, unless `onlyNew`.
+bool WriteBytes(const std::wstring& path, const void* data, size_t size, bool onlyNew = false);
 
 // FNV-1a, 64 bit: the shaders' fingerprints (hooks.cpp; EDWorld's basis, so theirs match).
 inline uint64_t Fnv1a(const void* data, size_t size) {

@@ -4,11 +4,7 @@
 */
 import type { GameStateStore } from "./gameState.js";
 import type { HttpServerOptions } from "./httpServerTypes.js";
-import {
-  buildEncyclopediaPayload,
-  findSpeciesEntryForEncyclopedia,
-  getCachedSpeciesDatabase,
-} from "./snapshot.js";
+import { buildEncyclopediaPayload, findSpeciesEntryForEncyclopedia, getCachedSpeciesDatabase } from "./speciesDb.js";
 import { cardVerdictsFor } from "./cardVerdicts.js";
 import { predictionRecords } from "./predictionAuditLog.js";
 import { predictionQuality } from "./predictionQuality.js";

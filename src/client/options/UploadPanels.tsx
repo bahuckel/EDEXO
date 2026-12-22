@@ -8,6 +8,59 @@ import { useState } from "react";
 import { postSetting } from "./postSetting";
 
 
+/** One contribution's consent switch, with this session's tally and what went wrong. */
+function UploadSwitch(props: {
+  route: string;
+  label: string;
+  state: { enabled: boolean; sent: number; failed: number; pending?: number };
+  /** EDEXO-API while it is not answering: greyed out. */
+  down?: boolean;
+  testId?: string;
+}) {
+  const { state, down = false } = props;
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const n = (v: number) => v.toLocaleString("en-US");
+  const pending = state.pending ?? 0;
+  return (
+    <>
+      <label
+        className={`options-toggle${down ? " options-toggle--soon" : ""}`}
+        title={down ? "EDEXO-API is not answering right now" : undefined}
+        data-testid={props.testId}
+      >
+        <input
+          type="checkbox"
+          checked={state.enabled}
+          disabled={busy || down}
+          onChange={(ev) => {
+            const enabled = ev.target.checked;
+            setBusy(true);
+            setMsg(null);
+            void postSetting(props.route, { enabled })
+              .then((r) => {
+                if (!r.ok) setMsg(r.error ?? "Could not change the setting.");
+              })
+              .finally(() => setBusy(false));
+          }}
+        />
+        <span>{props.label}</span>
+        {down ? <span className="options-soon-tag">Not answering</span> : null}
+      </label>
+
+      {state.enabled && state.sent + state.failed + pending > 0 ? (
+        <p className="dim options-canonn-tally">
+          This session: {n(state.sent)} sent
+          {state.failed > 0 ? `, ${n(state.failed)} not accepted` : ""}
+          {pending > 0 ? `, ${n(pending)} waiting to be sent` : ""}.
+        </p>
+      ) : null}
+
+      {msg ? <p className="warn tiny">{msg}</p> : null}
+    </>
+  );
+}
+
 /**
  * Contributing discoveries back to Canonn Research.
  *
@@ -18,9 +71,6 @@ import { postSetting } from "./postSetting";
  * folds away, and "your CMDR name is shared" does not.
  */
 export function CanonnUploadPanel({ state }: { state: AppSnapshot["canonnUpload"] }) {
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-
   return (
     <FoldPanel
       foldKey="options-canonn"
@@ -55,33 +105,7 @@ export function CanonnUploadPanel({ state }: { state: AppSnapshot["canonnUpload"
         form.
       </p>
 
-      <label className="options-toggle">
-        <input
-          type="checkbox"
-          checked={state.enabled}
-          disabled={busy}
-          onChange={(ev) => {
-            const enabled = ev.target.checked;
-            setBusy(true);
-            setMsg(null);
-            void postSetting("/api/settings/canonn-upload", { enabled })
-              .then((r) => {
-                if (!r.ok) setMsg(r.error ?? "Could not change the setting.");
-              })
-              .finally(() => setBusy(false));
-          }}
-        />
-        <span>Send my discoveries to Canonn</span>
-      </label>
-
-      {state.enabled && state.sent + state.failed > 0 ? (
-        <p className="dim options-canonn-tally">
-          This session: {state.sent.toLocaleString("en-US")} sent
-          {state.failed > 0 ? `, ${state.failed.toLocaleString("en-US")} not accepted` : ""}.
-        </p>
-      ) : null}
-
-      {msg ? <p className="warn tiny">{msg}</p> : null}
+      <UploadSwitch route="/api/settings/canonn-upload" label="Send my discoveries to Canonn" state={state} />
     </FoldPanel>
   );
 }
@@ -94,9 +118,6 @@ export function CanonnUploadPanel({ state }: { state: AppSnapshot["canonnUpload"
  * downstream sees it, and the panel says that too.
  */
 export function EddnUploadPanel({ state }: { state: AppSnapshot["eddnUpload"] }) {
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-
   return (
     <FoldPanel
       foldKey="options-eddn"
@@ -134,33 +155,7 @@ export function EddnUploadPanel({ state }: { state: AppSnapshot["eddnUpload"] })
         tools that receive it never see it.
       </p>
 
-      <label className="options-toggle">
-        <input
-          type="checkbox"
-          checked={state.enabled}
-          disabled={busy}
-          onChange={(ev) => {
-            const enabled = ev.target.checked;
-            setBusy(true);
-            setMsg(null);
-            void postSetting("/api/settings/eddn-upload", { enabled })
-              .then((r) => {
-                if (!r.ok) setMsg(r.error ?? "Could not change the setting.");
-              })
-              .finally(() => setBusy(false));
-          }}
-        />
-        <span>Send my live events to EDDN</span>
-      </label>
-
-      {state.enabled && state.sent + state.failed > 0 ? (
-        <p className="dim options-canonn-tally">
-          This session: {state.sent.toLocaleString("en-US")} sent
-          {state.failed > 0 ? `, ${state.failed.toLocaleString("en-US")} not accepted` : ""}.
-        </p>
-      ) : null}
-
-      {msg ? <p className="warn tiny">{msg}</p> : null}
+      <UploadSwitch route="/api/settings/eddn-upload" label="Send my live events to EDDN" state={state} />
     </FoldPanel>
   );
 }
@@ -170,8 +165,6 @@ export function EddnUploadPanel({ state }: { state: AppSnapshot["eddnUpload"] })
  * commander name goes with them: the service only learns about the galaxy.
  */
 export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpload"] }) {
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
   // Greyed out while the service is not answering.
   const down = state.down;
 
@@ -213,39 +206,7 @@ export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpl
         code.
       </p>
 
-      <label
-        className={`options-toggle${down ? " options-toggle--soon" : ""}`}
-        title={down ? "EDEXO-API is not answering right now" : undefined}
-        data-testid="edexo-api-toggle"
-      >
-        <input
-          type="checkbox"
-          checked={state.enabled}
-          disabled={busy || down}
-          onChange={(ev) => {
-            const enabled = ev.target.checked;
-            setBusy(true);
-            setMsg(null);
-            void postSetting("/api/settings/edexo-api-upload", { enabled })
-              .then((r) => {
-                if (!r.ok) setMsg(r.error ?? "Could not change the setting.");
-              })
-              .finally(() => setBusy(false));
-          }}
-        />
-        <span>Send my live events to EDEXO-API</span>
-        {down ? <span className="options-soon-tag">Not answering</span> : null}
-      </label>
-
-      {state.enabled && state.sent + state.failed + state.pending > 0 ? (
-        <p className="dim options-canonn-tally">
-          This session: {state.sent.toLocaleString("en-US")} sent
-          {state.failed > 0 ? `, ${state.failed.toLocaleString("en-US")} not accepted` : ""}
-          {state.pending > 0 ? `, ${state.pending.toLocaleString("en-US")} waiting to be sent` : ""}.
-        </p>
-      ) : null}
-
-      {msg ? <p className="warn tiny">{msg}</p> : null}
+      <UploadSwitch route="/api/settings/edexo-api-upload" label="Send my live events to EDEXO-API" state={state} down={down} testId="edexo-api-toggle" />
     </FoldPanel>
   );
 }

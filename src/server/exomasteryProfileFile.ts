@@ -4,7 +4,7 @@
   loading and caching it, and the download name. exomasteryProfile.ts re-exports all of it and does the scoring.
 */
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { SpeciesEntry } from "../shared/types.js";
 import type { AtmosphereBands } from "../feeder/atmosphereBands.js";
 import type { SpeciesHistograms } from "../shared/likelihoodBins.js";
@@ -252,7 +252,7 @@ export function readExomasteryProfileFile(path: string): ExomasteryProfileV1 | n
 }
 
 /** One usable profile file of a genus folder: its path, `speciesLabel` and file stem. */
-type ProfileIndexRow = { path: string; label: string | undefined; stem: string };
+type ProfileIndexRow = { path: string; label: string | undefined; stem: string; usable: boolean };
 /**
  * Each genus folder's profile files, parsed once for their labels (review 2026-11-07 §3.4): matching a species used to
  * parse every file of its folder until one matched, Tussock's 15 files up to 15 times. Sorted by name, as before.
@@ -284,8 +284,8 @@ function profileIndex(sub: string): ProfileIndexRow[] {
       const p = join(sub, f);
       try {
         const j = JSON.parse(readFileSync(p, "utf8")) as Record<string, unknown>;
-        if (!profileLooksUsable(j)) continue;
-        rows.push({ path: p, label: typeof j.speciesLabel === "string" ? j.speciesLabel : undefined, stem: f.replace(/\.json$/i, "") });
+        const label = typeof j.speciesLabel === "string" ? j.speciesLabel : undefined;
+        rows.push({ path: p, label, stem: f.replace(/\.json$/i, ""), usable: profileLooksUsable(j) });
       } catch {
         continue;
       }
@@ -297,7 +297,7 @@ function profileIndex(sub: string): ProfileIndexRow[] {
 
 /** The profile file of `entry` in its genus folder's `exomastery/`, by `speciesLabel` (or file stem). */
 function profileFileInGenusSubdir(base: string, entry: SpeciesEntry): string | null {
-  const row = profileIndex(join(base, "exomastery")).find((r) => profileSpeciesLabelMatchesEntry(r.label, entry, r.stem));
+  const row = profileIndex(join(base, "exomastery")).find((r) => r.usable && profileSpeciesLabelMatchesEntry(r.label, entry, r.stem));
   return row ? row.path : null;
 }
 
@@ -403,26 +403,9 @@ export function resolveExomasteryExportBasename(projectRoot: string, entry: Spec
 
 function resolveExomasteryExportBasenameUncached(projectRoot: string, entry: SpeciesEntry): string | null {
   const base = join(getSpeciesDataDir(projectRoot), entry.genusDataDir);
-  const sub = join(base, "exomastery");
-  if (existsSync(sub)) {
-    try {
-      const cand = readdirSync(sub)
-        .filter((f) => f.toLowerCase().endsWith(".json"))
-        .sort((a, b) => a.localeCompare(b));
-      for (const f of cand) {
-        try {
-          const j = JSON.parse(readFileSync(join(sub, f), "utf8")) as Record<string, unknown>;
-          const label = typeof j.speciesLabel === "string" ? j.speciesLabel : undefined;
-          const stem = f.replace(/\.json$/i, "");
-          if (profileSpeciesLabelMatchesEntry(label, entry, stem)) return f;
-        } catch {
-          continue;
-        }
-      }
-    } catch {
-      /* */
-    }
-  }
+  // An unusable file counts too: the installer writes over it in place.
+  const row = profileIndex(join(base, "exomastery")).find((r) => profileSpeciesLabelMatchesEntry(r.label, entry, r.stem));
+  if (row) return basename(row.path);
   for (const name of exomasteryProfileCandidateFilenames(entry)) {
     if (existsSync(join(base, name))) return name;
   }

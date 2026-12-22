@@ -6,8 +6,8 @@ import type express from "express";
 import { perfCount } from "../perf.js";
 import { loadBioIndexAsync } from "../bioIndex.js";
 import { ownCarrierNow } from "../../shared/ownAssets.js";
-import { id64Boxel } from "../../shared/id64.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
+import { systemPlace } from "../systemPlace.js";
 
 export function registerGalaxyMineRoutes(app: express.Express, opts: HttpServerOptions, ctx: RouteContext): void {
   /** The commander's own systems with what they did there (G3; flags in galaxyMine.ts). */
@@ -19,12 +19,8 @@ export function registerGalaxyMineRoutes(app: express.Express, opts: HttpServerO
     const store = opts.getJournalStore?.() ?? null;
     if (!store) return { carrier: null, colonies: [] };
     const place = (s: { name: string; addr: number } | null) => {
-      if (!s) return null;
-      const p = store.systemPositions.get(s.addr);
-      if (p) return { name: s.name, x: p.x, y: p.y, z: p.z, exact: true };
-      // Above 2^53 the journal's number has lost the low bits the mass code is in: no guess (review 1.2.16).
-      const b = Number.isSafeInteger(s.addr) ? id64Boxel(s.addr) : null;
-      return b ? { name: s.name, ...b.center, exact: false } : null;
+      const at = s && systemPlace(store, s.addr);
+      return at ? { name: s.name, ...at } : null;
     };
     return {
       carrier: place(ownCarrierNow(store.ownAssets)),

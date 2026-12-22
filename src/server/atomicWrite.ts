@@ -9,6 +9,7 @@
  * or the search indexer opening the new file for a few milliseconds made a save fail outright.
  */
 import { closeSync, existsSync, fsyncSync, openSync, readdirSync, renameSync, rmSync, writeFileSync, type WriteFileOptions } from "node:fs";
+import { open, rename, rm } from "node:fs/promises";
 import path from "node:path";
 
 const BUSY = new Set(["EPERM", "EBUSY", "EACCES"]);
@@ -53,6 +54,36 @@ export function writeFileAtomic(file: string, data: string | NodeJS.ArrayBufferV
   }
 }
 
+let asyncWrites = 0;
+/**
+ * {@link writeFileAtomic} without holding the server up while the disk works (Colonize's stores, megabytes at a time).
+ * The temporary name is unique per call: two saves of one file at once must not rename each other's half.
+ */
+export async function writeFileAtomicAsync(file: string, data: string): Promise<void> {
+  const tmp = `${file}.tmp-${process.pid}-${++asyncWrites}`;
+  try {
+    const fh = await open(tmp, "w");
+    try {
+      await fh.writeFile(data, "utf8");
+      await fh.sync();
+    } finally {
+      await fh.close();
+    }
+    for (let i = 1; ; i++) {
+      try {
+        await rename(tmp, file);
+        return;
+      } catch (e) {
+        if (i >= 5 || !BUSY.has((e as NodeJS.ErrnoException)?.code ?? "")) throw e;
+        await new Promise((r) => setTimeout(r, 40 * i));
+      }
+    }
+  } catch (e) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw e;
+  }
+}
+
 /**
  * A user-data file that no longer reads is moved aside as `<name>.unreadable-<time>`, not left for the next save to
  * replace with what is in memory (review 2026-11-10 C6): bookmarks, saved boxels, gas-giant marks and the foot
@@ -67,6 +98,18 @@ export function setAsideUnreadable(file: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Copies of `target` moved aside by an earlier replace; one still open somewhere stays for the next time. */
+function removeOldCopies(target: string): void {
+  const base = `${path.basename(target)}.old-`;
+  for (const f of readdirSync(path.dirname(target)))
+    if (f.startsWith(base))
+      try {
+        rmSync(path.join(path.dirname(target), f), { force: true });
+      } catch {
+        /* still held */
+      }
 }
 
 /**
@@ -87,15 +130,7 @@ export function replaceOpenFile(part: string, target: string): void {
   } catch (e) {
     if (!BUSY.has((e as NodeJS.ErrnoException)?.code ?? "")) throw e;
   }
-  const dir = path.dirname(target);
-  const base = `${path.basename(target)}.old-`;
-  for (const f of readdirSync(dir))
-    if (f.startsWith(base))
-      try {
-        rmSync(path.join(dir, f), { force: true });
-      } catch {
-        /* still held: the next replace tries again */
-      }
+  removeOldCopies(target);
   const aside = `${target}.old-${Date.now()}`;
   renameWithRetry(target, aside);
   try {
@@ -113,4 +148,34 @@ export function replaceOpenFile(part: string, target: string): void {
   } catch {
     /* removed by the next replace */
   }
+}
+
+/**
+ * Finished downloads that belong together, all in place or none: every old file is moved aside first (open or not, as
+ * above), and when one new file cannot go in, the old ones get their names back.
+ */
+export function replaceOpenFilesTogether(files: { part: string; target: string }[]): void {
+  const moved: { target: string; aside: string | null; placed: boolean }[] = [];
+  try {
+    for (const { part, target } of files) {
+      const had = existsSync(target);
+      if (had) removeOldCopies(target);
+      const aside = had ? `${target}.old-${Date.now()}` : null;
+      if (aside) renameWithRetry(target, aside);
+      const m = { target, aside, placed: false };
+      moved.push(m);
+      renameWithRetry(part, target);
+      m.placed = true;
+    }
+  } catch (e) {
+    for (const m of moved.reverse())
+      try {
+        if (m.placed) rmSync(m.target, { force: true });
+        if (m.aside) renameSync(m.aside, m.target);
+      } catch {
+        /* the old file stays aside */
+      }
+    throw e;
+  }
+  for (const { target } of moved) removeOldCopies(target);
 }

@@ -9,18 +9,26 @@
  * When the index is already held (the galaxy map is open) {@link heldIndexReader} answers from it: the same systems.
  * The file format is bioIndex.ts's (scripts/build-bio-index.ts) and galaxyTraits.ts's.
  */
-import { closeSync, createReadStream, existsSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, createReadStream, existsSync, openSync, statSync } from "node:fs";
 import { createGunzip } from "node:zlib";
 import { parseBoxel } from "../shared/boxel.js";
 import type { BioIndexSystem } from "./bioIndex.js";
 import { sectorOrdinals } from "./galaxyFind.js";
 import type { TileIndex } from "./galaxyTiles.js";
 import { TRAITS_MAGIC, type SystemTraits } from "./galaxyTraits.js";
-import { boxelIndexCacheFile, buildBoxelIndexCache, readFromBoxelIndexCache } from "./boxelIndexCache.js";
-
-const MAGIC = "EDEXOBIO";
-const RECORD = 25;
-const CHUNK = 4 << 20;
+import {
+  boxelIndexCacheFile,
+  buildBoxelIndexCache,
+  CHUNK,
+  fileStamp,
+  INDEX_MAGIC,
+  numberIn,
+  readAt,
+  readFromBoxelIndexCache,
+  RECORD,
+  systemFromRecord,
+  yieldNow,
+} from "./boxelIndexCache.js";
 
 /** A system's star and body traits, as system-traits.bin.gz holds them (galaxyTraits.ts). */
 export interface TraitBits {
@@ -60,26 +68,6 @@ export function heldIndexReader(t: TileIndex, traits: SystemTraits | null): Boxe
   };
 }
 
-/** The boxel number in `name`, case aside, or null when the name is not one of the boxel's (shared/boxel.ts). */
-function numberIn(name: string, prefix: string): number | null {
-  if (name.length <= prefix.length || name.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) return null;
-  const rest = name.slice(prefix.length);
-  return /^\d+$/.test(rest) ? Number(rest) : null;
-}
-
-const yieldNow = () => new Promise<void>((r) => setImmediate(r));
-
-function readAt(fd: number, at: number, len: number): Buffer {
-  const b = Buffer.alloc(len);
-  let got = 0;
-  while (got < len) {
-    const n = readSync(fd, b, got, len - got, at + got);
-    if (n <= 0) break;
-    got += n;
-  }
-  return got === len ? b : b.subarray(0, got);
-}
-
 interface Found {
   prefix: string;
   n: number;
@@ -110,7 +98,7 @@ export async function readBoxelSlices(
   }
   try {
     const head = readAt(fd, 0, 20);
-    if (head.length < 20 || head.toString("ascii", 0, 8) !== MAGIC) return null;
+    if (head.length < 20 || head.toString("ascii", 0, 8) !== INDEX_MAGIC) return null;
     const count = head.readUInt32LE(12);
     const jsonLen = head.readUInt32LE(16);
     const species = (JSON.parse(readAt(fd, 20, jsonLen).toString("utf8")) as { species: string[] }).species;
@@ -197,23 +185,8 @@ export async function readBoxelSlices(
     for (const f of found) {
       const r = readAt(fd, tableAt + f.ord * RECORD, RECORD);
       const run = readAt(fd, runsAt + runStart.get(f.ord)!, counts[f.ord]!);
-      const sp: string[] = [];
-      for (const s of run) {
-        const name = species[s];
-        if (name) sp.push(name);
-      }
       out.get(f.prefix)!.set(f.n, {
-        sys: {
-          id64: r.readBigUInt64LE(0),
-          name: f.name,
-          x: r.readFloatLE(8),
-          y: r.readFloatLE(12),
-          z: r.readFloatLE(16),
-          regionId: r[20]!,
-          tiers: r[22]!,
-          bodyCount: r.readUInt16LE(23),
-          species: sp,
-        },
+        sys: systemFromRecord(r, f.name, run, species),
         traits: traits?.get(f.ord) ?? null,
       });
     }
@@ -280,12 +253,7 @@ let cache: { key: string; slices: Map<string, Map<number, IndexedSystem>> } | nu
 let pending: Promise<unknown> | null = null;
 
 function filesKey(indexFile: string, traitsFile: string | null): string {
-  const s = (f: string | null) => {
-    if (!f || !existsSync(f)) return "-";
-    const st = statSync(f);
-    return `${st.size}:${st.mtimeMs}`;
-  };
-  return `${indexFile}|${s(indexFile)}|${s(traitsFile)}`;
+  return `${indexFile}|${fileStamp(indexFile)}|${fileStamp(traitsFile)}`;
 }
 
 /**

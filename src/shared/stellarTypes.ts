@@ -23,7 +23,7 @@
  */
 import type { MassCode } from "./boxelAdvice.js";
 import { windowKindOfCorner } from "./stellarClass.js";
-import { boxelFrame, systemRolls } from "./stellarPlacement.js";
+import { agePathOfRolls, boxelFrame, systemRolls, type AgePath } from "./stellarPlacement.js";
 import { FG_CLASS, FG_ODDS, H_ODDS } from "./stellarTypesTable.js";
 
 /** A share of each type a star may be (STAR_CLASSES keys), likeliest first. */
@@ -47,10 +47,7 @@ export function herbigPicked(address: bigint, after: number): boolean {
 }
 
 /** Which of the three ways a system's age is made (rolls 1 and 2). */
-export function agePathOfAddress(address: bigint): "a" | "young" | "old" {
-  const v = systemRolls(address, 3);
-  return v[1]! % 100 <= 50 ? "a" : v[2]! % 100 < 75 ? "young" : "old";
-}
+export const agePathOfAddress = (address: bigint): AgePath => agePathOfRolls(systemRolls(address, 3));
 
 /* --------------------------------------------------------------------------------------------- mass code d giants */
 
@@ -142,7 +139,7 @@ export function hStarOdds(
 ): { odds: StarOdds; sub?: string; birthMass: number; young: boolean } {
   const v = systemRolls(address, 14);
   const birthMass = TYPED_MASS_BAND.h[0] + (v[0]! % TYPED_MASS_BAND.h[1]);
-  const path = v[1]! % 100 <= 50 ? "a" : v[2]! % 100 < 75 ? "young" : "old";
+  const path = agePathOfRolls(v);
   const rolls = path === "a" ? [10, 11] : [11, 12, 13];
   const maybe = rolls.some((i) => v[i]! % 100 < HERBIG_PICK_BELOW) ? "maybe" : "free";
   const heavy = birthMass >= WOLF_RAYET_FROM_MASS;
@@ -167,7 +164,7 @@ export function fgStarOdds(
 ): { odds: StarOdds; birthMass: number } {
   const v = systemRolls(address, 3);
   const birthMass = TYPED_MASS_BAND[code][0] + (v[0]! % TYPED_MASS_BAND[code][1]);
-  const path = v[1]! % 100 > 50 && v[2]! % 100 < 75 ? "young" : "calm";
+  const path = agePathOfRolls(v) === "young" ? "young" : "calm";
   const pick = after == null ? "unknown" : herbigPicked(address, after) ? "picked" : "free";
   const window = verdict ?? noVerdictKind(address);
   const row = rowOf(FG_ODDS[code], [

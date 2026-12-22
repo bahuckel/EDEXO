@@ -225,7 +225,8 @@ function contributionDeltaTons(
   return delta;
 }
 
-function collectTripLineIds(trip: HaulTrip): string[] {
+/** Every line of a trip: its buys, and each site's delivery. */
+export function collectTripLineIds(trip: HaulTrip): string[] {
   const ids: string[] = [];
   for (const stop of trip.stops) {
     if (stop.kind === "buy") {

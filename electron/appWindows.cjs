@@ -36,12 +36,27 @@ const APP_WINDOW_PARTITION = "persist:app-window";
  * @typedef {import("electron").NativeImage | null | undefined} ChildIcon
  */
 
+/**
+ * One of the app's page windows.
+ * @typedef {object} PageWindowSpec
+ * @property {"app" | "colonize" | "trader"} key  its name in window-state.json, WINDOW_MIN and the recorder
+ * @property {string} title
+ * @property {string} query  the page, after the server's address and "/"
+ * @property {[number, number, number, number]} size  first opened: at most this wide and high, and these shares of the screen
+ * @property {string} background
+ * @property {boolean} [fullSpeed]  not slowed down while another window is in front
+ * @property {(win: import("electron").BrowserWindow) => void} attach  what else follows this window
+ */
+
 /** @param {AppWindowsDeps} deps */
 function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWindows, windowState, ownBase, closeAsk }) {
   const { BrowserWindow, screen, shell } = electron;
   const { readWindowStates, readWindowState, trackWindowState, windowStatePath } = windowState;
-  /** @type {import("electron").BrowserWindow | null} */
-  let appUiWindow = null;
+  /**
+   * The page windows while they are open: one of each.
+   * @type {Map<PageWindowSpec["key"], import("electron").BrowserWindow>}
+   */
+  const open = new Map();
 
   /**
    * The app window's session is new, so its view settings (body sort, last tab, …) start empty. Copy
@@ -151,22 +166,26 @@ function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWin
     });
   }
 
-  /** @param {ChildIcon} iconForChild */
-  function openAppUiWindow(iconForChild) {
+  /**
+   * Opens a page window, or brings the open one forward.
+   * @param {PageWindowSpec} spec
+   * @param {ChildIcon} iconForChild
+   */
+  function openPageWindow(spec, iconForChild) {
     const runtime = getRuntime();
     if (!runtime) return { opened: false, error: "Server not ready yet." };
-    if (appUiWindow && !appUiWindow.isDestroyed()) {
-      if (appUiWindow.isMinimized()) appUiWindow.restore();
-      appUiWindow.show();
-      appUiWindow.focus();
+    const there = open.get(spec.key);
+    if (there && !there.isDestroyed()) {
+      if (there.isMinimized()) there.restore();
+      there.show();
+      there.focus();
       return { opened: true, focused: true };
     }
     const base = runtime.getLocalBaseUrl();
     if (!base) return { opened: false, error: "Server not ready yet." };
-    const saved = readWindowState("app");
+    const saved = readWindowState(spec.key);
     const area = screen.getPrimaryDisplay().workArea;
-    const width = saved?.width ?? Math.min(1480, Math.round(area.width * 0.9));
-    const height = saved?.height ?? Math.min(940, Math.round(area.height * 0.9));
+    const [w, h, shareW, shareH] = spec.size;
     const preloadPath = path.join(__dirname, "preload.cjs");
     /*
       The app's own title bar (owner, 2026-10-06, Tab view): no Windows caption, Windows' own minimise /
@@ -175,26 +194,21 @@ function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWin
     */
     const customTitleBar = process.platform === "win32";
     const win = new BrowserWindow({
-      width,
-      height,
+      width: saved?.width ?? Math.min(w, Math.round(area.width * shareW)),
+      height: saved?.height ?? Math.min(h, Math.round(area.height * shareH)),
       ...(saved ? { x: saved.x, y: saved.y } : {}),
-      minWidth: WINDOW_MIN.app.w,
-      minHeight: WINDOW_MIN.app.h,
-      backgroundColor: "#050507",
+      minWidth: WINDOW_MIN[spec.key].w,
+      minHeight: WINDOW_MIN[spec.key].h,
+      backgroundColor: spec.background,
       autoHideMenuBar: true,
-      title: "EDEXO Compare",
+      title: spec.title,
       icon: iconForChild ?? undefined,
       ...(customTitleBar
         ? { titleBarStyle: "hidden", titleBarOverlay: { color: "#07060a", symbolColor: "#f0a050", height: 34 } }
         : {}),
       webPreferences: {
         additionalArguments: customTitleBar ? ["--edexo-custom-titlebar"] : [],
-        /*
-          Full speed while the game is in front (owner, 2026-10-07: Shift+F1 / F2 took 2-3 s in game, at
-          once with the app in front). A window that is not in front gets throttled timers and painting;
-          this one is meant to be read beside the game, as the HUDs are (hudWindows.cjs).
-        */
-        backgroundThrottling: false,
+        ...(spec.fullSpeed ? { backgroundThrottling: false } : {}),
         // No spell-check: Electron can fetch its dictionaries from Google (owner, 2026-09-29).
         spellcheck: false,
         contextIsolation: true,
@@ -203,155 +217,84 @@ function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWin
         preload: fs.existsSync(preloadPath) ? preloadPath : undefined,
       },
     });
-    appUiWindow = win;
-    tabWindows.attachMain(win);
-    // Closing it asks whether the launcher goes too (owner 2026-12-04, §4f; closeAsk.cjs).
-    closeAsk?.attach(win);
-    getDiag()?.watchWindow(win, "app");
+    open.set(spec.key, win);
+    spec.attach(win);
+    getDiag()?.watchWindow(win, spec.key);
     if (saved?.maximized) win.maximize();
-    trackWindowState("app", win);
+    trackWindowState(spec.key, win);
     enableZoom(win);
     attachAppPageLinks(win, base, iconForChild);
-    win.webContents.once("did-finish-load", () => void carryAppStorageOver(win));
     win.on("closed", () => {
-      if (appUiWindow === win) appUiWindow = null;
+      if (open.get(spec.key) === win) open.delete(spec.key);
     });
-    void win.loadURL(`${base}/`);
-    // The windows its tabs were dragged out into last time.
-    win.webContents.once("did-finish-load", () => tabWindows.restore());
+    void win.loadURL(`${base}/${spec.query}`);
     return { opened: true, focused: false };
   }
 
-  /**
-   * The Colonize window while it is open (1.3.0): one at a time, beside the app window, never instead of it.
-   * @type {import("electron").BrowserWindow | null}
-   */
-  let colonizeWindow = null;
+  /** @param {ChildIcon} iconForChild */
+  const openAppUiWindow = (iconForChild) =>
+    openPageWindow(
+      {
+        key: "app",
+        title: "EDEXO Compare",
+        query: "",
+        size: [1480, 940, 0.9, 0.9],
+        background: "#050507",
+        /*
+          Full speed while the game is in front (owner, 2026-10-07: Shift+F1 / F2 took 2-3 s in game, at
+          once with the app in front). A window that is not in front gets throttled timers and painting;
+          this one is meant to be read beside the game, as the HUDs are (hudWindows.cjs).
+        */
+        fullSpeed: true,
+        attach: (win) => {
+          tabWindows.attachMain(win);
+          // Closing it asks whether the launcher goes too (owner 2026-12-04, §4f; closeAsk.cjs).
+          closeAsk?.attach(win);
+          win.webContents.once("did-finish-load", () => void carryAppStorageOver(win));
+          // The windows its tabs were dragged out into last time.
+          win.webContents.once("did-finish-load", () => tabWindows.restore());
+        },
+      },
+      iconForChild,
+    );
 
   /**
-   * Colonize (1.3.0, owner 2026-10-18): the launcher's second button, a window of its own with its own main page
-   * (`?screen=colonize`). Same server, same journal reader, same session as the app window, so the colour scheme and
-   * the HUD's "an app window is in front" rule (hudWindows.cjs) count it too. Compare's frame since 1.3.0 (owner,
-   * 2026-10-22: "the same style as Compare's"): no Windows caption, the tab strip is the bar, Windows' buttons drawn in
-   * EDEXO's colours over it.
+   * Colonize (1.3.0, owner 2026-10-18): the launcher's second button, a window of its own with its own main page. Same
+   * server, same journal reader, same session as the app window, so the colour scheme and the HUD's "an app window is
+   * in front" rule (hudWindows.cjs) count it too. Its tabs move to and from Compare's windows (owner, 2026-10-22).
    *
    * @param {ChildIcon} iconForChild
    */
-  function openColonizeWindow(iconForChild) {
-    const runtime = getRuntime();
-    if (!runtime) return { opened: false, error: "Server not ready yet." };
-    if (colonizeWindow && !colonizeWindow.isDestroyed()) {
-      if (colonizeWindow.isMinimized()) colonizeWindow.restore();
-      colonizeWindow.show();
-      colonizeWindow.focus();
-      return { opened: true, focused: true };
-    }
-    const base = runtime.getLocalBaseUrl();
-    if (!base) return { opened: false, error: "Server not ready yet." };
-    const saved = readWindowState("colonize");
-    const area = screen.getPrimaryDisplay().workArea;
-    const preloadPath = path.join(__dirname, "preload.cjs");
-    const customTitleBar = process.platform === "win32";
-    const win = new BrowserWindow({
-      width: saved?.width ?? Math.min(1400, Math.round(area.width * 0.85)),
-      height: saved?.height ?? Math.min(920, Math.round(area.height * 0.9)),
-      ...(saved ? { x: saved.x, y: saved.y } : {}),
-      minWidth: WINDOW_MIN.colonize.w,
-      minHeight: WINDOW_MIN.colonize.h,
-      backgroundColor: "#07060a",
-      autoHideMenuBar: true,
-      title: "EDEXO Colonize",
-      icon: iconForChild ?? undefined,
-      ...(customTitleBar
-        ? { titleBarStyle: "hidden", titleBarOverlay: { color: "#07060a", symbolColor: "#f0a050", height: 34 } }
-        : {}),
-      webPreferences: {
-        additionalArguments: customTitleBar ? ["--edexo-custom-titlebar"] : [],
-        spellcheck: false,
-        contextIsolation: true,
-        nodeIntegration: false,
-        partition: APP_WINDOW_PARTITION,
-        preload: fs.existsSync(preloadPath) ? preloadPath : undefined,
+  const openColonizeWindow = (iconForChild) =>
+    openPageWindow(
+      {
+        key: "colonize",
+        title: "EDEXO Colonize",
+        query: "?screen=colonize",
+        size: [1400, 920, 0.85, 0.9],
+        background: "#07060a",
+        attach: (win) => tabWindows.attachColonize(win),
       },
-    });
-    colonizeWindow = win;
-    // Its tabs move to and from Compare's windows (owner, 2026-10-22).
-    tabWindows.attachColonize(win);
-    getDiag()?.watchWindow(win, "colonize");
-    if (saved?.maximized) win.maximize();
-    trackWindowState("colonize", win);
-    enableZoom(win);
-    attachAppPageLinks(win, base, iconForChild);
-    win.on("closed", () => {
-      if (colonizeWindow === win) colonizeWindow = null;
-    });
-    void win.loadURL(`${base}/?screen=colonize`);
-    return { opened: true, focused: false };
-  }
+      iconForChild,
+    );
 
   /**
-   * The Trader window while it is open (plan-1.4.8 item 21): one at a time.
-   * @type {import("electron").BrowserWindow | null}
-   */
-  let traderWindow = null;
-
-  /**
-   * EDEXO Trader (plan-1.4.8 item 21, owner 2026-12-18: "own entry in the launcher"): its own window with its own page
-   * (`?screen=trader`), framed like Colonize's.
+   * EDEXO Trader (plan-1.4.8 item 21, owner 2026-12-18: "own entry in the launcher"): its own window, as Colonize's.
    *
    * @param {ChildIcon} iconForChild
    */
-  function openTraderWindow(iconForChild) {
-    const runtime = getRuntime();
-    if (!runtime) return { opened: false, error: "Server not ready yet." };
-    if (traderWindow && !traderWindow.isDestroyed()) {
-      if (traderWindow.isMinimized()) traderWindow.restore();
-      traderWindow.show();
-      traderWindow.focus();
-      return { opened: true, focused: true };
-    }
-    const base = runtime.getLocalBaseUrl();
-    if (!base) return { opened: false, error: "Server not ready yet." };
-    const saved = readWindowState("trader");
-    const area = screen.getPrimaryDisplay().workArea;
-    const preloadPath = path.join(__dirname, "preload.cjs");
-    const customTitleBar = process.platform === "win32";
-    const win = new BrowserWindow({
-      width: saved?.width ?? Math.min(1280, Math.round(area.width * 0.8)),
-      height: saved?.height ?? Math.min(860, Math.round(area.height * 0.85)),
-      ...(saved ? { x: saved.x, y: saved.y } : {}),
-      minWidth: WINDOW_MIN.trader.w,
-      minHeight: WINDOW_MIN.trader.h,
-      backgroundColor: "#07060a",
-      autoHideMenuBar: true,
-      title: "EDEXO Trader",
-      icon: iconForChild ?? undefined,
-      ...(customTitleBar
-        ? { titleBarStyle: "hidden", titleBarOverlay: { color: "#07060a", symbolColor: "#f0a050", height: 34 } }
-        : {}),
-      webPreferences: {
-        additionalArguments: customTitleBar ? ["--edexo-custom-titlebar"] : [],
-        spellcheck: false,
-        contextIsolation: true,
-        nodeIntegration: false,
-        partition: APP_WINDOW_PARTITION,
-        preload: fs.existsSync(preloadPath) ? preloadPath : undefined,
+  const openTraderWindow = (iconForChild) =>
+    openPageWindow(
+      {
+        key: "trader",
+        title: "EDEXO Trader",
+        query: "?screen=trader",
+        size: [1280, 860, 0.8, 0.85],
+        background: "#07060a",
+        attach: (win) => tabWindows.attachTrader(win),
       },
-    });
-    traderWindow = win;
-    // Its tabs move to and from Compare's windows, as Colonize's do.
-    tabWindows.attachTrader(win);
-    getDiag()?.watchWindow(win, "trader");
-    if (saved?.maximized) win.maximize();
-    trackWindowState("trader", win);
-    enableZoom(win);
-    attachAppPageLinks(win, base, iconForChild);
-    win.on("closed", () => {
-      if (traderWindow === win) traderWindow = null;
-    });
-    void win.loadURL(`${base}/?screen=trader`);
-    return { opened: true, focused: false };
-  }
+      iconForChild,
+    );
 
   return {
     openAppUiWindow,
@@ -367,9 +310,10 @@ function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWin
     },
     /** The launcher's close: the app window goes with it, without asking (closeAsk.cjs). */
     closeAppWindow() {
-      if (!appUiWindow || appUiWindow.isDestroyed()) return;
-      closeAsk?.release(appUiWindow);
-      appUiWindow.close();
+      const win = open.get("app");
+      if (!win || win.isDestroyed()) return;
+      closeAsk?.release(win);
+      win.close();
     },
   };
 }

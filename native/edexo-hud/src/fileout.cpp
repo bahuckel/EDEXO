@@ -30,9 +30,9 @@ bool WritePng(IWICImagingFactory* wic, const std::wstring& path, UINT w, UINT h,
   return ok;
 }
 
-bool WriteBytes(const std::wstring& path, const void* data, size_t size) {
-  HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL,
-                         nullptr);
+bool WriteBytes(const std::wstring& path, const void* data, size_t size, bool onlyNew) {
+  HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, onlyNew ? CREATE_NEW : CREATE_ALWAYS,
+                         FILE_ATTRIBUTE_NORMAL, nullptr);
   if (h == INVALID_HANDLE_VALUE) return false;
   bool ok = true;
   const auto* p = static_cast<const uint8_t*>(data);

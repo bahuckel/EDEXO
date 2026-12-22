@@ -100,47 +100,66 @@ export function createSavedBoxels(opts: {
     return b?.index != null ? { b, end: Math.min(BOXEL_MAX_ROWS - 1, b.index) } : null;
   };
 
+  type Parsed = { s: Stored; e: NonNullable<ReturnType<typeof endOf>> };
+  /**
+   * What is flown, plotted through and skipped in each of these boxels, and how far each reaches: the table and the
+   * boxel run (`remaining`) must agree on what is left.
+   */
+  const whatIsLeft = (
+    boxels: readonly Parsed[],
+    visited: Iterable<VisitedSystem>,
+    routed: Iterable<{ name: string }> | undefined,
+  ) => {
+    const rows = boxels.map(({ s, e }) => ({
+      s,
+      e,
+      flown: new Set<number>(),
+      routed: new Set<number>(),
+      addrs: [] as { n: number; addr: number }[],
+      last: createLastFlown(opts.visitedAt),
+    }));
+    for (const r of routed ?? [])
+      for (const x of rows) {
+        const n = boxelIndexOf(r.name, x.e.b.prefix);
+        if (n != null) x.routed.add(n);
+      }
+    for (const v of visited) {
+      const { name, addr } = visitedEntry(v);
+      for (const x of rows) {
+        const n = boxelIndexOf(name, x.e.b.prefix);
+        if (n == null) continue;
+        x.flown.add(n);
+        x.last.add(n, addr);
+        if (addr != null) x.addrs.push({ n, addr });
+      }
+    }
+    return rows.map((x) => {
+      /*
+        The boxel reaches at least as far as he has flown in it (owner: from Assairts EL-P e5-9 he jumped to e5-16
+        and the systems between were not added). The end he typed, or that a Plan / Current boxel found, is the least
+        it lists. A route he plotted through it proves the same (owner, auto-boxel detector): the game's plotter only
+        routes through systems that exist.
+      */
+      const end = Math.min(BOXEL_MAX_ROWS - 1, Math.max(x.e.end, ...x.flown, ...x.routed));
+      const skipped = (x.s.skipped ?? []).filter((n) => n <= end && !x.flown.has(n)).sort((a, b) => a - b);
+      const skip = new Set(skipped);
+      return {
+        ...x,
+        end,
+        // A system past the end he confirmed turned up after all (flown, routed): the check was wrong.
+        endKnown: !!x.s.endKnown && end === x.e.end,
+        skipped,
+        open: (n: number) => !x.flown.has(n) && !skip.has(n),
+      };
+    });
+  };
+
   return {
     list(visited, stats, current, routed) {
-      const parsed = items
-        .map((s) => ({ s, e: endOf(s) }))
-        .filter((x): x is { s: Stored; e: NonNullable<ReturnType<typeof endOf>> } => x.e != null);
-      const flownBy = new Map(parsed.map((x) => [x.s.id, new Set<number>()]));
-      const addrsBy = new Map(parsed.map((x) => [x.s.id, [] as { n: number; addr: number }[]]));
-      const routedBy = new Map(parsed.map((x) => [x.s.id, new Set<number>()]));
-      const lastBy = new Map(parsed.map((x) => [x.s.id, createLastFlown(opts.visitedAt)]));
-      for (const r of routed ?? []) {
-        for (const { s, e } of parsed) {
-          const n = boxelIndexOf(r.name, e.b.prefix);
-          if (n != null) routedBy.get(s.id)!.add(n);
-        }
-      }
-      for (const v of visited) {
-        const { name, addr } = visitedEntry(v);
-        for (const { s, e } of parsed) {
-          const n = boxelIndexOf(name, e.b.prefix);
-          if (n == null) continue;
-          flownBy.get(s.id)!.add(n);
-          lastBy.get(s.id)!.add(n, addr);
-          if (addr != null) addrsBy.get(s.id)!.push({ n, addr });
-        }
-      }
-      const out = parsed.map(({ s, e }) => {
-        const flownAll = flownBy.get(s.id)!;
-        const routedAll = routedBy.get(s.id)!;
-        /*
-          The boxel reaches at least as far as he has flown in it (owner, 2026-10-05: from Assairts EL-P
-          e5-9 he jumped to e5-16 and the systems between were not added). The end he typed, or that a
-          Plan / Current boxel found, is the least it lists. A route he plotted through it proves the
-          same (owner, 2026-10-06, auto-boxel detector): the game's plotter only routes through systems
-          that exist.
-        */
-        const { b } = e;
-        const end = Math.min(BOXEL_MAX_ROWS - 1, Math.max(e.end, ...flownAll, ...routedAll));
-        // A system past the end he confirmed turned up after all (flown, routed): the check was wrong.
-        const endKnown = !!s.endKnown && end === e.end;
-        const skipped = (s.skipped ?? []).filter((n) => n <= end && !flownAll.has(n)).sort((x, y) => x - y);
-        const skip = new Set(skipped);
+      const parsed = items.map((s) => ({ s, e: endOf(s) })).filter((x): x is Parsed => x.e != null);
+      const out = whatIsLeft(parsed, visited, routed).map((x) => {
+        const { s, end, endKnown, skipped, open } = x;
+        const { b } = x.e;
         /*
           Next in line (owner, 2026-10-06: "if someone skips the first 10 and wants to scan 10 to 20 first,
           [the lowest unflown] is useless"): the first one still to fly after the system he is in, else
@@ -149,8 +168,7 @@ export function createSavedBoxels(opts: {
           the end the probe while the end is not known, then again from -0 — the boxel run's own order
           (server/boxelRun.ts), so the screen shows what F6 copies (review 2026-11-05: it showed the wrap).
         */
-        const anchor = anchorOf(b.prefix, lastBy.get(s.id)!.n, current);
-        const open = (n: number) => !flownAll.has(n) && !skip.has(n);
+        const anchor = anchorOf(b.prefix, x.last.n, current);
         let next: number | null = null;
         for (let n = anchor + 1; n <= end && next == null; n++) if (open(n)) next = n;
         if (next == null && !endKnown && end < BOXEL_MAX_ROWS - 1) next = end + 1;
@@ -158,7 +176,7 @@ export function createSavedBoxels(opts: {
         let bodiesScanned = 0;
         let bodiesTotal: number | null = 0;
         let notable = 0;
-        for (const { n, addr } of addrsBy.get(s.id)!) {
+        for (const { n, addr } of x.addrs) {
           if (n > end || !stats) continue;
           const st = stats(addr);
           bodiesScanned += st.bodies.scanned;
@@ -178,9 +196,9 @@ export function createSavedBoxels(opts: {
           prefix: b.prefix,
           end,
           addedAt: s.addedAt,
-          flown: [...flownAll].filter((n) => n <= end).length,
+          flown: [...x.flown].filter((n) => n <= end).length,
           skipped,
-          routed: [...routedAll].filter((n) => n <= end && !flownAll.has(n)).length,
+          routed: [...x.routed].filter((n) => n <= end && !x.flown.has(n)).length,
           endKnown,
           probe: endKnown || end >= BOXEL_MAX_ROWS - 1 ? null : `${b.prefix}${end + 1}`,
           total: end + 1,
@@ -256,32 +274,10 @@ export function createSavedBoxels(opts: {
       const s = items.find((x) => x.id === id);
       const e = s ? endOf(s) : null;
       if (!s || !e) return null;
-      const flown = new Set<number>();
-      const last = createLastFlown(opts.visitedAt);
-      for (const v of visited) {
-        const { name, addr } = visitedEntry(v);
-        const n = boxelIndexOf(name, e.b.prefix);
-        if (n == null) continue;
-        flown.add(n);
-        last.add(n, addr);
-      }
-      let end = Math.max(e.end, ...flown);
-      for (const r of routed ?? []) {
-        const n = boxelIndexOf(r.name, e.b.prefix);
-        if (n != null && n > end) end = n;
-      }
-      end = Math.min(BOXEL_MAX_ROWS - 1, end);
-      const skip = new Set(s.skipped ?? []);
+      const { end, endKnown, open, last } = whatIsLeft([{ s, e }], visited, routed)[0]!;
       const todo: number[] = [];
-      for (let n = 0; n <= end; n++) if (!flown.has(n) && !skip.has(n)) todo.push(n);
-      return {
-        prefix: e.b.prefix,
-        todo,
-        end,
-        endKnown: !!s.endKnown && end === e.end,
-        anchor: anchorOf(e.b.prefix, last.n, current),
-        shortest: !!s.shortest,
-      };
+      for (let n = 0; n <= end; n++) if (open(n)) todo.push(n);
+      return { prefix: e.b.prefix, todo, end, endKnown, anchor: anchorOf(e.b.prefix, last.n, current), shortest: !!s.shortest };
     },
     setShortest(id, on) {
       const s = items.find((x) => x.id === id);

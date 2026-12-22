@@ -14,6 +14,7 @@
  * The timeout starts when a request leaves the queue, not when it joins it. A signal created by
  * the caller would have been counting down while the request waited its turn.
  */
+import { APP_USER_AGENT } from "../appVersion.js";
 
 const RETRY_STATUS = new Set([429, 502, 503, 504]);
 
@@ -118,16 +119,9 @@ export function createHttpGate(options: HttpGateOptions): HttpGate {
   return { fetch: gatedFetch, pending: () => active + queued };
 }
 
-/**
- * One identity for every request the app makes. There were four ("edexo-colonize/electron",
- * "…/spansh-typeahead", "…/spansh-fallback", and a descriptive one for EDSM only); a service
- * operator looking at their logs should see one app, described.
- */
-export const USER_AGENT = "edexo-colonize/0.1 (Elite Dangerous colonisation companion)";
-
 export const JSON_HEADERS: Readonly<Record<string, string>> = {
   Accept: "application/json",
-  "User-Agent": USER_AGENT,
+  "User-Agent": APP_USER_AGENT,
 };
 
 /** A non-2xx answer. `status` lets a caller tell "not there" from "not now". */

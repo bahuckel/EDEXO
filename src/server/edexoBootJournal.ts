@@ -20,7 +20,7 @@ import { listJournalFilesChronological, type JournalListFilterOpts } from "./jou
 import { scanJournalsForStatistics } from "./statisticsScan.js";
 import { createBackupService } from "./backupService.js";
 import { APP_USER_AGENT, APP_VERSION } from "./appVersion.js";
-import { buildEncyclopediaPayload, getCachedSpeciesDatabase, getCachedPrices } from "./snapshot.js";
+import { buildEncyclopediaPayload, getCachedSpeciesDatabase, getCachedPrices } from "./speciesDb.js";
 import { createGamePresence } from "./gamePresence.js";
 import { buildFieldGuide } from "./fieldGuide.js";
 import { getProjectRoot, resolveUserSettingsJsonPath } from "./paths.js";

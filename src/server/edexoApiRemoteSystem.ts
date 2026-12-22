@@ -13,6 +13,7 @@
 import { sharedEdexoApi, type EdexoApiClient } from "./edexoApiClient.js";
 import { journalSymbolKey, lastGameEnglishNames, type GameEnglishNames } from "./journalEnglish.js";
 import { genusNameOfSpecies } from "../shared/codexGenusNames.js";
+import { BIOLOGICAL_SIGNAL } from "./eddn/eddnFields.js";
 
 type Obj = Record<string, unknown>;
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -200,7 +201,7 @@ export function edexoApiSystemAsSpanshDump(answer: unknown): Obj | null {
     const geo = num(b.geo);
     const genuses = genusTokensOf(b.genera as string | null);
     const counts: Obj = {};
-    if (bio != null && bio > 0) counts["$SAA_SignalType_Biological;"] = bio;
+    if (bio != null && bio > 0) counts[BIOLOGICAL_SIGNAL] = bio;
     if (geo != null && geo > 0) counts["$SAA_SignalType_Geological;"] = geo;
     const rings = num(b.rings);
     const terraform = num(b.terraform);

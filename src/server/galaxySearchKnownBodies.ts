@@ -29,6 +29,7 @@ import { remoteBodyStates, remoteFromEdexoApiDump } from "./remoteSystems.js";
 import { computeBodyUncached } from "./bodyComputeCore.js";
 import { getCachedPrices, getCachedSpeciesDatabase } from "./speciesDb.js";
 import { triageInputsFromBodies, triageRow } from "../shared/systemTriage.js";
+import { FIRST_FOOTFALL_FACTOR } from "../shared/gameLimits.js";
 
 type Xyz = { x: number; y: number; z: number };
 type Obj = Record<string, unknown>;
@@ -50,8 +51,6 @@ export const GALAXY_SEARCH_TIMEOUT_MS = 25_000;
 export const KNOWN_BODIES_FIRST_LY = 1000;
 /** The service's near search reaches this far (EDEXO-API NEAR_MAX_LY). */
 export const KNOWN_BODIES_MAX_RADIUS_LY = 5000;
-/** First footfall pays five times list price (expedition.ts FIRST_FOOTFALL_FACTOR). */
-const FOOTFALL_FACTOR = 5;
 /**
  * The share of "unknown" bodies (no Scan carried the flag) still unwalked, for their ranking only: landable bodies
  * with biology signals that somebody had already discovered, scanned by a commander on one day of EDDN (Scan joined
@@ -201,7 +200,7 @@ export function predictSystemBodies(store: GameStateStore, sys: RemoteSystemReco
 
 /** What a body is ranked by: ×5 open; "unknown" at the measured share still open (UNKNOWN_OPEN_SHARE). */
 export function rankedValue(baseCr: number, footfall: "open" | "unknown"): number {
-  return Math.round(baseCr * (footfall === "open" ? FOOTFALL_FACTOR : 1 + (FOOTFALL_FACTOR - 1) * UNKNOWN_OPEN_SHARE));
+  return Math.round(baseCr * (footfall === "open" ? FIRST_FOOTFALL_FACTOR : 1 + (FIRST_FOOTFALL_FACTOR - 1) * UNKNOWN_OPEN_SHARE));
 }
 
 /**

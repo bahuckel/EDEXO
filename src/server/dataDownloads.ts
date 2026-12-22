@@ -24,16 +24,16 @@ import {
   type DataDownloadsDTO,
   type DataDownloadState,
 } from "../shared/dataDownloads.js";
-import { APP_USER_AGENT, APP_VERSION } from "./appVersion.js";
+import { APP_VERSION } from "./appVersion.js";
 import { resolveUserSettingsJsonPath } from "./paths.js";
 import { errorText } from "./errorText.js";
 import {
   downloadGalaxyIndex,
   galaxyIndexFilePath,
   galaxyIndexStatus,
-  GALAXY_INDEX_RELEASE_API,
   probeGalaxyIndexSize,
 } from "./galaxyIndexFiles.js";
+import { PROBE_TIMEOUT_MS, releaseAssets } from "./releaseFile.js";
 import { downloadStations, probeStationsRelease, stationsFilePath, stationsReleaseIsNewer, stationsStatus } from "./stationsFile.js";
 import { downloadNeutrons, neutronsFilePath, neutronsStatus, probeNeutronsRelease, NEUTRONS_REMOTE } from "./neutronIndex.js";
 import { downloadJumponium, jumponiumFilePath, jumponiumIndexStatus, probeJumponiumRelease, JUMPONIUM_REMOTE } from "./jumponiumIndex.js";
@@ -82,19 +82,12 @@ export interface DataDownloadContext {
 /** The galaxy-index release as GitHub lists it: each asset's size and upload time. */
 let assets: { at: number; map: Map<string, { size: number; updatedAt: string }> } | null = null;
 
-async function releaseAssets(fetchImpl: typeof fetch, now: number): Promise<Map<string, { size: number; updatedAt: string }>> {
+async function listedAssets(fetchImpl: typeof fetch, now: number): Promise<Map<string, { size: number; updatedAt: string }>> {
   if (assets && now - assets.at < 600_000) return assets.map;
   const map = new Map<string, { size: number; updatedAt: string }>();
   try {
-    const r = await fetchImpl(GALAXY_INDEX_RELEASE_API, {
-      headers: { Accept: "application/vnd.github+json", "User-Agent": APP_USER_AGENT },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (r.ok) {
-      const j = (await r.json()) as { assets?: { name?: unknown; size?: unknown; updated_at?: unknown }[] };
-      for (const a of j.assets ?? [])
-        if (typeof a.name === "string" && typeof a.size === "number" && typeof a.updated_at === "string") map.set(a.name, { size: a.size, updatedAt: a.updated_at });
-    }
+    for (const a of await releaseAssets(fetchImpl, AbortSignal.timeout(PROBE_TIMEOUT_MS)))
+      if (a.size != null && a.updatedAt != null) map.set(a.name, { size: a.size, updatedAt: a.updatedAt });
   } catch {
     /* no listing: the metas still say what they can */
   }
@@ -392,7 +385,7 @@ async function probeIndexThrottled(fetchImpl: typeof fetch, now: number): Promis
 /** Ask every source what it has now (each module throttles its own asking). */
 export async function probeDataDownloads(fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<void> {
   await Promise.all([
-    releaseAssets(fetchImpl, now),
+    listedAssets(fetchImpl, now),
     probeIndexThrottled(fetchImpl, now),
     probeStationsRelease(fetchImpl),
     probeNeutronsRelease(fetchImpl),

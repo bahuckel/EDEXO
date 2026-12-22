@@ -9,7 +9,7 @@ import { EDDN_FIELDS, type EddnBodyRowDTO, type EddnCollectStatusDTO } from "@sh
 import { CopySystemButton } from "../CopySystemButton";
 import { csvFileName, downloadCsv, toCsv } from "../csv";
 import { useConfirm, useToast } from "../ui/feedback";
-import { eddnBodySummary, eddnCollect, eddnValueText, nextEddnSort, type EddnBodyDetail, type EddnSort } from "./eddnCollectClient";
+import { EDDN_GROUPS, eddnBodySummary, eddnCollect, eddnValueText, nextEddnSort, type EddnBodyDetail, type EddnSort } from "./eddnCollectClient";
 import { EddnSortHead } from "./EddnSortHead";
 
 const SIZE = 100;
@@ -40,16 +40,7 @@ const SORTS: readonly [string, string][] = [
   ["rules", "Rules"],
 ];
 
-const GROUP_TEXT: Record<string, string> = {
-  place: "Place",
-  planet: "Planet",
-  atmosphere: "Atmosphere",
-  signals: "Signals",
-  life: "Life",
-  finds: "Finds",
-  star: "Stars",
-  meta: "Upload",
-};
+const GROUP_TEXT: Record<string, string> = Object.fromEntries(EDDN_GROUPS);
 
 const CSV = [
   { label: "Kept (UTC)", value: (r: EddnBodyRowDTO) => r.keptAt },

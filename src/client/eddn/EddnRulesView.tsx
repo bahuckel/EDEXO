@@ -13,18 +13,7 @@ import {
   type EddnCondition,
   type EddnOp,
 } from "@shared/eddnCollect";
-import { eddnBodySummary, eddnCollect, eddnFieldLabel } from "./eddnCollectClient";
-
-const GROUPS: readonly [string, string][] = [
-  ["life", "Life"],
-  ["finds", "Finds"],
-  ["signals", "Signals"],
-  ["planet", "Planet"],
-  ["atmosphere", "Atmosphere"],
-  ["star", "Stars"],
-  ["place", "Place"],
-  ["meta", "Upload"],
-];
+import { EDDN_GROUPS, eddnBodySummary, eddnCollect, eddnFieldLabel } from "./eddnCollectClient";
 
 const FIELD = new Map(EDDN_FIELDS.map((f) => [f.key, f]));
 const OP = new Map(EDDN_OPS.map((o) => [o.op, o]));
@@ -172,7 +161,7 @@ export function EddnRulesView({ onChanged }: { onChanged: () => void }) {
             return (
               <div key={i} className="eddn-tab__bar eddn-rule-edit__cond">
                 <select aria-label="Field" value={c.field} onChange={(ev) => setCond(i, { field: ev.target.value })}>
-                  {GROUPS.map(([g, label]) => (
+                  {EDDN_GROUPS.map(([g, label]) => (
                     <optgroup key={g} label={label}>
                       {EDDN_FIELDS.filter((f) => f.group === g).map((f) => (
                         <option key={f.key} value={f.key}>

@@ -1,4 +1,5 @@
 import { commodityNeedMatchesLabel } from "./commodityKey";
+import { normStationName, normSystemName, stationNamesMatch } from "./stationFilter";
 import { storageGet, storageSet, storageRemove } from "./storage";
 
 export type ShopHistoryCachedOffer = {
@@ -33,21 +34,6 @@ export type ShopHistoryEntry = {
 
 const SHOP_HISTORY_KEY = "edexo-colonize-shop-history-v1";
 const MAX_ENTRIES = 48;
-
-function norm(s: string): string {
-  return s.trim().toLowerCase();
-}
-
-function normStation(s: string): string {
-  return norm(s).replace(/\s+/g, " ");
-}
-
-function stationsMatch(a: string, b: string): boolean {
-  const x = normStation(a);
-  const y = normStation(b);
-  if (!x || !y) return false;
-  return x === y || x.includes(y) || y.includes(x);
-}
 
 export function loadShopHistory(): ShopHistoryEntry[] {
   try {
@@ -94,12 +80,12 @@ export function recordShopVisit(
   },
   prevHistory?: ShopHistoryEntry[],
 ): ShopHistoryEntry[] {
-  const key = `${norm(args.systemName)}\0${normStation(args.stationName)}`;
+  const key = `${normSystemName(args.systemName)}\0${normStationName(args.stationName)}`;
   const now = new Date().toISOString();
   const loaded = prevHistory ?? loadShopHistory();
-  const prev = loaded.filter((e) => `${norm(e.systemName)}\0${normStation(e.stationName)}` !== key);
+  const prev = loaded.filter((e) => `${normSystemName(e.systemName)}\0${normStationName(e.stationName)}` !== key);
   const mergedIds = new Set(args.commodityIds ?? []);
-  const hit = loaded.find((e) => `${norm(e.systemName)}\0${normStation(e.stationName)}` === key);
+  const hit = loaded.find((e) => `${normSystemName(e.systemName)}\0${normStationName(e.stationName)}` === key);
   if (hit) for (const id of hit.commodityIds) mergedIds.add(id);
 
   const mergedOffers = new Map<string, ShopHistoryCachedOffer>();
@@ -123,8 +109,8 @@ export function recordShopVisit(
 
 /** The same system, by name. */
 function systemsMatch(a: string, b: string): boolean {
-  const x = norm(a);
-  return !!x && x === norm(b);
+  const x = normSystemName(a);
+  return !!x && x === normSystemName(b);
 }
 
 /**
@@ -140,7 +126,7 @@ export function findShopHistoryEntry(
   for (let i = 0; i < history.length; i++) {
     const e = history[i]!;
     if (!systemsMatch(e.systemName, systemName)) continue;
-    if (stationsMatch(e.stationName, stationName)) return { entry: e, index: i };
+    if (stationNamesMatch(e.stationName, stationName)) return { entry: e, index: i };
   }
   return null;
 }

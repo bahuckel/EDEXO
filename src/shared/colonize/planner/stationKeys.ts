@@ -28,10 +28,3 @@ export function markStationSells(proof: ListingProof, stationK: string, commodit
 export function stationSellsCommodity(proof: ListingProof, stationK: string, commodityId: string): boolean {
   return proof.get(stationK)?.has(commodityId) ?? false;
 }
-
-export function stationMatches(a: string, b: string): boolean {
-  const x = a.trim().toLowerCase();
-  const y = b.trim().toLowerCase();
-  if (!x || !y) return false;
-  return x === y || x.includes(y) || y.includes(x);
-}

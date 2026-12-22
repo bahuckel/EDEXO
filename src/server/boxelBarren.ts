@@ -11,6 +11,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { readBoxelHeader, readVarint } from "./boxelFile.js";
 import type { MassCode } from "../shared/boxelAdvice.js";
 
 interface CodeTable {
@@ -30,44 +31,29 @@ const MAGIC = "EDEXOBRN";
 
 /** Parses the file; throws on anything that is not one (wrong magic or version, a count past the end). */
 export function parseBarrenTable(buf: Buffer): BarrenTable {
-  if (buf.length < 20 || buf.toString("latin1", 0, 8) !== MAGIC) throw new Error("not a boxel-barren file");
-  const version = buf.readUInt32LE(8);
-  if (version !== 1 && version !== 2) throw new Error(`boxel-barren version ${version} is not supported`);
-  const metaLen = buf.readUInt32LE(12);
-  let at = 16 + metaLen;
-  if (at + 4 > buf.length) throw new Error("boxel-barren file is truncated");
-  const meta = JSON.parse(buf.toString("utf8", 16, at)) as BarrenTable["meta"];
-  const codes = buf.readUInt32LE(at);
-  at += 4;
-  const varint = (): number => {
-    let n = 0;
-    let mul = 1;
-    for (;;) {
-      if (at >= buf.length) throw new Error("boxel-barren file is truncated");
-      const b = buf[at++]!;
-      n += (b & 0x7f) * mul;
-      if (b < 0x80) return n;
-      mul *= 128;
-    }
-  };
+  const { version, meta, at: dataAt } = readBoxelHeader<BarrenTable["meta"]>(buf, MAGIC, "boxel-barren", [1, 2]);
+  if (dataAt + 4 > buf.length) throw new Error("boxel-barren file is truncated");
+  const c = { at: dataAt };
+  const codes = buf.readUInt32LE(c.at);
+  c.at += 4;
   const byCode = new Map<MassCode, CodeTable>();
-  for (let c = 0; c < codes; c++) {
-    if (at + 8 > buf.length) throw new Error("boxel-barren file is truncated");
-    const code = String.fromCharCode(buf[at]!) as MassCode;
-    const n = buf.readUInt32LE(at + 4);
-    at += 8;
-    if (n > buf.length - at) throw new Error("boxel-barren count runs past the end of the file");
+  for (let k = 0; k < codes; k++) {
+    if (c.at + 8 > buf.length) throw new Error("boxel-barren file is truncated");
+    const code = String.fromCharCode(buf[c.at]!) as MassCode;
+    const n = buf.readUInt32LE(c.at + 4);
+    c.at += 8;
+    if (n > buf.length - c.at) throw new Error("boxel-barren count runs past the end of the file");
     const ids = new Float64Array(n);
     const counts = new Uint16Array(n);
     let prev = 0;
-    for (let i = 0; i < n; i++) ids[i] = prev += varint();
-    for (let i = 0; i < n; i++) counts[i] = varint();
+    for (let i = 0; i < n; i++) ids[i] = prev += readVarint(buf, c);
+    for (let i = 0; i < n; i++) counts[i] = readVarint(buf, c);
     let numsAt: Uint32Array | undefined;
     if (version >= 2) {
       numsAt = new Uint32Array(n);
       for (let i = 0; i < n; i++) {
-        numsAt[i] = at;
-        for (let k = counts[i]!; k > 0; k--) varint();
+        numsAt[i] = c.at;
+        for (let left = counts[i]!; left > 0; left--) readVarint(buf, c);
       }
     }
     byCode.set(code, numsAt ? { ids, counts, numsAt } : { ids, counts });
@@ -102,22 +88,10 @@ export function barrenNumbersIn(table: BarrenTable | null, code: MassCode, gridI
   if (!t?.numsAt) return [];
   const i = indexOf(t, gridId);
   if (i < 0) return [];
-  const buf = table!.buf;
-  let at = t.numsAt[i]!;
+  const c = { at: t.numsAt[i]! };
   const out: number[] = [];
   let v = 0;
-  for (let k = t.counts[i]!; k > 0; k--) {
-    let n = 0;
-    let mul = 1;
-    for (;;) {
-      const b = buf[at++]!;
-      n += (b & 0x7f) * mul;
-      if (b < 0x80) break;
-      mul *= 128;
-    }
-    v += n;
-    out.push(v);
-  }
+  for (let k = t.counts[i]!; k > 0; k--) out.push((v += readVarint(table!.buf, c)));
   return out;
 }
 

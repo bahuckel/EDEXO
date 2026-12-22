@@ -52,22 +52,30 @@ export function collectStationsForMaterialNeed(
   need: { needId: string; needLabel: string },
   sysNorm: string | null,
 ): Map<string, { hit: MaterialBuyStationHit; commodities: Set<string>; minLy: Ly }> {
-  type Acc = { hit: MaterialBuyStationHit; commodities: Set<string>; minLy: Ly };
-  const stations = new Map<string, Acc>();
+  return collectStations(
+    idx,
+    (row) => rowMatchesNeed(row, need.needId, need.needLabel),
+    (hit, row) =>
+      (hitMatchesNeed(hit, need.needId, need.needLabel) || hitMatchesNeed(hit, row.commodityId, row.label)) &&
+      (!sysNorm || normSystemName(hit.systemName) === sysNorm),
+  );
+}
 
+type StationAcc = { hit: MaterialBuyStationHit; commodities: Set<string>; minLy: Ly };
+type SnapshotRow = ReturnType<MaterialBuyIndex["snapshotForRefKey"]>["rows"][number];
+
+/** The saved stations whose rows and hits pass, over every reference: once each, with what they sell of it. */
+function collectStations(
+  idx: MaterialBuyIndex,
+  rowPasses: (row: SnapshotRow) => boolean,
+  hitPasses: (hit: MaterialBuyStationHit, row: SnapshotRow) => boolean,
+): Map<string, StationAcc> {
+  const stations = new Map<string, StationAcc>();
   for (const ref of idx.allReferenceKeys()) {
-    const snap = idx.snapshotForRefKey(ref);
-    for (const row of snap.rows) {
-      if (!rowMatchesNeed(row, need.needId, need.needLabel)) continue;
+    for (const row of idx.snapshotForRefKey(ref).rows) {
+      if (!rowPasses(row)) continue;
       for (const raw of row.stations) {
-        if (!isValidSellHit(raw)) continue;
-        if (
-          !hitMatchesNeed(raw, need.needId, need.needLabel) &&
-          !hitMatchesNeed(raw, row.commodityId, row.label)
-        ) {
-          continue;
-        }
-        if (sysNorm && normSystemName(raw.systemName) !== sysNorm) continue;
+        if (!isValidSellHit(raw) || !hitPasses(raw, row)) continue;
         const sk = buyStationPlaceKey(raw);
         let acc = stations.get(sk);
         if (!acc) {
@@ -107,13 +115,6 @@ export function searchStationsInSystem(idx: MaterialBuyIndex, systemQuery: strin
   if (!q) return [];
   const qNorm = normSystemName(q);
   const qLower = q.toLowerCase();
-  type Acc = {
-    hit: MaterialBuyStationHit;
-    commodities: Set<string>;
-    minLy: Ly;
-  };
-  const stations = new Map<string, Acc>();
-
   const systemMatches = (sys: string) => {
     const n = normSystemName(sys);
     if (qNorm && n === qNorm) return true;
@@ -121,27 +122,14 @@ export function searchStationsInSystem(idx: MaterialBuyIndex, systemQuery: strin
     return sys.toLowerCase().includes(qLower);
   };
 
-  for (const ref of idx.allReferenceKeys()) {
-    const snap = idx.snapshotForRefKey(ref);
-    for (const row of snap.rows) {
-      for (const raw of row.stations) {
-        if (!isValidSellHit(raw)) continue;
-        if (!hitMatchesNeed(raw, row.commodityId, row.label)) continue;
-        const sys = raw.systemName.trim();
-        if (!sys || !systemMatches(sys)) continue;
-        const sk = buyStationPlaceKey(raw);
-        let acc = stations.get(sk);
-        if (!acc) {
-          acc = { hit: raw, commodities: new Set(), minLy: null };
-          stations.set(sk, acc);
-        } else {
-          acc.hit = mergeBuyStationHits(acc.hit, raw);
-        }
-        acc.commodities.add(row.commodityId);
-        acc.minLy = nearerLy(acc.minLy, raw.distanceLy);
-      }
-    }
-  }
+  const stations = collectStations(
+    idx,
+    () => true,
+    (hit, row) => {
+      const sys = hit.systemName.trim();
+      return hitMatchesNeed(hit, row.commodityId, row.label) && !!sys && systemMatches(sys);
+    },
+  );
 
   return [...stations.values()]
     .map((acc) => ({

@@ -7,6 +7,7 @@ import { localOnly } from "../lanAuth.js";
 import { isEdsmCatchUpScope } from "../edsmCatchUp.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
 import { errorText } from "../errorText.js";
+import { switchRoute } from "./httpHelpers.js";
 
 export function registerCommunityRoutes(app: express.Express, opts: HttpServerOptions): void {
   app.get("/api/system/spansh-search", async (req, res) => {
@@ -84,20 +85,7 @@ export function registerCommunityRoutes(app: express.Express, opts: HttpServerOp
     res.json({ ok: true });
   });
 
-  app.post("/api/settings/edsm-auto-fetch", localOnly, (req, res) => {
-    if (typeof opts.setEdsmAutoFetchEnabled !== "function") {
-      res.status(501).json({ ok: false, error: "Not available" });
-      return;
-    }
-    const enabled = req.body?.enabled;
-    if (typeof enabled !== "boolean") {
-      res.status(400).json({ ok: false, error: "enabled must be a boolean." });
-      return;
-    }
-    const r = opts.setEdsmAutoFetchEnabled(enabled);
-    if (r.ok) opts.scheduleBroadcast?.();
-    res.status(r.ok ? 200 : 400).json(r);
-  });
+  switchRoute(app, "/api/settings/edsm-auto-fetch", opts, () => opts.setEdsmAutoFetchEnabled, "enabled");
 
   /**
    * Contributing the journal to EDSM.
@@ -106,35 +94,9 @@ export function registerCommunityRoutes(app: express.Express, opts: HttpServerOp
    * commander agrees to send their journal, and the catch-up run is what actually sends four years
    * of it. Neither happens on its own.
    */
-  app.post("/api/settings/edsm-upload", localOnly, (req, res) => {
-    if (typeof opts.setEdsmUploadEnabled !== "function") {
-      res.status(501).json({ ok: false, error: "Not available" });
-      return;
-    }
-    const enabled = req.body?.enabled;
-    if (typeof enabled !== "boolean") {
-      res.status(400).json({ ok: false, error: "enabled must be a boolean." });
-      return;
-    }
-    const r = opts.setEdsmUploadEnabled(enabled);
-    if (r.ok) opts.scheduleBroadcast?.();
-    res.status(r.ok ? 200 : 400).json(r);
-  });
+  switchRoute(app, "/api/settings/edsm-upload", opts, () => opts.setEdsmUploadEnabled, "enabled");
 
-  app.post("/api/settings/edsm-live-upload", localOnly, (req, res) => {
-    if (typeof opts.setEdsmLiveUploadEnabled !== "function") {
-      res.status(501).json({ ok: false, error: "Not available" });
-      return;
-    }
-    const enabled = req.body?.enabled;
-    if (typeof enabled !== "boolean") {
-      res.status(400).json({ ok: false, error: "enabled must be a boolean." });
-      return;
-    }
-    const r = opts.setEdsmLiveUploadEnabled(enabled);
-    if (r.ok) opts.scheduleBroadcast?.();
-    res.status(r.ok ? 200 : 400).json(r);
-  });
+  switchRoute(app, "/api/settings/edsm-live-upload", opts, () => opts.setEdsmLiveUploadEnabled, "enabled");
 
   app.post("/api/settings/edsm-catch-up", localOnly, (req, res) => {
     if (typeof opts.startEdsmCatchUp !== "function") {
@@ -162,50 +124,11 @@ export function registerCommunityRoutes(app: express.Express, opts: HttpServerOp
     res.json({ ok: true });
   });
 
-  app.post("/api/settings/canonn-upload", localOnly, (req, res) => {
-    if (typeof opts.setCanonnUploadEnabled !== "function") {
-      res.status(501).json({ ok: false, error: "Not available" });
-      return;
-    }
-    const enabled = req.body?.enabled;
-    if (typeof enabled !== "boolean") {
-      res.status(400).json({ ok: false, error: "enabled must be a boolean." });
-      return;
-    }
-    const r = opts.setCanonnUploadEnabled(enabled);
-    if (r.ok) opts.scheduleBroadcast?.();
-    res.status(r.ok ? 200 : 400).json(r);
-  });
+  switchRoute(app, "/api/settings/canonn-upload", opts, () => opts.setCanonnUploadEnabled, "enabled");
 
-  app.post("/api/settings/eddn-upload", localOnly, (req, res) => {
-    if (typeof opts.setEddnUploadEnabled !== "function") {
-      res.status(501).json({ ok: false, error: "Not available" });
-      return;
-    }
-    const enabled = req.body?.enabled;
-    if (typeof enabled !== "boolean") {
-      res.status(400).json({ ok: false, error: "enabled must be a boolean." });
-      return;
-    }
-    const r = opts.setEddnUploadEnabled(enabled);
-    if (r.ok) opts.scheduleBroadcast?.();
-    res.status(r.ok ? 200 : 400).json(r);
-  });
+  switchRoute(app, "/api/settings/eddn-upload", opts, () => opts.setEddnUploadEnabled, "enabled");
 
-  app.post("/api/settings/edexo-api-upload", localOnly, (req, res) => {
-    if (typeof opts.setEdexoApiUploadEnabled !== "function") {
-      res.status(501).json({ ok: false, error: "Not available" });
-      return;
-    }
-    const enabled = req.body?.enabled;
-    if (typeof enabled !== "boolean") {
-      res.status(400).json({ ok: false, error: "enabled must be a boolean." });
-      return;
-    }
-    const r = opts.setEdexoApiUploadEnabled(enabled);
-    if (r.ok) opts.scheduleBroadcast?.();
-    res.status(r.ok ? 200 : 400).json(r);
-  });
+  switchRoute(app, "/api/settings/edexo-api-upload", opts, () => opts.setEdexoApiUploadEnabled, "enabled");
 
   /** Options' choice of three (review 2026-12-11 §1.5; lookupPolicy.ts). */
   app.post("/api/settings/lookup-mode", localOnly, (req, res) => {

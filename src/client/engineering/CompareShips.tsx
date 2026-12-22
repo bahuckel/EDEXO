@@ -15,6 +15,7 @@ import type { EngData } from "./engData";
 import { parseBuilds, planKey, type PlanBuild } from "./planImport";
 import { buildAsShip, buildLabel, saveBuild, saveShipBuild, shipAsBuild, sideNote, useSavedBuilds, type SavedBuild } from "./shipBuilds";
 import { shipLabel, shipWords } from "./listLines";
+import { EDSY_EXPORT, PasteBuild } from "./PasteBuild";
 
 /** A ship or saved build to set beside the left one, with its build made once (BuildCompare keys its work on it). */
 type Entry = { key: string; label: string; ship: EngShip; saved: SavedBuild | null; build: PlanBuild };
@@ -106,38 +107,23 @@ function PasteBeside({
   };
   return (
     <div className="eng-plan">
-      <p className="dim tiny">
-        {hasOthers ? "" : `Nothing else of the ${shipTypeName(type)} is saved yet. `}In EDSY, open the build, then <strong>Export</strong> (top right) →{" "}
-        <strong>SLEF</strong> → copy, and paste it here. An EDSY link made by “Open in EDSY” or a journal Loadout works too.
-      </p>
-      <textarea
-        className="eng-plan__paste"
-        rows={4}
-        spellCheck={false}
-        placeholder='[{"header":{"appName":"EDSY",…},"data":{"Ship":"…","Modules":[…]}}]'
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        aria-label="SLEF from EDSY to compare with"
+      <PasteBuild
+        hint={
+          <>
+            {hasOthers ? "" : `Nothing else of the ${shipTypeName(type)} is saved yet. `}
+            {EDSY_EXPORT}
+          </>
+        }
+        label="SLEF from EDSY to compare with"
+        text={text}
+        onText={setText}
+        onRead={() => void read()}
+        disabled={!text.trim()}
+        builds={builds}
+        pick={at}
+        onPick={setAt}
+        error={error}
       />
-      <div className="eng-plan__bar">
-        <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" disabled={!text.trim()} onClick={() => void read()}>
-          Read the build
-        </button>
-        {builds.length > 1 ? (
-          <label className="dim tiny">
-            Build{" "}
-            <select value={at} onChange={(e) => setAt(Number(e.target.value))}>
-              {builds.map((b, i) => (
-                <option key={i} value={i}>
-                  {shipTypeName(b.ship)}
-                  {b.name ? ` “${b.name}”` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        {error ? <span className="tiny eng-shipexport__err">{error}</span> : null}
-      </div>
       {build && !fits ? (
         <p className="tiny eng-shipexport__err" role="status">
           That build is a {shipTypeName(build.ship)}: it is compared with a {shipTypeName(build.ship)}. Pick one in the drop-down above, or paste a{" "}

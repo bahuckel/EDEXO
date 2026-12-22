@@ -22,9 +22,9 @@ import { normaliseFinderQuery, type FinderHit, type FinderQuery, type FinderResu
 export const FINDER_PREDICT_MAX = 2000;
 /** …and at most this long predicting them. */
 export const FINDER_PREDICT_MS = 1500;
-import { id64Boxel } from "../../shared/id64.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { errorText } from "../errorText.js";
+import { systemPlace } from "../systemPlace.js";
 
 export function registerFinderRoutes(app: express.Express, opts: HttpServerOptions, _ctx: RouteContext): void {
   registerGalaxyCache("finder", () => void clearFinderIndex());
@@ -39,20 +39,14 @@ export function registerFinderRoutes(app: express.Express, opts: HttpServerOptio
     res.json({ ok: true, status: finderStatus() });
   });
 
-  /** The commander's colonies, placed as /api/galaxy/own places them (StarPos, else the boxel's centre). */
+  /** The commander's colonies, placed as /api/galaxy/own places them (systemPlace.ts). */
   const myColonies = (): FinderRef[] => {
     const store = opts.getJournalStore?.() ?? null;
     if (!store) return [];
-    const out: FinderRef[] = [];
-    for (const c of store.ownAssets.colonies) {
-      const p = store.systemPositions.get(c.addr);
-      if (p) out.push({ name: c.name, x: p.x, y: p.y, z: p.z });
-      else if (Number.isSafeInteger(c.addr)) {
-        const b = id64Boxel(c.addr);
-        if (b) out.push({ name: c.name, ...b.center });
-      }
-    }
-    return out;
+    return store.ownAssets.colonies.flatMap((c) => {
+      const at = systemPlace(store, c.addr);
+      return at ? [{ name: c.name, x: at.x, y: at.y, z: at.z }] : [];
+    });
   };
 
   /** A system typed by name: the journals first (where he has been), then the finder file itself. */

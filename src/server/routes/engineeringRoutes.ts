@@ -14,6 +14,7 @@ import { loadoutEvent, slefOf } from "../../shared/shipExport.js";
 import { edsyImportUrl } from "../shipLinks.js";
 import { APP_VERSION } from "../appVersion.js";
 import { errorText } from "../errorText.js";
+import { NO_POSITION, pointFromQuery } from "./httpHelpers.js";
 
 /**
  * data/engineering/engineering.json (built by docs/perf/build_engineering.py) with each engineer's system position
@@ -76,11 +77,8 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
     const q = req.query;
     const what = q.what === "broker" ? "broker" : q.what === "trader" ? "trader" : null;
     if (!what) return void res.status(400).json({ error: "what=trader or what=broker" });
-    const x = Number(q.x);
-    const y = Number(q.y);
-    const z = Number(q.z);
-    const from = q.x !== undefined && [x, y, z].every(Number.isFinite) ? { x, y, z } : (opts.getCommanderPosition?.() ?? null);
-    if (!from) return void res.status(400).json({ error: "No position: give x, y, z, or fly a jump so the journals have one." });
+    const from = pointFromQuery(q, opts.getCommanderPosition?.());
+    if (!from) return void res.status(400).json({ error: NO_POSITION });
     let data;
     try {
       data = await loadEngStations();
@@ -112,11 +110,8 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
     const q = req.query;
     const name = typeof q.name === "string" ? q.name.trim() : "";
     if (!/^[A-Za-z ]{2,40}$/.test(name)) return void res.status(400).json({ error: "name= an element, as the game names it" });
-    const x = Number(q.x);
-    const y = Number(q.y);
-    const z = Number(q.z);
-    const from = q.x !== undefined && [x, y, z].every(Number.isFinite) ? { x, y, z } : (opts.getCommanderPosition?.() ?? null);
-    if (!from) return void res.status(400).json({ error: "No position: give x, y, z, or fly a jump so the journals have one." });
+    const from = pointFromQuery(q, opts.getCommanderPosition?.());
+    if (!from) return void res.status(400).json({ error: NO_POSITION });
     try {
       res.json(await findMaterialBodies(name, from));
     } catch (e) {
@@ -158,11 +153,8 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
   app.get("/api/engineering/material-sites", (req, res) => {
     const q = req.query;
     const syms = (typeof q.syms === "string" ? q.syms : "").split(",").map((s) => s.trim()).filter((s) => /^[a-z0-9_]{2,60}$/.test(s)).slice(0, 80);
-    const x = Number(q.x);
-    const y = Number(q.y);
-    const z = Number(q.z);
-    const from = q.x !== undefined && [x, y, z].every(Number.isFinite) ? { x, y, z } : (opts.getCommanderPosition?.() ?? null);
-    if (!from) return void res.status(400).json({ error: "No position: give x, y, z, or fly a jump so the journals have one." });
+    const from = pointFromQuery(q, opts.getCommanderPosition?.());
+    if (!from) return void res.status(400).json({ error: NO_POSITION });
     try {
       res.json({ from, sites: nearestMaterialSites(loadMaterialSites(), syms, from) });
     } catch (e) {

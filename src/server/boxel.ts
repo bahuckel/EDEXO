@@ -300,7 +300,7 @@ export function boxelTable(opts: {
       const he = addr != null ? (opts.systemHelium?.(addr) ?? null) : null;
       return he != null ? [he] : [];
     });
-    const boxelCodeOf = parseBoxel(`${b.prefix}0`)?.massCode ?? null;
+    const boxelCode = parseBoxel(`${b.prefix}0`)?.massCode ?? null;
     if (!metal && !opts.stars) metal = opts.metal?.(b, new Map(), new Map()) ?? null;
     /*
       The boxel's helium: his gas giant scans, else the file's (owner 2026-12-01); with neither, its metallicity says it
@@ -309,8 +309,8 @@ export function boxelTable(opts: {
     */
     let helium = opts.boxelHelium?.(b, heliumMine) ?? null;
     let heliumGg = helium ? heliumRichShare(helium.helium, helium.systems) : null;
-    if (heliumGg == null && metal && boxelCodeOf) {
-      const share = metalHeliumShare(boxelCodeOf, metal.factor);
+    if (heliumGg == null && metal && boxelCode) {
+      const share = metalHeliumShare(boxelCode, metal.factor);
       if (share != null) {
         helium = { helium: helium?.helium ?? 0, systems: metal.witnesses, from: "metal" };
         heliumGg = share;
@@ -318,7 +318,7 @@ export function boxelTable(opts: {
     }
     // Planet odds moved by the boxel's metallicity (shared/metallicity.ts), before the boxel's known systems sharpen.
     const metalOf = <T extends NonNullable<BoxelTableRowDTO["planetOdds"]>>(o: T): T =>
-      metal && boxelCodeOf ? (withMetal(o, boxelCodeOf, metal) as T) : o;
+      metal && boxelCode ? (withMetal(o, boxelCode, metal) as T) : o;
     const diceOf = opts.dice?.(b) ?? null;
     const catalogueNs = opts.catalogue?.(b) ?? null;
     const here = opts.here ?? null;
@@ -337,7 +337,6 @@ export function boxelTable(opts: {
       The highest system anything knows (owner, 2026-10-06, after SHBOXSEARCH's "gaps"): below it every
       number exists for mass codes a-g; h boxels have gaps, so nothing is inferred there.
     */
-    const boxelCode = parseBoxel(`${b.prefix}0`)?.massCode ?? null;
     const gapless = boxelCode !== "h";
     const highestKnown = Math.max(
       -1,
@@ -506,11 +505,10 @@ export function boxelTable(opts: {
         const odds = oddsOf(r.n);
         if (odds) known.push({ chance: odds.chance, hasBio: r.bio.signals > 0 || r.bio.species.length > 0 });
       }
-      const code = parseBoxel(`${b.prefix}0`)?.massCode as MassCode | undefined;
-      if (known.length && code)
+      if (known.length && boxelCode)
         for (let i = firstRow; i < rows.length; i++) {
           const r = rows[i]!;
-          if (r.bioOdds) r.bioOdds = sharpenBioByBoxel(code, r.bioOdds, known);
+          if (r.bioOdds) r.bioOdds = sharpenBioByBoxel(boxelCode as MassCode, r.bioOdds, known);
         }
     }
     if (planetsOf) {
@@ -532,8 +530,7 @@ export function boxelTable(opts: {
           });
       }
       // His whole scans, each judged from the boxel's other known systems (docs/plan-1.4.5.md §1).
-      const code = parseBoxel(`${b.prefix}0`)?.massCode;
-      const judged = code ? checkBoxelBodies(code, known, heliumGg == null, metal) : [];
+      const judged = boxelCode ? checkBoxelBodies(boxelCode, known, heliumGg == null, metal) : [];
       if (judged.length) bodyChecks.push(bodyCheckSummary(b.id, judged));
       if (known.length)
         for (let i = firstRow; i < rows.length; i++) {
@@ -548,15 +545,14 @@ export function boxelTable(opts: {
       2026-12-02): very young d and e systems hold far fewer planets and less biology. Last, on top of the boxel's
       sharpening, which reads the dice odds alone.
     */
-    const ageCode = parseBoxel(`${b.prefix}0`)?.massCode as MassCode | undefined;
-    if (ageCode === "d" || ageCode === "e")
+    if (boxelCode === "d" || boxelCode === "e")
       for (let i = firstRow; i < rows.length; i++) {
         const r = rows[i]!;
         const age = r.predictedStar?.ageClass;
         if (!age) continue;
-        if (r.bioOdds) r.bioOdds = bioOddsByAge(r.bioOdds, ageCode, age);
+        if (r.bioOdds) r.bioOdds = bioOddsByAge(r.bioOdds, boxelCode, age);
         if (r.planetOdds) {
-          r.planetOdds = planetOddsByAge(r.planetOdds, ageCode, age);
+          r.planetOdds = planetOddsByAge(r.planetOdds, boxelCode, age);
           if (r.heliumRich) r.heliumRich.share = Math.round(r.heliumRich.ggShare * r.planetOdds.gasGiantShare * 100) / 100;
         }
       }

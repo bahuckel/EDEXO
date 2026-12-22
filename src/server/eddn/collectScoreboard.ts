@@ -32,6 +32,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { toId64String } from "../../feeder/bigIntJson.js";
 import type { EddnScoreRowDTO } from "../../shared/eddnCollect.js";
 import type { EddnEnvelope } from "./eddnMessage.js";
+import { bool, num, str } from "./eddnFields.js";
 
 export const SCORE_POINTS = {
   honk: 1,
@@ -119,9 +120,6 @@ export function loadBubble(file: string | null): Set<string> {
   return out;
 }
 
-const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
-const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-const bool = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
 const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 const HONK_WINDOW_MS = 10 * 60_000;

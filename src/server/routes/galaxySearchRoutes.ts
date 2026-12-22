@@ -7,6 +7,17 @@ import { perfCount } from "../perf.js";
 import { loadBioIndexAsync } from "../bioIndex.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
 
+/** Comma-separated, so the whole query stays a GET a human can read in a log. Undefined for none. */
+const list = (v: unknown): string[] | undefined => {
+  const raw = String(v ?? "").trim();
+  if (!raw) return undefined;
+  const parts = raw
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.length ? parts : undefined;
+};
+
 export function registerGalaxySearchRoutes(app: express.Express, opts: HttpServerOptions): void {
   app.get("/api/galaxy/species", async (_req, res) => {
     perfCount("http.galaxySpecies");
@@ -46,15 +57,6 @@ export function registerGalaxySearchRoutes(app: express.Express, opts: HttpServe
       return;
     }
     const limit = Number(req.query.limit ?? 200);
-    const list = (v: unknown): string[] | undefined => {
-      const raw = String(v ?? "").trim();
-      if (!raw) return undefined;
-      const parts = raw
-        .split(",")
-        .map((p) => p.trim())
-        .filter(Boolean);
-      return parts.length ? parts : undefined;
-    };
     // Absent means the default, so `fss=0` can turn the default off — `!== "0"` would read a
     // missing parameter as a tick the commander never made.
     const tick = (v: unknown, fallback: boolean): boolean => {
@@ -95,16 +97,6 @@ export function registerGalaxySearchRoutes(app: express.Express, opts: HttpServe
       res.status(400).json({ error: "minCr must be a non-negative number" });
       return;
     }
-    /** Comma-separated so the whole query stays a GET a human can read in a log. */
-    const list = (v: unknown): string[] | undefined => {
-      const raw = String(v ?? "").trim();
-      if (!raw) return undefined;
-      const parts = raw
-        .split(",")
-        .map((p) => p.trim())
-        .filter(Boolean);
-      return parts.length ? parts : undefined;
-    };
     const tiers = Number(req.query.tiers ?? 0);
     await loadBioIndexAsync();
     res.json(

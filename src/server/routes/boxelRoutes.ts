@@ -33,7 +33,7 @@ import { boxelMetalOf, loadMetalTable, scansMetalFactor } from "../boxelMetal.js
 import { systemMetalAnswer } from "../systemMetal.js";
 import { logBoxelStarMisses } from "../boxelStarMissLog.js";
 import type { GameStateStore } from "../gameState.js";
-import { getCachedSpeciesDatabase } from "../snapshot.js";
+import { getCachedSpeciesDatabase } from "../speciesDb.js";
 import path from "node:path";
 import express from "express";
 import { systemTraitsPath } from "../galaxyTraits.js";
@@ -276,15 +276,7 @@ export function registerBoxelRoutes(
           known,
         )?.stars
       : null;
-    const named = new Set<number>();
-    if (stars) {
-      for (const s of sightings(store)) {
-        const n = s.starClass?.trim() ? boxelIndexOf(s.name, b.prefix) : null;
-        if (n != null) named.add(n);
-      }
-      for (const [k, f] of Object.entries(lookups.get(b.prefix)?.systems ?? {})) if (f.mainStar) named.add(Number(k));
-    }
-    const starOf = (n: number) => (named.has(n) ? undefined : stars?.get(n));
+    const starOf = (n: number) => (known.has(n) ? undefined : stars?.get(n));
     return {
       ...b,
       order: o.order.map((n, i) => ({

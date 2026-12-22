@@ -11,9 +11,11 @@
 #include <unordered_map>
 #include <vector>
 
+#include "fileout.h"
 #include "geometry.h"
 #include "log.h"
 #include "overlay.h"
+#include "readback.h"
 
 namespace {
 
@@ -29,33 +31,6 @@ int g_left = 0;
 int g_seq = 0;
 
 constexpr int kPerRound = 24;
-
-bool ReadBuffer(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11Buffer* b, UINT offset, UINT bytes,
-                std::vector<uint8_t>* out) {
-  out->clear();
-  if (!b || !bytes) return false;
-  D3D11_BUFFER_DESC d;
-  b->GetDesc(&d);
-  if (offset >= d.ByteWidth) return false;
-  if (offset + bytes > d.ByteWidth) bytes = d.ByteWidth - offset;
-  D3D11_BUFFER_DESC sd{};
-  sd.ByteWidth = (bytes + 15) & ~15u;
-  sd.Usage = D3D11_USAGE_STAGING;
-  sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-  ID3D11Buffer* st = nullptr;
-  if (FAILED(dev->CreateBuffer(&sd, nullptr, &st))) return false;
-  D3D11_BOX box{offset, 0, 0, offset + bytes, 1, 1};
-  ctx->CopySubresourceRegion(st, 0, 0, 0, 0, b, 0, &box);
-  D3D11_MAPPED_SUBRESOURCE m{};
-  bool ok = false;
-  if (SUCCEEDED(ctx->Map(st, 0, D3D11_MAP_READ, 0, &m))) {
-    out->assign(static_cast<const uint8_t*>(m.pData), static_cast<const uint8_t*>(m.pData) + bytes);
-    ctx->Unmap(st, 0);
-    ok = true;
-  }
-  st->Release();
-  return ok;
-}
 
 // Floats, four to a group: "(a b c d) (e f g h)"; a dword that is not a plain float is shown as hex too.
 std::string Floats(const uint8_t* p, size_t bytes) {
@@ -87,7 +62,7 @@ void LogConstants(ID3D11Device* dev, ID3D11DeviceContext* ctx, const char* stage
   UINT bytes = num ? num * 16 : d.ByteWidth;
   if (bytes > 64 * 16) bytes = 64 * 16;  // rows 0..63 are enough to see what moves
   std::vector<uint8_t> data;
-  if (!ReadBuffer(dev, ctx, cb, off, bytes, &data)) {
+  if (!ReadBuffer(dev, ctx, cb, off, bytes, &data, PastEnd::kCut)) {
     Log("    %s cb%u: %u bytes, not read", stage, slot, d.ByteWidth);
     return;
   }
@@ -132,13 +107,8 @@ void GeomOnPanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, const DrawArgs
     if (VsCodeOf(vsHash, &code) && *LogDir()) {
       wchar_t path[MAX_PATH];
       swprintf_s(path, L"%s\\vs-%016llX.bin", LogDir(), vsHash);
-      HANDLE h = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-      DWORD wrote = 0;
-      if (h != INVALID_HANDLE_VALUE) {
-        WriteFile(h, code.data(), static_cast<DWORD>(code.size()), &wrote, nullptr);
-        CloseHandle(h);
-      }
-      Log("geometry: vertex shader %016llX saved (%zu bytes)", vsHash, code.size());
+      if (WriteBytes(path, code.data(), code.size()))
+        Log("geometry: vertex shader %016llX saved (%zu bytes)", vsHash, code.size());
     }
     savedHash = vsHash;
     savedRound = round;
@@ -187,7 +157,7 @@ void GeomOnPanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, const DrawArgs
   if (a.indexed && ib) {
     const UINT isz = ifmt == DXGI_FORMAT_R32_UINT ? 4 : 2;
     std::vector<uint8_t> idx;
-    if (ReadBuffer(dev, ctx, ib, ioff + a.start * isz, a.count * isz, &idx)) {
+    if (ReadBuffer(dev, ctx, ib, ioff + a.start * isz, a.count * isz, &idx, PastEnd::kCut)) {
       std::string list;
       lo = 0xFFFFFFFF;
       hi = 0;
@@ -213,7 +183,7 @@ void GeomOnPanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, const DrawArgs
     UINT first = perInstance[s] ? a.startInstance : lo, last = perInstance[s] ? a.startInstance + a.instances - 1 : hi;
     if (last < first || last - first > 15) last = first + 15;  // a quad or two: 16 vertices at most
     std::vector<uint8_t> v;
-    if (ReadBuffer(dev, ctx, vbs[s], offsets[s] + first * strides[s], (last - first + 1) * strides[s], &v))
+    if (ReadBuffer(dev, ctx, vbs[s], offsets[s] + first * strides[s], (last - first + 1) * strides[s], &v, PastEnd::kCut))
       for (UINT k = 0; (k + 1) * strides[s] <= v.size(); ++k) {
         Log("      %s%u: %s", perInstance[s] ? "instance " : "v", first + k,
             Floats(v.data() + k * strides[s], strides[s]).c_str());
@@ -263,7 +233,7 @@ void GeomOnPanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, const DrawArgs
         for (int z = 0; z < q && !dup; ++z) dup = tried[z] == idx;
         if (dup) continue;
         std::vector<uint8_t> v;
-        if (ReadBuffer(dev, ctx, buf, (sd.Buffer.FirstElement + idx) * rec, rec > 512 ? 512 : rec, &v)) {
+        if (ReadBuffer(dev, ctx, buf, (sd.Buffer.FirstElement + idx) * rec, rec > 512 ? 512 : rec, &v, PastEnd::kCut)) {
           Log("      record %u (%s):", idx, q == 0 ? "start instance" : "an instance word");
           for (size_t r16 = 0; r16 * 16 < v.size(); r16 += 4)
             Log("        rows %zu..%zu: %s", r16, r16 + 3,

@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { EstimatedSurfaceTempBand } from "@shared/types";
 import { journalSurfaceGravityToG, journalPressureToAtm, ATM_TO_PA } from "@shared/journalPhysics";
+import { planetClassLabel } from "../shared/planetClassLabel";
 
 export const EARTH_TEMP_REF_K = 288;
 export { ATM_TO_PA, journalPressureToAtm };
@@ -168,20 +169,8 @@ export function pressHeatStyle(atm: number): CSSProperties {
 export function planetClassToMapBaseLabel(planetClass: string): string {
   const pc = planetClass.trim();
   if (!pc) return "";
-  if (pc === "High metal content body") return "HMC";
-  if (pc === "Earthlike body") return "ELW";
-  if (pc === "Water world") return "WW";
-  if (pc === "Ammonia world") return "AW";
-  if (pc === "Metal rich body") return "MR";
-  if (pc === "Rocky body") return "R";
-  if (pc === "Rocky ice body") return "RI";
-  if (pc === "Icy body") return "I";
-  if (/Sudarsky class I gas giant/i.test(pc)) return "GG1";
-  if (/Sudarsky class II gas giant/i.test(pc)) return "GG2";
-  if (/Sudarsky class III gas giant/i.test(pc)) return "GG3";
-  if (/Sudarsky class IV gas giant/i.test(pc)) return "GG4";
-  if (/Sudarsky class V gas giant/i.test(pc)) return "GG5";
-  if (/gas giant/i.test(pc)) return "GG";
+  const label = planetClassLabel(pc);
+  if (label) return label;
   return pc
     .replace(/\s+body$/i, "")
     .split(/\s+/)

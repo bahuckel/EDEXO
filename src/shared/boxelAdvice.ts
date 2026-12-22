@@ -175,6 +175,16 @@ export function sectorCornerOf(p: { x: number; y: number; z: number }): { x: num
   return { x: f(p.x, SECTOR_ORIGIN.x), y: f(p.y, SECTOR_ORIGIN.y), z: f(p.z, SECTOR_ORIGIN.z) };
 }
 
+/** The boxel at a position of the sector `point` is in: its centre, and how far that is from the point. */
+function boxelInSector(code: MassCode, position: number, boxel: string, point: { x: number; y: number; z: number }): SuggestedBoxel {
+  const size = boxelCubeLy(code);
+  const corner = sectorCornerOf(point);
+  const x = corner.x + ((position % 128) + 0.5) * size;
+  const y = corner.y + ((Math.floor(position / 128) % 128) + 0.5) * size;
+  const z = corner.z + (Math.floor(position / 16384) + 0.5) * size;
+  return { boxel, position, x, y, z, ly: Math.hypot(x - point.x, y - point.y, z - point.z) };
+}
+
 /**
  * The boxels of a mass code in the sector a point is in, nearest that point first. `AA-A` keeps the
  * boxels whose letters are AA-A: positions that are whole multiples of 17,576 — in d to h boxels only
@@ -192,17 +202,7 @@ export function nearestBoxels(
   const corner = sectorCornerOf(point);
   const at = (bx: number, by: number, bz: number): SuggestedBoxel => {
     const position = bx + 128 * by + 16384 * bz;
-    const x = corner.x + (bx + 0.5) * size;
-    const y = corner.y + (by + 0.5) * size;
-    const z = corner.z + (bz + 0.5) * size;
-    return {
-      boxel: boxelNameAt(code, position),
-      position,
-      x,
-      y,
-      z,
-      ly: Math.hypot(x - point.x, y - point.y, z - point.z),
-    };
+    return boxelInSector(code, position, boxelNameAt(code, position), point);
   };
   const out: SuggestedBoxel[] = [];
   if (letters === "AA-A") {
@@ -282,24 +282,8 @@ export function goldenBoxels(key: string): GoldenBoxel[] {
 }
 
 /** A golden position's boxel in the sector a point is in, with its centre and distance. */
-export function goldenInSector(g: GoldenBoxel, point: { x: number; y: number; z: number }): SuggestedBoxel {
-  const size = boxelCubeLy(g.code);
-  const corner = sectorCornerOf(point);
-  const bx = g.position % 128;
-  const by = Math.floor(g.position / 128) % 128;
-  const bz = Math.floor(g.position / 16384);
-  const x = corner.x + (bx + 0.5) * size;
-  const y = corner.y + (by + 0.5) * size;
-  const z = corner.z + (bz + 0.5) * size;
-  return {
-    boxel: g.boxel,
-    position: g.position,
-    x,
-    y,
-    z,
-    ly: Math.hypot(x - point.x, y - point.y, z - point.z),
-  };
-}
+export const goldenInSector = (g: GoldenBoxel, point: { x: number; y: number; z: number }): SuggestedBoxel =>
+  boxelInSector(g.code, g.position, g.boxel, point);
 
 /** What a boxel (`DL-Y d`, any sector) is a golden place for: targets with their rate, confirmed first. */
 export function goldenTargetsAt(

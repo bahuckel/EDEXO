@@ -23,7 +23,7 @@
 import { createHash } from "node:crypto";
 import type { BioIndex, BioIndexSystem } from "./bioIndex.js";
 import { loadBioIndex } from "./bioIndex.js";
-import { getCachedPrices, getCachedSpeciesDatabase } from "./snapshot.js";
+import { getCachedPrices, getCachedSpeciesDatabase } from "./speciesDb.js";
 import { lookupPrice } from "./priceList.js";
 import { sectorCellFromCoords, sectorCellKey } from "../shared/sectorName.js";
 import type {
@@ -32,9 +32,7 @@ import type {
   GalaxyValueQueryDTO,
   GalaxyValueSearchDTO,
 } from "../shared/types.js";
-
-/** First-footfall multiplier, for display beside the base price. */
-const FIRST_FOOTFALL = 5;
+import { FIRST_FOOTFALL_FACTOR } from "../shared/gameLimits.js";
 
 export interface GalaxyValueQuery extends GalaxyValueQueryDTO {
   /** Measure distance from here; without it, results are ordered by value. */
@@ -238,7 +236,7 @@ export function galaxyValueSearch(query: GalaxyValueQuery): GalaxyValueSearchDTO
               speciesId: id,
               displayName: p.displayName,
               baseCr: p.price,
-              firstFootfallCr: p.price * FIRST_FOOTFALL,
+              firstFootfallCr: p.price * FIRST_FOOTFALL_FACTOR,
             }
           : null;
       })
@@ -257,7 +255,7 @@ export function galaxyValueSearch(query: GalaxyValueQuery): GalaxyValueSearchDTO
       species: matched,
       totalKnownSpecies: s.species.length,
       systemCr: total,
-      systemFirstFootfallCr: total * FIRST_FOOTFALL,
+      systemFirstFootfallCr: total * FIRST_FOOTFALL_FACTOR,
       tiers: s.tiers,
       bodyCount: s.bodyCount,
     };

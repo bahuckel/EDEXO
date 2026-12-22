@@ -525,6 +525,28 @@ export function parseCarrierQueryParams(
   };
 }
 
+/** The carriers of the file a query keeps, with what names them. */
+function* matchingCarriers(q: CarrierQuery, nowMs: number) {
+  const dssa = readDssaByCallsign();
+  const wanted = q.services ?? [];
+  const terms = parseCarrierQuery(q.search);
+  for (const r of loadRows()) {
+    const network = dssa.get(r.callsign);
+    if (q.dssaOnly && !network) continue;
+    const member = networkForCallsign(r.callsign);
+    if (q.networkKey && member?.network.key !== q.networkKey) continue;
+    if (!carrierHasServices(r.services, wanted)) continue;
+    // Searched against the joined values rather than the raw row: the roster name, the DSSA name and
+    // the commander are all on screen, so all of them must be findable.
+    if (!rowMatchesSearch(r, member?.name || network?.name || r.name, network ?? null, terms)) continue;
+    const lastSeenDays = days(r.lastUpdatedMs, nowMs);
+    if (q.maxLastSeenDays && q.maxLastSeenDays > 0) {
+      if (lastSeenDays == null || lastSeenDays > q.maxLastSeenDays) continue;
+    }
+    yield { r, network, member, lastSeenDays };
+  }
+}
+
 /**
  * One row against the search terms, with the name and DSSA entry the panel shows. No copy of the row is made for
  * it (audit 2026-10-22: a spread per row was 91 k throwaway objects on every query, typed or not).
@@ -540,27 +562,10 @@ function rowMatchesSearch(
 }
 
 export function queryCarriers(q: CarrierQuery, nowMs: number = Date.now()): CarrierRowDTO[] {
-  const rows = loadRows();
-  const dssa = readDssaByCallsign();
-  const wanted = q.services ?? [];
   const limit = Math.max(1, Math.min(500, q.limit ?? 100));
   const out: CarrierRowDTO[] = [];
   const seen = new Set<string>();
-
-  const terms = parseCarrierQuery(q.search);
-  for (const r of rows) {
-    const network = dssa.get(r.callsign);
-    if (q.dssaOnly && !network) continue;
-    const member = networkForCallsign(r.callsign);
-    if (q.networkKey && member?.network.key !== q.networkKey) continue;
-    if (!carrierHasServices(r.services, wanted)) continue;
-    // Searched against the joined values rather than the raw row: the roster name, the DSSA name and
-    // the commander are all on screen, so all of them must be findable.
-    if (!rowMatchesSearch(r, member?.name || network?.name || r.name, network ?? null, terms)) continue;
-    const lastSeenDays = days(r.lastUpdatedMs, nowMs);
-    if (q.maxLastSeenDays && q.maxLastSeenDays > 0) {
-      if (lastSeenDays == null || lastSeenDays > q.maxLastSeenDays) continue;
-    }
+  for (const { r, network, member, lastSeenDays } of matchingCarriers(q, nowMs)) {
     const distanceLy = q.origin
       ? Math.sqrt((r.x - q.origin.x) ** 2 + (r.y - q.origin.y) ** 2 + (r.z - q.origin.z) ** 2)
       : null;
@@ -602,11 +607,12 @@ export function queryCarriers(q: CarrierQuery, nowMs: number = Date.now()): Carr
     it is. These are listed without a distance and sort last.
   */
   if (q.dssaOnly) {
-    for (const network of dssa.values()) {
+    const terms = parseCarrierQuery(q.search);
+    for (const network of readDssaByCallsign().values()) {
       if (seen.has(network.callsign)) continue;
       // Nothing is known about its services, so a service filter cannot be honoured — and claiming a
       // match would be guessing. It drops out of a filtered view rather than pretending.
-      if (wanted.length > 0) continue;
+      if (q.services?.length) continue;
       if (
         !carrierMatchesQuery(
           {
@@ -656,23 +662,7 @@ export function queryCarriers(q: CarrierQuery, nowMs: number = Date.now()): Carr
 
 /** How many rows match the filters, before the limit. Shown as "N of 19,541". */
 export function countCarriers(q: CarrierQuery, nowMs: number = Date.now()): number {
-  const rows = loadRows();
-  const wanted = q.services ?? [];
   let n = 0;
-  const dssa = readDssaByCallsign();
-  const terms = parseCarrierQuery(q.search);
-  for (const r of rows) {
-    const network = dssa.get(r.callsign);
-    if (q.dssaOnly && !network) continue;
-    const member = networkForCallsign(r.callsign);
-    if (q.networkKey && member?.network.key !== q.networkKey) continue;
-    if (!carrierHasServices(r.services, wanted)) continue;
-    if (!rowMatchesSearch(r, member?.name || network?.name || r.name, network ?? null, terms)) continue;
-    if (q.maxLastSeenDays && q.maxLastSeenDays > 0) {
-      const seen = days(r.lastUpdatedMs, nowMs);
-      if (seen == null || seen > q.maxLastSeenDays) continue;
-    }
-    n += 1;
-  }
+  for (const _ of matchingCarriers(q, nowMs)) n += 1;
   return n;
 }

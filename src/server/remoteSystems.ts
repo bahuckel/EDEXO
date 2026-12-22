@@ -33,12 +33,12 @@ import { writeFileAtomic } from "./atomicWrite.js";
 import { errorText } from "./errorText.js";
 import { edexoApiSystemDump, edexoApiSystemEtag } from "./edexoApiRemoteSystem.js";
 import { edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
+import { BIOLOGICAL_SIGNAL } from "./eddn/eddnFields.js";
 
 const DUMP_URL = "https://spansh.co.uk/api/dump";
 const SYSTEM_URL = "https://spansh.co.uk/api/system";
 export const REMOTE_CACHE_DAYS = 30;
 const MAX_CACHED = 400;
-const BIO_SIGNAL = "$SAA_SignalType_Biological;";
 
 type FetchLike = typeof fetch;
 
@@ -67,7 +67,7 @@ export function remoteBioFromDump(dump: unknown): Map<number, Omit<RemoteBioBody
     const sig = obj(body.signals);
     if (bodyId === undefined || !bodyName || !sig) continue;
     const counts = obj(sig.signals) ?? {};
-    const bio = num(counts[BIO_SIGNAL]);
+    const bio = num(counts[BIOLOGICAL_SIGNAL]);
     const genuses = Array.isArray(sig.genuses)
       ? sig.genuses.filter((g): g is string => typeof g === "string")
       : [];

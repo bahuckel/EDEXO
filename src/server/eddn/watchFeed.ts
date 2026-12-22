@@ -8,6 +8,7 @@ import { STAR_CLASSES, starClassIndex } from "../../shared/galaxyTraits.js";
 import { genusNameForCodexToken } from "../../shared/codexGenusNames.js";
 import { isGiantStarType, starTypeLabel } from "../../shared/starTypeNames.js";
 import type { StarPos, WatchEvent } from "./watchEvents.js";
+import { EARTH_G_MS2 } from "../../shared/journalPhysics.js";
 
 export const WATCH_FEED_MAX = 20_000;
 
@@ -60,7 +61,7 @@ export function feedTerms(q: string | undefined): string[] {
     .filter((t) => t.length > 0);
 }
 
-const g = (ms2: number) => ms2 / 9.80665;
+const g = (ms2: number) => ms2 / EARTH_G_MS2;
 
 /** One event in words, for the list and the search (the codex name is looked up by the caller). */
 export function feedText(e: WatchEvent, codexName: (token: string) => string | null = () => null): string {

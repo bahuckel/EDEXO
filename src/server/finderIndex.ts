@@ -11,28 +11,13 @@
  * blocks. A block unpacks to columns: u64 id64, f32 x, y, z, u32 star mask, u16 listed bodies, u16 body count
  * (0xFFFF unknown), one u8 column per `meta.u8Columns`, then the names joined by "\n".
  */
-import {
-  closeSync,
-  createWriteStream,
-  existsSync,
-  fstatSync,
-  mkdirSync,
-  openSync,
-  readSync,
-  rmSync,
-  statSync,
-} from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { open as openAsync, type FileHandle } from "node:fs/promises";
 import path from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import { gunzip as gunzipCb } from "node:zlib";
-import { GALAXY_INDEX_BASE_URL } from "./galaxyIndexFiles.js";
-import { getProjectRoot, resolveUserSettingsJsonPath } from "./paths.js";
-import { stallGuard } from "./stallGuard.js";
-import { errorText } from "./errorText.js";
-import { replaceOpenFile } from "./atomicWrite.js";
+import { getProjectRoot } from "./paths.js";
+import { ReleaseFile, userGalaxyDir, type DownloadProgress } from "./releaseFile.js";
 
 const gunzip = promisify(gunzipCb);
 const MAGIC = "EDXFND01";
@@ -282,10 +267,6 @@ export class FinderIndex {
   }
 }
 
-function userGalaxyDir(): string {
-  return path.join(path.dirname(resolveUserSettingsJsonPath()), "galaxy");
-}
-
 /** The downloaded file, else a developer tree's `data/galaxy/finder.bin`. */
 export function finderFilePath(projectRoot = getProjectRoot()): string {
   const own = path.join(userGalaxyDir(), FINDER_FILE);
@@ -326,16 +307,13 @@ export interface FinderStatus {
   builtAt: string | null;
   dump: string | null;
   bytes: number | null;
-  downloading: { done: number; total: number | null } | null;
+  downloading: DownloadProgress | null;
   error: string | null;
   /** From the release's finder.meta.json: what a download would bring. Null until asked. */
   release: { systems: number; dump: string | null; bytes: number } | null;
 }
 
-let downloading: FinderStatus["downloading"] = null;
-let lastError: string | null = null;
-let release: FinderStatus["release"] = null;
-let releaseAskedAt = 0;
+const remote = new ReleaseFile<NonNullable<FinderStatus["release"]>>();
 
 export function finderStatus(): FinderStatus {
   const file = finderFilePath();
@@ -354,64 +332,39 @@ export function finderStatus(): FinderStatus {
     builtAt: meta?.builtAt ?? null,
     dump: meta?.dump ?? null,
     bytes: present ? statSync(file).size : null,
-    downloading,
-    error: lastError,
-    release,
+    downloading: remote.downloading,
+    error: remote.error,
+    release: remote.offer,
   };
 }
 
-/** Ask the release what it holds (a few hundred bytes), at most every ten minutes. Quiet on failure. */
 export async function probeFinderRelease(fetchImpl: typeof fetch = fetch): Promise<void> {
-  if (Date.now() - releaseAskedAt < 600_000) return;
-  releaseAskedAt = Date.now();
-  try {
-    const r = await fetchImpl(`${GALAXY_INDEX_BASE_URL}/${FINDER_META_REMOTE}`, {
-      redirect: "follow",
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!r.ok) return;
-    const j = (await r.json()) as { count?: number; dump?: string; bytes?: number };
-    if (typeof j.count === "number" && typeof j.bytes === "number")
-      release = { systems: j.count, dump: j.dump ?? null, bytes: j.bytes };
-  } catch {
-    /* the drawer shows no size */
-  }
+  await remote.ask(
+    FINDER_META_REMOTE,
+    (j) =>
+      typeof j.count === "number" && typeof j.bytes === "number"
+        ? { systems: j.count, dump: (j.dump as string | undefined) ?? null, bytes: j.bytes }
+        : undefined,
+    { fetchImpl },
+  );
 }
 
-/**
- * Download the file beside the settings. It is already compressed block by block, so it is stored as it comes;
- * a `.part` until whole and opened once (header and block table) before it replaces the old.
- */
+/** The file is already compressed block by block, so it is stored as it comes. */
 export async function downloadFinder(onDone: () => void, fetchImpl: typeof fetch = fetch): Promise<void> {
-  if (downloading) return;
-  lastError = null;
-  const dir = userGalaxyDir();
-  const part = path.join(dir, `${FINDER_FILE}.part`);
-  try {
-    mkdirSync(dir, { recursive: true });
-    downloading = { done: 0, total: null };
-    const guard = stallGuard(FINDER_FILE);
-    const r = await fetchImpl(`${GALAXY_INDEX_BASE_URL}/${FINDER_FILE}`, { redirect: "follow", signal: guard.signal });
-    if (!r.ok || !r.body) throw new Error(`${FINDER_FILE}: HTTP ${r.status}`);
-    const total = Number(r.headers.get("content-length"));
-    downloading = { done: 0, total: Number.isFinite(total) && total > 0 ? total : null };
-    const body = Readable.fromWeb(r.body as import("node:stream/web").ReadableStream<Uint8Array>);
-    body.on("data", (chunk: Buffer) => {
-      guard.touch();
-      if (downloading) downloading = { ...downloading, done: downloading.done + chunk.length };
-    });
-    await pipeline(body, createWriteStream(part), { signal: guard.signal }).finally(guard.done);
-    const check = FinderIndex.open(part);
-    const last = check.blocks[check.blocks.length - 1];
-    if (last && last.offset + last.bytes > statSync(part).size) throw new Error(`${FINDER_FILE} is truncated`);
-    await check.clearCache();
-    await clearFinderIndex();
-    replaceOpenFile(part, path.join(dir, FINDER_FILE));
-    downloading = null;
-    onDone();
-  } catch (e) {
-    downloading = null;
-    lastError = errorText(e);
-    rmSync(part, { force: true });
-  }
+  await remote.download(
+    {
+      remote: FINDER_FILE,
+      file: FINDER_FILE,
+      gunzip: false,
+      check: async (part) => {
+        const check = FinderIndex.open(part);
+        const last = check.blocks[check.blocks.length - 1];
+        if (last && last.offset + last.bytes > statSync(part).size) throw new Error(`${FINDER_FILE} is truncated`);
+        await check.clearCache();
+      },
+      letGo: clearFinderIndex,
+    },
+    onDone,
+    fetchImpl,
+  );
 }

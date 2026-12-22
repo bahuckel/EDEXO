@@ -126,7 +126,6 @@ export function flushNavRouteLog(): void {
   saveNow();
 }
 function saveNow(): void {
-  revision++;
   try {
     const f = filePath();
     const body: FileShape = { formatVersion: 2, routes, systems: [...systems.values()] };
@@ -263,6 +262,7 @@ export function clearNavRouteLog(): void {
   routes = [];
   systems.clear();
   lastKey = "";
+  revision++;
   saveNow();
 }
 

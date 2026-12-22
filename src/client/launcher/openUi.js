@@ -7,55 +7,107 @@ import { btnColonize, btnColonizeSub, btnMainUi, btnMainUiMenu, btnMainUiSub, la
 import { LS_OPEN_MODE, apiUrl, lastPort } from "./network.js";
 
 /*
-  Where "Open Compare" opens (owner's launcher request). Colonize has its own choice (COLONIZE_MODES below).
+  Where "Open Compare" and "Open Colonize" open: each app its own choice, remembered apart (owner, 2026-10-22: choosing
+  Phone for Compare opened Compare's phone view, then Colonize had to be clicked again).
 
-  Three destinations, one remembered choice, browser by default. The old button navigated
-  this window to the app, which left no way back to the launcher short of restarting it. That
-  became "This window", and then (owner, 2026-09-26) "App window": the same app in a window of
-  its own, so closing it leaves the launcher where it was. The stored value is still "window".
+  Three destinations, one remembered choice, the app window by default (owner, 2026-10-22: "in-app, default on top").
+  The app window is a window of its own, so closing it leaves the launcher where it was. The streamer view is an action
+  in each menu, not a choice.
 
-  Opening the system browser needs the server: window.open inside Electron makes another
-  Electron window, not a browser. The route takes a two-value enum rather than a URL, so it
-  can only ever open this app's own views.
+  Opening the system browser needs the server: window.open inside Electron makes another Electron window, not a
+  browser. The route takes a name rather than a URL, so it can only ever open this app's own views.
 */
-/** @type {Record<string, { sub: string, view: string | null }>} */
-var OPEN_MODES = {
-  browser: { sub: "In your browser", view: "app" },
-  window: { sub: "In an app window", view: null },
-  phone: { sub: "Phone view — read-only triage", view: "phone" },
+
+/**
+ * @typedef {object} OpenableApp
+ * @property {string} name  as the messages call it
+ * @property {string} storageKey  this profile's copy of the choice
+ * @property {string} route  the choice in user data, where a rebuilt or moved exe still finds it
+ * @property {boolean} [carryOver]  this profile's choice goes to user data once when nothing is saved there yet
+ * @property {Record<string, { sub: string, view: string | null, page: string }>} modes  `page`: opened in a new tab
+ *   when the server has no such route or there is no Electron
+ * @property {"openAppWindow" | "openColonizeWindow"} open  the bridge's opener
+ * @property {string} item  the menu items' data attribute, as dataset names it
+ * @property {HTMLElement | null} button
+ * @property {HTMLElement | null} sub  the line under the button's name
+ * @property {HTMLElement | null} menuButton
+ * @property {HTMLElement | null} menu
+ * @property {HTMLElement | null} split  button and menu: a click outside it closes the menu
+ */
+
+/** @type {OpenableApp} */
+const COMPARE = {
+  name: "the app window",
+  storageKey: LS_OPEN_MODE,
+  route: "/api/launcher/open-mode",
+  carryOver: true,
+  modes: {
+    browser: { sub: "In your browser", view: "app", page: "/" },
+    window: { sub: "In an app window", view: null, page: "/" },
+    phone: { sub: "Phone view — read-only triage", view: "phone", page: "/?screen=triage" },
+  },
+  open: "openAppWindow",
+  item: "openMode",
+  button: btnMainUi,
+  sub: btnMainUiSub,
+  menuButton: btnMainUiMenu,
+  menu: mainUiMenu,
+  split: mainUiSplit,
 };
 
-function readOpenMode() {
+/** @type {OpenableApp} */
+const COLONIZE = {
+  name: "Colonize",
+  storageKey: "edexo.launcher.colonizeOpenMode",
+  route: "/api/launcher/open-mode?app=colonize",
+  modes: {
+    browser: { sub: "Your construction sites and the haul plan · in your browser", view: "colonize", page: "/?screen=colonize" },
+    window: { sub: "Your construction sites and the haul plan · in an app window", view: null, page: "/?screen=colonize" },
+    phone: { sub: "Phone view — read-only sites and plan", view: "colonize-phone", page: "/?screen=colonize&phone=1" },
+  },
+  open: "openColonizeWindow",
+  item: "colonizeMode",
+  button: btnColonize,
+  sub: btnColonizeSub,
+  menuButton: document.getElementById("btnColonizeMenu"),
+  menu: document.getElementById("colonizeMenu"),
+  split: document.getElementById("colonizeSplit"),
+};
+
+const APPS = [COMPARE, COLONIZE];
+
+/** @param {OpenableApp} app */
+function readMode(app) {
   try {
-    var v = localStorage.getItem(LS_OPEN_MODE);
-    if (v && OPEN_MODES[v]) return v;
-  } catch (e) {
-    /* private window, or storage disabled — the default is still correct */
+    const v = localStorage.getItem(app.storageKey);
+    if (v && app.modes[v]) return v;
+  } catch {
+    /* private window, or storage disabled: the default is still correct */
   }
-  // The app window by default (owner, 2026-10-22: "in-app, default on top"); it was the browser.
   return "window";
 }
 
-/** @param {string} mode */
-function applyOpenMode(mode) {
-  btnMainUiSub.textContent = OPEN_MODES[mode].sub;
-  var items = /** @type {NodeListOf<HTMLElement>} */ (mainUiMenu.querySelectorAll("button[data-open-mode]"));
-  for (var i = 0; i < items.length; i++) {
-    items[i].setAttribute("aria-current", items[i].dataset.openMode === mode ? "true" : "false");
-  }
-}
-
-/** @param {string} mode */
-function setOpenMode(mode) {
+/** Keeps the choice in this profile and shows it. @param {OpenableApp} app @param {string} mode */
+function applyMode(app, mode) {
   try {
-    localStorage.setItem(LS_OPEN_MODE, mode);
-  } catch (e) {
+    localStorage.setItem(app.storageKey, mode);
+  } catch {
     /* the choice still applies for this session */
   }
-  applyOpenMode(mode);
-  // And in user data, where a rebuilt or moved exe still finds it (localStorage lives in the
-  // Chromium profile, which is not the commander's data folder).
-  fetch(apiUrl("/api/launcher/open-mode"), {
+  showMode(app, mode);
+}
+
+/** @param {OpenableApp} app @param {string} mode */
+function showMode(app, mode) {
+  if (app.sub) app.sub.textContent = app.modes[mode].sub;
+  for (const item of app.menu ? app.menu.querySelectorAll("button") : [])
+    if (item.dataset[app.item]) item.setAttribute("aria-current", item.dataset[app.item] === mode ? "true" : "false");
+}
+
+/** @param {OpenableApp} app @param {string} mode */
+function setMode(app, mode) {
+  applyMode(app, mode);
+  fetch(apiUrl(app.route), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ mode: mode }),
@@ -64,337 +116,171 @@ function setOpenMode(mode) {
   });
 }
 
-/* The saved choice wins over this profile's localStorage; a launcher with no route keeps the local one. */
-function loadSavedOpenMode() {
-  fetch(apiUrl("/api/launcher/open-mode"))
+/** The choice saved in user data wins; a server without it (or none saved yet) keeps this profile's. @param {OpenableApp} app */
+function loadSavedMode(app) {
+  fetch(apiUrl(app.route))
     .then(function (r) {
       return r.ok ? r.json() : null;
     })
     .then(function (j) {
-      if (!j || !j.mode || !OPEN_MODES[j.mode]) {
-        // Nothing saved yet: carry this profile's choice over once, so an upgrade keeps it.
-        var local = readOpenMode();
-        if (j && j.ok && local !== "window") setOpenMode(local);
-        return;
-      }
-      try {
-        localStorage.setItem(LS_OPEN_MODE, j.mode);
-      } catch (e) {
-        /* fine */
-      }
-      applyOpenMode(j.mode);
+      if (j && j.mode && app.modes[j.mode]) return applyMode(app, j.mode);
+      const local = readMode(app);
+      if (app.carryOver && j && j.ok && local !== "window") setMode(app, local);
     })
     .catch(function () {
       /* offline server: the local choice stands */
     });
 }
 
-function closeOpenMenu() {
-  mainUiMenu.hidden = true;
-  btnMainUiMenu.setAttribute("aria-expanded", "false");
+/** @param {string} text @param {boolean} [failed] */
+function say(text, failed) {
+  launcherActionMsg.className = failed ? "msg-launcher err" : "msg-launcher";
+  launcherActionMsg.textContent = text;
 }
 
-function openChosenUi() {
-  var mode = readOpenMode();
-  if (mode === "window") {
-    var bridge = window.edexoElectron;
-    if (bridge && typeof bridge.openAppWindow === "function") {
-      bridge.openAppWindow().then(
-        function (r) {
-          if (r && r.opened) return;
-          launcherActionMsg.className = "msg-launcher err";
-          launcherActionMsg.textContent = "Could not open the app window" + (r && r.error ? ": " + r.error : ".");
+/** @param {unknown} e */
+const errorText = (e) => (e instanceof Error ? e.message : String(e));
+
+/**
+ * One of the app windows through Electron; in a browser (CLI server) a new tab is the nearest thing to a window.
+ * @param {"openAppWindow" | "openColonizeWindow" | "openTraderWindow"} open @param {string} name @param {string} page
+ */
+function openWindow(open, name, page) {
+  const bridge = window.edexoElectron;
+  if (!bridge || typeof bridge[open] !== "function") {
+    window.open(page, "_blank", "noopener");
+    return;
+  }
+  const failed = function (/** @type {unknown} */ e) {
+    say("Could not open " + name + (e ? ": " + errorText(e) : "."), true);
+  };
+  bridge[open]().then(function (r) {
+    if (!r || !r.opened) failed(r && r.error);
+  }, failed);
+}
+
+/** Opens one of the app's views in the commander's browser. @param {string | null} view */
+function openExternal(view) {
+  return fetch(apiUrl("/api/ui/open-external"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ view: view }),
+  }).then(function (r) {
+    return r.json().then(function (j) {
+      if (!r.ok || !j.ok) throw new Error((j && j.error) || r.statusText);
+    });
+  });
+}
+
+/** @param {OpenableApp} app */
+function openApp(app) {
+  const mode = readMode(app);
+  const { view, page } = app.modes[mode];
+  if (mode === "window") return openWindow(app.open, app.name, page);
+  say("");
+  // On a build with no such route the commander still gets the view, in a new tab.
+  openExternal(view).catch(function (e) {
+    window.open(page, "_blank", "noopener");
+    say("Opened in a new tab (" + errorText(e) + ")");
+  });
+}
+
+/** @param {OpenableApp} app @param {boolean} open */
+function showMenu(app, open) {
+  if (app.menu) app.menu.hidden = !open;
+  if (app.menuButton) app.menuButton.setAttribute("aria-expanded", open ? "true" : "false");
+}
+
+/** @param {OpenableApp} app */
+function startApp(app) {
+  const { menu, menuButton, button, split } = app;
+  showMode(app, readMode(app));
+  loadSavedMode(app);
+  if (button)
+    button.addEventListener("click", function () {
+      openApp(app);
+    });
+  if (!menu || !menuButton) return;
+  menuButton.addEventListener("click", function (ev) {
+    ev.stopPropagation();
+    // The other app's menu closes: stopPropagation kept its click-outside from seeing this (review 2026-10-24).
+    for (const other of APPS) if (other !== app) showMenu(other, false);
+    showMenu(app, menu.hidden);
+  });
+  menu.addEventListener("click", function (ev) {
+    const item = /** @type {Element} */ (ev.target).closest("button");
+    const mode = item && item.dataset[app.item];
+    if (!mode) return;
+    setMode(app, mode);
+    showMenu(app, false);
+    // Choosing is also asking for it: nobody opens this menu to browse it.
+    openApp(app);
+  });
+  document.addEventListener("click", function (ev) {
+    if (split && !split.contains(/** @type {Node | null} */ (ev.target))) showMenu(app, false);
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") showMenu(app, false);
+  });
+}
+
+/**
+ * A streamer view: the page with nothing clickable, for a Browser source in OBS on this PC (owner, 2026-10-01). The link
+ * is copied for OBS and the view opens in the browser too, so what the viewers will see is on screen at once.
+ *
+ * @param {string} button @param {OpenableApp} app @param {{ page: string, view: string, name: string, how: string }} stream
+ */
+function startStreamLink(button, app, stream) {
+  const el = document.getElementById(button);
+  if (!el) return;
+  el.addEventListener("click", function () {
+    showMenu(app, false);
+    const url = "http://127.0.0.1:" + (lastPort || 7111) + stream.page;
+    const tell = function (/** @type {boolean} */ copied) {
+      say((copied ? "Copied: " : stream.name + ": ") + url + " — in OBS add a Browser source with this URL" + stream.how);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(
+        function () {
+          tell(true);
         },
-        function (e) {
-          launcherActionMsg.className = "msg-launcher err";
-          launcherActionMsg.textContent = "Could not open the app window: " + String(e && e.message ? e.message : e);
+        function () {
+          tell(false);
         },
       );
     } else {
-      // The launcher in a browser (CLI server): a new tab is the nearest thing to a window.
-      window.open("/", "_blank", "noopener");
+      tell(false);
     }
-    return;
-  }
-  launcherActionMsg.className = "msg-launcher";
-  launcherActionMsg.textContent = "";
-  fetch(apiUrl("/api/ui/open-external"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ view: OPEN_MODES[mode].view }),
-  })
-    .then(function (r) {
-      return r.json().then(function (j) {
-        return { r: r, j: j };
-      });
-    })
-    .then(function (x) {
-      if (!x.r.ok || !x.j.ok) throw new Error((x.j && x.j.error) || x.r.statusText);
-    })
-    .catch(function (e) {
-      /*
-        Falling back rather than failing: on a build with no such route the commander still
-        gets their UI, in a new tab, which is the nearest honest thing to what they asked
-        for.
-      */
-      window.open(mode === "phone" ? "/?screen=triage" : "/", "_blank", "noopener");
-      launcherActionMsg.className = "msg-launcher";
-      launcherActionMsg.textContent = "Opened in a new tab (" + String(e && e.message ? e.message : e) + ")";
+    // A launcher in a browser (CLI server), or an older server: a new tab shows it instead.
+    openExternal(stream.view).catch(function () {
+      window.open(stream.page, "_blank", "noopener");
     });
-}
-
-/*
-  Where "Open Colonize" opens: its own choice, remembered apart from Compare's (owner, 2026-10-22: choosing Phone for
-  Compare opened Compare's phone view, then Colonize had to be clicked again). Same three destinations; the streamer
-  view is an action in its menu, as Compare's is.
-*/
-var LS_COLONIZE_OPEN_MODE = "edexo.launcher.colonizeOpenMode";
-/** @type {Record<string, { sub: string, view: string | null, page: string }>} */
-var COLONIZE_MODES = {
-  browser: { sub: "Your construction sites and the haul plan · in your browser", view: "colonize", page: "/?screen=colonize" },
-  window: { sub: "Your construction sites and the haul plan · in an app window", view: null, page: "/?screen=colonize" },
-  phone: { sub: "Phone view — read-only sites and plan", view: "colonize-phone", page: "/?screen=colonize&phone=1" },
-};
-const colonizeSplit = /** @type {HTMLElement} */ (document.getElementById("colonizeSplit"));
-const btnColonizeMenu = document.getElementById("btnColonizeMenu");
-const colonizeMenu = document.getElementById("colonizeMenu");
-
-function readColonizeOpenMode() {
-  try {
-    var v = localStorage.getItem(LS_COLONIZE_OPEN_MODE);
-    if (v && COLONIZE_MODES[v]) return v;
-  } catch (e) {
-    /* private window, or storage disabled — the default is still correct */
-  }
-  return "window";
-}
-
-/** @param {string} mode */
-function applyColonizeOpenMode(mode) {
-  if (btnColonizeSub) btnColonizeSub.textContent = COLONIZE_MODES[mode].sub;
-  if (!colonizeMenu) return;
-  var items = /** @type {NodeListOf<HTMLElement>} */ (colonizeMenu.querySelectorAll("button[data-colonize-mode]"));
-  for (var i = 0; i < items.length; i++) {
-    items[i].setAttribute("aria-current", items[i].dataset.colonizeMode === mode ? "true" : "false");
-  }
-}
-
-/** @param {string} mode */
-function setColonizeOpenMode(mode) {
-  try {
-    localStorage.setItem(LS_COLONIZE_OPEN_MODE, mode);
-  } catch (e) {
-    /* the choice still applies for this session */
-  }
-  applyColonizeOpenMode(mode);
-  fetch(apiUrl("/api/launcher/open-mode?app=colonize"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode: mode }),
-  }).catch(function () {
-    /* localStorage still has it */
   });
 }
-
-/* The choice saved in user data wins; a server without it (or none saved yet) keeps this profile's. */
-function loadSavedColonizeOpenMode() {
-  fetch(apiUrl("/api/launcher/open-mode?app=colonize"))
-    .then(function (r) {
-      return r.ok ? r.json() : null;
-    })
-    .then(function (j) {
-      if (!j || !j.mode || !COLONIZE_MODES[j.mode]) return;
-      try {
-        localStorage.setItem(LS_COLONIZE_OPEN_MODE, j.mode);
-      } catch (e) {
-        /* fine */
-      }
-      applyColonizeOpenMode(j.mode);
-    })
-    .catch(function () {
-      /* offline server: the local choice stands */
-    });
-}
-
-function closeColonizeMenu() {
-  if (!colonizeMenu) return;
-  colonizeMenu.hidden = true;
-  if (btnColonizeMenu) btnColonizeMenu.setAttribute("aria-expanded", "false");
-}
-
-function openColonize() {
-  var bridge = window.edexoElectron;
-  var mode = readColonizeOpenMode();
-  var failed = function (/** @type {unknown} */ e) {
-    launcherActionMsg.className = "msg-launcher err";
-    launcherActionMsg.textContent = "Could not open Colonize" + (e ? ": " + (e instanceof Error ? e.message : String(e)) : ".");
-  };
-  if (mode === "window") {
-    if (bridge && typeof bridge.openColonizeWindow === "function") {
-      bridge.openColonizeWindow().then(function (r) {
-        if (!r || !r.opened) failed(r && r.error);
-      }, failed);
-    } else {
-      window.open("/?screen=colonize", "_blank", "noopener");
-    }
-    return;
-  }
-  launcherActionMsg.className = "msg-launcher";
-  launcherActionMsg.textContent = "";
-  fetch(apiUrl("/api/ui/open-external"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ view: COLONIZE_MODES[mode].view }),
-  })
-    .then(function (r) {
-      return r.json().then(function (j) {
-        if (!r.ok || !j.ok) throw new Error((j && j.error) || r.statusText);
-      });
-    })
-    .catch(function (e) {
-      window.open(COLONIZE_MODES[mode].page, "_blank", "noopener");
-      launcherActionMsg.className = "msg-launcher";
-      launcherActionMsg.textContent = "Opened in a new tab (" + String(e && e.message ? e.message : e) + ")";
-    });
-}
-/* EDEXO Trader (plan-1.4.8 item 21): its own app window; in a browser (no Electron), a new tab. */
-function openTrader() {
-  var bridge = window.edexoElectron;
-  if (bridge && typeof bridge.openTraderWindow === "function") {
-    bridge.openTraderWindow().then(
-      function (r) {
-        if (r && r.opened) return;
-        launcherActionMsg.className = "msg-launcher err";
-        launcherActionMsg.textContent = "Could not open Trader" + (r && r.error ? ": " + r.error : ".");
-      },
-      function (e) {
-        launcherActionMsg.className = "msg-launcher err";
-        launcherActionMsg.textContent = "Could not open Trader: " + (e instanceof Error ? e.message : String(e));
-      },
-    );
-    return;
-  }
-  window.open("/?screen=trader", "_blank", "noopener");
-}
-
-/* Colonize's streamer view: the plan for an OBS Browser source, nothing clickable (owner, 2026-10-22). */
-const btnColonizeStreamLink = document.getElementById("btnColonizeStreamLink");
-/*
-  Streamer view (owner, 2026-10-01): the main UI with every control taken away (?view=stream),
-  for a Browser source in OBS on this PC. The link is copied for OBS, and (owner, 2026-10-04: "does
-  not open") the view opens in the browser too, so what the viewers will see is on screen at once.
-*/
-const btnStreamLink = document.getElementById("btnStreamLink");
 
 /** What ran when the page loaded, in the order it ran (main.js calls each module's in the file's old order). */
 export function start() {
-
-  applyOpenMode(readOpenMode());
-  loadSavedOpenMode();
-  applyColonizeOpenMode(readColonizeOpenMode());
-  loadSavedColonizeOpenMode();
-  btnMainUi.addEventListener("click", openChosenUi);
-  if (btnColonize) btnColonize.addEventListener("click", openColonize);
+  for (const app of APPS) startApp(app);
+  // EDEXO Trader (plan-1.4.8 item 21): its own app window, no choice.
   const btnTrader = document.getElementById("btnTrader");
-  if (btnTrader) btnTrader.addEventListener("click", openTrader);
-  if (btnColonizeMenu && colonizeMenu) {
-    btnColonizeMenu.addEventListener("click", function (ev) {
-      ev.stopPropagation();
-      // The other app's menu closes: stopPropagation kept its click-outside from seeing this (review 2026-10-24).
-      if (!mainUiMenu.hidden) closeOpenMenu();
-      var open = colonizeMenu.hidden;
-      colonizeMenu.hidden = !open;
-      btnColonizeMenu.setAttribute("aria-expanded", open ? "true" : "false");
+  if (btnTrader)
+    btnTrader.addEventListener("click", function () {
+      openWindow("openTraderWindow", "Trader", "/?screen=trader");
     });
-    colonizeMenu.addEventListener("click", function (ev) {
-      var item = /** @type {HTMLElement | null} */ (/** @type {Element} */ (ev.target).closest("button[data-colonize-mode]"));
-      if (!item) return;
-      setColonizeOpenMode(/** @type {string} */ (item.dataset.colonizeMode));
-      closeColonizeMenu();
-      // As Compare's menu: choosing is also asking for it (owner, 2026-10-22).
-      openColonize();
-    });
-    document.addEventListener("click", function (ev) {
-      if (!colonizeMenu.hidden && !colonizeSplit.contains(/** @type {Node | null} */ (ev.target))) closeColonizeMenu();
-    });
-    document.addEventListener("keydown", function (ev) {
-      if (ev.key === "Escape" && !colonizeMenu.hidden) closeColonizeMenu();
-    });
-  }
-  if (btnColonizeStreamLink) btnColonizeStreamLink.addEventListener("click", function () {
-    closeColonizeMenu();
-    var url = "http://127.0.0.1:" + (lastPort || 7111) + "/?screen=colonize&view=stream";
-    var say = function (/** @type {boolean} */ copied) {
-      launcherActionMsg.className = "msg-launcher";
-      launcherActionMsg.textContent =
-        (copied ? "Copied: " : "Colonize streamer view: ") + url +
-        " — in OBS add a Browser source with this URL. It follows your sites, the hold and the plan's ticks." +
-        " Add &zoom=1.25 to scale it, &bg=transparent to drop the backdrop.";
-    };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(function () { say(true); }, function () { say(false); });
-    } else {
-      say(false);
-    }
-    fetch(apiUrl("/api/ui/open-external"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ view: "colonize-stream" }),
-    })
-      .then(function (r) {
-        if (!r.ok) throw new Error(String(r.status));
-      })
-      .catch(function () {
-        window.open("/?screen=colonize&view=stream", "_blank", "noopener");
-      });
+  startStreamLink("btnStreamLink", COMPARE, {
+    page: "/?view=stream",
+    view: "stream",
+    name: "Streamer view",
+    how:
+      " (1280×800 or larger). It follows the game and your body-tab keys." +
+      " Add &cmdr=0 to hide your name, &zoom=1.25 to scale it, &bg=transparent to drop the backdrop.",
   });
-  btnMainUiMenu.addEventListener("click", function (ev) {
-    ev.stopPropagation();
-    if (colonizeMenu && !colonizeMenu.hidden) closeColonizeMenu();
-    var open = mainUiMenu.hidden;
-    mainUiMenu.hidden = !open;
-    btnMainUiMenu.setAttribute("aria-expanded", open ? "true" : "false");
-  });
-  if (btnStreamLink) btnStreamLink.addEventListener("click", function () {
-    closeOpenMenu();
-    var url = "http://127.0.0.1:" + (lastPort || 7111) + "/?view=stream";
-    var say = function (/** @type {boolean} */ copied) {
-      launcherActionMsg.className = "msg-launcher";
-      launcherActionMsg.textContent =
-        (copied ? "Copied: " : "Streamer view: ") + url +
-        " — in OBS add a Browser source with this URL (1280×800 or larger). It follows the game and your body-tab keys." +
-        " Add &cmdr=0 to hide your name, &zoom=1.25 to scale it, &bg=transparent to drop the backdrop.";
-    };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(function () { say(true); }, function () { say(false); });
-    } else {
-      say(false);
-    }
-    fetch(apiUrl("/api/ui/open-external"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ view: "stream" }),
-    })
-      .then(function (r) {
-        if (!r.ok) throw new Error(String(r.status));
-      })
-      .catch(function () {
-        // A launcher in a browser (CLI server), or an older server: a new tab shows it instead.
-        window.open("/?view=stream", "_blank", "noopener");
-      });
-  });
-  mainUiMenu.addEventListener("click", function (ev) {
-    var item = /** @type {HTMLElement | null} */ (/** @type {Element} */ (ev.target).closest("button[data-open-mode]"));
-    if (!item) return;
-    setOpenMode(/** @type {string} */ (item.dataset.openMode));
-    closeOpenMenu();
-    // Choosing is also asking for it: nobody opens this menu to browse it.
-    openChosenUi();
-  });
-  document.addEventListener("click", function (ev) {
-    if (!mainUiMenu.hidden && !mainUiSplit.contains(/** @type {Node | null} */ (ev.target))) closeOpenMenu();
-  });
-  document.addEventListener("keydown", function (ev) {
-    if (ev.key === "Escape" && !mainUiMenu.hidden) closeOpenMenu();
+  startStreamLink("btnColonizeStreamLink", COLONIZE, {
+    page: "/?screen=colonize&view=stream",
+    view: "colonize-stream",
+    name: "Colonize streamer view",
+    how:
+      ". It follows your sites, the hold and the plan's ticks." +
+      " Add &zoom=1.25 to scale it, &bg=transparent to drop the backdrop.",
   });
 }

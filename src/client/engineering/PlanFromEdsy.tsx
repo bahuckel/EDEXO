@@ -17,6 +17,7 @@ import { parseBuilds, planFits, planKey, planListItems, planSteps, type PlanBuil
 import type { ListItem } from "./useEngineering";
 import { buildLabel, findSaved, legacyPaste, removeShipBuild, saveBuild, saveShipBuild, useSavedBuilds, useShipBuild } from "./shipBuilds";
 import { shipWords } from "./listLines";
+import { EDSY_EXPORT, PasteBuild } from "./PasteBuild";
 
 export function PlanFromEdsy({
   data,
@@ -80,41 +81,17 @@ export function PlanFromEdsy({
 
   return (
     <div className="eng-plan">
-      <p className="dim tiny">
-        In EDSY, open the build, then <strong>Export</strong> (top right) → <strong>SLEF</strong> → copy, and paste it here. An EDSY link
-        made by “Open in EDSY” or a journal Loadout works too. It is compared with the ship picked above.
-      </p>
-      <textarea
-        className="eng-plan__paste"
-        rows={4}
-        spellCheck={false}
-        placeholder='[{"header":{"appName":"EDSY",…},"data":{"Ship":"…","Modules":[…]}}]'
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        aria-label="SLEF from EDSY"
+      <PasteBuild
+        hint={<>{EDSY_EXPORT} It is compared with the ship picked above.</>}
+        label="SLEF from EDSY"
+        text={text}
+        onText={setText}
+        onRead={() => void read(text)}
+        builds={builds}
+        pick={pick}
+        onPick={setPick}
+        error={error}
       />
-      <div className="eng-plan__bar">
-        <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => void read(text)}>
-          Read the build
-        </button>
-        {builds.length > 1 ? (
-          <label className="dim tiny">
-            Build{" "}
-            <select
-              value={pick}
-              onChange={(e) => setPick(Number(e.target.value))}
-            >
-              {builds.map((b, i) => (
-                <option key={i} value={i}>
-                  {shipTypeName(b.ship)}
-                  {b.name ? ` “${b.name}”` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        {error ? <span className="tiny eng-shipexport__err">{error}</span> : null}
-      </div>
       {build ? (
         <>
           <h4 className="eng-h4">

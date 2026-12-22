@@ -6,7 +6,7 @@ import type express from "express";
 import type { CommandersDTO } from "../../shared/types.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { getHudBridge } from "../hudBridge.js";
-import { localOnly, requestIsFromThisPc } from "../lanAuth.js";
+import { localOnly } from "../lanAuth.js";
 import {
   isLauncherOpenMode,
   readColonizeOpenMode,
@@ -48,10 +48,6 @@ export function registerLauncherRoutes(
 
   /** The launcher's "LAN access" switch; applies at the next start. From this PC only. */
   app.post("/api/launcher/lan-access", localOnly, (req, res) => {
-    if (!requestIsFromThisPc(req)) {
-      res.status(403).json({ ok: false, error: "LAN access can only be changed on the PC running the app." });
-      return;
-    }
     const enabled = (req.body as { enabled?: unknown } | undefined)?.enabled;
     if (typeof enabled !== "boolean") {
       res.status(400).json({ ok: false, error: "enabled must be true or false." });
@@ -75,11 +71,7 @@ export function registerLauncherRoutes(
     at once; the pages then wait for the server to come back as that commander. From this PC only, like LAN access:
     it restarts the app.
   */
-  app.post("/api/commanders/switch", async (req, res) => {
-    if (!requestIsFromThisPc(req)) {
-      res.status(403).json({ ok: false, error: "The commander can only be switched on the PC running the app." });
-      return;
-    }
+  app.post("/api/commanders/switch", localOnly, async (req, res) => {
     const fid = (req.body as { fid?: unknown } | undefined)?.fid;
     const target = typeof fid === "string" ? commanders().list.find((c) => c.fid === fid) : undefined;
     if (!target) {

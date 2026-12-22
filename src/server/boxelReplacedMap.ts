@@ -13,6 +13,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { readBoxelHeader, readVarint } from "./boxelFile.js";
 import type { Vec3 } from "../shared/boxelOrder.js";
 import { SECTOR_ORIGIN } from "../shared/sectorName.js";
 
@@ -98,40 +99,27 @@ const cellKey = (x: number, y: number, z: number) =>
 
 /** Parses the file; throws on anything that is not one. */
 export function parseReplacedTable(buf: Buffer): ReplacedTable {
-  if (buf.length < 16 || buf.toString("latin1", 0, 8) !== MAGIC) throw new Error("not a boxel-replaced file");
-  const version = buf.readUInt32LE(8);
-  if (version !== 1) throw new Error(`boxel-replaced version ${version} is not supported`);
-  const metaLen = buf.readUInt32LE(12);
-  let at = 16 + metaLen;
-  if (at > buf.length) throw new Error("boxel-replaced file is truncated");
-  const meta = JSON.parse(buf.toString("utf8", 16, at)) as Record<string, unknown>;
+  const { meta, at } = readBoxelHeader(buf, MAGIC, "boxel-replaced");
+  const c = { at };
   const bases: number[] = [];
   const flags: number[] = [];
-  while (at < buf.length) {
-    if (at + 5 > buf.length) throw new Error("boxel-replaced file is truncated");
-    const mc = buf.readUInt8(at);
-    const count = buf.readUInt32LE(at + 1);
-    at += 5;
+  while (c.at < buf.length) {
+    if (c.at + 5 > buf.length) throw new Error("boxel-replaced file is truncated");
+    const mc = buf.readUInt8(c.at);
+    const count = buf.readUInt32LE(c.at + 1);
+    c.at += 5;
     let key = 0;
     const first = bases.length;
     for (let i = 0; i < count; i++) {
-      let gap = 0;
-      let scale = 1;
-      for (;;) {
-        if (at >= buf.length) throw new Error("boxel-replaced file is truncated");
-        const b = buf[at++]!;
-        gap += (b & 0x7f) * scale;
-        scale *= 128;
-        if (b < 0x80) break;
-      }
+      const gap = readVarint(buf, c);
       if (i > 0 && gap === 0) throw new Error("boxel-replaced file is not sorted");
       key += gap;
       bases.push(key * 8 + mc);
     }
     const bytes = Math.ceil(count / 8);
-    if (at + bytes > buf.length) throw new Error("boxel-replaced file is truncated");
-    for (let i = 0; i < count; i++) flags[first + i] = (buf[at + (i >> 3)]! >> (i & 7)) & 1;
-    at += bytes;
+    if (c.at + bytes > buf.length) throw new Error("boxel-replaced file is truncated");
+    for (let i = 0; i < count; i++) flags[first + i] = (buf[c.at + (i >> 3)]! >> (i & 7)) & 1;
+    c.at += bytes;
   }
   const n = bases.length;
   const b64 = Float64Array.from(bases);

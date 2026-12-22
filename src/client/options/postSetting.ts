@@ -1,9 +1,8 @@
+import { sendJson } from "../http";
+
 /**
- * One settings POST, shared by the contribution panels.
- *
- * Lifted out of the EDSM fetch panel when the others arrived: three copies of "post JSON, read
- * `{ok, error}` back, turn a thrown fetch into an error object" drift, and the one that drifts is
- * the one that stops reporting failures.
+ * One settings POST, shared by the contribution panels: post JSON, read `{ok, error}` back, turn a thrown fetch into an
+ * error object.
  */
 export async function postSetting(
   path: string,
@@ -11,13 +10,25 @@ export async function postSetting(
   method = "POST",
 ): Promise<{ ok: boolean; error?: string }> {
   try {
-    const r = await fetch(path, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: method === "DELETE" ? undefined : JSON.stringify(body),
-    });
+    const r = await sendJson(path, body, method === "DELETE" ? { method, body: undefined } : { method });
     return (await r.json()) as { ok: boolean; error?: string };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Request failed." };
+  }
+}
+
+/** Sends a change made in a window outside Options; what goes wrong is told in a toast. */
+export async function sendOrToast(
+  path: string,
+  body: unknown,
+  toast: { error: (message: string) => void },
+  fallback = "Could not update setting.",
+): Promise<void> {
+  try {
+    const r = await sendJson(path, body);
+    const j = (await r.json().catch(() => null)) as { error?: string } | null;
+    if (!r.ok) throw new Error(j?.error || r.statusText);
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : fallback);
   }
 }

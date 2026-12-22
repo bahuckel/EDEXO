@@ -14,22 +14,9 @@
  * name u32 string offset, id64 u64), u32 named, 8-byte (record, string offset) pairs, u8-length UTF-8 strings. A body
  * name string is the part after the system's name, or "=" + the whole name.
  */
-import {
-  closeSync,
-  createWriteStream,
-  existsSync,
-  fstatSync,
-  mkdirSync,
-  openSync,
-  readSync,
-  rmSync,
-} from "node:fs";
+import { closeSync, existsSync, openSync, readSync, rmSync } from "node:fs";
 import path from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import { createGunzip } from "node:zlib";
-import { getProjectRoot, resolveUserSettingsJsonPath } from "./paths.js";
-import { GALAXY_INDEX_BASE_URL } from "./galaxyIndexFiles.js";
+import { getProjectRoot } from "./paths.js";
 import { loadSectorNames } from "./expedition.js";
 import { proceduralSystemName } from "../shared/id64.js";
 import { SECTOR_ORIGIN, SECTOR_SIZE_LY } from "../shared/sectorName.js";
@@ -41,12 +28,10 @@ import {
   type LabKind,
 } from "../shared/jumponium.js";
 import { EARTH_G_MS2 } from "../shared/journalPhysics.js";
-import { stallGuard } from "./stallGuard.js";
-import { errorText } from "./errorText.js";
-import { replaceOpenFile } from "./atomicWrite.js";
+import { readCellFile, type FileCell } from "./cellFile.js";
+import { checkMagic, ReleaseFile, userGalaxyDir, type DownloadProgress } from "./releaseFile.js";
 
 const MAGIC = "EDEXOLAB";
-const CELL_B = 14;
 const REC_B = 40;
 const NAME_AT = 28;
 const ID_AT = 32;
@@ -112,14 +97,6 @@ export interface JumpBody {
   own: boolean;
 }
 
-interface Cell {
-  sx: number;
-  sy: number;
-  sz: number;
-  first: number;
-  count: number;
-}
-
 interface Rec {
   i: number;
   x: number;
@@ -136,11 +113,11 @@ interface Rec {
 export class JumponiumIndex {
   readonly meta: { bodies: number; systems?: number; dump?: string; builtAt?: string };
   readonly count: number;
-  private readonly cells: Cell[];
+  private readonly cells: FileCell[];
   private readonly byKey = new Map<string, number>();
   private readonly recAt: number;
-  private readonly named = new Map<number, string>();
-  private readonly strs: Buffer;
+  private readonly named: Map<number, number>;
+  private readonly str: (off: number) => string;
   private readonly cache = new Map<number, Rec[]>();
   private readonly sectorOf: (x: number, y: number, z: number) => string | null;
 
@@ -148,56 +125,16 @@ export class JumponiumIndex {
     private readonly fd: number,
     root: string,
   ) {
-    const head = Buffer.alloc(16);
-    readSync(fd, head, 0, 16, 0);
-    if (head.toString("latin1", 0, 8) !== MAGIC) throw new Error("not a jumponium index");
-    const version = head.readUInt32LE(8);
-    if (version !== 1) throw new Error(`jumponium index version ${version} is not supported`);
-    const metaLen = head.readUInt32LE(12);
-    const size = fstatSync(fd).size;
-    const metaBuf = Buffer.alloc(metaLen + 4);
-    readSync(fd, metaBuf, 0, metaLen + 4, 16);
-    this.meta = JSON.parse(metaBuf.toString("utf8", 0, metaLen)) as JumponiumIndex["meta"];
-    const nCells = metaBuf.readUInt32LE(metaLen);
-    const cellAt = 16 + metaLen + 4;
-    const cellBuf = Buffer.alloc(nCells * CELL_B);
-    readSync(fd, cellBuf, 0, cellBuf.length, cellAt);
-    this.cells = [];
-    let total = 0;
-    for (let c = 0; c < nCells; c++) {
-      const o = c * CELL_B;
-      const cell = {
-        sx: cellBuf.readUInt16LE(o),
-        sy: cellBuf.readUInt16LE(o + 2),
-        sz: cellBuf.readUInt16LE(o + 4),
-        first: cellBuf.readUInt32LE(o + 6),
-        count: cellBuf.readUInt32LE(o + 10),
-      };
-      this.cells.push(cell);
-      this.byKey.set(`${cell.sx},${cell.sy},${cell.sz}`, c);
-      total += cell.count;
-    }
-    this.count = total;
-    this.recAt = cellAt + nCells * CELL_B;
-    const namedAt = this.recAt + total * REC_B;
-    if (namedAt + 4 > size) throw new Error("jumponium index is truncated");
-    const nb = Buffer.alloc(4);
-    readSync(fd, nb, 0, 4, namedAt);
-    const nNamed = nb.readUInt32LE(0);
-    const pairs = Buffer.alloc(nNamed * 8);
-    readSync(fd, pairs, 0, pairs.length, namedAt + 4);
-    const strAt = namedAt + 4 + pairs.length;
-    this.strs = Buffer.alloc(Math.max(0, size - strAt));
-    readSync(fd, this.strs, 0, this.strs.length, strAt);
-    for (let k = 0; k < nNamed; k++)
-      this.named.set(pairs.readUInt32LE(k * 8), this.str(pairs.readUInt32LE(k * 8 + 4)));
+    const f = readCellFile<JumponiumIndex["meta"]>(fd, MAGIC, "jumponium index", REC_B);
+    this.meta = f.meta;
+    this.cells = f.cells;
+    this.count = f.count;
+    this.recAt = f.recAt;
+    this.named = f.named;
+    this.str = f.str;
+    f.cells.forEach((c, i) => this.byKey.set(`${c.sx},${c.sy},${c.sz}`, i));
     const names = loadSectorNames(root);
     this.sectorOf = (x, y, z) => names.byCell.get(`${x},${y},${z}`)?.name ?? null;
-  }
-
-  private str(off: number): string {
-    const len = this.strs[off] ?? 0;
-    return this.strs.toString("utf8", off + 1, off + 1 + len);
   }
 
   private cell(c: number): Rec[] {
@@ -238,7 +175,7 @@ export class JumponiumIndex {
 
   private systemName(i: number): string {
     const stored = this.named.get(i);
-    if (stored != null) return stored;
+    if (stored != null) return this.str(stored);
     const buf = Buffer.alloc(8);
     readSync(this.fd, buf, 0, 8, this.recAt + i * REC_B + ID_AT);
     return proceduralSystemName(buf.readBigUInt64LE(0), this.sectorOf) ?? `System ${buf.readBigUInt64LE(0)}`;
@@ -369,10 +306,6 @@ export function ownJumpBodies(
 
 /* ---- file, status, download --------------------------------------------------------------------- */
 
-function userGalaxyDir(): string {
-  return path.join(path.dirname(resolveUserSettingsJsonPath()), "galaxy");
-}
-
 export function jumponiumFilePath(projectRoot = getProjectRoot()): string {
   const own = path.join(userGalaxyDir(), JUMPONIUM_FILE);
   if (existsSync(own)) return own;
@@ -404,15 +337,12 @@ export interface JumponiumIndexStatus {
   present: boolean;
   bodies: number | null;
   dump: string | null;
-  downloading: { done: number; total: number | null } | null;
+  downloading: DownloadProgress | null;
   error: string | null;
   release: { bodies: number; dump: string | null; bytes: number } | null;
 }
 
-let downloading: JumponiumIndexStatus["downloading"] = null;
-let lastError: string | null = null;
-let release: JumponiumIndexStatus["release"] = null;
-let releaseAskedAt = 0;
+const remote = new ReleaseFile<NonNullable<JumponiumIndexStatus["release"]>>();
 
 export function jumponiumIndexStatus(): JumponiumIndexStatus {
   let meta: JumponiumIndex["meta"] | null = null;
@@ -425,62 +355,35 @@ export function jumponiumIndexStatus(): JumponiumIndexStatus {
     present: meta != null,
     bodies: meta?.bodies ?? null,
     dump: meta?.dump ?? null,
-    downloading,
-    error: lastError,
-    release,
+    downloading: remote.downloading,
+    error: remote.error,
+    release: remote.offer,
   };
 }
 
 export async function probeJumponiumRelease(fetchImpl: typeof fetch = fetch): Promise<void> {
-  if (Date.now() - releaseAskedAt < 600_000) return;
-  releaseAskedAt = Date.now();
-  try {
-    const r = await fetchImpl(`${GALAXY_INDEX_BASE_URL}/${JUMPONIUM_META_REMOTE}`, {
-      redirect: "follow",
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!r.ok) return;
-    const j = (await r.json()) as { bodies?: number; dump?: string; bytes?: number };
-    if (typeof j.bodies === "number" && typeof j.bytes === "number")
-      release = { bodies: j.bodies, dump: j.dump ?? null, bytes: j.bytes };
-  } catch {
-    /* no size on the button */
-  }
+  await remote.ask(
+    JUMPONIUM_META_REMOTE,
+    (j) =>
+      typeof j.bodies === "number" && typeof j.bytes === "number"
+        ? { bodies: j.bodies, dump: (j.dump as string | undefined) ?? null, bytes: j.bytes }
+        : undefined,
+    { fetchImpl },
+  );
 }
 
 export async function downloadJumponium(onDone: () => void, fetchImpl: typeof fetch = fetch): Promise<void> {
-  if (downloading) return;
-  lastError = null;
-  const dir = userGalaxyDir();
-  const part = path.join(dir, `${JUMPONIUM_FILE}.part`);
-  try {
-    mkdirSync(dir, { recursive: true });
-    downloading = { done: 0, total: null };
-    const guard = stallGuard(JUMPONIUM_REMOTE);
-    const r = await fetchImpl(`${GALAXY_INDEX_BASE_URL}/${JUMPONIUM_REMOTE}`, { redirect: "follow", signal: guard.signal });
-    if (!r.ok || !r.body) throw new Error(`${JUMPONIUM_REMOTE}: HTTP ${r.status}`);
-    const total = Number(r.headers.get("content-length"));
-    downloading = { done: 0, total: Number.isFinite(total) && total > 0 ? total : null };
-    const body = Readable.fromWeb(r.body as import("node:stream/web").ReadableStream<Uint8Array>);
-    body.on("data", (chunk: Buffer) => {
-      guard.touch();
-      if (downloading) downloading = { ...downloading, done: downloading.done + chunk.length };
-    });
-    await pipeline(body, createGunzip(), createWriteStream(part), { signal: guard.signal }).finally(guard.done);
-    const head = Buffer.alloc(8);
-    const pfd = openSync(part, "r");
-    readSync(pfd, head, 0, 8, 0);
-    closeSync(pfd);
-    if (head.toString("latin1") !== MAGIC) throw new Error("the download is not a jumponium index");
-    clearJumponiumIndex();
-    replaceOpenFile(part, path.join(dir, JUMPONIUM_FILE));
-    // The 1.2.16 test builds' jumponium-only file (69 MB) is replaced by this one.
-    rmSync(path.join(dir, "jumponium.bin"), { force: true });
-    downloading = null;
-    onDone();
-  } catch (e) {
-    downloading = null;
-    lastError = errorText(e);
-    rmSync(part, { force: true });
-  }
+  await remote.download(
+    {
+      remote: JUMPONIUM_REMOTE,
+      file: JUMPONIUM_FILE,
+      gunzip: true,
+      check: (part) => checkMagic(part, MAGIC, "the download is not a jumponium index"),
+      letGo: clearJumponiumIndex,
+      // The 1.2.16 test builds' jumponium-only file (69 MB) is replaced by this one.
+      placed: (target) => rmSync(path.join(path.dirname(target), "jumponium.bin"), { force: true }),
+    },
+    onDone,
+    fetchImpl,
+  );
 }

@@ -10,6 +10,7 @@ import { registerJournalSettingsRoutes } from "./journalSettingsRoutes.js";
 import { registerNoticesRoutes } from "./noticesRoutes.js";
 import { registerCommunityRoutes } from "./communityRoutes.js";
 import { registerUiRoutes } from "./uiRoutes.js";
+import { switchRoute } from "./httpHelpers.js";
 
 export function registerSettingsRoutes(
   app: express.Express,
@@ -105,28 +106,8 @@ export function registerSettingsRoutes(
     res.json({ ok: true, radiusM: opts.setRadarRadiusM(raw) });
   });
 
-  /*
-    A switch the launcher or a window flips: 501 when this build has no such setting, 400 unless the body
-    is {"value": true|false}, then set it and push. Six handlers were this, line for line (code review C7).
-    The setter is read per request, as each handler did.
-  */
-  const boolSetting = (route: string, setter: () => ((value: boolean) => void) | undefined): void => {
-    app.post(route, (req, res) => {
-      const set = setter();
-      if (typeof set !== "function") {
-        res.status(501).json({ ok: false, error: "Not available" });
-        return;
-      }
-      const value = req.body?.value;
-      if (typeof value !== "boolean") {
-        res.status(400).json({ ok: false, error: 'JSON body must include boolean "value".' });
-        return;
-      }
-      set(value);
-      opts.scheduleBroadcast?.();
-      res.json({ ok: true });
-    });
-  };
+  const boolSetting = (route: string, setter: () => ((value: boolean) => void) | undefined): void =>
+    switchRoute(app, route, opts, setter);
 
   boolSetting("/api/settings/include-bacterium", () => opts.setIncludeBacterium);
 

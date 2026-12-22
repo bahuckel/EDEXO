@@ -17,8 +17,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { APP_USER_AGENT, APP_VERSION } from "./appVersion.js";
-import { GALAXY_INDEX_BASE_URL, GALAXY_INDEX_RELEASE_API } from "./galaxyIndexFiles.js";
+import { APP_VERSION } from "./appVersion.js";
+import { GALAXY_INDEX_BASE_URL, ReleaseFile, releaseAssets, type DownloadProgress } from "./releaseFile.js";
 import { resolveUserSettingsJsonPath } from "./paths.js";
 import { errorText } from "./errorText.js";
 import { writeFileAtomic } from "./atomicWrite.js";
@@ -118,57 +118,33 @@ export function speciesTablePath(root: string, name: SpeciesTableFile): string {
 }
 
 export interface SpeciesTablesStatus extends SpeciesTablesHere {
-  downloading: { done: number; total: number | null } | null;
+  downloading: DownloadProgress | null;
   error: string | null;
   /** What the release offers; null until asked or when it has no set. */
   release: SpeciesTablesManifest | null;
 }
 
-let downloading: SpeciesTablesStatus["downloading"] = null;
-let lastError: string | null = null;
-let release: SpeciesTablesManifest | null = null;
-let releaseAskedAt = 0;
+const remote = new ReleaseFile<SpeciesTablesManifest>();
 
 export function speciesTablesStatus(): SpeciesTablesStatus {
-  return { ...speciesTablesHere(), downloading, error: lastError, release };
+  return { ...speciesTablesHere(), downloading: remote.downloading, error: remote.error, release: remote.offer };
 }
 
 /** Forget what the release said (tests). */
 export function resetSpeciesTablesRelease(): void {
-  release = null;
-  releaseAskedAt = 0;
-  lastError = null;
-  downloading = null;
+  remote.reset();
 }
 
-/** Ask the release for its manifest (every ten minutes at most; `force` now). Quiet on failure. */
+/** Ask the release for its manifest; one this app cannot read is no offer. */
 export async function probeSpeciesTablesRelease(fetchImpl: typeof fetch = fetch, now = Date.now(), force = false): Promise<void> {
-  if (!force && now - releaseAskedAt < 600_000) return;
-  releaseAskedAt = now;
-  try {
-    const r = await fetchImpl(`${GALAXY_INDEX_BASE_URL}/${SPECIES_TABLES_MANIFEST_REMOTE}`, { redirect: "follow", signal: AbortSignal.timeout(10_000) });
-    if (!r.ok) return;
-    const m = parseSpeciesTablesManifest(await r.json());
-    release = typeof m === "string" ? null : m;
-  } catch {
-    /* no button */
-  }
-}
-
-/** GitHub's SHA-256 of each release asset (as galaxyIndexFiles.ts checks its files). */
-async function githubDigests(fetchImpl: typeof fetch): Promise<Map<string, string>> {
-  const r = await fetchImpl(GALAXY_INDEX_RELEASE_API, {
-    headers: { Accept: "application/vnd.github+json", "User-Agent": APP_USER_AGENT },
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!r.ok) throw new Error(`The release's checksums: HTTP ${r.status}`);
-  const j = (await r.json()) as { assets?: { name?: unknown; digest?: unknown }[] };
-  const out = new Map<string, string>();
-  for (const a of j.assets ?? []) {
-    const m = typeof a.digest === "string" ? /^sha256:([0-9a-f]{64})$/i.exec(a.digest) : null;
-    if (typeof a.name === "string" && m) out.set(a.name, m[1]!.toLowerCase());
-  }
-  return out;
+  await remote.ask(
+    SPECIES_TABLES_MANIFEST_REMOTE,
+    (j) => {
+      const m = parseSpeciesTablesManifest(j);
+      return typeof m === "string" ? null : m;
+    },
+    { fetchImpl, now, force },
+  );
 }
 
 /**
@@ -176,19 +152,21 @@ async function githubDigests(fetchImpl: typeof fetch): Promise<Map<string, strin
  * GitHub, written to a new folder that replaces the old one whole. `onDone` lets go of the caches that read them.
  */
 export async function downloadSpeciesTables(onDone: () => void, fetchImpl: typeof fetch = fetch): Promise<void> {
-  if (downloading) return;
-  downloading = { done: 0, total: null };
-  lastError = null;
+  if (remote.downloading) return;
+  remote.downloading = { done: 0, total: null };
+  remote.error = null;
   const dir = speciesTablesDir();
   const next = `${dir}.new`;
   try {
     await probeSpeciesTablesRelease(fetchImpl, Date.now(), true);
-    const m = release;
+    const m = remote.offer;
     if (!m) throw new Error("The release does not offer species tables yet");
     if (m.forApp !== APP_VERSION) throw new Error(`The newest species tables are for ${m.forApp}; this app is ${APP_VERSION}`);
     const names = Object.keys(m.files) as SpeciesTableFile[];
-    const digests = await githubDigests(fetchImpl);
-    downloading = { done: 0, total: names.reduce((a, n) => a + m.files[n]!.bytes, 0) };
+    const digests = new Map((await releaseAssets(fetchImpl, AbortSignal.timeout(15_000))).map((a) => [a.name, a.sha256]));
+    let done = 0;
+    const total = names.reduce((a, n) => a + m.files[n]!.bytes, 0);
+    remote.downloading = { done, total };
     rmSync(next, { recursive: true, force: true });
     mkdirSync(next, { recursive: true });
     for (const name of names) {
@@ -201,7 +179,8 @@ export async function downloadSpeciesTables(onDone: () => void, fetchImpl: typeo
       if (createHash("sha256").update(buf).digest("hex") !== want.sha256) throw new Error(`${name} does not match its checksum`);
       JSON.parse(buf.toString("utf8"));
       writeFileAtomic(path.join(next, name), buf);
-      downloading = { ...downloading, done: downloading.done + buf.length };
+      done += buf.length;
+      remote.downloading = { done, total };
     }
     writeFileAtomic(path.join(next, "manifest.json"), `${JSON.stringify(m, null, 1)}\n`);
     const old = `${dir}.old`;
@@ -209,12 +188,12 @@ export async function downloadSpeciesTables(onDone: () => void, fetchImpl: typeo
     if (existsSync(dir)) renameSync(dir, old);
     renameSync(next, dir);
     rmSync(old, { recursive: true, force: true });
-    downloading = null;
+    remote.downloading = null;
     clearSpeciesTablesCache();
     onDone();
   } catch (e) {
-    downloading = null;
-    lastError = errorText(e);
+    remote.downloading = null;
+    remote.error = errorText(e);
     rmSync(next, { recursive: true, force: true });
   }
 }

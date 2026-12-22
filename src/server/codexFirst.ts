@@ -119,11 +119,11 @@ export interface EdastroBio {
 }
 let edMemo: { ids: ReadonlySet<string>; root: string; logged: Set<string>; speciesOnly: Set<string> } | null = null;
 
-function edastroKeys(d: Loaded, root: string, ed: EdastroBio): { logged: Set<string>; speciesOnly: Set<string> } {
-  if (edMemo?.ids === ed.ids && edMemo.root === root) return edMemo;
+/** `region|codexId` keys read through EDSM's id table: `region|species|colour`, `region|species|*`, and species-only ones. */
+function loggedKeys(d: Loaded, ids: ReadonlySet<string>): { logged: Set<string>; speciesOnly: Set<string> } {
   const logged = new Set<string>();
   const speciesOnly = new Set<string>();
-  for (const key of ed.ids) {
+  for (const key of ids) {
     const bar = key.indexOf("|");
     const r = key.slice(0, bar);
     const id = key.slice(bar + 1);
@@ -139,7 +139,12 @@ function edastroKeys(d: Loaded, root: string, ed: EdastroBio): { logged: Set<str
     logged.add(`${r}|${species}|*`);
     speciesOnly.add(`${r}|${species}`);
   }
-  edMemo = { ids: ed.ids, root, logged, speciesOnly };
+  return { logged, speciesOnly };
+}
+
+function edastroKeys(d: Loaded, root: string, ed: EdastroBio): { logged: Set<string>; speciesOnly: Set<string> } {
+  if (edMemo?.ids === ed.ids && edMemo.root === root) return edMemo;
+  edMemo = { ids: ed.ids, root, ...loggedKeys(d, ed.ids) };
   return edMemo;
 }
 
@@ -219,22 +224,8 @@ export function setEddnLedgerIds(ids: ReadonlySet<string> | null): void {
 function ledgerKeys(d: Loaded, root: string): Set<string> | null {
   if (!ledgerIds) return null;
   if (ledgerMemo?.ids === ledgerIds && ledgerMemo.root === root) return ledgerMemo.logged;
-  const logged = new Set<string>();
-  for (const key of ledgerIds) {
-    const bar = key.indexOf("|");
-    const r = key.slice(0, bar);
-    const id = key.slice(bar + 1);
-    const full = d.byId.get(id);
-    if (full) {
-      logged.add(`${r}|${full[0]}|${full[1]}`);
-      logged.add(`${r}|${full[0]}|*`);
-      continue;
-    }
-    const species = d.byBase.get(id) ?? d.byBase.get(id.replace(/_[a-z0-9]+$/, ""));
-    if (species) logged.add(`${r}|${species}|*`);
-  }
-  ledgerMemo = { ids: ledgerIds, root, logged };
-  return logged;
+  ledgerMemo = { ids: ledgerIds, root, logged: loggedKeys(d, ledgerIds).logged };
+  return ledgerMemo.logged;
 }
 
 let idMemo: { root: string; map: Map<string, string> } | null = null;

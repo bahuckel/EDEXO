@@ -35,6 +35,7 @@ import { HeaderScreens } from "./header/HeaderScreens";
 import { CommanderSwitch } from "./header/CommanderSwitch";
 import { closingAttr, usePresence } from "./ui/usePresence";
 import { sendJson } from "./http";
+import { sendOrToast } from "./options/postSetting";
 
 /** A notable body's quick facts, asked for from outside the header (the body strip's notable tabs). */
 export const NOTABLE_QUICK_EVENT = "edexo-notable-quick";
@@ -263,47 +264,8 @@ export const HeaderBar = memo(function HeaderBar({
     writeLsBool(EDEXO_HEADER_TRAY_LS, trayOpen);
   }, [trayOpen]);
 
-  const toggleExplorationScanData = () => {
-    void (async () => {
-      try {
-        const r = await sendJson("/api/settings/include-exploration-scan-data", { value: !scanDataOn });
-        const j = (await r.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        if (!r.ok) throw new Error(j?.error || r.statusText);
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not update setting.");
-      }
-    })();
-  };
-
-  /* The Data value window's "+30% Pranav Antal bonus" (owner, 2026-10-03): a saved setting. */
-  const togglePranavAntal = (on: boolean) => {
-    void (async () => {
-      try {
-        const r = await sendJson("/api/settings/pranav-antal-bonus", { value: on });
-        const j = (await r.json().catch(() => null)) as { error?: string } | null;
-        if (!r.ok) throw new Error(j?.error || r.statusText);
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not update setting.");
-      }
-    })();
-  };
-  /*
-    The Data value window's "Selling at a fleet carrier (−25 %)" (owner, 2026-10-03) and "My own
-    carrier (−15 %)" under it (2026-10-04): saved settings.
-  */
-  const postCarrierSetting = (route: string, on: boolean) => {
-    void (async () => {
-      try {
-        const r = await sendJson(route, { value: on });
-        const j = (await r.json().catch(() => null)) as { error?: string } | null;
-        if (!r.ok) throw new Error(j?.error || r.statusText);
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not update setting.");
-      }
-    })();
-  };
+  const saveSwitch = (route: string, value: boolean) => void sendOrToast(route, { value }, toast);
+  const toggleExplorationScanData = () => saveSwitch("/api/settings/include-exploration-scan-data", !scanDataOn);
 
   const resetExobiology = () => {
     void (async () => {
@@ -542,8 +504,8 @@ export const HeaderBar = memo(function HeaderBar({
         dataBreakdownOpen={dataBreakdownOpen}
         setDataBreakdownOpen={setDataBreakdownOpen}
         scanDataOn={scanDataOn}
-        togglePranavAntal={togglePranavAntal}
-        postCarrierSetting={postCarrierSetting}
+        togglePranavAntal={(on) => saveSwitch("/api/settings/pranav-antal-bonus", on)}
+        postCarrierSetting={saveSwitch}
         optionsOpen={optionsOpen}
         setOptionsOpen={setOptionsOpen}
         resetExobiology={resetExobiology}

@@ -46,7 +46,7 @@
 import { MASS_CODE_LETTERS, type MassCode } from "./boxelAdvice.js";
 import type { AgePathName } from "./bioByAgePath.js";
 import { BASE_TEMPERATURE, BASE_TEMPERATURE_FIRST_MASS } from "./stellarBaseTemperature.js";
-import { systemRolls } from "./stellarPlacement.js";
+import { agePathOfRolls, oldAgeOf, systemRolls } from "./stellarPlacement.js";
 import { YOUNG_MODULUS_OFFSETS } from "./stellarYoungModulus.js";
 // The scan type moved with the witness (shared/stellarScoop.ts); importable from here as before.
 export type { ArrivalStarScan } from "./stellarScoop.js";
@@ -307,10 +307,6 @@ export const mainSequenceClassAt = (kelvin: number): StarClass =>
 /** Whether the arrival star's class can be worked out for this mass code. */
 export const starClassKnown = (code: MassCode): boolean => MASS_BAND[code] != null;
 
-/** Which of the three ways a system's age is made: path A, a young system, an old one (rolls 1 and 2). */
-export type AgePath = "a" | "young" | "old";
-const agePathOf = (v: readonly number[]): AgePath => (v[1]! % 100 <= 50 ? "a" : v[2]! % 100 < 75 ? "young" : "old");
-
 /** The length of a star's main sequence, My, by its birth mass in 1/256 solar masses. */
 const mainSequenceMy = (birthMass: number): number => LENGTH_MY * (birthMass / 256) ** LENGTH_POWER;
 
@@ -393,7 +389,7 @@ export const YOUNG_RULE_FROM_MASS = 238;
 export function replacedYoungAge(address: bigint, code: MassCode, after: number): number | null {
   if (code !== "d" || !Number.isInteger(after) || after < 0) return null;
   const v = systemRolls(address, Math.max(after + 3, 4));
-  if (agePathOf(v) !== "young") return null;
+  if (agePathOfRolls(v) !== "young") return null;
   const small = SMALL_STAR_MASS[0] + (v[after + 1]! % SMALL_STAR_MASS[1]);
   if (small < YOUNG_RULE_FROM_MASS) return null;
   return v[after + 2]! % youngModulus("d", small)!;
@@ -418,7 +414,7 @@ const rollsNeeded = (after: number): number => Math.max(after + 3, 4);
 function systemAgesFrom(v: readonly number[], code: MassCode, after: number, window?: AgeWindow | null): number[] {
   const band = MASS_BAND[code];
   if (!band || (code !== "d" && code !== "e") || !Number.isInteger(after) || after < 0) return [];
-  const path = agePathOf(v);
+  const path = agePathOfRolls(v);
   if (path === "young") {
     const birthMass = band[0] + (v[0]! % band[1]);
     const modulus = youngModulus(code, birthMass)!;
@@ -428,9 +424,8 @@ function systemAgesFrom(v: readonly number[], code: MassCode, after: number, win
     return [v[after + 1]! % modulus];
   }
   if (!window) return [];
-  // An old system's age is 1.4 times the base plus its roll, as an 11-bit fixed-point multiply.
   return window.bases.map((base) =>
-    path === "a" ? base + (v[2]! % window.width) : ((base + (v[3]! % window.width)) * 2867) >> 11,
+    path === "a" ? base + (v[2]! % window.width) : oldAgeOf(base + (v[3]! % window.width)),
   );
 }
 
@@ -458,16 +453,16 @@ export interface AgeReading {
 export function ageReading(address: bigint, journalAge: number): AgeReading | null {
   if (!Number.isInteger(journalAge) || journalAge < 0 || journalAge % 2 || journalAge >= AGE_CLAMPED_FROM) return null;
   const v = systemRolls(address, 4);
-  const path = agePathOf(v);
+  const path = agePathOfRolls(v);
   if (path === "young") return null;
   const upper = Math.floor(journalAge / AGE_FOLD) * AGE_FOLD + (journalAge % AGE_FOLD) / 2;
   return path === "a" ? { upper, roll: v[2]! } : { upper, roll: v[3]!, old: true };
 }
 
-/** The x an old system's age is made of, (x * 2867) >> 11 === age; null where that multiply skips the age. */
+/** The x an old system's age is made of ({@link oldAgeOf}); null where that multiply skips the age. */
 function unscaledAge(age: number): number | null {
   const x = Math.ceil((age * 2048) / 2867);
-  for (const c of [x - 1, x, x + 1]) if (c >= 0 && (c * 2867) >> 11 === age) return c;
+  for (const c of [x - 1, x, x + 1]) if (c >= 0 && oldAgeOf(c) === age) return c;
   return null;
 }
 
@@ -589,7 +584,7 @@ function starDiceFrom(
   if (base == null) return null;
   // A young system of mass code d and up rolls once more first (its age), and about one in ten of any mass code
   // rolls a few more (not worked out), so it makes a poorer witness.
-  const young = agePathOf(v) === "young";
+  const young = agePathOfRolls(v) === "young";
   const late = young && MASS_CODE_LETTERS.indexOf(code) >= 3 ? 1 : 0;
   const factor = 0.9 + (v[after + 1 + late]! % FACTOR_SPAN) / FACTOR_UNIT;
   return { birthMass, temperature: base * factor, calm: !young };
@@ -668,7 +663,7 @@ function agedStage(
   windows: AgeWindows | null,
 ): ArrivalStage | null {
   if (!window && windows && dice.calm && (code === "d" || code === "e")) {
-    const counts = stageCounts(dice.birthMass, agePathOf(v) === "old", v, windows.ranges);
+    const counts = stageCounts(dice.birthMass, agePathOfRolls(v) === "old", v, windows.ranges);
     const total = counts[0]! + counts[1]! + counts[2]! + counts[3]!;
     let rank = 0;
     for (let i = 1; i < counts.length; i++) if (counts[i]! > counts[rank]!) rank = i;

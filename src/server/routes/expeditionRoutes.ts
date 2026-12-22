@@ -19,7 +19,7 @@ import { loadBioIndexAsync, peekBioIndex } from "../bioIndex.js";
 import { loadPriceList, type PriceIndex } from "../priceList.js";
 import { loadRegionMap } from "../regionMapData.js";
 import { loadSpatialCatalogue } from "../spatialCatalogue.js";
-import { getCachedSpeciesDatabase } from "../snapshot.js";
+import { getCachedSpeciesDatabase } from "../speciesDb.js";
 import { fullJumpRange } from "../../shared/jumpRange.js";
 import { boxelSystems } from "../boxel.js";
 import { tileIndexAsync } from "../galaxyTiles.js";
@@ -50,6 +50,7 @@ import { BODY_KINDS, circleSuggestions, loadFeatureTable, parseTarget, starGroup
 import { knownBodies, knownBodiesStatus } from "../galaxySearchKnownBodies.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { errorText } from "../errorText.js";
+import { pointFromQuery } from "./httpHelpers.js";
 
 type Xyz = { x: number; y: number; z: number };
 
@@ -104,12 +105,6 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
       body: top && b ? { name: b.name, system: top.name, distanceLy: top.distanceLy, valueCr: b.valueCr, footfall: b.footfall } : null,
     };
   };
-  const pointOf = (q: express.Request["query"], fallback: Xyz | null): Xyz | null => {
-    const x = Number(q.x);
-    const y = Number(q.y);
-    const z = Number(q.z);
-    return [x, y, z].every(Number.isFinite) && q.x !== undefined ? { x, y, z } : fallback;
-  };
   const deps = async (withIndex: boolean | "peek"): Promise<ExpeditionDeps> => {
     const root = getProjectRoot();
     return {
@@ -124,7 +119,7 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
 
   app.get("/api/expedition/field", async (req, res) => {
     const s = ship();
-    const from = pointOf(req.query, s.from);
+    const from = pointFromQuery(req.query, s.from);
     if (!from) return void res.status(400).json({ error: "No position: give x, y, z, or fly a jump so the journals have one." });
     try {
       const radius = Number(req.query.radius);
@@ -151,7 +146,7 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
             target: parseTarget(req.query.target),
             // Percent in the query ("visit=10"): the names of 10 % or more.
             visitShare: Number(req.query.visit) / 100 || 0,
-            to: pointOf({ x: req.query.toX, y: req.query.toY, z: req.query.toZ }, null),
+            to: pointFromQuery({ x: req.query.toX, y: req.query.toY, z: req.query.toZ }, null),
             widthLy: Number(req.query.width) || undefined,
           },
           await deps(req.query.light === "1" ? "peek" : true),
@@ -229,7 +224,7 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
 
   app.get("/api/expedition/ends", safe(async (req, res) => {
     const s = ship();
-    const from = pointOf(req.query, s.from);
+    const from = pointFromQuery(req.query, s.from);
     if (!from) return void res.status(400).json({ error: "No position: give x, y, z, or fly a jump so the journals have one." });
     const distance = Math.max(200, Math.min(20_000, Number(req.query.distance) || 2000));
     const index = await loadBioIndexAsync();
@@ -259,7 +254,7 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
 
   app.get("/api/expedition/plan", safe(async (req, res) => {
     const s = ship();
-    const from = pointOf(req.query, s.from);
+    const from = pointFromQuery(req.query, s.from);
     if (!from) return void res.status(400).json({ error: "No position: give x, y, z, or fly a jump so the journals have one." });
     const keys = String(req.query.stops ?? "").split(";").map((k) => k.trim()).filter(Boolean);
     if (!keys.length) return void res.status(400).json({ error: "stops is required: boxel keys, separated by semicolons." });
@@ -268,7 +263,7 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
 
   app.get("/api/expedition/boxel", safe(async (req, res) => {
     const s = ship();
-    const from = pointOf(req.query, s.from) ?? { x: 0, y: 0, z: 0 };
+    const from = pointFromQuery(req.query, s.from) ?? { x: 0, y: 0, z: 0 };
     const key = String(req.query.key ?? "");
     const store = opts.getJournalStore?.() ?? null;
     // Built off the request's thread: the header's Next boxel card asks for this before the map has built it.
@@ -314,7 +309,7 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
   });
   app.get("/api/expedition/known-bodies", safe(async (req, res) => {
     const s = ship();
-    const from = pointOf(req.query, s.from);
+    const from = pointFromQuery(req.query, s.from);
     if (!from) return void res.status(400).json({ error: "No position: give x, y, z, or fly a jump so the journals have one." });
     const radius = Number(req.query.radius);
     const genus = typeof req.query.genus === "string" && req.query.genus.trim() ? req.query.genus.trim() : null;

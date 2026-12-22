@@ -135,10 +135,8 @@ export function nameOf(data: EngData | null, sym: string): string {
 
 /** The module type a fitted item is (bulkheads are named per ship: "asp_armour_grade3"). */
 export function typeOfItem(data: EngData, item: string): string | null {
-  const m = data.modules[item];
-  if (m) return m.mtype;
-  if (/_armour_/.test(item)) return data.armourType;
-  return null;
+  const key = item.toLowerCase();
+  return data.modules[key]?.mtype ?? (/_armour_/.test(key) ? data.armourType : null);
 }
 
 /** "Int_Hyperdrive_Size5_Class5" without its own name in the data: the readable part. */

@@ -10,7 +10,7 @@ import type { createCommanderWatch } from "./commanderWatch.js";
 import { pollRatesDto } from "../shared/pollRates.js";
 import { radarRadiusDto } from "../shared/radarRadius.js";
 import { readLanAccess } from "./launcherPrefs.js";
-import { organicLiveSummary } from "./snapshot.js";
+import { organicLiveSummary } from "./organicValue.js";
 import { getSpeciesDataWarnings } from "./speciesTreeLoader.js";
 
 export interface StatusReaderDeps {

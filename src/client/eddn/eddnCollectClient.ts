@@ -127,3 +127,15 @@ export function eddnBodySummary(v: EddnBodyRowDTO["values"]): string {
   if (v.codexNewInRegion === true) parts.push("codex entry new in region");
   return parts.join(" · ") || "body";
 }
+
+/** What the fields of a kept body are grouped under. */
+export const EDDN_GROUPS: readonly [string, string][] = [
+  ["life", "Life"],
+  ["finds", "Finds"],
+  ["signals", "Signals"],
+  ["planet", "Planet"],
+  ["atmosphere", "Atmosphere"],
+  ["star", "Stars"],
+  ["place", "Place"],
+  ["meta", "Upload"],
+];

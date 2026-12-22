@@ -17,7 +17,7 @@ import {
   type JournalWatcherHandle,
 } from "./journalWatcher.js";
 import { emitJournalReread } from "./journalTap.js";
-import { getCachedSpeciesDatabase } from "./snapshot.js";
+import { getCachedSpeciesDatabase } from "./speciesDb.js";
 import {
   holdSampleSessionFileForReplay,
   loadOrganicSampleSessionFromDisk,

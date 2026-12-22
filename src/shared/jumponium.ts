@@ -213,24 +213,15 @@ function gradeOf(name: string): 1 | 2 | 3 | 4 | null {
 const RAW_GRADE: Record<string, 1 | 2 | 3 | 4> = {
   iron: 1,
   lead: 1,
-  nickel: 1,
   phosphorus: 1,
   rhenium: 1,
   sulphur: 1,
-  chromium: 2,
-  manganese: 2,
-  zinc: 2,
-  zirconium: 2,
   boron: 3,
   mercury: 3,
-  molybdenum: 3,
-  tin: 3,
   tungsten: 3,
   antimony: 4,
-  ruthenium: 4,
   selenium: 4,
   technetium: 4,
-  tellurium: 4,
 };
 
 function add(st: JumponiumState, name: string, delta: number): void {

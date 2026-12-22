@@ -232,41 +232,10 @@ function iniValues(text) {
  * One HUD slot: a whole HUD page of its own, placed on its own in the cockpit (owner, 2026-12-15: "Hud Slots, you can
  * add new hud slots, selecting one from the top makes you able to control only that slot's position and parameters").
  * Slot 1 is the HUD of the one-panel mode; its keys are the file's top-level ones.
- * @typedef {object} CockpitSlot
- * @property {string[]} sections  EDEXO's own key (the DLL skips keys it does not know); slot 1 empty = the open
- *   overlays' sections, another slot empty = nothing to show
- * @property {string} surface     which game panels it is placed through, by their surface's shape at 4K (2048x1280)
- * @property {number} x           the rect, in that surface's units (place = panel: may go past 0..1)
- * @property {number} y
- * @property {number} width
- * @property {number} height      the cut: the HUD never reaches past it
- * @property {number} turn        the DLL's turn as the file has it (read only: written from `yaw` in 3D rotate, else 0;
- *   the plain DLL turn "works way worse than the 3D swing and slant", owner 2026-12-15)
- * @property {"turn" | "slant" | "rotate"} tiltMode  swing / slant: the Electron HUD's angle, drawn by the page itself
- *   (Elite Style); rotate: 3D rotate, the DLL turns the picture in the cockpit (owner 2026-12-15), the page flat
- * @property {number} tilt        swing, degrees, -35..35 (theme.ts --hud-tilt)
- * @property {number} slant       slant, degrees, -15..15 (theme.ts --hud-slant)
- * @property {number} pitch       3D rotate: the top edge toward you (+), degrees, -80..80
- * @property {number} yaw         3D rotate: the right edge away from you (+), degrees, -80..80 (the DLL's turn)
- * @property {number} roll        3D rotate: clockwise in its own plane (+), degrees, -180..180
- * @property {number} depth       toward you (+) or back (-) along the panel's normal, in shares of the surface's width,
- *   -1..1 (owner 2026-12-15: "closer or further without zooming"; a real object: closer looks bigger), every mode
- * @property {number} brightness  0..2
- * @property {number} opacity     0..1
- * @property {number} shadow      a dark see-through backing behind the HUD, 0 (none) .. 1 (owner 2026-12-18: bright
- *   backgrounds made the d3d11 HUD hard to read; "it's how the game does it"); on by default
+ * @typedef {CockpitHudSlot} CockpitSlot  (preload-bridge.d.ts)
  */
 
-/**
- * The cockpit HUD's settings, as the launcher's d3d11 tab shows them.
- * @typedef {object} CockpitSettings
- * @property {boolean} enabled    overlay = 1 and image = live
- * @property {"panel" | "texture"} place  slot 1 only; the other slots are always panels of their own
- * @property {"auto" | "linear" | "screen"} colour
- * @property {boolean} slotMode   HUD slots on: every slot drawn; off: slot 1 only
- * @property {number} edit        the slot with a green dotted outline (being edited), 1-based; 0 none
- * @property {CockpitSlot[]} slots  1..MAX_SLOTS
- */
+/** @typedef {CockpitHudSettings} CockpitSettings  the cockpit HUD's settings, as the launcher's d3d11 tab shows them */
 
 const MAX_SLOTS = 8;
 const COCKPIT_SURFACES = ["2048x1280", "1024x1534", "2200x1800", "3072x660"];

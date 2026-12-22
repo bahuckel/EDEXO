@@ -1162,15 +1162,7 @@ function createHudWindows(deps) {
     const d = stackDisplay();
     const wa = d.workArea;
     const margin = 14;
-    hudOverlayStack = hudOverlayStack.filter((s) => s.win && !s.win.isDestroyed());
-    const rank = (/** @type {HudSlot} */ s) => {
-      const i = hudLayout.order.indexOf(s.key);
-      return i < 0 ? 1000 + hudOverlayStack.indexOf(s) : i;
-    };
-    const ordered = hudOverlayStack
-      .filter((s) => !outOfStack(s))
-      .sort((a, b) => rank(a) - rank(b));
-    const w = Math.round((Math.max(0, ...hudOverlayStack.map((s) => s.width || 0)) || 404) * hudScale);
+    const { ordered, w } = orderedStack();
     const atBottom = hudLayout.corner.startsWith("b");
     const atRight = hudLayout.corner.endsWith("r");
     const x = atRight ? Math.floor(wa.x + wa.width - margin - w) : wa.x + margin;

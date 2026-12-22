@@ -10,7 +10,7 @@ import { clearSharedExomasteryCache } from "./sharedExomastery.js";
 import { openUrlInBrowser, openLocalFile } from "./openUrl.js";
 import { createHttpServer, type HttpServerOptions } from "./httpServer.js";
 import { appViewUrl } from "./appViews.js";
-import { getCachedPrices, getCachedSpeciesDatabase, loadSpeciesDatabase } from "./snapshot.js";
+import { getCachedPrices, getCachedSpeciesDatabase, loadSpeciesDatabase } from "./speciesDb.js";
 import { writeExoDataAlertFixFiles } from "./exoDataAlertFix.js";
 import { buildDiscoveries } from "./discoveries.js";
 import { getProjectRoot, resolveExoOutlierLogPath, resolveStarChecksPath } from "./paths.js";

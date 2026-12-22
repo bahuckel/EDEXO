@@ -45,9 +45,9 @@ export function onSellOrganicData(store: GameStateStore, line: JournalLine): voi
 export function onSellExplorationDataEtc(store: GameStateStore, line: JournalLine, event: string): void {
   const o = line as Record<string, unknown>;
   // Recorded before the clear, which is what removes the rows this is attributed to.
-  recordExplorationSale(store, o, event === "MultiSellExplorationData" ? o.Discovered : o.Systems);
-  if (event === "SellExplorationData") clearExplorationForSoldSystems(store, o.Systems);
-  else clearExplorationForSoldSystemsMulti(store, o.Discovered);
+  const sold = soldSystems(store, event === "MultiSellExplorationData" ? o.Discovered : o.Systems);
+  recordExplorationSale(store, o, sold);
+  clearExplorationDataForSystems(store, sold.map((s) => s.addr));
   return;
 }
 
@@ -196,6 +196,24 @@ export function addSoldTally(
 }
 
 /**
+ * The systems a sale lists, with their address and body count: `SellExplorationData.Systems` (names, or objects with
+ * SystemAddress / SystemName) and `MultiSellExplorationData.Discovered` ({ SystemName, NumBodies }). One whose name no
+ * visited or scanned system has is left out.
+ */
+function soldSystems(store: GameStateStore, listed: unknown): { addr: number; bodies: number }[] {
+  if (!Array.isArray(listed)) return [];
+  const byName = systemAddressesByName(store);
+  return listed.flatMap((item: unknown) => {
+    const o = (typeof item === "string" ? { SystemName: item } : (item ?? {})) as Record<string, unknown>;
+    const name = o.SystemName ?? o.StarSystem ?? o.System;
+    const given = typeof o.SystemAddress === "number" && Number.isFinite(o.SystemAddress) ? o.SystemAddress : null;
+    const addr = given ?? (typeof name === "string" ? byName(name) : null);
+    const n = Number(o.NumBodies);
+    return addr != null ? [{ addr, bodies: Number.isFinite(n) && n > 0 ? n : 0 }] : [];
+  });
+}
+
+/**
  * Credit an exploration sale to the systems it covered.
  *
  * The journal gives one `TotalEarnings` for the whole batch and, at best, a body count per system.
@@ -206,33 +224,13 @@ export function addSoldTally(
  * `TotalEarnings` is preferred over `BaseValue + Bonus` because it is what actually arrived: the
  * other two are the pre-discount figures and do not always sum to it.
  */
-export function recordExplorationSale(store: GameStateStore, line: Record<string, unknown>, listed: unknown): void {
-  if (!Array.isArray(listed) || listed.length === 0) return;
+function recordExplorationSale(store: GameStateStore, line: Record<string, unknown>, rows: { addr: number; bodies: number }[]): void {
   const total = Number(line.TotalEarnings);
   const fallback = Number(line.BaseValue) + Number(line.Bonus);
   const earned = Number.isFinite(total) && total > 0 ? total : Number.isFinite(fallback) ? fallback : 0;
   if (!(earned > 0)) return;
   const ts = typeof line.timestamp === "string" ? line.timestamp : "";
 
-  const rows: { addr: number; bodies: number }[] = [];
-  const byName = systemAddressesByName(store);
-  for (const item of listed) {
-    let addr: number | null = null;
-    let bodies = 0;
-    if (typeof item === "string") {
-      addr = byName(item);
-    } else if (item && typeof item === "object") {
-      const o = item as Record<string, unknown>;
-      if (typeof o.SystemAddress === "number" && Number.isFinite(o.SystemAddress)) addr = o.SystemAddress;
-      else {
-        const nm = o.SystemName ?? o.StarSystem ?? o.System;
-        if (typeof nm === "string") addr = byName(nm);
-      }
-      const n = Number(o.NumBodies);
-      if (Number.isFinite(n) && n > 0) bodies = n;
-    }
-    if (addr != null) rows.push({ addr, bodies });
-  }
   if (rows.length === 0) return;
 
   const totalBodies = rows.reduce((n, r) => n + r.bodies, 0);
@@ -240,51 +238,4 @@ export function recordExplorationSale(store: GameStateStore, line: Record<string
     const share = totalBodies > 0 ? r.bodies / totalBodies : 1 / rows.length;
     addSoldTally(store.soldExplorationBySystem, r.addr, earned * share, r.bodies, ts);
   }
-}
-
-/** `SellExplorationData.Systems` — string names and/or objects with SystemAddress / SystemName. */
-export function clearExplorationForSoldSystems(store: GameStateStore, systems: unknown): void {
-  if (!Array.isArray(systems)) return;
-  const byName = systemAddressesByName(store);
-  const sold: number[] = [];
-  for (const item of systems) {
-    if (typeof item === "string") {
-      const addr = byName(item);
-      if (addr != null) sold.push(addr);
-      continue;
-    }
-    if (!item || typeof item !== "object") continue;
-    const o = item as Record<string, unknown>;
-    if (typeof o.SystemAddress === "number" && Number.isFinite(o.SystemAddress)) {
-      sold.push(o.SystemAddress);
-      continue;
-    }
-    const nm = o.SystemName ?? o.StarSystem ?? o.System;
-    if (typeof nm === "string") {
-      const addr = byName(nm);
-      if (addr != null) sold.push(addr);
-    }
-  }
-  clearExplorationDataForSystems(store, sold);
-}
-
-/** `MultiSellExplorationData.Discovered` — { SystemName, NumBodies }[] (optional SystemAddress). */
-export function clearExplorationForSoldSystemsMulti(store: GameStateStore, discovered: unknown): void {
-  if (!Array.isArray(discovered)) return;
-  const byName = systemAddressesByName(store);
-  const sold: number[] = [];
-  for (const item of discovered) {
-    if (!item || typeof item !== "object") continue;
-    const o = item as Record<string, unknown>;
-    if (typeof o.SystemAddress === "number" && Number.isFinite(o.SystemAddress)) {
-      sold.push(o.SystemAddress);
-      continue;
-    }
-    const nm = o.SystemName;
-    if (typeof nm === "string") {
-      const addr = byName(nm);
-      if (addr != null) sold.push(addr);
-    }
-  }
-  clearExplorationDataForSystems(store, sold);
 }

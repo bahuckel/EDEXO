@@ -24,6 +24,7 @@ import { readAutoRefreshSettings, writeAutoRefreshSettings } from "../dataAutoRe
 import { findTritium } from "../tritiumSearch.js";
 import { listOldCopies, removeOldCopies } from "../oldCopies.js";
 import { errorText, fail } from "../errorText.js";
+import { NO_POSITION, pointFromQuery } from "./httpHelpers.js";
 
 /** The station filter of a search's query: `services` (a|b), `mode`, `pad`, `maxLs`, `settlements`, `construction`. */
 export function filterFromQuery(q: Record<string, unknown>): StationFilter {
@@ -42,13 +43,6 @@ export function filterFromQuery(q: Record<string, unknown>): StationFilter {
     settlements: q.settlements === "1",
     construction: q.construction === "1",
   };
-}
-
-/** `?x&y&z` when all three are numbers (a point picked on the galaxy map), else null. */
-function pointFromQuery(q: Record<string, unknown>): { x: number; y: number; z: number } | null {
-  if (q.x === undefined || q.y === undefined || q.z === undefined) return null;
-  const p = { x: Number(q.x), y: Number(q.y), z: Number(q.z) };
-  return [p.x, p.y, p.z].every(Number.isFinite) ? p : null;
 }
 
 export function registerCarriersPoiRoutes(
@@ -89,7 +83,7 @@ export function registerCarriersPoiRoutes(
       index = null;
     }
     if (!index) return void res.status(404).json({ error: "No station data yet." });
-    const from = pointFromQuery(req.query as Record<string, unknown>) ?? opts.getCommanderPosition?.() ?? null;
+    const from = pointFromQuery(req.query, opts.getCommanderPosition?.());
     res.json({ from, stations: markOwn(index.search(String(req.query.q ?? "").slice(0, 80), 50, from)) });
   });
   /** The stations of the system at a point (the galaxy map's Stations dot): `?x&y&z`. */
@@ -117,17 +111,8 @@ export function registerCarriersPoiRoutes(
     }
     if (!index) return void res.status(404).json({ error: "No station data yet: download it first." });
     const q = req.query;
-    const x = Number(q.x);
-    const y = Number(q.y);
-    const z = Number(q.z);
-    const from =
-      q.x !== undefined && [x, y, z].every(Number.isFinite)
-        ? { x, y, z }
-        : (opts.getCommanderPosition?.() ?? null);
-    if (!from)
-      return void res
-        .status(400)
-        .json({ error: "No position: give x, y, z, or fly a jump so the journals have one." });
+    const from = pointFromQuery(q, opts.getCommanderPosition?.());
+    if (!from) return void res.status(400).json({ error: NO_POSITION });
     res.json({
       from,
       stations: markOwn(index.nearest({ ...filterFromQuery(q), from, limit: Number(q.limit) || 30 })),
@@ -404,7 +389,7 @@ export function registerCarriersPoiRoutes(
 
   /** Find Tritium (tritiumSearch.ts): rings with hotspots and sellers nearest the point, else the ship. */
   app.get("/api/tritium", async (req, res) => {
-    const from = pointFromQuery(req.query as Record<string, unknown>) ?? opts.getCommanderPosition?.() ?? null;
+    const from = pointFromQuery(req.query, opts.getCommanderPosition?.());
     if (!from) return void res.status(400).json({ error: "No position yet: jump once, or pick a system on the map." });
     try {
       res.json(await findTritium(from));
@@ -415,7 +400,7 @@ export function registerCarriersPoiRoutes(
 
   app.get("/api/carriers/query", (req, res) => {
     // Nearest the system picked on the galaxy map when it sends one (R4), else the ship.
-    const origin = pointFromQuery(req.query as Record<string, unknown>) ?? opts.getCommanderPosition();
+    const origin = pointFromQuery(req.query, opts.getCommanderPosition());
     // One parser, tested: see parseCarrierQueryParams. Inlining this is how the OASIS filter shipped
     // as a chip that did nothing.
     const query = parseCarrierQueryParams(req.query as Record<string, unknown>, origin);

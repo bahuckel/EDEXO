@@ -1,10 +1,10 @@
 import { loadSharedExomastery, sharedExomasteryDir } from "../sharedExomastery.js";
-import { sharedExomasterySummary } from "../snapshot.js";
+import { sharedExomasterySummary } from "../bodyComputeCore.js";
 import { openLocalFile } from "../openUrl.js";
 import path from "node:path";
 import express from "express";
 import { getProjectRoot, getSpeciesDataDir } from "../paths.js";
-import { localOnly, requestIsFromThisPc } from "../lanAuth.js";
+import { localOnly } from "../lanAuth.js";
 
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { contentSecurityPolicyFor } from "../csp.js";
@@ -51,10 +51,6 @@ export function registerExomasteryRoutes(
     });
   });
   app.post("/api/visited-cache/import", localOnly, (req, res) => {
-    if (!requestIsFromThisPc(req)) {
-      res.status(403).json({ ok: false, error: "Only on the PC running the app." });
-      return;
-    }
     const account = String((req.body as { account?: unknown } | undefined)?.account ?? "");
     try {
       const imp = importVisitedCache(accountsRoot(), account);
@@ -70,10 +66,6 @@ export function registerExomasteryRoutes(
     }
   });
   app.post("/api/visited-cache/remove", localOnly, (req, res) => {
-    if (!requestIsFromThisPc(req)) {
-      res.status(403).json({ ok: false, error: "Only on the PC running the app." });
-      return;
-    }
     res.json({ ok: true, removed: removeVisitedImport() });
     opts.scheduleBroadcast?.();
   });
@@ -110,12 +102,6 @@ export function registerExomasteryRoutes(
 
   /** Open the shared-exomastery folder in Explorer — on the PC running the app only. */
   app.post("/api/exomastery/open-shared-folder", localOnly, (req, res) => {
-    if (!requestIsFromThisPc(req)) {
-      res
-        .status(403)
-        .json({ ok: false, error: "The folder opens on the PC running the app, so only from there." });
-      return;
-    }
     loadSharedExomastery(); // creates the folder, so there is something to open
     const dir = sharedExomasteryDir();
     openLocalFile(dir);

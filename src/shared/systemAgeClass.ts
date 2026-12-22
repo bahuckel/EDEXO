@@ -24,7 +24,7 @@ import type { PlanetOdds } from "./planetOdds.js";
 import {
   MASS_BAND, replacedYoungAge, systemAges, YOUNG_RULE_FROM_MASS, type AgeWindow, type AgeWindows,
 } from "./stellarClass.js";
-import { systemRolls } from "./stellarPlacement.js";
+import { agePathOfRolls, oldAgeOf, systemRolls } from "./stellarPlacement.js";
 
 export type AgeClass = "veryYoung" | "likelyVeryYoung" | "older";
 /** The dice's age under which a system counts as very young, My (a journal age under about 200). */
@@ -42,16 +42,13 @@ export interface SystemAgeClass {
   light?: true;
 }
 
-const agePath = (v: readonly number[]): "a" | "young" | "old" =>
-  v[1]! % 100 <= 50 ? "a" : v[2]! % 100 < 75 ? "young" : "old";
-
 /** Over every base `windows` allows (each counted once): the share giving an age under {@link VERY_YOUNG_BELOW_MY}. */
 function veryYoungShare(old: boolean, v: readonly number[], windows: AgeWindows): number | null {
   let n = 0;
   let young = 0;
   for (const [width, low, high] of windows.ranges) {
     const c = (old ? v[3]! : v[2]!) % width;
-    const age = (base: number) => (old ? ((base + c) * 2867) >> 11 : base + c);
+    const age = (base: number) => (old ? oldAgeOf(base + c) : base + c);
     // The age rises with the base: the first base that is not very young, by bisection.
     let lo = low;
     let hi = high + 1;
@@ -76,7 +73,7 @@ export function systemAgeClass(
 ): SystemAgeClass | null {
   if (code !== "d" && code !== "e") return null;
   const v = systemRolls(address, 4);
-  const path = agePath(v);
+  const path = agePathOfRolls(v);
   if (path === "young") {
     if (after == null) return null;
     if (code === "d" && replaced) {

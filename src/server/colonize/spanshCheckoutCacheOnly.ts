@@ -2,7 +2,6 @@
   The instant checkout (spanshCheckout.ts, `live: false`): the basket answered from the buy index alone, no Spansh or
   EDSM.
 */
-import { buyStationPlaceKey } from "../../shared/colonize/buyStationMerge";
 import { orderHitsNearestFirst } from "../../shared/colonize/buyStationSort";
 import type { ConstructionDepotRef } from "../../shared/colonize/constructionDepot";
 import type { MaterialBuyStationHit } from "../../shared/colonize/materialBuyIndexTypes";
@@ -10,10 +9,9 @@ import type { DockedStationRef } from "../../shared/colonize/stationFilter";
 import type { BasketCheckoutResult } from "../../shared/colonize/types";
 import type { MaterialBuyIndex } from "./materialBuyIndex";
 import type { Unified } from "./checkoutStationMap";
-import { mergeStation, pseudoFromIndexedHit } from "./checkoutStationMap";
 import { buildCatalogFromStationMap, soldNeeds } from "./checkoutCatalog";
 import { enrichStationMapFromDockMarket, measureStations } from "./checkoutEnrich";
-import { buildMaterialListings, isConstructionDepotHit } from "./checkoutIndexBridge";
+import { addIndexedHits, buildMaterialListings } from "./checkoutIndexBridge";
 
 const CHECKOUT_YIELD_EVERY = 10;
 
@@ -38,11 +36,7 @@ export async function buildCacheOnlyCheckoutResult(args: {
   for (const need of needs) {
     const cached = index.getAllStationsForNeed(ref, need.id, need.label, {}, ref, constructionDepots);
     if (!cached.length) continue;
-    for (const hit of cached) {
-      if (isConstructionDepotHit(constructionDepots, hit)) continue;
-      const k = buyStationPlaceKey(hit);
-      stationByKey.set(k, mergeStation(stationByKey.get(k), pseudoFromIndexedHit(hit), hit.spanshCommodity, hit.dataSource, need.id));
-    }
+    addIndexedHits(stationByKey, need.id, cached, constructionDepots);
     nearestLabels.set(need.id, orderHitsNearestFirst(ref, cached)[0]!.spanshCommodity);
     processed += 1;
     if (processed % CHECKOUT_YIELD_EVERY === 0) await yieldMainThread();

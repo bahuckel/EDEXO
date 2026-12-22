@@ -13,7 +13,7 @@ import { shipTypeName } from "@shared/shipNames";
 import type { ShipStatsData } from "@shared/shipStats";
 import { BuildCompare, useShipStatsData } from "./BuildCompare";
 import { slotTitle } from "./compareBuilds";
-import { itemName, moduleGroup, moduleRank, type EngData } from "./engData";
+import { itemName, moduleGroup, moduleRank, typeOfItem, type EngData } from "./engData";
 import { planKey, type PlanBuild, type PlanModule } from "./planImport";
 import { saveBuild, setTarget, shipAsBuild, sideNote, type SavedBuild } from "./shipBuilds";
 import { shipWords } from "./listLines";
@@ -41,11 +41,6 @@ export function swapOptions(data: EngData, stats: ShipStatsData | null, shipType
     .map(([k]) => k);
   return out.includes(item) ? out : [item, ...out];
 }
-
-const mtypeOf = (data: EngData, item: string): string | null => {
-  const key = item.toLowerCase();
-  return data.modules[key]?.mtype ?? (/_armour_/.test(key) ? data.armourType : null);
-};
 
 type Eng = NonNullable<PlanModule["engineering"]>;
 
@@ -138,7 +133,7 @@ export function BuildEditor({
           </thead>
           <tbody>
             {rows.map(({ m, i }) => {
-              const mtype = mtypeOf(data, m.item);
+              const mtype = typeOfItem(data, m.item);
               const t = mtype ? data.moduleTypes[mtype] : undefined;
               const bps = t?.blueprints ?? [];
               const fxs = t?.effects ?? [];
@@ -158,7 +153,7 @@ export function BuildEditor({
                         aria-label={`Module in ${slotTitle(m.slot)}`}
                         onChange={(ev) => {
                           const item = ev.target.value;
-                          const nt = mtypeOf(data, item);
+                          const nt = typeOfItem(data, item);
                           const keep = e && nt && data.moduleTypes[nt]?.blueprints.includes(e.blueprint) ? e : null;
                           edit(i, { ...m, item, engineering: keep ? { ...keep, effect: keep.effect && data.moduleTypes[nt!]?.effects?.includes(keep.effect) ? keep.effect : null } : null });
                         }}

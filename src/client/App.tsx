@@ -38,6 +38,7 @@ import { AppLegalFooter } from "./AppLegalFooter";
 import { STREAMER_MODE } from "./streamerMode";
 import { sendJson } from "./http";
 import { starTypeShort } from "@shared/starTypeNames";
+import { sendOrToast } from "./options/postSetting";
 
 /*
  * React first, above the `lazy()` calls below.
@@ -437,18 +438,7 @@ export function App() {
   const bootingNow = !snapshot || !!snapshot.journalBoot;
   const toggleIncludeBacteriumInSearch = useCallback(() => {
     if (bootingNow) return;
-    const bacteriumOn = bacteriumOnNow;
-    void (async () => {
-      try {
-        const r = await sendJson("/api/settings/include-bacterium", { value: !bacteriumOn });
-        const j = (await r.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        if (!r.ok) throw new Error(j?.error || r.statusText);
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not update setting.");
-      }
-    })();
+    void sendOrToast("/api/settings/include-bacterium", { value: !bacteriumOnNow }, toast);
     // The two fields it reads: on `[snapshot]` it was a new function every push and broke memo(BodyPane).
   }, [bacteriumOnNow, bootingNow, toast]);
 
@@ -483,15 +473,7 @@ export function App() {
 
   const footCatalogNavigate = useCallback(
     (e: FootScannedEntry) => {
-      void (async () => {
-        try {
-          const r = await sendJson("/api/ui/view-system", { systemAddress: e.systemAddress });
-          const j = (await r.json().catch(() => null)) as { error?: string } | null;
-          if (!r.ok) throw new Error(j?.error || r.statusText);
-        } catch (err) {
-          toast.error(err instanceof Error ? err.message : "Could not switch system view.");
-        }
-      })();
+      void sendOrToast("/api/ui/view-system", { systemAddress: e.systemAddress }, toast, "Could not switch system view.");
       focusBodyKey(`${e.systemAddress}:${e.bodyId}`);
     },
     [focusBodyKey, toast],
@@ -506,15 +488,7 @@ export function App() {
    */
   const discoveriesNavigate = useCallback(
     (systemAddress: number, bodyKey?: string) => {
-      void (async () => {
-        try {
-          const r = await sendJson("/api/ui/view-system", { systemAddress });
-          const j = (await r.json().catch(() => null)) as { error?: string } | null;
-          if (!r.ok) throw new Error(j?.error || r.statusText);
-        } catch (err) {
-          toast.error(err instanceof Error ? err.message : "Could not switch system view.");
-        }
-      })();
+      void sendOrToast("/api/ui/view-system", { systemAddress }, toast, "Could not switch system view.");
       if (bodyKey) focusBodyKey(bodyKey);
     },
     [focusBodyKey, toast],

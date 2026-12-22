@@ -30,37 +30,8 @@ function caught(where, e) {
 /** @param {string} id */
 const el = (id) => document.getElementById(id);
 
-/**
- * @typedef {object} CockpitSlot
- * @property {string[]} sections
- * @property {string} surface
- * @property {number} x
- * @property {number} y
- * @property {number} width
- * @property {number} height
- * @property {number} turn
- * @property {"turn" | "slant" | "rotate"} tiltMode
- * @property {number} tilt
- * @property {number} slant
- * @property {number} pitch
- * @property {number} yaw
- * @property {number} roll
- * @property {number} depth
- * @property {number} brightness
- * @property {number} opacity
- * @property {number} shadow
- */
-/**
- * @typedef {object} CockpitSettings
- * @property {boolean} enabled
- * @property {"panel" | "texture"} place
- * @property {"auto" | "linear" | "screen"} colour
- * @property {boolean} slotMode
- * @property {number} edit
- * @property {CockpitSlot[]} slots
- * @property {string | null} [file]
- * @property {boolean} [fileFound]
- */
+/** @typedef {CockpitHudSlot} CockpitSlot  one HUD slot (preload-bridge.d.ts) */
+/** @typedef {CockpitHudSettings} CockpitSettings */
 
 /** @type {CockpitSettings | null} */
 let current = null;

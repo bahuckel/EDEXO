@@ -56,3 +56,6 @@ function liftsCarbonDioxideCeiling(body: CeilingBody): boolean {
   // Plain carbon dioxide only: the study had no "-rich" body to say anything about.
   return (body.AtmosphereType ?? "").toLowerCase().replace(/[^a-z]/g, "").replace(/^(hot|thin|thick)+/, "") === "carbondioxide";
 }
+
+/** A species' first footfall pays this many times its list price. */
+export const FIRST_FOOTFALL_FACTOR = 5;

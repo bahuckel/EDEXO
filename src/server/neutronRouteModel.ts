@@ -112,6 +112,13 @@ export interface NeutronRoute {
 export const NEIGHBOURS = 32;
 /** Places kept for stars the ship can refuel at, with predicted neutron stars about (searchLeg `reserveFuel`). */
 export const FUEL_SLOTS = NEIGHBOURS / 4;
+/** How far a point is from the straight line between two others (ly). */
+export function distToSegment(p: { x: number; y: number; z: number }, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number {
+  const ab = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+  const len2 = ab.x * ab.x + ab.y * ab.y + ab.z * ab.z;
+  const t = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * ab.x + (p.y - a.y) * ab.y + (p.z - a.z) * ab.z) / len2)) : 0;
+  return Math.hypot(p.x - (a.x + t * ab.x), p.y - (a.y + t * ab.y), p.z - (a.z + t * ab.z));
+}
 /** A neutron star whose own system has a scoopable star near enough to refuel there. */
 export const refuels = (n: NeutronStar) => n.scoopLs != null && n.scoopLs <= MAX_SCOOP_LS;
 /** Candidates once each (one star can be in two of the lists). */
@@ -176,7 +183,6 @@ export const PAST_REACH_COST = 0.5;
  * at 47,050 ls, a long supercruise for a tank of fuel (2026-10-13).
  */
 export const MAX_SCOOP_LS = 5000;
-export const FSD_WARN = 0.8;
 /**
  * How much shorter a state's range may be and still beat one with less fuel, the same jumps or fewer (0.5 %: under a
  * light year on a ×6 supercharge; the 2 % supercharge margin is four times it).

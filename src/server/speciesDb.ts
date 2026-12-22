@@ -26,6 +26,8 @@ import { clearSpeciesRarityCache, speciesRarity } from "./speciesRarityData.js";
 let speciesDataGeneration = 0;
 
 let cachedDb: SpeciesDatabase = { species: [] };
+/** Whoever asks first loads them: no module has to import another for its load. */
+let loaded = false;
 let cachedPrices: PriceIndex = new Map();
 
 /** Called after every reload (snapshot.ts drops its per-body cache). */
@@ -73,6 +75,7 @@ function withRarity(db: SpeciesDatabase, root: string): SpeciesDatabase {
 }
 
 export function loadSpeciesDatabase(): SpeciesDatabase {
+  loaded = true;
   const root = getProjectRoot();
   cachedDb = withRarity(loadSpeciesDatabaseFromTree(root), root);
   setExoOrganicSpeciesDb(cachedDb);
@@ -88,10 +91,12 @@ export function loadSpeciesDatabase(): SpeciesDatabase {
 }
 
 export function getCachedPrices(): PriceIndex {
+  if (!loaded) loadSpeciesDatabase();
   return cachedPrices;
 }
 
 export function getCachedSpeciesDatabase(): SpeciesDatabase {
+  if (!loaded) loadSpeciesDatabase();
   return cachedDb;
 }
 

@@ -16,6 +16,7 @@ import { appendFileSync, existsSync, readFileSync, statSync, unlinkSync } from "
 import type { NeutronLiveDTO } from "../shared/dto/neutron.js";
 import { routeProgress } from "../shared/routeProgress.js";
 import { writeFileAtomic } from "./atomicWrite.js";
+import { distToSegment } from "./neutronRouteModel.js";
 
 export type { NeutronLiveDTO };
 
@@ -159,18 +160,6 @@ export interface PlotCheck {
 }
 
 export type Here = { name: string | null; pos: { x: number; y: number; z: number } | null };
-
-type Pt = { x: number; y: number; z: number };
-/** How far p is from the segment a → b (ly). */
-function distToSegment(p: Pt, a: Pt, b: Pt): number {
-  const ab = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
-  const len2 = ab.x * ab.x + ab.y * ab.y + ab.z * ab.z;
-  const t =
-    len2 > 0
-      ? Math.max(0, Math.min(1, ((p.x - a.x) * ab.x + (p.y - a.y) * ab.y + (p.z - a.z) * ab.z) / len2))
-      : 0;
-  return Math.hypot(p.x - (a.x + t * ab.x), p.y - (a.y + t * ab.y), p.z - (a.z + t * ab.z));
-}
 
 function parseTargets(raw: unknown): LivePlan["targets"] {
   if (!Array.isArray(raw)) return [];

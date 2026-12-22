@@ -32,6 +32,7 @@
 #include "panel_vs.h"    // kPanelVs (fxc, build.mjs)
 #include "overlay_ps.h"  // kOverlayPs (fxc, build.mjs)
 #include "overlay_vs.h"  // kOverlayVs
+#include "readback.h"
 
 volatile bool g_overlayBusy = false;
 
@@ -104,12 +105,6 @@ bool FileTime(const std::wstring& path, FILETIME* t) {
   return true;
 }
 
-std::wstring Trim(const std::wstring& s) {
-  size_t a = s.find_first_not_of(L" \t\r\n");
-  size_t b = s.find_last_not_of(L" \t\r\n");
-  return a == std::wstring::npos ? L"" : s.substr(a, b - a + 1);
-}
-
 const char kDefaultIni[] =
     "; EDEXO cockpit HUD (owner test only). Read again within a second when it changes; nothing to restart.\r\n"
     "; overlay: 1 draws the picture, 0 stops.\r\n"
@@ -168,24 +163,15 @@ bool SlotKey(SlotSet* t, const std::wstring& k, const std::wstring& v) {
 Settings ReadIni(const std::wstring& path) {
   Settings s;
   s.slot[0].present = true;
-  FILE* f = nullptr;
-  if (_wfopen_s(&f, path.c_str(), L"rt, ccs=UTF-8") != 0 || !f) return s;
-  wchar_t line[512];
-  while (fgetws(line, 512, f)) {
-    std::wstring l = line;
-    size_t c = l.find_first_of(L";#");
-    if (c != std::wstring::npos) l = l.substr(0, c);
-    size_t eq = l.find(L'=');
-    if (eq == std::wstring::npos) continue;
-    std::wstring k = Trim(l.substr(0, eq)), v = Trim(l.substr(eq + 1));
+  ReadIniFile(path, [&s](const std::wstring& k, const std::wstring& v) {
     int n = 0;
     wchar_t rest[32] = {};
     if (k.compare(0, 4, L"slot") == 0 && swscanf_s(k.c_str(), L"slot%d.%31s", &n, rest, 32) == 2 && n >= 2 &&
         n <= kMaxSlots) {
       SlotKey(&s.slot[n - 1], rest, v);
-      continue;
+      return;
     }
-    if (SlotKey(&s.slot[0], k, v)) continue;
+    if (SlotKey(&s.slot[0], k, v)) return;
     if (k == L"overlay") s.on = v != L"0";
     else if (k == L"image" && !v.empty()) s.image = v;
     else if (k == L"place") s.panel = v == L"panel";
@@ -195,8 +181,7 @@ Settings ReadIni(const std::wstring& path) {
       int e = 0;
       if (swscanf_s(v.c_str(), L"%d", &e) == 1) s.edit = e < 0 ? 0 : e > kMaxSlots ? 0 : e;
     }
-  }
-  fclose(f);
+  });
   s.slot[0].present = true;
   // slot K is there while slot K-1 is (EDEXO writes them in a row)
   for (int k = 1; k < kMaxSlots; ++k)
@@ -341,15 +326,9 @@ DWORD WINAPI Worker(void*) {
   }
   const std::wstring dir = Dir();
   const std::wstring ini = dir + L"\\edexo_hud.ini";
-  if (GetFileAttributesW(ini.c_str()) == INVALID_FILE_ATTRIBUTES) {
-    HANDLE h = CreateFileW(ini.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h != INVALID_HANDLE_VALUE) {
-      DWORD wrote = 0;
-      WriteFile(h, kDefaultIni, sizeof(kDefaultIni) - 1, &wrote, nullptr);
-      CloseHandle(h);
-      Log("overlay: wrote the default settings %ls", ini.c_str());
-    }
-  }
+  if (GetFileAttributesW(ini.c_str()) == INVALID_FILE_ATTRIBUTES &&
+      WriteBytes(ini, kDefaultIni, sizeof(kDefaultIni) - 1, /*onlyNew*/ true))
+    Log("overlay: wrote the default settings %ls", ini.c_str());
   FILETIME iniTime{}, imgTime{};
   std::wstring imgPath;
   LONG seenWritten[kMaxSlots] = {};
@@ -370,14 +349,9 @@ DWORD WINAPI Worker(void*) {
         for (int k = 0; k < kMaxSlots; ++k)
           if (now[k]) text += "slot" + std::to_string(k + 1) + " = " + std::to_string(now[k]) + "\r\n";
         const std::wstring tmp = dir + L"\\edexo_hud.seen.tmp", seen = dir + L"\\edexo_hud.seen";
-        HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (h != INVALID_HANDLE_VALUE) {
-          DWORD wrote = 0;
-          const BOOL ok = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &wrote, nullptr);
-          CloseHandle(h);
-          if (ok && MoveFileExW(tmp.c_str(), seen.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-            for (int k = 0; k < kMaxSlots; ++k) seenWritten[k] = now[k];
-          }
+        if (WriteBytes(tmp, text.data(), text.size()) &&
+            MoveFileExW(tmp.c_str(), seen.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+          for (int k = 0; k < kMaxSlots; ++k) seenWritten[k] = now[k];
         }
         seenAt = GetTickCount64();
       }
@@ -941,32 +915,6 @@ SurfaceMeshes& MeshesFor(UINT w, UINT h) {
   return *m;
 }
 
-bool ReadBack(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11Buffer* b, UINT offset, UINT bytes,
-              std::vector<uint8_t>* out) {
-  out->clear();
-  if (!b || !bytes) return false;
-  D3D11_BUFFER_DESC d;
-  b->GetDesc(&d);
-  if (offset >= d.ByteWidth || offset + bytes > d.ByteWidth) return false;
-  D3D11_BUFFER_DESC sd{};
-  sd.ByteWidth = (bytes + 15) & ~15u;
-  sd.Usage = D3D11_USAGE_STAGING;
-  sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-  ID3D11Buffer* st = nullptr;
-  if (FAILED(dev->CreateBuffer(&sd, nullptr, &st))) return false;
-  D3D11_BOX box{offset, 0, 0, offset + bytes, 1, 1};
-  ctx->CopySubresourceRegion(st, 0, 0, 0, 0, b, 0, &box);
-  D3D11_MAPPED_SUBRESOURCE m{};
-  bool ok = false;
-  if (SUCCEEDED(ctx->Map(st, 0, D3D11_MAP_READ, 0, &m))) {  // waits: once per panel mesh
-    out->assign(static_cast<const uint8_t*>(m.pData), static_cast<const uint8_t*>(m.pData) + bytes);
-    ctx->Unmap(st, 0);
-    ok = true;
-  }
-  st->Release();
-  return ok;
-}
-
 // The game's packed local position (PACKEDVERTEXDATAA), both of its forms (spec §13.6).
 void DecodePos(const UINT a[4], float p[3]) {
   const UINT e = (a[2] >> 24) & 0x7F;
@@ -1053,7 +1001,7 @@ PanelMesh* LearnMesh(ID3D11Device* dev, ID3D11DeviceContext* ctx, const DrawArgs
             a.count <= 96;
   std::vector<uint8_t> idx, vtx, inst, rec;
   const UINT isz = ifmt == DXGI_FORMAT_R32_UINT ? 4 : 2;
-  if (ok) ok = ReadBack(dev, ctx, ib, ioff + a.start * isz, a.count * isz, &idx);
+  if (ok) ok = ReadBuffer(dev, ctx, ib, ioff + a.start * isz, a.count * isz, &idx);
   UINT lo = 0xFFFFFFFF, hi = 0;
   std::vector<UINT> ids;
   for (size_t i = 0; ok && i + isz <= idx.size(); i += isz) {
@@ -1064,9 +1012,9 @@ PanelMesh* LearnMesh(ID3D11Device* dev, ID3D11DeviceContext* ctx, const DrawArgs
     hi = v > hi ? v : hi;
   }
   if (ok) ok = hi >= lo && hi - lo < 64 &&
-               ReadBack(dev, ctx, vbs[1], offs[1] + (static_cast<UINT>(a.base) + lo) * 40, (hi - lo + 1) * 40, &vtx);
+               ReadBuffer(dev, ctx, vbs[1], offs[1] + (static_cast<UINT>(a.base) + lo) * 40, (hi - lo + 1) * 40, &vtx);
   // the panel's record: its instance word 0 (slot 0, at the draw's start instance), then t33 at that index
-  if (ok && ReadBack(dev, ctx, vbs[0], offs[0] + a.startInstance * 8, 8, &inst)) {
+  if (ok && ReadBuffer(dev, ctx, vbs[0], offs[0] + a.startInstance * 8, 8, &inst)) {
     UINT recIndex = 0;
     memcpy(&recIndex, inst.data(), 4);
     ID3D11ShaderResourceView* t33 = nullptr;
@@ -1077,7 +1025,7 @@ PanelMesh* LearnMesh(ID3D11Device* dev, ID3D11DeviceContext* ctx, const DrawArgs
       ID3D11Buffer* rb = nullptr;
       if (res && SUCCEEDED(res->QueryInterface(__uuidof(ID3D11Buffer), reinterpret_cast<void**>(&rb))) && rb) {
         // the whole record: a copy of part of a structured buffer element is dropped by D3D (found in the self-test)
-        if (ReadBack(dev, ctx, rb, recIndex * 336, 336, &rec)) {
+        if (ReadBuffer(dev, ctx, rb, recIndex * 336, 336, &rec)) {
           UINT boneBase = 0;
           memcpy(&boneBase, rec.data(), 4);
           mesh.rigid = boneBase == 0;

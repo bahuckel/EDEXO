@@ -9,7 +9,7 @@ import type { EddnWatch } from "./eddn/eddnWatch.js";
 import { fetchGalacticRecords, readGalacticRecordsStatus } from "./galacticRecords.js";
 import { readPoiStatus } from "./edastroPoi.js";
 import { readCarrierStatus } from "./edastroCarriers.js";
-import { setCodexFirstLowChanceKept } from "./snapshot.js";
+import { setCodexFirstLowChanceKept } from "./bodyDecorations.js";
 
 type NoticesKeys =
   | "getNotifySettings"

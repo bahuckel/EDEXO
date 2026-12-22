@@ -16,7 +16,7 @@ import { metalLine, withMetalMix, type BoxelMetal, type MetalLevel } from "./met
 import { ageClassLine, type SystemAgeClass } from "./systemAgeClass.js";
 import { PLANET_ODDS, type PlanetStatsRow } from "./planetOddsTable.js";
 import { PLANET_MIX } from "./planetMixTable.js";
-import { systemRolls } from "./stellarPlacement.js";
+import { agePathOfRolls, systemRolls } from "./stellarPlacement.js";
 import { STAR_CLASSES, starClassIndex } from "./galaxyTraits.js";
 
 /**
@@ -266,7 +266,7 @@ const statsOf = (r: PlanetStatsRow): PlanetStats => ({
 export function planetDice(code: string, address: bigint): { path: "A" | "B"; richness: number } {
   const at = code === "a" ? 1 : 0;
   const v = systemRolls(address, 14);
-  const b = v[1 + at]! % 100 > 50;
+  const b = agePathOfRolls(v, at) !== "a";
   const phase = (b ? 8 : 7) + at;
   return { path: b ? "B" : "A", richness: Math.floor((v[phase - 4]! % 50) / 5) };
 }
