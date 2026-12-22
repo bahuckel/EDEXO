@@ -28,6 +28,7 @@ import { regionalSpeciesCount } from "./regionSpeciesData.js";
 import { REGION_PRIOR_WEIGHT, speciesLogScore, TERM_DAMPING } from "./speciesLikelihood.js";
 import { valueForNumericPath, valueForCategoricalPath } from "./exomasteryBodyValues.js";
 import { splitColumnLabel, splitContributions, splitFacts, type SplitInputs } from "./speciesSplit.js";
+import { takeoverNote, type TakeoverNote } from "./takeoverPower.js";
 
 export type ChanceWhyLine = NonNullable<SpeciesMatch["chanceWhy"]>[number];
 
@@ -196,6 +197,17 @@ function regionNudges(rows: SpeciesMatch[], inputs: CandidateInputs & { scan: Pl
   return out;
 }
 
+const shortPct = (p: number) => `${p.toFixed(p < 10 ? 1 : 0)} %`;
+
+/** More candidates than signals: how often the genus gets one here, and what it read before its rivals were counted. */
+function takeoverLine(genus: string, t: TakeoverNote): string {
+  const rivals = t.hidden ? ` (${t.hidden} counted too, its rows are switched off)` : "";
+  return (
+    `${t.candidates} genera compete for ${t.signals} signal${t.signals === 1 ? "" : "s"}${rivals}: against these rivals ` +
+    `${genus} gets one ${shortPct(t.now)} of the time, ${shortPct(t.before)} without counting them (DSS lists, Spansh dump)`
+  );
+}
+
 export function explainChances(
   matches: SpeciesMatch[],
   b: BodyExoState,
@@ -247,6 +259,13 @@ export function explainChances(
       // How often rows at this chance came true (1.2.19, F3): the trust in the number, not a reason for it.
       // Judged on the chance as shown: the table was built on the corrected chances (chanceCalibration.ts); a corrected
       // row says what it was (chanceRecalibration.ts, 2026-11-02).
+      const takeover = takeoverNote(m);
+      if (takeover) {
+        // The bands below were measured on the chances without the rivals: they say nothing about this one.
+        lines.push({ label: takeoverLine(genus, takeover), weight: null, kind: "calibration" });
+        m.chanceWhy = lines;
+        continue;
+      }
       const before = m.chanceBeforeRecal;
       const calibration = calibrationLine(root, genus, m.presenceProbabilityPercent, !!b.genusHints?.length);
       if (before != null && b.genusHints?.length && m.presenceProbabilityPercent === DSS_MIN_PCT && before < DSS_MIN_PCT) {

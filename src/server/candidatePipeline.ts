@@ -35,6 +35,7 @@ import { applyGenusPrior, rescueByGenusPrior, vetoUnseenGenera } from "./genusPr
 import { applyMeasuredOdds } from "./measuredOdds.js";
 import { orderConchaPair } from "./conchaOrder.js";
 import { recalBodyFacts, recalibrateChances } from "./chanceRecalibration.js";
+import { applyTakeoverPower } from "./takeoverPower.js";
 import { collectResolvedOrganicLockSpeciesIds } from "./organicLocks.js";
 import { ownGenusEvidence } from "../shared/genusEvidence.js";
 import { isBacteriumSpeciesEntry } from "../shared/speciesBacterium.js";
@@ -92,24 +93,29 @@ export interface HiddenGenus {
 }
 
 /**
- * With Bacterium left out of the search (the owner's switch; off in a new profile), whether it could still grow here:
- * a Bacterium row passes the gates on its own (not put back to fill the count). Before a DSS only.
+ * With Bacterium left out of the search (the owner's switch; off in a new profile), its rows that could still grow here:
+ * they pass the gates on their own (not put back to fill the count). Before a DSS only.
  *
- * Owner 2026-12-15 ("judge as if on"): with it off, a body whose other candidate genera numbered its signals was
- * called "certain", and was wrong 66-73 % of the time (Bacterium took a slot; with it on: 0.04 %; docs/perf/1.4.7/
- * bact-off/measure.py). The signal-count verdict and the genus chances count it; its rows stay hidden.
+ * Judged as if it were on: with it left out, a body whose other candidate genera numbered its signals was called
+ * "certain", and was wrong 66-73 % of the time (Bacterium took a slot; with it on: 0.04 %). The signal-count verdict
+ * and the genus chances count it; its rows stay hidden.
  */
-export function hiddenBacteriumGenus(
+export function hiddenBacteriumRows(
   b: BodyExoState,
   inputs: CandidateInputs & { scan: PlanetScan },
   db: SpeciesDatabase,
   root: string,
-): HiddenGenus | null {
-  if (b.genusHints?.length || !b.biologicalSignals) return null;
+): SpeciesMatch[] {
+  if (b.genusHints?.length || !b.biologicalSignals) return [];
   const only: SpeciesDatabase = { ...db, species: db.species.filter(isBacteriumSpeciesEntry) };
-  if (!only.species.length) return null;
+  if (!only.species.length) return [];
   const { matches } = matchCandidates(b, inputs, only, root, { includeBacterium: true });
-  const row = matches.find((m) => !m.unlikely && !m.entry.predictionUnsupported && !m.restoredForSignalCount);
+  return (matches as SpeciesMatch[]).filter((m) => !m.unlikely && !m.entry.predictionUnsupported && !m.restoredForSignalCount);
+}
+
+/** The genus of {@link hiddenBacteriumRows}, or null when none could grow here. */
+export function hiddenGenusOf(rows: readonly SpeciesMatch[]): HiddenGenus | null {
+  const row = rows[0];
   return row ? { dir: row.entry.genusDataDir, name: row.entry.genus?.trim() || row.entry.genusDataDir } : null;
 }
 
@@ -131,12 +137,8 @@ export function splitInputsFor(
   };
 }
 
-/**
- * Everything after the matcher that decides which rows are shown and at what chance, in order.
- * Mutates `matches` (flags and percentages) as each pass always has.
- * Returns the genera the fitted tables re-split (for the rows' "why this chance").
- */
-export function rankCandidates(
+/** The ranking model, the floors and every pass that decides which rows are shown; see {@link rankCandidates}. */
+function rankAndFloor(
   matches: SpeciesMatch[],
   b: BodyExoState,
   inputs: CandidateInputs,
@@ -180,14 +182,41 @@ export function rankCandidates(
   // Order only, after every floor: Concha labiata or renibus leads by gravity (conchaOrder.ts), unless
   // the tables have ordered Concha already.
   if (!split.has("Concha")) orderConchaPair(matches, scan);
+  return split;
+}
+
+/**
+ * Everything after the matcher that decides which rows are shown and at what chance, in order.
+ * Mutates `matches` (flags and percentages) as each pass always has.
+ * Returns the genera the fitted tables re-split (for the rows' "why this chance").
+ *
+ * `hiddenRows` ({@link hiddenBacteriumRows}, with Bacterium left out of the search) never reach the list; the chances
+ * are worked out as if they were in it.
+ */
+export function rankCandidates(
+  matches: SpeciesMatch[],
+  b: BodyExoState,
+  inputs: CandidateInputs,
+  store: GameStateStore,
+  db: SpeciesDatabase,
+  root: string,
+  hiddenRows: readonly SpeciesMatch[] = [],
+): Set<string> {
+  const { scan, ctx } = inputs;
+  // Copies, taken before anything is ranked: the same passes over the list as it would be with the hidden rows.
+  const asIfOn = hiddenRows.length ? [...matches, ...hiddenRows].map((m) => ({ ...m })) : null;
+  if (asIfOn) rankAndFloor(asIfOn, b, inputs, store, db, root);
+  const split = rankAndFloor(matches, b, inputs, store, db, root);
   markSampledDespiteUnlikely(matches, b, db);
-  // Last, on the chances as shown: the maps were fitted on them (chanceRecalibration.ts; owner, 2026-11-02 and 2026-11-26).
+  // On the chances as shown: the maps were fitted on them (chanceRecalibration.ts; owner, 2026-11-02 and 2026-11-26).
   recalibrateChances(matches, !!b.genusHints?.length, root, recalBodyFacts(scan, b.biologicalSignals));
   /*
     Before a DSS too, one genus's species add up to at most 100 % (review 2026-11-10 A6: Tussock read 174.7 % on a
     7-signal body). After the map, so the floors and the fitted map see the numbers they were measured on.
   */
   if (!b.genusHints?.length) capGenusTotals(matches);
+  // Last: more candidate genera than signals, and each one's chance against the others (takeoverPower.ts).
+  applyTakeoverPower(matches, b, scan, ctx, db, root, asIfOn);
   return split;
 }
 
@@ -240,6 +269,6 @@ export function runCandidatePipeline(
   const run = matchCandidates(b, withScan, db, root, opts);
   // The matcher's rows before the tab's decoration; no pass below reads a photo or a price.
   const matches = run.matches as SpeciesMatch[];
-  rankCandidates(matches, b, withScan, store, db, root);
+  rankCandidates(matches, b, withScan, store, db, root, opts.includeBacterium ? [] : hiddenBacteriumRows(b, withScan, db, root));
   return { inputs: withScan, run, matches };
 }

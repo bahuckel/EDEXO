@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { BodyExoState, SpeciesMatch } from "../src/shared/types.js";
 import path from "node:path";
 import { genusCertaintyForBody } from "../src/server/bodyDecorations.js";
-import { hiddenBacteriumGenus } from "../src/server/candidatePipeline.js";
+import { hiddenBacteriumRows, hiddenGenusOf } from "../src/server/candidatePipeline.js";
 import { loadSpeciesDatabaseFromTree } from "../src/server/speciesTreeLoader.js";
 import type { PlanetScan } from "../src/shared/types.js";
 
@@ -164,10 +164,10 @@ describe("genusCertaintyForBody", () => {
     } as unknown as PlanetScan;
     const b = { biologicalSignals: 4, systemAddress: 1, bodyId: 2 } as unknown as BodyExoState;
     const inputs = (scan: PlanetScan) => ({ scan, rec: null, ctx: { parentStarType: "Y" } as never, journalHost: null });
-    expect(hiddenBacteriumGenus(b, inputs(leamao), db, root)).toEqual({ dir: "bacterium", name: "Bacterium" });
+    expect(hiddenGenusOf(hiddenBacteriumRows(b, inputs(leamao), db, root))).toEqual({ dir: "bacterium", name: "Bacterium" });
     const airless = { ...leamao, Atmosphere: "", AtmosphereType: "None", AtmosphereComposition: [], SurfacePressure: 0 } as unknown as PlanetScan;
-    expect(hiddenBacteriumGenus(b, inputs(airless), db, root)).toBeNull();
+    expect(hiddenGenusOf(hiddenBacteriumRows(b, inputs(airless), db, root))).toBeNull();
     const dss = { ...b, genusHints: [{ Genus_Localised: "Osseus" }] } as unknown as BodyExoState;
-    expect(hiddenBacteriumGenus(dss, inputs(leamao), db, root)).toBeNull();
+    expect(hiddenGenusOf(hiddenBacteriumRows(dss, inputs(leamao), db, root))).toBeNull();
   });
 });

@@ -96,7 +96,9 @@ licence ([`data/LICENSE-DATA.txt`](data/LICENSE-DATA.txt)). The EDAstro-derived 
   where it is logged most;
 - `data/exomastery/genus-prior.json` — how often each genus is found on bodies of each planet type,
   signal count, atmosphere, temperature band, pressure band, gravity band, host star class and volcanism,
-  counted from the DSS genus lists in the Spansh galaxy dump.
+  counted from the DSS genus lists in the Spansh galaxy dump;
+- `data/exomastery/takeover-power.json` — how strongly each genus competes for a signal under those same
+  conditions when more genera could grow than the body has signals, fitted on the same DSS genus lists.
 
 Releases 1.1.0 to 1.2.7 shipped these under the MIT notice by mistake; they were always under
 CC BY-NC-SA 3.0. Data the app downloads from EDAstro on the user's machine (phenomena, carriers,

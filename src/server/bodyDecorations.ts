@@ -131,7 +131,7 @@ export function syncRarity(store: GameStateStore, db: SpeciesDatabase): void {
  * commander is actually shown, or "certain" means nothing.
  *
  * `hidden`: a genus that could grow here but whose rows are not shown (Bacterium with the switch off;
- * candidatePipeline.ts hiddenBacteriumGenus). It counts as a candidate, so "certain" means the same with the switch
+ * candidatePipeline.ts hiddenGenusOf). It counts as a candidate, so "certain" means the same with the switch
  * on or off (owner 2026-12-15).
  */
 export function genusCertaintyForBody(

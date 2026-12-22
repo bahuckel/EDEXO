@@ -488,6 +488,10 @@ same way: rules say where a species can grow, and records of where it has grown 
 - **How often each genus is on a body like this one** — by planet type, signal count, atmosphere,
   temperature, pressure, gravity, star and volcanism — comes from the 2.8 million bodies with a DSS genus
   list in Spansh's galaxy dump.
+- **When more genera could grow than there are signals**, they compete for them: how often each one wins on a body of
+  that kind is measured on the same DSS lists, and the chances add up to the signal count. On a high metal content
+  world with thin carbon dioxide at 200-300 K and one signal, Bacterium gets it about five times in six, Stratum once.
+  Bacterium counts as a rival even when you have it switched off.
 - **The same year of finds** sets the measured limits — the temperatures a species really reaches,
   the colour stars it never grows under, the places it is never found — and a hold-out set of bodies no
   part of the model is built from judges every change: no change ships if it hides a species those finds
@@ -502,6 +506,8 @@ Every candidate carries a **Chance here** figure — how often a species with th
 actually be on a body like this one. It is the one percentage in the app that has been calibrated
 against real outcomes: on 372,812 EDDN bodies where every species is known (1.4.0), the 90-100 % band
 comes in at 99.1 % and the 0-10 % band at 3.5 % before a DSS.
+Where more genera could grow than there are signals, the genus chances are checked on DSS lists of systems the fit never
+saw: what the app says is on average about one percentage point from what is there.
 
 Candidates below **1 %** are moved behind _show unlikely_ rather than listed. The rule is no misses
 first: a list of three where one is right beats a list of one that is wrong. The floor was 5 % until

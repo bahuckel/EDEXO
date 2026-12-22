@@ -43,6 +43,7 @@ import { clearSpeciesRarityCache } from "./speciesRarityData.js";
 import { clearSpeciesSplitCache } from "./speciesSplit.js";
 import { clearSpeciesTablesCache } from "./speciesTables.js";
 import { clearGenusPhotosFolderCache } from "./speciesTreeLoader.js";
+import { clearTakeoverPowerCache } from "./takeoverPower.js";
 import { clearStarlightRangesCache } from "./starlightRanges.js";
 
 /**
@@ -96,6 +97,7 @@ export function reloadSpeciesDerivedCaches(): void {
   clearFirmTemperatureEdgesCache();
   clearChanceCalibrationCache();
   clearChanceRecalibrationCache();
+  clearTakeoverPowerCache();
   clearSpatialCatalogueCache();
   clearBoxelNebulaCache();
   clearRegionMapCache();

@@ -28,7 +28,7 @@ import { getProjectRoot } from "./paths.js";
 import type { GameStateStore } from "./gameState.js";
 import { shownSpeciesMatches, speciesMatchesCriteria } from "./matchSpecies.js";
 import { buildSpeciesMatchContext } from "./speciesMatchContext.js";
-import { candidateInputs, hiddenBacteriumGenus, matchCandidates, rankCandidates, splitInputsFor } from "./candidatePipeline.js";
+import { candidateInputs, hiddenBacteriumRows, hiddenGenusOf, matchCandidates, rankCandidates, splitInputsFor } from "./candidatePipeline.js";
 import { explainChances } from "./chanceWhy.js";
 import { resolveSpeciesPhoto } from "./speciesPhotos.js";
 import { lookupPrice, type PriceIndex } from "./priceList.js";
@@ -440,8 +440,11 @@ export function computeBodyUncached(
     );
     matches = markExomasteryZeroHabitatMatches(matches);
   }
+  // Bacterium switched off: still counted towards the signals where it could grow, its rows hidden (owner 2026-12-15).
+  const hiddenRows = store.includeBacteriumInSearch ? [] : hiddenBacteriumRows(b, { ...inputs, scan: mergedScan }, db, root);
+  const hiddenGenus = hiddenGenusOf(hiddenRows);
   // Ranking, genus split, floors, genus prior, veto, measured odds, Concha order (candidatePipeline.ts).
-  const splitGenera = rankCandidates(matches, b, inputs, store, db, root);
+  const splitGenera = rankCandidates(matches, b, inputs, store, db, root, hiddenRows);
   // The facts behind each shown row's number, for its [?] (plan 1.7): read only, body tab only.
   explainChances(matches, b, inputs, root, {
     splitGenera,
@@ -548,11 +551,6 @@ export function computeBodyUncached(
     db,
     includeBacterium: store.includeBacteriumInSearch,
   });
-
-  // Bacterium switched off: still counted towards the signals where it could grow, its rows hidden (owner 2026-12-15).
-  const hiddenGenus = store.includeBacteriumInSearch
-    ? null
-    : hiddenBacteriumGenus(b, { ...inputs, scan: mergedScan }, db, root);
 
   // Last, so no later copy of a row builds it (lazyMatchDetail.ts).
   if (scanForExo) {
