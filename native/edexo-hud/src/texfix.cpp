@@ -651,7 +651,7 @@ void TexFixWritten(ID3D11Resource* r) {
     if (e.res == r && e.floor >= 0) e.floor = -2;
 }
 
-void TexFixLogStats() {
+void TexFixLogStats(bool log) {
   const LONG cleaned = InterlockedExchange(&g_cleanDraws, 0);
-  if (cleaned) Log("  texture fix: %ld draws read clean copies", cleaned);
+  if (log && cleaned) Log("  texture fix: %ld draws read clean copies", cleaned);
 }

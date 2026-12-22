@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
-import { crc32, listZip, readZipEntry, ZipWriter } from "../src/server/backupZip.js";
+import { listZip, readZipEntry, ZipWriter } from "../src/server/backupZip.js";
 
 const dirs: string[] = [];
 const tmp = () => {
@@ -48,11 +48,6 @@ describe("when the archive file itself fails (code review, 2026-10-14)", () => {
 });
 
 describe("backup zip", () => {
-  it("computes the standard CRC-32", () => {
-    expect(crc32(Buffer.from("123456789"))).toBe(0xcbf43926);
-    expect(crc32(Buffer.from("6789"), crc32(Buffer.from("12345")))).toBe(0xcbf43926);
-  });
-
   it("writes files and buffers that read back exactly, with names and times", async () => {
     const d = tmp();
     const big = Buffer.alloc(3_000_000);

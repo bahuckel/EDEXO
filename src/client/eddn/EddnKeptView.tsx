@@ -11,6 +11,7 @@ import { csvFileName, downloadCsv, toCsv } from "../csv";
 import { useConfirm, useToast } from "../ui/feedback";
 import { EDDN_GROUPS, eddnBodySummary, eddnCollect, eddnValueText, nextEddnSort, type EddnBodyDetail, type EddnSort } from "./eddnCollectClient";
 import { EddnSortHead } from "./EddnSortHead";
+import { useTabInFront } from "../tabs/TabHost";
 
 const SIZE = 100;
 
@@ -56,6 +57,7 @@ const when = (iso: string) => (iso ? `${iso.slice(5, 10)} ${iso.slice(11, 16)}` 
 
 export function EddnKeptView({ status }: { status: EddnCollectStatusDTO | null }) {
   const [draft, setDraft] = useState("");
+  const inFront = useTabInFront();
   const [q, setQ] = useState("");
   const [rule, setRule] = useState("");
   const [sort, setSort] = useState<EddnSort>({ key: "keptAt", dir: -1 });
@@ -72,10 +74,11 @@ export function EddnKeptView({ status }: { status: EddnCollectStatusDTO | null }
   }, [q, rule, sort, page]);
 
   useEffect(() => {
+    if (!inFront) return;
     void load();
     const t = setInterval(() => void load(), 5000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [inFront, load]);
 
   useEffect(() => {
     if (!open) {

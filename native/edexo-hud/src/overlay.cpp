@@ -1472,8 +1472,9 @@ void OverlayAfterPanelDraw(ID3D11DeviceContext* ctx) {
 LONG OverlayDumpRound() { return g_dumpRound; }
 bool OverlayDumpWanted() { return g_dumpWanted != 0; }
 
-void OverlayLogStats() {
+void OverlayLogStats(bool log) {
   const LONG frames = InterlockedExchange(&g_liveFrames, 0);
-  if (r_draws || frames) Log("  overlay: %llu panel draws with the picture, %ld live frames from EDEXO", r_draws, frames);
+  if (log && (r_draws || frames))
+    Log("  overlay: %llu panel draws with the picture, %ld live frames from EDEXO", r_draws, frames);
   r_draws = 0;
 }

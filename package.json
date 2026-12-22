@@ -16,7 +16,7 @@
   "type": "module",
   "main": "electron/main.cjs",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.2"
   },
   "scripts": {
     "dev": "concurrently -k -n app,api \"vite\" \"tsx watch src/server/devEntry.ts --host 127.0.0.1 --port 7111\"",

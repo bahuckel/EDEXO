@@ -3,10 +3,10 @@
   for a name the map has no point for, with the picked Spansh systems marked (1.4.4 refactor: moved out of
   GalaxyMap3D.tsx as it was; the box's text and open state stay in the component).
 */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type RefObject } from "react";
 import type { FindLayerHit } from "../galaxy3d/FindBox";
 import { SEARCH_COLOUR, type SpanshFindHit } from "../galaxy3d/mapConstants";
-import { GALAXY_LAYERS, layerPointText, type GalaxyLayerDTO } from "@shared/galaxyLayers.js";
+import { GALAXY_LAYERS, layerPointText, type GalaxyLayerDTO, type GalaxyLayerKind } from "@shared/galaxyLayers.js";
 import type { RegionOutlines } from "@shared/regionBorders.js";
 import type { GalaxyFindDTO } from "@shared/types";
 import { useKeptState } from "../useKeptState";
@@ -20,6 +20,7 @@ export function useFindBox({
   regionAnchors,
   extraData,
   setExtraData,
+  layerAsked,
   engine,
 }: {
   findText: string;
@@ -27,6 +28,8 @@ export function useFindBox({
   regionAnchors: RegionOutlines["anchors"];
   extraData: ExtraData;
   setExtraData: Setter<ExtraData>;
+  /** The layer lists on their way, shared with useExtraLayers: each is asked for once. */
+  layerAsked: RefObject<Set<GalaxyLayerKind>>;
   engine: EngineRef;
 }) {
   // ------------------------------------------------------------------------------ the Find box
@@ -62,15 +65,17 @@ export function useFindBox({
   useEffect(() => {
     if (findText.trim().length < 2) return;
     for (const kind of ["ggg", "helium", "bookmarks", "guardian", "thargoid", "planetary"] as const) {
-      if (extraData[kind]) continue;
+      if (extraData[kind] || layerAsked.current.has(kind)) continue;
+      layerAsked.current.add(kind);
       void fetch(`/api/galaxy/layers?kind=${kind}`)
         .then(jsonOrNull<GalaxyLayerDTO>)
         .then((d: GalaxyLayerDTO | null) => {
           if (d) setExtraData((prev) => (prev[kind] ? prev : { ...prev, [kind]: d }));
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => layerAsked.current.delete(kind));
     }
-  }, [findText, extraData, setExtraData]);
+  }, [findText, extraData, setExtraData, layerAsked]);
   /*
     Spansh (owner, 2026-10-06: "add a spansh or EDSM API query to the search there similar to the main
     UI, the user searches for a system, it gets fetched and placed where it should be"): a system the map

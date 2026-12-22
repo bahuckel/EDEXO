@@ -188,8 +188,7 @@ export function buildSnapshot(
   // Landable bodies the ship only AutoScanned: their biology is unknown until the FSS (autoScanOnly.ts).
   if (!bootLoading && focusAddr != null && !store.isShowingRemoteSystem(focusAddr)) {
     for (const b of autoScanOnlyBodies(store, focusAddr)) {
-      const c = computeAutoScanOnlyBody(b, store, db, getCachedPrices());
-      if (c) bodies.push(c);
+      bodies.push(computeAutoScanOnlyBody(b, store, db));
     }
   }
 

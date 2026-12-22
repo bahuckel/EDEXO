@@ -10,6 +10,7 @@ import { csvFileName, downloadCsv, toCsv } from "../csv";
 import { useConfirm, useToast } from "../ui/feedback";
 import { EddnSortHead } from "./EddnSortHead";
 import { eddnCollect, nextEddnSort, type EddnSort } from "./eddnCollectClient";
+import { useTabInFront } from "../tabs/TabHost";
 
 const SIZE = 100;
 
@@ -34,6 +35,7 @@ const CSV = [
 
 export function EddnCodexView() {
   const [draft, setDraft] = useState("");
+  const inFront = useTabInFront();
   const [q, setQ] = useState("");
   // On by default (owner 2026-12-08): the ledger hears tens of thousands of entries, the new ones are the point.
   const [newOnly, setNewOnly] = useState(true);
@@ -48,10 +50,11 @@ export function EddnCodexView() {
     if (d) setData(d);
   }, [q, newOnly, page, sort]);
   useEffect(() => {
+    if (!inFront) return;
     void load();
     const t = setInterval(() => void load(), 5000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [inFront, load]);
 
   const confirm = useConfirm();
   const toast = useToast();

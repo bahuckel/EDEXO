@@ -183,10 +183,11 @@ export function filesOfCommander(files: readonly string[], fid: string): string[
 /**
  * A live line's file names another commander. The lists leave other commanders' files out, but a file the game has
  * only just started names nobody until its Commander line: the live tail can be following it when that line arrives.
- * From then on its lines are not this run's (read again as the file grows, so the answer is current).
+ * From then on its lines are not this run's. A file that names nobody yet is read again as it grows; a commander once
+ * found is final.
  */
 export function isOtherCommandersJournal(file: string, fid: string): boolean {
-  const h = readJournalHead(file);
+  const h = readJournalHead(file, true);
   return !!h?.fid && h.fid !== fid;
 }
 

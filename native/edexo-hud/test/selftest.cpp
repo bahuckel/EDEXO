@@ -1,7 +1,7 @@
 // edexo_hud.dll's test without the game (native/edexo-hud/build.mjs --test). Headless: a hardware device through the
 // DLL, no window. Checks: every forwarded export points at Windows' own; a forwarded call answers as Windows does; a
 // vertex shader drawing with a texture shaped like a cockpit panel surface (2200x1800) is taken as a panel shader and
-// one with a square texture is not; the summary and the cb0 rows 4..7 sample reach the log. P2: the overlay draws the
+// one with a square texture is not; the summary reaches the log. P2: the overlay draws the
 // test picture (a red BMP) into the configured area of the 2200x1800 surface and nowhere else, the game's pipeline
 // state is as it was after the panel draw, and a `dump` request saves the surface as PNG. Step 3: with `image = live`
 // the DLL connects to the pipe (this test is its server, as EDEXO is), draws the frame keeping its shape with
@@ -1079,9 +1079,6 @@ int wmain(int argc, wchar_t** argv) {
         "log: place = panel turns the picture linear for an sRGB target");
   Check(log.find("t2 2200x1800") != std::string::npos, "log: the panel draw with its 2200x1800 surface");
   Check(log.find("1000x1000") == std::string::npos, "log: the square texture never counted as a panel");
-  Check(log.find("(1.0000 2.0000 3.0000 4.0000) (5.0000 6.0000 7.0000 8.0000) (9.0000 10.0000 11.0000 12.0000) "
-                 "(13.0000 14.0000 15.0000 16.0000)") != std::string::npos,
-        "log: cb0 rows 4..7 read back exactly");
   Check(log.find("FAULT") == std::string::npos, "log: no faults");
   Check(log.find("connected to EDEXO (slot 1 only)") != std::string::npos &&
             log.find("connected to EDEXO (HUD slots)") != std::string::npos,

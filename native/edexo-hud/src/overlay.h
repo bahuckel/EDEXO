@@ -19,7 +19,7 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
                             const DrawArgs& a);
 void OverlayAfterPanelDraw(ID3D11DeviceContext* ctx);
 // One line for the 10 s summary: draws with the picture, live frames received.
-void OverlayLogStats();
+void OverlayLogStats(bool log);
 // A dump request is open (a `dump` file beside the log), and which one (geometry.cpp logs a round's first draws).
 bool OverlayDumpWanted();
 LONG OverlayDumpRound();

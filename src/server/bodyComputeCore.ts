@@ -2,7 +2,7 @@
  * Computing one body for the app: the shared exomastery summary, ambiguity, the per-body cache and computeBody
  * (1.4.4 §4).
  */
-import { getCachedPrices, getCachedSpeciesDatabase, onSpeciesReload, speciesGeneration } from "./speciesDb.js";
+import { getCachedSpeciesDatabase, onSpeciesReload, speciesGeneration } from "./speciesDb.js";
 import { geologyForBody } from "./geology.js";
 import { eddnLedgerStatus } from "./eddnLedger.js";
 import { unknownPlantSlots } from "../shared/unknownPlants.js";
@@ -210,16 +210,26 @@ export function computeBody(
   prices: PriceIndex,
   store: GameStateStore,
 ): BodyComputed {
-  const root = getProjectRoot();
+  return cachedBody(b.key, b, db, store, () => computeBodyUncached(b, db, prices, store));
+}
+
+/** The body's result kept under `key`, worked out again when something it is built from has changed. */
+function cachedBody(
+  key: string,
+  b: BodyExoState,
+  db: SpeciesDatabase,
+  store: GameStateStore,
+  compute: () => BodyComputed,
+): BodyComputed {
   // Physics, not value: a sold system keeps its gravity, materials, composition and host star.
   const explorationRec = store.physicsExplorationScan(bodyKey(b.systemAddress, b.bodyId));
-  const signature = computeBodyCacheSignature(b, store, explorationRec, root, db);
-  const cached = computeBodyCache.get(b.key);
+  const signature = computeBodyCacheSignature(b, store, explorationRec, getProjectRoot(), db);
+  const cached = computeBodyCache.get(key);
   if (cached && cached.signature === signature) return cached.value;
 
-  const value = computeBodyUncached(b, db, prices, store);
+  const value = compute();
   if (computeBodyCache.size >= COMPUTE_BODY_CACHE_MAX) computeBodyCache.clear();
-  computeBodyCache.set(b.key, { signature, value });
+  computeBodyCache.set(key, { signature, value });
   return value;
 }
 
@@ -234,21 +244,37 @@ export function computeAutoScanOnlyBody(
   b: BodyExoState,
   store: GameStateStore,
   db: SpeciesDatabase = getCachedSpeciesDatabase(),
-  prices: PriceIndex = getCachedPrices(),
-): BodyComputed | null {
-  const computed = computeBody({ ...b, key: `${b.key}#autoscan` }, db, prices, store);
-  return {
-    ...computed,
-    state: b,
-    matches: [],
-    genusCertainty: null,
-    genusLikelihoods: null,
-    ambiguityNote: null,
-    exoPayoutRange: null,
-    exoDataAlerts: [],
-    dssGenusOrphanHints: [],
-    unknownPlants: [],
-  };
+): BodyComputed {
+  const value = cachedBody(`${b.key}#autoscan`, b, db, store, () => {
+    const inputs = candidateInputs(b, store);
+    const { rec, scan, ctx } = inputs;
+    // Matched only for the estimated temperature: none of what follows it in a full run (ranking, cards, payout) is
+    // shown for these bodies, and it took nine tenths of the time.
+    const run = scan?.PlanetClass?.trim()
+      ? matchCandidates(b, { ...inputs, scan }, db, getProjectRoot(), { includeBacterium: store.includeBacteriumInSearch })
+      : null;
+    return {
+      state: b,
+      mergedScan: scan,
+      bodyScanDetail: run && scan ? buildBodyScanExomasteryDetail(scan, rec) : null,
+      tabLabel: bodyTabLabel(b, store),
+      matches: [],
+      genusFilterActive: run ? run.genusFilterActive : !!b.genusHints?.length,
+      genusCertainty: null,
+      genusLikelihoods: null,
+      ambiguityNote: null,
+      estimatedSurfaceTempK: run?.estimatedSurfaceTempK ?? null,
+      speciesMatchContext: ctx,
+      approximateMatchingUsed: run?.approximateMatchingUsed ?? false,
+      ...(run ? { exoMarkerBasis: exoMarkerBasis(b) } : {}),
+      geology: geologyForBody({ body: b, scan, region: ctx?.regionName, codexLogged: store.codexMapLogged }),
+      exoPayoutRange: null,
+      exoDataAlerts: [],
+      dssGenusOrphanHints: [],
+      unknownPlants: [],
+    };
+  });
+  return { ...value, state: b };
 }
 
 export function computeBodyUncached(

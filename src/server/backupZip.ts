@@ -4,8 +4,7 @@
  * No dependency: Node's zlib does the deflate, this file does the container. The writer streams each
  * file through `deflateRaw` into the archive, so a 300 MB journal folder never sits in memory; sizes
  * and the CRC travel in a data descriptor after each entry (general purpose bit 3), which Windows
- * Explorer, 7-Zip and `unzip` all read. The CRC is computed here rather than with `zlib.crc32`
- * because the console builds run on Node 18, which does not have it.
+ * Explorer, 7-Zip and `unzip` all read.
  *
  * **Copying an entry from another zip** (`addCopy`) moves its compressed bytes as they are — no
  * inflate/deflate — after checking them against their CRC. That is what makes every backup complete
@@ -19,23 +18,7 @@
 import { createReadStream, createWriteStream, type WriteStream } from "node:fs";
 import { open, stat } from "node:fs/promises";
 import { Readable } from "node:stream";
-import { createDeflateRaw, createInflateRaw, inflateRawSync } from "node:zlib";
-
-const CRC_TABLE = (() => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    t[n] = c >>> 0;
-  }
-  return t;
-})();
-
-export function crc32(buf: Uint8Array, prev = 0): number {
-  let c = (prev ^ 0xffffffff) >>> 0;
-  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]!) & 0xff]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
+import { crc32, createDeflateRaw, createInflateRaw, inflateRawSync } from "node:zlib";
 
 const MAX_32 = 0xffffffff;
 

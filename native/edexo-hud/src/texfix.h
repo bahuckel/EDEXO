@@ -31,4 +31,4 @@ void TexFixAfter(ID3D11DeviceContext* c);
 // The render thread: the game wrote this resource (copy, update, mips); a clean copy of it is made again.
 void TexFixWritten(ID3D11Resource* r);
 // One line for the 10 s summary.
-void TexFixLogStats();
+void TexFixLogStats(bool log);

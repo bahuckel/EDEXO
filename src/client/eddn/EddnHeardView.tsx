@@ -9,6 +9,7 @@ import { CopySystemButton } from "../CopySystemButton";
 import { csvFileName, downloadCsv, toCsv } from "../csv";
 import { eddnTabStore, useEddnTab } from "./eddnTabStore";
 import { fetchEddnFeed, type EddnFeedPage, type EddnFeedRow } from "./eddnFeedClient";
+import { useTabInFront } from "../tabs/TabHost";
 
 const KIND_TEXT: Record<EddnFeedRow["kind"], string> = { scan: "Scan", signals: "Signals", organic: "Organic", codex: "Codex" };
 const LIMIT = 500;
@@ -25,6 +26,7 @@ const CSV = [
 
 export function EddnHeardView({ on }: { on: boolean }) {
   const tab = useEddnTab();
+  const inFront = useTabInFront();
   const [draft, setDraft] = useState(tab.query);
   const [page, setPage] = useState<EddnFeedPage | null>(null);
   const pageRef = useRef<EddnFeedPage | null>(null);
@@ -32,6 +34,7 @@ export function EddnHeardView({ on }: { on: boolean }) {
 
   // The search, from the start, and then what came since every 3 s (new rows on top, at most LIMIT kept here).
   useEffect(() => {
+    if (!inFront) return;
     let alive = true;
     let last = 0;
     const load = async (fresh: boolean) => {
@@ -52,7 +55,7 @@ export function EddnHeardView({ on }: { on: boolean }) {
       alive = false;
       clearInterval(t);
     };
-  }, [tab.query]);
+  }, [inFront, tab.query]);
 
   const search = () => eddnTabStore.set({ query: draft.trim() });
 

@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { EddnScoreRowDTO } from "@shared/eddnCollect";
 import { Table, type Column } from "../ui/DataTable";
 import { eddnCollect, nextEddnSort, type EddnScoreboard, type EddnSort } from "./eddnCollectClient";
+import { useTabInFront } from "../tabs/TabHost";
 
 const WINDOWS: readonly [number, string][] = [
   [1, "Today"],
@@ -70,9 +71,11 @@ const NUMERIC = new Set(COLUMNS.filter((c) => c.numeric).map((c) => c.key));
 
 export function EddnScoreView() {
   const [days, setDays] = useState(1);
+  const inFront = useTabInFront();
   const [data, setData] = useState<EddnScoreboard | null>(null);
   const [sort, setSort] = useState<EddnSort>({ key: "perHour", dir: -1 });
   useEffect(() => {
+    if (!inFront) return;
     let alive = true;
     const load = () =>
       void eddnCollect.scoreboard(days).then((d) => {
@@ -84,7 +87,7 @@ export function EddnScoreView() {
       alive = false;
       clearInterval(t);
     };
-  }, [days]);
+  }, [inFront, days]);
 
   const table = useMemo(
     () =>

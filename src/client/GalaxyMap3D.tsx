@@ -397,6 +397,7 @@ export function GalaxyMap3D() {
     regionAnchors,
     extraData,
     setExtraData,
+    layerAsked,
     engine,
   });
 

@@ -44,6 +44,7 @@ constexpr UINT kMinSurfaceWidth = 256;
 constexpr UINT kProbeDraws = 64;
 constexpr double kFrameGapUs = 2500.0;
 constexpr ULONGLONG kSummaryMs = 10000;
+constexpr ULONGLONG kSummaryAgainMs = 300000;
 constexpr LONG kMaxFaults = 8;
 
 // EDWorld's basis, kept as theirs so their fingerprints match (fileout.h).
@@ -94,13 +95,6 @@ uint64_t g_drawsTotal = 0;  // since the device, never reset (the test harness r
 double g_lastPanelUs = -1e18;
 ULONGLONG g_lastSummary = 0;
 LARGE_INTEGER g_qpf{};
-
-// The cb0 sample.
-ID3D11Buffer* g_staging = nullptr;
-UINT g_stagingBytes = 0;
-bool g_samplePending = false, g_sampleWanted = true;
-Combo g_sampleOf{};
-int g_sampleTries = 0;
 
 double NowUs() {
   LARGE_INTEGER t;
@@ -303,13 +297,25 @@ bool PanelSurface(ID3D11DeviceContext* ctx, UINT* slot, UINT* w, UINT* h, UINT* 
   return ok;
 }
 
-void TrySample(ID3D11DeviceContext* ctx);
-
+// What the game drew, for support: when the panels it draws change, else every five minutes.
 void Summary() {
+  static uint64_t loggedPanels = 0;
+  static ULONGLONG loggedAt = 0;
   const ULONGLONG now = GetTickCount64();
   if (now - g_lastSummary < kSummaryMs) return;
   const double secs = static_cast<double>(now - g_lastSummary) / 1000.0;
   g_lastSummary = now;
+  uint64_t panels = 1;  // which panels, not how often each was drawn
+  for (auto& [c, s] : *g_combos) panels = panels * 1099511628211ull ^ (c.hash + c.slot + (uint64_t{c.w} << 32) + c.h + c.fmt);
+  if (panels == loggedPanels && now - loggedAt < kSummaryAgainMs) {
+    OverlayLogStats(false);
+    TexFixLogStats(false);
+    g_combos->clear();
+    g_draws = g_panelDraws = g_panelFrames = 0;
+    return;
+  }
+  loggedPanels = panels;
+  loggedAt = now;
   UINT adopted = 0;
   AcquireSRWLockShared(&g_vsLock);
   for (auto& kv : *g_vs)
@@ -327,11 +333,10 @@ void Summary() {
         s.adopted ? " (by surface)" : "", c.slot, c.w, c.h, c.fmt, s.draws, s.lastIndexCount, s.lastInstances);
   }
   if (g_draws && !g_panelDraws) Log("  no cockpit panel drawn (a menu, the galaxy map, on foot, or not found yet)");
-  OverlayLogStats();
-  TexFixLogStats();
+  OverlayLogStats(true);
+  TexFixLogStats(true);
   g_combos->clear();
   g_draws = g_panelDraws = g_panelFrames = 0;
-  g_sampleWanted = true;
 }
 
 bool PanelDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
@@ -348,35 +353,6 @@ bool PanelDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
   s.lastIndexCount = indexCount;
   s.lastInstances = instances;
   s.adopted = g_cur->adopted;
-  // One sample of the vertex constants a window, from the HUD surface (2200x1800 shape) when there is one.
-  if (g_sampleWanted && !g_samplePending && w && (static_cast<double>(w) / static_cast<double>(h) > 1.2 &&
-                                                  static_cast<double>(w) / static_cast<double>(h) < 1.25)) {
-    ID3D11Buffer* cb = nullptr;
-    ctx->VSGetConstantBuffers(0, 1, &cb);
-    if (cb) {
-      D3D11_BUFFER_DESC d;
-      cb->GetDesc(&d);
-      if (d.ByteWidth >= 128) {
-        if (!g_staging || g_stagingBytes != d.ByteWidth) {
-          if (g_staging) g_staging->Release();
-          g_staging = nullptr;
-          D3D11_BUFFER_DESC sd{};
-          sd.ByteWidth = d.ByteWidth;
-          sd.Usage = D3D11_USAGE_STAGING;
-          sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-          if (SUCCEEDED(g_dev->CreateBuffer(&sd, nullptr, &g_staging))) g_stagingBytes = d.ByteWidth;
-        }
-        if (g_staging) {
-          ctx->CopyResource(g_staging, cb);
-          g_samplePending = true;
-          g_sampleWanted = false;
-          g_sampleOf = c;
-          g_sampleTries = 0;
-        }
-      }
-      cb->Release();
-    }
-  }
   bool swapped = false;
   if (surface) {
     GeomOnPanelDraw(g_dev, ctx, g_args, w, h, slot, g_cur->hash);  // only while a dump round is open
@@ -386,32 +362,10 @@ bool PanelDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
   return swapped;
 }
 
-void TrySample(ID3D11DeviceContext* ctx) {
-  if (!g_samplePending || !g_staging) return;
-  D3D11_MAPPED_SUBRESOURCE m{};
-  HRESULT hr = ctx->Map(g_staging, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &m);
-  if (hr == DXGI_ERROR_WAS_STILL_DRAWING) {
-    if (++g_sampleTries > 5000) g_samplePending = false;
-    return;
-  }
-  g_samplePending = false;
-  if (FAILED(hr) || !m.pData) {
-    Log("  cb0 sample: map failed (0x%08lX)", static_cast<unsigned long>(hr));
-    return;
-  }
-  const float* f = static_cast<const float*>(m.pData) + 16;  // rows 4..7
-  Log("  cb0 rows 4..7 of %016llX %ux%u: (%.4f %.4f %.4f %.4f) (%.4f %.4f %.4f %.4f) (%.4f %.4f %.4f %.4f) "
-      "(%.4f %.4f %.4f %.4f)",
-      g_sampleOf.hash, g_sampleOf.w, g_sampleOf.h, f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10],
-      f[11], f[12], f[13], f[14], f[15]);
-  ctx->Unmap(g_staging, 0);
-}
-
 bool OnDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
   if (ctx != g_ctx || g_off) return false;
   ++g_draws;
   ++g_drawsTotal;
-  if ((g_draws & 63) == 0) TrySample(ctx);  // a waiting sample is asked for every 64 draws, never waited on
   Summary();
   VsInfo* vi = g_cur;
   if (!vi) return false;
@@ -704,11 +658,6 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
   g_vs->clear();
   ReleaseSRWLockExclusive(&g_vsLock);
   g_cur = nullptr;
-  if (g_staging) {
-    g_staging->Release();
-    g_staging = nullptr;
-    g_samplePending = false;
-  }
   void** devCopy = LiveCopy(dev, kDeviceSlots, devHooks.data(), static_cast<int>(devHooks.size()),
                             "Device (CreateInputLayout, CreateVertexShader; texture fix: CreatePixelShader)");
   void** ctxCopy = LiveCopy(immediate, kContextSlots, ctxHooks.data(), static_cast<int>(ctxHooks.size()),

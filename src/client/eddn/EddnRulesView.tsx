@@ -14,6 +14,7 @@ import {
   type EddnOp,
 } from "@shared/eddnCollect";
 import { EDDN_GROUPS, eddnBodySummary, eddnCollect, eddnFieldLabel } from "./eddnCollectClient";
+import { useTabInFront } from "../tabs/TabHost";
 
 const FIELD = new Map(EDDN_FIELDS.map((f) => [f.key, f]));
 const OP = new Map(EDDN_OPS.map((o) => [o.op, o]));
@@ -45,16 +46,18 @@ export function EddnRulesView({ onChanged }: { onChanged: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [test, setTest] = useState<{ pending: number; kept: number; sample: EddnBodyRowDTO[] } | null>(null);
   const [busy, setBusy] = useState(false);
+  const inFront = useTabInFront();
 
   const load = useCallback(async () => {
     const r = await eddnCollect.rules();
     if (r) setRules(r);
   }, []);
   useEffect(() => {
+    if (!inFront) return;
     void load();
     const t = setInterval(() => void load(), 10_000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [inFront, load]);
 
   const after = (r: { ok: boolean; error?: string; rules?: EddnCollectRule[] }) => {
     if (!r.ok) {

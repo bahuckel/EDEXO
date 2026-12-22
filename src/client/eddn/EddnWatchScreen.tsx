@@ -27,6 +27,7 @@ import { EddnLiveView } from "./EddnLiveView";
 import { EddnRulesView } from "./EddnRulesView";
 import { EddnCodexView } from "./EddnCodexView";
 import { EddnScoreView } from "./EddnScoreView";
+import { useTabInFront } from "../tabs/TabHost";
 
 const VIEWS: readonly [EddnTabView, string][] = [
   ["kept", "Kept"],
@@ -39,6 +40,7 @@ const VIEWS: readonly [EddnTabView, string][] = [
 
 export function EddnWatchScreen({ onClose }: { onClose: () => void }) {
   const dialogRef = useModal<HTMLDivElement>(true, onClose);
+  const inFront = useTabInFront();
   const screenRole = useScreenRole();
   const tab = useEddnTab();
   const [settings, setSettings] = useState<NotifySettingsDTO | null>(null);
@@ -47,6 +49,7 @@ export function EddnWatchScreen({ onClose }: { onClose: () => void }) {
 
   // The switch and the status line: the same setting as Options → Notify me.
   useEffect(() => {
+    if (!inFront) return;
     let alive = true;
     const load = () =>
       void fetch("/api/settings/notify")
@@ -63,7 +66,7 @@ export function EddnWatchScreen({ onClose }: { onClose: () => void }) {
       alive = false;
       clearInterval(t);
     };
-  }, []);
+  }, [inFront]);
 
   // The collector's counters and rules (Kept's rule filter, Live, the tab counts).
   const loadStatus = useCallback(() => {
@@ -72,10 +75,11 @@ export function EddnWatchScreen({ onClose }: { onClose: () => void }) {
     });
   }, []);
   useEffect(() => {
+    if (!inFront) return;
     loadStatus();
     const t = setInterval(loadStatus, 3000);
     return () => clearInterval(t);
-  }, [loadStatus]);
+  }, [inFront, loadStatus]);
 
   const on = settings?.prefs.eddnWatch?.on ?? false;
   const switchOn = useCallback((v: boolean) => {
