@@ -44,7 +44,6 @@ const APP_WINDOW_PARTITION = "persist:app-window";
  * @property {string} query  the page, after the server's address and "/"
  * @property {[number, number, number, number]} size  first opened: at most this wide and high, and these shares of the screen
  * @property {string} background
- * @property {boolean} [fullSpeed]  not slowed down while another window is in front
  * @property {(win: import("electron").BrowserWindow) => void} attach  what else follows this window
  */
 
@@ -208,7 +207,12 @@ function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWin
         : {}),
       webPreferences: {
         additionalArguments: customTitleBar ? ["--edexo-custom-titlebar"] : [],
-        ...(spec.fullSpeed ? { backgroundThrottling: false } : {}),
+        /*
+          Full speed while the game is in front: Shift+F1 / F2 took 2-3 s in game, at once with the app in front.
+          A window that is not in front gets throttled timers and painting; these are meant to be read beside the
+          game, as the HUDs are (hudWindows.cjs).
+        */
+        backgroundThrottling: false,
         // No spell-check: Electron can fetch its dictionaries from Google (owner, 2026-09-29).
         spellcheck: false,
         contextIsolation: true,
@@ -240,12 +244,6 @@ function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWin
         query: "",
         size: [1480, 940, 0.9, 0.9],
         background: "#050507",
-        /*
-          Full speed while the game is in front (owner, 2026-10-07: Shift+F1 / F2 took 2-3 s in game, at
-          once with the app in front). A window that is not in front gets throttled timers and painting;
-          this one is meant to be read beside the game, as the HUDs are (hudWindows.cjs).
-        */
-        fullSpeed: true,
         attach: (win) => {
           tabWindows.attachMain(win);
           // Closing it asks whether the launcher goes too (owner 2026-12-04, §4f; closeAsk.cjs).
