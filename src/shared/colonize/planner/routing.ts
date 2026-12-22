@@ -22,8 +22,12 @@ import {
 import { legLy, measuredLegLy, type LegEnd, type SystemCoordsByNorm } from "./legLy";
 import type { PickBuyStationArgs, PlannerStation, TripStop } from "./types";
 
+/** Nearest: what one light year of extra flight for each ton costs. The other terms only settle near ties beside it. */
+const NEAREST_LY_PER_TON_WEIGHT = 1e12;
+
 /**
- * Closest primary target first; sweep committed systems for opportunistic stacks before leaving.
+ * The next seller of a trip: the best score wins. The stations asked about have something to buy as a primary seller,
+ * or stand in a system the trip already flies to (opportunistic stacks).
  */
 export function pickNextBuyStation(args: PickBuyStationArgs): PlannerStation | null {
   let best: PlannerStation | null = null;
@@ -101,6 +105,14 @@ export function pickNextBuyStation(args: PickBuyStationArgs): PlannerStation | n
         ? 12_000_000
         : 0;
     if (familiarity > 0) score += familiarity / (1 + Math.max(0, ly) / 25);
+    /*
+      Nearest: the least flying for each ton. The flight is what this stop adds to the loop from the site and back. By
+      the shortest leg alone, a plan flew further in total (998 ly, 958 this way) and stopped for a few tons.
+    */
+    if (args.order === "nearest") {
+      const addedLy = args.lastStopLy == null ? 2 * ly : hop + ly - args.lastStopLy;
+      score -= (addedLy / packTons) * NEAREST_LY_PER_TON_WEIGHT;
+    }
 
     if (score > bestScore) {
       best = st;

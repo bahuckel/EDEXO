@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildLogisticsPlan } from "../../../src/shared/colonize/planner/buildPlan";
 import { galaxyDistancePairKey } from "../../../src/shared/colonize/systemDistanceLy";
+import type { ShopHistoryEntry } from "../../../src/shared/colonize/shopHistory";
 import type { DepotSnapshot, ResourceRow } from "../../../src/shared/colonize/types";
 import type { MaterialBuyListing, MaterialBuyStationHit } from "../../../src/shared/colonize/materialBuyIndexTypes";
 
@@ -264,5 +265,127 @@ describe("buildLogisticsPlan", () => {
     const p = plan({ activeDepots: [depot("a", "Site A", [row("Steel", 100, 100)])] });
     expect(p.trips).toEqual([]);
     expect(p.totalRemainingTons).toBe(0);
+  });
+});
+
+describe("the plan's Order", () => {
+  /** Steel near and dear, or far and cheap. */
+  const twoPrices = (nearSupply = 10_000) => ({
+    systemDistanceLy: distances([
+      [SITE_SYSTEM, SELLER_SYSTEM, 12],
+      [SITE_SYSTEM, SELLER_TWO, 60],
+    ]),
+    buyListings: [
+      listing("steel", "Steel", 100, [
+        hit({ buyPrice: 900, supply: nearSupply }),
+        hit({ systemName: SELLER_TWO, stationName: "Cheap Orbis", marketId: "200", distanceLy: 60, buyPrice: 300 }),
+      ]),
+    ],
+  });
+  const buysOf = (p: ReturnType<typeof plan>) =>
+    p.trips.flatMap((t) => t.stops.filter((s) => s.kind === "buy").flatMap((s) => s.buys.map((b) => [s.stationName, b.label, b.buyTons])));
+
+  it("Cheapest buys at the lowest price, the others at the nearest seller", () => {
+    expect(buysOf(plan({ ...twoPrices(), order: "cheapest" }))).toEqual([["Cheap Orbis", "Steel", 100]]);
+    expect(buysOf(plan({ ...twoPrices(), order: "nearest" }))).toEqual([["Seller Coriolis", "Steel", 100]]);
+    expect(buysOf(plan({ ...twoPrices(), order: "fewest_stops" }))).toEqual([["Seller Coriolis", "Steel", 100]]);
+  });
+
+  it("Cheapest goes on to the next price when a shelf is empty, and leaves an unknown price for last", () => {
+    const p = plan({
+      order: "cheapest",
+      systemDistanceLy: distances([
+        [SITE_SYSTEM, SELLER_SYSTEM, 12],
+        [SITE_SYSTEM, SELLER_TWO, 60],
+        [SITE_SYSTEM, "Far Away", 70],
+      ]),
+      buyListings: [
+        listing("steel", "Steel", 100, [
+          hit({ stationName: "No Price", marketId: "1", buyPrice: null, purchaseProven: true }),
+          hit({ stationName: "Dear Port", marketId: "2", buyPrice: 900 }),
+          hit({ systemName: SELLER_TWO, stationName: "Cheap Orbis", marketId: "3", distanceLy: 60, buyPrice: 300, supply: 60 }),
+          hit({ systemName: "Far Away", stationName: "Middle Hub", marketId: "4", distanceLy: 70, buyPrice: 500, supply: 1_000 }),
+        ]),
+      ],
+    });
+    expect(buysOf(p).sort()).toEqual([
+      ["Cheap Orbis", "Steel", 60],
+      ["Middle Hub", "Steel", 40],
+    ]);
+  });
+
+  it("Cheapest does not fill the hold with a dearer material at the same stop", () => {
+    const at = (over: Partial<MaterialBuyStationHit>) => hit({ systemName: SELLER_TWO, stationName: "Cheap Orbis", marketId: "200", distanceLy: 60, ...over });
+    const p = plan({
+      ...twoPrices(),
+      order: "cheapest",
+      activeDepots: [depot("a", "Site A", [row("Steel", 100), row("Aluminium", 50)])],
+      buyListings: [
+        listing("steel", "Steel", 100, [at({ buyPrice: 300 })]),
+        listing("aluminium", "Aluminium", 50, [
+          at({ buyPrice: 800, spanshCommodity: "Aluminium" }),
+          hit({ buyPrice: 200, spanshCommodity: "Aluminium" }),
+        ]),
+      ],
+    });
+    expect(buysOf(p).sort()).toEqual([
+      ["Cheap Orbis", "Steel", 100],
+      ["Seller Coriolis", "Aluminium", 50],
+    ]);
+  });
+
+  it("Cheapest takes the closer of two sellers whose prices are 2 % apart or less", () => {
+    const at = (dear: number) => ({
+      ...twoPrices(),
+      order: "cheapest" as const,
+      buyListings: [
+        listing("steel", "Steel", 100, [
+          hit({ buyPrice: dear }),
+          hit({ systemName: SELLER_TWO, stationName: "Cheap Orbis", marketId: "200", distanceLy: 60, buyPrice: 1_000 }),
+        ]),
+      ],
+    });
+    expect(buysOf(plan(at(1_015)))[0]![0]).toBe("Seller Coriolis");
+    expect(buysOf(plan(at(1_030)))[0]![0]).toBe("Cheap Orbis");
+  });
+
+  it("Cheapest stays within the distance set, also with a shop the commander knows beyond it", () => {
+    const known: ShopHistoryEntry = {
+      systemName: SELLER_TWO,
+      stationName: "Cheap Orbis",
+      marketId: "200",
+      visitedAt: "2026-09-01T10:00:00Z",
+      commodityIds: ["steel"],
+      purchases: [{ commodityId: "steel", label: "Steel", count: 10, buyPrice: 300 }],
+    };
+    const shopHistory = [known];
+    const p = plan({ ...twoPrices(60), shopHistory, order: "cheapest", maxDistanceLy: 40 });
+    // The near shelf first; the known shop beyond 40 ly only for what is still missing then.
+    expect(buysOf(p).sort()).toEqual([
+      ["Cheap Orbis", "Steel", 40],
+      ["Seller Coriolis", "Steel", 60],
+    ]);
+    expect(buysOf(plan({ ...twoPrices(), shopHistory, order: "cheapest", maxDistanceLy: 40 }))).toEqual([["Seller Coriolis", "Steel", 100]]);
+    // Without the limit the known shop is simply the cheapest.
+    expect(buysOf(plan({ ...twoPrices(), shopHistory, order: "cheapest" }))).toEqual([["Cheap Orbis", "Steel", 100]]);
+  });
+
+  it("Nearest flies to the closest seller first, Fewest stops to the biggest batch", () => {
+    const both = {
+      cargoCapacity: 100,
+      activeDepots: [depot("a", "Site A", [row("Steel", 100), row("Aluminium", 40)])],
+      systemDistanceLy: twoPrices().systemDistanceLy,
+      buyListings: [
+        listing("steel", "Steel", 100, [hit({ systemName: SELLER_TWO, stationName: "Far Orbis", marketId: "200", distanceLy: 60 })]),
+        listing("aluminium", "Aluminium", 40, [hit({ spanshCommodity: "Aluminium" })]),
+      ],
+    };
+    expect(buysOf(plan({ ...both, order: "fewest_stops" }))[0]).toEqual(["Far Orbis", "Steel", 100]);
+    expect(buysOf(plan({ ...both, order: "nearest" }))[0]).toEqual(["Seller Coriolis", "Aluminium", 40]);
+    expect(plan({ ...both, order: "nearest" }).totalRemainingTons).toBe(0);
+  });
+
+  it("without an order the plan is the one of Fewest stops", () => {
+    expect(plan(twoPrices())).toEqual(plan({ ...twoPrices(), order: "fewest_stops" }));
   });
 });

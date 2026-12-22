@@ -1,5 +1,5 @@
 import type { Ly } from "../systemDistanceLy";
-import type { DepotSnapshot } from "../types";
+import type { CheckoutRoutingMode, DepotSnapshot } from "../types";
 import { type ShopHistoryEntry } from "../shopHistory";
 import { type BannedStation } from "../stationBans";
 import { type DockedStationRef, type MinLandingPad, type StationKindFilter } from "../stationFilter";
@@ -131,9 +131,14 @@ export type MaterialBuyStationFilter = {
   shopHistory?: ShopHistoryEntry[];
 };
 
-/** Primary closest target + systems already jumped to this trip (opportunistic stack). */
+/** Each commodity's primary seller + systems already jumped to this trip (opportunistic stack). */
 export type PackRouteContext = {
   primaryPreferred: Map<string, string>;
+  /**
+   * The Cheapest order only: each commodity's sellers from the lowest price up. Nothing is bought away from the
+   * cheapest seller that still has some, and an empty shelf passes the commodity to the next one.
+   */
+  sellersByPrice?: Map<string, string[]>;
   committedSystems: Set<string>;
   /**
    * What each station has left on the shelf as the plan buys (`${station.key}|${commodityId}`): a market with 5 t of
@@ -192,5 +197,6 @@ export type PickBuyStationArgs = {
   excludeFleetCarriers?: boolean;
   maxDistanceLy?: number | null;
   buyPreference?: Map<string, BuyStationPreference>;
+  order: CheckoutRoutingMode;
   routeCtx: PackRouteContext;
 };

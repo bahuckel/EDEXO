@@ -85,6 +85,7 @@ export function PlanView({ m, shown = true }: { m: ColonizeModel; shown?: boolea
     stationKind: f.showPlanetary ? "any" : "space",
     excludeFleetCarriers: f.excludeFleetCarriers,
     maxDistanceLy,
+    order: m.routingMode,
     constructionSiteSystems: m.constructionSiteRefs,
     buyIndexRefreshToken: m.buyIndexRefreshToken,
   });
@@ -301,7 +302,10 @@ function PlanFilters({ m }: { m: ColonizeModel }) {
         />
         <span className="cz-dim">ly</span>
       </label>
-      <span className="cz-field">
+      <span
+        className="cz-field"
+        title="Fewest stops: the biggest batches first. Nearest: the least flying for each ton. Cheapest: the lowest prices, often much farther away; Within sets how far."
+      >
         <span className="cz-label">Order</span>
         <Select<CheckoutRoutingMode> ariaLabel="Order" value={m.routingMode} options={ORDERS} onChange={(v) => m.setRoutingMode(v)} />
       </span>

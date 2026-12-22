@@ -112,22 +112,34 @@ function filterMaterialBuyStationHits(
   });
 }
 
-/** Closest eligible seller per commodity — the trips' primary targets. */
-export function buildPreferredBuyStationByCommodity(
+/** Prices this share of the lowest one apart count as the same, and the closer seller wins (rankSellersByCommodity). */
+const SAME_PRICE_SHARE = 0.02;
+
+/**
+ * Each commodity's eligible sellers (their station keys), the best first: the closest, or with `byPrice` the cheapest,
+ * then the closest of those.
+ *
+ * By price: steps of 2 % of the lowest price, since an exact order flew 6,600 ly in place of 3,800 to save 2 cr a ton
+ * (a real plan of 21,665 t, 2026-12-22). A seller whose price is not known comes after every known price. A shop the
+ * commander knows is let through beyond the distance limit, but here only after every seller within it.
+ */
+export function rankSellersByCommodity(
   listings: MaterialBuyListing[],
   catalog: Map<string, PlannerStation>,
   proof: ListingProof,
   filterArgs: MaterialBuyStationFilter,
   constructionSite = "",
   distanceBySystem: Record<string, number> = {},
-): Map<string, string> {
-  const out = new Map<string, string>();
+  byPrice = false,
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
   const site = constructionSite.trim();
   const shopHistory = filterArgs.shopHistory ?? [];
   for (const mat of listings) {
     const eligibleHits = [...filterMaterialBuyStationHits(mat.stations, filterArgs)].sort((a, b) =>
       compareBuyStationHits(a, b, shopHistory, site, distanceBySystem),
     );
+    const keys: string[] = [];
     for (const hit of eligibleHits) {
       if (!buyStationHitMatchesNeed(mat.id, mat.label, hit)) continue;
       const key = catalogStationKey(hit.systemName, hit.stationName, hit.marketId);
@@ -135,9 +147,17 @@ export function buildPreferredBuyStationByCommodity(
       if (!stationSellsCommodity(proof, key, mat.id)) continue;
       const offer = catalog.get(key)?.offers.get(mat.id);
       if (!offer || offer.supply <= 0) continue;
-      out.set(mat.id, key);
-      break;
+      if (!keys.includes(key)) keys.push(key);
     }
+    if (byPrice) {
+      const maxLy = filterArgs.maxDistanceLy ?? Infinity;
+      const beyond = (key: string) => (lyOrLast(catalog.get(key)?.distanceLy ?? null) > maxLy ? 1 : 0);
+      const price = (key: string) => catalog.get(key)?.offers.get(mat.id)?.buyPrice || Number.MAX_VALUE;
+      const lowest = Math.min(...keys.map(price));
+      const step = (key: string) => Math.floor((price(key) / lowest - 1) / SAME_PRICE_SHARE);
+      keys.sort((a, b) => beyond(a) - beyond(b) || step(a) - step(b));
+    }
+    if (keys.length) out.set(mat.id, keys);
   }
   return out;
 }
@@ -187,6 +207,7 @@ export function canPackCommodityAtStation(
 ): boolean {
   if (ctx.primaryPreferred.get(commodityId) === station.key) return true;
   if (ctx.exhausted?.has(commodityId)) return true;
+  if (ctx.sellersByPrice) return false;
   return ctx.committedSystems.has(normSystemName(station.systemName));
 }
 

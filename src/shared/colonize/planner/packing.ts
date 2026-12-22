@@ -66,7 +66,12 @@ export function packAtStation(
     if (routeCtx?.supplyLeft) {
       const left = supplyAt(station, c.id, routeCtx) - buy;
       routeCtx.supplyLeft.set(`${station.key}|${c.id}`, left);
-      if (left <= 0.01 && routeCtx.primaryPreferred.get(c.id) === station.key) routeCtx.exhausted?.add(c.id);
+      if (left <= 0.01 && routeCtx.primaryPreferred.get(c.id) === station.key) {
+        const stocked = (key: string) => (routeCtx.supplyLeft!.get(`${key}|${c.id}`) ?? 1) > 0.01;
+        const next = routeCtx.sellersByPrice?.get(c.id)?.find(stocked);
+        if (next) routeCtx.primaryPreferred.set(c.id, next);
+        else routeCtx.exhausted?.add(c.id);
+      }
     }
     if (alloc) {
       const allocatedTo = recordTripAllocation(

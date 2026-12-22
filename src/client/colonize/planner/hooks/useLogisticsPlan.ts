@@ -13,7 +13,7 @@ import {
   syncTripLineCompletions,
   type TripPlanSnapshot,
 } from "../../../../shared/colonize/tripPlanProgress";
-import type { DepotSnapshot, LiveDockedInfo } from "../../../../shared/colonize/types";
+import type { CheckoutRoutingMode, DepotSnapshot, LiveDockedInfo } from "../../../../shared/colonize/types";
 import type { WingMember } from "../../../../shared/colonize/wingManifest";
 import type { PlannerInputs } from "./useDeferredPlannerInputs";
 
@@ -37,6 +37,8 @@ export type LogisticsPlanArgs = {
   stationKind: StationKindFilter;
   excludeFleetCarriers: boolean;
   maxDistanceLy: number | null;
+  /** The Haul plan's Order list. */
+  order: CheckoutRoutingMode;
   constructionSiteSystems: string[];
   /** Bump to re-read the pinned trip snapshot after Spansh / buy-index writes. */
   buyIndexRefreshToken: number;
@@ -83,6 +85,7 @@ export function useLogisticsPlan({
   stationKind,
   excludeFleetCarriers,
   maxDistanceLy,
+  order,
   constructionSiteSystems,
   buyIndexRefreshToken,
 }: LogisticsPlanArgs): LogisticsPlanState {
@@ -143,6 +146,8 @@ export function useLogisticsPlan({
           .flatMap((m) => m.claims.map((c) => `${c.commodityId}:${c.tons}:${c.targetDepotMarketId ?? ""}`))
           .sort()
           .join(",")}`,
+        // Only when it is not the usual one: a plan saved before the order counted keeps its key, and its ticks.
+        ...(order === "fewest_stops" ? [] : [`order:${order}`]),
       ].join("|"),
     [
       minLandingPad,
@@ -152,6 +157,7 @@ export function useLogisticsPlan({
       maxDistanceLy,
       bannedStations,
       wing,
+      order,
     ],
   );
 
@@ -181,6 +187,7 @@ export function useLogisticsPlan({
       stationKind,
       excludeFleetCarriers,
       maxDistanceLy,
+      order,
       systemDistanceLy: deferred.systemDistanceLy,
       constructionDistanceSystems: constructionSiteSystems,
       systemCoords,
@@ -204,6 +211,7 @@ export function useLogisticsPlan({
     stationKind,
     excludeFleetCarriers,
     maxDistanceLy,
+    order,
   ]);
 
   const displayPlan = useMemo(
