@@ -444,7 +444,6 @@ describe("what could be there", () => {
     */
     return galaxyBodyScan({ regionId: 7, speciesIds: [fluctus.id], includeUnprobed: true }).then((r) => {
       expect(r.bodiesScanned).toBe(3);
-      expect(r.systemsWithCandidates).toBe(1);
       expect(r.systemsSearched).toBe(r.systemsInRegion);
       expect(r.bodiesMatched).toBe(1);
       expect(r.matchedSystems).toBe(1);

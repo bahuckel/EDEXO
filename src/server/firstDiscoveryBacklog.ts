@@ -39,7 +39,7 @@ import { shownSpeciesMatches } from "./matchSpecies.js";
 import { runCandidatePipeline } from "./candidatePipeline.js";
 import { runSliced, runSync } from "./sliced.js";
 import { computeExoPayoutRangeFromMatches, resolveOrganicSlotCount } from "./exoPayoutRange.js";
-import { getCachedPriceIndex, getCachedSpeciesDatabase } from "./snapshot.js";
+import { getCachedPrices, getCachedSpeciesDatabase } from "./snapshot.js";
 import { footOrganicLocks } from "./organicLocks.js";
 import { perfTime } from "./perf.js";
 import { getProjectRoot } from "./paths.js";
@@ -164,7 +164,7 @@ export function computeFirstDiscoveryBacklog(store: GameStateStore): FirstDiscov
 /** The pass as steps, one body each, so `runSliced` can hand the event loop back between them. */
 function* backlogSteps(store: GameStateStore): Generator<void, FirstDiscoveryBacklogDTO> {
   const db = getCachedSpeciesDatabase();
-  const prices = getCachedPriceIndex();
+  const prices = getCachedPrices();
 
   const root = getProjectRoot();
   const backup = ownCodexBackupKeys();
@@ -240,15 +240,11 @@ function* backlogSteps(store: GameStateStore): Generator<void, FirstDiscoveryBac
   rows.sort((a, b) => b.minCr - a.minCr || b.maxCr - a.maxCr || a.bodyKey.localeCompare(b.bodyKey));
 
   bodyRanges = ranges;
-  // The totals are the 5x backlog: the codex-only rows are not worth a trip for their money.
+  // The count is of the 5x backlog: the codex-only rows are not worth a trip for their money.
   const open = rows.filter((r) => !r.footfallLost);
   return {
     rows,
     systemCount: new Set(open.map((r) => r.systemAddress)).size,
-    firstDiscoveryCount: open.filter((r) => r.firstDiscovery).length,
-    footfallObservedCount: open.filter((r) => r.footfallObserved).length,
-    totalMinCr: open.reduce((a, r) => a + r.minCr, 0),
-    totalMaxCr: open.reduce((a, r) => a + r.maxCr, 0),
     computedAt: new Date().toISOString(),
   };
 }
@@ -331,10 +327,6 @@ export async function backlogBodyRanges(store: GameStateStore): Promise<Readonly
 const EMPTY_BACKLOG: FirstDiscoveryBacklogDTO = {
   rows: [],
   systemCount: 0,
-  firstDiscoveryCount: 0,
-  footfallObservedCount: 0,
-  totalMinCr: 0,
-  totalMaxCr: 0,
   computedAt: new Date(0).toISOString(),
 };
 
@@ -409,7 +401,6 @@ export function backlogMap(store: GameStateStore, backlog = firstDiscoveryBacklo
     if (cur) {
       cur.bodies += 1;
       cur.floorCr += r.minCr;
-      cur.ceilingCr += r.maxCr;
       cur.allVerified &&= r.footfallObserved;
     } else {
       bySystem.set(r.systemAddress, {
@@ -420,7 +411,6 @@ export function backlogMap(store: GameStateStore, backlog = firstDiscoveryBacklo
         z: pos.z,
         bodies: 1,
         floorCr: r.minCr,
-        ceilingCr: r.maxCr,
         firstDiscovery: r.firstDiscovery,
         allVerified: r.footfallObserved,
         distanceLy: null,

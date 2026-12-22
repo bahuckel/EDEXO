@@ -27,14 +27,11 @@ function newStore() {
     exoOrganicTracker: null,
     exoOrganicLastFix: null,
     footSessionBodyKey: null,
-    footSessionBodyNameNorm: null,
-    footTravelOdometerEnabled: false,
     firstFootfallBodies: new Set<string>(),
     surfaceSampleMarks: [] as unknown[],
     explorationScans: new Map<string, { surfaceGravity?: number; radius?: number }>(),
     surfaceShipMark: null,
     addSurfaceSampleMark() {},
-    beginFootTravelOdometerSession() {},
   } as never;
 }
 
@@ -122,7 +119,7 @@ describe("sampling another species starts over, rebuilt from the journal", () =>
   const restored = (steps: [string, keyof typeof SPECIES][]) => {
     const store = newStore();
     const lines = steps.map(([type, which], i) => line(type, which, i));
-    restoreOrganicSessionFromJournal(store, lines, process.cwd(), getCachedSpeciesDatabase());
+    restoreOrganicSessionFromJournal(store, lines, getCachedSpeciesDatabase());
     const t = (store as unknown as { exoOrganicTracker: { speciesDisplay: string; anchors: unknown[]; recoveredSamples?: number } | null })
       .exoOrganicTracker;
     return t ? { species: t.speciesDisplay.toLowerCase(), count: Math.min(3, (t.recoveredSamples ?? 0) + t.anchors.length) } : null;

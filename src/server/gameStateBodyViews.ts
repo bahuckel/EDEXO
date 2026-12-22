@@ -87,11 +87,9 @@ export function journalBioBodies(s: GameStateStore, focus: number): BodyExoState
   });
 }
 
-/** Exo-Candidates overlay: prefer touchdown while on foot, else client-selected tab. */
+/** Exo-Candidates overlay: the tab the client selected, else the body landed on. */
 export function resolveExoOverlayFocusBodyKey(s: GameStateStore): string | null {
-  const posted = s.uiSelectedBodyKey;
-  const td = s.overlayTouchdownBodyKey;
-  const pick = s.footTravelOdometerTracking && td ? td : (posted ?? td);
+  const pick = s.uiSelectedBodyKey ?? s.overlayTouchdownBodyKey;
   if (!pick) return null;
   const focus = s.viewingSystemAddress ?? s.currentSystemAddress;
   if (focus === null) return null;

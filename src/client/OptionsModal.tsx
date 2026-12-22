@@ -418,7 +418,7 @@ export function MapOptionsModal({
           <h4 className="options-group-head" title="Where the app looks systems up (EDEXO-API, Spansh, EDSM), and what it sends to EDSM, Canonn, EDDN and EDEXO-API">
             Online data
           </h4>
-          <LookupPanel lookups={snap.lookups} comingSoon={snap.edexoApiUpload.comingSoon} live={!!snap.edexoApiUpload.live} />
+          <LookupPanel lookups={snap.lookups} down={snap.edexoApiUpload.down} />
           <EdsmFetchPanel state={snap.edsmAutoFetch} />
           <EdsmUploadPanel state={snap.edsmUpload} hasKey={snap.edsmAutoFetch.hasKey} />
           <CanonnUploadPanel state={snap.canonnUpload} />

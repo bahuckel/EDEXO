@@ -24,7 +24,7 @@ vi.mock("../src/server/colonize/httpGate.js", async (orig) => ({
 
 import { findTritium } from "../src/server/tritiumSearch.js";
 import { searchSpanshSystemsByName } from "../src/server/spanshSystemHydration.js";
-import { setLookupBackupEnabled, setLookupMode } from "../src/server/lookupPolicy.js";
+import { setLookupMode } from "../src/server/lookupPolicy.js";
 import { resetFronts, setFrontsFromHealth } from "../src/server/edexoApiFronts.js";
 
 const ring = { system: "Tri", body: "Tri 1", ring: "Tri 1 A Ring", ringType: "", hotspots: 1, distanceLy: 3, distanceLs: null, x: 0, y: 0, z: 0 };
@@ -42,7 +42,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
-  setLookupBackupEnabled(true);
+  setLookupMode("api-then-others");
 });
 
 describe("Find Tritium", () => {
@@ -77,7 +77,7 @@ describe("Find Tritium", () => {
 
   it("the backup off: no Spansh, and a list EDEXO-API could not give says why", async () => {
     vi.stubEnv("EDEXO_API_URL", "http://127.0.0.1:9");
-    setLookupBackupEnabled(false);
+    setLookupMode("api-only");
     api.rings.mockResolvedValue([ring]);
     api.sellers.mockResolvedValue(undefined);
     const r = await findTritium(here());
@@ -127,7 +127,7 @@ describe("the name search", () => {
     vi.stubGlobal("fetch", fetchSpy);
     api.names.mockResolvedValue([{ systemAddress: 1, starSystem: "Eos" }]);
     expect(await searchSpanshSystemsByName("Eos")).toEqual({ ok: true, systems: [{ systemAddress: 1, starSystem: "Eos" }], source: "edexo-api" });
-    setLookupBackupEnabled(false);
+    setLookupMode("api-only");
     api.names.mockResolvedValue([]);
     expect(await searchSpanshSystemsByName("Nowhere")).toEqual({ ok: true, systems: [], source: "edexo-api" });
     expect(fetchSpy).not.toHaveBeenCalled();

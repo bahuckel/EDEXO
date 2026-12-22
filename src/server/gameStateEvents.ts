@@ -6,8 +6,6 @@
 
 export {
   appendFootJournalContext,
-  findRecentJournalBodyName,
-  findRecentJournalStarSystem,
   leaveBody,
   onCommander,
   onFSDJumpEtc,
@@ -18,8 +16,6 @@ export {
   onSupercruiseExit,
 } from "./gameStateEventsTravel.js";
 export {
-  noteGeologyCodex,
-  noteNsp,
   onCodexEntry,
   onFSSAllBodiesFound,
   onFSSBodySignals,
@@ -28,5 +24,5 @@ export {
   onSAAScanComplete,
   onSAASignalsFound,
 } from "./gameStateEventsSignals.js";
-export { applyGreenCodex, onLiftoff, onScan, onScanBaryCentre, onTouchdown } from "./gameStateEventsSurface.js";
-export { noteAboard, onDied, onDisembarkEtc, onEmbarkEtc, onScanOrganic } from "./gameStateEventsOrganic.js";
+export { onLiftoff, onScan, onScanBaryCentre, onTouchdown } from "./gameStateEventsSurface.js";
+export { noteAboard, onDied, onDisembarkEtc, onScanOrganic } from "./gameStateEventsOrganic.js";

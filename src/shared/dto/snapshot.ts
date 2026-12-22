@@ -162,14 +162,13 @@ export interface AppSnapshot {
   /** Sending live events to EDDN. `sent` / `failed` are this session's tally. See `eddnUpload.ts`. */
   eddnUpload: { enabled: boolean; sent: number; failed: number };
   /**
-   * Sending the same live events to EDEXO-API (no CMDR name). `pending`: waiting for the service. `comingSoon`: the
-   * service can't be used now; the switch is shown greyed out and `enabled` is false. `live`: the service is released
-   * (so `comingSoon` means "not answering right now", asked again every 2 minutes), not "not online yet".
+   * Sending the same live events to EDEXO-API (no CMDR name). `pending`: waiting for the service. `down`: the
+   * service is not answering right now (asked again every 2 minutes); the switch is shown greyed out and `enabled` is
+   * false.
    */
   edexoApiUpload: {
     enabled: boolean;
-    comingSoon: boolean;
-    live?: boolean;
+    down: boolean;
     /** The stored switch, whatever the service's state (events wait while it is not answering). */
     switchOn?: boolean;
     sent: number;
@@ -178,12 +177,11 @@ export interface AppSnapshot {
   };
   /**
    * Where look-ups go now (owner 2026-12-10, lookupPolicy.ts): `primary` EDEXO-API while it is online, else Spansh;
-   * `backup` the Options switch (Spansh and EDSM behind EDEXO-API); `local` the owner's own service on this PC answers.
+   * `local` the owner's own service on this PC answers.
    * Optional: older test snapshots leave it out (read as Spansh).
    */
   lookups?: {
     primary: "edexo-api" | "spansh";
-    backup: boolean;
     local: boolean;
     /** Options' choice of three (review 2026-12-11 §1.5). */
     mode?: "api-then-others" | "api-only" | "others-only";
@@ -221,9 +219,7 @@ export interface AppSnapshot {
       finishedAt: string | null;
     } | null;
     ledger: {
-      filesTracked: number;
       eventsAccepted: number;
-      eventsRejected: number;
       lastRunAt: string | null;
       lastError: string | null;
     };
@@ -275,8 +271,6 @@ export interface AppSnapshot {
   explorationDssScanCount: number;
   /** Sum of full mapped (DSS) estimates for those bodies. */
   explorationDssValueCredits: number;
-  /** @deprecated Use explorationDssScanCount — kept for older clients. */
-  dssMappedPlanetaryBodyCount: number;
 
   /**
    * High-value exploration targets in the focused system (from merged `Scan`):
@@ -341,8 +335,6 @@ export interface AppSnapshot {
    */
   liveShipFuelRange: LiveShipFuelRangeDTO | null;
 
-  /** User pref / launcher: HUD + Status.json polling for on-foot distance. */
-  footTravelOdometerEnabled: boolean;
   /**
    * What the panel snapshots stamp beside the EDEXO branding (owner, 2026-09-26). All off by
    * default; the EDEXO stamp itself has no option.
@@ -350,10 +342,6 @@ export interface AppSnapshot {
   photoStamp: PhotoStampPrefs;
   /** The header System card's chips, his order, two rows (shared/systemCardChips.ts, plan-1.4.6 §91). */
   systemCardChips?: SystemCardChipsPrefs;
-  /** True when the odometer is accumulating for the active `organic_sample_session` body (survives Embark). */
-  footTravelOdometerTracking: boolean;
-  /** Metres walked while tracking (great-circle on `PlanetRadius`); persisted in `data/organic_sample_session.json`. */
-  footTravelDistanceMeters: number;
 
   /**
    * Completed on-foot analyses (`ScanOrganic` Analyse) persisted in `data/foot_scanned.json`, newest first. Not on the

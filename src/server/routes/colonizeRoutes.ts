@@ -16,7 +16,7 @@ import type { HttpServerOptions, RouteContext } from "../httpServer.js";
 import { DEFAULT_JOURNAL_DIR } from "../journalDirPreference.js";
 import { localOnly } from "../lanAuth.js";
 import { COLONIZE_INVOKE, type ColonizeEvents } from "../../shared/colonize/ipc/contract";
-import { colonizeService, colonizeServiceRunning } from "../colonize/colonizeService";
+import { colonizeService } from "../colonize/colonizeService";
 import type { ColonizeHandlers } from "../colonize/ipc/handlerTypes";
 import { colonizeUiState } from "../colonize/uiState";
 import { refreshColonizeHud } from "../colonize/hudSummary";
@@ -58,10 +58,6 @@ export function registerColonizeRoutes(app: express.Express, opts: HttpServerOpt
       ownColonies: () =>
         (opts.getJournalStore?.()?.ownAssets.colonies ?? []).map((c) => ({ name: c.name, systemAddress: c.addr, claimedAt: c.at })),
     });
-
-  app.get("/api/colonize/status", (_req, res) => {
-    res.json({ ok: true, running: colonizeServiceRunning() });
-  });
 
   /*
     The window's settings and progress (phase 5, uiState.ts). Not part of the service: reading them starts no journal

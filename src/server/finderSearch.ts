@@ -76,8 +76,8 @@ export class RefGrid {
 }
 
 export interface FinderSearchOptions {
-  /** Systems the commander knows are colonised or claimed (own colonies, depots seen), by id64 or name. */
-  knownClaimed?: { ids: Set<string>; names: Set<string> };
+  /** Systems the commander knows are colonised or claimed (own colonies, depots seen), by lower-case name. */
+  knownClaimedNames?: ReadonlySet<string>;
   /**
    * The references are every colonised system: read each system's stored distance to the nearest one instead of
    * measuring (with 130,000 references the measuring was the search; 2,000,000 systems in range at 150 ly). The
@@ -175,11 +175,9 @@ export async function searchFinder(
     if (i >= 0) presentMask |= 1 << i;
   }
   const hideMask = FINDER_FLAG.populated | FINDER_FLAG.colonised | FINDER_FLAG.claimed;
-  // Asked only when there is something to ask: an id64 as text per match, or a block's names unpacked, cost a second
+  // Asked only when there is something to ask: a block's names unpacked cost a second
   // over a 150 ly search round every colony.
-  const claimedIds = opts.knownClaimed?.ids ?? new Set<string>();
-  const claimedNames = opts.knownClaimed?.names ?? new Set<string>();
-  const checkIds = q.hideClaimed && claimedIds.size > 0;
+  const claimedNames = opts.knownClaimedNames ?? new Set<string>();
   const checkNames = q.hideClaimed && claimedNames.size > 0;
 
   // Blocks within reach of some reference: each reference against each block's box for a handful of references;
@@ -248,7 +246,6 @@ export async function searchFinder(
         near = dc > 0 && dc <= rCenti ? { ref: null, d: dc / 100 } : null;
       } else near = grid.nearest(b.x[j]!, b.y[j]!, b.z[j]!);
       if (!near) continue;
-      if (checkIds && claimedIds.has(String(b.id64[j]))) continue;
       if (checkNames) {
         names ??= b.names();
         if (claimedNames.has(names[j]!.toLowerCase())) continue;

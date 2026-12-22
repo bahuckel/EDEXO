@@ -135,17 +135,11 @@ interface PriorFile {
 
 const cache = new Map<string, PriorFile | null>();
 
-/**
- * Load a prior table. `variant` reads a `build-artifacts/body-type-prior-<variant>.json` instead of
- * the shipped one — the seam the band sets were swept through, and absent from a shipped build.
- */
-export function loadBodyTypePrior(root = getProjectRoot(), variant = ""): PriorFile | null {
-  const key = `${root}::${variant}`;
-  const hit = cache.get(key);
+/** The shipped prior table; null when it is missing or unreadable. */
+export function loadBodyTypePrior(root = getProjectRoot()): PriorFile | null {
+  const hit = cache.get(root);
   if (hit !== undefined) return hit;
-  const file = variant
-    ? path.join(root, "build-artifacts", `body-type-prior-${variant}.json`)
-    : path.join(root, "data", "exomastery", "body-type-prior.json");
+  const file = path.join(root, "data", "exomastery", "body-type-prior.json");
   let loaded: PriorFile | null = null;
   try {
     loaded = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as PriorFile) : null;
@@ -153,7 +147,7 @@ export function loadBodyTypePrior(root = getProjectRoot(), variant = ""): PriorF
     // A truncated or hand-edited table must not stop the app starting; rank without it.
     loaded = null;
   }
-  cache.set(key, loaded);
+  cache.set(root, loaded);
   return loaded;
 }
 
@@ -203,9 +197,8 @@ export function bodyTypeLogPrior(
   speciesId: string,
   root = getProjectRoot(),
   minCell = MIN_CELL,
-  variant = "",
 ): BodyTypePriorHit | null {
-  const table = loadBodyTypePrior(root, variant);
+  const table = loadBodyTypePrior(root);
   if (!table?.levels) return null;
   const keys = bodyTypeKeys(scan, table);
   for (const [level, key] of keys.entries()) {

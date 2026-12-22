@@ -566,7 +566,6 @@ export async function expeditionField(
           table, region, genus: entry.genus ?? "", speciesId: entry.id, shareInGenus: share, catalogue, recorded: rec, barren,
         });
         dto.speciesBodies = Math.round(sp.bodies * 1000) / 1000;
-        dto.passesGate = sp.passesGate;
         if (sp.passesGate) passing++;
         // Under half a thousandth of a body reads 0.000 in the list: not worth a row.
         if (!(dto.speciesBodies > 0)) continue;

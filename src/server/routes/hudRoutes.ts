@@ -83,7 +83,7 @@ export function registerHudRoutes(app: express.Express, opts: HttpServerOptions,
     const name = String(req.query.name ?? "").trim().slice(0, 80);
     if (!name) return void res.status(400).json({ ok: false, error: "name is required." });
     const address = Number(req.query.address);
-    // Other commanders' facts from EDEXO-API (§90/§91); instant while it is "coming soon" (not asked).
+    // Other commanders' facts from EDEXO-API (§90/§91); instant while it is not answering (not asked).
     const facts = await edexoApiSystemFacts(address).catch(() => undefined);
     /*
       Guarded (review 2026-12-11 H1): an async handler's throw is an unhandled rejection, which ends the app

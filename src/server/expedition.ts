@@ -281,18 +281,6 @@ export class RecordedCounter {
   }
 }
 
-/** Recorded systems per boxel from a list of points (tests and small sets). */
-export function countRecorded(
-  points: Iterable<Xyz & { code?: MassCode | null }>,
-  center: Xyz,
-  radiusLy: number,
-  codes: readonly MassCode[],
-): RecordedCounter {
-  const c = new RecordedCounter(center, radiusLy, codes);
-  for (const p of points) c.add(p.x, p.y, p.z, p.code);
-  return c;
-}
-
 /** The denominator and numerator P(bio) is read from: the recently updated systems where the table has them. */
 function knownOf(c: EvCell): number {
   return c.knownRecent ?? c.known;
@@ -417,16 +405,8 @@ export function evPerJump(
 }
 
 /**
- * Does a species' position rule allow the boxel, with the boxel's half-diagonal as slack (any of its
- * systems may be on the right side)? True for a species without one.
- */
-export function boxelPassesSpatialGate(speciesId: string, b: ExpeditionBoxel, catalogue: SpatialCatalogue | null): boolean {
-  return boxelSpatialFactor(speciesId, b, catalogue) > 0;
-}
-
-/**
- * How much of a species' chance its position rule leaves in the boxel: 1 where the rule is met (with the same
- * slack as {@link boxelPassesSpatialGate}), the gate's soft factor where only its soft band is reached, 0 beyond.
+ * How much of a species' chance its position rule leaves in the boxel: 1 where the rule is met (with the boxel's half-diagonal
+ * as slack: any of its systems may be on the right side), the gate's soft factor where only its soft band is reached, 0 beyond.
  */
 export function boxelSpatialFactor(speciesId: string, b: ExpeditionBoxel, catalogue: SpatialCatalogue | null): number {
   const gate = gateForSpeciesId(speciesId);
@@ -477,22 +457,6 @@ export function boxelEVForSpecies(
  */
 export function systemPrefixOf(boxelName: string): string {
   return /[a-h]\d+$/i.test(boxelName) ? `${boxelName}-` : boxelName;
-}
-
-/**
- * The procedural names of a boxel's systems nobody has recorded, for the in-game target: `<boxel>-0` up to
- * the estimate of how many it holds, without the ones in `known` (case-insensitive), capped at `limit`.
- */
-export function candidateSystems(b: ExpeditionBoxel, systems: number, known: ReadonlySet<string>, limit = 200): string[] {
-  if (!b.name) return [];
-  const out: string[] = [];
-  const n = Math.max(1, Math.ceil(systems));
-  const prefix = systemPrefixOf(b.name);
-  for (let i = 0; i < n && out.length < limit; i++) {
-    const name = `${prefix}${i}`;
-    if (!known.has(name.toLowerCase())) out.push(name);
-  }
-  return out;
 }
 
 /** The most names of each part a card is sent; the counts are whole. */

@@ -1,17 +1,13 @@
 import type {
   EncyclopediaExomasteryFieldDTO,
   EncyclopediaExomasteryFocusBodyDTO,
-  EncyclopediaExomasteryPlanetDTO,
   EncyclopediaExomasteryPlanetsResponseDTO,
   EncyclopediaExomasterySectionDTO,
   ExplorationScanRecord,
-  ExomasteryStatDistributionDTO,
   PlanetScan,
   SpeciesEntry,
 } from "../shared/types.js";
-import { journalSurfaceGravityToG, mixedPressureToAtm } from "../shared/journalPhysics.js";
 import {
-  exomasteryAtmosphereTypeCompareKey,
   exomasteryCompositionRollupDisplay,
   exomasteryPathTailLower,
   exomasteryRollupValueDisplay,
@@ -27,14 +23,12 @@ import {
   type ExomasteryProfileV1,
 } from "./exomasteryProfile.js";
 import { mergeScanForExomastery } from "./footScannedCatalog.js";
-import { shouldOmitExomasterySciencePath, shouldOmitDataColumnKey } from "./exomasteryPathHygiene.js";
+import { shouldOmitExomasterySciencePath } from "./exomasteryPathHygiene.js";
 import { buildSpeciesMatchContext } from "./speciesMatchContext.js";
 import { journalHostObservationFromSpeciesContext } from "./journalHostObservation.js";
 import type { GameStateStore } from "./gameState.js";
-import { AU_METERS, shouldSkipColumn, loadEdsmPlanetStringRows } from "./edsmRowLoader.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import { bodyTabLabel, resolveStarForBodyTab } from "./bodyTabLabel.js";
-export { loadEdsmPlanetStringRows, countEdsmPlanetRows } from "./edsmRowLoader.js";
 
 function deviationToTier(pct: number): EncyclopediaExomasteryFieldDTO["tier"] {
   if (pct < 1) return "blue";
@@ -42,108 +36,6 @@ function deviationToTier(pct: number): EncyclopediaExomasteryFieldDTO["tier"] {
   if (pct <= 7.5) return "yellow";
   if (pct <= 10) return "orange";
   return "red";
-}
-
-function normalizeHeaderKey(h: string): string {
-  return h.trim().toLowerCase().replace(/\s+/g, " ");
-}
-
-function isAtmosphereTypeColumn(label: string): boolean {
-  const n = normalizeHeaderKey(label);
-  return (
-    (n.includes("atmosphere") || n.includes("atmo type")) &&
-    !n.includes("composition") &&
-    !n.includes("pressure") &&
-    !n.includes("percent") &&
-    !n.includes("%")
-  );
-}
-
-function isPressureColumn(label: string): boolean {
-  const n = normalizeHeaderKey(label);
-  return n.includes("pressure") || n.includes("surf press");
-}
-
-function isGravityColumn(label: string): boolean {
-  const n = normalizeHeaderKey(label);
-  return n.includes("gravity") && !n.includes("tidal");
-}
-
-function isSemiMajorAxisColumn(label: string): boolean {
-  const n = normalizeHeaderKey(label);
-  return (n.includes("semi") && n.includes("major")) || n.includes("semimajor");
-}
-
-function isRadiusColumn(label: string): boolean {
-  const n = normalizeHeaderKey(label);
-  return n === "radius" || n.endsWith(" radius") || n.includes("body radius");
-}
-
-function isDistanceLsColumn(label: string): boolean {
-  const n = normalizeHeaderKey(label);
-  return n.includes("distance") && (n.includes("arrival") || n.includes("star"));
-}
-
-function normalizeCategoricalValue(header: string, val: string): string {
-  const v = val.trim();
-  if (!v) return "";
-  if (isAtmosphereTypeColumn(header)) return exomasteryAtmosphereTypeCompareKey(v);
-  return v.toLowerCase().trim();
-}
-
-function parseNumericCell(header: string, raw: string): number | null {
-  const s = raw.trim().replace(/,/g, "").replace(/\s+/g, "");
-  if (!s) return null;
-  const n = Number(s);
-  if (!Number.isFinite(n)) return null;
-  if (isPressureColumn(header)) return mixedPressureToAtm(n);
-  if (isGravityColumn(header)) {
-    if (Math.abs(n) > 50) return journalSurfaceGravityToG(n);
-    return n;
-  }
-  if (isSemiMajorAxisColumn(header) && Math.abs(n) > 1e8) return n / AU_METERS;
-  return n;
-}
-
-function formatDisplayValue(header: string, raw: string): string {
-  const num = parseNumericCell(header, raw);
-  if (num != null && Number.isFinite(num)) {
-    let suffix = "";
-    if (isPressureColumn(header)) suffix = " atm";
-    else if (isGravityColumn(header)) suffix = " g";
-    else if (isSemiMajorAxisColumn(header)) suffix = " AU";
-    else if (isRadiusColumn(header)) suffix = " m";
-    else if (isDistanceLsColumn(header)) suffix = " LS";
-    return `${formatExomasteryNum(num)}${suffix}`;
-  }
-  return raw.trim() || "—";
-}
-
-function collectColumnKeys(rows: Record<string, string>[]): string[] {
-  const set = new Set<string>();
-  for (const r of rows) {
-    for (const k of Object.keys(r)) {
-      if (shouldSkipColumn(k)) continue;
-      set.add(k);
-    }
-  }
-  return [...set]
-    .filter((key) => rows.some((r) => (r[key] ?? "").trim()))
-    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
-}
-
-function isNumericColumn(key: string, rows: Record<string, string>[]): boolean {
-  let n = 0;
-  let ok = 0;
-  for (const r of rows) {
-    const raw = r[key] ?? "";
-    if (!raw.trim()) continue;
-    n++;
-    const p = parseNumericCell(key, raw);
-    if (p != null && Number.isFinite(p)) ok++;
-  }
-  if (n === 0) return false;
-  return ok / n >= 0.85;
 }
 
 function encyclopediaRollupDisplay(path: string, raw: number): { displayNumber: number; suffix: string } {
@@ -234,61 +126,6 @@ function profilePathSection(path: string): string {
     return "Crust & surface";
   }
   return "Crust & surface";
-}
-
-function edsmColumnSection(key: string): string {
-  const n = normalizeHeaderKey(key);
-  if (shouldSkipColumn(key)) return "Miscellaneous";
-  if (isAtmosphereTypeColumn(key) || isPressureColumn(key)) return "Atmosphere";
-  if (n.includes("atmosphere") && (n.includes("composition") || n.includes("%"))) return "Atmosphere";
-  if (n.includes("material") || (n.includes("composition") && !n.includes("atmosphere")))
-    return "Crust & surface";
-  if (
-    isGravityColumn(key) ||
-    isRadiusColumn(key) ||
-    n.includes("volcan") ||
-    n.includes("terraform") ||
-    n.includes("landable")
-  )
-    return "Crust & surface";
-  if (n.includes("temp") && !n.includes("star")) return "Crust & surface";
-  if (isSemiMajorAxisColumn(key) || isDistanceLsColumn(key) || n.includes("orbital"))
-    return "Orbit & location";
-  if (
-    n.includes("(sample file)") ||
-    (n.includes("host") && (n.includes("spectral") || n.includes("class")))
-  ) {
-    return "Star & system";
-  }
-  if (
-    n.includes("star system") ||
-    n === "starsystem" ||
-    (n.includes("system") && (n.includes("name") || n.endsWith("system"))) ||
-    (n.includes("body") && n.includes("name"))
-  ) {
-    return "Orbit & location";
-  }
-  if (n.includes("id") || n.includes("address")) return "Miscellaneous";
-  return "Crust & surface";
-}
-
-function edsmNumericFieldDistribution(
-  columnKey: string,
-  cohortMin: number,
-  cohortMax: number,
-  cohortMean: number,
-  current: number | null,
-): ExomasteryStatDistributionDTO | null {
-  if (!Number.isFinite(cohortMin) || !Number.isFinite(cohortMax) || !Number.isFinite(cohortMean)) return null;
-  return {
-    min: cohortMin,
-    max: cohortMax,
-    mode: cohortMean,
-    current: current != null && Number.isFinite(current) ? current : null,
-    displayPath: columnKey,
-    minLabel: formatDisplayValue(columnKey, String(cohortMin)),
-    maxLabel: formatDisplayValue(columnKey, String(cohortMax)),
-  };
 }
 
 function buildProfileNumericField(
@@ -507,184 +344,16 @@ export function buildEncyclopediaExomasteryPlanetsPayload(
   focusBodyKey?: string | null,
 ): EncyclopediaExomasteryPlanetsResponseDTO | null {
   const profile = loadExomasteryProfile(projectRoot, entry);
-  if (profile) {
-    let focusScan: PlanetScan | null = null;
-    let focusRec: ExplorationScanRecord | null = null;
-    if (store) {
-      const fb = (focusBodyKey?.trim() || store.uiSelectedBodyKey || "").trim() || null;
-      if (fb) {
-        const b = store.bodies.get(fb);
-        if (b) {
-          const sk = bodyKey(b.systemAddress, b.bodyId);
-          focusRec = store.explorationScans.get(sk) ?? null;
-          focusScan = mergeScanForExomastery(b.scan, focusRec);
-        }
-      }
-    }
-    const fromProfile = buildEncyclopediaExomasteryFromProfile(entry, profile, {
-      focusScan,
-      focusRec,
-    });
-    if (fromProfile) {
-      const fbKey = (focusBodyKey?.trim() || store?.uiSelectedBodyKey || "").trim() || null;
-      if (store && fbKey) {
-        fromProfile.focusBody = buildEncyclopediaFocusBodyMatch(store, profile, fbKey);
-      }
-      return fromProfile;
-    }
+  if (!profile) return null;
+  const fbKey = (focusBodyKey?.trim() || store?.uiSelectedBodyKey || "").trim() || null;
+  let focusScan: PlanetScan | null = null;
+  let focusRec: ExplorationScanRecord | null = null;
+  const b = fbKey ? store?.bodies.get(fbKey) : undefined;
+  if (store && b) {
+    focusRec = store.explorationScans.get(bodyKey(b.systemAddress, b.bodyId)) ?? null;
+    focusScan = mergeScanForExomastery(b.scan, focusRec);
   }
-
-  const rawRows = loadEdsmPlanetStringRows(projectRoot, entry);
-  if (rawRows.length < 1) return null;
-
-  const keys = collectColumnKeys(rawRows).filter((k) => !shouldOmitDataColumnKey(k));
-  const numericCols = new Set(keys.filter((k) => isNumericColumn(k, rawRows)));
-
-  const colStats = new Map<
-    string,
-    | { kind: "num"; mean: number; min: number; max: number; sampleN: number }
-    | { kind: "cat"; counts?: Map<string, number>; modeNorm?: string; modeLabel?: string }
-  >();
-
-  for (const key of keys) {
-    if (numericCols.has(key)) {
-      const vals: number[] = [];
-      for (const r of rawRows) {
-        const p = parseNumericCell(key, r[key] ?? "");
-        if (p != null && Number.isFinite(p)) vals.push(p);
-      }
-      const mean = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
-      const colMin = vals.length ? Math.min(...vals) : 0;
-      const colMax = vals.length ? Math.max(...vals) : 0;
-      colStats.set(key, { kind: "num", mean, min: colMin, max: colMax, sampleN: vals.length });
-    } else {
-      const counts = new Map<string, number>();
-      // The key is for comparing (atmospheres are letters only); the label is what the reader sees.
-      const labels = new Map<string, string>();
-      for (const r of rawRows) {
-        const raw = (r[key] ?? "").trim();
-        if (!raw) continue;
-        const nk = normalizeCategoricalValue(key, raw);
-        counts.set(nk, (counts.get(nk) ?? 0) + 1);
-        if (!labels.has(nk)) labels.set(nk, formatDisplayValue(key, raw));
-      }
-      let mode = "";
-      let modeN = -1;
-      for (const [k, c] of counts) {
-        if (c > modeN) {
-          modeN = c;
-          mode = k;
-        }
-      }
-      colStats.set(key, { kind: "cat", counts, modeNorm: mode, modeLabel: labels.get(mode) });
-    }
-  }
-
-  const planets: EncyclopediaExomasteryPlanetDTO[] = rawRows.map((row, index) => {
-    const sys =
-      row["StarSystem"] || row["Star system"] || row["System"] || row["system"] || row["SystemName"] || "";
-    const body = row["BodyName"] || row["Body"] || row["Planet"] || row["bodyName"] || row["Body Name"] || "";
-    const title =
-      sys.trim() && body.trim()
-        ? `${sys.trim()} · ${body.trim()}`
-        : sys.trim() || body.trim() || `Row ${index + 1}`;
-
-    let fi = 0;
-    const fields: EncyclopediaExomasteryFieldDTO[] = [];
-    for (const key of keys) {
-      const rawVal = row[key] ?? "";
-      const label = key.trim();
-      const st = colStats.get(key)!;
-
-      let tier: EncyclopediaExomasteryFieldDTO["tier"];
-      let deviation: number;
-      let contextNote: string;
-      let typicalDisplay: string | undefined;
-      let modeDisplay: string | undefined;
-      let deviationDisplay: string;
-      let distribution: EncyclopediaExomasteryFieldDTO["distribution"];
-
-      if (st.kind === "num") {
-        const p = parseNumericCell(key, rawVal);
-        const mean = st.mean;
-        typicalDisplay = Number.isFinite(mean) ? formatDisplayValue(key, String(mean)) : "—";
-        modeDisplay =
-          p != null && Number.isFinite(p) ? formatDisplayValue(key, rawVal) : rawVal.trim() || "—";
-        if (p != null && Number.isFinite(p) && Number.isFinite(mean)) {
-          const den = Math.max(Math.abs(mean), 1e-9);
-          deviation = (Math.abs(p - mean) / den) * 100;
-          contextNote = `Sample mean ${formatExomasteryNum(mean)} · n=${rawRows.length}`;
-        } else {
-          deviation = 0;
-          contextNote = `Sample mean ${formatExomasteryNum(mean)}`;
-        }
-        tier = deviationToTier(deviation);
-        deviationDisplay = `${Math.round(deviation * 10) / 10}%`;
-        distribution =
-          st.sampleN > 0
-            ? edsmNumericFieldDistribution(
-                key,
-                st.min,
-                st.max,
-                mean,
-                p != null && Number.isFinite(p) ? p : null,
-              )
-            : undefined;
-      } else {
-        distribution = undefined;
-        const raw = rawVal.trim();
-        if (!raw) {
-          deviation = 0;
-          tier = "blue";
-          contextNote = "Empty in source";
-          typicalDisplay = st.modeLabel ?? st.modeNorm ?? "—";
-          modeDisplay = "—";
-          deviationDisplay = "0%";
-        } else {
-          const nk = normalizeCategoricalValue(key, raw);
-          typicalDisplay = `mode: ${st.modeLabel ?? st.modeNorm ?? "—"}`;
-          modeDisplay = formatDisplayValue(key, rawVal);
-          if (nk === (st.modeNorm ?? "")) {
-            deviation = 0;
-            tier = "blue";
-            const fm = (st.counts?.get(nk) ?? 0) / rawRows.length;
-            contextNote = `Mode (matches ${(fm * 100).toFixed(1)}% of bodies)`;
-          } else {
-            const f = (st.counts?.get(nk) ?? 0) / rawRows.length;
-            deviation = 100 * (1 - f);
-            contextNote = `This value: ${(f * 100).toFixed(1)}% of bodies · not mode`;
-            tier = deviationToTier(deviation);
-          }
-          deviationDisplay = `${Math.round(deviation * 10) / 10}%`;
-        }
-      }
-
-      fields.push({
-        id: `exo-edsm-${index}-${fi++}`,
-        columnKey: key,
-        label,
-        valueDisplay: formatDisplayValue(key, rawVal),
-        typicalDisplay,
-        modeDisplay,
-        deviationDisplay,
-        tier,
-        deviationPercent: Math.round(deviation * 100) / 100,
-        contextNote,
-        distribution,
-      });
-    }
-    const sections = buildOrderedSections(fields, (f) => edsmColumnSection(f.columnKey));
-    const flatFields = sections.flatMap((s) => s.fields);
-    return { index, title, sections, fields: flatFields };
-  });
-
-  return {
-    speciesEntryId: entry.id,
-    displayName: entry.displayName,
-    genusDataDir: entry.genusDataDir,
-    sampleCount: rawRows.length,
-    source: "edsm",
-    planets,
-    focusBody: null,
-  };
+  const fromProfile = buildEncyclopediaExomasteryFromProfile(entry, profile, { focusScan, focusRec });
+  if (fromProfile && store && fbKey) fromProfile.focusBody = buildEncyclopediaFocusBodyMatch(store, profile, fbKey);
+  return fromProfile;
 }

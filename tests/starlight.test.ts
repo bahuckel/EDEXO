@@ -64,7 +64,7 @@ describe("weighOutsideStarlight", () => {
     expect(volu?.gate).toBe(true);
     const strict = [row("bacterium_bacterium_volu"), row("tussock_tussock_cultro")];
     const unlikely: Row[] = [];
-    weighOutsideStarlight(strict, unlikely, { stellarIrradiance: volu!.hi * 10 });
+    weighOutsideStarlight(strict, { stellarIrradiance: volu!.hi * 10 });
     expect(strict.map((m) => m.entry.id)).toEqual(["bacterium_bacterium_volu", "tussock_tussock_cultro"]);
     expect(unlikely).toHaveLength(0);
     // Volu: 4.6 % of its own bodies outside, 10.4 % of its siblings' — 0.44.
@@ -76,7 +76,7 @@ describe("weighOutsideStarlight", () => {
 
   it("keeps Stratum araneamus under 0.025x Earth's light (Eol Prou QX-S d4-3465 6, EDDN set)", () => {
     const strict = [row("stratum_stratum_araneamus")];
-    weighOutsideStarlight(strict, [], { stellarIrradiance: 0.025 });
+    weighOutsideStarlight(strict, { stellarIrradiance: 0.025 });
     expect(strict).toHaveLength(1);
     expect(strict[0]!.presenceFactor).toBeGreaterThan(0.3);
   });
@@ -86,7 +86,7 @@ describe("weighOutsideStarlight", () => {
     for (const ctx of [{ stellarIrradiance: Math.sqrt(volu.lo * volu.hi) }, {}]) {
       const strict = [row("bacterium_bacterium_volu")];
       const unlikely: Row[] = [];
-      weighOutsideStarlight(strict, unlikely, ctx);
+      weighOutsideStarlight(strict, ctx);
       expect(strict).toHaveLength(1);
       expect(unlikely).toHaveLength(0);
     }

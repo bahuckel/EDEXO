@@ -1,5 +1,5 @@
 /**
- * A Status.json read, applied (null: off the surface): the foot odometer's sample, the nose's pitch from the flight
+ * A Status.json read, applied (null: off the surface): the nose's pitch from the flight
  * path, and the radar's fix. Status.json has no pitch; scanLocate.ts estimates it from the climb over the ground
  * covered, for composition scans placed ahead of the ship and the screen marker (owner, 2026-11-04).
  */
@@ -40,7 +40,6 @@ export function applyLiveFix(store: GameStateStore, fix: FootTravelFix | null, n
   let pitch = pitchByStore.get(store);
   if (!pitch) pitchByStore.set(store, (pitch = new FlightPathPitch()));
   if (fix) {
-    store.applyFootTravelSample(fix.latDeg, fix.lonDeg, fix.planetRadiusM, fix.bodyName);
     const path = pitch.push(fix, nowMs);
     // The HUD's own number when the reader has a fresh one (not on foot: no ship's HUD), else the flight path.
     const hud = fix.altitudeM != null ? freshHudPitch(store, nowMs) : null;

@@ -28,7 +28,7 @@ import {
 import type { StarPredictionMode } from "../shared/starPredictions.js";
 import type { ExplorationScanRecord } from "../shared/types.js";
 import { boxelStarSet, checkBoxelArrivalStars, type ArrivalStarCheck } from "./boxelStars.js";
-import { predictMaxNumber, prefixInBubble } from "./boxelPositions.js";
+import { PREDICT_MAX_NUMBER, prefixInBubble } from "./boxelPositions.js";
 import type { PredictedStarDTO } from "../shared/boxel.js";
 import { visitedEntry } from "./boxel.js";
 import { explorationRecordIsStellar } from "./explorationStellar.js";
@@ -542,7 +542,7 @@ export function predictNamedStar(store: GameStateStore | null, name: string, kno
   const p = parseBoxel(name);
   if (!p || p.index == null) return { predicted: null, shown: null, why: null, none: "name" };
   const n = p.index;
-  const limit = predictMaxNumber(p.massCode);
+  const limit = PREDICT_MAX_NUMBER;
   if (n > limit) return { predicted: null, shown: null, why: null, none: "far" };
   const scans = new Map<number, ArrivalStarScan>();
   let jumpClass: string | null = null;
@@ -567,17 +567,11 @@ export function predictNamedStar(store: GameStateStore | null, name: string, kno
 }
 
 /**
- * A system's predicted star by name from its address and the main stars known in its boxel, without his scans (the
- * Finder's systems are other commanders' finds): its Star type keys (5 % and up, as the Boxels filter takes them) and
- * words. Null: not a procedural name, no rule, or past the reach.
- */
-export function predictStarKeys(name: string, knownOf: KnownStars): { keys: string[]; shown: string; why: string | null } | null {
-  return predictStarKeysMany([name], knownOf).get(name) ?? null;
-}
-
-/**
- * {@link predictStarKeys} for many names: one placement per boxel, up to the highest number asked in it. `budgetMs`:
- * stop after this long (the names in the order given, nearest first); `asked` says how many boxels' names were done.
+ * Systems' predicted stars by name, from their addresses and the main stars known in their boxels, without his scans
+ * (the Finder's systems are other commanders' finds): the Star type keys (5 % and up, as the Boxels filter takes them)
+ * and words. A name is missing when it is not procedural, has no rule or is past the reach. One placement per boxel, up
+ * to the highest number asked in it. `budgetMs`: stop after this long (the names in the order given, nearest first);
+ * `asked` says how many boxels' names were done.
  */
 export function predictStarKeysMany(
   names: readonly string[],
@@ -591,7 +585,7 @@ export function predictStarKeysMany(
   const byPrefix = new Map<string, { name: string; n: number }[]>();
   for (const name of names) {
     const p = parseBoxel(name);
-    if (!p || p.index == null || p.index > predictMaxNumber(p.massCode)) continue;
+    if (!p || p.index == null || p.index > PREDICT_MAX_NUMBER) continue;
     const l = byPrefix.get(p.prefix) ?? [];
     l.push({ name, n: p.index });
     byPrefix.set(p.prefix, l);

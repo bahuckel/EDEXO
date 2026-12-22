@@ -204,10 +204,6 @@ const RECOGNISED = new Set<string>([
   ...Object.keys(UNGATED_CONDITION_KEYS),
 ]);
 
-export function isRecognisedConditionKey(key: string): boolean {
-  return RECOGNISED.has(key);
-}
-
 /**
  * Keys on a `conditions` record that nothing in the app knows about.
  *

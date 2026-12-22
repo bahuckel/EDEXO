@@ -8,7 +8,7 @@
  * - birth mass: the arrival star's, from the dice only (a scan gives the star's mass now, not at birth).
  * Between his own and the dice: other commanders' data (§91: "Real first. Dice backup (with EDEXO-API support for
  * this)"): EDEXO-API's system facts (main star age, honk body count; the route asks them, server/edexoApiReads.ts,
- * nothing while it is "coming soon"), else Spansh's copy of a system he looked up (kept 30 days) (`othersFacts`).
+ * nothing while it is not answering), else Spansh's copy of a system he looked up (kept 30 days) (`othersFacts`).
  * Asked by the HUD once per next system, only while the option is on: nothing here runs per snapshot.
  */
 import type { GameStateStore } from "./gameState.js";

@@ -67,7 +67,6 @@ import {
   boxelPositionSet,
   frameInBubble,
   PREDICT_MAX_NUMBER,
-  predictMaxNumber,
   prefixInBubble,
   unpredictedNumbersOf,
 } from "./boxelPositions.js";
@@ -524,7 +523,7 @@ export function boxelStarCheck(
   // boxel (his other scans, the recorded main stars), itself left out.
   const code = parseBoxel(`${prefix}0`)?.massCode;
   if (code && typedCode(code)) {
-    const placed = code === "h" || !(upTo >= 0) || upTo > predictMaxNumber(code) ? null : boxelPositionSet(prefix, upTo, here);
+    const placed = code === "h" || !(upTo >= 0) || upTo > PREDICT_MAX_NUMBER ? null : boxelPositionSet(prefix, upTo, here);
     for (const [n, scan] of scans) {
       if (n > upTo) continue;
       // Everything known of the boxel but this system: the recorded main stars, his other scans over them.
@@ -630,7 +629,7 @@ export function checkBoxelArrivalStars(
   }
   // In the Bubble nothing is predicted on purpose: say so, not "no rule" (review 2026-12-04).
   const noRule = prefixInBubble(prefix) ? "bubble" : "rule";
-  const limit = predictMaxNumber(code);
+  const limit = PREDICT_MAX_NUMBER;
   const want = ns.filter((n) => n <= limit);
   for (const n of ns) if (n > limit) out.set(n, noneOf("far"));
   if (!want.length) return out;

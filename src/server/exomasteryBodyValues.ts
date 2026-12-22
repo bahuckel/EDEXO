@@ -78,7 +78,7 @@ export function valueForNumericPath(
    * Wiring them through {@link crustMaterialValue} was measured rather than assumed, and it is a
    * loss on every axis: mean rank 3.260 -> 3.294, top-1 165 -> 164, top-3 310 -> 303, and the
    * reliability of "Chance here" within a genus more than doubled its error, 0.0050 -> 0.0107.
-   * Averaging the terms instead of summing them (`--per-term`) does not rescue it, so it is not the
+   * Averaging the terms instead of summing them does not rescue it, so it is not the
    * term count: fourteen percentages that sum to a hundred over the same crust are one fact counted
    * fourteen times, and each repeat makes the posterior more certain without making it more right.
    * Crust materials stay where they are useful — the habitat similarity, which weights them by

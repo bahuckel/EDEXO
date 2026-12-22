@@ -26,7 +26,7 @@ import { galaxyFootfallSearch } from "./edexoApiFronts.js";
 import { edexoApiSystemDumps } from "./edexoApiRemoteSystem.js";
 import { lookupMode } from "./lookupPolicy.js";
 import { remoteBodyStates, remoteFromEdexoApiDump } from "./remoteSystems.js";
-import { computeBodyUncached } from "./bodyCompute.js";
+import { computeBodyUncached } from "./bodyComputeCore.js";
 import { getCachedPrices, getCachedSpeciesDatabase } from "./speciesDb.js";
 import { triageInputsFromBodies, triageRow } from "../shared/systemTriage.js";
 
@@ -50,7 +50,6 @@ export const GALAXY_SEARCH_TIMEOUT_MS = 25_000;
 export const KNOWN_BODIES_FIRST_LY = 1000;
 /** The service's near search reaches this far (EDEXO-API NEAR_MAX_LY). */
 export const KNOWN_BODIES_MAX_RADIUS_LY = 5000;
-export const KNOWN_BODIES_RADII = [250, 500, 1000, 2000, 5000] as const;
 /** First footfall pays five times list price (expedition.ts FIRST_FOOTFALL_FACTOR). */
 const FOOTFALL_FACTOR = 5;
 /**

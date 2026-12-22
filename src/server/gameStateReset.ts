@@ -40,7 +40,7 @@ export function resetExobiologyTracking(s: GameStateStore): void {
   s.exoOrganicTracker = null;
   s.exoOrganicLastFix = null;
   clearPersistedOrganicSampleSession(getProjectRoot());
-  s.resetFootTravelRuntime();
+  s.footSessionBodyKey = null;
 }
 
 /**
@@ -120,7 +120,7 @@ export function resetAll(s: GameStateStore): void {
   s.fsdTarget = null;
   s.lastJumpTarget = null;
   s.hyperspaceJump = null;
-  s.resetFootTravelRuntime();
+  s.footSessionBodyKey = null;
   s.exoOrganicTracker = null;
   s.exoOrganicLastFix = null;
 }

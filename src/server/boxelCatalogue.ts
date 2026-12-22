@@ -94,7 +94,3 @@ export function loadCatalogueTable(root: string): CatalogueTable | null {
   cache = { root, table };
   return table;
 }
-
-export function clearCatalogueTable(): void {
-  cache = null;
-}

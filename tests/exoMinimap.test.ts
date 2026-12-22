@@ -379,7 +379,6 @@ describe("restoring a session from the journal", () => {
     const ok = restoreOrganicSessionFromJournal(
       s,
       [{ event: "Touchdown" } as never, scan("Sample")],
-      process.cwd(),
       getCachedSpeciesDatabase(),
     );
     expect(ok).toBe(true);
@@ -395,7 +394,6 @@ describe("restoring a session from the journal", () => {
     const restored = restoreOrganicSessionFromJournal(
       s,
       [scan("Sample"), scan("Sample"), { event: "Liftoff" } as never],
-      process.cwd(),
       getCachedSpeciesDatabase(),
     );
     expect(restored).toBe(false);
@@ -412,7 +410,7 @@ describe("restoring a session from the journal", () => {
     const { getCachedSpeciesDatabase } = await import("../src/server/snapshot.js");
     const s = store();
     expect(
-      restoreOrganicSessionFromJournal(s, [scan("Log")], process.cwd(), getCachedSpeciesDatabase()),
+      restoreOrganicSessionFromJournal(s, [scan("Log")], getCachedSpeciesDatabase()),
     ).toBe(true);
     expect(s.exoOrganicTracker!.recoveredSamples).toBe(1);
   });
@@ -424,7 +422,6 @@ describe("restoring a session from the journal", () => {
     restoreOrganicSessionFromJournal(
       s,
       [scan("Log"), scan("Log"), scan("Sample")],
-      process.cwd(),
       getCachedSpeciesDatabase(),
     );
     expect(s.exoOrganicTracker!.recoveredSamples).toBe(2);
@@ -452,8 +449,6 @@ describe("the body a sample is filed under", () => {
       exoOrganicTracker: null,
       exoOrganicLastFix: null,
       footSessionBodyKey: null,
-      footSessionBodyNameNorm: null,
-      footTravelOdometerEnabled: false,
       firstFootfallBodies: new Set<string>(),
       surfaceSampleMarks: [],
       explorationScans: new Map<string, { surfaceGravity?: number; radius?: number }>(),
@@ -461,7 +456,6 @@ describe("the body a sample is filed under", () => {
       addSurfaceSampleMark(_k: string, bodyNameNorm: string) {
         recorded.push({ bodyNameNorm });
       },
-      beginFootTravelOdometerSession() {},
     } as never;
 
     ingestExoOrganicJournalLine(
@@ -537,14 +531,11 @@ describe("advancing a run restored from the journal", () => {
       exoOrganicTracker: null,
       exoOrganicLastFix: fix,
       footSessionBodyKey: null,
-      footSessionBodyNameNorm: null,
-      footTravelOdometerEnabled: false,
       firstFootfallBodies: new Set<string>(),
       surfaceSampleMarks: [],
       explorationScans: new Map<string, { surfaceGravity?: number; radius?: number }>(),
       surfaceShipMark: null,
       addSurfaceSampleMark() {},
-      beginFootTravelOdometerSession() {},
     } as never;
     return { mod, store, db: getCachedSpeciesDatabase() };
   }
@@ -552,7 +543,7 @@ describe("advancing a run restored from the journal", () => {
   it("counts the live Sample as the second scan", async () => {
     const { mod, store, db } = await session();
     // Boot: the journal says one Log happened, with no position.
-    mod.restoreOrganicSessionFromJournal(store, [line("Log")], process.cwd(), db);
+    mod.restoreOrganicSessionFromJournal(store, [line("Log")], db);
     expect(mod.buildExoOrganicOverlayDto(store, new Map())!.sampleCount).toBe(1);
 
     // Live: the second scan arrives, and this one does have a position.
@@ -562,7 +553,7 @@ describe("advancing a run restored from the journal", () => {
 
   it("accepts the Analyse that ends it rather than wiping the run", async () => {
     const { mod, store, db } = await session();
-    mod.restoreOrganicSessionFromJournal(store, [line("Log")], process.cwd(), db);
+    mod.restoreOrganicSessionFromJournal(store, [line("Log")], db);
     mod.ingestExoOrganicJournalLine(store, line("Sample"), fix, process.cwd(), db);
     mod.ingestExoOrganicJournalLine(store, line("Analyse"), fix, process.cwd(), db);
     const dto = mod.buildExoOrganicOverlayDto(store, new Map())!;

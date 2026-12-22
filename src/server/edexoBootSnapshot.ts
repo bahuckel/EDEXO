@@ -20,7 +20,6 @@ import { createCommanderWatch } from "./commanderWatch.js";
 import { resolveCommanderDataDir, resolveUserSettingsJsonPath } from "./paths.js";
 import { ownerToolsOn } from "./ownerTools.js";
 import { watchOwnerLocalEdexoApi, watchPublicEdexoApi } from "./edexoApiLocal.js";
-import { edexoApiLive } from "./edexoApiUploader.js";
 import { sharedEdexoApi } from "./edexoApiClient.js";
 import type { BootContext } from "./edexoBootContext.js";
 
@@ -71,10 +70,9 @@ export function createSnapshotAndPush(ctx: BootContext): void {
   // "Import Spansh export" from the launcher (importDumpJob.ts).
   ctx.importDump = createImportDumpJob();
 
-  // A system the journals do not know, from Spansh; the gate before a galaxy source fills a map (remoteSystemView.ts).
-  const { ensureRemoteSystem, hydrateGate } = createRemoteSystemView({ store, push: () => push() });
+  // A system the journals do not know, from Spansh (remoteSystemView.ts).
+  const { ensureRemoteSystem } = createRemoteSystemView({ store, push: () => push() });
   ctx.ensureRemoteSystem = ensureRemoteSystem;
-  ctx.hydrateGate = hydrateGate;
 
   ctx.broadcast = () => {};
 
@@ -114,8 +112,8 @@ export function createSnapshotAndPush(ctx: BootContext): void {
       },
     });
   }
-  // The public service, once it is live (review 2026-12-11 §1.5): online only while it answers and has a front on.
-  if (edexoApiLive() && !process.env.EDEXO_API_URL?.trim()) {
+  // The public service: online only while it answers and has a front on.
+  if (!process.env.EDEXO_API_URL?.trim()) {
     watchPublicEdexoApi({
       onChange: () => {
         sharedEdexoApi().resetBreaker();

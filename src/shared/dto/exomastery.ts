@@ -32,30 +32,19 @@ export interface EncyclopediaSpeciesRowDTO {
    */
   photoCreditByUrl?: Record<string, { name: string; url?: string; licence?: string }>;
 
-  /**
-   * Count of per-body EDSM / CSV / JSON row exports when present.
-   * Feeder profile cards use {@link exomasteryProfileFilePresent} instead.
-   */
-  exomasteryEdsmSampleCount: number;
-  /**
-   * Bodies from feeder for this species: profile JSON `sampleCount` (distinct EDSM planets analyzed)
-   * or, when no profile, same as {@link exomasteryEdsmSampleCount}.
-   */
+  /** Bodies behind this species' feeder profile (`sampleCount`: distinct EDSM planets analysed); 0 without one. */
   exomasteryFeederBodyCount: number;
   /** `*_exomastery*.json` loads as a usable feeder profile (mode/mean rollups). */
   exomasteryProfileFilePresent: boolean;
-  /** Encyclopedia can open inline Exomastery (profile and/or at least one EDSM row). */
+  /** Encyclopedia can open inline Exomastery (there is a profile). */
   exomasteryEncyclopediaAvailable: boolean;
-  /**
-   * Single-sample warning: profile rollup `count === 1` or exactly one EDSM row (no multi-sample cohort).
-   * When unknown counts on profile (`max count` 0), this stays false.
-   */
+  /** Single-sample warning: the profile's largest rollup `count` is 1; unknown counts (0) stay false. */
   exomasteryDataInsufficient: boolean;
 }
 
 export type EncyclopediaExomasteryFieldTier = "blue" | "green" | "yellow" | "orange" | "red";
 
-/** Chart payload: min/max/mode from exomastery feeder rollup (or EDSM column sample min/max); `current` = BODY marker only. */
+/** Chart payload: min/max/mode from exomastery feeder rollup; `current` = BODY marker only. */
 export interface ExomasteryStatDistributionDTO {
   min: number;
   max: number;
@@ -118,8 +107,8 @@ export interface EncyclopediaExomasteryPlanetsResponseDTO {
   displayName: string;
   genusDataDir: string;
   sampleCount: number;
-  /** `profile` = feeder JSON rollups (mode vs μ); `edsm` = per-body row cohort. */
-  source?: "profile" | "edsm";
+  /** Feeder JSON rollups (mode vs μ). */
+  source?: "profile";
   planets: EncyclopediaExomasteryPlanetDTO[];
   /**
    * When the client passes `focusBodyKey` (BODY tab) and this species has a feeder profile:

@@ -1,10 +1,6 @@
 import type { SpeciesMatch } from "../shared/types.js";
 import { deckAbsolutePercentFromScore } from "./exomasteryPathHygiene.js";
 
-function roundPct(x: number): number {
-  return Math.round(Math.max(0, Math.min(100, x)) * 10) / 10;
-}
-
 /**
  * Below this many distinct feeder bodies, a habitat-quality of 0 says more about the sample than
  * about the species, so it is not allowed to demote anything. Two profiles currently ship with a
@@ -31,54 +27,13 @@ export function markExomasteryZeroHabitatMatches(matches: SpeciesMatch[]): Speci
   });
 }
 
-/**
- * `exomasterySimilarityPercent` = absolute % from deck score (linear vs {@link DECK_SCORE_FULL_SCALE}).
- * `exomasteryGenusRelativePercent` = this candidate's share of the group's combined deck-chip scores
- * (same-genus siblings on this body only; null when solo). Proportional, not min–max — percentages sum ~100
- * across the group. Not codex certainty or spawn probability.
- */
-export function applyExomasteryGenusCompetitivePercent(matches: SpeciesMatch[]): void {
-  const byDir = new Map<string, SpeciesMatch[]>();
+/** `exomasterySimilarityPercent`: the deck score as an absolute percentage (linear vs {@link DECK_SCORE_FULL_SCALE}). */
+export function applyExomasterySimilarityPercent(matches: SpeciesMatch[]): void {
   for (const m of matches) {
-    const k = m.entry.genusDataDir;
-    const list = byDir.get(k) ?? [];
-    list.push(m);
-    byDir.set(k, list);
-  }
-
-  for (const group of byDir.values()) {
-    for (const m of group) {
-      if (m.exomasteryProfilePresent) {
-        m.exomasterySimilarityPercent = null;
-        m.exomasteryGenusRelativePercent = null;
-      }
-    }
-
-    const cand = group.filter(
-      (m) =>
-        m.exomasteryProfilePresent &&
-        m.exomasteryHabitatQuality != null &&
-        Number.isFinite(m.exomasteryHabitatQuality) &&
-        m.exomasteryHabitatQuality > 0 &&
-        m.exomasteryOtherMatchCardScore != null &&
-        Number.isFinite(m.exomasteryOtherMatchCardScore),
-    );
-    if (cand.length === 0) continue;
-
-    const weights = cand.map((m) => Math.max(0, m.exomasteryOtherMatchCardScore as number));
-    const sumW = weights.reduce((a, b) => a + b, 0);
-
-    for (let i = 0; i < cand.length; i++) {
-      const m = cand[i]!;
-      const w = weights[i]!;
-      const S = m.exomasteryOtherMatchCardScore as number;
-      m.exomasterySimilarityPercent = deckAbsolutePercentFromScore(S);
-      if (cand.length >= 2) {
-        m.exomasteryGenusRelativePercent =
-          sumW > 1e-9 ? roundPct((100 * w) / sumW) : roundPct(100 / cand.length);
-      } else {
-        m.exomasteryGenusRelativePercent = null;
-      }
-    }
+    if (!m.exomasteryProfilePresent) continue;
+    const quality = m.exomasteryHabitatQuality;
+    const score = m.exomasteryOtherMatchCardScore;
+    const known = quality != null && Number.isFinite(quality) && quality > 0 && score != null && Number.isFinite(score);
+    m.exomasterySimilarityPercent = known ? deckAbsolutePercentFromScore(score) : null;
   }
 }

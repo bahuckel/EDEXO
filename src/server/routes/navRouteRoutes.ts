@@ -11,11 +11,9 @@ import {
   clearNavRouteLog,
   lastNavRoute,
   navRouteLog,
-  plottedSystem,
   plottedRevision,
   plottedSystemsCompact,
 } from "../navRouteLog.js";
-import { plottedTag } from "../../shared/plottedTag.js";
 import { knownPlanetaryNebula } from "../planetaryNebulae.js";
 
 export function registerNavRouteRoutes(app: express.Express, opts: HttpServerOptions, root?: string): void {
@@ -72,13 +70,6 @@ export function registerNavRouteRoutes(app: express.Express, opts: HttpServerOpt
       visitedCount,
       systems: plottedSystemsCompact().map((r) => [...r, store?.visitedSystems.has(r[0]) ? 1 : 0]),
     });
-  });
-  /** One plotted system with its tag (`?addr=`): the map's panel for a system the galaxy index does not have. */
-  app.get("/api/navroutes/system", (req, res) => {
-    const s = plottedSystem(Number(req.query.addr));
-    if (!s) return void res.status(404).json({ error: "not on a plotted route" });
-    const visited = !!opts.getJournalStore?.()?.visitedSystems.has(s.address);
-    res.json({ ...s, visited, tag: plottedTag({ visited, edsm: s.edsm, by: s.knownBy }) });
   });
   /** `{ addresses: number[] }` — ask EDEXO-API (EDSM behind it, or EDSM alone; lookupPolicy) about these (at most 2,000), in the background. */
   app.post("/api/navroutes/edsm-check", (req, res) => {

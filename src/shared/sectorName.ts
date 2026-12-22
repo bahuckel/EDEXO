@@ -30,8 +30,7 @@
  * `Sol`, `18 Andromedae`, `HIP 168444`, `Merope` carry no sector in their name. They are the bubble
  * and the catalogued stars around it — exactly the region the map is expected to look saturated in —
  * so they must be reported as their own group rather than dropped. {@link systemSector} returns
- * `null` for them and {@link classifySystemName} says *why*, so a caller can count them separately
- * instead of confusing "no sector" with "parse failed".
+ * `null` for them.
  *
  * ## The grid does better than the name, and covers everything
  *
@@ -109,104 +108,12 @@ export function sectorCellKey(cell: SectorCell): string {
  */
 const PROCGEN = /^(.+?) [A-Z][A-Z]-[A-Z] [a-h]\d+(?:-\d+)?$/;
 
-/** Why a system has no sector in its name. */
-export type SectorKind =
-  /** Procgen name; the sector is the prefix. */
-  | "procgen"
-  /** A catalogued or hand-given name — `Sol`, `18 Andromedae`, `Merope`. No sector encoded. */
-  | "named"
-  /** Not a system name we can read at all: empty, or whitespace. */
-  | "unreadable";
-
-export interface SectorClassification {
-  kind: SectorKind;
-  /** The sector name for `procgen`, otherwise null. */
-  sector: string | null;
-}
-
 /**
  * The sector a system name encodes, or null when the name does not carry one.
  *
- * Null is a fact about the name, not a failure — see {@link classifySystemName} to tell the two
- * apart.
+ * Null is a fact about the name, not a failure.
  */
 export function systemSector(systemName: string): string | null {
   const m = PROCGEN.exec(systemName.trim());
   return m ? (m[1] as string).trim() || null : null;
-}
-
-/** The sector *and* the reason there is not one, so a coverage report can be honest. */
-export function classifySystemName(systemName: string): SectorClassification {
-  const name = systemName.trim();
-  if (!name) return { kind: "unreadable", sector: null };
-  const sector = systemSector(name);
-  if (sector) return { kind: "procgen", sector };
-  return { kind: "named", sector: null };
-}
-
-export interface SectorCoverage {
-  total: number;
-  procgen: number;
-  named: number;
-  unreadable: number;
-  /** Distinct sectors seen. */
-  sectors: number;
-  /** Procgen names whose sector is not in the supplied catalogue — should be zero. */
-  unknownSector: number;
-  /** Up to a handful of examples of the above, for the report. */
-  unknownExamples: string[];
-  /** Examples of hand-named systems, so the group is legible rather than a number. */
-  namedExamples: string[];
-}
-
-/**
- * Classify a list of system names, optionally checking each sector against a known catalogue.
- *
- * `knownSectors` is the 12,083-row set from `sector-list.csv`. Passing it turns "we parsed a sector"
- * into "we parsed a sector that exists", which is the number worth reporting — a parser that invents
- * plausible sector names would otherwise score 100 %.
- */
-export function measureSectorCoverage(
-  systemNames: Iterable<string>,
-  knownSectors?: ReadonlySet<string>,
-): SectorCoverage {
-  const sectors = new Set<string>();
-  const unknownExamples: string[] = [];
-  const namedExamples: string[] = [];
-  let total = 0;
-  let procgen = 0;
-  let named = 0;
-  let unreadable = 0;
-  let unknownSector = 0;
-
-  for (const raw of systemNames) {
-    total += 1;
-    const c = classifySystemName(raw);
-    if (c.kind === "unreadable") {
-      unreadable += 1;
-      continue;
-    }
-    if (c.kind === "named") {
-      named += 1;
-      if (namedExamples.length < 8) namedExamples.push(raw.trim());
-      continue;
-    }
-    procgen += 1;
-    sectors.add(c.sector!);
-    if (knownSectors && !knownSectors.has(c.sector!)) {
-      unknownSector += 1;
-      if (unknownExamples.length < 8) unknownExamples.push(raw.trim());
-    }
-  }
-
-  return {
-    total,
-    procgen,
-    named,
-    unreadable,
-    sectors: sectors.size,
-    unknownSector,
-    unknownExamples,
-    namedExamples,
-  };
 }

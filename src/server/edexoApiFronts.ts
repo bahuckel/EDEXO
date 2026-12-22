@@ -58,7 +58,7 @@ export function currentFronts(): Readonly<Record<ApiFront, FrontState>> {
 
 /**
  * A /v1/health answer's `fronts`: each known front with a known state is taken, the rest keep the defaults. Returns
- * whether the service has any front on (a service saying every front is off is "coming soon").
+ * whether the service has any front on (a service saying every front is off is "not answering").
  */
 export function setFrontsFromHealth(health: unknown, source: FrontsSource = "public"): boolean {
   const next: Record<ApiFront, FrontState> = { ...DEFAULT_FRONTS };

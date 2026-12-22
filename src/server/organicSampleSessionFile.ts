@@ -25,26 +25,13 @@ export type OrganicSampleSessionPersistedV1 = {
   recoveredSamples?: number;
   phase: "tracking" | "celebrate";
   celebrationUntil: number;
-  analyseWasLogged?: boolean;
-  footTravelOdometerTracking: boolean;
-  footTravelDistanceMeters: number;
-  footTravelPrevLat: number | null;
-  footTravelPrevLon: number | null;
-  footTravelLastPlanetRadiusM: number | null;
   footSessionBodyKey: string;
-  footSessionBodyNameNorm: string | null;
 };
 
 /** Mutable slice of {@link GameStateStore} persisted to `data/organic_sample_session.json`. */
 export type OrganicSampleSessionHost = {
   exoOrganicTracker: ExoOrganicTrackerInternal | null;
-  footTravelOdometerTracking: boolean;
-  footTravelDistanceMeters: number;
-  footTravelPrevLat: number | null;
-  footTravelPrevLon: number | null;
-  footTravelLastPlanetRadiusM: number | null;
   footSessionBodyKey: string | null;
-  footSessionBodyNameNorm: string | null;
 };
 
 /**
@@ -141,14 +128,7 @@ function flushPersistOrganicSampleSession(host: OrganicSampleSessionHost, projec
     ...(t.recoveredSamples ? { recoveredSamples: t.recoveredSamples } : {}),
     phase: t.phase,
     celebrationUntil: t.celebrationUntil,
-    analyseWasLogged: t.analyseWasLogged,
-    footTravelOdometerTracking: host.footTravelOdometerTracking,
-    footTravelDistanceMeters: host.footTravelDistanceMeters,
-    footTravelPrevLat: host.footTravelPrevLat,
-    footTravelPrevLon: host.footTravelPrevLon,
-    footTravelLastPlanetRadiusM: host.footTravelLastPlanetRadiusM,
     footSessionBodyKey: host.footSessionBodyKey ?? t.bodyKey,
-    footSessionBodyNameNorm: host.footSessionBodyNameNorm,
   };
 
   const abs = organicSampleSessionPath(projectRoot);
@@ -184,13 +164,7 @@ export function clearPersistedOrganicSampleSession(projectRoot: string): void {
 
 export function wipeOrganicSampleSession(host: OrganicSampleSessionHost, projectRoot: string): void {
   host.exoOrganicTracker = null;
-  host.footTravelOdometerTracking = false;
-  host.footTravelDistanceMeters = 0;
-  host.footTravelPrevLat = null;
-  host.footTravelPrevLon = null;
-  host.footTravelLastPlanetRadiusM = null;
   host.footSessionBodyKey = null;
-  host.footSessionBodyNameNorm = null;
   clearPersistedOrganicSampleSession(projectRoot);
 }
 
@@ -283,37 +257,10 @@ export function loadOrganicSampleSessionFromDisk(
     ...(recoveredSamples ? { recoveredSamples } : {}),
     phase: p.phase,
     celebrationUntil: p.celebrationUntil,
-    analyseWasLogged: typeof p.analyseWasLogged === "boolean" ? p.analyseWasLogged : undefined,
   };
 
   host.footSessionBodyKey =
     typeof p.footSessionBodyKey === "string" && p.footSessionBodyKey ? p.footSessionBodyKey : p.bodyKey;
-  host.footSessionBodyNameNorm =
-    typeof p.footSessionBodyNameNorm === "string" && footSessionBodyNormValid(p.footSessionBodyNameNorm)
-      ? p.footSessionBodyNameNorm
-      : p.bodyNameNorm || null;
-
-  host.footTravelOdometerTracking = p.footTravelOdometerTracking === true;
-  host.footTravelDistanceMeters =
-    typeof p.footTravelDistanceMeters === "number" && Number.isFinite(p.footTravelDistanceMeters)
-      ? Math.max(0, p.footTravelDistanceMeters)
-      : 0;
-  host.footTravelPrevLat =
-    typeof p.footTravelPrevLat === "number" && Number.isFinite(p.footTravelPrevLat)
-      ? p.footTravelPrevLat
-      : null;
-  host.footTravelPrevLon =
-    typeof p.footTravelPrevLon === "number" && Number.isFinite(p.footTravelPrevLon)
-      ? p.footTravelPrevLon
-      : null;
-  host.footTravelLastPlanetRadiusM =
-    typeof p.footTravelLastPlanetRadiusM === "number" && Number.isFinite(p.footTravelLastPlanetRadiusM)
-      ? p.footTravelLastPlanetRadiusM
-      : null;
-}
-
-function footSessionBodyNormValid(s: string): boolean {
-  return s.trim().length > 0;
 }
 
 /** Normalize `Status.json` / journal body name to compare with saved session. */

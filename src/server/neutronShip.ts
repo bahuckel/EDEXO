@@ -133,7 +133,6 @@ export function neutronShip(
     boostFactor: wear.boostFactor,
     shipKnown: wear.shipKnown,
     shipType: wear.ship,
-    boostsSinceLoadout: wear.boostsSince,
     fsdWarn: FSD_WARN,
     position: store.commanderPos ?? fallbackPosition ?? null,
     system: store.currentSystem ?? null,

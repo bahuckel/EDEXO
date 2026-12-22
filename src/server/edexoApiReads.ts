@@ -1,7 +1,7 @@
 /**
  * EDEXO-API's answers for the fronts EDEXO asked Spansh for (plan-1.4.6 §90a, 2026-12-10): system names as they are
  * typed, Find Tritium's rings and sellers, and a system's facts for the next-jump grid (main star age, honk body
- * count). Each returns `undefined` when the service can't be asked (down, "coming soon", breaker open): the caller
+ * count). Each returns `undefined` when the service can't be asked (down, breaker open): the caller
  * goes on as before.
  *
  * Order per front (owner 2026-12-06: "to replace our API calls to Spansh and EDSM"):

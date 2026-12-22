@@ -440,7 +440,6 @@ function parseGenusFile(jsonPath: string, folderBaseName: string, projectRoot: s
       ...(genusStarColorNullSpectralClasses?.length ? { genusStarColorNullSpectralClasses } : {}),
       ...(genusStarColorPreferredSpectralClasses?.length ? { genusStarColorPreferredSpectralClasses } : {}),
       ...(genusMinSampleDistanceM != null ? { genusMinSampleDistanceM } : {}),
-      ...(colorRich?.rule ? { genusColorVariantRule: colorRich.rule } : {}),
       ...(colorRich?.stellarMap && Object.keys(colorRich.stellarMap).length
         ? { genusColorStellarMapping: colorRich.stellarMap }
         : {}),

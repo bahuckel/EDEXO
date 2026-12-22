@@ -45,7 +45,6 @@ function flown(n: number) {
 describe("fuel per jump", () => {
   it("fits the drive's power and constant from the jumps", () => {
     const m = fsdFuelModel(flown(30))!;
-    expect(m.fitted).toBe(true);
     expect(m.p).toBeCloseTo(P, 3);
     expect(fuelForJump(m, 60, 25)).toBeCloseTo(K * (60 * 394.3) ** P, 4);
   });
@@ -120,7 +119,6 @@ describe("fuel per jump", () => {
     fsdFuelLoadout(st, loadout);
     fsdFuelJump(st, { event: "FSDJump", JumpDist: 40, FuelUsed: 1.5, FuelLevel: 30 });
     const m = fsdFuelModel(st)!;
-    expect(m.fitted).toBe(false);
     expect(m.p).toBe(2.45);
   });
 });

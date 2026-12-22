@@ -10,7 +10,6 @@ import {
   askBothFor,
   deepFieldsFromSpansh,
   edexoApiFirst,
-  lookupBackupEnabled,
   lookupMode,
   otherLookupsAllowed,
   setLookupMode,
@@ -104,7 +103,6 @@ describe("the rules per front and choice", () => {
   it("EDEXO-API only: no Spansh beside or behind it", () => {
     online();
     setLookupMode("api-only");
-    expect(lookupBackupEnabled()).toBe(false);
     expect(edexoApiFirst("bodies")).toBe(true);
     expect(otherLookupsAllowed("bodies")).toBe(false);
     expect(askBothFor("hotspots")).toBe(false);

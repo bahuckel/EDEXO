@@ -174,7 +174,6 @@ export function buildRemoteView(store: GameStateStore): RemoteViewDTO | null {
     starSystem: sys.starSystem,
     state: "ready",
     fetchedAt: sys.fetchedAt,
-    sourceUpdatedAt: sys.sourceUpdatedAt,
     bodyCount: sys.records.length,
     bioBodyCount: sys.bio.length,
     ...(typeof sys.signalBodyCount === "number" ? { signalBodyCount: sys.signalBodyCount } : {}),

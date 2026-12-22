@@ -30,7 +30,6 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   // routes/navRouteRoutes.ts
   "GET /api/navroutes": "lan",
   "GET /api/navroutes/plotted": "lan",
-  "GET /api/navroutes/system": "lan",
   "POST /api/navroutes/edsm-check": "lan",
   "DELETE /api/navroutes": "pc",
   // routes/galaxyMapRoutes.ts
@@ -144,7 +143,6 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "POST /api/galaxy/finder/download": "pc",
   "POST /api/galaxy/finder": "lan",
   // routes/colonizeRoutes.ts
-  "GET /api/colonize/status": "lan",
   "GET /api/colonize/ui-state": "lan",
   "PUT /api/colonize/ui-state": "pc",
   "POST /api/colonize/rpc/:method": "lan",
@@ -158,7 +156,6 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/hud-colours/edhm": "lan",
   "GET /api/elite-display-mode": "lan",
   // routes/carriersPoiRoutes.ts
-  "GET /api/carriers/status": "lan",
   "GET /api/stations/status": "lan",
   "POST /api/stations/download": "pc",
   "GET /api/stations/search": "lan",
@@ -169,7 +166,6 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/statistics/progress": "lan",
   "GET /api/statistics": "lan",
   "GET /api/predictions/quality": "lan",
-  "GET /api/poi/status": "lan",
   "GET /api/nsp/status": "lan",
   "POST /api/nsp/fetch": "pc",
   "POST /api/poi/fetch": "pc",
@@ -247,7 +243,6 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "POST /api/settings/fleet-carrier-own": "lan",
   "POST /api/settings/photo-stamp": "lan",
   "POST /api/settings/system-card-chips": "lan",
-  "POST /api/settings/foot-travel-odometer": "lan",
   "POST /api/settings/exo-map-tiers": "lan",
   // routes/journalSettingsRoutes.ts
   "POST /api/settings/journal-directory": "pc",
@@ -285,7 +280,6 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "POST /api/notices/clear-read": "pc",
   // routes/communityRoutes.ts
   "GET /api/system/spansh-search": "lan",
-  "POST /api/system/hydrate-from-spansh": "lan",
   "GET /api/system/edsm-search": "lan",
   "GET /api/settings/edsm-credentials": "pc",
   "POST /api/settings/edsm-credentials": "pc",
@@ -298,10 +292,8 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "POST /api/settings/canonn-upload": "pc",
   "POST /api/settings/eddn-upload": "pc",
   "POST /api/settings/edexo-api-upload": "pc",
-  "POST /api/settings/lookup-backup": "pc",
   "POST /api/settings/lookup-mode": "pc",
   "POST /api/settings/contribute-prompt": "pc",
-  "POST /api/system/hydrate-from-edsm": "lan",
   // routes/uiRoutes.ts
   "POST /api/ui/view-system": "lan",
   "POST /api/ui/selected-body": "lan",

@@ -145,8 +145,6 @@ export interface GuardianStockDTO {
   cap: number;
   source: string;
   sites: readonly AlienSiteKind[];
-  /** Recipes that take it. */
-  usedBy: number;
 }
 
 export interface GuardianLabDTO {
@@ -170,7 +168,6 @@ export function guardianLabView(raw: Readonly<Record<string, number>> | null, ma
       cap: MAT_CAP[i.grade ?? 5],
       source: i.source,
       sites: i.sites,
-      usedBy: GUARDIAN_RECIPES.filter((r) => i.key in r.needs).length,
     })),
     recipes: GUARDIAN_RECIPES.map((r) => {
       const needs = Object.entries(r.needs).map(([key, qty]) => {

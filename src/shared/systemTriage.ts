@@ -12,7 +12,7 @@
  * **Time is measured where it could be measured, and left out where it could not.** From 244
  * journals: approach and landing take a median 1.2 minutes (299 landings, p25 0.9, p75 1.8), and
  * sampling one genus takes 2.5 minutes (264 runs, p25 1.9, p75 4.2). Supercruise is not here, and
- * that is deliberate — see {@link ON_SITE_ONLY}.
+ * that is deliberate (the journals carry no flight time, see below).
  *
  * ## The genus-level version was measured and REJECTED (§26.4)
  *
@@ -51,7 +51,6 @@ export const SAMPLING_MINUTES_PER_GENUS = 2.5;
  * So the minutes here are on-site minutes only, and distance is reported beside them as the raw
  * light-seconds the game states. A number the commander can weigh beats one this data cannot support.
  */
-export const ON_SITE_ONLY = true;
 
 /**
  * This commander's own timing, measured from their journals (B5).
@@ -182,7 +181,7 @@ export interface TriageRow extends TriageBodyInput {
   expectedCredits: number;
   /** The share of the expected value the model could actually account for, 0-1. */
   coverage: number;
-  /** Landing plus one sampling run per signal. Supercruise excluded — see {@link ON_SITE_ONLY}. */
+  /** Landing plus one sampling run per signal. Supercruise excluded (see the top of the file). */
   onSiteMinutes: number;
   /** Expected credits per on-site minute. */
   creditsPerMinute: number;
@@ -389,7 +388,7 @@ export function bodyExpectedValue(body: BodyComputed): TriageRow | null {
  * The replacement for the "Worth the trip?" panel (A2). That panel ranked a system's bodies by
  * expected credits per on-site minute, and the owner's verdict was that it was not implemented as
  * intended — the number it ranked by is an aggregate, and what actually decides whether to go is
- * the flight. The flight is the one leg the journals cannot time ({@link ON_SITE_ONLY}), so the
+ * the flight. The flight is the one leg the journals cannot time (see the top of the file), so the
  * honest form of it is the raw distance the game states, compared against the other bodies worth
  * landing on.
  *

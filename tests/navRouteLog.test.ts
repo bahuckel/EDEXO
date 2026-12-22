@@ -12,7 +12,6 @@ import {
   lastNavRoute,
   MAX_ROUTES,
   navRouteLog,
-  plottedSystem,
   plottedSystems,
   plottedSystemsCompact,
   recordNavRoute,
@@ -75,7 +74,7 @@ describe("the NavRoute log", () => {
     }
     expect(navRouteLog().routes).toHaveLength(MAX_ROUTES);
     // The first route's systems stay after its record has gone.
-    expect(plottedSystem(10_000)?.name).toBe("Plotted 0 A");
+    expect(plottedSystems().find((s) => s.address === 10_000)?.name).toBe("Plotted 0 A");
     expect(plottedSystemsCompact()).toHaveLength(2 * (MAX_ROUTES + 50));
     expect(findPlottedSystems("plotted 7 b").map((s) => s.address)).toEqual([20_007]);
     expect(findPlottedSystems("pl")).toEqual([]);

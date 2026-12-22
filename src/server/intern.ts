@@ -92,8 +92,3 @@ export function shareScanLists(
   }
   return shared;
 }
-
-/** For tests. */
-export function internPoolSize(): number {
-  return pool.size;
-}

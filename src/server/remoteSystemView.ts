@@ -167,19 +167,5 @@ export function createRemoteSystemView({
     push();
   }
 
-  /** The same two rules before either galaxy source fills a system's map. */
-  function hydrateGate(systemAddress: number, source: string): { ok: false; error: string } | null {
-    if (!store.isKnownJournalSystem(systemAddress)) {
-      return { ok: false, error: "That system is not present in merged journal data." };
-    }
-    if (store.hasMappableJournalExplorationForSystem(systemAddress)) {
-      return {
-        ok: false,
-        error: `Journal already has mappable scan data for this system — no ${source} supplement needed.`,
-      };
-    }
-    return null;
-  }
-
-  return { ensureRemoteSystem, hydrateGate };
+  return { ensureRemoteSystem };
 }

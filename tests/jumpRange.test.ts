@@ -9,7 +9,6 @@ import {
   hydrateJumpRangeOthers,
   jumpRangeJump,
   jumpRangeLoadout,
-  onEconomicalRoute,
 } from "../src/shared/jumpRange.js";
 
 const fly = (st: ReturnType<typeof emptyJumpRange>, ...d: number[]) =>
@@ -39,9 +38,6 @@ describe("the full jump range as flown", () => {
     fly(st, 66, 67, 68, 67);
     for (let i = 0; i < 60; i++) fly(st, 3 + (i % 3));
     expect(fullJumpRange(st)).toBe(68);
-    expect(onEconomicalRoute(st)).toBe(true);
-    fly(st, 66);
-    expect(onEconomicalRoute(st)).toBe(false);
   });
 
   it("works at any range: 23-25 ly the same way", () => {

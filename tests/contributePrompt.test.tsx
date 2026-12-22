@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The one-time "share your discoveries?" question (owner 2026-12-06), and the EDEXO-API box in Options; both with
- * EDEXO-API greyed out as "coming soon" until it is online (owner 2026-12-10).
+ * EDEXO-API greyed out while it is not answering.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -13,8 +13,8 @@ import { EdexoApiUploadPanel } from "../src/client/OptionsPanels";
 let root: Root | null = null;
 let host: HTMLDivElement;
 const win = window as unknown as { edexoElectron?: unknown };
-const snap = (due: boolean, soon = false) =>
-  ({ contributePromptDue: due, edexoApiUpload: { comingSoon: soon } }) as unknown as AppSnapshot;
+const snap = (due: boolean, down = false) =>
+  ({ contributePromptDue: due, edexoApiUpload: { down } }) as unknown as AppSnapshot;
 const q = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
 beforeEach(() => {
@@ -33,9 +33,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const show = (due: boolean, soon = false) =>
+const show = (due: boolean, down = false) =>
   act(() => {
-    root!.render(<ContributePrompt snap={snap(due, soon)} />);
+    root!.render(<ContributePrompt snap={snap(due, down)} />);
   });
 
 async function click(id: string) {
@@ -94,7 +94,7 @@ describe("the one-time share question", () => {
     });
   });
 
-  it("while EDEXO-API is coming soon: its box is greyed out and unticked, Share sends EDDN only", async () => {
+  it("while EDEXO-API is not answering: its box is greyed out and unticked, Share sends EDDN only", async () => {
     win.edexoElectron = {};
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true })));
     vi.stubGlobal("fetch", fetchMock);
@@ -102,8 +102,7 @@ describe("the one-time share question", () => {
     const box = q("contribute-edexo-api") as HTMLInputElement;
     expect(box.disabled).toBe(true);
     expect(box.checked).toBe(false);
-    expect(document.body.textContent).toContain("coming soon: it is not online yet");
-    expect(document.body.textContent).toContain("Coming soon");
+    expect(document.body.textContent).toContain("it is not answering right now, so its box waits");
     await click("contribute-share");
     expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toEqual({
       eddn: true,
@@ -117,7 +116,7 @@ describe("Send to EDEXO-API panel", () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true })));
     vi.stubGlobal("fetch", fetchMock);
     act(() => {
-      root!.render(<EdexoApiUploadPanel state={{ enabled: false, comingSoon: false, sent: 0, failed: 0, pending: 0 }} />);
+      root!.render(<EdexoApiUploadPanel state={{ enabled: false, down: false, sent: 0, failed: 0, pending: 0 }} />);
     });
     expect(host.textContent).toContain("Your CMDR name is not sent");
     await act(async () => {
@@ -128,34 +127,25 @@ describe("Send to EDEXO-API panel", () => {
     expect(url).toBe("/api/settings/edexo-api-upload");
     expect(JSON.parse(init.body as string)).toEqual({ enabled: true });
     act(() => {
-      root!.render(<EdexoApiUploadPanel state={{ enabled: true, comingSoon: false, sent: 40, failed: 0, pending: 7 }} />);
+      root!.render(<EdexoApiUploadPanel state={{ enabled: true, down: false, sent: 40, failed: 0, pending: 7 }} />);
     });
     expect(host.textContent).toContain("40 sent, 7 waiting to be sent");
   });
 
-  it("coming soon: greyed out, the switch cannot be turned on", async () => {
+  it("not answering: greyed out, the switch cannot be turned on", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true })));
     vi.stubGlobal("fetch", fetchMock);
     act(() => {
-      root!.render(<EdexoApiUploadPanel state={{ enabled: false, comingSoon: true, sent: 0, failed: 0, pending: 0 }} />);
+      root!.render(<EdexoApiUploadPanel state={{ enabled: false, down: true, sent: 0, failed: 0, pending: 0 }} />);
     });
     const box = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(box.disabled).toBe(true);
     expect(host.querySelector('[data-testid="edexo-api-toggle"]')!.className).toContain("options-toggle--soon");
-    expect(host.textContent).toContain("Coming soon");
+    expect(host.textContent).toContain("Not answering");
     await act(async () => {
       box.click();
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("live but not answering (owner 2026-12-12: EDEXO-API on the NAS): greyed out, says so, not 'coming soon'", () => {
-    act(() => {
-      root!.render(<EdexoApiUploadPanel state={{ enabled: false, comingSoon: true, live: true, sent: 0, failed: 0, pending: 0 }} />);
-    });
-    expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled).toBe(true);
-    expect(host.textContent).toContain("Not answering");
-    expect(host.textContent).not.toContain("Coming soon");
   });
 });

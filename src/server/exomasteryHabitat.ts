@@ -355,7 +355,7 @@ function computeHabitatExtraBoosts(
 
 /**
  * 0–100 weighted habitat match vs feeder profile (importance from mode concentration in exomastery data).
- * Does not apply same-genus deck display — see {@link applyExomasteryGenusCompetitivePercent}.
+ * Not the similarity percentage — see {@link applyExomasterySimilarityPercent}.
  */
 export function exomasteryHabitatQualityPercent(
   profile: ExomasteryProfileV1,

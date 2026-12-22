@@ -146,7 +146,7 @@ export function onFSDJumpEtc(store: GameStateStore, line: JournalLine, ts: strin
     store.viewingSystemAddress = null;
     store.setPositionFromLine(line);
     store.notePopulation(line, ts);
-    store.resetSystem(sys, addr);
+    store.setLocation(sys, addr);
   }
   return;
 }
@@ -192,7 +192,7 @@ export function onLocation(store: GameStateStore, line: JournalLine, ts: string)
     */
     if (store.currentSystemAddress !== null && store.currentSystemAddress !== addr) {
       store.viewingSystemAddress = null;
-      store.resetSystem(sys, addr);
+      store.setLocation(sys, addr);
     } else {
       store.setLocation(sys, addr);
     }

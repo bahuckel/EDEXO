@@ -10,7 +10,6 @@ import { clearStarlightRangesCache, starlightRangeFor } from "./starlightRanges.
 import { resolveSpeciesPhoto } from "./speciesPhotos.js";
 import { loadSpeciesDatabaseFromTree } from "./speciesTreeLoader.js";
 import { loadPriceList, lookupPrice, type PriceIndex } from "./priceList.js";
-import { countEdsmPlanetRows } from "./exomasteryEdsmEncyclopedia.js";
 import { clearFootCatalogSpeciesDb } from "./footScannedCatalog.js";
 import {
   feederProfileBodyCount,
@@ -96,13 +95,9 @@ export function getCachedSpeciesDatabase(): SpeciesDatabase {
   return cachedDb;
 }
 
-export function getCachedPriceIndex(): PriceIndex {
-  return cachedPrices;
-}
-
 /*
   The Encyclopedia's rows, built once per species database (UI review P5, 2026-09-29). Building them
-  re-read and re-parsed every species' sample files (`countEdsmPlanetRows`, ~220 ms) on every open of
+  re-read every species' files on every open of
   the Encyclopedia; the files only change when the feeder or a photo refresh reloads the species
   caches, which clears this one too (edexoBootstrap `reloadSpeciesDerivedCaches`).
 */
@@ -130,19 +125,11 @@ function buildEncyclopediaRows(root: string): EncyclopediaSpeciesRowDTO[] {
       entry,
       root,
     );
-    const exomasteryEdsmSampleCount = countEdsmPlanetRows(root, entry);
     const exomasteryProfile = loadExomasteryProfile(root, entry);
     const exomasteryProfileFilePresent = exomasteryProfile != null;
-    const profileMaxN = exomasteryProfile ? maxExomasteryProfileSampleCount(exomasteryProfile) : 0;
-    const exomasteryEncyclopediaAvailable = exomasteryProfileFilePresent || exomasteryEdsmSampleCount >= 1;
     const exomasteryDataInsufficient =
-      exomasteryEncyclopediaAvailable &&
-      ((exomasteryProfileFilePresent && profileMaxN === 1) ||
-        (!exomasteryProfileFilePresent && exomasteryEdsmSampleCount === 1) ||
-        (exomasteryProfileFilePresent && profileMaxN === 0 && exomasteryEdsmSampleCount === 1));
-    const exomasteryFeederBodyCount = exomasteryProfile
-      ? feederProfileBodyCount(exomasteryProfile)
-      : exomasteryEdsmSampleCount;
+      exomasteryProfile != null && maxExomasteryProfileSampleCount(exomasteryProfile) === 1;
+    const exomasteryFeederBodyCount = exomasteryProfile ? feederProfileBodyCount(exomasteryProfile) : 0;
     return {
       entry,
       priceCredits: lookupPrice(cachedPrices, entry.displayName, entry.id),
@@ -151,10 +138,9 @@ function buildEncyclopediaRows(root: string): EncyclopediaSpeciesRowDTO[] {
       photoUrls,
       ...(photoVariants.length ? { photoVariants } : {}),
       ...(photoCreditByUrl ? { photoCreditByUrl } : {}),
-      exomasteryEdsmSampleCount,
       exomasteryFeederBodyCount,
       exomasteryProfileFilePresent,
-      exomasteryEncyclopediaAvailable,
+      exomasteryEncyclopediaAvailable: exomasteryProfileFilePresent,
       exomasteryDataInsufficient,
     };
   });

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import path from "node:path";
-import { boxelPassesSpatialGate, boxelsWithin, boxelKey, gridIdOf, loadSectorNames, systemPrefixOf } from "../src/server/expedition.js";
+import { boxelSpatialFactor, boxelsWithin, boxelKey, gridIdOf, loadSectorNames, systemPrefixOf } from "../src/server/expedition.js";
 import { barrenIn, barrenNumbersIn, loadBarrenTable } from "../src/server/boxelBarren.js";
 import {
   catalogueNear,
@@ -56,7 +56,7 @@ describe("expedition service", () => {
     expect(cut.records!.radialem!.length).toBeLessThan(cat.records!.radialem!.length);
     const { boxels } = boxelsWithin(COALSACK, 400, ["d", "e", "f", "g", "h"], null);
     for (const sp of ["electricae_electricae_radialem", "bark_mounds_bark_mounds", "brain_trees_brain_tree_aureum", "sinuous_tuber_sinuous_tubers_roseum"]) {
-      for (const b of boxels) expect(boxelPassesSpatialGate(sp, b, cut), `${sp} ${boxelKey(b)}`).toBe(boxelPassesSpatialGate(sp, b, cat));
+      for (const b of boxels) expect(boxelSpatialFactor(sp, b, cut), `${sp} ${boxelKey(b)}`).toBe(boxelSpatialFactor(sp, b, cat));
     }
     // Far from everything, the nearest point stays, so a gate still has something to measure.
     const lone = catalogueNear(cat, { x: 0, y: 30000, z: 0 }, 10)!;
@@ -114,7 +114,6 @@ describe("expedition service", () => {
     expect(radii.has(200)).toBe(true);
     for (const r of radii) expect([200, 110, 50]).toContain(r);
     for (const b of f.boxels) {
-      expect(b.passesGate).toBe(true);
       expect(b.speciesBodies).toBeGreaterThan(0);
     }
   });
@@ -133,7 +132,7 @@ describe("expedition service", () => {
     );
     // The rule's points reach the far end, and boxels there meet it.
     expect(f.rule!.points.some((p) => Math.hypot(p.x - neb.x, p.y - neb.y, p.z - neb.z) < 1)).toBe(true);
-    expect(f.boxels.some((b) => (b.along ?? 0) > 0.9 && b.passesGate)).toBe(true);
+    expect(f.boxels.some((b) => (b.along ?? 0) > 0.9)).toBe(true);
   });
 
   it("says each position rule in words, and has none to give for a species without one", async () => {

@@ -158,7 +158,7 @@ export function PlanetaryInfoPanel({
     A2 — what replaced "Worth the trip?". That panel ranked bodies by expected credits per
     on-site minute; the owner's verdict was that it was not implemented as intended, and
     the flight is what actually decides whether to go. The journals cannot time a
-    supercruise leg (see ON_SITE_ONLY), so the honest form is the distance the game states
+    supercruise leg (see shared/systemTriage.ts), so the honest form is the distance the game states
     plus where this body sits among the others in the system worth landing on.
   */}
         <div

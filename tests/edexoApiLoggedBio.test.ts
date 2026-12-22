@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { edexoApiLoggedAsSpanshRecord, edexoApiSystemAsSpanshDump } from "../src/server/edexoApiRemoteSystem.js";
 import { fetchRemoteSystem, loggedSpeciesFromSystem } from "../src/server/remoteSystems.js";
-import { setLookupBackupEnabled } from "../src/server/lookupPolicy.js";
+import { setLookupMode } from "../src/server/lookupPolicy.js";
 import type { GameEnglishNames } from "../src/server/journalEnglish.js";
 
 const NAMES: GameEnglishNames = {
@@ -86,7 +86,7 @@ describe("EDEXO-API's species per body", () => {
   });
 
   it("a system EDEXO-API answers lists them as logged by others", async () => {
-    setLookupBackupEnabled(true);
+    setLookupMode("api-then-others");
     vi.stubEnv("EDEXO_API_URL", "http://127.0.0.1:9"); // EDEXO-API counts as online: asked first
     const dump = edexoApiSystemAsSpanshDump(SYSTEM);
     // The converter reads the names the boot read; given here so the test does not depend on that.

@@ -191,7 +191,6 @@ describe("what must never appear", () => {
     expect(b.rows).toHaveLength(1);
     expect(b.rows[0]).toMatchObject({ footfallLost: true });
     expect(b.rows[0]!.codexNew?.length).toBeGreaterThan(0);
-    expect(b.totalMinCr).toBe(0);
     expect(b.systemCount).toBe(0);
   });
 
@@ -282,9 +281,6 @@ describe("the summary", () => {
     const out = computeFirstDiscoveryBacklog(st);
     expect(out.rows.length).toBe(2);
     expect(out.systemCount).toBe(1);
-    expect(out.totalMinCr).toBe(out.rows.reduce((a, r) => a + r.minCr, 0));
-    expect(out.firstDiscoveryCount).toBe(2);
-    expect(out.footfallObservedCount).toBe(2);
   });
 
   it("ranks by the floor, which is the number a route is planned on", () => {

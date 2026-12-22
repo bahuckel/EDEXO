@@ -203,12 +203,6 @@ export function navRouteLog(): {
   };
 }
 
-/** One kept system, by address. */
-export function plottedSystem(address: number): NavRouteSystem | null {
-  ensureLoaded();
-  return systems.get(address) ?? null;
-}
-
 /**
  * Every kept system, compact for the map's layer and the search: [address, name, star class, x, y, z, EDSM (0 not
  * asked, 1 knows it, 2 does not), routes].

@@ -15,7 +15,7 @@ import { readEdsmCredentials } from "./edsmCredentials.js";
 import { EdsmAutoFetcher } from "./edsmAutoFetch.js";
 import { CANONN_CLIENT_VERSION, CanonnUploader } from "./canonnUpload.js";
 import { EddnUploader } from "./eddnUploader.js";
-import { edexoApiCanSend, EdexoApiUploader, onEdexoApiBack } from "./edexoApiUploader.js";
+import { EdexoApiUploader, onEdexoApiBack } from "./edexoApiUploader.js";
 import { fetchEdsmBodiesAsExplorationRecords } from "./edsmSystemHydration.js";
 import { runEdsmCatchUp, type EdsmCatchUpScope } from "./edsmCatchUp.js";
 
@@ -228,9 +228,9 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
    * for it: batched, without the commander's name (edexoApiUploader.ts).
    */
   const edexoApiUploader = new EdexoApiUploader({
-    // Nothing goes out while it is "coming soon"; once released, the switch alone decides (edexoApiCanSend): an outage
-    // keeps the events waiting instead of dropping them (owner 2026-12-12).
-    isEnabled: () => store.edexoApiUploadEnabled && edexoApiCanSend(),
+    // The switch alone decides: while the service is not answering the events wait and the uploader's backoff tries
+    // again (1 to 30 min), so an outage drops none.
+    isEnabled: () => store.edexoApiUploadEnabled,
     onResult: (ok, count) => store.recordEdexoApiUploadResult(ok, count),
     readStatus: () => {
       try {

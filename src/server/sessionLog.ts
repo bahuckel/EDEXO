@@ -20,7 +20,6 @@ function num(v: unknown): number | null {
 }
 
 export class SessionLog {
-  readonly startedIso = new Date().toISOString();
   private systems: SessionLogDTO["systems"] = [];
   private landings: SessionLogDTO["landings"] = [];
   private samples: SessionLogDTO["samples"] = [];
@@ -121,14 +120,11 @@ export class SessionLog {
 
   toDto(): SessionLogDTO {
     return {
-      startedIso: this.startedIso,
       systems: this.systems,
       landings: this.landings,
       samples: this.samples,
       sales: this.sales,
       firstFootfalls: this.landings.filter((l) => l.firstFootfall).length,
-      creditsAnalysed: this.samples.reduce((s, x) => s + (x.credits ?? 0), 0),
-      creditsSold: this.sales.reduce((s, x) => s + x.credits, 0),
     };
   }
 }

@@ -101,24 +101,24 @@ const row = (id: string, criteria: Record<string, unknown> = {}) =>
 const ids = (rows: { entry: SpeciesEntry }[]) => rows.map((r) => r.entry.id);
 
 describe("Deltahedronix on a one-signal icy body", () => {
-  const run = (planetClass: string, signals: number | null, assumed: boolean) => {
+  const run = (planetClass: string, signals: number | null) => {
     const strict = [row("recepta_recepta_deltahedronix"), row("recepta_recepta_umbrux")];
     const unlikely: Row[] = [];
-    demoteDeltahedronixOnOneSignalIcy(strict, unlikely, planetClass, signals, assumed);
+    demoteDeltahedronixOnOneSignalIcy(strict, unlikely, planetClass, signals);
     return { strict: ids(strict), unlikely };
   };
 
   it("is demoted on the game's own count of one, with the reason", () => {
-    const r = run("Icy body", 1, false);
+    const r = run("Icy body", 1);
     expect(r.strict).toEqual(["recepta_recepta_umbrux"]);
     expect(ids(r.unlikely)).toEqual(["recepta_recepta_deltahedronix"]);
     expect(r.unlikely[0]!.unlikely).toBe(true);
     expect(r.unlikely[0]!.reasons.at(-1)).toMatchObject({ field: "BioSignals", soft: true });
   });
 
-  it("stays on an assumed count (AutoScan only), two signals, no count, or another class", () => {
-    for (const [cls, n, assumed] of [["Icy body", 1, true], ["Icy body", 2, false], ["Icy body", null, false], ["Rocky body", 1, false]] as const)
-      expect(run(cls, n, assumed).strict, `${cls} ${n} ${assumed}`).toEqual(["recepta_recepta_deltahedronix", "recepta_recepta_umbrux"]);
+  it("stays on two signals, no count, or another class", () => {
+    for (const [cls, n] of [["Icy body", 2], ["Icy body", null], ["Rocky body", 1]] as const)
+      expect(run(cls, n).strict, `${cls} ${n}`).toEqual(["recepta_recepta_deltahedronix", "recepta_recepta_umbrux"]);
   });
 });
 
@@ -153,7 +153,6 @@ describe("the demotion passes", () => {
       matchContext: ctx({ systemBodyClasses: [], systemBodyListComplete: false }),
       spatialCatalogue: null,
       biologicalSignals: 3,
-      signalCountAssumed: false,
       dssNamed: () => false,
       restoreGenera: null,
       restore: true,
@@ -166,7 +165,7 @@ describe("the demotion passes", () => {
   it("run in the matcher's order", () => {
     const src = readFileSync("src/server/demotionPasses.ts", "utf8");
     const body = src.slice(src.indexOf("export function runDemotionPasses("));
-    const calls = [...body.slice(body.indexOf("): void {")).matchAll(/(\w+)\(\s*strict,\s*unlikely/g)].map((m) => m[1]);
+    const calls = [...body.slice(body.indexOf("): void {")).matchAll(/(\w+)\(\s*strict,/g)].map((m) => m[1]);
     expect(calls).toEqual([
       "demoteFailedSpatialGates",
       "demoteFailedHostStarGates",

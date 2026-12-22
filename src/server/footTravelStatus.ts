@@ -1,5 +1,5 @@
 /**
- * Elite Dangerous `Status.json` (same folder as journal): lat/lon on body + planet radius for surface odometer.
+ * Elite Dangerous `Status.json` (same folder as journal): lat/lon on body + planet radius, for the radar and the sample distances.
  */
 import type { JournalLine } from "../shared/types.js";
 
@@ -8,7 +8,7 @@ export type FootTravelFix = {
   lonDeg: number;
   /** Metres — journal `PlanetRadius`. */
   planetRadiusM: number;
-  /** `Status.json` BodyName when on/near a surface — used to gate odometer to the session body. */
+  /** `Status.json` BodyName when on/near a surface — used to tie a position to the body it was read on. */
   bodyName: string | null;
   /**
    * Degrees clockwise from north, or null when the game is not reporting it.

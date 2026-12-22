@@ -37,7 +37,7 @@ import {
 } from "./snapshotSystemInfo.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import { hudReadDistance } from "./shipInSystem.js";
-import { edexoApiAvailable, edexoApiLive, ownerLocalEdexoApiUp } from "./edexoApiUploader.js";
+import { edexoApiAvailable, ownerLocalEdexoApiUp } from "./edexoApiUploader.js";
 import { contributePromptDue } from "./uploadSettingsOptions.js";
 import { currentFronts } from "./edexoApiFronts.js";
 import { edexoApiFirst } from "./lookupPolicy.js";
@@ -51,18 +51,13 @@ import {
   organicDataValuation,
   OWN_FLEET_CARRIER_SALE_FACTOR,
 } from "./organicValue.js";
-// One body's candidates moved to bodyCompute.ts (item 30); what others import is still importable from here.
-export * from "./bodyCompute.js";
-import {
-  buildSharedExomasterySummary,
-  computeAutoScanOnlyBody,
-  computeBody,
-  sweepColourOutliers,
-  syncRarity,
-  trackedAchievementForSnapshot,
-} from "./bodyCompute.js";
+// One body's candidates live in bodyComputeCore.ts and bodyDecorations.ts (item 30); what others ask for here stays importable.
+export { sharedExomasterySummary } from "./bodyComputeCore.js";
+export { explainLowChanceCodexFirst, setCodexFirstLowChanceKept } from "./bodyDecorations.js";
+import { buildSharedExomasterySummary, computeAutoScanOnlyBody, computeBody } from "./bodyComputeCore.js";
+import { sweepColourOutliers, syncRarity, trackedAchievementForSnapshot } from "./bodyDecorations.js";
 // The species database moved to speciesDb.ts (item 30); still importable from here.
-export { loadSpeciesDatabase, getCachedPrices, getCachedSpeciesDatabase, getCachedPriceIndex, clearEncyclopediaPayloadCache, buildEncyclopediaPayload, findSpeciesEntryForEncyclopedia } from "./speciesDb.js";
+export { loadSpeciesDatabase, getCachedPrices, getCachedSpeciesDatabase, clearEncyclopediaPayloadCache, buildEncyclopediaPayload, findSpeciesEntryForEncyclopedia } from "./speciesDb.js";
 import { getCachedPrices, getCachedSpeciesDatabase, loadSpeciesDatabase } from "./speciesDb.js";
 export { PRESENCE_FLOOR_PCT, demoteBelowPresenceFloor, GENUS_SHARE_FLOOR_PCT } from "./presenceFloors.js";
 
@@ -332,12 +327,10 @@ export function buildSnapshot(
       sent: store.eddnUploadSent,
       failed: store.eddnUploadFailed,
     },
-    // Greyed out while the service can't be used (edexoApiAvailable): "coming soon" before it was live, "not answering"
-    // since (live); shown off, the stored switch kept.
+    // Greyed out while the service is not answering (edexoApiAvailable): shown off, the stored switch kept.
     edexoApiUpload: {
       enabled: store.edexoApiUploadEnabled && edexoApiAvailable(),
-      comingSoon: !edexoApiAvailable(),
-      live: edexoApiLive(),
+      down: !edexoApiAvailable(),
       switchOn: store.edexoApiUploadEnabled,
       sent: store.edexoApiUploadSent,
       failed: store.edexoApiUploadFailed,
@@ -346,7 +339,6 @@ export function buildSnapshot(
     // Where look-ups go now (owner 2026-12-10: "Lookups should show EDEXO-API"; lookupPolicy.ts).
     lookups: {
       primary: edexoApiFirst() ? "edexo-api" : "spansh",
-      backup: store.lookupBackupEnabled,
       local: ownerLocalEdexoApiUp(),
       mode: store.lookupMode,
       ...(edexoApiAvailable() ? { fronts: { ...currentFronts() } } : {}),
@@ -379,7 +371,6 @@ export function buildSnapshot(
     ),
     explorationDssScanCount: exploreBreakdown.dssScanCount,
     explorationDssValueCredits: exploreBreakdown.dssValueCredits,
-    dssMappedPlanetaryBodyCount: exploreBreakdown.dssScanCount,
     notableBodies,
     exoMapTierPlusMinCr: store.exoMapTierPlusMinCr,
     exoMapTierPlusPlusMinCr: store.exoMapTierPlusPlusMinCr,
@@ -402,11 +393,8 @@ export function buildSnapshot(
     remainingJumpsInRoute: bootLoading ? null : store.remainingJumpsInRoute,
     navRouteUnsaved: !bootLoading && store.navRouteUnsaved,
     liveShipFuelRange: bootLoading ? null : buildLiveShipFuelRangeDTO(store, cachedStarRoles!),
-    footTravelOdometerEnabled: store.footTravelOdometerEnabled,
     photoStamp: store.photoStamp,
     systemCardChips: store.systemCardChips,
-    footTravelOdometerTracking: bootLoading ? false : store.footTravelOdometerTracking,
-    footTravelDistanceMeters: bootLoading ? 0 : store.footTravelDistanceMeters,
     exoOrganicOverlay: bootLoading ? null : buildExoOrganicOverlayDto(store, getCachedPrices()),
     /*
       The radar rides on the snapshot separately from the sample session.

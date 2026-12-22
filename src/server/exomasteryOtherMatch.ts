@@ -235,7 +235,7 @@ const tierByTitle = new Map<string, 1 | 2 | 3 | 4>();
 
 /**
  * Single scalar “deck strength” from other-match chips: tier (primary vs solid vs crust vs other) × highlight colour.
- * Used for same-genus deck share (sum-normalized vs siblings in {@link applyExomasteryGenusCompetitivePercent}), not habitat quality.
+ * Read as the similarity percentage ({@link applyExomasterySimilarityPercent}), not habitat quality.
  */
 export function exomasteryOtherMatchCardDeckScore(cards: OtherMatchDetailCardDTO[]): number {
   let sum = 0;

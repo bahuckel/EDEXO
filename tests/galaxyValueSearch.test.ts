@@ -158,7 +158,7 @@ describe("ordering", () => {
 
   it("falls back to richest first when it is not", async () => {
     const r = await search(ROWS, { minCr: 1_000_000, from: null });
-    expect(r.hits[0]!.bestCr).toBeGreaterThanOrEqual(r.hits[r.hits.length - 1]!.bestCr);
+    expect(r.hits[0]!.species[0]!.baseCr).toBeGreaterThanOrEqual(r.hits[r.hits.length - 1]!.species[0]!.baseCr);
     for (const h of r.hits) expect(h.distanceLy).toBeNull();
   });
 

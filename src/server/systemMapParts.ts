@@ -183,7 +183,6 @@ export function emptyBodyDetail(bodyId: number, bodyName: string, bodyKey: strin
     exoValueTier: 0,
     exoPayoutRange: null,
     parentBodyId: null,
-    parentStarIds: [],
   };
 }
 

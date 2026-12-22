@@ -29,10 +29,6 @@ export interface SystemMapNodeDTO {
   children: SystemMapNodeDTO[];
   /** Synthetic node for journal `Parents` `{ Null: id }` (barycentre). */
   isBarycentre?: boolean;
-  /** Journal `DistanceFromArrivalLS === 0` — usual entry star. */
-  isArrivalBody?: boolean;
-  /** First discoverer not yet determined / not in journal — optional UI tint. */
-  isUnexplored?: boolean;
   /** `Scan.SemiMajorAxis` when known — sibling sort on the map. */
   semiMajorAxis?: number | null;
   /** Inferred from naming; no `Scan` / FSS row yet in merged journal. */
@@ -137,16 +133,12 @@ export interface SystemMapBodyDetailDTO {
   exoPayoutRange: ExoPayoutRangeDTO | null;
   /** Journal parent body id if any. */
   parentBodyId: number | null;
-  /** All Star: ids from Parents chain (circumbinary detection). */
-  parentStarIds: number[];
   /** Naming-inference placeholder on the map (no journal scan yet). */
   isInferredPlaceholder?: boolean;
   /**
    * Journal `ScanBaryCentre` row merged for this synthetic `{ Null: n }` node — used in the map detail popup.
    */
   isMutualBarycentre?: boolean;
-  /** Bodies that directly orbit this mutual barycentre (map children). */
-  baryAffectsBodyIds?: number[];
   /**
    * Journal `ScanBaryCentre` elements (when `isMutualBarycentre`) — the barycentre's own orbit
    * around its parent, **not** the mutual orbit of its children. See `mergeBarycentreJournalLine`.
@@ -167,13 +159,6 @@ export interface SystemMapSnapshot {
   starSystem: string;
   tree: SystemMapNodeDTO[];
   detailsByBodyId: Record<string, SystemMapBodyDetailDTO>;
-  totalFss: number;
-  totalDss: number;
-  totalFssFirstDiscover: number;
-  totalDssFirstDiscover: number;
-  /** Sum of (mapped body DSS − FSS) for planetary bodies with DSS complete — mapping uplift only. */
-  totalDssVersusFssUplift: number;
-  formulaAttribution: string;
   /** Community attachment-style + MattG-ish stars → approximate full-system FSS value. */
   approxSystemFssValue: number;
   /** Same heuristic with planetary DSS mapping × efficiency tails (stars unchanged vs FSS). */

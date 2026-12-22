@@ -49,29 +49,6 @@ export function shouldOmitExomasterySciencePath(path: string): boolean {
   return false;
 }
 
-/** EDSM / Spansh-style spreadsheet headers — same intent as {@link shouldOmitExomasterySciencePath}. */
-export function shouldOmitDataColumnKey(key: string): boolean {
-  const k = key.trim();
-  if (!k) return true;
-  const norm = k.toLowerCase();
-  const compact = norm.replace(/\s+/g, "");
-  if (shouldOmitExomasterySciencePath(k)) return true;
-  if (/ring/.test(norm)) return true;
-  if (/systemaddress|id64|bodyid|parentbodyid|marketid|edsystemsaddress/.test(compact)) return true;
-  if (
-    norm === "body name" ||
-    norm === "body" ||
-    norm === "star system" ||
-    norm === "system" ||
-    norm === "system name"
-  )
-    return true;
-  if (/commander|\bcmdr\b/.test(norm)) return true;
-  if (/landable/.test(compact)) return true;
-  if (/updated|timestamp|recorded|utc/.test(compact)) return true;
-  return false;
-}
-
 /** Reference deck score → 100% on absolute “match deck” bar (linear, capped at 100). Tunable. */
 export const DECK_SCORE_FULL_SCALE = 24;
 

@@ -100,7 +100,7 @@ export function apply(s: GameStateStore, line: JournalLine): void {
 
     if (event === "ScanOrganic") return journalEvents.onScanOrganic(s, line, ts);
 
-    if (event === "Embark" || event === "Embarked") return journalEvents.onEmbarkEtc(s);
+    if (event === "Embark" || event === "Embarked") return;
 
     if (event === "Disembark" || event === "Disembarked") return journalEvents.onDisembarkEtc(s, line);
 

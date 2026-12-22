@@ -415,7 +415,6 @@ export function buildDiscoveries(
       landable: isLandable,
       gravityG: gravityG(rec),
       surfaceTemperatureK: rec.surfaceTemperature ?? null,
-      surfacePressurePa: rec.surfacePressure ?? null,
       radiusEarth: radiusIn(rec.radius, EARTH_RADIUS_M),
       massEM: Number.isFinite(massEM) ? massEM : null,
       distanceLs: rec.distanceFromArrivalLs ?? null,

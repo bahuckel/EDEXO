@@ -21,7 +21,7 @@ import { createEddnCollector } from "./eddn/collector.js";
 import { loadBubble } from "./eddn/collectScoreboard.js";
 import { developerPopulatedSystemsPath } from "./developerPopulatedSystems.js";
 import { genusNameForCodexToken } from "../shared/codexGenusNames.js";
-import { getCachedPriceIndex } from "./speciesDb.js";
+import { getCachedPrices } from "./speciesDb.js";
 import { lookupPriceStrict } from "./priceList.js";
 import { regionName } from "./galaxyBodyScanRows.js";
 import { edastroBioRegionIds, nspSystemAddresses } from "./edastroNsp.js";
@@ -95,7 +95,7 @@ export function createNoticeServices(ctx: BootContext): void {
   const eddnCollector = createEddnCollector({
     speciesName: (token) => codexSpeciesName(projectRoot, token),
     genusName: (token) => genusNameForCodexToken(token),
-    priceOf: (species) => lookupPriceStrict(getCachedPriceIndex(), species, species),
+    priceOf: (species) => lookupPriceStrict(getCachedPrices(), species, species),
     codexName: eddnCodexName,
     regionName: (token) => {
       const n = /RegionName_(\d+)/i.exec(token)?.[1];

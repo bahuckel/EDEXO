@@ -124,7 +124,6 @@ describe("rolling bodies up to their system", () => {
     expect(three.systems[0]!.bodies).toBe(3);
     // The filter tests the trip, so the trip's total is what the row has to carry.
     expect(three.systems[0]!.floorCr).toBe(one.systems[0]!.floorCr * 3);
-    expect(three.systems[0]!.ceilingCr).toBe(one.systems[0]!.ceilingCr * 3);
   });
 
   it("ranks the richest system first", () => {

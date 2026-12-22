@@ -9,7 +9,7 @@ import { clearsGravityOdds, gravityBiologyOdds } from "./gravityBiologyOdds.js";
 import { speciesMatchesCriteria } from "./matchSpecies.js";
 import { estimatedTemperatureRangeForScan } from "./planetTemperature.js";
 import { loadSpatialCatalogue } from "./spatialCatalogue.js";
-import { getCachedPriceIndex } from "./snapshot.js";
+import { getCachedPrices } from "./snapshot.js";
 import { lookupPrice } from "./priceList.js";
 import { sectorCellFromCoords, sectorCellKey } from "../shared/sectorName.js";
 import { getProjectRoot } from "./paths.js";
@@ -75,7 +75,7 @@ export async function galaxyBodyScan(query: GalaxyBodyScanQuery): Promise<Galaxy
   const wantWalked = query.includeWalked === true;
   if (!wantUnprobed && !wantProbed) return empty(regionId, true);
 
-  const prices = getCachedPriceIndex();
+  const prices = getCachedPrices();
   const catalogue = loadSpatialCatalogue(getProjectRoot());
   // Read off the server's thread when not held (audit 2026-10-22): the synchronous loader stops every window.
   const index = await loadBioIndexAsync();
@@ -159,7 +159,6 @@ export async function galaxyBodyScan(query: GalaxyBodyScanQuery): Promise<Galaxy
       matchContext: ctx,
       spatialCatalogue: catalogue,
       biologicalSignals: row.bioCount > 0 ? row.bioCount : null,
-      signalCountAssumed: false,
       dssNamed: () => false,
       restoreGenera: null,
       restore: false,
@@ -207,14 +206,10 @@ export async function galaxyBodyScan(query: GalaxyBodyScanQuery): Promise<Galaxy
   };
 
   let bodiesScanned = 0;
-  let bodiesGated = 0;
-  /** Dropped by the commander's gravity floor, so the panel can say how many and not just show fewer. */
-  let bodiesBelowGravityFloor = 0;
   const minGravityOddsPct = Math.max(0, Math.min(100, Math.round(query.minGravityOddsPct ?? 0)));
   let bodiesMatched = 0;
   let matchedSystems = 0;
   let truncated = false;
-  const candidateSystems = new Set<number>();
 
   const limit = Math.max(1, Math.min(query.limit ?? 200, 2000));
   /*
@@ -261,20 +256,15 @@ export async function galaxyBodyScan(query: GalaxyBodyScanQuery): Promise<Galaxy
         The commander's gravity floor, when they set one.
 
         Here rather than after the matcher because it is cheap and skipping the matcher is the
-        expensive work saved — and it is counted *out* of `bodiesGated`, so the panel's "gated" and
-        "matched" figures keep meaning what they have always meant. Unlike everything else in this
-        gate it is not a superset of the matcher: it is the commander deliberately narrowing the
-        shortlist, which is why it is off unless asked for.
+        expensive work saved. Unlike everything else in this gate it is not a superset of the matcher: it
+        is the commander deliberately narrowing the shortlist, which is why it is off unless asked for.
       */
       if (
         minGravityOddsPct > 0 &&
         !clearsGravityOdds(b.gravityG, dumpBodyHasAtmosphere(b.atmosphere), minGravityOddsPct)
       ) {
-        bodiesBelowGravityFloor++;
         return;
       }
-      bodiesGated++;
-      candidateSystems.add(systemIndex);
       const hit = decide(b.snapshot(), systemIndex);
       if (!hit) return;
       bodiesMatched++;
@@ -334,12 +324,9 @@ export async function galaxyBodyScan(query: GalaxyBodyScanQuery): Promise<Galaxy
     available: true,
     regionId,
     regionName: regionName(regionId),
-    systemsWithCandidates: candidateSystems.size,
     systemsSearched,
     systemsInRegion: systems.length,
     bodiesScanned,
-    bodiesGated,
-    bodiesBelowGravityFloor,
     bodiesMatched,
     matchedSystems,
     speciesConsidered: wanted.length,

@@ -98,9 +98,7 @@ describe("the session log", () => {
     expect(d.samples[0]?.species.toLowerCase()).toContain("tubus");
     expect(d.samples[0]?.listCredits).toBe(2_000_000);
     expect(d.samples[0]?.mult).toBe(d.landings[0]?.firstFootfall ? 5 : 1);
-    expect(d.creditsAnalysed).toBe(2_000_000 * d.samples[0]!.mult);
     expect(d.sales).toEqual([{ at: iso(9), items: 1, credits: 10_000_000 }]);
-    expect(d.creditsSold).toBe(10_000_000);
   });
 
   it("ignores lines that are not tonight's events", () => {

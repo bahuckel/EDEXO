@@ -118,7 +118,7 @@ export function startBootRun(ctx: BootContext): { ready: Promise<void>; booted: 
           const tail: JournalLine[] = [];
           const english = gameEnglishNames(projectRoot);
           await readJournalFull(journalPath, (l) => tail.push(englishJournalLine(l, english)));
-          if (restoreOrganicSessionFromJournal(store, tail, projectRoot, getCachedSpeciesDatabase())) {
+          if (restoreOrganicSessionFromJournal(store, tail, getCachedSpeciesDatabase())) {
             pushFlush();
           }
         } catch {

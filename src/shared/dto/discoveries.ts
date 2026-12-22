@@ -100,7 +100,6 @@ export interface DiscoveryBodyRow {
   landable: boolean | null;
   gravityG: number | null;
   surfaceTemperatureK: number | null;
-  surfacePressurePa: number | null;
   /**
    * Earth radii, not kilometres.
    *

@@ -20,7 +20,7 @@ import { isTerraformableState } from "../shared/terraformState.js";
 import { commanderFirstDiscoveredBody } from "./developerPopulatedSystems.js";
 import { explorationRecordsForSystem } from "./systemMap.js";
 import { notableTagForRecord } from "./snapshotSystemInfo.js";
-import { computeBody, computeBodyUncached } from "./bodyCompute.js";
+import { computeBody, computeBodyUncached } from "./bodyComputeCore.js";
 import { getCachedPrices, getCachedSpeciesDatabase } from "./speciesDb.js";
 import { bodyExpectedValue } from "../shared/systemTriage.js";
 import { routeSystemValues, systemScanValues } from "./routeSystemValues.js";

@@ -33,7 +33,7 @@ export function onSellOrganicData(store: GameStateStore, line: JournalLine): voi
         const credits = (Number.isFinite(value) ? value : 0) + (Number.isFinite(bonus) ? bonus : 0);
         const addr = systemAddressOfBodyKey(removed.bodyKey);
         if (credits > 0 && Number.isFinite(addr)) {
-          addSoldTally(store, store.soldOrganicBySystem, addr, credits, 1, ts);
+          addSoldTally(store.soldOrganicBySystem, addr, credits, 1, ts);
         }
       }
     }
@@ -181,7 +181,6 @@ export function markBodiesSold(store: GameStateStore, keys: Iterable<string>): v
 
 /** Add to a per-system tally, keeping the latest timestamp. */
 export function addSoldTally(
-  store: GameStateStore,
   map: Map<number, SoldTally>,
   systemAddress: number,
   credits: number,
@@ -239,7 +238,7 @@ export function recordExplorationSale(store: GameStateStore, line: Record<string
   const totalBodies = rows.reduce((n, r) => n + r.bodies, 0);
   for (const r of rows) {
     const share = totalBodies > 0 ? r.bodies / totalBodies : 1 / rows.length;
-    addSoldTally(store, store.soldExplorationBySystem, r.addr, earned * share, r.bodies, ts);
+    addSoldTally(store.soldExplorationBySystem, r.addr, earned * share, r.bodies, ts);
   }
 }
 

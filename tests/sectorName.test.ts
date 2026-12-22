@@ -9,8 +9,6 @@ import { describe, expect, it } from "vitest";
 import {
   SECTOR_ORIGIN,
   SECTOR_SIZE_LY,
-  classifySystemName,
-  measureSectorCoverage,
   sectorCellFromCoords,
   sectorCellKey,
   systemSector,
@@ -25,18 +23,15 @@ describe("the name parser", () => {
     expect(systemSector("Eorgh Prou KN-A d14-201")).toBe("Eorgh Prou");
   });
 
-  it("returns null for a hand-named system, and says it is named rather than broken", () => {
+  it("returns null for a hand-named system", () => {
     for (const n of ["Sol", "18 Andromedae", "Merope", "HIP 168444", "Ross 903"]) {
       expect(systemSector(n), n).toBeNull();
-      expect(classifySystemName(n).kind, n).toBe("named");
     }
   });
 
-  it("does not mistake a body name or an empty string for a system", () => {
+  it("does not mistake a body name for a system", () => {
     // A body name carries the system plus a body designation; it is not a system name.
     expect(systemSector("18 Andromedae 8 a")).toBeNull();
-    expect(classifySystemName("   ").kind).toBe("unreadable");
-    expect(classifySystemName("").kind).toBe("unreadable");
   });
 
   it("needs both anchors — a boxel block and a mass code", () => {
@@ -75,37 +70,6 @@ describe("the grid", () => {
 
   it("keys a cell the way the catalogue does", () => {
     expect(sectorCellKey({ x: 39, y: 32, z: 18 })).toBe("39:32:18");
-  });
-});
-
-describe("coverage measurement", () => {
-  it("separates procgen from hand-named, and counts distinct sectors", () => {
-    const c = measureSectorCoverage([
-      "Swoiwns IZ-E d12-10",
-      "Swoiwns AA-B c1-2",
-      "Ooscs Auf DR-T d4-1",
-      "Sol",
-      "Merope",
-      "  ",
-    ]);
-    expect(c.total).toBe(6);
-    expect(c.procgen).toBe(3);
-    expect(c.sectors).toBe(2); // Swoiwns twice, Ooscs Auf once
-    expect(c.named).toBe(2);
-    expect(c.unreadable).toBe(1);
-  });
-
-  /**
-   * A parser that invents plausible sector names would score 100 % against itself. Passing the
-   * catalogue is what turns "we parsed something" into "we parsed something that exists" — and on
-   * the corpus, the EDDN register and 244 journals, `unknownSector` was **zero** every time.
-   */
-  it("flags a sector that is not in the catalogue", () => {
-    const known = new Set(["Swoiwns"]);
-    const c = measureSectorCoverage(["Swoiwns IZ-E d12-10", "Nonesuch AA-A a1"], known);
-    expect(c.procgen).toBe(2);
-    expect(c.unknownSector).toBe(1);
-    expect(c.unknownExamples).toEqual(["Nonesuch AA-A a1"]);
   });
 });
 

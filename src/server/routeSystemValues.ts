@@ -3,7 +3,7 @@
  * route, discovered systems along the way show high value bodies on the right panel"; "values for FSS and DSS of
  * entire systems"). The bodies come from Spansh as a looked-up system's do (remoteSystems.ts); the values are the
  * app's own: the FSS / DSS formulas of the data value (explorationDataEstimate.ts) and the species prediction of the
- * system the ship is in (bodyCompute.ts), at 1× — other commanders reported the system.
+ * system the ship is in (bodyComputeCore.ts), at 1× — other commanders reported the system.
  *
  * Fetched one system at a time (a 150-hop route asks for 150 systems), answered from the 30-day lookup cache when
  * it has the system, and kept for the session; while EDEXO-API is online many at once (many(), owner 2026-12-10: a
@@ -20,7 +20,7 @@ import { isTerraformableState } from "../shared/terraformState.js";
 import { EDEXO_API_NO_RECORD, fetchRemoteSystem, readRemoteSystemsCache, remoteBodyStates, remoteFromEdexoApiDump } from "./remoteSystems.js";
 import { edexoApiSystemDumps } from "./edexoApiRemoteSystem.js";
 import { notableTagForRecord } from "./snapshotSystemInfo.js";
-import { computeBodyUncached } from "./bodyCompute.js";
+import { computeBodyUncached } from "./bodyComputeCore.js";
 import { statSync } from "node:fs";
 import { remoteSystemsCachePath } from "./remoteSystems.js";
 import { getCachedPrices, getCachedSpeciesDatabase } from "./speciesDb.js";

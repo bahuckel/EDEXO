@@ -25,7 +25,6 @@ export function persistUserPreferences(store: GameStateStore, file: string): voi
           fleetCarrierIsOwn: store.fleetCarrierIsOwn,
           exoMapTierPlusMinCr: store.exoMapTierPlusMinCr,
           exoMapTierPlusPlusMinCr: store.exoMapTierPlusPlusMinCr,
-          footTravelOdometerEnabled: store.footTravelOdometerEnabled,
           journalHistoryPreset: store.journalHistoryPreset,
           // The toggle only. The EDSM key lives in its own file (edsmCredentials.ts) precisely so
           // it never lands in a settings JSON that gets pasted into bug reports.
@@ -66,7 +65,6 @@ export type PersistedUserPrefs = {
   fleetCarrierIsOwn?: boolean;
   exoMapTierPlusMinCr?: number;
   exoMapTierPlusPlusMinCr?: number;
-  footTravelOdometerEnabled?: boolean;
   journalHistoryPreset?: string;
   edsmAutoFetchEnabled?: boolean;
   canonnUploadEnabled?: boolean;
@@ -114,9 +112,6 @@ export function applyPersistedUserPrefs(store: GameStateStore, j: PersistedUserP
   if (typeof j.fleetCarrierIsOwn === "boolean") store.setFleetCarrierIsOwn(j.fleetCarrierIsOwn);
   if (typeof j.exoMapTierPlusMinCr === "number" && typeof j.exoMapTierPlusPlusMinCr === "number") {
     store.setExoMapTierThresholds(j.exoMapTierPlusMinCr, j.exoMapTierPlusPlusMinCr);
-  }
-  if (typeof j.footTravelOdometerEnabled === "boolean") {
-    store.setFootTravelOdometerEnabled(j.footTravelOdometerEnabled);
   }
   // dssSlack* keys from older preference files are ignored: the mechanism they tuned is gone.
   if (typeof j.journalHistoryPreset === "string") {

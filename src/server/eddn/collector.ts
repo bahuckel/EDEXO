@@ -122,7 +122,7 @@ export interface EddnCollector {
    */
   /** `total`: rows the filter keeps; `all`: the whole list (what "Empty list" removes). */
   bodies(q: { text?: string; rule?: string; sort?: string; dir?: 1 | -1; page?: number; size?: number }): { total: number; all: number; rows: EddnBodyRowDTO[] };
-  body(key: string): (EddnBodyRowDTO & { codex: BodyCodexHit[]; scan: WatchBody["scan"]; genusTokens: string[]; speciesTokens: string[] }) | null;
+  body(key: string): (EddnBodyRowDTO & { codex: BodyCodexHit[]; scan: WatchBody["scan"] }) | null;
   deleteBody(key: string): boolean;
   /** Empties the kept list (owner 2026-12-08: a way to clear it); returns how many were dropped. */
   clearBodies(): number;
@@ -725,7 +725,7 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
     body(key) {
       const k = kept.get(key);
       if (!k) return null;
-      return { ...rowOf(k), codex: k.codex, scan: k.body.scan, genusTokens: k.body.genuses, speciesTokens: k.body.species };
+      return { ...rowOf(k), codex: k.codex, scan: k.body.scan };
     },
     deleteBody(key) {
       const ok = kept.delete(key);

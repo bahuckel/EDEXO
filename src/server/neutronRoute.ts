@@ -26,11 +26,7 @@
  */
 
 export {
-  MAX_RESERVE,
-  MAX_SCOOP_LS,
-  SUPERCHARGE_MARGIN,
   assertHopsFit,
-  hopJumpProblemText,
   hopJumpProblems,
   jumpsFrom,
   rangeAt,

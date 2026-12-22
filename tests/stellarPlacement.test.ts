@@ -26,8 +26,6 @@ import {
 import {
   boxelPositionSet,
   PREDICT_MAX_NUMBER,
-  PREDICT_MAX_NUMBER_G,
-  predictMaxNumber,
   setBoxelFlownSource,
   setBoxelLookupSource,
   setBoxelSectorSource,
@@ -228,9 +226,8 @@ describe("a boxel's positions for the shortest order", () => {
     // Mass code g has one kind: predicted to 5,000 (owner 2026-11-30, this boxel listed to 2,608; since 2026-12-01
     // every mass code's reach); past it, seen only.
     expect(boxelPositionSet(prefix, 1001).positions.size).toBe(1002);
-    expect(boxelPositionSet(prefix, PREDICT_MAX_NUMBER_G).positions.size).toBe(PREDICT_MAX_NUMBER_G + 1);
-    expect(boxelPositionSet(prefix, PREDICT_MAX_NUMBER_G + 1).positions.size).toBe(0);
-    expect(predictMaxNumber("d")).toBe(PREDICT_MAX_NUMBER);
+    expect(boxelPositionSet(prefix, PREDICT_MAX_NUMBER).positions.size).toBe(PREDICT_MAX_NUMBER + 1);
+    expect(boxelPositionSet(prefix, PREDICT_MAX_NUMBER + 1).positions.size).toBe(0);
   });
 
   it("a looked-up position wins over a prediction, and its address places the boxel", () => {

@@ -80,7 +80,6 @@ describe("the drive's fuel law from the commander's jumps (fsdFuel.ts)", () => {
     // Fuel that grows with the fourth power of distance x mass: noise, not a drive.
     for (const ly of [10, 12, 14, 16, 18, 20, 22, 24]) st.samples.push({ ly, fuelT: 1e-12 * (ly * 500) ** 4, massT: 500 });
     const m = fsdFuelModel(st)!;
-    expect(m.fitted).toBe(false);
     expect(m.p).toBe(DEFAULT_POWER);
   });
 });

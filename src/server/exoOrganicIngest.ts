@@ -50,8 +50,6 @@ export type ExoOrganicTrackerInternal = {
   anchorSlots?: number[];
   phase: "tracking" | "celebrate";
   celebrationUntil: number;
-  /** Set when Analyse merges; true = species already in codex (no 5× codex bonus). */
-  analyseWasLogged?: boolean;
 };
 
 /** Store slice used by overlay tracker (`GameStateStore` implements this). */
@@ -95,11 +93,7 @@ export type ExoOrganicOverlayHost = {
 export const minimapRadiusFor = (store: ExoOrganicOverlayHost): number =>
   clampRadarRadiusM(store.minimapRadiusM ?? RADAR_RADIUS_DEFAULT_M);
 
-export type ExoOrganicJournalStore = ExoOrganicOverlayHost &
-  OrganicSampleSessionHost & {
-    footTravelOdometerEnabled: boolean;
-    beginFootTravelOdometerSession(bodyKey: string, bodyNameNorm: string | null): void;
-  };
+export type ExoOrganicJournalStore = ExoOrganicOverlayHost & OrganicSampleSessionHost;
 
 export function expireCelebrationIfNeeded(store: ExoOrganicJournalStore, projectRoot: string): void {
   const t = store.exoOrganicTracker;
@@ -212,7 +206,6 @@ function speciesDisplayFromLine(line: JournalLine): string {
 export function restoreOrganicSessionFromJournal(
   store: ExoOrganicJournalStore,
   lines: readonly JournalLine[],
-  projectRoot: string,
   db: SpeciesDatabase,
 ): boolean {
   /*
@@ -542,10 +535,6 @@ export function ingestExoOrganicJournalLine(
           conditionsAtPlant,
         );
       store.footSessionBodyKey = bk;
-      store.footSessionBodyNameNorm = bodyNameNormEarly;
-      if (store.footTravelOdometerEnabled) {
-        store.beginFootTravelOdometerSession(bk, bodyNameNormEarly);
-      }
       persistSoon(store, projectRoot);
     };
 
@@ -650,10 +639,8 @@ export function ingestExoOrganicJournalLine(
       );
     }
 
-    const wasLogged = line.WasLogged === true;
     t.phase = "celebrate";
     t.celebrationUntil = Date.now() + 60_000;
-    t.analyseWasLogged = wasLogged;
     persistSoon(store, projectRoot);
   }
 }

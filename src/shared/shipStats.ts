@@ -57,9 +57,8 @@ export interface ShipCombatStats {
   /** Shield strength, MJ (0: no generator, or it is off). */
   shield: number;
   shieldResist: Resist;
-  /** MJ/s while up, and while broken. */
+  /** MJ/s while up. */
   shieldRegen: number;
-  shieldBrokenRegen: number;
   /** Every shield cell bank's cells, each cell's MJ times cells (clip and spares), MJ. */
   shieldCells: number;
   armour: number;
@@ -236,7 +235,6 @@ export function shipCombatStats(data: ShipStatsData, shipType: string, modules: 
     shield,
     shieldResist,
     shieldRegen: g?.genrate ?? 0,
-    shieldBrokenRegen: g?.bgenrate ?? 0,
     shieldCells,
     armour,
     armourResist,

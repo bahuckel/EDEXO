@@ -254,17 +254,13 @@ export function EncyclopediaSpeciesRow({
               <div className="encyclopedia-exomastery-inline-head">
                 <div className="encyclopedia-exomastery-inline-head-text">
                   <strong className="encyclopedia-exomastery-inline-title">
-                    {inlineExo?.data?.source === "profile"
-                      ? "Exomastery profile"
-                      : "Exomastery sample bodies"}
+                    Exomastery profile
                   </strong>
                   {inlineExo?.data ? (
                     <span className="dim tiny encyclopedia-exomastery-inline-sub">
-                      {inlineExo.data.source === "profile"
-                        ? inlineExo.data.sampleCount > 0
-                          ? `n ≤ ${inlineExo.data.sampleCount} (feeder counts)`
-                          : "feeder rollups"
-                        : `n = ${inlineExo.data.sampleCount}`}
+                      {inlineExo.data.sampleCount > 0
+                        ? `n ≤ ${inlineExo.data.sampleCount} (feeder counts)`
+                        : "feeder rollups"}
                     </span>
                   ) : null}
                 </div>

@@ -143,9 +143,7 @@ export function advanceLedger(
 
 /** What the Options panel shows: totals and when, never the key or the file list. */
 export interface EdsmUploadLedgerSummary {
-  filesTracked: number;
   eventsAccepted: number;
-  eventsRejected: number;
   lastRunAt: string | null;
   lastError: string | null;
 }
@@ -153,9 +151,7 @@ export interface EdsmUploadLedgerSummary {
 export function edsmUploadLedgerSummary(): EdsmUploadLedgerSummary {
   const l = readEdsmUploadLedger();
   return {
-    filesTracked: Object.keys(l.files).length,
     eventsAccepted: l.totals.accepted,
-    eventsRejected: l.totals.rejected,
     lastRunAt: l.lastRunAt,
     lastError: l.lastError,
   };

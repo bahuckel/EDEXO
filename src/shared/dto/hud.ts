@@ -22,28 +22,17 @@ export interface ExoOrganicOverlayDTO {
    * where you have been.
    */
   distToThirdM: number | null;
-  spacingBetweenSamplesM: number | null;
-  spacingMeetsMin: boolean | null;
-  /** Distance from current position to first sample point (only while one sample taken). */
-  separationForSecondSampleM: number | null;
-  separationMeetsMin: boolean | null;
   baseCredits: number | null;
   /** The list price × the first-footfall bonus (5 or 1): what the species pays here. */
   payEstimate: number | null;
   finalCredits: number | null;
-  analyseWasLogged: boolean | null;
   footfallMult: 1 | 5;
   sampleCount: number;
   /** ISO time of the first Log/Sample of this run on this body, for the HUD's run timer; null if unknown. */
   runStartedIso?: string | null;
   /** Journal organic session body (`systemAddress:bodyId`) — distances apply only on this body. */
   trackingBodyKey: string | null;
-  /**
-   * Great-circle distance from live `Status.json` position to the nearest prior sample anchor (m).
-   * Use with {@link minSampleDistanceM} to see if you are still too close after backtracking.
-   */
-  distToNearestSampleM: number | null;
-  /** True when {@link distToNearestSampleM} ≥ {@link minSampleDistanceM} (both known). */
+  /** The nearest sample taken is at least {@link minSampleDistanceM} away (both known). */
   nearestSampleMeetsMin: boolean | null;
 }
 
@@ -185,8 +174,6 @@ export interface LiveShipFuelNavRouteDTO {
   fuelCanFinishPlottedRoute: boolean | null;
   /** How many consecutive upcoming legs you can complete before running dry (~distance² model). */
   fuelJumpsReachableOnPlottedRoute: number | null;
-  /** Longest single leg ahead (ly); null when at destination. */
-  maxRemainingLegLy: number | null;
   /** True when a remaining leg exceeds journal `Loadout.MaxJumpRange`. */
   anyRemainingLegOverMaxRange: boolean;
   /**

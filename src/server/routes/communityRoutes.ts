@@ -6,7 +6,7 @@ import type express from "express";
 import { localOnly } from "../lanAuth.js";
 import { isEdsmCatchUpScope } from "../edsmCatchUp.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
-import { errorText, fail } from "../errorText.js";
+import { errorText } from "../errorText.js";
 
 export function registerCommunityRoutes(app: express.Express, opts: HttpServerOptions): void {
   app.get("/api/system/spansh-search", async (req, res) => {
@@ -25,34 +25,6 @@ export function registerCommunityRoutes(app: express.Express, opts: HttpServerOp
       res.json({ systems: result.systems, source: result.source ?? "spansh" });
     } catch (e) {
       res.status(500).json({ error: errorText(e) });
-    }
-  });
-
-  app.post("/api/system/hydrate-from-spansh", async (req, res) => {
-    if (typeof opts.hydrateSystemFromSpansh !== "function") {
-      res.status(501).json({ ok: false, error: "Not available" });
-      return;
-    }
-    const systemAddress = req.body?.systemAddress;
-    const systemName = req.body?.systemName;
-    if (typeof systemAddress !== "number" || !Number.isFinite(systemAddress)) {
-      res.status(400).json({ ok: false, error: 'JSON body must include numeric "systemAddress".' });
-      return;
-    }
-    if (typeof systemName !== "string" || !systemName.trim()) {
-      res.status(400).json({ ok: false, error: 'JSON body must include non-empty string "systemName".' });
-      return;
-    }
-    try {
-      const result = await opts.hydrateSystemFromSpansh(systemAddress, systemName.trim());
-      if (!result.ok) {
-        res.status(400).json({ ok: false, error: result.error ?? "Spansh hydrate failed." });
-        return;
-      }
-      opts.scheduleBroadcast?.();
-      res.json({ ok: true });
-    } catch (e) {
-      fail(res, e);
     }
   });
 
@@ -235,22 +207,6 @@ export function registerCommunityRoutes(app: express.Express, opts: HttpServerOp
     res.status(r.ok ? 200 : 400).json(r);
   });
 
-  /** Spansh and EDSM as EDEXO-API's backup (owner 2026-12-10; lookupPolicy.ts). */
-  app.post("/api/settings/lookup-backup", localOnly, (req, res) => {
-    if (typeof opts.setLookupBackupEnabled !== "function") {
-      res.status(501).json({ ok: false, error: "Not available" });
-      return;
-    }
-    const enabled = req.body?.enabled;
-    if (typeof enabled !== "boolean") {
-      res.status(400).json({ ok: false, error: "enabled must be a boolean." });
-      return;
-    }
-    const r = opts.setLookupBackupEnabled(enabled);
-    if (r.ok) opts.scheduleBroadcast?.();
-    res.status(r.ok ? 200 : 400).json(r);
-  });
-
   /** Options' choice of three (review 2026-12-11 §1.5; lookupPolicy.ts). */
   app.post("/api/settings/lookup-mode", localOnly, (req, res) => {
     if (typeof opts.setLookupMode !== "function") {
@@ -282,36 +238,5 @@ export function registerCommunityRoutes(app: express.Express, opts: HttpServerOp
     const r = opts.answerContributePrompt({ eddn, edexoApi });
     if (r.ok) opts.scheduleBroadcast?.();
     res.status(r.ok ? 200 : 400).json(r);
-  });
-
-  app.post("/api/system/hydrate-from-edsm", async (req, res) => {
-    if (typeof opts.hydrateSystemFromEdsm !== "function") {
-      res.status(501).json({ ok: false, error: "Not available" });
-      return;
-    }
-    const systemAddress = req.body?.systemAddress;
-    const systemName = req.body?.systemName;
-    if (typeof systemAddress !== "number" || !Number.isFinite(systemAddress)) {
-      res.status(400).json({ ok: false, error: 'JSON body must include numeric "systemAddress".' });
-      return;
-    }
-    if (typeof systemName !== "string" || !systemName.trim()) {
-      res.status(400).json({ ok: false, error: 'JSON body must include non-empty string "systemName".' });
-      return;
-    }
-    try {
-      const result = await opts.hydrateSystemFromEdsm(systemAddress, systemName.trim());
-      if (!result.ok) {
-        res.status(400).json({ ok: false, error: result.error ?? "EDSM hydrate failed." });
-        return;
-      }
-      opts.scheduleBroadcast?.();
-      res.json({ ok: true });
-    } catch (e) {
-      res.status(500).json({
-        ok: false,
-        error: errorText(e),
-      });
-    }
   });
 }

@@ -294,8 +294,6 @@ export interface HttpServerOptions {
   setPhotoStamp?: (p: Partial<PhotoStampPrefs>) => void;
   /** POST /api/settings/system-card-chips — JSON { order, off } (shared/systemCardChips.ts), plan-1.4.6 §91. */
   setSystemCardChips?: (raw: unknown) => void;
-  /** POST /api/settings/foot-travel-odometer — JSON { value: boolean } */
-  setFootTravelOdometer?: (value: boolean) => void;
   /** POST /api/settings/exo-map-tiers — JSON { plusMinCr: number, plusPlusMinCr: number } */
   setExoMapTierThresholds?: (plusMinCr: number, plusPlusMinCr: number) => void;
   /**
@@ -324,11 +322,6 @@ export interface HttpServerOptions {
   openExoMissLog?: () => { ok: boolean; error?: string };
   /** POST /api/exobiology/reset with confirm: true */
   resetExobiology?: () => void;
-  /** POST /api/system/hydrate-from-edsm — JSON { systemAddress: number, systemName: string } (known systems only). */
-  hydrateSystemFromEdsm?: (
-    systemAddress: number,
-    systemName: string,
-  ) => Promise<{ ok: boolean; error?: string }>;
   /** GET /api/settings/edsm-credentials — commander name + whether a key is stored. Never the key. */
   getEdsmCredentialsStatus?: () => { commanderName: string | null; hasKey: boolean; keyHint: string | null };
   /** POST /api/settings/edsm-credentials — JSON { commanderName, apiKey }. */
@@ -343,8 +336,6 @@ export interface HttpServerOptions {
   setEddnUploadEnabled?: (enabled: boolean) => { ok: boolean; error?: string };
   /** POST /api/settings/edexo-api-upload — JSON { enabled }. The switch is the whole consent. */
   setEdexoApiUploadEnabled?: (enabled: boolean) => { ok: boolean; error?: string };
-  /** POST /api/settings/lookup-backup — JSON { enabled }: Spansh and EDSM as EDEXO-API's backup (lookupPolicy.ts). */
-  setLookupBackupEnabled?: (enabled: boolean) => { ok: boolean; error?: string };
   /** POST /api/settings/lookup-mode — JSON { mode }: Options' choice of three (review 2026-12-11 §1.5). */
   setLookupMode?: (mode: string) => { ok: boolean; error?: string };
   /** POST /api/settings/contribute-prompt — JSON { eddn, edexoApi }: the one-time question's answer. */

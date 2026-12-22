@@ -67,12 +67,6 @@ describe("a contested body", () => {
     expect(answer.candidates.sort()).toEqual(["Green", "Red"]);
   });
 
-  it("keeps no table marked with a tie-break, so nothing names a colour by rank", () => {
-    for (const sp of ["fungoida gelata", "fungoida bullarum", "fungoida setisis", "fungoida stabitis"]) {
-      expect(ruleFor(sp)!.tieBreak, sp).toBeUndefined();
-    }
-  });
-
   it("still answers when only one material is present, as it always did", () => {
     // Bullarum and setisis are never contested in the corpus — one material, one answer.
     expect(colourFromBodyMaterials(ruleFor("fungoida bullarum"), mats(["tellurium", 0.94])).colour).toBe(

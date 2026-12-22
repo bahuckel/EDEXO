@@ -293,7 +293,6 @@ describe("matchDatabaseToScan", () => {
       { includeBacterium: true },
     );
     expect(r.genusFilterActive).toBe(true);
-    expect(r.dssGenusNarrowing).toBe(true);
     expect(r.matches.every((m) => m.entry.genusDataDir === "stratum")).toBe(true);
     expect(r.matches.length).toBeGreaterThan(0);
   });

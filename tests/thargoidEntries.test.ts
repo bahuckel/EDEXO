@@ -4,7 +4,7 @@
  * sampler. Never predicted from the body; listed when a DSS names their genus, or once logged.
  */
 import { describe, expect, it } from "vitest";
-import { getCachedPriceIndex, loadSpeciesDatabase } from "../src/server/snapshot.js";
+import { getCachedPrices, loadSpeciesDatabase } from "../src/server/snapshot.js";
 import { matchDatabaseToScan } from "../src/server/matchSpecies.js";
 import { collectResolvedOrganicLockSpeciesIds } from "../src/server/organicLocks.js";
 import { dssHintsMissingCandidateGenera } from "../src/server/footScannedCatalog.js";
@@ -47,7 +47,7 @@ describe("the Thargoid entries", () => {
       "Thargoid Spire",
     ]);
     expect(rows.every((e) => e.dssOnly)).toBe(true);
-    const prices = getCachedPriceIndex();
+    const prices = getCachedPrices();
     const price = (n: string) => lookupPriceStrict(prices, n, n);
     expect(price("Thargoid Coral Root")).toBe(1_924_600);
     expect(price("Thargoid Coral Tree")).toBe(1_896_800);

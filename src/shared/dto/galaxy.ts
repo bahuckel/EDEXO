@@ -35,7 +35,6 @@ export interface GalaxyValueHitDTO {
   distanceLy: number | null;
   /** Only the species that clear the threshold, dearest first. */
   species: GalaxyValueSpeciesDTO[];
-  bestCr: number;
   /** Everything the codex knows here, including species under the threshold. */
   totalKnownSpecies: number;
   /** Sum of every known species here at 1x — what the slider tests. */
@@ -261,8 +260,6 @@ export interface GalaxyBodyScanDTO {
   available: boolean;
   regionId: number;
   regionName: string | null;
-  /** Systems in the region that held at least one body worth handing to the matcher. */
-  systemsWithCandidates: number;
   /**
    * How many of the region's systems the walk actually reached.
    *
@@ -275,16 +272,6 @@ export interface GalaxyBodyScanDTO {
   systemsInRegion: number;
   /** Bodies with biological signals walked in this region. */
   bodiesScanned: number;
-  /** Of those, how many cleared the evidence filter and the numeric bands. */
-  bodiesGated: number;
-  /**
-   * Dropped by {@link GalaxyBodyScanQueryDTO.minGravityOddsPct}, when one was set.
-   *
-   * Reported rather than left implicit: a filter that only makes a list shorter cannot be told apart
-   * from a region with nothing in it, and the commander should be able to see what their own floor
-   * cost them. Always 0 when no floor was asked for.
-   */
-  bodiesBelowGravityFloor?: number;
   /** Of those, how many the full matcher accepted un-demoted. */
   bodiesMatched: number;
   matchedSystems: number;
@@ -368,7 +355,6 @@ export interface BacklogSystemDTO {
   /** Summed guaranteed floor across this system's unfinished bodies, at 5x. */
   floorCr: number;
   /** Summed ceiling. */
-  ceilingCr: number;
   /** This commander scanned the main star first. */
   firstDiscovery: boolean;
   /** Every body here has a journal statement that it is unwalked. */
@@ -387,12 +373,6 @@ export interface FirstDiscoveryBacklogDTO {
   /** Ranked by `minCr`, highest first. */
   rows: FirstDiscoveryBacklogRowDTO[];
   systemCount: number;
-  /** How many rows are in systems this commander discovered. */
-  firstDiscoveryCount: number;
-  /** How many rows have a journal statement that the body was unwalked. */
-  footfallObservedCount: number;
-  totalMinCr: number;
-  totalMaxCr: number;
   computedAt: string;
 }
 

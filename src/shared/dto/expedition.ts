@@ -33,9 +33,8 @@ export interface ExpeditionBoxelDTO {
   jumps: number;
   evPerJump: number;
   topGenera: { genus: string; share: number }[];
-  /** Target-species mode: expected bodies of the species, and whether its position rule can be met. */
+  /** Target-species mode: expected bodies of the species. */
   speciesBodies?: number;
-  passesGate?: boolean;
   /**
    * Looking for bodies, stars or worth (plan 5.2): what its unflown systems should hold of it (systems with
    * one, or gas giants for the dense kind) and that per jump.

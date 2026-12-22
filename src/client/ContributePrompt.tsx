@@ -19,37 +19,26 @@ const isDesktopApp = (): boolean => !!(window as unknown as { edexoElectron?: un
 export function ContributePrompt({ snap }: { snap: AppSnapshot }) {
   const [closed, setClosed] = useState(false);
   if (closed || !snap.contributePromptDue || !isDesktopApp()) return null;
-  return (
-    <ContributeDialog
-      onDone={() => setClosed(true)}
-      edexoApiSoon={snap.edexoApiUpload.comingSoon}
-      edexoApiLive={!!snap.edexoApiUpload.live}
-    />
-  );
+  return <ContributeDialog onDone={() => setClosed(true)} edexoApiDown={snap.edexoApiUpload.down} />;
 }
 
-/**
- * `edexoApiSoon`: EDEXO-API can't be used now (owner 2026-12-10): its box is greyed out, unticked. `edexoApiLive`: it is
- * released, so that means "not answering right now" (switch it on later in Options), not "coming soon".
- */
+/** `edexoApiDown`: EDEXO-API is not answering right now: its box is greyed out, unticked (switch it on later in Options). */
 export function ContributeDialog({
   onDone,
-  edexoApiSoon = false,
-  edexoApiLive = false,
+  edexoApiDown = false,
 }: {
   onDone: () => void;
-  edexoApiSoon?: boolean;
-  edexoApiLive?: boolean;
+  edexoApiDown?: boolean;
 }) {
   const [eddn, setEddn] = useState(true);
-  const [edexoApi, setEdexoApi] = useState(!edexoApiSoon);
+  const [edexoApi, setEdexoApi] = useState(!edexoApiDown);
   const [busy, setBusy] = useState(false);
   const answer = useCallback(
     (share: boolean) => {
       setBusy(true);
       void postSetting("/api/settings/contribute-prompt", {
         eddn: share && eddn,
-        edexoApi: share && edexoApi && !edexoApiSoon,
+        edexoApi: share && edexoApi && !edexoApiDown,
       }).finally(
         () => {
           setBusy(false);
@@ -57,7 +46,7 @@ export function ContributeDialog({
         },
       );
     },
-    [eddn, edexoApi, edexoApiSoon, onDone],
+    [eddn, edexoApi, edexoApiDown, onDone],
   );
   const notNow = useCallback(() => answer(false), [answer]);
   const ref = useModal<HTMLDivElement>(true, notNow, { autoFocus: false });
@@ -85,10 +74,8 @@ export function ContributeDialog({
           <p>
             <strong>EDDN</strong> is the network EDSM, Spansh, Inara and most community tools are built from.{" "}
             <strong>EDEXO-API</strong> is EDEXO&rsquo;s own galaxy service
-            {edexoApiSoon && edexoApiLive ? (
+            {edexoApiDown ? (
               <>; it is not answering right now, so its box waits: you can switch it on later in Options.</>
-            ) : edexoApiSoon ? (
-              <>, coming soon: it is not online yet, and a later EDEXO update lets you switch it on in Options.</>
             ) : (
               <>: the more it hears, the better everyone&rsquo;s predictions get, yours included.</>
             )}
@@ -104,20 +91,18 @@ export function ContributeDialog({
           Share with EDDN (helps every Elite tool)
         </label>
         <label
-          className={`tw:flex tw:items-center tw:gap-[8px] tw:text-sm tw:m-[0_0_12px]${edexoApiSoon ? " options-toggle--soon" : ""}`}
-          title={
-            edexoApiSoon ? (edexoApiLive ? "EDEXO-API is not answering right now" : "Coming soon: EDEXO-API is not online yet") : undefined
-          }
+          className={`tw:flex tw:items-center tw:gap-[8px] tw:text-sm tw:m-[0_0_12px]${edexoApiDown ? " options-toggle--soon" : ""}`}
+          title={edexoApiDown ? "EDEXO-API is not answering right now" : undefined}
         >
           <input
             type="checkbox"
-            checked={edexoApi && !edexoApiSoon}
-            disabled={edexoApiSoon}
+            checked={edexoApi && !edexoApiDown}
+            disabled={edexoApiDown}
             onChange={(e) => setEdexoApi(e.target.checked)}
             data-testid="contribute-edexo-api"
           />
           Share with EDEXO-API (helps EDEXO)
-          {edexoApiSoon ? <span className="options-soon-tag">{edexoApiLive ? "Not answering" : "Coming soon"}</span> : null}
+          {edexoApiDown ? <span className="options-soon-tag">Not answering</span> : null}
         </label>
         <div className="confirm-actions">
           <button

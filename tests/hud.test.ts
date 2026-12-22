@@ -279,26 +279,23 @@ describe("HUD tracker", () => {
     expect(run(2, 5)).toContain("first footfall 5×");
   });
 
-  it("completes at the list price where the footfall was another commander's, codex entry new or not", () => {
-    for (const analyseWasLogged of [false, true]) {
-      HUD.render({
-        exoMinimap: { headingDeg: 0, radiusM: 500, minSampleDistanceM: 500, marks: [] },
-        exoOrganicOverlay: {
-          visible: true,
-          phase: "celebrate",
-          sampleCount: 3,
-          minSampleDistanceM: 500,
-          speciesDisplay: "Bacterium Acies",
-          payEstimate: 1_000_000,
-          finalCredits: 1_000_000,
-          analyseWasLogged,
-          footfallMult: 1,
-        },
-      });
-      const pay = document.querySelector('[data-f="pay"]')?.textContent ?? "";
-      expect(pay).toMatch(/1,000,000/);
-      expect(pay).not.toContain("codex");
-    }
+  it("completes at the list price where the footfall was another commander's", () => {
+    HUD.render({
+      exoMinimap: { headingDeg: 0, radiusM: 500, minSampleDistanceM: 500, marks: [] },
+      exoOrganicOverlay: {
+        visible: true,
+        phase: "celebrate",
+        sampleCount: 3,
+        minSampleDistanceM: 500,
+        speciesDisplay: "Bacterium Acies",
+        payEstimate: 1_000_000,
+        finalCredits: 1_000_000,
+        footfallMult: 1,
+      },
+    });
+    const pay = document.querySelector('[data-f="pay"]')?.textContent ?? "";
+    expect(pay).toMatch(/1,000,000/);
+    expect(pay).not.toContain("codex");
   });
 
   it("stops the radar's sweep while the tracker is folded (nothing of it shows)", async () => {

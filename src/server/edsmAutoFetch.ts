@@ -106,11 +106,6 @@ export class EdsmAutoFetcher {
     void this.drain();
   }
 
-  /** For the tests, and for a status line that can say what the feature actually did. */
-  hasAttempted(systemAddress: number): boolean {
-    return this.attempted.has(systemAddress);
-  }
-
   /** Resolves when the queue is empty — tests await this; nothing in the app does. */
   async idle(): Promise<void> {
     while (this.running || this.queue.length > 0) {

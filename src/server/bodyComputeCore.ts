@@ -1,6 +1,6 @@
 /**
  * Computing one body for the app: the shared exomastery summary, ambiguity, the per-body cache and computeBody
- * (split out of bodyCompute.ts, 1.4.4 §4: moves only).
+ * (1.4.4 §4).
  */
 import { getCachedPrices, getCachedSpeciesDatabase, onSpeciesReload, speciesGeneration } from "./speciesDb.js";
 import { geologyForBody } from "./geology.js";
@@ -40,7 +40,7 @@ import {
   resolveEntryForCatalogRow,
   needsFootCatalogAugment,
 } from "./footScannedCatalog.js";
-import { applyExomasteryGenusCompetitivePercent, markExomasteryZeroHabitatMatches } from "./exomasteryGenusFinalize.js";
+import { applyExomasterySimilarityPercent, markExomasteryZeroHabitatMatches } from "./exomasteryGenusFinalize.js";
 import { attachLazyDetail } from "./lazyMatchDetail.js";
 import {
   buildBodyScanExomasteryDetail,
@@ -482,17 +482,9 @@ export function computeBodyUncached(
   }
   const decks: CandidateDecks = new Map();
   attachOtherMatchCardScores(matches, scanForExo, explorationRec, root, journalHost, decks, speciesMatchCtx);
-  applyExomasteryGenusCompetitivePercent(matches);
+  applyExomasterySimilarityPercent(matches);
   if (matches.length > 0 && scanForExo) {
-    matches = attachOtherMatchDetailCardsToMatches(
-      matches,
-      scanForExo,
-      explorationRec,
-      root,
-      journalHost,
-      decks,
-      speciesMatchCtx,
-    );
+    matches = attachOtherMatchDetailCardsToMatches(matches, scanForExo, decks);
   }
   // `approximateMatchingUsed` (an on-foot scan named a species the gates rejected) is no longer
   // appended here: the owner moved that sentence behind the candidate list's [?] (2026-09-25).

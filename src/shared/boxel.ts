@@ -95,7 +95,6 @@ export interface BoxelDTO {
   boxel: string;
   massCode: string;
   cubeLy: number;
-  massHint: string;
   prefix: string;
   /** The last system number listed: what was asked for, else the highest seen. */
   end: number;
@@ -104,8 +103,6 @@ export interface BoxelDTO {
   knownCount: number;
   /** The species recorded most often in this boxel: what the rest may hold. */
   common: { name: string; systems: number }[];
-  /** The lowest system number not yet visited. */
-  nextUnvisited: string | null;
   /** The galaxy index is not loaded on this machine (no galaxy data): only the journals were read. */
   noIndex: boolean;
 }

@@ -109,7 +109,6 @@ export interface NavRouteFuelAnalysis {
   routeJumpsRemaining: number | null;
   fuelCanFinishPlottedRoute: boolean | null;
   fuelJumpsReachableOnPlottedRoute: number | null;
-  maxRemainingLegLy: number | null;
   anyRemainingLegOverMaxRange: boolean;
   /**
    * Fuel / scoop heuristic: red = refuel now or critical; yellow = refuel next hop or ~2 jumps of fuel left.
@@ -293,7 +292,6 @@ export function analyzeNavRouteFuel(opts: {
       routeJumpsRemaining: null,
       fuelCanFinishPlottedRoute: null,
       fuelJumpsReachableOnPlottedRoute: null,
-      maxRemainingLegLy: null,
       anyRemainingLegOverMaxRange: false,
       routeRefuelAlert: "none",
       jumpsToLastScoopableOnRoute: null,
@@ -445,7 +443,6 @@ export function analyzeNavRouteFuel(opts: {
     routeJumpsRemaining,
     fuelCanFinishPlottedRoute,
     fuelJumpsReachableOnPlottedRoute,
-    maxRemainingLegLy,
     anyRemainingLegOverMaxRange,
     routeRefuelAlert,
     jumpsToLastScoopableOnRoute,

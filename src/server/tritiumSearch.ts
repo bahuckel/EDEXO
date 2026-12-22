@@ -7,7 +7,7 @@
  * days (a carrier's market goes stale as soon as it jumps; without the date the nearest "seller" to Sol was a carrier
  * last seen in 2022). Spansh takes `reference_coords`, so the point needs no system name. Held ten minutes per point.
  * EDEXO-API first while it is online (owner 2026-12-10; lookupPolicy.ts), Spansh for a list it can't give as Options
- * allows; Spansh alone while it is "coming soon" (plan-1.4.6 §90a, §96).
+ * allows; Spansh alone while it is not answering (plan-1.4.6 §90a, §96).
  */
 import { askBothFor, edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
 import { TtlCache } from "../shared/colonize/ttlCache.js";

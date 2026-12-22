@@ -60,7 +60,6 @@ describe("the listing", () => {
       [4, false],
       [5, true],
     ]);
-    expect(d.nextUnvisited).toBe("Eol Prou AB-C d1-1");
     expect(d).toMatchObject({ visitedCount: 3, knownCount: 0, cubeLy: 80, noIndex: true });
     // A known end number stretches the list.
     expect(

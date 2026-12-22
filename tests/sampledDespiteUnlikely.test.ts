@@ -79,7 +79,7 @@ describe("where a demoted row is filed", () => {
       A flag nobody sets is a rule that does not hold, and the order matters: it has to run after
       `demoteBelowPresenceFloor`, or the floor would demote the row again straight afterwards. The
       passes live in candidatePipeline.ts since 2026-10-10 (B18), and the body computation
-      (bodyCompute.ts, split out of snapshot.ts in 1.3.1; its computeBody in bodyComputeCore.ts since 1.4.4) runs
+      (bodyComputeCore.ts computeBody) runs
       them there.
     */
     const snap = readFileSync(path.resolve(__dirname, "../src/server/bodyComputeCore.ts"), "utf8");

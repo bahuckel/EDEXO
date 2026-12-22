@@ -10,7 +10,6 @@ import type { ExoOrganicOverlayDTO, ExoMinimapDTO, ExoMinimapMarkDTO } from "../
 import { lookupPrice, type PriceIndex } from "./priceList.js";
 import { normStatusBodyName } from "./organicSampleSessionFile.js";
 import { getProjectRoot } from "./paths.js";
-import { bodyKey } from "../shared/bodyKey.js";
 import {
   type ExoOrganicAnchors,
   type ExoOrganicJournalStore,
@@ -275,7 +274,6 @@ export function buildExoOrganicOverlayDto(
   let distFirstM: number | null = null;
   let distSecondM: number | null = null;
   let distThirdM: number | null = null;
-  let spacingBetweenSamplesM: number | null = null;
 
   const distTo = (a: ExoOrganicAnchors | undefined): number | null =>
     fix && a && avgR(a) > 0
@@ -284,25 +282,6 @@ export function buildExoOrganicOverlayDto(
   distFirstM = distTo(byScan[0]);
   distSecondM = distTo(byScan[1]);
   distThirdM = distTo(byScan[2]);
-  if (byScan[0] && byScan[1]) {
-    const ra = avgR(byScan[0]);
-    if (ra > 0) {
-      spacingBetweenSamplesM = greatCircleDistanceMeters(
-        byScan[0].latDeg,
-        byScan[0].lonDeg,
-        byScan[1].latDeg,
-        byScan[1].lonDeg,
-        ra,
-      );
-    }
-  }
-
-  const spacingMeetsMin = spacingBetweenSamplesM != null && minG > 0 ? spacingBetweenSamplesM >= minG : null;
-
-  const separationForSecondSampleM = effectiveSampleCount(t) === 1 ? distFirstM : null;
-  const separationMeetsMin =
-    separationForSecondSampleM != null && minG > 0 ? separationForSecondSampleM >= minG : null;
-
   let distToNearestSampleM: number | null = null;
   if (fix && anchors.length > 0) {
     let best: number | null = null;
@@ -329,12 +308,7 @@ export function buildExoOrganicOverlayDto(
   const payEstimate = baseCredits != null ? Math.round(baseCredits * ff) : null;
 
   let finalCredits: number | null = null;
-  let analyseWasLogged: boolean | null = null;
-  if (t.phase === "celebrate") {
-    analyseWasLogged = t.analyseWasLogged === true;
-    finalCredits = payEstimate;
-  }
-
+  if (t.phase === "celebrate") finalCredits = payEstimate;
 
   const runStartedMs =
     typeof store.organicRunStartedAtMs === "function"
@@ -352,19 +326,12 @@ export function buildExoOrganicOverlayDto(
     distToFirstM: distFirstM != null ? Math.round(distFirstM) : null,
     distToSecondM: distSecondM != null ? Math.round(distSecondM) : null,
     distToThirdM: distThirdM != null ? Math.round(distThirdM) : null,
-    spacingBetweenSamplesM: spacingBetweenSamplesM != null ? Math.round(spacingBetweenSamplesM) : null,
-    spacingMeetsMin,
-    separationForSecondSampleM:
-      separationForSecondSampleM != null ? Math.round(separationForSecondSampleM) : null,
-    separationMeetsMin,
     baseCredits,
     payEstimate,
     finalCredits,
-    analyseWasLogged,
     footfallMult: ff,
     sampleCount: effectiveSampleCount(t),
     trackingBodyKey: t.bodyKey,
-    distToNearestSampleM,
     nearestSampleMeetsMin,
   };
 }

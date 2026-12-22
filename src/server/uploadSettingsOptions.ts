@@ -1,26 +1,20 @@
 /*
-  The launcher's EDSM, Canonn and EDDN switches and the two system look-ups that fill a map from them (split out of
-  edexoBootstrap.ts, plan 2026-11-10 Phase 7.1).
+  The EDSM, Canonn, EDDN and EDEXO-API switches, the look-up choice and the share question's answer.
 */
 import type { GameStateStore } from "./gameState.js";
 import { edexoApiAvailable } from "./edexoApiUploader.js";
 import type { HttpServerOptions } from "./httpServerTypes.js";
 import type { createCommunityUploads } from "./communityUploads.js";
-import type { createRemoteSystemView } from "./remoteSystemView.js";
 import {
   edsmCredentialsStatus,
   forgetEdsmCredentials,
   readEdsmCredentials,
   saveEdsmCredentials,
 } from "./edsmCredentials.js";
-import { fetchEdsmBodiesAsExplorationRecords } from "./edsmSystemHydration.js";
-import { fetchSpanshBodiesAsExplorationRecords } from "./spanshSystemHydration.js";
 import { APP_VERSION } from "./appVersion.js";
 import { LOOKUP_MODES, type LookupMode } from "./lookupPolicy.js";
 
 type UploadSettingsKeys =
-  | "hydrateSystemFromEdsm"
-  | "hydrateSystemFromSpansh"
   | "getEdsmCredentialsStatus"
   | "setEdsmCredentials"
   | "forgetEdsmCredentials"
@@ -32,7 +26,6 @@ type UploadSettingsKeys =
   | "setCanonnUploadEnabled"
   | "setEddnUploadEnabled"
   | "setEdexoApiUploadEnabled"
-  | "setLookupBackupEnabled"
   | "setLookupMode"
   | "answerContributePrompt";
 
@@ -48,34 +41,12 @@ export function uploadSettingsOptions({
   store,
   persistUserPreferences,
   uploads,
-  hydrateGate,
 }: {
   store: GameStateStore;
   persistUserPreferences: () => void;
   uploads: ReturnType<typeof createCommunityUploads>;
-  hydrateGate: ReturnType<typeof createRemoteSystemView>["hydrateGate"];
 }): Pick<HttpServerOptions, UploadSettingsKeys> {
   return {
-    hydrateSystemFromEdsm: async (systemAddress, systemName) => {
-      const gate = hydrateGate(systemAddress, "EDSM");
-      if (gate) return gate;
-      const edsm = await fetchEdsmBodiesAsExplorationRecords(
-        systemName,
-        systemAddress,
-        readEdsmCredentials(),
-      );
-      if (!edsm.ok) return { ok: false, error: edsm.error };
-      store.replaceEdsmExplorationForSystem(systemAddress, edsm.records);
-      return { ok: true };
-    },
-    hydrateSystemFromSpansh: async (systemAddress, systemName) => {
-      const gate = hydrateGate(systemAddress, "Spansh");
-      if (gate) return gate;
-      const sp = await fetchSpanshBodiesAsExplorationRecords(systemAddress, systemName);
-      if (!sp.ok) return { ok: false, error: sp.error };
-      store.replaceEdsmExplorationForSystem(systemAddress, sp.records);
-      return { ok: true };
-    },
     getEdsmCredentialsStatus: () => edsmCredentialsStatus(),
     setEdsmCredentials: (commanderName, apiKey) => {
       const r = saveEdsmCredentials(commanderName, apiKey);
@@ -132,13 +103,8 @@ export function uploadSettingsOptions({
       return { ok: true };
     },
     setEdexoApiUploadEnabled: (enabled) => {
-      if (enabled && !edexoApiAvailable()) return { ok: false, error: "EDEXO-API is coming soon." };
+      if (enabled && !edexoApiAvailable()) return { ok: false, error: "EDEXO-API is not answering right now." };
       store.setEdexoApiUploadEnabled(enabled);
-      persistUserPreferences();
-      return { ok: true };
-    },
-    setLookupBackupEnabled: (enabled) => {
-      store.setLookupBackupEnabled(enabled);
       persistUserPreferences();
       return { ok: true };
     },

@@ -248,7 +248,7 @@ export function createJournalPipeline({
     const finishReplay = (): void => {
       settleManifest();
       journalPath = files[files.length - 1]!;
-      store.resetFootTravelRuntime();
+      store.footSessionBodyKey = null;
       releaseSampleSessionFileAfterReplay(projectRoot);
       loadOrganicSampleSessionFromDisk(projectRoot, store, getCachedSpeciesDatabase());
       // Data he marked sold that no sale named (manualSold.ts): a replay brings the rows back, the marks take them out.

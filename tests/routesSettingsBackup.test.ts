@@ -240,7 +240,7 @@ describe("backup routes", () => {
   });
 });
 
-// The six on/off settings share one handler since 2026-10-14 (code review C7): each still answers as before.
+// The five on/off settings share one handler since 2026-10-14 (code review C7): each still answers as before.
 describe("settings routes: the boolean switches", () => {
   const routes = [
     ["/api/settings/include-bacterium", "setIncludeBacterium"],
@@ -248,7 +248,6 @@ describe("settings routes: the boolean switches", () => {
     ["/api/settings/pranav-antal-bonus", "setPranavAntalBonus"],
     ["/api/settings/fleet-carrier-sale", "setSellAtFleetCarrier"],
     ["/api/settings/fleet-carrier-own", "setFleetCarrierIsOwn"],
-    ["/api/settings/foot-travel-odometer", "setFootTravelOdometer"],
   ] as const;
 
   it("answer 501 unwired, 400 without a boolean, and set and push with one", async () => {

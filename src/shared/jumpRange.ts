@@ -96,7 +96,6 @@ export function jumpRangeLoadout(
     st.long = back?.long ?? [];
     st.recent = back?.recent ?? [];
   }
-  if (shipId != null) st.shipId = shipId;
   if (maxJumpRangeLy == null) return;
   if (st.loadoutLy != null && Math.abs(maxJumpRangeLy - st.loadoutLy) > 0.02 * st.loadoutLy) {
     const f = maxJumpRangeLy / st.loadoutLy;
@@ -127,10 +126,4 @@ export function fullJumpRange(st: JumpRangeState): number | null {
     .sort((a, b) => b - a)
     .slice(0, Math.max(1, Math.round(TOP_SHARE * st.long.length)));
   return top.reduce((a, b) => a + b, 0) / top.length;
-}
-
-/** The last few jumps were all short: an economical route is being flown. */
-export function onEconomicalRoute(st: JumpRangeState): boolean {
-  const full = fullJumpRange(st);
-  return full != null && st.recent.length >= 3 && st.recent.slice(-3).every((d) => d < LONG_SHARE * full);
 }

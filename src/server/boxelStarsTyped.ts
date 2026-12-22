@@ -10,7 +10,7 @@ import { withScoop } from "../shared/scoopShare.js";
 import { STAR_CLASS_SURE } from "../shared/stellarClass.js";
 import { agePathOfAddress, fgStarOdds, H_YOUNG_GONE, hStarOdds, typedCode, type StarOdds, type WindowVerdict } from "../shared/stellarTypes.js";
 import { STAR_CLASSES, starClassIndex } from "../shared/galaxyTraits.js";
-import { boxelFrameFor, boxelPositionSet, frameInBubble, predictMaxNumber, unpredictedNumbersOf, type BoxelPositionSet } from "./boxelPositions.js";
+import { boxelFrameFor, boxelPositionSet, frameInBubble, PREDICT_MAX_NUMBER, unpredictedNumbersOf, type BoxelPositionSet } from "./boxelPositions.js";
 import type { BoxelStarSet } from "./boxelStars.js";
 
 const addressOf = (frame: BoxelFrame, n: number) => frame.base | (BigInt(n) << frame.shift);
@@ -111,7 +111,7 @@ export function typedStarSet(
   part?: { only: number; placed: BoxelPositionSet | null },
 ): BoxelStarSet | null {
   const code = parseBoxel(`${prefix}0`)?.massCode;
-  if (!code || !typedCode(code) || !(upTo >= 0) || upTo > predictMaxNumber(code)) return null;
+  if (!code || !typedCode(code) || !(upTo >= 0) || upTo > PREDICT_MAX_NUMBER) return null;
   const placed = code === "h" ? null : part ? part.placed : boxelPositionSet(prefix, upTo, here);
   const frame = placed?.frame ?? boxelFrameFor(prefix);
   if (!frame || frame.code !== code || frameInBubble(frame)) return null;

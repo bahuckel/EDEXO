@@ -39,7 +39,7 @@ describe("EDEXO-API reads", () => {
     expect(urls[0]).toBe("http://api.test/v1/names/prefix?q=eos%20a&limit=25");
   });
 
-  it("not asked while the service is off (coming soon): the caller goes on to Spansh", async () => {
+  it("not asked while the service is not answering: the caller goes on to Spansh", async () => {
     const { c, urls } = client(() => ok({}), false);
     expect(await edexoApiNameHits("Sol abc", 25, c)).toBeUndefined();
     expect(await edexoApiTritiumRings({ x: 0, y: 0, z: 0 }, 10, c)).toBeUndefined();

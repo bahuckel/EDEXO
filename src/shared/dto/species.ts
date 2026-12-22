@@ -298,8 +298,6 @@ export interface SpeciesEntry {
    * From the genus file's `meta.dssOnly`.
    */
   dssOnly?: boolean;
-  /** Genus `meta.color_variants.rule` when present. */
-  genusColorVariantRule?: string;
   /** Spectral class key (normalised) → codex colour label for star-driven morph tables. */
   genusColorStellarMapping?: Record<string, string>;
   /** True when colour map includes material / composition keys (not only host spectral class). */
@@ -486,10 +484,6 @@ export interface SpeciesMatch {
    * Null when no exomastery overlap — UI omits the bar (species still listed from genus JSON gates).
    */
   exomasterySimilarityPercent?: number | null;
-  /**
-   * 0–100 when multiple same-genus exomastery candidates on this body: max deck = 100, min = 0. Null when only one.
-   */
-  exomasteryGenusRelativePercent?: number | null;
   /**
    * Chance this species is one of the ones actually on this body, 0-100.
    *

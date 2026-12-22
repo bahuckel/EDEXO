@@ -8,7 +8,7 @@
  */
 import { parseBoxel } from "../shared/boxel.js";
 import type { Vec3 } from "../shared/boxelOrder.js";
-import { boxelFrameFor, boxelPositionSet, predictMaxNumber } from "./boxelPositions.js";
+import { boxelFrameFor, boxelPositionSet, PREDICT_MAX_NUMBER } from "./boxelPositions.js";
 
 export interface SystemFromName {
   /** The name as given, trimmed. */
@@ -35,7 +35,7 @@ export function systemFromName(raw: string): SystemFromName | null {
   if (!frame || frame.code !== b.massCode) return null;
   const n = b.index;
   const address = frame.base | (BigInt(n) << frame.shift);
-  if (n <= predictMaxNumber(frame.code)) {
+  if (n <= PREDICT_MAX_NUMBER) {
     const set = boxelPositionSet(b.prefix, n, null);
     const p = set.positions.get(n);
     if (p) {

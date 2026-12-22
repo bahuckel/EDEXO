@@ -1,5 +1,5 @@
 /*
-  The store's session fields: the ship and its live files, the foot odometer, the user's switches, the screen's
+  The store's session fields: the ship and its live files, the user's switches, the screen's
   focus, the surface marks, and the memos and positions declared last (1.4.4 class refactor). Declarations only, in
   their original order, after GameStateJournalFields'; GameStateStore (gameState.ts) extends this class, so every field
   is still an own property of the store, initialised in the same order as before.
@@ -89,25 +89,12 @@ export class GameStateSessionFields extends GameStateJournalFields {
   rejectedNavRouteKey: string | null = null;
   lastLiveNavRoutePushKey: string | null = null;
 
-  /** User pref: show HUD + poll Status.json (launcher / settings). */
-  footTravelOdometerEnabled = false;
   /** User pref: extra lines on a branded panel snapshot (Options), all off by default. */
   photoStamp: PhotoStampPrefs = { commander: false, system: false, timestamp: false };
   /** User pref: the header System card's chips, his order, two rows (plan-1.4.6 §91); the old row by default. */
   systemCardChips: SystemCardChipsPrefs = DEFAULT_SYSTEM_CARD_CHIPS;
-  /** True while odometer accumulates distance for the persisted organic sample session body. */
-  footTravelOdometerTracking = false;
-  /** Metres accumulated while tracking (great-circle); cleared when a new tracking session starts or pref off. */
-  footTravelDistanceMeters = 0;
-  footTravelPrevLat: number | null = null;
-  footTravelPrevLon: number | null = null;
-  footTravelLastPlanetRadiusM: number | null = null;
-
-  /**
-   * Foot odometer is only counted when `Status.json` body name matches this normalized name (same session body).
-   */
+  /** The body the sample run in progress is on. */
   footSessionBodyKey: string | null = null;
-  footSessionBodyNameNorm: string | null = null;
 
   /** Electron overlay: live organic sample distance (see `exoOrganicTracker.ts`). */
   exoOrganicTracker: ExoOrganicTrackerInternal | null = null;

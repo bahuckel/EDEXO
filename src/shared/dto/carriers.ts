@@ -32,8 +32,6 @@ export interface CarrierRowDTO {
     commander: string;
     /** "Carrier Operational" on all 101 today; surfaced because the column exists to say otherwise. */
     status: string;
-    /** Where the network placed it. It has drifted from this on 0 of 101 rows, which is the point. */
-    deploymentSystem: string;
   } | null;
   /**
    * A network whose membership this app carries rather than downloads — OASIS today.

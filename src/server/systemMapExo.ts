@@ -160,7 +160,7 @@ export function exoMatchRun(
   if (!memo) exoMatchMemos.set(store, (memo = new Map()));
   const hit = memo.get(key);
   if (hit && hit.sig === sig) return hit.run;
-  const run = exoMatchRunUncached(store, db, r, exo, spatialCatalogue);
+  const run = exoMatchRunUncached(store, db, exo, spatialCatalogue);
   if (memo.size > 2_000) memo.clear();
   memo.set(key, { sig, run });
   return run;
@@ -169,7 +169,6 @@ export function exoMatchRun(
 function exoMatchRunUncached(
   store: GameStateStore,
   db: SpeciesDatabase,
-  r: ExplorationScanRecord,
   exo: BodyExoState | undefined,
   spatialCatalogue: SpatialCatalogue | null,
 ): ExoMatchRun | null {
@@ -247,7 +246,6 @@ export function buildExoPayoutRangeForRecord(
 }
 
 export function scanForMatch(
-  store: GameStateStore,
   r: ExplorationScanRecord,
   exo: BodyExoState | undefined,
 ): PlanetScan | null {

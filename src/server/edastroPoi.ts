@@ -269,8 +269,7 @@ export interface PoiQuery {
   limit?: number;
 }
 
-export function queryPoi(q: PoiQuery, nowMs: number = Date.now()): PoiRowDTO[] {
-  void nowMs;
+export function queryPoi(q: PoiQuery): PoiRowDTO[] {
   const rows = loadRows();
   const terms = parseCarrierQuery(q.search);
   const limit = Math.max(1, Math.min(500, q.limit ?? 100));

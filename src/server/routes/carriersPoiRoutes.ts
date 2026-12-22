@@ -56,10 +56,6 @@ export function registerCarriersPoiRoutes(
   opts: HttpServerOptions,
   _ctx: RouteContext,
 ): void {
-  app.get("/api/carriers/status", (_req, res) => {
-    res.json(readCarrierStatus());
-  });
-
   /*
     Stations (plan 7, 1.2.16): an optional download beside the galaxy index (Spansh's station dump, built by
     docs/perf/build_stations.py), then every question answered locally.
@@ -261,10 +257,6 @@ export function registerCarriersPoiRoutes(
     } catch (e) {
       res.status(500).json({ error: errorText(e) });
     }
-  });
-
-  app.get("/api/poi/status", (_req, res) => {
-    res.json(readPoiStatus());
   });
 
   /*

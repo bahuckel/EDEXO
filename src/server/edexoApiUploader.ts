@@ -34,7 +34,7 @@ export const EDEXO_API_URL = (process.env.EDEXO_API_URL ?? "https://api.bahuckel
  * The owner's own EDEXO-API on this PC (owner 2026-12-10: "When I ask, the API should be able to run on this PC so I
  * can test how things are being called before throwing it on the NAS (my PC only, others get the coming soon mark)").
  * Watched in his exe only (owner tools; edexoApiLocal.ts): while a service answers here, EDEXO-API is on and every
- * call goes to it; when it stops, back to "coming soon". EDEXO-API's own default address (its main.ts).
+ * call goes to it; when it stops, back to "not answering". EDEXO-API's own default address (its main.ts).
  */
 export const OWNER_LOCAL_EDEXO_API = "http://127.0.0.1:8790";
 let ownerLocalUp = false;
@@ -54,18 +54,9 @@ export function edexoApiUrl(): string {
 }
 
 /**
- * EDEXO-API is live (owner 2026-12-12: "switch EDEXO to the NAS API"; the service runs on the NAS behind
- * https://api.bahuckel.com since that day). Before, it was "coming soon" (owner 2026-12-10: greyed out, nothing sent
- * or asked). Live does not mean always used: edexoApiAvailable() still needs its health to answer with a front on.
- * Setting EDEXO_API_URL (a local service, a test) turns it on, and so does the owner's local service while it answers.
- */
-const EDEXO_API_LIVE: boolean = true;
-export function edexoApiLive(): boolean {
-  return EDEXO_API_LIVE;
-}
-/**
- * Once live, online only while the public service answers its health and has a front on (review 2026-12-11 §1.5: a
- * service that is down, or says nothing is ready, is "coming soon" without a new release). edexoApiLocal.ts asks.
+ * Online only while the public service answers its health and has a front on (edexoApiLocal.ts asks); else it is "not
+ * answering". Setting EDEXO_API_URL (a local service, a test) turns it on, and so does the owner's local service while
+ * it answers.
  */
 let publicUp = false;
 /** Called when EDEXO-API answers again after an outage (the uploader sends what waited, at once). */
@@ -80,16 +71,9 @@ export function setPublicEdexoApiUp(up: boolean): void {
   if (back) for (const fn of backListeners) fn();
 }
 export function edexoApiAvailable(): boolean {
-  return (EDEXO_API_LIVE && publicUp) || !!process.env.EDEXO_API_URL?.trim() || ownerLocalUp;
+  return publicUp || !!process.env.EDEXO_API_URL?.trim() || ownerLocalUp;
 }
-/**
- * Whether events may be queued for EDEXO-API (owner 2026-12-12: "Sending data - Everywhere ... if they are enabled"):
- * whenever it is released, answering right now or not. While it is not answering the queue waits and the uploader's
- * backoff tries again (1 to 30 min); before, an outage dropped every event meant for it.
- */
-export function edexoApiCanSend(): boolean {
-  return EDEXO_API_LIVE || !!process.env.EDEXO_API_URL?.trim() || ownerLocalUp;
-}
+
 const SCHEMA_BASE = "https://eddn.edcd.io/schemas/";
 const BATCH_MAX = 200;
 const BATCH_MS = 15_000;

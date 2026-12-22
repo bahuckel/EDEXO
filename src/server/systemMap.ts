@@ -25,7 +25,7 @@ import {
 import type { SpatialCatalogue } from "../shared/spatialGates.js";
 import { estimatedTemperatureRangeForScan } from "./planetTemperature.js";
 import { type PriceIndex } from "./priceList.js";
-import { allStarParentIds, directParentBodyId, isBarycentreSyntheticBodyId } from "./orbitUtils.js";
+import { directParentBodyId, isBarycentreSyntheticBodyId } from "./orbitUtils.js";
 import { estimateExplorationJournalDataCreditsForSystem, firstMapperForDssPayout } from "./explorationDataEstimate.js";
 import { approximateSystemRoughFssDssTotals } from "./systemRoughValueEstimate.js";
 import { mergeExplorationRecordsWithInferredPlaceholders } from "./inferredSystemMapPlaceholders.js";
@@ -161,11 +161,6 @@ export function buildSystemMapSnapshot(
   attachMoonsByParsedDesignation(recs, orbitChild, starSystemName, byId);
 
   const detailsByBodyId: Record<string, SystemMapBodyDetailDTO> = {};
-  let totalFss = 0;
-  let totalDss = 0;
-  let totalFssFd = 0;
-  let totalDssFd = 0;
-  let totalDssVersusFssUplift = 0;
 
   for (const r of recs) {
     if (r.isBarycentreJournal) {
@@ -216,10 +211,6 @@ export function buildSystemMapSnapshot(
       fssFd = svFd.value + (isArrival ? systemHonkCredits(honkBodies, true) : 0);
       dss = fss;
       dssFd = fssFd;
-      totalFss += fss;
-      totalDss += dss;
-      totalFssFd += fssFd;
-      totalDssFd += dssFd;
     } else if (r.planetClass) {
       const mapped = store.dssMappedBodyKeys.has(bk);
       const fm = firstMapperForDssPayout(store, bk, r, mapped);
@@ -236,17 +227,12 @@ export function buildSystemMapSnapshot(
       dssVersusFssUplift = mapped && fss != null && dss != null ? dss - fss : null;
       dssProjected = mapped ? null : projectedMapped;
       dssProbeEfficientApplied = mapped ? eff : null;
-      totalFss += fss;
-      totalDss += dss;
-      totalFssFd += fssFd;
-      totalDssFd += dssFd;
-      if (mapped) totalDssVersusFssUplift += dss - fss;
 
       const ref = referenceFssAt1EarthMass(r.planetClass, tf);
       valuePlus = ref > 0 && fss > ref * 1.12;
     }
 
-    const scan = scanForMatch(store, r, exo);
+    const scan = scanForMatch(r, exo);
     const est = scan ? estimatedTemperatureRangeForScan(scan) : null;
 
     /*
@@ -266,7 +252,6 @@ export function buildSystemMapSnapshot(
       : 0;
     const parentResolved = orbitChild.get(r.bodyId);
     const parentBodyId = parentResolved ?? directParentBodyId(r.parents);
-    const parentStarIds = allStarParentIds(r.parents);
 
     const role = journalStellar ? roleForStarType(r.starType, cfg) : undefined;
 
@@ -345,7 +330,6 @@ export function buildSystemMapSnapshot(
       exoValueTier: exoTier,
       exoPayoutRange: buildExoPayoutRangeForRecord(store, prices, r, matchRun),
       parentBodyId,
-      parentStarIds,
       isInferredPlaceholder: !!r.isSynthetic,
     };
   }
@@ -357,9 +341,6 @@ export function buildSystemMapSnapshot(
   const parentToChildren = parentToChildrenFromOrbitChild(orbitChild);
   const graphIds = allIdsInOrbitGraph(recs, orbitChild);
   const rootIds = rootBodyIdsFromOrbitGraph(graphIds, orbitChild);
-  const arrivalBodyId =
-    recs.find((r) => typeof r.distanceFromArrivalLs === "number" && r.distanceFromArrivalLs === 0)?.bodyId ??
-    null;
 
   function mapSubTree(bodyId: number, visiting: Set<number>): SystemMapNodeDTO | null {
     if (visiting.has(bodyId)) return null;
@@ -381,12 +362,10 @@ export function buildSystemMapSnapshot(
           detailsByBodyId[String(bodyId)] = {
             ...emptyBodyDetail(bodyId, pretty, bk),
             isMutualBarycentre: true,
-            baryAffectsBodyIds: children.map((c) => c.bodyId),
             baryJournalNullId: byId.get(bodyId)?.journalBarycentreNullId,
           };
         } else {
           existing.bodyName = pretty;
-          existing.baryAffectsBodyIds = children.map((c) => c.bodyId);
           existing.isMutualBarycentre = true;
           const jr = byId.get(bodyId);
           if (jr?.journalBarycentreNullId != null) existing.baryJournalNullId = jr.journalBarycentreNullId;
@@ -465,8 +444,6 @@ export function buildSystemMapSnapshot(
         }
       }
 
-      const isUnexplored = commanderFirstDiscoveredBody(r.systemAddress, r.wasDiscovered);
-
       return {
         bodyId: r.bodyId,
         bodyName: shortBodyLabel(r.bodyName, starSystemName),
@@ -485,8 +462,6 @@ export function buildSystemMapSnapshot(
         isInferredPlaceholder: !!r.isSynthetic,
         semiMajorAxis:
           typeof r.semiMajorAxis === "number" && Number.isFinite(r.semiMajorAxis) ? r.semiMajorAxis : null,
-        isArrivalBody: arrivalBodyId != null && r.bodyId === arrivalBodyId,
-        isUnexplored,
         ...(isHubStar && beltClustersByStar.get(r.bodyId)
           ? { beltClusters: beltClustersByStar.get(r.bodyId) }
           : {}),
@@ -527,12 +502,6 @@ export function buildSystemMapSnapshot(
     starSystem: starSystemName,
     tree,
     detailsByBodyId,
-    totalFss,
-    totalDss,
-    totalFssFirstDiscover: totalFssFd,
-    totalDssFirstDiscover: totalDssFd,
-    totalDssVersusFssUplift: totalDssVersusFssUplift,
-    formulaAttribution: "",
     approxSystemFssValue: roughTotals.roughSystemFss,
     approxSystemDssValue: roughTotals.roughSystemDss,
     journalExplorationSaleCreditsFocused: journalSaleFocused,

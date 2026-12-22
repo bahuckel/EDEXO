@@ -54,7 +54,7 @@ export async function handleFinderRequest(req: FinderWorkerRequest): Promise<Fin
     refs = await colonised;
   }
   return searchFinder(idx, req.q, refs, {
-    knownClaimed: { ids: new Set(), names: new Set(req.knownClaimedNames) },
+    knownClaimedNames: new Set(req.knownClaimedNames),
     precomputedColonised: req.refs === null,
   });
 }

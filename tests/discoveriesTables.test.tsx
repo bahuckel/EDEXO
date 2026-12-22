@@ -69,7 +69,6 @@ function bod(over: Partial<DiscoveryBodyRow>): DiscoveryBodyRow {
     landable: true,
     gravityG: 0.35,
     surfaceTemperatureK: 240,
-    surfacePressurePa: null,
     radiusEarth: 0.628,
     massEM: 0.4,
     distanceLs: null,

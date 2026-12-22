@@ -482,7 +482,6 @@ export function augmentMatchesWithFootCatalog(
             exomasteryProfilePresent: true,
             exomasteryHabitatQuality: hq ?? null,
             exomasterySimilarityPercent: null,
-            exomasteryGenusRelativePercent: null,
             exomasteryVarietyHints: profile ? buildExomasteryVarietyHints(profile) : null,
             exomasteryExportBasename: resolveExomasteryExportBasename(projectRoot, entry),
             exomasteryDetail:

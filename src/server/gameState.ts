@@ -27,13 +27,12 @@ export type {
 // The fields, documented, in their original order: the journal record, then the session (1.4.4 class refactor).
 import { GameStateSessionFields } from "./gameStateFieldsSession.js";
 // The event handlers, data sales, scan merging (item 30, 1.3.1) and the cache payload (1.3.2) are functions over the
-// store in these modules, and so are the scan indexes, the foot odometer, the body views, the ship's side, footfall,
+// store in these modules, and so are the scan indexes, the body views, the ship's side, footfall,
 // the exobiology reads, the surface marks and screen focus, the clamped settings, the resets and the event dispatch
 // (1.4.4 class refactor); the members they read are not `private` for that reason.
 import * as explorationMerge from "./gameStateExploration.js";
 import * as journalPayload from "./gameStatePayload.js";
 import * as scanIndexFns from "./gameStateScanIndex.js";
-import * as footTravel from "./gameStateFootTravel.js";
 import * as bodyViews from "./gameStateBodyViews.js";
 import * as ship from "./gameStateShip.js";
 import * as footfall from "./gameStateFootfall.js";
@@ -43,9 +42,7 @@ import * as prefs from "./gameStatePrefs.js";
 import * as reset from "./gameStateReset.js";
 import * as journalApply from "./gameStateApply.js";
 // tests/genusProgress.test.ts imports upsertFootOrganicLock from here.
-export { signsOfLife, upsertFootOrganicLock } from "./gameStateHelpers.js";
-
-/** Recent journal lines (chronological) for foot-catalog naming: find body label on lines *before* each `ScanOrganic` Analyse. */
+export { upsertFootOrganicLock } from "./gameStateHelpers.js";
 
 export class GameStateStore extends GameStateSessionFields {
   /** Has the commander already been to this system, by name? (gameStateFootfall.ts says why the name form.) */
@@ -212,7 +209,7 @@ export class GameStateStore extends GameStateSessionFields {
     setLookupMode(value);
   }
 
-  /** The old switch (settings files and the route from before the choice of three, review 2026-12-11 §1.5). */
+  /** The old switch, as settings files from before the choice of three have it. */
   setLookupBackupEnabled(value: boolean): void {
     this.setLookupMode(value ? "api-then-others" : "api-only");
   }
@@ -355,30 +352,6 @@ export class GameStateStore extends GameStateSessionFields {
     prefs.setPhotoStamp(this, p);
   }
 
-  /** The odometer on or off; off resets the odometer only, never the saved run (gameStateFootTravel.ts). */
-  setFootTravelOdometerEnabled(value: boolean): void {
-    footTravel.setFootTravelOdometerEnabled(this, value);
-  }
-
-  /** Start or restart foot odometer for `data/organic_sample_session.json` (typically after a new Sample sequence). */
-  beginFootTravelOdometerSession(bodyKey: string, bodyNameNorm: string | null): void {
-    footTravel.beginFootTravelOdometerSession(this, bodyKey, bodyNameNorm);
-  }
-
-  /** Legacy no-op path — session persists across Embark; prefer explicit {@link wipeOrganicSampleSession}. */
-  endFootTravelOdometerSession(): void {
-    /* intentional: foot + organic HUD session survives boarding ship */
-  }
-
-  /** Integrate lat/lon from Status.json while tracking; a jump over 800 m between fixes is skipped. */
-  applyFootTravelSample(latDeg: number, lonDeg: number, planetRadiusM: number, statusBodyName?: string | null): void {
-    footTravel.applyFootTravelSample(this, latDeg, lonDeg, planetRadiusM, statusBodyName);
-  }
-
-  resetFootTravelRuntime(opts?: { clearPersistedFile?: boolean }): void {
-    footTravel.resetFootTravelRuntime(this, opts);
-  }
-
   setExoMapTierThresholds(plusMinCr: number, plusPlusMinCr: number): void {
     prefs.setExoMapTierThresholds(this, plusMinCr, plusPlusMinCr);
   }
@@ -431,22 +404,12 @@ export class GameStateStore extends GameStateSessionFields {
     journalApply.setPositionFromLine(this, line);
   }
 
-  /** Commander location after FSD/carrier jump — does not delete other systems’ bodies. */
-  resetSystem(starSystem: string, systemAddress: number): void {
-    this.rememberVisitedSystem(starSystem, systemAddress);
-    this.currentSystem = starSystem;
-    this.currentSystemAddress = systemAddress;
-  }
-
   /** True when journal shows three organic analyses for this database row on this body. */
   isOrganicAnalysisCompleteForEntry(bodyStateKey: string, entry: SpeciesEntry): boolean {
     return exobio.isOrganicAnalysisCompleteForEntry(this, bodyStateKey, entry);
   }
 
-  bodyHasFirstFootfall(bodyStateKey: string): boolean {
-    return this.firstFootfallBodies.has(bodyStateKey);
-  }
-
+  /** The commander's system, after a jump or a `Location`: the other systems' bodies stay. */
   setLocation(starSystem: string, systemAddress: number): void {
     this.rememberVisitedSystem(starSystem, systemAddress);
     this.currentSystem = starSystem;

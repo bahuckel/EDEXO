@@ -177,11 +177,6 @@ export function onScanOrganic(store: GameStateStore, written: JournalLine, ts: s
   return;
 }
 
-/** `Embark` / `Embarked` — one of apply()'s event handlers. */
-export function onEmbarkEtc(_store: GameStateStore): void {
-  return;
-}
-
 /** `Disembark` / `Disembarked` — one of apply()'s event handlers. */
 export function onDisembarkEtc(store: GameStateStore, line: JournalLine): void {
   const onPlanet = line.OnPlanet === true;

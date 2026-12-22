@@ -136,7 +136,6 @@ const NO_PRIOR = process.argv.includes("--no-prior");
  * commander has never seen. `--no-region-prior` turns it off; `--region-prior` is still accepted.
  */
 const REGION_PRIOR = !process.argv.includes("--no-region-prior");
-const PER_TERM = process.argv.includes("--per-term");
 /** `--drop=body.surfaceTemperature,body.atmosphereType` — measure what a term was worth. */
 const DROP_PATHS = new Set(
   (process.argv.find((a) => a.startsWith("--drop=")) ?? "--drop=").split("=")[1]!.split(",").filter(Boolean),
@@ -153,106 +152,16 @@ const DAMPING = Number(
   (process.argv.find((a) => a.startsWith("--damping=")) ?? `--damping=${TERM_DAMPING}`).split("=")[1],
 );
 
-/**
- * §C1. `--ambient=genus|genus-loo|corpus` scores every term as a ratio against an ambient instead of
- * in absolute terms, and `--informativeness` is the literal proposal in the backlog.
- *
- * `genus` sums every sibling's histograms, the species itself included; `genus-loo` leaves the
- * species out, which is the honest comparison when one species is most of its own genus — paleas is
- * 2,446 of Stratum's bodies, so with itself in the ambient it is largely being compared to itself.
- */
-const AMBIENT = (process.argv.find((a) => a.startsWith("--ambient=")) ?? "--ambient=").split("=")[1]!;
-const INFORMATIVENESS = process.argv.includes("--informativeness");
-/** `--claim=<k>` amplifies a peaked species' claim instead of cancelling its floor. Needs --ambient. */
-/**
- * §C1c. `--adaptive=lo,hi,scale` picks the damping per body from how far apart the candidates are.
- * Append `,perterm` to divide the spread by the mean term count first.
- */
-const ADAPTIVE = (() => {
-  const raw = process.argv.find((a) => a.startsWith("--adaptive="));
-  if (!raw) return undefined;
-  const parts = raw.split("=")[1]!.split(",");
-  return {
-    lo: Number(parts[0]),
-    hi: Number(parts[1]),
-    scale: Number(parts[2]),
-    perTerm: parts.includes("perterm"),
-    stat: (parts.includes("topgap") ? "topgap" : "range") as "range" | "topgap",
-  };
-})();
 /** §C1e. `--bodytype=<w>` blends the body-type-conditional prior in; `--bt-mincell=<n>` sets the floor. */
 const BODY_TYPE_W = Number(
   (process.argv.find((a) => a.startsWith("--bodytype=")) ?? `--bodytype=${BODY_TYPE_PRIOR_WEIGHT}`).split(
     "=",
   )[1],
 );
-const BT_VARIANT = (process.argv.find((a) => a.startsWith("--bt-variant=")) ?? "--bt-variant=").split(
-  "=",
-)[1]!;
 const BT_MIN_CELL = Number(
   (process.argv.find((a) => a.startsWith("--bt-mincell=")) ?? `--bt-mincell=${MIN_CELL}`).split("=")[1],
 );
 
-/** `--spread-stats` prints the distribution of body spreads instead of sweeping anything. */
-const SPREAD_STATS = process.argv.includes("--spread-stats");
-const spreads: { spread: number; perTerm: number; truthRank: number }[] = [];
-
-const CLAIM_WEIGHT = Number(
-  (process.argv.find((a) => a.startsWith("--claim=")) ?? "--claim=0").split("=")[1],
-);
-
-/**
- * Ambient histograms, summed over a set of species profiles.
- *
- * Counts add across species because they are counts of bodies on the same shared bin edges, which is
- * the whole reason the edges are global.
- */
-function sumProfiles(ids: string[]): {
-  histograms: Record<string, number[]>;
-  categorical: Record<string, Record<string, number>>;
-} {
-  const histograms: Record<string, number[]> = {};
-  const categorical: Record<string, Record<string, number>> = {};
-  for (const id of ids) {
-    const entry = db.species.find((e) => e.id === id);
-    const prof = entry ? loadExomasteryProfile(root, entry) : null;
-    if (!prof) continue;
-    for (const [path, counts] of Object.entries(prof.histograms ?? {})) {
-      const into = (histograms[path] ??= new Array(counts.length).fill(0));
-      for (const [i, c] of counts.entries()) if (Number.isFinite(c)) into[i] = (into[i] ?? 0) + c;
-    }
-    for (const [path, labels] of Object.entries(prof.categorical ?? {})) {
-      const into = (categorical[path] ??= {});
-      for (const [label, n] of Object.entries(labels)) {
-        if (Number.isFinite(n) && n > 0) into[label] = (into[label] ?? 0) + n;
-      }
-    }
-  }
-  return { histograms, categorical };
-}
-
-const speciesByGenus = new Map<string, string[]>();
-for (const e of db.species) {
-  const g = e.genusDataDir;
-  if (!g) continue;
-  speciesByGenus.set(g, [...(speciesByGenus.get(g) ?? []), e.id]);
-}
-
-const ambientCache = new Map<string, ReturnType<typeof sumProfiles> | null>();
-const corpusAmbient = AMBIENT === "corpus" ? sumProfiles(db.species.map((e) => e.id)) : null;
-
-function ambientFor(entry: { id: string; genusDataDir?: string }) {
-  if (!AMBIENT) return null;
-  if (AMBIENT === "corpus") return corpusAmbient;
-  const genus = entry.genusDataDir;
-  if (!genus) return null;
-  const key = AMBIENT === "genus-loo" ? `loo:${entry.id}` : `g:${genus}`;
-  if (!ambientCache.has(key)) {
-    const ids = (speciesByGenus.get(genus) ?? []).filter((id) => AMBIENT !== "genus-loo" || id !== entry.id);
-    ambientCache.set(key, ids.length ? sumProfiles(ids) : null);
-  }
-  return ambientCache.get(key) ?? null;
-}
 /** `--atmosphere-weight=<x>` sweeps `ATMOSPHERE_TERM_WEIGHT`; 0 drops the pooled gas term. */
 const ATMOSPHERE_WEIGHT = Number(
   (
@@ -338,22 +247,9 @@ for (const b of bodies) {
   // Only candidates with a feeder profile can be scored; a body where nothing scores has no ranking
   // to measure, and counting it would flatter whichever weighting is in place.
   /**
-   * Both orderings, over the candidates both can score.
-   *
-   * The model declines on a profile under 20 bodies and the similarity does not, so scoring each on
-   * whatever it can reach would compare them on different corpora — the model would look better for
-   * having been asked fewer questions. Same rows, same species, one difference.
+   * Both orderings, over the candidates both can score: same rows, same species, one difference, so neither looks
+   * better for having been asked fewer questions.
    */
-  const rankedForSpread = SPREAD_STATS
-    ? rankSpeciesOnBody(matches, b.scan, rec, host, { root, damping: 1 }).ranked
-    : null;
-  if (rankedForSpread && rankedForSpread.length > 1) {
-    const liks = rankedForSpread.map((r) => r.likelihood.logLik);
-    const mt = rankedForSpread.reduce((n, r) => n + r.likelihood.terms, 0) / rankedForSpread.length;
-    const sp = Math.max(...liks) - Math.min(...liks);
-    spreads.push({ spread: sp, perTerm: mt > 0 ? sp / mt : 0, truthRank: 0 });
-  }
-
   const posterior = new Map(
     rankSpeciesOnBody(matches, b.scan, rec, host, {
       root,
@@ -366,14 +262,8 @@ for (const b of bodies) {
       regionIndex: REGION_PRIOR ? regionIndexFor(b) : null,
       regionPriorWeight: REGION_WEIGHT,
       dropPaths: DROP_PATHS,
-      perTerm: PER_TERM,
-      ambientFor: AMBIENT ? ambientFor : undefined,
-      informativeness: INFORMATIVENESS,
-      claimWeight: CLAIM_WEIGHT,
-      adaptive: ADAPTIVE,
       bodyTypePriorWeight: BODY_TYPE_W,
       bodyTypeMinCell: BT_MIN_CELL,
-      bodyTypeVariant: BT_VARIANT,
     }).ranked.map((r) => [r.match.entry.id, r.probability]),
   );
   const scored = matches
@@ -486,17 +376,12 @@ if (ranked === 0) {
 }
 
 console.log(
-  `\nordering           ${USE_MODEL ? `Bayes posterior (damping ${DAMPING}${NO_PRIOR ? ", no prior" : ""}${REGION_PRIOR ? `, region prior w=${REGION_WEIGHT}` : ""}${DROP_PATHS.size ? `, without ${DROP_PATHS.size} path(s)` : ""}${PER_TERM ? ", per-term" : ""}, min ${MIN_SAMPLES})` : "habitat similarity"}`,
+  `\nordering           ${USE_MODEL ? `Bayes posterior (damping ${DAMPING}${NO_PRIOR ? ", no prior" : ""}${REGION_PRIOR ? `, region prior w=${REGION_WEIGHT}` : ""}${DROP_PATHS.size ? `, without ${DROP_PATHS.size} path(s)` : ""}, min ${MIN_SAMPLES})` : "habitat similarity"}`,
 );
 console.log(`ranked species     ${ranked}   over ${scoredRows} scored candidate rows`);
 console.log(`mean rank          ${(rankSum / ranked).toFixed(3)}`);
 console.log(`top-1              ${top1} (${((top1 / ranked) * 100).toFixed(1)}%)`);
 console.log(`top-3              ${top3} (${((top3 / ranked) * 100).toFixed(1)}%)`);
-if (AMBIENT || INFORMATIVENESS || CLAIM_WEIGHT) {
-  console.log(
-    `evidence           ${AMBIENT ? `ambient=${AMBIENT}` : ""}${AMBIENT && INFORMATIVENESS ? " + " : ""}${INFORMATIVENESS ? "informativeness-weighted" : ""}${CLAIM_WEIGHT ? ` claim=${CLAIM_WEIGHT}` : ""}`,
-  );
-}
 
 if (focusStats.size) {
   console.log(`\ninside ${FOCUS}, per species — and who took first place when it was not the truth:`);
@@ -520,18 +405,6 @@ if (focusStats.size) {
       .map(([t, n]) => `${t.split("_").pop()} ${n}`)
       .join(", ")}`,
   );
-}
-
-if (SPREAD_STATS && spreads.length) {
-  const xs = spreads.map((x) => x.spread).sort((a, b) => a - b);
-  const ps = spreads.map((x) => x.perTerm).sort((a, b) => a - b);
-  const q = (arr: number[], f: number) => arr[Math.min(arr.length - 1, Math.floor(arr.length * f))]!;
-  console.log(`\nspread across candidates, ${spreads.length} bodies`);
-  for (const f of [0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99])
-    console.log(
-      `  p${String(f * 100).padStart(3)}  raw ${q(xs, f).toFixed(2).padStart(7)}   per-term ${q(ps, f).toFixed(3)}`,
-    );
-  console.log(`  max   raw ${xs[xs.length - 1]!.toFixed(2)}   per-term ${ps[ps.length - 1]!.toFixed(3)}`);
 }
 
 console.log("\nby genus (10+ ranked):");

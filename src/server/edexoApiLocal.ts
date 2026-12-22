@@ -5,9 +5,9 @@
  * can test how things are being called before throwing it on the NAS (my PC only, others get the coming soon mark)"):
  * his exe only (owner tools, ownerTools.ts), every 30 s the service's health is asked at OWNER_LOCAL_EDEXO_API. While
  * it answers, EDEXO-API is on for this run (look-ups ask it first, sharing can be switched on, Options shows it
- * online); when it stops answering, back to "coming soon". A release build never starts this.
+ * online); when it stops answering, back to "not answering". A release build never starts this.
  *
- * The public service (review 2026-12-11 §1.5): once EDEXO_API_LIVE is set, every build asks its health at start and
+ * The public service (review 2026-12-11 §1.5): every build asks its health at start and
  * every 30 minutes; online only while it answers and has a front on, so the NAS can say "not now" without a release.
  */
 import {
@@ -114,7 +114,7 @@ export function watchOwnerLocalEdexoApi(opts: WatchOpts): { stop: () => void; ch
 }
 
 let publicUpNow = false;
-/** Watch the public service (only once EDEXO_API_LIVE is set: edexoBootSnapshot.ts). */
+/** Watch the public service (edexoBootSnapshot.ts). */
 export function watchPublicEdexoApi(opts: WatchOpts): { stop: () => void; check: () => Promise<boolean> } {
   return watchHealth(
     "public",

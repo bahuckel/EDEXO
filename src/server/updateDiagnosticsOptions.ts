@@ -96,7 +96,7 @@ export function updateDiagnosticsOptions({
           edsmUpload: store.edsmUploadEnabled,
           canonn: store.canonnUploadEnabled,
           eddn: store.eddnUploadEnabled,
-          // What is really sent: nothing while EDEXO-API is "coming soon", whatever the stored switch says.
+          // What is really sent: nothing while EDEXO-API is not answering, whatever the stored switch says.
           edexoApi: store.edexoApiUploadEnabled && edexoApiAvailable(),
         },
         update: {

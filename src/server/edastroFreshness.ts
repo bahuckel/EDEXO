@@ -24,7 +24,6 @@ export interface EdastroSourceFile {
   lastModified: string | null;
   etag: string | null;
   bytes: number | null;
-  askedAtMs: number;
 }
 
 const seen = new Map<EdastroHeadKey, EdastroSourceFile>();
@@ -59,7 +58,6 @@ export async function probeEdastroFiles(fetchImpl: typeof fetch = fetch, now = D
           lastModified: r.headers.get("last-modified"),
           etag: r.headers.get("etag"),
           bytes: Number.isFinite(len) && len > 0 ? len : null,
-          askedAtMs: now,
         });
       } catch {
         /* the next check; the row falls back to its age */

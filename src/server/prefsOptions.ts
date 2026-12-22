@@ -23,7 +23,6 @@ type PrefsKeys =
   | "setStarPredictions"
   | "setFeederEnabled"
   | "setFleetCarrierIsOwn"
-  | "setFootTravelOdometer"
   | "setPhotoStamp"
   | "setSystemCardChips"
   | "setExoMapTierThresholds";
@@ -80,7 +79,6 @@ export function prefsOptions({
     }),
     setFeederEnabled: persisted((v) => store.setFeederEnabled(v)),
     setFleetCarrierIsOwn: persisted((v) => store.setFleetCarrierIsOwn(v)),
-    setFootTravelOdometer: persisted((v) => store.setFootTravelOdometerEnabled(v)),
     setPhotoStamp: persisted((p) => store.setPhotoStamp(p)),
     setSystemCardChips: persisted((raw) => store.setSystemCardChips(raw)),
     setExoMapTierThresholds: persisted((plus, pp) => store.setExoMapTierThresholds(plus, pp)),

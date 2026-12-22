@@ -120,7 +120,6 @@ export function boxelSystems(opts: {
     boxel: b.boxel,
     massCode: b.massCode,
     cubeLy: mass.cubeLy,
-    massHint: mass.hint,
     prefix: b.prefix,
     end,
     rows,
@@ -130,7 +129,6 @@ export function boxelSystems(opts: {
       .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))
       .slice(0, 8)
       .map(([name, systems]) => ({ name, systems })),
-    nextUnvisited: rows.find((r) => !r.visited)?.name ?? null,
     noIndex: opts.index == null,
   };
 }

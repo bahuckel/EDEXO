@@ -83,18 +83,19 @@ describe("logged variants stay on their moon", () => {
 
 describe("colour sweep over the journals", () => {
   it("records a logged colour the app did not predict, once", async () => {
-    const snap = await import("../src/server/snapshot.js");
+    const { loadSpeciesDatabase } = await import("../src/server/snapshot.js");
+    const { resetColourSweepForTests, sweepColourOutliers } = await import("../src/server/bodyDecorations.js");
     const { resolveExoOutlierLogPath } = await import("../src/server/paths.js");
     const { resetExoOutlierLogCacheForTests } = await import("../src/server/exoOutlierLog.js");
     rmSync(resolveExoOutlierLogPath(), { force: true });
     resetExoOutlierLogCacheForTests();
-    snap.resetColourSweepForTests();
+    resetColourSweepForTests();
     // 4 c carries antimony (Cyan), but the game says Cobalt: a miss. 4 b's Cobalt matches its ruthenium.
     store.apply(logAcies(18, "Ruthenium", "Cobalt"));
     store.apply(logAcies(20, "Ruthenium", "Cobalt"));
-    const db = snap.loadSpeciesDatabase();
-    expect(snap.sweepColourOutliers(store, db)).toBe(1);
-    expect(snap.sweepColourOutliers(store, db)).toBe(0);
+    const db = loadSpeciesDatabase();
+    expect(sweepColourOutliers(store, db)).toBe(1);
+    expect(sweepColourOutliers(store, db)).toBe(0);
     expect(existsSync(resolveExoOutlierLogPath())).toBe(true);
     const rec = JSON.parse(readFileSync(resolveExoOutlierLogPath(), "utf8").trim());
     expect(rec).toMatchObject({
@@ -105,10 +106,10 @@ describe("colour sweep over the journals", () => {
     });
     // Nothing new: the sweep does not even look; a colour logged later is still swept.
     const rev = store.confirmedVariantsRevision;
-    expect(snap.sweepColourOutliers(store, db)).toBe(0);
+    expect(sweepColourOutliers(store, db)).toBe(0);
     expect(store.confirmedVariantsRevision).toBe(rev);
     store.apply(logAcies(18, "Ruthenium", "Teal"));
     expect(store.confirmedVariantsRevision).toBeGreaterThan(rev);
-    expect(snap.sweepColourOutliers(store, db)).toBe(1);
+    expect(sweepColourOutliers(store, db)).toBe(1);
   });
 });

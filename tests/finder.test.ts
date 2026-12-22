@@ -129,10 +129,10 @@ describe("searchFinder", () => {
     ]);
   });
 
-  it("hides what the commander knows is claimed, by name or id", async () => {
+  it("hides what the commander knows is claimed, by name", async () => {
     const r = await searchFinder(index, q({ min: { elw: 1 } }), home, {
       ...fast,
-      knownClaimed: { ids: new Set(["3"]), names: new Set(["near elw"]) },
+      knownClaimedNames: new Set(["near elw", "far elw"]),
     });
     expect(r.hits).toEqual([]);
   });

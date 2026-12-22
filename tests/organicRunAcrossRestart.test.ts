@@ -8,16 +8,12 @@
  * the last landing (one scan of two), and a rebuilt run had no positions at all although the radar's
  * marks, stamped with each line's time, had them.
  */
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   buildExoOrganicOverlayDto,
   ingestExoOrganicJournalLine,
   restoreOrganicSessionFromJournal,
 } from "../src/server/exoOrganicTracker.js";
-import { GameStateStore } from "../src/server/gameState.js";
-import { resolveOrganicSampleSessionPath } from "../src/server/paths.js";
 import { getCachedSpeciesDatabase, loadSpeciesDatabase } from "../src/server/snapshot.js";
 import type { JournalLine } from "../src/shared/types.js";
 
@@ -65,9 +61,7 @@ function store(marks: ReturnType<typeof mark>[], fixLat = 0) {
     surfaceSampleMarks: marks,
     explorationScans: new Map([[KEY, { radius: RADIUS_M }]]),
     surfaceShipMark: null,
-    footTravelOdometerEnabled: false,
     addSurfaceSampleMark() {},
-    beginFootTravelOdometerSession() {},
   } as unknown as Parameters<typeof restoreOrganicSessionFromJournal>[0];
 }
 const tracker = (s: unknown) => (s as { exoOrganicTracker: Record<string, unknown> | null }).exoOrganicTracker;
@@ -88,7 +82,7 @@ beforeAll(() => {
 describe("rebuilding a run from the journal after a restart", () => {
   it("counts both scans across a ship hop on the same body, and places them from the radar's marks", () => {
     const s = store([mark(0.01, 48), mark(0.02, 94)]);
-    expect(restoreOrganicSessionFromJournal(s, hisRun, process.cwd(), getCachedSpeciesDatabase())).toBe(true);
+    expect(restoreOrganicSessionFromJournal(s, hisRun, getCachedSpeciesDatabase())).toBe(true);
     const t = tracker(s)!;
     expect((t.anchors as unknown[]).length).toBe(2);
     expect(t.recoveredSamples ?? 0).toBe(0);
@@ -100,12 +94,12 @@ describe("rebuilding a run from the journal after a restart", () => {
 
   it("stops at a landing on another body", () => {
     const lines = [land("Touchdown", 0), scan("Log", 48), land("Liftoff", 65), land("Touchdown", 79, 27)];
-    expect(restoreOrganicSessionFromJournal(store([]), lines, process.cwd(), getCachedSpeciesDatabase())).toBe(false);
+    expect(restoreOrganicSessionFromJournal(store([]), lines, getCachedSpeciesDatabase())).toBe(false);
   });
 
   it("an unplaced first scan keeps its row empty instead of taking the second plant's distance", () => {
     const s = store([mark(0.02, 94)]);
-    restoreOrganicSessionFromJournal(s, hisRun, process.cwd(), getCachedSpeciesDatabase());
+    restoreOrganicSessionFromJournal(s, hisRun, getCachedSpeciesDatabase());
     const dto = buildExoOrganicOverlayDto(s as never, new Map())!;
     expect(dto.sampleCount).toBe(2);
     expect(dto.distToFirstM).toBeNull();
@@ -114,7 +108,7 @@ describe("rebuilding a run from the journal after a restart", () => {
 
   it("a live third scan after the restart lands in the third row", () => {
     const s = store([]);
-    restoreOrganicSessionFromJournal(s, hisRun, process.cwd(), getCachedSpeciesDatabase());
+    restoreOrganicSessionFromJournal(s, hisRun, getCachedSpeciesDatabase());
     const fix = { latDeg: 0.03, lonDeg: 0, planetRadiusM: RADIUS_M, bodyName: "here", headingDeg: 0, temperatureK: null, gravityG: null };
     ingestExoOrganicJournalLine(s, scan("Sample", 300), fix, process.cwd(), getCachedSpeciesDatabase());
     const dto = buildExoOrganicOverlayDto(s as never, new Map())!;
@@ -122,20 +116,5 @@ describe("rebuilding a run from the journal after a restart", () => {
     expect(dto.distToFirstM).toBeNull();
     expect(dto.distToSecondM).toBeNull();
     expect(dto.distToThirdM).toBeCloseTo(0.03 * M_PER_DEG, -1);
-  });
-});
-
-describe("the odometer setting", () => {
-  it("switching it off, as every start does when it is off, leaves the saved run alone", () => {
-    const file = resolveOrganicSampleSessionPath();
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, "{}", "utf8");
-    const gs = new GameStateStore();
-    gs.footTravelOdometerTracking = true;
-    gs.footTravelDistanceMeters = 120;
-    gs.setFootTravelOdometerEnabled(false);
-    expect(existsSync(file)).toBe(true);
-    expect(gs.footTravelOdometerTracking).toBe(false);
-    expect(gs.footTravelDistanceMeters).toBe(0);
   });
 });

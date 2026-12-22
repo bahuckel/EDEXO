@@ -31,16 +31,14 @@ export function createStatusTick(d: StatusTickDeps): () => void {
   const readStatus = d.readStatus ?? ((file: string) => readFileSync(file, "utf8"));
   let lastJumpKey: string | null = null;
   /*
-    While a sample run or the foot odometer is on, what the snapshot shows of it: the radar's frame and the metres
-    walked (HUD review 2026-12-10, plan-1.4.6 §88a item 1). Every tick used to push, and the 250 ms window made that four
-    full snapshot builds a second for the whole time on a body, while Status.json changes about once in two seconds:
-    nine in ten of those frames went out identical and were dropped. Now only a change pushes. A time-driven change
-    (the celebration's countdown, its end) shows in the radar's frame, which is built on every tick.
+    While a sample run is on, what the snapshot shows of it: the radar's frame. Every tick used to push, and the 250 ms
+    window made that four full snapshot builds a second for the whole time on a body, while Status.json changes about
+    once in two seconds: nine in ten of those frames went out identical and were dropped. Now only a change pushes. A
+    time-driven change (the celebration's countdown, its end) shows in the radar's frame, which is built on every tick.
   */
   let lastTrackKey: string | null = null;
-  const trackChangedNow = (live: ExoLiveDTO, footHud: boolean): boolean => {
-    const on = footHud || !!store.exoOrganicTracker;
-    const key = on ? `${JSON.stringify(live)}|${footHud ? Math.round(store.footTravelDistanceMeters * 10) : ""}` : null;
+  const trackChangedNow = (live: ExoLiveDTO): boolean => {
+    const key = store.exoOrganicTracker ? JSON.stringify(live) : null;
     if (key === lastTrackKey) return false;
     lastTrackKey = key;
     return key !== null;
@@ -101,10 +99,9 @@ export function createStatusTick(d: StatusTickDeps): () => void {
       const hadDest = store.statusDestination != null;
       store.statusDestination = null;
       const fuelGone = store.applyLiveShipFuel(null, null);
-      const footHudEmpty = store.footTravelOdometerEnabled && store.footTravelOdometerTracking;
       // The file gone (the game closed): the radar loses its fix once, which is news; every tick after it is not.
       if (hadFix) d.broadcastExoLive(d.buildExoLive());
-      if ((hadFix && (footHudEmpty || store.exoOrganicTracker)) || fuelGone || navChanged || hadDest || jumpChanged || jumpGone) push();
+      if ((hadFix && store.exoOrganicTracker) || fuelGone || navChanged || hadDest || jumpChanged || jumpGone) push();
       return;
     }
     /*
@@ -123,7 +120,7 @@ export function createStatusTick(d: StatusTickDeps): () => void {
     const jumpEnded = jumpEndedNow(typeof flagsRaw === "number" && Number.isFinite(flagsRaw) ? flagsRaw : null, Date.now());
     const read = statusFootFix(status);
     const fix = read.kind === "fix" ? read.fix : null;
-    // The odometer's sample, the nose's pitch from the flight path, and the radar's fix (null: off the surface).
+    // The nose's pitch from the flight path, and the radar's fix (null: off the surface).
     applyLiveFix(store, fix);
     // The targeted body: the HUD's candidate list, and a one-shot jump to its Body tab. Pushed
     // only when it actually changes — see `applyStatusDestination`.
@@ -150,8 +147,7 @@ export function createStatusTick(d: StatusTickDeps): () => void {
     const live = d.buildExoLive();
     d.broadcastExoLive(live);
 
-    const footHud = store.footTravelOdometerEnabled && store.footTravelOdometerTracking;
-    const trackChanged = trackChangedNow(live, footHud);
+    const trackChanged = trackChangedNow(live);
     if (trackChanged || fuelChanged || navChanged || destChanged || jumpChanged || jumpEnded) push();
   };
 }

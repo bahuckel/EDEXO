@@ -1,7 +1,6 @@
 /**
  * What a body's candidate rows carry beyond the match: other-match cards, genus certainty and likelihoods, codex
- * and colour novelty, rarity, the colour sweep, low-chance reasons, achievements (split out of bodyCompute.ts,
- * 1.4.4 §4: moves only).
+ * and colour novelty, rarity, the colour sweep, low-chance reasons, achievements.
  */
 import { getCachedSpeciesDatabase, tagRarity } from "./speciesDb.js";
 import { codexFirstCheck, codexFirstDataDate } from "./codexFirst.js";
@@ -29,7 +28,7 @@ import { achievementAdvanceFor, trackedAchievementSummary, trackedSet } from "./
 import { journalHostObservationFromSpeciesContext } from "./journalHostObservation.js";
 import { mergeScanForExomastery } from "./footScannedCatalog.js";
 import { buildOtherMatchDetailDecks, otherMatchHasSimilarity } from "./exomasteryOtherMatch.js";
-import { buildOtherMatchDetailCards, exomasteryOtherMatchCardDeckScore } from "./exomasteryProfile.js";
+import { exomasteryOtherMatchCardDeckScore } from "./exomasteryProfile.js";
 import { collectOwnOrganicLockSpeciesIds } from "./organicLocks.js";
 import { loadGenusCooccurrenceTable } from "./genusCooccurrenceTable.js";
 import type { HiddenGenus } from "./candidatePipeline.js";
@@ -41,7 +40,7 @@ import { syncRaritySightings } from "./speciesRarityData.js";
 import { floorKeptReason } from "./presenceFloors.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import { computeBodyCache } from "./bodyComputeCore.js";
-export { bodyTabLabel, resolveStarForBodyTab } from "./bodyTabLabel.js";
+export { bodyTabLabel } from "./bodyTabLabel.js";
 
 /**
  * Options → Notify me, "[CODEX FIRST] at 1 % or less" (owner, 2026-10-09): on, such a row stays in the
@@ -91,11 +90,7 @@ export type CandidateDecks = Map<string, ReturnType<typeof buildOtherMatchDetail
 export function attachOtherMatchDetailCardsToMatches(
   matches: SpeciesMatch[],
   scanForExo: PlanetScan | null,
-  explorationRec: ExplorationScanRecord | null | undefined,
-  root: string,
-  journalHost: ReturnType<typeof journalHostObservationFromSpeciesContext>,
   decks: CandidateDecks,
-  ctx: SpeciesMatchContext | null = null,
 ): SpeciesMatch[] {
   if (!scanForExo) {
     return matches.map((m) => ({ ...m, otherMatchDetailCards: null }));
@@ -103,23 +98,9 @@ export function attachOtherMatchDetailCardsToMatches(
   return matches.map((m) => {
     if (!m.exomasteryProfilePresent) return { ...m, otherMatchDetailCards: null };
     const both = decks.get(m.entry.id);
-    if (both) {
-      const sim = otherMatchHasSimilarity(m.exomasterySimilarityPercent ?? null);
-      return { ...m, otherMatchDetailCards: sim ? both.withSimilarity : both.withoutSimilarity };
-    }
-    // A row added after the scores were taken (none today): built as it always was.
-    const prof = profileForBody(root, m.entry, ctx, scanForExo).profile;
-    if (!prof) return { ...m, otherMatchDetailCards: null };
-    return {
-      ...m,
-      otherMatchDetailCards: buildOtherMatchDetailCards(
-        prof,
-        scanForExo,
-        explorationRec ?? undefined,
-        m.exomasterySimilarityPercent ?? null,
-        journalHost,
-      ),
-    };
+    if (!both) return { ...m, otherMatchDetailCards: null };
+    const sim = otherMatchHasSimilarity(m.exomasterySimilarityPercent ?? null);
+    return { ...m, otherMatchDetailCards: sim ? both.withSimilarity : both.withoutSimilarity };
   });
 }
 
@@ -148,16 +129,7 @@ export function syncRarity(store: GameStateStore, db: SpeciesDatabase): void {
  * letting them satisfy the signal count would manufacture a certainty nobody earned. Candidates in
  * the unlikely tier are excluded for the same reason — a verdict has to be about the list the
  * commander is actually shown, or "certain" means nothing.
- */
-export function genusCertaintyForBodyForTests(
-  b: BodyExoState,
-  matches: SpeciesMatch[],
-  hidden: HiddenGenus | null = null,
-): GenusCertaintyDTO | null {
-  return genusCertaintyForBody(b, matches, hidden);
-}
-
-/**
+ *
  * `hidden`: a genus that could grow here but whose rows are not shown (Bacterium with the switch off;
  * candidatePipeline.ts hiddenBacteriumGenus). It counts as a candidate, so "certain" means the same with the switch
  * on or off (owner 2026-12-15).

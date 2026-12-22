@@ -189,8 +189,6 @@ export function registerSettingsRoutes(
     res.json({ ok: true });
   });
 
-  boolSetting("/api/settings/foot-travel-odometer", () => opts.setFootTravelOdometer);
-
   app.post("/api/settings/exo-map-tiers", (req, res) => {
     if (typeof opts.setExoMapTierThresholds !== "function") {
       res.status(501).json({ ok: false, error: "Not available" });

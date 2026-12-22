@@ -1,12 +1,14 @@
 /*
-  The per-colour habitat profiles (plan-1.4.0 §6.1; owner 2026-11-24: "wire them", both on the card and in the chance,
-  the chance only if the EDDN year loses nothing): data/species/<genus>/exomastery/colours/<speciesId>@<colour>.json,
+  The per-colour habitat profiles: data/species/<genus>/exomastery/colours/<speciesId>@<colour>.json,
   built from every sighting of that colour (docs/perf/install_colour_profiles_140.py). A species' colours sit on the
   same histogram edges as the species, so a colour's profile scores and draws exactly as the species' does.
 
   Used for a body when the app predicts exactly one colour for the species there (its table or materials, else the
   stars by their light) and that colour's profile holds at least COLOUR_PROFILE_MIN_SAMPLES bodies; otherwise, and
   for every species without colours, the species profile as before.
+
+  The card only: the chance scores the species' own profile. Scored on the colour's, the EDDN year lost 22 FSS and 12
+  DSS true rows and 84 / 48 first places (2026-11-24).
 */
 import { join } from "node:path";
 import type { PlanetScan, SpeciesEntry, SpeciesMatchContext } from "../shared/types.js";
@@ -20,13 +22,6 @@ import {
 
 /** A colour profile on fewer bodies than this is too thin to stand in for its species. */
 export const COLOUR_PROFILE_MIN_SAMPLES = 100;
-
-/**
- * Whether the chance scores with the colour's profile (the card always shows it). Off: on the EDDN year it lost 22 FSS
- * and 12 DSS true rows and 84 / 48 first places against the species profiles (run `colour` vs `shost`, 2026-11-24,
- * docs/colour-profiles-24112026.md), and the owner's condition was that the chance loses nothing.
- */
-export const COLOUR_PROFILES_IN_CHANCE = false;
 
 /**
  * The colour predicted for a species on this body: its own table or materials first, then the stars by their light on

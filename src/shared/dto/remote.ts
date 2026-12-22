@@ -50,7 +50,6 @@ export interface RemoteViewDTO {
   state: "loading" | "ready" | "error";
   error?: string;
   fetchedAt?: string;
-  sourceUpdatedAt?: string | null;
   bodyCount?: number;
   bioBodyCount?: number;
   /** See {@link RemoteSystemRecord.signalBodyCount}. */

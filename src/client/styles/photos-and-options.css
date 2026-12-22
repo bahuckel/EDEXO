@@ -305,7 +305,7 @@
   cursor: pointer;
 }
 
-/* EDEXO-API until it is online (owner 2026-12-10: "coming soon", greyed out); Options and the share question. */
+/* EDEXO-API while it is not answering, greyed out; Options and the share question. */
 .options-toggle--soon,
 .options-modal .options-toggle--soon {
   opacity: 0.55;

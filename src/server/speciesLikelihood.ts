@@ -30,14 +30,12 @@ import type {
   JournalHostStarObservation,
   PlanetScan,
   SpeciesEntry,
-  SpeciesMatchContext,
 } from "../shared/types.js";
-import { histogramBin, type HistogramEdgesFile, type SpeciesHistograms } from "../shared/likelihoodBins.js";
+import { histogramBin, type HistogramEdgesFile } from "../shared/likelihoodBins.js";
 import { speciesPrior, type SpeciesPrevalenceFile } from "../shared/speciesPrior.js";
 import { regionalSpeciesCount } from "./regionSpeciesData.js";
 import { bucketCategoricalValue } from "../feeder/parameterImportance.js";
 import { loadExomasteryProfile, type ExomasteryProfileV1 } from "./exomasteryProfile.js";
-import { COLOUR_PROFILES_IN_CHANCE, profileForBody } from "./colourProfiles.js";
 import { valueForCategoricalPath, valueForNumericPath } from "./exomasteryBodyValues.js";
 import { shouldOmitExomasterySciencePath } from "./exomasteryPathHygiene.js";
 import { loadHistogramEdges, loadSpeciesPrevalence } from "./likelihoodData.js";
@@ -230,13 +228,7 @@ export interface SpeciesLikelihood {
   terms: number;
   /** log P(species) — the corpus prior, before any of the body's physics. */
   logPrior: number;
-  /**
-   * The likelihood **before** damping, after any per-term shaping.
-   *
-   * `logScore` is `logPrior + damping * logLik`. Exposed because the damping cannot be chosen from
-   * one candidate alone: how far apart the candidates on a body are is a property of the body, and
-   * only {@link rankSpeciesOnBody} can see all of them. See its `adaptive` seam.
-   */
+  /** The likelihood before damping: `logScore` is `logPrior + damping * logLik`. */
   logLik: number;
 }
 
@@ -245,28 +237,15 @@ function logSmoothed(count: number, total: number, categories: number): number {
 }
 
 /**
- * How peaked one histogram is, 0 (perfectly flat) to 1 (every observation in one bin).
- *
- * `1 − H/log(bins)`, the same normalised entropy the §C1 measurements report as "flatness" inverted:
- * Stratum paleas reads 0.031 against araneamus's 1.000. Probe seam only — see `informativeness`.
- */
-function histogramInformativeness(counts: number[], total: number, bins: number): number {
-  if (total <= 0 || bins <= 1) return 0;
-  let entropy = 0;
-  for (const c of counts) {
-    if (c <= 0) continue;
-    const p = c / total;
-    entropy -= p * Math.log(p);
-  }
-  return Math.min(1, Math.max(0, 1 - entropy / Math.log(bins)));
-}
-
-/**
  * The evidence one body gives for one species, before normalisation.
  *
  * Returns null when the species has no profile, too few observations, or nothing measurable about
  * this body — all of which mean "no opinion" rather than "unlikely", and the caller must treat them
  * that way.
+ *
+ * Tried in 2026-09 and dropped, all worse than plain summed terms: a term as a ratio against the genus' or the
+ * corpus' pooled counts, terms weighted by how peaked the species' histogram is, the mean term instead of the sum, and
+ * a damping chosen per body from how far apart its candidates are.
  */
 export function speciesLogScore(
   entry: SpeciesEntry,
@@ -277,11 +256,6 @@ export function speciesLogScore(
     root?: string;
     damping?: number;
     profile?: ExomasteryProfileV1 | null;
-    /**
-     * The body's match context: with no `profile` given, the predicted colour's own profile is scored where it has one
-     * (colourProfiles.ts, while {@link COLOUR_PROFILES_IN_CHANCE}); without it, the species profile.
-     */
-    matchContext?: SpeciesMatchContext | null;
     paths?: Set<string>;
     /** Probe seam: drop the corpus prior, to measure what the likelihood is worth on its own. */
     noPrior?: boolean;
@@ -329,46 +303,6 @@ export function speciesLogScore(
      */
     dropPaths?: Set<string>;
     /**
-     * Probe seam: score the *average* term instead of their sum.
-     *
-     * The sum penalises a species for being measurable on more axes, because every term adds a log
-     * probability and all of them are negative. Tubus compagibus scored on fifteen terms against
-     * cavas's fourteen and lost the likelihood by 1.886 while holding the larger prior. Most of the
-     * extra terms carry no information at all — dropping any one of the seventeen material paths
-     * moves nothing — so the species with more data is fined for having it.
-     */
-    perTerm?: boolean;
-    /**
-     * Probe seam (C1): score each term against an ambient instead of in absolute terms.
-     *
-     * A term today is `log P(value | species)`, which is near `log(1/16)` everywhere for a species
-     * whose histogram is flat. That is not "no evidence" — it is a moderate, *constant* score that a
-     * species with a large prior can coast on, which is exactly Stratum paleas. Subtracting the
-     * ambient's own log-probability for the same bin turns the term into a log ratio: a flat species
-     * lands at zero, and a peaked sibling claiming the bin scores positively against it.
-     *
-     * The ambient is supplied rather than assumed, because which one is right is the question. The
-     * genus is the candidate here — the rival species on a body are siblings, and "does this body
-     * look more like paleas than like a generic Stratum" is the question the panel is really asking.
-     */
-    ambient?: { histograms?: SpeciesHistograms; categorical?: Record<string, Record<string, number>> } | null;
-    /**
-     * Probe seam (C1): the literal proposal in BACKLOG §C1 — weight a species' evidence by how
-     * peaked its own histogram is, so a flat one cannot outvote a confident sibling.
-     *
-     * Kept separate from {@link ambient} because it is a different claim, and measuring it was the
-     * point: every term here is a negative log, so scaling a flat species' terms *down* makes its
-     * total *less* negative. See the sweep in `docs/archive/BACKLOG.md` §C1.
-     */
-    informativeness?: boolean;
-    /**
-     * Probe seam (C1): how hard a peaked species' claim on this body is amplified, 0 = off.
-     *
-     * Needs {@link ambient}. `lpAbs + k · informativeness · (lpAbs − lpAmbient)` — see the numeric
-     * loop for why the sign matters and why replacing the term outright does the reverse.
-     */
-    claimWeight?: number;
-    /**
      * How far to move the prior from the galaxy-wide share toward the share among bodies of this
      * kind, 0…1. Defaults to {@link BODY_TYPE_PRIOR_WEIGHT}; 0 turns it off, which is the arm the
      * sweeps compare against. See `bodyTypePrior.ts`.
@@ -376,17 +310,11 @@ export function speciesLogScore(
     bodyTypePriorWeight?: number;
     /** Probe seam (C1e): bodies a cell needs before it is believed. Default {@link MIN_CELL}. */
     bodyTypeMinCell?: number;
-    /** Probe seam (C1f): which prior table to read — a `build-artifacts/body-type-prior-<v>.json`. */
-    bodyTypeVariant?: string;
   },
 ): SpeciesLikelihood | null {
   const root = opts?.root ?? getProjectRoot();
   const damping = opts?.damping ?? TERM_DAMPING;
-  const profile =
-    opts?.profile ??
-    (opts?.matchContext && COLOUR_PROFILES_IN_CHANCE
-      ? profileForBody(root, entry, opts.matchContext, scan).profile
-      : loadExomasteryProfile(root, entry));
+  const profile = opts?.profile ?? loadExomasteryProfile(root, entry);
   if (!profile) return null;
 
   const edgesFile: HistogramEdgesFile | null = loadHistogramEdges(root);
@@ -425,39 +353,15 @@ export function speciesLogScore(
       const total = counts.reduce((a, b) => a + b, 0);
       if (total <= 0) continue;
       const bin = histogramBin(edges, v);
-      const lpAbs = logSmoothed(counts[bin] ?? 0, total, edgesFile.bins);
-      let lpAmbient: number | null = null;
-      const ambientCounts = opts?.ambient?.histograms?.[path];
-      if (ambientCounts && ambientCounts.length === edgesFile.bins) {
-        const ambientTotal = ambientCounts.reduce((a, b) => a + b, 0);
-        if (ambientTotal > 0) {
-          lpAmbient = logSmoothed(ambientCounts[bin] ?? 0, ambientTotal, edgesFile.bins);
-        }
-      }
-      let lp = lpAbs;
-      const claim = opts?.claimWeight ?? 0;
-      if (claim > 0 && lpAmbient != null) {
-        /*
-          The correctly-signed form of §C1. The log ratio is *added* to the absolute term rather than
-          replacing it, and scaled by how peaked the species' own histogram is. A flat species has
-          informativeness near zero, so nothing is added and it keeps the floor it already pays; a
-          peaked sibling standing on its own peak is amplified, and amplified against it off-peak.
-          Replacing the term instead — `--ambient` — cancels that floor, which is the opposite.
-        */
-        lp = lpAbs + claim * histogramInformativeness(counts, total, edgesFile.bins) * (lpAbs - lpAmbient);
-      } else if (lpAmbient != null) {
-        lp = lpAbs - lpAmbient;
-      }
-      let weight = 1;
-      if (opts?.informativeness) weight = histogramInformativeness(counts, total, edgesFile.bins);
+      const lp = logSmoothed(counts[bin] ?? 0, total, edgesFile.bins);
       if (/^body\.atmosphereComposition\./i.test(path)) {
-        atmoLog += weight * lp;
+        atmoLog += lp;
         atmoTerms++;
         continue;
       }
-      logLik += weight * lp;
-      terms += weight;
-      opts?.onTerm?.(path, weight * lp);
+      logLik += lp;
+      terms++;
+      opts?.onTerm?.(path, lp);
     }
   }
   const atmoWeight = opts?.atmosphereWeight ?? ATMOSPHERE_TERM_WEIGHT;
@@ -491,14 +395,7 @@ export function speciesLogScore(
     if (!want) continue;
     const own = bucketedCounts(path, counts, want);
     if (own.total <= 0 || own.categories < 1) continue;
-    let lp = logSmoothed(own.hit, own.total, own.categories);
-    const ambientCat = opts?.ambient?.categorical?.[path];
-    if (ambientCat) {
-      const amb = bucketedCounts(path, ambientCat, want);
-      if (amb.total > 0 && amb.categories > 0) {
-        lp -= logSmoothed(amb.hit, amb.total, amb.categories);
-      }
-    }
+    const lp = logSmoothed(own.hit, own.total, own.categories);
     if (/volcanism/i.test(path)) {
       const w = opts?.volcanismWeight ?? VOLCANISM_TERM_WEIGHT;
       if (w <= 0) continue;
@@ -538,7 +435,7 @@ export function speciesLogScore(
   const btWeight = Math.min(1, Math.max(0, opts?.bodyTypePriorWeight ?? BODY_TYPE_PRIOR_WEIGHT));
   const bodyTypeHit =
     btWeight > 0
-      ? bodyTypeLogPrior(scan, entry.id, root, opts?.bodyTypeMinCell ?? MIN_CELL, opts?.bodyTypeVariant)
+      ? bodyTypeLogPrior(scan, entry.id, root, opts?.bodyTypeMinCell ?? MIN_CELL)
       : null;
   const regionWeight = Math.min(1, Math.max(0, opts?.regionPriorWeight ?? 1));
   const basePrior =
@@ -549,11 +446,7 @@ export function speciesLogScore(
       ? // Half a system of smoothing: a species not yet recorded here is rare, not impossible.
         regionWeight * Math.log(regionalCount + 0.5) + (1 - regionWeight) * basePrior
       : basePrior;
-  // Averaging rescales the likelihood, so multiply back by a typical term count to keep it on the
-  // same footing as the prior and leave `damping` meaning what it meant before.
-  const TYPICAL_TERMS = 14;
-  const shaped = opts?.perTerm && terms > 0 ? (logLik / terms) * TYPICAL_TERMS : logLik;
-  return { logScore: logPrior + damping * shaped, terms, logPrior, logLik: shaped };
+  return { logScore: logPrior + damping * logLik, terms, logPrior, logLik };
 }
 
 export interface RankedSpecies<T> {
@@ -578,8 +471,6 @@ export function rankSpeciesOnBody<T extends { entry: SpeciesEntry }>(
   opts?: {
     root?: string;
     damping?: number;
-    /** Passed to each score: the predicted colour's profile where it has one (see speciesLogScore). */
-    matchContext?: SpeciesMatchContext | null;
     paths?: Set<string>;
     noPrior?: boolean;
     minSamples?: number;
@@ -589,87 +480,19 @@ export function rankSpeciesOnBody<T extends { entry: SpeciesEntry }>(
     regionIndex?: number | null;
     regionPriorWeight?: number;
     dropPaths?: Set<string>;
-    perTerm?: boolean;
-    /** Probe seam (C1). Per *candidate*, because the right ambient is the candidate's own genus. */
-    ambientFor?: (
-      entry: SpeciesEntry,
-    ) => { histograms?: SpeciesHistograms; categorical?: Record<string, Record<string, number>> } | null;
-    informativeness?: boolean;
     bodyTypePriorWeight?: number;
     bodyTypeMinCell?: number;
-    bodyTypeVariant?: string;
-    /** Probe seam (C1). Mirrors the scorer option of the same name. */
-    claimWeight?: number;
-    /**
-     * Probe seam (C1c): choose the damping from **how far apart the candidates are on this body**.
-     *
-     * `TERM_DAMPING` is one constant serving two opposite cases, and the field reports of 2026-09-21
-     * caught it failing both ways. Stratum paleas is the truth where its own evidence is flat, so the
-     * prior is the only thing getting it right and the likelihood should be damped *harder*; verrata
-     * is the truth on a water-magma body where the evidence alone gives it 68.4 %, and the prior
-     * drags it to third, so there the likelihood should be damped *less*.
-     *
-     * What separates the two is not a property of a species. It is a property of the body: whether
-     * the candidates' evidence actually disagrees. Spread is the range of `logLik` across the
-     * candidates, and damping ramps from `lo` at no disagreement to `hi` once the spread reaches
-     * `scale`.
-     *
-     * Deliberately not per-species: `informativeness` was that idea and §C1 measured it failing for a
-     * sign reason. This scales one number for the whole body, so it cannot hand a flat species an
-     * advantage.
-     */
-    adaptive?: { lo: number; hi: number; scale: number; perTerm?: boolean; stat?: "range" | "topgap" };
   },
 ): { ranked: RankedSpecies<T>[]; unscored: T[] } {
   const ranked: RankedSpecies<T>[] = [];
   const unscored: T[] = [];
 
   for (const m of matches) {
-    const likelihood = speciesLogScore(m.entry, scan, rec, journalHost, {
-      ...opts,
-      // With adaptive on, the per-species damping is irrelevant — the score is rebuilt below from a
-      // spread only this function can see. Pass 1 so `logLik` comes back unshrunk either way.
-      damping: opts?.adaptive ? 1 : opts?.damping,
-      ambient: opts?.ambientFor?.(m.entry) ?? null,
-    });
+    const likelihood = speciesLogScore(m.entry, scan, rec, journalHost, opts);
     if (!likelihood) unscored.push(m);
     else ranked.push({ match: m, likelihood, probability: 0 });
   }
   if (ranked.length === 0) return { ranked, unscored };
-
-  /*
-    Adaptive damping (probe seam). Re-derive every logScore from the spread this body actually shows.
-
-    `speciesLogScore` already folded `damping` in, so the score is rebuilt rather than adjusted:
-    logPrior + d * logLik, with one `d` for the whole body.
-  */
-  if (opts?.adaptive && ranked.length > 1) {
-    const liks = ranked.map((r) => r.likelihood.logLik);
-    /*
-      Which spread. `range` is max − min and it disappointed for a reason worth keeping: it grows
-      with the number of candidates and with how badly the *worst* one fits, neither of which is the
-      question. A body with twelve candidates looks "decisive" because something on it is hopeless.
-
-      `topgap` is the distance between the best and second-best likelihood — decisiveness measured
-      where the decision actually happens.
-    */
-    const sorted = [...liks].sort((a, b) => b - a);
-    let spread =
-      opts.adaptive.stat === "topgap"
-        ? (sorted[0] ?? 0) - (sorted[1] ?? sorted[0] ?? 0)
-        : Math.max(...liks) - Math.min(...liks);
-    if (opts.adaptive.perTerm) {
-      // Per term, so a body scored on twenty parameters is not automatically "decisive" against one
-      // scored on six. The term counts differ between candidates; the mean is the honest divisor.
-      const meanTerms = ranked.reduce((n, r) => n + r.likelihood.terms, 0) / ranked.length;
-      if (meanTerms > 0) spread /= meanTerms;
-    }
-    const { lo, hi, scale } = opts.adaptive;
-    const d = scale > 0 ? lo + (hi - lo) * Math.min(1, spread / scale) : hi;
-    for (const r of ranked) {
-      r.likelihood.logScore = r.likelihood.logPrior + d * r.likelihood.logLik;
-    }
-  }
 
   // Softmax in log space: subtract the maximum before exponentiating, or a body with twenty terms
   // underflows to zero everywhere and the ranking becomes the order of the input array.

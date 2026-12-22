@@ -72,10 +72,6 @@ export function loadHeliumTable(root: string): HeliumTable | null {
   return table;
 }
 
-export function clearHeliumTable(): void {
-  cache = null;
-}
-
 /**
  * The helium his scans of one system read: its gas giants' lowest helium share (a helium-rich giant reads a little
  * more than the others); null when he scanned no gas giant there with its atmosphere.

@@ -202,7 +202,7 @@ export function createWsHub(deps: {
   let lastBodyDigest = new Map<string, string>();
   /*
     Same object, same JSON (review 2026-11-07 §4.1): stringifying and hashing every field was ~6.7 ms a push in a
-    system of 114 bio bodies, more than building the snapshot. The body cache (bodyCompute.ts computeBody) hands back
+    system of 114 bio bodies, more than building the snapshot. The body cache (bodyComputeCore.ts computeBody) hands back
     the same BodyComputed while every input of its signature stands, and nothing changes one afterwards: its slimmed
     JSON's digest and length are kept against it (not the JSON, RAM audit 2026-10-22), and the JSON is made only for
     a body that is sent. The two big lists that were kept the same way no longer travel (wsChannels.ts APP_LAZY).

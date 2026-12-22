@@ -10,7 +10,7 @@ import { clearSharedExomasteryCache } from "./sharedExomastery.js";
 import { openUrlInBrowser, openLocalFile } from "./openUrl.js";
 import { createHttpServer, type HttpServerOptions } from "./httpServer.js";
 import { appViewUrl } from "./appViews.js";
-import { getCachedPriceIndex, getCachedSpeciesDatabase, loadSpeciesDatabase } from "./snapshot.js";
+import { getCachedPrices, getCachedSpeciesDatabase, loadSpeciesDatabase } from "./snapshot.js";
 import { writeExoDataAlertFixFiles } from "./exoDataAlertFix.js";
 import { buildDiscoveries } from "./discoveries.js";
 import { getProjectRoot, resolveExoOutlierLogPath, resolveStarChecksPath } from "./paths.js";
@@ -64,7 +64,7 @@ function journalAndGalaxyOptions(ctx: BootContext) {
         getProjectRoot(),
         ctx.greenExtras,
         only,
-        only === "stars" ? undefined : { prices: getCachedPriceIndex(), ranges: await backlogBodyRanges(store) },
+        only === "stars" ? undefined : { prices: getCachedPrices(), ranges: await backlogBodyRanges(store) },
       ),
     searchGalaxyByValue: (query, limit) => galaxyValueSearch({ ...query, from: store.commanderPos, limit }),
     getGalaxySpecies: () => galaxySpeciesCatalogue(),
@@ -303,7 +303,7 @@ export function startHttpServer(ctx: BootContext): void {
     ...eddnPredictionOptions(ctx),
     ...prefsOptions({ store, persistUserPreferences, push, onStarPredictions: () => ctx.procgenChecks.kick() }),
     ...appActionOptions(ctx),
-    ...uploadSettingsOptions({ store, persistUserPreferences, uploads: ctx.uploads, hydrateGate: ctx.hydrateGate }),
+    ...uploadSettingsOptions({ store, persistUserPreferences, uploads: ctx.uploads }),
     scheduleBroadcast: push,
     ...speciesInfoOptions({ store, projectRoot }),
     ...updateDiagnosticsOptions({

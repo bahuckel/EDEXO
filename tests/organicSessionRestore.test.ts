@@ -36,7 +36,7 @@ function store(tracker: unknown = null) {
 
 function restored(lines: JournalLine[], tracker: unknown = null) {
   const s = store(tracker);
-  const ok = restoreOrganicSessionFromJournal(s, lines, process.cwd(), getCachedSpeciesDatabase());
+  const ok = restoreOrganicSessionFromJournal(s, lines, getCachedSpeciesDatabase());
   return { ok, t: (s as unknown as { exoOrganicTracker: Record<string, unknown> | null }).exoOrganicTracker };
 }
 

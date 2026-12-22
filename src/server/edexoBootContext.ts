@@ -115,7 +115,6 @@ export type BootContext = {
   getSnapshot: () => AppSnapshot;
   importDump: ReturnType<typeof createImportDumpJob>;
   ensureRemoteSystem: RemoteSystemView["ensureRemoteSystem"];
-  hydrateGate: RemoteSystemView["hydrateGate"];
   /** A no-op until the HTTP server exists (edexoBootServer.ts). */
   broadcast: (s: AppSnapshot) => void;
   push: () => void;

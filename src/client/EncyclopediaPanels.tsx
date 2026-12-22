@@ -13,7 +13,6 @@ import type { EncyclopediaExomasteryPlanetsResponseDTO, FootScannedEntry, Specie
 import { useState } from "react";
 
 export function ExomasteryPlanetsBody({ data }: { data: EncyclopediaExomasteryPlanetsResponseDTO }) {
-  const isProfile = data.source === "profile";
   const fb = data.focusBody;
   const [distKey, setDistKey] = useState<string | null>(null);
   return (
@@ -66,18 +65,9 @@ export function ExomasteryPlanetsBody({ data }: { data: EncyclopediaExomasteryPl
         </section>
       ) : null}
       <p className="dim tiny" style={{ margin: "0 0 0.5rem" }}>
-        {isProfile ? (
-          <>
-            Each card: field name, then <strong>Typical</strong> (μ), <strong>Mode</strong>, and{" "}
-            <strong>Deviation</strong> (mode vs mean). Click <strong>Mode</strong> for chart: feeder min–max
-            and mode only; dashed line = this BODY when in range. Hover card for sample counts.
-          </>
-        ) : (
-          <>
-            Each card: profile field vs feeder sample dispersion. Click <strong>Mode</strong> for cohort
-            min–max chart when numeric. Full tooltip on hover.
-          </>
-        )}
+        Each card: field name, then <strong>Typical</strong> (μ), <strong>Mode</strong>, and{" "}
+        <strong>Deviation</strong> (mode vs mean). Click <strong>Mode</strong> for chart: feeder min–max and mode
+        only; dashed line = this BODY when in range. Hover card for sample counts.
       </p>
       <div className="encyclopedia-exomastery-scroll">
         {data.planets.map((p) => {

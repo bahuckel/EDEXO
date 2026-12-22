@@ -62,8 +62,6 @@ export interface FsdFuelState {
 export interface FsdFuelModel {
   k: number;
   p: number;
-  /** Whether `p` came from the commander's own jumps. */
-  fitted: boolean;
   unladenT: number;
   maxFuelPerJumpT: number | null;
   /** The Guardian booster's bonus (ly), and the mass the law was fitted around (the samples' median, t). */
@@ -265,11 +263,10 @@ export function fsdFuelModel(st: FsdFuelState): FsdFuelModel | null {
   const d = st.drive;
   if (d) {
     const k = d.mul / d.optMassT ** d.pow;
-    return { k, p: d.pow, fitted: true, unladenT: st.unladenT, maxFuelPerJumpT: d.maxFuelT, boosterLy: d.boosterLy, refMassT: st.unladenT, drive: d };
+    return { k, p: d.pow, unladenT: st.unladenT, maxFuelPerJumpT: d.maxFuelT, boosterLy: d.boosterLy, refMassT: st.unladenT, drive: d };
   }
   if (!st.samples.length) return null;
   let p = DEFAULT_POWER;
-  let fitted = false;
   const ds = st.samples.map((s) => s.ly);
   if (st.samples.length >= FIT_MIN_SAMPLES && Math.max(...ds) / Math.min(...ds) >= FIT_MIN_SPREAD) {
     // log fuel = log k + p · log(distance · mass), least squares.
@@ -285,10 +282,7 @@ export function fsdFuelModel(st: FsdFuelState): FsdFuelModel | null {
     }
     const fit = sxx > 0 ? sxy / sxx : NaN;
     // Drive power constants run about 2 to 2.6; anything else is noise (fuel rounding on short hops).
-    if (fit >= 1.8 && fit <= 3) {
-      p = fit;
-      fitted = true;
-    }
+    if (fit >= 1.8 && fit <= 3) p = fit;
   }
   const ks = st.samples.map((s) => s.fuelT / (s.ly * s.massT) ** p).sort((a, b) => a - b);
   const k = ks[Math.floor(ks.length / 2)]!;
@@ -305,7 +299,7 @@ export function fsdFuelModel(st: FsdFuelState): FsdFuelModel | null {
     }
     if (!Number.isFinite(maxFuel) || maxFuel <= 0) maxFuel = null;
   }
-  return { k, p, fitted, unladenT: st.unladenT, maxFuelPerJumpT: maxFuel, boosterLy, refMassT };
+  return { k, p, unladenT: st.unladenT, maxFuelPerJumpT: maxFuel, boosterLy, refMassT };
 }
 
 /**

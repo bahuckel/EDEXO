@@ -21,7 +21,6 @@ import { globSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   UNGATED_CONDITION_KEYS,
-  isRecognisedConditionKey,
   unrecognisedConditionKeys,
 } from "../src/server/conditionKeyAudit.js";
 import { getSpeciesDataWarnings, loadSpeciesDatabaseFromTree } from "../src/server/speciesTreeLoader.js";
@@ -68,9 +67,6 @@ describe("every condition key in the shipped data is accounted for", () => {
   });
 
   it("does not wave through a key nobody declared", () => {
-    expect(isRecognisedConditionKey("max_gravity")).toBe(true);
-    expect(isRecognisedConditionKey("distance_from_star")).toBe(true);
-    expect(isRecognisedConditionKey("needs_a_wizard")).toBe(false);
     expect(unrecognisedConditionKeys({ max_gravity: 0.27, needs_a_wizard: true })).toEqual([
       "needs_a_wizard",
     ]);

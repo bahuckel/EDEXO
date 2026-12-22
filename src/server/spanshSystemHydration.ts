@@ -20,7 +20,6 @@ import {
 import { edexoApiNameHits } from "./edexoApiReads.js";
 
 const SPANSH_NAMES_URL = "https://spansh.co.uk/api/systems/field_values/system_names";
-const SPANSH_DUMP_URL = "https://spansh.co.uk/api/dump";
 const USER_AGENT = "EDExoCompare (+https://github.com/bahuckel/EDEXO)";
 
 function pickStr(v: unknown): string | undefined {
@@ -36,7 +35,7 @@ export type SpanshSearchResult = { ok: true; systems: SpanshSystemHit[]; source?
 export async function searchSpanshSystemsByName(query: string, maxResults = 25): Promise<SpanshSearchResult> {
   const q = query.trim();
   if (q.length < 2) return { ok: false, error: "Enter at least 2 characters." };
-  // EDEXO-API first (plan-1.4.6 §90a; nothing while it is "coming soon"); its answer is final, an empty one too
+  // EDEXO-API first (plan-1.4.6 §90a; nothing while it is not answering); its answer is final, an empty one too
   // (owner 2026-12-10: "no record" counts). Spansh only when it could not be asked and Options allows (lookupPolicy.ts),
   // and every time while EDEXO-API is not online.
   const own = edexoApiFirst("names") ? await edexoApiNameHits(q, maxResults).catch(() => undefined) : undefined;
@@ -99,35 +98,6 @@ export function parseSpanshNameHits(data: unknown, maxResults = 25): SpanshSyste
 
 export type FetchSpanshBodiesResult =
   { ok: true; records: ExplorationScanRecord[]; starSystem: string } | { ok: false; error: string };
-
-export async function fetchSpanshBodiesAsExplorationRecords(
-  systemAddress: number,
-  systemNameHint: string,
-): Promise<FetchSpanshBodiesResult> {
-  if (!Number.isFinite(systemAddress) || systemAddress <= 0)
-    return { ok: false, error: "System address is required." };
-  let res: Response;
-  try {
-    res = await fetch(`${SPANSH_DUMP_URL}/${Math.trunc(systemAddress)}`, {
-      headers: { Accept: "application/json", "User-Agent": USER_AGENT },
-      signal: AbortSignal.timeout(22_000),
-    });
-  } catch (e) {
-    return {
-      ok: false,
-      error: e instanceof Error ? e.message : "Spansh request failed (network or timeout).",
-    };
-  }
-  if (res.status === 404) return { ok: false, error: "Spansh has no record of this system." };
-  if (!res.ok) return { ok: false, error: `Spansh HTTP ${res.status}` };
-  let data: unknown;
-  try {
-    data = await res.json();
-  } catch {
-    return { ok: false, error: "Spansh returned invalid JSON." };
-  }
-  return spanshDumpToExplorationRecords(data, systemAddress, systemNameHint);
-}
 
 /**
  * Exported for tests: `{ system: { name, id64, bodies: [...] } }` (or the system object itself). `exactWhole`: a

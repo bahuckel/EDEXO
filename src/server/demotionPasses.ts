@@ -465,7 +465,6 @@ export function dropUnprovenStrictSpecies(
  */
 export function weighOutsideStarlight(
   strict: Omit<SpeciesMatch, "photoUrl" | "photoNote" | "priceCredits">[],
-  _unlikely: Omit<SpeciesMatch, "photoUrl" | "photoNote" | "priceCredits">[],
   matchContext: SpeciesMatchContext | null | undefined,
 ): void {
   const light = matchContext?.stellarIrradiance;
@@ -625,18 +624,14 @@ export function demoteRegionallyRareSiblings(
  * Spansh dump (3,360 Conditivus, 3,441 Umbrux), 0 of 12 EDDN ScanOrganic sightings, 0 in the
  * commander's journals. With two or more signals on an icy body it is the commonest of the three
  * (303 of 739), so the rule is the count, not the ice.
- *
- * Only on the game's own count: an AutoScan-only body is computed with an assumed single signal,
- * and there the count proves nothing (`signalCountAssumed`).
  */
 export function demoteDeltahedronixOnOneSignalIcy(
   strict: Omit<SpeciesMatch, "photoUrl" | "photoNote" | "priceCredits">[],
   unlikely: Omit<SpeciesMatch, "photoUrl" | "photoNote" | "priceCredits">[],
   planetClass: string | null | undefined,
   biologicalSignals: number | null | undefined,
-  signalCountAssumed: boolean,
 ): void {
-  if (signalCountAssumed || biologicalSignals !== 1) return;
+  if (biologicalSignals !== 1) return;
   if ((planetClass ?? "").trim().toLowerCase() !== "icy body") return;
   for (let i = strict.length - 1; i >= 0; i--) {
     const m = strict[i]!;
@@ -672,7 +667,6 @@ export function runDemotionPasses(
     matchContext: SpeciesMatchContext | null | undefined;
     spatialCatalogue: SpatialCatalogue | null;
     biologicalSignals: number | null;
-    signalCountAssumed: boolean;
     /** A DSS named this species' genus here, which keeps an all-conditions species. */
     dssNamed: (entry: SpeciesEntry) => boolean;
     /** The genera the DSS left in play, for the restore; null before a DSS. */
@@ -683,10 +677,10 @@ export function runDemotionPasses(
   demoteFailedSpatialGates(strict, unlikely, o.matchContext, o.spatialCatalogue);
   demoteFailedHostStarGates(strict, unlikely, o.matchContext);
   demoteFailedSystemBodyGates(strict, unlikely, o.matchContext);
-  weighOutsideStarlight(strict, unlikely, o.matchContext);
+  weighOutsideStarlight(strict, o.matchContext);
   demoteRegionallyRareSiblings(strict, unlikely, o.matchContext);
   demoteRegionallyDepleted(strict, unlikely, o.matchContext);
-  demoteDeltahedronixOnOneSignalIcy(strict, unlikely, o.planetClass, o.biologicalSignals, o.signalCountAssumed);
+  demoteDeltahedronixOnOneSignalIcy(strict, unlikely, o.planetClass, o.biologicalSignals);
   dropUnprovenStrictSpecies(strict, unlikely, o.matchContext, o.dssNamed);
   if (o.restore)
     restoreDemotionsBelowSignalCount(

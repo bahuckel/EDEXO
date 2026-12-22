@@ -316,7 +316,6 @@ export interface HudPrefsDTO {
 
 /** The session log: what happened since the app started, for the modal and the Markdown copy. */
 export interface SessionLogDTO {
-  startedIso: string;
   systems: { name: string; at: string; jumpLy: number | null }[];
   landings: { body: string; system: string; at: string; firstFootfall: boolean; key: string | null }[];
   samples: {
@@ -330,6 +329,4 @@ export interface SessionLogDTO {
   }[];
   sales: { at: string; items: number; credits: number }[];
   firstFootfalls: number;
-  creditsAnalysed: number;
-  creditsSold: number;
 }

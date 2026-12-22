@@ -129,9 +129,3 @@ export function normaliseRegionName(name: string | null | undefined): string {
 export function regionJoinKey(name: string | null | undefined): string {
   return normaliseRegionName(name).replace(/^the/, "");
 }
-
-/** True when two names mean the same region, ignoring punctuation and possessive spelling. */
-export function sameRegion(a: string | null | undefined, b: string | null | undefined): boolean {
-  const na = normaliseRegionName(a);
-  return na.length > 0 && na === normaliseRegionName(b);
-}

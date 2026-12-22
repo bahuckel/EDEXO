@@ -1,11 +1,11 @@
 /**
  * The owner's EDEXO-API on this PC (owner 2026-12-10: "When I ask, the API should be able to run on this PC ... my PC
  * only, others get the coming soon mark"): his exe watches 127.0.0.1:8790; while it answers EDEXO-API is on and every
- * call goes there, when it stops it is "coming soon" again.
+ * call goes there, when it stops it is "not answering" again.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { watchOwnerLocalEdexoApi, watchPublicEdexoApi } from "../src/server/edexoApiLocal.js";
-import { EDEXO_API_URL, edexoApiAvailable, edexoApiCanSend, edexoApiUrl, OWNER_LOCAL_EDEXO_API, setOwnerLocalEdexoApi } from "../src/server/edexoApiUploader.js";
+import { EDEXO_API_URL, edexoApiAvailable, edexoApiUrl, OWNER_LOCAL_EDEXO_API, setOwnerLocalEdexoApi } from "../src/server/edexoApiUploader.js";
 import { EdexoApiClient } from "../src/server/edexoApiClient.js";
 
 afterEach(() => {
@@ -35,12 +35,6 @@ describe("the public EDEXO-API after an outage (owner 2026-12-12)", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("events may still be queued for it while it is not answering ('sending data - everywhere')", () => {
-    vi.stubEnv("EDEXO_API_URL", "");
-    expect(edexoApiAvailable()).toBe(false);
-    expect(edexoApiCanSend()).toBe(true);
   });
 });
 

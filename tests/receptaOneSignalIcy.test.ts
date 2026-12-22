@@ -35,11 +35,10 @@ const scan = (planetClass: string) =>
 
 const recepta = [{ Genus_Localised: "Recepta" } as unknown as GenusHint];
 
-function receptaRows(planetClass: string, signals: number, signalCountAssumed = false) {
+function receptaRows(planetClass: string, signals: number) {
   const run = matchDatabaseToScan(db, scan(planetClass), ownDssEvidence(recepta), null, {
     includeBacterium: true,
     biologicalSignals: signals,
-    signalCountAssumed,
   });
   const all = run.matches.filter((m) => m.entry.genusDataDir === "recepta");
   const shown = new Set(shownSpeciesMatches(all).map((m) => m.entry.displayName));
@@ -55,14 +54,13 @@ describe("Recepta Deltahedronix on a one-signal icy body", () => {
     expect([...shown].some((n) => n.includes("conditivus"))).toBe(true);
   });
 
-  it("stays shown with two signals, on another planet type, or on an assumed count", () => {
-    for (const [cls, n, assumed] of [
-      ["Icy body", 2, false],
-      ["Rocky body", 1, false],
-      ["Icy body", 1, true],
+  it("stays shown with two signals or on another planet type", () => {
+    for (const [cls, n] of [
+      ["Icy body", 2],
+      ["Rocky body", 1],
     ] as const) {
-      const { shown } = receptaRows(cls, n, assumed);
-      expect([...shown].some((x) => x.includes("deltahedronix")), `${cls} ${n} ${assumed}`).toBe(true);
+      const { shown } = receptaRows(cls, n);
+      expect([...shown].some((x) => x.includes("deltahedronix")), `${cls} ${n}`).toBe(true);
     }
   });
 });

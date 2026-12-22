@@ -11,11 +11,9 @@ import {
   boxelEVForSpecies,
   boxelKey,
   boxelKeyAt,
-  boxelPassesSpatialGate,
   boxelSpatialFactor,
   boxelsWithin,
-  candidateSystems,
-  countRecorded,
+  RecordedCounter,
   evPerJump,
   genusKey,
   genusValues,
@@ -84,7 +82,8 @@ describe("expedition: the boxels around a point", () => {
 
   it("buckets recorded systems into the boxels near the field only", () => {
     const pts = [SWOILZ, { ...SWOILZ, x: SWOILZ.x + 1 }, { x: 9000, y: 0, z: 9000 }];
-    const m = countRecorded(pts, SWOILZ, 50, ["b", "d"]);
+    const m = new RecordedCounter(SWOILZ, 50, ["b", "d"]);
+    for (const p of pts) m.add(p.x, p.y, p.z, null);
     const own = boxelsWithin(SWOILZ, 80, ["b", "d"], null).boxels;
     const b = own.find((x) => x.code === "b" && boxelKey(x) === boxelKeyAt("b", SWOILZ))!;
     expect(m.countIn(b)).toBe(2);
@@ -97,7 +96,8 @@ describe("expedition: the boxels around a point", () => {
   it("counts a system with a known mass code only in its own code's boxel", () => {
     // Swoilz KI-E b4-9 is a b system: it is no d system of the d boxel round it (2026-10-13: counting every
     // system in every code's cube made bubble boxels look 20 times as recorded as they are).
-    const m = countRecorded([{ ...SWOILZ, code: "b" }, { ...SWOILZ, code: "d" }, SWOILZ], SWOILZ, 50, ["b", "d"]);
+    const m = new RecordedCounter(SWOILZ, 50, ["b", "d"]);
+    for (const code of ["b", "d", null] as const) m.add(SWOILZ.x, SWOILZ.y, SWOILZ.z, code);
     const own = boxelsWithin(SWOILZ, 80, ["b", "d"], null).boxels;
     expect(m.countIn(own.find((x) => x.code === "b" && boxelKey(x) === boxelKeyAt("b", SWOILZ))!)).toBe(2);
     expect(m.countIn(own.find((x) => x.code === "d" && boxelKey(x) === boxelKeyAt("d", SWOILZ))!)).toBe(2);
@@ -189,12 +189,12 @@ describe("expedition: target species", () => {
   it("lights radialem only where its nebula rule can be met, with the boxel's half-diagonal as slack", () => {
     // Inside the Coalsack: passes. The owner's home, 175 ly from R CrA: a 20 ly b boxel cannot reach 150 ly, only the
     // 200 ly band at a tenth of the chance; an 80 ly d boxel (half-diagonal 69 ly) can.
-    expect(boxelPassesSpatialGate("electricae_electricae_radialem", box({ center: { x: 340, y: 10, z: 210 } }), cat)).toBe(true);
+    expect(boxelSpatialFactor("electricae_electricae_radialem", box({ center: { x: 340, y: 10, z: 210 } }), cat)).toBeGreaterThan(0);
     expect(boxelSpatialFactor("electricae_electricae_radialem", box({ code: "b", cubeLy: 20 }), cat)).toBe(0.1);
     expect(boxelSpatialFactor("electricae_electricae_radialem", box({ cubeLy: 80 }), cat)).toBe(1);
-    expect(boxelPassesSpatialGate("electricae_electricae_radialem", box({ cubeLy: 80 }), cat)).toBe(true);
+    expect(boxelSpatialFactor("electricae_electricae_radialem", box({ cubeLy: 80 }), cat)).toBeGreaterThan(0);
     // No position rule: always.
-    expect(boxelPassesSpatialGate("stratum_stratum_paleas", box({ code: "b", cubeLy: 20 }), cat)).toBe(true);
+    expect(boxelSpatialFactor("stratum_stratum_paleas", box({ code: "b", cubeLy: 20 }), cat)).toBeGreaterThan(0);
   });
 
   it("gives the planetary nebula rule the same slack (2026-10-14)", () => {
@@ -203,8 +203,8 @@ describe("expedition: target species", () => {
     const pn = cat!.planetary!.find((p) => cat!.nebulae.every((n) => Math.hypot(n.x - p.x, n.y - p.y, n.z - p.z) > 1000))!;
     const only = { ...cat!, planetary: [pn], records: { radialem: [] } };
     const center = { x: pn.x + 130, y: pn.y, z: pn.z };
-    expect(boxelPassesSpatialGate("electricae_electricae_radialem", box({ center, cubeLy: 40 }), only)).toBe(true);
-    expect(boxelPassesSpatialGate("electricae_electricae_radialem", box({ center, code: "b", cubeLy: 20 }), only)).toBe(false);
+    expect(boxelSpatialFactor("electricae_electricae_radialem", box({ center, cubeLy: 40 }), only)).toBeGreaterThan(0);
+    expect(boxelSpatialFactor("electricae_electricae_radialem", box({ center, code: "b", cubeLy: 20 }), only)).toBe(0);
   });
 
   it("keeps a gate's soft band at its factor, as the body matcher does (Brain Trees, 2026-11-02)", () => {
@@ -214,7 +214,7 @@ describe("expedition: target species", () => {
     expect(at(500)).toBe(1);
     expect(at(850)).toBe(0.5);
     expect(at(1100)).toBe(0);
-    expect(boxelPassesSpatialGate("brain_tree_roseum", box({ center: { x: 850, y: 0, z: 0 }, code: "b", cubeLy: 20 }), only)).toBe(true);
+    expect(boxelSpatialFactor("brain_tree_roseum", box({ center: { x: 850, y: 0, z: 0 }, code: "b", cubeLy: 20 }), only)).toBeGreaterThan(0);
   });
 
   it("expects species bodies from the genus rate and its share in the genus", () => {
@@ -233,16 +233,6 @@ describe("expedition: target species", () => {
 });
 
 describe("expedition: candidate systems", () => {
-  it("lists the boxel's procedural names without the recorded ones", () => {
-    const names = candidateSystems(box({ name: "Swoilz KI-E b4" }), 12, new Set(["swoilz ki-e b4-9", "swoilz ki-e b4-0"]));
-    expect(names).toHaveLength(10);
-    expect(names[0]).toBe("Swoilz KI-E b4-1");
-    expect(names).not.toContain("Swoilz KI-E b4-9");
-    expect(candidateSystems(box({ name: null }), 12, new Set())).toEqual([]);
-    // Boxel 0: the game leaves its number out, and the systems follow the mass code directly.
-    expect(candidateSystems(box({ name: "Swoilz AA-A d" }), 3, new Set())).toEqual(["Swoilz AA-A d0", "Swoilz AA-A d1", "Swoilz AA-A d2"]);
-  });
-
   it("loads the shipped table", () => {
     const t = loadEvTable(root);
     expect(Object.keys(t.byMass)).toHaveLength(8);

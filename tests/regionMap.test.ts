@@ -18,7 +18,6 @@ import {
   REGION_MAP_LY_PER_PIXEL,
   normaliseRegionName,
   regionForCoords,
-  sameRegion,
 } from "../src/shared/regionMap.js";
 
 const root = process.cwd();
@@ -96,33 +95,11 @@ describe("normaliseRegionName", () => {
   it("joins the two spellings of Achilles's Altar", () => {
     // 12,641 systems in the codex dump turn on exactly this.
     expect(normaliseRegionName("Achilles' Altar")).toBe(normaliseRegionName("Achilles's Altar"));
-    expect(sameRegion("Achilles' Altar", "Achilles's Altar")).toBe(true);
-  });
-
-  it("leaves the other possessive regions matching themselves", () => {
-    for (const n of [
-      "Ryker's Hope",
-      "Odin's Hold",
-      "Hawking's Gap",
-      "Dryman's Point",
-      "Aquila's Halo",
-      "Kepler's Crest",
-      "Lyra's Song",
-      "Newton's Vault",
-    ]) {
-      expect(sameRegion(n, n)).toBe(true);
-    }
   });
 
   it("does not merge regions that only look alike", () => {
-    expect(sameRegion("Norma Arm", "Norma Expanse")).toBe(false);
-    expect(sameRegion("Inner Orion Spur", "Outer Orion Spur")).toBe(false);
-    expect(sameRegion("The Abyss", "The Void")).toBe(false);
-  });
-
-  it("treats empty and null as matching nothing, including each other", () => {
-    expect(sameRegion(null, null)).toBe(false);
-    expect(sameRegion("", "")).toBe(false);
-    expect(sameRegion("Temple", null)).toBe(false);
+    expect(normaliseRegionName("Norma Arm")).not.toBe(normaliseRegionName("Norma Expanse"));
+    expect(normaliseRegionName("Inner Orion Spur")).not.toBe(normaliseRegionName("Outer Orion Spur"));
+    expect(normaliseRegionName("The Abyss")).not.toBe(normaliseRegionName("The Void"));
   });
 });

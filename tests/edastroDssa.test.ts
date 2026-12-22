@@ -175,7 +175,6 @@ describe("the join", () => {
     expect(joined.dssa).toEqual({
       commander: "Qohen Leth",
       status: "Carrier Operational",
-      deploymentSystem: "Oorb Broae DF-A e6",
     });
     expect(rows.find((r) => r.callsign === "ZZZ-999")!.dssa).toBeNull();
   });

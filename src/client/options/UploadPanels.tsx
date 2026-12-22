@@ -172,10 +172,8 @@ export function EddnUploadPanel({ state }: { state: AppSnapshot["eddnUpload"] })
 export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpload"] }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  // Owner 2026-12-10: shown as "coming soon", greyed out, until the service is online. Once live (2026-12-12), the
-  // same grey state means it is not answering right now.
-  const soon = state.comingSoon;
-  const down = soon && !!state.live;
+  // Greyed out while the service is not answering.
+  const down = state.down;
 
   return (
     <FoldPanel
@@ -183,7 +181,7 @@ export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpl
       defaultOpen={false}
       className="options-meta-block"
       title="Send to EDEXO-API"
-      summary={down ? "not answering" : soon ? "coming soon" : state.enabled ? "on" : "off"}
+      summary={down ? "not answering" : state.enabled ? "on" : "off"}
       help={
         <>
           {down ? (
@@ -192,15 +190,10 @@ export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpl
               With the switch on, what you would send waits and goes when it answers again; EDDN, EDSM and the others
               get theirs as usual.
             </p>
-          ) : soon ? (
-            <p>
-              <strong>Coming soon.</strong> EDEXO-API is not online yet; a later EDEXO update opens this switch.
-              Until then EDEXO looks systems up on Spansh and EDSM, as before.
-            </p>
           ) : null}
           <p>
-            EDEXO-API is EDEXO&rsquo;s own galaxy service: {soon ? "once it is online, " : ""}the systems and bodies
-            EDEXO looks up {soon ? "will come" : "come"} from it, and what players send keeps it current, so every
+            EDEXO-API is EDEXO&rsquo;s own galaxy service: {down ? "once it is online, " : ""}the systems and bodies
+            EDEXO looks up {down ? "will come" : "come"} from it, and what players send keeps it current, so every
             commander&rsquo;s predictions get better.
           </p>
           <p>
@@ -221,14 +214,14 @@ export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpl
       </p>
 
       <label
-        className={`options-toggle${soon ? " options-toggle--soon" : ""}`}
-        title={down ? "EDEXO-API is not answering right now" : soon ? "Coming soon: EDEXO-API is not online yet" : undefined}
+        className={`options-toggle${down ? " options-toggle--soon" : ""}`}
+        title={down ? "EDEXO-API is not answering right now" : undefined}
         data-testid="edexo-api-toggle"
       >
         <input
           type="checkbox"
           checked={state.enabled}
-          disabled={busy || soon}
+          disabled={busy || down}
           onChange={(ev) => {
             const enabled = ev.target.checked;
             setBusy(true);
@@ -241,7 +234,7 @@ export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpl
           }}
         />
         <span>Send my live events to EDEXO-API</span>
-        {soon ? <span className="options-soon-tag">{down ? "Not answering" : "Coming soon"}</span> : null}
+        {down ? <span className="options-soon-tag">Not answering</span> : null}
       </label>
 
       {state.enabled && state.sent + state.failed + state.pending > 0 ? (

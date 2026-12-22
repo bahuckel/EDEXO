@@ -32,15 +32,6 @@ export function lookupMode(): LookupMode {
   return mode;
 }
 
-/** The old switch (settings files before the choice of three): on = EDEXO-API then Spansh / EDSM, off = EDEXO-API only. */
-export function setLookupBackupEnabled(on: boolean): void {
-  mode = on ? "api-then-others" : "api-only";
-}
-
-export function lookupBackupEnabled(): boolean {
-  return mode !== "api-only";
-}
-
 /** EDEXO-API is asked first for this front: online, not switched off in Options, and the service has the front on. */
 export function edexoApiFirst(front: ApiFront = "systems"): boolean {
   return edexoApiAvailable() && mode !== "others-only" && frontState(front) !== "off";
@@ -63,6 +54,3 @@ export function askBothFor(front: ApiFront): boolean {
 export function deepFieldsFromSpansh(): boolean {
   return edexoApiFirst("bodies") && mode === "api-then-others" && frontState("bodies") === "basic";
 }
-
-/** The words for a refused backup, where a caller reports why nothing came back. */
-export const BACKUP_OFF_NOTE = "EDEXO-API had no answer; Spansh and EDSM are switched off as its backup (Options).";

@@ -587,7 +587,7 @@ export function queryCarriers(q: CarrierQuery, nowMs: number = Date.now()): Carr
           : null,
       services: r.services,
       dssa: network
-        ? { commander: network.commander, status: network.status, deploymentSystem: network.deploymentSystem }
+        ? { commander: network.commander, status: network.status }
         : null,
       network: member ? { key: member.network.key, label: member.network.label, name: member.name } : null,
     });
@@ -638,7 +638,6 @@ export function queryCarriers(q: CarrierQuery, nowMs: number = Date.now()): Carr
         dssa: {
           commander: network.commander,
           status: network.status,
-          deploymentSystem: network.deploymentSystem,
         },
       });
     }

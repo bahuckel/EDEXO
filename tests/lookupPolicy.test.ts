@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { edexoApiFirst, lookupBackupEnabled, otherLookupsAllowed, setLookupBackupEnabled } from "../src/server/lookupPolicy.js";
+import { edexoApiFirst, lookupMode, otherLookupsAllowed, setLookupMode } from "../src/server/lookupPolicy.js";
 import { GameStateStore } from "../src/server/gameState.js";
 import { applyPersistedUserPrefs } from "../src/server/userPrefsFile.js";
 import { edexoApiSystemAsSpanshDump, genusTokensOf, parentsFromNames } from "../src/server/edexoApiRemoteSystem.js";
@@ -23,7 +23,7 @@ const online = () => vi.stubEnv("EDEXO_API_URL", "http://127.0.0.1:9");
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  setLookupBackupEnabled(true);
+  setLookupMode("api-then-others");
 });
 
 /** /v1/system's answer for a small system: a K star, a planet with a moon, a second star's planet, a barycentre. */
@@ -46,13 +46,13 @@ const API_SYSTEM = {
 describe("the switch", () => {
   it("EDEXO-API first only while it is online; the backup only matters then", () => {
     vi.stubEnv("EDEXO_API_URL", "");
-    setLookupBackupEnabled(false);
+    setLookupMode("api-only");
     expect(edexoApiFirst()).toBe(false);
     expect(otherLookupsAllowed()).toBe(true);
     online();
     expect(edexoApiFirst()).toBe(true);
     expect(otherLookupsAllowed()).toBe(false);
-    setLookupBackupEnabled(true);
+    setLookupMode("api-then-others");
     expect(otherLookupsAllowed()).toBe(true);
   });
 });
@@ -63,9 +63,9 @@ describe("the Options switch", () => {
     expect(store.lookupBackupEnabled).toBe(true);
     applyPersistedUserPrefs(store, { lookupBackupEnabled: false });
     expect(store.lookupBackupEnabled).toBe(false);
-    expect(lookupBackupEnabled()).toBe(false);
+    expect(lookupMode()).toBe("api-only");
     store.setLookupBackupEnabled(true);
-    expect(lookupBackupEnabled()).toBe(true);
+    expect(lookupMode()).toBe("api-then-others");
     // Only an explicit false turns it off: an older settings file leaves it on.
     applyPersistedUserPrefs(store, {});
     expect(store.lookupBackupEnabled).toBe(true);
@@ -178,7 +178,7 @@ describe("a looked-up system from EDEXO-API", () => {
     online();
     const spansh = vi.fn(async () => new Response("{}", { status: 404 }));
     for (const on of [false, true]) {
-      setLookupBackupEnabled(on);
+      setLookupMode(on ? "api-then-others" : "api-only");
       const r = await fetchRemoteSystem(1, "X", spansh as unknown as typeof fetch, () => new Date(), async () => null);
       expect(r).toEqual({ ok: false, error: "EDEXO-API has no record of this system." });
     }
@@ -188,11 +188,11 @@ describe("a looked-up system from EDEXO-API", () => {
   it("Spansh only as its backup: asked when EDEXO-API can't be asked and the switch is on, never when it is off", async () => {
     online();
     const spansh = vi.fn(async () => new Response("{}", { status: 404 }));
-    setLookupBackupEnabled(false);
+    setLookupMode("api-only");
     const off = await fetchRemoteSystem(1, "X", spansh as unknown as typeof fetch, () => new Date(), async () => undefined);
     expect(off).toEqual({ ok: false, error: "EDEXO-API could not be asked. Spansh is switched off as its backup (Options)." });
     expect(spansh).not.toHaveBeenCalled();
-    setLookupBackupEnabled(true);
+    setLookupMode("api-then-others");
     const on = await fetchRemoteSystem(1, "X", spansh as unknown as typeof fetch, () => new Date(), async () => undefined);
     expect(spansh).toHaveBeenCalled();
     expect(on.ok).toBe(false);
@@ -232,7 +232,7 @@ describe("the route ahead and the planned route (owner 2026-12-10: EDEXO-API ins
 
   it("would I be first: no answer and the backup off leaves the arrows grey, EDSM not asked", async () => {
     online();
-    setLookupBackupEnabled(false);
+    setLookupMode("api-only");
     const edsm = vi.fn();
     const look = new FirstFootfallLookup({ hasVisited: () => false, fetchImpl: edsm as unknown as typeof fetch, edexoApiKnown: async () => undefined });
     look.request(["Somewhere"]);

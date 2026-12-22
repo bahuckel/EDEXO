@@ -23,7 +23,7 @@
 import { createHash } from "node:crypto";
 import type { BioIndex, BioIndexSystem } from "./bioIndex.js";
 import { loadBioIndex } from "./bioIndex.js";
-import { getCachedPriceIndex, getCachedSpeciesDatabase } from "./snapshot.js";
+import { getCachedPrices, getCachedSpeciesDatabase } from "./snapshot.js";
 import { lookupPrice } from "./priceList.js";
 import { sectorCellFromCoords, sectorCellKey } from "../shared/sectorName.js";
 import type {
@@ -48,7 +48,7 @@ function pricedSpecies(
   index: BioIndex,
 ): Map<string, { price: number; displayName: string; genusDir: string }> {
   const db = getCachedSpeciesDatabase();
-  const prices = getCachedPriceIndex();
+  const prices = getCachedPrices();
   const byId = new Map(db.species.map((e) => [e.id, e]));
   const out = new Map<string, { price: number; displayName: string; genusDir: string }>();
   for (const id of index.species) {
@@ -255,7 +255,6 @@ export function galaxyValueSearch(query: GalaxyValueQuery): GalaxyValueSearchDTO
       regionId: s.regionId,
       distanceLy: d,
       species: matched,
-      bestCr: matched[0]!.baseCr,
       totalKnownSpecies: s.species.length,
       systemCr: total,
       systemFirstFootfallCr: total * FIRST_FOOTFALL,
@@ -397,7 +396,7 @@ export function galaxySystemSpecies(
 const priceSignatures = new WeakMap<object, WeakMap<object, string>>();
 export function galaxyPriceSignature(): string {
   const db = getCachedSpeciesDatabase();
-  const prices = getCachedPriceIndex();
+  const prices = getCachedPrices();
   let byPrices = priceSignatures.get(db);
   if (!byPrices) priceSignatures.set(db, (byPrices = new WeakMap()));
   let sig = byPrices.get(prices);

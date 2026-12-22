@@ -1,7 +1,7 @@
 /**
  * The share question's answer on the server (owner 2026-12-06): it switches on what was ticked, closes the question
- * for good whatever the answer, and both survive a restart through the settings file. While EDEXO-API is "coming soon"
- * (owner 2026-12-10) it cannot be switched on; EDEXO_API_URL (a local service) stands for it being online.
+ * for good whatever the answer, and both survive a restart through the settings file. While EDEXO-API is not
+ * answering it cannot be switched on; EDEXO_API_URL (a local service) stands for it being online.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
@@ -16,7 +16,6 @@ function setup() {
     store,
     persistUserPreferences: persist,
     uploads: {} as never,
-    hydrateGate: (() => null) as never,
   });
   return { store, persist, opts };
 }
@@ -65,11 +64,11 @@ describe("the share question on the server", () => {
   });
 });
 
-describe("while EDEXO-API is coming soon", () => {
+describe("while EDEXO-API is not answering", () => {
   it("its switch does not turn on, and a Share with both ticked turns on EDDN only", () => {
     vi.stubEnv("EDEXO_API_URL", "");
     const { store, opts } = setup();
-    expect(opts.setEdexoApiUploadEnabled!(true)).toEqual({ ok: false, error: "EDEXO-API is coming soon." });
+    expect(opts.setEdexoApiUploadEnabled!(true)).toEqual({ ok: false, error: "EDEXO-API is not answering right now." });
     expect(store.edexoApiUploadEnabled).toBe(false);
     expect(opts.setEdexoApiUploadEnabled!(false)).toEqual({ ok: true });
     opts.answerContributePrompt!({ eddn: true, edexoApi: true });

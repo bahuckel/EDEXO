@@ -245,10 +245,6 @@ export function loadReplacedTable(root: string): ReplacedTable | null {
   return table;
 }
 
-export function clearReplacedTable(): void {
-  cache = null;
-}
-
 const own = new Map<number, OwnReplaced>();
 let ownVersion = 0;
 

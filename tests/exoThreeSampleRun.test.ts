@@ -39,14 +39,11 @@ function newStore() {
     exoOrganicTracker: null,
     exoOrganicLastFix: null,
     footSessionBodyKey: null,
-    footSessionBodyNameNorm: null,
-    footTravelOdometerEnabled: false,
     firstFootfallBodies: new Set<string>(),
     surfaceSampleMarks: [] as unknown[],
     explorationScans: new Map<string, { surfaceGravity?: number; radius?: number }>(),
     surfaceShipMark: null,
     addSurfaceSampleMark() {},
-    beginFootTravelOdometerSession() {},
   } as never;
 }
 
