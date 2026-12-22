@@ -588,8 +588,8 @@ void TexFixTest(HMODULE hud, const std::wstring& dir) {
   dev->CreateRasterizerState(&rsd, &rs);
   Check(bbv && hdrRtv && hdrSrv && vs && psNan && psRead && smp && rs, "texture fix: the test's targets and shaders");
 
-  // The texture fix for the read shader (by its fingerprint, FNV-1a 64 as the DLL takes it): its draw must read through
-  // a clamped copy of the wrap sampler.
+  // The texture fix for the read shader (by its fingerprint, FNV-1a 64 as the DLL takes it), with a `mode` line from
+  // before 1.4.9, which is skipped.
   unsigned long long fp = 1469598103934665603ull;
   if (prb) {
     const auto* b = static_cast<const unsigned char*>(prb->GetBufferPointer());
@@ -622,7 +622,7 @@ void TexFixTest(HMODULE hud, const std::wstring& dir) {
   if (bbv && hdrRtv) ExtTest({dev, ctx, swap, bbv, hdrRtv, hdrSrv, vs, psNan, psRead, smp, rs}, dir);
 #endif
 
-  // The texture fix, mode clean: an 8x8 picture, read point by point by the listed shader into a 64x64 target. Columns
+  // The texture fix: an 8x8 picture, read point by point by the listed shader into a 64x64 target. Columns
   // 0-1 red with alpha 3 (an island of its own), column 2 empty, column 3 red with alpha 3 touching columns 4-7, green
   // with alpha 255. Floor 8: all alpha 3 reads 0 (colour kept); floor 0 (a live change, the copy made again): alpha 3
   // again; island 8: only the lone island's alpha reads 0.
@@ -691,25 +691,25 @@ void TexFixTest(HMODULE hud, const std::wstring& dir) {
       ctx->Unmap(ost, 0);
     }
   };
-  snprintf(fix, sizeof(fix), "fix = 1\r\nmode = clean\r\nfloor = 8\r\nisland = 0\r\nps = %016llX\r\n", fp);
+  snprintf(fix, sizeof(fix), "fix = 1\r\nfloor = 8\r\nisland = 0\r\nps = %016llX\r\n", fp);
   WriteFileBytes(dir + L"\\texture_fix.ini", fix, static_cast<DWORD>(strlen(fix)));
   Sleep(800);
   uint32_t left = 0, right = 0;
   readBoth(&left, &right);
   Check(left == 0x000000FFu && inner == 0x000000FFu && right == 0xFF00FF00u,
-        "texture fix, clean, floor 8: alpha 3 read as 0 (red kept), alpha 255 untouched");
-  snprintf(fix, sizeof(fix), "fix = 1\r\nmode = clean\r\nfloor = 0\r\nisland = 0\r\nps = %016llX\r\n", fp);
+        "texture fix, floor 8: alpha 3 read as 0 (red kept), alpha 255 untouched");
+  snprintf(fix, sizeof(fix), "fix = 1\r\nfloor = 0\r\nisland = 0\r\nps = %016llX\r\n", fp);
   WriteFileBytes(dir + L"\\texture_fix.ini", fix, static_cast<DWORD>(strlen(fix)));
   Sleep(800);
   readBoth(&left, &right);
   Check(left == 0x030000FFu && inner == 0x030000FFu && right == 0xFF00FF00u,
-        "texture fix, clean, floor 0 (changed live): alpha 3 kept");
-  snprintf(fix, sizeof(fix), "fix = 1\r\nmode = clean\r\nfloor = 0\r\nisland = 8\r\nps = %016llX\r\n", fp);
+        "texture fix, floor 0 (changed live): alpha 3 kept");
+  snprintf(fix, sizeof(fix), "fix = 1\r\nfloor = 0\r\nisland = 8\r\nps = %016llX\r\n", fp);
   WriteFileBytes(dir + L"\\texture_fix.ini", fix, static_cast<DWORD>(strlen(fix)));
   Sleep(800);
   readBoth(&left, &right);
   Check(left == 0x000000FFu && inner == 0x030000FFu && right == 0xFF00FF00u,
-        "texture fix, clean, island 8: the lone faint island read with alpha 0, the faint texels touching green kept 3");
+        "texture fix, island 8: the lone faint island read with alpha 0, the faint texels touching green kept 3");
   snprintf(fix, sizeof(fix), "fix = 0\r\n");
   WriteFileBytes(dir + L"\\texture_fix.ini", fix, static_cast<DWORD>(strlen(fix)));
   Sleep(800);
@@ -1045,12 +1045,12 @@ int wmain(int argc, wchar_t** argv) {
         "log: a device made on another thread after the draws is not watched");
   Check(log.find("pinned in memory: yes") != std::string::npos, "log: the DLL pinned itself in memory");
   Check(log.find("texture fix: made texture_fix.ini with the defaults") != std::string::npos &&
-            log.find("texture fix: on, mode clamp, pixel shaders ") != std::string::npos &&
-            log.find("-> a clamped copy") != std::string::npos,
-        "log: texture_fix.ini made with the defaults, the test's settings read, a clamped copy made");
-  Check(log.find("texture fix: made texture_fix.ini with the defaults (on, clean, alpha below 3/255 made 0, and islands "
+            log.find("texture fix: on (alpha below 3/255 made 0, and islands whose strongest texel is below 8/255), "
+                     "pixel shaders ") != std::string::npos,
+        "log: texture_fix.ini made with the defaults, the test's settings read, a `mode` line skipped");
+  Check(log.find("texture fix: made texture_fix.ini with the defaults (on, alpha below 3/255 made 0, and islands "
                  "whose strongest texel is below 8/255, 3 shaders)") != std::string::npos &&
-            log.find("texture fix: on, mode clean (alpha below 8/255 made 0), pixel shaders") != std::string::npos &&
+            log.find("texture fix: on (alpha below 8/255 made 0), pixel shaders") != std::string::npos &&
             log.find("-> a clean copy (alpha below 8/255 made 0)") != std::string::npos &&
             log.find("-> a clean copy (alpha below 0/255 made 0)") != std::string::npos &&
             log.find("-> a clean copy (alpha below 0/255 made 0, and islands whose strongest texel is below 8/255); 16 "
@@ -1059,7 +1059,7 @@ int wmain(int argc, wchar_t** argv) {
                      "16-32: 0 (0), 33-128: 0 (0), 129-255: 1 (40)") != std::string::npos &&
             log.find("mip 0 (8x8) alpha 0: 8, 1-2: 0, 3-8: 24, 9-32: 0, 33-128: 0, 129-254: 0, 255: 32") !=
                 std::string::npos,
-        "log: mode clean read, the picture's alpha counted once, its copy made for floor 8, floor 0 and island 8");
+        "log: the settings read, the picture's alpha counted once, its copy made for floor 8, floor 0 and island 8");
 #ifdef EDEXO_HUD_EXT
   ExtLogTest(log);
 #endif

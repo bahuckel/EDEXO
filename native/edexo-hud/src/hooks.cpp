@@ -496,9 +496,9 @@ void STDMETHODCALLTYPE H_VSSetShader(ID3D11DeviceContext* ctx, ID3D11VertexShade
 // The game wrote a resource on its own context (the texture fix makes a clean copy of it again).
 inline bool Tw(ID3D11DeviceContext* ctx) { return !g_overlayBusy && !g_off && ctx == g_ctx; }
 
-// The texture fix (texfix.h) at a draw of one of its pixel shaders: 1 samplers swapped, 2 the draw skipped (mode hide).
-inline int Tf(ID3D11DeviceContext* ctx) {
-  return g_tfActive && !g_overlayBusy && !g_off && ctx == g_ctx ? TexFixBefore(ctx) : 0;
+// The texture fix (texfix.h) at a draw of one of its pixel shaders: whether its textures were swapped.
+inline bool Tf(ID3D11DeviceContext* ctx) {
+  return g_tfActive && !g_overlayBusy && !g_off && ctx == g_ctx && TexFixBefore(ctx);
 }
 
 // The pixel shaders the device created, by their fingerprint (created on any thread, asked for on the render thread).
@@ -523,45 +523,41 @@ void STDMETHODCALLTYPE H_PSSetShader(ID3D11DeviceContext* ctx, ID3D11PixelShader
 }
 
 void STDMETHODCALLTYPE H_DrawIndexed(ID3D11DeviceContext* ctx, UINT count, UINT start, INT base) {
-  const int tf = Tf(ctx);
-  if (tf == 2) return;  // texture fix, mode hide (a test)
+  const bool tf = Tf(ctx);
   g_args = {"DrawIndexed", count, 1, start, 0, base, true};
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, 1);
   Orig<DrawIndexed_t>(ctx, kSlotDrawIndexed)(ctx, count, start, base);
   if (swapped) GuardAfterDraw(ctx);
-  if (tf == 1) TexFixAfter(ctx);
+  if (tf) TexFixAfter(ctx);
 }
 
 void STDMETHODCALLTYPE H_Draw(ID3D11DeviceContext* ctx, UINT count, UINT start) {
-  const int tf = Tf(ctx);
-  if (tf == 2) return;  // texture fix, mode hide (a test)
+  const bool tf = Tf(ctx);
   g_args = {"Draw", count, 1, start, 0, 0, false};
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, 1);
   Orig<Draw_t>(ctx, kSlotDraw)(ctx, count, start);
   if (swapped) GuardAfterDraw(ctx);
-  if (tf == 1) TexFixAfter(ctx);
+  if (tf) TexFixAfter(ctx);
 }
 
 void STDMETHODCALLTYPE H_DrawIndexedInstanced(ID3D11DeviceContext* ctx, UINT count, UINT instances, UINT start,
                                               INT base, UINT startInstance) {
-  const int tf = Tf(ctx);
-  if (tf == 2) return;  // texture fix, mode hide (a test)
+  const bool tf = Tf(ctx);
   g_args = {"DrawIndexedInstanced", count, instances, start, startInstance, base, true};
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, instances);
   Orig<DrawIndexedInstanced_t>(ctx, kSlotDrawIndexedInstanced)(ctx, count, instances, start, base, startInstance);
   if (swapped) GuardAfterDraw(ctx);
-  if (tf == 1) TexFixAfter(ctx);
+  if (tf) TexFixAfter(ctx);
 }
 
 void STDMETHODCALLTYPE H_DrawInstanced(ID3D11DeviceContext* ctx, UINT count, UINT instances, UINT start,
                                        UINT startInstance) {
-  const int tf = Tf(ctx);
-  if (tf == 2) return;  // texture fix, mode hide (a test)
+  const bool tf = Tf(ctx);
   g_args = {"DrawInstanced", count, instances, start, startInstance, 0, false};
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, instances);
   Orig<DrawInstanced_t>(ctx, kSlotDrawInstanced)(ctx, count, instances, start, startInstance);
   if (swapped) GuardAfterDraw(ctx);
-  if (tf == 1) TexFixAfter(ctx);
+  if (tf) TexFixAfter(ctx);
 }
 
 // ---- the texture fix's hooks -------------------------------------------------------------------------------------------
@@ -590,17 +586,15 @@ HRESULT STDMETHODCALLTYPE H_CreatePS(ID3D11Device* dev, const void* code, SIZE_T
 }
 
 void STDMETHODCALLTYPE H_DrawIndexedInstancedIndirect(ID3D11DeviceContext* ctx, ID3D11Buffer* buf, UINT offset) {
-  const int tf = Tf(ctx);
-  if (tf == 2) return;  // texture fix, mode hide (a test)
+  const bool tf = Tf(ctx);
   Orig<DrawIndirect_t>(ctx, kSlotDrawIndexedInstancedIndirect)(ctx, buf, offset);
-  if (tf == 1) TexFixAfter(ctx);
+  if (tf) TexFixAfter(ctx);
 }
 
 void STDMETHODCALLTYPE H_DrawInstancedIndirect(ID3D11DeviceContext* ctx, ID3D11Buffer* buf, UINT offset) {
-  const int tf = Tf(ctx);
-  if (tf == 2) return;  // texture fix, mode hide (a test)
+  const bool tf = Tf(ctx);
   Orig<DrawIndirect_t>(ctx, kSlotDrawInstancedIndirect)(ctx, buf, offset);
-  if (tf == 1) TexFixAfter(ctx);
+  if (tf) TexFixAfter(ctx);
 }
 
 void STDMETHODCALLTYPE H_CopySubresourceRegion(ID3D11DeviceContext* ctx, ID3D11Resource* dst, UINT dstSub, UINT x,
@@ -630,8 +624,7 @@ void STDMETHODCALLTYPE H_GenerateMips(ID3D11DeviceContext* ctx, ID3D11ShaderReso
   Orig<GenerateMips_t>(ctx, kSlotGenerateMips)(ctx, v);
 }
 
-void** g_devCopy = nullptr;  // the live copies given to the watched device and its context
-void** g_ctxCopy = nullptr;
+void** g_ctxCopy = nullptr;  // the live copy given to the watched device's context
 void* g_drawFn = nullptr;  // what the context's table holds for Draw (EdexoHud_Debug)
 
 }  // namespace
@@ -727,7 +720,6 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
   g_dev = dev;
   devThread = GetCurrentThreadId();
   g_ctx = immediate;
-  g_devCopy = devCopy;
   g_ctxCopy = ctxCopy;
   g_drawFn = ctxCopy[kSlotDraw];
   Log("  watching device %p, context %p", static_cast<void*>(dev), static_cast<void*>(immediate));

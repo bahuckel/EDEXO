@@ -6,14 +6,13 @@
 // alpha removed them too but cut the atmosphere glow, which is as faint; a band along the pictures' edges changed
 // nothing (the icons draw from the pictures' middle). The junk lies in faint islands apart from the shapes.
 //
-// Mode clean (the fix): for the draws of the listed pixel shaders, each picture they read is copied once on the GPU
+// The fix: for the draws of the listed pixel shaders, each picture they read is copied once on the GPU
 // (every mip, alpha below the floor made 0, colour kept), its faint islands made empty on the CPU (texels with alpha that
 // touch, whose strongest is below the island setting), and the copy is bound in its place for the draw; the game's view is
 // put back after. A copy is made again when a setting changes or the game writes the picture. The copies stay on the GPU;
-// only counts of their alpha and islands are logged. Mode clamp (an earlier test) binds clamped copies of the samplers;
-// hide (test only) skips those draws. Settings in texture_fix.ini beside the log (made on the first run), read again
-// within a second of a change: fix = 1 / 0, mode, floor (0-255), island (0-255), ps = fingerprints. Our own fix, found
-// from the game's draws; nothing of anyone else's.
+// only counts of their alpha and islands are logged. Settings in texture_fix.ini beside the log (made on the first run),
+// read again within a second of a change: fix = 1 / 0, floor (0-255), island (0-255), ps = fingerprints (a `mode` line
+// from before is skipped). Our own fix, found from the game's draws; nothing of anyone else's.
 #pragma once
 #include <d3d11.h>
 
@@ -26,8 +25,8 @@ void TexFixCheckFile(const std::wstring& dir);
 void TexFixPixelShader(uint64_t hash);
 // The bound pixel shader is one to fix (the hooks ask TexFixBefore only then).
 extern volatile bool g_tfActive;
-// At such a draw: 0 nothing done, 1 textures or samplers swapped (TexFixAfter puts the game's back), 2 skip the draw.
-int TexFixBefore(ID3D11DeviceContext* c);
+// At such a draw: whether its textures were swapped (TexFixAfter puts the game's back).
+bool TexFixBefore(ID3D11DeviceContext* c);
 void TexFixAfter(ID3D11DeviceContext* c);
 // The render thread: the game wrote this resource (copy, update, mips); a clean copy of it is made again.
 void TexFixWritten(ID3D11Resource* r);

@@ -25,7 +25,6 @@ volatile bool g_tfActive = false;
 namespace {
 
 constexpr int kMaxPs = 32;
-constexpr int kModeClamp = 1, kModeHide = 2, kModeClean = 3;
 // Owner tests 2026-12-17: floor 3 everywhere left the glow whole (and the streaks); floor 8 removed the streaks but cut
 // the glow, which is as faint as the junk. The junk lies apart from the shapes, so it goes by islands instead.
 constexpr int kDefaultFloor = 3;   // everywhere
@@ -41,24 +40,20 @@ const char kDefaultFile[] =
     "; (atmosphere, landable) are pictures whose empty parts still hold a tiny alpha; the map is so dark that the game\r\n"
     "; brightens it about a thousand times, and that faint colour shows as streaks.\r\n"
     "; fix: 1 on, 0 leaves the game as it is.\r\n"
-    "; mode: clean (the fix: the icons read from a copy of their pictures with the junk's alpha made 0),\r\n"
-    ";       clamp (an earlier test: the icons' sampler without wrap-around; did not help) or\r\n"
-    ";       hide (a test: those draws skipped, the icons vanish).\r\n"
-    "; floor: for clean, the alpha (0-255) below which a texel counts as empty anywhere in the picture (the atmosphere\r\n"
+    "; The icons are read from a copy of their pictures with the junk's alpha made 0.\r\n"
+    "; floor: the alpha (0-255) below which a texel counts as empty anywhere in the picture (the atmosphere\r\n"
     ";        glow is as faint as the junk, so a floor high enough for the junk cuts the glow).\r\n"
-    "; island: for clean, an island (texels with alpha that touch each other) whose strongest texel is below this alpha\r\n"
+    "; island: an island (texels with alpha that touch each other) whose strongest texel is below this alpha\r\n"
     ";        counts as empty: the junk lies in such islands apart from the shapes; the glow joins brighter texels.\r\n"
     ";        0: no islands made empty.\r\n"
     "; ps: the pixel shaders whose draws are fixed, by their fingerprints (FNV-1a 64 of the bytecode).\r\n"
     "fix = 1\r\n"
-    "mode = clean\r\n"
     "floor = 3\r\n"
     "island = 8\r\n"
     "ps = 855C469156AB997F, BD0FEB3276C8B2D7, 539A4858CE3A3477\r\n";
 
 struct Settings {
   bool on = true;
-  int mode = kModeClean;
   int floor = kDefaultFloor;
   int island = kDefaultIsland;
   uint64_t ps[kMaxPs] = {};
@@ -71,8 +66,7 @@ Settings g_set = [] {
   for (uint64_t h : kDefaultPs) s.ps[s.n++] = h;
   return s;
 }();
-volatile LONG g_mode = kModeClean;  // the render thread's copies
-volatile LONG g_floor = kDefaultFloor, g_island = kDefaultIsland;
+volatile LONG g_floor = kDefaultFloor, g_island = kDefaultIsland;  // the render thread's copies
 
 // What a clean copy is made with (one number, so a change of either makes it again).
 struct Params {
@@ -90,8 +84,6 @@ std::string ParamText(const Params& p) {
     snprintf(b, sizeof(b), "alpha below %d/255 made 0", p.floor);
   return b;
 }
-
-const char* ModeText(int m) { return m == kModeHide ? "hide (test)" : m == kModeClamp ? "clamp" : "clean"; }
 
 const char* FmtText(DXGI_FORMAT f) {
   switch (f) {
@@ -137,11 +129,9 @@ void Rel(T*& p) {
 }
 
 // ---- render thread ------------------------------------------------------------------------------------------------------
-std::unordered_map<ID3D11SamplerState*, ID3D11SamplerState*> r_clones;  // the game's sampler (held) -> ours (or itself)
-ID3D11SamplerState* r_savedSmp[kSlots] = {};
 ID3D11ShaderResourceView* r_savedSrv[kSlots] = {};
-int r_swapped = 0;  // 1 samplers, 2 textures: what TexFixAfter puts back
-volatile LONG g_fixed = 0, g_hidden = 0, g_cleanDraws = 0;  // draws since the last summary
+bool r_swapped = false;  // the clean copies are bound: TexFixAfter puts the game's back
+volatile LONG g_cleanDraws = 0;  // draws since the last summary
 
 // A game picture's clean copy, by the game's view of it (held, and so its picture).
 struct Cleaned {
@@ -161,35 +151,6 @@ ID3D11RasterizerState* r_rs = nullptr;
 ID3D11BlendState* r_bs = nullptr;
 ID3D11DepthStencilState* r_dss = nullptr;
 bool r_pipeTried = false, r_pipeOk = false;
-
-bool Wraps(D3D11_TEXTURE_ADDRESS_MODE a) {
-  return a == D3D11_TEXTURE_ADDRESS_WRAP || a == D3D11_TEXTURE_ADDRESS_MIRROR ||
-         a == D3D11_TEXTURE_ADDRESS_MIRROR_ONCE;
-}
-
-ID3D11SamplerState* Clamped(ID3D11DeviceContext* c, ID3D11SamplerState* s) {
-  if (!s) return nullptr;
-  auto it = r_clones.find(s);
-  if (it != r_clones.end()) return it->second;
-  D3D11_SAMPLER_DESC d{};
-  s->GetDesc(&d);
-  ID3D11SamplerState* out = s;
-  if (Wraps(d.AddressU) || Wraps(d.AddressV) || Wraps(d.AddressW)) {
-    const D3D11_TEXTURE_ADDRESS_MODE was[3] = {d.AddressU, d.AddressV, d.AddressW};
-    d.AddressU = d.AddressV = d.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-    ID3D11Device* dev = nullptr;
-    c->GetDevice(&dev);
-    ID3D11SamplerState* mine = nullptr;
-    if (dev && SUCCEEDED(dev->CreateSamplerState(&d, &mine)) && mine) out = mine;
-    if (dev) dev->Release();
-    Log("texture fix: sampler filter 0x%X, address %d %d %d, aniso %u -> %s", static_cast<unsigned>(d.Filter),
-        static_cast<int>(was[0]), static_cast<int>(was[1]), static_cast<int>(was[2]), d.MaxAnisotropy,
-        out != s ? "a clamped copy" : "NOT copied (kept as it is)");
-  }
-  s->AddRef();  // held, so its address is never another sampler's
-  r_clones.emplace(s, out);
-  return out;
-}
 
 // Every piece of state the copy pass touches, as the game had it.
 struct Saved {
@@ -287,7 +248,7 @@ bool Pipeline(ID3D11Device* dev) {
              SUCCEEDED(dev->CreatePixelShader(kTexFixPs, sizeof(kTexFixPs), nullptr, &r_ps)) &&
              SUCCEEDED(dev->CreateBuffer(&bd, nullptr, &r_cb)) && SUCCEEDED(dev->CreateRasterizerState(&rd, &r_rs)) &&
              SUCCEEDED(dev->CreateBlendState(&bld, &r_bs)) && SUCCEEDED(dev->CreateDepthStencilState(&dsd, &r_dss));
-  if (!r_pipeOk) Log("texture fix: the copy pass could not be made; mode clean does nothing");
+  if (!r_pipeOk) Log("texture fix: the copy pass could not be made; the fix does nothing");
   return r_pipeOk;
 }
 
@@ -561,56 +522,31 @@ ID3D11ShaderResourceView* CleanFor(ID3D11DeviceContext* c, ID3D11ShaderResourceV
   return e.out ? e.out : v;
 }
 
-int BeforeImpl(ID3D11DeviceContext* c) {
-  const LONG mode = g_mode;
-  if (mode == kModeHide) {
-    InterlockedIncrement(&g_hidden);
-    return 2;
-  }
-  if (mode == kModeClean) {
-    c->PSGetShaderResources(0, kSlots, r_savedSrv);
-    ID3D11ShaderResourceView* mine[kSlots] = {};
-    bool any = false;
-    const Params p{static_cast<int>(g_floor), static_cast<int>(g_island)};
-    for (UINT i = 0; i < kSlots; ++i) {
-      mine[i] = CleanFor(c, r_savedSrv[i], p);
-      if (mine[i] != r_savedSrv[i]) any = true;
-    }
-    if (!any) {
-      for (auto*& v : r_savedSrv) Rel(v);
-      return 0;
-    }
-    c->PSSetShaderResources(0, kSlots, mine);
-    r_swapped = 2;
-    InterlockedIncrement(&g_cleanDraws);
-    return 1;
-  }
-  c->PSGetSamplers(0, kSlots, r_savedSmp);
-  ID3D11SamplerState* mine[kSlots] = {};
+bool BeforeImpl(ID3D11DeviceContext* c) {
+  c->PSGetShaderResources(0, kSlots, r_savedSrv);
+  ID3D11ShaderResourceView* mine[kSlots] = {};
   bool any = false;
+  const Params p{static_cast<int>(g_floor), static_cast<int>(g_island)};
   for (UINT i = 0; i < kSlots; ++i) {
-    mine[i] = Clamped(c, r_savedSmp[i]);
-    if (mine[i] != r_savedSmp[i]) any = true;
+    mine[i] = CleanFor(c, r_savedSrv[i], p);
+    if (mine[i] != r_savedSrv[i]) any = true;
   }
   if (!any) {
-    for (auto*& s : r_savedSmp) Rel(s);
-    return 0;
+    for (auto*& v : r_savedSrv) Rel(v);
+    return false;
   }
-  c->PSSetSamplers(0, kSlots, mine);
-  r_swapped = 1;
-  InterlockedIncrement(&g_fixed);
-  return 1;
+  c->PSSetShaderResources(0, kSlots, mine);
+  r_swapped = true;
+  InterlockedIncrement(&g_cleanDraws);
+  return true;
 }
 
 void AfterImpl(ID3D11DeviceContext* c) {
-  if (r_swapped == 2) {
+  if (r_swapped) {
     c->PSSetShaderResources(0, kSlots, r_savedSrv);
     for (auto*& v : r_savedSrv) Rel(v);
-  } else if (r_swapped == 1) {
-    c->PSSetSamplers(0, kSlots, r_savedSmp);
-    for (auto*& s : r_savedSmp) Rel(s);
   }
-  r_swapped = 0;
+  r_swapped = false;
 }
 
 // ---- the settings file --------------------------------------------------------------------------------------------------
@@ -634,7 +570,6 @@ Settings Read(const std::wstring& path) {
       if (eq == std::wstring::npos) continue;
       const std::wstring k = Trim(l.substr(0, eq)), v = Trim(l.substr(eq + 1));
       if (k == L"fix") s.on = v != L"0";
-      else if (k == L"mode") s.mode = v == L"hide" ? kModeHide : v == L"clamp" ? kModeClamp : kModeClean;
       else if (k == L"floor") s.floor = std::clamp(_wtoi(v.c_str()), 0, 255);
       else if (k == L"island") s.island = std::clamp(_wtoi(v.c_str()), 0, 255);
       else if (k == L"ps") {
@@ -673,7 +608,7 @@ void TexFixCheckFile(const std::wstring& dir) {
       DWORD wrote = 0;
       WriteFile(h, kDefaultFile, sizeof(kDefaultFile) - 1, &wrote, nullptr);
       CloseHandle(h);
-      Log("texture fix: made texture_fix.ini with the defaults (on, clean, %s, %zu shaders)",
+      Log("texture fix: made texture_fix.ini with the defaults (on, %s, %zu shaders)",
           ParamText(Params{kDefaultFloor, kDefaultIsland}).c_str(),
           sizeof(kDefaultPs) / sizeof(kDefaultPs[0]));
     }
@@ -687,7 +622,6 @@ void TexFixCheckFile(const std::wstring& dir) {
   ReleaseSRWLockExclusive(&g_lock);
   InterlockedExchange(&g_floor, s.floor);
   InterlockedExchange(&g_island, s.island);
-  InterlockedExchange(&g_mode, s.mode);
   if (!s.on) g_tfActive = false;  // at once; a shader bound before stays unfixed until the next PSSetShader anyway
   std::string list;
   for (int i = 0; i < s.n; ++i) {
@@ -695,9 +629,7 @@ void TexFixCheckFile(const std::wstring& dir) {
     snprintf(b, sizeof(b), "%s%016llX", i ? ", " : "", static_cast<unsigned long long>(s.ps[i]));
     list += b;
   }
-  const std::string params =
-      s.mode == kModeClean ? " (" + ParamText(Params{s.floor, s.island}) + ")" : std::string();
-  Log("texture fix: %s, mode %s%s, pixel shaders %s", s.on ? "on" : "off", ModeText(s.mode), params.c_str(),
+  Log("texture fix: %s (%s), pixel shaders %s", s.on ? "on" : "off", ParamText(Params{s.floor, s.island}).c_str(),
       list.empty() ? "(none)" : list.c_str());
 }
 
@@ -712,7 +644,7 @@ void TexFixPixelShader(uint64_t hash) {
   g_tfActive = active;
 }
 
-int TexFixBefore(ID3D11DeviceContext* c) {
+bool TexFixBefore(ID3D11DeviceContext* c) {
   __try {
     return BeforeImpl(c);
   } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -722,7 +654,7 @@ int TexFixBefore(ID3D11DeviceContext* c) {
     AcquireSRWLockExclusive(&g_lock);
     g_set.on = false;
     ReleaseSRWLockExclusive(&g_lock);
-    return 0;
+    return false;
   }
 }
 
@@ -741,8 +673,6 @@ void TexFixWritten(ID3D11Resource* r) {
 }
 
 void TexFixLogStats() {
-  const LONG fixed = InterlockedExchange(&g_fixed, 0), hidden = InterlockedExchange(&g_hidden, 0),
-             cleaned = InterlockedExchange(&g_cleanDraws, 0);
-  if (fixed || hidden || cleaned)
-    Log("  texture fix: %ld draws read clean copies, %ld read clamped, %ld hidden", cleaned, fixed, hidden);
+  const LONG cleaned = InterlockedExchange(&g_cleanDraws, 0);
+  if (cleaned) Log("  texture fix: %ld draws read clean copies", cleaned);
 }
