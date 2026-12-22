@@ -2,6 +2,7 @@ import { achievementMarkTitle, codexFirstTitle, codexMarkTitle, rareColourOf, ra
 import { useState, type ReactNode } from "react";
 import { Flag } from "lucide-react";
 import type { BodyComputed, PlanetScan } from "@shared/types";
+import { byChance } from "@shared/candidateOrder";
 import { settledMultiplier } from "@shared/footfallValue";
 import {
   candidateMorphColorShortLabel,
@@ -54,13 +55,7 @@ export function orderRows(items: readonly Match[], ctx: RowContextValue): Match[
       const ra = a.p ? a.p.rank : 9;
       const rb = b.p ? b.p.rank : 9;
       if (ra !== rb) return ra - rb;
-      const ca = a.m.presenceProbabilityPercent ?? -1;
-      const cb = b.m.presenceProbabilityPercent ?? -1;
-      if (ca !== cb) return cb - ca;
-      const ba = a.m.chanceBeforeRecal ?? ca;
-      const bb = b.m.chanceBeforeRecal ?? cb;
-      if (ba !== bb) return bb - ba;
-      return a.i - b.i;
+      return byChance(a.m, b.m) || a.i - b.i;
     })
     .map((x) => x.m);
 }

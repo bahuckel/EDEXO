@@ -39,7 +39,6 @@ const loadHud = () => loadHudModule<HudApi>();
 const body = (key: string, name: string, matches: unknown[], extra: Record<string, unknown> = {}) => ({
   state: { key, bodyName: name, biologicalSignals: 4, dssComplete: true, organicGenusLocks: [], ...extra },
   tabLabel: name,
-  genusLikelihoods: [{ genus: "Stratum" }, { genus: "Tussock" }, { genus: "Bacterium" }],
   matches,
 });
 const match = (genus: string, species: string, cr: number, extra: Record<string, unknown> = {}) => ({
@@ -88,15 +87,12 @@ describe("HUD candidates", () => {
     const snap = {
       exoOverlayFocusBodyKey: "1:2",
       bodies: [
-        {
-          ...body("1:2", "A 2", [
-            match("Aleoida", "arcus", 1),
-            match("Stratum", "tectonicas", 1, { organicAnalysisComplete: true }),
-            match("Tussock", "propagito", 1),
-            match("Osseus", "discus", 1),
-          ]),
-          genusLikelihoods: [],
-        },
+        body("1:2", "A 2", [
+          match("Aleoida", "arcus", 1),
+          match("Stratum", "tectonicas", 1, { organicAnalysisComplete: true }),
+          match("Tussock", "propagito", 1),
+          match("Osseus", "discus", 1),
+        ]),
       ],
       exoOrganicOverlay: { visible: true, trackingBodyKey: "1:2", speciesDisplay: "Tussock propagito", sampleCount: 1 },
     };
@@ -159,23 +155,22 @@ describe("HUD candidates", () => {
     expect(mark("Stratum")).toBeNull();
   });
 
-  /** The solver names genera by data folder; the rows must follow its order, not the delivered one. */
-  it("lists rows in the solver's genus order, matched by data folder", () => {
+  /** The server sends them in the app's order (wsChannels.ts slimBodyForHud). */
+  it("lists rows as they are delivered", () => {
     HUD.render({
       exoOverlayFocusBodyKey: "1:2",
       bodies: [
         {
           ...body("1:2", "A 2", [
-            match("Bacterium", "cerbrus", 1, { entry: { genus: "Bacterium", genusDataDir: "bacterium", displayName: "Bacterium cerbrus" } }),
-            match("Brain Trees", "roseum", 1, { entry: { genus: "Brain Trees", genusDataDir: "brain-tree", displayName: "Roseum Brain Tree" } }),
+            match("Osseus", "discus", 1),
+            match("Aleoida", "arcus", 1),
           ]),
-          genusLikelihoods: [{ genus: "brain-tree" }, { genus: "bacterium" }],
         },
       ],
     });
     const rows = [...document.querySelectorAll(".hud-list li")].map((li) => li.textContent ?? "");
-    expect(rows[0]).toContain("Brain Trees");
-    expect(rows[1]).toContain("Bacterium");
+    expect(rows[0]).toContain("Osseus");
+    expect(rows[1]).toContain("Aleoida");
   });
 
   /** Seen live 2026-10-01: the HUD printed 12,934,900 CR beside the app's 64.7 M ×5 for the same row. */

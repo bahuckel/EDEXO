@@ -204,33 +204,25 @@ function Candidates({ d }: { d: HudSnapshot }) {
   const sig = st.biologicalSignals;
   const bioZero = sig === 0;
   const eo = d.exoOrganicOverlay;
-  const rows: { m: Match; prog: Progress | null; idx: number; rank: number; cr: number }[] = [];
+  const rows: { m: Match; prog: Progress | null; cr: number }[] = [];
   for (const m of bc.matches || []) {
     const prog = speciesProgress(m, st, eo, pick.key);
     // As the app's list (BodyPane likelyMatches): an unlikely species he sampled here stays, with its banner.
     if (m.unlikely && m.sampledHere !== true && !(prog && prog.confirmed)) continue;
-    rows.push({ m, prog, idx: 0, rank: 0, cr: 0 });
+    rows.push({ m, prog, cr: 0 });
   }
-  // The app's order (genus likelihood from the co-occurrence solver, then as delivered), or by
+  // As delivered, which is the app's order by chance (server/wsChannels.ts slimBodyForHud), or by
   // credits when the owner has asked for the value lens.
   const byValue = pref("edexoHudCandOrder", "likelihood") === "value";
-  const rank: Record<string, number> = {};
-  (bc.genusLikelihoods || []).forEach((l, idx) => {
-    if (l && l.genus) rank[norm(l.genus)] = idx;
-  });
   // Priced as the app prices it: ×5 once nobody has landed here, ×1 once somebody has, the list
   // price tagged "×1 ?" while nothing has said (server/wsChannels.ts slimBodyForHud).
   const foot = bc.footfall || "unknown";
   const mult = foot === "unwalked" ? 5 : 1;
   const multTag = foot === "unwalked" ? "×5" : foot === "walked" ? "×1" : "×1 ?";
-  rows.forEach((r, idx) => {
-    r.idx = idx;
-    // The solver keys genera by data folder ("brain-tree"), not by display name ("Brain Trees").
-    const g = norm(r.m.entry?.genusDataDir || r.m.entry?.genus);
-    r.rank = Object.prototype.hasOwnProperty.call(rank, g) ? rank[g]! : 9999;
+  rows.forEach((r) => {
     r.cr = r.m.priceCredits != null && isFinite(r.m.priceCredits) ? Number(r.m.priceCredits) * mult : -1;
   });
-  rows.sort((a, b) => (byValue ? b.cr - a.cr || a.idx - b.idx : a.rank - b.rank || a.idx - b.idx));
+  if (byValue) rows.sort((a, b) => b.cr - a.cr);
   const xCount = bioZero ? 0 : rows.length;
   /*
     Candidate settings (owner, 2026-11-05): the species being sampled first (on unless switched off), the scanned ones

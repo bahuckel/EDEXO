@@ -226,14 +226,34 @@ describe("socket channels: slim snapshots per client kind", () => {
     expect(slimBodyForHud(b).footfall).toBeUndefined();
   });
 
-  it("carries the solver's genus order to the HUD, names only", () => {
-    const b = body("1:2");
-    (b as unknown as Record<string, unknown>).genusLikelihoods = [
-      { genus: "brain-tree", probability: 0.9, unmeasured: false },
-      { genus: "bacterium", probability: 0.4, unmeasured: false },
-    ];
-    expect(slimBodyForHud(b).genusLikelihoods).toEqual([{ genus: "brain-tree" }, { genus: "bacterium" }]);
-    expect(slimBodyForHud(body("1:3")).genusLikelihoods).toBeUndefined();
+  describe("the order of the HUD's rows", () => {
+    const hudOrder = (rows: [genus: string, pct: number | null, before?: number][], solver: string[] = []) => {
+      const b = body("1:2") as unknown as Record<string, unknown>;
+      b.matches = rows.map(([g, p, before]) => ({
+        entry: { id: g, displayName: g, genus: g, genusDataDir: g },
+        presenceProbabilityPercent: p,
+        ...(before != null ? { chanceBeforeRecal: before } : {}),
+      }));
+      b.genusLikelihoods = solver.map((genus) => ({ genus, probability: 0.5, unmeasured: false }));
+      return slimBodyForHud(b as unknown as BodyComputed).matches!.map((m) => m.entry.id);
+    };
+
+    it("is by chance, as the app lists them, whatever the solver says (Fungoida 12 % stood above Osseus 56 %)", () => {
+      const rows: [string, number][] = [["aleoida", 19], ["fungoida", 12], ["osseus", 56], ["stratum", 88]];
+      expect(hudOrder(rows, ["stratum", "fungoida", "osseus", "aleoida"])).toEqual(["stratum", "osseus", "aleoida", "fungoida"]);
+    });
+
+    it("breaks a tie as the app does, with the chance before the correction", () => {
+      expect(hudOrder([["a", 99.5, 80], ["b", 99.5, 95]])).toEqual(["b", "a"]);
+    });
+
+    it("puts rows without a chance last, by the solver, then as delivered", () => {
+      expect(hudOrder([["x", null], ["y", null], ["z", null], ["m", 3]], ["y"])).toEqual(["m", "y", "x", "z"]);
+    });
+
+    it("sends the rows in order, not the solver's list", () => {
+      expect("genusLikelihoods" in slimBodyForHud(body("1:3"))).toBe(false);
+    });
   });
 
   it("slims a body far below its full size", () => {

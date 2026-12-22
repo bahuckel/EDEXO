@@ -118,7 +118,6 @@ describe("the radar's own frame", () => {
           organicGenusLocks: [],
         },
         tabLabel: "A 1 a",
-        genusLikelihoods: [{ genus: "Stratum" }],
         matches: [
           { entry: { genus: "Stratum", displayName: "Stratum tectonicas" }, priceCredits: 19_010_800 },
         ],
@@ -157,7 +156,6 @@ describe("the radar's own frame", () => {
     const focus = {
       state: { key: "b1", bodyName: "A 1 a", biologicalSignals: 3, dssComplete: true, organicGenusLocks: [] },
       tabLabel: "A 1 a",
-      genusLikelihoods: [{ genus: "Stratum" }],
       matches: [{ entry: { genus: "Stratum", displayName: "Stratum tectonicas" }, priceCredits: 19_010_800 }],
     };
     const live = (n: number, m: number) => ({ ...overlay(m), trackingBodyKey: "b1", sampleCount: n });

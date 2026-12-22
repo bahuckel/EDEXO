@@ -10,6 +10,7 @@
 import { createHash } from "node:crypto";
 import { lazyDetailOf } from "./lazyMatchDetail.js";
 import type { AppSnapshot, BodyComputed, LazyFieldVersions } from "../shared/types.js";
+import { byChance } from "../shared/candidateOrder.js";
 import { footfallCertainty, type FootfallCertainty } from "../shared/footfallValue.js";
 
 /**
@@ -146,6 +147,13 @@ function hudFootfall(b: BodyComputed): { footfall?: FootfallCertainty } {
   return c === "unknown" ? {} : { footfall: c };
 }
 
+/** The rows as the app lists them: by chance; those without one by the co-occurrence solver's genus order, then as delivered. */
+function hudRowOrder(b: BodyComputed): BodyComputed["matches"] {
+  const solver = new Map((b.genusLikelihoods ?? []).map((l, i) => [l.genus, i]));
+  const rank = (m: Match) => solver.get(m.entry.genusDataDir) ?? solver.size;
+  return [...b.matches].sort((x, y) => byChance(x, y) || rank(x) - rank(y));
+}
+
 export function slimBodyForHud(b: BodyComputed): Partial<BodyComputed> & { footfall?: FootfallCertainty } {
   const st = b.state;
   return {
@@ -167,21 +175,11 @@ export function slimBodyForHud(b: BodyComputed): Partial<BodyComputed> & { footf
     ...hudFootfall(b),
     // The "Unknown plant" rows (shared/unknownPlants.ts), as the app lists them.
     ...(b.unknownPlants?.length ? { unknownPlants: b.unknownPlants } : {}),
-    // The co-occurrence solver's genus order, most likely first: the HUD lists rows in it, as the app
-    // does. The order only; the HUD draws no number from it.
-    ...(b.genusLikelihoods?.length
-      ? {
-          genusLikelihoods: b.genusLikelihoods.map((l) => ({
-            genus: l.genus,
-          })) as BodyComputed["genusLikelihoods"],
-        }
-      : {}),
-    matches: b.matches.map((m) => ({
+    matches: hudRowOrder(b).map((m) => ({
       entry: {
         id: m.entry.id,
         displayName: m.entry.displayName,
         genus: m.entry.genus,
-        genusDataDir: m.entry.genusDataDir,
         // Rarity and new-codex marks for the candidate rows (guild tester, 2026-09-30): the tier only.
         ...(m.entry.rarity ? { rarity: { tier: m.entry.rarity.tier } } : {}),
       },
