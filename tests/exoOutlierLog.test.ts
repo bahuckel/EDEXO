@@ -171,6 +171,20 @@ describe("rankedLow", () => {
     expect(rec.rank).toBe(3);
   });
 
+  it("judges the app's own number, not the 100 % a sampled plant is shown with", () => {
+    const n = recordExoOutliersForBody({
+      body: bodyWith("Stratum tectonicas"),
+      matches: [
+        matchFor("bacterium_bacterium_aurasus", 90),
+        matchFor("bacterium_bacterium_cerbrus", 70),
+        { ...matchFor("stratum_stratum_tectonicas", 100), chanceBeforeSample: 5 } as SpeciesMatch,
+      ],
+      db,
+    });
+    expect(n).toBe(1);
+    expect(JSON.parse(readFileSync(logPath, "utf8").trim()).rank).toBe(3);
+  });
+
   it("says nothing when the species is inside the top k", () => {
     const body = bodyWith("Stratum tectonicas");
     const n = recordExoOutliersForBody({

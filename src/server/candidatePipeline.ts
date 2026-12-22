@@ -29,7 +29,7 @@ import { journalHostObservationFromSpeciesContext } from "./journalHostObservati
 import { matchDatabaseToScan, type MatchDatabaseRun } from "./matchSpecies.js";
 import { loadSpatialCatalogue } from "./spatialCatalogue.js";
 import type { SpatialCatalogue } from "../shared/spatialGates.js";
-import { attachPresenceProbability, demoteBelowPresenceFloor, markSampledDespiteUnlikely } from "./presenceFloors.js";
+import { attachPresenceProbability, demoteBelowPresenceFloor, markSampledDespiteUnlikely, settleSampledChances } from "./presenceFloors.js";
 import { applyGenusBodySplit } from "./genusBodySplit.js";
 import { applyGenusPrior, rescueByGenusPrior, vetoUnseenGenera } from "./genusPrior.js";
 import { applyMeasuredOdds } from "./measuredOdds.js";
@@ -215,8 +215,9 @@ export function rankCandidates(
     7-signal body). After the map, so the floors and the fitted map see the numbers they were measured on.
   */
   if (!b.genusHints?.length) capGenusTotals(matches);
-  // Last: more candidate genera than signals, and each one's chance against the others (takeoverPower.ts).
+  // More candidate genera than signals: each one's chance against the others (takeoverPower.ts).
   applyTakeoverPower(matches, b, scan, ctx, db, root, asIfOn);
+  settleSampledChances(matches, b, db);
   return split;
 }
 

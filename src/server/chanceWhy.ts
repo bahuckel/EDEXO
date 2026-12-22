@@ -259,6 +259,13 @@ export function explainChances(
       // How often rows at this chance came true (1.2.19, F3): the trust in the number, not a reason for it.
       // Judged on the chance as shown: the table was built on the corrected chances (chanceCalibration.ts); a corrected
       // row says what it was (chanceRecalibration.ts, 2026-11-02).
+      if (m.chanceBeforeSample !== undefined) {
+        const before = m.chanceBeforeSample;
+        const said = before == null ? "" : `; without that the app gives it ${shortPct(before)}`;
+        lines.push({ label: `you sampled it on this body${said}`, weight: null, kind: "calibration" });
+        m.chanceWhy = lines;
+        continue;
+      }
       const takeover = takeoverNote(m);
       if (takeover) {
         // The bands below were measured on the chances without the rivals: they say nothing about this one.

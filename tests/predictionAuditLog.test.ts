@@ -90,6 +90,19 @@ describe("recording the narrowing", () => {
     expect(rec.stages[0]!.offered[0]!.speciesId).toBe("frutexa_acus");
   });
 
+  it("records the app's own number for a sampled plant, not the 100 % it is shown with", () => {
+    recordPredictionForBody({
+      body: body(),
+      matches: [{ ...m("frutexa_acus", "Frutexa", 100), chanceBeforeSample: 12 } as SpeciesMatch, m("tussock_cultro", "Tussock", 30)],
+      db,
+    });
+    const offered = predictionRecords()[0]!.stages[0]!.offered;
+    expect(offered.map((o) => [o.speciesId, o.rank, o.percent])).toEqual([
+      ["tussock_cultro", 1, 30],
+      ["frutexa_acus", 2, 12],
+    ]);
+  });
+
   it("does not write a stage when nothing changed", () => {
     // The snapshot rebuilds constantly. An audit file that logged every rebuild would be useless.
     const matches = [m("frutexa_acus", "Frutexa", 40)];

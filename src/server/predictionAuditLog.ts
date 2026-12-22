@@ -44,6 +44,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync
 import path from "node:path";
 import { resolvePredictionAuditPath } from "./paths.js";
 import { collectOwnOrganicLockSpeciesIds } from "./organicLocks.js";
+import { predictedChance } from "./presenceFloors.js";
 import type { BodyExoState, SpeciesDatabase, SpeciesMatch } from "../shared/types.js";
 import type { SurfaceMark } from "./surfaceMarksFile.js";
 import { writeFileAtomic } from "./atomicWrite.js";
@@ -430,15 +431,13 @@ function stageOf(body: BodyExoState): PredictionStageName {
 
 function offersFrom(matches: SpeciesMatch[]): PredictionOffer[] {
   const shown = matches.filter((m) => !m.unlikely);
-  const ranked = [...shown].sort(
-    (a, b) => (b.presenceProbabilityPercent ?? -1) - (a.presenceProbabilityPercent ?? -1),
-  );
+  const ranked = [...shown].sort((a, b) => (predictedChance(b) ?? -1) - (predictedChance(a) ?? -1));
   const out: PredictionOffer[] = ranked.map((m, i) => ({
     speciesId: m.entry.id,
     name: m.entry.displayName,
     genus: m.entry.genus ?? "",
     rank: i + 1,
-    percent: m.presenceProbabilityPercent ?? null,
+    percent: predictedChance(m),
     unlikely: false,
     blockedBy: [],
   }));
@@ -449,7 +448,7 @@ function offersFrom(matches: SpeciesMatch[]): PredictionOffer[] {
       name: m.entry.displayName,
       genus: m.entry.genus ?? "",
       rank: null,
-      percent: m.presenceProbabilityPercent ?? null,
+      percent: predictedChance(m),
       unlikely: true,
       blockedBy: reasonsOf(m),
     });

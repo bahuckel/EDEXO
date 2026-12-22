@@ -189,3 +189,29 @@ describe("a plant sampled before the DSS", () => {
     expect(Math.abs(rivals - 200)).toBeLessThan(8);
   });
 });
+
+describe("a plant sampled here", () => {
+  const stratum: OrganicGenusLock = {
+    genusSymbol: "$Codex_Ent_Stratum_Genus_Name;",
+    genusLocalised: "Stratum",
+    speciesSymbol: "$Codex_Ent_Stratum_02_Name;",
+    speciesLocalised: "Stratum Paleas",
+    variantLocalised: "",
+  };
+  const paleas = (r: ReturnType<typeof run>) => r.matches.find((m) => m.entry.displayName === "Stratum paleas")!;
+
+  it("reads 100 %, says so in its [?], and keeps what the app gave it before", () => {
+    const r = run(ROCKY, 3, { locks: [stratum] });
+    const m = paleas(r);
+    expect(m.presenceProbabilityPercent).toBe(100);
+    expect(m.chanceBeforeSample).toBeGreaterThan(0);
+    expect(m.chanceBeforeSample).toBeLessThan(100);
+    expect(r.why("Stratum")).toEqual([expect.stringMatching(/^you sampled it on this body; without that the app gives it \d+(\.\d)? %$/)]);
+  });
+
+  it("leaves a plant copied from a sibling moon as a prediction", () => {
+    const m = paleas(run(ROCKY, 3, { locks: [{ ...stratum, fromSibling: true } as OrganicGenusLock] }));
+    expect(m.presenceProbabilityPercent).toBeLessThan(100);
+    expect(m.chanceBeforeSample).toBeUndefined();
+  });
+});

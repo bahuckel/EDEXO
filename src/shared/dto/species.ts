@@ -500,6 +500,11 @@ export interface SpeciesMatch {
   /** The chance before the correction to how often such rows came true (chanceRecalibration.ts): per row before a DSS, per genus after. */
   chanceBeforeRecal?: number;
   /**
+   * A species sampled on this body is shown at 100 %; this is the chance the app gave it (null: none). What the
+   * outlier log and the prediction audit judge, and what its [?] says.
+   */
+  chanceBeforeSample?: number | null;
+  /**
    * Share of its own genus this species holds, 0-100 — P(this species | this genus is here).
    *
    * The question changes after a DSS: `SAASignalsFound` names the genera, so "is Bacterium here" is

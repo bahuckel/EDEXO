@@ -499,13 +499,28 @@ export function markSampledDespiteUnlikely(
   b: BodyExoState,
   db: SpeciesDatabase,
 ): void {
+  for (const m of sampledRows(matches, b, db)) if (m.unlikely) m.sampledHere = true;
+}
+
+/**
+ * The rows of species sampled on this body. A Log already resolves the species, so `organicAnalysisComplete` is too
+ * strict a test: one sample is proof the plant is on the body, whatever the remaining two would add.
+ */
+function sampledRows(matches: SpeciesMatch[], b: BodyExoState, db: SpeciesDatabase): SpeciesMatch[] {
   const sampled = new Set(collectOwnOrganicLockSpeciesIds(b.organicGenusLocks, db));
-  if (sampled.size === 0) return;
-  for (const m of matches) {
-    // A Log already resolves the species, so `organicAnalysisComplete` is too strict a test here:
-    // one sample is proof the plant is on the body, whatever the remaining two would add.
-    if (m.unlikely && (sampled.has(m.entry.id) || m.organicAnalysisComplete === true)) {
-      m.sampledHere = true;
-    }
+  if (sampled.size === 0) return [];
+  return matches.filter((m) => sampled.has(m.entry.id) || m.organicAnalysisComplete === true);
+}
+
+/** A plant sampled here is there: 100 %, whatever the app gave it (kept on the row). After every pass that reads chances. */
+export function settleSampledChances(matches: SpeciesMatch[], b: BodyExoState, db: SpeciesDatabase): void {
+  for (const m of sampledRows(matches, b, db)) {
+    m.chanceBeforeSample = m.presenceProbabilityPercent ?? null;
+    m.presenceProbabilityPercent = 100;
   }
+}
+
+/** The app's own chance for a row, also when a sample has settled it: what a judge of the predictions reads. */
+export function predictedChance(m: Pick<SpeciesMatch, "presenceProbabilityPercent" | "chanceBeforeSample">): number | null {
+  return (m.chanceBeforeSample !== undefined ? m.chanceBeforeSample : m.presenceProbabilityPercent) ?? null;
 }

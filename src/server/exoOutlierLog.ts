@@ -3,6 +3,7 @@ import type { BodyExoState, SpeciesDatabase, SpeciesEntry, SpeciesMatch } from "
 import { speciesMatchesExcludingTempPressure } from "./matchSpecies.js";
 import { collectOwnOrganicLockSpeciesIds } from "./organicLocks.js";
 import { resolveExoOutlierLogPath } from "./paths.js";
+import { predictedChance } from "./presenceFloors.js";
 
 /**
  * Species the commander found where the app did not offer them.
@@ -176,9 +177,7 @@ export function recordExoOutliersForBody(input: {
    * reads. The game names `k` genera, so a truth species outside the top `k` is one the panel's own
    * headline would not have named, and that is a miss with a rank rather than an absence.
    */
-  const byRank = [...shownMatches].sort(
-    (a, b) => (b.presenceProbabilityPercent ?? -1) - (a.presenceProbabilityPercent ?? -1),
-  );
+  const byRank = [...shownMatches].sort((a, b) => (predictedChance(b) ?? -1) - (predictedChance(a) ?? -1));
   const rankOf = new Map(byRank.map((m, i) => [m.entry.id, i + 1]));
   const k = body.biologicalSignals ?? 0;
   const rankedLow = (id: string): boolean => {
