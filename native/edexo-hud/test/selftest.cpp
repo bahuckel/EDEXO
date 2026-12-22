@@ -22,6 +22,10 @@
 
 namespace {
 int g_failed = 0;
+// How long a check waits for the DLL's own threads. A wait ends as soon as what it waits for is there, so only a run
+// on a busy PC, or a failing one, takes longer (3 to 5 s were too short now and then).
+constexpr ULONGLONG kWaitMs = 15000;
+
 void Check(bool ok, const char* what) {
   std::printf("%s %s\n", ok ? "PASS" : "FAIL", what);
   if (!ok) ++g_failed;
@@ -256,7 +260,7 @@ DWORD WINAPI SlotPipeServer(void* arg) {
   DWORD wrote = 0;
   WriteFile(sp->pipe, one, sizeof(one), &wrote, nullptr);
   WriteFile(sp->pipe, two, sizeof(two), &wrote, nullptr);
-  WaitForSingleObject(sp->done, 20000);
+  WaitForSingleObject(sp->done, 8 * kWaitMs);
   DisconnectNamedPipe(sp->pipe);
   return 0;
 }
@@ -357,7 +361,7 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
   // Expected (clip = world / 2, 256 px): the panel at x 134..198, y 96..160; the picture (u -0.6..-0.1, v 0.25..0.65
   // after the cut at 0.4; uncut it would reach v 0.75) at x 96..128, y 112..137.6 (uncut 144).
   UINT hud = 0;
-  for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3000 && !Near(hud, 0xFF0000FF); Sleep(20)) {
+  for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !Near(hud, 0xFF0000FF); Sleep(20)) {
     frameDraw();
     hud = Pixel(dev, ctx, rt, 112, 124);
   }
@@ -384,7 +388,7 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
         "rect = -0.6 0.0 0.4 1.0\r\nslot2.surface = 2200x1800\r\nslot2.rect = 1.2 0.5 0.4 1.0\r\nslot2.turn = 0\r\n";
     WriteFileBytes(dir + L"\\edexo_hud.ini", slotsIni, sizeof(slotsIni) - 1);
     UINT s1 = 0, s2 = 0;
-    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 5000 && !(Near(s1, 0xFF00FF00) && Near(s2, 0xFF0000FF));
+    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !(Near(s1, 0xFF00FF00) && Near(s2, 0xFF0000FF));
          Sleep(20)) {
       frameDraw();
       s1 = Pixel(dev, ctx, rt, 108, 102);
@@ -414,7 +418,7 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
     {
       // The size measurement for EDEXO (edexo_hud.seen): both quads 25.6 px wide, 8x4 pictures, so 26 px each.
       std::string seen;
-      for (ULONGLONG t2 = GetTickCount64(); GetTickCount64() - t2 < 5000; Sleep(50)) {
+      for (ULONGLONG t2 = GetTickCount64(); GetTickCount64() - t2 < kWaitMs; Sleep(50)) {
         frameDraw();
         std::ifstream sf(dir + L"\\edexo_hud.seen");
         std::stringstream sb;
@@ -438,7 +442,7 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
         "rect = -0.6 0.0 0.4 1.0\r\nslot2.surface = 2200x1800\r\nslot2.rect = 1.2 0.5 0.4 1.0\r\nslot2.turn = 60\r\n";
     WriteFileBytes(dir + L"\\edexo_hud.ini", turnIni, sizeof(turnIni) - 1);
     UINT outer = 0xFF0000FF;
-    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3000 && !Near(outer, 0xFF000000); Sleep(20)) {
+    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !Near(outer, 0xFF000000); Sleep(20)) {
       frameDraw();
       outer = Pixel(dev, ctx, rt, 213, 134);
     }
@@ -453,7 +457,7 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
         "rect = -0.6 0.0 0.4 1.0\r\nslot2.surface = 2200x1800\r\nslot2.rect = 1.2 0.5 0.4 1.0\r\n";
     WriteFileBytes(dir + L"\\edexo_hud.ini", offIni, sizeof(offIni) - 1);
     UINT gone = 0xFF0000FF;
-    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3000 && !Near(gone, 0xFF000000); Sleep(20)) {
+    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !Near(gone, 0xFF000000); Sleep(20)) {
       frameDraw();
       gone = Pixel(dev, ctx, rt, 224, 134);
     }
@@ -967,12 +971,12 @@ int wmain(int argc, wchar_t** argv) {
     HANDLE pipe2 = CreateNamedPipeW(pipeName, PIPE_ACCESS_OUTBOUND, PIPE_TYPE_BYTE | PIPE_WAIT, 1, 1 << 20, 0, 0, nullptr);
     HANDLE server2 = pipe2 != INVALID_HANDLE_VALUE ? CreateThread(nullptr, 0, &PipeServer, pipe2, 0, nullptr) : nullptr;
     UINT seen = 0;
-    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 4000 && !Near(seen, 0xFF00FF00); Sleep(20))
+    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !Near(seen, 0xFF00FF00); Sleep(20))
       seen = probe(700, 900);
     Check(Near(seen, 0xFF00FF00), "EDEXO back: the DLL connected again and shows the live frame");
     const char file[] = "overlay = 1\r\nsurface = 2200x1800\r\nrect = 0.25 0.25 0.5 0.5\r\nimage = test.bmp\r\n";
     WriteFileBytes(dir + L"\\edexo_hud.ini", file, sizeof(file) - 1);
-    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3000 && !Near(seen, 0xFF0000FF); Sleep(20))
+    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !Near(seen, 0xFF0000FF); Sleep(20))
       seen = probe(1100, 900);
     Check(Near(seen, 0xFF0000FF), "switched to a file while connected: the file's picture shows");
     if (pipe2 != INVALID_HANDLE_VALUE) {
@@ -1010,7 +1014,7 @@ int wmain(int argc, wchar_t** argv) {
         },
         &arg, 0, nullptr);
     if (t) {
-      WaitForSingleObject(t, 10000);
+      WaitForSingleObject(t, 2 * kWaitMs);
       CloseHandle(t);
     }
   }
