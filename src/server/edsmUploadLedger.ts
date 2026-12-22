@@ -39,6 +39,8 @@ export interface EdsmLedgerFileEntry {
   events: number;
   /** File size when it was last read, so a rotated or restored file can be spotted. */
   size: number;
+  /** The size it had when every line was through; absent while a run stopped partway (and in ledgers before 1.4.9). */
+  doneSize?: number;
   lastAt: string;
 }
 
@@ -123,13 +125,17 @@ export function ledgerLinesDoneFor(ledger: EdsmUploadLedger, fileName: string, c
   return e.linesDone;
 }
 
-/** Move one file's watermark forward. Never backwards — see {@link ledgerLinesDoneFor}. */
+/**
+ * Move one file's watermark forward. Never backwards — see {@link ledgerLinesDoneFor}. `finished`: every line of it
+ * is through, so a run may leave the file closed until its size changes.
+ */
 export function advanceLedger(
   ledger: EdsmUploadLedger,
   fileName: string,
   linesDone: number,
   eventsSent: number,
   size: number,
+  finished = false,
   at = new Date().toISOString(),
 ): void {
   const prev = ledger.files[fileName];
@@ -137,6 +143,7 @@ export function advanceLedger(
     linesDone: Math.max(prev?.linesDone ?? 0, linesDone),
     events: (prev?.events ?? 0) + eventsSent,
     size,
+    ...(finished ? { doneSize: size } : {}),
     lastAt: at,
   };
 }

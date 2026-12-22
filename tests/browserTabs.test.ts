@@ -547,6 +547,9 @@ describe("the browser's settings", () => {
     expect(p.addLink("Canonn", "https://canonn.science")).toBe(true);
     expect(p.addLink("Bad", "javascript:alert(1)")).toBe(false);
     expect(p.addLink("", "https://x.y")).toBe(false);
+    // Already there as built-in links, written with or without the last slash.
+    expect(p.addLink("Inara again", "https://inara.cz")).toBe(false);
+    expect(p.addLink("EDSM again", "https://www.edsm.net/")).toBe(false);
     expect(
       p
         .links()

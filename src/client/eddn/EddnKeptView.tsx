@@ -3,7 +3,7 @@
  * filters"): the bodies his keep rules kept, filtered by text and rule, sorted by any field, each opening to every
  * field the collector knows of it and the codex entries heard on it.
  */
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { EDDN_FIELDS, type EddnBodyRowDTO, type EddnCollectStatusDTO } from "@shared/eddnCollect";
 import { CopySystemButton } from "../CopySystemButton";
@@ -66,11 +66,14 @@ export function EddnKeptView({ status }: { status: EddnCollectStatusDTO | null }
   // Every kept body, not what the filter shows (an older server sends no `all`: the filtered count stands in).
   const all = data ? (data.all ?? data.total) : 0;
   const [open, setOpen] = useState<string | null>(null);
-  const [detail, setDetail] = useState<EddnBodyDetail | null>(null);
+  // null: still being read; "none": the read gave nothing.
+  const [detail, setDetail] = useState<EddnBodyDetail | "none" | null>(null);
 
+  const seq = useRef(0);
   const load = useCallback(async () => {
+    const n = ++seq.current;
     const d = await eddnCollect.bodies({ q, rule, sort: sort.key, dir: sort.dir, page, size: SIZE });
-    if (d) setData(d);
+    if (d && n === seq.current) setData(d);
   }, [q, rule, sort, page]);
 
   useEffect(() => {
@@ -81,13 +84,11 @@ export function EddnKeptView({ status }: { status: EddnCollectStatusDTO | null }
   }, [inFront, load]);
 
   useEffect(() => {
-    if (!open) {
-      setDetail(null);
-      return;
-    }
+    setDetail(null);
+    if (!open) return;
     let alive = true;
     void eddnCollect.body(open).then((b) => {
-      if (alive) setDetail(b);
+      if (alive) setDetail(b ?? "none");
     });
     return () => {
       alive = false;
@@ -293,6 +294,8 @@ export function EddnKeptView({ status }: { status: EddnCollectStatusDTO | null }
                   <div role="cell">
                     {!detail ? (
                       <p className="dim tiny">Reading…</p>
+                    ) : detail === "none" ? (
+                      <p className="dim tiny">Its details could not be read. Close and open it to try again.</p>
                     ) : (
                       <>
                         <dl className="eddn-kept__fields">

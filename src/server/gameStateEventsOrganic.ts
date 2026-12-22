@@ -225,7 +225,7 @@ export function noteAboard(store: GameStateStore, event: string, line: JournalLi
   const l = line as Record<string, unknown>;
   if (event === "LaunchSRV") {
     if (l.PlayerControlled !== false) store.aboard = "srv";
-  } else if (event === "DockSRV") store.aboard = "ship";
+  } else if (event === "DockSRV" || event === "SRVDestroyed") store.aboard = "ship";
   else if (event === "Disembark") store.aboard = "foot";
   else if (event === "Embark") store.aboard = l.SRV === true ? "srv" : l.Taxi === true || l.Multicrew === true ? "other" : "ship";
   else if (event === "Location")

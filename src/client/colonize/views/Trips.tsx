@@ -12,7 +12,8 @@ import { formatPrice, formatTons as t } from "../../../shared/colonize/formatPri
 import { siteTotals } from "../../../shared/colonize/siteMaterials";
 import type { DepotSnapshot } from "../../../shared/colonize/types";
 import { collectTripLineIds, tripBuyLineId, tripDeliverLineId } from "../../../shared/colonize/tripPlanProgress";
-import { BTN, BTN_GO, BTN_LINK, Panel, copyText } from "./ui";
+import { BTN, BTN_GO, BTN_LINK, Panel } from "./ui";
+import { useCopied } from "../../useCopied";
 import { Done } from "../../ui/glyphs";
 
 type TripProps = {
@@ -50,17 +51,13 @@ function StopChips({ s }: { s: TripStop }) {
 
 /** "Copy <system>" on a stop (15a a: every stop); the first open one is the filled button. */
 function CopyStop({ system, primary }: { system: string; primary: boolean }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, copy] = useCopied(1800);
   return (
     <button
       type="button"
       className={`${primary ? BTN_GO : BTN} cz-btn--sm`}
       title={`Copy “${system}” for the galaxy map`}
-      onClick={() => {
-        void copyText(system);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1800);
-      }}
+      onClick={() => copy(system)}
     >
       {copied ? "Copied" : `Copy ${system}`}
     </button>

@@ -29,9 +29,12 @@ function sameJournalPath(a: string | null, b: string | null): boolean {
  * history window ("the last N days") was cut off by the time zone's offset (plan 2.4, Fable S8).
  */
 export function filenameUtcMs(name: string): number {
-  const m = name.match(/^Journal\.(\d{4})-(\d{2})-(\d{2})T(\d{2})(\d{2})(\d{2})\./);
+  const m =
+    name.match(/^Journal\.(\d{4})-(\d{2})-(\d{2})T(\d{2})(\d{2})(\d{2})\./) ??
+    // The older form: Journal.210514180630.01.log.
+    name.match(/^Journal\.(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\./);
   if (!m) return 0;
-  const t = new Date(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!).getTime();
+  const t = new Date(m[1]!.length === 2 ? 2000 + +m[1]! : +m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!).getTime();
   return Number.isFinite(t) ? t : 0;
 }
 
@@ -60,21 +63,15 @@ export async function listJournalFilesChronological(
     const names = await fs.readdir(journalDir);
     const journals = names.filter(isJournalFile);
     /*
-      The mtime only orders logs whose names give no start time (`filenameUtcMs` 0) or share one, and only
-      stands in for the start time of a nameless one. This runs on every 2 s poll over every journal
-      (~300 here), so the others are not stat'ed at all (code review D8, 2026-10-14).
+      The mtime only orders logs whose names give no start time (`filenameUtcMs` 0), and stands in for it. This runs on
+      every 2 s poll over every journal (~300 here), so the others are not stat'ed at all. Logs that share a start are
+      the parts of one session, in the order of their part number.
     */
-    const keyCount = new Map<number, number>();
-    for (const name of journals) {
-      const k = filenameUtcMs(name);
-      keyCount.set(k, (keyCount.get(k) ?? 0) + 1);
-    }
     const rows = await Promise.all(
       journals.map(async (name) => {
         const p = path.resolve(path.join(journalDir, name));
         const key = filenameUtcMs(name);
-        const needMtime = key <= 0 || (keyCount.get(key) ?? 0) > 1;
-        const mtime = needMtime ? (await fs.stat(p)).mtimeMs : 0;
+        const mtime = key <= 0 ? (await fs.stat(p)).mtimeMs : 0;
         return { p, name, key, mtime };
       }),
     );

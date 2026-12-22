@@ -57,6 +57,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { writeJsonIfChanged } from "./stableWrite.js";
 import { dumpLines } from "./dumpStream.js";
 import path from "node:path";
+import { readSamplesByIdentity } from "./samplePacks.js";
 import { rawPlanetsDir } from "./paths.js";
 
 /** `raw/numeric-overlay.json` — the numerics this module restored, keyed by body name. */
@@ -119,13 +120,13 @@ type WantedBody = { packTemp: number; bodyName: string };
  * resolution, and replacing one float with another from a different source is not a repair, it is a
  * preference between measurements.
  */
-export function collectIntegerTemperatureBodies(planetsDir = rawPlanetsDir()): {
+export async function collectIntegerTemperatureBodies(planetsDir = rawPlanetsDir()): Promise<{
   wanted: Map<string, Map<number, WantedBody>>;
   packsRead: number;
   bodyCount: number;
   /** Packs that carried an integer temperature but no usable system name or bodyId. */
   packsUnjoinable: number;
-} {
+}> {
   const wanted = new Map<string, Map<number, WantedBody>>();
   let packsRead = 0;
   let packsUnjoinable = 0;
@@ -135,16 +136,10 @@ export function collectIntegerTemperatureBodies(planetsDir = rawPlanetsDir()): {
   for (const slug of readdirSync(planetsDir, { withFileTypes: true })) {
     if (!slug.isDirectory()) continue;
     const dir = path.join(planetsDir, slug.name);
-    for (const f of readdirSync(dir)) {
-      if (!f.endsWith(".json")) continue;
+    // Loose or in the archive, each body once: with only the loose ones, --apply dropped what was restored before.
+    for (const j of (await readSamplesByIdentity(dir)).values()) {
       packsRead += 1;
-      let j: { systemName?: unknown; context?: { targetBody?: Record<string, unknown> } };
-      try {
-        j = JSON.parse(readFileSync(path.join(dir, f), "utf8"));
-      } catch {
-        continue;
-      }
-      const body = j.context?.targetBody;
+      const body = (j.context as { targetBody?: Record<string, unknown> } | undefined)?.targetBody;
       if (!body) continue;
       const t = body.surfaceTemperature;
       if (typeof t !== "number" || !Number.isInteger(t)) continue;
@@ -194,7 +189,7 @@ export async function rehydrateNumericsFromDump(
   opts: { apply: boolean; planetsDir?: string; outFile?: string },
 ): Promise<RehydrationReport> {
   const startedAt = Date.now();
-  const { wanted, packsRead, bodyCount } = collectIntegerTemperatureBodies(opts.planetsDir);
+  const { wanted, packsRead, bodyCount } = await collectIntegerTemperatureBodies(opts.planetsDir);
 
   /** systemId64 of a wanted system → its bodies. Filled as the walk meets each system row. */
   const activeSystems = new Map<string, Map<number, WantedBody>>();

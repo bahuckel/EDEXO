@@ -99,7 +99,7 @@ function PasteBeside({
   const type = left.type.toLowerCase();
   const build = builds[at] ?? null;
   const fits = !!build && build.ship === type;
-  const owned = !leftSaved && !!left.modules && left.id > 0;
+  const owned = !leftSaved && !!left.modules && left.id >= 0;
   const save = (asTarget: boolean) => {
     if (!build || !fits) return;
     const keep = { text: readText, pick: at, build, planKey: planKey(build, builds) };

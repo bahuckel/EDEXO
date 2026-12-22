@@ -187,6 +187,19 @@ describe("notices", () => {
     expect(n.list()[0]!.codexNew).toBe(true);
   });
 
+  it("a green gas giant confirmed by the codex is kept, whichever line comes first", () => {
+    const codex = { timestamp: "2026-12-21T10:00:00Z", event: "CodexEntry", Name: "$Codex_Ent_Green_Sudarsky_Class_I_Name;", System: SYS, SystemAddress: ADDR, BodyID: 0 };
+    const giant = { ...scan(7, { PlanetClass: "Sudarsky class I gas giant" }), timestamp: "2026-12-21T10:00:01Z" };
+    for (const lines of [[codex, giant], [giant, codex]]) {
+      const filePath = join(mkdtempSync(join(tmpdir(), "edexo-notices-")), "notices.json");
+      const n = createNoticesService({ filePath });
+      n.observe(lines[0]!, ctx());
+      expect(n.observe(lines[1]!, ctx())).toBe(true);
+      const kept = createNoticesService({ filePath }).list();
+      expect(kept.map((x) => x.id)).toContain(`ggg-codex:${ADDR}:7`);
+    }
+  });
+
   it("every phenomenon's codex entry is a notice with its type, without a drop first (owner 2026-12-21)", () => {
     const n = createNoticesService({ filePath: null });
     const c = ctx();

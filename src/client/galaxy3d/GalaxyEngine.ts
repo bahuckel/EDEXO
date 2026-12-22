@@ -121,6 +121,7 @@ export class GalaxyEngine {
    * ticked. Null when nothing is ticked.
    */
   filterBits: Uint8Array | null = null;
+  filterMatched = 0;
   overviewMatch: Uint8Array | null = null;
   /** The overview's values, kept to count what clears the value floor. */
   overviewValues: Uint16Array | null = null;
@@ -137,6 +138,8 @@ export class GalaxyEngine {
   readonly slots = new Map<number, TileEntry>();
   nextSlot = 1;
   readonly inflight = new Set<string>();
+  /** Tiles that failed, and when each may be asked for again (engineData.ts). */
+  readonly tileRetryAt = new Map<string, number>();
   wanted: string[] = [];
   photo: THREE.Mesh | null = null;
   /** The Milky Way as clouds in 3D (setClouds): the light, then the dust over it. */

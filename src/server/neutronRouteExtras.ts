@@ -51,11 +51,13 @@ export function optimiseOrder<T extends Pt>(points: T[]): T[] {
 
 /**
  * Per hop, the FSD injections that would take a jump off its normal jumps (shared/jumponium.ts): after a supercharge
- * the rest of the hop is normal jumps (`jumps - 1` of them past 4R), else all of it.
+ * the rest of the hop is normal jumps (`jumps - 1` of them past 4R), else all of it. A hop that scoops on the way keeps
+ * the two normal jumps it needs a star between (neutronRouteSearch.ts `afterHop`).
  */
 export function routeInjections(hops: readonly NeutronHop[], rangeLy: number, boost = 4): InjectionSave[][] {
   return hops.map((h, i) => {
     if (i === 0 || h.jumps < 2) return [];
+    if (h.scoopOnWay && h.jumps - h.boosted <= 2) return [];
     const d = dist(hops[i - 1]!, h);
     // The range the hop was planned with (a part tank reaches further), as the plan's check counts it.
     const r = h.rangeLy ?? rangeLy;

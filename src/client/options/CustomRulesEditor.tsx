@@ -17,7 +17,7 @@ import {
 import { CHIME_SOUNDS, isChimeChoice, type ChimeSound } from "@shared/noticeSounds";
 import { playChimeSound } from "../noticeSoundPlayer";
 
-/** Text saved when the field is left or on Enter. */
+/** Text saved when the field is left or on Enter; emptied, only where it is `optional`. */
 export function DraftText({
   value,
   onCommit,
@@ -25,8 +25,10 @@ export function DraftText({
   placeholder,
   ariaLabel,
   className,
+  optional = false,
 }: {
   value: string;
+  optional?: boolean;
   onCommit: (v: string) => void;
   disabled?: boolean;
   placeholder?: string;
@@ -37,7 +39,8 @@ export function DraftText({
   const commit = () => {
     if (draft == null) return;
     setDraft(null);
-    if (draft.trim() && draft.trim() !== value) onCommit(draft.trim());
+    const text = draft.trim();
+    if ((text || optional) && text !== value) onCommit(text);
   };
   return (
     <input

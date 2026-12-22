@@ -281,10 +281,10 @@ export function createNoticesService(opts: {
       let changed = greenCodexConfirmed(c, line, ctx);
       switch (line.event) {
         case "Scan":
-          changed = onScan(c, line, ctx);
+          changed = onScan(c, line, ctx) || changed;
           break;
         case "FSSSignalDiscovered":
-          changed = onNspSignal(c, line, ctx);
+          changed = onNspSignal(c, line, ctx) || changed;
           break;
         case "SupercruiseDestinationDrop":
           if (NSP_SIGNAL.test(str(line.Type))) {
@@ -295,7 +295,7 @@ export function createNoticesService(opts: {
           break;
         case "CodexEntry": {
           const green = onGreenCodex(c, line, ctx);
-          changed = onCodex(c, line) || green;
+          changed = onCodex(c, line) || green || changed;
           break;
         }
         case "Location":
@@ -305,7 +305,7 @@ export function createNoticesService(opts: {
         case "CarrierJump":
           c.nspDrop = null;
           c.pos = starPosOf(line);
-          changed = onJump(c, line, ctx);
+          changed = onJump(c, line, ctx) || changed;
           break;
       }
       if (changed) save(c);

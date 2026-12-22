@@ -171,7 +171,7 @@ export function FindBox(p: {
                 }}
               >
                 <span>{h.starSystem}</span>
-                <em>Spansh</em>
+                <em>{h.from ?? "Spansh"}</em>
               </button>
             </li>
           ))}

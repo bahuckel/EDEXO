@@ -7,6 +7,9 @@ import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type Set
 import type { PreviousBoxelDTO, SavedBoxelDTO } from "@shared/boxel";
 import { PREV_PAGE } from "./boxelLabels";
 
+/** After a next page that failed. */
+const RETRY_MS = 5_000;
+
 export function useBoxelHistory({
   showPrevious,
   sideQuery,
@@ -65,7 +68,12 @@ export function useBoxelHistory({
           setPrevious((had) => [...(reset ? [] : (had ?? [])), ...(j.items ?? [])]);
           setPrevTotal(j.total ?? null);
         })
-        .catch(() => gen === prevGen.current && reset && setPrevious([]))
+        .catch(async () => {
+          if (gen !== prevGen.current) return;
+          if (reset) setPrevious([]);
+          // The list's end stays in view, and asks again as soon as this is done: a wait first.
+          else await new Promise((r) => setTimeout(r, RETRY_MS));
+        })
         .finally(() => gen === prevGen.current && setPrevLoading(false));
     },
     // The setters and refs hold still; the range and the search are what make a new reader.

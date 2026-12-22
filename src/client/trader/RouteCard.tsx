@@ -3,11 +3,11 @@
  * the cargo each way. Opening it shows the arithmetic: the time at his own pace, the market ages, the per-ton figures,
  * and Copy for each system (for the galaxy map).
  */
-import { useState, type KeyboardEvent } from "react";
+import { type KeyboardEvent } from "react";
 import { ArrowLeftRight, ArrowRight, Copy, Check, TriangleAlert } from "lucide-react";
 import { fmtCrExact, fmtCrShort, fmtLs, fmtLy } from "../../shared/format";
 import { supercruiseSeconds } from "../../shared/tradeTime";
-import { copyText } from "../copyText";
+import { useCopied } from "../useCopied";
 import { commodityName, duration, largestPad, marketAge, profitPerTon, stationKind } from "./traderFormat";
 import type { TradeLeg, TradeRoute, TradeStation, TraderPace } from "./traderTypes";
 
@@ -15,7 +15,7 @@ const UNUSUAL =
   "Over three times the galactic average (or under a third of it): may be a real spike, may be gone, may be a bad report. Check before you buy.";
 
 function CopySystem({ name }: { name: string }) {
-  const [done, setDone] = useState(false);
+  const [done, copy] = useCopied(1400);
   return (
     <button
       type="button"
@@ -23,12 +23,7 @@ function CopySystem({ name }: { name: string }) {
       title={`Copy "${name}" for the galaxy map`}
       onClick={(e) => {
         e.stopPropagation();
-        void copyText(name)
-          .catch(() => undefined)
-          .then(() => {
-            setDone(true);
-            window.setTimeout(() => setDone(false), 1400);
-          });
+        copy(name);
       }}
     >
       {done ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}

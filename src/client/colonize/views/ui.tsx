@@ -5,7 +5,6 @@
  */
 import type { ReactNode } from "react";
 import { FoldPanel } from "../../ui/Fold";
-import { copyText as writeClipboard } from "../../copyText";
 
 /** Compare's buttons: the framed one, the filled "go", and the small text action (Compare's "Copy"). */
 export const BTN = "btn-top-neutral";
@@ -51,15 +50,6 @@ export function Panel({
       {children}
     </FoldPanel>
   );
-}
-
-/** Puts text on the clipboard (Trips and Search had a copy each); never throws. */
-export async function copyText(text: string): Promise<void> {
-  try {
-    await writeClipboard(text);
-  } catch {
-    /* the browser refused: the text is on screen to copy by hand */
-  }
 }
 
 /** Compare's fact tile: a small uppercase label over a value. */

@@ -43,15 +43,14 @@ const SCHEMA_REF = /"\$schemaRef"\s*:\s*"([^"]*)"/;
 /**
  * Inflate and parse one EDDN frame. Returns null for anything unreadable — a firehose has noise.
  * With `schemas`, a frame whose `$schemaRef` contains none of them is dropped before the (costly) parse: the EDDN
- * watch wants four schemas and the relay is mostly commodity, outfitting and shipyard listings.
+ * watch wants four schemas and the relay is mostly commodity, outfitting and shipyard listings. A tool trying out its
+ * sending (a schema ending in "/test") is dropped for every reader.
  */
 export function decodeEddnFrame(raw: Buffer, schemas?: readonly string[]): EddnEnvelope | null {
   try {
     const text = inflateSync(raw, { maxOutputLength: EDDN_MAX_INFLATED_BYTES }).toString("utf8");
-    if (schemas) {
-      const ref = SCHEMA_REF.exec(text)?.[1] ?? "";
-      if (!schemas.some((s) => ref.includes(s))) return null;
-    }
+    const ref = SCHEMA_REF.exec(text)?.[1] ?? "";
+    if (ref.endsWith("/test") || (schemas && !schemas.some((s) => ref.includes(s)))) return null;
     return parseJsonPreservingIds<EddnEnvelope>(text);
   } catch {
     return null;

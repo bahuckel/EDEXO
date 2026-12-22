@@ -5,6 +5,7 @@
 import { gameEnglishNames } from "../src/server/journalEnglish.js";
 import { describe, expect, it } from "vitest";
 import { EdexoApiClient, edexoApiSystemAsSpansh, type EdexoApiBoxelSystem, type EdexoApiReply } from "../src/server/edexoApiClient.js";
+import { resetFronts, setFrontsFromHealth } from "../src/server/edexoApiFronts.js";
 import { createBoxelLookups, sinceFor, WHOLE_EVERY_MS } from "../src/server/boxelLookup.js";
 import { GALAXY_SEARCH_TIMEOUT_MS } from "../src/server/galaxySearchKnownBodies.js";
 import { edexoApiTradeRoutes, TRADE_SEARCH_TIMEOUT_MS } from "../src/server/edexoApiReads.js";
@@ -400,5 +401,18 @@ describe("a boxel looked up on EDEXO-API first", () => {
     expect(await l.highest("Screakao UT-Z d13-0")).toBe(7450);
     expect(await l.highest("Screakao UT-Z d13-0")).toBeNull();
     expect(await l.highest("Screakao UT-Z d13-0")).toBe(12);
+  });
+
+  it("the highest number is asked of Spansh while the service has its boxels off", async () => {
+    const { c, urls } = client([{ status: 404, body: "" }]);
+    const fetchImpl = (async () => new Response(JSON.stringify({ results: [{ name: "Screakao UT-Z d13-12" }] }), { status: 200 })) as unknown as typeof fetch;
+    const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl, edexoApi: c });
+    setFrontsFromHealth({ ok: true, fronts: { boxels: "off" } });
+    try {
+      expect(await l.highest("Screakao UT-Z d13-0")).toBe(12);
+      expect(urls).toEqual([]);
+    } finally {
+      resetFronts();
+    }
   });
 });

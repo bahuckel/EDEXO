@@ -273,8 +273,8 @@ export async function postEdsmJournalBatch(
       accepted: 0,
       rejected: 0,
       error: `EDSM returned HTTP ${res.status}`,
-      // 4xx from the HTTP layer is a bad request from us and will not fix itself.
-      fatal: res.status >= 400 && res.status < 500,
+      // 4xx from the HTTP layer is a bad request from us and will not fix itself; "too many requests" and a timeout will.
+      fatal: res.status >= 400 && res.status < 500 && res.status !== 429 && res.status !== 408,
     };
   }
 

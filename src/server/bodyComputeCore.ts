@@ -56,7 +56,7 @@ import {
 import { collectResolvedOrganicLockSpeciesIds } from "./organicLocks.js";
 import { predictedColourFor, profileForBody } from "./colourProfiles.js";
 import { computeExoDataAlertsForBody } from "./exoDataConsistencyAlerts.js";
-import { recordColourOutliersForBody, recordExoOutliersForBody } from "./exoOutlierLog.js";
+import { recordExoOutliersForBody } from "./exoOutlierLog.js";
 import { recordPredictionForBody } from "./predictionAuditLog.js";
 import { collectionFocusCached } from "./collectionFocus.js";
 import { regionalRarity } from "./speciesRarityData.js";
@@ -484,15 +484,7 @@ export function computeBodyUncached(
     // Another commander's shared file has it on this very body (§S).
     if (m.provenance.sharedBy?.length && !m.loggedBy) m.loggedBy = "others";
   }
-  const colourMisses = attachConfirmedColours(matches, b, speciesMatchCtx, scanForExo);
-  if (colourMisses.length) {
-    recordColourOutliersForBody({
-      body: b,
-      misses: colourMisses,
-      colourStarType: speciesMatchCtx?.colourStarType ?? speciesMatchCtx?.parentStarType ?? null,
-      candidates: matches.filter((m) => !m.unlikely).map((m) => m.entry.id),
-    });
-  }
+  attachConfirmedColours(matches, b, speciesMatchCtx, scanForExo);
   for (const m of matches) m.predictedColour = predictedColourFor(m.entry, speciesMatchCtx, scanForExo);
   attachCodexNovelty(matches, store);
   attachCodexRegionNovelty(matches, store, speciesMatchCtx, scanForExo);

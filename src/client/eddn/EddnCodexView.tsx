@@ -3,7 +3,7 @@
  * rules say (the collector's ledger). "New in region": the first the ledger heard of it there and, for a plant, not
  * in EDSM's codex data or EDAstro's either (owner 2026-12-04: "something not yet reported for that region").
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { EddnCodexRowDTO } from "@shared/eddnCollect";
 import { CopySystemButton } from "../CopySystemButton";
 import { csvFileName, downloadCsv, toCsv } from "../csv";
@@ -45,9 +45,11 @@ export function EddnCodexView() {
   // The whole ledger, not what the filter shows (an older server sends no `all`: the filtered count stands in).
   const all = data ? (data.all ?? data.total) : 0;
 
+  const seq = useRef(0);
   const load = useCallback(async () => {
+    const n = ++seq.current;
     const d = await eddnCollect.codex({ q, new: newOnly, sort: sort.key, dir: sort.dir, page, size: SIZE });
-    if (d) setData(d);
+    if (d && n === seq.current) setData(d);
   }, [q, newOnly, page, sort]);
   useEffect(() => {
     if (!inFront) return;

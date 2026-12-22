@@ -112,12 +112,16 @@ export function clearEncyclopediaPayloadCache(): void {
   encyclopediaCache = null;
 }
 
+/** Loads the species when the database came up empty at start. */
+function ensureSpecies(root: string): void {
+  if (cachedDb.species.length) return;
+  cachedDb = withRarity(loadSpeciesDatabaseFromTree(root), root);
+  setExoOrganicSpeciesDb(cachedDb);
+}
+
 export function buildEncyclopediaPayload(): EncyclopediaSpeciesRowDTO[] {
   const root = getProjectRoot();
-  if (!cachedDb.species.length) {
-    cachedDb = withRarity(loadSpeciesDatabaseFromTree(root), root);
-    setExoOrganicSpeciesDb(cachedDb);
-  }
+  ensureSpecies(root);
   if (encyclopediaCache?.db === cachedDb) return encyclopediaCache.rows;
   const rows = buildEncyclopediaRows(root);
   encyclopediaCache = { db: cachedDb, rows };
@@ -158,9 +162,6 @@ export function findSpeciesEntryForEncyclopedia(
 ): SpeciesEntry | null {
   if (!genusDataDir || genusDataDir.includes("..") || /[/\\]/.test(genusDataDir)) return null;
   if (!speciesEntryId) return null;
-  if (!cachedDb.species.length) {
-    cachedDb = loadSpeciesDatabaseFromTree(getProjectRoot());
-    setExoOrganicSpeciesDb(cachedDb);
-  }
+  ensureSpecies(getProjectRoot());
   return cachedDb.species.find((e) => e.genusDataDir === genusDataDir && e.id === speciesEntryId) ?? null;
 }

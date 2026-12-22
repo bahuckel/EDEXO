@@ -1351,6 +1351,7 @@ test("galaxy 3D: Laboratory crafting view joins materials to recipe cards", asyn
   await expect
     .poll(async () => page.evaluate(() => (window as unknown as { __galaxy?: G }).__galaxy?.stats().phase), { timeout: 60_000 })
     .toBe("ready");
+  // The Laboratory lives in the Engineering tab; from the map on its own the app opens there.
   await page.getByRole("button", { name: "Laboratory", exact: true }).click();
   const drawer = page.getByTestId("g3d-jumponium");
   await drawer.getByRole("button", { name: "Crafting", exact: true }).click();
@@ -1762,14 +1763,14 @@ test("triage: the second screen lists the body", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("session log: opens from the cockpit menu and offers the Markdown copy", async ({ page }) => {
+test("session log: opens from the cockpit menu and offers the copy", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
   await expect(page.locator(".body-pane")).toBeVisible({ timeout: 60_000 });
   // Below 1700 px the cockpit buttons live behind the menu, as menu items.
   await openFromMenu(page, "Session log");
   await expect(page.locator(".modal-panel--session")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Copy as Markdown|Copied/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Copy|Copied)$/ })).toBeVisible();
   await page.waitForTimeout(500); // the modal fades in
   await page.screenshot({ path: `${OUT}/session-log.png` });
   expect(errors).toEqual([]);
@@ -1923,8 +1924,8 @@ test("boxels: Add a boxel by any system of it, filter its systems, and the scree
   expect(total).toBeGreaterThanOrEqual(6);
   // One search bar, and what it looks at. "d3-5" also takes -50 .. -59, -500 .. -599 … when the boxel is that long.
   await screen.getByRole("button", { name: "What the search looks at" }).click();
-  await page.getByRole("option", { name: "System name" }).click();
-  await screen.getByLabel("Filter by system name").fill("d3-5");
+  await page.getByRole("option", { name: "a name" }).click();
+  await screen.getByLabel("Show only systems with a name").fill("d3-5");
   const expected = Array.from({ length: total }, (_, n) => String(n)).filter((n) => n.startsWith("5")).length;
   await expect(table).toHaveAttribute("aria-rowcount", String(expected + 1));
   await expect(screen.locator(".boxel-filter")).toContainText(
@@ -1987,7 +1988,8 @@ test("system map: opens from the system card and draws the fixture body", async 
   await expect.poll(() => legend.evaluate((d) => (d as HTMLDetailsElement).open)).toBe(!wasOpen);
   await legend.locator("summary").click();
   // A body on the map opens its facts.
-  await page.locator("g.system-map-node-g").last().click();
+  // A click event, not a mouse position: rings and markers may lie over the middle of the group.
+  await page.locator("g.system-map-node-g").last().dispatchEvent("click");
   await expect(page.locator(".body-detail-kv-label").first()).toBeVisible();
   // Its tab's × closes the map (Escape, as a pop-up, with Tab view off).
   await closeScreen(page, "System map");

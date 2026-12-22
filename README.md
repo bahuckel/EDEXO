@@ -666,7 +666,8 @@ itself reports signals. It needs no ground truth to prove, and it should stay at
 
 The feeder builds species profiles from a local corpus of Spansh exports hydrated against EDSM (the
 profiles before 1.4.0; still the tool for your own dumps). That corpus is a build input and is not in this
-repository.
+repository. The shipped model data rests on far more bodies, so the commands leave it alone when the local corpus is
+smaller, and say so; `--allow-downgrade` replaces it.
 
 ```
 npm run feeder -- status              # what the corpus holds vs what the app ships

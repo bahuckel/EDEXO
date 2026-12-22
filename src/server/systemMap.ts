@@ -218,7 +218,7 @@ export function buildSystemMapSnapshot(
       const base = bodyScanValueCredits(r.planetClass, tf, mass, fd, false, true, false);
       const mappedVal = bodyScanValueCredits(r.planetClass, tf, mass, fd, fm, true, eff);
       const baseFd = bodyScanValueCredits(r.planetClass, tf, mass, true, false, true, false);
-      const mapFd = bodyScanValueCredits(r.planetClass, tf, mass, true, true, true, false);
+      const mapFd = bodyScanValueCredits(r.planetClass, tf, mass, true, true, true, eff);
       const projectedMapped = bodyScanValueCredits(r.planetClass, tf, mass, fd, fm, true, false).dssMapped;
       fss = base.fss;
       dss = mapped ? mappedVal.dssMapped : base.fss;

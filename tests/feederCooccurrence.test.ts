@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setFeederDataDirForTests } from "../src/feeder/paths.js";
 import { importCsv, openFeeder, type FeederContext } from "../src/feeder/pipeline.js";
-import { buildCooccurrenceTable, writeCooccurrenceTable } from "../src/feeder/cooccurrence.js";
+import { buildCooccurrenceTable, shippedFromMoreBodies, writeCooccurrenceTable, writeSpeciesPrevalence } from "../src/feeder/cooccurrence.js";
 import {
   clearGenusCooccurrenceCache,
   loadGenusCooccurrenceTable,
@@ -36,6 +36,15 @@ afterEach(() => {
   setFeederDataDirForTests(null);
   clearGenusCooccurrenceCache();
   rmSync(corpus, { recursive: true, force: true });
+});
+
+describe("shippedFromMoreBodies", () => {
+  it("says when the shipped tables rest on more bodies than this corpus", () => {
+    expect(shippedFromMoreBodies(10, corpus)).toBeNull(); // nothing shipped there
+    writeSpeciesPrevalence({ formatVersion: 1, builtAt: "", bodies: 2_165_933, species: {} }, corpus);
+    expect(shippedFromMoreBodies(10_371, corpus)).toBe(2_165_933);
+    expect(shippedFromMoreBodies(2_165_933, corpus)).toBeNull();
+  });
 });
 
 describe("buildCooccurrenceTable", () => {

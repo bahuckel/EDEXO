@@ -79,7 +79,18 @@ function parseInto(lines: PaceLine[], text: string): void {
   }
 }
 
-async function linesOf(file: string): Promise<PaceLine[]> {
+/** Files being read: a second reader waits for the first (both would add the same new lines to the kept list). */
+const reading = new Map<string, Promise<PaceLine[]>>();
+
+function linesOf(file: string): Promise<PaceLine[]> {
+  const now = reading.get(file);
+  if (now) return now;
+  const p = readLines(file).finally(() => reading.delete(file));
+  reading.set(file, p);
+  return p;
+}
+
+async function readLines(file: string): Promise<PaceLine[]> {
   let st: fs.Stats;
   try {
     st = await fs.promises.stat(file);

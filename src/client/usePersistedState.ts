@@ -11,6 +11,15 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 
 const PREFIX = "edexo.filters.";
 
+/** Remembers `value` as the hook would, for a screen not open yet. */
+export function rememberState(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(PREFIX + key, JSON.stringify(value));
+  } catch {
+    /* not remembered, still works */
+  }
+}
+
 export function usePersistedState<T>(
   key: string,
   initial: T | (() => T),
@@ -31,11 +40,7 @@ export function usePersistedState<T>(
     return typeof initial === "function" ? (initial as () => T)() : initial;
   });
   useEffect(() => {
-    try {
-      localStorage.setItem(PREFIX + key, JSON.stringify(value));
-    } catch {
-      /* not remembered, still works */
-    }
+    rememberState(key, value);
   }, [key, value]);
   return [value, setValue];
 }

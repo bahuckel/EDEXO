@@ -13,9 +13,9 @@
  * tell a successful copy from a click that missed — and the commander finds out by pasting nothing
  * into the galaxy map.
  */
-import { memo, useEffect, useState } from "react";
+import { memo } from "react";
 import { IconCheck, IconCopy } from "./ui/icons";
-import { copyText } from "./copyText";
+import { useCopied } from "./useCopied";
 
 /** Memo: it sits in rows that re-render with every push, and its props are a name and a class. */
 export const CopySystemButton = memo(function CopySystemButton({
@@ -26,13 +26,7 @@ export const CopySystemButton = memo(function CopySystemButton({
   /** Extra class for a host that needs a different size (the header's system pill). */
   className?: string;
 }) {
-  const [done, setDone] = useState(false);
-
-  useEffect(() => {
-    if (!done) return;
-    const t = setTimeout(() => setDone(false), 1400);
-    return () => clearTimeout(t);
-  }, [done]);
+  const [done, copy] = useCopied(1400);
 
   const name = system?.trim() ?? "";
   if (!name || name === "—") return null;
@@ -46,11 +40,7 @@ export const CopySystemButton = memo(function CopySystemButton({
       // Stops propagation so copying never doubles as picking the row or the marker underneath.
       onClick={(ev) => {
         ev.stopPropagation();
-        void copyText(name).then(
-          () => setDone(true),
-          // A refused clipboard shows no tick: silence is recoverable, a false confirmation is not.
-          () => setDone(false),
-        );
+        copy(name);
       }}
       aria-label={done ? `Copied ${name}` : `Copy ${name}`}
       title={done ? "Copied" : `Copy "${name}"`}

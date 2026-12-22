@@ -198,7 +198,7 @@ export async function fetchGalacticRecords(opts: { force?: boolean; fetchImpl?: 
   const f = opts.fetchImpl ?? fetch;
   const records: GalacticRecord[] = [];
   for (const p of PAGES) {
-    const res = await f(BASE + p.page, { headers: { "User-Agent": APP_USER_AGENT } });
+    const res = await f(BASE + p.page, { headers: { "User-Agent": APP_USER_AGENT }, signal: AbortSignal.timeout(20_000) });
     if (!res.ok) throw new Error(`EDAstro answered ${res.status} for ${p.page}`);
     records.push(...parseRecordsPage(await res.text(), p.subject, p.toMetres));
   }

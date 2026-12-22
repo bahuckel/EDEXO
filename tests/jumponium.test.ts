@@ -475,6 +475,16 @@ describe("Use Jumponium on a neutron route", () => {
     });
   });
 
+  it("leaves a hop its star to scoop at: two jumps with a scoop on the way stay two", () => {
+    const scoop = (h: ReturnType<typeof hop>) => ({ ...h, scoopOnWay: true }) as unknown as ReturnType<typeof hop>;
+    // 55 ly in 2 jumps, 110 ly in 3: a Basic would do both, but the first has only one star in between.
+    const r = route([hop(0, 0, 0), scoop(hop(55, 2, 0)), scoop(hop(165, 3, 0))]);
+    const { route: out, plan } = applyJumponium(r, 50, 4);
+    expect(out.hops.map((h) => h.jumps)).toEqual([0, 2, 2]);
+    expect(out.hops[1]!.inject).toBeNull();
+    expect(plan.saved).toBe(1);
+  });
+
   it("plans a jump more fuel aboard after each injected hop, until a refuel fills the tank (plan 1.3.4 S-9)", () => {
     // The same two injected hops, the fuel the route being flown checks against; the last hop refuels to a full 8.
     const f = (h: ReturnType<typeof hop>, arrive: number, leave: number, refuel = false) => ({

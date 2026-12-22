@@ -249,7 +249,7 @@ export function ScanRouteScreen({ onClose }: { onClose?: () => void }) {
 
   useEffect(() => {
     if (!host.current) return;
-    const s = createScanRouteScene(host.current, setPicked, setGridLs, setHovered);
+    const s = createScanRouteScene(host.current, (id) => setPicked((was) => (was === id ? null : id)), setGridLs, setHovered);
     scene.current = s;
     return () => {
       s.dispose();

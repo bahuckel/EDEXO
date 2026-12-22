@@ -18,14 +18,16 @@ const FETCH_TIMEOUT_MS = 30_000;
 /** One commodity on sale at one station. `symbol` is the game's own name for it (HazardousEnvironmentSuits). */
 type Offer = { stationName: string; commodity: string; symbol: string; supply: number; buyPrice: number | null };
 
-/** The answer, or null when there is none: the caller then finds nothing in it. */
+/** The answer, or undefined when Spansh gave none. */
 async function spanshJson(path: string): Promise<unknown> {
   try {
     return await fetchJson(spanshGate, `${SPANSH_BASE}${path}`, { timeoutMs: FETCH_TIMEOUT_MS });
   } catch {
-    return null;
+    return undefined;
   }
 }
+
+const NO_ANSWER = { ok: false as const, err: "Spansh did not answer. Try again in a moment." };
 
 /** The system whose name matches exactly (the search also answers with names that only begin alike). */
 function matchingSystem(answer: unknown, norm: string): { id64: string; name: string } | null {
@@ -70,12 +72,16 @@ export async function saveSellersOfSystem(args: {
   const asked = args.systemName.trim();
   if (!asked) return { ok: false, err: "Enter a star system name." };
   const name = (await resolveSpanshReferenceSystem(asked)) || asked;
-  const hit = matchingSystem(await spanshJson(`/systems/field_values/system_names?q=${encodeURIComponent(name)}`), normSystemName(name));
+  const names = await spanshJson(`/systems/field_values/system_names?q=${encodeURIComponent(name)}`);
+  if (names === undefined) return NO_ANSWER;
+  const hit = matchingSystem(names, normSystemName(name));
   if (!hit) {
     return { ok: false, err: `Spansh has no system matching “${name}”. Check spelling/casing (e.g. b5-4 not B5-4).` };
   }
 
-  const offers = offersFromDump(await spanshJson(`/dump/${encodeURIComponent(hit.id64)}`));
+  const dump = await spanshJson(`/dump/${encodeURIComponent(hit.id64)}`);
+  if (dump === undefined) return NO_ANSWER;
+  const offers = offersFromDump(dump);
   if (!offers.length) return { ok: true, system: hit.name, saved: 0 };
   await index.load();
   const refs = [...new Set([hit.name, ...args.referenceSystems.map((r) => r.trim()).filter(Boolean)])];

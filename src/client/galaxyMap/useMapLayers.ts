@@ -111,6 +111,7 @@ export function useFilterAnswer({
     const have = filterAnswer.current;
     if (have && have.query === filterQuery) {
       e.setFilter(have.bits, filter.hide, have.matched);
+      setFilterBusy(false); // another tick's request was let go
       return;
     }
     let live = true;

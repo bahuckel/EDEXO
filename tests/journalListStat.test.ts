@@ -21,7 +21,7 @@ function dirWith(files: [string, number][]): string {
 }
 
 describe("listJournalFilesChronological", () => {
-  it("orders by the name's timestamp and stats only legacy or tied names", async () => {
+  it("orders by the name's timestamp and stats only names without a stamp", async () => {
     const dir = dirWith([
       ["Journal.2026-10-13T120000.01.log", 300],
       ["Journal.2026-10-12T080000.01.log", 900],
@@ -32,13 +32,12 @@ describe("listJournalFilesChronological", () => {
     const out = (await listJournalFilesChronological(dir)).map((p) => path.basename(p));
     expect(out).toEqual([
       "Journal.2026-10-12T080000.01.log",
-      // Same second in the name: their mtimes decide, as before.
-      "Journal.2026-10-13T120000.02.log",
+      // Same second in the name: the part number decides, whatever a copy did to their times.
       "Journal.2026-10-13T120000.01.log",
+      "Journal.2026-10-13T120000.02.log",
       "Journal.2026-10-14T010000.01.log",
     ]);
-    // Only the two whose names tie are stat'ed.
-    expect(stat.mock.calls.length).toBe(2);
+    expect(stat.mock.calls.length).toBe(0);
   });
 
   it("still filters by the start time in the name", async () => {

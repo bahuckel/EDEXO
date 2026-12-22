@@ -74,11 +74,16 @@ describe("counting hydrated samples synchronously", () => {
     expect(await countHydratableSamples(d)).toBe(1);
   });
 
-  it("counts loose files too, and a loose file wins over the same index in the archive", async () => {
+  it("counts loose files too, and a body once though it is loose and archived", async () => {
     const d = packed("frutexa_acus", [{ i: 0, hasBody: true }]);
     writeFileSync(
       path.join(d, "sample_1.json"),
-      JSON.stringify({ context: { targetBody: { id: 9 } } }),
+      JSON.stringify({ systemName: "Alpha", bodyName: "Alpha 9", context: { targetBody: { id: 9 } } }),
+      "utf8",
+    );
+    writeFileSync(
+      path.join(d, "sample_2.json"),
+      JSON.stringify({ systemName: "Alpha", bodyName: "Alpha 0", context: { targetBody: { id: 0 } } }),
       "utf8",
     );
     expect(await countHydratableSamples(d)).toBe(2);
@@ -91,12 +96,12 @@ describe("counting hydrated samples synchronously", () => {
   it("survives a corrupt archive line without losing the rest", async () => {
     const d = path.join(dir, "tussock_ignis");
     mkdirSync(d, { recursive: true });
-    const good = JSON.stringify({ i: 0, context: { targetBody: { id: 1 } } });
+    const good = JSON.stringify({ i: 0, systemName: "A", bodyName: "A 1", context: { targetBody: { id: 1 } } });
     writeFileSync(
       path.join(d, "samples.jsonl.gz"),
       gzipSync(
         Buffer.from(
-          `${good}\n{not json\n${JSON.stringify({ i: 2, context: { targetBody: { id: 3 } } })}`,
+          `${good}\n{not json\n${JSON.stringify({ i: 2, systemName: "A", bodyName: "A 3", context: { targetBody: { id: 3 } } })}`,
           "utf8",
         ),
       ),

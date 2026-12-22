@@ -2,11 +2,11 @@
  * The EDEXO browser's saved passwords (electron/browserPasswords.cjs; owner, 2026-10-16): encrypted with the
  * operating system's protection (Electron safeStorage, faked here), never plain text, HTTPS only, exact origins.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import fs, { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
 type Store = {
@@ -139,6 +139,44 @@ describe("saved passwords", () => {
     ]);
     p.clear();
     expect(createBrowserPasswords({ dir, safeStorage: fakeSafeStorage() }).list()).toEqual([]);
+  });
+
+  it("keeps the list as it was when a change cannot be written", () => {
+    const p = createBrowserPasswords({ dir, safeStorage: fakeSafeStorage() });
+    p.save("https://inara.cz", "a", "1");
+    // The data folder's `browser` cannot be made: every write fails.
+    const mk = vi.spyOn(fs, "mkdirSync").mockImplementation(() => {
+      throw new Error("disk full");
+    });
+    try {
+      expect(() => p.clear()).toThrow();
+      expect(() => p.remove("https://inara.cz", "a")).toThrow();
+      expect(p.save("https://inara.cz", "b", "2").error).toBeTruthy();
+      expect(p.save("https://inara.cz", "a", "new").error).toBeTruthy();
+    } finally {
+      mk.mockRestore();
+    }
+    expect(p.list()).toEqual([{ origin: "https://inara.cz", username: "a" }]);
+    expect(p.lookup("https://inara.cz", "a")).toBe("1");
+  });
+
+  it("reads the file again when it was busy at the start, so nothing saved is written over", () => {
+    createBrowserPasswords({ dir, safeStorage: fakeSafeStorage() }).save("https://inara.cz", "a", "1");
+    const busy = vi.spyOn(fs, "readFileSync").mockImplementationOnce(() => {
+      throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+    });
+    const p = createBrowserPasswords({ dir, safeStorage: fakeSafeStorage() });
+    busy.mockRestore();
+    expect(p.save("https://inara.cz", "b", "2").error).toBeUndefined();
+    expect(p.usernames("https://inara.cz")).toEqual(["a", "b"]);
+  });
+
+  it("keeps a copy of a damaged file before writing a new one", () => {
+    mkdirSync(path.dirname(file()), { recursive: true });
+    writeFileSync(file(), "{half a file");
+    createBrowserPasswords({ dir, safeStorage: fakeSafeStorage() }).save("https://inara.cz", "a", "1");
+    const kept = readdirSync(path.dirname(file())).filter((n) => n.startsWith("passwords.json.damaged"));
+    expect(kept.map((n) => readFileSync(path.join(path.dirname(file()), n), "utf8"))).toEqual(["{half a file"]);
   });
 
   it("skips entries it cannot decrypt, and a broken file, without failing", () => {

@@ -245,17 +245,16 @@ export function attachCodexNovelty(matches: SpeciesMatch[], store: GameStateStor
 
 /**
  * The colour each species was actually logged in on this body ("Stratum Tectonicas - Green" gives
- * "Green"), and the ones that are not what the app predicted: flagged on the row and returned for the
- * outliers file (owner, 2026-09-26).
+ * "Green"), and a flag on the ones the app predicted otherwise. {@link sweepColourOutliers} writes those to the
+ * outliers file.
  */
 export function attachConfirmedColours(
   matches: SpeciesMatch[],
   b: BodyExoState,
   ctx: SpeciesMatchContext | null,
   scan: PlanetScan | null,
-): { speciesId: string; speciesName: string; predicted: string; logged: string }[] {
-  const misses: { speciesId: string; speciesName: string; predicted: string; logged: string }[] = [];
-  if (!b.confirmedVariants?.length) return misses;
+): void {
+  if (!b.confirmedVariants?.length) return;
   const byKey = new Map<string, string>();
   for (const v of b.confirmedVariants) {
     const dash = v.indexOf(" - ");
@@ -266,11 +265,8 @@ export function attachConfirmedColours(
     if (!c) continue;
     m.confirmedColour = c;
     const predicted = colourPredictionMissed(m.entry, c, ctx, scan);
-    if (!predicted) continue;
-    m.colourMismatchPredicted = predicted;
-    misses.push({ speciesId: m.entry.id, speciesName: m.entry.displayName, predicted, logged: c });
+    if (predicted) m.colourMismatchPredicted = predicted;
   }
-  return misses;
 }
 
 /**
@@ -340,7 +336,8 @@ export function sweepColourOutliers(store: GameStateStore, db: SpeciesDatabase):
         body: b,
         misses,
         colourStarType: ctx.colourStarType ?? ctx.parentStarType ?? null,
-        candidates: misses.map((m) => m.speciesId),
+        // Not worked out here: the misses alone would read as the whole list.
+        candidates: [],
       });
     }
   }

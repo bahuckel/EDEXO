@@ -134,6 +134,8 @@ type ReaderState =
 function usePitchReader(wanted: boolean): ReaderState {
   const cap = useRef<PitchCapture | null>(null);
   const starting = useRef(false);
+  const want = useRef(wanted);
+  want.current = wanted;
   const [state, setState] = useState<ReaderState>({ kind: "off" });
   useEffect(() => {
     /*
@@ -174,7 +176,9 @@ function usePitchReader(wanted: boolean): ReaderState {
         void startPitchCapture(post).then((c) => {
           starting.current = false;
           if ("error" in c) setState({ kind: "failed", error: c.error });
-          else cap.current = c;
+          // Let go while it was starting: stopped at once.
+          else if (want.current) cap.current = c;
+          else c.stop();
         });
       }
       return;

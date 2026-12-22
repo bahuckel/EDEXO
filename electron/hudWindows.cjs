@@ -74,6 +74,7 @@ const HUD_KEEP_ON_TOP_MS = 15_000;
  *   shareRenderer?: boolean,
  *   guardWindow?: (win: import("electron").BrowserWindow) => void,
  *   onChange?: () => void,
+ *   getShortcut?: () => string,
  *   onDisplayChange?: () => void,
  * }} deps
  */
@@ -81,6 +82,8 @@ function createHudWindows(deps) {
   const { app, BrowserWindow, screen } = deps.electron;
   const getDiag = deps.getDiag ?? (() => null);
   const onChange = deps.onChange ?? (() => {});
+  /** The hide key as it is set now ("" when switched off). */
+  const getShortcut = deps.getShortcut ?? (() => HUD_TOGGLE_SHORTCUT);
   const onDisplayChange = deps.onDisplayChange ?? (() => {});
 
   /** @type {HudSlot[]} */
@@ -880,7 +883,7 @@ function createHudWindows(deps) {
       const i = hudLayout.order.indexOf(HUD_PATH_BY_SECTION[sec]);
       return i < 0 ? 1000 : i;
     };
-    const base = Object.keys(HUD_PATH_BY_SECTION).map((p) => HUD_PATH_BY_SECTION[p]);
+    const base = Object.keys(HUD_PATH_BY_SECTION);
     return [...new Set(sections)].sort((a, b) => rank(a) - rank(b) || base.indexOf(a) - base.indexOf(b));
   }
 
@@ -1718,7 +1721,7 @@ function createHudWindows(deps) {
       hideUnfocused,
       moving,
       count: hudOverlayStack.filter((s) => s.win && !s.win.isDestroyed()).length,
-      shortcut: HUD_TOGGLE_SHORTCUT,
+      shortcut: getShortcut(),
     }),
     /** Free move's placing mode (only while free move is on). Returns whether it is on. */
     setMoveMode: (/** @type {unknown} */ on) => {
@@ -1733,7 +1736,7 @@ function createHudWindows(deps) {
     setLayout: (/** @type {unknown} */ next) => ({
       ...setHudLayout(next || {}, true),
       hidden: hudHidden,
-      shortcut: HUD_TOGGLE_SHORTCUT,
+      shortcut: getShortcut(),
     }),
     request: requestHudOverlaySlot,
     close: closeHudOverlayByPath,

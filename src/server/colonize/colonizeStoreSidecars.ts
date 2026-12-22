@@ -25,6 +25,7 @@ export async function loadShipCargoFromDisk(s: ColonizeStore): Promise<void> {
   try {
     const raw = await fs.readFile(p, "utf8");
     const j = JSON.parse(raw) as Record<string, unknown>;
+    // In the SRV the file holds the SRV's own hold: the ship's stays as it was.
     if (j.event === "Cargo" && j.Vessel === "Ship" && Array.isArray(j.Inventory)) {
       const cap = typeof j.Capacity === "number" ? j.Capacity : null;
       if (
@@ -37,10 +38,11 @@ export async function loadShipCargoFromDisk(s: ColonizeStore): Promise<void> {
       ) {
         s.bumpVolatile();
       }
-      return;
     }
-  } catch {
-    /* missing or invalid */
+    return;
+  } catch (e) {
+    // Half written or busy: read again on its next change. Only a file that is not there empties the hold.
+    if ((e as NodeJS.ErrnoException)?.code !== "ENOENT") return;
   }
   if (s.journal.shipCargoByName.size > 0) {
     s.journal.shipCargoByName = new Map();

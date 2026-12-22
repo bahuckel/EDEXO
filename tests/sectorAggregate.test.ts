@@ -136,9 +136,10 @@ describe("taxon keys", () => {
    * other.
    */
   it("reduces a codex genus key to a token", () => {
-    expect(genusKeyFromCodex("$Codex_Ent_Bacterial_Genus_Name;")).toBe("bacterial");
-    expect(genusKeyFromCodex("$Codex_Ent_Sphere_Name;")).toBe("sphere"); // Anemone, no _Genus infix
-    expect(genusKeyFromCodex("$Codex_Ent_Ground_Struct_Ice_Name;")).toBe("ground_struct_ice");
+    expect(genusKeyFromCodex("$Codex_Ent_Bacterial_Genus_Name;")).toBe("bacterium");
+    expect(genusKeyFromCodex("$Codex_Ent_Sphere_Name;")).toBe("anemone"); // no _Genus infix
+    expect(genusKeyFromCodex("$Codex_Ent_Ground_Struct_Ice_Name;")).toBe("crystalline shards");
+    expect(genusKeyFromCodex("$Codex_Ent_Not_Known_Yet_Genus_Name;")).toBe("not_known_yet");
   });
 
   it("passes an unrecognised key through rather than dropping the marker", () => {

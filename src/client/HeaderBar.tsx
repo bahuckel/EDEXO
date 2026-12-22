@@ -388,8 +388,7 @@ export const HeaderBar = memo(function HeaderBar({
                 {...menu.buttonProps}
                 onClick={menu.toggle}
                 aria-label="Menu"
-                // Same names and order as the entries (UI review F2).
-                title="Menu: My discoveries, Unfinished business, Carriers, Points of interest, Statistics, Data feeder, Galaxy map, Encyclopedia, Achievements, Session log, Options"
+                title="Menu"
               >
                 <span className="appbar-menu-glyph" aria-hidden="true" />
               </button>

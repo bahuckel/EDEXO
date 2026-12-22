@@ -38,16 +38,19 @@ import type {
   SectorSystemsFile,
 } from "../shared/sectorMapFile.js";
 import type { FeederStore } from "./feederDb.js";
+import { genusNameForCodexToken } from "../shared/codexGenusNames.js";
 
 /**
- * Genus keys arrive from EDDN in the game's internal form. Stripping the wrapper gives a token that
- * reads, and that lines up with the corpus's genus column — `$Codex_Ent_Bacterial_Genus_Name;`
- * becomes `bacterial`.
+ * Genus keys arrive from EDDN in the game's internal form. The key is the genus as the app names it, in lower case,
+ * so it lines up with the corpus's species — `$Codex_Ent_Bacterial_Genus_Name;` becomes `bacterium`. A token nobody
+ * has named yet keeps its own word.
  *
  * It is **not** a species name and must not be presented as one. §23.4 is the standing warning about
  * what a naming mismatch costs, which is why this returns a normalised key rather than a label.
  */
 export function genusKeyFromCodex(codexGenus: string): string {
+  const known = genusNameForCodexToken(codexGenus);
+  if (known) return known.toLowerCase();
   const m = /^\$Codex_Ent_(.+?)(?:_Genus)?_Name;$/i.exec(codexGenus.trim());
   return (m?.[1] ?? codexGenus.trim()).toLowerCase();
 }

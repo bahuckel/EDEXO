@@ -71,8 +71,8 @@ async function settle() {
 const pick = (name: string) =>
   [...host.querySelectorAll<HTMLButtonElement>("button.cz-result")].find((b) => b.querySelector(".cz-result__name")?.textContent === name)!;
 
-async function search() {
-  act(() => root.render(<SearchView m={model()} />));
+async function search(m = model()) {
+  act(() => root.render(<SearchView m={m} />));
   const input = host.querySelector<HTMLInputElement>("input[type=search]")!;
   const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   act(() => {
@@ -89,6 +89,19 @@ describe("Search", () => {
     // Each card's first tile is the distance.
     const dist = [...host.querySelectorAll("button.cz-result")].map((b) => b.querySelector(".fact .fact-v")?.textContent);
     expect(dist).toEqual(["12.3 Ly", "88.0 Ly"]);
+  });
+
+  it("a slow Spansh answer does not replace the search made after it", async () => {
+    const m = model();
+    let late!: (r: unknown) => void;
+    Object.assign(m.api, { askSpanshForMaterials: () => new Promise((r) => (late = r)) });
+    await search(m);
+    act(() => [...host.querySelectorAll("button")].find((b) => /Ask Spansh|Spansh/.test(b.textContent ?? ""))!.click());
+    act(() => host.querySelector<HTMLInputElement>("input[type=search]")!.form!.requestSubmit());
+    await settle();
+    await act(async () => late({ ok: true, saved: 5 }));
+    await settle();
+    expect(host.textContent).not.toContain("5 sellers near");
   });
 
   it("shows the market of the station picked last, whichever answer comes back first", async () => {

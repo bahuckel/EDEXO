@@ -34,11 +34,13 @@ let dir: string;
 let index: MaterialBuyIndex;
 const asked: string[] = [];
 let known = true;
+let dumpStatus = 200;
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "colonize-ask-system-"));
   index = new MaterialBuyIndex(dir);
   asked.length = 0;
   known = true;
+  dumpStatus = 200;
   vi.stubGlobal("fetch", async (url: unknown) => {
     const u = String(url);
     asked.push(u);
@@ -47,7 +49,7 @@ beforeEach(() => {
       : u.includes("/dump/42")
         ? DUMP
         : {};
-    return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify(body), { status: u.includes("/dump/") ? dumpStatus : 200, headers: { "content-type": "application/json" } });
   });
 });
 afterEach(() => {
@@ -96,6 +98,11 @@ describe("asking Spansh about one system", () => {
         marketUpdatedAt: null,
       });
     }
+  });
+
+  it("says that Spansh could not be asked, not that the system has no market", async () => {
+    dumpStatus = 400;
+    expect(await ask("Laso")).toEqual({ ok: false, err: "Spansh did not answer. Try again in a moment." });
   });
 
   it("says when Spansh does not know the system, or none was named", async () => {

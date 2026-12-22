@@ -38,6 +38,7 @@ export function fillMatch(eng: GalaxyEngine, out: Uint8Array, ordinalOf: (i: num
 /** GalaxyEngine.setFilter: the Filter drawer's bits on the overview and every loaded tile. */
 export function setFilter(eng: GalaxyEngine, bits: Uint8Array | null, hide: boolean, matched: number): void {
   eng.filterBits = bits;
+  eng.filterMatched = matched;
   eng.pointUniforms.uFilter.value = bits ? (hide ? 2 : 1) : 0;
   const total = Math.max(1, (eng.overviewMatch?.length ?? 1) * eng.stats.stride);
   eng.pointUniforms.uMatchBoost.value = bits
@@ -56,4 +57,9 @@ export function setFilter(eng: GalaxyEngine, bits: Uint8Array | null, hide: bool
   eng.groupsKey = "";
   eng.settleAt = performance.now();
   eng.invalidate();
+}
+
+/** The filter once more, when the overview arrives after its answer: the brightness counts the overview's points. */
+export function refreshFilter(eng: GalaxyEngine): void {
+  if (eng.filterBits) setFilter(eng, eng.filterBits, eng.pointUniforms.uFilter.value === 2, eng.filterMatched);
 }

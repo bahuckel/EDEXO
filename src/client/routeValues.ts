@@ -20,7 +20,8 @@ const known = new Map<number, RouteSystemValuesDTO>();
 const failed = new Set<number>();
 /** In a batch already and left out of its answer: asked one at a time (cleared when a list wants them again). */
 const batched = new Set<number>();
-const listeners = new Set<() => void>();
+/** Each open list's redraw, and the systems it waits for. */
+const listeners = new Map<() => void, ReadonlySet<number>>();
 let queue: { addr: number; name: string }[] = [];
 let running = false;
 
@@ -44,7 +45,7 @@ async function work(): Promise<void> {
           /* asked one at a time below */
         }
         queue = queue.filter((s) => !known.has(s.addr));
-        for (const l of listeners) l();
+        for (const l of listeners.keys()) l();
         continue;
       }
       const next = queue.shift()!;
@@ -58,7 +59,7 @@ async function work(): Promise<void> {
       } catch {
         failed.add(next.addr);
       }
-      for (const l of listeners) l();
+      for (const l of listeners.keys()) l();
       await new Promise((res) => setTimeout(res, GAP_MS));
     }
   } finally {
@@ -91,13 +92,12 @@ export function useRouteValues(
   useEffect(() => {
     if (!on || !systems.length) return;
     const l = () => tick((n) => n + 1);
-    listeners.add(l);
+    listeners.set(l, new Set(systems.map((s) => s.addr)));
     want(systems);
     return () => {
       listeners.delete(l);
       // A list closed: the systems only it wanted are not asked for.
-      const ids = new Set(systems.map((s) => s.addr));
-      queue = queue.filter((s) => !ids.has(s.addr));
+      queue = queue.filter((s) => [...listeners.values()].some((ids) => ids.has(s.addr)));
     };
     // `key` stands for `systems`: a new array each render with the same systems must not ask again.
     // eslint-disable-next-line react-hooks/exhaustive-deps

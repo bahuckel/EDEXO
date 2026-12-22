@@ -63,6 +63,8 @@ export type ExoOrganicOverlayHost = {
   surfaceSampleMarks: SurfaceMark[];
   /** Body records, for the reference gravity and radius an elevation is measured against. */
   readonly explorationScans: ReadonlyMap<string, { surfaceGravity?: number; radius?: number; bodyName?: string }>;
+  /** The body's record though its system is sold (gameStateScanIndex.ts); a test's plain store has none. */
+  physicsExplorationScan?(key: string): { surfaceGravity?: number; radius?: number } | null;
   /** Composition-scan waypoints (`CodexEntry` positions). Optional so the test hosts keep working unchanged. */
   surfaceCodexMarks?: SurfaceMark[];
   /** Where the commander left the SRV (live lines only). Optional so the test hosts keep working unchanged. */
@@ -443,7 +445,7 @@ export function ingestExoOrganicJournalLine(
     exist only while they are standing there. Elevation is derived from that gravity against the
     body's own figures — `Altitude` is absent on foot, so there is no other source for it.
   */
-  const bodyRec = store.explorationScans.get(bodyKey(sa, bodyId));
+  const bodyRec = store.physicsExplorationScan?.(bodyKey(sa, bodyId)) ?? store.explorationScans.get(bodyKey(sa, bodyId));
   const conditionsAtPlant = {
     temperatureK: statusFix?.temperatureK ?? null,
     gravityG: statusFix?.gravityG ?? null,

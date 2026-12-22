@@ -90,8 +90,26 @@ function createBrowserPasswords(o) {
   let master = null;
   /** The key derived from it, from the unlock until Lock or the app closes. @type {Buffer | null} */
   let key = null;
-  try {
-    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  /** Why the file could not be read: "busy" (read again when asked), "damaged" (kept aside before a new one is written). */
+  let unread = /** @type {"busy" | "damaged" | null} */ (null);
+
+  function load() {
+    unread = null;
+    let text;
+    try {
+      text = fs.readFileSync(file, "utf8");
+    } catch (e) {
+      // No file: none saved yet. Anything else is there but not readable now.
+      if (/** @type {NodeJS.ErrnoException} */ (e)?.code !== "ENOENT") unread = "busy";
+      return;
+    }
+    let raw;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      unread = "damaged";
+      return;
+    }
     if (raw?.master && typeof raw.master.salt === "string" && typeof raw.master.check === "string")
       master = { salt: raw.master.salt, check: raw.master.check };
     if (raw && Array.isArray(raw.entries))
@@ -102,9 +120,8 @@ function createBrowserPasswords(o) {
         )
         .slice(0, MAX_ENTRIES)
         .map((/** @type {{ origin: string, u: string, p: string }} */ e) => ({ origin: e.origin, u: e.u, p: e.p }));
-  } catch {
-    /* none saved yet, or a broken file: nothing saved */
   }
+  load();
   /**
    * Origins and usernames, decrypted once (the toolbar's state is pushed often); never the passwords.
    * @type {{ origin: string, username: string }[] | null}
@@ -133,7 +150,10 @@ function createBrowserPasswords(o) {
     }
   }
 
-  const locked = () => master != null && key == null;
+  const locked = () => {
+    if (unread === "busy") load();
+    return master != null && key == null;
+  };
   /**
    * Sealed for the file: under the master key first when there is one (call only while unlocked).
    * @param {string} s
@@ -155,8 +175,27 @@ function createBrowserPasswords(o) {
   function save() {
     listCache = null;
     fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (unread === "busy") throw new Error("The saved passwords cannot be read right now.");
+    if (unread === "damaged") {
+      fs.copyFileSync(file, `${file}.damaged-${Date.now()}`);
+      unread = null;
+    }
     const doc = master ? { formatVersion: 2, master, entries } : { formatVersion: 1, entries };
     writeFileAtomic(file, `${JSON.stringify(doc, null, 1)}\n`);
+  }
+
+  /** A change and its write: the old state comes back when the write fails. @param {() => void} change */
+  function commit(change) {
+    const before = { master, key, entries };
+    entries = [...entries];
+    change();
+    try {
+      save();
+    } catch (e) {
+      ({ master, key, entries } = before);
+      listCache = null;
+      throw e;
+    }
   }
 
   /** The key for this master password, or null when it is wrong. @param {unknown} password @returns {Promise<Buffer | null>} */
@@ -179,16 +218,15 @@ function createBrowserPasswords(o) {
    * @returns {{ ok: true } | { error: string }}
    */
   function reseal(nextMaster, nextKey, plain) {
-    const before = { master, key, entries };
-    master = nextMaster;
-    key = nextKey;
-    entries = plain.map((e) => ({ origin: e.origin, u: enc(e.u, nextKey), p: enc(e.p, nextKey) }));
+    const next = plain.map((e) => ({ origin: e.origin, u: enc(e.u, nextKey), p: enc(e.p, nextKey) }));
     try {
-      save();
+      commit(() => {
+        master = nextMaster;
+        key = nextKey;
+        entries = next;
+      });
       return { ok: true };
     } catch {
-      ({ master, key, entries } = before);
-      listCache = null;
       return { error: "The change could not be written." };
     }
   }
@@ -208,7 +246,7 @@ function createBrowserPasswords(o) {
 
   function list() {
     if (listCache) return listCache;
-    if (!entries.length || locked()) return (listCache = []);
+    if (locked() || !entries.length) return unread ? [] : (listCache = []);
     if (!available().ok) return [];
     /** @type {{ origin: string, username: string }[]} */
     const out = [];
@@ -278,11 +316,12 @@ function createBrowserPasswords(o) {
       if (locked()) return { error: "Unlock the saved passwords first." };
       const i = indexOf(origin, username);
       const entry = { origin, u: enc(username), p: enc(password) };
-      if (i >= 0) entries[i] = entry;
-      else if (entries.length >= MAX_ENTRIES) return { error: "Too many saved passwords." };
-      else entries.push(entry);
+      if (i < 0 && entries.length >= MAX_ENTRIES) return { error: "Too many saved passwords." };
       try {
-        save();
+        commit(() => {
+          if (i >= 0) entries[i] = entry;
+          else entries.push(entry);
+        });
       } catch {
         return { error: "The password could not be written." };
       }
@@ -298,16 +337,16 @@ function createBrowserPasswords(o) {
     remove(origin, username) {
       const i = indexOf(origin, username);
       if (i < 0) return false;
-      entries.splice(i, 1);
-      save();
+      commit(() => entries.splice(i, 1));
       return true;
     },
     /** Everything goes, the master password too: the way back when it is forgotten. */
     clear() {
-      entries = [];
-      master = null;
-      key = null;
-      save();
+      commit(() => {
+        entries = [];
+        master = null;
+        key = null;
+      });
     },
     /** How many logins are saved (readable or not). */
     count: () => entries.length,

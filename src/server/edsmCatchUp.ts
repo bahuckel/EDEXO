@@ -190,7 +190,8 @@ export async function runEdsmCatchUp(opts: EdsmCatchUpOptions): Promise<EdsmCatc
     const resumeAfter = ledgerLinesDoneFor(ledger, name, size);
 
     /*
-      A file that has not changed since it was finished is not opened at all.
+      A file that has not changed since it was finished is not opened at all. Finished, not only started: a run that
+      stopped partway leaves no `doneSize`, and the next one picks up behind the last accepted batch.
 
       Journals are append-only, so identical size means identical content, and re-reading two hundred
       of them on every run to discover that is the difference between a catch-up that can be repeated
@@ -201,7 +202,7 @@ export async function runEdsmCatchUp(opts: EdsmCatchUpOptions): Promise<EdsmCatc
       earlier files does not leave the tracker without a system for the next file's first events.
     */
     const done = ledger.files[name];
-    if (done && done.size === size && done.linesDone > 0) {
+    if (done && done.doneSize === size) {
       progress.filesDone++;
       report();
       continue;
@@ -283,7 +284,7 @@ export async function runEdsmCatchUp(opts: EdsmCatchUpOptions): Promise<EdsmCatc
       Otherwise a journal whose remaining events are all on EDSM's discard list is re-read in full on
       every run for ever, because the watermark never moves — nothing was ever sent from it.
     */
-    advanceLedger(ledger, name, totalLines, 0, size);
+    advanceLedger(ledger, name, totalLines, 0, size, true);
     progress.filesDone++;
     report();
   }

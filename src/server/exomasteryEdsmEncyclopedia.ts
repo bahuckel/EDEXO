@@ -231,7 +231,7 @@ export function buildEncyclopediaFocusBodyMatch(
     };
   }
   const sk = bodyKey(b.systemAddress, b.bodyId);
-  const explorationRec = store.explorationScans.get(sk) ?? null;
+  const explorationRec = store.physicsExplorationScan(sk);
   const mergedScan = mergeScanForExomastery(b.scan, explorationRec);
   const tab = bodyTabLabel(b, store);
   const star = resolveStarForBodyTab(b, store);
@@ -350,7 +350,7 @@ export function buildEncyclopediaExomasteryPlanetsPayload(
   let focusRec: ExplorationScanRecord | null = null;
   const b = fbKey ? store?.bodies.get(fbKey) : undefined;
   if (store && b) {
-    focusRec = store.explorationScans.get(bodyKey(b.systemAddress, b.bodyId)) ?? null;
+    focusRec = store.physicsExplorationScan(bodyKey(b.systemAddress, b.bodyId));
     focusScan = mergeScanForExomastery(b.scan, focusRec);
   }
   const fromProfile = buildEncyclopediaExomasteryFromProfile(entry, profile, { focusScan, focusRec });

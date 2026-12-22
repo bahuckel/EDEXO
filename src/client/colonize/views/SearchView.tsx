@@ -12,7 +12,8 @@ import { formatHopLy } from "../../../shared/colonize/systemDistanceLy";
 import { errText, formatPrice, formatTons } from "../../../shared/colonize/formatPrice";
 import { commodityMergeBucket } from "../../../shared/colonize/commodityKey";
 import type { ColonizeModel } from "../useColonize";
-import { BTN, BTN_BAD, BTN_GO, Fact, Panel, copyText } from "./ui";
+import { BTN, BTN_BAD, BTN_GO, Fact, Panel } from "./ui";
+import { useCopied } from "../../useCopied";
 
 type Kind = "commodity" | "system" | "site";
 const KINDS: { k: Kind; label: string; hint: string }[] = [
@@ -34,14 +35,17 @@ export function SearchView({ m }: { m: ColonizeModel }) {
   const api = m.api;
   const near = m.constructionSiteRefs[0]?.trim() || m.homeSystem || m.snap?.navContext.starSystem || "";
 
-  // Switching the search type drops an answer still on its way (review 2026-10-24: stations shown in site mode).
+  // Another search, or switching its type, drops an answer still on its way (stations shown in site mode).
   const runSeq = useRef(0);
+  const begin = () => {
+    const seq = ++runSeq.current;
+    return () => seq === runSeq.current;
+  };
   const run = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const q = query.trim();
     if (!q) return;
-    const seq = ++runSeq.current;
-    const current = () => seq === runSeq.current;
+    const current = begin();
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -75,35 +79,40 @@ export function SearchView({ m }: { m: ColonizeModel }) {
   const askSpanshForCommodity = async () => {
     const q = query.trim();
     if (!q || !near) return;
+    const current = begin();
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
       const res = await api.askSpanshForMaterials({ query: q, referenceSystem: near });
+      if (!current()) return;
       if (!res.ok) {
         setError(res.err);
         return;
       }
       setNotice(res.saved ? `Spansh: ${res.saved.toLocaleString("en-US")} sellers near ${near} saved.` : `Spansh knows no seller of that near ${near}.`);
       const again = await api.searchBuyIndexStationsForMaterials({ query: q });
+      if (!current()) return;
       if (again.ok) {
         setStations(again.stations);
         m.setSearchDistanceTargets([...new Set(again.stations.map((s) => s.systemName))]);
       }
     } catch (err) {
-      setError(errText(err));
+      if (current()) setError(errText(err));
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
   };
 
   const askSpanshForSystem = async () => {
     const q = query.trim();
     if (!q) return;
+    const current = begin();
     setBusy(true);
     setError(null);
     try {
       const res = await api.askSpanshForSystem({ systemName: q });
+      if (!current()) return;
       if (!res.ok) {
         setError(res.err);
         return;
@@ -111,11 +120,15 @@ export function SearchView({ m }: { m: ColonizeModel }) {
       const { system: sys, saved } = res;
       setNotice(saved > 0 ? `Saved ${saved.toLocaleString("en-US")} offers from ${sys}.` : `Spansh knows no market in ${sys} that sells to commanders.`);
       const again = await api.searchBuyIndexSystem({ query: sys });
-      if (again.ok) setStations(again.stations);
+      if (!current()) return;
+      if (again.ok) {
+        setStations(again.stations);
+        m.setSearchDistanceTargets([...new Set(again.stations.map((s) => s.systemName))]);
+      }
     } catch (err) {
-      setError(errText(err));
+      if (current()) setError(errText(err));
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
   };
 
@@ -364,7 +377,7 @@ function StationMarket({
       </span>
     </li>
   );
-  const [copied, setCopied] = useState(false);
+  const [copied, copy] = useCopied(1800);
   return (
     <aside ref={at} className="cz-side cz-side--wide cz-sticky" aria-label={station.stationName}>
       <Panel k="search-market" tone="hot" title={station.stationName} aside={<span className="cz-aside-note">market</span>}>
@@ -403,11 +416,7 @@ function StationMarket({
         <button
           type="button"
           className={BTN_GO}
-          onClick={() => {
-            void copyText(station.systemName);
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1800);
-          }}
+          onClick={() => copy(station.systemName)}
         >
           {copied ? "Copied" : "Copy system name"}
         </button>

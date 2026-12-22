@@ -116,23 +116,9 @@ export function isBodySampleName(fileName: string): boolean {
   return fileName.startsWith(BODY_PREFIX) && fileName.endsWith(LOOSE_SUFFIX);
 }
 
-/**
- * Every pack a species has, keyed by the body it describes.
- *
- * Reads the archive and both filename generations, so a corpus mid-migration answers correctly:
- * a pack written before this change is found by its contents, exactly like one written after.
- * Records with no identity recorded are skipped rather than guessed at — there is nothing to key
- * them on, and inventing one would resurrect the bug this replaces.
- */
-export async function readSamplesByIdentity(speciesDir: string): Promise<Map<string, SamplePackRecord>> {
-  const out = new Map<string, SamplePackRecord>();
-  const add = (rec: SamplePackRecord | undefined): void => {
-    if (!rec?.systemName || !rec.bodyName) return;
-    out.set(bodyIdentityKey(rec.systemName, rec.bodyName), rec);
-  };
-
-  for (const rec of (await readPackedSamples(speciesDir)).values()) add(rec);
-
+/** Every record a species has: the archive's, then the loose files' of both filename generations. */
+export async function readAllSamples(speciesDir: string): Promise<SamplePackRecord[]> {
+  const out = [...(await readPackedSamples(speciesDir)).values()];
   let names: string[] = [];
   try {
     names = await readdir(speciesDir);
@@ -142,10 +128,25 @@ export async function readSamplesByIdentity(speciesDir: string): Promise<Map<str
   for (const name of names) {
     if (looseSampleIndex(name) === null && !isBodySampleName(name)) continue;
     try {
-      add(JSON.parse(await readFile(join(speciesDir, name), "utf8")) as SamplePackRecord);
+      out.push(JSON.parse(await readFile(join(speciesDir, name), "utf8")) as SamplePackRecord);
     } catch {
       /* one unreadable pack is one sighting, not a species */
     }
+  }
+  return out;
+}
+
+/**
+ * Every pack a species has, keyed by the body it describes.
+ *
+ * A corpus mid-migration answers correctly: a pack written before packs were named by their body is found by its
+ * contents, exactly like one written after. Records with no identity recorded are skipped rather than guessed at —
+ * there is nothing to key them on, and inventing one would resurrect the bug this replaces.
+ */
+export async function readSamplesByIdentity(speciesDir: string): Promise<Map<string, SamplePackRecord>> {
+  const out = new Map<string, SamplePackRecord>();
+  for (const rec of await readAllSamples(speciesDir)) {
+    if (rec?.systemName && rec.bodyName) out.set(bodyIdentityKey(rec.systemName, rec.bodyName), rec);
   }
   return out;
 }
@@ -206,23 +207,9 @@ export async function writePackedSamples(
  * the archives, which is 0.51 s for all 39,088 records — measured, not assumed.
  */
 export async function countHydratableSamples(speciesDir: string): Promise<number> {
-  const merged = await readPackedSamples(speciesDir);
-  try {
-    for (const name of await readdir(speciesDir)) {
-      const i = looseSampleIndex(name);
-      if (i === null) continue;
-      try {
-        merged.set(i, { i, ...(JSON.parse(await readFile(join(speciesDir, name), "utf8")) as object) });
-      } catch {
-        /* unreadable pack: it is not a sample either way */
-      }
-    }
-  } catch {
-    /* no directory: whatever the archive held is the answer */
-  }
-
+  const samples = await readSamplesByIdentity(speciesDir);
   let hydratable = 0;
-  for (const rec of merged.values()) {
+  for (const rec of samples.values()) {
     if ((rec.context as { targetBody?: unknown } | undefined)?.targetBody) hydratable++;
   }
   return hydratable;
@@ -240,11 +227,11 @@ export interface PackResult {
 }
 
 /**
- * Fold a species' loose sample files into its archive and delete them.
+ * Fold a species' loose packs (both filename generations) into its archive and delete them.
  *
- * Loose wins on collision: a re-hydrated occurrence is newer than the archived one. Deletion happens
- * only after the archive is renamed into place, so an interrupted pack leaves the loose files intact
- * and is simply re-runnable.
+ * Matched by the body they describe: a re-hydrated body replaces its archived record, any other joins under a number of
+ * its own. Deletion happens only after the archive is renamed into place, so an interrupted pack leaves the loose files
+ * intact and is simply re-runnable. A file that cannot be read, or names no body, stays on disk.
  */
 export async function packSpeciesSamples(speciesDir: string): Promise<PackResult> {
   let names: string[];
@@ -254,30 +241,42 @@ export async function packSpeciesSamples(speciesDir: string): Promise<PackResult
     return { records: 0, folded: 0, looseBytes: 0, packedBytes: 0 };
   }
 
-  const loose = names
-    .map((n) => ({ name: n, i: looseSampleIndex(n) }))
-    .filter((x): x is { name: string; i: number } => x.i !== null);
-
+  const loose = names.filter((n) => looseSampleIndex(n) !== null || isBodySampleName(n));
   const merged = await readPackedSamples(speciesDir);
+  const numberOf = new Map<string, number>();
+  let free = 0;
+  for (const [i, rec] of merged) {
+    if (rec.systemName && rec.bodyName) numberOf.set(bodyIdentityKey(rec.systemName, rec.bodyName), i);
+    free = Math.max(free, i + 1);
+  }
+  for (const name of loose) free = Math.max(free, (looseSampleIndex(name) ?? -1) + 1);
+
   let looseBytes = 0;
-  for (const { name, i } of loose) {
+  const packed: string[] = [];
+  for (const name of loose) {
     try {
       const text = await readFile(join(speciesDir, name), "utf8");
+      const rec = JSON.parse(text) as SamplePackRecord;
+      if (!rec.systemName || !rec.bodyName) continue;
+      const key = bodyIdentityKey(rec.systemName, rec.bodyName);
+      const own = looseSampleIndex(name);
+      const i = numberOf.get(key) ?? (own !== null && !merged.has(own) ? own : free++);
+      numberOf.set(key, i);
+      merged.set(i, { ...rec, i });
       looseBytes += Buffer.byteLength(text);
-      merged.set(i, { i, ...(JSON.parse(text) as Omit<SamplePackRecord, "i">) });
+      packed.push(name);
     } catch {
       // Unreadable loose file: leave it on disk rather than deleting evidence we could not parse.
     }
   }
 
-  if (loose.length === 0) {
+  if (packed.length === 0) {
     return { records: merged.size, folded: 0, looseBytes: 0, packedBytes: 0 };
   }
 
   const written = await writePackedSamples(speciesDir, merged.values());
   let folded = 0;
-  for (const { name, i } of loose) {
-    if (!merged.has(i)) continue;
+  for (const name of packed) {
     try {
       await unlink(join(speciesDir, name));
       folded++;

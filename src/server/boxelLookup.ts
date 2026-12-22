@@ -512,7 +512,7 @@ export function createBoxelLookups(opts: {
     async highest(prefix) {
       const b = parseBoxel(prefix);
       if (!b) return null;
-      if (opts.edexoApi?.usable) {
+      if (opts.edexoApi?.usable && frontState("boxels") !== "off") {
         const page = await opts.edexoApi.getJson<EdexoApiBoxelPage>(`/v1/boxel?prefix=${encodeURIComponent(b.prefix)}&limit=1`);
         if (page && typeof page.top === "number") return Math.min(BOXEL_MAX_ROWS - 1, page.top);
         // It answered and knows no system there: final (owner 2026-12-10); Spansh only when it could not be asked.

@@ -141,6 +141,10 @@ describe("ZMTP framing", () => {
     expect(decodeEddnFrame(commodity)).not.toBeNull();
     expect(decodeEddnFrame(commodity, ["/journal/"])).toBeNull();
     expect(decodeEddnFrame(scan, ["/journal/"])?.message?.event).toBe("Scan");
+    // A tool trying out its sending ("/test" after the schema) is no news of the galaxy.
+    const trial = frame({ $schemaRef: "https://eddn.edcd.io/schemas/journal/1/test", message: { event: "Scan" } });
+    expect(decodeEddnFrame(trial)).toBeNull();
+    expect(decodeEddnFrame(trial, ["/journal/"])).toBeNull();
     const bomb = deflateSync(Buffer.alloc(9 * 1024 * 1024, 0x20));
     expect(decodeEddnFrame(bomb)).toBeNull();
   });

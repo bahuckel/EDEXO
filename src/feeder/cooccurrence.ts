@@ -15,7 +15,7 @@
  *     were, until they got rows) are listed in the file rather than silently discarded, because a
  *     body whose only genus is unmapped still counted as a body until it did not.
  */
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { writeJsonIfChanged } from "./stableWrite.js";
 import { dirname, join } from "node:path";
 import type { Database, SqlValue } from "sql.js";
@@ -159,6 +159,19 @@ export function tableFromGenusSets(
     setSizes,
     unmappedLabels: [],
   };
+}
+
+/**
+ * How many bodies the shipped tables rest on when that is more than `corpusBodies`, else null. Since 1.4.0 the model
+ * data is built outside the feeder, from two million bodies: a local corpus of ten thousand must not replace it.
+ */
+export function shippedFromMoreBodies(corpusBodies: number, projectRoot?: string): number | null {
+  try {
+    const shipped = JSON.parse(readFileSync(speciesPrevalencePath(projectRoot), "utf8")) as { bodies?: unknown };
+    return typeof shipped.bodies === "number" && shipped.bodies > corpusBodies ? shipped.bodies : null;
+  } catch {
+    return null; // nothing shipped to protect
+  }
 }
 
 export function writeCooccurrenceTable(table: GenusCooccurrenceTable, projectRoot?: string): string {

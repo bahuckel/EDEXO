@@ -11,6 +11,9 @@ describe("a journal file's start from its name", () => {
     expect(filenameUtcMs("Journal.2026-09-30T080630.01.log")).toBe(new Date(2026, 8, 30, 8, 6, 30).getTime());
   });
   it("is 0 for a name without the stamp", () => {
-    expect(filenameUtcMs("Journal.240930080630.01.log")).toBe(0);
+    expect(filenameUtcMs("Journal.legacy.log")).toBe(0);
+  });
+  it("reads the old form too, so old logs copied from a backup keep their order", () => {
+    expect(filenameUtcMs("Journal.240930080630.01.log")).toBe(new Date(2024, 8, 30, 8, 6, 30).getTime());
   });
 });

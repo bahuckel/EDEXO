@@ -217,6 +217,7 @@ export function EddnWatchSection({
             <DraftText
               className="options-rule__name"
               value={r.name}
+              optional
               disabled={busy}
               placeholder="name in the notice (optional)"
               ariaLabel="Rule name"

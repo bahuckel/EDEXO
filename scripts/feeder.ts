@@ -67,6 +67,7 @@ import {
   formatCooccurrenceReport,
   writeCooccurrenceTable,
   writeSpeciesPrevalence,
+  shippedFromMoreBodies,
 } from "../src/feeder/cooccurrence.js";
 import {
   EDSM_COORDS_BATCH,
@@ -263,7 +264,7 @@ async function cmdImport(): Promise<void> {
   const touched = [...touchedAll].sort();
 
   recordStatusSnapshot(ctx, "import");
-  refreshCooccurrence(ctx);
+  const own = refreshCooccurrence(ctx);
 
   if (touched.length === 0) {
     console.log("\nNothing gained occurrences — no rebuild needed.");
@@ -287,7 +288,7 @@ async function cmdImport(): Promise<void> {
    * on two bodies at 438-444 K -- its histogram had 402 observations in the bin covering them -- and
    * fell back to a codex gate of 180-195 K it cannot pass. Species recall went 97.1 % to 96.5 %.
    */
-  console.log(formatImportanceReport(await applyParameterImportance(loadSpeciesDatabaseFromTree(root))));
+  if (own) console.log(formatImportanceReport(await applyParameterImportance(loadSpeciesDatabaseFromTree(root))));
   finish(report);
 }
 
@@ -299,9 +300,9 @@ async function cmdRun(): Promise<void> {
   console.log(`\nrunning ${labels.length} species from ${feederDataDir()}\n`);
   const report = await runPipeline(ctx, db, labels, { allowDowngrade, onProgress: log });
   recordStatusSnapshot(ctx, "run");
-  refreshCooccurrence(ctx);
+  const own = refreshCooccurrence(ctx);
   // Importance is relative to every other species, so it is measured after the installs land.
-  console.log(formatImportanceReport(await applyParameterImportance(loadSpeciesDatabaseFromTree(root))));
+  if (own) console.log(formatImportanceReport(await applyParameterImportance(loadSpeciesDatabaseFromTree(root))));
   finish(report);
 }
 
@@ -341,8 +342,8 @@ async function cmdRebuild(): Promise<void> {
   }
   if (!dryRun) {
     recordStatusSnapshot(ctx, "rebuild");
-    refreshCooccurrence(ctx);
-    console.log(formatImportanceReport(await applyParameterImportance(loadSpeciesDatabaseFromTree(root))));
+    const own = refreshCooccurrence(ctx);
+    if (own) console.log(formatImportanceReport(await applyParameterImportance(loadSpeciesDatabaseFromTree(root))));
     finish(report);
   }
 }
@@ -353,12 +354,24 @@ async function cmdRebuild(): Promise<void> {
  * A GROUP BY over the sightings already in the store, so it costs nothing and is rerun after every
  * command that can change them. The file is small — 27 genera and 102 observed pairs — and it ships
  * with `data/`.
+ *
+ * False, and nothing written, when the shipped tables rest on more bodies than this corpus: then the histograms and
+ * weights in the profiles do too, and the importance pass stays away as well. `--allow-downgrade` goes on.
  */
-function refreshCooccurrence(ctx: FeederContext): void {
+function refreshCooccurrence(ctx: FeederContext): boolean {
   const r = buildCooccurrenceTable(ctx.store.db, loadSpeciesDatabaseFromTree(root));
+  const shipped = allowDowngrade ? null : shippedFromMoreBodies(r.bodies);
+  if (shipped != null) {
+    console.log(
+      `\nKEPT the shipped co-occurrence, prevalence, histograms and weights: they rest on ${shipped.toLocaleString("en-US")} bodies, ` +
+        `this corpus has ${r.bodies.toLocaleString("en-US")} (pass --allow-downgrade to replace them).`,
+    );
+    return false;
+  }
   const written = writeCooccurrenceTable(r.table);
   writeSpeciesPrevalence(r.prevalence);
   console.log(formatCooccurrenceReport(r, path.relative(root, written)));
+  return true;
 }
 
 /**

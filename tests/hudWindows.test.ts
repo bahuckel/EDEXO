@@ -12,6 +12,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
+const { HUD_PATH_BY_SECTION } = require("../electron/hudGeometry.cjs") as { HUD_PATH_BY_SECTION: Record<string, string> };
 const hw = require("../electron/hudWindows.cjs") as {
   createHudWindows: (deps: unknown) => Huds;
   hudPathFrom: (o: unknown, fallback?: string) => string;
@@ -1006,6 +1007,23 @@ describe("chaining HUDs while placing", () => {
     expect(huds.paths().some((p) => p.includes("g="))).toBe(false);
     huds.setMoveMode(false);
     void mid;
+  });
+
+  it("joins HUDs the saved order does not name in the HUD's own order", async () => {
+    const own = Object.keys(HUD_PATH_BY_SECTION).filter((s) => s === "jump" || s === "fss");
+    // Whichever of the two stands on top.
+    for (const paths of [own, [...own].reverse()].map((l) => l.map((s) => HUD_PATH_BY_SECTION[s]!))) {
+      const huds = make();
+      for (const p of paths) await huds.request(p, 404, 200, null, "open");
+      huds.setLayout({ freeOn: true, order: [] });
+      huds.setMoveMode(true);
+      await settle();
+      huds.relayout();
+      const [top] = live().filter((w) => w.visible).sort((x, y) => x.bounds.y - y.bounds.y);
+      expect((await huds.chainFromPage(top, "below")).path).toBe(`/hud-overlay.html?s=${own.join(",")}&g=1`);
+      huds.setMoveMode(false);
+      huds.destroyAll();
+    }
   });
 
   it("offers nothing outside placing, nor for HUDs far apart", async () => {

@@ -147,6 +147,7 @@ const huds = createHudWindows({
   getRuntime: () => runtime,
   getDiag: () => diag,
   preloadPath: path.join(__dirname, "preload.cjs"),
+  getShortcut: () => keybinds.bindFor("hudToggle"),
   // One renderer process for all the HUD panel windows (hudHost.cjs).
   shareRenderer: true,
   guardWindow: (win) => guardWindowNavigation(win, ownBase, shell),

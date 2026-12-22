@@ -4,7 +4,7 @@
  * synthetic: the shape of EDAstro's records table, not its data.
  */
 import { describe, expect, it } from "vitest";
-import { parseRecordsPage, recordKeyFor } from "../src/server/galacticRecords.js";
+import { fetchGalacticRecords, parseRecordsPage, recordKeyFor } from "../src/server/galacticRecords.js";
 import { createNoticesService, versusGalactic, type NoticesContext } from "../src/server/notices.js";
 import type { ExplorationScanRecord } from "../src/shared/types.js";
 
@@ -16,6 +16,16 @@ const row = (name: string, unit: string, hi: string, hiBody: string, lo: string,
 </td></tr>`;
 
 describe("EDAstro's records pages", () => {
+  it("are given up on after a while, so a dead connection does not hold the button", async () => {
+    let signal: AbortSignal | null | undefined;
+    const f = (async (_url: string, init?: RequestInit) => {
+      signal = init?.signal;
+      throw new Error("no answer");
+    }) as unknown as typeof fetch;
+    await expect(fetchGalacticRecords({ force: true, fetchImpl: f })).rejects.toThrow("no answer");
+    expect(signal).toBeInstanceOf(AbortSignal);
+  });
+
   it("reads each type's highest and lowest radius, in metres, skipping the moon/planet/landable variants", () => {
     const html =
       "<table>" +

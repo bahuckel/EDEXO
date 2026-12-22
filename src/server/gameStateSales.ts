@@ -47,7 +47,7 @@ export function onSellExplorationDataEtc(store: GameStateStore, line: JournalLin
   // Recorded before the clear, which is what removes the rows this is attributed to.
   const sold = soldSystems(store, event === "MultiSellExplorationData" ? o.Discovered : o.Systems);
   recordExplorationSale(store, o, sold);
-  clearExplorationDataForSystems(store, sold.map((s) => s.addr));
+  clearExplorationDataForSystems(store, sold.flatMap((s) => s.addr ?? []));
   return;
 }
 
@@ -198,18 +198,18 @@ export function addSoldTally(
 /**
  * The systems a sale lists, with their address and body count: `SellExplorationData.Systems` (names, or objects with
  * SystemAddress / SystemName) and `MultiSellExplorationData.Discovered` ({ SystemName, NumBodies }). One whose name no
- * visited or scanned system has is left out.
+ * visited or scanned system has carries no address.
  */
-function soldSystems(store: GameStateStore, listed: unknown): { addr: number; bodies: number }[] {
+function soldSystems(store: GameStateStore, listed: unknown): { addr: number | null; bodies: number }[] {
   if (!Array.isArray(listed)) return [];
   const byName = systemAddressesByName(store);
-  return listed.flatMap((item: unknown) => {
+  return listed.map((item: unknown) => {
     const o = (typeof item === "string" ? { SystemName: item } : (item ?? {})) as Record<string, unknown>;
     const name = o.SystemName ?? o.StarSystem ?? o.System;
     const given = typeof o.SystemAddress === "number" && Number.isFinite(o.SystemAddress) ? o.SystemAddress : null;
     const addr = given ?? (typeof name === "string" ? byName(name) : null);
     const n = Number(o.NumBodies);
-    return addr != null ? [{ addr, bodies: Number.isFinite(n) && n > 0 ? n : 0 }] : [];
+    return { addr, bodies: Number.isFinite(n) && n > 0 ? n : 0 };
   });
 }
 
@@ -224,7 +224,7 @@ function soldSystems(store: GameStateStore, listed: unknown): { addr: number; bo
  * `TotalEarnings` is preferred over `BaseValue + Bonus` because it is what actually arrived: the
  * other two are the pre-discount figures and do not always sum to it.
  */
-function recordExplorationSale(store: GameStateStore, line: Record<string, unknown>, rows: { addr: number; bodies: number }[]): void {
+function recordExplorationSale(store: GameStateStore, line: Record<string, unknown>, rows: { addr: number | null; bodies: number }[]): void {
   const total = Number(line.TotalEarnings);
   const fallback = Number(line.BaseValue) + Number(line.Bonus);
   const earned = Number.isFinite(total) && total > 0 ? total : Number.isFinite(fallback) ? fallback : 0;
@@ -235,6 +235,7 @@ function recordExplorationSale(store: GameStateStore, line: Record<string, unkno
 
   const totalBodies = rows.reduce((n, r) => n + r.bodies, 0);
   for (const r of rows) {
+    if (r.addr == null) continue; // its share stays its own, not the others'
     const share = totalBodies > 0 ? r.bodies / totalBodies : 1 / rows.length;
     addSoldTally(store.soldExplorationBySystem, r.addr, earned * share, r.bodies, ts);
   }

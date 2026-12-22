@@ -4,6 +4,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   PACKED_SAMPLES_FILE,
+  bodySampleName,
+  countHydratableSamples,
   looseSampleIndex,
   looseSampleName,
   packSpeciesSamples,
@@ -66,13 +68,30 @@ describe("packSpeciesSamples", () => {
     expect(archive.get(7)?.context).toEqual({ targetBody: { name: "Sys 7 1 a", subType: "Rocky body" } });
   });
 
+  it("folds the packs named by their body too, and never writes one body over another", async () => {
+    writeLoose(0, "First");
+    writeLoose(1, "Second");
+    await packSpeciesSamples(dir);
+    // The occurrence list moved on: another body has position 1 now. And one hydrated since, named by its body.
+    writeLoose(1, "Newcomer");
+    const text = (s: string) => JSON.stringify({ systemName: s, bodyName: `${s} 1 a`, context: { targetBody: { name: `${s} 1 a` } } });
+    writeFileSync(path.join(dir, bodySampleName("Third", "Third 1 a")), text("Third"), "utf8");
+    expect(await countHydratableSamples(dir)).toBe(4);
+    const r = await packSpeciesSamples(dir);
+    expect(r).toMatchObject({ records: 4, folded: 2 });
+    expect(readdirSync(dir)).toEqual([PACKED_SAMPLES_FILE]);
+    const names = [...(await readPackedSamples(dir)).values()].map((x) => x.systemName).sort();
+    expect(names).toEqual(["First", "Newcomer", "Second", "Third"]);
+    expect(await countHydratableSamples(dir)).toBe(4);
+  });
+
   /** A species hydrated after its last pack has newer records loose; those have to win. */
   it("merges a second pass, newest on top", async () => {
     writeLoose(0, "First");
     writeLoose(1, "Second");
     await packSpeciesSamples(dir);
 
-    writeLoose(1, "Second corrected");
+    writeLoose(1, "Second", false);
     writeLoose(2, "Third");
     const r = await packSpeciesSamples(dir);
 
@@ -80,7 +99,7 @@ describe("packSpeciesSamples", () => {
     expect(r.folded).toBe(2);
     const archive = await readPackedSamples(dir);
     expect(archive.get(0)?.systemName).toBe("First");
-    expect(archive.get(1)?.systemName).toBe("Second corrected");
+    expect(archive.get(1)).toMatchObject({ systemName: "Second", context: { targetBody: null } });
     expect(archive.get(2)?.systemName).toBe("Third");
   });
 

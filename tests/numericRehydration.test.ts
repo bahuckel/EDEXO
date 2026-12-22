@@ -31,6 +31,8 @@ import {
   type NumericOverlay,
 } from "../src/feeder/numericRehydration.js";
 
+import { packSpeciesSamples } from "../src/feeder/samplePacks.js";
+
 let root: string;
 let planets: string;
 let outFile: string;
@@ -83,7 +85,7 @@ const run = async () => rehydrateNumericsFromDump(dumpFile, { apply: true, plane
 const overlay = (): NumericOverlay => JSON.parse(readFileSync(outFile, "utf8")) as NumericOverlay;
 
 describe("choosing what to repair", () => {
-  it("takes the integer temperatures and leaves the floats alone", () => {
+  it("takes the integer temperatures and leaves the floats alone", async () => {
     /*
       A pack that already holds a float came from a source with the resolution. Replacing it with
       another source's float is not a repair, it is a preference between measurements.
@@ -100,13 +102,19 @@ describe("choosing what to repair", () => {
       bodyId: 5,
       surfaceTemperature: 160.25,
     });
-    const { wanted, bodyCount } = collectIntegerTemperatureBodies(planets);
+    const { wanted, bodyCount } = await collectIntegerTemperatureBodies(planets);
     expect(bodyCount).toBe(1);
     expect(wanted.get("Sys A")?.get(4)?.packTemp).toBe(159);
     expect(wanted.get("Sys A")?.get(5)).toBeUndefined();
   });
 
-  it("counts one body once, however many species were sampled on it", () => {
+  it("sees a body that is packed in the archive", async () => {
+    pack("stratum_tectonicas", 0, { systemName: "Sys A", name: "Sys A 1 a", bodyId: 4, surfaceTemperature: 159 });
+    await packSpeciesSamples(path.join(planets, "stratum_tectonicas"));
+    expect((await collectIntegerTemperatureBodies(planets)).bodyCount).toBe(1);
+  });
+
+  it("counts one body once, however many species were sampled on it", async () => {
     // The same rock appears in every species' folder it grew. It is still one repair.
     pack("stratum_tectonicas", 0, {
       systemName: "Sys A",
@@ -120,7 +128,7 @@ describe("choosing what to repair", () => {
       bodyId: 4,
       surfaceTemperature: 159,
     });
-    expect(collectIntegerTemperatureBodies(planets).bodyCount).toBe(1);
+    expect((await collectIntegerTemperatureBodies(planets)).bodyCount).toBe(1);
   });
 });
 

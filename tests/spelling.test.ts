@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { foldSpelling } from "../src/shared/spelling.js";
 import { atmosphereKey } from "../src/server/genusBodySplit.js";
 import { atmosphereCompositionKey } from "../src/shared/scanAtmosphereMatch.js";
-import { atmospherePillStyle } from "../src/client/planetDisplayUtils.js";
+import { atmospherePillStyle, atmosphereRingColor } from "../src/client/planetDisplayUtils.js";
 
 describe("sulfur and sulphur", () => {
   it("folds to sulphur, keeping a capital", () => {
@@ -23,6 +23,13 @@ describe("sulfur and sulphur", () => {
     // first colour of the list (argon), which an unmatched "Sulphur" fell back to.
     for (const t of ["Thin Sulphur dioxide", "thin sulfur dioxide atmosphere"]) {
       expect(String(atmospherePillStyle(t).borderColor)).toMatch(/,79\)$/);
+    }
+  });
+
+  it("an airless body gets the grey pill and no ring, not the first gas of the list", () => {
+    for (const t of ["No Atmosphere", "No atmosphere", "None"]) {
+      expect(atmospherePillStyle(t).borderColor).toBe("#6b7280");
+      expect(atmosphereRingColor(t)).toBeNull();
     }
   });
 });

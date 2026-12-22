@@ -7,7 +7,7 @@
  * volunteer service, and a run interrupted halfway must resume where it stopped rather than at the
  * beginning or past the gap.
  */
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, utimesSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -104,6 +104,16 @@ describe("reply codes", () => {
     expect(res.ok).toBe(false);
     expect(res.fatal).toBe(true);
     expect(res.error).toContain("Commander name/API key not found");
+  });
+
+  it("takes 'too many requests' as try later, not as a wrong key", async () => {
+    const res = await postEdsmJournalBatch(
+      creds,
+      [{ event: "FSDJump" }],
+      { gameVersion: null, gameBuild: null },
+      (async () => new Response("", { status: 429 })) as unknown as typeof fetch,
+    );
+    expect(res).toMatchObject({ ok: false, fatal: false });
   });
 
   it("counts a 5xx as accepted, because EDSM kept the events", async () => {
@@ -254,6 +264,37 @@ describe("a catch-up run", () => {
     const good = fakeEdsm();
     await runEdsmCatchUp({ journalDir: tmp, credentials: creds, fetchImpl: good.impl, gapMs: 0 });
     expect(good.batches.flat().map((e) => e.event)).toEqual(["Fileheader", "FSDJump", "Scan"]);
+  });
+
+  /** 150 scans: two batches. The second one fails, and the journal never grows again. */
+  const long = () => [
+    ...journal(1),
+    ...Array.from({ length: 150 }, (_, n) => ({ timestamp: "2026-09-01T10:04:00Z", event: "Scan", BodyName: `Sol b${n}` })),
+  ];
+
+  it("finishes a journal whose upload stopped halfway, though its size never changes again", async () => {
+    writeJournal(tmp, "Journal.2026-09-01T100000.01.log", long());
+    const broken = fakeEdsm({ failAfter: 1, fatal: true });
+    await runEdsmCatchUp({ journalDir: tmp, credentials: creds, fetchImpl: broken.impl, gapMs: 0 });
+    const good = fakeEdsm();
+    await runEdsmCatchUp({ journalDir: tmp, credentials: creds, fetchImpl: good.impl, gapMs: 0 });
+    expect(broken.batches[0]!.length + good.batches.flat().length).toBe(153);
+    const again = fakeEdsm();
+    await runEdsmCatchUp({ journalDir: tmp, credentials: creds, fetchImpl: again.impl, gapMs: 0 });
+    expect(again.calls).toBe(0);
+  });
+
+  it("looks once more at a journal an older version marked done halfway", async () => {
+    const name = "Journal.2026-09-01T100000.01.log";
+    const p = writeJournal(tmp, name, long());
+    const size = readFileSync(p).length;
+    writeFileSync(
+      ledgerPath,
+      JSON.stringify({ formatVersion: 1, files: { [name]: { linesDone: 101, events: 100, size, lastAt: "2026-09-02T00:00:00Z" } } }),
+    );
+    const server = fakeEdsm();
+    await runEdsmCatchUp({ journalDir: tmp, credentials: creds, fetchImpl: server.impl, gapMs: 0 });
+    expect(server.batches.flat()).toHaveLength(53);
   });
 
   it("stops on a fatal reply instead of walking the rest of the history", async () => {

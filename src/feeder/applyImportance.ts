@@ -113,7 +113,7 @@ export async function applyParameterImportance(db: SpeciesDatabase): Promise<Imp
     numericSamples.set(l.path, samples);
     for (const [p, vals] of samples) {
       const acc = pooledNumerics.get(p) ?? [];
-      acc.push(...vals);
+      for (const v of vals) acc.push(v);
       pooledNumerics.set(p, acc);
     }
   }
@@ -191,14 +191,9 @@ export async function applyParameterImportance(db: SpeciesDatabase): Promise<Imp
     if (hasHistograms) {
       raw.histograms = histograms;
       histogrammed++;
-    } else {
-      delete raw.histograms;
     }
-    if (Object.keys(displayHistograms).length > 0) {
-      raw.displayHistograms = displayHistograms;
-    } else {
-      delete raw.displayHistograms;
-    }
+    // No samples here says nothing about the ones in place: they stay (8 profiles lost theirs that way once).
+    if (Object.keys(displayHistograms).length > 0) raw.displayHistograms = displayHistograms;
     writeJsonIfChanged(path, `${JSON.stringify(raw, null, 2)}\n`);
   }
 

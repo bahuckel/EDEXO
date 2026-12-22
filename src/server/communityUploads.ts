@@ -95,6 +95,9 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
    */
   let edsmCatchUpRunning = false;
   let edsmCatchUpCancelled = false;
+  /** The credentials EDSM refused last: the live timer waits until they change, the button always asks. */
+  let edsmRefused: string | null = null;
+  const credentialsKey = (c: { commanderName: string; apiKey: string }) => `${c.commanderName}\n${c.apiKey}`;
 
   /**
    * How often the live upload looks for new journal lines, and how far back it reaches.
@@ -121,6 +124,7 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
     const credentials = readEdsmCredentials();
     if (!credentials) return { ok: false, error: "Store your EDSM commander name and API key first." };
     if (edsmCatchUpRunning) return { ok: false, error: "A catch-up is already running." };
+    if (silent && edsmRefused === credentialsKey(credentials)) return { ok: false, error: "EDSM refused this key." };
     edsmCatchUpRunning = true;
     edsmCatchUpCancelled = false;
     void runEdsmCatchUp({
@@ -140,6 +144,9 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
         push();
       },
     })
+      .then((p) => {
+        edsmRefused = p.fatal ? credentialsKey(credentials) : null;
+      })
       .catch((e: unknown) => {
         // `runEdsmCatchUp` does not throw, so this is belt and braces — but a rejected promise that
         // left the flag set would make the button dead until a restart.

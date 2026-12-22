@@ -251,6 +251,6 @@ export function clearCodexFirstCache(): void {
   memo = null;
   idMemo = null;
   edMemo = null;
-  ledgerIds = null;
+  // Not the ledger's ids: they come from eddnLedger.ts's timer, not from the files being read again.
   ledgerMemo = null;
 }

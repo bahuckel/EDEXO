@@ -17,9 +17,12 @@ import { overviewVertex, pickFragment, pickVertex, pointFragment, tileVertex } f
 import { clustersFromTile, levelForDistance } from "./clusters";
 import { setPointAttributes } from "./pointAttributes";
 import { makeCellMask } from "./engineGl";
-import { fillMatch } from "./engineFilter";
+import { fillMatch, refreshFilter } from "./engineFilter";
 import type { TileEntry } from "./engineTypes";
 import type { GalaxyEngine } from "./GalaxyEngine";
+
+/** A tile that failed is asked for again after this long, as the names are (engineGl.ts NAMES_RETRY_MS). */
+const TILE_RETRY_MS = 5_000;
 
 /** GalaxyEngine.load: the overview and the cell list. */
 export async function load(eng: GalaxyEngine): Promise<void> {
@@ -31,6 +34,7 @@ export async function load(eng: GalaxyEngine): Promise<void> {
     ]);
     if (eng.disposed) return;
     addOverview(eng, readOverview(pts));
+    refreshFilter(eng);
     eng.cells = readCells(cells);
     eng.mask = makeCellMask(eng.cells.bounds);
     bindMask(eng);
@@ -140,7 +144,7 @@ export function updateLod(eng: GalaxyEngine): void {
     for (const p of pick) {
       const have = eng.tiles.get(p.key);
       if (have) have.lastUsed = now;
-      else if (!eng.inflight.has(p.key) && eng.inflight.size < 6) void fetchTile(eng, p.cell);
+      else if (!eng.inflight.has(p.key) && eng.inflight.size < 6 && (eng.tileRetryAt.get(p.key) ?? 0) <= now) void fetchTile(eng, p.cell);
     }
   }
   applyTiles(eng);
@@ -168,17 +172,28 @@ async function loadSectorNames(eng: GalaxyEngine): Promise<void> {
 async function fetchTile(eng: GalaxyEngine, cell: CellCoord): Promise<void> {
   const key = cellKey(cell);
   eng.inflight.add(key);
+  let added = false;
   try {
     const r = await fetch(`${eng.api}/api/galaxy/tile?c=${key}`, { signal: eng.requests.signal });
     if (!r.ok || eng.disposed) return;
     const body = await r.arrayBuffer();
     if (eng.disposed) return;
     addTile(eng, readTile(body));
+    added = true;
   } catch {
-    /* a failed tile leaves the overview showing there; the next LOD pass asks again */
+    /* a failed tile leaves the overview showing there */
   } finally {
     eng.inflight.delete(key);
     if (!eng.disposed) {
+      if (added) eng.tileRetryAt.delete(key);
+      else {
+        eng.tileRetryAt.set(key, performance.now() + TILE_RETRY_MS);
+        setTimeout(() => {
+          if (eng.disposed) return;
+          eng.lodDirty = true;
+          eng.invalidate();
+        }, TILE_RETRY_MS);
+      }
       updateLod(eng);
       eng.invalidate();
     }
