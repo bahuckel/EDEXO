@@ -187,6 +187,7 @@
   font: inherit;
   font-size: var(--fs-xs);
   white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 .ebr-chip.is-on {
@@ -199,6 +200,7 @@
 }
 .ebr-more {
   position: relative;
+  flex-shrink: 0;
 }
 .ebr-menu {
   position: absolute;
@@ -260,7 +262,7 @@
   font-size: var(--fs-sm);
 }
 .ebr-menu__pw button,
-.ebr-pwbar button {
+.ebr-note button {
   padding: 3px 10px;
   border: 1px solid var(--accent-a35);
   border-radius: var(--r-sm);
@@ -365,24 +367,67 @@
   padding: 0 6px;
   color: var(--warn);
 }
-/* The save prompt: a bar under the toolbar, never over the page (the page is a native view and would cover it). */
-.ebr-pwbar {
+/* What a button in the toolbar answered: a bar under it, never over the page. */
+.ebr-note {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 6px 10px;
-  background: var(--surface-1);
-  border-bottom: 1px solid var(--accent-a20);
+  padding: 8px 10px;
+  background: var(--accent-a15);
+  border-bottom: 2px solid var(--accent-a45);
   font-size: var(--fs-sm);
 }
-.ebr-pwbar > span {
+.ebr-note > span {
   flex: 1;
   min-width: 12rem;
 }
-.ebr-pwbar button.is-main {
-  border-color: var(--accent-a45);
-  background: var(--accent-a15);
+/* "Save password?" (SavePassword.tsx): the button that asks, and the window that drops from it. */
+.ebr-more > .ebr-chip.ebr-chip--ask {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+.ebr-more > .ebr-chip.ebr-chip--ask:hover {
+  background: var(--accent-bright);
+  color: var(--bg);
+}
+.ebr-save {
+  gap: 8px;
+  width: 22rem;
+  padding: 14px;
+  border: 1px solid var(--accent);
+  font-size: var(--fs-sm);
+}
+.ebr-save__title {
+  font-size: var(--fs-md);
+  color: var(--accent);
+}
+.ebr-save__login {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--accent-a06);
+}
+.ebr-save__login dt {
+  color: var(--text-dim);
+}
+.ebr-save__login dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ebr-save__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ebr-save > .ebr-save__manage {
+  align-self: flex-start;
+  padding: 2px 0;
+  font-size: var(--fs-xs);
   color: var(--accent);
 }
 .ebr-menu__custom {

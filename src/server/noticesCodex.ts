@@ -11,11 +11,14 @@ import type { Line, NoticesContext } from "./noticesTypes.js";
 /** How long after dropping at a phenomenon its codex entry still counts as naming it. */
 const NSP_DROP_WINDOW_MS = 3 * 60_000;
 
-export function onNspSignal(c: NoticesCore, line: Line, ctx: NoticesContext): boolean {
+export function onNspSignal(c: NoticesCore, line: Line, cur: { name: string; address: number | null }, ctx: NoticesContext): boolean {
   if (!c.state.prefs.nsp) return false;
   if (str(line.SignalType) !== "Codex" && !NSP_SIGNAL.test(str(line.SignalName))) return false;
-  const cur = ctx.currentSystem();
   const addr = num(line.SystemAddress) ?? cur.address;
+  if (addr !== cur.address) {
+    c.nspAhead = line;
+    return false;
+  }
   const ring = NSP_RING_SIGNAL.test(str(line.SignalName));
   const region = c.pos && ctx.regionAt ? ctx.regionAt(c.pos) : null;
   const k10Region = region != null && K10_REGIONS.includes(region);
@@ -33,6 +36,15 @@ export function onNspSignal(c: NoticesCore, line: Line, ctx: NoticesContext): bo
     body: null,
     bodyKey: null,
   });
+}
+
+/** A `Location`, `FSDJump` or `CarrierJump` line: the signal written ahead of it is told now, with this system's name. */
+export function onNspArrival(c: NoticesCore, line: Line, ctx: NoticesContext): boolean {
+  const signal = c.nspAhead;
+  c.nspAhead = null;
+  const address = num(line.SystemAddress);
+  if (!signal || num(signal.SystemAddress) !== address) return false;
+  return onNspSignal(c, signal, { name: str(line.StarSystem), address }, ctx);
 }
 
 /** A green gas giant confirmed by the codex, or a K10 anomaly that says one is in the system. */

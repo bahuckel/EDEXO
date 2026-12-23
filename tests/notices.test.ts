@@ -241,6 +241,26 @@ describe("notices", () => {
     expect(out.list().find((x) => x.kind === "nsp")).toMatchObject({ title: "Notable stellar phenomenon", text: `In ${SYS} — drop in at the signal to see which` });
   });
 
+  it("a phenomenon signal written ahead of the jump line names the system jumped to, not the one left", () => {
+    const signal = { timestamp: "2026-12-23T09:00:05Z", event: "FSSSignalDiscovered", SystemAddress: 77, SignalName: "$Fixed_Event_Life_Cloud;", SignalType: "Codex" };
+    const arrive = { timestamp: "2026-12-23T09:00:05Z", StarSystem: "Next", SystemAddress: 77, StarPos: [0, 0, 0] };
+    const nsp = (n: ReturnType<typeof createNoticesService>) => n.list().filter((x) => x.kind === "nsp");
+    for (const event of ["FSDJump", "Location", "CarrierJump"]) {
+      const n = createNoticesService({ filePath: null });
+      n.observe(signal, ctx());
+      n.observe(signal, ctx());
+      expect(nsp(n)).toEqual([]);
+      n.observe({ ...arrive, event }, ctx());
+      expect(nsp(n)).toMatchObject([{ system: "Next", systemAddress: 77, text: "In Next — drop in at the signal to see which" }]);
+    }
+    // Arrived somewhere else after all: that signal is not told there, nor later.
+    const n = createNoticesService({ filePath: null });
+    n.observe(signal, ctx());
+    n.observe({ ...arrive, event: "FSDJump", StarSystem: "Elsewhere", SystemAddress: 78 }, ctx());
+    n.observe({ ...arrive, event: "FSDJump" }, ctx());
+    expect(nsp(n)).toEqual([]);
+  });
+
   it("a phone's 'Mark all read' leaves the PC-only EDDN notices unread; EDDN repeats are known (review R14, R17)", () => {
     const n = createNoticesService({ filePath: join(mkdtempSync(join(tmpdir(), "edexo-notices-")), "edexo-notices.json") });
     n.observe(scan(3, { PlanetClass: "Earthlike body" }), ctx());

@@ -1,6 +1,6 @@
 /**
  * The EDEXO browser's toolbar (BrowserScreen.tsx): back, forward, reload, start page, the lock, the address, the
- * site's blocking and remember chips, the saved-login key, and the ⋯ menu. Moved out of BrowserScreen unchanged
+ * site's blocking and remember chips, the save-password question, the saved-login key, and the ⋯ menu. Moved out of BrowserScreen unchanged
  * (1.4.4 §4).
  */
 import type { FormEvent, RefObject } from "react";
@@ -9,6 +9,7 @@ import { IconKey } from "../ui/icons";
 import { UnlockLoginsChip } from "../BrowserMasterPassword";
 import { Caret } from "../ui/glyphs";
 import { BrowserMoreMenu } from "./BrowserMoreMenu";
+import { SavePassword } from "./SavePassword";
 import type { BrowserBridge, BrowserState, BrowserTab } from "./browserTypes";
 
 export function BrowserToolbar({
@@ -24,6 +25,7 @@ export function BrowserToolbar({
   keyMenu,
   setKeyMenu,
   fill,
+  answer,
   menuOpen,
   setMenuOpen,
   menuView,
@@ -43,6 +45,7 @@ export function BrowserToolbar({
   keyMenu: boolean;
   setKeyMenu: (open: boolean) => void;
   fill: (username?: string) => void;
+  answer: (a: "save" | "never" | "later") => void;
   menuOpen: boolean;
   setMenuOpen: (open: boolean) => void;
   menuView: "main" | "privacy";
@@ -143,7 +146,18 @@ export function BrowserToolbar({
           </button>
         </>
       ) : null}
-      {tab && !tab.startPage && tab.logins.length ? (
+      {tab ? (
+        <SavePassword
+          tab={tab}
+          answer={answer}
+          manage={() => {
+            setMenuView("privacy");
+            setMenuOpen(true);
+          }}
+        />
+      ) : null}
+      {/* Not while the question about the login just used stands: a narrow window has no room for both. */}
+      {tab && !tab.startPage && tab.logins.length && !tab.passwordPrompt ? (
         <div className="ebr-more">
           <button
             type="button"
@@ -171,7 +185,7 @@ export function BrowserToolbar({
           ) : null}
         </div>
       ) : null}
-      {tab && !tab.startPage && !tab.logins.length && tab.loginsLocked > 0 ? (
+      {tab && !tab.startPage && !tab.logins.length && tab.loginsLocked > 0 && !tab.passwordPrompt ? (
         <UnlockLoginsChip
           count={tab.loginsLocked}
           unlock={(password) =>

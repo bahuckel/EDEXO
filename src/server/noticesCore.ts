@@ -9,6 +9,7 @@ import type { GreenCodexMatcher } from "../shared/greenCodexMatch.js";
 import { DEFAULT_NOTIFY_PREFS, mergeNotifyPrefs, type NoticeDTO, type NotifyPrefsDTO, type RecordMarkDTO } from "../shared/notices.js";
 import { setAsideUnreadable, writeFileAtomic } from "./atomicWrite.js";
 import type { Best } from "./noticesRecords.js";
+import type { Line } from "./noticesTypes.js";
 
 export interface NoticesFile {
   formatVersion: 1;
@@ -26,6 +27,8 @@ export interface NoticesCore {
   readonly seen: Set<string>;
   bests: Map<string, Best> | null;
   nspDrop: { systemAddress: number | null; system: string; atMs: number } | null;
+  /** An NSP signal of the system being jumped to: the game writes about half of them ahead of the line that arrives there. */
+  nspAhead: Line | null;
   /** The ship's system position from the last jump or Location line (the NSP notice's region), null until one. */
   pos: { x: number; y: number; z: number } | null;
   /** Inside the void cross after the last jump; null until the first jump of the session (which only sets it). */

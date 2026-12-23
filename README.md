@@ -251,8 +251,8 @@ game) or as pop-ups if Tab view is off.
   outlives the app unless you mark the site **Remember**; ads, trackers, cookie notices and YouTube
   ads are blocked (EasyList, EasyPrivacy and uBlock Origin's lists, fetched from their publishers when
   you first open it); every permission but fullscreen is denied. Optional, in its **Privacy & Security** menu, off by default: **Keep
-  page cache** (faster revisits), **Remember passwords** (encrypted by the operating system, filled in on
-  the site it was saved for, with an optional master password asked once per start). A start page with EDSM, EDAstro, Spansh, ED GGG, ED-DSN, Inara and your own links.
+  page cache** (faster revisits), **Remember passwords** (after a login a window beside **Remember** asks
+  whether to save it; encrypted by the operating system, filled in on the site it was saved for, with an optional master password asked once per start). A start page with EDSM, EDAstro, Spansh, ED GGG, ED-DSN, Inara and your own links.
 - **Bookmarks** with tags, notes and distances; **Green gas giants** by CMDR Arcanic's cloud ladder;
   **Data feeder** for your own Spansh Exomastery dumps (Options → Developer tools, off by default); a **Session log**.
 
@@ -426,8 +426,8 @@ system map since the game's 4.5 update.
 And a **gas giant scanner** (off by default, a box in the same tab, works with the cockpit HUD off): as the game draws
 a gas giant, in the FSS, on the system map or in flight, the DLL copies the colours it is painted with. EDEXO finds
 the exact body among all you scanned, by the number the game itself draws it with, and a green one is confirmed at once,
-named **(d3d11)** wherever a codex find says (codex), with a notice. One that is not green ends the guess. Nothing in
-the game is changed.
+named **(d3d11)** wherever a codex find says (codex), with a notice. One that is not green ends the guess. A few class I
+giants are all painted with one and the same picture; there the guess stays. Nothing in the game is changed.
 
 ### Launcher and options
 

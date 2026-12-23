@@ -3,8 +3,10 @@
 //
 // The game draws a planet's picture (FSS, System map, cockpit) as one triangle over a square target, three targets at
 // once, with the planet's palette at pixel shader slot t0. A gas giant's palette is 256x1: its colours from the highest
-// clouds to the lowest. At such a draw the palette and the first rows of the shader's constants (the body's number and
-// shape) are copied aside, read later without waiting, and written once to giant_scans.tsv beside the log:
+// clouds to the lowest. (A few class I giants, about 2 %, are all painted from one and the same 256x5 palette: nothing
+// in it is the body's own, so it is left alone.) At such a draw the palette and the first rows of the shader's
+// constants (the body's number and shape) are copied aside, read later without waiting, and written once to
+// giant_scans.tsv beside the log:
 //   <UTC time> TAB <the body's number, 8 hex digits> TAB <256 colours in hex>
 // The file is begun afresh each game session. Which body has that number, and what the colours mean, EDEXO works out.
 #pragma once

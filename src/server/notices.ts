@@ -30,7 +30,7 @@ import { mergeNotifyPrefs, noticeIsPcOnly, type NoticeDTO } from "../shared/noti
 import { add, load, save, starPosOf, withdrawStale, str, type NoticesCore } from "./noticesCore.js";
 import { onScan } from "./noticesScan.js";
 import { jumpLy, onJump } from "./noticesNearby.js";
-import { greenCodexConfirmed, onCodex, onGreenCodex, onNspSignal } from "./noticesCodex.js";
+import { greenCodexConfirmed, onCodex, onGreenCodex, onNspArrival, onNspSignal } from "./noticesCodex.js";
 import { NSP_SIGNAL } from "../shared/greenGasGiant.js";
 import { greenPictureNotice } from "./noticesGiants.js";
 import { recordRows } from "./noticesRecords.js";
@@ -71,6 +71,7 @@ export function createNoticesService(opts: {
     seen: new Set(state.seen),
     bests: null,
     nspDrop: null,
+    nspAhead: null,
     pos: null,
     voidInside: null,
     jumps: emptyJumpRange(),
@@ -291,7 +292,7 @@ export function createNoticesService(opts: {
           changed = onScan(c, line, ctx) || changed;
           break;
         case "FSSSignalDiscovered":
-          changed = onNspSignal(c, line, ctx) || changed;
+          changed = onNspSignal(c, line, ctx.currentSystem(), ctx) || changed;
           break;
         case "SupercruiseDestinationDrop":
           if (NSP_SIGNAL.test(str(line.Type))) {
@@ -307,11 +308,13 @@ export function createNoticesService(opts: {
         }
         case "Location":
           c.pos = starPosOf(line);
+          changed = onNspArrival(c, line, ctx) || changed;
           break;
         case "FSDJump":
         case "CarrierJump":
           c.nspDrop = null;
           c.pos = starPosOf(line);
+          changed = onNspArrival(c, line, ctx) || changed;
           changed = onJump(c, line, ctx) || changed;
           break;
       }

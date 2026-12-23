@@ -277,7 +277,6 @@ export function BrowserScreen() {
     if (text && st.active != null) void api.go(st.active, text);
   };
   const lastDownload = st.downloads[0];
-  const prompt = tab?.passwordPrompt ?? null;
   const fill = (username?: string) => {
     setKeyMenu(false);
     if (!tab) return;
@@ -309,6 +308,7 @@ export function BrowserScreen() {
           keyMenu={keyMenu}
           setKeyMenu={setKeyMenu}
           fill={fill}
+          answer={answer}
           menuOpen={menuOpen}
           setMenuOpen={setMenuOpen}
           menuView={menuView}
@@ -317,24 +317,8 @@ export function BrowserScreen() {
           setCustomSearch={setCustomSearch}
         />
       </div>
-      {prompt ? (
-        <div className="ebr-pwbar" role="status">
-          <span>
-            {prompt.update ? "Update" : "Save"} the password for {prompt.origin}?
-            {prompt.username ? <span className="dim"> ({prompt.username})</span> : null}
-          </span>
-          <button type="button" className="is-main" onClick={() => answer("save")}>
-            {prompt.update ? "Update" : "Save"}
-          </button>
-          <button type="button" onClick={() => answer("never")}>
-            Never for this site
-          </button>
-          <button type="button" onClick={() => answer("later")}>
-            Not now
-          </button>
-        </div>
-      ) : pwNote ? (
-        <div className="ebr-pwbar" role="status">
+      {pwNote ? (
+        <div className="ebr-note" role="status">
           <span>{pwNote}</span>
           <button type="button" onClick={() => setPwNote(null)}>
             OK

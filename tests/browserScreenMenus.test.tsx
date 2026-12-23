@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * The browser toolbar's ⋯ menu closes on Escape, like any menu (owner, 2026-10-18: it closed only when the mouse
- * left it). src/client/BrowserScreen.tsx with a fake main-process bridge.
+ * left it), and its "Save password?" window. src/client/BrowserScreen.tsx with a fake main-process bridge.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoot, type Root } from "react-dom/client";
@@ -11,6 +11,9 @@ import { BrowserScreen, type BrowserBridge, type BrowserState } from "../src/cli
 
 let host: HTMLDivElement;
 let root: Root;
+/** The main process says the state changed. */
+let push: (state: BrowserState) => void;
+const passwordAnswer = vi.fn();
 
 const state: BrowserState = {
   tabs: [
@@ -53,7 +56,11 @@ beforeEach(() => {
   };
   const api = new Proxy({} as BrowserBridge, {
     get: (_t, k) =>
-      k === "on" ? () => () => {} : k === "snapshot" ? async () => ({ dataUrl: null }) : vi.fn(async () => state),
+      k === "on"
+        ? (cb: (m: { type: "state"; state: BrowserState }) => void) => ((push = (s) => cb({ type: "state", state: s })), () => {})
+        : k === "passwordAnswer"
+          ? async (...a: unknown[]) => (passwordAnswer(...a), { state })
+          : k === "snapshot" ? async () => ({ dataUrl: null }) : vi.fn(async () => state),
   });
   (window as unknown as { edexoElectron: unknown }).edexoElectron = { browser: api };
   host = document.createElement("div");
@@ -78,5 +85,68 @@ describe("browser toolbar menus", () => {
     });
     expect(host.querySelector(".ebr-menu")).toBeNull();
     expect(more.getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+describe('"Save password?"', () => {
+  const asked = (loading: boolean, over: object = {}): BrowserState => ({
+    ...state,
+    tabs: [{ ...state.tabs[0]!, loading, passwordPrompt: { origin: "https://example.com", username: "cmdr", update: false, ...over } }],
+  });
+  const drop = () => host.querySelector<HTMLElement>('.ebr-menu[role="dialog"]');
+  const chip = () => host.querySelector<HTMLButtonElement>(".ebr-chip--ask");
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const say = (s: BrowserState) => act(async () => push(s));
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    passwordAnswer.mockClear();
+    await act(async () => root.render(<BrowserScreen />));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("drops from its button once the page after the login has settled, and saves", async () => {
+    expect(chip()).toBeNull();
+    await say(asked(false));
+    expect(chip()!.textContent).toContain("Save password?");
+    await wait(300);
+    await say(asked(true)); // the login leads to another page
+    await wait(3_000);
+    expect(drop()).toBeNull();
+    await say(asked(false));
+    await wait(1_000);
+    expect(drop()!.textContent).toMatch(/example\.com.*cmdr/);
+    const save = [...drop()!.querySelectorAll("button")].find((b) => b.textContent === "Save")!;
+    await act(async () => save.click());
+    expect(passwordAnswer).toHaveBeenCalledWith(1, "save");
+    expect(chip()).toBeNull();
+  });
+
+  it("a click on the page or Escape folds it into its button, where it stays until asked for", async () => {
+    await say(asked(false));
+    await wait(1_000);
+    await act(async () => void host.querySelector(".ebr-box")!.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    expect(drop()).toBeNull();
+    await say(asked(true));
+    await say(asked(false));
+    await wait(10_000);
+    expect(drop()).toBeNull();
+    await act(async () => chip()!.click());
+    expect(drop()).not.toBeNull();
+    await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(drop()).toBeNull();
+    expect(passwordAnswer).not.toHaveBeenCalled();
+    // Another login is another question.
+    await say(asked(false, { username: "alt", update: true }));
+    await wait(1_000);
+    expect(drop()!.textContent).toMatch(/Update password\?.*alt/);
+  });
+
+  it("does not wait forever for a page that never stops loading, and leads to the saved passwords", async () => {
+    await say(asked(true));
+    await wait(6_000);
+    await act(async () => drop()!.querySelector<HTMLButtonElement>(".ebr-save__manage")!.click());
+    expect(host.querySelector(".ebr-privacy")).not.toBeNull();
+    expect(drop()).toBeNull();
   });
 });
