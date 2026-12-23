@@ -161,7 +161,7 @@ function hudRowOrder(b: BodyComputed, rows: BodyComputed["matches"]): BodyComput
 export function slimBodyForHud(
   b: BodyComputed,
   filter: ExoFilter = EMPTY_EXO_FILTER,
-): Partial<BodyComputed> & { footfall?: FootfallCertainty; filtered?: HudFilteredOut } {
+): Partial<BodyComputed> & { footfall?: FootfallCertainty; listPrices?: true; filtered?: HudFilteredOut } {
   const st = b.state;
   const view = exoFilterView(b, filter);
   const leader = hiddenLeader(view);
@@ -182,6 +182,8 @@ export function slimBodyForHud(
       Left out while unknown, the common case; the HUD reads a missing one as unknown.
     */
     ...hudFootfall(b),
+    // His ×5 tick in the filter window is out: list prices.
+    ...(filter.footfallPrices ? {} : { listPrices: true as const }),
     // The "Unknown plant" rows (shared/unknownPlants.ts), as the app lists them.
     ...(b.unknownPlants?.length ? { unknownPlants: b.unknownPlants } : {}),
     // What his filter leaves out of the rows below, for the line that says so.

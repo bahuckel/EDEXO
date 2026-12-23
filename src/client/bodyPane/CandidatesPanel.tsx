@@ -5,8 +5,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { UnknownPlantSlot } from "@shared/unknownPlants";
 import type { BodyComputed, PlanetScan } from "@shared/types";
-import type { FootfallCertainty } from "@shared/footfallValue";
-import { settledMultiplier } from "@shared/footfallValue";
 import { fmtCrShort } from "@shared/format";
 import { FoldPanel } from "../ui/Fold";
 import { SnapshotButton } from "../SnapshotButton";
@@ -15,6 +13,7 @@ import { candidateSpeciesDenomFromFss } from "../bodyHelpers";
 import { GenusMatchGroup } from "../GenusMatchGroup";
 import { Disclosure } from "../ui/glyphs";
 import { UnknownPlantCards } from "./UnknownPlantCards";
+import { useFootfallPrice } from "../footfallContext";
 import { FilteredOutLine, NoFilterMatch } from "./FilteredOut";
 import { ExoFilterButton } from "../ExoFilterButton";
 import type { ExoFilter, ExoFilterView } from "@shared/exoFilter";
@@ -25,7 +24,6 @@ type Groups = ReturnType<typeof groupedSortedMatches>;
 export function CandidatesPanel({
   body,
   sc,
-  bodyFootfall,
   comparisonBodySummary,
   likelyMatches,
   unlikelyMatches,
@@ -46,7 +44,6 @@ export function CandidatesPanel({
 }: {
   body: BodyComputed;
   sc: PlanetScan | null;
-  bodyFootfall: FootfallCertainty;
   comparisonBodySummary: string;
   likelyMatches: Match[];
   unlikelyMatches: Match[];
@@ -67,6 +64,7 @@ export function CandidatesPanel({
   setShowUnlikely: Dispatch<SetStateAction<boolean>>;
 }) {
   const s = body.state;
+  const { mult } = useFootfallPrice(null);
   return (
     <FoldPanel
       foldKey="candidates"
@@ -107,7 +105,6 @@ export function CandidatesPanel({
       }
       title={`Candidate species (${likelyMatches.length}/${candidateSpeciesDenomFromFss(s)})`}
       summary={(() => {
-        const mult = settledMultiplier(bodyFootfall) ?? 1;
         const best = likelyMatches.reduce((b, m) => Math.max(b, m.priceCredits ?? 0), 0) * mult;
         return `${likelyMatches.length} candidate${likelyMatches.length === 1 ? "" : "s"}${best > 0 ? ` · best ${fmtCrShort(best)} CR${mult === 5 ? " ×5" : ""}` : ""}`;
       })()}

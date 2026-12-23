@@ -7,6 +7,8 @@ import type { AppSnapshot, BodyComputed } from "@shared/types";
 /** A body as the HUD channel sends it (slimBodyForHud): priced footfall and the unfilled signals ride along. */
 export type HudBody = BodyComputed & {
   footfall?: "unwalked" | "walked" | "unknown";
+  /** His ×5 tick in the filter window is out: list prices, also where the first footfall is free. */
+  listPrices?: true;
   unknownPlants?: { genus?: string | null }[];
   /** What his filter leaves out of `matches` (server/wsChannels.ts HudFilteredOut). */
   filtered?: { count: number; leader?: string; noMatch?: true; reason?: string };

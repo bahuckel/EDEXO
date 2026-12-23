@@ -3,7 +3,7 @@
  * opened by the Filter button above the candidate list and in the Simple look. Every change counts at once; the server
  * keeps it (POST /api/settings/exo-filter) and every screen follows.
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   EMPTY_EXO_FILTER,
   exoFilterRules,
@@ -21,6 +21,9 @@ import { Select } from "./ui/Select";
 import { Disclosure } from "./ui/glyphs";
 import { loadRows, rowsCache } from "./encyclopedia/data";
 import { splitGenusName } from "./exoFilterGenera";
+
+/** This long after his last click the window follows the server again. */
+const SETTLE_MS = 2000;
 
 const CODEX_OPTIONS: { value: ExoFilterCodex; label: string }[] = [
   { value: "any", label: "Does not matter" },
@@ -181,12 +184,23 @@ export function ExoFilterDialog({
   onChange: (f: ExoFilter) => void;
   onClose: () => void;
 }) {
-  // His change shows at once; the server's answer comes with the next snapshot and is the same filter.
+  /*
+    His change shows at once. While he is clicking, the filter the server sends back can still be the one from a click
+    or two ago, and taking it over would lose the newer clicks: so what he sees is his own until he pauses.
+  */
   const [draft, setDraft] = useState<ExoFilter>(filter);
-  useEffect(() => setDraft(filter), [filter]);
+  const [busy, setBusy] = useState(false);
+  const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (!busy) setDraft(filter);
+  }, [filter, busy]);
+  useEffect(() => () => clearTimeout(pause.current), []);
   const change = (p: Partial<ExoFilter>) => {
     const next = { ...draft, ...p };
     setDraft(next);
+    setBusy(true);
+    clearTimeout(pause.current);
+    pause.current = setTimeout(() => setBusy(false), SETTLE_MS);
     onChange(next);
   };
   const [rows, setRows] = useState<EncyclopediaSpeciesRowDTO[] | null>(rowsCache);
@@ -247,8 +261,8 @@ export function ExoFilterDialog({
         <section className="exo-filter__section">
           <h4>Species</h4>
           <Row
-            label="Value"
-            hint={prices.length ? `List price without the first footfall bonus. The cheapest is ${fmtCrShort(Math.min(...prices))}, the dearest ${fmtCrShort(Math.max(...prices))}.` : undefined}
+            label="List price"
+            hint={prices.length ? `Without the first footfall bonus, also where the lists show ×5. The cheapest is ${fmtCrShort(Math.min(...prices))}, the dearest ${fmtCrShort(Math.max(...prices))}.` : undefined}
           >
             <OptionalNumber label="Value from, in million credits" value={draft.minCredits} scale={1e6} onCommit={(v) => change({ minCredits: v })} placeholder="0" />
             to
@@ -345,7 +359,7 @@ export function ExoFilterDialog({
 
         <section className="exo-filter__section">
           <h4>Prices</h4>
-          <label className="options-toggle" title="On the body tabs and in the HUD's body line.">
+          <label className="options-toggle" title="On the body tabs, in the candidate lists and on the HUD. Without it they show list prices everywhere. The sell range keeps showing what the body would pay.">
             <input type="checkbox" checked={draft.footfallPrices} onChange={(ev) => change({ footfallPrices: ev.target.checked })} />
             <span>Show ×5 prices on bodies with no first footfall yet</span>
           </label>

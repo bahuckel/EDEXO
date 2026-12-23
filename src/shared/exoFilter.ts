@@ -10,7 +10,7 @@
  */
 import type { BodyComputed, SpeciesMatch } from "./types.js";
 import { RARITY_TIERS, type RarityTier } from "./speciesRarity.js";
-import { footfallCertainty, type FootfallCertainty } from "./footfallValue.js";
+import { footfallCertainty, footfallPrice, type FootfallCertainty } from "./footfallValue.js";
 import { bodyGenusProgress } from "./genusProgress.js";
 import { journalSurfaceGravityToG } from "./journalPhysics.js";
 
@@ -47,7 +47,7 @@ export interface ExoFilter {
   /** Bodies with a finished analysis for every signal. */
   hideFinished: boolean;
   /* Prices (hides nothing) */
-  /** The body tabs and the HUD's body line: five times the list price where nobody has landed yet. */
+  /** The body tabs, the candidate lists and the HUD: five times the list price where nobody has landed yet. */
   footfallPrices: boolean;
 }
 
@@ -68,7 +68,7 @@ export const EMPTY_EXO_FILTER: Readonly<ExoFilter> = Object.freeze({
   maxTempK: null,
   minSignals: null,
   hideFinished: false,
-  footfallPrices: false,
+  footfallPrices: true,
 });
 
 /* ------------------------------------------------------------------ reading one back */
@@ -102,7 +102,8 @@ export function parseExoFilter(raw: unknown): ExoFilter {
     maxTempK: num(r.maxTempK, 10_000),
     minSignals: num(r.minSignals, 20),
     hideFinished: r.hideFinished === true,
-    footfallPrices: r.footfallPrices === true,
+    // On unless he took the tick out (owner, 2026-12-23).
+    footfallPrices: r.footfallPrices !== false,
   };
 }
 
@@ -269,12 +270,12 @@ export function hiddenLeader(view: ExoFilterView): string | null {
 
 /**
  * The number on a body's tab and in the HUD's body line: its dearest shown candidate, at list price, or five times it
- * where nobody has landed and he asked for that.
+ * where nobody has landed, unless he took that tick out.
  */
 export function bodyBestPrice(b: BodyFacts, f: ExoFilter): { credits: number; x5: boolean } {
   const best = exoFilterView(b, f).shown.reduce((a, m) => (likely(m) ? Math.max(a, m.priceCredits ?? 0) : a), 0);
-  const x5 = f.footfallPrices && best > 0 && bodyFootfallOf(b) === "unwalked";
-  return { credits: x5 ? best * 5 : best, x5 };
+  const { mult } = footfallPrice(bodyFootfallOf(b), f.footfallPrices);
+  return { credits: best * mult, x5: mult === 5 && best > 0 };
 }
 
 /** Bodies in the order given, those without a match behind the others. */

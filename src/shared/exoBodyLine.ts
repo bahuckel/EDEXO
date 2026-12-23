@@ -10,7 +10,7 @@ export interface ExoBodyLineItem {
   label: string;
   /** The dearest candidate his filter shows; null when none is known yet. */
   credits: number | null;
-  /** `credits` is five times the list price: nobody has landed here, and he asked for that. */
+  /** `credits` is five times the list price: nobody has landed here. */
   x5?: true;
   /** Every signal here is analysed. */
   done?: true;

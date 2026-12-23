@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AppSnapshot, BodyComputed } from "../src/shared/types.js";
+import { EMPTY_EXO_FILTER } from "../src/shared/exoFilter.js";
 import { SHELL_OMIT, findMatchDetail, parseWsChannel, slimBodyForHud, slimSnapshotForChannel } from "../src/server/wsChannels.js";
 
 function body(key: string): BodyComputed {
@@ -224,6 +225,11 @@ describe("socket channels: slim snapshots per client kind", () => {
     expect(slimBodyForHud(b).footfall).toBe("walked");
     (b as unknown as Record<string, unknown>).exoPayoutRange = null;
     expect(slimBodyForHud(b).footfall).toBeUndefined();
+  });
+
+  it("tells the HUD to print list prices when his ×5 tick is out", () => {
+    expect(slimBodyForHud(body("1:2"), EMPTY_EXO_FILTER).listPrices).toBeUndefined();
+    expect(slimBodyForHud(body("1:2"), { ...EMPTY_EXO_FILTER, footfallPrices: false }).listPrices).toBe(true);
   });
 
   describe("the order of the HUD's rows", () => {

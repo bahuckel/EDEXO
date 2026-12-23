@@ -4,7 +4,7 @@
  * and the genus's species split.
  */
 import type { BodyComputed } from "@shared/types";
-import type { FootfallCertainty } from "@shared/footfallValue";
+import type { FootfallPrice } from "@shared/footfallValue";
 import { fmtCrShort } from "@shared/format";
 import { Flag } from "lucide-react";
 import { achievementMarkTitle, codexFirstTitle, codexMarkTitle, rareColourOf, rareColourTitle } from "../codexMark";
@@ -22,10 +22,7 @@ type Match = BodyComputed["matches"][0];
 
 export function SpeciesIdentityNeon({
   m,
-  footfall,
-  priceTitle,
-  priceMult,
-  priceTag,
+  price,
   genusDisplay,
   epithetDisplay,
   morphColorRaw,
@@ -41,10 +38,7 @@ export function SpeciesIdentityNeon({
   genusOdds,
 }: {
   m: Match;
-  footfall: FootfallCertainty;
-  priceTitle: string;
-  priceMult: 1 | 5;
-  priceTag: string;
+  price: FootfallPrice & { title: string };
   genusDisplay: string;
   epithetDisplay: string;
   morphColorRaw: string;
@@ -188,11 +182,11 @@ export function SpeciesIdentityNeon({
         <span className="species-identity-value-label">Value here:</span>{" "}
         {m.priceCredits != null ? (
           <span
-            className={`species-identity-value-amount${footfall === "unwalked" ? " is-unwalked" : ""}`}
-            title={priceTitle}
+            className={`species-identity-value-amount${price.tone === "unwalked" ? " is-unwalked" : ""}`}
+            title={price.title}
           >
-            {fmtCrShort(m.priceCredits * priceMult)} CR
-            <span className={`price-tag price-tag--${footfall}`}>{priceTag}</span>
+            {fmtCrShort(m.priceCredits * price.mult)} CR
+            <span className={`price-tag price-tag--${price.tone}`}>{price.tag}</span>
           </span>
         ) : (
           <span className="dim">—</span>

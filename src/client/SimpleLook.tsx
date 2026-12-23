@@ -11,7 +11,8 @@ import { memo, useMemo } from "react";
 import type { BodyComputed, PlanetScan, SpeciesMatch } from "@shared/types";
 import { bodyGenusProgress, type GenusProgressRow } from "@shared/genusProgress";
 import { fmtLsExact } from "@shared/format";
-import { EMPTY_EXO_FILTER, exoFilterView, hiddenLeader, type ExoFilter } from "@shared/exoFilter";
+import { footfallPrice, footfallPriceTitle } from "@shared/footfallValue";
+import { bodyFootfallOf, EMPTY_EXO_FILTER, exoFilterView, hiddenLeader, type ExoFilter } from "@shared/exoFilter";
 import { chanceTone } from "@shared/chanceTone";
 import { gravityFromScan } from "./planetDisplayUtils";
 import { groupedSortedMatches } from "./speciesMatchHelpers";
@@ -58,6 +59,8 @@ const SimpleBodyCard = memo(function SimpleBodyCard({
   const arrivalLs = sc?.distanceFromArrivalLs != null && Number.isFinite(sc.distanceFromArrivalLs) ? sc.distanceFromArrivalLs : null;
   const view = exoFilterView(body, filter);
   const leader = hiddenLeader(view);
+  const footfall = bodyFootfallOf(body);
+  const price = footfallPrice(footfall, filter.footfallPrices);
   const groups = useMemo(() => groupedSortedMatches(view.shown.filter((m) => !m.unlikely)), [view]);
   const progress = useMemo(() => {
     const by = new Map<string, GenusProgressRow>();
@@ -108,7 +111,13 @@ const SimpleBodyCard = memo(function SimpleBodyCard({
                           {colour ? <span className="simple-card__colour"> · {colour}</span> : null}
                         </span>
                         <span className={`simple-card__chance chance--${chanceTone(chance) ?? "none"}`}>{chance != null && Number.isFinite(chance) ? `${Math.round(chance)} %` : ""}</span>
-                        <span className="simple-card__value">{credits(m.priceCredits)}</span>
+                        <span
+                          className="simple-card__value"
+                          title={m.priceCredits != null ? footfallPriceTitle(m.priceCredits, footfall, filter.footfallPrices) : undefined}
+                        >
+                          {credits(m.priceCredits != null ? m.priceCredits * price.mult : m.priceCredits)}
+                          {price.mult === 5 && m.priceCredits != null ? " ×5" : ""}
+                        </span>
                       </li>
                     );
                   })}

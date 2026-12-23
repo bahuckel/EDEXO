@@ -5,9 +5,7 @@
  * are components and a hook of their own under speciesCard/; the card keeps its state and hooks and lays the blocks out.
  */
 import { STREAMER_MODE } from "./streamerMode";
-import { fmtCrExact } from "@shared/format";
-import { useFootfallCertainty } from "./footfallContext";
-import { settledMultiplier } from "@shared/footfallValue";
+import { useFootfallPrice } from "./footfallContext";
 import { PhotoCredit, isPlaceholderPhoto } from "./photoCredit";
 import { PhotoGallery } from "./PhotoGallery";
 import { matchHasDetail, matchOtherCardCount, useMatchDetail } from "./useMatchDetail";
@@ -68,19 +66,9 @@ export const SpeciesCard = memo(function SpeciesCard({
   /*
     The value a card shows is the value this plant pays *here* (WEBUI-REDESIGN 1.2): ×5 when the
     body's first footfall is still open, ×1 when somebody has walked it, ×1 with the ×5 one hover
-    away when the journal has not said. The body pane provides the answer.
+    away when the journal has not said; ×1 everywhere with his ×5 tick out. The body pane provides the answer.
   */
-  const footfall = useFootfallCertainty();
-  const priceMult: 1 | 5 = settledMultiplier(footfall) ?? 1;
-  const priceTag = footfall === "unwalked" ? "×5" : footfall === "walked" ? "×1" : "×1 ?";
-  const priceTitle =
-    m.priceCredits == null
-      ? ""
-      : footfall === "unwalked"
-        ? `${fmtCrExact(m.priceCredits * 5)} — first footfall ×5 (list ${fmtCrExact(m.priceCredits)})`
-        : footfall === "walked"
-          ? `${fmtCrExact(m.priceCredits)} — list price; this body has been walked, the ×5 is gone`
-          : `${fmtCrExact(m.priceCredits)} list; ${fmtCrExact(m.priceCredits * 5)} if you take first footfall here (unknown yet)`;
+  const price = useFootfallPrice(m.priceCredits);
   const [tempUnit, setTempUnit] = useTempUnit();
   const quadCells = useMemo(() => {
     const base = primaryMatchQuad(m, scan, estimatedSurfaceTempK, tempUnit);
@@ -206,10 +194,7 @@ export const SpeciesCard = memo(function SpeciesCard({
   const identityNeon = (
     <SpeciesIdentityNeon
       m={m}
-      footfall={footfall}
-      priceTitle={priceTitle}
-      priceMult={priceMult}
-      priceTag={priceTag}
+      price={price}
       genusDisplay={genusDisplay}
       epithetDisplay={epithetDisplay}
       morphColorRaw={morphColorRaw}

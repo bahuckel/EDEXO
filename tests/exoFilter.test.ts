@@ -105,12 +105,17 @@ describe("a body without a match", () => {
 });
 
 describe("the number on a tab", () => {
-  it("is the dearest shown candidate at list price, times five only when asked and nobody has landed", () => {
+  it("is the dearest shown candidate, times five where nobody has landed, unless he took that tick out", () => {
     const b = body(1, [bacterium, stratum], free);
-    expect(bodyBestPrice(b, EMPTY_EXO_FILTER)).toEqual({ credits: 19_010_800, x5: false });
-    expect(bodyBestPrice(b, f({ hiddenGenera: ["stratum"] }))).toEqual({ credits: 1_000_000, x5: false });
-    expect(bodyBestPrice(b, f({ footfallPrices: true }))).toEqual({ credits: 95_054_000, x5: true });
-    expect(bodyBestPrice(body(2, [stratum]), f({ footfallPrices: true }))).toEqual({ credits: 19_010_800, x5: false });
+    expect(bodyBestPrice(b, EMPTY_EXO_FILTER)).toEqual({ credits: 95_054_000, x5: true });
+    expect(bodyBestPrice(b, f({ hiddenGenera: ["stratum"] }))).toEqual({ credits: 5_000_000, x5: true });
+    expect(bodyBestPrice(b, f({ footfallPrices: false }))).toEqual({ credits: 19_010_800, x5: false });
+    expect(bodyBestPrice(body(2, [stratum]), EMPTY_EXO_FILTER)).toEqual({ credits: 19_010_800, x5: false });
+  });
+  it("the tick is on for everyone until it is taken out, and taking it out is kept", () => {
+    expect(parseExoFilter({ minCredits: 1 }).footfallPrices).toBe(true);
+    expect(parseExoFilter({ footfallPrices: false }).footfallPrices).toBe(false);
+    expect(exoFilterRules(f({ footfallPrices: false }))).toBe(0);
   });
 });
 

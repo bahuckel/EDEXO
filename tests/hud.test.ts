@@ -175,10 +175,10 @@ describe("HUD candidates", () => {
 
   /** Seen live 2026-10-01: the HUD printed 12,934,900 CR beside the app's 64.7 M ×5 for the same row. */
   it("prices a row as the app does: ×5 unwalked, ×1 walked, the list price tagged while unknown", () => {
-    const priceOf = (footfall: string | undefined) => {
+    const priceOf = (footfall: string | undefined, more = {}) => {
       HUD.render({
         exoOverlayFocusBodyKey: "1:2",
-        bodies: [{ ...body("1:2", "A 2", [match("Stratum", "tectonicas", 1_000_000)]), footfall }],
+        bodies: [{ ...body("1:2", "A 2", [match("Stratum", "tectonicas", 1_000_000)]), footfall, ...more }],
       });
       return document.querySelector(".hud-list li .cr")?.textContent;
     };
@@ -186,6 +186,8 @@ describe("HUD candidates", () => {
     expect(priceOf("walked")).toBe("1,000,000 CR ×1");
     expect(priceOf("unknown")).toBe("1,000,000 CR ×1 ?");
     expect(priceOf(undefined)).toBe("1,000,000 CR ×1 ?");
+    // His ×5 tick in the filter window is out (server/wsChannels.ts slimBodyForHud).
+    expect(priceOf("unwalked", { listPrices: true })).toBe("1,000,000 CR ×1");
   });
 
   it("prefers the targeted body from Status.json and tags it", () => {

@@ -4,6 +4,7 @@ import { HUD_LIST_ROWS, cap, listRowLimit, norm } from "../core";
 import { pref } from "../theme";
 import { Head, type HudSection } from "../parts";
 import { chanceTone } from "../../../shared/chanceTone";
+import { footfallPrice } from "../../../shared/footfallValue";
 
 /* ============================================================== Exo candidates ============== */
 type Match = HudBody["matches"][number];
@@ -225,8 +226,7 @@ function Candidates({ d }: { d: HudSnapshot }) {
   // Priced as the app prices it: ×5 once nobody has landed here, ×1 once somebody has, the list
   // price tagged "×1 ?" while nothing has said (server/wsChannels.ts slimBodyForHud).
   const foot = bc.footfall || "unknown";
-  const mult = foot === "unwalked" ? 5 : 1;
-  const multTag = foot === "unwalked" ? "×5" : foot === "walked" ? "×1" : "×1 ?";
+  const { mult, tag: multTag } = footfallPrice(foot, !bc.listPrices);
   rows.forEach((r) => {
     r.cr = r.m.priceCredits != null && isFinite(r.m.priceCredits) ? Number(r.m.priceCredits) * mult : -1;
   });

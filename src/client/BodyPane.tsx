@@ -10,7 +10,6 @@ import { fmtLsExact } from "@shared/format";
 import { FootfallContext } from "./footfallContext";
 import { RowContext, LiveRun } from "./rowContext";
 import { readableAtmosphereLead } from "@shared/atmosphereLabel";
-import { footfallCertainty } from "@shared/footfallValue";
 import { useCallback, memo, Suspense, useMemo, useState } from "react";
 import type { BodyComputed, OrganicGenusLock, PlanetScan, SpeciesMatch } from "@shared/types";
 import {
@@ -22,7 +21,7 @@ import {
 import { exomasteryDetailHasContent, groupedSortedMatches } from "./speciesMatchHelpers";
 import { bodyGenusProgress } from "@shared/genusProgress";
 import { ExomasteryHabitatMatchModal } from "./SharedModals";
-import { exoFilterView, type ExoFilter } from "@shared/exoFilter";
+import { bodyFootfallOf, exoFilterView, type ExoFilter } from "@shared/exoFilter";
 import { oneOf, usePersistedState } from "./usePersistedState";
 import type { JumponiumDTO } from "@shared/jumponium";
 import { copyText } from "./copyText";
@@ -222,15 +221,11 @@ export const BodyPane = memo(function BodyPane({
   const rowCtx = useMemo(() => ({ locks: organicLocks ?? NO_LOCKS, live: liveRun }), [organicLocks, liveRun]);
 
   // The body's first-footfall answer, shared with every species card below (WEBUI-REDESIGN 1.2).
-  const bodyFootfall = body.exoPayoutRange
-    ? footfallCertainty({
-        journalWasFootfalled: body.exoPayoutRange.journalWasFootfalled,
-        commanderFirstFootfall: body.exoPayoutRange.commanderFirstFootfall,
-      })
-    : "unknown";
+  const bodyFootfall = bodyFootfallOf(body);
+  const footfallCtx = useMemo(() => ({ certainty: bodyFootfall, x5: filter.footfallPrices }), [bodyFootfall, filter.footfallPrices]);
 
   return (
-    <FootfallContext.Provider value={bodyFootfall}>
+    <FootfallContext.Provider value={footfallCtx}>
       <RowContext.Provider value={rowCtx}>
         <div className={`body-pane${compactCandidateView ? " body-pane--rows" : ""}`}>
           <BodyGlanceBar
@@ -296,7 +291,6 @@ export const BodyPane = memo(function BodyPane({
             <CandidatesPanel
               body={body}
               sc={sc}
-              bodyFootfall={bodyFootfall}
               comparisonBodySummary={comparisonBodySummary}
               likelyMatches={likelyMatches}
               unlikelyMatches={unlikelyMatches}

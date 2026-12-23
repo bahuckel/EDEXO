@@ -8,6 +8,8 @@
 import { describe, expect, it } from "vitest";
 import {
   footfallCertainty,
+  footfallPrice,
+  footfallPriceTitle,
   footfallValueNote,
   settledMultiplier,
   showsFootfallPrice,
@@ -31,6 +33,23 @@ describe("reading the journal's answer", () => {
   it("lets this commander's own claim settle it", () => {
     // Already flagged for the bonus here: a stale scan saying otherwise does not take it away.
     expect(footfallCertainty({ journalWasFootfalled: true, commanderFirstFootfall: true })).toBe("unwalked");
+  });
+});
+
+describe("one price in a list", () => {
+  it("is ×5 only where the first footfall is free and his tick is in", () => {
+    expect(footfallPrice("unwalked", true)).toEqual({ mult: 5, tag: "×5", tone: "unwalked" });
+    expect(footfallPrice("unwalked", false)).toEqual({ mult: 1, tag: "×1", tone: "walked" });
+    for (const x5 of [true, false]) {
+      expect(footfallPrice("walked", x5)).toEqual({ mult: 1, tag: "×1", tone: "walked" });
+      expect(footfallPrice("unknown", x5)).toEqual({ mult: 1, tag: "×1 ?", tone: "unknown" });
+    }
+  });
+
+  it("the hover text never says the body was walked when only his tick is out", () => {
+    expect(footfallPriceTitle(1000, "unwalked", false)).toMatch(/^1,000 CR: list price; 5,000 CR with the first footfall, still free/);
+    expect(footfallPriceTitle(1000, "unwalked", true)).toMatch(/^5,000 CR: first footfall ×5/);
+    expect(footfallPriceTitle(1000, "walked", true)).toMatch(/has been walked/);
   });
 });
 

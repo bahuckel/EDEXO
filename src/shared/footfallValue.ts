@@ -55,6 +55,33 @@ export function settledMultiplier(c: FootfallCertainty): 1 | 5 | null {
   return null;
 }
 
+/** How one price is shown on a body: the number to multiply the list price by, the mark beside it, and its look. */
+export interface FootfallPrice {
+  mult: 1 | 5;
+  tag: "×5" | "×1" | "×1 ?";
+  tone: FootfallCertainty;
+}
+
+/**
+ * The one rule for every price in the candidate lists, the body tabs and on the HUD. `x5` is his tick in the filter
+ * window (ExoFilter.footfallPrices): with it off, a body with its first footfall still free shows list prices too.
+ */
+export function footfallPrice(c: FootfallCertainty, x5: boolean): FootfallPrice {
+  if (c === "unwalked" && x5) return { mult: 5, tag: "×5", tone: "unwalked" };
+  if (c === "unknown") return { mult: 1, tag: "×1 ?", tone: "unknown" };
+  return { mult: 1, tag: "×1", tone: "walked" };
+}
+
+/** The hover text of such a price: what else it could be, and why it is not shown. */
+export function footfallPriceTitle(listCredits: number, c: FootfallCertainty, x5: boolean): string {
+  const cr = (n: number) => `${n.toLocaleString("en-US")} CR`;
+  if (c === "walked") return `${cr(listCredits)}: list price; this body has been walked, the ×5 is gone`;
+  if (c === "unknown") return `${cr(listCredits)} list; ${cr(listCredits * 5)} if you take first footfall here (unknown yet)`;
+  return x5
+    ? `${cr(listCredits * 5)}: first footfall ×5 (list ${cr(listCredits)})`
+    : `${cr(listCredits)}: list price; ${cr(listCredits * 5)} with the first footfall, still free here (×5 prices are off in the filter)`;
+}
+
 /** One line explaining which figures are on screen and why. */
 export function footfallValueNote(c: FootfallCertainty, seenLabel?: string | null): string {
   const age = seenLabel ? ` (${seenLabel})` : "";
