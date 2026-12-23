@@ -116,7 +116,7 @@ function boxelNeutronOptions(ctx: BootContext) {
 
 /** The commander's own green gas giants on the map, his marks, and where a system is. */
 function greenGiantOptions(ctx: BootContext) {
-  const { store, greenSources, greenMarks, scanOf } = ctx;
+  const { store, greenSources, greenMarks, giantScans, scanOf } = ctx;
   return {
     ownGreenGiants: () => {
       const out: { x: number; y: number; z: number; body: string; system: string }[] = [];
@@ -124,6 +124,7 @@ function greenGiantOptions(ctx: BootContext) {
       const keys = new Set([
         ...store.greenCodexBodies.keys(),
         ...[...greenMarks.all()].filter(([, m]) => m.mark === "yes").map(([k]) => k),
+        ...[...giantScans.rows()].filter(([, r]) => r.green).map(([k]) => k),
       ]);
       for (const k of keys) {
         const rec = scanOf(k);

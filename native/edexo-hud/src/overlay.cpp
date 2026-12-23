@@ -27,6 +27,7 @@
 #include "fileout.h"
 #include "texfix.h"
 #include "geometry.h"
+#include "giants.h"
 #include "log.h"
 #include "overlay.h"
 #include "panel_vs.h"    // kPanelVs (fxc, build.mjs)
@@ -62,6 +63,7 @@ struct Settings {
   int colour = 0;         // place = panel: 0 auto (from the target's format), 1 linear, 2 screen
   bool slotMode = false;  // every slot drawn (always as panels of their own), not slot 1 alone
   int edit = 0;           // the slot with the green dotted outline, 1-based; 0 none
+  bool giants = false;    // the gas giant scanner (giants.h); with or without the overlay
   SlotSet slot[kMaxSlots];
 };
 
@@ -117,6 +119,7 @@ const char kDefaultIni[] =
     "; place: texture (into the panel's own picture) or panel (a panel of ours, placed through the nearest game panel:\r\n"
     ";   the rect may go past 0..1, e.g. x = -0.3 is left of the panel, in its plane).\r\n"
     "; colour (place = panel): auto (from the game's target), linear or screen.\r\n"
+    "; giants: 1 writes the colours of every gas giant the game draws to giant_scans.tsv, for EDEXO; 0 (or no line) not.\r\n"
     "overlay = 1\r\n"
     "surface = 2200x1800\r\n"
     "rect = 0.03 0.38 0.24 0.24\r\n"
@@ -177,6 +180,7 @@ Settings ReadIni(const std::wstring& path) {
     else if (k == L"place") s.panel = v == L"panel";
     else if (k == L"colour") s.colour = v == L"linear" ? 1 : v == L"screen" ? 2 : 0;
     else if (k == L"slotmode") s.slotMode = v == L"1";
+    else if (k == L"giants") s.giants = v == L"1";
     else if (k == L"edit") {
       int e = 0;
       if (swscanf_s(v.c_str(), L"%d", &e) == 1) s.edit = e < 0 ? 0 : e > kMaxSlots ? 0 : e;
@@ -333,6 +337,7 @@ DWORD WINAPI Worker(void*) {
   std::wstring imgPath;
   LONG seenWritten[kMaxSlots] = {};
   ULONGLONG seenAt = 0;
+  bool giants = false;
   for (;;) {
     FILETIME t;
     // The measured widths (Measure) for EDEXO, when one moved by 4 % or more, once a second at most.
@@ -359,6 +364,7 @@ DWORD WINAPI Worker(void*) {
     if (FileTime(ini, &t) && CompareFileTime(&t, &iniTime) != 0) {
       iniTime = t;
       Settings s = ReadIni(ini);
+      giants = s.giants;
       AcquireSRWLockExclusive(&g_lock);
       g_set = s;
       InterlockedIncrement(&g_setVersion);
@@ -418,6 +424,7 @@ DWORD WINAPI Worker(void*) {
       }
     }
     TexFixCheckFile(dir);  // texture_fix.ini (texfix.h)
+    GiantsWorker(dir, giants);
     ExtWorker(dir, wic);   // an extra part's own (ext.h); nothing in a plain build
     for (;;) {
       DumpJob job;

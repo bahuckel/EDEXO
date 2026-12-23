@@ -24,31 +24,15 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const scan = (id: number) => ({ bodyId: id }) as never;
 function setup() {
   const notices = createNoticesService({ filePath: null });
   const push = vi.fn();
-  const start = () =>
-    startOwnerExtra({
-      projectRoot: root,
-      settingsDir: root,
-      store: {
-        currentSystemAddress: 7,
-        liveScansInSystem: () => [scan(1)],
-        soldScansInSystem: () => [scan(2)],
-        explorationScans: new Map([["a", scan(1)]]),
-        soldExplorationScans: new Map([["b", scan(3)]]),
-      } as never,
-      notices,
-      push,
-    });
+  const start = () => startOwnerExtra({ projectRoot: root, settingsDir: root, notices, push });
   return { notices, push, start };
 }
 const MODULE = `export function start(api) {
-  const ids = (it) => [...it].map((b) => b.bodyId).join();
   api.onLine((line) => {
-    api.notify({ id: "ggg-test:" + line.event, title: ids(api.currentSystemBodies()) + "/" + ids(api.allBodies()),
-      text: "", system: "", systemAddress: null, body: null, bodyKey: null }, "2026-12-22T00:00:00Z");
+    api.notify({ id: "ggg-test:" + line.event, title: "heard " + line.event, text: "", system: "", systemAddress: null, body: null, bodyKey: null }, "2026-12-22T00:00:00Z");
   });
   return () => { globalThis.ownerExtraStopped = true; };
 }`;
@@ -67,14 +51,14 @@ describe("the owner's extra module", () => {
     expect(() => void start()).not.toThrow();
   });
 
-  it("with the flag: gets the scans and the live lines, its notice comes once, and it stops with the app", async () => {
+  it("with the flag: gets the live lines, its notice comes once, and it stops with the app", async () => {
     const { notices, push, start } = setup();
     writeFileSync(path.join(root, OWNER_EXTRA_FILE), MODULE);
     writeFileSync(path.join(root, OWNER_TOOLS_FLAG), "");
     const stop = await start();
     line("Scan");
     line("Scan");
-    expect(notices.list().map((n) => n.title)).toEqual(["1,2/1,3"]);
+    expect(notices.list().map((n) => n.title)).toEqual(["heard Scan"]);
     expect(push).toHaveBeenCalledTimes(1);
     stop();
     expect((globalThis as { ownerExtraStopped?: boolean }).ownerExtraStopped).toBe(true);

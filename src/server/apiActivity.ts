@@ -14,7 +14,7 @@ import {
   type ApiRecentCall,
   type ApiServiceId,
 } from "../shared/apiServices.js";
-import { OWNER_LOCAL_EDEXO_API, edexoApiUrl, ownerLocalEdexoApiUp } from "./edexoApiUploader.js";
+import { OWNER_LOCAL_EDEXO_API, edexoApiUrl, ownerLocalEdexoApiUp } from "./edexoApiAddress.js";
 
 const empty = (): ApiDirectionStats => ({ ok: 0, failed: 0, lastOkAt: null, lastErrAt: null, lastError: null });
 const stats = new Map<ApiServiceId, { received: ApiDirectionStats; sent: ApiDirectionStats }>();

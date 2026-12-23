@@ -31,6 +31,7 @@ import type { createNeutronFuelWatch } from "./neutronFuelWatch.js";
 import type { createJumpGuard } from "./neutronJumpGuard.js";
 import type { createBookmarksService } from "./bookmarks.js";
 import type { createGreenGiantMarks } from "./greenGiants.js";
+import type { GiantScans } from "./giantScans.js";
 import type { createNoticesWiring } from "./noticesWiring.js";
 import type { createImportDumpJob } from "./importDumpJob.js";
 import type { createRemoteSystemView } from "./remoteSystemView.js";
@@ -107,6 +108,7 @@ export type BootContext = {
   // The snapshot and its push (edexoBootSnapshot.ts).
   bookmarks: ReturnType<typeof createBookmarksService>;
   greenMarks: ReturnType<typeof createGreenGiantMarks>;
+  giantScans: GiantScans;
   greenExtras: NoticesWiring["greenExtras"];
   greenSources: NoticesWiring["greenSources"];
   scanOf: NoticesWiring["scanOf"];

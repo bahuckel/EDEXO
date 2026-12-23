@@ -27,6 +27,7 @@ it("waits after a refused key until the key changes or the button is pressed", a
     push: () => {},
     getJournalDir: () => "",
     getJournalPath: () => null,
+    giants: { scans: { rows: () => new Map(), markSent: () => {} }, scanOf: () => null, verdictOf: () => null },
   });
   await vi.advanceTimersByTimeAsync(TICK * 5 + 1000);
   expect(runs).toHaveBeenCalledTimes(1);

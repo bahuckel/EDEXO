@@ -920,6 +920,13 @@
                   <span class="subline">The streaks beside the bodies on the system map (since the game's 4.5 update). Applies within a second.</span>
                 </span>
               </label>
+              <label class="overlay-merge" for="ckGiants" title="As the game draws a gas giant (FSS, system map, in flight), the DLL copies the colours it is painted with. EDEXO works out which of your scanned bodies it is, and marks a green one as confirmed (d3d11). Nothing in the game is changed. The colours stay on this PC unless sending to EDEXO-API is on in Options.">
+                <input type="checkbox" id="ckGiants" />
+                <span class="btn-lines">
+                  <strong>Gas giant scanner</strong>
+                  <span class="subline">Reads the colours of the gas giants the game draws, and tells you when one is green. Works with the cockpit HUD off.</span>
+                </span>
+              </label>
               <p class="hint" id="hudDllMsg" hidden></p>
               <div class="hud-dll-actions">
                 <button type="button" class="btn-mini" id="hudDllRefresh" title="Look at the game folders again.">Check again</button>

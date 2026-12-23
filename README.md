@@ -419,6 +419,12 @@ DLL, and **Uninstall** puts back what was there. Folders it may not write get th
 DLL carries a **System map fix** (on by default, a box in the tab) for the faint streaks beside the bodies on the
 system map since the game's 4.5 update.
 
+And a **gas giant scanner** (off by default, a box in the same tab, works with the cockpit HUD off): as the game draws
+a gas giant, in the FSS, on the system map or in flight, the DLL copies the colours it is painted with. EDEXO works out
+which of your scanned bodies it is, by how much the game flattens it, and a green one is confirmed at once, named
+**(d3d11)** wherever a codex find says (codex), with a notice. One that is not green ends the guess. Two giants that
+spin and flatten alike are both named and left open. Nothing in the game is changed.
+
 ### Launcher and options
 
 - **Open Compare** and **Open Colonize**, each in the app window or your browser, with a view for a phone or
@@ -543,7 +549,8 @@ how it works and why it is built that way is on [its own page](https://bahuckel.
   empty fields. A system known only from somebody's plotted route is not counted as visited.
 - **Sending is yours to choose.** **Send my live events to EDEXO-API** is off by default. Turned on, it sends the live
   events EDEXO would send to EDDN that the service keeps, with a random install token tied to no name, and **never
-  your commander name**.
+  your commander name**. With the gas giant scanner on, each gas giant it has read goes there too, once: its scan, its
+  seven colours, and whether it is green and what says so.
 - **Nothing about you is kept.** No accounts; no request is logged and no request body stored; addresses are hashed
   in memory for the rate limits only; uploader and software names are dropped from every message. The public
   [health check](https://api.bahuckel.com/v1/health) shows whether it is up, its version and which data is complete.

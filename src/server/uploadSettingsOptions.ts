@@ -2,7 +2,7 @@
   The EDSM, Canonn, EDDN and EDEXO-API switches, the look-up choice and the share question's answer.
 */
 import type { GameStateStore } from "./gameState.js";
-import { edexoApiAvailable } from "./edexoApiUploader.js";
+import { edexoApiAvailable } from "./edexoApiAddress.js";
 import type { HttpServerOptions } from "./httpServerTypes.js";
 import type { createCommunityUploads } from "./communityUploads.js";
 import {

@@ -6,6 +6,7 @@ import type { ColourRarity } from "../shared/rareColour.js";
 import type { ExplorationScanRecord } from "../shared/types.js";
 import type { EddnFind } from "../shared/eddnWatchRules.js";
 import type { GreenGiantVerdict } from "../shared/greenGasGiant.js";
+import type { GreenPicture } from "./giantScans.js";
 import type { NoticeDTO, NoticesSnapshotDTO, RecordRowDTO, NotifyPrefsDTO } from "../shared/notices.js";
 
 export type Line = Record<string, unknown>;
@@ -123,6 +124,8 @@ export interface NoticesService {
    * step, ever. True when it was added.
    */
   announceAchievement(a: { id: string; step: number; title: string; text: string }, at: string): boolean;
+  /** A gas giant the game drew green (server/giantScans.ts): once per body, or per picture no scan fits, ever. */
+  announceGreenPicture(g: GreenPicture): boolean;
   /** A notice of the owner's extra module (server/ownerExtra.ts; his exe only): once per id, ever. True when it was added. */
   announceOwnerExtra(n: OwnerExtraNotice, at: string): boolean;
   /**

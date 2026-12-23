@@ -102,8 +102,42 @@ describe("the verdict", () => {
     expect(greenGiantLabel(own)).toBe("Green gas giant (confirmed)");
     expect(greenGiantIsNewFind(own)).toBe(true);
     const known = classifyGreenGiant({ planetClass: C1, surfaceTemperatureK: 99, codex: true, bodyName: "Phrio Phoea DM-U c19-5 6" })!;
-    expect(greenGiantLabel(known)).toBe("Green gas giant #70");
+    expect(greenGiantLabel(known)).toBe("Green gas giant #70 (codex)");
     expect(greenGiantIsNewFind(known)).toBe(false);
+  });
+});
+
+describe("the game's own picture (d3d11)", () => {
+  const plain = { planetClass: C1, surfaceTemperatureK: 99 };
+  // A temperature catalogued greens share: a guess on its own.
+  const guess = { planetClass: "Gas giant with water based life", surfaceTemperatureK: 176.667 };
+
+  it("a green one confirms, and says it was the picture", () => {
+    const v = classifyGreenGiant({ ...plain, picture: "green" })!;
+    expect(v).toMatchObject({ level: "confirmed", sources: ["d3d11"], why: "The game drew it green (d3d11)" });
+    expect(greenGiantLabel(v)).toBe("Green gas giant (confirmed, d3d11)");
+    expect(greenGiantIsNewFind(v)).toBe(true);
+    // The commander's "not green" silences a guess, not the picture.
+    expect(classifyGreenGiant({ ...plain, picture: "green", mark: "no" })?.level).toBe("confirmed");
+  });
+
+  it("codex alone says codex, both say both", () => {
+    expect(greenGiantLabel(classifyGreenGiant({ ...plain, codex: true })!)).toBe("Green gas giant (confirmed, codex)");
+    const both = classifyGreenGiant({ ...plain, codex: true, picture: "green" })!;
+    expect(both.sources).toEqual(["codex", "d3d11"]);
+    expect(both.why).toBe("Codex entry: green gas giant, and the game drew it green (d3d11)");
+    expect(greenGiantLabel(both)).toBe("Green gas giant (confirmed, codex + d3d11)");
+    const listed = classifyGreenGiant({ ...plain, picture: "green", bodyName: "Phrio Phoea DM-U c19-5 6" })!;
+    expect(listed.sources).toEqual(["d3d11", "catalogue"]);
+    expect(greenGiantLabel(listed)).toBe("Green gas giant #70 (d3d11)");
+  });
+
+  it("one that is not green ends a guess, never a codex entry, the catalogue or the commander's own call", () => {
+    expect(classifyGreenGiant(guess)?.sources).toEqual(["journal"]);
+    expect(classifyGreenGiant({ ...guess, picture: "notGreen" })).toBeNull();
+    expect(classifyGreenGiant({ ...guess, picture: "notGreen", codex: true })).toMatchObject({ level: "confirmed", sources: ["codex"] });
+    expect(classifyGreenGiant({ ...guess, picture: "notGreen", mark: "yes" })?.sources).toEqual(["mark"]);
+    expect(classifyGreenGiant({ ...guess, picture: "notGreen", bodyName: "Shaulai DL-P d5-274 7" })?.level).toBe("catalogued");
   });
 });
 

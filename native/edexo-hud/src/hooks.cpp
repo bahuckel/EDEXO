@@ -1,5 +1,5 @@
 // edexo_hud.dll: watch the game's device and find the cockpit panels it draws. Every call goes on to the original;
-// the picture (overlay.cpp) and the texture fix (texfix.cpp) do their work from here.
+// the picture (overlay.cpp), the texture fix (texfix.cpp) and the gas giant scanner (giants.cpp) do their work from here.
 //
 // How the cockpit panels are found (the method of the MIT projects arturbac/edworld and the EDVR unofficial patch,
 // written here from their description, not copied):
@@ -24,6 +24,7 @@
 #include "log.h"
 #include "ext.h"
 #include "fileout.h"
+#include "giants.h"
 #include "texfix.h"
 #include "geometry.h"
 #include "overlay.h"
@@ -366,6 +367,7 @@ bool OnDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
   if (ctx != g_ctx || g_off) return false;
   ++g_draws;
   ++g_drawsTotal;
+  if (g_giantsPending > 0 && (g_drawsTotal & 127) == 0) GiantsPoll(ctx);
   Summary();
   VsInfo* vi = g_cur;
   if (!vi) return false;
@@ -470,9 +472,15 @@ uint64_t PsHash(ID3D11PixelShader* ps) {
   return h;
 }
 
+uint64_t g_psNow = 0;  // the pixel shader bound on the game's context, by its fingerprint
+
 void STDMETHODCALLTYPE H_PSSetShader(ID3D11DeviceContext* ctx, ID3D11PixelShader* ps, ID3D11ClassInstance* const* inst,
                                      UINT n) {
-  if (ctx == g_ctx && !g_off) TexFixPixelShader(ps ? PsHash(ps) : 0);
+  if (ctx == g_ctx && !g_off) {
+    const uint64_t hash = ps ? PsHash(ps) : 0;
+    TexFixPixelShader(hash);
+    if (!g_overlayBusy) g_psNow = hash;
+  }
   Orig<PSSetShader_t>(ctx, kSlotPSSetShader)(ctx, ps, inst, n);
 }
 
@@ -506,6 +514,7 @@ void STDMETHODCALLTYPE H_DrawIndexedInstanced(ID3D11DeviceContext* ctx, UINT cou
 
 void STDMETHODCALLTYPE H_DrawInstanced(ID3D11DeviceContext* ctx, UINT count, UINT instances, UINT start,
                                        UINT startInstance) {
+  if (g_giantsOn && count == 3 && instances == 1 && g_psNow && Tw(ctx)) GiantsBeforeDraw(ctx, g_psNow);
   const bool tf = Tf(ctx);
   g_args = {"DrawInstanced", count, instances, start, startInstance, 0, false};
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, instances);

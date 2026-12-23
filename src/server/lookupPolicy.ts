@@ -2,7 +2,7 @@
  * Where EDEXO looks things up (owner 2026-12-10: "if EDEXO-API is on, users can only send data and have other API
  * services as backup, if enabled"). His answers the same day:
  * - "on" = the service is online: for everyone once it is live, on his PC while his local one runs
- *   (edexoApiUploader.edexoApiAvailable); the Options share switch stays about sending;
+ *   (edexoApiAddress.edexoApiAvailable); the Options share switch stays about sending;
  * - look-ups EDEXO-API cannot do (Spansh route links, EDAstro lists, Colonize's sites, carriers by callsign) keep their
  *   service whatever Options says: they are the only source, not a backup;
  * - Colonize's station and market searches move later.
@@ -15,7 +15,7 @@
  * - "api-only": EDEXO-API only (the old switch off);
  * - "others-only": Spansh and EDSM only, as before EDEXO-API (a user who does not want it, or a service gone stale).
  */
-import { edexoApiAvailable } from "./edexoApiUploader.js";
+import { edexoApiAvailable } from "./edexoApiAddress.js";
 import { frontState, type ApiFront } from "./edexoApiFronts.js";
 
 export type LookupMode = "api-then-others" | "api-only" | "others-only";

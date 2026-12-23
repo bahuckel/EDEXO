@@ -9,7 +9,7 @@
  */
 import { gunzipSync } from "node:zlib";
 import { APP_USER_AGENT } from "./appVersion.js";
-import { edexoApiAvailable, edexoApiUrl } from "./edexoApiUploader.js";
+import { edexoApiAvailable, edexoApiUrl } from "./edexoApiAddress.js";
 import { lookupMode } from "./lookupPolicy.js";
 
 export interface EdexoApiReply {

@@ -159,10 +159,10 @@ export function NotifyPanel() {
         summary={`${notableOn} of ${NOTABLE_KINDS.length} on · rare stars ${rareOn} of ${RARE_STAR_FAMILIES.length}`}
         help={
           <p>
-            A new scan of one of these comes to the mail icon. <strong>Green gas giants</strong>: a codex entry confirms
-            one, a body on the edGGG catalogue is a known one, and a surface temperature that a known one has makes it
-            likely; a K10-Type Anomaly in the system makes every gas giant there possible. Open a gas giant&apos;s
-            details to mark it green, or not green, yourself. <strong>Rare stars</strong>: the star classes that are
+            A new scan of one of these comes to the mail icon. <strong>Green gas giants</strong>: a codex entry or
+            the gas giant scanner confirms one, a body on the edGGG catalogue is a known one, and a surface temperature
+            that a known one has makes it likely; a K10-Type Anomaly in the system makes every gas giant there possible.
+            Open a gas giant&apos;s details to mark it green, or not green, yourself. <strong>Rare stars</strong>: the star classes that are
             {" "}{RARE_STAR_SUMMARY} in Spansh&apos;s dump; a new scan of one comes to the mail icon and shows on the
             Notable card. Hover a class for its share.
           </p>

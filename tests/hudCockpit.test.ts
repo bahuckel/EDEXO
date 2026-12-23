@@ -38,6 +38,7 @@ type CockpitSettings = {
   colour: "auto" | "linear" | "screen";
   slotMode: boolean;
   edit: number;
+  giants: boolean;
   slots: CockpitSlot[];
 };
 const cockpitModule = require("../electron/hudCockpit.cjs") as {
@@ -123,7 +124,7 @@ describe("the cockpit's settings (the launcher's d3d11 tab)", () => {
   it("read back what they wrote, the DLL's own keys included (slot 1 = the top-level keys)", () => {
     const s = cleanCockpitSettings({ enabled: true, slot: 1, sections: ["fss", "jump"], x: 1.25, y: -0.45, brightness: 0.45 });
     const text = cockpitIniText(s);
-    expect(text).toContain("overlay = 1\r\nimage = live\r\nplace = panel\r\ncolour = auto\r\nslotmode = 0\r\nedit = 0\r\n");
+    expect(text).toContain("overlay = 1\r\nimage = live\r\nplace = panel\r\ncolour = auto\r\nslotmode = 0\r\nedit = 0\r\ngiants = 0\r\n");
     expect(text).toContain("surface = 2048x1280\r\nrect = 1.25 -0.45 0.29 0.79\r\nturn = 0\r\n");
     expect(text).toContain("sections = fss,jump\r\n");
     expect(text).not.toContain("slot2.");
@@ -167,6 +168,13 @@ describe("the cockpit's settings (the launcher's d3d11 tab)", () => {
     const two = cleanCockpitSettings({ slotMode: true, addSlot: true }, cleanCockpitSettings({ slot: 1, shadow: 0.7 }, s));
     expect(cockpitIniText(two)).toContain("slot2.shadow = ");
     expect(readCockpitSettings(cockpitIniText(two)).slots.map((x) => x.shadow)).toEqual(two.slots.map((x) => x.shadow));
+  });
+  it("the gas giant scanner: off until asked for, on with the cockpit HUD off, kept by every other change", () => {
+    expect(readCockpitSettings("overlay = 1\nimage = live\n").giants).toBe(false);
+    const s = cleanCockpitSettings({ giants: true });
+    expect(s).toMatchObject({ enabled: false, giants: true });
+    expect(cockpitIniText(s)).toMatch(/\r\noverlay = 0\r\n[^]*\r\ngiants = 1\r\n/);
+    expect(cleanCockpitSettings({ enabled: true }, readCockpitSettings(cockpitIniText(s)))).toMatchObject({ enabled: true, giants: true });
   });
   it("the feed runs only while on: overlay = 0 stops it even with image = live", () => {
     expect(readCockpitSettings("overlay = 0\nimage = live").enabled).toBe(false);

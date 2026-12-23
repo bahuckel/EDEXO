@@ -12,7 +12,7 @@ const ruledOut = { planetClass: C2, surfaceTemperatureK: 300.123456, massEM: 300
 describe("asking whether a gas giant is green", () => {
   it("not when the cloud ladder rules it out", () => {
     expect(greenQuestionWorthAsking(ruledOut, null, null)).toBe(false);
-    expect(greenQuestionWorthAsking(ruledOut, { level: "possible", why: "", score: 1.5 }, null)).toBe(false);
+    expect(greenQuestionWorthAsking(ruledOut, { level: "possible", sources: ["journal"], why: "", score: 1.5 }, null)).toBe(false);
   });
 
   it("in a nudge range, without a mass, or at a rounded temperature: the ladder cannot tell", () => {
@@ -22,8 +22,15 @@ describe("asking whether a gas giant is green", () => {
   });
 
   it("always with a codex entry, the catalogue, a strong sign or the commander's own call", () => {
-    expect(greenQuestionWorthAsking(ruledOut, { level: "catalogued", why: "", gggNumber: 7 }, null)).toBe(true);
-    expect(greenQuestionWorthAsking(ruledOut, { level: "likely", why: "", score: 4 }, null)).toBe(true);
+    expect(greenQuestionWorthAsking(ruledOut, { level: "catalogued", sources: ["catalogue"], why: "", gggNumber: 7 }, null)).toBe(true);
+    expect(greenQuestionWorthAsking(ruledOut, { level: "likely", sources: ["journal"], why: "", score: 4 }, null)).toBe(true);
     expect(greenQuestionWorthAsking(ruledOut, null, "no")).toBe(true);
+  });
+
+  it("never once the game's own picture has answered it, unless a call of the commander's is there to clear", () => {
+    const open = { ...ruledOut, massEM: undefined };
+    expect(greenQuestionWorthAsking(open, null, null, "notGreen")).toBe(false);
+    expect(greenQuestionWorthAsking(open, null, null, "green")).toBe(false);
+    expect(greenQuestionWorthAsking(open, null, "yes", "notGreen")).toBe(true);
   });
 });

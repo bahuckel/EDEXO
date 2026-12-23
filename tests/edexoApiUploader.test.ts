@@ -7,7 +7,8 @@ import { gunzipSync } from "node:zlib";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { EdexoApiUploader, edexoApiWants, type EdexoApiPostResult } from "../src/server/edexoApiUploader.js";
+import { EdexoApiInstall, type EdexoApiPostResult } from "../src/server/edexoApiInstall.js";
+import { EdexoApiUploader, edexoApiWants } from "../src/server/edexoApiUploader.js";
 import type { JournalLine } from "../src/shared/types.js";
 
 const line = (over: Record<string, unknown>): JournalLine =>
@@ -27,13 +28,8 @@ function harness(opts: { enabled?: () => boolean; replies?: Array<{ status: numb
   const replies = [...(opts.replies ?? [])];
   const clock = { t: 1_000_000 };
   const results: Array<[boolean, number]> = [];
-  const up = new EdexoApiUploader({
-    isEnabled: opts.enabled ?? (() => true),
-    readMarket: () => opts.market ?? null,
+  const install = new EdexoApiInstall({
     tokenFile: path.join(dir, "token.json"),
-    noTimers: true,
-    now: () => clock.t,
-    onResult: (ok, n) => results.push([ok, n]),
     post: async (url, body, headers): Promise<EdexoApiPostResult> => {
       calls.push({ url, body, headers });
       if (replies.length) {
@@ -42,6 +38,14 @@ function harness(opts: { enabled?: () => boolean; replies?: Array<{ status: numb
       }
       return url.endsWith("/v1/install") ? { status: 200, body: JSON.stringify({ token: "tok123" }) } : { status: 200, body: "{}" };
     },
+  });
+  const up = new EdexoApiUploader({
+    isEnabled: opts.enabled ?? (() => true),
+    readMarket: () => opts.market ?? null,
+    install,
+    noTimers: true,
+    now: () => clock.t,
+    onResult: (ok, n) => results.push([ok, n]),
   });
   for (const l of [FILEHEADER, LOADGAME]) up.observe(l);
   return { up, calls, clock, results, dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };

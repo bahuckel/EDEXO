@@ -5,7 +5,7 @@
 import type { GameStateStore } from "./gameState.js";
 import type { NoticesContext } from "./notices.js";
 import type { createNoticesService } from "./notices.js";
-import { greenGiantForRecord, type createGreenGiantMarks, type GreenGiantSources } from "./greenGiants.js";
+import { greenGiantForRecord, type createGreenGiantMarks, type GreenGiantPictures, type GreenGiantSources } from "./greenGiants.js";
 import { setNotableOptionsProvider } from "./notableOptions.js";
 import { BODY_FEATURES } from "../shared/bodyFeatures.js";
 import { fullJumpRange } from "../shared/jumpRange.js";
@@ -23,16 +23,18 @@ export function createNoticesWiring({
   store,
   notices,
   greenMarks,
+  giantPictures,
 }: {
   store: GameStateStore;
   notices: ReturnType<typeof createNoticesService>;
   greenMarks: ReturnType<typeof createGreenGiantMarks>;
+  giantPictures: GreenGiantPictures;
 }) {
   const bodiesInSystem = function* (addr: number) {
     yield* store.liveScansInSystem(addr);
     yield* store.soldScansInSystem(addr);
   };
-  const greenExtras = { k10FromEdastro: nspK10Systems, edastroGreenFor, bodiesInSystem, marks: greenMarks };
+  const greenExtras = { k10FromEdastro: nspK10Systems, edastroGreenFor, bodiesInSystem, marks: greenMarks, pictures: giantPictures };
   const greenSources = (): GreenGiantSources => ({
     ...greenExtras,
     greenCodexBodies: store.greenCodexBodies,

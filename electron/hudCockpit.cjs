@@ -290,6 +290,7 @@ const COCKPIT_DEFAULTS = Object.freeze({
   colour: "auto",
   slotMode: false,
   edit: 0,
+  giants: false,
   slots: [SLOT_DEFAULTS],
 });
 
@@ -362,7 +363,7 @@ function newSlot(slots, taken) {
 
 /**
  * A full, clean settings object: `patch` over `base`, every value checked and clamped. A patch may carry:
- * enabled, place, colour, slotMode, edit; `slot: k` (1-based) with slot fields for that slot; `addSlot: true` (with
+ * enabled, place, colour, slotMode, edit, giants; `slot: k` (1-based) with slot fields for that slot; `addSlot: true` (with
  * `taken`: sections a new slot should not start with); `removeSlot: k` (2 or more); or `slots: [...]` whole.
  * @param {Record<string, unknown>} patch
  * @param {CockpitSettings} [base]
@@ -400,6 +401,7 @@ function cleanCockpitSettings(patch, base = COCKPIT_DEFAULTS) {
     colour: has("colour") ? (p.colour === "linear" || p.colour === "screen" ? p.colour : "auto") : base.colour,
     slotMode: has("slotMode") ? p.slotMode === true : base.slotMode,
     edit: Math.min(edit, slots.length),
+    giants: has("giants") ? p.giants === true : base.giants,
     slots,
   };
 }
@@ -443,6 +445,7 @@ function readCockpitSettings(text) {
   const patch = {
     enabled: v.overlay !== "0" && String(v.image ?? "").toLowerCase() === "live",
     slotMode: v.slotmode === "1",
+    giants: v.giants === "1",
     slots,
   };
   if (v.place) patch.place = v.place;
@@ -496,6 +499,7 @@ function cockpitIniText(s) {
     ";   open overlays'); tiltmode turn | slant | rotate,",
     ";   tilt and slant in degrees (EDEXO draws them into the page; the DLL skips them), rotpitch / rotyaw / rotroll",
     ";   3D rotate's values kept while another angle is picked (EDEXO's; the DLL skips them).",
+    "; giants: 1 writes the colours of every gas giant the game draws to giant_scans.tsv beside this file, for EDEXO.",
     "; A file named dump here saves the panel surfaces and their geometry to the log.",
     `overlay = ${s.enabled ? 1 : 0}`,
     "image = live",
@@ -503,6 +507,7 @@ function cockpitIniText(s) {
     `colour = ${s.colour}`,
     `slotmode = ${s.slotMode ? 1 : 0}`,
     `edit = ${s.edit}`,
+    `giants = ${s.giants ? 1 : 0}`,
     ...s.slots.flatMap((slot, i) => slotLines(slot, i === 0 ? "" : `slot${i + 1}.`)),
     "",
   ].join("\r\n");

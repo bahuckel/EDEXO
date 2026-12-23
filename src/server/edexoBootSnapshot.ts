@@ -6,6 +6,9 @@
 import path from "node:path";
 import { createBookmarksService } from "./bookmarks.js";
 import { createGreenGiantMarks } from "./greenGiants.js";
+import { giantScanFile } from "./giantScanFile.js";
+import { createGiantScans } from "./giantScans.js";
+import { onLiveJournalLine } from "./journalTap.js";
 import { createNoticesWiring } from "./noticesWiring.js";
 import { buildSnapshot } from "./snapshot.js";
 import { perfTime } from "./perf.js";
@@ -23,6 +26,9 @@ import { watchOwnerLocalEdexoApi, watchPublicEdexoApi } from "./edexoApiLocal.js
 import { sharedEdexoApi } from "./edexoApiClient.js";
 import type { BootContext } from "./edexoBootContext.js";
 
+/** The journal lines that put the commander in a system. */
+const ARRIVALS = new Set(["FSDJump", "CarrierJump", "Location"]);
+
 export function createSnapshotAndPush(ctx: BootContext): void {
   const { store, notices, neutronLive, shipHere, sessionLog, bindHost, port, lanExposed, lanUrlsWithKey } = ctx;
   const bookmarks = createBookmarksService({ filePath: path.join(resolveCommanderDataDir(), "edexo-bookmarks.json") });
@@ -32,11 +38,30 @@ export function createSnapshotAndPush(ctx: BootContext): void {
     filePath: path.join(path.dirname(resolveUserSettingsJsonPath()), "edexo-ggg-marks.json"),
   });
   ctx.greenMarks = greenMarks;
+  /* What the game's own pictures of the gas giants showed (edexo_hud.dll's scanner, giantScans.ts). */
+  let here = Date.now();
+  onLiveJournalLine((line) => {
+    if (ARRIVALS.has(String(line.event))) here = Date.parse(String(line.timestamp)) || Date.now();
+  });
+  const giantScans = createGiantScans({
+    drawnFile: giantScanFile(),
+    keepFile: path.join(path.dirname(resolveUserSettingsJsonPath()), "edexo-giant-scans.json"),
+    here: () => (store.currentSystemAddress == null ? null : { systemAddress: store.currentSystemAddress, since: here }),
+    scansInSystem: (addr) => [...store.liveScansInSystem(addr), ...store.soldScansInSystem(addr)],
+    allScans: function* () {
+      yield* store.explorationScans.values();
+      yield* store.soldExplorationScans.values();
+    },
+    onGreen: (g) => notices.announceGreenPicture(g),
+    onChange: () => ctx.push(),
+  });
+  ctx.giantScans = giantScans;
   // The green gas giants' sources, the Notable card's options and the notices' view of the store (noticesWiring.ts).
   const { greenExtras, greenSources, scanOf, mainStarTypeOf, noticesContext } = createNoticesWiring({
     store,
     notices,
     greenMarks,
+    giantPictures: giantScans,
   });
   ctx.greenExtras = greenExtras;
   ctx.greenSources = greenSources;

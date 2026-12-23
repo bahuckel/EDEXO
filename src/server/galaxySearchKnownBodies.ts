@@ -21,7 +21,7 @@ import type { RemoteSystemRecord } from "../shared/types.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import type { KnownBodiesDTO, KnownBodiesStatusDTO, KnownBodyDTO, KnownSystemDTO } from "../shared/dto/expedition.js";
 import { sharedEdexoApi, type EdexoApiClient } from "./edexoApiClient.js";
-import { edexoApiAvailable } from "./edexoApiUploader.js";
+import { edexoApiAvailable } from "./edexoApiAddress.js";
 import { galaxyFootfallSearch } from "./edexoApiFronts.js";
 import { edexoApiSystemDumps } from "./edexoApiRemoteSystem.js";
 import { lookupMode } from "./lookupPolicy.js";

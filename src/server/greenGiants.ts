@@ -2,8 +2,8 @@
  * Green gas giants on the server (shared/greenGasGiant.ts has the what and why): the commander's own
  * calls, kept in `edexo-ggg-marks.json` beside the user settings, and the verdict for a scanned body
  * from everything the app knows — the codex, the edGGG catalogue, the temperature and density (the cloud
- * ladder), a K10 anomaly in the system (from the journals or EDAstro's codex file), and the commander's
- * call.
+ * ladder), a K10 anomaly in the system (from the journals or EDAstro's codex file), the game's own picture
+ * (giantScans.ts) and the commander's call.
  */
 import { existsSync, readFileSync } from "node:fs";
 import type { ExplorationScanRecord } from "../shared/types.js";
@@ -14,6 +14,7 @@ import {
   greenQuestionWorthAsking,
   isGggClass,
   type GreenGiantMark,
+  type GreenGiantPicture,
   type GreenGiantVerdict,
 } from "../shared/greenGasGiant.js";
 import { setAsideUnreadable, writeFileAtomic } from "./atomicWrite.js";
@@ -87,6 +88,12 @@ export interface GreenGiantSources {
   /** Every body scanned in a system, to tell which body an EDAstro report means. */
   bodiesInSystem?: (systemAddress: number) => Iterable<{ bodyId: number; planetClass?: string }>;
   marks: Pick<GreenGiantMarksService, "get">;
+  /** What the game's own picture of a body showed (giantScans.ts). */
+  pictures?: GreenGiantPictures;
+}
+
+export interface GreenGiantPictures {
+  greenOf(bodyKey: string): GreenGiantPicture | null;
 }
 
 /**
@@ -96,14 +103,16 @@ export interface GreenGiantSources {
 export function greenMarkToAsk(
   rec: Pick<ExplorationScanRecord, "systemAddress" | "bodyId" | "planetClass" | "surfaceTemperature" | "massEM" | "radius">,
   verdict: GreenGiantVerdict | null,
-  marks: Pick<GreenGiantMarksService, "get">,
+  src: Pick<GreenGiantSources, "marks" | "pictures">,
 ): GreenGiantMark | null | undefined {
   if (!isGggClass(rec.planetClass)) return undefined;
-  const mark = marks.get(bodyKey(rec.systemAddress, rec.bodyId));
+  const key = bodyKey(rec.systemAddress, rec.bodyId);
+  const mark = src.marks.get(key);
   const ask = greenQuestionWorthAsking(
     { planetClass: rec.planetClass, surfaceTemperatureK: rec.surfaceTemperature, massEM: rec.massEM, radiusM: rec.radius },
     verdict,
     mark,
+    src.pictures?.greenOf(key),
   );
   return ask ? mark : undefined;
 }
@@ -142,6 +151,7 @@ export function greenGiantForRecord(
     codex: src.greenCodexBodies.has(key),
     k10InSystem: src.k10Systems.has(rec.systemAddress) || (src.k10FromEdastro?.().has(rec.systemAddress) ?? false),
     mark: src.marks.get(key),
+    picture: src.pictures?.greenOf(key),
     edastroReport,
     edastroCandidates,
   });

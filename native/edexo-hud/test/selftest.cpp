@@ -6,12 +6,14 @@
 // state is as it was after the panel draw, and a `dump` request saves the surface as PNG. Step 3: with `image = live`
 // the DLL connects to the pipe (this test is its server, as EDEXO is), draws the frame keeping its shape with
 // premultiplied alpha, and drops it when the pipe closes. The picture goes into a copy of the surface that the panel
-// draw sees in the surface's place; the game's own surface is never written (checked).
+// draw sees in the surface's place; the game's own surface is never written (checked). The gas giant scanner's checks
+// are giants_test.h's.
 // Usage: selftest.exe <log dir> <edexo_hud.dll>
 #include <windows.h>
 #include <d3d11.h>
 #include <d3dcompiler.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -556,6 +558,7 @@ int Count(const std::string& s, const std::string& what) {
   return n;
 }
 
+#include "giants_test.h"
 #ifdef EDEXO_HUD_EXT
 #include "selftest_ext.h"
 #endif
@@ -777,6 +780,7 @@ void TexFixTest(HMODULE hud, const std::wstring& dir) {
   Sleep(800);
   readBoth(&left, &right);
   Check(left == 0x030000FFu, "texture fix off: the game's own picture read");
+  if (vs && psRead && rs) GiantsTest({dev, ctx, vs, psRead, rs}, dir);
   if (point) point->Release();
   if (ost) ost->Release();
   if (ortv) ortv->Release();

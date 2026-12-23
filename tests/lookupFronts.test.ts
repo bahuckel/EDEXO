@@ -15,7 +15,7 @@ import {
   setLookupMode,
 } from "../src/server/lookupPolicy.js";
 import { watchOwnerLocalEdexoApi } from "../src/server/edexoApiLocal.js";
-import { edexoApiAvailable, setOwnerLocalEdexoApi } from "../src/server/edexoApiUploader.js";
+import { edexoApiAvailable, setOwnerLocalEdexoApi } from "../src/server/edexoApiAddress.js";
 import { hasDeepFields, readRemoteSystemsCache, remoteSystemsCachePath, withDeepFields, writeRemoteSystemToCache } from "../src/server/remoteSystems.js";
 import { rmSync } from "node:fs";
 import { createRemoteSystemView, REVALIDATE_MS } from "../src/server/remoteSystemView.js";

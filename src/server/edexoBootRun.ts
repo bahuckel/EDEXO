@@ -183,6 +183,7 @@ export function edexoRuntime(ctx: BootContext, ready: Promise<void>, booted: Pro
     gamePresence.dispose();
     dataAutoRefresh.stop();
     (await ctx.stopOwnerExtra)();
+    ctx.giantScans.stop();
     statusPoller.stop();
     commanderWatch.stop();
     speciesWatch.stop();

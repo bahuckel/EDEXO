@@ -16,7 +16,7 @@ import {
   ownerLocalEdexoApiUp,
   setOwnerLocalEdexoApi,
   setPublicEdexoApiUp,
-} from "./edexoApiUploader.js";
+} from "./edexoApiAddress.js";
 import { resetFronts, setDefaultFronts, setFrontsFromHealth, type FrontsSource } from "./edexoApiFronts.js";
 
 /** The health answer (its JSON, or true when it answered without one), or false when it did not answer. */

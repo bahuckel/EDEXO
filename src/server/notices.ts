@@ -32,6 +32,7 @@ import { onScan } from "./noticesScan.js";
 import { jumpLy, onJump } from "./noticesNearby.js";
 import { greenCodexConfirmed, onCodex, onGreenCodex, onNspSignal } from "./noticesCodex.js";
 import { NSP_SIGNAL } from "../shared/greenGasGiant.js";
+import { greenPictureNotice } from "./noticesGiants.js";
 import { recordRows } from "./noticesRecords.js";
 import type { CodexFirstFind, NoticesService, RareColourFind } from "./noticesTypes.js";
 
@@ -245,6 +246,12 @@ export function createNoticesService(opts: {
         body: null,
         bodyKey: null,
       });
+      if (added) save(c);
+      return added;
+    },
+    announceGreenPicture(g) {
+      if (!state.prefs.notable.green) return false;
+      const added = add(c, greenPictureNotice(g));
       if (added) save(c);
       return added;
     },

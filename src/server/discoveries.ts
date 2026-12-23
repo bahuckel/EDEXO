@@ -396,7 +396,7 @@ export function buildDiscoveries(
     }
     const features = hits.map((f) => f.label);
     const greenGiant = greenGiantForRecord(rec, greenSrc);
-    const askMark = greenMarkToAsk(rec, greenGiant, greenSrc.marks);
+    const askMark = greenMarkToAsk(rec, greenGiant, greenSrc);
     addFeatureKeys(sys, hits);
     bodies.push({
       key,

@@ -37,6 +37,7 @@ import { createSpeciesDataWatcher } from "./speciesDataWatcher.js";
 import { createLiveJournalLine } from "./liveJournalLine.js";
 import type { BootContext } from "./edexoBootContext.js";
 import { startOwnerExtra } from "./ownerExtra.js";
+import { greenGiantForRecord } from "./greenGiants.js";
 
 export function createJournalServices(ctx: BootContext): void {
   const { store, projectRoot, notices, push, pushFlush } = ctx;
@@ -92,6 +93,11 @@ export function createJournalServices(ctx: BootContext): void {
     push: () => push(),
     getJournalDir: () => ctx.journalDir,
     getJournalPath: () => journal.path(),
+    giants: {
+      scans: ctx.giantScans,
+      scanOf: ctx.scanOf,
+      verdictOf: (rec) => greenGiantForRecord(rec, ctx.greenSources()),
+    },
   });
   ctx.uploads = uploads;
   const { canonnUploader, eddnUploader, maybeAutoFetchOnArrival, primeEddnFromNewestJournal } = uploads;
@@ -119,7 +125,6 @@ export function createJournalServices(ctx: BootContext): void {
   ctx.stopOwnerExtra = startOwnerExtra({
     projectRoot,
     settingsDir: path.dirname(resolveUserSettingsJsonPath()),
-    store,
     notices,
     push,
   });

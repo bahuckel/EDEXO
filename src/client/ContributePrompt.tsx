@@ -82,8 +82,9 @@ export function ContributeDialog({
           </p>
           <p className="dim">
             It is optional, and EDEXO works the same either way. Only live events from now on are sent, never your old
-            journals. EDEXO-API never gets your CMDR name; EDDN scrambles it before passing anything on. You can change
-            this any time in Options → Online data; while both stay off, EDEXO asks again after each update.
+            journals; EDEXO-API also gets the gas giants the scanner has read, if you switched that on. EDEXO-API never
+            gets your CMDR name; EDDN scrambles it before passing anything on. You can change this any time in Options →
+            Online data; while both stay off, EDEXO asks again after each update.
           </p>
         </div>
         <label className="tw:flex tw:items-center tw:gap-[8px] tw:text-sm tw:m-[4px_0_4px]">

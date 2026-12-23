@@ -198,6 +198,8 @@ function render(s) {
   const slot = /** @type {CockpitSlot} */ (s.slots[picked - 1]);
   const on = /** @type {HTMLInputElement | null} */ (el("ckOn"));
   if (on) on.checked = s.enabled;
+  const giants = /** @type {HTMLInputElement | null} */ (el("ckGiants"));
+  if (giants) giants.checked = s.giants === true;
   const mode = /** @type {HTMLInputElement | null} */ (el("ckSlotMode"));
   if (mode) mode.checked = s.slotMode;
   renderSlotBar(s);
@@ -374,6 +376,8 @@ export function start() {
 
   const on = /** @type {HTMLInputElement | null} */ (el("ckOn"));
   if (on) on.addEventListener("change", () => void send({ enabled: on.checked }));
+  const giants = /** @type {HTMLInputElement | null} */ (el("ckGiants"));
+  if (giants) giants.addEventListener("change", () => void send({ giants: giants.checked }));
   const mode = /** @type {HTMLInputElement | null} */ (el("ckSlotMode"));
   if (mode)
     mode.addEventListener("change", function () {

@@ -16,7 +16,7 @@ import { currentReleaseForm } from "./updateCheck.js";
 import { APP_VERSION } from "./appVersion.js";
 import { buildDiagnosticsText, loggedLines, serverMemory } from "./diagnostics.js";
 import { galaxyMemoryState } from "./galaxyMemory.js";
-import { edexoApiAvailable } from "./edexoApiUploader.js";
+import { edexoApiAvailable } from "./edexoApiAddress.js";
 import { loadPersistedJournalDir } from "./journalDirPreference.js";
 import { getCachedSpeciesDatabase } from "./speciesDb.js";
 import { openUrlInBrowser } from "./openUrl.js";

@@ -79,6 +79,8 @@ interface CockpitHudSettings {
   slotMode: boolean;
   /** The slot with a green dotted outline (being edited), 1-based; 0 none. */
   edit: number;
+  /** The DLL's gas giant scanner (native/edexo-hud/src/giants.h); works with the cockpit HUD off. */
+  giants: boolean;
   slots: CockpitHudSlot[];
   file?: string | null;
   fileFound?: boolean;

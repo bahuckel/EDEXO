@@ -265,7 +265,7 @@ export function buildSystemMapSnapshot(
         })
       : null;
     // The "green?" question, where edGGG's ladder leaves it open (greenQuestionWorthAsking).
-    const askMark = nopts.green ? greenMarkToAsk(r, green, nopts.green.marks) : undefined;
+    const askMark = nopts.green ? greenMarkToAsk(r, green, nopts.green) : undefined;
     const dpf = nopts.features.size ? directParent(r.parents) : null;
     const featureHits = [
       ...(nopts.features.size

@@ -155,7 +155,7 @@ describe("not found is an answer", () => {
 describe("the owner's local service", () => {
   it("its checks count only while it answers (a stopped one failing is not EDEXO-API failing)", async () => {
     const { apiServiceOfUrl } = await import("../src/server/apiActivity.js");
-    const { setOwnerLocalEdexoApi } = await import("../src/server/edexoApiUploader.js");
+    const { setOwnerLocalEdexoApi } = await import("../src/server/edexoApiAddress.js");
     setOwnerLocalEdexoApi(false);
     expect(apiServiceOfUrl(new URL("http://127.0.0.1:8790/v1/health"))).toBeNull();
     setOwnerLocalEdexoApi(true);

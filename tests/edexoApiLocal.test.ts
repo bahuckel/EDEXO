@@ -5,7 +5,13 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { watchOwnerLocalEdexoApi, watchPublicEdexoApi } from "../src/server/edexoApiLocal.js";
-import { EDEXO_API_URL, edexoApiAvailable, edexoApiUrl, OWNER_LOCAL_EDEXO_API, setOwnerLocalEdexoApi } from "../src/server/edexoApiUploader.js";
+import {
+  EDEXO_API_URL,
+  edexoApiAvailable,
+  edexoApiUrl,
+  OWNER_LOCAL_EDEXO_API,
+  setOwnerLocalEdexoApi,
+} from "../src/server/edexoApiAddress.js";
 import { EdexoApiClient } from "../src/server/edexoApiClient.js";
 
 afterEach(() => {

@@ -21,7 +21,7 @@
 
       <main class="site-main">
         <h1 class="legal-hed">Privacy Policy</h1>
-        <p class="legal-updated">Last updated: 18 December 2026 · applies to version 1.3.0 and later (the EDDN watch: 1.4.2; its collector: 1.4.4; EDEXO-API: 1.4.6; the data check and Trader: 1.4.8)</p>
+        <p class="legal-updated">Last updated: 23 December 2026 · applies to version 1.3.0 and later (the EDDN watch: 1.4.2; its collector: 1.4.4; EDEXO-API: 1.4.6; the data check and Trader: 1.4.8; the gas giant scanner: 1.4.9)</p>
 
         <div class="legal-box">
           <p>
@@ -40,6 +40,14 @@
         <p>
           EDEXO reads the journal files Elite Dangerous writes on your computer and works on them there:
           merging scans, listing candidate species, estimating values. It never changes your journal files.
+        </p>
+        <p>
+          The <strong>gas giant scanner</strong> (off until you switch it on in the launcher, <em>Overlay &rarr;
+          d3d11</em>) is part of the DLL you install into the game. While the game draws a gas giant, it copies the
+          256 colours the giant is painted with and how much the game flattens it, and nothing else of the game or
+          the screen; it changes nothing. EDEXO finds the scanned body they belong to and keeps its seven cloud
+          colours, whether it is green and when it was drawn, on this computer (<code>edexo-giant-scans.json</code>).
+          The DLL&rsquo;s own list of what it copied (<code>giant_scans.tsv</code>) starts anew with each game session.
         </p>
         <p>
           Its own data &mdash; settings, the species you scanned on foot, surface marks, statistics, the miss log,
@@ -263,6 +271,11 @@
             drops what is still waiting. The prompt after an update that asks whether to share can switch it on;
             nothing is sent until you do. EDEXO-API keeps the scan data as EDDN would and drops uploader and software
             names from every message.
+            <strong>With the gas giant scanner on as well</strong>, each gas giant it has read is sent too, the ones
+            from before you switched the sending on included: the body's scan (system, body, class, temperature, mass,
+            radius, gravity, rotation, atmosphere), its seven colours, whether it is green and what says so (the
+            game's picture, a codex entry or the catalogue), and the app's version; not when you saw it, nor your own
+            &ldquo;green&rdquo; call. Once per body, and again only when something new says it is green.
           </li>
           <li>
             <strong>Send my journal to EDSM.</strong> Needs your EDSM API key. Your journal events (without the

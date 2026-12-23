@@ -38,7 +38,7 @@ import {
 } from "./snapshotSystemInfo.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import { hudReadDistance } from "./shipInSystem.js";
-import { edexoApiAvailable, ownerLocalEdexoApiUp } from "./edexoApiUploader.js";
+import { edexoApiAvailable, ownerLocalEdexoApiUp } from "./edexoApiAddress.js";
 import { contributePromptDue } from "./uploadSettingsOptions.js";
 import { currentFronts } from "./edexoApiFronts.js";
 import { edexoApiFirst } from "./lookupPolicy.js";

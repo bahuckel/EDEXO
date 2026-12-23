@@ -11,7 +11,8 @@
  * DaftMav). No code is taken from either — the numbers come from shared/gggCatalogue.ts.
  *
  * The verdict, strongest first — one per body, and the card says why:
- * - `confirmed`  the codex logged a green gas giant for this body, or the commander marked it green;
+ * - `confirmed`  the codex logged a green gas giant for this body, the game drew it green (edexo_hud.dll's gas giant
+ *                scanner, `d3d11`), or the commander marked it green;
  * - `catalogued` the body is in the edGGG catalogue;
  * - `likely`     the cloud ladder puts a rung exactly on a colour border (shared/gggLadder.ts, CMDR
  *                Arcanic's model from CMDR Regza's density finding, 2026-10-05; aligned to his own
@@ -44,8 +45,16 @@ import { inNudgeRange, ladderClassOf, ladderGreen, type LadderVerdict } from "./
 
 export type GreenGiantLevel = "confirmed" | "catalogued" | "likely" | "possible";
 
+/**
+ * What says so: a codex entry, the game's own picture of the body (edexo_hud.dll's gas giant scanner), the commander's
+ * call, the edGGG catalogue, or a guess from the journal's scan and what is known of the system.
+ */
+export type GreenGiantSource = "codex" | "d3d11" | "mark" | "catalogue" | "journal";
+
 export interface GreenGiantVerdict {
   level: GreenGiantLevel;
+  /** Everything that says green, the strongest first. */
+  sources: GreenGiantSource[];
   /** One line for the card and the tooltip. */
   why: string;
   /** edGGG catalogue number, when the body is catalogued. */
@@ -56,6 +65,9 @@ export interface GreenGiantVerdict {
 
 /** The commander's own call, from the body popup: it is green, it is not, or no call. */
 export type GreenGiantMark = "yes" | "no";
+
+/** What the game's own picture of the body showed (edexo_hud.dll's gas giant scanner). */
+export type GreenGiantPicture = "green" | "notGreen";
 
 /**
  * Gas giant classes that can come in green: edGGG's seven, and the three his cloud ladder also covers
@@ -185,18 +197,32 @@ export interface GreenGiantInput {
   edastroReport?: "only" | "shared" | null;
   /** With `shared`: how many bodies of that class are scanned there. */
   edastroCandidates?: number;
-  /** The commander's own call. "no" silences a guess, never a codex entry or a catalogue listing. */
+  /** The commander's own call. "no" silences a guess, never a codex entry, a green picture or a catalogue listing. */
   mark?: GreenGiantMark | null;
+  /** The game's picture of it. "notGreen" ends a guess, as the commander's "no" does. */
+  picture?: GreenGiantPicture | null;
 }
+
+const SOURCE_WHY = {
+  codex: "Codex entry: green gas giant",
+  d3d11: "The game drew it green (d3d11)",
+  mark: "You marked it green",
+};
 
 export function classifyGreenGiant(i: GreenGiantInput): GreenGiantVerdict | null {
   const pc = (i.planetClass ?? "").trim();
   if (!GGG_CLASSES.has(pc)) return null;
   const n = gggCatalogueNumber(i.bodyName);
-  if (i.codex) return { level: "confirmed", why: "Codex entry: green gas giant", ...(n ? { gggNumber: n } : {}) };
-  if (i.mark === "yes") return { level: "confirmed", why: "You marked it green", ...(n ? { gggNumber: n } : {}) };
-  if (n) return { level: "catalogued", why: `edGGG catalogue #${n}`, gggNumber: n };
-  if (i.mark === "no") return null;
+  const seen: (keyof typeof SOURCE_WHY)[] = [];
+  if (i.codex) seen.push("codex");
+  if (i.picture === "green") seen.push("d3d11");
+  if (i.mark === "yes") seen.push("mark");
+  if (seen.length) {
+    const why = i.codex && i.picture === "green" ? `${SOURCE_WHY.codex}, and the game drew it green (d3d11)` : SOURCE_WHY[seen[0]!];
+    return { level: "confirmed", sources: n ? [...seen, "catalogue"] : seen, why, ...(n ? { gggNumber: n } : {}) };
+  }
+  if (n) return { level: "catalogued", sources: ["catalogue"], why: `edGGG catalogue #${n}`, gggNumber: n };
+  if (i.mark === "no" || i.picture === "notGreen") return null;
 
   // Every sign, with how much it says on its own (the scale is in the header of `PLAUSIBILITY`).
   const signs: { score: number; why: string }[] = [];
@@ -241,6 +267,7 @@ export function classifyGreenGiant(i: GreenGiantInput): GreenGiantVerdict | null
   const score = Math.round(Math.min(top.score >= 5 ? 5 : 4.9, raw) * 10) / 10;
   return {
     level: score >= PLAUSIBILITY.likelyFrom ? "likely" : "possible",
+    sources: ["journal"],
     why: more ? `${top.why} (and ${more} more sign${more > 1 ? "s" : ""})` : top.why,
     score,
   };
@@ -320,14 +347,17 @@ function ladderSaysNo(i: GreenGiantInput): string | null {
  * considered green by edggg (unless nudge is possible)"). Not when the cloud ladder, edGGG's own
  * formula, rules it out: a precise temperature outside the nudge ranges, mass and radius scanned, and
  * no cloud layer on a colour border. Always when a codex entry, the catalogue or a strong sign says
- * green, when the commander has made a call (so it can be cleared), and when the ladder cannot tell.
+ * green, when the commander has made a call (so it can be cleared), and when the ladder cannot tell; never when the
+ * game's own picture has answered it.
  */
 export function greenQuestionWorthAsking(
   i: Pick<GreenGiantInput, "planetClass" | "surfaceTemperatureK" | "massEM" | "radiusM">,
   verdict: GreenGiantVerdict | null,
   mark: GreenGiantMark | null | undefined,
+  picture?: GreenGiantPicture | null,
 ): boolean {
   if (mark) return true;
+  if (picture) return false;
   if (verdict && verdict.level !== "possible") return true;
   const input = i as GreenGiantInput;
   if (cloudLadder(input)) return true;
@@ -349,9 +379,16 @@ const LEVEL_WORD: Record<GreenGiantLevel, string> = {
   possible: "possible",
 };
 
+/** Which of the game's own words it rests on: "codex", "d3d11" or "codex + d3d11"; "" for anything else. */
+export function greenGiantSourceText(v: GreenGiantVerdict): string {
+  return v.sources.filter((s) => s === "codex" || s === "d3d11").join(" + ");
+}
+
 export function greenGiantLabel(v: GreenGiantVerdict): string {
-  if (v.gggNumber) return `Green gas giant #${v.gggNumber}`;
-  return `Green gas giant (${LEVEL_WORD[v.level]}${v.score != null ? `, ${greenGiantScoreText(v.score)}` : ""})`;
+  const by = greenGiantSourceText(v);
+  if (v.gggNumber) return `Green gas giant #${v.gggNumber}${by ? ` (${by})` : ""}`;
+  const said = [LEVEL_WORD[v.level], v.score != null ? greenGiantScoreText(v.score) : "", by].filter(Boolean);
+  return `Green gas giant (${said.join(", ")})`;
 }
 
 /** `4.3/5`. */

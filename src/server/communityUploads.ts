@@ -15,7 +15,10 @@ import { readEdsmCredentials } from "./edsmCredentials.js";
 import { EdsmAutoFetcher } from "./edsmAutoFetch.js";
 import { CANONN_CLIENT_VERSION, CanonnUploader } from "./canonnUpload.js";
 import { EddnUploader } from "./eddnUploader.js";
-import { EdexoApiUploader, onEdexoApiBack } from "./edexoApiUploader.js";
+import { EdexoApiInstall } from "./edexoApiInstall.js";
+import { EdexoApiUploader } from "./edexoApiUploader.js";
+import { createGiantScanUploader, type GiantScanUploadDeps } from "./giantScanUploader.js";
+import { edexoApiAvailable, onEdexoApiBack } from "./edexoApiAddress.js";
 import { fetchEdsmBodiesAsExplorationRecords } from "./edsmSystemHydration.js";
 import { runEdsmCatchUp, type EdsmCatchUpScope } from "./edsmCatchUp.js";
 
@@ -24,9 +27,11 @@ export type CommunityUploadsDeps = {
   push: () => void;
   getJournalDir: () => string;
   getJournalPath: () => string | null;
+  /** The scanned gas giants (giantScans.ts), and what is known of each. */
+  giants: Pick<GiantScanUploadDeps, "scans" | "scanOf" | "verdictOf">;
 };
 
-export function createCommunityUploads({ store, push, getJournalDir, getJournalPath }: CommunityUploadsDeps) {
+export function createCommunityUploads({ store, push, getJournalDir, getJournalPath, giants }: CommunityUploadsDeps) {
   /** A file the game writes beside the journal (Status, NavRoute, Market), parsed; null when it cannot be read. */
   const readJournalSidecar = (file: string): unknown => {
     try {
@@ -219,7 +224,9 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
    * The same live events to EDEXO-API, EDEXO's own galaxy service (owner 2026-12-06), when the commander has asked
    * for it: batched, without the commander's name (edexoApiUploader.ts).
    */
+  const install = new EdexoApiInstall();
   const edexoApiUploader = new EdexoApiUploader({
+    install,
     // The switch alone decides: while the service is not answering the events wait and the uploader's backoff tries
     // again (1 to 30 min), so an outage drops none.
     isEnabled: () => store.edexoApiUploadEnabled,
@@ -231,6 +238,15 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
   store.edexoApiPending = () => edexoApiUploader.pending;
   // Back after an outage: the events that waited go at once (owner 2026-12-12: "Sending data - Everywhere").
   onEdexoApiBack(() => edexoApiUploader.retryNow());
+
+  /** The scanned gas giants, under the same switch and token. */
+  const giantScanUploader = createGiantScanUploader({
+    ...giants,
+    install,
+    isEnabled: () => store.edexoApiUploadEnabled && edexoApiAvailable(),
+    onResult: (ok, count) => store.recordEdexoApiUploadResult(ok, count),
+  });
+  onEdexoApiBack(() => giantScanUploader.retryNow());
 
   /** Re-learn the session from the newest log without sending anything. */
   async function primeEddnFromNewestJournal(): Promise<void> {
