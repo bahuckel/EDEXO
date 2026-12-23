@@ -165,7 +165,9 @@ export function CandidatesPanel({
             <p className="dim tiny">
               {evidenceOnly
                 ? "Nothing here is confirmed yet."
-                : `Nothing clears every criterion on this body — the ${unlikelyMatches.length} candidate(s) below each disagree on one term.`}
+                : unlikelyMatches.length
+                  ? `Nothing clears every criterion on this body — the ${unlikelyMatches.length} candidate(s) below each disagree on one term.`
+                  : "Nothing clears every criterion on this body, and your filter leaves out the candidates that disagree on one term."}
             </p>
           ) : (
             <div className="species-list">

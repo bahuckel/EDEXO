@@ -8,10 +8,10 @@
 import { useMemo, useState } from "react";
 import { CopySystemButton } from "../CopySystemButton";
 import { usePersistedState } from "../usePersistedState";
-import { distanceLy, fmtLy, type EngData, type EngReply } from "./engData";
+import { MERC_WIP, distanceLy, fmtLy, type EngData, type EngReply } from "./engData";
 import { Ingredients, UnlockBadge } from "./EngParts";
 import { ENGINEER_ACCESS, revealOrder } from "./engineerAccess";
-import { engineerMatches, mercBlueprints, mercText, moduleTypeMatches, needleOf, textMatches } from "./engSearch";
+import { engineerMatches, mercBlueprints, mercText, moduleTypeMatches, needleOf, textMatches, type MercBlueprint } from "./engSearch";
 
 type Mode = "modules" | "unlocks";
 const isMode = (v: unknown): v is Mode => v === "modules" || v === "unlocks";
@@ -49,7 +49,7 @@ export interface EngineerModule {
   name: string;
   grade: number;
   /** The blueprints of this type the engineer rolls that charge Merc Coin a roll (engSearch.mercBlueprints). */
-  merc: ReturnType<typeof mercBlueprints>;
+  merc: MercBlueprint[];
 }
 
 /** Each ship engineer's module types with the top grade over the type's blueprints. */
@@ -185,7 +185,7 @@ function ByModule({ data, reply, q }: { data: EngData; reply: EngReply; q: strin
                   <span className={`eng-engcard__grade g${m.grade}`}>G{m.grade}</span> {m.name}
                   {m.merc.length ? (
                     <span className="eng-badge is-merc" title={mercText(m.merc)}>
-                      Merc Coin
+                      {m.merc.every((x) => x.wip) ? MERC_WIP : "Merc Coin"}
                     </span>
                   ) : null}
                 </li>

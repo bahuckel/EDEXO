@@ -3,10 +3,10 @@
 //
 // The game draws a planet's picture (FSS, System map, cockpit) as one triangle over a square target, three targets at
 // once, with the planet's palette at pixel shader slot t0. A gas giant's palette is 256x1: its colours from the highest
-// clouds to the lowest. At such a draw the palette and one row of the shader's constants (how much the game flattens the
-// body) are copied aside, read later without waiting, and written once to giant_scans.tsv beside the log:
-//   <UTC time> TAB <flattening> TAB <256 colours in hex>
-// The file is begun afresh each game session. Which body it is, and what the colours mean, EDEXO works out.
+// clouds to the lowest. At such a draw the palette and the first rows of the shader's constants (the body's number and
+// shape) are copied aside, read later without waiting, and written once to giant_scans.tsv beside the log:
+//   <UTC time> TAB <the body's number, 8 hex digits> TAB <256 colours in hex>
+// The file is begun afresh each game session. Which body has that number, and what the colours mean, EDEXO works out.
 #pragma once
 #include <d3d11.h>
 
@@ -21,5 +21,7 @@ extern volatile long g_giantsPending;
 void GiantsBeforeDraw(ID3D11DeviceContext* ctx, uint64_t ps);
 // Takes what has arrived. On the game's render thread, now and then.
 void GiantsPoll(ID3D11DeviceContext* ctx);
+// The game made its device again: the copies belonged to the last one.
+void GiantsForgetDevice();
 // The worker, every 300 ms: the switch as the settings have it, and the file. `dir` is the log's folder.
 void GiantsWorker(const std::wstring& dir, bool on);

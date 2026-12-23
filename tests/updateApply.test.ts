@@ -29,7 +29,8 @@ let dir: string;
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "edexo-apply-"));
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+// The swap's PowerShell may still be closing in there.
+afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 }));
 
 /** Stand-in for the app: a process that is still running when the swap starts, and then ends. */
 function fakeApp(ms: number) {
@@ -41,7 +42,7 @@ async function waitFor(check: () => boolean, ms = 30_000) {
     if (check()) return;
     await new Promise((r) => setTimeout(r, 200));
   }
-  throw new Error("timed out");
+  throw new Error(`timed out; the update log: ${logOf().trim() || "empty"}`);
 }
 /** The program folder zipped as the release zip holds it (one folder inside), with .NET's ZipFile. */
 function zipFolder(src: string, zip: string) {
@@ -68,12 +69,25 @@ describe("which copies can update themselves", () => {
 });
 
 /*
-  The real swap starts PowerShell the way the app does on quit. Until 1.4.0 Windows showed its window for a
-  moment and moved the focus: run in every test pass, that flashed windows over whatever the owner was doing
-  (2026-10-02). Since the windowless start (updater.cjs) none should show, but a regression would flash
-  again. On request only: EDEXO_SWAP_TESTS=1 npx vitest run tests/updateApply.test.ts
+  The real swap starts PowerShell the way the app does on quit, without a window (updater.cjs). In every test pass
+  (owner, 2026-12-23): a window that flashes up during one means that the start shows it again.
 */
-describe.runIf(win && process.env.EDEXO_SWAP_TESTS === "1")("the swap on Windows", () => {
+describe.runIf(win)("the swap on Windows", () => {
+  it("its log keeps every line while something reads it", async () => {
+    const log = path.join(dir, "update.log");
+    const say = /^function Say[\s\S]*?^}/m.exec(readFileSync(SCRIPT, "utf8"))![0];
+    const script = path.join(dir, "say.ps1");
+    writeFileSync(script, `$Log = "${log}"\n${say}\nforeach ($i in 1..100) { Say "line $i" }\n`);
+    const p = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], { stdio: "ignore", windowsHide: true });
+    let done = false;
+    p.once("exit", () => (done = true));
+    while (!done) {
+      for (let i = 0; i < 20; i++) logOf();
+      await new Promise((r) => setImmediate(r));
+    }
+    expect(logOf().match(/line \d+/g)).toHaveLength(100);
+  }, 30_000);
+
   it("portable: waits for the app, replaces the exe, keeps the old one as .old, and the next start removes it", async () => {
     const target = path.join(dir, "EDExoCompare.exe");
     const staged = path.join(dir, "staged.exe");
@@ -222,8 +236,8 @@ describe.runIf(win && process.env.EDEXO_SWAP_TESTS === "1")("the swap on Windows
       { form: "zip", file: zip, version: "1.3.0", sha256: updater.sha256File(zip) },
       { form: "zip", scriptPath: oldScript, logPath: path.join(dir, "update.log"), pids: [], execPath: path.join(program, "EDExoCompare.exe"), env: {}, start: false },
     );
-    await waitFor(() => logOf().includes("update: installed") || logOf().includes("update: FAILED"));
-    expect(logOf()).toContain("update: installed");
+    // Not by the log: that script loses the line it writes while the log is being read.
+    await waitFor(() => existsSync(path.join(program, "resources", "app.txt")));
     expect(readFileSync(path.join(program, "EDExoCompare.exe"), "utf8")).toBe("1.3.0 exe");
     expect(readFileSync(path.join(program, "resources", "app.txt"), "utf8")).toBe("1.3.0");
   }, 60_000);
@@ -245,7 +259,8 @@ describe.runIf(win && process.env.EDEXO_SWAP_TESTS === "1")("the swap on Windows
     expect(logOf()).toContain("FAILED");
     expect(readFileSync(path.join(program, "EDExoCompare.exe"), "utf8")).toBe("old exe");
     expect(existsSync(program + ".old")).toBe(false);
-    // Nothing half-unpacked left beside it.
+    // Nothing half-unpacked left beside it, a moment after it said so.
+    await waitFor(() => !readdirSync(dir).some((f) => f.startsWith("edexo-update-")));
     expect(readdirSync(dir).sort()).toEqual(["ED Exo Compare 1.2.9", "bad.zip", "src", "update.log"]);
   }, 60_000);
 });

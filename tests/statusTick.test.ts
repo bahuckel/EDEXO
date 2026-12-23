@@ -33,6 +33,32 @@ const status = (fuelMain: number) =>
   JSON.stringify({ timestamp: "2026-11-11T12:00:00Z", event: "Status", Flags: 0, Fuel: { FuelMain: fuelMain, FuelReservoir: 0.5 } });
 
 describe("createStatusTick", () => {
+  it("says what the game has in front (GuiFocus) once per change, and 0 when the game or its commander is gone", () => {
+    const seen: number[] = [];
+    let text = JSON.stringify({ event: "Status", Flags: 0, GuiFocus: 0 });
+    let another = false;
+    const { tick } = setup(() => (text === "gone" ? enoent() : text), {
+      onGuiFocus: (f) => seen.push(f),
+      gameIsAnotherCommander: () => another,
+    });
+    const after = (t: string) => {
+      text = t;
+      tick();
+      tick();
+      return seen.splice(0);
+    };
+    expect(after(text)).toEqual([]); // the view ahead is what it starts from
+    expect(after('{"event":"Status","Flags":0,"GuiFocus":6}')).toEqual([6]);
+    expect(after('{"event":"Status","Flags":0,"GuiFo')).toEqual([]); // torn: nothing known
+    expect(after('{"event":"Status","Flags":0,"GuiFocus":2}')).toEqual([2]);
+    expect(after('{"event":"Status","Flags":0}')).toEqual([0]); // the main menu writes no GuiFocus
+    expect(after('{"event":"Status","Flags":0,"GuiFocus":9}')).toEqual([9]);
+    expect(after("gone")).toEqual([0]);
+    expect(after('{"event":"Status","Flags":0,"GuiFocus":1}')).toEqual([1]);
+    another = true;
+    expect(after(text)).toEqual([0]);
+  });
+
   it("reads nothing while the game plays another commander", () => {
     const { tick, readStatus, push } = setup(enoent, { gameIsAnotherCommander: () => true });
     tick();

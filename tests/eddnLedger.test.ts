@@ -5,7 +5,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { codexFirstCheck, clearCodexFirstCache } from "../src/server/codexFirst.js";
 import {
   eddnLedgerStatus,
@@ -92,8 +92,7 @@ describe("the EDDN collector's ledger", () => {
       await new Promise((r) => setTimeout(r, 20));
       expect(calls).toBe(0);
       open();
-      await new Promise((r) => setTimeout(r, 20));
-      expect(calls).toBe(1);
+      await vi.waitFor(() => expect(calls).toBe(1));
       stop();
     } finally {
       globalThis.fetch = realFetch;

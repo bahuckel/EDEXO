@@ -18,6 +18,7 @@ import {
   fmtLy,
   fmtModValue as fmtNum,
   isPreEngineered,
+  MERC_WIP,
   itemName,
   modifierWords as words,
   moduleGroup,
@@ -41,7 +42,7 @@ import { blueprintLabel, shipLabel, shipWords, tiedTo } from "./listLines";
 import { buildLabel, deleteBuild, removeShipBuild, setTarget, targetShips, useSavedBuilds, useShipBuild, type SavedBuild } from "./shipBuilds";
 import { CompareShips } from "./CompareShips";
 import { BuildEditor } from "./BuildEditor";
-import { moduleTypeMatches } from "./engSearch";
+import { mercUnpriced, moduleTypeMatches } from "./engSearch";
 import { isFlagged, isLeft, templateCounts, templateStates } from "./buildTemplate";
 import { planFits, planListItems, planSteps, type PlanStep } from "./planImport";
 
@@ -907,6 +908,7 @@ export function BlueprintPanel({
         <p className={`eng-bpnote is-${note.kind}`}>
           {note.note}
           {note.inferred ? " Engineers inferred from the module type's usual ones." : ""}
+          {mercUnpriced(data, mtype, blueprint) ? ` ${MERC_WIP}: how many coins this one takes is not published yet. They are not counted below; the engineer's screen shows them.` : ""}
         </p>
       ) : null}
       {/* One sentence (Fable review E6): the grade picked is what the list gets. */}

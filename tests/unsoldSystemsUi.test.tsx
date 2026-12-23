@@ -81,6 +81,10 @@ describe("beforeLastSale", () => {
 });
 
 describe("the unsold systems section", () => {
+  // The year is left out of a date in the current one.
+  beforeEach(() => void vi.useFakeTimers({ now: Date.parse("2026-07-02T12:00:00Z"), toFake: ["Date"] }));
+  afterEach(() => void vi.useRealTimers());
+
   it("lists the systems with counts and dates, open when something from before the last sale is left", async () => {
     await show();
     const details = host.querySelector("details")!;

@@ -4,9 +4,13 @@
  * resolves it. Made-up system, the journal's shapes.
  */
 import { beforeAll, describe, expect, it } from "vitest";
+import { EMPTY_EXO_FILTER, bodyBestPrice, bodyFootfallOf, exoFilterView } from "../src/shared/exoFilter.js";
 import { autoScanOnlyBodies } from "../src/server/autoScanOnly.js";
 import { GameStateStore } from "../src/server/gameState.js";
 import { buildSnapshot, loadSpeciesDatabase } from "../src/server/snapshot.js";
+import { slimSnapshotForChannel } from "../src/server/wsChannels.js";
+import { bodyProfitValue } from "../src/client/bodySort.js";
+import { triageInputsFromBodies } from "../src/shared/systemTriage.js";
 import type { JournalLine } from "../src/shared/types.js";
 
 const SA = 1234567890123;
@@ -101,6 +105,41 @@ describe("a body the ship only AutoScanned", () => {
     const b = snap.bodies.find((x) => x.state.bodyId === 13)!;
     expect(b.state.autoScanOnly).toBe(true);
     expect(b.state.biologicalSignals).toBeNull();
+  });
+
+  /** The filter read the answer from the payout range, which such a body has not: "nobody knows yet" for one known free. */
+  it("the first-footfall filter knows what the journal said of it", () => {
+    const view = (was: boolean, footfall: "free" | "possible") => {
+      const s = storeWith([scan(13, "AutoScan", { WasFootfalled: was })]);
+      const b = buildSnapshot(s, null, "", "127.0.0.1", 0, [], 1).bodies.find((x) => x.state.bodyId === 13)!;
+      return exoFilterView(b, { ...EMPTY_EXO_FILTER, footfall });
+    };
+    expect(view(false, "free")).toMatchObject({ match: true, bodyReason: null });
+    expect(view(true, "possible").bodyReason).toBe("somebody has landed here already");
+  });
+
+  /** Landed on and sampled with no FSS: candidates, but no signal count and so no payout range. */
+  it("the HUD's list, the sorting and the expected value price it as the app's list does", () => {
+    const s = storeWith([
+      scan(13, "AutoScan", { WasFootfalled: false }),
+      { timestamp: "2026-10-02T06:30:00Z", event: "Disembark", OnPlanet: true, OnStation: false, Body: `${SYS} 13`, BodyID: 13, StarSystem: SYS, SystemAddress: SA },
+      {
+        timestamp: "2026-10-02T06:31:00Z", event: "ScanOrganic", ScanType: "Log", SystemAddress: SA, Body: 13,
+        Genus: "$Codex_Ent_Bacterial_Genus_Name;", Genus_Localised: "Bacterium",
+        Species: "$Codex_Ent_Bacterial_12_Name;", Species_Localised: "Bacterium Cerbrus",
+      },
+    ]);
+    s.setUiSelectedBodyKeyFromClient(`${SA}:13`);
+    const snap = buildSnapshot(s, null, "", "127.0.0.1", 0, [], 1);
+    const b = snap.bodies.find((x) => x.state.bodyId === 13)!;
+    expect(b.exoPayoutRange).toBeNull();
+    expect(bodyFootfallOf(b)).toBe("unwalked");
+    const best = bodyBestPrice(b, EMPTY_EXO_FILTER)!;
+    expect(best.x5).toBe(true);
+    const hud = slimSnapshotForChannel(snap, "hud") as { bodies?: { state: { key: string }; footfall?: string }[] };
+    expect(hud.bodies?.find((x) => x.state.key === b.state.key)?.footfall).toBe("unwalked");
+    expect(bodyProfitValue(b)).toBe(best.credits);
+    expect(triageInputsFromBodies([b])[0]!.multiplier).toBe(5);
   });
 
   it("gets a tab with its stats and no candidates, whether or not anything would grow there (owner, 2026-10-05)", () => {

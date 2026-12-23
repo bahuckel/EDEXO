@@ -21,7 +21,7 @@ import {
 import { exomasteryDetailHasContent, groupedSortedMatches } from "./speciesMatchHelpers";
 import { bodyGenusProgress } from "@shared/genusProgress";
 import { ExomasteryHabitatMatchModal } from "./SharedModals";
-import { bodyFootfallOf, exoFilterView, type ExoFilter } from "@shared/exoFilter";
+import { bodyFootfallOf, exoFilterView, isListed, type ExoFilter } from "@shared/exoFilter";
 import { oneOf, usePersistedState } from "./usePersistedState";
 import type { JumponiumDTO } from "@shared/jumponium";
 import { copyText } from "./copyText";
@@ -195,11 +195,11 @@ export const BodyPane = memo(function BodyPane({
     shown — `m.unlikely` is untouched, so the card keeps its banner and its reasons — but a row he
     has proved is on this body does not belong behind "show unlikely (N)".
   */
-  const likelyMatches = useMemo(() => shownMatches.filter((m) => !m.unlikely || m.sampledHere === true), [shownMatches]);
+  const likelyMatches = useMemo(() => shownMatches.filter(isListed), [shownMatches]);
   const compactCandidateView = candidateView === "auto" ? likelyMatches.length >= 3 : candidateView === "rows";
   const setCompactCandidateView = (next: (v: boolean) => boolean) =>
     setCandidateView(next(compactCandidateView) ? "rows" : "cards");
-  const unlikelyMatches = useMemo(() => shownMatches.filter((m) => m.unlikely && m.sampledHere !== true), [shownMatches]);
+  const unlikelyMatches = useMemo(() => shownMatches.filter((m) => !isListed(m)), [shownMatches]);
   // Genus order from the co-occurrence solver, most likely first. Ordering only — the probabilities
   // behind it are not calibrated, so nothing here renders a number.
   const genusOrder = useMemo(() => body.genusLikelihoods?.map((l) => l.genus) ?? null, [body.genusLikelihoods]);

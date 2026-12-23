@@ -179,11 +179,13 @@ describe("a build with no index", () => {
   it("reports unavailable rather than empty", async () => {
     // Empty means "nothing out there"; unavailable means "this build cannot answer". The UI shows
     // very different things for the two.
+    vi.resetModules();
+    vi.doMock("../src/server/bioIndex.js", async () => {
+      const real = await vi.importActual<typeof import("../src/server/bioIndex.js")>("../src/server/bioIndex.js");
+      return { ...real, loadBioIndex: () => real.loadBioIndex(join(dir, "not-there.bin")) };
+    });
     const { galaxyValueSearch } = await import("../src/server/galaxyValueSearch.js");
-    clearBioIndexCache();
-    const r = galaxyValueSearch({ minCr: 1, from: null });
-    if (!r.available) expect(r.hits).toEqual([]);
-    else expect(r.available).toBe(true);
+    expect(galaxyValueSearch({ minCr: 1, from: null })).toMatchObject({ available: false, hits: [] });
   });
 });
 

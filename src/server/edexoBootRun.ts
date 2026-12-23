@@ -97,6 +97,9 @@ export function startBootRun(ctx: BootContext): { ready: Promise<void>; booted: 
           broadcastExoLive: ctx.broadcastExoLive,
           buildExoLive: ctx.buildExoLive,
           push,
+          onGuiFocus: (focus) => {
+            for (const cb of ctx.guiFocusListeners) cb(focus);
+          },
         }),
       );
       statusPoller.arm(true);
@@ -209,6 +212,10 @@ export function edexoRuntime(ctx: BootContext, ready: Promise<void>, booted: Pro
     whenBackupDone: () => backupService.whenIdle(),
     onGameRunning: (cb) => gamePresence.onChange(cb),
     gameRunning: () => gamePresence.running(),
+    onGuiFocus: (cb) => {
+      ctx.guiFocusListeners.add(cb);
+      return () => ctx.guiFocusListeners.delete(cb);
+    },
     flushNow: () => flushFootScannedCatalog(),
     uiCommand: (cmd) => ctx.broadcastUiCommand(cmd),
     clearNotices: () => {

@@ -32,3 +32,5 @@ void TexFixAfter(ID3D11DeviceContext* c);
 void TexFixWritten(ID3D11Resource* r);
 // One line for the 10 s summary.
 void TexFixLogStats(bool log);
+// The game made its device again: the clean copies and the copy pass belonged to the last one.
+void TexFixForgetDevice();

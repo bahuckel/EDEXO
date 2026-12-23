@@ -30,8 +30,10 @@ function ExeIn([string]$Dir) {
   return $null
 }
 
+# Not Add-Content: that wants the file to itself, and a line was lost whenever something else was reading it (the
+# launcher tells from the last line why an update did not go in).
 function Say([string]$m) {
-  if ($Log) { try { Add-Content -LiteralPath $Log -Value ("{0:u} {1}" -f (Get-Date).ToUniversalTime(), $m) } catch {} }
+  if ($Log) { try { [System.IO.File]::AppendAllText($Log, ("{0:u} {1}`r`n" -f (Get-Date).ToUniversalTime(), $m)) } catch {} }
 }
 
 # Retried: an antivirus scan or a closing child process can hold a file for a moment after exit.

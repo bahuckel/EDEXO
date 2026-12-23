@@ -17,14 +17,12 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { isListed } from "../src/shared/exoFilter.js";
 import type { SpeciesMatch } from "../src/shared/types.js";
 
-/** The split `BodyPane` applies, transcribed — the component cannot be imported in a node test. */
+/** The two lists the body pane shows. */
 function split(matches: Pick<SpeciesMatch, "unlikely" | "sampledHere">[]) {
-  return {
-    candidates: matches.filter((m) => !m.unlikely || m.sampledHere === true),
-    behindTheFold: matches.filter((m) => m.unlikely && m.sampledHere !== true),
-  };
+  return { candidates: matches.filter(isListed), behindTheFold: matches.filter((m) => !isListed(m)) };
 }
 
 const row = (o: Partial<SpeciesMatch>) => o as Pick<SpeciesMatch, "unlikely" | "sampledHere">;

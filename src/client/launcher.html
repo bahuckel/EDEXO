@@ -992,6 +992,13 @@
                 <span class="subline">Several cockpit HUDs, each with its own sections, each placed on its own</span>
               </span>
             </label>
+            <label class="overlay-merge" for="ckHideFocus" title="While you look at one of the game's own panels, a map, the station menu or a scanner, the cockpit HUD fades out, and back in when you look ahead again. With HUD slots on it stays while this dialog is open, so you can place it.">
+              <input type="checkbox" id="ckHideFocus" />
+              <span class="btn-lines">
+                <strong>Hide while a game panel or map is open</strong>
+                <span class="subline">Fades out and back in, so nothing lies over or behind the game's text</span>
+              </span>
+            </label>
             <div class="ck-slots" id="ckSlotRow" hidden>
               <div class="hud-vis ck-slot-bar" id="ckSlotBar" role="tablist" aria-label="HUD slots"></div>
               <button type="button" class="hud-vis-btn" id="ckSlotAdd" title="A new slot left of the last one, with a section no slot shows yet.">+ Add</button>

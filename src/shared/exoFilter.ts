@@ -176,15 +176,13 @@ export function speciesPassesFilter(m: ExoFilterRow, f: ExoFilter, priceCredits:
 /* ------------------------------------------------------------------ bodies */
 
 type BodyFacts = Pick<BodyComputed, "state" | "mergedScan" | "matches"> &
-  Partial<Pick<BodyComputed, "exoPayoutRange" | "estimatedSurfaceTempK">>;
+  Partial<Pick<BodyComputed, "exoPayoutRange" | "footfallFacts" | "estimatedSurfaceTempK">>;
 
 /** The body's first-footfall answer, "unknown" while nothing has said. */
-export function bodyFootfallOf(b: Partial<Pick<BodyComputed, "exoPayoutRange">>): FootfallCertainty {
-  return b.exoPayoutRange
-    ? footfallCertainty({
-        journalWasFootfalled: b.exoPayoutRange.journalWasFootfalled,
-        commanderFirstFootfall: b.exoPayoutRange.commanderFirstFootfall,
-      })
+export function bodyFootfallOf(b: Partial<Pick<BodyComputed, "exoPayoutRange" | "footfallFacts">>): FootfallCertainty {
+  const said = b.exoPayoutRange ?? b.footfallFacts;
+  return said
+    ? footfallCertainty({ journalWasFootfalled: said.journalWasFootfalled, commanderFirstFootfall: said.commanderFirstFootfall })
     : "unknown";
 }
 
@@ -230,7 +228,8 @@ export interface ExoFilterView {
   bodyReason: string | null;
 }
 
-const likely = (m: SpeciesMatch) => !m.unlikely || m.sampledHere === true;
+/** Listed with the candidates, not behind "show unlikely": what is likely here, and what he sampled here whatever it is. */
+export const isListed = (m: Pick<SpeciesMatch, "unlikely" | "sampledHere">): boolean => !m.unlikely || m.sampledHere === true;
 const views = new WeakMap<object, { filter: ExoFilter; view: ExoFilterView }>();
 
 /** A body through the filter. Kept while the body and the filter are the same objects. */
@@ -248,7 +247,7 @@ function buildView(b: BodyFacts, f: ExoFilter): ExoFilterView {
   const shown = b.matches.filter((m) => (bodyReason ? isOwnFind(m) : speciesPassesFilter(m, f)));
   const kept = new Set(shown);
   const hidden = b.matches
-    .filter((m) => likely(m) && !kept.has(m))
+    .filter((m) => isListed(m) && !kept.has(m))
     .sort((x, y) => (y.presenceProbabilityPercent ?? -1) - (x.presenceProbabilityPercent ?? -1));
   /*
     A body with a plant he has started on is one he is on, so it stays, except when he asked for finished bodies to go.
@@ -256,7 +255,7 @@ function buildView(b: BodyFacts, f: ExoFilter): ExoFilterView {
   */
   const match = bodyReason
     ? shown.length > 0 && !(f.hideFinished && bodyFinished(b))
-    : shown.some(likely) || !b.matches.some(likely);
+    : shown.some(isListed) || !b.matches.some(isListed);
   return { shown, hidden, match, bodyReason };
 }
 
@@ -273,7 +272,7 @@ export function hiddenLeader(view: ExoFilterView): string | null {
  * where nobody has landed, unless he took that tick out.
  */
 export function bodyBestPrice(b: BodyFacts, f: ExoFilter): { credits: number; x5: boolean } {
-  const best = exoFilterView(b, f).shown.reduce((a, m) => (likely(m) ? Math.max(a, m.priceCredits ?? 0) : a), 0);
+  const best = exoFilterView(b, f).shown.reduce((a, m) => (isListed(m) ? Math.max(a, m.priceCredits ?? 0) : a), 0);
   const { mult } = footfallPrice(bodyFootfallOf(b), f.footfallPrices);
   return { credits: best * mult, x5: mult === 5 && best > 0 };
 }

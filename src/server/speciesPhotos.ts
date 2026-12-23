@@ -94,7 +94,7 @@ const VARIANT_COLOURS = [
  * remainder: `…-Golden.jpg` is still not a colour this understands, which is the point of keeping
  * {@link VARIANT_COLOURS} a closed list rather than "any word after the species".
  */
-function variantColourOf(file: string, speciesStem: string): string | null {
+export function variantColourOf(file: string, speciesStem: string): string | null {
   const n = normStem(file);
   if (!speciesStem || !n.startsWith(speciesStem)) return null;
   const tail = n.slice(speciesStem.length);
@@ -111,7 +111,7 @@ function variantColourOf(file: string, speciesStem: string): string | null {
  * `…-Gold.jpg` is 0 and `…-Gold-2.jpg` is 2, which is the order a commander adding a second
  * photograph would expect: the one that was already there stays the face of the species.
  */
-function variantIndexOf(file: string, speciesStem: string): number {
+export function variantIndexOf(file: string, speciesStem: string): number {
   const n = normStem(file);
   if (!speciesStem || !n.startsWith(speciesStem)) return 0;
   const m = /(\d+)$/.exec(n.slice(speciesStem.length));

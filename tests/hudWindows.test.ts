@@ -479,6 +479,32 @@ describe("back on top when the game comes to the front (plan 2.1, Fable C10)", (
     huds.raiseVisible();
     expect([a!.raised, b!.raised]).toEqual(hidden);
   });
+
+  it("asks for the top again every 15 s while a HUD shows: a game coming to the front pushes it down unsaid", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const huds = make();
+      await huds.request("/fss-scan-overlay.html", 404, 120, null, "open");
+      await huds.request("/distance-overlay.html", 404, 330, null, "open");
+      const [a, b] = live();
+      for (const w of [a, b]) w!.paint();
+      const before = [a!.raised, b!.raised];
+      vi.advanceTimersByTime(30_000);
+      expect([a!.raised - before[0]!, b!.raised - before[1]!]).toEqual([2, 2]);
+      huds.toggleVisibility(true);
+      const hidden = [a!.raised, b!.raised];
+      vi.advanceTimersByTime(60_000);
+      expect([a!.raised, b!.raised]).toEqual(hidden);
+      expect(a!.visible).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+      huds.toggleVisibility(false);
+      const shown = a!.raised;
+      vi.advanceTimersByTime(15_000);
+      expect(a!.raised).toBe(shown + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("the corner stack and the game's monitor (plan 2.1, Fable C12)", () => {

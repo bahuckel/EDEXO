@@ -165,6 +165,11 @@ function BioEmptyState({ snap }: { snap: AppSnapshot }) {
 /** How long a load waits for the live state before it draws the kept header instead (headerCache.ts). */
 const CACHED_HEADER_AFTER_MS = 150;
 
+/** The body tab that is open, for the HUD. The streamer view follows the streamer's tab and never sets it. */
+function tellBodyTab(bodyKey: string | null, auto = false): void {
+  if (!STREAMER_MODE) void sendJson("/api/ui/selected-body", auto ? { bodyKey, auto } : { bodyKey }).catch(() => {});
+}
+
 /** One empty list for every render that has no snapshot yet, so its identity holds still. */
 const NO_BODIES: BodyComputed[] = [];
 
@@ -234,6 +239,14 @@ export function App() {
     byHand.current = key;
     setSelectedBodyKey(key);
   }, []);
+  /** His click: told at once, also when that tab is open already, for on the HUD it takes over from the game's target. */
+  const openByHand = useCallback(
+    (key: string) => {
+      selectByHand(key);
+      tellBodyTab(key);
+    },
+    [selectByHand],
+  );
   // A tab in tab view (owner, 2026-10-09), the pop-up it was with tab view off.
   const [systemMapOpen, setSystemMapOpen] = useScreenOpen("systemMap");
   const [jumpOpen, setJumpOpen] = useState(false);
@@ -359,8 +372,7 @@ export function App() {
       if (!next) return;
       byHand.current = null;
       setSelectedBodyKey(next);
-      // Told at once, also when it is the tab already open: on the HUD this key takes over from the game's target.
-      if (!STREAMER_MODE) void sendJson("/api/ui/selected-body", { bodyKey: next }).catch(() => {});
+      tellBodyTab(next); // as with a click
     };
     window.addEventListener(UI_COMMAND_EVENT, onCommand);
     return () => window.removeEventListener(UI_COMMAND_EVENT, onCommand);
@@ -378,13 +390,9 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Whatever opened the tab. A click, a body key and a landing have said so themselves; the rest is the app's own pick.
   useEffect(() => {
-    // The streamer view shows the streamer's choice (below) and never sets it: its own pick moved the overlays.
-    if (STREAMER_MODE) return;
-    const key = selectedBodyKey;
-    const t = window.setTimeout(() => {
-      void sendJson("/api/ui/selected-body", { bodyKey: key }).catch(() => {});
-    }, 160);
+    const t = window.setTimeout(() => tellBodyTab(selectedBodyKey, true), 160);
     return () => window.clearTimeout(t);
   }, [selectedBodyKey]);
 
@@ -402,7 +410,10 @@ export function App() {
     if (!key) return;
     // Targeted in the game, or a notice's Show: his choice, match or not. A landing or a finished DSS is not.
     if (snapshot?.uiAutoSelectByHand) selectByHand(key);
-    else if (tabWalk.current.matching.has(key) || tabWalk.current.matching.size === 0) setSelectedBodyKey(key);
+    else if (tabWalk.current.matching.has(key) || tabWalk.current.matching.size === 0) {
+      setSelectedBodyKey(key);
+      tellBodyTab(key); // where he landed or what he mapped comes after the target he had set
+    }
   }, [snapshot?.uiAutoSelectBodyKey, snapshot?.uiAutoSelectByHand, selectByHand]);
 
   // The tabs' order for the HUD's body line; again when the server has none (it starts anew with a journal reload).
@@ -472,11 +483,11 @@ export function App() {
 
   const changeFilter = useCallback(
     (f: ExoFilter) => {
-      // A new filter picks the body anew: one he opened by hand under the old one is not held.
-      byHand.current = null;
+      // A new filter picks the body anew: one he opened by hand under the old one is not held. The ×5 tick hides nothing.
+      if (JSON.stringify({ ...f, footfallPrices: exoFilter.footfallPrices }) !== JSON.stringify(exoFilter)) byHand.current = null;
       void sendOrToast("/api/settings/exo-filter", f, toast);
     },
-    [toast],
+    [toast, exoFilter],
   );
 
   const [compareLook, setCompareLook] = usePersistedState<CompareLook>("edexo.compareLook", "advanced", oneOf("advanced", "simple"));
@@ -485,10 +496,10 @@ export function App() {
   // (review 2026-12-18: it only changed the hidden tab's choice).
   const focusBodyKey = useCallback(
     (bk: string) => {
-      selectByHand(bk);
+      openByHand(bk);
       setCompareLook("advanced");
     },
-    [selectByHand, setCompareLook],
+    [openByHand, setCompareLook],
   );
 
   const openJump = useCallback(() => setJumpOpen(true), []);
@@ -607,7 +618,7 @@ export function App() {
             sections={tabSections}
             selectedBodyKey={selectedBodyKey}
             filter={exoFilter}
-            onSelect={selectByHand}
+            onSelect={openByHand}
             onOpenJump={openJump}
             bodyCount={orderedBodies.length}
             sortMode={bodySort}

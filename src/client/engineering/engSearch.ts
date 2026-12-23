@@ -6,7 +6,7 @@
  * an engineer on their name, base or system. Up to three letters match the start of a word ("las" finds Lasers, "pa"
  * does not find every "High Capacity"); longer text matches anywhere.
  */
-import type { EngData } from "./engData";
+import { MERC_WIP, type EngData } from "./engData";
 
 /** The short names players use for a module type, by its key (engineering.json `moduleTypes`). */
 const SHORT: Record<string, string> = {
@@ -64,24 +64,39 @@ export function chargesMerc(data: EngData, mtype: string, blueprint: string): bo
   return data.moduleTypes[mtype]?.notes?.[blueprint]?.kind === "merc";
 }
 
+/** It charges Merc Coin, and how many is not published yet: a plan cannot count them, and says so. */
+export function mercUnpriced(data: EngData, mtype: string, blueprint: string): boolean {
+  return chargesMerc(data, mtype, blueprint) && !data.blueprints[blueprint]?.grades.some((g) => (g.merc ?? 0) > 0);
+}
+
+export interface MercBlueprint {
+  blueprint: string;
+  name: string;
+  grade: number;
+  coins: (number | null)[];
+  /** mercUnpriced. */
+  wip: boolean;
+}
+
 /** The Merc Coin blueprints an engineer rolls on a module type, with the top grade and the coins a roll by grade. */
-export function mercBlueprints(data: EngData, mtype: string, engineer: string): { blueprint: string; name: string; grade: number; coins: (number | null)[] }[] {
+export function mercBlueprints(data: EngData, mtype: string, engineer: string): MercBlueprint[] {
   const t = data.moduleTypes[mtype];
   if (!t) return [];
-  const out: { blueprint: string; name: string; grade: number; coins: (number | null)[] }[] = [];
+  const out: MercBlueprint[] = [];
   for (const bp of t.blueprints) {
     const grade = t.engineers?.[bp]?.[engineer];
     if (!grade || !chargesMerc(data, mtype, bp)) continue;
     const grades = data.blueprints[bp]?.grades ?? [];
-    out.push({ blueprint: bp, name: data.blueprints[bp]?.name ?? bp, grade, coins: grades.slice(0, grade).map((g) => g.merc ?? null) });
+    out.push({ blueprint: bp, name: data.blueprints[bp]?.name ?? bp, grade, coins: grades.slice(0, grade).map((g) => g.merc ?? null), wip: mercUnpriced(data, mtype, bp) });
   }
   return out;
 }
 
 /** What a Merc Coin line says: "Scoop Rate Enhanced: G1 10, G2 15 … Merc Coin a roll". */
-export function mercText(list: ReturnType<typeof mercBlueprints>): string {
+export function mercText(list: MercBlueprint[]): string {
   return list
     .map((m) => {
+      if (m.wip) return `${m.name}: ${MERC_WIP}, how many a roll is not published yet`;
       const known = m.coins.map((c, i) => (c ? `G${i + 1} ${c}` : null)).filter(Boolean);
       return known.length ? `${m.name}: ${known.join(", ")} Merc Coin a roll` : `${m.name}: Merc Coin a roll (figures not known yet)`;
     })

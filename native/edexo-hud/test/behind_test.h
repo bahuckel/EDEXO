@@ -45,21 +45,7 @@ bool Same(const Rgba& got, const Rgba& want) {
   return fabsf(got.r - want.r) < 0.02f && fabsf(got.g - want.g) < 0.02f && fabsf(got.b - want.b) < 0.02f;
 }
 
-struct BehindRig {
-  ID3D11Device* dev;
-  ID3D11DeviceContext* ctx;
-  ID3D11InputLayout* il;
-  ID3D11VertexShader* vs;  // the packed panel's
-  ID3D11Buffer* vb[2];
-  ID3D11Buffer* ib;
-  ID3D11Buffer* cb[2];
-  ID3D11ShaderResourceView* t33;
-  ID3D11ShaderResourceView* panel;  // the 2200x1800 surface
-  ID3D11RenderTargetView* panelClear;
-  ID3D11RasterizerState* noCull;
-};
-
-void BehindTest(const BehindRig& rig, const std::wstring& dir) {
+void BehindTest(const PackedPanel& rig, const std::wstring& dir) {
   ID3D11Device* const dev = rig.dev;
   ID3D11DeviceContext* const ctx = rig.ctx;
   ID3DBlob* pvb = Compile(kPictureVs, "vs_5_0");
@@ -136,12 +122,13 @@ void BehindTest(const BehindRig& rig, const std::wstring& dir) {
               panelColour[4] = {0, 0, 128 / 255.f, 128 / 255.f};
   auto quad = [&](ID3D11ShaderResourceView* surface) {
     const UINT strides[2] = {8, 40}, offs[2] = {0, 0};
+    ID3D11Buffer *const vb[2] = {rig.vb0, rig.vb1}, *const cb[2] = {rig.cb0, rig.cb1};
     ctx->IASetInputLayout(rig.il);
-    ctx->IASetVertexBuffers(0, 2, rig.vb, strides, offs);
+    ctx->IASetVertexBuffers(0, 2, vb, strides, offs);
     ctx->IASetIndexBuffer(rig.ib, DXGI_FORMAT_R16_UINT, 0);
     ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ctx->VSSetShader(rig.vs, nullptr, 0);
-    ctx->VSSetConstantBuffers(0, 2, rig.cb);
+    ctx->VSSetConstantBuffers(0, 2, cb);
     ctx->VSSetShaderResources(33, 1, &rig.t33);
     ctx->PSSetShader(flatPs, nullptr, 0);
     ctx->PSSetShaderResources(2, 1, &surface);

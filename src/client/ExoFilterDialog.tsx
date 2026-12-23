@@ -41,6 +41,12 @@ const FOOTFALL_OPTIONS: { value: ExoFilterFootfall; label: string }[] = [
   { value: "free", label: "Known to be free" },
 ];
 
+/** "1,500", "1 500" and "1500" are the same number, "1,5" is one and a half. NaN when it is none. */
+function readNumber(text: string): number {
+  const t = text.replace(/\s/g, "");
+  return Number(/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, "") : t.replace(",", "."));
+}
+
 /** A number that may be left empty ("no limit"), saved on Enter or when the field is left. */
 function OptionalNumber({
   value,
@@ -60,11 +66,11 @@ function OptionalNumber({
   const shown = value == null ? "" : String(Number((value / scale).toFixed(6)));
   const commit = () => {
     if (draft == null) return;
-    const text = draft.trim().replace(",", ".");
     setDraft(null);
-    const n = Number(text);
-    if (text === "") onCommit(null);
-    else if (Number.isFinite(n)) onCommit(n > 0 ? Number((n * scale).toFixed(6)) : null);
+    const n = readNumber(draft);
+    if (!Number.isFinite(n)) return;
+    const next = n > 0 ? Number((n * scale).toFixed(6)) : null;
+    if (next !== value) onCommit(next);
   };
   return (
     <input

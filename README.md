@@ -414,7 +414,9 @@ route (on your PC only, nothing kept or sent).
 `edexo_hud.dll` in the game, so they sit in the cockpit and move with it like the game's own panels, swung, slanted
 or turned in 3D, closer or further, with a see-through shadow behind each (as the game's own panels have; on by
 default, a slider per panel), over the game's HUD or behind it (a box per panel). Arrows beside the position sliders
-move a panel by 0.01. Below both tabs, **Export** and **Import** keep the settings of the HUD windows and the cockpit
+move a panel by 0.01. The panels fade out while one of the game's own panels, a map, the station menu or a scanner is
+open, and back in when you look ahead again (a box, on by default); a long list stops above the edge of the screen and
+says how many rows are left. Below both tabs, **Export** and **Import** keep the settings of the HUD windows and the cockpit
 HUD in one file. The tab finds the game folders and installs the DLL with a backup first: beside
 EDHM (one block in its `d3dx.ini`) or, without EDHM, as the game's `d3d11.dll`; it never replaces another mod's
 DLL, and **Uninstall** puts back what was there. Folders it may not write get the steps to do it by hand. The same
@@ -422,10 +424,10 @@ DLL carries a **System map fix** (on by default, a box in the tab) for the faint
 system map since the game's 4.5 update.
 
 And a **gas giant scanner** (off by default, a box in the same tab, works with the cockpit HUD off): as the game draws
-a gas giant, in the FSS, on the system map or in flight, the DLL copies the colours it is painted with. EDEXO works out
-which of your scanned bodies it is, by how much the game flattens it, and a green one is confirmed at once, named
-**(d3d11)** wherever a codex find says (codex), with a notice. One that is not green ends the guess. Two giants that
-spin and flatten alike are both named and left open. Nothing in the game is changed.
+a gas giant, in the FSS, on the system map or in flight, the DLL copies the colours it is painted with. EDEXO finds
+the exact body among all you scanned, by the number the game itself draws it with, and a green one is confirmed at once,
+named **(d3d11)** wherever a codex find says (codex), with a notice. One that is not green ends the guess. Nothing in
+the game is changed.
 
 ### Launcher and options
 

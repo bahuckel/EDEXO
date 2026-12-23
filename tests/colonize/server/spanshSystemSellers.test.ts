@@ -15,8 +15,12 @@ const DUMP = {
     name: "Laso",
     stations: [
       {
+        id: 3226,
         name: "Hammond Hub",
+        type: "Coriolis Starport",
+        landingPads: { large: 8, medium: 12, small: 6 },
         market: {
+          updateTime: "2026-12-01T10:00:00Z",
           commodities: [
             { name: "Steel", symbol: "Steel", supply: 5000, buyPrice: 300, sellPrice: 250, demand: 0 },
             // Bought from commanders, not sold to them.
@@ -26,6 +30,16 @@ const DUMP = {
       },
       { name: "Orbital Construction Site: New Port", market: { commodities: [{ name: "Steel", symbol: "Steel", supply: 9, buyPrice: 1 }] } },
       { name: "No Market Port" },
+    ],
+    // Markets on a planet are listed under it.
+    bodies: [
+      { name: "Laso 1" },
+      {
+        name: "Laso 2",
+        stations: [
+          { id: 77, name: "Dirt Farm", type: "Planetary Outpost", landingPads: { large: 0, medium: 2, small: 4 }, market: { updateTime: "2026-12-02T10:00:00Z", commodities: [{ name: "Water", symbol: "Water", supply: 40, buyPrice: 90 }] } },
+        ],
+      },
     ],
   },
 };
@@ -76,27 +90,29 @@ const ask = (systemName: string) => spanshSystemHandlers(ctx()).askSpanshForSyst
 
 describe("asking Spansh about one system", () => {
   it("saves what its markets sell, for the system and for each place the plan looks from", async () => {
-    expect(await ask("laso")).toEqual({ ok: true, system: "Laso", saved: 3 });
+    expect(await ask("laso")).toEqual({ ok: true, system: "Laso", saved: 6 });
     // Besides the name, one answer with every market.
     expect(asked.filter((u) => !u.includes("/system_names"))).toEqual(["https://spansh.co.uk/api/dump/42"]);
     expect(Object.keys(index.data.systems).sort()).toEqual(["build site", "here", "laso"]);
     for (const ref of ["laso", "build site", "here"]) {
-      expect(Object.keys(index.data.systems[ref]!)).toEqual(["steel"]);
+      expect(Object.keys(index.data.systems[ref]!)).toEqual(["steel", "water"]);
       const { foundAtIso, ...row } = index.data.systems[ref]!.steel!.stations[0]!;
       expect(foundAtIso).toMatch(/^\d{4}-/);
       expect(row).toEqual({
         systemName: "Laso",
         stationName: "Hammond Hub",
-        marketId: "",
+        marketId: "3226",
         distanceLy: ref === "laso" ? 0 : null,
         buyPrice: 300,
         supply: 5000,
         spanshCommodity: "Steel",
         dataSource: "spansh",
-        stationType: null,
+        stationType: "Coriolis Starport",
         isPlanetaryOrGround: false,
-        marketUpdatedAt: null,
+        pad: "L",
+        marketUpdatedAt: "2026-12-01T10:00:00Z", // when somebody last saw it, not today
       });
+      expect(index.data.systems[ref]!.water!.stations[0]).toMatchObject({ stationName: "Dirt Farm", isPlanetaryOrGround: true, bodyName: "Laso 2", pad: "M", marketUpdatedAt: "2026-12-02T10:00:00Z" });
     }
   });
 

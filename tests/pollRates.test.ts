@@ -11,7 +11,7 @@
  *
  * So the watcher assertions are about the armed timer, not about the field.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -104,6 +104,10 @@ describe("the journal watcher's interval follows the setting", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  let timers = vi.spyOn(globalThis, "setInterval");
+  beforeEach(() => void (timers = vi.spyOn(globalThis, "setInterval")));
+  afterEach(() => timers.mockRestore());
+
   const start = (): JournalWatcherHandle =>
     startJournalWatcher(
       dir,
@@ -114,17 +118,21 @@ describe("the journal watcher's interval follows the setting", () => {
       () => rate,
     );
 
+  /** The timer is armed once the folder's journals are read. */
+  const armedAt = async (ms: number) => {
+    await vi.waitFor(() => expect(timers.mock.calls.map((c) => c[1])).toContain(ms));
+    expect(watcher!.currentPollMs()).toBe(ms);
+  };
+
   it("arms at the rate the getter returns, not at the old module constant", async () => {
     rate = 4321;
     watcher = start();
-    await new Promise((r) => setTimeout(r, 30));
-    expect(watcher.currentPollMs()).toBe(4321);
+    await armedAt(4321);
   });
 
   it("re-arms on retimePoll — this is the whole feature", async () => {
     watcher = start();
-    await new Promise((r) => setTimeout(r, 30));
-    expect(watcher.currentPollMs()).toBe(JOURNAL_POLL_DEFAULT_MS);
+    await armedAt(JOURNAL_POLL_DEFAULT_MS);
     rate = 750;
     watcher.retimePoll();
     expect(watcher.currentPollMs()).toBe(750);
@@ -138,17 +146,23 @@ describe("the journal watcher's interval follows the setting", () => {
       field could hold the journal poll off indefinitely.
     */
     watcher = start();
-    await new Promise((r) => setTimeout(r, 30));
-    const before = watcher.currentPollMs();
-    watcher.retimePoll();
-    watcher.retimePoll();
-    expect(watcher.currentPollMs()).toBe(before);
+    await armedAt(JOURNAL_POLL_DEFAULT_MS);
+    const cleared = vi.spyOn(globalThis, "clearInterval");
+    try {
+      watcher.retimePoll();
+      watcher.retimePoll();
+      expect(cleared).not.toHaveBeenCalled();
+      rate = 750;
+      watcher.retimePoll();
+      expect(cleared).toHaveBeenCalledTimes(1);
+    } finally {
+      cleared.mockRestore();
+    }
   });
 
   it("clamps a getter that returns nonsense instead of arming a runaway timer", async () => {
     rate = 1;
     watcher = start();
-    await new Promise((r) => setTimeout(r, 30));
-    expect(watcher.currentPollMs()).toBe(JOURNAL_POLL_MIN_MS);
+    await armedAt(JOURNAL_POLL_MIN_MS);
   });
 });

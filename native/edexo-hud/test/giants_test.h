@@ -1,6 +1,6 @@
 // The gas giant scanner's checks (src/giants.h), included by selftest.cpp inside its namespace, after its helpers. Draws
-// as the game draws a planet's picture: one triangle over a small square, three targets, the palette at t0, the shape in
-// the third row of the constants at slot 2.
+// as the game draws a planet's picture: one triangle over a small square, three targets, the palette at t0, the body's
+// number and shape in the first and third row of the constants at slot 2.
 #pragma once
 
 const char kGiantPs[] =
@@ -77,15 +77,22 @@ void GiantsTest(const GiantRig& rig, const std::wstring& dir) {
   rows[2][0] = kPx / 4.0f;
   rows[2][1] = rows[2][3] = 1.0202f;
   rows[2][2] = 0.9798f;
-  ID3D11Buffer* cb = MakeBuffer(dev, D3D11_BIND_CONSTANT_BUFFER, rows, sizeof(rows));
+  // Two bodies: the same constants but for their number.
+  const uint32_t number[2] = {0x0A1B2C3Du, 0xF0000001u};
+  ID3D11Buffer* body[2] = {};
+  for (int i = 0; i < 2; ++i) {
+    memcpy(&rows[0][0], &number[i], 4);
+    body[i] = MakeBuffer(dev, D3D11_BIND_CONSTANT_BUFFER, rows, sizeof(rows));
+  }
+  ID3D11Buffer* cb = body[0];
   ID3DBlob* psb = Compile(kGiantPs, "ps_5_0");
   ID3D11PixelShader* ps = nullptr;
   if (psb) dev->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, &ps);
-  Check(rtv[0] && rtv[1] && rtv[2] && giant[3] && rocky && cb && ps, "gas giants: the test's targets, palettes and shader");
-  if (!ps || !rtv[2] || !cb) return;
+  Check(rtv[0] && rtv[1] && rtv[2] && giant[3] && rocky && cb && body[1] && ps, "gas giants: the test's targets, palettes and shader");
+  if (!ps || !rtv[2] || !cb || !body[1]) return;
 
-  auto bind = [&](ID3D11ShaderResourceView* pal, float width) {
-    const D3D11_VIEWPORT vp{0, 0, width, static_cast<float>(kPx), 0, 1};
+  auto bind = [&](ID3D11ShaderResourceView* pal, float width, float height = kPx) {
+    const D3D11_VIEWPORT vp{0, 0, width, height, 0, 1};
     ctx->OMSetRenderTargets(3, rtv, nullptr);
     ctx->RSSetViewports(1, &vp);
     ctx->RSSetState(rs);
@@ -96,8 +103,8 @@ void GiantsTest(const GiantRig& rig, const std::wstring& dir) {
     ctx->PSSetShaderResources(0, 1, &pal);
     ctx->PSSetConstantBuffers(2, 1, &cb);
   };
-  auto draw = [&](ID3D11ShaderResourceView* pal, float width = kPx) {
-    bind(pal, width);
+  auto draw = [&](ID3D11ShaderResourceView* pal, float width = kPx, float height = kPx) {
+    bind(pal, width, height);
     ctx->DrawInstanced(3, 1, 0, 0);
   };
   // The game's other draws, during which the copies come back; ends when the file has `want` lines, or after `ms`.
@@ -118,6 +125,7 @@ void GiantsTest(const GiantRig& rig, const std::wstring& dir) {
   Check(others(1, 1000).empty(), "gas giants off (no line in the settings): nothing is read or written");
 
   settings("overlay = 0\r\ngiants = 1\r\n");
+  for (int i = 0; i < 40; ++i) draw(giant[3], 6, 6);  // a map far zoomed out: too small to read, and no reason to give up
   for (int i = 0; i < 5; ++i) draw(giant[0]);
   const UINT drawn = Pixel(dev, ctx, target[1], 10, 16);
   draw(rocky);
@@ -133,12 +141,16 @@ void GiantsTest(const GiantRig& rig, const std::wstring& dir) {
   const size_t tab = l.size() == 2 ? l[1].find('\t') : std::string::npos;
   Check(l.size() == 2 && l[0].rfind("edexo_hud gas giants\t20", 0) == 0,
         "gas giants on: a planet drawn five times is one line; one with four rows and one not square are none");
-  Check(tab != std::string::npos && tab == 24 && l[1][23] == 'Z' && fabs(atof(l[1].c_str() + tab) - 0.0202) < 1e-6 &&
-            l[1].substr(l[1].rfind('\t') + 1) == hex,
-        "gas giants: the time, how flat it is, and its 256 colours as they were");
+  Check(tab != std::string::npos && tab == 24 && l[1][23] == 'Z' && l[1].substr(tab + 1) == "0A1B2C3D\t" + hex,
+        "gas giants: the time, the body's number, and its 256 colours as they were");
   Check(drawn == 0xFF0A0A54u, "gas giants: the game's own picture is drawn as before");
   draw(giant[1]);
   Check(others(3, kWaitMs).size() == 3, "gas giants: the next one is the next line");
+  cb = body[1];
+  draw(giant[1]);
+  l = others(4, kWaitMs);
+  Check(l.size() == 4 && l[3].substr(25, 9) == "F0000001\t", "gas giants: another body with the same colours is a line of its own");
+  cb = body[0];
 
   // What it costs the game's thread: the same draws with the scanner on and off.
   auto cost = [&](bool planet) {
@@ -170,7 +182,7 @@ void GiantsTest(const GiantRig& rig, const std::wstring& dir) {
               planetOn, planetOff, otherOn, otherOff);
   Check(planetOn - planetOff < 30 && otherOn - otherOff < 1, "gas giants: no draw is held up (no wait for the GPU)");
   draw(giant[2]);
-  Check(others(4, 1000).size() == 3, "gas giants switched off: nothing more is written");
+  Check(others(5, 1000).size() == 4, "gas giants switched off: nothing more is written");
 
   ID3D11ShaderResourceView* none = nullptr;
   ID3D11Buffer* noBuffer = nullptr;
@@ -180,7 +192,7 @@ void GiantsTest(const GiantRig& rig, const std::wstring& dir) {
   for (auto* v : giant)
     if (v) v->Release();
   rocky->Release();
-  cb->Release();
+  for (auto* b : body) b->Release();
   ps->Release();
   psb->Release();
   for (int i = 0; i < 3; ++i) {

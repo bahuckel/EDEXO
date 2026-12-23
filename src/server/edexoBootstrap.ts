@@ -39,6 +39,8 @@ export type EdexoRuntime = {
    */
   onGameRunning: (cb: (running: boolean) => void) => () => void;
   gameRunning: () => boolean | null;
+  /** Status.json's `GuiFocus` on every change (statusTick.ts), for the cockpit HUD: 0 the view ahead. Returns an unsubscribe. */
+  onGuiFocus: (cb: (focus: number) => void) => () => void;
   getLocalBaseUrl: () => string;
   /** The port wanted when Windows had reserved it and the server moved (listenPort.ts); null when it did not. */
   portMovedFrom: () => number | null;

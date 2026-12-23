@@ -20,15 +20,19 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-it("waits after a refused key until the key changes or the button is pressed", async () => {
+const uploads = () => {
   const store = { edsmUploadEnabled: true, edsmLiveUploadEnabled: true, setEdsmUploadProgress() {} };
-  const up = createCommunityUploads({
+  return createCommunityUploads({
     store: store as unknown as GameStateStore,
     push: () => {},
     getJournalDir: () => "",
     getJournalPath: () => null,
     giants: { scans: { rows: () => new Map(), markSent: () => {} }, scanOf: () => null, verdictOf: () => null },
   });
+};
+
+it("waits after a refused key until the key changes or the button is pressed", async () => {
+  const up = uploads();
   await vi.advanceTimersByTimeAsync(TICK * 5 + 1000);
   expect(runs).toHaveBeenCalledTimes(1);
   // The button always asks.
@@ -40,4 +44,15 @@ it("waits after a refused key until the key changes or the button is pressed", a
   creds = { commanderName: "CMDR", apiKey: "b" };
   await vi.advanceTimersByTimeAsync(TICK * 2);
   expect(runs).toHaveBeenCalledTimes(4);
+});
+
+it("asks again by itself after an hour: the refusal may have been a proxy's", async () => {
+  uploads();
+  await vi.advanceTimersByTimeAsync(TICK + 1000);
+  expect(runs).toHaveBeenCalledTimes(1);
+  fatal = false;
+  await vi.advanceTimersByTimeAsync(55 * 60_000);
+  expect(runs).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(3 * TICK);
+  expect(runs.mock.calls.length).toBeGreaterThan(1);
 });

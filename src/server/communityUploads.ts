@@ -100,8 +100,8 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
    */
   let edsmCatchUpRunning = false;
   let edsmCatchUpCancelled = false;
-  /** The credentials EDSM refused last: the live timer waits until they change, the button always asks. */
-  let edsmRefused: string | null = null;
+  /** The credentials EDSM refused last: the live timer waits an hour or until they change, the button always asks. */
+  let edsmRefused: { key: string; at: number } | null = null;
   const credentialsKey = (c: { commanderName: string; apiKey: string }) => `${c.commanderName}\n${c.apiKey}`;
 
   /**
@@ -117,6 +117,8 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
    */
   const EDSM_LIVE_INTERVAL_MS = 3 * 60 * 1000;
   const EDSM_LIVE_SCOPE = "week" as const;
+  /** Asked again after this: a refusal can also be a proxy's or a maintenance page's, not the key's. */
+  const EDSM_REFUSED_MS = 60 * 60 * 1000;
 
   /**
    * One catch-up, whoever asked for it.
@@ -129,7 +131,8 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
     const credentials = readEdsmCredentials();
     if (!credentials) return { ok: false, error: "Store your EDSM commander name and API key first." };
     if (edsmCatchUpRunning) return { ok: false, error: "A catch-up is already running." };
-    if (silent && edsmRefused === credentialsKey(credentials)) return { ok: false, error: "EDSM refused this key." };
+    if (silent && edsmRefused?.key === credentialsKey(credentials) && Date.now() - edsmRefused.at < EDSM_REFUSED_MS)
+      return { ok: false, error: "EDSM refused this key." };
     edsmCatchUpRunning = true;
     edsmCatchUpCancelled = false;
     void runEdsmCatchUp({
@@ -150,7 +153,7 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
       },
     })
       .then((p) => {
-        edsmRefused = p.fatal ? credentialsKey(credentials) : null;
+        edsmRefused = p.fatal ? { key: credentialsKey(credentials), at: Date.now() } : null;
       })
       .catch((e: unknown) => {
         // `runEdsmCatchUp` does not throw, so this is belt and braces — but a rejected promise that

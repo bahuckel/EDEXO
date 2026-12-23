@@ -87,6 +87,87 @@ describe("the species rules", () => {
   });
 });
 
+describe("each species rule at its limit, inside and past it", () => {
+  const shows = (m: SpeciesMatch, o: Partial<ExoFilter>) => exoFilterView(body(1, [m]), f(o)).shown.length === 1;
+  const tier = (t: string, region?: string) => ({
+    entry: { ...stratum.entry, rarity: { tier: t } },
+    ...(region ? { regionRarity: { found: true, tier: region } } : {}),
+  });
+  const spaced = (m: number | null) => ({ entry: { ...stratum.entry, genusMinSampleDistanceM: m } });
+  const plant = (more: Record<string, unknown>) => row("Stratum", "Tectonicas", 19_010_800, 40, more);
+
+  it.each<[string, SpeciesMatch, Partial<ExoFilter>, boolean]>([
+    ["at the least value", stratum, { minCredits: 19_010_800 }, true],
+    ["under the least value", stratum, { minCredits: 19_010_801 }, false],
+    ["at the most value", stratum, { maxCredits: 19_010_800 }, true],
+    ["over the most value", stratum, { maxCredits: 19_010_799 }, false],
+    ["at the least chance", stratum, { minChance: 40 }, true],
+    ["under the least chance", stratum, { minChance: 41 }, false],
+    ["at the longest sample distance", plant(spaced(500)), { maxSampleDistanceM: 500 }, true],
+    ["over the longest sample distance", plant(spaced(500)), { maxSampleDistanceM: 499 }, false],
+    ["a sample distance not known", plant(spaced(null)), { maxSampleDistanceM: 1 }, true],
+    ["a hidden rarity", plant(tier("rare")), { hiddenRarities: ["rare"] }, false],
+    ["another rarity hidden", plant(tier("rare")), { hiddenRarities: ["common"] }, true],
+    ["its rarity in this region comes first", plant(tier("common", "rare")), { hiddenRarities: ["common"] }, true],
+    ["and hides it", plant(tier("common", "rare")), { hiddenRarities: ["rare"] }, false],
+    ["no rarity known", stratum, { hiddenRarities: ["common", "rare"] }, true],
+    ["new in this region", plant({ codexNew: true }), { codex: "only", codexKind: "region" }, true],
+    ["new in this region, asked for his whole codex", plant({ codexNew: true }), { codex: "only", codexKind: "anywhere" }, false],
+    ["new in his whole codex", plant({ notInCodex: true }), { codex: "only", codexKind: "anywhere" }, true],
+    ["new in his whole codex, asked for a first by anybody", plant({ notInCodex: true }), { codex: "only", codexKind: "first" }, false],
+    ["a first by anybody", plant({ codexFirst: true }), { codex: "only", codexKind: "first" }, true],
+    ["a first by anybody, asked for this region", plant({ codexFirst: true }), { codex: "only", codexKind: "region" }, false],
+  ])("%s", (_what, m, o, shown) => expect(shows(m, o)).toBe(shown));
+});
+
+describe("each body rule at its limit, inside and past it", () => {
+  const G = 9.80665;
+  const scan = (o: Record<string, unknown>) => ({ mergedScan: o });
+  const foot = (walked: boolean | null, first = false) => ({ exoPayoutRange: { journalWasFootfalled: walked, commanderFirstFootfall: first } });
+  const done = { genusHints: ["Stratum"], organicGenusLocks: [{ genusLocalised: "Stratum", speciesLocalised: "Stratum Tectonicas", analysed: true }] };
+
+  it.each<[string, Record<string, unknown>, Record<string, unknown>, Partial<ExoFilter>, string | null]>([
+    ["under the most gravity", scan({ SurfaceGravity: 0.5 * G }), {}, { maxGravityG: 0.51 }, null],
+    ["over the most gravity", scan({ SurfaceGravity: 0.5 * G }), {}, { maxGravityG: 0.49 }, "gravity 0.50 g is over 0.49 g"],
+    ["at the longest way", scan({ distanceFromArrivalLs: 1000 }), {}, { maxArrivalLs: 1000 }, null],
+    ["a longer way", scan({ distanceFromArrivalLs: 1001 }), {}, { maxArrivalLs: 1000 }, "1,001 ls from arrival is over 1,000 ls"],
+    ["at the least temperature", scan({ SurfaceTemperature: 180 }), {}, { minTempK: 180 }, null],
+    ["colder", scan({ SurfaceTemperature: 179 }), {}, { minTempK: 180 }, "179 K is under 180 K"],
+    ["at the most temperature", scan({ SurfaceTemperature: 180 }), {}, { maxTempK: 180 }, null],
+    ["hotter", scan({ SurfaceTemperature: 181 }), {}, { maxTempK: 180 }, "181 K is over 180 K"],
+    ["hotter by the estimate", { estimatedSurfaceTempK: { midK: 200 } }, {}, { maxTempK: 180 }, "200 K is over 180 K"],
+    ["enough signals", {}, { biologicalSignals: 3 }, { minSignals: 3 }, null],
+    ["too few signals", {}, { biologicalSignals: 2 }, { minSignals: 3 }, "2 biological signals are fewer than 3"],
+    ["possible: not known", foot(null), {}, { footfall: "possible" }, null],
+    ["free: not known", foot(null), {}, { footfall: "free" }, "nobody knows yet whether the first footfall is free"],
+    ["free: nobody yet", foot(false), {}, { footfall: "free" }, null],
+    ["not finished", {}, {}, { hideFinished: true }, null],
+    ["finished", {}, done, { hideFinished: true }, "every signal here is analysed"],
+    ["finished, but one more signal", {}, { ...done, biologicalSignals: 2 }, { hideFinished: true }, null],
+  ])("%s", (_what, more, state, o, reason) => {
+    const v = exoFilterView(body(1, [stratum], more, state), f(o));
+    expect(v.bodyReason).toBe(reason);
+    expect(v.match).toBe(reason === null);
+    expect(v.shown).toEqual(reason === null ? [stratum] : []);
+  });
+
+  it("leaves out everything but his own finds, and a body he has started on stays", () => {
+    const own = row("Bacterium", "Aurasus", 1_000_000, 95, { sampledHere: true });
+    const far = body(1, [own, stratum], scan({ distanceFromArrivalLs: 5000 }));
+    expect(exoFilterView(far, f({ maxArrivalLs: 1000 }))).toMatchObject({ shown: [own], hidden: [stratum], match: true });
+  });
+
+  it("a finished body has its mark in the HUD's line, and an unlikely row neither counts nor is named", () => {
+    expect(exoBodyLine([body(1, [stratum], {}, done)], EMPTY_EXO_FILTER, [], null).bodies).toEqual([{ key: "1:1", label: "A 1", credits: 19_010_800, done: true }]);
+    const unlikely = row("Stratum", "Tectonicas", 19_010_800, 1, { unlikely: true });
+    const v = exoFilterView(body(2, [bacterium, unlikely]), f({ minCredits: 1_500_000 }));
+    expect(v.match).toBe(false);
+    expect(hiddenLeader(v)).toBe("Bacterium Aurasus 95 %");
+    expect(exoFilterView(body(3, [stratum, row("Tussock", "X", 1_000_000, 99, { unlikely: true })]), f({ minCredits: 1_500_000 })).hidden).toEqual([]);
+    expect(bodyBestPrice(body(4, [bacterium, unlikely]), EMPTY_EXO_FILTER).credits).toBe(1_000_000);
+  });
+});
+
 describe("a body without a match", () => {
   const flt = f({ minCredits: 1_500_000 });
   it("goes behind the others, which keep their order", () => {

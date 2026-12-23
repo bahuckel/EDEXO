@@ -14,6 +14,7 @@ import {
   cargoKnown,
   mercKnown,
   MERC_COIN,
+  MERC_WIP,
   fmtLy,
   heldOf,
   nameOf,
@@ -26,6 +27,7 @@ import {
   type EngineerOffer,
   type MatKind,
 } from "./engData";
+import { mercUnpriced } from "./engSearch";
 import { unlockText } from "./ModulesView";
 import { useNearest } from "./NearestStations";
 import { moduleKey, type ListItem } from "./useEngineering";
@@ -249,6 +251,11 @@ export function ShoppingListView({
                 {oldCostNote(data, it) ? (
                   <span className="eng-badge is-mid" title={oldCostNote(data, it)!}>
                     old cost
+                  </span>
+                ) : null}
+                {it.kind === "blueprint" && it.mtype && mercUnpriced(data, it.mtype, it.ref) ? (
+                  <span className="eng-badge is-merc" title="It charges Merc Coin a roll besides the materials. How many is not published yet, so they are not counted here; the engineer's screen shows them.">
+                    {MERC_WIP}
                   </span>
                 ) : null}
                 {fitted === false ? (

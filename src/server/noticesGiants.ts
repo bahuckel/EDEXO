@@ -13,7 +13,7 @@ function label(b: { bodyName: string; starSystem: string }): string {
 
 export function greenPictureNotice(g: GreenPicture): NoticeDTO {
   const base = { at: g.at, kind: "notable" as const };
-  const [one, ...others] = g.bodies;
+  const one = g.body;
   if (!one) {
     const picture = createHash("sha1").update(JSON.stringify(g.colours)).digest("hex").slice(0, 12);
     return {
@@ -27,22 +27,10 @@ export function greenPictureNotice(g: GreenPicture): NoticeDTO {
       bodyKey: null,
     };
   }
-  const where = { system: one.starSystem, systemAddress: one.systemAddress };
-  if (others.length) {
-    const names = g.bodies.map(label).join(" or ");
-    return {
-      ...base,
-      ...where,
-      id: `ggg-d3d11:${g.bodies.map((b) => bodyKey(b.systemAddress, b.bodyId)).sort().join("|")}`,
-      title: `${names} - Green Gas Giant (d3d11)`,
-      text: `${names} in ${one.starSystem}: the game drew one of them green. They spin and flatten alike, so its picture fits each.`,
-      body: null,
-      bodyKey: null,
-    };
-  }
   return {
     ...base,
-    ...where,
+    system: one.starSystem,
+    systemAddress: one.systemAddress,
     id: `ggg-d3d11:${bodyKey(one.systemAddress, one.bodyId)}`,
     title: `${label(one)} - Green Gas Giant (d3d11)`,
     text: `${one.bodyName}: the game drew it green.`,

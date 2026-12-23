@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type Cockpit = { enabled: boolean; giants: boolean; slotMode: boolean; slots: Record<string, unknown>[] };
+type Cockpit = { enabled: boolean; giants: boolean; hideFocus: boolean; slotMode: boolean; slots: Record<string, unknown>[] };
 const { cleanCockpitSettings } = createRequire(import.meta.url)("../electron/hudCockpit.cjs") as {
   cleanCockpitSettings: (patch: Record<string, unknown>, base?: unknown) => Cockpit;
 };
@@ -56,7 +56,7 @@ beforeEach(async () => {
   app = {
     open: ["/jump-overlay.html", "/hud-overlay.html?s=fss,distance&g=1"],
     layout: { corner: "bl", order: ["/jump-overlay.html", "/fss-scan-overlay.html"], freeOn: true, free: { x: 5, y: 6, bottom: false }, freeEach: { "/jump-overlay.html": { x: 1, y: 2, bottom: true } }, hidden: false, count: 2, hideUnfocused: false },
-    cockpit: cleanCockpitSettings({ enabled: true, slotMode: true, giants: true, slots: [slot({ x: 0.3, behind: true }), slot({ sections: ["jump"], shadow: 0.13 })] }),
+    cockpit: cleanCockpitSettings({ enabled: true, slotMode: true, giants: true, hideFocus: false, slots: [slot({ x: 0.3, behind: true }), slot({ sections: ["jump"], shadow: 0.13 })] }),
     look: null,
     saved: [],
   };
@@ -125,6 +125,10 @@ describe("the HUD settings file", () => {
     expect([...app.open].sort()).toEqual([...was.open].sort());
     expect(app.layout).toMatchObject({ corner: "bl", freeOn: true, freeEach: was.layout.freeEach, hideUnfocused: false });
     expect(app.cockpit.slots).toEqual(was.cockpit.slots);
+    expect(app.cockpit.hideFocus).toBe(false);
+    expect(el<HTMLInputElement>("ckHideFocus").checked).toBe(false);
+    await click("ckHideFocus");
+    expect(app.cockpit.hideFocus).toBe(true);
     await vi.waitFor(() => expect(app.look).toMatchObject({ hudType: "title", opacity: 0, detail: 1.5 }), 3000);
     // the controls follow
     expect([el<HTMLSelectElement>("hudType").value, el<HTMLInputElement>("hudShadow").value, el<HTMLInputElement>("ckLookShade").value]).toEqual(["elite", "35", "0"]);
@@ -169,10 +173,74 @@ describe("the HUD settings file", () => {
     expect(shown("hudFileUndo")).toBe(false);
   });
 
+  it("Undo puts the usual card order back too, and an import says which colours found no room", async () => {
+    app.layout.order = []; // never changed
+    app.open = [];
+    const mine = Array.from({ length: 19 }, (_, i) => ({ name: "Mine " + i, accent: "#112233", text: "#445566" }));
+    localStorage.setItem("edexoHudSchemes", JSON.stringify(mine));
+    await openLauncher();
+    const order = () => [...document.querySelectorAll("#hudOrderList li")].map((l) => l.textContent);
+    const part = "hudSettings";
+    const { loadHudSettingsIntoModal } = (await import(`../src/client/launcher/${part}.js`)) as { loadHudSettingsIntoModal(): Promise<void> };
+    await loadHudSettingsIntoModal(); // the HUD settings dialog opened
+    const was = order();
+    expect(was.length).toBeGreaterThan(5);
+    const schemes = ["A", "B", "C"].map((name) => ({ name, accent: "#aabbcc", text: "#ddeeff" }));
+    await pickFile(JSON.stringify({ kind: "edexo-hud-settings", version: 1, electron: { prefs: {}, schemes, open: [], layout: { order: ["/ship-overlay.html", "/jump-overlay.html"] } } }));
+    await click("hudFileUse");
+    expect(order()).not.toEqual(was);
+    expect(el("hudFileMsg").textContent).toBe("Settings imported. There is room for 20 colour schemes: 2 of the file's were left out.");
+    await click("hudFileUndo");
+    expect(order()).toEqual(was);
+  });
+
+  it("Cancel changes nothing and puts the question away", async () => {
+    await openLauncher();
+    const before = await file.settingsNow();
+    await pickFile(JSON.stringify({ kind: "edexo-hud-settings", electron: { prefs: { opacity: 0.2 }, open: [], layout: { corner: "tr" } } }));
+    expect(shown("hudFileAsk")).toBe(true);
+    await click("hudFileCancel");
+    expect(shown("hudFileAsk")).toBe(false);
+    expect(shown("hudFileUndo")).toBe(false);
+    expect(await file.settingsNow()).toEqual(before);
+  });
+
+  it("the screen marker and the radar's range follow the file, each told to EDEXO", async () => {
+    await openLauncher();
+    const marker = el<HTMLInputElement>("hudAim");
+    const range = el<HTMLInputElement>("radarRadiusM");
+    marker.disabled = false;
+    marker.checked = false;
+    range.value = "500";
+    const told: string[] = [];
+    marker.addEventListener("change", () => told.push("marker " + marker.checked));
+    range.addEventListener("change", () => told.push("range " + range.value));
+    // A byte-order mark, as Windows' editor leaves one.
+    await pickFile("\uFEFF" + JSON.stringify({ kind: "edexo-hud-settings", electron: { prefs: {}, open: [], screenMarker: true, radarRangeM: 800 } }));
+    await click("hudFileUse");
+    expect(told).toEqual(["marker true", "range 800"]);
+    // The same again tells nothing: nothing changes.
+    await pickFile(JSON.stringify({ kind: "edexo-hud-settings", electron: { prefs: {}, open: [], screenMarker: true, radarRangeM: 800 } }));
+    await click("hudFileUse");
+    expect(told).toHaveLength(2);
+  });
+
+  it("says when the cockpit HUD's settings could not be saved, and offers the way back", async () => {
+    await openLauncher();
+    const ee = (window as unknown as { edexoElectron: Record<string, unknown> }).edexoElectron;
+    ee.setCockpitHud = async () => ({ ok: false, error: "The file could not be written." });
+    await pickFile(JSON.stringify({ kind: "edexo-hud-settings", d3d11: { look: {}, hud: { enabled: false } } }));
+    await click("hudFileUse");
+    expect(el("hudFileMsg").textContent).toBe("The file could not be written.");
+    expect(el("hudFileMsg").className).toBe("hud-warn");
+    expect(shown("hudFileUndo")).toBe(true);
+  });
+
   it("refuses any other file and changes nothing", async () => {
     await openLauncher();
     const before = await file.settingsNow();
-    for (const text of ["no json", "null", "[]", "{}", '{"kind":"edexo-hud-settings"}', '{"electron":{}}']) {
+    const large = JSON.stringify({ kind: "edexo-hud-settings", electron: {}, more: "x".repeat(1_000_000) });
+    for (const text of ["no json", "null", "[]", "{}", '{"kind":"edexo-hud-settings"}', '{"electron":{}}', large]) {
       await pickFile(text);
       expect(el("hudFileMsg").textContent).toBe("This is not an EDEXO HUD settings file.");
       expect(shown("hudFileAsk")).toBe(false);

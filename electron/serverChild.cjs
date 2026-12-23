@@ -51,18 +51,19 @@ function startServerChild(o) {
   let seq = 0;
   /** @type {Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>} */
   const waiting = new Map();
-  /** @type {{ boxelNext: Set<(name: string) => void>; gameRunning: Set<(running: boolean | null) => void> }} */
-  const listeners = { boxelNext: new Set(), gameRunning: new Set() };
+  /** @type {{ boxelNext: Set<(name: string) => void>; gameRunning: Set<(running: boolean | null) => void>; guiFocus: Set<(focus: number) => void> }} */
+  const listeners = { boxelNext: new Set(), gameRunning: new Set(), guiFocus: new Set() };
   /**
    * What the server reported in "started" and in its events (src/server/serverChild.ts).
    * @type {{ baseUrl: string | null; portMovedFrom: number | null; layoutPath: string | null; gameRunning: boolean | null;
-   *   backupRunning: boolean; linuxTrayHost: unknown; webRoot: string | null; csp: string | null; exited: boolean }}
+   *   guiFocus: number; backupRunning: boolean; linuxTrayHost: unknown; webRoot: string | null; csp: string | null; exited: boolean }}
    */
   const state = {
     baseUrl: null,
     portMovedFrom: null,
     layoutPath: null,
     gameRunning: null,
+    guiFocus: 0,
     backupRunning: false,
     linuxTrayHost: null,
     webRoot: null,
@@ -131,6 +132,12 @@ function startServerChild(o) {
     onGameRunning: (cb) => {
       listeners.gameRunning.add(cb);
       return () => listeners.gameRunning.delete(cb);
+    },
+    /** Status.json's `GuiFocus`, now and on every change: 0 the view ahead. @param {(focus: number) => void} cb */
+    onGuiFocus: (cb) => {
+      cb(state.guiFocus);
+      listeners.guiFocus.add(cb);
+      return () => listeners.guiFocus.delete(cb);
     },
     /** @param {(name: string) => void} cb */
     onBoxelNext: (cb) => {
@@ -221,6 +228,10 @@ function startServerChild(o) {
         if (m.name === "gameRunning") {
           state.gameRunning = m.value;
           for (const cb of listeners.gameRunning) cb(m.value);
+        }
+        if (m.name === "guiFocus") {
+          state.guiFocus = Number(m.value) || 0;
+          for (const cb of listeners.guiFocus) cb(state.guiFocus);
         }
         if (m.name === "boxelNext") for (const cb of listeners.boxelNext) cb(m.value);
       } else if (m.type === "hud") {

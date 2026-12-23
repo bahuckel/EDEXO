@@ -27,6 +27,7 @@ import { HUD, api, setPort } from "./core";
 import { audioOn, cueFromOverlay } from "./audio";
 import { COCKPIT, PHONE, applyTheme, onThemeApplied, pref, readOpacity, readScale, currentScreenPlace } from "./theme";
 import { hudStore } from "./store";
+import { fitRows } from "./fitRows";
 import { Panel, RELEVANT_HOLD_MS, relevantOn, sectionTicks } from "./Panel";
 import type { HudSection } from "./parts";
 import type { HudExoLive, HudSnapshot } from "./types";
@@ -521,7 +522,26 @@ HUD.mount = function (names: string[] | null | undefined, opts?: { noTimers?: bo
       requestAnimationFrame(reportHeight);
     }
   };
-  const onRendered = () => requestAnimationFrame(reportHeight);
+  // The cockpit copy no taller than its place on the screen: lists give way (fitRows.ts). Before the frame is painted.
+  let fitting = false;
+  const fitToPlace = () => {
+    if (!COCKPIT || fitting) return;
+    fitting = true;
+    try {
+      const max = Number(HUD.cockpitLook?.maxHeight);
+      fitRows(
+        { height: () => shell.getBoundingClientRect().height, draw: () => flushSync(() => hudStore.bumpPrefs()) },
+        max > 0 ? max : null,
+      );
+    } finally {
+      fitting = false;
+    }
+  };
+  const settle = () => {
+    fitToPlace();
+    reportHeight();
+  };
+  const onRendered = () => requestAnimationFrame(settle);
 
   reactRoot?.unmount();
   reactRoot = createRoot(root);
@@ -591,9 +611,9 @@ HUD.mount = function (names: string[] | null | undefined, opts?: { noTimers?: bo
       in every overlay for as long as it was open. A scale change redraws the theme, which reports too. The slow poll
       stays as a fallback for a change neither sees.
     */
-    if (typeof ResizeObserver === "function") new ResizeObserver(() => requestAnimationFrame(reportHeight)).observe(shell);
+    if (typeof ResizeObserver === "function") new ResizeObserver(() => requestAnimationFrame(settle)).observe(shell);
     onThemeApplied(() => requestAnimationFrame(reportHeight));
-    setInterval(reportHeight, typeof ResizeObserver === "function" ? 5000 : 250);
+    setInterval(settle, typeof ResizeObserver === "function" ? 5000 : 250);
     /*
       Once a second, one clock for the page (HUD review 2026-12-10): the Elite Style's angle, then a redraw only when a
       section counts something (the run clock, notices leaving, a carrier's countdown) or the "only when relevant"

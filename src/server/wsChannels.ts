@@ -7,13 +7,13 @@
  * (`{ type: "hello", channel }`) and gets a payload cut to that. The app keeps the full state, less
  * each candidate's detail, which it fetches when it opens it (`slimMatchForApp`).
  */
-import { EMPTY_EXO_FILTER, exoFilterView, hiddenLeader, type ExoFilter } from "../shared/exoFilter.js";
+import { EMPTY_EXO_FILTER, bodyFootfallOf, exoFilterView, hiddenLeader, type ExoFilter } from "../shared/exoFilter.js";
 import { exoBodyLine } from "../shared/exoBodyLine.js";
 import { createHash } from "node:crypto";
 import { lazyDetailOf } from "./lazyMatchDetail.js";
 import type { AppSnapshot, BodyComputed, LazyFieldVersions } from "../shared/types.js";
 import { byChance } from "../shared/candidateOrder.js";
-import { footfallCertainty, type FootfallCertainty } from "../shared/footfallValue.js";
+import type { FootfallCertainty } from "../shared/footfallValue.js";
 
 /**
  * `colonize`: a Colonize window (1.3.0) — its own events, and only the few app fields its header shows.
@@ -143,11 +143,7 @@ const LAUNCHER_KEYS = [
 
 /** A body as the HUD's candidate list needs it: the journal state, the label, the rows' essentials. */
 function hudFootfall(b: BodyComputed): { footfall?: FootfallCertainty } {
-  if (!b.exoPayoutRange) return {};
-  const c = footfallCertainty({
-    journalWasFootfalled: b.exoPayoutRange.journalWasFootfalled,
-    commanderFirstFootfall: b.exoPayoutRange.commanderFirstFootfall,
-  });
+  const c = bodyFootfallOf(b);
   return c === "unknown" ? {} : { footfall: c };
 }
 

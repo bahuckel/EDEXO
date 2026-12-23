@@ -8,6 +8,7 @@
  * The strokes are SVG attributes, so the snapshot camera keeps them.
  */
 import { rarityTierInfo, type RarityTier, type RegionalRarity, type SpeciesRarity } from "@shared/speciesRarity";
+import { isListed } from "@shared/exoFilter";
 import type { SpeciesMatch } from "@shared/types";
 import { fmtPct } from "@shared/format";
 
@@ -78,7 +79,7 @@ export function bodyRarest(matches: readonly SpeciesMatch[]): { m: SpeciesMatch;
   const legendary: SpeciesMatch[] = [];
   const epic: SpeciesMatch[] = [];
   for (const m of matches) {
-    if (!m.entry.rarity || (m.unlikely && m.sampledHere !== true)) continue;
+    if (!m.entry.rarity || !isListed(m)) continue;
     const tier = shownRarityTier(m.entry.rarity, m.regionRarity);
     if (tier === "legendary") legendary.push(m);
     else if (tier === "epic") epic.push(m);

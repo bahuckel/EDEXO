@@ -51,6 +51,17 @@ export function buildBuyStationPreference(listings: MaterialBuyListing[]): Map<s
   return pref;
 }
 
+/** His pad, carrier and ground rules on one station. Where he is docked the ship fits, whatever the pad says. */
+function rulesAllow(
+  st: Pick<PlannerStation, "systemName" | "stationName" | "marketId" | "pad" | "stationType"> & { isPlanetaryOrGround?: boolean },
+  a: Pick<MaterialBuyStationFilter, "dockedStation" | "minLandingPad" | "largePadOnly" | "excludeFleetCarriers" | "stationKind">,
+): boolean {
+  if (a.excludeFleetCarriers && isFleetCarrierStationType(st.stationType)) return false;
+  if (matchesDockedStation(st, a.dockedStation)) return true;
+  const minPad: MinLandingPad = a.minLandingPad ?? (a.largePadOnly ? "L" : "any");
+  return stationMeetsMinPad(minPad, st.pad, st.stationType) && stationMeetsKindFilter(st.isPlanetaryOrGround === true, a.stationKind);
+}
+
 /** Same station filters as trip planning — keeps buy list and trips aligned. */
 function filterMaterialBuyStationHits(
   stations: MaterialBuyStationHit[],
@@ -74,12 +85,7 @@ function filterMaterialBuyStationHits(
     }
     if (isStationBanned(bannedStations, hit.systemName, hit.stationName)) return false;
     const dockedHere = matchesDockedStation(hit, args.dockedStation);
-    const minPad: MinLandingPad = args.minLandingPad ?? (args.largePadOnly ? "L" : "any");
-    if (!dockedHere && !stationMeetsMinPad(minPad, hit.pad, hit.stationType)) return false;
-    if (args.excludeFleetCarriers && (hit.stationType ? isFleetCarrierStationType(hit.stationType) : false))
-      return false;
-    if (!dockedHere && !stationMeetsKindFilter(hit.isPlanetaryOrGround === true, args.stationKind))
-      return false;
+    if (!rulesAllow(hit, args)) return false;
     const ly = toLy(hit.distanceLy);
     const knownShop =
       hasBoughtFromStation(shopHistory, hit.systemName, hit.stationName) ||
@@ -143,9 +149,11 @@ export function rankSellersByCommodity(
     for (const hit of eligibleHits) {
       if (!buyStationHitMatchesNeed(mat.id, mat.label, hit)) continue;
       const key = catalogStationKey(hit.systemName, hit.stationName, hit.marketId);
-      if (!catalog.has(key)) continue;
+      const station = catalog.get(key);
+      // The station as all its rows say it is: this one may leave out that it is a carrier, and the trip would refuse it.
+      if (!station || !rulesAllow(station, filterArgs)) continue;
       if (!stationSellsCommodity(proof, key, mat.id)) continue;
-      const offer = catalog.get(key)?.offers.get(mat.id);
+      const offer = station.offers.get(mat.id);
       if (!offer || offer.supply <= 0) continue;
       if (!keys.includes(key)) keys.push(key);
     }
@@ -293,10 +301,7 @@ export function stationEligible(
   }
   const dockedHere = matchesDockedStation(station, dockedStation);
   const knownShop = stationInHistory(history, station);
-  const minPad: MinLandingPad = minLandingPad ?? (largePadOnly ? "L" : "any");
-  if (!dockedHere && !stationMeetsMinPad(minPad, station.pad, station.stationType)) return false;
-  if (excludeFleetCarriers && isFleetCarrierStationType(station.stationType)) return false;
-  if (!dockedHere && !stationMeetsKindFilter(station.isPlanetaryOrGround, stationKind)) return false;
+  if (!rulesAllow(station, { dockedStation, minLandingPad, largePadOnly, excludeFleetCarriers, stationKind })) return false;
   const ly = stationLy(station, buyPreference);
   if (
     !dockedHere &&

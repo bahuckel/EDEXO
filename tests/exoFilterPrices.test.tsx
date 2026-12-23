@@ -106,6 +106,28 @@ describe("the filter window", () => {
     expect(off()).toHaveLength(0);
   });
 
+  it("reads a number as people write it", () => {
+    show(EMPTY_EXO_FILTER);
+    const type = (label: string, text: string) => {
+      sent.length = 0;
+      const box = [...host.querySelectorAll<HTMLInputElement>(".exo-filter__num")].find((i) => i.getAttribute("aria-label")?.includes(label))!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, text);
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      act(() => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+      return sent.at(-1)?.maxArrivalLs;
+    };
+    const label = "distance from arrival";
+    expect(type(label, "1,500")).toBe(1500);
+    expect(type(label, "1 000 000")).toBe(1_000_000);
+    expect(type(label, "250,000.5")).toBe(250_000.5);
+    expect(type(label, "0,38")).toBe(0.38);
+    expect(type(label, "1,5")).toBe(1.5);
+    // Enter on the number that is there already changes nothing.
+    expect(type(label, "1.5")).toBeUndefined();
+  });
+
   it("opens with the ×5 tick in", () => {
     show(EMPTY_EXO_FILTER);
     const tick = [...host.querySelectorAll("label")].find((l) => l.textContent?.includes("×5"));

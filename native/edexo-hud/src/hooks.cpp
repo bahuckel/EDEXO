@@ -77,6 +77,7 @@ std::unordered_map<uint64_t, std::vector<uint8_t>>* g_vsCode = nullptr;
 std::unordered_map<ID3D11VertexShader*, VsInfo>* g_vs = nullptr;  // never freed: lives as long as the game
 ID3D11Device* g_dev = nullptr;
 ID3D11DeviceContext* g_ctx = nullptr;
+volatile LONG g_forgetOld = 0;  // a newer device is watched: what was made on the one before still has to go
 VsInfo* g_cur = nullptr;  // the vertex shader bound on the game's context
 volatile LONG g_faults = 0;
 volatile bool g_off = false;
@@ -116,6 +117,26 @@ void Fault(const char* where) {
     g_off = true;
     Log("too many faults: watching stops for this session (the game goes on untouched)");
   }
+}
+
+void ForgetOld() {
+  __try {
+    OverlayForgetDevice();
+    TexFixForgetDevice();
+    GiantsForgetDevice();
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    Fault("forgetting the device before");
+  }
+}
+
+/*
+  Whether it is the context watched, asked before anything else of ours. The first time on a newer one, what was made on
+  the device before goes: here, on the thread that draws, as the game may have made the device on another.
+*/
+inline bool Mine(ID3D11DeviceContext* ctx) {
+  if (ctx != g_ctx) return false;
+  if (g_forgetOld && InterlockedExchange(&g_forgetOld, 0)) ForgetOld();
+  return true;
 }
 
 // ---- originals --------------------------------------------------------------------------------------------------------
@@ -254,7 +275,7 @@ void RecordVs(ID3D11Device* dev, const void* code, SIZE_T size, ID3D11VertexShad
 }
 
 void SetVs(ID3D11DeviceContext* ctx, ID3D11VertexShader* vs) {
-  if (ctx != g_ctx) return;
+  if (!Mine(ctx)) return;
   VsInfo* found = nullptr;
   if (vs) {
     AcquireSRWLockShared(&g_vsLock);
@@ -371,7 +392,7 @@ bool PanelDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
 }
 
 bool OnDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
-  if (ctx != g_ctx || g_off) return false;
+  if (!Mine(ctx) || g_off) return false;
   ++g_draws;
   ++g_drawsTotal;
   if (g_giantsPending > 0 && (g_drawsTotal & 127) == 0) GiantsPoll(ctx);
@@ -479,14 +500,14 @@ void STDMETHODCALLTYPE H_VSSetShader(ID3D11DeviceContext* ctx, ID3D11VertexShade
 }
 
 // The game wrote a resource on its own context (the texture fix makes a clean copy of it again).
-inline bool Tw(ID3D11DeviceContext* ctx) { return !g_overlayBusy && !g_off && ctx == g_ctx; }
+inline bool Tw(ID3D11DeviceContext* ctx) { return !g_overlayBusy && !g_off && Mine(ctx); }
 
 // Whether this draw of the game's is made once more, into the HUD's layer, just before its own (hudlayer.h).
 inline bool Layer(ID3D11DeviceContext* ctx) { return g_hudLayerOpen && Tw(ctx) && GuardLayerBegin(ctx); }
 
 // The texture fix (texfix.h) at a draw of one of its pixel shaders: whether its textures were swapped.
 inline bool Tf(ID3D11DeviceContext* ctx) {
-  return g_tfActive && !g_overlayBusy && !g_off && ctx == g_ctx && TexFixBefore(ctx);
+  return g_tfActive && !g_overlayBusy && !g_off && Mine(ctx) && TexFixBefore(ctx);
 }
 
 // The pixel shaders the device created, by their fingerprint (created on any thread, asked for on the render thread).
@@ -508,7 +529,7 @@ uint64_t g_psNow = 0;  // the pixel shader bound on the game's context, by its f
 
 void STDMETHODCALLTYPE H_PSSetShader(ID3D11DeviceContext* ctx, ID3D11PixelShader* ps, ID3D11ClassInstance* const* inst,
                                      UINT n) {
-  if (ctx == g_ctx && !g_off) {
+  if (Mine(ctx) && !g_off) {
     const uint64_t hash = ps ? PsHash(ps) : 0;
     TexFixPixelShader(hash);
     if (!g_overlayBusy) g_psNow = hash;
@@ -641,7 +662,7 @@ void* g_drawFn = nullptr;  // what the context's table holds for Draw (EdexoHud_
 }  // namespace
 
 bool Watched(ID3D11Device* dev) { return dev == g_dev && !g_off; }
-bool Watched(ID3D11DeviceContext* ctx) { return ctx == g_ctx && !g_off; }
+bool Watched(ID3D11DeviceContext* ctx) { return Mine(ctx) && !g_off; }
 
 void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3D_DRIVER_TYPE type, UINT flags,
                      const char* via) {
@@ -725,6 +746,7 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
     Log("  not watched (a table could not be copied)");
     return;
   }
+  if (g_dev) InterlockedExchange(&g_forgetOld, 1);
   g_dev = dev;
   devThread = GetCurrentThreadId();
   g_ctx = immediate;

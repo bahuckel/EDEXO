@@ -140,8 +140,8 @@ export class GameStateStore extends GameStateSessionFields {
   }
 
   /** Returns whether the value changed, so callers can skip a pointless snapshot broadcast. */
-  setUiSelectedBodyKeyFromClient(key: string | null): boolean {
-    return surface.setUiSelectedBodyKeyFromClient(this, key);
+  setUiSelectedBodyKeyFromClient(key: string | null, auto = false): boolean {
+    return surface.setUiSelectedBodyKeyFromClient(this, key, auto);
   }
 
   setIncludeExplorationScanDataInDataValue(value: boolean): void {

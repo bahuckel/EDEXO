@@ -251,6 +251,33 @@ function bandForNumericPath(path: string, cell: AtmosphereBandCell | null): Perc
   return null;
 }
 
+interface HabitatFacts {
+  numerics: { path: string; r: ExomasteryNumericRollup }[];
+  categories: { path: string; mode: string; importance: number }[];
+}
+/** What a profile's scoring needs that no body changes, worked out once: profiles are loaded once and never changed. */
+const habitatFacts = new WeakMap<ExomasteryProfileV1, HabitatFacts>();
+
+function habitatFactsOf(profile: ExomasteryProfileV1): HabitatFacts {
+  const hit = habitatFacts.get(profile);
+  if (hit) return hit;
+  // A share with its own table (crust, atmosphere, solids) is scored from that one alone.
+  const shares = new Set(
+    [profile.materials, profile.atmosphereComposition, profile.solidComposition ?? {}].flatMap((t) => Object.keys(t).map((k) => k.toLowerCase())),
+  );
+  const facts: HabitatFacts = {
+    numerics: Object.entries(profile.numerics)
+      .filter(([path]) => !shouldOmitExomasterySciencePath(path) && !shares.has(exomasteryPathTailLower(path)))
+      .map(([path, r]) => ({ path, r })),
+    categories: Object.entries(profile.categorical ?? {}).flatMap(([path, counts]) => {
+      const mode = shouldOmitExomasterySciencePath(path) ? null : modeCategoricalLabel(counts);
+      return mode ? [{ path, mode, importance: categoricalImportance(counts) }] : [];
+    }),
+  };
+  habitatFacts.set(profile, facts);
+  return facts;
+}
+
 function collectWeightedHabitatScores(
   profile: ExomasteryProfileV1,
   scan: PlanetScan,
@@ -259,9 +286,7 @@ function collectWeightedHabitatScores(
 ): { score: number; importance: number }[] {
   const out: { score: number; importance: number }[] = [];
 
-  const materialKeysLower = new Set(Object.keys(profile.materials).map((k) => k.toLowerCase()));
-  const atmoKeysLower = new Set(Object.keys(profile.atmosphereComposition).map((k) => k.toLowerCase()));
-  const solidKeysLower = new Set(Object.keys(profile.solidComposition ?? {}).map((k) => k.toLowerCase()));
+  const facts = habitatFactsOf(profile);
 
   /**
    * Measured importance scaled by the parameter's tier. Sample concentration says how *consistent* a
@@ -274,10 +299,7 @@ function collectWeightedHabitatScores(
 
   const bandCell = bandCellForScan(profile, scan, rec);
 
-  for (const [path, r] of Object.entries(profile.numerics)) {
-    if (shouldOmitExomasterySciencePath(path)) continue;
-    const tail = exomasteryPathTailLower(path);
-    if (materialKeysLower.has(tail) || atmoKeysLower.has(tail) || solidKeysLower.has(tail)) continue;
+  for (const { path, r } of facts.numerics) {
     const v = valueForNumericPath(path, scan, rec);
     if (v == null) continue;
     // Temperature and pressure are scored against the cell for this body's atmosphere when there is
@@ -300,10 +322,7 @@ function collectWeightedHabitatScores(
     if (!known) continue;
     push(`solidComposition.${el}`, similarityToRollupComposition(v ?? 0, r), rollupImportance(r));
   }
-  for (const [path, counts] of Object.entries(profile.categorical ?? {})) {
-    if (shouldOmitExomasterySciencePath(path)) continue;
-    const modeVal = modeCategoricalLabel(counts);
-    if (!modeVal) continue;
+  for (const { path, mode, importance } of facts.categories) {
     const scanVal = valueForCategoricalPath(path, scan, rec, journalHost);
     if (!scanVal) continue;
     /**
@@ -314,7 +333,7 @@ function collectWeightedHabitatScores(
      * (10 %, 20 %) recovered only half of that. Averaging over the tail flattens a sharp match into
      * a middling one, and ranking is a comparison between candidates — it needs the sharpness.
      */
-    push(path, categoricalSimilarity(scanVal, modeVal, path), categoricalImportance(counts));
+    push(path, categoricalSimilarity(scanVal, mode, path), importance);
   }
   return out;
 }

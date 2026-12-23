@@ -22,5 +22,7 @@ void HudLayerEnd(ID3D11DeviceContext* ctx);
 ID3D11ShaderResourceView* HudLayerFor(ID3D11RenderTargetView* target);
 // No slot asks for it any more: its memory given back.
 void HudLayerDrop();
+// The game made its device again: the layer and the states made for the last one's draws are let go.
+void HudLayerForget();
 // One line for the 10 s summary.
 void HudLayerLogStats(bool log);

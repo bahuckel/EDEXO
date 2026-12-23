@@ -75,6 +75,18 @@ describe("the targeted body's tab", () => {
     expect(store.uiSelectedBodyKey).toBe(`${SYS}:17`);
   });
 
+  /** The app opens a tab by itself on a fresh page, or when the FSS finds the first body with life. */
+  it("still leads when the app opens another tab by itself", () => {
+    const store = storeWithTabs();
+    store.applyStatusDestination(dest(SYS, 17, "Tegnae DG-X d1-9 2 c"));
+    store.setUiSelectedBodyKeyFromClient(`${SYS}:18`, true);
+    expect(store.targetLeads).toBe(true);
+    expect(store.uiSelectedBodyKey).toBe(`${SYS}:18`);
+    // He clicks the tab that is open already: now it is his choice, and the HUD has to hear of it.
+    expect(store.setUiSelectedBodyKeyFromClient(`${SYS}:18`)).toBe(true);
+    expect(store.targetLeads).toBe(false);
+  });
+
   it("does nothing for a body without a tab, or in another system", () => {
     const store = storeWithTabs();
     expect(store.applyStatusDestination(dest(SYS, 3, "Tegnae DG-X d1-9 A"))).toBe(true); // still a change, for the HUD

@@ -10,6 +10,7 @@
  */
 import type { GenusHint, SpeciesMatch } from "./types.js";
 import { genusNameForCodexToken } from "./codexGenusNames.js";
+import { isListed } from "./exoFilter.js";
 
 export interface UnknownPlantSlot {
   /** The genus the DSS named, or null before a DSS. */
@@ -22,7 +23,7 @@ export function unknownPlantSlots(input: {
   genusHints: readonly GenusHint[] | null | undefined;
   orphanHints: readonly GenusHint[] | null | undefined;
 }): UnknownPlantSlot[] {
-  const shown = input.matches.filter((m) => !m.unlikely || m.sampledHere === true);
+  const shown = input.matches.filter(isListed);
   if (input.genusHints?.length) {
     return (input.orphanHints ?? []).map((h) => ({
       genus: h.Genus_Localised?.trim() || genusNameForCodexToken(h.Genus ?? "") || h.Genus || null,

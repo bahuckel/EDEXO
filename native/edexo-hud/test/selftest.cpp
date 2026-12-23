@@ -21,6 +21,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <sstream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -239,10 +240,13 @@ UINT Pixel(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11Texture2D* tex, UI
 bool Near(UINT got, UINT want);
 
 // HUD slots (spec §13.11): EDEXO's end as electron/hudCockpit.cjs is, for a DLL that says hello: slot 1's frame as
-// version 1 (8x4 opaque green), slot 2's as version 2 (8x4 opaque red), then the pipe stays open until `done`.
+// version 1 (8x4 opaque green), slot 2's as version 2 (8x4 opaque red), then the pipe stays open until `done`; `away`
+// and `back` have it say that the HUD goes, and comes back (version 3, fading over kFadeMs).
+constexpr UINT kFadeMs = 600;
 struct SlotPipe {
   HANDLE pipe = nullptr;
   HANDLE done = nullptr;
+  HANDLE away = nullptr, back = nullptr;
   UINT hello[2] = {};
   bool gotHello = false;
 };
@@ -264,100 +268,124 @@ DWORD WINAPI SlotPipeServer(void* arg) {
   DWORD wrote = 0;
   WriteFile(sp->pipe, one, sizeof(one), &wrote, nullptr);
   WriteFile(sp->pipe, two, sizeof(two), &wrote, nullptr);
+  for (const UINT gone : {1u, 0u, 1u, 0u}) {
+    const HANDLE next[2] = {sp->done, gone ? sp->away : sp->back};
+    if (WaitForMultipleObjects(2, next, FALSE, 8 * kWaitMs) != WAIT_OBJECT_0 + 1) break;
+    const UINT say[6] = {0x48584445u, 3, gone, kFadeMs, 0, 0};
+    WriteFile(sp->pipe, say, sizeof(say), &wrote, nullptr);
+  }
   WaitForSingleObject(sp->done, 8 * kWaitMs);
   DisconnectNamedPipe(sp->pipe);
   return 0;
 }
 
-#include "behind_test.h"
-
-void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstring& dir, ID3D11ShaderResourceView* panel,
-                   ID3D11RenderTargetView* panelClear, const float* blueClear, ID3D11RasterizerState* noCull,
-                   const wchar_t* pipeName) {
-  ID3DBlob* vsb = Compile(kPackedVs, "vs_5_0");
-  ID3DBlob* psb = Compile(kPackedPs, "ps_5_0");
-  if (!vsb || !psb) {
-    Check(false, "place = panel: the packed panel's shaders compile");
-    return;
-  }
+// A panel as the game builds and draws its cockpit panels, over a target of its own (256x256, sRGB).
+struct PackedPanel {
+  ID3D11Device* dev;
+  ID3D11DeviceContext* ctx;
+  ID3D11ShaderResourceView* panel;     // the 2200x1800 surface
+  ID3D11RenderTargetView* panelClear;  // cleared every frame, as the game draws its panels again each frame
+  ID3D11RasterizerState* noCull;
   ID3D11VertexShader* vs = nullptr;
   ID3D11PixelShader* ps = nullptr;
   ID3D11InputLayout* il = nullptr;
-  dev->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, &vs);
-  dev->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, &ps);
-  const D3D11_INPUT_ELEMENT_DESC el[] = {
-      {"INSTANCEANDMODELDATAINDEX", 0, DXGI_FORMAT_R32G32_UINT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
-      {"PACKEDVERTEXDATAA", 0, DXGI_FORMAT_R32G32B32A32_UINT, 1, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
-      {"PACKEDVERTEXDATAB", 0, DXGI_FORMAT_R32G32B32A32_UINT, 1, 16, D3D11_INPUT_PER_VERTEX_DATA, 0},
-      {"PACKEDVERTEXDATAC", 0, DXGI_FORMAT_R32G32_UINT, 1, 32, D3D11_INPUT_PER_VERTEX_DATA, 0},
-  };
-  dev->CreateInputLayout(el, 4, vsb->GetBufferPointer(), vsb->GetBufferSize(), &il);
-
-  // the panel: local x 0..1, y 0.5..-0.5 (texture v runs down), all of the surface
-  uint8_t verts[16 * 40] = {};
-  PackCorner(0, 0.5f, 0, 0, 0, verts + 3 * 40);   // base vertex 3
-  PackCorner(1, 0.5f, 0, 1, 0, verts + 4 * 40);
-  PackCorner(1, -0.5f, 0, 1, 1, verts + 5 * 40);
-  PackCorner(0, -0.5f, 0, 0, 1, verts + 6 * 40);
-  // the same panel in two halves, two draws, as the game draws its lower panels: left base vertex 7, right 11
-  for (int h = 0; h < 2; ++h) {
-    const float x = h * 0.5f;
-    uint8_t* at = verts + (7 + h * 4) * 40;
-    PackCorner(x, 0.5f, 0, x, 0, at);
-    PackCorner(x + 0.5f, 0.5f, 0, x + 0.5f, 0, at + 40);
-    PackCorner(x + 0.5f, -0.5f, 0, x + 0.5f, 1, at + 80);
-    PackCorner(x, -0.5f, 0, x, 1, at + 120);
-  }
-  const uint16_t idx[6] = {0, 1, 2, 2, 3, 0};
-  const UINT inst[8] = {0, 0, 0, 0, 5, 0, 6, 0};  // start instance 2: record 5; 3: record 6 (the right half)
-  std::vector<uint8_t> recs(8 * 336, 0);
-  const float one = 1.0f;
-  // rotation (0, 0, 0, 1), no turn: plain 16-bit parts (q + 1) * 32767.5 (x, y in .z; z, w in .w)
-  UINT head[4] = {0, 0, 32767u | (32767u << 16), 32767u | (65535u << 16)};
-  memcpy(&head[1], &one, 4);
-  const float pos[4] = {0.2f, 0.1f, 0, 0};
-  memcpy(recs.data() + 5 * 336, head, 16);
-  memcpy(recs.data() + 5 * 336 + 16, pos, 16);
-  const float pos6[4] = {0.2f, 0.6f, 0, 0};  // half a panel higher, so a picture hung on the wrong half shows
-  memcpy(recs.data() + 6 * 336, head, 16);
-  memcpy(recs.data() + 6 * 336 + 16, pos6, 16);
-  float view[12 * 4] = {};
-  view[16] = 0.5f;  // row 4: clip x = world x / 2
-  view[21] = 0.5f;  // row 5: clip y = world y / 2
-  view[27] = 0.5f;  // row 6: z 0.5
-  view[31] = 1.0f;  // row 7: w 1
-  std::vector<float> frame(275 * 4, 0.0f);
-  frame[274 * 4] = 0.1f;  // the camera's origin: the panel's world x is 0.1..1.1
-  frame[274 * 4 + 1] = 0.1f;
-  ID3D11Buffer* vb0 = MakeBuffer(dev, D3D11_BIND_VERTEX_BUFFER, inst, sizeof(inst));
-  ID3D11Buffer* vb1 = MakeBuffer(dev, D3D11_BIND_VERTEX_BUFFER, verts, sizeof(verts));
-  ID3D11Buffer* ib = MakeBuffer(dev, D3D11_BIND_INDEX_BUFFER, idx, 16);
-  ID3D11Buffer* cb0 = MakeBuffer(dev, D3D11_BIND_CONSTANT_BUFFER, view, sizeof(view));
-  ID3D11Buffer* cb1 = MakeBuffer(dev, D3D11_BIND_CONSTANT_BUFFER, frame.data(), static_cast<UINT>(frame.size() * 4));
-  ID3D11Buffer* t33b = MakeBuffer(dev, D3D11_BIND_SHADER_RESOURCE, recs.data(), static_cast<UINT>(recs.size()), 336);
+  ID3D11Buffer *vb0 = nullptr, *vb1 = nullptr, *ib = nullptr, *cb0 = nullptr, *cb1 = nullptr, *t33b = nullptr;
   ID3D11ShaderResourceView* t33 = nullptr;
-  dev->CreateShaderResourceView(t33b, nullptr, &t33);
-
-  D3D11_TEXTURE2D_DESC rd{};
-  rd.Width = rd.Height = 256;
-  rd.MipLevels = rd.ArraySize = 1;
-  rd.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
-  rd.SampleDesc.Count = 1;
-  rd.BindFlags = D3D11_BIND_RENDER_TARGET;
   ID3D11Texture2D* rt = nullptr;
   ID3D11RenderTargetView* rtv = nullptr;
-  dev->CreateTexture2D(&rd, nullptr, &rt);
-  dev->CreateRenderTargetView(rt, nullptr, &rtv);
+  bool halves = false;  // drawn as two halves, two draws
 
-  const char ini[] =
-      "overlay = 1\r\nsurface = 2200x1800\r\nplace = panel\r\nrect = -0.6 0.25 0.5 0.4\r\nimage = test.bmp\r\n";
-  WriteFileBytes(dir + L"\\edexo_hud.ini", ini, sizeof(ini) - 1);
+  PackedPanel(ID3D11Device* d, ID3D11DeviceContext* c, ID3D11ShaderResourceView* surface, ID3D11RenderTargetView* clear,
+              ID3D11RasterizerState* rs)
+      : dev(d), ctx(c), panel(surface), panelClear(clear), noCull(rs) {
+    ID3DBlob* vsb = Compile(kPackedVs, "vs_5_0");
+    ID3DBlob* psb = Compile(kPackedPs, "ps_5_0");
+    if (!vsb || !psb) return;
+    dev->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, &vs);
+    dev->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, &ps);
+    const D3D11_INPUT_ELEMENT_DESC el[] = {
+        {"INSTANCEANDMODELDATAINDEX", 0, DXGI_FORMAT_R32G32_UINT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
+        {"PACKEDVERTEXDATAA", 0, DXGI_FORMAT_R32G32B32A32_UINT, 1, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"PACKEDVERTEXDATAB", 0, DXGI_FORMAT_R32G32B32A32_UINT, 1, 16, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"PACKEDVERTEXDATAC", 0, DXGI_FORMAT_R32G32_UINT, 1, 32, D3D11_INPUT_PER_VERTEX_DATA, 0},
+    };
+    dev->CreateInputLayout(el, 4, vsb->GetBufferPointer(), vsb->GetBufferSize(), &il);
+    vsb->Release();
+    psb->Release();
 
-  bool halves = false;
-  auto frameDraw = [&] {
-    const float black[4] = {0, 0, 0, 1};
+    // the panel: local x 0..1, y 0.5..-0.5 (texture v runs down), all of the surface
+    uint8_t verts[16 * 40] = {};
+    PackCorner(0, 0.5f, 0, 0, 0, verts + 3 * 40);   // base vertex 3
+    PackCorner(1, 0.5f, 0, 1, 0, verts + 4 * 40);
+    PackCorner(1, -0.5f, 0, 1, 1, verts + 5 * 40);
+    PackCorner(0, -0.5f, 0, 0, 1, verts + 6 * 40);
+    // the same panel in two halves, two draws, as the game draws its lower panels: left base vertex 7, right 11
+    for (int h = 0; h < 2; ++h) {
+      const float x = h * 0.5f;
+      uint8_t* at = verts + (7 + h * 4) * 40;
+      PackCorner(x, 0.5f, 0, x, 0, at);
+      PackCorner(x + 0.5f, 0.5f, 0, x + 0.5f, 0, at + 40);
+      PackCorner(x + 0.5f, -0.5f, 0, x + 0.5f, 1, at + 80);
+      PackCorner(x, -0.5f, 0, x, 1, at + 120);
+    }
+    const uint16_t idx[6] = {0, 1, 2, 2, 3, 0};
+    const UINT inst[8] = {0, 0, 0, 0, 5, 0, 6, 0};  // start instance 2: record 5; 3: record 6 (the right half)
+    std::vector<uint8_t> recs(8 * 336, 0);
+    const float one = 1.0f;
+    // rotation (0, 0, 0, 1), no turn: plain 16-bit parts (q + 1) * 32767.5 (x, y in .z; z, w in .w)
+    UINT head[4] = {0, 0, 32767u | (32767u << 16), 32767u | (65535u << 16)};
+    memcpy(&head[1], &one, 4);
+    const float pos[4] = {0.2f, 0.1f, 0, 0};
+    memcpy(recs.data() + 5 * 336, head, 16);
+    memcpy(recs.data() + 5 * 336 + 16, pos, 16);
+    const float pos6[4] = {0.2f, 0.6f, 0, 0};  // half a panel higher, so a picture hung on the wrong half shows
+    memcpy(recs.data() + 6 * 336, head, 16);
+    memcpy(recs.data() + 6 * 336 + 16, pos6, 16);
+    float view[12 * 4] = {};
+    view[16] = 0.5f;  // row 4: clip x = world x / 2
+    view[21] = 0.5f;  // row 5: clip y = world y / 2
+    view[27] = 0.5f;  // row 6: z 0.5
+    view[31] = 1.0f;  // row 7: w 1
+    std::vector<float> frame(275 * 4, 0.0f);
+    frame[274 * 4] = 0.1f;  // the camera's origin: the panel's world x is 0.1..1.1
+    frame[274 * 4 + 1] = 0.1f;
+    vb0 = MakeBuffer(dev, D3D11_BIND_VERTEX_BUFFER, inst, sizeof(inst));
+    vb1 = MakeBuffer(dev, D3D11_BIND_VERTEX_BUFFER, verts, sizeof(verts));
+    ib = MakeBuffer(dev, D3D11_BIND_INDEX_BUFFER, idx, 16);
+    cb0 = MakeBuffer(dev, D3D11_BIND_CONSTANT_BUFFER, view, sizeof(view));
+    cb1 = MakeBuffer(dev, D3D11_BIND_CONSTANT_BUFFER, frame.data(), static_cast<UINT>(frame.size() * 4));
+    t33b = MakeBuffer(dev, D3D11_BIND_SHADER_RESOURCE, recs.data(), static_cast<UINT>(recs.size()), 336);
+    dev->CreateShaderResourceView(t33b, nullptr, &t33);
+
+    D3D11_TEXTURE2D_DESC rd{};
+    rd.Width = rd.Height = 256;
+    rd.MipLevels = rd.ArraySize = 1;
+    rd.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+    rd.SampleDesc.Count = 1;
+    rd.BindFlags = D3D11_BIND_RENDER_TARGET;
+    dev->CreateTexture2D(&rd, nullptr, &rt);
+    dev->CreateRenderTargetView(rt, nullptr, &rtv);
+  }
+  PackedPanel(const PackedPanel&) = delete;
+  PackedPanel& operator=(const PackedPanel&) = delete;
+  ~PackedPanel() {
+    ID3D11Buffer* none[2] = {};
+    const UINT zero[2] = {};
+    ctx->IASetVertexBuffers(0, 2, none, zero, zero);
+    ctx->IASetInputLayout(nullptr);
+    ID3D11ShaderResourceView* noSrv = nullptr;
+    ctx->VSSetShaderResources(33, 1, &noSrv);
+    for (IUnknown* o : {static_cast<IUnknown*>(vb0), static_cast<IUnknown*>(vb1), static_cast<IUnknown*>(ib),
+                        static_cast<IUnknown*>(cb0), static_cast<IUnknown*>(cb1), static_cast<IUnknown*>(t33b),
+                        static_cast<IUnknown*>(t33), static_cast<IUnknown*>(rtv), static_cast<IUnknown*>(rt),
+                        static_cast<IUnknown*>(il), static_cast<IUnknown*>(vs), static_cast<IUnknown*>(ps)})
+      if (o) o->Release();
+  }
+
+  void Bind() {
+    const float black[4] = {0, 0, 0, 1}, blue[4] = {0, 0, 1, 1};
     ctx->ClearRenderTargetView(rtv, black);
-    ctx->ClearRenderTargetView(panelClear, blueClear);
+    ctx->ClearRenderTargetView(panelClear, blue);
     const UINT strides[2] = {8, 40}, offs[2] = {0, 0};
     ID3D11Buffer* vbs[2] = {vb0, vb1};
     ctx->IASetInputLayout(il);
@@ -374,14 +402,34 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
     D3D11_VIEWPORT vp{0, 0, 256, 256, 0, 1};
     ctx->RSSetViewports(1, &vp);
     ctx->RSSetState(noCull);
+  }
+  void Draw() {
     if (halves) {
       ctx->DrawIndexedInstanced(6, 1, 0, 7, 2);
       ctx->DrawIndexedInstanced(6, 1, 0, 11, 3);
     } else {
       ctx->DrawIndexedInstanced(6, 1, 0, 3, 2);
     }
+  }
+  void Frame() {
+    Bind();
+    Draw();
     ctx->Flush();
-  };
+  }
+};
+
+#include "behind_test.h"
+#include "state_test.h"
+
+void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pipeName) {
+  ID3D11Device* const dev = rig.dev;
+  ID3D11DeviceContext* const ctx = rig.ctx;
+  ID3D11Texture2D* const rt = rig.rt;
+  auto frameDraw = [&] { rig.Frame(); };
+  const char ini[] =
+      "overlay = 1\r\nsurface = 2200x1800\r\nplace = panel\r\nrect = -0.6 0.25 0.5 0.4\r\nimage = test.bmp\r\n";
+  WriteFileBytes(dir + L"\\edexo_hud.ini", ini, sizeof(ini) - 1);
+
   // Expected (clip = world / 2, 256 px): the panel at x 134..198, y 96..160; the picture (u -0.6..-0.1, v 0.25..0.65
   // after the cut at 0.4; uncut it would reach v 0.75) at x 96..128, y 112..137.6 (uncut 144).
   UINT hud = 0;
@@ -405,6 +453,8 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
   {
     SlotPipe sp;
     sp.done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    sp.away = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    sp.back = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     sp.pipe = CreateNamedPipeW(pipeName, PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE | PIPE_WAIT, 1, 1 << 20, 1 << 16, 0, nullptr);
     HANDLE th = CreateThread(nullptr, 0, &SlotPipeServer, &sp, 0, nullptr);
     const char slotsIni[] =
@@ -428,7 +478,7 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
     };
     std::printf("slots: slot 1 %08X, slot 2 %08X, slot 2's edge %08X (dash) %08X (gap), slot 1's edge %08X\n", s1, s2, dash,
                 gapOfDash, slot1Edge);
-    Check(sp.gotHello && sp.hello[0] == 0x43584445u && sp.hello[1] == 2, "slots: the DLL says hello (EDXC, version 2)");
+    Check(sp.gotHello && sp.hello[0] == 0x43584445u && sp.hello[1] == 3, "slots: the DLL says hello (EDXC, version 3)");
     Check(Near(s1, 0xFF00FF00), "slots: slot 1's picture where its rect puts it");
     Check(Near(s2, 0xFF0000FF), "slots: slot 2's picture (a version-2 frame) where its own rect puts it");
     Check(outline(dash) && Near(gapOfDash, 0xFF0000FF), "slots: the slot being edited has a green dotted outline");
@@ -448,7 +498,7 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
         std::stringstream sb;
         sb << sf.rdbuf();
         seen = sb.str();
-        if (seen.find("slot2 = ") != std::string::npos) break;
+        if (seen.find("slot2 = ") != std::string::npos && seen.find("slot2.tall = ") != std::string::npos) break;
       }
       auto widthOf = [&](const char* key) {
         const size_t at = seen.find(key);
@@ -458,7 +508,30 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
       std::printf("slots: measured widths %d and %d px\n", w1, w2);
       Check(w1 >= 24 && w1 <= 28 && w2 >= 24 && w2 <= 28,
             "slots: each slot's on-screen width is measured and written for EDEXO (edexo_hud.seen, a texel per pixel)");
+      // Both height limits (1.0 of the surface, 64 px) are above the screen's edge: 64 / 25.6 = 2.5 widths.
+      const int t1 = widthOf("slot1.tall = "), t2 = widthOf("slot2.tall = ");
+      std::printf("slots: can be %d and %d thousandths of their width tall\n", t1, t2);
+      Check(abs(t1 - 2500) < 60 && abs(t2 - 2500) < 60, "slots: how tall a slot can be, by its own height limit");
+      // Without a limit in the way, the screen's: 256 - 96 and 256 - 128 px below their tops, 25.6 px wide.
+      const char tallIni[] =
+          "overlay = 1\r\nimage = live\r\nplace = panel\r\nslotmode = 1\r\nedit = 2\r\nsurface = 2200x1800\r\n"
+          "rect = -0.6 0.0 0.4 5.0\r\nslot2.surface = 2200x1800\r\nslot2.rect = 1.2 0.5 0.4 5.0\r\nslot2.turn = 0\r\n";
+      WriteFileBytes(dir + L"\\edexo_hud.ini", tallIni, sizeof(tallIni) - 1);
+      int s1Tall = 0, s2Tall = 0;
+      for (ULONGLONG t3 = GetTickCount64(); GetTickCount64() - t3 < kWaitMs && !(s1Tall > 3000 && s2Tall > 3000); Sleep(50)) {
+        frameDraw();
+        std::ifstream sf(dir + L"\\edexo_hud.seen");
+        std::stringstream sb;
+        sb << sf.rdbuf();
+        seen = sb.str();
+        s1Tall = widthOf("slot1.tall = ");
+        s2Tall = widthOf("slot2.tall = ");
+      }
+      std::printf("slots: without a limit: %d and %d thousandths\n", s1Tall, s2Tall);
+      Check(abs(s1Tall - 6250) < 150 && abs(s2Tall - 5000) < 150, "slots: how tall a slot can be before it leaves the screen");
     }
+
+    StateTest(dev, ctx, [&] { rig.Bind(); }, [&] { rig.Draw(); });
 
     // turned 60 degrees about its upright middle line: half as wide on this flat view (x 217.6..230.4)
     const char turnIni[] =
@@ -487,6 +560,35 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
     }
     Check(Near(gone, 0xFF000000) && Near(Pixel(dev, ctx, rt, 108, 102), 0xFF00FF00),
           "slots: slot mode off draws slot 1 alone");
+
+    // EDEXO says the HUD goes (a game panel, a map), and comes back: it fades both ways, over about the time it was told.
+    auto fade = [&](HANDLE say, UINT want, DWORD pause, const char* what) {
+      SetEvent(say);
+      int between = 0;
+      ULONGLONG from = 0, to = 0;
+      UINT px = 0;
+      for (const ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs / 3 && !to; Sleep(pause)) {
+        frameDraw();
+        px = Pixel(dev, ctx, rt, 108, 102);
+        const UINT g = (px >> 8) & 255;
+        if (g > 5 && g < 250) {
+          ++between;
+          if (!from) from = GetTickCount64();
+        } else if (from && Near(px, want)) {
+          to = GetTickCount64();
+        }
+      }
+      std::printf("away: %s: %d steps in between over %llu ms, then %08X\n", what, between, to - from, px);
+      Check(to && between >= 5 && to - from >= kFadeMs / 2 && to - from <= kFadeMs * 2 + 12 * pause, what);
+    };
+    fade(sp.away, 0xFF000000, 5, "away: the HUD fades out when EDEXO says so");
+    const ULONGLONG quiet = GetTickCount64();
+    while (GetTickCount64() - quiet < 100) frameDraw();
+    Check(Near(Pixel(dev, ctx, rt, 108, 102), 0xFF000000), "away: it stays gone");
+    Sleep(300);  // no cockpit panel drawn meanwhile (a map): it still fades in, never in one step
+    fade(sp.back, 0xFF00FF00, 5, "away: it fades back in");
+    fade(sp.away, 0xFF000000, 80, "away: it fades out at 12 frames a second too");
+    fade(sp.back, 0xFF00FF00, 80, "away: and back in (each step was over 50 ms and did not count: it stayed gone)");
     SetEvent(sp.done);
     if (th) {
       WaitForSingleObject(th, 5000);
@@ -494,6 +596,8 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
     }
     CloseHandle(sp.pipe);
     CloseHandle(sp.done);
+    CloseHandle(sp.away);
+    CloseHandle(sp.back);
   }
 
   // ---- A panel in two halves: a slot beside the right half hangs on that half in every frame, also in the first one
@@ -509,7 +613,7 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
       onLeft = Pixel(dev, ctx, rt, 224, 140);
     }
     Check(Near(onLeft, 0xFF0000FF), "halves: placed on the whole panel before the game splits it");
-    halves = true;
+    rig.halves = true;
     UINT onRight = 0;
     for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !Near(onRight, 0xFF0000FF); Sleep(4)) {
       frameDraw();
@@ -533,29 +637,68 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
     std::printf("halves: %d frames, %d with the picture on the wrong half, %d without it on its own\n", frames, wrong, missing);
     Check(frames > 100 && wrong == 0, "halves: never drawn on the other half, not after a pause either");
     Check(missing == 0, "halves: on its own half in every frame");
-    halves = false;
+    rig.halves = false;
   }
 
-  BehindTest({dev, ctx, il, vs, {vb0, vb1}, ib, {cb0, cb1}, t33, panel, panelClear, noCull}, dir);
+  BehindTest(rig, dir);
 
   // the texture mode again for what follows
   const char back[] = "overlay = 1\r\nsurface = 2200x1800\r\nrect = 0.25 0.25 0.5 0.5\r\nimage = test.bmp\r\n";
   WriteFileBytes(dir + L"\\edexo_hud.ini", back, sizeof(back) - 1);
-  ID3D11Buffer* none[2] = {};
-  const UINT zero[2] = {};
-  ctx->IASetVertexBuffers(0, 2, none, zero, zero);
-  ctx->IASetInputLayout(nullptr);
-  ID3D11ShaderResourceView* noSrv = nullptr;
-  ctx->VSSetShaderResources(33, 1, &noSrv);
-  for (auto* p : {vb0, vb1, ib, cb0, cb1, t33b}) p->Release();
-  t33->Release();
-  rtv->Release();
-  rt->Release();
-  il->Release();
-  vs->Release();
-  ps->Release();
-  vsb->Release();
-  psb->Release();
+}
+
+/*
+  The game made its device again: nothing the DLL holds may stay the last one's. The last one draws a picture behind its
+  HUD first, so that every kind of object is there (shaders, picture, measurement, layer); then all of BehindTest's
+  checks on a device of their own.
+*/
+void DeviceAgainTest(HMODULE hud, PackedPanel& last, const std::wstring& dir) {
+  const char ini[] =
+      "overlay = 1\r\nplace = panel\r\nsurface = 2200x1800\r\nrect = -0.25 0.25 0.5 0.5\r\nimage = test.bmp\r\nbehind = 1\r\n";
+  WriteFileBytes(dir + L"\\edexo_hud.ini", ini, sizeof(ini) - 1);
+  for (const ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 1200; Sleep(20)) last.Frame();
+  // How many things hold on to the device drawn on until now, the DLL's own among them.
+  auto held = [&last] {
+    last.dev->AddRef();
+    return last.dev->Release();
+  };
+  const ULONG before = held();
+  auto create = reinterpret_cast<PFN_D3D11_CREATE_DEVICE>(GetProcAddress(hud, "D3D11CreateDevice"));
+  ID3D11Device* dev = nullptr;
+  ID3D11DeviceContext* ctx = nullptr;
+  create(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &dev, nullptr, &ctx);
+  Check(dev != nullptr, "the device made again: made");
+  if (!dev) return;
+  std::printf("the device made again: the same checks on it\n");
+  ID3D11Texture2D* tex = nullptr;
+  ID3D11ShaderResourceView* panel = Texture(dev, 2200, 1800, true, &tex);
+  D3D11_RENDER_TARGET_VIEW_DESC rv{};
+  rv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+  rv.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
+  ID3D11RenderTargetView* clear = nullptr;
+  dev->CreateRenderTargetView(tex, &rv, &clear);
+  D3D11_RASTERIZER_DESC rd{};
+  rd.FillMode = D3D11_FILL_SOLID;
+  rd.CullMode = D3D11_CULL_NONE;
+  rd.DepthClipEnable = TRUE;
+  ID3D11RasterizerState* noCull = nullptr;
+  dev->CreateRasterizerState(&rd, &noCull);
+  {
+    PackedPanel rig(dev, ctx, panel, clear, noCull);
+    // The game may make it on another thread than the one that draws: nothing is freed under that one's hands.
+    Check(held() == before, "the device made again: the old one's things stay until the new one is drawn on");
+    rig.Frame();  // a whole frame: a draw with no shader bound resets the graphics driver
+    Check(held() < before, "the device made again: then they go");
+    BehindTest(rig, dir);
+  }
+  noCull->Release();
+  clear->Release();
+  panel->Release();
+  tex->Release();
+  ctx->ClearState();
+  ctx->Flush();
+  ctx->Release();
+  dev->Release();
 }
 
 int Count(const std::string& s, const std::string& what) {
@@ -1065,9 +1208,12 @@ int wmain(int argc, wchar_t** argv) {
     for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 1000; Sleep(4)) probe(10, 10);
     Check(Near(probe(1100, 900), 0xFF0000FF), "EDEXO's pipe closing after the switch leaves the file's picture");
   }
-  PanelModeTest(dev, ctx, dir, panel, panelClear, blueClear, noCull, pipeName);
+  PackedPanel packed(dev, ctx, panel, panelClear, noCull);
+  Check(packed.vs && packed.ps && packed.il && packed.rtv && packed.t33, "place = panel: the packed panel's shaders, buffers and target");
+  PanelModeTest(packed, dir, pipeName);
   if (auto dbg = reinterpret_cast<void(WINAPI*)(void*)>(GetProcAddress(hud, "EdexoHud_Debug"))) dbg(ctx);
-  TexFixTest(hud, dir);  // a second device (with a swap chain): the DLL watches it from here on
+  DeviceAgainTest(hud, packed, dir);
+  TexFixTest(hud, dir);  // one more device (with a swap chain): the DLL watches it from here on
   // Review 2026-12-18: a device made on another thread after the draws (an overlay's test device) is not watched; the
   // switch freed the render thread's state under it.
   {
@@ -1118,8 +1264,8 @@ int wmain(int argc, wchar_t** argv) {
   ss << f.rdbuf();
   const std::string log = ss.str();
   Check(Count(log, "real d3d11:") == 1 && log.find("51 of 51 exports") != std::string::npos, "log: real d3d11, 51 of 51");
-  Check(Count(log, "live table copy") == 4,
-        "log: each device and its context got their live tables (the test's two devices)");
+  Check(Count(log, "live table copy") == 6,
+        "log: each device and its context got their live tables (the test's three devices)");
   Check(log.find("another thread's device after the first draw: not watched") != std::string::npos,
         "log: a device made on another thread after the draws is not watched");
   Check(log.find("pinned in memory: yes") != std::string::npos, "log: the DLL pinned itself in memory");
@@ -1149,8 +1295,8 @@ int wmain(int argc, wchar_t** argv) {
     const unsigned long long seen = at == std::string::npos ? 0 : std::stoull(log.substr(at + 18));
     Check(seen >= static_cast<unsigned long long>(frames) * 72, "log: every draw of the test was seen");
   }
-  Check(Count(log, "panel vertex shader taken by its surface") == 2,
-        "log: both test panel shaders taken by their surface (the plain one and the packed one)");
+  Check(Count(log, "panel vertex shader taken by its surface") == 3,
+        "log: the test's panel shaders taken by their surface (the plain one, and the packed one on both its devices)");
   Check(log.find("panel draw (start 0, base 3) learned: 1 quads") != std::string::npos &&
             log.find("placed on the panel quad u 0.000..1.000 v 0.000..1.000") != std::string::npos,
         "log: place = panel learned the packed panel and placed the picture on it");

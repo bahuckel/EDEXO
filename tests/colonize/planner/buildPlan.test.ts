@@ -104,6 +104,33 @@ describe("buildLogisticsPlan", () => {
     expect([...deliveredTo].sort()).toEqual(["Site A", "Site B"]);
   });
 
+  const boughtAt = (p: ReturnType<typeof plan>) =>
+    p.trips.flatMap((t) => t.stops).filter((s) => s.kind === "buy").map((s) => s.stationName);
+  const carrier = (over: Partial<MaterialBuyStationHit>) => hit({ stationName: "K7Q-1HT", marketId: "3700", pad: null, buyPrice: 10, distanceLy: 1, ...over });
+
+  it("without fleet carriers buys at none, whatever a source calls them", () => {
+    for (const stationType of ["Drake-Class Carrier", "FleetCarrier", "Fleet Carrier", "Squadron Carrier"]) {
+      const buyListings = [listing("steel", "Steel", 100, [carrier({ stationType }), hit()])];
+      for (const order of ["nearest", "cheapest"] as const) {
+        expect(boughtAt(plan({ buyListings, order, excludeFleetCarriers: true })), stationType).toEqual(["Seller Coriolis"]);
+      }
+      // With them, one is good enough for a big ship: it has large pads.
+      expect(boughtAt(plan({ buyListings, minLandingPad: "L" })), stationType).toEqual(["K7Q-1HT"]);
+    }
+  });
+
+  it("goes to the next seller when one row of a station hides what another row says it is", () => {
+    const buyListings = [
+      listing("steel", "Steel", 100, [carrier({ stationType: null }), hit()]),
+      listing("titanium", "Titanium", 50, [carrier({ stationType: "Fleet Carrier", spanshCommodity: "Titanium" }), hit({ spanshCommodity: "Titanium" })]),
+    ];
+    const activeDepots = [depot("a", "Site A", [row("Steel", 100), row("Titanium", 50)])];
+    const p = plan({ buyListings, activeDepots, order: "cheapest", excludeFleetCarriers: true });
+    expect([...new Set(boughtAt(p))]).toEqual(["Seller Coriolis"]);
+    const tons = p.trips.flatMap((t) => t.stops).flatMap((s) => s.buys).reduce((a, b) => a + b.buyTons, 0);
+    expect(tons).toBe(150);
+  });
+
   it("with a small hold, stops at the trip limit and says what is left, without calling it unsellable (owner, 2026-10-22)", () => {
     const p = plan({
       activeDepots: [depot("a", "Site A", [row("Steel", 9_000), row("Aluminium", 3_000)])],

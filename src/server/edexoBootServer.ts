@@ -261,7 +261,7 @@ function appActionOptions(ctx: BootContext) {
     lookupSystem: (systemAddress, starSystem) => {
       void ctx.ensureRemoteSystem(systemAddress, starSystem);
     },
-    setUiSelectedBodyKey: (key) => store.setUiSelectedBodyKeyFromClient(key),
+    setUiSelectedBodyKey: (key, auto) => store.setUiSelectedBodyKeyFromClient(key, auto),
     focusUiBody: (key) => {
       const sep = key.indexOf(":");
       const systemAddress = Number(key.slice(0, sep));

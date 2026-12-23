@@ -95,7 +95,14 @@ volatile LONG g_liveWanted = 0;  // the settings say `image = live`: the pipe re
   picture was 970 px shown ~530 px wide, through mips: far softer than the Electron HUD).
 */
 volatile LONG g_seenW[kMaxSlots] = {};
+// How tall each slot's picture can be, in thousandths of its width, before it leaves the lower edge of the screen or is
+// cut at the slot's height limit (0 = not known). Written beside the width: EDEXO keeps the page that short (owner
+// 2026-12-23: "HUD goes outside of the screen").
+volatile LONG g_seenTall[kMaxSlots] = {};
 volatile LONG g_liveFrames = 0;  // frames read since the last summary
+// EDEXO's word that the HUD is out of the way, and how long it takes to fade (the pipe's version 3 message; Shown).
+volatile LONG g_away = 0;
+volatile LONG g_awayMs = 0;
 std::deque<DumpJob> g_dumps;
 volatile LONG g_dumpWanted = 0;  // a `dump` file is there
 volatile LONG g_dumpRound = 0;   // counts requests, so each one saves every surface again
@@ -222,7 +229,8 @@ bool Decode(IWICImagingFactory* wic, const std::wstring& path, std::vector<uint8
 // then BGRA pixels. EDEXO is the pipe's server; this end connects while the settings say `live`, and drops the pictures
 // when EDEXO goes away, so a stale HUD never stays in the cockpit. HUD slots: this end says "EDXC" + 2 first, and EDEXO
 // then sends the other slots' frames too, as version 2 (the slot, 0-based, after the byte count). A pipe it cannot
-// write to (an EDEXO that only sends) is read as before: slot 1 only.
+// write to (an EDEXO that only sends) is read as before: slot 1 only. This end says 3: it also knows the version 3
+// header, no picture: the HUD goes (width 1) or comes back (0), fading over `height` milliseconds.
 constexpr UINT kFrameMagic = 0x48584445;
 constexpr UINT kHelloMagic = 0x43584445;
 constexpr UINT kFlagPremul = 1, kFlagBgra = 2;
@@ -273,19 +281,26 @@ DWORD WINAPI PipeReader(void*) {
     }
     waitLogged = false;
     if (slots) {
-      const UINT hello[2] = {kHelloMagic, 2};
+      const UINT hello[2] = {kHelloMagic, 3};
       DWORD wrote = 0;
       slots = WriteFile(h, hello, sizeof(hello), &wrote, nullptr) && wrote == sizeof(hello);
     }
     Log("overlay: live HUD: connected to EDEXO%s", slots ? " (HUD slots)" : " (slot 1 only)");
     uint64_t frames = 0;
-    bool firstOf[kMaxSlots] = {};
+    bool firstOf[kMaxSlots] = {}, awayLogged = false;
     std::vector<uint8_t> px;
     for (;;) {
       UINT hdr[6];
       if (!ReadAll(h, hdr, sizeof(hdr))) break;
       const UINT w = hdr[2], hh = hdr[3], flags = hdr[4], bytes = hdr[5];
       UINT slot = 0;
+      if (hdr[0] == kFrameMagic && hdr[1] == 3 && w <= 1 && hh <= 10000 && !bytes) {
+        InterlockedExchange(&g_awayMs, static_cast<LONG>(hh));
+        InterlockedExchange(&g_away, static_cast<LONG>(w));
+        if (w && !awayLogged) Log("overlay: live HUD: hidden while the game shows a panel, a map or a menu");
+        awayLogged = awayLogged || w;
+        continue;
+      }
       if (hdr[0] == kFrameMagic && hdr[1] == 2 && !ReadAll(h, &slot, 4)) break;
       if (hdr[0] != kFrameMagic || (hdr[1] != 1 && hdr[1] != 2) || slot >= static_cast<UINT>(kMaxSlots) || !w || !hh ||
           w > 4096 || hh > 4096 || bytes != w * hh * 4) {
@@ -322,6 +337,7 @@ DWORD WINAPI PipeReader(void*) {
     // EDEXO gone while live is wanted: no stale HUD. After a switch to a file (EDEXO closes its pipe a few seconds
     // later) the picture is the file's and stays (found 2026-12-14: the grid shown for a moment, then dropped).
     if (g_liveWanted) DropPicture();
+    InterlockedExchange(&g_away, 0);  // whoever comes next says so again
     Log("overlay: live HUD: disconnected after %llu frames", frames);
   }
 }
@@ -341,7 +357,7 @@ DWORD WINAPI Worker(void*) {
     Log("overlay: wrote the default settings %ls", ini.c_str());
   FILETIME iniTime{}, imgTime{};
   std::wstring imgPath;
-  LONG seenWritten[kMaxSlots] = {};
+  LONG seenWritten[kMaxSlots] = {}, tallWritten[kMaxSlots] = {};
   ULONGLONG seenAt = 0;
   bool giants = false;
   for (;;) {
@@ -349,20 +365,25 @@ DWORD WINAPI Worker(void*) {
     // The measured widths (Measure) for EDEXO, when one moved by 4 % or more, once a second at most.
     {
       bool moved = false;
-      LONG now[kMaxSlots];
+      LONG now[kMaxSlots], tall[kMaxSlots];
+      auto changed = [](LONG is, LONG was) { return is && (!was || labs(is - was) * 25 >= was); };
       for (int k = 0; k < kMaxSlots; ++k) {
         now[k] = g_seenW[k];
-        const LONG was = seenWritten[k];
-        if (now[k] && (!was || labs(now[k] - was) * 25 >= was)) moved = true;
+        tall[k] = g_seenTall[k];
+        if (changed(now[k], seenWritten[k]) || changed(tall[k], tallWritten[k])) moved = true;
       }
       if (moved && GetTickCount64() - seenAt >= 1000) {
-        std::string text = "; edexo_hud.dll: each HUD slot's picture width for a texel per screen pixel (EDEXO reads it)\r\n";
-        for (int k = 0; k < kMaxSlots; ++k)
-          if (now[k]) text += "slot" + std::to_string(k + 1) + " = " + std::to_string(now[k]) + "\r\n";
+        std::string text = "; edexo_hud.dll: each HUD slot's picture width for a texel per screen pixel, and how tall it can\r\n"
+                           "; be, in thousandths of its width, before it leaves the screen (EDEXO reads them)\r\n";
+        for (int k = 0; k < kMaxSlots; ++k) {
+          const std::string slot = "slot" + std::to_string(k + 1);
+          if (now[k]) text += slot + " = " + std::to_string(now[k]) + "\r\n";
+          if (tall[k]) text += slot + ".tall = " + std::to_string(tall[k]) + "\r\n";
+        }
         const std::wstring tmp = dir + L"\\edexo_hud.seen.tmp", seen = dir + L"\\edexo_hud.seen";
         if (WriteBytes(tmp, text.data(), text.size()) &&
             MoveFileExW(tmp.c_str(), seen.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-          for (int k = 0; k < kMaxSlots; ++k) seenWritten[k] = now[k];
+          for (int k = 0; k < kMaxSlots; ++k) seenWritten[k] = now[k], tallWritten[k] = tall[k];
         }
         seenAt = GetTickCount64();
       }
@@ -464,13 +485,19 @@ ID3D11BlendState* r_blendPremul = nullptr;  // premultiplied (the live feed)
 ID3D11BlendState* r_blendNone = nullptr;    // writes no colour: the size measurement
 struct SlotMeasure {
   ID3D11Query* q = nullptr;
-  bool pending = false;
+  bool pending = false, noQuery = false;  // noQuery: this device makes none
   ULONGLONG issued = 0;
   UINT samples = 1;  // the target's MSAA count: the query counts samples
   float aspect = 1.0f, turn = 0.0f, pitch = 0.0f;
+  // The corners' places on the screen (MeasureCorners): written by the GPU, copied, read a few frames later.
+  ID3D11Buffer *corners = nullptr, *cornersRead = nullptr;
+  bool cornersPending = false;
+  float shape = 1.0f, limit = 0.0f;  // the picture's height by its width when they were taken; the slot's own limit
 };
 SlotMeasure r_meas[kMaxSlots];
 constexpr ULONGLONG kMeasureMs = 500;
+ID3D11GeometryShader* r_cornersGs = nullptr;  // the panel's vertex shader's own output, as it is (MeasureCorners)
+bool r_cornersFailed = false;
 ID3D11Buffer* r_look = nullptr;  // the pixel shader's Look and edge constants (32 bytes)
 // Each slot's picture on the GPU.
 struct SlotTex {
@@ -911,6 +938,7 @@ struct Pending {
   UINT instance = 0;
   float corners[4][5] = {};  // x y z (local), u v (picture)
   float vcut = 1.0f;
+  float limit = 0.0f;  // the slot's height limit by its width, in the picture's shape
   float brightness = 1.0f, opacity = 1.0f, shadow = 0.0f;
   float turn = 0.0f, pitch = 0.0f;  // degrees, for the size measurement
   int colour = 0;
@@ -1193,6 +1221,7 @@ bool PlanAnchor(const PanelMesh& here, SurfaceMeshes& sm, const SlotSet& s, int 
     vcut = s.rect[3] / h;
     h = s.rect[3];
   }
+  out->limit = s.rect[3] > 0 && w > 0 ? s.rect[3] * lenV / (w * lenU) : 0.0f;
   // the panel plane's normal, as long as one unit of u
   float n[3] = {best->du[1] * best->dv[2] - best->du[2] * best->dv[1], best->du[2] * best->dv[0] - best->du[0] * best->dv[2],
                 best->du[0] * best->dv[1] - best->du[1] * best->dv[0]};
@@ -1227,6 +1256,80 @@ bool PlanAnchor(const PanelMesh& here, SurfaceMeshes& sm, const SlotSet& s, int 
   return true;
 }
 
+// How far down the screen a line from `top` through `bottom` (clip space) goes before its lower edge: 1 is `bottom`,
+// more when that is still above the edge; 0 when it never gets there or the top is not on this side of it.
+float DownTo(const float* top, const float* bottom) {
+  const float a = top[1] + top[3], b = bottom[1] + bottom[3];
+  return top[3] > 0 && bottom[3] > 0 && a > 0 && b < a ? a / (a - b) : 0.0f;
+}
+
+/*
+  How tall the slot's picture can be before it leaves the screen. The size measurement counts pixels, and those past the
+  edge are none, so the corners themselves are asked for: the panel's vertex shader run once more over them, its
+  positions written to a buffer (stream output) and nothing drawn. The two upright edges are straight on the screen, so
+  where they meet its lower edge follows, wherever the picture ends now.
+*/
+void MeasureCorners(ID3D11DeviceContext* c, SlotMeasure& m, const Pending& p) {
+  const SlotTex& tex = r_tex[p.slot];
+  if (r_cornersFailed) return;
+  if (!m.corners) {
+    ID3D11Device* dev = nullptr;
+    c->GetDevice(&dev);
+    if (!dev) return;
+    const D3D11_SO_DECLARATION_ENTRY pos{0, "SV_Position", 0, 0, 4, 0};
+    const UINT stride = 16;
+    D3D11_BUFFER_DESC d{};
+    d.ByteWidth = 4 * stride;
+    d.BindFlags = D3D11_BIND_STREAM_OUTPUT;
+    D3D11_BUFFER_DESC r = d;
+    r.Usage = D3D11_USAGE_STAGING;
+    r.BindFlags = 0;
+    r.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    r_cornersFailed =
+        (!r_cornersGs && FAILED(dev->CreateGeometryShaderWithStreamOutput(kPanelVs, sizeof(kPanelVs), &pos, 1, &stride, 1,
+                                                                           D3D11_SO_NO_RASTERIZED_STREAM, nullptr,
+                                                                           &r_cornersGs))) ||
+        FAILED(dev->CreateBuffer(&d, nullptr, &m.corners)) || FAILED(dev->CreateBuffer(&r, nullptr, &m.cornersRead));
+    dev->Release();
+    if (r_cornersFailed) {
+      Log("overlay: where a slot leaves the screen cannot be measured here; its height limit alone counts");
+      return;
+    }
+  }
+  ID3D11Buffer* game = nullptr;
+  c->SOGetTargets(1, &game);
+  if (game) {  // the game writes one itself: its place in it could not be put back
+    game->Release();
+    return;
+  }
+  const UINT start = 0;
+  ID3D11Buffer* const none = nullptr;
+  c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_POINTLIST);
+  c->GSSetShader(r_cornersGs, nullptr, 0);
+  c->SOSetTargets(1, &m.corners, &start);
+  c->DrawInstanced(4, 1, 0, p.instance);
+  c->SOSetTargets(1, &none, &start);
+  c->CopyResource(m.cornersRead, m.corners);
+  m.shape = static_cast<float>(tex.h) * p.vcut / static_cast<float>(tex.w);
+  m.limit = p.limit;
+  m.cornersPending = true;
+}
+
+void ReadCorners(ID3D11DeviceContext* c, SlotMeasure& m, int slot) {
+  D3D11_MAPPED_SUBRESOURCE at{};
+  if (FAILED(c->Map(m.cornersRead, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &at))) return;  // not there yet
+  float v[4][4];
+  memcpy(v, at.pData, sizeof(v));
+  c->Unmap(m.cornersRead, 0);
+  m.cornersPending = false;
+  const float left = DownTo(v[0], v[2]), right = DownTo(v[1], v[3]);
+  if (left <= 0 || right <= 0) return;  // looking away: what was measured stays
+  float tall = (std::min)(left, right) * m.shape;
+  if (m.limit > 0) tall = (std::min)(tall, m.limit);
+  const LONG was = InterlockedExchange(&g_seenTall[slot], static_cast<LONG>((std::min)(tall, 100.0f) * 1000.0f + 0.5f));
+  if (!was) Log("overlay: slot %d can be %.2f times as tall as wide on this screen", slot + 1, tall);
+}
+
 /*
   The slot's on-screen size: its quad drawn once more, writing nothing and with no depth test, inside an occlusion
   query (the samples it covers, cockpit struts or not), twice a second at most; the answer is read a few frames later
@@ -1238,6 +1341,7 @@ bool PlanAnchor(const PanelMesh& here, SurfaceMeshes& sm, const SlotSet& s, int 
 void Measure(ID3D11DeviceContext* c, const Pending& p, ID3D11RenderTargetView* rtv) {
   SlotMeasure& m = r_meas[p.slot];
   const SlotTex& tex = r_tex[p.slot];
+  if (m.cornersPending) ReadCorners(c, m, p.slot);
   if (m.pending) {
     UINT64 n = 0;
     const HRESULT hr = c->GetData(m.q, &n, sizeof(n), D3D11_ASYNC_GETDATA_DONOTFLUSH);
@@ -1252,7 +1356,7 @@ void Measure(ID3D11DeviceContext* c, const Pending& p, ID3D11RenderTargetView* r
     }
   }
   const ULONGLONG now = GetTickCount64();
-  if (now - m.issued < kMeasureMs || !tex.w || !tex.h || !rtv) return;
+  if (m.noQuery || now - m.issued < kMeasureMs || !tex.w || !tex.h || !rtv) return;
   if (!m.q) {
     ID3D11Device* dev = nullptr;
     c->GetDevice(&dev);
@@ -1260,7 +1364,7 @@ void Measure(ID3D11DeviceContext* c, const Pending& p, ID3D11RenderTargetView* r
     const bool ok = dev && SUCCEEDED(dev->CreateQuery(&qd, &m.q));
     if (dev) dev->Release();
     if (!ok) {
-      m.issued = now + 3600000;  // no queries here: not tried again this hour
+      m.noQuery = true;
       return;
     }
   }
@@ -1284,6 +1388,7 @@ void Measure(ID3D11DeviceContext* c, const Pending& p, ID3D11RenderTargetView* r
   c->End(m.q);
   m.issued = now;
   m.pending = true;
+  if (!m.cornersPending) MeasureCorners(c, m, p);
 }
 
 void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
@@ -1386,6 +1491,32 @@ void Draw(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, const D3D11_TEXTU
   Restore(c, s);
 }
 
+float r_shown = 1.0f;  // how much of the HUD shows, 0 .. 1
+
+/*
+  One step of the fade to where EDEXO wants the HUD (g_away). The cockpit panels are not drawn at all while a map covers
+  them: back from there, the HUD is gone at once when it should be, and fades in from where it was, never in one step
+  (kMostMs of the fade a frame at most; a game slower than that still gets there).
+*/
+constexpr double kMostMs = 50.0;
+void StepShown() {
+  static LARGE_INTEGER freq{}, last{};
+  LARGE_INTEGER now;
+  QueryPerformanceCounter(&now);
+  if (!freq.QuadPart) {
+    QueryPerformanceFrequency(&freq);
+    last = now;
+  }
+  double ms = static_cast<double>(now.QuadPart - last.QuadPart) * 1000.0 / static_cast<double>(freq.QuadPart);
+  last = now;
+  const bool away = g_away != 0;
+  if (away ? r_shown <= 0.0f : r_shown >= 1.0f) return;
+  if (!away) ms = (std::min)(ms, kMostMs);
+  const LONG fade = g_awayMs;
+  const float step = fade > 0 ? static_cast<float>(ms / fade) : 1.0f;
+  r_shown = away ? (std::max)(0.0f, r_shown - step) : (std::min)(1.0f, r_shown + step);
+}
+
 // Whether a slot that shows something goes behind the game's HUD: only then is the HUD drawn into its layer.
 bool r_layerWanted = false;
 
@@ -1436,6 +1567,7 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
   };
   bool swapped = false;
   r_pendCount = 0;
+  StepShown();
   const SlotSet& one = s.slot[0];
   if (s.on && (s.panel || s.slotMode)) {
     // every slot placed through a panel of this surface's shape; the draw is learned once, for all of them
@@ -1445,7 +1577,8 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
       const SlotSet& t = s.slot[k];
       if (!t.present || (k > 0 && !s.slotMode) || !shapeOf(t)) continue;
       if (!Ensure(dev) || !EnsurePanel(dev)) break;
-      if (!EnsureImage(dev, ctx, k)) continue;
+      // Gone (a game panel is open): the last picture stands in for the placing, the new one waits until it shows.
+      if (r_shown > 0.0f ? !EnsureImage(dev, ctx, k) : !r_tex[k].srv) continue;
       if (!sm) {
         sm = &MeshesFor(d.Width, d.Height);
         SurfaceDrawn(*sm, GetTickCount64());
@@ -1470,11 +1603,11 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
         }
       }
       Pending& p = r_pend[r_pendCount];
-      if (m && PlanAnchor(*m, *sm, t, k, &p)) {
+      if (r_shown > 0.0f && m && PlanAnchor(*m, *sm, t, k, &p)) {
         p.slot = k;
         p.instance = a.startInstance;
         p.brightness = t.brightness;
-        p.opacity = t.opacity;
+        p.opacity = t.opacity * r_shown;
         p.shadow = t.shadow;
         p.colour = s.colour;
         p.outline = s.edit == k + 1;
@@ -1483,7 +1616,7 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
         swapped = true;
       }
     }
-  } else if (s.on && !s.panel && slot < D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT && shapeOf(one) && Ensure(dev) &&
+  } else if (s.on && !s.panel && r_shown > 0.0f && slot < D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT && shapeOf(one) && Ensure(dev) &&
              EnsureImage(dev, ctx, 0)) {
     ID3D11ShaderResourceView* game = nullptr;
     ctx->PSGetShaderResources(slot, 1, &game);
@@ -1491,7 +1624,7 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
     if (game) game->GetDesc(&gd);
     if (game && gd.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D && EnsureComposite(dev, d, gd.Format)) {
       ctx->CopySubresourceRegion(r_comp, 0, 0, 0, 0, surface, 0, nullptr);
-      Draw(ctx, r_compRtv, d, one.rect, one.brightness, one.opacity, one.shadow);
+      Draw(ctx, r_compRtv, d, one.rect, one.brightness, one.opacity * r_shown, one.shadow);
       ctx->PSSetShaderResources(slot, 1, &r_compSrv);
       r_gameSrv = game;  // put back after the game's draw (OverlayAfterPanelDraw)
       r_gameSlot = slot;
@@ -1502,13 +1635,46 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
     if (game) game->Release();
   }
   WantLayer(s);
-  if (r_layerWanted) HudLayerOpen(ctx);
+  if (r_layerWanted && r_shown > 0.0f) HudLayerOpen(ctx);
   g_overlayBusy = false;
   return swapped;
 }
 
+void OverlayForgetDevice() {
+  for (int k = 0; k < kMaxSlots; ++k) {
+    DropTexture(k);
+    r_tex[k] = SlotTex{};
+    SlotMeasure& m = r_meas[k];
+    Rel(m.q);
+    Rel(m.corners);
+    Rel(m.cornersRead);
+    m = SlotMeasure{};
+  }
+  DropComposite();
+  Rel(r_cornersGs);
+  Rel(r_vs);
+  Rel(r_ps);
+  Rel(r_samp);
+  Rel(r_blend);
+  Rel(r_blendPremul);
+  Rel(r_blendNone);
+  Rel(r_look);
+  Rel(r_rs);
+  Rel(r_ds);
+  Rel(r_panelVs);
+  Rel(r_panelIl);
+  Rel(r_panelVb);
+  Rel(r_rsPanel);
+  r_failed = r_panelFailed = r_cornersFailed = false;
+  if (r_surfaces) {
+    for (SurfaceMeshes* m : *r_surfaces) delete m;
+    r_surfaces->clear();
+  }
+  HudLayerForget();
+}
+
 void OverlayBeforeHudPicture(ID3D11DeviceContext* ctx) {
-  if (!r_layerWanted) return;
+  if (!r_layerWanted || r_shown <= 0.0f) return;
   g_overlayBusy = true;
   HudLayerOpen(ctx);
   g_overlayBusy = false;

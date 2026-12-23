@@ -19,6 +19,8 @@
  */
 import { useMemo, useRef } from "react";
 import type { BodyComputed, ShipProximityDTO } from "@shared/types";
+import { bodyFootfallOf } from "@shared/exoFilter";
+import { settledMultiplier } from "@shared/footfallValue";
 import { bodyExpectedValue } from "@shared/systemTriage";
 import { payoutHeadline } from "./ExoPayoutRangePanel";
 
@@ -51,10 +53,11 @@ export function writeBodySortPref(mode: BodySortMode): void {
   }
 }
 
-/** The figure "Most profitable" ranks by: the sell-range headline, else the best candidate's list price. */
+/** The figure "Most profitable" ranks by: the sell-range headline, else the best candidate's price. */
 export function bodyProfitValue(b: BodyComputed): number {
   if (b.exoPayoutRange) return payoutHeadline(b.exoPayoutRange).max;
-  return b.matches.reduce((m, x) => (x.unlikely ? m : Math.max(m, x.priceCredits ?? 0)), 0);
+  const best = b.matches.reduce((m, x) => (x.unlikely ? m : Math.max(m, x.priceCredits ?? 0)), 0);
+  return best * (settledMultiplier(bodyFootfallOf(b)) ?? 1);
 }
 
 /** The figure "Expected value" ranks by; 0 for a body with no listed candidates. */

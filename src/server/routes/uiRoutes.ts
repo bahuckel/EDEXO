@@ -49,7 +49,7 @@ export function registerUiRoutes(app: express.Express, opts: HttpServerOptions, 
     }
     // The client applies the selection optimistically; the broadcast exists only so the overlay
     // windows follow along. Skip it when nothing changed — this fires on every tab click.
-    const changed = opts.setUiSelectedBodyKey(raw);
+    const changed = opts.setUiSelectedBodyKey(raw, req.body?.auto === true);
     // `focus`: a notice's or bookmark's Show — the main window's tab strip follows only the one-shot auto-select, so
     // the body is queued there too (1.2.19 review: Show switched the system but opened another tab).
     const focus = req.body?.focus === true && typeof raw === "string";

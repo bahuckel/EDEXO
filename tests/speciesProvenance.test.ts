@@ -89,7 +89,7 @@ describe("corpus side, at system resolution", () => {
     for (const s of systems) {
       for (const e of db.species) {
         if (placed.has(e.id)) continue;
-        if (speciesProvenance(root, Number(s.key), 1, e).corpusInSystem > 0) placed.add(e.id);
+        if (speciesProvenance(root, Number(s.key), null, e).corpusInSystem > 0) placed.add(e.id);
       }
     }
 
@@ -101,7 +101,7 @@ describe("corpus side, at system resolution", () => {
     const brain = db.species.find((e) => /brain tree/i.test(e.displayName));
     expect(tuber && placed.has(tuber.id), "a Sinuous Tuber should be placed").toBe(true);
     expect(brain && placed.has(brain.id), "a Brain Tree should be placed").toBe(true);
-    // Every system in the file against every species: ~15 s alone, past the default under a full run.
+    // No body given: with one, every call asks the disk about the commander's own finds (12 s in all).
   }, 60_000);
 });
 

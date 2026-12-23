@@ -9,7 +9,7 @@
 */
 import { sanitizeHudPrefs } from "../../shared/hudPrefsSanitize";
 import { activeSections, hudMergeOn, hudPaths, isHudPath, sectionsLine, showHudSet } from "./hudOverlays.js";
-import { hudPrefsNow, loadHudSettingsIntoModal, readSchemes, setHudPrefs, writeSchemes } from "./hudSettings.js";
+import { MOST_SCHEMES, hudPrefsNow, loadHudSettingsIntoModal, readSchemes, setHudPrefs, writeSchemes } from "./hudSettings.js";
 import { cleanLook, readLook, setLook } from "./hudCockpitLook.js";
 import { load as loadCockpitTab } from "./hudCockpitTab.js";
 import { saveJsonFile } from "./saveFile.js";
@@ -37,7 +37,7 @@ function pick(from, keys) {
 /** hudWindows.cjs setHudLayout checks each. */
 const layoutOf = (/** @type {unknown} */ v) => pick(v, ["corner", "order", "freeOn", "free", "freeEach", "hideUnfocused"]);
 /** hudCockpit.cjs cleanCockpitSettings checks each. */
-const d3dHudOf = (/** @type {unknown} */ v) => pick(v, ["enabled", "place", "colour", "slotMode", "slots"]);
+const d3dHudOf = (/** @type {unknown} */ v) => pick(v, ["enabled", "place", "colour", "slotMode", "hideFocus", "slots"]);
 const markerBox = () => /** @type {HTMLInputElement | null} */ (el("hudAim"));
 const rangeBox = () => /** @type {HTMLInputElement | null} */ (el("radarRadiusM"));
 
@@ -98,11 +98,16 @@ export function readFileText(text) {
   return out;
 }
 
-/** @param {ElectronPart} p @param {boolean} back  an Undo: the saved colours exactly as they were, none added */
+/**
+ * @param {ElectronPart} p
+ * @param {boolean} back  an Undo: the saved colours exactly as they were, none added
+ * @returns {Promise<number>} colour schemes of the file there was no room for
+ */
 async function useElectron(p, back) {
   const ee = window.edexoElectron;
   const names = new Set(p.schemes.map((s) => s.name.toLowerCase()));
-  writeSchemes(back ? p.schemes : [...readSchemes().filter((s) => !names.has(s.name.toLowerCase())), ...p.schemes]);
+  const schemes = back ? p.schemes : [...readSchemes().filter((s) => !names.has(s.name.toLowerCase())), ...p.schemes];
+  writeSchemes(schemes);
   setHudPrefs(p.prefs);
   const marker = markerBox();
   if (marker && !marker.disabled && p.screenMarker !== undefined && marker.checked !== p.screenMarker) {
@@ -117,6 +122,7 @@ async function useElectron(p, back) {
   if (Object.keys(p.layout).length) await ee?.setHudLayout?.(p.layout);
   await loadHudSettingsIntoModal(); // reads the card order too, which a merged panel opens with
   await showHudSet(p.merged, p.open);
+  return Math.max(0, schemes.length - MOST_SCHEMES);
 }
 
 /** @param {D3dPart} p */
@@ -127,10 +133,11 @@ async function useD3d(p) {
   await loadCockpitTab();
 }
 
-/** @param {HudSettings} s @param {boolean} [back] */
+/** @param {HudSettings} s @param {boolean} [back] @returns {Promise<number>} as useElectron */
 export async function useSettings(s, back = false) {
-  if (s.electron) await useElectron(s.electron, back);
+  const leftOut = s.electron ? await useElectron(s.electron, back) : 0;
   if (s.d3d11) await useD3d(s.d3d11);
+  return leftOut;
 }
 
 export function start() {
@@ -209,8 +216,8 @@ export function start() {
       before = {};
       if (boxE.checked) [wanted.electron, before.electron] = [read.electron, now.electron];
       if (boxD.checked) [wanted.d3d11, before.d3d11] = [read.d3d11, now.d3d11];
-      await useSettings(wanted);
-      say("Settings imported.");
+      const leftOut = await useSettings(wanted);
+      say("Settings imported." + (leftOut ? ` There is room for ${MOST_SCHEMES} colour schemes: ${leftOut} of the file's were left out.` : ""));
     }),
   );
   undo.addEventListener("click", () =>

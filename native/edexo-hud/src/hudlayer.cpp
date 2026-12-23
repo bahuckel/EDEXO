@@ -19,6 +19,8 @@ ID3D11Texture2D* r_tex = nullptr;
 ID3D11RenderTargetView* r_rtv = nullptr;
 ID3D11ShaderResourceView* r_srv = nullptr;
 UINT r_w = 0, r_h = 0;
+constexpr ULONGLONG kTryAgainMs = 10000;
+ULONGLONG r_failedAt = 0;  // the layer could not be made (no memory left): not asked for again at every draw
 ID3D11Resource* r_target = nullptr;  // the run's target: an address to compare with, not kept alive
 ULONGLONG r_opened = 0;
 UINT r_inLayer = 0;  // draws in the layer so far, this run
@@ -138,6 +140,7 @@ ID3D11DepthStencilState* LayerDepth(ID3D11Device* dev, ID3D11DepthStencilState* 
 
 bool EnsureLayer(ID3D11DeviceContext* c, const D3D11_TEXTURE2D_DESC& target) {
   if (r_tex && r_w == target.Width && r_h == target.Height) return true;
+  if (r_failedAt && GetTickCount64() - r_failedAt < kTryAgainMs) return false;
   HudLayerDrop();
   ID3D11Device* dev = nullptr;
   c->GetDevice(&dev);
@@ -153,6 +156,7 @@ bool EnsureLayer(ID3D11DeviceContext* c, const D3D11_TEXTURE2D_DESC& target) {
                   SUCCEEDED(dev->CreateRenderTargetView(r_tex, nullptr, &r_rtv)) &&
                   SUCCEEDED(dev->CreateShaderResourceView(r_tex, nullptr, &r_srv));
   dev->Release();
+  r_failedAt = ok ? 0 : GetTickCount64();
   if (!ok) {
     HudLayerDrop();
     return false;
@@ -269,6 +273,25 @@ void HudLayerDrop() {
   Rel(r_rtv);
   Rel(r_tex);
   r_w = r_h = 0;
+}
+
+void HudLayerForget() {
+  HudLayerDrop();
+  r_failedAt = 0;
+  if (r_blends) {
+    for (BlendPair& p : *r_blends) {
+      Rel(p.game);
+      Rel(p.layer);
+    }
+    r_blends->clear();
+  }
+  if (r_depths) {
+    for (DepthPair& p : *r_depths) {
+      Rel(p.game);
+      Rel(p.layer);
+    }
+    r_depths->clear();
+  }
 }
 
 void HudLayerLogStats(bool log) {

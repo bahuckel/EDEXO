@@ -373,8 +373,8 @@ export interface HttpServerOptions {
    * visited-systems list, which put systems he had never flown to into "My discoveries".
    */
   lookupSystem?: (systemAddress: number, starSystem: string) => void;
-  /** POST /api/ui/selected-body — JSON { bodyKey: string | null } */
-  setUiSelectedBodyKey?: (bodyKey: string | null) => boolean | void;
+  /** POST /api/ui/selected-body — JSON { bodyKey: string | null, auto?: true }; `auto`: opened by the app, not by him. */
+  setUiSelectedBodyKey?: (bodyKey: string | null, auto?: boolean) => boolean | void;
   /** Switch the main window's body tab to this body (a notice's or bookmark's Show; 1.2.19). */
   focusUiBody?: (bodyKey: string) => void;
   /** POST /api/ui/body-order — JSON { keys: string[] }: the body tabs as the app orders them; true when it changed. */

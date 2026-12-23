@@ -10,7 +10,8 @@ export async function postSetting(
   method = "POST",
 ): Promise<{ ok: boolean; error?: string }> {
   try {
-    const r = await sendJson(path, body, method === "DELETE" ? { method, body: undefined } : { method });
+    // No body with a DELETE: sendJson would write "null", which the server's JSON reader refuses.
+    const r = await (method === "DELETE" ? fetch(path, { method }) : sendJson(path, body, { method }));
     return (await r.json()) as { ok: boolean; error?: string };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Request failed." };

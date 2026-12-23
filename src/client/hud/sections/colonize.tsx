@@ -3,6 +3,7 @@ import { formatTons as t } from "../../../shared/colonize/formatPrice";
 import type { ColonizeHudBuy, ColonizeHudNeed } from "../../../shared/colonize/hud";
 import type { HudSnapshot } from "../types";
 import { HUD_LIST_ROWS, api, listRowLimit } from "../core";
+import { rowCap } from "../fitRows";
 import { Head, type HudSection } from "../parts";
 import { pref } from "../theme";
 
@@ -83,6 +84,9 @@ function NeedRow({ n }: { n: ColonizeHudNeed }) {
   );
 }
 
+/** What a list leaves out, said under it. */
+const More = ({ n }: { n: number }) => (n > 0 ? <p className="hud-note">{`+${n} more`}</p> : null);
+
 function Colonize({ d }: { d: HudSnapshot }) {
   const c = d.colonizeHud;
   if (!c) {
@@ -100,6 +104,7 @@ function Colonize({ d }: { d: HudSnapshot }) {
   const showNeeds = pref("edexoHudCzNeeds", "1") !== "0";
   const showSites = pref("edexoHudCzSites", "1") !== "0";
   const limit = listRowLimit(HUD_LIST_ROWS);
+  const most = rowCap(); // what fits on the screen in the cockpit; else every row
 
   const docked = c.sites.find((s) => s.docked);
   const status = c.next?.here ? "Buy here" : docked ? "Docked at site" : `${c.sites.length + c.moreSites} building`;
@@ -107,6 +112,7 @@ function Colonize({ d }: { d: HudSnapshot }) {
   const buys = next ? withFinished(next.buys, (b) => b.done, showFinished) : null;
   const target = c.target ?? null;
   const needs = target ? withFinished(target.needs, (n) => n.done, showFinished) : null;
+  const finishedShown = needs ? needs.finished.slice(0, Math.max(0, most - needs.open.length)) : [];
   const doneNeeds = target ? target.needs.filter((n) => n.done).length : 0;
   const others = c.sites.filter((s) => !target || s.marketId !== target.marketId);
   const away = next?.here
@@ -129,12 +135,15 @@ function Colonize({ d }: { d: HudSnapshot }) {
             <span className="v">{c.deliver.lines.length ? t(c.deliver.lines.reduce((a, l) => a + l.tons, 0)) : ""}</span>
           </div>
           {c.deliver.lines.length ? (
-            c.deliver.lines.map((l) => (
-              <div className="row" key={l.label}>
-                <span className="k">{l.label}</span>
-                <span className="v">{t(l.tons)}</span>
-              </div>
-            ))
+            <>
+              {c.deliver.lines.slice(0, most).map((l) => (
+                <div className="row" key={l.label}>
+                  <span className="k">{l.label}</span>
+                  <span className="v">{t(l.tons)}</span>
+                </div>
+              ))}
+              <More n={c.deliver.lines.length - most} />
+            </>
           ) : (
             <p className="hud-note">Nothing aboard that this site still needs.</p>
           )}
@@ -153,12 +162,10 @@ function Colonize({ d }: { d: HudSnapshot }) {
               {next.station} <small>{next.system}</small>
             </span>
           </div>
-          {buys.open.map((b) => (
+          {[...buys.open, ...buys.finished].slice(0, most).map((b) => (
             <BuyRow key={b.commodityId ?? b.label} b={b} />
           ))}
-          {buys.finished.map((b) => (
-            <BuyRow key={b.commodityId ?? b.label} b={b} />
-          ))}
+          <More n={buys.open.length + buys.finished.length - most} />
           {next.deliverTo.length && next.kind !== "deliver" ? <p className="hud-note">{"Then to " + next.deliverTo.join(", ")}</p> : null}
           {c.plan === "stale" ? <p className="hud-note hud-explain">Plan made for other sites: open Colonize to update it.</p> : null}
         </div>
@@ -189,8 +196,8 @@ function Colonize({ d }: { d: HudSnapshot }) {
           {needs.open.slice(0, limit).map((n) => (
             <NeedRow key={n.commodityId || n.label} n={n} />
           ))}
-          {needs.open.length > limit ? <p className="hud-note">{`+${needs.open.length - limit} more`}</p> : null}
-          {needs.finished.map((n) => (
+          <More n={Math.max(0, needs.open.length - limit) + needs.finished.length - finishedShown.length} />
+          {finishedShown.map((n) => (
             <NeedRow key={n.commodityId || n.label} n={n} />
           ))}
           {doneNeeds && !showFinished ? <p className="hud-note hud-explain">{`${doneNeeds} of ${target.needs.length} delivered`}</p> : null}
@@ -199,7 +206,7 @@ function Colonize({ d }: { d: HudSnapshot }) {
 
       {showSites && others.length ? (
         <div data-f="sites">
-          {others.map((s) => (
+          {others.slice(0, most).map((s) => (
             <div key={s.marketId}>
               <div className="row">
                 <span className="k">
@@ -210,7 +217,7 @@ function Colonize({ d }: { d: HudSnapshot }) {
               <Bar value={s.pct} />
             </div>
           ))}
-          {c.moreSites ? <p className="hud-note">{`+${c.moreSites} more`}</p> : null}
+          <More n={c.moreSites + Math.max(0, others.length - most)} />
         </div>
       ) : null}
 

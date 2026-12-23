@@ -66,7 +66,16 @@ const PRIMARY = [
   /bodytype/i,
 ];
 
+/** A path's tier, read once: the paths are the profiles' few hundred fields, asked for every candidate on every body. */
+const tierByPath = new Map<string, ExomasteryHabitatTier>();
+
 export function exomasteryHabitatTier(path: string): ExomasteryHabitatTier {
+  let tier = tierByPath.get(path);
+  if (tier === undefined) tierByPath.set(path, (tier = readTier(path)));
+  return tier;
+}
+
+function readTier(path: string): ExomasteryHabitatTier {
   const low = path.trim().toLowerCase();
   if (!low) return "standard";
   // Background first: orbital geometry must not be rescued by a loose primary pattern.

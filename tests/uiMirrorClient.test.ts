@@ -79,7 +79,7 @@ describe("following the streamer's settings", () => {
     notices[0]!();
     notices[0]!();
     answers[1]!({ rev: 2, values: { "edexo.units": "imperial" } });
-    await new Promise((r) => setTimeout(r, 10));
+    await vi.waitFor(() => expect(localStorage.getItem("edexo.units")).toBe("imperial"));
     answers[0]!({ rev: 1, values: { "edexo.units": "metric" } });
     await new Promise((r) => setTimeout(r, 10));
     expect(localStorage.getItem("edexo.units")).toBe("imperial");

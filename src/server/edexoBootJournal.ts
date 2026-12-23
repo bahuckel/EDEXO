@@ -60,6 +60,7 @@ export function createJournalServices(ctx: BootContext): void {
   // `Status.json`: the game's writes, with an interval as the backstop (statusPoller.ts).
   const statusPoller = createStatusPoller({ store, getJournalDir: () => ctx.journalDir });
   ctx.statusPoller = statusPoller;
+  ctx.guiFocusListeners = new Set();
 
   /**
    * Both live-file poll rates, applied to the running timers at once.

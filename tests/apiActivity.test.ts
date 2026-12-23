@@ -122,8 +122,8 @@ describe("not found is an answer", () => {
     const fresh = await import("../src/server/apiActivity.js");
     fresh.installApiActivity();
     await fetch("https://api.bahuckel.com/v1/system/629707460851");
-    await new Promise((res) => setTimeout(res, 10)); // EDEXO-API's 404 is counted once its body is read
-    expect(fresh.apiActivity().services.find((s) => s.id === "edexo-api")!.received).toMatchObject({ ok: 1, failed: 0 });
+    // EDEXO-API's 404 is counted once its body is read.
+    await vi.waitFor(() => expect(fresh.apiActivity().services.find((s) => s.id === "edexo-api")!.received).toMatchObject({ ok: 1, failed: 0 }));
     await fetch("https://api.bahuckel.com/v1/route");
     await fetch("https://spansh.co.uk/api/system/1");
     await fetch("https://www.edsm.net/api-v1/system");
@@ -143,12 +143,13 @@ describe("not found is an answer", () => {
     const r = await fetch("https://api.bahuckel.com/v1/system/1");
     expect(await r.json()).toEqual({ error: "unknown system" }); // the caller still reads the body
     await fetch("https://api.bahuckel.com/v1/nothing-here");
-    await new Promise((res) => setTimeout(res, 10));
-    expect(fresh.apiActivity().services.find((s) => s.id === "edexo-api")!.received).toMatchObject({
-      ok: 1,
-      failed: 1,
-      lastError: "HTTP 404 (no such endpoint)",
-    });
+    await vi.waitFor(() =>
+      expect(fresh.apiActivity().services.find((s) => s.id === "edexo-api")!.received).toMatchObject({
+        ok: 1,
+        failed: 1,
+        lastError: "HTTP 404 (no such endpoint)",
+      }),
+    );
   });
 });
 

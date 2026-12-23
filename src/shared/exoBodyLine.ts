@@ -24,7 +24,7 @@ export interface ExoBodyLineDTO {
   leftOut: number;
 }
 
-type LineBody = Pick<BodyComputed, "state" | "tabLabel" | "mergedScan" | "matches" | "exoPayoutRange" | "estimatedSurfaceTempK">;
+type LineBody = Pick<BodyComputed, "state" | "tabLabel" | "mergedScan" | "matches" | "exoPayoutRange" | "footfallFacts" | "estimatedSurfaceTempK">;
 
 /**
  * `order` is the app's tab order; bodies it does not know yet come after it, by body number. `onShow` (the body the

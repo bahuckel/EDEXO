@@ -16,7 +16,11 @@ const SPANSH_BASE = "https://spansh.co.uk/api";
 const FETCH_TIMEOUT_MS = 30_000;
 
 /** One commodity on sale at one station. `symbol` is the game's own name for it (HazardousEnvironmentSuits). */
-type Offer = { stationName: string; commodity: string; symbol: string; supply: number; buyPrice: number | null };
+type Offer = { commodity: string; symbol: string; supply: number; buyPrice: number | null; station: Station };
+type Station = Pick<
+  MaterialBuyStationHit,
+  "stationName" | "marketId" | "stationType" | "isPlanetaryOrGround" | "bodyName" | "pad" | "marketUpdatedAt"
+>;
 
 /** The answer, or undefined when Spansh gave none. */
 async function spanshJson(path: string): Promise<unknown> {
@@ -41,12 +45,43 @@ function matchingSystem(answer: unknown, norm: string): { id64: string; name: st
   return null;
 }
 
+type DumpStation = {
+  id?: unknown;
+  name?: unknown;
+  type?: unknown;
+  landingPads?: { large?: unknown; medium?: unknown; small?: unknown } | null;
+  market?: { commodities?: unknown; updateTime?: unknown } | null;
+};
+const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+const list = <T>(v: unknown): T[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []) as T[];
+
+/** `body`: the planet whose list it stands in; null for what orbits. */
+function stationOf(s: DumpStation, body: string | null): Station {
+  const pads = s.landingPads ?? {};
+  const pad = Number(pads.large) > 0 ? "L" : Number(pads.medium) > 0 ? "M" : Number(pads.small) > 0 ? "S" : null;
+  return {
+    stationName: text(s.name) ?? "—",
+    marketId: typeof s.id === "number" && s.id > 0 ? String(s.id) : "",
+    stationType: text(s.type),
+    isPlanetaryOrGround: body != null,
+    ...(body ? { bodyName: body } : {}),
+    ...(pad ? { pad } : {}),
+    marketUpdatedAt: text(s.market?.updateTime),
+  };
+}
+
+/** What every market sells: those in orbit, and those on a planet, which Spansh lists under it. */
 function offersFromDump(dump: unknown): Offer[] {
-  const stations = (dump as { system?: { stations?: unknown } } | null)?.system?.stations;
+  const system = (dump as { system?: { stations?: unknown; bodies?: unknown } } | null)?.system;
+  const stations = [
+    ...list<DumpStation>(system?.stations).map((s) => ({ s, body: null as string | null })),
+    ...list<{ name?: unknown; stations?: unknown }>(system?.bodies).flatMap((b) =>
+      list<DumpStation>(b.stations).map((s) => ({ s, body: text(b.name) ?? "" })),
+    ),
+  ];
   const out: Offer[] = [];
-  for (const st of Array.isArray(stations) ? stations : []) {
-    const s = (st ?? {}) as { name?: unknown; market?: { commodities?: unknown } | null };
-    const stationName = typeof s.name === "string" ? s.name : "Unknown";
+  for (const { s, body } of stations) {
+    const station = stationOf(s, body);
     const commodities = s.market?.commodities;
     for (const c of Array.isArray(commodities) ? commodities : []) {
       if (!c || typeof c !== "object") continue;
@@ -55,10 +90,10 @@ function offersFromDump(dump: unknown): Offer[] {
       const supply = typeof row.supply === "number" ? row.supply : 0;
       if (!commodity || supply <= 0) continue;
       const symbol = typeof row.symbol === "string" ? row.symbol : "";
-      out.push({ stationName, commodity, symbol, supply, buyPrice: playerBuyPriceOf(row) });
+      out.push({ station, commodity, symbol, supply, buyPrice: playerBuyPriceOf(row) });
     }
   }
-  return out.sort((a, b) => a.commodity.localeCompare(b.commodity) || a.stationName.localeCompare(b.stationName));
+  return out.sort((a, b) => a.commodity.localeCompare(b.commodity) || a.station.stationName.localeCompare(b.station.stationName));
 }
 
 /** Asks Spansh for the system and saves its sellers under the system itself and each of `referenceSystems`. */
@@ -90,21 +125,16 @@ export async function saveSellersOfSystem(args: {
     const label = offer.commodity.trim();
     const id = commodityMergeBucket(offer.symbol || label) || commodityMergeBucket(label);
     if (!label || !id || !isCommanderBuyOffer(offer.supply, offer.buyPrice)) continue;
-    const stationName = offer.stationName.trim() || "—";
-    if (isConstructionDepotStation(args.constructionDepots, { systemName: hit.name, stationName, marketId: "" })) continue;
+    if (isConstructionDepotStation(args.constructionDepots, { systemName: hit.name, stationName: offer.station.stationName, marketId: "" })) continue;
     for (const ref of refs) {
       const row: MaterialBuyStationHit = {
         systemName: hit.name,
-        stationName,
-        marketId: "",
+        ...offer.station,
         distanceLy: normSystemName(ref) === normSystemName(hit.name) ? 0 : null,
         buyPrice: offer.buyPrice,
         supply: offer.supply,
         spanshCommodity: offer.symbol.trim() || label,
         dataSource: "spansh",
-        stationType: null,
-        isPlanetaryOrGround: false,
-        marketUpdatedAt: null,
         foundAtIso: new Date().toISOString(),
       };
       index.mergeStations(ref, id, label, [row]);

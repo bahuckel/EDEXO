@@ -6,6 +6,7 @@
   hud.css. These helpers came over as they were.
 */
 import type { HudSnapshot } from "./types";
+import { rowCap } from "./fitRows";
 
 let lastPort = 7111;
 /** The feed learns the server's port from each snapshot (only used off http, e.g. file://). */
@@ -21,11 +22,11 @@ export function api(p: string): string {
 /*
   Rows a list shows before a "+N more" line (plan 2.1, Fable C2). The overlay windows are click-through
   — the mouse goes to the game — so a list that scrolled was simply cut, with nothing to say so. The
-  phone HUD can scroll and shows them all.
+  phone HUD can scroll and shows them all; the cockpit copy shows no more than fit on the screen (fitRows.ts).
 */
 export const HUD_LIST_ROWS = 9;
 export function listRowLimit(rows: number): number {
-  return document.body && document.body.classList.contains("phone") ? Infinity : rows;
+  return document.body && document.body.classList.contains("phone") ? Infinity : Math.min(rows, rowCap());
 }
 
 export function fmtCr(n: number | null | undefined): string {
@@ -83,7 +84,8 @@ export interface HudObject {
   serverPrefs: Record<string, unknown> | null;
   /**
    * The cockpit copy's own Look (owner 2026-12-15: the d3d11 HUD gets settings of its own), over the launcher's:
-   * theme, scale, opacity, compact, hudType, credit. Set by electron/hudCockpit.cjs; null elsewhere.
+   * theme, scale, opacity, compact, hudType, credit; and `maxHeight`, how tall the page can be before its slot leaves
+   * the screen (css px; fitRows.ts). Set by electron/hudCockpit.cjs; null elsewhere.
    */
   cockpitLook?: Record<string, unknown> | null;
   lastSnapshot: HudSnapshot | null;

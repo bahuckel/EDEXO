@@ -45,6 +45,7 @@ function rig(bodies: ExplorationScanRecord[], replies: number[] = []) {
     ),
     asked: [] as string[],
     sent: [] as Sent[],
+    onSent: () => {},
     results: [] as [boolean, number][],
     tokenFile: join(dir, "token.json"),
   };
@@ -56,7 +57,10 @@ function rig(bodies: ExplorationScanRecord[], replies: number[] = []) {
       if (route === "/v1/install") return { status: 200, body: JSON.stringify({ token: `token${r.asked.length}` }) };
       expect(headers.authorization).toMatch(/^Bearer token\d+$/);
       const status = replies.shift() ?? 200;
-      if (status === 200) r.sent.push(JSON.parse(gunzipSync(body as Buffer).toString("utf8")) as Sent);
+      if (status === 200) {
+        r.sent.push(JSON.parse(gunzipSync(body as Buffer).toString("utf8")) as Sent);
+        r.onSent();
+      }
       return { status, body: "{}" };
     },
   });
@@ -185,12 +189,38 @@ describe("the gas giants sent to EDEXO-API", () => {
     expect(r.sent[0]!.giants).toHaveLength(1);
   });
 
-  it("a request the service calls wrong is not sent over and over", async () => {
-    const { r, up } = rig([giant(5)], [400]);
+  it.each([400, 413])("a request the service calls wrong (%i) is not sent over and over", async (status) => {
+    const { r, up } = rig([giant(5)], [status]);
     await up.check();
     await up.check();
     expect(r.asked).toHaveLength(2);
     expect(r.results).toEqual([[false, 1]]);
+  });
+
+  it("two checks at once send each giant once", async () => {
+    const { r, up } = rig([giant(5), giant(6)]);
+    await Promise.all([up.check(), up.check()]);
+    expect(r.sent.map((s) => s.giants.length)).toEqual([2]);
+  });
+
+  it("switched off in the middle: the rest stays here", async () => {
+    const { r, up } = rig(Array.from({ length: 150 }, (_, i) => giant(i + 1)));
+    r.onSent = () => (r.enabled = false);
+    await up.check();
+    expect(r.sent.map((s) => s.giants.length)).toEqual([100]);
+  });
+
+  it("after an answer the next failure waits a minute again, not two", async () => {
+    const { r, up } = rig([giant(5), giant(6)], [503, 200, 503]);
+    await up.check();
+    r.now += 61_000;
+    await up.check();
+    expect(r.sent).toHaveLength(1);
+    r.codex.add(5);
+    await up.check(); // fails
+    r.now += 61_000;
+    await up.check();
+    expect(r.sent).toHaveLength(2);
   });
 
   it("a forgotten install gets a new token", async () => {

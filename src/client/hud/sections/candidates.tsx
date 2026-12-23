@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { HudBody, HudSnapshot } from "../types";
 import { HUD_LIST_ROWS, cap, listRowLimit, norm } from "../core";
+import { rowCap } from "../fitRows";
 import { pref } from "../theme";
 import { Head, type HudSection } from "../parts";
 import { chanceTone } from "../../../shared/chanceTone";
@@ -270,7 +271,9 @@ function Candidates({ d }: { d: HudSnapshot }) {
       </Shell>
     );
   const limit = listRowLimit(opts.max);
-  const hidden = Math.max(0, shown.length - limit);
+  // Unknown plants come under the setting's rows, but not past the screen's edge (rowCap).
+  const unknownShown = unknown.slice(0, Math.max(0, rowCap() - Math.min(shown.length, limit)));
+  const hidden = Math.max(0, shown.length - limit) + unknown.length - unknownShown.length;
   const scannedOut = rows.length - shown.length;
   return (
     <Shell d={d} status={status} facts={facts}>
@@ -330,7 +333,7 @@ function Candidates({ d }: { d: HudSnapshot }) {
           </li>
         );
       })}
-      {unknown.map((u, i) => (
+      {unknownShown.map((u, i) => (
         <li key={"u" + i} className="unknown-plant" title="A signal no listed species fills. Worth a look: it may be a new find.">
           <span className="name">
             <em>? </em>

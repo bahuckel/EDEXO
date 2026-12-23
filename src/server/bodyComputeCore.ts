@@ -232,6 +232,11 @@ function cachedBody(
   return value;
 }
 
+/** What the journal and his own landing say of the first footfall. */
+function footfallOf(b: BodyExoState, store: GameStateStore): NonNullable<BodyComputed["footfallFacts"]> {
+  return { journalWasFootfalled: store.bodyDetailedFootfallState.get(b.key) ?? null, commanderFirstFootfall: store.firstFootfallBodies.has(b.key) };
+}
+
 /**
  * A body the ship only AutoScanned (autoScanOnly.ts): its stats and nothing else (owner, 2026-10-05,
  * replacing the 2026-10-02 "fake one bio signal" rule — it listed Sinuous Tubers on a body nobody knew
@@ -268,6 +273,7 @@ export function computeAutoScanOnlyBody(
       ...(run ? { exoMarkerBasis: exoMarkerBasis(b) } : {}),
       geology: geologyForBody({ body: b, scan, region: ctx?.regionName, codexLogged: store.codexMapLogged }),
       exoPayoutRange: null,
+      footfallFacts: footfallOf(b, store),
       exoDataAlerts: [],
       dssGenusOrphanHints: [],
       unknownPlants: [],
@@ -319,6 +325,7 @@ export function computeBodyUncached(
         codexLogged: store.codexMapLogged,
       }),
       exoPayoutRange: null,
+      footfallFacts: footfallOf(b, store),
       exoDataAlerts,
       dssGenusOrphanHints,
     };
@@ -504,9 +511,8 @@ export function computeBodyUncached(
   const note = ambiguityForBody(b);
 
   const { count: slots, source: slotSource } = resolveOrganicSlotCount(b);
-  const wf = store.bodyDetailedFootfallState.get(b.key);
-  const journalWasFootfalled = wf === undefined ? null : wf === true;
-  const mult: 1 | 5 = store.firstFootfallBodies.has(b.key) ? 5 : 1;
+  const footfall = footfallOf(b, store);
+  const mult: 1 | 5 = footfall.commanderFirstFootfall ? 5 : 1;
   const exoPayoutRange =
     slots > 0 && slotSource !== "none"
       ? computeExoPayoutRangeFromMatches(
@@ -516,7 +522,7 @@ export function computeBodyUncached(
           slots,
           slotSource,
           mult,
-          journalWasFootfalled,
+          footfall.journalWasFootfalled,
           mult === 5,
           store.bodyFootfallFlag.get(b.key) ?? UNOBSERVED,
           store.bodyMappedFlag.get(b.key) ?? UNOBSERVED,
@@ -577,6 +583,7 @@ export function computeBodyUncached(
       codexLogged: store.codexMapLogged,
     }),
     exoPayoutRange,
+    ...(exoPayoutRange ? {} : { footfallFacts: footfall }),
     exoDataAlerts,
     dssGenusOrphanHints,
     unknownPlants: unknownPlantSlots({

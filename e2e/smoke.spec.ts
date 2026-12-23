@@ -1746,7 +1746,7 @@ test("phone hud: chips and the portrait layout", async ({ page }) => {
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/hud-overlay.html?phone=1");
-  await expect(page.locator(".phone-chip:not(.phone-chip--fs)")).toHaveCount(11); // one per section: Colonize the 9th (1.3.0), Ship the 10th, Carrier the 11th
+  await expect(page.locator(".phone-chip:not(.phone-chip--fs)")).toHaveCount(12); // one per section: Colonize the 9th (1.3.0), Ship the 10th, Carrier the 11th, Exo bodies the 12th
   await expect(page.locator(".phone-chip--fs")).toHaveCount(1);
   await expect(page.locator("body")).toHaveClass(/phone/);
   await page.screenshot({ path: `${OUT}/hud-phone.png`, fullPage: true });

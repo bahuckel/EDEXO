@@ -195,9 +195,10 @@ export function readSchemes() {
     return [];
   }
 }
+export const MOST_SCHEMES = 20;
 /** @param {{ name: string, accent: string, text: string }[]} list */
 export function writeSchemes(list) {
-  try { localStorage.setItem(LS_HUD_SCHEMES, JSON.stringify(list.slice(0, 20))); } catch (e) { caught("save " + LS_HUD_SCHEMES, e); }
+  try { localStorage.setItem(LS_HUD_SCHEMES, JSON.stringify(list.slice(0, MOST_SCHEMES))); } catch (e) { caught("save " + LS_HUD_SCHEMES, e); }
 }
 const hudThemeAccent = /** @type {HTMLInputElement} */ (document.getElementById("hudThemeAccent"));
 const hudThemeText = /** @type {HTMLInputElement} */ (document.getElementById("hudThemeText"));
@@ -579,7 +580,8 @@ export async function loadHudSettingsIntoModal() {
       if (lay) renderFreeMove(lay.freeOn === true, lay.moving === true);
       if (lay) renderHudVisibility({ hidden: lay.hidden, count: lay.count });
       if (lay && hudHideUnfocused) hudHideUnfocused.checked = lay.hideUnfocused !== false;
-      if (lay && Array.isArray(lay.order) && lay.order.length) {
+      if (lay && Array.isArray(lay.order)) {
+        // none saved: the usual order, also after another one was undone
         var secs = lay.order.map(function (/** @type {string} */ k) { return HUD_SECTION_BY_PATH[k]; }).filter(Boolean);
         hudOrder = secs.concat(HUD_SECTION_ORDER.filter(function (s) { return secs.indexOf(s) < 0; }));
       }

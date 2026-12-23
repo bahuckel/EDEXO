@@ -98,6 +98,9 @@ export function mercKnown(reply: EngReply | null): boolean {
   return !!reply?.state.mercCoins;
 }
 
+/** The mark of a blueprint that charges Merc Coin while nobody has published how many (owner, 2026-12-23). */
+export const MERC_WIP = "Merc Coin (WIP)";
+
 /** A grade's cost a roll: its materials, and its Merc Coin where it charges any. */
 export function gradeCost(g: { mats: Record<string, number>; merc?: number }): Record<string, number> {
   return g.merc ? { ...g.mats, [MERC_COIN]: g.merc } : g.mats;

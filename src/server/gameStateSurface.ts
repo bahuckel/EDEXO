@@ -125,8 +125,11 @@ export function requestUiAutoSelectBody(s: GameStateStore, systemAddress: number
   s.pendingUiAutoSelectBodyKey = bk;
 }
 
-/** Returns whether the value changed, so callers can skip a pointless snapshot broadcast. */
-export function setUiSelectedBodyKeyFromClient(s: GameStateStore, key: string | null): boolean {
+/**
+ * Returns whether the value changed, so callers can skip a pointless snapshot broadcast. `auto`: the app opened that tab
+ * by itself (a fresh page, the first body the FSS found), so a target set in the game goes on leading the HUD.
+ */
+export function setUiSelectedBodyKeyFromClient(s: GameStateStore, key: string | null, auto = false): boolean {
   if (key !== null) {
     const focus = s.viewingSystemAddress ?? s.currentSystemAddress;
     if (focus === null || systemAddressOfBodyKey(key) !== focus) return false;
@@ -134,7 +137,7 @@ export function setUiSelectedBodyKeyFromClient(s: GameStateStore, key: string | 
   }
   const dest = s.statusDestination;
   // Another body than the target: his choice from here on, also when the app had that tab open already.
-  const tookOver = key !== null && s.targetLeads && !(dest && key === bodyKey(dest.systemAddress, dest.bodyId));
+  const tookOver = !auto && key !== null && s.targetLeads && !(dest && key === bodyKey(dest.systemAddress, dest.bodyId));
   if (tookOver) s.targetLeads = false;
   if (s.uiSelectedBodyKey === key) return tookOver;
   s.uiSelectedBodyKey = key;

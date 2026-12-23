@@ -483,6 +483,7 @@ function wireRuntime() {
       huds.setGameAway(!running);
     });
   }
+  if (runtime && typeof runtime.onGuiFocus === "function") runtime.onGuiFocus((focus) => cockpit.setGuiFocus(focus));
 }
 
 /*

@@ -39,7 +39,16 @@ const NOISE = [
   /\bsystemname\b/i,
 ];
 
+/** Read once per path, as the habitat tiers are (exomasteryHabitatTiers.ts). */
+const omitByPath = new Map<string, boolean>();
+
 export function shouldOmitExomasterySciencePath(path: string): boolean {
+  let omit = omitByPath.get(path);
+  if (omit === undefined) omitByPath.set(path, (omit = isNoise(path)));
+  return omit;
+}
+
+function isNoise(path: string): boolean {
   const p = path.trim();
   if (!p) return true;
   const norm = p.toLowerCase().replace(/\\/g, "/");

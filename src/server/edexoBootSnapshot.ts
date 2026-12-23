@@ -8,7 +8,6 @@ import { createBookmarksService } from "./bookmarks.js";
 import { createGreenGiantMarks } from "./greenGiants.js";
 import { giantScanFile } from "./giantScanFile.js";
 import { createGiantScans } from "./giantScans.js";
-import { onLiveJournalLine } from "./journalTap.js";
 import { createNoticesWiring } from "./noticesWiring.js";
 import { buildSnapshot } from "./snapshot.js";
 import { perfTime } from "./perf.js";
@@ -27,8 +26,6 @@ import { sharedEdexoApi } from "./edexoApiClient.js";
 import type { BootContext } from "./edexoBootContext.js";
 
 /** The journal lines that put the commander in a system. */
-const ARRIVALS = new Set(["FSDJump", "CarrierJump", "Location"]);
-
 export function createSnapshotAndPush(ctx: BootContext): void {
   const { store, notices, neutronLive, shipHere, sessionLog, bindHost, port, lanExposed, lanUrlsWithKey } = ctx;
   const bookmarks = createBookmarksService({ filePath: path.join(resolveCommanderDataDir(), "edexo-bookmarks.json") });
@@ -39,14 +36,11 @@ export function createSnapshotAndPush(ctx: BootContext): void {
   });
   ctx.greenMarks = greenMarks;
   /* What the game's own pictures of the gas giants showed (edexo_hud.dll's scanner, giantScans.ts). */
-  let here = Date.now();
-  onLiveJournalLine((line) => {
-    if (ARRIVALS.has(String(line.event))) here = Date.parse(String(line.timestamp)) || Date.now();
-  });
   const giantScans = createGiantScans({
     drawnFile: giantScanFile(),
     keepFile: path.join(path.dirname(resolveUserSettingsJsonPath()), "edexo-giant-scans.json"),
-    here: () => (store.currentSystemAddress == null ? null : { systemAddress: store.currentSystemAddress, since: here }),
+    booted: () => ctx.journal.bootProgress() == null,
+    here: () => store.currentSystemAddress ?? null,
     scansInSystem: (addr) => [...store.liveScansInSystem(addr), ...store.soldScansInSystem(addr)],
     allScans: function* () {
       yield* store.explorationScans.values();

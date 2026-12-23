@@ -23,6 +23,8 @@ export type StatusTickDeps = {
   broadcastExoLive: (live: ExoLiveDTO) => void;
   buildExoLive: () => ExoLiveDTO;
   push: () => void;
+  /** What the game has in front (Status.json `GuiFocus`), on every change: 0 the view ahead, else a panel, a map, a menu. */
+  onGuiFocus?: (focus: number) => void;
   readStatus?: (file: string) => string;
 };
 
@@ -76,8 +78,16 @@ export function createStatusTick(d: StatusTickDeps): () => void {
     lastJumpKey = key;
     return true;
   };
+  // Not in the file (on foot, in the main menu) counts as the view ahead.
+  let guiFocus = 0;
+  const guiFocusIs = (v: unknown): void => {
+    const now = typeof v === "number" && Number.isFinite(v) ? v : 0;
+    if (now === guiFocus) return;
+    guiFocus = now;
+    d.onGuiFocus?.(now);
+  };
   return () => {
-    if (d.gameIsAnotherCommander()) return;
+    if (d.gameIsAnotherCommander()) return guiFocusIs(0);
     const navChanged = d.applyNavRoute(d.readLiveNavRouteWaypoints());
     const jumpChanged = jumpChangedNow();
     const statusPath = path.join(d.getJournalDir(), "Status.json");
@@ -92,6 +102,7 @@ export function createStatusTick(d: StatusTickDeps): () => void {
         blanked the radar and re-armed the sample cue.
       */
       if ((e as NodeJS.ErrnoException)?.code !== "ENOENT") return;
+      guiFocusIs(0);
       const jumpGone = store.hyperspaceJump != null;
       store.hyperspaceJump = null;
       const hadFix = store.exoOrganicLastFix != null;
@@ -116,6 +127,7 @@ export function createStatusTick(d: StatusTickDeps): () => void {
     */
     const status = parseStatusJson(raw);
     if (!status) return;
+    guiFocusIs((status as Record<string, unknown>).GuiFocus);
     const flagsRaw = (status as Record<string, unknown>).Flags;
     const jumpEnded = jumpEndedNow(typeof flagsRaw === "number" && Number.isFinite(flagsRaw) ? flagsRaw : null, Date.now());
     const read = statusFootFix(status);

@@ -18,54 +18,10 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { variantColourOf, variantIndexOf } from "../src/server/speciesPhotos.js";
 
 const resolver = readFileSync(path.resolve(__dirname, "../src/server/speciesPhotos.ts"), "utf8");
 const importer = readFileSync(path.resolve(__dirname, "../scripts/import-my-photos.ts"), "utf8");
-
-/** `variantColourOf`, transcribed — the module reads the species tree and cannot be imported here. */
-const VARIANT_COLOURS = [
-  "amethyst",
-  "aquamarine",
-  "blue",
-  "cobalt",
-  "cyan",
-  "emerald",
-  "gold",
-  "green",
-  "grey",
-  "indigo",
-  "lime",
-  "magenta",
-  "maroon",
-  "mauve",
-  "mulberry",
-  "ocher",
-  "orange",
-  "peach",
-  "red",
-  "sage",
-  "teal",
-  "turquoise",
-  "white",
-  "yellow",
-] as const;
-
-const normStem = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/\.[a-z0-9]+$/i, "")
-    .replace(/[^a-z0-9]+/g, "");
-
-function variantColourOf(file: string, speciesStem: string): string | null {
-  const n = normStem(file);
-  if (!speciesStem || !n.startsWith(speciesStem)) return null;
-  const tail = n.slice(speciesStem.length);
-  if (!tail) return null;
-  const hit = VARIANT_COLOURS.find(
-    (c) => tail === c || (tail.startsWith(c) && /^\d+$/.test(tail.slice(c.length))),
-  );
-  return hit ? hit.charAt(0).toUpperCase() + hit.slice(1) : null;
-}
 
 /** The importer's pattern, transcribed from the script for the same reason. */
 function parseName(file: string) {
@@ -136,16 +92,9 @@ describe("a second photograph of the same colour", () => {
       photograph must not silently replace the first.
     */
     expect(resolver).toContain("variantIndexOf(a.f, speciesStem) - variantIndexOf(b.f, speciesStem)");
-    expect(resolver).toContain("function variantIndexOf(");
   });
 
   it("reads the index a filename carries, or zero", () => {
-    const variantIndexOf = (file: string, stem: string): number => {
-      const n = normStem(file);
-      if (!stem || !n.startsWith(stem)) return 0;
-      const m = /(\d+)$/.exec(n.slice(stem.length));
-      return m ? Number(m[1]) : 0;
-    };
     expect(variantIndexOf("Fungoida-bullarum-Gold.jpg", STEM)).toBe(0);
     expect(variantIndexOf("Fungoida-bullarum-Gold-2.jpg", STEM)).toBe(2);
     expect(variantIndexOf("Fungoida-bullarum-Gold-17.jpg", STEM)).toBe(17);

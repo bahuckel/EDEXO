@@ -22,8 +22,10 @@ namespace {
 constexpr UINT kEntries = 256;
 constexpr UINT kPaletteBytes = kEntries * 4;
 constexpr UINT kConstantSlot = 2;
-constexpr UINT kShapeAt = 32;  // the constants' third row: (size / 4, 1 + flattening, 1 - flattening, 1 + flattening)
-constexpr UINT kShapeBytes = 16;
+// The constants' first three rows: the body's number is the first value; the third row is its shape, (size / 4,
+// 1 + flattening, 1 - flattening, 1 + flattening).
+constexpr UINT kRowsBytes = 48;
+constexpr UINT kShapeAt = 32;
 constexpr int kSlots = 64;                // copies on their way at once: a large system map in one frame
 constexpr ULONGLONG kGiveUpMs = 5000;     // a copy not back by then is let go
 constexpr int kMissesToForget = 16;       // one-triangle draws of a shader that never was a planet's: looked at no more
@@ -36,7 +38,7 @@ struct Slot {
   bool busy = false;
   ID3D11Texture2D* palette = nullptr;
   DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
-  ID3D11Buffer* shape = nullptr;
+  ID3D11Buffer* rows = nullptr;
   FILETIME utc{};
   ULONGLONG at = 0;
 };
@@ -53,7 +55,7 @@ long r_dropped = 0;
 
 struct Picture {
   uint8_t rgba[kPaletteBytes];
-  float flattening;
+  uint32_t number;
   FILETIME utc;
 };
 SRWLOCK g_lock = SRWLOCK_INIT;
@@ -63,28 +65,16 @@ bool Rgba8(DXGI_FORMAT f) {
   return f == DXGI_FORMAT_R8G8B8A8_TYPELESS || f == DXGI_FORMAT_R8G8B8A8_UNORM || f == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
 }
 
-// Another device (the game made its own again): the copies belonged to the last one.
 void Use(ID3D11Device* dev, ID3D11DeviceContext* c) {
   if (dev == r_dev) return;
-  for (Slot& s : r_slots) {
-    if (s.palette) s.palette->Release();
-    if (s.shape) s.shape->Release();
-    s = Slot{};
-  }
-  InterlockedExchange(&g_giantsPending, 0);
-  if (r_ctx1) r_ctx1->Release();
-  r_ctx1 = nullptr;
+  GiantsForgetDevice();
   c->QueryInterface(__uuidof(ID3D11DeviceContext1), reinterpret_cast<void**>(&r_ctx1));
   r_dev = dev;
 }
 
 // Whether the draw makes a planet's picture (giants.h), and its palette (AddRef'd).
-bool PlanetPicture(ID3D11DeviceContext* c, ID3D11Texture2D** palette, D3D11_TEXTURE2D_DESC* desc) {
-  D3D11_VIEWPORT vp{};
-  UINT viewports = 1;
-  c->RSGetViewports(&viewports, &vp);
-  if (viewports < 1 || vp.TopLeftX != 0 || vp.TopLeftY != 0 || vp.Width != vp.Height || vp.Width < 8 || vp.Width > 4096)
-    return false;
+bool PlanetPicture(ID3D11DeviceContext* c, const D3D11_VIEWPORT& vp, ID3D11Texture2D** palette, D3D11_TEXTURE2D_DESC* desc) {
+  if (vp.TopLeftX != 0 || vp.TopLeftY != 0 || vp.Width != vp.Height || vp.Width > 4096) return false;
   ID3D11RenderTargetView* rtv[3] = {};
   ID3D11DepthStencilView* dsv = nullptr;
   c->OMGetRenderTargets(3, rtv, &dsv);
@@ -135,20 +125,20 @@ Slot* FreeSlot(ID3D11Device* dev, const D3D11_TEXTURE2D_DESC& palette) {
       if (FAILED(dev->CreateTexture2D(&d, nullptr, &s.palette))) return nullptr;
       s.format = palette.Format;
     }
-    if (!s.shape) {
+    if (!s.rows) {
       D3D11_BUFFER_DESC d{};
-      d.ByteWidth = kShapeBytes;
+      d.ByteWidth = kRowsBytes;
       d.Usage = D3D11_USAGE_STAGING;
       d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-      if (FAILED(dev->CreateBuffer(&d, nullptr, &s.shape))) return nullptr;
+      if (FAILED(dev->CreateBuffer(&d, nullptr, &s.rows))) return nullptr;
     }
     return &s;
   }
   return nullptr;
 }
 
-// The constants' shape row into the slot; false when they are too short.
-bool CopyShape(ID3D11DeviceContext* c, Slot* s) {
+// The constants' first rows into the slot; false when they are too short.
+bool CopyRows(ID3D11DeviceContext* c, Slot* s) {
   ID3D11Buffer* b = nullptr;
   UINT first = 0, count = 0;  // in 16-byte rows, where the game binds a part of a larger buffer
   if (r_ctx1)
@@ -158,11 +148,11 @@ bool CopyShape(ID3D11DeviceContext* c, Slot* s) {
   if (!b) return false;
   D3D11_BUFFER_DESC d{};
   b->GetDesc(&d);
-  const UINT from = first * 16 + kShapeAt;
-  const bool ok = from + kShapeBytes <= d.ByteWidth;
+  const UINT from = first * 16;
+  const bool ok = from + kRowsBytes <= d.ByteWidth;
   if (ok) {
-    const D3D11_BOX box{from, 0, 0, from + kShapeBytes, 1, 1};
-    c->CopySubresourceRegion(s->shape, 0, 0, 0, 0, b, 0, &box);
+    const D3D11_BOX box{from, 0, 0, from + kRowsBytes, 1, 1};
+    c->CopySubresourceRegion(s->rows, 0, 0, 0, 0, b, 0, &box);
   }
   b->Release();
   return ok;
@@ -171,9 +161,13 @@ bool CopyShape(ID3D11DeviceContext* c, Slot* s) {
 void Look(ID3D11DeviceContext* c, uint64_t ps) {
   ShaderSeen& seen = r_shaders[ps];
   if (!seen.planet && seen.misses >= kMissesToForget) return;
+  D3D11_VIEWPORT vp{};
+  UINT viewports = 1;
+  c->RSGetViewports(&viewports, &vp);
+  if (vp.Width < 8 && vp.Width == vp.Height) return;  // a planet of a map far zoomed out can be this small: no miss
   ID3D11Texture2D* palette = nullptr;
   D3D11_TEXTURE2D_DESC desc{};
-  if (!PlanetPicture(c, &palette, &desc)) {
+  if (!PlanetPicture(c, vp, &palette, &desc)) {
     ++seen.misses;
     return;
   }
@@ -191,7 +185,7 @@ void Look(ID3D11DeviceContext* c, uint64_t ps) {
     ++r_dropped;
   } else {
     g_overlayBusy = true;  // our own copies: the hooks pass them on
-    if (CopyShape(c, s)) {
+    if (CopyRows(c, s)) {
       c->CopyResource(s->palette, palette);
       s->busy = true;
       s->at = GetTickCount64();
@@ -204,14 +198,16 @@ void Look(ID3D11DeviceContext* c, uint64_t ps) {
 }
 
 // One picture read back: to the worker, unless it is the one still on the screen.
-void Take(const uint8_t* rgba, const float shape[4], const Slot& s) {
+void Take(const uint8_t* rgba, const uint8_t* rows, const Slot& s) {
+  float shape[4];
+  memcpy(shape, rows + kShapeAt, sizeof(shape));
   const float flattening = 1.0f - shape[2];
   if (!(fabsf(flattening) <= kMostFlat) || !(fabsf(shape[1] - 1.0f - flattening) < 1e-5f)) return;  // not a body's shape
   Picture p;
   memcpy(p.rgba, rgba, kPaletteBytes);
-  p.flattening = flattening;
+  memcpy(&p.number, rows, sizeof(p.number));
   p.utc = s.utc;
-  const uint64_t id = Fnv1a(p.rgba, kPaletteBytes) ^ (Fnv1a(&p.flattening, sizeof(float)) * 31);
+  const uint64_t id = Fnv1a(p.rgba, kPaletteBytes) ^ (Fnv1a(&p.number, sizeof(p.number)) * 31);
   ULONGLONG& last = r_seen[id];
   // Copies come back in any order: an earlier draw of the same picture is no new view of it.
   const bool still = last && s.at < last + kSameViewMs;
@@ -226,13 +222,13 @@ void Poll(ID3D11DeviceContext* c) {
   const ULONGLONG now = GetTickCount64();
   for (Slot& s : r_slots) {
     if (!s.busy) continue;
-    D3D11_MAPPED_SUBRESOURCE palette{}, shape{};
+    D3D11_MAPPED_SUBRESOURCE palette{}, rows{};
     if (FAILED(c->Map(s.palette, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &palette))) {
       if (now - s.at < kGiveUpMs) continue;
     } else {
-      if (SUCCEEDED(c->Map(s.shape, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &shape))) {
-        Take(static_cast<const uint8_t*>(palette.pData), static_cast<const float*>(shape.pData), s);
-        c->Unmap(s.shape, 0);
+      if (SUCCEEDED(c->Map(s.rows, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &rows))) {
+        Take(static_cast<const uint8_t*>(palette.pData), static_cast<const uint8_t*>(rows.pData), s);
+        c->Unmap(s.rows, 0);
       } else if (now - s.at < kGiveUpMs) {
         c->Unmap(s.palette, 0);
         continue;
@@ -278,6 +274,18 @@ bool Append(const std::wstring& path, const std::string& text) {
 
 }  // namespace
 
+void GiantsForgetDevice() {
+  for (Slot& s : r_slots) {
+    if (s.palette) s.palette->Release();
+    if (s.rows) s.rows->Release();
+    s = Slot{};
+  }
+  InterlockedExchange(&g_giantsPending, 0);
+  if (r_ctx1) r_ctx1->Release();
+  r_ctx1 = nullptr;
+  r_dev = nullptr;
+}
+
 void GiantsBeforeDraw(ID3D11DeviceContext* ctx, uint64_t ps) {
   __try {
     Look(ctx, ps);
@@ -314,9 +322,9 @@ void GiantsWorker(const std::wstring& dir, bool on) {
   std::string text;
   if (!w_lines) text = "edexo_hud gas giants\t" + Utc(pictures.front().utc) + "\n";
   for (const Picture& p : pictures) {
-    char flat[32];
-    sprintf_s(flat, "\t%.9g\t", p.flattening);
-    text += Utc(p.utc) + flat;
+    char number[16];
+    sprintf_s(number, "\t%08X\t", p.number);
+    text += Utc(p.utc) + number;
     for (UINT i = 0; i < kPaletteBytes; ++i) {
       if (i % 4 == 3) continue;  // alpha
       constexpr char kHex[] = "0123456789abcdef";

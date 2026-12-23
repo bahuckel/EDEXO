@@ -1,13 +1,6 @@
 /** What a gas giant's picture says (src/server/giantPicture.ts): its colours, green or not, and whose it is. */
 import { describe, expect, it } from "vitest";
-import {
-  flatteningOf,
-  indexGiants,
-  matchGiant,
-  readGiantPalette,
-  systemOfPictures,
-  type SpinningBody,
-} from "../src/server/giantPicture.js";
+import { pictureNumber, readGiantPalette } from "../src/server/giantPicture.js";
 import { BROWN, GREEN, giantPalette, type Rgb } from "./helpers/giantPalette.js";
 
 /** The largest difference between two sets of seven colours. */
@@ -47,50 +40,13 @@ describe("the seven colours", () => {
   });
 });
 
-// Scans of real gas giants, and how much the game flattened each in its picture.
-const SEEN: [SpinningBody, number][] = [
-  [{ planetClass: "Sudarsky class III gas giant", massEM: 1510.681885, radius: 75209448, rotationPeriod: 16533.049317 }, 0.0441465378],
-  [{ planetClass: "Sudarsky class II gas giant", massEM: 634.423096, radius: 77225608, rotationPeriod: 38980.405942 }, 0.0202581882],
-  [{ planetClass: "Gas giant with water based life", massEM: 19.921516, radius: 22995894, rotationPeriod: 65418.099398 }, 0.00594377518],
-  [{ planetClass: "Gas giant with ammonia based life", massEM: 108.959602, radius: 60644736, rotationPeriod: 2752085.89794 }, 1.16825104e-5],
-];
-
 describe("whose picture it is", () => {
-  it("the flattening worked out from the scan is the game's", () => {
-    for (const [body, seen] of SEEN) {
-      expect(Math.abs(flatteningOf(body)! / seen - 1)).toBeLessThan(0.006);
-      expect(flatteningOf({ ...body, rotationPeriod: -body.rotationPeriod! })).toBe(flatteningOf(body));
-    }
-    for (const [body, seen] of SEEN.slice(0, 3)) expect(matchGiant(seen, SEEN.map((s) => s[0]))).toEqual({ sure: body });
-  });
-
-  it("no body without a spin, a radius, a mass, or that is no gas giant", () => {
-    const b = SEEN[0]![0];
-    expect(flatteningOf({ ...b, rotationPeriod: 0 })).toBeNull();
-    expect(flatteningOf({ ...b, radius: undefined })).toBeNull();
-    expect(flatteningOf({ ...b, massEM: undefined })).toBeNull();
-    expect(flatteningOf({ ...b, planetClass: "Rocky body" })).toBeNull();
-  });
-
-  it("two that spin and flatten alike are both named, and one that is a little off is none", () => {
-    const [a] = SEEN[1]!;
-    const twin = { ...a, rotationPeriod: a.rotationPeriod! * 1.001 };
-    const e = flatteningOf(a)!;
-    expect(matchGiant(e, [a, twin, SEEN[0]![0]])).toEqual({ either: [a, twin] });
-    expect(matchGiant(e * 1.01, [a])).toBeNull();
-  });
-
-  const giants = (system: number, periods: number[]) =>
-    periods.map((p, i) => ({ ...SEEN[1]![0], rotationPeriod: p, systemAddress: system, bodyId: i + 1 }));
-
-  it("three that fit one system's giants name its map; two, or two systems alike, do not", () => {
-    const one = giants(10, [30000, 34000, 41000, 52000]);
-    const other = giants(20, [31000, 35500, 43000, 60000]);
-    const seen = one.map((b) => flatteningOf(b)!);
-    const index = indexGiants([...one, ...other]);
-    expect(systemOfPictures(seen.slice(0, 3), index)).toBe(10);
-    expect(systemOfPictures(seen.slice(0, 2), index)).toBeNull();
-    expect(systemOfPictures([seen[0]!, seen[0]!, seen[0]!], index)).toBeNull();
-    expect(systemOfPictures(seen, indexGiants([...one, ...giants(30, [30000, 34000, 41000, 52000])]))).toBeNull();
+  /** Worked out apart from the code, in Python. */
+  it("a body's number, from its system's address and its BodyID", () => {
+    expect(pictureNumber(1, 0)).toBe(0x15515fbc);
+    expect(pictureNumber(10_477_373_803, 5)).toBe(0x2d9a9b8f);
+    expect(pictureNumber(1_234_567_890_123, 13)).toBe(0x3dbc03c3);
+    expect(pictureNumber(1_234_567_890_123, 14)).toBe(0xc137f1b4);
+    expect(pictureNumber(9_007_199_254_740_991, 511)).toBe(0x6af95d3f);
   });
 });

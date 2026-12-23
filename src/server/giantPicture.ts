@@ -109,107 +109,18 @@ export function readGiantPalette(rgb: Uint8Array): GiantPicture | null {
   };
 }
 
-/** What a body's shape is worked out from: its journal Scan. */
-export interface SpinningBody {
-  planetClass?: string | null;
-  massEM?: number | null;
-  /** Metres. */
-  radius?: number | null;
-  /** Seconds. */
-  rotationPeriod?: number | null;
-}
-
-const G = 6.674e-11;
-const EARTH_KG = 5.97219e24;
-/** The game flattens no body more than this. */
-const FLATTEST = 1 / 19;
-
 /**
- * How much the game flattens a gas giant (0 = a ball), from its Scan. Near 0.42 x the spin's pull over gravity at the
- * equator, a little more for a light giant; fitted on 1,116 giants, 95 % within 0.05 %. Null without the numbers.
+ * The number the game gives a body's picture: its 64-bit id (the system's address, with the BodyID in the top nine bits)
+ * through Thomas Wang's 64-to-32-bit integer hash. Checked on 1,721 saved pictures of scanned giants. Two of the
+ * galaxy's bodies can share one, but hardly two that one commander scanned: none did among 6,034 giants.
  */
-export function flatteningOf(b: SpinningBody): number | null {
-  if (!b.rotationPeriod || !b.radius || !b.massEM || !/giant/i.test(b.planetClass ?? "")) return null;
-  const kg = b.massEM * EARTH_KG;
-  const q = (((2 * Math.PI) / b.rotationPeriod) ** 2 * b.radius ** 3) / (G * kg);
-  const density = kg / ((4 / 3) * Math.PI * b.radius ** 3) / 1000;
-  return Math.min(FLATTEST, q * (0.410874 + 0.16378 * q + 0.088286 * q * q + (0.017268 + 0.019074 * q) / density));
-}
-
-/** How far a picture may be from its body: a share of the flattening, and the single-precision numbers' own steps. */
-const OWN_SYSTEM_SHARE = 0.002;
-const OTHER_SYSTEM_SHARE = 0.0005;
-const FLOAT_STEPS = 6e-8;
-/** Another giant within this many times the distance allowed could be the one as well. */
-const LOOK_ALIKE = 3;
-/** Pictures that must fit one system's giants before its map counts as the one on screen. */
-const MAP_FITS = 3;
-/** Under this a flattening says too little to name a system by. */
-const MAP_FLATTENING_MIN = 1e-4;
-
-export type GiantMatch<B> = { sure: B } | { either: B[] } | null;
-
-/** The gas giant of one system a picture shows: a sure one, the ones that spin and flatten alike, or none. */
-export function matchGiant<B extends SpinningBody>(flattening: number, bodies: Iterable<B>): GiantMatch<B> {
-  const near: { b: B; d: number; allowed: number }[] = [];
-  for (const b of bodies) {
-    const x = flatteningOf(b);
-    if (x == null) continue;
-    const allowed = x * OWN_SYSTEM_SHARE + FLOAT_STEPS;
-    const d = Math.abs(flattening - x);
-    if (d <= allowed * LOOK_ALIKE) near.push({ b, d, allowed });
-  }
-  if (!near.some((n) => n.d <= n.allowed)) return null;
-  near.sort((a, b) => a.d - b.d);
-  return near.length === 1 ? { sure: near[0]!.b } : { either: near.map((n) => n.b) };
-}
-
-/** Every gas giant by its flattening, to find whose system map a group of pictures is. */
-export interface GiantIndex {
-  flattening: Float64Array;
-  system: Float64Array;
-  body: Float64Array;
-}
-
-export function indexGiants(bodies: Iterable<SpinningBody & { systemAddress: number; bodyId: number }>): GiantIndex {
-  const rows: [x: number, system: number, body: number][] = [];
-  for (const b of bodies) {
-    const x = flatteningOf(b);
-    if (x != null && x >= MAP_FLATTENING_MIN) rows.push([x, b.systemAddress, b.bodyId]);
-  }
-  rows.sort((a, b) => a[0] - b[0]);
-  return {
-    flattening: Float64Array.from(rows, (r) => r[0]),
-    system: Float64Array.from(rows, (r) => r[1]),
-    body: Float64Array.from(rows, (r) => r[2]),
-  };
-}
-
-/**
- * The system whose map drew these pictures (one map draws its giants within seconds): three or more of them fit its
- * giants closely, and no other system's as many. Null when that is not so.
- */
-export function systemOfPictures(flattenings: readonly number[], index: GiantIndex): number | null {
-  const fits = new Map<number, Set<number>>();
-  for (const f of new Set(flattenings)) {
-    if (f < MAP_FLATTENING_MIN) continue;
-    const allowed = f * OTHER_SYSTEM_SHARE + FLOAT_STEPS;
-    let lo = 0;
-    let hi = index.flattening.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (index.flattening[mid]! < f - allowed) lo = mid + 1;
-      else hi = mid;
-    }
-    for (let i = lo; i < index.flattening.length && index.flattening[i]! <= f + allowed; i++) {
-      const s = index.system[i]!;
-      let bodies = fits.get(s);
-      if (!bodies) fits.set(s, (bodies = new Set()));
-      bodies.add(index.body[i]!);
-    }
-  }
-  const ranked = [...fits].sort((a, b) => b[1].size - a[1].size);
-  const best = ranked[0];
-  if (!best || best[1].size < MAP_FITS || ranked[1]?.[1].size === best[1].size) return null;
-  return best[0];
+export function pictureNumber(systemAddress: number, bodyId: number): number {
+  let k = BigInt.asUintN(64, BigInt(systemAddress) + (BigInt(bodyId) << 55n));
+  k = BigInt.asUintN(64, ~k + (k << 18n));
+  k ^= k >> 31n;
+  k = BigInt.asUintN(64, k * 21n);
+  k ^= k >> 11n;
+  k = BigInt.asUintN(64, k + (k << 6n));
+  k ^= k >> 22n;
+  return Number(BigInt.asUintN(32, k));
 }

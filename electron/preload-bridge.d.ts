@@ -83,6 +83,8 @@ interface CockpitHudSettings {
   edit: number;
   /** The DLL's gas giant scanner (native/edexo-hud/src/giants.h); works with the cockpit HUD off. */
   giants: boolean;
+  /** Faded out while the game shows a panel, a map or a menu (Status.json GuiFocus); on by default. */
+  hideFocus: boolean;
   slots: CockpitHudSlot[];
   file?: string | null;
   fileFound?: boolean;

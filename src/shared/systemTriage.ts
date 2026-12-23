@@ -26,7 +26,8 @@
  * the thing that was already tried. Leave such rows unscored and let `coverage` say so.
  */
 import type { BodyComputed } from "./types.js";
-import { footfallCertainty, settledMultiplier } from "./footfallValue.js";
+import { bodyFootfallOf } from "./exoFilter.js";
+import { settledMultiplier } from "./footfallValue.js";
 
 /**
  * Median minutes from dropping out of supercruise to touchdown. Measured, 299 landings.
@@ -347,14 +348,7 @@ export function triageInputsFromBodies(bodies: BodyComputed[]): TriageBodyInput[
         signalCount: b.state.biologicalSignals ?? null,
         distanceLs: b.mergedScan?.distanceFromArrivalLs ?? null,
         // The glance bar's ×5 (payoutHeadline): the settled footfall answer, the server's `mult` only when unknown.
-        multiplier: b.exoPayoutRange
-          ? (settledMultiplier(
-              footfallCertainty({
-                journalWasFootfalled: b.exoPayoutRange.journalWasFootfalled,
-                commanderFirstFootfall: b.exoPayoutRange.commanderFirstFootfall,
-              }),
-            ) ?? b.exoPayoutRange.mult)
-          : 1,
+        multiplier: settledMultiplier(bodyFootfallOf(b)) ?? b.exoPayoutRange?.mult ?? 1,
         certain: b.genusCertainty?.status === "certain",
         candidates: shown.map((m) => ({
           speciesId: m.entry.id,

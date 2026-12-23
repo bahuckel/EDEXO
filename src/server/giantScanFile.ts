@@ -1,7 +1,7 @@
 /**
  * The file edexo_hud.dll's gas giant scanner writes (native/edexo-hud/src/giants.h), read as it grows: a first line
- * naming the game session, then one line per picture, tab-separated: when it was drawn (UTC), how much the game
- * flattened the body, and the palette's 256 colours in hex. The DLL starts the file afresh each game session.
+ * naming the game session, then one line per picture, tab-separated: when it was drawn (UTC), the body's
+ * number (giantPicture.ts pictureNumber), and the palette's 256 colours in hex. The DLL starts the file afresh each game session.
  */
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import path from "node:path";
@@ -14,18 +14,17 @@ export function giantScanFile(env: NodeJS.ProcessEnv = process.env): string | nu
 export interface DrawnGiant {
   /** Milliseconds since 1970. */
   at: number;
-  flattening: number;
+  number: number;
   rgb: Uint8Array;
 }
 
 /** One line of the file; null for the first line and anything broken. */
 export function parseDrawnGiant(line: string): DrawnGiant | null {
-  const [utc, flat, hex] = line.trimEnd().split("\t");
+  const [utc, number, hex] = line.trimEnd().split("\t");
   const at = Date.parse(utc ?? "");
-  const flattening = flat ? Number(flat) : NaN;
-  if (!Number.isFinite(at) || !Number.isFinite(flattening)) return null;
+  if (!Number.isFinite(at) || !/^[0-9a-f]{8}$/i.test(number ?? "")) return null;
   if (hex?.length !== PALETTE_ENTRIES * 6 || !/^[0-9a-f]+$/i.test(hex)) return null;
-  return { at, flattening, rgb: Buffer.from(hex, "hex") };
+  return { at, number: parseInt(number!, 16), rgb: Buffer.from(hex, "hex") };
 }
 
 /** The most read in one go: a long session's file is taken in pieces. */
