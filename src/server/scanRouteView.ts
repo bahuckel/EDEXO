@@ -12,6 +12,7 @@
 import type { ExplorationScanRecord, RemoteSystemRecord } from "../shared/types.js";
 import type { ScanRouteBodyDTO, ScanRouteDTO } from "../shared/dto/routeSystem.js";
 import type { GameStateStore } from "./gameState.js";
+import type { GreenGiantPictures } from "./greenGiants.js";
 import { METRES_PER_LS, parentIds, systemPositions, systemViewPositions } from "../shared/orbitPositions.js";
 import { shortestScanRoute } from "../shared/scanRoute.js";
 import { bodyScanValueCredits, starScanValueCredits } from "./explorationValue.js";
@@ -93,6 +94,8 @@ export interface ScanRouteInput {
   work?: ScanWorkModel;
   /** What the journal saw done in this system since arriving (the current system only, else left out): for his pace. */
   done?: readonly ScanDone[];
+  /** A gas giant's cloud colours read from the game, by body key (giantScans.ts). */
+  giantColours?: GreenGiantPictures["coloursOf"];
 }
 
 /** The body the ship is at when `addr` is the current system (GameStateStore.currentBodyKey), else null. */
@@ -155,6 +158,7 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
           : { kind: "planet", planetClass: r.planetClass, terraformable: isTerraformableState(r.terraformState), massEM: r.massEM ?? 1 },
       );
     const b = bio.get(r.bodyId);
+    const colours = /giant/i.test(r.planetClass ?? "") ? input.giantColours?.(key) : null;
     const dssTarget = !star && !mapped && (dssCr ?? 0) >= minDssCr;
     const bioLeft = !!b && (b.signals ?? 0) > 0 && b.left;
     const bioTarget = bioLeft && (b!.cr ?? 0) >= bioMinCr;
@@ -185,6 +189,7 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
       tempK: star ? null : (r.surfaceTemperature ?? null),
       ...(!star && r.edsmHydrated && !r.tempPrecise ? { edsmTemp: true } : {}),
       massEM: star ? null : (r.massEM ?? null),
+      ...(colours ? { giantColours: colours } : {}),
       fssCr,
       dssCr,
       mapped,
@@ -335,6 +340,7 @@ export interface ScanRouteOptions {
   codexOn: boolean;
   work?: ScanWorkModel;
   done?: readonly ScanDone[];
+  giantColours?: GreenGiantPictures["coloursOf"];
 }
 
 /**

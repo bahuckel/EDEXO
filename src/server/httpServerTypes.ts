@@ -13,6 +13,7 @@ import type { NamedStarPrediction } from "./procgenChecks.js";
 import type { SearchEdsmSystemsResult } from "./edsmSystemHydration.js";
 import type { GreenGiantVerdict } from "../shared/greenGasGiant.js";
 import type { OwnGreenGiant } from "./galaxyLayers.js";
+import type { GreenGiantPictures } from "./greenGiants.js";
 import type { SavedBoxelsService } from "./savedBoxels.js";
 import type { Here, NeutronLive } from "./neutronLive.js";
 import type { FieldGuideDTO } from "../shared/fieldGuide.js";
@@ -62,6 +63,7 @@ import type { EddnFind } from "../shared/eddnWatchRules.js";
 import type { WatchFeedPage, WatchFeedQuery } from "./eddn/watchFeed.js";
 import type { GalacticRecordsStatusDTO } from "./galacticRecords.js";
 import type { AppView } from "./appViews.js";
+import type { HudDllAutoDTO, HudDllFolderDTO } from "./hudDllInstall.js";
 
 export type { AppView } from "./appViews.js";
 
@@ -180,6 +182,8 @@ export interface HttpServerOptions {
    */
   getWhatsNew?: (any: boolean) => Promise<WhatsNewDTO>;
   markWhatsNewSeen?: () => void;
+  /** For GET /api/hud-dll: what the DLL's update by itself has to tell about a game folder (hudDllAutoUpdate.ts). */
+  hudDllAuto?: (folder: HudDllFolderDTO) => HudDllAutoDTO | null;
   /** GET /api/app/diagnostics — Options' Copy diagnostics, plain text with nothing private (diagnostics.ts). */
   getDiagnostics?: () => Promise<string>;
   /**
@@ -253,6 +257,8 @@ export interface HttpServerOptions {
   onNeutronVerdict?: (v: { address: number; system: string; chance: number; neutron: boolean }) => { flown: boolean };
   /** Green gas giants the commander confirmed that edGGG does not list, for the galaxy map's layer. */
   ownGreenGiants?: () => readonly OwnGreenGiant[];
+  /** A gas giant's cloud colours read from the game, by body key, for the scan route's pictures. */
+  giantColours?: GreenGiantPictures["coloursOf"];
   /** Where a system is, from the journals' StarPos, for a new bookmark. */
   systemPositionOf?: (systemAddress: number) => { x: number; y: number; z: number } | null;
   setNotifyPrefs?: (raw: unknown) => NotifySettingsDTO;

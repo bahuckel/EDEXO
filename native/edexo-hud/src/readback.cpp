@@ -1,6 +1,8 @@
 // readback.h: reading a settings file and a piece of a GPU buffer.
 #include "readback.h"
 
+#include <share.h>
+
 #include <cstdio>
 
 namespace {
@@ -11,9 +13,10 @@ std::wstring Trim(const std::wstring& s) {
 }
 }  // namespace
 
-void ReadIniFile(const std::wstring& path, const std::function<void(const std::wstring&, const std::wstring&)>& on) {
-  FILE* f = nullptr;
-  if (_wfopen_s(&f, path.c_str(), L"rt, ccs=UTF-8") != 0 || !f) return;
+bool ReadIniFile(const std::wstring& path, const std::function<void(const std::wstring&, const std::wstring&)>& on) {
+  // shared: EDEXO may read or write it at the same moment (_wfopen_s would ask for it alone)
+  FILE* f = _wfsopen(path.c_str(), L"rt, ccs=UTF-8", _SH_DENYNO);
+  if (!f) return false;
   wchar_t line[1024];
   while (fgetws(line, 1024, f)) {
     std::wstring l = line;
@@ -23,6 +26,7 @@ void ReadIniFile(const std::wstring& path, const std::function<void(const std::w
     if (eq != std::wstring::npos) on(Trim(l.substr(0, eq)), Trim(l.substr(eq + 1)));
   }
   fclose(f);
+  return true;
 }
 
 bool ReadBuffer(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11Buffer* b, UINT offset, UINT bytes,

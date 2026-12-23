@@ -129,7 +129,7 @@ async function useElectron(p, back) {
 async function useD3d(p) {
   setLook(p.look);
   const r = await window.edexoElectron?.setCockpitHud?.(p.hud);
-  if (!r || !r.ok) throw new Error((r && r.error) || "The d3d11 HUD is set from the EDEXO app.");
+  if (!r || !r.ok) throw new Error((r && r.error) || "The cockpit HUD is set from the EDEXO app.");
   await loadCockpitTab();
 }
 

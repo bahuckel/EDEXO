@@ -22,6 +22,7 @@ import { createBackupService } from "./backupService.js";
 import { APP_USER_AGENT, APP_VERSION } from "./appVersion.js";
 import { buildEncyclopediaPayload, getCachedSpeciesDatabase, getCachedPrices } from "./speciesDb.js";
 import { createGamePresence } from "./gamePresence.js";
+import { createHudDllAutoUpdate } from "./hudDllAutoUpdate.js";
 import { buildFieldGuide } from "./fieldGuide.js";
 import { getProjectRoot, resolveUserSettingsJsonPath } from "./paths.js";
 import { persistJournalDirPreference } from "./journalDirPreference.js";
@@ -127,6 +128,7 @@ export function createJournalServices(ctx: BootContext): void {
     projectRoot,
     settingsDir: path.dirname(resolveUserSettingsJsonPath()),
     notices,
+    giantScans: ctx.giantScans,
     push,
   });
 
@@ -279,6 +281,8 @@ export function createAppServices(ctx: BootContext): void {
   gamePresence.onChange((running) => {
     store.gameRunning = running;
   });
+  // The cockpit HUD's DLL in the game folder, kept up to date while the game is closed (started in edexoBootRun.ts).
+  ctx.hudDllAuto = createHudDllAutoUpdate();
 
   ctx.backupService = createBackupService({
     appDataDir: path.dirname(ctx.userSettingsPath),

@@ -483,17 +483,47 @@ option:focus-visible::checkmark {
 .cmdr-pick__note--warn {
   color: #ffd23f;
 }
-/* A split button that stays one tile wide (Exomastery), so the tiles keep their pairs. */
-.launcher-actions > .btn-split.btn-split--tile {
-  grid-column: auto;
+/* Settings: one row across, quieter than the four above it (launcher/settings.js). */
+.launcher-actions > .btn-settings {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 0;
 }
-.btn-split--tile .btn-split-main {
-  padding: 12px 12px;
+.btn-settings .glyph {
+  flex: 0 0 18px;
+  margin: 0;
 }
-.btn-split--tile .btn-split-menu {
-  min-width: 17rem;
+#settingsModal .launcher-actions {
+  margin: 12px 0 0;
 }
-
+#settingsModal .btn {
+  min-height: 72px;
+}
+#settingsModal #settingsClose {
+  min-height: 0;
+  margin-top: 14px;
+}
+/* One dialog in sight: the one opened from another takes its place, and that one is back when it closes. */
+.modal-bg.on:has(~ .modal-bg.on) > .modal {
+  visibility: hidden;
+}
+.settings-app {
+  margin-top: 14px;
+  padding-top: 2px;
+  border-top: 1px solid var(--hud-faint);
+}
+.settings-app .tray-pref {
+  margin-top: 12px;
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+  color: var(--hud-text);
+}
+.settings-app .tray-note {
+  font-size: 0.72rem;
+  color: var(--hud-hi);
+}
 /* ---- buttons: primary (filled), tile (holo) ----------------------------------------------- */
 .btn {
   --cut: 10px;
@@ -727,6 +757,12 @@ option:focus-visible::checkmark {
     transform: translateY(-6px) scaleY(0.96);
   }
 }
+/* The same list lying open in a dialog (Exomastery). */
+.btn-split-menu.btn-list {
+  position: static;
+  margin: 12px 0;
+  box-shadow: none;
+}
 .btn-split-menu button[hidden] {
   display: none;
 }
@@ -761,7 +797,7 @@ option:focus-visible::checkmark {
 .btn-split-menu button[aria-current="true"] {
   border-left-color: var(--hud);
 }
-/* Import Spansh export when a newer export is on disk (the arrow glows too; owner, 2026-09-29). */
+/* Import Spansh export when a newer export is on disk (the Exomastery tile glows too; owner, 2026-09-29). */
 .btn-split-menu button.btn--attn {
   border-left-color: #ffd23f;
 }
@@ -937,7 +973,7 @@ option:focus-visible::checkmark {
   user-select: all;
 }
 .foot-coffee-row {
-  margin: 10px 0 0;
+  margin: 22px 0 0;
   text-align: center;
   font-size: 0.6rem;
   letter-spacing: 0.18em;
@@ -950,16 +986,6 @@ option:focus-visible::checkmark {
 .foot-coffee:hover,
 .foot-coffee:focus-visible {
   text-decoration: underline;
-}
-.foot {
-  margin-top: 22px;
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  font-size: 0.6rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--hud-dim);
 }
 
 /* ---- modals ------------------------------------------------------------------------------ */
@@ -1159,21 +1185,30 @@ input[type="checkbox"] {
   cursor: pointer;
   flex-shrink: 0;
 }
+/* The HUDs by name, two in a row; what each one is comes on hover. */
 .overlay-menu-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 12px 0 14px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 10px 0 14px;
 }
-.overlay-menu-grid .btn {
+.overlay-menu-grid[hidden] {
+  display: none;
+}
+.modal .overlay-menu-grid .btn {
+  --cut: 7px;
   margin: 0;
   min-height: 0;
-  padding: 10px 14px;
+  padding: 8px 10px;
+}
+.overlay-menu-grid .btn .btn-lines strong {
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
 }
 .overlay-pick-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   width: 100%;
 }
 .overlay-check {
@@ -1496,22 +1531,41 @@ input[type="checkbox"] {
 .hud-group[open] {
   padding-bottom: 6px;
 }
+/* A fold's own second page: what is rarely touched (2026-12-23). */
+.hud-more {
+  margin: 8px 0 0;
+  border-top: 0;
+}
+.hud-more > summary {
+  padding: 4px 2px;
+  letter-spacing: 0.08em;
+  text-transform: none;
+  color: var(--hud-hi);
+  opacity: 0.85;
+}
+.hud-more[open] {
+  margin-left: 2px;
+  padding-left: 10px;
+  border-left: 1px solid var(--hud-faint);
+}
 .hud-sub {
   margin: 0 0 4px 12px;
   padding-left: 10px;
   border-left: 1px solid var(--hud-faint);
 }
-.hud-set-row--stack {
+.hud-set-row.hud-set-row--stack {
   flex-direction: column;
   align-items: flex-start;
 }
 .hud-settings h4 {
-  margin: 6px 0 8px;
-  font-size: 0.62rem;
+  margin: 14px 0 6px;
+  font-size: 0.74rem;
   font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--hud);
+  letter-spacing: 0.04em;
+  color: var(--hud-hi);
+}
+.hud-settings summary + h4 {
+  margin-top: 4px;
 }
 .hud-set-row {
   display: flex;
@@ -1528,6 +1582,14 @@ input[type="checkbox"] {
   gap: 8px;
   cursor: pointer;
 }
+/* A button in a row is a small one. */
+.modal .hud-set-row .btn.secondary {
+  width: auto;
+  padding: 7px 12px;
+  font-size: 0.72rem;
+}
+.ck-pads select,
+.ck-pads input[type="number"],
 .hud-set-row select,
 .hud-set-row input[type="number"],
 .hud-set-row input[type="text"] {
@@ -1540,6 +1602,8 @@ input[type="checkbox"] {
   min-width: 9rem;
   clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
 }
+.ck-pads select:focus,
+.ck-pads input:focus,
 .hud-set-row select:focus,
 .hud-set-row input:focus {
   outline: none;
@@ -1641,12 +1705,12 @@ input[type="checkbox"] {
 .backup-risk strong {
   font-weight: 700;
 }
-/* The Backups tile's line in the colour of the folder warning (owner, 2026-09-29). */
-#backupSub.backup-sub--red {
+/* The Backups tile's line in the colour of the folder warning (owner, 2026-09-29), and the Settings button's with it. */
+.btn .btn-lines span.subline.backup-sub--red {
   color: var(--ed-bad);
   opacity: 1;
 }
-#backupSub.backup-sub--yellow {
+.btn .btn-lines span.subline.backup-sub--yellow {
   color: #ffd23f;
   opacity: 1;
 }
@@ -1690,7 +1754,7 @@ input[type="checkbox"] {
   padding: 4px 8px;
   font-size: 0.64rem;
 }
-/* The Overlay dialog's two tabs, Electron and d3d11 (owner, 2026-12-14): the Show / Hide switch's look. */
+/* The Overlay dialog's two tabs, over the game and in the cockpit (owner, 2026-12-14): the Show / Hide switch's look. */
 .hud-vis.overlay-tabs {
   display: flex;
   margin: 0 0 12px;
@@ -1698,6 +1762,15 @@ input[type="checkbox"] {
 .hud-vis.overlay-tabs .hud-vis-btn {
   flex: 1;
   padding: 7px 12px;
+}
+.overlay-tabs small {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.64rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  opacity: 0.75;
 }
 .hud-vis.overlay-tabs .hud-vis-btn[aria-pressed="true"] {
   cursor: default;
@@ -1709,8 +1782,12 @@ input[type="checkbox"] {
 }
 #ovPaneD3d #ovSharedSettings {
   margin-top: 10px;
-  border-top: 1px solid var(--hud-dim);
   padding-top: 4px;
+}
+.ck-sections-title {
+  margin: 12px 0 0;
+  font-size: 0.78rem;
+  color: var(--hud-hi);
 }
 /* HUD slots: the picked one lit, + Add and Remove beside them. */
 .ck-slots {
@@ -1730,9 +1807,7 @@ input[type="checkbox"] {
 }
 /* Both HUDs' settings to a file and from one, under the two tabs. */
 .hud-file {
-  margin: 10px 0 4px;
-  padding-top: 6px;
-  border-top: 1px solid var(--hud-faint);
+  margin-bottom: 14px;
 }
 .hud-file__buttons {
   display: inline-flex;
@@ -1743,18 +1818,6 @@ input[type="checkbox"] {
 }
 .ck-slot-bar .hud-vis-btn {
   min-width: 2.4rem;
-}
-/* The section rows' drawer: closed, it still says what is on. */
-.overlay-sections > summary .overlay-sections-count {
-  margin-left: 0.6em;
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  text-transform: none;
-  color: var(--hud-text);
-  opacity: 0.8;
-}
-.overlay-sections .overlay-menu-grid {
-  margin-top: 6px;
 }
 .hud-set-row input[type="range"] {
   flex: 1;
@@ -1816,6 +1879,150 @@ input[type="checkbox"] {
   border-color: var(--hud-dim);
   opacity: 0.5;
   cursor: default;
+}
+
+/* The cockpit HUD's two joysticks, side by side (hudCockpitPad.js). */
+.ck-pads {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 10px 0 12px;
+}
+.ck-pad-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ck-pad-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 1.9rem;
+  max-width: 100%;
+  font-size: 0.8rem;
+}
+.ck-pad {
+  position: relative;
+  box-sizing: border-box;
+  width: min(9.6rem, 100%);
+  aspect-ratio: 1;
+  margin: 4px 0;
+  border: 1px solid var(--hud-dim);
+  border-radius: 50%;
+  background:
+    linear-gradient(var(--hud-faint), var(--hud-faint)) center / 1px 46% no-repeat,
+    linear-gradient(var(--hud-faint), var(--hud-faint)) center / 46% 1px no-repeat,
+    radial-gradient(circle, rgba(0, 0, 0, 0.55) 0 46%, rgba(0, 0, 0, 0.3) 47% 100%);
+}
+.ck-pad-arrow {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.4rem;
+  height: 2rem;
+  padding: 0;
+  color: var(--hud);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ck-pad-arrow::before {
+  content: "";
+  width: 1rem;
+  height: 0.62rem;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.ck-pad-arrow--up {
+  top: 0.1rem;
+  left: calc(50% - 1.2rem);
+}
+.ck-pad-arrow--down {
+  bottom: 0.1rem;
+  left: calc(50% - 1.2rem);
+  transform: rotate(180deg);
+}
+.ck-pad-arrow--left {
+  top: calc(50% - 1rem);
+  left: -0.1rem;
+  transform: rotate(-90deg);
+}
+.ck-pad-arrow--right {
+  top: calc(50% - 1rem);
+  right: -0.1rem;
+  transform: rotate(90deg);
+}
+.ck-pad-arrow:hover,
+.ck-pad-arrow:focus-visible {
+  color: var(--hud-hi);
+  outline: none;
+  filter: drop-shadow(0 0 5px var(--hud));
+}
+.ck-pad-arrow:active::before {
+  transform: scale(0.82);
+}
+/* The swing and the slant go one way only. */
+.ck-pad--sideways .ck-pad-arrow--up,
+.ck-pad--sideways .ck-pad-arrow--down {
+  display: none;
+}
+.ck-knob {
+  position: absolute;
+  top: calc(50% - 1.4rem);
+  left: calc(50% - 1.4rem);
+  width: 2.8rem;
+  height: 2.8rem;
+  padding: 0;
+  background: radial-gradient(circle at 38% 32%, var(--hud-hi), var(--hud) 45%, var(--hud-dim) 100%);
+  border: 1px solid var(--hud);
+  border-radius: 50%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+  cursor: grab;
+  touch-action: none;
+  transition: transform 0.12s ease-out;
+}
+.ck-knob--held {
+  cursor: grabbing;
+  transition: none;
+  box-shadow: 0 0 14px var(--hud);
+}
+.ck-pad-arrow:disabled,
+.ck-knob:disabled {
+  cursor: default;
+  filter: grayscale(0.6);
+  opacity: 0.4;
+}
+.ck-pad-num {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 9.6rem;
+  max-width: 100%;
+  font-size: 0.8rem;
+}
+.ck-pad-num[hidden] {
+  display: none;
+}
+.ck-pad-num label {
+  white-space: nowrap;
+}
+.ck-pad-num input[type="number"] {
+  box-sizing: border-box;
+  width: 4.4rem;
+  min-width: 0;
+  padding: 3px 7px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+.ck-pad-num input[type="number"]::-webkit-inner-spin-button {
+  appearance: none;
 }
 
 /* Show / Hide: a two-way switch, the current state lit (owner, 2026-09-28). */
@@ -1985,11 +2192,27 @@ input[type="checkbox"] {
   border-left-width: 3px;
   background: rgba(217, 130, 43, 0.09);
 }
-/* The d3d11 tab's "EDEXO's DLL in the game" box (hudDllInstall.js): one row per game folder. */
+/* The d3d11 tab's "EDEXO's DLL in the game" box (hudDllInstall.js): a fold, one row per game folder inside. */
 .hud-dll {
   margin: 8px 0 10px;
-  padding: 8px 10px;
+  padding: 7px 10px;
   border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+}
+.hud-dll > summary {
+  cursor: pointer;
+  font-size: 0.78rem;
+  color: var(--hud-text);
+}
+.hud-dll[open] > summary {
+  margin-bottom: 8px;
+}
+.hud-dll-sum {
+  margin-left: 0.5em;
+  color: var(--hud-hi);
+  opacity: 0.85;
+}
+.hud-dll[open] .hud-dll-sum {
+  display: none;
 }
 .hud-dll .hint {
   margin: 0 0 6px;
@@ -2042,17 +2265,6 @@ input[type="checkbox"] {
 }
 .hud-dll-steps li {
   margin-bottom: 4px;
-}
-/* "Experimental" beside a HUD setting that is still being tested (screen marker, pitch reader). */
-.hud-exp {
-  margin-left: 6px;
-  padding: 0 5px;
-  border: 1px solid currentColor;
-  font-size: 0.72em;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--warn, #e0a030);
-  vertical-align: middle;
 }
 .hud-hint {
   margin: 6px 0 0;

@@ -3,6 +3,7 @@
  * body with, giantScans.ts reads it): its seven cloud colours, whether the game left it green, and which scanned body
  * it is. Pure sums; measured on 1,835 kept palettes of all eight classes.
  */
+import { isDefaultGreen } from "../shared/giantColours.js";
 
 /** Entries in a palette's row: 255 is the lowest cloud layer, 0 the highest. */
 export const PALETTE_ENTRIES = 256;
@@ -45,8 +46,6 @@ const WEIGHTS: Float64Array[] = Array.from({ length: PALETTE_ENTRIES }, (_, entr
 const GIANT_LEFTOVER_MAX = 0.4;
 /** Fewer entries than this between 0 and 255 in one colour: all of them count. */
 const FEW_ENTRIES = 40;
-/** Green over the larger of red and blue: the default green peaks near 200, any other cloud colour stays under 5. */
-const GREEN_OVER = 100;
 
 /** Least squares through the 7 x 7 normal equations (Gauss with row swaps); null when they do not settle it. */
 function solve(entries: readonly number[], value: (entry: number) => number): number[] | null {
@@ -105,7 +104,7 @@ export function readGiantPalette(rgb: Uint8Array): GiantPicture | null {
   const round = (v: number) => Math.round(v * 10) / 10 + 0;
   return {
     colours: Array.from({ length: GIANT_LAYERS }, (_, i): GiantColour => [round(layers[0]![i]!), round(layers[1]![i]!), round(layers[2]![i]!)]),
-    green: all.some((e) => rgb[e * 3 + 1]! - Math.max(rgb[e * 3]!, rgb[e * 3 + 2]!) > GREEN_OVER),
+    green: all.some((e) => isDefaultGreen([rgb[e * 3]!, rgb[e * 3 + 1]!, rgb[e * 3 + 2]!])),
   };
 }
 

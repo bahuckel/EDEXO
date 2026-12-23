@@ -27,8 +27,9 @@ afterEach(() => {
 function setup() {
   const notices = createNoticesService({ filePath: null });
   const push = vi.fn();
-  const start = () => startOwnerExtra({ projectRoot: root, settingsDir: root, notices, push });
-  return { notices, push, start };
+  const add = vi.fn();
+  const start = () => startOwnerExtra({ projectRoot: root, settingsDir: root, notices, giantScans: { add }, push });
+  return { notices, push, add, start };
 }
 const MODULE = `export function start(api) {
   api.onLine((line) => {
@@ -64,6 +65,14 @@ describe("the owner's extra module", () => {
     expect((globalThis as { ownerExtraStopped?: boolean }).ownerExtraStopped).toBe(true);
     line("Screenshot");
     expect(notices.list()).toHaveLength(1);
+  });
+
+  it("hands gas giant pictures over to the scanner's", async () => {
+    const { add, start } = setup();
+    writeFileSync(path.join(root, OWNER_EXTRA_FILE), `export const start = (api) => api.addGiantPictures([{ at: 1, number: 2, colours: [], green: false }]);`);
+    writeFileSync(path.join(root, OWNER_TOOLS_FLAG), "");
+    await start();
+    expect(add).toHaveBeenCalledWith([{ at: 1, number: 2, colours: [], green: false }]);
   });
 
   it("a broken one is logged and left out", async () => {

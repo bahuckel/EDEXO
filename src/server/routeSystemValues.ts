@@ -17,7 +17,7 @@ import type { GameStateStore } from "./gameState.js";
 import { bodyScanValueCredits, starScanValueCredits, systemHonkCredits, type HonkBody } from "./explorationValue.js";
 import { explorationRecordIsStellar } from "./explorationStellar.js";
 import { isTerraformableState } from "../shared/terraformState.js";
-import { EDEXO_API_NO_RECORD, fetchRemoteSystem, readRemoteSystemsCache, remoteBodyStates, remoteFromEdexoApiDump } from "./remoteSystems.js";
+import { EDEXO_API_NO_RECORD, fetchRemoteSystem, readRemoteSystemsCache, remoteBodyStates, remoteFromEdexoApiDump, withRemoteSystem } from "./remoteSystems.js";
 import { edexoApiSystemDumps } from "./edexoApiRemoteSystem.js";
 import { notableTagForRecord } from "./snapshotSystemInfo.js";
 import { computeBodyUncached } from "./bodyComputeCore.js";
@@ -105,10 +105,8 @@ export function systemScanValues(records: readonly ExplorationScanRecord[]): {
  */
 export function routeSystemValues(store: GameStateStore, sys: RemoteSystemRecord): RouteSystemValuesDTO {
   const scan = systemScanValues(sys.records);
-  const had = store.remoteSystems.get(sys.systemAddress);
-  store.remoteSystems.set(sys.systemAddress, sys);
   const bio = new Map<number, Pick<RouteSystemBodyDTO, "bioSignals" | "bioCr" | "species" | "codexNew" | "codexFirst">>();
-  try {
+  withRemoteSystem(store, sys, () => {
     const db = getCachedSpeciesDatabase();
     const prices = getCachedPrices();
     for (const state of remoteBodyStates(sys)) {
@@ -133,10 +131,7 @@ export function routeSystemValues(store: GameStateStore, sys: RemoteSystemRecord
         ...likelyCodex(computed.matches),
       });
     }
-  } finally {
-    if (had) store.remoteSystems.set(sys.systemAddress, had);
-    else store.remoteSystems.delete(sys.systemAddress);
-  }
+  });
   const names = new Map(sys.records.map((r) => [r.bodyId, r.bodyName]));
   const out: RouteSystemBodyDTO[] = [];
   for (const id of new Set([...scan.bodies.keys(), ...bio.keys()])) {

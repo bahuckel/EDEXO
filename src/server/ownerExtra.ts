@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { JournalLine } from "../shared/types.js";
+import type { EarlierPicture, GiantScans } from "./giantScans.js";
 import type { NoticesService, OwnerExtraNotice } from "./notices.js";
 import { onLiveJournalLine } from "./journalTap.js";
 import { ownerToolsOn } from "./ownerTools.js";
@@ -20,6 +21,8 @@ export interface OwnerExtraApi {
   onLine(fn: (line: JournalLine) => void): void;
   /** Puts a notice into the mail icon, once per id, ever; true when it was added (then it is sent to the windows). */
   notify(n: OwnerExtraNotice, at: string): boolean;
+  /** Hands over gas giant pictures read before EDEXO's own scanner was there (giantScans.ts). */
+  addGiantPictures(pictures: readonly EarlierPicture[]): void;
 }
 
 /** What the module exports: starts it, and may return what stops it. */
@@ -29,6 +32,7 @@ export async function startOwnerExtra(d: {
   projectRoot: string;
   settingsDir: string;
   notices: Pick<NoticesService, "announceOwnerExtra">;
+  giantScans: Pick<GiantScans, "add">;
   push: () => void;
 }): Promise<() => void> {
   const file = path.join(d.projectRoot, OWNER_EXTRA_FILE);
@@ -47,6 +51,7 @@ export async function startOwnerExtra(d: {
         if (added) d.push();
         return added;
       },
+      addGiantPictures: (pictures) => d.giantScans.add(pictures),
     });
     if (stopModule) offs.push(stopModule);
   } catch (e) {

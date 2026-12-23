@@ -123,6 +123,17 @@ describe("the scan view", () => {
     atMs: EPOCH,
   };
 
+  it("gives a gas giant the cloud colours read from the game, and asks for no other body's", () => {
+    const seven = Array.from({ length: 7 }, (_, i): [number, number, number] => [i, i, i]);
+    const giant = (id: number) => rec(id, { planetClass: "Sudarsky class II gas giant", massEM: 300, parents: [{ Star: 0 }], ...orbit(900) });
+    const asked: string[] = [];
+    const giantColours = (key: string) => (asked.push(key), key.endsWith(":4") ? seven : null);
+    const v = buildScanRoute({ ...input, records: [...input.records, giant(4), giant(5)], giantColours });
+    expect(v.bodies.find((b) => b.id === 4)!.giantColours).toEqual(seven);
+    expect(v.bodies.filter((b) => "giantColours" in b).map((b) => b.id)).toEqual([4]);
+    expect(asked.map((k) => k.split(":")[1])).toEqual(["4", "5"]);
+  });
+
   it("routes the planets worth mapping and the bodies with biology, from the arrival star", () => {
     const v = buildScanRoute(input);
     expect(v.startId).toBe(0);

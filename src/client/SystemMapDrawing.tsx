@@ -25,7 +25,9 @@ import { greenGiantLabel, type GreenGiantVerdict } from "@shared/greenGasGiant";
 import { isGiantStarType, starTypeLabel } from "@shared/starTypeNames";
 import { BodyGlyph, bodyGlyphOf, GLYPH_MIN_R } from "./systemMapGlyphs";
 import { RingBack, RingFront, ringBands, ringWords } from "./systemMapRings";
-import { brightestStar, gasGiantStripes, predictGasGiantLook, renderGasGiantDisc, rgbCss, type GasGiantLook } from "@shared/gasGiantLook";
+import { brightestStar, predictGasGiantLook, rgbCss, type GasGiantLook } from "@shared/gasGiantLook";
+import { isDefaultGreen } from "@shared/giantColours";
+import { giantDisc, giantStripes, type ReadColours } from "@shared/giantRealLook";
 import { PLANET_TEXTURE_H, PLANET_TEXTURE_W, planetKindOf, planetSeed, planetTurnSeconds, renderPlanetTexture, type PlanetKind } from "@shared/planetLook";
 import { motionLevel } from "./motionCore";
 
@@ -247,7 +249,12 @@ export function itemTitle(it: MapItem, det: SystemMapBodyDetailDTO | undefined):
   if ((n.rings ?? 0) > 0) parts.push(ringWords(det?.ringList, n.rings ?? 0));
   if (det?.green) parts.push(greenGiantLabel(det.green));
   const look = it.starClass ? null : lookOf(det, null);
-  if (look)
+  if (look && det?.giantColours) {
+    const green = det.giantColours.findIndex(isDefaultGreen);
+    parts.push(
+      `drawn in its own cloud colours, read from the game${green >= 0 ? `: cloud layer ${green + 1} is the default green` : ""} (belt pattern generated)`,
+    );
+  } else if (look)
     parts.push(
       look.hiddenTempK != null && look.greenStop != null
         ? `drawn from its measured hidden temperature of ${+look.hiddenTempK.toFixed(2)} K: cloud layer ${look.greenStop + 1} sits exactly on a colour border and keeps the default green${look.greenStop === 1 ? "; the pink beside it is the game's colour curve overshooting" : ""} (belt pattern generated)`
@@ -367,15 +374,15 @@ function canDrawDisc(): boolean {
   return typeof document !== "undefined" && !(typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent));
 }
 
-/** The cache key: the whole look (review 2026-12-10: the green stop and the class III tail were not in it) + size. */
-const discKey = (look: GasGiantLook, px: number) => `${JSON.stringify(look)}|${px}`;
+/** The cache key: the whole look (the green stop and the class III tail too), the colours read from the game, the size. */
+const discKey = (look: GasGiantLook, colours: ReadColours, px: number) => `${JSON.stringify(look)}|${colours?.join() ?? ""}|${px}`;
 
 /**
- * The generated picture of a gas giant (shared/gasGiantLook.ts renderGasGiantDisc: bands, eddies, storms, the
- * default green of a rung on a crack) as a PNG data URL, or null where no canvas can draw. `px`: the picture's side in
+ * The generated picture of a gas giant (shared/giantRealLook.ts giantDisc: bands, eddies, storms, the default green of
+ * a rung on a crack) as a PNG data URL, or null where no canvas can draw. `px`: the picture's side in
  * pixels. About 30 ms the first time at 96 px: called after paint (GasGiantDisc), never in a render.
  */
-function gasGiantDiscUrl(look: GasGiantLook, px: number, key = discKey(look, px)): string | null {
+function gasGiantDiscUrl(look: GasGiantLook, colours: ReadColours, px: number, key: string): string | null {
   if (!canDrawDisc()) return null;
   const hit = discUrlCache.get(key);
   if (hit !== undefined) return hit;
@@ -386,7 +393,7 @@ function gasGiantDiscUrl(look: GasGiantLook, px: number, key = discKey(look, px)
   const ctx = canvas.getContext("2d");
   if (ctx) {
     const img = ctx.createImageData(px, px);
-    img.data.set(renderGasGiantDisc(look, px));
+    img.data.set(giantDisc(look, colours, px));
     ctx.putImageData(img, 0, 0);
     url = canvas.toDataURL("image/png");
   }
@@ -397,13 +404,13 @@ function gasGiantDiscUrl(look: GasGiantLook, px: number, key = discKey(look, px)
 }
 
 /**
- * The disc of a gas giant in its predicted look: the generated picture where a canvas can draw it; otherwise
- * horizontal stripes cut to the circle (each a chord, no clip path, so snapshots keep the colours as SVG attributes)
- * with a darker limb on top.
+ * The disc of a gas giant, in the colours read from the game or its predicted look: the generated picture where a
+ * canvas can draw it; otherwise horizontal stripes cut to the circle (each a chord, no clip path, so snapshots keep the
+ * colours as SVG attributes) with a darker limb on top.
  */
-function GasGiantDisc({ look, cx, cy, r }: { look: GasGiantLook; cx: number; cy: number; r: number }) {
+function GasGiantDisc({ look, colours, cx, cy, r }: { look: GasGiantLook; colours: ReadColours; cx: number; cy: number; r: number }) {
   const px = Math.max(24, Math.min(96, Math.ceil(r * 4)));
-  const key = discKey(look, px);
+  const key = discKey(look, colours, px);
   const cached = discUrlCache.get(key);
   // A picture not drawn yet: the stripes now, the picture in its own task after paint (one giant per task, so a map
   // of many giants never holds a frame), then this disc again (review 2026-12-10: ~30 ms per giant was in the render).
@@ -412,7 +419,7 @@ function GasGiantDisc({ look, cx, cy, r }: { look: GasGiantLook; cx: number; cy:
     if (cached !== undefined || !canDrawDisc()) return;
     let live = true;
     const t = setTimeout(() => {
-      gasGiantDiscUrl(look, px, key);
+      gasGiantDiscUrl(look, colours, px, key);
       if (live) setDrawn((n) => n + 1);
     }, 0);
     return () => {
@@ -430,10 +437,10 @@ function GasGiantDisc({ look, cx, cy, r }: { look: GasGiantLook; cx: number; cy:
     );
   }
   const n = Math.max(8, Math.min(48, Math.round(r * 2)));
-  const stripes = gasGiantStripes(look, n);
+  const stripes = giantStripes(look, colours, n);
   return (
     <g pointerEvents="none">
-      <circle cx={cx} cy={cy} r={r} fill={rgbCss(look.disc)} />
+      <circle cx={cx} cy={cy} r={r} fill={rgbCss(stripes[n >> 1]!.rgb)} />
       {stripes.map((s, i) => {
         const ya = cy - r + 2 * r * s.y0;
         const yb = cy - r + 2 * r * s.y1;
@@ -656,7 +663,7 @@ function MapNode({
           pointerEvents="none"
         />
       ) : null}
-      {look ? <GasGiantDisc look={look} cx={cx} cy={cy} r={r} /> : null}
+      {look ? <GasGiantDisc look={look} colours={det?.giantColours} cx={cx} cy={cy} r={r} /> : null}
       <circle
         cx={cx}
         cy={cy}

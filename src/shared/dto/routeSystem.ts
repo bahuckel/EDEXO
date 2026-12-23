@@ -81,6 +81,8 @@ export interface ScanRouteBodyDTO {
   /** The temperature is EDSM's (whole kelvin): no default green from it. */
   edsmTemp?: boolean;
   massEM?: number | null;
+  /** Gas giants: the seven cloud colours read from the game, as SystemMapBodyDetailDTO has them. */
+  giantColours?: [r: number, g: number, b: number][] | null;
   fssCr: number;
   /** Mapped value (planets), at the rate this commander would get. */
   dssCr: number | null;

@@ -3,14 +3,16 @@
  * Route tab for the bodies and planets, instead of the simplistic circles"): the same pictures from the same code and
  * seeds, flattened into one image per body for the 3-D view to show facing the camera.
  * - stars: the class's gradient (core to edge), its glow and rim (SystemMapDrawing STAR_COLOURS);
- * - gas giants: their predicted disc (shared/gasGiantLook.ts renderGasGiantDisc), seeded "<address>:<body id>";
+ * - gas giants: their disc in the colours read from the game, else as predicted (shared/giantRealLook.ts giantDisc),
+ *   seeded "<address>:<body id>";
  * - every other planet: its type's look (shared/planetLook.ts), half a turn of its surface under a darker limb, seeded
  *   from the same body key, so a body looks the same on both;
  * - a planet of no known type: its type's flat colour and rim (SystemMapDrawing bodyColours).
  * Each picture is drawn once and kept (oldest dropped past {@link CACHE_MAX}); null where no canvas can draw (tests).
  */
 import type { ScanRouteBodyDTO, ScanRouteDTO } from "@shared/dto/routeSystem.js";
-import { predictGasGiantLook, renderGasGiantDisc } from "@shared/gasGiantLook";
+import { predictGasGiantLook, type GasGiantLook } from "@shared/gasGiantLook";
+import { giantDisc, type ReadColours } from "@shared/giantRealLook";
 import { PLANET_TEXTURE_H, PLANET_TEXTURE_W, planetKindOf, planetSeed, renderPlanetTexture } from "@shared/planetLook";
 import { STAR_COLOURS, bodyColours } from "../SystemMapDrawing";
 import { starClassOf } from "../systemMapModel";
@@ -101,10 +103,10 @@ function starIcon(cls: string | null): BodyIcon | null {
   return { canvas, extent: side / 2 / R };
 }
 
-function giantIcon(look: NonNullable<ReturnType<typeof predictGasGiantLook>>): BodyIcon | null {
+function giantIcon(look: GasGiantLook, colours: ReadColours): BodyIcon | null {
   const side = 2 * R + 4;
   const made = newCanvas(side);
-  const disc = pixelsCanvas(renderGasGiantDisc(look, 2 * R), 2 * R, 2 * R);
+  const disc = pixelsCanvas(giantDisc(look, colours, 2 * R), 2 * R, 2 * R);
   if (!made || !disc) return null;
   const [canvas, ctx] = made;
   ctx.drawImage(disc, 2, 2);
@@ -164,8 +166,8 @@ export function bodyIcon(b: ScanRouteBodyDTO, mainStar: ScanRouteDTO["mainStar"]
       bodyName: b.name,
     });
     if (look) {
-      key = `giant|${JSON.stringify(look)}`;
-      make = () => giantIcon(look);
+      key = `giant|${JSON.stringify(look)}|${b.giantColours?.join() ?? ""}`;
+      make = () => giantIcon(look, b.giantColours);
     } else {
       const label = mapLabelOf(b.cls);
       const seed = planetSeed(bodyKey);

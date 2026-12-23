@@ -12,6 +12,8 @@ import type { GalaxyRouteDTO } from "@shared/dto/galaxy.js";
 import { useRouteValues } from "../routeValues";
 import { fmtCrExact, fmtCrShort } from "@shared/format";
 import { createScanRouteScene, type ScanNames, type ScanRouteScene, type ScanScale } from "./scanRouteScene";
+import { ScanRouteBodyPanel } from "./ScanRouteBodyPanel";
+import { ScanRouteFacts } from "./ScanRouteFacts";
 import "../styles/scan-route.css";
 import { RollingNumber } from "../ui/RollingNumber";
 import { sendJson, jsonOrNull, jsonOrThrow } from "../http";
@@ -41,7 +43,12 @@ import {
   findSystems,
 } from "./scanRouteSettings";
 
-export function ScanRouteScreen({ onClose }: { onClose?: () => void }) {
+export function ScanRouteScreen({ onClose, bodyTabKeys, onGoToBioBody }: {
+  onClose?: () => void;
+  /** The bodies with an Exobiology tab (the system in view), and the way to one: the details' "Open body tab". */
+  bodyTabKeys?: readonly string[];
+  onGoToBioBody?: (bodyKey: string) => void;
+}) {
   const [min, setMin] = useState(readMin);
   // True light-seconds under a grid, or every orbit on a log scale (scanRouteScene.ts); kept on this PC.
   const [scale, setScaleState] = useState<ScanScale>(readScale);
@@ -84,9 +91,9 @@ export function ScanRouteScreen({ onClose }: { onClose?: () => void }) {
   // Where the ship is in the current system (plan 1.3.5 R-1): the body it is at, the target, the netlog's fix.
   const [ship, setShip] = useState<ScanRouteShipDTO | null>(null);
   /*
-    A body's facts (owner, 2026-10-31, plan 1.3.4 S-8): shown while it is hovered, in the list or the view, and gone
-    when the pointer leaves it; a click keeps them (and turns the camera to it) until another system is shown, a jump
-    included. Hovering another body while one is kept shows that one, and the kept one again on leaving.
+    A body's facts show over the view while it is hovered, in the list or the view. A click opens its details beside
+    the list, the System map's own panel (owner 2026-12-23), until it is clicked again, closed, or another system is
+    shown, a jump included.
   */
   const [picked, setPicked] = useState<number | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
@@ -319,8 +326,8 @@ export function ScanRouteScreen({ onClose }: { onClose?: () => void }) {
     scene.current?.follow(null);
     if (zoomNext && nextId != null) scene.current?.focus(nextId);
   }, [zoomNext, followShip, inLine, nextId, view, scale]);
-  const factsId = hovered ?? picked;
-  const facts = factsId != null ? byId.get(factsId) : undefined;
+  const facts = hovered != null && hovered !== picked ? byId.get(hovered) : undefined;
+  const pickedBody = picked != null ? byId.get(picked) : undefined;
   const start = d?.startId != null ? byId.get(d.startId) : undefined;
   let prev = start?.pos ?? null;
   const legs = (d?.route.order ?? []).map((id, i) => {
@@ -468,19 +475,20 @@ export function ScanRouteScreen({ onClose }: { onClose?: () => void }) {
           ) : null}
           {/* Over the view, top left: in the side panel it could sit scrolled out of sight. */}
           {facts ? (
-            <div className={`scan-route__facts${factsId === picked ? " is-picked" : ""}`} role="status">
-              <strong>{facts.short}</strong> {facts.tag ?? facts.cls}
-              <br />
-              Scan {fmtCrShort(facts.fssCr)}
-              {facts.dssCr != null ? ` · Mapped ${fmtCrShort(facts.dssCr)}` : ""}
-              {facts.mapped ? " · mapped" : ""}
-              {facts.bioSignals ? ` · ${facts.bioSignals} bio${facts.bioCr != null ? ` ${fmtCrShort(facts.bioCr)}` : ""}` : ""}
-              {facts.codexNew ? ` · CODEX ×${facts.codexNew}${facts.codexFirst ? " (first)" : ""}` : ""}
-              {facts.others ? " · not scanned by you" : ""}
-              {factsId === picked ? <span className="scan-route__facts-kept">kept until a jump · click it again to put it away</span> : null}
+            <div className="scan-route__facts" role="status">
+              <ScanRouteFacts body={facts} />
             </div>
           ) : null}
         </div>
+        {d && pickedBody ? (
+          <ScanRouteBodyPanel
+            addr={d.addr}
+            name={d.name}
+            body={pickedBody}
+            bodyTab={bodyTabKeys?.includes(`${d.addr}:${pickedBody.id}`) ? onGoToBioBody : undefined}
+            onClose={() => setPicked(null)}
+          />
+        ) : null}
         <aside className="scan-route__side">
           {view === "loading" ? <p className="scan-route__note">Loading…</p> : null}
           {view === "error" ? <p className="scan-route__note">Could not load this system.</p> : null}
@@ -589,7 +597,7 @@ export function ScanRouteScreen({ onClose }: { onClose?: () => void }) {
                   <p className="dim">{NETLOG_NOTE[ship.netlog.state]}</p>
                   {ship.fix?.from !== "hud" ? (
                     <p className="dim">
-                      In supercruise, the launcher's HUD option "Read the target's distance off the HUD" moves the ship along to the target.
+                      In supercruise, the launcher's option "Read the target's distance off the HUD" (Overlay → Extras) moves the ship along to the target.
                     </p>
                   ) : null}
                 </div>

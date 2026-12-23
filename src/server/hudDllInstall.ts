@@ -12,10 +12,11 @@
  * install under Program Files) and a game that holds the DLL (running).
  *
  * Every change first copies what it replaces into `<game folder>/EDEXO-backup/<time>/`; Uninstall takes out only what
- * is ours (the d3dx.ini block, our DLL), so EDHM's own later changes to d3dx.ini are kept.
+ * is ours (the d3dx.ini block, our DLL), so EDHM's own later changes to d3dx.ini are kept. Once in, a newer build
+ * replaces it by itself while the game is closed (hudDllAutoUpdate.ts).
  */
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { renameWithRetry, writeFileAtomic } from "./atomicWrite.js";
 import { edhmGameFolder } from "./edhmColours.js";
@@ -26,6 +27,8 @@ const BLOCK_START = "; >>> EDEXO HUD";
 const BLOCK_END = "; <<< EDEXO HUD";
 /** A string every build of edexo_hud.dll carries (its log lines name it), so a d3d11.dll can be told as ours. */
 const OURS_MARK = Buffer.from("edexo_hud.dll", "latin1");
+/** What a build with a developer's extra part carries as well (native/edexo-hud/src/ext.h). */
+const EXTRA_MARK = Buffer.from("edexo_hud.dll+ext", "latin1");
 
 export type HudDllWay = "edhm" | "alone";
 export type HudDllState = "installed" | "outdated" | "not-installed" | "blocked";
@@ -38,6 +41,19 @@ export interface HudDllFolderDTO {
   way: HudDllWay | null;
   /** Why it is blocked, or a note on what Install will do. */
   note: string;
+  /** What the update by itself (hudDllAutoUpdate.ts) did or waits for; null when there is nothing to tell. */
+  auto?: HudDllAutoDTO | null;
+}
+
+export interface HudDllAutoDTO {
+  /**
+   * waiting: a newer build goes in once the game is closed; updated: done in this run; failed: not possible (`note`);
+   * kept-newer: the one in the game is newer than this app's; kept-extra: it has a developer's extra part, this app's not.
+   */
+  state: "waiting" | "updated" | "failed" | "kept-newer" | "kept-extra";
+  /** When it was updated (ISO). */
+  at: string | null;
+  note: string;
 }
 
 export interface HudDllStatusDTO {
@@ -49,19 +65,26 @@ export interface HudDllStatusDTO {
   folders: HudDllFolderDTO[];
 }
 
-const sha256 = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
+export const hudDllSha = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
+
+/** The DLL inside an installed app's own resources; null in a developer tree. */
+export function packagedHudDll(resourcesPath: string | undefined = process.resourcesPath): string | null {
+  const file = resourcesPath ? path.join(resourcesPath, "edexo", HUD_DLL) : null;
+  return file && existsSync(file) ? file : null;
+}
 
 /** The DLL this app carries: beside app.cjs in an installed app, build/native/edexo-hud in a developer tree. */
 export function bundledHudDll(root: string, resourcesPath: string | undefined = process.resourcesPath): string | null {
-  const tries = [
-    ...(resourcesPath ? [path.join(resourcesPath, "edexo", HUD_DLL)] : []),
-    path.join(root, "build", "native", "edexo-hud", HUD_DLL),
-  ];
-  return tries.find((f) => existsSync(f)) ?? null;
+  const built = path.join(root, "build", "native", "edexo-hud", HUD_DLL);
+  return packagedHudDll(resourcesPath) ?? (existsSync(built) ? built : null);
 }
 
-/** Every game folder this PC has: the launchers' (netlogPosition.ts) and the one EDHM-UI is set to. */
-export function hudDllGameFolders(): string[] {
+/**
+ * Every game folder this PC has: the launchers' (netlogPosition.ts) and the one EDHM-UI is set to.
+ * `EDEXO_HUD_GAME_DIR` names the only one instead (a test of the packaged app never touches the real game).
+ */
+export function hudDllGameFolders(only: string | undefined = process.env.EDEXO_HUD_GAME_DIR): string[] {
+  if (only) return existsSync(path.join(only, "EliteDangerous64.exe")) ? [path.normalize(only)] : [];
   const dirs = new Set(findGameProductDirs().map((d) => path.normalize(d)));
   const edhm = edhmGameFolder();
   if (edhm && existsSync(path.join(edhm, "EliteDangerous64.exe"))) dirs.add(path.normalize(edhm));
@@ -105,12 +128,52 @@ function otherProxy(lines: string[]): string | null {
 /** Our block's first line (it may carry a note after the marker, as the owner's hand-made one does). */
 const hasBlock = (lines: string[]) => lines.some((l) => l.trim().startsWith(BLOCK_START));
 
+/** EDEXO's DLL as the game in this folder loads it: its file, or null when it does not (hudDllFolderStatus). */
+export function loadedHudDll(dir: string): string | null {
+  const d3d11 = path.join(dir, "d3d11.dll");
+  if (!existsSync(d3d11)) return null;
+  if (isOurs(d3d11)) return d3d11;
+  const ini = path.join(dir, "d3dx.ini");
+  const ours = path.join(dir, HUD_DLL);
+  if (!existsSync(ini) || !existsSync(ours)) return null;
+  const lines = readFileSync(ini, "utf8").split(/\r?\n/);
+  return hasBlock(lines) && !otherProxy(lines) ? ours : null;
+}
+
+/** When a DLL was linked (its header's time stamp, in seconds since 1970); 0 for a file that is not a whole DLL. */
+export function dllLinkTime(dll: Buffer): number {
+  if (dll.length < 0x40 || dll.toString("latin1", 0, 2) !== "MZ") return 0;
+  const pe = dll.readUInt32LE(0x3c);
+  return pe + 12 <= dll.length && dll.toString("latin1", pe, pe + 4) === "PE\0\0" ? dll.readUInt32LE(pe + 8) : 0;
+}
+
+/**
+ * What the DLL this app carries is to the one in the game folder: a newer build (by link time, which every build has),
+ * the same file, an older one, or one without the extra part the other has (a developer's own; never lost by itself).
+ */
+export function hudDllUpdate(installed: string, bundled: string): "newer" | "same" | "older" | "no-extra" {
+  const [a, b] = [readFileSync(installed), readFileSync(bundled)];
+  if (a.equals(b)) return "same";
+  if (a.includes(EXTRA_MARK) && !b.includes(EXTRA_MARK)) return "no-extra";
+  return dllLinkTime(b) > dllLinkTime(a) ? "newer" : "older";
+}
+
+/** Whether a running program (the game) holds the DLL: Windows then lets nobody open it for writing. */
+export function hudDllInUse(file: string): boolean {
+  try {
+    closeSync(openSync(file, "r+"));
+    return false;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException)?.code === "EBUSY";
+  }
+}
+
 /** One folder as it stands, against the DLL this app carries (its hash; null: none carried). */
 export function hudDllFolderStatus(dir: string, bundledSha: string | null): HudDllFolderDTO {
   const d3d11 = path.join(dir, "d3d11.dll");
   const ini = path.join(dir, "d3dx.ini");
   const ours = path.join(dir, HUD_DLL);
-  const current = (file: string) => (bundledSha != null && existsSync(file) && sha256(file) === bundledSha ? "installed" : "outdated");
+  const current = (file: string) => (bundledSha != null && existsSync(file) && hudDllSha(file) === bundledSha ? "installed" : "outdated");
   if (existsSync(ini) && existsSync(d3d11) && !isOurs(d3d11)) {
     const lines = readFileSync(ini, "utf8").split(/\r?\n/);
     const other = otherProxy(lines);
@@ -130,15 +193,19 @@ export function hudDllFolderStatus(dir: string, bundledSha: string | null): HudD
   return { dir, state: "not-installed", way: "alone", note: "No other d3d11 mod: edexo_hud.dll goes in as d3d11.dll" };
 }
 
-export function hudDllStatus(root: string): HudDllStatusDTO {
+/** `auto`: what the update by itself has to tell about a folder (hudDllAutoUpdate.ts). */
+export function hudDllStatus(root: string, auto: (f: HudDllFolderDTO) => HudDllAutoDTO | null = () => null): HudDllStatusDTO {
   const file = bundledHudDll(root);
-  const bundled = file ? { file, bytes: statSync(file).size, sha256: sha256(file) } : null;
+  const bundled = file ? { file, bytes: statSync(file).size, sha256: hudDllSha(file) } : null;
   const tf = textureFixFile();
   return {
     ok: true,
     textureFix: tf ? readTextureFix(tf) : true,
     bundled,
-    folders: hudDllGameFolders().map((d) => hudDllFolderStatus(d, bundled?.sha256 ?? null)),
+    folders: hudDllGameFolders().map((d) => {
+      const f = hudDllFolderStatus(d, bundled?.sha256 ?? null);
+      return { ...f, auto: auto(f) };
+    }),
   };
 }
 
@@ -232,12 +299,16 @@ export function pruneBackups(dir: string): string[] {
 
 /**
  * The DLL put in place whole: copied beside it as `.part`, then renamed over it (review 2026-12-18: a copy cut short, a
- * full disk or antivirus mid-write, left a broken d3d11.dll the game would load at its next start).
+ * full disk or antivirus mid-write, left a broken d3d11.dll the game would load at its next start), and only when the
+ * copy reads back the same. A write-protected DLL, or one the app was unpacked with, stays replaceable.
  */
 function placeDll(bundled: string, target: string): void {
   const part = `${target}.part`;
   try {
     copyFileSync(bundled, part);
+    chmodSync(part, 0o666);
+    if (hudDllSha(part) !== hudDllSha(bundled)) throw new Error("The copy of edexo_hud.dll did not come out whole; the one there was left alone.");
+    if (existsSync(target)) chmodSync(target, 0o666);
     renameWithRetry(part, target);
   } catch (e) {
     rmSync(part, { force: true });
@@ -245,10 +316,12 @@ function placeDll(bundled: string, target: string): void {
   }
 }
 
+const IN_USE = "The game is using the file: close Elite Dangerous and try again.";
+
 /** A file the game holds (running) or a folder Windows will not let us write, said in words. */
 function failText(e: unknown): string {
   const code = (e as NodeJS.ErrnoException)?.code;
-  if (code === "EBUSY") return "The game is using the file: close Elite Dangerous and try again.";
+  if (code === "EBUSY") return IN_USE;
   if (code === "EPERM" || code === "EACCES")
     return "Windows did not let EDEXO write to the game folder (close the game; a folder under Program Files needs the steps by hand).";
   return e instanceof Error ? e.message : String(e);
@@ -263,14 +336,16 @@ export interface HudDllResult {
 
 /** Install (or update) into one game folder. */
 export function installHudDll(dir: string, bundled: string, now = new Date()): HudDllResult {
-  const st = hudDllFolderStatus(dir, sha256(bundled));
+  const st = hudDllFolderStatus(dir, hudDllSha(bundled));
   if (st.state === "blocked") return { ok: false, message: `${st.note}: install it by hand (the steps below).`, backup: null };
   const ini = path.join(dir, "d3dx.ini");
+  const target = path.join(dir, st.way === "edhm" ? HUD_DLL : "d3d11.dll");
+  if (hudDllInUse(target)) return { ok: false, message: IN_USE, backup: null };
   let saved: string | null = null;
   try {
     if (st.way === "edhm") {
-      saved = backup([ini, path.join(dir, HUD_DLL)], dir, now);
-      placeDll(bundled, path.join(dir, HUD_DLL));
+      saved = backup([ini, target], dir, now);
+      placeDll(bundled, target);
       const text = readFileSync(ini, "utf8");
       const nl = text.includes("\r\n") ? "\r\n" : "\n";
       const lines = text.split(/\r?\n/);
@@ -283,8 +358,8 @@ export function installHudDll(dir: string, bundled: string, now = new Date()): H
       }
       return { ok: true, message: `Installed with EDHM in ${dir}`, backup: saved };
     }
-    saved = backup([path.join(dir, "d3d11.dll")], dir, now);
-    placeDll(bundled, path.join(dir, "d3d11.dll"));
+    saved = backup([target], dir, now);
+    placeDll(bundled, target);
     return { ok: true, message: `Installed as d3d11.dll in ${dir}`, backup: saved };
   } catch (e) {
     return { ok: false, message: failText(e), backup: saved };
@@ -296,6 +371,7 @@ export function uninstallHudDll(dir: string, now = new Date()): HudDllResult {
   const ini = path.join(dir, "d3dx.ini");
   const d3d11 = path.join(dir, "d3d11.dll");
   const ours = path.join(dir, HUD_DLL);
+  if (hudDllInUse(ours) || (isOurs(d3d11) && hudDllInUse(d3d11))) return { ok: false, message: IN_USE, backup: null };
   let saved: string | null = null;
   try {
     let did = false;

@@ -25,7 +25,7 @@ import { edexoApiAvailable } from "./edexoApiAddress.js";
 import { galaxyFootfallSearch } from "./edexoApiFronts.js";
 import { edexoApiSystemDumps } from "./edexoApiRemoteSystem.js";
 import { lookupMode } from "./lookupPolicy.js";
-import { remoteBodyStates, remoteFromEdexoApiDump } from "./remoteSystems.js";
+import { remoteBodyStates, remoteFromEdexoApiDump, withRemoteSystem } from "./remoteSystems.js";
 import { computeBodyUncached } from "./bodyComputeCore.js";
 import { getCachedPrices, getCachedSpeciesDatabase } from "./speciesDb.js";
 import { triageInputsFromBodies, triageRow } from "../shared/systemTriage.js";
@@ -167,9 +167,7 @@ export interface BodyPrediction {
  */
 export function predictSystemBodies(store: GameStateStore, sys: RemoteSystemRecord): Map<number, BodyPrediction> {
   const out = new Map<number, BodyPrediction>();
-  const had = store.remoteSystems.get(sys.systemAddress);
-  store.remoteSystems.set(sys.systemAddress, sys);
-  try {
+  withRemoteSystem(store, sys, () => {
     const db = getCachedSpeciesDatabase();
     const prices = getCachedPrices();
     for (const state of remoteBodyStates(sys)) {
@@ -191,10 +189,7 @@ export function predictSystemBodies(store: GameStateStore, sys: RemoteSystemReco
         loggedByOthers: computed.matches.some((m) => m.loggedBy === "others"),
       });
     }
-  } finally {
-    if (had) store.remoteSystems.set(sys.systemAddress, had);
-    else store.remoteSystems.delete(sys.systemAddress);
-  }
+  });
   return out;
 }
 

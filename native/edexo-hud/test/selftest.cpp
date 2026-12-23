@@ -708,6 +708,7 @@ int Count(const std::string& s, const std::string& what) {
 }
 
 #include "giants_test.h"
+#include "settings_test.h"
 #ifdef EDEXO_HUD_EXT
 #include "selftest_ext.h"
 #endif
@@ -1240,6 +1241,8 @@ int wmain(int argc, wchar_t** argv) {
     }
   }
 
+  SettingsTest(dir);
+
   cb->Release();
   if (noCull) noCull->Release();
   rtv->Release();
@@ -1285,6 +1288,7 @@ int wmain(int argc, wchar_t** argv) {
             log.find("mip 0 (8x8) alpha 0: 8, 1-2: 0, 3-8: 24, 9-32: 0, 33-128: 0, 129-254: 0, 255: 32") !=
                 std::string::npos,
         "log: the settings read, the picture's alpha counted once, its copy made for floor 8, floor 0 and island 8");
+  SettingsLogTest(log);
 #ifdef EDEXO_HUD_EXT
   ExtLogTest(log);
 #endif

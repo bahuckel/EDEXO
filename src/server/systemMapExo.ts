@@ -124,9 +124,9 @@ export function exoMatchRun(
   db: SpeciesDatabase,
   r: ExplorationScanRecord,
   spatialCatalogue: SpatialCatalogue | null,
+  exo: BodyExoState | undefined,
 ): ExoMatchRun | null {
   const key = bodyKey(r.systemAddress, r.bodyId);
-  const exo = store.bioBodyState(key);
   const sig = exoMatchSignature(store, db, r, exo, spatialCatalogue);
   let memo = exoMatchMemos.get(store);
   if (!memo) exoMatchMemos.set(store, (memo = new Map()));

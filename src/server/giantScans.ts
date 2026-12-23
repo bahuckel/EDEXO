@@ -13,7 +13,7 @@ import { bodyKey } from "../shared/bodyKey.js";
 import { setAsideUnreadable, writeFileAtomic } from "./atomicWrite.js";
 import type { GreenGiantPictures } from "./greenGiants.js";
 import { createLineTail, parseDrawnGiant } from "./giantScanFile.js";
-import { pictureNumber, readGiantPalette, type GiantColour } from "./giantPicture.js";
+import { GIANT_LAYERS, pictureNumber, readGiantPalette, type GiantColour } from "./giantPicture.js";
 
 /** One gas giant as the game drew it. */
 export interface GiantScanRow {
@@ -57,8 +57,20 @@ export interface GiantScansDeps {
   noTimers?: boolean;
 }
 
+/** A picture read earlier and kept outside EDEXO (ownerExtra.ts). */
+export interface EarlierPicture {
+  /** Milliseconds since 1970. */
+  at: number;
+  /** The body's (giantPicture.ts pictureNumber). */
+  number: number;
+  colours: GiantColour[];
+  green: boolean;
+}
+
 export interface GiantScans extends GreenGiantPictures {
   rows(): ReadonlyMap<string, GiantScanRow>;
+  /** Takes pictures in as if the game had just drawn them; one older than what is kept changes nothing. */
+  add(pictures: readonly EarlierPicture[]): void;
   markSent(sent: ReadonlyMap<string, GreenGiantSource[]>): void;
   tick(): void;
   stop(): void;
@@ -130,11 +142,17 @@ export function createGiantScans(d: GiantScansDeps): GiantScans {
   function keep(b: Body, p: Picture): void {
     const k = bodyKey(b.systemAddress, b.bodyId);
     const was = kept.get(k);
+    if (was && p.at < Date.parse(was.at)) return;
     if (was && was.green === p.green && was.colours.every((c, i) => c.every((v, ch) => Math.abs(v - p.colours[i]![ch]!) < SAME_COLOUR))) return;
     kept.set(k, { body: b.bodyName, system: b.starSystem, colours: p.colours, green: p.green, at: new Date(p.at).toISOString() });
     if (p.green && !was?.green) tellGreen(b, p);
     changed();
     d.onChange?.();
+  }
+
+  function wait(number: number, p: Picture): void {
+    const was = waiting.get(number);
+    if (!was || was.at <= p.at) waiting.set(number, { ...p, told: was?.told });
   }
 
   function tellGreen(body: Body | null, p: Picture): void {
@@ -147,8 +165,7 @@ export function createGiantScans(d: GiantScansDeps): GiantScans {
     for (const line of readLines()) {
       const drawn = parseDrawnGiant(line);
       const read = drawn && readGiantPalette(drawn.rgb);
-      if (!read) continue;
-      waiting.set(drawn.number, { at: drawn.at, ...read, told: waiting.get(drawn.number)?.told });
+      if (read) wait(drawn.number, { at: drawn.at, ...read });
     }
     // Once a picture came, every system he is in is added, wanted now or not: its map can be opened from another one.
     if (waiting.size || byNumber.size) learnNew();
@@ -173,7 +190,13 @@ export function createGiantScans(d: GiantScansDeps): GiantScans {
       const r = kept.get(k);
       return r ? (r.green ? "green" : "notGreen") : null;
     },
+    coloursOf: (k) => (kept.size ? (kept.get(k)?.colours ?? null) : undefined),
     rows: () => kept,
+    add(pictures) {
+      for (const { number, at, colours, green } of pictures) {
+        if (Number.isFinite(at) && colours.length === GIANT_LAYERS && colours.every(isColour)) wait(number, { at, colours, green });
+      }
+    },
     markSent(sent) {
       const at = new Date(now()).toISOString();
       for (const [k, sources] of sent) {
@@ -198,7 +221,7 @@ function load(file: string | null): Map<string, GiantScanRow> {
   try {
     const raw = JSON.parse(readFileSync(file, "utf8")) as { giants?: Record<string, GiantScanRow> };
     for (const [k, r] of Object.entries(raw.giants ?? {})) {
-      if (!r || !Array.isArray(r.colours) || r.colours.length !== 7 || !r.colours.every(isColour) || typeof r.green !== "boolean") continue;
+      if (!r || !Array.isArray(r.colours) || r.colours.length !== GIANT_LAYERS || !r.colours.every(isColour) || typeof r.green !== "boolean") continue;
       if (r.sent && !Array.isArray(r.sent.sources)) delete r.sent; // unreadable: sent once more rather than never
       out.set(k, r);
     }

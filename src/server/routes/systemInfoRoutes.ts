@@ -101,7 +101,7 @@ export function registerSystemInfoRoutes(
     Install / Uninstall / Open folder for one of them. Only a folder from the list is accepted.
   */
   app.get("/api/hud-dll", localOnly, (_req, res) => {
-    res.json(hudDllStatus(ctx.root));
+    res.json(hudDllStatus(ctx.root, opts.hudDllAuto));
   });
   const knownDir = (body: unknown): string | null => {
     const dir = typeof (body as { dir?: unknown })?.dir === "string" ? (body as { dir: string }).dir : "";

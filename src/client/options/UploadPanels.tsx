@@ -195,7 +195,7 @@ export function EdexoApiUploadPanel({ state }: { state: AppSnapshot["edexoApiUpl
             gets, without the ones EDEXO-API does not use.
           </p>
           <p>
-            <strong>With the gas giant scanner on</strong> (launcher, Overlay → d3d11) — also each gas giant it has read,
+            <strong>With the gas giant scanner on</strong> (launcher, Overlay → In the cockpit → Extras) — also each gas giant it has read,
             once: its scan, the seven colours the game paints it in, and whether it is green. That includes the ones read
             before you switched this on. EDDN does not get these.
           </p>

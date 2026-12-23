@@ -226,6 +226,9 @@ Section
     BgImage::Destroy
   !endif
 
+  ; Asked again: the unpack (extractEmbeddedAppPackage) leaves its folder in $R0, so the first start after a download or
+  ; an update ran without its options (--port was ignored, 2026-12-23).
+  ${StdUtils.GetAllParameters} $R0 0
 	ExecWait "$INSTDIR\${APP_EXECUTABLE_FILENAME} $R0" $0
   SetErrorLevel $0
 

@@ -10,9 +10,9 @@ import { itemTitle } from "../src/client/SystemMapDrawing";
 type Item = Parameters<typeof itemTitle>[0];
 type Det = NonNullable<Parameters<typeof itemTitle>[1]>;
 
-function title(bodyName: string, planetClass: string, surfaceTemperature: number, massEM: number, radius: number): string {
+function title(bodyName: string, planetClass: string, surfaceTemperature: number, massEM: number, radius: number, giantColours?: Det["giantColours"]): string {
   const it = { kind: "body", node: { bodyName, bioSignals: 0, rings: 0 } } as unknown as Item;
-  const det = { bodyName, bodyKey: bodyName, planetClass, surfaceTemperature, massEM, radius } as unknown as Det;
+  const det = { bodyName, bodyKey: bodyName, planetClass, surfaceTemperature, massEM, radius, giantColours } as unknown as Det;
   return itemTitle(it, det);
 }
 
@@ -30,6 +30,13 @@ describe("System map hover line for a green gas giant", () => {
     const t = title("Syrive KR-W d1-144 6", II, 238.65065, 712.92, 3.9e7);
     expect(t).toContain("cloud layer 2");
     expect(t).toContain("the pink beside it is the game's colour curve overshooting");
+  });
+
+  it("says so when the disc is in the colours read from the game, and which of them is the green one", () => {
+    const seven = (green: number) => Array.from({ length: 7 }, (_, i): [number, number, number] => (i === green ? [4, 200, 4] : [90, 70, 60]));
+    expect(title("Test 1", III, 670, 1000, 7.5e7, seven(-1))).toContain("drawn in its own cloud colours, read from the game (belt pattern generated)");
+    expect(title("Test 1", III, 670, 1000, 7.5e7, seven(4))).toContain("read from the game: cloud layer 5 is the default green (belt");
+    expect(title("Test 1", III, 670, 1000, 7.5e7, null)).toContain("drawn as predicted");
   });
 
   it("predicted greens: pink named on layer 2 only, not on layers 1, 4 or 5", () => {

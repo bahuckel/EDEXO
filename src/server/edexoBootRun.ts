@@ -84,6 +84,7 @@ export function startBootRun(ctx: BootContext): { ready: Promise<void>; booted: 
       if (shouldOpenMainUI) openUrlInBrowser(url);
 
       readyResolve();
+      ctx.hudDllAuto.start((cb) => ctx.gamePresence.onChange(cb));
 
       await journal.restart();
 
@@ -183,6 +184,7 @@ export function edexoRuntime(ctx: BootContext, ready: Promise<void>, booted: Pro
     clearInterval(eddnTick);
     ctx.eddnCollector.flush();
     procgenChecks.stop();
+    ctx.hudDllAuto.stop();
     gamePresence.dispose();
     dataAutoRefresh.stop();
     (await ctx.stopOwnerExtra)();

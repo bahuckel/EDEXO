@@ -73,7 +73,7 @@ export function BoxelFlyingStrip({
       {autoCopy != null ? (
         <label
           className="boxel-autocopy dim tiny"
-          title="Desktop app: after each jump into a saved boxel, the next system to fly is put on the clipboard, ready to paste in the galaxy map. F6 copies it again (Launcher → Key binds)."
+          title="Desktop app: after each jump into a saved boxel, the next system to fly is put on the clipboard, ready to paste in the galaxy map. F6 copies it again (Launcher → Settings → Key binds)."
         >
           <input type="checkbox" checked={autoCopy} onChange={(ev) => onAutoCopy(ev.target.checked)} /> Copy after each jump
         </label>

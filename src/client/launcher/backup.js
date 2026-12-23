@@ -4,6 +4,7 @@
   Split out of public/launcher.js (discuss item 19, 1.3.1).
 */
 import { apiUrl } from "./network.js";
+import { noteOnSettings } from "./settings.js";
 
 /* ------------------------------------------------------------------------------ backups */
 const backupModal = document.getElementById("backupModal");
@@ -112,6 +113,8 @@ function backupRefresh(fillFields, sent) {
         backupSub.textContent = line;
         backupSub.className = "subline" + (tone ? " backup-sub--" + tone : "");
       }
+      // On the main screen only what asks for something now; a folder on the same drive is said on the tile.
+      noteOnSettings("backups", s.running || s.lastError || !s.folderChosen ? line : "", s.lastError && !s.running ? "red" : "yellow");
       backupFolderChosen = !!s.folderChosen;
       var needs = document.getElementById("backupNeedsFolder");
       if (needs) needs.hidden = !!s.folderChosen;

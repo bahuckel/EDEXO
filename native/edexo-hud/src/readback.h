@@ -8,8 +8,9 @@
 #include <string>
 #include <vector>
 
-// Every "key = value" line of a settings file, trimmed, comments (; #) cut off. Nothing when the file is not there.
-void ReadIniFile(const std::wstring& path, const std::function<void(const std::wstring& key, const std::wstring& value)>& on);
+// Every "key = value" line of a settings file, trimmed, comments (; #) cut off. False when it cannot be read now (not
+// there, or held by whoever writes it): keep what was read before and try again.
+bool ReadIniFile(const std::wstring& path, const std::function<void(const std::wstring& key, const std::wstring& value)>& on);
 
 enum class PastEnd { kFail, kCut };
 

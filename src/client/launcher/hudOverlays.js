@@ -53,8 +53,7 @@ export var HUD_SECTION_LABEL = {
 export var HUD_PATH_BY_SECTION = {};
 
 /**
- * "3 on: Discovery scan, Next jump, Exo-distance tracker" for a closed drawer's line (owner, 2026-12-14: the section
- * rows went into a drawer).
+ * "3 on: Discovery scan, Next jump, Exo-distance tracker": what a HUD slot shows, on its button's hover.
  * @param {string[]} sections
  */
 export function sectionsLine(sections) {
@@ -271,8 +270,6 @@ async function refreshOverlayMenuChecks() {
     if (mark) mark.textContent = on ? "✓" : "";
   });
   if (ovMerge) ovMerge.checked = hudMergeOn();
-  var count = document.getElementById("ovSectionsCount");
-  if (count) count.textContent = sectionsLine(active);
   void refreshPhoneSections();
 }
 

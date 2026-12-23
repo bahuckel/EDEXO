@@ -9,6 +9,7 @@
 #include <d3d11.h>
 
 #include "export_names.h"
+#include "ext.h"
 #include "hooks.h"
 #include "log.h"
 
@@ -74,7 +75,7 @@ void LogHost() {
   wchar_t exe[MAX_PATH], self[MAX_PATH];
   GetModuleFileNameW(nullptr, exe, MAX_PATH);
   GetModuleFileNameW(g_self, self, MAX_PATH);
-  Log("edexo_hud B2 (live HUD, own panel) loaded: %ls in %ls (pid %lu)", self, exe, GetCurrentProcessId());
+  Log("edexo_hud B2 (live HUD, own panel) " EDEXO_HUD_EXT_NOTE "loaded: %ls in %ls (pid %lu)", self, exe, GetCurrentProcessId());
   // What else is in the chain: EDHM's 3DMigoto as d3d11.dll in the game folder, ReShade as dxgi.dll.
   wchar_t dir[MAX_PATH];
   lstrcpyW(dir, exe);

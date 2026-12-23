@@ -27,8 +27,8 @@ Windows; everything the app saves lives in `%LOCALAPPDATA%\ED Exo Compare\`.
 
 |                                                                                                                |                                                                       |
 | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| **[Portable — one file](https://github.com/bahuckel/EDEXO/releases/download/v1.4.8/EDExoCompare.exe)** | Download and run. Unpacks itself somewhere temporary each time.       |
-| **[Program folder — .zip](https://github.com/bahuckel/EDEXO/releases/tag/v1.4.8-zip)**                 | Extract and keep. Starts faster, and includes the two console builds. |
+| **[Portable — one file](https://github.com/bahuckel/EDEXO/releases/download/v1.4.9/EDExoCompare.exe)** | Download and run. Unpacks itself somewhere temporary each time.       |
+| **[Program folder — .zip](https://github.com/bahuckel/EDEXO/releases/tag/v1.4.9-zip)**                 | Extract and keep. Starts faster, and includes the two console builds. |
 
 Both are the same version and the same code — [all releases](https://github.com/bahuckel/EDEXO/releases).
 
@@ -51,31 +51,31 @@ saying what worked and what did not — distro, desktop, X11 or Wayland — is t
 
 |                                                                                                                                         |                                                                                          |
 | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| **[AppImage — launcher + HUD](https://github.com/bahuckel/EDEXO/releases/download/v1.4.8-zip/EDExoCompare-1.4.8-x86_64.AppImage)** | The same app as on Windows: launcher window, tray, HUD overlays. One file, x86_64.       |
-| **[Browser build — .tar.gz](https://github.com/bahuckel/EDEXO/releases/download/v1.4.8-zip/EDExoCompare-1.4.8-linux-x64.tar.gz)** | No Electron. The app and the HUD pages open in your browser. For anything the AppImage cannot run on. |
+| **[AppImage — launcher + HUD](https://github.com/bahuckel/EDEXO/releases/download/v1.4.9-zip/EDExoCompare-1.4.9-x86_64.AppImage)** | The same app as on Windows: launcher window, tray, HUD overlays. One file, x86_64.       |
+| **[Browser build — .tar.gz](https://github.com/bahuckel/EDEXO/releases/download/v1.4.9-zip/EDExoCompare-1.4.9-linux-x64.tar.gz)** | No Electron. The app and the HUD pages open in your browser. For anything the AppImage cannot run on. |
 
-**AppImage:** `chmod +x EDExoCompare-1.4.8-x86_64.AppImage`, then run it. From 1.4.7 it carries its own FUSE
+**AppImage:** `chmod +x EDExoCompare-1.4.9-x86_64.AppImage`, then run it. From 1.4.7 it carries its own FUSE
 library, so the old libfuse2 package is no longer needed; it uses the FUSE mount tool most desktops already have
 (package `fuse3`). If it says FUSE is missing, install `fuse3` with your distro's package manager, or run
-`./EDExoCompare-1.4.8-x86_64.AppImage --appimage-extract-and-run`.
+`./EDExoCompare-1.4.9-x86_64.AppImage --appimage-extract-and-run`.
 
 On start the launcher checks your desktop and lists anything the HUD needs that is missing, with the
 install command for your distro: XWayland on a Wayland session, a compositor on a bare window
 manager (the HUD is see-through only with one), the AppIndicator extension for the tray on GNOME.
 
 **If the AppImage closes at start** (seen on Wayland with a hybrid NVIDIA laptop: the graphics process
-crashes, exit code 139): from 1.3.0 the app notices, turns **Hardware acceleration** off in the launcher
+crashes, exit code 139): from 1.3.0 the app notices, turns **Hardware acceleration** off in the launcher's Settings
 and starts again by itself; tick it to try the graphics card again later. If it still closes, start it
 once with the graphics card off:
 
 ```bash
-./EDExoCompare-1.4.8-x86_64.AppImage --disable-gpu --disable-gpu-sandbox
+./EDExoCompare-1.4.9-x86_64.AppImage --disable-gpu --disable-gpu-sandbox
 ```
 
 or set `EDEXO_SAFE_GRAPHICS=1` to keep it off. Without the graphics card the 3D galaxy map draws in
 software (slower); the Classic map is unaffected.
 
-**Browser build:** `tar xzf EDExoCompare-1.4.8-linux-x64.tar.gz`, then `./edexo-client.sh` in the
+**Browser build:** `tar xzf EDExoCompare-1.4.9-linux-x64.tar.gz`, then `./edexo-client.sh` in the
 folder it makes. Its `README.txt` has the rest.
 
 **Both:** the journals are found inside the game's Proton or Wine prefix — every Steam library
@@ -85,7 +85,7 @@ in **Borderless**: nothing can draw over an exclusive fullscreen game.
 **Steam Deck:** in Gaming Mode the Deck's compositor (gamescope) shows one window, the game, so the
 HUD windows cannot appear over it. Open the HUD in a browser on a phone or a second screen instead:
 start the app in server mode (`./edexo-server.sh` in the browser build) and open
-`/hud-overlay.html` at the address the launcher lists under **Network settings → LAN**. In Desktop
+`/hud-overlay.html` at the address the launcher lists under **Settings → Network settings → LAN**. In Desktop
 Mode it behaves like any Linux desktop.
 
 ## What it tells you
@@ -141,7 +141,7 @@ own 764 confirmed finds the panel now lists every one before a DSS.
 **On a second screen.** Open `?screen=triage` on a phone or tablet for a read-only triage view that
 updates as you jump. In the desktop app, turn on **LAN access** in Network settings first.
 
-**Backups.** The launcher's Backups tile zips your journals, the app's own data (settings, on-foot
+**Backups.** **Settings → Backups** in the launcher zips your journals, the app's own data (settings, on-foot
 scans, surface marks, the miss log) and your exomastery and codex downloads — when you leave the game,
 on a timer, or when you ask. Every backup is complete; unchanged files are copied from the one before,
 so it stays quick. Saved browser passwords stay out (they can be read on this PC only). Choose a folder on another drive, a USB drive or a synced folder: the launcher warns
@@ -200,8 +200,9 @@ game) or as pop-ups if Tab view is off.
 - **Unfinished business**: the biology you left behind and what it was worth.
 - **System map**: every body by class with orbits, rings and moons (a scanned planet's rings at their real spacing,
   coloured by class), terraformables, the biology worth chasing, and a _GGG ladder_ drawer for where a gas giant
-  stands on the cloud ladder. Gas giants wear their predicted colours and cloud bands; every other planet type has a
-  slowly turning look of its own (rocky, icy, metal-rich, water world, Earth-like and so on), varied body by body.
+  stands on the cloud ladder. Gas giants wear their real cloud colours once the scanner (below) has read them, their
+  predicted ones until then; every other planet type has a slowly turning look of its own (rocky, icy, metal-rich,
+  water world, Earth-like and so on), varied body by body.
 - **Encyclopedia**: every species' conditions checked against the body you are at, each card coloured
   by the same check the body tab runs; gravity, temperature and pressure bands per atmosphere, measured
   on a year of finds; how often each colour of a species is found (systems, share of its finds, and its rarity on
@@ -229,8 +230,9 @@ game) or as pop-ups if Tab view is off.
   through.
 - **Scan route**: each system of your route from above at true scale (or Compact), the shortest way over
   the planets worth mapping and the biology worth sampling, the system's values and **CODEX ×N**, bodies
-  others discovered from EDSM and Spansh; names for all bodies, the route's or the next planet's only; your
-  ship at the body you are at, following the next stop as you fly, a dotted line to a target off the route.
+  others discovered from EDSM and Spansh; click a body, in the view or the list, for everything the System map
+  says of it; names for all bodies, the route's or the next planet's only; your ship at the body you are at,
+  following the next stop as you fly, a dotted line to a target off the route.
   Optional live position from the game's network log, and (experimental) the target's distance read off the
   HUD four times a second while the tab shows, so the ship travels to it in supercruise.
 - **Statistics**: how you made your credits, a forecast for your next exobiologist and explorer rank,
@@ -410,27 +412,35 @@ is not in front. Experimental, off by default: a **screen marker** over the game
 an optional reader of the game's own HUD pitch and heading, and a reader of the target's distance for the Scan
 route (on your PC only, nothing kept or sent).
 
-**Inside the cockpit** (Windows; the launcher's Overlay → **d3d11** tab): the same panels drawn by EDEXO's own
-`edexo_hud.dll` in the game, so they sit in the cockpit and move with it like the game's own panels, swung, slanted
-or turned in 3D, closer or further, with a see-through shadow behind each (as the game's own panels have; on by
-default, a slider per panel), over the game's HUD or behind it (a box per panel). Arrows beside the position sliders
-move a panel by 0.01. The panels fade out while one of the game's own panels, a map, the station menu or a scanner is
-open, and back in when you look ahead again (a box, on by default); a long list stops above the edge of the screen and
-says how many rows are left. Below both tabs, **Export** and **Import** keep the settings of the HUD windows and the cockpit
-HUD in one file. The tab finds the game folders and installs the DLL with a backup first: beside
-EDHM (one block in its `d3dx.ini`) or, without EDHM, as the game's `d3d11.dll`; it never replaces another mod's
-DLL, and **Uninstall** puts back what was there. Folders it may not write get the steps to do it by hand. The same
-DLL carries a **System map fix** (on by default, a box in the tab) for the faint streaks beside the bodies on the
-system map since the game's 4.5 update.
+**Inside the cockpit** (Windows; the launcher's Overlay → **In the cockpit**): the same panels drawn by EDEXO's own
+`edexo_hud.dll` in the game, so they sit in the cockpit and move with it like the game's own panels, swung, slanted or
+turned in 3D, closer or further, with a see-through shadow behind each (as the game's own panels have; on by default,
+a slider per panel), over the game's HUD or behind it (a box per panel). Two joysticks side by side place a panel: one
+moves it, one turns it. Their arrows go by 0.01 (an angle by a degree); drag the middle and it moves for as long as
+you hold it, faster the nearer to the edge. The panels fade out while one of the game's own panels, a map, the station
+menu or a scanner is open, and back in when you look ahead again (a box, on by default); a long list stops above the
+edge of the screen and says how many rows are left. At the end of both tabs, **Save or load these settings** keeps the
+settings of the HUD windows and the cockpit HUD in one file. The tab finds the game folders and installs the DLL with
+a backup first: beside EDHM (one block in its `d3dx.ini`) or, without EDHM, as the game's `d3d11.dll`; it never
+replaces another mod's DLL, and **Uninstall** puts back what was there. Once it is in, an EDEXO update brings its
+newer DLL along by itself: while the game is closed, or as soon as you close it. Folders it may not write get the
+steps to do it by hand. The same DLL carries a **System map fix** (on by default, under **Extras**) for the faint
+streaks beside the bodies on the system map since the game's 4.5 update.
 
-And a **gas giant scanner** (off by default, a box in the same tab, works with the cockpit HUD off): as the game draws
+And a **gas giant scanner** (off by default, under **Extras** too, works with the cockpit HUD off): as the game draws
 a gas giant, in the FSS, on the system map or in flight, the DLL copies the colours it is painted with. EDEXO finds
 the exact body among all you scanned, by the number the game itself draws it with, and a green one is confirmed at once,
-named **(d3d11)** wherever a codex find says (codex), with a notice. One that is not green ends the guess. A few class I
-giants are all painted with one and the same picture; there the guess stays. Nothing in the game is changed.
+named **(d3d11)** wherever a codex find says (codex), with a notice. One that is not green ends the guess. Click a gas
+giant on the System map or the scan route and its **cloud colours** are there: the seven the game paints it in, lowest
+layer to highest, numbered as in the GGG ladder below them; both draw it in them too. A giant you scanned before the
+scanner was on has none until the game draws it again: open that system's map in the game, from anywhere, and all its
+giants are read. Class I giants from 140 K up are all painted with one and the same picture; those have no colours of
+their own, and there the guess stays. Nothing in the game is changed.
 
 ### Launcher and options
 
+- The main screen has what you start (Compare, Colonize, Trader, the Overlay); everything set once is behind
+  **Settings**: journal folder, key binds, screenshots, backups, network, exomastery, the tray.
 - **Open Compare** and **Open Colonize**, each in the app window or your browser, with a view for a phone or
   tablet and a **Streamer view** for OBS; **Open Trader** opens the Trader window.
 - **Screenshots**: a key of your own takes the game's screenshot (EDEXO presses the game's F10, or Alt+F10 for high
@@ -622,7 +632,7 @@ npm run electron:dev   # build, bundle and launch the Electron launcher
 npm run dist:win       # portable .exe + CLI build into dist/
 ```
 
-Point it at your journal folder from the launcher (**Journal folder**) if it is not in the default
+Point it at your journal folder from the launcher (**Settings → Journal folder**) if it is not in the default
 `Saved Games\Frontier Developments\Elite Dangerous`.
 
 ### Ports and network modes
@@ -643,7 +653,7 @@ the LAN, so every non-loopback client must present an **access key**:
 
 - the key is minted on first server-mode launch and stored beside your user settings
   (`%LOCALAPPDATA%\ED Exo Compare\edexo-compare-lan-key.txt`);
-- the launcher's **Network settings → LAN** links already carry it as `?k=…`; open one on a device
+- the launcher's **Settings → Network settings → LAN** links already carry it as `?k=…`; open one on a device
   and it stays paired for a year via a cookie;
 - requests from this PC never need it, so nothing about the local experience changes;
 - delete the key file to un-pair every device.

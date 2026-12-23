@@ -26,6 +26,7 @@ import {
   PlanetQuickFactsPopup,
 } from "../SharedModals";
 import { TabSlot } from "../tabs/TabHost";
+import { tabStore } from "../tabs/tabStore";
 import { EddnTabAlerts } from "../eddn/EddnTabAlerts";
 import { isThisPc } from "../thisPc";
 import { useFootScanned } from "./useFootScanned";
@@ -301,7 +302,20 @@ export function HeaderScreens({
       {scanRouteOpen ? (
         <TabSlot kind="scanRoute" releaseAfterMs={GALAXY_RELEASE_MS}>
           <Suspense fallback={<ModalLoading />}>
-            <ScanRouteScreen onClose={closeScanRoute} />
+            <ScanRouteScreen
+              onClose={closeScanRoute}
+              bodyTabKeys={snap.bodies.map((b) => b.state.key)}
+              onGoToBioBody={
+                onGoToBioBody
+                  ? (bk) => {
+                      onGoToBioBody(bk);
+                      // As from the System map: the tab stays open behind Main, a pop-up closes.
+                      if (tabStore.get().on) tabStore.activate("main");
+                      else closeScanRoute();
+                    }
+                  : undefined
+              }
+            />
           </Suspense>
         </TabSlot>
       ) : null}

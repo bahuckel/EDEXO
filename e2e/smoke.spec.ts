@@ -408,6 +408,8 @@ test("launcher: the HUD menu warns when Elite is set to fullscreen", async ({ pa
     The fixture Options tree says Fullscreen; the server reads that file on every request.
   */
   const errors = watchErrors(page);
+  // Past the first-run card: a dialog under another one is not shown (launcher.css).
+  await page.addInitScript(() => localStorage.setItem("edexo.launcher.wizardDone", "1"));
   await page.goto("/launcher.html");
   /*
     `dispatchEvent` rather than `click`: the cockpit buttons carry a running glow animation, so
@@ -420,8 +422,7 @@ test("launcher: the HUD menu warns when Elite is set to fullscreen", async ({ pa
   const warn = page.locator("#hudDisplayWarn");
   await expect(warn).toBeVisible();
   await expect(warn).toContainText("Borderless");
-  // Shot of the panel it lives in, not the whole page: on a first run the setup card sits over the
-  // modal, and a full-page capture says nothing about how the line itself reads.
+  // Shot of the panel it lives in, not the whole page.
   await warn.scrollIntoViewIfNeeded();
   await page
     .locator("#overlayPickModal .modal")
@@ -437,6 +438,8 @@ test("launcher: the HUD menu warns when Elite is set to fullscreen", async ({ pa
 */
 test("launcher: the HUDs' Show / Hide switch follows the saved state and the hotkey", async ({ page }) => {
   const errors = watchErrors(page);
+  // Past the first-run card: a dialog under another one is not shown (launcher.css).
+  await page.addInitScript(() => localStorage.setItem("edexo.launcher.wizardDone", "1"));
   await page.addInitScript(() => {
     const w = window as unknown as Record<string, unknown>;
     const state = {
@@ -549,15 +552,20 @@ test("launcher: the Linux setup card lists what is missing, and the tray option 
   );
   await expect(page.locator("#linuxSetupList li").nth(2)).toContainText("Control+Alt+H is taken");
 
-  const tray = page.locator("#trayPrefRow");
-  await expect(tray).toBeVisible();
-  await expect(page.locator("#trayPref")).toBeDisabled();
-  await expect(tray).toHaveAttribute("title", /AppIndicator/);
   await page.locator("#linuxSetupList").screenshot({ path: `${OUT}/launcher-linux-setup.png` });
 
   // Closed: remembered for this set of problems...
   await page.locator("#linuxSetupClose").dispatchEvent("click");
   await expect(modal).not.toHaveClass(/on/);
+
+  // The tray option is in Settings.
+  await page.locator("#btnSettings").dispatchEvent("click");
+  const tray = page.locator("#trayPrefRow");
+  await expect(tray).toBeVisible();
+  await expect(page.locator("#trayPref")).toBeDisabled();
+  await expect(tray).toHaveAttribute("title", /AppIndicator/);
+  await page.locator("#settingsClose").dispatchEvent("click");
+
   await page.reload();
   await page.waitForTimeout(800);
   await expect(modal).not.toHaveClass(/on/);
@@ -1606,7 +1614,7 @@ test("galaxy 3D: the plan chains the next targets, and a skipped stop leaves it"
   expect(errors).toEqual([]);
 });
 
-test("launcher: Import Spansh export lives in the Exomastery menu, behind the feeder option", async ({ page, request }) => {
+test("launcher: Import Spansh export lives in Settings, Exomastery, behind the feeder option", async ({ page, request }) => {
   const errors = watchErrors(page);
   await page.addInitScript(() => localStorage.setItem("edexo.launcher.wizardDone", "1"));
   try {
@@ -1615,20 +1623,25 @@ test("launcher: Import Spansh export lives in the Exomastery menu, behind the fe
     await page.screenshot({ path: `${OUT}/launcher-no-wizard.png`, fullPage: true });
     // Its own launcher button is gone (owner, 2026-09-29) …
     await expect(page.locator(".btn#btnImportDump")).toHaveCount(0);
-    const item = page.locator("#exomasteryMenu").getByRole("menuitem", { name: /Import Spansh export/ });
+    const item = page.locator("#exomasteryMenu").getByRole("button", { name: /Import Spansh export/ });
     // … and the menu item is the feeder's, hidden until Options → Developer tools → Data feeder (owner, 2026-10-18).
-    await page.locator("#btnExomasteryMenu").click();
+    await page.locator("#btnSettings").click();
+    await page.locator("#btnExomastery").click();
     await expect(page.locator("#exomasteryMenu")).toBeVisible();
     await expect(item).toBeHidden();
     expect((await request.post("/api/settings/feeder", { data: { value: true } })).ok()).toBe(true);
     await page.reload();
     await page.waitForTimeout(1500);
-    await page.locator("#btnExomasteryMenu").click();
+    await page.locator("#btnSettings").click();
+    await page.locator("#btnExomastery").click();
     await expect(item).toBeVisible();
     await page.locator("#exomasteryMenu").screenshot({ path: `${OUT}/launcher-exomastery-menu.png` });
     await item.click();
     await expect(page.locator("#importModal")).toHaveClass(/on/);
+    // One dialog in sight: Exomastery steps aside, and is back when the import closes.
     await expect(page.locator("#exomasteryMenu")).toBeHidden();
+    await page.locator("#importClose").click();
+    await expect(page.locator("#exomasteryMenu")).toBeVisible();
   } finally {
     await request.post("/api/settings/feeder", { data: { value: false } });
   }
@@ -1645,9 +1658,13 @@ test("launcher: Backups backs up into the chosen folder and lists it for restore
     await page.goto("/launcher.html");
     await expect(page.locator("#backupSub")).toHaveText("Choose a backup folder to start automatic backups");
     await expect(page.locator("#backupSub")).toHaveClass(/backup-sub--yellow/);
+    // The tile is inside Settings: its button on the main screen says so.
+    await expect(page.locator("#settingsSub")).toHaveText("Choose a backup folder to start automatic backups");
 
+    await page.locator("#btnSettings").click();
     await page.locator("#btnBackups").click();
     await expect(page.locator("#backupModal")).toHaveClass(/on/);
+    await page.locator('[data-group="backup-more"] > summary').click(); // the keys and the count kept
     await expect(page.locator("#backupNeedsFolder")).toBeVisible();
     const status = async () => (await (await request.get("/api/backup/status")).json()) as { folderChosen: boolean; folder: string };
     // Another setting saved does not quietly confirm the suggested folder.
@@ -1663,6 +1680,7 @@ test("launcher: Backups backs up into the chosen folder and lists it for restore
     // Chosen, but in the temp folder beside the test's app data: the tile turns red without opening the panel.
     await expect(page.locator("#backupSub")).toHaveText(/Backups share a drive with the app's data/, { timeout: 30_000 });
     await expect(page.locator("#backupSub")).toHaveClass(/backup-sub--red/);
+    await expect(page.locator("#settingsSub")).toHaveText(/^Journal folder, keys/); // asks for nothing now
     await expect(page.locator("#backupFolder")).toHaveValue(folder);
     await expect(page.locator("#backupOnLeave")).toBeChecked();
     await expect(page.locator("#backupRestartRow")).toBeHidden(); // no restore staged in a fresh profile
@@ -1710,8 +1728,10 @@ test("launcher: a save's late answer does not put the suggested folder back over
   try {
     await page.addInitScript(() => localStorage.setItem("edexo.launcher.wizardDone", "1"));
     await page.goto("/launcher.html");
+    await page.locator("#btnSettings").click();
     await page.locator("#btnBackups").click();
     await expect(page.locator("#backupModal")).toHaveClass(/on/);
+    await page.locator('[data-group="backup-more"] > summary').click(); // the keys and the count kept
     await page.locator("#backupKeys").check();
     await page.waitForTimeout(500);
     let release!: () => void;

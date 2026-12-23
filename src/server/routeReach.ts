@@ -132,6 +132,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/route/system-values": "lan",
   "POST /api/route/system-values": "lan",
   "GET /api/scan-route": "lan",
+  "GET /api/scan-route/body": "lan",
   // routes/spanshRouteRoutes.ts
   "GET /api/spansh-route": "lan",
   "POST /api/spansh-route/import": "lan",

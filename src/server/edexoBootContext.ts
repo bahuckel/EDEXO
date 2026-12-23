@@ -43,6 +43,7 @@ import type { createJournalPipeline } from "./journalPipeline.js";
 import type { createStatusReader } from "./appStatus.js";
 import type { createSpeciesDataWatcher } from "./speciesDataWatcher.js";
 import type { createGamePresence } from "./gamePresence.js";
+import type { HudDllAutoUpdate } from "./hudDllAutoUpdate.js";
 import type { createBackupService } from "./backupService.js";
 import type { createHttpServer } from "./httpServer.js";
 import type { scanJournalsForStatistics } from "./statisticsScan.js";
@@ -148,6 +149,7 @@ export type BootContext = {
   warmUpTimer: ReturnType<typeof setTimeout> | null;
   scheduleWarmUp: () => void;
   gamePresence: ReturnType<typeof createGamePresence>;
+  hudDllAuto: HudDllAutoUpdate;
   backupService: ReturnType<typeof createBackupService>;
 
   // The HTTP server (edexoBootServer.ts).

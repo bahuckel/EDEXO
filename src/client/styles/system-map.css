@@ -531,6 +531,11 @@ button.body-detail-kv-value.body-detail-kv-interactive:hover {
   color: var(--muted);
 }
 .body-value-line dd {
+  /* The note goes under the number where the panel is too narrow for both. */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5rem;
   margin: 0;
   font-size: var(--fs-lg);
   font-weight: 800;
@@ -544,7 +549,6 @@ button.body-detail-kv-value.body-detail-kv-interactive:hover {
   color: var(--ok-bright);
 }
 .body-value-note {
-  margin-left: 0.5rem;
   font-size: var(--fs-2xs);
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -846,6 +850,54 @@ button.body-detail-kv-value.body-detail-kv-interactive:hover {
   font-weight: 700;
   font-size: var(--fs-sm);
   line-height: 1.35;
+}
+/* A gas giant's own cloud colours (GiantColours.tsx), over the ladder that numbers the same seven layers. */
+.giant-colours {
+  padding: 0.35rem 0.6rem 0.4rem;
+  border: 1px solid rgba(154, 164, 178, 0.28);
+  font-size: var(--fs-sm);
+}
+.giant-colours__head {
+  font-weight: 700;
+}
+.giant-colours__sub {
+  margin-left: 0.5rem;
+  font-weight: 400;
+}
+.giant-colours__sub,
+.giant-colours__note {
+  color: var(--text-muted, #9aa4b2);
+  font-size: var(--fs-xs);
+}
+.giant-colours__note {
+  margin: 0.25rem 0 0;
+}
+.giant-colours__row {
+  display: flex;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.giant-colours__row li {
+  flex: 1;
+  text-align: center;
+  color: var(--text-muted, #9aa4b2);
+  font-size: var(--fs-2xs);
+}
+.giant-colours__swatch {
+  display: block;
+  height: 1.6rem;
+  margin-bottom: 0.1rem;
+}
+.giant-colours__row li:first-child .giant-colours__swatch {
+  border-radius: 3px 0 0 3px;
+}
+.giant-colours__row li:last-child .giant-colours__swatch {
+  border-radius: 0 3px 3px 0;
+}
+.giant-colours__row .giant-colours__layer--green {
+  color: rgb(111, 227, 138);
+  font-weight: 700;
 }
 /* GGG ladder drawer (GggLadderDrawer.tsx, 2026-10-09): the giant on Arcanic's cloud ladder. */
 .ggg-ladder {

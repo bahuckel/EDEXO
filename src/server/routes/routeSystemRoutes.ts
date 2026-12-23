@@ -5,6 +5,7 @@
 import type express from "express";
 import { createRouteSystemValues } from "../routeSystemValues.js";
 import { journalScanRoute, journalSystemValues, spanshScanRoute } from "../scanRouteView.js";
+import { scanRouteBodyDetail } from "../scanRouteBody.js";
 import { explorationRecordsForSystem } from "../systemMap.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
 import { markScanRouteViewed, scanRouteShip } from "../shipInSystem.js";
@@ -107,6 +108,25 @@ export function registerRouteSystemRoutes(app: express.Express, opts: HttpServer
   });
 
   /**
+   * `/api/scan-route/body?addr=<id64>&name=<system>&body=<id>` — what the System map says of one body, for the side
+   * panel of the view below: `{ detail }`, null when nothing is known of it.
+   */
+  app.get("/api/scan-route/body", async (req, res) => {
+    const store = opts.getJournalStore?.() ?? null;
+    if (!store) return void res.status(503).json({ error: "The journals are not loaded yet." });
+    const addr = Number(req.query.addr);
+    const body = req.query.body != null && req.query.body !== "" ? Number(req.query.body) : NaN;
+    if (!Number.isSafeInteger(addr) || addr <= 0) return void res.status(400).json({ error: "addr: a system address" });
+    if (!Number.isSafeInteger(body)) return void res.status(400).json({ error: "body: a body id" });
+    try {
+      const sys = await values.system(addr, String(req.query.name ?? "").slice(0, 80)).catch(() => null);
+      res.json({ detail: scanRouteBodyDetail(store, addr, body, sys && "records" in sys ? sys : null) });
+    } catch (e) {
+      res.status(500).json({ error: errorText(e) });
+    }
+  });
+
+  /**
    * `/api/scan-route?addr=<id64>&name=<system>&min=<cr>` — the scan view of a system (plan 1.3.3 R-4): the current
    * system without `addr`. From the journals when they have it, else Spansh (waits for the fetch).
    */
@@ -122,7 +142,7 @@ export function registerRouteSystemRoutes(app: express.Express, opts: HttpServer
     const dir = opts.getJournalDir?.() ?? "";
     const work = scanWorkModel(dir);
     const done = addr === store.currentSystemAddress ? await scanDoneHere(dir, addr).catch(() => []) : undefined;
-    const settings = { minDssCr: min, bioMinCr: Math.max(0, Number(req.query.bioMin) || 0), codexOn: req.query.codex === "1", work, done };
+    const settings = { minDssCr: min, bioMinCr: Math.max(0, Number(req.query.bioMin) || 0), codexOn: req.query.codex === "1", work, done, giantColours: opts.giantColours };
     const now = Date.now();
     // The ship's body in the current system: the journal's, or the netlog's last near one when newer.
     const hereId = addr === store.currentSystemAddress ? scanRouteShip(store, netlog).atId : null;

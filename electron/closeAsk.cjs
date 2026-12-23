@@ -34,7 +34,7 @@ const QUESTION = {
   title: "Close EDEXO",
   message: "Close the EDEXO Launcher as well?",
   detail:
-    "The launcher keeps the server, the HUD overlays and the phone view running. Close both to quit EDEXO; keep it running for the overlays while you play. You can change this later in the launcher, under Close to tray.",
+    "The launcher keeps the server, the HUD overlays and the phone view running. Close both to quit EDEXO; keep it running for the overlays while you play. You can change this later in the launcher's Settings.",
   buttons: ["Close both", "Keep the launcher running", "Cancel"],
   defaultId: 0,
   cancelId: 2,

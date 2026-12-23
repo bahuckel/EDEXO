@@ -162,7 +162,7 @@
             </span>
             <span class="btn-lines">
               <strong>Open Trader</strong>
-              <span class="subline">The most profitable trips and round trips for the ship you fly</span>
+              <span class="subline">The best trips for the ship you fly</span>
             </span>
           </button>
           <button type="button" class="btn btn-exomastery" id="btnOverlayMenu">
@@ -171,148 +171,172 @@
             </span>
             <span class="btn-lines">
               <strong>Overlay</strong>
-              <span class="subline">Click-through HUD over the game: tracker, radar, candidates, D-scan, data value</span>
-            </span>
-          </button>
-          <button type="button" class="btn secondary" id="btnOptions">
-            <span class="glyph" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M3 7.5V19a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1h-8l-2-2.5H4a1 1 0 0 0-1 1z" /></svg>
-            </span>
-            <span class="btn-lines">
-              <strong>Journal folder &amp; polling</strong>
-              <span class="subline">Path to Journal.*.log — and how often it and Status.json are read</span>
+              <span class="subline">The HUD over the game or in the cockpit</span>
             </span>
           </button>
           <!--
-            Exomastery (owner, 2026-09-26): refresh, download your exomastery or your codex (a backup
-            for a reinstall, or to share), and the shared folder other commanders' files go into.
+            Everything set once and rarely touched again is behind one button (owner, 2026-12-23: "the launcher options are a
+            bit overwhelming"). Its line turns into the warning when something in there needs you (launcher/settings.js).
           -->
-          <div class="btn-split btn-split--tile" id="exomasterySplit">
-            <button type="button" class="btn btn-exomastery btn-split-main" id="btnExomasteryRefresh">
-              <span class="glyph" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 4v5h-5" /></svg>
-              </span>
-              <span class="btn-lines">
-                <strong>Exomastery</strong>
-                <span class="subline" id="exomasterySub">Refresh, download yours, or share with other commanders</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              class="btn btn-exomastery btn-split-arrow"
-              id="btnExomasteryMenu"
-              aria-haspopup="true"
-              aria-expanded="false"
-              aria-label="Exomastery options"
-            >
-              <span aria-hidden="true">▾</span>
-            </button>
-            <div class="btn-split-menu" id="exomasteryMenu" role="menu" hidden>
-              <button type="button" role="menuitem" data-exo-action="refresh">
-                <strong>Refresh exomastery</strong>
-                <span>Re-read the species data and the shared folder</span>
-              </button>
-              <button type="button" role="menuitem" data-exo-action="export-exomastery">
-                <strong>Download my exomastery (.json)</strong>
-                <span>Every species you confirmed, with the body it grew on</span>
-              </button>
-              <button type="button" role="menuitem" data-exo-action="export-codex">
-                <strong>Download my codex (.json)</strong>
-                <span>Your codex per region and colour</span>
-              </button>
-              <button type="button" role="menuitem" data-exo-action="open-shared">
-                <strong>Open shared folder</strong>
-                <span>Drop other commanders' files here — or your own backup after a reinstall</span>
-              </button>
-              <!-- Moved here from its own launcher button (owner, 2026-09-29). -->
-              <button type="button" role="menuitem" data-exo-action="import-dump" id="btnImportDump" hidden>
-                <strong>Import Spansh export</strong>
-                <span>Feed a galaxy_bio.jsonl.gz into the corpus — validate first, then apply</span>
-              </button>
-              <!-- The game's own visited list (plan 6.1, owner 2026-10-13): for journals you no longer have. -->
-              <button type="button" role="menuitem" data-exo-action="import-visited" id="btnImportVisited">
-                <strong>Import visited systems</strong>
-                <span>The game's own list of every system you visited, for journals you no longer have</span>
-              </button>
-            </div>
-          </div>
-          <!-- Backups (owner, 2026-09-28): journals, the app's data and the two exports, as zips. -->
-          <button type="button" class="btn secondary" id="btnBackups">
+          <button type="button" class="btn secondary btn-settings" id="btnSettings">
             <span class="glyph" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M4 7h16v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" /><path d="M3 4h18v3H3zM10 11h4" /></svg>
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6" /><circle cx="12" cy="12" r="6.4" /><path d="M12 2.6v3M12 18.4v3M2.6 12h3M18.4 12h3M5.4 5.4l2.1 2.1M16.5 16.5l2.1 2.1M5.4 18.6l2.1-2.1M16.5 7.5l2.1-2.1" /></svg>
             </span>
             <span class="btn-lines">
-              <strong>Backups</strong>
-              <span class="subline" id="backupSub">Journals, your data and codex — kept as zips</span>
-            </span>
-          </button>
-          <button type="button" class="btn secondary" id="btnNetworkSettings">
-            <span class="glyph" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17" /></svg>
-            </span>
-            <span class="btn-lines">
-              <strong>Network settings</strong>
-              <span class="subline">This computer, LAN and public URLs — visibility and toggles</span>
-            </span>
-          </button>
-          <!-- Screenshots (plan-1.4.8 item 14): the game's shots in the format he picks, and existing ones converted. -->
-          <button type="button" class="btn secondary" id="btnScreenshots">
-            <span class="glyph" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
-            </span>
-            <span class="btn-lines">
-              <strong>Screenshots</strong>
-              <span class="subline" id="shotsSub">Your shots as JPEG, PNG or WebP; convert old ones</span>
-            </span>
-          </button>
-          <!-- Key binds (owner, 2026-10-02): global keys for the HUD and the body tabs. Electron only. -->
-          <button type="button" class="btn secondary" id="btnKeybinds" hidden>
-            <span class="glyph" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="18" height="11" rx="2" /><path d="M7 10h1M10.5 10h1M14 10h1M17 10h0.5M7.5 14h9" /></svg>
-            </span>
-            <span class="btn-lines">
-              <strong>Key binds</strong>
-              <span class="subline">Keys that work in the game: HUD show / hide, previous / next body</span>
+              <strong>Settings</strong>
+              <span class="subline" id="settingsSub">Journal folder, keys, screenshots, backups, network</span>
             </span>
           </button>
         </div>
         <div class="msg-launcher" id="launcherActionMsg" aria-live="polite"></div>
 
-        <!-- Close to tray (owner, 2026-10-01; was "Minimise to tray"): the X hides the launcher in the
-             tray, like Discord; minimise stays an ordinary minimise. A quiet option, not a button;
-             greyed out with the reason when this system has no tray. Electron only — hidden in a browser. -->
-        <label class="tray-pref" id="trayPrefRow" hidden>
-          <input type="checkbox" id="trayPref" />
-          <span>Close to tray</span>
-        </label>
-        <!-- What "the tray" is (owner, 2026-10-01): a tester sent the launcher there and took the app for gone. -->
-        <p class="tray-note" id="trayNote" hidden></p>
-        <!-- Closing the EDEXO Compare window (owner 2026-12-04, plan-1.4.5.md §4f; electron/closeAsk.cjs). -->
-        <label class="tray-pref" id="closeAppRow" hidden>
-          <span>Closing EDEXO Compare</span>
-          <select id="closeAppPref">
-            <option value="ask">asks whether to close the launcher</option>
-            <option value="both">closes the launcher too</option>
-            <option value="app">keeps the launcher running</option>
-          </select>
-        </label>
-        <!-- Hardware acceleration (L1, Linux ticket 2026-10-23; electron/gpuSafeMode.cjs): off by hand, or turned off
-             by itself after the GPU process died at start; on again to try the graphics card. Electron only. -->
-        <label class="tray-pref" id="gfxPrefRow" hidden>
-          <input type="checkbox" id="gfxPref" />
-          <span>Hardware acceleration</span>
-        </label>
-        <p class="tray-note" id="gfxNote" hidden></p>
-        <button type="button" class="btn-mini gfx-restart" id="gfxRestart" hidden>Restart now</button>
-
-        <div class="foot">
-          <span>EDEXO · exobiology routing</span>
-          <span>Local server · WebSocket live link</span>
-        </div>
         <!-- The owner's Ko-fi (2026-10-21), on a line of its own; opens in the browser (windowGuards.cjs). -->
         <p class="foot-coffee-row">
           <a class="foot-coffee" href="https://ko-fi.com/bahuckel" target="_blank" rel="noopener noreferrer">Buy me a coffee</a>
         </p>
+      </div>
+    </div>
+
+    <!--
+      Settings: the launcher's own, each tile its dialog. First of the dialogs, so the one a tile opens lies over it; it
+      steps out of sight meanwhile and is back when that one closes (launcher.css).
+    -->
+    <div class="modal-bg" id="settingsModal">
+      <div class="modal">
+        <div class="modal-in">
+          <h3>Settings</h3>
+          <div class="launcher-actions">
+            <button type="button" class="btn secondary" id="btnOptions">
+              <span class="glyph" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M3 7.5V19a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1h-8l-2-2.5H4a1 1 0 0 0-1 1z" /></svg>
+              </span>
+              <span class="btn-lines">
+                <strong>Journal folder</strong>
+                <span class="subline">Where the game writes its logs</span>
+              </span>
+            </button>
+            <button type="button" class="btn secondary" id="btnKeybinds" hidden>
+              <span class="glyph" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="18" height="11" rx="2" /><path d="M7 10h1M10.5 10h1M14 10h1M17 10h0.5M7.5 14h9" /></svg>
+              </span>
+              <span class="btn-lines">
+                <strong>Key binds</strong>
+                <span class="subline">Keys that work in the game</span>
+              </span>
+            </button>
+            <button type="button" class="btn secondary" id="btnScreenshots">
+              <span class="glyph" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+              </span>
+              <span class="btn-lines">
+                <strong>Screenshots</strong>
+                <span class="subline" id="shotsSub">Saved as JPEG, PNG or WebP</span>
+              </span>
+            </button>
+            <!-- Backups (owner, 2026-09-28): journals, the app's data and the two exports, as zips. -->
+            <button type="button" class="btn secondary" id="btnBackups">
+              <span class="glyph" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M4 7h16v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" /><path d="M3 4h18v3H3zM10 11h4" /></svg>
+              </span>
+              <span class="btn-lines">
+                <strong>Backups</strong>
+                <span class="subline" id="backupSub">Journals, your data and codex — kept as zips</span>
+              </span>
+            </button>
+            <button type="button" class="btn secondary" id="btnNetworkSettings">
+              <span class="glyph" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17" /></svg>
+              </span>
+              <span class="btn-lines">
+                <strong>Network settings</strong>
+                <span class="subline">EDEXO on your phone or a second PC</span>
+              </span>
+            </button>
+            <button type="button" class="btn secondary" id="btnExomastery">
+              <span class="glyph" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 4v5h-5" /></svg>
+              </span>
+              <span class="btn-lines">
+                <strong>Exomastery</strong>
+                <span class="subline" id="exomasterySub">Your species data: refresh, download, share</span>
+              </span>
+            </button>
+          </div>
+          <div class="settings-app">
+            <!-- Close to tray (owner, 2026-10-01; was "Minimise to tray"): the X hides the launcher in the
+                 tray, like Discord; minimise stays an ordinary minimise. A quiet option, not a button;
+                 greyed out with the reason when this system has no tray. Electron only — hidden in a browser. -->
+            <label class="tray-pref" id="trayPrefRow" hidden>
+              <input type="checkbox" id="trayPref" />
+              <span>Close to tray</span>
+            </label>
+            <!-- What "the tray" is (owner, 2026-10-01): a tester sent the launcher there and took the app for gone. -->
+            <p class="tray-note" id="trayNote" hidden></p>
+            <!-- Closing the EDEXO Compare window (owner 2026-12-04, plan-1.4.5.md §4f; electron/closeAsk.cjs). -->
+            <label class="tray-pref" id="closeAppRow" hidden>
+              <span>Closing EDEXO Compare</span>
+              <select id="closeAppPref">
+                <option value="ask">asks whether to close the launcher</option>
+                <option value="both">closes the launcher too</option>
+                <option value="app">keeps the launcher running</option>
+              </select>
+            </label>
+            <!-- Hardware acceleration (L1, Linux ticket 2026-10-23; electron/gpuSafeMode.cjs): off by hand, or turned off
+                 by itself after the GPU process died at start; on again to try the graphics card. Electron only. -->
+            <label class="tray-pref" id="gfxPrefRow" hidden>
+              <input type="checkbox" id="gfxPref" />
+              <span>Hardware acceleration</span>
+            </label>
+            <p class="tray-note" id="gfxNote" hidden></p>
+            <button type="button" class="btn-mini gfx-restart" id="gfxRestart" hidden>Restart now</button>
+          </div>
+          <button type="button" class="btn secondary" id="settingsClose">
+            <span class="btn-lines"><strong>Close</strong></span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <!--
+      Exomastery (owner, 2026-09-26): refresh, download your exomastery or your codex (a backup
+      for a reinstall, or to share), and the shared folder other commanders' files go into.
+    -->
+    <div class="modal-bg" id="exomasteryModal">
+      <div class="modal modal--compact">
+        <div class="modal-in">
+          <h3>Exomastery</h3>
+          <div class="btn-split-menu btn-list" id="exomasteryMenu">
+            <button type="button" data-exo-action="refresh">
+              <strong>Refresh exomastery</strong>
+              <span>Re-read the species data and the shared folder</span>
+            </button>
+            <button type="button" data-exo-action="export-exomastery">
+              <strong>Download my exomastery (.json)</strong>
+              <span>Every species you confirmed, with the body it grew on</span>
+            </button>
+            <button type="button" data-exo-action="export-codex">
+              <strong>Download my codex (.json)</strong>
+              <span>Your codex per region and colour</span>
+            </button>
+            <button type="button" data-exo-action="open-shared">
+              <strong>Open shared folder</strong>
+              <span>Drop other commanders' files here — or your own backup after a reinstall</span>
+            </button>
+            <!-- Moved here from its own launcher button (owner, 2026-09-29). -->
+            <button type="button" data-exo-action="import-dump" id="btnImportDump" hidden>
+              <strong>Import Spansh export</strong>
+              <span>Feed a galaxy_bio.jsonl.gz into the corpus — validate first, then apply</span>
+            </button>
+            <!-- The game's own visited list (plan 6.1, owner 2026-10-13): for journals you no longer have. -->
+            <button type="button" data-exo-action="import-visited" id="btnImportVisited">
+              <strong>Import visited systems</strong>
+              <span>The game's own list of every system you visited, for journals you no longer have</span>
+            </button>
+          </div>
+          <div class="msg-launcher" id="exomasteryMsg" aria-live="polite"></div>
+          <button type="button" class="btn secondary" id="exomasteryClose">
+            <span class="btn-lines"><strong>Close</strong></span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -349,10 +373,6 @@
                 </p>
                 <label class="shots-check"><input type="checkbox" id="shotsHighRes" /> High resolution (the game's Alt+F10; slower)</label>
                 <label class="shots-check"><input type="checkbox" id="shotsConvertF10" /> Also convert the shots you take with F10</label>
-                <label class="shots-field">
-                  <span>The game's screenshot folder</span>
-                  <span class="shots-path"><input type="text" id="shotsGameDir" spellcheck="false" /><button type="button" class="btn-mini" id="shotsGameDirPick">Choose</button></span>
-                </label>
               </div>
               <div class="modal-section">
                 <h4>Saving</h4>
@@ -365,19 +385,26 @@
                   <input type="range" id="shotsQuality" min="1" max="100" step="1" value="92" />
                 </label>
                 <label class="shots-field">
-                  <span>File name</span>
-                  <input type="text" id="shotsPattern" spellcheck="false" title="{system} {body} {date} {time} {orig} (the game's name) {n} (its number)" />
-                  <span class="hud-hint">{system} {body} {date} {time} {orig} {n} · e.g. <span id="shotsPatternExample"></span></span>
-                </label>
-                <label class="shots-field">
                   <span>Save to</span>
                   <span class="shots-path"><input type="text" id="shotsOutDir" spellcheck="false" /><button type="button" class="btn-mini" id="shotsOutDirPick">Choose</button></span>
                 </label>
                 <label class="shots-check"><input type="checkbox" id="shotsRecycle" /> Send the original to the Recycle Bin once it is saved</label>
+                <details class="hud-group hud-more" data-group="shots-more">
+                  <summary title="The file name, and the folder the game writes to">More</summary>
+                  <label class="shots-field">
+                    <span>File name</span>
+                    <input type="text" id="shotsPattern" spellcheck="false" title="{system} {body} {date} {time} {orig} (the game's name) {n} (its number)" />
+                    <span class="hud-hint">{system} {body} {date} {time} {orig} {n} · e.g. <span id="shotsPatternExample"></span></span>
+                  </label>
+                  <label class="shots-field">
+                    <span>The game's screenshot folder</span>
+                    <span class="shots-path"><input type="text" id="shotsGameDir" spellcheck="false" /><button type="button" class="btn-mini" id="shotsGameDirPick">Choose</button></span>
+                  </label>
+                </details>
               </div>
             </div>
-            <div class="shots-convert modal-section">
-              <h4>Convert pictures you have</h4>
+            <details class="hud-group shots-convert modal-section" data-group="shots-convert">
+              <summary title="Pictures already on your disk, saved in the format above">Convert pictures you have</summary>
               <span class="shots-path"><input type="text" id="shotsSrcDir" spellcheck="false" placeholder="A folder of pictures" /><button type="button" class="btn-mini" id="shotsSrcPick">Choose</button><button type="button" class="btn-mini" id="shotsSrcLoad">Show</button></span>
               <div class="shots-list-head">
                 <label class="shots-check"><input type="checkbox" id="shotsAll" /> All</label>
@@ -402,11 +429,11 @@
                 <input type="range" id="shotsWipeAt" min="0" max="100" value="50" aria-label="Before / after" />
                 <div class="shots-wipe-labels"><span>Before</span><span>After</span></div>
               </div>
-            </div>
+            </details>
           </div>
           <p class="hud-hint" id="shotsMsg" aria-live="polite"></p>
           <div class="modal-actions">
-            <button type="button" class="btn secondary" id="shotsClose">Close</button>
+            <button type="button" class="btn secondary" id="shotsClose"><span class="btn-lines"><strong>Close</strong></span></button>
           </div>
         </div>
       </div>
@@ -418,9 +445,7 @@
           <div class="modal-network-head">
             <h3>Network settings</h3>
             <p class="hint">
-              Enable each group with the checkbox. Use the <strong>lamp</strong> on each row to dim links. For <strong>LAN</strong> and
-              <strong>Public</strong>, use the eye to show or hide addresses. Hiding keeps your last-known public URL on this
-              device — <strong>Forget</strong> deletes it.
+              The addresses EDEXO opens at. The eye hides them, the lamp on a row dims it.
             </p>
           </div>
 
@@ -478,48 +503,51 @@
             <ul class="link-list" id="modalLanUrlList"></ul>
           </div>
 
-          <div class="net-section" id="networkSectionPublic">
-            <div class="net-section-toolbar">
-              <label class="net-toggle-label">
-                <input type="checkbox" id="toggleSectionPublic" checked />
-                Public internet
-              </label>
-              <button
-                type="button"
-                class="net-eye"
-                id="eyePublic"
-                title="Show or hide public (WAN) address"
-                aria-label="Toggle public address visibility"
-              >
-                <span class="eye-icon eye-icon--open" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path
-                      fill="currentColor"
-                      d="M12 5C7 5 2.73 8.11 1 12c1.73 3.89 6 7 11 7s9.27-3.11 11-7c-1.73-3.89-6-7-11-7zm0 12a5 5 0 110-10 5 5 0 010 10zm0-8a3 3 0 100 6 3 3 0 000-6z"
-                    />
-                  </svg>
-                </span>
-                <span class="eye-icon eye-icon--slashed" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path
-                      fill="currentColor"
-                      d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-3.89-6-7-11-7-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10 1 12c1.73 3.89 6 7 11 7 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.3-.08.61-.08.65 0 2.48 2.02 4.5 4.5 4.5.04 0 .35-.03.65-.08l1.55 1.55c-.86.45-1.83.7-2.9.7-3.04 0-5.5-2.46-5.5-5.5 0-1.07.25-2.04.7-2.9zM11.84 9.02l3.15 3.15.02-.17c0-2.48-2.02-4.5-4.5-4.5l-.17.02z"
-                    />
-                  </svg>
-                </span>
-              </button>
-              <button
-                type="button"
-                class="net-forget"
-                id="forgetPublic"
-                title="Delete the public (WAN) address stored on this device"
-              >
-                Forget
-              </button>
+          <details class="hud-group" data-group="net-public">
+            <summary title="Your address on the internet, for reaching EDEXO from outside your network">Public internet</summary>
+            <div class="net-section" id="networkSectionPublic">
+              <div class="net-section-toolbar">
+                <label class="net-toggle-label">
+                  <input type="checkbox" id="toggleSectionPublic" checked />
+                  Public internet
+                </label>
+                <button
+                  type="button"
+                  class="net-eye"
+                  id="eyePublic"
+                  title="Show or hide public (WAN) address"
+                  aria-label="Toggle public address visibility"
+                >
+                  <span class="eye-icon eye-icon--open" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path
+                        fill="currentColor"
+                        d="M12 5C7 5 2.73 8.11 1 12c1.73 3.89 6 7 11 7s9.27-3.11 11-7c-1.73-3.89-6-7-11-7zm0 12a5 5 0 110-10 5 5 0 010 10zm0-8a3 3 0 100 6 3 3 0 000-6z"
+                      />
+                    </svg>
+                  </span>
+                  <span class="eye-icon eye-icon--slashed" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path
+                        fill="currentColor"
+                        d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-3.89-6-7-11-7-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10 1 12c1.73 3.89 6 7 11 7 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.3-.08.61-.08.65 0 2.48 2.02 4.5 4.5 4.5.04 0 .35-.03.65-.08l1.55 1.55c-.86.45-1.83.7-2.9.7-3.04 0-5.5-2.46-5.5-5.5 0-1.07.25-2.04.7-2.9zM11.84 9.02l3.15 3.15.02-.17c0-2.48-2.02-4.5-4.5-4.5l-.17.02z"
+                      />
+                    </svg>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="net-forget"
+                  id="forgetPublic"
+                  title="Delete the public (WAN) address stored on this device"
+                >
+                  Forget
+                </button>
+              </div>
+              <p class="hint net-public-hint">Router may need port forwarding for this app’s port.</p>
+              <ul class="link-list" id="modalPublicUrlList"></ul>
             </div>
-            <p class="hint net-public-hint">Router may need port forwarding for this app’s port.</p>
-            <ul class="link-list" id="modalPublicUrlList"></ul>
-          </div>
+          </details>
 
           <div class="msg-launcher" id="networkSettingsMsg" aria-live="polite"></div>
           <button type="button" class="btn secondary" id="networkSettingsClose">
@@ -532,406 +560,366 @@
     <div class="modal-bg" id="overlayPickModal">
       <div class="modal modal--compact">
         <div class="modal-in">
-          <h3>Overlays</h3>
+          <h3>Overlay</h3>
           <!--
             Two kinds of HUD (owner, 2026-12-14: "2 separate tabs under the 'overlay' button. one for Electron and one
             for d3d11"): the click-through windows over the game, and the HUD inside the cockpit drawn by edexo_hud.dll.
+            Named by where they are, with the technical name below (2026-12-23).
           -->
           <div class="hud-vis overlay-tabs" role="tablist" aria-label="Kind of HUD">
-            <button type="button" class="hud-vis-btn" role="tab" id="ovTabElectron" aria-controls="ovPaneElectron" aria-selected="true" aria-pressed="true" title="Click-through HUD windows over the game (Electron).">Electron</button>
-            <button type="button" class="hud-vis-btn" role="tab" id="ovTabD3d" aria-controls="ovPaneD3d" aria-selected="false" aria-pressed="false" title="The HUD inside the cockpit, on and beside the game's own panels (edexo_hud.dll, d3d11).">d3d11</button>
+            <button type="button" class="hud-vis-btn" role="tab" id="ovTabElectron" aria-controls="ovPaneElectron" aria-selected="true" aria-pressed="true" title="Click-through HUD windows over the game (Electron)."><strong>Over the game</strong> <small>Electron</small></button>
+            <button type="button" class="hud-vis-btn" role="tab" id="ovTabD3d" aria-controls="ovPaneD3d" aria-selected="false" aria-pressed="false" title="The HUD inside the cockpit, on and beside the game's own panels (edexo_hud.dll, d3d11)."><strong>In the cockpit</strong> <small>d3d11</small></button>
           </div>
           <div id="ovPaneElectron" role="tabpanel" aria-labelledby="ovTabElectron">
-          <p class="hint" style="margin-top: 0">
-            Click-through HUD windows, stacked top-to-bottom at the right edge and aligned to one width. Tap the same
-            row again to close that HUD. Checkmark shows an active overlay.
-          </p>
-          <label class="overlay-merge" for="ovMerge">
-            <input type="checkbox" id="ovMerge" />
-            <span class="btn-lines">
-              <strong>Merge into one panel</strong>
-              <span class="subline">The chosen HUDs stack inside a single frame instead of separate windows</span>
-            </span>
-          </label>
-          <!-- In a drawer, closed until opened (owner, 2026-12-14: "it takes way too much space"). -->
-          <details class="hud-group overlay-sections" data-group="sections">
-            <summary title="Which sections the HUD windows show. Tap a row to show or hide it.">Shown on the HUD <span class="overlay-sections-count" id="ovSectionsCount"></span></summary>
-          <div class="overlay-menu-grid" role="group" aria-label="Overlay types">
-            <button type="button" class="btn secondary" id="ovExoDistance" data-overlay-path="/distance-overlay.html">
-              <span class="overlay-pick-row">
-                <span class="overlay-check" aria-hidden="true"></span>
-                <span class="btn-lines">
-                  <strong>Exo-distance tracker</strong>
-                  <span class="subline">Radar, sample distances and payout while on foot</span>
-                </span>
+            <p class="hud-warn" id="hudDisplayWarn" hidden></p>
+            <div class="hud-set-row">
+              <span id="hudVisSummary">HUDs are shown</span>
+              <span class="hud-vis" role="group" aria-label="Show or hide every HUD" title="Every HUD at once. Ctrl + Alt + H does the same in game (change it in Key binds); the choice is kept for the next start.">
+                <button type="button" class="hud-vis-btn" id="hudVisShow" aria-pressed="true">Show</button>
+                <button type="button" class="hud-vis-btn" id="hudVisHide" aria-pressed="false">Hide</button>
               </span>
-            </button>
-            <button type="button" class="btn secondary" id="ovFssScan" data-overlay-path="/fss-scan-overlay.html">
-              <span class="overlay-pick-row">
-                <span class="overlay-check" aria-hidden="true"></span>
-                <span class="btn-lines">
-                  <strong>Discovery scan</strong>
-                  <span class="subline">Bodies found vs total after the honk (D-Scan)</span>
+            </div>
+            <!-- What the HUD shows, by name; what each one is, on hover (it was a closed drawer of tall rows, 2026-12-14). -->
+            <div class="overlay-menu-grid" role="group" aria-label="HUDs over the game">
+              <button type="button" title="Target system and star class: scoopable, no fuel, black hole, neutron" class="btn secondary" id="ovJump" data-overlay-path="/jump-overlay.html">
+                <span class="overlay-pick-row">
+                  <span class="overlay-check" aria-hidden="true"></span>
+                  <span class="btn-lines">
+                    <strong>Next jump</strong>
+                  </span>
                 </span>
-              </span>
-            </button>
-            <button type="button" class="btn secondary" id="ovExoBodies" data-overlay-path="/exo-bodies-overlay.html">
-              <span class="overlay-pick-row">
-                <span class="overlay-check" aria-hidden="true"></span>
-                <span class="btn-lines">
-                  <strong>Exo bodies</strong>
-                  <span class="subline">Every body with exobiology and its best value; the body keys move the choice</span>
+              </button>
+              <button type="button" title="Bodies found vs total after the honk (D-Scan)" class="btn secondary" id="ovFssScan" data-overlay-path="/fss-scan-overlay.html">
+                <span class="overlay-pick-row">
+                  <span class="overlay-check" aria-hidden="true"></span>
+                  <span class="btn-lines">
+                    <strong>Discovery scan</strong>
+                  </span>
                 </span>
-              </span>
-            </button>
-            <button type="button" class="btn secondary" id="ovExoCandidates" data-overlay-path="/exo-candidates-overlay.html">
-              <span class="overlay-pick-row">
-                <span class="overlay-check" aria-hidden="true"></span>
-                <span class="btn-lines">
-                  <strong>Exo candidates</strong>
-                  <span class="subline">Genus · species · scan progress for the targeted or current body</span>
+              </button>
+              <button type="button" title="Every body with exobiology and its best value; the body keys move the choice" class="btn secondary" id="ovExoBodies" data-overlay-path="/exo-bodies-overlay.html">
+                <span class="overlay-pick-row">
+                  <span class="overlay-check" aria-hidden="true"></span>
+                  <span class="btn-lines">
+                    <strong>Exo bodies</strong>
+                  </span>
                 </span>
-              </span>
-            </button>
-            <button type="button" class="btn secondary" id="ovDataValue" data-overlay-path="/data-value-overlay.html">
-              <span class="overlay-pick-row">
-                <span class="overlay-check" aria-hidden="true"></span>
-                <span class="btn-lines">
-                  <strong>Data value</strong>
-                  <span class="subline">Unsold exobiology plus optional scan data, as in the header</span>
+              </button>
+              <button type="button" title="Genus · species · scan progress for the targeted or current body" class="btn secondary" id="ovExoCandidates" data-overlay-path="/exo-candidates-overlay.html">
+                <span class="overlay-pick-row">
+                  <span class="overlay-check" aria-hidden="true"></span>
+                  <span class="btn-lines">
+                    <strong>Exo candidates</strong>
+                  </span>
                 </span>
-              </span>
-            </button>
-            <button type="button" class="btn secondary" id="ovAchievement" data-overlay-path="/achievement-overlay.html">
-              <span class="overlay-pick-row">
-                <span class="overlay-check" aria-hidden="true"></span>
-                <span class="btn-lines">
-                  <strong>Achievement</strong>
-                  <span class="subline">The tracked achievement's progress and which plants here count toward it</span>
+              </button>
+              <button type="button" title="Radar, sample distances and payout while on foot" class="btn secondary" id="ovExoDistance" data-overlay-path="/distance-overlay.html">
+                <span class="overlay-pick-row">
+                  <span class="overlay-check" aria-hidden="true"></span>
+                  <span class="btn-lines">
+                    <strong>Exo-distance tracker</strong>
+                  </span>
                 </span>
-              </span>
-            </button>
-            <button type="button" class="btn secondary" id="ovNotable" data-overlay-path="/notable-overlay.html">
-              <span class="overlay-pick-row">
-                <span class="overlay-check" aria-hidden="true"></span>
-                <span class="btn-lines">
-                  <strong>Notable planets</strong>
-                  <span class="subline">This system's Earth-likes, water and ammonia worlds, terraformables, with your unread notices</span>
+              </button>
+              <button type="button" title="Unsold exobiology plus optional scan data, as in the header" class="btn secondary" id="ovDataValue" data-overlay-path="/data-value-overlay.html">
+                <span class="overlay-pick-row">
+                  <span class="overlay-check" aria-hidden="true"></span>
+                  <span class="btn-lines">
+                    <strong>Data value</strong>
+                  </span>
                 </span>
-              </span>
-            </button>
-            <button type="button" class="btn secondary" id="ovNotices" data-overlay-path="/notices-overlay.html">
-              <span class="overlay-pick-row">
-                <span class="overlay-check" aria-hidden="true"></span>
-                <span class="btn-lines">
-                  <strong>Notices</strong>
-                  <span class="subline">What the app's mail icon collects (Options → Notify me), for 20 seconds as it arrives</span>
+              </button>
+              <button type="button" title="The tracked achievement's progress and which plants here count toward it" class="btn secondary" id="ovAchievement" data-overlay-path="/achievement-overlay.html">
+                <span class="overlay-pick-row">
+                  <span class="overlay-check" aria-hidden="true"></span>
+                  <span class="btn-lines">
+                    <strong>Achievement</strong>
+                  </span>
                 </span>
-              </span>
-            </button>
-            <button type="button" class="btn secondary" id="ovJump" data-overlay-path="/jump-overlay.html">
-              <span class="overlay-pick-row">
-                <span class="overlay-check" aria-hidden="true"></span>
-                <span class="btn-lines">
-                  <strong>Next jump</strong>
-                  <span class="subline">Target system and star class: scoopable, no fuel, black hole, neutron</span>
+              </button>
+              <button type="button" title="This system's Earth-likes, water and ammonia worlds, terraformables, with your unread notices" class="btn secondary" id="ovNotable" data-overlay-path="/notable-overlay.html">
+                <span class="overlay-pick-row">
+                  <span class="overlay-check" aria-hidden="true"></span>
+                  <span class="btn-lines">
+                    <strong>Notable planets</strong>
+                  </span>
                 </span>
-              </span>
-            </button>
-            <button type="button" class="btn secondary" id="ovColonize" data-overlay-path="/colonize-overlay.html">
-              <span class="overlay-pick-row">
-                <span class="overlay-check" aria-hidden="true"></span>
-                <span class="btn-lines">
-                  <strong>Colonize</strong>
-                  <span class="subline">Your construction sites, what to unload when docked at one, and the haul plan's next stop</span>
+              </button>
+              <button type="button" title="Your construction sites, what to unload when docked at one, and the haul plan's next stop" class="btn secondary" id="ovColonize" data-overlay-path="/colonize-overlay.html">
+                <span class="overlay-pick-row">
+                  <span class="overlay-check" aria-hidden="true"></span>
+                  <span class="btn-lines">
+                    <strong>Colonize</strong>
+                  </span>
                 </span>
-              </span>
-            </button>
-            <button type="button" class="btn secondary" id="ovShip" data-overlay-path="/ship-overlay.html">
-              <span class="overlay-pick-row">
-                <span class="overlay-check" aria-hidden="true"></span>
-                <span class="btn-lines">
-                  <strong>Ship</strong>
-                  <span class="subline">Your ship drawn part by part: hull and module damage, worst first</span>
+              </button>
+              <button type="button" title="Your ship drawn part by part: hull and module damage, worst first" class="btn secondary" id="ovShip" data-overlay-path="/ship-overlay.html">
+                <span class="overlay-pick-row">
+                  <span class="overlay-check" aria-hidden="true"></span>
+                  <span class="btn-lines">
+                    <strong>Ship</strong>
+                  </span>
                 </span>
-              </span>
-            </button>
-            <button type="button" class="btn secondary" id="ovCarrier" data-overlay-path="/carrier-overlay.html">
-              <span class="overlay-pick-row">
-                <span class="overlay-check" aria-hidden="true"></span>
-                <span class="btn-lines">
-                  <strong>Carrier</strong>
-                  <span class="subline">Your fleet carrier's jump: countdown to lockdown and departure, then the cooldown</span>
+              </button>
+              <button type="button" title="Your fleet carrier's jump: countdown to lockdown and departure, then the cooldown" class="btn secondary" id="ovCarrier" data-overlay-path="/carrier-overlay.html">
+                <span class="overlay-pick-row">
+                  <span class="overlay-check" aria-hidden="true"></span>
+                  <span class="btn-lines">
+                    <strong>Carrier</strong>
+                  </span>
                 </span>
-              </span>
-            </button>
-          </div>
-          </details>
-          <div class="hud-settings" id="ovSharedSettings">
-            <!--
-              Grouped (owner, 2026-10-04: "the HUD options are quite a lot … less chaotic, with
-              hover-on details for each one"). Six folds, in the order a commander reaches for them;
-              each remembers whether it was open. Every control explains itself on hover.
-              Both tabs show this block (owner, 2026-12-14: the cockpit HUD should "copy absolutely everything related
-              to the Electron one"): hudCockpitTab.js moves it into the open tab; .ov-win-only rows are for the windows
-              alone and stay out of the d3d11 tab.
-            -->
-            <p class="hud-hint ov-cockpit-only">Shared with the HUD windows: everything below changes both HUDs.</p>
-            <p class="hud-warn ov-win-only" id="hudDisplayWarn" hidden></p>
-
-            <details class="hud-group" data-group="show" open>
-              <summary title="Whether the HUDs are on screen, and when they step aside by themselves">Show &amp; hide</summary>
-              <div class="hud-set-row ov-win-only">
-                <span id="hudVisSummary">HUDs are shown</span>
-                <span class="hud-vis" role="group" aria-label="Show or hide every HUD" title="Every HUD at once. Ctrl + Alt + H does the same in game (change it in Key binds); the choice is kept for the next start.">
-                  <button type="button" class="hud-vis-btn" id="hudVisShow" aria-pressed="true">Show</button>
-                  <button type="button" class="hud-vis-btn" id="hudVisHide" aria-pressed="false">Hide</button>
+              </button>
+              <button type="button" title="What the app's mail icon collects (Options → Notify me), for 20 seconds as it arrives" class="btn secondary" id="ovNotices" data-overlay-path="/notices-overlay.html">
+                <span class="overlay-pick-row">
+                  <span class="overlay-check" aria-hidden="true"></span>
+                  <span class="btn-lines">
+                    <strong>Notices</strong>
+                  </span>
                 </span>
-              </div>
-              <div class="hud-set-row ov-win-only">
-                <label title="While Elite runs but another window is in front, the HUDs step aside, and come back when you return to the game. This app's own windows do not count. Without the game running they are always hidden; the hotkey still shows them."><input type="checkbox" id="hudHideUnfocused" /> Hide when Elite is not in front</label>
-              </div>
-              <div class="hud-set-row">
-                <label title="Exo candidates only for a body with biological signals, the distance tracker only near a surface, the discovery scan only while bodies are left to find, notable planets only where there are some, notices only while one is new. A HUD with nothing to show steps out of the stack and comes back by itself."><input type="checkbox" id="hudRelevant" /> Only when relevant</label>
-              </div>
-              <p class="hud-hint ov-win-only"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>H</kbd> shows and hides them in game.</p>
-            </details>
-
-            <!-- The radar's own fold (owner, 2026-11-04: the switch was not found inside "What they show"). Open at first. -->
-            <details class="hud-group" data-group="radar" open>
-              <summary title="The Exo-distance tracker's radar and the screen marker over the game">Radar &amp; screen marker</summary>
-              <div class="hud-set-row">
-                <label title="The sample radar on the Exo-distance tracker stays on whenever the game gives your position and heading near a planet (Status.json): flying, gliding, after lift-off, not only once landed, so the composition scanner's marks show as you fly over them. A planet you composition-scanned opens it even with this off. Off by default."><input type="checkbox" id="hudRadarAlways" /> Radar always on near a planet</label>
-              </div>
-              <div class="hud-set-row ov-win-only">
-                <label title="Experimental, off by default. A dot in a circle on the screen for each plant your composition scanner named, where it is from the ship's nose; point at one and it opens into a hexagon with its name, distance and how it was placed. Over the whole game screen, clicks go through. Not yet accurate enough to rely on: the dot can sit a few degrees off the plant."><input type="checkbox" id="hudAim" /> Screen marker over the game (composition scans) <span class="hud-exp">Experimental</span></label>
-              </div>
-              <div class="hud-set-row ov-win-only">
-                <label title="Experimental, off by default. With the screen marker on: reads the ship's pitch and heading off the HUD (the pitch boxes beside its centre, the heading tape at its top) four times a second while you are in the ship near a planet, so the marker follows the nose live. Gear up and landing gear down are both read. Needs the game in borderless (not fullscreen); it learns a recoloured HUD's colour (EDHM's too) from the screen. A frame it cannot read keeps the last good reading; with none, the marker keeps its own estimate."><input type="checkbox" id="hudPitchReader" /> Read the pitch off the HUD (screen marker) <span class="hud-exp">Experimental</span></label>
-              </div>
-              <div class="hud-set-row ov-win-only">
-                <label title="Experimental, off by default. While the Scan route tab shows, in supercruise with a body of this system targeted, reads the distance to it off the HUD (the line under the target's name, &quot;1,957Ls&quot;, &quot;13.1Mm&quot;) four times a second, so the Scan route moves your ship along the line from the last body to the target. At any other time it does not look at the screen. Works without the screen marker. Needs the game in borderless (not fullscreen); a recoloured HUD is set under HUD colours below. A frame it cannot read keeps the ship where it was."><input type="checkbox" id="hudDistanceReader" /> Read the target's distance off the HUD (Scan route) <span class="hud-exp">Experimental</span></label>
-              </div>
-              <div class="hud-set-row ov-win-only">
-                <label for="hudColour" title="Experimental. The HUD colours the pitch reader expects. Elite default: the game's own orange HUD, or one EDHM recolours (the reader finds the pitch boxes by their outline and learns their colours from the screen). Custom GUIColour: you recoloured the HUD in GraphicsConfigurationOverride.xml; the reader undoes that matrix (colours the game cuts off at full brightness, such as purple, cyan or white, cannot be read). The distance reader needs nothing here: it learns your HUD's colour from the screen, EDHM's themes included.">HUD colours (pitch reader) <span class="hud-exp">Experimental</span></label>
-                <select id="hudColour" aria-label="HUD colours the pitch reader expects">
-                  <option value="default">Elite default</option>
-                  <option value="xml">Custom GUIColour (GraphicsConfigurationOverride.xml)</option>
-                </select>
-              </div>
-              <p class="hud-hint ov-win-only">The pitch and distance readers work only on this PC: they look at the game's screen, keep nothing and send nothing anywhere.</p>
-              <p class="hud-hint ov-win-only">The screen marker and the readers are experimental and off by default; they are still being tested.</p>
-              <div class="hud-set-row" id="radarRadiusRow" hidden>
-                <label for="radarRadiusM" title="How far out the sample radar draws, in metres. Anything further becomes an arrow on its rim with the distance beside it.">Radar range</label>
-                <span>
-                  <input type="number" id="radarRadiusM" step="50" /> m
-                </span>
-              </div>
-              <p class="hud-hint">Needs the Exo-distance tracker HUD open (Overlays, above).</p>
-            </details>
-
-            <!-- The window HUD's Look only: the d3d11 tab has its own (owner 2026-12-15: the two were mixed). -->
-            <details class="hud-group ov-win-only" data-group="look">
-              <summary title="Style, colour, size and how much of the game shows through">Look</summary>
-              <div class="hud-set-row">
-                <label for="hudType" title="Original: the app's own panel. Title Background: flat, each title on a solid bar. Elite Style: the game's own panels — no plate, two neon lines round each title, status squares, an angle of its own.">Style</label>
-                <select id="hudType" aria-label="HUD type">
-                  <option value="original">HUD Type - Original (default)</option>
-                  <option value="title">HUD Type - Title Background</option>
-                  <option value="elite">HUD Type - Elite Style</option>
-                </select>
-              </div>
-              <div class="hud-sub" id="hudTiltRow">
+              </button>
+            </div>
+            <div class="hud-settings" id="ovSharedSettings">
+              <!--
+                In folds, all closed until opened (owner, 2026-10-04 and 2026-12-23: "simply too many things"); each remembers
+                whether it was open. Every control explains itself on hover. What is rarely touched is under a fold's own More.
+                Both tabs show this block: hudCockpitTab.js moves it into the open tab. .ov-win-only is for the windows alone,
+                .ov-cockpit-only for the cockpit.
+              -->
+              <p class="hud-hint ov-cockpit-only">Shared with the HUD over the game:</p>
+              <!-- The window HUD's Look only: the d3d11 tab has its own (owner 2026-12-15: the two were mixed). -->
+              <details class="hud-group ov-win-only" data-group="look">
+                <summary title="Style, colour, size and how much of the game shows through">Look</summary>
                 <div class="hud-set-row">
-                  <label for="hudTiltMode" title="Turn: the panel swings like a door, its far edge going into the screen, like the cockpit's side panels. Slant: the panel stays the same width border to border; only its lines and text run at the angle.">Angle</label>
-                  <select id="hudTiltMode" aria-label="How the Elite Style is angled">
-                    <option value="turn">Turn (3D, swings like a door)</option>
-                    <option value="slant">Slant (flat, same width)</option>
+                  <label for="hudType" title="Original: the app's own panel. Title Background: flat, each title on a solid bar. Elite Style: the game's own panels — no plate, two neon lines round each title, status squares, an angle of its own.">Style</label>
+                  <select id="hudType" aria-label="HUD type">
+                    <option value="original">Original (default)</option>
+                    <option value="title">Title Background</option>
+                    <option value="elite">Elite Style</option>
                   </select>
                 </div>
-                <div class="hud-set-row" id="hudTurnRow">
-                  <label for="hudTilt" title="The turn of a HUD at the right edge of the screen. Every panel points at the middle: mirrored on the left, shallower toward the middle, none in the middle. Negative: the edge toward the middle goes into the screen. Positive: the outer edge. 0: flat.">Turn <output id="hudTiltOut">15°</output></label>
-                  <input type="range" id="hudTilt" min="-35" max="35" step="1" value="15" />
+                <div class="hud-sub" id="hudTiltRow">
+                  <div class="hud-set-row">
+                    <label for="hudTiltMode" title="Turn: the panel swings like a door, its far edge going into the screen, like the cockpit's side panels. Slant: the panel stays the same width border to border; only its lines and text run at the angle.">Angle</label>
+                    <select id="hudTiltMode" aria-label="How the Elite Style is angled">
+                      <option value="turn">Turn (3D, swings like a door)</option>
+                      <option value="slant">Slant (flat, same width)</option>
+                    </select>
+                  </div>
+                  <div class="hud-set-row" id="hudTurnRow">
+                    <label for="hudTilt" title="The turn of a HUD at the right edge of the screen. Every panel points at the middle: mirrored on the left, shallower toward the middle, none in the middle. Negative: the edge toward the middle goes into the screen. Positive: the outer edge. 0: flat.">Turn <output id="hudTiltOut">15°</output></label>
+                    <input type="range" id="hudTilt" min="-35" max="35" step="1" value="15" />
+                  </div>
+                  <div class="hud-set-row" id="hudSlantRow">
+                    <label for="hudSlant" title="The slant of a HUD in the top-right corner. Lines point at the middle of the screen: mirrored on the left, the other way below the middle, none level with it. Positive: the lines rise toward the outer edge. Negative: toward the middle. The window grows a little above and below to hold the lift.">Slant <output id="hudSlantOut">6°</output></label>
+                    <input type="range" id="hudSlant" min="-15" max="15" step="1" value="6" />
+                  </div>
                 </div>
-                <div class="hud-set-row" id="hudSlantRow">
-                  <label for="hudSlant" title="The slant of a HUD in the top-right corner. Lines point at the middle of the screen: mirrored on the left, the other way below the middle, none level with it. Positive: the lines rise toward the outer edge. Negative: toward the middle. The window grows a little above and below to hold the lift.">Slant <output id="hudSlantOut">6°</output></label>
-                  <input type="range" id="hudSlant" min="-15" max="15" step="1" value="6" />
+                <div class="hud-set-row hud-set-row--stack">
+                  <span title="The accent colour of every HUD: lines, titles, labels. Your saved schemes are listed after the presets.">Colour</span>
+                  <div class="hud-swatches" id="hudSwatches" role="radiogroup" aria-label="HUD colour preset"></div>
                 </div>
-              </div>
-              <div class="hud-set-row hud-set-row--stack">
-                <span title="The accent colour of every HUD: lines, titles, labels. Your saved schemes are listed after the presets.">Colour</span>
-                <div class="hud-swatches" id="hudSwatches" role="radiogroup" aria-label="HUD colour preset"></div>
-              </div>
-              <div class="hud-set-row">
-                <label for="hudThemeAccent" title="Pick your own accent: lines, titles and labels.">Custom accent <input type="color" id="hudThemeAccent" value="#ff8a1f" /></label>
-                <label for="hudThemeText" title="Pick your own text colour: the readings themselves. It stays when you switch the colour above, until Scheme's text.">Custom text <input type="color" id="hudThemeText" value="#ffe6cf" /></label>
-                <button type="button" class="btn secondary" id="hudThemeTextReset" title="Back to the text colour of the scheme picked above.">Scheme's text</button>
-              </div>
-              <div class="hud-set-row">
-                <input type="text" id="hudSchemeName" maxlength="24" placeholder="Name your colours to keep them" aria-label="Scheme name" title="Give the current colours a name to keep them as a swatch above." />
-                <button type="button" class="btn secondary" id="hudSchemeSave" title="Keep the current accent and text colours as a named swatch.">Save scheme</button>
-              </div>
-              <div class="hud-set-row hud-set-row--stack">
-                <span title="The game's own HUD: its orange drawn in another colour, through the game's colour setting (GraphicsConfigurationOverride.xml). Only that one block of the file is changed; what it had before is kept and put back on Game's orange. The game shows it from its next start. With EDHM active, EDHM colours the HUD and this stays off.">Game HUD colour</span>
-                <div class="hud-swatches" id="gameHudSwatches" role="radiogroup" aria-label="The game's HUD colour"></div>
-              </div>
-              <div class="hud-set-row">
-                <label for="gameHudHex" title="A colour of your own for the game's HUD.">Custom <input type="color" id="gameHudHex" value="#ff3b2f" /></label>
-                <input type="text" id="gameHudHexText" maxlength="7" placeholder="#RRGGBB" aria-label="The game's HUD colour as #RRGGBB" title="Type a colour as #RRGGBB and press Enter or Use." />
-                <button type="button" class="btn secondary" id="gameHudHexUse" title="Use the colour typed for the game's HUD.">Use</button>
-              </div>
-              <p class="hud-hint" id="gameHudNote" role="status" aria-live="polite"></p>
-              <div class="hud-set-row">
-                <label for="hudScale" title="Every HUD's size: text, lines and the windows with them.">Size <output id="hudScaleOut">100 %</output></label>
-                <input type="range" id="hudScale" min="50" max="200" step="5" value="100" />
-              </div>
-              <!-- The background, by style: the panel, or the Elite Style's shadow (hudSettings.js shows the one that counts). -->
-              <div class="hud-set-row" id="hudAlphaRow">
-                <label for="hudAlpha" title="How solid the panel behind the text is; the text and lines stay solid. 0 %: no background.">Background opacity <output id="hudAlphaOut">45 %</output></label>
-                <input type="range" id="hudAlpha" min="0" max="100" step="1" value="45" />
-              </div>
-              <div class="hud-set-row" id="hudShadowRow" hidden>
-                <label for="hudShadow" title="A dark shadow behind the whole HUD, as the game's own panels have, so it stays readable over bright planets and stars. The text and lines stay solid. All the way left: off.">Shadow opacity <output id="hudShadowOut">off</output></label>
-                <input type="range" id="hudShadow" min="0" max="100" step="1" value="0" />
-              </div>
-              <div class="hud-set-row">
-                <label title="Hides the explanatory lines under the readings, for a smaller HUD once you know what everything means."><input type="checkbox" id="hudCompact" /> Compact: readings only, no explanations</label>
-              </div>
-              <div class="hud-set-row">
-                <label for="hudCredit" title="A small &quot;HUD Overlay by EDEXO&quot; line on every HUD, for whoever watches your stream or your screenshots and wonders where it is from.">Credit line</label>
-                <select id="hudCredit">
-                  <option value="off">Off</option>
-                  <option value="top">Top</option>
-                  <option value="bottom">Bottom</option>
-                </select>
-              </div>
-              <div class="hud-set-row">
-                <label title="One line under the Next jump HUD: the boxel within 500 ly likely to pay most in first footfalls per jump, from the galaxy map's Expedition planner."><input type="checkbox" id="hudNextBoxel" /> Next boxel line on the jump HUD</label>
-              </div>
-              <div class="hud-set-row">
-                <label title="Under the Next jump HUD's route line, four facts about the next system you jump to: age, bodies, metallicity and birth mass. Your own scans first, the system's dice where you have none (the Boxels table's dice columns)."><input type="checkbox" id="hudNextDice" /> Next jump dice grid on the jump HUD</label>
-              </div>
-              <div class="hud-set-row">
-                <label title="At a refuel stop of a neutron route you fly: a fuel bar with a green area, enough fuel to reach the next refuel stop and light enough for every supercharge before it."><input type="checkbox" id="hudRefuelBar" /> Refuel bar at neutron route refuel stops</label>
-              </div>
-            </details>
-
-            <details class="hud-group ov-win-only" data-group="position">
-              <summary title="Where the HUDs sit and in which order">Position</summary>
-              <div class="hud-set-row">
-                <label for="hudCorner" title="The corner of the game's screen the stack sits in. A stack taller than the screen goes on in a second column.">Screen corner</label>
-                <select id="hudCorner">
-                  <option value="tr">Top right</option>
-                  <option value="tl">Top left</option>
-                  <option value="br">Bottom right</option>
-                  <option value="bl">Bottom left</option>
-                </select>
-              </div>
-              <div class="hud-set-row" id="hudFreeRow">
-                <label title="The HUDs leave the corner and sit wherever you drag them, on any screen: merged, the one panel; separate, each HUD on its own. The spots are kept for the next start."><input type="checkbox" id="hudFree" /> Free move: place them anywhere</label>
-                <span class="btn-mini-wrap" id="hudMoveWrap" title="Tick &quot;Free move&quot; first: the HUD can only be placed by hand in free move.">
-                  <button type="button" class="btn-mini" id="hudMove" disabled>Move HUD</button>
-                </span>
-              </div>
-              <p class="hud-hint" id="hudMoveHint" hidden>
-                Drag a HUD by its frame to where you want it, then press Done (on the HUD or here). Separate HUDs move
-                one by one; the ones you leave stay stacked. Near the bottom of a screen a HUD grows upwards.
-              </p>
-            </details>
-
-            <!-- The card order, for both kinds of HUD (owner, 2026-12-15: the d3d11 tab had no arrows to rearrange the cards). -->
-            <details class="hud-group" data-group="order">
-              <summary title="The order of the HUD cards, in the windows and in the cockpit">Card order</summary>
-              <p class="hud-hint" title="The first in the list is outermost: the top of a top-corner stack, the bottom of a bottom-corner one.">Order in the stack</p>
-              <p class="hud-hint ov-cockpit-only">The cockpit HUDs show their cards in this order too.</p>
-              <ul class="hud-order" id="hudOrderList" aria-label="Order of the HUDs in the stack"></ul>
-            </details>
-
-            <details class="hud-group" data-group="content">
-              <summary title="What the Exo candidates HUD lists, and in which order">Candidate settings</summary>
-              <div class="hud-set-row">
-                <label for="hudCandOrder" title="The Exo candidates HUD: by how likely each genus is (as in the app), or by value, highest first.">Candidate order</label>
-                <select id="hudCandOrder">
-                  <option value="likelihood">Genus likelihood (as in the app)</option>
-                  <option value="value">Value, highest CR first</option>
-                </select>
-              </div>
-              <div class="hud-set-row">
-                <label title="A line with the codex region you are in, on the Exo candidates HUD."><input type="checkbox" id="hudRegion" checked /> Show the current region</label>
-              </div>
-              <div class="hud-set-row">
-                <label for="hudCandScanned" title="Species already scanned on this body (3/3): where the order above puts them, first, or left out of the list.">Scanned species</label>
-                <select id="hudCandScanned">
-                  <option value="place">In the order above</option>
-                  <option value="top">Scanned on top</option>
-                  <option value="hidden">Scanned hidden</option>
-                </select>
-              </div>
-              <div class="hud-set-row">
-                <label for="hudCandMax" title="The most species the HUD lists; the rest are counted in a last line. The phone lists them all.">Candidates shown at most</label>
-                <input type="number" id="hudCandMax" min="1" max="30" step="1" value="9" />
-              </div>
-              <div class="hud-set-row">
-                <label title="The species you are sampling now first in the list, whatever the order above."><input type="checkbox" id="hudCandActiveTop" checked /> Always show the active scan on top</label>
-              </div>
-            </details>
-
-            <details class="hud-group" data-group="colonize">
-              <summary title="What the Colonize HUD shows besides the next stop of the haul plan">Colonize</summary>
-              <div class="hud-set-row">
-                <label title="The site the HUD follows (docked at it, or the one the next trip delivers to): every material it still needs, with a bar that fills as it is delivered."><input type="checkbox" id="hudCzNeeds" checked /> The site's materials, with bars</label>
-              </div>
-              <div class="hud-set-row">
-                <label title="The other sites being built, with how far along each is."><input type="checkbox" id="hudCzSites" checked /> Other sites being built</label>
-              </div>
-              <div class="hud-set-row">
-                <label title="Lines already bought and materials delivered in full leave the HUD. Tick this to keep them, last in each list and in green."><input type="checkbox" id="hudCzFinished" /> Show finished lines (green, at the bottom)</label>
-              </div>
-            </details>
-
-            <details class="hud-group" data-group="sound">
-              <summary title="Sounds while sampling">Sound</summary>
-              <div class="hud-set-row">
-                <label title="A tone when you clear the sample distance from the last plant, and another on the third sample. Off by default."><input type="checkbox" id="hudAudio" /> Audio cues: distance cleared, third sample</label>
-              </div>
-            </details>
-
-            <details class="hud-group" data-group="advanced">
-              <summary title="How often the HUDs read the game">Advanced</summary>
-              <div class="hud-set-row">
-                <span id="hudPollSummary" title="The HUDs follow the game's Status.json and journal; this is how often the app reads them.">The HUDs follow Status.json</span>
-                <button type="button" class="btn-mini" id="btnPollFromOverlay" title="Change how often the app reads Status.json and the journal.">Change polling</button>
-              </div>
-            </details>
-          </div>
+                <div class="hud-set-row">
+                  <label for="hudScale" title="Every HUD's size: text, lines and the windows with them.">Size <output id="hudScaleOut">100 %</output></label>
+                  <input type="range" id="hudScale" min="50" max="200" step="5" value="100" />
+                </div>
+                <!-- The background, by style: the panel, or the Elite Style's shadow (hudSettings.js shows the one that counts). -->
+                <div class="hud-set-row" id="hudAlphaRow">
+                  <label for="hudAlpha" title="How solid the panel behind the text is; the text and lines stay solid. 0 %: no background.">Background opacity <output id="hudAlphaOut">45 %</output></label>
+                  <input type="range" id="hudAlpha" min="0" max="100" step="1" value="45" />
+                </div>
+                <div class="hud-set-row" id="hudShadowRow" hidden>
+                  <label for="hudShadow" title="A dark shadow behind the whole HUD, as the game's own panels have, so it stays readable over bright planets and stars. The text and lines stay solid. All the way left: off.">Shadow opacity <output id="hudShadowOut">off</output></label>
+                  <input type="range" id="hudShadow" min="0" max="100" step="1" value="0" />
+                </div>
+                <details class="hud-group hud-more" data-group="look-more">
+                  <summary title="Colours of your own, compact, the credit line">More</summary>
+                  <div class="hud-set-row">
+                    <label for="hudThemeAccent" title="Pick your own accent: lines, titles and labels.">Custom accent <input type="color" id="hudThemeAccent" value="#ff8a1f" /></label>
+                    <label for="hudThemeText" title="Pick your own text colour: the readings themselves. It stays when you switch the colour above, until Scheme's text.">Custom text <input type="color" id="hudThemeText" value="#ffe6cf" /></label>
+                    <button type="button" class="btn secondary" id="hudThemeTextReset" title="Back to the text colour of the scheme picked above.">Scheme's text</button>
+                  </div>
+                  <div class="hud-set-row">
+                    <input type="text" id="hudSchemeName" maxlength="24" placeholder="Name your colours to keep them" aria-label="Scheme name" title="Give the current colours a name to keep them as a swatch above." />
+                    <button type="button" class="btn secondary" id="hudSchemeSave" title="Keep the current accent and text colours as a named swatch.">Save scheme</button>
+                  </div>
+                  <div class="hud-set-row">
+                    <label title="Hides the explanatory lines under the readings, for a smaller HUD once you know what everything means."><input type="checkbox" id="hudCompact" /> Compact: readings only, no explanations</label>
+                  </div>
+                  <div class="hud-set-row">
+                    <label for="hudCredit" title="A small &quot;HUD Overlay by EDEXO&quot; line on every HUD, for whoever watches your stream or your screenshots and wonders where it is from.">Credit line</label>
+                    <select id="hudCredit">
+                      <option value="off">Off</option>
+                      <option value="top">Top</option>
+                      <option value="bottom">Bottom</option>
+                    </select>
+                  </div>
+                </details>
+              </details>
+              <details class="hud-group ov-win-only" data-group="position">
+                <summary title="Where the HUDs sit">Position</summary>
+                <div class="hud-set-row">
+                  <label for="hudCorner" title="The corner of the game's screen the stack sits in. A stack taller than the screen goes on in a second column.">Screen corner</label>
+                  <select id="hudCorner">
+                    <option value="tr">Top right</option>
+                    <option value="tl">Top left</option>
+                    <option value="br">Bottom right</option>
+                    <option value="bl">Bottom left</option>
+                  </select>
+                </div>
+                <div class="hud-set-row" id="hudFreeRow">
+                  <label title="The HUDs leave the corner and sit wherever you drag them, on any screen: merged, the one panel; separate, each HUD on its own. The spots are kept for the next start."><input type="checkbox" id="hudFree" /> Free move: place them anywhere</label>
+                  <span class="btn-mini-wrap" id="hudMoveWrap" title="Tick &quot;Free move&quot; first: the HUD can only be placed by hand in free move.">
+                    <button type="button" class="btn-mini" id="hudMove" disabled>Move HUD</button>
+                  </span>
+                </div>
+                <p class="hud-hint" id="hudMoveHint" hidden>
+                  Drag a HUD by its frame to where you want it, then press Done (on the HUD or here). Separate HUDs move
+                  one by one; the ones you leave stay stacked. Near the bottom of a screen a HUD grows upwards.
+                </p>
+                <div class="hud-set-row">
+                  <label title="The chosen HUDs stack inside a single frame instead of separate windows."><input type="checkbox" id="ovMerge" /> Merge into one panel</label>
+                </div>
+              </details>
+              <!-- For both kinds of HUD (owner, 2026-12-15: the d3d11 tab had no arrows to rearrange the cards). -->
+              <details class="hud-group" data-group="order">
+                <summary title="The order of the HUD cards, over the game and in the cockpit. The first in the list is outermost: the top of a top-corner stack, the bottom of a bottom-corner one.">Card order</summary>
+                <ul class="hud-order" id="hudOrderList" aria-label="Order of the HUDs in the stack"></ul>
+              </details>
+              <details class="hud-group" data-group="show">
+                <summary title="When the HUDs step aside by themselves">When they show</summary>
+                <div class="hud-set-row ov-win-only">
+                  <label title="While Elite runs but another window is in front, the HUDs step aside, and come back when you return to the game. This app's own windows do not count. Without the game running they are always hidden; the hotkey still shows them."><input type="checkbox" id="hudHideUnfocused" /> Hide when Elite is not in front</label>
+                </div>
+                <div class="hud-set-row ov-cockpit-only">
+                  <label title="While you look at one of the game's own panels, a map, the station menu or a scanner, the cockpit HUD fades out, and back in when you look ahead again. With HUD slots on it stays while this dialog is open, so you can place it."><input type="checkbox" id="ckHideFocus" /> Hide while a game panel or map is open</label>
+                </div>
+                <div class="hud-set-row">
+                  <label title="Exo candidates only for a body with biological signals, the distance tracker only near a surface, the discovery scan only while bodies are left to find, notable planets only where there are some, notices only while one is new. A HUD with nothing to show steps out of the stack and comes back by itself."><input type="checkbox" id="hudRelevant" /> Only when relevant</label>
+                </div>
+                <p class="hud-hint ov-win-only"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>H</kbd> shows and hides them in game.</p>
+              </details>
+              <details class="hud-group" data-group="content">
+                <summary title="What each HUD lists, and how">Options per HUD</summary>
+                <h4>Exo candidates</h4>
+                <div class="hud-set-row">
+                  <label for="hudCandOrder" title="The Exo candidates HUD: by how likely each genus is (as in the app), or by value, highest first.">Order</label>
+                  <select id="hudCandOrder">
+                    <option value="likelihood">Genus likelihood (as in the app)</option>
+                    <option value="value">Value, highest CR first</option>
+                  </select>
+                </div>
+                <div class="hud-set-row">
+                  <label for="hudCandScanned" title="Species already scanned on this body (3/3): where the order above puts them, first, or left out of the list.">Scanned species</label>
+                  <select id="hudCandScanned">
+                    <option value="place">In the order above</option>
+                    <option value="top">Scanned on top</option>
+                    <option value="hidden">Scanned hidden</option>
+                  </select>
+                </div>
+                <div class="hud-set-row">
+                  <label for="hudCandMax" title="The most species the HUD lists; the rest are counted in a last line. The phone lists them all.">Shown at most</label>
+                  <input type="number" id="hudCandMax" min="1" max="30" step="1" value="9" />
+                </div>
+                <div class="hud-set-row">
+                  <label title="The species you are sampling now first in the list, whatever the order above."><input type="checkbox" id="hudCandActiveTop" checked /> The one you are sampling on top</label>
+                </div>
+                <div class="hud-set-row">
+                  <label title="A line with the codex region you are in, on the Exo candidates HUD."><input type="checkbox" id="hudRegion" checked /> Show the current region</label>
+                </div>
+                <h4>Exo-distance tracker</h4>
+                <div class="hud-set-row">
+                  <label title="The sample radar on the Exo-distance tracker stays on whenever the game gives your position and heading near a planet (Status.json): flying, gliding, after lift-off, not only once landed, so the composition scanner's marks show as you fly over them. A planet you composition-scanned opens it even with this off. Off by default."><input type="checkbox" id="hudRadarAlways" /> Radar always on near a planet</label>
+                </div>
+                <div class="hud-set-row" id="radarRadiusRow" hidden>
+                  <label for="radarRadiusM" title="How far out the sample radar draws, in metres. Anything further becomes an arrow on its rim with the distance beside it.">Radar range</label>
+                  <span>
+                    <input type="number" id="radarRadiusM" step="50" /> m
+                  </span>
+                </div>
+                <div class="hud-set-row">
+                  <label title="A tone when you clear the sample distance from the last plant, and another on the third sample. Off by default."><input type="checkbox" id="hudAudio" /> Sounds: distance cleared, third sample</label>
+                </div>
+                <h4>Next jump</h4>
+                <div class="hud-set-row">
+                  <label title="One line under the Next jump HUD: the boxel within 500 ly likely to pay most in first footfalls per jump, from the galaxy map's Expedition planner."><input type="checkbox" id="hudNextBoxel" /> Next boxel line</label>
+                </div>
+                <div class="hud-set-row">
+                  <label title="Under the Next jump HUD's route line, four facts about the next system you jump to: age, bodies, metallicity and birth mass. Your own scans first, the system's dice where you have none (the Boxels table's dice columns)."><input type="checkbox" id="hudNextDice" /> Dice grid of the next system</label>
+                </div>
+                <div class="hud-set-row">
+                  <label title="At a refuel stop of a neutron route you fly: a fuel bar with a green area, enough fuel to reach the next refuel stop and light enough for every supercharge before it."><input type="checkbox" id="hudRefuelBar" /> Refuel bar at a neutron route's fuel stops</label>
+                </div>
+                <h4>Colonize</h4>
+                <div class="hud-set-row">
+                  <label title="The site the HUD follows (docked at it, or the one the next trip delivers to): every material it still needs, with a bar that fills as it is delivered."><input type="checkbox" id="hudCzNeeds" checked /> The site's materials, with bars</label>
+                </div>
+                <div class="hud-set-row">
+                  <label title="The other sites being built, with how far along each is."><input type="checkbox" id="hudCzSites" checked /> Other sites being built</label>
+                </div>
+                <div class="hud-set-row">
+                  <label title="Lines already bought and materials delivered in full leave the HUD. Tick this to keep them, last in each list and in green."><input type="checkbox" id="hudCzFinished" /> Show finished lines (green, at the bottom)</label>
+                </div>
+              </details>
+              <details class="hud-group" data-group="extras">
+                <summary title="The game's own HUD colour, the system map fix, the gas giant scanner, and what is still being tested">Extras</summary>
+                <div class="hud-set-row ov-cockpit-only">
+                  <label title="As the game draws a gas giant (FSS, system map, in flight), the DLL copies the colours it is painted with. EDEXO works out which of your scanned bodies it is, shows its colours in the body's details on the System map, and marks a green one as confirmed (d3d11). Nothing in the game is changed. The colours stay on this PC unless sending to EDEXO-API is on in Options."><input type="checkbox" id="ckGiants" /> Gas giant scanner: tells you when one is green</label>
+                </div>
+                <div class="hud-set-row ov-cockpit-only">
+                  <label title="The faint streaks beside the bodies on the system map, since the game's 4.5 update. Applies within a second."><input type="checkbox" id="hudDllTexFix" /> System map fix: no streaks beside the bodies</label>
+                </div>
+                <p class="hud-hint ov-cockpit-only">Both need EDEXO's DLL in the game and work with the cockpit HUD off.</p>
+                <div class="hud-set-row hud-set-row--stack">
+                  <span title="The game's own HUD: its orange drawn in another colour, through the game's colour setting (GraphicsConfigurationOverride.xml). Only that one block of the file is changed; what it had before is kept and put back on Game's orange. The game shows it from its next start. With EDHM active, EDHM colours the HUD and this stays off.">Game HUD colour</span>
+                  <div class="hud-swatches" id="gameHudSwatches" role="radiogroup" aria-label="The game's HUD colour"></div>
+                </div>
+                <div class="hud-set-row">
+                  <label for="gameHudHex" title="A colour of your own for the game's HUD.">Custom <input type="color" id="gameHudHex" value="#ff3b2f" /></label>
+                  <input type="text" id="gameHudHexText" maxlength="7" placeholder="#RRGGBB" aria-label="The game's HUD colour as #RRGGBB" title="Type a colour as #RRGGBB and press Enter or Use." />
+                  <button type="button" class="btn secondary" id="gameHudHexUse" title="Use the colour typed for the game's HUD.">Use</button>
+                </div>
+                <p class="hud-hint" id="gameHudNote" role="status" aria-live="polite"></p>
+                <h4 class="ov-win-only">Experimental</h4>
+                <div class="hud-set-row ov-win-only">
+                  <label title="Experimental, off by default. A dot in a circle on the screen for each plant your composition scanner named, where it is from the ship's nose; point at one and it opens into a hexagon with its name, distance and how it was placed. Over the whole game screen, clicks go through. Not yet accurate enough to rely on: the dot can sit a few degrees off the plant."><input type="checkbox" id="hudAim" /> Screen marker over the game (composition scans)</label>
+                </div>
+                <div class="hud-set-row ov-win-only">
+                  <label title="Experimental, off by default. With the screen marker on: reads the ship's pitch and heading off the HUD (the pitch boxes beside its centre, the heading tape at its top) four times a second while you are in the ship near a planet, so the marker follows the nose live. Gear up and landing gear down are both read. Needs the game in borderless (not fullscreen); it learns a recoloured HUD's colour (EDHM's too) from the screen. A frame it cannot read keeps the last good reading; with none, the marker keeps its own estimate."><input type="checkbox" id="hudPitchReader" /> Read the pitch off the HUD (screen marker)</label>
+                </div>
+                <div class="hud-set-row ov-win-only">
+                  <label title="Experimental, off by default. While the Scan route tab shows, in supercruise with a body of this system targeted, reads the distance to it off the HUD (the line under the target's name, &quot;1,957Ls&quot;, &quot;13.1Mm&quot;) four times a second, so the Scan route moves your ship along the line from the last body to the target. At any other time it does not look at the screen. Works without the screen marker. Needs the game in borderless (not fullscreen); a recoloured HUD is set under HUD colours below. A frame it cannot read keeps the ship where it was."><input type="checkbox" id="hudDistanceReader" /> Read the target's distance off the HUD (Scan route)</label>
+                </div>
+                <div class="hud-set-row ov-win-only">
+                  <label for="hudColour" title="Experimental. The HUD colours the pitch reader expects. Elite default: the game's own orange HUD, or one EDHM recolours (the reader finds the pitch boxes by their outline and learns their colours from the screen). Custom GUIColour: you recoloured the HUD in GraphicsConfigurationOverride.xml; the reader undoes that matrix (colours the game cuts off at full brightness, such as purple, cyan or white, cannot be read). The distance reader needs nothing here: it learns your HUD's colour from the screen, EDHM's themes included.">HUD colours (pitch reader)</label>
+                  <select id="hudColour" aria-label="HUD colours the pitch reader expects">
+                    <option value="default">Elite default</option>
+                    <option value="xml">Custom GUIColour (GraphicsConfigurationOverride.xml)</option>
+                  </select>
+                </div>
+                <p class="hud-hint ov-win-only">Off by default and still being tested. The readers look at the game's screen on this PC only: nothing is kept or sent.</p>
+              </details>
+            </div>
           </div>
           <div id="ovPaneD3d" role="tabpanel" aria-labelledby="ovTabD3d" hidden>
-            <p class="hint" style="margin-top: 0">
-              EDEXO's HUD inside the cockpit, drawn by edexo_hud.dll in the game: it moves with the cockpit as the
-              game's own panels do. Same look as the windows. Every change shows in the game at once.
-            </p>
+            <p class="hud-warn" id="ckNoApp" hidden>The cockpit HUD is set from the EDEXO app.</p>
+            <p class="hud-warn" id="ckError" hidden></p>
+            <label class="overlay-merge" for="ckOn">
+              <input type="checkbox" id="ckOn" />
+              <span class="btn-lines">
+                <strong>Cockpit HUD</strong>
+                <span class="subline">Inside the cockpit, moving with it like the game's own panels</span>
+              </span>
+            </label>
             <!--
               EDEXO's DLL in the game (plan-1.4.8 item 17, owner 2026-12-17: "copied/replaced by the user (with
               instructions on how to do it and how to backup the old one) but only if it cant be automated").
-              Filled by launcher/hudDllInstall.js: one row per game folder, Install / Update / Uninstall.
+              Filled by launcher/hudDllInstall.js: one row per game folder, Install / Update / Uninstall. Once in, it is
+              kept up to date by itself (server/hudDllAutoUpdate.ts); the fold opens by itself only when it needs you.
             -->
-            <div class="hud-dll" id="hudDllBox">
+            <details class="hud-dll" id="hudDllBox">
+              <summary title="edexo_hud.dll draws the cockpit HUD. Once in the game folder it is kept up to date by itself.">EDEXO's DLL in the game <span class="hud-dll-sum" id="hudDllSum"></span></summary>
               <p class="hint" id="hudDllStatus">Looking for the game folders…</p>
               <ul class="hud-dll-rows" id="hudDllRows"></ul>
-              <label class="overlay-merge" for="hudDllTexFix">
-                <input type="checkbox" id="hudDllTexFix" />
-                <span class="btn-lines">
-                  <strong>System map fix</strong>
-                  <span class="subline">The streaks beside the bodies on the system map (since the game's 4.5 update). Applies within a second.</span>
-                </span>
-              </label>
-              <label class="overlay-merge" for="ckGiants" title="As the game draws a gas giant (FSS, system map, in flight), the DLL copies the colours it is painted with. EDEXO works out which of your scanned bodies it is, and marks a green one as confirmed (d3d11). Nothing in the game is changed. The colours stay on this PC unless sending to EDEXO-API is on in Options.">
-                <input type="checkbox" id="ckGiants" />
-                <span class="btn-lines">
-                  <strong>Gas giant scanner</strong>
-                  <span class="subline">Reads the colours of the gas giants the game draws, and tells you when one is green. Works with the cockpit HUD off.</span>
-                </span>
-              </label>
               <p class="hint" id="hudDllMsg" hidden></p>
               <div class="hud-dll-actions">
                 <button type="button" class="btn-mini" id="hudDllRefresh" title="Look at the game folders again.">Check again</button>
@@ -970,210 +958,201 @@
                 </ol>
                 <button type="button" class="btn-mini" id="hudDllShowDll" title="Open the folder holding the edexo_hud.dll this EDEXO carries.">Show edexo_hud.dll</button>
               </details>
-            </div>
-            <p class="hud-warn" id="ckNoApp" hidden>The cockpit HUD is set from the EDEXO app.</p>
-            <p class="hud-warn" id="ckError" hidden></p>
-            <label class="overlay-merge" for="ckOn">
-              <input type="checkbox" id="ckOn" />
-              <span class="btn-lines">
-                <strong>Cockpit HUD</strong>
-                <span class="subline">Needs EDEXO's DLL in the game (above)</span>
-              </span>
-            </label>
-            <!--
-              HUD slots (owner, 2026-12-15: "If selected, it gives you Hud Slots, you can add new hud slots, selecting
-              one from the top makes you able to control only that slot's position and parameters, maybe marked with a
-              green dotted line"). Every control below moves the picked slot only.
-            -->
-            <label class="overlay-merge" for="ckSlotMode">
-              <input type="checkbox" id="ckSlotMode" />
-              <span class="btn-lines">
-                <strong>HUD slots</strong>
-                <span class="subline">Several cockpit HUDs, each with its own sections, each placed on its own</span>
-              </span>
-            </label>
-            <label class="overlay-merge" for="ckHideFocus" title="While you look at one of the game's own panels, a map, the station menu or a scanner, the cockpit HUD fades out, and back in when you look ahead again. With HUD slots on it stays while this dialog is open, so you can place it.">
-              <input type="checkbox" id="ckHideFocus" />
-              <span class="btn-lines">
-                <strong>Hide while a game panel or map is open</strong>
-                <span class="subline">Fades out and back in, so nothing lies over or behind the game's text</span>
-              </span>
-            </label>
-            <div class="ck-slots" id="ckSlotRow" hidden>
-              <div class="hud-vis ck-slot-bar" id="ckSlotBar" role="tablist" aria-label="HUD slots"></div>
-              <button type="button" class="hud-vis-btn" id="ckSlotAdd" title="A new slot left of the last one, with a section no slot shows yet.">+ Add</button>
-              <button type="button" class="hud-vis-btn" id="ckSlotRemove" title="Removes the picked slot (slot 1 stays).">Remove</button>
-            </div>
-            <p class="hud-hint" id="ckSlotHint" hidden>The picked slot has a green dotted outline in the game while this dialog is open. Every control below moves that slot only.</p>
-            <details class="hud-group overlay-sections" data-group="cockpit-sections">
-              <summary title="Which sections the cockpit HUD shows: its own pick, or the same as the HUD windows."><span id="ckSectionsTitle">Shown in the cockpit</span> <span class="overlay-sections-count" id="ckSectionsCount"></span></summary>
+            </details>
+            <!-- What is only of use with the cockpit HUD on (hudCockpitTab.js). -->
+            <div id="ckSetup" hidden>
+              <!--
+                HUD slots (owner, 2026-12-15: "If selected, it gives you Hud Slots, you can add new hud slots, selecting
+                one from the top makes you able to control only that slot's position and parameters, maybe marked with a
+                green dotted line").
+              -->
               <div class="hud-set-row">
-                <label title="The cockpit shows whatever the HUD windows show (Electron tab)."><input type="checkbox" id="ckFollow" /> Same as the HUD windows</label>
+                <label title="Several cockpit HUDs, each with its own list, each placed on its own."><input type="checkbox" id="ckSlotMode" /> HUD slots: several cockpit HUDs</label>
+              </div>
+              <div class="ck-slots" id="ckSlotRow" hidden>
+                <div class="hud-vis ck-slot-bar" id="ckSlotBar" role="tablist" aria-label="HUD slots"></div>
+                <button type="button" class="hud-vis-btn" id="ckSlotAdd" title="A new slot left of the last one, with a section no slot shows yet.">+ Add</button>
+                <button type="button" class="hud-vis-btn" id="ckSlotRemove" title="Removes the picked slot (slot 1 stays).">Remove</button>
+              </div>
+              <p class="hud-hint" id="ckSlotHint" hidden>Each slot has its own list, position and brightness. The picked one has a green dotted outline in the game while this is open.</p>
+              <h4 class="ck-sections-title" id="ckSectionsTitle">Shown in the cockpit</h4>
+              <div class="hud-set-row">
+                <label title="The cockpit shows whatever the HUD over the game shows."><input type="checkbox" id="ckFollow" /> Same as the HUD over the game</label>
               </div>
               <div class="overlay-menu-grid" role="group" aria-label="Cockpit HUD sections" id="ckSections"></div>
-            </details>
-            <div class="hud-settings">
-              <details class="hud-group" data-group="cockpit-position" open>
-                <summary title="Where the HUD sits, measured on the game panel it is placed through (0..1 is that panel's picture; past it is beside the panel, in the same plane).">Position</summary>
-                <div class="hud-set-row">
-                  <label for="ckX" title="Left (lower) or right (higher).">Left / right <output id="ckXOut"></output></label>
-                  <input type="range" id="ckX" min="-2" max="3" step="0.01" />
-                </div>
-                <div class="hud-set-row">
-                  <label for="ckY" title="Up (lower) or down (higher).">Up / down <output id="ckYOut"></output></label>
-                  <input type="range" id="ckY" min="-2" max="2" step="0.01" />
-                </div>
-                <div class="hud-set-row">
-                  <label for="ckWidth" title="The HUD's width; its height follows.">Size <output id="ckWidthOut"></output></label>
-                  <input type="range" id="ckWidth" min="0.05" max="1.5" step="0.01" />
-                </div>
-                <div class="hud-set-row">
-                  <label for="ckHeight" title="The HUD is cut here when it grows taller, so it never reaches another panel.">Height limit <output id="ckHeightOut"></output></label>
-                  <input type="range" id="ckHeight" min="0.1" max="3" step="0.01" />
-                </div>
-                <!-- Depth (owner 2026-12-15): moved toward you or back in the cockpit, a real object (closer looks bigger). -->
-                <div class="hud-set-row">
-                  <label for="ckDepth" title="Toward you (higher) or back into the cockpit (lower), off the panel's surface. It moves like a real object: closer looks a little bigger and shifts against the cockpit when you look around. In the panel's widths.">Closer / further <output id="ckDepthOut"></output></label>
-                  <input type="range" id="ckDepth" min="-1" max="1" step="0.01" />
-                </div>
-                <div class="hud-set-row">
-                  <label title="The game's own panels (messages, contacts, the lower dashboard, the radar) are drawn over this HUD where they overlap. Off: this HUD is drawn over them. For a HUD drawn as its own panel."><input type="checkbox" id="ckBehind" /> Behind the game's HUD</label>
-                </div>
-                <!-- The Electron HUD's swing and slant, per slot (owner 2026-12-15: in place of the DLL's turn). -->
-                <div class="hud-set-row">
-                  <label for="ckTiltMode" title="Swing: the panel swings like a door, its far edge going into the picture. Slant: the panel stays the same width and only its lines and text run at the angle. Both drawn with the Elite Style (Look). 3D rotate: the whole HUD turned in the cockpit on three axes, by the game's renderer (any Look).">Angle</label>
-                  <select id="ckTiltMode">
-                    <option value="turn">Swing (3D, like a door)</option>
-                    <option value="slant">Slant (flat, same width)</option>
-                    <option value="rotate">3D rotate (pitch, yaw, roll)</option>
-                  </select>
-                </div>
-                <div class="hud-set-row" id="ckTiltRow">
-                  <label for="ckTilt" title="How far this slot's HUD swings. Positive: its right edge goes away from you; a slot on the left usually wants it negative.">Swing <output id="ckTiltOut"></output></label>
-                  <input type="range" id="ckTilt" min="-35" max="35" step="1" />
-                </div>
-                <div class="hud-set-row" id="ckSlantRow">
-                  <label for="ckSlant" title="How far this slot's lines and text slant. A slot on the other side usually wants the other sign.">Slant <output id="ckSlantOut"></output></label>
-                  <input type="range" id="ckSlant" min="-15" max="15" step="1" />
-                </div>
-                <!-- 3D rotate (owner 2026-12-15): the DLL turns the picture about its middle, a real turn in the cockpit. -->
-                <div class="hud-set-row" id="ckPitchRow" hidden>
-                  <label for="ckPitch" title="Tip it: positive brings its top edge toward you, negative its bottom edge.">Pitch <output id="ckPitchOut"></output></label>
-                  <input type="range" id="ckPitch" min="-80" max="80" step="1" />
-                </div>
-                <div class="hud-set-row" id="ckYawRow" hidden>
-                  <label for="ckYaw" title="Turn it left or right: positive sends its right edge away from you.">Yaw <output id="ckYawOut"></output></label>
-                  <input type="range" id="ckYaw" min="-80" max="80" step="1" />
-                </div>
-                <div class="hud-set-row" id="ckRollRow" hidden>
-                  <label for="ckRoll" title="Turn it in its own plane: positive is clockwise.">Roll <output id="ckRollOut"></output></label>
-                  <input type="range" id="ckRoll" min="-180" max="180" step="1" />
-                </div>
-                <p class="hud-hint" id="ckAngleHint" hidden>The swing and the slant are drawn with the Elite Style: pick it under Look.</p>
-                <div class="hud-set-row">
-                  <button type="button" class="btn secondary" id="ckPosReset" title="Back to the top right of the cockpit.">Reset position</button>
-                </div>
-              </details>
-              <!--
-                The cockpit HUD's own Look, one set for every slot (owner 2026-12-15: the window HUD's Look also changed
-                the d3d11 panels). hudCockpitLook.js.
-              -->
-              <details class="hud-group" data-group="cockpit-style">
-                <summary title="How the cockpit HUD looks: its own settings, apart from the window HUD's Look. Every slot shares them.">Look</summary>
-                <div class="hud-set-row">
-                  <label for="ckLookType" title="Original: the app's own panel. Title Background: each title on a solid bar. Elite Style: the game's own panels, no plate.">Style</label>
-                  <select id="ckLookType">
-                    <option value="original">Original</option>
-                    <option value="title">Title Background</option>
-                    <option value="elite">Elite Style</option>
-                  </select>
-                </div>
-                <div class="hud-set-row">
-                  <label for="ckLookPreset" title="The accent colour: lines, titles and labels.">Colour</label>
-                  <select id="ckLookPreset"></select>
-                </div>
-                <div class="hud-set-row">
-                  <label for="ckLookAccent" title="Your own accent: lines, titles and labels.">Custom accent <input type="color" id="ckLookAccent" value="#ff8a1f" /></label>
-                  <label for="ckLookText" title="Your own text colour: the readings themselves.">Custom text <input type="color" id="ckLookText" value="#ffe6cf" /></label>
-                  <button type="button" class="btn secondary" id="ckLookTextReset" title="Back to the colour scheme's own text colour.">Scheme's text</button>
-                </div>
-                <div class="hud-set-row">
-                  <label for="ckLookDetail" title="How much larger than it shows the HUD's picture is drawn. 1x: the sharpest, but text on a slanted panel steps (digits a pixel higher or lower). More: smoother along the slant, a little softer. The HUD's size in the cockpit is its Width (Position).">Detail</label>
-                  <select id="ckLookDetail">
-                    <option value="1">1x (sharpest)</option>
-                    <option value="1.25">1.25x</option>
-                    <option value="1.5">1.5x</option>
-                    <option value="2">2x (smoothest, default)</option>
-                  </select>
-                </div>
-                <div class="hud-set-row">
-                  <label title="Hides the explanatory lines under the readings."><input type="checkbox" id="ckLookCompact" /> Compact</label>
-                </div>
-                <div class="hud-set-row">
-                  <label for="ckLookCredit" title="A small &quot;HUD Overlay by EDEXO&quot; line on the HUD.">Credit line</label>
-                  <select id="ckLookCredit">
-                    <option value="off">Off</option>
-                    <option value="top">Top</option>
-                    <option value="bottom">Bottom</option>
-                  </select>
-                </div>
-                <div class="hud-set-row">
-                  <button type="button" class="btn secondary" id="ckLookCopy" title="Copy the window HUD's style, colours, background opacity, compact and credit line into the cockpit HUD's Look.">Same as the Electron HUD</button>
-                </div>
-              </details>
-              <details class="hud-group" data-group="cockpit-look">
-                <summary title="How bright and how solid the cockpit HUD is, and what is behind it: the style's own background and the shadow.">Brightness &amp; background</summary>
-                <div class="hud-set-row">
-                  <label for="ckBrightness" title="The HUD's colours times this. The cockpit's own glow adds to it.">Brightness <output id="ckBrightnessOut"></output></label>
-                  <input type="range" id="ckBrightness" min="0" max="2" step="0.05" />
-                </div>
-                <div class="hud-set-row">
-                  <label for="ckOpacity" title="How solid the whole HUD is, text and background alike.">Opacity <output id="ckOpacityOut"></output></label>
-                  <input type="range" id="ckOpacity" min="0" max="1" step="0.05" />
-                </div>
-                <div class="hud-set-row" id="ckLookShadeRow">
-                  <label for="ckLookShade" title="How solid the panel behind the text is (Original and Title Background), in every slot; the text and lines stay solid. 0 %: no background. The shadow below is behind it: a HUD with nothing behind it has both at 0.">Background opacity <output id="ckLookShadeOut"></output></label>
-                  <input type="range" id="ckLookShade" min="0" max="100" step="1" value="45" />
-                </div>
-                <div class="hud-set-row">
-                  <label for="ckShadow" title="A dark shadow behind the whole HUD, as the game's own panels have, so it stays readable over bright planets and stars. All the way left: off.">Shadow opacity <output id="ckShadowOut"></output></label>
-                  <input type="range" id="ckShadow" min="0" max="1" step="0.01" />
-                </div>
-                <div class="hud-set-row">
-                  <label for="ckColour" title="How the HUD's colours go into the game's picture. Auto reads it from the game; change it only if the colours look washed out or too strong.">Colours</label>
-                  <select id="ckColour">
-                    <option value="auto">Auto</option>
-                    <option value="linear">Linear (3D scene)</option>
-                    <option value="screen">Screen</option>
-                  </select>
-                </div>
-              </details>
-              <details class="hud-group" data-group="cockpit-advanced">
-                <summary title="Which game panels the HUD is placed through, and how it is drawn.">Game panels</summary>
-                <div class="hud-set-row">
-                  <label for="ckPlace" title="Own panel: a panel of EDEXO's, beside or on a game panel, anywhere in its plane. Inside: drawn into the game panel's own picture, limited to it.">Drawn as</label>
-                  <select id="ckPlace">
-                    <option value="panel">Own panel</option>
-                    <option value="texture">Inside a game panel</option>
-                  </select>
-                </div>
-                <div class="hud-set-row">
-                  <label for="ckSurface" title="The game panels the position is measured on.">Game panels</label>
-                  <select id="ckSurface">
-                    <option value="2048x1280">Big upright panels (left and right)</option>
-                    <option value="1024x1534">Comms panel (top left)</option>
-                    <option value="3072x660">Info strip (top right)</option>
-                    <option value="2200x1800">Lower dashboard</option>
-                  </select>
-                </div>
-                <p class="hint" id="ckFile"></p>
-              </details>
+              <div class="hud-settings">
+                <details class="hud-group" data-group="cockpit-position">
+                  <summary title="Where the HUD sits, measured on the game panel it is placed through (0..1 is that panel's picture; past it is beside the panel, in the same plane).">Position</summary>
+                  <!--
+                    Two joysticks (owner, 2026-12-23; hudCockpitPad.js draws them): the position, and the angle: the window
+                    HUD's swing and slant, or the DLL's real turn on three axes (owner 2026-12-15). The number fields take a
+                    typed value too.
+                  -->
+                  <div class="ck-pads">
+                    <div class="ck-pad-col">
+                      <strong class="ck-pad-head">Position</strong>
+                      <div class="ck-pad" id="ckPadPlace" role="group" aria-label="Position"></div>
+                      <div class="ck-pad-num">
+                        <label for="ckX" title="Left (lower) or right (higher).">Left / right</label>
+                        <input type="number" id="ckX" min="-2" max="3" step="0.01" />
+                      </div>
+                      <div class="ck-pad-num">
+                        <label for="ckY" title="Up (lower) or down (higher).">Up / down</label>
+                        <input type="number" id="ckY" min="-2" max="2" step="0.01" />
+                      </div>
+                    </div>
+                    <div class="ck-pad-col">
+                      <select class="ck-pad-head" id="ckTiltMode" aria-label="Angle" title="The angle. Swing: the panel swings like a door, its far edge going into the picture. Slant: the panel stays the same width and only its lines and text run at the angle. Both drawn with the Elite Style (Look). 3D rotate: the whole HUD turned in the cockpit on three axes, by the game's renderer (any Look).">
+                        <option value="turn">Swing (like a door)</option>
+                        <option value="slant">Slant (flat)</option>
+                        <option value="rotate">3D rotate</option>
+                      </select>
+                      <div class="ck-pad" id="ckPadAngle" role="group" aria-label="Angle"></div>
+                      <div class="ck-pad-num" id="ckTiltRow">
+                        <label for="ckTilt" title="How far this slot's HUD swings, in degrees. Positive: its right edge goes away from you; a slot on the left usually wants it negative.">Swing °</label>
+                        <input type="number" id="ckTilt" min="-35" max="35" step="1" />
+                      </div>
+                      <div class="ck-pad-num" id="ckSlantRow" hidden>
+                        <label for="ckSlant" title="How far this slot's lines and text slant, in degrees. A slot on the other side usually wants the other sign.">Slant °</label>
+                        <input type="number" id="ckSlant" min="-15" max="15" step="1" />
+                      </div>
+                      <div class="ck-pad-num" id="ckYawRow" hidden>
+                        <label for="ckYaw" title="Turned left or right, in degrees: positive sends its right edge away from you.">Yaw °</label>
+                        <input type="number" id="ckYaw" min="-80" max="80" step="1" />
+                      </div>
+                      <div class="ck-pad-num" id="ckPitchRow" hidden>
+                        <label for="ckPitch" title="Tipped, in degrees: positive brings its top edge toward you, negative its bottom edge.">Pitch °</label>
+                        <input type="number" id="ckPitch" min="-80" max="80" step="1" />
+                      </div>
+                    </div>
+                  </div>
+                  <p class="hud-hint" id="ckAngleHint" hidden>The swing and the slant are drawn with the Elite Style: pick it under Look.</p>
+                  <div class="hud-set-row" id="ckRollRow" hidden>
+                    <label for="ckRoll" title="Turn it in its own plane: positive is clockwise.">Roll <output id="ckRollOut"></output></label>
+                    <input type="range" id="ckRoll" min="-180" max="180" step="1" />
+                  </div>
+                  <div class="hud-set-row">
+                    <label for="ckWidth" title="The HUD's width; its height follows.">Size <output id="ckWidthOut"></output></label>
+                    <input type="range" id="ckWidth" min="0.05" max="1.5" step="0.01" />
+                  </div>
+                  <!-- Depth (owner 2026-12-15): moved toward you or back in the cockpit, a real object (closer looks bigger). -->
+                  <div class="hud-set-row">
+                    <label for="ckDepth" title="Toward you (higher) or back into the cockpit (lower), off the panel's surface. It moves like a real object: closer looks a little bigger and shifts against the cockpit when you look around. In the panel's widths.">Closer / further <output id="ckDepthOut"></output></label>
+                    <input type="range" id="ckDepth" min="-1" max="1" step="0.01" />
+                  </div>
+                  <div class="hud-set-row">
+                    <label title="The game's own panels (messages, contacts, the lower dashboard, the radar) are drawn over this HUD where they overlap. Off: this HUD is drawn over them. For a HUD drawn as its own panel."><input type="checkbox" id="ckBehind" /> Behind the game's HUD</label>
+                  </div>
+                  <div class="hud-set-row">
+                    <button type="button" class="btn secondary" id="ckPosReset" title="Back to the top right of the cockpit.">Reset position</button>
+                  </div>
+                  <details class="hud-group hud-more" data-group="cockpit-position-more">
+                    <summary title="The height limit, and the game panels the HUD is placed through">More</summary>
+                    <div class="hud-set-row">
+                      <label for="ckHeight" title="The HUD is cut here when it grows taller, so it never reaches another panel.">Height limit <output id="ckHeightOut"></output></label>
+                      <input type="range" id="ckHeight" min="0.1" max="3" step="0.01" />
+                    </div>
+                    <div class="hud-set-row">
+                      <label for="ckPlace" title="Own panel: a panel of EDEXO's, beside or on a game panel, anywhere in its plane. Inside: drawn into the game panel's own picture, limited to it.">Drawn as</label>
+                      <select id="ckPlace">
+                        <option value="panel">Own panel</option>
+                        <option value="texture">Inside a game panel</option>
+                      </select>
+                    </div>
+                    <div class="hud-set-row">
+                      <label for="ckSurface" title="The game panels the position is measured on.">Placed on</label>
+                      <select id="ckSurface">
+                        <option value="2048x1280">Big upright panels (left and right)</option>
+                        <option value="1024x1534">Comms panel (top left)</option>
+                        <option value="3072x660">Info strip (top right)</option>
+                        <option value="2200x1800">Lower dashboard</option>
+                      </select>
+                    </div>
+                    <p class="hint" id="ckFile"></p>
+                  </details>
+                </details>
+                <!--
+                  The cockpit HUD's own Look, one set for every slot (owner 2026-12-15: the window HUD's Look also changed
+                  the d3d11 panels). hudCockpitLook.js. Brightness, opacity and shadow are the picked slot's.
+                -->
+                <details class="hud-group" data-group="cockpit-style">
+                  <summary title="Style, colour, brightness and background of the cockpit HUD: its own settings, apart from the HUD over the game.">Look</summary>
+                  <div class="hud-set-row">
+                    <label for="ckLookType" title="Original: the app's own panel. Title Background: each title on a solid bar. Elite Style: the game's own panels, no plate.">Style</label>
+                    <select id="ckLookType">
+                      <option value="original">Original</option>
+                      <option value="title">Title Background</option>
+                      <option value="elite">Elite Style</option>
+                    </select>
+                  </div>
+                  <div class="hud-set-row">
+                    <label for="ckLookPreset" title="The accent colour: lines, titles and labels.">Colour</label>
+                    <select id="ckLookPreset"></select>
+                  </div>
+                  <div class="hud-set-row">
+                    <label for="ckBrightness" title="The HUD's colours times this. The cockpit's own glow adds to it.">Brightness <output id="ckBrightnessOut"></output></label>
+                    <input type="range" id="ckBrightness" min="0" max="2" step="0.05" />
+                  </div>
+                  <div class="hud-set-row">
+                    <label for="ckOpacity" title="How solid the whole HUD is, text and background alike.">Opacity <output id="ckOpacityOut"></output></label>
+                    <input type="range" id="ckOpacity" min="0" max="1" step="0.05" />
+                  </div>
+                  <div class="hud-set-row" id="ckLookShadeRow">
+                    <label for="ckLookShade" title="How solid the panel behind the text is (Original and Title Background), in every slot; the text and lines stay solid. 0 %: no background. The shadow below is behind it: a HUD with nothing behind it has both at 0.">Background opacity <output id="ckLookShadeOut"></output></label>
+                    <input type="range" id="ckLookShade" min="0" max="100" step="1" value="45" />
+                  </div>
+                  <div class="hud-set-row">
+                    <label for="ckShadow" title="A dark shadow behind the whole HUD, as the game's own panels have, so it stays readable over bright planets and stars. All the way left: off.">Shadow opacity <output id="ckShadowOut"></output></label>
+                    <input type="range" id="ckShadow" min="0" max="1" step="0.01" />
+                  </div>
+                  <div class="hud-set-row">
+                    <button type="button" class="btn secondary" id="ckLookCopy" title="Copy the window HUD's style, colours, background opacity, compact and credit line into the cockpit HUD's Look.">Same as the HUD over the game</button>
+                  </div>
+                  <details class="hud-group hud-more" data-group="cockpit-style-more">
+                    <summary title="Colours of your own, detail, compact, the credit line">More</summary>
+                    <div class="hud-set-row">
+                      <label for="ckLookAccent" title="Your own accent: lines, titles and labels.">Custom accent <input type="color" id="ckLookAccent" value="#ff8a1f" /></label>
+                      <label for="ckLookText" title="Your own text colour: the readings themselves.">Custom text <input type="color" id="ckLookText" value="#ffe6cf" /></label>
+                      <button type="button" class="btn secondary" id="ckLookTextReset" title="Back to the colour scheme's own text colour.">Scheme's text</button>
+                    </div>
+                    <div class="hud-set-row">
+                      <label for="ckLookDetail" title="How much larger than it shows the HUD's picture is drawn. 1x: the sharpest, but text on a slanted panel steps (digits a pixel higher or lower). More: smoother along the slant, a little softer. The HUD's size in the cockpit is its Width (Position).">Detail</label>
+                      <select id="ckLookDetail">
+                        <option value="1">1x (sharpest)</option>
+                        <option value="1.25">1.25x</option>
+                        <option value="1.5">1.5x</option>
+                        <option value="2">2x (smoothest, default)</option>
+                      </select>
+                    </div>
+                    <div class="hud-set-row">
+                      <label title="Hides the explanatory lines under the readings."><input type="checkbox" id="ckLookCompact" /> Compact</label>
+                    </div>
+                    <div class="hud-set-row">
+                      <label for="ckLookCredit" title="A small &quot;HUD Overlay by EDEXO&quot; line on the HUD.">Credit line</label>
+                      <select id="ckLookCredit">
+                        <option value="off">Off</option>
+                        <option value="top">Top</option>
+                        <option value="bottom">Bottom</option>
+                      </select>
+                    </div>
+                    <div class="hud-set-row">
+                      <label for="ckColour" title="How the HUD's colours go into the game's picture. Auto reads it from the game; change it only if the colours look washed out or too strong.">Colour mode</label>
+                      <select id="ckColour">
+                        <option value="auto">Auto</option>
+                        <option value="linear">Linear (3D scene)</option>
+                        <option value="screen">Screen</option>
+                      </select>
+                    </div>
+                  </details>
+                </details>
+              </div>
             </div>
           </div>
           <!-- Both HUDs' settings in one file (hudSettingsFile.js); an import asks which of the two to take. -->
-          <div class="hud-file">
+          <details class="hud-group hud-file" data-group="file">
+            <summary title="Keep the settings of both HUDs in a file, or give them to another commander">Save or load these settings</summary>
             <div class="hud-set-row">
-              <span title="The settings of both HUDs in one file, to keep or to give to another commander: look, positions, slots, card order, what each HUD shows and which are open. It holds no names or folders of yours.">HUD settings file</span>
+              <span title="The settings of both HUDs in one file, to keep or to give to another commander: look, positions, slots, card order, what each HUD shows and which are open. It holds no names or folders of yours.">Both HUDs, in one file</span>
               <span class="hud-file__buttons">
                 <button type="button" class="btn-mini" id="hudFileExport" title="Saves both HUDs' settings to a file.">Export</button>
                 <button type="button" class="btn-mini" id="hudFileImport" title="Opens a file and asks which HUD's settings to take from it.">Import</button>
@@ -1183,10 +1162,10 @@
             <div id="hudFileAsk" hidden>
               <p class="hud-hint" id="hudFileWhat"></p>
               <div class="hud-set-row">
-                <label><input type="checkbox" id="hudFileElectron" /> Electron HUD <output id="hudFileElectronOut"></output></label>
+                <label><input type="checkbox" id="hudFileElectron" /> HUD over the game <output id="hudFileElectronOut"></output></label>
               </div>
               <div class="hud-set-row">
-                <label><input type="checkbox" id="hudFileD3d" /> d3d11 HUD <output id="hudFileD3dOut"></output></label>
+                <label><input type="checkbox" id="hudFileD3d" /> HUD in the cockpit <output id="hudFileD3dOut"></output></label>
               </div>
               <div class="hud-set-row">
                 <span>Replaces your current settings; Undo brings them back.</span>
@@ -1200,7 +1179,7 @@
               <p class="hud-hint" id="hudFileMsg" role="status" aria-live="polite" hidden></p>
               <button type="button" class="btn-mini" id="hudFileUndo" title="Back to the settings before the import." hidden>Undo</button>
             </div>
-          </div>
+          </details>
           <button type="button" class="btn secondary" id="overlayPickClose">
             <span class="btn-lines"><strong>Close</strong></span>
           </button>
@@ -1256,23 +1235,23 @@
               <button type="button" class="btn-mini" id="backupBrowse">Browse…</button>
             </div>
             <div class="backup-risk" id="backupRisk" role="status" hidden></div>
+          </div>
+
+          <details class="hud-group modal-section" data-group="backup-more">
+            <summary title="How many are kept, and what else goes in">More</summary>
             <div class="hud-set-row">
               <label for="backupKeep" title="Every backup holds everything, so keeping 5 means 5 complete copies; the oldest goes when a new one is made.">Keep at least</label>
               <span><input type="number" id="backupKeep" min="1" max="100" step="1" /> backups</span>
             </div>
-          </div>
-
-          <div class="modal-section">
-            <h4>Also include</h4>
             <div class="hud-set-row">
-              <label title="Off by default: a backup gets copied around, and a key in it goes with it."><input type="checkbox" id="backupKeys" /> Your EDSM and LAN keys</label>
+              <label title="Off by default: a backup gets copied around, and a key in it goes with it."><input type="checkbox" id="backupKeys" /> Include your EDSM and LAN keys</label>
             </div>
             <div class="hud-set-row">
-              <label title="It also comes back by importing the Spansh export again."><input type="checkbox" id="backupBio" /> The bio-bodies file (about 0.5 GB)</label>
+              <label title="It also comes back by importing the Spansh export again."><input type="checkbox" id="backupBio" /> Include the bio-bodies file (about 0.5 GB)</label>
             </div>
-          </div>
+          </details>
 
-          <details class="hud-group modal-section" id="backupOlder">
+          <details class="hud-group modal-section" id="backupOlder" data-group="backup-older">
             <summary title="App data is put back when the app next starts; every file it replaces is kept in a before-restore folder. Journals go into a folder you choose and never replace a file that is already there.">Older backups</summary>
             <ul class="backup-list" id="backupList"></ul>
           </details>
@@ -1366,8 +1345,7 @@
         <div class="modal-in">
           <h3>First run</h3>
           <p class="hint" style="margin-top: 0">
-            A few things and you are set. This shows once; all of it stays in the launcher after (HUDs in the Overlay
-            menu, LAN access under Network, Close to tray at the bottom).
+            A few things and you are set. This shows once; the HUDs stay under Overlay, the rest under Settings.
           </p>
           <ol class="wizard-steps">
             <li>
@@ -1416,13 +1394,13 @@
     <div class="modal-bg" id="modal">
       <div class="modal">
         <div class="modal-in">
-          <h3>Journal folder &amp; polling</h3>
+          <h3>Journal folder</h3>
           <p class="hint">Usually: Saved Games → Frontier Developments → Elite Dangerous</p>
           <input type="text" id="journalInput" placeholder="Full path to folder containing Journal.*.log" autocomplete="off" />
           <div class="err-msg" id="optErr" style="display: none"></div>
 
-          <div class="modal-section" id="pollSection" hidden>
-            <h4>How often the files are read</h4>
+          <details class="hud-group modal-section" id="pollSection" data-group="polling" hidden>
+            <summary title="How often EDEXO, and the HUDs with it, read the game's files">How often the files are read</summary>
             <p class="hint">
               Applied as soon as you change them — no relaunch. Lower is quicker to react and costs
               more disk reads; the journal also wakes early on its own when Elite writes to it.
@@ -1445,7 +1423,7 @@
                 <span class="btn-lines"><strong>Defaults</strong></span>
               </button>
             </div>
-          </div>
+          </details>
 
           <div class="row">
             <button type="button" class="btn secondary" id="modalCancel">

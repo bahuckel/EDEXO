@@ -5,6 +5,7 @@ import { customRuleHits } from "../shared/customBodyRules.js";
 import type {
   ExplorationScanRecord,
   MapRingDTO,
+  BodyExoState,
   ScanRing,
   SpeciesDatabase,
   SystemMapBodyDetailDTO,
@@ -105,8 +106,11 @@ export function buildSystemMapSnapshot(
    * one of 589 bodies, shown species and chances (docs/perf/map-vs-tab.mts). A body without one runs its own.
    */
   tabRuns?: ReadonlyMap<string, ExoMatchRun>,
+  /** Bio bodies by key for the ones the store has none of: others' (the Scan route's panel, scanRouteBody.ts). */
+  otherBio?: ReadonlyMap<string, BodyExoState>,
 ): SystemMapSnapshot | null {
   if (focusSystemAddress == null) return null;
+  const bioOf = (key: string) => store.bioBodyState(key) ?? otherBio?.get(key);
   /** Narrowed copy: the closures below lose the null-check on the captured parameter. */
   const focusAddr: number = focusSystemAddress;
   const allRecs = explorationRecordsForSystem(store, focusSystemAddress, { fill: true });
@@ -181,7 +185,7 @@ export function buildSystemMapSnapshot(
     }
 
     const bk = bodyKey(r.systemAddress, r.bodyId);
-    const exo = store.bioBodyState(bk);
+    const exo = bioOf(bk);
     const hasExo = exo ? bodyHasJournalExoEvidence(exo) : false;
     const tf = terraformableFromRecord(r);
     const mass = r.massEM ?? 1;
@@ -219,7 +223,8 @@ export function buildSystemMapSnapshot(
       const mappedVal = bodyScanValueCredits(r.planetClass, tf, mass, fd, fm, true, eff);
       const baseFd = bodyScanValueCredits(r.planetClass, tf, mass, true, false, true, false);
       const mapFd = bodyScanValueCredits(r.planetClass, tf, mass, true, true, true, eff);
-      const projectedMapped = bodyScanValueCredits(r.planetClass, tf, mass, fd, fm, true, false).dssMapped;
+      // Not mapped yet: his to be the first at, while the scan says nobody has (the Scan route counts it so too).
+      const projectedMapped = bodyScanValueCredits(r.planetClass, tf, mass, fd, r.wasMapped === false, true, false).dssMapped;
       fss = base.fss;
       dss = mapped ? mappedVal.dssMapped : base.fss;
       fssFd = baseFd.fss;
@@ -242,7 +247,7 @@ export function buildSystemMapSnapshot(
      * fetch it separately — 81 runs of the matcher on a 27-body system to produce 27 results, each
      * rebuilding the same context and walking the same 108 species.
      */
-    const matchRun = tabRuns?.get(bk) ?? exoMatchRun(store, db, r, spatialCatalogue);
+    const matchRun = tabRuns?.get(bk) ?? exoMatchRun(store, db, r, spatialCatalogue, exo);
     const maxExo = maxExoHeuristicPair(store, prices, r, matchRun);
     // The + / ++ mark and the popup's top-species credits say there is life worth the trip: only on journal evidence,
     // as the bio mark (a landable body with no signals came out "Exo +" from what its conditions suit; owner,
@@ -266,6 +271,7 @@ export function buildSystemMapSnapshot(
       : null;
     // The "green?" question, where edGGG's ladder leaves it open (greenQuestionWorthAsking).
     const askMark = nopts.green ? greenMarkToAsk(r, green, nopts.green) : undefined;
+    const colours = /giant/i.test(r.planetClass ?? "") ? nopts.green?.pictures?.coloursOf(bk) : undefined;
     const dpf = nopts.features.size ? directParent(r.parents) : null;
     const featureHits = [
       ...(nopts.features.size
@@ -281,6 +287,7 @@ export function buildSystemMapSnapshot(
       bodyId: r.bodyId,
       ...(green ? { green } : {}),
       ...(askMark !== undefined ? { greenMark: askMark } : {}),
+      ...(colours !== undefined ? { giantColours: colours } : {}),
       ...(featureHits.length ? { features: featureHits } : {}),
       bodyName: shortBodyLabel(r.bodyName, starSystemName),
       bodyKey: bk,
@@ -467,7 +474,7 @@ export function buildSystemMapSnapshot(
           : {}),
         ...(() => {
           const bk = bodyKey(r.systemAddress, r.bodyId);
-          const bio = store.bioBodyState(bk)?.biologicalSignals ?? null;
+          const bio = bioOf(bk)?.biologicalSignals ?? null;
           const pr = d?.exoPayoutRange ?? null;
           const x5 =
             pr != null &&

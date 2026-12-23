@@ -61,6 +61,7 @@
   display: flex;
   flex: 1;
   min-height: 0;
+  container: scanroute / inline-size;
 }
 .scan-route__view {
   position: relative;
@@ -278,7 +279,42 @@
 .scan-route__hits .scan-route__note {
   padding: 3px 8px;
 }
-/* A body's facts, top left of the view: while hovered, or kept by a click (plan 1.3.4 S-8). */
+/* The clicked body's details, between the view and the route: the System map's side panel (its width too). */
+.scan-route__detail {
+  position: relative;
+  flex: 0 0 min(22rem, 34%);
+  min-width: 0;
+  padding: 0 0.9rem 0.75rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-left: 1px solid var(--accent-a20);
+}
+.scan-route__detail-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 -0.9rem 0.6rem;
+  padding: 8px 0.9rem;
+  border-bottom: 1px solid var(--accent-a20);
+  background: var(--bg);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+.scan-route__detail-head strong {
+  color: var(--text);
+}
+.scan-route__detail-head button {
+  padding: 0 8px;
+  border: 1px solid var(--accent-a35);
+  background: transparent;
+  color: var(--accent-bright);
+  cursor: pointer;
+}
+/* A body's facts, top left of the view, while it is hovered (plan 1.3.4 S-8). */
 .scan-route__facts {
   position: absolute;
   left: 10px;
@@ -295,13 +331,6 @@
 }
 .scan-route__facts strong {
   color: var(--text);
-}
-.scan-route__facts.is-picked {
-  border-color: var(--accent-a45);
-}
-.scan-route__facts-kept {
-  display: block;
-  font-size: var(--fs-2xs);
 }
 .scan-route__stop.is-hovered {
   outline: 1px dashed var(--accent-a20);
@@ -341,4 +370,21 @@
 .scan-route__stop.is-moon {
   margin-left: 14px;
   font-size: 0.95em;
+}
+/* Not wide enough for the view, the details and the route side by side: the details stand in the route's place. */
+@container scanroute (max-width: 1050px) {
+  .scan-route__detail {
+    flex-basis: min(22rem, 45%);
+  }
+  .scan-route__detail ~ .scan-route__side {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .scan-route__detail {
+    flex: 1 1 auto;
+    min-height: 0;
+    border-left: none;
+    border-top: 1px solid var(--accent-a20);
+  }
 }

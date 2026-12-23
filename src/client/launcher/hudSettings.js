@@ -646,9 +646,12 @@ export function start() {
       syncHudPrefs();
     });
   }
-  /* Each settings fold remembers whether it was open (owner, 2026-10-04). */
-  /** @type {NodeListOf<HTMLDetailsElement>} */ (document.querySelectorAll("details.hud-group")).forEach(function (d) {
-    var key = "edexoHudGroup." + d.getAttribute("data-group");
+  /*
+    Each settings fold remembers whether it was open (owner, 2026-10-04). Names of their own since the folds were sorted
+    anew (2026-12-23): all start closed, whatever the ones before them remembered.
+  */
+  /** @type {NodeListOf<HTMLDetailsElement>} */ (document.querySelectorAll("details.hud-group[data-group]")).forEach(function (d) {
+    var key = "edexoFold." + d.getAttribute("data-group");
     try {
       var v = localStorage.getItem(key);
       if (v === "1") d.open = true;

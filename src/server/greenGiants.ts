@@ -94,6 +94,8 @@ export interface GreenGiantSources {
 
 export interface GreenGiantPictures {
   greenOf(bodyKey: string): GreenGiantPicture | null;
+  /** The seven cloud colours, lowest layer first; null where this giant has none yet, undefined where none has any. */
+  coloursOf(bodyKey: string): [r: number, g: number, b: number][] | null | undefined;
 }
 
 /**

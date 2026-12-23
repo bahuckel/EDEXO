@@ -185,6 +185,69 @@ describe("whose body a picture is given to", () => {
     expect(r.told).toHaveLength(1);
   });
 
+  it("the colours by body: none known at all, not for this one, and its seven", () => {
+    const { r, service } = rig([giant(1, 5)]);
+    expect(service.coloursOf("1:5")).toBeUndefined();
+    r.draw(r.scans[0]!, GREEN);
+    r.after(2000);
+    expect(service.coloursOf("1:6")).toBeNull();
+    expect(service.coloursOf("1:5")).toEqual(service.rows().get("1:5")!.colours);
+  });
+
+  describe("pictures read earlier, from outside", () => {
+    const seven = (v: number) => Array.from({ length: 7 }, (): [number, number, number] => [v, v, v]);
+    const earlier = (b: ExplorationScanRecord, v: number, at: number, green = false) => ({ at, number: pictureNumber(b.systemAddress, b.bodyId), colours: seven(v), green });
+
+    it("wait for the journals, then go to their bodies, kept with the day they were drawn", () => {
+      const { r, service } = rig([giant(1, 5), giant(2, 1)]);
+      r.booted = false;
+      service.add([earlier(r.scans[0]!, 10, T0 - 86_400_000), earlier(r.scans[1]!, 20, T0 - 3_600_000, true), earlier(giant(9, 9), 30, T0)]);
+      r.after(2000);
+      expect(service.rows().size).toBe(0);
+      r.booted = true;
+      r.after(2000);
+      expect([...r.make().rows()].map(([k, v]) => [k, v.colours[0]![0], v.green, v.at])).toEqual([
+        ["1:5", 10, false, "2026-12-22T12:00:00.000Z"],
+        ["2:1", 20, true, "2026-12-23T11:00:00.000Z"],
+      ]);
+    });
+
+    it("more than may wait: all that have a body are kept", () => {
+      const all = Array.from({ length: 1_100 }, (_, i) => giant(i + 1, 1));
+      const { r, service } = rig(all);
+      service.add(all.map((b) => earlier(b, 10, T0 - 1000)));
+      r.after(2000);
+      expect(service.rows().size).toBe(1_100);
+    });
+
+    it("never in place of a newer one, kept or still waiting", () => {
+      const [a, b] = [giant(1, 5), giant(1, 6)];
+      const { r, service } = rig([a]);
+      r.draw(a, GREEN);
+      r.after(2000);
+      service.markSent(new Map([["1:5", ["d3d11"]]]));
+      r.draw(b, GREEN);
+      r.after(2000);
+      service.add([earlier(a, 10, T0 - 1000), earlier(b, 10, T0 - 1000)]);
+      r.scans.push(b);
+      r.after(2000);
+      expect([service.greenOf("1:5"), service.greenOf("1:6")]).toEqual(["green", "green"]);
+      expect(service.rows().get("1:5")?.sent).toBeDefined();
+    });
+
+    it("a broken one is left out", () => {
+      const a = giant(1, 5);
+      const { r, service } = rig([a]);
+      service.add([
+        { ...earlier(a, 10, T0), at: NaN },
+        { ...earlier(a, 10, T0), colours: seven(10).slice(1) },
+        { ...earlier(a, 10, T0), colours: seven(NaN) },
+      ]);
+      r.after(2000);
+      expect(service.rows().size).toBe(0);
+    });
+  });
+
   it("a new game session's file is read from its start", () => {
     const [a, b] = [giant(1, 5), giant(1, 6)];
     const { r, service } = rig([a, b]);

@@ -3,6 +3,7 @@
   Close to tray and hardware acceleration: the launcher's two app-level switches.
   Split out of public/launcher.js (discuss item 19, 1.3.1).
 */
+import { noteOnSettings } from "./settings.js";
 
 /* ------------------------------------------------------------------ close to tray */
 var trayPrefRow = document.getElementById("trayPrefRow");
@@ -67,6 +68,7 @@ function renderGfxPref(p) {
   var lines = [];
   if (p.safeNext && p.auto && p.reason)
     lines.push("Turned off by itself: the " + p.reason.replace(/^GPU process/, "graphics process") + ". Tick it to try the graphics card again.");
+  noteOnSettings("graphics", p.safeNext && p.auto && p.reason ? "Hardware acceleration turned itself off" : "");
   if (p.safeNow && !pending) lines.push("Without it the galaxy map draws in software (slower) or falls back to the Classic map.");
   if (pending) lines.push(p.safeNext ? "Off from the next start." : "On from the next start.");
   if (gfxNote) {

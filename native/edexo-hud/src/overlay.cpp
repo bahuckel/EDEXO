@@ -176,10 +176,10 @@ bool SlotKey(SlotSet* t, const std::wstring& k, const std::wstring& v) {
   return true;
 }
 
-Settings ReadIni(const std::wstring& path) {
+bool ReadIni(const std::wstring& path, Settings* out) {
   Settings s;
   s.slot[0].present = true;
-  ReadIniFile(path, [&s](const std::wstring& k, const std::wstring& v) {
+  const bool read = ReadIniFile(path, [&s](const std::wstring& k, const std::wstring& v) {
     int n = 0;
     wchar_t rest[32] = {};
     if (k.compare(0, 4, L"slot") == 0 && swscanf_s(k.c_str(), L"slot%d.%31s", &n, rest, 32) == 2 && n >= 2 &&
@@ -203,7 +203,8 @@ Settings ReadIni(const std::wstring& path) {
   // slot K is there while slot K-1 is (EDEXO writes them in a row)
   for (int k = 1; k < kMaxSlots; ++k)
     if (!s.slot[k - 1].present) s.slot[k].present = false;
-  return s;
+  if (read) *out = s;
+  return read;
 }
 
 bool Decode(IWICImagingFactory* wic, const std::wstring& path, std::vector<uint8_t>* out, UINT* w, UINT* h) {
@@ -342,6 +343,26 @@ DWORD WINAPI PipeReader(void*) {
   }
 }
 
+// The settings as they are now, a line for each slot.
+void LogSettings(const Settings& s) {
+  const SlotSet& one = s.slot[0];
+  int count = 0;
+  while (count < kMaxSlots && s.slot[count].present) ++count;
+  Log("overlay: settings %s, surface %ux%u, rect %.3f %.3f %.3f %.3f, image %ls, brightness %.2f, opacity %.2f, "
+      "shadow %.2f, place %s, colour %s, turn %.1f, slots %d (%s), edit %d%s",
+      s.on ? "on" : "off", one.shapeW, one.shapeH, one.rect[0], one.rect[1], one.rect[2], one.rect[3],
+      s.image.c_str(), one.brightness, one.opacity, one.shadow, s.panel ? "panel" : "texture",
+      s.colour == 1 ? "linear" : s.colour == 2 ? "screen" : "auto", one.turn, count, s.slotMode ? "on" : "off",
+      s.edit, one.behind ? ", behind the game's HUD" : "");
+  for (int k = 1; k < count; ++k) {
+    const SlotSet& o = s.slot[k];
+    Log("overlay:   slot %d: surface %ux%u, rect %.3f %.3f %.3f %.3f, turn %.1f, pitch %.1f, roll %.1f, depth %.3f, "
+        "brightness %.2f, opacity %.2f, shadow %.2f%s",
+        k + 1, o.shapeW, o.shapeH, o.rect[0], o.rect[1], o.rect[2], o.rect[3], o.turn, o.pitch, o.roll, o.depth,
+        o.brightness, o.opacity, o.shadow, o.behind ? ", behind the game's HUD" : "");
+  }
+}
+
 DWORD WINAPI Worker(void*) {
   HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   IWICImagingFactory* wic = nullptr;
@@ -358,7 +379,8 @@ DWORD WINAPI Worker(void*) {
   FILETIME iniTime{}, imgTime{};
   std::wstring imgPath;
   LONG seenWritten[kMaxSlots] = {}, tallWritten[kMaxSlots] = {};
-  ULONGLONG seenAt = 0;
+  ULONGLONG seenAt = 0, settingsAt = 0, toldAt = 0;
+  int untold = 0;  // changes of the settings the log has not told
   bool giants = false;
   for (;;) {
     FILETIME t;
@@ -388,9 +410,9 @@ DWORD WINAPI Worker(void*) {
         seenAt = GetTickCount64();
       }
     }
-    if (FileTime(ini, &t) && CompareFileTime(&t, &iniTime) != 0) {
+    Settings s;
+    if (FileTime(ini, &t) && CompareFileTime(&t, &iniTime) != 0 && ReadIni(ini, &s)) {
       iniTime = t;
-      Settings s = ReadIni(ini);
       giants = s.giants;
       AcquireSRWLockExclusive(&g_lock);
       g_set = s;
@@ -403,22 +425,14 @@ DWORD WINAPI Worker(void*) {
         if (!live) DropPicture();  // the file's picture comes next round
       }
       imgPath = live ? L"" : dir + L"\\" + s.image;
-      const SlotSet& one = s.slot[0];
-      int count = 0;
-      while (count < kMaxSlots && s.slot[count].present) ++count;
-      Log("overlay: settings %s, surface %ux%u, rect %.3f %.3f %.3f %.3f, image %ls, brightness %.2f, opacity %.2f, "
-          "shadow %.2f, place %s, colour %s, turn %.1f, slots %d (%s), edit %d%s",
-          s.on ? "on" : "off", one.shapeW, one.shapeH, one.rect[0], one.rect[1], one.rect[2], one.rect[3],
-          s.image.c_str(), one.brightness, one.opacity, one.shadow, s.panel ? "panel" : "texture",
-          s.colour == 1 ? "linear" : s.colour == 2 ? "screen" : "auto", one.turn, count, s.slotMode ? "on" : "off",
-          s.edit, one.behind ? ", behind the game's HUD" : "");
-      for (int k = 1; k < count; ++k) {
-        const SlotSet& o = s.slot[k];
-        Log("overlay:   slot %d: surface %ux%u, rect %.3f %.3f %.3f %.3f, turn %.1f, pitch %.1f, roll %.1f, depth %.3f, "
-            "brightness %.2f, opacity %.2f, shadow %.2f%s",
-            k + 1, o.shapeW, o.shapeH, o.rect[0], o.rect[1], o.rect[2], o.rect[3], o.turn, o.pitch, o.roll, o.depth,
-            o.brightness, o.opacity, o.shadow, o.behind ? ", behind the game's HUD" : "");
-      }
+      settingsAt = GetTickCount64();
+      ++untold;
+    }
+    if (untold && GetTickCount64() - toldAt >= 1000) {  // once a second while they are being moved, and how they ended
+      LogSettings(g_set);  // written by this thread only
+      if (untold > 1) Log("overlay:   %d changes in a row", untold);
+      toldAt = GetTickCount64();
+      untold = 0;
     }
     if (!imgPath.empty() && FileTime(imgPath, &t) && CompareFileTime(&t, &imgTime) != 0) {
       std::vector<uint8_t> px;
@@ -472,7 +486,16 @@ DWORD WINAPI Worker(void*) {
       Log("overlay: saved surface %ux%u (%s)", job.w, job.h, a && b ? "ok" : "FAILED");
       if (!g_dumpFirstSaved) g_dumpFirstSaved = GetTickCount64();
     }
-    Sleep(300);
+    // The next round. While the settings are being moved (a slider or a joystick of EDEXO's held), a new value is taken at
+    // once: the HUD glides along instead of hopping three times a second.
+    if (GetTickCount64() - settingsAt > 2000) {
+      Sleep(300);
+      continue;
+    }
+    for (int ms = 0; ms < 300; ms += 20) {
+      Sleep(20);
+      if (FileTime(ini, &t) && CompareFileTime(&t, &iniTime) != 0) break;
+    }
   }
 }
 

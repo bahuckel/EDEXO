@@ -15,7 +15,7 @@ export function GalaxyFallback({ graphics, inTab }: { graphics: Graphics; inTab:
         </p>
         {/* Safe graphics mode (electron/gpuSafeMode.cjs, L1) is the usual cause in the desktop app. */}
         <p className="dim">
-          In the desktop app: if <strong>Hardware acceleration</strong> is off in the launcher (it turns itself off
+          In the desktop app: if <strong>Hardware acceleration</strong> is off in the launcher&apos;s Settings (it turns itself off
           when the graphics card crashes at start), ticking it again may bring the 3D map back.
         </p>
         {/* In a tab, a window of its own: in place it replaced the whole app window, tabs and all (2026-10-26). */}

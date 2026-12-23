@@ -4,9 +4,11 @@
   new build, but copied/replaced by the user (with instructions on how to do it and how to backup the old one) but only
   if it cant be automated"). One row per game folder (server/hudDllInstall.ts finds them): what it has, and Install /
   Update / Uninstall. Where EDEXO cannot do it (another d3d11 mod, a folder it may not write), the steps by hand.
+  Once in, a newer DLL replaces it by itself while the game is closed (server/hudDllAutoUpdate.ts); the row says so.
 */
 
-/** @typedef {{ dir: string, state: "installed" | "outdated" | "not-installed" | "blocked", way: "edhm" | "alone" | null, note: string }} Folder */
+/** @typedef {{ state: "waiting" | "updated" | "failed" | "kept-newer" | "kept-extra", at: string | null, note: string }} Auto */
+/** @typedef {{ dir: string, state: "installed" | "outdated" | "not-installed" | "blocked", way: "edhm" | "alone" | null, note: string, auto?: Auto | null }} Folder */
 /** @typedef {{ ok: true, textureFix: boolean, bundled: { file: string, bytes: number, sha256: string } | null, folders: Folder[] }} Status */
 
 const STATE_TEXT = {
@@ -15,6 +17,43 @@ const STATE_TEXT = {
   "not-installed": "Not installed",
   blocked: "Install it by hand",
 };
+
+/** @param {Auto} a */
+function autoText(a) {
+  if (a.state === "updated") {
+    const at = a.at ? new Date(a.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+    return { text: `Installed, updated by itself${at ? ` at ${at}` : ""}`, tip: "The one before is in EDEXO-backup in the game folder." };
+  }
+  if (a.state === "waiting")
+    return { text: "The new one goes in when the game closes", tip: "The game holds its DLL while it runs. EDEXO swaps it as soon as the game is closed, before its next start." };
+  if (a.state === "failed") return { text: "Could not update by itself", tip: a.note };
+  if (a.state === "kept-newer") return { text: "Installed, a newer build than this EDEXO's", tip: "It stays. Update puts this EDEXO's in its place." };
+  return { text: "Installed, a developer's build", tip: "It has an extra part this EDEXO's DLL does not, so it stays. Update puts this EDEXO's in its place." };
+}
+
+/** @param {Folder} f whether its row asks nothing of him: in and up to date, updating itself, or a build he keeps */
+const fine = (f) => f.state === "installed" || (f.state === "outdated" && !!f.auto && f.auto.state !== "failed");
+
+/** The closed box's line, for every game folder together. @param {Folder[]} folders */
+function summary(folders) {
+  if (!folders.length) return "no game folder found";
+  const other = folders.find((f) => f.state !== "not-installed" && !fine(f));
+  const f = other ?? folders.find((x) => x.auto?.state === "waiting") ?? folders.find(fine) ?? folders[0];
+  if (!f) return "";
+  const text = f.auto ? autoText(f.auto).text : STATE_TEXT[f.state];
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+/** Whether the box was opened for him; asked again only when that changes, so one he closed stays closed. @type {boolean | null} */
+let asked = null;
+
+/** Open while there is something to do: nothing installed, a folder that needs a hand. @param {boolean} need */
+function openFor(need) {
+  const box = /** @type {HTMLDetailsElement | null} */ (el("hudDllBox"));
+  if (!box || need === asked) return;
+  asked = need;
+  box.open = need;
+}
 
 /** @param {string} id */
 const el = (id) => document.getElementById(id);
@@ -35,6 +74,8 @@ function say(text, bad) {
   m.textContent = text;
   m.hidden = !text;
   m.classList.toggle("hud-warn", bad);
+  const box = /** @type {HTMLDetailsElement | null} */ (el("hudDllBox"));
+  if (bad && text && box) box.open = true; // the line is inside
 }
 
 /**
@@ -62,8 +103,9 @@ function row(f) {
   name.title = f.dir;
   const state = document.createElement("span");
   state.className = `hud-dll-state hud-dll-state--${f.state}`;
-  state.textContent = STATE_TEXT[f.state];
-  state.title = f.note;
+  const auto = f.auto ? autoText(f.auto) : null;
+  state.textContent = auto ? auto.text : STATE_TEXT[f.state];
+  state.title = auto ? `${auto.tip} ${f.note}` : f.note;
   const acts = document.createElement("span");
   acts.className = "hud-dll-acts";
   li.append(name, state, acts);
@@ -83,7 +125,11 @@ function row(f) {
   return li;
 }
 
+/** While an update waits for the game, the box looks again now and then. */
+let again = 0;
+
 async function refresh() {
+  clearTimeout(again);
   const list = el("hudDllRows");
   const status = el("hudDllStatus");
   if (!list || !status) return;
@@ -96,6 +142,9 @@ async function refresh() {
     st = null;
   }
   list.replaceChildren();
+  const sum = el("hudDllSum");
+  if (sum) sum.textContent = st?.bundled ? summary(st.folders) : "";
+  openFor(!!st?.bundled && !(st.folders.some(fine) && st.folders.every((f) => fine(f) || f.state === "not-installed")));
   if (!st) {
     status.textContent = "The game folder check is done by the EDEXO app on this PC.";
     return;
@@ -103,8 +152,13 @@ async function refresh() {
   if (!st.bundled) status.textContent = "This build of EDEXO carries no edexo_hud.dll (Windows builds only).";
   else if (!st.folders.length)
     status.textContent = "No game folder found (Steam, Epic, Frontier or EDHM-UI's): install it by hand, below.";
-  else status.textContent = "EDEXO's DLL in the game, per game folder. Close Elite Dangerous before Install, Update or Uninstall.";
+  else
+    status.textContent =
+      "Close Elite Dangerous before Install or Uninstall. Once in, a newer one from an EDEXO update goes in by itself while the game is closed.";
   for (const f of st.folders) list.append(row(f));
+  const failed = st.folders.find((f) => f.auto?.state === "failed");
+  if (failed?.auto && el("hudDllMsg")?.hidden) say(`The DLL could not be updated by itself: ${failed.auto.note}`, true);
+  if (st.folders.some((f) => f.auto?.state === "waiting")) again = window.setTimeout(() => void refresh(), 5_000);
   const fix = /** @type {HTMLInputElement | null} */ (el("hudDllTexFix"));
   if (fix) fix.checked = st.textureFix;
   const manual = /** @type {HTMLDetailsElement | null} */ (el("hudDllManual"));

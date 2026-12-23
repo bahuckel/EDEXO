@@ -62,7 +62,7 @@ function renderWzLan(la) {
       ? "on after a restart"
       : "off after a restart"
     : la.active
-      ? "on: the links are under Network"
+      ? "on: the links are in Settings, under Network settings"
       : "off: this PC only";
 }
 /** @param {any} data  the server's /api/status answer */

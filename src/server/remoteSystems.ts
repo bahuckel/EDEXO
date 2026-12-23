@@ -372,6 +372,21 @@ function signalHintsFor(types: string[]): string[] {
 }
 
 /**
+ * Runs `work` with the looked-up system on the store, and takes it out after: what goes by the store's system (the
+ * species prediction, the map's details) then reads a system the main screen is not on. Synchronous work only.
+ */
+export function withRemoteSystem<T>(store: { readonly remoteSystems: Map<number, RemoteSystemRecord> }, sys: RemoteSystemRecord, work: () => T): T {
+  const had = store.remoteSystems.get(sys.systemAddress);
+  store.remoteSystems.set(sys.systemAddress, sys);
+  try {
+    return work();
+  } finally {
+    if (had) store.remoteSystems.set(sys.systemAddress, had);
+    else store.remoteSystems.delete(sys.systemAddress);
+  }
+}
+
+/**
  * The fetched bodies with biology, shaped like journal bodies so the whole prediction path runs on
  * them unchanged. Logged species become locks marked `spansh`: they narrow the prediction the way a
  * foot scan would, and they are never this commander's progress.

@@ -468,7 +468,7 @@ export function MapOptionsModal({
               </div>
             ) : (
               <p className="options-journal-line dim">
-                Other devices: turn on LAN access in the launcher&apos;s Network settings for phone and second-screen
+                Other devices: turn on LAN access in the launcher&apos;s Settings → Network settings for phone and second-screen
                 links.
               </p>
             )}

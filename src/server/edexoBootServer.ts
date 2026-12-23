@@ -114,7 +114,7 @@ function boxelNeutronOptions(ctx: BootContext) {
   } satisfies Partial<HttpServerOptions>;
 }
 
-/** The commander's own green gas giants on the map, his marks, and where a system is. */
+/** The commander's own green gas giants on the map, his marks, the colours read from the game, and where a system is. */
 function greenGiantOptions(ctx: BootContext) {
   const { store, greenSources, greenMarks, giantScans, scanOf } = ctx;
   return {
@@ -142,6 +142,7 @@ function greenGiantOptions(ctx: BootContext) {
       greenMarks.set(bodyKey(systemAddress, bodyId), mark, { body: rec.bodyName, system: rec.starSystem });
       return greenGiantForRecord(rec, greenSources());
     },
+    giantColours: (key) => giantScans.coloursOf(key),
     systemPositionOf: (addr) => store.systemPositions.get(addr) ?? null,
   } satisfies Partial<HttpServerOptions>;
 }
@@ -321,6 +322,7 @@ export function startHttpServer(ctx: BootContext): void {
     }),
     startImportDump: ctx.importDump.start,
     getImportDumpStatus: ctx.importDump.statusFor,
+    hudDllAuto: (folder) => ctx.hudDllAuto.of(folder),
   });
   ctx.server = server;
   ctx.broadcastExoLive = broadcastExoLive;

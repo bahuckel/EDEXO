@@ -552,10 +552,10 @@ void AfterImpl(ID3D11DeviceContext* c) {
 }
 
 // ---- the settings file --------------------------------------------------------------------------------------------------
-Settings Read(const std::wstring& path) {
+bool Read(const std::wstring& path, Settings* out) {
   Settings s;
   bool psGiven = false;
-  ReadIniFile(path, [&](const std::wstring& k, const std::wstring& v) {
+  const bool read = ReadIniFile(path, [&](const std::wstring& k, const std::wstring& v) {
     if (k == L"fix") s.on = v != L"0";
     else if (k == L"floor") s.floor = std::clamp(_wtoi(v.c_str()), 0, 255);
     else if (k == L"island") s.island = std::clamp(_wtoi(v.c_str()), 0, 255);
@@ -575,7 +575,8 @@ Settings Read(const std::wstring& path) {
   });
   if (!psGiven)
     for (uint64_t h : kDefaultPs) s.ps[s.n++] = h;
-  return s;
+  if (read) *out = s;
+  return read;
 }
 
 }  // namespace
@@ -594,8 +595,9 @@ void TexFixCheckFile(const std::wstring& dir) {
     return;
   }
   if (CompareFileTime(&a.ftLastWriteTime, &seen) == 0) return;
+  Settings s;
+  if (!Read(path, &s)) return;
   seen = a.ftLastWriteTime;
-  const Settings s = Read(path);
   AcquireSRWLockExclusive(&g_lock);
   g_set = s;
   ReleaseSRWLockExclusive(&g_lock);

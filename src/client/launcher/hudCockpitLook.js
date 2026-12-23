@@ -3,7 +3,7 @@
   The d3d11 (cockpit) HUD's own Look (owner 2026-12-15: "the electron controls are also affecting all of the d3d11
   panels"): one set for every HUD slot, apart from the window HUD's Look. Kept here (localStorage) and handed to
   Electron (setCockpitHud { look }), which hands it to each slot's page (hudCockpit.cjs, theme.ts serverPref). The first
-  time, it starts from the window HUD's look; "Same as the Electron HUD" copies it again.
+  time, it starts from the window HUD's look; "Same as the HUD over the game" copies it again.
 */
 import { PRESETS } from "../hud/presets";
 import { sanitizeHudPrefs } from "../../shared/hudPrefsSanitize";

@@ -65,6 +65,12 @@ export interface SystemMapBodyDetailDTO {
   green?: GreenGiantVerdict;
   /** The commander's own call on this gas giant (null: none); absent when it cannot be green. */
   greenMark?: GreenGiantMark | null;
+  /**
+   * The seven cloud colours the game paints this gas giant in, lowest layer first (0-255; an outer one can pass either
+   * end by a little), read by edexo_hud.dll's gas giant scanner (server/giantScans.ts). null: not read yet; absent:
+   * not a gas giant, or the scanner has read none at all.
+   */
+  giantColours?: [r: number, g: number, b: number][] | null;
   /** Body features the commander switched on that this body has (shared/bodyFeatures.ts). */
   features?: (BodyFeatureHit | RuleHit)[];
   bodyName: string;

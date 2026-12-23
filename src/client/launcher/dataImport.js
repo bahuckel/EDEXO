@@ -3,6 +3,7 @@
   Imports: a Spansh export (the feeder's build-side tool) and the systems visited from another commander's or tool's list.
   Split out of public/launcher.js (discuss item 19, 1.3.1).
 */
+import { noteOnSettings } from "./settings.js";
 import { apiUrl } from "./network.js";
 
 /* ------------------------------------------------------------------ import Spansh export */
@@ -26,12 +27,13 @@ function renderImportNewer(st) {
   var show = !!(st && st.newerOnDisk && !st.running);
   if (importNewer) importNewer.hidden = !show;
   if (btnImportDump) btnImportDump.classList.toggle("btn--attn", show);
-  // The item sits in a closed menu: the menu's arrow carries the glow where it can be seen.
-  var exoArrow = document.getElementById("btnExomasteryMenu");
-  if (exoArrow) {
-    exoArrow.classList.toggle("btn--attn", show);
-    exoArrow.title = show ? "A newer Spansh export is on disk — Import Spansh export" : "";
+  // The item sits in a dialog: its tile carries the glow, and the Settings button says it on the main screen.
+  var tile = document.getElementById("btnExomastery");
+  if (tile) {
+    tile.classList.toggle("btn--attn", show);
+    tile.title = show ? "A newer Spansh export is on disk — Import Spansh export" : "";
   }
+  noteOnSettings("import", show ? "A newer Spansh export is on disk (Exomastery)" : "");
   if (show && importNewerText) {
     var when = st.fileMtimeIso ? new Date(st.fileMtimeIso).toLocaleString(undefined) : "";
     importNewerText.textContent = "Newer export on disk" + (when ? " (" + when + ")" : "") + " — last imported " + (st.lastImport && st.lastImport.finishedAt ? new Date(st.lastImport.finishedAt).toLocaleString(undefined) : "before") + ".";

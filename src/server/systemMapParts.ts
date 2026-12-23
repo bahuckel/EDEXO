@@ -15,6 +15,7 @@ import type {
 import { shortBodyLabel } from "../shared/systemMapLabels.js";
 import { formatFullSpectralNotation } from "../shared/spectralNotation.js";
 import type { GameStateStore } from "./gameState.js";
+import { getProjectRoot } from "./paths.js";
 import { isTerraformableState } from "../shared/terraformState.js";
 import { isStarOnSystemMap, canonicalStarSystemNameForMap } from "./systemMapOrbitGraph.js";
 import { isGiantStarType, starTypeLabel } from "../shared/starTypeNames.js";
@@ -26,6 +27,23 @@ export type StarRolesConfig = {
   blackHoleExact: string[];
   whiteDwarfPrefix: string;
 };
+
+/** Kept for the session; the built-in ones when the file cannot be read. */
+let keptStarRoles: StarRolesConfig | null = null;
+export function starRoles(): StarRolesConfig {
+  if (keptStarRoles) return keptStarRoles;
+  try {
+    keptStarRoles = loadStarRolesConfig(getProjectRoot());
+  } catch {
+    keptStarRoles = {
+      fuelPrefixes: ["O", "B", "A", "F", "G", "K", "M"],
+      neutronExact: ["N"],
+      blackHoleExact: ["H"],
+      whiteDwarfPrefix: "D",
+    };
+  }
+  return keptStarRoles;
+}
 
 export function loadStarRolesConfig(projectRoot: string): StarRolesConfig {
   const p = join(projectRoot, "data", "system-map", "star-roles.json");

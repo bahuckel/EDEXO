@@ -9,16 +9,16 @@
   the top is the one every control moves; while the dialog shows this tab, the game draws a green dotted outline round
   it (`edit` in the file), gone when the dialog closes or the tab changes.
 */
-import { HUD_SECTION_LABEL, HUD_SECTION_ORDER, activeSections, hudPaths, sectionsLine } from "./hudOverlays.js";
+import { addPad, arrowButton } from "./hudCockpitPad.js";
+import { HUD_PATH_BY_SECTION, HUD_SECTION_LABEL, HUD_SECTION_ORDER, activeSections, hudPaths, sectionsLine } from "./hudOverlays.js";
 
 const LS_TAB = "edexoOverlayTab";
 /** The owner's spot (2026-12-14): top right, through the right one of the two big upright panels. */
 const DEFAULT_POSITION = { x: 1.25, y: -0.45, width: 0.29, height: 0.79, turn: 0 };
 /** A slider's change is sent once it rests this long (dragging sends a few, not one per pixel). */
 const SEND_MS = 120;
-/** An arrow held down goes on after this long, a step each ARROW_STEP_MS. */
-const ARROW_HOLD_MS = 400;
-const ARROW_STEP_MS = 60;
+/** What an arrow or a joystick moves goes out this often while it is held; the DLL follows as fast (overlay.cpp). */
+const STEP_MS = 50;
 
 /** @type {Map<string, number>} */
 const caughtCounts = new Map();
@@ -84,7 +84,7 @@ function bridge() {
   return ee && typeof ee.getCockpitHud === "function" && typeof ee.setCockpitHud === "function" ? ee : null;
 }
 
-/** The slider rows: id, the slot's setting, how its value reads. */
+/** The sliders and the joysticks' number fields: id, the slot's setting, how a slider's value reads. */
 const SLIDERS = /** @type {[string, "x" | "y" | "width" | "height" | "depth" | "tilt" | "slant" | "pitch" | "yaw" | "roll" | "brightness" | "opacity" | "shadow", (v: number) => string][]} */ ([
   ["ckX", "x", (v) => v.toFixed(2)],
   ["ckY", "y", (v) => v.toFixed(2)],
@@ -132,6 +132,7 @@ function buildSections() {
     b.type = "button";
     b.className = "btn secondary";
     b.setAttribute("data-cockpit-section", key);
+    b.title = document.querySelector(`[data-overlay-path="${HUD_PATH_BY_SECTION[key]}"]`)?.getAttribute("title") || "";
     const row = document.createElement("span");
     row.className = "overlay-pick-row";
     const mark = document.createElement("span");
@@ -183,7 +184,7 @@ function renderSlotBar(s) {
     }
     const slot = /** @type {CockpitSlot} */ (s.slots[i]);
     b.textContent = "Slot " + k;
-    b.title = slot.sections.length ? sectionsLine(slot.sections) : k === 1 ? "Same as the HUD windows" : "Nothing to show yet";
+    b.title = slot.sections.length ? sectionsLine(slot.sections) : k === 1 ? "Same as the HUD over the game" : "Nothing to show yet";
     b.setAttribute("aria-pressed", k === picked ? "true" : "false");
     b.setAttribute("aria-selected", k === picked ? "true" : "false");
   }
@@ -201,6 +202,8 @@ function render(s) {
   const slot = /** @type {CockpitSlot} */ (s.slots[picked - 1]);
   const on = /** @type {HTMLInputElement | null} */ (el("ckOn"));
   if (on) on.checked = s.enabled;
+  const setup = el("ckSetup");
+  if (setup) setup.hidden = !s.enabled;
   const giants = /** @type {HTMLInputElement | null} */ (el("ckGiants"));
   if (giants) giants.checked = s.giants === true;
   const mode = /** @type {HTMLInputElement | null} */ (el("ckSlotMode"));
@@ -226,14 +229,18 @@ function render(s) {
   });
   const title = el("ckSectionsTitle");
   if (title) title.textContent = s.slotMode ? "Shown in slot " + picked : "Shown in the cockpit";
-  const count = el("ckSectionsCount");
-  if (count) count.textContent = following ? "same as the HUD windows" : sectionsLine(slot.sections);
+  // following the windows, the list is theirs: nothing to pick here
+  const grid = el("ckSections");
+  if (grid) grid.hidden = following;
   for (const [id, key, fmt] of SLIDERS) {
     const input = /** @type {HTMLInputElement | null} */ (el(id));
     const out = el(id + "Out");
     // an older main process has no depth / pitch / yaw / roll
-    const v = waiting.get(picked + id) ?? slot[key] ?? 0;
-    if (input && document.activeElement !== input) input.value = String(v);
+    const v = waiting.get(picked + key) ?? slot[key] ?? 0;
+    if (input && document.activeElement !== input) {
+      if (input.type === "number") putNumber(input, v);
+      else input.value = String(v);
+    }
     if (out) out.textContent = fmt(v);
   }
   // the angle: swing, slant or 3D rotate, the picked one's sliders shown; a hint when swing / slant lack the Elite Style
@@ -251,6 +258,7 @@ function render(s) {
     if (row) row.hidden = !on;
   }
   shownMode = angle;
+  anglePad?.sideways(angle !== "rotate");
   showAngleHint();
   const colour = /** @type {HTMLSelectElement | null} */ (el("ckColour"));
   if (colour) colour.value = s.colour;
@@ -301,7 +309,7 @@ export async function load() {
   if (pane)
     pane
       .querySelectorAll(
-        "#ckOn, #ckSlotMode, #ckFollow, #ckSlotAdd, #ckSlotRemove, #ckPosReset, .ck-arrow, input[id^=ck], select[id^=ck]",
+        "#ckOn, #ckSlotMode, #ckFollow, #ckSlotAdd, #ckSlotRemove, #ckPosReset, .ck-arrow, .ck-pad-arrow, .ck-knob, input[id^=ck], select[id^=ck]",
       )
       .forEach((c) => (/** @type {HTMLInputElement} */ (c).disabled = !ee));
   if (!ee) return;
@@ -337,8 +345,10 @@ async function send(patch) {
   }
 }
 
-/** By slot and slider: a change not sent yet. @type {Record<string, ReturnType<typeof setTimeout> | undefined>} */
-const timers = {};
+/** By slot: when its changes go out, when the last one did, and whether it is still being answered. @type {Record<number, { timer?: ReturnType<typeof setTimeout>, at?: number, busy?: boolean }>} */
+const sending = {};
+/** By slot: what moved and is not sent yet. @type {Map<number, Record<string, number>>} */
+const unsent = new Map();
 /**
  * By slot and slider: the value it was moved to, until the main process has answered it. An answer to an earlier step
  * must not put the slider back, or the next step would start from there.
@@ -346,12 +356,36 @@ const timers = {};
  */
 const waiting = new Map();
 
+/** How long the next step of a held arrow or joystick waits: one goes out each STEP_MS. @param {number} slot */
+const nextStep = (slot) => Math.max(0, (sending[slot]?.at ?? 0) + STEP_MS - Date.now());
+
+/** @param {number} slot @param {number} ms */
+function sendSoon(slot, ms) {
+  const s = (sending[slot] ??= {});
+  clearTimeout(s.timer);
+  s.timer = setTimeout(async function () {
+    s.timer = undefined;
+    const patch = unsent.get(slot);
+    if (!patch || s.busy) return;
+    unsent.delete(slot);
+    s.busy = true;
+    s.at = Date.now();
+    await send({ slot, ...patch });
+    s.busy = false;
+    const later = unsent.get(slot) || {}; // moved again meanwhile
+    for (const key of Object.keys(patch)) if (!(key in later)) waiting.delete(slot + key);
+    if (unsent.has(slot)) {
+      if (!s.timer) sendSoon(slot, nextStep(slot));
+    } else if (current) render(current);
+  }, ms);
+}
+
 /**
- * The picked slot's slider moved: its value shown at once and sent soon.
+ * One of the picked slot's values moved: shown at once and sent soon, together with whatever else moved.
  * @param {(typeof SLIDERS)[number]} row
  * @param {HTMLInputElement} input
- * @param {boolean} [steps]  by an arrow: a change that waits already goes out in time with the newest value, so the HUD
- *   moves along while the arrow is held down
+ * @param {boolean} [steps]  by an arrow or a joystick: what waits already goes out in time with the newest value, so the
+ *   HUD moves along while it is held
  */
 function moved([id, key, fmt], input, steps = false) {
   const v = parseFloat(input.value);
@@ -359,17 +393,24 @@ function moved([id, key, fmt], input, steps = false) {
   const out = el(id + "Out");
   if (out) out.textContent = fmt(v);
   const slot = picked;
-  const at = slot + id;
-  waiting.set(at, v);
-  if (steps && timers[at]) return;
-  clearTimeout(timers[at]);
-  timers[at] = setTimeout(async function () {
-    timers[at] = undefined;
-    await send({ slot, [key]: waiting.get(at) });
-    if (timers[at]) return; // moved again meanwhile
-    waiting.delete(at);
-    if (current) render(current);
-  }, SEND_MS);
+  waiting.set(slot + key, v);
+  unsent.set(slot, { ...unsent.get(slot), [key]: v });
+  if (!steps) sendSoon(slot, SEND_MS);
+  else if (!sending[slot]?.timer && !sending[slot]?.busy) sendSoon(slot, nextStep(slot));
+}
+
+/** Moves a value by whole steps of its own, not past its ends. @param {(typeof SLIDERS)[number]} row @param {HTMLInputElement} input @param {number} n */
+function nudge(row, input, n) {
+  const was = input.value;
+  if (n < 0) input.stepDown(-n);
+  else if (n > 0) input.stepUp(n);
+  if (input.type === "number") putNumber(input, parseFloat(input.value));
+  if (input.value !== was) moved(row, input, true);
+}
+
+/** A number field reads "1.20", not "1.2": its digits stand still while it runs. @param {HTMLInputElement} input @param {number} v */
+function putNumber(input, v) {
+  input.value = v.toFixed(input.step === "1" ? 0 : 2);
 }
 
 /**
@@ -383,35 +424,45 @@ function addArrows(row, input) {
   box.className = "ck-slider";
   input.replaceWith(box);
   const arrow = (/** @type {-1 | 1} */ way) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = way < 0 ? "ck-arrow" : "ck-arrow ck-arrow--more";
-    b.title = (way < 0 ? "−" : "+") + input.step + (input.step === "1" ? "°" : "");
-    b.setAttribute("aria-label", name + ": " + b.title);
-    const step = () => {
-      if (way < 0) input.stepDown();
-      else input.stepUp();
-      moved(row, input, true);
-    };
-    /** @type {ReturnType<typeof setTimeout> | undefined} */
-    let next;
-    const goOn = () => {
-      step();
-      next = setTimeout(goOn, ARROW_STEP_MS);
-    };
-    const stop = () => clearTimeout(next);
-    b.addEventListener("pointerdown", function (ev) {
-      if (ev.button !== 0) return;
-      stop();
-      step();
-      next = setTimeout(goOn, ARROW_HOLD_MS);
-    });
-    for (const end of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(end, stop);
-    // the keyboard's click (detail 0); a mouse's or finger's has made its step on the way down
-    b.addEventListener("click", (ev) => void (ev.detail === 0 && step()));
-    return b;
+    const title = (way < 0 ? "−" : "+") + input.step + (input.step === "1" ? "°" : "");
+    return arrowButton(way < 0 ? "ck-arrow" : "ck-arrow ck-arrow--more", title, name + ": " + title, () => nudge(row, input, way));
   };
   box.append(arrow(-1), input, arrow(1));
+}
+
+/** The angle's joystick: left and right only for the swing and the slant. @type {ReturnType<typeof addPad> | null} */
+let anglePad = null;
+
+/** The two joysticks: the position, and the angle (whichever kind is picked). */
+function addPads() {
+  const at = (/** @type {string} */ id, /** @type {number} */ n) => {
+    const row = SLIDERS.find((r) => r[0] === id);
+    const input = /** @type {HTMLInputElement | null} */ (el(id));
+    if (row && input) nudge(row, input, n);
+  };
+  const place = el("ckPadPlace");
+  if (place)
+    addPad(place, {
+      name: "Position",
+      step: "0.01",
+      most: 120, // the big panel's width in under a second
+      push(right, down) {
+        at("ckX", right);
+        at("ckY", down);
+      },
+    });
+  const angle = el("ckPadAngle");
+  if (angle)
+    anglePad = addPad(angle, {
+      name: "Angle",
+      step: "1°",
+      most: 60,
+      // the edge the stick is pushed to goes away from you, in every kind
+      push(right, down) {
+        at(shownMode === "rotate" ? "ckYaw" : shownMode === "slant" ? "ckSlant" : "ckTilt", right);
+        if (shownMode === "rotate") at("ckPitch", down);
+      },
+    });
 }
 
 export function start() {
@@ -421,9 +472,20 @@ export function start() {
   for (const row of SLIDERS) {
     const input = /** @type {HTMLInputElement | null} */ (el(row[0]));
     if (!input) continue;
+    if (input.type === "number") {
+      // typed: taken when it is done, within its ends
+      input.addEventListener("change", function () {
+        const v = parseFloat(input.value);
+        if (!Number.isFinite(v)) return void (current && render(current));
+        putNumber(input, Math.min(Number(input.max), Math.max(Number(input.min), v)));
+        moved(row, input);
+      });
+      continue;
+    }
     input.addEventListener("input", () => moved(row, input));
     if (input.closest('[data-group="cockpit-position"]')) addArrows(row, input);
   }
+  addPads();
   tabE.addEventListener("click", () => showTab("electron"));
   tabD.addEventListener("click", () => showTab("d3d11"));
   // arrow keys move between the two tabs (a tab list's keys)

@@ -17,9 +17,9 @@ import {
   buildSystemMapSnapshot,
   explorationRecordsForSystem,
   bodyHasJournalExoEvidence,
-  loadStarRolesConfig,
   type ExoMatchRun,
 } from "./systemMap.js";
+import { starRoles } from "./systemMapParts.js";
 import { ownFootEntriesNewestFirst } from "./footScannedCatalog.js";
 import { buildExoMinimapDto, buildExoOrganicOverlayDto } from "./exoOrganicTracker.js";
 import { timingFromSamples } from "../shared/systemTriage.js";
@@ -86,8 +86,6 @@ function withFirstFootfall(
     discoveredByYou: jt.systemAddress ? store.commanderDiscoveredSystem(jt.systemAddress) === true : false,
   };
 }
-
-let cachedStarRoles: ReturnType<typeof loadStarRolesConfig> | null = null;
 
 /**
  * The region under the system being looked at.
@@ -200,19 +198,6 @@ export function buildSnapshot(
     bootLoading || focusAddr == null ? null : resolveViewingSystemName(store, focusAddr);
 
   const projectRoot = getProjectRoot();
-  if (!cachedStarRoles) {
-    try {
-      cachedStarRoles = loadStarRolesConfig(projectRoot);
-    } catch {
-      cachedStarRoles = {
-        fuelPrefixes: ["O", "B", "A", "F", "G", "K", "M"],
-        neutronExact: ["N"],
-        blackHoleExact: ["H"],
-        whiteDwarfPrefix: "D",
-      };
-    }
-  }
-
   const systemMap =
     bootLoading || focusAddr == null
       ? null
@@ -221,7 +206,7 @@ export function buildSnapshot(
             store,
             focusAddr,
             db,
-            cachedStarRoles!,
+            starRoles(),
             getCachedPrices(),
             loadSpatialCatalogue(projectRoot),
             tabRuns,
@@ -237,7 +222,7 @@ export function buildSnapshot(
     !bootLoading && focusAddr != null ? explorationRecordsForSystem(store, focusAddr, { fill: true }) : [];
   const primaryStarsHeader =
     !bootLoading && recsForPrimary.length > 0
-      ? buildPrimaryStarsHeader(recsForPrimary, cachedStarRoles)
+      ? buildPrimaryStarsHeader(recsForPrimary, starRoles())
       : null;
 
   const edsmMapSupplementForViewingSystem =
@@ -396,7 +381,7 @@ export function buildSnapshot(
       !bootLoading && focusAddr != null && store.commanderDiscoveredSystem(focusAddr) === true,
     remainingJumpsInRoute: bootLoading ? null : store.remainingJumpsInRoute,
     navRouteUnsaved: !bootLoading && store.navRouteUnsaved,
-    liveShipFuelRange: bootLoading ? null : buildLiveShipFuelRangeDTO(store, cachedStarRoles!),
+    liveShipFuelRange: bootLoading ? null : buildLiveShipFuelRangeDTO(store, starRoles()),
     photoStamp: store.photoStamp,
     systemCardChips: store.systemCardChips,
     exoOrganicOverlay: bootLoading ? null : buildExoOrganicOverlayDto(store, getCachedPrices()),
