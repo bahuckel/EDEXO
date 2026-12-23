@@ -1,5 +1,5 @@
 /**
- * The system map's exobiology: which bodies carry exo markers, one memoised matcher run per bio body, and the value tier and payout range read from it. Split out of systemMap.ts (code review D, 2026-09-27).
+ * The system map's exobiology: which bodies have life by the scans, one memoised matcher run per bio body, and the value tier and payout range read from it. Split out of systemMap.ts (code review D, 2026-09-27).
  */
 import { exoFilterRules, exoFilterView } from "../shared/exoFilter.js";
 import type { SpatialCatalogue } from "../shared/spatialGates.js";
@@ -42,42 +42,12 @@ export function exoMarkerBasis(b: BodyExoState): ExoMarkerBasis {
 }
 
 /**
- * Does the **journal** say there is life here — as opposed to "could there be".
- *
- * The map's bio filter, its bio-body count and the glow on a node all answer the first question, and
- * they went wrong the moment {@link bodyHasExoMarkers} learned to include auto-scanned bodies: on
- * Blu Thua ML-P b47-2 every landable rock in the system came back `hasExobiology`, so the mark that
- * used to pick out the nine bodies carrying signals picked out nineteen and meant nothing. Candidate
- * lists still want the wide test — saying what the conditions suit is the whole point of it — but a
- * map legend that reads "biological signals" must only ever mark bodies that have them.
+ * Has a scan found life here: a signal count, a genus or something sampled? The body tabs' rule (journalBioBodies), and
+ * the map's: its bio mark, value tier and species list (owner, 2026-12-23). What a body's conditions alone would suit is
+ * on neither: the map once listed it, also on worlds the FSS had read without finding life.
  */
 export function bodyHasJournalExoEvidence(b: BodyExoState): boolean {
   return exoMarkerBasis(b) !== "conditions" && exoMarkerBasis(b) !== "none";
-}
-
-/**
- * Is there anything to say about biology on this body?
- *
- * Four of these are evidence that life *is* there. The fifth is different and was missing: a
- * landable body whose conditions are known at all. Flying to a body writes a complete `AutoScan`
- * and no signal count — the count only arrives from an FSS or a DSS — so a commander who flew out
- * saw nothing at all, reported on Blu Thua VH-G b38-1 1 where the journal has no `FSSBodySignals`
- * anywhere and the first count came at DSS two minutes later.
- *
- * Predicting from conditions alone is a weaker claim than a signal count and must be shown as one:
- * "these species could live here", not "these species are here". But it is the claim the app exists
- * to make, and withholding it until the commander has already probed the body answers the question
- * after it stopped mattering.
- */
-export function bodyHasExoMarkers(b: BodyExoState): boolean {
-  const hasBioCount = b.biologicalSignals !== null && b.biologicalSignals > 0;
-  const hasHints = !!(b.genusHints && b.genusHints.length);
-  const confirmed = b.confirmedVariants.length > 0;
-  const organicLocks = b.organicGenusLocks.length > 0;
-  // Landable and described: enough to say what could grow, never enough to say what does.
-  const predictable =
-    b.scan?.Landable === true && typeof b.scan.PlanetClass === "string" && b.scan.PlanetClass.trim() !== "";
-  return hasBioCount || hasHints || confirmed || organicLocks || predictable;
 }
 
 /**
@@ -88,8 +58,8 @@ export function bodyHasExoMarkers(b: BodyExoState): boolean {
  * each rebuilding the same match context and walking the same 108 species. On a 27-body system that
  * is 81 runs of the matcher to produce 27 results.
  *
- * Computed in the caller's loop and handed down. Null means the body has nothing to say — no exo
- * markers, or no scan that names a planet class — which all three consumers used to decide for
+ * Computed in the caller's loop and handed down. Null means the body has nothing to say — no life
+ * found, or no scan that names a planet class — which all three consumers used to decide for
  * themselves, in the same words.
  */
 export interface ExoMatchRun {
@@ -174,7 +144,7 @@ function exoMatchRunUncached(
   exo: BodyExoState | undefined,
   spatialCatalogue: SpatialCatalogue | null,
 ): ExoMatchRun | null {
-  if (!exo || !bodyHasExoMarkers(exo)) return null;
+  if (!exo || !bodyHasJournalExoEvidence(exo)) return null;
   /*
     The body tab's chain (code review 2026-10-10, B18; owner, 2026-10-07: "same step everywhere"): the
     map ran the matcher and the genus veto only, with no ranking and no 1 % floors, so it listed rows

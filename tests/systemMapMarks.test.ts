@@ -147,7 +147,7 @@ describe("system map marks", () => {
     s.exoMapTierPlusPlusMinCr = 1e15;
     const map = buildSnapshot(s, null, "", "127.0.0.1", 0, [], 1).systemMap!;
     const all = nodes(map.tree);
-    expect(map.detailsByBodyId["18"]!.exoMatchSummaries.length).toBeGreaterThan(0);
+    expect(map.detailsByBodyId["18"]!.exoMatchSummaries).toEqual([]);
     expect(all.find((n) => n.bodyId === 17)?.exoValueTier).toBe(1);
     expect(map.detailsByBodyId["17"]!.exoValueTier).toBe(1);
     expect(all.find((n) => n.bodyId === 18)?.exoValueTier).toBe(0);

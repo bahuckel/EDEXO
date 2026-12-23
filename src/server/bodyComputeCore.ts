@@ -32,7 +32,7 @@ import { candidateInputs, matchCandidates, rankCandidates, splitInputsFor } from
 import { explainChances } from "./chanceWhy.js";
 import { resolveSpeciesPhoto } from "./speciesPhotos.js";
 import { lookupPrice, type PriceIndex } from "./priceList.js";
-import { bodyHasExoMarkers, exoMarkerBasis } from "./systemMap.js";
+import { exoMarkerBasis } from "./systemMap.js";
 import { computeExoPayoutRangeFromMatches, resolveOrganicSlotCount } from "./exoPayoutRange.js";
 import {
   augmentMatchesWithFootCatalog,
@@ -508,7 +508,7 @@ export function computeBodyUncached(
   const journalWasFootfalled = wf === undefined ? null : wf === true;
   const mult: 1 | 5 = store.firstFootfallBodies.has(b.key) ? 5 : 1;
   const exoPayoutRange =
-    slots > 0 && bodyHasExoMarkers(b) && slotSource !== "none"
+    slots > 0 && slotSource !== "none"
       ? computeExoPayoutRangeFromMatches(
           // Payout is about what is likely here, not about everything listed.
           shownSpeciesMatches(matches),

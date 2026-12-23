@@ -76,6 +76,25 @@ describe("a body the ship only AutoScanned", () => {
     expect(keys(s)).toEqual([]);
   });
 
+  it("lists species on the System map only where its tab does: a scan has found life there (owner, 2026-12-23)", () => {
+    // The map had a wider rule of its own: species on worlds whose FSS named geology or mining only, or nobody had read.
+    const onMap = (lines: Record<string, unknown>[]) => {
+      const snap = buildSnapshot(storeWith(lines), null, "", "127.0.0.1", 0, [], 1);
+      const map = snap.systemMap!.detailsByBodyId["13"]!.exoMatchSummaries.map((m) => m.id).sort();
+      const tab = snap.bodies.find((b) => b.state.bodyId === 13)?.matches.filter((m) => !m.unlikely) ?? [];
+      expect(map).toEqual(tab.map((m) => m.entry.id).sort());
+      return map.length;
+    };
+    const named = (type: string) => ({ ...signals(13, 2), Signals: [{ Type: type, Count: 2 }] });
+    expect(onMap([scan(13, "AutoScan"), signals(13, 2), scan(13, "Detailed")])).toBeGreaterThan(0);
+    expect(onMap([scan(13, "AutoScan")])).toBe(0);
+    expect(onMap([scan(13, "NavBeaconDetail")])).toBe(0);
+    expect(onMap([scan(13, "AutoScan"), named("$SAA_SignalType_Geological;"), scan(13, "Detailed")])).toBe(0);
+    expect(onMap([scan(13, "AutoScan"), named("$PlanetaryMiningLocation_Name;"), scan(13, "Detailed")])).toBe(0);
+    // A body with no signal of any kind: the game writes no signal line for it.
+    expect(onMap([scan(13, "AutoScan"), scan(13, "Detailed")])).toBe(0);
+  });
+
   it("gets a tab in the snapshot, with no signal count", () => {
     const s = storeWith([scan(13, "AutoScan")]);
     const snap = buildSnapshot(s, null, "", "127.0.0.1", 0, [], 1);

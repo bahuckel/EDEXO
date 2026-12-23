@@ -81,7 +81,7 @@ export {
   explorationRecordsForSystem,
 } from "./systemMapParts.js";
 export type { StarRolesConfig } from "./systemMapParts.js";
-export { exoMarkerBasis, bodyHasJournalExoEvidence, bodyHasExoMarkers } from "./systemMapExo.js";
+export { exoMarkerBasis, bodyHasJournalExoEvidence } from "./systemMapExo.js";
 export type { ExoMarkerBasis, ExoMatchRun } from "./systemMapExo.js";
 
 export function buildSystemMapSnapshot(

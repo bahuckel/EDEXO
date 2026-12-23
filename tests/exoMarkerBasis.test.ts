@@ -7,7 +7,7 @@
  * claims wearing the same clothes.
  */
 import { describe, expect, it } from "vitest";
-import { bodyHasExoMarkers, bodyHasJournalExoEvidence, exoMarkerBasis } from "../src/server/systemMap.js";
+import { bodyHasJournalExoEvidence, exoMarkerBasis } from "../src/server/systemMap.js";
 import type { BodyExoState } from "../src/shared/types.js";
 
 const body = (over: Partial<BodyExoState> = {}): BodyExoState =>
@@ -34,7 +34,6 @@ describe("what the list is standing on", () => {
     // Blu Thua VH-G b38-1 1: a complete AutoScan, no FSSBodySignals anywhere in the journal.
     const b = body({ scan: landableScan });
     expect(exoMarkerBasis(b)).toBe("conditions");
-    expect(bodyHasExoMarkers(b)).toBe(true);
   });
 
   it("prefers a real signal count over the conditions", () => {
@@ -63,7 +62,6 @@ describe("what the list is standing on", () => {
 describe("bodies with nothing to say", () => {
   it("says none for a body that was never scanned", () => {
     expect(exoMarkerBasis(body())).toBe("none");
-    expect(bodyHasExoMarkers(body())).toBe(false);
   });
 
   it("says none for a body nobody can land on", () => {
@@ -71,7 +69,6 @@ describe("bodies with nothing to say", () => {
     // noise dressed as a prediction.
     const b = body({ scan: { Landable: false, PlanetClass: "Class I gas giant" } as BodyExoState["scan"] });
     expect(exoMarkerBasis(b)).toBe("none");
-    expect(bodyHasExoMarkers(b)).toBe(false);
   });
 
   it("says none when the class is missing, however landable it claims to be", () => {
@@ -101,8 +98,6 @@ describe("what the map is allowed to mark as carrying life", () => {
         PlanetClass: "Rocky body",
       },
     });
-    // The candidate list still runs — it is the mark on the map that would be a claim.
-    expect(bodyHasExoMarkers(b)).toBe(true);
     expect(bodyHasJournalExoEvidence(b)).toBe(false);
   });
 

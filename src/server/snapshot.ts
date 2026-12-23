@@ -16,7 +16,7 @@ import {
   buildPrimaryStarsHeader,
   buildSystemMapSnapshot,
   explorationRecordsForSystem,
-  bodyHasExoMarkers,
+  bodyHasJournalExoEvidence,
   loadStarRolesConfig,
   type ExoMatchRun,
 } from "./systemMap.js";
@@ -166,13 +166,13 @@ export function buildSnapshot(
 
   /*
     The map's species for a body are the tab's (buildSystemMapSnapshot `tabRuns`): only where the map would have run
-    the chain itself — a body with exo markers whose scan names a planet class — and before the AutoScan-only rows
+    the chain itself — a body with life whose scan names a planet class — and before the AutoScan-only rows
     below, which the map does not list.
   */
   const tabRuns = new Map<string, ExoMatchRun>();
   for (const c of bodies) {
     const scan = c.mergedScan;
-    if (!scan?.PlanetClass?.trim() || !bodyHasExoMarkers(c.state)) continue;
+    if (!scan?.PlanetClass?.trim() || !bodyHasJournalExoEvidence(c.state)) continue;
     tabRuns.set(bodyKey(c.state.systemAddress, c.state.bodyId), {
       exo: c.state,
       scan,
