@@ -1271,8 +1271,11 @@ function createHudWindows(deps) {
   }
 
   /** Hide or show every HUD window (the global shortcut). Windows keep their state; only visibility changes. */
-  /** @param {unknown} [force]  true hides, false shows, else the other way round */
-  function toggleHudVisibility(force) {
+  /**
+   * @param {unknown} [force]  true hides, false shows, else the other way round
+   * @param {boolean} [reopen]  with none open, showing brings back the last ones; not when one is being opened anyway
+   */
+  function toggleHudVisibility(force, reopen = true) {
     // The hotkey toggles what the commander sees: overlays hidden because the game is away count as
     // hidden, so the press shows them — and a show overrides the game-away state until it changes.
     hudHidden = typeof force === "boolean" ? force : !hiddenNow();
@@ -1295,7 +1298,7 @@ function createHudWindows(deps) {
       restore that failed leaves it empty while `hudHidden` says the HUDs are merely hidden.
     */
     const live = hudOverlayStack.filter((s) => s.win && !s.win.isDestroyed());
-    if (!hudHidden && live.length === 0 && hudRememberedOpen.length) {
+    if (!hudHidden && reopen && live.length === 0 && hudRememberedOpen.length) {
       void reopenRememberedHuds();
       return hudHidden;
     }
@@ -1537,7 +1540,7 @@ function createHudWindows(deps) {
       `open` is exempt because that *is* the restore path, and un-hiding there would defeat the point of
       restoring quietly. A `toggle` or a `set` is somebody clicking.
     */
-    if (mode !== "open" && hiddenNow()) toggleHudVisibility(false);
+    if (mode !== "open" && hiddenNow()) toggleHudVisibility(false, false);
 
     const key = hudSlotKey(pathNorm);
     /*

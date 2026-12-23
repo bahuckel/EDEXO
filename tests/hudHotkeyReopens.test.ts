@@ -85,7 +85,7 @@ describe("remembering what was open", () => {
 describe("the wiring in hudWindows.cjs", () => {
   it("reopens from the hotkey when the stack is empty", () => {
     expect(main).toContain("reopenRememberedHuds");
-    expect(main).toMatch(/if \(!hudHidden && live\.length === 0 && hudRememberedOpen\.length\)/);
+    expect(main).toMatch(/if \(!hudHidden && reopen && live\.length === 0 && hudRememberedOpen\.length\)/);
   });
 
   it("persists the remembered set, and never lets an empty stack erase it", () => {

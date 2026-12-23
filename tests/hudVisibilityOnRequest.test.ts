@@ -40,7 +40,7 @@ describe("asking for a HUD is asking to see it", () => {
     // A rule nobody calls is a rule that does not hold. This is the one line that fixes the report,
     // and it has to run before the early returns further down the function.
     const src = readFileSync(path.resolve(__dirname, "../electron/hudWindows.cjs"), "utf8");
-    const guard = src.indexOf('if (mode !== "open" && hiddenNow()) toggleHudVisibility(false);');
+    const guard = src.indexOf('if (mode !== "open" && hiddenNow()) toggleHudVisibility(false, false);');
     const lookup = src.indexOf("const existing = hudOverlayStack.findIndex");
     expect(guard).toBeGreaterThan(-1);
     expect(lookup).toBeGreaterThan(guard);

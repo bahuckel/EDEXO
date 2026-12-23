@@ -246,7 +246,9 @@ function load(file: string | null): Map<string, GiantScanRow> {
   try {
     const raw = JSON.parse(readFileSync(file, "utf8")) as { giants?: Record<string, GiantScanRow> };
     for (const [k, r] of Object.entries(raw.giants ?? {})) {
-      if (r && Array.isArray(r.colours) && r.colours.length === 7 && typeof r.green === "boolean") out.set(k, r);
+      if (!r || !Array.isArray(r.colours) || r.colours.length !== 7 || typeof r.green !== "boolean") continue;
+      if (r.sent && !Array.isArray(r.sent.sources)) delete r.sent; // unreadable: sent once more rather than never
+      out.set(k, r);
     }
   } catch {
     // A broken file starts empty rather than stopping the app, moved aside first.

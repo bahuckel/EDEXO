@@ -186,6 +186,14 @@ describe("whose body a picture is given to", () => {
     service.markSent(new Map([["1:5", []]]));
     expect(JSON.parse(readFileSync(r.keepFile, "utf8")).giants["1:5"].sent).toEqual({ sources: [], at: new Date(r.now).toISOString() });
   });
+
+  it("a kept file with an unreadable note of what was sent: the giant stays, to be sent again", () => {
+    const { r } = rig([]);
+    const row = { body: "A", system: "S", colours: BROWN, green: false, at: "2026-12-23T12:00:00.000Z" };
+    const sent = { sources: [], at: row.at };
+    writeFileSync(r.keepFile, JSON.stringify({ giants: { "1:5": { ...row, sent: { green: true } }, "1:6": { ...row, sent }, "1:7": null } }));
+    expect(Object.fromEntries(r.make().rows())).toEqual({ "1:5": row, "1:6": { ...row, sent } });
+  });
 });
 
 describe("what the rest of EDEXO makes of it", () => {

@@ -433,6 +433,16 @@ describe("hiding and showing (the hotkey)", () => {
     huds.toggleVisibility(true);
   });
 
+  it("opens only the HUD picked when all were closed while the game is away, not the last set with it", async () => {
+    const huds = make();
+    await huds.request("/fss-scan-overlay.html", 404, 330, null, "open");
+    huds.close("/fss-scan-overlay.html");
+    huds.setGameAway(true);
+    await huds.request("/jump-overlay.html", 404, 330, null, "toggle");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(huds.paths()).toEqual(["/jump-overlay.html"]);
+  });
+
   it("un-hides when the commander asks for a HUD from the picker", async () => {
     const huds = make();
     huds.toggleVisibility(true);
