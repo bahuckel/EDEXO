@@ -1,6 +1,7 @@
 // @ts-check
 /*
   The HUD settings panel: colour theme and saved schemes, size, opacity, type, tilt, the sections' options, order and free placement, visibility; all mirrored to the server for the phone HUD.
+  hudSettingsFile.js saves them to a file and takes them from one (hudPrefsNow, setHudPrefs).
   Split out of public/launcher.js (discuss item 19, 1.3.1).
 */
 import { btnOverlayMenu, launcherActionMsg } from "./status.js";
@@ -38,6 +39,8 @@ function readCandMax() {
 }
 var LS_HUD_SCALE = "edexoHudScale";
 var LS_HUD_ALPHA = "edexoHudOpacity";
+/* The dark shadow behind the Elite Style (owner 2026-12-23), 0 (none) to 1. */
+var LS_HUD_SHADOW = "edexoHudShadow";
 var LS_HUD_TYPE = "edexoHudType";
 var LS_HUD_CREDIT = "edexoHudCredit";
 var LS_HUD_AIM = "edexoHudAim";
@@ -92,6 +95,7 @@ export function hudPrefsNow() {
   try { prefs.theme = JSON.parse(localStorage.getItem(LS_HUD_THEME) || "{}") || {}; } catch (e) { caught("read " + LS_HUD_THEME, e); }
   try { var sc = parseFloat(localStorage.getItem(LS_HUD_SCALE) || ""); if (isFinite(sc)) prefs.scale = sc; } catch (e) { caught("read " + LS_HUD_SCALE, e); }
   try { var op = parseFloat(localStorage.getItem(LS_HUD_ALPHA) || ""); if (isFinite(op)) prefs.opacity = op; } catch (e) { caught("read " + LS_HUD_ALPHA, e); }
+  try { var sh = parseFloat(localStorage.getItem(LS_HUD_SHADOW) || ""); prefs.shadow = isFinite(sh) ? sh : 0; } catch (e) { caught("read " + LS_HUD_SHADOW, e); }
   try { prefs.candOrder = localStorage.getItem(LS_HUD_CAND) || "likelihood"; } catch (e) { caught("read " + LS_HUD_CAND, e); }
   try { prefs.candScanned = localStorage.getItem(LS_HUD_CAND_SCANNED) || "place"; } catch (e) { caught("read " + LS_HUD_CAND_SCANNED, e); }
   prefs.candMax = readCandMax();
@@ -104,6 +108,38 @@ export function hudPrefsNow() {
   try { var sl = parseFloat(localStorage.getItem(LS_HUD_SLANT) || ""); prefs.slant = isFinite(sl) ? sl : 6; } catch (e) { caught("read " + LS_HUD_SLANT, e); }
   if (hudPhoneSections) prefs.sections = hudPhoneSections.slice();
   return prefs;
+}
+/**
+ * The opposite of hudPrefsNow: the settings given are kept (one not given stays as it is) and shown, and every HUD
+ * follows. Already checked (shared/hudPrefsSanitize.ts).
+ * @param {import("../../shared/types").HudPrefsDTO} p
+ */
+export function setHudPrefs(p) {
+  /** @type {[string, string | number | undefined][]} */
+  var kept = [
+    [LS_HUD_SCALE, p.scale],
+    [LS_HUD_ALPHA, p.opacity],
+    [LS_HUD_SHADOW, p.shadow],
+    [LS_HUD_CAND, p.candOrder],
+    [LS_HUD_CAND_SCANNED, p.candScanned],
+    [LS_HUD_CAND_MAX, p.candMax],
+    [LS_HUD_TYPE, p.hudType],
+    [LS_HUD_CREDIT, p.credit],
+    [LS_HUD_COLOUR, p.hudColour],
+    [LS_HUD_TILT, p.tilt],
+    [LS_HUD_TILT_MODE, p.tiltMode],
+    [LS_HUD_SLANT, p.slant],
+  ];
+  HUD_BOXES.forEach(function (b) {
+    var v = /** @type {Record<string, unknown>} */ (p)[b.key];
+    if (typeof v === "boolean") kept.push([b.ls, v ? "1" : "0"]);
+  });
+  kept.forEach(function (k) {
+    if (k[1] === undefined) return;
+    try { localStorage.setItem(k[0], String(k[1])); } catch (e) { caught("save " + k[0], e); }
+  });
+  if (p.theme) writeTheme(p.theme);
+  else syncHudPrefs();
 }
 export function syncHudPrefs() {
   /*
@@ -147,7 +183,7 @@ function writeTheme(t) {
 const hudSwatches = /** @type {HTMLElement} */ (document.getElementById("hudSwatches"));
 /* Saved HUD colours (guild tester report, 2026-09-30: "allow people to save their own"). */
 var LS_HUD_SCHEMES = "edexoHudSchemes";
-function readSchemes() {
+export function readSchemes() {
   try {
     var v = JSON.parse(localStorage.getItem(LS_HUD_SCHEMES) || "[]");
     return Array.isArray(v)
@@ -160,7 +196,7 @@ function readSchemes() {
   }
 }
 /** @param {{ name: string, accent: string, text: string }[]} list */
-function writeSchemes(list) {
+export function writeSchemes(list) {
   try { localStorage.setItem(LS_HUD_SCHEMES, JSON.stringify(list.slice(0, 20))); } catch (e) { caught("save " + LS_HUD_SCHEMES, e); }
 }
 const hudThemeAccent = /** @type {HTMLInputElement} */ (document.getElementById("hudThemeAccent"));
@@ -257,9 +293,12 @@ const hudScale = /** @type {HTMLInputElement} */ (document.getElementById("hudSc
 const hudScaleOut = /** @type {HTMLOutputElement} */ (document.getElementById("hudScaleOut"));
 const hudAlpha = /** @type {HTMLInputElement} */ (document.getElementById("hudAlpha"));
 const hudAlphaOut = /** @type {HTMLOutputElement} */ (document.getElementById("hudAlphaOut"));
+const hudShadow = /** @type {HTMLInputElement} */ (document.getElementById("hudShadow"));
+const hudShadowOut = /** @type {HTMLOutputElement} */ (document.getElementById("hudShadowOut"));
 function showSizeOutputs() {
   if (hudScale && hudScaleOut) hudScaleOut.textContent = hudScale.value + " %";
   if (hudAlpha && hudAlphaOut) hudAlphaOut.textContent = hudAlpha.value + " %";
+  if (hudShadow && hudShadowOut) hudShadowOut.textContent = hudShadow.value === "0" ? "off" : hudShadow.value + " %";
 }
 /* HUD type and the Elite Style's angle (owner, 2026-10-04). */
 const hudType = /** @type {HTMLSelectElement} */ (document.getElementById("hudType"));
@@ -275,6 +314,11 @@ function syncHudTypeUi() {
   if (hudTiltOut && hudTilt) hudTiltOut.textContent = hudTilt.value + "°";
   if (hudSlantOut && hudSlant) hudSlantOut.textContent = hudSlant.value + "°";
   if (hudTiltRow && hudType) hudTiltRow.style.display = hudType.value === "elite" ? "" : "none";
+  // One background slider at a time: the panel's, or the shadow of the Elite Style, which has no panel.
+  var alphaRow = document.getElementById("hudAlphaRow");
+  var shadowRow = document.getElementById("hudShadowRow");
+  if (alphaRow && hudType) alphaRow.hidden = hudType.value === "elite";
+  if (shadowRow && hudType) shadowRow.hidden = hudType.value !== "elite";
   var slant = hudTiltMode && hudTiltMode.value === "slant";
   if (hudTurnRow) hudTurnRow.style.display = slant ? "none" : "";
   if (hudSlantRow) hudSlantRow.style.display = slant ? "" : "none";
@@ -507,8 +551,9 @@ function setHudVisibility(hidden) {
 }
 // Hide when Elite is not in front (owner, 2026-09-30): saved by the app with the HUD layout, on by default.
 const hudHideUnfocused = /** @type {HTMLInputElement} */ (document.getElementById("hudHideUnfocused"));
-async function loadHudSettingsIntoModal() {
+export async function loadHudSettingsIntoModal() {
   renderSwatches();
+  if (hudColourSel) hudColourSel.value = (function () { try { return localStorage.getItem(LS_HUD_COLOUR) === "xml" ? "xml" : "default"; } catch (e) { return "default"; } })();
   if (hudCandOrder) hudCandOrder.value = (function () { try { return localStorage.getItem(LS_HUD_CAND) || "likelihood"; } catch (e) { return "likelihood"; } })();
   if (hudCandScanned) hudCandScanned.value = (function () { try { var v = localStorage.getItem(LS_HUD_CAND_SCANNED); return v === "top" || v === "hidden" ? v : "place"; } catch (e) { return "place"; } })();
   if (hudCandMax) hudCandMax.value = String(readCandMax());
@@ -524,6 +569,7 @@ async function loadHudSettingsIntoModal() {
   syncHudTypeUi();
   if (hudScale) hudScale.value = String(Math.round((function () { try { return parseFloat(localStorage.getItem(LS_HUD_SCALE) || "1") || 1; } catch (e) { return 1; } })() * 100));
   if (hudAlpha) hudAlpha.value = String(Math.round((function () { try { var v = parseFloat(localStorage.getItem(LS_HUD_ALPHA) || "0.45"); return isFinite(v) ? v : 0.45; } catch (e) { return 0.45; } })() * 100));
+  if (hudShadow) hudShadow.value = String(Math.round(Number(hudPrefsNow().shadow) * 100));
   showSizeOutputs();
   var ee = window.edexoElectron;
   if (ee && typeof ee.getHudLayout === "function") {
@@ -532,6 +578,7 @@ async function loadHudSettingsIntoModal() {
       if (lay && hudCorner && lay.corner) hudCorner.value = lay.corner;
       if (lay) renderFreeMove(lay.freeOn === true, lay.moving === true);
       if (lay) renderHudVisibility({ hidden: lay.hidden, count: lay.count });
+      if (lay && hudHideUnfocused) hudHideUnfocused.checked = lay.hideUnfocused !== false;
       if (lay && Array.isArray(lay.order) && lay.order.length) {
         var secs = lay.order.map(function (/** @type {string} */ k) { return HUD_SECTION_BY_PATH[k]; }).filter(Boolean);
         hudOrder = secs.concat(HUD_SECTION_ORDER.filter(function (s) { return secs.indexOf(s) < 0; }));
@@ -573,6 +620,13 @@ export function start() {
     hudAlpha.addEventListener("input", function () {
       showSizeOutputs();
       try { localStorage.setItem(LS_HUD_ALPHA, String(Number(hudAlpha.value) / 100)); } catch (e) { caught("save " + LS_HUD_ALPHA, e); }
+      syncHudPrefs();
+    });
+  }
+  if (hudShadow) {
+    hudShadow.addEventListener("input", function () {
+      showSizeOutputs();
+      try { localStorage.setItem(LS_HUD_SHADOW, String(Number(hudShadow.value) / 100)); } catch (e) { caught("save " + LS_HUD_SHADOW, e); }
       syncHudPrefs();
     });
   }

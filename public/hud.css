@@ -125,6 +125,11 @@ body {
   background: repeating-linear-gradient(180deg, rgba(255, 160, 80, 0.05) 0 1px, transparent 1px 3px);
   mix-blend-mode: screen;
 }
+/* Both leave with the fill: over its last 10 % on the way to no background at all. */
+.panel__body::before,
+.panel__body::after {
+  opacity: min(1, var(--hud-bg-opacity, 1) * 10);
+}
 .panel__body::after {
   content: "";
   position: absolute;
@@ -2030,7 +2035,6 @@ html.hud-type--elite.hud-tilt--slant .shell {
 html.hud-type--elite .shell::before,
 html.hud-type--elite .shell::after,
 html.hud-type--elite .panel > .panel__frame,
-html.hud-type--elite .panel__body > .panel__fill,
 html.hud-type--elite .panel__body::before,
 html.hud-type--elite .panel__body::after {
   display: none;
@@ -2048,6 +2052,17 @@ html.hud-type--elite .panel__body {
 }
 html.hud-type--elite .panel__body * {
   text-shadow: var(--hud-elite-shadow);
+}
+/* The shadow behind the whole panel, from the launcher's slider: black out to the shell's edge, where it fades as the
+   cockpit HUD's does (native/edexo-hud overlay.hlsl). */
+html.hud-type--elite .panel__body > .panel__fill {
+  --fade: 0.6rem;
+  inset: -0.2rem -0.5rem -0.4rem;
+  background: #000;
+  opacity: var(--hud-shadow, 0);
+  mask:
+    linear-gradient(90deg, transparent, #000 var(--fade) calc(100% - var(--fade)), transparent) intersect,
+    linear-gradient(transparent, #000 var(--fade) calc(100% - var(--fade)), transparent);
 }
 /* The title between two neon lines, each with its glow and a dark shadow behind it. */
 html.hud-type--elite .hud-head {

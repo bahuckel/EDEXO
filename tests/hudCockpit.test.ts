@@ -519,7 +519,7 @@ describe("the cockpit feed", () => {
     expect(cleanCockpitLook({ detail: 1.5 })).toEqual({ detail: 1.5 });
     expect(cleanCockpitLook({ detail: 7 })).toEqual({});
     expect(cleanCockpitLook({ opacity: -1, hudType: "weird", credit: 3, compact: "yes", theme: { preset: "a b", accent: "red" } })).toEqual({
-      opacity: 0.1,
+      opacity: 0,
       theme: {},
     });
   });

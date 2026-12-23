@@ -7,7 +7,7 @@ import type { HudPrefsDTO, PhotoStampPrefs } from "../shared/types.js";
 import { sanitizeSystemCardChips } from "../shared/systemCardChips.js";
 import { clampJournalPollMs, clampStatusPollMs } from "../shared/pollRates.js";
 import { clampRadarRadiusM } from "../shared/radarRadius.js";
-import { sanitizeHudPrefs } from "./hudPrefsSanitize.js";
+import { sanitizeHudPrefs } from "../shared/hudPrefsSanitize.js";
 import type { GameStateStore } from "./gameState.js";
 
 /** Set the radar radius, clamped. Returns whether it moved, so a no-op writes no file. */

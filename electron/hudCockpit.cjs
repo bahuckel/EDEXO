@@ -183,7 +183,7 @@ function cleanCockpitLook(o) {
   }
   const num = (/** @type {unknown} */ x, /** @type {number} */ lo, /** @type {number} */ hi) =>
     typeof x === "number" && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : undefined;
-  const opacity = num(v.opacity, 0.1, 1);
+  const opacity = num(v.opacity, 0, 1);
   if (opacity !== undefined) out.opacity = opacity;
   if (typeof v.compact === "boolean") out.compact = v.compact;
   if (v.hudType === "original" || v.hudType === "title" || v.hudType === "elite") out.hudType = v.hudType;

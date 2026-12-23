@@ -1725,8 +1725,21 @@ input[type="checkbox"] {
 }
 /* `hidden` has to win over the rows' own display (flex). */
 .ck-slots[hidden],
-#ovPaneD3d .hud-set-row[hidden] {
+.hud-set-row[hidden] {
   display: none;
+}
+/* Both HUDs' settings to a file and from one, under the two tabs. */
+.hud-file {
+  margin: 10px 0 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hud-faint);
+}
+.hud-file__buttons {
+  display: inline-flex;
+  gap: 6px;
+}
+.hud-file output {
+  color: var(--hud);
 }
 .ck-slot-bar .hud-vis-btn {
   min-width: 2.4rem;

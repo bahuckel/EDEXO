@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { HUD_SECTIONS } from "../src/cli/dispatch.js";
-import { sanitizeHudPrefs } from "../src/server/hudPrefsSanitize.js";
+import { sanitizeHudPrefs } from "../src/shared/hudPrefsSanitize.js";
 import { HUD_SECTION_KEYS, isHudSectionKey } from "../src/shared/hudSections.js";
 
 describe("the HUD's section names", () => {
@@ -39,9 +39,10 @@ describe("sanitizeHudPrefs", () => {
   });
 
   it("clamps the numbers", () => {
-    expect(sanitizeHudPrefs({ scale: 9, opacity: 0, tilt: -90, slant: 40 })).toEqual({
+    expect(sanitizeHudPrefs({ scale: 9, opacity: -1, shadow: 7, tilt: -90, slant: 40 })).toEqual({
       scale: 2,
-      opacity: 0.1,
+      opacity: 0,
+      shadow: 1,
       tilt: -35,
       slant: 15,
     });

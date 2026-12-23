@@ -6,11 +6,13 @@
   time, it starts from the window HUD's look; "Same as the Electron HUD" copies it again.
 */
 import { PRESETS } from "../hud/presets";
+import { sanitizeHudPrefs } from "../../shared/hudPrefsSanitize";
 import { hudPrefsNow } from "./hudSettings.js";
 
 const LS_LOOK = "edexoCockpitLook";
 const SEND_MS = 150;
 const DETAIL_DEFAULT = 2; // owner 2026-12-18: "best at 2.0" (hudCockpit.cjs DETAIL_DEFAULT)
+const DETAILS = [1, 1.25, 1.5, 2];
 
 /** @param {string} where @param {unknown} e */
 function caught(where, e) {
@@ -38,7 +40,7 @@ function fromElectron() {
 }
 
 /** @returns {Look} */
-function readLook() {
+export function readLook() {
   try {
     const v = JSON.parse(localStorage.getItem(LS_LOOK) || "null");
     if (v && typeof v === "object") return { ...fromElectron(), ...v };
@@ -94,7 +96,22 @@ function render(look) {
   if (credit) credit.value = look.credit;
   const ho = el("ckLookShadeOut");
   if (ho) ho.textContent = pct(look.opacity);
+  const shadeRow = el("ckLookShadeRow");
+  if (shadeRow) shadeRow.hidden = look.hudType === "elite"; // its background is the shadow
 }
+
+/** What is valid in a settings file's Look (hudSettingsFile.js). @param {any} v @returns {Partial<Look>} */
+export function cleanLook(v) {
+  const { theme, opacity, compact, hudType, credit } = sanitizeHudPrefs(v) ?? {};
+  const detail = v && DETAILS.includes(v.detail) ? v.detail : undefined;
+  const all = { theme, opacity, compact, hudType, credit, detail };
+  return Object.fromEntries(Object.entries(all).filter(([, x]) => x !== undefined));
+}
+
+/** A change to the Look: kept, shown and sent. Set at start. @type {(change: (l: Look) => Look) => void} */
+let update = () => {};
+/** @param {Partial<Look>} l */
+export const setLook = (l) => update((had) => ({ ...had, ...l }));
 
 export function start() {
   const preset = /** @type {HTMLSelectElement | null} */ (el("ckLookPreset"));
@@ -114,8 +131,7 @@ export function start() {
   render(look);
   send(look); // Electron keeps no copy of its own: it gets the Look at every start
 
-  /** @param {(l: Look) => Look} change */
-  const update = (change) => {
+  update = (change) => {
     look = change(look);
     writeLook(look);
     render(look);

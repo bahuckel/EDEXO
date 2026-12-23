@@ -56,6 +56,8 @@ export function serverPref(key: string): string | null {
       return numStr(p.scale);
     case "edexoHudOpacity":
       return numStr(p.opacity);
+    case "edexoHudShadow":
+      return numStr(p.shadow);
     case "edexoHudCandOrder":
       return str(p.candOrder);
     case "edexoHudRegion":
@@ -176,11 +178,19 @@ export function readScale(): number {
 /*
   Background opacity (owner, 2026-09-14): the panel fill's alpha only — text, icons and lines
   stay solid, and the fill keeps its colour; the slider decides how much of the game shows
-  through it. 45 % is the default.
+  through it. 45 % is the default, 0 is no background.
 */
 export function readOpacity(): number {
   if (PHONE) return 0.7;
-  return clampNum(pref("edexoHudOpacity", "0.45"), 0.1, 1, 0.45);
+  return clampNum(pref("edexoHudOpacity", "0.45"), 0, 1, 0.45);
+}
+/*
+  The Elite Style's background: a dark shadow behind the whole panel, as the game's own panels have. None unless set.
+  The cockpit's copy has none of its own: edexo_hud.dll draws each slot's shadow behind the picture.
+*/
+export function readShadow(): number {
+  if (PHONE || COCKPIT) return 0;
+  return clampNum(pref("edexoHudShadow", "0"), 0, 1, 0);
 }
 /*
   "HUD Overlay by EDEXO" (owner, 2026-10-09/10; "by EDEXO-Compare" until 1.3.0): off unless chosen, at the top or the bottom of the
@@ -216,6 +226,7 @@ export function applyTheme(opts?: { quiet?: boolean }): void {
   */
   const t = readOpacity();
   st.setProperty("--hud-bg-opacity", String(t));
+  st.setProperty("--hud-shadow", String(readShadow()));
   st.setProperty("--hud", toHex(a));
   st.setProperty("--hud-hi", toHex(mix(a, [255, 255, 255], 0.35)));
   st.setProperty("--hud-text", toHex(th.text));

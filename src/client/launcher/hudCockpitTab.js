@@ -290,7 +290,8 @@ function showAngleHint() {
   hint.hidden = type === "elite";
 }
 
-async function load() {
+/** The settings read again and shown. */
+export async function load() {
   const ee = bridge();
   const noApp = el("ckNoApp");
   const pane = el("ovPaneD3d");

@@ -216,6 +216,49 @@ export async function showSections(sections) {
   }
 }
 
+/** Whether a page is one of the HUDs: a section's own, or the merged one with known sections. @param {unknown} p */
+export function isHudPath(p) {
+  if (typeof p !== "string") return false;
+  if (Object.prototype.hasOwnProperty.call(HUD_SECTION_BY_PATH, p)) return true;
+  return /^\/hud-overlay\.html(\?s=[a-zA-Z,]+(&g=\d{1,3})?)?$/.test(p) && sectionsOfMerged(p).length > 0;
+}
+
+/**
+ * The HUDs of a settings file (hudSettingsFile.js): merged or separate, and which pages, chained groups included. The
+ * wanted ones open before the others close: with none left open, the app would bring back the last ones.
+ * @param {boolean} merged @param {string[]} pages
+ */
+export function showHudSet(merged, pages) {
+  return inHudQueue(async function () {
+    var ee = window.edexoElectron;
+    try {
+      localStorage.setItem(LS_HUD_MERGE, merged ? "1" : "0");
+    } catch (e) {
+      /* ignore */
+    }
+    if (ee && typeof ee.setHudOverlay === "function") {
+      var active = activeSections(pages);
+      // Separate HUDs: the whole merged panel is none of them, a chained group is.
+      var wanted = pages.filter(function (p) {
+        return p.indexOf(HUD_MERGED) !== 0 || groupPaths([p]).length > 0;
+      });
+      if (merged)
+        wanted = active.length
+          ? [HUD_MERGED + "?s=" + (hudOrder || HUD_SECTION_ORDER).filter(function (/** @type {string} */ s) { return active.indexOf(s) >= 0; }).join(",")]
+          : [];
+      for (var i = 0; i < wanted.length; i++) {
+        var r = await ee.setHudOverlay({ pathname: wanted[i], width: HUD_W, height: 330 });
+        if (r && r.error) throw new Error(r.error);
+      }
+      var open = await hudPaths();
+      for (var k = 0; k < open.length; k++) {
+        if (wanted.indexOf(open[k]) < 0) await ee.closeHudOverlay({ pathname: open[k] });
+      }
+    }
+    await refreshOverlayMenuChecks();
+  });
+}
+
 async function refreshOverlayMenuChecks() {
   var paths = await hudPaths();
   var active = activeSections(paths);

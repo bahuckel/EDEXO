@@ -405,7 +405,7 @@ window) and
 Stacked, merged into
 one panel, or combined into panels of your choosing (two that touch get a Combine button), and placed
 anywhere, one by one, on any screen; in the original look, a title bar or an Elite-style frame angled
-toward the middle of the screen; any colour, 50–200 % scale, 10–100 % background, hidden when the game
+toward the middle of the screen; any colour, 50–200 % scale, 0–100 % background, hidden when the game
 is not in front. Experimental, off by default: a **screen marker** over the game for each scanned plant, with
 an optional reader of the game's own HUD pitch and heading, and a reader of the target's distance for the Scan
 route (on your PC only, nothing kept or sent).
@@ -414,7 +414,8 @@ route (on your PC only, nothing kept or sent).
 `edexo_hud.dll` in the game, so they sit in the cockpit and move with it like the game's own panels, swung, slanted
 or turned in 3D, closer or further, with a see-through shadow behind each (as the game's own panels have; on by
 default, a slider per panel), over the game's HUD or behind it (a box per panel). Arrows beside the position sliders
-move a panel by 0.01. The tab finds the game folders and installs the DLL with a backup first: beside
+move a panel by 0.01. Below both tabs, **Export** and **Import** keep the settings of the HUD windows and the cockpit
+HUD in one file. The tab finds the game folders and installs the DLL with a backup first: beside
 EDHM (one block in its `d3dx.ini`) or, without EDHM, as the game's `d3d11.dll`; it never replaces another mod's
 DLL, and **Uninstall** puts back what was there. Folders it may not write get the steps to do it by hand. The same
 DLL carries a **System map fix** (on by default, a box in the tab) for the faint streaks beside the bodies on the

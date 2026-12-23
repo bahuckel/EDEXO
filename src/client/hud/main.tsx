@@ -10,6 +10,8 @@
   and otherwise from the server's mirror of the launcher's (`hudPrefs` in each snapshot) — the phone, and the
   Electron overlays, which have a session of their own so the launcher's zoom stays off them:
     edexoHudTheme      {"preset":"orange"} or {"preset":"custom","accent":"#rrggbb","text":"#rrggbb"}
+    edexoHudOpacity    0 to 1 (0.45)  — the background of the Original and Title Background styles
+    edexoHudShadow     0 to 1 (0)     — the dark shadow behind the Elite Style
     edexoHudCandOrder  "likelihood" (default) | "value"
     edexoHudRegion     "1" (default) | "0"  — show the current region line in the candidates card
     edexoHudRadarAlways "0" (default) | "1" — the radar stays open flying near a planet, not only on it

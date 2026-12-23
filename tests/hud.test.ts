@@ -492,6 +492,25 @@ describe("HUD size and opacity", () => {
     localStorage.removeItem("edexoHudOpacity");
     expect(HUD.readScale()).toBe(1);
     expect(HUD.readOpacity()).toBe(0.45);
+    localStorage.setItem("edexoHudOpacity", "0");
+    expect(HUD.readOpacity()).toBe(0); // no background at all
+  });
+
+  it("puts the launcher's shadow behind the Elite Style, none until it is set", async () => {
+    const shadow = () => document.documentElement.style.getPropertyValue("--hud-shadow");
+    (await loadHud()).mount(["jump"], { noTimers: true });
+    expect(shadow()).toBe("0");
+    localStorage.setItem("edexoHudShadow", "0.35");
+    (await loadHud()).mount(["jump"], { noTimers: true });
+    expect(shadow()).toBe("0.35");
+    // the cockpit's copy and a phone have none of their own (the DLL draws the cockpit's)
+    for (const page of ["?cockpit=1", "?phone=1"]) {
+      window.history.replaceState(null, "", page);
+      (await loadHud()).mount(["jump"], { noTimers: true });
+      expect(shadow()).toBe("0");
+    }
+    window.history.replaceState(null, "", "?");
+    localStorage.removeItem("edexoHudShadow");
   });
 });
 

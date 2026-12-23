@@ -785,9 +785,14 @@
                 <label for="hudScale" title="Every HUD's size: text, lines and the windows with them.">Size <output id="hudScaleOut">100 %</output></label>
                 <input type="range" id="hudScale" min="50" max="200" step="5" value="100" />
               </div>
-              <div class="hud-set-row">
-                <label for="hudAlpha" title="How dark the panel behind the text is; the text and lines stay solid. The Elite Style has no panel, so this does nothing there.">Background opacity <output id="hudAlphaOut">45 %</output></label>
-                <input type="range" id="hudAlpha" min="10" max="100" step="1" value="45" />
+              <!-- The background, by style: the panel, or the Elite Style's shadow (hudSettings.js shows the one that counts). -->
+              <div class="hud-set-row" id="hudAlphaRow">
+                <label for="hudAlpha" title="How solid the panel behind the text is; the text and lines stay solid. 0 %: no background.">Background opacity <output id="hudAlphaOut">45 %</output></label>
+                <input type="range" id="hudAlpha" min="0" max="100" step="1" value="45" />
+              </div>
+              <div class="hud-set-row" id="hudShadowRow" hidden>
+                <label for="hudShadow" title="A dark shadow behind the whole HUD, as the game's own panels have, so it stays readable over bright planets and stars. The text and lines stay solid. All the way left: off.">Shadow opacity <output id="hudShadowOut">off</output></label>
+                <input type="range" id="hudShadow" min="0" max="100" step="1" value="0" />
               </div>
               <div class="hud-set-row">
                 <label title="Hides the explanatory lines under the readings, for a smaller HUD once you know what everything means."><input type="checkbox" id="hudCompact" /> Compact: readings only, no explanations</label>
@@ -1095,10 +1100,6 @@
                   </select>
                 </div>
                 <div class="hud-set-row">
-                  <label for="ckLookShade" title="How dark the plate behind the text is; the text and lines stay solid. The Elite Style has no plate.">Plate shade <output id="ckLookShadeOut"></output></label>
-                  <input type="range" id="ckLookShade" min="10" max="100" step="1" value="45" />
-                </div>
-                <div class="hud-set-row">
                   <label title="Hides the explanatory lines under the readings."><input type="checkbox" id="ckLookCompact" /> Compact</label>
                 </div>
                 <div class="hud-set-row">
@@ -1110,22 +1111,26 @@
                   </select>
                 </div>
                 <div class="hud-set-row">
-                  <button type="button" class="btn secondary" id="ckLookCopy" title="Copy the window HUD's style, colours, size, shade, compact and credit line into the cockpit HUD's Look.">Same as the Electron HUD</button>
+                  <button type="button" class="btn secondary" id="ckLookCopy" title="Copy the window HUD's style, colours, background opacity, compact and credit line into the cockpit HUD's Look.">Same as the Electron HUD</button>
                 </div>
               </details>
               <details class="hud-group" data-group="cockpit-look">
-                <summary title="How bright and how solid the cockpit HUD is, and the shadow behind it.">Brightness</summary>
+                <summary title="How bright and how solid the cockpit HUD is, and what is behind it: the style's own background and the shadow.">Brightness &amp; background</summary>
                 <div class="hud-set-row">
                   <label for="ckBrightness" title="The HUD's colours times this. The cockpit's own glow adds to it.">Brightness <output id="ckBrightnessOut"></output></label>
                   <input type="range" id="ckBrightness" min="0" max="2" step="0.05" />
                 </div>
                 <div class="hud-set-row">
-                  <label for="ckOpacity" title="How solid the whole HUD is.">Opacity <output id="ckOpacityOut"></output></label>
+                  <label for="ckOpacity" title="How solid the whole HUD is, text and background alike.">Opacity <output id="ckOpacityOut"></output></label>
                   <input type="range" id="ckOpacity" min="0" max="1" step="0.05" />
                 </div>
+                <div class="hud-set-row" id="ckLookShadeRow">
+                  <label for="ckLookShade" title="How solid the panel behind the text is (Original and Title Background), in every slot; the text and lines stay solid. 0 %: no background. The shadow below is behind it: a HUD with nothing behind it has both at 0.">Background opacity <output id="ckLookShadeOut"></output></label>
+                  <input type="range" id="ckLookShade" min="0" max="100" step="1" value="45" />
+                </div>
                 <div class="hud-set-row">
-                  <label for="ckShadow" title="A dark see-through backing behind the HUD, as the game's own panels have, so it stays readable over bright planets and stars. All the way left: off.">Shadow <output id="ckShadowOut"></output></label>
-                  <input type="range" id="ckShadow" min="0" max="1" step="0.05" />
+                  <label for="ckShadow" title="A dark shadow behind the whole HUD, as the game's own panels have, so it stays readable over bright planets and stars. All the way left: off.">Shadow opacity <output id="ckShadowOut"></output></label>
+                  <input type="range" id="ckShadow" min="0" max="1" step="0.01" />
                 </div>
                 <div class="hud-set-row">
                   <label for="ckColour" title="How the HUD's colours go into the game's picture. Auto reads it from the game; change it only if the colours look washed out or too strong.">Colours</label>
@@ -1156,6 +1161,37 @@
                 </div>
                 <p class="hint" id="ckFile"></p>
               </details>
+            </div>
+          </div>
+          <!-- Both HUDs' settings in one file (hudSettingsFile.js); an import asks which of the two to take. -->
+          <div class="hud-file">
+            <div class="hud-set-row">
+              <span title="The settings of both HUDs in one file, to keep or to give to another commander: look, positions, slots, card order, what each HUD shows and which are open. It holds no names or folders of yours.">HUD settings file</span>
+              <span class="hud-file__buttons">
+                <button type="button" class="btn-mini" id="hudFileExport" title="Saves both HUDs' settings to a file.">Export</button>
+                <button type="button" class="btn-mini" id="hudFileImport" title="Opens a file and asks which HUD's settings to take from it.">Import</button>
+              </span>
+              <input type="file" id="hudFileInput" accept=".json,application/json" aria-label="HUD settings file" hidden />
+            </div>
+            <div id="hudFileAsk" hidden>
+              <p class="hud-hint" id="hudFileWhat"></p>
+              <div class="hud-set-row">
+                <label><input type="checkbox" id="hudFileElectron" /> Electron HUD <output id="hudFileElectronOut"></output></label>
+              </div>
+              <div class="hud-set-row">
+                <label><input type="checkbox" id="hudFileD3d" /> d3d11 HUD <output id="hudFileD3dOut"></output></label>
+              </div>
+              <div class="hud-set-row">
+                <span>Replaces your current settings; Undo brings them back.</span>
+                <span class="hud-file__buttons">
+                  <button type="button" class="btn-mini" id="hudFileUse">Use them</button>
+                  <button type="button" class="btn-mini" id="hudFileCancel">Cancel</button>
+                </span>
+              </div>
+            </div>
+            <div class="hud-set-row">
+              <p class="hud-hint" id="hudFileMsg" role="status" aria-live="polite" hidden></p>
+              <button type="button" class="btn-mini" id="hudFileUndo" title="Back to the settings before the import." hidden>Undo</button>
             </div>
           </div>
           <button type="button" class="btn secondary" id="overlayPickClose">

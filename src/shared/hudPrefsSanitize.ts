@@ -2,8 +2,8 @@
  * The HUD prefs a client sends, cut down to the known keys with sane bounds; anything else is dropped. A pure
  * function (audit 2026-10-22: it was the body of GameStateStore.setHudPrefs), so it can be tested on its own.
  */
-import type { HudPrefsDTO } from "../shared/types.js";
-import { isHudSectionKey } from "../shared/hudSections.js";
+import type { HudPrefsDTO } from "./types.js";
+import { isHudSectionKey } from "./hudSections.js";
 
 export function sanitizeHudPrefs(raw: unknown): HudPrefsDTO | null {
   if (!raw || typeof raw !== "object") return null;
@@ -20,7 +20,8 @@ export function sanitizeHudPrefs(raw: unknown): HudPrefsDTO | null {
   if (typeof r.scale === "number" && Number.isFinite(r.scale))
     out.scale = Math.min(2, Math.max(0.5, r.scale));
   if (typeof r.opacity === "number" && Number.isFinite(r.opacity))
-    out.opacity = Math.min(1, Math.max(0.1, r.opacity));
+    out.opacity = Math.min(1, Math.max(0, r.opacity));
+  if (typeof r.shadow === "number" && Number.isFinite(r.shadow)) out.shadow = Math.min(1, Math.max(0, r.shadow));
   if (r.candOrder === "likelihood" || r.candOrder === "value") out.candOrder = r.candOrder;
   if (r.candScanned === "place" || r.candScanned === "top" || r.candScanned === "hidden") out.candScanned = r.candScanned;
   if (typeof r.candMax === "number" && Number.isFinite(r.candMax)) out.candMax = Math.min(30, Math.max(1, Math.round(r.candMax)));

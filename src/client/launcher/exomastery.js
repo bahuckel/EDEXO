@@ -5,6 +5,7 @@
 */
 import { btnExomasteryRefresh, launcherActionMsg } from "./status.js";
 import { apiUrl, lastPort } from "./network.js";
+import { saveJsonFile } from "./saveFile.js";
 
 /*
   Exomastery menu (owner, 2026-09-26): the main button still refreshes; the arrow offers the
@@ -62,7 +63,6 @@ function refreshSharedLine() {
 function exomasteryDownload(kind) {
   launcherActionMsg.className = "msg-launcher";
   launcherActionMsg.textContent = "";
-  var bridge = window.edexoElectron;
   fetch(apiUrl("/api/exomastery/export?kind=" + kind))
     .then(function (r) {
       if (!r.ok) throw new Error(r.statusText);
@@ -74,25 +74,12 @@ function exomasteryDownload(kind) {
       });
     })
     .then(function (x) {
-      if (bridge && typeof bridge.saveTextFile === "function") {
-        return bridge.saveTextFile({ defaultName: x.name, text: x.text }).then(function (res) {
-          if (res && res.saved) {
-            launcherActionMsg.className = "msg-launcher ok";
-            launcherActionMsg.textContent = "Saved " + res.path;
-          }
-        });
-      }
-      // The launcher in a browser: an ordinary download.
-      var url = URL.createObjectURL(new Blob([x.text], { type: "application/json" }));
-      var a = document.createElement("a");
-      a.href = url;
-      a.download = x.name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(function () {
-        URL.revokeObjectURL(url);
-      }, 5000);
+      return saveJsonFile(x.name, x.text);
+    })
+    .then(function (path) {
+      if (!path) return;
+      launcherActionMsg.className = "msg-launcher ok";
+      launcherActionMsg.textContent = "Saved " + path;
     })
     .catch(function (e) {
       launcherActionMsg.className = "msg-launcher err";
