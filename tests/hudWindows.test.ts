@@ -12,7 +12,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { HUD_PATH_BY_SECTION } = require("../electron/hudGeometry.cjs") as { HUD_PATH_BY_SECTION: Record<string, string> };
+const { HUD_PATH_BY_SECTION, HUD_SECTION_BY_PATH } = require("../electron/hudGeometry.cjs") as {
+  HUD_PATH_BY_SECTION: Record<string, string>;
+  HUD_SECTION_BY_PATH: Record<string, string>;
+};
 const hw = require("../electron/hudWindows.cjs") as {
   createHudWindows: (deps: unknown) => Huds;
   hudPathFrom: (o: unknown, fallback?: string) => string;
@@ -295,6 +298,21 @@ describe("the stack", () => {
       await huds.request(`/p${i}.html`, 404, 100, null, "open");
     expect(huds.count()).toBe(hw.MAX_HUD_OVERLAYS);
     expect(huds.paths()[0]).toBe("/p1.html");
+  });
+
+  it("has room for every HUD at once, and brings them all back (the 10th closed the oldest without a word)", async () => {
+    const all = Object.keys(HUD_SECTION_BY_PATH);
+    const huds = make();
+    for (const p of all) await huds.request(p, 404, 100, null, "open");
+    expect(huds.paths()).toEqual(all);
+    // The merged page beside them takes nobody's place either.
+    await huds.request("/hud-overlay.html", 404, 100, null, "open");
+    expect(huds.paths()).toEqual([...all, "/hud-overlay.html"]);
+    expect(JSON.parse(readFileSync(layoutFile, "utf8")).open).toHaveLength(all.length + 1);
+    const next = make();
+    next.loadLayout();
+    await next.restore(null);
+    expect(next.count()).toBe(all.length + 1);
   });
 
   it("answers 'not ready' before the server is up, and drops a page that will not load", async () => {

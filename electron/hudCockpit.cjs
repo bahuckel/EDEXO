@@ -46,6 +46,8 @@ const FRAME_RATE = 30;
 */
 const FIT_MS = 1000;
 const MAX_CSS_HEIGHT = 3000;
+/** The largest side of a picture the DLL takes (overlay.cpp): on a larger one it hangs up, and every slot's HUD goes. */
+const MAX_SIDE = 4096;
 /** The page's content height and HUD size (theme.ts puts the size on the root's font size, in %). */
 const MEASURE_PAGE = `(() => {
   const s = document.querySelector(".shell");
@@ -70,9 +72,14 @@ function cockpitWindowSize(m, zoom = ZOOM) {
   const h = Number(m && m.h);
   if (!Number.isFinite(h) || h <= 0) return null;
   return {
-    width: Math.round(CSS_WIDTH * pageScale(m && m.sc) * zoom),
-    height: Math.round(Math.min(MAX_CSS_HEIGHT, Math.max(40, h)) * zoom),
+    width: Math.min(MAX_SIDE, Math.round(CSS_WIDTH * pageScale(m && m.sc) * zoom)),
+    height: Math.min(MAX_SIDE, Math.round(pageHeight(h) * zoom)),
   };
+}
+
+/** A page's content height as drawn. @param {number} h */
+function pageHeight(h) {
+  return Math.min(MAX_CSS_HEIGHT, Math.max(40, h));
 }
 
 /*
@@ -132,6 +139,20 @@ function steadyZoom(st, width, sc, detail, now) {
   st.zoom = z;
   st.grow = 0;
   return z;
+}
+
+/**
+ * The zoom a page is drawn at: the slot's (steadyZoom), smaller when the page is so tall that its picture would pass
+ * MAX_SIDE. In tenths, and back up only for ZOOM_BAND more, so a line coming or going does not redraw it at a new size.
+ * @param {number} wanted  the slot's zoom
+ * @param {unknown} h  the page's content height
+ * @param {number} current  the zoom in use; 0 when the slot's own has just changed, which is taken as it is
+ */
+function zoomThatFits(wanted, h, current) {
+  const n = Number(h);
+  const most = n > 0 ? Math.floor((MAX_SIDE / pageHeight(n)) * 10) / 10 : Infinity;
+  const z = Math.min(wanted, most);
+  return z > current && z <= current * (1 + ZOOM_BAND) ? current : z;
 }
 
 /**
@@ -798,6 +819,7 @@ function createHudCockpit(deps) {
         const size = image.getSize();
         const px = image.toBitmap();
         if (!size.width || !size.height || px.length !== size.width * size.height * 4) return;
+        if (size.width > MAX_SIDE || size.height > MAX_SIDE) return;
         send(slot, Buffer.concat([frameHeader(size.width, size.height, FLAG_PREMULTIPLIED | FLAG_BGRA, slot), px]));
         if (++sp.frames === 1) log(`cockpit: slot ${slot + 1} first frame ${size.width}x${size.height}`);
       },
@@ -824,8 +846,9 @@ function createHudCockpit(deps) {
     if (w !== sp.win || w.isDestroyed()) return;
     void sendLook(sp);
     const detail = look && typeof look.detail === "number" ? look.detail : DETAIL_DEFAULT;
-    const z = steadyZoom(sp.steady, seenWidths().get(sp.slot), m && m.sc, detail, now());
-    if (z && z !== sp.zoom) {
+    const picked = steadyZoom(sp.steady, seenWidths().get(sp.slot), m && m.sc, detail, now());
+    const z = zoomThatFits(sp.steady.zoom ?? ZOOM, m && m.h, picked ? 0 : sp.zoom);
+    if (z !== sp.zoom) {
       sp.zoom = z;
       w.webContents.setZoomFactor(z);
       log(`cockpit: slot ${sp.slot + 1} drawn at ${z}x (detail ${detail}x)`);

@@ -27,6 +27,7 @@ const {
   freePointFrom,
   freeEachFrom,
   HUD_PATH_BY_SECTION,
+  HUD_SECTION_BY_PATH,
   hudSectionsOf,
   hudGroupOf,
   hudGroupPath,
@@ -38,7 +39,11 @@ const {
 const { hudWindowOptions } = require("./hudWindowOptions.cjs");
 const { createHudHost } = require("./hudHost.cjs");
 
-const MAX_HUD_OVERLAYS = 9; // was 3; the owner wants every HUD selectable at once (9th: Colonize, 1.3.0)
+/**
+ * Room for every HUD at once (the owner's wish) and the merged page. Counted, not written down: a fixed 9 stayed behind
+ * when Ship, Carrier and Exo bodies came, and opening a tenth closed the oldest without a word.
+ */
+const MAX_HUD_OVERLAYS = Object.keys(HUD_SECTION_BY_PATH).length + 1;
 /** Ctrl+Alt+H hides and shows every HUD window at once (menus, screenshots), checked free by the owner. */
 const HUD_TOGGLE_SHORTCUT = "Control+Alt+H";
 /**

@@ -10,7 +10,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
 type CockpitSlot = {
@@ -254,7 +254,9 @@ describe("the off-screen page's size", () => {
     expect(cockpitWindowSize({ h: 900, sc: 1.2 })).toEqual({ width: 727, height: 1350 });
   });
   it("stays within bounds and waits for a page that measured nothing", () => {
-    expect(cockpitWindowSize({ h: 99999, sc: 9 })).toEqual({ width: 1212, height: 4500 });
+    // The DLL takes 4,096 px a side and hangs up on more (overlay.cpp).
+    expect(cockpitWindowSize({ h: 99999, sc: 9 })).toEqual({ width: 1212, height: 4096 });
+    expect(cockpitWindowSize({ h: 3000, sc: 2 }, 3)).toEqual({ width: 2424, height: 4096 });
     expect(cockpitWindowSize({ h: 5, sc: 0 })).toEqual({ width: 606, height: 60 });
     expect(cockpitWindowSize(null)).toBeNull();
     expect(cockpitWindowSize({ h: 0, sc: 1 })).toBeNull();
@@ -319,13 +321,17 @@ function fakeElectron() {
     paint: Painter | null;
     rate: number;
     scripts: string[];
+    /** What the page measures, its zoom and the window's size. */
+    page: { h: number; sc: number } | null;
+    zooms: number[];
+    size: [number, number];
   };
   const made: Made[] = [];
   class FakeWindow {
     rec: Made;
     webContents: Record<string, unknown>;
     constructor(options: Made["options"]) {
-      this.rec = { options, url: "", destroyed: false, paint: null, rate: 0, scripts: [] };
+      this.rec = { options, url: "", destroyed: false, paint: null, rate: 0, scripts: [], page: null, zooms: [], size: [606, 1001] };
       made.push(this.rec);
       const rec = this.rec;
       this.webContents = {
@@ -337,13 +343,20 @@ function fakeElectron() {
         // the page's own hook for the Look answers 1 once it is there (main.tsx)
         executeJavaScript: (code: string) => {
           rec.scripts.push(code);
-          return Promise.resolve(code.includes("__edexoCockpitLook") ? 1 : null);
+          return Promise.resolve(code.includes("__edexoCockpitLook") ? 1 : rec.page);
         },
+        setZoomFactor: (z: number) => rec.zooms.push(z),
       };
     }
     loadURL(url: string) {
       this.rec.url = url;
       return Promise.resolve();
+    }
+    getSize() {
+      return this.rec.size;
+    }
+    setSize(w: number, h: number) {
+      this.rec.size = [w, h];
     }
     isDestroyed() {
       return this.rec.destroyed;
@@ -599,6 +612,54 @@ describe("the cockpit feed", () => {
     cockpit.setSettings({ slotMode: false });
     expect(two!.destroyed).toBe(true);
     expect(one!.destroyed).toBe(false);
+  });
+
+  it("a tall page is drawn smaller, so the DLL still takes its picture, and sharp again once it is short", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const { ini, fake, cockpit } = setup();
+      writeFileSync(ini, "overlay = 1\nimage = live\n");
+      // his slot, 530 px wide on the screen, at the default Detail 2: zoom 2.63
+      writeFileSync(path.join(path.dirname(ini), "edexo_hud.seen"), "slot1 = 530\n");
+      cockpit.check();
+      const w = only(fake.made);
+      const fit = async (h: number) => {
+        w.page = { h, sc: 1 };
+        await vi.advanceTimersByTimeAsync(1000);
+        await until(() => Math.abs(w.size[1] - Math.min(3000, h) * w.zooms.at(-1)!) <= 2);
+        return { zoom: w.zooms.at(-1), width: w.size[0], height: w.size[1], changes: w.zooms.length };
+      };
+      expect(await fit(900)).toEqual({ zoom: 2.63, width: 1063, height: 2367, changes: 1 });
+      expect(await fit(2000)).toEqual({ zoom: 2, width: 808, height: 4000, changes: 2 });
+      // a line more or less moves nothing
+      expect((await fit(2040)).changes).toBe(2);
+      expect((await fit(1800)).changes).toBe(2);
+      expect(await fit(9000)).toEqual({ zoom: 1.3, width: 525, height: 3900, changes: 3 });
+      expect(await fit(900)).toEqual({ zoom: 2.63, width: 1063, height: 2367, changes: 4 });
+      // right at the limit, a line coming and going makes it smaller once and then leaves it alone
+      expect(await fit(1540)).toMatchObject({ zoom: 2.6, changes: 5 });
+      expect((await fit(1500)).changes).toBe(5);
+      expect((await fit(1540)).changes).toBe(5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a picture larger than the DLL takes is not sent: the DLL would hang up, and every slot's HUD with it", async () => {
+    const { ini, pipe, fake, cockpit } = setup();
+    writeFileSync(ini, "image = live\n");
+    cockpit.check();
+    const sock = net.connect(pipe);
+    let bytes = 0;
+    sock.on("data", (d) => (bytes += d.length));
+    sock.on("error", () => {});
+    await until(() => cockpit.state().clients === 1);
+    only(fake.made).paint!(null, null, { getSize: () => ({ width: 1, height: 4097 }), toBitmap: () => Buffer.alloc(4097 * 4) });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(bytes).toBe(0);
+    only(fake.made).paint!(null, null, { getSize: () => ({ width: 1, height: 4096 }), toBitmap: () => Buffer.alloc(4096 * 4) });
+    await until(() => bytes === 24 + 4096 * 4);
+    sock.destroy();
   });
 
   it("a frame of the wrong size is not sent", async () => {
