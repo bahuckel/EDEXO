@@ -31,6 +31,7 @@ type CockpitSlot = {
   brightness: number;
   opacity: number;
   shadow: number;
+  behind: boolean;
 };
 type CockpitSettings = {
   enabled: boolean;
@@ -168,6 +169,23 @@ describe("the cockpit's settings (the launcher's d3d11 tab)", () => {
     const two = cleanCockpitSettings({ slotMode: true, addSlot: true }, cleanCockpitSettings({ slot: 1, shadow: 0.7 }, s));
     expect(cockpitIniText(two)).toContain("slot2.shadow = ");
     expect(readCockpitSettings(cockpitIniText(two)).slots.map((x) => x.shadow)).toEqual(two.slots.map((x) => x.shadow));
+  });
+  it("behind the game's HUD: off by default, per slot, written for the DLL and read back", () => {
+    const s = cleanCockpitSettings({});
+    expect(s.slots[0]!.behind).toBe(false);
+    expect(cockpitIniText(s)).toContain("\r\nbehind = 0\r\n");
+    // A file from before it (no key) reads as it always drew: in front.
+    expect(readCockpitSettings("overlay = 1\nrect = 1.25 -0.45 0.29 0.79\nimage = live\n").slots[0]!.behind).toBe(false);
+    let two = cleanCockpitSettings({ slotMode: true, addSlot: true }, s);
+    two = cleanCockpitSettings({ slot: 2, behind: true }, two);
+    expect(two.slots.map((x) => x.behind)).toEqual([false, true]);
+    const text = cockpitIniText(two);
+    expect(text).toContain("\r\nbehind = 0\r\n");
+    expect(text).toContain("\r\nslot2.behind = 1\r\n");
+    expect(readCockpitSettings(text)).toEqual(two);
+    // Moving the slot leaves it behind; a value that is not a yes is a no.
+    expect(cleanCockpitSettings({ slot: 2, x: 0.5 }, two).slots[1]!.behind).toBe(true);
+    expect(cleanCockpitSettings({ slot: 2, behind: "yes" }, two).slots[1]!.behind).toBe(false);
   });
   it("the gas giant scanner: off until asked for, on with the cockpit HUD off, kept by every other change", () => {
     expect(readCockpitSettings("overlay = 1\nimage = live\n").giants).toBe(false);

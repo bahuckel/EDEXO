@@ -1747,6 +1747,66 @@ input[type="checkbox"] {
   flex: 1;
   max-width: 14rem;
 }
+/* A position slider between its two arrows (hudCockpitTab.js addArrows), all of one width, their names on one line. */
+.hud-set-row:has(> .ck-slider) label {
+  white-space: nowrap;
+}
+.ck-slider {
+  display: flex;
+  flex: 0 1 13.6rem;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ck-slider input[type="range"] {
+  min-width: 0;
+  margin: 0;
+}
+.ck-arrow {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.4rem;
+  padding: 0;
+  color: var(--hud);
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--hud-dim);
+  clip-path: polygon(5px 0, 100% 0, 100% 100%, 5px 100%, 0 calc(100% - 5px), 0 5px);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ck-arrow--more {
+  clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%);
+}
+.ck-arrow::before {
+  content: "";
+  width: 0.42rem;
+  height: 0.7rem;
+  background: currentColor;
+  clip-path: polygon(100% 0, 100% 100%, 0 50%);
+}
+.ck-arrow--more::before {
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.ck-arrow:hover,
+.ck-arrow:focus-visible {
+  color: var(--ink);
+  background: var(--hud);
+  border-color: var(--hud);
+  outline: none;
+}
+.ck-arrow:active {
+  background: var(--hud-hi);
+}
+.ck-arrow:disabled {
+  color: var(--hud-dim);
+  background: transparent;
+  border-color: var(--hud-dim);
+  opacity: 0.5;
+  cursor: default;
+}
 
 /* Show / Hide: a two-way switch, the current state lit (owner, 2026-09-28). */
 .hud-vis {

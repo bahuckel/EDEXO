@@ -413,7 +413,8 @@ route (on your PC only, nothing kept or sent).
 **Inside the cockpit** (Windows; the launcher's Overlay → **d3d11** tab): the same panels drawn by EDEXO's own
 `edexo_hud.dll` in the game, so they sit in the cockpit and move with it like the game's own panels, swung, slanted
 or turned in 3D, closer or further, with a see-through shadow behind each (as the game's own panels have; on by
-default, a slider per panel). The tab finds the game folders and installs the DLL with a backup first: beside
+default, a slider per panel), over the game's HUD or behind it (a box per panel). Arrows beside the position sliders
+move a panel by 0.01. The tab finds the game folders and installs the DLL with a backup first: beside
 EDHM (one block in its `d3dx.ini`) or, without EDHM, as the game's `d3d11.dll`; it never replaces another mod's
 DLL, and **Uninstall** puts back what was there. Folders it may not write get the steps to do it by hand. The same
 DLL carries a **System map fix** (on by default, a box in the tab) for the faint streaks beside the bodies on the

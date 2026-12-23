@@ -13,11 +13,13 @@
 #include <d3d11.h>
 #include <d3dcompiler.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <initializer_list>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -266,6 +268,8 @@ DWORD WINAPI SlotPipeServer(void* arg) {
   DisconnectNamedPipe(sp->pipe);
   return 0;
 }
+
+#include "behind_test.h"
 
 void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstring& dir, ID3D11ShaderResourceView* panel,
                    ID3D11RenderTargetView* panelClear, const float* blueClear, ID3D11RasterizerState* noCull,
@@ -531,6 +535,8 @@ void PanelModeTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstri
     Check(missing == 0, "halves: on its own half in every frame");
     halves = false;
   }
+
+  BehindTest({dev, ctx, il, vs, {vb0, vb1}, ib, {cb0, cb1}, t33, panel, panelClear, noCull}, dir);
 
   // the texture mode again for what follows
   const char back[] = "overlay = 1\r\nsurface = 2200x1800\r\nrect = 0.25 0.25 0.5 0.5\r\nimage = test.bmp\r\n";
@@ -857,6 +863,13 @@ int wmain(int argc, wchar_t** argv) {
   Check(g_compile != nullptr, "the shader compiler loads");
   if (!g_compile) return 1;
 
+  if (ID3DBlob* picture = Compile(kPictureVs, "vs_5_0")) {  // behind_test.h
+    wchar_t fp[24];
+    swprintf_s(fp, L"%016llX", FingerprintOf(picture));
+    SetEnvironmentVariableW(L"EDEXO_HUD_PICTURE_VS", fp);
+    picture->Release();
+  }
+
   auto create = reinterpret_cast<PFN_D3D11_CREATE_DEVICE>(GetProcAddress(hud, "D3D11CreateDevice"));
   ID3D11Device* dev = nullptr;
   ID3D11DeviceContext* ctx = nullptr;
@@ -1146,6 +1159,9 @@ int wmain(int argc, wchar_t** argv) {
   Check(log.find("t2 2200x1800") != std::string::npos, "log: the panel draw with its 2200x1800 surface");
   Check(log.find("1000x1000") == std::string::npos, "log: the square texture never counted as a panel");
   Check(log.find("FAULT") == std::string::npos, "log: no faults");
+  Check(Count(log, "behind the game's HUD: a layer of 256x256") >= 1 &&
+            Count(log, "behind the game's HUD: not possible for this target (256x256, format 26, 4 samples)") == 1,
+        "log: behind the game's HUD: its layer made; a multisampled target has none, said once");
   Check(log.find("connected to EDEXO (slot 1 only)") != std::string::npos &&
             log.find("connected to EDEXO (HUD slots)") != std::string::npos,
         "log: a send-only pipe read as slot 1 only; a two-way one with HUD slots");

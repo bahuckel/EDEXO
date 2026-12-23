@@ -67,6 +67,8 @@ interface CockpitHudSlot {
    * hard to read; "it's how the game does it"); on by default
    */
   shadow: number;
+  /** drawn behind the game's own HUD, not over it (its own panels only: `place` panel, or slots on); off by default */
+  behind: boolean;
 }
 /** The cockpit HUD's settings (electron/hudCockpit.cjs CockpitSettings). */
 interface CockpitHudSettings {

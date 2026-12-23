@@ -16,6 +16,9 @@ const LS_TAB = "edexoOverlayTab";
 const DEFAULT_POSITION = { x: 1.25, y: -0.45, width: 0.29, height: 0.79, turn: 0 };
 /** A slider's change is sent once it rests this long (dragging sends a few, not one per pixel). */
 const SEND_MS = 120;
+/** An arrow held down goes on after this long, a step each ARROW_STEP_MS. */
+const ARROW_HOLD_MS = 400;
+const ARROW_STEP_MS = 60;
 
 /** @type {Map<string, number>} */
 const caughtCounts = new Map();
@@ -226,7 +229,8 @@ function render(s) {
   for (const [id, key, fmt] of SLIDERS) {
     const input = /** @type {HTMLInputElement | null} */ (el(id));
     const out = el(id + "Out");
-    const v = slot[key] ?? 0; // an older main process has no depth / pitch / yaw / roll
+    // an older main process has no depth / pitch / yaw / roll
+    const v = waiting.get(picked + id) ?? slot[key] ?? 0;
     if (input && document.activeElement !== input) input.value = String(v);
     if (out) out.textContent = fmt(v);
   }
@@ -252,6 +256,11 @@ function render(s) {
   if (place) {
     place.value = s.slotMode ? "panel" : s.place;
     place.disabled = s.slotMode; // slots are panels of their own
+  }
+  const behind = /** @type {HTMLInputElement | null} */ (el("ckBehind"));
+  if (behind) {
+    behind.checked = slot.behind === true;
+    behind.disabled = !s.slotMode && s.place === "texture"; // drawn into a game panel's picture: part of that panel
   }
   const surface = /** @type {HTMLSelectElement | null} */ (el("ckSurface"));
   if (surface) surface.value = slot.surface;
@@ -289,7 +298,7 @@ async function load() {
   if (pane)
     pane
       .querySelectorAll(
-        "#ckOn, #ckSlotMode, #ckFollow, #ckSlotAdd, #ckSlotRemove, #ckPosReset, input[id^=ck], select[id^=ck]",
+        "#ckOn, #ckSlotMode, #ckFollow, #ckSlotAdd, #ckSlotRemove, #ckPosReset, .ck-arrow, input[id^=ck], select[id^=ck]",
       )
       .forEach((c) => (/** @type {HTMLInputElement} */ (c).disabled = !ee));
   if (!ee) return;
@@ -325,13 +334,93 @@ async function send(patch) {
   }
 }
 
-/** @type {Record<string, ReturnType<typeof setTimeout>>} */
+/** By slot and slider: a change not sent yet. @type {Record<string, ReturnType<typeof setTimeout> | undefined>} */
 const timers = {};
+/**
+ * By slot and slider: the value it was moved to, until the main process has answered it. An answer to an earlier step
+ * must not put the slider back, or the next step would start from there.
+ * @type {Map<string, number>}
+ */
+const waiting = new Map();
+
+/**
+ * The picked slot's slider moved: its value shown at once and sent soon.
+ * @param {(typeof SLIDERS)[number]} row
+ * @param {HTMLInputElement} input
+ * @param {boolean} [steps]  by an arrow: a change that waits already goes out in time with the newest value, so the HUD
+ *   moves along while the arrow is held down
+ */
+function moved([id, key, fmt], input, steps = false) {
+  const v = parseFloat(input.value);
+  if (!Number.isFinite(v)) return;
+  const out = el(id + "Out");
+  if (out) out.textContent = fmt(v);
+  const slot = picked;
+  const at = slot + id;
+  waiting.set(at, v);
+  if (steps && timers[at]) return;
+  clearTimeout(timers[at]);
+  timers[at] = setTimeout(async function () {
+    timers[at] = undefined;
+    await send({ slot, [key]: waiting.get(at) });
+    if (timers[at]) return; // moved again meanwhile
+    waiting.delete(at);
+    if (current) render(current);
+  }, SEND_MS);
+}
+
+/**
+ * An arrow at each end of a position slider: one step of the slider (0.01, or a degree), and on while it is held down.
+ * @param {(typeof SLIDERS)[number]} row
+ * @param {HTMLInputElement} input
+ */
+function addArrows(row, input) {
+  const name = (input.labels?.[0]?.firstChild?.textContent || "").trim();
+  const box = document.createElement("span");
+  box.className = "ck-slider";
+  input.replaceWith(box);
+  const arrow = (/** @type {-1 | 1} */ way) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = way < 0 ? "ck-arrow" : "ck-arrow ck-arrow--more";
+    b.title = (way < 0 ? "−" : "+") + input.step + (input.step === "1" ? "°" : "");
+    b.setAttribute("aria-label", name + ": " + b.title);
+    const step = () => {
+      if (way < 0) input.stepDown();
+      else input.stepUp();
+      moved(row, input, true);
+    };
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let next;
+    const goOn = () => {
+      step();
+      next = setTimeout(goOn, ARROW_STEP_MS);
+    };
+    const stop = () => clearTimeout(next);
+    b.addEventListener("pointerdown", function (ev) {
+      if (ev.button !== 0) return;
+      stop();
+      step();
+      next = setTimeout(goOn, ARROW_HOLD_MS);
+    });
+    for (const end of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(end, stop);
+    // the keyboard's click (detail 0); a mouse's or finger's has made its step on the way down
+    b.addEventListener("click", (ev) => void (ev.detail === 0 && step()));
+    return b;
+  };
+  box.append(arrow(-1), input, arrow(1));
+}
 
 export function start() {
   const tabE = el("ovTabElectron");
   const tabD = el("ovTabD3d");
   if (!tabE || !tabD) return;
+  for (const row of SLIDERS) {
+    const input = /** @type {HTMLInputElement | null} */ (el(row[0]));
+    if (!input) continue;
+    input.addEventListener("input", () => moved(row, input));
+    if (input.closest('[data-group="cockpit-position"]')) addArrows(row, input);
+  }
   tabE.addEventListener("click", () => showTab("electron"));
   tabD.addEventListener("click", () => showTab("d3d11"));
   // arrow keys move between the two tabs (a tab list's keys)
@@ -426,18 +515,6 @@ export function start() {
       }
       void send({ slot: 1, sections: first.length ? first : ["fss", "jump", "distance"] });
     });
-  for (const [id, key, fmt] of SLIDERS) {
-    const input = /** @type {HTMLInputElement | null} */ (el(id));
-    if (!input) continue;
-    input.addEventListener("input", function () {
-      const v = parseFloat(input.value);
-      const out = el(id + "Out");
-      if (out && Number.isFinite(v)) out.textContent = fmt(v);
-      clearTimeout(timers[id]);
-      const slot = picked;
-      timers[id] = setTimeout(() => void send({ slot, [key]: v }), SEND_MS);
-    });
-  }
   const tiltMode = /** @type {HTMLSelectElement | null} */ (el("ckTiltMode"));
   if (tiltMode) tiltMode.addEventListener("change", () => void send({ slot: picked, tiltMode: tiltMode.value }));
   window.addEventListener("edexo:cockpit-look", showAngleHint);
@@ -445,6 +522,8 @@ export function start() {
   if (colour) colour.addEventListener("change", () => void send({ colour: colour.value }));
   const place = /** @type {HTMLSelectElement | null} */ (el("ckPlace"));
   if (place) place.addEventListener("change", () => void send({ place: place.value }));
+  const behind = /** @type {HTMLInputElement | null} */ (el("ckBehind"));
+  if (behind) behind.addEventListener("change", () => void send({ slot: picked, behind: behind.checked }));
   const surface = /** @type {HTMLSelectElement | null} */ (el("ckSurface"));
   if (surface) surface.addEventListener("change", () => void send({ slot: picked, surface: surface.value }));
   const reset = el("ckPosReset");

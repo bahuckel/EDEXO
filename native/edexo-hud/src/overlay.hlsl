@@ -15,6 +15,7 @@ VsOut VsMain(uint id : SV_VertexID) {
 }
 
 Texture2D picture : register(t0);
+Texture2D<float4> hud : register(t1);  // the game's own HUD so far, on nothing (hudlayer.h); only with edge.w
 SamplerState linearClamp : register(s0);
 // x: brightness (colour times), y: opacity, z: 1 when the picture's colour is already multiplied by its alpha,
 // w: 1 when the target holds linear light (the game's 3D scene: a float or sRGB target), so the picture's screen
@@ -23,7 +24,7 @@ SamplerState linearClamp : register(s0);
 // dotted line so you know which one you are going to edit"), y = the picture's cut (its v at the bottom edge),
 // z = the shadow behind the picture, 0 (none) .. 1 (owner 2026-12-18: "Bright backgrounds make the d3d11 HUD a bit
 // unreadable ... a semi-transparent shadow behind the panel ... it's how the game does it"): black under the whole
-// quad at that alpha, soft over its last kShadowPx pixels, the picture drawn over it.
+// quad at that alpha, soft over its last kShadowPx pixels, the picture drawn over it. w = 1: behind the game's HUD.
 cbuffer Look : register(b0) { float4 look; float4 edge; };
 
 static const float kOutlinePx = 4.0;  // thickness, in screen pixels
@@ -54,6 +55,12 @@ float4 PsMain(VsOut i) : SV_Target {
   p.a += sh * (1.0 - p.a);
   // The quad's own edge fades over its last pixel instead of a stair step (owner 2026-12-15: aliasing).
   p *= look.y * saturate(d);
+  // Behind the game's HUD H, which is on the scene S already (the target holds H + S (1 - Ha)). Wanted: the picture p on
+  // the scene, H on that = H + p (1 - Ha) + S (1 - pa)(1 - Ha). The blend keeps target x (1 - pa); the rest is this.
+  if (edge.w > 0.5) {
+    const float4 h = hud.Load(int3(i.pos.xy, 0));
+    return float4(p.rgb * saturate(1.0 - h.a) + h.rgb * p.a, p.a);
+  }
   if (look.z > 0.5) return p;  // the premultiplied blend
   return float4(p.a > 0.0 ? p.rgb / p.a : 0.0, p.a);
 }

@@ -28,6 +28,7 @@
 #include "texfix.h"
 #include "geometry.h"
 #include "giants.h"
+#include "hudlayer.h"
 #include "log.h"
 #include "overlay.h"
 #include "panel_vs.h"    // kPanelVs (fxc, build.mjs)
@@ -55,6 +56,8 @@ struct SlotSet {
   // A dark see-through backing behind the picture, 0 (none) .. 1 (owner 2026-12-18: bright backgrounds made the HUD
   // hard to read; the game's own panels have one). On unless the file says otherwise.
   float shadow = 0.5f;
+  // Behind the game's own HUD (hudlayer.h) instead of over the panels drawn before it; place = panel only.
+  bool behind = false;
 };
 struct Settings {
   bool on = true;
@@ -119,13 +122,14 @@ const char kDefaultIni[] =
     "; place: texture (into the panel's own picture) or panel (a panel of ours, placed through the nearest game panel:\r\n"
     ";   the rect may go past 0..1, e.g. x = -0.3 is left of the panel, in its plane).\r\n"
     "; colour (place = panel): auto (from the game's target), linear or screen.\r\n"
+    "; behind (place = panel): 1 draws it behind the game's own HUD, 0 over the panels drawn before it.\r\n"
     "; giants: 1 writes the colours of every gas giant the game draws to giant_scans.tsv, for EDEXO; 0 (or no line) not.\r\n"
     "overlay = 1\r\n"
     "surface = 2200x1800\r\n"
     "rect = 0.03 0.38 0.24 0.24\r\n"
     "image = test.png\r\n";
 
-// One slot's key (surface, rect, turn, pitch, roll, depth, brightness, opacity, shadow); false when it is not one.
+// One slot's key (surface, rect, turn, pitch, roll, depth, brightness, opacity, shadow, behind); false when it is not one.
 bool SlotKey(SlotSet* t, const std::wstring& k, const std::wstring& v) {
   if (k == L"surface") {
     UINT w = 0, h = 0;
@@ -157,6 +161,8 @@ bool SlotKey(SlotSet* t, const std::wstring& k, const std::wstring& v) {
   } else if (k == L"shadow") {
     float o = 0.5f;
     if (swscanf_s(v.c_str(), L"%f", &o) == 1) t->shadow = o < 0 ? 0 : o > 1 ? 1 : o;
+  } else if (k == L"behind") {
+    t->behind = v == L"1";
   } else {
     return false;
   }
@@ -380,17 +386,17 @@ DWORD WINAPI Worker(void*) {
       int count = 0;
       while (count < kMaxSlots && s.slot[count].present) ++count;
       Log("overlay: settings %s, surface %ux%u, rect %.3f %.3f %.3f %.3f, image %ls, brightness %.2f, opacity %.2f, "
-          "shadow %.2f, place %s, colour %s, turn %.1f, slots %d (%s), edit %d",
+          "shadow %.2f, place %s, colour %s, turn %.1f, slots %d (%s), edit %d%s",
           s.on ? "on" : "off", one.shapeW, one.shapeH, one.rect[0], one.rect[1], one.rect[2], one.rect[3],
           s.image.c_str(), one.brightness, one.opacity, one.shadow, s.panel ? "panel" : "texture",
           s.colour == 1 ? "linear" : s.colour == 2 ? "screen" : "auto", one.turn, count, s.slotMode ? "on" : "off",
-          s.edit);
+          s.edit, one.behind ? ", behind the game's HUD" : "");
       for (int k = 1; k < count; ++k) {
         const SlotSet& o = s.slot[k];
         Log("overlay:   slot %d: surface %ux%u, rect %.3f %.3f %.3f %.3f, turn %.1f, pitch %.1f, roll %.1f, depth %.3f, "
-            "brightness %.2f, opacity %.2f, shadow %.2f",
+            "brightness %.2f, opacity %.2f, shadow %.2f%s",
             k + 1, o.shapeW, o.shapeH, o.rect[0], o.rect[1], o.rect[2], o.rect[3], o.turn, o.pitch, o.roll, o.depth,
-            o.brightness, o.opacity, o.shadow);
+            o.brightness, o.opacity, o.shadow, o.behind ? ", behind the game's HUD" : "");
       }
     }
     if (!imgPath.empty() && FileTime(imgPath, &t) && CompareFileTime(&t, &imgTime) != 0) {
@@ -909,6 +915,7 @@ struct Pending {
   float turn = 0.0f, pitch = 0.0f;  // degrees, for the size measurement
   int colour = 0;
   bool outline = false;
+  bool behind = false;
 };
 Pending r_pend[kMaxSlots];
 int r_pendCount = 0;
@@ -1296,6 +1303,8 @@ void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
         linear ? "linear light" : "screen colours");
     r_targetLogged = target;
   }
+  // Behind the game's HUD: what it has drawn of it so far; null (nothing yet, or no layer here) is in front, as without.
+  ID3D11ShaderResourceView* hud = p.behind ? HudLayerFor(s.rtv[0]) : nullptr;
   ID3D11Buffer* vb1 = nullptr;
   UINT stride1 = 0, off1 = 0;
   c->IAGetVertexBuffers(1, 1, &vb1, &stride1, &off1);
@@ -1306,7 +1315,7 @@ void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
   }
   if (SUCCEEDED(c->Map(r_look, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
     const float look[8] = {p.brightness, p.opacity, tex.premul ? 1.0f : 0.0f, linear ? 1.0f : 0.0f,
-                           p.outline ? 1.0f : 0.0f, p.vcut, p.shadow, 0.0f};
+                           p.outline ? 1.0f : 0.0f, p.vcut, p.shadow, hud ? 1.0f : 0.0f};
     memcpy(m.pData, look, sizeof(look));
     c->Unmap(r_look, 0);
   }
@@ -1319,11 +1328,12 @@ void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
   c->HSSetShader(nullptr, nullptr, 0);
   c->DSSetShader(nullptr, nullptr, 0);
   c->PSSetShader(r_ps, nullptr, 0);
-  c->PSSetShaderResources(0, 1, &tex.srv);
+  ID3D11ShaderResourceView* const pictures[2] = {tex.srv, hud};
+  c->PSSetShaderResources(0, 2, pictures);
   c->PSSetSamplers(0, 1, &r_samp);
   c->PSSetConstantBuffers(0, 1, &r_look);
   c->RSSetState(r_rsPanel);
-  c->OMSetBlendState(tex.premul ? r_blendPremul : r_blend, nullptr, 0xFFFFFFFF);
+  c->OMSetBlendState(tex.premul || hud ? r_blendPremul : r_blend, nullptr, 0xFFFFFFFF);
   c->OMSetRenderTargets(1, &s.rtv[0], s.dsv);  // the game's colour target and depth, the panel's own depth test
   c->DrawInstanced(4, 1, 0, p.instance);
   Measure(c, p, s.rtv[0]);
@@ -1374,6 +1384,18 @@ void Draw(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, const D3D11_TEXTU
   c->OMSetDepthStencilState(r_ds, 0);
   c->Draw(4, 0);
   Restore(c, s);
+}
+
+// Whether a slot that shows something goes behind the game's HUD: only then is the HUD drawn into its layer.
+bool r_layerWanted = false;
+
+void WantLayer(const Settings& s) {
+  bool want = false;
+  if (s.on && (s.panel || s.slotMode))
+    for (int k = 0; k < (s.slotMode ? kMaxSlots : 1); ++k)
+      if (s.slot[k].present && s.slot[k].behind && r_tex[k].w) want = true;
+  if (r_layerWanted && !want) HudLayerDrop();
+  r_layerWanted = want;
 }
 
 }  // namespace
@@ -1456,6 +1478,7 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
         p.shadow = t.shadow;
         p.colour = s.colour;
         p.outline = s.edit == k + 1;
+        p.behind = t.behind;
         ++r_pendCount;  // drawn after the game's draw of this panel (OverlayAfterPanelDraw)
         swapped = true;
       }
@@ -1478,8 +1501,17 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
     }
     if (game) game->Release();
   }
+  WantLayer(s);
+  if (r_layerWanted) HudLayerOpen(ctx);
   g_overlayBusy = false;
   return swapped;
+}
+
+void OverlayBeforeHudPicture(ID3D11DeviceContext* ctx) {
+  if (!r_layerWanted) return;
+  g_overlayBusy = true;
+  HudLayerOpen(ctx);
+  g_overlayBusy = false;
 }
 
 void OverlayAfterPanelDraw(ID3D11DeviceContext* ctx) {
@@ -1505,5 +1537,6 @@ void OverlayLogStats(bool log) {
   const LONG frames = InterlockedExchange(&g_liveFrames, 0);
   if (log && (r_draws || frames))
     Log("  overlay: %llu panel draws with the picture, %ld live frames from EDEXO", r_draws, frames);
+  HudLayerLogStats(log);
   r_draws = 0;
 }

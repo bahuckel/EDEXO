@@ -27,6 +27,7 @@
 #include "giants.h"
 #include "texfix.h"
 #include "geometry.h"
+#include "hudlayer.h"
 #include "overlay.h"
 
 namespace {
@@ -37,6 +38,10 @@ constexpr uint64_t kKnownPanelVs[] = {
     0x1989E6D3B405FDE0ull,  // the same with the game's "GUI effects" off
     0x925ACEDA0153AA5Bull,  // near a war settlement
 };
+
+// The shader of the cockpit HUD's pictures that are no panels (4 to 15 a frame, some before the first panel). In 56 saved
+// frames of the game it drew nothing else. The build's test harness names one of its own.
+uint64_t g_hudPictureVs = 0x0465548F9DE478A3ull;
 
 // The shapes of the cockpit panel surfaces (width / height; EDWorld: 3072x660, 2200x1800, 1024x1534 scaled to the
 // resolution, 2048x1280).
@@ -61,6 +66,7 @@ struct VsInfo {
   uint64_t hash = 0;
   bool known = false;
   bool adopted = false;
+  bool hudPicture = false;
   UINT probes = 0;
 };
 
@@ -229,6 +235,7 @@ void RecordVs(ID3D11Device* dev, const void* code, SIZE_T size, ID3D11VertexShad
   VsInfo info;
   info.hash = Fingerprint(code, size);
   info.known = IsKnownPanel(info.hash);
+  info.hudPicture = info.hash == g_hudPictureVs;
   AcquireSRWLockExclusive(&g_vsLock);
   (*g_vs)[vs] = info;
   // The bytecode only of the known panel shaders (the geometry dump saves it): every shader's, for the whole session,
@@ -371,6 +378,7 @@ bool OnDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
   Summary();
   VsInfo* vi = g_cur;
   if (!vi) return false;
+  if (vi->hudPicture) OverlayBeforeHudPicture(ctx);
   if (vi->known || vi->adopted) return PanelDraw(ctx, indexCount, instances);
   if (vi->probes < kProbeDraws) {
     ++vi->probes;
@@ -421,6 +429,27 @@ void GuardAfterDraw(ID3D11DeviceContext* ctx) {
   }
 }
 
+bool GuardLayerBegin(ID3D11DeviceContext* ctx) {
+  __try {
+    return HudLayerBegin(ctx);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    g_overlayBusy = false;
+    g_hudLayerOpen = false;
+    Fault("HUD layer");
+    return false;
+  }
+}
+
+void GuardLayerEnd(ID3D11DeviceContext* ctx) {
+  __try {
+    HudLayerEnd(ctx);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    g_overlayBusy = false;
+    g_hudLayerOpen = false;
+    Fault("HUD layer, after");
+  }
+}
+
 void GuardRecordLayout(ID3D11InputLayout* il, const D3D11_INPUT_ELEMENT_DESC* e, UINT n) {
   __try {
     GeomRecordLayout(il, e, n);
@@ -451,6 +480,9 @@ void STDMETHODCALLTYPE H_VSSetShader(ID3D11DeviceContext* ctx, ID3D11VertexShade
 
 // The game wrote a resource on its own context (the texture fix makes a clean copy of it again).
 inline bool Tw(ID3D11DeviceContext* ctx) { return !g_overlayBusy && !g_off && ctx == g_ctx; }
+
+// Whether this draw of the game's is made once more, into the HUD's layer, just before its own (hudlayer.h).
+inline bool Layer(ID3D11DeviceContext* ctx) { return g_hudLayerOpen && Tw(ctx) && GuardLayerBegin(ctx); }
 
 // The texture fix (texfix.h) at a draw of one of its pixel shaders: whether its textures were swapped.
 inline bool Tf(ID3D11DeviceContext* ctx) {
@@ -488,6 +520,10 @@ void STDMETHODCALLTYPE H_DrawIndexed(ID3D11DeviceContext* ctx, UINT count, UINT 
   const bool tf = Tf(ctx);
   g_args = {"DrawIndexed", count, 1, start, 0, base, true};
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, 1);
+  if (Layer(ctx)) {
+    Orig<DrawIndexed_t>(ctx, kSlotDrawIndexed)(ctx, count, start, base);
+    GuardLayerEnd(ctx);
+  }
   Orig<DrawIndexed_t>(ctx, kSlotDrawIndexed)(ctx, count, start, base);
   if (swapped) GuardAfterDraw(ctx);
   if (tf) TexFixAfter(ctx);
@@ -497,6 +533,10 @@ void STDMETHODCALLTYPE H_Draw(ID3D11DeviceContext* ctx, UINT count, UINT start) 
   const bool tf = Tf(ctx);
   g_args = {"Draw", count, 1, start, 0, 0, false};
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, 1);
+  if (Layer(ctx)) {
+    Orig<Draw_t>(ctx, kSlotDraw)(ctx, count, start);
+    GuardLayerEnd(ctx);
+  }
   Orig<Draw_t>(ctx, kSlotDraw)(ctx, count, start);
   if (swapped) GuardAfterDraw(ctx);
   if (tf) TexFixAfter(ctx);
@@ -507,6 +547,10 @@ void STDMETHODCALLTYPE H_DrawIndexedInstanced(ID3D11DeviceContext* ctx, UINT cou
   const bool tf = Tf(ctx);
   g_args = {"DrawIndexedInstanced", count, instances, start, startInstance, base, true};
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, instances);
+  if (Layer(ctx)) {
+    Orig<DrawIndexedInstanced_t>(ctx, kSlotDrawIndexedInstanced)(ctx, count, instances, start, base, startInstance);
+    GuardLayerEnd(ctx);
+  }
   Orig<DrawIndexedInstanced_t>(ctx, kSlotDrawIndexedInstanced)(ctx, count, instances, start, base, startInstance);
   if (swapped) GuardAfterDraw(ctx);
   if (tf) TexFixAfter(ctx);
@@ -518,6 +562,10 @@ void STDMETHODCALLTYPE H_DrawInstanced(ID3D11DeviceContext* ctx, UINT count, UIN
   const bool tf = Tf(ctx);
   g_args = {"DrawInstanced", count, instances, start, startInstance, 0, false};
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, instances);
+  if (Layer(ctx)) {
+    Orig<DrawInstanced_t>(ctx, kSlotDrawInstanced)(ctx, count, instances, start, startInstance);
+    GuardLayerEnd(ctx);
+  }
   Orig<DrawInstanced_t>(ctx, kSlotDrawInstanced)(ctx, count, instances, start, startInstance);
   if (swapped) GuardAfterDraw(ctx);
   if (tf) TexFixAfter(ctx);
@@ -609,6 +657,8 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
     g_combos = new std::map<Combo, ComboStats>();
     QueryPerformanceFrequency(&g_qpf);
     g_lastSummary = GetTickCount64();
+    wchar_t own[24];  // the build's test harness has a shader of its own for the HUD's pictures
+    if (GetEnvironmentVariableW(L"EDEXO_HUD_PICTURE_VS", own, 24)) g_hudPictureVs = _wcstoui64(own, nullptr, 16);
   }
   ID3D11DeviceContext* immediate = ctx;
   if (!immediate) {

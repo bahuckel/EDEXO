@@ -281,6 +281,7 @@ const SLOT_DEFAULTS = Object.freeze({
   brightness: 1,
   opacity: 1,
   shadow: 0.5,
+  behind: false,
 });
 
 /** @type {Readonly<CockpitSettings>} */
@@ -342,11 +343,12 @@ function cleanSlot(patch, base) {
     brightness: has("brightness") ? clampNumber(p.brightness, 0, 2, base.brightness) : base.brightness,
     opacity: has("opacity") ? clampNumber(p.opacity, 0, 1, base.opacity) : base.opacity,
     shadow: has("shadow") ? clampNumber(p.shadow, 0, 1, base.shadow ?? SLOT_DEFAULTS.shadow) : (base.shadow ?? SLOT_DEFAULTS.shadow),
+    behind: has("behind") ? p.behind === true : base.behind === true,
   };
 }
 
 /** The slot fields a patch may carry. */
-const SLOT_KEYS = ["sections", "surface", "x", "y", "width", "height", "turn", "tiltMode", "tilt", "slant", "pitch", "yaw", "roll", "depth", "brightness", "opacity", "shadow"];
+const SLOT_KEYS = ["sections", "surface", "x", "y", "width", "height", "turn", "tiltMode", "tilt", "slant", "pitch", "yaw", "roll", "depth", "brightness", "opacity", "shadow", "behind"];
 
 /**
  * A new slot beside the last one: its size, look and panels, moved to the left by its width, showing the first
@@ -422,6 +424,7 @@ function slotFromIni(v, prefix) {
   // 3D rotate's own values (EDEXO's keys; the DLL reads turn / pitch / roll, which are 0 outside 3D rotate)
   for (const [key, field] of [["rotpitch", "pitch"], ["rotyaw", "yaw"], ["rotroll", "roll"]])
     if (v[prefix + key] !== undefined) out[field] = v[prefix + key];
+  out.behind = v[prefix + "behind"] === "1";
   if (hasRect) [out.x, out.y, out.width, out.height] = rect;
   return out;
 }
@@ -482,6 +485,7 @@ function cockpitIniText(s) {
     `${prefix}brightness = ${num(slot.brightness)}`,
     `${prefix}opacity = ${num(slot.opacity)}`,
     `${prefix}shadow = ${num(slot.shadow)}`,
+    `${prefix}behind = ${slot.behind ? 1 : 0}`,
     `${prefix}sections = ${slot.sections.join(",")}`,
     ];
   };
@@ -495,8 +499,8 @@ function cockpitIniText(s) {
     "; Slot 1 is the top-level keys, slot K the slotK. ones: surface (which panel surface, by its shape at 4K); rect",
     ";   x y width height in that surface's units (the HUD keeps its shape from the width, cut at the height); turn,",
     ";   pitch, roll in degrees (3D rotate; 0 otherwise); depth toward the viewer in the surface's widths; brightness",
-    ";   0..2; opacity 0..1; shadow 0..1 (a dark backing behind it, 0 none); sections (EDEXO's pick; slot 1 empty = the",
-    ";   open overlays'); tiltmode turn | slant | rotate,",
+    ";   0..2; opacity 0..1; shadow 0..1 (a dark backing behind it, 0 none); behind 1 = behind the game's own HUD",
+    ";   (place = panel); sections (EDEXO's pick; slot 1 empty = the open overlays'); tiltmode turn | slant | rotate,",
     ";   tilt and slant in degrees (EDEXO draws them into the page; the DLL skips them), rotpitch / rotyaw / rotroll",
     ";   3D rotate's values kept while another angle is picked (EDEXO's; the DLL skips them).",
     "; giants: 1 writes the colours of every gas giant the game draws to giant_scans.tsv beside this file, for EDEXO.",

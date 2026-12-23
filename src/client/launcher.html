@@ -1024,6 +1024,9 @@
                   <label for="ckDepth" title="Toward you (higher) or back into the cockpit (lower), off the panel's surface. It moves like a real object: closer looks a little bigger and shifts against the cockpit when you look around. In the panel's widths.">Closer / further <output id="ckDepthOut"></output></label>
                   <input type="range" id="ckDepth" min="-1" max="1" step="0.01" />
                 </div>
+                <div class="hud-set-row">
+                  <label title="The game's own panels (messages, contacts, the lower dashboard, the radar) are drawn over this HUD where they overlap. Off: this HUD is drawn over them. For a HUD drawn as its own panel."><input type="checkbox" id="ckBehind" /> Behind the game's HUD</label>
+                </div>
                 <!-- The Electron HUD's swing and slant, per slot (owner 2026-12-15: in place of the DLL's turn). -->
                 <div class="hud-set-row">
                   <label for="ckTiltMode" title="Swing: the panel swings like a door, its far edge going into the picture. Slant: the panel stays the same width and only its lines and text run at the angle. Both drawn with the Elite Style (Look). 3D rotate: the whole HUD turned in the cockpit on three axes, by the game's renderer (any Look).">Angle</label>
