@@ -57,8 +57,8 @@ describe("colour-variant photographs", () => {
   });
 
   it("says nothing about a species nobody has photographed by variant", () => {
-    // Osseus cornibus: still ED-DSN's one photograph (Concha biconcavis was until the owner's Orange, 2026-12-14).
-    expect(resolveSpeciesPhoto(find("Osseus cornibus"), root).photoVariants).toEqual([]);
+    // Stratum frigus: still ED-DSN's one photograph. Once it has a contributed one, name another that has none.
+    expect(resolveSpeciesPhoto(find("Stratum frigus"), root).photoVariants).toEqual([]);
   });
 
   it("does not read a number or a stray suffix as a colour", () => {
@@ -85,8 +85,8 @@ describe("who took the photograph", () => {
       Checked on a species the owner has *not* photographed, since one he has no longer shows an
       ED-DSN image to credit.
     */
-    const p = resolveSpeciesPhoto(find("Osseus cornibus"), root);
-    expect(p.photoUrl).toContain("Osseus-cornibus");
+    const p = resolveSpeciesPhoto(find("Stratum frigus"), root);
+    expect(p.photoUrl).toContain("Stratum-frigus");
     expect(p.photoCreditByUrl?.[p.photoUrl]).toBeUndefined();
     expect(photoContributorFor(root, "Bacterium-vesicula.png")).toBeNull();
   });
