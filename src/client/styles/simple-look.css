@@ -115,6 +115,12 @@
 .simple-card__value {
   color: var(--accent);
 }
+.simple-card__several {
+  margin: 0.1rem 0 0;
+  padding-left: 0.6rem;
+  color: var(--text-dim, var(--text));
+  font-size: var(--fs-xs, 0.75rem);
+}
 .simple-card__species li.simple-card__more {
   display: block;
   color: var(--text-dim, var(--text));

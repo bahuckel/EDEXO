@@ -123,6 +123,21 @@ export function speciesCaptionParts(
   return { genusShow: g, epithet: d };
 }
 
+/**
+ * The genera of which one body can grow several species, all under one biological signal. Every hot star of the system
+ * calls for its own Anemone and all of them grow; of the logged Brain Tree bodies 28 % hold two kinds or more. No other
+ * genus was ever sampled twice on one body, Sinuous Tubers aside (3 of 35 bodies: too few to say it).
+ */
+const SEVERAL_KINDS_GENERA = new Set(["anemone", "brain-tree"]);
+
+export const SEVERAL_KINDS_LINE = "More than one kind can grow here, each is sampled on its own.";
+
+/** Whether a genus's rows get {@link SEVERAL_KINDS_LINE}: two or more of them shown, and not all sampled yet. */
+export function severalKindsCanGrow(items: BodyComputed["matches"]): boolean {
+  const shown = items.filter((m) => !m.unlikely && SEVERAL_KINDS_GENERA.has(m.entry.genusDataDir));
+  return shown.length > 1 && shown.some((m) => m.organicAnalysisComplete !== true);
+}
+
 /** Presence probability, or -1 when the ranking model had no opinion about this row. */
 function presenceOf(m: BodyComputed["matches"][number]): number {
   const p = m.presenceProbabilityPercent;

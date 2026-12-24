@@ -5,7 +5,7 @@ import { SpeciesCard } from "./SpeciesCard";
 import { GenusSpeciesOdds } from "./SpeciesCardBits";
 import { SpeciesRow, orderRows } from "./SpeciesRows";
 import { useRowContext } from "./rowContext";
-import { safeGenusHeadId } from "./speciesMatchHelpers";
+import { SEVERAL_KINDS_LINE, safeGenusHeadId, severalKindsCanGrow } from "./speciesMatchHelpers";
 import { Dialog } from "./ui/Dialog";
 import type { BodyComputed, EstimatedSurfaceTempBand, PlanetScan } from "@shared/types";
 import { memo, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
@@ -142,6 +142,7 @@ export const GenusMatchGroup = memo(function GenusMatchGroup({
         className={`genus-card-collapse-grid${open ? "" : " genus-card-collapse-grid--collapsed"}`}
       >
         <div className="genus-card-collapse-inner">
+          {severalKindsCanGrow(group.items) ? <p className="genus-several-kinds">{SEVERAL_KINDS_LINE}</p> : null}
           {compactCandidateView ? (
             <div className="srows">
               {orderRows(group.items, rowCtx).map((m) => (

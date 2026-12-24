@@ -55,6 +55,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Anemones and Brain Trees with two or more rows: one line above them, in both views. */
+.genus-several-kinds {
+  margin: 0;
+  padding: 0.4rem 0.7rem 0;
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
 /* Codex novelty (B4): a species this commander has never logged. An invitation, not a warning. */
 .species-codex-new {
   margin-left: 0.4rem;

@@ -15,7 +15,7 @@ import { footfallPrice, footfallPriceTitle } from "@shared/footfallValue";
 import { bodyFootfallOf, EMPTY_EXO_FILTER, exoFilterView, hiddenLeader, type ExoFilter } from "@shared/exoFilter";
 import { chanceTone } from "@shared/chanceTone";
 import { gravityFromScan } from "./planetDisplayUtils";
-import { groupedSortedMatches } from "./speciesMatchHelpers";
+import { SEVERAL_KINDS_LINE, groupedSortedMatches, severalKindsCanGrow } from "./speciesMatchHelpers";
 import { GenusTag } from "./BodyGlance";
 
 /** Species shown per genus before "+ n more" (the Advanced look has them all). */
@@ -123,6 +123,7 @@ const SimpleBodyCard = memo(function SimpleBodyCard({
                   })}
                   {more > 0 ? <li className="simple-card__more">+ {more} more</li> : null}
                 </ul>
+                {severalKindsCanGrow(g.items) ? <p className="simple-card__several">{SEVERAL_KINDS_LINE}</p> : null}
               </li>
             );
           })}

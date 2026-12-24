@@ -9,6 +9,7 @@ import type {
   SpeciesProvenance,
 } from "@shared/types";
 import { CopySystemButton } from "./CopySystemButton";
+import { severalKindsCanGrow } from "./speciesMatchHelpers";
 import { Tooltip } from "./ui/Tooltip";
 
 export function FootScanHitBlock({ hit }: { hit: FootScanMatchPayload["hits"][number] }) {
@@ -301,13 +302,14 @@ export function GenusSpeciesOdds({
     const reason =
       first.entry.predictionUnsupported?.reason ??
       "its spawn depends on where the system is, and we have no coordinates for this one";
+    const oneOf = severalKindsCanGrow(items) ? "one or more of:" : "one of:";
     return (
       <p
         className={`genus-species-odds genus-species-odds--ungateable${inCard ? " genus-species-odds--card" : ""}`}
         title={`These shares are normalised inside the genus, so a species the app cannot gate makes every other share wrong too — not only its own. ${reason}.`}
       >
         <span className="genus-species-odds-lead">
-          {confirmed ? "DSS confirmed — one of:" : "If this genus is here, one of:"}
+          {confirmed ? `DSS confirmed — ${oneOf}` : `If this genus is here, ${oneOf}`}
         </span>{" "}
         {scored.map((x, i) => (
           <span key={x.name} className="genus-species-odds-item">
