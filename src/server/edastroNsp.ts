@@ -47,7 +47,7 @@ export const NSP_SOURCE_SIZE_LABEL = "855 MB";
 /** The codex file is rebuilt weekly; asking more often than daily wastes nobody's time but EDAstro's. */
 export const NSP_FETCH_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
-const NSP_ID = /^codex_ent_(gas_clds|small_org|l_(?!type)|s_|spoi|green_)/i;
+const NSP_ID = /^codex_ent_(gas_clds|small_org|[ls]_(?!type)|spoi|green_)/i;
 /** Green gas giant reports ride in the same file but are not phenomena. */
 const GREEN_ID = /^codex_ent_green_/;
 

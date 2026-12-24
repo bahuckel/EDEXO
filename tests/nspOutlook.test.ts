@@ -21,11 +21,12 @@ import { GameStateStore } from "../src/server/gameState.js";
 import type { NspOutlookDTO } from "../src/shared/nspOutlook.js";
 
 describe("which codex entries are phenomena", () => {
-  it("the NSP families, never an L-type star", () => {
+  it("the NSP families, never an L- or S-type star", () => {
     expect(isNspCodexName("$Codex_Ent_Gas_Clds_Light_Name;")).toBe(true);
     expect(isNspCodexName("$Codex_Ent_L_Cry_MetCry_Gr_Name;")).toBe(true);
     expect(isNspCodexName("codex_ent_small_org_moll01_v6_def")).toBe(true);
-    expect(isNspCodexName("$Codex_Ent_L_Type_Name;")).toBe(false);
+    expect(isNspCodexName("codex_ent_s_seed_sdtp01_def")).toBe(true);
+    for (const star of ["L_Type", "S_Type", "S_TypeGiant", "MS_TypeGiant"]) expect(isNspCodexName(`$Codex_Ent_${star}_Name;`)).toBe(false);
     expect(isNspCodexName("$Codex_Ent_Standard_Rocky_No_Atmos_Name;")).toBe(false);
   });
 });

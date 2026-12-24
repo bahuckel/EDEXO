@@ -20,8 +20,8 @@
 import { regionJoinKey } from "./regionMap.js";
 import { NSP_BASE, NSP_NEARBY_FACTOR, NSP_REGION_LIFT, NSP_STAR_LIFT } from "./nspModelData.js";
 
-/** The codex families that are phenomena, by codex id (same as the EDAstro NSP list). Not L-type stars. */
-const NSP_CODEX = /^codex_ent_(gas_clds|small_org|l_(?!type)|s_|spoi)/i;
+/** The codex families that are phenomena, by codex id (same as the EDAstro NSP list). Not L- and S-type stars. */
+const NSP_CODEX = /^codex_ent_(gas_clds|small_org|[ls]_(?!type)|spoi)/i;
 
 /** A `CodexEntry` Name (`$Codex_Ent_Gas_Clds_Light_Name;`) or a codex id that is a phenomenon. */
 export function isNspCodexName(name: string | null | undefined): boolean {
