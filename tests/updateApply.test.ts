@@ -29,8 +29,18 @@ let dir: string;
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "edexo-apply-"));
 });
-// The swap's PowerShell may still be closing in there.
-afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 }));
+// The swap's PowerShell may still be closing in there. Tried again by hand: Node 24's rmSync gives up at once on a file in
+// use, whatever its maxRetries says.
+afterEach(() =>
+  waitFor(() => {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      return true;
+    } catch {
+      return false;
+    }
+  }),
+);
 
 /** Stand-in for the app: a process that is still running when the swap starts, and then ends. */
 function fakeApp(ms: number) {

@@ -14,6 +14,7 @@ import { planKey, type PlanBuild } from "../src/client/engineering/planImport";
 import {
   buildAsShip,
   buildLabel,
+  deleteBuild,
   resetShipBuildCache,
   saveBuild,
   savedBuilds,
@@ -55,6 +56,18 @@ describe("saved builds (shipBuilds)", () => {
     expect(shipBuild(7)?.id).toBe(id);
     expect(targetShips(id)).toEqual([7]);
     expect(buildAsShip(byId(id)).id).toBeLessThan(0);
+  });
+
+  it("deletes one for good, with the target links to it, and leaves the others", () => {
+    const save = (name: string) => saveBuild({ build: build(name), source: "EDSY", text: name, pick: 0, planKey: name });
+    const [gone, kept] = [save("Gone"), save("Kept")];
+    setTarget(7, gone);
+    setTarget(8, kept);
+    deleteBuild(gone);
+    resetShipBuildCache(); // read again from the device
+    expect(savedBuilds().map((b) => b.id)).toEqual([kept]);
+    expect(shipBuild(7)).toBeNull();
+    expect(shipBuild(8)?.id).toBe(kept);
   });
 
   it("takes the 2026-12-19 per-ship builds in as targets", () => {

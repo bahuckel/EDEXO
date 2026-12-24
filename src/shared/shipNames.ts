@@ -11,7 +11,8 @@ export const SHIP_NAMES: Record<string, string> = {
   mamba: "Mamba", diamondback: "Diamondback Scout", diamondbackxl: "Diamondback Explorer", dolphin: "Dolphin",
   independant_trader: "Keelback", typex: "Alliance Chieftain", typex_2: "Alliance Crusader", typex_3: "Alliance Challenger",
   belugaliner: "Beluga Liner", mandalay: "Mandalay", corsair: "Corsair", explorer_nx: "Caspian Explorer",
-  panthermkii: "Panther Clipper Mk II", independent_fighter: "Taipan", federation_fighter: "F63 Condor",
+  panthermkii: "Panther Clipper Mk II", smallcombat01_nx: "Kestrel Mk II", mediumtransport01: "Lynx Highliner",
+  mediumsmuggler01: "Copperhead", anacondamkii: "Anaconda Mk II", independent_fighter: "Taipan", federation_fighter: "F63 Condor",
   empire_fighter: "GU-97", testbuggy: "SRV Scarab", combat_multicrew_srv_01: "SRV Scorpion",
 };
 
@@ -30,11 +31,13 @@ export type PadSize = "S" | "M" | "L";
 export const SHIP_PADS: Record<string, PadSize> = {
   sidewinder: "S", eagle: "S", hauler: "S", adder: "S", viper: "S", viper_mkiv: "S", cobramkiii: "S", cobramkiv: "S",
   cobramkv: "S", vulture: "S", empire_courier: "S", empire_eagle: "S", dolphin: "S", diamondback: "S", diamondbackxl: "S",
+  smallcombat01_nx: "S",
   asp: "M", asp_scout: "M", ferdelance: "M", krait_mkii: "M", krait_light: "M", mamba: "M", python: "M", python_nx: "M",
   type6: "M", type8: "M", lakonminer: "M", federation_dropship: "M", federation_dropship_mkii: "M",
   federation_gunship: "M", independant_trader: "M", typex: "M", typex_2: "M", typex_3: "M", mandalay: "M", corsair: "M",
+  mediumtransport01: "M", mediumsmuggler01: "M",
   type7: "L", type9: "L", type9_military: "L", empire_trader: "L", cutter: "L", federation_corvette: "L", orca: "L",
-  anaconda: "L", belugaliner: "L", explorer_nx: "L", panthermkii: "L",
+  anaconda: "L", belugaliner: "L", explorer_nx: "L", panthermkii: "L", anacondamkii: "L",
 };
 
 /** A ship type's pad; an unknown type's is large (a large pad fits every ship, so no station is offered it can't use). */

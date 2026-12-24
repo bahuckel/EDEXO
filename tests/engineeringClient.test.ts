@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { newEngineering } from "@shared/engineeringState";
-import { shipTypeName } from "@shared/shipNames";
+import { KNOWN_SHIPS } from "@shared/fsdWear";
+import { SHIP_NAMES, SHIP_PADS, shipTypeName } from "@shared/shipNames";
 import { blueprintRolls, brokerModules, coverage, heldOf, isPreEngineered, rollsAbout, tradeCost, tradeable, type EngData, type EngReply } from "../src/client/engineering/engData";
 import { needOf, tradesFor, type Line } from "../src/client/engineering/ShoppingListView";
 import { mergeItems, sameItem, type ListItem } from "../src/client/engineering/useEngineering";
@@ -129,6 +130,17 @@ describe("ship names", () => {
     expect(shipTypeName("Explorer_NX")).toBe("Caspian Explorer");
     expect(shipTypeName("new_ship_mk2")).toBe("New Ship Mk2");
     expect(shipTypeName(null)).toBe("");
+  });
+
+  // A saved Kestrel build read "Smallcombat01 Nx", and the Trader planned large pads for it (owner 2026-12-24).
+  it("has the game's name and the pad of every ship the build data knows", () => {
+    const { ships } = JSON.parse(readFileSync("data/engineering/shipstats.json", "utf8")) as { ships: Record<string, { name: string }> };
+    const types = [...new Set([...Object.keys(ships), ...KNOWN_SHIPS])];
+    expect(types.filter((t) => !SHIP_NAMES[t])).toEqual([]);
+    expect(types.filter((t) => !SHIP_PADS[t])).toEqual([]);
+    expect(["smallcombat01_nx", "mediumtransport01", "mediumsmuggler01", "anacondamkii"].map((t) => `${shipTypeName(t)} ${SHIP_PADS[t]}`)).toEqual([
+      "Kestrel Mk II S", "Lynx Highliner M", "Copperhead M", "Anaconda Mk II L",
+    ]);
   });
 });
 
