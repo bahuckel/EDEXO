@@ -1,22 +1,14 @@
 /**
- * How often "Chance here" came true, for the "why this chance" popover (plan-17102026-1.2.19 F3, owner 2026-10-17).
+ * How often "Chance here" came true, for the "why this chance" popover.
  *
- * Measured on the EDDN year's two held-back samples (`docs/perf/calibration/build_chance_calibration.py`): complete
- * bodies, signal count known, each listed row counted as true when the species was logged on that body. Before a DSS
- * and after one are kept apart — after a DSS the middle bands read high (rows said 65-80 % came true 56 %), and the
- * line says so rather than hiding it.
+ * Measured on a year of EDDN: the bodies where every species is known (as many logged as there are signals), each
+ * listed row counted as true when the species was logged there. The band is looked up by the chance as shown
+ * (chanceWhy.ts), the one the table was built on, so a change to the chances needs a new table.
  *
- * Rebuilt 2026-11-03 (run app48) on the chances as the app shows them since the FSS correction
- * (chanceRecalibration.ts, 1.3.7): before a DSS every band now comes true within about two points of what it says
- * (35-50 % said 42.3, came true 42.7; hold-out D agrees), where 1.2.19's table was fitted on the uncorrected chances.
- *
- * The DSS cells were rebuilt 2026-11-26 on the chances softened per genus after a DSS (chanceRecalibration.ts
- * `dssSoften`): rows said 65-80 % now come true 73 % (were 60 %), rows said 0-10 % 3 % (were 7 %). The band is looked up
- * by the chance as shown (chanceWhy.ts), the one the table was built on.
- *
- * Rebuilt 2026-12-13 (1.4.7) on the eight-genus species split with its refitted FSS maps and after-DSS powers:
- * after a DSS rows said 65-80 % come true 69 % (said 69.8), rows said 0-10 % 2 % (said 2.3); before a DSS every band
- * still within about two points (research-13122026/species-logodds.md §10).
+ * Before a DSS and after one are kept apart. Before one (docs/perf/1.4.10/genus/calib.py) each body counts by how often
+ * its set of genera is on the DSS lists of bodies like it: people land for Stratum, which is on 41 % of the logged
+ * one-signal bodies and on 22 % of the lists. Every band comes true within some two points of what it says. After a DSS
+ * rows said 65-80 % come true 69 % of the time, rows said 0-10 % 2 %.
  *
  * Per genus where its band holds at least `minRows` rows, else all genera together. Read-only: this changes no chance.
  */

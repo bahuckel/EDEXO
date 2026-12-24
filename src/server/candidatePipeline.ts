@@ -36,6 +36,7 @@ import { applyMeasuredOdds } from "./measuredOdds.js";
 import { orderConchaPair } from "./conchaOrder.js";
 import { recalBodyFacts, recalibrateChances } from "./chanceRecalibration.js";
 import { applyTakeoverPower } from "./takeoverPower.js";
+import { genusModelFacts } from "./genusModel.js";
 import { collectResolvedOrganicLockSpeciesIds } from "./organicLocks.js";
 import { ownGenusEvidence } from "../shared/genusEvidence.js";
 
@@ -81,6 +82,9 @@ export function matchCandidates(
   });
 }
 
+const systemCoords = (b: BodyExoState, store: GameStateStore) =>
+  store.systemPositions.get(b.systemAddress) ?? store.remoteSystems.get(b.systemAddress)?.coords ?? null;
+
 /** The fitted tables' inputs for a body (speciesSplit.ts): its scan and record, the system's stars, where it is. */
 export function splitInputsFor(
   b: BodyExoState,
@@ -92,11 +96,30 @@ export function splitInputsFor(
     scan: inputs.scan,
     rec: inputs.rec,
     stars: splitStarsFrom(systemExplorationScanIndex(store, b.systemAddress)),
-    coords: store.systemPositions.get(b.systemAddress) ?? store.remoteSystems.get(b.systemAddress)?.coords ?? null,
+    coords: systemCoords(b, store),
     signals: b.biologicalSignals ?? null,
     catalogue: loadSpatialCatalogue(root),
     root,
   };
+}
+
+/** The facts the genus model reads (genusModel.ts); null after a DSS and without a signal count, where it has no say. */
+export function genusFactsFor(
+  b: BodyExoState,
+  inputs: CandidateInputs,
+  store: GameStateStore,
+  root: string,
+): Record<string, number> | null {
+  const signals = b.biologicalSignals;
+  if (!inputs.scan || b.genusHints?.length || signals == null || !Number.isFinite(signals) || signals < 1) return null;
+  return genusModelFacts({
+    scan: inputs.scan,
+    rec: inputs.rec,
+    byId: systemExplorationScanIndex(store, b.systemAddress),
+    coords: systemCoords(b, store),
+    signals,
+    root,
+  });
 }
 
 /** The ranking model, the floors and every pass that decides which rows are shown; see {@link rankCandidates}. */
@@ -163,7 +186,7 @@ export function rankCandidates(
   db: SpeciesDatabase,
   root: string,
 ): Set<string> {
-  const { scan, ctx } = inputs;
+  const { scan } = inputs;
   const split = rankAndFloor(matches, b, inputs, store, db, root);
   markSampledDespiteUnlikely(matches, b, db);
   // On the chances as shown: the maps were fitted on them (chanceRecalibration.ts; owner, 2026-11-02 and 2026-11-26).
@@ -173,8 +196,8 @@ export function rankCandidates(
     7-signal body). After the map, so the floors and the fitted map see the numbers they were measured on.
   */
   if (!b.genusHints?.length) capGenusTotals(matches);
-  // More candidate genera than signals: each one's chance against the others (takeoverPower.ts).
-  applyTakeoverPower(matches, b, scan, ctx, db, root);
+  // Each genus's chance on this body, against the other candidates for its signals (genusModel.ts, takeoverPower.ts).
+  applyTakeoverPower(matches, b, genusFactsFor(b, inputs, store, root), db, root);
   settleSampledChances(matches, b, db);
   return split;
 }

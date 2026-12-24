@@ -97,10 +97,11 @@ sampling run per genus.
 
 **How likely each species is.** _Chance here_ is a calibrated probability, not a resemblance score.
 It is built from how often a species has actually been recorded at this gravity, temperature,
-pressure, planet class, atmosphere and host star, weighted by how common it is, and normalised
-across the body's candidates, then weighed against how often each genus turns up on bodies like this
-one. Checked on 372,812 bodies other commanders logged on EDDN, where every species on the body is known
-(1.4.0, before a DSS): rows it calls 90–100 % turn up 99.1 % of the time, rows under 10 % 3.5 %.
+pressure, planet class, atmosphere and host star, weighted by how common it is. Which genera are there
+comes from the DSS lists of 2.8 million mapped bodies, read with everything the scans say: the star's age,
+how far a moon is from its planet, the gases, the crust and the place in the galaxy. The chances of a body
+add up to its signals. Checked on 372,812 bodies other commanders logged on EDDN, where every species on the
+body is known (before a DSS): rows it calls 90–100 % turn up 99.9 % of the time, rows under 10 % 1.7 %.
 
 **Which species, once you have mapped it.** After a DSS names the genus, the same posterior
 renormalises inside that genus to say which of its species you are looking at, weighed per genus so it
@@ -524,8 +525,8 @@ No number reaches the screen as a percentage unless it has been checked against 
 
 Every candidate carries a **Chance here** figure — how often a species with this profile turns out to
 actually be on a body like this one. It is the one percentage in the app that has been calibrated
-against real outcomes: on 372,812 EDDN bodies where every species is known (1.4.0), the 90-100 % band
-comes in at 99.1 % and the 0-10 % band at 3.5 % before a DSS.
+against real outcomes: on 372,812 EDDN bodies where every species is known, the 90-100 % band
+comes in at 99.9 % and the 0-10 % band at 1.7 % before a DSS.
 Where more genera could grow than there are signals, the genus chances are checked on DSS lists of systems the fit never
 saw: what the app says is on average about one percentage point from what is there.
 
@@ -533,6 +534,10 @@ Candidates below **1 %** are moved behind _show unlikely_ rather than listed. Th
 first: a list of three where one is right beats a list of one that is wrong. The floor was 5 % until
 1.2.11; measured over 2,960 bodies of every genus, 5 % hid the right species on 25 of them, 1 % on 4,
 for one wrong row more on 2.5 % of the bodies.
+
+Before a DSS a whole genus goes there too when the genus lists of mapped bodies give it less than **0.2 %** against
+the other candidates. On 46,730 mapped bodies the fit never saw, that takes 15 % of the wrong genera out of the list
+and 5 of 120,177 real ones with them. There are never fewer genera listed than signals.
 
 The floor never empties a panel — if nothing clears it, the single best candidate stays — never
 touches a row the model has no opinion about, and never argues with a species you have scanned on

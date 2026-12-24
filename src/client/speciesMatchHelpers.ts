@@ -353,7 +353,7 @@ export function footCatalogBadgeText(confirmations: FootCatalogConfirmation[] | 
 }
 
 export const EXO_PRESENCE_HELP =
-  "Chance here %: the probability this species is one of the ones actually on this body. Bayes over the feeder profiles — how often the species has been seen at this gravity, temperature, pressure, planet class, atmosphere and host star, weighted by how common it is — normalised across the candidates and multiplied by the biological signal count. It is the one number on this row that has been calibrated: on bodies where every genus was sampled, rows it calls 90-100% turn up 97.8% of the time and rows it calls 0-10% turn up 8.9% of the time. Blank when the species has no profile or fewer than 20 observed bodies: unmeasured, not unlikely.";
+  "Chance here %: how likely it is that this species is one of those on this body. It comes from how often the species has been seen at this gravity, temperature, pressure, planet class, atmosphere and star, and, before a DSS, from the genera found on 2.8 million mapped bodies. The chances of a body then add up to its biological signals. Checked on bodies where every species is known, before a DSS: rows it calls 90-100 % turn up 99.9 % of the time, rows under 10 % turn up 1.7 % of the time. Blank when the species has been seen on fewer than 20 bodies: not measured, not unlikely.";
 
 export const EXO_CODEX_VS_EXO_PROFILE_HELP =
   "This species is listed because the body meets its codex conditions. Habitat fit and deck match also need observed bodies for it, and stay blank until enough have been recorded.";

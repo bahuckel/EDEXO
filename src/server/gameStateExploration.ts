@@ -298,6 +298,14 @@ export function mergeExplorationScan(store: GameStateStore, line: JournalLine, t
   }
 }
 
+/** Mapped by this commander, its data sold since or not. */
+const mappedByCommander = (store: GameStateStore, key: string) =>
+  store.dssMappedBodyKeys.has(key) || store.archivedDssMappedBodyKeys.has(key);
+
+/** The game has said how many signals this very body has. A sale takes the FSS mark off, a body from an older cache lacks its own. */
+const hasOwnSignalCount = (store: GameStateStore, key: string) =>
+  store.bodies.get(key)?.ownSignalCount === true || store.fssBodySignalsBodyKeys.has(key) || mappedByCommander(store, key);
+
 /**
  * When a merged `Scan` row establishes a moon's parent planet, pull FSS/DSS/detailed scan data from a sibling
  * if this body was missing it (journal lines can arrive with FSS/DSS on moon B before B's first `Scan`).
@@ -306,13 +314,14 @@ export function syncExoStateFromSiblingMoons(store: GameStateStore, systemAddres
   const sk = bodyKey(systemAddress, bodyId);
   const self = store.bodies.get(sk);
   if (!self) return;
-  const selfRec = store.explorationScans.get(sk) ?? null;
+  // Sold or not: what a body is stays known after its scan is sold.
+  const selfRec = store.physicsExplorationScan(sk);
   let changed = false;
 
   for (const bid of siblingMoonBodyIdsUnified(store, systemAddress, bodyId)) {
     const sib = store.bodies.get(bodyKey(systemAddress, bid));
     if (!sib) continue;
-    const sibRec = store.explorationScans.get(bodyKey(systemAddress, bid)) ?? null;
+    const sibRec = store.physicsExplorationScan(bodyKey(systemAddress, bid));
     if (selfRec && sibRec && !explorationRecordsSimilarForSharedExo(selfRec, sibRec)) continue;
 
     /*
@@ -323,7 +332,7 @@ export function syncExoStateFromSiblingMoons(store: GameStateStore, systemAddres
       the panel would then insist a genus was missing from a body that never had one. Only a body
       the game has not spoken about can inherit a count. See `propagateExoAmongSimilarMoons`.
     */
-    const selfOwnCount = store.fssBodySignalsBodyKeys.has(sk);
+    const selfOwnCount = hasOwnSignalCount(store, sk);
     if (sib.biologicalSignals != null && !selfOwnCount) {
       const n = self.biologicalSignals ?? 0;
       if (sib.biologicalSignals > n) {
@@ -353,7 +362,7 @@ export function syncExoStateFromSiblingMoons(store: GameStateStore, systemAddres
       `dssMappedBodyKeys` is the right test (`dssComplete` no longer propagates between siblings either, owner
       2026-11-11, but a cache from before can still hold a copied one).
     */
-    const selfOwnGenera = store.dssMappedBodyKeys.has(sk);
+    const selfOwnGenera = mappedByCommander(store, sk);
     // Kept apart from this body's own list (review 2026-11-10 A3): a twin's genera are a hint, not its DSS.
     if (sib.genusHints?.length && !selfOwnGenera) {
       const merged = mergeGenusHints(self.siblingGenusHints ?? null, sib.genusHints);
@@ -386,11 +395,11 @@ export function propagateExoAmongSimilarMoons(
   const sourceBody = store.bodies.get(sk);
   if (!sourceBody) return;
 
-  const sourceRec = store.explorationScans.get(sk) ?? null;
+  const sourceRec = store.physicsExplorationScan(sk);
   if (!sourceRec && !store.orbitParentPlanetByBody.has(sk)) return;
 
   for (const bid of siblingMoonBodyIdsUnified(store, systemAddress, sourceBodyId)) {
-    const sibRec = store.explorationScans.get(bodyKey(systemAddress, bid)) ?? null;
+    const sibRec = store.physicsExplorationScan(bodyKey(systemAddress, bid));
     if (sourceRec && sibRec && !explorationRecordsSimilarForSharedExo(sourceRec, sibRec)) continue;
 
     const sibName =
@@ -416,13 +425,13 @@ export function propagateExoAmongSimilarMoons(
      * cannot merge — it is a fact about one body, and the sibling's own is the only one that is
      * about this one.
      */
-    const sibOwnCount = store.fssBodySignalsBodyKeys.has(bodyKey(systemAddress, bid));
+    const sibOwnCount = hasOwnSignalCount(store, bodyKey(systemAddress, bid));
     /**
      * And the same for the genus list: a sibling the commander has DSS'd knows its own genera, and
      * `SAASignalsFound` names all of them. Suggesting a neighbour's extra genus there contradicts
      * the game. See the matching note in {@link syncExoStateFromSiblingMoons}.
      */
-    const sibOwnGenera = store.dssMappedBodyKeys.has(bodyKey(systemAddress, bid));
+    const sibOwnGenera = mappedByCommander(store, bodyKey(systemAddress, bid));
 
     if (mode === "fss_signals") {
       if (sourceBody.biologicalSignals != null && !sibOwnCount)

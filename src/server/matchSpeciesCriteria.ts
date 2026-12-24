@@ -394,19 +394,14 @@ export function speciesMatchesCriteria(
     "506" and clears any minimum a row could write, so the gate could only ever fire on hydrated
     data. `journalPressureToAtm` is the conversion the rest of the app already uses.
 
-    **Soft when it is outside** (a scan without a pressure is a hard miss). A pressure band is a measured separator, not an impossibility: Osseus
+    **Soft when it is outside.** A pressure band is a measured separator, not an impossibility: Osseus
     discus lives above ~0.01 atm on 99 % of its bodies and spiralis below it on 99 %, and the 1 % on
     the wrong side are real plants. A hard gate hid them; this demotes them with the reason shown.
   */
   const rawP = scan.SurfacePressure;
   if (c.surfacePressure && (c.surfacePressure.min !== undefined || c.surfacePressure.max !== undefined)) {
-    if (rawP === undefined || rawP === null) {
-      failures.push({
-        field: "SurfacePressure",
-        card: "surface-pressure",
-        detail: "This species defines a pressure range — need SurfacePressure from the detailed scan.",
-      });
-    } else {
+    // Not measured says nothing about the species: the other gates decide.
+    if (rawP !== undefined && rawP !== null) {
       const p = journalPressureToAtm(rawP);
       const fit = rangeFit(p, c.surfacePressure.min, c.surfacePressure.max);
       const shown = p < 0.01 ? p.toFixed(4) : p.toFixed(3);

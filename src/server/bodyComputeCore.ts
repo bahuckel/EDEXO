@@ -28,7 +28,7 @@ import { getProjectRoot } from "./paths.js";
 import type { GameStateStore } from "./gameState.js";
 import { shownSpeciesMatches, speciesMatchesCriteria } from "./matchSpecies.js";
 import { buildSpeciesMatchContext } from "./speciesMatchContext.js";
-import { candidateInputs, matchCandidates, rankCandidates, splitInputsFor } from "./candidatePipeline.js";
+import { candidateInputs, genusFactsFor, matchCandidates, rankCandidates, splitInputsFor } from "./candidatePipeline.js";
 import { explainChances } from "./chanceWhy.js";
 import { resolveSpeciesPhoto } from "./speciesPhotos.js";
 import { lookupPrice, type PriceIndex } from "./priceList.js";
@@ -448,6 +448,7 @@ export function computeBodyUncached(
   explainChances(matches, b, inputs, root, {
     splitGenera,
     splitInputs: splitGenera.size ? splitInputsFor(b, { ...inputs, scan: mergedScan }, store, root) : null,
+    genusFacts: genusFactsFor(b, inputs, store, root),
   });
   /*
     The collection marker: species where both the corpus and this commander are short of bodies.

@@ -42,6 +42,8 @@ export interface BodyExoState {
   starSystem: string;
   /** From FSSBodySignals Biological Count */
   biologicalSignals: number | null;
+  /** The game gave that count for this very body; a similar twin moon's count never replaces it. */
+  ownSignalCount?: true;
   /** From FSSBodySignals / SAASignalsFound Geological Count (owner, 2026-10-05: the Volcanism field). */
   geologicalSignals?: number | null;
   /** Surface geology codex entries he logged on this body (`codex_ent_fumarole_…` keys). */

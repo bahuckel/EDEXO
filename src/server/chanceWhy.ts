@@ -3,8 +3,9 @@
  * 2026-10-11).
  *
  * The number comes from a chain (the ranking model, the genus prior, the measured odds, the fitted
- * which-of-the-genus tables for eight genera), and a raw term of it — a log-probability — means
- * nothing to a reader. What does: how often this genus grows on bodies like this one, how this species
+ * which-of-the-genus tables for eight genera, the genus model), and a raw term of it — a log-probability — means
+ * nothing to a reader. What does: how often this genus grows on bodies like this one, what about this body
+ * speaks for or against the genus (genusModel.ts: against the usual value on such bodies), how this species
  * compares with the others of its genus on this body field by field, a measured rate where one applies,
  * and how often it has been logged in the region. Each line carries the nudge it gives where there is
  * one (log-odds, + for and − against).
@@ -28,6 +29,7 @@ import { regionalSpeciesCount } from "./regionSpeciesData.js";
 import { REGION_PRIOR_WEIGHT, speciesLogScore, TERM_DAMPING } from "./speciesLikelihood.js";
 import { valueForNumericPath, valueForCategoricalPath } from "./exomasteryBodyValues.js";
 import { splitColumnLabel, splitContributions, splitFacts, type SplitInputs } from "./speciesSplit.js";
+import { genusModelReasons } from "./genusModel.js";
 import { takeoverNote, type TakeoverNote } from "./takeoverPower.js";
 
 export type ChanceWhyLine = NonNullable<SpeciesMatch["chanceWhy"]>[number];
@@ -199,8 +201,11 @@ function regionNudges(rows: SpeciesMatch[], inputs: CandidateInputs & { scan: Pl
 
 const shortPct = (p: number) => `${p.toFixed(p < 10 ? 1 : 0)} %`;
 
-/** More candidates than signals: how often the genus gets one here, and what it read before its rivals were counted. */
+/** How often the genus gets a signal here against its rivals, and its own chance before they were counted. */
 function takeoverLine(genus: string, t: TakeoverNote): string {
+  if (t.candidates <= t.signals) {
+    return `${t.candidates} ${t.candidates === 1 ? "genus" : "genera"} for ${t.signals} signal${t.signals === 1 ? "" : "s"}: with a signal for every candidate, each one is here`;
+  }
   return (
     `${t.candidates} genera compete for ${t.signals} signal${t.signals === 1 ? "" : "s"}: against these rivals ` +
     `${genus} gets one ${shortPct(t.now)} of the time, ${shortPct(t.before)} without counting them (DSS lists, Spansh dump)`
@@ -212,7 +217,12 @@ export function explainChances(
   b: BodyExoState,
   inputs: CandidateInputs,
   root: string,
-  opts: { splitGenera: ReadonlySet<string>; splitInputs: SplitInputs | null },
+  opts: {
+    splitGenera: ReadonlySet<string>;
+    splitInputs: SplitInputs | null;
+    /** What the genus model read (candidatePipeline.ts genusFactsFor); absent where it had no say. */
+    genusFacts?: Readonly<Record<string, number>> | null;
+  },
 ): void {
   const scan = inputs.scan;
   if (!scan) return;
@@ -231,6 +241,9 @@ export function explainChances(
     const split = opts.splitGenera.has(genus) ? opts.splitInputs : null;
     const fields = withinGenus(rows, genus, withScan, split, root);
     const byRegion = regionNudges(rows, withScan, root);
+    const race = rows.map((m) => takeoverNote(m)).find((t) => t != null);
+    // Certain with a signal for every candidate: nothing about the body decided it.
+    const reasons = opts.genusFacts && race && race.candidates > race.signals ? genusModelReasons(root, genus, opts.genusFacts) : [];
     for (const m of rows) {
       const lines: ChanceWhyLine[] = [];
       if (prior) {
@@ -244,6 +257,7 @@ export function explainChances(
           kind: "genus",
         });
       }
+      lines.push(...reasons.map((r) => ({ ...r, kind: "genus" as const })));
       const measured = measuredOddsNote(m, scan, inputs.ctx.systemMainStarClass ?? null);
       if (measured) lines.push({ label: measured, weight: null, kind: "measured" });
       lines.push(...(fields.get(m.entry.id) ?? []));

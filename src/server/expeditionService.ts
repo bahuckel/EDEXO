@@ -504,7 +504,8 @@ export async function expeditionField(
       const prefix = b.name ? systemPrefixOf(b.name) : null;
       const look = prefix ? huntLookupFor(prefix) : null;
       if (look && galaxy) looked.set(boxelKey(b), { prefix: prefix!, sig: lookSig(look) });
-      const s = boxelEV(b, { table, region, genusValue, recorded: rec, visited: vis, barren, systems: lookedUpSize(look, b, deps.root) });
+      const systems = lookedUpSize(look, b, deps.root);
+      const s = boxelEV(b, { table, region, genusValue, recorded: rec, visited: vis, barren, systems });
       const routed = b as typeof b & { detourLy?: number; offLy?: number; t?: number };
       const dto = dtoOf(b, region, s, rec, jumpRangeLy, vis, routed.detourLy);
       if (routed.detourLy != null) {
@@ -563,7 +564,7 @@ export async function expeditionField(
       }
       if (entry) {
         const sp = boxelEVForSpecies(b, {
-          table, region, genus: entry.genus ?? "", speciesId: entry.id, shareInGenus: share, catalogue, recorded: rec, barren,
+          table, region, genus: entry.genus ?? "", speciesId: entry.id, shareInGenus: share, catalogue, recorded: rec, visited: vis, barren, systems,
         });
         dto.speciesBodies = Math.round(sp.bodies * 1000) / 1000;
         if (sp.passesGate) passing++;

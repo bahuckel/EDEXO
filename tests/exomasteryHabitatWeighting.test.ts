@@ -4,6 +4,10 @@ import {
   type ExomasteryProfileV1,
   exomasteryHabitatQualityPercent,
 } from "../src/server/exomasteryProfile.js";
+import { buildExomasteryDetail } from "../src/server/exomasteryDetail.js";
+import { categoricalSimilarity } from "../src/server/exomasteryHabitat.js";
+import { atmoGasValue } from "../src/server/exomasteryBodyValues.js";
+import { shouldOmitExomasterySciencePath } from "../src/server/exomasteryPathHygiene.js";
 
 /** A rollup the scorer reads as "the sample agrees strongly on this value". */
 function tight(mode: number): {
@@ -141,5 +145,37 @@ describe("habitat scoring weights primary conditions over orbital geometry", () 
     )!;
     // One of five primaries outweighs all six orbital paths together.
     expect(onProfile - gravityOff).toBeGreaterThan(onProfile - wholeOrbitOff);
+  });
+});
+
+describe("the journal's words against the profiles'", () => {
+  it("knows a planet class whichever way it is written", () => {
+    const same = (journal: string, profile: string) => categoricalSimilarity(journal, profile, "body.subType");
+    expect(same("High metal content body", "High metal content world")).toBe(1);
+    expect(same("Rocky ice body", "Rocky Ice world")).toBe(1);
+    expect(same("Metal rich body", "Metal-rich body")).toBe(1);
+    expect(same("Rocky body", "Rocky Ice world")).toBe(0);
+    expect(same("Icy body", "Rocky Ice world")).toBe(0);
+  });
+
+  it("reads a two-word gas off the journal's one-word name", () => {
+    const air = { atmosphereComposition: [{ Name: "CarbonDioxide", Percent: 99.01 }, { Name: "SulphurDioxide", Percent: 0.99 }] };
+    expect(atmoGasValue(air as unknown as PlanetScan, null, "Carbon dioxide").v).toBe(99.01);
+    expect(atmoGasValue(air as unknown as PlanetScan, null, "Sulphur dioxide").v).toBe(0.99);
+    expect(atmoGasValue(air as unknown as PlanetScan, null, "Argon").v).toBe(0);
+  });
+
+  it("lists such a gas once in the detail view, against its typical share", () => {
+    const profile = { ...PROFILE, atmosphereComposition: { "Carbon dioxide": tight(99) } };
+    const air = { ...scan(ON_PROFILE), atmosphereComposition: [{ Name: "CarbonDioxide", Percent: 99.01 }, { Name: "Argon", Percent: 0.99 }] };
+    const gases = JSON.stringify(buildExomasteryDetail(profile, air as unknown as PlanetScan, null));
+    expect(gases).toContain("atmosphere:Carbon dioxide");
+    expect(gases).toContain("atmosphere:journal-extra:argon");
+    expect(gases).not.toContain("atmosphere:journal-extra:carbondioxide");
+  });
+
+  it("does not score where on its orbit a body happens to be", () => {
+    for (const p of ["body.argOfPeriapsis", "body.ascendingNode", "body.meanAnomaly"]) expect(shouldOmitExomasterySciencePath(p)).toBe(true);
+    for (const p of ["body.semiMajorAxis", "body.orbitalEccentricity", "body.gravity"]) expect(shouldOmitExomasterySciencePath(p)).toBe(false);
   });
 });

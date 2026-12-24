@@ -4,6 +4,7 @@
 import { NO_VOLCANISM } from "../feeder/parameterImportance.js";
 import { journalStarPrimarySpectralLetter } from "../shared/genusStarColorSoft.js";
 import { journalPressureToAtm, journalSurfaceGravityToG } from "../shared/journalPhysics.js";
+import { atmosphereCompositionKey } from "../shared/scanAtmosphereMatch.js";
 import {
   isFeederHostStarLuminosityPath,
   isFeederHostStarSpectralPath,
@@ -247,11 +248,12 @@ export function atmoGasValue(
   if (isNoAtmosphereScan(scan, rec)) return { v: 0, known: true };
   const raw = journalAtmosphereCompositionArray(scan, rec);
   if (raw == null) return { v: null, known: false };
-  const want = sym.toLowerCase();
+  // The journal writes "CarbonDioxide", the profiles and Spansh "Carbon dioxide": as text, a 99 % body read 0 %.
+  const want = atmosphereCompositionKey(sym);
   for (const m of raw) {
     if (!m || typeof m !== "object") continue;
     const o = m as Record<string, unknown>;
-    const name = String(o.Name ?? o.name ?? "").toLowerCase();
+    const name = atmosphereCompositionKey(String(o.Name ?? o.name ?? ""));
     const pct = journalPercentNumber(o.Percent ?? o.percent);
     if (name === want && pct != null) return { v: pct, known: true };
   }

@@ -230,6 +230,12 @@ describe("expedition: target species", () => {
     });
     expect(none).toEqual({ bodies: 0, passesGate: false });
   });
+
+  it("sizes a species hunt's boxel by its looked-up numbers and leaves out the systems he has flown, as every hunt does", () => {
+    const ctx = { table, region: "Inner Orion Spur", genus: "Stratum", speciesId: "stratum_stratum_paleas", shareInGenus: 0.25, catalogue: cat };
+    expect(boxelEVForSpecies(box(), { ...ctx, systems: 40 }).bodies).toBeCloseTo(0.5, 6);
+    expect(boxelEVForSpecies(box(), { ...ctx, visited: 100 }).bodies).toBeCloseTo(1.25, 6);
+  });
 });
 
 describe("expedition: candidate systems", () => {

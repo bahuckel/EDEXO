@@ -1,12 +1,12 @@
 /**
- * More candidate genera than FSS signals: who gets them (takeoverPower.ts). The rows shown stay as they were, their
- * chances add up to the signals.
+ * More candidate genera than FSS signals: who gets them (takeoverPower.ts). Their chances add up to the signals, and a
+ * genus under 0.2 % goes to the unlikely list.
  */
 import { describe, expect, it } from "vitest";
 import { loadSpeciesDatabase } from "../src/server/snapshot.js";
 import { getProjectRoot } from "../src/server/paths.js";
 import { matchDatabaseToScan } from "../src/server/matchSpecies.js";
-import { rankCandidates } from "../src/server/candidatePipeline.js";
+import { genusFactsFor, rankCandidates } from "../src/server/candidatePipeline.js";
 import { explainChances } from "../src/server/chanceWhy.js";
 import { chancesForSignals } from "../src/server/takeoverPower.js";
 import type { BodyExoState, OrganicGenusLock, PlanetScan, SpeciesDatabase, SpeciesMatch, SpeciesMatchContext } from "../src/shared/types.js";
@@ -54,7 +54,7 @@ const ROCKY = scanOf({
   radius: 1100000,
 } as never);
 
-function run(scan: PlanetScan, signals: number, opts: { locks?: OrganicGenusLock[] } = {}) {
+function run(scan: PlanetScan, signals: number, opts: { locks?: OrganicGenusLock[]; twinHints?: BodyExoState["siblingGenusHints"] } = {}) {
   const b = {
     key: "k",
     bodyName: "Test 2",
@@ -63,6 +63,7 @@ function run(scan: PlanetScan, signals: number, opts: { locks?: OrganicGenusLock
     starSystem: "Test",
     biologicalSignals: signals,
     genusHints: null,
+    siblingGenusHints: opts.twinHints ?? null,
     dssComplete: false,
     scan,
     organicGenusLocks: opts.locks ?? [],
@@ -87,10 +88,11 @@ function run(scan: PlanetScan, signals: number, opts: { locks?: OrganicGenusLock
   for (const m of matches) {
     if (!m.unlikely) genera.set(m.entry.genus, (genera.get(m.entry.genus) ?? 0) + (m.presenceProbabilityPercent ?? 0));
   }
-  explainChances(matches, b, inputs, root, { splitGenera: new Set(), splitInputs: null });
-  const why = (genus: string) =>
-    matches.find((m) => m.entry.genus === genus && !m.unlikely)?.chanceWhy?.filter((l) => l.kind === "calibration").map((l) => l.label);
-  return { matches, genera, why, total: [...genera.values()].reduce((a, p) => a + p, 0) };
+  explainChances(matches, b, inputs, root, { splitGenera: new Set(), splitInputs: null, genusFacts: genusFactsFor(b, inputs, store, root) });
+  const lines = (genus: string, kind: string) =>
+    matches.find((m) => m.entry.genus === genus && !m.unlikely)?.chanceWhy?.filter((l) => l.kind === kind).map((l) => l.label);
+  const why = (genus: string) => lines(genus, "calibration");
+  return { matches, genera, why, lines, total: [...genera.values()].reduce((a, p) => a + p, 0) };
 }
 
 describe("chances for a number of signals", () => {
@@ -103,8 +105,12 @@ describe("chances for a number of signals", () => {
     }
   });
 
-  it("is the plain odds for one signal of two", () => {
-    expect(chancesForSignals([Math.log(4), 0], 1)[0]).toBeCloseTo(0.8, 9);
+  it("moves every genus by the same step in log-odds", () => {
+    const strengths = [Math.log(4), 0, -1];
+    const steps = chancesForSignals(strengths, 1).map((p, i) => Math.log(p / (1 - p)) - strengths[i]!);
+    expect(steps[1]).toBeCloseTo(steps[0]!, 6);
+    expect(steps[2]).toBeCloseTo(steps[0]!, 6);
+    expect(chancesForSignals([Math.log(4), 0], 1)[0]).toBeCloseTo(2 / 3, 6);
   });
 
   it("is certain with a signal for everyone, nothing with none, and stays finite on extreme strengths", () => {
@@ -137,7 +143,7 @@ describe("more candidates than signals", () => {
     }
   });
 
-  it("hides nothing: every shown row keeps at least 1 %", () => {
+  it("keeps every row left in the list at 1 % or more", () => {
     for (const [scan, n] of [[scanOf({}), 1], [ROCKY, 2], [ROCKY, 4]] as const) {
       for (const m of run(scan, n).matches) if (!m.unlikely) expect(m.presenceProbabilityPercent).toBeGreaterThanOrEqual(1);
     }
@@ -153,11 +159,76 @@ describe("more candidates than signals", () => {
   });
 });
 
+describe("a genus the model puts under 0.2 %", () => {
+  /** Rocky, thin CO2, 170 K: the DSS lists have Tubus on almost none of these with one signal. */
+  const NO_TUBUS = scanOf({
+    PlanetClass: "Rocky body",
+    SurfaceTemperature: 170,
+    SurfaceGravity: 1.5,
+    SurfacePressure: 1500,
+    MassEM: 0.004,
+    radius: 1100000,
+  } as never);
+  const folded = (r: ReturnType<typeof run>) =>
+    r.matches.filter((m) => m.unlikely && m.unlikelyReasons?.some((w) => w.detail.includes("has under 0.2 % here")));
+
+  it("goes to the unlikely list with every species of it, and says why", () => {
+    const r = run(NO_TUBUS, 1);
+    expect(r.genera.has("Tubus")).toBe(false);
+    expect(folded(r).length).toBeGreaterThan(1);
+    for (const m of folded(r)) {
+      expect(m.entry.genus).toBe("Tubus");
+      expect(m.presenceProbabilityPercent).toBeLessThanOrEqual(0.2);
+    }
+    // The rivals named are the ones in the list.
+    expect(r.why("Bacterium")![0]).toMatch(new RegExp(`^${r.genera.size} genera compete for 1 signal`));
+  });
+
+  it("stays when the DSS of a twin moon named it", () => {
+    const r = run(NO_TUBUS, 1, { twinHints: [{ Genus: "$Codex_Ent_Tubus_Genus_Name;", Genus_Localised: "Tubus" }] });
+    expect(r.genera.has("Tubus")).toBe(true);
+    expect(folded(r)).toEqual([]);
+  });
+
+  it("never leaves fewer genera than signals", () => {
+    for (const scan of [NO_TUBUS, ROCKY]) for (const n of [1, 2, 3, 4, 5]) expect(run(scan, n).genera.size).toBeGreaterThanOrEqual(n);
+  });
+
+  it("does not fold the rivals of a body whose signals are all sampled", () => {
+    const lock: OrganicGenusLock = {
+      genusSymbol: "$Codex_Ent_Bacterial_Genus_Name;",
+      genusLocalised: "Bacterium",
+      speciesSymbol: "$Codex_Ent_Bacterial_06_Name;",
+      speciesLocalised: "Bacterium Alcyoneum",
+      variantLocalised: "",
+    };
+    expect(folded(run(NO_TUBUS, 1, { locks: [lock] }))).toEqual([]);
+  });
+});
+
+describe("a signal for every candidate", () => {
+  it("is certain, and says so", () => {
+    const { genera, why } = run(scanOf({}), 2);
+    expect(genera.size).toBe(2);
+    for (const p of genera.values()) expect(p).toBeGreaterThan(98);
+    expect(why("Stratum")).toEqual(["2 genera for 2 signals: with a signal for every candidate, each one is here"]);
+  });
+});
+
 describe("why this chance", () => {
   it("names the race", () => {
     expect(run(scanOf({}), 1).why("Stratum")).toEqual([
       expect.stringMatching(/^2 genera compete for 1 signal: against these rivals Stratum gets one \d+ % of the time, \d+ % without/),
     ]);
+  });
+});
+
+describe("what on the body speaks for a genus", () => {
+  const onTheBody = (l: string) => /^(temperature|gravity|pressure|no volcanism|the gases|its star|orbit|rock,|\d)/.test(l);
+
+  it("is named while genera compete, and not once every one is certain", () => {
+    expect(run(scanOf({ SurfaceTemperature: 178 }), 1).lines("Stratum", "genus")!.some(onTheBody)).toBe(true);
+    expect(run(scanOf({ SurfaceTemperature: 178 }), 2).lines("Stratum", "genus")!.some(onTheBody)).toBe(false);
   });
 });
 

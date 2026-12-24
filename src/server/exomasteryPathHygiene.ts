@@ -14,6 +14,8 @@ const NOISE = [
    * readout directly and still reports the tilt as a fact about the planet.
    */
   /\baxial[_ -]?tilt\b/i,
+  // The same for where on its orbit a body is and how that orbit is turned: the ranking scored all three as full terms.
+  /argofperiapsis|ascendingnode|meananomaly/i,
   /\brings?\b/i,
   /\bsystemaddress\b/i,
   /\bsystem_address\b/i,

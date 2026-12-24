@@ -19,6 +19,7 @@
  * never DSS'd. The gate it accused was right: 4 c is 154 K and every Tubus starts at 160.
  */
 import { describe, expect, it, beforeEach } from "vitest";
+import { markBodiesSold } from "../src/server/gameStateSales.js";
 import type { JournalLine } from "../src/shared/types.js";
 
 const SYS = 458177514787;
@@ -224,5 +225,45 @@ describe("moons of one planet that are not twins", () => {
     expect(four_c?.biologicalSignals ?? null).toBeNull();
     expect(four_c?.genusHints ?? []).toEqual([]);
     expect(four_c?.dssComplete ?? false).toBe(false);
+  });
+});
+
+describe("twin moons after their data is sold", () => {
+  const sell = {
+    timestamp: T,
+    event: "MultiSellExplorationData",
+    Discovered: [{ SystemName: "Plio Aip NM-U d3-13", NumBodies: 3 }],
+    BaseValue: 1,
+    Bonus: 0,
+    TotalEarnings: 1,
+  } as unknown as JournalLine;
+
+  it("keep the count the game gave each of them", () => {
+    store.apply(fssSignals(18, "Plio Aip NM-U d3-13 4 b", 3));
+    store.apply(fssSignals(20, "Plio Aip NM-U d3-13 4 c", 2));
+    store.apply(sell);
+    // The sale did take effect: the FSS marks are gone, the count's own is not.
+    expect(store.fssBodySignalsBodyKeys.size).toBe(0);
+    store.apply(moonScan(18, "Plio Aip NM-U d3-13 4 b", 167.038818));
+    store.apply(moonScan(20, "Plio Aip NM-U d3-13 4 c", 154.121689));
+    store.apply(saaSignals(18, "Plio Aip NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
+    expect(body(20)?.biologicalSignals).toBe(2);
+  });
+
+  it("keep it where only a DSS gave it", () => {
+    store.apply(saaSignals(20, "Plio Aip NM-U d3-13 4 c", 2, ["Bacterial", "Tussocks"]));
+    store.apply(saaSignals(18, "Plio Aip NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
+    expect([body(18)?.biologicalSignals, body(20)?.biologicalSignals]).toEqual([3, 2]);
+  });
+
+  it("do not hand a sold moon a neighbour's physics", () => {
+    // 4 c is another world than 4 b, and he marked it sold by hand: its scan is in the archive, its system still open.
+    const other = { ...(moonScan(20, "Plio Aip NM-U d3-13 4 c", 95) as object), PlanetClass: "Icy body", AtmosphereType: "Argon", Atmosphere: "thin argon atmosphere" };
+    store.apply(other as unknown as JournalLine);
+    markBodiesSold(store, [`${SYS}:20`]);
+    expect(store.explorationScans.has(`${SYS}:20`)).toBe(false);
+    store.apply(moonScan(18, "Plio Aip NM-U d3-13 4 b", 167.038818));
+    expect(body(20)?.scan?.PlanetClass).toBe("Icy body");
+    expect(body(20)?.scan?.SurfaceTemperature).toBe(95);
   });
 });

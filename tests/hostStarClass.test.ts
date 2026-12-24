@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { harvardSpectralSlot } from "../src/shared/stellarProximity.js";
 import {
   hostStarClassKey,
   hostStarClassSimilarity,
@@ -67,5 +68,14 @@ describe("hostStarClassSimilarity", () => {
     expect(hostStarHarvardIndex("Y")).toBe(9);
     expect(hostStarHarvardIndex("D")).toBeNull();
     expect(hostStarHarvardIndex("TTS")).toBeNull();
+  });
+});
+
+describe("a black hole on the star ladder", () => {
+  it("has its place whether the journal's letter or the words name it", () => {
+    expect(harvardSpectralSlot("H")).toBe("H");
+    expect(harvardSpectralSlot("Black Hole")).toBe("H");
+    expect(harvardSpectralSlot("SupermassiveBlackHole")).toBe("H");
+    expect(harvardSpectralSlot("K")).toBe("K");
   });
 });

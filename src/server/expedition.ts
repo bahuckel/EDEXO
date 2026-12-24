@@ -437,13 +437,16 @@ export function boxelEVForSpecies(
     shareInGenus: number;
     catalogue: SpatialCatalogue | null;
     recorded?: number;
+    visited?: number;
     barren?: number;
+    /** The boxel's size by its looked-up numbers, as {@link boxelEV} takes it. */
+    systems?: number | null;
   },
 ): { bodies: number; passesGate: boolean } {
   const factor = boxelSpatialFactor(ctx.speciesId, b, ctx.catalogue);
   const passesGate = factor > 0;
   if (!passesGate) return { bodies: 0, passesGate };
-  const s = boxelEV(b, { table: ctx.table, region: ctx.region, genusValue: [], recorded: ctx.recorded, barren: ctx.barren });
+  const s = boxelEV(b, { ...ctx, genusValue: [] });
   const { cell } = evCellFor(ctx.table, ctx.region, b.code);
   const gi = ctx.table.genera.findIndex((g) => genusKey(g) === genusKey(ctx.genus));
   const pGenus = gi >= 0 && cell.dss > 0 ? cell.genera[gi]! / cell.dss : 0;

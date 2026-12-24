@@ -219,7 +219,10 @@ export function onFSSBodySignals(store: GameStateStore, line: JournalLine, ts: s
   if (n === null && !hints && sigArr.length === 0) return;
 
   const b = ensureBody(store.bodies, systemAddress, bodyId, bodyName, store.currentSystem ?? "", ts);
-  if (n !== null) b.biologicalSignals = n;
+  if (n !== null) {
+    b.biologicalSignals = n;
+    b.ownSignalCount = true;
+  }
   const geo = geologicalCount(sigArr);
   if (geo !== null) b.geologicalSignals = geo;
   if (hints) b.genusHints = mergeGenusHints(b.genusHints, hints);
@@ -248,7 +251,10 @@ export function onSAASignalsFound(store: GameStateStore, line: JournalLine, ts: 
   if (n === null && !hints && sigArr.length === 0) return;
 
   const b = ensureBody(store.bodies, systemAddress, bodyId, bodyName, store.currentSystem ?? "", ts);
-  if (n !== null) b.biologicalSignals = n;
+  if (n !== null) {
+    b.biologicalSignals = n;
+    b.ownSignalCount = true;
+  }
   const geo = geologicalCount(sigArr);
   if (geo !== null) b.geologicalSignals = geo;
   if (hints) b.genusHints = hints;

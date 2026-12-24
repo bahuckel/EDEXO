@@ -10,6 +10,7 @@ import type {
 } from "../shared/types.js";
 import { spectralKeysFromJournalStarType } from "../shared/starSpectralKeys.js";
 import { foldSpelling } from "../shared/spelling.js";
+import { planetClassKey } from "../shared/planetClassKey.js";
 import { hostStarClassKey, hostStarClassSimilarity } from "../shared/hostStarClass.js";
 import {
   classifyHostMkPath,
@@ -119,6 +120,11 @@ export function categoricalSimilarity(scanVal: string, profileMode: string, path
     if (a === b) return 1;
     if (a.includes(b) || b.includes(a)) return 0.85;
     return 0;
+  }
+  if (low.includes("subtype") || low.includes("planetclass")) {
+    // "High metal content body" in the journal, "High metal content world" in the profiles.
+    const a = planetClassKey(scanVal);
+    return a && a === planetClassKey(profileMode) ? 1 : 0;
   }
   if (
     /(\bhost\b.*\bstar\b)|(\bexo\.host)|(\bfeeder\b.*host.*star)|(primary[_.\s]*stellar)|(stellar.*spectral.*host)/i.test(

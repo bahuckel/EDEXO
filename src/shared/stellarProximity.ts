@@ -33,8 +33,7 @@ export function harvardSpectralSlot(letterOrLabel: string | null | undefined): s
   const raw = letterOrLabel.trim();
   if (!raw) return null;
   const u = raw.toUpperCase();
-  if (u.includes("BLACK") && u.includes("HOLE")) return "H";
-  if (/\bBLACK\s*HOLE\b/i.test(raw)) return "H";
+  if (u === "H" || (u.includes("BLACK") && u.includes("HOLE"))) return "H";
   if (/\bNEUTRON\b/i.test(raw)) return "N";
   if (/\bWHITE\s+DWARF\b/i.test(raw) || /^D[A-Z]?(\s|$)/i.test(raw)) return "D";
   if (/WOLF[-\s]*RAYET/i.test(raw) || u.startsWith("W")) return "W";

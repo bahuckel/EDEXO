@@ -8,6 +8,7 @@ import type {
   ExomasteryCompositionSummaryDTO,
   ExomasteryStatDetailDTO,
 } from "../shared/types.js";
+import { atmosphereCompositionKey } from "../shared/scanAtmosphereMatch.js";
 import {
   crustMaterialValue,
   atmoGasValue,
@@ -156,10 +157,11 @@ function addJournalExtraCompositionRows(c: ExomasteryDetailContext, rows: Exomas
     });
   }
 
-  const profGasLower = new Set(Object.keys(profile.atmosphereComposition).map((k) => k.toLowerCase()));
+  // By key: the journal's "CarbonDioxide" is the profile's "Carbon dioxide", not a second gas.
+  const profGases = new Set(Object.keys(profile.atmosphereComposition).map(atmosphereCompositionKey));
   for (const name of collectJournalAtmosphereGasNames(scan, rec)) {
     const low = name.toLowerCase();
-    if (profGasLower.has(low)) continue;
+    if (profGases.has(atmosphereCompositionKey(name))) continue;
     const cur = atmoGasValue(scan, rec, name);
     if (!cur.known) continue;
     atmoRows.push({
