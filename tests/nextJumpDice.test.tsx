@@ -76,9 +76,70 @@ describe("the next jump's dice on the server", () => {
     expect(d.birthMass?.from).toBe("dice");
   });
 
+  it("the chances of biology and of a valuable world: by the star the game names, then the honk, gone once all is scanned", () => {
+    const pct = (c: { text: string } | null | undefined) => Number(/≈ (?:< )?([\d.]+) %/.exec(c?.text ?? "")?.[1]);
+    const s = new GameStateStore();
+    const plain = nextJumpDice(s, ROOT, NAME, ADDR, null);
+    expect(plain.biology).toMatchObject({ from: "dice" });
+    expect(plain.biology!.title).not.toContain("main star");
+    s.apply(j({ timestamp: "2026-12-10T09:59:00Z", event: "FSDTarget", Name: NAME, SystemAddress: ADDR, StarClass: "TTS" }));
+    const named = nextJumpDice(s, ROOT, NAME, ADDR, null);
+    expect(named.biology!.title).toContain("(a T Tauri star)");
+    expect(pct(named.biology)).toBeLessThan(pct(plain.biology));
+    // Honked: a lone star.
+    s.apply(j({ timestamp: "2026-12-10T10:00:00Z", event: "FSDJump", StarSystem: NAME, SystemAddress: ADDR, StarPos: [0, 0, 0] }));
+    s.apply(j({ timestamp: "2026-12-10T10:01:00Z", event: "FSSDiscoveryScan", Progress: 0.5, BodyCount: 2, NonBodyCount: 0, SystemName: NAME, SystemAddress: ADDR }));
+    const honked = nextJumpDice(s, ROOT, NAME, ADDR, null);
+    expect(honked.biology!.title).toContain("its honk (2 bodies, 0 rings and belts)");
+    expect(honked.tectonicas).toBeNull();
+    expect(honked.biology).toMatchObject({ text: "< 1 %", band: "low" });
+    // Every body scanned: the system says it itself.
+    for (const [id, name] of [[0, `${NAME} A`], [1, `${NAME} B`]] as const)
+      s.apply(j({ timestamp: "2026-12-10T10:02:00Z", event: "Scan", ScanType: "Detailed", StarSystem: NAME, SystemAddress: ADDR, BodyName: name, BodyID: id, DistanceFromArrivalLS: id * 900, StarType: "TTS", StellarMass: 0.5, SurfaceTemperature: 3300 }));
+    expect(nextJumpDice(s, ROOT, NAME, ADDR, null)).toMatchObject({ biology: null, worlds: null });
+  });
+
+  it("names Stratum Tectonicas only where one such system in ten or more holds it", () => {
+    const s = new GameStateStore();
+    s.apply(j({ timestamp: "2026-12-10T09:59:00Z", event: "FSDTarget", Name: NAME, SystemAddress: ADDR, StarClass: "K" }));
+    const honk = (BodyCount: number) =>
+      s.apply(j({ timestamp: "2026-12-10T10:01:00Z", event: "FSSDiscoveryScan", Progress: 0.1, BodyCount, NonBodyCount: 3, SystemName: NAME, SystemAddress: ADDR }));
+    honk(2);
+    expect(nextJumpDice(s, ROOT, NAME, ADDR, null).tectonicas).toBeNull();
+    honk(30);
+    const cell = nextJumpDice(s, ROOT, NAME, ADDR, null).tectonicas!;
+    expect(cell).toMatchObject({ from: "dice", band: "high" });
+    expect(cell.title).toContain("Stratum Tectonicas");
+  });
+
+  it("while he scans, the chance is that of the bodies left, and gone for what he has found", () => {
+    const pct = (c: { text: string } | null | undefined) => Number(/≈ ([\d.]+) %/.exec(c?.text ?? "")?.[1]);
+    const s = new GameStateStore();
+    const at = () => nextJumpDice(s, ROOT, NAME, ADDR, null);
+    const scan = (id: number, more: Record<string, unknown>) =>
+      s.apply(j({ timestamp: "2026-12-10T10:02:00Z", event: "Scan", ScanType: "Detailed", StarSystem: NAME, SystemAddress: ADDR, BodyName: `${NAME} ${id}`, BodyID: id, DistanceFromArrivalLS: id * 90, ...more }));
+    s.apply(j({ timestamp: "2026-12-10T10:00:00Z", event: "FSDJump", StarSystem: NAME, SystemAddress: ADDR, StarPos: [0, 0, 0] }));
+    s.apply(j({ timestamp: "2026-12-10T10:01:00Z", event: "FSSDiscoveryScan", Progress: 0.1, BodyCount: 21, NonBodyCount: 3, SystemName: NAME, SystemAddress: ADDR }));
+    scan(0, { StarType: "K", StellarMass: 0.7, SurfaceTemperature: 4600 });
+    const whole = at();
+    expect(whole.biology!.title).not.toContain("bodies scanned");
+    for (let id = 1; id <= 10; id++) scan(id, { PlanetClass: "Icy body", Landable: true, AtmosphereType: "None", TerraformState: "" });
+    const half = at();
+    expect(half.biology!.title).toContain("11 of 21 bodies scanned.");
+    expect(pct(half.biology)).toBeLessThan(pct(whole.biology));
+    expect(pct(half.worlds)).toBeLessThan(pct(whole.worlds));
+    // A water world, and signals on another: nothing left to guess for these.
+    scan(11, { PlanetClass: "Water world", Landable: false, AtmosphereType: "Nitrogen", TerraformState: "" });
+    expect(at().worlds).toBeNull();
+    expect(at().biology).not.toBeNull();
+    s.apply(j({ timestamp: "2026-12-10T10:03:00Z", event: "FSSBodySignals", BodyName: `${NAME} 12`, BodyID: 12, SystemAddress: ADDR, Signals: [{ Type: "$SAA_SignalType_Biological;", Type_Localised: "Biological", Count: 2 }] }));
+    scan(12, { PlanetClass: "Rocky body", Landable: true, AtmosphereType: "CarbonDioxide", TerraformState: "" });
+    expect(at().biology).toBeNull();
+  });
+
   it("a hand-named system has no dice: nothing to show without his own data", () => {
     const d = nextJumpDice(new GameStateStore(), ROOT, "Sol", 10477373803, null);
-    expect(d).toMatchObject({ dice: false, age: null, bodies: null, birthMass: null, metal: null });
+    expect(d).toMatchObject({ dice: false, age: null, bodies: null, birthMass: null, metal: null, biology: null, worlds: null });
   });
 });
 
@@ -107,6 +168,9 @@ describe("the grid on the Next jump HUD", () => {
     metal: { text: "High metal", title: "boxel", from: "boxel", band: "high" },
     birthMass: { text: "1.21 M☉", title: "dice", from: "dice", band: "highest" },
     nebula: { text: "Lazurite Nebula", title: "list", from: "list", band: "highest" },
+    biology: { text: "≈ 42 %", title: "odds", from: "dice", band: "high" },
+    worlds: { text: "≈ 9.1 %", title: "odds", from: "dice" },
+    tectonicas: { text: "≈ 18 %", title: "odds", from: "dice", band: "high" },
   };
 
   it("off by default: asks nothing, shows nothing", async () => {
@@ -117,7 +181,7 @@ describe("the grid on the Next jump HUD", () => {
     expect(host.querySelector<HTMLElement>('[data-f="dice"]')!.hidden).toBe(true);
   });
 
-  it("on: asks once for the system and shows four cells, the dice's dimmer", async () => {
+  it("on: asks once for the system and shows its cells, the dice's dimmer", async () => {
     localStorage.setItem("edexoHudNextDice", "1");
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(answer)));
     vi.stubGlobal("fetch", fetchMock);
@@ -133,16 +197,18 @@ describe("the grid on the Next jump HUD", () => {
     expect(String((fetchMock.mock.calls[0] as unknown as [string])[0])).toContain("/api/hud/next-dice?name=Other%20AB-C%20d1-2");
     const grid = host.querySelector<HTMLElement>('[data-f="dice"]')!;
     expect(grid.hidden).toBe(false);
-    // The four cells, and the planetary nebula across both columns (owner 2026-12-11).
-    expect(grid.querySelectorAll(".jump__dice-c")).toHaveLength(5);
-    expect(grid.querySelector(".jump__dice-c--wide")?.textContent).toContain("Lazurite Nebula");
+    // Six cells, then Stratum Tectonicas and the planetary nebula across both columns.
+    expect(grid.querySelectorAll(".jump__dice-c")).toHaveLength(8);
+    expect(grid.textContent).toContain("Biology ≈ 42 %");
+    expect(grid.textContent).toContain("ELW/WW/AW ≈ 9.1 %");
+    expect([...grid.querySelectorAll(".jump__dice-c--wide")].map((c) => c.textContent)).toEqual([expect.stringContaining("Stratum Tectonicas"), expect.stringContaining("Lazurite Nebula")]);
     expect(grid.textContent).toContain("4,210 My");
     expect(grid.textContent).toContain("1.21 M☉");
-    expect(grid.querySelectorAll(".jump__dice-c--dice")).toHaveLength(2);
+    expect(grid.querySelectorAll(".jump__dice-c--dice")).toHaveLength(5);
     // Coloured as on the System card (owner 2026-12-11): each cell with a band carries it; bodies has none.
     expect(grid.querySelector(".jump__dice-c--band-mid")?.textContent).toContain("4,210 My");
     expect(grid.querySelector(".jump__dice-c--band-high")?.textContent).toContain("High metal");
     expect(grid.querySelector(".jump__dice-c--band-highest")?.textContent).toContain("1.21 M☉");
-    expect(grid.querySelectorAll('[class*="jump__dice-c--band-"]')).toHaveLength(4);
+    expect(grid.querySelectorAll('[class*="jump__dice-c--band-"]')).toHaveLength(6);
   });
 });

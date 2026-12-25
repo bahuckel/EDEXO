@@ -222,10 +222,11 @@ every jump, and the map pin beside a system's name shows it on the galaxy map.
   carbon giants), with a **scoop dot** after it (green scoopable, purple not, rings for likely), checked against
   the stars you scanned; for a system nobody has scanned, what systems like it hold (**planets 66 % · ≈ 15**:
   the share with planets and the bodies when there are some, by the main star seen or predicted — a predicted
-  Wolf-Rayet system has planets about one time in ten; a gas giant in 38 %; measured on 7.36 million fully scanned
-  systems of the EDDN year) and its chance of biology, both leaning
-  toward what the boxel's systems you scanned hold and lower for a very young d or e system (under about
-  100 million years by its dice or the boxel's age); **He-rich N %** where the boxel's gas giants read enough helium
+  Wolf-Rayet system has planets about one time in ten; a gas giant in 38 %), its chance of an Earth-like, water or
+  ammonia world, and its chance of biology, with Stratum Tectonicas named where one such system in ten holds it: by
+  the main star, the boxel's metallicity, its dice and the honk's counts, measured on 6.6 million systems scanned
+  whole in the EDDN year, and lower for a very young d or e system (under about 100 million years by its dice or the
+  boxel's age); **He-rich N %** where the boxel's gas giants read enough helium
   (from your scans or EDAstro's 85,000 boxels); a **Star type** filter that finds predicted stars too, and **Nobody
   logged** for first discoveries; a Distance column from where you are; optional
   **Dice columns**: each system's arrival-star birth mass and how its age is made (window, young, old); a Flying strip with the next system, the order and the run, which copies the

@@ -9,7 +9,7 @@
  * here: it says where a looked-up system's data came from and stays automatic.
  */
 
-export const SYSTEM_CARD_CHIPS = ["kind", "region", "metal", "honk", "first", "nebula", "age", "bodies", "birthMass"] as const;
+export const SYSTEM_CARD_CHIPS = ["kind", "region", "metal", "honk", "first", "nebula", "age", "bodies", "birthMass", "biology", "worlds"] as const;
 export type SystemCardChip = (typeof SYSTEM_CARD_CHIPS)[number];
 /** Where the second row starts, as an item of the order (moved up and down like a chip). */
 export const SYSTEM_CARD_ROW_BREAK = "row2";
@@ -32,6 +32,8 @@ export const SYSTEM_CARD_CHIP_LABEL: Record<SystemCardChip, string> = {
   bodies: "Bodies",
   birthMass: "Birth mass",
   nebula: "Planetary nebula",
+  biology: "Chance of biology",
+  worlds: "Chance of ELW, WW, AW",
 };
 
 export const SYSTEM_CARD_CHIP_HINT: Record<SystemCardChip, string> = {
@@ -44,15 +46,17 @@ export const SYSTEM_CARD_CHIP_HINT: Record<SystemCardChip, string> = {
   bodies: "Your discovery scan's count, else other commanders' data, else what systems with its dice hold",
   birthMass: "The arrival star's mass at birth, from the system's dice",
   nebula: "Shown for a planetary nebula on EDAstro's list, or the chance of one when its young dead arrival star's age is known",
+  biology: "How often a system like it holds biology: by its main star, metallicity and dice, and the honk's counts; while you scan, the bodies left. Stratum Tectonicas is named beside it from 10 %. Gone once some is found or every body is scanned",
+  worlds: "How often a system like it holds an Earth-like, water or ammonia world, the same way",
 };
 
 /**
- * The card as it always was: the five chips on one row; the HUD's three switched on in the gear, under them. The
+ * The card as it always was: the five chips on one row; the HUD's five switched on in the gear, under them. The
  * planetary nebula chip (owner 2026-12-11) is on: it shows only in a system that has one or may have one.
  */
 export const DEFAULT_SYSTEM_CARD_CHIPS: SystemCardChipsPrefs = {
-  order: ["kind", "region", "metal", "honk", "first", "nebula", SYSTEM_CARD_ROW_BREAK, "age", "bodies", "birthMass"],
-  off: ["age", "bodies", "birthMass"],
+  order: ["kind", "region", "metal", "honk", "first", "nebula", SYSTEM_CARD_ROW_BREAK, "age", "bodies", "birthMass", "biology", "worlds"],
+  off: ["age", "bodies", "birthMass", "biology", "worlds"],
 };
 
 const isChip = (v: unknown): v is SystemCardChip => typeof v === "string" && (SYSTEM_CARD_CHIPS as readonly string[]).includes(v);

@@ -49,6 +49,18 @@ describe("a sold system's body count", () => {
     expect(s.systemBodyCount(SYS)).toBe(13);
   });
 
+  it("a live honk keeps its rings and belts, through the cache too; one without them has none", () => {
+    const s = new GameStateStore();
+    s.apply(jump);
+    s.apply(j({ ...(honk as unknown as Record<string, unknown>), NonBodyCount: 7 }));
+    expect(s.fssDiscoveryScanBySystem.get(SYS)).toMatchObject({ bodyCount: 12, nonBodies: 7 });
+    const back = new GameStateStore();
+    expect(hydrateJournalMergePayload(back, JSON.parse(JSON.stringify(serializeJournalMergePayload(s))))).toBe(true);
+    expect(back.fssDiscoveryScanBySystem.get(SYS)?.nonBodies).toBe(7);
+    s.apply(j({ ...(honk as unknown as Record<string, unknown>), NonBodyCount: undefined }));
+    expect(s.fssDiscoveryScanBySystem.get(SYS)).not.toHaveProperty("nonBodies");
+  });
+
   it("is none for a system never honked", () => {
     expect(new GameStateStore().systemBodyCount(SYS)).toBeNull();
   });

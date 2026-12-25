@@ -1445,7 +1445,7 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
 .jump__boxel-v {
   color: var(--bio);
 }
-/* The next jump's dice (plan-1.4.6 §89): 2×2 under the route line; a value from the dice is dimmer than a real one. */
+/* The next jump's dice: two columns under the route line; a value from the dice is dimmer than a real one. */
 .jump__dice {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -6,7 +6,7 @@ import { localOnly, requestIsFromThisPc } from "../lanAuth.js";
 import { BOXEL_MAX_ROWS, boxelSystems, boxelTable, previousBoxelsPage, type SystemStats } from "../boxel.js";
 import { boxelIndexOf, parseBoxel, type SavedBoxelDTO } from "../../shared/boxel.js";
 import { shortestBoxelOrder } from "../../shared/boxelOrder.js";
-import { bioOddsOf } from "../../shared/bioByAgePath.js";
+import { systemHoldsOf } from "../systemHolds.js";
 import { planetOddsOf } from "../../shared/planetOdds.js";
 import { systemDiceOf } from "../../shared/systemDice.js";
 import {
@@ -31,7 +31,7 @@ import { loadSpatialCatalogue } from "../spatialCatalogue.js";
 import { loadReplacedTable, nearReplaced, noteOwnReplaced, ownReplaced, ownReplacedVersion } from "../boxelReplacedMap.js";
 import { boxelHeliumOf, loadHeliumTable, systemHeliumOf } from "../boxelHelium.js";
 import { boxelMetalOf, loadMetalTable, scansMetalFactor } from "../boxelMetal.js";
-import { systemMetalAnswer } from "../systemMetal.js";
+import { heliumMetalOf, systemMetalAnswer } from "../systemMetal.js";
 import { logBoxelStarMisses } from "../boxelStarMissLog.js";
 import type { GameStateStore } from "../gameState.js";
 import { getCachedSpeciesDatabase } from "../speciesDb.js";
@@ -434,9 +434,11 @@ export function registerBoxelRoutes(
           if (check?.misses.length) logBoxelStarMisses(b.prefix, check.misses, scans);
           return check;
         },
-        bioOdds: (b) => {
+        holds: (b) => {
           const frame = boxelFrameFor(b.prefix);
-          return frame ? (n) => bioOddsOf(frame.code, frame.base | (BigInt(n) << frame.shift)) : null;
+          if (!frame) return null;
+          const helium = heliumMetalOf(store, ctx.root, b.prefix, frame.code, frame.base);
+          return (n, at) => systemHoldsOf(frame.code, frame.base | (BigInt(n) << frame.shift), { ...at, metal: at.metal ?? helium });
         },
         planetOdds: (b) => {
           const frame = boxelFrameFor(b.prefix);

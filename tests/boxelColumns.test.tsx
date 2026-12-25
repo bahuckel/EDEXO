@@ -11,6 +11,7 @@ import { act } from "react";
 import { boxelColumns } from "../src/client/boxel/boxelColumns";
 import { predictedStarKeys } from "../src/client/boxel/boxelLabels";
 import type { BoxelTableRowDTO } from "../src/shared/boxel";
+import { holdsWith } from "./helpers/holds";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -302,17 +303,20 @@ describe("the Biology column", () => {
     return host.textContent ?? "";
   };
 
-  it("gives a system with nothing recorded the chance its age path holds biology (owner 2026-11-28)", () => {
-    const young = row({ bio: null, bioOdds: { chance: 0.0594, path: "young", third: "light", average: 0.0325 } });
-    expect(shown(young)).toBe("≈ 5.9 %");
-    expect(bio.value(young)).toBe(0.0594);
+  it("gives a system with nothing recorded the chance such systems hold biology", () => {
+    const young = row({ bio: null, bioOdds: { chance: 0.42, path: "young", third: "light", average: 0.32 }, holds: holdsWith(0.4, { average: { ...holdsWith(0.32).average }, star: "K", predicted: true, metal: true }) });
+    expect(shown(young)).toBe("≈ 42 %");
+    expect(bio.value(young)).toBe(0.42);
     const cell = host.querySelector("[title]")!;
     expect(cell.className).toContain("boxel-bio-likelier");
     expect(cell.getAttribute("title")).toContain(
-      "By its address it is a young system, its arrival star born among the lightest third of its mass code: 5.9 % of such systems hold a body with biology",
+      "Body with biology 42 % (32 %)",
     );
-    expect(cell.getAttribute("title")).toContain("against 3.3 % for every system of this mass code");
-    // Path A in e is less likely than the average: not marked.
+    expect(cell.getAttribute("title")).toContain("Told by its main star (a K star, predicted), the boxel's metallicity, its dice.");
+    expect(cell.getAttribute("title")).toContain("Its dice: a young system, its star born among the lightest third of its mass code.");
+    // Stratum Tectonicas is named from one system in ten on.
+    expect(shown(row({ bio: null, bioOdds: { chance: 0.42, path: "young", average: 0.32 }, holds: holdsWith(0.4, { tectonicas: 0.18 }) }))).toBe("≈ 42 % Tec 18 %");
+    // Less likely than the average: not marked.
     shown(row({ bio: null, bioOdds: { chance: 0.0215, path: "A", average: 0.0325 } }));
     expect(host.querySelector("[title]")!.className).not.toContain("boxel-bio-likelier");
   });
@@ -326,6 +330,41 @@ describe("the Biology column", () => {
     expect(bio.value(seen)).toBe(1002);
     expect(shown(row({ bio: null }))).toBe("—");
     expect(bio.value(row({ bio: null }))).toBeNull();
+  });
+});
+
+describe("the Notable column", () => {
+  const notable = boxelColumns({
+    byId: new Map(),
+    order: new Map(),
+    knownMax: new Map(),
+    openRow: () => undefined,
+    patch: async () => undefined,
+    setCutAsk: () => undefined,
+  }).find((c) => c.key === "notable")!;
+  const shown = (r: BoxelTableRowDTO) => {
+    act(() => root.render(<>{notable.render(r)}</>));
+    return host.textContent ?? "";
+  };
+
+  it("gives a system nobody has scanned the chance of a valuable world, marked where it is likelier", () => {
+    const likely = row({ notables: [], bodies: null, holds: holdsWith(0.3, { valuable: 0.24, star: "F" }) });
+    expect(shown(likely)).toBe("≈ 24 %");
+    expect(notable.value(likely)).toBe(0.24);
+    const cell = host.querySelector("[title]")!;
+    expect(cell.className).toContain("boxel-bio-likelier");
+    expect(cell.getAttribute("title")).toContain("Earth-like, water or ammonia world 24 % (10 %)");
+    expect(cell.getAttribute("title")).toContain("Told by its main star (an F star), its dice.");
+    shown(row({ notables: [], bodies: null, holds: holdsWith(0.3) }));
+    expect(host.querySelector("[title]")!.className).not.toContain("boxel-bio-likelier");
+  });
+
+  it("says nothing of the kind once its bodies are known", () => {
+    expect(shown(row({ notables: [], bodies: { scanned: null, total: 9 }, holds: holdsWith(0.3) }))).toBe("—");
+    expect(shown(row({ notables: [], bodies: null }))).toBe("—");
+    // What is recorded comes first.
+    const found = row({ bodies: null, notables: [{ kind: "water", n: 2 }], holds: holdsWith(0.3) } as Partial<BoxelTableRowDTO>);
+    expect(notable.value(found)).toBe(2);
   });
 });
 

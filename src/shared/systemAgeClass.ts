@@ -21,6 +21,7 @@
 import type { MassCode } from "./boxelAdvice.js";
 import type { BioOdds } from "./bioByAgePath.js";
 import type { PlanetOdds } from "./planetOdds.js";
+import type { SystemHolds } from "./systemHolds.js";
 import {
   MASS_BAND, replacedYoungAge, systemAges, YOUNG_RULE_FROM_MASS, type AgeWindow, type AgeWindows,
 } from "./stellarClass.js";
@@ -100,12 +101,17 @@ export function systemAgeClass(
 }
 
 /**
- * What a system of each age class holds against what its dice and main star say (the app's odds before this:
- * bioOddsOf, planetOddsOf with planetMixOf by the main star), as a factor: fitted on one half of the EDDN year's
- * fully scanned d and e systems' boxels, judged on the other (docs/perf/boxel-props-02122026/age_odds_fit.ts).
+ * What a system of each age class holds against what its dice, main star and boxel say (planetOddsOf with planetMixOf
+ * by the main star; server/systemHolds.ts), as a factor: the bodies fitted on one half of the EDDN year's fully scanned
+ * d and e systems' boxels and judged on the other; the kinds of world and biology on all of them, by the scan's age
+ * (under 200 My, the journal's own figure for a dice age under 100), with "likely" between the two as the bodies have it.
  */
 export interface AgeFactors {
   bio: number;
+  landAtm: number;
+  valuable: number;
+  terra: number;
+  tectonicas: number;
   planetShare: number;
   withPlanets: number;
   bodies: number;
@@ -119,14 +125,14 @@ export interface AgeFactors {
 // odds (they leave the bare ones to the classes above). Classes under 200 systems stay at 1.
 export const AGE_FACTORS: Record<"d" | "e", Record<AgeClass, AgeFactors>> = {
   d: {
-    veryYoung: { bio: 0.224, planetShare: 0.657, withPlanets: 0.585, bodies: 0.505, gasGiantShare: 1 },
-    likelyVeryYoung: { bio: 0.706, planetShare: 0.825, withPlanets: 1, bodies: 0.819, gasGiantShare: 1 },
-    older: { bio: 1.008, planetShare: 1.002, withPlanets: 1, bodies: 1.004, gasGiantShare: 1 },
+    veryYoung: { bio: 0.22, landAtm: 0.24, valuable: 0.49, terra: 0.35, tectonicas: 0.18, planetShare: 0.657, withPlanets: 0.585, bodies: 0.505, gasGiantShare: 1 },
+    likelyVeryYoung: { bio: 0.7, landAtm: 0.71, valuable: 0.8, terra: 0.75, tectonicas: 0.7, planetShare: 0.825, withPlanets: 1, bodies: 0.819, gasGiantShare: 1 },
+    older: { bio: 1, landAtm: 1, valuable: 1, terra: 1, tectonicas: 1, planetShare: 1.002, withPlanets: 1, bodies: 1.004, gasGiantShare: 1 },
   },
   e: {
-    veryYoung: { bio: 0.53, planetShare: 0.899, withPlanets: 0.752, bodies: 0.718, gasGiantShare: 1 },
-    likelyVeryYoung: { bio: 0.842, planetShare: 0.888, withPlanets: 0.964, bodies: 0.883, gasGiantShare: 1 },
-    older: { bio: 1.226, planetShare: 1.067, withPlanets: 1.126, bodies: 1.144, gasGiantShare: 1 },
+    veryYoung: { bio: 0.61, landAtm: 0.65, valuable: 0.89, terra: 0.72, tectonicas: 0.27, planetShare: 0.899, withPlanets: 0.752, bodies: 0.718, gasGiantShare: 1 },
+    likelyVeryYoung: { bio: 0.86, landAtm: 0.86, valuable: 0.97, terra: 0.89, tectonicas: 0.86, planetShare: 0.888, withPlanets: 0.964, bodies: 0.883, gasGiantShare: 1 },
+    older: { bio: 1.17, landAtm: 1.12, valuable: 1.06, terra: 1.1, tectonicas: 1.17, planetShare: 1.067, withPlanets: 1.126, bodies: 1.144, gasGiantShare: 1 },
   },
 };
 
@@ -138,6 +144,25 @@ export function bioOddsByAge(o: BioOdds, code: MassCode, a: SystemAgeClass | nul
   const f = a && (code === "d" || code === "e") ? AGE_FACTORS[code][a.cls] : null;
   if (!f || !a) return o;
   return { ...o, chance: r4(clamp01(o.chance * f.bio)), age: a };
+}
+
+/** `h` for a system of age class `a`; as it was with none, or once honked (the body count tells most of it already). */
+export function holdsByAge(h: SystemHolds, code: MassCode, a: SystemAgeClass | null | undefined): SystemHolds {
+  const f = a && h.bodies == null && (code === "d" || code === "e") ? AGE_FACTORS[code][a.cls] : null;
+  if (!f || !a) return h;
+  const by = (x: number, k: number) => r4(clamp01(x * k));
+  return {
+    ...h,
+    bio: by(h.bio, f.bio),
+    landAtm: by(h.landAtm, f.landAtm),
+    valuable: by(h.valuable, f.valuable),
+    elw: by(h.elw, f.valuable),
+    ww: by(h.ww, f.valuable),
+    aw: by(h.aw, f.valuable),
+    terra: by(h.terra, f.terra),
+    tectonicas: by(h.tectonicas, f.tectonicas),
+    age: a,
+  };
 }
 
 /** `o` for a system of age class `a` (none: `o` as it was). */

@@ -14,6 +14,7 @@
  */
 import { metalLine, withMetalMix, type BoxelMetal, type MetalLevel } from "./metallicity.js";
 import { ageClassLine, type SystemAgeClass } from "./systemAgeClass.js";
+import { holdsBasis, type SystemHolds } from "./systemHolds.js";
 import { PLANET_ODDS, type PlanetStatsRow } from "./planetOddsTable.js";
 import { PLANET_MIX } from "./planetMixTable.js";
 import { agePathOfRolls, systemRolls } from "./stellarPlacement.js";
@@ -152,9 +153,12 @@ export interface PlanetOdds extends PlanetStats {
  * explains a quarter of the gas giants' spread in d (the sector 7 %). Its other systems' mean departure from their own
  * odds, shrunk by n / (n + 8), sharpens an unscanned system's: on the EDDN year's fully scanned systems, judged on half
  * the boxels with k fitted on the other, the body count's error falls 3-8 % and "a gas giant" 5-10 % (Brier d 0.224 →
- * 0.202, c 0.229 → 0.214; docs/perf/procgen-sample-01122026/bodies_sharpen.ts).
+ * 0.202, c 0.229 → 0.214). Most of that is the boxel's metallicity: where that is known already (`metal`), n / (n + 8)
+ * trusts a few systems too much (c: the body count's error 7.98 against 7.95 with the boxel left out) and n / (n + 32)
+ * is best in b to e, for the gas giants as well.
  */
 export const SHARPEN_K = 8;
+export const SHARPEN_K_METAL = 32;
 export interface KnownBodies {
   /** The system's own odds by its dice. */
   odds: PlanetStats;
@@ -169,7 +173,7 @@ export interface KnownBodies {
 export function sharpenByBoxel(o: PlanetOdds, known: readonly KnownBodies[], gasGiants = true): PlanetOdds {
   if (!known.length) return o;
   const n = known.length;
-  const w = n / (n + SHARPEN_K);
+  const w = n / (n + (o.metal ? SHARPEN_K_METAL : SHARPEN_K));
   const dBodies = (w * known.reduce((t, k) => t + (k.bodies - k.odds.bodies), 0)) / n;
   const dShare = gasGiants ? (w * known.reduce((t, k) => t + ((k.hasGasGiant ? 1 : 0) - k.odds.gasGiantShare), 0)) / n : 0;
   const bodies = Math.max(1, o.bodies + dBodies);
@@ -182,6 +186,20 @@ export function sharpenByBoxel(o: PlanetOdds, known: readonly KnownBodies[], gas
     bodies: Math.round(bodies * 10) / 10,
     gasGiantShare: Math.round(gasGiantShare * 1000) / 1000,
     boxel: { systems: n, bodies: Math.round(dBodies * 10) / 10, gasGiantShare: Math.round(dShare * 1000) / 1000 },
+  };
+}
+
+/**
+ * `o` with the chances of a gas giant and of a valuable world by the star, the metallicity and the dice
+ * (server/systemHolds.ts) in place of the dice's own; as it was with none.
+ */
+export function withHolds(o: PlanetOdds, h: SystemHolds | null | undefined): PlanetOdds {
+  if (!h) return o;
+  return {
+    ...o,
+    gasGiantShare: h.gg,
+    valuableShare: h.valuable,
+    average: { ...o.average, gasGiantShare: h.average.gg, valuableShare: h.average.valuable },
   };
 }
 
@@ -284,8 +302,11 @@ export function planetOddsOf(code: string, address: bigint): PlanetOdds | null {
 const pct = (x: number) => `${x < 0.1 ? (x * 100).toFixed(1) : Math.round(x * 100)} %`;
 const one = (x: number) => (x >= 10 ? String(Math.round(x)) : x.toFixed(1));
 
-/** The cell ("≈ 10", "GG 38 %"), the CSV text and the hover text of a system's planet odds. */
-export function planetOddsWords(o: PlanetOdds): { bodies: string; gasGiants: string; csv: string; title: string; likelier: boolean } {
+/**
+ * The cell ("≈ 10", "GG 38 %"), the CSV text and the hover text of a system's planet odds. `holds`: what its gas giant
+ * and valuable world chances go by, when they are not the dice's own ({@link withHolds}).
+ */
+export function planetOddsWords(o: PlanetOdds, holds?: SystemHolds | null): { bodies: string; gasGiants: string; csv: string; title: string; likelier: boolean } {
   const likelier = o.average.gasGiantShare > 0 && o.gasGiantShare >= o.average.gasGiantShare * GAS_GIANTS_LIKELIER;
   const rich = o.richness >= 7 ? "a rich draw" : o.richness <= 2 ? "a poor draw" : "a middling draw";
   const m = o.mix;
@@ -304,9 +325,17 @@ export function planetOddsWords(o: PlanetOdds): { bodies: string; gasGiants: str
       o.age ? ageClassLine(o.age) : "",
       `Nobody has scanned it. By its address (age path ${o.path}, ${rich}: ${o.richness + 1} of 10), systems with the same dice hold`,
       `${one(o.bodies)} bodies on average by the discovery scan's count (${one(o.average.bodies)} for this mass code),`,
-      `a gas giant in ${pct(o.gasGiantShare)} of them (${pct(o.average.gasGiantShare)}),`,
-      `${one(o.landable)} landable bodies (${one(o.average.landable)}),`,
-      `an Earth-like, water or ammonia world in ${pct(o.valuableShare)} (${pct(o.average.valuableShare)}).`,
+      ...(holds
+        ? [
+            `${one(o.landable)} landable (${one(o.average.landable)}).`,
+            `By ${holdsBasis(holds)}, ${pct(o.gasGiantShare)} hold a gas giant (${pct(o.average.gasGiantShare)}) and ${pct(o.valuableShare)}`,
+            `an Earth-like, water or ammonia world (${pct(o.average.valuableShare)}).`,
+          ]
+        : [
+            `a gas giant in ${pct(o.gasGiantShare)} of them (${pct(o.average.gasGiantShare)}),`,
+            `${one(o.landable)} landable bodies (${one(o.average.landable)}),`,
+            `an Earth-like, water or ammonia world in ${pct(o.valuableShare)} (${pct(o.average.valuableShare)}).`,
+          ]),
       `Measured on ${o.n.toLocaleString("en-US")} fully scanned systems like it of the EDDN year; one system can differ a lot from these.`,
       o.metal ? metalLine(o.metal) : "",
       o.boxel

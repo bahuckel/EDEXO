@@ -7,6 +7,7 @@ import { boxelSystems } from "../src/server/boxel.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { holdsWith } from "./helpers/holds.js";
 
 describe("boxel names", () => {
   it("a system name gives its boxel and number", () => {
@@ -492,10 +493,10 @@ describe("predicted stars in the Boxels table (star predictor step E, 2026-11-24
     expect(none.starChecks).toBeUndefined();
   });
 
-  it("gives a system not flown and with no biology recorded its age path's chance of biology (owner 2026-11-28)", async () => {
+  it("gives a system not flown and with no biology recorded the chance such systems hold some", async () => {
     const { boxelTable } = await import("../src/server/boxel.js");
-    const odds = { chance: 0.0508, path: "young" as const, average: 0.0325 };
-    const asked: number[] = [];
+    const odds = { chance: 0.3, path: "young" as const, average: 0.3 };
+    const asked: (readonly [number, string | null | undefined])[] = [];
     const t = boxelTable({
       boxels: [{ id: "a", prefix: "Eol Prou AB-C d1-", end: 2, skipped: [], boxel: "AB-C d1", sector: "Eol Prou" } as never],
       index: null,
@@ -510,29 +511,58 @@ describe("predicted stars in the Boxels table (star predictor step E, 2026-11-24
         bodyTypes: [],
         bio: { signals: 0, species: [] },
       }),
-      bioOdds: () => (n) => {
-        asked.push(n);
-        return odds;
+      holds: () => (n, at) => {
+        asked.push([n, at.star]);
+        return holdsWith(0.3, { path: "young" });
       },
     });
     // Flown systems speak for themselves; the rest get the chance, sharpened by his one system scanned whole (no
-    // biology there): weight 1 / (1 + 16) in mass code d (shared/bioByAgePath.ts sharpenBioByBoxel).
-    const sharpened = { ...odds, chance: 0.0478, boxel: { systems: 1, change: -0.003 } };
+    // biology there): weight 1 / (1 + 64) in mass code d (shared/bioByAgePath.ts sharpenBioByBoxel).
+    const sharpened = { ...odds, chance: 0.2954, boxel: { systems: 1, change: -0.0046 } };
     expect(t.rows.map((r) => [r.n, r.bioOdds ?? null])).toEqual([
       [0, null],
       [1, sharpened],
       [2, sharpened],
     ]);
-    expect(asked).toEqual([1, 2, 0]);
+    // His own by the star he saw there.
+    expect(asked).toEqual([[1, null], [2, null], [0, "F5 V"]]);
     // No address known for the boxel: nothing to read the path from.
     const none = boxelTable({
       boxels: [{ id: "a", prefix: "Eol Prou AB-C d1-", end: 1, skipped: [], boxel: "AB-C d1", sector: "Eol Prou" } as never],
       index: null,
       visited: [],
       speciesName: (id) => id,
-      bioOdds: () => null,
+      holds: () => null,
     });
     expect(none.rows.every((r) => r.bioOdds === undefined)).toBe(true);
+  });
+
+  it("a look-up that has a system but none of its bodies says nothing of its bodies, and moves no odds", async () => {
+    const { boxelTable } = await import("../src/server/boxel.js");
+    const stats = { n: 100, bodies: 12, gasGiants: 0.6, gasGiantShare: 0.3, landable: 3, ringed: 1, valuableShare: 0.05 };
+    const odds = { ...stats, path: "A" as const, richness: 5, average: stats };
+    const sys = (bodyCount: number) => ({ id64: 1, mainStar: "F", otherStars: [], starClasses: ["F"], bodyCount, notables: [], bodyTypes: [], species: [] });
+    const t = (one: number) =>
+      boxelTable({
+        boxels: [{ id: "a", prefix: "Eol Prou AB-C d1-", end: 2, skipped: [], boxel: "AB-C d1", sector: "Eol Prou" } as never],
+        index: null,
+        visited: [],
+        speciesName: (id) => id,
+        lookup: () => ({ fetchedAt: "2026-12-01T00:00:00Z", complete: true, systems: { "0": sys(0), "1": sys(one) } }) as never,
+        planetOdds: () => () => odds,
+        holds: () => () => holdsWith(0.3),
+      }).rows;
+    const none = t(0);
+    expect(none[0]!.bodies).toBeNull();
+    // It gets the odds of a system nobody has scanned, and the one beside it keeps its own.
+    expect(none[0]!.planetOdds!.bodies).toBe(12);
+    expect(none[0]!.holds!.valuable).toBe(0.1);
+    expect(none[2]!.planetOdds!.bodies).toBe(12);
+    expect(none[2]!.planetOdds!.boxel).toBeUndefined();
+    // Bodies that are known move them.
+    const some = t(30);
+    expect(some[1]!.bodies).toEqual({ scanned: null, total: 30 });
+    expect(some[2]!.planetOdds!.bodies).toBe(14);
   });
 
   it("carries the check of those predictions against his scans, per boxel", async () => {

@@ -28,7 +28,7 @@ import { SystemMetalChip, SystemMetalNoDataChip, useSystemMetal } from "./System
 import { SystemCardChooser, SystemFactChip, useSystemFacts } from "./SystemCardChooser";
 import { useToast } from "./ui/feedback";
 import { systemCardRows, type SystemCardChip, type SystemCardChipsPrefs } from "@shared/systemCardChips";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 
 const KIND_LABEL: Record<SystemKind, string> = {
   bubble: "Bubble",
@@ -92,8 +92,8 @@ export const SystemCardRow = memoOnSnapSlice(SYSTEM_CARD_FIELDS, function System
   const name = header?.systemName ?? snap.viewingSystemName ?? snap.currentSystem ?? null;
   // The boxel's metallicity (owner 2026-12-05): asked again when the system or its scanned stars change.
   const address = snap.viewingSystemAddress ?? (name === snap.currentSystem ? snap.currentSystemAddress : null) ?? null;
-  // Asked again when a star is added or the FSS finds more bodies (a gas giant reads a, f, g, h boxels).
-  const refresh = `${header?.stars?.length ?? 0}|${snap.dScanBodies?.found ?? 0}`;
+  // Asked again when a star is added, the honk counts the bodies or the FSS finds more (a gas giant reads a, f, g, h).
+  const refresh = `${header?.stars?.length ?? 0}|${snap.dScanBodies?.found ?? 0}|${snap.dScanBodies?.total ?? 0}`;
   /*
     A change in the gear shows at once and stays until a snapshot carries the same choice (review 2026-12-10: two quick
     changes, then a snapshot with only the first, and the next click started from it and lost the second). A choice no
@@ -108,7 +108,7 @@ export const SystemCardRow = memoOnSnapSlice(SYSTEM_CARD_FIELDS, function System
   const shown = new Set<SystemCardChip>([...rows[0], ...rows[1]]);
   const metal = useSystemMetal(shown.has("metal") ? name : null, address, refresh);
   // Age, bodies, birth mass (plan-1.4.6 §91): asked only while one of them is on.
-  const facts = useSystemFacts(name, address, shown.has("age") || shown.has("bodies") || shown.has("birthMass") || shown.has("nebula"), refresh);
+  const facts = useSystemFacts(name, address, shown.has("age") || shown.has("bodies") || shown.has("birthMass") || shown.has("nebula") || shown.has("biology") || shown.has("worlds"), refresh);
   if (!name) return null;
 
   const rv = snap.remoteView?.state === "ready" ? snap.remoteView : null;
@@ -167,6 +167,15 @@ export const SystemCardRow = memoOnSnapSlice(SYSTEM_CARD_FIELDS, function System
         return facts?.nebula ? <SystemFactChip key={c} label="Planetary nebula" cell={facts.nebula} /> : null;
       case "birthMass":
         return facts?.birthMass ? <SystemFactChip key={c} label="Birth mass" cell={facts.birthMass} /> : null;
+      case "biology":
+        return facts?.biology || facts?.tectonicas ? (
+          <Fragment key={c}>
+            {facts.biology ? <SystemFactChip label="Biology" cell={facts.biology} /> : null}
+            {facts.tectonicas ? <SystemFactChip label="Tectonicas" cell={facts.tectonicas} /> : null}
+          </Fragment>
+        ) : null;
+      case "worlds":
+        return facts?.worlds ? <SystemFactChip key={c} label="ELW/WW/AW" cell={facts.worlds} /> : null;
     }
   };
 

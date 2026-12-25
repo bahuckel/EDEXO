@@ -17,6 +17,21 @@ import { boxelFrameFor } from "./boxelPositions.js";
 import { arrivalStarScan } from "./snapshotSystemInfo.js";
 import { ownMetalSums, withOwn } from "./ownMetal.js";
 
+/**
+ * The metallicity of a boxel of mass code a, f, g or h, off its gas giants' helium: his scans there, else the shipped
+ * file's; null for the other mass codes (their stars show it) and where neither knows it.
+ */
+export function heliumMetalOf(store: GameStateStore | null, root: string, prefix: string, code: string, base: bigint): BoxelMetal | null {
+  if (!HELIUM_METAL_CODES.includes(code)) return null;
+  const mine: number[] = [];
+  for (const [a, sys] of store ? store.visitedSystems.entries() : []) {
+    if (boxelIndexOf(sys, prefix) == null) continue;
+    const he = systemHeliumOf([...store!.liveScansInSystem(a), ...store!.soldScansInSystem(a)]);
+    if (he != null) mine.push(he);
+  }
+  return gasGiantMetalOf(mine) ?? fileMetalOf(loadMetalTable(root, "boxel-metal-he.bin"), "abcdefgh".indexOf(code), Number(base));
+}
+
 export function systemMetalAnswer(
   store: GameStateStore | null,
   root: string,
@@ -35,13 +50,7 @@ export function systemMetalAnswer(
   const mc = "abcdefgh".indexOf(frame.code);
   let metal: BoxelMetal | null;
   if (heliumCode) {
-    const mine: number[] = [];
-    for (const [a, sys] of store ? store.visitedSystems.entries() : []) {
-      if (boxelIndexOf(sys, b.prefix) == null) continue;
-      const he = systemHeliumOf([...store!.liveScansInSystem(a), ...store!.soldScansInSystem(a)]);
-      if (he != null) mine.push(he);
-    }
-    metal = gasGiantMetalOf(mine) ?? fileMetalOf(loadMetalTable(root, "boxel-metal-he.bin"), mc, Number(frame.base));
+    metal = heliumMetalOf(store, root, b.prefix, frame.code, frame.base);
   } else {
     const scans = store ? boxelArrivalScans(b.prefix, store.visitedSystems.entries(), (a) => arrivalStarScan(store, a)) : new Map();
     const set = scansMetalFactor(b.prefix, Math.max(b.index ?? 0, ...scans.keys()), here, scans);

@@ -41,4 +41,13 @@ export interface NextJumpDiceDTO {
    * Absent from an older server.
    */
   nebula?: NextJumpDiceCell | null;
+  /**
+   * How often a system like it holds biology, and an Earth-like, water or ammonia world (shared/systemHolds.ts): by its
+   * main star, the boxel's metallicity and its dice, and by its body count once a honk has it. Null once every body of
+   * it is scanned, or without dice. Absent from an older server.
+   */
+  biology?: NextJumpDiceCell | null;
+  worlds?: NextJumpDiceCell | null;
+  /** Stratum Tectonicas, the same way: only where one system in ten or more like it holds it. */
+  tectonicas?: NextJumpDiceCell | null;
 }

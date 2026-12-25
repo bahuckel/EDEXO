@@ -685,8 +685,9 @@ function RouteStrip({ d }: { d: HudSnapshot }) {
 }
 
 /*
-  The next jump's dice (owner 2026-12-10, plan-1.4.6 §89): age, bodies, metallicity and birth mass of the system the
-  Next jump section names, in a 2×2 grid under the route line. Off unless chosen in the launcher (edexoHudNextDice).
+  The next jump's dice: age, bodies, metallicity and birth mass of the system the Next jump section names, and its
+  chances of biology, a valuable world and (where likely) Stratum Tectonicas (shared/systemHolds.ts), in a grid of two
+  columns under the route line. Off unless chosen in the launcher (edexoHudNextDice).
   Asked once per system (server/nextJumpDice.ts: real values first, the dice where none), never per snapshot; a failed
   ask is asked again after half a minute.
 */
@@ -761,7 +762,8 @@ function NextDice({ d }: { d: HudSnapshot }) {
   const address = jt && Number.isSafeInteger(jt.systemAddress) ? jt.systemAddress : null;
   // Asked again on arrival and when the honk counts the bodies (review 2026-12-10): real values replace the dice.
   const ds = d.dScanBodies;
-  const honk = jt && jt.arrived && ds && ds.systemName === name ? ds.total : "";
+  // And at every eighth of its bodies: the chances of biology and of a valuable world are those of the bodies left.
+  const honk = jt && jt.arrived && ds && ds.systemName === name ? `${ds.total}:${ds.total ? Math.floor((8 * ds.found) / ds.total) : ""}` : "";
   const key = name ? name + "|" + (address ?? "") + "|" + (jt && jt.arrived ? 1 : 0) + "|" + honk : "";
   useLayoutEffect(() => {
     if (on) askNextDice(key, name, address);
@@ -776,6 +778,9 @@ function NextDice({ d }: { d: HudSnapshot }) {
           <DiceCell k="Bodies" c={v!.bodies} />
           <DiceCell k="Metal" c={v!.metal} />
           <DiceCell k="Birth mass" c={v!.birthMass} />
+          {v!.biology ? <DiceCell k="Biology" c={v!.biology} /> : null}
+          {v!.worlds ? <DiceCell k="ELW/WW/AW" c={v!.worlds} /> : null}
+          {v!.tectonicas ? <DiceCell k="Stratum Tectonicas" c={v!.tectonicas} wide /> : null}
           {v!.nebula ? <DiceCell k="Planetary nebula" c={v!.nebula} wide /> : null}
         </>
       ) : null}

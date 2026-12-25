@@ -5,7 +5,11 @@
  * - age: his scan of the arrival star, else the system's age path from its dice (window / young / old);
  * - bodies: the FSS's count (his honk, kept after a sale), else what systems with its dice hold (shared/planetOdds.ts);
  * - metallicity: the boxel's, as the System card's chip reads it (server/systemMetal.ts: his scans, else the files);
- * - birth mass: the arrival star's, from the dice only (a scan gives the star's mass now, not at birth).
+ * - birth mass: the arrival star's, from the dice only (a scan gives the star's mass now, not at birth);
+ * - biology, and an Earth-like, water or ammonia world: how often a system like it holds one (server/systemHolds.ts), by
+ *   its main star (his scan, others' data, else the class the game named for the jump), the boxel's metallicity, its
+ *   dice and, once honked, its counts. While he scans, the chance is that of the bodies left; gone once one is found or
+ *   every body is scanned: the system says it itself then.
  * Between his own and the dice: other commanders' data (§91: "Real first. Dice backup (with EDEXO-API support for
  * this)"): EDEXO-API's system facts (main star age, honk body count; the route asks them, server/edexoApiReads.ts,
  * nothing while it is not answering), else Spansh's copy of a system he looked up (kept 30 days) (`othersFacts`).
@@ -13,13 +17,20 @@
  */
 import type { GameStateStore } from "./gameState.js";
 import { parseBoxel } from "../shared/boxel.js";
+import { inInnerGap } from "../shared/heavyStarGap.js";
 import { boxelFrame } from "../shared/stellarPlacement.js";
 import { boxelFrameFor } from "./boxelPositions.js";
 import { systemDiceOf, AGE_PATH_TEXT } from "../shared/systemDice.js";
-import { planetOddsOf, planetOddsWords } from "../shared/planetOdds.js";
-import { METAL_LEVEL_SHORT, type MetalLevel } from "../shared/metallicity.js";
+import { expectedBodies, planetMixOf, planetOddsOf, planetOddsWords, withHolds, type PlanetOdds } from "../shared/planetOdds.js";
+import { METAL_LEVEL_SHORT, withMetal, type MetalLevel } from "../shared/metallicity.js";
+import { biologyTitle, holdsBand, holdsLeft, holdsOdds, TECTONICAS_NAMED, worldsTitle, type HoldKey, type SystemHolds } from "../shared/systemHolds.js";
+import { notableKindFor } from "../shared/notices.js";
+import { bodyKey } from "../shared/bodyKey.js";
+import { systemHoldsOf } from "./systemHolds.js";
 import { systemMetalAnswer } from "./systemMetal.js";
-import { arrivalStarScan, systemBodyTally } from "./snapshotSystemInfo.js";
+import { arrivalStarScan, explorationRecordCountsTowardDScanFound, systemBodyTally } from "./snapshotSystemInfo.js";
+import { confirmedOn } from "./discoveries.js";
+import { isTerraformableState } from "../shared/terraformState.js";
 import { explorationRecordIsStellar } from "./explorationStellar.js";
 import type { NextJumpDiceCell, NextJumpDiceDTO } from "../shared/nextJumpDice.js";
 import { knownPlanetaryNebula } from "./planetaryNebulae.js";
@@ -163,6 +174,48 @@ function spanshFacts(
     : { age, bodies, where: `Spansh (other commanders' scans, fetched ${sys.fetchedAt.slice(0, 10)})`, mainStar: main?.starType?.trim() || null };
 }
 
+/** The main star's class the game named for a system not scanned: the jump under way, the target, the route. */
+function namedStarClass(store: GameStateStore, address: number): string | null {
+  const jump = store.lastJumpTarget?.systemAddress === address ? store.lastJumpTarget.starClass : null;
+  const hop = store.liveNavRoute?.find((w) => w.systemAddress === address)?.starClass;
+  return (jump || store.targetedSystems.get(address)?.starClass || hop || "").trim() || null;
+}
+
+/** What his scans of the system have shown so far: the bodies, the stars among them, and the kinds found. */
+function scannedSoFar(store: GameStateStore, address: number): { seen: number; stars: number; found: HoldKey[] } {
+  const ids = new Set<number>();
+  const stars = new Set<number>();
+  const found = new Set<HoldKey>();
+  for (const r of [...store.liveScansInSystem(address), ...store.soldScansInSystem(address)]) {
+    if (r.edsmHydrated || r.isSynthetic || !explorationRecordCountsTowardDScanFound(r)) continue;
+    ids.add(r.bodyId);
+    if (explorationRecordIsStellar(r)) {
+      stars.add(r.bodyId);
+      continue;
+    }
+    const kind = notableKindFor(r.planetClass);
+    if (kind === "earthlike" || kind === "water" || kind === "ammonia") {
+      found.add("valuable");
+      found.add(kind === "earthlike" ? "elw" : kind === "water" ? "ww" : "aw");
+    }
+    if (isTerraformableState(r.terraformState)) found.add("terra");
+    const atmosphere = r.atmosphereType?.trim();
+    if (r.landable && atmosphere && atmosphere !== "None") found.add("landAtm");
+    const body = store.bodies.get(bodyKey(address, r.bodyId));
+    const species = confirmedOn(body);
+    if (species.length || (body?.biologicalSignals ?? 0) > 0) found.add("bio");
+    if (species.some((s) => /tectonicas/i.test(s))) found.add("tectonicas");
+  }
+  return { seen: ids.size, stars: stars.size, found: [...found] };
+}
+
+/** One of the chances as a cell; none for a kind he has found there already. */
+function holdsCell(h: SystemHolds, k: HoldKey, title: string): NextJumpDiceCell | null {
+  if (h.found?.includes(k)) return null;
+  const band = holdsBand(h, k);
+  return { text: holdsOdds(h[k]), title, from: "dice", ...(band ? { band } : {}) };
+}
+
 export function nextJumpDice(
   store: GameStateStore | null,
   root: string,
@@ -189,19 +242,32 @@ export function nextJumpDice(
     age = { text: t.short, title: `${t.title} (the system's dice; no scan of it yet)`, from: "dice" };
   }
 
+  const m = systemMetalAnswer(store, root, name, address, here);
+  const star = (store && addr != null ? arrivalKindAge(store, addr)?.starType : null) ?? others?.mainStar ?? (store && addr != null ? namedStarClass(store, addr) : null);
+
   let bodies: NextJumpDiceCell | null = null;
-  const total = store && addr != null ? systemBodyTally(store, addr).total : null;
+  const tally = store && addr != null ? systemBodyTally(store, addr) : null;
+  const total = tally?.total ?? null;
+  const honk = store && addr != null ? store.fssDiscoveryScanBySystem.get(addr) : null;
+  const whole = at && !(total != null && tally!.scanned >= total)
+    ? systemHoldsOf(at.code, at.address, { star, metal: m.metal?.metal ?? null, bodies: total ?? others?.bodies ?? null, nonBodies: honk && honk.bodyCount === total ? honk.nonBodies : null })
+    : null;
+  // Honked and scanned in part: the chance of the bodies left.
+  const holds = whole && total != null ? holdsLeft(whole, scannedSoFar(store!, addr!)) : whole;
   if (total != null && total > 0) {
     bodies = { text: `${total}`, title: "Bodies in the system, from your discovery scan (FSS)", from: "honk" };
   } else if (others?.bodies != null) {
     bodies = { text: `${others.bodies}`, title: `Bodies in the system as a honk counted them, from ${others.whereBodies}`, from: "others" };
   } else if (odds) {
-    const w = planetOddsWords(odds);
-    bodies = { text: w.bodies, title: `${w.title}\n(the system's dice; not honked yet)`, from: "dice" };
+    // Planets or none by its main star, both moved by the boxel's metallicity, as the Boxels table has them.
+    const mix = planetMixOf(at!.code, star);
+    const own: PlanetOdds = mix ? { ...odds, mix } : odds;
+    const moved = withHolds(m.metal ? withMetal(own, at!.code, m.metal.metal) : own, holds);
+    const w = planetOddsWords(moved, holds);
+    bodies = { text: `≈ ${Math.round(expectedBodies(moved))}`, title: `${w.title}\n(the system's dice; not honked yet)`, from: "dice" };
   }
 
   let metal: NextJumpDiceCell | null = null;
-  const m = systemMetalAnswer(store, root, name, address, here);
   if (m.metal) {
     const v = m.metal.metal;
     const what = m.metal.kind === "helium" ? `gas giant helium ${v.factor.toFixed(2)} %` : `temperature factor ${v.factor.toFixed(4)}`;
@@ -233,5 +299,19 @@ export function nextJumpDice(
       }
     : null;
 
-  return { system: name, dice: !!at, age, bodies, metal, birthMass, nebula: nebulaCell(root, name, at?.code ?? parseBoxel(name)?.massCode ?? null, store && addr != null ? arrivalKindAge(store, addr) : null, others, dice) };
+  // In the void cross such a star is replaced by a small one: no remnant, no planetary nebula (shared/heavyStarGap.ts).
+  const frame = at ? boxelFrame(at.address) : null;
+  const nebulaDice = frame && inInnerGap(frame.origin) ? null : dice;
+  return {
+    system: name,
+    dice: !!at,
+    age,
+    bodies,
+    metal,
+    birthMass,
+    nebula: nebulaCell(root, name, at?.code ?? parseBoxel(name)?.massCode ?? null, store && addr != null ? arrivalKindAge(store, addr) : null, others, nebulaDice),
+    biology: holds ? holdsCell(holds, "bio", biologyTitle(holds)) : null,
+    worlds: holds ? holdsCell(holds, "valuable", worldsTitle(holds)) : null,
+    tectonicas: holds && holds.tectonicas >= TECTONICAS_NAMED ? holdsCell(holds, "tectonicas", biologyTitle(holds)) : null,
+  };
 }

@@ -11,6 +11,7 @@ import type { SystemDiceDTO } from "./systemDice.js";
 import type { PlanetOdds } from "./planetOdds.js";
 import type { HeliumRichDTO } from "./heliumRich.js";
 import type { SystemAgeClass } from "./systemAgeClass.js";
+import type { SystemHolds } from "./systemHolds.js";
 
 export interface BoxelName {
   sector: string;
@@ -380,13 +381,12 @@ export interface BoxelTableRowDTO {
   /** Biology signals (null: not counted), whether any were seen, and the species logged there. */
   bio: { signals: number | null; seen: boolean; species: string[] } | null;
   /**
-   * Not flown and no biology recorded: how often a system on the same age path, with an arrival star born as heavy
-   * (thirds of the mass code), holds biology, by its address (shared/bioByAgePath.ts), with the mass code's average;
-   * absent for mass codes f to h.
+   * Not flown and no biology recorded: how often a system like it holds biology (`holds`), with the mass code's
+   * average, moved by the boxel's own systems and by how young it is.
    */
   bioOdds?: {
     chance: number;
-    path: "A" | "young" | "old";
+    path?: "A" | "young" | "old";
     third?: "light" | "middle" | "heavy";
     average: number;
     /** Sharpened by the boxel's systems he scanned whole (shared/bioByAgePath.ts sharpenBioByBoxel). */
@@ -394,6 +394,11 @@ export interface BoxelTableRowDTO {
     /** Moved by how young the system is (shared/systemAgeClass.ts bioOddsByAge). */
     age?: SystemAgeClass;
   };
+  /**
+   * Not flown and no bodies or no biology known: what systems with such a main star, metallicity and dice hold
+   * (shared/systemHolds.ts).
+   */
+  holds?: SystemHolds;
   /**
    * Not flown and no bodies known: what systems with its dice hold (shared/planetOdds.ts; owner 2026-12-01: "build
    * the odds hints"), with the mass code's average.

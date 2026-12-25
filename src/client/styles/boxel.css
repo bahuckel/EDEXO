@@ -355,7 +355,7 @@
   color: inherit;
   font-weight: 600;
 }
-/* A system whose age path makes biology clearly likelier than the mass code's average (owner 2026-11-28). */
+/* A system clearly likelier than its mass code's average to hold biology, or a valuable world. */
 .boxel-from-index.boxel-bio-likelier {
   color: var(--accent);
 }
@@ -365,6 +365,14 @@
 }
 .boxel-planet-gg {
   font-size: var(--fs-xs);
+}
+/* Stratum Tectonicas under the chance of biology: a line of its own, so the column stays as narrow as it was. */
+.boxel-tectonicas {
+  display: block;
+  font-size: var(--fs-xs);
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--accent);
 }
 .boxel-planet-gg--likelier {
   color: var(--accent);

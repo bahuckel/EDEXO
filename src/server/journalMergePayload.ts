@@ -250,7 +250,7 @@ export type JournalMergeCachePayload = {
   fssAllBodiesCompleteSystems: number[];
   /** Present when {@link format} >= 13 — signs of life per system, from the arrival line. */
   systemLife?: [number, SystemLife][];
-  fssDiscoveryScanBySystem: [number, { systemName: string; bodyCount: number; progress: number }][];
+  fssDiscoveryScanBySystem: [number, { systemName: string; bodyCount: number; progress: number; nonBodies?: number }][];
   /** Optional — `FSSAllBodiesFound.Count` per system. */
   fssAllBodiesFoundCountBySystem?: [number, number][];
   /** Format 49: every system's last honk body count, kept after a sale. */

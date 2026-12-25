@@ -295,11 +295,12 @@ export class GameStateJournalFields {
   readonly fssAllBodiesFoundCountBySystem = new Map<number, number>();
   /**
    * Latest merged journal `FSSDiscoveryScan` (honk) per system.
-   * `bodyCount` is bodies only (stars/planets/moons); `progress` is 0–1 FSS discovery progress.
+   * `bodyCount` is bodies only (stars/planets/moons); `nonBodies` is the rings and belts it counted beside them (absent
+   * in a cache written before it was kept: only the chances of server/systemHolds.ts use it); `progress` is 0–1 FSS discovery progress.
    */
   readonly fssDiscoveryScanBySystem = new Map<
     number,
-    { systemName: string; bodyCount: number; progress: number }
+    { systemName: string; bodyCount: number; progress: number; nonBodies?: number }
   >();
   /**
    * Every system's body count by its last discovery scan, kept after the data is sold (owner 2026-12-05: "fix the honk

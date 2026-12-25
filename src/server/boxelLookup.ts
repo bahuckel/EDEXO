@@ -60,6 +60,8 @@ export interface LookupSystemFacts {
   otherStars: string[];
   starClasses: string[];
   bodyCount: number;
+  /** The count is a honk's for certain: higher than the bodies listed. Else it may be only the bodies found so far. */
+  honked?: true;
   notables: BoxelNotableDTO[];
   bodyTypes: string[];
   /** Species commanders logged there (Spansh landmarks of the exobiology genera). */
@@ -215,6 +217,7 @@ export function spanshSearchSystemFacts(
     otherStars: others.map((b) => starLabel(str(b.subtype))),
     starClasses,
     bodyCount: typeof s.body_count === "number" ? Math.max(s.body_count, bodies.length) : bodies.length,
+    ...(typeof s.body_count === "number" && s.body_count > bodies.length ? { honked: true as const } : {}),
     notables: NOTABLE_KINDS.filter((k) => count.has(k.key)).map((k) => ({
       kind: k.key,
       n: count.get(k.key)!,

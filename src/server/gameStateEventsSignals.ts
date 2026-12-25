@@ -168,10 +168,12 @@ export function onFSSDiscoveryScan(store: GameStateStore, line: JournalLine): vo
   let progress = typeof progressRaw === "number" && Number.isFinite(progressRaw) ? progressRaw : 0;
   progress = Math.max(0, Math.min(1, progress));
   const sysTrim = typeof sysRaw === "string" && sysRaw.trim() ? sysRaw.trim() : "";
+  const non = line.NonBodyCount;
   store.fssDiscoveryScanBySystem.set(addr, {
     systemName: sysTrim,
     bodyCount,
     progress,
+    ...(typeof non === "number" && Number.isFinite(non) && non >= 0 ? { nonBodies: Math.floor(non) } : {}),
   });
   store.honkBodyCountBySystem.set(addr, bodyCount);
   if (sysTrim) store.rememberVisitedSystem(sysTrim, addr);

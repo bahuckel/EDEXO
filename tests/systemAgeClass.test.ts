@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { boxelAgeWindows, replacedYoungAge, systemAges, YOUNG_RULE_FROM_MASS } from "../src/shared/stellarClass.js";
 import { systemRolls } from "../src/shared/stellarPlacement.js";
 import { planetOddsOf, planetMixOf } from "../src/shared/planetOdds.js";
-import { bioOddsOf } from "../src/shared/bioByAgePath.js";
+import { systemHoldsOf } from "../src/server/systemHolds.js";
+import { holdsWith } from "./helpers/holds.js";
 import { herbigPicked } from "../src/shared/stellarTypes.js";
 import {
-  AGE_FACTORS, ageClassLine, bioOddsByAge, planetOddsByAge, systemAgeClass, VERY_YOUNG_BELOW_MY,
+  AGE_FACTORS, ageClassLine, bioOddsByAge, holdsByAge, planetOddsByAge, systemAgeClass, VERY_YOUNG_BELOW_MY,
 } from "../src/shared/systemAgeClass.js";
 
 // Addresses of a mass code d (3) or e (4) boxel: the low 3 bits are the mass code, system n sits at n << (44 - 3 × mc).
@@ -129,7 +130,7 @@ describe("the odds moved by the age class", () => {
   const a = find(4, (x) => path(x) === "young" && birthMassE(x) > 1100 && herbigPicked(x, 12));
   const young = systemAgeClass(a, "e", 12, null, null)!;
   it("moves biology and the planets by the class's factors", () => {
-    const bio = bioOddsOf("e", a)!;
+    const bio = { chance: 0.2, path: "young" as const, average: 0.13 };
     const moved = bioOddsByAge(bio, "e", young);
     expect(moved.chance).toBeCloseTo(Math.min(1, bio.chance * AGE_FACTORS.e.veryYoung.bio), 4);
     expect(moved.age).toEqual(young);
@@ -140,9 +141,21 @@ describe("the odds moved by the age class", () => {
     expect(p.age).toEqual(young);
   });
   it("leaves the odds alone with no class, or outside d and e", () => {
-    const bio = bioOddsOf("e", a)!;
+    const bio = { chance: 0.2, path: "young" as const, average: 0.13 };
     expect(bioOddsByAge(bio, "e", null)).toBe(bio);
     expect(bioOddsByAge(bio, "c", young)).toBe(bio);
+  });
+  it("moves every kind of world the same way, until a honk has counted the bodies", () => {
+    const h = systemHoldsOf("e", a, { star: "B" })!;
+    const moved = holdsByAge(h, "e", young);
+    expect(moved.bio).toBeCloseTo(h.bio * AGE_FACTORS.e.veryYoung.bio, 3);
+    expect(moved.terra).toBeCloseTo(h.terra * AGE_FACTORS.e.veryYoung.terra, 3);
+    expect(moved.ww).toBeCloseTo(h.ww * AGE_FACTORS.e.veryYoung.valuable, 3);
+    expect(moved.gg).toBe(h.gg);
+    expect(moved.age).toEqual(young);
+    const counted = systemHoldsOf("e", a, { star: "B", bodies: 3 })!;
+    expect(holdsByAge(counted, "e", young)).toBe(counted);
+    expect(holdsByAge(h, "c", young)).toBe(h);
   });
   it("very young systems hold less: the factors say so", () => {
     for (const code of ["d", "e"] as const) {
@@ -167,7 +180,6 @@ describe("in the Boxels table", () => {
     const { boxelTable } = await import("../src/server/boxel.js");
     const stats = { n: 100, bodies: 10, gasGiants: 0.6, gasGiantShare: 0.3, landable: 3, ringed: 1, valuableShare: 0.05 };
     const odds = { ...stats, path: "A" as const, richness: 5, average: stats };
-    const bio = { chance: 0.2, path: "A" as const, third: "middle" as const, average: 0.2 };
     const t = boxelTable({
       boxels: [{ id: "a", prefix: "Eol Prou AB-C d1-", end: 4, skipped: [], boxel: "AB-C d1", sector: "Eol Prou" } as never],
       index: null,
@@ -179,7 +191,7 @@ describe("in the Boxels table", () => {
           [4, { cls: "F", right: 0.9, ageClass: { cls: "older" as const, age: 1500 } }],
         ]),
       planetOdds: () => () => odds,
-      bioOdds: () => () => bio,
+      holds: () => () => holdsWith(0.2, { path: "A", third: "middle" }),
     });
     const r3 = t.rows.find((r) => r.n === 3)!;
     const r4 = t.rows.find((r) => r.n === 4)!;
@@ -192,5 +204,10 @@ describe("in the Boxels table", () => {
     expect(r2.planetOdds!.bodies).toBe(10);
     expect(r2.bioOdds!.chance).toBe(0.2);
     expect(r2.planetOdds!.age).toBeUndefined();
+    // The chance of a valuable world moves with it, in the Notable column and in the Bodies hover alike.
+    expect(r3.holds!.valuable).toBeCloseTo(0.1 * AGE_FACTORS.d.veryYoung.valuable, 4);
+    expect(r3.planetOdds!.valuableShare).toBe(r3.holds!.valuable);
+    expect(r2.planetOdds!.valuableShare).toBe(0.1);
+    expect(r2.planetOdds!.gasGiantShare).toBe(0.3);
   });
 });
