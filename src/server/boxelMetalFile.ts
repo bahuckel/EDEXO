@@ -1,16 +1,15 @@
 /**
- * The full boxel metallicity file as a separate download (owner 2026-12-05: "Big factor file > Separate download";
- * plan-1.4.5 §1d 1b). The installer ships data/boxel/boxel-metal.bin, the EDDN year's arrival stars (5.84
- * million boxels, 20 MB). The full file adds every main star in Spansh's dump: 38.5 million boxels, 125 MB, 78 MB
- * gzipped. Too big for every installer, so it comes from the `galaxy-index` release beside the neutron stars and lands
- * beside the user's settings, where an update leaves it alone. Once it is here, server/boxelMetal.ts reads it instead
- * of the shipped one: it holds every boxel of the shipped file, so nothing is lost.
+ * The full boxel metallicity file as a separate download. The installer ships data/boxel/boxel-metal.bin, the arrival
+ * stars scanned on EDDN (6.12 million boxels, 21 MB). The full file adds every main star in Spansh's dump: 38.6 million
+ * boxels, 125 MB, 78 MB gzipped. Too big for every installer, so it comes from the `galaxy-index` release beside the
+ * neutron stars and lands beside the user's settings, where an update leaves it alone. Once it is here,
+ * server/boxelMetal.ts reads it instead of the shipped one: it holds every boxel of the shipped file, so nothing is
+ * lost.
  *
  * Release: `boxel-metal.bin.gz` and `boxel-metal.meta.json` ({ boxels, bytes, sha256 } of the unpacked file), made by
- * docs/perf/1.4.5/metal_full_release.py.
+ * docs/perf/1.4.10/metal-e/pack_e.py.
  *
- * A newer upload (owner 2026-12-15, "update check + upload": the 12-15 rebuild covers the 11,758 boxels of the 12-13
- * refresh the 12-05 file lacks): the file is out of date when the release's boxel count differs, or its SHA-256 does
+ * A newer upload: the file is out of date when the release's boxel count differs, or its SHA-256 does
  * (kept beside the file at download; a file from before 1.4.7 has none, so only the count tells there). The chip and
  * Options then offer the update; the download replaces the file whole.
  */

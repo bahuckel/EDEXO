@@ -20,6 +20,7 @@ import {
   mainSequenceClassAt,
   predictArrivalStar,
   stageAt,
+  starDice,
   systemAges,
   type AgeWindow,
   type ArrivalStarScan,
@@ -101,17 +102,17 @@ describe("the arrival star from the system's address", () => {
   });
 
   // The reference reads every mass code e star's temperature off one roll; the ones born heavy enough for a Herbig star
-  // read it one roll later (next test).
+  // read it one roll later (next test). Its base temperatures for e were measured mass by mass, the law's are not: they
+  // lie up to 0.6 % apart.
   const oneRollLater = (code: MassCode, s: Star) => code === "e" && Math.round(s.solarMasses * 256) >= 1101;
   for (const code of codes) {
     it(`gives mass code ${code} the temperature, mass and class the reference does`, () => {
       for (const s of golden.stars[code]!) {
         if (oneRollLater(code, s)) continue;
-        expect(predictArrivalStar(BigInt(s.address), code, s.after), s.name).toMatchObject({
-          cls: s.cls,
-          temperature: s.temperature,
-          solarMasses: s.solarMasses,
-        });
+        const got = predictArrivalStar(BigInt(s.address), code, s.after)!;
+        expect(got.solarMasses, s.name).toBe(s.solarMasses);
+        if (code === "e") expect(Math.abs(got.temperature / s.temperature - 1), s.name).toBeLessThan(0.006);
+        else expect([got.cls, got.temperature], s.name).toEqual([s.cls, s.temperature]);
       }
     });
   }
@@ -122,6 +123,38 @@ describe("the arrival star from the system's address", () => {
     const near = (kelvin: number, s: Star) => s.real.temperature / kelvin > 0.95 && s.real.temperature / kelvin < 1.02;
     const now = heavy.filter((s) => near(predictArrivalStar(BigInt(s.address), "e", s.after)!.temperature, s));
     expect([now.length, heavy.filter((s) => near(s.temperature, s)).length, heavy.length]).toEqual([13, 6, 15]);
+  });
+
+  it("has a mass code e star on the A and B limit right by the base temperature's law", () => {
+    // Really 10,002 K; the table measured mass by mass gave 9,954 K, an A star.
+    const s = golden.stars.e!.find((e) => e.address === "287304612")!;
+    const got = predictArrivalStar(BigInt(s.address), "e", s.after)!;
+    expect([got.cls, got.temperature, s.real.starType, s.real.temperature]).toEqual(["B", 10005, "B", 10002]);
+  });
+
+  it("takes that later roll only under 100 My, the journal's 200, and on the young path always", () => {
+    const factor = (address: bigint, age?: number) => {
+      const dice = starDice(address, "e", 11, age)!;
+      return Math.round((dice.temperature / dice.base) * 262144);
+    };
+    const roll = (address: bigint, at: number) => Math.round(0.9 * 262144 + (systemRolls(address, 16)[at]! % 52429));
+    let calm = 0;
+    let young = 0;
+    let light = 0;
+    for (let n = 0n; n < 200n; n++) {
+      const address = 4n | (n << 32n);
+      const dice = starDice(address, "e", 11)!;
+      // One solar mass to the power 0.625, times 5,760 K.
+      expect(dice.base).toBeCloseTo(5760 * (dice.birthMass / 256) ** 0.625, 6);
+      const late = dice.birthMass >= 1101 ? 1 : 0;
+      const first = 12 + (dice.calm ? 0 : 1);
+      expect([factor(address), factor(address, 198)]).toEqual([roll(address, first + late), roll(address, first + late)]);
+      expect(factor(address, 200)).toBe(roll(address, first + (dice.calm ? 0 : late)));
+      if (!late) light++;
+      else if (dice.calm) calm++;
+      else young++;
+    }
+    expect(Math.min(calm, young, light)).toBeGreaterThan(10);
   });
 
   it("names the class the real star has, for the stars still on the main sequence", () => {

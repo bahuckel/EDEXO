@@ -45,7 +45,7 @@
  */
 import { MASS_CODE_LETTERS, type MassCode } from "./boxelAdvice.js";
 import type { AgePathName } from "./bioByAgePath.js";
-import { BASE_TEMPERATURE, BASE_TEMPERATURE_FIRST_MASS } from "./stellarBaseTemperature.js";
+import { BASE_TEMPERATURE, BASE_TEMPERATURE_FIRST_MASS, E_KELVIN_POWER, E_SOL_KELVIN } from "./stellarBaseTemperature.js";
 import { agePathOfRolls, oldAgeOf, systemRolls } from "./stellarPlacement.js";
 import { YOUNG_MODULUS_OFFSETS } from "./stellarYoungModulus.js";
 // The scan type moved with the witness (shared/stellarScoop.ts); importable from here as before.
@@ -346,6 +346,12 @@ function youngModulus(code: MassCode, birthMass: number): number | null {
 const E_HEAVY_YOUNG_FROM = 1101;
 const E_NEWBORN_BELOW = 10;
 const E_NEWBORN_MY = 1;
+/**
+ * That roll is made only in a system under 100 My old, the journal's 200 (its ages under 256 are twice the real one),
+ * and by every young-path one. With this limit 99.8 % of 16,600 calm heavy stars scanned have the temperature told,
+ * against 89 % without: at 198 all read the later roll, at 200 all the earlier (docs/perf/1.4.10/metal-e/edge_probe.py).
+ */
+const E_HEAVY_ROLL_UNDER_JOURNAL_MY = 200;
 
 /**
  * A young star born under this (1/256 solar masses; its young modulus is over about 13,200 My) does not take its age
@@ -551,25 +557,33 @@ export interface StarDice {
   base: number;
   calm: boolean;
 }
-export function starDice(address: bigint, code: MassCode, after: number): StarDice | null {
+/** `journalAge`: the system's age as the journal gives it, when a scan has; it settles a heavy mass code e star's roll. */
+export function starDice(address: bigint, code: MassCode, after: number, journalAge?: number): StarDice | null {
   if (!MASS_BAND[code] || !Number.isInteger(after) || after < 0) return null;
-  return starDiceFrom(systemRolls(address, rollsNeeded(after)), code, after);
+  return starDiceFrom(systemRolls(address, rollsNeeded(after)), code, after, journalAge);
 }
 
 /** {@link starDice} from the system's rolls (at least {@link rollsNeeded}), worked out once by the caller. */
-function starDiceFrom(v: readonly number[], code: MassCode, after: number): StarDice | null {
+function starDiceFrom(v: readonly number[], code: MassCode, after: number, journalAge?: number): StarDice | null {
   const band = MASS_BAND[code];
   if (!band || !Number.isInteger(after) || after < 0) return null;
   const birthMass = band[0] + (v[0]! % band[1]);
-  const base = BASE_TEMPERATURE[birthMass - BASE_TEMPERATURE_FIRST_MASS];
+  const base =
+    code === "e"
+      ? E_SOL_KELVIN * (birthMass / 256) ** E_KELVIN_POWER
+      : BASE_TEMPERATURE[birthMass - BASE_TEMPERATURE_FIRST_MASS];
   if (base == null) return null;
   // A young system of mass code d and up rolls once more first (its age), and a mass code e star born heavy enough for
-  // a Herbig one rolls for that before either (E_HEAVY_YOUNG_FROM): with it 89 % of the calm ones scanned have the
-  // temperature told and 83 % of the young, against 39 and 44 without. Some young ones of any mass code read a later
-  // roll that is not worked out (shared/stellarClassOdds.ts), so a young star makes a poorer witness.
+  // a Herbig one rolls for that before either (E_HEAVY_YOUNG_FROM) while its system is young enough. With no age given
+  // a calm one is read as that young: 88 % of the scanned ones still themselves are, and such a star is a B star by
+  // either roll. Some young-path stars of any mass code read a later roll that is not worked out
+  // (shared/stellarClassOdds.ts), so they make poorer witnesses.
   const young = agePathOfRolls(v) === "young";
-  const late =
-    (young && MASS_CODE_LETTERS.indexOf(code) >= 3 ? 1 : 0) + (code === "e" && birthMass >= E_HEAVY_YOUNG_FROM ? 1 : 0);
+  const herbigRoll =
+    code === "e" &&
+    birthMass >= E_HEAVY_YOUNG_FROM &&
+    (young || journalAge == null || journalAge < E_HEAVY_ROLL_UNDER_JOURNAL_MY);
+  const late = (young && MASS_CODE_LETTERS.indexOf(code) >= 3 ? 1 : 0) + (herbigRoll ? 1 : 0);
   const factor = 0.9 + (v[after + 1 + late]! % FACTOR_SPAN) / FACTOR_UNIT;
   return { birthMass, temperature: base * factor, base, calm: !young };
 }

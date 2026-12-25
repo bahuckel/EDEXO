@@ -3,11 +3,11 @@
  * shared/stellarScoop.ts boxelTemperatureFactor) is the same hidden value as its gas giants' helium (rank correlation
  * +0.976 over 261,000 mass code d boxels) and it sets how many bodies its systems hold when they have planets, how
  * often they hold a gas giant and whether those are helium-rich (plan-1.4.5 §1d). Per mass code and factor
- * band, from Spansh's dump and the EDDN year (each system once; owner 2026-12-05: "I think we have way more than
- * that"): factors from both sources' main stars, systems scanned whole from both: [systems, share with planets,
- * bodies when planets, bodies when none, share with a gas giant, share of those with a helium-rich one]; "all" is
- * every such system of the mass code. Written by docs/perf/1.4.5/metal_table_build2.py.
- * Judged on held-out boxels, bodies' mean absolute error: b 7.012 -> 6.915, c 7.954 -> 7.757, d 8.389 -> 8.23, e 9.053 -> 8.7.
+ * band, from Spansh's dump and the EDDN year (each system once): factors from both sources' main stars, systems
+ * scanned whole from both: [systems, share with planets, bodies when planets, bodies when none, share with a gas
+ * giant, share of those with a helium-rich one]; "all" is every such system of the mass code. Written by docs/perf/1.4.5/metal_table_build2.py; e's rows by
+ * docs/perf/1.4.10/metal-e/table_e.py, with the heavy e stars' temperatures read off the right roll.
+ * Judged on held-out boxels, bodies' mean absolute error: b 7.012 -> 6.915, c 7.954 -> 7.757, d 8.389 -> 8.23, e 9.011 -> 8.546.
  * Do not edit by hand.
  */
 
@@ -64,18 +64,18 @@ export const METAL_TABLE: Readonly<Record<string, Readonly<Record<string, MetalR
     "11": [38110, 0.7166, 29.95, 2.08, 0.644, 0.6623],
   },
   e: {
-    "all": [182532, 0.6172, 15.9, 2.07, 0.4154, 0.0273],
-    "0": [2259, 0.4604, 13.06, 2.0, 0.2435, 0.0091],
-    "1": [1986, 0.4411, 12.41, 1.93, 0.1903, 0.0026],
-    "2": [1950, 0.459, 11.67, 1.95, 0.1815, 0.0028],
-    "3": [9080, 0.4222, 10.45, 1.9, 0.1146, 0.0058],
-    "4": [4466, 0.4648, 12.06, 1.95, 0.1742, 0.0039],
-    "5": [7709, 0.5182, 10.88, 2.03, 0.2261, 0.0046],
-    "6": [24151, 0.5975, 11.68, 2.08, 0.3219, 0.001],
-    "7": [41745, 0.6363, 14.42, 2.1, 0.4197, 0.0002],
-    "8": [51293, 0.6521, 17.27, 2.11, 0.4845, 0.0002],
-    "9": [25875, 0.6649, 19.84, 2.12, 0.5307, 0.0017],
-    "10": [8288, 0.7021, 21.58, 2.14, 0.6114, 0.1723],
-    "11": [3730, 0.6643, 21.01, 2.12, 0.5466, 0.5571],
+    "all": [188626, 0.613, 15.9, 2.07, 0.415, 0.0271],
+    "0": [1670, 0.4234, 11.36, 1.99, 0.1413, 0.0085],
+    "1": [1697, 0.3984, 10.55, 1.88, 0.1043, 0.0056],
+    "2": [1643, 0.4382, 11.41, 1.94, 0.1442, 0.0127],
+    "3": [10677, 0.3878, 9.81, 1.89, 0.0746, 0.0025],
+    "4": [4394, 0.4042, 10.8, 1.92, 0.104, 0.0022],
+    "5": [7209, 0.5016, 9.77, 2.0, 0.1957, 0.0021],
+    "6": [25343, 0.5939, 11.29, 2.1, 0.321, 0.0005],
+    "7": [42927, 0.6342, 14.31, 2.09, 0.4244, 0.0001],
+    "8": [55075, 0.6519, 17.42, 2.11, 0.49, 0.0002],
+    "9": [27935, 0.6687, 20.03, 2.13, 0.5452, 0.0],
+    "10": [7556, 0.7082, 22.44, 2.17, 0.6354, 0.1823],
+    "11": [2500, 0.7088, 23.1, 2.13, 0.6344, 0.773],
   },
 };

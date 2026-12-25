@@ -64,7 +64,7 @@ export function temperatureWitness(
 ): { ratio: number; calm: boolean } | null {
   if (!forMetal && !SHARPENED_CODES.includes(code)) return null;
   if (!(MAIN_SEQUENCE as readonly string[]).includes(scan.starType)) return null;
-  const dice = starDice(address, code, after);
+  const dice = starDice(address, code, after, scan.age);
   if (!dice || Math.round(scan.stellarMass * 256) !== dice.birthMass) return null;
   const ratio = scan.temperature / dice.temperature;
   return ratio >= FACTOR_MIN && ratio <= FACTOR_MAX ? { ratio, calm: dice.calm } : null;

@@ -191,6 +191,23 @@ describe("his own scans of a mass code e boxel (owner 2026-12-05: \"No chip on t
     expect(plain).toBeNull();
     expect(got!.ratio).toBeCloseTo(1.004, 6);
   });
+
+  it("reads a heavy star's temperature by the age its scan gives", async () => {
+    const { starDice } = await import("../src/shared/stellarClass.js");
+    const { temperatureWitness } = await import("../src/shared/stellarScoop.js");
+    let asked = 0;
+    for (let n = 0n; n < 400n; n++) {
+      const address = 4n | (n << 32n);
+      const old = starDice(address, "e", 0, 240)!;
+      const none = starDice(address, "e", 0)!;
+      if (Math.abs(none.temperature / old.temperature - 1) < 0.1) continue;
+      asked++;
+      const scan = { starType: "B", stellarMass: old.birthMass / 256, temperature: old.temperature * 1.004 };
+      expect(temperatureWitness(address, "e", 0, { ...scan, age: 240 }, true)!.ratio).toBeCloseTo(1.004, 6);
+      expect(temperatureWitness(address, "e", 0, scan, true)).toBeNull();
+    }
+    expect(asked).toBeGreaterThan(0);
+  });
 });
 
 describe("mass codes a, f, g and h: the gas giants' helium stands in (owner 2026-12-05: \"some data is better than no data\")", () => {
