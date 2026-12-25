@@ -32,6 +32,7 @@ import {
   STAR_STAGE_SHARE,
   NEUTRON_FROM_MASS,
 } from "../shared/stellarClass.js";
+import { starGapOf } from "../shared/heavyStarGap.js";
 import { replacedShare } from "../shared/stellarReplaced.js";
 import type { NeutronIndex, NeutronStar } from "./neutronIndex.js";
 import { getProjectRoot } from "./paths.js";
@@ -244,6 +245,8 @@ export function boxelNeutrons(fact: BoxelFact, opts: Omit<PredictOptions, "reach
   const frame = boxelFrame(fact.base);
   if (!frame) return [];
   const code = frame.code as "d" | "e";
+  // The void cross holds no neutron star of these mass codes (shared/heavyStarGap.ts).
+  if (starGapOf(code, frame.origin, NEUTRON_FROM_MASS)) return [];
   const half = frame.cubeLy / 2;
   const centre: Vec3 = [frame.origin[0] + half, frame.origin[1] + half, frame.origin[2] + half];
   const top = Math.min(fact.top, MAX_NUMBER);

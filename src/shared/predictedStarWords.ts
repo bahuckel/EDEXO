@@ -77,6 +77,7 @@ const AGE_SEEN_TEXT: Record<NonNullable<PredictedStarDTO["ageSeen"]>, string> = 
   mixed: "The boxel's known systems on path A or old hold living and dead stars.",
   small:
     "The boxel's known systems on path A or old hold only small stars (K, M, T Tauri …): it replaces its stars, and what stands in their place is a T Tauri star most often.",
+  gap: "It is in the void cross, where the game puts a small star in the place of one born this heavy.",
   none: "No known system of the boxel shows its age window, so these are the odds of every such system; a Spansh look-up of the boxel may sharpen them.",
 };
 
@@ -154,6 +155,8 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
           ? `The boxels round this one replace stars this heavy${by}, as scans there show (other commanders' or yours), and such boxels come in regions${tail}`
           : p.aged === "place"
             ? `This close to Sol or to the galaxy's centre stars this heavy are replaced${by}${tail}`
+            : p.aged === "cross"
+              ? `In the void cross stars this heavy are replaced${by}${tail}`
             : `The system is old enough for it: ${age}`;
     const types = p.odds?.length
       ? p.stage === "giant"

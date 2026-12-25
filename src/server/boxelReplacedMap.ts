@@ -15,6 +15,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { readBoxelHeader, readVarint } from "./boxelFile.js";
 import type { Vec3 } from "../shared/boxelOrder.js";
+import { inInnerGap } from "../shared/heavyStarGap.js";
 import { SECTOR_ORIGIN } from "../shared/sectorName.js";
 
 const MAGIC = "EDEXOREP";
@@ -168,7 +169,9 @@ export interface OwnReplaced {
 /**
  * The share of heavy stars replaced at `at`, from the nearest boxels with a verdict (the file's, his own over them)
  * and the tables' share for the place (`prior`), which counts as one neighbour 80 ly away. `exclude`: a boxel whose
- * own verdict is left out (the self-check judges a boxel without it). `witnesses`: how many neighbours spoke.
+ * own verdict is left out (the self-check judges a boxel without it). `witnesses`: how many neighbours spoke. The
+ * boxels of the void cross are no witnesses: they replace their stars for where they are, and only they do
+ * (shared/heavyStarGap.ts); the callers answer for a boxel in it without asking here.
  */
 export function nearReplaced(
   table: ReplacedTable | null,
@@ -177,8 +180,11 @@ export function nearReplaced(
   opts: { exclude?: number; own?: ReadonlyMap<number, OwnReplaced> } = {},
 ): { share: number; witnesses: number } {
   const near: [number, number][] = [];
-  const consider = (d: number, replaced: boolean) => {
-    if (d <= REPLACED_RADIUS_LY) near.push([d, replaced ? 1 : 0]);
+  const consider = (base: number, x: number, y: number, z: number, replaced: boolean) => {
+    const d = Math.hypot(x - at[0], y - at[1], z - at[2]);
+    if (d > REPLACED_RADIUS_LY) return;
+    const half = 5 * 2 ** (base % 8);
+    if (!inInnerGap([x - half, y - half, z - half])) near.push([d, replaced ? 1 : 0]);
   };
   if (table) {
     const ix = Math.floor(at[0] / CELL_LY);
@@ -192,15 +198,12 @@ export function nearReplaced(
             const base = table.bases[i]!;
             if (base === opts.exclude || opts.own?.has(base)) continue;
             const c = i * 3;
-            consider(
-              Math.hypot(table.centres[c]! - at[0], table.centres[c + 1]! - at[1], table.centres[c + 2]! - at[2]),
-              table.replaced[i] === 1,
-            );
+            consider(base, table.centres[c]!, table.centres[c + 1]!, table.centres[c + 2]!, table.replaced[i] === 1);
           }
         }
   }
   for (const [base, o] of opts.own ?? []) {
-    if (base !== opts.exclude) consider(Math.hypot(o.at[0] - at[0], o.at[1] - at[1], o.at[2] - at[2]), o.replaced);
+    if (base !== opts.exclude) consider(base, o.at[0], o.at[1], o.at[2], o.replaced);
   }
   near.sort((a, b) => a[0] - b[0]);
   let weight = 0;

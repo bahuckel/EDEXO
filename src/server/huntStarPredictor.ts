@@ -22,7 +22,7 @@ import { boxelFrame } from "../shared/stellarPlacement.js";
 import { hExplored, hStarOdds, hYoungGone, type WindowVerdict } from "../shared/stellarTypes.js";
 import { H_ODDS } from "../shared/stellarTypesTable.js";
 import { boxelFrameFor, frameInBubble, unpredictedNumbersOf } from "./boxelPositions.js";
-import { windowVerdictOf } from "./boxelStarsTyped.js";
+import { gapSeenOf, windowVerdictOf } from "./boxelStarsTyped.js";
 import { parseHBoxels, type HBoxel } from "./wolfRayetList.js";
 
 /** The keys the h odds can give (no "small", which is no star). */
@@ -131,6 +131,7 @@ export function hPredictedCount(
   // The Bubble: no star predictions (owner 2026-12-04, shared/bubble.ts).
   if (!frame || frame.code !== "h" || frameInBubble(frame)) return null;
   const verdict: WindowVerdict = opts.knownStars?.size ? windowVerdictOf(frame, opts.knownStars) : (hb?.verdict ?? null);
+  const gapSeen = opts.knownStars?.size ? gapSeenOf(frame, opts.knownStars) : null;
   // Up to the expected size, or the highest number known when the boxel holds more (Dryoea Flyao AA-A h: highest far
   // past the table's 256), as the card counts; with enough numbers known, the boxel's own serial estimate instead.
   let highest = hb?.highest ?? -1;
@@ -139,13 +140,13 @@ export function hPredictedCount(
   for (let n = 0; n <= highest; n++) if ((hb && n <= hb.highest && hb.known[n >> 3]! & (1 << (n & 7))) || opts.known?.has(n)) knownCount++;
   const serial = serialBoxelSize(highest, knownCount);
   upTo = serial != null ? serial - 1 : Math.max(upTo, highest);
-  const key = `${keys.join(",")}|${frame.base}|${verdict}`;
+  const key = `${keys.join(",")}|${frame.base}|${verdict}|${gapSeen}`;
   let arr = shares.get(key);
   if (!arr || arr.length <= upTo) {
     const next = new Float32Array(upTo + 1);
     if (arr) next.set(arr);
     for (let n = arr?.length ?? 0; n <= upTo; n++) {
-      const h = hStarOdds(frame.base | (BigInt(n) << frame.shift), verdict);
+      const h = hStarOdds(frame.base | (BigInt(n) << frame.shift), verdict, gapSeen);
       let s = 0;
       for (const o of h.odds) if (keys.includes(o.key)) s += o.share;
       next[n] = h.young ? -Math.min(1, s) : Math.min(1, s);

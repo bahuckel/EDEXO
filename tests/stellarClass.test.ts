@@ -295,10 +295,10 @@ describe("a boxel's predicted stars for the table and the order", () => {
     looked(null);
     expect(boxelStarSet(prefix, highest, null, new Map())).toBeNull();
     // Mass code g has no class rule, only the odds of each type (shared/stellarTypes.ts), from its own dice.
-    // Wregoe AA-A g reaches into the Bubble (owner 2026-12-04, shared/bubble.ts): nothing; three sectors on it has odds.
+    // Wregoe AA-A g reaches into the Bubble (owner 2026-12-04, shared/bubble.ts): nothing; three sectors on, out of the void cross, it has odds.
     setBoxelSectorSource((s) => (s === "Wregoe" ? [39, 32, 18] : null));
     expect(boxelStarSet("Wregoe AA-A g", 5, null, new Map())).toBeNull();
-    setBoxelSectorSource((s) => (s === "Wregoe" ? [39, 32, 21] : null));
+    setBoxelSectorSource((s) => (s === "Wregoe" ? [42, 32, 21] : null));
     const g = boxelStarSet("Wregoe AA-A g", 5, null, new Map())!.stars.get(3)!;
     expect(g).toMatchObject({ ageSeen: "none", likely: true });
     expect(g.odds!.length).toBeGreaterThan(1);
@@ -599,7 +599,7 @@ describe("boxels that replace their heavier stars by small ones", () => {
     const heavy = near.systems.filter((s) => s.birthMass >= 369);
     const light = near.systems.filter((s) => s.birthMass < 369);
     const blind = boxelStarSet(prefix, highest, null, new Map())!;
-    for (const s of heavy) expect(noAge(blind.stars.get(s.n)), `-${s.n}`).toEqual({ cls: blind.stars.get(s.n)!.cls, right: 0.99, stage: "small", aged: "place", scoop: 0.91 });
+    for (const s of heavy) expect(noAge(blind.stars.get(s.n)), `-${s.n}`).toEqual({ cls: blind.stars.get(s.n)!.cls, right: 0.99, stage: "small", aged: "cross", scoop: 0.91 });
     // The lighter ones: one in five such is replaced this close to Sol, so "still itself" is less sure (by their
     // age they are themselves: a young system's dice, or the disc's windows).
     for (const s of light) {

@@ -152,9 +152,9 @@ export interface PredictedStarDTO {
    * age window from his scans ("base"), or every window a boxel at its height can have ("height": under 1,000 ly
    * from the galaxy's plane the disc's, from there the old boxels' wide one). Or the boxel replacing such stars at
    * any age: his scans in the boxel show it ("kind"), the boxels round it do (other commanders' scans or his:
-   * "near"), or its place does (this close to Sol or to the galaxy's centre: "place").
+   * "near"), or its place does (this close to Sol or to the galaxy's centre: "place"; in the void cross: "cross").
    */
-  aged?: "dice" | "base" | "height" | "kind" | "near" | "place";
+  aged?: "dice" | "base" | "height" | "kind" | "near" | "place" | "cross";
   /**
    * The age says the star is no longer itself: a small star in its place, a giant, a white dwarf, a neutron star,
    * or (mass code e) a neutron star or black hole. Or the boxel replaces such stars: by small ones, and in mass code
@@ -188,9 +188,10 @@ export interface PredictedStarDTO {
    * Mass codes f to h: what the boxel's known systems on path A or old show of its age window, which {@link odds}
    * stand on: their stars alive, dead (a black hole or neutron star among them), both ("mixed"), or only other stars
    * ("small": K, M, T Tauri …, a boxel that replaces its stars); "none": no such system known, so the odds are those of
-   * every such boxel. Absent for the other mass codes.
+   * every such boxel; "gap": the void cross replaces the star whatever the boxel shows (shared/heavyStarGap.ts).
+   * Absent for the other mass codes.
    */
-  ageSeen?: "alive" | "dead" | "mixed" | "small" | "none";
+  ageSeen?: "alive" | "dead" | "mixed" | "small" | "none" | "gap";
   /**
    * The ages the system can have (from the windows its boxel can have) give more than one answer: the share that
    * give this one. Absent when they all do.

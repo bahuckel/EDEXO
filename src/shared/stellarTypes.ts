@@ -22,6 +22,7 @@
  * - **Black holes**: mass codes f to h, dead stars (f: one in seventeen a neutron star).
  */
 import type { MassCode } from "./boxelAdvice.js";
+import { gapStarOdds, starGapOf, type StarGap } from "./heavyStarGap.js";
 import { windowKindOfCorner } from "./stellarClass.js";
 import { agePathOfRolls, boxelFrame, systemRolls, type AgePath } from "./stellarPlacement.js";
 import { FG_CLASS, FG_ODDS, H_ODDS } from "./stellarTypesTable.js";
@@ -149,18 +150,37 @@ function rowOf(table: Readonly<Record<string, Readonly<Record<string, number>>>>
  */
 export const TYPED_MASS_BAND = { f: [1560, 2280], g: [3840, 3840], h: [7680, 23040] } as const;
 
+/** The strip that replaces this system's star (shared/heavyStarGap.ts); null: none. */
+function gapOf(code: MassCode, address: bigint, birthMass: number): StarGap | null {
+  const frame = boxelFrame(address);
+  return frame ? starGapOf(code, frame.origin, birthMass) : null;
+}
+
+/** The odds there (`seen`: the share of T Tauri stars among the boxel's other known replaced stars). */
+const replacedOdds = (code: "f" | "g" | "h", address: bigint, gap: StarGap, young: boolean, seen: number | null): StarOdds =>
+  sortOdds(gapStarOdds(code, gap, young, noVerdictKind(address) === "disc", seen));
+
+/** The same for a mass code f, g or h address, its birth mass read off its dice. */
+export function typedStarGap(code: "f" | "g" | "h", address: bigint): StarGap | null {
+  return gapOf(code, address, TYPED_MASS_BAND[code][0] + (systemRolls(address, 1)[0]! % TYPED_MASS_BAND[code][1]));
+}
+
 /**
  * The odds of a mass code h system's arrival star from its address and the boxel's window verdict
  * (shared/stellarTypesTable.ts H_ODDS; no verdict: the boxel's window kind, {@link noVerdictKind}). The Herbig roll is
- * not known for sure (h is not placed): path A's star may read it at roll 10 or 11, the others at 11, 12 or 13.
+ * not known for sure (h is not placed): path A's star may read it at roll 10 or 11, the others at 11, 12 or 13. In the
+ * void cross the star is another one (shared/heavyStarGap.ts); `gapSeen`: what its boxel's other stars say there.
  */
 export function hStarOdds(
   address: bigint,
   verdict: WindowVerdict,
-): { odds: StarOdds; sub?: string; birthMass: number; young: boolean } {
+  gapSeen: number | null = null,
+): { odds: StarOdds; sub?: string; birthMass: number; young: boolean; gap?: StarGap } {
   const v = systemRolls(address, 14);
   const birthMass = TYPED_MASS_BAND.h[0] + (v[0]! % TYPED_MASS_BAND.h[1]);
   const path = agePathOfRolls(v);
+  const gap = gapOf("h", address, birthMass);
+  if (gap) return { odds: replacedOdds("h", address, gap, path === "young", gapSeen), birthMass, young: path === "young", gap };
   const rolls = path === "a" ? [10, 11] : [11, 12, 13];
   const maybe = rolls.some((i) => v[i]! % 100 < HERBIG_PICK_BELOW) ? "maybe" : "free";
   const heavy = birthMass >= WOLF_RAYET_FROM_MASS;
@@ -182,10 +202,13 @@ export function fgStarOdds(
   address: bigint,
   after: number | null,
   verdict: WindowVerdict,
-): { odds: StarOdds; birthMass: number } {
+  gapSeen: number | null = null,
+): { odds: StarOdds; birthMass: number; gap?: StarGap } {
   const v = systemRolls(address, 3);
   const birthMass = TYPED_MASS_BAND[code][0] + (v[0]! % TYPED_MASS_BAND[code][1]);
   const path = agePathOfRolls(v) === "young" ? "young" : "calm";
+  const gap = gapOf(code, address, birthMass);
+  if (gap) return { odds: replacedOdds(code, address, gap, path === "young", gapSeen), birthMass, gap };
   const pick = after == null ? "unknown" : herbigPicked(address, after) ? "picked" : "free";
   const window = verdict ?? noVerdictKind(address);
   const row = rowOf(FG_ODDS[code], [

@@ -47,6 +47,7 @@ import {
   scoopableStarType,
   temperatureWitness,
 } from "../shared/stellarScoop.js";
+import { starGapOf } from "../shared/heavyStarGap.js";
 import { boxelReplacement, replacedShare, replacementWitness } from "../shared/stellarReplaced.js";
 import { agePathName } from "../shared/bioByAgePath.js";
 import { nebulaDistances, nebulaTTauriShare, type NebulaDistances } from "../shared/nebulaTTauri.js";
@@ -161,6 +162,8 @@ export function boxelArrivalScans(
  * the boxel makes it 86 %); under 95 % it is shown as likely, like any other answer.
  */
 const REPLACED_LIKELY = 0.6;
+/** The same in the void cross's inner strips: every d and e boxel of the replaced map there replaces them. */
+const GAP_REPLACED = 0.99;
 /** Born with 1.44 solar masses and more (1/256 solar masses): the stars most such boxels replace. */
 const HEAVY_FROM_MASS = 369;
 
@@ -256,7 +259,7 @@ function starOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alone = f
   if (!star) return null;
   // How young it is (mass codes d and e): the Bodies and Biology cells move their odds by it. A small star in a
   // replaced star's place carries its own age on the young path (shared/stellarClass.ts replacedYoungAge).
-  const replaced = star.stage === "small" && (star.aged === "kind" || star.aged === "near" || star.aged === "place");
+  const replaced = star.stage === "small" && (star.aged === "kind" || star.aged === "near" || star.aged === "place" || star.aged === "cross");
   const ageClass = systemAgeClass(addressOf(frame, n), frame.code, at, v.window, v.windows, replaced);
   return ageClass ? { ...star, ageClass } : star;
 }
@@ -289,14 +292,16 @@ function starAnswerOf(frame: BoxelFrame, n: number, at: number, v: Verdicts, alo
   const seen = heavy ? v.swapped.heavy : v.swapped.light;
   const centre = centreOf(frame);
   const tables = replacedShare(frame.code, birthMass, centre);
-  const near = heavy ? replacedSource?.share(centre, tables, alone ? Number(frame.base) : undefined) : undefined;
-  const place = near ? near.share : tables;
+  // In the void cross every heavy star is replaced, and no lighter one is a giant or dead (shared/heavyStarGap.ts).
+  const gap = (heavy || (byAge && byAge !== "small")) && starGapOf(frame.code, frame.origin, birthMass) != null;
+  const near = heavy && !gap ? replacedSource?.share(centre, tables, alone ? Number(frame.base) : undefined) : undefined;
+  const place = gap ? GAP_REPLACED : near ? near.share : tables;
   const replaced = seen == null ? place : seen < 0.5 ? seen : Math.max(seen, place);
   if (replaced >= REPLACED_LIKELY) {
     // Mass code e: what such boxels hold in a heavy star's place is a young T Tauri star most often (§3x).
     const young = frame.code === "e";
     const right = Math.min(0.99, replaced) * (young ? E_REPLACED_T_TAURI : 1);
-    const how = seen != null ? "kind" : near?.witnesses ? "near" : "place";
+    const how = seen != null ? "kind" : gap ? "cross" : near?.witnesses ? "near" : "place";
     return { cls: star.cls, right, stage: young ? "tTauri" : "small", aged: how, ...sure(right) };
   }
   // A giant or a dead star by its age: that is the answer. A mass code d giant's type goes by its birth mass (carbon
