@@ -11,6 +11,7 @@ import type { HttpServerOptions } from "../httpServerTypes.js";
 import { markScanRouteViewed, scanRouteShip } from "../shipInSystem.js";
 import { createNetlogPosition } from "../netlogPosition.js";
 import type { RouteSystemValuesDTO } from "../../shared/dto/routeSystem.js";
+import { skipsFor } from "../../shared/scanRoute.js";
 import { errorText } from "../errorText.js";
 import { scanDoneHere, scanWorkModel } from "../scanPace.js";
 
@@ -127,8 +128,9 @@ export function registerRouteSystemRoutes(app: express.Express, opts: HttpServer
   });
 
   /**
-   * `/api/scan-route?addr=<id64>&name=<system>&min=<cr>` — the scan view of a system (plan 1.3.3 R-4): the current
-   * system without `addr`. From the journals when they have it, else Spansh (waits for the fetch).
+   * `/api/scan-route?addr=<id64>&name=<system>&min=<cr>&skip=<id64>:<body ids>` — the scan view of a system: the current
+   * system without `addr`; `skip` leaves those bodies out of the route (shared/scanRoute.ts skipsFor). From the
+   * journals when they have it, else Spansh (waits for the fetch).
    */
   app.get("/api/scan-route", async (req, res) => {
     const store = opts.getJournalStore?.() ?? null;
@@ -142,7 +144,7 @@ export function registerRouteSystemRoutes(app: express.Express, opts: HttpServer
     const dir = opts.getJournalDir?.() ?? "";
     const work = scanWorkModel(dir);
     const done = addr === store.currentSystemAddress ? await scanDoneHere(dir, addr).catch(() => []) : undefined;
-    const settings = { minDssCr: min, bioMinCr: Math.max(0, Number(req.query.bioMin) || 0), codexOn: req.query.codex === "1", work, done, giantColours: opts.giantColours };
+    const settings = { minDssCr: min, bioMinCr: Math.max(0, Number(req.query.bioMin) || 0), codexOn: req.query.codex === "1", skip: skipsFor(addr, req.query.skip), work, done, giantColours: opts.giantColours };
     const now = Date.now();
     // The ship's body in the current system: the journal's, or the netlog's last near one when newer.
     const hereId = addr === store.currentSystemAddress ? scanRouteShip(store, netlog).atId : null;

@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { ExplorationScanRecord } from "../src/shared/types.js";
 import { distLs, METRES_PER_LS, orbitOffset, systemPositions, type Vec3 } from "../src/shared/orbitPositions.js";
-import { EXACT_MAX, shortestScanRoute } from "../src/shared/scanRoute.js";
+import { EXACT_MAX, SKIP_MAX, shortestScanRoute, skipParam, skipsFor } from "../src/shared/scanRoute.js";
 import { buildScanRoute } from "../src/server/scanRouteView.js";
 import { travelSeconds } from "../src/shared/scanRouteTime.js";
 
@@ -146,6 +146,28 @@ describe("the scan view", () => {
     expect(v.routeDssCr).toBe(v.bodies.find((b) => b.id === 1)!.dssCr);
     // The honk counted 6: two not scanned.
     expect(v.bodyCount).toEqual({ known: 4, total: 6, missing: 2 });
+  });
+
+  it("plans the route again without a skipped stop, its minutes and values too, and says what was skipped", () => {
+    const v = buildScanRoute({ ...input, skip: new Set([3, 2]) });
+    expect(v.route.order).toEqual([1]);
+    expect(v.route.totalLs).toBeCloseTo(500, 6);
+    expect(v.time!.legS).toEqual([Math.round(travelSeconds(500))]);
+    expect(v.routeBioCr).toBe(0);
+    // Body 2 was never a stop: only what the skip took off the route is listed. The body still says what it is good for.
+    expect(v.skipped).toEqual([3]);
+    expect(v.bodies.find((b) => b.id === 3)!.target).toBe("bio");
+    expect("skipped" in buildScanRoute(input)).toBe(false);
+  });
+
+  it("a skip list counts for its own system only, and nonsense in it for nothing", () => {
+    expect(skipParam("42", [3, 1])).toBe("42:3,1");
+    expect(skipParam("42", [])).toBe("");
+    expect(skipsFor(42, "42:3,1")).toEqual(new Set([3, 1]));
+    expect(skipsFor(43, "42:3,1").size).toBe(0);
+    expect(skipsFor(42, "42:x,,1e3,7")).toEqual(new Set([7]));
+    for (const bad of [undefined, "", "42", "42:", ["42:3"]]) expect(skipsFor(42, bad).size).toBe(0);
+    expect(skipsFor(42, `42:${Array.from({ length: 900 }, (_, i) => i).join(",")}`).size).toBe(SKIP_MAX);
   });
 
   it("times the route: supercruise to each stop, the work there, his pace once two stops are done (owner 2026-12-19)", () => {

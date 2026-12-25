@@ -84,6 +84,8 @@ export interface ScanRouteInput {
   /** A bio body's expected value it must reach to be a stop (0: every one), and CODEX bodies under it with the switch. */
   bioMinCr?: number;
   codexOn?: boolean;
+  /** Stops the commander skipped: the route is planned without them. */
+  skip?: ReadonlySet<number>;
   /** Body ids known only from EDSM / Spansh (others discovered them; the commander has not scanned them). */
   others?: ReadonlySet<number>;
   /** What the commander's own scans here sell for now; null for a system not in the journals. */
@@ -227,7 +229,8 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
   if (startShip) startId = input.hereId!;
   const start = (startId != null ? bodies.find((b) => b.id === startId)?.pos : null) ?? { x: 0, y: 0, z: 0 };
   // The body the ship is at stays a stop while it still is one (the first, at no distance): its work is not done.
-  const targets = bodies.filter((b) => b.target);
+  const targets = bodies.filter((b) => b.target && !input.skip?.has(b.id));
+  const skipped = bodies.filter((b) => b.target && input.skip?.has(b.id)).map((b) => b.id);
   const route = shortestScanRoute(start, targets.map((b) => ({ item: b.id, pos: b.pos, group: b.group })));
   const total = input.totalBodies;
   // The minutes: supercruise to each stop and the work there; his pace in this system so far (scanRouteTime.ts).
@@ -268,6 +271,7 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
     systemAddress: input.addr,
     bodies,
     route: { order: route.order.map((s) => s.item), totalLs: route.totalLs },
+    ...(skipped.length ? { skipped } : {}),
     bodyCount: { known: bodies.length, total, missing: total != null ? Math.max(0, total - bodies.length) : 0 },
     routeDssCr: targets.reduce((a, b) => a + (b.target === "dss" || b.target === "both" ? (b.dssCr ?? 0) : 0), 0),
     routeBioCr: targets.reduce((a, b) => a + (b.target === "bio" || b.target === "both" || b.target === "codex" ? (b.bioCr ?? 0) : 0), 0),
@@ -351,11 +355,13 @@ export function journalSystemValues(store: GameStateStore, addr: number, name: s
   };
 }
 
-/** The route's settings: the DSS minimum, the bio minimum, the codex switch; the timing (server/scanPace.ts). */
+/** The route's settings: the DSS minimum, the bio minimum, the codex switch, the skipped stops; the timing (server/scanPace.ts). */
 export interface ScanRouteOptions {
   minDssCr: number;
   bioMinCr: number;
   codexOn: boolean;
+  /** Stops the commander skipped. */
+  skip?: ReadonlySet<number>;
   work?: ScanWorkModel;
   done?: readonly ScanDone[];
   giantColours?: GreenGiantPictures["coloursOf"];

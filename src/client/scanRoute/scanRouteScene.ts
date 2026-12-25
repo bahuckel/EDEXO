@@ -482,11 +482,13 @@ export function createScanRouteScene(
       mesh.position.copy(at);
       group.add(mesh);
       let halo: THREE.Mesh | null = null;
-      if (b.target) {
+      // A skipped stop is drawn as any other body: no ring, no colour.
+      const target = d.skipped?.includes(b.id) ? null : b.target;
+      if (target) {
         // A ring for a body of radius 1, sized with it (scaleToZoom).
         halo = new THREE.Mesh(
           new THREE.RingGeometry(1.5, 1.8, 32),
-          new THREE.MeshBasicMaterial({ color: TARGET_COLOUR[b.target], side: THREE.DoubleSide, transparent: true, depthTest: false }),
+          new THREE.MeshBasicMaterial({ color: TARGET_COLOUR[target], side: THREE.DoubleSide, transparent: true, depthTest: false }),
         );
         halo.renderOrder = 1.99;
         halo.position.copy(at);
@@ -498,7 +500,7 @@ export function createScanRouteScene(
       if (mode === "true" || !b.moon || near >= 0)
         lab = label(
           (near >= 0 ? `${near + 1}. ` : "") + b.short,
-          `scan-route-label scan-route-label--${b.target ?? (b.kind === "star" ? "star" : "plain")}`,
+          `scan-route-label scan-route-label--${target ?? (b.kind === "star" ? "star" : "plain")}`,
           at,
         );
       const world = mode === "true" ? real : size;

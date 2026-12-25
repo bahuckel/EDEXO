@@ -15,7 +15,7 @@
   padding: 8px 12px;
   border-bottom: 1px solid var(--accent-a20);
 }
-.scan-route__bar button {
+.scan-route__bar button:not(.sys-copy) {
   padding: 2px 10px;
   border: 1px solid var(--accent-a35);
   background: transparent;
@@ -192,6 +192,35 @@
   flex-wrap: wrap;
   gap: 0 10px;
   color: var(--text-dim);
+}
+/* Leaves a stop out of the route, or puts it back. */
+.scan-route__skip {
+  margin-left: 8px;
+  padding: 0 5px;
+  border: 1px solid var(--accent-a20);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  line-height: 1.5;
+  cursor: pointer;
+}
+.scan-route__skip:hover,
+.scan-route__skip:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent-bright);
+}
+.scan-route__skipped {
+  margin: 0 0 10px;
+  color: var(--text-dim);
+}
+.scan-route__skipped ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.scan-route__skipped li {
+  margin-bottom: 3px;
 }
 .scan-route__stop--dss strong {
   color: #9ff0e8;

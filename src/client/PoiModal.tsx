@@ -9,7 +9,7 @@
  *
  * Three things this panel deliberately does not do:
  *
- * - **No photographs.** Every GEC row carries a `mainImage` on edastro.com. Rendering two hundred of
+ * - **No photographs.** Every GEC row carries a `mainImage` on edastro.com. Rendering a list full of
  *   them on each panel open would put this app's whole userbase on one person's image server, and
  *   the pictures are the part their licence most clearly covers. The row links out instead.
  * - **No full descriptions.** The 200-character summary is enough to decide on; the write-up stays
@@ -19,12 +19,12 @@
  */
 import { isBool, isNum, isStrArr, usePersistedState } from "./usePersistedState";
 import { withTransition } from "./motion";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { POI_GROUP_OPTIONS } from "@shared/gecCategories";
 import { Tooltip } from "./ui/Tooltip";
 import { useModal, useScreenRole } from "./ui/useModal";
 import { LoadingNote, RefreshBar } from "./ui/Loading";
-import type { PoiQueryResultDTO } from "@shared/types";
+import type { PoiQueryResultDTO, PoiRowDTO } from "@shared/types";
 import { CopySystemButton } from "./CopySystemButton";
 import { ShowOnMapButton } from "./ShowOnMapButton";
 import { useAfterJump } from "./commanderPosition";
@@ -36,6 +36,8 @@ import { X } from "lucide-react";
 import { EmptyState } from "./ui/EmptyState";
 
 const ly = fmtLyAway;
+/** Rows asked for at a time: the next ones when the end of the list comes into view. */
+const PAGE = 200;
 
 /**
  * Rating floors as chips.
@@ -46,6 +48,35 @@ const ly = fmtLyAway;
  */
 const RATING_FILTERS = [0, 5, 7] as const;
 const ratingLabel = (n: number) => (n === 0 ? "Any rating" : `${n}+ rated`);
+
+/** Memo: a page more leaves the rows above it as they are. */
+const PoiRow = memo(function PoiRow({ r, onClose }: { r: PoiRowDTO; onClose: () => void }) {
+  return (
+    <tr>
+      <td>{ly(r.distanceLy)}</td>
+      <td>
+        {r.url ? (
+          <a className="carriers-source-link" href={r.url} target="_blank" rel="noreferrer">
+            {r.name}
+          </a>
+        ) : (
+          <strong>{r.name}</strong>
+        )}
+        {r.organic ? <span className="poi-organic-badge">ORGANIC</span> : null}
+        {r.summary ? <div className="dim poi-summary">{r.summary}</div> : null}
+      </td>
+      <td>
+        {r.system || "—"}
+        <CopySystemButton system={r.system} />
+        <ShowOnMapButton system={r.system} x={r.x} y={r.y} z={r.z} body={r.name} source={r.typeLabel} closePopup={onClose} />
+        {r.region ? <span className="dim"> · {r.region}</span> : null}
+      </td>
+      <td className="dim">{r.typeLabel}</td>
+      {/* Only the 643 GEC rows are rated; a dash is the honest reading for the rest. */}
+      <td>{r.rating != null ? r.rating.toFixed(1) : <span className="dim">—</span>}</td>
+    </tr>
+  );
+});
 
 export function PoiModal({ onClose }: { onClose: () => void }) {
   const dialogRef = useModal<HTMLDivElement>(true, onClose);
@@ -69,21 +100,35 @@ export function PoiModal({ onClose }: { onClose: () => void }) {
   /** Only the newest request may write state; a narrow query returns before a broad earlier one. */
   const requestSeq = useRef(0);
 
+  const ask = useCallback(
+    async (offset: number) => {
+      const params = new URLSearchParams();
+      if (groups.length) params.set("groups", groups.join(","));
+      if (organicOnly) params.set("organicOnly", "1");
+      if (minRating) params.set("minRating", String(minRating));
+      if (search.trim()) params.set("q", search.trim());
+      params.set("limit", String(PAGE));
+      if (offset) params.set("offset", String(offset));
+      const res = await fetch(`/api/poi/query?${params.toString()}`);
+      if (!res.ok) throw new Error(`Query failed (${res.status})`);
+      return (await res.json()) as PoiQueryResultDTO;
+    },
+    [groups, organicOnly, minRating, search],
+  );
+
+  const [moreFailed, setMoreFailed] = useState(false);
+  const tableRef = useRef<HTMLTableElement>(null);
   const load = useCallback(async () => {
-    const params = new URLSearchParams();
-    if (groups.length) params.set("groups", groups.join(","));
-    if (organicOnly) params.set("organicOnly", "1");
-    if (minRating) params.set("minRating", String(minRating));
-    if (search.trim()) params.set("q", search.trim());
-    params.set("limit", "200");
     const seq = (requestSeq.current += 1);
     setQuerying(true);
     try {
-      const res = await fetch(`/api/poi/query?${params.toString()}`);
-      if (!res.ok) throw new Error(`Query failed (${res.status})`);
-      const body = (await res.json()) as PoiQueryResultDTO;
+      const body = await ask(0);
       if (seq !== requestSeq.current) return;
+      // The first page again in place of a longer list: from its top, not from wherever its end now is.
+      const box = tableRef.current?.parentElement;
+      if (box && (tableRef.current?.rows.length ?? 0) > PAGE + 1) box.scrollTop = 0;
       setData(body);
+      setMoreFailed(false);
       setError(null);
     } catch (e) {
       if (seq !== requestSeq.current) return;
@@ -91,7 +136,45 @@ export function PoiModal({ onClose }: { onClose: () => void }) {
     } finally {
       if (seq === requestSeq.current) setQuerying(false);
     }
-  }, [groups, organicOnly, minRating, search]);
+  }, [ask]);
+
+  // The next page, under the rows there are; a new query in the meantime drops it.
+  const [moreBusy, setMoreBusy] = useState(false);
+  const shownCount = data?.rows.length ?? 0;
+  const loadMore = useCallback(async () => {
+    const seq = requestSeq.current;
+    setMoreBusy(true);
+    try {
+      const body = await ask(shownCount);
+      if (seq !== requestSeq.current) return;
+      setMoreFailed(false);
+      setData((had) => {
+        if (!had) return body;
+        // The ship moved between two pages: a row can come twice.
+        const have = new Set(had.rows.map((r) => r.key));
+        const fresh = body.rows.filter((r) => !have.has(r.key));
+        return { ...body, rows: [...had.rows, ...fresh], matchCount: fresh.length ? body.matchCount : had.rows.length };
+      });
+    } catch {
+      // Not again by itself: the button stays for another try.
+      if (seq === requestSeq.current) setMoreFailed(true);
+    } finally {
+      setMoreBusy(false);
+    }
+  }, [ask, shownCount]);
+  const hasMore = data != null && shownCount < data.matchCount;
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = moreRef.current;
+    if (!el || !hasMore || moreBusy || moreFailed || querying || typeof IntersectionObserver === "undefined") return;
+    // Asked for a little before the end is reached, inside the list's own scroll box.
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && void loadMore(), {
+      root: el.closest(".fdb-scroll"),
+      rootMargin: "600px",
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, moreBusy, moreFailed, querying, loadMore]);
   // M2: pull the list down at its top to query again.
   const pullRef = usePullToRefresh<HTMLDivElement>(load);
 
@@ -259,7 +342,7 @@ export function PoiModal({ onClose }: { onClose: () => void }) {
             {/* Same scroller as Carriers: without it the panel clips instead of scrolling. */}
             <RefreshBar active={querying} />
             <div ref={pullRef} className={`fdb-scroll${querying ? " is-refreshing" : ""}`} aria-busy={querying}>
-              <table className="fdb-table carriers-table poi-table">
+              <table className="fdb-table carriers-table poi-table" ref={tableRef}>
                 <thead>
                   <tr>
                     <th>Distance</th>
@@ -271,32 +354,17 @@ export function PoiModal({ onClose }: { onClose: () => void }) {
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={r.key}>
-                      <td>{ly(r.distanceLy)}</td>
-                      <td>
-                        {r.url ? (
-                          <a className="carriers-source-link" href={r.url} target="_blank" rel="noreferrer">
-                            {r.name}
-                          </a>
-                        ) : (
-                          <strong>{r.name}</strong>
-                        )}
-                        {r.organic ? <span className="poi-organic-badge">ORGANIC</span> : null}
-                        {r.summary ? <div className="dim poi-summary">{r.summary}</div> : null}
-                      </td>
-                      <td>
-                        {r.system || "—"}
-                        <CopySystemButton system={r.system} />
-                        <ShowOnMapButton system={r.system} x={r.x} y={r.y} z={r.z} body={r.name} source={r.typeLabel} closePopup={onClose} />
-                        {r.region ? <span className="dim"> · {r.region}</span> : null}
-                      </td>
-                      <td className="dim">{r.typeLabel}</td>
-                      {/* Only the 643 GEC rows are rated; a dash is the honest reading for the rest. */}
-                      <td>{r.rating != null ? r.rating.toFixed(1) : <span className="dim">—</span>}</td>
-                    </tr>
+                    <PoiRow key={r.key} r={r} onClose={onClose} />
                   ))}
                 </tbody>
               </table>
+              {hasMore ? (
+                <div className="poi-more" ref={moreRef}>
+                  <button type="button" className="fdb-chip" onClick={() => void loadMore()} disabled={moreBusy || querying}>
+                    {moreBusy ? "Loading…" : `Show ${Math.min(PAGE, data!.matchCount - rows.length)} more`}
+                  </button>
+                </div>
+              ) : null}
             </div>
 
             {rows.length === 0 ? (

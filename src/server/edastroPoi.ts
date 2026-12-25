@@ -267,7 +267,9 @@ export interface PoiQuery {
   /** Hide anything the catalogue rates below this. Rows with no rating are kept — see below. */
   minRating?: number;
   search?: string;
+  /** Rows at most (1 to 500, else 100), after the first `offset` of the sorted list. */
   limit?: number;
+  offset?: number;
 }
 
 export function queryPoi(q: PoiQuery): PoiRowDTO[] {
@@ -307,7 +309,8 @@ export function queryPoi(q: PoiQuery): PoiRowDTO[] {
     if (b.distanceLy == null) return -1;
     return a.distanceLy - b.distanceLy;
   });
-  return out.slice(0, limit);
+  const offset = Math.max(0, Math.floor(q.offset ?? 0));
+  return out.slice(offset, offset + limit);
 }
 
 /** Matches before the limit, so the panel can say "100 of 2,766". One pass, same predicate. */

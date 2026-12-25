@@ -30,6 +30,30 @@ export function keep(key: string, v: string): void {
     /* this session only */
   }
 }
+/** The stops skipped, by system address, the last {@link SKIP_SYSTEMS} systems: a restart halfway keeps them. */
+export const SKIPS_KEY = "edexo.scanRoute.skips";
+const SKIP_SYSTEMS = 50;
+/** [system address, body ids], the system changed last at the end. */
+export type Skips = readonly (readonly [string, readonly number[]])[];
+
+export function readSkips(): Skips {
+  try {
+    const v = JSON.parse(localStorage.getItem(SKIPS_KEY) ?? "[]") as unknown;
+    if (!Array.isArray(v)) return [];
+    return v.filter((e): e is [string, number[]] => Array.isArray(e) && typeof e[0] === "string" && Array.isArray(e[1]) && e[1].every((n) => Number.isInteger(n)));
+  } catch {
+    return [];
+  }
+}
+
+export const skippedIn = (all: Skips, addr: string | null | undefined): readonly number[] => all.find(([a]) => a === addr)?.[1] ?? [];
+
+/** The list with one system's skipped stops changed. */
+export function withSkips(all: Skips, addr: string, ids: readonly number[]): Skips {
+  const rest = all.filter(([a]) => a !== addr);
+  return (ids.length ? [...rest, [addr, ids] as const] : rest).slice(-SKIP_SYSTEMS);
+}
+
 export const SCALE_KEY = "edexo.scanRoute.scale";
 /** Which names show and whether the view follows the next stop (owner, 2026-11-05); kept on this PC. */
 export const NAMES_KEY = "edexo.scanRoute.names";

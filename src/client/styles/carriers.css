@@ -150,6 +150,12 @@
   line-height: 1.35;
 }
 
+/* The end of the list: the next rows come by themselves, or on a press. */
+.poi-more {
+  padding: 0.6rem 0;
+  text-align: center;
+}
+
 /*
   53 rows of 2,766, and the only ones this app is actually about. Green rather than the amber accent
   so it reads as a find rather than as another label in an amber interface.

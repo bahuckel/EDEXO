@@ -200,6 +200,14 @@ describe("queryPoi", () => {
     expect(rows.every((r) => r.distanceLy === null)).toBe(true);
   });
 
+  it("gives the list a page at a time, each row once and in the same order", () => {
+    const all = queryPoi({ origin }).map((r) => r.key);
+    const paged = [0, 3, 6].flatMap((offset) => queryPoi({ origin, offset, limit: 3 }).map((r) => r.key));
+    expect(paged).toEqual(all);
+    expect(queryPoi({ origin, offset: 99 })).toEqual([]);
+    expect(queryPoi({ origin, offset: -5, limit: 1 }).map((r) => r.key)).toEqual(all.slice(0, 1));
+  });
+
   it("answers nothing when the catalogue was never fetched", () => {
     rmSync(resolvePoiCachePath(), { force: true });
     resetPoiMemo();

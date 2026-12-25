@@ -21,6 +21,30 @@ export interface RouteStop<T> {
   group?: string;
 }
 
+/** The most stops one system's skip list holds. */
+export const SKIP_MAX = 200;
+
+/** The skipped stops as the view is asked for them: "<address>:<body id>,<body id>". */
+export function skipParam(addr: string, ids: readonly number[]): string {
+  return ids.length ? `${addr}:${ids.slice(0, SKIP_MAX).join(",")}` : "";
+}
+
+/**
+ * The body ids of a skip list, for the system `addr` only: after a jump the screen can still send the last system's
+ * list for a moment, and body 3 there is not body 3 here.
+ */
+export function skipsFor(addr: number, param: unknown): Set<number> {
+  const [of, ids] = typeof param === "string" ? param.split(":") : [];
+  if (of !== String(addr) || !ids) return new Set();
+  return new Set(
+    ids
+      .split(",")
+      .slice(0, SKIP_MAX)
+      .filter((x) => /^-?\d+$/.test(x))
+      .map(Number),
+  );
+}
+
 /** Distance between two stops by index; index n (the stop count) is the start. */
 type Dist = (i: number, j: number) => number;
 

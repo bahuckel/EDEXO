@@ -268,6 +268,7 @@ export function registerCarriersPoiRoutes(
         : [];
     const minRating = Number(req.query?.minRating);
     const limit = Number(req.query?.limit);
+    const offset = Number(req.query?.offset);
     const origin = opts.getCommanderPosition();
     const query = {
       origin,
@@ -276,6 +277,7 @@ export function registerCarriersPoiRoutes(
       minRating: Number.isFinite(minRating) ? minRating : 0,
       search: typeof req.query?.q === "string" ? req.query.q : "",
       limit: Number.isFinite(limit) ? limit : 100,
+      offset: Number.isFinite(offset) ? offset : 0,
     };
     res.json({ rows: queryPoi(query), matchCount: countPoi(query), status: readPoiStatus(), origin });
   });

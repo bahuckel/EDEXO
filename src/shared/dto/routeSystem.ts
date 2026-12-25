@@ -218,6 +218,8 @@ export interface ScanRouteDTO {
   bodies: ScanRouteBodyDTO[];
   /** Body ids in the order to fly them, and the whole way (ls). */
   route: { order: number[]; totalLs: number };
+  /** Bodies that would be stops and were skipped on the screen: left out of the route, its minutes and its values. */
+  skipped?: number[];
   /** Bodies known here, the honk's count when known, and the difference. */
   bodyCount: { known: number; total: number | null; missing: number };
   /** The route's values: mapping the DSS targets, sampling the bio ones. */
