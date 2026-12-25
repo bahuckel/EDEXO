@@ -128,7 +128,7 @@ describe("applyJournalLine", () => {
 
   it("counts a system claim as a change, so the window redraws whose colonies the sites are in", () => {
     const state = createJournalState();
-    expect(applyJournalLine(state, JSON.stringify({ event: "ColonisationSystemClaim", timestamp: "2026-05-15T19:04:23Z", StarSystem: "X", SystemAddress: 1 }))).toBe(true);
+    expect(applyJournalLine(state, JSON.stringify({ event: "ColonisationSystemClaim", timestamp: "2026-05-01T12:00:00Z", StarSystem: "X", SystemAddress: 1 }))).toBe(true);
     expect(applyJournalLine(state, JSON.stringify({ event: "ColonisationSystemClaimRelease", timestamp: "2026-05-16T19:04:23Z", StarSystem: "X", SystemAddress: 1 }))).toBe(true);
   });
 

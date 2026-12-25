@@ -1,14 +1,14 @@
 /**
  * ScanOrganic and CodexEntry name a body only by id. They come after the Scan that named it (landing
  * follows scanning), and their "Body 2" placeholder used to replace the real name — 282 of the
- * owner's bio bodies, Tegnae HT-Z d13-1 1 a among them (BACKLOG §N).
+ * owner's bio bodies, Bleetheau HT-Z d13-1 1 a among them (BACKLOG §N).
  */
 import { describe, expect, it } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
 import type { JournalLine } from "../src/shared/types.js";
 
-const SYS = "Tegnae HT-Z d13-1";
-const ADDR = 48611743739;
+const SYS = "Bleetheau HT-Z d13-1";
+const ADDR = 49148614779;
 const j = (o: Record<string, unknown>) =>
   ({ timestamp: "2026-09-25T05:41:36Z", ...o }) as unknown as JournalLine;
 

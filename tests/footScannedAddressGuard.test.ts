@@ -86,11 +86,11 @@ describe("what may be written down as a landing", () => {
   });
 
   it("accepts a real one", () => {
-    // Myiesue CH-L d8-10, where the commander actually found Tubus cavas.
-    record(357899802443, "Myiesue CH-L d8-10");
+    // Myiesai CH-L d8-10, where the commander actually found Tubus cavas.
+    record(358168237899, "Myiesai CH-L d8-10");
     const entries = loadFootScannedCatalog(root).entries;
     expect(entries).toHaveLength(1);
-    expect(entries[0]!.starSystem).toBe("Myiesue CH-L d8-10");
+    expect(entries[0]!.starSystem).toBe("Myiesai CH-L d8-10");
   });
 
   it("is nowhere near a real address, so it can never reject a genuine landing", () => {

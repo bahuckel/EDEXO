@@ -70,8 +70,8 @@ export interface PredictionOffer {
    *
    * The file recorded *what* was offered and at what rank and never why anything was hidden, which
    * makes the most common question about a wrong answer — "it was right there at 2.6 %, why could I
-   * not see it?" — unanswerable after the fact. The commander hit exactly that on
-   * `Qeajo TT-A c29-1 4`: Bacterium was demoted, Stratum shown alone, and rebuilding the body
+   * not see it?" — unanswerable after the fact. A commander hit exactly that:
+   * Bacterium was demoted, Stratum shown alone, and rebuilding the body
    * offline afterwards did not reproduce the demotion, because the gates that run in the app depend
    * on context a reconstruction does not have. Written at the time, it is a lookup instead.
    *

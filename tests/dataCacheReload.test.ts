@@ -146,7 +146,7 @@ describe("surface marks written by an older build", () => {
         },
         {
           bodyKey: "1:23",
-          bodyNameNorm: "smojai uj-f b13-0 b 4",
+          bodyNameNorm: "smojue uj-f b13-0 b 4",
           latDeg: 3,
           lonDeg: 4,
           label: "Keep",
@@ -160,7 +160,7 @@ describe("surface marks written by an older build", () => {
     expect(back.samples[0]!.bodyNameNorm).toBe("");
     // The coordinates are the irreplaceable part and must survive the repair untouched.
     expect(back.samples[0]!.latDeg).toBe(1);
-    expect(back.samples[1]!.bodyNameNorm).toBe("smojai uj-f b13-0 b 4");
+    expect(back.samples[1]!.bodyNameNorm).toBe("smojue uj-f b13-0 b 4");
 
     if (previous === undefined) delete process.env.EDEXO_USER_DATA_DIR;
     else process.env.EDEXO_USER_DATA_DIR = previous;

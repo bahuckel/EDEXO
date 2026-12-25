@@ -7,7 +7,7 @@
  * 1. **The commander had no position.** `commanderPos` is read off `StarPos`, and the journal merge
  *    cache stores it — but a cache written before that field existed restores as `null`, and the
  *    fast path never replays a line that could fill it. `/api/commander-position` answered
- *    `{"position":null,"system":"Swoilz KI-E b4-9"}`: the system was known, the coordinate was not.
+ *    `{"position":null,"system":"Synuefue KI-E b4-9"}`: the system was known, the coordinate was not.
  *    A missing coordinate is deliberately *not* a gate failure, so every gate silently did nothing
  *    and Electricae radialem stayed in the strict list 175 ly from the nearest nebula.
  * 2. **A gate that cannot be evaluated looked like a gate that passed.** Phase 7 removed
@@ -31,8 +31,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cat = loadSpatialCatalogue(root)!;
 const db = loadSpeciesDatabaseFromTree(root);
 
-/** Swoilz KI-E b4-9 — the owner's home system, 175 ly from R Cra. */
-const HOME = { x: 137, y: -88.84375, z: 298.09375 };
+/** 175 ly from Barnard's Loop, its nearest nebula. */
+const HOME = { x: 645.625, y: -586.3125, z: -1172.0625 };
 
 type Pending = Omit<SpeciesMatch, "photoUrl" | "photoNote" | "priceCredits">;
 
@@ -45,7 +45,7 @@ function entry(id: string): SpeciesEntry {
 const pending = (id: string): Pending => ({ entry: entry(id), reasons: [] });
 
 describe("demoting on a failed gate", () => {
-  it("at the owner's home system, keeps radialem at a tenth, demotes a hard gate, and leaves the rest", () => {
+  it("175 ly from a nebula, keeps radialem at a tenth, demotes a hard gate, and leaves the rest", () => {
     const strict: Pending[] = [
       pending("electricae_electricae_radialem"),
       pending("electricae_electricae_pluma"),
@@ -58,7 +58,7 @@ describe("demoting on a failed gate", () => {
     expect(strict.map((m) => m.entry.id)).toEqual(["electricae_electricae_radialem", "electricae_electricae_pluma"]);
     expect(unlikely).toHaveLength(1);
     const byId = (id: string) => unlikely.find((m) => m.entry.id === id)!;
-    // Radialem 175 ly from R CrA, 85 ly from the nearest radialem cluster: inside the 150-200 ly band
+    // Radialem 175 ly from Barnard's Loop, 89 ly from the nearest radialem cluster: inside the 150-200 ly band
     // (owner, 2026-10-14), so shown at a tenth of its chance with the reason on the row.
     const rad = strict[0]!;
     expect(rad.presenceFactor).toBeCloseTo(0.1, 5);
@@ -144,7 +144,7 @@ describe("recovering the commander's position from the logs", () => {
     write("b.log", [
       { event: "FSDJump", StarSystem: "Mid", StarPos: [10, 20, 30] },
       { event: "Scan", BodyName: "Mid 1" },
-      { event: "FSDJump", StarSystem: "New", StarPos: [137, -88.84375, 298.09375] },
+      { event: "FSDJump", StarSystem: "New", StarPos: [HOME.x, HOME.y, HOME.z] },
     ]);
 
     const store = new GameStateStore();

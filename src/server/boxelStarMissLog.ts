@@ -18,7 +18,7 @@ export interface BoxelStarMissRecord {
   /** `Phraa Blao ED-Q d6` (the saved boxel's prefix without its closing dash). */
   boxel: string;
   n: number;
-  /** `Phraa Blao ED-Q d6-162` */
+  /** `Dehau CG-V d3-1126` */
   system: string;
   predicted: PredictedStarDTO;
   /** `BoxelStarCheckDTO.real`: the class while the star is itself, else what it is ("neutron", "herbig", …). */

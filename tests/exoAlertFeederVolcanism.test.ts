@@ -1,6 +1,6 @@
 /**
  * "Feeder vs codex (volcanism)" is for what the matcher still refuses, not for what the corpus already overruled
- * (owner, 2026-12-15: Leamao BA-A f1692 1 a, metallic magma volcanism, raised it for Fumerola extremus: "Minor Metallic
+ * (owner, 2026-12-15: Leamuae BA-A f1692 1 a, metallic magma volcanism, raised it for Fumerola extremus: "Minor Metallic
  * Magma" is 20.2 % of its samples, 1,327 of 3,663, and the matcher admits metallic magma for it). The alert and the
  * matcher ask one rule (volcanismTypeObserved), so they cannot drift apart.
  */
@@ -12,7 +12,7 @@ import { observedWithVolcanism, volcanismTypeObserved } from "../src/server/spec
 
 // His body, from the journal (2026-12-15).
 const scan = {
-  BodyName: "Leamao BA-A f1692 1 a",
+  BodyName: "Leamuae BA-A f1692 1 a",
   BodyID: 8,
   PlanetClass: "Rocky body",
   Atmosphere: "thin methane atmosphere",
@@ -34,7 +34,7 @@ describe("feeder vs codex (volcanism)", () => {
     // the premise: the codex list omits metallic magma, the corpus admits it
     expect(extremus.criteria.volcanismIncludes?.some((f) => /metallic/i.test(f ?? ""))).toBeFalsy();
     expect(volcanismTypeObserved(extremus, extremus.criteria, "Minor Metallic Magma")).not.toBeNull();
-    const body = { key: "908559107141:8", biologicalSignals: 4, genusHints: [], organicGenusLocks: [] } as unknown as BodyExoState;
+    const body = { key: "908550718533:8", biologicalSignals: 4, genusHints: [], organicGenusLocks: [] } as unknown as BodyExoState;
     const alerts = computeExoDataAlertsForBody({
       body,
       mergedScan: scan,

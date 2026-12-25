@@ -1,7 +1,7 @@
 /**
  * A candidate the model scored at 2.7 % does not belong beside one it scored at 100 %.
  *
- * Reported from the field on Blu Thua LJ-F c25-8 B 1 a — an icy moon under the second star, two
+ * Reported from the field on Pro Eurl LJ-F c25-8 B 1 a — an icy moon under the second star, two
  * biological signals, and the panel offering Fonticulua upupam and a Fungoida under 5 % alongside a
  * Fonticulua campestris the model was certain of. Nothing was wrong with the numbers; the panel was
  * showing rows its own model had already judged.

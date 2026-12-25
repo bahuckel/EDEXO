@@ -12,7 +12,7 @@ import { GameStateStore } from "../src/server/gameState.js";
 import { resolveSurfaceMarksPath } from "../src/server/paths.js";
 import { clearedSurfaceMarks, flushSurfaceMarks, loadSurfaceMarks, type SurfaceMark } from "../src/server/surfaceMarksFile.js";
 
-const HERE = "eembaids eg-y g5 4";
+const HERE = "eembaism eg-y g5 4";
 const mark = (bodyKey: string, bodyNameNorm: string, label: string, over: Partial<SurfaceMark> = {}): SurfaceMark => ({
   bodyKey,
   bodyNameNorm,
@@ -43,12 +43,12 @@ function setup() {
     latDeg: 13.931,
     lonDeg: 165.72,
     planetRadiusM: 1_500_000,
-    bodyName: "Eembaids EG-Y g5 4",
+    bodyName: "Eembaism EG-Y g5 4",
     headingDeg: 0,
     temperatureK: null,
     gravityG: null,
   } as never;
-  store.surfaceSampleMarks = [mark("1:4", HERE, "Stratum Tectonicas"), mark("1:5", "eembaids eg-y g5 5", "Bacterium Aurasus")];
+  store.surfaceSampleMarks = [mark("1:4", HERE, "Stratum Tectonicas"), mark("1:5", "eembaism eg-y g5 5", "Bacterium Aurasus")];
   store.surfaceCodexMarks = [mark("1:4", HERE, "Tussock Pennata", { codexName: "$Codex_Ent_Tussocks_01_Name;" })];
   store.surfaceShipMark = mark("1:4", HERE, "Your ship");
   return store;

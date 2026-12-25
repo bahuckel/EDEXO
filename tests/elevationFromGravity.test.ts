@@ -10,7 +10,7 @@ import { ingestExoOrganicJournalLine } from "../src/server/exoOrganicTracker.js"
 import { getCachedSpeciesDatabase } from "../src/server/snapshot.js";
 import { elevationFromGravity, journalSurfaceGravityToG } from "../src/shared/journalPhysics.js";
 
-// Smoje MF-C c14-0 A 2, from the commander's own journal.
+// Phylucs MF-C c14-0 A 2, from the commander's own journal.
 const RADIUS_M = 3302185.75;
 const SURFACE_GRAVITY_MS2 = 5.072564;
 const REFERENCE_G = journalSurfaceGravityToG(SURFACE_GRAVITY_MS2);
@@ -73,11 +73,11 @@ describe("elevation at a recorded plant", () => {
       Genus_Localised: "Tubus",
       Species_Localised: "Tubus Compagibus",
       WasLogged: false,
-      SystemAddress: 685719759473,
+      SystemAddress: 668539890289,
       Body: 22,
     } as never;
     const gravityG = REFERENCE_G * Math.pow(RADIUS_M / (RADIUS_M + 1000), 2);
-    const fix = { latDeg: 1, lonDeg: 2, planetRadiusM: RADIUS_M, bodyName: "Smoje MF-C c14-0 A 2", headingDeg: 0, temperatureK: 180, gravityG };
+    const fix = { latDeg: 1, lonDeg: 2, planetRadiusM: RADIUS_M, bodyName: "Phylucs MF-C c14-0 A 2", headingDeg: 0, temperatureK: 180, gravityG };
     ingestExoOrganicJournalLine(store, line, fix, process.cwd(), getCachedSpeciesDatabase());
     expect(kept[0]?.elevationM).toBeCloseTo(1000, 0);
   });

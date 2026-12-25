@@ -12,7 +12,7 @@ import type { JournalLine, SpeciesEntry } from "../src/shared/types.js";
 
 const root = path.resolve(__dirname, "..");
 const names = gameEnglishNames(root);
-const SA = 917076777362;
+const SA = 919224261010;
 
 const tussock = (scanType: string, lang: "en" | "fr", t = 1) =>
   ({

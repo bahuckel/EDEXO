@@ -1,7 +1,7 @@
 /**
  * Region is what separates species a codex row cannot.
  *
- * On Blu Thua EM-D d12-25 A 1 a the conditions admitted twenty species for nine biological signals,
+ * On Pro Eurl EM-D d12-25 A 1 a the conditions admitted twenty species for nine biological signals,
  * and against seven of the losers the owner wrote the same two words: region check. He was right
  * about every one.
  */
@@ -117,7 +117,7 @@ describe("the rare one of its genus", () => {
     expect(regionalGenusShare(root, GALACTIC_CENTRE, "tussock_tussock_cultro")?.rare).toBe(false);
   });
 
-  it("leaves every species the owner walked on Blu Thua alone", () => {
+  it("leaves every species the owner walked on Pro Eurl alone", () => {
     for (const id of [
       "bacterium_bacterium_aurasus",
       "fungoida_fungoida_stabitis",
@@ -253,7 +253,7 @@ describe("the sibling out of place", () => {
 });
 
 /*
- * Plan 1.3.5 (2026-11-01): Lyaisa AU-R d4-1964 8 c, Empyrean Straits, listed Cactoida cortexum and pullulanta for six
+ * Plan 1.3.5 (2026-11-01): Lyaisoo AU-R d4-1964 8 c, Empyrean Straits, listed Cactoida cortexum and pullulanta for six
  * signals. Cactoida is region-locked, and a year of EDDN finds holds neither there (only vermis); the table's 20 and 18
  * systems are strays, against about 1,093 and 489 the galaxy-wide shares would put there.
  */

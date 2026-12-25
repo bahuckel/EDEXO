@@ -309,13 +309,13 @@ describe("what the upkeep estimate needs the scan to record", () => {
       {
         timestamp: ago(1),
         event: "CarrierBankTransfer",
-        CarrierID: 3713878016,
+        CarrierID: 3700000256,
         CarrierBalance: 500,
         PlayerBalance: 900,
         Deposit: 100,
       },
     ]);
-    expect(scan.carrierBreaks).toEqual([{ at: ago(1), kind: "transfer", carrierId: 3713878016 }]);
+    expect(scan.carrierBreaks).toEqual([{ at: ago(1), kind: "transfer", carrierId: 3700000256 }]);
   });
 
   it("marks a service change, because it changes what the weekly charge is", () => {
@@ -323,12 +323,12 @@ describe("what the upkeep estimate needs the scan to record", () => {
       {
         timestamp: ago(2),
         event: "CarrierCrewServices",
-        CarrierID: 3713878016,
+        CarrierID: 3700000256,
         CrewRole: "Rearm",
         Operation: "Pause",
       },
     ]);
-    expect(scan.carrierBreaks).toEqual([{ at: ago(2), kind: "service", carrierId: 3713878016 }]);
+    expect(scan.carrierBreaks).toEqual([{ at: ago(2), kind: "service", carrierId: 3700000256 }]);
   });
 
   it("does not mark an ordinary carrier reading", () => {
@@ -411,9 +411,9 @@ describe("balances", () => {
       {
         timestamp: ago(24 * 120),
         event: "CarrierStats",
-        CarrierID: 3713878016,
-        Name: "NO MONEY FOR SQUADRON",
-        Callsign: "KBX-05T",
+        CarrierID: 3700000256,
+        Name: "A CARRIER WITH A NAME",
+        Callsign: "Q0Q-00Q",
         CarrierType: "FleetCarrier",
         Finance: { CarrierBalance: 516_270_136, ReserveBalance: 591_393_873, AvailableBalance: -75_123_737 },
       },
@@ -424,8 +424,8 @@ describe("balances", () => {
     expect(c.balance).toHaveLength(1);
     expect(c.latest).toMatchObject({ balance: 516_270_136, available: -75_123_737 });
     // The identity rides along, so the panel can title the block with the carrier's own name.
-    expect(c.name).toBe("NO MONEY FOR SQUADRON");
-    expect(c.callsign).toBe("KBX-05T");
+    expect(c.name).toBe("A CARRIER WITH A NAME");
+    expect(c.callsign).toBe("Q0Q-00Q");
     expect(c.type).toBe("FleetCarrier");
   });
 
@@ -434,7 +434,7 @@ describe("balances", () => {
       {
         timestamp: ago(1),
         event: "CarrierBankTransfer",
-        CarrierID: 3713878016,
+        CarrierID: 3700000256,
         CarrierBalance: 500,
         PlayerBalance: 900,
         Deposit: 100,

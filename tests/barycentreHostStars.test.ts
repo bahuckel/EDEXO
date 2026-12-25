@@ -13,7 +13,7 @@ import { loadSpeciesDatabaseFromTree } from "../src/server/speciesTreeLoader.js"
 import { getProjectRoot } from "../src/server/paths.js";
 import type { ExplorationScanRecord } from "../src/shared/types.js";
 
-const SYSTEM = "Smoje AM-L d8-2";
+const SYSTEM = "Phylucs AM-L d8-2";
 const rec = (bodyId: number, bodyName: string, over: Partial<ExplorationScanRecord> = {}) =>
   ({
     systemAddress: 1,

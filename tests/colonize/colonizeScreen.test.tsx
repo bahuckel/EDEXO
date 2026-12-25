@@ -31,7 +31,7 @@ const site: DepotSnapshot = {
 const elsewhere: DepotSnapshot = { ...site, marketId: "3950000002", starSystem: "Other Colony", systemAddress: 2, constructionSiteLabel: "Their Port", stationName: "Orbital Construction Site: Their Port" };
 
 const snapshot = {
-  ownColonies: [{ name: "Smoke Colony", systemAddress: 1, claimedAt: "2026-05-15T19:04:23Z" }],
+  ownColonies: [{ name: "Smoke Colony", systemAddress: 1, claimedAt: "2026-05-01T12:00:00Z" }],
   journalDir: "journals",
   wingRoster: [],
   carriers: [
@@ -154,7 +154,7 @@ describe("the Colonize window", () => {
     const colonies = host.querySelector("[data-testid='colonies']")?.textContent ?? "";
     expect(colonies).toContain("Your colonies (1)");
     expect(colonies).toContain("Smoke Colony");
-    expect(colonies).toContain("claimed 2026-05-15");
+    expect(colonies).toContain("claimed 2026-05-01");
     expect(colonies).toContain("1 building");
     // Aluminium is delivered in full, so it is not among the needs shown on the card (only in its folded list).
     expect(host.querySelector("article[aria-label='Hammond Port'] > .cz-mats")?.textContent).not.toContain("Aluminium");

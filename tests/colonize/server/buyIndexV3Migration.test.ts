@@ -17,7 +17,7 @@ afterEach(async () => {
 });
 
 const hit = (stationName: string, dataSource: MaterialBuyStationHit["dataSource"]): MaterialBuyStationHit => ({
-  systemName: "Swoilz BY-D c1-13",
+  systemName: "Synuefue BY-D c1-13",
   stationName,
   marketId: stationName === "Inara Port" ? "11" : "12",
   distanceLy: 3,
@@ -35,7 +35,7 @@ describe("a version-3 buy index", () => {
     const v3 = {
       version: 3,
       systems: {
-        "swoilz by-d c1-13": {
+        "synuefue by-d c1-13": {
           steel: {
             commodityId: "steel",
             label: "Steel",
@@ -48,7 +48,7 @@ describe("a version-3 buy index", () => {
     await writeFile(file, JSON.stringify(v3), "utf8");
     const index = new MaterialBuyIndex(dir);
     await index.load();
-    expect(index.getRow("Swoilz BY-D c1-13", "steel")?.stations.map((h) => h.stationName)).toEqual(["Inara Port"]);
+    expect(index.getRow("Synuefue BY-D c1-13", "steel")?.stations.map((h) => h.stationName)).toEqual(["Inara Port"]);
     expect(existsSync(`${file}.bak-3`)).toBe(true);
     expect(JSON.parse(await readFile(`${file}.bak-3`, "utf8")).version).toBe(3);
   });

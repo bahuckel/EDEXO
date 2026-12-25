@@ -221,7 +221,7 @@ export function gasShareGate(run: GateRun): void {
 /**
  * A gas the genus cannot live without, measured against how much of it is actually there.
  *
- * Recepta needs sulphur dioxide. Blu Thua EM-D d12-25 A 1 a is a **carbon dioxide** body — 99.01 %
+ * Recepta needs sulphur dioxide. The case here is a **carbon dioxide** body — 99.01 %
  * CO₂ — that carries 0.99 % SO₂ in the mix, and both Recepta species were offered on the shown
  * list. Two separate things were wrong with that. The atmosphere test only ever read
  * `AtmosphereType`, which names the *dominant* gas and so says nothing about the trace; and the
@@ -270,8 +270,7 @@ export function pressureCategoryGate(run: GateRun): void {
       "Thin" is a ceiling on pressure, and 0 atm is under every ceiling — so an airless body passed
       it. A species with an atmosphere list is judged by that list (vacuum only where it says so);
       one with no list had nothing else to stop it. Fumerola extremus was offered as the one
-      certain genus on an airless rock that grew Bark Mounds (owner, Tegnae HT-Z d13-1 1 a,
-      2026-09-25). Its 231 recorded sightings are all on thin atmospheres, lowest 0.001 atm.
+      certain genus on an airless rock that grew Bark Mounds. Its 231 recorded sightings are all on thin atmospheres, lowest 0.001 atm.
     */
     const airless = p < 1e-6 && !atmoNorm;
     if (cat === "thin" && airless && !c.atmosphereTypeAnyOf?.length) {

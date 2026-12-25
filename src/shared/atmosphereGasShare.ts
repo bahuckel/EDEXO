@@ -4,8 +4,8 @@
  * `AtmosphereType` names only the **dominant** gas, so it cannot answer either of the two questions
  * the species data asks about composition:
  *
- * - **Is the required gas actually there?** Recepta needs sulphur dioxide. Blu Thua EM-D d12-25 A 1 a
- *   is a carbon dioxide world — 99.01 % CO₂ — carrying 0.99 % SO₂ in the mix. The gas is present and
+ * - **Is the required gas actually there?** Recepta needs sulphur dioxide. One body offered
+ *   it is a carbon dioxide world — 99.01 % CO₂ — carrying 0.99 % SO₂ in the mix. The gas is present and
  *   a trace is not a habitat, so {@link REQUIRED_GAS_MIN_SHARE_PCT} is the floor.
  * - **How much of it?** `NeonRich` air is not neon-rich; it averages 5.5 % neon. Bacterium acies sits
  *   at 85-100 % neon and Fonticulua segmentatus at 0.24-0.53 %, two ranges that do not touch on a
@@ -29,7 +29,7 @@ import { atmosphereCompositionKey } from "./scanAtmosphereMatch.js";
  * demoted 13.4 % of its own records.
  *
  * One per cent keeps the original intent intact. The body that argued for a floor in the first place —
- * Blu Thua EM-D d12-25 A 1 a, 99.01 % CO₂ carrying 0.99 % SO₂ — is still below it, and is not a
+ * 99.01 % CO₂ carrying 0.99 % SO₂ — is still below it, and is not a
  * recorded Recepta body.
  *
  * Only species that name a required gas *without* their own share band are affected, which is Recepta

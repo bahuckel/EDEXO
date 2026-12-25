@@ -33,12 +33,12 @@ const at = (name: string, x: number, jumps: number, boosted: number, o: Record<s
 });
 
 describe("A: every hop fits in its jumps", () => {
-  // The owner's hop: Swoilz OO-X d2-10 to PSR J1752-2806, 484 ly on ×4.
+  // The owner's hop: Synuefue OO-X d2-10 to PSR J1752-2806, 484 ly on ×4.
   it("passes 484 ly as a supercharge and 3 jumps at 70 ly, refuses it as one jump", () => {
-    expect(hopJumpProblems([at("Swoilz", 0, 0, 0), at("PSR J1752-2806", 484, 4, 1)], 70)).toEqual([]);
-    const p = hopJumpProblems([at("Swoilz", 0, 0, 0), at("PSR J1752-2806", 484, 1, 1)], 70);
+    expect(hopJumpProblems([at("Synuefue", 0, 0, 0), at("PSR J1752-2806", 484, 4, 1)], 70)).toEqual([]);
+    const p = hopJumpProblems([at("Synuefue", 0, 0, 0), at("PSR J1752-2806", 484, 1, 1)], 70);
     expect(p).toEqual([{ index: 1, name: "PSR J1752-2806", distanceLy: 484, jumps: 1, boosted: 1, needs: 4, rangeLy: 70 }]);
-    expect(() => assertHopsFit([at("Swoilz", 0, 0, 0), at("PSR J1752-2806", 484, 1, 1)], 70)).toThrow(
+    expect(() => assertHopsFit([at("Synuefue", 0, 0, 0), at("PSR J1752-2806", 484, 1, 1)], 70)).toThrow(
       "Route check failed: PSR J1752-2806 is 484 ly from the stop before, which takes 4 jumps at 70 ly; the plan gave it 1.",
     );
   });

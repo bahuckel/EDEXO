@@ -15,9 +15,9 @@ describe("inaraCommoditySearchUrl", () => {
   });
 
   it("uses the construction system from opts, not a player location argument", () => {
-    const url = inaraCommoditySearchUrl("Steel", "Shinrarta Dezhra", { nearSystem: "Swoilz PO-C b5-4" });
+    const url = inaraCommoditySearchUrl("Steel", "Shinrarta Dezhra", { nearSystem: "Synuefue PO-C b5-4" });
     const u = new URL(url);
-    expect(u.searchParams.get("ps1")).toBe("Swoilz PO-C b5-4");
+    expect(u.searchParams.get("ps1")).toBe("Synuefue PO-C b5-4");
     expect(u.searchParams.getAll("pa1[]")).toEqual(["10487"]);
   });
 

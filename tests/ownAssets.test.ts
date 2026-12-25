@@ -32,15 +32,15 @@ describe("own carrier and colonies", () => {
     ownAssetsLine(
       st,
       ev("CarrierJumpRequest", {
-        SystemName: "Swoilz KI-E b4-9",
+        SystemName: "Synuefue KI-E b4-9",
         SystemAddress: 2,
         DepartureTime: "2026-10-13T01:00:00Z",
       }),
     );
     // The jump lands about a minute after the departure time (CARRIER_ARRIVE_MS; 20 minutes before 2026-11-02).
     expect(ownCarrierNow(st, Date.parse("2026-10-13T01:00:30Z"))?.name).toBe("Col 285 Sector DR-C c13-20");
-    expect(ownCarrierNow(st, Date.parse("2026-10-13T01:01:05Z"))?.name).toBe("Swoilz KI-E b4-9");
-    expect(ownCarrierNow(st, Date.parse("2026-10-13T01:30:00Z"))?.name).toBe("Swoilz KI-E b4-9");
+    expect(ownCarrierNow(st, Date.parse("2026-10-13T01:01:05Z"))?.name).toBe("Synuefue KI-E b4-9");
+    expect(ownCarrierNow(st, Date.parse("2026-10-13T01:30:00Z"))?.name).toBe("Synuefue KI-E b4-9");
     ownAssetsLine(st, ev("CarrierJumpCancelled"));
     expect(ownCarrierNow(st, Date.parse("2026-10-13T02:00:00Z"))?.name).toBe("Col 285 Sector DR-C c13-20");
   });
@@ -103,17 +103,17 @@ describe("own carrier and colonies", () => {
 
   it("keeps the systems he claimed, once each, until he releases one", () => {
     const st = newOwnAssets();
-    ownAssetsLine(st, ev("ColonisationSystemClaim", { StarSystem: "Swoilz KI-E b4-9", SystemAddress: 2 }));
-    ownAssetsLine(st, ev("ColonisationSystemClaim", { StarSystem: "Swoilz KI-E b4-9", SystemAddress: 2 }));
+    ownAssetsLine(st, ev("ColonisationSystemClaim", { StarSystem: "Synuefue KI-E b4-9", SystemAddress: 2 }));
+    ownAssetsLine(st, ev("ColonisationSystemClaim", { StarSystem: "Synuefue KI-E b4-9", SystemAddress: 2 }));
     ownAssetsLine(st, ev("ColonisationBeaconDeployed"));
     ownAssetsLine(
       st,
       ev("ColonisationSystemClaim", { StarSystem: "Col 285 Sector DR-C c13-20", SystemAddress: 1 }),
     );
-    expect(st.colonies.map((c) => c.name)).toEqual(["Swoilz KI-E b4-9", "Col 285 Sector DR-C c13-20"]);
+    expect(st.colonies.map((c) => c.name)).toEqual(["Synuefue KI-E b4-9", "Col 285 Sector DR-C c13-20"]);
     ownAssetsLine(
       st,
-      ev("ColonisationSystemClaimRelease", { StarSystem: "Swoilz KI-E b4-9", SystemAddress: 2 }),
+      ev("ColonisationSystemClaimRelease", { StarSystem: "Synuefue KI-E b4-9", SystemAddress: 2 }),
     );
     expect(st.colonies.map((c) => c.name)).toEqual(["Col 285 Sector DR-C c13-20"]);
   });

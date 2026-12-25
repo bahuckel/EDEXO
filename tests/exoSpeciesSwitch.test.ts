@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { ingestExoOrganicJournalLine, restoreOrganicSessionFromJournal } from "../src/server/exoOrganicTracker.js";
 import { getCachedSpeciesDatabase } from "../src/server/snapshot.js";
 
-const BODY = "Smojai UJ-F b13-0 B 4";
+const BODY = "Smojue UJ-F b13-0 B 4";
 const RADIUS_M = 5_246_376;
 const fix = (latDeg: number) => ({
   latDeg,
@@ -49,7 +49,7 @@ function line(scanType: string, which: keyof typeof SPECIES, i: number) {
     Genus_Localised: genus,
     Species_Localised: species,
     WasLogged: false,
-    SystemAddress: 685719759473,
+    SystemAddress: 668539890289,
     Body: 22,
   } as never;
 }

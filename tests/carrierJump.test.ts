@@ -31,9 +31,9 @@ function scheduled() {
     at("2025-10-04T18:00:00Z", {
       event: "CarrierLocation",
       CarrierType: "FleetCarrier",
-      CarrierID: 3713878016,
-      StarSystem: "Wregoe TA-E d12-25",
-      SystemAddress: 869521246571,
+      CarrierID: 3700000256,
+      StarSystem: "Outotz TA-E d12-25",
+      SystemAddress: 869521246443,
     }),
   );
   ownAssetsLine(
@@ -41,9 +41,9 @@ function scheduled() {
     at("2025-10-04T18:01:00Z", {
       event: "CarrierStats",
       CarrierType: "FleetCarrier",
-      CarrierID: 3713878016,
-      Callsign: "KBX-05T",
-      Name: "NO MONEY FOR SQUADRON",
+      CarrierID: 3700000256,
+      Callsign: "Q0Q-00Q",
+      Name: "A CARRIER WITH A NAME",
       FuelLevel: 512,
       JumpRangeMax: 500,
     }),
@@ -53,7 +53,7 @@ function scheduled() {
     at("2025-10-04T18:39:39Z", {
       event: "CarrierJumpRequest",
       CarrierType: "FleetCarrier",
-      CarrierID: 3713878016,
+      CarrierID: 3700000256,
       SystemName: "G 224-46",
       SystemAddress: 2175140907371,
       BodyID: 4,
@@ -68,7 +68,7 @@ describe("the carrier jump timer, from the journal", () => {
   it("counts to the lockdown and the departure of a requested jump, with the carrier's name and tritium", () => {
     const st = scheduled();
     const v = ownCarrierJump(st, ms("2025-10-04T18:40:00Z"))!;
-    expect(v).toMatchObject({ name: "NO MONEY FOR SQUADRON", callsign: "KBX-05T", fuel: 512, system: "Wregoe TA-E d12-25" });
+    expect(v).toMatchObject({ name: "A CARRIER WITH A NAME", callsign: "Q0Q-00Q", fuel: 512, system: "Outotz TA-E d12-25" });
     expect(v.pending).toEqual({
       system: "G 224-46",
       body: "G 224-46 A 1",
@@ -128,7 +128,7 @@ describe("the carrier jump timer, from the journal", () => {
     // A relog during the countdown: CarrierLocation names the old system, the jump stays.
     ownAssetsLine(
       st,
-      at("2025-10-04T18:45:00Z", { event: "CarrierLocation", CarrierType: "FleetCarrier", StarSystem: "Wregoe TA-E d12-25", SystemAddress: 869521246571 }),
+      at("2025-10-04T18:45:00Z", { event: "CarrierLocation", CarrierType: "FleetCarrier", StarSystem: "Outotz TA-E d12-25", SystemAddress: 869521246443 }),
     );
     expect(ownCarrierJump(st, ms("2025-10-04T18:46:00Z"))?.pending?.system).toBe("G 224-46");
     // The next login, an hour later: the jump landed while the game was closed.

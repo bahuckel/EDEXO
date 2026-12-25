@@ -475,9 +475,8 @@ function demoteBelowGenusShareFloor(matches: SpeciesMatch[], confirmed: Set<stri
 /**
  * A species the commander has sampled on this body belongs in the list, banner and all.
  *
- * The owner, on Bacterium omentum at `Synookooe WW-F b55-0 A 2 a`: *"keep the [unlikely] banner
- * after the name. But do not continue to hide it in the unlikely list if the user scans it, it
- * should go into candidate species with the [unlikely] banner."*
+ * It keeps the [unlikely] banner after its name, but once scanned it is not hidden in the unlikely list any
+ * more: it stands among the candidate species (found with Bacterium omentum).
  *
  * He is right, and the reason is that the two facts are not in competition. "Unlikely" is the app's
  * opinion about a body it has never stood on; a sample is the commander's own boots. Collapsing the

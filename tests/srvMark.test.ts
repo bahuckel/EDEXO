@@ -8,7 +8,7 @@ import { buildExoMinimapDto, ingestExoOrganicJournalLine } from "../src/server/e
 import { GameStateStore } from "../src/server/gameState.js";
 import { getCachedSpeciesDatabase, loadSpeciesDatabase } from "../src/server/snapshot.js";
 
-const BODY = "Eembaids EG-Y g5 4";
+const BODY = "Eembaism EG-Y g5 4";
 const fix = (latDeg: number) => ({
   latDeg,
   lonDeg: 165.72,
@@ -21,7 +21,7 @@ const fix = (latDeg: number) => ({
 const line = (event: string, over: Record<string, unknown> = {}) => ({
   timestamp: "2026-11-02T20:00:00Z",
   event,
-  SystemAddress: 37738594260331,
+  SystemAddress: 37738862695787,
   BodyID: 4,
   Body: BODY,
   OnPlanet: true,
@@ -40,10 +40,10 @@ describe("the SRV mark", () => {
   it("is set where he steps out of the SRV, and shows on that body's radar", () => {
     const { store, ingest } = setup();
     ingest(line("Disembark", { SRV: true, OnStation: false }), 13.93);
-    expect(store.surfaceSrvMark).toMatchObject({ bodyKey: "37738594260331:4", latDeg: 13.93, label: "Your SRV" });
+    expect(store.surfaceSrvMark).toMatchObject({ bodyKey: "37738862695787:4", latDeg: 13.93, label: "Your SRV" });
     // He walks 0.01° north: the SRV is behind him, to the south.
     store.exoOrganicLastFix = fix(13.94);
-    const m = buildExoMinimapDto(store as never, "37738594260331:4", 0)!.marks.find((x) => x.kind === "srv");
+    const m = buildExoMinimapDto(store as never, "37738862695787:4", 0)!.marks.find((x) => x.kind === "srv");
     expect(m?.label).toBe("Your SRV");
     expect(m!.northM).toBeLessThan(-200);
   });

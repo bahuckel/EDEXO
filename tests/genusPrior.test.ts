@@ -91,7 +91,7 @@ describe("re-splitting a body's chance between genera", () => {
   });
 });
 
-describe("hiding a genus such bodies almost never carry, before a DSS (owner, 2026-10-02, Weqea DF-L b49-4 C 6)", () => {
+describe("hiding a genus such bodies almost never carry, before a DSS (owner, 2026-10-02, Byeethe DF-L b49-4 C 6)", () => {
   const c6 = () => hmc({ SurfaceTemperature: 183.39, AtmosphereType: "CarbonDioxide", Volcanism: "" });
   const body = { genusHints: null, biologicalSignals: 4 };
 
@@ -259,7 +259,7 @@ describe("pressure and gravity cells (2026-10-16)", () => {
     ]);
   });
 
-  it("keeps the volcanism when the host star has too few bodies (owner 2026-12-17: Leamao BA-A f2076 2 c)", () => {
+  it("keeps the volcanism when the host star has too few bodies (owner 2026-12-17: Leamuae BA-A f2076 2 c)", () => {
     // Rocky, 4 signals, thin methane, 90 K, 0.063 atm, 0.101 g, a T dwarf host, silicate vapour geysers.
     const scan = {
       PlanetClass: "Rocky body",

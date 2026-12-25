@@ -631,8 +631,8 @@ test("hud: Colonize draws the next stop and the site with bars, finished lines o
   const errors = watchErrors(page);
   const colonizeHud = {
     sites: [
-      { marketId: "1", label: "Kraepelin City", system: "Swoilz KI-E b4-9", pct: 52, leftTons: 8280, docked: false },
-      { marketId: "2", label: "Bharadwaj Beacon", system: "Swoilz KI-E b4-9", pct: 8, leftTons: 3700, docked: false },
+      { marketId: "1", label: "Kraepelin City", system: "Synuefue KI-E b4-9", pct: 52, leftTons: 8280, docked: false },
+      { marketId: "2", label: "Bharadwaj Beacon", system: "Synuefue KI-E b4-9", pct: 8, leftTons: 3700, docked: false },
     ],
     moreSites: 0,
     deliver: null,
@@ -641,7 +641,7 @@ test("hud: Colonize draws the next stop and the site with bars, finished lines o
       trips: 9,
       kind: "buy",
       station: "Hammond Hub",
-      system: "Laso UF-E d12-16",
+      system: "Lyaisai UF-E d12-16",
       distanceLy: 14.2,
       fromShipLy: 33.6,
       here: false,
@@ -654,7 +654,7 @@ test("hud: Colonize draws the next stop and the site with bars, finished lines o
     target: {
       marketId: "1",
       label: "Kraepelin City",
-      system: "Swoilz KI-E b4-9",
+      system: "Synuefue KI-E b4-9",
       pct: 52,
       leftTons: 8280,
       needs: [

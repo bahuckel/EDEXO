@@ -271,7 +271,7 @@ export function countPhysicalBodiesInSystemMapTree(nodes: SystemMapNodeDTO[]): n
  * `explorationScans`. So a commander who cashed in their data lost the orbital view of their own
  * home system: the map button disappears with the star header it hangs off, and nothing says why.
  *
- * Measured on the owner's logs: replaying up to 2026-05-15 leaves 42 Swoilz KI-E b4-9 records and a
+ * Measured on real logs: replaying up to one day leaves 42 records of the home system and a
  * working map. Adding the next file — which carries a `MultiSellExplorationData` for 38 of its
  * bodies — leaves **zero**, and `buildSystemMapSnapshot` returns null from then on.
  *

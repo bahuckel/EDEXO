@@ -10,7 +10,7 @@ import { applyLiveFix } from "../src/server/liveFix.js";
 import { fromLocal } from "../src/shared/scanLocate.js";
 import { getCachedSpeciesDatabase, loadSpeciesDatabase } from "../src/server/snapshot.js";
 
-const BODY = "Eembaids EG-Y g5 4";
+const BODY = "Eembaism EG-Y g5 4";
 const fix = {
   latDeg: 13.93,
   lonDeg: 165.72,
@@ -26,7 +26,7 @@ const codex = (over: Record<string, unknown> = {}) => ({
   Name: "$Codex_Ent_TubeABCD_01_Name;",
   Name_Localised: "Prasinum Sinuous Tubers",
   Category: "$Codex_Category_Biology;",
-  SystemAddress: 37738594260331,
+  SystemAddress: 37738862695787,
   BodyID: 4,
   Latitude: 13.935266,
   Longitude: 165.722351,
@@ -50,7 +50,7 @@ describe("composition-scan waypoints", () => {
     // Another spot, no heading to tie it to the first (on foot): another plant.
     ingest(codex({ Latitude: 13.94 }));
     expect(store.surfaceCodexMarks).toHaveLength(2);
-    expect(store.surfaceCodexMarks[0]).toMatchObject({ bodyKey: "37738594260331:4", label: "Prasinum Sinuous Tubers" });
+    expect(store.surfaceCodexMarks[0]).toMatchObject({ bodyKey: "37738862695787:4", label: "Prasinum Sinuous Tubers" });
   });
 
   it("ignores codex entries that are not biology or carry no position", () => {
@@ -64,7 +64,7 @@ describe("composition-scan waypoints", () => {
     const { store, ingest } = setup();
     ingest(codex());
     store.exoOrganicLastFix = fix;
-    const mm = buildExoMinimapDto(store as never, "37738594260331:4", 0)!;
+    const mm = buildExoMinimapDto(store as never, "37738862695787:4", 0)!;
     const m = mm.marks.find((x) => x.kind === "codex");
     expect(m?.label).toContain("Prasinum Sinuous Tubers");
     // About 600 m north of where he stands (0.0053° on a 1,500 km body).
@@ -87,7 +87,7 @@ describe("composition-scan waypoints", () => {
     expect(buildExoMinimapDto(store as never, null, 0)).toBeNull();
     // Landed: the body underfoot, not `near`.
     store.exoOrganicLastFix = fix;
-    expect(buildExoMinimapDto(store as never, "37738594260331:4", 0)!.near).toBeUndefined();
+    expect(buildExoMinimapDto(store as never, "37738862695787:4", 0)!.near).toBeUndefined();
   });
 
   const organic = (scanType: string, over: Record<string, unknown> = {}) => ({
@@ -99,7 +99,7 @@ describe("composition-scan waypoints", () => {
     Species: "$Codex_Ent_TubeABCD_01_Name;",
     Variant: "$Codex_Ent_TubeABCD_01_Name;",
     Species_Localised: "Prasinum Sinuous Tubers",
-    SystemAddress: 37738594260331,
+    SystemAddress: 37738862695787,
     Body: 4,
     ...over,
   });
@@ -110,9 +110,9 @@ describe("composition-scan waypoints", () => {
     ingest(codex({ BodyID: 5 }));
     // Sampled 600 m from the scanned plant: that one is still to do (owner, 2026-11-04).
     ingest(organic("Log"));
-    expect(store.surfaceCodexMarks.map((m) => m.bodyKey)).toEqual(["37738594260331:4", "37738594260331:5"]);
+    expect(store.surfaceCodexMarks.map((m) => m.bodyKey)).toEqual(["37738862695787:4", "37738862695787:5"]);
     ingest(organic("Analyse", { timestamp: "2026-11-01T18:20:00Z" }));
-    expect(store.surfaceCodexMarks.map((m) => m.bodyKey)).toEqual(["37738594260331:5"]);
+    expect(store.surfaceCodexMarks.map((m) => m.bodyKey)).toEqual(["37738862695787:5"]);
   });
 
   it("a sample at the scanned plant retires its mark", () => {
@@ -129,7 +129,7 @@ describe("composition-scan waypoints", () => {
     ingest(codex());
     ingest(organic("Log"));
     store.exoOrganicLastFix = fix;
-    const mm = buildExoMinimapDto(store as never, "37738594260331:4", store.exoOrganicTracker!.minSampleDistanceM)!;
+    const mm = buildExoMinimapDto(store as never, "37738862695787:4", store.exoOrganicTracker!.minSampleDistanceM)!;
     const m = mm.marks.find((x) => x.kind === "codex")!;
     expect(m.target).toBe(true);
     expect(m.label).toContain("next to sample");
@@ -185,8 +185,8 @@ describe("composition-scan waypoints", () => {
     const sc = (e: number, n: number, h: number, sec: number) => ({ ...fromLocal(fix, e, n, R), headingDeg: h, altitudeM: 5, pitchDeg: null, atIso: at(sec) });
     store.surfaceCodexMarks = [
       {
-        bodyKey: "37738594260331:4",
-        bodyNameNorm: "eembaids eg-y g5 4",
+        bodyKey: "37738862695787:4",
+        bodyNameNorm: "eembaism eg-y g5 4",
         latDeg: fix.latDeg,
         lonDeg: fix.lonDeg,
         label: "Prasinum Sinuous Tubers",

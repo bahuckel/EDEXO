@@ -28,7 +28,7 @@ type PricedSpecies = { id: string; displayName: string; genus: string | undefine
  *
  * The game places one species per genus per body, and the biological signal count *is* the genus count
  * (Anemones and Brain Trees aside: {@link furtherKinds}). Summing the two priciest candidates when both
- * are Bacterium therefore prices a body that cannot exist. Reported from Blu Thua ML-P b47-2 B 7:
+ * are Bacterium therefore prices a body that cannot exist. Reported from a body with
  * one signal, three Bacterium candidates, and the map lit it up as though all three were down there.
  *
  * So each genus contributes one entry to each end of the range — its own cheapest to the floor, its

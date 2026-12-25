@@ -25,7 +25,7 @@ const find = (n: string): SpeciesEntry => {
   return e;
 };
 
-/** Blu Thua EM-D d12-25 A 1 a: F8 Vb parent, nine genera, nine species walked. */
+/** Pro Eurl EM-D d12-25 A 1 a: F8 Vb parent, nine genera, nine species walked. */
 const BLU_THUA_MATS = [
   { Name: "iron" },
   { Name: "sulphur" },
@@ -52,7 +52,7 @@ describe("one genus, two rules", () => {
   });
 });
 
-describe("Blu Thua EM-D d12-25 A 1 a, against the foot scans", () => {
+describe("Pro Eurl EM-D d12-25 A 1 a, against the foot scans", () => {
   const cases: [string, string][] = [
     ["Tussock caputus", "Yellow"],
     ["Bacterium aurasus", "Lime"],
@@ -77,7 +77,7 @@ describe("Blu Thua EM-D d12-25 A 1 a, against the foot scans", () => {
 
 describe("other bodies the owner walked", () => {
   it("Fonticulua campestris under an M parent is Amethyst", () => {
-    // Blu Thua ML-P b47-2 A 3.
+    // Pro Eurl ML-P b47-2 A 3.
     expect(candidateMorphColorShortLabel(find("Fonticulua campestris"), "M", null)).toBe("Amethyst");
   });
 

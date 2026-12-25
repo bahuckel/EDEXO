@@ -159,7 +159,7 @@ describe("the Required gas card", () => {
 
   it("calls a trace a trace", () => {
     /*
-      Blu Thua EM-D d12-25 A 1 a: a 99.01 % carbon dioxide body carrying 0.99 % SO2. Both Recepta
+      Pro Eurl EM-D d12-25 A 1 a: a 99.01 % carbon dioxide body carrying 0.99 % SO2. Both Recepta
       species were offered there once. The gas is present; a trace is not a habitat.
     */
     const traceBody = {

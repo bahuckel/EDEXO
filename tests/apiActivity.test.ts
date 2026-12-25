@@ -121,7 +121,7 @@ describe("not found is an answer", () => {
     vi.resetModules();
     const fresh = await import("../src/server/apiActivity.js");
     fresh.installApiActivity();
-    await fetch("https://api.bahuckel.com/v1/system/629707460851");
+    await fetch("https://api.bahuckel.com/v1/system/629170589939");
     // EDEXO-API's 404 is counted once its body is read.
     await vi.waitFor(() => expect(fresh.apiActivity().services.find((s) => s.id === "edexo-api")!.received).toMatchObject({ ok: 1, failed: 0 }));
     await fetch("https://api.bahuckel.com/v1/route");

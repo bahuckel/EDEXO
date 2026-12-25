@@ -423,7 +423,7 @@ export class GameStateStore extends GameStateSessionFields {
    * Journal `ScanBaryCentre`: the orbit of the `{ Null: BodyID }` node in `Scan.Parents`.
    *
    * **These elements describe the barycentre's own orbit around *its* parent — not the mutual orbit
-   * of its children**, which is what this comment used to claim. Measured on Swoilz KI-E b4-9:
+   * of its children**, which is what this comment used to claim. Measured on one system:
    * `ScanBaryCentre` for barycentre 7 reports a semi-major axis of 56.6 ls, and its two children,
    * planets 3 and 4, sit at 56.6 ls from the star. Their orbits *around each other* are 0.097 and
    * 0.144 ls. The number is the distance to the star, unambiguously.

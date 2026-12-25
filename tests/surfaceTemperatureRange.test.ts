@@ -23,15 +23,15 @@ interface RangeCase {
 
 const CASES: RangeCase[] = [
   {
-    system: "Smoje MF-C c14-0",
-    body: "Smoje MF-C c14-0 A 2",
+    system: "Phylucs MF-C c14-0",
+    body: "Phylucs MF-C c14-0 A 2",
     note: "thin sulphur dioxide",
     minK: 271,
     maxK: 529,
     records: [
       {
         bodyId: 5,
-        bodyName: "Smoje MF-C c14-0 A 2",
+        bodyName: "Phylucs MF-C c14-0 A 2",
         parents: [
           {
             Null: 3,
@@ -52,12 +52,12 @@ const CASES: RangeCase[] = [
         surfacePressure: 354.592468,
         landable: true,
         systemAddress: 1,
-        starSystem: "Smoje MF-C c14-0",
+        starSystem: "Phylucs MF-C c14-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
       {
         bodyId: 1,
-        bodyName: "Smoje MF-C c14-0 A",
+        bodyName: "Phylucs MF-C c14-0 A",
         parents: [
           {
             Null: 0,
@@ -68,12 +68,12 @@ const CASES: RangeCase[] = [
         radius: 563247168,
         starType: "G",
         systemAddress: 1,
-        starSystem: "Smoje MF-C c14-0",
+        starSystem: "Phylucs MF-C c14-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
       {
         bodyId: 2,
-        bodyName: "Smoje MF-C c14-0 B",
+        bodyName: "Phylucs MF-C c14-0 B",
         parents: [
           {
             Null: 0,
@@ -85,21 +85,21 @@ const CASES: RangeCase[] = [
         radius: 513283552,
         starType: "K",
         systemAddress: 1,
-        starSystem: "Smoje MF-C c14-0",
+        starSystem: "Phylucs MF-C c14-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
     ],
   },
   {
-    system: "Smoje MF-C c14-0",
-    body: "Smoje MF-C c14-0 A 6",
+    system: "Phylucs MF-C c14-0",
+    body: "Phylucs MF-C c14-0 A 6",
     note: "thicker carbon dioxide",
     minK: 154,
     maxK: 301,
     records: [
       {
         bodyId: 10,
-        bodyName: "Smoje MF-C c14-0 A 6",
+        bodyName: "Phylucs MF-C c14-0 A 6",
         parents: [
           {
             Null: 8,
@@ -120,12 +120,12 @@ const CASES: RangeCase[] = [
         surfacePressure: 4387.041992,
         landable: true,
         systemAddress: 1,
-        starSystem: "Smoje MF-C c14-0",
+        starSystem: "Phylucs MF-C c14-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
       {
         bodyId: 1,
-        bodyName: "Smoje MF-C c14-0 A",
+        bodyName: "Phylucs MF-C c14-0 A",
         parents: [
           {
             Null: 0,
@@ -136,12 +136,12 @@ const CASES: RangeCase[] = [
         radius: 563247168,
         starType: "G",
         systemAddress: 1,
-        starSystem: "Smoje MF-C c14-0",
+        starSystem: "Phylucs MF-C c14-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
       {
         bodyId: 2,
-        bodyName: "Smoje MF-C c14-0 B",
+        bodyName: "Phylucs MF-C c14-0 B",
         parents: [
           {
             Null: 0,
@@ -153,21 +153,21 @@ const CASES: RangeCase[] = [
         radius: 513283552,
         starType: "K",
         systemAddress: 1,
-        starSystem: "Smoje MF-C c14-0",
+        starSystem: "Phylucs MF-C c14-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
     ],
   },
   {
-    system: "Smoje MF-C c14-0",
-    body: "Smoje MF-C c14-0 B 7",
+    system: "Phylucs MF-C c14-0",
+    body: "Phylucs MF-C c14-0 B 7",
     note: "airless, around the second star",
     minK: 101,
     maxK: 198,
     records: [
       {
         bodyId: 25,
-        bodyName: "Smoje MF-C c14-0 B 7",
+        bodyName: "Phylucs MF-C c14-0 B 7",
         parents: [
           {
             Star: 2,
@@ -185,12 +185,12 @@ const CASES: RangeCase[] = [
         surfacePressure: 0,
         landable: true,
         systemAddress: 1,
-        starSystem: "Smoje MF-C c14-0",
+        starSystem: "Phylucs MF-C c14-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
       {
         bodyId: 1,
-        bodyName: "Smoje MF-C c14-0 A",
+        bodyName: "Phylucs MF-C c14-0 A",
         parents: [
           {
             Null: 0,
@@ -201,12 +201,12 @@ const CASES: RangeCase[] = [
         radius: 563247168,
         starType: "G",
         systemAddress: 1,
-        starSystem: "Smoje MF-C c14-0",
+        starSystem: "Phylucs MF-C c14-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
       {
         bodyId: 2,
-        bodyName: "Smoje MF-C c14-0 B",
+        bodyName: "Phylucs MF-C c14-0 B",
         parents: [
           {
             Null: 0,
@@ -218,21 +218,21 @@ const CASES: RangeCase[] = [
         radius: 513283552,
         starType: "K",
         systemAddress: 1,
-        starSystem: "Smoje MF-C c14-0",
+        starSystem: "Phylucs MF-C c14-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
     ],
   },
   {
-    system: "Smoje RL-A c15-0",
-    body: "Smoje RL-A c15-0 A 5",
+    system: "Phylucs RL-A c15-0",
+    body: "Phylucs RL-A c15-0 A 5",
     note: "thin sulphur dioxide, a different system",
     minK: 128,
     maxK: 250,
     records: [
       {
         bodyId: 9,
-        bodyName: "Smoje RL-A c15-0 A 5",
+        bodyName: "Phylucs RL-A c15-0 A 5",
         parents: [
           {
             Star: 1,
@@ -250,12 +250,12 @@ const CASES: RangeCase[] = [
         surfacePressure: 217.452332,
         landable: true,
         systemAddress: 1,
-        starSystem: "Smoje RL-A c15-0",
+        starSystem: "Phylucs RL-A c15-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
       {
         bodyId: 1,
-        bodyName: "Smoje RL-A c15-0 A",
+        bodyName: "Phylucs RL-A c15-0 A",
         parents: [
           {
             Null: 0,
@@ -266,12 +266,12 @@ const CASES: RangeCase[] = [
         radius: 647298048,
         starType: "G",
         systemAddress: 1,
-        starSystem: "Smoje RL-A c15-0",
+        starSystem: "Phylucs RL-A c15-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
       {
         bodyId: 2,
-        bodyName: "Smoje RL-A c15-0 B",
+        bodyName: "Phylucs RL-A c15-0 B",
         parents: [
           {
             Null: 0,
@@ -283,21 +283,21 @@ const CASES: RangeCase[] = [
         radius: 465909376,
         starType: "K",
         systemAddress: 1,
-        starSystem: "Smoje RL-A c15-0",
+        starSystem: "Phylucs RL-A c15-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
     ],
   },
   {
-    system: "Smoje RL-A c15-0",
-    body: "Smoje RL-A c15-0 B 1",
+    system: "Phylucs RL-A c15-0",
+    body: "Phylucs RL-A c15-0 B 1",
     note: "a hundred per cent metal",
     minK: 723,
     maxK: 1412,
     records: [
       {
         bodyId: 21,
-        bodyName: "Smoje RL-A c15-0 B 1",
+        bodyName: "Phylucs RL-A c15-0 B 1",
         parents: [
           {
             Star: 2,
@@ -315,12 +315,12 @@ const CASES: RangeCase[] = [
         surfacePressure: 0,
         landable: true,
         systemAddress: 1,
-        starSystem: "Smoje RL-A c15-0",
+        starSystem: "Phylucs RL-A c15-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
       {
         bodyId: 1,
-        bodyName: "Smoje RL-A c15-0 A",
+        bodyName: "Phylucs RL-A c15-0 A",
         parents: [
           {
             Null: 0,
@@ -331,12 +331,12 @@ const CASES: RangeCase[] = [
         radius: 647298048,
         starType: "G",
         systemAddress: 1,
-        starSystem: "Smoje RL-A c15-0",
+        starSystem: "Phylucs RL-A c15-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
       {
         bodyId: 2,
-        bodyName: "Smoje RL-A c15-0 B",
+        bodyName: "Phylucs RL-A c15-0 B",
         parents: [
           {
             Null: 0,
@@ -348,21 +348,21 @@ const CASES: RangeCase[] = [
         radius: 465909376,
         starType: "K",
         systemAddress: 1,
-        starSystem: "Smoje RL-A c15-0",
+        starSystem: "Phylucs RL-A c15-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
     ],
   },
   {
-    system: "Smoje RL-A c15-0",
-    body: "Smoje RL-A c15-0 B 2 a",
+    system: "Phylucs RL-A c15-0",
+    body: "Phylucs RL-A c15-0 B 2 a",
     note: "an icy moon of a gas giant",
     minK: 56,
     maxK: 110,
     records: [
       {
         bodyId: 24,
-        bodyName: "Smoje RL-A c15-0 B 2 a",
+        bodyName: "Phylucs RL-A c15-0 B 2 a",
         parents: [
           {
             Planet: 22,
@@ -383,12 +383,12 @@ const CASES: RangeCase[] = [
         surfacePressure: 0,
         landable: true,
         systemAddress: 1,
-        starSystem: "Smoje RL-A c15-0",
+        starSystem: "Phylucs RL-A c15-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
       {
         bodyId: 1,
-        bodyName: "Smoje RL-A c15-0 A",
+        bodyName: "Phylucs RL-A c15-0 A",
         parents: [
           {
             Null: 0,
@@ -399,12 +399,12 @@ const CASES: RangeCase[] = [
         radius: 647298048,
         starType: "G",
         systemAddress: 1,
-        starSystem: "Smoje RL-A c15-0",
+        starSystem: "Phylucs RL-A c15-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
       {
         bodyId: 2,
-        bodyName: "Smoje RL-A c15-0 B",
+        bodyName: "Phylucs RL-A c15-0 B",
         parents: [
           {
             Null: 0,
@@ -416,12 +416,12 @@ const CASES: RangeCase[] = [
         radius: 465909376,
         starType: "K",
         systemAddress: 1,
-        starSystem: "Smoje RL-A c15-0",
+        starSystem: "Phylucs RL-A c15-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
       {
         bodyId: 22,
-        bodyName: "Smoje RL-A c15-0 B 2",
+        bodyName: "Phylucs RL-A c15-0 B 2",
         parents: [
           {
             Star: 2,
@@ -438,7 +438,7 @@ const CASES: RangeCase[] = [
         surfacePressure: 0,
         landable: false,
         systemAddress: 1,
-        starSystem: "Smoje RL-A c15-0",
+        starSystem: "Phylucs RL-A c15-0",
         updatedAt: "2026-09-12T00:00:00Z",
       },
     ],

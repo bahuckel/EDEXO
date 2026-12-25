@@ -69,7 +69,7 @@ describe("id64: where an address puts a system", () => {
 
 describe("a system's mass code", () => {
   it("from a procedural name, else from an exact address, never from a rounded one", () => {
-    expect(massCodeOfSystem(null, "Swoilz KI-E b4-9")).toBe("b");
+    expect(massCodeOfSystem(null, "Synuefue KI-E b4-9")).toBe("b");
     expect(massCodeOfSystem(Number(COLONIA), "Colonia")).toBe("d");
     expect(massCodeOfSystem(Number(SGR_A), "Sagittarius A*")).toBe("g");
     expect(massCodeOfSystem(2 ** 53 + 2, "Somewhere")).toBeNull();

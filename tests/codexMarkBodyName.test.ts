@@ -11,6 +11,6 @@ const base = { bodyKey: "1:2", label: "Stratum Tectonicas", atIso: "2026-11-05T1
 it("takes the body's name from a later scan", () => {
   let list = withCodexScan([], { ...base, bodyNameNorm: "" }, scan(1, "2026-11-05T10:00:00Z"), 1_000_000);
   expect(list[0]!.bodyNameNorm).toBe("");
-  list = withCodexScan(list, { ...base, bodyNameNorm: "eembaids eg-y g5 4" }, scan(1.00001, "2026-11-05T10:01:00Z"), 1_000_000);
-  expect(list.every((m) => m.bodyNameNorm === "eembaids eg-y g5 4")).toBe(true);
+  list = withCodexScan(list, { ...base, bodyNameNorm: "eembaism eg-y g5 4" }, scan(1.00001, "2026-11-05T10:01:00Z"), 1_000_000);
+  expect(list.every((m) => m.bodyNameNorm === "eembaism eg-y g5 4")).toBe(true);
 });

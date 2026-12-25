@@ -467,7 +467,7 @@ describe("the body a sample is filed under", () => {
         Genus_Localised: "Bacterium",
         Species_Localised: "Bacterium Acies",
         WasLogged: false,
-        SystemAddress: 685719759473,
+        SystemAddress: 668539890289,
         // No BodyName: this is the real shape of the line.
         Body: 22,
       } as never,
@@ -475,7 +475,7 @@ describe("the body a sample is filed under", () => {
         latDeg: -12.5,
         lonDeg: 32.5,
         planetRadiusM: 5_246_376,
-        bodyName: "Smojai UJ-F b13-0 B 4",
+        bodyName: "Smojue UJ-F b13-0 B 4",
         headingDeg: 62,
         temperatureK: null,
         gravityG: null,
@@ -485,7 +485,7 @@ describe("the body a sample is filed under", () => {
     );
 
     expect(recorded).toHaveLength(1);
-    expect(recorded[0]!.bodyNameNorm).toBe(normStatusBodyName("Smojai UJ-F b13-0 B 4"));
+    expect(recorded[0]!.bodyNameNorm).toBe(normStatusBodyName("Smojue UJ-F b13-0 B 4"));
     // And emphatically not the "body 22" the journal line alone would have produced.
     expect(recorded[0]!.bodyNameNorm).not.toContain("22");
   });
@@ -509,7 +509,7 @@ describe("advancing a run restored from the journal", () => {
       Genus_Localised: "Bacterium",
       Species_Localised: "Bacterium Acies",
       WasLogged: false,
-      SystemAddress: 685719759473,
+      SystemAddress: 668539890289,
       Body: 22,
     }) as never;
 
@@ -517,7 +517,7 @@ describe("advancing a run restored from the journal", () => {
     latDeg: -12.5,
     lonDeg: 32.5,
     planetRadiusM: 5_246_376,
-    bodyName: "Smojai UJ-F b13-0 B 4",
+    bodyName: "Smojue UJ-F b13-0 B 4",
     headingDeg: 62,
     temperatureK: null,
     gravityG: null,

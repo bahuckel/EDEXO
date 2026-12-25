@@ -91,7 +91,7 @@ export function outputName(
   const num = /(\d+)$/.exec(base);
   const vals: Record<string, string> = {
     system: shot.system ?? "",
-    // The body's name without the system's in front ("Leamao BA-A f389 A" -> "A"); none when it is the system's own
+    // The body's name without the system's in front ("Dehau CG-V d3-1126 A" -> "A"); none when it is the system's own
     // name (the main star of a one-star system), which {system} already says.
     body:
       shot.body && shot.system && shot.body.startsWith(shot.system + " ")

@@ -40,7 +40,7 @@ describe("colonizeSnapshotNotifySig", () => {
   });
 
   it("changes when a system is claimed", () => {
-    const claimed = snap({ ownColonies: [{ name: "Swoilz KI-E b4-9", systemAddress: 20464042518049, claimedAt: "2026-05-15T19:04:23Z" }] });
+    const claimed = snap({ ownColonies: [{ name: "Synuefue KI-E b4-9", systemAddress: 20429682779169, claimedAt: "2026-05-01T12:00:00Z" }] });
     expect(colonizeSnapshotNotifySig(claimed)).not.toBe(colonizeSnapshotNotifySig(snap()));
   });
 

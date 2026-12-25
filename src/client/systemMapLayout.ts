@@ -1,6 +1,6 @@
 /**
- * System map layout, rebuilt to read like the game's own map (owner, 2026-09-27, with a screenshot of
- * Tegnae IJ-A b58-0 as the reference). Replaces the rule-by-rule `systemMapGeometry.ts`.
+ * System map layout, rebuilt to read like the game's own map, with a screenshot of it as the
+ * reference. Replaces the rule-by-rule `systemMapGeometry.ts`.
  *
  * What the game draws, and so what this lays out:
  * - **Stars in one column**, top to bottom in designation order. Pairs and their nesting are joined

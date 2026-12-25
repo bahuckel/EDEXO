@@ -53,12 +53,12 @@ describe("the BMP writer", () => {
 describe("file names", () => {
   const at = new Date(2026, 11, 17, 0, 52, 7).getTime();
   it("fills the pattern, the body without its system's name in front", () => {
-    expect(outputName("{system} {body} {date} {time}", { orig: "Screenshot_0106.bmp", mtimeMs: at, system: "Leamao BA-A f389", body: "Leamao BA-A f389 A" }, "jpg")).toBe(
-      "Leamao BA-A f389 A 2026-12-17 00-52-07.jpg",
+    expect(outputName("{system} {body} {date} {time}", { orig: "Screenshot_0106.bmp", mtimeMs: at, system: "Leamuae BA-A f389", body: "Leamuae BA-A f389 A" }, "jpg")).toBe(
+      "Leamuae BA-A f389 A 2026-12-17 00-52-07.jpg",
     );
     expect(outputName("{orig}-{n}", { orig: "Screenshot_0106.bmp", mtimeMs: at }, "webp-lossless")).toBe("Screenshot_0106-0106.webp");
     // the main star of a one-star system is named as the system: said once
-    expect(outputName("{system} {body}", { orig: "s.bmp", mtimeMs: at, system: "Leamao BA-A f2298", body: "Leamao BA-A f2298" }, "jpg")).toBe("Leamao BA-A f2298.jpg");
+    expect(outputName("{system} {body}", { orig: "s.bmp", mtimeMs: at, system: "Leamuae BA-A f2298", body: "Leamuae BA-A f2298" }, "jpg")).toBe("Leamuae BA-A f2298.jpg");
   });
   it("drops a token with nothing in it and its separators; never a name Windows refuses", () => {
     expect(outputName("{system} - {body} - {date}", { orig: "Screenshot_0001.bmp", mtimeMs: at }, "png")).toBe("2026-12-17.png");

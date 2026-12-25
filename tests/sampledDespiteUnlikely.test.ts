@@ -1,7 +1,7 @@
 /**
  * A species the commander has sampled here belongs in the list, banner and all.
  *
- * The owner, looking at Bacterium omentum on `Synookooe WW-F b55-0 A 2 a`: *"keep the [unlikely]
+ * The owner, looking at Bacterium omentum on `Synookoo WW-F b55-0 A 2 a`: *"keep the [unlikely]
  * banner after the name. But do not continue to hide it in the unlikely list if the user scans it,
  * it should go into candidate species with the [unlikely] banner."*
  *

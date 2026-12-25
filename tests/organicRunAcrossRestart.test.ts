@@ -17,7 +17,7 @@ import {
 import { getCachedSpeciesDatabase, loadSpeciesDatabase } from "../src/server/snapshot.js";
 import type { JournalLine } from "../src/shared/types.js";
 
-const SA = 685719759473;
+const SA = 668539890289;
 const BODY = 26;
 const KEY = `${SA}:${BODY}`;
 const RADIUS_M = 1_500_000;

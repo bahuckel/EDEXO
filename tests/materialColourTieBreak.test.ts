@@ -53,7 +53,7 @@ describe("the tables the commander corrected", () => {
 });
 
 describe("a contested body", () => {
-  it("offers both colours rather than naming one — Myiesue CH-L d8-10 body 45", () => {
+  it("offers both colours rather than naming one — Myiesai CH-L d8-10 body 45", () => {
     /*
       THE ONE THAT MATTERS. This body found the rule and then the EDDN capture unfound it: the
       commander's plant was Red and tin is the rarer material here, which is exactly the coincidence

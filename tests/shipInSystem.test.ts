@@ -12,7 +12,7 @@ import { createNetlogPosition, parseNetlogFix, withVerboseLogging } from "../src
 
 const T = "2026-11-01T17:05:00Z";
 const LINE =
-  '{17:05:46GMT 39130.337s} System:"Lyaisa FA-Q d5-664" StarPos:(6119.406,271.563,31441.656)ly Body:1 RelPos:(-2.95826e+06,-959778,914984)km Supercruise';
+  '{17:05:46GMT 39130.337s} System:"Lyaisoo FA-Q d5-664" StarPos:(4839.406,271.563,31441.656)ly Body:1 RelPos:(-2.95826e+06,-959778,914984)km Supercruise';
 
 describe("the ship's flight from the journal", () => {
   it("follows supercruise, drops, landings and docking, and the body targeted", () => {
@@ -38,7 +38,7 @@ describe("the netlog's position lines", () => {
   it("reads the body and the distance, dated on the reading day", () => {
     const now = Date.parse("2026-11-01T17:06:00Z");
     const f = parseNetlogFix(LINE, now)!;
-    expect(f).toMatchObject({ system: "Lyaisa FA-Q d5-664", bodyId: 1, mode: "supercruise", atMs: Date.parse("2026-11-01T17:05:46Z") });
+    expect(f).toMatchObject({ system: "Lyaisoo FA-Q d5-664", bodyId: 1, mode: "supercruise", atMs: Date.parse("2026-11-01T17:05:46Z") });
     expect(f.distLs).toBeCloseTo(Math.hypot(2.95826e6, 959778, 914984) / 299_792.458, 6);
     // Read just after midnight: yesterday's line.
     expect(parseNetlogFix(LINE.replace("17:05:46", "23:59:58"), Date.parse("2026-11-02T00:00:03Z"))!.atMs).toBe(Date.parse("2026-11-01T23:59:58Z"));
@@ -73,7 +73,7 @@ describe("the netlog's position lines", () => {
     // The next tick reads it: turn it off and on again to tick at once.
     n.dispose();
     n.setOn(true);
-    expect(n.fix()).toMatchObject({ bodyId: 1, system: "Lyaisa FA-Q d5-664" });
+    expect(n.fix()).toMatchObject({ bodyId: 1, system: "Lyaisoo FA-Q d5-664" });
     expect(n.status().state).toBe("reading");
     expect(n.setOn(false).state).toBe("off");
     expect(readFileSync(cfg, "utf8")).toBe(before);

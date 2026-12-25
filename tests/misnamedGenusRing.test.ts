@@ -13,7 +13,7 @@ const fix = {
   latDeg: -43.9578,
   lonDeg: 124.65986,
   planetRadiusM: 6_765_988,
-  bodyName: "Eembaids YF-O e6-6618 C 4",
+  bodyName: "Eembaism YF-O e6-6618 C 4",
   headingDeg: 0,
   temperatureK: null,
   gravityG: null,
@@ -31,7 +31,7 @@ const anemone = {
   Variant: "$Codex_Ent_SphereEFGH_01_Name;",
   Variant_Localised: "Rubeum Bioluminescent Anemone",
   WasLogged: false,
-  SystemAddress: 28425546918588,
+  SystemAddress: 28425580473020,
   Body: 9,
 };
 const tubers = {
@@ -55,7 +55,7 @@ describe("a genus the game names after a species", () => {
       store.exoOrganicLastFix = fix as never;
       ingestExoOrganicJournalLine(store as never, line as never, fix as never, process.cwd(), getCachedSpeciesDatabase());
       expect(store.exoOrganicTracker?.minSampleDistanceM).toBe(100);
-      const mm = buildExoMinimapDto(store as never, "28425546918588:9", store.exoOrganicTracker!.minSampleDistanceM)!;
+      const mm = buildExoMinimapDto(store as never, "28425580473020:9", store.exoOrganicTracker!.minSampleDistanceM)!;
       const sample = mm.marks.find((m) => m.kind === "sample" && m.active);
       expect(sample?.ringM).toBe(100);
     });

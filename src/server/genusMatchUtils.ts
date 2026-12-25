@@ -43,8 +43,8 @@ export function filterByGenusHints(entries: SpeciesEntry[], hints: GenusHint[] |
   const hintKeys = new Set<string>();
   for (const h of hints) {
     // The token's own genus name too: the game prints the Anemone genus (`$Codex_Ent_Sphere_Name;`)
-    // as "Luteolum Anemone", its first species, and neither folds onto "anemone" (owner, 2026-10-04:
-    // Weqaei FG-Y e4 2 showed "Unknown Luteolum Anemone" and no Anemone at all after the DSS).
+    // as "Luteolum Anemone", its first species, and neither folds onto "anemone" (a body
+    // showed "Unknown Luteolum Anemone" and no Anemone at all after the DSS).
     for (const raw of [h.Genus_Localised, h.Genus, h.Genus ? genusNameForCodexToken(h.Genus) : null]) {
       if (!raw?.trim()) continue;
       for (const k of genusVariantKeys(raw)) hintKeys.add(k);

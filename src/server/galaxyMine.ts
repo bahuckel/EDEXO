@@ -214,8 +214,8 @@ export function visitedSystemsDto(store: GameStateStore, days: number, now = Dat
       continue;
     }
     /*
-      The jump's StarClass is the letter alone even for a giant (Dryi Aoc AI-H d11-235: "M" on FSDTarget and StartJump,
-      "M_RedGiant" on its Scan; owner 2026-12-05): a scanned giant wins, so the map says "M red giant".
+      The jump's StarClass is the letter alone even for a giant ("M" on FSDTarget and StartJump,
+      "M_RedGiant" on its Scan): a scanned giant wins, so the map says "M red giant".
     */
     const scanned = mainStarRecord([...store.liveScansInSystem(address), ...store.soldScansInSystem(address)])?.starType;
     const starClass = (scanned && isGiantStarType(scanned) ? scanned : store.systemStarClass.get(address)) ?? scanned ?? "";

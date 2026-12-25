@@ -20,7 +20,7 @@
  * raw percentage cannot do this: Bacterium bullaris is volcanic 8.3% of the time, which looks like a
  * pattern until the ambient rate turns out to be 2.7%.
  *
- * Found through Bacterium omentum on `Synookooe WW-F b55-0 A 2 a` — Thin Methane with minor nitrogen
+ * Found through Bacterium omentum on `Synookoo WW-F b55-0 A 2 a` — Thin Methane with minor nitrogen
  * magma, which the app demoted and the commander then sampled. The sibling moon one orbit out, same
  * class and same Thin Methane but no volcanism, carried Bacterium bullaris instead. The volcanism
  * decides which Bacterium takes the slot; the atmosphere was never the wall.
@@ -41,11 +41,11 @@ const find = (n: string) => db.species.find((e) => e.displayName.toLowerCase() =
 const REWORKED = ["Bacterium omentum", "Bacterium scopulum", "Bacterium verrata"] as const;
 
 /** The moon the commander sampled omentum on, out of his journal. */
-const SYNOOKOOE_A2A: PlanetScan = {
-  BodyName: "Synookooe WW-F b55-0 A 2 a",
+const SYNOOKOO_A2A: PlanetScan = {
+  BodyName: "Synookoo WW-F b55-0 A 2 a",
   BodyID: 22,
-  StarSystem: "Synookooe WW-F b55-0",
-  SystemAddress: 798463310297,
+  StarSystem: "Synookoo WW-F b55-0",
+  SystemAddress: 815643179481,
   PlanetClass: "Icy body",
   AtmosphereType: "Methane",
   Atmosphere: "thin methane atmosphere",
@@ -79,7 +79,7 @@ describe("the three Bacterium whose wall was on the wrong axis", () => {
   });
 
   it("offers omentum on the methane moon the commander sampled it on", () => {
-    expect(verdict(find("Bacterium omentum"), SYNOOKOOE_A2A).ok).toBe(true);
+    expect(verdict(find("Bacterium omentum"), SYNOOKOO_A2A).ok).toBe(true);
   });
 
   it("still refuses omentum on the sibling moon, which has no volcanism", () => {
@@ -88,14 +88,14 @@ describe("the three Bacterium whose wall was on the wrong axis", () => {
       class and same Thin Methane, no volcanism — and that moon carried Bacterium bullaris. If the
       change made omentum appear there too it would have destroyed the distinction it was made from.
     */
-    const sibling: PlanetScan = { ...SYNOOKOOE_A2A, BodyName: "Synookooe WW-F b55-0 A 2 d", BodyID: 24 };
+    const sibling: PlanetScan = { ...SYNOOKOO_A2A, BodyName: "Synookoo WW-F b55-0 A 2 d", BodyID: 24 };
     delete (sibling as { Volcanism?: string }).Volcanism;
     expect(verdict(find("Bacterium omentum"), sibling).ok).toBe(false);
   });
 
   it("refuses them where the volcanism is the wrong family", () => {
     // Water volcanism is verrata's, not omentum's; the rows must not collapse into each other.
-    const water: PlanetScan = { ...SYNOOKOOE_A2A, Volcanism: "minor water magma volcanism" };
+    const water: PlanetScan = { ...SYNOOKOO_A2A, Volcanism: "minor water magma volcanism" };
     expect(verdict(find("Bacterium omentum"), water).ok).toBe(false);
     expect(verdict(find("Bacterium verrata"), water).ok).toBe(true);
   });

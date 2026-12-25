@@ -138,7 +138,7 @@ describe("rings", () => {
     const moon = { planetClass: "Icy body", radius: 1e6, landable: true, parents: [{ Planet: 1 }] };
     const why = (r: Partial<ExplorationScanRecord>, key: string) => bodyFeatures(r, parent).find((f) => f.key === key)?.why;
     expect(why({ ...moon, semiMajorAxis: 1.9e8 }, "shepherdMoon")).toMatch(/^Orbits inside the A Ring/);
-    // Eol Prou PL-J b24-8 1 a: the surface 94 km off the outer edge.
+    // Hypaa Flyou PL-J b24-8 1 a: the surface 94 km off the outer edge.
     expect(why({ ...moon, semiMajorAxis: 2.01094e8 }, "shepherdMoon")).toMatch(/^Its surface 94 km from the outer edge of the A Ring/);
     expect(why({ ...moon, semiMajorAxis: 2.025e8 }, "ringProximity")).toMatch(/^Its surface 1,500 km from the outer edge/);
     expect(keys({ ...moon, semiMajorAxis: 2.031e8 }, parent)).toEqual(expect.not.arrayContaining(["shepherdMoon", "ringProximity"]));
@@ -148,7 +148,7 @@ describe("rings", () => {
     expect(why({ ...moon, semiMajorAxis: 2.2e8, eccentricity: 0.1 }, "shepherdMoon")).toMatch(/^Crosses the outer edge/);
   });
 
-  it("a moon in the gap between two rings is neither (Wredguia GZ-Z c13-10 2 c)", () => {
+  it("a moon in the gap between two rings is neither (Wredgeou GZ-Z c13-10 2 c)", () => {
     const parent = {
       ...gg,
       rings: [ring("W 2 A Ring", 1.1018e8, 1.1474e8), ring("W 2 B Ring", 1.1484e8, 1.7711e8), ring("W 2 C Ring", 3.1872e9, 5.0594e9)],

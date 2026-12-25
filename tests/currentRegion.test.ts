@@ -18,7 +18,7 @@ describe("region for a system", () => {
     ["Colonia", [-9530.5, -910.28125, 19808.125], "Inner Scutum-Centaurus Arm"],
     ["Beagle Point", [-1111.5625, -134.21875, 65269.75], "The Abyss"],
     // Where the owner was when he asked for this.
-    ["Blu Thua EM-D d12-25", [598.78125, 151.28125, 2572.5], "Inner Orion Spur"],
+    ["Pro Eurl EM-D d12-25", [1878.78125, 151.28125, 1292.5], "Inner Orion Spur"],
   ];
   for (const [name, [x, y, z], region] of anchors) {
     it(`places ${name} in ${region}`, () => {

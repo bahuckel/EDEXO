@@ -3,7 +3,7 @@
  *
  * With `VerboseLogging="1"` on its `<Network>` element (AppConfigLocal.xml in the game's product folder; off by
  * default, read when the game starts) the game writes a line like
- *   `{17:05:46GMT 39130.337s} System:"Lyaisa FA-Q d5-664" StarPos:(…)ly Body:1 RelPos:(-2.95e+06,-959778,914984)km Supercruise`
+ *   `{17:05:46GMT 39130.337s} System:"Dehau CG-V d3-1126" StarPos:(…)ly Body:1 RelPos:(-2.95e+06,-959778,914984)km Supercruise`
  * : the body it measures the ship from and the offset to it, in km. Measured on the owner's logs (docs/perf
  * _netlog-frame.mts): one line each time that body changes in supercruise, about every 1.2 s in normal flight near a
  * body; the distance matches the journal's orbits, the direction is in the game's axes, which the orbits' frame does

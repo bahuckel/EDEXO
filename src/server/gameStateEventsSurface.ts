@@ -126,7 +126,7 @@ export function onScan(store: GameStateStore, line: JournalLine, ts: string): vo
    * `WasFootfalled` and `WasMapped` are read from **every** scan that carries them, not only
    * the detailed one — and that placement is the whole bug this block exists to prevent.
    *
-   * Aucoks OG-E b18-3 A 1, 2026-09-09, is the case that found it. The game wrote two scans:
+   * The case that found it: the game wrote two scans of one body:
    *
    *   11:55:05  AutoScan   WasMapped true   WasFootfalled true
    *   11:56:10  Detailed   WasMapped false  WasFootfalled false
@@ -167,8 +167,8 @@ export function onScan(store: GameStateStore, line: JournalLine, ts: string): vo
    * This used to require `ScanType === "Detailed"`, on the assumption that nothing else
    * carries the physics. It is not true. Flying to a body — rather than reaching it through
    * the FSS — writes an `AutoScan` with the whole record: planet class, atmosphere, volcanism,
-   * gravity, temperature, pressure, materials, composition. Reported from the field on
-   * Aucoks AN-Q d6-59 BC 2, where the commander flew out, got a complete scan, and the app
+   * gravity, temperature, pressure, materials, composition. Reported from the field:
+   * the commander flew out, got a complete scan, and the app
    * offered no candidate species at all because of the label on it.
    *
    * Across this commander's 245 journals that gate discarded **1,223 landable bodies** whose

@@ -3,8 +3,8 @@
  *
  * On arrival the ship scans the bodies close to it by itself: the journal gets a full `Scan` with
  * `ScanType: "AutoScan"` — class, atmosphere, temperature, everything — but no `FSSBodySignals`. The
- * biological signal count only comes when the commander resolves the body in the FSS. Weqea BF-L b49-7
- * 2 was AutoScanned at 06:15:59 and had 2 biological signals at 06:22:29, when he resolved it; in
+ * biological signal count only comes when the commander resolves the body in the FSS. One body
+ * was AutoScanned and had its 2 biological signals six and a half minutes later, when it was resolved; in
  * between the app did not know, gave it no tab, and a commander who trusted the tabs would have flown
  * past it.
  *

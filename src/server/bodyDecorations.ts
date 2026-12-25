@@ -152,8 +152,8 @@ export function genusCertaintyForBody(
   if (candidateGenera === 0) return null;
 
   /*
-    A count met only by putting demoted rows back is not a certainty. Tegnae HT-Z d13-1 1 a (owner,
-    2026-09-25): one signal, nothing passing the gates, so Anemone — never recorded under an F star —
+    A count met only by putting demoted rows back is not a certainty. The case that
+    found it: one signal, nothing passing the gates, so Anemone — never recorded under an F star —
     was put back and the line read "confirmed from the signal count alone". The plant was Bark Mounds,
     which the data did not have yet.
   */

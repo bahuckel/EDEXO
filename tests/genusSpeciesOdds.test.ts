@@ -62,7 +62,7 @@ describe("within-genus odds", () => {
 
   /**
    * Electricae is the case the bug was reported on, and Phase 7 fixed it a level deeper: radialem is
-   * no longer "unpredictable", it is *measured*. At the owner's home system the nebula gate fails, so
+   * no longer "unpredictable", it is *measured*. 175 ly from the nearest nebula the gate fails, so
    * radialem lands in the `unlikely` tier — which the split filters out before it counts members —
    * leaving pluma alone and no split to draw.
    */
@@ -73,8 +73,8 @@ describe("within-genus odds", () => {
     const cat = loadSpatialCatalogue(root);
     expect(cat, "the shipped catalogue must be present").toBeTruthy();
 
-    // Swoilz KI-E b4-9 — 175 ly from R Cra, the nearest nebula.
-    const home = { x: 137, y: -88.84375, z: 298.09375 };
+    // 175 ly from Barnard's Loop, the nearest nebula.
+    const home = { x: 645.625, y: -586.3125, z: -1172.0625 };
     const radialem = evaluateSpatialGate("electricae_electricae_radialem", home, cat)!;
     expect(radialem.passes, "radialem must fail 175 ly from the nearest nebula").toBe(false);
     expect(Math.round(radialem.distanceLy)).toBe(175);

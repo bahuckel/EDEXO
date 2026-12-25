@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Giants and supergiants in the game's words, everywhere a journal StarType or StarClass is shown (owner 2026-12-05:
- * "they are shown like K_OrangeGiant0 or M_RedGiant4"; VY Canis Majoris is a red supergiant, Dryi Aoc AI-H d11-235 a red
+ * "they are shown like K_OrangeGiant0 or M_RedGiant4"; VY Canis Majoris is a red supergiant, Eorl Auwsy AI-H d11-235 a red
  * giant: M_RedGiant 4 IIIb on its Scan, StarClass "M" on its jump). src/shared/starTypeNames.ts and the places that
  * use it.
  */

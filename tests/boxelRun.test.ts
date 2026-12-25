@@ -89,13 +89,13 @@ describe("next in line (owner, 2026-10-06: Aishaist OE-H d10-0 copied instead of
 
   it("between two systems of a run, counts from the one he was in last, not the highest flown (owner, 2026-11-01)", () => {
     const t = setup();
-    t.saved.add("Eembaids EG-Y g728");
-    t.jump("Eembaids EG-Y g285");
-    for (let n = 0; n <= 5; n++) t.jump(`Eembaids EG-Y g${n}`);
+    t.saved.add("Eembaism EG-Y g728");
+    t.jump("Eembaism EG-Y g285");
+    for (let n = 0; n <= 5; n++) t.jump(`Eembaism EG-Y g${n}`);
     t.run.toggle();
     // The jumps on the way to -6 (g boxels are far apart): -6 each time, not -286.
-    expect(t.jump("Eembaids OI-T e3-4163")).toBe("Eembaids EG-Y g6");
-    expect(t.jump("Eembaids FN-J d9-5889")).toBe("Eembaids EG-Y g6");
+    expect(t.jump("Eembaism OI-T e3-4163")).toBe("Eembaism EG-Y g6");
+    expect(t.jump("Eembaism FN-J d9-5889")).toBe("Eembaism EG-Y g6");
   });
 
   it("takes the latest arrival when the journals give times, whatever order the systems are listed in", () => {
@@ -105,14 +105,14 @@ describe("next in line (owner, 2026-10-06: Aishaist OE-H d10-0 copied instead of
       [3, "2026-11-01T11:00:00Z"],
     ]);
     const saved = createSavedBoxels({ filePath: null, visitedAt: (a) => at.get(a) ?? null });
-    const { id } = saved.add("Eembaids EG-Y g728")!;
+    const { id } = saved.add("Eembaism EG-Y g728")!;
     const visited = [
-      [1, "Eembaids EG-Y g285"],
-      [2, "Eembaids EG-Y g5"],
-      [3, "Eembaids EG-Y g40"],
+      [1, "Eembaism EG-Y g285"],
+      [2, "Eembaism EG-Y g5"],
+      [3, "Eembaism EG-Y g40"],
     ] as const;
     expect(saved.remaining(id, visited, [], "Sol")!.anchor).toBe(5);
-    expect(saved.list(visited, undefined, "Sol")[0]!.next).toBe("Eembaids EG-Y g6");
+    expect(saved.list(visited, undefined, "Sol")[0]!.next).toBe("Eembaism EG-Y g6");
   });
 });
 

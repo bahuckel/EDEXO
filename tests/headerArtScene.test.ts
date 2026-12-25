@@ -96,7 +96,7 @@ describe("the land follows the body and the system", () => {
     expect(seedOf("Sol")).toBe(sol);
     expect(seedOf("Achenar")).not.toBe(sol);
     expect(seedOf(null)).toBe(seedOf(""));
-    for (const name of ["Sol", "Achenar", "Skaudao CY-G b43-10", ""]) {
+    for (const name of ["Sol", "Achenar", "Skaudeae CY-G b43-10", ""]) {
       expect(seedOf(name)).toBeGreaterThanOrEqual(1);
       expect(seedOf(name)).toBeLessThanOrEqual(65536);
     }

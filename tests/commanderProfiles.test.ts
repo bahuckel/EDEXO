@@ -168,7 +168,7 @@ describe("moving the files from before 1.3.1", () => {
 
   it("an FID never reaches outside the commanders folder", () => {
     expect(commanderFolderName("../../x")).toBe("______x");
-    expect(commanderFolderName("F4783286")).toBe("F4783286");
+    expect(commanderFolderName("F7654321")).toBe("F7654321");
   });
 });
 

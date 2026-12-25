@@ -39,8 +39,8 @@ const star = (name: string, cls: string, children: SystemMapNodeDTO[] = []) =>
 const bary = (children: SystemMapNodeDTO[]) =>
   body("", children, { isBarycentre: true, label: "×", mapLabel: "×" });
 
-/** Tegnae IJ-A b58-0 as the game draws it: ((A B) C + ABC 1–6) D + D 1–6; ABC 2 a, ABC 5 a. */
-function tegnae(): SystemMapNodeDTO[] {
+/** Bleetheau IJ-A b58-0 as the game draws it: ((A B) C + ABC 1–6) D + D 1–6; ABC 2 a, ABC 5 a. */
+function bleetheau(): SystemMapNodeDTO[] {
   return [
     bary([
       bary([
@@ -98,15 +98,15 @@ function overlaps(l: MapLayout): string[] {
 }
 
 describe("system map layout (game style)", () => {
-  it("stacks Tegnae's column as the game does: A, B, ×ABC, C, D", () => {
-    const l = computeSystemMapLayout(tegnae(), "Tegnae IJ-A b58-0");
+  it("stacks Bleetheau's column as the game does: A, B, ×ABC, C, D", () => {
+    const l = computeSystemMapLayout(bleetheau(), "Bleetheau IJ-A b58-0");
     const column = l.items.filter((i) => i.kind === "star" || i.kind === "hub").sort((a, b) => a.cy - b.cy);
     expect(column.map((i) => (i.kind === "hub" ? "×" : i.node.bodyName))).toEqual(["A", "B", "×", "C", "D"]);
     expect(new Set(column.map((i) => i.cx)).size).toBe(1);
   });
 
   it("runs ABC's planets right from its × and D's from D, all starting on one line", () => {
-    const l = computeSystemMapLayout(tegnae(), "Tegnae IJ-A b58-0");
+    const l = computeSystemMapLayout(bleetheau(), "Bleetheau IJ-A b58-0");
     const hub = l.items.find((i) => i.kind === "hub")!;
     for (let k = 1; k <= 6; k++) expect(at(l, `ABC ${k}`).cy).toBe(hub.cy);
     for (let k = 1; k <= 6; k++) expect(at(l, `D ${k}`).cy).toBe(at(l, "D").cy);
@@ -116,7 +116,7 @@ describe("system map layout (game style)", () => {
   });
 
   it("hangs moons under their planet, smaller", () => {
-    const l = computeSystemMapLayout(tegnae(), "Tegnae IJ-A b58-0");
+    const l = computeSystemMapLayout(bleetheau(), "Bleetheau IJ-A b58-0");
     const p = at(l, "ABC 2");
     const m = at(l, "ABC 2 a");
     expect(m.cx).toBe(p.cx);
@@ -125,7 +125,7 @@ describe("system map layout (game style)", () => {
   });
 
   it("draws the star brackets left of the column, nesting one step further out", () => {
-    const l = computeSystemMapLayout(tegnae(), "Tegnae IJ-A b58-0");
+    const l = computeSystemMapLayout(bleetheau(), "Bleetheau IJ-A b58-0");
     const colX = at(l, "A").cx;
     const rails = l.lines.filter((s) => s.kind === "bracket" && s.x1 === s.x2 && s.x1 < colX);
     const railXs = [...new Set(rails.map((s) => s.x1))].sort((a, b) => b - a);
@@ -141,7 +141,7 @@ describe("system map layout (game style)", () => {
   });
 
   it("never lets two bodies overlap", () => {
-    expect(overlaps(computeSystemMapLayout(tegnae(), "Tegnae IJ-A b58-0"))).toEqual([]);
+    expect(overlaps(computeSystemMapLayout(bleetheau(), "Bleetheau IJ-A b58-0"))).toEqual([]);
     expect(overlaps(computeSystemMapLayout(pairs(), "Pairs"))).toEqual([]);
   });
 
@@ -173,8 +173,8 @@ describe("system map layout (game style)", () => {
   });
 
   it("gives each body its chain to the top, through the barycentres", () => {
-    const tree = tegnae();
-    const l = computeSystemMapLayout(tree, "Tegnae IJ-A b58-0");
+    const tree = bleetheau();
+    const l = computeSystemMapLayout(tree, "Bleetheau IJ-A b58-0");
     const chain = orbitChain(l, at(l, "ABC 2 a").id);
     expect(chain.has(at(l, "ABC 2").id)).toBe(true);
     expect(chain.has(tree[0]!.bodyId)).toBe(true);
@@ -193,7 +193,7 @@ describe("system map layout (game style)", () => {
   });
 
   it("orders the column by star letter, not by a barycentre's planets", () => {
-    // Tegnae ZK-Z c28-3: (B C + BC 1–4) A — BC 1's designation must not sort the pair above A.
+    // Bleetheau ZK-Z c28-3: (B C + BC 1–4) A — BC 1's designation must not sort the pair above A.
     const tree = [bary([bary([star("B", "M"), star("C", "T"), body("BC 1"), body("BC 2")]), star("A", "K")])];
     const l = computeSystemMapLayout(tree, "X");
     const column = l.items.filter((i) => i.kind === "star" || i.kind === "hub").sort((a, b) => a.cy - b.cy);
@@ -201,7 +201,7 @@ describe("system map layout (game style)", () => {
   });
 
   it("spaces a row's planets evenly even when one has a moon", () => {
-    const l = computeSystemMapLayout(tegnae(), "T");
+    const l = computeSystemMapLayout(bleetheau(), "T");
     const xs = [1, 2, 3, 4, 5, 6].map((k) => at(l, `ABC ${k}`).cx);
     const gaps = xs.slice(1).map((x, i) => x - xs[i]!);
     expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(0.01);
@@ -215,7 +215,7 @@ describe("system map layout (game style)", () => {
   });
 
   it("sizes stars by class and keeps a bounding box round everything", () => {
-    const l = computeSystemMapLayout(tegnae(), "Tegnae IJ-A b58-0");
+    const l = computeSystemMapLayout(bleetheau(), "Bleetheau IJ-A b58-0");
     expect(at(l, "A").r).toBeGreaterThan(at(l, "C").r); // M over L
     expect(at(l, "C").r).toBeGreaterThan(at(l, "ABC 1").r);
     for (const it of l.items) {
@@ -227,7 +227,7 @@ describe("system map layout (game style)", () => {
   });
 
   it("moves between bodies with the arrow keys the way the map is drawn", () => {
-    const l = computeSystemMapLayout(tegnae(), "T");
+    const l = computeSystemMapLayout(bleetheau(), "T");
     const go = (from: string, dir: "left" | "right" | "up" | "down") =>
       neighbourInDirection(l.items, at(l, from), dir)?.node.bodyName;
     expect(go("D 4", "right")).toBe("D 5");
@@ -240,7 +240,7 @@ describe("system map layout (game style)", () => {
   });
 
   it("is deterministic and empty for no bodies", () => {
-    const t = tegnae();
+    const t = bleetheau();
     expect(JSON.stringify(computeSystemMapLayout(t, "T").lines)).toBe(
       JSON.stringify(computeSystemMapLayout(t, "T").lines),
     );

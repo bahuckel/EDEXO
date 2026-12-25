@@ -26,7 +26,7 @@
  * refitted on the new split's chances (research-13122026/species-logodds.md §10). The five near-neutral powers stay
  * just off 1 on purpose: at exactly 1 the softening and its 1 % floor are skipped.
  *
- * 2026-12-17 (1.4.8, owner: "4 signals, 8 candidates" on Leamao BA-A f2076 2 c): one map per genus cannot tell bodies
+ * Since 1.4.8 (4 signals, 8 candidates on one body): one map per genus cannot tell bodies
  * apart. Tussock rows that read under 15 % came true 34 % of the time over the year, so the map lifted them, but on
  * rocky methane bodies with major silicate volcanism the same rows came true 0 of 63 times while reading 27 %. Before a
  * DSS each row now takes the map of the finest body type that held enough rows (`cells`, levels in `cellLevels`:

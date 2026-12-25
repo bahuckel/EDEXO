@@ -1,7 +1,7 @@
 /**
  * A body somebody else has walked must never be offered as an unclaimed 5x.
  *
- * Found in the field on Aucoks OG-E b18-3 A 1, 2026-09-09. The game wrote two scans for it:
+ * Found in the field on Droju OG-E b18-3 A 1, 2026-09-09. The game wrote two scans for it:
  *
  *   11:55:05  AutoScan   WasMapped true   WasFootfalled true
  *   11:56:10  Detailed   WasMapped false  WasFootfalled false
@@ -16,10 +16,10 @@ import { describe, expect, it } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
 import type { JournalLine } from "../src/shared/types.js";
 
-const SYS = 7269903116441;
+const SYS = 7252723247769;
 const BODY = 9;
 const KEY = `${SYS}:${BODY}`;
-const NAME = "Aucoks OG-E b18-3 A 1";
+const NAME = "Droju OG-E b18-3 A 1";
 const j = (o: Record<string, unknown>) => o as unknown as JournalLine;
 
 /** Shapes copied from the owner's journal, trimmed to the fields that decide this. */
@@ -30,7 +30,7 @@ const scan = (ts: string, scanType: string, wasFootfalled: boolean, wasMapped: b
     ScanType: scanType,
     BodyName: NAME,
     BodyID: BODY,
-    StarSystem: "Aucoks OG-E b18-3",
+    StarSystem: "Droju OG-E b18-3",
     SystemAddress: SYS,
     PlanetClass: "High metal content body",
     Landable: true,
@@ -47,7 +47,7 @@ const disembark = (ts: string) =>
     OnStation: false,
     BodyID: BODY,
     Body: NAME,
-    StarSystem: "Aucoks OG-E b18-3",
+    StarSystem: "Droju OG-E b18-3",
     SystemAddress: SYS,
   });
 
@@ -57,7 +57,7 @@ function seeded(): GameStateStore {
     j({
       timestamp: "2026-09-09T11:54:00Z",
       event: "FSDJump",
-      StarSystem: "Aucoks OG-E b18-3",
+      StarSystem: "Droju OG-E b18-3",
       SystemAddress: SYS,
     }),
   );

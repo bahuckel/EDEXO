@@ -38,8 +38,8 @@ export async function edexoApiNameHits(q: string, max = 25, api: EdexoApiClient 
 /**
  * Somebody has been there: bodies scanned or an FSS count reported, both only possible in the system. A system
  * EDEXO-API knows only from a plotted route is not (EDDN navroute/1 puts every system of anybody's route in, and
- * Spansh's dump has those too): 2026-12-10 the HUD said "Discovered" for Dryoea Flyao EC-I c24-650 (0 bodies, there
- * from the owner's own plotted route) and he arrived first.
+ * Spansh's dump has those too): the HUD said "Discovered" for a system with 0 bodies, there
+ * only from the commander's own plotted route, who then arrived first.
  */
 const visited = (s: unknown): boolean => {
   const o = s && typeof s === "object" ? (s as Obj) : null;

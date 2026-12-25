@@ -85,7 +85,7 @@ describe("the routes and the socket", () => {
       getCommanderSystem: () => null,
       getJournalDir: () => journalDir,
       getJournalStore: () =>
-        ({ ownAssets: { colonies: [{ name: "Swoilz KI-E b4-9", addr: 20464042518049, at: "2026-05-15T19:04:23Z" }] } }) as never,
+        ({ ownAssets: { colonies: [{ name: "Synuefue KI-E b4-9", addr: 20429682779169, at: "2026-05-01T12:00:00Z" }] } }) as never,
     });
     await listening;
     const port = (server.address() as AddressInfo).port;
@@ -118,7 +118,7 @@ describe("the routes and the socket", () => {
       expect(j.result.journalDir).toBe(journalDir);
       // The commander's colonies come from EDEXO's journal store (shared/ownAssets.ts).
       expect((j.result as unknown as { ownColonies: unknown }).ownColonies).toEqual([
-        { name: "Swoilz KI-E b4-9", systemAddress: 20464042518049, claimedAt: "2026-05-15T19:04:23Z" },
+        { name: "Synuefue KI-E b4-9", systemAddress: 20429682779169, claimedAt: "2026-05-01T12:00:00Z" },
       ]);
       expect(colonizeServiceRunning()).toBe(true);
 

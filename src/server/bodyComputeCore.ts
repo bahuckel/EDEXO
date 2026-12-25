@@ -240,9 +240,9 @@ function footfallOf(b: BodyExoState, store: GameStateStore): NonNullable<BodyCom
 }
 
 /**
- * A body the ship only AutoScanned (autoScanOnly.ts): its stats and nothing else (owner, 2026-10-05,
- * replacing the 2026-10-02 "fake one bio signal" rule — it listed Sinuous Tubers on a body nobody knew
- * had life, and hid A 1 and A 2 of Weqaei PS-T b3-3 beside the A 3 it kept). Every landable one gets
+ * A body the ship only AutoScanned (autoScanOnly.ts): its stats and nothing else (replacing
+ * a "fake one bio signal" rule, which listed Sinuous Tubers on a body nobody knew had life, and hid two
+ * of a system's three such bodies). Every landable one gets
  * its tab; no candidates, no price, no unknown-plant slots until the FSS says how many signals there
  * are. The candidate panel says so instead.
  */

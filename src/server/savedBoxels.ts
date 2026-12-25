@@ -135,8 +135,8 @@ export function createSavedBoxels(opts: {
     }
     return rows.map((x) => {
       /*
-        The boxel reaches at least as far as he has flown in it (owner: from Assairts EL-P e5-9 he jumped to e5-16
-        and the systems between were not added). The end he typed, or that a Plan / Current boxel found, is the least
+        The boxel reaches at least as far as he has flown in it (after a jump from e5-9 to e5-16
+        the systems between were not added). The end he typed, or that a Plan / Current boxel found, is the least
         it lists. A route he plotted through it proves the same (owner, auto-boxel detector): the game's plotter only
         routes through systems that exist.
       */

@@ -19,7 +19,7 @@ const market = (rows: [string, number, number][]) =>
 
 const station = (mid: string, name: string, rows: [string, number, number][]) => ({
   name,
-  system_name: "Swoilz BY-D c1-13",
+  system_name: "Synuefue BY-D c1-13",
   market_id: Number(mid),
   type: "Coriolis Starport",
   is_planetary: false,
@@ -67,17 +67,17 @@ describe("stations' whole markets by market id", () => {
     });
     const { refreshMarketsById, resetMarketsAskedForTests } = await import("../../../src/server/colonize/spanshStationMarket");
     resetMarketsAskedForTests();
-    const saved = await refreshMarketsById({ index, referenceSystem: "Swoilz KI-E b4-9", marketIds: ["4373462019", "999", "4373462019"], items });
+    const saved = await refreshMarketsById({ index, referenceSystem: "Synuefue KI-E b4-9", marketIds: ["4373462019", "999", "4373462019"], items });
     expect(saved).toBe(2);
     expect(bodies).toHaveLength(1);
     expect((bodies[0] as { filters: { market_id: { value: string[] } } }).filters.market_id.value).toEqual(["4373462019", "999"]);
-    const ti = index.getRow("Swoilz KI-E b4-9", "titanium")!.stations[0]!;
+    const ti = index.getRow("Synuefue KI-E b4-9", "titanium")!.stations[0]!;
     expect([ti.stationName, ti.supply, ti.buyPrice, ti.dataSource]).toEqual(["Broot's Monolith", 900, 1200, "spansh"]);
-    expect(index.getRow("Swoilz KI-E b4-9", "steel")!.stations[0]!.supply).toBe(4000);
+    expect(index.getRow("Synuefue KI-E b4-9", "steel")!.stations[0]!.supply).toBe(4000);
     // Sold out there: not a seller.
-    expect(index.getRow("Swoilz KI-E b4-9", "liquidoxygen")).toBeNull();
+    expect(index.getRow("Synuefue KI-E b4-9", "liquidoxygen")).toBeNull();
     // Asked within the hour: not again.
-    await refreshMarketsById({ index, referenceSystem: "Swoilz KI-E b4-9", marketIds: ["4373462019"], items });
+    await refreshMarketsById({ index, referenceSystem: "Synuefue KI-E b4-9", marketIds: ["4373462019"], items });
     expect(bodies).toHaveLength(1);
   });
 
@@ -103,13 +103,13 @@ describe("a trade party", () => {
     vi.stubGlobal("fetch", async (_input: string | URL, init?: RequestInit) => {
       const names = (JSON.parse(String(init?.body)) as { filters: { name: { value: string[] } } }).filters.name.value;
       asked.push(names);
-      return new Response(JSON.stringify({ results: [{ name: "KBX-05T", system_name: "Col 285 Sector DR-C c13-20", market_id: 3707348992, distance: 12, market: [] }] }));
+      return new Response(JSON.stringify({ results: [{ name: "Q0Q-00Q", system_name: "Col 285 Sector DR-C c13-20", market_id: 3707348992, distance: 12, market: [] }] }));
     });
     const { lookUpPartyCarriers } = await import("../../../src/server/colonize/tradeParty");
-    const party = await lookUpPartyCarriers(["KBX-05T", "k7q-n2t", "X9Z11A"], "Swoilz KI-E b4-9");
-    expect(asked).toEqual([["KBX-05T", "K7Q-N2T", "X9Z-11A"]]);
+    const party = await lookUpPartyCarriers(["Q0Q-00Q", "k7q-n2t", "X9Z11A"], "Synuefue KI-E b4-9");
+    expect(asked).toEqual([["Q0Q-00Q", "K7Q-N2T", "X9Z-11A"]]);
     expect(party.map((c) => [c.callsign, c.found, c.systemName])).toEqual([
-      ["KBX-05T", true, "Col 285 Sector DR-C c13-20"],
+      ["Q0Q-00Q", true, "Col 285 Sector DR-C c13-20"],
       ["K7Q-N2T", false, null],
       ["X9Z-11A", false, null],
     ]);
@@ -131,11 +131,11 @@ describe("a commodity search", () => {
       return new Response(JSON.stringify({ min_max: [], values: [] }));
     });
     const { scanAndPersistMaterialHits } = await import("../../../src/server/colonize/spanshCheckout");
-    const saved = await scanAndPersistMaterialHits({ index, referenceSystem: "Swoilz KI-E b4-9", item: items[0]!, alsoFor: items });
+    const saved = await scanAndPersistMaterialHits({ index, referenceSystem: "Synuefue KI-E b4-9", item: items[0]!, alsoFor: items });
     expect(saved).toBe(4);
-    expect(index.getRow("Swoilz KI-E b4-9", "titanium")!.stations).toHaveLength(2);
-    expect(index.getRow("Swoilz KI-E b4-9", "steel")!.stations.map((s) => s.stationName)).toEqual(["Alpha Hub"]);
-    expect(index.getRow("Swoilz KI-E b4-9", "liquidoxygen")!.stations[0]!.supply).toBe(2000);
+    expect(index.getRow("Synuefue KI-E b4-9", "titanium")!.stations).toHaveLength(2);
+    expect(index.getRow("Synuefue KI-E b4-9", "steel")!.stations.map((s) => s.stationName)).toEqual(["Alpha Hub"]);
+    expect(index.getRow("Synuefue KI-E b4-9", "liquidoxygen")!.stations[0]!.supply).toBe(2000);
   });
 });
 
@@ -165,7 +165,7 @@ describe("a journal seller with unknown stock", () => {
   it("is not a one-ton shelf: the plan buys what is needed there and reports nothing as unfit", () => {
     const site: DepotSnapshot = {
       marketId: "site",
-      starSystem: "Swoilz KI-E b4-9",
+      starSystem: "Synuefue KI-E b4-9",
       systemAddress: null,
       stationName: "Site",
       constructionSiteLabel: "Site",
@@ -200,8 +200,8 @@ describe("a journal seller with unknown stock", () => {
       cargoCapacity: 200,
       wing: [],
       shopHistory: [],
-      homeSystem: "Swoilz KI-E b4-9",
-      constructionDistanceSystems: ["Swoilz KI-E b4-9"],
+      homeSystem: "Synuefue KI-E b4-9",
+      constructionDistanceSystems: ["Synuefue KI-E b4-9"],
       stationKind: "space",
     });
     expect(p.missingTripEligible).toEqual([]);

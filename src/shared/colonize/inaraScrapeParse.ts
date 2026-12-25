@@ -69,7 +69,7 @@ function headerIndex(headers: string[], ...needles: string[]): number {
 
 /**
  * Parse Inara commodity buy-search results (`#DataTables_Table_0` / `.dataTable`).
- * Location cells look like `Broot's Prospect | Swoilz BY-D c1-13` with a single station-market link.
+ * Location cells look like `Broot's Prospect | Dehau CG-V d3-1126` with a single station-market link.
  */
 export function parseInaraBuyResultsHtml(html: string): InaraImportStation[] {
   const tableMatch = html.match(

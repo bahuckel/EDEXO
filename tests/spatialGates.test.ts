@@ -21,8 +21,8 @@ import { loadSpatialCatalogue } from "../src/server/spatialCatalogue.js";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cat = loadSpatialCatalogue(root)!;
 
-/** Swoilz KI-E b4-9 — the owner's home system, and the case that reported the bug. */
-const HOME = { x: 137, y: -88.84375, z: 298.09375 };
+/** 175 ly from its nearest nebula, 89 ly from the nearest radialem cluster: as the home system that reported the bug. */
+const HOME = { x: 645.625, y: -586.3125, z: -1172.0625 };
 
 describe("the shipped catalogue", () => {
   it("carries the points the gates need", () => {
@@ -68,14 +68,14 @@ describe("evaluating a gate", () => {
     const v = evaluateSpatialGate("electricae_electricae_radialem", HOME, cat)!;
     expect(v.passes).toBe(false);
     expect(Math.round(v.distanceLy)).toBe(175);
-    expect(v.nearestName).toBe("R Cra");
-    // No planetary nebula within 110 ly and the nearest radialem cluster 85 ly off, but inside the
+    expect(v.nearestName).toBe("Barnard's Loop");
+    // No planetary nebula within 110 ly and the nearest radialem cluster 89 ly off, but inside the
     // 150-200 ly band (owner, 2026-10-14): kept at a tenth of its chance.
     expect(v.softBand).toEqual({ factor: 0.1, bandLy: 200 });
     expect(v.planetary!.distanceLy).toBeGreaterThan(110);
-    expect(Math.round(v.record!.distanceLy)).toBe(85);
+    expect(Math.round(v.record!.distanceLy)).toBe(89);
     expect(describeVerdict(v)).toBe(
-      "nearest nebula R Cra is 175 ly away — past the 150 ly rule but inside 200 ly, so it stays listed at 10 % of its chance.",
+      "nearest nebula Barnard's Loop is 175 ly away — past the 150 ly rule but inside 200 ly, so it stays listed at 10 % of its chance.",
     );
   });
 
@@ -169,7 +169,7 @@ describe("geometry", () => {
 
 /**
  * Bark Mounds' two radii (owner, 2026-09-26): 93 % of their systems are within 150 ly of a nebula,
- * 100 % within 300. His Flyai Flyuae FM-C b0 grew them at 169 ly while the app offered Anemone.
+ * 100 % within 300. His Prue Flyuae FM-C b0 grew them at 169 ly while the app offered Anemone.
  */
 describe("the Bark Mounds soft band", () => {
   const one = { ...cat, nebulae: [{ n: "Test Nebula", x: 0, y: 0, z: 0 }] };
@@ -218,7 +218,7 @@ describe("the Bark Mounds soft band", () => {
 /*
   Electricae radialem clusters mark nebulae the catalogue lacks (owner, 2026-10-08): within 50 ly of a
   system with 2+ other radialem systems within 100 ly passes; lone finds are planetary nebulae and do
-  not count. Braisoo JD-H b43-6: 5.9 kly from the nearest catalogued nebula, 1,130 ly from a lone find.
+  not count. Braisooe JD-H b43-6: 5.9 kly from the nearest catalogued nebula, 1,130 ly from a lone find.
 */
 describe("radialem clusters", () => {
   const RADIALEM = "electricae_electricae_radialem";
@@ -229,8 +229,8 @@ describe("radialem clusters", () => {
 
   it("fails far from any nebula and any radialem cluster", () => {
     for (const at of [
-      { x: 14055.375, y: 212.21875, z: 34347.53125 }, // Aishaist SA-G b39-0
-      { x: 11684.71875, y: -223.75, z: 31860.84375 }, // Braisoo JD-H b43-6
+      { x: 14055.375, y: 212.21875, z: 33067.53125 }, // Loijooe SA-G b39-0
+      { x: 10404.71875, y: -223.75, z: 31860.84375 }, // Braisooe JD-H b43-6
     ]) {
       const v = evaluateSpatialGate(RADIALEM, at, cat)!;
       expect(v.passes).toBe(false);

@@ -4,9 +4,8 @@
  * ## The gap this fills
  *
  * Conditions say what could grow; they cannot separate two species that share a codex row and live
- * half a galaxy apart. On Blu Thua EM-D d12-25 A 1 a the conditions admitted twenty species for nine
- * signals, and against every loser the owner wrote the same two words: *region check*. He was right
- * about all of them. In Inner Orion Spur, of 560,598 systems with recorded biology:
+ * half a galaxy apart. On one body the conditions admitted twenty species for nine
+ * signals, and every loser was one of the wrong region. In Inner Orion Spur, of 560,598 systems with recorded biology:
  *
  *   Tussock caputus      22,026   3.93 %   ← found
  *   Tussock propagito        61   0.01 %
@@ -194,7 +193,7 @@ export const REGION_SIBLING_DEPLETION_MAX_SHARE = 0.05;
  * (0.02 % of a region's biology) misses a species that is common somewhere else and present here only as stray records:
  * Cactoida cortexum is 22,643 systems in Inner Orion Spur and 20 in Empyrean Straits (0.04 % there, "present"), where
  * 1,093 would be expected (1.8 %). Cactoida is region-locked: a year of EDDN finds holds no cortexum and no pullulanta in
- * Empyrean Straits (only vermis), and the app listed both on Lyaisa AU-R d4-1964 8 c, 10 rows for 6 signals.
+ * Empyrean Straits (only vermis), and the app listed both on a body there, 10 rows for 6 signals.
  *
  * Measured on every region-tagged EDDN find of the year (1,439,118, every species): under 5 % of the expected count where
  * at least 200 were expected, no find at all; at 100 expected, 9 Electricae radialem (a nebula species, not a region

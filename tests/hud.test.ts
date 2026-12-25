@@ -562,11 +562,11 @@ describe("HUD next jump", () => {
   it("renders the target and flips to arrived", async () => {
     const HUD = await loadHud();
     HUD.mount(["jump"], { noTimers: true });
-    HUD.render({ jumpTarget: { starSystem: "Traikee GL-S c6-0", starClass: "G", arrived: false } });
-    expect(document.querySelector('[data-f="sys"]')?.textContent).toBe("Traikee GL-S c6-0");
+    HUD.render({ jumpTarget: { starSystem: "Traikaae GL-S c6-0", starClass: "G", arrived: false } });
+    expect(document.querySelector('[data-f="sys"]')?.textContent).toBe("Traikaae GL-S c6-0");
     expect(document.querySelector(".jump")?.className).toContain("jump--scoop");
     expect(document.querySelector('[data-f="status"]')?.textContent).toBe("Jumping");
-    HUD.render({ jumpTarget: { starSystem: "Traikee GL-S c6-0", starClass: "H", arrived: true } });
+    HUD.render({ jumpTarget: { starSystem: "Traikaae GL-S c6-0", starClass: "H", arrived: true } });
     expect(document.querySelector(".jump")?.className).toContain("jump--hole");
     expect(document.querySelector('[data-f="status"]')?.textContent).toBe("Arrived");
   });
@@ -963,8 +963,8 @@ describe("HUD carrier (owner, 2026-11-02: carrier jump timer)", () => {
       HUD.onCue = (k: string) => cues.push(k);
       HUD.mount(["carrier"], { noTimers: true });
       const cj = {
-        name: "NO MONEY FOR SQUADRON",
-        callsign: "KBX-05T",
+        name: "A CARRIER WITH A NAME",
+        callsign: "Q0Q-00Q",
         fuel: 512,
         system: "Col 285 Sector DR-C c13-20",
         pending: { system: "G 224-46", body: null, departureMs: dep, lockdownMs: dep - 200_000, arriveMs: dep + 60_000 },
@@ -975,7 +975,7 @@ describe("HUD carrier (owner, 2026-11-02: carrier jump timer)", () => {
       expect(f("status")).toBe("10:00");
       expect(f("to")).toBe("G 224-46");
       expect(f("lockdown")).toBe("06:40");
-      expect(f("who")).toBe("NO MONEY FOR SQUADRON (KBX-05T) · 512 t tritium");
+      expect(f("who")).toBe("A CARRIER WITH A NAME (Q0Q-00Q) · 512 t tritium");
       // The same snapshot later: the page's one-second clock draws the countdown again (sections draw on their own
       // fields since 2026-12-10, plan-1.4.6 §88a item 5).
       const clock = () => (HUD as unknown as { applyRelevance: () => void }).applyRelevance();

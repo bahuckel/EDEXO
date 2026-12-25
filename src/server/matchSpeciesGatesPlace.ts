@@ -147,8 +147,8 @@ export function geologicalSignalGate(run: GateRun): void {
  *
  * The last gate, and the only one that asks a question about the galaxy rather than about the rock
  * under the ship. Conditions cannot separate two species that share a codex row and live half a
- * galaxy apart — on Blu Thua EM-D d12-25 A 1 a they admitted twenty species for nine signals, and
- * every loser the owner named was a region miss. Tussock caputus has 22,026 records in Inner Orion
+ * galaxy apart — on one body they admitted twenty species for nine signals, and
+ * every loser named was a region miss. Tussock caputus has 22,026 records in Inner Orion
  * Spur; Tussock pennatis has five.
  *
  * Soft, and quiet when it does not know: `unknown` covers every region the corpus has barely

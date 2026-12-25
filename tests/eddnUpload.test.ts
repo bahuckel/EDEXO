@@ -43,7 +43,7 @@ const LOADGAME = line({
   gameversion: "4.4.1.1",
   build: "r332841/r0 ",
 });
-const SYS = { name: "Tegnae DG-X d1-9", address: 323523254163 };
+const SYS = { name: "Bleetheau DG-X d1-9", address: 324060125203 };
 const POS = [-1234.5, 56.25, 7890.125];
 const JUMP = line({
   event: "FSDJump",
@@ -108,12 +108,12 @@ describe("the session the sender learns from the journal", () => {
         event: "ApproachBody",
         StarSystem: SYS.name,
         SystemAddress: SYS.address,
-        Body: "Tegnae DG-X d1-9 2 c",
+        Body: "Bleetheau DG-X d1-9 2 c",
         BodyID: 17,
       }),
     );
-    expect(s.journalBody).toEqual({ name: "Tegnae DG-X d1-9 2 c", id: 17 });
-    observeEddnLine(s, line({ event: "LeaveBody", Body: "Tegnae DG-X d1-9 2 c", BodyID: 17 }));
+    expect(s.journalBody).toEqual({ name: "Bleetheau DG-X d1-9 2 c", id: 17 });
+    observeEddnLine(s, line({ event: "LeaveBody", Body: "Bleetheau DG-X d1-9 2 c", BodyID: 17 }));
     expect(s.journalBody).toBeNull();
   });
 });
@@ -135,7 +135,7 @@ describe("building messages", () => {
   });
 
   it("adds StarPos to a Scan in the current system, and drops a Scan from any other", () => {
-    const scan = { event: "Scan", ScanType: "Detailed", BodyName: "Tegnae DG-X d1-9 2 c", BodyID: 17 };
+    const scan = { event: "Scan", ScanType: "Detailed", BodyName: "Bleetheau DG-X d1-9 2 c", BodyID: 17 };
     const here = buildEddnMessage(
       session(),
       line({ ...scan, StarSystem: SYS.name, SystemAddress: SYS.address }),
@@ -194,7 +194,7 @@ describe("building messages", () => {
       event: "ApproachBody",
       StarSystem: SYS.name,
       SystemAddress: SYS.address,
-      Body: "Tegnae DG-X d1-9 2 c",
+      Body: "Bleetheau DG-X d1-9 2 c",
       BodyID: 17,
     });
     const scan = line({
@@ -206,13 +206,13 @@ describe("building messages", () => {
       Species: "s",
     });
     const agreed = buildEddnMessage(session(approach), scan, {
-      BodyName: "Tegnae DG-X d1-9 2 c",
+      BodyName: "Bleetheau DG-X d1-9 2 c",
       Latitude: 1.5,
       Longitude: -2,
     })!;
-    expect(agreed.message).toMatchObject({ BodyName: "Tegnae DG-X d1-9 2 c", Latitude: 1.5, Longitude: -2 });
+    expect(agreed.message).toMatchObject({ BodyName: "Bleetheau DG-X d1-9 2 c", Latitude: 1.5, Longitude: -2 });
     const other = buildEddnMessage(session(approach), scan, {
-      BodyName: "Tegnae DG-X d1-9 2 d",
+      BodyName: "Bleetheau DG-X d1-9 2 d",
       Latitude: 1.5,
       Longitude: -2,
     })!;
@@ -238,7 +238,7 @@ describe("building messages", () => {
       event: "ApproachBody",
       StarSystem: SYS.name,
       SystemAddress: SYS.address,
-      Body: "Tegnae DG-X d1-9 2 c",
+      Body: "Bleetheau DG-X d1-9 2 c",
       BodyID: 17,
     });
     // No body in Status.json: neither key, not even the event's own BodyID.
@@ -251,14 +251,14 @@ describe("building messages", () => {
     expect(inSpace.message.StarPos).toEqual(POS);
     // Status agrees with the journal: both.
     expect(
-      buildEddnMessage(session(approach), codex, { BodyName: "Tegnae DG-X d1-9 2 c" })!.message,
+      buildEddnMessage(session(approach), codex, { BodyName: "Bleetheau DG-X d1-9 2 c" })!.message,
     ).toMatchObject({
-      BodyName: "Tegnae DG-X d1-9 2 c",
+      BodyName: "Bleetheau DG-X d1-9 2 c",
       BodyID: 17,
     });
     // A close binary: Status names the other body. Name, but no id.
-    const binary = buildEddnMessage(session(approach), codex, { BodyName: "Tegnae DG-X d1-9 2 d" })!.message;
-    expect(binary.BodyName).toBe("Tegnae DG-X d1-9 2 d");
+    const binary = buildEddnMessage(session(approach), codex, { BodyName: "Bleetheau DG-X d1-9 2 d" })!.message;
+    expect(binary.BodyName).toBe("Bleetheau DG-X d1-9 2 d");
     expect(binary).not.toHaveProperty("BodyID");
   });
 
@@ -287,7 +287,7 @@ describe("building messages", () => {
         event: "FSSBodySignals",
         SystemAddress: SYS.address,
         BodyID: 17,
-        BodyName: "Tegnae DG-X d1-9 2 c",
+        BodyName: "Bleetheau DG-X d1-9 2 c",
         Signals: [{ Type: "$SAA_SignalType_Biological;", Type_Localised: "Biological", Count: 3 }],
       }),
       null,

@@ -27,8 +27,8 @@ describe("a system's procedural name from its address", () => {
   });
 
   it("writes boxel 0's systems without the dash, and knows no name for an unknown sector", () => {
-    // Swoilz KI-E b4-9 (the owner's home system) and an address in a cell the table has no name for.
-    expect(proceduralSystemName(4864507, () => "Swoilz")).not.toBeNull();
+    // Synuefue KI-E b4-9 and an address in a cell the table has no name for.
+    expect(proceduralSystemName(4864507, () => "Synuefue")).not.toBeNull();
     expect(proceduralSystemName(4864507, () => null)).toBeNull();
   });
 });

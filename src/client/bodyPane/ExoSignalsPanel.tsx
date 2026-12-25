@@ -14,9 +14,8 @@ import { Done, NotDone } from "../ui/glyphs";
 
 /*
   The game's DSS names some genera by one of their species: every Sinuous Tubers body comes back "Roseum Sinuous
-  Tubers" and every Anemone "Luteolum Anemone" — the genus's codex name, not what grows there (owner, 2026-10-14:
-  Laso GI-J d9-93 A 4 said Roseum after the DSS and was Prasinum on foot; Spansh's Blatteum bodies carry the same
-  token). Said on hover, so the label is not taken for the species.
+  Tubers" and every Anemone "Luteolum Anemone" — the genus's codex name, not what grows there (one said
+  Roseum after the DSS and was Prasinum on foot; Spansh's Blatteum bodies carry the same token). Said on hover, so the label is not taken for the species.
 */
 function dssLabelNote(label: string | null | undefined, genus: string): string | undefined {
   const l = (label ?? "").trim();

@@ -49,7 +49,7 @@ export interface SpeciesCriterion {
    * dioxide" are 21 rows about something else.
    *
    * It is checked against `AtmosphereComposition`, not `AtmosphereType`, because the type names only
-   * the dominant gas. Blu Thua EM-D d12-25 A 1 a is 99.01 % CO₂ with 0.99 % SO₂, and both Recepta
+   * the dominant gas. One body is 99.01 % CO₂ with 0.99 % SO₂, and both Recepta
    * species were offered there: the gas is present, but a trace is not a habitat. Five per cent is
    * the floor — see `REQUIRED_GAS_MIN_SHARE_PCT`.
    *

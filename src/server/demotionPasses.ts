@@ -50,7 +50,7 @@ const factorOf = (m: PendingMatch): { presenceFactor?: number } =>
  * wrong — and a genus with every row demoted is the app quietly contradicting the scanner while
  * showing no sign of it.
  *
- * Found on Myiesue CH-L d8-10 body 45: 7 signals, 7 genera named, 5 shown. Concha and Tubus had
+ * Found on a body with 7 signals, 7 genera named, 5 shown. Concha and Tubus had
  * every row demoted by a 190 K codex ceiling on a 193 K body, 1.6 % over. The commander then landed
  * and found Concha labiata exactly where the scanner said it was.
  *

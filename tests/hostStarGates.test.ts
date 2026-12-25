@@ -1,7 +1,7 @@
 /**
  * INCLUDE-BODY-IDS §7.12 — the host-star class gate, and the barycentre resolution behind it.
  *
- * Reported by the owner 2026-09-07: Electricae pluma stood on Swoilz KI-E b4-9 10 b, whose only star
+ * Reported by the owner 2026-09-07: Electricae pluma stood on Synuefue KI-E b4-9 10 b, whose only star
  * is an M3 Va red dwarf. Three things were wrong, and the third is the interesting one:
  *
  * 1. `conditions.parent_star` on the pluma row is **never read** — `speciesTreeLoader` looks for
@@ -212,7 +212,7 @@ describe("resolving which stars a body could be orbiting", () => {
   const index = (rows: ExplorationScanRecord[]) => new Map(rows.map((r) => [r.bodyId, r]));
 
   it("follows a moon up through its planet to the star", () => {
-    // Swoilz KI-E b4-9 10 b: [{Planet:36},{Star:0}] — the case that must still resolve to one star.
+    // Synuefue KI-E b4-9 10 b: [{Planet:36},{Star:0}] — the case that must still resolve to one star.
     const rows = [rec(0, [], "M"), rec(36, [{ Star: 0 }]), rec(38, [{ Planet: 36 }, { Star: 0 }])];
     expect(hostStarBodyIdsForExobiology(rows[2]!, index(rows))).toEqual([0]);
   });
@@ -258,12 +258,12 @@ describe("resolving which stars a body could be orbiting", () => {
 });
 
 describe("the body that reported the bug", () => {
-  /** Swoilz KI-E b4-9 10 b — Icy, thin argon, 0.046 g, single M3 Va star, 175 ly from R Cra. */
+  /** Synuefue KI-E b4-9 10 b — Icy, thin argon, 0.046 g, single M3 Va star, 175 ly from R Cra. */
   const scan = {
-    BodyName: "Swoilz KI-E b4-9 10 b",
+    BodyName: "Synuefue KI-E b4-9 10 b",
     BodyID: 38,
-    StarSystem: "Swoilz KI-E b4-9",
-    SystemAddress: 20464042518049,
+    StarSystem: "Synuefue KI-E b4-9",
+    SystemAddress: 20429682779169,
     PlanetClass: "Icy body",
     Atmosphere: "thin argon atmosphere",
     AtmosphereType: "Argon",
@@ -280,7 +280,7 @@ describe("the body that reported the bug", () => {
     hostStarClasses: ["M"],
     // A single-star system: the M3 is also the main star, which is what the pluma gate reads.
     systemMainStarClass: "M",
-    systemCoords: { x: 137, y: -88.84375, z: 298.09375 },
+    systemCoords: { x: 645.625, y: -586.3125, z: -1172.0625 },
   };
 
   const run = (biologicalSignals: number | null) =>
@@ -301,7 +301,7 @@ describe("the body that reported the bug", () => {
     expect(pluma.unlikelyReasons!.at(-1)!.field).toBe("StarType");
     expect(pluma.unlikelyReasons!.at(-1)!.detail).toMatch(/neutron star/);
 
-    // 175 ly from R CrA, past the 150 ly rule, and 85 ly from the nearest radialem cluster (rule
+    // 175 ly from Barnard's Loop, past the 150 ly rule, and 89 ly from the nearest radialem cluster (rule
     // 50 ly), but inside the 150-200 ly band: kept at a tenth of its chance, the reason on the row
     // (no band 2026-10-08 to 10-14; a band with no outer edge kept it at 0.22 from 10-04 to 10-08).
     const radialem = find(r, RADIALEM);

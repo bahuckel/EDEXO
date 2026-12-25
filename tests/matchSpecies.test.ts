@@ -15,10 +15,10 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
  */
 const HMC_THIN_CO2: PlanetScan = {
   ScanType: "Detailed",
-  BodyName: "Col 359 Sector FH-L d8-1 2",
+  BodyName: "Col 240 Sector FH-L d8-1 2",
   BodyID: 2,
-  StarSystem: "Col 359 Sector FH-L d8-1",
-  SystemAddress: 44753242555,
+  StarSystem: "Col 240 Sector FH-L d8-1",
+  SystemAddress: 44484807099,
   DistanceFromArrivalLS: 1268.204971,
   TidalLock: false,
   TerraformState: "",
@@ -41,10 +41,10 @@ const HMC_THIN_CO2: PlanetScan = {
 
 const ROCKY_AIRLESS_VOLCANIC: PlanetScan = {
   ScanType: "AutoScan",
-  BodyName: "Swoilz BY-D c1-13 3 a",
+  BodyName: "Synuefue BY-D c1-13 3 a",
   BodyID: 22,
-  StarSystem: "Swoilz BY-D c1-13",
-  SystemAddress: 3657533690634,
+  StarSystem: "Synuefue BY-D c1-13",
+  SystemAddress: 3653238723082,
   DistanceFromArrivalLS: 709.30131,
   TidalLock: false,
   TerraformState: "",

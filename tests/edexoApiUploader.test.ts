@@ -15,9 +15,9 @@ const line = (over: Record<string, unknown>): JournalLine =>
   ({ timestamp: "2026-12-06T12:00:00Z", ...over }) as unknown as JournalLine;
 const FILEHEADER = line({ event: "Fileheader", part: 1, Odyssey: true, gameversion: "4.4.1.1", build: "r332841/r0 " });
 const LOADGAME = line({ event: "LoadGame", Commander: "TestCmdr", Horizons: true, Odyssey: true, gameversion: "4.4.1.1", build: "r332841/r0 " });
-const SYS = { name: "Tegnae DG-X d1-9", address: 323523254163 };
+const SYS = { name: "Bleetheau DG-X d1-9", address: 324060125203 };
 const JUMP = line({ event: "FSDJump", StarSystem: SYS.name, SystemAddress: SYS.address, StarPos: [-1234.5, 56.25, 7890.125], FuelLevel: 20 });
-const SCAN = line({ event: "Scan", ScanType: "Detailed", StarSystem: SYS.name, SystemAddress: SYS.address, BodyName: "Tegnae DG-X d1-9 1", BodyID: 3, PlanetClass: "Icy body" });
+const SCAN = line({ event: "Scan", ScanType: "Detailed", StarSystem: SYS.name, SystemAddress: SYS.address, BodyName: "Bleetheau DG-X d1-9 1", BodyID: 3, PlanetClass: "Icy body" });
 const DOCKED = line({ event: "Docked", StationName: "X", StationType: "Coriolis", MarketID: 1, StarSystem: SYS.name, SystemAddress: SYS.address });
 
 type Call = { url: string; body: Buffer | string; headers: Record<string, string> };

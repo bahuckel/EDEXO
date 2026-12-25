@@ -18,9 +18,9 @@ describe("boxel names", () => {
       index: 23,
     });
     // Boxel 0 leaves its number out.
-    expect(parseBoxel("Bleethuia QV-L b16")).toMatchObject({
+    expect(parseBoxel("Bleethea QV-L b16")).toMatchObject({
       boxel: "QV-L b",
-      prefix: "Bleethuia QV-L b",
+      prefix: "Bleethea QV-L b",
       index: 16,
     });
     // The boxel itself, with a trailing dash.
@@ -32,8 +32,8 @@ describe("boxel names", () => {
   it("a name is in the boxel only with just a number after the prefix", () => {
     expect(boxelIndexOf("Eol Prou AB-C d1-7", "Eol Prou AB-C d1-")).toBe(7);
     expect(boxelIndexOf("Eol Prou AB-C d12-7", "Eol Prou AB-C d1-")).toBeNull();
-    expect(boxelIndexOf("Bleethuia QV-L b16", "Bleethuia QV-L b")).toBe(16);
-    expect(boxelIndexOf("Bleethuia QV-L b1-6", "Bleethuia QV-L b")).toBeNull();
+    expect(boxelIndexOf("Bleethea QV-L b16", "Bleethea QV-L b")).toBe(16);
+    expect(boxelIndexOf("Bleethea QV-L b1-6", "Bleethea QV-L b")).toBeNull();
   });
 });
 
@@ -172,26 +172,26 @@ describe("a saved boxel follows the jumps (owner, 2026-10-05)", () => {
   it("lists to the highest system flown, past the end it was saved with", async () => {
     const { createSavedBoxels } = await import("../src/server/savedBoxels.js");
     const s = createSavedBoxels({ filePath: null });
-    s.add("Assairts EL-P e5-9");
-    const visited = ["Assairts EL-P e5-9", "Assairts EL-P e5-16"];
+    s.add("Assaify EL-P e5-9");
+    const visited = ["Assaify EL-P e5-9", "Assaify EL-P e5-16"];
     // Next after -16, the end: the system after it (the end is not checked), then from -0 — as the boxel run copies.
-    expect(s.list(visited)[0]).toMatchObject({ end: 16, total: 17, flown: 2, next: "Assairts EL-P e5-17" });
+    expect(s.list(visited)[0]).toMatchObject({ end: 16, total: 17, flown: 2, next: "Assaify EL-P e5-17" });
     const { createBoxelRun } = await import("../src/server/boxelRun.js");
-    const run = createBoxelRun({ saved: s, visited: () => visited, sightings: () => [], currentSystem: () => "Assairts EL-P e5-16", deliver: () => {} });
-    expect(run.next()).toBe(s.list(visited, undefined, "Assairts EL-P e5-16")[0]!.next);
+    const run = createBoxelRun({ saved: s, visited: () => visited, sightings: () => [], currentSystem: () => "Assaify EL-P e5-16", deliver: () => {} });
+    expect(run.next()).toBe(s.list(visited, undefined, "Assaify EL-P e5-16")[0]!.next);
     s.confirmEnd(s.list([])[0]!.id, 16);
-    expect(s.list(visited, undefined, "Assairts EL-P e5-16")[0]).toMatchObject({ next: "Assairts EL-P e5-0" });
-    expect(run.next()).toBe("Assairts EL-P e5-0");
-    s.add("Assairts EL-P e5-9");
-    expect(s.list(["Assairts EL-P e5-9"])[0]).toMatchObject({ end: 9 });
+    expect(s.list(visited, undefined, "Assaify EL-P e5-16")[0]).toMatchObject({ next: "Assaify EL-P e5-0" });
+    expect(run.next()).toBe("Assaify EL-P e5-0");
+    s.add("Assaify EL-P e5-9");
+    expect(s.list(["Assaify EL-P e5-9"])[0]).toMatchObject({ end: 9 });
   });
 
   it("lists to the highest system on a route he plotted, and counts the routed ones not flown (2026-10-06)", async () => {
     const { createSavedBoxels } = await import("../src/server/savedBoxels.js");
     const s = createSavedBoxels({ filePath: null });
-    s.add("Assairts EL-P e5-9");
-    const routed = [{ name: "Assairts EL-P e5-21" }, { name: "Assairts EL-P e5-9" }, { name: "Sol" }];
-    expect(s.list(["Assairts EL-P e5-9"], undefined, null, routed)[0]).toMatchObject({
+    s.add("Assaify EL-P e5-9");
+    const routed = [{ name: "Assaify EL-P e5-21" }, { name: "Assaify EL-P e5-9" }, { name: "Sol" }];
+    expect(s.list(["Assaify EL-P e5-9"], undefined, null, routed)[0]).toMatchObject({
       end: 21,
       total: 22,
       flown: 1,
@@ -332,11 +332,11 @@ describe("the Boxels screen's table (owner, 2026-10-05)", () => {
         sector: parseBoxel(`${prefix}0`)!.sector,
       }) as never;
     const t = boxelTable({
-      boxels: [boxel("a", "Eol Prou AB-C d1-", 2, [1]), boxel("b", "Bleethuia QV-L b", 1)],
+      boxels: [boxel("a", "Eol Prou AB-C d1-", 2, [1]), boxel("b", "Bleethea QV-L b", 1)],
       index: null,
       visited: [
         [11, "Eol Prou AB-C d1-0"],
-        [12, "Bleethuia QV-L b1"],
+        [12, "Bleethea QV-L b1"],
         [13, "Sol"],
       ],
       speciesName: (id) => id,
@@ -386,7 +386,7 @@ describe("History a page at a time, newest first (owner, 2026-10-06)", () => {
     const visited: [number, string][] = [
       [1, "Eol Prou AB-C d1-0"],
       [2, "Eol Prou AB-C d2-0"],
-      [3, "Weqaei FG-Y e3"],
+      [3, "Weqeou FG-Y e3"],
       [4, "Eol Prou AB-C d1-5"],
     ];
     const base = {
@@ -410,8 +410,8 @@ describe("History a page at a time, newest first (owner, 2026-10-06)", () => {
     const p2 = previousBoxelsPage({ ...base, offset: 2, limit: 2 });
     expect(p2.items.map((b) => [b.boxel, b.flown])).toEqual([["AB-C d1", 2]]);
     expect(
-      previousBoxelsPage({ ...base, offset: 0, limit: 10, query: "weqa" }).items.map((b) => b.sector),
-    ).toEqual(["Weqaei"]);
+      previousBoxelsPage({ ...base, offset: 0, limit: 10, query: "weqe" }).items.map((b) => b.sector),
+    ).toEqual(["Weqeou"]);
     expect(
       previousBoxelsPage({ ...base, offset: 0, limit: 10, sinceIso: "2026-10-02T00:00:00Z" }).total,
     ).toBe(2);

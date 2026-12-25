@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { readFileSync, rmSync, existsSync } from "node:fs";
 import type { JournalLine } from "../src/shared/types.js";
 
-const SYS = 458177514787;
+const SYS = 457909079459;
 const T = "2026-09-14T02:00:00Z";
 
 function moonScan(bodyId: number, name: string, materials: { Name: string; Percent: number }[]): JournalLine {
@@ -21,7 +21,7 @@ function moonScan(bodyId: number, name: string, materials: { Name: string; Perce
     BodyName: name,
     BodyID: bodyId,
     Parents: [{ Null: 17 }, { Planet: 16 }, { Star: 0 }],
-    StarSystem: "Plio Aip NM-U d3-13",
+    StarSystem: "Preae Aihm NM-U d3-13",
     SystemAddress: SYS,
     PlanetClass: "Icy body",
     Atmosphere: "thin neon atmosphere",
@@ -56,9 +56,9 @@ const logAcies = (bodyId: number, material: string, colour: string): JournalLine
 const jump = {
   timestamp: T,
   event: "FSDJump",
-  StarSystem: "Plio Aip NM-U d3-13",
+  StarSystem: "Preae Aihm NM-U d3-13",
   SystemAddress: SYS,
-  StarPos: [4824.875, 674.71875, 9529.875],
+  StarPos: [3544.875, 674.71875, 10809.875],
 } as unknown as JournalLine;
 
 let store: InstanceType<Awaited<typeof import("../src/server/gameState.js")>["GameStateStore"]>;
@@ -67,8 +67,8 @@ beforeEach(async () => {
   const { GameStateStore } = await import("../src/server/gameState.js");
   store = new GameStateStore();
   store.apply(jump);
-  store.apply(moonScan(18, "Plio Aip NM-U d3-13 4 b", [{ Name: "ruthenium", Percent: 1 }]));
-  store.apply(moonScan(20, "Plio Aip NM-U d3-13 4 c", [{ Name: "antimony", Percent: 1 }]));
+  store.apply(moonScan(18, "Preae Aihm NM-U d3-13 4 b", [{ Name: "ruthenium", Percent: 1 }]));
+  store.apply(moonScan(20, "Preae Aihm NM-U d3-13 4 c", [{ Name: "antimony", Percent: 1 }]));
 });
 
 describe("logged variants stay on their moon", () => {
@@ -100,7 +100,7 @@ describe("colour sweep over the journals", () => {
     const rec = JSON.parse(readFileSync(resolveExoOutlierLogPath(), "utf8").trim());
     expect(rec).toMatchObject({
       severity: "colour",
-      bodyName: "Plio Aip NM-U d3-13 4 c",
+      bodyName: "Preae Aihm NM-U d3-13 4 c",
       predictedColour: "Cyan",
       loggedColour: "Cobalt",
     });

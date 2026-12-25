@@ -3,7 +3,7 @@
  *
  * A pasted name used to show "no data". Now the system comes from Spansh: bodies and bio counts from
  * the dump, genera somebody mapped, species somebody logged — and it stays out of everything that is
- * the commander's own record. Shapes below are trimmed from the live Tegnae HT-Z d13-1 responses.
+ * the commander's own record. Shapes below are trimmed from the live Bleetheau HT-Z d13-1 responses.
  */
 import { rmSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
@@ -20,8 +20,8 @@ import { buildSnapshot, loadSpeciesDatabase } from "../src/server/snapshot.js";
 import { buildDiscoveries } from "../src/server/discoveries.js";
 import { getProjectRoot } from "../src/server/paths.js";
 
-const ADDR = 48611743739;
-const NAME = "Tegnae HT-Z d13-1";
+const ADDR = 49148614779;
+const NAME = "Bleetheau HT-Z d13-1";
 
 const planet = (bodyId: number, name: string, extra: Record<string, unknown> = {}) => ({
   bodyId,
@@ -43,7 +43,7 @@ const DUMP = {
   system: {
     name: NAME,
     id64: ADDR,
-    coords: { x: 17957.84375, y: -1153.0625, z: 37329 },
+    coords: { x: 20517.84375, y: -1153.0625, z: 38609 },
     bodies: [
       {
         bodyId: 0,
@@ -68,9 +68,9 @@ const DUMP = {
 const SYSTEM = {
   record: {
     name: NAME,
-    x: 17957.84375,
+    x: 20517.84375,
     y: -1153.0625,
-    z: 37329,
+    z: 38609,
     updated_at: "2026-03-25 20:53:48+00",
     bodies: [
       {
@@ -111,7 +111,7 @@ describe("parsing Spansh", () => {
   it("keeps logged biology and drops geology from the landmarks", () => {
     const l = loggedSpeciesFromSystem(SYSTEM);
     expect(l.byBodyName.get(`${NAME} 6 a`)).toEqual([{ genus: "Tussock", species: "Tussock Propagito" }]);
-    expect(l.coords).toEqual({ x: 17957.84375, y: -1153.0625, z: 37329 });
+    expect(l.coords).toEqual({ x: 20517.84375, y: -1153.0625, z: 38609 });
   });
 });
 
@@ -199,7 +199,7 @@ describe("a looked-up system on the main screen", () => {
       event: "FSDJump",
       StarSystem: NAME,
       SystemAddress: ADDR,
-      StarPos: [17957.84375, -1153.0625, 37329],
+      StarPos: [20517.84375, -1153.0625, 38609],
       Population: 0,
     } as never);
     store.apply({

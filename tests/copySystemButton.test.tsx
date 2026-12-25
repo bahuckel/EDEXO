@@ -36,16 +36,16 @@ describe("CopySystemButton", () => {
     act(() =>
       root.render(
         <div onClick={rowClick}>
-          <CopySystemButton system="Tegnae HT-Z d13-1" />
+          <CopySystemButton system="Bleetheau HT-Z d13-1" />
         </div>,
       ),
     );
     const btn = host.querySelector("button.sys-copy") as HTMLButtonElement;
-    expect(btn.title).toBe('Copy "Tegnae HT-Z d13-1"');
+    expect(btn.title).toBe('Copy "Bleetheau HT-Z d13-1"');
     await act(async () => {
       btn.click();
     });
-    expect(writeText).toHaveBeenCalledWith("Tegnae HT-Z d13-1");
+    expect(writeText).toHaveBeenCalledWith("Bleetheau HT-Z d13-1");
     expect(rowClick).not.toHaveBeenCalled();
     expect(btn.title).toBe("Copied");
     expect(btn.classList.contains("is-done")).toBe(true);

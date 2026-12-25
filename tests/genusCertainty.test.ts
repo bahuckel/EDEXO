@@ -104,7 +104,7 @@ describe("genusCertaintyForBody", () => {
   });
 
   /*
-    Tegnae HT-Z d13-1 1 a (2026-09-25): one signal, nothing passing the gates, Anemone put back to
+    Bleetheau HT-Z d13-1 1 a (2026-09-25): one signal, nothing passing the gates, Anemone put back to
     fill the count — and the line read "confirmed from the signal count alone". It was Bark Mounds.
   */
   it("calls a count met only by put-back rows a best guess, not certain", () => {

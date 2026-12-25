@@ -132,8 +132,8 @@ export function onScan(c: NoticesCore, line: Line, ctx: NoticesContext): boolean
     const parent = dp && dp.kind !== "Null" ? (ctx.scanOf?.(toBodyKey(addr, dp.id)) ?? null) : null;
     for (const f of bodyFeatures(featureRecordFromScan(line), parent)) {
       if (!state.prefs.features[f.key]) continue;
-      // A helium-rich boxel is the boxel's mark, not the body's: once per system (owner 2026-12-08: "activate only once
-      // per system, as it gets annoying in systems like Dryoea Flyao TO-H d10-1340").
+      // A helium-rich boxel is the boxel's mark, not the body's: once per system, a notice
+      // for every such body gets annoying.
       const id = f.key === "heliumRich" ? `feature:${f.key}:system:${addr}` : `feature:${f.key}:${bodyKey}`;
       added = add(c, { ...base, id, kind: "notable", title: f.label, text: `${body} in ${system} — ${f.why}` }) || added;
     }

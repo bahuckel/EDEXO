@@ -471,7 +471,7 @@ function portableCandidateDirs(): string[] {
  * Everything below answers by probing the filesystem, and the answer cannot change while the process
  * lives: it is derived from `process.execPath`, `argv` and environment variables that are all fixed
  * before the server starts. Recomputing it was costing more than everything else in the app put
- * together — a CPU profile of one system-map build (27 bodies, Blu Thua ML-P b47-2) spent **82 % of
+ * together — a CPU profile of one system-map build (27 bodies) spent **82 % of
  * its time in `existsSync`**, because the matcher asks each of the six observation modules for the
  * project root, once per species, once per body, three times over. Roughly a quarter of a million
  * stat calls to learn the same path. The map took 2.5 seconds to build and the window went

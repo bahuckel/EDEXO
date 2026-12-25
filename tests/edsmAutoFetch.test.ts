@@ -140,16 +140,16 @@ describe("asking at the countdown rather than on arrival", () => {
    */
   it("queues the destination when the jump starts", async () => {
     const h = harness();
-    h.fetcher.onJumpStarted(2880984459777, "Smojai QS-C b1");
+    h.fetcher.onJumpStarted(2863804590593, "Smojue QS-C b1");
     await h.fetcher.idle();
-    expect(h.calls.map((c) => c.systemName)).toEqual(["Smojai QS-C b1"]);
+    expect(h.calls.map((c) => c.systemName)).toEqual(["Smojue QS-C b1"]);
   });
 
   it("does not ask twice when the arrival follows its own countdown", async () => {
     const h = harness();
-    h.fetcher.onJumpStarted(7, "Smojai QS-C b1");
+    h.fetcher.onJumpStarted(7, "Smojue QS-C b1");
     await h.fetcher.idle();
-    h.fetcher.onArrivedInSystem(7, "Smojai QS-C b1");
+    h.fetcher.onArrivedInSystem(7, "Smojue QS-C b1");
     await h.fetcher.idle();
     expect(h.calls).toHaveLength(1);
     expect(h.fetcher.stats.skipped).toBe(1);

@@ -68,7 +68,7 @@ describe("both formats, same route", () => {
     expect(json.systemsWithCoords).toBeGreaterThan(250);
     // Every body in the file, not merely most of them.
     expect(json.bodiesWithId).toBe(json.bodies);
-    expect(json.source).toBe("Swoilz KI-E b4-9");
+    expect(json.source).toBe("Synuefue KI-E b4-9");
     expect(json.destination).toBe("Colonia");
   });
 

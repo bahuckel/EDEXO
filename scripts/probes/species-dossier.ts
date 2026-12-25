@@ -620,8 +620,8 @@ md.push(
   `**${volActive.length} of ${volKnown.length} (${((volActive.length / Math.max(1, volKnown.length)) * 100).toFixed(1)} %) ` +
     `are volcanic**, against an ambient of about 1.4 % across bio bodies — a real enrichment of roughly ten times, ` +
     "and nothing like a requirement. The codex line about helium, iron and silicate magma describes where it is " +
-    "often found, not a gate: the explicit negatives are explicit, and the commander's own confirmed body at " +
-    '`Eorgh Prou OP-C c27-179 B 2` reads `Volcanism: ""` on two Detailed scans.',
+    "often found, not a gate: the explicit negatives are explicit, and one confirmed body " +
+    'reads `Volcanism: ""` on two Detailed scans.',
 );
 md.push("");
 md.push("### The continuous ones");

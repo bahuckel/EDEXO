@@ -19,7 +19,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const db = loadSpeciesDatabaseFromTree(root);
 const SYS = 1_592_719_906_427;
 
-// The owner's line, 2026-10-24 (Laso FI-A d14-46 A 1), with the body it names.
+// The owner's line, 2026-10-24 (Lyaisai FI-A d14-46 A 1), with the body it names.
 const tubers = {
   timestamp: "2026-10-24T08:13:45Z",
   event: "CodexEntry",
@@ -32,7 +32,7 @@ const tubers = {
   Category_Localised: "Biological and Geological",
   Region: "$Codex_RegionName_2;",
   Region_Localised: "Empyrean Straits",
-  System: "Laso FI-A d14-46",
+  System: "Lyaisai FI-A d14-46",
   SystemAddress: SYS,
   BodyID: 5,
 } as unknown as JournalLine;

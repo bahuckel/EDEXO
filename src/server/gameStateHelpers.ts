@@ -70,7 +70,7 @@ export function ensureBody(
     /*
       A placeholder never replaces a real name. ScanOrganic and CodexEntry carry no body name, and
       they come after the Scan that named the body — landing follows scanning — so "Body 2" used to
-      win on 282 of his bio bodies (Tegnae HT-Z d13-1 1 a among them).
+      win on 282 bio bodies of one commander's.
     */
     if (bodyName && !(PLACEHOLDER_BODY_NAME.test(bodyName) && !PLACEHOLDER_BODY_NAME.test(b.bodyName))) {
       b.bodyName = bodyName;

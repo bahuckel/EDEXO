@@ -66,7 +66,7 @@ describe("what is sent", () => {
 describe("the verdict", () => {
   it("says nothing before the lookup has answered", () => {
     const { lookup } = make({});
-    expect(lookup.verdict("Kyloopua AB-C d1-2")).toBeNull();
+    expect(lookup.verdict("Kyloopeia AB-C d1-2")).toBeNull();
   });
 
   it("says no for a system EDSM knows — someone has been and uploaded it", async () => {
@@ -87,9 +87,9 @@ describe("the verdict", () => {
       journal already says where those are. Asking EDSM would be a request spent on a question the
       app can answer itself.
     */
-    const { lookup, impl } = make({ visited: ["Kyloopua OG-G b11-12"] });
-    expect(lookup.verdict("Kyloopua OG-G b11-12")).toBe(false);
-    lookup.request(["Kyloopua OG-G b11-12"]);
+    const { lookup, impl } = make({ visited: ["Kyloopeia OG-G b11-12"] });
+    expect(lookup.verdict("Kyloopeia OG-G b11-12")).toBe(false);
+    lookup.request(["Kyloopeia OG-G b11-12"]);
     expect(impl).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
 /**
- * The FSS maps by body type (1.4.8, owner 2026-12-17: Leamao BA-A f2076 2 c, 4 signals, Tussock at 55 %). One map per
+ * The FSS maps by body type (1.4.8, owner 2026-12-17: Leamuae BA-A f2076 2 c, 4 signals, Tussock at 55 %). One map per
  * genus lifted every low Tussock row; on rocky methane bodies with major silicate volcanism those rows came true 0 of 63
  * times over the year.
  */

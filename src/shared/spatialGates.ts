@@ -117,8 +117,8 @@ export const SPATIAL_GATES: { idIncludes: string; gate: SpatialGate }[] = [
       thresholdLy: 150,
       evidence: "79 % of 16,370 radialem systems are within 150 ly of a nebula; pluma, 0 %",
       /*
-        Owner, 2026-10-08 (Braisoo JD-H b43-6 3 a, no nebula anywhere near, radialem offered on one
-        codex find 1,130 ly away): within 150 ly of a catalogued nebula, or 50 ly of a radialem cluster;
+        Found on a body with no nebula anywhere near, radialem offered on one
+        codex find 1,130 ly away: within 150 ly of a catalogued nebula, or 50 ly of a radialem cluster;
         anywhere else demoted to unlikely. Until then a band with no outer edge kept 0.22 of its chance
         as far as 2,000 ly from a single record. (Since 2026-10-14 a band to 200 ly, below.)
       */

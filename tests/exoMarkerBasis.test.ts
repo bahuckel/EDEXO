@@ -31,7 +31,7 @@ const landableScan = { Landable: true, PlanetClass: "High metal content body" } 
 
 describe("what the list is standing on", () => {
   it("calls an auto-scanned body conditions-only", () => {
-    // Blu Thua VH-G b38-1 1: a complete AutoScan, no FSSBodySignals anywhere in the journal.
+    // Pro Eurl VH-G b38-1 1: a complete AutoScan, no FSSBodySignals anywhere in the journal.
     const b = body({ scan: landableScan });
     expect(exoMarkerBasis(b)).toBe("conditions");
   });
@@ -80,7 +80,7 @@ describe("bodies with nothing to say", () => {
 describe("what the map is allowed to mark as carrying life", () => {
   /**
    * The map's bio filter and its bio-body count say "biological signals", so they must only ever
-   * mark bodies that have them. On Blu Thua ML-P b47-2 the wide test marked every landable rock in
+   * mark bodies that have them. On Pro Eurl ML-P b47-2 the wide test marked every landable rock in
    * the system — nineteen bodies where the journal knows of nine.
    */
   it("marks a body the journal reports signals on", () => {

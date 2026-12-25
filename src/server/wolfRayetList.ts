@@ -132,7 +132,7 @@ export interface SeenStar {
 
 /**
  * Of the systems whose star he knows, those whose likeliest type is a Wolf-Rayet, and whether it was one. The right
- * ones first, then by name. Left out: a sector where hardly any other star is known (Assairts AA-A h0, its only one).
+ * ones first, then by name. Left out: a sector where hardly any other star is known.
  */
 export function checkWolfRayets(root: string, seen: Iterable<SeenStar>): WolfRayetCheck[] {
   if (!predictedWolfRayets(root)) return [];

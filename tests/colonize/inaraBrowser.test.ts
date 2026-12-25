@@ -16,10 +16,10 @@ const NOW = new Date("2026-10-22T10:00:00Z");
 
 describe("inaraImportFromPage", () => {
   it("makes an import file the server takes: the form's commodity and near star, the table's sellers", () => {
-    const doc = inaraImportFromPage({ url: URL_, table, near: "Swoilz BY-D c1-13", commodities: ["CMM Composite"] }, NOW);
+    const doc = inaraImportFromPage({ url: URL_, table, near: "Synuefue BY-D c1-13", commodities: ["CMM Composite"] }, NOW);
     if ("err" in doc) throw new Error(doc.err);
     expect(doc.commodityLabel).toBe("CMM Composite");
-    expect(doc.nearSystem).toBe("Swoilz BY-D c1-13");
+    expect(doc.nearSystem).toBe("Synuefue BY-D c1-13");
     expect(doc.scrapedAt).toBe(NOW.toISOString());
     expect(doc.stations[0]!.stationName).toBe("Broot's Prospect");
     expect(parseInaraImportFile(JSON.parse(JSON.stringify(doc)))).not.toBeNull();

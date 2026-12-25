@@ -16,7 +16,7 @@ describe("every DSS genus label keeps its genus", () => {
 
   it("Luteolum Anemone ($Codex_Ent_Sphere_Name;) keeps every Anemone", () => {
     // What the game really prints after a DSS: the genus under its first species' name (owner,
-    // 2026-10-04, Weqaei FG-Y e4 2: no Anemone listed and an "Unknown Luteolum Anemone" card).
+    // 2026-10-04, Weqeou FG-Y e4 2: no Anemone listed and an "Unknown Luteolum Anemone" card).
     expect(new Set(ids("$Codex_Ent_Sphere_Name;", "Luteolum Anemone"))).toEqual(new Set(["anemone"]));
     expect(ids("$Codex_Ent_Sphere_Name;", "Luteolum Anemone")).toHaveLength(8);
   });

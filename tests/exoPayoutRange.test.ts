@@ -116,7 +116,7 @@ describe("one species per genus", () => {
   /**
    * A body grows at most one species of each genus, so the signal count is a *genus* count.
    *
-   * Blu Thua ML-P b47-2 B 7: one biological signal, three Bacterium candidates, and the range
+   * Pro Eurl ML-P b47-2 B 7: one biological signal, three Bacterium candidates, and the range
    * treated them as three things that could all be down there at once.
    */
   const bacteria = [

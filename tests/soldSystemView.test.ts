@@ -8,7 +8,7 @@
  * disappeared along with the star header it hangs off.
  *
  * Reproduced from the owner's logs: replaying up to 2026-05-15 leaves 42 records for
- * Swoilz KI-E b4-9 and a working map. Adding the next file, which carries a
+ * Synuefue KI-E b4-9 and a working map. Adding the next file, which carries a
  * `MultiSellExplorationData` for 38 of its bodies, leaves zero.
  *
  * `systemExplorationScanIndex` had already made this call for host-star resolution — *"selling the
@@ -19,14 +19,14 @@ import { GameStateStore } from "../src/server/gameState.js";
 import { explorationRecordsForSystem } from "../src/server/systemMap.js";
 import type { ExplorationScanRecord } from "../src/shared/types.js";
 
-const ADDR = 20464042518049;
+const ADDR = 20429682779169;
 
 function rec(bodyId: number, o: Partial<ExplorationScanRecord> = {}): ExplorationScanRecord {
   return {
     systemAddress: ADDR,
     bodyId,
-    bodyName: `Swoilz KI-E b4-9 ${bodyId}`,
-    starSystem: "Swoilz KI-E b4-9",
+    bodyName: `Synuefue KI-E b4-9 ${bodyId}`,
+    starSystem: "Synuefue KI-E b4-9",
     updatedAt: "2026-05-15T00:00:00Z",
     ...o,
   } as ExplorationScanRecord;

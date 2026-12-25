@@ -9,8 +9,8 @@ import { buildEncyclopediaExomasteryPlanetsPayload } from "../src/server/exomast
 import { buildSystemMapSnapshot, type StarRolesConfig } from "../src/server/systemMap.js";
 import type { JournalLine } from "../src/shared/types.js";
 
-const ADDR = 4196484520706;
-const NAME = "Prua Phoe YA-D c15";
+const ADDR = 4198632004354;
+const NAME = "Preia Phoe YA-D c15";
 const j = (o: Record<string, unknown>) => ({ timestamp: "2026-05-10T10:00:00Z", ...o }) as unknown as JournalLine;
 const scan = j({
   event: "Scan", ScanType: "Detailed", BodyName: `${NAME} 3`, BodyID: 3, StarSystem: NAME, SystemAddress: ADDR,

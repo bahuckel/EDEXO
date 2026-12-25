@@ -14,7 +14,7 @@ describe("parseInaraBuyResultsHtml", () => {
     expect(stations.length).toBeGreaterThan(10);
     const first = stations[0]!;
     expect(first.stationName).toBe("Broot's Prospect");
-    expect(first.systemName).toBe("Swoilz BY-D c1-13");
+    expect(first.systemName).toBe("Synuefue BY-D c1-13");
     expect(first.distanceLy).toBeCloseTo(14.710056771385, 5);
     expect(first.supply).toBe(1382768);
     expect(first.buyPrice).toBe(1086);

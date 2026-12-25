@@ -9,7 +9,7 @@
  * checked every event his journals hold for that body and the number is in none of them.
  *
  * It matters because the single figure is not the middle of the range and is wrong everywhere a
- * plant actually grows. On Smoje MF-C c14-0 A 2 the catalogued value is 406.7 K, the suit reads
+ * plant actually grows. On one hot body the catalogued value is 406.7 K, the suit reads
  * 529 K at the sub-stellar point, and the true span is 271–529 K.
  *
  * ## How the constants were found

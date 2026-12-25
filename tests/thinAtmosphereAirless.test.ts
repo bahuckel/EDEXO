@@ -1,7 +1,7 @@
 /**
  * "Thin atmosphere" is a pressure ceiling, and 0 atm sits under every ceiling — so a species whose
  * only atmosphere rule was "thin" passed on an airless body. Fumerola extremus was offered as the one
- * certain genus on Tegnae HT-Z d13-1 1 a (Rocky body, AtmosphereType None, 0 atm), which grew Bark
+ * certain genus on Bleetheau HT-Z d13-1 1 a (Rocky body, AtmosphereType None, 0 atm), which grew Bark
  * Mounds. Its 231 recorded sightings are all on thin atmospheres.
  */
 import { describe, expect, it } from "vitest";
@@ -19,11 +19,11 @@ function entry(criteria: Record<string, unknown>): SpeciesEntry {
 }
 
 /** The body from the report, trimmed to what the gates read. */
-const tegnae: PlanetScan = {
-  BodyName: "Tegnae HT-Z d13-1 1 a",
+const bleetheau: PlanetScan = {
+  BodyName: "Bleetheau HT-Z d13-1 1 a",
   BodyID: 2,
-  StarSystem: "Tegnae HT-Z d13-1",
-  SystemAddress: 48611743739,
+  StarSystem: "Bleetheau HT-Z d13-1",
+  SystemAddress: 49148614779,
   PlanetClass: "Rocky body",
   Atmosphere: "",
   AtmosphereType: "None",
@@ -35,7 +35,7 @@ const tegnae: PlanetScan = {
 } as unknown as PlanetScan;
 
 const thinMethane: PlanetScan = {
-  ...tegnae,
+  ...bleetheau,
   Atmosphere: "thin methane atmosphere",
   AtmosphereType: "Methane",
   SurfacePressure: 3500,
@@ -48,7 +48,7 @@ const failsOn = (e: SpeciesEntry, scan: PlanetScan, atm: number) => {
 
 describe("thin atmosphere on an airless body", () => {
   it("fails a species whose only atmosphere rule is thin (Fumerola extremus)", () => {
-    expect(failsOn(entry({ atmospherePressureCategory: "thin" }), tegnae, 0)).toContain("SurfacePressure");
+    expect(failsOn(entry({ atmospherePressureCategory: "thin" }), bleetheau, 0)).toContain("SurfacePressure");
   });
 
   it("still passes that species on a thin atmosphere", () => {
@@ -57,11 +57,11 @@ describe("thin atmosphere on an airless body", () => {
 
   it("leaves a species whose atmosphere list allows vacuum alone (Sinuous Tubers, Amphora)", () => {
     const tubers = entry({ atmospherePressureCategory: "thin", atmosphereTypeAnyOf: ["", "SulphurDioxide"] });
-    expect(failsOn(tubers, tegnae, 0)).toEqual([]);
+    expect(failsOn(tubers, bleetheau, 0)).toEqual([]);
   });
 
   it("does not judge a body whose pressure is not known yet", () => {
-    const r = speciesMatchesExcludingTempPressure(entry({ atmospherePressureCategory: "thin" }), tegnae, {});
+    const r = speciesMatchesExcludingTempPressure(entry({ atmospherePressureCategory: "thin" }), bleetheau, {});
     expect(r.ok).toBe(true);
   });
 });

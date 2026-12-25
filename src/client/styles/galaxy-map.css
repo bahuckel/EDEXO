@@ -421,8 +421,8 @@ a.appbar-icon-btn {
   white-space: nowrap;
 }
 
-/* Biology-only dimming and the panel's selected body. Dimming rather than hiding because the two
-   bodies that carry biology in the owner's home system are moons of a planet that carries none —
+/* Biology-only dimming and the panel's selected body. Dimming rather than hiding because the
+   bodies that carry biology can be moons of a planet that carries none —
    removing barren bodies would orphan exactly the ones worth flying to. */
 
 .system-map-bioonly {

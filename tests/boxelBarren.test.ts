@@ -128,9 +128,9 @@ describe("boxel-barren: the shipped table", () => {
     }
   });
 
-  it("finds the bubble flown: over a hundred d boxels within 300 ly of Swoilz hold barren systems", () => {
+  it("finds the bubble flown: over a hundred d boxels within 300 ly of a point 500 ly from Sol hold barren systems", () => {
     // Not Sol: the space round it is hand-named sectors, whose boxels are not the planner's and are left out.
-    const swoilz = { x: 137, y: -89, z: 298 };
+    const at = { x: 500, y: 0, z: 0 };
     const e = t.byCode.get("d")!;
     const size = boxelCubeLy("d");
     let near = 0;
@@ -143,7 +143,7 @@ describe("boxel-barren: the shipped table", () => {
         y: SECTOR_ORIGIN.y + (gy + 0.5) * size,
         z: SECTOR_ORIGIN.z + (gz + 0.5) * size,
       };
-      if (Math.hypot(c.x - swoilz.x, c.y - swoilz.y, c.z - swoilz.z) < 300) near++;
+      if (Math.hypot(c.x - at.x, c.y - at.y, c.z - at.z) < 300) near++;
     }
     expect(near).toBeGreaterThan(100);
     // And a look-up by position lands on the same key the builder wrote.

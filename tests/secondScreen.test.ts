@@ -177,23 +177,23 @@ describe("value at risk", () => {
 describe("the second screen's heading", () => {
   it("names the ship's system when not browsing", () => {
     expect(
-      triageHeading({ currentSystem: "Weqea ZO-G c24-41", viewingSystemAddress: null, viewingSystemName: null }),
-    ).toEqual({ system: "Weqea ZO-G c24-41", viewing: false });
+      triageHeading({ currentSystem: "Byeethe ZO-G c24-41", viewingSystemAddress: null, viewingSystemName: null }),
+    ).toEqual({ system: "Byeethe ZO-G c24-41", viewing: false });
   });
 
   it("names the viewed system, tagged, while browsing", () => {
     expect(
       triageHeading({
-        currentSystem: "Weqea ZO-G c24-41",
+        currentSystem: "Byeethe ZO-G c24-41",
         viewingSystemAddress: 123,
-        viewingSystemName: "Flyai Flyuae FC-I b1-2",
+        viewingSystemName: "Prue Flyuae FC-I b1-2",
       }),
-    ).toEqual({ system: "Flyai Flyuae FC-I b1-2", viewing: true });
+    ).toEqual({ system: "Prue Flyuae FC-I b1-2", viewing: true });
   });
 
   it("never falls back to the ship's system for a viewed one without a name", () => {
     expect(
-      triageHeading({ currentSystem: "Weqea ZO-G c24-41", viewingSystemAddress: 123, viewingSystemName: null }).system,
-    ).not.toBe("Weqea ZO-G c24-41");
+      triageHeading({ currentSystem: "Byeethe ZO-G c24-41", viewingSystemAddress: 123, viewingSystemName: null }).system,
+    ).not.toBe("Byeethe ZO-G c24-41");
   });
 });

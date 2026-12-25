@@ -53,7 +53,7 @@ export type SoldTally = { credits: number; items: number; sales: number; lastAt:
  *     written by the old code holds foot scans only, and no replay would add the rest.
  * 9 — no new field. `mainStarWasDiscoveredBySystem` is now derived from the **arrival star**
  *     (`DistanceFromArrivalLS === 0`) rather than from `BodyID 0`, which does not exist in every
- *     system: `Pru Aihm BL-U b33-2` starts at body 2 and the owner's own discovery was missing from
+ *     system: one starts at body 2, and the commander's own discovery was missing from
  *     the first-discovery filter because of it. The map's shape is unchanged and its contents are
  *     not, which is exactly the case note 5 below is about.
  * 6 — `soldExplorationBySystem` and `soldOrganicBySystem`, so "my discoveries" can rank a system by

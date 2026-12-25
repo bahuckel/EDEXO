@@ -27,7 +27,7 @@ import { loadStationsIndex, stationsStatus } from "../stationsFile.js";
 import { noIndex, sendBinary } from "./galaxyHttp.js";
 
 
-/** His own scan of a system's main star, when it is a giant (a system Spansh does not have, Dryi Aoc AI-H d11-235). */
+/** His own scan of a system's main star, when it is a giant (for a system Spansh does not have). */
 function ownGiant(opts: HttpServerOptions, id64: bigint): string | null {
   const store = opts.getJournalStore?.();
   if (!store) return null;

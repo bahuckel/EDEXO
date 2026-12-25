@@ -4,7 +4,7 @@
  * The game credits the system to whoever first scanned its **arrival star**, and that is what puts a
  * name on it and pays the cartographic bonus. This used to be read off `BodyID 0`.
  *
- * That is wrong, and the owner found it: `Pru Aihm BL-U b33-2` has no body zero. Its lowest body is
+ * That is wrong, and the owner found it: `Ploi Aihm BL-U b33-2` has no body zero. Its lowest body is
  * **2**, the star named "A", and every body in the system reads `WasDiscovered: false` — he had
  * plainly discovered it. With no body zero to record, the system got no entry at all, and the
  * first-discovery filter drops an unknown rather than claiming it, so the system vanished from a
@@ -70,7 +70,7 @@ const verdict = (store: GameStateStore) => store.mainStarWasDiscoveredBySystem.g
 describe("the arrival star decides the system", () => {
   it("reads a system whose arrival star is body 2 — the case that was missed", () => {
     /*
-      Pru Aihm BL-U b33-2, reduced. No body zero anywhere; the arrival star is body 2 at 0.0 LS and
+      Ploi Aihm BL-U b33-2, reduced. No body zero anywhere; the arrival star is body 2 at 0.0 LS and
       says nobody had been there. Under the old body-zero rule the store held no entry at all and the
       filter treated the system as unknown, so it vanished from a list it belonged at the top of.
     */

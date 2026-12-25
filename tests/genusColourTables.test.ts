@@ -1,7 +1,7 @@
 /**
  * A genus whose colour table names star classes must be read as a star table.
  *
- * Reported from Blu Thua ML-P b47-2 A 3: Fonticulua campestris came out "(unknown)" and the foot
+ * Reported from Pro Eurl ML-P b47-2 A 3: Fonticulua campestris came out "(unknown)" and the foot
  * scan said Amethyst — which is exactly what the shipped table maps the body's M-class parent to.
  * One entry in that table, `Ae/Be`, is not a single letter and not `TTS`, so the loader counted it
  * as a material name and switched the whole genus over to the material rule, which Fonticulua does
@@ -44,7 +44,7 @@ describe("multi-character spectral keys", () => {
    *
    * `M_RedGiant8`, `K_OrangeGiant`, `A_BlueWhiteSuperGiant` — the underscore was missing from the
    * lookahead, so these named no class and every candidate under one read "colour unknown". Found on
-   * `Preae Aip RO-S b7-0 2 b`, a Fonticulua under an `M_RedGiant8`.
+   * `Blo Aip RO-S b7-0 2 b`, a Fonticulua under an `M_RedGiant8`.
    *
    * That they follow the letter is measured: 18 confirmed scans in the owner's journals sit under a
    * giant, and each matches the main-sequence answer for that letter — `M_RedGiant` gave Fonticulua
@@ -78,7 +78,7 @@ describe("shipped genus colour tables", () => {
     }
   });
 
-  it("names the colour the commander actually found on Blu Thua ML-P b47-2 A 3", () => {
+  it("names the colour the commander actually found on Pro Eurl ML-P b47-2 A 3", () => {
     // M-class parent (body A, `Scan` AutoScan, StarType M) → Amethyst, confirmed by the foot scan.
     expect(candidateMorphColorShortLabel(find("Fonticulua Campestris"), "M", null)).toBe("Amethyst");
   });

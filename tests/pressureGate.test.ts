@@ -73,7 +73,7 @@ describe("the pressure range", () => {
   });
 
   it("reads a trace pressure as the near-vacuum it is", () => {
-    // Tegnae IJ-A b58-0 ABC 2 a: no atmosphere, SurfacePressure 17.875067 in the journal.
+    // Bleetheau IJ-A b58-0 ABC 2 a: no atmosphere, SurfacePressure 17.875067 in the journal.
     expect(journalPressureToAtm(17.875067)).toBeCloseTo(0.000176, 6);
     expect(journalPressureToAtm(0)).toBe(0);
   });

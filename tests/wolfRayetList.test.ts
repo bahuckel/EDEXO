@@ -97,7 +97,7 @@ describe("what the game has told him", () => {
       { name: "Nowhere Sector AA-A h1", starClass: "W" },
       { name: "Sol", starClass: "G" },
       // The one system known of its sector: the sector's verdict is this star's own.
-      { name: "Assairts AA-A h0", starClass: "O" },
+      { name: "Assaify AA-A h0", starClass: "O" },
       { name: third!.name, starClass: "" },
     ];
     expect(checkWolfRayets(root, seen)).toEqual([

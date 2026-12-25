@@ -38,7 +38,7 @@
  * records one `M3` host, and it comes from **Eok Blao ED-Q d6-351 BC 3 c**, a body orbiting the B+C
  * barycentre of an M dwarf and an L brown dwarf in a system whose primary is a *neutron star*. That
  * single mis-attributed row is what licensed pluma on every M-class body in the game, including the
- * owner's home system 175 ly from R Cra.
+ * system that reported it, 175 ly from R CrA.
  *
  * `ABSTRACT-COND.md` §6.3 hit the same wall from the other side and states the rule: *"if the body
  * orbits a barycentre with no star in its parents chain, fall back to the letters of ALL stars in
@@ -398,11 +398,11 @@ export const HOST_STAR_GATES: { idIncludes: string; gate: HostStarGate }[] = [
     /**
      * Electricae pluma — measured on the codex CSV's main star, so judged on it, like araneamus.
      * Judged on the host it demoted 12 of the 69 pluma bodies in the corpus, every one orbiting an
-     * M, L, Y or T dwarf in a system whose main star is neutron or A. The owner's original report
-     * (Swoilz KI-E b4-9 10 b, a single M3 star) still fails: its main star is that M3.
+     * M, L, Y or T dwarf in a system whose main star is neutron or A. The original report
+     * (a moon in a system with a single M3 star) still fails: its main star is that M3.
      *
      * Or the body's own host (2026-10-03): HIP 118062's main star is a G, and pluma was logged on
-     * B 6 g, a moon of a planet round the DBV white dwarf B, 81,587 ls out. Swoilz still fails: its
+     * B 6 g, a moon of a planet round the DBV white dwarf B, 81,587 ls out. The original report still fails: its
      * one star is the M3.
      *
      * Or any star in the system (2026-10-29): 11 of 2,000 pluma bodies in the EDDN year sit under a

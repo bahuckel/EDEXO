@@ -213,7 +213,7 @@ describe("closing a record", () => {
 /**
  * Why a candidate was hidden, not just that it was.
  *
- * The commander's question about `Qeajo TT-A c29-1 4` — "it was there at 2.6 %, why could I not see
+ * The commander's question about `Lysooch TT-A c29-1 4` — "it was there at 2.6 %, why could I not see
  * it?" — could not be answered from the file, and rebuilding the body offline did not reproduce the
  * demotion, because the gates depend on context a reconstruction does not have. Recorded at the time
  * it is a lookup.

@@ -95,7 +95,7 @@ const band = (v: number, edges: readonly number[]) => String(edges.filter((e) =>
  * The table's cells for a body, finest first — the same keys docs/perf/genus_prior_eval.py writes, and P0v / L0v
  * (docs/perf/1.4.8/genus_prior_volc.py, 2026-12-17): volcanism kept when the host star is dropped. Star and volcanism
  * used to go together, and on rocky methane bodies volcanism decides Fumerola against Tussock while the star does not:
- * a T-dwarf host fell to the pressure / gravity cell without either (owner: Leamao BA-A f2076 2 c, Fumerola 0.65 and
+ * a T-dwarf host fell to the pressure / gravity cell without either (one body: Fumerola 0.65 and
  * Tussock 0.44 where its silicate cell says 1.00 and 0.08). On every EDDN-year body with all its genera known (373,823)
  * the new chain is better on every slice: volcanic bodies log-loss 0.834 → 0.743, true genera in the top n 84.8 →
  * 86.6 %.
@@ -162,7 +162,7 @@ export function genusPriorFor(
 
 /**
  * A genus is hidden before a DSS only on a body of a kind where that genus practically never grows
- * (owner, 2026-10-02, on Weqea DF-L b49-4 C 6: 8 genera for 4 signals).
+ * (found on a body with 8 genera for 4 signals).
  *
  * His rule: "rare species should not be compromised and get lower results just because they are
  * rare; if they match the conditions they should be shown, at a lower percent. We need to find the

@@ -66,8 +66,7 @@ export function journalSurfaceGravityToG(mPerS2: number): number {
  *
  * Inside the app `SurfacePressure` is always pascals, the journal's unit: EDSM and Spansh (which
  * send atmospheres) are converted on the way in. It used to guess — under 40 read as atmospheres —
- * and an airless moon with a trace 17.875 Pa showed as 17.875 atm (owner, Tegnae IJ-A b58-0 ABC 2 a,
- * 2026-09-27), and was matched against species as a 17-atmosphere world.
+ * and an airless moon with a trace 17.875 Pa showed as 17.875 atm, and was matched against species as a 17-atmosphere world.
  */
 export function journalPressureToAtm(pa: number): number {
   if (!Number.isFinite(pa)) return pa;

@@ -131,7 +131,7 @@ export function entryMatchesEncyclopediaFacets(entry: SpeciesEntry, f: Encyclope
     if (!c.atmosphereTypeAnyOf?.length) {
       /*
         No atmosphere list: any atmosphere — but a thin-only row needs *an* atmosphere, the same rule
-        the matcher applies on airless bodies (Fumerola, three Bacterium; Tegnae HT-Z d13-1, 2026-09-25).
+        the matcher applies on airless bodies (Fumerola, three Bacterium).
       */
       if (f.atmosphere === ENC_VACUUM_ATMO && c.atmospherePressureCategory === "thin") return false;
     } else if (f.atmosphere === ENC_VACUUM_ATMO) {

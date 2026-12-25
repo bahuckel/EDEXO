@@ -1,10 +1,10 @@
 /**
- * A pasted **body** name in the system search (owner's test, 2026-09-26).
+ * A pasted **body** name in the system search.
  *
- * He copied one of his own bodies, "Flyai Flyuae XJ-A d5 A 2", into the search. The journal filter
+ * A body of one's own, "Dehau CG-V d3-1126 A 2", copied into the search: the journal filter
  * matched system names containing the text, so nothing matched; Spansh answered with the system
  * itself first, but that hit was hidden because the journals already know the system; what was left
- * were its neighbours — XJ-A d4, d7, d11 — with no signals. Picking the first showed nothing.
+ * were its neighbours in the boxel, with no signals. Picking the first showed nothing.
  *
  * So a query that *starts with* a system's name followed by a space is that system, and the rest is
  * the body to open once its bodies are in.

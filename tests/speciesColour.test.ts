@@ -1,7 +1,7 @@
 /**
  * Naming the colour variant before the commander lands.
  *
- * Reported from the field: Blu Thua VH-G b38-1 1 showed "Bacterium Vesicula (unknown)" when the only
+ * Reported from the field: Pro Eurl VH-G b38-1 1 showed "Bacterium Vesicula (unknown)" when the only
  * colour-driving material on the body was yttrium — which makes it Lime, with certainty, by a rule
  * the app already had in its own data and never applied.
  */

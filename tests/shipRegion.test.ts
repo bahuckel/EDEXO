@@ -23,7 +23,7 @@ describe("the ship's region and the region on show", () => {
     const store = new GameStateStore();
     // The owner's last two regions, from his jumps: Arcadian Stream, then Empyrean Straits.
     store.apply(jump("Arcadian side", 1001, [10410, -245, 34132], "2026-10-11T20:00:00Z"));
-    store.apply(jump("Aishaisp VY-S e3-27", 117497138020, [8491.375, 63.40625, 34286.09375], "2026-10-12T01:59:38Z"));
+    store.apply(jump("Aishaism VY-S e3-27", 117463583588, [7211.375, 63.40625, 34286.09375], "2026-10-12T01:59:38Z"));
     loadSpeciesDatabase();
     let snap = buildSnapshot(store, null, "", "127.0.0.1", 0, [], 1);
     expect(snap.shipRegion?.name).toBe("Empyrean Straits");

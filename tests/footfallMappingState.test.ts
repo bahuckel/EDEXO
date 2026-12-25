@@ -165,9 +165,9 @@ describe("the commander's own position (§10.3)", () => {
 
   it("captures StarPos from a jump", () => {
     const s = new GameStateStore();
-    feed(s, [jump("2026-09-07T01:00:00Z", "Swoilz KI-E b4-9", 1, [137, -88.84375, 298.09375])]);
-    expect(s.commanderPos).toEqual({ x: 137, y: -88.84375, z: 298.09375 });
-    expect(s.currentSystem).toBe("Swoilz KI-E b4-9");
+    feed(s, [jump("2026-09-07T01:00:00Z", "Synuefue KI-E b4-9", 1, [-2423, -88.84375, -981.90625])]);
+    expect(s.commanderPos).toEqual({ x: -2423, y: -88.84375, z: -981.90625 });
+    expect(s.currentSystem).toBe("Synuefue KI-E b4-9");
   });
 
   it("takes it from Location and CarrierJump too — all three carry StarPos", () => {

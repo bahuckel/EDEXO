@@ -4,7 +4,7 @@
  * The app used to require `ScanType: "Detailed"`, assuming nothing else carries the physics. Flying
  * to a body instead of reaching it through the FSS writes an `AutoScan` with the entire record, so
  * a commander who flew out saw no candidate species at all — reported from the field on
- * Aucoks AN-Q d6-59 BC 2.
+ * Droju AN-Q d6-59 BC 2.
  *
  * Across 245 journals that gate discarded 1,223 landable bodies whose auto scan was complete, and
  * 142 more from nav beacons. The test is now what the line contains, not what it is called.
@@ -13,10 +13,10 @@ import { describe, expect, it } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
 import type { JournalLine } from "../src/shared/types.js";
 
-const SYS = 2037735475771;
+const SYS = 2037467040443;
 const BODY = 14;
 const KEY = `${SYS}:${BODY}`;
-const NAME = "Aucoks AN-Q d6-59 BC 2";
+const NAME = "Droju AN-Q d6-59 BC 2";
 const TS = "2026-09-10T16:39:50Z";
 const j = (o: Record<string, unknown>) => o as unknown as JournalLine;
 
@@ -28,7 +28,7 @@ const scan = (scanType: string, extra: Record<string, unknown> = {}) =>
     ScanType: scanType,
     BodyName: NAME,
     BodyID: BODY,
-    StarSystem: "Aucoks AN-Q d6-59",
+    StarSystem: "Droju AN-Q d6-59",
     SystemAddress: SYS,
     PlanetClass: "High metal content body",
     Atmosphere: "thin sulfur dioxide atmosphere",
@@ -46,7 +46,7 @@ const scan = (scanType: string, extra: Record<string, unknown> = {}) =>
 
 function seeded(): GameStateStore {
   const st = new GameStateStore();
-  st.apply(j({ timestamp: TS, event: "FSDJump", StarSystem: "Aucoks AN-Q d6-59", SystemAddress: SYS }));
+  st.apply(j({ timestamp: TS, event: "FSDJump", StarSystem: "Droju AN-Q d6-59", SystemAddress: SYS }));
   return st;
 }
 
@@ -74,7 +74,7 @@ describe("a scan that does not", () => {
         ScanType: "Basic",
         BodyName: NAME,
         BodyID: BODY,
-        StarSystem: "Aucoks AN-Q d6-59",
+        StarSystem: "Droju AN-Q d6-59",
         SystemAddress: SYS,
       }),
     );
@@ -90,7 +90,7 @@ describe("a scan that does not", () => {
         ScanType: "AutoScan",
         BodyName: NAME,
         BodyID: BODY,
-        StarSystem: "Aucoks AN-Q d6-59",
+        StarSystem: "Droju AN-Q d6-59",
         SystemAddress: SYS,
         PlanetClass: "High metal content body",
       }),

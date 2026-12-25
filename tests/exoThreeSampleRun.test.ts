@@ -12,7 +12,7 @@ import { ingestExoOrganicJournalLine, buildExoOrganicOverlayDto } from "../src/s
 import { loadSpeciesDatabase, getCachedSpeciesDatabase } from "../src/server/snapshot.js";
 import type { PriceIndex } from "../src/server/priceList.js";
 
-const BODY = "Smojai UJ-F b13-0 B 4";
+const BODY = "Smojue UJ-F b13-0 B 4";
 const RADIUS_M = 5_246_376;
 
 /** Three plants, far enough apart that the great-circle distances are unmistakable. */
@@ -55,7 +55,7 @@ function line(scanType: string, species = "Tubus Compagibus", genus = "Tubus") {
     Genus_Localised: genus,
     Species_Localised: species,
     WasLogged: false,
-    SystemAddress: 685719759473,
+    SystemAddress: 668539890289,
     Body: 22,
   } as never;
 }

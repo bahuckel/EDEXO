@@ -5,7 +5,7 @@
  * because they are neither one letter nor `TTS`. That mattered: a genus counts as material-driven
  * when its mapping names something that is not a spectral class, so Fonticulua's single `Ae/Be`
  * entry switched its entire fourteen-class star table off and every Fonticulua candidate reported
- * "(unknown)" — caught in the field on Blu Thua ML-P b47-2 A 3, where the plant came out Amethyst
+ * "(unknown)" — caught in the field, where the plant came out Amethyst
  * and the M-class parent star had said so all along. Tussock's `Black Hole` entry did the same to
  * Tussock.
  */
@@ -106,7 +106,7 @@ export function spectralKeysFromJournalStarType(starType: string): string[] {
     `A_BlueWhiteSuperGiant`, and the game also emits numbered forms like `M_RedGiant8`.
 
     The underscore was not in the lookahead, so every one of them named no class at all and the whole
-    colour prediction collapsed to "colour unknown" — reported on `Preae Aip RO-S b7-0 2 b`, a
+    colour prediction collapsed to "colour unknown" — reported on a
     Fonticulua under an `M_RedGiant8`.
 
     That giants follow their letter is measured, not assumed. Across this commander's journals, 18

@@ -20,12 +20,12 @@ const store = {
   liveScansInSystem: () => [],
 } as never;
 
-// The journal Scan of Col 359 Sector FH-L d8-1 2 (tests/matchSpecies.test.ts), and the review's two variants of it.
+// The journal Scan of Col 240 Sector FH-L d8-1 2 (tests/matchSpecies.test.ts), and the review's two variants of it.
 const HMC = {
-  BodyName: "Col 359 Sector FH-L d8-1 2",
+  BodyName: "Col 240 Sector FH-L d8-1 2",
   BodyID: 2,
-  StarSystem: "Col 359 Sector FH-L d8-1",
-  SystemAddress: 44753242555,
+  StarSystem: "Col 240 Sector FH-L d8-1",
+  SystemAddress: 44484807099,
   PlanetClass: "High metal content body",
   Atmosphere: "thin carbon dioxide atmosphere",
   AtmosphereType: "CarbonDioxide",

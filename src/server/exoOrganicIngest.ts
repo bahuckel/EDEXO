@@ -431,7 +431,7 @@ export function ingestExoOrganicJournalLine(
     `BodyName` can never match.
 
     That is what hid the radar dot: the mark was filed under "body 22" while the radar asked for
-    "smojai uj-f b13-0 b 4". The ship was unaffected because `Touchdown` does carry a real name.
+    "dehau cg-v d3-1126 b 4". The ship was unaffected because `Touchdown` does carry a real name.
 
     `Status.json` is read at the moment the scan lands and names the surface the commander is
     standing on, which is by definition the body being scanned — so it is both the correct name and

@@ -40,7 +40,7 @@ function injectOrganicLockConfirmedSpecies(
 ): { matches: Omit<SpeciesMatch, "photoUrl" | "photoNote" | "priceCredits">[]; injected: boolean } {
   // The body's own finds only: a sibling moon's species are a hint (its genus is merged into this
   // body's genus hints), and injected here they said "ScanOrganic on this body" about a moon nobody
-  // had landed on (Skaude EX-A d1-228 5 c, 2026-10-03).
+  // had landed on.
   const wantIds = collectOwnOrganicLockSpeciesIds(organicGenusLocks, db);
   if (!wantIds.length) return { matches, injected: false };
   const have = new Set(matches.map((m) => m.entry.id));

@@ -318,8 +318,8 @@ export function App() {
   /*
    * Where a fresh page (or a new system) opens: the body the ship is at, then the targeted one,
    * then the first in the sort. The tab-follow on landing / targeting is a one-shot the next
-   * broadcast clears, so a reload after landing opened on whatever sorted first (owner,
-   * 2026-09-26: landed on Tegnae ZK-Z c28-3 BC 1, reloaded, and read BC 4's Acies colour as BC 1's).
+   * broadcast clears, so a reload after landing opened on whatever sorted first (landed on
+   * BC 1, reloaded, and read BC 4's Acies colour as BC 1's).
    */
   const shipBodyKey = snapshot?.shipProximity?.originBodyKey ?? null;
   const dest = snapshot?.statusDestination;

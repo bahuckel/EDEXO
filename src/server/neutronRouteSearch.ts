@@ -85,7 +85,7 @@ export async function planLeg(
   const law = ship.law;
   /*
     On the law only the first, closer pass runs exact before the pessimistic one below: the greedier exact pass ran its
-    60,000 steps out wherever the first one had (a plan from Lyaisa AU-R d4-1964 keeping 25 % took 11 s), and on the
+    60,000 steps out wherever the first one had (one plan keeping 25 % took 11 s), and on the
     test routes the first one always found the route (docs/perf/_neutron-time.mts, unchanged).
   */
   for (const pass of law ? PASSES.slice(0, 1) : PASSES) {
@@ -95,7 +95,7 @@ export async function planLeg(
   /*
     No route on the drive's law (plan 1.3.5): a supercharge burns what its distance takes, so every hop leaves a
     slightly different tank and short supercharges keep more branches alive. On a ×4 ship with a 5-jump tank the passes
-    ran out of steps before the end: the owner's own ship, Lyaisa AU-R d4-1964 to Colonia, got the game's plot (262
+    ran out of steps before the end: such a ship on the way to Colonia got the game's plot (262
     jumps, none supercharged). Then the search runs pessimistic both ways, every supercharge at the drive's most fuel a
     jump and every jump at a full tank's range (the most fuel alone assumed a lighter ship than the real one, which
     reaches less far), and the route found is replayed on the law: the fuel the plan expects at each stop, and each

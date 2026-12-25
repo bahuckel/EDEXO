@@ -8,8 +8,8 @@ import { GameStateStore } from "../src/server/gameState.js";
 import { buildSnapshot, loadSpeciesDatabase } from "../src/server/snapshot.js";
 import type { JournalLine, SystemMapNodeDTO } from "../src/shared/types.js";
 
-const SYS = "Flyai Flyuae UO-Z b0";
-const ADDR = 911737315337;
+const SYS = "Prue Flyuae UO-Z b0";
+const ADDR = 894557446665;
 const j = (o: Record<string, unknown>) =>
   ({ timestamp: "2026-09-25T21:40:00Z", ...o }) as unknown as JournalLine;
 
@@ -20,7 +20,7 @@ function store(): GameStateStore {
       event: "FSDJump",
       StarSystem: SYS,
       SystemAddress: ADDR,
-      StarPos: [17936.1, -1175.8, 37355.9],
+      StarPos: [16656.1, -1175.8, 38635.9],
       Body: `${SYS} A`,
       BodyID: 1,
       BodyType: "Star",

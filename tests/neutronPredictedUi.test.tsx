@@ -139,7 +139,7 @@ describe("a stop past one supercharged jump (owner, 2026-11-30: a 484 ly hop on 
     ({
       at: 0, total: 2, next: "PSR J1752-2806", nextJumps: 1, nextBoosted: true, onStop: true, refuelHere: false,
       refuelHalf: false, scoopLs: null, superchargeHere: true, scoopOnWay: false, nextInject: null, replanning: false,
-      done: false, destination: "Swoilz KI-E b4-9", ...o,
+      done: false, destination: "Synuefue KI-E b4-9", ...o,
     }) as unknown as HudSnapshot["neutronLive"];
 
   it("says to plot it after supercharging, not to target it", () => {
@@ -163,7 +163,7 @@ describe("a stop past one supercharged jump (owner, 2026-11-30: a 484 ly hop on 
   });
 
   it("and the route banner says the same", () => {
-    const view = { at: 0, total: 2, next: "PSR J1752-2806", destination: "Swoilz KI-E b4-9", replanning: false };
+    const view = { at: 0, total: 2, next: "PSR J1752-2806", destination: "Synuefue KI-E b4-9", replanning: false };
     expect(show(<LiveRouteBanner view={{ ...view, nextJumps: 4, nextBoosted: true }} onStop={() => undefined} />)).toContain(
       "(on the clipboard: supercharge, then plot to it in the galaxy map, 4 jumps; F6 copies it again)",
     );
@@ -180,12 +180,12 @@ describe("the game plots more jumps than the plan (owner, 2026-11-30: a \"lock\"
     const neutronLive = {
       at: 0, total: 2, next: "PSR J1752-2806", nextJumps: 4, nextBoosted: true, onStop: true, refuelHere: false,
       refuelHalf: false, scoopLs: null, superchargeHere: true, scoopOnWay: false, nextInject: null, replanning: false,
-      done: false, destination: "Swoilz KI-E b4-9", plotTooLong,
+      done: false, destination: "Synuefue KI-E b4-9", plotTooLong,
     };
     expect(show(jump.render({ neutronLive } as unknown as HudSnapshot))).toContain(
       "The game plots 5 jumps to PSR J1752-2806, the plan 4: set routes to Fastest, or check your jump range",
     );
-    const view = { at: 0, total: 2, next: "PSR J1752-2806", destination: "Swoilz KI-E b4-9", replanning: false, plotTooLong };
+    const view = { at: 0, total: 2, next: "PSR J1752-2806", destination: "Synuefue KI-E b4-9", replanning: false, plotTooLong };
     expect(show(<LiveRouteBanner view={view} onStop={() => undefined} />)).toContain(
       "The game plots 5 jumps to PSR J1752-2806; the plan has 4. Set the galaxy map to fastest routes, or check the ship's jump range (cargo, modules).",
     );

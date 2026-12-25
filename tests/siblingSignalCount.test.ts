@@ -6,7 +6,7 @@
  * copying the **count**, and a count is not shareable: `FSSBodySignals` is the game stating how many
  * signals one specific rock has.
  *
- * The report that found it, from `Plio Aip NM-U d3-13`:
+ * The report that found it, from `Preae Aihm NM-U d3-13`:
  *
  * ```
  *   02:01:08  FSSBodySignals   4 b   bio=3
@@ -22,7 +22,7 @@ import { describe, expect, it, beforeEach } from "vitest";
 import { markBodiesSold } from "../src/server/gameStateSales.js";
 import type { JournalLine } from "../src/shared/types.js";
 
-const SYS = 458177514787;
+const SYS = 457909079459;
 const T = "2026-09-14T02:00:00Z";
 
 /** Twin moons of planet 16 on barycentre 17, scanning alike enough for the propagation to consider them siblings. */
@@ -34,7 +34,7 @@ function moonScan(bodyId: number, name: string, tempK: number): JournalLine {
     BodyName: name,
     BodyID: bodyId,
     Parents: [{ Null: 17 }, { Planet: 16 }, { Star: 0 }],
-    StarSystem: "Plio Aip NM-U d3-13",
+    StarSystem: "Preae Aihm NM-U d3-13",
     SystemAddress: SYS,
     PlanetClass: "Rocky body",
     Atmosphere: "thin carbon dioxide atmosphere",
@@ -75,9 +75,9 @@ function saaSignals(bodyId: number, name: string, count: number, genera: string[
 const jump = {
   timestamp: T,
   event: "FSDJump",
-  StarSystem: "Plio Aip NM-U d3-13",
+  StarSystem: "Preae Aihm NM-U d3-13",
   SystemAddress: SYS,
-  StarPos: [4824.875, 674.71875, 9529.875],
+  StarPos: [3544.875, 674.71875, 10809.875],
 } as unknown as JournalLine;
 
 let store: InstanceType<Awaited<typeof import("../src/server/gameState.js")>["GameStateStore"]>;
@@ -86,8 +86,8 @@ beforeEach(async () => {
   const { GameStateStore } = await import("../src/server/gameState.js");
   store = new GameStateStore();
   store.apply(jump);
-  store.apply(moonScan(18, "Plio Aip NM-U d3-13 4 b", 167.038818));
-  store.apply(moonScan(20, "Plio Aip NM-U d3-13 4 c", 154.121689));
+  store.apply(moonScan(18, "Preae Aihm NM-U d3-13 4 b", 167.038818));
+  store.apply(moonScan(20, "Preae Aihm NM-U d3-13 4 c", 154.121689));
 });
 
 function body(bodyId: number) {
@@ -96,9 +96,9 @@ function body(bodyId: number) {
 
 describe("a sibling's own signal count", () => {
   it("survives a neighbour's DSS", () => {
-    store.apply(fssSignals(18, "Plio Aip NM-U d3-13 4 b", 3));
-    store.apply(fssSignals(20, "Plio Aip NM-U d3-13 4 c", 2));
-    store.apply(saaSignals(18, "Plio Aip NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
+    store.apply(fssSignals(18, "Preae Aihm NM-U d3-13 4 b", 3));
+    store.apply(fssSignals(20, "Preae Aihm NM-U d3-13 4 c", 2));
+    store.apply(saaSignals(18, "Preae Aihm NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
 
     expect(body(18)?.biologicalSignals).toBe(3);
     // The regression: this read 3, and the panel then demanded a third genus from a two-signal body.
@@ -106,15 +106,15 @@ describe("a sibling's own signal count", () => {
   });
 
   it("survives a neighbour's FSS too", () => {
-    store.apply(fssSignals(20, "Plio Aip NM-U d3-13 4 c", 2));
-    store.apply(fssSignals(18, "Plio Aip NM-U d3-13 4 b", 3));
+    store.apply(fssSignals(20, "Preae Aihm NM-U d3-13 4 c", 2));
+    store.apply(fssSignals(18, "Preae Aihm NM-U d3-13 4 b", 3));
     expect(body(20)?.biologicalSignals).toBe(2);
   });
 
   it("still fills in a moon the game has said nothing about", () => {
     // The propagation earns its place here: a sibling with no count of its own inherits one, which is
     // how a moon the commander never honked individually still shows up as worth a look.
-    store.apply(fssSignals(18, "Plio Aip NM-U d3-13 4 b", 3));
+    store.apply(fssSignals(18, "Preae Aihm NM-U d3-13 4 b", 3));
     expect(body(20)?.biologicalSignals).toBe(3);
   });
 
@@ -130,11 +130,11 @@ describe("a sibling's own signal count", () => {
     const { GameStateStore } = await import("../src/server/gameState.js");
     const s = new GameStateStore();
     s.apply(jump);
-    s.apply(fssSignals(18, "Plio Aip NM-U d3-13 4 b", 3));
-    s.apply(moonScan(18, "Plio Aip NM-U d3-13 4 b", 167.038818));
-    s.apply(fssSignals(20, "Plio Aip NM-U d3-13 4 c", 2));
-    s.apply(moonScan(20, "Plio Aip NM-U d3-13 4 c", 154.121689));
-    s.apply(saaSignals(18, "Plio Aip NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
+    s.apply(fssSignals(18, "Preae Aihm NM-U d3-13 4 b", 3));
+    s.apply(moonScan(18, "Preae Aihm NM-U d3-13 4 b", 167.038818));
+    s.apply(fssSignals(20, "Preae Aihm NM-U d3-13 4 c", 2));
+    s.apply(moonScan(20, "Preae Aihm NM-U d3-13 4 c", 154.121689));
+    s.apply(saaSignals(18, "Preae Aihm NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
 
     const four_c = [...s.bodies.values()].find((b) => b.bodyId === 20 && b.systemAddress === SYS);
     const four_b = [...s.bodies.values()].find((b) => b.bodyId === 18 && b.systemAddress === SYS);
@@ -157,21 +157,21 @@ describe("a sibling's own signal count", () => {
    * genus the commander had personally confirmed absent kept showing on the candidate list.
    */
   it("does not re-add a neighbour's genus after this body's own DSS ruled it out", () => {
-    store.apply(fssSignals(18, "Plio Aip NM-U d3-13 4 b", 3));
-    store.apply(fssSignals(20, "Plio Aip NM-U d3-13 4 c", 2));
-    store.apply(saaSignals(18, "Plio Aip NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
+    store.apply(fssSignals(18, "Preae Aihm NM-U d3-13 4 b", 3));
+    store.apply(fssSignals(20, "Preae Aihm NM-U d3-13 4 c", 2));
+    store.apply(saaSignals(18, "Preae Aihm NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
 
     // 4 c's own DSS: two genera, and the game is naming all of them.
     store.apply({
       timestamp: T,
       event: "SAAScanComplete",
-      BodyName: "Plio Aip NM-U d3-13 4 c",
+      BodyName: "Preae Aihm NM-U d3-13 4 c",
       BodyID: 20,
       SystemAddress: SYS,
     } as unknown as JournalLine);
-    store.apply(saaSignals(20, "Plio Aip NM-U d3-13 4 c", 2, ["Bacterial", "Tussocks"]));
+    store.apply(saaSignals(20, "Preae Aihm NM-U d3-13 4 c", 2, ["Bacterial", "Tussocks"]));
     // The `Scan` the DSS emits immediately afterwards — the line that used to undo it.
-    store.apply(moonScan(20, "Plio Aip NM-U d3-13 4 c", 154.121689));
+    store.apply(moonScan(20, "Preae Aihm NM-U d3-13 4 c", 154.121689));
 
     const hints = (body(20)?.genusHints ?? []).map((h) => h.Genus_Localised ?? "");
     expect(hints).toHaveLength(2);
@@ -184,20 +184,20 @@ describe("a sibling's own signal count", () => {
   it("does not mark a twin mapped when its sibling's DSS completes; its own DSS does", () => {
     const complete = (bodyId: number, name: string) =>
       ({ timestamp: T, event: "SAAScanComplete", BodyName: name, BodyID: bodyId, SystemAddress: SYS }) as unknown as JournalLine;
-    store.apply(complete(18, "Plio Aip NM-U d3-13 4 b"));
-    store.apply(saaSignals(18, "Plio Aip NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
-    store.apply(moonScan(20, "Plio Aip NM-U d3-13 4 c", 154.121689));
+    store.apply(complete(18, "Preae Aihm NM-U d3-13 4 b"));
+    store.apply(saaSignals(18, "Preae Aihm NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
+    store.apply(moonScan(20, "Preae Aihm NM-U d3-13 4 c", 154.121689));
     expect(body(18)?.dssComplete).toBe(true);
     expect(body(20)?.dssComplete ?? false).toBe(false);
-    store.apply(complete(20, "Plio Aip NM-U d3-13 4 c"));
+    store.apply(complete(20, "Preae Aihm NM-U d3-13 4 c"));
     expect(body(20)?.dssComplete).toBe(true);
   });
 
   // As a twin's hint, never as this body's own DSS list (review 2026-11-10 A3): at 2 signals against the twin's 3,
   // the list was guaranteed to hold a genus 4 c lacks, and as its own list it filtered the matcher.
   it("carries the genera across regardless, as a twin's hint, because a hint is not a count", () => {
-    store.apply(fssSignals(20, "Plio Aip NM-U d3-13 4 c", 2));
-    store.apply(saaSignals(18, "Plio Aip NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
+    store.apply(fssSignals(20, "Preae Aihm NM-U d3-13 4 c", 2));
+    store.apply(saaSignals(18, "Preae Aihm NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
     const hints = (body(20)?.siblingGenusHints ?? []).map((h) => h.Genus_Localised);
     expect(hints.length).toBeGreaterThan(0);
     expect(body(20)?.genusHints ?? null).toBeNull();
@@ -217,10 +217,10 @@ describe("moons of one planet that are not twins", () => {
     const own = (line: JournalLine) =>
       ({ ...(line as object), Parents: [{ Planet: 16 }, { Star: 0 }] }) as unknown as JournalLine;
     s.apply(jump);
-    s.apply(own(moonScan(18, "Plio Aip NM-U d3-13 4 b", 167.038818)));
-    s.apply(own(moonScan(20, "Plio Aip NM-U d3-13 4 c", 154.121689)));
-    s.apply(fssSignals(18, "Plio Aip NM-U d3-13 4 b", 3));
-    s.apply(saaSignals(18, "Plio Aip NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
+    s.apply(own(moonScan(18, "Preae Aihm NM-U d3-13 4 b", 167.038818)));
+    s.apply(own(moonScan(20, "Preae Aihm NM-U d3-13 4 c", 154.121689)));
+    s.apply(fssSignals(18, "Preae Aihm NM-U d3-13 4 b", 3));
+    s.apply(saaSignals(18, "Preae Aihm NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
     const four_c = [...s.bodies.values()].find((b) => b.bodyId === 20 && b.systemAddress === SYS);
     expect(four_c?.biologicalSignals ?? null).toBeNull();
     expect(four_c?.genusHints ?? []).toEqual([]);
@@ -232,37 +232,37 @@ describe("twin moons after their data is sold", () => {
   const sell = {
     timestamp: T,
     event: "MultiSellExplorationData",
-    Discovered: [{ SystemName: "Plio Aip NM-U d3-13", NumBodies: 3 }],
+    Discovered: [{ SystemName: "Preae Aihm NM-U d3-13", NumBodies: 3 }],
     BaseValue: 1,
     Bonus: 0,
     TotalEarnings: 1,
   } as unknown as JournalLine;
 
   it("keep the count the game gave each of them", () => {
-    store.apply(fssSignals(18, "Plio Aip NM-U d3-13 4 b", 3));
-    store.apply(fssSignals(20, "Plio Aip NM-U d3-13 4 c", 2));
+    store.apply(fssSignals(18, "Preae Aihm NM-U d3-13 4 b", 3));
+    store.apply(fssSignals(20, "Preae Aihm NM-U d3-13 4 c", 2));
     store.apply(sell);
     // The sale did take effect: the FSS marks are gone, the count's own is not.
     expect(store.fssBodySignalsBodyKeys.size).toBe(0);
-    store.apply(moonScan(18, "Plio Aip NM-U d3-13 4 b", 167.038818));
-    store.apply(moonScan(20, "Plio Aip NM-U d3-13 4 c", 154.121689));
-    store.apply(saaSignals(18, "Plio Aip NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
+    store.apply(moonScan(18, "Preae Aihm NM-U d3-13 4 b", 167.038818));
+    store.apply(moonScan(20, "Preae Aihm NM-U d3-13 4 c", 154.121689));
+    store.apply(saaSignals(18, "Preae Aihm NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
     expect(body(20)?.biologicalSignals).toBe(2);
   });
 
   it("keep it where only a DSS gave it", () => {
-    store.apply(saaSignals(20, "Plio Aip NM-U d3-13 4 c", 2, ["Bacterial", "Tussocks"]));
-    store.apply(saaSignals(18, "Plio Aip NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
+    store.apply(saaSignals(20, "Preae Aihm NM-U d3-13 4 c", 2, ["Bacterial", "Tussocks"]));
+    store.apply(saaSignals(18, "Preae Aihm NM-U d3-13 4 b", 3, ["Bacterial", "Tubus", "Tussocks"]));
     expect([body(18)?.biologicalSignals, body(20)?.biologicalSignals]).toEqual([3, 2]);
   });
 
   it("do not hand a sold moon a neighbour's physics", () => {
     // 4 c is another world than 4 b, and he marked it sold by hand: its scan is in the archive, its system still open.
-    const other = { ...(moonScan(20, "Plio Aip NM-U d3-13 4 c", 95) as object), PlanetClass: "Icy body", AtmosphereType: "Argon", Atmosphere: "thin argon atmosphere" };
+    const other = { ...(moonScan(20, "Preae Aihm NM-U d3-13 4 c", 95) as object), PlanetClass: "Icy body", AtmosphereType: "Argon", Atmosphere: "thin argon atmosphere" };
     store.apply(other as unknown as JournalLine);
     markBodiesSold(store, [`${SYS}:20`]);
     expect(store.explorationScans.has(`${SYS}:20`)).toBe(false);
-    store.apply(moonScan(18, "Plio Aip NM-U d3-13 4 b", 167.038818));
+    store.apply(moonScan(18, "Preae Aihm NM-U d3-13 4 b", 167.038818));
     expect(body(20)?.scan?.PlanetClass).toBe("Icy body");
     expect(body(20)?.scan?.SurfaceTemperature).toBe(95);
   });

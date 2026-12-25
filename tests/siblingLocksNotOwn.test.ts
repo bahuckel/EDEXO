@@ -1,5 +1,5 @@
 /**
- * A sibling moon's species are a hint here, not a find (2026-10-03): Skaude EX-A d1-228 5 c and 5 d
+ * A sibling moon's species are a hint here, not a find (2026-10-03): Deheae EX-A d1-228 5 c and 5 d
  * carried 5 b's five species as "logged by you" and as the accuracy probe's truth.
  */
 import { describe, expect, it } from "vitest";
@@ -30,13 +30,13 @@ describe("a body's own finds", () => {
 });
 
 describe("the matcher on a sibling moon", () => {
-  // Skaude EX-A d1-228 5 c: 182 K, where Aleoida gravis (190-195 K) does not grow; 5 b's gravis was
+  // Deheae EX-A d1-228 5 c: 182 K, where Aleoida gravis (190-195 K) does not grow; 5 b's gravis was
   // injected here as "ScanOrganic on this body identifies this species".
   const fiveC: PlanetScan = {
-    BodyName: "Skaude EX-A d1-228 5 c",
+    BodyName: "Deheae EX-A d1-228 5 c",
     BodyID: 38,
-    StarSystem: "Skaude EX-A d1-228",
-    SystemAddress: 7843457502475,
+    StarSystem: "Deheae EX-A d1-228",
+    SystemAddress: 7842920631563,
     PlanetClass: "Rocky body",
     Atmosphere: "thin carbon dioxide atmosphere",
     AtmosphereType: "CarbonDioxide",

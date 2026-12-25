@@ -16,7 +16,7 @@ vi.mock("../src/server/paths.js", async () => {
 
 const { logBoxelStarMisses, resetBoxelStarMissLog } = await import("../src/server/boxelStarMissLog.js");
 
-const BOXEL = "Phraa Blao ED-Q d6-";
+const BOXEL = "Phroi Byoea ED-Q d6-";
 const scans = new Map<number, ArrivalStarScan>([
   [162, { starType: "G", stellarMass: 0.98, temperature: 5600, age: 4200 }],
   [7, { starType: "K", stellarMass: 0.7, temperature: 4400 }],
@@ -46,9 +46,9 @@ describe("boxel star miss log", () => {
     const [a, b] = lines();
     expect(a).toEqual({
       at: "2026-11-28T15:00:00.000Z",
-      boxel: "Phraa Blao ED-Q d6",
+      boxel: "Phroi Byoea ED-Q d6",
       n: 162,
-      system: "Phraa Blao ED-Q d6-162",
+      system: "Phroi Byoea ED-Q d6-162",
       predicted: { cls: "K", right: 0.97 },
       real: "G",
       scan: { starType: "G", stellarMass: 0.98, temperature: 5600, age: 4200 },
@@ -75,14 +75,14 @@ describe("boxel star miss log", () => {
   });
 
   it("skips a broken line and writes nothing for no misses", () => {
-    writeFileSync(logPath, '{"system":"Phraa Blao ED-Q d6-162","predicted":{"cls":"K"},"real":"G"}\n{"trunc', "utf8");
+    writeFileSync(logPath, '{"system":"Phroi Byoea ED-Q d6-162","predicted":{"cls":"K"},"real":"G"}\n{"trunc', "utf8");
     expect(logBoxelStarMisses(BOXEL, [], scans, at)).toBe(0);
     expect(logBoxelStarMisses(BOXEL, misses, scans, at)).toBe(1);
   });
 
   it("names a system of a boxel with no number as its prefix and number", () => {
-    logBoxelStarMisses("Weqaei FG-Y e", [{ n: 8, predicted: { cls: "B", right: 0.99 }, real: "herbig" }], scans, at);
-    expect(lines()[0]).toMatchObject({ boxel: "Weqaei FG-Y e", system: "Weqaei FG-Y e8" });
+    logBoxelStarMisses("Weqeou FG-Y e", [{ n: 8, predicted: { cls: "B", right: 0.99 }, real: "herbig" }], scans, at);
+    expect(lines()[0]).toMatchObject({ boxel: "Weqeou FG-Y e", system: "Weqeou FG-Y e8" });
   });
 
   it("never throws when the file cannot be written, and tries again next time", () => {

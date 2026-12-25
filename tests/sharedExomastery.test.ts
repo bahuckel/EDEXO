@@ -34,10 +34,10 @@ function find(over: Partial<FootScannedEntry> = {}): FootScannedEntry {
     tempBandMaxK: 185,
     tempMidK: 180,
     surfaceGravityMs2: 2,
-    starSystem: "Flyai Flyuae XJ-A d5",
+    starSystem: "Prue Flyuae XJ-A d5",
     systemAddress: 100,
     bodyId: 3,
-    bodyName: "Flyai Flyuae XJ-A d5 C 6",
+    bodyName: "Prue Flyuae XJ-A d5 C 6",
     genusLocalised: "Stratum",
     genusSymbol: "$Codex_Ent_Stratum_Genus_Name;",
     speciesLocalised: "Stratum Tectonicas",
@@ -187,10 +187,10 @@ describe("gate notices", () => {
 describe("commander id", () => {
   it("is hashed one way, stable per commander", async () => {
     const { commanderIdHash } = await import("../src/server/sharedExomastery.js");
-    const a = commanderIdHash("F4783286");
+    const a = commanderIdHash("F7654321");
     expect(a).toMatch(/^[0-9a-f]{16}$/);
     expect(a).not.toContain("4783286");
-    expect(commanderIdHash("F4783286")).toBe(a);
+    expect(commanderIdHash("F7654321")).toBe(a);
     expect(commanderIdHash("F1")).not.toBe(a);
     expect(commanderIdHash(null)).toBeNull();
   });

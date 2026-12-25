@@ -4,7 +4,7 @@ import type { MaterialBuyStationHit } from "../../src/shared/colonize/materialBu
 
 function hit(partial: Partial<MaterialBuyStationHit> & Pick<MaterialBuyStationHit, "stationName" | "dataSource">): MaterialBuyStationHit {
   return {
-    systemName: "Swoilz FE-C c2-33",
+    systemName: "Synuefue FE-C c2-33",
     marketId: "",
     distanceLy: 36.1,
     buyPrice: 867,
@@ -33,7 +33,7 @@ describe("dedupeBuyStationHits", () => {
       supply: 9_043_557,
     });
     const broot = hit({
-      systemName: "Swoilz BY-D c1-13",
+      systemName: "Synuefue BY-D c1-13",
       stationName: "Broot's Prospect",
       dataSource: "inara",
       distanceLy: 14.7,
@@ -41,7 +41,7 @@ describe("dedupeBuyStationHits", () => {
       supply: 462_972,
     });
     const flores = hit({
-      systemName: "Swoilz PO-C b5-4",
+      systemName: "Synuefue PO-C b5-4",
       stationName: "Flores Foundry",
       dataSource: "inara",
       distanceLy: 28.5,

@@ -20,7 +20,7 @@ const hit = (systemName: string, stationName: string, extra: Partial<MaterialBuy
   ...extra,
 });
 
-const SITE = "Swoilz KI-E b4-9";
+const SITE = "Synuefue KI-E b4-9";
 const ly = {
   [galaxyDistancePairKey(SITE, "Near")]: 10,
   [galaxyDistancePairKey(SITE, "Far")]: 40,

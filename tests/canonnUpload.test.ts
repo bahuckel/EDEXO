@@ -29,7 +29,7 @@ function harness(opts: { enabled?: () => boolean; cmdr?: () => string | null } =
     isEnabled: opts.enabled ?? (() => true),
     cmdrName: opts.cmdr ?? (() => "FALrenica"),
     gameState: () => ({
-      systemName: "Blu Thua LJ-F c25-8",
+      systemName: "Pro Eurl LJ-F c25-8",
       clientVersion: "test",
       isBeta: false,
       platform: "PC",

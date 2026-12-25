@@ -3,7 +3,7 @@
  *
  * Selling clears the live mapping state (the unsold value must drop to 0), and the Notable card read
  * that same state, so every mapped Earth-like he had sold showed as unmapped: "0 / 5 mapped" on the
- * overlay for Prua Phoe YA-D c15, which he had mapped. The mapping now moves to an archive set that
+ * overlay for Preia Phoe YA-D c15, which he had mapped. The mapping now moves to an archive set that
  * only the sold rows read. Data lost on death is listed too, but it was not sold, so not marked so.
  */
 import { describe, expect, it } from "vitest";
@@ -12,8 +12,8 @@ import { notableBodiesForSystem } from "../src/server/snapshotSystemInfo.js";
 import { estimateExplorationJournalDataCredits } from "../src/server/explorationDataEstimate.js";
 import type { JournalLine } from "../src/shared/types.js";
 
-const SYS = 4196484520706;
-const SYSNAME = "Prua Phoe YA-D c15";
+const SYS = 4198632004354;
+const SYSNAME = "Preia Phoe YA-D c15";
 const j = (o: Record<string, unknown>) => o as unknown as JournalLine;
 
 const world = (ts: string, id: number) =>

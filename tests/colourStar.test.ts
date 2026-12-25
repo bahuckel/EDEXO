@@ -10,7 +10,7 @@ import {
 } from "../src/server/speciesMatchContext.js";
 import type { ExplorationScanRecord } from "../src/shared/types.js";
 
-const SYS = "Blu Aec QI-B d18";
+const SYS = "Pru Aip QI-B d18";
 const rec = (bodyId: number, name: string, parents: unknown[], extra: Partial<ExplorationScanRecord> = {}) =>
   ({
     systemAddress: 1,
@@ -24,7 +24,7 @@ const rec = (bodyId: number, name: string, parents: unknown[], extra: Partial<Ex
 
 describe("colour star", () => {
   it("a brown dwarf in a planet slot passes the colour to the star it orbits", () => {
-    // Owner's journal: Blu Aec QI-B d18 11 f — Cactoida Peperatis Yellow and Frutexa Flammasis Green,
+    // Owner's journal: Pru Aip QI-B d18 11 f — Cactoida Peperatis Yellow and Frutexa Flammasis Green,
     // the F star's colours, while the moon's host "11" is a T dwarf.
     const byId = new Map(
       [
@@ -37,7 +37,7 @@ describe("colour star", () => {
   });
 
   it("a star-lettered brown dwarf colours its own plants", () => {
-    // Wredguia IY-I b23-0 B 4: Stratum Tectonicas Grey under the T dwarf "B", 3 of 3.
+    // Wredgeou IY-I b23-0 B 4: Stratum Tectonicas Grey under the T dwarf "B", 3 of 3.
     const byId = new Map(
       [
         rec(2, "A", [{ Null: 1 }, { Null: 0 }], { starType: "M", distanceFromArrivalLs: 0 }),

@@ -22,7 +22,7 @@ import { compositionFromJournal } from "../shared/journalPhysics.js";
  * Journal `ScanBaryCentre`: the orbit of the `{ Null: BodyID }` node in `Scan.Parents`.
  *
  * **These elements describe the barycentre's own orbit around *its* parent — not the mutual orbit
- * of its children**, which is what this comment used to claim. Measured on Swoilz KI-E b4-9:
+ * of its children**, which is what this comment used to claim. Measured on one system:
  * `ScanBaryCentre` for barycentre 7 reports a semi-major axis of 56.6 ls, and its two children,
  * planets 3 and 4, sit at 56.6 ls from the star. Their orbits *around each other* are 0.097 and
  * 0.144 ls. The number is the distance to the star, unambiguously.
@@ -172,8 +172,8 @@ export function mergeExplorationScan(store: GameStateStore, line: JournalLine, t
    * other body's flag is about that body alone.
    *
    * **It is not always `BodyID 0`.** That was the original rule here and it is wrong: in
-   * `Pru Aihm BL-U b33-2` the lowest body is 2, the star named "A", and the owner reported a
-   * system he had plainly discovered — every body in it reads `WasDiscovered: false` — missing
+   * one system the lowest body is 2, the star named "A", and a system the
+   * commander had plainly discovered — every body in it reads `WasDiscovered: false` — missing
    * from the first-discovery filter because no body zero existed to record. Multi-star systems
    * routinely start numbering above zero.
    *
@@ -349,7 +349,7 @@ export function syncExoStateFromSiblingMoons(store: GameStateStore, systemAddres
       on that being true. So a neighbour's genus is a *guess* worth having only while this body has
       no answer of its own; once it does, adding to it invents biology the game has ruled out.
 
-      The report that found it, on `Plio Aip NM-U d3-13 4 c`. A DSS emits three lines at once:
+      The report that found it. A DSS emits three lines at once:
 
       ```
         02:33:06  SAAScanComplete   4 c
@@ -415,8 +415,8 @@ export function propagateExoAmongSimilarMoons(
      * The sibling's own count, when the game has given it one, outranks anything inherited.
      *
      * `FSSBodySignals` is per body: the game says how many signals *that* rock has. Copying a
-     * neighbour's count over it invents biology. On `Plio Aip NM-U d3-13` the owner's 4 c reported
-     * two signals at 02:01:19 and 4 b's DSS reported three at 02:03:50; the propagation overwrote
+     * neighbour's count over it invents biology. One moon, 4 c, reported
+     * two signals and minutes later the DSS of 4 b reported three; the propagation overwrote
      * the two with three, and since 4 b's genera came with it — Bacterium, Tubus, Tussock — the
      * panel then raised "1 genus missing from the candidate list" against a body that never had
      * three signals and was never DSS'd. The gate it accused was correct: 4 c is 154 K and every

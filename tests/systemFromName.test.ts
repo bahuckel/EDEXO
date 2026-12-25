@@ -26,8 +26,8 @@ afterEach(() => setBoxelSectorSource(null));
 // Spansh: name, id64, position.
 const SPANSH: [string, bigint, [number, number, number]][] = [
   ["Byoomi WP-V d3-4012", 137861345022755n, [-1984.15625, -161.0, 24857.5]],
-  ["Phraa Blao ED-Q d6-1", 47018104507n, [10379.875, -237.125, 34111.78125]],
-  ["Eembaids EG-Y g12", 827982510n, [5272.46875, 509.28125, 30742.59375]],
+  ["Sifoae JA-A d4", 146725144963n, [-5732.0625, 26.84375, 252.5625]],
+  ["Froadue AA-A g10", 695337446n, [8920.78125, 17.21875, 14459.875]],
   ["Aaesoa AA-A h0", 1734887n, [-15964.15625, -2468.28125, 12998.125]],
   // A boxel numbered 0: no hyphen in the name.
   ["Eol Prou AA-A d0", 8329629955n, [-10296.59375, -1296.84375, 19417.53125]],
