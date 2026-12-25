@@ -20,8 +20,6 @@ import {
   mainSequenceClassAt,
   predictArrivalStar,
   stageAt,
-  STAR_CLASS_SHARE,
-  STAR_CLASS_SURE,
   systemAges,
   type AgeWindow,
   type ArrivalStarScan,
@@ -102,9 +100,13 @@ describe("the arrival star from the system's address", () => {
     expect(predictArrivalStar(1n, "d", -1)).toBeNull();
   });
 
+  // The reference reads every mass code e star's temperature off one roll; the ones born heavy enough for a Herbig star
+  // read it one roll later (next test).
+  const oneRollLater = (code: MassCode, s: Star) => code === "e" && Math.round(s.solarMasses * 256) >= 1101;
   for (const code of codes) {
     it(`gives mass code ${code} the temperature, mass and class the reference does`, () => {
       for (const s of golden.stars[code]!) {
+        if (oneRollLater(code, s)) continue;
         expect(predictArrivalStar(BigInt(s.address), code, s.after), s.name).toMatchObject({
           cls: s.cls,
           temperature: s.temperature,
@@ -113,6 +115,14 @@ describe("the arrival star from the system's address", () => {
       }
     });
   }
+
+  it("reads a heavy mass code e star's temperature one roll later: the real stars have it", () => {
+    const heavy = golden.stars.e!.filter((s) => oneRollLater("e", s) && alive(s));
+    // Within the reach of a boxel's own factor, 0.95 to 1.02.
+    const near = (kelvin: number, s: Star) => s.real.temperature / kelvin > 0.95 && s.real.temperature / kelvin < 1.02;
+    const now = heavy.filter((s) => near(predictArrivalStar(BigInt(s.address), "e", s.after)!.temperature, s));
+    expect([now.length, heavy.filter((s) => near(s.temperature, s)).length, heavy.length]).toEqual([13, 6, 15]);
+  });
 
   it("names the class the real star has, for the stars still on the main sequence", () => {
     const tally = codes.map((code) => {
@@ -200,7 +210,6 @@ describe("a boxel's own temperature factor", () => {
     expect(ask({ temperature: s.real.temperature * 0.93 })).toBeNull();
     expect(ask({ temperature: s.real.temperature * 1.06 })).toBeNull();
     // Mass code e: the factor brings nothing there, so no star of it is asked.
-    expect(STAR_CLASS_SHARE.e!.sharpened).toBeNull();
     expect(ask({}, "e")).toBeNull();
   });
 
@@ -236,11 +245,15 @@ describe("a boxel's predicted stars for the table and the order", () => {
     looked(low.systems[0]!.address);
   });
 
-  it("gives every number a class, marked likely for mass code d while no star of the boxel is scanned", () => {
+  it("gives every number a class, and says likely only where the star sits near a class limit", () => {
     const set = boxelStarSet(prefix, highest, null, new Map())!;
     expect(set.witnesses).toBe(0);
     expect(set.stars.size).toBe(highest + 1);
-    for (const s of low.systems) expect(set.stars.get(s.n)!.cls, `-${s.n}`).toBe(s.cls);
+    // Every class is the dice's own, but for a star so near a limit that the next class is the likelier one out there.
+    for (const s of low.systems) {
+      const star = set.stars.get(s.n)!;
+      if (star.cls !== s.cls) expect(star, `-${s.n}`).toMatchObject({ likely: true });
+    }
     // Under 1.44 solar masses: the boxel's place (33,000 ly from Sol) adds no doubt of its own.
     const light = (s: BoxelStar) => s.alive && s.real.stellarMass < 1.44;
     const calm = low.systems.find((s) => s.calm && light(s))!.n;
@@ -249,23 +262,27 @@ describe("a boxel's predicted stars for the table and the order", () => {
     // star this light: still itself (§3x).
     expect(noAge(set.stars.get(calm))).toEqual({
       cls: set.stars.get(calm)!.cls,
-      right: 0.94,
+      right: set.stars.get(calm)!.right,
       alive: 0.99,
       aged: "height",
       window: "disc",
-      likely: true,
       scoop: 0.99,
     });
-    // A young system's age is on its own dice: its star is still itself; its class is right less often (one young
-    // system in nine reads its temperature some rolls later).
-    expect(set.stars.get(young)).toMatchObject({ cls: set.stars.get(young)!.cls, alive: 0.98, aged: "dice", likely: true });
-    expect(set.stars.get(young)!.right).toBeCloseTo(0.94 * 0.93, 12);
+    expect(set.stars.get(calm)!.right).toBeGreaterThan(0.98);
+    // A young system's age is on its own dice: its star is still itself.
+    expect(set.stars.get(young)).toMatchObject({ alive: 0.98, aged: "dice" });
+    // Told as likely where the class or the star itself holds for under 95 %, and only there.
+    for (const s of living) {
+      const star = set.stars.get(s.n)!;
+      expect(star.likely ?? false, `-${s.n}`).toBe(Math.min(star.right, star.alive!) < 0.95);
+    }
+    const sure = [...set.stars.values()].filter((s) => !s.likely).length;
+    expect(sure).toBeGreaterThan(set.stars.size / 3);
     // From 1.44 solar masses up, one boxel in seventeen out there replaces the star by a small one.
     const heavy = low.systems.find((s) => s.calm && s.alive && s.real.stellarMass >= 1.45)!.n;
     expect(set.stars.get(heavy)).toMatchObject({ alive: 0.93, aged: "height", window: "disc" });
     expect(set.replaced).toEqual({ heavy: null, light: null });
     expect(set.window).toBeNull();
-    expect(STAR_CLASS_SHARE.d!.right).toBeLessThan(STAR_CLASS_SURE);
   });
 
   it("is sharpened by his scans of the boxel's arrival stars", () => {
@@ -278,17 +295,27 @@ describe("a boxel's predicted stars for the table and the order", () => {
     const calm = low.systems.find((s) => s.calm && s.alive)!.n;
     expect(noAge(set.stars.get(calm))).toEqual({
       cls: set.stars.get(calm)!.cls,
-      right: 0.978,
+      right: 0.998,
       alive: 0.97,
       aged: "height",
       window: "disc",
-      sharpened: true,
+      digit: set.stars.get(calm)!.digit,
+      digitRight: set.stars.get(calm)!.digitRight,
+      sharpened: "scans",
       scoop: 0.98,
     });
+    // The digit is told, and it is the real star's: its temperature within the class, in tenths.
+    const told = living.filter((s) => s.calm && set.stars.get(s.n)!.digit != null);
+    expect(told.length).toBeGreaterThan(5);
+    const limits: Record<string, readonly [number, number]> = { K: [3700, 5200], G: [5200, 6000], F: [6000, 7500], A: [7500, 10000] };
+    for (const s of told) {
+      const [from, to] = limits[s.real.starType]!;
+      expect(set.stars.get(s.n)!.digit, `-${s.n}`).toBe(Math.floor((10 * (to - s.real.temperature)) / (to - from)));
+    }
     // A dead star's scan says nothing about the boxel.
     const dead = boxelStarSet(prefix, highest, null, new Map([[living[0]!.n, { ...living[0]!.real, starType: "N" }]]))!;
     expect(dead.witnesses).toBe(0);
-    expect(dead.stars.get(calm)!.likely).toBe(true);
+    expect(dead.stars.get(calm)!.sharpened).toBeUndefined();
   });
 
   it("predicts nothing where the boxel cannot be placed", () => {
@@ -305,7 +332,7 @@ describe("a boxel's predicted stars for the table and the order", () => {
     expect(g.alive).toBeUndefined();
     // Wregoe AA-A c is a 40 ly cube 1,067 ly from Sol: out of the Bubble.
     setBoxelSectorSource((s) => (s === "Wregoe" ? [39, 32, 18] : null));
-    expect(boxelStarSet("Wregoe AA-A c", 5, null, new Map())!.stars.get(3)).toMatchObject({ right: 0.964, alive: 0.99 });
+    expect(boxelStarSet("Wregoe AA-A c", 5, null, new Map())!.stars.get(3)).toMatchObject({ right: 0.998, alive: 0.99 });
     expect(boxelStarSet("Wregoe AA-A c", 5, null, new Map())!.stars.get(3)!.likely).toBeUndefined();
   });
 

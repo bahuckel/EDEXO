@@ -41,6 +41,12 @@ const keyText = (key: string, sub?: string): [string, string] => {
 };
 const pctText = (share: number) => `${Math.max(1, Math.round(share * 100))} %`;
 
+/** A share as a whole per cent; from 99 on with its first decimal, so 99.7 is not told as 100. */
+const pctFine = (share: number): string =>
+  share >= 0.99 && share < 1 ? (Math.floor(share * 1000) / 10).toFixed(1) : String(Math.round(share * 100));
+/** The class with its digit where that is told: "G2". */
+export const predictedClassText = (p: PredictedStarDTO): string => `${p.cls}${p.digit ?? ""}`;
+
 /** A kind of the check file's score (procgenChecks.ts ProcgenKindScore) as a heading: "Black hole", "K star". */
 export function predictedKindLabel(kind: string): string {
   const t = kind in STAGE_TEXT ? STAGE_TEXT[kind as keyof typeof STAGE_TEXT][0] : kind === "L/T/Y" ? "brown dwarf (L, T, Y)" : `${kind} star`;
@@ -59,7 +65,7 @@ export function oddsText(p: PredictedStarDTO): string {
 function oddsCell(p: PredictedStarDTO): { text: string; short: string } {
   const odds = p.odds!;
   const top = odds[0]!;
-  const [long, short] = keyText(top.key, p.sub);
+  const [long, short] = top.key === p.cls ? [predictedClassText(p), predictedClassText(p)] : keyText(top.key, p.sub);
   const unsure = top.share < 0.95;
   // A young b / c star names its T Tauri share too (owner 2026-12-01: "M? 94 % · T Tauri 6 %").
   const rare = odds.slice(1).find((o) => (RARE_KEYS.has(o.key) || (p.youngTTauri && o.key === "TTS")) && o.share >= 0.05);
@@ -81,6 +87,18 @@ const AGE_SEEN_TEXT: Record<NonNullable<PredictedStarDTO["ageSeen"]>, string> = 
   none: "No known system of the boxel shows its age window, so these are the odds of every such system; a Spansh look-up of the boxel may sharpen them.",
 };
 
+/** What a boxel's age window stands on ({@link PredictedStarDTO.agedBy}). */
+const AGED_BY_TEXT: Record<NonNullable<PredictedStarDTO["agedBy"]> | "scans", string> = {
+  scans: "the ages of the systems you scanned in this boxel",
+  ages: "the ages of the systems commanders scanned in this boxel",
+  types: "what is known of this boxel's other stars",
+};
+/** Whose stars showed the boxel's metallicity ({@link PredictedStarDTO.sharpened}). */
+const SHARPENED_TEXT: Record<NonNullable<PredictedStarDTO["sharpened"]>, string> = {
+  scans: "read with this boxel's metallicity, from an arrival star you scanned in it",
+  others: "read with this boxel's metallicity, from arrival stars other commanders scanned in it",
+};
+
 /**
  * A star nobody has recorded, as its system's address predicts it (shared/stellarClass.ts; owner, 2026-11-24: "show
  * threshold and mark predicted"): the class, or what the system's age has made of the star, with a "?" while it is
@@ -100,17 +118,15 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
       ? "its age is on the system's own dice"
       : p.aged === "height"
         ? `its age is not known, but ${p.chance != null ? `${pct(p.chance)} % of the ages` : "every age"} a system can have ${where} give${p.chance != null ? "" : "s"} this answer`
-        : `its age follows from the ages of the systems you scanned in this boxel${p.chance != null ? ` (${pct(p.chance)} % of the ages they leave give this answer)` : ""}`;
+        : `its age follows from ${AGED_BY_TEXT[p.agedBy ?? "scans"]}${p.chance != null ? ` (${pct(p.chance)} % of the ages they leave give this answer)` : ""}`;
   if (p.noScoop) {
-    // 99.7 % would round to "100 %": one decimal from 99 % up.
-    const share = p.right >= 0.99 && p.right < 1 ? (Math.floor(p.right * 1000) / 10).toFixed(1) : String(pct(p.right));
     return {
       text: `not scoopable${mark}`,
       short: `no scoop${mark}`,
       title: [
         `${how} from the system's address, not seen by anyone: not a star to scoop.`,
         "A brown dwarf (L, T or Y) most often, now and then a T Tauri star; which one the address does not tell.",
-        `Right for about ${share} % of such answers.`,
+        `Right for about ${pctFine(p.right)} % of such answers.`,
         p.likely ? "Born near the mass of an M dwarf: about one in eight is one, and that can be scooped." : "",
       ]
         .filter(Boolean)
@@ -170,12 +186,15 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
   }
   const alive = p.alive ?? 1;
   return {
-    text: `${p.cls}${mark}`,
-    short: `${p.cls}${mark}`,
+    text: `${predictedClassText(p)}${mark}`,
+    short: `${predictedClassText(p)}${mark}`,
     title: [
-      `${how} from the system's address, not seen by anyone: class ${p.cls}${p.aged ? "" : " if the star is still on the main sequence"}.`,
-      `Right for about ${pct(p.right)} % of such stars${p.sharpened ? ", sharpened by an arrival star you scanned in this boxel" : ""}.`,
-      p.likely ? "Scan one arrival star of this boxel and the rest of it gets sharper." : "",
+      `${how} from the system's address, not seen by anyone: class ${predictedClassText(p)}${p.aged ? "" : " if the star is still on the main sequence"}.`,
+      `${p.cls} is right for about ${pctFine(p.right)} % of such stars${p.sharpened ? `, ${SHARPENED_TEXT[p.sharpened]}` : ""}.`,
+      p.digit != null
+        ? `The ${p.digit} is how hot it is within its class (0 the hottest, 9 the coolest), right for about ${pct(p.digitRight ?? 0)} %.`
+        : "",
+      p.likely && !p.sharpened ? "Scan one arrival star of this boxel and the rest of it gets sharper." : "",
       p.aged
         ? `The star should still be itself: ${age} (right for about ${pct(alive)} %).`
         : `About ${Math.max(1, pct(1 - alive))} % of arrival stars like this one are something else by now (a dead star, a giant, a T Tauri star, a small star in its place).`,

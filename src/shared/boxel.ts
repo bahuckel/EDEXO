@@ -146,16 +146,30 @@ export interface PredictedStarDTO {
   alive?: number;
   /** Right for under 95 %: shown as likely, not as predicted. */
   likely?: boolean;
-  /** One of his own scans in the boxel showed the boxel's temperature factor, which sharpens every other star's. */
-  sharpened?: boolean;
+  /**
+   * The class's digit ("G2"), 0 the hottest and 9 the coolest, and how often class and digit are both right: told from
+   * nine times in ten (shared/stellarClassOdds.ts).
+   */
+  digit?: number;
+  digitRight?: number;
+  /**
+   * The boxel's temperature factor (its metallicity) is known, which sharpens every star's class: from his own scans in
+   * the boxel, or from other commanders' ("others", the app's file).
+   */
+  sharpened?: "scans" | "others";
   /**
    * What the answer stands on besides the address. The system's age: its own dice (a young system), the boxel's
-   * age window from his scans ("base"), or every window a boxel at its height can have ("height": under 1,000 ly
+   * age window from scans or its known stars ("base", {@link agedBy}), or every window a boxel at its height can have ("height": under 1,000 ly
    * from the galaxy's plane the disc's, from there the old boxels' wide one). Or the boxel replacing such stars at
    * any age: his scans in the boxel show it ("kind"), the boxels round it do (other commanders' scans or his:
    * "near"), or its place does (this close to Sol or to the galaxy's centre: "place"; in the void cross: "cross").
    */
   aged?: "dice" | "base" | "height" | "kind" | "near" | "place" | "cross";
+  /**
+   * With `aged` "base": what the window stands on besides his own scans, the ages other commanders scanned in the boxel
+   * or the types of its known main stars. Absent: his own scans alone.
+   */
+  agedBy?: "ages" | "types";
   /**
    * The age says the star is no longer itself: a small star in its place, a giant, a white dwarf, a neutron star,
    * or (mass code e) a neutron star or black hole. Or the boxel replaces such stars: by small ones, and in mass code

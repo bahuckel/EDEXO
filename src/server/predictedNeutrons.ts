@@ -21,7 +21,7 @@
 import { closeSync, existsSync, fstatSync, openSync, readSync } from "node:fs";
 import path from "node:path";
 import type { Vec3 } from "../shared/boxelOrder.js";
-import { proceduralSystemName } from "../shared/id64.js";
+import { id64Boxel, proceduralSystemName } from "../shared/id64.js";
 import { SECTOR_ORIGIN, SECTOR_SIZE_LY } from "../shared/sectorName.js";
 import { boxelFrame, likelyBoxelKind, predictBoxelPlacement, systemRolls, systemRollsParts } from "../shared/stellarPlacement.js";
 import {
@@ -176,6 +176,45 @@ export class BoxelFacts {
     if (this.cache.size >= CELL_CACHE) this.cache.delete(this.cache.keys().next().value!);
     this.cache.set(k, out);
     return out;
+  }
+
+  /**
+   * The scanned ages of one boxel (`base`: its system 0's address). Read past the others of its sector cell without
+   * keeping them: a list of boxels from all over would fill the cache a route needs.
+   */
+  readingsOf(base: bigint): { n: number; age: number }[] {
+    const b = id64Boxel(base);
+    const mc = b?.code === "d" ? 3 : b?.code === "e" ? 4 : null;
+    if (!b || mc == null) return [];
+    const side = 128 >> mc;
+    const [sx, sy, sz] = b.sector;
+    const c = this.cells.get(cellKey(sx, sy, sz));
+    if (!c) return [];
+    const [lx, ly, lz] = [b.grid[0] - sx * side, b.grid[1] - sy * side, b.grid[2] - sz * side];
+    const wanted = (lx * side + ly) * side + lz;
+    const buf = Buffer.alloc(c.len);
+    readSync(this.fd, buf, 0, c.len, this.blocksAt + c.off);
+    const cur = { at: 0 };
+    for (const code of [3, 4]) {
+      const count = readVarint(buf, cur);
+      let place = 0;
+      for (let i = 0; i < count; i++) {
+        place += readVarint(buf, cur);
+        const mine = code === mc && place === wanted;
+        if (code === mc && place > wanted) return [];
+        readVarint(buf, cur);
+        const readings: { n: number; age: number }[] = [];
+        for (let r = buf[cur.at++]!; r > 0; r--) {
+          const n = readVarint(buf, cur);
+          const age = readVarint(buf, cur);
+          if (mine) readings.push({ n, age });
+        }
+        if (mine) return readings;
+        for (let s = readVarint(buf, cur); s > 0; s--) readVarint(buf, cur);
+      }
+      if (code === mc) return [];
+    }
+    return [];
   }
 
   close(): void {

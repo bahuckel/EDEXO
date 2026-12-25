@@ -30,7 +30,10 @@ import { boxelArrivalScans, boxelStarCheck, boxelStarSet, setBoxelNebulaSource, 
 import { loadSpatialCatalogue } from "../spatialCatalogue.js";
 import { loadReplacedTable, nearReplaced, noteOwnReplaced, ownReplaced, ownReplacedVersion } from "../boxelReplacedMap.js";
 import { boxelHeliumOf, loadHeliumTable, systemHeliumOf } from "../boxelHelium.js";
-import { boxelMetalOf, loadMetalTable, scansMetalFactor } from "../boxelMetal.js";
+import { boxelMetalOf, fileMetalOf, loadMetalTable, scansMetalFactor } from "../boxelMetal.js";
+import { setBoxelOthersSource } from "../boxelOthers.js";
+import { loadBoxelFacts } from "../predictedNeutrons.js";
+import { MASS_CODE_LETTERS } from "../../shared/boxelAdvice.js";
 import { heliumMetalOf, systemMetalAnswer } from "../systemMetal.js";
 import { logBoxelStarMisses } from "../boxelStarMissLog.js";
 import type { GameStateStore } from "../gameState.js";
@@ -170,6 +173,21 @@ export function registerBoxelRoutes(
     share: (at, prior, exclude) => nearReplaced(loadReplacedTable(ctx.root), at, prior, { exclude, own: ownReplaced() }),
     note: noteOwnReplaced,
     version: ownReplacedVersion,
+  });
+  /*
+    What other commanders' stars say of a boxel he has not scanned (server/boxelOthers.ts): its metallicity, as the
+    table's own column has it, and its systems' ages from the file the predicted neutron stars use. A missing or broken
+    file says nothing.
+  */
+  setBoxelOthersSource({
+    factor: (code, base) => fileMetalOf(loadMetalTable(ctx.root), MASS_CODE_LETTERS.indexOf(code), base),
+    ages: (base) => {
+      try {
+        return loadBoxelFacts(ctx.root)?.readingsOf(base) ?? [];
+      } catch {
+        return [];
+      }
+    },
   });
   /*
     The nebulae, real and procgen (data/exomastery/spatial-catalogue.json): the b and c T Tauri share goes by the

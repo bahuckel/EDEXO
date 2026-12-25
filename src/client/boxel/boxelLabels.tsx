@@ -9,7 +9,7 @@ import { STAR_CLASSES } from "@shared/galaxyTraits";
 import { isStrArr } from "../usePersistedState";
 
 // The words of a predicted star live in shared code now (the server writes them into the procgen check file).
-export { oddsText, predictedStarKeys, predictedStarLabel } from "@shared/predictedStarWords";
+export { oddsText, predictedClassText, predictedStarKeys, predictedStarLabel } from "@shared/predictedStarWords";
 
 export const NOTABLE_LABEL = Object.fromEntries(NOTABLE_KINDS.map((k) => [k.key, k.label])) as Record<
   NotableKind,

@@ -216,8 +216,9 @@ every jump, and the map pin beside a system's name shows it on the galaxy map.
   one field to add a boxel from any of its systems, each boxel's actions behind ⋯ (Fetch from Spansh, run,
   check the end); flown **by number or in the shortest order** from where you are (positions from your
   plotted routes, Spansh and the systems you flew; for a system nobody has flown, the place its address
-  predicts, marked ≈); the star an unrecorded system's address predicts (≈ F, or what it has become by the
-  system's age: ≈ white dwarf, ≈ small star; mass code a: ≈ not scoopable, where the address rules out an M
+  predicts, marked ≈); the star an unrecorded system's address predicts (≈ F3, its digit told where it is sure and a
+  "?" only where the star sits near the next class, read with the boxel's metallicity and the ages and types of its
+  known stars; or what it has become by the system's age: ≈ white dwarf, ≈ small star; mass code a: ≈ not scoopable, where the address rules out an M
   dwarf; mass codes f to h: the odds of each type, Wolf-Rayet with its subtype, Herbig Ae/Be, black hole, O and B,
   carbon giants), with a **scoop dot** after it (green scoopable, purple not, rings for likely), checked against
   the stars you scanned; for a system nobody has scanned, what systems like it hold (**planets 66 % · ≈ 15**:

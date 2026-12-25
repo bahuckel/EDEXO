@@ -130,6 +130,31 @@ describe("the boxel facts table", () => {
   });
 });
 
+describe("one boxel's scanned ages", () => {
+  it("are the ones its sector cell lists, whichever boxel is asked, and none for a boxel not in it", () => {
+    const { cell, place } = placeOf(wideFrame.base);
+    const dir = mkdtempSync(path.join(tmpdir(), "edexo-bxf-"));
+    dirs.push(dir);
+    const file = path.join(dir, "facts.bin");
+    type Row = [number, number, [number, number][], number[]];
+    const before: Row[] = [[0, 300, [], [1, 130, 131]], [place - 1, 301, [[201, 642]], []]];
+    const after: Row[] = [[place + 2, 302, [[202, 644], [5, 12]], [9]]];
+    const e: Row[] = [[0, 9, [[4, 82]], []], [511, 40, [[2, 6], [30, 100]], [2]]];
+    const mine: Row = [place, wideTop, wideReadings.map((r) => [r.n, r.age]), [3, 7, 400]];
+    writeFileSync(file, encodeFacts([{ cell, d: [...before, mine, ...after], e }]));
+    const facts = new BoxelFacts(openSync(file, "r"));
+    const listed = facts.cell(...cell);
+    expect(listed).toHaveLength(6);
+    for (const f of listed) expect(facts.readingsOf(f.base)).toEqual(f.readings);
+    expect(facts.readingsOf(wideFrame.base)).toEqual(wideReadings);
+    // The boxel next to it, the same place in the next sector, and a mass code the table does not hold.
+    expect(facts.readingsOf(wideFrame.base + (1n << 3n))).toEqual([]);
+    expect(facts.readingsOf(wideFrame.base + (1n << 7n))).toEqual([]);
+    expect(facts.readingsOf((wideFrame.base & ~7n) | 2n)).toEqual([]);
+    facts.close();
+  });
+});
+
 describe("a real wide-window boxel's predicted neutron stars", () => {
   const fact = (o: Partial<BoxelFact> = {}): BoxelFact => ({ code: "d", base: wideFrame.base, top: wideTop, readings: [], skip: new Set(), ...o });
   const numberOf = (address: bigint) => Number((address - wideFrame.base) >> wideFrame.shift);

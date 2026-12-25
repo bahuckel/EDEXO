@@ -75,7 +75,7 @@ describe("the Main star column", () => {
     expect(main.value(likely)).toBe("≈ F");
     const title = host.querySelector("[title]")!.getAttribute("title")!;
     expect(title).toContain("Likely from the system's address, not seen by anyone: class F if the star is still on the main sequence.");
-    expect(title).toContain("Right for about 94 % of such stars.");
+    expect(title).toContain("F is right for about 94 % of such stars.");
     expect(title).toContain("Scan one arrival star of this boxel and the rest of it gets sharper.");
     expect(show(row({ predictedStar: { cls: "K", right: 0.964, alive: 0.99 } }))).toBe("≈ K");
     expect(host.querySelector("[title]")!.getAttribute("title")).toContain("Predicted from the system's address");
@@ -105,17 +105,32 @@ describe("the Main star column", () => {
     expect(show(row({ predictedStar: { cls: "A", right: 0.79, stage: "small", aged: "near", likely: true } }))).toBe("≈ small star?");
     expect(host.querySelector("[title]")!.getAttribute("title")).toContain("The boxels round this one replace stars this heavy by small ones, as scans there show (other commanders' or yours), and such boxels come in regions. Right for about 79 % of such answers.");
     // Still itself, and known to be: no "if it is still on the main sequence".
-    expect(show(row({ predictedStar: { cls: "F", right: 0.978, alive: 0.95, aged: "dice", sharpened: true } }))).toBe("≈ F");
+    expect(show(row({ predictedStar: { cls: "F", right: 0.978, alive: 0.95, aged: "dice", sharpened: "scans" } }))).toBe("≈ F");
     const itself = host.querySelector("[title]")!.getAttribute("title")!;
-    expect(itself).toContain("not seen by anyone: class F. Right for about 98 % of such stars, sharpened by an arrival star you scanned in this boxel.");
+    expect(itself).toContain("not seen by anyone: class F. F is right for about 98 % of such stars, read with this boxel's metallicity, from an arrival star you scanned in it.");
     expect(itself).toContain("The star should still be itself: its age is on the system's own dice (right for about 95 %).");
     expect(itself).not.toContain("something else by now");
+  });
+
+  it("names the digit where it is told, and whose stars told the metallicity and the age", () => {
+    const title = () => host.querySelector("[title]")!.getAttribute("title")!;
+    expect(show(row({ predictedStar: { cls: "G", digit: 2, digitRight: 0.963, right: 0.996, alive: 0.98, aged: "base", agedBy: "ages", sharpened: "others" } }))).toBe("≈ G2");
+    expect(title()).toContain("class G2. G is right for about 99.6 % of such stars, read with this boxel's metallicity, from ");
+    expect(title()).toContain("The 2 is how hot it is within its class (0 the hottest, 9 the coolest), right for about 96 %.");
+    expect(title()).toContain("its age follows from the ages of the systems commanders scanned in this boxel");
+    expect(title()).not.toContain("you scanned");
+    // 0 is a digit too, and a likely class keeps its mark.
+    expect(show(row({ predictedStar: { cls: "F", digit: 0, digitRight: 0.91, right: 0.93, likely: true } }))).toBe("≈ F0?");
+    expect(title()).toContain("Scan one arrival star of this boxel and the rest of it gets sharper.");
+    // What the star has become names no digit of the one it was.
+    expect(show(row({ predictedStar: { cls: "A", digit: 3, digitRight: 0.95, right: 0.97, stage: "neutron", aged: "base", agedBy: "types" } }))).toBe("≈ neutron star");
+    expect(title()).toContain("its age follows from what is known of this boxel's other stars");
   });
 
   it("says when the age comes from the boxel's height, how many of its windows agree, and calls e's young stars T Tauri (§3x)", () => {
     const title = () => host.querySelector("[title]")!.getAttribute("title")!;
     // In the plane: every age a system can have there leaves the star itself.
-    expect(show(row({ predictedStar: { cls: "F", right: 0.978, alive: 0.97, aged: "height", window: "disc", sharpened: true } }))).toBe("≈ F");
+    expect(show(row({ predictedStar: { cls: "F", right: 0.978, alive: 0.97, aged: "height", window: "disc", sharpened: "scans" } }))).toBe("≈ F");
     expect(title()).toContain(
       "The star should still be itself: its age is not known, but every age a system can have under 1,000 ly from the galaxy's plane gives this answer (right for about 97 %).",
     );

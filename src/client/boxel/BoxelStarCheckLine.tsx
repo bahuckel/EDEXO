@@ -5,10 +5,9 @@ import { predictedStarLabel, scannedStarText } from "./boxelLabels";
 const SHOWN = 5;
 
 /**
- * The star predictions checked against your own scans (plan §3 item 4, owner 2026-11-24: "checks itself as he
- * flies"): per ticked boxel, how many of the arrival stars you scanned would have been predicted right from your
- * other scans in that boxel. One short line, the misses and the how on hover (owner 2026-12-05: "needs to go or be A
- * LOT shorter").
+ * The star predictions checked against your own scans: per ticked boxel, how many of the arrival stars you scanned
+ * would have been predicted right from everything else known of that boxel. One short line, the misses and the how on
+ * hover.
  */
 export function BoxelStarCheckLine({
   checks,
@@ -33,7 +32,7 @@ export function BoxelStarCheckLine({
     })
     .filter(Boolean);
   const title = [
-    "Each star you scanned is predicted from your other scans in its boxel, never from its own, and compared with what you found.",
+    "Each star you scanned is predicted from everything else known of its boxel, never from its own scan, and compared with what you found.",
     misses.length ? `Missed: ${misses.join(" ")}` : "",
   ]
     .filter(Boolean)

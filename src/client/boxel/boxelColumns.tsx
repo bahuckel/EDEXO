@@ -22,6 +22,7 @@ import {
   NOTABLE_LABEL,
   oddsText,
   OTHER_STARS_SHOWN,
+  predictedClassText,
   predictedStarLabel,
 } from "./boxelLabels";
 import { Done } from "../ui/glyphs";
@@ -175,12 +176,12 @@ export function boxelColumns({
       key: "main",
       label: "Main star",
       title:
-        "Flown: the arrival star as you scanned it. Not flown: its class in the galaxy index (no luminosity). ≈: recorded nowhere, the class the system's address predicts (mass code a: no class, “not scoopable” where the address says so; mass codes f to h: the likeliest type with its share — Wolf-Rayet, Herbig, black hole, O, B — and a rare one that is not the likeliest). The dot after a predicted star: green scoopable (90 % and more of such stars), a green ring likely scoopable (half and more), a purple ring likely not, purple not scoopable (under 10 %)",
+        "Flown: the arrival star as you scanned it. Not flown: its class in the galaxy index (no luminosity). ≈: recorded nowhere, the class the system's address predicts, with its digit where that is sure (F3: 0 the hottest, 9 the coolest; mass code a: no class, “not scoopable” where the address says so; mass codes f to h: the likeliest type with its share — Wolf-Rayet, Herbig, black hole, O, B — and a rare one that is not the likeliest). The dot after a predicted star: green scoopable (90 % and more of such stars), a green ring likely scoopable (half and more), a purple ring likely not, purple not scoopable (under 10 %)",
       // The CSV: a prediction with odds lists them ("≈ Wolf-Rayet (WO) 61 %, B 20 %, …").
       value: (r) =>
         r.mainStar ??
         (r.predictedStar
-          ? `≈ ${r.predictedStar.noScoop ? "not scoopable" : r.predictedStar.odds?.length ? oddsText(r.predictedStar) : (r.predictedStar.stage ?? r.predictedStar.cls)}${r.predictedStar.noScoop || !scoopMark(r.predictedStar) ? "" : ` · ${scoopMark(r.predictedStar)!.text}`}`
+          ? `≈ ${r.predictedStar.noScoop ? "not scoopable" : r.predictedStar.odds?.length ? oddsText(r.predictedStar) : (r.predictedStar.stage ?? predictedClassText(r.predictedStar))}${r.predictedStar.noScoop || !scoopMark(r.predictedStar) ? "" : ` · ${scoopMark(r.predictedStar)!.text}`}`
           : null),
       sortValue: mainStarSortKey,
       render: (r) => {

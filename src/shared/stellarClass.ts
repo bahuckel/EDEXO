@@ -23,7 +23,7 @@
  *   boxel's height still tells which kind it has (under 1,000 ly from the plane the disc's, from there the wide
  *   one), and the stage is the one most of that kind's windows give, with how many do ({@link boxelAgeWindows}); one
  *   scanned system then narrows the base to one or two. Where no kind is known (mass codes b and c) the class is
- *   the one the star has if it is still on the main sequence; {@link STAR_CLASS_SHARE} says how often it is.
+ *   the one the star has if it is still on the main sequence; {@link STAR_CLASS_ALIVE} says how often it is.
  *
  * And one more thing it cannot know from the address: the boxel's own temperature factor. Every star of one boxel
  * is off by the same few parts in a thousand to two in a hundred (a quarter of the boxels far from the galaxy's
@@ -54,9 +54,9 @@ export type { ArrivalStarScan } from "./stellarScoop.js";
 /** Main-sequence classes, coolest first, and the whole kelvin each of the hotter ones starts at. */
 export const MAIN_SEQUENCE = ["M", "K", "G", "F", "A", "B", "O"] as const;
 export type MainSequenceClass = (typeof MAIN_SEQUENCE)[number];
-const CLASS_FROM_KELVIN = [3700, 5200, 6000, 7500, 10000, 33000] as const;
+export const CLASS_FROM_KELVIN = [3700, 5200, 6000, 7500, 10000, 33000] as const;
 /** Under this many kelvin the star is a brown dwarf of class L (mass code b: L up to 1,999 K, M from 2,000). */
-const CLASS_M_FROM_KELVIN = 2000;
+export const CLASS_M_FROM_KELVIN = 2000;
 /** The class a star still itself can have: the main sequence, or L when it is too cool for M. */
 export type StarClass = MainSequenceClass | "L";
 
@@ -172,6 +172,8 @@ export interface AgeWindows {
   kind: WindowKind;
   ranges: (readonly [width: number, low: number, high: number])[];
   fromScans: boolean;
+  /** The types of the boxel's other main stars narrowed it (shared/stellarNeighbours.ts). */
+  fromTypes?: true;
   sureOnly: boolean;
 }
 export function boxelAgeWindows(code: MassCode, centreY: number, readings: readonly AgeReading[]): AgeWindows | null {
@@ -198,30 +200,17 @@ export function boxelAgeWindows(code: MassCode, centreY: number, readings: reado
 }
 
 /**
- * As measured on unfitted stars, per mass code. `alive`: arrival stars that are still themselves (Spansh, 380,000
+ * The mass codes with a class rule, and the share of their arrival stars that are still themselves (Spansh, 380,000
  * systems per code; the rest are dead stars, giants, T Tauri stars, small stars in their place), with the stars a
- * boxel replaces (replacedShare (stellarReplaced.ts)) taken out: they are counted by the boxel's place. `right`: of
- * those, the share whose class the address gives, 22,000 ly and more from the galaxy's centre (the lower of the
- * EDDN and Spansh figures). `sharpened`: the same with the boxel's factor read off one scanned star (the lower of
- * the two again); null where the factor brings nothing (e: the class is right either way). `young`: what a young
- * system's class keeps of that (about one young system in nine of d and e reads its temperature some rolls later,
- * which is not worked out: the app's own code on the EDDN year's arrival stars, young class right 91.4 % sharpened
- * and 88.6 % without in d, 94 % in e; docs/perf/ggg-study-23112026/forge_miss_judge.ts, §3x). For b and c it goes by
- * the distance from Sol and is in {@link YOUNG_T_TAURI}.
+ * boxel replaces (replacedShare (stellarReplaced.ts)) taken out: they are counted by the boxel's place. How sure the
+ * class is goes by the star (shared/stellarClassOdds.ts).
  */
-export const STAR_CLASS_SHARE: Partial<
-  Record<MassCode, { alive: number; right: number; sharpened: number | null; young: number }>
-> = {
-  b: { alive: 0.98, right: 0.996, sharpened: 0.998, young: 1 },
-  c: { alive: 0.99, right: 0.964, sharpened: 0.985, young: 1 },
-  d: { alive: 0.85, right: 0.94, sharpened: 0.978, young: 0.93 },
-  e: { alive: 0.62, right: 0.993, sharpened: null, young: 0.947 },
-};
+export const STAR_CLASS_ALIVE: Partial<Record<MassCode, number>> = { b: 0.98, c: 0.99, d: 0.85, e: 0.62 };
 
 /**
  * Mass codes d and e when the star's age is not told (no window and no reading settles it): how often the star is
  * still itself goes by the boxel's height and the system's age path, not the mass code's one share in
- * {@link STAR_CLASS_SHARE} (plan-01122026-queue item 1, the "wall"; docs/perf/procgen-sample-01122026/
+ * {@link STAR_CLASS_ALIVE} (plan-01122026-queue item 1, the "wall"; docs/perf/procgen-sample-01122026/
  * unaged_alive.py). The app's own check on 10,000 EDDN-scanned boxels, systems whose every body was scanned (fewer
  * neutron-route jumps): in the old zone (|centre| from 1,024 ly, {@link windowKindAt}) about a quarter of them are
  * still themselves in d and e alike, against 85 and 62 % shown before; in the disc a path A star nearly always, an
@@ -267,15 +256,12 @@ export const STAR_STAGE_SHARE: Partial<
  * distance from Sol (plan-01122026-queue item 0; not by the galactic centre, little by the height): of the
  * EDDN year's arrival stars on the young path (b 1,307,974, c 1,147,142), within 250 ly of Sol 22 / 24 % are T Tauri
  * stars, 1,000-2,000 ly 12.5 / 11.9 %, 2,000-10,000 ly 3-6 %, beyond 10,000 ly about 1 %; on path A or old 0.4 % even
- * near Sol. The young main-sequence stars' class goes the same way (the app's own check on 3,000 EDDN-scanned boxels
- * of each: c right 89.0 % within 1,000 ly, 92.6 % to 2,000, 97-99.6 % beyond; b 98.1 % within 1,000, 99-100 %
- * beyond; calm ones 99.4-100 % everywhere). Each entry: [up to this many ly from Sol, the T Tauri share, the class
- * share kept]. A young b or c star is shown as likely with its T Tauri share in its odds where that share is 2 % or
- * more (owner 2026-12-01: "build the likely with T Tauri odds change"; "Measure on EDDN, then tune").
+ * near Sol. Each entry: [up to this many ly from Sol, the T Tauri share]. A young b or c star is shown as likely with
+ * its T Tauri share in its odds where that share is 2 % or more.
  */
-export const YOUNG_T_TAURI: Partial<Record<MassCode, readonly (readonly [number, number, number])[]>> = {
-  b: [[250, 0.221, 0.981], [500, 0.203, 0.981], [1000, 0.18, 0.981], [2000, 0.125, 1], [3500, 0.059, 1], [5000, 0.044, 1], [7500, 0.058, 1], [10000, 0.04, 1], [Infinity, 0.009, 1]],
-  c: [[250, 0.235, 0.89], [500, 0.195, 0.89], [1000, 0.171, 0.89], [2000, 0.119, 0.926], [3500, 0.055, 0.97], [5000, 0.036, 0.97], [7500, 0.038, 0.97], [10000, 0.029, 0.97], [Infinity, 0.006, 1]],
+export const YOUNG_T_TAURI: Partial<Record<MassCode, readonly (readonly [number, number])[]>> = {
+  b: [[250, 0.221], [500, 0.203], [1000, 0.18], [2000, 0.125], [3500, 0.059], [5000, 0.044], [7500, 0.058], [10000, 0.04], [Infinity, 0.009]],
+  c: [[250, 0.235], [500, 0.195], [1000, 0.171], [2000, 0.119], [3500, 0.055], [5000, 0.036], [7500, 0.038], [10000, 0.029], [Infinity, 0.006]],
 };
 /** Under this share a young star is told as usual (the T Tauri chance is too small to change the answer). */
 export const YOUNG_T_TAURI_FROM = 0.02;
@@ -284,11 +270,6 @@ export const YOUNG_T_TAURI_FROM = 0.02;
 export function youngTTauriShare(code: MassCode, fromSolLy: number): number | null {
   const t = YOUNG_T_TAURI[code];
   return t ? (t.find(([upTo]) => fromSolLy <= upTo)?.[1] ?? null) : null;
-}
-
-/** The share of a young-path main-sequence star's class the address keeps, at `fromSolLy`; 1 where not measured. */
-export function youngClassKeep(code: MassCode, fromSolLy: number): number {
-  return YOUNG_T_TAURI[code]?.find(([upTo]) => fromSolLy <= upTo)?.[2] ?? 1;
 }
 
 /**
@@ -328,7 +309,7 @@ export function stageAt(code: MassCode, birthMass: number, age: number): StarSta
  * phase is summed in the order the formula always used, so the limit is the same number to the last bit.
  */
 const lifeLimitCache = new Map<number, readonly [number, number, number]>();
-function lifeLimits(birthMass: number): readonly [number, number, number] {
+export function lifeLimits(birthMass: number): readonly [number, number, number] {
   let hit = lifeLimitCache.get(birthMass);
   if (!hit) {
     const length = mainSequenceMy(birthMass);
@@ -385,7 +366,7 @@ export const YOUNG_RULE_FROM_MASS = 238;
  */
 export function replacedYoungAge(address: bigint, code: MassCode, after: number): number | null {
   if (code !== "d" || !Number.isInteger(after) || after < 0) return null;
-  const v = systemRolls(address, Math.max(after + 3, 4));
+  const v = systemRolls(address, rollsNeeded(after));
   if (agePathOfRolls(v) !== "young") return null;
   const small = SMALL_STAR_MASS[0] + (v[after + 1]! % SMALL_STAR_MASS[1]);
   if (small < YOUNG_RULE_FROM_MASS) return null;
@@ -400,12 +381,12 @@ export function replacedYoungAge(address: bigint, code: MassCode, after: number)
  */
 export function systemAges(address: bigint, code: MassCode, after: number, window?: AgeWindow | null): number[] {
   if (!Number.isInteger(after) || after < 0) return [];
-  // At least rolls 0-3: an old system's age reads roll 3 whatever `after` is (callers that only want the stage pass 0).
+  // An old system's age reads roll 3 whatever `after` is (callers that only want the stage pass 0).
   return systemAgesFrom(systemRolls(address, rollsNeeded(after)), code, after, window);
 }
 
 /** How many of a system's rolls its star and age read once it is placed at `after`. */
-const rollsNeeded = (after: number): number => Math.max(after + 3, 4);
+const rollsNeeded = (after: number): number => after + 4;
 
 /** {@link systemAges} from the system's rolls (at least {@link rollsNeeded}), worked out once by the caller. */
 function systemAgesFrom(v: readonly number[], code: MassCode, after: number, window?: AgeWindow | null): number[] {
@@ -501,6 +482,8 @@ export interface PredictedStar {
   temperature: number;
   /** Birth mass, solar masses. */
   solarMasses: number;
+  /** The dice the class was read off, for how sure it is (shared/stellarClassOdds.ts). */
+  dice: StarDice;
   /**
    * How the system's age is known, when it is: "dice" (a young system's own), "base" (the boxel's age window, from
    * scans) or "height" (every window a boxel at its height can have, {@link boxelAgeWindows}); absent when it is
@@ -558,33 +541,37 @@ function stageCounts(
   return counts;
 }
 
-/** The star's own rolls: birth mass, the temperature before the boxel's factor, and whether its path is a calm one. */
-export function starDice(
-  address: bigint,
-  code: MassCode,
-  after: number,
-): { birthMass: number; temperature: number; calm: boolean } | null {
+/**
+ * The star's own rolls: birth mass, the temperature before the boxel's factor (and `base`, the one its birth mass has
+ * at a roll of 1), and whether its path is a calm one.
+ */
+export interface StarDice {
+  birthMass: number;
+  temperature: number;
+  base: number;
+  calm: boolean;
+}
+export function starDice(address: bigint, code: MassCode, after: number): StarDice | null {
   if (!MASS_BAND[code] || !Number.isInteger(after) || after < 0) return null;
-  return starDiceFrom(systemRolls(address, after + 3), code, after);
+  return starDiceFrom(systemRolls(address, rollsNeeded(after)), code, after);
 }
 
-/** {@link starDice} from the system's rolls (at least `after + 3`), worked out once by the caller. */
-function starDiceFrom(
-  v: readonly number[],
-  code: MassCode,
-  after: number,
-): { birthMass: number; temperature: number; calm: boolean } | null {
+/** {@link starDice} from the system's rolls (at least {@link rollsNeeded}), worked out once by the caller. */
+function starDiceFrom(v: readonly number[], code: MassCode, after: number): StarDice | null {
   const band = MASS_BAND[code];
   if (!band || !Number.isInteger(after) || after < 0) return null;
   const birthMass = band[0] + (v[0]! % band[1]);
   const base = BASE_TEMPERATURE[birthMass - BASE_TEMPERATURE_FIRST_MASS];
   if (base == null) return null;
-  // A young system of mass code d and up rolls once more first (its age), and about one in ten of any mass code
-  // rolls a few more (not worked out), so it makes a poorer witness.
+  // A young system of mass code d and up rolls once more first (its age), and a mass code e star born heavy enough for
+  // a Herbig one rolls for that before either (E_HEAVY_YOUNG_FROM): with it 89 % of the calm ones scanned have the
+  // temperature told and 83 % of the young, against 39 and 44 without. Some young ones of any mass code read a later
+  // roll that is not worked out (shared/stellarClassOdds.ts), so a young star makes a poorer witness.
   const young = agePathOfRolls(v) === "young";
-  const late = young && MASS_CODE_LETTERS.indexOf(code) >= 3 ? 1 : 0;
+  const late =
+    (young && MASS_CODE_LETTERS.indexOf(code) >= 3 ? 1 : 0) + (code === "e" && birthMass >= E_HEAVY_YOUNG_FROM ? 1 : 0);
   const factor = 0.9 + (v[after + 1 + late]! % FACTOR_SPAN) / FACTOR_UNIT;
-  return { birthMass, temperature: base * factor, calm: !young };
+  return { birthMass, temperature: base * factor, base, calm: !young };
 }
 
 /**
@@ -595,7 +582,7 @@ function starDiceFrom(
  * `windows`: with no settled window, the windows the boxel's height and any readings leave ({@link boxelAgeWindows}):
  * the stage most of their ages give, with its `chance` when not all do. Null for a mass code without a rule.
  * `rolls`: the system's rolls when the caller already has them (`systemRolls(address, n)` with n at least
- * `max(after + 3, 4)`); they are worked out once here otherwise.
+ * `after + 4`); they are worked out once here otherwise.
  */
 export function predictArrivalStar(
   address: bigint,
@@ -613,7 +600,7 @@ export function predictArrivalStar(
 
 /**
  * {@link predictArrivalStar} from the system's rolls alone (`systemRolls` or `systemRollsParts`, at least
- * `max(after + 3, 4)` of them): for loops over whole boxels that never build the address as a BigInt.
+ * `after + 4` of them): for loops over whole boxels that never build the address as a BigInt.
  */
 export function predictArrivalStarFromRolls(
   v: readonly number[],
@@ -627,7 +614,12 @@ export function predictArrivalStarFromRolls(
   const dice = starDiceFrom(v, code, after);
   if (!dice) return null;
   const temperature = Math.floor(dice.temperature * boxelFactor);
-  const star: PredictedStar = { cls: mainSequenceClassAt(temperature), temperature, solarMasses: dice.birthMass / 256 };
+  const star: PredictedStar = {
+    cls: mainSequenceClassAt(temperature),
+    temperature,
+    solarMasses: dice.birthMass / 256,
+    dice,
+  };
   const aged = agedStage(v, code, after, dice, window, windows);
   return aged ? { ...star, ...aged } : star;
 }

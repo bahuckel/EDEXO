@@ -5,7 +5,7 @@
  */
 import { type MassCode } from "./boxelAdvice.js";
 import { systemRolls } from "./stellarPlacement.js";
-import { FACTOR_MAX, FACTOR_MIN, MAIN_SEQUENCE, STAR_CLASS_SHARE, starDice } from "./stellarClass.js";
+import { FACTOR_MAX, FACTOR_MIN, MAIN_SEQUENCE, starDice } from "./stellarClass.js";
 
 /**
  * Mass code a's arrival star is a brown dwarf (L, T, Y) or a T Tauri star, and an M dwarf for only about one system
@@ -45,6 +45,9 @@ export interface ArrivalStarScan {
   age?: number;
 }
 
+/** The mass codes whose stars' class the boxel's factor sharpens; e's is as right without it. */
+export const SHARPENED_CODES: readonly MassCode[] = ["b", "c", "d"];
+
 /**
  * What a scanned arrival star says about its boxel's temperature factor: its real temperature over the predicted
  * one. Null when the star tells nothing: a mass code where the factor brings nothing, a star that is not on the
@@ -59,7 +62,7 @@ export function temperatureWitness(
   /** Any code the temperature rule covers (the boxel's metallicity, b to e), not only the ones whose class it sharpens. */
   forMetal = false,
 ): { ratio: number; calm: boolean } | null {
-  if (!forMetal && STAR_CLASS_SHARE[code]?.sharpened == null) return null;
+  if (!forMetal && !SHARPENED_CODES.includes(code)) return null;
   if (!(MAIN_SEQUENCE as readonly string[]).includes(scan.starType)) return null;
   const dice = starDice(address, code, after);
   if (!dice || Math.round(scan.stellarMass * 256) !== dice.birthMass) return null;

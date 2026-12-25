@@ -174,9 +174,8 @@ describe("the shipped boxel metallicity file", () => {
 
 describe("his own scans of a mass code e boxel (owner 2026-12-05: \"No chip on the e-boxel\")", () => {
   it("an e arrival star witnesses the boxel's metallicity, though e star classes do not use it", async () => {
-    const { starDice, STAR_CLASS_SHARE } = await import("../src/shared/stellarClass.js");
+    const { starDice } = await import("../src/shared/stellarClass.js");
     const { temperatureWitness } = await import("../src/shared/stellarScoop.js");
-    expect(STAR_CLASS_SHARE.e?.sharpened).toBeNull();
     // A main-sequence e star with its dice's birth mass, 0.4 % hotter than its dice say: find an address whose dice
     // land in the temperature rule's range.
     let got: { ratio: number; calm: boolean } | null = null;
