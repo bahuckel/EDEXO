@@ -236,8 +236,8 @@ The frame shift drive constants (`src/shared/fsdDrives.ts`) are as published in
 ## Species photographs
 
 `data/species/<genus>/<genus>_photos/` holds 215 images of Elite Dangerous exobiology (each also
-present as a cropped card, a thumbnail and a blurred backdrop, so 860 files). **208 of them were contributed by commanders
-of the Bahuckel clan, by The Stellar Exobiologists Guild and by CMDR Nimblor [TSEG]**; the remaining 7 are sourced from the ED-DSN community, are **not covered by
+present as a cropped card, a thumbnail and a blurred backdrop, so 860 files). **210 of them were contributed by commanders
+of the Bahuckel clan, by The Stellar Exobiologists Guild and by CMDR Nimblor [TSEG]**; the remaining 5 are sourced from the ED-DSN community, are **not covered by
 this project's licences** and are not this project's to sublicense.
 
 ### Telling them apart, in the app and on disk
@@ -260,7 +260,7 @@ commander against each file:
 
 | commander                                     | images |
 | --------------------------------------------- | ------ |
-| Bahuckel — CMDR FALrenica (the project owner) | 168    |
+| Bahuckel — CMDR FALrenica (the project owner) | 170    |
 | Bahuckel — CMDR PhoEniXDFA                    | 7      |
 | Stellar Exobiologists Guild                   | 5      |
 | CMDR Nimblor [TSEG]                           | 28     |
@@ -271,7 +271,7 @@ credited to the wrong person is the one mistake this area of the project cannot 
 
 These replace the ED-DSN images, which are there mainly as placeholders. Anything not listed in the
 manifest is ED-DSN's and carries the standing credit below. **Once a species has a contributed
-photograph, ED-DSN's of that same species is removed from the tree** — 82 were retired this way — so
+photograph, ED-DSN's of that same species is removed from the tree** — 84 were retired this way — so
 the borrowed images shrink as contributed ones arrive. They are also **variant** photographs — the
 exact colour a body grows — which is what lets a card show the plant you are about to walk up to
 rather than one of its siblings.
