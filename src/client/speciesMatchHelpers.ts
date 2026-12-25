@@ -1,3 +1,4 @@
+import { SEVERAL_KINDS } from "@shared/severalKinds";
 import type { CSSProperties } from "react";
 import type {
   BodyComputed,
@@ -124,17 +125,32 @@ export function speciesCaptionParts(
 }
 
 /**
- * The genera of which one body can grow several species, all under one biological signal. Every hot star of the system
- * calls for its own Anemone and all of them grow; of the logged Brain Tree bodies 28 % hold two kinds or more. No other
- * genus was ever sampled twice on one body, Sinuous Tubers aside (3 of 35 bodies: too few to say it).
+ * One genus's species by what tells them apart, for a line that names them side by side: "Aurasus" of "Bacterium
+ * Aurasus", "Roseum" of "Brain Tree Roseum", "Roseum" and "Roseum Bioluminescent" of the two Anemones of that colour.
+ * The words all names end in go, else the words all of them begin with.
  */
-const SEVERAL_KINDS_GENERA = new Set(["anemone", "brain-tree"]);
+export function shortKindNames(names: readonly string[]): (full: string) => string {
+  const words = names.map((n) => n.trim().split(/\s+/));
+  const most = Math.min(...words.map((w) => w.length)) - 1;
+  const shared = (at: (w: string[], i: number) => string | undefined) => {
+    let n = 0;
+    while (n < most && words.every((w) => at(w, n) === at(words[0]!, n))) n++;
+    return n;
+  };
+  if (names.length < 2) return (full) => full;
+  const tail = shared((w, i) => w[w.length - 1 - i]);
+  const head = tail ? 0 : shared((w, i) => w[i]);
+  return (full) => {
+    const w = full.trim().split(/\s+/);
+    return w.slice(head, w.length - tail).join(" ") || full;
+  };
+}
 
 export const SEVERAL_KINDS_LINE = "More than one kind can grow here, each is sampled on its own.";
 
 /** Whether a genus's rows get {@link SEVERAL_KINDS_LINE}: two or more of them shown, and not all sampled yet. */
 export function severalKindsCanGrow(items: BodyComputed["matches"]): boolean {
-  const shown = items.filter((m) => !m.unlikely && SEVERAL_KINDS_GENERA.has(m.entry.genusDataDir));
+  const shown = items.filter((m) => !m.unlikely && SEVERAL_KINDS.has(m.entry.genusDataDir));
   return shown.length > 1 && shown.some((m) => m.organicAnalysisComplete !== true);
 }
 

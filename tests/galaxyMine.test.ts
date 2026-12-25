@@ -25,7 +25,7 @@ import type { JournalLine } from "../src/shared/types.js";
 const TS = "2026-05-05T05:09:05Z";
 const j = (o: Record<string, unknown>) => o as unknown as JournalLine;
 
-const A = { addr: 6914570015099, name: "Test Sector AB-C d1-2", pos: [123.5, -45.25, 678.75] };
+const A = { addr: 38697563000099, name: "Test Sector AB-C d1-2", pos: [123.5, -45.25, 678.75] };
 const B = { addr: 1234567890, name: "Other Sector XY-Z a1", pos: [-500, 10, 900] };
 
 const jump = (s: typeof A, withPos = true) =>

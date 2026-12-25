@@ -390,6 +390,11 @@ input[type="text"]:focus {
   letter-spacing: 0.03em;
   color: var(--text-faint);
 }
+/* What the range leaves out, under the price and as small as its second line. */
+p.payout-further {
+  margin: 0.4rem 0;
+  font-size: var(--fs-xs);
+}
 /* ×5 you would take: the analysis blue */
 .payout-hero--unwalked {
   border-color: rgba(79, 208, 255, 0.5);

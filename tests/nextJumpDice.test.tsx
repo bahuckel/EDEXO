@@ -15,9 +15,9 @@ import type { HudSnapshot } from "../src/client/hud/types";
 import type { NextJumpDiceDTO } from "../src/shared/nextJumpDice.js";
 import type { JournalLine } from "../src/shared/types.js";
 
-// A real procedural pair: the name rebuilds this address (mass code d, system 201).
-const NAME = "Eorgh Prou KN-A d14-201";
-const ADDR = 6914570015099;
+// A procedural pair: the name rebuilds this address (mass code d, system 1126).
+const NAME = "Dehau CG-V d3-1126";
+const ADDR = 38697563000099;
 const ROOT = process.cwd();
 const j = (o: Record<string, unknown>) => o as unknown as JournalLine;
 

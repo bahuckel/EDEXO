@@ -62,25 +62,25 @@ describe("the chips' order and rows", () => {
 describe("age and bodies: his scans, then other commanders' data, then the dice", () => {
   it("a looked-up system's Spansh copy fills in before the dice", () => {
     const s = new GameStateStore();
-    // A real procedural pair (tests/nextJumpDice.test.tsx): the name rebuilds this address.
-    const addr = 6914570015099;
+    // A procedural pair (tests/nextJumpDice.test.tsx): the name rebuilds this address.
+    const addr = 38697563000099;
     s.remoteSystems.set(addr, {
       systemAddress: addr,
-      starSystem: "Eorgh Prou KN-A d14-201",
+      starSystem: "Dehau CG-V d3-1126",
       coords: null,
       fetchedAt: "2026-12-01T00:00:00Z",
       sourceUpdatedAt: null,
-      records: [{ bodyId: 0, bodyName: "Eorgh Prou KN-A d14-201", starType: "M", ageMy: 8420, stellarMass: 0.3, surfaceTemperature: 3000, distanceFromArrivalLs: 0 } as never],
+      records: [{ bodyId: 0, bodyName: "Dehau CG-V d3-1126", starType: "M", ageMy: 8420, stellarMass: 0.3, surfaceTemperature: 3000, distanceFromArrivalLs: 0 } as never],
       bio: [],
       bodyCount: 14,
     });
-    const f = nextJumpDice(s, process.cwd(), "Eorgh Prou KN-A d14-201", addr, null);
+    const f = nextJumpDice(s, process.cwd(), "Dehau CG-V d3-1126", addr, null);
     expect(f.age).toMatchObject({ text: "8,420 My", from: "others" });
     expect(f.age!.title).toContain("Spansh");
     expect(f.bodies).toMatchObject({ text: "14", from: "others" });
     // Birth mass is the dice's only.
     expect(f.birthMass?.from).toBe("dice");
-    const none = nextJumpDice(new GameStateStore(), process.cwd(), "Eorgh Prou KN-A d14-201", addr, null);
+    const none = nextJumpDice(new GameStateStore(), process.cwd(), "Dehau CG-V d3-1126", addr, null);
     expect(none.age?.from).toBe("dice");
     expect(none.bodies?.from).toBe("dice");
   });

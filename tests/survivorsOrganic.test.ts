@@ -11,7 +11,7 @@ import { loadPriceList, lookupPrice } from "../src/server/priceList.js";
 import { getProjectRoot } from "../src/server/paths.js";
 import type { JournalLine } from "../src/shared/types.js";
 
-const SYS = 6914570015099;
+const SYS = 38697563000099;
 const BODY = 3;
 const TS = "2026-05-05T05:09:05Z";
 const j = (o: Record<string, unknown>) => ({ timestamp: TS, ...o }) as unknown as JournalLine;
@@ -21,9 +21,9 @@ const scan = (wasFootfalled: boolean | undefined) =>
   j({
     event: "Scan",
     ScanType: "Detailed",
-    BodyName: "Eorgh Prou KN-A d14-201 B 3",
+    BodyName: "Dehau CG-V d3-1126 B 3",
     BodyID: BODY,
-    StarSystem: "Eorgh Prou KN-A d14-201",
+    StarSystem: "Dehau CG-V d3-1126",
     SystemAddress: SYS,
     PlanetClass: "High metal content body",
     AtmosphereType: "CarbonDioxide",
@@ -52,7 +52,7 @@ const disembark = (onStation = false) =>
 
 function store(wasFootfalled: boolean | undefined, onStation = false) {
   const st = new GameStateStore();
-  st.apply(j({ event: "FSDJump", StarSystem: "Eorgh Prou KN-A d14-201", SystemAddress: SYS }));
+  st.apply(j({ event: "FSDJump", StarSystem: "Dehau CG-V d3-1126", SystemAddress: SYS }));
   st.apply(scan(wasFootfalled));
   st.apply(disembark(onStation));
   return st;

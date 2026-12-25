@@ -21,11 +21,22 @@ async function view(request: APIRequestContext, systemAddress: number | null) {
   expect(r.ok()).toBe(true);
 }
 
+/** The systems of the journal; none while it is still read. */
+async function journalSystems(request: APIRequestContext): Promise<{ starSystem: string; systemAddress: number }[]> {
+  return ((await (await request.get("/api/journal-systems")).json()) as { systems: { starSystem: string; systemAddress: number }[] }).systems;
+}
+
+/** A screen from the cockpit menu: a button on a wide bar, a menu item behind "Menu" below 1,700 px (as in e2e/smoke). */
+async function openFromMenu(page: Page, name: string) {
+  await expect(page.locator(".body-pane, .bio-empty-wrap").first()).toBeVisible({ timeout: 60_000 });
+  const btn = page.getByRole("button", { name, exact: true });
+  if (await btn.isVisible()) return btn.click();
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
 async function systemByName(request: APIRequestContext, name: string): Promise<number> {
-  const snap = (await (await request.get("/api/state")).json()) as {
-    journalSystems?: { starSystem: string; systemAddress: number }[];
-  };
-  const s = snap.journalSystems?.find((x) => x.starSystem === name);
+  const s = (await journalSystems(request)).find((x) => x.starSystem === name);
   expect(s, `${name} in the journal`).toBeTruthy();
   return s!.systemAddress;
 }
@@ -36,14 +47,7 @@ test.beforeAll(async ({ request }) => {
     .toBe(200);
   // The journal is replayed at start: wait for all twelve systems.
   await expect
-    .poll(
-      async () =>
-        ((await (await request.get("/api/state")).json()) as { journalSystems?: unknown[] }).journalSystems
-          ?.length ?? 0,
-      {
-        timeout: 90_000,
-      },
-    )
+    .poll(async () => (await journalSystems(request)).length, { timeout: 90_000 })
     .toBeGreaterThanOrEqual(12);
 });
 
@@ -93,8 +97,7 @@ test("achievements: region cards, a region's sets, and the POI note with no POI 
   const errors = watchErrors(page);
   await view(request, null);
   await page.goto("/");
-  await page.locator(".appbar-menu-btn").click();
-  await page.getByRole("button", { name: "Achievements" }).click();
+  await openFromMenu(page, "Achievements");
   await expect(page.locator(".ach-card")).toHaveCount(43);
   await expect(page.locator(".ach-poi-card")).toBeVisible();
   await page.locator(".ach-card", { hasText: "Inner Orion Spur" }).click();
@@ -150,13 +153,16 @@ test("every HUD overlay page mounts its sections from the hud/ modules", async (
 test("encyclopedia: lists the two species added in 1.2.x", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
-  await page.locator(".appbar-menu-btn").click();
-  await page.getByRole("button", { name: "Encyclopedia" }).click();
-  await expect(page.getByText("Ingensradices Unicus").filter({ visible: true }).first()).toBeVisible();
-  await expect(page.getByText("Crystalline Shards").filter({ visible: true }).first()).toBeVisible();
-  // The Codex map left the Encyclopedia (owner, 2026-09-29): it lives in the galaxy map's Codex mode.
+  await openFromMenu(page, "Encyclopedia");
+  // Cards below the fold are not drawn yet: each is searched for.
+  const search = page.getByRole("searchbox", { name: "Search species or genus" });
+  for (const name of ["Ingensradices Unicus", "Crystalline Shards"]) {
+    await search.fill(name);
+    await expect(page.locator(".encyclopedia-panel .encyclopedia-species-title", { hasText: name }).first()).toBeVisible();
+  }
+  // The Codex map is a mode of the galaxy map, not a button here.
   const head = page.locator(".encyclopedia-panel .modal-head");
-  await expect(head.getByRole("button")).toHaveCount(1); // Close only
+  await expect(head.getByRole("button", { name: /codex/i })).toHaveCount(0);
   await head.screenshot({ path: "build-artifacts/webui-preview/encyclopedia-head.png" });
   expect(errors).toEqual([]);
 });

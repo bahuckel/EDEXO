@@ -5,7 +5,8 @@
  * at a game load, after outfitting and after a repair; during a fight there is `HullDamage` (the hull's health when it
  * crosses a threshold) and `AfmuRepairs` (a module's health after the AFMU), nothing per module per hit. So the hull
  * is live, a module is as of the last Loadout (or AFMU), and the view says so. `Repair` / `RepairAll` set what they
- * name back to whole; a ship swap or a death clears it until the next Loadout.
+ * name back to whole; a ship swap or a death clears it until the next Loadout. `RebootRepair` names the slots it brought
+ * back from nothing, not at what health, and takes that health from other modules.
  *
  * The vehicles the ship carries (1.3.1, owner 2026-10-25: "ship deployed vehicles ... Nomad, Rhino, the SRVs"): an SRV
  * (`LaunchSRV` / `DockSRV` / `SRVDestroyed`, `SRVType` testbuggy = Scarab, combat_multicrew_srv_01 = Scorpion,
@@ -25,6 +26,8 @@ export interface ShipPart {
   group: ShipPartGroup;
   /** 0..1, or null when the journal did not say. */
   health: number | null;
+  /** Was out, and a reboot brought it back at a health the journal does not say (then null above). */
+  rebooted?: true;
 }
 
 export type VehicleKind = "srv" | "fighter" | "slv";
@@ -337,14 +340,26 @@ export function shipDamageAfmu(s: ShipDamageState, j: Record<string, unknown>): 
   const item = (str(j.Module) ?? "").toLowerCase().replace(/^\$|_name;$/g, "");
   const h = num(j.Health);
   if (!item || h == null) return;
-  for (const p of s.parts) if (p.item === item) p.health = h;
+  for (const p of s.parts) if (p.item === item) healthOf(p, h);
+}
+
+/** A part's health is known (again). */
+function healthOf(p: ShipPart, h: number): void {
+  p.health = h;
+  delete p.rebooted;
+}
+
+/** `RebootRepair`: the modules it names (by slot) were out and work again, how well it does not say. */
+export function shipDamageReboot(s: ShipDamageState, j: Record<string, unknown>): void {
+  const slots = new Set((Array.isArray(j.Modules) ? j.Modules : []).map((x) => (str(x) ?? "").toLowerCase()));
+  for (const p of s.parts) if (slots.has(p.slot.toLowerCase())) Object.assign(p, { health: null, rebooted: true });
 }
 
 /** `Repair` (names what it repaired) and `RepairAll` (everything): those parts whole again. */
 export function shipDamageRepair(s: ShipDamageState, j: Record<string, unknown>): void {
   if (j.event === "RepairAll") {
     s.hull = s.hull == null ? null : 1;
-    for (const p of s.parts) if (p.health != null) p.health = 1;
+    for (const p of s.parts) if (p.health != null || p.rebooted) healthOf(p, 1);
     // The vehicles in the hangar are repaired with the ship.
     for (const v of s.vehicles) if (v.state === "docked" && v.hull != null) v.hull = 1;
     return;
@@ -354,7 +369,7 @@ export function shipDamageRepair(s: ShipDamageState, j: Record<string, unknown>)
     if (!it) continue;
     if (it === "hull") s.hull = s.hull == null ? null : 1;
     if (it === "all") shipDamageRepair(s, { event: "RepairAll" });
-    for (const p of s.parts) if (p.item === it && p.health != null) p.health = 1;
+    for (const p of s.parts) if (p.item === it && (p.health != null || p.rebooted)) healthOf(p, 1);
   }
 }
 
@@ -362,6 +377,9 @@ export function shipDamageRepair(s: ShipDamageState, j: Record<string, unknown>)
 export function shipDamageForget(s: ShipDamageState): void {
   Object.assign(s, newShipDamage());
 }
+
+/** A part's colour: one a reboot brought back is hurt, however little is known of it. */
+export const partTier = (p: ShipPart): ReturnType<typeof healthTier> => (p.rebooted ? "warn" : healthTier(p.health));
 
 /** How bad a health is, for the colours: whole, worn (under 80 %), damaged (under 50 %). */
 export function healthTier(h: number | null): "ok" | "warn" | "bad" | "unknown" {
@@ -383,7 +401,7 @@ export function hydrateShipDamage(raw: unknown): ShipDamageState {
   s.loadoutAt = str(o.loadoutAt);
   s.parts = (Array.isArray(o.parts) ? o.parts : [])
     .filter((p): p is ShipPart => !!p && typeof p === "object" && typeof (p as ShipPart).slot === "string" && typeof (p as ShipPart).item === "string")
-    .map((p) => ({ slot: p.slot, item: p.item, label: String(p.label ?? p.item), group: p.group, health: num(p.health) }));
+    .map((p) => ({ slot: p.slot, item: p.item, label: String(p.label ?? p.item), group: p.group, health: num(p.health), ...(p.rebooted === true ? { rebooted: true as const } : {}) }));
   const kinds: VehicleKind[] = ["srv", "fighter", "slv"];
   const states: ShipVehicle["state"][] = ["out", "docked", "destroyed"];
   s.vehicles = (Array.isArray(o.vehicles) ? o.vehicles : [])

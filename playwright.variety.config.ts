@@ -35,6 +35,8 @@ export default defineConfig({
     headless: true,
     viewport: { width: 1500, height: 950 },
     screenshot: "off",
+    // A button that is not there fails in seconds, not at the end of the test's two minutes.
+    actionTimeout: 15_000,
     trace: "retain-on-failure",
   },
   webServer: {

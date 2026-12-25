@@ -126,6 +126,23 @@ export function payoutHeadline(pr: ExoPayoutRangeDTO): {
   };
 }
 
+const FURTHER_KINDS_HINT =
+  "They share one signal and each kind is sampled on its own. The range counts one of them: a sale of two from one body has not been seen in a journal yet.";
+
+/** What the range leaves out: "More than one Anemone can grow here: +7.5M CR each, not counted". */
+function FurtherKinds({ pr, mult }: { pr: ExoPayoutRangeDTO; mult: 1 | 5 }) {
+  return (
+    <>
+      {(pr.furtherKinds ?? []).map((k) => (
+        <p key={k.plant} className="dim tiny payout-further" title={FURTHER_KINDS_HINT}>
+          More than one {k.plant} can grow here: +{fmtCrRangeShort(k.minListCredits * mult, k.maxListCredits * mult)} CR each, not
+          counted
+        </p>
+      ))}
+    </>
+  );
+}
+
 export function ExoPayoutRangePanel({
   pr,
   variant = "popup",
@@ -176,6 +193,7 @@ export function ExoPayoutRangePanel({
               {head.alt.label}: {fmtCrRangeShort(head.alt.min, head.alt.max)} CR
             </span>
           ) : null}
+          <FurtherKinds pr={pr} mult={head.mult} />
         </>
       ) : (
         <div className="exo-payout-v2 payout">
@@ -199,6 +217,7 @@ export function ExoPayoutRangePanel({
               </span>
             ) : null}
           </div>
+          <FurtherKinds pr={pr} mult={head.mult} />
           <div className="facts facts--payout">
             <div className="fact" title={slotHint}>
               <span className="fact-k">Bio signals</span>

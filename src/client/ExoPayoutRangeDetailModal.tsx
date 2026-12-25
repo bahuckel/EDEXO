@@ -109,6 +109,14 @@ export function ExoPayoutRangeDetailModal({
                   ? " There are fewer priced matches than bio slots, so both totals only include the species shown."
                   : ""}
               </li>
+              {(pr.furtherKinds ?? []).map((k) => (
+                <li key={k.plant}>
+                  <strong>More than one {k.plant}</strong> can grow here, under one signal, and each kind is sampled on its
+                  own. Both totals count one of them; every further kind lists at {fmtCrExact(k.minListCredits)}
+                  {k.maxListCredits > k.minListCredits ? ` to ${fmtCrExact(k.maxListCredits)}` : ""}. It is left out because a
+                  sale of two from one body has not been seen in a journal yet.
+                </li>
+              ))}
             </ul>
           </section>
 

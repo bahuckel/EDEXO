@@ -119,6 +119,8 @@ export interface ExoPayoutRangeDTO {
   minTotalSpecies: ExoPayoutSpeciesLineDTO[];
   /** The `k` priciest distinct priced species; sums to `maxCr`. */
   maxTotalSpecies: ExoPayoutSpeciesLineDTO[];
+  /** Plants of which more than one kind can grow here ("Anemone"): what each kind after the first lists at. Not in the totals. */
+  furtherKinds?: { plant: string; minListCredits: number; maxListCredits: number }[];
 }
 
 /**

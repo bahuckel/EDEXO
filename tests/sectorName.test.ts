@@ -20,7 +20,7 @@ describe("the name parser", () => {
     expect(systemSector("Ooscs Auf DR-T d4-1")).toBe("Ooscs Auf");
     expect(systemSector("Lyncis Sector CL-Y c14")).toBe("Lyncis Sector"); // no dash suffix
     expect(systemSector("Col 132 Sector WL-C b29-2")).toBe("Col 132 Sector");
-    expect(systemSector("Eorgh Prou KN-A d14-201")).toBe("Eorgh Prou");
+    expect(systemSector("Dehau CG-V d3-1126")).toBe("Dehau");
   });
 
   it("returns null for a hand-named system", () => {

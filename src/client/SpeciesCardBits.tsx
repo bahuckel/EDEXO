@@ -9,7 +9,7 @@ import type {
   SpeciesProvenance,
 } from "@shared/types";
 import { CopySystemButton } from "./CopySystemButton";
-import { severalKindsCanGrow } from "./speciesMatchHelpers";
+import { severalKindsCanGrow, shortKindNames } from "./speciesMatchHelpers";
 import { Tooltip } from "./ui/Tooltip";
 
 export function FootScanHitBlock({ hit }: { hit: FootScanMatchPayload["hits"][number] }) {
@@ -260,12 +260,8 @@ export function GenusSpeciesOdds({
   /** Under a card's chance bar (owner, 2026-09-14) rather than in the genus header. */
   inCard?: boolean;
 }) {
-  const shortName = (full: string) => {
-    const parts = full.trim().split(/\s+/);
-    return parts.length > 1 ? parts.slice(1).join(" ") : full;
-  };
-
   const shown = items.filter((m) => !m.unlikely);
+  const shortName = shortKindNames(shown.map((m) => m.entry.displayName));
 
   /**
    * A genus holding a species the app cannot gate gets **no percentages at all**.

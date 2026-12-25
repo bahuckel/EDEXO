@@ -1,15 +1,14 @@
 /**
  * INCLUDE-BODY-IDS Phase 3, wired end to end through `GameStateStore.apply`.
  *
- * The journal shapes below are taken verbatim from the owner's own logs
- * (`Journal.2026-05-05T050905.01.log`, Eorgh Prou KN-A d14-201 B 3), so this tests the events the
- * game actually emits rather than what the plan assumed it emits.
+ * The journal lines below have the shape the game writes them in, so this tests the events it
+ * emits rather than what the plan assumed it emits; the system is an invented one.
  */
 import { describe, expect, it } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
 import { targetRung } from "../src/shared/observedFlag.js";
 
-const SYS = 6914570015099;
+const SYS = 38697563000099;
 const BODY = 15;
 /** `bodyKey` is module-private in gameState; the format is `${systemAddress}:${bodyId}`. */
 const KEY = `${SYS}:${BODY}`;
@@ -18,7 +17,7 @@ const KEY = `${SYS}:${BODY}`;
 const fssBodySignals = (ts: string) => ({
   timestamp: ts,
   event: "FSSBodySignals",
-  BodyName: "Eorgh Prou KN-A d14-201 B 3",
+  BodyName: "Dehau CG-V d3-1126 B 3",
   BodyID: BODY,
   SystemAddress: SYS,
   Signals: [{ Type: "$SAA_SignalType_Biological;", Type_Localised: "Biological", Count: 1 }],
@@ -29,9 +28,9 @@ const detailedScan = (ts: string, wasMapped: boolean, wasFootfalled: boolean) =>
   timestamp: ts,
   event: "Scan",
   ScanType: "Detailed",
-  BodyName: "Eorgh Prou KN-A d14-201 B 3",
+  BodyName: "Dehau CG-V d3-1126 B 3",
   BodyID: BODY,
-  StarSystem: "Eorgh Prou KN-A d14-201",
+  StarSystem: "Dehau CG-V d3-1126",
   SystemAddress: SYS,
   PlanetClass: "High metal content body",
   AtmosphereType: "CarbonDioxide",
@@ -46,7 +45,7 @@ const detailedScan = (ts: string, wasMapped: boolean, wasFootfalled: boolean) =>
 const saaScanComplete = (ts: string) => ({
   timestamp: ts,
   event: "SAAScanComplete",
-  BodyName: "Eorgh Prou KN-A d14-201 B 3",
+  BodyName: "Dehau CG-V d3-1126 B 3",
   BodyID: BODY,
   SystemAddress: SYS,
   ProbesUsed: 5,

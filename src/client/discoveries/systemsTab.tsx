@@ -7,6 +7,7 @@
 import type { DiscoverySystemRow } from "@shared/types";
 import { fuzzyRankAny } from "../fuzzyMatch";
 import { fmtLyAway } from "@shared/format";
+import { starClassCell, starTypeLabel } from "@shared/starTypeNames";
 import { CopySystemButton } from "../CopySystemButton";
 import { lyFrom } from "../commanderPosition";
 import { ShowOnMapButton } from "../ShowOnMapButton";
@@ -71,7 +72,7 @@ export function renderSystemsTab({
       key: "star",
       label: "Star",
       value: (r) => r.primaryStarType,
-      render: (r) => r.primaryStarType ?? "—",
+      render: (r) => (r.primaryStarType ? starClassCell(r.primaryStarType) : "—"),
       title: "Type of the arrival star",
     },
     { key: "stars", label: "Stars", numeric: true, value: (r) => r.stars, render: (r) => count(r.stars) },
@@ -188,7 +189,7 @@ export function renderSystemsTab({
       if (worth && !(r.exobioMaxCr > 0 && r.exobioMinCr >= worth)) return false;
       if (!hasPickedFeature(featureFilter, r.featureKeys)) return false;
       if (!q) return true;
-      return fuzzyRankAny([r.name, r.region ?? "", r.primaryStarType ?? ""], q) != null;
+      return fuzzyRankAny([r.name, r.region ?? "", r.primaryStarType ?? "", r.primaryStarType ? starTypeLabel(r.primaryStarType) : ""], q) != null;
     }),
   );
 

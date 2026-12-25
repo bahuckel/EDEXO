@@ -136,6 +136,17 @@ export function fsdWearJump(st: FsdWearState, line: Record<string, unknown>): vo
 }
 
 /**
+ * A reboot takes health from the working modules for the broken ones it names and says no figure, so the drive's is not
+ * known until it is read again, and the supercharges before that measure nothing.
+ */
+export function fsdWearReboot(st: FsdWearState, line: Record<string, unknown>): void {
+  const s = currentShip(st);
+  if (!s || !Array.isArray(line.Modules) || !line.Modules.length) return;
+  s.health = null;
+  s.boostsSince = 0;
+}
+
+/**
  * A repair of the FSD (or everything) at a station: the drive is full, a reading like the AFMU's, so the supercharges
  * after it measure the wear (2026-12-04: it used to block learning until two more Loadouts, so the owner's Caspian,
  * repaired before 41 supercharges and one Loadout, never measured its Mk II drive). The supercharges before it are

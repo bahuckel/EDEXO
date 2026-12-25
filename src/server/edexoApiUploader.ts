@@ -8,7 +8,8 @@
  * (edexoApiInstall.ts). Live events only, like EDDN: turning this on never uploads old journals.
  *
  * When the service can't be reached the batch waits and the gap grows (1 min, doubling to 30 min); at most 2,000
- * messages wait, the oldest go first.
+ * messages wait, the oldest go first. A batch is as big as the service takes: after a long outage 200 markets are 10 MB,
+ * which it refuses.
  */
 import type { JournalLine } from "../shared/types.js";
 import {
@@ -25,6 +26,11 @@ import { nextBackoff, type EdexoApiInstall } from "./edexoApiInstall.js";
 
 const SCHEMA_BASE = "https://eddn.edcd.io/schemas/";
 const BATCH_MAX = 200;
+/**
+ * A batch's messages as JSON. The service takes 4 MB unpacked and 256 KB as sent: jumps and scans pack to an eighth or
+ * less, markets full of different numbers to a fifth, so a megabyte stays under both.
+ */
+const BATCH_BYTES = 1_000_000;
 const BATCH_MS = 15_000;
 const QUEUE_MAX = 2_000;
 
@@ -50,10 +56,16 @@ export interface EdexoApiUploadDeps {
   noTimers?: boolean;
 }
 
+/** A message that waits, and its size as JSON. */
+interface Waiting {
+  envelope: EddnEnvelope;
+  bytes: number;
+}
+
 export class EdexoApiUploader {
   readonly state: EddnSessionState = newEddnSessionState();
   readonly stats = { sent: 0, failed: 0, dropped: 0 };
-  private queue: EddnEnvelope[] = [];
+  private queue: Waiting[] = [];
   private sending = false;
   private notBefore = 0;
   private backoff = 0;
@@ -88,7 +100,7 @@ export class EdexoApiUploader {
     }
     const now = (this.deps.now ?? Date.now)();
     if (this.queue.length === 0) this.firstQueuedAt = now;
-    this.queue.push({
+    const envelope: EddnEnvelope = {
       $schemaRef: `${SCHEMA_BASE}${built.schema}`,
       // No uploaderID: EDEXO-API never gets the commander's name.
       header: {
@@ -98,7 +110,8 @@ export class EdexoApiUploader {
         gamebuild: this.state.gamebuild ?? "",
       } as EddnEnvelope["header"],
       message: built.message,
-    });
+    };
+    this.queue.push({ envelope, bytes: Buffer.byteLength(JSON.stringify(envelope)) });
     if (this.queue.length >= BATCH_MAX) void this.flush();
     else this.arm(this.firstQueuedAt + BATCH_MS - now);
   }
@@ -112,6 +125,24 @@ export class EdexoApiUploader {
     this.timer.unref?.();
   }
 
+  /** The oldest messages that fit one batch: one at least, however big. */
+  private nextBatch(): Waiting[] {
+    let bytes = 0;
+    let n = 0;
+    while (n < this.queue.length && n < BATCH_MAX) {
+      bytes += this.queue[n]!.bytes;
+      if (n > 0 && bytes > BATCH_BYTES) break;
+      n++;
+    }
+    return this.queue.slice(0, n);
+  }
+
+  /** Out of the queue, sent or refused. By message: the oldest may have been dropped for a new one meanwhile. */
+  private take(batch: Waiting[]): void {
+    const gone = new Set(batch);
+    this.queue = this.queue.filter((w) => !gone.has(w));
+  }
+
   /** Send what is waiting (one batch). The timer calls this; tests call it directly. */
   async flush(): Promise<void> {
     if (this.sending || this.queue.length === 0) return;
@@ -123,27 +154,37 @@ export class EdexoApiUploader {
     if (now() < this.notBefore) return this.arm(this.notBefore - now());
     this.sending = true;
     try {
-      const batch = this.queue.slice(0, BATCH_MAX);
-      const r = await this.deps.install.send("/v1/upload", { messages: batch });
-      if (r.status === 400 || r.status === 413) {
-        // Not retried: the batch itself is wrong; drop it rather than send it again forever.
-        this.queue.splice(0, batch.length);
-        this.stats.failed += batch.length;
-        this.deps.onResult?.(false, batch.length);
-        return;
+      let batch = this.nextBatch();
+      let r = await this.send(batch);
+      // Too big all the same: its first half, down to one message.
+      while (r.status === 413 && batch.length > 1) {
+        batch = batch.slice(0, Math.ceil(batch.length / 2));
+        r = await this.send(batch);
       }
-      if (r.status !== 200) return this.fail();
-      this.queue.splice(0, batch.length);
-      this.stats.sent += batch.length;
-      this.backoff = 0;
-      this.deps.onResult?.(true, batch.length);
+      const refused = r.status === 400 || r.status === 413;
+      if (r.status !== 200 && !refused) return this.fail();
+      this.take(batch);
+      if (refused) {
+        // Not retried: the batch itself is wrong; dropped rather than sent again forever.
+        this.stats.failed += batch.length;
+      } else {
+        this.stats.sent += batch.length;
+        this.backoff = 0;
+      }
+      this.deps.onResult?.(!refused, batch.length);
       if (this.queue.length) {
         this.firstQueuedAt = now();
-        this.arm(this.queue.length >= BATCH_MAX ? 0 : BATCH_MS);
+        // More than a batch still waits: the next goes at once, unless this one was refused.
+        const full = this.queue.length >= BATCH_MAX || this.nextBatch().length < this.queue.length;
+        this.arm(full && !refused ? 0 : BATCH_MS);
       }
     } finally {
       this.sending = false;
     }
+  }
+
+  private send(batch: Waiting[]): ReturnType<EdexoApiInstall["send"]> {
+    return this.deps.install.send("/v1/upload", { messages: batch.map((w) => w.envelope) });
   }
 
   /** EDEXO-API answers again: what waited goes now, not after the rest of its backoff (owner 2026-12-12). */

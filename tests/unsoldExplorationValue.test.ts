@@ -17,8 +17,8 @@ import {
 } from "../src/server/explorationDataEstimate.js";
 import type { JournalLine } from "../src/shared/types.js";
 
-const SYS = 6914570015099;
-const SYSNAME = "Eorgh Prou KN-A d14-201";
+const SYS = 38697563000099;
+const SYSNAME = "Dehau CG-V d3-1126";
 const j = (o: Record<string, unknown>) => o as unknown as JournalLine;
 
 const star = (ts: string, scanType = "AutoScan") =>

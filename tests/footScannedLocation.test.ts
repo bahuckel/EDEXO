@@ -107,10 +107,10 @@ describe("the location", () => {
 
 describe("carrying the old file across", () => {
   it("picks up a catalog left at the old path", () => {
-    writeLegacy("Eorgh Prou KN-A d14-201");
+    writeLegacy("Dehau CG-V d3-1126");
     const catalog = loadFootScannedCatalog(projectRoot);
     expect(catalog.entries).toHaveLength(1);
-    expect(catalog.entries[0]!.starSystem).toBe("Eorgh Prou KN-A d14-201");
+    expect(catalog.entries[0]!.starSystem).toBe("Dehau CG-V d3-1126");
   });
 
   it("leaves the old file where it is, because the install tree may be read-only", () => {

@@ -7,6 +7,7 @@ import {
   targetRung,
   type ObservedFlag,
 } from "../shared/observedFlag.js";
+import { SEVERAL_KINDS } from "../shared/severalKinds.js";
 import { lookupPriceStrict, type PriceIndex } from "./priceList.js";
 
 export type ExoPayoutSlotSource = "bio_signals" | "genus_hints" | "none";
@@ -20,13 +21,13 @@ export function resolveOrganicSlotCount(b: BodyExoState): { count: number; sourc
   return { count: 0, source: "none" };
 }
 
-type PricedSpecies = { id: string; displayName: string; genus: string | undefined; base: number };
+type PricedSpecies = { id: string; displayName: string; genus: string | undefined; dir: string | undefined; base: number };
 
 /**
- * The cheapest and the priciest species of each genus, since a body carries at most one of each.
+ * The cheapest and the priciest species of each genus: the range counts one of each.
  *
- * A planet never grows two species of the same genus — the game places one per genus per body, and
- * the biological signal count *is* the genus count. Summing the two priciest candidates when both
+ * The game places one species per genus per body, and the biological signal count *is* the genus count
+ * (Anemones and Brain Trees aside: {@link furtherKinds}). Summing the two priciest candidates when both
  * are Bacterium therefore prices a body that cannot exist. Reported from Blu Thua ML-P b47-2 B 7:
  * one signal, three Bacterium candidates, and the map lit it up as though all three were down there.
  *
@@ -46,6 +47,17 @@ function pricedByGenus(items: PricedSpecies[]): { cheapest: PricedSpecies[]; pri
   }
   const byPrice = (a: PricedSpecies, b: PricedSpecies) => a.base - b.base || a.id.localeCompare(b.id);
   return { cheapest: [...lo.values()].sort(byPrice), priciest: [...hi.values()].sort(byPrice) };
+}
+
+/**
+ * What the range leaves out: further kinds of a genus of which one body can grow several under one signal. Not in the
+ * totals, because no journal seen yet shows two of them sold from one body.
+ */
+function furtherKinds(items: PricedSpecies[]): NonNullable<ExoPayoutRangeDTO["furtherKinds"]> {
+  return [...SEVERAL_KINDS].flatMap(([dir, plant]) => {
+    const kinds = items.filter((it) => it.dir === dir).map((it) => Math.round(it.base));
+    return kinds.length > 1 ? [{ plant, minListCredits: Math.min(...kinds), maxListCredits: Math.max(...kinds) }] : [];
+  });
 }
 
 /**
@@ -80,6 +92,7 @@ export function computeExoPayoutRangeFromMatches(
         id: m.entry.id,
         displayName: m.entry.displayName,
         genus: m.entry.genus,
+        dir: m.entry.genusDataDir,
         base: p,
       });
     }
@@ -100,6 +113,7 @@ export function computeExoPayoutRangeFromMatches(
     return { id: x.id, displayName: x.displayName, listCredits, payoutCredits };
   };
 
+  const further = furtherKinds(items);
   const minTotalSpecies = minPick.map(toLine);
   const maxTotalSpecies = maxPick.map(toLine);
 
@@ -126,5 +140,6 @@ export function computeExoPayoutRangeFromMatches(
     incomplete: slotCount > genusCount,
     minTotalSpecies,
     maxTotalSpecies,
+    ...(further.length ? { furtherKinds: further } : {}),
   };
 }

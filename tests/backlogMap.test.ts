@@ -21,7 +21,7 @@ import {
 import { loadSpeciesDatabase } from "../src/server/snapshot.js";
 import type { JournalLine } from "../src/shared/types.js";
 
-const SYS = 6914570015099;
+const SYS = 38697563000099;
 const TS = "2026-05-05T05:09:05Z";
 const NAME = "Test Sector AB-C d1-2";
 const j = (o: Record<string, unknown>) => o as unknown as JournalLine;

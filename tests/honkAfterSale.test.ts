@@ -11,8 +11,8 @@ import { bodiesSeen } from "../src/server/procgenChecks.js";
 import { buildDScanBodiesSnapshot, systemBodyTally } from "../src/server/snapshotSystemInfo.js";
 import type { JournalLine } from "../src/shared/types.js";
 
-const SYS = 6914570015099;
-const SYSNAME = "Eorgh Prou KN-A d14-201";
+const SYS = 38697563000099;
+const SYSNAME = "Dehau CG-V d3-1126";
 const j = (o: Record<string, unknown>) => o as unknown as JournalLine;
 
 const jump = j({ timestamp: "2026-12-05T10:00:00Z", event: "FSDJump", StarSystem: SYSNAME, SystemAddress: SYS, StarPos: [0, 0, 0] });

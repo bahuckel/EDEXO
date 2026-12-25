@@ -11,7 +11,7 @@ import { commanderSectorFacts, sectorTiers } from "../src/server/galaxySectorTie
 import { sectorCellFromCoords, sectorCellKey } from "../src/shared/sectorName.js";
 import type { JournalLine } from "../src/shared/types.js";
 
-const SYS = 6914570015099;
+const SYS = 38697563000099;
 const POS = { x: 100, y: 20, z: 300 };
 const KEY = sectorCellKey(sectorCellFromCoords(POS.x, POS.y, POS.z));
 const TS = "2026-05-05T05:09:05Z";

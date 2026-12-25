@@ -20,11 +20,11 @@ import { describe, expect, it, beforeEach } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
 import type { JournalLine } from "../src/shared/types.js";
 
-const SYS = 6914570015099;
+const SYS = 38697563000099;
 const BODY = 3;
 const KEY = `${SYS}:${BODY}`;
-const NAME = "Eorgh Prou KN-A d14-201 B 3";
-const SYSNAME = "Eorgh Prou KN-A d14-201";
+const NAME = "Dehau CG-V d3-1126 B 3";
+const SYSNAME = "Dehau CG-V d3-1126";
 const TS = "2026-05-05T05:09:05Z";
 
 const j = (o: Record<string, unknown>) => o as unknown as JournalLine;

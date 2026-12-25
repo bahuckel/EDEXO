@@ -217,6 +217,17 @@ describe("the discoveries tables", () => {
     r.unmount();
   });
 
+  it("names the arrival star in words, not in the game's code", () => {
+    const [first] = DATA.systems;
+    const systems = ["M_RedGiant", "SupermassiveBlackHole", "K", null].map((primaryStarType, i) => ({ ...first!, systemAddress: 900 + i, name: `S${i}`, primaryStarType }));
+    const r = render({ ...DATA, systems }, "systems");
+    const text = r.host.textContent!;
+    expect(text).toContain("M red giant");
+    expect(text).toContain("supermassive black hole");
+    expect(text).not.toMatch(/M_RedGiant|SupermassiveBlackHole/);
+    r.unmount();
+  });
+
   it("does not offer a filter for something absent from the data", () => {
     const r = render(DATA, "stars");
     expect(r.chip("Water world")).toBeUndefined();

@@ -19,6 +19,7 @@ import { usePullToRefresh } from "./ui/usePullToRefresh";
 import { sendJson } from "./http";
 import { X } from "lucide-react";
 import { EmptyState } from "./ui/EmptyState";
+import { useConfirm, useToast } from "./ui/feedback";
 
 const ly = fmtLyAway;
 
@@ -37,6 +38,8 @@ export function BookmarksModal({
   const [sort, setSort] = usePersistedState("bookmarks.sort", "newest", isStr);
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<BookmarkRowDTO | null>(null);
+  const confirm = useConfirm();
+  const toast = useToast();
   // An empty table read as "no bookmarks" while they loaded, and for good when the server did not answer.
   const [failed, setFailed] = useState(false);
   const load = useCallback(() => {
@@ -217,8 +220,16 @@ export function BookmarksModal({
                       type="button"
                       className="fdb-chip"
                       onClick={() => {
-                        if (window.confirm(`Remove the bookmark for ${b.system}?`))
-                          void removeBookmark(b.id).then(load);
+                        void confirm({
+                          title: "Remove this bookmark?",
+                          message: b.note ? `${b.system}, with its note “${b.note}”.` : b.system,
+                          confirmLabel: "Remove",
+                          tone: "danger",
+                        }).then(async (yes) => {
+                          if (!yes) return;
+                          if (!(await removeBookmark(b.id))) toast.error("Could not remove the bookmark. Try again.");
+                          load();
+                        });
                       }}
                     >
                       Remove

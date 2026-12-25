@@ -85,9 +85,9 @@ export function starTypeShort(t: string | null | undefined): string {
   return `${g.cls} ${/supergiant/i.test(g.code) ? "supergiant" : "giant"}`;
 }
 
-/** A Stars table's class cell: "M4" for a plain star, "M4 red giant" for a giant, the type itself otherwise. */
+/** A table's star class: "M4" for a plain star, "M4 red giant" for a giant, Sagittarius A* in words, else the type itself. */
 export function starClassCell(t: string, subclass?: number | null): string {
-  if (giantParts(t)) return starTypeLabel(t, subclass);
+  if (giantParts(t) || t === "SupermassiveBlackHole") return starTypeLabel(t, subclass);
   return `${t}${subclass != null ? subclass : ""}`;
 }
 

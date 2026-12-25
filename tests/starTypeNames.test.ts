@@ -52,6 +52,7 @@ describe("a giant's name", () => {
     expect(starClassCell("K_OrangeGiant", 0)).toBe("K0 yellow-orange giant");
     expect(starClassCell("M", 4)).toBe("M4");
     expect(starClassCell("DA", null)).toBe("DA");
+    expect(starClassCell("SupermassiveBlackHole", 0)).toBe("supermassive black hole");
   });
 
   it("tells giants and supergiants from the rest", () => {

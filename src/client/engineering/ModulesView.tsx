@@ -34,6 +34,7 @@ import {
 } from "./engData";
 import { Expander, GradePips, Ingredients, ListToggle, UnlockBadge } from "./EngParts";
 import { EngShipOutline } from "./EngShipOutline";
+import { useConfirm } from "../ui/feedback";
 import { ShipExport } from "./ShipExport";
 import { PlanFromEdsy } from "./PlanFromEdsy";
 import { BrokerList } from "./BrokerList";
@@ -490,6 +491,7 @@ function ShipHead({
 
 /** A saved build's line under the ship line: where it came from, which ship it is the target of, delete. */
 function SavedLine({ saved, ships }: { saved: SavedBuild; ships: EngShip[] }) {
+  const confirm = useConfirm();
   const same = ships.filter((s) => s.modules && s.type.toLowerCase() === saved.build.ship);
   const targets = targetShips(saved.id);
   const tgt = same.find((s) => targets.includes(s.id)) ?? null;
@@ -523,7 +525,14 @@ function SavedLine({ saved, ships }: { saved: SavedBuild; ships: EngShip[] }) {
         type="button"
         className="eng-link"
         onClick={() => {
-          if (window.confirm(`Delete the saved build “${buildLabel(saved)}” from this device?`)) deleteBuild(saved.id);
+          void confirm({
+            title: "Delete this saved build?",
+            message: `“${buildLabel(saved)}”, from this device.`,
+            confirmLabel: "Delete",
+            tone: "danger",
+          }).then((yes) => {
+            if (yes) deleteBuild(saved.id);
+          });
         }}
       >
         delete
