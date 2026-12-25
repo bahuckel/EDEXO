@@ -6,6 +6,7 @@ import { existsSync, statSync } from "node:fs";
 import { loadSpatialCatalogue } from "./spatialCatalogue.js";
 import type { AppSnapshot, BodyComputed, JournalBootProgressDTO } from "../shared/types.js";
 import { getProjectRoot } from "./paths.js";
+import { ownerToolsOn } from "./ownerTools.js";
 import { perfTime } from "./perf.js";
 import { buildShipProximity } from "./shipProximity.js";
 import { regionForSystem, regionIndexForSystem } from "./regionMapData.js";
@@ -377,6 +378,7 @@ export function buildSnapshot(
     hyperspaceJump: bootLoading ? null : hyperspaceJumpView(store),
     boxelCopied: store.boxelCopied,
     boxelsRevision: store.boxelsRevision,
+    ...(ownerToolsOn(getProjectRoot()) ? { ownerTools: true as const } : {}),
     focusedSystemUndiscovered:
       !bootLoading && focusAddr != null && store.commanderDiscoveredSystem(focusAddr) === true,
     remainingJumpsInRoute: bootLoading ? null : store.remainingJumpsInRoute,

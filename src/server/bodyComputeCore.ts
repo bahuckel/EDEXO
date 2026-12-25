@@ -31,6 +31,8 @@ import { buildSpeciesMatchContext } from "./speciesMatchContext.js";
 import { candidateInputs, genusFactsFor, matchCandidates, rankCandidates, splitInputsFor } from "./candidatePipeline.js";
 import { explainChances } from "./chanceWhy.js";
 import { resolveSpeciesPhoto } from "./speciesPhotos.js";
+import { photoWantedFor } from "./photoWanted.js";
+import { ownerToolsOn } from "./ownerTools.js";
 import { lookupPrice, type PriceIndex } from "./priceList.js";
 import { exoMarkerBasis } from "./systemMap.js";
 import { computeExoPayoutRangeFromMatches, resolveOrganicSlotCount } from "./exoPayoutRange.js";
@@ -486,6 +488,13 @@ export function computeBodyUncached(
     m.provenance = speciesProvenance(root, b.systemAddress, b.bodyId, m.entry);
     // Another commander's shared file has it on this very body (§S).
     if (m.provenance.sharedBy?.length && !m.loggedBy) m.loggedBy = "others";
+  }
+  // The [PHOTO] mark, in the owner's build only.
+  if (ownerToolsOn(root)) {
+    for (const m of matches) {
+      const wanted = photoWantedFor(m.entry, root);
+      if (wanted) m.photoWanted = wanted;
+    }
   }
   attachConfirmedColours(matches, b, speciesMatchCtx, scanForExo);
   for (const m of matches) m.predictedColour = predictedColourFor(m.entry, speciesMatchCtx, scanForExo);

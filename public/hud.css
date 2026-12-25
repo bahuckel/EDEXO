@@ -305,6 +305,10 @@ body {
   border: 1px solid currentColor;
   color: #4fd0ff;
 }
+/* Still needs a photograph (the owner's build only). */
+.hud-list .photo {
+  color: #ff8fd0;
+}
 /*
   FCX (owner, 2026-10-01): gold alone would sink into an amber or orange HUD, so the same dark chip
   as the app's body tabs: dark ground, gold edge, gold letters, whatever the HUD colour.

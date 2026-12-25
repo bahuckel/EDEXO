@@ -8,6 +8,9 @@ import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { ownerToolsOn } from "../ownerTools.js";
 import { bodyTrackReport, materialsReport, warmOwnerReadings, writeOwnerCsvs } from "../ownerTrackers.js";
 import { errorText } from "../errorText.js";
+import { findPhotoPlants } from "../photoPlants.js";
+import { getCachedSpeciesDatabase } from "../speciesDb.js";
+import { NO_POSITION, pointFromQuery } from "./httpHelpers.js";
 
 export function registerOwnerRoutes(app: express.Express, opts: HttpServerOptions, ctx: RouteContext): void {
   const gate: express.RequestHandler = (_req, res, next) => {
@@ -52,6 +55,17 @@ export function registerOwnerRoutes(app: express.Express, opts: HttpServerOption
       if (!s) return void res.json({ ok: false, error: "The journals are not read yet" });
       await warmOwnerReadings(s);
       res.json(materialsReport(s, ctx.root));
+    }),
+  );
+  // The nearest place to photograph each plant that still needs a photo: from the ship, or a point given.
+  app.get(
+    "/api/owner/photo-plants",
+    gate,
+    localOnly,
+    safe(async (req, res) => {
+      const from = pointFromQuery(req.query, opts.getCommanderPosition?.());
+      if (!from) return void res.json({ ok: false, error: NO_POSITION });
+      res.json(await findPhotoPlants(getCachedSpeciesDatabase().species, ctx.root, from));
     }),
   );
   app.post("/api/owner/export", gate, localOnly, async (_req, res) => {

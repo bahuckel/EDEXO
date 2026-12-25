@@ -6,6 +6,7 @@
 import type { BodyComputed } from "@shared/types";
 import type { FootfallPrice } from "@shared/footfallValue";
 import { fmtCrShort } from "@shared/format";
+import { PHOTO_WANTED_TITLE } from "@shared/photoPlants";
 import { Flag } from "lucide-react";
 import { achievementMarkTitle, codexFirstTitle, codexMarkTitle, rareColourOf, rareColourTitle } from "../codexMark";
 import { matchHasDetail, type MatchDetail } from "../useMatchDetail";
@@ -88,6 +89,11 @@ export function SpeciesIdentityNeon({
             aria-label="Nobody has logged it in this region yet"
           >
             [CODEX FIRST]
+          </span>
+        ) : null}
+        {m.photoWanted ? (
+          <span className="species-codex-mark species-photo-mark" title={PHOTO_WANTED_TITLE[m.photoWanted]}>
+            [PHOTO]
           </span>
         ) : null}
         {rareColourOf(m).length ? (

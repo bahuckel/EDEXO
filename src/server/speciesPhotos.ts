@@ -37,6 +37,8 @@ export interface ResolvedPhoto {
    * Empty for a species nobody has photographed by variant yet, which is most of them.
    */
   photoVariants: { url: string; colour: string }[];
+  /** No photograph of this species: the one shown is another of its genus, or the placeholder. */
+  standIn?: true;
   /**
    * Photographs that are **not** ED-DSN's, by URL.
    *
@@ -349,6 +351,7 @@ function resolveSpeciesPhotoUncached(entry: SpeciesEntry, projectRoot: string): 
     photoNote: `No image found in data/species/${entry.genusDataDir}/ — expected a folder like ${entry.genusDataDir}_photos next to your genus .json.`,
     photoUrls: [placeholderUrl],
     photoVariants: [],
+    standIn: true,
   };
 
   if (!photosDir || !existsSync(photosDir)) {
@@ -487,14 +490,8 @@ function resolveSpeciesPhotoUncached(entry: SpeciesEntry, projectRoot: string): 
     .sort((x, y) => Number(/-\d+\.[a-z]+$/i.test(x)) - Number(/-\d+\.[a-z]+$/i.test(y)) || x.localeCompare(y));
   const fallback = own[0] ?? imageFiles[0];
   if (fallback) {
-    return withCredits(
-      entry,
-      projectRoot,
-      fallback,
-      `No photograph of this species yet — showing “${fallback}”, another of its genus.`,
-      [fallback, ...variantFiles],
-      variantFiles,
-    );
+    const note = `No photograph of this species yet — showing “${fallback}”, another of its genus.`;
+    return { ...withCredits(entry, projectRoot, fallback, note, [fallback, ...variantFiles], variantFiles), standIn: true };
   }
 
   return builtin;

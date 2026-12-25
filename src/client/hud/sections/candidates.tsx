@@ -6,6 +6,7 @@ import { pref } from "../theme";
 import { Head, type HudSection } from "../parts";
 import { chanceTone } from "../../../shared/chanceTone";
 import { footfallPrice } from "../../../shared/footfallValue";
+import { PHOTO_WANTED_TITLE } from "../../../shared/photoPlants";
 
 /* ============================================================== Exo candidates ============== */
 type Match = HudBody["matches"][number];
@@ -315,6 +316,11 @@ function Candidates({ d }: { d: HudSnapshot }) {
                   }
                 >
                   {m.codexFirst ? "FCX" : "CX"}
+                </span>
+              ) : null}
+              {m.photoWanted ? (
+                <span className="cxnew photo" title={PHOTO_WANTED_TITLE[m.photoWanted]}>
+                  PHOTO
                 </span>
               ) : null}
               {r.prog ? <span className={"prog prog--" + r.prog.cls}>{r.prog.text}</span> : null}

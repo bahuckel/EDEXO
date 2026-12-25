@@ -1,5 +1,6 @@
 import type { ExomasteryDetailDTO, ExomasteryVarietyItemDTO, OtherMatchDetailCardDTO } from "./exomastery.js";
 import type { FootCatalogConfirmation, FootScanMatchPayload } from "./footCatalog.js";
+import type { PhotoWanted } from "../photoPlants.js";
 // The match context types stay importable from here, as before the split.
 export type { JournalHostStarObservation, SpeciesMatchContext } from "./speciesMatchContext.js";
 
@@ -399,6 +400,8 @@ export interface SpeciesMatch {
    * somebody else is the one mistake this area of the project has been careful about.
    */
   photoCreditByUrl?: Record<string, { name: string; url?: string; licence?: string }>;
+  /** The owner's build only (server/ownerTools.ts): this plant still needs a photograph. Never sent by a public build. */
+  photoWanted?: PhotoWanted;
 
   /** From `data/price-list.json` when this species is listed. */
   priceCredits: number | null;

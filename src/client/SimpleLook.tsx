@@ -14,6 +14,7 @@ import { fmtLsExact } from "@shared/format";
 import { footfallPrice, footfallPriceTitle } from "@shared/footfallValue";
 import { bodyFootfallOf, EMPTY_EXO_FILTER, exoFilterView, hiddenLeader, type ExoFilter } from "@shared/exoFilter";
 import { chanceTone } from "@shared/chanceTone";
+import { PHOTO_WANTED_TITLE } from "@shared/photoPlants";
 import { gravityFromScan } from "./planetDisplayUtils";
 import { SEVERAL_KINDS_LINE, groupedSortedMatches, severalKindsCanGrow } from "./speciesMatchHelpers";
 import { GenusTag } from "./BodyGlance";
@@ -118,6 +119,11 @@ const SimpleBodyCard = memo(function SimpleBodyCard({
                           {credits(m.priceCredits != null ? m.priceCredits * price.mult : m.priceCredits)}
                           {price.mult === 5 && m.priceCredits != null ? " ×5" : ""}
                         </span>
+                        {m.photoWanted ? (
+                          <span className="srow-tag srow-tag--photo simple-card__photo" title={PHOTO_WANTED_TITLE[m.photoWanted]}>
+                            [PHOTO]
+                          </span>
+                        ) : null}
                       </li>
                     );
                   })}

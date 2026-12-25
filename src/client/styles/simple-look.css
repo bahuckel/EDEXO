@@ -108,6 +108,12 @@
 .simple-card__colour {
   color: var(--text-dim, var(--text));
 }
+/* Under the name, which is cut short in a narrow card. */
+.simple-card__photo {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin: 0 0 0.15rem;
+}
 .simple-card__chance,
 .simple-card__value {
   text-align: right;

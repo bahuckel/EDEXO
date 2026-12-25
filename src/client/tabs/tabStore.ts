@@ -36,6 +36,7 @@ export type TabKind =
   | "session"
   | "engineering"
   | "eddn"
+  | "photoPlants"
   | "browser";
 
 /**
@@ -66,6 +67,8 @@ export const TAB_SCREENS: readonly { kind: TabKind; label: string }[] = [
   // Owner, 2026-12-12 (1.4.7): engineering, synthesis, materials and on-foot gear in one tab.
   { kind: "engineering", label: "Engineering" },
   { kind: "eddn", label: "EDDN watch" },
+  // The owner's build only (screenFitsHere): the plants that still need a photo.
+  { kind: "photoPlants", label: "Plants to photograph" },
   ...(BROWSER_AVAILABLE ? [{ kind: "browser" as const, label: "Browser" }] : []),
 ];
 
@@ -136,8 +139,16 @@ export const TAB_BRIDGE: TabBridge | null =
  * EDDN watch only on the PC (owner 2026-12-01: "Do not show on phone").
  */
 export function screenFitsHere(kind: TabKind): boolean {
+  if (kind === "photoPlants") return ownerTools && isThisPc();
   if (kind === "eddn" && !isThisPc()) return false;
   return TAB_APP === "compare" || (kind !== "systemMap" && kind !== "scanRoute");
+}
+/** The owner's own build (the snapshot's `ownerTools`); a public build never says so. */
+let ownerTools = false;
+/** Called by the header with every snapshot: opens his screens to the menus, or closes one left open by his build. */
+export function setOwnerTools(on: boolean): void {
+  ownerTools = on;
+  if (!on && state.tabs.includes("photoPlants")) tabStore.close("photoPlants");
 }
 /** Which tabs every other window holds (from the main process). */
 let elsewhere: Record<string, string[]> = {};

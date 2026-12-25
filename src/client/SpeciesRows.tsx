@@ -10,6 +10,7 @@ import {
   speciesHasColourVariants,
 } from "@shared/candidateSpawnHints";
 import { infoGatherReasons } from "@shared/infoGather";
+import { PHOTO_WANTED_TITLE } from "@shared/photoPlants";
 import { fmtCrShort } from "@shared/format";
 import { useFootfallPrice } from "./footfallContext";
 import { useRowContext, type LiveRun, type RowContextValue } from "./rowContext";
@@ -211,6 +212,11 @@ export function SpeciesRow({
           {m.codexNew && m.codexFirst ? (
             <span className="srow-tag srow-tag--codex srow-tag--codex-first" title={codexFirstTitle(m)}>
               [CODEX FIRST]
+            </span>
+          ) : null}
+          {m.photoWanted ? (
+            <span className="srow-tag srow-tag--photo" title={PHOTO_WANTED_TITLE[m.photoWanted]}>
+              [PHOTO]
             </span>
           ) : null}
           {rareColourOf(m).length ? (

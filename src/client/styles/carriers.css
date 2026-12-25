@@ -304,3 +304,32 @@
 .tritium-lists__head ~ .tritium-lists__head {
   margin-top: 1rem;
 }
+
+/* Plants to photograph (PhotoPlantsScreen.tsx, the owner's build only). */
+.photo-plants__facts {
+  font-size: 0.76rem;
+}
+.photo-plants__spots {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.photo-plants__also {
+  font-size: 0.8rem;
+}
+.photo-plants__more {
+  display: block;
+  margin-top: 0.15rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-dim, inherit);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.photo-plants__more:hover {
+  color: var(--accent);
+}
+.photo-plants__other td {
+  border-top: 0;
+}

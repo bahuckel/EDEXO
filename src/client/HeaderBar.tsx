@@ -26,7 +26,7 @@ import { CopySystemButton } from "./CopySystemButton";
 import { SystemCardRow } from "./SystemCard";
 import { JournalSystemSearch } from "./JournalSystemSearch";
 import { useScreenOpen } from "./tabs/TabHost";
-import { useTabSelector } from "./tabs/tabStore";
+import { setOwnerTools, useTabSelector } from "./tabs/tabStore";
 import { LiveSnapshotFreshness } from "./header/LiveSnapshotFreshness";
 import { AppMenuEntries, type MenuOpeners } from "./header/AppMenuEntries";
 import { DUE_CLASS, useGalaxyIndexDue } from "./galaxyIndexDue";
@@ -112,6 +112,9 @@ export const HeaderBar = memo(function HeaderBar({
   const [boxelOpen, setBoxelOpen] = useScreenOpen("boxels");
   const [statsOpen, setStatsOpen] = useScreenOpen("stats");
   const [browserOpen] = useScreenOpen("browser");
+  const [photoPlantsOpen, setPhotoPlantsOpen] = useScreenOpen("photoPlants");
+  const ownerTools = snap.ownerTools === true;
+  useEffect(() => setOwnerTools(ownerTools), [ownerTools]);
   const galaxyTab = useTabSelector((s) => s.on && s.tabs.includes("galaxy"));
   // The menu's panel openers, one object for the header's life (useState setters never change).
   const menuOpeners: MenuOpeners = useMemo(
@@ -130,6 +133,7 @@ export const HeaderBar = memo(function HeaderBar({
       setEngineeringOpen,
       setEddnOpen,
       setScanRouteOpen,
+      setPhotoPlantsOpen,
       setOptionsOpen,
     }),
     [
@@ -146,6 +150,7 @@ export const HeaderBar = memo(function HeaderBar({
       setEngineeringOpen,
       setEddnOpen,
       setScanRouteOpen,
+      setPhotoPlantsOpen,
     ],
   );
   const [notableQuick, setNotableQuick] = useState<{
@@ -168,6 +173,7 @@ export const HeaderBar = memo(function HeaderBar({
   const closeEddn = useCallback(() => setEddnOpen(false), [setEddnOpen]);
   const closeEngineering = useCallback(() => setEngineeringOpen(false), [setEngineeringOpen]);
   const closeScanRoute = useCallback(() => setScanRouteOpen(false), [setScanRouteOpen]);
+  const closePhotoPlants = useCallback(() => setPhotoPlantsOpen(false), [setPhotoPlantsOpen]);
   /*
     A notable body's quick facts (owner, 2026-10-31, plan 1.3.4 S-8): shown while it is hovered and gone when the
     pointer leaves it; a click keeps them (a second click on the same body puts them away) until a jump to another
@@ -397,7 +403,7 @@ export const HeaderBar = memo(function HeaderBar({
                 {...(menuInBar ? { role: "group", "aria-label": "Screens" } : menu.menuProps)}
                 onClick={() => setMenuOpen(false)}
               >
-                <AppMenuEntries feederAvailable={feeder.available} open={menuOpeners} asMenu={!menuInBar} />
+                <AppMenuEntries feederAvailable={feeder.available} ownerTools={ownerTools} open={menuOpeners} asMenu={!menuInBar} />
               </div>
             </div>
             <Tooltip
@@ -500,6 +506,8 @@ export const HeaderBar = memo(function HeaderBar({
         closeEngineering={closeEngineering}
         scanRouteOpen={scanRouteOpen}
         closeScanRoute={closeScanRoute}
+        photoPlantsOpen={photoPlantsOpen}
+        closePhotoPlants={closePhotoPlants}
         dataBreakdownOpen={dataBreakdownOpen}
         setDataBreakdownOpen={setDataBreakdownOpen}
         scanDataOn={scanDataOn}

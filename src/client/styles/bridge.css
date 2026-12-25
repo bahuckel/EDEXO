@@ -52,7 +52,8 @@
   min-width: 4rem;
 }
 .top > .appbar .appbar-search .journal-system-view-actions {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   flex-wrap: nowrap;
 }
 .top > .appbar > .appbar-right {

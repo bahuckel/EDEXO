@@ -351,6 +351,14 @@
   color: #b99bff;
   text-shadow: 0 0 6px rgba(160, 120, 255, 0.5);
 }
+/* [PHOTO]: this plant still needs a photograph (the owner's build only) — pink, no other mark's colour. */
+.srow-tag--photo,
+.species-photo-mark {
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #ff8fd0;
+  cursor: help;
+}
 .tab-cx {
   font-weight: 800;
   color: #5fe0ff;

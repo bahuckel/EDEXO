@@ -334,6 +334,16 @@
   font-size: var(--fs-xs);
   white-space: nowrap;
 }
+/* In the bar: cut short with "…" where it would run under the status pills. */
+.appbar .journal-system-view-actions > .tip-anchor:has(.journal-system-remote) {
+  min-width: 0;
+}
+.appbar .journal-system-remote {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .journal-system-remote--error {
   color: var(--warn, #d9822b);
   white-space: normal;

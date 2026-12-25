@@ -126,8 +126,12 @@
 /* Behind the magnifier (plan-1.4.6 §92): the block shrinks to the button and whatever stays beside it. */
 .appbar-search:has(.journal-system-search--closed),
 .top > .appbar .appbar-search:has(.journal-system-search--closed) {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
+}
+.appbar-search .journal-system-search--closed {
+  max-width: 100%;
 }
 /* Dark ground and shadow: it stands on the header art (owner: "shadow behind icon so its more visible"). */
 .journal-system-search-toggle {

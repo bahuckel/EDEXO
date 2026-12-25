@@ -43,6 +43,7 @@ const ScanRouteScreen = lazy(() => import("../scanRoute/ScanRouteScreen").then((
 /** The EDEXO browser's tab (plan 9): its code loads only when the tab opens. */
 const BrowserScreen = lazy(() => import("../BrowserScreen").then((m) => ({ default: m.BrowserScreen })));
 const EddnWatchScreen = lazy(() => import("../eddn/EddnWatchScreen").then((m) => ({ default: m.EddnWatchScreen })));
+const PhotoPlantsScreen = lazy(() => import("../PhotoPlantsScreen").then((m) => ({ default: m.PhotoPlantsScreen })));
 const EngineeringScreen = lazy(() => import("../engineering/EngineeringScreen").then((m) => ({ default: m.EngineeringScreen })));
 
 
@@ -97,6 +98,9 @@ export interface HeaderScreensProps {
   closeEngineering: () => void;
   scanRouteOpen: boolean;
   closeScanRoute: () => void;
+  /** The owner's build only. */
+  photoPlantsOpen: boolean;
+  closePhotoPlants: () => void;
   dataBreakdownOpen: boolean;
   setDataBreakdownOpen: (open: boolean) => void;
   scanDataOn: boolean;
@@ -149,6 +153,8 @@ export function HeaderScreens({
   closeEngineering,
   scanRouteOpen,
   closeScanRoute,
+  photoPlantsOpen,
+  closePhotoPlants,
   dataBreakdownOpen,
   setDataBreakdownOpen,
   scanDataOn,
@@ -326,6 +332,13 @@ export function HeaderScreens({
         <TabSlot kind="eddn">
           <Suspense fallback={<ModalLoading />}>
             <EddnWatchScreen onClose={closeEddn} />
+          </Suspense>
+        </TabSlot>
+      ) : null}
+      {photoPlantsOpen && snap.ownerTools && onPc ? (
+        <TabSlot kind="photoPlants">
+          <Suspense fallback={<ModalLoading />}>
+            <PhotoPlantsScreen onClose={closePhotoPlants} />
           </Suspense>
         </TabSlot>
       ) : null}

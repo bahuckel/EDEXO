@@ -77,6 +77,7 @@ const COLONIZE_KEYS = [
   "currentSystemAddress",
   "currentRegion",
   "lastJournalEventIso",
+  "ownerTools",
 ] as const satisfies readonly (keyof AppSnapshot)[];
 
 /** Everything the HUD (`src/client/hud/`) reads off the snapshot (`d.<key>`), plus the bodies it looks up. */
@@ -206,6 +207,8 @@ export function slimBodyForHud(
         : {}),
       ...(m.codexNew ? { codexNew: true } : {}),
       ...(m.codexFirst ? { codexFirst: true } : {}),
+      // The owner's build only: this plant still needs a photograph.
+      ...(m.photoWanted ? { photoWanted: m.photoWanted } : {}),
       // Whole percents, as the app prints them.
       ...(typeof m.presenceProbabilityPercent === "number" && Number.isFinite(m.presenceProbabilityPercent)
         ? { presenceProbabilityPercent: Math.round(m.presenceProbabilityPercent) }
