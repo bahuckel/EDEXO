@@ -5,13 +5,12 @@
  * Laboratory, moved here, and every recipe), On foot, and the shopping list. Data: /api/engineering/data once,
  * /api/engineering again when the snapshot's engineeringRev moves.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { withTransition } from "../motion";
 import { ModalHead } from "../ui/ModalHead";
 import { useModal, useScreenRole } from "../ui/useModal";
 import { usePersistedState } from "../usePersistedState";
 import { isThisPc } from "../thisPc";
-import { ENG_VIEWS, ENGINEERING_VIEW_EVENT, takeEngineeringView, type EngView } from "../engineeringRequest";
 import { ListContext, listNoSaveWhy, useEngData, useEngState, useShoppingList } from "./useEngineering";
 import { buildAsShip, useSavedBuilds } from "./shipBuilds";
 import { ModulesView, type ModulesMode } from "./ModulesView";
@@ -22,6 +21,8 @@ import { EngineersView } from "./EngineersView";
 import { ShoppingListView } from "./ShoppingListView";
 import { liveLine, usePruneDone } from "./listLines";
 
+type EngView = "modules" | "inventory" | "synthesis" | "onfoot" | "engineers" | "list";
+const ENG_VIEWS: readonly EngView[] = ["modules", "inventory", "synthesis", "onfoot", "engineers", "list"];
 const VIEW_NAME: Record<EngView, string> = {
   modules: "Modules",
   inventory: "Inventory",
@@ -59,16 +60,6 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
   // cannot take them off the saved list).
   usePruneDone(list.items, list.save, data, reply, canSave);
   const openCount = useMemo(() => (data && reply ? list.items.filter((it) => !liveLine(data, reply, it).done).length : list.items.length), [data, reply, list.items]);
-
-  useEffect(() => {
-    const take = () => {
-      const v = takeEngineeringView();
-      if (v) setView(v);
-    };
-    take();
-    window.addEventListener(ENGINEERING_VIEW_EVENT, take);
-    return () => window.removeEventListener(ENGINEERING_VIEW_EVENT, take);
-  }, [setView]);
 
   const ships = useMemo(() => {
     const all = Object.values(reply?.state.ships ?? {});

@@ -10,20 +10,21 @@
  * Spansh's, at the base rate, as the route's other systems are fetched (routeSystemValues.ts).
  */
 import type { ExplorationScanRecord, RemoteSystemRecord } from "../shared/types.js";
-import type { ScanRouteBodyDTO, ScanRouteDTO } from "../shared/dto/routeSystem.js";
+import type { ScanRouteBeltDTO, ScanRouteBodyDTO, ScanRouteDTO } from "../shared/dto/routeSystem.js";
 import type { GameStateStore } from "./gameState.js";
 import type { GreenGiantPictures } from "./greenGiants.js";
-import { METRES_PER_LS, parentIds, systemPositions, systemViewPositions } from "../shared/orbitPositions.js";
+import { METRES_PER_LS, parentIds, systemPositions, systemViewPositions, viewLength } from "../shared/orbitPositions.js";
 import { shortestScanRoute } from "../shared/scanRoute.js";
 import { bodyScanValueCredits, starScanValueCredits } from "./explorationValue.js";
 import { explorationRecordIsStellar } from "./explorationStellar.js";
 import { isTerraformableState } from "../shared/terraformState.js";
 import { commanderFirstDiscoveredBody } from "./developerPopulatedSystems.js";
-import { explorationRecordsForSystem } from "./systemMap.js";
+import { beltClusters, explorationRecordsForSystem, starBelts } from "./systemMap.js";
 import { notableTagForRecord } from "./snapshotSystemInfo.js";
 import { computeBody, computeBodyUncached } from "./bodyComputeCore.js";
 import { getCachedPrices, getCachedSpeciesDatabase } from "./speciesDb.js";
 import { bodyExpectedValue } from "../shared/systemTriage.js";
+import { systemContents } from "./systemContents.js";
 import { routeSystemValues, systemScanValues } from "./routeSystemValues.js";
 import type { RouteSystemBodyDTO, RouteSystemValuesDTO } from "../shared/dto/routeSystem.js";
 import { bodyKey } from "../shared/bodyKey.js";
@@ -116,6 +117,15 @@ function mainStarOfRecords(records: ScanRouteInput["records"]): { starType: stri
   return best?.starType ? { starType: best.starType, subclass: best.subclass ?? null } : null;
 }
 
+/** A star's belts with known edges, on both of the view's scales; `depth` is the star's own (its belts are one down). */
+function viewBelts(r: ExplorationScanRecord, clusters: ReadonlyMap<string, number> | undefined, depth: number): ScanRouteBeltDTO[] {
+  return starBelts(r.belts ?? [], clusters).flatMap((b) => {
+    if (!b.innerRadM || !b.outerRadM) return [];
+    const ls: [number, number] = [b.innerRadM / METRES_PER_LS, b.outerRadM / METRES_PER_LS];
+    return [{ ...b, ls, view: [viewLength(ls[0], depth + 1), viewLength(ls[1], depth + 1)] as [number, number] }];
+  });
+}
+
 /** The view from records: positions, values, targets and the route. Pure, for tests. */
 export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
   const { records, bio, minDssCr, atMs } = input;
@@ -127,7 +137,9 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
   const honk: HonkBody[] = [];
   let arrivalFd: boolean | null = null;
   const positions = systemPositions(records, atMs);
-  const view = systemViewPositions(records, atMs);
+  const depths = new Map<number, number>();
+  const view = systemViewPositions(records, atMs, depths);
+  const clusters = beltClusters(records);
   const name = input.name || records.find((r) => r.starSystem)?.starSystem || `System ${input.addr}`;
   const bodies: ScanRouteBodyDTO[] = [];
   let startId: number | null = null;
@@ -158,6 +170,7 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
           : { kind: "planet", planetClass: r.planetClass, terraformable: isTerraformableState(r.terraformState), massEM: r.massEM ?? 1 },
       );
     const b = bio.get(r.bodyId);
+    const belts = star ? viewBelts(r, clusters.get(r.bodyId), depths.get(r.bodyId) ?? 0) : [];
     const colours = /giant/i.test(r.planetClass ?? "") ? input.giantColours?.(key) : null;
     const dssTarget = !star && !mapped && (dssCr ?? 0) >= minDssCr;
     const bioLeft = !!b && (b.signals ?? 0) > 0 && b.left;
@@ -186,7 +199,10 @@ export function buildScanRoute(input: ScanRouteInput): ScanRouteDTO {
       moon: Array.isArray(r.parents) && r.parents.some((p) => !!p && typeof p === "object" && "Planet" in (p as object)),
       orbitLs: r.semiMajorAxis ? r.semiMajorAxis / METRES_PER_LS : null,
       radiusKm: r.radius ? r.radius / 1000 : null,
-      tempK: star ? null : (r.surfaceTemperature ?? null),
+      tempK: r.surfaceTemperature ?? null,
+      ...(star && r.ageMy != null ? { ageMy: r.ageMy } : {}),
+      ...(star && r.rotationPeriod != null ? { rotationS: r.rotationPeriod } : {}),
+      ...(belts.length ? { belts } : {}),
       ...(!star && r.edsmHydrated && !r.tempPrecise ? { edsmTemp: true } : {}),
       massEM: star ? null : (r.massEM ?? null),
       ...(colours ? { giantColours: colours } : {}),
@@ -313,6 +329,7 @@ export function journalSystemValues(store: GameStateStore, addr: number, name: s
   const worth = (x: RouteSystemBodyDTO) => (x.tag ? (x.dssCr ?? 0) : 0) + (x.bioCr ?? 0);
   bodies.sort((a, b) => worth(b) - worth(a));
   const total = store.systemBodyCount(addr);
+  const contents = systemContents(records);
   return {
     addr: String(addr),
     name: name || records.find((r) => r.starSystem)?.starSystem || `System ${addr}`,
@@ -329,6 +346,7 @@ export function journalSystemValues(store: GameStateStore, addr: number, name: s
     codexNew: bodies.reduce((a, x) => a + x.codexNew, 0),
     codexFirst: bodies.reduce((a, x) => a + x.codexFirst, 0),
     bodies,
+    ...(contents ? { contents } : {}),
     fetchedAt: null,
   };
 }

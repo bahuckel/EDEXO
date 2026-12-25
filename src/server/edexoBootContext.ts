@@ -46,7 +46,7 @@ import type { createGamePresence } from "./gamePresence.js";
 import type { HudDllAutoUpdate } from "./hudDllAutoUpdate.js";
 import type { createBackupService } from "./backupService.js";
 import type { createHttpServer } from "./httpServer.js";
-import type { scanJournalsForStatistics } from "./statisticsScan.js";
+import type { StatisticsDTO } from "../shared/statisticsWindows.js";
 import type { buildCodexExport, buildExomasteryExport } from "./sharedExomastery.js";
 
 type SideFiles = ReturnType<typeof createJournalSideFiles>;
@@ -145,7 +145,7 @@ export type BootContext = {
     fileName: string;
     body: ReturnType<typeof buildCodexExport> | ReturnType<typeof buildExomasteryExport>;
   };
-  getStatisticsScan: () => ReturnType<typeof scanJournalsForStatistics>;
+  getStatistics: () => Promise<StatisticsDTO>;
   warmUpTimer: ReturnType<typeof setTimeout> | null;
   scheduleWarmUp: () => void;
   gamePresence: ReturnType<typeof createGamePresence>;

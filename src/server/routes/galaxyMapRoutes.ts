@@ -9,9 +9,10 @@ import { encodeTile, parseCellParam, sectorNames, tileIndex } from "../galaxyTil
 import { galaxyCellsAsync } from "../galaxyMapCache.js";
 import { loadBioIndexAsync, TIER_BODIES_KNOWN, TIER_CODEX, TIER_DSS, TIER_FSS } from "../bioIndex.js";
 import { galaxySystemSpecies, galaxySystemValues } from "../galaxyValueSearch.js";
-import { findPlottedSystems } from "../navRouteLog.js";
+import { findPlottedSystems, plottedSystems } from "../navRouteLog.js";
 import { systemFromName } from "../systemFromName.js";
-import { H_WITHIN_LY, nearestWolfRayets } from "../wolfRayetList.js";
+import { checkWolfRayets, H_WITHIN_LY, nearestWolfRayets, type SeenStar } from "../wolfRayetList.js";
+import type { WolfRayetListDTO } from "../../shared/dto/wolfRayets.js";
 import { plottedTag } from "../../shared/plottedTag.js";
 import { loadRegionMap } from "../regionMapData.js";
 import { galaxyFind, galaxySector } from "../galaxyFind.js";
@@ -62,6 +63,7 @@ export function registerGalaxyMapRoutes(app: express.Express, opts: HttpServerOp
       .filter((i) => Number.isInteger(i) && i >= 0 && i < index.systemCount);
     const out: Record<number, string> = {};
     for (const i of ids) out[i] = index.nameOf(i);
+    res.setHeader("X-Galaxy-Systems", String(index.systemCount)); // a map drawn from another index draws itself again
     res.json(out);
   });
 
@@ -147,9 +149,10 @@ export function registerGalaxyMapRoutes(app: express.Express, opts: HttpServerOp
   // (split out, discuss item 30, 1.3.1); registered in the same order, from httpServer.ts.
 
   /*
-    Predicted first-discovery Wolf-Rayet stars (owner 2026-12-01, queue item 7; server/wolfRayetList.ts): the nearest
-    sectors to `x,y,z` (else where he is) with systems of a share of `min` or more (default 0.5), `limit` sectors
-    (default 8, at most 50) with their likeliest few, and how many such systems the galaxy holds.
+    Predicted first-discovery Wolf-Rayet stars (server/wolfRayetList.ts): the nearest sectors to `x,y,z` (else where he
+    is) with systems of a share of `min` or more (default 0.25), `limit` sectors (default 8, at most 50) with their
+    likeliest few, how many such systems the galaxy holds, and the predictions the game has answered since: every star
+    he targeted, plotted a route through or visited.
   */
   app.get("/api/galaxy/wolf-rayets", (req, res) => {
     const num = (v: unknown) => (v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
@@ -160,11 +163,18 @@ export function registerGalaxyMapRoutes(app: express.Express, opts: HttpServerOp
     const from: [number, number, number] | null =
       x != null && y != null && z != null ? [x, y, z] : here ? [here.x, here.y, here.z] : null;
     if (!from) return void res.json({ ok: false, error: "No position to measure from." });
-    const min = Math.max(0.1, Math.min(0.99, num(req.query.min) ?? 0.5));
+    const min = Math.max(0.1, Math.min(0.99, num(req.query.min) ?? 0.25));
     const limit = Math.max(1, Math.min(50, Math.floor(num(req.query.limit) ?? 8)));
-    const found = nearestWolfRayets(getProjectRoot(), from, min, limit);
+    const store = opts.getJournalStore?.() ?? null;
+    const seen: SeenStar[] = [...plottedSystems(), ...(store?.targetedSystems.values() ?? [])];
+    for (const [address, starClass] of store?.systemStarClass ?? []) {
+      const name = store!.visitedSystems.get(address);
+      if (name) seen.push({ name, starClass });
+    }
+    const found = nearestWolfRayets(getProjectRoot(), from, min, limit, { seen, visited: (a) => !!store?.visitedSystems.has(a) });
     if (!found) return void res.json({ ok: false, error: "The Wolf-Rayet table is not in this build." });
-    res.json({ ok: true, min, withinLy: H_WITHIN_LY, ...found });
+    const list: WolfRayetListDTO = { min, withinLy: H_WITHIN_LY, ...found, checked: checkWolfRayets(getProjectRoot(), seen) };
+    res.json({ ok: true, ...list });
   });
 
   /** Regions are the client's; this finds sectors and systems by name: `?q=`. */

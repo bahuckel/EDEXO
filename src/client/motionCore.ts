@@ -27,7 +27,7 @@ export const MOTION_FX: { fx: MotionFx; label: string; note: string }[] = [
   { fx: "expand", label: "Explanations open", note: "the ? explanations open fast first, then slow" },
   { fx: "roll", label: "Rolling numbers", note: "changed numbers roll their digits into place" },
   { fx: "tick", label: "Loaded tick", note: "a circle and a tick when the journal has loaded" },
-  { fx: "drag", label: "Drag to reorder", note: "the launcher's HUD order: drag a row, the others slide aside" },
+  { fx: "drag", label: "Drag to reorder", note: "the launcher's HUD list: a dragged row lifts and the others slide aside" },
   { fx: "pull", label: "Pull to refresh", note: "pull a list down at its top (or scroll up past it) to refresh it" },
   {
     fx: "rest",

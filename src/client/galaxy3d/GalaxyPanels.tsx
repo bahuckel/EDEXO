@@ -2,8 +2,8 @@
  * The 3D map's side panels (G2–G3): a galaxy-index system (other commanders' records), one of the
  * commander's own systems (their journals), and a codex dot. Each fetches what it shows.
  */
-import { useEffect, useState } from "react";
-import type { GalaxyMySystemDTO, GalaxySectorDTO, GalaxySystemDTO } from "@shared/types";
+import { useEffect, useState, type ReactNode } from "react";
+import type { GalaxyMySystemDTO, GalaxySectorDTO } from "@shared/types";
 import { formatCount, formatValue } from "./clusters";
 import { PredictedStar } from "./PredictedStar";
 import { mainStarLabel } from "@shared/galaxyTraits";
@@ -12,7 +12,7 @@ import { fmtCrExact, fmtLy } from "@shared/format";
 import type { CodexMapSystemDTO } from "@shared/dto/codexMap.js";
 import { CopySystemButton } from "../CopySystemButton";
 import { SystemBookmarkButton } from "../BookmarkButton";
-import { SystemValues } from "./SystemValues";
+import { useIndexSystem } from "./systemFacts";
 import { jsonOrThrow } from "../http";
 import { pickRow } from "../ui/pickRow";
 import { Done } from "../ui/glyphs";
@@ -20,13 +20,9 @@ import { Done } from "../ui/glyphs";
 const cr = fmtCrExact;
 
 /** Fetch JSON for a key; "loading" while it runs, "error" when it fails. */
-function useJson<T>(url: string | null): T | "loading" | "error" | null {
+function useJson<T>(url: string): T | "loading" | "error" | null {
   const [v, setV] = useState<T | "loading" | "error" | null>(null);
   useEffect(() => {
-    if (!url) {
-      setV(null);
-      return;
-    }
     let live = true;
     setV("loading");
     fetch(url)
@@ -50,6 +46,7 @@ export function IndexRecord({
   heading,
   fallbackName,
   quiet,
+  more,
 }: {
   ordinal?: number;
   addr?: string;
@@ -57,18 +54,21 @@ export function IndexRecord({
   fallbackName?: string;
   /** Nothing when the index does not have it: the panel above says what is known (a plotted system, R-2). */
   quiet?: boolean;
+  /** What the panel says of every system (SystemMore), under the name. */
+  more?: ReactNode;
 }) {
-  const d = useJson<GalaxySystemDTO>(
-    ordinal != null ? `/api/galaxy/system?i=${ordinal}` : `/api/galaxy/system?addr=${encodeURIComponent(addr ?? "")}`,
-  );
+  const d = useIndexSystem(ordinal != null ? { ordinal } : { addr: addr ?? "" });
   if (d === null || d === "loading") return <p>Loading…</p>;
   if (d === "error" && quiet) return null;
   if (d === "error")
     return fallbackName ? (
-      <h2 className="g3d-panel__name">
-        {fallbackName}
-        <CopySystemButton system={fallbackName} />
-      </h2>
+      <>
+        <h2 className="g3d-panel__name">
+          {fallbackName}
+          <CopySystemButton system={fallbackName} />
+        </h2>
+        {more}
+      </>
     ) : (
       <p className="g3d-error">Could not load this system.</p>
     );
@@ -85,6 +85,7 @@ export function IndexRecord({
           </p>
         </>
       ) : null}
+      {more}
       <p className="g3d-panel__meta">
         {d.region ?? "Outside the named regions"} · {fmtLy(d.distanceFromSolLy)} from Sol
         {d.bodyCount ? ` · ${d.bodyCount} bodies` : ""}
@@ -125,14 +126,12 @@ export function IndexRecord({
       <p className="g3d-panel__note">
         Recorded by other commanders, so first footfall (×5) has most likely been taken — values are at 1×.
       </p>
-      {/* Its bodies from Spansh, valued (plan 1.3.3 R-1 / R-3): not only "signals seen, bodies catalogued". */}
-      {d.evidence.bodiesKnown || d.evidence.fss || d.bodyCount ? <SystemValues addr={d.id64} name={d.name} /> : null}
     </>
   );
 }
 
 /** One of the commander's systems: what they did there, body by body, and the index's record too. */
-export function MySystemRecord({ addr }: { addr: string }) {
+export function MySystemRecord({ addr, more }: { addr: string; more?: ReactNode }) {
   const d = useJson<GalaxyMySystemDTO>(`/api/galaxy/mine/system?addr=${addr}`);
   if (d === null || d === "loading") return <p>Loading…</p>;
   if (d === "error") return <p className="g3d-error">Could not load this system.</p>;
@@ -158,6 +157,7 @@ export function MySystemRecord({ addr }: { addr: string }) {
         {f & 32 ? <span className="g3d-chip g3d-chip--codex">◆ First discovery</span> : null}
         {f & 64 ? <span className="g3d-chip g3d-chip--codex">First footfall</span> : null}
       </p>
+      {more}
       {d.unfinishedFloorCr != null ? (
         <p className="g3d-panel__todo">Still waiting for you here: at least {cr(d.unfinishedFloorCr)}</p>
       ) : null}
@@ -201,7 +201,7 @@ export function MySystemRecord({ addr }: { addr: string }) {
 }
 
 /** A codex dot: the region's entries at that system, ticked where this commander has them. */
-export function CodexRecord({ system, region }: { system: CodexMapSystemDTO; region: string }) {
+export function CodexRecord({ system, region, more }: { system: CodexMapSystemDTO; region: string; more?: ReactNode }) {
   const logged = system.entries.filter((e) => e.logged).length;
   return (
     <>
@@ -212,6 +212,7 @@ export function CodexRecord({ system, region }: { system: CodexMapSystemDTO; reg
       <p className="g3d-panel__meta">
         {region} · {logged} of {system.entries.length} codex entries logged in this region
       </p>
+      {more}
       <ul className="g3d-entries">
         {system.entries.map((e) => (
           <li key={e.key} className={e.logged ? "g3d-done" : "g3d-todo"}>

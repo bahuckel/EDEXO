@@ -4,7 +4,7 @@
 */
 import type { ExplorationScanRecord, JournalLine, OrganicGenusLock } from "../shared/types.js";
 import { barycentreSyntheticBodyId, moonPairBarycentreId, planetRingCount } from "./orbitUtils.js";
-import { scanRings } from "../shared/bodyFeatures.js";
+import { scanBelts, scanRings } from "../shared/bodyFeatures.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import {
   buildSiblingPlanetScan,
@@ -227,6 +227,8 @@ export function mergeExplorationScan(store: GameStateStore, line: JournalLine, t
   if (ringCount !== undefined) rec.ringCount = ringCount;
   const rings = scanRings((line as Record<string, unknown>).Rings);
   if (rings !== undefined) rec.rings = rings;
+  const belts = scanBelts((line as Record<string, unknown>).Rings);
+  if (belts?.length) rec.belts = belts;
   if ((n = pickNum((line as Record<string, unknown>).Age_MY)) !== undefined) rec.ageMy = n;
 
   if (line.AtmosphereComposition !== undefined) {

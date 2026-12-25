@@ -1,9 +1,9 @@
 /**
  * A newer galaxy index (the codex data) on the release, for the buttons that lead to its download (owner,
  * 2026-11-01: "when a new CODEX download is available, make it so the users get a flashing button for the codex
- * update (both in top menu and the option itself)"): the main window's Galaxy map entry, the map's View tab and the
- * Galaxy index row under it. Due = the index is here and the release holds a newer one, or the stations, neutron
- * stars or jumponium bodies that come with it are missing or older — the row's Update / Download button then.
+ * update (both in top menu and the option itself)"): the main window's Galaxy map entry; the download is in
+ * Download / update data. Due = the index is here and the release holds a newer one, or the stations, neutron
+ * stars or jumponium bodies that come with it are missing or older.
  *
  * One request for every button in a window, at start and every 30 minutes while the window is shown; the server
  * asks the release at most every hour (galaxyRoutes.ts). An index never downloaded is not "due" here: the map

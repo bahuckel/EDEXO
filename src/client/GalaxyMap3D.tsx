@@ -7,7 +7,6 @@
  * names over the canvas, the hover card, the panels, the commander's own layer and route, the Search
  * and Codex drawers, and what to say when the machine cannot draw it.
  */
-import { openEngineering } from "./engineeringRequest";
 import { useInTab, useTabInFront } from "./tabs/TabHost";
 import { GALAXY_DRAWER_EVENT, peekGalaxyDrawer, takeGalaxyDrawer } from "./galaxyDrawerRequest";
 import { withTransition } from "./motion";
@@ -16,7 +15,6 @@ import type { EngineStats, GalaxyEngine, Selection } from "./galaxy3d/GalaxyEngi
 import { detectGraphics, type Graphics } from "./galaxy3d/capabilities";
 import type { GalaxySearchApplied } from "./GalaxySearchPanel";
 import { GalaxyIndexDownload } from "./GalaxyIndexDownload";
-import { useGalaxyIndexDue } from "./galaxyIndexDue";
 import { EMPTY_GALAXY_FILTER, galaxyFilterTicks, isGalaxyFilterState } from "./GalaxyFilterPanel";
 import type { JumpRow } from "./galaxy3d/jumpRow";
 import type { FinderHit, FinderResult } from "@shared/finder";
@@ -30,7 +28,7 @@ import type { GalaxyFindDTO, GalaxyNextDTO, GalaxyRouteDTO } from "@shared/types
 import type { CodexMapKind, CodexMapRegionsDTO, CodexMapSystemDTO } from "@shared/dto/codexMap.js";
 import type { GalaxyLayerDTO, GalaxyLayerKind } from "@shared/galaxyLayers.js";
 import { isBool, usePersistedState } from "./usePersistedState";
-import { useKeptState } from "./useKeptState";
+import { forgetKept, useKeptState } from "./useKeptState";
 import { MapTabs } from "./galaxy3d/G3dMenu";
 import {
   drawerFromUrl,
@@ -40,7 +38,8 @@ import {
   type Drawer,
   type MineRow,
 } from "./galaxy3d/mapConstants";
-import type { MapLookups } from "./galaxy3d/pointLookup";
+import { usePickedSystem, type PickLookups } from "./galaxy3d/pickedSystem";
+import { SystemMore } from "./galaxy3d/SystemMore";
 import { createHoverStore, HoverTip } from "./galaxy3d/hoverTip";
 import { selectionPanel } from "./galaxy3d/selectionPanel";
 import { ViewMenu } from "./galaxy3d/ViewMenu";
@@ -66,6 +65,7 @@ import {
 import { useCodexMode } from "./galaxyMap/useCodexMode";
 import { useTargets } from "./galaxyMap/useTargets";
 import { useFindBox } from "./galaxyMap/useFindBox";
+import { useBoxelPreview } from "./galaxyMap/useBoxelPreview";
 import { GalaxyFallback } from "./galaxyMap/GalaxyFallback";
 import { SelectionAside } from "./galaxyMap/SelectionAside";
 import { GalaxyDrawers } from "./galaxyMap/GalaxyDrawers";
@@ -93,7 +93,17 @@ const isPictureDetail = (v: unknown): v is number => typeof v === "number" && (P
   order they always did; the state stays here. The drawers, the side panel and the fallback screen are components
   there too (GalaxyDrawers, SelectionAside, GalaxyFallback).
 */
+/** The map, drawn afresh when its index was replaced under it: every dot is known by its place in that file. */
 export function GalaxyMap3D() {
+  const [drawing, setDrawing] = useState(0);
+  const onIndexReplaced = useCallback(() => {
+    forgetKept("galaxy.selection"); // a place in the old file
+    setDrawing((n) => n + 1);
+  }, []);
+  return <GalaxyMap key={drawing} onIndexReplaced={onIndexReplaced} />;
+}
+
+function GalaxyMap({ onIndexReplaced }: { onIndexReplaced: () => void }) {
   // Its polls run only while it is in front (a tab behind others stays mounted).
   const inFront = useTabInFront();
   const host = useRef<HTMLDivElement | null>(null);
@@ -162,8 +172,6 @@ export function GalaxyMap3D() {
   const [route, setRoute] = useState<GalaxyRouteDTO | null>(null);
   // Peeked, not taken: this render may be thrown away (galaxyDrawerRequest.ts); taken below once the map is on screen.
   const [drawer, setDrawer] = useKeptState<Drawer>("galaxy.drawer", (kept) => peekGalaxyDrawer() ?? kept ?? drawerFromUrl());
-  // A newer galaxy index on the release: the View tab pulses (its Galaxy index row holds the Update).
-  const indexDue = useGalaxyIndexDue();
   // A drawer asked for from another screen while the map is open (Colonize's "Find colony sites", in the Galaxy tab).
   useEffect(() => {
     takeGalaxyDrawer();
@@ -321,6 +329,7 @@ export function GalaxyMap3D() {
     setRegionAnchors,
     loadMine,
     setMine,
+    onIndexReplaced,
   });
   useRoutePoll({ graphics, inFront, setRoute, engine, mineRev, loadMine, lastShip, followRef, readRouteNow });
 
@@ -401,6 +410,26 @@ export function GalaxyMap3D() {
     engine,
   });
 
+  const boxel = useBoxelPreview({ engine, stats, selection });
+  const lookups: PickLookups = {
+    extraData,
+    route,
+    navShown,
+    mine,
+    planStops,
+    jumpById,
+    jumpPicked,
+    finderHitFor,
+    expByKey,
+    expField,
+    spanshPicked,
+    searchHits,
+    codexSystems,
+    neutronHops,
+    boxel: boxel.data,
+  };
+  const picked = usePickedSystem(selection, lookups);
+
   // The drawers load in the background once the map has drawn (lazyDrawers.tsx), so opening one is instant.
   useEffect(() => {
     if (stats?.phase === "ready") preloadGalaxyDrawers();
@@ -418,28 +447,8 @@ export function GalaxyMap3D() {
   };
   // A drawer closing or giving way to another fades out (motion.ts); opening slides in (layout.css).
   const openDrawer = (d: Drawer) => {
-    // The Laboratory lives in the Engineering tab since 1.4.7 (owner 2026-12-13: "Fold into Engineering").
-    if (d === "jumponium") {
-      openEngineering("synthesis");
-      return;
-    }
     withTransition(() => setDrawer((cur) => (cur === d ? "none" : d)));
     engine.current?.select(null);
-  };
-
-  const lookups: MapLookups = {
-    extraData,
-    route,
-    navShown,
-    mine,
-    planStops,
-    jumpById,
-    expByKey,
-    expField,
-    spanshPicked,
-    searchHits,
-    codexSystems,
-    neutronHops,
   };
 
   const panel = selectionPanel(selection, {
@@ -448,12 +457,11 @@ export function GalaxyMap3D() {
     filterAnswer,
     extraOn,
     go,
-    jumpPicked,
-    finderHitFor,
     expPlanKeys,
     setExpPlanKeys,
     codexSummary,
     codexRegion,
+    more: picked ? <SystemMore system={picked} ship={route?.position ?? null} /> : null,
   });
 
   const ship = route?.position;
@@ -472,7 +480,7 @@ export function GalaxyMap3D() {
 
       <HoverTip store={hoverStore} lookups={lookups} />
 
-      {selection ? <SelectionAside selection={selection} panel={panel} engine={engine} /> : null}
+      {selection ? <SelectionAside selection={selection} system={picked} panel={panel} engine={engine} boxel={boxel} /> : null}
 
       {drawer === "view" ? (
         <ViewMenu
@@ -588,7 +596,7 @@ export function GalaxyMap3D() {
       />
 
       <header className="g3d-bar" ref={barRef}>
-        <MapTabs drawer={drawer} filterTicks={filterTicks} indexDue={indexDue} onOpen={openDrawer} />
+        <MapTabs drawer={drawer} filterTicks={filterTicks} onOpen={openDrawer} />
         <FindBox
           findText={findText}
           setFindText={setFindText}

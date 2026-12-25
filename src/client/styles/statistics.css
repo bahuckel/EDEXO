@@ -1,98 +1,602 @@
 /*
-  Statistics.
-
-  The income chart is a base-five log scale, so the gridlines are evenly spaced on screen while each
-  is five times the value of the last. Everything here is positioned as a percentage of the track so
-  the bar and its gridline agree no matter how wide the panel is.
+  Statistics: the period bar, the cards, columns over time, the calendar and its day, and the income, rank and records
+  blocks. One hue a measure: bodies (and everything the cards choose) in the accent, exobiology in the info blue; steps
+  go from the panel's own dark to the full colour.
 */
 
-.stats-chart {
-  position: relative;
-  margin: 0.4rem 0 0.9rem;
-  padding-top: 1.1rem;
+.modal-panel--stats {
+  max-width: min(96vw, 80rem);
+}
+.stats-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 0.3rem 1rem 0;
+}
+.stats-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+.stats-period__played {
+  margin-left: auto;
+  font-size: var(--fs-sm);
+}
+.stats-limit {
+  margin: 0 0 0.6rem;
+  padding: 0.35rem 0.6rem;
+  border-left: 2px solid var(--warn);
+  background: rgba(255, 210, 63, 0.06);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+.stats-h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.8rem;
+  margin: 1.1rem 0 0.4rem;
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+}
+.stats-h4 {
+  margin: 0.8rem 0 0.3rem;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.stats-switch {
+  display: inline-flex;
+  gap: 0.25rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.stats-note {
+  margin: 0.35rem 0 0;
+  max-width: 52rem;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+}
+.stats-negative {
+  color: var(--warn);
+}
+.stats-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.stats-link:hover {
+  color: var(--accent-bright);
+  text-decoration: underline;
 }
 
+/* ---- Cards: one figure each; in Overview they also choose what the charts show ---- */
+.stats-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  gap: 0.4rem;
+  margin: 0.1rem 0 0;
+}
+.stats-card {
+  display: grid;
+  align-content: start;
+  gap: 0.1rem;
+  min-height: 4.4rem;
+  padding: 0.45rem 0.6rem 0.5rem;
+  border: 1px solid var(--accent-a15);
+  background: var(--accent-a06);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+button.stats-card {
+  cursor: pointer;
+}
+button.stats-card:hover {
+  border-color: var(--accent-a45);
+}
+button.stats-card--on {
+  border-color: var(--accent);
+  background: var(--accent-a15);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.stats-card__k {
+  color: var(--text-dim);
+  font-size: var(--fs-2xs);
+  letter-spacing: 0.04em;
+}
+.stats-card strong {
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  line-height: 1.15;
+}
+.stats-card__was {
+  color: var(--text-faint);
+  font-size: var(--fs-2xs);
+}
+.stats-card__was svg {
+  vertical-align: -1px;
+}
+
+/* ---- Columns over time ---- */
+.stats-cols {
+  outline: none;
+}
+.stats-cols:focus-visible .stats-cols__plot {
+  outline: 1px solid var(--accent);
+  outline-offset: 3px;
+}
+.stats-cols__plot,
+.stats-balance__plot {
+  position: relative;
+  height: 11rem;
+  margin: 1.2rem 0 0 3.6rem;
+}
+.stats-cols__line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  pointer-events: none;
+}
+.stats-cols__line span {
+  position: absolute;
+  right: 100%;
+  top: -0.55em;
+  padding-right: 0.45rem;
+  color: var(--text-faint);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+.stats-cols__bars,
+.stats-cols__names {
+  display: flex;
+}
+.stats-cols__bars {
+  position: absolute;
+  inset: 0;
+}
+.stats-cols__col {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  cursor: pointer;
+}
+.stats-cols__col--on {
+  background: rgba(255, 255, 255, 0.06);
+}
+.stats-cols__col i {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(24px, calc(100% - 2px));
+  min-width: 1px;
+  transform: translateX(-50%);
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+}
+.stats-cols__col--on i {
+  background: var(--accent-bright);
+}
+.stats-cols__names {
+  margin: 0.25rem 0 0 3.6rem;
+  color: var(--text-faint);
+  font-size: var(--fs-2xs);
+}
+.stats-cols__names span {
+  flex: 1 1 0;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+.stats-tip {
+  position: absolute;
+  bottom: calc(100% + 0.2rem);
+  z-index: 2;
+  display: grid;
+  transform: translateX(-50%);
+  padding: 0.25rem 0.55rem 0.3rem;
+  border: 1px solid var(--accent-a45);
+  background: var(--panel);
+  color: var(--text-dim);
+  font-size: var(--fs-2xs);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.stats-tip strong {
+  color: var(--text);
+  font-size: var(--fs-md);
+}
+
+/* ---- Rows with a bar each ---- */
+.stats-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 0 1.6rem;
+}
+.stats-two > section {
+  min-width: 0;
+}
+.stats-bars {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0 0 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+.stats-bars__row {
+  display: grid;
+  grid-template-columns: minmax(7rem, 14rem) minmax(3rem, 1fr) 4.4rem;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 1.5rem;
+  padding: 0.1rem 0.2rem;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+.stats-bars__row:has(.stats-bars__x) {
+  grid-template-columns: minmax(7rem, 16rem) minmax(3rem, 1fr) 3.4rem 4.4rem;
+}
+button.stats-bars__row {
+  cursor: pointer;
+}
+button.stats-bars__row:hover {
+  background: var(--accent-a08);
+}
+.stats-bars__k {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stats-bars__track {
+  height: 0.6rem;
+}
+.stats-bars__track i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+.stats-bars--exobio .stats-bars__track i {
+  background: var(--ok);
+}
+.stats-bars__v,
+.stats-bars__x {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* ---- Colour steps: 0 is nothing, 5 the busiest fifth ---- */
+.stats-hue--bodies {
+  --hue: var(--accent);
+}
+.stats-hue--exobio {
+  --hue: var(--ok);
+}
+.stats-step--0 {
+  color: var(--text-faint);
+}
+.stats-step--1 {
+  background: color-mix(in srgb, var(--hue) 13%, transparent);
+}
+.stats-step--2 {
+  background: color-mix(in srgb, var(--hue) 26%, transparent);
+}
+.stats-step--3 {
+  background: color-mix(in srgb, var(--hue) 39%, transparent);
+}
+.stats-step--4 {
+  background: color-mix(in srgb, var(--hue) 54%, transparent);
+}
+.stats-step--5 {
+  background: var(--hue);
+  color: #160d05;
+}
+.stats-step--away {
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 5px);
+}
+.stats-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: var(--text-dim);
+  font-size: var(--fs-2xs);
+}
+.stats-legend .dim:first-of-type {
+  margin-left: 0.35rem;
+}
+.stats-legend i {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+/* ---- Calendar ---- */
+.stats-cal__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.1rem 0 0.5rem;
+}
+.stats-cal__head h3 {
+  min-width: 11rem;
+  margin: 0;
+  font-size: var(--fs-lg);
+  text-align: center;
+}
+.stats-cal__nav {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.9rem;
+  padding: 0.25rem;
+}
+.stats-cal__nav:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.stats-cal__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.stats-cal__legends {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.2rem;
+  margin-left: auto;
+}
+.stats-cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+.stats-cal__wd {
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  letter-spacing: 0.1em;
+  text-align: center;
+  text-transform: uppercase;
+}
+.stats-day {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto 1fr 1fr;
+  gap: 2px;
+  min-width: 0;
+  min-height: 5rem;
+  padding: 0.25rem;
+  border: 1px solid var(--accent-a22);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+button.stats-day {
+  cursor: pointer;
+}
+button.stats-day:hover {
+  border-color: var(--accent);
+}
+.stats-day--off {
+  border-color: rgba(255, 255, 255, 0.05);
+  background: none;
+  color: var(--text-faint);
+}
+.stats-day--today {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.stats-day__n {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.stats-day--off .stats-day__n {
+  font-weight: 400;
+}
+.stats-day__h {
+  color: var(--text-faint);
+  font-size: var(--fs-2xs);
+  font-weight: 400;
+}
+.stats-day__band {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 0 0.35rem;
+  font-size: var(--fs-md);
+  font-variant-numeric: tabular-nums;
+}
+.stats-day__band svg {
+  flex: none;
+  opacity: 0.75;
+}
+.stats-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.1rem;
+  margin: 0.7rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+.stats-totals strong {
+  color: var(--text);
+}
+.stats-year {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.9rem;
+}
+.stats-year__months {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 2px;
+}
+.stats-year__months button {
+  padding: 0.3rem 0;
+  border: 1px solid transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+}
+.stats-year__months button.stats-step--0 {
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-faint);
+}
+.stats-year__months button.stats-step--5 {
+  color: #160d05;
+}
+.stats-year__months button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.stats-year__months button.stats-year__on {
+  border-color: var(--text);
+}
+
+/* ---- A day in quarters of an hour, a week in hours ---- */
+.stats-heat__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem 1rem;
+  margin: 0.9rem 0 0.3rem;
+}
+.stats-heat__head h4 {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.stats-heat__scroll {
+  overflow-x: auto;
+}
+.stats-heat {
+  width: 100%;
+  min-width: 44rem;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 2px;
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+}
+.stats-heat th,
+.stats-heat thead td {
+  width: auto;
+  padding: 0;
+  color: var(--text-faint);
+  font-weight: 400;
+  text-align: center;
+}
+.stats-heat tbody th,
+.stats-heat thead td {
+  width: 2.6rem;
+  padding-right: 0.3rem;
+  text-align: right;
+}
+.stats-heat tbody td {
+  height: 1.55rem;
+  padding: 0;
+  text-align: center;
+}
+.stats-heat .stats-step--0:not(.stats-step--away) {
+  background: rgba(255, 255, 255, 0.05);
+}
+.stats-heat__sum td {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ---- Income by source: base five, the gridlines and the bars on the same percentages ---- */
+.stats-chart {
+  --name: 8rem;
+  --value: 7rem;
+  position: relative;
+  margin: 0.4rem 0 0;
+  padding-top: 1.1rem;
+}
 .stats-chart__grid {
   position: absolute;
-  /* Aligned to the track, not the panel: the label column sits to the left of both. */
-  left: 9.5rem;
-  right: 5.5rem;
+  left: var(--name);
+  right: var(--value);
   top: 0;
   bottom: 0;
   pointer-events: none;
 }
-
 .stats-chart__gridline {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-left: 1px dashed var(--line, rgba(255, 255, 255, 0.14));
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
 }
-
 .stats-chart__gridline span {
   position: absolute;
   top: 0;
-  left: 0.15rem;
-  font-size: 0.66rem;
-  color: var(--dim, rgba(255, 255, 255, 0.5));
+  left: 0.2rem;
+  color: var(--text-faint);
+  font-size: var(--fs-2xs);
+  line-height: 1;
   white-space: nowrap;
 }
-
+.stats-chart__gridline:last-child span {
+  right: 0.2rem;
+  left: auto;
+}
 .stats-row {
   display: grid;
-  grid-template-columns: 9.5rem 1fr 5.5rem;
+  grid-template-columns: var(--name) 1fr var(--value);
   align-items: center;
-  gap: 0;
-  height: 1.55rem;
+  height: 1.6rem;
+  font-size: var(--fs-sm);
 }
-
 .stats-row__label {
-  font-size: 0.82rem;
   padding-right: 0.5rem;
+  white-space: nowrap;
 }
-
 .stats-row__track {
-  position: relative;
   height: 0.85rem;
-  background: var(--panel-2, rgba(255, 255, 255, 0.04));
 }
-
 .stats-row__bar {
   display: block;
   height: 100%;
-  background: var(--accent, #ff8a1f);
-  /*
-    A zero-width bar would be invisible, and the row is meant to read as "none" rather than as a
-    missing category. The minimum keeps a sliver of the bar's own colour on the baseline.
-  */
   min-width: 2px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
 }
-
 .stats-row__value {
-  text-align: right;
-  font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
+  text-align: right;
 }
-
 .stats-row--empty .stats-row__value {
-  color: var(--dim, rgba(255, 255, 255, 0.45));
+  color: var(--text-faint);
 }
-
 .stats-row--empty .stats-row__bar {
   opacity: 0.35;
 }
-
-/*
-  One ramp of the accent, exobiology brightest, "Other" grey (plan V7, 2026-10-04): seven unrelated hues
-  in an orange app read as seven kinds of warning. Each source keeps its own step, so a row keeps its
-  identity as the window changes and the order moves; the label beside it does the naming.
-*/
+/* One ramp of the accent, so a source keeps its own shade as the order moves; the name beside it does the naming. */
 .stats-bar--exobiology {
   background: var(--accent-bright);
-  box-shadow: 0 0 6px var(--accent-glow);
-}
-.stats-bar--exploration {
-  background: var(--accent);
 }
 .stats-bar--trading {
   background: rgba(var(--accent-rgb), 0.78);
@@ -110,108 +614,75 @@
   background: rgba(255, 255, 255, 0.32);
 }
 
-.stats-h3 {
-  margin: 0.9rem 0 0.35rem;
-  font-size: 0.78rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--accent, #ff8a1f);
+/* ---- Balances ---- */
+.stats-balance__plot {
+  height: 8rem;
 }
-
+.stats-balance svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.stats-balance__line {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+}
+.stats-balance__dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 2px var(--panel);
+  pointer-events: none;
+}
+.stats-balance__ends {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.3rem 0 0 3.6rem;
+  font-size: var(--fs-2xs);
+}
 .stats-tiles {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem 1.1rem;
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
-
-.stats-tiles strong {
-  font-variant-numeric: tabular-nums;
-}
-
-/*
-  One carrier, boxed.
-
-  A commander with two carriers gets two of these, and without a rule the second block's tiles run
-  straight on from the first one's note and the two accounts read as one. The left border is what
-  says "this is a separate ledger".
-*/
+/* One carrier; the line at its left says "a separate account". */
 .stats-carrier {
   margin: 0.55rem 0 0;
   padding: 0 0 0 0.7rem;
-  border-left: 2px solid var(--faint, rgba(255, 255, 255, 0.16));
+  border-left: 2px solid rgba(255, 255, 255, 0.16);
 }
-
 .stats-carrier + .stats-carrier {
   margin-top: 1rem;
 }
-
 .stats-carrier__name {
-  margin: 0 0 0.3rem;
-  font-size: 0.85rem;
-  font-weight: 600;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 0.5rem;
+  margin: 0 0 0.3rem;
+  font-size: var(--fs-md);
+  font-weight: 600;
 }
-
-/* The callsign is the carrier's address — dimmer than the name, but the part people type. */
 .stats-carrier__callsign {
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--accent, #ff8a1f);
+  color: var(--accent);
+  font-size: var(--fs-xs);
 }
-
 .stats-carrier__type {
-  font-size: 0.7rem;
-  text-transform: uppercase;
+  color: var(--text-faint);
+  font-size: var(--fs-2xs);
   letter-spacing: 0.07em;
-  color: var(--dim, rgba(255, 255, 255, 0.45));
+  text-transform: uppercase;
 }
 
-.stats-note {
-  margin: 0.3rem 0 0;
-  font-size: 0.78rem;
-  line-height: 1.4;
-  max-width: 52rem;
-}
-
-/* The carrier's available balance goes negative when upkeep is not covered. It should look it. */
-.stats-negative {
-  color: var(--warn, #ffd23f);
-}
-
-.stats-balance {
-  margin-top: 0.2rem;
-}
-
-.stats-balance svg {
-  width: 100%;
-  height: 7rem;
-  display: block;
-  background: var(--panel-2, rgba(255, 255, 255, 0.03));
-}
-
-.stats-balance__line {
-  fill: none;
-  stroke: var(--ok-bright, #9fe4ff);
-  stroke-width: 1.5px;
-}
-
-.stats-balance__ends {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.72rem;
-  margin-top: 0.15rem;
-}
-
-/* ---- Ranks: name → next, the game's reading with the estimate on top, credits to go ---- */
-.stats-ranks {
-  display: grid;
-  gap: 0.45rem;
-  margin-bottom: 0.4rem;
-}
+/* ---- Ranks: name → next, the game's reading with the estimate behind it, credits to go ---- */
 .stats-rank {
   display: grid;
   grid-template-columns: 7.5rem minmax(9rem, auto) minmax(8rem, 1fr) 3rem;
@@ -220,7 +691,8 @@
     ". to to to";
   align-items: center;
   gap: 0.15rem 0.7rem;
-  font-size: 0.82rem;
+  margin: 0.2rem 0 0.9rem;
+  font-size: var(--fs-sm);
 }
 .stats-rank__k {
   grid-area: k;
@@ -231,7 +703,6 @@
 }
 .stats-rank__name {
   grid-area: name;
-  color: var(--text);
   font-weight: 600;
 }
 .stats-rank__bar {
@@ -250,30 +721,18 @@
 }
 .stats-rank__read {
   background: var(--accent);
-  box-shadow: 0 0 6px var(--accent-glow);
 }
 .stats-rank__pct {
   grid-area: pct;
-  text-align: right;
   font-variant-numeric: tabular-nums;
-  color: var(--accent-bright);
+  text-align: right;
 }
 .stats-rank__to {
   grid-area: to;
   font-size: var(--fs-xs);
 }
-@media (max-width: 560px) {
-  .stats-rank {
-    grid-template-columns: minmax(0, 1fr) 3rem;
-    grid-template-areas:
-      "k pct"
-      "name name"
-      "bar bar"
-      "to to";
-  }
-}
 
-/* ---- Records: yours beside EDAstro's (2026-09-30) ---- */
+/* ---- Tables: records, sittings, predictions ---- */
 .stats-rec__bar {
   display: flex;
   flex-wrap: wrap;
@@ -295,22 +754,23 @@
 .stats-rec th {
   position: sticky;
   top: 0;
-  background: #0e0b0a;
-  text-align: left;
+  padding: 0.3rem 0.5rem;
+  background: var(--panel);
+  color: var(--muted);
   font-size: var(--fs-2xs);
   letter-spacing: 0.08em;
+  text-align: left;
   text-transform: uppercase;
-  color: var(--muted);
-  padding: 0.3rem 0.5rem;
 }
 .stats-rec td {
   padding: 0.25rem 0.5rem;
   border-top: 1px solid rgba(255, 255, 255, 0.05);
   vertical-align: top;
 }
-.stats-rec__n {
-  text-align: right;
+.stats-rec .stats-rec__n {
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
 }
 .stats-rec__v {
   font-variant-numeric: tabular-nums;
@@ -320,11 +780,67 @@
   display: block;
   max-width: 14rem;
   overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--muted);
+  text-overflow: ellipsis;
 }
 .stats-rec__v--mine {
   color: var(--accent-bright);
 }
 
-/* How good are my predictions (plan 1.9): PredictionQuality.tsx, in tw: utilities since plan 3.4. */
+@media (max-width: 640px) {
+  .stats-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stats-cal__grid {
+    gap: 2px;
+  }
+  .stats-day {
+    min-height: 4.2rem;
+    padding: 0.15rem;
+  }
+  .stats-day__h,
+  .stats-day__band svg {
+    display: none;
+  }
+  .stats-day__band {
+    justify-content: center;
+    padding: 0;
+    font-size: var(--fs-xs);
+  }
+  .stats-cal__legends {
+    margin-left: 0;
+  }
+  .stats-year__months {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .stats-cols__plot,
+  .stats-balance__plot {
+    margin-left: 2.8rem;
+  }
+  .stats-cols__names,
+  .stats-balance__ends {
+    margin-left: 2.8rem;
+  }
+  .stats-chart {
+    --name: 6.6rem;
+    --value: 5.2rem;
+  }
+  .stats-chart__gridline:not(:nth-child(3n + 1)) span {
+    display: none;
+  }
+  .stats-bars__row,
+  .stats-bars__row:has(.stats-bars__x) {
+    grid-template-columns: minmax(6rem, 9rem) minmax(2rem, 1fr) 3rem;
+  }
+  .stats-bars__x {
+    display: none;
+  }
+  .stats-rank {
+    grid-template-columns: minmax(0, 1fr) 3rem;
+    grid-template-areas:
+      "k pct"
+      "name name"
+      "bar bar"
+      "to to";
+  }
+}

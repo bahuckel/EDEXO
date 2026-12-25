@@ -182,7 +182,7 @@
 
 /**
  * CRT “power off → power on” style reveal for empty-state art panels.
- * Dark narrow phosphor line → bright flare → full picture (see .panel-empty--*, .system-map-fss-required).
+ * Dark narrow phosphor line → bright flare → full picture (see .panel-empty--*).
  */
 /*
  * CRT "power on" reveal.
@@ -253,7 +253,7 @@
   background-color: var(--tint-0a0908);
 }
 
-/** No bio bodies yet — need FSS/DSS; art only (src/client/assets/fss-required.webp). */
+/** No bio bodies yet: the radar scope (cockpit.css .bio-empty-scope). */
 .panel-empty--fss-required {
   min-height: clamp(14rem, 40vh, 26rem);
   padding: 0.65rem 0.85rem 0.85rem;
@@ -264,23 +264,17 @@
     inset 0 0 0 1px var(--shadow-a45),
     0 0 28px var(--accent-a10);
   background-color: var(--tint-0a0908);
-  background-image: url("../assets/fss-required.webp");
-  background-position: center;
-  background-size: cover;
-  background-repeat: no-repeat;
 }
 
 .panel-empty--dead-system,
-.panel-empty--fss-required,
-.system-map-fss-required {
+.panel-empty--fss-required {
   position: relative;
   transform-origin: center center;
   animation: crt-tv-off-on-reveal 0.88s cubic-bezier(0.28, 0.9, 0.38, 1) forwards;
 }
 
 .panel-empty--dead-system::after,
-.panel-empty--fss-required::after,
-.system-map-fss-required::after {
+.panel-empty--fss-required::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -293,16 +287,13 @@
 @media (prefers-reduced-motion: reduce) {
   .panel-empty--dead-system,
   .panel-empty--fss-required,
-  .system-map-fss-required,
   .panel-empty--dead-system::after,
-  .panel-empty--fss-required::after,
-  .system-map-fss-required::after {
+  .panel-empty--fss-required::after {
     animation: none;
   }
 
   .panel-empty--dead-system::after,
-  .panel-empty--fss-required::after,
-  .system-map-fss-required::after {
+  .panel-empty--fss-required::after {
     opacity: 0;
   }
 }

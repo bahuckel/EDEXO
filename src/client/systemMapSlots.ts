@@ -4,6 +4,7 @@
  */
 import type { SystemMapBodyDetailDTO, SystemMapNodeDTO } from "@shared/types";
 import {
+  BELT_ID_BASE,
   BELT_W,
   type Group,
   LABEL_GAP,
@@ -29,8 +30,8 @@ import {
   merge,
   newGroup,
   shift,
-  starClassOf,
   starRadius,
+  starSizeOf,
   textWidth,
 } from "./systemMapModel.js";
 
@@ -41,9 +42,9 @@ export interface Ctx {
   parentOf: Map<number, number | null>;
 }
 
-export function starLook(n: SystemMapNodeDTO, ctx: Ctx): { key: StarClassKey; giant: boolean } {
+export function starLook(n: SystemMapNodeDTO, ctx: Ctx): { key: StarClassKey; giant: boolean; suns: number | undefined } {
   const d = ctx.details?.[String(n.bodyId)];
-  return starClassOf(d?.starType, n.mapLabel);
+  return starSizeOf(d?.starType, d?.radius, n.mapLabel);
 }
 
 function makeItem(
@@ -72,6 +73,7 @@ function makeItem(
     const s = starLook(n, ctx);
     it.starClass = s.key;
     if (s.giant) it.giant = true;
+    if (s.suns) it.suns = s.suns;
   }
   return it;
 }
@@ -209,7 +211,7 @@ export function buildRow(
   if (hubNode) {
     if (hubKind === "star") {
       const s = starLook(hubNode, ctx);
-      hubR = starRadius(s.key, s.giant);
+      hubR = starRadius(s.key, s.giant, s.suns);
     } else {
       hubR = R_HUB;
     }
@@ -234,22 +236,24 @@ export function buildRow(
 
   const hubId = hubNode?.bodyId ?? null;
   let cursor = firstX;
-  if (hubKind === "star" && hubNode && (hubNode.beltClusters ?? 0) > 0) {
-    g.belts.push({ cx: cursor + BELT_W / 2 - 6, cy: 0, w: BELT_W });
-    grow(g, cursor - 6, -14, cursor + BELT_W - 6, 14);
+  const belts = hubKind === "star" ? (hubNode?.belts ?? []) : [];
+  const addBelt = (i: number) => {
+    const belt = belts[i]!;
+    g.belts.push({ id: BELT_ID_BASE - hubNode!.bodyId * 32 - i, belt, starName: hubNode!.bodyName, cx: cursor + BELT_W / 2 - 6, cy: 0, w: BELT_W });
+    grow(g, cursor - 6, -28, cursor + BELT_W - 6, 40);
     cursor += BELT_W;
-  }
+  };
 
   // Planets in order, with row-level barycentres opened out (their brackets go above the row).
-  const planets: { node: SystemMapNodeDTO; parentId: number | null }[] = [];
+  const planets: { node: SystemMapNodeDTO; parentId: number | null; orbitM: number | null }[] = [];
   const topBaries: SystemMapNodeDTO[] = [];
-  const open = (list: SystemMapNodeDTO[], parent: number | null, top: boolean) => {
+  const open = (list: SystemMapNodeDTO[], parent: number | null, top: boolean, pairOrbitM: number | null = null) => {
     for (const c of [...list].sort(bySiblingOrder)) {
       if (c.isBarycentre) {
         if (top) topBaries.push(c);
         ctx.parentOf.set(c.bodyId, parent);
-        open(c.children, c.bodyId, false);
-      } else planets.push({ node: c, parentId: parent });
+        open(c.children, c.bodyId, false, top ? (ctx.details?.[String(c.bodyId)]?.semiMajorAxis ?? null) : pairOrbitM);
+      } else planets.push({ node: c, parentId: parent, orbitM: top ? (c.semiMajorAxis ?? null) : pairOrbitM });
     }
   };
   open(members, hubId, true);
@@ -260,7 +264,17 @@ export function buildRow(
   // One pitch for the whole row, like the game's evenly spaced planets: the widest slot's.
   const slots = planets.map((p) => buildSlot(p.node, p.parentId, ctx));
   const pitch = Math.max(MIN_SLOT, ...slots.map(({ g: sg }) => sg.maxX - sg.minX));
-  slots.forEach(({ g: slot, planet }) => {
+  // Each belt before the first planet that orbits outside it; one without a size right after the star.
+  const beltAt = belts.map((b) => {
+    if (!b.innerRadM || !b.outerRadM) return 0;
+    const mid = (b.innerRadM + b.outerRadM) / 2;
+    const i = planets.findIndex((p) => p.orbitM != null && p.orbitM > mid);
+    return i >= 0 ? i : planets.some((p) => p.orbitM != null) ? planets.length : 0;
+  });
+  slots.forEach(({ g: slot, planet }, i) => {
+    beltAt.forEach((at, k) => {
+      if (at === i) addBelt(k);
+    });
     // The planet in the middle of its pitch, moved only as far as its slot needs to fit inside it.
     const px = Math.min(Math.max(cursor + pitch / 2, cursor - slot.minX), cursor + pitch - slot.maxX);
     shift(slot, px, 0);
@@ -270,6 +284,9 @@ export function buildRow(
     maxPlanetR = Math.max(maxPlanetR, planet.r);
     cursor += pitch + PLANET_GAP;
   });
+  beltAt.forEach((at, k) => {
+    if (at >= slots.length) addBelt(k);
+  });
 
   // The row's line: hub → first planet → … → last planet, broken at every icon.
   const rowIds = placed.map((p) => p.id);
@@ -278,6 +295,8 @@ export function buildRow(
     if (from != null) line(g, from, 0, p.cx - p.r - 2, 0, "orbit", rowIds.slice(i));
     from = p.cx + p.r + 2;
   });
+  const lastBelt = g.belts.at(-1);
+  if (from != null && lastBelt && lastBelt.cx > from) line(g, from, 0, lastBelt.cx, 0, "orbit", []);
 
   // Planet pairs: ticks up to a rail above the row, one step higher per nesting level.
   const railBase = -(maxPlanetR + MARK_PAD + TOP_MARKS + RAIL_OUT);

@@ -3,25 +3,22 @@
  * (audit 2026-10-22) as a plain function rather than a component, so the element tree is the one the map
  * drew before.
  */
-import type { Dispatch, SetStateAction } from "react";
-import { fmtLy } from "@shared/format";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import type { CodexMapRegionSummaryDTO } from "@shared/dto/codexMap.js";
 import type { FinderHit } from "@shared/finder";
 import { SystemBookmarkButton } from "../BookmarkButton";
-import { showPickedSystem } from "../tabs/tabStore";
 import { CopySystemButton } from "../CopySystemButton";
 import { targetLabelOf } from "../ExpeditionDrawer";
 import { ExpeditionBoxelCard } from "../ExpeditionBoxelCard";
 import type { Selection } from "./engineTypes";
+import { BoxelSystemCard } from "./BoxelCard";
 import { FinderHitCard } from "./FinderHitCard";
 import { PredictedStar } from "./PredictedStar";
 import { CodexRecord, IndexRecord, MySystemRecord, SectorRecord } from "./GalaxyPanels";
 import { jumpLine, type JumpRow } from "./jumpRow";
-import { dist } from "./mapConstants";
 import { neutronStopLine } from "./neutronMarks";
 import { extraPoint, navPoint, type MapLookups } from "./pointLookup";
 import { whyLit, type WhyLitContext } from "./whyLit";
-import { sendJson } from "../http";
 import { starTypePhrase } from "@shared/starTypeNames";
 
 export interface SelectionPanelContext extends MapLookups, WhyLitContext {
@@ -32,6 +29,8 @@ export interface SelectionPanelContext extends MapLookups, WhyLitContext {
   setExpPlanKeys: Dispatch<SetStateAction<string[]>>;
   codexSummary: CodexMapRegionSummaryDTO | undefined;
   codexRegion: string | null;
+  /** What the panel says of every picked system (SystemMore), under the card's name. */
+  more: ReactNode;
 }
 
 export function selectionPanel(selection: Selection | null, ctx: SelectionPanelContext) {
@@ -53,12 +52,14 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
     setExpPlanKeys,
     codexSummary,
     codexRegion,
+    boxel,
+    more,
   } = ctx;
   if (!selection) return null;
   if (selection.kind === "index")
     return (
       <>
-        <IndexRecord ordinal={selection.ordinal} heading />
+        <IndexRecord ordinal={selection.ordinal} heading more={more} />
         {whyLit(selection, ctx)}
       </>
     );
@@ -71,8 +72,9 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
       />
     );
   }
-  if (selection.layer === "you") return <MySystemRecord addr={selection.id} />;
-  if (selection.layer === "plan") return <IndexRecord ordinal={Number(selection.id)} heading />;
+  if (selection.layer === "you") return <MySystemRecord addr={selection.id} more={more} />;
+  if (selection.layer === "boxel") return boxel ? <BoxelSystemCard boxel={boxel} id={selection.id} more={more} /> : null;
+  if (selection.layer === "plan") return <IndexRecord ordinal={Number(selection.id)} heading more={more} />;
   if (selection.layer === "neutron") {
     const h = neutronHops[Number(selection.id)];
     return h ? (
@@ -81,7 +83,7 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
           {h.name} <CopySystemButton system={h.name} />
         </h2>
         <p className="g3d-panel__meta">{neutronStopLine(neutronHops, Number(selection.id))}</p>
-        {route?.position ? <p className="dim">{fmtLy(dist(route.position, h))} from your ship</p> : null}
+        {more}
       </div>
     ) : null;
   }
@@ -103,16 +105,21 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
             .filter(Boolean)
             .join(" · ")}
         </p>
-        {route?.position ? <p className="dim">{fmtLy(dist(route.position, r))} from your ship</p> : null}
         <p className="dim">
           {r.own ? "You scanned it." : r.source ? `${r.source}.` : "From Spansh's dump: the top 1 % of landable bodies for an element."}
         </p>
+        {more}
       </div>
     ) : null;
   }
   if (selection.layer === "finder") {
     const h = finderHitFor(selection.id);
-    return h ? <FinderHitCard h={h} ship={route?.position ?? null} /> : null;
+    return h ? (
+      <>
+        <FinderHitCard h={h} />
+        {more}
+      </>
+    ) : null;
   }
   if (selection.layer === "expedition") {
     const b = expByKey.get(selection.id);
@@ -160,11 +167,7 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
             </p>
           </>
         ) : null}
-        {route?.position ? (
-          <p className="dim">
-            {fmtLy(dist(route.position, { x: xs.p[0], y: xs.p[1], z: xs.p[2] }))} from your ship
-          </p>
-        ) : null}
+        {more}
       </div>
     );
   }
@@ -184,7 +187,6 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
             <PredictedStar name={ns.name} />
           </p>
         ) : null}
-        {route?.position ? <p className="dim">{fmtLy(dist(route.position, ns))} from your ship</p> : null}
         <p className="g3d-panel__bm">
           <SystemBookmarkButton
             system={ns.name}
@@ -192,6 +194,7 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
             pos={{ x: ns.x, y: ns.y, z: ns.z }}
           />
         </p>
+        {more}
         <IndexRecord addr={String(ns.address)} quiet />
       </div>
     );
@@ -209,30 +212,17 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
         <p className="g3d-panel__meta">
           <PredictedStar name={h.starSystem} />
         </p>
-        {route?.position ? <p className="dim">{fmtLy(dist(route.position, at))} from your ship</p> : null}
         <p className="g3d-panel__bm">
           <SystemBookmarkButton system={h.starSystem} systemAddress={h.systemAddress} pos={at} />
         </p>
-        <p>
-          <button
-            type="button"
-            className="g3d-btn ui-btn ui-btn--secondary ui-btn--sm"
-            title="Open it on the main screen: its bodies are fetched (EDEXO-API while it is online, else Spansh)"
-            onClick={() => {
-              void sendJson("/api/ui/view-system", { systemAddress: h.systemAddress, starSystem: h.starSystem });
-              showPickedSystem();
-            }}
-          >
-            Show on the main screen
-          </button>
-        </p>
+        {more}
       </div>
     );
   }
   if (selection.layer === "search") {
     const h = searchHits.get(selection.id);
-    return <IndexRecord addr={selection.id} heading fallbackName={h?.starSystem} />;
+    return <IndexRecord addr={selection.id} heading fallbackName={h?.starSystem} more={more} />;
   }
   const c = codexSystems.get(selection.id);
-  return c ? <CodexRecord system={c} region={codexSummary?.name ?? codexRegion ?? ""} /> : null;
+  return c ? <CodexRecord system={c} region={codexSummary?.name ?? codexRegion ?? ""} more={more} /> : null;
 }

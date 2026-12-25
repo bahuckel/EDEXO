@@ -48,6 +48,7 @@ export function useGalaxyEngine({
   setRegionAnchors,
   loadMine,
   setMine,
+  onIndexReplaced,
 }: {
   host: RefObject<HTMLDivElement | null>;
   labelLayer: RefObject<HTMLDivElement | null>;
@@ -64,6 +65,7 @@ export function useGalaxyEngine({
   setRegionAnchors: Setter<RegionOutlines["anchors"]>;
   loadMine: RefObject<(() => Promise<void>) | null>;
   setMine: Setter<Map<string, MineRow>>;
+  onIndexReplaced: () => void;
 }): void {
   useEffect(() => {
     const el = host.current;
@@ -74,6 +76,7 @@ export function useGalaxyEngine({
       onStats: setStats,
       onHover: hoverStore.set,
       onSelect: setSelection,
+      onIndexReplaced,
       onPlaneClick: (g) => {
         // The Codex mode: a click on the map picks the region under it.
         const data = regionData.current;
@@ -249,6 +252,7 @@ export function useGalaxyEngine({
     host,
     labelLayer,
     loadMine,
+    onIndexReplaced,
     outlines,
     panelOpen,
     regionData,

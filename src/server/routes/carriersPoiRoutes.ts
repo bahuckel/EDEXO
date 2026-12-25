@@ -12,7 +12,6 @@ import { countPoi, fetchPoiData, queryPoi, readPoiStatus } from "../edastroPoi.j
 import { lookupCarrierOnSpansh } from "../spanshCarrier.js";
 import { EDASTRO_USER_AGENT } from "../edastroCarriers.js";
 import { lookupCarrierOnGalmap } from "../edastroGalmap.js";
-import { summariseStatistics } from "../statistics.js";
 import { statisticsScanProgress } from "../statisticsScan.js";
 
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
@@ -201,26 +200,19 @@ export function registerCarriersPoiRoutes(
     }
   });
 
-  /*
-    Statistics: income by source, activity and balances, over a window.
-
-    The scan behind it reads 303 MB of journals and is cached on a manifest of the folder, so the
-    first call after a new journal costs a few seconds and the rest are arithmetic.
-  */
   /** How far the journal scan behind Statistics is, while one runs (null otherwise). */
   app.get("/api/statistics/progress", (_req, res) => {
     res.json({ progress: statisticsScanProgress() });
   });
 
-  app.get("/api/statistics", async (req, res) => {
-    if (typeof opts.getStatisticsScan !== "function") {
+  /** The whole of Statistics, in rows the browser cuts into windows (shared/statisticsWindows.ts). */
+  app.get("/api/statistics", async (_req, res) => {
+    if (typeof opts.getStatistics !== "function") {
       res.status(501).json({ error: "Not available" });
       return;
     }
-    const window = typeof req.query?.window === "string" ? req.query.window : "all";
     try {
-      const scan = await opts.getStatisticsScan();
-      res.json(summariseStatistics(scan, window));
+      res.json(await opts.getStatistics());
     } catch (e) {
       res.status(500).json({ error: errorText(e) });
     }

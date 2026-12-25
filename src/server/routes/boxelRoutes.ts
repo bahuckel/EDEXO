@@ -23,7 +23,8 @@ import { catalogueSystemsIn, loadCatalogueTable } from "../boxelCatalogue.js";
 import type { Vec3 } from "../../shared/boxelOrder.js";
 import { createBoxelLookups } from "../boxelLookup.js";
 import { sharedEdexoApi } from "../edexoApiClient.js";
-import { setGalaxyHuntLookupService } from "../galaxyHuntLookups.js";
+import { lookupStateOf, lookupSystems, setGalaxyHuntLookupService } from "../galaxyHuntLookups.js";
+import { boxelPreview } from "../boxelPreview.js";
 import { arrivalStarScan, boxelJournalFacts, notableBodiesForSystem, systemBodyTally } from "../snapshotSystemInfo.js";
 import { boxelArrivalScans, boxelStarCheck, boxelStarSet, setBoxelNebulaSource, setBoxelReplacedSource } from "../boxelStars.js";
 import { loadSpatialCatalogue } from "../spatialCatalogue.js";
@@ -247,6 +248,41 @@ export function registerBoxelRoutes(
     const p = store?.commanderPos;
     return p && store?.currentSystem ? { name: store.currentSystem, pos: [p.x, p.y, p.z] as const } : null;
   };
+  /*
+    One boxel for the galaxy map: `?name=` any system of it. What is known of it comes from the journals, the routes and
+    targets, the galaxy index and the boxel's kept look-up (asked for with POST /api/expedition/lookup).
+  */
+  app.get("/api/boxel/preview", withBoxelIndex((req) => prefixOfQuery(req.query.name)), (req, res) => {
+    const query = String(req.query.name ?? "").slice(0, 80);
+    const b = parseBoxel(query);
+    if (!b) return void res.status(400).json({ error: "Not a boxel name: its system has a name of its own." });
+    const store = opts.getJournalStore?.() ?? null;
+    const visited = new Map<number, string | null>();
+    for (const [addr, name] of store?.visitedSystems ?? []) {
+      const n = boxelIndexOf(name, b.prefix);
+      if (n != null) visited.set(n, arrivalStarScan(store!, addr)?.starType ?? store!.systemStarClass.get(addr) ?? null);
+    }
+    const sighted = new Map<number, string>();
+    for (const s of sightings(store)) {
+      const n = boxelIndexOf(s.name, b.prefix);
+      if (n != null) sighted.set(n, s.starClass?.trim() || sighted.get(n) || "");
+    }
+    const look = lookups.get(b.prefix);
+    const here = hereOf(store);
+    const scans = store ? boxelArrivalScans(b.prefix, store.visitedSystems.entries(), (addr) => arrivalStarScan(store, addr)) : new Map();
+    res.json(
+      boxelPreview({
+        query,
+        visited,
+        sighted,
+        index: (res.locals.boxelIndex as BoxelIndexReader | null)?.known(b.prefix) ?? new Map(),
+        looked: new Map(look ? Object.entries(lookupSystems(look)).map(([n, f]) => [Number(n), f] as const).filter(([n]) => Number.isInteger(n)) : []),
+        places: (upTo) => boxelPositionSet(b.prefix, upTo, here),
+        stars: (upTo, known) => boxelStarSet(b.prefix, upTo, here, scans, known)?.stars ?? null,
+        lookup: lookupStateOf(b.prefix),
+      }),
+    );
+  });
   /** A boxel flown in the shortest order (shared/boxelOrder.ts): what is left in that order, and its next system. */
   const withOrder = (b: SavedBoxelDTO, store: GameStateStore | null): SavedBoxelDTO => {
     const r = opts.savedBoxels!.remaining(b.id, store ? store.visitedSystems.entries() : [], sightings(store), store?.currentSystem ?? null);

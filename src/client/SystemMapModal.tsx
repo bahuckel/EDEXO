@@ -4,7 +4,7 @@ import { SNAPSHOT_SYSTEM_CLASS } from "./panelSnapshot";
 import { SnapshotButton } from "./SnapshotButton";
 import type { NotableBodyInfo } from "@shared/types";
 import { DScanBodiesBadge } from "./DScanBodiesBadge";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { memoOnSnapSlice, type SnapSlice } from "./snapSlice";
 import { DetailBody } from "./PlanetQuickFactsPopup";
 import { recordMarksByBodyId } from "./noticesClient";
@@ -21,14 +21,17 @@ import {
   MAP_BG,
   GGG_GREEN,
   MAP_BLUE,
-  STAR_COLOURS,
   SystemMapDefs,
   SystemMapDrawing,
   SystemMapGrid,
   bodyColours,
 } from "./SystemMapDrawing";
+import { STAR_COLOURS } from "./starLook";
+import { BELT_COLOURS, BeltDetail } from "./systemMapBelts";
+import { RadarPrompt } from "./RadarPrompt";
 import { CopySystemButton } from "./CopySystemButton";
 import { EDEXO_SYSMAP_SIDE_LS, readLsBool, writeLsBool } from "./lsPrefs";
+import { useSteppedSvg } from "./useSteppedSvg";
 import { IDENTITY, useMapViewport, type MapViewport } from "./useMapViewport";
 import { fmtCrExact } from "@shared/format";
 
@@ -109,6 +112,33 @@ function SystemMapLegend({ plusMinCr, plusPlusMinCr }: { plusMinCr: number; plus
           </span>
         ))}
       </div>
+      <div className="system-map-legend-row">
+        <span className="dim small-caps">Asteroid belts</span>
+        {(
+          [
+            ["Rocky", "rocky"],
+            ["Metal rich", "metalrich"],
+            ["Metallic", "metallic"],
+            ["Icy", "icy"],
+          ] as const
+        ).map(([label, k]) => (
+          <span className="system-map-legend-item" key={label}>
+            <Swatch>
+              {[
+                [-4.5, 2.5, 2.4],
+                [1.5, -3.5, 3],
+                [4.5, 3.5, 2],
+              ].map(([x, y, r], i) => (
+                <g key={i} transform={`translate(${x} ${y}) scale(${r})`}>
+                  <path d="M -1 -0.3 L -0.3 -0.9 L 0.7 -0.7 L 1 0.1 L 0.5 0.9 L -0.6 0.7 Z" fill={BELT_COLOURS[k].dark} />
+                  <path d="M -0.9 -0.3 L -0.3 -0.8 L 0.4 -0.6 L 0.4 0.1 L -0.1 0.5 L -0.6 0.4 Z" fill={BELT_COLOURS[k].lit} />
+                </g>
+              ))}
+            </Swatch>
+            {label}
+          </span>
+        ))}
+      </div>
       <div className="system-map-legend-row system-map-legend-row--marks">
         <span className="system-map-legend-item">
           <Swatch>
@@ -166,7 +196,7 @@ function SystemMapLegend({ plusMinCr, plusPlusMinCr }: { plusMinCr: number; plus
         </span>
       </div>
       <div className="system-map-legend-row dim">
-        Scroll to zoom at the cursor · drag to pan · click a body for its data · arrow keys move between
+        Scroll to zoom at the cursor · drag to pan · click a body or belt for its data · arrow keys move between
         bodies · + / − zoom · 0 or double-click fits the map
       </div>
     </details>
@@ -242,6 +272,8 @@ export const SystemMapModal = memoOnSnapSlice(SYSTEM_MAP_FIELDS, function System
   const layoutKey = layout != null ? `${map?.systemAddress}:${layout.width}x${layout.height}` : "";
   const vp = useMapViewport(undefined, { maxScale: 40, bindKey: layoutKey });
 
+  useSteppedSvg(vp.svgRef, layout != null && layout.width > 0);
+
   const detailOf = useCallback((id: number) => map?.detailsByBodyId[String(id)], [map]);
 
   /** How many drawn bodies carry biology / can be landed on — the counts beside the filters. */
@@ -302,8 +334,12 @@ export const SystemMapModal = memoOnSnapSlice(SYSTEM_MAP_FIELDS, function System
   const selectBody = useCallback((it: MapItem) => {
     if (!panningRef.current) setSelectedId(it.id);
   }, []);
+  const selectBelt = useCallback((id: number) => {
+    if (!panningRef.current) setSelectedId(id);
+  }, []);
   const hoverBody = useCallback((it: MapItem | null) => setHoverId(it?.id ?? null), []);
-  useEffect(() => {
+  // Before the map shows: after it, a click on a body just drawn was taken back.
+  useLayoutEffect(() => {
     setSelectedId(initialId);
     vp.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -314,6 +350,7 @@ export const SystemMapModal = memoOnSnapSlice(SYSTEM_MAP_FIELDS, function System
     [layout, hoverId, selectedId],
   );
   const selectedItem = layout?.items.find((it) => it.id === selectedId) ?? null;
+  const selectedBelt = selectedItem ? null : (layout?.belts.find((b) => b.id === selectedId) ?? null);
   const selectedDetail = selectedId != null ? detailOf(selectedId) : undefined;
   // Records broken in this system: a gold ring on the map, the record in gold in the side panel.
   const notices = snap.notices;
@@ -382,12 +419,15 @@ export const SystemMapModal = memoOnSnapSlice(SYSTEM_MAP_FIELDS, function System
           />
           <div className="modal-body">
             {!map ? (
-              <div
-                key={`system-map-fss-prompt-${snap.viewingSystemAddress ?? snap.currentSystemAddress ?? "na"}`}
-                className="system-map-fss-required"
-                role="img"
-                aria-label="No merged Scan data for this system yet. FSS the system so journal lines populate bodies."
-              />
+              snap.dScanBodies && snap.dScanBodies.honked !== false && snap.dScanBodies.total > 0 ? (
+                <RadarPrompt title={`${snap.dScanBodies.total} ${snap.dScanBodies.total === 1 ? "body" : "bodies"} found`}>
+                  The honk counted them. Open the FSS and scan them, and the map draws itself as they come in.
+                </RadarPrompt>
+              ) : (
+                <RadarPrompt title="Nothing known in the current system">
+                  Start with a “honk” (D-Scan) to see how many bodies there are in the system, and its stars.
+                </RadarPrompt>
+              )
             ) : (
               <p className="dim">No layout data.</p>
             )}
@@ -566,6 +606,7 @@ export const SystemMapModal = memoOnSnapSlice(SYSTEM_MAP_FIELDS, function System
                   recordIds={records}
                   chain={chain}
                   onSelect={selectBody}
+                  onSelectBelt={selectBelt}
                   onHover={hoverBody}
                 />
               </g>
@@ -594,6 +635,8 @@ export const SystemMapModal = memoOnSnapSlice(SYSTEM_MAP_FIELDS, function System
                   onGoToBioBody={onGoToBioBody}
                   records={selectedId != null ? records.get(selectedId) : undefined}
                 />
+              ) : selectedBelt ? (
+                <BeltDetail belt={selectedBelt.belt} starName={selectedBelt.starName} />
               ) : selectedItem ? (
                 <div className="body-detail-stack">
                   <h4 className="body-detail-title">{selectedItem.node.bodyName || "Barycentre"}</h4>
@@ -624,8 +667,13 @@ function SystemMapHelp() {
     <>
       <p>
         The system drawn from your journal, laid out by what orbits what, with each body's data from the FSS and
-        detailed scans the journal holds. With no scan data for the system yet there is nothing to draw: FSS it
-        first.
+        detailed scans the journal holds. With nothing known about the system yet there is nothing to draw: start
+        with a honk (D-Scan).
+      </p>
+      <p>
+        Each star has the surface of its class: spots on cool and young ones, large slow cells on giants, jets on
+        neutron stars and white dwarfs. Its asteroid belts stand between the planets where they really lie, in the
+        colour of their type: click one for its size and mass.
       </p>
       <p>
         <strong>System FSS Value</strong> and <strong>System DSS Value</strong> are rough estimates of what the

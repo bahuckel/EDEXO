@@ -37,7 +37,7 @@ function pick(from, keys) {
 /** hudWindows.cjs setHudLayout checks each. */
 const layoutOf = (/** @type {unknown} */ v) => pick(v, ["corner", "order", "freeOn", "free", "freeEach", "hideUnfocused"]);
 /** hudCockpit.cjs cleanCockpitSettings checks each. */
-const d3dHudOf = (/** @type {unknown} */ v) => pick(v, ["enabled", "place", "colour", "slotMode", "hideFocus", "slots"]);
+const d3dHudOf = (/** @type {unknown} */ v) => pick(v, ["enabled", "place", "colour", "slotMode", "hideFocus", "ownOrder", "slots"]);
 const markerBox = () => /** @type {HTMLInputElement | null} */ (el("hudAim"));
 const rangeBox = () => /** @type {HTMLInputElement | null} */ (el("radarRadiusM"));
 

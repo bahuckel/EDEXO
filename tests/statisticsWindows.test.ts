@@ -1,12 +1,21 @@
 /**
- * Narrowing the scan to a window, and the arithmetic behind credits-per-hour.
+ * The Statistics screen's rows cut into windows, days and quarters of an hour, and the arithmetic behind
+ * credits-per-hour.
  *
  * The rate is the part worth defending. Its denominator is play time, which the journal states only
  * as session spans, and a rate divided by almost no hours is a number that looks real and is not.
  */
 import { describe, expect, it } from "vitest";
-import { playedHoursInWindow, windowFor, windowStartMs } from "../src/shared/statisticsWindows.js";
-import { summariseStatistics } from "../src/server/statistics.js";
+import {
+  bucketEdges,
+  bucketStatistics,
+  playedHoursInWindow,
+  sliceStatistics,
+  STATS_WINDOWS,
+  windowStartMs,
+  type StatsWindowKey,
+} from "../src/shared/statisticsWindows.js";
+import { statisticsOf } from "../src/server/statistics.js";
 import { applyScanLine, type JournalScan } from "../src/server/statisticsScan.js";
 
 const NOW = Date.parse("2026-09-20T12:00:00Z");
@@ -18,7 +27,9 @@ function scanOf(
 ): JournalScan {
   const scan: JournalScan = {
     income: [],
-    activity: {},
+    quarters: {},
+    species: [],
+    bioSales: [],
     balances: [],
     sessions,
     carrierBreaks: [],
@@ -31,21 +42,13 @@ function scanOf(
   return scan;
 }
 
+const slice = (scan: JournalScan, key: StatsWindowKey) =>
+  sliceStatistics(statisticsOf(scan, undefined, "all", NOW), windowStartMs(key, NOW), NOW);
+
 describe("windows", () => {
   it("offers the six the owner asked for", () => {
-    expect(["24h", "7d", "30d", "90d", "365d", "all"].map((k) => windowFor(k).key)).toEqual([
-      "24h",
-      "7d",
-      "30d",
-      "90d",
-      "365d",
-      "all",
-    ]);
-  });
-
-  it("falls back to all for anything it does not know", () => {
-    expect(windowFor("").key).toBe("all");
-    expect(windowStartMs(windowFor("all"), NOW)).toBeNull();
+    expect(STATS_WINDOWS.map((w) => w.key)).toEqual(["24h", "7d", "30d", "90d", "365d", "all"]);
+    expect(windowStartMs("all", NOW)).toBeNull();
   });
 
   it("keeps only what falls inside", () => {
@@ -53,9 +56,9 @@ describe("windows", () => {
       { timestamp: ago(2), event: "MarketSell", TotalSale: 100 },
       { timestamp: ago(48), event: "MarketSell", TotalSale: 900 },
     ]);
-    expect(summariseStatistics(scan, "24h", NOW).totalCredits).toBe(100);
-    expect(summariseStatistics(scan, "7d", NOW).totalCredits).toBe(1000);
-    expect(summariseStatistics(scan, "all", NOW).totalCredits).toBe(1000);
+    expect(slice(scan, "24h").totalCredits).toBe(100);
+    expect(slice(scan, "7d").totalCredits).toBe(1000);
+    expect(slice(scan, "all").totalCredits).toBe(1000);
   });
 
   it("ignores an event dated in the future", () => {
@@ -63,7 +66,7 @@ describe("windows", () => {
     const scan = scanOf([
       { timestamp: new Date(NOW + 3_600_000).toISOString(), event: "MarketSell", TotalSale: 5 },
     ]);
-    expect(summariseStatistics(scan, "all", NOW).totalCredits).toBe(0);
+    expect(slice(scan, "all").totalCredits).toBe(0);
   });
 });
 
@@ -74,10 +77,9 @@ describe("every category is on the chart, earned or not", () => {
       forgetting the category, and the log axis already draws a zero flat on the baseline for exactly
       this case.
     */
-    const s = summariseStatistics(
+    const s = slice(
       scanOf([{ timestamp: ago(1), event: "MarketSell", TotalSale: 10 }]),
       "24h",
-      NOW,
     );
     const names = s.income.map((c) => c.category);
     for (const c of ["exobiology", "exploration", "trading", "missions", "combatBonds", "bounties"]) {
@@ -87,26 +89,24 @@ describe("every category is on the chart, earned or not", () => {
   });
 
   it("orders them largest first", () => {
-    const s = summariseStatistics(
+    const s = slice(
       scanOf([
         { timestamp: ago(1), event: "MissionCompleted", Reward: 50 },
         { timestamp: ago(1), event: "MarketSell", TotalSale: 500 },
       ]),
       "all",
-      NOW,
     );
     expect(s.income[0]!.category).toBe("trading");
   });
 
   it("does not count a purchase as an earning event", () => {
     // Trading nets to 400 from one sale; the MarketBuy is a cost line, not a second transaction.
-    const s = summariseStatistics(
+    const s = slice(
       scanOf([
         { timestamp: ago(1), event: "MarketSell", TotalSale: 500 },
         { timestamp: ago(1), event: "MarketBuy", TotalCost: 100 },
       ]),
       "all",
-      NOW,
     );
     const trading = s.income.find((c) => c.category === "trading")!;
     expect(trading.credits).toBe(400);
@@ -120,31 +120,31 @@ describe("played hours, the denominator", () => {
       A five-hour session that began thirty hours ago contributes only its last part to "24 hours".
       Counting it whole inflates the denominator and quietly deflates the rate.
     */
-    const sessions = [{ from: ago(30), to: ago(25) }];
+    const h = (from: number, to: number): [number, number] => [NOW - from * 3_600_000, NOW - to * 3_600_000];
+    const sessions = [h(30, 25)];
     expect(playedHoursInWindow(sessions, NOW - 24 * 3_600_000, NOW)).toBe(0);
-    const straddling = [{ from: ago(26), to: ago(22) }];
+    const straddling = [h(26, 22)];
     expect(playedHoursInWindow(straddling, NOW - 24 * 3_600_000, NOW)).toBeCloseTo(2, 6);
   });
 
   it("never counts past now", () => {
-    expect(playedHoursInWindow([{ from: ago(1), to: ago(-5) }], null, NOW)).toBeCloseTo(1, 6);
+    expect(playedHoursInWindow([[NOW - 3_600_000, NOW + 5 * 3_600_000]], null, NOW)).toBeCloseTo(1, 6);
   });
 
   it("ignores a span that runs backwards or will not parse", () => {
-    expect(playedHoursInWindow([{ from: ago(1), to: ago(3) }], null, NOW)).toBe(0);
-    expect(playedHoursInWindow([{ from: "nonsense", to: "also" }], null, NOW)).toBe(0);
+    const d = statisticsOf(scanOf([], [{ from: ago(1), to: ago(3) }, { from: "nonsense", to: "also" }]), undefined, "all", NOW);
+    expect(d.sessions).toEqual([]);
   });
 });
 
 describe("credits per hour", () => {
   it("divides the window's income by the window's play time", () => {
-    const s = summariseStatistics(
+    const s = slice(
       scanOf(
         [{ timestamp: ago(1), event: "MarketSell", TotalSale: 1_000_000 }],
         [{ from: ago(2), to: ago(0) }],
       ),
       "24h",
-      NOW,
     );
     expect(s.playedHours).toBeCloseTo(2, 6);
     expect(s.creditsPerHour).toBeCloseTo(500_000, 6);
@@ -155,48 +155,145 @@ describe("credits per hour", () => {
       THE ONE THAT MATTERS HERE. Dividing by a minute of play produces a rate in the billions that
       looks like a real figure. "No answer" is the honest output, and the panel shows a dash.
     */
-    const s = summariseStatistics(
+    const s = slice(
       scanOf(
         [{ timestamp: ago(1), event: "MarketSell", TotalSale: 1_000_000 }],
         [{ from: ago(1), to: ago(0.99) }],
       ),
       "24h",
-      NOW,
     );
     expect(s.creditsPerHour).toBeNull();
   });
 
   it("is null when there was no session at all", () => {
-    const s = summariseStatistics(
+    const s = slice(
       scanOf([{ timestamp: ago(1), event: "MarketSell", TotalSale: 10 }]),
       "24h",
-      NOW,
     );
     expect(s.creditsPerHour).toBeNull();
   });
 });
 
-describe("activity, bucketed by day", () => {
-  it("counts inside the window", () => {
-    const scan = scanOf([
-      { timestamp: ago(1), event: "Scan" },
-      { timestamp: ago(1), event: "FSDJump" },
-      { timestamp: ago(24 * 40), event: "Scan" },
-    ]);
-    expect(summariseStatistics(scan, "24h", NOW).activity.bodiesScanned).toBe(1);
-    expect(summariseStatistics(scan, "all", NOW).activity.bodiesScanned).toBe(2);
-    expect(summariseStatistics(scan, "24h", NOW).activity.jumps).toBe(1);
+describe("activity", () => {
+  const planet = (hours: number, body: number, more: Record<string, unknown> = {}) => ({
+    timestamp: ago(hours),
+    event: "Scan",
+    SystemAddress: 1,
+    BodyID: body,
+    PlanetClass: "Icy body",
+    ...more,
   });
 
-  it("counts every organic scan, not every plant", () => {
-    // One plant emits Log, Sample and Analyse. The panel says "scans", because dividing by three
-    // would be worse: a run can be abandoned after the first.
+  it("counts inside the window", () => {
+    const scan = scanOf([planet(1, 1), { timestamp: ago(1), event: "FSDJump", JumpDist: 40.5 }, planet(24 * 40, 2)]);
+    expect(slice(scan, "24h").counts).toMatchObject({ bodies: 1, jumps: 1, ly: 40.5 });
+    expect(slice(scan, "all").counts.bodies).toBe(2);
+  });
+
+  it("counts a body once however often the game writes its scan, and no belt cluster", () => {
     const scan = scanOf([
-      { timestamp: ago(1), event: "ScanOrganic", ScanType: "Log" },
-      { timestamp: ago(1), event: "ScanOrganic", ScanType: "Sample" },
-      { timestamp: ago(1), event: "ScanOrganic", ScanType: "Analyse" },
+      planet(2, 1, { WasDiscovered: false }),
+      planet(1, 1, { WasDiscovered: false }),
+      { timestamp: ago(1), event: "Scan", SystemAddress: 1, BodyID: 3, BodyName: "Somewhere A Belt Cluster 1" },
+      { timestamp: ago(1), event: "Scan", SystemAddress: 1, BodyID: 0, StarType: "K" },
     ]);
-    expect(summariseStatistics(scan, "all", NOW).activity.organicSamples).toBe(3);
+    const s = slice(scan, "all");
+    expect(s.counts).toMatchObject({ bodies: 2, firsts: 1 });
+    expect(s.worlds).toEqual(
+      expect.arrayContaining([
+        { name: "Icy body", star: false, n: 1 },
+        { name: "K", star: true, n: 1 },
+      ]),
+    );
+  });
+
+  it("counts a plant when its third sample finishes it, with its name", () => {
+    const plant = (ScanType: string) => ({
+      timestamp: ago(1),
+      event: "ScanOrganic",
+      ScanType,
+      Species: "$Codex_Ent_Fonticulus_05_Name;",
+      Species_Localised: "Fonticulua Fluctus",
+    });
+    const s = slice(scanOf([plant("Log"), plant("Sample"), plant("Sample"), plant("Analyse")]), "all");
+    expect(s.counts.exobio).toBe(1);
+    expect(s.species).toEqual([{ name: "Fonticulua Fluctus", genus: "Fonticulua", credits: null, n: 1 }]);
+  });
+
+  it("counts a first footfall once, on the first step onto a body nobody had walked on", () => {
+    const step = (hours: number, BodyID: number) => ({ timestamp: ago(hours), event: "Disembark", OnPlanet: true, SystemAddress: 1, BodyID });
+    const scan = scanOf([
+      planet(5, 1, { WasFootfalled: false }),
+      planet(5, 2, { WasFootfalled: true }),
+      step(4, 1),
+      step(3, 1),
+      step(2, 2),
+    ]);
+    expect(slice(scan, "all").counts.footfalls).toBe(1);
+  });
+
+  it("splits what exobiology paid into its value and the first-footfall bonus", () => {
+    const s = slice(
+      scanOf([{ timestamp: ago(1), event: "SellOrganicData", BioData: [{ Value: 100, Bonus: 400 }, { Value: 50, Bonus: 0 }] }]),
+      "all",
+    );
+    expect([s.bioBase, s.bioBonus]).toEqual([150, 400]);
+  });
+});
+
+describe("a trading loss", () => {
+  it("is shown as a loss, and does not lower what the other sources earned", () => {
+    const s = slice(
+      scanOf([
+        { timestamp: ago(1), event: "MarketBuy", TotalCost: 900 },
+        { timestamp: ago(1), event: "MissionCompleted", Reward: 100 },
+      ]),
+      "24h",
+    );
+    expect(s.income.find((c) => c.category === "trading")!.credits).toBe(-900);
+    expect(s.totalCredits).toBe(100);
+  });
+});
+
+describe("days and quarters of an hour", () => {
+  const day = new Date(2026, 8, 14);
+  const at = (h: number, m: number) => new Date(2026, 8, 14, h, m).toISOString();
+  const jump = (h: number, m: number) => ({ timestamp: at(h, m), event: "FSDJump", JumpDist: 10 });
+
+  it("puts each event in the PC's own quarter of the day", () => {
+    const d = statisticsOf(scanOf([jump(0, 5), jump(13, 44), jump(13, 45), jump(23, 59)]), undefined, "all", NOW);
+    const edges = Array.from({ length: 97 }, (_, i) => day.getTime() + i * 900_000);
+    const b = bucketStatistics(d, edges);
+    expect(b).toHaveLength(96);
+    expect(b.flatMap((q, i) => (q.jumps ? [[i, q.jumps]] : []))).toEqual([
+      [0, 1],
+      [13 * 4 + 2, 1],
+      [13 * 4 + 3, 1],
+      [95, 1],
+    ]);
+  });
+
+  it("spreads a session over the buckets it covers", () => {
+    const d = statisticsOf(scanOf([], [{ from: at(22, 0), to: new Date(2026, 8, 15, 1, 0).toISOString() }]), undefined, "all", NOW);
+    const b = bucketStatistics(d, bucketEdges(day.getTime(), new Date(2026, 8, 16).getTime(), "day"));
+    expect(b.map((x) => x.hours)).toEqual([2, 1]);
+  });
+
+  it("starts weeks on Monday and months on the 1st", () => {
+    const edges = (unit: "week" | "month") =>
+      bucketEdges(new Date(2026, 8, 16, 12).getTime(), new Date(2026, 9, 2).getTime(), unit).map((t) => {
+        const x = new Date(t);
+        return `${x.getMonth() + 1}/${x.getDate()}`;
+      });
+    expect(edges("week")).toEqual(["9/14", "9/21", "9/28", "10/5"]);
+    expect(edges("month")).toEqual(["9/1", "10/1", "11/1"]);
+  });
+
+  it("gives every bucket what the window's own total says", () => {
+    const d = statisticsOf(scanOf([jump(1, 0), jump(2, 0), { timestamp: at(3, 0), event: "MarketSell", TotalSale: 70 }]), undefined, "all", NOW);
+    const b = bucketStatistics(d, bucketEdges(day.getTime(), day.getTime() + 86_400_000, "hour"));
+    expect(b.reduce((s, x) => s + x.jumps, 0)).toBe(2);
+    expect(b.reduce((s, x) => s + x.credits, 0)).toBe(70);
   });
 });
 
@@ -272,7 +369,7 @@ describe("two carriers", () => {
         Finance: { CarrierBalance: 10_000_000, ReserveBalance: 0, AvailableBalance: 10_000_000 },
       },
     ]);
-    const s = summariseStatistics(scan, "all", NOW);
+    const s = statisticsOf(scan, undefined, "all", NOW);
     expect(s.carriers).toHaveLength(2);
     const byName = Object.fromEntries(s.carriers.map((c) => [c.name, c]));
     expect(byName.FIRST!.latest!.balance).toBe(900_000_000);
@@ -301,19 +398,15 @@ describe("two carriers", () => {
       CrewRole: "Rearm",
       Operation: "Pause",
     });
-    const s = summariseStatistics(scanOf(rows), "all", NOW);
+    const s = statisticsOf(scanOf(rows), undefined, "all", NOW);
     const first = s.carriers.find((c) => c.name === "FIRST")!;
     expect(first.upkeep.perWeek).toBeCloseTo(7_250_000, 0);
   });
 });
 
 describe("balances", () => {
-  it("reads the carrier's three figures, and keeps the newest even outside the window", () => {
-    /*
-      CarrierStats only fires when the commander opens the carrier panel, so a 24-hour window often
-      holds no sample at all. "What does my carrier hold" still has an answer then -- an old one,
-      which the panel dates rather than hides.
-    */
+  it("reads the carrier's three figures with its name", () => {
+    // CarrierStats only fires when the carrier panel is opened, so the newest reading is often old: the panel dates it.
     const scan = scanOf([
       {
         timestamp: ago(24 * 120),
@@ -325,10 +418,10 @@ describe("balances", () => {
         Finance: { CarrierBalance: 516_270_136, ReserveBalance: 591_393_873, AvailableBalance: -75_123_737 },
       },
     ]);
-    const s = summariseStatistics(scan, "24h", NOW);
+    const s = statisticsOf(scan, undefined, "all", NOW);
     expect(s.carriers).toHaveLength(1);
     const c = s.carriers[0]!;
-    expect(c.balance).toHaveLength(0);
+    expect(c.balance).toHaveLength(1);
     expect(c.latest).toMatchObject({ balance: 516_270_136, available: -75_123_737 });
     // The identity rides along, so the panel can title the block with the carrier's own name.
     expect(c.name).toBe("NO MONEY FOR SQUADRON");
@@ -347,14 +440,14 @@ describe("balances", () => {
         Deposit: 100,
       },
     ]);
-    const s = summariseStatistics(scan, "24h", NOW);
+    const s = statisticsOf(scan, undefined, "all", NOW);
     expect(s.carriers[0]!.latest!.balance).toBe(500);
     expect(s.commanderBalance[0]!.credits).toBe(900);
   });
 
   it("samples the commander's credits from LoadGame", () => {
     const scan = scanOf([{ timestamp: ago(1), event: "LoadGame", Credits: 9_135_472_305 }]);
-    expect(summariseStatistics(scan, "24h", NOW).commanderBalance).toEqual([
+    expect(statisticsOf(scan, undefined, "all", NOW).commanderBalance).toEqual([
       { at: ago(1), credits: 9_135_472_305 },
     ]);
   });

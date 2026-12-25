@@ -5,7 +5,7 @@
 */
 import { btnOptions } from "./status.js";
 import { lanAccessToggle, readBoolLs, saveLanAccess, writeBoolLs } from "./network.js";
-import { HUD_W, pickOverlay } from "./hudOverlays.js";
+import { pickOverlay } from "./hudOverlays.js";
 import { linuxSetupModal, linuxSetupPending, loadLinuxSetup, setLinuxSetupPending } from "./linuxSetup.js";
 import { renderTrayPref, trayWhere } from "./trayGraphics.js";
 
@@ -115,7 +115,7 @@ export function start() {
   if (wzDone) wzDone.addEventListener("click", function () { writeBoolLs(LS_WIZARD, true); closeWizard(); });
   if (wzSetJournal) wzSetJournal.addEventListener("click", function () { closeWizard(); if (btnOptions) btnOptions.click(); });
   if (wzOpenHud) wzOpenHud.addEventListener("click", function () {
-    void pickOverlay("/distance-overlay.html", HUD_W, 330).then(function () {
+    void pickOverlay("distance", true).then(function () {
       var s = document.getElementById("wzHud");
       if (s) { s.textContent = "opened — look at the top right of your screen"; s.className = "st ok"; }
     });

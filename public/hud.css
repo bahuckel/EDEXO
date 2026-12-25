@@ -19,6 +19,9 @@
   --hud-bg-2: rgba(40, 18, 3, 0.3);
   /* In rem, like everything that should grow with the HUD scale (16 px at 100 %; plan 2.1, Fable C12). */
   --chamfer: 0.6875rem;
+  /* The theme's colour as chosen: a section or panel in its warning state turns --hud red for all it holds. */
+  --hud-own: var(--hud);
+  --hud-own-dim: var(--hud-dim);
 }
 
 * {
@@ -2171,7 +2174,10 @@ html.hud-type--elite .row--scan:not(.row--taken) .lbl::before {
   box-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
 }
 
-/* Ship (sections/ship.tsx, discuss item 32): a drawn outline, each part coloured by its health. */
+/*
+  Ship (sections/ship.tsx, discuss item 32): a drawn outline, each part coloured by its own health. What is whole takes
+  the theme's own colour (--hud-own): one badly hurt part turns the section, and with it --hud, red.
+*/
 .ship-view {
   display: block;
   width: 100%;
@@ -2180,12 +2186,12 @@ html.hud-type--elite .row--scan:not(.row--taken) .lbl::before {
 }
 .ship-hull {
   fill: rgba(255, 138, 31, 0.06);
-  stroke: var(--hud);
+  stroke: var(--hud-own);
   stroke-width: 1.5;
   stroke-linejoin: round;
 }
 .ship-part {
-  fill: var(--hud-dim);
+  fill: var(--hud-own-dim);
   stroke: rgba(0, 0, 0, 0.6);
   stroke-width: 0.6;
 }
@@ -2196,7 +2202,7 @@ html.hud-type--elite .row--scan:not(.row--taken) .lbl::before {
   stroke: var(--danger);
 }
 .ship-part.ship--ok {
-  fill: var(--hud);
+  fill: var(--hud-own);
 }
 .ship-part.ship--warn {
   fill: var(--warn);
@@ -2206,7 +2212,7 @@ html.hud-type--elite .row--scan:not(.row--taken) .lbl::before {
 }
 .ship-part.ship--unknown {
   fill: transparent;
-  stroke: var(--hud-dim);
+  stroke: var(--hud-own-dim);
 }
 .ship-hull-label {
   fill: var(--hud-hi);
@@ -2228,7 +2234,7 @@ html.hud-type--elite .row--scan:not(.row--taken) .lbl::before {
 }
 /* The ship's vehicles (1.3.1, sections/vehicleOutlines.tsx): wheels and legs dim, the body coloured by its hull. */
 .ship-veh-detail {
-  fill: var(--hud-dim);
+  fill: var(--hud-own-dim);
   stroke: rgba(0, 0, 0, 0.6);
   stroke-width: 0.6;
 }

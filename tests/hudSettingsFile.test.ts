@@ -179,7 +179,7 @@ describe("the HUD settings file", () => {
     const mine = Array.from({ length: 19 }, (_, i) => ({ name: "Mine " + i, accent: "#112233", text: "#445566" }));
     localStorage.setItem("edexoHudSchemes", JSON.stringify(mine));
     await openLauncher();
-    const order = () => [...document.querySelectorAll("#hudOrderList li")].map((l) => l.textContent);
+    const order = () => [...document.querySelectorAll("#hudCardList li")].map((l) => l.textContent);
     const part = "hudSettings";
     const { loadHudSettingsIntoModal } = (await import(`../src/client/launcher/${part}.js`)) as { loadHudSettingsIntoModal(): Promise<void> };
     await loadHudSettingsIntoModal(); // the HUD settings dialog opened

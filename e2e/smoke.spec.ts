@@ -1000,6 +1000,60 @@ test("galaxy 3D: a galaxy tab let go behind another tab opens where it was, as i
   expect(errors).toEqual([]);
 });
 
+test("galaxy 3D: a picked system's panel previews its boxel, takes it away again, and opens the System map", async ({ page, request }) => {
+  const errors = watchErrors(page);
+  await page.goto("/?screen=galaxy");
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __galaxy?: { stats: () => { phase: string } } }).__galaxy?.stats().phase), {
+      timeout: 60_000,
+    })
+    .toBe("ready");
+  const pick = async () => {
+    await page.getByRole("searchbox", { name: "Find" }).fill("Eol Prou IW");
+    const list = page.getByTestId("g3d-find");
+    await expect(list.getByRole("button").first()).toContainText("Eol Prou IW", { timeout: 15_000 });
+    await list.getByRole("button").first().click();
+  };
+  const panel = page.getByTestId("g3d-panel");
+  const boxel = page.getByTestId("g3d-boxel");
+  await pick();
+  await expect(panel.locator("h2")).toContainText("Eol Prou IW", { timeout: 10_000 });
+  await panel.getByRole("button", { name: "Preview boxel" }).click();
+  await expect(boxel).toContainText("Eol Prou IW", { timeout: 20_000 });
+  await page.screenshot({ path: `${OUT}/galaxy-3d-boxel.png` });
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(boxel).toHaveCount(0);
+  await pick();
+  await expect(boxel).toHaveCount(0);
+  try {
+    await panel.getByRole("button", { name: "Open in system map" }).click();
+    await expect(page.locator(".tab-strip__tab", { hasText: "System map" })).toHaveCount(1);
+    await expect(page.locator(".system-map-modal, [aria-label*='System map' i]").first()).toBeVisible();
+  } finally {
+    // The server keeps the system it views; the tests after this one expect the commander's own.
+    await request.post("/api/ui/view-system", { data: { systemAddress: null } });
+  }
+  expect(errors).toEqual([]);
+});
+
+test("statistics: every tab opens, the calendar shows the day played, and a day opens in quarters of an hour", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await expect(page.locator(".body-pane")).toBeVisible({ timeout: 60_000 });
+  await openFromMenu(page, "Statistics");
+  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await expect(page.locator(".stats-card").first()).toBeVisible();
+  for (const name of ["Exobiology", "Exploration", "Income", "Predictions", "Calendar"]) await tab(name).click();
+  // The calendar opens on this month; the fixture was played some months ago.
+  const day = page.locator("button.stats-day");
+  for (let i = 0; i < 24 && !(await day.count()); i++) await page.getByRole("button", { name: /previous month/i }).click();
+  await day.first().click();
+  await expect(page.locator("table.stats-heat")).toHaveCount(2);
+  await page.screenshot({ path: `${OUT}/statistics-day.png` });
+  expect(errors).toEqual([]);
+});
+
 test("galaxy 3D: the colonisation candidate search lists the systems round a picked one and shows a hit's card", async ({ page, request }) => {
   const errors = watchErrors(page);
   const dir = path.join(tmpdir(), "edexo-e2e-profile", "galaxy");
@@ -1337,7 +1391,7 @@ test("galaxy 3D: NavRoute — a route plotted while Next is open shows within se
   with lines, a 'backpack' icon with how many the user has and a gear icon showing how much he can craft"). The drawer is
   fed a stock built by the app's own view from a login's material list.
 */
-test("galaxy 3D: Laboratory crafting view joins materials to recipe cards", async ({ page }) => {
+test("engineering: the Laboratory's crafting view joins materials to recipe cards", async ({ page }) => {
   const errors = watchErrors(page);
   const { jumponiumLine, jumponiumView, newJumponium } = await import("../src/shared/jumponium");
   const st = newJumponium();
@@ -1354,13 +1408,10 @@ test("galaxy 3D: Laboratory crafting view joins materials to recipe cards", asyn
     route.fulfill({ json: { bodies: [], galaxyFile: true, ownScanned: 0, stock } }),
   );
   await page.setViewportSize({ width: 1400, height: 900 });
-  await page.goto("/?screen=galaxy");
-  type G = { stats: () => { phase: string } };
-  await expect
-    .poll(async () => page.evaluate(() => (window as unknown as { __galaxy?: G }).__galaxy?.stats().phase), { timeout: 60_000 })
-    .toBe("ready");
-  // The Laboratory lives in the Engineering tab; from the map on its own the app opens there.
-  await page.getByRole("button", { name: "Laboratory", exact: true }).click();
+  await page.goto("/");
+  await expect(page.locator(".body-pane")).toBeVisible({ timeout: 60_000 });
+  await openFromMenu(page, "Engineering");
+  await page.getByRole("tab", { name: "Synthesis" }).click();
   const drawer = page.getByTestId("g3d-jumponium");
   await drawer.getByRole("button", { name: "Crafting", exact: true }).click();
   const cards = drawer.locator(".lab-craft__card");

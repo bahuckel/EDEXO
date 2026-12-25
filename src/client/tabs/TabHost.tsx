@@ -9,6 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { createPortal } from "react-dom";
 import {
   IS_DETACHED,
+  OPEN_SCREEN_EVENT,
   TAB_BRIDGE,
   TAB_SCREENS,
   WINDOW_KEY,
@@ -123,6 +124,12 @@ export function useScreenOpen(kind: TabKind): [boolean, (open: boolean) => void]
   const on = useTabSelector((s) => s.on);
   const inTabs = useTabSelector((s) => s.tabs.includes(kind));
   const [local, setLocal] = useState(false);
+  useEffect(() => {
+    if (on) return;
+    const asked = (e: Event) => (e as CustomEvent<TabKind>).detail === kind && setLocal(true);
+    window.addEventListener(OPEN_SCREEN_EVENT, asked);
+    return () => window.removeEventListener(OPEN_SCREEN_EVENT, asked);
+  }, [on, kind]);
   // One setter for the header's life (its menu openers are memoised once); reads the switch when called.
   const set = useCallback(
     (open: boolean) => {

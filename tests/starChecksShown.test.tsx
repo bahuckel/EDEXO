@@ -1,0 +1,128 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * How the star predictions did, where he sees it: the Wolf-Rayet list of an expedition (client/ExpeditionWolfRayets.tsx)
+ * and Statistics → Predictions (client/PredictionQuality.tsx).
+ */
+import { act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ExpeditionWolfRayets } from "../src/client/ExpeditionWolfRayets";
+import { StarPredictionScore } from "../src/client/PredictionQuality";
+import type { WolfRayetListDTO } from "../src/shared/dto/wolfRayets";
+import { predictedKindLabel } from "../src/shared/predictedStarWords";
+import { predictedKindOf, type ProcgenChecksStatusDTO } from "../src/shared/procgenChecks";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLElement;
+let root: Root;
+let answer: unknown;
+let asked: string[];
+beforeEach(() => {
+  vi.useFakeTimers();
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+  asked = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    asked.push(url);
+    return new Response(JSON.stringify(answer), { status: 200 });
+  });
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+const show = (el: ReactNode) => act(async () => root.render(el));
+
+const system = { address: "1", sub: "WO", birthMass: 16_000, centre: [100, 0, 200] as [number, number, number] };
+const list: WolfRayetListDTO & { ok: boolean } = {
+  ok: true,
+  min: 0.25,
+  withinLy: 1109,
+  total: 40_000,
+  checked: [
+    { name: "Testu AA-A h4", starClass: "WNC", right: true },
+    { name: "Testu AA-A h9", starClass: "O", right: false },
+  ],
+  sectors: [
+    {
+      sector: "Testu",
+      distanceLy: 1500,
+      centre: [100, 0, 200],
+      count: 12,
+      expected: 5.6,
+      systems: [
+        { ...system, name: "Testu AA-A h4", share: 1, sub: "WNC", seen: "WNC" },
+        { ...system, name: "Testu AA-A h7", address: "2", share: 0.41 },
+      ],
+    },
+  ],
+};
+
+describe("the Wolf-Rayet list", () => {
+  it("says how many of the checked ones were right, marks the found one, and flies to a sector", async () => {
+    answer = list;
+    const onFly = vi.fn();
+    await show(<ExpeditionWolfRayets from={{ x: 0, y: 0, z: 0 }} onFly={onFly} />);
+    expect(host.querySelector('[data-testid="wolf-rayets-checked"]')!.textContent).toBe(
+      "1 of 2 you checked was a Wolf-Rayet: Testu AA-A h4 ✓ WNC, Testu AA-A h9 ✗ O",
+    );
+    expect(host.querySelector(".wr-list__seen")!.textContent).toContain("the game says WNC, not logged by anyone");
+    expect(host.textContent).toContain("12 listed, about 6 real");
+    expect(host.textContent).toContain("41 % WO");
+    act(() => host.querySelector<HTMLButtonElement>(".wr-list__sector")!.click());
+    expect(onFly).toHaveBeenCalledWith({ x: 100, y: 0, z: 200 });
+  });
+
+  it("asks again while it is open, so a system just targeted is ticked off", async () => {
+    answer = { ...list, checked: [] };
+    await show(<ExpeditionWolfRayets from={{ x: 0, y: 0, z: 0 }} />);
+    expect(host.querySelector('[data-testid="wolf-rayets-checked"]')).toBeNull();
+    answer = list;
+    await act(async () => vi.advanceTimersByTimeAsync(15_000));
+    expect(asked).toHaveLength(2);
+    expect(host.querySelector('[data-testid="wolf-rayets-checked"]')).not.toBeNull();
+  });
+});
+
+describe("the star predictions' score", () => {
+  it("reads a check line's kind of star and chance", () => {
+    expect(predictedKindOf('{"v":3,"real":{},"predicted":{"cls":"M","right":0.996,"alive":0.98},"verdict":"right"}')).toEqual({ kind: "M", said: 0.996 });
+    expect(predictedKindOf('{"predicted":{"cls":"O","right":0.75,"stage":"blackHole","odds":[{"key":"H","share":0.75}]}}')).toEqual({
+      kind: "blackHole",
+      said: 0.75,
+    });
+    expect(predictedKindOf('{"predicted":null,"none":"name"}')).toBeNull();
+    expect([predictedKindLabel("blackHole"), predictedKindLabel("K"), predictedKindLabel("L/T/Y")]).toEqual(["Black hole", "K star", "Brown dwarf (L, T, Y)"]);
+  });
+
+  it("shows what was said against what was right, by kind", async () => {
+    const status: ProcgenChecksStatusDTO = {
+      mode: "all",
+      systems: 120,
+      judged: 100,
+      right: 94,
+      kinds: [
+        { kind: "M", judged: 80, right: 77, said: 0.99 },
+        { kind: "tTauri", judged: 20, right: 17, said: 0.8 },
+      ],
+      pass: null,
+    };
+    answer = { ok: true, ...status };
+    await show(<StarPredictionScore />);
+    expect([...host.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent))).toEqual([
+      ["M star", "80", "99 %", "96 %"],
+      ["T Tauri star", "20", "80 %", "85 %"],
+    ]);
+    expect(host.textContent).toContain("94 % of 100");
+  });
+
+  it("is not there before anything was judged", async () => {
+    answer = { ok: true, mode: "off", systems: 0, judged: 0, right: 0, kinds: [], pass: null };
+    await show(<StarPredictionScore />);
+    expect(host.textContent).toBe("");
+  });
+});

@@ -41,6 +41,12 @@ const keyText = (key: string, sub?: string): [string, string] => {
 };
 const pctText = (share: number) => `${Math.max(1, Math.round(share * 100))} %`;
 
+/** A kind of the check file's score (procgenChecks.ts ProcgenKindScore) as a heading: "Black hole", "K star". */
+export function predictedKindLabel(kind: string): string {
+  const t = kind in STAGE_TEXT ? STAGE_TEXT[kind as keyof typeof STAGE_TEXT][0] : kind === "L/T/Y" ? "brown dwarf (L, T, Y)" : `${kind} star`;
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 /** The odds a prediction stands on, in words: "Wolf-Rayet (WO) 61 %, B 20 %, O 15 %". */
 export function oddsText(p: PredictedStarDTO): string {
   return (p.odds ?? []).map((o) => `${keyText(o.key, p.sub)[0]} ${pctText(o.share)}`).join(", ");

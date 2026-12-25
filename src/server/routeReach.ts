@@ -78,6 +78,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "POST /api/owner/export": "pc",
   // routes/boxelRoutes.ts
   "GET /api/boxel": "lan",
+  "GET /api/boxel/preview": "lan",
   "GET /api/boxel/metal": "lan", // the System card's metallicity chip: read-only, like the boxel itself
   "GET /api/boxels": "lan",
   "POST /api/boxels": "lan",
@@ -148,6 +149,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "PUT /api/colonize/ui-state": "pc",
   "POST /api/colonize/rpc/:method": "lan",
   // routes/systemInfoRoutes.ts
+  "GET /api/system/about": "lan",
   "GET /api/commander-position": "lan",
   "GET /api/status": "lan",
   "GET /api/system/linux-check": "lan",

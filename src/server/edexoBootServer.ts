@@ -282,7 +282,7 @@ function appActionOptions(ctx: BootContext) {
       pushFlush();
     },
     searchEdsmSystems: (query) => searchEdsmSystemsByName(query),
-    getStatisticsScan: ctx.getStatisticsScan,
+    getStatistics: ctx.getStatistics,
     searchSpanshSystems: (query) => searchSpanshSystemsByName(query),
   } satisfies Partial<HttpServerOptions>;
 }

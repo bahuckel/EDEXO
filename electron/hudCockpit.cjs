@@ -346,6 +346,7 @@ const COCKPIT_DEFAULTS = Object.freeze({
   edit: 0,
   giants: false,
   hideFocus: true,
+  ownOrder: false,
   slots: [SLOT_DEFAULTS],
 });
 
@@ -459,8 +460,28 @@ function cleanCockpitSettings(patch, base = COCKPIT_DEFAULTS) {
     edit: Math.min(edit, slots.length),
     giants: has("giants") ? p.giants === true : base.giants,
     hideFocus: has("hideFocus") ? p.hideFocus === true : base.hideFocus,
+    ownOrder: has("ownOrder") ? p.ownOrder === true : base.ownOrder === true,
     slots,
   };
+}
+
+/**
+ * Each slot's cards in the order its page shows them. Up to 1.4.9 every slot followed the one card order; settings from
+ * then get that order written into their slots, so nothing moves.
+ * @param {CockpitSettings} s @param {string[]} order  the card order
+ * @returns {CockpitSettings}
+ */
+function withOwnOrder(s, order) {
+  return s.ownOrder ? s : { ...s, ownOrder: true, slots: s.slots.map((x) => ({ ...x, sections: inOrder(x.sections, order) })) };
+}
+
+/** `sections` by the card order; one it does not name keeps its place after the ones it does. @param {string[]} sections @param {string[]} order */
+function inOrder(sections, order) {
+  const rank = (/** @type {string} */ s) => {
+    const i = order.indexOf(s);
+    return i < 0 ? order.length : i;
+  };
+  return sections.map((s, i) => ({ s, i })).sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i).map((x) => x.s);
 }
 
 /**
@@ -505,6 +526,7 @@ function readCockpitSettings(text) {
     slotMode: v.slotmode === "1",
     giants: v.giants === "1",
     hideFocus: v.hidefocus !== "0", // a file from before 1.4.9 has no line
+    ownOrder: v.ownorder === "1", // a file from before 1.4.10 has no line
     slots,
   };
   if (v.place) patch.place = v.place;
@@ -561,6 +583,7 @@ function cockpitIniText(s) {
     ";   3D rotate's values kept while another angle is picked (EDEXO's; the DLL skips them).",
     "; giants: 1 writes the colours of every gas giant the game draws to giant_scans.tsv beside this file, for EDEXO.",
     "; hidefocus: 1 fades the HUD out while the game shows a panel, a map or a menu (EDEXO's; the DLL skips it).",
+    "; ownorder: 1 shows each slot's sections in the order they are listed (EDEXO's; the DLL skips it).",
     "; A file named dump here saves the panel surfaces and their geometry to the log.",
     `overlay = ${s.enabled ? 1 : 0}`,
     "image = live",
@@ -570,6 +593,7 @@ function cockpitIniText(s) {
     `edit = ${s.edit}`,
     `giants = ${s.giants ? 1 : 0}`,
     `hidefocus = ${s.hideFocus ? 1 : 0}`,
+    `ownorder = ${s.ownOrder ? 1 : 0}`,
     ...s.slots.flatMap((slot, i) => slotLines(slot, i === 0 ? "" : `slot${i + 1}.`)),
     "",
   ].join("\r\n");
@@ -580,8 +604,7 @@ function cockpitIniText(s) {
  * the open overlays (or of the last ones open), in their order; every section when none are known. `cockpit=1`: the
  * page has no place on a screen, so the Elite Style's angle is the one set (theme.ts currentScreenPlace), not the one
  * for wherever an off-screen window happens to sit.
- * The cards follow `order` (the launcher's card order, the arrows of Overlay > Card order; owner 2026-12-15); a section
- * it does not name keeps its place after the ones it does.
+ * The cards follow `order` (the launcher's card order, Overlay > Card order); without one they stay as listed.
  * @param {string[]} pathnames
  * @param {string[]} [own]
  * @param {string[]} [order]
@@ -591,13 +614,7 @@ function cockpitPage(pathnames, own = [], order = []) {
   let sections = cleanSections(own);
   if (!sections.length)
     for (const p of pathnames) for (const s of hudSectionsOf(p)) if (!sections.includes(s)) sections.push(s);
-  if (order.length) {
-    const rank = (/** @type {string} */ s) => {
-      const i = order.indexOf(s);
-      return i < 0 ? order.length : i;
-    };
-    sections = sections.map((s, i) => ({ s, i })).sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i).map((x) => x.s);
-  }
+  if (order.length) sections = inOrder(sections, order);
   return sections.length ? `${HUD_MERGED_PAGE}?s=${sections.join(",")}&cockpit=1` : `${HUD_MERGED_PAGE}?cockpit=1`;
 }
 
@@ -625,16 +642,17 @@ function defaultIniPath() {
 
 /**
  * The pages the cockpit shows, by slot (0-based): slot 1 always, the others while HUD slots are on and they name a
- * section.
+ * section. A slot's own pick is in its own order (withOwnOrder); slot 1 without one follows the overlays and their card
+ * order.
  * @param {CockpitSettings} s @param {string[]} pathnames @param {string[]} [order]  the card order
  * @returns {Map<number, string>}
  */
 function cockpitPages(s, pathnames, order = []) {
   /** @type {Map<number, string>} */
   const out = new Map();
-  s.slots.forEach((slot, i) => {
-    if (i === 0) out.set(0, cockpitPage(pathnames, slot.sections, order));
-    else if (s.slotMode && slot.sections.length) out.set(i, cockpitPage([], slot.sections, order));
+  withOwnOrder(s, order).slots.forEach((slot, i) => {
+    if (i === 0) out.set(0, cockpitPage(pathnames, slot.sections, slot.sections.length ? [] : order));
+    else if (s.slotMode && slot.sections.length) out.set(i, cockpitPage([], slot.sections));
   });
   return out;
 }
@@ -1010,7 +1028,7 @@ function createHudCockpit(deps) {
     } else if (settings.enabled) {
       startPipe();
       // also follows a change of the open overlays (slot 1 without its own pick)
-      const want = cockpitPages(settings, deps.getPathnames(), deps.getOrder ? deps.getOrder() : []);
+      const want = cockpitPages(settings, deps.getPathnames(), cardOrder());
       for (const slot of [...pages.keys()]) if (!want.has(slot)) stopPage(slot);
       for (const [slot, page] of want) startPage(slot, page);
     } else {
@@ -1026,6 +1044,20 @@ function createHudCockpit(deps) {
     } catch {
       return "";
     }
+  }
+
+  /** The card order of the HUD over the game, as sections. */
+  function cardOrder() {
+    return deps.getOrder ? deps.getOrder() : [];
+  }
+
+  /**
+   * The settings a patch goes over. Whole slots that do not say they are in their own order (a settings file saved by
+   * 1.4.9) get the card order.
+   * @param {CockpitSettings} s @param {any} patch
+   */
+  function basisFor(s, patch) {
+    return { ...withOwnOrder(s, cardOrder()), ownOrder: !Array.isArray(patch?.slots) };
   }
 
   /**
@@ -1052,7 +1084,7 @@ function createHudCockpit(deps) {
     }
     if (!iniPath) return { ok: false, error: "no LOCALAPPDATA" };
     const before = readFile();
-    const next = cleanCockpitSettings(patch, readCockpitSettings(before));
+    const next = withOwnOrder(cleanCockpitSettings(patch, basisFor(readCockpitSettings(before), patch)), cardOrder());
     const text = cockpitIniText(next);
     if (text !== before)
       try {
@@ -1104,7 +1136,7 @@ function createHudCockpit(deps) {
     /** The settings as the launcher's d3d11 tab shows them (defaults when the file is not there). */
     getSettings() {
       const text = readFile();
-      return { ...readCockpitSettings(text), look, file: iniPath, fileFound: text !== "" };
+      return { ...withOwnOrder(readCockpitSettings(text), cardOrder()), look, file: iniPath, fileFound: text !== "" };
     },
     /** Change some settings (cleanCockpitSettings' patch): the whole file written again (atomically), looked at at once. */
     setSettings,

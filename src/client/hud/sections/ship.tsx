@@ -6,7 +6,8 @@
   their Loadout slot - each coloured by its health. A module the data does not place keeps the old spot (core modules
   down the middle, weapons on the wings, utilities along the spine, the internals as one block); a ship it does not
   know (a newer one) gets the old dart. Under it, the parts that are not whole, worst first, with their damage. The
-  hull is live (HullDamage); a module is as of the last Loadout or AFMU, and the note says when.
+  hull is live (HullDamage); a module is as of the last Loadout or AFMU, the only lines that say its health, so once the
+  hull was hit after that the section says how old the figures are.
 
   Its vehicles (1.3.1, owner 2026-10-25: "ship deployed vehicles ... Nomad, Rhino, the SRVs"): a row each for an SRV,
   fighter or Nomad that is out, lost, or back damaged, with its hull and who drives it; while the commander is in one,
@@ -239,6 +240,8 @@ function Ship({ s }: { s: ShipDamageState }) {
   const worn = s.parts.filter((p) => p.health != null && p.health >= DAMAGED && p.health < 0.995).length;
   const name = s.shipName || s.ship || "Your ship";
   const vehicles = vehicleRows(s);
+  // Shot at since the modules were last read: the figures are from before it.
+  const hitSince = s.hullAt != null && s.loadoutAt != null && s.hullAt > s.loadoutAt && s.hull != null && s.hull < 1;
   return (
     <>
       <Head title="Ship" status={`hull ${pct(s.hull)}`} />
@@ -258,14 +261,15 @@ function Ship({ s }: { s: ShipDamageState }) {
           </div>
         ))
       ) : (
-        <p className="hud-note">{worn ? "No module damaged." : "Every module whole."}</p>
+        <p className="hud-note">{`${worn ? "No module damaged" : "Every module whole"}${hitSince ? " before the hull was hit" : ""}.`}</p>
       )}
       {hurt.length > LIST ? <p className="hud-note">{`+${hurt.length - LIST} more`}</p> : null}
       {worn ? <p className="hud-note">{`${worn} lightly worn (95 % or more)`}</p> : null}
       {vehicles.map((v) => (
         <VehicleRow key={v.key} v={v} />
       ))}
-      <p className="hud-note hud-explain">{`Hull live; modules as of the last outfitting or repair, ${ago(s.loadoutAt)}.`}</p>
+      {hitSince ? <p className="hud-note">{`Module health read ${ago(s.loadoutAt)}; the game gives it only when you board, repair or load in.`}</p> : null}
+      <p className="hud-note hud-explain">{`Hull live; modules as of the last boarding, outfitting or repair, ${ago(s.loadoutAt)}.`}</p>
     </>
   );
 }

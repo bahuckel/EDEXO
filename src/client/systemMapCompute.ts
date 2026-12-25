@@ -73,7 +73,7 @@ export function computeSystemMapLayout(
   const walkAll = (n: SystemMapNodeDTO) => {
     if (n.isStar) {
       const s = starLook(n, ctx);
-      maxHubR = Math.max(maxHubR, starRadius(s.key, s.giant));
+      maxHubR = Math.max(maxHubR, starRadius(s.key, s.giant, s.suns));
     }
     for (const c of n.children) walkAll(c);
   };

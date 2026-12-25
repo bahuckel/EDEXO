@@ -691,9 +691,79 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+/* The buttons stay in sight however long the card above them is. */
 .g3d-panel__actions {
-  display: flex;
+  position: sticky;
+  bottom: -12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 6px;
+  margin: 12px -14px -12px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--accent-a20);
+  background: rgb(10, 8, 12);
+}
+.g3d-panel__failed {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.g3d-more {
+  margin-bottom: 10px;
+}
+.g3d-more__yours {
+  color: var(--text);
+}
+.g3d-more__note,
+.g3d-more__poi {
+  margin: 0 0 8px;
+  font-size: var(--fs-xs);
+}
+.g3d-more__note {
+  color: #f5b83d;
+}
+.g3d-more__note span,
+.g3d-more__text {
+  display: block;
+  color: var(--text-dim);
+}
+.g3d-contents,
+.g3d-boxel__counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-xs);
+}
+.g3d-contents li {
+  padding: 1px 7px;
+  border: 1px solid var(--accent-a20);
+  border-radius: 10px;
+  color: var(--text-dim);
+}
+.g3d-contents b,
+.g3d-boxel__counts b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.g3d-contents .g3d-contents__star {
+  border-color: rgba(255, 214, 138, 0.45);
+  color: #ffd68a;
+}
+.g3d-contents .g3d-contents__rare {
+  border-color: rgba(116, 220, 160, 0.5);
+  color: #9be8bd;
+}
+.g3d-boxel__counts {
+  gap: 4px 14px;
+}
+.g3d-boxel__counts i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 3px;
+  border-radius: 50%;
 }
 
 .g3d-ramp {
@@ -2062,4 +2132,33 @@
   display: block;
   color: var(--text-dim);
   font-size: var(--fs-2xs);
+}
+
+/* Expedition, a Wolf-Rayet hunt: the sectors and their likeliest systems. */
+.wr-list {
+  margin: 0;
+  padding-left: 1.4rem;
+  font-size: var(--text-xs, 0.78rem);
+}
+.wr-list > li {
+  margin-top: 0.45rem;
+}
+.wr-list ul {
+  margin: 0.1rem 0 0;
+  padding-left: 0.6rem;
+  list-style: none;
+}
+.wr-list__sector {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.wr-list__sector:hover:enabled {
+  text-decoration: underline;
+}
+.wr-list__seen {
+  color: var(--ok, #6fdc8c);
 }

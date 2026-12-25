@@ -79,15 +79,20 @@ export function StationsList({ x, y, z }: { x: number; y: number; z: number }) {
         {rows.length} station{rows.length === 1 ? "" : "s"}
       </li>
       {rows.map((r, i) => (
-        <li key={`${r.name}-${i}`} title={r.services.join(", ")}>
+        <li key={`${r.name}-${i}`}>
           <strong className={r.own ? "stations-own" : undefined}>{r.name}</strong>
           <span className="dim">
             {" "}
             {r.type}
             {pad(r)}
             {r.distanceLs ? ` · ${r.distanceLs.toLocaleString("en-US")} ls` : ""}
-            {r.services.length ? ` · ${r.services.length} services` : ""}
           </span>
+          {r.services.length ? (
+            <details>
+              <summary>{r.services.length} services</summary>
+              {r.services.join(", ")}
+            </details>
+          ) : null}
         </li>
       ))}
       <li className="dim">

@@ -112,13 +112,22 @@ const RARE: Record<string, string> = {
 
 /** The rings of `Scan.Rings`, belts left out (a ring's name ends in "Ring"); undefined when there is no list. */
 export function scanRings(rings: unknown): ScanRing[] | undefined {
+  return ringEntries(rings, /\bRing$/i);
+}
+
+/** A star's asteroid belts, from the same list ("… A Belt"). */
+export function scanBelts(rings: unknown): ScanRing[] | undefined {
+  return ringEntries(rings, /\bBelt$/i);
+}
+
+function ringEntries(rings: unknown, named: RegExp): ScanRing[] | undefined {
   if (!Array.isArray(rings)) return undefined;
   const out: ScanRing[] = [];
   for (const r of rings) {
     if (!r || typeof r !== "object") continue;
     const o = r as Record<string, unknown>;
     const name = typeof o.Name === "string" ? o.Name.trim() : "";
-    if (!/\bRing$/i.test(name)) continue;
+    if (!named.test(name)) continue;
     const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
     out.push({
       name,

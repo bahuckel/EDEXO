@@ -579,105 +579,9 @@
                 <button type="button" class="hud-vis-btn" id="hudVisHide" aria-pressed="false">Hide</button>
               </span>
             </div>
-            <!-- What the HUD shows, by name; what each one is, on hover (it was a closed drawer of tall rows, 2026-12-14). -->
-            <div class="overlay-menu-grid" role="group" aria-label="HUDs over the game">
-              <button type="button" title="Target system and star class: scoopable, no fuel, black hole, neutron" class="btn secondary" id="ovJump" data-overlay-path="/jump-overlay.html">
-                <span class="overlay-pick-row">
-                  <span class="overlay-check" aria-hidden="true"></span>
-                  <span class="btn-lines">
-                    <strong>Next jump</strong>
-                  </span>
-                </span>
-              </button>
-              <button type="button" title="Bodies found vs total after the honk (D-Scan)" class="btn secondary" id="ovFssScan" data-overlay-path="/fss-scan-overlay.html">
-                <span class="overlay-pick-row">
-                  <span class="overlay-check" aria-hidden="true"></span>
-                  <span class="btn-lines">
-                    <strong>Discovery scan</strong>
-                  </span>
-                </span>
-              </button>
-              <button type="button" title="Every body with exobiology and its best value; the body keys move the choice" class="btn secondary" id="ovExoBodies" data-overlay-path="/exo-bodies-overlay.html">
-                <span class="overlay-pick-row">
-                  <span class="overlay-check" aria-hidden="true"></span>
-                  <span class="btn-lines">
-                    <strong>Exo bodies</strong>
-                  </span>
-                </span>
-              </button>
-              <button type="button" title="Genus · species · scan progress for the targeted or current body" class="btn secondary" id="ovExoCandidates" data-overlay-path="/exo-candidates-overlay.html">
-                <span class="overlay-pick-row">
-                  <span class="overlay-check" aria-hidden="true"></span>
-                  <span class="btn-lines">
-                    <strong>Exo candidates</strong>
-                  </span>
-                </span>
-              </button>
-              <button type="button" title="Radar, sample distances and payout while on foot" class="btn secondary" id="ovExoDistance" data-overlay-path="/distance-overlay.html">
-                <span class="overlay-pick-row">
-                  <span class="overlay-check" aria-hidden="true"></span>
-                  <span class="btn-lines">
-                    <strong>Exo-distance tracker</strong>
-                  </span>
-                </span>
-              </button>
-              <button type="button" title="Unsold exobiology plus optional scan data, as in the header" class="btn secondary" id="ovDataValue" data-overlay-path="/data-value-overlay.html">
-                <span class="overlay-pick-row">
-                  <span class="overlay-check" aria-hidden="true"></span>
-                  <span class="btn-lines">
-                    <strong>Data value</strong>
-                  </span>
-                </span>
-              </button>
-              <button type="button" title="The tracked achievement's progress and which plants here count toward it" class="btn secondary" id="ovAchievement" data-overlay-path="/achievement-overlay.html">
-                <span class="overlay-pick-row">
-                  <span class="overlay-check" aria-hidden="true"></span>
-                  <span class="btn-lines">
-                    <strong>Achievement</strong>
-                  </span>
-                </span>
-              </button>
-              <button type="button" title="This system's Earth-likes, water and ammonia worlds, terraformables, with your unread notices" class="btn secondary" id="ovNotable" data-overlay-path="/notable-overlay.html">
-                <span class="overlay-pick-row">
-                  <span class="overlay-check" aria-hidden="true"></span>
-                  <span class="btn-lines">
-                    <strong>Notable planets</strong>
-                  </span>
-                </span>
-              </button>
-              <button type="button" title="Your construction sites, what to unload when docked at one, and the haul plan's next stop" class="btn secondary" id="ovColonize" data-overlay-path="/colonize-overlay.html">
-                <span class="overlay-pick-row">
-                  <span class="overlay-check" aria-hidden="true"></span>
-                  <span class="btn-lines">
-                    <strong>Colonize</strong>
-                  </span>
-                </span>
-              </button>
-              <button type="button" title="Your ship drawn part by part: hull and module damage, worst first" class="btn secondary" id="ovShip" data-overlay-path="/ship-overlay.html">
-                <span class="overlay-pick-row">
-                  <span class="overlay-check" aria-hidden="true"></span>
-                  <span class="btn-lines">
-                    <strong>Ship</strong>
-                  </span>
-                </span>
-              </button>
-              <button type="button" title="Your fleet carrier's jump: countdown to lockdown and departure, then the cooldown" class="btn secondary" id="ovCarrier" data-overlay-path="/carrier-overlay.html">
-                <span class="overlay-pick-row">
-                  <span class="overlay-check" aria-hidden="true"></span>
-                  <span class="btn-lines">
-                    <strong>Carrier</strong>
-                  </span>
-                </span>
-              </button>
-              <button type="button" title="What the app's mail icon collects (Options → Notify me), for 20 seconds as it arrives" class="btn secondary" id="ovNotices" data-overlay-path="/notices-overlay.html">
-                <span class="overlay-pick-row">
-                  <span class="overlay-check" aria-hidden="true"></span>
-                  <span class="btn-lines">
-                    <strong>Notices</strong>
-                  </span>
-                </span>
-              </button>
-            </div>
+            <!-- Every card in one list: a tick shows it, its arrows or a drag move it (hudSettings.js renderHudCards). -->
+            <h4 class="ck-sections-title" title="A tick shows the card; the arrows or a drag move it. The first in the list is outermost: the top of a top-corner stack, the bottom of a bottom-corner one.">HUDs and their order</h4>
+            <ul class="hud-cards" id="hudCardList" aria-label="HUDs over the game, in their order"></ul>
             <div class="hud-settings" id="ovSharedSettings">
               <!--
                 In folds, all closed until opened (owner, 2026-10-04 and 2026-12-23: "simply too many things"); each remembers
@@ -779,11 +683,6 @@
                 <div class="hud-set-row">
                   <label title="The chosen HUDs stack inside a single frame instead of separate windows."><input type="checkbox" id="ovMerge" /> Merge into one panel</label>
                 </div>
-              </details>
-              <!-- For both kinds of HUD (owner, 2026-12-15: the d3d11 tab had no arrows to rearrange the cards). -->
-              <details class="hud-group" data-group="order">
-                <summary title="The order of the HUD cards, over the game and in the cockpit. The first in the list is outermost: the top of a top-corner stack, the bottom of a bottom-corner one.">Card order</summary>
-                <ul class="hud-order" id="hudOrderList" aria-label="Order of the HUDs in the stack"></ul>
               </details>
               <details class="hud-group" data-group="show">
                 <summary title="When the HUDs step aside by themselves">When they show</summary>
@@ -974,12 +873,12 @@
                 <button type="button" class="hud-vis-btn" id="ckSlotAdd" title="A new slot left of the last one, with a section no slot shows yet.">+ Add</button>
                 <button type="button" class="hud-vis-btn" id="ckSlotRemove" title="Removes the picked slot (slot 1 stays).">Remove</button>
               </div>
-              <p class="hud-hint" id="ckSlotHint" hidden>Each slot has its own list, position and brightness. The picked one has a green dotted outline in the game while this is open.</p>
+              <p class="hud-hint" id="ckSlotHint" hidden>Each slot has its own cards in its own order, its own position and brightness. The picked one has a green dotted outline in the game while this is open.</p>
               <h4 class="ck-sections-title" id="ckSectionsTitle">Shown in the cockpit</h4>
               <div class="hud-set-row">
                 <label title="The cockpit shows whatever the HUD over the game shows."><input type="checkbox" id="ckFollow" /> Same as the HUD over the game</label>
               </div>
-              <div class="overlay-menu-grid" role="group" aria-label="Cockpit HUD sections" id="ckSections"></div>
+              <ul class="hud-cards" id="ckSections" aria-label="Cards of the cockpit HUD, in their order"></ul>
               <div class="hud-settings">
                 <details class="hud-group" data-group="cockpit-position">
                   <summary title="Where the HUD sits, measured on the game panel it is placed through (0..1 is that panel's picture; past it is beside the panel, in the same plane).">Position</summary>

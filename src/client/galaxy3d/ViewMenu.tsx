@@ -4,7 +4,6 @@
  */
 import type { GalaxyRouteDTO } from "@shared/types";
 import { Tooltip } from "../ui/Tooltip";
-import { GalaxyIndexRow } from "../GalaxyIndexDownload";
 import { G3D_HELP, MenuHead, MenuRow, MenuToggle } from "./G3dMenu";
 import { useInTab } from "../tabs/TabHost";
 import type { Colour } from "./mapConstants";
@@ -120,7 +119,6 @@ export function ViewMenu({
           onChange={(ev) => setExposure(Number(ev.target.value))}
         />
       </MenuRow>
-      <GalaxyIndexRow />
       <MenuRow
         label="Classic map"
         hint="The 2D sector map, for a machine without 3D graphics or a quick look"
@@ -133,11 +131,6 @@ export function ViewMenu({
           Open
         </a>
       </MenuRow>
-      <p className="g3d-panel__note">
-        {elite
-          ? "W A S D move · Q E turn · R F up / down · left drag turns and tilts · right drag turns and raises · the wheel zooms."
-          : "Left drag pans · right drag tilts and turns · the wheel zooms · click a ring or a system."}
-      </p>
     </aside>
   );
 }

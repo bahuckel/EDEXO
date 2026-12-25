@@ -1,14 +1,12 @@
 /**
  * What a discovered system is worth, in the map's side panel (plan 1.3.3 R-1 / R-3, owner 2026-10-30): the FSS and
- * DSS of the whole system, the expected exobiology, and its notable planets and bodies with biology, from Spansh's
- * bodies (`/api/route/system-values`). At 1×: other commanders reported it.
+ * DSS of the whole system, the expected exobiology, and its notable planets and bodies with biology, from the
+ * journals, else EDEXO-API or Spansh (`/api/route/system-values`). At 1×: other commanders reported it.
  */
 import { lookupSourceName } from "@shared/lookupSource";
-import { useEffect, useState } from "react";
-import type { RouteSystemValuesDTO } from "@shared/dto/routeSystem.js";
 import { fmtCrExact, fmtCrShort } from "@shared/format";
-import { jsonOrThrow } from "../http";
 import { Done } from "../ui/glyphs";
+import { useSystemValues } from "./systemFacts";
 
 /** Bodies listed; the rest are counted. */
 const SHOWN = 8;
@@ -18,21 +16,9 @@ const shortName = (body: string, system: string) =>
   body.toLowerCase().startsWith(system.toLowerCase() + " ") ? body.slice(system.length + 1) : body;
 
 export function SystemValues({ addr, name }: { addr: string; name: string }) {
-  const [d, setD] = useState<RouteSystemValuesDTO | "loading" | "error">("loading");
-  useEffect(() => {
-    let live = true;
-    setD("loading");
-    fetch(`/api/route/system-values?addr=${encodeURIComponent(addr)}&name=${encodeURIComponent(name)}`)
-      .then(jsonOrThrow<RouteSystemValuesDTO>)
-      .then((v) => live && setD(v))
-      .catch(() => live && setD("error"));
-    return () => {
-      live = false;
-    };
-  }, [addr, name]);
-
-  if (d === "loading") return <p className="g3d-panel__note">Asking Spansh for the bodies…</p>;
-  if (d === "error") return <p className="g3d-panel__note">Could not ask Spansh for the bodies.</p>;
+  const d = useSystemValues(addr, name);
+  if (d === "loading" || d === null) return <p className="g3d-panel__note">Looking up its bodies…</p>;
+  if (d === "error") return <p className="g3d-panel__note">Could not look up its bodies.</p>;
   // Who was asked: the server's reason names EDEXO-API when it answered (owner 2026-12-10: "Lookups should show EDEXO-API").
   if (d.state === "none") return <p className="g3d-panel__note">{/EDEXO-API/.test(d.error ?? "") ? "EDEXO-API" : "Spansh"} has no bodies for it: nobody has reported them.</p>;
   if (d.state === "error") return <p className="g3d-panel__note">{d.error}</p>;

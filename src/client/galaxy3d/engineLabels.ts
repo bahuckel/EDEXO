@@ -10,6 +10,15 @@ import { NAMES_MAX, NAMES_RETRY_MS, SYSTEM_DISTANCE } from "./engineGl";
 import type { EngineLabel } from "./engineTypes";
 import type { GalaxyEngine } from "./GalaxyEngine";
 
+/**
+ * Whether the names come from the index the map was drawn from: one downloaded meanwhile has another number of systems
+ * (with the same number it holds the same ones, only newer stars and planets).
+ */
+export function sameIndex(drawn: { overviewPoints: number; stride: number }, systems: string | null): boolean {
+  const n = Number(systems);
+  return !n || !drawn.overviewPoints || Math.ceil(n / drawn.stride) === drawn.overviewPoints;
+}
+
 export async function fetchNames(eng: GalaxyEngine, ordinals: number[]): Promise<void> {
   const want = ordinals.filter((o) => !eng.names.has(o) && !eng.namesMissing.has(o));
   if (!want.length || eng.namesInflight || Date.now() < eng.namesRetryAt) return;
@@ -20,6 +29,10 @@ export async function fetchNames(eng: GalaxyEngine, ordinals: number[]): Promise
     const r = await fetch(`${eng.api}/api/galaxy/names?i=${asked.join(",")}`, {
       signal: eng.requests.signal,
     });
+    if (r.ok && !sameIndex(eng.stats, r.headers.get("x-galaxy-systems"))) {
+      if (!eng.disposed) eng.opts.onIndexReplaced?.();
+      return;
+    }
     const got = r.ok ? ((await r.json()) as Record<string, string>) : null;
     if (!got) eng.namesRetryAt = Date.now() + NAMES_RETRY_MS;
     if (got && !eng.disposed) {

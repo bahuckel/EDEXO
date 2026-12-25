@@ -1,9 +1,10 @@
 /**
- * The galaxy index button in systems, not megabytes (owner, 2026-10-12: "+10.3k systems if you download
- * now" instead of 258 MB).
+ * The galaxy index download says how big it is in systems, not megabytes; and an open map notices when another index took
+ * its place.
  */
 import { describe, expect, it } from "vitest";
-import { fmtSystems, updateGain } from "../src/client/GalaxyIndexDownload";
+import { sameIndex } from "../src/client/galaxy3d/engineLabels";
+import { fmtSystems } from "../src/client/GalaxyIndexDownload";
 
 describe("galaxy index label", () => {
   it("writes counts short", () => {
@@ -13,12 +14,12 @@ describe("galaxy index label", () => {
     expect(fmtSystems(870)).toBe("870");
   });
 
-  it("says what an update brings", () => {
-    expect(updateGain({ systemsHere: 5_337_927, systemsOnRelease: 5_348_227 })).toBe("+10.3k systems");
-    expect(updateGain({ systemsHere: 10, systemsOnRelease: 11 })).toBe("+1 system");
-    expect(updateGain({ systemsHere: 5_337_927, systemsOnRelease: 5_337_927 })).toBe(
-      "new star and planet data",
-    );
-    expect(updateGain({ systemsHere: null, systemsOnRelease: 5 })).toBe("newer data");
+  it("a map is drawn again when the names come from an index with another number of systems", () => {
+    const drawn = { overviewPoints: 5_337_927, stride: 1 };
+    expect(sameIndex(drawn, "5337927")).toBe(true);
+    expect(sameIndex(drawn, "5348227")).toBe(false);
+    expect(sameIndex({ overviewPoints: Math.ceil(5_337_927 / 16), stride: 16 }, "5337927")).toBe(true); // drawn thinner
+    expect(sameIndex(drawn, null)).toBe(true); // a server from before 1.4.10
+    expect(sameIndex({ overviewPoints: 0, stride: 1 }, "5337927")).toBe(true); // still loading
   });
 });

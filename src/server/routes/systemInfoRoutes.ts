@@ -12,6 +12,7 @@ import { readEdhmColours } from "../edhmColours.js";
 import { effectiveHudMatrix, gameHudColourStatus, setGameHudColour } from "../gameHudColour.js";
 import { hudColourSupport } from "../../shared/hudColourMatrix.js";
 import { localOnly } from "../lanAuth.js";
+import { systemAbout } from "../systemAbout.js";
 import { openLocalFile } from "../openUrl.js";
 import { bundledHudDll, hudDllGameFolders, hudDllStatus, installHudDll, setTextureFix, textureFixFile, uninstallHudDll } from "../hudDllInstall.js";
 
@@ -41,6 +42,14 @@ export function registerSystemInfoRoutes(
   app.get("/api/status", (_req, res) => {
     perfCount("http.apiStatus");
     res.json(opts.getStatus());
+  });
+
+  /** One system besides its bodies, for the galaxy map's side panel: `?name=<system>&addr=<id64>` (addr when known). */
+  app.get("/api/system/about", (req, res) => {
+    const name = String(req.query.name ?? "").trim().slice(0, 80);
+    if (!name) return void res.status(400).json({ error: "name: a system name" });
+    const addr = String(req.query.addr ?? "");
+    res.json(systemAbout({ name, addr: /^\d{1,20}$/.test(addr) ? addr : null, store: opts.getJournalStore?.() ?? null, bookmarks: opts.bookmarks }));
   });
 
   /**

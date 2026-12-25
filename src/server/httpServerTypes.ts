@@ -53,7 +53,7 @@ import type {
 import type { JournalHistoryPreset } from "../shared/journalHistoryPreset.js";
 import type { GameStateStore } from "./gameState.js";
 import type { CollectionFocusConfig } from "./collectionFocus.js";
-import type { JournalScan } from "./statisticsScan.js";
+import type { StatisticsDTO } from "../shared/statisticsWindows.js";
 import type { PredictionQualityDTO } from "../shared/dto/predictions.js";
 import type { EdsmCatchUpScope } from "./edsmCatchUp.js";
 import type { BackupService } from "./backupService.js";
@@ -356,12 +356,10 @@ export interface HttpServerOptions {
     query: string,
   ) => Promise<{ ok: true; systems: SpanshSystemHit[]; source?: "edexo-api" } | { ok: false; error: string }>;
   /**
-   * The statistics scan: three years of journals reduced to totals.
-   *
-   * A callback rather than a path, because the http layer has no business listing the commander's
-   * journal folder — the bootstrap already knows where it is and which files count.
+   * Every journal reduced to counts per quarter of an hour (shared/statisticsWindows.ts). A callback rather than a
+   * path: the bootstrap already knows the journal folder and which files count.
    */
-  getStatisticsScan?: () => Promise<JournalScan>;
+  getStatistics?: () => Promise<StatisticsDTO>;
   /** GET /api/predictions/quality — the prediction log scored (plan 1.9, predictionQuality.ts). */
   getPredictionQuality?: () => PredictionQualityDTO;
   /** POST /api/system/hydrate-from-spansh — bodies from Spansh's dump for a system the journal never scanned. */

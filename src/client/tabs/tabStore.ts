@@ -296,6 +296,14 @@ export const tabStore = {
   },
 };
 
+/** Tab view off: a screen asked for from outside its own menu (TabHost's useScreenOpen opens its pop-up). */
+export const OPEN_SCREEN_EVENT = "edexo:open-screen";
+/** Opens a screen as this window shows them: its tab, or with Tab view off its pop-up. */
+export function openScreen(kind: TabKind): void {
+  if (state.on) tabStore.open(kind);
+  else window.dispatchEvent(new CustomEvent(OPEN_SCREEN_EVENT, { detail: kind }));
+}
+
 // The main process tells this window what the others hold, and hands over or takes away its tabs.
 if (TAB_BRIDGE) {
   TAB_BRIDGE.on((m) => {
@@ -305,7 +313,7 @@ if (TAB_BRIDGE) {
     // Another window picked a system to show here: Main, or a screen opened for it.
     else if (m.type === "show") {
       if (m.kind === "main") tabStore.activate("main");
-      else if (isKind(m.kind)) tabStore.open(m.kind);
+      else if (isKind(m.kind)) openScreen(m.kind);
     }
     // A tab dragged in any window: the strip stops being the window's drag handle until it ends.
     else if (m.type === "dragging") document.documentElement.classList.toggle("tab-dragging", m.on);

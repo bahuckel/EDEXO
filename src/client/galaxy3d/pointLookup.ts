@@ -2,6 +2,7 @@
  * What the hover card and the side panel look a marker up in, and the two lookups they share: a point of
  * an extra layer, and a NavRoute marker. Moved out of GalaxyMap3D.tsx (audit 2026-10-22).
  */
+import type { BoxelPreviewDTO, BoxelPreviewSystemDTO } from "@shared/dto/boxelPreview.js";
 import type { CodexMapSystemDTO } from "@shared/dto/codexMap.js";
 import type { ExpeditionFieldDTO } from "@shared/dto/expedition";
 import { GALAXY_LAYERS, layerPointText, type GalaxyLayerDTO, type GalaxyLayerKind } from "@shared/galaxyLayers.js";
@@ -31,6 +32,13 @@ export interface MapLookups {
   codexSystems: Map<string, CodexMapSystemDTO>;
   /** The neutron route's stops; a marker's id is its index. */
   neutronHops: NeutronMark[];
+  /** The boxel shown by "Preview boxel"; a marker's id is its system number. */
+  boxel: BoxelPreviewDTO | null;
+}
+
+/** One system of the shown boxel by its marker. */
+export function boxelPoint(boxel: BoxelPreviewDTO | null, id: string): BoxelPreviewSystemDTO | null {
+  return boxel?.systems.find((s) => String(s.n) === id) ?? null;
 }
 
 /** A point of one of the extra layers (`x-poi`, `x-ggg` …) by its index. */

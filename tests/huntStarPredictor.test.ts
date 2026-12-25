@@ -45,7 +45,7 @@ describe("an h boxel's Wolf-Rayet count", () => {
   it("leaves known numbers and nebulae out, and counts the numbers it ran over (the hunt's jumps)", () => {
     const all = hPredictedCount(root, "Dryoea Flyao AA-A h", ["W"], 255)!;
     const less = hPredictedCount(root, "Dryoea Flyao AA-A h", ["W"], 255, { known: new Set([0]), nebulae: new Set([1]) })!;
-    expect(all.count - less.count).toBeGreaterThan(1);
+    expect(all.count - less.count).toBeGreaterThan(0.5);
     expect(all.numbers - less.numbers).toBe(2);
     expect(all.numbers).toBeGreaterThan(0);
   });

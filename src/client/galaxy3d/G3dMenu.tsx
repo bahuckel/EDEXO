@@ -6,9 +6,8 @@
  */
 import type { ReactNode } from "react";
 import { CoriolisPaths } from "../ui/icons";
-import { BookOpen, Check, Compass, Crosshair, Eye, Filter, FlaskConical, Import, Layers, Route, ScanSearch, Search, type LucideIcon } from "lucide-react";
+import { BookOpen, Check, Compass, Crosshair, Eye, Filter, Import, Layers, Route, ScanSearch, Search, type LucideIcon } from "lucide-react";
 import { InfoPopover, Tooltip } from "../ui/Tooltip";
-import { DUE_CLASS } from "../galaxyIndexDue";
 
 export type G3dTabKey =
   | "view"
@@ -22,7 +21,6 @@ export type G3dTabKey =
   | "neutron"
   | "spansh"
   | "stations"
-  | "jumponium"
   | "finder";
 
 export const G3D_TABS: { key: G3dTabKey; label: string; hint: string }[] = [
@@ -78,15 +76,9 @@ export const G3D_TABS: { key: G3dTabKey; label: string; hint: string }[] = [
     label: "Colonisation candidate search",
     hint: "Colonisation candidate search: systems round your colonies, a system you pick or every colonised one — by the bodies they have, without the systems already taken",
   },
-  {
-    key: "jumponium",
-    label: "Laboratory",
-    hint: "Laboratory: opens the Engineering tab's Synthesis view — the jumponium, AFM refill and Guardian materials you hold, what they make, and the nearest bodies and sites (a body picked there comes back here on the map)",
-  },
 ];
 
-/** Not the Laboratory: its tab opens the Engineering tab. */
-export const G3D_HELP: Record<Exclude<G3dTabKey, "jumponium">, string[]> = {
+export const G3D_HELP: Record<G3dTabKey, string[]> = {
   spansh: [
     "Paste the address of a route you planned on Spansh's site (exobiology, road to riches and its variants, neutron plotter, galaxy plotter or fleet carrier) and Read from Spansh: the route is asked from Spansh once and drawn on the map.",
     "Exobiology and road to riches: each stop's value from Spansh beside EDEXO's. Spansh adds up the species recorded on each body at full price; EDEXO's is its expected value from the bodies Spansh holds, the way the NavRoute and neutron lists value a system. A ▼ marks a stop EDEXO expects under half of Spansh's value; Drop them unticks the stops EDEXO values under the floor you give.",
@@ -259,7 +251,6 @@ const LUCIDE_TABS: Partial<Record<G3dTabKey, LucideIcon>> = {
   codex: BookOpen,
   targets: Crosshair,
   expedition: Compass,
-  jumponium: FlaskConical,
   finder: ScanSearch,
   spansh: Import,
 };
@@ -298,12 +289,10 @@ export function G3dIcon({ name }: { name: G3dTabKey }) {
 export function MapTabs({
   drawer,
   filterTicks,
-  indexDue,
   onOpen,
 }: {
   drawer: string;
   filterTicks: number;
-  indexDue: boolean;
   onOpen: (key: G3dTabKey) => void;
 }) {
   return (
@@ -315,7 +304,7 @@ export function MapTabs({
           <Tooltip key={t.key} text={t.hint}>
             <button
               type="button"
-              className={`${on ? "g3d-tab g3d-tab--on" : "g3d-tab"}${t.key === "view" && indexDue && !on ? ` ${DUE_CLASS}` : ""}`}
+              className={on ? "g3d-tab g3d-tab--on" : "g3d-tab"}
               aria-pressed={on}
               aria-label={label}
               onClick={() => onOpen(t.key)}

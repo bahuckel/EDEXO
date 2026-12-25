@@ -77,6 +77,122 @@ afterEach(() => {
   Reflect.deleteProperty(window, "edexoElectron");
 });
 
+describe("the cards of a HUD slot", () => {
+  const list = () => el("ckSections");
+  const rows = () => [...list().querySelectorAll<HTMLElement>("li")];
+  const order = () => rows().map((l) => l.dataset.card!);
+  const row = (key: string) => rows().find((l) => l.dataset.card === key)!;
+  const tick = (key: string) => row(key).querySelector("input")!;
+  const ticked = () => order().filter((k) => tick(k).checked);
+  const arrowOf = (key: string, title: string) => [...row(key).querySelectorAll("button")].find((b) => b.title === title)!;
+  const shown = (slot: number) => settings.slots[slot - 1]!.sections as string[];
+  const settle = () => vi.advanceTimersByTimeAsync(200);
+  const pickSlot = (n: number) => (document.querySelectorAll("#ckSlotBar button")[n - 1] as HTMLButtonElement).click();
+
+  it("are every card in one list: a tick shows one where it stands, the arrows move it, each slot has its own order", async () => {
+    pickSlot(2);
+    const first = ticked()[0]!;
+    expect(order()).toHaveLength(12);
+    expect(order()[0]).toBe(first); // what it shows is on top at first
+    const last = order()[11]!;
+    tick(last).click();
+    expect(ticked()).toEqual([first, last]); // at once, not with the answer
+    await settle();
+    expect(shown(2)).toEqual([first, last]);
+    expect(order()[11]).toBe(last); // ticked where it stood
+
+    arrowOf(last, "Move up").focus();
+    arrowOf(last, "Move up").click();
+    await settle();
+    expect(order()[10]).toBe(last);
+    expect(shown(2)).toEqual([first, last]); // passed one that is not shown
+    expect(document.activeElement).toBe(arrowOf(last, "Move up")); // the keyboard goes on with it
+
+    tick(first).click();
+    await settle();
+    expect(shown(2)).toEqual([last]);
+    expect(order()[0]).toBe(first); // off, and still in its place
+    const was = order();
+    pickSlot(1);
+    pickSlot(2);
+    expect(order()).toEqual(was);
+  });
+
+  it("two quick picks both count, though the first one's answer comes after the second", async () => {
+    pickSlot(2);
+    const [a, b, c] = order() as [string, string, string];
+    tick(b).click();
+    await vi.advanceTimersByTimeAsync(ANSWER_MS / 2);
+    tick(c).click();
+    await vi.advanceTimersByTimeAsync(ANSWER_MS / 2 + 5);
+    expect(ticked()).toEqual([a, b, c]);
+    await settle();
+    expect(shown(2)).toEqual([a, b, c]);
+  });
+
+  it("move by dragging a row, which ticks nothing; a press that hardly moves is a click", async () => {
+    pickSlot(2);
+    rows().forEach((r, i) => (r.getBoundingClientRect = () => ({ top: i * 30, height: 30 }) as DOMRect));
+    const was = order();
+    const name = row(was[0]!).querySelector("label")!;
+    pointer(name, "pointerdown");
+    pointer(name, "pointermove", 0, 62);
+    expect(row(was[0]!).classList.contains("is-lifted")).toBe(true);
+    pointer(name, "pointerup", 0, 62, 0);
+    name.click(); // the browser's own, right after a drag
+    await settle();
+    expect(order().slice(0, 4)).toEqual([was[1], was[2], was[0], was[3]]);
+    expect(ticked()).toEqual([was[0]]);
+    expect(rows().every((r) => !r.style.transform && !r.classList.contains("is-lifted"))).toBe(true);
+
+    const other = row(was[1]!).querySelector("label")!;
+    pointer(other, "pointerdown");
+    pointer(other, "pointermove", 2, 2);
+    pointer(other, "pointerup", 2, 2, 0);
+    other.click();
+    await settle();
+    expect(order()[0]).toBe(was[1]);
+    expect(ticked()).toEqual([was[1], was[0]]);
+  });
+
+  it("keep at least one, and a removed slot takes its order with it", async () => {
+    pickSlot(2);
+    expect(ticked()).toHaveLength(1);
+    expect(tick(ticked()[0]!).disabled).toBe(true);
+    arrowOf(order()[3]!, "Move up").click();
+    el("ckSlotAdd").click();
+    await settle();
+    tick(order()[5]!).click();
+    arrowOf(order()[5]!, "Move up").click();
+    await settle();
+    const third = order();
+    pickSlot(2);
+    el("ckSlotRemove").click();
+    await settle();
+    pickSlot(2);
+    expect(order()).toEqual(third);
+  });
+});
+
+describe("a joystick", () => {
+  it("does not let the browser drag selected text away with it", () => {
+    for (const from of [knob("ckPadPlace"), el("ckPadPlace"), padArrow("ckPadAngle", "up"), arrow("ckWidth", 1)]) {
+      const ev = new Event("dragstart", { bubbles: true, cancelable: true });
+      from.dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(true);
+    }
+  });
+
+  it("is taken anywhere in its ring, but not by its arrows", async () => {
+    pointer(el("ckPadPlace"), "pointerdown");
+    pointer(knob("ckPadPlace"), "pointermove", 52, 0);
+    await vi.advanceTimersByTimeAsync(300);
+    pointer(knob("ckPadPlace"), "pointerup", 52, 0, 0);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(settings.slots[0]!.x as number).toBeGreaterThan(0.33);
+  });
+});
+
 describe("the arrows of the cockpit HUD's position", () => {
   it("stand at both ends of every position slider, round both joysticks, and nowhere else", () => {
     for (const id of ["ckWidth", "ckHeight", "ckDepth", "ckRoll"]) {

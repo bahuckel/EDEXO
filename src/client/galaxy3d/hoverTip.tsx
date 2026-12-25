@@ -11,10 +11,11 @@ import type { HoverInfo } from "./engineTypes";
 import { jumpLine } from "./jumpRow";
 import { MINE_IMPORTED, mineStatus } from "./mapConstants";
 import { neutronStopLine } from "./neutronMarks";
-import { extraPoint, navPoint, type MapLookups } from "./pointLookup";
+import { boxelPoint, extraPoint, navPoint, type MapLookups } from "./pointLookup";
+import { BOXEL_STATE } from "./BoxelCard";
 import { StationNames } from "./StationsAt";
 import { PredictedStar } from "./PredictedStar";
-import { starTypePhrase } from "@shared/starTypeNames";
+import { starTypeLabel, starTypePhrase } from "@shared/starTypeNames";
 
 export function hoverTip(
   hover: HoverInfo | null,
@@ -31,6 +32,7 @@ export function hoverTip(
     searchHits,
     codexSystems,
     neutronHops,
+    boxel,
   }: MapLookups,
 ) {
   if (!hover) return null;
@@ -106,6 +108,19 @@ export function hoverTip(
         <strong>{r.body}</strong>
         <span>{jumpLine(r)}</span>
         <em>{r.own ? "You scanned it" : (r.source ?? "From Spansh's dump")} · click for details</em>
+      </>
+    ) : null;
+  }
+  if (hover.layer === "boxel") {
+    const s = boxelPoint(boxel, hover.id);
+    return s ? (
+      <>
+        <strong>
+          {boxel!.prefix}
+          {s.n}
+        </strong>
+        {s.star ? <span>{s.starPredicted ? `Main star ≈ ${s.star} (predicted)` : `Main star ${starTypeLabel(s.star)}`}</span> : null}
+        <em>{BOXEL_STATE[s.state]} · click for details</em>
       </>
     ) : null;
   }

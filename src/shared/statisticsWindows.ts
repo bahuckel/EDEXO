@@ -1,73 +1,54 @@
 /**
- * The windows the panel offers, and the arithmetic behind credits-per-hour.
+ * The Statistics screen's data and the arithmetic on it.
  *
- * 24 h / 7 d / 30 d / 90 d / 365 d / all, as asked for.
+ * The server sends every quarter of an hour the journals hold something for (a few thousand rows), and the browser
+ * cuts them: any window, the one before it, a month of days, one day in its 96 quarters, in the PC's own time. So a
+ * window is a click, not a request.
  *
- * ### Two honesty problems, both handled here rather than in the view
- *
- * **Windows are wall-clock, not play time.** A 24-hour window on a day he did not fly is empty, and
- * an empty chart reads as a broken feature rather than as a quiet day. So every window reports the
- * hours actually *played* inside it, and the panel can say "3.2 h flown" beside "last 24 hours".
- *
- * **Credits per hour needs a denominator nothing records.** No journal line says "these forty
- * minutes were exobiology"; the gaps between activities belong to nothing, and a commander scanning
- * on the way to a market is doing two things at once. So the rate offered here is **one number per
- * window against session time**, never a rate per category. A per-source figure that quietly divides
- * by whole-session hours flatters whatever the commander did least of, and it is exactly the kind of
- * number that gets quoted back later.
- *
- * Session time comes from journal spans: 1,248.0 hours over 277 files on the owner's machine,
- * median session 195 minutes.
+ * Two honesty rules:
+ * - Windows are wall-clock, not play time, so each also says how many hours were played in it.
+ * - Credits per hour is one number per window against session time, never a rate per source: no journal line says which
+ *   minutes were trading, and a rate divided by whole-session hours flatters whatever was done least.
  */
-import type { IncomeCategory } from "./incomeCategories.js";
+import { INCOME_CATEGORY_LABEL, type IncomeCategory } from "./incomeCategories.js";
+import type { CarrierUpkeepEstimate } from "./carrierUpkeep.js";
+import type { JournalHistoryPreset } from "./journalHistoryPreset.js";
+import type { RankEstimateDTO } from "./rankProgress.js";
 
 export type StatsWindowKey = "24h" | "7d" | "30d" | "90d" | "365d" | "all";
 
-export interface StatsWindow {
-  readonly key: StatsWindowKey;
-  readonly label: string;
-  /** Milliseconds back from now. Null means everything the journals hold. */
-  readonly ms: number | null;
-}
-
 const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
 
-export const STATS_WINDOWS: readonly StatsWindow[] = [
-  { key: "24h", label: "24 hours", ms: DAY },
-  { key: "7d", label: "7 days", ms: 7 * DAY },
-  { key: "30d", label: "30 days", ms: 30 * DAY },
-  { key: "90d", label: "90 days", ms: 90 * DAY },
-  { key: "365d", label: "365 days", ms: 365 * DAY },
-  { key: "all", label: "All", ms: null },
+/** `days` counts today: "7 days" starts at midnight six days ago, so a day is never cut in half. Null is everything. */
+export const STATS_WINDOWS: readonly { key: StatsWindowKey; label: string; days: number | null }[] = [
+  { key: "24h", label: "24 hours", days: null },
+  { key: "7d", label: "7 days", days: 7 },
+  { key: "30d", label: "30 days", days: 30 },
+  { key: "90d", label: "90 days", days: 90 },
+  { key: "365d", label: "365 days", days: 365 },
+  { key: "all", label: "All", days: null },
 ];
 
-export function windowFor(key: string): StatsWindow {
-  return STATS_WINDOWS.find((w) => w.key === key) ?? STATS_WINDOWS[STATS_WINDOWS.length - 1]!;
-}
-
-/** Start of a window, or null for "all". */
-export function windowStartMs(w: StatsWindow, nowMs: number): number | null {
-  return w.ms == null ? null : nowMs - w.ms;
+/** Start of a window in the PC's own time, or null for "all". */
+export function windowStartMs(key: StatsWindowKey, nowMs: number): number | null {
+  if (key === "24h") return nowMs - 24 * HOUR;
+  const days = STATS_WINDOWS.find((w) => w.key === key)?.days;
+  if (days == null) return null;
+  const now = new Date(nowMs);
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1)).getTime();
 }
 
 /**
- * How many hours of play fall inside the window.
- *
- * Sessions are clipped to the window rather than counted whole: a five-hour session that began
- * thirty hours ago contributes only the part inside "last 24 hours". Counting it whole would inflate
- * the denominator and quietly deflate every rate.
+ * How many hours of play fall inside the window. Sessions are clipped to it: a five-hour session that began thirty
+ * hours ago gives "last 24 hours" only its last part.
  */
 export function playedHoursInWindow(
-  sessions: readonly { from: string; to: string }[],
+  sessions: readonly (readonly [fromMs: number, toMs: number])[],
   startMs: number | null,
   nowMs: number,
 ): number {
   let ms = 0;
-  for (const s of sessions) {
-    const a = Date.parse(s.from);
-    const b = Date.parse(s.to);
-    if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) continue;
+  for (const [a, b] of sessions) {
     const from = startMs == null ? a : Math.max(a, startMs);
     const to = Math.min(b, nowMs);
     if (to > from) ms += to - from;
@@ -82,8 +63,6 @@ export interface CategoryTotal {
   events: number;
 }
 
-import type { CarrierUpkeepEstimate } from "./carrierUpkeep.js";
-
 /** One carrier's account, its identity, and what it costs to run. */
 export interface CarrierAccountDTO {
   carrierId: number;
@@ -92,7 +71,7 @@ export interface CarrierAccountDTO {
   callsign: string;
   /** Raw `CarrierType` from the journal, e.g. `FleetCarrier`. Rendered, never switched on. */
   type: string;
-  /** Readings inside the window, for this carrier's chart. */
+  /** Every reading, oldest first. */
   balance: { at: string; balance: number; reserve: number | null; available: number | null }[];
   /** The newest reading of all time, even when it predates the window. */
   latest: { at: string; balance: number; reserve: number | null; available: number | null } | null;
@@ -104,44 +83,171 @@ export interface CarrierAccountDTO {
   upkeep: CarrierUpkeepEstimate;
 }
 
-import type { RankEstimateDTO } from "./rankProgress.js";
+export const QUARTER_MS = 15 * 60_000;
+
+/** What a quarter of an hour counts, in the order its row holds them (after the quarter itself). */
+export const COUNT_KEYS = ["bodies", "firsts", "mapped", "exobio", "jumps", "ly", "honks", "landings", "footfalls"] as const;
+export type CountKey = (typeof COUNT_KEYS)[number];
+export type Counts = Record<CountKey, number>;
 
 export interface StatisticsDTO {
-  window: StatsWindowKey;
-  /** Totals by heading, largest first, zero rows kept so the chart can draw them flat. */
-  income: CategoryTotal[];
-  totalCredits: number;
-  /** Play time inside the window, from journal spans. */
-  playedHours: number;
-  /**
-   * `totalCredits / playedHours`, or null when nothing was played. One figure for the window — see
-   * this file's header for why there is no per-category rate.
-   */
-  creditsPerHour: number | null;
-  activity: {
-    bodiesScanned: number;
-    jumps: number;
-    systemsHonked: number;
-    bodiesMapped: number;
-    organicSamples: number;
-  };
+  /** `[quarter hour since 1970 (UTC), ...COUNT_KEYS]`, oldest first. A body counts once per journal, belts never. */
+  quarters: number[][];
+  /** Which stars and worlds those bodies were: `[quarter, index into names, how many]`. */
+  worlds: { names: { name: string; star: boolean }[]; rows: [number, number, number][] };
+  /** Each species finished (third sample): `[quarter, index into names]`. */
+  species: { names: { name: string; genus: string; credits: number | null }[]; rows: [number, number][] };
+  /** `[quarter, source, credits (a purchase negative), sales]`. */
+  income: [number, IncomeCategory, number, number][];
+  /** Exobiology sold: `[quarter, base value, first-footfall bonus]`. */
+  bioSales: [number, number, number][];
+  /** `[from, to]` in ms, oldest first. */
+  sessions: [number, number][];
   /** Commander credits over time, as stated by the journal. Steps, never interpolated. */
   commanderBalance: { at: string; credits: number }[];
-  /**
-   * One entry per carrier the journals have seen, newest reading first.
-   *
-   * A commander can own a fleet carrier and a squadron carrier at once, and each keeps its own
-   * account, its own reserve target and its own weekly charge. They were pooled into one series
-   * until 2026-09-21, which measured the upkeep across the gap between two accounts.
-   */
+  /** One entry per carrier the journals have seen, newest reading first: each its own account and upkeep. */
   carriers: CarrierAccountDTO[];
-
-  /**
-   * Exploration and Exobiology rank with about how many credits to the next (shared/rankProgress.ts).
-   * Whole history, whatever the window: a rank is not a property of the last week.
-   */
+  /** Rank with about how many credits to the next (shared/rankProgress.ts). Whole history. */
   ranks: { explore: RankEstimateDTO | null; exobio: RankEstimateDTO | null };
-
-  /** Journals the scan read, so the panel can say what it is speaking for. */
+  /** Journals the scan read, and the setting that limits them ("all" when it does not). */
   filesRead: number;
+  history: JournalHistoryPreset;
+}
+
+export interface StatsSlice {
+  /** Totals by source, largest first; a source with nothing keeps its row. Trading may be negative. */
+  income: CategoryTotal[];
+  /** What was earned: the sources above zero. */
+  totalCredits: number;
+  playedHours: number;
+  /** Null when nothing was played: no play time means the question has no answer. */
+  creditsPerHour: number | null;
+  counts: Counts;
+  worlds: { name: string; star: boolean; n: number }[];
+  species: { name: string; genus: string; credits: number | null; n: number }[];
+  bioBase: number;
+  bioBonus: number;
+}
+
+const emptyCounts = (): Counts => Object.fromEntries(COUNT_KEYS.map((k) => [k, 0])) as Counts;
+
+function addRow(into: Counts, row: readonly number[]): void {
+  COUNT_KEYS.forEach((k, i) => (into[k] += row[i + 1] ?? 0));
+}
+
+/** Everything between two moments (`fromMs` null: from the first journal), to the quarter of an hour. */
+export function sliceStatistics(d: StatisticsDTO, fromMs: number | null, toMs: number): StatsSlice {
+  const lo = fromMs == null ? -Infinity : Math.floor(fromMs / QUARTER_MS);
+  const hi = Math.ceil(toMs / QUARTER_MS);
+  const inside = (r: readonly unknown[]) => (r[0] as number) >= lo && (r[0] as number) < hi;
+
+  // Every source starts at zero: a window without combat still says so.
+  const by = new Map<IncomeCategory, CategoryTotal>(
+    (Object.keys(INCOME_CATEGORY_LABEL) as IncomeCategory[]).map((c) => [c, { category: c, credits: 0, events: 0 }]),
+  );
+  for (const r of d.income) {
+    const into = inside(r) ? by.get(r[1]) : undefined;
+    if (!into) continue;
+    into.credits += r[2];
+    into.events += r[3];
+  }
+  const income = [...by.values()].sort((a, b) => b.credits - a.credits);
+  const totalCredits = income.reduce((s, c) => s + Math.max(0, c.credits), 0);
+  const playedHours = playedHoursInWindow(d.sessions, fromMs, toMs);
+
+  const counts = emptyCounts();
+  for (const r of d.quarters) if (inside(r)) addRow(counts, r);
+
+  const tally = (rows: readonly (readonly number[])[], n: number) => {
+    const t = new Array<number>(n).fill(0);
+    for (const r of rows) if (inside(r)) t[r[1]!]! += r[2] ?? 1;
+    return t;
+  };
+  const ranked = <T extends object>(names: readonly T[], t: number[]) =>
+    names.map((x, i) => ({ ...x, n: t[i]! })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+  let bioBase = 0;
+  let bioBonus = 0;
+  for (const r of d.bioSales)
+    if (inside(r)) {
+      bioBase += r[1];
+      bioBonus += r[2];
+    }
+  return {
+    income,
+    totalCredits,
+    playedHours,
+    creditsPerHour: playedHours >= 0.05 ? totalCredits / playedHours : null,
+    counts,
+    worlds: ranked(d.worlds.names, tally(d.worlds.rows, d.worlds.names.length)),
+    species: ranked(d.species.names, tally(d.species.rows, d.species.names.length)),
+    bioBase,
+    bioBonus,
+  };
+}
+
+/** One bar or square: everything counted between two edges, what was earned and how long was played. */
+export interface StatsBucket extends Counts {
+  from: number;
+  to: number;
+  credits: number;
+  hours: number;
+}
+
+/** The counts between each two neighbouring `edges` (ms, ascending): days, weeks, quarters of an hour. */
+export function bucketStatistics(d: StatisticsDTO, edges: readonly number[]): StatsBucket[] {
+  const out: StatsBucket[] = [];
+  for (let i = 0; i + 1 < edges.length; i++) out.push({ ...emptyCounts(), from: edges[i]!, to: edges[i + 1]!, credits: 0, hours: 0 });
+  /** The bucket holding `t`, or -1 before the first; `out.length` after the last. */
+  const at = (t: number) => {
+    let a = 0;
+    let b = edges.length;
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if (edges[m]! <= t) a = m + 1;
+      else b = m;
+    }
+    return a - 1;
+  };
+  for (const r of d.quarters) {
+    const b = out[at(r[0]! * QUARTER_MS)];
+    if (b) addRow(b, r);
+  }
+  for (const r of d.income) {
+    const b = out[at(r[0] * QUARTER_MS)];
+    if (b) b.credits += r[2];
+  }
+  for (const [from, to] of d.sessions)
+    for (let i = Math.max(0, at(from)); i < out.length && out[i]!.from < to; i++)
+      out[i]!.hours += Math.max(0, Math.min(to, out[i]!.to) - Math.max(from, out[i]!.from)) / HOUR;
+  return out;
+}
+
+export type BucketUnit = "hour" | "day" | "week" | "month";
+
+/** Midnight, Monday or the 1st in the PC's own time, stepping over a clock change; hours on the hour. */
+export function bucketEdges(fromMs: number, toMs: number, unit: BucketUnit): number[] {
+  const d = new Date(fromMs);
+  let y = d.getFullYear();
+  let m = d.getMonth();
+  let day = d.getDate();
+  if (unit === "hour") {
+    const edges: number[] = [];
+    let t = new Date(y, m, day, d.getHours()).getTime();
+    for (; t < toMs; t += HOUR) edges.push(t);
+    return [...edges, t];
+  }
+  if (unit === "week") day -= (d.getDay() + 6) % 7;
+  if (unit === "month") day = 1;
+  const edges: number[] = [];
+  for (;;) {
+    const t = new Date(y, m, day).getTime();
+    edges.push(t);
+    if (t >= toMs) return edges;
+    if (unit === "month") m += 1;
+    else day += unit === "week" ? 7 : 1;
+    if (m > 11) {
+      m = 0;
+      y += 1;
+    }
+  }
 }

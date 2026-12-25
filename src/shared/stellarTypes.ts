@@ -85,6 +85,27 @@ export function giantOdds(birthMass: number): { odds: StarOdds; sub: string } {
 export const WOLF_RAYET_FROM_MASS = 10291;
 /** Mass code h: the share of young-path system numbers the game leaves out (listed, but no system; §3v). */
 export const H_YOUNG_GONE = 0.13;
+/** Mass code h: the share of system numbers on the young path (357,430 numbers of 4,835 boxels). */
+const H_YOUNG_SHARE = 0.367;
+
+/**
+ * How much of an h boxel is logged: the numbers known, of those up to the highest that are systems. The highest is
+ * known by definition, so it tells nothing and is left out.
+ */
+export function hExplored(knownCount: number, highest: number): number {
+  const systems = (highest + 1) * (1 - H_YOUNG_SHARE * H_YOUNG_GONE);
+  return systems > 1 ? Math.max(0, Math.min(1, (knownCount - 1) / (systems - 1))) : 0;
+}
+
+/**
+ * How likely an unlogged young-path number is no system at all, in a boxel explored this far. Where hardly anyone has
+ * been that is {@link H_YOUNG_GONE}; where nearly all is logged, what is left are the gaps: in the 723 boxels with 99 %
+ * of the other numbers known, 85 % of the young ones are, and they never get more.
+ */
+export function hYoungGone(explored: number): number {
+  const there = (1 - H_YOUNG_GONE) * (1 - Math.min(0.99, explored));
+  return H_YOUNG_GONE / (H_YOUNG_GONE + there);
+}
 
 /** A Wolf-Rayet's likeliest subtype by birth mass (Spansh, forge_types11.json "wrSub"). */
 function wolfRayetSub(birthMass: number): string {

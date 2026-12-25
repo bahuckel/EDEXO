@@ -1,186 +1,136 @@
 /**
- * The statistics panel's answer: a scan, narrowed to one window.
- *
- * The scan is the expensive half and is cached (`statisticsScan.ts`); this half is arithmetic over a
- * few thousand rows and runs per request.
+ * The Statistics screen's answer: the whole scan (statisticsScan.ts) in the compact rows the browser cuts into windows,
+ * days and quarters of an hour (shared/statisticsWindows.ts).
  */
 import type { IncomeCategory } from "../shared/incomeCategories.js";
-import { INCOME_CATEGORY_LABEL } from "../shared/incomeCategories.js";
-import {
-  playedHoursInWindow,
-  windowFor,
-  windowStartMs,
-  type CategoryTotal,
-  type StatisticsDTO,
-} from "../shared/statisticsWindows.js";
+import type { JournalHistoryPreset } from "../shared/journalHistoryPreset.js";
+import { QUARTER_MS, type CarrierAccountDTO, type StatisticsDTO } from "../shared/statisticsWindows.js";
 import type { JournalScan } from "./statisticsScan.js";
 import { estimateCarrierUpkeep } from "../shared/carrierUpkeep.js";
 import { estimateRank } from "../shared/rankProgress.js";
-import type { CarrierAccountDTO } from "../shared/statisticsWindows.js";
+import { gameEnglishNames, journalSymbolKey } from "./journalEnglish.js";
+import { speciesEntryMatchesOrganicLabel } from "./organicTracking.js";
+import { lookupPrice } from "./priceList.js";
+import { getCachedPrices, getCachedSpeciesDatabase } from "./speciesDb.js";
 
-const ALL_CATEGORIES = Object.keys(INCOME_CATEGORY_LABEL) as IncomeCategory[];
+/** A finished species' own name, genus and price, from the game's symbol and the name the journal gave. */
+export type SpeciesNames = (symbol: string, label: string) => { name: string; genus: string; credits: number | null };
 
-export function summariseStatistics(
+/** The game's English for the symbol (a French journal says "Touradon"), with the species tree's genus and price. */
+export function speciesNamesOf(projectRoot: string): SpeciesNames {
+  const english = gameEnglishNames(projectRoot);
+  return (symbol, label) => {
+    const key = journalSymbolKey(symbol);
+    const name = english?.game.get(key) ?? english?.edsm.get(key) ?? label;
+    const entry = getCachedSpeciesDatabase().species.find((e) => speciesEntryMatchesOrganicLabel(e, name));
+    return { name, genus: entry?.genus ?? name.split(" ")[0] ?? "", credits: lookupPrice(getCachedPrices(), name, name) };
+  };
+}
+
+/** Numbers each distinct thing in the order first met. */
+function indexer<T>(make: (key: string) => T): { names: T[]; of: (key: string) => number } {
+  const at = new Map<string, number>();
+  const names: T[] = [];
+  return {
+    names,
+    of(key) {
+      let i = at.get(key);
+      if (i === undefined) {
+        at.set(key, (i = names.length));
+        names.push(make(key));
+      }
+      return i;
+    },
+  };
+}
+
+export function statisticsOf(
   scan: JournalScan,
-  windowKey: string,
+  speciesName: SpeciesNames = (_symbol, label) => ({ name: label, genus: label.split(" ")[0] ?? "", credits: null }),
+  history: JournalHistoryPreset = "all",
   nowMs: number = Date.now(),
 ): StatisticsDTO {
-  const w = windowFor(windowKey);
-  const startMs = windowStartMs(w, nowMs);
-  const inWindow = (iso: string): boolean => {
-    const t = Date.parse(iso);
-    if (!Number.isFinite(t)) return false;
-    if (t > nowMs) return false;
-    return startMs == null || t >= startMs;
-  };
+  // A clock that ran ahead must not put anything into the future.
+  const last = Math.floor(nowMs / QUARTER_MS);
 
-  /*
-    Every category is seeded at zero rather than only those with income.
-
-    A window with no combat must still show a "Combat bonds" row, flat on the baseline. Omitting it
-    would read as the panel having forgotten the category, and the log axis already draws a zero as
-    a floor value for exactly this reason.
-  */
-  const byCategory = new Map<IncomeCategory, CategoryTotal>(
-    ALL_CATEGORIES.map((c) => [c, { category: c, credits: 0, events: 0 }]),
-  );
-  for (const row of scan.income) {
-    if (!inWindow(row.at)) continue;
-    const entry = byCategory.get(row.category);
-    if (!entry) continue;
-    entry.credits += row.credits;
-    // A MarketBuy is a cost line inside trading, not an earning event, so it is not counted as one.
-    if (row.credits > 0) entry.events += 1;
+  const quarters: number[][] = [];
+  const worldNames = indexer((k) => (k.startsWith("*") ? { name: k.slice(1), star: true } : { name: k, star: false }));
+  const worldRows: [number, number, number][] = [];
+  for (const [key, t] of Object.entries(scan.quarters).sort((a, b) => Number(a[0]) - Number(b[0]))) {
+    const q = Number(key);
+    if (q > last) continue;
+    quarters.push([q, ...t.n.map((v) => Math.round(v * 100) / 100)]);
+    for (const [cls, n] of Object.entries(t.w ?? {})) worldRows.push([q, worldNames.of(cls), n]);
   }
 
-  const income = [...byCategory.values()].sort((a, b) => b.credits - a.credits);
-  const totalCredits = income.reduce((sum, c) => sum + Math.max(0, c.credits), 0);
-  const playedHours = playedHoursInWindow(scan.sessions, startMs, nowMs);
+  const labels = new Map<string, string>();
+  for (const [, symbol, label] of scan.species) if (label || !labels.has(symbol)) labels.set(symbol, label);
+  const species = indexer((symbol) => speciesName(symbol, labels.get(symbol) || symbol));
+  const speciesRows = scan.species.filter(([q]) => q <= last).map(([q, symbol]): [number, number] => [q, species.of(symbol)]);
 
-  const commanderBalance: StatisticsDTO["commanderBalance"] = [];
-  /*
-    One bucket per carrier.
+  const income = new Map<string, [number, IncomeCategory, number, number]>();
+  for (const r of scan.income) {
+    const q = Math.floor(Date.parse(r.at) / QUARTER_MS);
+    if (!(q <= last)) continue;
+    const key = `${q}|${r.category}`;
+    let row = income.get(key);
+    if (!row) income.set(key, (row = [q, r.category, 0, 0]));
+    row[2] += r.credits;
+    // A MarketBuy is a cost line inside trading, not a sale.
+    if (r.credits > 0) row[3] += 1;
+  }
 
-    Two carriers pooled into one series is not merely untidy: `estimateCarrierUpkeep` measures the
-    weekly charge from the fall between consecutive readings, and consecutive readings of *different*
-    accounts have no relationship at all. The result would be a confident, wrong number.
-  */
-  const byCarrier = new Map<
-    number,
-    { all: { at: string; balance: number }[]; window: CarrierAccountDTO["balance"] }
-  >();
-  const bucket = (id: number) => {
-    let b = byCarrier.get(id);
-    if (!b) {
-      b = { all: [], window: [] };
-      byCarrier.set(id, b);
-    }
-    return b;
+  const sessions = scan.sessions
+    .map((s): [number, number] => [Date.parse(s.from), Math.min(nowMs, Date.parse(s.to))])
+    .filter(([a, b]) => b > a);
+
+  return {
+    quarters,
+    worlds: { names: worldNames.names, rows: worldRows },
+    species: { names: species.names, rows: speciesRows },
+    income: [...income.values()],
+    bioSales: scan.bioSales.filter(([q]) => q <= last),
+    sessions,
+    commanderBalance: scan.balances.flatMap((b) => (b.commander != null && Date.parse(b.at) <= nowMs ? [{ at: b.at, credits: b.commander }] : [])),
+    carriers: carrierAccounts(scan),
+    ranks: {
+      explore: estimateRank(scan.ranks ?? [], scan.income, "explore"),
+      exobio: estimateRank(scan.ranks ?? [], scan.income, "exobio"),
+    },
+    filesRead: scan.filesRead,
+    history,
   };
+}
+
+/**
+ * One account per carrier, the one looked at last first. Two carriers in one series would be a confident, wrong number:
+ * the weekly charge is measured from the fall between readings, and readings of different accounts have no relation.
+ */
+function carrierAccounts(scan: JournalScan): CarrierAccountDTO[] {
+  const byCarrier = new Map<number, CarrierAccountDTO["balance"]>();
   for (const b of scan.balances) {
-    /*
-      The latest carrier reading is tracked across all of history, not just the window.
-
-      `CarrierStats` only fires when the commander opens the carrier management panel, so the series
-      is sparse and can easily have no point inside 24 hours. "What does my carrier hold" still has
-      an answer then; it is just an old one, and the panel dates it rather than hiding it.
-    */
-    if (b.carrier != null && b.carrierId != null) {
-      const row = {
-        at: b.at,
-        balance: b.carrier,
-        reserve: b.carrierReserve,
-        available: b.carrierAvailable,
-      };
-      const into = bucket(b.carrierId);
-      into.all.push({ at: b.at, balance: b.carrier });
-      if (inWindow(b.at)) into.window.push(row);
-    }
-    if (b.commander != null && inWindow(b.at)) {
-      commanderBalance.push({ at: b.at, credits: b.commander });
-    }
+    if (b.carrier == null || b.carrierId == null) continue;
+    const rows = byCarrier.get(b.carrierId) ?? [];
+    rows.push({ at: b.at, balance: b.carrier, reserve: b.carrierReserve, available: b.carrierAvailable });
+    byCarrier.set(b.carrierId, rows);
   }
-
-  /*
-    One summary per carrier: its identity, its readings, and its own weekly charge. Sorted newest
-    reading first so the carrier the commander last looked at leads the panel.
-  */
-  const carriers: CarrierAccountDTO[] = [...byCarrier.entries()]
+  return [...byCarrier]
     .map(([carrierId, rows]) => {
       const ident = scan.carrierIdentities?.[String(carrierId)];
-      const sorted = [...rows.all].sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
-      const newest = sorted.at(-1) ?? null;
-      const latestRow = rows.window.at(-1) ?? null;
-      // The newest reading of all time, which may sit outside the window.
-      const latest =
-        newest == null
-          ? null
-          : (scan.balances
-              .filter((b) => b.carrierId === carrierId && b.carrier != null && b.at === newest.at)
-              .map((b) => ({
-                at: b.at,
-                balance: b.carrier!,
-                reserve: b.carrierReserve,
-                available: b.carrierAvailable,
-              }))
-              .at(-1) ?? latestRow);
+      const latest = rows.at(-1) ?? null;
       return {
         carrierId,
         name: ident?.name ?? "",
         callsign: ident?.callsign ?? "",
         type: ident?.type ?? "",
-        balance: rows.window,
+        balance: rows,
         latest,
         upkeep: estimateCarrierUpkeep(
-          sorted,
+          rows,
           scan.carrierBreaks.filter((k) => k.carrierId == null || k.carrierId === carrierId),
           latest?.balance ?? null,
         ),
       };
     })
     .sort((a, b) => Date.parse(b.latest?.at ?? "") - Date.parse(a.latest?.at ?? ""));
-
-  return {
-    window: w.key,
-    income,
-    totalCredits,
-    playedHours,
-    // Null rather than Infinity or zero: no play time means the question has no answer, and a rate
-    // divided by almost-zero hours is a number that looks real and is not.
-    creditsPerHour: playedHours >= 0.05 ? totalCredits / playedHours : null,
-    activity: countActivityInWindow(scan, startMs),
-    commanderBalance,
-    carriers,
-    ranks: {
-      explore: estimateRank(scan.ranks ?? [], scan.income, "explore"),
-      exobio: estimateRank(scan.ranks ?? [], scan.income, "exobio"),
-    },
-    filesRead: scan.filesRead,
-  };
-}
-
-/**
- * Activity inside the window, summed from the scan's per-day buckets.
- *
- * Days are the unit because the shortest window on offer is 24 hours, so a day bucket answers every
- * one of them while keeping 37,780 `Scan` events out of the cache as timestamps. The cost is the
- * edge: "last 24 hours" is really "today and yesterday's buckets, clipped by date". A body scanned
- * 25 hours ago lands in yesterday's bucket and is counted; one scanned 47 hours ago is not.
- *
- * That is a day's slack on the shortest window only, and the alternative — caching every event's
- * timestamp — writes a list of everywhere the commander has been to disk in order to draw a bar
- * chart. The panel says "by day" so the reading is not mistaken for something finer.
- */
-function countActivityInWindow(scan: JournalScan, startMs: number | null): StatisticsDTO["activity"] {
-  const out = { bodiesScanned: 0, jumps: 0, systemsHonked: 0, bodiesMapped: 0, organicSamples: 0 };
-  const startDay = startMs == null ? null : new Date(startMs).toISOString().slice(0, 10);
-  for (const [day, counts] of Object.entries(scan.activity)) {
-    if (startDay != null && day < startDay) continue;
-    out.bodiesScanned += counts.bodiesScanned;
-    out.jumps += counts.jumps;
-    out.systemsHonked += counts.systemsHonked;
-    out.bodiesMapped += counts.bodiesMapped;
-    out.organicSamples += counts.organicSamples;
-  }
-  return out;
 }

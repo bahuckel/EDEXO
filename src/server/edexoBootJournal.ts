@@ -18,6 +18,7 @@ import {
 import { ownFootEntriesWithBackups } from "./footScannedCatalog.js";
 import { listJournalFilesChronological, type JournalListFilterOpts } from "./journalWatcher.js";
 import { scanJournalsForStatistics } from "./statisticsScan.js";
+import { speciesNamesOf, statisticsOf } from "./statistics.js";
 import { createBackupService } from "./backupService.js";
 import { APP_USER_AGENT, APP_VERSION } from "./appVersion.js";
 import { buildEncyclopediaPayload, getCachedSpeciesDatabase, getCachedPrices } from "./speciesDb.js";
@@ -246,7 +247,8 @@ export function createAppServices(ctx: BootContext): void {
 
   const getStatisticsScan = async () =>
     scanJournalsForStatistics(await listJournalFilesChronological(ctx.journalDir, ctx.getJournalListFilterOpts()));
-  ctx.getStatisticsScan = getStatisticsScan;
+  ctx.getStatistics = async () =>
+    statisticsOf(await getStatisticsScan(), speciesNamesOf(projectRoot), store.journalHistoryPreset);
 
   /*
     Prepared in the background a while after start (UI review P7, 2026-09-29), so the first open of

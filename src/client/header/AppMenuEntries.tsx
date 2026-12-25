@@ -147,7 +147,7 @@ export const AppMenuEntries = memo(function AppMenuEntries({
         </button>
       </Tooltip>
       <span className="appbar-menu-sep" aria-hidden="true" />
-      <Tooltip text="Statistics — income by source, activity and balances, over 24 h to all time.">
+      <Tooltip text="Statistics — what you scanned, sampled, flew and earned: a calendar by day and hour, records, ranks and balances.">
         <button
           type="button"
           {...item}
@@ -175,7 +175,7 @@ export const AppMenuEntries = memo(function AppMenuEntries({
       <Tooltip
         text={
           indexDue
-            ? "Galaxy map — a newer galaxy index (the codex data) is ready: open the map, View, Galaxy index, Update."
+            ? "Galaxy map — a newer galaxy index (the codex data) is ready in Download / update data (the arrow beside the APIs, or Options)."
             : "Galaxy map — 5.4 million systems with recorded biology, your own travels, search and codex, in 3D. Opens in its own window."
         }
       >

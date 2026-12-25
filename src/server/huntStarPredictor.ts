@@ -9,8 +9,8 @@
  * known numbers and window verdict) or a Spansh look-up / flown system of the boxel; and a target whose every key the
  * h odds give (shared/stellarTypesTable.ts H_ODDS). Anything else: null, and the hunt keeps the tables.
  *
- * The count: each unlogged number's share of the target (`hStarOdds` by its dice and the boxel's window verdict; a
- * young-path number is no system one time in eight), summed over the numbers up to the boxel's expected size (or its
+ * The count: each unlogged number's share of the target (`hStarOdds` by its dice and the boxel's window verdict,
+ * times the chance that the number is a system at all: `hYoungGone`), summed over the numbers up to the boxel's expected size (or its
  * highest known number, when that is higher; with 5 or more numbers known, the serial estimate from them,
  * {@link serialBoxelSize}). Numbers
  * known (the file's, a look-up's, the caller's), catalogue numbers and nebulae are left out. Shares are kept per boxel,
@@ -19,7 +19,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { boxelFrame } from "../shared/stellarPlacement.js";
-import { H_YOUNG_GONE, hStarOdds, type WindowVerdict } from "../shared/stellarTypes.js";
+import { hExplored, hStarOdds, hYoungGone, type WindowVerdict } from "../shared/stellarTypes.js";
 import { H_ODDS } from "../shared/stellarTypesTable.js";
 import { boxelFrameFor, frameInBubble, unpredictedNumbersOf } from "./boxelPositions.js";
 import { windowVerdictOf } from "./boxelStarsTyped.js";
@@ -83,7 +83,7 @@ export function serialBoxelSize(highest: number, knownCount: number): number | n
   return Math.max(m, Math.round(m + m / Math.min(knownCount, m) - 1));
 }
 
-/** Per boxel, target and verdict: each number's share, as far as asked so far. */
+/** Per boxel, target and verdict: each number's share if it is a system (minus it on the young path), as far as asked. */
 const shares = new Map<string, Float32Array>();
 const SHARES_MAX = 50_000;
 
@@ -148,20 +148,22 @@ export function hPredictedCount(
       const h = hStarOdds(frame.base | (BigInt(n) << frame.shift), verdict);
       let s = 0;
       for (const o of h.odds) if (keys.includes(o.key)) s += o.share;
-      next[n] = Math.min(1, s) * (h.young ? 1 - H_YOUNG_GONE : 1);
+      next[n] = h.young ? -Math.min(1, s) : Math.min(1, s);
     }
     if (shares.size >= SHARES_MAX) shares.clear();
     shares.set(key, (arr = next));
   }
   const skip = unpredictedNumbersOf(frame.base);
   const min = opts.minShare ?? 0;
+  const there = 1 - hYoungGone(hExplored(knownCount, highest));
   let count = 0;
   let numbers = 0;
   for (let n = 0; n <= upTo; n++) {
     if (hb && n <= hb.highest && hb.known[n >> 3]! & (1 << (n & 7))) continue;
     if (opts.known?.has(n) || opts.nebulae?.has(n) || skip.has(n)) continue;
-    if (min > 0 && arr[n]! < min) continue;
-    count += arr[n]!;
+    const share = arr[n]! < 0 ? -arr[n]! * there : arr[n]!;
+    if (min > 0 && share < min) continue;
+    count += share;
     numbers++;
   }
   return { count, verdict, numbers };

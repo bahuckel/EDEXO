@@ -159,8 +159,28 @@ describe("system map marks", () => {
 
   it("counts the star's belt clusters and a body's biological signals", () => {
     const all = nodes(buildSnapshot(store(), null, "", "127.0.0.1", 0, [], 1).systemMap!.tree);
-    expect(all.find((n) => n.bodyId === 1)?.beltClusters).toBe(1);
+    expect(all.find((n) => n.bodyId === 1)?.belts).toEqual([{ name: "A Belt", clusters: 1 }]);
     expect(all.find((n) => n.bodyId === 17)?.bioSignals).toBe(1);
+  });
+});
+
+describe("asteroid belts", () => {
+  it("carries a star's belts from its scan, inner to outer, each with its clusters", () => {
+    const s = store();
+    const ring = (n: string, c: string, inner: number) => ({ Name: `${SYS} A ${n}`, RingClass: `eRingClass_${c}`, MassMT: 5e13, InnerRad: inner, OuterRad: inner * 2 });
+    s.apply(
+      j({
+        event: "Scan", ScanType: "Detailed", BodyName: `${SYS} A`, BodyID: 1, Parents: [{ Null: 0 }], StarSystem: SYS, SystemAddress: ADDR, DistanceFromArrivalLS: 0,
+        StarType: "M", Subclass: 9, StellarMass: 0.3, WasDiscovered: true,
+        Rings: [ring("B Belt", "Icy", 9e10), ring("A Belt", "Metalic", 1e9)],
+      }),
+    );
+    const n = nodes(buildSnapshot(s, null, "", "127.0.0.1", 0, [], 1).systemMap!.tree).find((x) => x.bodyId === 1)!;
+    expect(n.belts).toEqual([
+      { name: "A Belt", clusters: 1, cls: "metallic", massMt: 5e13, innerRadM: 1e9, outerRadM: 2e9 },
+      { name: "B Belt", clusters: 0, cls: "icy", massMt: 5e13, innerRadM: 9e10, outerRadM: 1.8e11 },
+    ]);
+    expect(n.rings).toBeUndefined();
   });
 });
 

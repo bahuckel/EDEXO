@@ -200,7 +200,8 @@ game) or as pop-ups if Tab view is off.
   export.
 - **Unfinished business**: the biology you left behind and what it was worth.
 - **System map**: every body by class with orbits, rings and moons (a scanned planet's rings at their real spacing,
-  coloured by class), terraformables, the biology worth chasing, and a _GGG ladder_ drawer for where a gas giant
+  coloured by class), stars with their spots, coronas and jets, a giant the larger the larger it really is, asteroid
+  belts where they lie between the planets, terraformables, the biology worth chasing, and a _GGG ladder_ drawer for where a gas giant
   stands on the cloud ladder. Gas giants wear their real cloud colours once the scanner (below) has read them, their
   predicted ones until then; every other planet type has a slowly turning look of its own (rocky, icy, metal-rich,
   water world, Earth-like and so on), varied body by body.
@@ -231,8 +232,9 @@ game) or as pop-ups if Tab view is off.
   through.
 - **Scan route**: each system of your route from above at true scale (or Compact), the shortest way over
   the planets worth mapping and the biology worth sampling, the system's values and **CODEX ×N**, bodies
-  others discovered from EDSM and Spansh; click a body, in the view or the list, for everything the System map
-  says of it; names for all bodies, the route's or the next planet's only; your ship at the body you are at,
+  others discovered from EDSM and Spansh; stars drawn as on the System map (at true scale never smaller than
+  they are), asteroid belts as rings of rocks between their real edges; click a body, in the view or the list,
+  for everything the System map says of it; names for all bodies, the route's or the next planet's only; your ship at the body you are at,
   following the next stop as you fly, a dotted line to a target off the route.
   Optional live position from the game's network log, and (experimental) the target's distance read off the
   HUD four times a second while the tab shows, so the ship travels to it in supercruise.
@@ -312,8 +314,6 @@ there named it (✓).
   logged in a region that is not in your codex yet, rarest first — a click flies to the nearest system in
   that same region that has it.
 - **Carriers & Stations** drawer: the same three tabs, measured from the system you picked, else from your ship.
-- **Laboratory** button: opens the Engineering tab's Synthesis view (above); a body picked there is shown here
-  with its card.
 - **Colonisation candidate search** tab: the systems within 15 to 150 ly of your colonies, of a system you pick or of every
   colonised system, by what their bodies are — at least so many Earth-like, water or ammonia worlds, gas giants of
   each class, rocky or icy bodies, ringed, landable (with or without atmosphere) or terraformable bodies, bodies with

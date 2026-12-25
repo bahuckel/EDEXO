@@ -9,18 +9,25 @@
  * Was lines 4488-5443 of the original.
  */
 
-/** FSS-required prompt image (repo root). Accessible text: SystemMapModal aria-label. */
-.system-map-fss-required {
-  min-height: clamp(12rem, 38vh, 22rem);
+/** Nothing known yet: the radar and what to do (RadarPrompt.tsx). */
+.radar-prompt {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: clamp(16rem, 46vh, 30rem);
   margin: 0 0 0.5rem;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  border: 1px solid rgba(var(--accent-rgb), 0.32);
-  background-color: #0a0908;
-  background-image: url("../assets/fss-required.webp");
-  background-position: center;
-  background-size: cover;
-  background-repeat: no-repeat;
+  padding: 1.4rem 1rem;
+  text-align: center;
+  border: 1px solid var(--accent-a35);
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(var(--accent-rgb), 0.07), transparent 62%),
+    linear-gradient(180deg, rgba(var(--shade-rgb), 0.35), transparent 40%), var(--panel-warm);
+}
+
+.radar-prompt .radar-prompt__scope {
+  width: clamp(9rem, 26vh, 14rem);
+  height: clamp(9rem, 26vh, 14rem);
+  margin-bottom: 1.3rem;
 }
 
 .system-map-notable {

@@ -23,7 +23,9 @@ import {
   predictionAgeUnknown,
   type ProcgenBodiesSeen,
   type ProcgenCheckRecord,
+  predictedKindOf,
   type ProcgenChecksStatusDTO,
+  type ProcgenKindScore,
 } from "../shared/procgenChecks.js";
 import type { StarPredictionMode } from "../shared/starPredictions.js";
 import type { ExplorationScanRecord } from "../shared/types.js";
@@ -296,6 +298,14 @@ export function createProcgenChecks(opts: {
     if (unknown) unaged.add(id);
     else unaged.delete(id);
   };
+  /** What each system's last line predicted, for the score by kind of star. */
+  const kindOf = new Map<string, { kind: string; said: number }>();
+  const noteLine = (id: string, line: string) => {
+    noteAge(id, predictionAgeUnknown(line));
+    const k = predictedKindOf(line);
+    if (k) kindOf.set(id, k);
+    else kindOf.delete(id);
+  };
   let pass: ProcgenChecksStatusDTO["pass"] = null;
   let todo: string[] = [];
   let groups: Map<string, Visit[]> = new Map();
@@ -320,7 +330,7 @@ export function createProcgenChecks(opts: {
           lastLine.set(id, line);
           if (line.includes('"bodyCheck":')) stale.delete(id);
           else stale.add(id);
-          noteAge(id, predictionAgeUnknown(line));
+          noteLine(id, line);
         }
         // A system visited again and again (a carrier's home, a route flown back) adds a line each time: once the
         // repeats are half the file, it is written again with the last line of each system (the one that counts).
@@ -342,7 +352,7 @@ export function createProcgenChecks(opts: {
       for (const l of lines) {
         m.set(l.id64, l.verdict);
         stale.delete(l.id64);
-        noteAge(l.id64, predictionAgeUnknown(JSON.stringify(l.predicted ?? {})));
+        noteLine(l.id64, JSON.stringify({ predicted: l.predicted }));
       }
     } catch {
       /* the disk said no: these systems are tried again next run */
@@ -479,16 +489,24 @@ export function createProcgenChecks(opts: {
       let judged = 0;
       let right = 0;
       const ageUnknown = { judged: 0, right: 0 };
+      const kinds = new Map<string, ProcgenKindScore>();
       for (const [id, v] of m) {
         if (v !== "right" && v !== "wrong") continue;
         judged++;
         if (v === "right") right++;
+        const k = kindOf.get(id);
+        if (k) {
+          const s = kinds.get(k.kind) ?? { kind: k.kind, judged: 0, right: 0, said: 0 };
+          s.said += (k.said - s.said) / ++s.judged;
+          if (v === "right") s.right++;
+          kinds.set(k.kind, s);
+        }
         if (unaged.has(id)) {
           ageUnknown.judged++;
           if (v === "right") ageUnknown.right++;
         }
       }
-      return { mode: opts.mode(), systems: m.size, judged, right, ageUnknown, pass };
+      return { mode: opts.mode(), systems: m.size, judged, right, ageUnknown, kinds: [...kinds.values()].sort((a, b) => b.judged - a.judged), pass };
     },
     stop() {
       stopped = true;

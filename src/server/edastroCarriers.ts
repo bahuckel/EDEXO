@@ -302,6 +302,19 @@ function loadRows(): CarrierRecord[] {
   }
 }
 
+/** The carriers last seen in one system, the freshest sighting first. */
+export function carriersInSystem(
+  addr: number | null,
+  name: string,
+  nowMs: number = Date.now(),
+): { callsign: string; name: string; lastSeenDays: number | null }[] {
+  const want = name.toLowerCase();
+  return loadRows()
+    .filter((r) => (addr != null && r.systemAddress != null ? r.systemAddress === addr : r.system.toLowerCase() === want))
+    .sort((a, b) => (b.lastUpdatedMs ?? 0) - (a.lastUpdatedMs ?? 0))
+    .map((r) => ({ callsign: r.callsign, name: networkForCallsign(r.callsign)?.name || r.name, lastSeenDays: days(r.lastUpdatedMs, nowMs) }));
+}
+
 /** Every carrier in the downloaded file (the galaxy map's layer). */
 export function carrierRecords(): readonly CarrierRecord[] {
   return loadRows();

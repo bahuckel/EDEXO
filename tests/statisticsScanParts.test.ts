@@ -6,7 +6,9 @@ import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { clearStatisticsCache, scanJournalsForStatistics } from "../src/server/statisticsScan.js";
+import { clearStatisticsCache, scanJournalsForStatistics, type JournalScan } from "../src/server/statisticsScan.js";
+import { statisticsOf } from "../src/server/statistics.js";
+import { sliceStatistics } from "../src/shared/statisticsWindows.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -38,12 +40,15 @@ function journals(): string[] {
   return [a, b, c];
 }
 
+const onDay = (scan: JournalScan, day: string) =>
+  sliceStatistics(statisticsOf(scan), Date.parse(`${day}T00:00:00Z`), Date.parse(`${day}T24:00:00Z`)).counts;
+
 describe("statistics scan, one cached part per journal", () => {
   it("merges parts into the same scan a cold pass gives, after the current journal grows", async () => {
     const files = journals();
     clearStatisticsCache();
     const first = await scanJournalsForStatistics(files);
-    expect(first.activity["2026-09-02"]?.jumps).toBe(2);
+    expect(onDay(first, "2026-09-02").jumps).toBe(2);
     expect(first.filesRead).toBe(3);
 
     appendFileSync(files[2]!, line({ timestamp: "2026-09-02T18:30:00Z", event: "FSDJump" }));
@@ -51,7 +56,7 @@ describe("statistics scan, one cached part per journal", () => {
     clearStatisticsCache();
     const cold = await scanJournalsForStatistics(files);
     expect(warm).toEqual(cold);
-    expect(warm.activity["2026-09-02"]?.jumps).toBe(3);
+    expect(onDay(warm, "2026-09-02").jumps).toBe(3);
     expect(warm.sessions.at(-1)).toEqual({ from: "2026-09-02T18:00:00Z", to: "2026-09-02T18:30:00Z" });
   });
 

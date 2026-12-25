@@ -215,6 +215,8 @@ export interface ExplorationScanRecord {
   ringCount?: number;
   /** The rings themselves (belts excluded), for the ring features (owner, 2026-09-30). */
   rings?: ScanRing[];
+  /** A star's asteroid belts, from the same list; absent when it has none. */
+  belts?: ScanRing[];
   /** Journal `Scan.Age_MY` (stars): age in millions of years. */
   ageMy?: number;
   /**

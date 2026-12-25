@@ -41,6 +41,7 @@ type CockpitSettings = {
   edit: number;
   giants: boolean;
   hideFocus: boolean;
+  ownOrder: boolean;
   slots: CockpitSlot[];
 };
 const cockpitModule = require("../electron/hudCockpit.cjs") as {
@@ -49,7 +50,7 @@ const cockpitModule = require("../electron/hudCockpit.cjs") as {
   sectionOrderOf: (keys: unknown) => string[];
   readCockpitSettings: (text: string) => CockpitSettings;
   cleanCockpitSettings: (patch: Record<string, unknown>, base?: CockpitSettings) => CockpitSettings;
-  cockpitPages: (s: CockpitSettings, paths: string[]) => Map<number, string>;
+  cockpitPages: (s: CockpitSettings, paths: string[], order?: string[]) => Map<number, string>;
   cockpitIniText: (s: CockpitSettings) => string;
   cockpitWindowSize: (m: unknown, zoom?: number) => { width: number; height: number } | null;
   readSeenWidths: (text: string) => Map<number, number>;
@@ -334,6 +335,27 @@ describe("the card order (Overlay > Card order)", () => {
       "/hud-overlay.html?s=notices,jump,fss,distance&cockpit=1",
     );
     expect(cockpitPage(["/hud-overlay.html?s=fss,jump"], [], ["jump"])).toBe("/hud-overlay.html?s=jump,fss&cockpit=1");
+  });
+});
+
+describe("a slot's own order", () => {
+  const order = ["notices", "jump", "fss"];
+  const old = "overlay = 1\nimage = live\nslots = 2\nslotmode = 1\nsections = fss,jump\nslot2.rect = 0.5 0 0.29 0.79\nslot2.sections = distance,fss,notices\n";
+  const pages = (text: string, by = order) => [...cockpitPages(readCockpitSettings(text), [], by).values()].map((p) => /s=([^&]*)/.exec(p)![1]);
+
+  it("starts as the card order a file from before 1.4.10 was shown in", () => {
+    expect(readCockpitSettings(old).ownOrder).toBe(false);
+    expect(pages(old)).toEqual(["jump,fss", "notices,fss,distance"]);
+  });
+  it("is as listed from then on, whatever the card order", () => {
+    const own = cockpitIniText({ ...readCockpitSettings(old), ownOrder: true });
+    expect(readCockpitSettings(own).ownOrder).toBe(true);
+    expect(pages(own)).toEqual(["fss,jump", "distance,fss,notices"]);
+    expect(pages(own, ["jump"])).toEqual(["fss,jump", "distance,fss,notices"]);
+  });
+  it("leaves slot 1 with the windows' cards to their order", () => {
+    const follows = { ...COCKPIT_DEFAULTS, ownOrder: true };
+    expect([...cockpitPages(follows, ["/hud-overlay.html?s=fss,jump"], order).values()]).toEqual(["/hud-overlay.html?s=jump,fss&cockpit=1"]);
   });
 });
 
@@ -735,6 +757,19 @@ describe("the cockpit feed", () => {
     expect(only(fake.made).url).toBe("http://127.0.0.1:17999/hud-overlay.html?s=notices&cockpit=1");
     cockpit.setSettings({ enabled: false });
     expect(only(fake.made).destroyed).toBe(true);
+  });
+
+  it("the first change writes the order an older file was shown in; whole slots of an older settings file get it too", () => {
+    const { ini, cockpit } = setup({ getOrder: () => ["jump", "fss"] });
+    writeFileSync(ini, "overlay = 0\nimage = live\nsections = notices,fss,jump\n");
+    expect(cockpit.getSettings().slots[0]!.sections).toEqual(["jump", "fss", "notices"]);
+    cockpit.setSettings({ slot: 1, x: 0.5 });
+    expect(readFileSync(ini, "utf8")).toContain("sections = jump,fss,notices");
+    cockpit.setSettings({ slot: 1, sections: ["fss", "notices", "jump"] });
+    expect(cockpit.getSettings().slots[0]!.sections).toEqual(["fss", "notices", "jump"]);
+    const slots = [{ sections: ["notices", "fss", "jump"] }];
+    expect(cockpit.setSettings({ slots }).settings!.slots[0]!.sections).toEqual(["jump", "fss", "notices"]);
+    expect(cockpit.setSettings({ slots, ownOrder: true }).settings!.slots[0]!.sections).toEqual(["notices", "fss", "jump"]);
   });
 
   it("HUD slots: a page per slot; a slot's frames reach only a DLL that said hello", async () => {

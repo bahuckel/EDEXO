@@ -213,6 +213,50 @@ describe("the scan view", () => {
   });
 });
 
+describe("stars and belts in the scan view", () => {
+  const ring = (name: string, inner: number, outer: number) => ({ name, ringClass: "eRingClass_Rocky", massMt: 1e14, innerRadM: inner * METRES_PER_LS, outerRadM: outer * METRES_PER_LS });
+  const star = rec(0, {
+    starType: "K",
+    distanceFromArrivalLs: 0,
+    stellarMass: 0.8,
+    radius: 5e8,
+    surfaceTemperature: 4_800,
+    ageMy: 900,
+    rotationPeriod: 250_000,
+    belts: [ring("Test A Belt", 10, 14), ring("Test B Belt", 300, 420)],
+  });
+  const cluster = rec(9, { bodyName: "Test A Belt Cluster 1", parents: [{ Ring: 8 }, { Star: 0 }] });
+  const planet = (ls: number) => rec(1, { planetClass: "Icy body", parents: [{ Star: 0 }], ...orbit(ls) });
+  const show = (records: ExplorationScanRecord[]) =>
+    buildScanRoute({ addr: 42, name: "Test", records, source: "journal", bio: new Map(), totalBodies: null, minDssCr: 1e12, atMs: EPOCH });
+
+  it("gives a star what its picture is made of, and its belts, not their clusters as bodies", () => {
+    const d = show([star, cluster, planet(100)]);
+    expect(d.bodies.map((b) => b.id)).toEqual([0, 1]);
+    expect(d.bodies[0]).toMatchObject({ tempK: 4_800, ageMy: 900, rotationS: 250_000 });
+    expect(d.bodies[0]!.belts!.map((b) => [b.name, b.cls, b.clusters])).toEqual([["A Belt", "rocky", 1], ["B Belt", "rocky", 0]]);
+    expect(d.bodies[0]!.belts![0]!.ls[1]).toBeCloseTo(14, 6);
+    expect(d.bodies[1]!.belts).toBeUndefined();
+  });
+
+  it("puts a belt where a planet at its edge would be, on the compact scale too", () => {
+    const edge = show([star, planet(300)]);
+    const at = edge.bodies[1]!.viewPos;
+    expect(edge.bodies[0]!.belts![1]!.view[0]).toBeCloseTo(Math.hypot(at.x, at.y), 6);
+    // A star that orbits a barycentre: its planets, and its belts, are on the next level's scale.
+    const pair = rec(-1001, { isBarycentreJournal: true, journalBarycentreNullId: 5, parents: [] });
+    const second = { ...star, bodyId: 2, parents: [{ Null: 5 }, { Null: 0 }], ...orbit(5_000) };
+    const its = rec(3, { planetClass: "Icy body", parents: [{ Star: 2 }, { Null: 5 }, { Null: 0 }], ...orbit(300) });
+    const d = show([pair, second, its]);
+    const [s, p] = [2, 3].map((id) => d.bodies.find((b) => b.id === id)!);
+    expect(s!.belts![1]!.view[0]).toBeCloseTo(Math.hypot(p!.viewPos.x - s!.viewPos.x, p!.viewPos.y - s!.viewPos.y), 6);
+  });
+
+  it("leaves out a belt known only by its clusters: nothing says how far out it is", () => {
+    expect(show([{ ...star, belts: undefined }, cluster]).bodies[0]!.belts).toBeUndefined();
+  });
+});
+
 describe("the likely species' CODEX entries", () => {
   it("counts each genus' likeliest candidate only, and the firsts among them", async () => {
     const { likelyCodex } = await import("../src/shared/codexCount.js");

@@ -16,6 +16,7 @@ import type { RouteSystemBodyDTO, RouteSystemValuesDTO } from "../shared/dto/rou
 import type { GameStateStore } from "./gameState.js";
 import { bodyScanValueCredits, starScanValueCredits, systemHonkCredits, type HonkBody } from "./explorationValue.js";
 import { explorationRecordIsStellar } from "./explorationStellar.js";
+import { isBelt, systemContents } from "./systemContents.js";
 import { isTerraformableState } from "../shared/terraformState.js";
 import { EDEXO_API_NO_RECORD, fetchRemoteSystem, readRemoteSystemsCache, remoteBodyStates, remoteFromEdexoApiDump, withRemoteSystem } from "./remoteSystems.js";
 import { edexoApiSystemDumps } from "./edexoApiRemoteSystem.js";
@@ -48,9 +49,6 @@ function cachedLookup(addr: number): RemoteSystemRecord | undefined {
   }
   return lookupMemo.byAddr.get(addr);
 }
-
-const isBelt = (r: ExplorationScanRecord) =>
-  /asteroidcluster/i.test((r.bodyType ?? "").replace(/\s+/g, "")) || /belt cluster/i.test(r.bodyName ?? "");
 
 /** FSS and DSS of the whole system from its records: every body scanned, the notable planets mapped. */
 export function systemScanValues(records: readonly ExplorationScanRecord[]): {
@@ -152,6 +150,7 @@ export function routeSystemValues(store: GameStateStore, sys: RemoteSystemRecord
   }
   const worth = (x: RouteSystemBodyDTO) => (x.tag ? (x.dssCr ?? 0) : 0) + (x.bioCr ?? 0);
   out.sort((a, b) => worth(b) - worth(a));
+  const contents = systemContents(sys.records);
   return {
     addr: String(sys.systemAddress),
     name: sys.starSystem,
@@ -167,6 +166,7 @@ export function routeSystemValues(store: GameStateStore, sys: RemoteSystemRecord
     codexNew: out.reduce((a, x) => a + x.codexNew, 0),
     codexFirst: out.reduce((a, x) => a + x.codexFirst, 0),
     bodies: out,
+    ...(contents ? { contents } : {}),
     fetchedAt: sys.fetchedAt,
     ...(sys.source === "edexo-api" ? { source: "edexo-api" as const } : {}),
   };

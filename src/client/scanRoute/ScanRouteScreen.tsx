@@ -13,7 +13,7 @@ import { useRouteValues } from "../routeValues";
 import { fmtCrExact, fmtCrShort } from "@shared/format";
 import { createScanRouteScene, type ScanNames, type ScanRouteScene, type ScanScale } from "./scanRouteScene";
 import { ScanRouteBodyPanel } from "./ScanRouteBodyPanel";
-import { ScanRouteFacts } from "./ScanRouteFacts";
+import { bodyWord, ScanRouteFacts } from "./ScanRouteFacts";
 import "../styles/scan-route.css";
 import { RollingNumber } from "../ui/RollingNumber";
 import { sendJson, jsonOrNull, jsonOrThrow } from "../http";
@@ -632,7 +632,7 @@ export function ScanRouteScreen({ onClose, bodyTabKeys, onGoToBioBody }: {
                     </div>
                     <div className="scan-route__why">
                       <span>
-                        {b.tag ?? b.cls} · Scan {fmtCrShort(b.fssCr)}
+                        {bodyWord(b)} · Scan {fmtCrShort(b.fssCr)}
                         {b.dssCr != null ? ` · Mapped ${fmtCrShort(b.dssCr)}` : ""}
                       </span>
                       {b.bioSignals ? (

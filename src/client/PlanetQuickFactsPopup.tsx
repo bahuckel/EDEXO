@@ -27,6 +27,14 @@ function roleLabel(role: SystemMapBodyDetailDTO["starRole"]): string {
   return "Not used for fuel scooping or common supercharge routes";
 }
 
+const starAge = (my: number) =>
+  my >= 1000 ? `${(my / 1000).toLocaleString("en-US", { maximumFractionDigits: 1 })} billion years` : `${my.toLocaleString("en-US")} million years`;
+
+function turnWords(s: number): string {
+  const [n, unit] = s < 120 ? [s, "seconds"] : s < 7_200 ? [s / 60, "minutes"] : s < 172_800 ? [s / 3600, "hours"] : [s / 86_400, "days"];
+  return `${n.toLocaleString("en-US", { maximumSignificantDigits: 3 })} ${unit}`;
+}
+
 function DetailHeaderChips({ detail }: { detail: SystemMapBodyDetailDTO }) {
   const chips: ReactNode[] = [];
   const starLike = detail.isStar === true || detail.journalStellar === true;
@@ -230,6 +238,8 @@ function WorldDetailBody({
                   value={roleLabel(detail.starRole)}
                   hint="Derived from journal star type: fuel scoop, neutron boost, white-dwarf boost, or neither."
                 />
+                <KvRow label="Age" value={detail.ageMy != null ? starAge(detail.ageMy) : null} />
+                <KvRow label="One turn" value={detail.rotationPeriod ? turnWords(Math.abs(detail.rotationPeriod)) : null} hint="From the scan's RotationPeriod." />
               </>
             ) : null}
             {detail.journalStellar === true && detail.planetClass ? (

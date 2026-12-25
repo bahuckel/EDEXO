@@ -14,7 +14,6 @@
  *       originals — owner, 2026-10-04: 1024 px looked soft on a 4K screen)
  *   data/species/<genus>/<genus>_photos/_blur/<name>.webp      16 px — the card's placeholder while its photo
  *       loads, ~150 bytes, so the fade starts from the photo's own colours (UI ideas 2026-11-16 §4.5)
- *   src/client/assets/fss-required.webp                              — CSS backdrop (source docs/fss-required.png, local)
  *   public/edexo-icon-124.webp                                       — 62 px header mark at 2x
  *
  * The server falls back to the original whenever a derivative is missing, so photos a commander
@@ -100,7 +99,6 @@ async function speciesPhotos() {
 
 async function uiArt() {
   const jobs = [
-    ["docs/fss-required.png", "src/client/assets/fss-required.webp", 1400, 74],
     ["public/edexo-icon.png", "public/edexo-icon-124.webp", 124, 88],
   ];
   for (const [from, to, width, quality] of jobs) {

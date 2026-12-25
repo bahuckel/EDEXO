@@ -1,6 +1,10 @@
 /** A body as the route values it: over the view while hovered, and on top of its details once clicked. */
 import type { ScanRouteBodyDTO } from "@shared/dto/routeSystem.js";
 import { fmtCrShort } from "@shared/format";
+import { isGiantStarType, starTypeLabel } from "@shared/starTypeNames";
+
+/** What a body is: its Notable tag, else its class, a giant star's in words ("M red giant", not "M_RedGiant"). */
+export const bodyWord = (b: ScanRouteBodyDTO) => b.tag ?? (b.cls && isGiantStarType(b.cls) ? starTypeLabel(b.cls) : b.cls);
 
 export function ScanRouteFacts({
   body,
@@ -20,7 +24,7 @@ export function ScanRouteFacts({
   ];
   return (
     <>
-      <strong>{body.short}</strong> {body.tag ?? body.cls}
+      <strong>{body.short}</strong> {bodyWord(body)}
       {facts.length ? <br /> : null}
       {facts.join(" · ")}
     </>

@@ -14,6 +14,11 @@ export function keptValue<T>(key: string): T | undefined {
   return store.get(key) as T | undefined;
 }
 
+/** Lets a kept value go: what it names is no longer there. */
+export function forgetKept(key: string): void {
+  store.delete(key);
+}
+
 export function useKeptState<T>(
   key: string,
   /** The first value, or a function of the kept one (undefined when nothing is kept) when something may override it. */

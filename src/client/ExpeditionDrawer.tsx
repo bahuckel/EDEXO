@@ -11,9 +11,9 @@ import { fmtLy } from "@shared/format";
 import type { GalaxyFindDTO } from "@shared/dto/galaxy";
 import { G3D_HELP, MenuHead, MenuRow } from "./galaxy3d/G3dMenu";
 import { PickList, type PickOption } from "./galaxy3d/PickList";
-import { CopySystemButton } from "./CopySystemButton";
 import { crShort } from "./expeditionFocus";
 import { ExpeditionKnownBodies } from "./ExpeditionKnownBodies";
+import { ExpeditionWolfRayets } from "./ExpeditionWolfRayets";
 import { jsonOrNull } from "./http";
 import { FROM_NAME_SHORT } from "@shared/fromNameWords";
 import { STAR_FAMILY_LABEL, STAR_FAMILY_ORDER, starTargetWords, type StarFamily } from "@shared/starGroups";
@@ -49,13 +49,6 @@ const GALAXY_CODE_CHOICES: { value: string; label: string }[] = [
 ];
 /** "known": bodies somebody scanned that nobody has walked on (EDEXO-API, plan-galaxy-search-11122026). */
 type Mode = "sphere" | "route" | "galaxy" | "known";
-/** `/api/galaxy/wolf-rayets` (server/wolfRayetList.ts): the nearest predicted first-discovery Wolf-Rayets. */
-type WolfRayetList = {
-  min: number;
-  withinLy: number;
-  total: number;
-  sectors: { sector: string; distanceLy: number; count: number; systems: { name: string; address: string; share: number; sub: string | null }[] }[];
-};
 
 type LookFor = "exobio" | "bodies" | "stars" | "systems";
 interface EndPoint {
@@ -363,21 +356,8 @@ export function ExpeditionDrawer({
 
   // Scored again when an input changes; the server caches a field for ten minutes.
   const fromKey = from ? `${Math.round(from.x)},${Math.round(from.y)},${Math.round(from.z)}` : "";
-  // A Wolf-Rayet hunt: the nearest predicted first-discovery Wolf-Rayets too (owner 2026-12-01, queue item 7).
+  // A Wolf-Rayet hunt: the nearest predicted first-discovery Wolf-Rayets too.
   const wolfRayet = lookFor === "stars" && /^(group:)?wolf-rayet/i.test(starType);
-  const [wolfRayets, setWolfRayets] = useState<WolfRayetList | null>(null);
-  useEffect(() => {
-    if (!wolfRayet || !from) return setWolfRayets(null);
-    const ac = new AbortController();
-    void fetch(`/api/galaxy/wolf-rayets?x=${from.x}&y=${from.y}&z=${from.z}&min=0.5&limit=8`, { signal: ac.signal })
-      .then(jsonOrNull<WolfRayetList & { ok: boolean }>)
-      .then((j) => {
-        if (!ac.signal.aborted) setWolfRayets(j?.ok ? j : null);
-      })
-      .catch(() => undefined);
-    return () => ac.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wolfRayet, fromKey]);
   useEffect(() => {
     if (!from) return;
     // Known bodies are not boxels: their own list (ExpeditionKnownBodies), no boxels on the map.
@@ -732,33 +712,7 @@ export function ExpeditionDrawer({
           <p className="dim g3d-panel__note">Nothing here meets that.</p>
         ) : null}
       </div>
-      {wolfRayet && wolfRayets?.sectors.length ? (
-        <div className="g3d-menu__section" data-testid="g3d-expedition-wolf-rayets">
-          <span
-            className="g3d-menu__sub"
-            title={`Systems nobody has logged in the sectors' h boxels (one per sector, "Sector AA-A h"), each a Wolf-Rayet ${Math.round(wolfRayets.min * 100)} % of the time or more by its own dice and what the boxel's known stars show (about six in ten such predictions hold). h boxels have no known layout: the distance is to the sector's centre, up to ${wolfRayets.withinLy.toLocaleString("en-US")} ly off, so search the name in the game's galaxy map.`}
-          >
-            Predicted first-discovery Wolf-Rayets · {wolfRayets.total.toLocaleString("en-US")} in the galaxy, nearest sectors
-          </span>
-          <ol className={`${EXP_LIST} tw:[&_li]:text-xs`}>
-            {wolfRayets.sectors.map((g) => (
-              <li key={g.sector}>
-                {g.sector} AA-A h <span className="dim">· {g.count} likely · ≈ {fmtLy(g.distanceLy)}</span>
-                <ul className="tw:list-none tw:m-0 tw:pl-[10px]">
-                  {g.systems.map((s) => (
-                    <li key={s.address}>
-                      {s.name} <CopySystemButton system={s.name} />{" "}
-                      <span className="dim">
-                        · {Math.round(s.share * 100)} %{s.sub ? ` ${s.sub}` : ""}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ol>
-        </div>
-      ) : null}
+      {wolfRayet && from ? <ExpeditionWolfRayets from={from} onFly={onFly} /> : null}
       {mode === "galaxy" && isTarget ? (
         <p className="dim tiny">
           {hudOff ? "Stopped: the HUD shows no hunt until you change the search." : "The HUD shows this hunt's best boxel from where you are."}{" "}

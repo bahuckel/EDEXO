@@ -91,6 +91,8 @@ export interface EngineOptions {
   onSelect?: (s: Selection | null) => void;
   /** Clicked empty space while plane-click mode is on (the Codex mode picks a region with it). */
   onPlaneClick?: (g: { x: number; z: number }) => void;
+  /** The server reads another index than the map was drawn from (downloaded meanwhile): its ordinals name other systems. */
+  onIndexReplaced?: () => void;
 }
 
 export interface TileEntry {

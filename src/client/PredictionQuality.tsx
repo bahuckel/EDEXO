@@ -4,10 +4,14 @@
  * where every signal was sampled), first-in-genus hit rates per genus and species, the misses with what
  * beat them, and the same by app version so a refit shows its effect.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { CalibrationBandDTO, PredictionHitsDTO, PredictionQualityDTO } from "@shared/dto/predictions";
+import type { ProcgenChecksStatusDTO } from "@shared/procgenChecks";
+import { predictedKindLabel } from "@shared/predictedStarWords";
 import { LoadingNote } from "./ui/Loading";
 import { jsonOrNull } from "./http";
+import { RetryButton } from "./statistics/parts";
+import { EmptyState } from "./ui/EmptyState";
 import { Disclosure } from "./ui/glyphs";
 
 const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)} %` : "—");
@@ -210,23 +214,81 @@ function Misses({ q }: { q: PredictionQualityDTO }) {
   );
 }
 
+/* ------------------------------------------------------------------ stars */
+
+/** What the app said a system's star would be before he arrived, against the star he found. */
+export function StarPredictionScore() {
+  const [s, setS] = useState<ProcgenChecksStatusDTO | null>(null);
+  useEffect(() => {
+    void fetch("/api/procgen/checks", { cache: "no-store" })
+      .then(jsonOrNull<ProcgenChecksStatusDTO>)
+      .then((j) => setS(j ?? null))
+      .catch(() => undefined);
+  }, []);
+  if (!s?.judged || !s.kinds?.length) return null;
+  return (
+    <section data-testid="star-predictions">
+      <h3 className="stats-h3">How good are the star predictions</h3>
+      <p className="dim stats-note">
+        Every system you flew to in your boxels, the star the app would have named before you arrived against the one that was there: right on{" "}
+        <b>{pct(s.right, s.judged)}</b> of {s.judged.toLocaleString("en-US")}.
+      </p>
+      <div className="stats-rec__scroll">
+        <table className="stats-rec pq-stars">
+          <thead>
+            <tr>
+              <th>Predicted</th>
+              <th className="stats-rec__n">Systems</th>
+              <th className="stats-rec__n" title="The chance the app gave them, on average">
+                Said
+              </th>
+              <th className="stats-rec__n">Right</th>
+            </tr>
+          </thead>
+          <tbody>
+            {s.kinds.map((k) => (
+              <tr key={k.kind}>
+                <td>{predictedKindLabel(k.kind)}</td>
+                <td className="stats-rec__n">{k.judged.toLocaleString("en-US")}</td>
+                <td className="stats-rec__n">{pct(k.said, 1)}</td>
+                <td className="stats-rec__n">
+                  <b>{pct(k.right, k.judged)}</b>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 /* ------------------------------------------------------------------ section */
 
 export function PredictionQualitySection() {
-  // undefined while loading; null when the log is off or empty.
+  // undefined while loading; null when it could not be read.
   const [q, setQ] = useState<PredictionQualityDTO | null | undefined>(undefined);
-  useEffect(() => {
+  const read = useCallback(() => {
+    setQ(undefined);
     void fetch("/api/predictions/quality", { cache: "no-store" })
       .then(jsonOrNull<PredictionQualityDTO>)
-      .then((j: PredictionQualityDTO | null) => setQ(j && j.scoredBodies > 0 ? j : null))
+      .then((j: PredictionQualityDTO | null) => setQ(j ?? null))
       .catch(() => setQ(null));
   }, []);
+  useEffect(read, [read]);
   if (q === undefined) return <LoadingNote label="Scoring your predictions…" />;
-  if (!q) return null;
+  if (!q)
+    return (
+      <EmptyState tone="error" action={<RetryButton onClick={read} />}>
+        Your predictions could not be scored.
+      </EmptyState>
+    );
+  if (!(q.scoredBodies > 0))
+    return <EmptyState>Nothing to score yet: sample a plant on a body the app listed before you landed.</EmptyState>;
   const versions = q.versions.filter((v) => v.n > 0);
   return (
     <>
-      <h3 className="stats-h3">How good are my predictions</h3>
+      <h3 className="stats-h3">How good are the plant predictions</h3>
       <p className="dim stats-note">
         Every species you confirmed, against the app's list just before your first sample on that body: {q.scoredBodies} bodies
         ({q.completeBodies} with every signal sampled, which the chart uses).

@@ -4,6 +4,7 @@ import { notableOptions } from "./notableOptions.js";
 import { customRuleHits } from "../shared/customBodyRules.js";
 import type {
   ExplorationScanRecord,
+  MapBeltDTO,
   MapRingDTO,
   BodyExoState,
   ScanRing,
@@ -73,6 +74,40 @@ function mapRing(x: ScanRing): MapRingDTO {
   const cls = c === "icy" ? "icy" : c === "rocky" ? "rocky" : c === "metalrich" ? "metalrich" : c === "metalic" || c === "metallic" ? "metallic" : "other";
   return { cls, massMt: x.massMt, innerRadM: x.innerRadM, outerRadM: x.outerRadM };
 }
+/**
+ * Belt clusters found, by star and belt letter: the star from each cluster's `Parents` ({Ring} then {Star}), the belt
+ * from its name ("… A Belt Cluster 4").
+ */
+export function beltClusters(records: readonly ExplorationScanRecord[]): Map<number, Map<string, number>> {
+  const out = new Map<number, Map<string, number>>();
+  for (const r of records) {
+    if (!isBeltClusterRecord(r) || !Array.isArray(r.parents)) continue;
+    for (const p of r.parents as Record<string, unknown>[]) {
+      const star = p && typeof p === "object" ? p.Star : undefined;
+      if (typeof star === "number") {
+        const belts = out.get(star) ?? new Map<string, number>();
+        const belt = /\b([A-Z]+) Belt Cluster/i.exec(r.bodyName ?? "")?.[1]?.toUpperCase() ?? "A";
+        belts.set(belt, (belts.get(belt) ?? 0) + 1);
+        out.set(star, belts);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** A star's belts, inner to outer: as its scan lists them, and any known only by its clusters. */
+export function starBelts(scanned: readonly ScanRing[], clusters: ReadonlyMap<string, number> | undefined): MapBeltDTO[] {
+  const left = new Map(clusters);
+  const out: MapBeltDTO[] = scanned.map((b) => {
+    const letter = /\b([A-Z]+) Belt$/i.exec(b.name)?.[1]?.toUpperCase() ?? "A";
+    const n = left.get(letter) ?? 0;
+    left.delete(letter);
+    return { name: `${letter} Belt`, clusters: n, ...mapRing(b) };
+  });
+  for (const [letter, n] of left) out.push({ name: `${letter} Belt`, clusters: n });
+  return out.sort((a, b) => (a.innerRadM ?? 0) - (b.innerRadM ?? 0) || a.name.localeCompare(b.name));
+}
 // The parts' public names stay importable from here, as before the split.
 export {
   loadStarRolesConfig,
@@ -114,21 +149,8 @@ export function buildSystemMapSnapshot(
   /** Narrowed copy: the closures below lose the null-check on the captured parameter. */
   const focusAddr: number = focusSystemAddress;
   const allRecs = explorationRecordsForSystem(store, focusSystemAddress, { fill: true });
-  /*
-    Belt clusters are not bodies on the map, but the belt is: the game draws it between the star and
-    its first planet. Counted per star from each cluster's `Parents` ({Ring} then {Star}).
-  */
-  const beltClustersByStar = new Map<number, number>();
-  for (const r of allRecs) {
-    if (!isBeltClusterRecord(r) || !Array.isArray(r.parents)) continue;
-    for (const p of r.parents as Record<string, unknown>[]) {
-      const star = p && typeof p === "object" ? p.Star : undefined;
-      if (typeof star === "number") {
-        beltClustersByStar.set(star, (beltClustersByStar.get(star) ?? 0) + 1);
-        break;
-      }
-    }
-  }
+  // Belt clusters are not bodies on the map, but the belts are.
+  const beltClustersByStar = beltClusters(allRecs);
   let recs = allRecs.filter((r) => !isBeltClusterRecord(r));
   if (recs.length === 0) return null;
 
@@ -299,12 +321,13 @@ export function buildSystemMapSnapshot(
         : null,
       starRole: role,
       planetClass: r.planetClass,
-      ...(!isStar && r.rings?.length ? { ringList: r.rings.map(mapRing) } : {}),
+      ...(r.rings?.length ? { ringList: r.rings.map(mapRing) } : {}),
       terraformState: r.terraformState,
       landable: r.landable,
       massEM: r.massEM,
       radius: r.radius,
       stellarMass: r.stellarMass,
+      ...(isStar ? { rotationPeriod: r.rotationPeriod, ageMy: r.ageMy } : {}),
       semiMajorAxis: r.semiMajorAxis,
       surfaceTemperature: r.surfaceTemperature,
       // Whole kelvin only from EDSM: Spansh's and EDEXO-API's rows carry the full value (review 2026-12-11 C2).
@@ -469,8 +492,8 @@ export function buildSystemMapSnapshot(
         isInferredPlaceholder: !!r.isSynthetic,
         semiMajorAxis:
           typeof r.semiMajorAxis === "number" && Number.isFinite(r.semiMajorAxis) ? r.semiMajorAxis : null,
-        ...(isHubStar && beltClustersByStar.get(r.bodyId)
-          ? { beltClusters: beltClustersByStar.get(r.bodyId) }
+        ...(isHubStar && (r.belts?.length || beltClustersByStar.has(r.bodyId))
+          ? { belts: starBelts(r.belts ?? [], beltClustersByStar.get(r.bodyId)) }
           : {}),
         ...(() => {
           const bk = bodyKey(r.systemAddress, r.bodyId);
@@ -482,7 +505,7 @@ export function buildSystemMapSnapshot(
               journalWasFootfalled: pr.journalWasFootfalled,
               commanderFirstFootfall: pr.commanderFirstFootfall,
             }) === "unwalked";
-          const ringed = !isHubStar && !journalStellarNode && (r.ringCount ?? 0) > 0;
+          const ringed = (r.ringCount ?? 0) > 0;
           return {
             ...(bio != null && bio > 0 ? { bioSignals: bio } : {}),
             ...(ringed ? { rings: r.ringCount } : {}),

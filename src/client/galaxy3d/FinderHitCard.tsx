@@ -15,10 +15,9 @@ const CARD_LABEL = new Map(
 const starLabel = (k: string) => (k === "SG" ? "giant or supergiant" : (STAR_CLASSES.find((s) => s.key === k)?.label ?? k));
 
 /** The map's card for a finder hit: every non-zero count, its stars and how complete the listing is. */
-export function FinderHitCard({ h, ship }: { h: FinderHit; ship: { x: number; y: number; z: number } | null }) {
+export function FinderHitCard({ h }: { h: FinderHit }) {
   const counts = Object.entries(h.counts).filter(([k, n]) => n > 0 && k !== "stars" && k !== "planets");
   const otherStars = h.starsPresent.filter((k) => k !== h.mainStar);
-  const fromShip = ship ? Math.hypot(ship.x - h.x, ship.y - h.y, ship.z - h.z) : null;
   return (
     <div className="finder-card">
       <h2 className="g3d-panel__name">
@@ -26,7 +25,6 @@ export function FinderHitCard({ h, ship }: { h: FinderHit; ship: { x: number; y:
       </h2>
       <p className="g3d-panel__meta">
         {fmtLyAway(h.distLy)} from {h.reference}
-        {fromShip != null ? ` · ${fmtLyAway(fromShip)} from your ship` : ""}
       </p>
       <p>
         {h.counts.stars} star{h.counts.stars === 1 ? "" : "s"}, {h.counts.planets} planet{h.counts.planets === 1 ? "" : "s"}

@@ -3,11 +3,14 @@
  * designations and the groups the layout builds (split out of systemMapLayout.ts, 1.4.4 §4: moves only).
  */
 import type { SystemMapNodeDTO } from "@shared/types";
+import type { MapBeltDTO } from "@shared/dto/systemMap";
 import {
   compareByParsedDesignationOrBodyId,
   parseDesignationTailFromFullBodyName,
   parseShortDesignation,
 } from "@shared/eliteDesignation";
+import { SOLAR_RADIUS_METERS } from "@shared/journalPhysics";
+import { isSupergiantStarType } from "@shared/starTypeNames";
 
 export type MapItemKind = "star" | "hub" | "planet" | "moon" | "bary";
 
@@ -47,6 +50,8 @@ export interface MapItem {
   /** Stars, and star-like bodies in a planet slot (brown dwarfs, protostars). */
   starClass?: StarClassKey;
   giant?: boolean;
+  /** Its size in suns, measured or as its type's name promises. */
+  suns?: number;
   /** Where the name goes: under the icon (column, rows) or to its right (moons). */
   nameX: number;
   nameY: number;
@@ -70,6 +75,10 @@ export interface MapLine {
 }
 
 export interface MapBelt {
+  /** Its own id, below every body's and made-up barycentre's: what a click selects. */
+  id: number;
+  belt: MapBeltDTO;
+  starName: string;
   cx: number;
   cy: number;
   w: number;
@@ -104,7 +113,9 @@ export const MOON_GAP = 6;
 export const ROW_GAP = 16;
 /** From the widest hub's edge to the first planet. */
 export const ROW_LEAD = 34;
-export const BELT_W = 26;
+export const BELT_W = 36;
+/** Belts' own ids count down from here (made-up barycentres from -800,000,000). */
+export const BELT_ID_BASE = -600_000_000;
 /** One bracket nesting level. */
 export const STEP = 9;
 /** First rail's distance from the icons it joins. */
@@ -164,8 +175,30 @@ const STAR_R: Record<StarClassKey, number> = {
   X: 22,
 };
 
-export function starRadius(key: StarClassKey, giant: boolean): number {
-  return STAR_R[key] + (giant ? 6 : 0);
+/** From this many suns across a star is a giant, whatever its type is called: a "B" of the journals can be 354. */
+const GIANT_SUNS = 12;
+
+/**
+ * A star's class and its size in suns: measured, else what its type's name promises (undefined for a plain one). The
+ * name alone does not do: most "M_RedGiant" of the journals are half a sun across.
+ */
+export function starSizeOf(
+  starType: string | undefined,
+  radiusM: number | null | undefined,
+  glyph?: string,
+): { key: StarClassKey; giant: boolean; suns: number | undefined } {
+  const { key, giant } = starClassOf(starType, glyph);
+  const suns = radiusM ? radiusM / SOLAR_RADIUS_METERS : giant ? (isSupergiantStarType(starType) ? 300 : 40) : undefined;
+  return { key, giant: giant || (key !== "H" && (suns ?? 0) >= GIANT_SUNS), suns };
+}
+
+/**
+ * A star's radius on the map: its class's, and past six suns (the largest ordinary ones) more with every doubling: 30
+ * suns +17, 100 +29, 350 +42, up to three times a sun-like star's.
+ */
+export function starRadius(key: StarClassKey, giant: boolean, suns?: number): number {
+  const more = suns && suns > 6 ? 24 * Math.log10(suns / 6) : 0;
+  return Math.min(80, STAR_R[key] + Math.round(Math.max(more, giant ? 6 : 0)));
 }
 
 export function bodyRadius(n: SystemMapNodeDTO, moon: boolean, starLike: boolean): number {

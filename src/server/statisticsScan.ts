@@ -19,7 +19,7 @@
  *
  * Income rows carry a timestamp, a category and a signed credit figure — see
  * `shared/incomeCategories.ts` for the three counting rules, each of which is wrong in a plausible
- * way if taken naively. Activity is counted, not listed. Balances are sampled where the journal
+ * way if taken naively. Activity is counted by the quarter of an hour, not listed. Balances are sampled where the journal
  * states one outright.
  *
  * Nothing here retains a system name, a body, a faction or a commander. The panel shows totals, and
@@ -30,31 +30,18 @@ import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
 import { incomeFromJournalLine, INCOME_EVENT_NAMES, type IncomeEvent } from "../shared/incomeCategories.js";
+import { COUNT_KEYS, QUARTER_MS, type CountKey } from "../shared/statisticsWindows.js";
 import type { CarrierLedgerBreak } from "../shared/carrierUpkeep.js";
 import type { RankLine } from "../shared/rankProgress.js";
 import { resolveCommanderDataDir } from "./paths.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 
-/** Counted rather than listed: the panel wants "how many", never "which". */
-export interface ActivityCounts {
-  bodiesScanned: number;
-  jumps: number;
-  systemsHonked: number;
-  bodiesMapped: number;
-  organicSamples: number;
+/** One quarter of an hour: its counts in the order of `COUNT_KEYS`, and its bodies by the game's own class. */
+export interface QuarterTally {
+  n: number[];
+  /** `PlanetClass`, or "*" before a star's `StarType`. */
+  w?: Record<string, number>;
 }
-
-/**
- * Activity counted per calendar day, `YYYY-MM-DD` -> counts.
- *
- * Bucketed rather than kept as rows: 37,780 `Scan` events over three years is 37,780 timestamps to
- * cache, where the panel only ever asks "how many since a date". Days are the finest window it
- * offers divided by 24, so a day bucket answers every window it has and costs about 1,100 entries.
- *
- * It also keeps the cache free of the owner's movements. A bar chart does not need a list of every
- * body he has ever scanned written to disk, and this way it never exists.
- */
-export type ActivityByDay = Record<string, ActivityCounts>;
 
 /** A balance the journal stated outright, rather than one inferred from movements. */
 export interface BalanceSample {
@@ -89,7 +76,15 @@ export interface CarrierIdentity {
 
 export interface JournalScan {
   income: IncomeEvent[];
-  activity: ActivityByDay;
+  /**
+   * Activity by quarter of an hour since 1970, the finest the day view shows. Counts only: nothing here says where the
+   * commander was.
+   */
+  quarters: Record<string, QuarterTally>;
+  /** Species finished: the quarter, the game's symbol for it, its name as the journal wrote it. */
+  species: [number, string, string][];
+  /** Exobiology sold: the quarter, base value, bonus. */
+  bioSales: [number, number, number][];
   balances: BalanceSample[];
   /** Session spans, for the credits-per-hour denominator. */
   sessions: { from: string; to: string }[];
@@ -109,7 +104,7 @@ export interface JournalScan {
   linesRead: number;
 }
 
-const ACTIVITY_EVENTS = ["Scan", "FSDJump", "FSSDiscoveryScan", "SAAScanComplete", "ScanOrganic"];
+const ACTIVITY_EVENTS = ["Scan", "FSDJump", "FSSDiscoveryScan", "SAAScanComplete", "ScanOrganic", "Touchdown", "Disembark"];
 const BALANCE_EVENTS = ["LoadGame", "CarrierStats", "CarrierFinance", "CarrierBankTransfer"];
 /** Names a carrier the moment it is bought, before any stats event has been opened. */
 const CARRIER_ID_EVENTS = ["CarrierBuy"];
@@ -145,7 +140,9 @@ function noteCarrierIdentity(scan: JournalScan, line: Record<string, unknown>, i
 function emptyScan(): JournalScan {
   return {
     income: [],
-    activity: {},
+    quarters: {},
+    species: [],
+    bioSales: [],
     balances: [],
     sessions: [],
     carrierBreaks: [],
@@ -160,6 +157,12 @@ function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
+/** Bodies this journal already counted, kept only while it is read: the game writes a body's scan up to three times. */
+const seenIn = new WeakMap<JournalScan, { scanned: Set<string>; unwalked: Set<string>; mapped: Set<string> }>();
+
+const bodyOf = (line: Record<string, unknown>): string | null =>
+  num(line.BodyID) != null ? `${num(line.SystemAddress) ?? ""}:${num(line.BodyID)}` : typeof line.BodyName === "string" ? line.BodyName : null;
+
 /** Fold one parsed journal line into the scan. Exported so a test can drive it without a file. */
 export function applyScanLine(scan: JournalScan, line: Record<string, unknown>): void {
   const event = typeof line.event === "string" ? line.event : "";
@@ -167,40 +170,68 @@ export function applyScanLine(scan: JournalScan, line: Record<string, unknown>):
 
   for (const row of incomeFromJournalLine(line)) scan.income.push(row);
 
-  const bump = (field: keyof ActivityCounts): void => {
-    const day = at.slice(0, 10);
-    if (day.length !== 10) return;
-    const bucket = (scan.activity[day] ??= {
-      bodiesScanned: 0,
-      jumps: 0,
-      systemsHonked: 0,
-      bodiesMapped: 0,
-      organicSamples: 0,
-    });
-    bucket[field] += 1;
+  const quarter = Math.floor(Date.parse(at) / QUARTER_MS);
+  const tally = (): QuarterTally => (scan.quarters[quarter] ??= { n: COUNT_KEYS.map(() => 0) });
+  const bump = (key: CountKey, by = 1): void => {
+    if (Number.isFinite(quarter)) tally().n[COUNT_KEYS.indexOf(key)]! += by;
   };
+  let seen = seenIn.get(scan);
+  if (!seen) seenIn.set(scan, (seen = { scanned: new Set(), unwalked: new Set(), mapped: new Set() }));
 
   switch (event) {
-    case "Scan":
-      bump("bodiesScanned");
+    case "Scan": {
+      // A belt cluster or a ring has neither class.
+      const cls = typeof line.PlanetClass === "string" && line.PlanetClass ? line.PlanetClass : typeof line.StarType === "string" ? `*${line.StarType}` : null;
+      const body = bodyOf(line);
+      if (!cls || !Number.isFinite(quarter) || (body && seen.scanned.has(body))) return;
+      if (body) seen.scanned.add(body);
+      if (body && line.WasFootfalled === false) seen.unwalked.add(body);
+      bump("bodies");
+      if (line.WasDiscovered === false) bump("firsts");
+      const w = (tally().w ??= {});
+      w[cls] = (w[cls] ?? 0) + 1;
       return;
+    }
     case "FSDJump":
       bump("jumps");
+      bump("ly", Math.round((num(line.JumpDist) ?? 0) * 100) / 100);
       return;
     case "FSSDiscoveryScan":
-      bump("systemsHonked");
+      bump("honks");
       return;
-    case "SAAScanComplete":
-      bump("bodiesMapped");
+    case "SAAScanComplete": {
+      const body = bodyOf(line);
+      if (body && seen.mapped.has(body)) return;
+      if (body) seen.mapped.add(body);
+      bump("mapped");
       return;
+    }
+    case "Touchdown":
+      // Not the ship landing itself after a recall.
+      if (line.PlayerControlled !== false && line.OnPlanet !== false) bump("landings");
+      return;
+    case "Disembark": {
+      const body = bodyOf(line);
+      if (line.OnPlanet === true && body && seen.unwalked.delete(body)) bump("footfalls");
+      return;
+    }
     case "ScanOrganic":
-      /*
-        Counted per event, and the panel must say so. A single plant emits three -- Log, Sample,
-        Analyse -- so this is "scans taken", not "plants found". Dividing by three would be worse: a
-        run can be abandoned after one.
-      */
-      bump("organicSamples");
+      // A plant writes three or four lines; the third sample's Analyse finishes it.
+      if (line.ScanType !== "Analyse" || !Number.isFinite(quarter)) return;
+      bump("exobio");
+      if (typeof line.Species === "string")
+        scan.species.push([quarter, line.Species, typeof line.Species_Localised === "string" ? line.Species_Localised : ""]);
       return;
+    case "SellOrganicData": {
+      let base = 0;
+      let bonus = 0;
+      for (const b of Array.isArray(line.BioData) ? (line.BioData as Record<string, unknown>[]) : []) {
+        base += num(b?.Value) ?? 0;
+        bonus += num(b?.Bonus) ?? 0;
+      }
+      if (base + bonus > 0 && Number.isFinite(quarter)) scan.bioSales.push([quarter, base, bonus]);
+      return;
+    }
     case "LoadGame":
       if (at && num(line.Credits) != null) {
         scan.balances.push({
@@ -341,8 +372,9 @@ interface CacheFile {
  *
  * 4 (2026-09-29): one part per journal instead of one scan for the folder.
  * 5 (2026-09-30): `Rank` / `Progress` / `Promotion` lines, for the rank estimates.
+ * 6: counts by quarter of an hour instead of by day, each body once, with its class; species finished; exobiology sales.
  */
-const CACHE_VERSION = 5;
+const CACHE_VERSION = 6;
 
 /** The parts in memory, so a re-open does not re-read the cache file either. */
 let memo: { path: string; parts: Record<string, CachedPart> } | null = null;
@@ -363,20 +395,14 @@ function readParts(path: string): Record<string, CachedPart> {
 /** Add one file's part to the running scan, as if its lines had been applied here. */
 function mergePart(into: JournalScan, part: JournalScan): void {
   into.income.push(...part.income);
-  for (const [day, c] of Object.entries(part.activity)) {
-    const b = (into.activity[day] ??= {
-      bodiesScanned: 0,
-      jumps: 0,
-      systemsHonked: 0,
-      bodiesMapped: 0,
-      organicSamples: 0,
-    });
-    b.bodiesScanned += c.bodiesScanned;
-    b.jumps += c.jumps;
-    b.systemsHonked += c.systemsHonked;
-    b.bodiesMapped += c.bodiesMapped;
-    b.organicSamples += c.organicSamples;
+  for (const [q, t] of Object.entries(part.quarters)) {
+    // A copy: the part stays as it was cached.
+    const b = (into.quarters[q] ??= { n: COUNT_KEYS.map(() => 0) });
+    t.n.forEach((v, i) => (b.n[i]! += v));
+    for (const [cls, n] of Object.entries(t.w ?? {})) (b.w ??= {})[cls] = (b.w[cls] ?? 0) + n;
   }
+  into.species.push(...part.species);
+  into.bioSales.push(...part.bioSales);
   into.balances.push(...part.balances);
   into.sessions.push(...part.sessions);
   into.carrierBreaks.push(...part.carrierBreaks);

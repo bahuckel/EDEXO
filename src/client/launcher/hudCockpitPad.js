@@ -16,6 +16,13 @@ const DEAD = 0.1;
 const REACH = 52;
 
 /**
+ * With text selected anywhere round it, a pull on a button starts a drag of that text: the browser then takes the mouse
+ * away and the joystick stands still until the selection is gone.
+ * @param {HTMLElement} box
+ */
+const noTextDrag = (box) => box.addEventListener("dragstart", (ev) => ev.preventDefault());
+
+/**
  * A button that does one step, and goes on while it is held down.
  * @param {string} className
  * @param {string} title
@@ -42,6 +49,7 @@ export function arrowButton(className, title, label, step) {
     next = setTimeout(goOn, ARROW_HOLD_MS);
   });
   for (const end of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(end, stop);
+  noTextDrag(b);
   // the keyboard's click (detail 0); a mouse's or finger's has made its step on the way down
   b.addEventListener("click", (ev) => void (ev.detail === 0 && step()));
   return b;
@@ -82,6 +90,7 @@ export function addPad(box, o) {
   knob.setAttribute("aria-hidden", "true");
   knob.title = "Drag it: the nearer to the edge, the faster. Let go and it stops.";
   box.append(knob);
+  noTextDrag(box);
 
   /** Where it was taken, and how far it is now. @type {{ id: number, x: number, y: number, dx: number, dy: number } | null} */
   let held = null;
@@ -107,8 +116,9 @@ export function addPad(box, o) {
     knob.classList.remove("ck-knob--held");
     knob.style.transform = "";
   };
-  knob.addEventListener("pointerdown", function (ev) {
-    if (ev.button !== 0) return;
+  // taken anywhere in the ring: a press beside the middle pulls it from there
+  box.addEventListener("pointerdown", function (ev) {
+    if (ev.button !== 0 || knob.disabled || (ev.target !== knob && ev.target !== box)) return;
     letGo();
     held = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, dx: 0, dy: 0 };
     right = down = 0;

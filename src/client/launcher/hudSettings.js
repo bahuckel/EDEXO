@@ -7,8 +7,8 @@
 import { btnOverlayMenu, launcherActionMsg } from "./status.js";
 import { apiUrl } from "./network.js";
 import { PRESETS } from "../hud/presets";
-import { HUD_MERGED, HUD_PATH_BY_SECTION, HUD_SECTION_BY_PATH, HUD_SECTION_LABEL, HUD_SECTION_ORDER, HUD_W, activeSections, hudMergeOn, hudPaths, hudPhoneSections, inHudQueue, pickOverlay, refreshPhoneSections, showSections } from "./hudOverlays.js";
-import { MOTION_EVENT, fxOn } from "../motionCore";
+import { HUD_MERGED, HUD_PATH_BY_SECTION, HUD_SECTION_BY_PATH, HUD_SECTION_ORDER, activeSections, hudMergeOn, hudPaths, hudPhoneSections, inHudQueue, pickOverlay, refreshPhoneSections, showSections } from "./hudOverlays.js";
+import { drawCardList } from "./cardList.js";
 
 /*
   A caught error leaves a counted warning (review 2026-11-10 E6: the empty catches clustered here). Once per place,
@@ -332,7 +332,7 @@ const hudCandOrder = /** @type {HTMLSelectElement} */ (document.getElementById("
 const hudCandScanned = /** @type {HTMLSelectElement} */ (document.getElementById("hudCandScanned"));
 const hudCandMax = /** @type {HTMLInputElement} */ (document.getElementById("hudCandMax"));
 const hudCorner = /** @type {HTMLSelectElement} */ (document.getElementById("hudCorner"));
-const hudOrderList = /** @type {HTMLElement} */ (document.getElementById("hudOrderList"));
+const hudCardList = document.getElementById("hudCardList");
 /** @type {string[]} the sections in the stack's order; set in start() */
 export var hudOrder;
 function layoutOrderKeys() {
@@ -365,122 +365,19 @@ function pushLayout() {
     });
   }
 }
-function renderOrderList() {
-  if (!hudOrderList) return;
-  hudOrderList.innerHTML = "";
-  hudOrder.forEach(function (sec, i) {
-    var li = document.createElement("li");
-    var up = document.createElement("button");
-    up.type = "button";
-    up.textContent = "▲";
-    up.title = "Move up";
-    up.disabled = i === 0;
-    var down = document.createElement("button");
-    down.type = "button";
-    down.textContent = "▼";
-    down.title = "Move down";
-    down.disabled = i === hudOrder.length - 1;
-    var name = document.createElement("span");
-    name.textContent = HUD_SECTION_LABEL[sec] || sec;
-    up.addEventListener("click", function () {
-      hudOrder.splice(i - 1, 0, hudOrder.splice(i, 1)[0]);
-      renderOrderList();
-      pushLayout();
-    });
-    down.addEventListener("click", function () {
-      hudOrder.splice(i + 1, 0, hudOrder.splice(i, 1)[0]);
-      renderOrderList();
-      pushLayout();
-    });
-    li.appendChild(up);
-    li.appendChild(down);
-    li.appendChild(name);
-    if (fxOn("drag")) {
-      var grip = document.createElement("span");
-      grip.className = "hud-order__grip";
-      grip.textContent = "⠿";
-      grip.title = "Drag to move (the arrows move it one place)";
-      grip.setAttribute("aria-hidden", "true");
-      grip.addEventListener("pointerdown", function (ev) {
-        startOrderDrag(ev, li, i);
-      });
-      li.appendChild(grip);
-    }
-    hudOrderList.appendChild(li);
-  });
+/** @param {number} from @param {number} to */
+function moveCard(from, to) {
+  hudOrder.splice(to, 0, hudOrder.splice(from, 1)[0]);
+  renderHudCards();
+  pushLayout();
 }
-
-/*
-  M4 Drag to reorder (owner 2026-11-05): the row lifts to 105 % and follows the pointer, the rows it passes slide out
-  of its way, and it drops into the gap. The arrows stay for the keyboard. Options › Look › Motion › Drag to reorder
-  (level Full) in the app; off, there is no grip.
-*/
-// The grip comes and goes with the switch, changed here or in the app.
-window.addEventListener(MOTION_EVENT, function () {
-  renderOrderList();
-});
-/** @param {PointerEvent} ev @param {HTMLLIElement} li @param {number} from */
-function startOrderDrag(ev, li, from) {
-  if (ev.button !== 0 || !hudOrderList) return;
-  ev.preventDefault();
-  /** @type {HTMLElement[]} */
-  var rows = Array.prototype.slice.call(hudOrderList.children);
-  var rects = rows.map(function (r) {
-    return r.getBoundingClientRect();
-  });
-  var step = rects.length > 1 ? rects[1].top - rects[0].top : rects[0].height;
-  var startY = ev.clientY;
-  var to = from;
-  li.classList.add("is-lifted");
-  li.style.transform = "scale(1.05)";
-  hudOrderList.classList.add("is-sorting");
-  var grip = /** @type {HTMLElement} */ (ev.currentTarget);
-  try {
-    grip.setPointerCapture(ev.pointerId);
-  } catch (e) {
-    caught("pointer capture", e); /* no such pointer any more: the moves still reach the grip while over it */
-  }
-  /** @param {PointerEvent} e */
-  function move(e) {
-    var dy = e.clientY - startY;
-    // Kept inside the list.
-    dy = Math.max(rects[0].top - rects[from].top, Math.min(rects[rects.length - 1].top - rects[from].top, dy));
-    li.style.transform = "translateY(" + dy + "px) scale(1.05)";
-    var mid = rects[from].top + rects[from].height / 2 + dy;
-    to = from;
-    for (var k = 0; k < rects.length; k++) {
-      if (k < from && mid < rects[k].top + rects[k].height / 2) {
-        to = k;
-        break;
-      }
-      if (k > from && mid > rects[k].top + rects[k].height / 2) to = k;
-    }
-    rows.forEach(function (r, k) {
-      if (r === li) return;
-      var shift = k > from && k <= to ? -step : k < from && k >= to ? step : 0;
-      r.style.transform = shift ? "translateY(" + shift + "px)" : "";
-    });
-  }
-  /** @param {PointerEvent} e */
-  function end(e) {
-    grip.removeEventListener("pointermove", move);
-    grip.removeEventListener("pointerup", end);
-    grip.removeEventListener("pointercancel", end);
-    hudOrderList.classList.remove("is-sorting");
-    if (e.type === "pointerup" && to !== from) {
-      hudOrder.splice(to, 0, hudOrder.splice(from, 1)[0]);
-      renderOrderList();
-      pushLayout();
-      return;
-    }
-    li.classList.remove("is-lifted");
-    rows.forEach(function (r) {
-      r.style.transform = "";
-    });
-  }
-  grip.addEventListener("pointermove", move);
-  grip.addEventListener("pointerup", end);
-  grip.addEventListener("pointercancel", end);
+/** The ticked cards, as last read from the open windows (hudOverlays.js). @type {string[]} */
+var shownCards = [];
+/** Every card of the HUD over the game in one list, ticked when it shows. @param {string[]} [shown] */
+export function renderHudCards(shown) {
+  if (shown) shownCards = shown;
+  if (hudCardList && hudOrder)
+    drawCardList(hudCardList, { keys: hudOrder.slice(), shown: shownCards, toggle: (key, on) => void pickOverlay(key, on), move: moveCard });
 }
 
 /*
@@ -587,16 +484,8 @@ export async function loadHudSettingsIntoModal() {
       }
     } catch (e) { caught("read the HUD layout", e); }
   }
-  renderOrderList();
+  renderHudCards();
 }
-const ovJump = /** @type {HTMLButtonElement} */ (document.getElementById("ovJump"));
-const ovAchievement = /** @type {HTMLButtonElement} */ (document.getElementById("ovAchievement"));
-const ovNotable = /** @type {HTMLButtonElement} */ (document.getElementById("ovNotable"));
-const ovNotices = /** @type {HTMLButtonElement} */ (document.getElementById("ovNotices"));
-const ovColonize = /** @type {HTMLButtonElement} */ (document.getElementById("ovColonize"));
-const ovShip = /** @type {HTMLButtonElement} */ (document.getElementById("ovShip"));
-const ovExoBodies = /** @type {HTMLButtonElement} */ (document.getElementById("ovExoBodies"));
-const ovCarrier = /** @type {HTMLButtonElement} */ (document.getElementById("ovCarrier"));
 
 /** What ran when the page loaded, in the order it ran (main.js calls each module's in the file's old order). */
 export function start() {
@@ -771,16 +660,4 @@ export function start() {
     window.edexoElectron.onHudVisibility(renderHudVisibility);
   }
   if (btnOverlayMenu) btnOverlayMenu.addEventListener("click", function () { void loadHudSettingsIntoModal(); });
-  if (ovJump) ovJump.addEventListener("click", function () { void pickOverlay("/jump-overlay.html", HUD_W, 160); });
-  if (ovAchievement) {
-    ovAchievement.addEventListener("click", function () {
-      void pickOverlay("/achievement-overlay.html", HUD_W, 220);
-    });
-  }
-  if (ovNotable) ovNotable.addEventListener("click", function () { void pickOverlay("/notable-overlay.html", HUD_W, 160); });
-  if (ovNotices) ovNotices.addEventListener("click", function () { void pickOverlay("/notices-overlay.html", HUD_W, 140); });
-  if (ovColonize) ovColonize.addEventListener("click", function () { void pickOverlay("/colonize-overlay.html", HUD_W, 260); });
-  if (ovShip) ovShip.addEventListener("click", function () { void pickOverlay("/ship-overlay.html", HUD_W, 300); });
-  if (ovExoBodies) ovExoBodies.addEventListener("click", function () { void pickOverlay("/exo-bodies-overlay.html", HUD_W, 110); });
-  if (ovCarrier) ovCarrier.addEventListener("click", function () { void pickOverlay("/carrier-overlay.html", HUD_W, 140); });
 }

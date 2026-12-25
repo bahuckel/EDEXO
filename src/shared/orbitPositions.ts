@@ -82,8 +82,18 @@ export function systemPositions(records: readonly ExplorationScanRecord[], nowMs
  * (seen from above). True distances run from a moon's light-second to a companion star's hundred thousand; on a
  * log scale per level both are on screen. Moons (level 2 and down) on a smaller scale than the root's planets.
  */
-export function systemViewPositions(records: readonly ExplorationScanRecord[], nowMs: number): Map<number, Vec3> {
-  return placeBodies(records, nowMs, (len, depth) => (depth <= 1 ? 12 * Math.log10(1 + len / 2) : 3.2 * Math.log10(1 + len * 3)));
+export function systemViewPositions(
+  records: readonly ExplorationScanRecord[],
+  nowMs: number,
+  /** Filled with each body's depth when given (0 the root, 1 what orbits it): see {@link viewLength}. */
+  depths?: Map<number, number>,
+): Map<number, Vec3> {
+  return placeBodies(records, nowMs, viewLength, depths);
+}
+
+/** The view's length for a true one (ls), at a depth (1 = orbits the root). */
+export function viewLength(len: number, depth: number): number {
+  return depth <= 1 ? 12 * Math.log10(1 + len / 2) : 3.2 * Math.log10(1 + len * 3);
 }
 
 function placeBodies(
@@ -91,6 +101,7 @@ function placeBodies(
   nowMs: number,
   /** The offset's shown length for its true length (ls) at a depth (1 = orbits the root); null for true places. */
   scale: ((len: number, depth: number) => number) | null,
+  depthOf = new Map<number, number>(),
 ): Map<number, Vec3> {
   const byId = new Map<number, ExplorationScanRecord>();
   for (const r of records) {
@@ -105,7 +116,6 @@ function placeBodies(
     for (let k = 0; k < chain.length; k++) if (!chainOf.has(chain[k]!)) chainOf.set(chain[k]!, chain.slice(k + 1));
   }
   const out = new Map<number, Vec3>();
-  const depthOf = new Map<number, number>();
   const busy = new Set<number>();
   const place = (id: number): Vec3 => {
     const done = out.get(id);

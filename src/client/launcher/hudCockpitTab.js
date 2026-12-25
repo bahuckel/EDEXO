@@ -10,7 +10,8 @@
   it (`edit` in the file), gone when the dialog closes or the tab changes.
 */
 import { addPad, arrowButton } from "./hudCockpitPad.js";
-import { HUD_PATH_BY_SECTION, HUD_SECTION_LABEL, HUD_SECTION_ORDER, activeSections, hudPaths, sectionsLine } from "./hudOverlays.js";
+import { drawCardList, wholeOrder } from "./cardList.js";
+import { activeSections, hudPaths, sectionsLine } from "./hudOverlays.js";
 
 const LS_TAB = "edexoOverlayTab";
 /** The owner's spot (2026-12-14): top right, through the right one of the two big upright panels. */
@@ -40,12 +41,6 @@ const el = (id) => document.getElementById(id);
 let current = null;
 /** The slot the controls move (1-based). */
 let picked = 1;
-
-/** @returns {CockpitSlot | null} */
-function pickedSlot() {
-  if (!current) return null;
-  return current.slots[Math.min(picked, current.slots.length) - 1] || null;
-}
 
 // ---- the tabs ---------------------------------------------------------------------------------------------------------
 /** @param {"electron" | "d3d11"} which */
@@ -123,39 +118,65 @@ function syncOutline() {
   if (want !== current.edit) void send({ edit: want });
 }
 
-/** Build the section rows once (the Electron tab's look: a check and a name). */
-function buildSections() {
-  const grid = el("ckSections");
-  if (!grid || grid.childElementCount) return;
-  for (const key of HUD_SECTION_ORDER) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "btn secondary";
-    b.setAttribute("data-cockpit-section", key);
-    b.title = document.querySelector(`[data-overlay-path="${HUD_PATH_BY_SECTION[key]}"]`)?.getAttribute("title") || "";
-    const row = document.createElement("span");
-    row.className = "overlay-pick-row";
-    const mark = document.createElement("span");
-    mark.className = "overlay-check";
-    mark.setAttribute("aria-hidden", "true");
-    const lines = document.createElement("span");
-    lines.className = "btn-lines";
-    const name = document.createElement("strong");
-    name.textContent = HUD_SECTION_LABEL[/** @type {keyof typeof HUD_SECTION_LABEL} */ (key)] || key;
-    lines.appendChild(name);
-    row.appendChild(mark);
-    row.appendChild(lines);
-    b.appendChild(row);
-    b.addEventListener("click", function () {
-      const slot = pickedSlot();
-      if (!slot || (picked === 1 && !slot.sections.length)) return; // slot 1 following the windows: the checkbox decides
-      const on = slot.sections.indexOf(key) >= 0;
-      const next = HUD_SECTION_ORDER.filter((k) => (k === key ? !on : slot.sections.indexOf(k) >= 0));
-      if (!next.length) return; // at least one
-      void send({ slot: picked, sections: next });
-    });
-    grid.appendChild(b);
+/*
+  A slot's settings hold the cards it shows, in their order. The list has every card, so where the others stand is kept
+  here, by slot; a slot never touched has its shown ones on top.
+*/
+const LS_CARDS = "edexoCockpitCards";
+/** @returns {string[][]} */
+function savedCards() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_CARDS) || "[]");
+    return Array.isArray(v) ? v.map((o) => (Array.isArray(o) ? o.filter((k) => typeof k === "string") : [])) : [];
+  } catch (e) {
+    caught("read " + LS_CARDS, e);
+    return [];
   }
+}
+/** @param {string[][]} v */
+function saveCards(v) {
+  try {
+    localStorage.setItem(LS_CARDS, JSON.stringify(v));
+  } catch (e) {
+    caught("save " + LS_CARDS, e);
+  }
+}
+
+/** By slot: the cards picked and not answered yet, so an answer to an earlier pick does not undo a later one. @type {Map<number, string[]>} */
+const cardsAsked = new Map();
+
+/** The picked slot's cards: every one in one list, ticked when the slot shows it. @param {CockpitSlot} slot */
+function drawCards(slot) {
+  const list = el("ckSections");
+  if (!list) return;
+  const k = picked;
+  const shown = cardsAsked.get(k) ?? slot.sections;
+  const keys = wholeOrder(savedCards()[k - 1] || [], shown);
+  /** @param {string[]} order @param {string[]} next */
+  const set = async (order, next) => {
+    const saved = savedCards();
+    while (saved.length < k) saved.push([]);
+    saved[k - 1] = order;
+    saveCards(saved);
+    if (next.join() === shown.join()) return drawCards(slot);
+    cardsAsked.set(k, next);
+    drawCards(slot);
+    await send({ slot: k, sections: next });
+    if (cardsAsked.get(k) !== next) return; // picked again since: its own answer is still to come
+    cardsAsked.delete(k);
+    if (current) render(current);
+  };
+  drawCardList(list, {
+    keys,
+    shown,
+    keepOne: true,
+    toggle: (key, on) => void set(keys, keys.filter((c) => (c === key ? on : shown.includes(c)))),
+    move: (from, to) => {
+      const order = keys.slice();
+      order.splice(to, 0, ...order.splice(from, 1));
+      void set(order, order.filter((c) => shown.includes(c)));
+    },
+  });
 }
 
 /** The slot buttons: one per slot, the picked one lit. @param {CockpitSettings} s */
@@ -219,19 +240,12 @@ function render(s) {
     if (row) row.hidden = picked !== 1;
   }
   const following = picked === 1 && slot.sections.length === 0;
-  document.querySelectorAll("[data-cockpit-section]").forEach(function (b) {
-    const key = b.getAttribute("data-cockpit-section") || "";
-    const has = slot.sections.indexOf(key) >= 0;
-    b.classList.toggle("overlay-btn--on", has);
-    /** @type {HTMLButtonElement} */ (b).disabled = following;
-    const mark = b.querySelector(".overlay-check");
-    if (mark) mark.textContent = has ? "✓" : "";
-  });
   const title = el("ckSectionsTitle");
   if (title) title.textContent = s.slotMode ? "Shown in slot " + picked : "Shown in the cockpit";
   // following the windows, the list is theirs: nothing to pick here
   const grid = el("ckSections");
   if (grid) grid.hidden = following;
+  if (!following) drawCards(slot);
   for (const [id, key, fmt] of SLIDERS) {
     const input = /** @type {HTMLInputElement | null} */ (el(id));
     const out = el(id + "Out");
@@ -313,7 +327,6 @@ export async function load() {
       )
       .forEach((c) => (/** @type {HTMLInputElement} */ (c).disabled = !ee));
   if (!ee) return;
-  buildSections();
   try {
     const s = await ee.getCockpitHud();
     if (s && !s.unavailable && Array.isArray(s.slots)) {
@@ -516,7 +529,7 @@ export function start() {
     new MutationObserver(() => syncOutline()).observe(modal, { attributes: true, attributeFilter: ["class"] });
   // the card order changed (hudSettings.js draws the list again): the cockpit pages follow at once, not on their
   // next look at the file
-  const orderList = el("hudOrderList");
+  const orderList = el("hudCardList");
   if (orderList && typeof MutationObserver === "function") {
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     let orderTimer;
@@ -563,6 +576,8 @@ export function start() {
       if (picked < 2) return;
       const gone = picked;
       picked = gone - 1;
+      cardsAsked.clear();
+      saveCards(savedCards().filter((_, i) => i !== gone - 1)); // the slots after it move up one
       await send({ removeSlot: gone });
       syncOutline();
     });

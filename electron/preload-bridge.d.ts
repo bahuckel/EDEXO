@@ -85,6 +85,8 @@ interface CockpitHudSettings {
   giants: boolean;
   /** Faded out while the game shows a panel, a map or a menu (Status.json GuiFocus); on by default. */
   hideFocus: boolean;
+  /** Each slot shows its sections in the order they are listed (since 1.4.10; before, all by the one card order). */
+  ownOrder: boolean;
   slots: CockpitHudSlot[];
   file?: string | null;
   fileFound?: boolean;

@@ -4,6 +4,7 @@
  * no first-discovery, first-mapped or first-footfall bonus.
  */
 import type { ScanPace, ScanWorkModel } from "../scanRouteTime.js";
+import type { MapBeltDTO } from "./systemMap.js";
 
 export interface RouteSystemBodyDTO {
   name: string;
@@ -20,6 +21,25 @@ export interface RouteSystemBodyDTO {
   /** CODEX ×N: the likeliest species of each genus not yet in the commander's codex here; of them, firsts (shared/codexCount.ts). */
   codexNew: number;
   codexFirst: number;
+}
+
+/** What a system holds, counted from its scanned bodies (server/systemContents.ts). */
+export interface SystemContentsDTO {
+  /** By the journal's StarType, the arrival star's first. */
+  stars: { type: string; n: number }[];
+  /** By the journal's PlanetClass (moons with them), the most frequent first. */
+  planets: { type: string; n: number }[];
+  landable: number;
+  /** Of the landable ones, those with an atmosphere. */
+  landableAtmosphere: number;
+  terraformable: number;
+  /** Bodies with rings (a star's own too, not its belts). */
+  ringed: number;
+  volcanic: number;
+  /** Asteroid clusters of its belts. */
+  clusters: number;
+  /** The farthest body from the arrival star, light-seconds. */
+  farthestLs: number;
 }
 
 export interface RouteSystemValuesDTO {
@@ -48,7 +68,16 @@ export interface RouteSystemValuesDTO {
   codexFirst: number;
   /** Notable planets and bodies with biology, most valuable first. */
   bodies: RouteSystemBodyDTO[];
+  /** What it holds, by type; absent without a scanned body. */
+  contents?: SystemContentsDTO;
   fetchedAt: string | null;
+}
+
+/** An asteroid belt whose edges its star's scan gave, for the scan view. */
+export interface ScanRouteBeltDTO extends MapBeltDTO {
+  /** Its inner and outer edge from the star: true (ls), and on the compact view's scale. */
+  ls: [inner: number, outer: number];
+  view: [inner: number, outer: number];
 }
 
 /** One body of the scan view (plan 1.3.3 R-4). Positions in light-seconds from the system's root, at `atMs`. */
@@ -76,10 +105,15 @@ export interface ScanRouteBodyDTO {
   moon: boolean;
   orbitLs: number | null;
   radiusKm: number | null;
-  /** Planets: journal SurfaceTemperature (K) and MassEM, for the gas giant look (shared/gasGiantLook.ts). */
+  /** Journal SurfaceTemperature (K): the gas giant look (shared/gasGiantLook.ts) and the star's (client/starLook.ts). */
   tempK?: number | null;
+  /** Stars: age (millions of years) and one turn (seconds, negative: backwards), for their look; their belts. */
+  ageMy?: number;
+  rotationS?: number;
+  belts?: ScanRouteBeltDTO[];
   /** The temperature is EDSM's (whole kelvin): no default green from it. */
   edsmTemp?: boolean;
+  /** Planets: MassEM, for the gas giant look. */
   massEM?: number | null;
   /** Gas giants: the seven cloud colours read from the game, as SystemMapBodyDetailDTO has them. */
   giantColours?: [r: number, g: number, b: number][] | null;

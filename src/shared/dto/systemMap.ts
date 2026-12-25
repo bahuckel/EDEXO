@@ -37,8 +37,8 @@ export interface SystemMapNodeDTO {
    * Journal classifies body as stellar (incl. YSO in a planet designation slot). Sun-column `isStar` can still be false.
    */
   journalStellar?: boolean;
-  /** Stars: belt clusters in this star's belt — the map draws the belt when there are any. */
-  beltClusters?: number;
+  /** A star's asteroid belts, inner to outer. */
+  belts?: MapBeltDTO[];
   /** Biological signal count (journal FSS / DSS, or a Spansh lookup) — the ring and its number. */
   bioSignals?: number | null;
   /** A ringed planet: the map draws its ring, as the game's map does. */
@@ -47,6 +47,18 @@ export interface SystemMapNodeDTO {
   firstFootfallX5?: boolean;
   /** The ship is at this body now (arrival body after a jump, then approach / drop / landing). */
   youAreHere?: boolean;
+}
+
+/** An asteroid belt of a star. Its class, mass (Mt) and edges (m) come with the star's scan. */
+export interface MapBeltDTO {
+  /** "A Belt" */
+  name: string;
+  /** Its clusters found so far. */
+  clusters: number;
+  cls?: MapRingDTO["cls"];
+  massMt?: number;
+  innerRadM?: number;
+  outerRadM?: number;
 }
 
 /** One planetary ring for the System map's drawing (1.4.7): its class, mass (Mt) and radii (m), from Scan.Rings. */
@@ -91,6 +103,9 @@ export interface SystemMapBodyDetailDTO {
   /** Metres (journal `Radius`); the GGG ladder's density needs it. */
   radius?: number;
   stellarMass?: number;
+  /** Stars: one turn, seconds (negative: backwards), and age, millions of years. */
+  rotationPeriod?: number;
+  ageMy?: number;
   semiMajorAxis?: number;
   surfaceTemperature?: number;
   /** The temperature is EDSM's (whole kelvin): the gas giant look draws no default green from it. */

@@ -132,7 +132,26 @@ export function predictionAgeUnknown(line: string): boolean {
   return alive != null && Number(alive) < AGE_GUESS_BELOW;
 }
 
-/** The Options line (GET /api/procgen/checks). */
+/** How the predictions of one kind of star did: the likeliest type the app named, against the star he found. */
+export interface ProcgenKindScore {
+  /** The prediction's stage ("blackHole", "tTauri" …) or, for a star on the main sequence, its class ("K"). */
+  kind: string;
+  judged: number;
+  right: number;
+  /** The chance the app gave them, on average (0 to 1). */
+  said: number;
+}
+
+/** The kind and chance a line of the check file predicted, read without parsing it; null with no prediction. */
+export function predictedKindOf(line: string): { kind: string; said: number } | null {
+  const at = line.indexOf('"predicted":{');
+  const m = at < 0 ? null : /^"predicted":\{"cls":"([^"]+)"[^[{}]*?"right":([\d.]+)/.exec(line.slice(at, at + 400));
+  if (!m) return null;
+  const stage = /^[^[{}]*"stage":"(\w+)"/.exec(line.slice(at + 13, at + 900))?.[1];
+  return { kind: stage ?? m[1]!, said: Number(m[2]) };
+}
+
+/** The Options line and Statistics → Predictions (GET /api/procgen/checks). */
 export interface ProcgenChecksStatusDTO {
   mode: StarPredictionMode;
   /** Systems in the file (each once). */
@@ -146,6 +165,8 @@ export interface ProcgenChecksStatusDTO {
    * apart.
    */
   ageUnknown?: { judged: number; right: number };
+  /** The judged by the kind of star predicted, most often predicted first. */
+  kinds?: ProcgenKindScore[];
   /** The pass over his journals: null before it starts. */
   pass: { state: "running" | "done" | "stopped"; done: number; total: number } | null;
 }

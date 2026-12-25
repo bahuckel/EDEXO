@@ -1185,48 +1185,6 @@ input[type="checkbox"] {
   cursor: pointer;
   flex-shrink: 0;
 }
-/* The HUDs by name, two in a row; what each one is comes on hover. */
-.overlay-menu-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin: 10px 0 14px;
-}
-.overlay-menu-grid[hidden] {
-  display: none;
-}
-.modal .overlay-menu-grid .btn {
-  --cut: 7px;
-  margin: 0;
-  min-height: 0;
-  padding: 8px 10px;
-}
-.overlay-menu-grid .btn .btn-lines strong {
-  font-size: 0.7rem;
-  letter-spacing: 0.06em;
-}
-.overlay-pick-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
-.overlay-check {
-  flex: 0 0 1.1rem;
-  min-width: 1.1rem;
-  font-size: 0.95rem;
-  font-weight: 800;
-  text-align: center;
-  color: var(--ed-ok);
-  text-shadow: 0 0 8px rgba(123, 224, 123, 0.6);
-}
-.btn.overlay-btn--on {
-  background:
-    linear-gradient(135deg, var(--ed-ok), rgba(123, 224, 123, 0.35) 40%, rgba(123, 224, 123, 0.35) 60%, var(--ed-ok)) border-box,
-    linear-gradient(180deg, rgba(123, 224, 123, 0.12), transparent 50%), var(--panel);
-  background-clip: border-box, padding-box, padding-box;
-}
-
 /* network settings */
 .net-section {
   margin-bottom: 16px;
@@ -1906,6 +1864,8 @@ input[type="checkbox"] {
 }
 .ck-pad {
   position: relative;
+  user-select: none;
+  touch-action: none;
   box-sizing: border-box;
   width: min(9.6rem, 100%);
   aspect-ratio: 1;
@@ -2123,50 +2083,86 @@ input[type="checkbox"] {
   min-height: 0;
   padding: 4px 12px;
 }
-.hud-order {
+/* The HUD's cards, one list (cardList.js): a tick, the name, the grip and the arrows. */
+.hud-cards {
   list-style: none;
-  margin: 4px 0 6px;
+  margin: 6px 0 12px;
   padding: 0;
 }
-.hud-order li {
+.hud-cards[hidden] {
+  display: none;
+}
+.hud-cards li {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
-  margin: 3px 0;
-  font-size: 0.76rem;
-  color: var(--hud-text);
-  background: var(--hud-ghost);
+  gap: 6px;
+  margin: 2px 0;
+  padding: 0 6px 0 0;
+  font-size: 0.78rem;
+  color: color-mix(in srgb, var(--hud-text) 58%, transparent);
+  background: transparent;
   border: 1px solid var(--hud-faint);
-}
-.hud-order li span {
-  flex: 1 1 auto;
-}
-/* M4 (hudSettings.js startOrderDrag): the grip, the lifted row, the rows sliding out of its way. */
-.hud-order li span.hud-order__grip {
-  flex: 0 0 auto;
-  padding: 0 2px;
-  color: var(--hud-dim);
   cursor: grab;
-  touch-action: none;
   user-select: none;
 }
-.hud-order.is-sorting li {
+.hud-cards li:hover {
+  border-color: var(--hud-dim);
+}
+/* A shown card is green: its frame, its fill, its tick, its grip and its arrows. */
+.hud-cards li.is-on {
+  color: var(--hud-text);
+  background: rgba(123, 224, 123, 0.12);
+  border-color: rgba(123, 224, 123, 0.6);
+}
+.hud-cards li.is-on:hover {
+  border-color: var(--ed-ok);
+}
+.hud-cards li.is-on input {
+  accent-color: var(--ed-ok);
+}
+.hud-cards label {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 5px 0 5px 8px;
+  cursor: pointer;
+}
+.hud-cards label input {
+  margin: 0;
+}
+.hud-cards__grip {
+  padding: 4px 6px;
+  color: var(--hud-dim);
+  touch-action: none;
+}
+/* While a row is dragged: it is lifted, the rows it passes slide out of its way (.is-still: without the motion). */
+.hud-cards.is-sorting li {
   transition: transform 180ms cubic-bezier(0.2, 0.8, 0.3, 1);
 }
-.hud-order.is-sorting li.is-lifted {
+.hud-cards.is-still li {
+  transition: none;
+}
+.hud-cards.is-sorting li.is-lifted {
   position: relative;
   z-index: 1;
   transition: none;
   cursor: grabbing;
+  color: var(--hud-text);
+  background: var(--panel, #120a04);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--hud);
 }
-.hud-order.is-sorting li.is-lifted .hud-order__grip {
+.hud-cards.is-sorting li.is-lifted.is-on {
+  background: linear-gradient(rgba(123, 224, 123, 0.12), rgba(123, 224, 123, 0.12)), var(--panel, #120a04);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--ed-ok);
+}
+.hud-cards.is-sorting label {
   cursor: grabbing;
 }
-.hud-order button {
-  width: 1.6rem;
-  height: 1.4rem;
+.hud-cards button {
+  width: 1.7rem;
+  height: 1.45rem;
   padding: 0;
   font-family: inherit;
   color: var(--hud);
@@ -2174,11 +2170,22 @@ input[type="checkbox"] {
   border: 1px solid var(--hud-dim);
   cursor: pointer;
 }
-.hud-order button:hover {
+.hud-cards button:hover:not(:disabled) {
   background: var(--hud);
   color: var(--ink);
 }
-.hud-order button:disabled {
+.hud-cards li.is-on .hud-cards__grip {
+  color: rgba(123, 224, 123, 0.6);
+}
+.hud-cards li.is-on button {
+  color: var(--ed-ok);
+  border-color: rgba(123, 224, 123, 0.5);
+}
+.hud-cards li.is-on button:hover:not(:disabled) {
+  background: var(--ed-ok);
+  color: var(--ink);
+}
+.hud-cards button:disabled {
   opacity: 0.3;
   cursor: default;
 }

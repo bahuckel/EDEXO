@@ -22,7 +22,8 @@ import {
   starColour,
   planetColour,
   bodySize,
-  pxPerSize,
+  bodyPx,
+  starRadiusLs,
   LABEL_MIN_PX,
   GRID_MIN,
   GRID_MAX,
@@ -36,6 +37,8 @@ import {
   type Drawn,
 } from "./scanRouteSceneParts";
 import { bodyIcon } from "./scanRouteIcons";
+import { drawBelt, type DrawnBelt } from "./scanRouteBelts";
+import { beltTitle } from "../systemMapBelts";
 export type { ScanNames, ScanRouteScene, ScanScale } from "./scanRouteSceneParts";
 
 export function createScanRouteScene(
@@ -78,8 +81,8 @@ export function createScanRouteScene(
   let bounds = 40;
   let shownKey = "";
   let drawn: Drawn[] = [];
+  let belts: DrawnBelt[] = [];
   let shownData: ScanRouteDTO | null = null;
-  const meshes = new Map<THREE.Object3D, number>();
 
   const camDist = () => camera.position.distanceTo(controls.target);
   /** Scene units per pixel at the target's depth. */
@@ -129,14 +132,15 @@ export function createScanRouteScene(
   let names: ScanNames = "all";
   let nextId: number | null = null;
   /**
-   * Bodies at their size on screen (sceneParts pxPerSize: bigger with room round them, never under the compact view's
-   * own size), each name just under its body, and the names: where their orbit is big enough to tell apart (route stops
-   * always), and only the route's or the next stop's when asked.
+   * Bodies at their size on screen (sceneParts bodyPx: bigger with room round them, never under the compact view's own
+   * size or a star's true one), each name just under its body, and the names: where their orbit is big enough to tell
+   * apart (route stops always), and only the route's or the next stop's when asked. The belts with them.
    */
   function scaleToZoom(): void {
     const upp = unitsPerPx();
     for (const d of drawn) {
-      const r = Math.max(d.world, d.size * pxPerSize(d.room / upp) * upp);
+      const r = Math.max(d.world, bodyPx(d.size, d.room / upp) * upp);
+      d.r = r;
       d.mesh.scale.setScalar(r * d.k);
       d.halo?.scale.setScalar(r);
       if (!d.label) continue;
@@ -149,6 +153,7 @@ export function createScanRouteScene(
       const wanted = names === "all" || (names === "route" ? d.stop : d.id === nextId);
       d.label.visible = fits && wanted;
     }
+    for (const b of belts) b.zoom(upp, names === "all");
   }
 
   // Drawn when something moves (the camera, the bodies, the window), not every frame: the tab costs nothing idle.
@@ -185,10 +190,30 @@ export function createScanRouteScene(
     return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   };
   const raycaster = new THREE.Raycaster();
-  const onClick = (e: MouseEvent) => {
+  /** The plane the system is drawn in. */
+  const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  /** The body at a place on the screen: on its disc, not a star's glow, and the smallest where they lie over another. */
+  const bodyAt = (e: { clientX: number; clientY: number }): number | null => {
     raycaster.setFromCamera(ndc(e), camera);
-    const hit = raycaster.intersectObjects([...meshes.keys()], false)[0];
-    if (hit) onPick(meshes.get(hit.object)!);
+    let best: Drawn | null = null;
+    for (const d of drawn) {
+      // Not the bodies nobody has scanned (id -1).
+      if (d.id < 0 || (best && best.r <= d.r)) continue;
+      const hit = raycaster.intersectObject(d.mesh, false)[0];
+      if (hit && hit.point.distanceTo(d.mesh.position) <= d.r * 1.15) best = d;
+    }
+    return best?.id ?? null;
+  };
+  /** The belt under the place `bodyAt` last looked at, for its facts as a tooltip. */
+  const beltAt = (): DrawnBelt | undefined => {
+    const p = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
+    if (!p) return undefined;
+    const off = (b: DrawnBelt) => Math.hypot(p.x - b.group.position.x, p.y - b.group.position.y);
+    return belts.find((b) => b.group.visible && off(b) >= b.inner && off(b) <= b.outer);
+  };
+  const onClick = (e: MouseEvent) => {
+    const id = bodyAt(e);
+    if (id != null) onPick(id);
   };
   renderer.domElement.addEventListener("click", onClick);
   // Once a frame at most, and only when the body under the pointer changes; not while dragging the view.
@@ -205,9 +230,11 @@ export function createScanRouteScene(
     const at = { clientX: e.clientX, clientY: e.clientY };
     hoverFrame = requestAnimationFrame(() => {
       hoverFrame = 0;
-      raycaster.setFromCamera(ndc(at), camera);
-      const hit = raycaster.intersectObjects([...meshes.keys()], false)[0];
-      setHovered(hit ? meshes.get(hit.object)! : null);
+      const id = bodyAt(at);
+      setHovered(id);
+      const belt = id == null ? beltAt() : undefined;
+      const title = belt ? beltTitle(belt.belt) : "";
+      if (renderer.domElement.title !== title) renderer.domElement.title = title;
     });
   };
   const onLeave = () => {
@@ -223,7 +250,6 @@ export function createScanRouteScene(
     far out the camera is (owner: "the further back you are zoomed out, the faster it zooms in to your mouse"): from
     1.15 a notch close in to about 1.6 at a hundred thousand light-seconds.
   */
-  const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
     raycaster.setFromCamera(ndc(e), camera);
@@ -263,8 +289,8 @@ export function createScanRouteScene(
   }
   const clear = () => {
     clearGroup(group);
-    meshes.clear();
     drawn = [];
+    belts = [];
   };
 
   const label = (text: string, cls: string, at: THREE.Vector3) => {
@@ -317,7 +343,7 @@ export function createScanRouteScene(
     const kids = shownData!.bodies.filter((x) => x.parentId === b.id).map((x) => placeOf(x).distanceTo(at));
     const c = centreOf(b);
     const own = c ? c.distanceTo(at) : 0;
-    return Math.max(kids.length ? Math.max(...kids) * 1.3 : own * 0.7, mode === "true" ? 1 : 3);
+    return Math.max(kids.length ? Math.max(...kids) * 1.3 : own * 0.7, mode === "true" ? Math.max(1, starRadiusLs(b) * 1.5) : 3);
   }
 
   function focus(id: number) {
@@ -401,7 +427,8 @@ export function createScanRouteScene(
     const sphere = new THREE.SphereGeometry(1, 20, 14);
     for (const b of d.bodies) {
       const at = placeOf(b);
-      far = Math.max(far, Math.hypot(at.x, at.y));
+      const real = mode === "true" ? starRadiusLs(b) : 0;
+      far = Math.max(far, Math.hypot(at.x, at.y) + real * 1.5);
       // The orbit: a circle round what it orbits, through the body (seen from above).
       const c = centreOf(b);
       const r = c ? Math.hypot(at.x - c.x, at.y - c.y) : 0;
@@ -415,6 +442,13 @@ export function createScanRouteScene(
         const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ringMat);
         ring.position.set(c.x, c.y, 0);
         group.add(ring);
+      }
+      for (const belt of b.belts ?? []) {
+        const ring = drawBelt(belt, mode === "true" ? belt.ls : belt.view, `${d.addr}:${b.id}`, renderer.getPixelRatio());
+        ring.group.position.copy(at);
+        group.add(ring.group);
+        belts.push(ring);
+        far = Math.max(far, Math.hypot(at.x, at.y) + ring.outer);
       }
       const size = bodySize(b);
       /*
@@ -431,7 +465,8 @@ export function createScanRouteScene(
         const sprite = new THREE.Sprite(
           new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: b.mapped ? 0.45 : 1, depthTest: false, depthWrite: false }),
         );
-        sprite.renderOrder = 2;
+        // The larger the further down: a planet stands on a giant star's disc, not under it.
+        sprite.renderOrder = 2 - size / 100;
         k = 2 * icon.extent;
         mesh = sprite;
       } else {
@@ -446,14 +481,14 @@ export function createScanRouteScene(
       }
       mesh.position.copy(at);
       group.add(mesh);
-      meshes.set(mesh, b.id);
       let halo: THREE.Mesh | null = null;
       if (b.target) {
         // A ring for a body of radius 1, sized with it (scaleToZoom).
         halo = new THREE.Mesh(
           new THREE.RingGeometry(1.5, 1.8, 32),
-          new THREE.MeshBasicMaterial({ color: TARGET_COLOUR[b.target], side: THREE.DoubleSide }),
+          new THREE.MeshBasicMaterial({ color: TARGET_COLOUR[b.target], side: THREE.DoubleSide, transparent: true, depthTest: false }),
         );
+        halo.renderOrder = 1.99;
         halo.position.copy(at);
         group.add(halo);
       }
@@ -466,8 +501,8 @@ export function createScanRouteScene(
           `scan-route-label scan-route-label--${b.target ?? (b.kind === "star" ? "star" : "plain")}`,
           at,
         );
-      const world = mode === "true" ? 0 : size;
-      drawn.push({ id: b.id, mesh, k, halo, size, world, room: Infinity, label: lab, labelPx: -1, stop: near >= 0, orbit: 2 * r });
+      const world = mode === "true" ? real : size;
+      drawn.push({ id: b.id, mesh, k, halo, size, world, r: 0, room: Infinity, label: lab, labelPx: -1, stop: near >= 0, orbit: 2 * r });
     }
     // The route: from the arrival star (or the body the ship is at) through the stops in order.
     const start = d.bodies.find((b) => b.id === d.startId);
@@ -476,7 +511,8 @@ export function createScanRouteScene(
       // From the start, the line moved there (32-bit floats far out, as the orbits).
       const o = placeOf(start);
       const pts = [start, ...stops].map((b) => placeOf(b).sub(o).setZ(mode === "true" ? 0 : 0.05));
-      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xff9e33 }));
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xff9e33, transparent: true }));
+      line.renderOrder = 1;
       line.position.set(o.x, o.y, 0);
       group.add(line);
     }
@@ -491,7 +527,7 @@ export function createScanRouteScene(
       group.add(m);
       const lab = label("?", "scan-route-label scan-route-label--missing", at);
       const world = mode === "true" ? 0 : 0.45;
-      drawn.push({ id: -1, mesh: m, k: 1, halo: null, size: 0.45, world, room: Infinity, label: lab, labelPx: -1, stop: true, orbit: 0 });
+      drawn.push({ id: -1, mesh: m, k: 1, halo: null, size: 0.45, world, r: 0, room: Infinity, label: lab, labelPx: -1, stop: true, orbit: 0 });
     }
     // Each body's room: how far its nearest neighbour is (it grows into a quarter of that on screen).
     for (const a of drawn) {
@@ -564,6 +600,7 @@ export function createScanRouteScene(
           : new THREE.LineBasicMaterial({ color: 0x7fe3ff, transparent: true, opacity: 0.7 }),
       );
       if (offRoute) line.computeLineDistances();
+      line.renderOrder = 1;
       line.position.set(at.x, at.y, 0);
       shipGroup.add(line);
     }
