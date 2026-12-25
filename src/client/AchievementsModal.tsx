@@ -6,14 +6,15 @@
  * is picked. A row opens to its entries, done and not. Tracking one marks its plants on the species
  * rows and in the HUD's Achievement section.
  */
-import { isStrOrNull, usePersistedState } from "./usePersistedState";
+import { isBool, isStrOrNull, usePersistedState } from "./usePersistedState";
+import { closestToMedal, nextMedal } from "@shared/achievements";
 import { withTransition } from "./motion";
 import { ModalHead } from "./ui/ModalHead";
 import { useModal, useScreenRole } from "./ui/useModal";
 import { useToast } from "./ui/feedback";
 import { LoadingNote } from "./ui/Loading";
 import type { AchievementDetailDTO, AchievementDTO, AchievementsDTO } from "@shared/types";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { RollingNumber } from "./ui/RollingNumber";
 import { sendJson } from "./http";
 import { Disclosure, Done } from "./ui/glyphs";
@@ -79,9 +80,8 @@ function Medal({ step }: { step: AchievementDTO["step"] }) {
 }
 
 function nextStepNote(a: AchievementDTO): string {
-  if (a.step >= 3) return "Complete";
-  const need = a.thresholds[Math.min(a.step, 2) as 0 | 1 | 2] - a.done;
-  return `${need} more for ${STEP[a.step + 1]}`;
+  const next = nextMedal(a);
+  return next ? `${next.need} more for ${STEP[next.step]}` : a.step >= 3 ? "Complete" : "";
 }
 
 function Detail({ id, kind }: { id: string; kind: AchievementDTO["kind"] }) {
@@ -310,6 +310,49 @@ function CategoryCard({
   );
 }
 
+/** Rows of the closest sets at first, and more with each press. */
+const CLOSEST_FIRST = 6;
+const CLOSEST_MORE = 12;
+
+/**
+ * The overview's top: the sets closest to their next medal. What can be worked on where the commander is (this
+ * region's sets and the galaxy-wide ones), or those of every region.
+ */
+function Closest({ sets, region, rows }: { sets: readonly AchievementDTO[]; region: string | null; rows: (list: AchievementDTO[]) => ReactNode }) {
+  const [everywhere, setEverywhere] = usePersistedState("achievements.closestEverywhere", false, isBool);
+  const [shown, setShown] = useState(CLOSEST_FIRST);
+  const here = region ? sets.find((a) => a.region && a.id.split(":")[1] === region)?.region : undefined;
+  const all = everywhere || !here;
+  const list = useMemo(() => closestToMedal(all ? sets : sets.filter((a) => !a.region || a.region === here)), [sets, all, here]);
+  const pick = (v: boolean) => {
+    setEverywhere(v);
+    setShown(CLOSEST_FIRST);
+  };
+  return (
+    <section className="ach-section ach-closest">
+      <div className="ach-closest__head">
+        <h4 className="ach-h">Closest to the next medal</h4>
+        {here ? (
+          <>
+            <button type="button" className={`fdb-chip${all ? "" : " fdb-chip--on"}`} aria-pressed={!all} onClick={() => pick(false)}>
+              {here} and galaxy-wide
+            </button>
+            <button type="button" className={`fdb-chip${all ? " fdb-chip--on" : ""}`} aria-pressed={all} onClick={() => pick(true)}>
+              All regions
+            </button>
+          </>
+        ) : null}
+      </div>
+      {list.length ? rows(list.slice(0, shown)) : <p className="dim">No set begun yet.</p>}
+      {list.length > shown ? (
+        <button type="button" className="ach-link" onClick={() => setShown((n) => n + CLOSEST_MORE)}>
+          Show {Math.min(CLOSEST_MORE, list.length - shown)} more
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
 export function AchievementsModal({ onClose }: { onClose: () => void }) {
   const dialogRef = useModal<HTMLDivElement>(true, onClose);
   const screenRole = useScreenRole();
@@ -499,6 +542,7 @@ export function AchievementsModal({ onClose }: { onClose: () => void }) {
                       {POI_NOTE.replace("Needs", "Each region's Sights set needs")}
                     </p>
                   ) : null}
+                  {q ? null : <Closest sets={data.achievements} region={data.currentRegion} rows={rows} />}
                   {cards.length ? (
                     <ul className="ach-cards">
                       {cards.map(({ c, matches }) => (
@@ -541,6 +585,10 @@ function AchievementsHelp() {
         What a set holds comes from EDSM's codex dump per region (the plants, stars and worlds found there) and,
         for the Sights sets, from the EDAstro points of interest once you have downloaded them. What counts as
         done comes from your journals only.
+      </p>
+      <p>
+        <strong>Closest to the next medal</strong> lists the sets you have begun with the fewest entries missing, first
+        for the region you are in and the galaxy-wide sets, or for all regions.
       </p>
       <p>
         Type in the search box to filter regions and achievements. Pick a card to open its sets, and a set to see

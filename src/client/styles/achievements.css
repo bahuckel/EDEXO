@@ -76,6 +76,8 @@
   margin: 0;
   padding: 0;
   display: grid;
+  /* Never wider than the panel: on a phone the count and Track ran off its right edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.35rem;
 }
 .ach-row {
@@ -129,6 +131,20 @@
   color: var(--text-dim);
   min-width: 4.5em;
   text-align: right;
+}
+/* A phone: the name has a line of its own, the medal, the count and Track stand under it. */
+@media (max-width: 700px) {
+  .ach-row__main {
+    flex-wrap: wrap;
+    gap: 0.3rem 0.6rem;
+  }
+  .ach-row__name {
+    flex-basis: 100%;
+    white-space: normal;
+  }
+  .ach-row__count {
+    margin-left: auto;
+  }
 }
 .ach-row__note {
   font-size: var(--fs-2xs);
@@ -326,6 +342,20 @@
   gap: 0.5rem;
   font-size: var(--fs-2xs);
   font-weight: 700;
+}
+/* The sets closest to their next medal, above the cards. */
+.ach-closest {
+  margin: 0.4rem 0 0.9rem;
+}
+.ach-closest__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+.ach-closest__head .ach-h {
+  margin: 0 0.4rem 0 0;
 }
 .ach-crumb {
   display: flex;

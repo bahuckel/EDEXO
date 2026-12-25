@@ -8,6 +8,8 @@ import {
   achievementStep,
   achievementThresholds,
   buildAchievementSets,
+  closestToMedal,
+  nextMedal,
   achievementProgress,
   groupCodexKeys,
   STAR_GROUPS,
@@ -19,6 +21,23 @@ import {
 } from "../src/shared/achievements.js";
 import { GameStateStore } from "../src/server/gameState.js";
 import type { JournalLine } from "../src/shared/types.js";
+
+describe("the next medal", () => {
+  const set = (name: string, done: number, total: number) => ({ name, done, total, step: achievementStep(done, total), thresholds: achievementThresholds(total) });
+  it("says which one and how many are missing, and nothing at Gold or for an empty set", () => {
+    expect(nextMedal(set("a", 9, 38))).toEqual({ step: 1, need: 1, share: 0.9 });
+    expect(nextMedal(set("a", 7, 8))).toEqual({ step: 3, need: 1, share: 7 / 8 });
+    // Of two, the first is Silver at once; the only one of one is Gold.
+    expect(nextMedal(set("a", 0, 2))).toMatchObject({ step: 2, need: 1 });
+    expect(nextMedal(set("a", 0, 1))).toMatchObject({ step: 3, need: 1 });
+    expect(nextMedal(set("a", 8, 8))).toBeNull();
+    expect(nextMedal(set("a", 0, 0))).toBeNull();
+  });
+  it("puts the fewest missing first, then the furthest along, and leaves out sets not begun and Gold", () => {
+    const sets = [set("two short", 13, 57), set("not begun", 0, 4), set("1 of 2", 1, 8), set("gold", 5, 5), set("11 of 12", 11, 47), set("b, 7 of 8", 7, 8), set("a, 7 of 8", 7, 8)];
+    expect(closestToMedal(sets).map((a) => a.name)).toEqual(["11 of 12", "a, 7 of 8", "b, 7 of 8", "1 of 2", "two short"]);
+  });
+});
 
 describe("which codex entries are plants", () => {
   it("takes the sampled genera with their variant as the name", () => {
@@ -292,7 +311,7 @@ describe("what the journal records", () => {
       Category: "$Codex_Category_Biology;",
       Category_Localised: "Biological and Geological",
       Region_Localised: "The Veils",
-      System: "Flyai Flyuae CH-C d59",
+      System: "Prue Flyuae CH-C d59",
       SystemAddress: SYS,
       BodyID: 22,
     }) as unknown as JournalLine;

@@ -70,6 +70,32 @@ export function achievementStep(done: number, total: number): AchievementStep {
   return done >= g ? 3 : done >= s ? 2 : done >= b ? 1 : 0;
 }
 
+type Counted = Pick<AchievementDTO, "done" | "total" | "step" | "thresholds">;
+
+/**
+ * The next medal of a set: which one, how many entries are missing, and how far along its count is (0 to 1). In a set
+ * of one or two entries the next one can bring more than the next step (two entries: one is Silver). Null at Gold.
+ */
+export function nextMedal(a: Counted): { step: AchievementStep; need: number; share: number } | null {
+  if (a.step >= 3 || a.total <= 0) return null;
+  const at = a.thresholds[a.step as 0 | 1 | 2];
+  return { step: achievementStep(at, a.total), need: at - a.done, share: a.done / at };
+}
+
+/**
+ * The sets closest to their next medal: fewest entries missing first, then the one furthest along its count. Only
+ * sets with something done: one entry short of a first medal is said of hundreds of sets nobody has begun.
+ */
+export function closestToMedal<T extends Counted & { name: string }>(sets: readonly T[]): T[] {
+  return sets
+    .flatMap((a) => {
+      const next = a.done > 0 ? nextMedal(a) : null;
+      return next ? [{ a, next }] : [];
+    })
+    .sort((x, y) => x.next.need - y.next.need || y.next.share - x.next.share || x.a.name.localeCompare(y.a.name))
+    .map((x) => x.a);
+}
+
 export function slug(s: string): string {
   return s
     .toLowerCase()

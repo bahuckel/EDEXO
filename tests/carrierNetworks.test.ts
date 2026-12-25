@@ -18,7 +18,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CARRIER_NETWORKS, OASIS_NETWORK, networkForCallsign } from "../src/shared/carrierNetworks.js";
 import {
-  countCarriers,
+  carrierPage,
   queryCarriers,
   resetCarrierMemo,
   resolveCarrierCachePath,
@@ -148,7 +148,7 @@ describe("filtering a carrier list to a network", () => {
       { origin, networkKey: "oasis", services: ["vistagenomics"] },
       { origin, search: "oasis" },
     ]) {
-      expect(countCarriers(q)).toBe(queryCarriers({ ...q, limit: 500 }).length);
+      expect(carrierPage(q).matchCount).toBe(queryCarriers({ ...q, limit: 500 }).length);
     }
   });
 });

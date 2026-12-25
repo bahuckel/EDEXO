@@ -2,13 +2,12 @@ import { localOnly } from "../lanAuth.js";
 import { readNspStatus, startNspDownload } from "../edastroNsp.js";
 import express from "express";
 import {
-  countCarriers,
   fetchCarrierData,
   parseCarrierQueryParams,
-  queryCarriers,
+  carrierPage,
   readCarrierStatus,
 } from "../edastroCarriers.js";
-import { countPoi, fetchPoiData, queryPoi, readPoiStatus } from "../edastroPoi.js";
+import { fetchPoiData, poiPage, readPoiStatus } from "../edastroPoi.js";
 import { lookupCarrierOnSpansh } from "../spanshCarrier.js";
 import { EDASTRO_USER_AGENT } from "../edastroCarriers.js";
 import { lookupCarrierOnGalmap } from "../edastroGalmap.js";
@@ -279,7 +278,7 @@ export function registerCarriersPoiRoutes(
       limit: Number.isFinite(limit) ? limit : 100,
       offset: Number.isFinite(offset) ? offset : 0,
     };
-    res.json({ rows: queryPoi(query), matchCount: countPoi(query), status: readPoiStatus(), origin });
+    res.json({ ...poiPage(query), status: readPoiStatus(), origin });
   });
 
   /*
@@ -394,8 +393,7 @@ export function registerCarriersPoiRoutes(
     // as a chip that did nothing.
     const query = parseCarrierQueryParams(req.query as Record<string, unknown>, origin);
     res.json({
-      rows: queryCarriers(query),
-      matchCount: countCarriers(query),
+      ...carrierPage(query),
       status: readCarrierStatus(),
       origin,
     });

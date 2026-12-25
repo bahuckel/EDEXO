@@ -22,7 +22,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  countCarriers,
+  carrierPage,
   fetchCarrierData,
   queryCarriers,
   resetCarrierMemo,
@@ -241,8 +241,9 @@ describe("DSSA only", () => {
   });
 
   it("counts the network the same way the list filters it", () => {
-    expect(countCarriers({ origin, dssaOnly: true }, NOW)).toBe(1);
-    expect(countCarriers({ origin }, NOW)).toBe(2);
+    // Two, the one the big file lacks included: it said "1" over a list of two.
+    expect(carrierPage({ origin, dssaOnly: true }, NOW)).toMatchObject({ matchCount: 2, rows: { length: 2 } });
+    expect(carrierPage({ origin }, NOW).matchCount).toBe(2);
   });
 
   it("searches the joined name and commander, not the raw carrier row", () => {
@@ -253,7 +254,7 @@ describe("DSSA only", () => {
     */
     expect(queryCarriers({ origin, search: "sleeper" }, NOW).map((r) => r.callsign)).toEqual(["TFF-34Z"]);
     expect(queryCarriers({ origin, search: "qohen" }, NOW).map((r) => r.callsign)).toEqual(["TFF-34Z"]);
-    expect(countCarriers({ origin, search: "qohen" }, NOW)).toBe(1);
+    expect(carrierPage({ origin, search: "qohen" }, NOW).matchCount).toBe(1);
   });
 
   it("searches an un-joined network carrier too", () => {
@@ -265,7 +266,7 @@ describe("DSSA only", () => {
     // "N of M" is a lie the moment these two apply different predicates, and nothing else would
     // notice: the number is small and plausible either way.
     const q = { origin, search: "dssa" };
-    expect(countCarriers(q, NOW)).toBe(queryCarriers({ ...q, limit: 500 }, NOW).length);
+    expect(carrierPage(q, NOW).matchCount).toBe(queryCarriers({ ...q, limit: 500 }, NOW).length);
   });
 
   it("offers nothing when the deployment list was never fetched", () => {

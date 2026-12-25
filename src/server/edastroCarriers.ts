@@ -45,6 +45,7 @@ import { networkForCallsign } from "../shared/carrierNetworks.js";
 import type { CarrierDataStatusDTO, CarrierRowDTO } from "../shared/types.js";
 import { APP_USER_AGENT } from "./appVersion.js";
 import { writeFileAtomic } from "./atomicWrite.js";
+import { firstBy } from "./firstBy.js";
 
 const CARRIERS_URL = "https://edastro.com/mapcharts/files/fleetcarriers.csv";
 
@@ -567,48 +568,23 @@ function rowMatchesSearch(
 }
 
 /**
- * Nearest first, with both ages attached.
+ * Nearest first, with both ages attached, and how many match before the limit ("N of 19,541"): the list and the count
+ * come from one pass, so they cannot disagree.
  *
  * Sorted by distance and *not* by dwell, deliberately. Dwell is the better predictor of whether the
  * carrier is still there, but the commander's question is "what is near me" — reordering the list by
  * a confidence score would hide the nearest answer behind a more reliable but distant one. The two
  * ages go on the row so the choice is visible; the sort stays the one that was asked for.
  */
-export function queryCarriers(q: CarrierQuery, nowMs: number = Date.now()): CarrierRowDTO[] {
-  const limit = Math.max(1, Math.min(500, q.limit ?? 100));
-  const out: CarrierRowDTO[] = [];
+export function carrierPage(q: CarrierQuery, nowMs: number = Date.now()): { rows: CarrierRowDTO[]; matchCount: number } {
+  const nearest = firstBy<Found>(Math.max(1, Math.min(500, q.limit ?? 100)), nearestFirst);
+  let matchCount = 0;
   const seen = new Set<string>();
-  for (const { r, network, member, lastSeenDays } of matchingCarriers(q, nowMs)) {
-    const distanceLy = q.origin
-      ? Math.sqrt((r.x - q.origin.x) ** 2 + (r.y - q.origin.y) ** 2 + (r.z - q.origin.z) ** 2)
-      : null;
-    seen.add(r.callsign);
-    out.push({
-      callsign: r.callsign,
-      // The roster name wins, then DSSA's, then the file's. EDAstro holds the OASIS carriers under
-      // four capitalisations and one with no prefix at all, so its spelling is not a reliable label.
-      name: member?.name || network?.name || r.name,
-      system: r.system,
-      systemAddress: r.systemAddress,
-      region: r.region,
-      distanceLy,
-      x: r.x,
-      y: r.y,
-      z: r.z,
-      lastSeenDays,
-      // Dwell is measured at the moment of the sighting, not against now: "it had sat still for 180
-      // days when someone last looked" is a fact, where "it has sat still for 215 days" would be a
-      // guess about the 35 days nobody watched.
-      dwellDays:
-        r.lastUpdatedMs != null && r.lastMovedMs != null
-          ? Math.max(0, Math.floor((r.lastUpdatedMs - r.lastMovedMs) / MS_PER_DAY))
-          : null,
-      services: r.services,
-      dssa: network
-        ? { commander: network.commander, status: network.status }
-        : null,
-      network: member ? { key: member.network.key, label: member.network.label, name: member.name } : null,
-    });
+  for (const m of matchingCarriers(q, nowMs)) {
+    matchCount += 1;
+    if (q.dssaOnly) seen.add(m.r.callsign);
+    const distanceLy = q.origin ? Math.sqrt((m.r.x - q.origin.x) ** 2 + (m.r.y - q.origin.y) ** 2 + (m.r.z - q.origin.z) ** 2) : null;
+    nearest.add({ callsign: m.r.callsign, distanceLy, m });
   }
 
   /*
@@ -643,39 +619,77 @@ export function queryCarriers(q: CarrierQuery, nowMs: number = Date.now()): Carr
       if (q.maxLastSeenDays && q.maxLastSeenDays > 0) {
         if (lastSeenDays == null || lastSeenDays > q.maxLastSeenDays) continue;
       }
-      out.push({
-        callsign: network.callsign,
-        name: network.name,
-        system: network.lastSeenSystem,
-        systemAddress: null,
-        region: "",
-        distanceLy: null,
-        lastSeenDays,
-        dwellDays: null,
-        services: [],
-        network: null,
-        dssa: {
-          commander: network.commander,
-          status: network.status,
-        },
-      });
+      matchCount += 1;
+      nearest.add({ callsign: network.callsign, distanceLy: null, unplaced: { network, lastSeenDays } });
     }
   }
-
-  out.sort((a, b) => {
-    // Rows without a distance cannot be ranked against ones that have it, and must not sort to the
-    // top by comparing as zero. They go last, in callsign order.
-    if (a.distanceLy == null && b.distanceLy == null) return a.callsign.localeCompare(b.callsign);
-    if (a.distanceLy == null) return 1;
-    if (b.distanceLy == null) return -1;
-    return a.distanceLy - b.distanceLy;
-  });
-  return out.slice(0, limit);
+  return { rows: nearest.list().map(carrierRow), matchCount };
 }
 
-/** How many rows match the filters, before the limit. Shown as "N of 19,541". */
-export function countCarriers(q: CarrierQuery, nowMs: number = Date.now()): number {
-  let n = 0;
-  for (const _ of matchingCarriers(q, nowMs)) n += 1;
-  return n;
+/** The rows alone. */
+export function queryCarriers(q: CarrierQuery, nowMs: number = Date.now()): CarrierRowDTO[] {
+  return carrierPage(q, nowMs).rows;
+}
+
+type Match = ReturnType<typeof matchingCarriers> extends Generator<infer M> ? M : never;
+type DssaCarrier = NonNullable<ReturnType<ReturnType<typeof readDssaByCallsign>["get"]>>;
+/** A carrier the query keeps: from the big file, or one only the DSSA list has. Its row is made if it is shown. */
+type Found = { callsign: string; distanceLy: number | null } & (
+  | { m: Match; unplaced?: undefined }
+  | { m?: undefined; unplaced: { network: DssaCarrier; lastSeenDays: number | null } }
+);
+
+/**
+ * Rows without a distance cannot be ranked against ones that have it, and must not sort to the top by comparing as
+ * zero. They go last, in callsign order.
+ */
+function nearestFirst(a: Found, b: Found): number {
+  if (a.distanceLy == null && b.distanceLy == null) return a.callsign.localeCompare(b.callsign);
+  if (a.distanceLy == null) return 1;
+  if (b.distanceLy == null) return -1;
+  return a.distanceLy - b.distanceLy;
+}
+
+function carrierRow(f: Found): CarrierRowDTO {
+  if (f.unplaced) {
+    const { network, lastSeenDays } = f.unplaced;
+    return {
+      callsign: network.callsign,
+      name: network.name,
+      system: network.lastSeenSystem,
+      systemAddress: null,
+      region: "",
+      distanceLy: null,
+      lastSeenDays,
+      dwellDays: null,
+      services: [],
+      network: null,
+      dssa: { commander: network.commander, status: network.status },
+    };
+  }
+  const { r, network, member, lastSeenDays } = f.m;
+  return {
+    callsign: r.callsign,
+    // The roster name wins, then DSSA's, then the file's. EDAstro holds the OASIS carriers under
+    // four capitalisations and one with no prefix at all, so its spelling is not a reliable label.
+    name: member?.name || network?.name || r.name,
+    system: r.system,
+    systemAddress: r.systemAddress,
+    region: r.region,
+    distanceLy: f.distanceLy,
+    x: r.x,
+    y: r.y,
+    z: r.z,
+    lastSeenDays,
+    // Dwell is measured at the moment of the sighting, not against now: "it had sat still for 180
+    // days when someone last looked" is a fact, where "it has sat still for 215 days" would be a
+    // guess about the 35 days nobody watched.
+    dwellDays:
+      r.lastUpdatedMs != null && r.lastMovedMs != null
+        ? Math.max(0, Math.floor((r.lastUpdatedMs - r.lastMovedMs) / MS_PER_DAY))
+        : null,
+    services: r.services,
+    dssa: network ? { commander: network.commander, status: network.status } : null,
+    network: member ? { key: member.network.key, label: member.network.label, name: member.name } : null,
+  };
 }

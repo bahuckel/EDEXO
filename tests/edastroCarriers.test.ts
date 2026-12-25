@@ -18,7 +18,7 @@ import {
   parseCarrierCsv,
   parseEdastroDate,
   queryCarriers,
-  countCarriers,
+  carrierPage,
   resetCarrierMemo,
   resolveCarrierCachePath,
   splitCsvLine,
@@ -226,7 +226,7 @@ describe("queryCarriers", () => {
   });
 
   it("counts every match, so the panel can say 'N of M'", () => {
-    expect(countCarriers({ origin, services: ["vistagenomics"] }, NOW)).toBe(2);
+    expect(carrierPage({ origin, services: ["vistagenomics"] }, NOW).matchCount).toBe(2);
     expect(queryCarriers({ origin, services: ["vistagenomics"], limit: 1 }, NOW)).toHaveLength(1);
   });
 
@@ -235,6 +235,6 @@ describe("queryCarriers", () => {
     rmSync(resolveCarrierCachePath(), { force: true });
     resetCarrierMemo();
     expect(queryCarriers({ origin }, NOW)).toEqual([]);
-    expect(countCarriers({ origin }, NOW)).toBe(0);
+    expect(carrierPage({ origin }, NOW).matchCount).toBe(0);
   });
 });

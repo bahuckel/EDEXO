@@ -272,7 +272,8 @@ export interface PoiQuery {
   offset?: number;
 }
 
-export function queryPoi(q: PoiQuery): PoiRowDTO[] {
+/** One page of the sorted list, and how many match before the limit ("200 of 2,766"), from one pass. */
+export function poiPage(q: PoiQuery): { rows: PoiRowDTO[]; matchCount: number } {
   const rows = loadRows();
   const terms = parseCarrierQuery(q.search);
   const limit = Math.max(1, Math.min(500, q.limit ?? 100));
@@ -310,26 +311,15 @@ export function queryPoi(q: PoiQuery): PoiRowDTO[] {
     return a.distanceLy - b.distanceLy;
   });
   const offset = Math.max(0, Math.floor(q.offset ?? 0));
-  return out.slice(offset, offset + limit);
+  return { rows: out.slice(offset, offset + limit), matchCount: out.length };
 }
 
-/** Matches before the limit, so the panel can say "100 of 2,766". One pass, same predicate. */
-export function countPoi(q: PoiQuery): number {
-  const terms = parseCarrierQuery(q.search);
-  let n = 0;
-  for (const r of loadRows()) {
-    if (!poiPasses(r, q, terms)) continue;
-    n += 1;
-  }
-  return n;
+/** The rows alone. */
+export function queryPoi(q: PoiQuery): PoiRowDTO[] {
+  return poiPage(q).rows;
 }
 
-/**
- * The filter, in one place.
- *
- * The list and the count must apply exactly the same predicate or "N of M" is a lie, and it is the
- * kind of lie nothing notices: both numbers stay small and plausible while disagreeing.
- */
+/** The filter. */
 function poiPasses(r: PoiRecord, q: PoiQuery, terms: readonly string[]): boolean {
   if (q.organicOnly && !r.organic) return false;
   if (q.groups && q.groups.length > 0 && !q.groups.includes(r.group)) return false;
