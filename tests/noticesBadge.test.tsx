@@ -43,4 +43,27 @@ describe("notices badge", () => {
     expect(badge?.closest("button")).toBeNull();
     expect(badge?.parentElement?.classList.contains("exo-data-alerts-header-wrap")).toBe(true);
   });
+
+  it("says what the void cross is, on that notice only", async () => {
+    const at = "2026-10-11T00:00:00Z";
+    const items = [
+      { id: "void:1:x", read: false, kind: "notable", title: "Entering the void cross", text: "S — 34,370 ly from Sol", system: "S", at },
+      { id: "feature:smallBody:1:2", read: false, kind: "notable", title: "Small body", text: "S 1 — Radius 250 km", system: "S", at },
+    ];
+    const snap = { notices: { items, recordMarks: [] } } as unknown as AppSnapshot;
+    act(() =>
+      root.render(
+        <UiFeedbackProvider>
+          <NoticesBell snap={snap} />
+        </UiFeedbackProvider>,
+      ),
+    );
+    await act(async () => host.querySelector<HTMLButtonElement>(".notices-bell button")!.click());
+    const rows = [...document.querySelectorAll(".notice")];
+    expect(rows).toHaveLength(2);
+    expect(rows.filter((r) => r.querySelector(".notice__about")).map((r) => r.querySelector(".exo-data-alert__title")?.textContent)).toEqual([
+      "Entering the void cross",
+    ]);
+    expect(document.querySelector(".notice__about")?.textContent).toMatch(/crossing at Sol, 1,500 ly to each side/);
+  });
 });

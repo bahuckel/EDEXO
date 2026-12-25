@@ -249,6 +249,11 @@
   white-space: pre-wrap;
 }
 
+.notice__about {
+  margin-top: 0.25rem;
+  font-size: var(--fs-sm);
+}
+
 .exo-data-alert__actions {
   flex: 0 0 auto;
   display: flex;

@@ -58,6 +58,15 @@ export const BODY_FEATURE_GROUPS: readonly { key: BodyFeatureGroup; label: strin
   { key: "travel", label: "Travel" },
 ];
 
+/**
+ * What the void cross is, for the Options tooltip and the notice. Counted on the galaxy index (1.75 million systems
+ * inside, 0.79 million beside it): the only six Wolf-Rayet stars inside are named catalogue stars, and from 350 ly on
+ * one side of the middle to 400 on the other (250 on the narrowest side) O, B and neutron stars and black holes are a
+ * handful among hundreds of thousands of systems, with thousands just outside.
+ */
+export const VOID_CROSS_ABOUT =
+  "Two strips crossing at Sol, 1,500 ly to each side. No Wolf-Rayet stars are generated in them, and hardly any O, B or neutron stars or black holes within 250 ly of the middle.";
+
 export const BODY_FEATURES: readonly BodyFeatureDef[] = [
   { key: "smallBody", group: "orbit", label: "Small body", hint: "A planet or moon under 300 km radius." },
   { key: "fastOrbit", group: "orbit", label: "Fast orbit", hint: "Goes round its parent in under 8 hours (0.3 days)." },
@@ -81,7 +90,7 @@ export const BODY_FEATURES: readonly BodyFeatureDef[] = [
   { key: "shepherdMoon", group: "rings", label: "Shepherd moon", hint: "Orbits inside one of its parent's rings, or skims one: its surface within 500 km of the ring's edge." },
   { key: "ringProximity", group: "rings", label: "Close to a ring", hint: "Its surface within 2,000 km of the edge of one of its parent's rings." },
   { key: "fastRing", group: "rings", label: "Fast ring", hint: "A ring whose material goes round in under 30 minutes, or at 100 km/s or more." },
-  { key: "voidCross", group: "travel", label: "Void cross", hint: "Entering or leaving the void cross: within 1,500 ly of Sol's X or Z axis (and its plane), where some stars never generate." },
+  { key: "voidCross", group: "travel", label: "Void cross", hint: `Entering or leaving the void cross. ${VOID_CROSS_ABOUT}` },
 ];
 
 export const BODY_FEATURE_KEYS: readonly BodyFeatureKey[] = BODY_FEATURES.map((f) => f.key);
@@ -342,9 +351,9 @@ export function bodyFeatures(
     Ring by ring, from the body's surface, over its whole orbit (periapsis to apoapsis). The rule
     before took one span from the innermost ring's inner edge to the outermost ring's outer edge, so a
     moon in the gap between two rings counted: in his 48,000 scans no moon orbits inside a ring at
-    all, and all 41 of his "shepherds" sat in such a gap, up to 1.3 million km from either ring
-    (Wredguia GZ-Z c13-10 2 a to e). The moons the game does put at a ring hug its edge, the surface a
-    few hundred km off (Eol Prou PL-J b24-8 1 a: 94 km; 12 of his within 500 km, 22 within 2,000).
+    all, and all 41 of his "shepherds" sat in such a gap, up to 1.3 million km from either ring.
+    The moons the game does put at a ring hug its edge, the surface a
+    few hundred km off (one at 94 km; 12 of his within 500 km, 22 within 2,000).
   */
   if ((isPlanet || isStar) && parentRings.length && sma > 0) {
     const e = Math.min(Math.max(r.eccentricity ?? 0, 0), 0.99);
@@ -375,6 +384,11 @@ export function bodyFeatures(
     }
   }
   return out;
+}
+
+/** A line that says what a notice is about, for one whose title does not (NoticesBell.tsx); null for the rest. */
+export function noticeAbout(id: string): string | null {
+  return id.startsWith("void:") ? VOID_CROSS_ABOUT : null;
 }
 
 /** In the void cross: past 900 ly of Sol, within 1,500 ly of the galactic plane and of Sol's X or Z axis. */

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { NoticeIcon } from "./noticeIcons";
 import { memoOnSnapSlice, type SnapSlice } from "./snapSlice";
 import type { NoticeDTO } from "@shared/notices";
+import { noticeAbout } from "@shared/bodyFeatures";
 import { noticesShownHere } from "./thisPc";
 import { Popover } from "./ui/Popover";
 import { useToast } from "./ui/feedback";
@@ -110,6 +111,7 @@ export const NoticesBell = memoOnSnapSlice(BELL_FIELDS, function NoticesBell({
         </div>
         <div className="exo-data-alert__title">{n.title}</div>
         <div className="exo-data-alert__detail">{n.text}</div>
+        {noticeAbout(n.id) ? <div className="exo-data-alert__detail notice__about">{noticeAbout(n.id)}</div> : null}
       </div>
       <div className="exo-data-alert__actions">
         {n.systemAddress != null ? (
