@@ -77,6 +77,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/owner/materials": "pc",
   "POST /api/owner/export": "pc",
   "GET /api/owner/photo-plants": "pc",
+  "POST /api/owner/photo-plants/taken": "pc",
   // routes/boxelRoutes.ts
   "GET /api/boxel": "lan",
   "GET /api/boxel/preview": "lan",

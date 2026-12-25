@@ -339,3 +339,29 @@
 .photo-plants__other td {
   border-top: 0;
 }
+.photo-plants__now {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.photo-plants__now > span {
+  min-width: 3.9rem;
+}
+.photo-plants__tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding-block: 0.15rem;
+  white-space: nowrap;
+}
+.photo-plants__head td {
+  padding-top: 0.9rem;
+  color: var(--accent-bright);
+}
+.photo-plants__taken td {
+  opacity: 0.6;
+}
+/* The tick itself stays readable: pressing it again takes it back. */
+.photo-plants__taken td:has(.photo-plants__tick) {
+  opacity: 1;
+}

@@ -105,6 +105,42 @@ describe("the list", () => {
     expect(asked.filter((a) => a.url.includes("photo-plants"))).toHaveLength(2);
   });
 
+  it("puts a plant ticked as photographed at the end, out of the count and the other plants' places, and back", async () => {
+    const sent: unknown[] = [];
+    let ok = true;
+    const both: PhotoPlantsAnswer = {
+      ...answer,
+      plants: [...answer.plants, { id: "gyp", name: "Brain Tree Gypseeum", have: "ed-dsn", places: [place("Far", "Far 3", 60, [{ lat: 3, lon: 4 }])] }],
+    };
+    answerWith((url, init) => {
+      if (!url.endsWith("/taken")) return url.startsWith("/api/owner/photo-plants") ? both : {};
+      sent.push(JSON.parse(String(init!.body)));
+      return ok ? { ok: true } : 500;
+    });
+    s = screen();
+    await s.show(<PhotoPlantsScreen onClose={() => {}} />);
+    const names = () => [...document.querySelectorAll("tbody tr td:first-child")].map((td) => td.firstChild?.textContent).filter(Boolean);
+    const tick = () => s!.button("Brain Tree Gypseeum: photographed")!;
+    expect(names()).toEqual(["Brain Tree Roseum", "Amphora Plant", "Brain Tree Gypseeum"]);
+    expect(tick().getAttribute("aria-pressed")).toBe("false");
+    await s.click(tick());
+    expect(sent).toEqual([{ id: "gyp", on: true }]);
+    expect(names()).toEqual(["Brain Tree Roseum", "Amphora Plant", "Photographed, not in the app yet", "Brain Tree Gypseeum"]);
+    expect(tick().getAttribute("aria-pressed")).toBe("true");
+    expect(s.text()).toContain("2 to go: 1 without a photo, 1 with ED-DSN's. 1 photographed.");
+    expect(s.text()).not.toContain("Brain Tree Gypseeum · on 3");
+    // One that was not saved goes back to what it was, and says so.
+    ok = false;
+    await s.click(tick());
+    expect(sent[1]).toEqual({ id: "gyp", on: false });
+    expect(tick().getAttribute("aria-pressed")).toBe("true");
+    expect(s.text()).toContain("The tick was not saved");
+    ok = true;
+    await s.click(tick());
+    expect(s.text()).toContain("3 to go");
+    expect(s.text()).not.toContain("not in the app yet");
+  });
+
   it("says why when there is no position yet", async () => {
     answerWith((url) => (url.startsWith("/api/owner/photo-plants") ? { ok: false, error: "No position: give x, y, z" } : {}));
     s = screen();

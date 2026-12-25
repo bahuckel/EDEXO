@@ -11,6 +11,7 @@ import { gunzipSync } from "node:zlib";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { findPhotoPlants, loggedPlantName, photoPlantsFrom, spotsOf } from "../src/server/photoPlants.js";
+import { photosTaken, resetPhotosTaken, setPhotoTaken } from "../src/server/photosTaken.js";
 import { photoWantedFor } from "../src/server/photoWanted.js";
 import { GameStateStore } from "../src/server/gameState.js";
 import { setLookupMode } from "../src/server/lookupPolicy.js";
@@ -145,6 +146,71 @@ describe("the nearest place of each", () => {
   });
 });
 
+describe("the ones photographed already", () => {
+  const dir = process.env.EDEXO_USER_DATA_DIR;
+  let tmp = "";
+  beforeEach(() => {
+    tmp = mkdtempSync(path.join(os.tmpdir(), "edexo-taken-"));
+    process.env.EDEXO_USER_DATA_DIR = tmp;
+    resetPhotosTaken();
+  });
+  afterEach(() => {
+    if (dir == null) delete process.env.EDEXO_USER_DATA_DIR;
+    else process.env.EDEXO_USER_DATA_DIR = dir;
+    resetPhotosTaken();
+  });
+
+  it("are kept in the app data folder, and a tick goes once its plant needs no photo any more", () => {
+    expect([...photosTaken()]).toEqual([]);
+    setPhotoTaken("a", true, new Set(["a", "b"]));
+    setPhotoTaken("b", true, new Set(["a", "b"]));
+    resetPhotosTaken();
+    expect([...photosTaken()].sort()).toEqual(["a", "b"]);
+    // a's photo came in: its tick is dropped with the next change.
+    setPhotoTaken("c", true, new Set(["b", "c"]));
+    setPhotoTaken("b", false, new Set(["b", "c"]));
+    resetPhotosTaken();
+    expect([...photosTaken()]).toEqual(["c"]);
+    writeFileSync(path.join(tmp, "edexo-photos-taken.json"), "{ broken");
+    resetPhotosTaken();
+    expect([...photosTaken()]).toEqual([]);
+  });
+
+  it("are told in the list, and only a plant that needs a photo can be ticked, in the owner's build", async () => {
+    loadSpeciesDatabase();
+    const species = getCachedSpeciesDatabase().species;
+    const need = species.find((e) => photoWantedFor(e, ROOT));
+    const has = species.find((e) => !photoWantedFor(e, ROOT))!;
+    let told = 0;
+    const app = express();
+    app.use(express.json());
+    registerOwnerRoutes(app, { scheduleBroadcast: () => told++ } as never, { root: ROOT } as never);
+    const server = await new Promise<Server>((done) => {
+      const s: Server = app.listen(0, "127.0.0.1", () => done(s));
+    });
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/owner/photo-plants/taken`;
+      const send = async (body: unknown) =>
+        (await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).status;
+      expect(await send({ id: has.id, on: true })).toBe(404);
+      ownerTools(true);
+      expect(await send({ id: has.id, on: true })).toBe(400);
+      expect(await send({ id: "no such plant", on: true })).toBe(400);
+      // Nothing left to tick once every plant has its photo.
+      if (!need) return;
+      expect(await send({ id: need.id, on: "yes" })).toBe(400);
+      expect(await send({ id: need.id, on: true })).toBe(200);
+      expect(told).toBe(1);
+      const list = await findPhotoPlants(species, ROOT, { x: 0, y: 0, z: 0 }, async () => []);
+      expect(list.plants.filter((p) => p.taken).map((p) => p.id)).toEqual([need.id]);
+      expect(await send({ id: need.id, on: false })).toBe(200);
+      expect([...photosTaken()]).toEqual([]);
+    } finally {
+      server.close();
+    }
+  });
+});
+
 describe("only in the owner's build", () => {
   const doc = JSON.parse(gunzipSync(readFileSync(path.join(__dirname, "fixtures", "species-spawn-bodies.json.gz"))).toString("utf8")) as {
     samples: { species: string; bodyId: number; system: { id64: string; name: string } }[];
@@ -174,6 +240,22 @@ describe("only in the owner's build", () => {
     expect(his.matches.length).toBeGreaterThan(0);
     for (const m of his.matches) expect(m.photoWanted != null, m.entry.id).toBe(his.needs.has(m.entry.id));
     expect(his.matches.some((m) => m.photoWanted)).toBe(his.needs.size > 0);
+
+    // One he has photographed already is not marked any more.
+    const first = his.matches.find((m) => m.photoWanted)?.entry.id;
+    if (first) {
+      const dir = process.env.EDEXO_USER_DATA_DIR;
+      process.env.EDEXO_USER_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "edexo-taken-"));
+      try {
+        setPhotoTaken(first, true, his.needs);
+        const after = await snapWith(true);
+        for (const m of after.matches) expect(m.photoWanted != null, m.entry.id).toBe(his.needs.has(m.entry.id) && m.entry.id !== first);
+      } finally {
+        if (dir == null) delete process.env.EDEXO_USER_DATA_DIR;
+        else process.env.EDEXO_USER_DATA_DIR = dir;
+        resetPhotosTaken();
+      }
+    }
 
     const theirs = await snapWith(false);
     expect(theirs.matches.length).toBe(his.matches.length);

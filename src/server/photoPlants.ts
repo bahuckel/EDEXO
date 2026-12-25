@@ -11,6 +11,7 @@ import type { SpeciesEntry } from "../shared/types.js";
 import { fetchJson, spanshGate } from "./colonize/httpGate.js";
 import { errorText } from "./errorText.js";
 import { edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
+import { photosTaken } from "./photosTaken.js";
 import { photoWantedFor } from "./photoWanted.js";
 
 const BODIES_SEARCH = "https://spansh.co.uk/api/bodies/search";
@@ -55,7 +56,7 @@ export function spotsOf(body: Obj, name: string): PlantSpot[] {
   return out;
 }
 
-type Wanted = { id: string; name: string; have: PhotoWanted };
+type Wanted = { id: string; name: string; have: PhotoWanted; taken?: true };
 
 /** The answers of every plant's search as the list shows them; pure. */
 export function photoPlantsFrom(wanted: readonly Wanted[], found: ReadonlyMap<string, Obj[] | string>, from: Point): PhotoPlant[] {
@@ -150,9 +151,10 @@ export async function findPhotoPlants(
 ): Promise<PhotoPlantsAnswer> {
   if (edexoApiFirst("systems") && !otherLookupsAllowed("systems"))
     throw new Error("Look-ups are set to EDEXO-API only, which keeps no logged plants (Options → Look-ups).");
+  const taken = photosTaken();
   const wanted = species.flatMap((e): Wanted[] => {
     const have = photoWantedFor(e, root);
-    return have ? [{ id: e.id, name: e.displayName, have }] : [];
+    return have ? [{ id: e.id, name: e.displayName, have, ...(taken.has(e.id) ? { taken: true as const } : {}) }] : [];
   });
   const found = new Map<string, Obj[] | string>();
   await Promise.all(

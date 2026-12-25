@@ -42,6 +42,8 @@ export interface PhotoPlant {
   id: string;
   name: string;
   have: PhotoWanted;
+  /** He has photographed it; the photo is not in the app yet. */
+  taken?: true;
   /** The nearest place with a noted spot first, then the others by distance. */
   places: PhotoPlace[];
   /** The search for this one failed. */

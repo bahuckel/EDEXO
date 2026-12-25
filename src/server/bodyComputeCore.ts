@@ -31,6 +31,7 @@ import { buildSpeciesMatchContext } from "./speciesMatchContext.js";
 import { candidateInputs, genusFactsFor, matchCandidates, rankCandidates, splitInputsFor } from "./candidatePipeline.js";
 import { explainChances } from "./chanceWhy.js";
 import { resolveSpeciesPhoto } from "./speciesPhotos.js";
+import { photosTaken } from "./photosTaken.js";
 import { photoWantedFor } from "./photoWanted.js";
 import { ownerToolsOn } from "./ownerTools.js";
 import { lookupPrice, type PriceIndex } from "./priceList.js";
@@ -489,10 +490,11 @@ export function computeBodyUncached(
     // Another commander's shared file has it on this very body (§S).
     if (m.provenance.sharedBy?.length && !m.loggedBy) m.loggedBy = "others";
   }
-  // The [PHOTO] mark, in the owner's build only.
+  // The [PHOTO] mark, in the owner's build only; not on a plant he has photographed already.
   if (ownerToolsOn(root)) {
+    const taken = photosTaken();
     for (const m of matches) {
-      const wanted = photoWantedFor(m.entry, root);
+      const wanted = taken.has(m.entry.id) ? null : photoWantedFor(m.entry, root);
       if (wanted) m.photoWanted = wanted;
     }
   }

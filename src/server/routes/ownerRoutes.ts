@@ -8,7 +8,10 @@ import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { ownerToolsOn } from "../ownerTools.js";
 import { bodyTrackReport, materialsReport, warmOwnerReadings, writeOwnerCsvs } from "../ownerTrackers.js";
 import { errorText } from "../errorText.js";
+import { computeBodyCache } from "../bodyComputeCore.js";
 import { findPhotoPlants } from "../photoPlants.js";
+import { setPhotoTaken } from "../photosTaken.js";
+import { photoWantedFor } from "../photoWanted.js";
 import { getCachedSpeciesDatabase } from "../speciesDb.js";
 import { NO_POSITION, pointFromQuery } from "./httpHelpers.js";
 
@@ -66,6 +69,23 @@ export function registerOwnerRoutes(app: express.Express, opts: HttpServerOption
       const from = pointFromQuery(req.query, opts.getCommanderPosition?.());
       if (!from) return void res.json({ ok: false, error: NO_POSITION });
       res.json(await findPhotoPlants(getCachedSpeciesDatabase().species, ctx.root, from));
+    }),
+  );
+  // Ticks a plant of that list as photographed, or takes the tick back.
+  app.post(
+    "/api/owner/photo-plants/taken",
+    gate,
+    localOnly,
+    safe((req, res) => {
+      const { id, on } = (req.body ?? {}) as { id?: unknown; on?: unknown };
+      const wanted = new Set(getCachedSpeciesDatabase().species.flatMap((e) => (photoWantedFor(e, ctx.root) ? [e.id] : [])));
+      if (typeof id !== "string" || typeof on !== "boolean" || !wanted.has(id))
+        return void res.status(400).json({ ok: false, error: "Not a plant that needs a photo" });
+      setPhotoTaken(id, on, wanted);
+      // Its candidates lose the [PHOTO] mark, or get it back.
+      computeBodyCache.clear();
+      opts.scheduleBroadcast?.();
+      res.json({ ok: true });
     }),
   );
   app.post("/api/owner/export", gate, localOnly, async (_req, res) => {

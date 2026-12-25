@@ -2,9 +2,10 @@
  * Plants to photograph (the owner's build only: the menu shows it while the snapshot says `ownerTools`): every plant
  * whose photo is missing or still ED-DSN's, with the nearest place somebody logged it and where on the body. Asked when
  * the screen first comes to the front, then on a press: it is one Spansh search a plant (server/photoPlants.ts).
+ * One he has photographed can be ticked: it goes to the end of the list and its candidates lose their [PHOTO] mark.
  */
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { fmtLs, fmtLyAway } from "@shared/format";
 import { PHOTO_WANTED_TITLE, type PhotoPlace, type PhotoPlant, type PhotoPlantsAnswer, type PlantSpot } from "@shared/photoPlants";
 import { CopySystemButton } from "./CopySystemButton";
@@ -14,6 +15,7 @@ import { withTransition } from "./motion";
 import { titleCaseSpeciesWords } from "./speciesMatchHelpers";
 import { useTabInFront } from "./tabs/TabHost";
 import { EmptyState } from "./ui/EmptyState";
+import { useToast } from "./ui/feedback";
 import { Disclosure } from "./ui/glyphs";
 import { LoadingNote } from "./ui/Loading";
 import { useModal, useScreenRole } from "./ui/useModal";
@@ -39,10 +41,17 @@ function facts(p: PhotoPlace): string {
     .join(" · ");
 }
 
-function PlaceCells({ p, away, closePopup }: { p: PhotoPlace; away: number | null; closePopup: () => void }) {
+interface RowProps {
+  away: (p: PhotoPlace) => number | null;
+  closePopup: () => void;
+  /** The names of the plants ticked as photographed: no reason to go there any more. */
+  taken: ReadonlySet<string>;
+}
+
+function PlaceCells({ p, away, closePopup, taken }: { p: PhotoPlace } & RowProps) {
   return (
     <>
-      <td>{fmtLyAway(away)}</td>
+      <td>{fmtLyAway(away(p))}</td>
       <td>
         {p.system} <CopySystemButton system={p.system} />
         <ShowOnMapButton system={p.system} x={p.x} y={p.y} z={p.z} addr={p.addr} body={p.body} source="Plants to photograph" closePopup={closePopup} />
@@ -60,23 +69,26 @@ function PlaceCells({ p, away, closePopup }: { p: PhotoPlace; away: number | nul
         ) : null}
       </td>
       <td className="photo-plants__also">
-        {p.also.map((o) => (
-          <div key={o.name}>
-            {titleCaseSpeciesWords(o.name)}
-            {o.body !== p.body ? <span className="dim"> · on {bodyLabel(p.system, o.body)}</span> : null}
-          </div>
-        ))}
+        {p.also
+          .filter((o) => !taken.has(o.name))
+          .map((o) => (
+            <div key={o.name}>
+              {titleCaseSpeciesWords(o.name)}
+              {o.body !== p.body ? <span className="dim"> · on {bodyLabel(p.system, o.body)}</span> : null}
+            </div>
+          ))}
       </td>
     </>
   );
 }
 
-function PlantRows({ plant, away, closePopup }: { plant: PhotoPlant; away: (p: PhotoPlace) => number | null; closePopup: () => void }) {
+function PlantRows({ plant, onTake, ...row }: { plant: PhotoPlant; onTake: (on: boolean) => void } & RowProps) {
   const [open, setOpen] = useState(false);
   const [first, ...rest] = plant.places;
+  const cls = plant.taken ? "photo-plants__taken" : "";
   return (
     <Fragment>
-      <tr>
+      <tr className={cls || undefined}>
         <td>
           {titleCaseSpeciesWords(plant.name)}
           {rest.length ? (
@@ -85,9 +97,27 @@ function PlantRows({ plant, away, closePopup }: { plant: PhotoPlant; away: (p: P
             </button>
           ) : null}
         </td>
-        <td title={PHOTO_WANTED_TITLE[plant.have]}>{plant.have === "none" ? "none" : "ED-DSN's"}</td>
+        <td>
+          <div className="photo-plants__now">
+            <span title={PHOTO_WANTED_TITLE[plant.have]}>{plant.have === "none" ? "none" : "ED-DSN's"}</span>
+            <button
+              type="button"
+              className={`fdb-chip photo-plants__tick${plant.taken ? " fdb-chip--on" : ""}`}
+              aria-pressed={!!plant.taken}
+              aria-label={`${titleCaseSpeciesWords(plant.name)}: photographed`}
+              title={
+                plant.taken
+                  ? "You have photographed it; the photo is not in the app yet. Press to take the tick back."
+                  : "Tick it once you have photographed it: it goes to the end of the list and loses its [PHOTO] mark."
+              }
+              onClick={() => onTake(!plant.taken)}
+            >
+              {plant.taken ? <Check size={13} strokeWidth={2.5} aria-hidden="true" /> : null} Photographed
+            </button>
+          </div>
+        </td>
         {first ? (
-          <PlaceCells p={first} away={away(first)} closePopup={closePopup} />
+          <PlaceCells p={first} {...row} />
         ) : (
           <td colSpan={5} className="dim">
             {plant.error ? `The search failed: ${plant.error}` : "Nobody has logged it anywhere Spansh knows of."}
@@ -96,10 +126,10 @@ function PlantRows({ plant, away, closePopup }: { plant: PhotoPlant; away: (p: P
       </tr>
       {open
         ? rest.map((p) => (
-            <tr key={p.body ?? p.system} className="photo-plants__other">
+            <tr key={p.body ?? p.system} className={`photo-plants__other ${cls}`.trim()}>
               <td />
               <td />
-              <PlaceCells p={p} away={away(p)} closePopup={closePopup} />
+              <PlaceCells p={p} {...row} />
             </tr>
           ))
         : null}
@@ -115,6 +145,7 @@ export function PhotoPlantsScreen({ onClose }: { onClose: () => void }) {
   const [answer, setAnswer] = useState<PhotoPlantsAnswer | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const toast = useToast();
 
   const find = useCallback(async () => {
     setBusy(true);
@@ -139,11 +170,34 @@ export function PhotoPlantsScreen({ onClose }: { onClose: () => void }) {
     void find();
   }, [front, find]);
 
-  const plants = answer?.plants ?? [];
+  const take = async (id: string, on: boolean) => {
+    const mark = (v: boolean) =>
+      setAnswer((a) => a && { ...a, plants: a.plants.map((p) => (p.id === id ? { ...p, taken: v ? (true as const) : undefined } : p)) });
+    mark(on);
+    try {
+      const r = await fetch("/api/owner/photo-plants/taken", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, on }),
+      });
+      const j = (await r.json().catch(() => null)) as { ok: boolean; error?: string } | null;
+      if (!r.ok || !j?.ok) throw new Error(j?.error ?? `error ${r.status}`);
+    } catch (e) {
+      mark(!on);
+      toast.error(`The tick was not saved: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const all = answer?.plants ?? [];
+  const done = all.filter((p) => p.taken);
+  const plants = all.filter((p) => !p.taken);
+  const taken = new Set(done.map((p) => p.name));
   const none = plants.filter((p) => p.have === "none").length;
   const moved = answer ? lyFrom(here, answer.from, 0) : 0;
   // The rows move with the ship; which place is the nearest was settled where the search was made.
   const away = (p: PhotoPlace) => lyFrom(here, p, p.distanceLy);
+  const rows = (list: readonly PhotoPlant[]) =>
+    list.map((p) => <PlantRows key={p.id} plant={p} away={away} closePopup={onClose} taken={taken} onTake={(on) => void take(p.id, on)} />);
   return (
     <div className="modal-backdrop" role="presentation" onClick={() => withTransition(onClose)}>
       <div ref={dialogRef} className="modal-panel fdb-panel" {...screenRole} aria-label={PHOTO_PLANTS_TITLE} onClick={(ev) => ev.stopPropagation()}>
@@ -165,14 +219,15 @@ export function PhotoPlantsScreen({ onClose }: { onClose: () => void }) {
           {answer ? (
             <span className="dim">
               {plants.length} to go: {none} without a photo, {plants.length - none} with ED-DSN's.
+              {done.length ? ` ${done.length} photographed.` : ""}
               {moved != null && moved >= 1 ? ` You are ${fmtLyAway(moved)} from where this was searched.` : ""}
             </span>
           ) : null}
         </div>
         {error ? <EmptyState tone="error">{error}</EmptyState> : null}
         {busy && !answer ? <LoadingNote className="fdb-empty" label="Searching…" /> : null}
-        {answer && !plants.length ? <EmptyState>Every plant has a photo of its own.</EmptyState> : null}
-        {plants.length ? (
+        {answer && !all.length ? <EmptyState>Every plant has a photo of its own.</EmptyState> : null}
+        {all.length ? (
           <div className="fdb-scroll">
             <table className="fdb-table carriers-table photo-plants">
               <thead>
@@ -187,9 +242,13 @@ export function PhotoPlantsScreen({ onClose }: { onClose: () => void }) {
                 </tr>
               </thead>
               <tbody>
-                {plants.map((p) => (
-                  <PlantRows key={p.id} plant={p} away={away} closePopup={onClose} />
-                ))}
+                {rows(plants)}
+                {done.length ? (
+                  <tr className="photo-plants__head">
+                    <td colSpan={7}>Photographed, not in the app yet</td>
+                  </tr>
+                ) : null}
+                {rows(done)}
               </tbody>
             </table>
           </div>
