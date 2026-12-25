@@ -111,7 +111,7 @@ export interface HttpServerOptions {
    * history, and the snapshot rebuilds on every journal line. Absent on a build with no store
    * behind it, in which case the panel hides itself.
    */
-  getFirstDiscoveryBacklog?: () => FirstDiscoveryBacklogDTO | Promise<FirstDiscoveryBacklogDTO>;
+  getFirstDiscoveryBacklog?: (have?: string) => FirstDiscoveryBacklogDTO | Promise<FirstDiscoveryBacklogDTO>;
   /** GET /api/backlog-map — the same backlog rolled up to placed systems, for the galaxy map. */
   getBacklogMap?: () => BacklogMapDTO | Promise<BacklogMapDTO>;
   /**

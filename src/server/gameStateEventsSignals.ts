@@ -108,6 +108,7 @@ export function onCodexEntry(store: GameStateStore, line: JournalLine, ts: strin
   else if (!existing) codexBody.organicGenusLocks.push(codexLock);
   // Scanned again with the ship: still a comp scan, but the most recent thing scanned.
   else if (existing.source === "codex") existing.at = ts;
+  store.organicLocksRevision += 1;
   if (lock.variantLocalised && !codexBody.confirmedVariants.includes(lock.variantLocalised)) {
     codexBody.confirmedVariants.push(lock.variantLocalised);
     store.confirmedVariantsRevision += 1;

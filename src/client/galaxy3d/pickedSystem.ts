@@ -35,8 +35,10 @@ export function markerSystem(sel: Extract<Selection, { kind: "marker" }>, c: Pic
       return { ordinal: Number(sel.id) };
     case "neutron":
       return named(c.neutronHops[Number(sel.id)]?.name, null);
-    case "jumponium":
-      return named((c.jumpById.get(sel.id) ?? (c.jumpPicked?.id === sel.id ? c.jumpPicked : null))?.system, null);
+    case "jumponium": {
+      const r = c.jumpById.get(sel.id) ?? (c.jumpPicked?.id === sel.id ? c.jumpPicked : null);
+      return named(r?.system, r?.addr);
+    }
     case "finder": {
       const h = c.finderHitFor(sel.id);
       return named(h?.name, h?.id64);

@@ -317,6 +317,10 @@ export interface FirstDiscoveryBacklogRowDTO {
    * would freeze it at whatever system they were in when the panel was first opened.
    */
   distanceLy: number | null;
+  /** Where the system is, when the journals recorded it (attached per request, like the distance). */
+  x?: number;
+  y?: number;
+  z?: number;
   /**
    * The journal has actually reported this body unwalked, rather than never mentioning it.
    *
@@ -373,6 +377,8 @@ export interface FirstDiscoveryBacklogDTO {
   rows: FirstDiscoveryBacklogRowDTO[];
   systemCount: number;
   computedAt: string;
+  /** A newer list is being worked out; this is the last finished one (without its rows when the asker holds it). */
+  refreshing?: boolean;
 }
 
 /** One system from the galaxy index, for the 3D map's panel (`/api/galaxy/system?i=`). */

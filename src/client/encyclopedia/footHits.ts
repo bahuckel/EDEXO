@@ -1,8 +1,7 @@
 /**
- * Which of the commander's foot-catalogue finds belong to a species (moved out of EncyclopediaModal.tsx,
- * audit 2026-10-22).
+ * Which of the commander's finds, on foot or by composition scan, belong to a species.
  */
-import type { FootScannedEntry, SpeciesEntry } from "@shared/types";
+import type { OwnFindEntry, SpeciesEntry } from "@shared/types";
 
 function normLabel(s: string): string {
   return s
@@ -14,13 +13,13 @@ function normLabel(s: string): string {
 
 /** A catalogue row with its labels normalised once (they were normalised again for every species). */
 interface NormFoot {
-  f: FootScannedEntry;
+  f: OwnFindEntry;
   variant: string;
   genus: string;
   label: string;
 }
 
-export function normFoot(catalog: FootScannedEntry[]): NormFoot[] {
+export function normFoot(catalog: OwnFindEntry[]): NormFoot[] {
   return catalog.map((f) => ({
     f,
     variant: normLabel(f.variantLocalised || ""),
@@ -29,11 +28,11 @@ export function normFoot(catalog: FootScannedEntry[]): NormFoot[] {
   }));
 }
 
-export function footHitsForEntry(entry: SpeciesEntry, catalog: NormFoot[]): FootScannedEntry[] {
+export function footHitsForEntry(entry: SpeciesEntry, catalog: NormFoot[]): OwnFindEntry[] {
   const nid = entry.id;
   const ns = normLabel(entry.displayName);
   const genus = entry.genus?.trim().toLowerCase() ?? "";
-  const out: FootScannedEntry[] = [];
+  const out: OwnFindEntry[] = [];
   for (const n of catalog) {
     const f = n.f;
     if (

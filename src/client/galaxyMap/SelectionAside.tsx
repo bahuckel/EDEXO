@@ -48,7 +48,7 @@ function OpenButtons({ system }: { system: PickedSystem }) {
         title={why ?? "Its bodies on the main screen (looked up when they are not in your journals)"}
         onClick={run((s) => viewSystem(s).then(() => showPickedSystem()))}
       >
-        Show on the main screen
+        Show on main screen
       </button>
       {failed ? <p className="g3d-error g3d-panel__failed">Could not open it.</p> : null}
     </>

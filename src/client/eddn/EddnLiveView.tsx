@@ -5,8 +5,11 @@
 import { useState } from "react";
 import type { EddnCollectStatusDTO } from "@shared/eddnCollect";
 import { CopySystemButton } from "../CopySystemButton";
+import { useCommanderPosition } from "../commanderPosition";
+import { ShowOnMapButton } from "../ShowOnMapButton";
+import { useTabInFront } from "../tabs/TabHost";
 import { Table, type Column } from "../ui/DataTable";
-import { nextEddnSort, type EddnSort } from "./eddnCollectClient";
+import { eddnAwayText, nextEddnSort, type EddnSort } from "./eddnCollectClient";
 
 type Tally = { name: string; count: number };
 const tallies = (m: Record<string, number>): Tally[] => Object.entries(m).map(([name, count]) => ({ name, count }));
@@ -31,6 +34,7 @@ function TallyTable({ rows, label }: { rows: Tally[]; label: string }) {
 }
 
 export function EddnLiveView({ status, on }: { status: EddnCollectStatusDTO | null; on: boolean }) {
+  const here = useCommanderPosition(useTabInFront());
   if (!status) return <p className="dim tiny">Reading…</p>;
   const events = tallies(status.byEvent);
   const apps = tallies(status.bySoftware);
@@ -71,10 +75,11 @@ export function EddnLiveView({ status, on }: { status: EddnCollectStatusDTO | nu
               </span>
               <span role="cell" className="eddn-tab__where">
                 {r.body ?? r.system ?? "—"}
-                {r.system ? <CopySystemButton system={r.system} /> : null}
+                <CopySystemButton system={r.system} />
+                <ShowOnMapButton system={r.system} {...r.pos} body={r.body} source="Heard on EDDN" />
               </span>
               <span className="dim tiny" role="cell">
-                {r.distanceLy != null ? `${Math.round(r.distanceLy).toLocaleString("en-US")} ly` : ""}
+                {eddnAwayText(here, r)}
               </span>
             </div>
           ))}

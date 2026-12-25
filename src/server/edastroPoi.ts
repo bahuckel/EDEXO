@@ -33,6 +33,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { poiGroup, poiIsOrganic, poiTypeLabel, type PoiGroup } from "../shared/gecCategories.js";
 import { parseCarrierQuery, textMatchesQuery } from "../shared/carrierSearch.js";
+import { decodeEntities } from "../shared/htmlEntities.js";
 import { EDASTRO_USER_AGENT } from "./edastroCarriers.js";
 import { resolveUserSettingsJsonPath } from "./paths.js";
 import type { PoiDataStatusDTO, PoiRowDTO } from "../shared/types.js";
@@ -124,7 +125,7 @@ export function parsePoiJson(text: string): PoiRecord[] {
     out.push({
       key,
       source,
-      name: String(p.name ?? "").trim(),
+      name: decodeEntities(String(p.name ?? "")).trim(),
       system: String(p.galMapSearch ?? "").trim(),
       region: String(p.region ?? "").trim(),
       type,
@@ -134,7 +135,7 @@ export function parsePoiJson(text: string): PoiRecord[] {
       x: x!,
       y: y!,
       z: z!,
-      summary: String(p.summary ?? "").trim(),
+      summary: decodeEntities(String(p.summary ?? "")).trim(),
       rating: Number.isFinite(ratingRaw) && ratingRaw > 0 ? ratingRaw : null,
       url: webUrl(String(p.poiUrl ?? p.galMapUrl ?? "")),
     });
@@ -290,6 +291,9 @@ export function queryPoi(q: PoiQuery): PoiRowDTO[] {
       group: r.group,
       organic: r.organic,
       distanceLy,
+      x: r.x,
+      y: r.y,
+      z: r.z,
       summary: r.summary,
       rating: r.rating,
       url: r.url,

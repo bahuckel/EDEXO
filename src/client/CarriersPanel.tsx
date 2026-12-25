@@ -31,6 +31,9 @@ import { Tooltip } from "./ui/Tooltip";
 import { LoadingNote, RefreshBar } from "./ui/Loading";
 import type { CarrierLiveFixDTO, CarrierQueryResultDTO, CarrierRowDTO } from "@shared/types";
 import { CopySystemButton } from "./CopySystemButton";
+import { ShowOnMapButton } from "./ShowOnMapButton";
+import { useAfterJump } from "./commanderPosition";
+import { useTabInFront } from "./tabs/TabHost";
 import { fmtLyAway } from "@shared/format";
 import { AutoRefreshPick } from "./AutoRefreshPick";
 import { sendJson } from "./http";
@@ -202,8 +205,10 @@ export function CarriersPanel({
   compact = false,
   from = null,
   onPick,
+  closePopup,
 }: {
   compact?: boolean;
+  closePopup?: () => void;
   from?: { x: number; y: number; z: number } | null;
   onPick?: (r: CarrierRowDTO) => void;
 } = {}) {
@@ -280,6 +285,8 @@ export function CarriersPanel({
   useEffect(() => {
     void load();
   }, [load]);
+  // Near the ship: the nearest ones are others after a jump (near a picked point nothing moves).
+  useAfterJump(() => void load(), useTabInFront() && !fromKey);
 
   const fetchFromEdastro = async () => {
     setBusy(true);
@@ -556,6 +563,9 @@ export function CarriersPanel({
                               {moved.system || "unknown"}
                             </strong>
                             <CopySystemButton system={moved.system} />
+                            {onPick ? null : (
+                              <ShowOnMapButton system={moved.system} body={r.callsign} source="Fleet carrier, where Spansh saw it last" closePopup={closePopup} />
+                            )}
                             <div className="dim carriers-was">
                               EDAstro had {r.system || "—"}
                               {r.region ? ` · ${r.region}` : ""}
@@ -565,6 +575,18 @@ export function CarriersPanel({
                           <>
                             {r.system || "—"}
                             <CopySystemButton system={r.system} />
+                            {onPick ? null : (
+                              <ShowOnMapButton
+                                system={r.system}
+                                x={r.x}
+                                y={r.y}
+                                z={r.z}
+                                addr={r.systemAddress}
+                                body={r.name ? `${r.callsign} ${r.name}` : r.callsign}
+                                source="Fleet carrier, where it was last seen"
+                                closePopup={closePopup}
+                              />
+                            )}
                             {r.region && !compact ? <span className="dim"> · {r.region}</span> : null}
                           </>
                         )}

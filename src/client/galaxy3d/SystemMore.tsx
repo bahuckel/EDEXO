@@ -105,7 +105,7 @@ export function SystemMore({ system, ship }: { system: PickedSystem; ship: { x: 
       {a?.pois.slice(0, POIS_SHOWN).map((p) => (
         <p key={p.name} className="g3d-more__poi">
           {p.url ? (
-            <a href={p.url} target="_blank" rel="noreferrer">
+            <a className="carriers-source-link" href={p.url} target="_blank" rel="noreferrer">
               {p.name}
             </a>
           ) : (

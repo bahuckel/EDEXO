@@ -107,7 +107,13 @@ describe("the tab", () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root = createRoot(host);
-    act(() => root.render(<EddnWatchScreen onClose={() => {}} />));
+    act(() =>
+      root.render(
+        <UiFeedbackProvider>
+          <EddnWatchScreen onClose={() => {}} />
+        </UiFeedbackProvider>,
+      ),
+    );
     await act(async () => {
       for (let i = 0; i < 6; i++) await Promise.resolve();
     });

@@ -168,6 +168,7 @@ export function hydrateJournalMergePayload(store: GameStateStore, data: JournalM
   store.visitedSystemNames = null;
   store.bodyKeysBySystem = null;
   store.confirmedVariantsRevision += 1;
+  store.organicLocksRevision += 1;
   // One copy of each list again: the cache wrote the body scans' and the records' lists apart (intern.ts).
   for (const r of store.explorationScans.values()) internParents(r.parents);
   /*

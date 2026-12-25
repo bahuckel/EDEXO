@@ -21,6 +21,8 @@ export interface JumpRow {
   note?: string;
   /** … and where it comes from, in place of "From Spansh's dump". */
   source?: string;
+  /** The system's address, when the row knows it (a system shown from another screen). */
+  addr?: string | null;
 }
 
 /** An element's share as the drawer and the card show it. */

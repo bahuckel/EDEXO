@@ -7,6 +7,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isBool, isNum, isStr, isStrArr, usePersistedState } from "./usePersistedState";
 import { CopySystemButton } from "./CopySystemButton";
+import { ShowOnMapButton } from "./ShowOnMapButton";
+import { useAfterJump } from "./commanderPosition";
+import { useTabInFront } from "./tabs/TabHost";
 import { LoadingNote } from "./ui/Loading";
 import { AutoRefreshPick } from "./AutoRefreshPick";
 import { fmtLyAway } from "@shared/format";
@@ -108,8 +111,10 @@ export function StationsPanel({
   compact = false,
   from = null,
   onPick,
+  closePopup,
 }: {
   compact?: boolean;
+  closePopup?: () => void;
   from?: { x: number; y: number; z: number } | null;
   onPick?: (r: StationRow) => void;
 } = {}) {
@@ -256,6 +261,8 @@ export function StationsPanel({
   useEffect(() => {
     void search();
   }, [search]);
+  // Near the ship: the nearest ones are others after a jump (near a picked point nothing moves).
+  useAfterJump(() => void search(), useTabInFront() && !along && !fromKey);
   // Along a route: searched again when the route or the ship's place on it changes.
   useEffect(() => {
     if (!along || !status?.present) return;
@@ -512,6 +519,9 @@ export function StationsPanel({
                       </td>
                       <td>
                         {r.system} <CopySystemButton system={r.system} />
+                        {onPick ? null : (
+                          <ShowOnMapButton system={r.system} x={r.x} y={r.y} z={r.z} body={r.name} source={r.type || "Station"} closePopup={closePopup} />
+                        )}
                       </td>
                       {alongRows ? (
                         <>

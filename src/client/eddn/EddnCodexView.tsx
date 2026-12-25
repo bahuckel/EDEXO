@@ -6,8 +6,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EddnCodexRowDTO } from "@shared/eddnCollect";
 import { CopySystemButton } from "../CopySystemButton";
-import { csvFileName, downloadCsv, toCsv } from "../csv";
+import { ShowOnMapButton } from "../ShowOnMapButton";
 import { useConfirm, useToast } from "../ui/feedback";
+import { EddnCsvButton, everyRow } from "./EddnCsvButton";
 import { EddnSortHead } from "./EddnSortHead";
 import { eddnCollect, nextEddnSort, type EddnSort } from "./eddnCollectClient";
 import { useTabInFront } from "../tabs/TabHost";
@@ -22,6 +23,8 @@ const HEADS: readonly { key: string; label: string; numeric: boolean; num?: bool
   { key: "place", label: "System / body", numeric: false },
   { key: "count", label: "Heard", numeric: true, num: true },
 ];
+
+const rowKey = (r: EddnCodexRowDTO) => `${r.token}|${r.system ?? ""}|${r.body ?? ""}`;
 
 const CSV = [
   { label: "First heard (UTC)", value: (r: EddnCodexRowDTO) => r.firstAt },
@@ -114,13 +117,11 @@ export function EddnCodexView() {
           <span>Only new in their region</span>
         </label>
         {data && data.rows.length ? (
-          <button
-            type="button"
-            className="btn-top-neutral ui-btn ui-btn--secondary ui-btn--sm"
-            onClick={() => downloadCsv(csvFileName("EDDN codex ledger"), toCsv(data.rows, CSV))}
-          >
-            Export CSV
-          </button>
+          <EddnCsvButton
+            name="EDDN codex ledger"
+            columns={CSV}
+            rows={() => everyRow((n, size) => eddnCollect.codex({ q, new: newOnly, sort: sort.key, dir: sort.dir, page: n, size }), rowKey)}
+          />
         ) : null}
         {all > 0 ? (
           <button type="button" className="btn-top-neutral ui-btn ui-btn--secondary ui-btn--sm" onClick={() => void empty()}>
@@ -160,7 +161,7 @@ export function EddnCodexView() {
           </thead>
           <tbody>
             {data.rows.map((r) => (
-              <tr key={`${r.token}|${r.system ?? ""}|${r.body ?? ""}`}>
+              <tr key={rowKey(r)}>
                 <td className="dim tiny">{`${r.firstAt.slice(5, 10)} ${r.firstAt.slice(11, 16)}`}</td>
                 <td>
                   {r.name}
@@ -170,7 +171,8 @@ export function EddnCodexView() {
                 <td>
                   <span className="eddn-tab__where">
                     {r.body ?? r.system ?? "—"}
-                    {r.system ? <CopySystemButton system={r.system} /> : null}
+                    <CopySystemButton system={r.system} />
+                    <ShowOnMapButton system={r.system} body={r.body} source={`Codex entry heard on EDDN: ${r.name}`} />
                   </span>
                 </td>
                 <td className="num">{r.count.toLocaleString("en-US")}</td>

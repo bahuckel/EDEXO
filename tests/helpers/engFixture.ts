@@ -4,11 +4,12 @@
  * into, and a fetch that answers the tab's requests.
  */
 import { readFileSync } from "node:fs";
-import { act, type ReactElement } from "react";
+import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { vi } from "vitest";
 import { newEngineering, type EngModule, type EngShip } from "@shared/engineeringState";
 import type { EngData, EngReply } from "../../src/client/engineering/engData";
+import { UiFeedbackProvider } from "../../src/client/ui/feedback";
 
 /** A fresh copy of data/engineering/engineering.json (a test may give engineers a position). */
 export const engData = (): EngData => JSON.parse(readFileSync("data/engineering/engineering.json", "utf8")) as EngData;
@@ -52,7 +53,7 @@ export function mount(): { host: HTMLDivElement; render: (el: ReactElement) => v
   const root: Root = createRoot(host);
   return {
     host,
-    render: (el) => act(() => root.render(el)),
+    render: (el) => act(() => root.render(createElement(UiFeedbackProvider, null, el))),
     unmount: () => {
       act(() => root.unmount());
       host.remove();

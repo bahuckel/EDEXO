@@ -91,11 +91,16 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
     const r = jumpById.get(selection.id) ?? (jumpPicked?.id === selection.id ? jumpPicked : null);
     return r ? (
       <div>
-        <h2 className="g3d-panel__name">{r.body}</h2>
-        <p className="g3d-panel__meta">
-          {r.system} <CopySystemButton system={r.system} />
-        </p>
-        <p>{jumpLine(r)}</p>
+        {/* A system shown from another screen has no body of its own: its name once. */}
+        <h2 className="g3d-panel__name">
+          {r.body} {r.body === r.system ? <CopySystemButton system={r.system} /> : null}
+        </h2>
+        {r.body === r.system ? null : (
+          <p className="g3d-panel__meta">
+            {r.system} <CopySystemButton system={r.system} />
+          </p>
+        )}
+        {jumpLine(r) ? <p>{jumpLine(r)}</p> : null}
         <p className="dim">
           {[
             r.type,

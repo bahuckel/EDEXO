@@ -7,6 +7,7 @@ import { showPickedSystem } from "./tabs/tabStore";
 import { usePersistedState } from "./usePersistedState";
 import { footConfirmationLabel } from "@shared/footConfirmationLabel";
 import { CopySystemButton } from "./CopySystemButton";
+import { ShowOnMapButton } from "./ShowOnMapButton";
 import {
   Column,
   DiscoveriesLayout,
@@ -20,14 +21,14 @@ import { ScrollArea } from "./ui/ScrollArea";
 import { InfoPopover } from "./ui/Tooltip";
 import { ModalHead } from "./ui/ModalHead";
 import { useModal, useScreenRole } from "./ui/useModal";
-import { LoadingNote } from "./ui/Loading";
-import type { DiscoveriesDTO, FootScannedEntry } from "@shared/types";
+import { LoadingNote, RefreshBar } from "./ui/Loading";
+import type { DiscoveriesDTO, OwnFindEntry } from "@shared/types";
 import { readableAtmosphereType } from "@shared/atmosphereLabel";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "./ui/EmptyState";
 
 /**
- * Everything the commander has actually confirmed on foot.
+ * Every species the commander has found on a body, on foot or with the composition scanner.
  *
  * **The search (A1).** This opened with a line explaining where the records come from — a mechanism
  * described to somebody who has already opened the panel and therefore already trusts it. The owner
@@ -69,12 +70,15 @@ function writeDiscoveriesPref(pref: { view: DiscoveriesView; layout: Discoveries
   }
 }
 
+const temperatures = (e: OwnFindEntry): string =>
+  e.tempBandMinK != null && e.tempBandMaxK != null ? `${e.tempBandMinK.toFixed(0)} · ${e.tempBandMaxK.toFixed(0)}` : "—";
+
 /** The Exobiology tab as a list — the same records as the cards, one row each. */
 function exobiologyColumns(
-  onNavigateEntry: ((e: FootScannedEntry) => void) | undefined,
+  onNavigateEntry: ((e: OwnFindEntry) => void) | undefined,
   onClose: () => void,
-): Column<FootScannedEntry>[] {
-  const species = (e: FootScannedEntry) =>
+): Column<OwnFindEntry>[] {
+  const species = (e: OwnFindEntry) =>
     e.variantLocalised || [e.genusLocalised, e.speciesLocalised].filter(Boolean).join(" ") || "—";
   return [
     {
@@ -99,6 +103,7 @@ function exobiologyColumns(
             e.bodyName
           )}
           <CopySystemButton system={e.starSystem} />
+          <ShowOnMapButton system={e.starSystem} addr={e.systemAddress} body={e.bodyName} source="From your exobiology" closePopup={onClose} />
         </>
       ),
     },
@@ -120,7 +125,7 @@ function exobiologyColumns(
       value: (e) => e.confirmationSource ?? null,
       render: (e) => footConfirmationLabel(e.confirmationSource),
     },
-    { key: "planet", label: "Planet", value: (e) => e.planetClass, render: (e) => e.planetClass },
+    { key: "planet", label: "Planet", value: (e) => e.planetClass || null, render: (e) => e.planetClass || "—" },
     {
       key: "atmo",
       label: "Atmosphere",
@@ -132,7 +137,7 @@ function exobiologyColumns(
       label: "Temperature (K)",
       numeric: true,
       value: (e) => e.tempBandMinK,
-      render: (e) => `${e.tempBandMinK.toFixed(0)} · ${e.tempBandMaxK.toFixed(0)}`,
+      render: temperatures,
     },
     {
       key: "when",
@@ -150,9 +155,9 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
   onNavigateEntry,
   onNavigateSystem,
 }: {
-  entries: FootScannedEntry[];
+  entries: OwnFindEntry[];
   onClose: () => void;
-  onNavigateEntry?: (e: FootScannedEntry) => void;
+  onNavigateEntry?: (e: OwnFindEntry) => void;
   onNavigateSystem?: (systemAddress: number, bodyKey?: string) => void;
 }) {
   /*
@@ -160,12 +165,11 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
 
     ~14,000 scanned bodies would be on every websocket tick to serve a panel that is shut almost all
     of the time, so `/api/discoveries` builds them when a tab is first opened and they are kept for
-    as long as the dialog is. Reopening asks again, which is what makes a freshly scanned system
-    appear without a restart.
+    as long as the dialog is. As a tab of the app it can stay open all day, so "Refresh" asks for the
+    list again, the old one staying on screen meanwhile.
 
-    One list per tab (1.4.4 plan §1a, target 3): all three were 31.5 MB on every open for a commander
-    with 37,773 bodies, the bodies 23.4 MB of it; the Systems or Stars tab now fetches 3-4 MB, and
-    each list once per dialog.
+    One list per tab: all three were 31.5 MB on every open for a commander with 37,773 bodies, the
+    bodies 23.4 MB of it; the Systems or Stars tab fetches 3-4 MB.
   */
   const [view, setViewState] = useState<DiscoveriesView>(() => readDiscoveriesPref().view);
   const [layout, setLayoutState] = useState<DiscoveriesLayout>(() => readDiscoveriesPref().layout);
@@ -199,10 +203,12 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
   );
   const exoColumns = useMemo(() => exobiologyColumns(onNavigateEntry, onClose), [onNavigateEntry, onClose]);
   const [discoveries, setDiscoveries] = useState<DiscoveriesDTO | null>(null);
-  const [loadedLists, setLoadedLists] = useState<ReadonlySet<DiscoveriesTab>>(() => new Set());
-  const [discoveriesError, setDiscoveriesError] = useState<string | null>(null);
+  /** When each list was built; a list without one has not been read (or is out of date since another was refreshed). */
+  const [builtAt, setBuiltAt] = useState<Partial<Record<DiscoveriesTab, string>>>({});
+  const [listErrors, setListErrors] = useState<Partial<Record<DiscoveriesTab, string>>>({});
+  const [reading, setReading] = useState<ReadonlySet<DiscoveriesTab>>(() => new Set());
   // A list asked for is kept when it arrives even if the tab changed meanwhile (it is keyed by list), and not asked
-  // for twice: leaving a tab mid-fetch and coming back fetched the 23 MB Bodies list again (review R29).
+  // for twice: leaving a tab mid-fetch and coming back fetched the 23 MB Bodies list again.
   const inFlight = useRef(new Set<DiscoveriesTab>());
   const mounted = useRef(true);
   useEffect(() => {
@@ -211,29 +217,43 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
       mounted.current = false;
     };
   }, []);
-  useEffect(() => {
-    if (view === "species" || loadedLists.has(view) || discoveriesError || inFlight.current.has(view)) return;
-    const list = view;
+  const readList = useCallback(async (list: DiscoveriesTab) => {
+    if (inFlight.current.has(list)) return;
     inFlight.current.add(list);
-    void (async () => {
-      try {
-        const r = await fetch(`/api/discoveries?list=${list}`);
-        if (!r.ok) throw new Error(r.statusText || `HTTP ${r.status}`);
-        const j = (await r.json()) as DiscoveriesDTO;
-        if (!mounted.current) return;
-        setDiscoveries((prev) => ({
-          ...(prev ?? { generatedAt: j.generatedAt, systems: [], bodies: [], stars: [] }),
-          generatedAt: j.generatedAt,
-          [list]: j[list],
-        }));
-        setLoadedLists((prev) => new Set(prev).add(list));
-      } catch (e) {
-        if (mounted.current) setDiscoveriesError(e instanceof Error ? e.message : "Could not read your journals.");
-      } finally {
-        inFlight.current.delete(list);
-      }
-    })();
-  }, [view, loadedLists, discoveriesError]);
+    setReading(new Set(inFlight.current));
+    let error: string | undefined;
+    try {
+      const r = await fetch(`/api/discoveries?list=${list}`);
+      if (!r.ok) throw new Error(r.statusText || `HTTP ${r.status}`);
+      const j = (await r.json()) as DiscoveriesDTO;
+      if (!mounted.current) return;
+      setDiscoveries((prev) => ({
+        ...(prev ?? { generatedAt: j.generatedAt, systems: [], bodies: [], stars: [] }),
+        generatedAt: j.generatedAt,
+        [list]: j[list],
+      }));
+      setBuiltAt((prev) => ({ ...prev, [list]: j.generatedAt }));
+    } catch (e) {
+      error = e instanceof Error ? e.message : "Could not read your journals.";
+    } finally {
+      inFlight.current.delete(list);
+    }
+    if (!mounted.current) return;
+    setReading(new Set(inFlight.current));
+    setListErrors((prev) => ({ ...prev, [list]: error }));
+  }, []);
+  // A failed read waits for "Try again": asking by itself would repeat a 23 MB request against a server in trouble.
+  useEffect(() => {
+    if (view !== "species" && !builtAt[view] && !listErrors[view]) void readList(view);
+  }, [view, builtAt, listErrors, readList]);
+  /** This list now; the other two when their tab is next opened. */
+  const refresh = () => {
+    if (view === "species") return;
+    const kept = view;
+    setBuiltAt((prev) => (prev[kept] ? { [kept]: prev[kept] } : {}));
+    setListErrors({});
+    void readList(kept);
+  };
   /*
     `useModal` focuses the first focusable in the dialog, which is the close button — right for
     every other dialog in the app, wrong for one whose whole purpose is now a search box. So it
@@ -255,7 +275,7 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
     return entries.filter(
       (e) =>
         fuzzyRankAny(
-          [e.starSystem, e.bodyName, e.genusLocalised, e.speciesLocalised, e.variantLocalised],
+          [e.starSystem, e.bodyName, e.genusLocalised, e.speciesLocalised, e.variantLocalised, footConfirmationLabel(e.confirmationSource)],
           q,
         ) != null,
     );
@@ -301,7 +321,18 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
                   </button>
                 ))}
               </div>
-              {/* List by default everywhere; cards on request (owner, 2026-09-25). */}
+              {view !== "species" && builtAt[view] ? (
+                <button
+                  type="button"
+                  className="btn-top-neutral ui-btn ui-btn--secondary ui-btn--sm"
+                  disabled={reading.has(view)}
+                  title={`This list was read at ${new Date(builtAt[view]).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}: read it again, with what you have scanned since`}
+                  onClick={refresh}
+                >
+                  {reading.has(view) ? "Reading…" : "Refresh"}
+                </button>
+              ) : null}
+              {/* List by default everywhere; cards on request. */}
               <div className="disc-layout" role="group" aria-label="View">
                 {(
                   [
@@ -325,18 +356,24 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
         />
         <div className="modal-body modal-body--my-exo">
           {view !== "species" ? (
-            discoveriesError ? (
-              <EmptyState tone="error">{discoveriesError}</EmptyState>
-            ) : !discoveries || !loadedLists.has(view) ? (
-              <LoadingNote className="disc-empty" label="Reading your journals…" detail="Every system and body you have scanned." />
-            ) : (
-              <DiscoveriesTables
-                data={discoveries}
-                tab={view}
-                layout={layout}
-                onNavigateSystem={navigateSystem}
-              />
-            )
+            <>
+              {listErrors[view] && !reading.has(view) ? (
+                <EmptyState tone="error">
+                  This list could not be read ({listErrors[view]}).{" "}
+                  <button type="button" className="fdb-chip" onClick={() => void readList(view)}>
+                    Try again
+                  </button>
+                </EmptyState>
+              ) : null}
+              {discoveries && builtAt[view] ? (
+                <>
+                  <RefreshBar active={reading.has(view)} />
+                  <DiscoveriesTables data={discoveries} tab={view} layout={layout} onNavigateSystem={navigateSystem} closePopup={onClose} />
+                </>
+              ) : reading.has(view) || !listErrors[view] ? (
+                <LoadingNote className="disc-empty" label="Reading your journals…" detail="Every system and body you have scanned." />
+              ) : null}
+            </>
           ) : (
             <>
               <div className="my-exo-search">
@@ -346,7 +383,7 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
                   className="my-exo-search-input"
                   value={query}
                   placeholder="Search system, planet, genus or species…"
-                  aria-label="Search your foot scans"
+                  aria-label="Search your finds"
                   onChange={(ev) => setQuery(ev.target.value)}
                 />
                 <span className="my-exo-search-count dim tiny">
@@ -354,16 +391,14 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
                 </span>
                 <InfoPopover title="My exobiology" label="Where these records come from">
                   <p>
-                    From your merged journals: a <code>ScanOrganic</code> Sample or Analyse, paired with the
-                    detailed <code>Scan</code> of the body it happened on.
-                  </p>
-                  <p>
-                    Stored in <code>data/foot_scanned.json</code>, on this machine.
+                    From your journals: every species scanned on foot (<strong>Analysed</strong>, <strong>Sampled</strong>{" "}
+                    or <strong>Logged</strong>, how far you got), and every one you named only with the composition
+                    scanner (<strong>Comp scan</strong>), with the body it grows on.
                   </p>
                 </InfoPopover>
               </div>
               {entries.length === 0 ? (
-                <p className="dim">No foot-catalog entries yet.</p>
+                <p className="dim">Nothing found yet.</p>
               ) : shown.length === 0 ? (
                 <p className="dim">Nothing here matches “{query.trim()}”.</p>
               ) : layout === "list" ? (
@@ -377,8 +412,8 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
                     )
                   }
                   rowKey={(e) => e.id}
-                  csvName="exobiology scanned on foot"
-                  empty="No foot-catalog entries yet."
+                  csvName="exobiology found"
+                  empty="Nothing found yet."
                   resetKey={query}
                 />
               ) : (
@@ -431,6 +466,7 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
                         >
                           {e.starSystem || "—"}
                           <CopySystemButton system={e.starSystem} />
+                          <ShowOnMapButton system={e.starSystem} addr={e.systemAddress} body={e.bodyName} source="From your exobiology" closePopup={onClose} />
                         </div>
                         <dl className="my-exo-card-facts">
                           <div className="my-exo-card-fact">
@@ -456,7 +492,7 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
                           </div>
                           <div className="my-exo-card-fact">
                             <dt>Planet</dt>
-                            <dd>{e.planetClass}</dd>
+                            <dd>{e.planetClass || "—"}</dd>
                           </div>
                           <div className="my-exo-card-fact">
                             <dt>Atmosphere</dt>
@@ -465,7 +501,7 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
                           <div className="my-exo-card-fact my-exo-card-fact--wide">
                             <dt>Temperature (K)</dt>
                             <dd className="tab">
-                              {e.tempBandMinK.toFixed(0)} · {e.tempBandMaxK.toFixed(0)}
+                              {temperatures(e)}
                             </dd>
                           </div>
                         </dl>
@@ -494,15 +530,16 @@ function MyDiscoveriesHelp() {
     <>
       <p>
         Everything you have scanned, from your own journals on this machine. <strong>Exobiology</strong> is
-        every species you have confirmed on foot: a <code>ScanOrganic</code> Sample or Analyse paired with the
-        detailed scan of the body it happened on. <strong>Systems</strong>, <strong>Bodies</strong> and{" "}
+        every species you have found on a body, on foot or with the composition scanner; <strong>From</strong> says
+        which. <strong>Systems</strong>, <strong>Bodies</strong> and{" "}
         <strong>Stars</strong> are every system, body and star your journals hold.
       </p>
       <p>
         Search to narrow a tab, and click a column heading to sort by it. Long lists show their first rows; narrow
         the search to reach the rest; <strong>Export CSV</strong> on the Exobiology list saves every row.{" "}
         <strong>List</strong> and <strong>Cards</strong> switch the layout, and the
-        last tab and layout are remembered.
+        last tab and layout are remembered. <strong>Refresh</strong> reads Systems, Bodies or Stars again, with what you
+        have scanned since the list was made.
       </p>
     </>
   );

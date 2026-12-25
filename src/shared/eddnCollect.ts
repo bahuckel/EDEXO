@@ -350,6 +350,8 @@ export interface EddnCollectRecentDTO {
   what: string;
   rules: string[];
   distanceLy: number | null;
+  /** Where its system is, when the message said. */
+  pos?: { x: number; y: number; z: number } | null;
 }
 
 export interface EddnCollectStatusDTO {
@@ -369,6 +371,8 @@ export interface EddnBodyRowDTO {
   key: string;
   system: string | null;
   body: string | null;
+  /** Where its system is, when the message said. */
+  pos?: { x: number; y: number; z: number } | null;
   values: EddnFieldValues;
   rules: string[];
   keptAt: string;

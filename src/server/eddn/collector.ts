@@ -98,6 +98,8 @@ export interface CollectorDeps {
 export const KEPT_MAX = 20_000;
 export const CODEX_ROWS_MAX = 30_000;
 const RECENT_MAX = 60;
+/** The most rows of a list one request gives (the CSV export reads them all, this many at a time). */
+const PAGE_MAX = 5000;
 const TALLY_KEYS_MAX = 200;
 const SYSTEMS_MAX = 50_000;
 const SCORE_DAYS = 90;
@@ -373,9 +375,10 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
 
   const rowOf = (k: KeptBody): EddnBodyRowDTO => {
     const v = values(k.body, k.codex);
-    v.distanceFromYouLy = k.distanceLy ?? v.distanceFromYouLy ?? null;
+    // From where the commander is now; from where they were when it was heard while either place is unknown.
+    v.distanceFromYouLy = v.distanceFromYouLy ?? k.distanceLy ?? null;
     v.software = k.software;
-    return { key: k.body.key, system: k.body.system, body: k.body.body, values: v, rules: ruleNames(k.rules), keptAt: k.keptAt, lastAt: k.body.lastAt };
+    return { key: k.body.key, system: k.body.system, body: k.body.body, pos: k.body.pos, values: v, rules: ruleNames(k.rules), keptAt: k.keptAt, lastAt: k.body.lastAt };
   };
 
   /* ---- the pipeline ---- */
@@ -390,7 +393,7 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
       const v = values(have.body, have.codex);
       const d = eddnDecide(rules, v);
       for (const id of d.kept) if (!have.rules.includes(id)) have.rules.push(id);
-      pushRecent({ at: new Date(now()).toISOString(), kind: "updated", key: b.key, system: b.system, body: b.body, what: `${trigger}: ${what(v)}`, rules: ruleNames(have.rules), distanceLy: have.distanceLy });
+      pushRecent({ at: new Date(now()).toISOString(), kind: "updated", key: b.key, system: b.system, body: b.body, what: `${trigger}: ${what(v)}`, rules: ruleNames(have.rules), distanceLy: have.distanceLy, pos: b.pos });
       changed();
       return;
     }
@@ -419,7 +422,7 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
     pending.delete(b.key);
     while (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value!);
     for (const id of d.kept) bump(id);
-    pushRecent({ at: k.keptAt, kind: "kept", key: b.key, system: b.system, body: b.body, what: what(v), rules: ruleNames(d.kept), distanceLy: k.distanceLy });
+    pushRecent({ at: k.keptAt, kind: "kept", key: b.key, system: b.system, body: b.body, what: what(v), rules: ruleNames(d.kept), distanceLy: k.distanceLy, pos: b.pos });
     for (const id of d.kept) {
       const r = rules.find((x) => x.id === id);
       if (r?.notify) deps.notify?.(r, k, what(v));
@@ -719,7 +722,7 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
         q.dir ??
         (sort === "keptAt" || sort === "lastAt" ? -1 : field?.type === "number" || field?.type === "boolean" ? (NEAREST_FIRST.has(sort) ? 1 : -1) : 1);
       rows.sort((a, b) => compareSort(key(a), key(b), dir));
-      const size = Math.min(500, Math.max(1, q.size ?? 100));
+      const size = Math.min(PAGE_MAX, Math.max(1, q.size ?? 100));
       const page = Math.max(0, q.page ?? 0);
       const total = rows.length;
       rows = rows.slice(page * size, page * size + size);
@@ -781,7 +784,7 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
                     : r.firstAt;
       const dir = q.dir ?? (sort === "name" || sort === "region" || sort === "place" ? 1 : -1);
       rows.sort((a, b) => compareSort(key(a), key(b), dir));
-      const size = Math.min(500, Math.max(1, q.size ?? 100));
+      const size = Math.min(PAGE_MAX, Math.max(1, q.size ?? 100));
       const page = Math.max(0, q.page ?? 0);
       return {
         total: rows.length,

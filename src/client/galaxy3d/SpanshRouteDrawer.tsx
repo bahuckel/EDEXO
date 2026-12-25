@@ -437,7 +437,7 @@ export function SpanshRouteDrawer({
             {route.totalJumps.toLocaleString("en-US")} jump{route.totalJumps === 1 ? "" : "s"}
             {route.rangeLy ? ` at ${route.rangeLy} ly` : ""}.{" "}
             {route.url ? (
-              <a href={route.url} target="_blank" rel="noopener noreferrer">
+              <a className="carriers-source-link" href={route.url} target="_blank" rel="noopener noreferrer">
                 Open on Spansh
               </a>
             ) : (

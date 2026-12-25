@@ -86,6 +86,12 @@ export class GameStateJournalFields {
    * alone is not a safe signature.
    */
   explorationScansRevision = 0;
+
+  /** Moves each time the store is emptied to be read again: work that ran across it has seen half a store. */
+  timesEmptied = 0;
+
+  /** Moves when a scan, on foot or by the composition scanner, names a species on a body (ownFinds.ts). */
+  organicLocksRevision = 0;
   /**
    * What cartographic data has actually paid, per system.
    *

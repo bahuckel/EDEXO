@@ -73,6 +73,10 @@ export interface PoiRowDTO {
   group: string;
   organic: boolean;
   distanceLy: number | null;
+  /** Where it is, for the galaxy map. */
+  x?: number;
+  y?: number;
+  z?: number;
   /** At most 200 characters. The full description stays on EDAstro's own page — see `url`. */
   summary: string;
   /** 1.07 to 9.3 where the catalogue has one; null for every GMP row. */

@@ -12,6 +12,7 @@ import {
   type EddnScoreRowDTO,
 } from "@shared/eddnCollect";
 import { isGiantStarType, starTypeLabel } from "@shared/starTypeNames";
+import { lyFrom, type Place } from "../commanderPosition";
 
 export interface EddnBodyDetail extends EddnBodyRowDTO {
   codex: { token: string; name: string; biology: boolean; region: string | null; newInRegion: boolean; at: string }[];
@@ -88,6 +89,12 @@ export const eddnCollect = {
     getJson<{ total: number; all?: number; rows: EddnCodexRowDTO[] }>(`/api/eddn/collect/codex${qs({ ...q, dir: dirText(q.dir) })}`),
   scoreboard: (days: number) => getJson<EddnScoreboard>(`/api/eddn/collect/scoreboard${qs({ days })}`),
 };
+
+/** "1,234 ly" from where the commander is now; empty when that is not known. */
+export function eddnAwayText(here: Place | null | undefined, r: { pos?: Place | null; distanceLy: number | null }): string {
+  const ly = lyFrom(here, r.pos, r.distanceLy);
+  return ly == null ? "" : `${Math.round(ly).toLocaleString("en-US")} ly`;
+}
 
 const FIELD = new Map(EDDN_FIELDS.map((f) => [f.key, f]));
 

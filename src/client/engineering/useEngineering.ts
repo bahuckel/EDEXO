@@ -214,7 +214,32 @@ export function useShoppingList(canSave: boolean) {
     };
   }, []);
   const writable = canSave && loaded;
-  const put = useCallback((next: ListItem[]) => void sendJson("/api/engineering/list", { items: next }, { method: "PUT" }).catch(() => {}), []);
+  /*
+    One save at a time, the newest list last: two on their way at once could land in either order. A save that failed
+    is said on the screen (`saveFailed`), which offers `saveAgain`; the next change saves the whole list too.
+  */
+  const [saveFailed, setSaveFailed] = useState(false);
+  const waiting = useRef<ListItem[] | null>(null);
+  const saving = useRef(false);
+  const put = useCallback((next: ListItem[]) => {
+    waiting.current = next;
+    if (saving.current) return;
+    saving.current = true;
+    void (async () => {
+      let ok = true;
+      while (waiting.current) {
+        const list = waiting.current;
+        waiting.current = null;
+        ok = await sendJson("/api/engineering/list", { items: list }, { method: "PUT" }).then(
+          (r) => r.ok,
+          () => false,
+        );
+      }
+      saving.current = false;
+      setSaveFailed(!ok);
+    })();
+  }, []);
+  const saveAgain = useCallback(() => put(items), [put, items]);
   const save = useCallback(
     (next: ListItem[]) => {
       setItems(next);
@@ -254,7 +279,7 @@ export function useShoppingList(canSave: boolean) {
     },
     [writable, put],
   );
-  return { items, save, add, addMany, remove, loaded, failed };
+  return { items, save, add, addMany, remove, loaded, failed, saveFailed, saveAgain };
 }
 
 /** Why the list cannot be changed here, in words for a disabled button's title; null when it can. */

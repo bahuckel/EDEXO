@@ -110,7 +110,7 @@ describe("the panel's buttons", () => {
     await act(async () => button("Open in system map").click());
     expect(asked).toContain(`POST /api/ui/view-system {"systemAddress":123,"starSystem":"${NAME}"}`);
     expect(tabStore.get()).toMatchObject({ tabs: ["systemMap"], active: "systemMap" });
-    await act(async () => button("Show on the main screen").click());
+    await act(async () => button("Show on main screen").click());
     expect(tabStore.get().active).toBe("main");
   });
 

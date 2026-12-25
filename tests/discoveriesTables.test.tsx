@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import { DiscoveriesTables } from "../src/client/DiscoveriesTables";
+import { UiFeedbackProvider } from "../src/client/ui/feedback";
 import type {
   DiscoveriesDTO,
   DiscoveryBodyRow,
@@ -111,7 +112,7 @@ function render(data: DiscoveriesDTO, tab: "systems" | "bodies" | "stars") {
   document.body.appendChild(host);
   const root = createRoot(host);
   act(() => {
-    root.render(<DiscoveriesTables data={data} tab={tab} />);
+    root.render(<UiFeedbackProvider><DiscoveriesTables data={data} tab={tab} /></UiFeedbackProvider>);
   });
   // The chip rows fold behind their labels (owner, 2026-10-04); the tests below want them open.
   for (const b of host.querySelectorAll<HTMLButtonElement>("button.disc-chip-toggle[aria-expanded='false']")) act(() => b.click());
@@ -514,7 +515,7 @@ describe("clicking a body opens it (code review A13, 2026-09-27)", () => {
     const root = createRoot(host);
     act(() =>
       root.render(
-        <DiscoveriesTables data={DATA} tab="bodies" onNavigateSystem={(...a) => calls.push(a)} />,
+        <UiFeedbackProvider><DiscoveriesTables data={DATA} tab="bodies" onNavigateSystem={(...a) => calls.push(a)} /></UiFeedbackProvider>,
       ),
     );
     const link = [...host.querySelectorAll<HTMLButtonElement>("button.disc-link")].find(

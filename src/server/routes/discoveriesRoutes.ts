@@ -209,13 +209,14 @@ export function registerDiscoveriesRoutes(
     res.type("image/jpeg").send(readFileSync(file));
   });
 
-  app.get("/api/first-discovery-backlog", (_req, res) => {
+  /** The last finished list at once; `?have=<its computedAt>`: a newer one when it is ready, without starting one. */
+  app.get("/api/first-discovery-backlog", (req, res) => {
     perfCount("http.firstDiscoveryBacklog");
     if (!opts.getFirstDiscoveryBacklog) {
       res.status(404).json({ error: "no journal store behind this build" });
       return;
     }
-    Promise.resolve(opts.getFirstDiscoveryBacklog())
+    Promise.resolve(opts.getFirstDiscoveryBacklog(req.query.have ? String(req.query.have) : undefined))
       .then((dto) => res.json(dto))
       .catch((e: unknown) => {
         console.warn(`ED Exo Compare — first-discovery backlog failed: ${String(e)}`);

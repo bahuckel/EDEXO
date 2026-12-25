@@ -14,7 +14,7 @@ import { appViewUrl } from "./appViews.js";
 import { getCachedPrices, getCachedSpeciesDatabase, loadSpeciesDatabase } from "./speciesDb.js";
 import { writeExoDataAlertFixFiles } from "./exoDataAlertFix.js";
 import { buildDiscoveries } from "./discoveries.js";
-import { getProjectRoot, resolveExoOutlierLogPath, resolveStarChecksPath } from "./paths.js";
+import { getProjectRoot, resolveBacklogListPath, resolveExoOutlierLogPath, resolveStarChecksPath } from "./paths.js";
 import { searchEdsmSystemsByName } from "./edsmSystemHydration.js";
 import { searchSpanshSystemsByName } from "./spanshSystemHydration.js";
 import {
@@ -22,6 +22,7 @@ import {
   backlogMap,
   firstDiscoveryBacklogSliced,
   firstDiscoveryBacklogWithDistance,
+  keepBacklogIn,
 } from "./firstDiscoveryBacklog.js";
 import { galaxySpeciesCatalogue, galaxyValueSearch } from "./galaxyValueSearch.js";
 import { galaxyBodyScan, galaxyRegions } from "./galaxyBodyScan.js";
@@ -46,6 +47,7 @@ import type { BootContext } from "./edexoBootContext.js";
 /** The listener, the snapshot and status, the commander and the galaxy searches. */
 function journalAndGalaxyOptions(ctx: BootContext) {
   const { store } = ctx;
+  keepBacklogIn(resolveBacklogListPath(), () => ctx.journal.bootProgress() != null);
   return {
     backup: ctx.backupService,
     port: ctx.port,
@@ -56,7 +58,7 @@ function journalAndGalaxyOptions(ctx: BootContext) {
     getStatus: ctx.getStatus,
     getCommanders: () => ctx.commanderWatch.state(),
     getCommanderPosition: () => store.commanderPos,
-    getFirstDiscoveryBacklog: () => firstDiscoveryBacklogWithDistance(store),
+    getFirstDiscoveryBacklog: (have) => firstDiscoveryBacklogWithDistance(store, have),
     getBacklogMap: async () => backlogMap(store, await firstDiscoveryBacklogSliced(store)),
     // Biology priced from the backlog's ranges (GitHub issue 3); the Stars list has none to price.
     getDiscoveries: async (only) =>

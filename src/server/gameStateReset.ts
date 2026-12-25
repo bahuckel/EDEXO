@@ -49,6 +49,8 @@ export function resetExobiologyTracking(s: GameStateStore): void {
  * DSS physical slack percents are user prefs and are intentionally preserved.
  */
 export function resetAll(s: GameStateStore): void {
+  s.timesEmptied += 1;
+  s.organicLocksRevision += 1;
   // The journal Maps and Sets the cache carries, from its one table (gameStatePayload.ts CACHED_MAPS / CACHED_SETS).
   for (const k of CACHED_MAPS) s[k].clear();
   for (const k of CACHED_SETS) s[k].clear();

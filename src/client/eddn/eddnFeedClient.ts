@@ -13,7 +13,9 @@ export interface EddnFeedRow {
   body: string | null;
   text: string;
   software: string | null;
+  /** When the row was asked for; `pos` tells it from where the commander is now. */
   distanceLy: number | null;
+  pos?: { x: number; y: number; z: number } | null;
 }
 
 export interface EddnFeedPage {

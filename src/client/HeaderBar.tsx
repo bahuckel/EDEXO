@@ -12,7 +12,7 @@ import { useValueFlash } from "./ui/useValueFlash";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, ReactNode } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import type { EncyclopediaSpawnCompare } from "./EncyclopediaModal";
-import type { AppSnapshot, FootScannedEntry, NotableBodyInfo } from "@shared/types";
+import type { AppSnapshot, OwnFindEntry, NotableBodyInfo } from "@shared/types";
 import { useFeederStatus } from "./FeederStatusPanel";
 import { ExoDataAlertsHeaderHub } from "./ExoDataAlertsHub";
 import { NoticesBell } from "./NoticesBell";
@@ -69,7 +69,7 @@ export const HeaderBar = memo(function HeaderBar({
   connected: boolean;
   /** Drawn from the last load's copy while the live state is on its way (headerCache.ts). */
   connecting?: boolean;
-  onFootCatalogNavigate?:(e: FootScannedEntry) => void;
+  onFootCatalogNavigate?:(e: OwnFindEntry) => void;
   onDiscoveriesNavigate?: (systemAddress: number, bodyKey?: string) => void;
   onGoToBioBody?: (bodyKey: string) => void;
   encyclopediaSpawnCompare: EncyclopediaSpawnCompare | null;

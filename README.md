@@ -192,13 +192,15 @@ off until you turn it on.
 ### Screens
 
 They open as tabs (Ctrl+Tab, Ctrl+W, drag a tab out into its own window, Shift+F1 / Shift+F2 from the
-game) or as pop-ups if Tab view is off.
+game) or as pop-ups if Tab view is off. The lists measure from where you are now, so their distances move with
+every jump, and the map pin beside a system's name shows it on the galaxy map.
 
-- **My discoveries**: every species, body, system and star in your journals, sortable and filterable
+- **My discoveries**: every species (on foot or by composition scan), body, system and star in your journals, sortable and filterable
   (body features such as small bodies, fast orbits, shepherd moons; stars that almost touch, systems that share one
   position), as a list or cards, with CSV
   export.
-- **Unfinished business**: the biology you left behind and what it was worth.
+- **Unfinished business**: the biology you left behind and what it was worth; your last list is there at once while
+  a newer one is made.
 - **System map**: every body by class with orbits, rings and moons (a scanned planet's rings at their real spacing,
   coloured by class), stars with their spots, coronas and jets, a giant the larger the larger it really is, asteroid
   belts where they lie between the planets, terraformables, the biology worth chasing, and a _GGG ladder_ drawer for where a gas giant

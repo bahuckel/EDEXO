@@ -3,7 +3,7 @@
   "Next boxel" focus), the neutron route, the Jumponium and finder markers, and the finder's "A system" (1.4.4
   refactor: GalaxyMap3D.tsx's effects, moved as they were and called in the same order).
 */
-import { GALAXY_FLY_EVENT, takeGalaxyFly } from "../galaxyFlyRequest";
+import { onGalaxyFly } from "../galaxyFlyRequest";
 import { useEffect, useRef, useState } from "react";
 import type { EngineStats, Selection } from "../galaxy3d/GalaxyEngine";
 import { EXPEDITION_FOCUS_EVENT, expeditionColours, expeditionSize, takeExpeditionFocus } from "../ExpeditionDrawer";
@@ -160,17 +160,15 @@ export function useDrawerMarkers({
   // there is one violet-pink marker here (the commander's own scan brighter), selected and flown to once
   // (galaxyFlyRequest.ts).
   const flyTo = useRef<JumpRow | null>(null);
-  useEffect(() => {
-    const take = () => {
-      const r = takeGalaxyFly();
-      if (!r) return;
-      flyTo.current = r;
-      setJumpPicked(r);
-    };
-    take();
-    window.addEventListener(GALAXY_FLY_EVENT, take);
-    return () => window.removeEventListener(GALAXY_FLY_EVENT, take);
-  }, [setJumpPicked]);
+  useEffect(
+    () =>
+      onGalaxyFly((r) => {
+        flyTo.current = r;
+        // A new object, so asking for the same system again flies there again.
+        setJumpPicked({ ...r });
+      }),
+    [setJumpPicked],
+  );
   useEffect(() => {
     const e = engine.current;
     if (!e) return;

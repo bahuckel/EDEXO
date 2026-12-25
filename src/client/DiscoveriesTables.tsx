@@ -30,6 +30,8 @@ import { renderSystemsTab } from "./discoveries/systemsTab";
 import { renderBodiesTab } from "./discoveries/bodiesTab";
 import { renderStarsTab } from "./discoveries/starsTab";
 import { sendJson } from "./http";
+import { useCommanderPosition } from "./commanderPosition";
+import { useTabInFront } from "./tabs/TabHost";
 
 // The table and its page size live in ui/ since the audit of 2026-10-22; re-exported for
 // MyExobiologyModal and the tests, which import them from here.
@@ -44,12 +46,15 @@ export function DiscoveriesTables({
   tab,
   layout = "list",
   onNavigateSystem,
+  closePopup,
 }: {
   data: DiscoveriesDTO;
   tab: DiscoveriesTab;
   layout?: DiscoveriesLayout;
   onNavigateSystem?: (systemAddress: number, bodyKey?: string) => void;
+  closePopup?: () => void;
 }) {
+  const here = useCommanderPosition(useTabInFront());
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: "estimated", dir: -1 });
@@ -90,7 +95,7 @@ export function DiscoveriesTables({
   }, [tab]);
 
   const onSort = (key: string) =>
-    setSort((s) => (s.key === key ? { key, dir: (s.dir === 1 ? -1 : 1) as 1 | -1 } : { key, dir: -1 }));
+    setSort((s) => (s.key === key ? { key, dir: (s.dir === 1 ? -1 : 1) as 1 | -1 } : { key, dir: key === "away" ? 1 : -1 }));
 
   const q = deferred.trim();
 
@@ -112,6 +117,8 @@ export function DiscoveriesTables({
     toggleFeature,
     greenOf,
     markGreen,
+    here,
+    closePopup,
   };
   // Plain calls, not components, so a tab switch keeps the table mounted: see discoveries/tabContext.ts.
   if (tab === "systems") return renderSystemsTab(ctx);

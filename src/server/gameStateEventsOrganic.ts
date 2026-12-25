@@ -166,6 +166,7 @@ export function onScanOrganic(store: GameStateStore, written: JournalLine, ts: s
 
   if (genusLoc || genusSym) {
     upsertFootOrganicLock(b.organicGenusLocks, lock, scanType ?? "", ts);
+    store.organicLocksRevision += 1;
   }
 
   if (variant && !b.confirmedVariants.includes(variant)) {

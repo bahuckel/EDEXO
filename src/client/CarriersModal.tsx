@@ -43,7 +43,7 @@ export function CarriersModal({ onClose }: { onClose: () => void }) {
             <X size={18} strokeWidth={2} aria-hidden="true" />
           </button>
         </header>
-        <CarriersStationsBody tab={tab} />
+        <CarriersStationsBody tab={tab} closePopup={onClose} />
       </div>
     </div>
   );

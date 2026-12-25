@@ -106,7 +106,7 @@ export function hoverTip(
     return r ? (
       <>
         <strong>{r.body}</strong>
-        <span>{jumpLine(r)}</span>
+        {jumpLine(r) ? <span>{jumpLine(r)}</span> : null}
         <em>{r.own ? "You scanned it" : (r.source ?? "From Spansh's dump")} · click for details</em>
       </>
     ) : null;

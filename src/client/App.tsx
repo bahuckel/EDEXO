@@ -15,7 +15,7 @@ import { useCallback, Suspense, useEffect, useMemo, useRef, useState } from "rea
 import { JournalBootScreen, useBootTick } from "./JournalBootScreen";
 import type { EncyclopediaSpawnCompare } from "./EncyclopediaModal";
 import { EliteTipRotator } from "./EliteTipRotator";
-import type { AppSnapshot, BodyComputed, FootScannedEntry, UiCommand } from "@shared/types";
+import type { AppSnapshot, BodyComputed, OwnFindEntry, UiCommand } from "@shared/types";
 import { buildBodyOrbitGroups, groupTabBodiesIntoHostCards } from "./bodyTabGroups";
 import { useStableBioTabOrder } from "./useStableBioTabOrder";
 import {
@@ -520,7 +520,7 @@ export function App() {
   );
 
   const footCatalogNavigate = useCallback(
-    (e: FootScannedEntry) => {
+    (e: OwnFindEntry) => {
       void sendOrToast("/api/ui/view-system", { systemAddress: e.systemAddress }, toast, "Could not switch system view.");
       focusBodyKey(`${e.systemAddress}:${e.bodyId}`);
     },

@@ -16,7 +16,7 @@ import type {
   SharedExomasteryDTO,
 } from "./app.js";
 import type { BodyComputed, OrganicPendingLineItem } from "./body.js";
-import type { FootScannedEntry } from "./footCatalog.js";
+import type { OwnFindEntry } from "./footCatalog.js";
 import type {
   DScanBodiesDTO,
   ExoMinimapDTO,
@@ -340,10 +340,10 @@ export interface AppSnapshot {
   systemCardChips?: SystemCardChipsPrefs;
 
   /**
-   * Completed on-foot analyses (`ScanOrganic` Analyse) persisted in `data/foot_scanned.json`, newest first. Not on the
+   * Every species found on a body, on foot or with the composition scanner, newest first (server/ownFinds.ts). Not on the
    * sockets of Compare and Colonize (server/wsChannels.ts APP_LAZY): fetched when shown, `lazyVersions` says when.
    */
-  footScannedEntries: FootScannedEntry[];
+  footScannedEntries: OwnFindEntry[];
   /** Added by the app and shell channels in place of the lists they leave out (server/wsChannels.ts APP_LAZY). */
   lazyVersions?: LazyFieldVersions;
   /**

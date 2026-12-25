@@ -6,7 +6,7 @@
  */
 import { lazy, memo, Suspense } from "react";
 import type { EncyclopediaSpawnCompare } from "../EncyclopediaModal";
-import type { AppSnapshot, FootScannedEntry, NotableBodyInfo } from "@shared/types";
+import type { AppSnapshot, OwnFindEntry, NotableBodyInfo } from "@shared/types";
 import type { useFeederStatus } from "../FeederStatusPanel";
 import {
   AchievementsModal,
@@ -64,7 +64,7 @@ export interface HeaderScreensProps {
   snap: AppSnapshot;
   app: "compare" | "colonize" | "trader";
   encyclopediaSpawnCompare: EncyclopediaSpawnCompare | null;
-  onFootCatalogNavigate?: (e: FootScannedEntry) => void;
+  onFootCatalogNavigate?: (e: OwnFindEntry) => void;
   onDiscoveriesNavigate?: (systemAddress: number, bodyKey?: string) => void;
   onGoToBioBody?: (bodyKey: string) => void;
   galaxyTab: boolean;

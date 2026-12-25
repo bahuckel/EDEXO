@@ -107,17 +107,6 @@ export function clearAchievementsCache(): void {
   poiState = null;
 }
 
-/** GEC names arrive HTML-escaped ("Icarus&#39; Cradle"). */
-function decodeEntities(t: string): string {
-  return t
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(Number(n)))
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&");
-}
-
 /**
  * Plants the EDSM codex dump does not have yet (built 2026-09-27), with the regions they are known in.
  * Ingensradices unicus: HIP 87621 only, first logged 2025-11-13 (EDAstro codex), sampled Log → Sample
@@ -272,7 +261,7 @@ function catalogue(
         list.map((r) => {
           const key = systemNameKey(r.system);
           poiCoords.set(key, { x: r.x, y: r.y, z: r.z });
-          return { key, label: decodeEntities(r.name || r.system), hint: `${r.system} · ${r.typeLabel}` };
+          return { key, label: r.name || r.system, hint: `${r.system} · ${r.typeLabel}` };
         }),
       );
     }

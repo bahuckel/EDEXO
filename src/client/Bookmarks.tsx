@@ -9,6 +9,9 @@ import { type BookmarkRowDTO, type BookmarksListDTO } from "@shared/bookmarks";
 import { useModal, useScreenRole } from "./ui/useModal";
 import { LoadingNote } from "./ui/Loading";
 import { CopySystemButton } from "./CopySystemButton";
+import { ShowOnMapButton } from "./ShowOnMapButton";
+import { lyFrom, useCommanderPosition } from "./commanderPosition";
+import { useTabInFront } from "./tabs/TabHost";
 import { isStr, isStrArr, usePersistedState } from "./usePersistedState";
 import { BookmarkEditor, removeBookmark } from "./BookmarkButton";
 import { fmtLyAway } from "@shared/format";
@@ -57,17 +60,27 @@ export function BookmarksModal({
     for (const b of data?.items ?? []) for (const t of b.tags) m.set(t.toLowerCase(), t);
     return [...m.values()].sort((a, b) => a.localeCompare(b));
   }, [data]);
+  // A picked tag that no bookmark carries any more has no chip to unpick it: it does not count, and the next pick
+  // drops it from the saved ones.
+  const pickedTags = useMemo(() => {
+    const picked = new Set(tagFilter.map((t) => t.toLowerCase()));
+    return tagsInUse.filter((t) => picked.has(t.toLowerCase()));
+  }, [tagFilter, tagsInUse]);
+  // The distances move with every jump; the list itself is not asked for again.
+  const here = useCommanderPosition(useTabInFront());
   const rows = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-    const want = tagFilter.map((t) => t.toLowerCase());
-    const list = (data?.items ?? []).filter(
-      (b) =>
-        want.every((t) => b.tags.some((x) => x.toLowerCase() === t)) &&
-        words.every((w) => [b.system, b.body ?? "", b.note, ...b.tags].join(" ").toLowerCase().includes(w)),
-    );
+    const want = pickedTags.map((t) => t.toLowerCase());
+    const list = (data?.items ?? [])
+      .filter(
+        (b) =>
+          want.every((t) => b.tags.some((x) => x.toLowerCase() === t)) &&
+          words.every((w) => [b.system, b.body ?? "", b.note, ...b.tags].join(" ").toLowerCase().includes(w)),
+      )
+      .map((b) => ({ ...b, distanceLy: lyFrom(here, b.pos, b.distanceLy) }));
     if (sort === "nearest") list.sort((a, b) => (a.distanceLy ?? Infinity) - (b.distanceLy ?? Infinity));
     return list;
-  }, [data, tagFilter, search, sort]);
+  }, [data, pickedTags, search, sort, here]);
 
   const show = (b: BookmarkRowDTO) => {
     void (async () => {
@@ -137,18 +150,14 @@ export function BookmarksModal({
         {tagsInUse.length ? (
           <div className="fdb-filters">
             {tagsInUse.map((t) => {
-              const on = tagFilter.some((x) => x.toLowerCase() === t.toLowerCase());
+              const on = pickedTags.includes(t);
               return (
                 <button
                   key={t}
                   type="button"
                   className={`fdb-chip${on ? " fdb-chip--on" : ""}`}
                   aria-pressed={on}
-                  onClick={() =>
-                    setTagFilter(
-                      on ? tagFilter.filter((x) => x.toLowerCase() !== t.toLowerCase()) : [...tagFilter, t],
-                    )
-                  }
+                  onClick={() => setTagFilter(on ? pickedTags.filter((x) => x !== t) : [...pickedTags, t])}
                 >
                   {t}
                 </button>
@@ -175,6 +184,16 @@ export function BookmarksModal({
                   <td>
                     <strong>{b.system}</strong>
                     <CopySystemButton system={b.system} />
+                    <ShowOnMapButton
+                      system={b.system}
+                      x={b.pos?.x}
+                      y={b.pos?.y}
+                      z={b.pos?.z}
+                      addr={b.systemAddress}
+                      body={b.body}
+                      source="From your bookmarks"
+                      closePopup={onClose}
+                    />
                     {b.body ? <div className="dim">{b.body}</div> : null}
                   </td>
                   <td>
@@ -217,7 +236,21 @@ export function BookmarksModal({
         ) : data && !data.items.length ? (
           <EmptyState>No bookmarks yet. Press the ☆ beside a system&apos;s name to add one.</EmptyState>
         ) : data && !rows.length ? (
-          <EmptyState>Nothing matches.</EmptyState>
+          <EmptyState>
+            Nothing matches.{" "}
+            {pickedTags.length || search ? (
+              <button
+                type="button"
+                className="fdb-chip"
+                onClick={() => {
+                  setTagFilter([]);
+                  setSearch("");
+                }}
+              >
+                Show all bookmarks
+              </button>
+            ) : null}
+          </EmptyState>
         ) : null}
       </div>
     </div>

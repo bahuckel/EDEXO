@@ -6,7 +6,10 @@
  */
 import type { DiscoverySystemRow } from "@shared/types";
 import { fuzzyRankAny } from "../fuzzyMatch";
+import { fmtLyAway } from "@shared/format";
 import { CopySystemButton } from "../CopySystemButton";
+import { lyFrom } from "../commanderPosition";
+import { ShowOnMapButton } from "../ShowOnMapButton";
 import { Table, type Column } from "../ui/DataTable";
 import { ChipRow, featureOptions, hasPickedFeature, lastAnswer, Search, topValues } from "./filters";
 import { count, cr, crRange, date, worthFloor, worthOptions } from "./format";
@@ -33,8 +36,10 @@ export function renderSystemsTab({
   toggleFlag,
   featureFilter,
   toggleFeature,
+  here,
+  closePopup,
 }: DiscoveriesTabContext) {
-  const columns = columnsFor([onNavigateSystem], () => [
+  const columns = columnsFor([onNavigateSystem, here, closePopup], () => [
     {
       key: "name",
       label: "System",
@@ -49,8 +54,17 @@ export function renderSystemsTab({
             r.name
           )}
           <CopySystemButton system={r.name} />
+          <ShowOnMapButton system={r.name} x={r.x} y={r.y} z={r.z} addr={r.systemAddress} source="From your discoveries" closePopup={closePopup} />
         </>
       ),
+    },
+    {
+      key: "away",
+      label: "Away",
+      numeric: true,
+      value: (r) => lyFrom(here, r, null),
+      render: (r) => fmtLyAway(lyFrom(here, r, null)),
+      title: "Light years from where you are now",
     },
     { key: "region", label: "Region", value: (r) => r.region, render: (r) => r.region ?? "—" },
     {

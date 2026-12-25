@@ -27,6 +27,9 @@ import type {
   JournalLogStatsDTO,
 } from "@shared/journalLog";
 import { copyText } from "./copyText";
+import { CopySystemButton } from "./CopySystemButton";
+import { ShowOnMapButton } from "./ShowOnMapButton";
+import { useTabInFront } from "./tabs/TabHost";
 
 type Period = "session" | "day" | "7d" | "30d" | "90d" | "182d" | "365d" | "custom";
 
@@ -223,8 +226,15 @@ function fieldText(v: unknown, key = ""): string {
     .join(", ");
 }
 
+/** Where the line's own system is: a jump and an arrival say it, the others are looked up by name. */
+function placeOf(fields: Record<string, unknown>): { x?: number; y?: number; z?: number; addr?: number } {
+  const p = fields.StarPos;
+  const addr = typeof fields.SystemAddress === "number" ? fields.SystemAddress : undefined;
+  return Array.isArray(p) && p.length === 3 && p.every((n) => typeof n === "number") ? { x: p[0], y: p[1], z: p[2], addr } : { addr };
+}
+
 /** The rest of a row: its whole text or list, then every field of its line (fetched when it opens). */
-function LineDetail({ row }: { row: ShownRow }) {
+function LineDetail({ row, onClose }: { row: ShownRow; onClose: () => void }) {
   const [line, setLine] = useState<JournalLogLineDTO | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -275,6 +285,12 @@ function LineDetail({ row }: { row: ShownRow }) {
                     ) : (
                       fieldText(v, k)
                     )}
+                    {typeof v === "string" && (k === "StarSystem" || k === "System" || (k === "Name" && line.fields.event === "FSDTarget")) ? (
+                      <>
+                        <CopySystemButton system={v} />
+                        <ShowOnMapButton system={v} {...placeOf(line.fields)} source="From your session log" closePopup={onClose} />
+                      </>
+                    ) : null}
                   </dd>
                 </div>
               );
@@ -303,6 +319,7 @@ export function SessionLogModal({ onClose }: { log: SessionLogDTO | null; onClos
   const dialogRef = useModal<HTMLDivElement>(true, onClose);
   const screenRole = useScreenRole();
   const toast = useToast();
+  const inFront = useTabInFront();
   const [period, setPeriod] = useState<Period>("session");
   const [custom, setCustom] = useState(() => ({ from: ymd(new Date(Date.now() - 7 * DAY_MS)), to: ymd(new Date()) }));
   const [typed, setTyped] = useState("");
@@ -407,9 +424,19 @@ export function SessionLogModal({ onClose }: { log: SessionLogDTO | null; onClos
   }, [range, statsAsk]);
   useEffect(() => setStats(null), [range]);
 
-  // The live rows: asked for after the last line read, every LIVE_MS while the window is visible.
+  /*
+    The live rows: asked for after the last line read, every LIVE_MS while the window is visible and the log is the tab
+    in front. Behind other tabs nothing is asked or drawn; coming back asks at once for all that was written meanwhile.
+  */
+  const wasBehind = useRef(false);
   useEffect(() => {
+    if (!inFront) {
+      wasBehind.current = true;
+      return;
+    }
     if (!live || !head || loading) return;
+    const wait = wasBehind.current ? 0 : LIVE_MS;
+    wasBehind.current = false;
     let stopped = false;
     const t = setTimeout(() => {
       // A hidden window asks nothing and looks again on the next tick.
@@ -423,7 +450,12 @@ export function SessionLogModal({ onClose }: { log: SessionLogDTO | null; onClos
       fetch(`/api/journal-log/newer?${p.toString()}`)
         .then((r) => (r.ok ? (r.json() as Promise<JournalLogNewerDTO>) : null))
         .then((d) => {
-          if (stopped || !d) return;
+          if (stopped) return;
+          if (!d) {
+            // An error answer: the next tick asks again, or the live rows would end here.
+            setTick((n) => n + 1);
+            return;
+          }
           if (d.reset) {
             loadRef.current(null);
             return;
@@ -447,12 +479,12 @@ export function SessionLogModal({ onClose }: { log: SessionLogDTO | null; onClos
         .catch(() => {
           if (!stopped) setTick((n) => n + 1);
         });
-    }, LIVE_MS);
+    }, wait);
     return () => {
       stopped = true;
       clearTimeout(t);
     };
-  }, [live, head, loading, q, range.to, tick]);
+  }, [inFront, live, head, loading, q, range.to, tick]);
 
   const grouped = useMemo(() => groupRows(rows), [rows]);
 
@@ -588,6 +620,11 @@ export function SessionLogModal({ onClose }: { log: SessionLogDTO | null; onClos
                     : "Reading the journals…"
                   : `${count}${sessionFrom ? ` · this session began ${sessionFrom}` : ""}${q ? ` · matching “${q}”` : ""}`}
             </span>
+            {failed ? (
+              <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => load(null)}>
+                Try again
+              </button>
+            ) : null}
           </div>
           <div className="jlog-table">
             <div className="jlog-head" aria-hidden>
@@ -631,7 +668,7 @@ export function SessionLogModal({ onClose }: { log: SessionLogDTO | null; onClos
                             {fit.rest > 0 ? <span className="jlog-text__more">{others(fit.rest)}</span> : null}
                           </span>
                         </button>
-                        {isOpen ? <LineDetail row={r} /> : null}
+                        {isOpen ? <LineDetail row={r} onClose={onClose} /> : null}
                       </div>
                     );
                   })}

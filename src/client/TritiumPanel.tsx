@@ -5,6 +5,9 @@
  */
 import { useState } from "react";
 import { CopySystemButton } from "./CopySystemButton";
+import { ShowOnMapButton } from "./ShowOnMapButton";
+import { lyFrom, useCommanderPosition } from "./commanderPosition";
+import { useTabInFront } from "./tabs/TabHost";
 import { LoadingNote } from "./ui/Loading";
 import { fmtLyAway } from "@shared/format";
 import { pickRow } from "./ui/pickRow";
@@ -76,8 +79,10 @@ export function TritiumPanel({
   compact = false,
   from = null,
   onPick,
+  closePopup,
 }: {
   compact?: boolean;
+  closePopup?: () => void;
   from?: Point | null;
   onPick?: (at: Point) => void;
 } = {}) {
@@ -112,6 +117,10 @@ export function TritiumPanel({
       ? { ...pickRow(() => onPick!(point)), title: "Click to show it on the map" }
       : {};
   };
+  // Measured from the ship: the distances move with it. From a picked system they stay.
+  const here = useCommanderPosition(useTabInFront());
+  const away = (p: { x: number | null; y: number | null; z: number | null; distanceLy: number }) =>
+    fmtLyAway(askedFrom ? p.distanceLy : lyFrom(here, p, p.distanceLy));
   const moved =
     result &&
     (from?.x !== askedFrom?.x || from?.y !== askedFrom?.y || from?.z !== askedFrom?.z);
@@ -152,9 +161,12 @@ export function TritiumPanel({
               <tbody>
                 {result.rings.map((r) => (
                   <tr key={r.ring} {...rowProps(r)}>
-                    <td>{fmtLyAway(r.distanceLy)}</td>
+                    <td>{away(r)}</td>
                     <td>
                       {r.system} <CopySystemButton system={r.system} />
+                      {onPick ? null : (
+                        <ShowOnMapButton system={r.system} x={r.x} y={r.y} z={r.z} body={r.ring} source="Tritium hotspots" closePopup={closePopup} />
+                      )}
                     </td>
                     <td>
                       {r.body.startsWith(r.system) ? r.body.slice(r.system.length).trim() || r.body : r.body}{" "}
@@ -194,13 +206,16 @@ export function TritiumPanel({
               <tbody>
                 {result.sellers.map((s) => (
                   <tr key={`${s.system}|${s.station}`} {...rowProps(s)}>
-                    <td>{fmtLyAway(s.distanceLy)}</td>
+                    <td>{away(s)}</td>
                     <td>
                       {s.station}
                       {s.carrier ? <span className="carriers-network-badge">Carrier</span> : null}
                     </td>
                     <td>
                       {s.system} <CopySystemButton system={s.system} />
+                      {onPick ? null : (
+                        <ShowOnMapButton system={s.system} x={s.x} y={s.y} z={s.z} body={s.station} source="Sells Tritium" closePopup={closePopup} />
+                      )}
                     </td>
                     <td>{s.pad || "—"}</td>
                     <td>{s.supply.toLocaleString("en-US")} t</td>

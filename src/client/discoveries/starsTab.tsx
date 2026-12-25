@@ -8,6 +8,7 @@ import type { DiscoveryStarRow } from "@shared/types";
 import { isGiantStarType, starClassCell, starTypeShort } from "@shared/starTypeNames";
 import { fuzzyRankAny } from "../fuzzyMatch";
 import { CopySystemButton } from "../CopySystemButton";
+import { ShowOnMapButton } from "../ShowOnMapButton";
 import { Table, type Column } from "../ui/DataTable";
 import { ChipRow, featureOptions, hasPickedFeature, lastAnswer, Search, topValues } from "./filters";
 import { cr, date, num } from "./format";
@@ -34,8 +35,9 @@ export function renderStarsTab({
   toggleFlag,
   featureFilter,
   toggleFeature,
+  closePopup,
 }: DiscoveriesTabContext) {
-  const columns = columnsFor([onNavigateSystem], () => [
+  const columns = columnsFor([onNavigateSystem, closePopup], () => [
     {
       key: "name",
       label: "Star",
@@ -50,6 +52,7 @@ export function renderStarsTab({
             r.bodyName
           )}
           <CopySystemButton system={r.system} />
+          <ShowOnMapButton system={r.system} addr={r.systemAddress} body={r.bodyName} source="From your discoveries" closePopup={closePopup} />
           {r.touching ? (
             <span
               className="dim tiny"

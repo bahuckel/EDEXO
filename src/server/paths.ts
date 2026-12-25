@@ -191,6 +191,11 @@ export function resolveNeutronCheckLogPath(): string {
   return join(dirname(resolveUserSettingsJsonPath()), "edexo-neutron-checks.jsonl");
 }
 
+/** The last Unfinished business list (firstDiscoveryBacklog.ts), shown at once while a new one is worked out. */
+export function resolveBacklogListPath(): string {
+  return join(dirname(resolveUserSettingsJsonPath()), "edexo-unfinished-business.json");
+}
+
 /**
  * The learned on-foot catalog: every `ScanOrganic` analyse the commander has completed.
  *

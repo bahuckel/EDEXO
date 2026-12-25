@@ -26,6 +26,9 @@ import { useModal, useScreenRole } from "./ui/useModal";
 import { LoadingNote, RefreshBar } from "./ui/Loading";
 import type { PoiQueryResultDTO } from "@shared/types";
 import { CopySystemButton } from "./CopySystemButton";
+import { ShowOnMapButton } from "./ShowOnMapButton";
+import { useAfterJump } from "./commanderPosition";
+import { useTabInFront } from "./tabs/TabHost";
 import { fmtLyAway } from "@shared/format";
 import { usePullToRefresh } from "./ui/usePullToRefresh";
 import { sendJson } from "./http";
@@ -95,6 +98,8 @@ export function PoiModal({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     void load();
   }, [load]);
+  // The nearest ones are others after a jump.
+  useAfterJump(() => void load(), useTabInFront());
 
   const fetchFromEdastro = async () => {
     setBusy(true);
@@ -282,6 +287,7 @@ export function PoiModal({ onClose }: { onClose: () => void }) {
                       <td>
                         {r.system || "—"}
                         <CopySystemButton system={r.system} />
+                        <ShowOnMapButton system={r.system} x={r.x} y={r.y} z={r.z} body={r.name} source={r.typeLabel} closePopup={onClose} />
                         {r.region ? <span className="dim"> · {r.region}</span> : null}
                       </td>
                       <td className="dim">{r.typeLabel}</td>

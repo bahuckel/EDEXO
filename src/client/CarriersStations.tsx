@@ -61,16 +61,20 @@ export function CarriersStationsBody({
   compact = false,
   from = null,
   onPick,
+  closePopup,
 }: {
   tab: CarriersStationsTab;
   compact?: boolean;
   from?: Point | null;
+  /** The window's own close, for "show on map" with Tab view off. */
+  closePopup?: () => void;
   onPick?: (p: CarriersStationsPick) => void;
 }) {
   if (tab === "stations")
     return (
       <StationsPanel
         compact={compact}
+        closePopup={closePopup}
         from={from}
         onPick={
           onPick
@@ -83,10 +87,11 @@ export function CarriersStationsBody({
       />
     );
   if (tab === "tritium")
-    return <TritiumPanel compact={compact} from={from} onPick={onPick ? (at) => onPick({ at, kind: "tritium" }) : undefined} />;
+    return <TritiumPanel compact={compact} closePopup={closePopup} from={from} onPick={onPick ? (at) => onPick({ at, kind: "tritium" }) : undefined} />;
   return (
     <CarriersPanel
       compact={compact}
+      closePopup={closePopup}
       from={from}
       onPick={
         onPick

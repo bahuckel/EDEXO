@@ -22,6 +22,17 @@
   justify-content: space-between;
   gap: 0.5rem 1rem;
 }
+/* A change to the shopping list the PC did not take: on every view until it is saved. */
+.eng-savefailed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  margin: 0;
+  padding: 0.45rem 0.7rem;
+  color: var(--text);
+  border: 1px solid var(--warn);
+}
 .eng-shippick {
   display: flex;
   align-items: center;

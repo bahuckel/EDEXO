@@ -10,6 +10,7 @@ import { isTerraformableState } from "@shared/terraformState";
 import { readableAtmosphereType } from "@shared/atmosphereLabel";
 import { fuzzyRankAny } from "../fuzzyMatch";
 import { CopySystemButton } from "../CopySystemButton";
+import { ShowOnMapButton } from "../ShowOnMapButton";
 import { Table, type Column } from "../ui/DataTable";
 import { ChipRow, featureOptions, hasPickedFeature, lastAnswer, Search, topValues } from "./filters";
 import { cr, crRange, date, num, worthFloor, worthOptions } from "./format";
@@ -39,8 +40,9 @@ export function renderBodiesTab({
   toggleFeature,
   greenOf,
   markGreen,
+  closePopup,
 }: DiscoveriesTabContext) {
-  const columns = columnsFor([onNavigateSystem, greenOf, markGreen], () => [
+  const columns = columnsFor([onNavigateSystem, greenOf, markGreen, closePopup], () => [
     {
       key: "name",
       label: "Body",
@@ -60,6 +62,7 @@ export function renderBodiesTab({
             r.bodyName
           )}
           <CopySystemButton system={r.system} />
+          <ShowOnMapButton system={r.system} addr={r.systemAddress} body={r.bodyName} source="From your discoveries" closePopup={closePopup} />
         </>
       ),
     },

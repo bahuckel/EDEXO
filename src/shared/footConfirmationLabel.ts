@@ -1,10 +1,11 @@
-import type { FootCatalogConfirmation } from "./dto/footCatalog.js";
+import type { OwnFindEntry } from "./dto/footCatalog.js";
 
 /**
  * How far the commander got with a species on that body, in words (2026-09-30). The lists used to
  * say "Analyse" for anything that was not a Sample, so a species that was only logged read as
  * analysed. Rows written before the source was recorded count as analysed, as the catalog does.
  */
-export function footConfirmationLabel(s: FootCatalogConfirmation | null | undefined): string {
+export function footConfirmationLabel(s: OwnFindEntry["confirmationSource"] | null): string {
+  if (s === "composition") return "Comp scan";
   return s === "log" ? "Logged" : s === "sample" ? "Sampled" : "Analysed";
 }

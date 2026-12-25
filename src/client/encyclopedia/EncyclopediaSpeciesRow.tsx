@@ -220,7 +220,7 @@ export function EncyclopediaSpeciesRow({
             <button
               type="button"
               className="btn-ency-found"
-              title="Show matching rows from your foot catalog for this species"
+              title="Where you found this species, on foot or with the composition scanner"
               onClick={() => setFoundFor(entry)}
             >
               Found ({foundN})

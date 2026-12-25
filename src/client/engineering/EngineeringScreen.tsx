@@ -95,6 +95,15 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
               ))}
             </div>
           </div>
+          {/* On every view: each of them can change the list. */}
+          {list.saveFailed ? (
+            <p className="eng-savefailed" role="alert">
+              Your last change to the shopping list was not saved on the PC: it is gone when this window closes.{" "}
+              <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={list.saveAgain}>
+                Save again
+              </button>
+            </p>
+          ) : null}
           <ListContext.Provider value={listApi}>
           <div className="eng-body">
             {dataError || error ? (

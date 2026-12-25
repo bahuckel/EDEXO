@@ -34,7 +34,9 @@ import type {
   FirstDiscoveryBacklogDTO,
   FirstDiscoveryBacklogRowDTO,
 } from "../shared/types.js";
+import { readFileSync } from "node:fs";
 import type { GameStateStore } from "./gameState.js";
+import { writeFileAtomicAsync } from "./atomicWrite.js";
 import { shownSpeciesMatches } from "./matchSpecies.js";
 import { runCandidatePipeline } from "./candidatePipeline.js";
 import { runSliced, runSync } from "./sliced.js";
@@ -257,7 +259,9 @@ function* backlogSteps(store: GameStateStore): Generator<void, FirstDiscoveryBac
  * when a scan or a sale lands, and the body count moves when a new one is seen. A journal line that
  * changes none of them cannot change this list, so the cached answer is still correct.
  */
-let cache: { key: string; value: FirstDiscoveryBacklogDTO } | null = null;
+let cache: { key: string; inputs: string; who: string; at: number; value: FirstDiscoveryBacklogDTO } | null = null;
+
+const whoOf = (store: GameStateStore): string => store.commanderFid ?? store.commanderName ?? "";
 
 const cacheKey = (store: GameStateStore): string =>
   [
@@ -268,11 +272,80 @@ const cacheKey = (store: GameStateStore): string =>
     store.lastEventIso ?? "",
   ].join("|");
 
+/**
+ * What the rows are made of, without the clock of the last journal line in {@link cacheKey}: while the game writes, that
+ * one is new at every look, so a pass nobody waits for started again as soon as the last had ended.
+ */
+const inputsKey = (store: GameStateStore): string =>
+  [
+    store.bodies.size,
+    store.explorationScansRevision,
+    store.mainStarWasDiscoveredBySystem.size,
+    store.firstFootfallBodies.size,
+    store.bodyFootfallFlag.size,
+    store.dssMappedBodyKeys.size,
+    store.codexRegionLogged.size,
+    store.organicAnalyseByKey.size,
+  ].join("|");
+/** The least time between two background passes when only the clock moved, for a change no counter above shows. */
+const BACKGROUND_PASS_MS = 5 * 60_000;
+
+/*
+  The last finished list, kept on disk as well: a pass takes most of a minute, and after a start there was nothing to
+  show until the first one had ended. One commander's list is never shown to another.
+*/
+let savedFile: string | null = null;
+/** The commander the file was looked at for: once each. */
+let savedReadFor: string | null = null;
+let journalsBeingRead = (): boolean => false;
+
+/**
+ * Where the last list is kept between two runs of the app (set at start; nothing is written without it), and whether
+ * the journals are being read: the store is empty or half full then, and a list made from it would be too.
+ */
+export function keepBacklogIn(file: string | null, beingRead: () => boolean = () => false): void {
+  savedFile = file;
+  savedReadFor = null;
+  journalsBeingRead = beingRead;
+}
+
+const JOURNALS_LOOK_MS = 200;
+async function journalsRead(): Promise<void> {
+  while (journalsBeingRead()) await new Promise((r) => setTimeout(r, JOURNALS_LOOK_MS));
+}
+
+function saveLast(): void {
+  if (!savedFile || !cache?.who) return;
+  void writeFileAtomicAsync(savedFile, JSON.stringify({ formatVersion: 1, who: cache.who, value: cache.value })).catch((e: unknown) =>
+    console.warn(`ED Exo Compare — the first-discovery backlog could not be saved: ${String(e)}`),
+  );
+}
+
+function readSaved(who: string): void {
+  if (!savedFile || !who || savedReadFor === who || cache?.who === who) return;
+  savedReadFor = who;
+  try {
+    const j = JSON.parse(readFileSync(savedFile, "utf8")) as { formatVersion?: number; who?: unknown; value?: FirstDiscoveryBacklogDTO };
+    if (j.formatVersion !== 1 || j.who !== who || !Array.isArray(j.value?.rows)) return;
+    cache = { key: "", inputs: "", who, at: 0, value: j.value };
+  } catch {
+    /* none yet, or unreadable: the first pass makes it */
+  }
+}
+
+/** The last finished list of this commander, however old; null before the first. */
+function lastFinished(store: GameStateStore): FirstDiscoveryBacklogDTO | null {
+  const who = whoOf(store);
+  readSaved(who);
+  return cache?.who === who ? cache.value : null;
+}
+
 export function firstDiscoveryBacklog(store: GameStateStore): FirstDiscoveryBacklogDTO {
   const key = cacheKey(store);
   if (cache && cache.key === key) return cache.value;
+  const inputs = inputsKey(store);
   const value = perfTime("backlog.firstDiscovery", () => computeFirstDiscoveryBacklog(store));
-  cache = { key, value };
+  cache = { key, inputs, who: whoOf(store), at: Date.now(), value };
   return value;
 }
 
@@ -288,12 +361,22 @@ let finishedPasses = 0;
 export const backlogPassesFinished = (): number => finishedPasses;
 
 export function firstDiscoveryBacklogSliced(store: GameStateStore): Promise<FirstDiscoveryBacklogDTO> {
+  if (journalsBeingRead()) return journalsRead().then(() => firstDiscoveryBacklogSliced(store));
   const key = cacheKey(store);
   if (cache && cache.key === key) return Promise.resolve(cache.value);
   if (running?.key === key) return running.done;
-  const done = runSliced(backlogSteps(store)).then((value) => {
-    cache = { key, value };
+  const inputs = inputsKey(store);
+  const who = whoOf(store);
+  const emptied = store.timesEmptied;
+  const done = runSliced(backlogSteps(store)).then((value): FirstDiscoveryBacklogDTO | Promise<FirstDiscoveryBacklogDTO> => {
+    // The store was emptied and filled again meanwhile (the game began a new journal, another folder): once more.
+    if (journalsBeingRead() || store.timesEmptied !== emptied) {
+      if (running?.done === done) running = null;
+      return firstDiscoveryBacklogSliced(store);
+    }
+    cache = { key, inputs, who, at: Date.now(), value };
     finishedPasses++;
+    saveLast();
     if (running?.done === done) running = null;
     return value;
   });
@@ -305,12 +388,16 @@ export function firstDiscoveryBacklogSliced(store: GameStateStore): Promise<Firs
 }
 
 /**
- * The last finished backlog at once (empty before the first), with a fresh pass started in the
- * background when the store has moved on — for "my systems", which must answer without waiting.
+ * The last finished backlog at once (empty before the first), with a fresh pass started in the background when what the
+ * rows are made of has changed — for "my systems", which must answer without waiting. One pass at a time: the map asks
+ * again when a pass has finished, and gets what changed meanwhile then.
  */
 export function firstDiscoveryBacklogNow(store: GameStateStore): FirstDiscoveryBacklogDTO {
-  if (!cache || cache.key !== cacheKey(store)) void firstDiscoveryBacklogSliced(store).catch(() => {});
-  return cache?.value ?? EMPTY_BACKLOG;
+  const last = lastFinished(store);
+  const due =
+    !last || cache!.inputs !== inputsKey(store) || (cache!.key !== cacheKey(store) && Date.now() - cache!.at > BACKGROUND_PASS_MS);
+  if (due && !running && !journalsBeingRead()) void firstDiscoveryBacklogSliced(store).catch(() => {});
+  return last ?? EMPTY_BACKLOG;
 }
 
 /**
@@ -352,16 +439,29 @@ function distanceFrom(
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-/** The backlog as the endpoint serves it: memoised rows, distances measured now. */
-export async function firstDiscoveryBacklogWithDistance(store: GameStateStore): Promise<FirstDiscoveryBacklogDTO> {
-  const base = await firstDiscoveryBacklogSliced(store);
+/**
+ * The backlog as the endpoint serves it: memoised rows, distances measured now.
+ *
+ * The last finished list comes at once, `refreshing` while a newer one is being made (the window asks again until it is
+ * there); only before the very first is the pass waited for. `have`, the time of the list the asker holds, looks for a
+ * newer one: none is started (while the game writes there is always something newer, and the window would never see the
+ * end), and the rows stay out while it is still the same list.
+ */
+export async function firstDiscoveryBacklogWithDistance(store: GameStateStore, have?: string): Promise<FirstDiscoveryBacklogDTO> {
+  // Whose list it is and where its systems are, the store only knows when the journals are in.
+  await journalsRead();
+  let base = lastFinished(store);
+  if (!base) base = await firstDiscoveryBacklogSliced(store);
+  else if (have === base.computedAt) return { ...base, rows: [], refreshing: running != null };
+  else if (have === undefined && cache!.key !== cacheKey(store) && !running) void firstDiscoveryBacklogSliced(store).catch(() => {});
   const pos = store.commanderPos;
   return {
     ...base,
-    rows: base.rows.map((r) => ({
-      ...r,
-      distanceLy: distanceFrom(pos, store.systemPositions.get(r.systemAddress)),
-    })),
+    refreshing: running != null,
+    rows: base.rows.map((r) => {
+      const at = store.systemPositions.get(r.systemAddress);
+      return { ...r, ...(at ? { x: at.x, y: at.y, z: at.z } : {}), distanceLy: distanceFrom(pos, at) };
+    }),
   };
 }
 
@@ -370,6 +470,7 @@ export function clearFirstDiscoveryBacklogCache(): void {
   cache = null;
   running = null;
   bodyRanges = null;
+  savedReadFor = null;
 }
 
 /**

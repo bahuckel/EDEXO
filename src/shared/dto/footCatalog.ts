@@ -56,6 +56,19 @@ export interface FootScannedEntry {
   sharedFrom?: string[];
 }
 
+/**
+ * One row of My discoveries' Exobiology list (server/ownFinds.ts): a foot-catalogue row, or a species the journals name
+ * on a body the catalogue has no row for, `composition` when only the composition scanner did. Its own type, so that
+ * such a row cannot reach the catalogue, which the predictions learn from.
+ */
+export interface OwnFindEntry extends Omit<FootScannedEntry, "confirmationSource" | "tempBandMinK" | "tempBandMaxK" | "tempMidK"> {
+  confirmationSource?: FootCatalogConfirmation | "composition";
+  /** Null (and `planetClass` empty) for a body never scanned. */
+  tempBandMinK: number | null;
+  tempBandMaxK: number | null;
+  tempMidK: number | null;
+}
+
 export interface FootScannedFile {
   formatVersion: number;
   entries: FootScannedEntry[];

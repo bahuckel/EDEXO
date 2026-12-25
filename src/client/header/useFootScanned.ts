@@ -4,17 +4,17 @@
   frame, for screens seldom open), so they are asked for when one of those screens opens, and again while it is open
   when a scan changes them (`lazyVersions`).
 */
-import type { AppSnapshot, FootScannedEntry } from "@shared/types";
+import type { AppSnapshot, OwnFindEntry } from "@shared/types";
 import { useLazyList } from "../useLazyList";
 
-const NONE: FootScannedEntry[] = [];
+const NONE: OwnFindEntry[] = [];
 
 export function useFootScanned(
   snap: Pick<AppSnapshot, "footScannedEntries" | "lazyVersions">,
   open: boolean,
-): FootScannedEntry[] {
+): OwnFindEntry[] {
   const fromState = snap.footScannedEntries;
-  const fetched = useLazyList<FootScannedEntry>(
+  const fetched = useLazyList<OwnFindEntry>(
     "/api/foot-scanned",
     "entries",
     snap.lazyVersions?.footScannedEntries,

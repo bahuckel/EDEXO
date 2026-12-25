@@ -434,3 +434,13 @@ describe("a green gas giant's codex entry reaches the giant (its BodyID is the s
     expect(c.body("9999:7")).toBeNull();
   });
 });
+
+describe("the CSV export", () => {
+  it("gets its rows in pages of thousands", () => {
+    const c = createEddnCollector(deps());
+    for (let i = 0; i < 700; i++) c.onCodex(codex({ systemId64: String(20_000 + i), body: `Far Away ${i}`, system: `Far Away ${i}` }));
+    const page = c.codex({ size: 5000 });
+    expect(page.rows).toHaveLength(700);
+    expect(c.codex({ size: 1e9 }).rows).toHaveLength(700);
+  });
+});

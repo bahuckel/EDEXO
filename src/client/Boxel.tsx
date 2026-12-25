@@ -334,7 +334,7 @@ export function BoxelScreen({
   }, [table]);
   const order = useMemo(() => new Map(ids.map((id, i) => [id, i])), [ids]);
   const columns = useMemo<Column<BoxelTableRowDTO>[]>(
-    () => boxelColumns({ byId, order, knownMax, openRow, patch, setCutAsk }),
+    () => boxelColumns({ byId, order, knownMax, openRow, patch, setCutAsk, closePopup: onClose }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [byId, order, knownMax],
   );

@@ -10,6 +10,7 @@ import { planetOddsWords } from "@shared/planetOdds";
 import { ageClassLine } from "@shared/systemAgeClass";
 import { heliumRichWords } from "@shared/heliumRich";
 import { CopySystemButton } from "../CopySystemButton";
+import { ShowOnMapButton } from "../ShowOnMapButton";
 import { Tooltip } from "../ui/Tooltip";
 import type { Column } from "../ui/DataTable";
 import { NOTABLE_SHORT } from "../boxelFilter";
@@ -35,6 +36,7 @@ export function boxelColumns({
   openRow,
   patch,
   setCutAsk,
+  closePopup,
 }: {
   byId: Map<string, SavedBoxelDTO>;
   order: Map<string, number>;
@@ -42,6 +44,7 @@ export function boxelColumns({
   openRow: (r: BoxelTableRowDTO) => void;
   patch: (id: string, body: Record<string, unknown>) => Promise<unknown>;
   setCutAsk: (ask: { id: string; n: number }) => void;
+  closePopup?: () => void;
 }): Column<BoxelTableRowDTO>[] {
   /*
     A boxel flown in the shortest order (owner, 2026-12-04: "instead of printing the order under the filter, it should
@@ -106,6 +109,7 @@ export function boxelColumns({
               </span>
             ) : null}
             <CopySystemButton system={r.name} />
+            <ShowOnMapButton system={r.name} source="From your boxels" closePopup={closePopup} />
           </span>
         ),
     },

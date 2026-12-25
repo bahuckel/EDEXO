@@ -34,6 +34,7 @@ import { moduleKey, type ListItem } from "./useEngineering";
 import { liveLine } from "./listLines";
 import { MaterialBodies } from "./MaterialBodies";
 import { SiteHint, useMaterialSites } from "./MaterialSites";
+import { useConfirm } from "../ui/feedback";
 
 /**
  * What one list item takes, `qty` times. A blueprint counts every roll (since Update 18.08 the rolls a grade takes are
@@ -169,6 +170,18 @@ export function ShoppingListView({
     reply.position,
   );
 
+  const confirm = useConfirm();
+  const clear = async () => {
+    const n = open.length;
+    const ok = await confirm({
+      title: "Clear the shopping list?",
+      message: `${n === 1 ? "The one line on it is" : `All ${n} lines on it are`} removed. This cannot be undone.`,
+      confirmLabel: "Clear the list",
+      tone: "danger",
+    });
+    if (ok) onSave([]);
+  };
+
   const noticeLine = notice ? (
     <p className="tiny eng-shipexport__err" role="status">
       {notice}
@@ -276,7 +289,7 @@ export function ShoppingListView({
           ))}
         </ul>
         {canSave ? (
-          <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => onSave([])}>
+          <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => void clear()}>
             Clear the list
           </button>
         ) : null}

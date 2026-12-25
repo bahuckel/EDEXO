@@ -20,7 +20,7 @@ import {
   type ExoMatchRun,
 } from "./systemMap.js";
 import { starRoles } from "./systemMapParts.js";
-import { ownFootEntriesNewestFirst } from "./footScannedCatalog.js";
+import { ownFindsNewestFirst } from "./ownFinds.js";
 import { buildExoMinimapDto, buildExoOrganicOverlayDto } from "./exoOrganicTracker.js";
 import { timingFromSamples } from "../shared/systemTriage.js";
 import { exoOutlierTally } from "./exoOutlierLog.js";
@@ -233,7 +233,7 @@ export function buildSnapshot(
 
   const footScannedEntries = bootLoading
     ? []
-    : perfTime("snap.footCatalog", () => ownFootEntriesNewestFirst(projectRoot));
+    : perfTime("snap.footCatalog", () => ownFindsNewestFirst(store, projectRoot));
 
   const notableBodies = bootLoading
     ? []

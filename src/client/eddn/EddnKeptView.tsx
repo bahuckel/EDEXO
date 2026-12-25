@@ -7,9 +7,10 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { EDDN_FIELDS, type EddnBodyRowDTO, type EddnCollectStatusDTO } from "@shared/eddnCollect";
 import { CopySystemButton } from "../CopySystemButton";
-import { csvFileName, downloadCsv, toCsv } from "../csv";
+import { ShowOnMapButton } from "../ShowOnMapButton";
 import { useConfirm, useToast } from "../ui/feedback";
 import { EDDN_GROUPS, eddnBodySummary, eddnCollect, eddnValueText, nextEddnSort, type EddnBodyDetail, type EddnSort } from "./eddnCollectClient";
+import { EddnCsvButton, everyRow } from "./EddnCsvButton";
 import { EddnSortHead } from "./EddnSortHead";
 import { useTabInFront } from "../tabs/TabHost";
 
@@ -193,13 +194,11 @@ export function EddnKeptView({ status }: { status: EddnCollectStatusDTO | null }
           </button>
         </label>
         {data && data.rows.length ? (
-          <button
-            type="button"
-            className="btn-top-neutral ui-btn ui-btn--secondary ui-btn--sm"
-            onClick={() => downloadCsv(csvFileName("EDDN kept bodies"), toCsv(data.rows, CSV))}
-          >
-            Export CSV
-          </button>
+          <EddnCsvButton
+            name="EDDN kept bodies"
+            columns={CSV}
+            rows={() => everyRow((n, size) => eddnCollect.bodies({ q, rule, sort: sort.key, dir: sort.dir, page: n, size }), (r) => r.key)}
+          />
         ) : null}
         {all > 0 ? (
           <button type="button" className="btn-top-neutral ui-btn ui-btn--secondary ui-btn--sm" onClick={() => void removeAll()}>
@@ -258,6 +257,7 @@ export function EddnKeptView({ status }: { status: EddnCollectStatusDTO | null }
                   {r.system ? (
                     <span onClick={(ev) => ev.stopPropagation()}>
                       <CopySystemButton system={r.system} />
+                      <ShowOnMapButton system={r.system} {...r.pos} body={r.body} source="Kept by your EDDN rules" />
                     </span>
                   ) : null}
                 </span>

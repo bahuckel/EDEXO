@@ -11,6 +11,7 @@ import type { GreenGiantMark } from "@shared/greenGasGiant";
 import type { DiscoveriesDTO, DiscoveryBodyRow } from "@shared/types";
 import type { DiscoveriesLayout } from "../ui/DataTable";
 import type { GreenEdit } from "./GreenMarkControl";
+import type { Place } from "../commanderPosition";
 
 export type DiscoveriesTab = "systems" | "bodies" | "stars";
 
@@ -32,5 +33,9 @@ export interface DiscoveriesTabContext {
   featureFilter: Set<string>;
   toggleFeature: (k: string) => void;
   greenOf: (r: DiscoveryBodyRow) => GreenEdit;
+  /** Where the commander is now, for the distances. */
+  here: Place | null | undefined;
+  /** The window's own close, for "show on map" with Tab view off. */
+  closePopup?: () => void;
   markGreen: (r: DiscoveryBodyRow, mark: GreenGiantMark | null) => void;
 }

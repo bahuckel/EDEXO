@@ -696,12 +696,16 @@
   position: sticky;
   bottom: -12px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   margin: 12px -14px -12px;
   padding: 10px 14px 12px;
   border-top: 1px solid var(--accent-a20);
   background: rgb(10, 8, 12);
+}
+.g3d-panel__actions > button {
+  padding-inline: 6px;
+  white-space: normal;
 }
 .g3d-panel__failed {
   grid-column: 1 / -1;
