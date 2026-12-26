@@ -21,7 +21,7 @@
 
       <main class="site-main">
         <h1 class="legal-hed">Privacy Policy</h1>
-        <p class="legal-updated">Last updated: 23 December 2026 · applies to version 1.3.0 and later (the EDDN watch: 1.4.2; its collector: 1.4.4; EDEXO-API: 1.4.6; the data check and Trader: 1.4.8; the gas giant scanner: 1.4.9)</p>
+        <p class="legal-updated">Last updated: 26 December 2026 · applies to version 1.3.0 and later (the EDDN watch: 1.4.2; its collector: 1.4.4; EDEXO-API: 1.4.6; the data check and Trader: 1.4.8; the gas giant scanner: 1.4.9; the Wolf-Rayet check: 1.4.10)</p>
 
         <div class="legal-box">
           <p>
@@ -75,7 +75,9 @@
           Spansh and EDSM only when EDEXO-API cannot be reached, beside it where it says its data is still thin, and
           for the body details it does not keep yet), <em>EDEXO-API only</em>, or <em>Spansh and EDSM only</em>
           (EDEXO-API is asked nothing but its service check). When EDEXO-API has no record of a system, that is the
-          answer: Spansh and EDSM are not asked in its place.
+          answer: Spansh and EDSM are not asked in its place. What only Spansh or EDSM can answer is asked
+          of them whatever you choose here: the Wolf-Rayet check, the carrier check, a pasted Spansh route, the game
+          server status, and Colonize's sellers, carriers and sites.
         </p>
 
         <h3>Always, with no setting</h3>
@@ -150,6 +152,24 @@
             the systems that changed. An open route list fetches its systems by number (up to 1,000 per request) to
             value them. The Expedition drawer's <em>Known bodies</em> sends its filters and a position with a radius
             (up to 5,000 ly), kept for 10 minutes, then the systems found by number. Nothing about you is sent.
+          </li>
+          <li>
+            <strong>Wolf-Rayet check &mdash; EDSM and Spansh</strong> (www.edsm.net, spansh.co.uk). While the
+            Expedition drawer's list of predicted first-discovery Wolf-Rayets is open, the systems of that list which
+            you have targeted in the game, or plotted a route to or through, are sent to see whether someone has logged
+            them: their names to EDSM (up to 40 in one request, then who logged each one it has), their numbers to
+            Spansh. Both are asked whatever <em>Look-ups</em> says, because each has systems the other lacks. An answer
+            of &ldquo;not there&rdquo; is asked again after an hour. Nothing about you is sent.
+          </li>
+          <li>
+            <strong>Raw materials nearby &mdash; Spansh.</strong> <em>Find nearby bodies</em> in Engineering's shopping
+            list sends each missing element's name with your ship's coordinates to Spansh, for landable bodies that
+            carry it; kept for 10 minutes. With <em>EDEXO-API only</em> chosen it is not asked.
+          </li>
+          <li>
+            <strong>Routes &mdash; Spansh.</strong> Reading a Spansh route you pasted a link of asks Spansh for that
+            one result. A stop you add to a neutron route that your PC knows only by name is looked up by that name: at
+            EDEXO-API, or at Spansh and EDSM per the <em>Look-ups</em> choice.
           </li>
           <li>
             <strong>Trader &mdash; EDEXO-API</strong> (api.bahuckel.com). When the Trader window opens with a hold

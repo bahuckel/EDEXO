@@ -23,6 +23,7 @@ import { onGalaxyDrawerLinkClick } from "../../galaxyDrawerRequest";
 import type { ColonizeModel } from "../useColonize";
 import { Select, type SelectOption } from "../../ui/Select";
 import { BuyHerePanel, DeliverHerePanel } from "./DockPanels";
+import { HoldNeeded } from "./HoldNeeded";
 import { SitesColumn } from "./SitesColumn";
 import { NextTripCard, TripList } from "./Trips";
 import { MissingSellers } from "./MissingSellers";
@@ -121,6 +122,8 @@ export function PlanView({ m, shown = true }: { m: ColonizeModel; shown?: boolea
   // What the listed trips carry, and what is left after them when the plan stopped at its trip limit (a small hold).
   const totalTons = trips.reduce((a, tr) => a + tr.loadTons, 0);
   const afterTons = plan?.afterTripsTons ?? 0;
+  // Without a hold there is nothing to fill, whatever the sellers have.
+  const noHold = m.capacity == null && !trips.length;
 
   if (!activeDepots?.length) {
     return (
@@ -156,9 +159,11 @@ export function PlanView({ m, shown = true }: { m: ColonizeModel; shown?: boolea
             <span className="cz-aside-note">
               {trips.length
                 ? `${trips.length} trip${trips.length === 1 ? "" : "s"} · ${formatTons(totalTons)}`
-                : listingsLoading || m.stations.busy
-                  ? "Working it out…"
-                  : "No trips yet"}
+                : noHold
+                  ? "No hold set"
+                  : listingsLoading || m.stations.busy
+                    ? "Working it out…"
+                    : "No trips yet"}
             </span>
           }
           help={
@@ -218,7 +223,9 @@ export function PlanView({ m, shown = true }: { m: ColonizeModel; shown?: boolea
 
         {trips.length > 1 ? <TripList trips={trips} completed={completedLineIds} /> : null}
 
-        {!trips.length && !listingsLoading ? (
+        {noHold ? <HoldNeeded onHold={m.setCapacity} /> : null}
+
+        {!trips.length && !noHold && !listingsLoading ? (
           <Panel k="plan-no-trips" title="No trips yet">
             <div className="cz-stack">
               <p style={{ margin: 0 }}>

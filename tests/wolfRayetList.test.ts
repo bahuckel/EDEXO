@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { boxelFrame, boxelKindFrom } from "../src/shared/stellarPlacement.js";
 import { hExplored, hGone } from "../src/shared/stellarTypes.js";
 import { hBoxels, hKindOfVerdict, hNumberKnown, parseHBoxels } from "../src/server/hBoxels.js";
-import { checkWolfRayets, nearestWolfRayets, predictedWolfRayets } from "../src/server/wolfRayetList.js";
+import { checkWolfRayets, clearWolfRayets, nearestWolfRayets, predictedWolfRayets, prepareWolfRayets } from "../src/server/wolfRayetList.js";
 
 const root = path.resolve(__dirname, "..");
 const numberOf = (name: string) => Number(name.slice(name.lastIndexOf("h") + 1));
@@ -67,6 +67,37 @@ describe("the predicted Wolf-Rayets", () => {
     // Nothing nearer is left out: every sector asked for gives the same nearest five.
     const whole = nearestWolfRayets(root, [...from], 0.5, 100_000)!;
     expect(whole.sectors.slice(0, 5)).toEqual(near.sectors);
+  });
+});
+
+describe("the list made ready in slices", () => {
+  it("is the same list, and leaves the event loop free while it is made", async () => {
+    clearWolfRayets();
+    const whole = predictedWolfRayets(root)!;
+    clearWolfRayets();
+    let turns = 0;
+    let going = true;
+    const count = () => {
+      turns++;
+      if (going) setImmediate(count);
+    };
+    setImmediate(count);
+    // Two that ask at once share one pass.
+    await Promise.all([prepareWolfRayets(root), prepareWolfRayets(root)]);
+    going = false;
+    expect(turns).toBeGreaterThan(5);
+    const sliced = predictedWolfRayets(root)!;
+    expect(sliced).not.toBe(whole);
+    expect(sliced).toEqual(whole);
+  });
+
+  it("does not keep a pass that was cleared meanwhile", async () => {
+    clearWolfRayets();
+    const first = prepareWolfRayets(root);
+    clearWolfRayets();
+    const made = predictedWolfRayets(root);
+    await first;
+    expect(predictedWolfRayets(root)).toBe(made);
   });
 });
 

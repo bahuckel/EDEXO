@@ -20,6 +20,7 @@ import { nebulaNumbersIn } from "./nebulaNumbers.js";
 import { developerNumbersIn } from "./developerPopulatedSystems.js";
 import { cubeTouchesBubble } from "../shared/bubble.js";
 import { clearHBoxels, hBoxels, hKindOfVerdict, hNumberKnown, type HBoxel } from "./hBoxels.js";
+import { runSliced, runSync } from "./sliced.js";
 import { loadSpatialCatalogue } from "./spatialCatalogue.js";
 
 /** One h boxel as the list and the checks read it. */
@@ -39,7 +40,14 @@ export type WolfRayetName = Omit<PredictedWolfRayet, "pos" | "distanceLy" | "see
 /** Listed from this share up. */
 const LISTED_FROM = 0.1;
 
-let cache: { root: string; list: WolfRayetName[] | null; sectors: Map<string, Sector> } | null = null;
+interface Galaxy {
+  root: string;
+  list: WolfRayetName[] | null;
+  sectors: Map<string, Sector>;
+}
+let cache: Galaxy | null = null;
+/** The list on its way in slices ({@link prepareWolfRayets}). */
+let pending: { root: string; done: Promise<void> } | null = null;
 
 const isWolfRayet = (starClass: string) => /^W/i.test(starClass.trim());
 const addressOf = (s: Sector, n: number) => s.frame.base | (BigInt(n) << s.frame.shift);
@@ -68,7 +76,34 @@ function namesIn(s: Sector, placed: BoxelPlacement | null): WolfRayetName[] {
 
 /** Every unknown h system that should be a Wolf-Rayet, from the shipped file; null without it. */
 export function predictedWolfRayets(root: string): WolfRayetName[] | null {
-  if (cache?.root === root) return cache.list;
+  if (cache?.root !== root) cache = runSync(galaxySteps(root));
+  return cache.list;
+}
+
+/**
+ * The list made ready without holding up the server: the first time, every number of some 4,800 sectors has its star
+ * rolled, more than half a second in one go. Callers that come meanwhile wait for the same pass.
+ */
+export function prepareWolfRayets(root: string): Promise<void> {
+  if (cache?.root === root) return Promise.resolve();
+  if (pending?.root === root) return pending.done;
+  const run = {
+    root,
+    done: runSliced(galaxySteps(root))
+      .then((made) => {
+        // Cleared or made in one go meanwhile: this pass is not kept.
+        if (pending === run && cache?.root !== root) cache = made;
+      })
+      .finally(() => {
+        if (pending === run) pending = null;
+      }),
+  };
+  pending = run;
+  return run.done;
+}
+
+/** Every sector's list, with a pause point after each. */
+function* galaxySteps(root: string): Generator<void, Galaxy> {
   const boxels = hBoxels(root);
   const list: WolfRayetName[] | null = boxels ? [] : null;
   const sectors = new Map<string, Sector>();
@@ -83,9 +118,9 @@ export function predictedWolfRayets(root: string): WolfRayetName[] | null {
     const s: Sector = { box, frame, skip, explored: hExplored(known, box.highest, box.verdict) };
     sectors.set(sector, s);
     list!.push(...namesIn(s, null));
+    yield;
   }
-  cache = { root, list, sectors };
-  return list;
+  return { root, list, sectors };
 }
 
 /** A main star the game has told: a target, a hop of a plotted route or a visit. */
@@ -182,5 +217,6 @@ export function nearestWolfRayets(
 
 export function clearWolfRayets(): void {
   cache = null;
+  pending = null;
   clearHBoxels();
 }

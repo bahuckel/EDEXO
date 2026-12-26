@@ -590,13 +590,15 @@
 
 /* A saved boxel at a golden place (BoxelAdvice GoldenTag). */
 .boxel-golden {
+  /* Wraps inside the list: two long names ran past its edge. */
+  display: inline-block;
+  max-width: calc(100% - 0.4rem);
   margin-left: 0.4rem;
   padding: 0 0.35rem;
   font-size: var(--fs-xs);
   color: var(--ok-bright, var(--ok));
   border: 1px solid var(--ok, currentColor);
   border-radius: var(--radius-sm);
-  white-space: nowrap;
 }
 
 /* Looking for folds away (BoxelAdvice) */

@@ -11,6 +11,7 @@ import { fmtLy } from "../../shared/format";
 import { AppLegalFooter } from "../AppLegalFooter";
 import { HeaderBar } from "../HeaderBar";
 import { HexSignals } from "../HexSignals";
+import { HOLD_PRESETS } from "../holdPresets";
 import { TabHost } from "../tabs/TabHost";
 import { UiFeedbackProvider } from "../ui/feedback";
 import { EmptyState } from "../ui/EmptyState";
@@ -245,9 +246,6 @@ function PadChip({ m, shipPad }: { m: TraderModel; shipPad: Pad | null }) {
     </span>
   );
 }
-
-/** Holds commanders trade with, from a Cobra's to a Cutter's: one click plans for it. */
-const HOLD_PRESETS = [64, 128, 256, 400, 512, 720, 784];
 
 /** His ship carries no cargo (an explorer): plan for a hold of his choosing instead of an error. */
 function HoldPrompt({ m }: { m: TraderModel }) {

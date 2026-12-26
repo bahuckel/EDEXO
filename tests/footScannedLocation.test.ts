@@ -131,7 +131,16 @@ describe("carrying the old file across", () => {
       resolveFootScannedPath(),
       JSON.stringify({
         formatVersion: 1,
-        entries: [{ id: "9:9:mine", recordedAt: "2026-02-02T00:00:00Z", starSystem: "Mine", bodyId: 9 }],
+        entries: [
+          {
+            id: "9:9:mine",
+            recordedAt: "2026-02-02T00:00:00Z",
+            starSystem: "Mine",
+            systemAddress: 9,
+            bodyId: 9,
+            speciesLocalised: "Bacterium Aurasus",
+          },
+        ],
       }),
       "utf8",
     );

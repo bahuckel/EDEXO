@@ -12,7 +12,7 @@ import { galaxySystemSpecies, galaxySystemValues } from "../galaxyValueSearch.js
 import { findPlottedSystems, plottedSystems } from "../navRouteLog.js";
 import { systemFromName } from "../systemFromName.js";
 import { systemLogged } from "../systemLogged.js";
-import { checkWolfRayets, nearestWolfRayets, type SeenStar } from "../wolfRayetList.js";
+import { checkWolfRayets, nearestWolfRayets, prepareWolfRayets, type SeenStar } from "../wolfRayetList.js";
 import type { WolfRayetListDTO } from "../../shared/dto/wolfRayets.js";
 import { plottedTag } from "../../shared/plottedTag.js";
 import { loadRegionMap } from "../regionMapData.js";
@@ -156,7 +156,9 @@ export function registerGalaxyMapRoutes(app: express.Express, opts: HttpServerOp
     he targeted, plotted a route through or visited. Of those listed, and of the ones on his route now, EDSM and Spansh
     are asked whether they have them; the answers are in the next reply.
   */
-  app.get("/api/galaxy/wolf-rayets", (req, res) => {
+  // The first question makes the list, in slices; a throw goes to Express either way.
+  const listReady: express.RequestHandler = (_req, _res, next) => void prepareWolfRayets(getProjectRoot()).then(() => next(), next);
+  app.get("/api/galaxy/wolf-rayets", listReady, (req, res) => {
     const num = (v: unknown) => (v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
     const here = opts.getJournalStore?.()?.commanderPos ?? opts.getCommanderPosition?.() ?? null;
     const x = num(req.query.x);

@@ -176,6 +176,31 @@ describe("the Colonize window", () => {
     }
   });
 
+  it("asks for a hold while none is known, and plans with the one picked", async () => {
+    answers.getSnapshot = { ...snapshot, shipCargo: [], shipCargoCapacity: null, liveDocked: null };
+    try {
+      act(() => root.render(<ColonizeScreen />));
+      await settle();
+      expect(host.textContent).toContain("No hold to fill");
+      expect(host.textContent).toContain("no cargo racks");
+      // Not the advice to look for more sellers: they are not what is missing.
+      expect(host.textContent).not.toContain("Loosen the filters above");
+      const pick = [...host.querySelectorAll("button")].find((b) => b.textContent === "720 t")!;
+      act(() => pick.click());
+      await settle();
+      expect(host.textContent).not.toContain("No hold to fill");
+      expect(host.querySelector(".cz-chip[title^='Your hold']")?.textContent).toContain("0 / 720 t");
+    } finally {
+      answers.getSnapshot = snapshot;
+    }
+  });
+
+  it("does not ask for a hold when the ship has one", async () => {
+    act(() => root.render(<ColonizeScreen />));
+    await settle();
+    expect(host.textContent).not.toContain("No hold to fill");
+  });
+
   it("draws every tab", async () => {
     act(() => root.render(<ColonizeScreen />));
     await settle();

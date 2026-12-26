@@ -2,7 +2,7 @@
  * The on-foot catalog file: the parsed cache, batched writes and their flush, loading and saving, rows de-duplicated
  * and confirmations in order (split out of footScannedCatalog.ts, 1.4.4 §4: moves only).
  */
-import { mkdirSync, readFileSync, statSync } from "node:fs";
+import { constants, copyFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import type { FootCatalogConfirmation, FootScannedEntry, FootScannedFile, SpeciesDatabase } from "../shared/types.js";
 import { loadSpeciesDatabaseFromTree } from "./speciesTreeLoader.js";
@@ -129,6 +129,55 @@ export function resetFootScannedCatalogForTests(): void {
   }
 }
 
+const ROW_TEXTS = [
+  "recordedAt",
+  "planetClass",
+  "atmosphereNorm",
+  "starSystem",
+  "bodyName",
+  "genusLocalised",
+  "genusSymbol",
+  "speciesLocalised",
+  "speciesSymbol",
+  "variantLocalised",
+] as const satisfies readonly (keyof FootScannedEntry)[];
+
+/**
+ * The rows as every reader expects them: one damaged row (a file edited by hand) stopped every snapshot. A text that is
+ * missing is empty, as it is for a find the game did not name; a row that names no body or species is left out.
+ * An undamaged list comes back as it is.
+ */
+export function readableFootRows(entries: readonly unknown[]): FootScannedEntry[] {
+  let damaged = false;
+  const rows: FootScannedEntry[] = [];
+  for (const e of entries) {
+    const row = e as FootScannedEntry | null;
+    if (!row || typeof row.id !== "string" || !Number.isFinite(row.systemAddress) || !Number.isFinite(row.bodyId)) {
+      damaged = true;
+      continue;
+    }
+    const missing = ROW_TEXTS.filter((k) => typeof row[k] !== "string");
+    const read = missing.length ? { ...row, ...Object.fromEntries(missing.map((k) => [k, ""])) } : row;
+    if (missing.length) damaged = true;
+    if (![read.genusLocalised, read.genusSymbol, read.speciesLocalised, read.speciesSymbol, read.variantLocalised].some((t) => t.trim())) {
+      damaged = true;
+      continue;
+    }
+    rows.push(read);
+  }
+  return damaged ? rows : (entries as FootScannedEntry[]);
+}
+
+/** A copy of a file with damaged rows, once per state of it: the next save writes the readable ones alone. */
+function keepDamagedCopy(path: string, mtimeMs: number): void {
+  try {
+    copyFileSync(path, `${path}.damaged-${Math.round(mtimeMs)}`, constants.COPYFILE_EXCL);
+    console.error("[edexo-compare] The foot-scan catalog has damaged rows; a copy of it was kept beside it.");
+  } catch {
+    /* already kept, or the folder cannot be written */
+  }
+}
+
 export function loadFootScannedCatalog(projectRoot: string): FootScannedFile {
   const path = catalogPath(projectRoot);
   // A change not yet on disk is still the catalog.
@@ -150,6 +199,11 @@ export function loadFootScannedCatalog(projectRoot: string): FootScannedFile {
   try {
     const raw = JSON.parse(readFileSync(path, "utf8")) as FootScannedFile;
     if (!raw || raw.formatVersion !== 1 || !Array.isArray(raw.entries)) throw new Error("not a foot catalog");
+    const entries = readableFootRows(raw.entries);
+    if (entries !== raw.entries) {
+      keepDamagedCopy(path, stat.mtimeMs);
+      raw.entries = entries;
+    }
     footCatalogCache.set(path, { mtimeMs: stat.mtimeMs, size: stat.size, file: raw });
     return raw;
   } catch {
