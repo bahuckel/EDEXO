@@ -1,8 +1,8 @@
 /**
- * The header artwork's land: two far ranges, mist, middle hills, and the ground the plants stand on. It stands
+ * The header artwork's flat land (scene.ts; the one in 3D is ground3d.ts): two far ranges, mist, middle hills, and the ground the plants stand on. It stands
  * still while the sky turns. Its skyline is the system's own (the seed), its build follows the kind of body on
  * show (icy: sharp ranges; rocky: craters; metal-rich: mesas), and the plants are the genera the app predicts or
- * has found there (owner, 2026-11-16) — a body without biology is bare ground.
+ * has found there: a body without biology is bare ground.
  */
 import { ctx2d, layerCanvas, newCanvas, type AnyCanvas, type Ctx } from "./canvas";
 import { envelope, type Layout } from "./layout";
@@ -45,24 +45,30 @@ export interface Land {
   ridgePath(ctx: Ctx, fn: Height): void;
 }
 
-export function landModel(L: Layout, seed: number, style: LandStyle = "plain", flat = false): Land {
-  const { w, h } = L;
-  const { env, cap } = envelope(L, flat);
-  const E: Height = (x) => env[clamp(Math.round(x), 0, env.length - 1)]!;
-  let pk0 = 0;
-  let pk1 = 0;
+/** The widest stretch of the lower edge that no card covers: from and to, px (0, 0 when there is none). */
+export function freePart(env: Float32Array, cap: number, w: number): [number, number] {
+  let from = 0;
+  let to = 0;
   let run = -1;
   for (let x = 0; x <= w; x++) {
-    const on = E(x) > Math.max(22, cap * 0.45);
+    const on = env[clamp(x, 0, env.length - 1)]! > Math.max(22, cap * 0.45);
     if (on && run < 0) run = x;
     if ((!on || x === Math.floor(w)) && run >= 0) {
-      if (x - run > pk1 - pk0) {
-        pk0 = run;
-        pk1 = x;
+      if (x - run > to - from) {
+        from = run;
+        to = x;
       }
       run = -1;
     }
   }
+  return [from, to];
+}
+
+export function landModel(L: Layout, seed: number, style: LandStyle = "plain", flat = false): Land {
+  const { w, h } = L;
+  const { env, cap } = envelope(L, flat);
+  const E: Height = (x) => env[clamp(Math.round(x), 0, env.length - 1)]!;
+  const [pk0, pk1] = freePart(env, cap, w);
   const hasPeak = pk1 - pk0 > 90;
   const s1 = seed * 3 + 1;
   const s2 = seed * 5 + 2;
@@ -150,8 +156,7 @@ const FAR2: RangeLook = { lit: [0, 0.55, 0.135], dark: [0, 0.55, 0.08], haze: [0
 const FAR1: RangeLook = { lit: [0, 0.65, 0.15], dark: [0, 0.6, 0.04], haze: [0, 0.8, 0.13], soft: 0.8, mist: 0.8, detail: 1 };
 
 /**
- * A distant range, pixel by pixel (owner, 2026-11-16: the flat far mountain "seems way too sharp and looks out
- * of place"). Slopes that face the light are lighter, gullies run down them, faint strata cross them, the crest
+ * A distant range, pixel by pixel: a flat, sharp-edged shape looks out of place far off. Slopes that face the light are lighter, gullies run down them, faint strata cross them, the crest
  * is a soft edge, and the foot goes into the mist. Drawn at 1× and scaled up: distance is a little out of focus.
  */
 function farRange(lm: Land, pal: Palette, fn: Height, seed: number, o: RangeLook): AnyCanvas {

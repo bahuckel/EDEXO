@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { drawnRects, envelope, freeRect, type Layout, type Rect } from "../src/client/headerArt/layout";
-import { fbmP, palette, rng } from "../src/client/headerArt/maths";
+import { fbmTile, palette, rng } from "../src/client/headerArt/maths";
 
 /** A header of random size with random blocks in it, the same for the same seed. */
 function randomLayout(seed: number): Layout {
@@ -118,17 +118,21 @@ describe("what counts as the header's content (drawnRects)", () => {
 
 describe("the sky's noise and colours", () => {
   it("repeats after one picture width and one picture height: no seam", () => {
+    const noise = fbmTile(42, 19, 2, 5);
     const r = rng(11);
     for (let i = 0; i < 200; i++) {
       const u = r();
       const v = r();
-      const here = fbmP(u, v, 42, 19, 2, 5);
-      expect(fbmP(u + 1, v, 42, 19, 2, 5)).toBeCloseTo(here, 9);
-      expect(fbmP(u, v + 1, 42, 19, 2, 5)).toBeCloseTo(here, 9);
-      expect(fbmP(u - 1, v - 1, 42, 19, 2, 5)).toBeCloseTo(here, 9);
+      const here = noise(u, v);
+      expect(noise(u + 1, v)).toBeCloseTo(here, 9);
+      expect(noise(u, v + 1)).toBeCloseTo(here, 9);
+      expect(noise(u - 1, v - 1)).toBeCloseTo(here, 9);
       expect(here).toBeGreaterThanOrEqual(0);
       expect(here).toBeLessThanOrEqual(1);
     }
+    // Across the join itself, from both sides.
+    expect(noise(1 - 1e-12, 0.3)).toBeCloseTo(noise(0, 0.3), 6);
+    expect(noise(0.3, -1e-17)).toBeCloseTo(noise(0.3, 0), 6);
   });
 
   it("draws the same picture for the same seed", () => {
@@ -183,6 +187,25 @@ describe("how much of the picture shows (Options › Look › Header picture)", 
     expect(HEADER_ART_MODES.map((m) => m.mode)).toEqual(["turning", "still", "calm", "off"]);
     localStorage.setItem("edexo.headerArt", "spinning");
     expect(headerArtMode()).toBe("turning");
+    localStorage.clear();
+  });
+
+  it("wears the place's own colours until the scheme's are chosen, and tells every window", async () => {
+    const { headerArtColours, setHeaderArtColours, HEADER_ART_COLOURS, HEADER_ART_EVENT } = await import("../src/client/headerArt/mode");
+    localStorage.clear();
+    expect(headerArtColours()).toBe("real");
+    expect(HEADER_ART_COLOURS.map((c) => c.colours)).toEqual(["real", "scheme"]);
+    let told = 0;
+    const onChange = () => told++;
+    window.addEventListener(HEADER_ART_EVENT, onChange);
+    setHeaderArtColours("scheme");
+    expect(headerArtColours()).toBe("scheme");
+    setHeaderArtColours("real");
+    expect(headerArtColours()).toBe("real");
+    window.removeEventListener(HEADER_ART_EVENT, onChange);
+    expect(told).toBe(2);
+    localStorage.setItem("edexo.headerArt.colours", "rainbow");
+    expect(headerArtColours()).toBe("real");
     localStorage.clear();
   });
 });

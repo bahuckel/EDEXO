@@ -24,8 +24,8 @@ export function drawnRects(host: HTMLElement, art: Element, text?: Rect[]): Rect
   const out: Rect[] = [];
   const add = (r: DOMRect) => out.push([r.left - box.left, r.top - box.top, r.right - box.left, r.bottom - box.top]);
   /*
-    What lies over the header rather than in it is not layout (owner, 2026-11-16: opening Notices made the plants
-    vanish and come back): a menu, the Notices list, a search dropdown, a badge. They are drawn over the picture
+    What lies over the header rather than in it is not layout, or opening Notices makes the plants vanish and come
+    back: a menu, the Notices list, a search dropdown, a badge. They are drawn over the picture
     like over anything else, so they and everything inside them are passed over.
   */
   let over: Element | null = null;

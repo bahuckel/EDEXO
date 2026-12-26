@@ -1,6 +1,6 @@
 /**
- * The header artwork's picture (owner, 2026-11-16: "planet, stars, some plants on planet, where it changes
- * color with the app color", then "make the background rotate with the planet with time").
+ * The header artwork with a flat land, painted on the page: the Calm picture, and what a computer without WebGL2
+ * shows in place of the ground in 3D (groundScene.ts).
  *
  * A view from the ground: the land (land.ts) stands still under a sky that turns (sky.ts). Four canvases
  * stacked in the header, so a step is cheap: only the sky is copied to its new place, and the light on the land
@@ -16,7 +16,8 @@ import { drawBackLand, drawRingsAndGlints, grainPattern, landModel, plantsLayer,
 import type { Layout } from "./layout";
 import { clamp, lerp, palette, rng, sstep } from "./maths";
 import type { PlantKind } from "./plants";
-import { skyPlace, type SkyGeometry } from "./sky";
+import type { SkyGeometry } from "./sky";
+import { drawSky } from "./skyDraw";
 
 export interface SceneLook {
   /** "r, g, b" as in `--accent-rgb` and `--shade-top-rgb`. */
@@ -46,7 +47,7 @@ function pageLayer(w: number, h: number, dpr: number): [HTMLCanvasElement, Ctx] 
   cv.width = Math.max(1, Math.round(w * dpr));
   cv.height = Math.max(1, Math.round(h * dpr));
   // Its size on the page in pixels, not the header's 100 %: while the window is resized it is clipped or leaves a
-  // strip bare for a frame, but never stretches (owner, 2026-12-08).
+  // strip bare for a frame, but never stretches.
   cv.style.width = `${w}px`;
   cv.style.height = `${h}px`;
   const cx = cv.getContext("2d")!;
@@ -78,11 +79,9 @@ export function turningScene(box: HTMLElement, L: Layout, look: SceneLook): Turn
   box.append(skyCv, backCv, lightCv, frontCv);
 
   /*
-    back: the land behind the plants. Nothing is drawn under the header's cards any more: each card, tile and button
-    carries its own ground and shadow in CSS (header.css), and bare text its own dark edge. The dark plate this layer
-    drew under every box (2026-11-17, to keep the sky calm behind see-through boxes) showed as a square behind the
-    cut corners and slid off the cards while the window was resized (owner, 2026-12-08: "the background of the
-    cards is an afterthought that's drawn behind it ... instead of being one card").
+    back: the land behind the plants. Nothing is drawn under the header's cards: each card, tile and button carries
+    its own ground and shadow in CSS (header.css), and bare text its own dark edge. A dark plate drawn here would show
+    as a square behind the cut corners and slide off the cards while the window is resized.
   */
   const far = look.calm ? null : drawBackLand(bx, lm, pal, seed, rnd, look.plants);
   // front: the plants' layer, their marks, the grain.
@@ -159,7 +158,7 @@ export function turningScene(box: HTMLElement, L: Layout, look: SceneLook): Turn
     tint(edgeSoft, g, 0.32, 0, 0, null);
     /*
       Left of the star the light comes from the right, and the other way round: each side's copy is pushed towards
-      it. The two fade into each other under the star: cut at a line they left a dark seam there (owner, 2026-11-16).
+      it. The two fade into each other under the star: cut at a line they leave a dark seam there.
     */
     const sides: [number, number, number][] = [
       [1.1, 1, 0],
@@ -179,39 +178,13 @@ export function turningScene(box: HTMLElement, L: Layout, look: SceneLook): Turn
   function step(turn: number, now = performance.now()): void {
     lastTurn = turn;
     let sunAt: { x: number; y: number } | null = null;
-    sx.clearRect(0, 0, w, h);
     if (sky) {
       const g = sky.g;
-      const { s, y0 } = skyPlace(g, turn);
-      sx.imageSmoothingQuality = "high";
-      /*
-        Up to four copies of the picture meet in the header. Each is drawn only in its own quarter, and the quarters
-        meet on whole device pixels, so no pixel is drawn twice (the sky is see-through: twice would be brighter) and
-        none is left half-drawn: at a fraction of a pixel the join showed as a dark line (owner, 2026-11-16). The
-        picture itself sits at a fraction of a pixel and reads into its margin.
-      */
-      const M = g.margin;
-      const snap = (v: number) => Math.round(v * dpr) / dpr;
-      const jx = clamp(snap(s), 0, w);
-      const jy = clamp(snap(y0 + g.Hp), 0, h);
-      for (const ox of [s - g.P, s])
-        for (const yy of [y0, y0 + g.Hp]) {
-          const x0 = ox < s ? 0 : jx;
-          const x1 = ox < s ? jx : w;
-          const t0 = yy < y0 + g.Hp ? 0 : jy;
-          const t1 = yy < y0 + g.Hp ? jy : h;
-          if (x1 > x0 && t1 > t0) {
-            sx.save();
-            sx.beginPath();
-            sx.rect(x0, t0, x1 - x0, t1 - t0);
-            sx.clip();
-            sx.drawImage(sky.image, ox - M, yy - M, g.P + 2 * M, g.Hp + 2 * M);
-            sx.restore();
-          }
-          const X = g.sun.x + ox;
-          const Y = g.sun.y + yy;
-          if (!look.calm && X > -320 && X < w + 320 && Y > -120 && Y < h + 90) sunAt = { x: X, y: Y };
-        }
+      drawSky(sx, sky.image, g, turn, w, h, dpr, (ox, oy) => {
+        const X = g.sun.x + ox;
+        const Y = g.sun.y + oy;
+        if (!look.calm && X > -320 && X < w + 320 && Y > -120 && Y < h + 90) sunAt = { x: X, y: Y };
+      });
     }
     // The land's light follows the star: redrawn at most four times a second, and only while it changes.
     const sun = sunAt as { x: number; y: number } | null;

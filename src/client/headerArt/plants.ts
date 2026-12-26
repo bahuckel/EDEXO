@@ -1,5 +1,5 @@
 /**
- * The plants of the header artwork: filled shapes in the canvas' current fill and stroke, base at 0,0,
+ * The plants of the header artwork's flat land (the ones in 3D are in growth.ts): filled shapes in the canvas' current fill and stroke, base at 0,0,
  * up is -y, about `s` px tall. Each returns the places that glow (tube mouths, gills, mats), in its own
  * coordinates. Drawn dark against the sky; the edge light and the glow are added by the scene.
  */
@@ -539,9 +539,9 @@ export const PLANT_H: Record<PlantKind, number> = {
 };
 
 /**
- * The shape for each genus, by its folder under data/species (a species' `genusDataDir`). The header shows the
- * genera the app predicts or has found on the body on show (owner, 2026-11-16), so every genus needs one:
- * tests/headerArtScene.test.ts fails when a genus folder has none.
+ * The shape for each genus, by its folder under data/species (a species' `genusDataDir`). The header shows what the
+ * app predicts or has found on the body on show, so every genus needs one, here and in 3D (growth.ts):
+ * tests/headerArtScene.test.ts and headerArtGround.test.ts fail when a genus folder has none.
  */
 export const GENUS_PLANT: Readonly<Record<string, PlantKind>> = {
   aleoida: "aleoida",
@@ -570,13 +570,3 @@ export const GENUS_PLANT: Readonly<Record<string, PlantKind>> = {
   tubus: "tubus",
   tussock: "tussock",
 };
-
-/** The shapes for a list of genus folders, in their order, each once; folders without a shape are left out. */
-export function plantsOfGenera(dirs: readonly string[]): PlantKind[] {
-  const out: PlantKind[] = [];
-  for (const d of dirs) {
-    const k = GENUS_PLANT[d.trim().toLowerCase()];
-    if (k && !out.includes(k)) out.push(k);
-  }
-  return out;
-}

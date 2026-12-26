@@ -1,0 +1,53 @@
+/**
+ * Builds and lights the header's ground off the page (ground3d.ts, groundGl.ts). The page asks for a picture (a new
+ * ground, or the last one with the star further on) and gets a finished one to copy, so the window waits for neither
+ * the shapes nor the graphics card. `picture` null: this computer has no WebGL2 here, the page paints its flat land.
+ */
+import { buildGround, type GroundScene } from "./ground3d";
+import { openGround, type GroundLight, type SunAt } from "./groundGl";
+
+export interface GroundJob {
+  id: number;
+  /** A new ground; without it the last one is lit again. */
+  scene?: GroundScene;
+  /** Canvas pixels per header pixel. */
+  scale?: number;
+  sun: SunAt;
+}
+export interface GroundDone {
+  id: number;
+  picture: ImageBitmap | null;
+}
+
+const scope = self as unknown as { onmessage: ((e: MessageEvent<GroundJob>) => void) | null; postMessage(m: GroundDone, transfer: Transferable[]): void };
+
+let light: GroundLight | null = null;
+let last: { scene: GroundScene; scale: number } | null = null;
+let shown: GroundScene | null = null;
+
+function picture(job: GroundJob): ImageBitmap | null {
+  if (job.scene) last = { scene: job.scene, scale: job.scale ?? 1 };
+  if (!last) return null;
+  // The graphics driver was restarted or took the context away: everything on it is gone, so it is opened again.
+  if (!light || light.lost()) {
+    light = openGround();
+    shown = null;
+  }
+  if (!light) return null;
+  if (shown !== last.scene) {
+    light.load(buildGround(last.scene), last.scene.look, last.scale);
+    shown = last.scene;
+  }
+  light.draw(job.sun);
+  return (light.canvas as OffscreenCanvas).transferToImageBitmap();
+}
+
+scope.onmessage = (e) => {
+  let done: ImageBitmap | null = null;
+  try {
+    done = picture(e.data);
+  } catch (err) {
+    console.warn("[header] ground:", err);
+  }
+  scope.postMessage({ id: e.data.id, picture: done }, done ? [done] : []);
+};

@@ -5,6 +5,7 @@
  * 2026-10-22; the state they read (which screen is open, the tray switch, the menu) stays here.
  */
 import { HeaderArt } from "./HeaderArt";
+import { plantWish } from "./headerArt/looks";
 import { useConfirm, useToast } from "./ui/feedback";
 import { Tooltip } from "./ui/Tooltip";
 import { IconChevronDown } from "./ui/icons";
@@ -300,20 +301,27 @@ export const HeaderBar = memo(function HeaderBar({
 
   const cmdr = snap.commanderName?.trim();
   /*
-    What the header picture says about the body on show (HeaderArt.tsx): its kind of land, and the genera the app
-    shows for it (not the unlikely ones), likeliest first. Plain strings, so the picture rebuilds only when they change.
+    What the header picture says about the body on show (HeaderArt.tsx): its kind of land, its air, the star that
+    lights it, and the species the app shows for it (not the unlikely ones), likeliest first, each in the colour found
+    or expected there. Plain strings, so the picture rebuilds only when they change.
   */
   const artBody = useMemo(() => {
     const key = encyclopediaSpawnCompare?.bodyKey ?? null;
     const body = key ? snap.bodies.find((b) => b.state.key === key) : undefined;
-    const genera: string[] = [];
-    for (const m of body?.matches ?? []) if (!m.unlikely && !genera.includes(m.entry.genusDataDir)) genera.push(m.entry.genusDataDir);
-    return { key, planetClass: encyclopediaSpawnCompare?.scan?.PlanetClass ?? null, genera: genera.join(",") };
-  }, [encyclopediaSpawnCompare, snap.bodies]);
+    const scan = encyclopediaSpawnCompare?.scan;
+    const plants = (body?.matches ?? []).filter((m) => !m.unlikely).map((m) => plantWish(m.entry, m.confirmedColour ?? m.predictedColour));
+    return {
+      key,
+      planetClass: scan?.PlanetClass ?? null,
+      atmosphere: scan?.AtmosphereType ?? null,
+      starType: encyclopediaSpawnCompare?.speciesMatchContext?.parentStarType ?? snap.primaryStarsHeader?.stars[0]?.fullSpectralNotation?.match(/^[A-Za-z]+/)?.[0] ?? null,
+      plants: plants.slice(0, 10).join(","),
+    };
+  }, [encyclopediaSpawnCompare, snap.bodies, snap.primaryStarsHeader]);
 
   return (
     <header className="top">
-      <HeaderArt system={snap.viewingSystemName ?? snap.currentSystem} bodyKey={artBody.key} planetClass={artBody.planetClass} genera={artBody.genera} />
+      <HeaderArt system={snap.viewingSystemName ?? snap.currentSystem} bodyKey={artBody.key} planetClass={artBody.planetClass} atmosphere={artBody.atmosphere} starType={artBody.starType} plants={artBody.plants} />
       {/*
         Three zones, not one wrapping row.
 

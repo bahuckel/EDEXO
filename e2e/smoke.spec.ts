@@ -1882,6 +1882,54 @@ test("options: opens on the settings, the install facts folded at the bottom wit
   expect(errors).toEqual([]);
 });
 
+test("header picture: the ground is drawn, wears the scheme's colours when asked, and Off takes it away", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await expect(page.locator(".body-pane")).toBeVisible({ timeout: 60_000 });
+  /** The colour of a piece of the ground's lower edge, or null until its picture is there. */
+  const ground = () =>
+    page.locator(".header-art canvas").nth(1).evaluate((el) => {
+      const cv = el as HTMLCanvasElement;
+      const { data } = cv.getContext("2d")!.getImageData(Math.round(cv.width * 0.6), cv.height - 8, 40, 4);
+      const sum = [0, 0, 0, 0];
+      data.forEach((v, i) => (sum[i % 4]! += v));
+      return sum[3]! < 255 * (data.length / 4) ? null : sum.slice(0, 3).map((v) => Math.round((v * 4) / data.length)).join(",");
+    });
+  await expect(page.locator(".header-art canvas")).toHaveCount(2);
+  await expect.poll(ground).not.toBeNull();
+  const real = await ground();
+  await openFromMenu(page, "Options");
+  const colours = page.getByRole("radiogroup", { name: "Header picture colours" });
+  /** The panel is folded at first, and stays as it was left. */
+  const unfold = async () => {
+    const fold = page.getByRole("button", { name: /^Header picture/ });
+    await expect(fold).toBeVisible();
+    if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
+  };
+  await unfold();
+  await expect(colours.getByRole("radio", { name: "Real colours" })).toBeChecked();
+  await colours.getByRole("radio", { name: "Colour scheme" }).click();
+  await expect(colours.getByRole("radio", { name: "Colour scheme" })).toBeChecked();
+  await page.screenshot({ path: `${OUT}/options-header-picture.png` });
+  await expect
+    .poll(async () => {
+      const now = await ground();
+      return now !== null && now !== real;
+    })
+    .toBe(true);
+  // Kept for the next start.
+  await page.reload();
+  await expect(page.locator(".header-art canvas")).toHaveCount(2);
+  expect(await page.evaluate(() => localStorage.getItem("edexo.headerArt.colours"))).toBe("scheme");
+  await openFromMenu(page, "Options");
+  const how = page.getByRole("radiogroup", { name: "Header picture", exact: true });
+  await unfold();
+  await how.getByRole("radio", { name: "Off" }).click();
+  await expect(page.locator(".header-art canvas")).toHaveCount(0);
+  await expect(colours).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test("notify me: Send a test notice puts one on the bell", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");

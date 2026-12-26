@@ -38,6 +38,7 @@ import { fmtPct } from "@shared/format";
 import { COLOUR_GEM_RULE, fmtSharePct, type SpeciesColourCount } from "@shared/rareColour";
 import { rarityTierInfo } from "@shared/speciesRarity";
 import { RarityGem } from "./RarityGem";
+import { plantSwatch } from "./plantSwatch";
 import { useState, type ReactNode } from "react";
 import { EARTH_G_MS2 } from "../shared/journalPhysics";
 
@@ -363,36 +364,6 @@ function ShareRow({
 
 /* ------------------------------------------------------------------ colours */
 
-const SWATCH: Record<string, string> = {
-  amethyst: "#9966cc",
-  aquamarine: "#6fe3c4",
-  blue: "#3b6cf6",
-  brown: "#8b5a2b",
-  cobalt: "#1f5fd1",
-  cyan: "#00c8f0",
-  emerald: "#2fbf71",
-  gold: "#f5c542",
-  green: "#43b047",
-  grey: "#9aa0a6",
-  indigo: "#5a4fcf",
-  lime: "#a4e04a",
-  magenta: "#e0309a",
-  maroon: "#8b1e3f",
-  mauve: "#c89bd6",
-  mulberry: "#c54b8c",
-  ocher: "#cc7722",
-  orange: "#ff8c1a",
-  peach: "#ffb38a",
-  purple: "#8e44d6",
-  red: "#e53935",
-  rose: "#f06b9a",
-  sage: "#9caf88",
-  teal: "#1fb5ad",
-  turquoise: "#40e0d0",
-  white: "#f2f4fa",
-  yellow: "#ffe14d",
-};
-
 const COLOUR_BY: Record<GuideColours["by"], string> = {
   star: "Colour follows the parent star",
   material: "Colour follows a material on the body",
@@ -407,7 +378,7 @@ export function GuideColoursBlock({ c }: { c: GuideColours | null }) {
       <ul className="fg-swatches">
         {c.map.map(([k, name]) => (
           <li key={k} title={`${k}: ${name}`}>
-            <i style={{ background: SWATCH[name.toLowerCase().split(/[\s/]/)[0]!] ?? "transparent" }} />
+            <i style={{ background: plantSwatch(name) ?? "transparent" }} />
             <span className="fg-sw-k">{k}</span> {name}
           </li>
         ))}
@@ -448,7 +419,7 @@ export function GuideColourCountsBlock({
               : `${t.label}: logged in ${GROUPED.format(c.systems)} systems (the species has no body share).`;
           return (
           <li key={c.colour} className={`fg-rarity-${c.tier}`}>
-            <i style={{ background: SWATCH[c.colour.toLowerCase().split(/[\s/]/)[0]!] ?? "transparent" }} />
+            <i style={{ background: plantSwatch(c.colour) ?? "transparent" }} />
             <span className="fg-rarity-name">{c.colour}</span>
             <span className="fg-rarity-bar" aria-hidden="true">
               <b style={{ width: `${Math.max(1, Math.round((c.systems / top) * 100))}%` }} />

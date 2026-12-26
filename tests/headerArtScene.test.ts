@@ -8,9 +8,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { landModel, landStyleOf, plantSpots } from "../src/client/headerArt/land";
 import type { Layout } from "../src/client/headerArt/layout";
-import { landCap, rng, seedOf } from "../src/client/headerArt/maths";
-import { GENUS_PLANT, PLANT, PLANT_H, plantsOfGenera } from "../src/client/headerArt/plants";
-import { ROTATION_S, skyGeometry, skyPlace, subjectOnScreen } from "../src/client/headerArt/sky";
+import { groundView } from "../src/client/headerArt/ground3d";
+import { groundRise, rng, seedOf } from "../src/client/headerArt/maths";
+import { GENUS_PLANT, PLANT, PLANT_H } from "../src/client/headerArt/plants";
+import { ROTATION_S, skyGeometry, skyPlace, subjectOnScreen, sunAt } from "../src/client/headerArt/sky";
 
 const SIZES: [number, number, number][] = [
   [1558, 207, 2],
@@ -31,11 +32,6 @@ describe("the plants are the body's genera", () => {
       expect(typeof PLANT[kind], kind).toBe("function");
       expect(PLANT_H[kind], kind).toBeGreaterThan(0);
     }
-  });
-
-  it("keeps the genera's order, each once, and leaves out what it does not know", () => {
-    expect(plantsOfGenera(["tussock", "bacterium", "tussock", "brain-tree", "not-a-genus", " Stratum "])).toEqual(["tussock", "bacterium", "brain", "stratum"]);
-    expect(plantsOfGenera([])).toEqual([]);
   });
 
   const wide: Layout = { w: 1558, h: 207, taken: [[20, 20, 1540, 60], [20, 180, 1340, 200]] };
@@ -151,8 +147,13 @@ describe("the turning sky", () => {
       expect(subject.aim[1]).toBeGreaterThan(0);
       expect(subject.aim[1]).toBeLessThan(h);
     }
-    // The star comes up inside the land's height: it rises out of the far range, not out of open sky.
-    expect(g.sun.aim[1]).toBeGreaterThan(h - landCap(h));
+    // The star stands low over the horizon, left of the giant and clear of it: both are on show when the clock starts.
+    const rise = groundRise(h);
+    expect(g.sun.aim[1]).toBeLessThan(h - rise);
+    expect(g.sun.aim[1]).toBeGreaterThan(h - rise * 1.6);
+    const sun = subjectOnScreen(g, g.sun, 0).find((p) => p.x > 0 && p.x < w && p.y > 0 && p.y < h);
+    expect(sun).toBeDefined();
+    expect(sun!.x).toBeLessThan(g.giant.aim[0] - g.giant.R);
   });
 
   it.each(SIZES)("comes round after one turn and never jumps, header %i × %i at %f×", (w, h, dpr) => {
@@ -187,10 +188,35 @@ describe("the turning sky", () => {
     expect(g.scale).toBeLessThanOrEqual(dpr);
     expect(g.scale).toBeGreaterThanOrEqual(1);
     if (g.scale > 1) expect(g.P * g.Hp * g.scale * g.scale).toBeLessThanOrEqual(7e6);
-    // The subjects are spread round the turn, not bunched.
-    const xs = [g.sun.x, g.giant.x, g.moons.x].map((x) => x / g.P).sort((a, b) => a - b);
-    expect(xs[1]! - xs[0]!).toBeGreaterThan(0.2);
-    expect(xs[2]! - xs[1]!).toBeGreaterThan(0.2);
+    // The moons have the other half of the turn.
+    const apart = Math.abs(g.moons.x - g.giant.x) / g.P;
+    expect(Math.min(apart, 1 - apart)).toBeGreaterThan(0.4);
+  });
+
+  it.each(SIZES)("lights the land from where the star stands, once round in a turn, header %i × %i at %f×", (w, h, dpr) => {
+    const g = skyGeometry(w, h, dpr);
+    const ahead = groundView(w, h).cx;
+    let highest = -1;
+    let last = sunAt(g, 0, ahead).turn;
+    let round = 0;
+    for (let i = 1; i <= 400; i++) {
+      const s = sunAt(g, i / 400, ahead);
+      highest = Math.max(highest, s.up);
+      // Always above the horizon: the land is never in the dark, wherever the star has gone.
+      expect(s.up).toBeGreaterThan(0.02);
+      expect(s.up).toBeLessThan(Math.PI / 2);
+      let step = s.turn - last;
+      if (step < -Math.PI) step += 2 * Math.PI;
+      expect(step).toBeGreaterThan(0);
+      expect(step).toBeLessThan(0.05);
+      round += step;
+      last = s.turn;
+    }
+    expect(round).toBeCloseTo(2 * Math.PI, 6);
+    expect(highest).toBeGreaterThan(0.4);
+    // On the screen and in the light it is in the same direction.
+    const seen = subjectOnScreen(g, g.sun, 0).find((p) => p.x > 0 && p.x < w)!;
+    expect(sunAt(g, 0, ahead).turn).toBeCloseTo(((seen.x - ahead) / g.P) * 2 * Math.PI, 6);
   });
 
   it("does not depend on the header's blocks: the same size gives the same sky", () => {

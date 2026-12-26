@@ -174,7 +174,7 @@ html.custom-title-bar:not([data-streamer]) .app-shell {
 }
 
 /* The header artwork (HeaderArt.tsx): over the gradient, under everything else in the card. Drawn on
-   canvases from the scheme's accent (headerArt/scene.ts), so no colour of it is set here. */
+   canvases in the place's colours or the scheme's (headerArt/looks.ts), so no colour of it is set here. */
 .top > .header-art.header-art {
   position: absolute;
   inset: 0;
@@ -185,7 +185,7 @@ html.custom-title-bar:not([data-streamer]) .app-shell {
   overflow: hidden;
   border-radius: inherit;
 }
-/* Its layers (headerArt/scene.ts): canvases stacked over the whole card; the light layer sets its own band. */
+/* Its layers (headerArt/groundScene.ts, scene.ts): canvases stacked over the whole card, which set their own size. */
 .header-art > div {
   position: absolute;
   inset: 0;
