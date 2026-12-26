@@ -177,7 +177,8 @@ off until you turn it on.
   volcanism and its geological signal count, and the jumponium and AFM refill materials in its crust.
 - **Payout**: the least and most the body should pay, the x5 first-footfall bonus, and what you have
   already confirmed on foot or by composition scan. Beside it, the body's **expected value** (each listed
-  species' chance x its price, one species per genus), with a _DSS first_ tag when most of it rests on one
+  species' chance x its price, one species per genus; what a further kind of Anemone or Brain Tree would add stands below
+  it, not counted in), with a _DSS first_ tag when most of it rests on one
   unlikely species a DSS would settle; the body tabs can be ordered by it.
 - **Candidates**: each species with its chance, payout, rarity and codex marks; _Why this chance_
   says what the percentage is made of and how often rows at that chance came true on a year of EDDN
@@ -239,15 +240,17 @@ every jump, and the map pin beside a system's name shows it on the galaxy map.
   others discovered from EDSM and Spansh; stars drawn as on the System map (at true scale never smaller than
   they are), asteroid belts as rings of rocks between their real edges; click a body, in the view or the list,
   for everything the System map says of it; names for all bodies, the route's or the next planet's only; your ship at the body you are at,
-  following the next stop as you fly, a dotted line to a target off the route.
+  following the next stop as you fly, a dotted line to a target off the route; **skip** takes a stop off and plans the
+  way, the minutes and the values again, **put back** returns it.
   Optional live position from the game's network log, and (experimental) the target's distance read off the
   HUD four times a second while the tab shows, so the ship travels to it in supercruise.
-- **Statistics**: how you made your credits, a forecast for your next exobiologist and explorer rank,
+- **Statistics**: a month calendar whose days open by the hour, in quarters of an hour, your own dates and a CSV by
+  day; how you made your credits, a forecast for your next exobiologist and explorer rank,
   your records against the galactic ones, your carrier's upkeep, and _How good are my predictions_:
   every species you confirmed against what the app had listed.
 - **Achievements**: quest-style goals by colour variant, region and rarity, by colour (every Indigo, every
   Teal ...) and by colour rarity, galaxy-wide and per region, with Bronze, Silver and Gold steps and a notice when
-  you reach one; track one on the HUD.
+  you reach one; the sets **closest to the next medal** come first; track one on the HUD.
 - **Carriers & Stations** and **Points of interest**: EDAstro's lists, downloaded when you ask, searchable by
   distance and service; carriers can refresh themselves every 12 hours and stations every 24 (or 6, 48, off). The
   **Stations** tab finds the nearest station with the services you pick (refuel, repair, Universal Cartographics,
@@ -313,7 +316,7 @@ there named it (✓).
   marked "≈ from its name") and filters by species, genus, star or planet type;
   layers for points of interest, Notable Stellar Phenomena, carriers, bookmarks, green gas giants, the
   18 helium gas giants on record, 385 **Guardian** and 417 **Thargoid** site systems (what each site gives) and
-  800,709 **stations** (names on hover, pads by type); your own
+  every known **station** (names on hover, pads by type); your own
   carrier and colonies marked, your stations in gold; your codex by region, with the biology others have
   logged in a region that is not in your codex yet, rarest first — a click flies to the nearest system in
   that same region that has it.
