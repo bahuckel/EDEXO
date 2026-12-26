@@ -1038,13 +1038,28 @@ test("galaxy 3D: a picked system's panel previews its boxel, takes it away again
 
 test("statistics: every tab opens, the calendar shows the day played, and a day opens in quarters of an hour", async ({ page }) => {
   const errors = watchErrors(page);
+  // The fixture was played for a minute, too short for figures by the hour: each session gets an hour here.
+  await page.route("**/api/statistics", async (route) => {
+    const response = await route.fetch();
+    const json = (await response.json()) as { sessions: [number, number][] };
+    await route.fulfill({ response, json: { ...json, sessions: json.sessions.map(([from]) => [from, from + 3_600_000]) } });
+  });
   await page.goto("/");
   await expect(page.locator(".body-pane")).toBeVisible({ timeout: 60_000 });
   await openFromMenu(page, "Statistics");
   const tab = (name: string) => page.getByRole("tab", { name, exact: true });
   await page.getByRole("radio", { name: "All", exact: true }).click();
   await expect(page.locator(".stats-card").first()).toBeVisible();
-  for (const name of ["Exobiology", "Exploration", "Income", "Predictions", "Calendar"]) await tab(name).click();
+  // By the hour played: every tab of the period keeps the choice, and it goes back.
+  const perHour = page.getByRole("button", { name: "Per hour played", exact: true });
+  await perHour.click();
+  await expect(page.locator(".stats-card--on strong")).toHaveText(/\/h$/);
+  for (const name of ["Exobiology", "Exploration", "Income"]) {
+    await tab(name).click();
+    await expect(perHour).toHaveAttribute("aria-pressed", "true");
+  }
+  await page.getByRole("button", { name: "Totals", exact: true }).click();
+  for (const name of ["Predictions", "Calendar"]) await tab(name).click();
   // The calendar opens on this month; the fixture was played some months ago.
   const day = page.locator("button.stats-day");
   for (let i = 0; i < 24 && !(await day.count()); i++) await page.getByRole("button", { name: /previous month/i }).click();

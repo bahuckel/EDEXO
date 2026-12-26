@@ -9,7 +9,7 @@ import { DATA_DOWNLOAD_KEYS, type DataDownloadKey } from "../../shared/dataDownl
 import {
   launchCheckDone,
   dataDownloadsSnapshot,
-  dataDue,
+  dataDueNow,
   probeDataDownloads,
   startDataDownload,
   updateAllData,
@@ -28,12 +28,12 @@ export function registerDataDownloadRoutes(app: express.Express, opts: HttpServe
     res.json(dataDownloadsSnapshot(dctx));
   });
   /**
-   * The header's data icon (plan-1.4.8 item 16): how many downloads are due. Waits for the launch check the first time
-   * (it asks every source once per run); after that it answers from what is known, never asking a source itself.
+   * The header's data icon: how many downloads are due. Waits for the launch check the first time; after that the
+   * sources are asked again once an hour, and it answers from what is known in between.
    */
   app.get("/api/data-downloads/due", async (_req, res) => {
     await launchCheckDone();
-    res.json({ ok: true, ...dataDue(dctx) });
+    res.json({ ok: true, ...(await dataDueNow(dctx)) });
   });
   app.post("/api/data-downloads/all", localOnly, (_req, res) => {
     void updateAllData(dctx);

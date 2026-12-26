@@ -37,5 +37,7 @@ export interface DiscoveriesTabContext {
   here: Place | null | undefined;
   /** The window's own close, for "show on map" with Tab view off. */
   closePopup?: () => void;
+  /** The metallicity and helium columns are still on their way. */
+  metalsReading: boolean;
   markGreen: (r: DiscoveryBodyRow, mark: GreenGiantMark | null) => void;
 }

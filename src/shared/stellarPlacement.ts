@@ -390,6 +390,152 @@ export function predictBoxelPositions(
   return predictBoxelPlacement(frame, upTo, known, kind, notRolled)?.positions ?? null;
 }
 
+/*
+  The walk's rolls and taken cells, reused from call to call: it runs for every number of a boxel, and a commander's
+  boxels are thousands. A cell is taken when it holds the number of the walk that took it.
+*/
+const walkRolls = new Int32Array(ROLLS);
+const walkTaken = new Uint32Array(Math.max(...CELLS) ** 3);
+let walks = 0;
+
+/** Rolls `from` to `to` (left out) of the stream into {@link walkRolls}; `state` is the roll before them. */
+function rollOn(state: number, from: number, to: number): number {
+  for (let i = from; i < to; i++) {
+    // (state * MULTIPLIER) % MODULUS without a division: 2^31 is 1 to that modulus. Below 2^47, exact in a double.
+    const product = state * MULTIPLIER;
+    const high = Math.floor(product / 2147483648);
+    state = product - high * 2147483648 + high;
+    if (state >= MODULUS) state -= MODULUS;
+    walkRolls[i] = state;
+  }
+  return state;
+}
+
+/**
+ * Systems 0 to `upTo` of a boxel one after the other, as {@link predictBoxelPositions} says: `each` gets a system's
+ * number, its predicted position in light years and the index of its first roll after the placement. `each` must not
+ * start another walk.
+ */
+function walkBoxel(
+  frame: BoxelFrame,
+  upTo: number,
+  known: ReadonlyMap<number, Vec3> | undefined,
+  scatter: boolean,
+  notRolled: ReadonlySet<number> | undefined,
+  each: (n: number, x: number, y: number, z: number, after: number) => void,
+): void {
+  const mc = MASS_CODE_LETTERS.indexOf(frame.code);
+  // A scatter boxel of mass code a or b has twice the cells per axis.
+  const cells = CELLS[mc]! * (scatter && mc <= 1 ? 2 : 1);
+  const stepsPerCell = ((10 << mc) * STEPS_PER_LY) / cells;
+  const boxelSteps = cells * stepsPerCell;
+  const [ox, oy, oz] = frame.origin;
+  if (walks === 0xffffffff) {
+    walkTaken.fill(0);
+    walks = 0;
+  }
+  const walk = ++walks;
+  const baseHigh = Number((frame.base >> 32n) & 0xffffffffn);
+  const baseLow = Number(frame.base & 0xffffffffn);
+  const perNumber = 2 ** Number(frame.shift);
+  const stepsOf = (p: Vec3 | undefined): readonly [number, number, number] | null => {
+    if (!p) return null;
+    const a = Math.round((p[0] - ox) * STEPS_PER_LY);
+    const b = Math.round((p[1] - oy) * STEPS_PER_LY);
+    const c = Math.round((p[2] - oz) * STEPS_PER_LY);
+    return a >= 0 && a < boxelSteps && b >= 0 && b < boxelSteps && c >= 0 && c < boxelSteps ? [a, b, c] : null;
+  };
+  const v = walkRolls;
+  // The cell of the system before.
+  let px = 0;
+  let py = 0;
+  let pz = 0;
+  for (let n = 0; n <= upTo; n++) {
+    // A catalogue star: not placed by the dice, but where it is, it takes its cell and the next system starts from it.
+    const fixed = notRolled?.has(n) ? stepsOf(known?.get(n)) : null;
+    if (fixed) {
+      px = Math.floor(fixed[0] / stepsPerCell);
+      py = Math.floor(fixed[1] / stepsPerCell);
+      pz = Math.floor(fixed[2] / stepsPerCell);
+      walkTaken[px + cells * (py + cells * pz)] = walk;
+      continue;
+    }
+    // The address `base | n << shift`, in two halves of 32 bits.
+    const add = n * perNumber;
+    const hash = wang64to32Parts((baseHigh | Math.floor(add / 4294967296)) >>> 0, (baseLow | (add >>> 0)) >>> 0);
+    let state = rollOn(hash % MODULUS || 1, 0, 14);
+    let rolled = 14;
+    // As agePathOfRolls: path A or not.
+    const phase = v[mc === 0 ? 2 : 1]! % 100 <= 50 ? 7 : 8;
+    // g and h go anywhere, always, and so does every system of a scatter boxel; the rest roll for it. The first try's
+    // cell rolls start at `start`.
+    let tied = mc >= 6 || scatter ? false : v[phase - (mc === 0 ? 2 : 3)]! % 100 <= 49;
+    const start = mc === 7 ? phase - (scatter ? 3 : 4) : mc === 6 ? phase - 3 : mc === 0 ? phase - 1 : phase - 2;
+    let cx = 0;
+    let cy = 0;
+    let cz = 0;
+    let at = start;
+    let anywhere = false;
+    for (let attempt = 0; attempt < TRIES; attempt++) {
+      at = start + attempt * 3;
+      if (at + 6 > rolled) {
+        state = rollOn(state, rolled, ROLLS);
+        rolled = ROLLS;
+      }
+      if (tied) {
+        const lx = Math.max(0, px - 3);
+        const ly = Math.max(0, py - 3);
+        const lz = Math.max(0, pz - 3);
+        cx = lx + (v[at]! % (Math.min(cells - 1, px + 2) - lx + 1));
+        cy = ly + (v[at + 1]! % (Math.min(cells - 1, py + 2) - ly + 1));
+        cz = lz + (v[at + 2]! % (Math.min(cells - 1, pz + 2) - lz + 1));
+      } else {
+        cx = v[at]! % cells;
+        cy = v[at + 1]! % cells;
+        cz = v[at + 2]! % cells;
+      }
+      const same = tied && cx === px && cy === py && cz === pz;
+      const hit = walkTaken[cx + cells * (cy + cells * cz)] === walk;
+      if (!(same || hit) || attempt === TRIES - 1) {
+        anywhere = !tied;
+        break;
+      }
+      if (tied && hit && !same) tied = false;
+    }
+    const x = ox + (cx * stepsPerCell + (v[at + 3]! % stepsPerCell)) / STEPS_PER_LY;
+    const y = oy + (cy * stepsPerCell + (v[at + 4]! % stepsPerCell)) / STEPS_PER_LY;
+    const z = oz + (cz * stepsPerCell + (v[at + 5]! % stepsPerCell)) / STEPS_PER_LY;
+    let after = at + 6;
+    // The real position, when known, is what the next system sees.
+    const steps = stepsOf(known?.get(n));
+    if (steps) {
+      cx = Math.floor(steps[0] / stepsPerCell);
+      cy = Math.floor(steps[1] / stepsPerCell);
+      cz = Math.floor(steps[2] / stepsPerCell);
+      if (rolled < ROLLS) rollOn(state, rolled, ROLLS);
+      // Which try it was says how it was placed: its offsets follow that try's cell rolls.
+      anywhere = false;
+      for (let attempt = 0; attempt < TRIES; attempt++) {
+        const s = start + attempt * 3;
+        if (
+          v[s + 3]! % stepsPerCell !== steps[0] % stepsPerCell ||
+          v[s + 4]! % stepsPerCell !== steps[1] % stepsPerCell ||
+          v[s + 5]! % stepsPerCell !== steps[2] % stepsPerCell
+        )
+          continue;
+        anywhere = v[s]! % cells === cx && v[s + 1]! % cells === cy && v[s + 2]! % cells === cz;
+        after = s + 6;
+        break;
+      }
+    }
+    if (anywhere) walkTaken[cx + cells * (cy + cells * cz)] = walk;
+    px = cx;
+    py = cy;
+    pz = cz;
+    each(n, x, y, z, after);
+  }
+}
+
 /** {@link predictBoxelPositions}, with where each system's dice stand after its placement. */
 export function predictBoxelPlacement(
   frame: BoxelFrame,
@@ -399,79 +545,13 @@ export function predictBoxelPlacement(
   notRolled?: ReadonlySet<number>,
 ): BoxelPlacement | null {
   if (!placementKnown(frame.code) || !(upTo >= 0)) return null;
-  const mc = MASS_CODE_LETTERS.indexOf(frame.code);
-  const scatter = kind === "scatter";
-  // A scatter boxel of mass code a or b has twice the cells per axis.
-  const cells = CELLS[mc]! * (scatter && mc <= 1 ? 2 : 1);
-  const stepsPerCell = ((10 << mc) * STEPS_PER_LY) / cells;
-  const boxelSteps = cells * stepsPerCell;
-  const key = (c: readonly number[]) => c[0]! + cells * (c[1]! + cells * c[2]!);
-  const taken = new Set<number>();
-  let prev: readonly number[] = [0, 0, 0];
-  const out = new Map<number, Vec3>();
+  const positions = new Map<number, Vec3>();
   const after = new Map<number, number>();
-  const stepsOf = (p: Vec3 | undefined): number[] | null => {
-    const steps = p?.map((q, i) => Math.round((q - frame.origin[i]!) * STEPS_PER_LY));
-    return steps && steps.every((s) => s >= 0 && s < boxelSteps) ? steps : null;
-  };
-  for (let n = 0; n <= upTo; n++) {
-    // A catalogue star: not placed by the dice, but where it is, it takes its cell and the next system starts from it.
-    const fixed = notRolled?.has(n) ? stepsOf(known?.get(n)) : null;
-    if (fixed) {
-      const cell = fixed.map((s) => Math.floor(s / stepsPerCell));
-      taken.add(key(cell));
-      prev = cell;
-      continue;
-    }
-    const v = systemRolls(frame.base | (BigInt(n) << frame.shift));
-    const phase = agePathOfRolls(v, mc === 0 ? 1 : 0) === "a" ? 7 : 8;
-    // g and h go anywhere, always, and so does every system of a scatter boxel; the rest roll for it. The first try's
-    // cell rolls start at `start`.
-    let tied = mc >= 6 || scatter ? false : v[phase - (mc === 0 ? 2 : 3)]! % 100 <= 49;
-    const start = mc === 7 ? phase - (scatter ? 3 : 4) : mc === 6 ? phase - 3 : mc === 0 ? phase - 1 : phase - 2;
-    const tiedCell = (s: number) =>
-      [0, 1, 2].map((i) => {
-        const low = Math.max(0, prev[i]! - 3);
-        const high = Math.min(cells - 1, prev[i]! + 2);
-        return low + (v[s + i]! % (high - low + 1));
-      });
-    const anywhereCell = (s: number) => [0, 1, 2].map((i) => v[s + i]! % cells);
-    let cell: number[] = [];
-    let cellAt = start;
-    let anywhere = false;
-    for (let attempt = 0; attempt < TRIES; attempt++) {
-      cellAt = start + attempt * 3;
-      cell = tied ? tiedCell(cellAt) : anywhereCell(cellAt);
-      const same = tied && cell.every((c, i) => c === prev[i]);
-      const hit = taken.has(key(cell));
-      if (!(same || hit) || attempt === TRIES - 1) {
-        anywhere = !tied;
-        break;
-      }
-      if (tied && hit && !same) tied = false;
-    }
-    const along = (i: number) =>
-      frame.origin[i]! + (cell[i]! * stepsPerCell + (v[cellAt + 3 + i]! % stepsPerCell)) / STEPS_PER_LY;
-    out.set(n, [along(0), along(1), along(2)]);
-    after.set(n, cellAt + 6);
-    // The real position, when known, is what the next system sees.
-    const steps = stepsOf(known?.get(n));
-    if (steps) {
-      cell = steps.map((s) => Math.floor(s / stepsPerCell));
-      // Which try it was says how it was placed: its offsets follow that try's cell rolls.
-      anywhere = false;
-      for (let attempt = 0; attempt < TRIES; attempt++) {
-        const s = start + attempt * 3;
-        if (![0, 1, 2].every((i) => v[s + 3 + i]! % stepsPerCell === steps[i]! % stepsPerCell)) continue;
-        anywhere = anywhereCell(s).every((c, i) => c === cell[i]);
-        after.set(n, s + 6);
-        break;
-      }
-    }
-    if (anywhere) taken.add(key(cell));
-    prev = cell;
-  }
-  return { positions: out, after };
+  walkBoxel(frame, upTo, known, kind === "scatter", notRolled, (n, x, y, z, a) => {
+    positions.set(n, [x, y, z]);
+    after.set(n, a);
+  });
+  return { positions, after };
 }
 
 /**
@@ -495,9 +575,11 @@ export function boxelKindFrom(
   // A catalogue star tells nothing about the kind: the dice do not place it.
   if (!checked) return null;
   const score = (kind: BoxelKind): number => {
-    const guess = predictBoxelPositions(frame, upTo, known, kind, notRolled);
     let hits = 0;
-    for (const [n, real] of known) if (!notRolled?.has(n) && guess?.get(n)?.every((v, i) => Math.abs(v - real[i]!) < HALF_STEP)) hits++;
+    walkBoxel(frame, upTo, known, kind === "scatter", notRolled, (n, x, y, z) => {
+      const real = known.get(n);
+      if (real && Math.abs(x - real[0]) < HALF_STEP && Math.abs(y - real[1]) < HALF_STEP && Math.abs(z - real[2]) < HALF_STEP && !notRolled?.has(n)) hits++;
+    });
     return hits;
   };
   const normal = score("normal");

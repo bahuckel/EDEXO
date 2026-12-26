@@ -217,13 +217,13 @@ describe("the discoveries tables", () => {
     r.unmount();
   });
 
-  it("names the arrival star in words, not in the game's code", () => {
+  it("names the arrival star short, never by the game's code", () => {
     const [first] = DATA.systems;
     const systems = ["M_RedGiant", "SupermassiveBlackHole", "K", null].map((primaryStarType, i) => ({ ...first!, systemAddress: 900 + i, name: `S${i}`, primaryStarType }));
     const r = render({ ...DATA, systems }, "systems");
     const text = r.host.textContent!;
-    expect(text).toContain("M red giant");
-    expect(text).toContain("supermassive black hole");
+    expect(text).toContain("M giant");
+    expect(text).toContain("SMBH");
     expect(text).not.toMatch(/M_RedGiant|SupermassiveBlackHole/);
     r.unmount();
   });
@@ -326,6 +326,60 @@ describe("the most profitable biology (GitHub issue 3)", () => {
     const r = render(data, "bodies");
     r.click(r.chip("≥ 5 M"));
     expect(r.firstCells()).toEqual(["Rich 1"]);
+    r.unmount();
+  });
+});
+
+describe("the Systems tab's star, metallicity and helium", () => {
+  const rows: DiscoverySystemRow[] = [
+    sys({ systemAddress: 20, name: "Hole", primaryStarType: "SupermassiveBlackHole", estimatedCredits: 5 }),
+    sys({
+      systemAddress: 21,
+      name: "Giant",
+      primaryStarType: "K_OrangeGiant",
+      estimatedCredits: 4,
+      metal: { level: "rich", factor: 1.0101, from: "scan", witnesses: 2 },
+      helium: { pct: 28.317, from: "system", systems: 1 },
+    }),
+    sys({
+      systemAddress: 22,
+      name: "Dwarf",
+      primaryStarType: "M",
+      estimatedCredits: 3,
+      metal: { level: "poor", factor: 0.9871, from: "eddn", witnesses: 1 },
+      helium: { pct: 26.04, from: "boxel", systems: 3 },
+    }),
+  ];
+  const column = (r: ReturnType<typeof render>, label: string) => {
+    const at = [...r.host.querySelectorAll("thead th")].findIndex((h) => h.textContent?.replace(/[▲▼]/g, "").trim() === label);
+    return r.rows().map((tr) => tr.children[at]!);
+  };
+
+  it("shortens the long star names, the full one on hover", () => {
+    const r = render({ ...DATA, systems: rows }, "systems");
+    const cells = column(r, "Star");
+    expect(cells.map((c) => c.textContent)).toEqual(["SMBH", "K giant", "M"]);
+    expect(cells[0]!.querySelector("[title]")!.getAttribute("title")).toMatch(/supermassive black hole/i);
+    r.unmount();
+  });
+
+  it("shows the boxel's metallicity as a word and the helium, one read elsewhere in the boxel marked ≈", () => {
+    const r = render({ ...DATA, systems: rows }, "systems");
+    const metal = column(r, "Metallicity");
+    expect(metal.map((c) => c.textContent)).toEqual(["—", "Very rich", "Poor"]);
+    expect(metal[1]!.querySelector("[title]")!.getAttribute("title")).toBe("Very metal-rich: factor 1.0101, 2 of your scans");
+    expect(column(r, "Helium").map((c) => c.textContent)).toEqual(["—", "28.32 %", "≈ 26.0 %"]);
+    r.unmount();
+  });
+
+  it("sorts both, a system without either last", () => {
+    const r = render({ ...DATA, systems: rows }, "systems");
+    for (const label of ["Metallicity", "Helium"]) {
+      r.click(r.header(label));
+      expect(r.firstCells()).toEqual(["Giant", "Dwarf", "Hole"]);
+      r.click(r.header(label));
+      expect(r.firstCells()).toEqual(["Dwarf", "Giant", "Hole"]);
+    }
     r.unmount();
   });
 });

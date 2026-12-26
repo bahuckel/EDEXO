@@ -13,6 +13,7 @@ import { codexRegionGaps, nearestInRegion } from "../codexVariantCounts.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { localOnly } from "../lanAuth.js";
 import { markSystemsSold, unsoldSystems } from "../manualSold.js";
+import { visitedMetals } from "../visitedMetals.js";
 
 
 export function registerDiscoveriesRoutes(
@@ -70,6 +71,19 @@ export function registerDiscoveriesRoutes(
     Promise.resolve(get(list))
       .then((one) => res.json({ ...one, systems: [], bodies: [], stars: [], [list]: one[list] }))
       .catch(fail);
+  });
+
+  /** The Systems list's metallicity and helium columns (server/visitedMetals.ts), asked for once the list is there. */
+  app.get("/api/discoveries/metals", (_req, res) => {
+    perfCount("http.discoveriesMetals");
+    const store = opts.getJournalStore?.();
+    if (!store) return void res.status(404).json({ error: "no journal store behind this build" });
+    visitedMetals(store, getProjectRoot())
+      .then((dto) => res.json(dto))
+      .catch((e: unknown) => {
+        console.warn(`ED Exo Compare — the systems' metallicity failed: ${String(e)}`);
+        res.status(500).json({ error: "could not read the metallicity" });
+      });
   });
 
   app.get("/api/backlog-map", (_req, res) => {

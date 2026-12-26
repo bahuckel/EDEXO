@@ -4,7 +4,7 @@
  */
 import { useState, type KeyboardEvent } from "react";
 import type { BucketUnit, StatsBucket } from "@shared/statisticsWindows";
-import { clockOf, dateOf, longDay, type MeasureInfo } from "./measures";
+import { bucketValue, clockOf, dateOf, longDay, tooLittle, type Shown } from "./measures";
 
 /** 1, 2 or 5 times a power of ten, so the scale has two to five round steps. */
 function scaleStep(max: number): number {
@@ -32,14 +32,15 @@ export function ActivityColumns({
 }: {
   buckets: readonly StatsBucket[];
   unit: BucketUnit;
-  measure: MeasureInfo;
+  measure: Shown;
   onOpen: (b: StatsBucket) => void;
 }) {
   const [at, setAt] = useState<number | null>(null);
-  const values = buckets.map((b) => Math.max(0, b[measure.key]));
+  const read = buckets.map((b) => bucketValue(b, measure, unit));
+  const values = read.map((v) => Math.max(0, v ?? 0));
   const max = Math.max(...values, 0);
-  // Counts go in whole steps; hours may go in halves.
-  const step = max > 0 ? (measure.key === "hours" ? scaleStep(max) : Math.max(1, scaleStep(max))) : 1;
+  // Counts go in whole steps; hours and rates may go in parts.
+  const step = max > 0 ? (measure.key === "hours" || measure.per ? scaleStep(max) : Math.max(1, scaleStep(max))) : 1;
   const top = Math.max(step, Math.ceil(max / step - 1e-9) * step);
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
   const every = Math.ceil(buckets.length / 12);
@@ -60,7 +61,7 @@ export function ActivityColumns({
       className="stats-cols"
       role="group"
       tabIndex={0}
-      aria-label={`${measure.label} by ${unit}. Arrow keys read a column, Enter opens it in the calendar.`}
+      aria-label={`${measure.title} by ${unit}. Arrow keys read a column, Enter opens it in the calendar.`}
       onKeyDown={onKey}
       onFocus={(e) => e.target.matches(":focus-visible") && setAt((v) => v ?? buckets.length - 1)}
       onBlur={() => setAt(null)}
@@ -90,7 +91,7 @@ export function ActivityColumns({
             style={{ left: `clamp(6rem, ${((at! + 0.5) / buckets.length) * 100}%, calc(100% - 6rem))` }}
             aria-live="polite"
           >
-            <strong>{measure.fmt(here[measure.key])}</strong>
+            {read[at!] != null ? <strong>{measure.fmt(read[at!]!)}</strong> : <span>{tooLittle(here, measure)}</span>}
             <span>{bucketName(here, unit)}</span>
           </div>
         ) : null}

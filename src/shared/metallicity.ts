@@ -185,6 +185,29 @@ export const METAL_LEVEL_SHORT: Record<MetalLevel, string> = {
   rich: "Very metal-rich",
 };
 
+/** The level in a column headed "Metallicity", poorest first. */
+export const METAL_LEVEL_WORD: Record<MetalLevel, string> = {
+  poor: "Poor",
+  low: "Low",
+  average: "Average",
+  high: "Rich",
+  rich: "Very rich",
+};
+const LEVELS = Object.keys(METAL_LEVEL_WORD) as MetalLevel[];
+
+/** Sorts metallicities poorest first: by level, inside one by the reading (a factor near 1, or helium in %). */
+export const metalOrder = (m: BoxelMetal & { level: MetalLevel }): number =>
+  LEVELS.indexOf(m.level) + Math.min(0.999, Math.max(0, isHeliumMetal(m) ? (m.factor - 20) / 20 : (m.factor - 0.9) / 0.2));
+
+/** What a reading comes from, in a few words. */
+export function metalSource(m: BoxelMetal): string {
+  const n = m.witnesses;
+  if (m.from === "scan") return n === 1 ? "your scan" : `${n} of your scans`;
+  if (m.from === "eddn" || m.from === "spansh") return `${n === 1 ? "1 star" : `${n} stars`}, ${m.from === "eddn" ? "EDDN year" : "Spansh + EDDN"}`;
+  const systems = n === 1 ? "1 system" : `${n} systems`;
+  return m.from === "gasGiants" ? `your gas giants in ${systems}` : `${systems}, EDAstro`;
+}
+
 const LEVEL_WORDS: Record<MetalLevel, string> = {
   poor: "metal-poor: its systems with planets hold far fewer bodies, and few gas giants",
   low: "a little metal-poor: fewer bodies and gas giants than most",

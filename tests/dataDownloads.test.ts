@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DATA_DOWNLOAD_KEYS, dayOf, fmtCount, rowsToUpdate, type DataDownloadDTO } from "../src/shared/dataDownloads.js";
-import { dataDownloadRows, resetDataDownloads } from "../src/server/dataDownloads.js";
+import { checkDataAtLaunch, dataDownloadRows, dataDueNow, resetDataDownloads } from "../src/server/dataDownloads.js";
 
 const prevDir = process.env.EDEXO_USER_DATA_DIR;
 let root = "";
@@ -72,6 +72,33 @@ describe("Update all", () => {
       row("boxelFacts", "update", { offered: false }),
     ];
     expect(rowsToUpdate(rows).map((r) => r.key)).toEqual(["stations", "poi"]);
+  });
+});
+
+describe("the header's icon in an app left running", () => {
+  it("never asks a source first, and after the launch check asks them again once an hour", async () => {
+    const HOUR = 3_600_000;
+    let asked = 0;
+    const offline = (async () => {
+      asked++;
+      throw new Error("offline");
+    }) as unknown as typeof fetch;
+    const ctx = { root, broadcast: () => undefined };
+    resetDataDownloads();
+    expect(await dataDueNow(ctx, offline)).toEqual({ due: 0, labels: [] });
+    expect(asked).toBe(0);
+    await checkDataAtLaunch(offline);
+    const atLaunch = asked;
+    expect(atLaunch).toBeGreaterThan(0);
+    const start = Date.now();
+    await dataDueNow(ctx, offline, start + HOUR / 2);
+    expect(asked).toBe(atLaunch);
+    await dataDueNow(ctx, offline, start + HOUR + 1000);
+    const anHourOn = asked;
+    expect(anHourOn).toBeGreaterThan(atLaunch);
+    await dataDueNow(ctx, offline, start + HOUR + 60_000);
+    expect(asked).toBe(anHourOn);
+    resetDataDownloads();
   });
 });
 

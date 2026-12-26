@@ -102,6 +102,8 @@ export function resetDataDownloads(): void {
   lastError.clear();
   allRunning = false;
   launchCheck = null;
+  probedAt = null;
+  indexProbedAt = 0;
 }
 
 /** When the file was downloaded: its time when it sits beside the settings (a developer tree's own copy has none). */
@@ -382,8 +384,14 @@ async function probeIndexThrottled(fetchImpl: typeof fetch, now: number): Promis
   }
 }
 
+/** When every source was last asked; null before the launch check. */
+let probedAt: number | null = null;
+/** How long that stands for the header's icon in an app left running. */
+const ASK_AGAIN_MS = 3_600_000;
+
 /** Ask every source what it has now (each module throttles its own asking). */
 export async function probeDataDownloads(fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<void> {
+  probedAt = now;
   await Promise.all([
     listedAssets(fetchImpl, now),
     probeIndexThrottled(fetchImpl, now),
@@ -426,6 +434,15 @@ export function launchCheckDone(timeoutMs = 90_000): Promise<void> {
 export function dataDue(ctx: DataDownloadContext, now = Date.now()): { due: number; labels: string[] } {
   const rows = rowsToUpdate(dataDownloadRows(ctx, now, false));
   return { due: rows.length, labels: rows.map((r) => r.label) };
+}
+
+/**
+ * {@link dataDue}, the sources asked again when the last time is an hour ago: an app left running for days hears of a
+ * new galaxy index too. Never the first to ask: that is the launch check's, after the boot.
+ */
+export async function dataDueNow(ctx: DataDownloadContext, fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<{ due: number; labels: string[] }> {
+  if (probedAt != null && now - probedAt >= ASK_AGAIN_MS) await probeDataDownloads(fetchImpl, now).catch(() => undefined);
+  return dataDue(ctx, now);
 }
 
 /** Download one; resolves when it has finished (or failed: the row shows the error). */

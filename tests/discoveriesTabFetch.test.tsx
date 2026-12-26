@@ -7,6 +7,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MyExobiologyModal } from "../src/client/MyExobiologyModal";
+import { UiFeedbackProvider } from "../src/client/ui/feedback";
 
 let root: Root | null = null;
 let host: HTMLDivElement;
@@ -43,5 +44,27 @@ describe("My discoveries' tabs", () => {
     });
     await act(async () => tab("Bodies").click());
     expect(asked.filter((l) => l === "bodies")).toHaveLength(1);
+  });
+
+  it("shows the systems at once and fills their metallicity in when it arrives", async () => {
+    const system = { systemAddress: 5, name: "Test AB-C d1-0", stars: 1, bodies: 1, primaryStarType: "M", estimatedCredits: 1, lastVisit: "2026-12-03T10:00:00Z", firstVisit: "2026-12-03T10:00:00Z" };
+    const json = (x: unknown) => new Response(JSON.stringify(x), { status: 200 });
+    let answer: (r: Response) => void = () => undefined;
+    let metalAsked = 0;
+    vi.stubGlobal("fetch", (url: string) => {
+      if (!url.startsWith("/api/discoveries/metals")) return Promise.resolve(json({ generatedAt: "2026-12-03T10:00:00Z", systems: [system], bodies: [], stars: [] }));
+      metalAsked++;
+      return new Promise<Response>((resolve) => (answer = resolve));
+    });
+    await act(async () => root!.render(<UiFeedbackProvider><MyExobiologyModal entries={[]} onClose={() => undefined} /></UiFeedbackProvider>));
+    const systems = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.trim() === "Systems")!;
+    await act(async () => systems.click());
+    const cells = () => [...document.querySelectorAll("tbody tr:first-child td")].map((td) => td.textContent);
+    expect(cells()[0]).toContain("Test AB-C d1-0");
+    expect(cells().filter((c) => c === "…")).toHaveLength(2);
+    await act(async () => answer(json({ systems: { 5: { metal: { level: "high", factor: 1.004, from: "scan", witnesses: 1 }, helium: { pct: 27.31, from: "system", systems: 1 } } } })));
+    expect(cells()).toContain("Rich");
+    expect(cells()).toContain("27.31 %");
+    expect(metalAsked).toBe(1);
   });
 });

@@ -7,7 +7,8 @@
 import type { DiscoverySystemRow } from "@shared/types";
 import { fuzzyRankAny } from "../fuzzyMatch";
 import { fmtLyAway } from "@shared/format";
-import { starClassCell, starTypeLabel } from "@shared/starTypeNames";
+import { METAL_LEVEL_SHORT, METAL_LEVEL_WORD, isHeliumMetal, metalOrder, metalSource } from "@shared/metallicity";
+import { starTypeLabel, starTypeShort } from "@shared/starTypeNames";
 import { CopySystemButton } from "../CopySystemButton";
 import { lyFrom } from "../commanderPosition";
 import { ShowOnMapButton } from "../ShowOnMapButton";
@@ -39,8 +40,10 @@ export function renderSystemsTab({
   toggleFeature,
   here,
   closePopup,
+  metalsReading,
 }: DiscoveriesTabContext) {
-  const columns = columnsFor([onNavigateSystem, here, closePopup], () => [
+  const unknown = metalsReading ? "…" : "—";
+  const columns = columnsFor([onNavigateSystem, here, closePopup, unknown], () => [
     {
       key: "name",
       label: "System",
@@ -72,8 +75,42 @@ export function renderSystemsTab({
       key: "star",
       label: "Star",
       value: (r) => r.primaryStarType,
-      render: (r) => (r.primaryStarType ? starClassCell(r.primaryStarType) : "—"),
+      // Short in the cell ("SMBH", "K giant"), the game's words on hover.
+      render: (r) => (r.primaryStarType ? <span title={starTypeLabel(r.primaryStarType)}>{starTypeShort(r.primaryStarType)}</span> : "—"),
       title: "Type of the arrival star",
+    },
+    {
+      key: "metal",
+      label: "Metallicity",
+      value: (r) => (r.metal ? METAL_LEVEL_WORD[r.metal.level] : null),
+      sortValue: (r) => (r.metal ? metalOrder(r.metal) : null),
+      render: (r) =>
+        r.metal ? (
+          <span className={`disc-metal--${r.metal.level}`} title={`${METAL_LEVEL_SHORT[r.metal.level]}: ${isHeliumMetal(r.metal) ? `helium ${r.metal.factor.toFixed(2)} %` : `factor ${r.metal.factor.toFixed(4)}`}, ${metalSource(r.metal)}`}>
+            {METAL_LEVEL_WORD[r.metal.level]}
+          </span>
+        ) : (
+          unknown
+        ),
+      title: "The boxel's metallicity, as on the System card: one value for all its systems. Rich ones hold more bodies and gas giants",
+    },
+    {
+      key: "helium",
+      label: "Helium",
+      numeric: true,
+      value: (r) => r.helium?.pct ?? null,
+      render: (r) => {
+        const h = r.helium;
+        if (!h) return unknown;
+        if (h.from === "system") return <span title="Your scans of this system's gas giants">{h.pct.toFixed(2)} %</span>;
+        const where = h.systems === 1 ? "1 other system" : `${h.systems} other systems`;
+        return (
+          <span className="dim" title={h.from === "boxel" ? `Your gas giant scans in ${where} of this boxel` : `EDAstro's gas giants in ${h.systems === 1 ? "1 system" : `${h.systems} systems`} of this boxel`}>
+            ≈ {h.pct.toFixed(1)} %
+          </span>
+        );
+      },
+      title: "Helium in the gas giants' air. A boxel's gas giants all read about the same, so ≈ is what others in it read",
     },
     { key: "stars", label: "Stars", numeric: true, value: (r) => r.stars, render: (r) => count(r.stars) },
     {
@@ -189,7 +226,7 @@ export function renderSystemsTab({
       if (worth && !(r.exobioMaxCr > 0 && r.exobioMinCr >= worth)) return false;
       if (!hasPickedFeature(featureFilter, r.featureKeys)) return false;
       if (!q) return true;
-      return fuzzyRankAny([r.name, r.region ?? "", r.primaryStarType ?? "", r.primaryStarType ? starTypeLabel(r.primaryStarType) : ""], q) != null;
+      return fuzzyRankAny([r.name, r.region ?? "", r.primaryStarType ?? "", r.primaryStarType ? starTypeLabel(r.primaryStarType) : "", starTypeShort(r.primaryStarType)], q) != null;
     }),
   );
 

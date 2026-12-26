@@ -5,8 +5,11 @@ import { fmtPct } from "@shared/format";
 import {
   bucketEdges,
   bucketStatistics,
+  COUNT_KEYS,
+  playStreaks,
   QUARTER_MS,
   type BucketUnit,
+  type PlayStreak,
   type StatisticsDTO,
   type StatsBucket,
   type StatsSlice,
@@ -14,19 +17,34 @@ import {
 import { usePersistedState } from "../usePersistedState";
 import { ActivityColumns } from "./ActivityColumns";
 import { HeatGrid, type HeatCell } from "./HeatGrid";
-import { clockOf, dateOf, dayStart, fmtHours, isActive, isMeasure, measureInfo, MEASURES, stepLimits, whole, type Measure } from "./measures";
+import {
+  bucketValue,
+  clockOf,
+  dateOf,
+  dayStart,
+  enoughNote,
+  figure,
+  fmtHours,
+  fmtRate,
+  isActive,
+  isShown,
+  measureInfo,
+  periodValue,
+  shownMeasures,
+  stepLimits,
+  tooLittle,
+  whole,
+  type Shown,
+} from "./measures";
 
 const DAY = 86_400_000;
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /** A return to the main menu starts a new journal; a shorter break than this is the same sitting. */
 const SITTING_GAP_MS = 30 * 60_000;
 
-const valueOf = (s: StatsSlice, m: Measure): number =>
-  m === "credits" ? s.income.reduce((t, c) => t + c.credits, 0) : m === "hours" ? s.playedHours : s.counts[m];
-
 /** "↑ 39% · was 33": against the same length of time just before. */
-function Change({ now, before, fmt }: { now: number; before: number; fmt: (v: number) => string }) {
-  if (before <= 0 && now <= 0) return null;
+function Change({ now, before, fmt }: { now: number | null; before: number | null; fmt: (v: number) => string }) {
+  if (now == null || before == null || (before <= 0 && now <= 0)) return null;
   const pct = before > 0 ? ((now - before) / before) * 100 : 0;
   const Arrow = pct > 0 ? ArrowUp : ArrowDown;
   return (
@@ -41,8 +59,37 @@ function Change({ now, before, fmt }: { now: number; before: number; fmt: (v: nu
   );
 }
 
+/** "3–25 Mar 2026", "28 Dec 2025 – 4 Jan 2026". */
+function spanOf({ days, from, to }: PlayStreak): string {
+  const [a, b] = [new Date(from), new Date(to)];
+  const year = a.getFullYear() !== b.getFullYear();
+  const start = dateOf(from, { day: "numeric", ...(year || a.getMonth() !== b.getMonth() ? { month: "short" } : {}), ...(year ? { year: "numeric" } : {}) });
+  const end = dateOf(to, { day: "numeric", month: "short", year: "numeric" });
+  return days === 1 ? end : start.includes(" ") ? `${start} – ${end}` : `${start}–${end}`;
+}
+
+/** Days played in a row, of all time: the run that goes on and the longest. */
+function Streak({ d, nowMs }: { d: StatisticsDTO; nowMs: number }) {
+  const { now, longest } = useMemo(() => playStreaks(d.sessions, nowMs), [d, nowMs]);
+  if (!longest) return null;
+  const n = (days: number) => `${whole(days)} ${days === 1 ? "day" : "days"}`;
+  const today = now != null && now.to >= dayStart(nowMs);
+  return (
+    <p className="stats-card stats-card--line">
+      <span className="stats-card__k">Days in a row</span>
+      <strong>{n(now?.days ?? 0)}</strong>
+      <span className="stats-card__was">
+        {now && !today ? "not played yet today · " : ""}
+        {now && now.from === longest.from ? "your longest so far" : `your longest: ${n(longest.days)}, ${spanOf(longest)}`}
+      </span>
+    </p>
+  );
+}
+
 export function Overview({
   d,
+  nowMs,
+  perHour,
   from,
   to,
   now,
@@ -52,6 +99,9 @@ export function Overview({
   onMonth,
 }: {
   d: StatisticsDTO;
+  nowMs: number;
+  /** Counts by the hour played. */
+  perHour: boolean;
   /** First moment shown; the first journal for "All". */
   from: number;
   to: number;
@@ -61,8 +111,9 @@ export function Overview({
   onDay: (ms: number) => void;
   onMonth: (ms: number) => void;
 }) {
-  const [measure, setMeasure] = usePersistedState<Measure>("statistics.shown", "bodies", isMeasure);
-  const m = measureInfo(measure);
+  const [measure, setMeasure] = usePersistedState<Shown["key"]>("statistics.shown", "bodies", isShown);
+  const cards = useMemo(() => shownMeasures(perHour), [perHour]);
+  const m = cards.find((x) => x.key === measure)!;
   const span = (to - from) / DAY;
   const unit: BucketUnit = span <= 2.1 ? "hour" : span <= 95 ? "day" : span <= 400 ? "week" : "month";
   const buckets = useMemo(() => {
@@ -77,49 +128,56 @@ export function Overview({
 
   return (
     <>
-      <div className="stats-cards" role="radiogroup" aria-label="What the charts show">
-        {MEASURES.map((x) => {
-          const v = valueOf(now, x.key);
-          return (
-            <button
-              key={x.key}
-              type="button"
-              role="radio"
-              aria-checked={x.key === measure}
-              className={`stats-card${x.key === measure ? " stats-card--on" : ""}`}
-              title={x.help}
-              onClick={() => setMeasure(x.key)}
-            >
-              <span className="stats-card__k">{x.label}</span>
-              <strong>{x.fmt(v)}</strong>
-              {before ? <Change now={v} before={valueOf(before, x.key)} fmt={x.fmt} /> : null}
-            </button>
-          );
-        })}
+      <div className="stats-cards">
+        <div className="stats-cards__choice" role="radiogroup" aria-label="What the charts show">
+          {cards.map((x) => {
+            const v = periodValue(now, x);
+            return (
+              <button
+                key={x.key}
+                type="button"
+                role="radio"
+                aria-checked={x.key === measure}
+                className={`stats-card${x.key === measure ? " stats-card--on" : ""}`}
+                title={x.help}
+                onClick={() => setMeasure(x.key)}
+              >
+                <span className="stats-card__k">{x.label}</span>
+                <strong>{v == null ? "—" : x.fmt(v)}</strong>
+                {before ? <Change now={v} before={periodValue(before, x)} fmt={x.fmt} /> : null}
+              </button>
+            );
+          })}
+        </div>
+        <Streak d={d} nowMs={nowMs} />
       </div>
       {before ? <p className="dim stats-note">“Was” is {beforeLabel}. A card also chooses what the charts below show.</p> : null}
       <h3 className="stats-h3">
-        {m.label} by {unit}
+        {m.title} by {unit}
       </h3>
       <ActivityColumns buckets={buckets} unit={unit} measure={m} onOpen={(b) => (unit === "hour" || unit === "day" ? onDay(dayStart(b.from)) : onMonth(b.from))} />
       {span > 2.1 ? (
         <p className="dim stats-note">
           Played on {whole(played)} of {whole(days.length)} days
-          {played ? `, ${m.fmt(valueOf(now, measure) / played)} ${measure === "hours" || measure === "credits" || measure === "ly" ? "" : m.label.toLowerCase()} on an average one` : ""}.
+          {played && !m.per ? `, ${m.fmt(periodValue(now, m)! / played)} ${measure === "hours" || measure === "credits" || measure === "ly" ? "" : m.label.toLowerCase()} on an average one` : ""}.
         </p>
       ) : null}
       <div className="stats-two">
-        <BestDays days={days} measure={measure} onDay={onDay} />
-        <Sittings d={d} from={from} to={to} onDay={onDay} />
+        <BestDays days={days} m={m} onDay={onDay} />
+        <Sittings d={d} from={from} to={to} perHour={perHour} onDay={onDay} />
       </div>
-      {span > 6 ? <WeekGrid d={d} from={from} to={to} measure={measure} /> : null}
+      {span > 2.1 ? <HourGrid d={d} from={from} to={to} days={days} m={m} onDay={onDay} /> : null}
     </>
   );
 }
 
-function BestDays({ days, measure, onDay }: { days: readonly StatsBucket[]; measure: Measure; onDay: (ms: number) => void }) {
-  const m = measureInfo(measure);
-  const best = days.filter((b) => b[measure] > 0).sort((a, b) => b[measure] - a[measure]).slice(0, 8);
+function BestDays({ days, m, onDay }: { days: readonly StatsBucket[]; m: Shown; onDay: (ms: number) => void }) {
+  const best = days
+    .map((b) => ({ from: b.from, v: bucketValue(b, m, "day") ?? 0 }))
+    .filter((b) => b.v > 0)
+    .sort((a, b) => b.v - a.v)
+    .slice(0, 8);
+  const note = enoughNote(m);
   return (
     <section>
       <h3 className="stats-h3">Best days</h3>
@@ -130,9 +188,9 @@ function BestDays({ days, measure, onDay }: { days: readonly StatsBucket[]; meas
               <button type="button" className="stats-bars__row" onClick={() => onDay(b.from)} title="Open this day">
                 <span className="stats-bars__k">{dateOf(b.from, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>
                 <span className="stats-bars__track">
-                  <i style={{ width: `${(b[measure] / best[0]![measure]) * 100}%` }} />
+                  <i style={{ width: `${(b.v / best[0]!.v) * 100}%` }} />
                 </span>
-                <span className="stats-bars__v">{m.fmt(b[measure])}</span>
+                <span className="stats-bars__v">{m.fmt(b.v)}</span>
               </button>
             </li>
           ))}
@@ -140,11 +198,12 @@ function BestDays({ days, measure, onDay }: { days: readonly StatsBucket[]; meas
       ) : (
         <p className="dim stats-note">None in this period.</p>
       )}
+      {note ? <p className="dim stats-note">{note}</p> : null}
     </section>
   );
 }
 
-function Sittings({ d, from, to, onDay }: { d: StatisticsDTO; from: number; to: number; onDay: (ms: number) => void }) {
+function Sittings({ d, from, to, perHour, onDay }: { d: StatisticsDTO; from: number; to: number; perHour: boolean; onDay: (ms: number) => void }) {
   const rows = useMemo(() => {
     const joined: [number, number][] = [];
     for (const [a, b] of d.sessions) {
@@ -158,6 +217,8 @@ function Sittings({ d, from, to, onDay }: { d: StatisticsDTO; from: number; to: 
       .reverse()
       .map(([a, b]) => ({ a, b, x: bucketStatistics(d, [Math.floor(a / QUARTER_MS) * QUARTER_MS, Math.ceil(b / QUARTER_MS) * QUARTER_MS])[0]! }));
   }, [d, from, to]);
+  // By the hour, a sitting shorter than a quarter of one says nothing.
+  const cell = (x: StatsBucket, v: number, fmt?: (v: number) => string) => (perHour && x.hours < 0.25 ? "—" : figure(v, perHour ? x.hours : null, fmt));
   return (
     <section>
       <h3 className="stats-h3">Last times you played</h3>
@@ -171,6 +232,9 @@ function Sittings({ d, from, to, onDay }: { d: StatisticsDTO; from: number; to: 
                 <th className="stats-rec__n">Bodies</th>
                 <th className="stats-rec__n">Exobiology</th>
                 <th className="stats-rec__n">Jumps</th>
+                <th className="stats-rec__n" title="Bodies scanned for each jump">
+                  Per jump
+                </th>
                 <th className="stats-rec__n">Credits</th>
               </tr>
             </thead>
@@ -183,10 +247,11 @@ function Sittings({ d, from, to, onDay }: { d: StatisticsDTO; from: number; to: 
                     </button>
                   </td>
                   <td className="stats-rec__n">{fmtHours(x.hours)}</td>
-                  <td className="stats-rec__n">{whole(x.bodies)}</td>
-                  <td className="stats-rec__n">{whole(x.exobio)}</td>
-                  <td className="stats-rec__n">{whole(x.jumps)}</td>
-                  <td className="stats-rec__n">{measureInfo("credits").fmt(x.credits)}</td>
+                  <td className="stats-rec__n">{cell(x, x.bodies)}</td>
+                  <td className="stats-rec__n">{cell(x, x.exobio)}</td>
+                  <td className="stats-rec__n">{cell(x, x.jumps)}</td>
+                  <td className="stats-rec__n">{x.jumps ? fmtRate(x.bodies / x.jumps) : "—"}</td>
+                  <td className="stats-rec__n">{cell(x, x.credits, measureInfo("credits").fmt)}</td>
                 </tr>
               ))}
             </tbody>
@@ -199,27 +264,55 @@ function Sittings({ d, from, to, onDay }: { d: StatisticsDTO; from: number; to: 
   );
 }
 
-/** The period folded into one week: which days and hours the measure falls on. */
-function WeekGrid({ d, from, to, measure }: { d: StatisticsDTO; from: number; to: number; measure: Measure }) {
-  const m = measureInfo(measure);
-  const { cells, limits } = useMemo(() => {
-    const sum = WEEKDAYS.map(() => new Array<number>(24).fill(0));
-    for (const b of bucketStatistics(d, bucketEdges(from, to, "hour"))) {
-      if (!isActive(b)) continue;
+const hourName = (h: number): string => `${String(h).padStart(2, "0")}:00–${String(h + 1).padStart(2, "0")}:00`;
+/** Up to a week the rows are its days. */
+const DAY_ROWS = 7;
+
+/** The hours of each day, the last one at the bottom; a longer period folded into one week, Monday first. */
+function HourGrid({ d, from, to, days, m, onDay }: { d: StatisticsDTO; from: number; to: number; days: readonly StatsBucket[]; m: Shown; onDay: (ms: number) => void }) {
+  const byDay = days.length <= DAY_ROWS;
+  const { cells, rows, limits } = useMemo(() => {
+    const hours = bucketStatistics(d, bucketEdges(from, to, "hour"));
+    const rows = byDay ? days.map((b) => dateOf(b.from, { weekday: "short", day: "numeric", month: "short" }).replace(",", "")) : WEEKDAYS;
+    const sum = rows.map(() => new Array<StatsBucket | null>(24).fill(null));
+    for (const b of hours) {
       const t = new Date(b.from);
-      sum[(t.getDay() + 6) % 7]![t.getHours()]! += b[measure];
+      const row = sum[byDay ? days.findIndex((x) => b.from < x.to) : (t.getDay() + 6) % 7];
+      if (!row) continue;
+      const was = row[t.getHours()];
+      row[t.getHours()] = was ? add(was, b) : b;
     }
+    const value = (b: StatsBucket | null) => (b ? bucketValue(b, m, "hour") : null);
+    const limits = stepLimits(sum.flat().map((b) => value(b) ?? 0), !m.per);
     return {
-      limits: stepLimits(sum.flat()),
+      limits,
+      rows,
       cells: sum.map((row, r) =>
-        row.map((v, h): HeatCell => ({ v, text: "", title: `${WEEKDAYS[r]} ${String(h).padStart(2, "0")}:00–${String(h + 1).padStart(2, "0")}:00: ${m.fmt(v)}` })),
+        row.map((b, h): HeatCell => {
+          const v = value(b);
+          return {
+            v: v ?? 0,
+            text: "",
+            title: `${rows[r]} ${hourName(h)}: ${b && isActive(b) ? (v != null ? m.fmt(v) : tooLittle(b, m)) : b || !byDay || r === 0 ? "not played" : "not yet"}`,
+            away: !b || !isActive(b),
+          };
+        }),
       ),
     };
-  }, [d, from, to, measure, m]);
+  }, [d, from, to, days, m, byDay]);
   return (
     <>
-      <h3 className="stats-h3">Your week: {m.label.toLowerCase()} by weekday and hour</h3>
-      <HeatGrid label={`${m.label} by weekday and hour`} hue="bodies" limits={limits} rows={WEEKDAYS} cells={cells} />
+      <h3 className="stats-h3">
+        {byDay ? `Day by day: ${m.title.toLowerCase()} by hour` : `Your week: ${m.title.toLowerCase()} by weekday and hour`}
+      </h3>
+      <HeatGrid label={`${m.title} by ${byDay ? "day" : "weekday"} and hour`} hue="bodies" limits={limits} rows={rows} cells={cells} onRow={byDay ? (r) => onDay(dayStart(days[r]!.from)) : undefined} />
+      <p className="dim stats-note">Hatched squares: not playing.</p>
     </>
   );
+}
+
+function add(a: StatsBucket, b: StatsBucket): StatsBucket {
+  const sum = { ...a };
+  for (const k of [...COUNT_KEYS, "credits", "hours"] as const) sum[k] += b[k];
+  return sum;
 }

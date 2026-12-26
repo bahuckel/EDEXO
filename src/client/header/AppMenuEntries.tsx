@@ -22,7 +22,6 @@ import {
 import { MENU_ITEM } from "../ui/Menu";
 import { tabStore } from "../tabs/tabStore";
 import { isThisPc } from "../thisPc";
-import { DUE_CLASS, useGalaxyIndexDue } from "../galaxyIndexDue";
 import { Route } from "lucide-react";
 import { HelpMenu } from "./HelpMenu";
 
@@ -69,8 +68,6 @@ export const AppMenuEntries = memo(function AppMenuEntries({
   asMenu: boolean;
 }) {
   const item = asMenu ? MENU_ITEM : NOT_MENU_ITEM;
-  // A newer galaxy index on the release: the map's entry pulses until it is downloaded (galaxyIndexDue.ts).
-  const indexDue = useGalaxyIndexDue();
   return (
     <>
       {/*
@@ -177,16 +174,10 @@ export const AppMenuEntries = memo(function AppMenuEntries({
         </Tooltip>
       ) : null}
       <span className="appbar-menu-sep" aria-hidden="true" />
-      <Tooltip
-        text={
-          indexDue
-            ? "Galaxy map — a newer galaxy index (the codex data) is ready in Download / update data (the arrow beside the APIs, or Options)."
-            : "Galaxy map — 5.4 million systems with recorded biology, your own travels, search and codex, in 3D. Opens in its own window."
-        }
-      >
+      <Tooltip text="Galaxy map — 5.4 million systems with recorded biology, your own travels, search and codex, in 3D. Opens in its own window.">
         <a
           {...item}
-          className={`appbar-icon-btn${indexDue ? ` ${DUE_CLASS}` : ""}`}
+          className="appbar-icon-btn"
           href="?screen=galaxy"
           target="_blank"
           rel="noreferrer"

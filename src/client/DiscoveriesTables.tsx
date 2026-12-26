@@ -47,8 +47,10 @@ export function DiscoveriesTables({
   layout = "list",
   onNavigateSystem,
   closePopup,
+  metalsReading = false,
 }: {
   data: DiscoveriesDTO;
+  metalsReading?: boolean;
   tab: DiscoveriesTab;
   layout?: DiscoveriesLayout;
   onNavigateSystem?: (systemAddress: number, bodyKey?: string) => void;
@@ -119,6 +121,7 @@ export function DiscoveriesTables({
     markGreen,
     here,
     closePopup,
+    metalsReading,
   };
   // Plain calls, not components, so a tab switch keeps the table mounted: see discoveries/tabContext.ts.
   if (tab === "systems") return renderSystemsTab(ctx);

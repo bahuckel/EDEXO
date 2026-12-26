@@ -10,6 +10,7 @@ import {
   bucketEdges,
   bucketStatistics,
   playedHoursInWindow,
+  playStreaks,
   sliceStatistics,
   STATS_WINDOWS,
   windowStartMs,
@@ -450,5 +451,33 @@ describe("balances", () => {
     expect(statisticsOf(scan, undefined, "all", NOW).commanderBalance).toEqual([
       { at: ago(1), credits: 9_135_472_305 },
     ]);
+  });
+});
+
+describe("days in a row", () => {
+  const at = (month: number, day: number, h: number, m = 0) => new Date(2026, month, day, h, m).getTime();
+  const play = (month: number, day: number, h = 20, hours = 1): [number, number] => [at(month, day, h), at(month, day, h + hours)];
+
+  it("finds the run that goes on and the longest, across a clock change", () => {
+    // 24 to 27 October 2026 holds the end of summer time in Europe.
+    const s = [play(9, 24), play(9, 25), play(9, 26), play(9, 27), play(10, 3), play(10, 5), play(10, 6)];
+    const { now, longest } = playStreaks(s, at(10, 6, 23));
+    expect([now!.days, now!.from, now!.to]).toEqual([2, at(10, 5, 0), at(10, 6, 0)]);
+    expect([longest!.days, longest!.from, longest!.to]).toEqual([4, at(9, 24, 0), at(9, 27, 0)]);
+  });
+
+  it("keeps a run through today until today is over", () => {
+    const s = [play(10, 5), play(10, 6)];
+    expect(playStreaks(s, at(10, 7, 23, 59)).now!.days).toBe(2);
+    expect(playStreaks(s, at(10, 8, 0, 1)).now).toBeNull();
+    expect(playStreaks(s, at(10, 8, 0, 1)).longest!.days).toBe(2);
+  });
+
+  it("counts both days of a night over midnight, once each, and no session without time in it", () => {
+    expect(playStreaks([play(10, 5, 22, 4), play(10, 6, 21)], at(10, 6, 23)).now!.days).toBe(2);
+    // Ended on the stroke of midnight: the next day was not played.
+    expect(playStreaks([play(10, 5, 22, 2)], at(10, 6, 12)).now!.days).toBe(1);
+    expect(playStreaks([[at(10, 5, 9), at(10, 5, 9)]], at(10, 5, 12))).toEqual({ now: null, longest: null });
+    expect(playStreaks([], at(10, 5, 12))).toEqual({ now: null, longest: null });
   });
 });

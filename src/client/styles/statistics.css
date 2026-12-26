@@ -19,8 +19,14 @@
   align-items: center;
   gap: 0.3rem;
 }
-.stats-period__played {
+.stats-period__end {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.7rem;
   margin-left: auto;
+}
+.stats-period__played {
   font-size: var(--fs-sm);
 }
 .stats-limit {
@@ -83,6 +89,9 @@
   gap: 0.4rem;
   margin: 0.1rem 0 0;
 }
+.stats-cards__choice {
+  display: contents;
+}
 .stats-card {
   display: grid;
   align-content: start;
@@ -94,6 +103,15 @@
   color: var(--text);
   font: inherit;
   text-align: left;
+}
+.stats-card--line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.7rem;
+  grid-column: 1 / -1;
+  min-height: 0;
+  margin: 0;
 }
 button.stats-card {
   cursor: pointer;
@@ -514,6 +532,11 @@ button.stats-day:hover {
   width: 2.6rem;
   padding-right: 0.3rem;
   text-align: right;
+}
+.stats-heat--days tbody th,
+.stats-heat--days thead td {
+  width: 5.2rem;
+  white-space: nowrap;
 }
 .stats-heat tbody td {
   height: 1.55rem;

@@ -30,7 +30,6 @@ import { useScreenOpen } from "./tabs/TabHost";
 import { setOwnerTools, useTabSelector } from "./tabs/tabStore";
 import { LiveSnapshotFreshness } from "./header/LiveSnapshotFreshness";
 import { AppMenuEntries, type MenuOpeners } from "./header/AppMenuEntries";
-import { DUE_CLASS, useGalaxyIndexDue } from "./galaxyIndexDue";
 import { CompareTray } from "./header/CompareTray";
 import { HeaderScreens } from "./header/HeaderScreens";
 import { CommanderSwitch } from "./header/CommanderSwitch";
@@ -242,8 +241,6 @@ export const HeaderBar = memo(function HeaderBar({
   const menuRef = useRef<HTMLDivElement | null>(null);
   // From 1,700 px the entries sit in the bar (cockpit.css); below, they are the dropdown.
   const menuInBar = useMediaQuery("(min-width: 1700px)");
-  // The Galaxy map entry pulses for a newer galaxy index; folded into the menu, the menu button pulses with it.
-  const indexDue = useGalaxyIndexDue();
   const menu = useMenuButton<HTMLButtonElement, HTMLDivElement>(menuOpen, setMenuOpen);
   useEffect(() => prefetchMenuModals(), []);
   /** Which way the menu opens; the rule is shared with the alerts popover. */
@@ -378,7 +375,7 @@ export const HeaderBar = memo(function HeaderBar({
           {/* Online services EDEXO asks and sends to (owner 2026-12-12); a button: its list opens below. The game
               servers' status (the FDev pill until 2026-12-12) is its Frontier row. */}
           <ApisPill snap={snap} />
-          {/* Download / update data, always there (plan-1.4.8 item 16): pulses with a count while downloads are due. */}
+          {/* Download / update data, always there: pulses with a count while downloads are due, the galaxy map's among them. */}
           <DataUpdatesIcon />
 
           {/* Pinned to the right, on the same row as the wordmark and the system — the owner's ask. */}
@@ -398,7 +395,7 @@ export const HeaderBar = memo(function HeaderBar({
             <div className="appbar-menu-wrap" ref={menuRef}>
               <button
                 type="button"
-                className={`appbar-icon-btn appbar-menu-btn${menuOpen ? " appbar-menu-btn--open" : ""}${indexDue && !menuInBar && !menuOpen ? ` ${DUE_CLASS}` : ""}`}
+                className={`appbar-icon-btn appbar-menu-btn${menuOpen ? " appbar-menu-btn--open" : ""}`}
                 {...menu.buttonProps}
                 onClick={menu.toggle}
                 aria-label="Menu"

@@ -697,6 +697,22 @@
   margin-right: var(--s-4);
 }
 
+/* A phone: the tabs, Refresh and List/Cards on rows of their own under the title, all in reach. */
+@media (max-width: 767px) {
+  .modal-panel--my-exo > .modal-head {
+    flex-wrap: wrap;
+    row-gap: var(--s-2);
+  }
+  .modal-panel--my-exo > .modal-head > .modal-head__tools {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    row-gap: var(--s-2);
+  }
+  .modal-panel--my-exo .disc-tabs {
+    margin: 0;
+  }
+}
+
 .disc-tab {
   background: transparent;
   border: 1px solid var(--accent-dim);
@@ -831,6 +847,18 @@
 .disc-td--num {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* The System card's metallicity colours (system-card.css). */
+.disc-metal--poor,
+.disc-metal--low {
+  color: #8fa3b8;
+}
+.disc-metal--high {
+  color: var(--accent-bright);
+}
+.disc-metal--rich {
+  color: var(--warn);
 }
 
 .disc-table tbody tr:hover .disc-td {

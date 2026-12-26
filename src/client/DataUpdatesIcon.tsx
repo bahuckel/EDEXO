@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { Tooltip } from "./ui/Tooltip";
 import { DataDownloadsDialog } from "./options/DataDownloadsPanel";
-import { checkDataUpdatesDue, useDataUpdatesDue } from "./dataUpdatesDue";
-import { DUE_CLASS } from "./galaxyIndexDue";
+import { DUE_CLASS, checkDataUpdatesDue, useDataUpdatesDue } from "./dataUpdatesDue";
 
 /**
- * The header's data icon beside the APIs pill (plan-1.4.8 item 16, owner 2026-12-17: "there indefinitely"): always
- * shown; it pulses with a count while downloads have newer data at their source. Opens Download / update data, which
- * asks every source again as it opens.
+ * The header's data icon beside the APIs pill: always shown; it pulses with a count while downloads have newer data at
+ * their source. The one place that says so, for the galaxy map's data too. Opens Download / update data, which asks
+ * every source again as it opens.
  */
 export function DataUpdatesIcon() {
   const st = useDataUpdatesDue();

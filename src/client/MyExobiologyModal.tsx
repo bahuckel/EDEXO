@@ -22,7 +22,7 @@ import { InfoPopover } from "./ui/Tooltip";
 import { ModalHead } from "./ui/ModalHead";
 import { useModal, useScreenRole } from "./ui/useModal";
 import { LoadingNote, RefreshBar } from "./ui/Loading";
-import type { DiscoveriesDTO, OwnFindEntry } from "@shared/types";
+import type { DiscoveriesDTO, OwnFindEntry, SystemMetalsDTO } from "@shared/types";
 import { readableAtmosphereType } from "@shared/atmosphereLabel";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "./ui/EmptyState";
@@ -217,6 +217,34 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
       mounted.current = false;
     };
   }, []);
+  /*
+    The Systems list's metallicity and helium come after it: the first time they take a few seconds to read. Left out
+    without a word when they cannot be read; "Refresh" asks again.
+  */
+  const [metals, setMetals] = useState<SystemMetalsDTO["systems"] | null>(null);
+  const [metalsReading, setMetalsReading] = useState(false);
+  const metalsInFlight = useRef(false);
+  const readMetals = useCallback(async () => {
+    if (metalsInFlight.current) return;
+    metalsInFlight.current = true;
+    setMetalsReading(true);
+    try {
+      const r = await fetch("/api/discoveries/metals");
+      const j = r.ok ? ((await r.json()) as SystemMetalsDTO) : null;
+      if (j?.systems && mounted.current) setMetals(j.systems);
+    } catch {
+      /* the columns stay as they were */
+    }
+    metalsInFlight.current = false;
+    if (mounted.current) setMetalsReading(false);
+  }, []);
+  const listed = useMemo(
+    () =>
+      discoveries && metals
+        ? { ...discoveries, systems: discoveries.systems.map((r) => (metals[r.systemAddress] ? { ...r, ...metals[r.systemAddress] } : r)) }
+        : discoveries,
+    [discoveries, metals],
+  );
   const readList = useCallback(async (list: DiscoveriesTab) => {
     if (inFlight.current.has(list)) return;
     inFlight.current.add(list);
@@ -233,6 +261,7 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
         [list]: j[list],
       }));
       setBuiltAt((prev) => ({ ...prev, [list]: j.generatedAt }));
+      if (list === "systems") void readMetals();
     } catch (e) {
       error = e instanceof Error ? e.message : "Could not read your journals.";
     } finally {
@@ -241,7 +270,7 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
     if (!mounted.current) return;
     setReading(new Set(inFlight.current));
     setListErrors((prev) => ({ ...prev, [list]: error }));
-  }, []);
+  }, [readMetals]);
   // A failed read waits for "Try again": asking by itself would repeat a 23 MB request against a server in trouble.
   useEffect(() => {
     if (view !== "species" && !builtAt[view] && !listErrors[view]) void readList(view);
@@ -365,10 +394,10 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
                   </button>
                 </EmptyState>
               ) : null}
-              {discoveries && builtAt[view] ? (
+              {listed && builtAt[view] ? (
                 <>
                   <RefreshBar active={reading.has(view)} />
-                  <DiscoveriesTables data={discoveries} tab={view} layout={layout} onNavigateSystem={navigateSystem} closePopup={onClose} />
+                  <DiscoveriesTables data={listed} metalsReading={metalsReading} tab={view} layout={layout} onNavigateSystem={navigateSystem} closePopup={onClose} />
                 </>
               ) : reading.has(view) || !listErrors[view] ? (
                 <LoadingNote className="disc-empty" label="Reading your journals…" detail="Every system and body you have scanned." />
@@ -533,6 +562,11 @@ function MyDiscoveriesHelp() {
         every species you have found on a body, on foot or with the composition scanner; <strong>From</strong> says
         which. <strong>Systems</strong>, <strong>Bodies</strong> and{" "}
         <strong>Stars</strong> are every system, body and star your journals hold.
+      </p>
+      <p>
+        In Systems, <strong>Metallicity</strong> is the one on the System card: it belongs to the boxel, so all its
+        systems share it. <strong>Helium</strong> is what your scans of the system&apos;s gas giants read; with ≈ it
+        comes from other systems of the boxel, yours or EDAstro&apos;s.
       </p>
       <p>
         Search to narrow a tab, and click a column heading to sort by it. Long lists show their first rows; narrow

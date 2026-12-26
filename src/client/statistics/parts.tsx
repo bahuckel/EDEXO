@@ -64,11 +64,24 @@ export function BarList({ rows, hue = "bodies", empty }: { rows: readonly BarRow
 }
 
 /** A small either-or switch in a heading. */
-export function Switch<K extends string>({ label, value, options, onChange }: { label: string; value: K; options: readonly (readonly [K, string])[]; onChange: (k: K) => void }) {
+export function Switch<K extends string>({
+  label,
+  value,
+  options,
+  off,
+  onChange,
+}: {
+  label: string;
+  value: K;
+  options: readonly (readonly [K, string])[];
+  /** Why it cannot be used now. */
+  off?: string;
+  onChange: (k: K) => void;
+}) {
   return (
-    <span className="stats-switch" role="group" aria-label={label}>
+    <span className="stats-switch" role="group" aria-label={label} title={off}>
       {options.map(([k, name]) => (
-        <button key={k} type="button" className={`disc-tab${k === value ? " disc-tab--on" : ""}`} aria-pressed={k === value} onClick={() => onChange(k)}>
+        <button key={k} type="button" className={`disc-tab${k === value ? " disc-tab--on" : ""}`} aria-pressed={k === value} disabled={off != null} onClick={() => onChange(k)}>
           {name}
         </button>
       ))}

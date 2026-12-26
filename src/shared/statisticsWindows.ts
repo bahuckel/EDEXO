@@ -85,6 +85,9 @@ export interface CarrierAccountDTO {
 
 export const QUARTER_MS = 15 * 60_000;
 
+/** Three minutes: a rate over less play than this is a number that looks real and is not. */
+export const MIN_RATE_HOURS = 0.05;
+
 /** What a quarter of an hour counts, in the order its row holds them (after the quarter itself). */
 export const COUNT_KEYS = ["bodies", "firsts", "mapped", "exobio", "jumps", "ly", "honks", "landings", "footfalls"] as const;
 export type CountKey = (typeof COUNT_KEYS)[number];
@@ -176,7 +179,7 @@ export function sliceStatistics(d: StatisticsDTO, fromMs: number | null, toMs: n
     income,
     totalCredits,
     playedHours,
-    creditsPerHour: playedHours >= 0.05 ? totalCredits / playedHours : null,
+    creditsPerHour: playedHours >= MIN_RATE_HOURS ? totalCredits / playedHours : null,
     counts,
     worlds: ranked(d.worlds.names, tally(d.worlds.rows, d.worlds.names.length)),
     species: ranked(d.species.names, tally(d.species.rows, d.species.names.length)),
@@ -220,6 +223,41 @@ export function bucketStatistics(d: StatisticsDTO, edges: readonly number[]): St
     for (let i = Math.max(0, at(from)); i < out.length && out[i]!.from < to; i++)
       out[i]!.hours += Math.max(0, Math.min(to, out[i]!.to) - Math.max(from, out[i]!.from)) / HOUR;
   return out;
+}
+
+/** Days played one after the other: how many, the first and the last one's midnight. */
+export interface PlayStreak {
+  days: number;
+  from: number;
+  to: number;
+}
+
+/**
+ * The run of days played that still goes on, and the longest one ever (the latest of equal ones), in the PC's own
+ * days. A run goes on until a whole day passes without play, so today is not missed before it is over.
+ */
+export function playStreaks(sessions: readonly (readonly [fromMs: number, toMs: number])[], nowMs: number): { now: PlayStreak | null; longest: PlayStreak | null } {
+  // Calendar days counted in UTC are 24 hours apart, whatever the clocks did.
+  const dayNo = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
+  const played = new Set<number>();
+  for (const [a, b] of sessions) {
+    if (b <= a || a > nowMs) continue;
+    const last = dayNo(new Date(Math.min(b, nowMs + 1) - 1));
+    for (let n = dayNo(new Date(a)); n <= last; n++) played.add(n);
+  }
+  const midnight = (n: number) => {
+    const u = new Date(n * 86_400_000);
+    return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate()).getTime();
+  };
+  let longest: { first: number; last: number } | null = null;
+  let run: { first: number; last: number } | null = null;
+  for (const n of [...played].sort((x, y) => x - y)) {
+    run = run && n === run.last + 1 ? { first: run.first, last: n } : { first: n, last: n };
+    if (!longest || run.last - run.first >= longest.last - longest.first) longest = run;
+  }
+  const streak = (r: { first: number; last: number } | null): PlayStreak | null =>
+    r && { days: r.last - r.first + 1, from: midnight(r.first), to: midnight(r.last) };
+  return { now: run && run.last >= dayNo(new Date(nowMs)) - 1 ? streak(run) : null, longest: streak(longest) };
 }
 
 export type BucketUnit = "hour" | "day" | "week" | "month";

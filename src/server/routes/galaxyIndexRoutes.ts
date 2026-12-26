@@ -77,8 +77,8 @@ export function registerGalaxyIndexRoutes(app: express.Express, opts: HttpServer
   let indexProbedAt = 0;
   app.get("/api/galaxy/index", async (_req, res) => {
     const st = galaxyIndexStatus();
-    // The release's sizes (HEAD requests): every ten minutes at most while unknown, and again after an hour, so a
-    // release published while the app runs lights the update buttons (owner, 2026-11-01).
+    // The release's sizes (HEAD requests), for the map's own download: every ten minutes at most while unknown, and
+    // again after an hour.
     const since = Date.now() - indexProbedAt;
     if (((st.downloadBytes == null || st.updateAvailable == null) && since > 600_000) || since > 3_600_000) {
       indexProbedAt = Date.now();

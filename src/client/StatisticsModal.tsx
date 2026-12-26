@@ -11,6 +11,7 @@ import { journalHistoryPresetLabel } from "@shared/journalHistoryPreset";
 import {
   bucketEdges,
   bucketStatistics,
+  MIN_RATE_HOURS,
   QUARTER_MS,
   sliceStatistics,
   STATS_WINDOWS,
@@ -26,7 +27,7 @@ import { Exobiology, Exploration } from "./statistics/Exploring";
 import { Income } from "./statistics/Income";
 import { dayStart, fmtHours, isActive, MEASURES } from "./statistics/measures";
 import { Overview } from "./statistics/Overview";
-import { RetryButton } from "./statistics/parts";
+import { RetryButton, Switch } from "./statistics/parts";
 import { useTabInFront } from "./tabs/TabHost";
 import { DatePicker, ymdOf } from "./ui/DatePicker";
 import { EmptyState } from "./ui/EmptyState";
@@ -65,6 +66,10 @@ function Help() {
         days before it. “Was” on a card is the same length of time just before.
       </p>
       <p>
+        <b>Per hour played</b> divides every figure by the hours you played in that time, whatever you did in them. What
+        is too short or too little to divide by says so instead: a day needs an hour of play, 5 jumps or 10 bodies.
+      </p>
+      <p>
         <b>Overview</b>: each card also chooses what the charts under it show; click a column to open that day.{" "}
         <b>Calendar</b>: scanned bodies and finished exobiology of every day of a month; click a day for its 24 hours in
         quarters of an hour. <b>Exobiology</b>, <b>Exploration</b> and <b>Income</b> say what the period was made of.{" "}
@@ -87,6 +92,8 @@ export function StatisticsModal({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = usePersistedState<Tab>("statistics.tab", "overview", oneOf(...TABS.map((t) => t[0])));
   const [period, setPeriod] = usePersistedState<Period>("statistics.window", "30d", oneOf("own", ...STATS_WINDOWS.map((w) => w.key)));
+  /** Every figure of the period as it is, or by the hour played. */
+  const [count, setCount] = usePersistedState<"credits" | "perHour">("statistics.measure", "credits", oneOf("credits", "perHour"));
   const today = ymdOf(new Date());
   const [own, setOwn] = usePersistedState(
     "statistics.own",
@@ -171,6 +178,10 @@ export function StatisticsModal({ onClose }: { onClose: () => void }) {
     );
   };
 
+  const canPerHour = !view || view.now.playedHours >= MIN_RATE_HOURS;
+  const perHour = count === "perHour" && canPerHour;
+  const hours = perHour && view ? view.now.playedHours : null;
+
   const periodName = period === "own" ? "as many days just before" : period === "24h" ? "the 24 hours before" : `the ${STATS_WINDOWS.find((w) => w.key === period)?.label} before`;
 
   return (
@@ -228,7 +239,19 @@ export function StatisticsModal({ onClose }: { onClose: () => void }) {
                   <DatePicker label="To" value={own.to} min={own.from} max={today} onChange={(to) => setOwn((o) => ({ ...o, to }))} />
                 </span>
               ) : null}
-              {view ? <span className="dim stats-period__played">{view.now.playedHours > 0 ? `${fmtHours(view.now.playedHours)} played` : "not played"}</span> : null}
+              <span className="stats-period__end">
+                {view ? <span className="dim stats-period__played">{view.now.playedHours > 0 ? `${fmtHours(view.now.playedHours)} played` : "not played"}</span> : null}
+                <Switch
+                  label="Count"
+                  value={perHour ? "perHour" : "credits"}
+                  options={[
+                    ["credits", "Totals"],
+                    ["perHour", "Per hour played"],
+                  ]}
+                  off={canPerHour ? undefined : "Less than three minutes played: too short for figures by the hour."}
+                  onChange={setCount}
+                />
+              </span>
             </div>
           ) : null}
 
@@ -253,15 +276,15 @@ export function StatisticsModal({ onClose }: { onClose: () => void }) {
                 </p>
               ) : null}
               {tab === "overview" ? (
-                <Overview d={view.d} from={view.from} to={view.to} now={view.now} before={view.before} beforeLabel={periodName} onDay={openDay} onMonth={openMonth} />
+                <Overview d={view.d} nowMs={data!.at} perHour={perHour} from={view.from} to={view.to} now={view.now} before={view.before} beforeLabel={periodName} onDay={openDay} onMonth={openMonth} />
               ) : tab === "calendar" ? (
                 <StatisticsCalendar d={view.d} nowMs={data!.at} month={month} day={day} onMonth={setMonth} onDay={setDay} />
               ) : tab === "exobiology" ? (
-                <Exobiology d={view.d} s={view.now} />
+                <Exobiology d={view.d} s={view.now} hours={hours} />
               ) : tab === "exploration" ? (
-                <Exploration d={view.d} s={view.now} />
+                <Exploration d={view.d} s={view.now} hours={hours} />
               ) : tab === "income" ? (
-                <Income d={view.d} s={view.now} from={view.from} to={view.to} />
+                <Income d={view.d} s={view.now} perHour={perHour} from={view.from} to={view.to} />
               ) : (
                 <>
                   <PredictionQualitySection />

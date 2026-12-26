@@ -1,20 +1,21 @@
 /** The Exobiology and Exploration tabs: the rank, the period's figures and what they were made of. */
-import { fmtCrShort, fmtLy, fmtPct } from "@shared/format";
+import { fmtCrShort, fmtPct } from "@shared/format";
 import { starTypeLabel } from "@shared/starTypeNames";
 import type { StatisticsDTO, StatsSlice } from "@shared/statisticsWindows";
 import { oneOf, usePersistedState } from "../usePersistedState";
-import { whole } from "./measures";
+import { figure, measureInfo, whole } from "./measures";
 import { BarList, Fact, Switch, type BarRow } from "./parts";
 import { RankRow } from "./Ranks";
 import { RecordsSection } from "./Records";
 
-export function Exobiology({ d, s }: { d: StatisticsDTO; s: StatsSlice }) {
+/** `hours`: the hours played when the figures are by the hour. */
+export function Exobiology({ d, s, hours }: { d: StatisticsDTO; s: StatsSlice; hours: number | null }) {
   const [by, setBy] = usePersistedState<"species" | "genus">("statistics.exobio", "species", oneOf("species", "genus"));
   const worth = s.species.reduce((t, x) => t + (x.credits ?? 0) * x.n, 0);
   const kinds = new Set(d.species.names.map((x) => x.name)).size;
   let rows: BarRow[];
   if (by === "species")
-    rows = s.species.map((x) => ({ key: x.name, label: x.name, n: x.n, value: whole(x.n), extra: x.credits != null ? fmtCrShort(x.credits * x.n) : "" }));
+    rows = s.species.map((x) => ({ key: x.name, label: x.name, n: x.n, value: figure(x.n, hours), extra: x.credits != null ? figure(x.credits * x.n, hours, fmtCrShort) : "" }));
   else {
     const g = new Map<string, { n: number; cr: number; kinds: number }>();
     for (const x of s.species) {
@@ -26,24 +27,24 @@ export function Exobiology({ d, s }: { d: StatisticsDTO; s: StatsSlice }) {
     }
     rows = [...g]
       .sort((a, b) => b[1].n - a[1].n)
-      .map(([k, t]) => ({ key: k, label: k, sub: `${t.kinds} species`, n: t.n, value: whole(t.n), extra: fmtCrShort(t.cr) }));
+      .map(([k, t]) => ({ key: k, label: k, sub: `${t.kinds} species`, n: t.n, value: figure(t.n, hours), extra: figure(t.cr, hours, fmtCrShort) }));
   }
   return (
     <>
       <RankRow label="Exobiologist" e={d.ranks.exobio} />
       <div className="stats-cards">
-        <Fact k="Finished" note={s.playedHours >= 1 ? `${(s.counts.exobio / s.playedHours).toFixed(1)} an hour played` : undefined}>
-          {whole(s.counts.exobio)}
+        <Fact k="Finished" note={hours != null ? `${whole(s.counts.exobio)} in all` : s.playedHours >= 1 ? `${(s.counts.exobio / s.playedHours).toFixed(1)} an hour played` : undefined}>
+          {figure(s.counts.exobio, hours)}
         </Fact>
         <Fact k="Different species" note={`${kinds} in all your journals`}>
           {whole(s.species.length)}
         </Fact>
-        <Fact k="First footfalls">{whole(s.counts.footfalls)}</Fact>
+        <Fact k="First footfalls">{figure(s.counts.footfalls, hours)}</Fact>
         <Fact k="List price" note="before any first-footfall bonus">
-          {fmtCrShort(worth)}
+          {figure(worth, hours, fmtCrShort)}
         </Fact>
-        <Fact k="Sold" note={s.bioBonus > 0 ? `${fmtCrShort(s.bioBase)} + ${fmtCrShort(s.bioBonus)} bonus` : "no bonus"}>
-          {fmtCrShort(s.bioBase + s.bioBonus)}
+        <Fact k="Sold" note={s.bioBonus > 0 ? `${figure(s.bioBase, hours, fmtCrShort)} + ${figure(s.bioBonus, hours, fmtCrShort)} bonus` : "no bonus"}>
+          {figure(s.bioBase + s.bioBonus, hours, fmtCrShort)}
         </Fact>
       </div>
       <h3 className="stats-h3">
@@ -56,7 +57,7 @@ export function Exobiology({ d, s }: { d: StatisticsDTO; s: StatsSlice }) {
   );
 }
 
-export function Exploration({ d, s }: { d: StatisticsDTO; s: StatsSlice }) {
+export function Exploration({ d, s, hours }: { d: StatisticsDTO; s: StatsSlice; hours: number | null }) {
   const [kind, setKind] = usePersistedState<"planets" | "stars">("statistics.worlds", "planets", oneOf("planets", "stars"));
   const c = s.counts;
   const shown = s.worlds.filter((w) => w.star === (kind === "stars"));
@@ -65,21 +66,21 @@ export function Exploration({ d, s }: { d: StatisticsDTO; s: StatsSlice }) {
     <>
       <RankRow label="Explorer" e={d.ranks.explore} />
       <div className="stats-cards">
-        <Fact k="Bodies scanned" note={s.playedHours >= 1 ? `${whole(c.bodies / s.playedHours)} an hour played` : undefined}>
-          {whole(c.bodies)}
+        <Fact k="Bodies scanned" note={hours != null ? `${whole(c.bodies)} in all` : s.playedHours >= 1 ? `${whole(c.bodies / s.playedHours)} an hour played` : undefined}>
+          {figure(c.bodies, hours)}
         </Fact>
         <Fact k="First discoveries" note={c.bodies ? `${fmtPct((c.firsts / c.bodies) * 100)} of what you scanned` : undefined}>
-          {whole(c.firsts)}
+          {figure(c.firsts, hours)}
         </Fact>
-        <Fact k="Mapped">{whole(c.mapped)}</Fact>
+        <Fact k="Mapped">{figure(c.mapped, hours)}</Fact>
         <Fact k="Honks" note={c.honks ? `${(c.bodies / c.honks).toFixed(1)} bodies a honk` : undefined}>
-          {whole(c.honks)}
+          {figure(c.honks, hours)}
         </Fact>
         <Fact k="Jumps" note={c.jumps ? `${(c.ly / c.jumps).toFixed(1)} ly on average` : undefined}>
-          {whole(c.jumps)}
+          {figure(c.jumps, hours)}
         </Fact>
-        <Fact k="Distance">{c.ly ? fmtLy(c.ly) : "0 ly"}</Fact>
-        <Fact k="Landings">{whole(c.landings)}</Fact>
+        <Fact k="Distance">{figure(c.ly, hours, measureInfo("ly").fmt)}</Fact>
+        <Fact k="Landings">{figure(c.landings, hours)}</Fact>
       </div>
       <h3 className="stats-h3">
         What you scanned
@@ -91,7 +92,7 @@ export function Exploration({ d, s }: { d: StatisticsDTO; s: StatsSlice }) {
           key: w.name,
           label: w.star ? sentence(starTypeLabel(w.name)) : w.name,
           n: w.n,
-          value: whole(w.n),
+          value: figure(w.n, hours),
           extra: fmtPct((w.n / total) * 100, (w.n / total) * 100 < 10 && w.n / total >= 0.01 ? 1 : 0),
         }))}
         empty="Nothing scanned in this period."

@@ -5,7 +5,7 @@
  * systems only; a boxel nothing has read yet shows "No data" and what to scan to read it (owner 2026-12-05).
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { METAL_LEVEL_SHORT, type SystemMetalAnswer, type SystemMetalDTO, type SystemMetalNoData } from "@shared/metallicity";
+import { METAL_LEVEL_SHORT, metalSource, type SystemMetalAnswer, type SystemMetalDTO, type SystemMetalNoData } from "@shared/metallicity";
 import { Popover } from "./ui/Popover";
 import { sendJson } from "./http";
 
@@ -181,16 +181,7 @@ export function SystemMetalChip({ m }: { m: SystemMetalDTO }) {
   const { metal, here, all, band, code, kind } = m;
   const helium = kind === "helium";
   // Short in the panel (owner 2026-12-05: "a little text heavy on the top and bottom"), the how on hover.
-  const read =
-    metal.from === "scan"
-      ? `${metal.witnesses === 1 ? "your scan" : `${metal.witnesses} of your scans`}`
-      : metal.from === "eddn"
-        ? `${metal.witnesses === 1 ? "1 star" : `${metal.witnesses} stars`}, EDDN year`
-        : metal.from === "spansh"
-          ? `${metal.witnesses === 1 ? "1 star" : `${metal.witnesses} stars`}, Spansh + EDDN`
-          : metal.from === "gasGiants"
-          ? `your gas giants in ${metal.witnesses === 1 ? "1 system" : `${metal.witnesses} systems`}`
-          : `${metal.witnesses === 1 ? "1 system" : `${metal.witnesses} systems`}, EDAstro`;
+  const read = metalSource(metal);
   const rows: [string, string, string][] = [
     ["Bodies, when a system has planets", here[2].toFixed(1), all[2].toFixed(1)],
     ["Systems with a gas giant", pct(here[4]), pct(all[4])],

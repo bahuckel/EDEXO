@@ -1,6 +1,6 @@
 /** What Statistics can count over time, and how each reads. */
-import { fmtCrTick, fmtLy } from "@shared/format";
-import type { CountKey, StatsBucket } from "@shared/statisticsWindows";
+import { fmtCrTick, fmtLy, fmtPct } from "@shared/format";
+import { MIN_RATE_HOURS, type BucketUnit, type CountKey, type StatsBucket, type StatsSlice } from "@shared/statisticsWindows";
 
 export type Measure = CountKey | "credits" | "hours";
 
@@ -34,7 +34,70 @@ export const MEASURES: readonly MeasureInfo[] = [
 ];
 
 export const measureInfo = (key: Measure): MeasureInfo => MEASURES.find((m) => m.key === key)!;
-export const isMeasure = (v: unknown): v is Measure => MEASURES.some((m) => m.key === v);
+
+/** A count by the hour, jump or body: "412", "11.3", "4", "0.15". */
+export function fmtRate(v: number): string {
+  if (v > 0 && v < 0.01) return "<0.01";
+  return v >= 100 ? whole(v) : String(Number(v.toFixed(v < 1 ? 2 : 1)));
+}
+
+/** A figure as it is, or by the hour with the hours it took. */
+export const figure = (v: number, hours: number | null, fmt: (v: number) => string = whole): string =>
+  hours == null ? fmt(v) : `${(fmt === whole ? fmtRate : fmt)(v / hours)}/h`;
+
+/** What an Overview card shows: a count as it is, or by the hour, jump or body. */
+export interface Shown extends Omit<MeasureInfo, "key"> {
+  key: Measure | "firstShare" | "bodiesPerJump" | "exobioPerJumps";
+  /** The label in a chart's heading. */
+  title: string;
+  of: Measure;
+  per: "hours" | "jumps" | "bodies" | null;
+}
+
+const RATIOS: readonly Shown[] = [
+  { key: "firstShare", label: "First discovery share", title: "First discovery share", help: "How many of the bodies you scanned nobody had scanned before you.", fmt: (v) => fmtPct(v * 100), of: "firsts", per: "bodies" },
+  { key: "bodiesPerJump", label: "Bodies per jump", title: "Bodies per jump", help: "Bodies scanned for each hyperspace jump.", fmt: fmtRate, of: "bodies", per: "jumps" },
+  { key: "exobioPerJumps", label: "Exobiology per 100 jumps", title: "Exobiology per 100 jumps", help: "Plants sampled three times for every hundred hyperspace jumps.", fmt: (v) => fmtRate(v * 100), of: "exobio", per: "jumps" },
+];
+
+/** The cards; by the hour played, time played itself and what is already a ratio stay as they are. */
+export const shownMeasures = (perHour: boolean): Shown[] => [
+  ...MEASURES.map((m): Shown =>
+    perHour && m.key !== "hours"
+      ? { ...m, title: `${m.label} per hour,`, fmt: (v) => figure(v, 1, m.fmt), of: m.key, per: "hours" }
+      : { ...m, title: m.label, of: m.key, per: null },
+  ),
+  ...RATIOS,
+];
+export const isShown = (v: unknown): v is Shown["key"] => [...MEASURES, ...RATIOS].some((m) => m.key === v);
+
+/** What the whole period comes to; null when there is nothing to divide by. */
+export function periodValue(s: StatsSlice, m: Shown): number | null {
+  const n = (k: Measure): number => (k === "credits" ? s.income.reduce((t, c) => t + c.credits, 0) : k === "hours" ? s.playedHours : s.counts[k]);
+  if (!m.per) return n(m.of);
+  const by = n(m.per);
+  return by >= (m.per === "hours" ? MIN_RATE_HOURS : 1) ? n(m.of) / by : null;
+}
+
+/** Less than this in one column, square or row is too little for a rate: one lucky jump is not "80 bodies per jump". */
+const enoughOf = (per: "hours" | "jumps" | "bodies", unit: BucketUnit): number =>
+  per === "hours" ? (unit === "hour" ? 0.25 : 1) : per === "jumps" ? 5 : 10;
+
+/** What one column, square or row comes to; null when there is too little to divide by. */
+export function bucketValue(b: StatsBucket, m: Shown, unit: BucketUnit): number | null {
+  if (!m.per) return b[m.of];
+  return b[m.per] >= enoughOf(m.per, unit) ? b[m.of] / b[m.per] : null;
+}
+
+/** Why {@link bucketValue} has no answer: "3 jumps, too few to say". */
+export function tooLittle(b: StatsBucket, m: Shown): string {
+  if (b.hours <= 0) return "not played";
+  return m.per === "hours" ? `${fmtHours(b.hours)} played, too short to say` : `${whole(b[m.per!])} ${m.per === "jumps" ? (b.jumps === 1 ? "jump" : "jumps") : b.bodies === 1 ? "body" : "bodies"}, too few to say`;
+}
+
+/** The days a ranking leaves out, as a sentence; null for a plain count. */
+export const enoughNote = (m: Shown): string | null =>
+  m.per ? `Only days with at least ${m.per === "hours" ? "an hour played" : `${enoughOf(m.per, "day")} ${m.per}`}.` : null;
 
 /** Dates as the English screens write them, whatever the PC's own language. */
 export const dateOf = (ms: number, o: Intl.DateTimeFormatOptions): string => new Date(ms).toLocaleDateString("en-GB", o);
@@ -47,10 +110,14 @@ export function dayStart(ms: number, n = 0): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime();
 }
 
-/** Colour steps 1 to 5: four limits that part the values above zero into fifths, so one record day does not wash out the rest. */
-export function stepLimits(values: readonly number[]): number[] {
+/**
+ * Colour steps 1 to 5: four limits that part the values above zero into fifths, so one record day does not wash out the
+ * rest. Counts part at whole numbers, rates wherever the fifths fall.
+ */
+export function stepLimits(values: readonly number[], counts = true): number[] {
   const v = values.filter((x) => x > 0).sort((a, b) => a - b);
   if (!v.length) return [];
+  if (!counts) return [0.2, 0.4, 0.6, 0.8].map((part) => v[Math.floor(part * (v.length - 1))]!);
   const limits: number[] = [];
   for (const part of [0.2, 0.4, 0.6, 0.8]) {
     const x = Math.max(v[Math.floor(part * (v.length - 1))]!, (limits.at(-1) ?? 0) + 1);

@@ -106,8 +106,7 @@ html[data-game-front]:not([data-fx-off~="rest"])
   animation-play-state: paused;
 }
 
-/* ---- a download waiting: the galaxy index (galaxyIndexDue.ts, owner 2026-11-01: "a flashing button") ---- */
-/* The Galaxy map entry, the menu button it folds into, the map's View tab and its Update button, until downloaded. */
+/* ---- a download waiting: the header's data icon (DataUpdatesIcon.tsx), until it is downloaded ---- */
 .is-update-due {
   border-color: var(--accent-bright);
   color: var(--accent-bright);

@@ -1,14 +1,15 @@
 /**
- * How many optional downloads have newer data at their source (plan-1.4.8 item 16, owner 2026-12-17: "the download
- * icon up there should be there indefinitely, when entered it scans if all the files are up to date (also done
- * automatically at every app launch)"). The server checks every source once per run (dataDownloads.ts
- * checkDataAtLaunch) and again whenever Download / update data opens; this only asks the server what it knows:
- * once per window at start (the answer waits for the launch check), every 30 minutes while the window shows, and
- * after the dialog closes.
+ * How many optional downloads have newer data at their source. The server checks every source at launch
+ * (dataDownloads.ts checkDataAtLaunch), whenever Download / update data opens, and once an hour while a window asks
+ * here (dataDueNow); this asks the server: once per window at start (the answer waits for the launch check), every 30
+ * minutes while the window shows, and after the dialog closes.
  */
 import { useSyncExternalStore } from "react";
 
 const POLL_MS = 30 * 60_000;
+
+/** The class that makes the button pulse while an update waits (motion.css). */
+export const DUE_CLASS = "is-update-due";
 
 export interface DataUpdatesDue {
   /** False until the first answer. */

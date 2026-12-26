@@ -94,6 +94,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "DELETE /api/boxels/:id": "pc",
   // routes/discoveriesRoutes.ts
   "GET /api/discoveries": "lan",
+  "GET /api/discoveries/metals": "lan",
   "GET /api/backlog-map": "lan",
   "GET /api/achievements": "lan",
   "GET /api/achievements/detail": "lan",

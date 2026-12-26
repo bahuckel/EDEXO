@@ -21,6 +21,7 @@ export function HeatGrid({
   rows,
   cells,
   totals,
+  onRow,
 }: {
   label: string;
   hue: Hue;
@@ -29,10 +30,12 @@ export function HeatGrid({
   cells: readonly (readonly HeatCell[])[];
   /** A last row under the squares: each hour's sum. */
   totals?: readonly string[];
+  /** Rows that are days: a click on the name opens it. */
+  onRow?: (r: number) => void;
 }) {
   return (
     <div className="stats-heat__scroll">
-      <table className={`stats-heat stats-hue--${hue}`} aria-label={label}>
+      <table className={`stats-heat stats-hue--${hue}${onRow ? " stats-heat--days" : ""}`} aria-label={label}>
         <thead>
           <tr>
             <td />
@@ -46,7 +49,15 @@ export function HeatGrid({
         <tbody>
           {cells.map((row, r) => (
             <tr key={rows[r]}>
-              <th scope="row">{rows[r]}</th>
+              <th scope="row">
+                {onRow ? (
+                  <button type="button" className="stats-link" onClick={() => onRow(r)} title="Open this day">
+                    {rows[r]}
+                  </button>
+                ) : (
+                  rows[r]
+                )}
+              </th>
               {row.map((c, i) => (
                 <td key={i} className={`stats-step stats-step--${stepOf(c.v, limits)}${c.away ? " stats-step--away" : ""}`} title={c.title}>
                   {c.text}

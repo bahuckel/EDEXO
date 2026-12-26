@@ -7,6 +7,7 @@
  */
 import type { BodyFeatureKey } from "../bodyFeatures.js";
 import type { GreenGiantMark, GreenGiantVerdict } from "../greenGasGiant.js";
+import type { BoxelMetal, MetalLevel } from "../metallicity.js";
 
 export interface DiscoveriesDTO {
   generatedAt: string;
@@ -15,7 +16,32 @@ export interface DiscoveriesDTO {
   stars: DiscoveryStarRow[];
 }
 
-export interface DiscoverySystemRow {
+/** A system's boxel's metallicity, as the System card's chip shows it. */
+export interface SystemMetalRowDTO extends BoxelMetal {
+  level: MetalLevel;
+}
+
+/** The helium share of a system's gas giants, %. */
+export interface SystemHeliumDTO {
+  pct: number;
+  /** His scans in the system itself; his scans in other systems of its boxel; EDAstro's of the boxel. */
+  from: "system" | "boxel" | "edastro";
+  /** How many systems it was read in. */
+  systems: number;
+}
+
+/** What `GET /api/discoveries/metals` says of one system: nothing where neither his scans nor the files know it. */
+export interface VisitedMetal {
+  metal?: SystemMetalRowDTO;
+  helium?: SystemHeliumDTO;
+}
+
+/** By system address. A request of its own: the first pass takes seconds, the list does not wait for it. */
+export interface SystemMetalsDTO {
+  systems: Record<string, VisitedMetal>;
+}
+
+export interface DiscoverySystemRow extends VisitedMetal {
   /** Every body feature found on a body or star of the system, for the Feature filter. */
   featureKeys?: BodyFeatureKey[];
   systemAddress: number;

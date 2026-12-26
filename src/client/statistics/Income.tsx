@@ -13,9 +13,8 @@ import { fmtCrTick } from "@shared/format";
 import { INCOME_CATEGORY_LABEL } from "@shared/incomeCategories";
 import { buildLogFiveAxis, logFiveFraction } from "@shared/logFiveAxis";
 import type { CarrierAccountDTO, StatisticsDTO, StatsSlice } from "@shared/statisticsWindows";
-import { oneOf, usePersistedState } from "../usePersistedState";
 import { clockOf, dateOf, fmtHours, whole } from "./measures";
-import { Fact, Switch } from "./parts";
+import { Fact } from "./parts";
 
 /** One row per source, the largest first. */
 function IncomeChart({ s, perHour }: { s: StatsSlice; perHour: boolean }) {
@@ -211,8 +210,7 @@ function CarrierBlock({ c, from, to }: { c: CarrierAccountDTO; from: number; to:
   );
 }
 
-export function Income({ d, s, from, to }: { d: StatisticsDTO; s: StatsSlice; from: number; to: number }) {
-  const [measure, setMeasure] = usePersistedState<"credits" | "perHour">("statistics.measure", "credits", oneOf("credits", "perHour"));
+export function Income({ d, s, perHour, from, to }: { d: StatisticsDTO; s: StatsSlice; perHour: boolean; from: number; to: number }) {
   const trading = s.income.find((c) => c.category === "trading")!.credits;
   return (
     <>
@@ -225,19 +223,8 @@ export function Income({ d, s, from, to }: { d: StatisticsDTO; s: StatsSlice; fr
         </Fact>
         <Fact k="Sales and payments">{whole(s.income.reduce((t, c) => t + c.events, 0))}</Fact>
       </div>
-      <h3 className="stats-h3">
-        By source
-        <Switch
-          label="Show"
-          value={s.playedHours >= 0.05 ? measure : "credits"}
-          options={[
-            ["credits", "Credits"],
-            ["perHour", "Per hour played"],
-          ]}
-          onChange={setMeasure}
-        />
-      </h3>
-      <IncomeChart s={s} perHour={measure === "perHour" && s.playedHours >= 0.05} />
+      <h3 className="stats-h3">By source{perHour ? ", per hour played" : ""}</h3>
+      <IncomeChart s={s} perHour={perHour} />
       <p className="dim stats-note">Each line is five times the one before it, so a small source is still a bar you can read.</p>
       <h3 className="stats-h3">Commander balance</h3>
       <BalanceChart name="Commander balance" points={d.commanderBalance} from={from} to={to} none="No balance reading in this period: the journal states it once per login." />
