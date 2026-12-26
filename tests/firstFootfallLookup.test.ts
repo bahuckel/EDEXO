@@ -6,8 +6,9 @@
  * good bet and `false` is a fact. The second is the **traffic**: this runs on every snapshot, and a
  * naive version would ask about forty systems, one request each, every time a route is replotted.
  */
-import { describe, expect, it, vi } from "vitest";
-import { FirstFootfallLookup, LOOKUP_HOPS_AHEAD, RATE_LIMIT_BACKOFF_MS } from "../src/server/firstFootfallLookup.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FirstFootfallLookup, LOOKUP_HOPS_AHEAD, RATE_LIMIT_BACKOFF_MS, RETRY_MS } from "../src/server/firstFootfallLookup.js";
+import { firstFootfallLookupFor, onFirstFootfallAnswer } from "../src/server/snapshotSystemInfo.js";
 
 /** A fetch that answers as EDSM does: only the systems it knows come back. */
 function edsmKnowing(known: string[]) {
@@ -266,5 +267,87 @@ describe("the note behind a grey arrow", () => {
     expect(impl).toHaveBeenCalledTimes(2);
     expect(lookup.verdict("A")).toBe(true);
     expect(lookup.note("A")).toBeNull();
+  });
+});
+
+/**
+ * After plotting a route the game writes nothing more until the jump, so no snapshot comes by itself: the arrows stayed
+ * grey until the first jump started.
+ */
+describe("a route just plotted, with nothing else happening in the game", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const looking = (impl: () => Promise<unknown>) => {
+    const onAnswer = vi.fn();
+    const fetchImpl = vi.fn(impl);
+    return { onAnswer, fetchImpl, lookup: new FirstFootfallLookup({ hasVisited: () => false, fetchImpl: fetchImpl as unknown as typeof fetch, onAnswer }) };
+  };
+  const nobody = async () => ({ ok: true, json: async () => [] });
+
+  it("says when the answer is there, and asks by itself for the hops that came in meanwhile", async () => {
+    const { lookup, onAnswer, fetchImpl } = looking(nobody);
+    // The game names the target first; the route's file follows before the next request may leave.
+    lookup.request(["Target"]);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(lookup.verdict("Target")).toBe(true);
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+    lookup.request(["Hop 1", "Hop 2", "Target"]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect([lookup.verdict("Hop 1"), lookup.verdict("Hop 2")]).toEqual([true, true]);
+    expect(onAnswer).toHaveBeenCalledTimes(2);
+    // All answered: it stays quiet.
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(onAnswer).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks for the hops named while a request was on its way", async () => {
+    let reply: (v: unknown) => void = () => {};
+    const { lookup, fetchImpl } = looking(() => new Promise((r) => (reply = r)));
+    lookup.request(["Target"]);
+    lookup.request(["Hop 1"]);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    reply(await nobody());
+    await vi.advanceTimersByTimeAsync(10);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    reply(await nobody());
+    await vi.advanceTimersByTimeAsync(10);
+    expect(lookup.verdict("Hop 1")).toBe(true);
+  });
+
+  it("tries again by itself after a failure, less and less often, though each failure makes a snapshot", async () => {
+    let down = true;
+    const { lookup, onAnswer, fetchImpl } = looking(async () => {
+      if (down) throw new Error("offline");
+      return nobody();
+    });
+    onAnswer.mockImplementation(() => lookup.request(["Target"]));
+    lookup.request(["Target"]);
+    await vi.advanceTimersByTimeAsync(RETRY_MS - 1_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(lookup.note("Target")).toBe("Could not reach EDSM — will retry");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(3_600_000 - RETRY_MS);
+    // An hour offline: 30 s, 1, 2, 4 minutes, then every 5.
+    expect(fetchImpl.mock.calls.length).toBeGreaterThan(10);
+    expect(fetchImpl.mock.calls.length).toBeLessThan(17);
+    down = false;
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(lookup.verdict("Target")).toBe(true);
+  });
+
+  it("tells the app, whose one look-up this is", async () => {
+    const push = vi.fn();
+    onFirstFootfallAnswer(push);
+    vi.stubGlobal("fetch", vi.fn(nobody));
+    firstFootfallLookupFor({ hasVisitedSystemNamed: () => false }).request(["Target"]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(push).toHaveBeenCalledTimes(1);
+    onFirstFootfallAnswer(() => {});
+    vi.unstubAllGlobals();
   });
 });

@@ -10,6 +10,7 @@ import { giantScanFile } from "./giantScanFile.js";
 import { createGiantScans } from "./giantScans.js";
 import { createNoticesWiring } from "./noticesWiring.js";
 import { buildSnapshot } from "./snapshot.js";
+import { onFirstFootfallAnswer } from "./snapshotSystemInfo.js";
 import { perfTime } from "./perf.js";
 import { addSnapshotExtras } from "./snapshotExtras.js";
 import { createImportDumpJob } from "./importDumpJob.js";
@@ -116,6 +117,9 @@ export function createSnapshotAndPush(ctx: BootContext): void {
   const { push, pushFlush } = createPushScheduler(broadcastSnapshot);
   ctx.push = push;
   ctx.pushFlush = pushFlush;
+
+  // "Would I be first?" for the route ahead: shown when it is answered, not at the next thing the game writes.
+  onFirstFootfallAnswer(push);
 
   // The HUD's Colonize section follows the Colonize store and its saved plan, not the journal store.
   ctx.offColonizeHud = onColonizeHudChange(push);

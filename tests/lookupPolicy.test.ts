@@ -230,6 +230,27 @@ describe("the route ahead and the planned route (owner 2026-12-10: EDEXO-API ins
     expect(look.answeredBy("Never Asked")).toBeNull();
   });
 
+  it("asks EDEXO-API again a second later for the route that followed the target", async () => {
+    online();
+    vi.useFakeTimers();
+    try {
+      const asked: string[][] = [];
+      const look = new FirstFootfallLookup({
+        hasVisited: () => false,
+        edexoApiKnown: async (names) => (asked.push(names), new Map(names.map((n) => [n, false]))),
+      });
+      look.request(["Target"]);
+      await vi.advanceTimersByTimeAsync(200);
+      look.request(["Hop 1", "Target"]);
+      expect(asked).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(800);
+      expect(asked).toEqual([["target"], ["hop 1"]]);
+      expect(look.verdict("Hop 1")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("would I be first: no answer and the backup off leaves the arrows grey, EDSM not asked", async () => {
     online();
     setLookupMode("api-only");

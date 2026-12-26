@@ -46,6 +46,12 @@ import type { ArrivalStarScan } from "../shared/stellarClass.js";
  */
 let firstFootfallLookup: FirstFootfallLookup | null = null;
 let firstFootfallStore: { hasVisitedSystemNamed: (name: string) => boolean } | null = null;
+let onFirstFootfall: () => void = () => {};
+
+/** What to do when the look-up has an answer: the app pushes a snapshot, so the HUD shows it at once. */
+export function onFirstFootfallAnswer(then: () => void): void {
+  onFirstFootfall = then;
+}
 
 export function firstFootfallLookupFor(store: {
   hasVisitedSystemNamed: (name: string) => boolean;
@@ -53,6 +59,7 @@ export function firstFootfallLookupFor(store: {
   firstFootfallStore = store;
   firstFootfallLookup ??= new FirstFootfallLookup({
     hasVisited: (name) => firstFootfallStore?.hasVisitedSystemNamed(name) ?? false,
+    onAnswer: () => onFirstFootfall(),
   });
   return firstFootfallLookup;
 }
