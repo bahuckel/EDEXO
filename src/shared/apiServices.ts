@@ -55,7 +55,7 @@ export const API_SERVICES: readonly ApiService[] = [
     id: "eddn",
     name: "EDDN",
     hosts: ["eddn.edcd.io"],
-    sends: "Your live events and markets, when Share with EDDN is on (EDDN scrambles your commander name)",
+    sends: "Your live events and markets, when Send to EDDN is on (EDDN scrambles your commander name)",
   },
   {
     id: "canonn",

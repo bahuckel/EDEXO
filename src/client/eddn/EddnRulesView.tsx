@@ -222,7 +222,7 @@ export function EddnRulesView({ onChanged }: { onChanged: () => void }) {
               Add a condition
             </button>
             {draft.action === "keep" ? (
-              <label className="options-toggle" title="A notice in the bell when this rule keeps a body (the hourly limit in Options → Notify me applies)">
+              <label className="options-toggle" title="A notice in the bell when this rule keeps a body (the hourly limit in Options → Notices applies)">
                 <input type="checkbox" checked={draft.notify} onChange={(ev) => setDraft({ ...draft, notify: ev.target.checked })} />
                 <span>Ring the bell when it keeps one</span>
               </label>

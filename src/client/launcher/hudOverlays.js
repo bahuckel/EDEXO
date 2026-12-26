@@ -59,7 +59,7 @@ export var HUD_SECTION_HINT = {
   datavalue: "Unsold exobiology plus optional scan data, as in the header",
   achievement: "The tracked achievement's progress and which plants here count toward it",
   notable: "This system's Earth-likes, water and ammonia worlds, terraformables, with your unread notices",
-  notices: "What the app's mail icon collects (Options → Notify me), for 20 seconds as it arrives",
+  notices: "What the app's bell collects (Options → Notices), for 20 seconds as it arrives",
   colonize: "Your construction sites, what to unload when docked at one, and the haul plan's next stop",
   ship: "Your ship drawn part by part: hull and module damage, worst first",
   carrier: "Your fleet carrier's jump: countdown to lockdown and departure, then the cooldown",

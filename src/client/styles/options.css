@@ -1,0 +1,487 @@
+/*
+  Options (OptionsModal.tsx, OptionsPanels.tsx, options/OptionParts.tsx): the list of pages on the left, the page on the
+  right in groups of rows. The window keeps one size, so changing the page never moves the list.
+*/
+.modal-panel.options-modal {
+  width: min(960px, 100%);
+  max-width: min(960px, 100%);
+  height: min(780px, 88vh);
+  max-height: min(780px, 88vh);
+}
+.opt-body {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ---- the list of pages ---- */
+.opt-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0.75rem 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  border-right: 1px solid var(--accent-a15);
+  background: rgba(0, 0, 0, 0.18);
+}
+.opt-nav__item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.5rem 0.9rem 0.55rem;
+  font: inherit;
+  text-align: left;
+  color: var(--text-dim);
+  background: none;
+  border: 0;
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+.opt-nav__item:hover {
+  background: var(--accent-a10);
+  color: var(--text);
+}
+.opt-nav__item--on {
+  background: var(--accent-a15);
+  border-left-color: var(--accent);
+  color: var(--text);
+}
+.opt-nav__item:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -2px;
+}
+.opt-nav__label {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.opt-nav__item--on .opt-nav__label {
+  color: var(--accent-bright);
+}
+.opt-nav__holds {
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+/* ---- a page ---- */
+.opt-page {
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent-dim) transparent;
+  padding: 0.9rem 1.1rem 1.4rem;
+  /* One size for whatever stands on a page; names of rows are bold in it, notes a step smaller. */
+  font-size: var(--fs-md);
+}
+.opt-page .options-toggle,
+.opt-page .options-oneline,
+.opt-page .options-notify-section label {
+  font-size: var(--fs-md);
+}
+.opt-page a {
+  color: var(--accent-bright);
+}
+.opt-page input[type="radio"] {
+  accent-color: var(--accent);
+}
+.opt-group + .opt-group {
+  margin-top: 1.5rem;
+}
+.opt-group__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-6);
+  min-height: 1.7rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--accent-a22);
+}
+.opt-group__head h4 {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.opt-group__help {
+  margin-top: 0.6rem;
+}
+
+/* An empty box has to be seen on the dark page as easily as a ticked one. */
+.opt-page input[type="checkbox"]:not(:checked):not([disabled]) {
+  border-color: var(--accent);
+  background: rgba(0, 0, 0, 0.45);
+}
+
+/* One that cannot be ticked now is faint, not gone. */
+.opt-page input[type="checkbox"][disabled] {
+  border-color: var(--accent-a30, var(--accent-a22));
+  opacity: 1;
+}
+.opt-page label:has(> input[disabled]) {
+  color: var(--muted);
+  cursor: default;
+}
+
+/* ---- a row: what it is on the left, its control on the right ---- */
+.opt-row {
+  display: block;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--accent-a10);
+}
+.opt-group > .opt-row:last-child,
+.opt-more__body > .opt-row:last-child,
+.opt-more__body > div > .opt-row:last-child {
+  border-bottom: 0;
+}
+.opt-row__main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.25rem;
+}
+.opt-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+.opt-row__label {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+.opt-row__note {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.opt-row__control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  flex: 0 1 auto;
+  max-width: 62%;
+}
+.opt-row__control input[type="number"] {
+  width: 5.5rem;
+  text-align: right;
+}
+.opt-row--switch {
+  cursor: pointer;
+}
+.opt-row--switch:hover {
+  background: linear-gradient(90deg, transparent, var(--accent-a10));
+}
+.opt-row--switch input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+.opt-row--switch input[type="checkbox"]:checked::after {
+  left: 5px;
+  top: 2px;
+}
+.opt-row--off {
+  cursor: default;
+}
+.opt-choice {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+.opt-choice .btn-top-toggle[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+.opt-range {
+  width: 260px;
+  max-width: 100%;
+}
+.opt-row .theme-swatches,
+.opt-ticks {
+  margin-top: 0.6rem;
+}
+.opt-ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.4rem;
+}
+.opt-link {
+  padding: 0;
+  font: inherit;
+  color: var(--accent-bright);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.notices-where {
+  margin: 0.6rem 0 0;
+}
+
+/* ---- a part few need, folded under a plain line ---- */
+.opt-more {
+  border-bottom: 1px solid var(--accent-a10);
+}
+.opt-group > .opt-more:last-child {
+  border-bottom: 0;
+}
+.opt-more__toggle,
+.opt-svc__name {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.55rem 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.opt-more__toggle .opt-row__label {
+  color: var(--text-dim);
+}
+.opt-more__toggle:hover .opt-row__label,
+.opt-svc__name:hover .opt-row__label {
+  color: var(--accent-bright);
+}
+.opt-more__chevron {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--accent);
+  border-bottom: 1.5px solid var(--accent);
+  transform: rotate(-45deg);
+}
+.opt-more--open > .opt-more__toggle .opt-more__chevron,
+.opt-svc__name--open .opt-more__chevron {
+  transform: rotate(45deg) translate(-1px, -1px);
+}
+.opt-more__body {
+  margin: 0 0 0.6rem;
+  padding: 0.1rem 0 0.1rem 1.1rem;
+}
+/* A part under a row's own line needs no line of its own. */
+.opt-row .opt-more {
+  border-bottom: 0;
+}
+
+/* The kinds of notice: folds that read as rows of their group, in every interface style (hence the long names). */
+.options-notify-section.fold.panel {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--accent-a10);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.modal-panel.options-modal .options-notify-section .fold-head {
+  padding: 0.5rem 0;
+  background: none;
+  border-bottom: 0;
+}
+.modal-panel.options-modal .options-notify-section .fold-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  text-shadow: none;
+  color: var(--text);
+  /* A long title wraps on a phone instead of pushing the row wider than the screen; the summary gives way. */
+  white-space: normal;
+  max-width: calc(100% - 7px - 0.6rem);
+}
+.modal-panel.options-modal .options-notify-section .fold-title::before {
+  display: none;
+}
+.opt-page .options-notify-sub {
+  margin: 0.8rem 0 0.35rem;
+  font-size: var(--fs-sm);
+}
+.options-notify-section .fold-summary {
+  font-size: var(--fs-sm);
+}
+.options-notify-section .fold-inner {
+  padding: 0.2rem 0 0.9rem 1.1rem;
+}
+.options-notify-section.fold--closed .fold-inner {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* ---- the online services: one row each, a Receive and a Send column ---- */
+.opt-svcs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.opt-svcs__head,
+.opt-svc__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.2rem 5.2rem;
+  align-items: center;
+}
+.opt-svcs__head {
+  padding: 0.5rem 0 0.1rem;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--text-dim);
+}
+.opt-svc {
+  padding: 0.35rem 0 0.6rem;
+  border-top: 1px solid var(--accent-a10);
+}
+.opt-svcs__head + .opt-svc {
+  border-top: 0;
+}
+.opt-svc__name {
+  padding: 0.3rem 0;
+}
+.opt-svc__cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 1.8rem;
+  cursor: pointer;
+}
+.opt-svc__cell input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+.opt-svc__cell input[type="checkbox"]:checked::after {
+  left: 5px;
+  top: 2px;
+}
+.opt-svc__cell--none {
+  color: var(--muted);
+  cursor: default;
+}
+/* The column's name stands over it; it is said beside the box only where the head is out of sight (phones). */
+.opt-svc__what {
+  display: none;
+}
+.opt-svc__line {
+  margin: 0;
+  padding: 0 10.8rem 0 1.1rem;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+.opt-svc__line strong {
+  color: var(--text);
+}
+.opt-svc__line.dim {
+  margin-top: 0.2rem;
+  font-size: var(--fs-xs);
+}
+.opt-svc__more {
+  margin: 0.6rem 0 0 1.1rem;
+}
+.opt-edsm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.8rem;
+}
+.opt-edsm .options-oneline,
+.opt-edsm .options-field-rows {
+  margin: 0;
+}
+.opt-edsm .options-field-rows button {
+  justify-self: start;
+}
+
+/* ---- the phone's code ---- */
+.opt-phone {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1.1rem 1.6rem;
+  padding-top: 1rem;
+}
+.opt-qr {
+  flex: 0 0 auto;
+  width: min(264px, 100%);
+  height: auto;
+  background: #fff;
+}
+.opt-phone__text {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.opt-phone__text p {
+  margin: 0 0 0.7rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .modal-panel.options-modal {
+    height: 92vh;
+    max-height: 92vh;
+  }
+  .opt-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .opt-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    padding: 0.6rem 0.75rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--accent-a15);
+  }
+  .opt-nav__item {
+    padding: 0.35rem 0.6rem;
+    border: 1px solid var(--accent-a22);
+  }
+  .opt-nav__item--on {
+    border-color: var(--accent);
+  }
+  .opt-nav__label {
+    font-size: var(--fs-sm);
+  }
+  .opt-nav__holds {
+    display: none;
+  }
+  .opt-page {
+    padding: 0.75rem 0.75rem 1.2rem;
+  }
+  .opt-row:not(.opt-row--switch) > .opt-row__main {
+    flex-wrap: wrap;
+  }
+  .opt-row:not(.opt-row--switch) .opt-row__control {
+    max-width: 100%;
+    justify-content: flex-start;
+  }
+  .opt-choice {
+    justify-content: flex-start;
+  }
+  .opt-svcs__head,
+  .opt-svc__row {
+    grid-template-columns: minmax(0, 1fr) 4.2rem 3.4rem;
+  }
+  .opt-svc__line {
+    padding-right: 0;
+  }
+}

@@ -42,7 +42,7 @@ import { computeBodyCache } from "./bodyComputeCore.js";
 export { bodyTabLabel } from "./bodyTabLabel.js";
 
 /**
- * Options → Notify me, "[CODEX FIRST] at 1 % or less" (owner, 2026-10-09): on, such a row stays in the
+ * Options → Notices, "[CODEX FIRST] at 1 % or less": on, such a row stays in the
  * list with a red tint and a [?]; off, it goes to the unlikely list. The bootstrap hands in the notices
  * setting; on until it does.
  */
@@ -417,7 +417,7 @@ export function explainLowChanceCodexFirst(matches: SpeciesMatch[]): void {
         ...(m.unlikelyReasons ?? []),
         {
           field: "Chance here",
-          detail: `${pct.toFixed(1)} % — a first codex entry, but Options → Notify me keeps those at 1 % or less out of the list.`,
+          detail: `${pct.toFixed(1)} % — a first codex entry, but Options → Notices keeps those at 1 % or less out of the list.`,
         },
       ];
       continue;
@@ -449,7 +449,7 @@ export function lowChanceWhy(m: SpeciesMatch, k: { why: string; pct: number } | 
   return (
     `Shown at ${pct < 0.05 ? "under 0.1" : pct.toFixed(1)} %: ${why} ` +
     `It is a [CODEX FIRST]: nobody has logged it in this region yet, so it is worth a look. ` +
-    `Options → Notify me can keep these out of the list.`
+    `Options → Notices can keep these out of the list.`
   );
 }
 

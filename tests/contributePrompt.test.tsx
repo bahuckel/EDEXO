@@ -1,14 +1,12 @@
 // @vitest-environment jsdom
 /**
- * The one-time "share your discoveries?" question (owner 2026-12-06), and the EDEXO-API box in Options; both with
- * EDEXO-API greyed out while it is not answering.
+ * The one-time "share your discoveries?" question, with EDEXO-API greyed out while it is not answering.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { AppSnapshot } from "../src/shared/types.js";
 import { ContributePrompt } from "../src/client/ContributePrompt";
-import { EdexoApiUploadPanel } from "../src/client/OptionsPanels";
 
 let root: Root | null = null;
 let host: HTMLDivElement;
@@ -58,7 +56,7 @@ describe("the one-time share question", () => {
     expect(document.body.textContent).toContain("EDEXO-API never gets your CMDR name");
   });
 
-  it("both boxes ticked, Next highlighted and focused, Skip for now the darker one (owner 2026-12-11)", () => {
+  it("both boxes ticked, Next highlighted and focused, Skip for now the darker one", () => {
     win.edexoElectron = {};
     show(true);
     expect((q("contribute-eddn") as HTMLInputElement).checked).toBe(true);
@@ -108,44 +106,5 @@ describe("the one-time share question", () => {
       eddn: true,
       edexoApi: false,
     });
-  });
-});
-
-describe("Send to EDEXO-API panel", () => {
-  it("says the name is not sent, posts its own setting, shows what waits", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true })));
-    vi.stubGlobal("fetch", fetchMock);
-    act(() => {
-      root!.render(<EdexoApiUploadPanel state={{ enabled: false, down: false, sent: 0, failed: 0, pending: 0 }} />);
-    });
-    expect(host.textContent).toContain("Your CMDR name is not sent");
-    await act(async () => {
-      host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("/api/settings/edexo-api-upload");
-    expect(JSON.parse(init.body as string)).toEqual({ enabled: true });
-    act(() => {
-      root!.render(<EdexoApiUploadPanel state={{ enabled: true, down: false, sent: 40, failed: 0, pending: 7 }} />);
-    });
-    expect(host.textContent).toContain("40 sent, 7 waiting to be sent");
-  });
-
-  it("not answering: greyed out, the switch cannot be turned on", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true })));
-    vi.stubGlobal("fetch", fetchMock);
-    act(() => {
-      root!.render(<EdexoApiUploadPanel state={{ enabled: false, down: true, sent: 0, failed: 0, pending: 0 }} />);
-    });
-    const box = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    expect(box.disabled).toBe(true);
-    expect(host.querySelector('[data-testid="edexo-api-toggle"]')!.className).toContain("options-toggle--soon");
-    expect(host.textContent).toContain("Not answering");
-    await act(async () => {
-      box.click();
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

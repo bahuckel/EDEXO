@@ -150,7 +150,7 @@ export async function findPhotoPlants(
   ask: (name: string, from: Point) => Promise<Obj[]> = askSpansh,
 ): Promise<PhotoPlantsAnswer> {
   if (edexoApiFirst("systems") && !otherLookupsAllowed("systems"))
-    throw new Error("Look-ups are set to EDEXO-API only, which keeps no logged plants (Options → Look-ups).");
+    throw new Error("Look-ups are set to EDEXO-API only, which keeps no logged plants (Options → Online data).");
   const taken = photosTaken();
   const wanted = species.flatMap((e): Wanted[] => {
     const have = photoWantedFor(e, root);

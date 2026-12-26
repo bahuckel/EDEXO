@@ -408,8 +408,10 @@ export interface AppSnapshot {
   boxelCopied?: { name: string; at: string; run: boolean; source?: "boxel" | "neutron" } | null;
   /** Changes when the Boxels screen should read its lists again (a route, a target, a run, a copy). */
   boxelsRevision?: number;
-  /** The owner's own build (server/ownerTools.ts): his menu entries show. A public build never sends it. */
+  /** The owner's own build (server/ownerTools.ts): its developer tools can be switched on. A public build never sends it. */
   ownerTools?: true;
+  /** With `ownerTools`: Options → Developer → Photo mode (off by default). */
+  photoMode?: boolean;
   /**
    * The last hyperspace jump target from `StartJump` (JumpType Hyperspace), for the HUD's next-jump
    * card: system name and the arrival star class, which decides whether the ship can scoop there.

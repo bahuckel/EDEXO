@@ -165,6 +165,10 @@ export class GameStateStore extends GameStateSessionFields {
     this.feederEnabled = value;
   }
 
+  setPhotoMode(value: boolean): void {
+    this.photoMode = value;
+  }
+
   setFleetCarrierIsOwn(value: boolean): void {
     this.fleetCarrierIsOwn = value;
   }
@@ -357,11 +361,6 @@ export class GameStateStore extends GameStateSessionFields {
 
   setExoMapTierThresholds(plusMinCr: number, plusPlusMinCr: number): void {
     prefs.setExoMapTierThresholds(this, plusMinCr, plusPlusMinCr);
-  }
-
-  /** Clear journal-derived exobiology: scan progress, pending sell value, first-footfall flags. Does not re-read the journal. */
-  resetExobiologyTracking(): void {
-    reset.resetExobiologyTracking(this);
   }
 
   /**

@@ -22,6 +22,7 @@ import { readLsBool } from "./lsPrefs";
 import { memoOnSnapSlice, type SnapSlice } from "./snapSlice";
 import { copyText } from "./copyText";
 import { sendJson } from "./http";
+import { OptionsLink } from "./options/OptionsLink";
 
 const ALERT_FIELDS = ["bodies", "exoOverlayFocusBody", "sharedExomastery", "journalBoot"] as const;
 
@@ -103,7 +104,7 @@ export const ExoDataAlertsHeaderHub = memoOnSnapSlice(ALERT_FIELDS, function Exo
     }
   }, [detectJournal, detectFeeder, snap.journalBoot, toast]);
 
-  // The switches and "Show dismissed again" live in Options › Exobiology now (2026-10-23).
+  // The switches and "Show dismissed again" are in Options › Exobiology.
   useEffect(() => {
     const sources = () => {
       setDetectJournal(readLsBool(EXO_ALERT_DETECT_JOURNAL_LS, true));
@@ -174,7 +175,7 @@ export const ExoDataAlertsHeaderHub = memoOnSnapSlice(ALERT_FIELDS, function Exo
   } else if (!detectJournal && !detectFeeder) {
     panelBody = (
       <p className="dim tiny">
-        Both sources are off: switch them on in Options › Exobiology › Codex consistency alerts.
+        Both sources are off: switch them on in <OptionsLink to="exobiology" />.
       </p>
     );
   } else if (visible.length > 0) {
@@ -216,7 +217,7 @@ export const ExoDataAlertsHeaderHub = memoOnSnapSlice(ALERT_FIELDS, function Exo
   } else if (collected.length > 0) {
     panelBody = (
       <p className="dim tiny">
-        No alerts for the sources switched on in Options › Exobiology.
+        No alerts for the sources switched on in <OptionsLink to="exobiology" />.
       </p>
     );
   } else {

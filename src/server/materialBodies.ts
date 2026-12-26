@@ -90,7 +90,7 @@ export async function findMaterialBodies(material: string, from: { x: number; y:
   const hit = cache.get(key);
   if (hit) return hit;
   if (edexoApiFirst("systems") && !otherLookupsAllowed("systems"))
-    return { material: name, from, bodies: [], bestShare: null, error: "Look-ups are set to EDEXO-API only, which keeps no body materials (Options → Look-ups)." };
+    return { material: name, from, bodies: [], bestShare: null, error: "Look-ups are set to EDEXO-API only, which keeps no body materials (Options → Online data)." };
   const payload = await fetchJson(spanshGate, BODIES_SEARCH, {
     timeoutMs: TIMEOUT_MS,
     body: {

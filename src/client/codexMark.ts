@@ -39,7 +39,7 @@ export function codexFirstTitle(
     : "";
   const missing = m.codexFirstEdastroAsOf
     ? "Commanders who send to neither, and finds since then, are not counted."
-    : "Commanders who do not send to EDSM, and finds since then, are not counted (Options → Notify me → NSP data adds EDAstro's).";
+    : "Commanders who do not send to EDSM, and finds since then, are not counted (the codex file in Options → Online data → Download / update data adds EDAstro's).";
   return `${what}${where} by anyone yet (${sources}) — logging it could make you its first discoverer here.${note} ${missing}`;
 }
 

@@ -295,11 +295,15 @@ export class GameStateSessionFields extends GameStateJournalFields {
   /** What the star predictor is used for outside the Boxels screen (shared/starPredictions.ts). */
   starPredictions: StarPredictionMode = DEFAULT_STAR_PREDICTIONS;
   /**
-   * The data feeder's entries (the app menu's Data feeder, the launcher's Spansh dump import): off by default (owner,
-   * 2026-10-18: "the feeder is no longer needed… hide it in the options, disabled by default"). A developer tool;
-   * the profiles ship built.
+   * The data feeder's entries (the app menu's Data feeder, the launcher's Spansh dump import): off by default. A
+   * developer tool; the profiles ship built.
    */
   feederEnabled = false;
+  /**
+   * The owner's build only: the [PHOTO] mark on plants that need a photograph and the Plants to photograph entry. Off
+   * by default, like every developer tool.
+   */
+  photoMode = false;
   /**
    * The carrier is the commander's own: of the 25 % the sale keeps, 10 % goes into the carrier's bank,
    * which he can take back, so his real cost is 15 % (owner, 2026-10-04).

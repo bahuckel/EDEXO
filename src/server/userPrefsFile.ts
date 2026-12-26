@@ -22,6 +22,7 @@ export function persistUserPreferences(store: GameStateStore, file: string): voi
           sellAtFleetCarrier: store.sellAtFleetCarrier,
           starPredictions: store.starPredictions,
           feederEnabled: store.feederEnabled,
+          photoMode: store.photoMode,
           fleetCarrierIsOwn: store.fleetCarrierIsOwn,
           exoMapTierPlusMinCr: store.exoMapTierPlusMinCr,
           exoMapTierPlusPlusMinCr: store.exoMapTierPlusPlusMinCr,
@@ -63,6 +64,7 @@ export type PersistedUserPrefs = {
   sellAtFleetCarrier?: boolean;
   starPredictions?: string;
   feederEnabled?: boolean;
+  photoMode?: boolean;
   fleetCarrierIsOwn?: boolean;
   exoMapTierPlusMinCr?: number;
   exoMapTierPlusPlusMinCr?: number;
@@ -108,6 +110,7 @@ export function applyPersistedUserPrefs(store: GameStateStore, j: PersistedUserP
   const starPredictions = parseStarPredictionMode(j.starPredictions);
   if (starPredictions) store.setStarPredictions(starPredictions);
   if (typeof j.feederEnabled === "boolean") store.setFeederEnabled(j.feederEnabled);
+  if (typeof j.photoMode === "boolean") store.setPhotoMode(j.photoMode);
   if (typeof j.fleetCarrierIsOwn === "boolean") store.setFleetCarrierIsOwn(j.fleetCarrierIsOwn);
   if (typeof j.exoMapTierPlusMinCr === "number" && typeof j.exoMapTierPlusPlusMinCr === "number") {
     store.setExoMapTierThresholds(j.exoMapTierPlusMinCr, j.exoMapTierPlusPlusMinCr);

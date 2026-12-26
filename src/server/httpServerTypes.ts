@@ -297,6 +297,8 @@ export interface HttpServerOptions {
   predictNamedStar?: (name: string, ordinal: number | null) => { mode: StarPredictionMode } & Partial<NamedStarPrediction>;
   /** POST /api/settings/feeder: `{ value: boolean }`, the data feeder's entries shown (off by default). */
   setFeederEnabled?: (value: boolean) => void;
+  /** POST /api/owner/photo-mode: `{ value: boolean }`, the owner's build only (off by default). */
+  setPhotoMode?: (value: boolean) => void;
   /** POST /api/settings/fleet-carrier-own: `{ value: boolean }`, the carrier is his own (-15 %). */
   setFleetCarrierIsOwn?: (value: boolean) => void;
   /** POST /api/settings/photo-stamp — JSON { commander?, system?, timestamp?: boolean } */
@@ -329,8 +331,6 @@ export interface HttpServerOptions {
    * cannot see and cannot close. The route refuses rather than doing that.
    */
   openExoMissLog?: () => { ok: boolean; error?: string };
-  /** POST /api/exobiology/reset with confirm: true */
-  resetExobiology?: () => void;
   /** GET /api/settings/edsm-credentials — commander name + whether a key is stored. Never the key. */
   getEdsmCredentialsStatus?: () => { commanderName: string | null; hasKey: boolean; keyHint: string | null };
   /** POST /api/settings/edsm-credentials — JSON { commanderName, apiKey }. */

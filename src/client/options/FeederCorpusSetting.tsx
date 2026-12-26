@@ -1,5 +1,5 @@
 /**
- * Options: where the feeder corpus lives (moved out of OptionsPanels.tsx, audit 2026-10-22).
+ * Options › Developer: where the feeder corpus lives.
  */
 import { useFeederStatus } from "../FeederStatusPanel";
 import { useToast } from "../ui/feedback";
@@ -7,9 +7,9 @@ import { useCallback, useEffect, useState } from "react";
 import { sendJson } from "../http";
 
 /**
- * Where the feeder corpus lives — the only setting that has to exist while the feeder is *hidden*.
+ * Where the feeder corpus lives.
  *
- * The toolbar entry is gated on `feeder.available`, and `available` is false whenever the corpus
+ * The menu's entry is gated on `feeder.available`, and `available` is false whenever the corpus
  * cannot be found. Both built-in search paths are relative to `PROJECT_ROOT`, which in a packaged
  * build is the install directory, so an owner whose corpus sits beside the repository could never
  * reach the feeder at all — and could not reach a setting inside it either. So it lives in Options,
@@ -34,7 +34,7 @@ export function FeederCorpusSetting() {
         const j = (await r.json().catch(() => null)) as { error?: string } | null;
         if (!r.ok) throw new Error(j?.error || r.statusText);
         toast.success(value ? "Corpus folder saved — reopen the app to load it." : "Corpus folder cleared.");
-        // The panel's own status follows the change (1.2.19 review: Clear stayed disabled, "Found at" stale).
+        // The panel's own status follows the change.
         refresh();
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Could not save the corpus folder.");
@@ -48,15 +48,14 @@ export function FeederCorpusSetting() {
   if (!status) return null;
 
   return (
-    <section className="options-block">
-      <h4 className="options-block-title">Data feeder corpus</h4>
-      <p className="options-journal-line dim">
+    <div className="opt-more__body">
+      <p className="opt-row__note">
         {status.available ? (
           <>
-            Found at <code>{status.corpusDir}</code>
+            Its corpus: <code>{status.corpusDir}</code>
           </>
         ) : (
-          "No corpus found — the feeder toolbar entry stays hidden until one is set."
+          "No corpus found: the menu entry stays hidden until its folder is set."
         )}
       </p>
       <div className="options-row">
@@ -95,6 +94,6 @@ export function FeederCorpusSetting() {
           </ul>
         </details>
       ) : null}
-    </section>
+    </div>
   );
 }

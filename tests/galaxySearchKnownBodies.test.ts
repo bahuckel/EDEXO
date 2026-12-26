@@ -276,9 +276,9 @@ describe("the whole question, against a mock EDEXO-API", () => {
     expect(!r2.ok && r2.error).toContain("does not offer the galaxy search");
   });
 
-  it("is not offered with Look-ups on Spansh and EDSM only, nor while EDEXO-API is offline", async () => {
+  it("is not offered with EDEXO-API switched off, nor while EDEXO-API is offline", async () => {
     setLookupMode("others-only");
-    expect(knownBodiesStatus()).toEqual({ offered: false, why: expect.stringContaining("Spansh and EDSM only") });
+    expect(knownBodiesStatus()).toEqual({ offered: false, why: expect.stringContaining("EDEXO-API is switched off in Options → Online data") });
     const { api, asked } = mockApi([ok({ bodies: [] })]);
     const r = await knownBodies({ from: SHIP, radiusLy: 500, jumpRangeLy: 60, unknown: "include" }, null, { api, predict: () => new Map() });
     expect(r.ok).toBe(false);
@@ -328,10 +328,10 @@ describe("the routes", () => {
     setLookupMode("others-only");
     const status = (await (await fetch(`${base}/api/expedition/known-bodies/status`)).json()) as { offered: boolean; why: string };
     expect(status.offered).toBe(false);
-    expect(status.why).toContain("Spansh and EDSM only");
+    expect(status.why).toContain("EDEXO-API is switched off");
     const r = await fetch(`${base}/api/expedition/known-bodies?x=0&y=0&z=0`);
     expect(r.status).toBe(503);
-    expect(((await r.json()) as { error: string }).error).toContain("Spansh and EDSM only");
+    expect(((await r.json()) as { error: string }).error).toContain("EDEXO-API is switched off");
     expect((await fetch(`${base}/api/expedition/known-bodies`)).status).toBe(400);
   });
 

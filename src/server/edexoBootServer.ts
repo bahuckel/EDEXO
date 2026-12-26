@@ -252,9 +252,6 @@ function appActionOptions(ctx: BootContext) {
       // The tree too (review 2026-11-10 §5): entries carry observedTemperatureK / colourVariant from the profiles.
       loadSpeciesDatabase();
     },
-    resetExobiology: () => {
-      store.resetExobiologyTracking();
-    },
     setViewingSystem: (addr) => {
       store.setViewingSystemAddress(addr);
     },

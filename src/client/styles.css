@@ -48,6 +48,7 @@
 @import "./styles/species-cards.css" layer(app);
 @import "./styles/triage.css" layer(app);
 @import "./styles/photos-and-options.css" layer(app);
+@import "./styles/options.css" layer(app);
 @import "./styles/second-screen.css" layer(app);
 @import "./styles/galaxy-map.css" layer(app);
 @import "./styles/prices.css" layer(app);

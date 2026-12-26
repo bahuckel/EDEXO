@@ -216,7 +216,7 @@ describe("only in the owner's build", () => {
     samples: { species: string; bodyId: number; system: { id64: string; name: string } }[];
   };
 
-  async function snapWith(on: boolean) {
+  async function snapWith(on: boolean, photoMode = true) {
     ownerTools(on);
     loadSpeciesDatabase();
     const needs = new Set(getCachedSpeciesDatabase().species.filter((e) => photoWantedFor(e, ROOT)).map((e) => e.id));
@@ -228,6 +228,7 @@ describe("only in the owner's build", () => {
     const r = await fetchRemoteSystem(addr, s.system.name, dump, () => new Date("2026-12-25T00:00:00Z"));
     if (!r.ok) throw new Error(r.error);
     const store = new GameStateStore();
+    store.setPhotoMode(photoMode);
     store.remoteSystems.set(addr, r.system);
     store.setViewingSystemAddress(addr);
     const snap = buildSnapshot(store, null, "", "127.0.0.1", 0, [], 1);
@@ -236,7 +237,7 @@ describe("only in the owner's build", () => {
 
   it("marks the candidates there and says so to the page; a public build sends nothing of it", async () => {
     const his = await snapWith(true);
-    expect(his.snap.ownerTools).toBe(true);
+    expect(his.snap).toMatchObject({ ownerTools: true, photoMode: true });
     expect(his.matches.length).toBeGreaterThan(0);
     for (const m of his.matches) expect(m.photoWanted != null, m.entry.id).toBe(his.needs.has(m.entry.id));
     expect(his.matches.some((m) => m.photoWanted)).toBe(his.needs.size > 0);
@@ -257,9 +258,38 @@ describe("only in the owner's build", () => {
       }
     }
 
+    // Photo mode off, as it starts: no mark in the owner's build either.
+    const quiet = await snapWith(true, false);
+    expect(quiet.snap).toMatchObject({ ownerTools: true, photoMode: false });
+    expect(quiet.matches.some((m) => m.photoWanted)).toBe(false);
+
     const theirs = await snapWith(false);
     expect(theirs.matches.length).toBe(his.matches.length);
-    expect(JSON.stringify(theirs.snap)).not.toMatch(/ownerTools|photoWanted/);
+    expect(JSON.stringify(theirs.snap)).not.toMatch(/ownerTools|photoWanted|photoMode/);
+  });
+
+  it("switches photo mode in the owner's build only, by a true or a false", async () => {
+    const set: boolean[] = [];
+    let told = 0;
+    const app = express();
+    app.use(express.json());
+    registerOwnerRoutes(app, { setPhotoMode: (v: boolean) => set.push(v), scheduleBroadcast: () => told++ } as never, { root: ROOT } as never);
+    const server = await new Promise<Server>((done) => {
+      const s: Server = app.listen(0, "127.0.0.1", () => done(s));
+    });
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/owner/photo-mode`;
+      const send = async (body: unknown) =>
+        (await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).status;
+      expect(await send({ value: true })).toBe(404);
+      ownerTools(true);
+      expect(await send({ value: "on" })).toBe(400);
+      expect(await send({ value: true })).toBe(200);
+      expect(await send({ value: false })).toBe(200);
+      expect([set, told]).toEqual([[true, false], 2]);
+    } finally {
+      server.close();
+    }
   });
 
   it("answers 404 without the owner's tools, and asks for a position with them", async () => {

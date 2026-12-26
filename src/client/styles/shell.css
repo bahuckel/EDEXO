@@ -248,23 +248,6 @@ html.custom-title-bar:not([data-streamer]) .app-shell {
   box-shadow: 0 0 10px var(--accent-glow);
 }
 
-.btn-top-danger {
-  font: inherit;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  padding: 0.38rem 0.72rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(232, 96, 80, 0.65);
-  background: rgba(40, 18, 14, 0.92);
-  color: #f7a898;
-  cursor: pointer;
-}
-
-.btn-top-danger:hover {
-  border-color: #e86050;
-  color: #ffc8be;
-}
-
 .btn-top-neutral {
   font: inherit;
   font-size: var(--fs-sm);
@@ -418,28 +401,6 @@ html.custom-title-bar:not([data-streamer]) .app-shell {
   color: var(--accent-bright);
   opacity: 0.92;
   margin-bottom: 0.1rem;
-}
-
-.options-modal .options-tier-field {
-  margin-bottom: 1.25rem;
-}
-
-.options-modal .options-tier-field label {
-  display: block;
-  font-size: var(--fs-md);
-  font-weight: 600;
-  margin-bottom: 0.35rem;
-}
-
-.options-modal .options-tier-field input[type="range"] {
-  width: 100%;
-  max-width: 420px;
-}
-
-.options-modal .options-tier-value {
-  font-size: var(--fs-md);
-  color: var(--muted);
-  margin-top: 0.25rem;
 }
 
 .data-value-pill {

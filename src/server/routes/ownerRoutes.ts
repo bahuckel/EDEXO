@@ -1,6 +1,6 @@
 /*
-  The owner's research trackers (owner 2026-12-05, plan-1.4.5 §4l: "Only in my .exe, not shipping to others"):
-  every route answers 404 unless server/ownerTools.ts says the tools are on, so a release build shows nothing.
+  The owner's research trackers and Photo mode: every route answers 404 unless server/ownerTools.ts says the tools are
+  on, so a release build shows nothing.
 */
 import type express from "express";
 import { localOnly } from "../lanAuth.js";
@@ -71,6 +71,17 @@ export function registerOwnerRoutes(app: express.Express, opts: HttpServerOption
       res.json(await findPhotoPlants(getCachedSpeciesDatabase().species, ctx.root, from));
     }),
   );
+  // Photo mode: the [PHOTO] mark on candidates and the list's menu entry, on or off.
+  app.post("/api/owner/photo-mode", gate, localOnly, (req, res) => {
+    const value: unknown = req.body?.value;
+    if (typeof value !== "boolean" || !opts.setPhotoMode)
+      return void res.status(400).json({ ok: false, error: 'JSON body must include boolean "value".' });
+    opts.setPhotoMode(value);
+    // Every candidate gets or loses the mark.
+    computeBodyCache.clear();
+    opts.scheduleBroadcast?.();
+    res.json({ ok: true });
+  });
   // Ticks a plant of that list as photographed, or takes the tick back.
   app.post(
     "/api/owner/photo-plants/taken",

@@ -82,7 +82,7 @@ describe("[CODEX FIRST] at 1 % or less", () => {
     demoteBelowPresenceFloor(ms, body(), db);
     explainLowChanceCodexFirst(ms);
     expect(ms[0]!.unlikely).toBe(true);
-    expect(ms[0]!.unlikelyReasons?.at(-1)?.detail).toMatch(/Options → Notify me/);
+    expect(ms[0]!.unlikelyReasons?.at(-1)?.detail).toMatch(/Options → Notices/);
     expect(ms[1]!.unlikely).toBeFalsy();
     expect(ms[1]!.lowChanceWhy).toMatch(/You have sampled it on this body/);
   });

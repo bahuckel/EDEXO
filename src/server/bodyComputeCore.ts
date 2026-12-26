@@ -490,8 +490,8 @@ export function computeBodyUncached(
     // Another commander's shared file has it on this very body (§S).
     if (m.provenance.sharedBy?.length && !m.loggedBy) m.loggedBy = "others";
   }
-  // The [PHOTO] mark, in the owner's build only; not on a plant he has photographed already.
-  if (ownerToolsOn(root)) {
+  // The [PHOTO] mark, in the owner's build with Photo mode on; not on a plant photographed already.
+  if (store.photoMode && ownerToolsOn(root)) {
     const taken = photosTaken();
     for (const m of matches) {
       const wanted = taken.has(m.entry.id) ? null : photoWantedFor(m.entry, root);

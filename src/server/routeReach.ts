@@ -76,6 +76,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/owner/bodies": "pc",
   "GET /api/owner/materials": "pc",
   "POST /api/owner/export": "pc",
+  "POST /api/owner/photo-mode": "pc",
   "GET /api/owner/photo-plants": "pc",
   "POST /api/owner/photo-plants/taken": "pc",
   // routes/boxelRoutes.ts
@@ -310,7 +311,6 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "POST /api/settings/open-miss-log": "pc",
   // routes/exoDataRoutes.ts
   "POST /api/exo-data-alerts/fix": "pc",
-  "POST /api/exobiology/reset": "pc",
   // routes/hudRoutes.ts
   "POST /api/hud-pitch": "pc",
   "POST /api/hud-target-distance": "pc",

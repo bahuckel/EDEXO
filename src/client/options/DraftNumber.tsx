@@ -1,5 +1,5 @@
 /**
- * A number field that saves only a whole number (moved out of OptionsPanels.tsx, audit 2026-10-22).
+ * A number field that saves only a whole number.
  */
 import { useState } from "react";
 

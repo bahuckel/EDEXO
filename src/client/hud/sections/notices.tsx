@@ -71,7 +71,7 @@ function Notices({ d }: { d: HudSnapshot }) {
         ))}
       </ul>
       <p className="hud-note" data-f="note">
-        {fresh.length ? "" : unread ? "Nothing new — the rest wait in the app's mail icon." : "Nothing new."}
+        {fresh.length ? "" : unread ? "Nothing new — the rest wait in the app's bell." : "Nothing new."}
       </p>
     </>
   );

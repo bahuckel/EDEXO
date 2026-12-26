@@ -281,10 +281,9 @@ test("colonize: Compare's shell — its app bar, and Compare's screens as tabs k
   }
   // Options: what applies to Colonize, none of Compare's exobiology.
   await openFromMenu(page, "Options");
-  await expect(page.locator(".options-group-head", { hasText: "Look" })).toBeVisible();
-  await expect(page.locator(".options-group-head", { hasText: "Exobiology" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Reset exobiology…" })).toHaveCount(0);
-  await expect(page.getByText("System map + and ++ marks")).toHaveCount(0);
+  await expect(optionsPage(page, "look")).toHaveAttribute("aria-selected", "true");
+  await expect(optionsPage(page, "exobiology")).toHaveCount(0);
+  await expect(optionsPage(page, "developer")).toHaveCount(0);
   await page.getByRole("button", { name: "Close" }).first().click();
   expect(errors).toEqual([]);
 });
@@ -1690,7 +1689,7 @@ test("launcher: Import Spansh export lives in Settings, Exomastery, behind the f
     // Its own launcher button is gone (owner, 2026-09-29) …
     await expect(page.locator(".btn#btnImportDump")).toHaveCount(0);
     const item = page.locator("#exomasteryMenu").getByRole("button", { name: /Import Spansh export/ });
-    // … and the menu item is the feeder's, hidden until Options → Developer tools → Data feeder (owner, 2026-10-18).
+    // … and the menu item is the feeder's, hidden until Options → Developer → Data feeder.
     await page.locator("#btnSettings").click();
     await page.locator("#btnExomastery").click();
     await expect(page.locator("#exomasteryMenu")).toBeVisible();
@@ -1872,7 +1871,44 @@ async function openFromMenu(page: import("@playwright/test").Page, name: string)
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
 
-test("options: opens on the settings, the install facts folded at the bottom with Copy diagnostics", async ({
+/** A page of Options, by its key (src/client/options/sections.ts). */
+const optionsPage = (page: Page, key: string) => page.locator(`[data-options-tab="${key}"]`);
+
+test("options: every page opens in a window that keeps its size, wide and on a phone", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await expect(page.locator(".body-pane")).toBeVisible({ timeout: 60_000 });
+  for (const [w, h] of [[1600, 1000], [390, 844]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await openFromMenu(page, "Options");
+    await expect(page.locator("[data-options-tab]")).toHaveCount(7);
+    const keys = await page.locator("[data-options-tab]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.optionsTab!));
+    expect(keys).toEqual(["look", "notices", "exobiology", "online", "phone", "journals", "developer"]);
+    const sizes = new Set<string>();
+    for (const key of keys) {
+      await optionsPage(page, key).click();
+      await expect(page.locator(".opt-page h4").first()).toBeVisible();
+      const m = await page.evaluate(() => {
+        // Its laid-out size: the opening movement scales what is drawn.
+        const box = document.querySelector<HTMLElement>(".options-modal")!;
+        const pane = document.querySelector(".opt-page")!;
+        return { box: `${box.offsetWidth}x${box.offsetHeight}`, over: pane.scrollWidth - pane.clientWidth };
+      });
+      sizes.add(m.box);
+      expect(m.over, `${key} spills sideways at ${w}px`).toBeLessThanOrEqual(0);
+    }
+    expect([...sizes]).toHaveLength(1);
+    await page.getByRole("button", { name: "Close" }).first().click();
+  }
+  // The bell's own line leads to its page.
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.getByRole("button", { name: /^Notices/ }).first().click();
+  await page.getByRole("button", { name: "Options → Notices" }).click();
+  await expect(optionsPage(page, "notices")).toHaveAttribute("aria-selected", "true");
+  expect(errors).toEqual([]);
+});
+
+test("options: Journals and install has the install's facts and Copy diagnostics", async ({
   page,
   context,
 }) => {
@@ -1881,10 +1917,8 @@ test("options: opens on the settings, the install facts folded at the bottom wit
   await page.goto("/");
   await expect(page.locator(".body-pane")).toBeVisible({ timeout: 60_000 });
   await openFromMenu(page, "Options");
-  const about = page.locator(".options-about");
-  await expect(about).toBeVisible();
-  await expect(about).not.toHaveAttribute("open", "");
-  await about.locator("summary").click();
+  await optionsPage(page, "journals").click();
+  await expect(page.getByTestId("options-install")).toBeVisible();
   await page.getByRole("button", { name: "Copy diagnostics" }).click();
   const box = page.locator(".options-diagnostics-text");
   await expect(box).toBeVisible();
@@ -1915,13 +1949,6 @@ test("header picture: the ground is drawn, wears the scheme's colours when asked
   const real = await ground();
   await openFromMenu(page, "Options");
   const colours = page.getByRole("radiogroup", { name: "Header picture colours" });
-  /** The panel is folded at first, and stays as it was left. */
-  const unfold = async () => {
-    const fold = page.getByRole("button", { name: /^Header picture/ });
-    await expect(fold).toBeVisible();
-    if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
-  };
-  await unfold();
   await expect(colours.getByRole("radio", { name: "Real colours" })).toBeChecked();
   await colours.getByRole("radio", { name: "Colour scheme" }).click();
   await expect(colours.getByRole("radio", { name: "Colour scheme" })).toBeChecked();
@@ -1938,22 +1965,20 @@ test("header picture: the ground is drawn, wears the scheme's colours when asked
   expect(await page.evaluate(() => localStorage.getItem("edexo.headerArt.colours"))).toBe("scheme");
   await openFromMenu(page, "Options");
   const how = page.getByRole("radiogroup", { name: "Header picture", exact: true });
-  await unfold();
   await how.getByRole("radio", { name: "Off" }).click();
   await expect(page.locator(".header-art canvas")).toHaveCount(0);
   await expect(colours).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
-test("notify me: Send a test notice puts one on the bell", async ({ page }) => {
+test("notices: Send a test notice puts one on the bell", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
   await expect(page.locator(".body-pane")).toBeVisible({ timeout: 60_000 });
   await openFromMenu(page, "Options");
-  const fold = page.locator(".fold-toggle", { hasText: "Notify me" });
-  if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
+  await optionsPage(page, "notices").click();
   await page.getByRole("button", { name: "Send a test notice" }).click();
-  await expect(page.getByText(/Sent: look at the mail icon/)).toBeVisible();
+  await expect(page.getByText(/Sent: look at the bell/)).toBeVisible();
   const items = await page.request.get("/api/state?channel=app").then((r) => r.json());
   expect(JSON.stringify(items)).toContain("Test notice");
   expect(errors).toEqual([]);

@@ -56,13 +56,13 @@ export type MenuOpeners = Record<
  */
 export const AppMenuEntries = memo(function AppMenuEntries({
   feederAvailable,
-  ownerTools,
+  photoMode,
   open,
   asMenu,
 }: {
   feederAvailable: boolean;
-  /** The owner's own build: his entries show. */
-  ownerTools: boolean;
+  /** Options → Developer → Photo mode, the owner's build only: Plants to photograph shows. */
+  photoMode: boolean;
   open: MenuOpeners;
   /** The dropdown (below 1,700 px): entries are menu items, moved between by the arrows (ui/Menu.tsx). */
   asMenu: boolean;
@@ -250,7 +250,7 @@ export const AppMenuEntries = memo(function AppMenuEntries({
           <Route size={18} aria-hidden="true" />
         </button>
       </Tooltip>
-      {ownerTools && isThisPc() ? (
+      {photoMode && isThisPc() ? (
         <Tooltip text="Plants to photograph — the nearest place to find each plant whose photo is missing or still ED-DSN's. Only in your own build.">
           <button type="button" {...item} className="appbar-icon-btn" onClick={() => open.setPhotoPlantsOpen(true)} aria-label="Plants to photograph">
             <IconCamera />
@@ -258,7 +258,7 @@ export const AppMenuEntries = memo(function AppMenuEntries({
         </Tooltip>
       ) : null}
       <span className="appbar-menu-sep" aria-hidden="true" />
-      <Tooltip text="Options — journal service info, map tier thresholds, reset.">
+      <Tooltip text="Options — looks, notices, what is sent and received, your phone, journals.">
         <button
           type="button"
           {...item}

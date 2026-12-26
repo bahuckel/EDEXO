@@ -198,8 +198,7 @@ every jump, and the map pin beside a system's name shows it on the galaxy map.
 
 - **My discoveries**: every species (on foot or by composition scan), body, system and star in your journals, sortable and filterable
   (body features such as small bodies, fast orbits, shepherd moons; stars that almost touch, systems that share one
-  position), as a list or cards, with CSV
-  export.
+  position; each system's metallicity and helium, its own or its boxel's), as a list or cards, with CSV export.
 - **Unfinished business**: the biology you left behind and what it was worth; your last list is there at once while
   a newer one is made.
 - **System map**: every body by class with orbits, rings and moons (a scanned planet's rings at their real spacing,
@@ -245,7 +244,8 @@ every jump, and the map pin beside a system's name shows it on the galaxy map.
   Optional live position from the game's network log, and (experimental) the target's distance read off the
   HUD four times a second while the tab shows, so the ship travels to it in supercruise.
 - **Statistics**: a month calendar whose days open by the hour, in quarters of an hour, your own dates and a CSV by
-  day; how you made your credits, a forecast for your next exobiologist and explorer rank,
+  day; any period as totals or per hour played, with your share of first discoveries, bodies per jump, exobiology per
+  100 jumps and days in a row; how you made your credits, a forecast for your next exobiologist and explorer rank,
   your records against the galactic ones, your carrier's upkeep, and _How good are my predictions_:
   every species you confirmed against what the app had listed.
 - **Achievements**: quest-style goals by colour variant, region and rarity, by colour (every Indigo, every
@@ -266,7 +266,7 @@ every jump, and the map pin beside a system's name shows it on the galaxy map.
   page cache** (faster revisits), **Remember passwords** (after a login a window beside **Remember** asks
   whether to save it; encrypted by the operating system, filled in on the site it was saved for, with an optional master password asked once per start). A start page with EDSM, EDAstro, Spansh, ED GGG, ED-DSN, Inara and your own links.
 - **Bookmarks** with tags, notes and distances; **Green gas giants** by CMDR Arcanic's cloud ladder;
-  **Data feeder** for your own Spansh Exomastery dumps (Options → Developer tools, off by default); a **Session log**.
+  **Data feeder** for your own Spansh Exomastery dumps (Options → Developer, off by default); a **Session log**.
 
 ### Engineering
 
@@ -450,6 +450,9 @@ their own, and there the guess stays. Nothing in the game is changed.
 
 - The main screen has what you start (Compare, Colonize, Trader, the Overlay); everything set once is behind
   **Settings**: journal folder, key binds, screenshots, backups, network, exomastery, the tray.
+- **Options** in the app has a page for each subject: **Look** (colours, and the header's picture of the ground you are on), **Notices**, **Exobiology**, **Online data** (one table of
+  the services with a Receive and a Send box each), **Phone and screens** (a QR code that opens EDEXO on your phone),
+  **Journals and install** and **Developer**.
 - **Open Compare** and **Open Colonize**, each in the app window or your browser, with a view for a phone or
   tablet and a **Streamer view** for OBS; **Open Trader** opens the Trader window.
 - **Screenshots**: a key of your own takes the game's screenshot (EDEXO presses the game's F10, or Alt+F10 for high
@@ -464,11 +467,11 @@ their own, and there the guess stays. Nothing in the game is changed.
   each one can be hidden or turned off.
 - **Backups** of your journals and the app's data, with warnings when the folder shares a drive with
   them.
-- **Notify me**: your own body rules (a name and up to six conditions on a scan: class, atmosphere, gravity,
+- **Notices** (the bell, chosen in Options → Notices): your own body rules (a name and up to six conditions on a scan: class, atmosphere, gravity,
   temperature, distance, ...), notices for notable bodies, Notable Stellar Phenomena, nearby carriers with the
   services you pick, achievements, a scanned body rich in a Laboratory material you are short of, and a new
   Community Goal (where to sign up, the objective, when it ends and the rewards), with or without sound.
-- **EDDN watch** (in Notify me, off by default): EDEXO listens to the EDDN relay, where other commanders' tools
+- **EDDN watch** (in Options → Notices, off by default): EDEXO listens to the EDDN relay, where other commanders' tools
   upload what they scan, and tells you of finds that meet your rules — a green gas giant, a Helium gas giant, a
   Wolf-Rayet star, a codex entry you name, your own body rules, a boxel whose gas giants read 31 % helium or more — anywhere or within a distance of you, at most so
   many an hour per rule. Its own tab keeps only what your rules ask for — exobiology above an amount (confirmed
@@ -568,13 +571,13 @@ systems and their bodies, system names, boxels, the values along a route, Tritiu
 **Known bodies** search and the **Trader**'s trade routes (the start's position, your hold and pad, and your limits); the values along a route come back in one answer instead of one per system. The service's code is not public;
 how it works and why it is built that way is on [its own page](https://bahuckel.com/projects/edexo-compare/api).
 
-- **Where it looks.** *Options → Online data → Look-ups*: **EDEXO-API, then Spansh / EDSM** (the default), **EDEXO-API
-  only**, or **Spansh and EDSM only**. In the default, Spansh and EDSM are asked only when EDEXO-API can't be reached,
+- **Where it looks.** *Options → Online data*, the **Receive** column: EDEXO-API with Spansh / EDSM behind it (the
+  default), EDEXO-API alone, or Spansh and EDSM alone. In the default, Spansh and EDSM are asked only when EDEXO-API can't be reached,
   and beside it for any kind of data its health check calls incomplete (since December 2026 only station markets).
   When EDEXO-API has no record of a system, that is the answer: Spansh and EDSM are not asked in its place.
 - **Newer wins.** A scan replaces what the service holds only when it is at least as new; an older one only fills
   empty fields. A system known only from somebody's plotted route is not counted as visited.
-- **Sending is yours to choose.** **Send my live events to EDEXO-API** is off by default. Turned on, it sends the live
+- **Sending is yours to choose.** The **Send** box beside EDEXO-API is empty by default. Ticked, it sends the live
   events EDEXO would send to EDDN that the service keeps, with a random install token tied to no name, and **never
   your commander name**. With the gas giant scanner on, each gas giant it has read goes there too, once: its scan, its
   seven colours, and whether it is green and what says so.
@@ -588,7 +591,7 @@ The app can look a system up on [EDSM](https://www.edsm.net/) so a system alread
 database can be triaged before you arrive.
 
 This is **off by default**, and it stays off until you enter your own EDSM API key from
-[edsm.net/en/settings/api](https://www.edsm.net/en/settings/api) in **Options**. Turning it on sends
+[edsm.net/en/settings/api](https://www.edsm.net/en/settings/api) in **Options → Online data**, under the arrow beside EDSM. Turning it on sends
 the name of each system you jump to to EDSM, at most once per system — asked the moment the FSD
 starts its countdown, so the answer is waiting when you drop out of witchspace rather than arriving
 after you have already read an empty panel. The key is stored on your
@@ -623,7 +626,7 @@ carries anything about you:
   sizes and dates, and whether EDAstro's carrier list and codex file changed (their dates only); nothing is
   downloaded until you press Update;
 - Frontier's public list of Community Goals, once an hour, for the notice when a new one starts
-  (switch it off in **Notify me → Community goals**).
+  (switch it off in **Options → Notices → Community goals**).
 
 The **EDDN watch**, once you switch it on, keeps one connection open to the EDDN relay (eddn.edcd.io) and only
 reads other commanders' public uploads: it sends nothing about you, and the relay sees your IP address, like any

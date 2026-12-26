@@ -494,33 +494,6 @@
   border-bottom: 1px solid var(--accent-a15);
 }
 
-/*
-  Notify me's sections (owner, 2026-10-13: "collapsable per title"): folds inside the panel, lighter than a panel of
-  their own — no box, a hairline between them, the title a step smaller.
-*/
-.options-notify-section.fold.panel {
-  margin: 0;
-  padding: 0.15rem 0;
-  border: 0;
-  border-top: 1px solid var(--accent-a12);
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-.options-notify-section.fold.panel:first-of-type {
-  border-top: 0;
-}
-.options-notify-section .fold-title {
-  font-size: var(--fs-md);
-  /* A long title ("EDDN watch: other commanders' finds") wraps on a phone instead of pushing the row, and the
-     panel with it, wider than the screen. It never shrinks (any shrink at all would wrap it with room to spare),
-     the summary beside it gives way; it is only capped at its row's width less the chevron. */
-  white-space: normal;
-  max-width: calc(100% - 7px - 0.6rem);
-}
-.options-notify-section .fold-inner {
-  padding-left: 0.9rem;
-}
 .options-inline-num {
   width: 4.2em;
 }
@@ -541,52 +514,11 @@
   gap: var(--s-4);
 }
 
-/* Options › Look › Motion: one switch per effect (owner 2026-11-05). */
-.options-motion-fx {
-  display: grid;
-  gap: 0.25rem;
-  margin: 0 0 0.5rem;
-}
-.options-motion-fx__row {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
-.options-oneline-label {
-  font-weight: 600;
-  color: var(--muted);
-  font-size: var(--fs-md);
-}
-
-.options-oneline-value {
-  font-size: var(--fs-lg);
-  color: var(--text);
-}
-
 /* The buttons on these rows sit beside text, so they take the row's height rather
    than a form control's. */
 .options-oneline .btn {
   padding: 0.15rem 0.5rem;
   font-size: var(--fs-sm);
-}
-
-/* Title, one line of lead, then the two bars — see "Body on system map marking". */
-.options-tier-group .options-tier-lead {
-  margin: 0 0 0.75rem;
-  font-size: var(--fs-sm);
-  line-height: 1.45;
-}
-
-.options-last-event {
-  margin: 0 0 0.45rem;
-  font-size: var(--fs-md);
-}
-
-.options-last-event-label {
-  font-weight: 600;
-  color: var(--muted);
 }
 
 .options-journal-line {
@@ -634,26 +566,7 @@
   margin-top: 0.75rem;
 }
 
-/* About this install (F-1.6): the diagnostics fold at the bottom of Options. */
-.options-about > summary {
-  cursor: pointer;
-  font-weight: 600;
-  color: var(--muted);
-  font-size: var(--fs-md);
-}
-
-.options-about[open] > summary {
-  margin-bottom: 0.5rem;
-}
-
-.options-diagnostics {
-  margin: 0.6rem 0;
-}
-
-.options-diagnostics-hint {
-  font-size: var(--fs-sm);
-}
-
+/* Copy diagnostics: the text, to read and to copy by hand. */
 .options-diagnostics-text {
   display: block;
   width: 100%;
@@ -662,12 +575,6 @@
   font-size: var(--fs-sm);
   white-space: pre;
   resize: vertical;
-}
-
-.options-reset-exo {
-  width: 100%;
-  margin-top: 1.25rem;
-  padding: 0.5rem 0.75rem;
 }
 
 /* Data value window: the Pranav Antal toggle under the three totals (owner, 2026-10-03). */
@@ -690,27 +597,7 @@
   padding-left: 1.4rem;
 }
 
-/* Options in groups (owner, 2026-10-04): a quiet heading per kind of setting, explained on hover. */
-.options-group-head {
-  margin: 1.1rem 0 0.35rem;
-  padding-bottom: 0.2rem;
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--accent);
-  border-bottom: 1px solid var(--accent-a22);
-  cursor: help;
-}
-.options-group-head:first-of-type {
-  margin-top: 0.2rem;
-}
-/* With every panel folded the dialog would shrink to its narrowest title: hold the width it had open. */
-.modal-panel.options-modal {
-  width: min(640px, 100%);
-}
-
-/* Options › Research, the owner's exe only (options/OwnerToolsPanel.tsx). */
+/* Options › Developer › Research, the owner's exe only (options/OwnerToolsPanel.tsx). */
 .owner-table {
   /* Wider than a narrow Options window: it scrolls sideways rather than spill out. */
   display: block;
@@ -754,7 +641,7 @@
   font-size: var(--fs-xs);
 }
 
-/* Options › Download / update data (options/DataDownloadsPanel.tsx). */
+/* Download / update data (options/DataDownloadsPanel.tsx). */
 /* The app's .modal-panel caps panels at 640 px: this one holds a five-column table. */
 .modal-panel.modal-panel--data-dl {
   width: min(1100px, 97vw);

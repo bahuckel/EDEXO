@@ -378,7 +378,7 @@ export function buildSnapshot(
     hyperspaceJump: bootLoading ? null : hyperspaceJumpView(store),
     boxelCopied: store.boxelCopied,
     boxelsRevision: store.boxelsRevision,
-    ...(ownerToolsOn(getProjectRoot()) ? { ownerTools: true as const } : {}),
+    ...(ownerToolsOn(getProjectRoot()) ? { ownerTools: true as const, photoMode: store.photoMode } : {}),
     focusedSystemUndiscovered:
       !bootLoading && focusAddr != null && store.commanderDiscoveredSystem(focusAddr) === true,
     remainingJumpsInRoute: bootLoading ? null : store.remainingJumpsInRoute,

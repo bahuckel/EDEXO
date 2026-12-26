@@ -139,15 +139,15 @@ export const TAB_BRIDGE: TabBridge | null =
  * EDDN watch only on the PC (owner 2026-12-01: "Do not show on phone").
  */
 export function screenFitsHere(kind: TabKind): boolean {
-  if (kind === "photoPlants") return ownerTools && isThisPc();
+  if (kind === "photoPlants") return photoMode && isThisPc();
   if (kind === "eddn" && !isThisPc()) return false;
   return TAB_APP === "compare" || (kind !== "systemMap" && kind !== "scanRoute");
 }
-/** The owner's own build (the snapshot's `ownerTools`); a public build never says so. */
-let ownerTools = false;
-/** Called by the header with every snapshot: opens his screens to the menus, or closes one left open by his build. */
-export function setOwnerTools(on: boolean): void {
-  ownerTools = on;
+/** Options → Developer → Photo mode, in the owner's own build; a public build never says so. */
+let photoMode = false;
+/** Called by the header with every snapshot: opens Plants to photograph to the menus, or closes it. */
+export function setPhotoMode(on: boolean): void {
+  photoMode = on;
   if (!on && state.tabs.includes("photoPlants")) tabStore.close("photoPlants");
 }
 /** Which tabs every other window holds (from the main process). */

@@ -77,7 +77,7 @@ export interface KnownBodiesQuery {
  */
 export function knownBodiesStatus(): KnownBodiesStatusDTO {
   if (lookupMode() === "others-only")
-    return { offered: false, why: "Look-ups is set to Spansh and EDSM only (Options): only EDEXO-API knows who walked on a body." };
+    return { offered: false, why: "EDEXO-API is switched off in Options → Online data: only EDEXO-API knows who walked on a body." };
   if (!edexoApiAvailable()) return { offered: false, why: "EDEXO-API is not online right now: only it knows who walked on a body." };
   // The service says so on /v1/health (`galaxy.flags`): without a galaxy file with the flags every search would fail.
   if (!galaxyFootfallSearch()) return { offered: false, why: "EDEXO-API's galaxy search with first-footfall flags is not switched on yet." };

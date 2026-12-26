@@ -27,7 +27,7 @@ describe("a newer galaxy index", () => {
       root.render(
         <>
           <DataUpdatesIcon />
-          <AppMenuEntries feederAvailable={false} ownerTools={false} open={open} asMenu={false} />
+          <AppMenuEntries feederAvailable={false} photoMode={false} open={open} asMenu={false} />
         </>,
       );
     });

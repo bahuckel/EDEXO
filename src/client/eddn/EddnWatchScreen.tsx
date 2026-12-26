@@ -8,7 +8,7 @@
  * Rules (keep / drop, Test, ring the bell), Codex (the ledger, new in region), Scoreboard (points per app); and the
  * 1.4.3 list of everything heard, with its search and main-screen alerts, last.
  *
- * The switch and status line are the same setting as Options → Notify me. A pop-up when tab view is off.
+ * The switch and status line are the same setting as Options → Notices. A pop-up when tab view is off.
  */
 import { useCallback, useEffect, useState } from "react";
 import type { NotifySettingsDTO } from "@shared/notices";
@@ -47,7 +47,7 @@ export function EddnWatchScreen({ onClose }: { onClose: () => void }) {
   const [status, setStatus] = useState<EddnCollectStatusDTO | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // The switch and the status line: the same setting as Options → Notify me.
+  // The switch and the status line: the same setting as Options → Notices.
   useEffect(() => {
     if (!inFront) return;
     let alive = true;

@@ -40,7 +40,7 @@ function refreshSharedLine() {
       }
       if (j.ownBackupFinds > 0) parts.push("your backup: " + j.ownBackupFinds.toLocaleString("en-US"));
       if (skipped > 0) parts.push(skipped + " skipped");
-      if (j.alerts > 0) parts.push(j.alerts + " gate notice" + (j.alerts === 1 ? "" : "s") + " (mail icon)");
+      if (j.alerts > 0) parts.push(j.alerts + " gate notice" + (j.alerts === 1 ? "" : "s") + " (the bell)");
       exomasterySub.textContent = parts.join(" · ");
       exomasterySub.title = (j.files || [])
         .map(function (/** @type {any} */ f) {

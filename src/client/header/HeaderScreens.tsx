@@ -108,7 +108,6 @@ export interface HeaderScreensProps {
   postCarrierSetting: (route: string, on: boolean) => void;
   optionsOpen: boolean;
   setOptionsOpen: (open: boolean) => void;
-  resetExobiology: () => void;
   feederOpen: boolean;
   setFeederOpen: (open: boolean) => void;
   feeder: ReturnType<typeof useFeederStatus>;
@@ -162,7 +161,6 @@ export function HeaderScreens({
   postCarrierSetting,
   optionsOpen,
   setOptionsOpen,
-  resetExobiology,
   feederOpen,
   setFeederOpen,
   feeder,
@@ -335,7 +333,7 @@ export function HeaderScreens({
           </Suspense>
         </TabSlot>
       ) : null}
-      {photoPlantsOpen && snap.ownerTools && onPc ? (
+      {photoPlantsOpen && snap.ownerTools && snap.photoMode && onPc ? (
         <TabSlot kind="photoPlants">
           <Suspense fallback={<ModalLoading />}>
             <PhotoPlantsScreen onClose={closePhotoPlants} />
@@ -362,7 +360,6 @@ export function HeaderScreens({
             snap={snap}
             plusMinCr={snap.exoMapTierPlusMinCr}
             plusPlusMinCr={snap.exoMapTierPlusPlusMinCr}
-            onResetExobiology={resetExobiology}
             onClose={() => setOptionsOpen(false)}
             app={app}
           />

@@ -6,7 +6,7 @@
  */
 import { HeaderArt } from "./HeaderArt";
 import { plantWish } from "./headerArt/looks";
-import { useConfirm, useToast } from "./ui/feedback";
+import { useToast } from "./ui/feedback";
 import { Tooltip } from "./ui/Tooltip";
 import { IconChevronDown } from "./ui/icons";
 import { useValueFlash } from "./ui/useValueFlash";
@@ -27,15 +27,15 @@ import { CopySystemButton } from "./CopySystemButton";
 import { SystemCardRow } from "./SystemCard";
 import { JournalSystemSearch } from "./JournalSystemSearch";
 import { useScreenOpen } from "./tabs/TabHost";
-import { setOwnerTools, useTabSelector } from "./tabs/tabStore";
+import { setPhotoMode, useTabSelector } from "./tabs/tabStore";
 import { LiveSnapshotFreshness } from "./header/LiveSnapshotFreshness";
 import { AppMenuEntries, type MenuOpeners } from "./header/AppMenuEntries";
 import { CompareTray } from "./header/CompareTray";
 import { HeaderScreens } from "./header/HeaderScreens";
 import { CommanderSwitch } from "./header/CommanderSwitch";
 import { closingAttr, usePresence } from "./ui/usePresence";
-import { sendJson } from "./http";
 import { sendOrToast } from "./options/postSetting";
+import { useOpenOptions } from "./options/sections";
 
 /** A notable body's quick facts, asked for from outside the header (the body strip's notable tabs). */
 export const NOTABLE_QUICK_EVENT = "edexo-notable-quick";
@@ -81,7 +81,6 @@ export const HeaderBar = memo(function HeaderBar({
   trayLabel?: string;
 }) {
   const compare = app === "compare";
-  const confirm = useConfirm();
   const toast = useToast();
   const scanDataOn = snap.includeExplorationScanDataInDataValue === true;
   const explorationCr = snap.explorationScanDataValueCredits ?? 0;
@@ -91,6 +90,7 @@ export const HeaderBar = memo(function HeaderBar({
   const pendingSamplesFlash = useValueFlash(snap.organicPendingSampleCount);
   const [dataBreakdownOpen, setDataBreakdownOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  useOpenOptions(useCallback(() => setOptionsOpen(true), []));
   const [sessionOpen, setSessionOpen] = useScreenOpen("session");
   const [eddnOpen, setEddnOpen] = useScreenOpen("eddn");
   const [engineeringOpen, setEngineeringOpen] = useScreenOpen("engineering");
@@ -113,8 +113,8 @@ export const HeaderBar = memo(function HeaderBar({
   const [statsOpen, setStatsOpen] = useScreenOpen("stats");
   const [browserOpen] = useScreenOpen("browser");
   const [photoPlantsOpen, setPhotoPlantsOpen] = useScreenOpen("photoPlants");
-  const ownerTools = snap.ownerTools === true;
-  useEffect(() => setOwnerTools(ownerTools), [ownerTools]);
+  const photoMode = snap.ownerTools === true && snap.photoMode === true;
+  useEffect(() => setPhotoMode(photoMode), [photoMode]);
   const galaxyTab = useTabSelector((s) => s.on && s.tabs.includes("galaxy"));
   // The menu's panel openers, one object for the header's life (useState setters never change).
   const menuOpeners: MenuOpeners = useMemo(
@@ -271,31 +271,6 @@ export const HeaderBar = memo(function HeaderBar({
   const saveSwitch = (route: string, value: boolean) => void sendOrToast(route, { value }, toast);
   const toggleExplorationScanData = () => saveSwitch("/api/settings/include-exploration-scan-data", !scanDataOn);
 
-  const resetExobiology = () => {
-    void (async () => {
-      const ok = await confirm({
-        title: "Reset exobiology tracking?",
-        message:
-          "This clears scan progress toward completed samples, the pending “Data value” total, and " +
-          "first-footfall / WasFootfalled flags held in memory.\n\n" +
-          "Your Elite journal files on disk are not modified — restarting the app and re-merging " +
-          "journals rebuilds this state from the logs.",
-        confirmLabel: "Reset tracking",
-        tone: "danger",
-      });
-      if (!ok) return;
-      try {
-        const r = await sendJson("/api/exobiology/reset", { confirm: true });
-        const j = (await r.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        if (!r.ok) throw new Error(j?.error || r.statusText);
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not reset.");
-      }
-    })();
-  };
-
   const cmdr = snap.commanderName?.trim();
   /*
     What the header picture says about the body on show (HeaderArt.tsx): its kind of land, its air, the star that
@@ -408,7 +383,7 @@ export const HeaderBar = memo(function HeaderBar({
                 {...(menuInBar ? { role: "group", "aria-label": "Screens" } : menu.menuProps)}
                 onClick={() => setMenuOpen(false)}
               >
-                <AppMenuEntries feederAvailable={feeder.available} ownerTools={ownerTools} open={menuOpeners} asMenu={!menuInBar} />
+                <AppMenuEntries feederAvailable={feeder.available} photoMode={photoMode} open={menuOpeners} asMenu={!menuInBar} />
               </div>
             </div>
             <Tooltip
@@ -520,7 +495,6 @@ export const HeaderBar = memo(function HeaderBar({
         postCarrierSetting={saveSwitch}
         optionsOpen={optionsOpen}
         setOptionsOpen={setOptionsOpen}
-        resetExobiology={resetExobiology}
         feederOpen={feederOpen}
         setFeederOpen={setFeederOpen}
         feeder={feeder}

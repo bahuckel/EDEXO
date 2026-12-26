@@ -137,7 +137,7 @@ export function ChimeSettings({ p, busy, save }: { p: NotifyPrefsDTO; busy: bool
                       }}
                     >
                       <option value="off">Off</option>
-                      <option value="default">The sound above ({soundLabel(sound)})</option>
+                      <option value="default">As above ({soundLabel(sound)})</option>
                       {CHIME_SOUNDS.map((snd) => (
                         <option key={snd.key} value={snd.key}>
                           {snd.label}

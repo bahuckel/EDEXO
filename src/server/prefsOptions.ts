@@ -22,6 +22,7 @@ type PrefsKeys =
   | "setSellAtFleetCarrier"
   | "setStarPredictions"
   | "setFeederEnabled"
+  | "setPhotoMode"
   | "setFleetCarrierIsOwn"
   | "setPhotoStamp"
   | "setSystemCardChips"
@@ -82,6 +83,7 @@ export function prefsOptions({
       onStarPredictions?.();
     }),
     setFeederEnabled: persisted((v) => store.setFeederEnabled(v)),
+    setPhotoMode: persisted((v) => store.setPhotoMode(v)),
     setFleetCarrierIsOwn: persisted((v) => store.setFleetCarrierIsOwn(v)),
     setPhotoStamp: persisted((p) => store.setPhotoStamp(p)),
     setSystemCardChips: persisted((raw) => store.setSystemCardChips(raw)),

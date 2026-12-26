@@ -1,8 +1,7 @@
 /**
- * Options → Download / update data (owner 2026-12-05: "a new 'Download/update data' button that opens a panel, shows
- * the downloaded one and the most recent one, with buttons to update one individually or all together. (everywhere we
- * have additional downloads)"). One row per optional download (server/dataDownloads.ts): what is on this PC, what the
- * source has now, a button each, and "Update all" for every row with something newer. Polls while anything runs.
+ * Download / update data (Options › Online data, and the arrow beside Notices): one row per optional download
+ * (server/dataDownloads.ts) with what is on this PC, what the source has now and a button, and "Update all" for every
+ * row with something newer. Polls while anything runs.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { rowsToUpdate, type DataDownloadDTO, type DataDownloadsDTO } from "@shared/dataDownloads";
@@ -10,6 +9,7 @@ import { Dialog } from "../ui/Dialog";
 import { sendJson } from "../http";
 import { isThisPc } from "../thisPc";
 import { bumpMetalFileVersion } from "../SystemMetalChip";
+import { OptionRow } from "./OptionParts";
 
 const mb = (n: number) => `${n >= 1e8 ? Math.round(n / 1e6) : (n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} MB`;
 
@@ -148,17 +148,16 @@ export function DataDownloadsDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The Options row: one button that opens the panel, with how many updates wait. */
+/** The row in Options › Online data: one button that opens the panel. */
 export function DataDownloadsButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <p className="options-oneline">
+      <OptionRow label="Optional data" note="the galaxy index, stations, neutron stars, EDAstro's lists: what you have and what is newer">
         <button type="button" className="btn secondary ui-btn ui-btn--secondary ui-btn--md" onClick={() => setOpen(true)}>
           Download / update data…
         </button>
-        <span className="dim"> The galaxy index, stations, neutron stars and the other optional data, in one place.</span>
-      </p>
+      </OptionRow>
       {open ? <DataDownloadsDialog onClose={() => setOpen(false)} /> : null}
     </>
   );

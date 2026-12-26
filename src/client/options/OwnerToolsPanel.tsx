@@ -1,8 +1,8 @@
 /**
- * Options › Research, the owner's own exe only (owner 2026-12-05, plan-1.4.5 §4l: "Only in my .exe, not
- * shipping to others"). Nothing renders unless /api/owner/status answers (server/ownerTools.ts). Two trackers worked
- * out from his journals on request: body counts predicted against the discovery scan, and planets' materials by the
- * boxel's metallicity; "Save CSVs" writes every row for the research scripts.
+ * Options › Developer › Research, in the owner's own build only: nothing renders unless /api/owner/status answers
+ * (server/ownerTools.ts). Two trackers worked out from the journals on request: body counts predicted against the
+ * discovery scan, and planets' materials by the boxel's metallicity; "Save both as CSV" writes every row for the
+ * research scripts.
  */
 import { useEffect, useState } from "react";
 import {
@@ -14,6 +14,7 @@ import {
 } from "@shared/ownerTrackers";
 import { FoldPanel } from "../ui/Fold";
 import { sendJson } from "../http";
+import { OptionGroup } from "./OptionParts";
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
 const fx = (x: number | null, d = 2) => (x == null ? "–" : x.toFixed(d));
@@ -67,7 +68,7 @@ function BodyTracker() {
     }
   };
   return (
-    <FoldPanel foldKey="owner-bodies" defaultOpen={false} className="options-meta-block" title="Body count tracker" summary={r && r.ok ? `${r.systems.toLocaleString("en-US")} systems` : "predicted vs the discovery scan"}>
+    <FoldPanel foldKey="owner-bodies" defaultOpen={false} className="options-notify-section" title="Body count tracker" summary={r && r.ok ? `${r.systems.toLocaleString("en-US")} systems` : "predicted vs the discovery scan"}>
       <p className="dim">
         Every procedural system in your journals with a discovery scan: its body count as each step predicts it, against the honk. Miss = mean bodies off a system,
         (bias: + predicted too many). Each column adds one thing to the one before.
@@ -140,7 +141,7 @@ function MaterialsTracker() {
     }
   };
   return (
-    <FoldPanel foldKey="owner-materials" defaultOpen={false} className="options-meta-block" title="Materials by metallicity" summary={r && r.ok ? `${r.bodies.toLocaleString("en-US")} planets` : "composition, helium, surface materials"}>
+    <FoldPanel foldKey="owner-materials" defaultOpen={false} className="options-notify-section" title="Materials by metallicity" summary={r && r.ok ? `${r.bodies.toLocaleString("en-US")} planets` : "composition, helium, surface materials"}>
       <p className="dim">
         Every planet you scanned in a procedural system, by its boxel's metallicity and its class: mean ice / rock / metal, gas giant helium, and the landables'
         surface materials (mean %, the most common first).
@@ -211,10 +212,7 @@ export function OwnerToolsPanel() {
   }, []);
   if (!on) return null;
   return (
-    <>
-      <h4 className="options-group-head" title="Research tools in your own exe only: they never ship to others">
-        Research (your exe only)
-      </h4>
+    <OptionGroup title="Research" help={<p>Two trackers worked out from your journals when you ask. In your own exe only: they never ship to others.</p>}>
       <BodyTracker />
       <MaterialsTracker />
       <p className="options-oneline">
@@ -232,6 +230,6 @@ export function OwnerToolsPanel() {
         </button>
         {saved ? <span className="dim owner-saved">{saved}</span> : null}
       </p>
-    </>
+    </OptionGroup>
   );
 }

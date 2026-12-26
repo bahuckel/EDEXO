@@ -36,6 +36,7 @@ import { ModalHead } from "./ui/ModalHead";
 import { tabListKeyDown } from "./ui/Tabs";
 import { useModal, useScreenRole } from "./ui/useModal";
 import { oneOf, usePersistedState } from "./usePersistedState";
+import { OptionsLink } from "./options/OptionsLink";
 
 const TABS = [
   ["overview", "Overview"],
@@ -271,8 +272,8 @@ export function StatisticsModal({ onClose }: { onClose: () => void }) {
             <div className="stats-body" role="tabpanel" aria-label={TABS.find((t) => t[0] === tab)![1]}>
               {view.d.history !== "all" && tab !== "predictions" ? (
                 <p className="stats-limit">
-                  Only part of your journals: Options → Journal history is set to “{journalHistoryPresetLabel(view.d.history)}”, so
-                  “All” begins there too.
+                  Only part of your journals: the history in <OptionsLink to="journals" /> is set to “
+                  {journalHistoryPresetLabel(view.d.history)}”, so “All” begins there too.
                 </p>
               ) : null}
               {tab === "overview" ? (

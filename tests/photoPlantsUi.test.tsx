@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Plants to photograph on screen: the mark on a candidate, the menu entry and tab of the owner's build only, and the list. */
+/** Plants to photograph on screen: the mark on a candidate, the menu entry and tab with Photo mode on only, and the list. */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +9,7 @@ import { GenusMatchGroup } from "../src/client/GenusMatchGroup";
 import { AppMenuEntries } from "../src/client/header/AppMenuEntries";
 import { PhotoPlantsScreen } from "../src/client/PhotoPlantsScreen";
 import { SimpleLook } from "../src/client/SimpleLook";
-import { screenFitsHere, setOwnerTools, tabStore } from "../src/client/tabs/tabStore";
+import { screenFitsHere, setPhotoMode, tabStore } from "../src/client/tabs/tabStore";
 import { UiFeedbackProvider } from "../src/client/ui/feedback";
 import { slimBodyForHud } from "../src/server/wsChannels";
 import { answerWith, screen, type Screen } from "./helpers/screen";
@@ -19,7 +19,7 @@ afterEach(() => {
   s?.close();
   s = null;
   vi.unstubAllGlobals();
-  setOwnerTools(false);
+  setPhotoMode(false);
   tabStore.resetForTests();
 });
 
@@ -56,18 +56,18 @@ describe("the mark", () => {
 });
 
 describe("the menu", () => {
-  it("has the entry and the tab in the owner's build only", () => {
+  it("has the entry and the tab with Photo mode on only", () => {
     const opened: boolean[] = [];
-    const draw = (ownerTools: boolean) =>
-      renderToStaticMarkup(createElement(AppMenuEntries, { feederAvailable: false, ownerTools, open: { setPhotoPlantsOpen: (v: boolean) => opened.push(v) } as never, asMenu: false } as never));
+    const draw = (photoMode: boolean) =>
+      renderToStaticMarkup(createElement(AppMenuEntries, { feederAvailable: false, photoMode, open: { setPhotoPlantsOpen: (v: boolean) => opened.push(v) } as never, asMenu: false } as never));
     expect(draw(true)).toContain('aria-label="Plants to photograph"');
     expect(draw(false)).not.toContain("photograph");
     expect(screenFitsHere("photoPlants")).toBe(false);
-    setOwnerTools(true);
+    setPhotoMode(true);
     expect(screenFitsHere("photoPlants")).toBe(true);
-    // A tab his build left open closes in a public one.
+    // A tab left open closes when the mode goes off, and in a public build.
     tabStore.resetForTests({ tabs: ["photoPlants"], active: "photoPlants" });
-    setOwnerTools(false);
+    setPhotoMode(false);
     expect(tabStore.get()).toMatchObject({ tabs: [], active: "main" });
   });
 });

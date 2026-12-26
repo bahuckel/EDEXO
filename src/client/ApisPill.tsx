@@ -16,6 +16,7 @@ import {
 } from "@shared/apiServices";
 import { Popover } from "./ui/Popover";
 import { useFdevServerStatus, type FdevServerStatusDisplay } from "./useFdevServerStatus";
+import { OptionsLink } from "./options/OptionsLink";
 
 /** The light's own look once a minute; every 5 s while the list is open. */
 const POLL_MS = 60_000;
@@ -79,7 +80,7 @@ function receiveLine(
   }
   if (s.id !== "edexo-api") return asked;
   const mode = snap.lookups?.mode ?? "api-then-others";
-  if (mode === "others-only") return { tone: "off", text: "Not asked: Look-ups is set to Spansh and EDSM only" };
+  if (mode === "others-only") return { tone: "off", text: "Not asked: switched off in Options → Online data" };
   if (snap.edexoApiUpload?.down)
     return { tone: "err", text: "Not answering right now; Spansh and EDSM answer meanwhile (asked again every 2 min)" };
   const fronts = Object.entries(snap.lookups?.fronts ?? {});
@@ -222,7 +223,8 @@ export function ApisPill({ snap }: { snap: AppSnapshot }) {
           <span className="dim tiny">this session</span>
         </div>
         <p className="dim tiny apis-panel__intro">
-          What EDEXO asks for and sends, and where. Sending is always your choice in Options → Online data.
+          What EDEXO asks for and sends, and where. Sending is always your choice in{" "}
+          <OptionsLink to="online" />.
         </p>
         {!activity ? <p className="dim tiny">Asking EDEXO&hellip;</p> : null}
         <div className="apis-group__title">EDEXO asks</div>

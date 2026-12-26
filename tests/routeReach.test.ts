@@ -70,7 +70,6 @@ describe("the phone rule, read off the table", () => {
       "POST /api/scan-route/netlog",
       "POST /api/hud-pitch",
       "POST /api/hud-target-distance",
-      "POST /api/exobiology/reset",
     ])
       expect([k, ROUTE_REACH[k]]).toEqual([k, "pc"]);
   });

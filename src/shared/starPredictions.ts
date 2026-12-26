@@ -17,7 +17,7 @@ export const STAR_PREDICTION_MODES: readonly { key: StarPredictionMode; label: s
   {
     key: "all",
     label: "All stars",
-    hint: "The galaxy map shows the predicted arrival star of any system whose star nobody has recorded (hover, the selected system's card, the Finder's main-star filter), and the route plotter may use predicted neutron stars.",
+    hint: "The galaxy map and its Finder show the predicted star of any system whose star nobody has recorded; the route plotter may use predicted neutron stars.",
   },
   {
     key: "neutron",
@@ -36,4 +36,4 @@ export function parseStarPredictionMode(v: unknown): StarPredictionMode | null {
 }
 
 /** Where to turn predictions back on, for the greyed-out switch's note. */
-export const STAR_PREDICTIONS_WHERE = "Options → Star predictions";
+export const STAR_PREDICTIONS_WHERE = "Options → Exobiology";

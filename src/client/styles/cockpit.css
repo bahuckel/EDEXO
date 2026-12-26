@@ -584,7 +584,7 @@ p.payout-further {
 }
 
 /* 3.2 in rows mode: the unfolded card does not repeat the planet's own values under the planet */
-.body-pane--rows .srow-card .species-quad-cell:not(.species-quad-cell--other-match) {
+.body-pane--rows .srow-card .species-quad-cell {
   display: none;
 }
 .body-pane--rows .srow-card .species-quad-grid {

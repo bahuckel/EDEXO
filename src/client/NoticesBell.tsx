@@ -15,6 +15,7 @@ import { useToast } from "./ui/feedback";
 import { useNoticeChime } from "./noticesClient";
 import { copyText } from "./copyText";
 import { sendJson } from "./http";
+import { OptionsLink } from "./options/OptionsLink";
 
 function ago(iso: string): string {
   const ms = Date.now() - Date.parse(iso);
@@ -162,8 +163,8 @@ export const NoticesBell = memoOnSnapSlice(BELL_FIELDS, function NoticesBell({
             aria-label={`Notices: ${unread.length} unread`}
             title={
               unread.length
-                ? `${unread.length} unread notice${unread.length === 1 ? "" : "s"} — Options → Notify me chooses what comes here`
-                : "Notices — Options → Notify me chooses what comes here"
+                ? `${unread.length} unread notice${unread.length === 1 ? "" : "s"} — Options → Notices chooses what comes here`
+                : "Notices — Options → Notices chooses what comes here"
             }
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -184,7 +185,7 @@ export const NoticesBell = memoOnSnapSlice(BELL_FIELDS, function NoticesBell({
           ) : null}
         </div>
         {!items.length ? (
-          <p className="dim tiny">Nothing yet. Options → Notify me chooses what comes here.</p>
+          <p className="dim tiny">Nothing yet.</p>
         ) : null}
         {unread.length ? (
           <div className="exo-data-alerts exo-data-alerts--in-popover" role="list">
@@ -206,6 +207,9 @@ export const NoticesBell = memoOnSnapSlice(BELL_FIELDS, function NoticesBell({
             </div>
           </>
         ) : null}
+        <p className="dim tiny notices-where">
+          What comes here: <OptionsLink to="notices" />
+        </p>
       </Popover>
       {/* Beside the button, not in it: the cockpit's cut corner (clip-path) clipped it to the button's
           square, so most numbers could not be read (owner, 2026-10-11). */}

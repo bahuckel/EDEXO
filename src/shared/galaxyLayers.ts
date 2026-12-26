@@ -59,7 +59,7 @@ export const GALAXY_LAYERS: readonly {
     3 was too small to see or hit (owner, 2026-10-04: "a bit dimmer and just a bit smaller than a normal
     system"); 5, at a fifth less light.
   */
-  { kind: "nsp", label: "Phenomena (NSP)", needs: "Download them in Options → Notify me", colour: [0.42, 0.23, 0.48], size: 5 },
+  { kind: "nsp", label: "Phenomena (NSP)", needs: "Download them in Options → Online data", colour: [0.42, 0.23, 0.48], size: 5 },
   { kind: "carriers", label: "Carriers", needs: "Download them in Carriers & Stations", colour: [1, 0.85, 0.3], size: 5 },
   { kind: "bookmarks", label: "Bookmarks", needs: "Bookmark a system with the ☆ beside its name", colour: [0.96, 0.72, 0.24], size: 9 },
   { kind: "ggg", label: "Green gas giants", needs: "", colour: [0.62, 1, 0.18], size: 11 },

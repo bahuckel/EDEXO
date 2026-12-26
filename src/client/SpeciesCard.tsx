@@ -41,7 +41,6 @@ import { SpeciesQuadGrid } from "./speciesCard/SpeciesQuadGrid";
 import { SpeciesIdentityNeon } from "./speciesCard/SpeciesIdentityNeon";
 import { SpeciesOtherMatchDrawer } from "./speciesCard/SpeciesOtherMatch";
 import { useSpeciesCardPhotos } from "./speciesCard/useSpeciesCardPhotos";
-export { ExoMissLogPanel } from "./ExoMissLogPanel";
 
 export const SpeciesCard = memo(function SpeciesCard({
   m,

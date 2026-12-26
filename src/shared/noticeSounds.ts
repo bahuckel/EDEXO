@@ -167,7 +167,7 @@ export const CHIME_OCCASIONS: readonly {
   { key: "poi", group: "around", label: "Points of interest nearby", prefixes: ["poi:"], on: false },
   { key: "carrier", group: "around", label: "Carriers nearby", prefixes: ["carrier:"], on: false },
   { key: "eddn", group: "eddn", label: "Other commanders' finds", prefixes: ["eddn:", "eddn-held:"], on: false },
-  { key: "other", group: "other", label: "Any other notice in the mail icon", prefixes: [], on: false },
+  { key: "other", group: "other", label: "Any other notice in the bell", prefixes: [], on: false },
 ];
 
 export const DEFAULT_CHIME_FOR: Readonly<Record<ChimeOccasion, ChimeChoice>> = Object.fromEntries(

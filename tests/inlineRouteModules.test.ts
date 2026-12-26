@@ -45,6 +45,8 @@ const post = (url: string, body: unknown) =>
 
 describe("the routes moved out of createHttpServer", () => {
   it("answer 501 where the build has no such feature", async () => {
+    const exo = await serve(registerExoDataRoutes);
+    expect((await post(`${exo}/api/exo-data-alerts/fix`, { alert: {} })).status).toBe(501);
     const feeder = await serve(registerFeederRoutes);
     expect((await post(`${feeder}/api/feeder/import-dump`, { file: "x" })).status).toBe(501);
     expect((await fetch(`${feeder}/api/feeder/status`)).status).toBe(501);
@@ -54,8 +56,6 @@ describe("the routes moved out of createHttpServer", () => {
     const ency = await serve(registerEncyclopediaRoutes);
     expect((await fetch(`${ency}/api/species-encyclopedia`)).status).toBe(501);
     expect((await fetch(`${ency}/api/encyclopedia-exomastery/a/b`)).status).toBe(501);
-    const exo = await serve(registerExoDataRoutes);
-    expect((await post(`${exo}/api/exobiology/reset`, { confirm: true })).status).toBe(501);
   });
 
   it("still pass a rejected async handler to Express, which answers 500", async () => {

@@ -251,33 +251,7 @@
   stroke-width: 0.5;
 }
 
-/*
- * EDSM auto-fetch, in Options (§50).
- *
- * The privacy line gets a left rule and its own colour so it does not read as one more paragraph of
- * settings prose. A control that starts sending your position to a third party should look different
- * from a control that changes a temperature unit.
- */
-.options-modal .options-edsm-privacy,
-.options-modal .options-canonn-privacy {
-  border-left: 3px solid var(--accent);
-  padding-left: 0.75rem;
-  color: var(--fg, inherit);
-}
-
-/*
- * The Canonn switch, and the tally under it.
- *
- * The checkbox sits below the privacy rule rather than beside the heading on purpose: the order on
- * the page is the order of the decision — what it does, what it costs you, then the control.
- */
-/*
-  The worth-sampling thresholds: label on the left, number and its unit on the right.
-
-  A grid rather than two inline rows because "3" and "150" are different widths and the units beside
-  them ("of your own scans", "bodies") would otherwise start in different places, which reads as two
-  unrelated controls rather than one pair.
-*/
+/* A name on the left, a number and its unit on the right, a pair per row. */
 .options-modal .options-focus-grid {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -291,11 +265,6 @@
   width: 5rem;
   font: inherit;
   text-align: right;
-}
-
-.options-modal .options-focus-dismissed {
-  margin-top: 0.5rem;
-  font-size: var(--fs-2xs);
 }
 
 .options-modal .options-toggle {
@@ -328,33 +297,6 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
-  color: var(--muted);
-}
-
-.options-modal .options-canonn-tally {
-  margin-top: 0.45rem;
-}
-
-.options-modal .options-edsm-stored {
-  margin-bottom: 0.65rem;
-}
-
-.options-modal .options-edsm-actions {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.options-modal .options-edsm-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  font-size: var(--fs-md);
-  cursor: pointer;
-}
-
-.options-modal .options-edsm-toggle input[disabled] + span {
   color: var(--muted);
 }
 
@@ -409,8 +351,7 @@
   cursor: default;
 }
 
-/* Label / field pairs, one per row. Replaces `.options-edsm-fields`, which said EDSM in its name
-   and was about to be copied into a third panel that has nothing to do with EDSM. */
+/* Label / field pairs, one per row. */
 .options-field-rows {
   display: grid;
   grid-template-columns: minmax(0, 8rem) minmax(0, 22rem);
@@ -432,45 +373,6 @@
 @media (max-width: 620px) {
   .options-field-rows {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* ---- the LAN addresses ---------------------------------------------------------------------------
-   Was two paragraphs, each with one "Copy for 192.168.0.3:7111" button per network interface, so a
-   machine with a wired card and a wireless one produced four long buttons wrapping across two rows
-   with no way to tell which pair belonged to which address.
-
-   One row per address instead, with the address said once and the two destinations as columns.
------------------------------------------------------------------------------------------------- */
-.options-lan {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  gap: 0.3rem 0.6rem;
-  align-items: center;
-  margin: 0.35rem 0 0;
-}
-
-.options-lan-head {
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-  justify-self: center;
-}
-
-.options-lan-addr {
-  font-variant-numeric: tabular-nums;
-  color: var(--text-dim);
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 620px) {
-  .options-lan {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .options-lan-head:first-of-type {
-    display: none;
   }
 }
 

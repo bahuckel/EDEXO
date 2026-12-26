@@ -1,7 +1,4 @@
-/**
- * The exo-data alerts' Fix stubs and the exobiology reset (moved out of httpServer.ts,
- * audit 2026-10-22).
- */
+/** The codex alerts' Fix: a correction file in the user's own data folder. */
 import type express from "express";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { localOnly } from "../lanAuth.js";
@@ -43,23 +40,5 @@ export function registerExoDataRoutes(
     } catch (e) {
       fail(res, e);
     }
-  });
-
-  app.post("/api/exobiology/reset", localOnly, (req, res) => {
-    if (typeof opts.resetExobiology !== "function") {
-      res.status(501).json({ ok: false, error: "Not available" });
-      return;
-    }
-    if (req.body?.confirm !== true) {
-      res.status(400).json({
-        ok: false,
-        error:
-          'Send JSON { "confirm": true } to clear organic progress, pending data value, and footfall flags in this session.',
-      });
-      return;
-    }
-    opts.resetExobiology();
-    opts.scheduleBroadcast?.();
-    res.json({ ok: true });
   });
 }

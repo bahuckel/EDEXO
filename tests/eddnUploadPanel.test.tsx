@@ -1,63 +1,120 @@
 // @vitest-environment jsdom
 /**
- * The "Send to EDDN" box in Options: off unless the snapshot says on, the name line visible without
- * opening the `?`, and the checkbox posting to its own setting.
+ * Options › Online data: every service with a Receive and a Send box. What becomes of the commander's name is in view
+ * before anything is ticked, each box writes its own setting, and one of the two look-up sides always stays on.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { EddnUploadPanel } from "../src/client/options/UploadPanels";
+import { createElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { OnlineServices } from "../src/client/options/OnlineServices";
+import type { AppSnapshot } from "../src/shared/types";
+import { answerWith, screen, type Screen } from "./helpers/screen";
 
-let root: Root | null = null;
-let host: HTMLDivElement;
-
-beforeEach(() => {
-  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  window.localStorage.clear();
-  document.body.innerHTML = "";
-  host = document.createElement("div");
-  document.body.appendChild(host);
-  root?.unmount();
-  root = createRoot(host);
-});
-
+let s: Screen | null = null;
 afterEach(() => {
+  s?.close();
+  s = null;
   vi.unstubAllGlobals();
 });
 
-function mount(state: { enabled: boolean; sent: number; failed: number }) {
-  act(() => {
-    root!.render(<EddnUploadPanel state={state} />);
-  });
+const off = { enabled: false, sent: 0, failed: 0 };
+const snapOf = (over: Record<string, unknown> = {}) =>
+  ({
+    edexoApiUpload: { ...off, down: false, switchOn: false, pending: 0 },
+    eddnUpload: off,
+    canonnUpload: off,
+    edsmAutoFetch: { enabled: false, commanderName: null, hasKey: false, keyHint: null },
+    edsmUpload: { enabled: false, live: false, progress: null, ledger: { eventsAccepted: 0, lastRunAt: null, lastError: null } },
+    lookups: { primary: "edexo-api", local: false, mode: "api-then-others" },
+    ...over,
+  }) as unknown as AppSnapshot;
+
+/** The table with these settings; what it posts comes back in `posts`. */
+async function table(over: Record<string, unknown> = {}) {
+  const asked = answerWith((url) => (url === "/api/settings/notify" ? { ok: true, prefs: { eddnWatch: { on: false } } } : { ok: true }));
+  s ??= screen();
+  await s.show(createElement(OnlineServices, { snap: snapOf(over) }));
+  const box = (id: string) => s!.host.querySelector<HTMLInputElement>(`[data-testid="${id}"]`);
+  const row = (id: string) => s!.host.querySelector(`[data-testid="service-${id}"]`)!.textContent!;
+  const posts = () => asked.filter((a) => a.init?.method === "POST").map((a) => [a.url, JSON.parse(String(a.init!.body))]);
+  return { box, row, posts };
 }
 
-describe("Send to EDDN panel", () => {
-  it("shows off, and says the name is sent and scrambled, before anything is switched", () => {
-    mount({ enabled: false, sent: 0, failed: 0 });
-    const box = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    expect(box.checked).toBe(false);
-    expect(host.textContent).toContain("Send to EDDN");
-    expect(host.textContent).toContain("Your CMDR name is sent to EDDN");
-    expect(host.textContent).not.toContain("This session");
+describe("Online data", () => {
+  it("sends nothing until a box is ticked, and says what happens to the name before that", async () => {
+    const { box, row } = await table();
+    for (const id of ["edexo-api", "edsm", "eddn", "canonn"]) expect([id, box(`send-${id}`)!.checked]).toEqual([id, false]);
+    expect(box("send-spansh")).toBeNull();
+    expect(row("edexo-api")).toContain("Your CMDR name is not sent");
+    expect(row("eddn")).toContain("Your CMDR name is sent and scrambled there");
+    expect(row("canonn")).toContain("Your CMDR name is shared");
+    expect(row("edsm")).toContain("your EDSM profile");
+    expect(s!.text()).not.toContain("This session");
   });
 
-  it("posts the switch to its own setting", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true })));
-    vi.stubGlobal("fetch", fetchMock);
-    mount({ enabled: false, sent: 0, failed: 0 });
-    await act(async () => {
-      host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
-      // Let the request settle inside act, so the busy flag clears where React expects it.
-      await new Promise((r) => setTimeout(r, 0));
+  it("writes each Send box to its own setting", async () => {
+    const { box, posts } = await table();
+    for (const id of ["edexo-api", "eddn", "canonn"]) await s!.click(box(`send-${id}`));
+    expect(posts()).toEqual([
+      ["/api/settings/edexo-api-upload", { enabled: true }],
+      ["/api/settings/eddn-upload", { enabled: true }],
+      ["/api/settings/canonn-upload", { enabled: true }],
+    ]);
+  });
+
+  it("counts what this session sent, only while sending is on", async () => {
+    const { row } = await table({
+      eddnUpload: { enabled: true, sent: 12, failed: 1 },
+      edexoApiUpload: { enabled: true, down: false, sent: 40, failed: 0, pending: 7 },
+      canonnUpload: { enabled: false, sent: 5, failed: 0 },
     });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("/api/settings/eddn-upload");
-    expect(JSON.parse(init.body as string)).toEqual({ enabled: true });
+    expect(row("eddn")).toContain("This session: 12 sent, 1 not accepted.");
+    expect(row("edexo-api")).toContain("40 sent, 7 waiting to be sent");
+    expect(row("canonn")).not.toContain("This session");
   });
 
-  it("shows the session tally once something has gone", () => {
-    mount({ enabled: true, sent: 12, failed: 1 });
-    expect(host.textContent).toContain("This session: 12 sent, 1 not accepted.");
+  it("keeps one of EDEXO-API and Spansh / EDSM asked; Spansh and EDSM are one switch", async () => {
+    const both = await table();
+    expect(["edexo-api", "spansh", "edsm"].map((id) => both.box(`receive-${id}`)!.checked)).toEqual([true, true, true]);
+    await s!.click(both.box("receive-spansh"));
+    expect(both.posts()).toEqual([["/api/settings/lookup-mode", { mode: "api-only" }]]);
+
+    const alone = await table({ lookups: { primary: "edexo-api", local: false, mode: "api-only" } });
+    expect(["spansh", "edsm"].map((id) => alone.box(`receive-${id}`)!.checked)).toEqual([false, false]);
+    expect(alone.box("receive-edexo-api")!.disabled).toBe(true);
+    await s!.click(alone.box("receive-edsm"));
+    expect(alone.posts()).toEqual([["/api/settings/lookup-mode", { mode: "api-then-others" }]]);
+  });
+
+  it("greys EDEXO-API out while it is not answering, and keeps the choice made", async () => {
+    const { box, row, posts } = await table({ edexoApiUpload: { enabled: false, switchOn: true, down: true, sent: 0, failed: 0, pending: 0 } });
+    expect([box("send-edexo-api")!.disabled, box("send-edexo-api")!.checked, box("receive-edexo-api")!.disabled]).toEqual([true, true, true]);
+    expect(row("edexo-api")).toContain("Not answering");
+    await s!.click(box("send-edexo-api"));
+    expect(posts()).toEqual([]);
+  });
+
+  it("asks for the EDSM key instead of sending without one; with one, Send also sends while playing", async () => {
+    const without = await table();
+    await s!.click(without.box("send-edsm"));
+    expect(without.posts()).toEqual([]);
+    expect(s!.host.querySelector('[data-testid="service-edsm"] [aria-expanded]')!.getAttribute("aria-expanded")).toBe("true");
+    expect(s!.host.querySelector('[data-testid="service-edsm"] input[type="password"]')).not.toBeNull();
+
+    s!.close();
+    s = null;
+    const withKey = await table({ edsmAutoFetch: { enabled: false, commanderName: "Someone", hasKey: true, keyHint: "abcd" } });
+    await s!.click(withKey.box("send-edsm"));
+    expect(withKey.posts()).toEqual([
+      ["/api/settings/edsm-upload", { enabled: true }],
+      ["/api/settings/edsm-live-upload", { enabled: true }],
+    ]);
+  });
+
+  it("turns the EDDN watch on with EDDN's Receive box", async () => {
+    const { box, posts } = await table();
+    expect(box("receive-eddn")!.checked).toBe(false);
+    await s!.click(box("receive-eddn"));
+    expect(posts()).toEqual([["/api/settings/notify", { eddnWatch: { on: true } }]]);
+    expect(box("receive-eddn")!.checked).toBe(true);
   });
 });

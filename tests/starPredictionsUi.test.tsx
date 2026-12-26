@@ -60,7 +60,7 @@ describe("the predicted neutron stars switch", () => {
     await settle();
     expect(box()?.disabled).toBe(true);
     expect(box()?.checked).toBe(false);
-    expect(host.textContent).toContain("Star predictions are off: turn them on in Options → Star predictions");
+    expect(host.textContent).toContain("Star predictions are off: turn them on in Options → Exobiology");
   });
 
   it("works as before under Neutron stars only", async () => {

@@ -279,7 +279,7 @@ describe("createLanAuthGuard", () => {
   });
 
   it("refuses a mutating call from a LAN client with no key", () => {
-    const r = runGuard(KEY, { url: "/api/exobiology/reset", method: "POST" });
+    const r = runGuard(KEY, { url: "/api/settings/feeder", method: "POST" });
     expect(r.nextCalled).toBe(false);
     expect(r.status).toBe(401);
   });

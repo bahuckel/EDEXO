@@ -1,7 +1,7 @@
 /**
- * Options › Star predictions (owner, 2026-12-01, plan-01122026-procgen-checks): what the star predictor is
- * used for outside the Boxels screen — all stars, neutron stars only (default) or none — and the check file every
- * visited system goes into (predicted against real, why, and the planets seen), to correct the predictor with.
+ * Options › Exobiology: what the star predictor is used for outside the Boxels screen (all stars, neutron stars only,
+ * which is the default, or none), and the check file every visited system goes into (predicted against real, why, and the
+ * planets seen), to correct the predictor with.
  */
 import { useEffect, useState } from "react";
 import {
@@ -10,10 +10,12 @@ import {
   type StarPredictionMode,
 } from "@shared/starPredictions";
 import type { ProcgenChecksStatusDTO } from "@shared/procgenChecks";
-import { FoldPanel } from "../ui/Fold";
 import { useToast } from "../ui/feedback";
+import { OptionChoice, OptionGroup, OptionRow } from "./OptionParts";
 import { postSetting } from "./postSetting";
 import { isThisPc } from "../thisPc";
+
+const CHOICES = STAR_PREDICTION_MODES.map((m) => ({ key: m.key, label: m.label, note: m.hint }));
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
 
@@ -23,7 +25,7 @@ export function checksLine(s: ProcgenChecksStatusDTO | null, mode: StarPredictio
   if (!s) return "Reading…";
   const parts = [`${s.systems.toLocaleString("en-US")} system${s.systems === 1 ? "" : "s"} checked`];
   if (s.judged > 0) {
-    // Told apart (plan-1.4.5 §2): an answer that did not know the system's age is a guess at whether the star
+    // Told apart: an answer that did not know the system's age is a guess at whether the star
     // is still itself ("A?"), so the score of the ones that did is shown on its own.
     const u = s.ageUnknown;
     const aged = u ? s.judged - u.judged : 0;
@@ -74,12 +76,8 @@ export function StarPredictionsPanel({ mode }: { mode: StarPredictionMode | unde
   };
   const label = STAR_PREDICTION_MODES.find((m) => m.key === shown) ?? STAR_PREDICTION_MODES[1]!;
   return (
-    <FoldPanel
-      foldKey="options-star-predictions"
-      defaultOpen={false}
-      className="options-meta-block"
-      title="Star predictions"
-      summary={label.label}
+    <OptionGroup
+      title="Predicted stars"
       help={
         <>
           <p>
@@ -99,26 +97,10 @@ export function StarPredictionsPanel({ mode }: { mode: StarPredictionMode | unde
         </>
       }
     >
-      <div className="options-oneline" role="radiogroup" aria-label="Star predictions">
-        {STAR_PREDICTION_MODES.map((m) => (
-          <button
-            key={m.key}
-            type="button"
-            role="radio"
-            aria-checked={shown === m.key}
-            className={`btn-top-toggle${shown === m.key ? " btn-top-toggle--on" : ""}`}
-            title={m.hint}
-            onClick={() => pick(m.key)}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
-      <p className="dim tiny">{label.hint}</p>
-      <div className="options-oneline">
-        <span className="dim tiny" role="status">
-          {checksLine(status, shown)}
-        </span>
+      <OptionRow label="Predict" note={label.hint}>
+        <OptionChoice label="Star predictions" choices={CHOICES} value={shown} onPick={pick} />
+      </OptionRow>
+      <OptionRow label="Checked against what you found" note={<span role="status">{checksLine(status, shown)}</span>}>
         {isThisPc() && status && status.systems > 0 ? (
           <button
             type="button"
@@ -138,7 +120,7 @@ export function StarPredictionsPanel({ mode }: { mode: StarPredictionMode | unde
             Open JSON
           </button>
         ) : null}
-      </div>
-    </FoldPanel>
+      </OptionRow>
+    </OptionGroup>
   );
 }
