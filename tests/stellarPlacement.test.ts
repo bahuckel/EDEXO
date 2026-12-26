@@ -81,11 +81,8 @@ describe("predicted positions against Spansh", () => {
     for (const [, name, x, y, z] of golden.eembaids) expect(got.get(numberOf(name))).toEqual([x, y, z]);
   });
 
-  it("does not predict mass code h, nor a place that does not exist", () => {
-    expect(placementKnown("h")).toBe(false);
-    expect(placementKnown("f")).toBe(true);
-    expect(predictBoxelPositions({ ...boxelFrame(golden.eembaids[0]![0])!, code: "h" }, 5)).toBeNull();
-    expect(boxelKindFrom({ ...boxelFrame(golden.eembaids[0]![0])!, code: "h" }, new Map([[0, [0, 0, 0]]]))).toBeNull();
+  it("predicts every mass code, but no place that does not exist", () => {
+    for (const code of ["a", "b", "c", "d", "e", "f", "g", "h"] as const) expect(placementKnown(code), code).toBe(true);
     // A g boxel has two places per axis in its sector.
     expect(boxelFrameAt("g", [10, 10, 10], 2)).toBeNull();
     expect(boxelFrameAt("g", [200, 10, 10], 0)).toBeNull();
@@ -127,6 +124,17 @@ describe("the two kinds of boxel", () => {
       const frame = boxelFrame(b.systems[0]![0])!;
       for (const r of b.systems.slice(0, 4))
         expect(boxelKindFrom(frame, new Map([[numberOf(r[1]), real(r)]]))?.kind).toBe("scatter");
+    }
+  });
+
+  it("one real position tells a living h boxel (normal) from a dead one (scatter), rounded ones too", () => {
+    for (const b of golden.kinds.filter((k) => k.code === "h")) {
+      const frame = boxelFrame(b.systems[0]![0])!;
+      for (const r of b.systems) {
+        expect(boxelKindFrom(frame, new Map([[numberOf(r[1]), real(r)]])), r[1]).toEqual({ kind: b.kind, checked: 1, hits: 1 });
+        const rounded = real(r).map((v) => Math.round(v * 1000) / 1000) as unknown as Vec3;
+        expect(boxelKindFrom(frame, new Map([[numberOf(r[1]), rounded]]))?.kind, r[1]).toBe(b.kind);
+      }
     }
   });
 
@@ -191,7 +199,9 @@ describe("the two kinds of boxel", () => {
     expect(likelyBoxelKind("e", 800, [25, 0, 25900 - 11000])!.kind).toBe("scatter");
     // b 7,000-10,000 ly out listed to 15: scatter for 44 %, a coin toss for b (a wrong kind leaves every system off).
     expect(likelyBoxelKind("b", 15, [25, 0, 25900 - 8500])).toBeNull();
-    expect(likelyBoxelKind("h", 5, [0, 0, 0])).toBeNull();
+    // h goes by its height: the layer the plane is in is living, the ones above and below are dead for 76 %.
+    expect(likelyBoxelKind("h", 5, [9000, 615, 9000])).toEqual(sure("normal"));
+    for (const y of [-665, 1895]) expect(likelyBoxelKind("h", 5, [9000, y, 9000])).toEqual({ kind: "scatter", exact: 0.99 * 0.76 });
     expect(likelyBoxelKind("b", 2000, [0, 0, 0])).toEqual(sure("normal"));
   });
 });

@@ -6,50 +6,28 @@
  *
  * Covered: h boxels (where Wolf-Rayets, O and B stars, Herbig Ae/Be, T Tauri and black holes of mass code h are) whose
  * frame is known, from `data/boxel/h-boxels.bin` (every sector Spansh or EDAstro knows systems of: its base address,
- * known numbers and window verdict) or a Spansh look-up / flown system of the boxel; and a target whose every key the
- * h odds give (shared/stellarTypesTable.ts H_ODDS). Anything else: null, and the hunt keeps the tables.
+ * known numbers and whether it is a living or a dead one) or a Spansh look-up / flown system of the boxel; and a target whose every key the
+ * h odds give ({@link H_PREDICTED_KEYS}). Anything else: null, and the hunt keeps the tables.
  *
- * The count: each unlogged number's share of the target (`hStarOdds` by its dice and the boxel's window verdict,
- * times the chance that the number is a system at all: `hYoungGone`), summed over the numbers up to the boxel's expected size (or its
+ * The count: each unlogged number's share of the target (`hStarOdds` by its dice and the boxel's age, times the
+ * chance that the number is a system at all: `hGone`), summed over the numbers up to the boxel's expected size (or its
  * highest known number, when that is higher; with 5 or more numbers known, the serial estimate from them,
  * {@link serialBoxelSize}). Numbers
  * known (the file's, a look-up's, the caller's), catalogue numbers and nebulae are left out. Shares are kept per boxel,
  * target and verdict, so a hunt asked again costs a sum.
  */
-import { readFileSync, existsSync } from "node:fs";
-import path from "node:path";
 import { boxelFrame } from "../shared/stellarPlacement.js";
-import { hExplored, hStarOdds, hYoungGone, type WindowVerdict } from "../shared/stellarTypes.js";
-import { H_ODDS } from "../shared/stellarTypesTable.js";
-import { boxelFrameFor, frameInBubble, unpredictedNumbersOf } from "./boxelPositions.js";
+import { hExplored, hGone, hStarOdds, type WindowVerdict } from "../shared/stellarTypes.js";
+import { boxelFrameFor, boxelPositionSet, frameInBubble, unpredictedNumbersOf } from "./boxelPositions.js";
 import { gapSeenOf, windowVerdictOf } from "./boxelStarsTyped.js";
-import { parseHBoxels, type HBoxel } from "./wolfRayetList.js";
+import { clearHBoxels, hBoxels, hNumberKnown, hVerdictOfKind } from "./hBoxels.js";
 
-/** The keys the h odds can give (no "small", which is no star). */
-export const H_PREDICTED_KEYS: ReadonlySet<string> = new Set(
-  Object.values(H_ODDS)
-    .flatMap((r) => Object.keys(r))
-    .filter((k) => k !== "small"),
-);
+/** The keys the h odds count: what a mass code h system can be, and the T Tauri stars of the void cross. */
+export const H_PREDICTED_KEYS: ReadonlySet<string> = new Set(["W", "O", "B", "A", "AeBe", "H", "TTS"]);
 
 /** The predictor can count this target in an h boxel: every key of it is one the h odds give. */
 export function hPredictorCovers(keys: readonly string[]): boolean {
   return keys.length > 0 && keys.every((k) => H_PREDICTED_KEYS.has(k));
-}
-
-let fileMemo: { root: string; by: Map<string, HBoxel> } | null = null;
-
-function hBoxelsBySector(root: string): Map<string, HBoxel> {
-  if (fileMemo?.root === root) return fileMemo.by;
-  const by = new Map<string, HBoxel>();
-  try {
-    const file = path.join(root, "data", "boxel", "h-boxels.bin");
-    if (existsSync(file)) for (const b of parseHBoxels(readFileSync(file)).boxels) by.set(b.sector.toLowerCase(), b);
-  } catch {
-    /* no file: the tables rank every boxel */
-  }
-  fileMemo = { root, by };
-  return by;
 }
 
 /**
@@ -59,10 +37,10 @@ function hBoxelsBySector(root: string): Map<string, HBoxel> {
  */
 export function hFileKnown(root: string, prefix: string): { highest: number; known: number[] } | null {
   const m = /^(.*) AA-A h$/i.exec(prefix.trim());
-  const hb = m ? hBoxelsBySector(root).get(m[1]!.toLowerCase()) : undefined;
+  const hb = m ? hBoxels(root)?.bySector.get(m[1]!.toLowerCase()) : undefined;
   if (!hb) return null;
   const known: number[] = [];
-  for (let n = 0; n <= hb.highest; n++) if (hb.known[n >> 3]! & (1 << (n & 7))) known.push(n);
+  for (let n = 0; n <= hb.highest; n++) if (hNumberKnown(hb, n)) known.push(n);
   return { highest: hb.highest, known };
 }
 
@@ -83,20 +61,20 @@ export function serialBoxelSize(highest: number, knownCount: number): number | n
   return Math.max(m, Math.round(m + m / Math.min(knownCount, m) - 1));
 }
 
-/** Per boxel, target and verdict: each number's share if it is a system (minus it on the young path), as far as asked. */
-const shares = new Map<string, Float32Array>();
+/** Per boxel, target and verdict: each number's share if it is a system and how often it is none, as far as asked. */
+const shares = new Map<string, { share: Float32Array; gone: Float32Array }>();
 const SHARES_MAX = 50_000;
 
 /** Refresh exomastery and tests: the file and the shares are read again. */
 export function clearHuntStarPredictor(): void {
-  fileMemo = null;
+  clearHBoxels();
   shares.clear();
 }
 
 export interface HPredictedCount {
   /** The target's expected count among the unlogged numbers 0 .. upTo. */
   count: number;
-  /** The window verdict it stood on (null: no known system showed one). */
+  /** The boxel's age it stood on: "alive" or "dead" (null: no known system showed it, its height did). */
   verdict: WindowVerdict;
   /** How many unlogged numbers it counted over: the systems left to fly for it. */
   numbers: number;
@@ -105,7 +83,7 @@ export interface HPredictedCount {
 /**
  * The predictor's count of the target in an h boxel ("<Sector> AA-A h"), over numbers 0 .. `upTo`; null where it does
  * not cover the boxel or the target. `known`: numbers already logged (a look-up's, his own); `knownStars`: the main
- * stars a look-up knows (for the boxel's window verdict, else the file's); `nebulae`: numbers that are nebulae.
+ * stars a look-up knows (for the boxel's age, where neither the file nor a known place tells it); `nebulae`: numbers that are nebulae.
  */
 export function hPredictedCount(
   root: string,
@@ -126,43 +104,48 @@ export function hPredictedCount(
   if (!hPredictorCovers(keys) || !(upTo >= 0)) return null;
   const m = /^(.*) AA-A h$/i.exec(prefix.trim());
   if (!m) return null;
-  const hb = hBoxelsBySector(root).get(m[1]!.toLowerCase()) ?? null;
+  const hb = hBoxels(root)?.bySector.get(m[1]!.toLowerCase()) ?? null;
   const frame = hb ? boxelFrame(hb.base) : boxelFrameFor(prefix);
   // The Bubble: no star predictions (owner 2026-12-04, shared/bubble.ts).
   if (!frame || frame.code !== "h" || frameInBubble(frame)) return null;
-  const verdict: WindowVerdict = opts.knownStars?.size ? windowVerdictOf(frame, opts.knownStars) : (hb?.verdict ?? null);
+  const verdict: WindowVerdict =
+    hb?.verdict ?? hVerdictOfKind(boxelPositionSet(prefix, upTo).kind) ?? (opts.knownStars?.size ? windowVerdictOf(frame, opts.knownStars) : null);
   const gapSeen = opts.knownStars?.size ? gapSeenOf(frame, opts.knownStars) : null;
   // Up to the expected size, or the highest number known when the boxel holds more (Dryoea Flyao AA-A h: highest far
   // past the table's 256), as the card counts; with enough numbers known, the boxel's own serial estimate instead.
   let highest = hb?.highest ?? -1;
   for (const n of opts.known ?? []) if (n > highest) highest = n;
   let knownCount = 0;
-  for (let n = 0; n <= highest; n++) if ((hb && n <= hb.highest && hb.known[n >> 3]! & (1 << (n & 7))) || opts.known?.has(n)) knownCount++;
+  for (let n = 0; n <= highest; n++) if ((hb && hNumberKnown(hb, n)) || opts.known?.has(n)) knownCount++;
   const serial = serialBoxelSize(highest, knownCount);
   upTo = serial != null ? serial - 1 : Math.max(upTo, highest);
   const key = `${keys.join(",")}|${frame.base}|${verdict}|${gapSeen}`;
   let arr = shares.get(key);
-  if (!arr || arr.length <= upTo) {
-    const next = new Float32Array(upTo + 1);
-    if (arr) next.set(arr);
-    for (let n = arr?.length ?? 0; n <= upTo; n++) {
+  if (!arr || arr.share.length <= upTo) {
+    const next = { share: new Float32Array(upTo + 1), gone: new Float32Array(upTo + 1) };
+    if (arr) {
+      next.share.set(arr.share);
+      next.gone.set(arr.gone);
+    }
+    for (let n = arr?.share.length ?? 0; n <= upTo; n++) {
       const h = hStarOdds(frame.base | (BigInt(n) << frame.shift), verdict, gapSeen);
       let s = 0;
       for (const o of h.odds) if (keys.includes(o.key)) s += o.share;
-      next[n] = h.young ? -Math.min(1, s) : Math.min(1, s);
+      next.share[n] = Math.min(1, s);
+      next.gone[n] = h.gone;
     }
     if (shares.size >= SHARES_MAX) shares.clear();
     shares.set(key, (arr = next));
   }
   const skip = unpredictedNumbersOf(frame.base);
   const min = opts.minShare ?? 0;
-  const there = 1 - hYoungGone(hExplored(knownCount, highest));
+  const explored = hExplored(knownCount, highest, verdict);
   let count = 0;
   let numbers = 0;
   for (let n = 0; n <= upTo; n++) {
-    if (hb && n <= hb.highest && hb.known[n >> 3]! & (1 << (n & 7))) continue;
+    if (hb && hNumberKnown(hb, n)) continue;
     if (opts.known?.has(n) || opts.nebulae?.has(n) || skip.has(n)) continue;
-    const share = arr[n]! < 0 ? -arr[n]! * there : arr[n]!;
+    const share = arr.share[n]! * (1 - hGone(arr.gone[n]!, explored));
     if (min > 0 && share < min) continue;
     count += share;
     numbers++;

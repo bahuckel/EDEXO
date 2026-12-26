@@ -24,7 +24,7 @@ import {
   type ArrivalStarScan,
 } from "../src/shared/stellarClass.js";
 import { boxelStarSet, setBoxelReplacedSource } from "../src/server/boxelStars.js";
-import { E_HERBIG_FROM_MASS, E_HERBIG_SHARE_YOUNG, herbigPicked } from "../src/shared/stellarTypes.js";
+import { E_HERBIG_FROM_MASS, E_HERBIG_SHARE, herbigPicked } from "../src/shared/stellarTypes.js";
 import { boxelPositionSet, setBoxelLookupSource, setBoxelSectorSource } from "../src/server/boxelPositions.js";
 import type { BoxelLookupRecord } from "../src/server/boxelLookup.js";
 
@@ -210,13 +210,13 @@ describe("mass code e", () => {
     for (const [n, at] of lastTwentieth) {
       const p = set.stars.get(n)!;
       const address = frame!.base | (BigInt(n) << frame!.shift);
-      // The Herbig roll overrides the age (§3z): such a star, born heavy enough, is a likely Herbig star instead.
+      // Picked by the Herbig roll and born heavy enough, a young system's star is a newborn Herbig star instead.
       if (herbigPicked(address, at) && 460 + (systemRolls(address, 1)[0]! % 1100) >= E_HERBIG_FROM_MASS) {
         herbigs++;
-        expect(p, `-${n}`).toMatchObject({ stage: "herbig", aged: "dice", likely: true });
+        expect(p, `-${n}`).toMatchObject({ stage: "herbig", aged: "dice" });
         // Less only the place's small chance that the boxel replaces its heavy stars.
-        expect(p.right, `-${n}`).toBeLessThanOrEqual(E_HERBIG_SHARE_YOUNG);
-        expect(p.right, `-${n}`).toBeGreaterThan(0.75);
+        expect(p.right, `-${n}`).toBeLessThanOrEqual(E_HERBIG_SHARE);
+        expect(p.right, `-${n}`).toBeGreaterThan(0.85);
         continue;
       }
       expect(p.stage, `-${n}`).toBeUndefined();

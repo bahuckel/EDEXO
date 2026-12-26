@@ -37,11 +37,10 @@ afterEach(() => {
 });
 const show = (el: ReactNode) => act(async () => root.render(el));
 
-const system = { address: "1", sub: "WO", birthMass: 16_000, centre: [100, 0, 200] as [number, number, number] };
+const system = { address: "1", sub: "WO", birthMass: 16_000, pos: [100, 0, 200] as [number, number, number], distanceLy: 1520 };
 const list: WolfRayetListDTO & { ok: boolean } = {
   ok: true,
   min: 0.25,
-  withinLy: 1109,
   total: 40_000,
   checked: [
     { name: "Testu AA-A h4", starClass: "WNC", right: true },
@@ -51,19 +50,18 @@ const list: WolfRayetListDTO & { ok: boolean } = {
     {
       sector: "Testu",
       distanceLy: 1500,
-      centre: [100, 0, 200],
       count: 12,
-      expected: 5.6,
       systems: [
         { ...system, name: "Testu AA-A h4", share: 1, sub: "WNC", seen: "WNC" },
-        { ...system, name: "Testu AA-A h7", address: "2", share: 0.41 },
+        { ...system, name: "Testu AA-A h7", address: "2", share: 0.41, distanceLy: 1503 },
+        { ...system, name: "Testu AA-A h8", address: "3", share: 0.98 },
       ],
     },
   ],
 };
 
 describe("the Wolf-Rayet list", () => {
-  it("says how many of the checked ones were right, marks the found one, and flies to a sector", async () => {
+  it("says how many of the checked ones were right, marks the found one, and flies to a sector's nearest", async () => {
     answer = list;
     const onFly = vi.fn();
     await show(<ExpeditionWolfRayets from={{ x: 0, y: 0, z: 0 }} onFly={onFly} />);
@@ -71,8 +69,12 @@ describe("the Wolf-Rayet list", () => {
       "1 of 2 you checked was a Wolf-Rayet: Testu AA-A h4 ✓ WNC, Testu AA-A h9 ✗ O",
     );
     expect(host.querySelector(".wr-list__seen")!.textContent).toContain("the game says WNC, not logged by anyone");
-    expect(host.textContent).toContain("12 listed, about 6 real");
-    expect(host.textContent).toContain("41 % WO");
+    expect(host.textContent).toContain("12 nobody has logged");
+    // Each with its own distance; the chance only where it is not nearly sure.
+    const lines = [...host.querySelectorAll(".wr-list ul li")].map((li) => li.textContent!.replaceAll("\u00a0", " "));
+    expect(lines[1]).toContain("1,503 ly · 41 %");
+    expect(lines[2]).toContain("1,520 ly");
+    expect(lines[2]).not.toContain("%");
     act(() => host.querySelector<HTMLButtonElement>(".wr-list__sector")!.click());
     expect(onFly).toHaveBeenCalledWith({ x: 100, y: 0, z: 200 });
   });

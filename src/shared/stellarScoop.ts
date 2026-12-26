@@ -4,8 +4,8 @@
  * predictor reads it, and the boxel's temperature factor read off his scans.
  */
 import { type MassCode } from "./boxelAdvice.js";
-import { systemRolls } from "./stellarPlacement.js";
-import { FACTOR_MAX, FACTOR_MIN, MAIN_SEQUENCE, starDice } from "./stellarClass.js";
+import { boxelFrame, systemRolls } from "./stellarPlacement.js";
+import { E_HEAVY_YOUNG_FROM, FACTOR_MAX, FACTOR_MIN, MAIN_SEQUENCE, starDice, windowKindAt } from "./stellarClass.js";
 
 /**
  * Mass code a's arrival star is a brown dwarf (L, T, Y) or a T Tauri star, and an M dwarf for only about one system
@@ -31,6 +31,12 @@ export function notScoopableShare(code: MassCode, address: bigint): number | nul
   if (code !== "a") return null;
   const mass = massCodeABirthMass(address);
   return mass < NO_SCOOP_BELOW ? NO_SCOOP_SHARE.sure : mass < NO_SCOOP_LIKELY_BELOW ? NO_SCOOP_SHARE.likely : null;
+}
+
+/** Whether the boxel of the system at `address` lies past 1,024 ly from the galaxy's plane. */
+function highBoxel(address: bigint): boolean {
+  const f = boxelFrame(address);
+  return f != null && windowKindAt(f.origin[1] + f.cubeLy / 2) === "wide";
 }
 
 /** Whether a journal StarType can be scooped: O, B, A, F, G, K and M, their giants and super giants included. */
@@ -66,8 +72,13 @@ export function temperatureWitness(
   if (!(MAIN_SEQUENCE as readonly string[]).includes(scan.starType)) return null;
   const dice = starDice(address, code, after, scan.age);
   if (!dice || Math.round(scan.stellarMass * 256) !== dice.birthMass) return null;
-  const ratio = scan.temperature / dice.temperature;
-  return ratio >= FACTOR_MIN && ratio <= FACTOR_MAX ? { ratio, calm: dice.calm } : null;
+  const ratios = [scan.temperature / dice.temperature];
+  // Which roll a heavy young mass code e star reads goes by its boxel being a living one, which height alone tells only
+  // near the galaxy's plane (stellarLiving.ts). Past that both are tried, and the star counts where only one fits.
+  if (code === "e" && !dice.calm && dice.birthMass >= E_HEAVY_YOUNG_FROM && highBoxel(address))
+    ratios.push(scan.temperature / starDice(address, code, after, scan.age, true)!.temperature);
+  const fits = ratios.filter((ratio) => ratio >= FACTOR_MIN && ratio <= FACTOR_MAX);
+  return fits.length === 1 ? { ratio: fits[0]!, calm: dice.calm } : null;
 }
 
 /**

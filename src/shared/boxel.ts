@@ -195,8 +195,8 @@ export interface PredictedStarDTO {
    */
   sub?: string;
   /**
-   * Mass code h, young path: the share of such system numbers the game leaves out (they are listed but are no
-   * system), about one in eight (§3v).
+   * Mass code h, a young system of a dead boxel: the share of numbers with such a star that the game leaves out (they
+   * are listed but are no system; shared/stellarTypes.ts H_GONE). Absent under 1 %.
    */
   gone?: number;
   /**

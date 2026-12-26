@@ -11,7 +11,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { setBubbleRuleForTests } from "../src/shared/bubble.js";
 import type { MassCode } from "../src/shared/boxelAdvice.js";
-import { boxelFrame, predictBoxelPlacement, systemRolls } from "../src/shared/stellarPlacement.js";
+import { boxelFrame, oldAgeOf, predictBoxelPlacement, systemRolls } from "../src/shared/stellarPlacement.js";
 import {
   ageReading,
   boxelAgeWindows,
@@ -442,7 +442,7 @@ describe("what the star is by now, from the system's age", () => {
     expect(ageReading(BigInt(wide.systems.find((s) => s.path === "a")!.address), 4001)).toBeNull();
   });
 
-  it("leaves out an age the game holds (12,800 My and up), and old readings where e's disc windows were never checked", () => {
+  it("leaves out an age the game holds (12,800 My and up), and narrows e's disc windows by old readings too", () => {
     const a = disc.systems.find((s) => s.path === "a")!;
     expect(ageReading(BigInt(a.address), 12798)).not.toBeNull();
     expect(ageReading(BigInt(a.address), 12800)).toBeNull();
@@ -453,8 +453,11 @@ describe("what the star is by now, from the system's age", () => {
     const d = boxelAgeWindows("d", 10, [old])!;
     expect(d.fromScans).toBe(true);
     expect(d.ranges.some(([w, lo]) => w === disc.width && lo === disc.baseAge)).toBe(true);
-    // Mass code e's disc windows: path-A readings only (old ages were seen to fit them badly).
-    expect(boxelAgeWindows("e", 10, [old])).toMatchObject({ fromScans: false, ranges: [[59, 0, 59], [60, 0, 60]] });
+    // Mass code e's disc windows as well: an old system's age is 1.4 times its base plus its roll there too.
+    const e = boxelAgeWindows("e", 10, [{ upper: oldAgeOf(37 + (2024 % 59)), roll: 2024, old: true }])!;
+    expect(e.fromScans).toBe(true);
+    expect(e.ranges).toContainEqual([59, 37, 37]);
+    expect(boxelAgeWindows("e", 10, [old])).toBeNull();
   });
 
   for (const kind of ["wide", "disc"] as const) {

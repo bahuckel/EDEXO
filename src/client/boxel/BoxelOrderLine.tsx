@@ -40,7 +40,7 @@ export function BoxelOrderLine({ b }: { b: SavedBoxelDTO }) {
       predictedHow = `No real position in this boxel is known yet, so its kind is taken from ${fmt(b.predictedNeighbours)} ${b.predictedNeighbours === 1 ? "boxel" : "boxels"} of its sector you have flown or plotted (neighbouring boxels share it): exact for about ${exact} % of systems.`;
     } else {
       predicted = `${fmt(b.predicted)} ≈ predicted, about ${exact} % exact (kind guessed)`;
-      predictedHow = `No real position in this boxel is known yet, so its kind is a guess: exact for about ${exact} % of systems in a mass code ${kind} boxel this crowded, about half the boxel off for the rest.`;
+      predictedHow = `No real position in this boxel is known yet, so its kind is a guess: exact for about ${exact} % of systems in a mass code ${kind} boxel ${kind === "h" ? "at this height, elsewhere in it for the rest" : "this crowded, about half the boxel off for the rest"}.`;
     }
     predictedHow = `${fmt(b.predicted)} of the ${fmt(placed)} positions ${b.predicted === 1 ? "is" : "are"} predicted from the system's address (≈). ${predictedHow} Flying into the boxel or plotting a route to one of its systems settles the kind; a plotted route or a Spansh look-up replaces a prediction.`;
   }

@@ -2,13 +2,13 @@
  * Every star type a prediction (owner, 2026-11-30; boxel-star-placement-23112026 §3z): the Herbig roll, the
  * mass code d giant's type, the odds of mass codes f to h, and the boxel's age window from its known systems.
  * tests/fixtures/star-types-golden.json: real systems (EDDN arrival stars with a position for e, f, g and d giants;
- * Spansh main stars for h) with what the study (docs/perf/ggg-study-23112026/forge_types_golden.py) computed for them
- * and what their star really is.
+ * Spansh main stars for h) with what the study (docs/perf/ggg-study-23112026/forge_types_golden.py; h:
+ * docs/perf/1.4.10/wolf-rayet/golden_h.py) computed for them and what their star really is.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { boxelFrame, systemRolls } from "../src/shared/stellarPlacement.js";
+import { boxelFrame, predictBoxelPositions, systemRolls } from "../src/shared/stellarPlacement.js";
 import { boxelFrameFor, setBoxelSectorSource } from "../src/server/boxelPositions.js";
 import {
   agePathOfAddress,
@@ -22,11 +22,12 @@ import {
 import { boxelStarCheck, boxelStarSet, windowVerdictOf } from "../src/server/boxelStars.js";
 
 type Placed = { address: string; after: number; picked: boolean; birthMass: number; path: string; real: string };
+type H = { address: string; birthMass: number; path: string; living: boolean; after: number; star: "W" | "late" | "O" | "AeBe" | "H"; real: string };
 const golden = JSON.parse(readFileSync(path.join(__dirname, "fixtures", "star-types-golden.json"), "utf8")) as {
   e: Placed[];
   f: Placed[];
   g: Placed[];
-  h: { address: string; birthMass: number; path: string; maybe: boolean; real: string }[];
+  h: H[];
   d: { address: string; birthMass: number; real: string }[];
 };
 const START = { e: [460, 1100], f: [1560, 2280], g: [3840, 3840] } as const;
@@ -84,65 +85,56 @@ describe("a mass code d giant's type by its birth mass", () => {
   });
 });
 
-describe("mass code h: Wolf-Rayet odds from the address", () => {
-  it("reads birth mass, path and the possible Herbig rolls as the study did", () => {
+describe("mass code h: the star from the address and the boxel's age", () => {
+  const verdictOf = (s: H) => (s.living ? "alive" : "dead") as "alive" | "dead";
+  const told = (s: H) => hStarOdds(BigInt(s.address), verdictOf(s), null, s.after);
+  const KEY = { W: "W", late: "B", O: "O", AeBe: "AeBe", H: "H" } as const;
+
+  it("tells every kind of star the game made of these systems, second tries too", () => {
     for (const s of golden.h) {
-      const h = hStarOdds(BigInt(s.address), null);
+      const h = told(s);
       expect(h.birthMass, s.address).toBe(s.birthMass);
       expect(h.young, s.address).toBe(s.path === "young");
-      // A possible Herbig pick makes Herbig one of the answers; a sure miss never does (bar a tenth of a per cent). With
-      // nothing known the boxel's window kind gives the row (2026-12-04): a wide (old) boxel's Herbig stars are rarer,
-      // 3.8 to 6.1 % of its "maybe" systems.
-      expect(share(h.odds, "AeBe") > 0.03, s.address).toBe(s.maybe);
+      expect(h.odds[0]!.key, `${s.address} ${s.real}`).toBe(KEY[s.star]);
+      // Sure of all but the class of a late star, an O or a B (now and then an A) supergiant.
+      if (s.star !== "late") expect(h.odds, s.address).toEqual([{ key: KEY[s.star], share: 0.99 }]);
+      else expect(h.odds.map((o) => o.key), s.address).toEqual(["B", "O", "A"]);
     }
+    for (const star of ["W", "late", "O", "AeBe", "H"] as const) expect(golden.h.filter((s) => s.star === star).length, star).toBeGreaterThan(10);
+    expect(golden.h.filter((s) => s.after > (s.path === "a" ? 9 : 10) + (s.living ? 0 : 1)).length).toBeGreaterThan(10);
   });
 
-  it("gives Wolf-Rayet odds only to stars born 40.2 solar masses and more, which every real one is", () => {
-    const wolves = golden.h.filter((s) => s.real.startsWith("Wolf-Rayet"));
-    expect(wolves.length).toBeGreaterThan(20);
-    for (const s of wolves) {
+  it("without the dice's place takes the first try's, which is right for the systems placed at it", () => {
+    for (const s of golden.h.filter((x) => x.after === (x.path === "a" ? 9 : 10) + (x.living ? 0 : 1)))
+      expect(hStarOdds(BigInt(s.address), verdictOf(s)), s.address).toEqual(told(s));
+  });
+
+  it("makes Wolf-Rayets of stars born 40 solar masses and more only: WC under 60, WO from there", () => {
+    for (const s of golden.h.filter((x) => x.star === "W")) {
       expect(s.birthMass, s.address).toBeGreaterThanOrEqual(WOLF_RAYET_FROM_MASS);
-      expect(share(hStarOdds(BigInt(s.address), null).odds, "W"), s.address).toBeGreaterThan(0.05);
-    }
-    for (const s of golden.h.filter((x) => x.birthMass < WOLF_RAYET_FROM_MASS)) {
-      // A young one of them a Wolf-Rayet about one time in a hundred (Spansh), never the likeliest.
-      expect(share(hStarOdds(BigInt(s.address), "alive").odds, "W"), s.address).toBeLessThan(0.02);
+      expect(told(s).sub, s.address).toBe(s.birthMass < 15360 ? "WC" : "WO");
     }
   });
 
-  it("follows the boxel's age window: alive ~52 % Wolf-Rayet, dead a black hole, a young one mostly its own", () => {
-    const heavyCalmFree = golden.h.find((s) => s.birthMass >= WOLF_RAYET_FROM_MASS && s.path !== "young" && !s.maybe)!;
-    const a = BigInt(heavyCalmFree.address);
-    expect(hStarOdds(a, "alive").odds[0]).toEqual({ key: "W", share: 0.523 });
-    expect(hStarOdds(a, "dead").odds[0]).toEqual({ key: "H", share: 0.996 });
-    // An h boxel with living and dead calm stars is a dead one for its calm systems.
-    expect(hStarOdds(a, "mixedDead").odds[0]).toEqual({ key: "H", share: 0.999 });
-    // Only small stars known on the calm paths: a boxel that replaces its stars, T Tauri most often, no Wolf-Rayet.
-    expect(hStarOdds(a, "small").odds[0]!.key).toBe("TTS");
-    expect(share(hStarOdds(a, "small").odds, "W")).toBe(0);
-    // Nothing known of the boxel: its window kind's row, read at its low corner (2026-12-04, plan-1.4.5 §5a; the "any"
-    // row before, H 0.643 / W 0.179): this one is a wide (old) boxel's, mostly black holes.
-    expect(hStarOdds(a, null).odds.slice(0, 2)).toEqual([
-      { key: "H", share: 0.884 },
-      { key: "W", share: 0.054 },
-    ]);
-    const young = golden.h.find((s) => s.birthMass >= WOLF_RAYET_FROM_MASS && s.path === "young" && !s.maybe)!;
-    expect(hStarOdds(BigInt(young.address), "dead").odds[0]).toEqual({ key: "W", share: 0.612 });
-    expect(hStarOdds(BigInt(young.address), "dead").sub).toBe(young.birthMass < 15360 ? "WC" : "WO");
+  it("knows no Herbig star and only black holes on the calm paths in a dead boxel", () => {
+    const calm = golden.h.filter((s) => s.path !== "young");
+    for (const s of calm) expect(hStarOdds(BigInt(s.address), "dead").odds, s.address).toEqual([{ key: "H", share: 0.99 }]);
+    for (const s of golden.h) expect(share(hStarOdds(BigInt(s.address), "dead").odds, "AeBe"), s.address).toBe(0);
   });
 
-  it("with nothing known, reads the window's kind at the boxel's low corner: only the boxels from -25 ly are disc", () => {
-    // plan-1.4.5 §5a (2026-12-04): the h boxels from -1,305 ly (centred -665, under the plane) are old ones, those
-    // from -25 (centred 615) the disc; a boxel's centre put both in the disc.
-    const heavyCalmFree = golden.h.filter((s) => s.birthMass >= WOLF_RAYET_FROM_MASS && s.path !== "young" && !s.maybe);
-    const from = (y: number) => heavyCalmFree.find((s) => boxelFrame(BigInt(s.address))?.origin[1] === y);
-    const disc = from(-25);
-    const under = from(-1305);
-    expect(disc && under).toBeTruthy();
-    expect(hStarOdds(BigInt(disc!.address), null).odds[0]).toEqual({ key: "W", share: 0.514 });
-    expect(hStarOdds(BigInt(under!.address), null).odds[0]).toEqual({ key: "H", share: 0.884 });
-    // A known calm star still decides over the kind.
-    expect(hStarOdds(BigInt(under!.address), "alive").odds[0]).toEqual({ key: "W", share: 0.523 });
+  it("with nothing known goes by the boxel's height: the plane's layer is living, the others are dead for 76 %", () => {
+    const from = (y: number) => golden.h.filter((s) => s.path !== "young" && boxelFrame(BigInt(s.address))!.origin[1] === y);
+    expect(from(-25).length && from(-1305).length).toBeGreaterThan(0);
+    for (const s of from(-25)) expect(hStarOdds(BigInt(s.address), null), s.address).toEqual(hStarOdds(BigInt(s.address), "alive"));
+    for (const s of from(-1305)) expect(share(hStarOdds(BigInt(s.address), null).odds, "H"), s.address).toBeGreaterThanOrEqual(0.752);
+  });
+
+  it("says how often the game leaves such a number out: young systems of dead boxels", () => {
+    for (const s of golden.h) {
+      const gone = told(s).gone;
+      if (s.living) expect(gone).toBe(0.003);
+      else expect(gone, s.address).toBe(s.path !== "young" ? 0 : { W: 0.01, late: 0.34, O: 0.47, AeBe: 0, H: 0.06 }[s.star]);
+    }
   });
 });
 
@@ -201,8 +193,8 @@ describe("a mass code h boxel's predicted stars (Boxels table)", () => {
     // Wregoe's own cell holds Sol: the Bubble, nothing predicted (owner 2026-12-04, shared/bubble.ts).
     setBoxelSectorSource((s) => (s === "Wregoe" ? [39, 32, 18] : null));
     expect(boxelStarSet("Wregoe AA-A h", 40, null, new Map())).toBeNull();
-    // The same name put three sectors on both ways (out of the void cross too).
-    setBoxelSectorSource((s) => (s === "Wregoe" ? [42, 32, 21] : null));
+    // The same name put three sectors on both ways (out of the void cross too), under the plane, where most are dead.
+    setBoxelSectorSource((s) => (s === "Wregoe" ? [42, 31, 21] : null));
     const prefix = "Wregoe AA-A h";
     const blind = boxelStarSet(prefix, 40, null, new Map())!;
     expect([...blind.stars.keys()]).toEqual(Array.from({ length: 41 }, (_, i) => i));
@@ -210,7 +202,6 @@ describe("a mass code h boxel's predicted stars (Boxels table)", () => {
     const calm: number[] = [];
     const young: number[] = [];
     for (let n = 0; n <= 40; n++) (agePathOfAddress(frame.base | (BigInt(n) << frame.shift)) === "young" ? young : calm).push(n);
-    for (const n of young) expect(blind.stars.get(n)!.gone, `-${n}`).toBe(0.13);
     for (const p of blind.stars.values()) expect(p.ageSeen).toBe("none");
     // One known calm system holds a black hole: every calm one is a black hole, the young ones keep their odds.
     const dark = boxelStarSet(prefix, 40, null, new Map(), new Map([[calm[0]!, "Black Hole"]]))!;
@@ -218,19 +209,25 @@ describe("a mass code h boxel's predicted stars (Boxels table)", () => {
     // A young one's own age mostly: a heavy one stays a likely Wolf-Rayet (or Herbig) in a dead boxel too.
     for (const n of young) {
       expect(dark.stars.get(n)!.ageSeen, `-${n}`).toBe("dead");
+      if (dark.stars.get(n)!.stage === "wolfRayet") expect(dark.stars.get(n)!.gone, `-${n}`).toBe(0.01);
       const born = 7680 + (systemRolls(frame.base | (BigInt(n) << frame.shift), 1)[0]! % 23040);
       if (born >= WOLF_RAYET_FROM_MASS) expect(dark.stars.get(n)!.stage, `-${n}`).not.toBe("blackHole");
     }
     // His own scan counts the same as a recorded star.
     const scanned = boxelStarSet(prefix, 40, null, new Map([[calm[0]!, { starType: "WO", stellarMass: 90, temperature: 60000 }]]))!;
     expect(scanned.stars.get(calm[1]!)!.ageSeen).toBe("alive");
+    // The place of one known system says it too, and over the stars.
+    const at = predictBoxelPositions(frame, 40, undefined, "scatter")!.get(3)!;
+    const here = { name: `${prefix}3`, pos: at };
+    for (const known of [new Map<number, string>(), new Map([[calm[0]!, "Wolf-Rayet O Star"]])])
+      expect(boxelStarSet(prefix, 40, here, new Map(), known)!.stars.get(calm[1]!)).toMatchObject({ stage: "blackHole", ageSeen: "dead" });
     // Listed too far (past the reach, 5,000 since 2026-12-01): nothing.
     expect(boxelStarSet(prefix, 1001, null, new Map())).not.toBeNull();
     expect(boxelStarSet(prefix, 5001, null, new Map())).toBeNull();
   });
 
   it("checks each scanned star against the odds the rest of the boxel gives it (self-check, f to h)", () => {
-    setBoxelSectorSource((s) => (s === "Wregoe" ? [42, 32, 21] : null));
+    setBoxelSectorSource((s) => (s === "Wregoe" ? [42, 31, 21] : null));
     const prefix = "Wregoe AA-A h";
     const frame = boxelFrameFor(prefix)!;
     const calm = Array.from({ length: 41 }, (_, i) => i).filter(

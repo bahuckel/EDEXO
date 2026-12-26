@@ -8,10 +8,11 @@ import type { BoxelFrame } from "../shared/stellarPlacement.js";
 import type { Vec3 } from "../shared/boxelOrder.js";
 import { withScoop } from "../shared/scoopShare.js";
 import { STAR_CLASS_SURE } from "../shared/stellarClass.js";
-import { agePathOfAddress, fgStarOdds, H_YOUNG_GONE, hStarOdds, typedCode, typedStarGap, type StarOdds, type WindowVerdict } from "../shared/stellarTypes.js";
+import { agePathOfAddress, fgStarOdds, hStarOdds, typedCode, typedStarGap, type StarOdds, type WindowVerdict } from "../shared/stellarTypes.js";
 import { STAR_CLASSES, starClassIndex } from "../shared/galaxyTraits.js";
 import { boxelFrameFor, boxelPositionSet, frameInBubble, PREDICT_MAX_NUMBER, unpredictedNumbersOf, type BoxelPositionSet } from "./boxelPositions.js";
 import type { BoxelStarSet } from "./boxelStars.js";
+import { hVerdictOfKind } from "./hBoxels.js";
 
 const addressOf = (frame: BoxelFrame, n: number) => frame.base | (BigInt(n) << frame.shift);
 
@@ -112,8 +113,8 @@ function starFromOdds(odds: StarOdds, extra: Partial<PredictedStarDTO>): Predict
 /**
  * Mass codes f, g and h (owner, 2026-11-30: every star type a prediction): each system's odds from its own dice
  * (shared/stellarTypes.ts) and what the boxel's known systems show of its age window (`known`: system number → its
- * main star as anyone recorded it). f and g use the placement where there is one (it tells the Herbig roll); h is
- * not placed. Catalogue stars are real stars, not rolled: left out. Null for another mass code, a boxel whose frame
+ * main star as anyone recorded it). They use the placement where there is one: it tells the Herbig roll, and in h the
+ * boxel's age too, for which a system's place is a surer sign than its star. Catalogue stars are real stars, not rolled: left out. Null for another mass code, a boxel whose frame
  * is not known, or one listed too far.
  */
 export function typedStarSet(
@@ -129,10 +130,10 @@ export function typedStarSet(
 ): BoxelStarSet | null {
   const code = parseBoxel(`${prefix}0`)?.massCode;
   if (!code || !typedCode(code) || !(upTo >= 0) || upTo > PREDICT_MAX_NUMBER) return null;
-  const placed = code === "h" ? null : part ? part.placed : boxelPositionSet(prefix, upTo, here);
+  const placed = part ? part.placed : boxelPositionSet(prefix, upTo, here);
   const frame = placed?.frame ?? boxelFrameFor(prefix);
   if (!frame || frame.code !== code || frameInBubble(frame)) return null;
-  const verdict = windowVerdictOf(frame, known);
+  const verdict = (code === "h" ? hVerdictOfKind(placed?.kind) : null) ?? windowVerdictOf(frame, known);
   const gapSeen = gapSeenOf(frame, known);
   const extra: Partial<PredictedStarDTO> = {
     ageSeen:
@@ -151,9 +152,13 @@ export function typedStarSet(
     const address = addressOf(frame, n);
     let star: PredictedStarDTO | null;
     if (code === "h") {
-      const h = hStarOdds(address, verdict, gapSeen);
-      const wolf = h.odds.some((o) => o.key === "W");
-      star = starFromOdds(h.odds, { ...extra, ...(h.gap ? { ageSeen: "gap" as const } : {}), ...(wolf && h.sub ? { sub: h.sub } : {}), ...(h.young ? { gone: H_YOUNG_GONE } : {}) });
+      const h = hStarOdds(address, verdict, gapSeen, placed?.after?.get(n) ?? null);
+      star = starFromOdds(h.odds, {
+        ...extra,
+        ...(h.gap ? { ageSeen: "gap" as const } : {}),
+        ...(h.odds.some((o) => o.key === "W") && h.sub ? { sub: h.sub } : {}),
+        ...(h.gone >= 0.01 ? { gone: h.gone } : {}),
+      });
     } else {
       const fg = fgStarOdds(code, address, placed?.after?.get(n) ?? null, verdict, gapSeen);
       star = starFromOdds(fg.odds, fg.gap ? { ...extra, ageSeen: "gap" } : extra);

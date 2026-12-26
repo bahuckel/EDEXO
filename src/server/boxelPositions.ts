@@ -11,7 +11,8 @@
  * included; with none seen, where the boxel is in the galaxy says it (far from the centre, as around Sol, every
  * boxel is of the normal kind); in the zone between it is taken from the boxels of its sector he has flown or plotted
  * (the kind is shared round a boxel: owner 2026-11-28, boxel-star-placement-23112026 §3m), else guessed from
- * how crowded the boxel is, and nothing is predicted when that guess is close to a coin toss. Not made for mass code h.
+ * how crowded the boxel is, and nothing is predicted when that guess is close to a coin toss. A mass code h boxel's kind
+ * is its age (living or dead): from a seen position, else the shipped list of h boxels (server/hBoxels.ts), else its height.
  */
 import { boxelIndexOf, parseBoxel } from "../shared/boxel.js";
 import { boxelPositionOf, MASS_CODE_LETTERS, type MassCode } from "../shared/boxelAdvice.js";
@@ -79,6 +80,17 @@ export function setBoxelSeenEverywhereSource(
 }
 
 /**
+ * The kind of a mass code h boxel (`base`: its system 0's address) in the shipped list (server/hBoxels.ts), read there
+ * from the systems Spansh knows; null where it does not know it, or until set up.
+ */
+let hKindOf: ((base: bigint) => BoxelKind | null) | null = null;
+
+export function setHBoxelKindSource(get: ((base: bigint) => BoxelKind | null) | null): void {
+  hKindOf = get;
+  memo.clear();
+}
+
+/**
  * How often "the majority of the other boxels of its sector whose kind is known" names a boxel's kind, per mass code:
  * one sector in 40 of Spansh's positions, boxels 4,000 to 22,000 ly from the galaxy's centre, where the crowding
  * guess is weakest (boxel-star-placement-23112026 §3m: crowding a 82.7, b 90.0, c 85.2, d 95.5, e 75.4,
@@ -110,7 +122,8 @@ function seenBySector(): NonNullable<typeof seenSectors> {
   const sectors: NonNullable<typeof seenSectors>["sectors"] = new Map();
   const add = (address: number, n: number, pos: Vec3) => {
     const frame = Number.isSafeInteger(address) ? boxelFrame(address) : null;
-    if (!frame || !placementKnown(frame.code)) return;
+    // An h boxel is a whole sector: its kind (its age) says nothing of the smaller boxels'.
+    if (!frame || frame.code === "h" || !placementKnown(frame.code)) return;
     const key = sectorKeyOf(frame.origin);
     let boxels = sectors.get(key);
     if (!boxels) sectors.set(key, (boxels = new Map()));
@@ -185,6 +198,8 @@ export interface BoxelPositionSet {
   checked: number;
   /** How many other boxels of its sector the kind was taken from (0: not taken that way). */
   neighbours: number;
+  /** The boxel's kind, once it is sure (with {@link after}); in mass code h: living ("normal") or dead ("scatter"). */
+  kind: BoxelKind | null;
   /** The boxel as the placement sees it; null when it could not be worked out or nothing is predicted. */
   frame: BoxelFrame | null;
   /**
@@ -207,7 +222,7 @@ export interface BoxelPositionSet {
  */
 export const PREDICT_MAX_NUMBER = 5000;
 /** The last few predictions: the Boxels screen and the run ask again after every refresh. */
-type Made = { guess: Map<number, Vec3>; after: Map<number, number>; exact: number; checked: number; neighbours: number };
+type Made = { guess: Map<number, Vec3>; after: Map<number, number>; kind: BoxelKind; exact: number; checked: number; neighbours: number };
 const memo = new Map<string, Made | null>();
 
 /**
@@ -277,6 +292,7 @@ function predictionsOf(
   notRolled: ReadonlySet<number>,
 ): Made | null {
   const read = boxelKindFrom(frame, seen, notRolled);
+  const listed = !read && frame.code === "h" ? hKindOf?.(frame.base) : null;
   let kind: BoxelKind;
   let exact: number;
   let neighbours = 0;
@@ -284,6 +300,9 @@ function predictionsOf(
     // Seen positions that mostly disagree with both kinds: a boxel the rules do not cover.
     if (read.hits < PLACEMENT_MIN_EXACT * read.checked) return null;
     kind = read.kind;
+    exact = PLACEMENT_EXACT_KNOWN_KIND;
+  } else if (listed) {
+    kind = listed;
     exact = PLACEMENT_EXACT_KNOWN_KIND;
   } else {
     const middle = frame.cubeLy / 2;
@@ -312,7 +331,7 @@ function predictionsOf(
   }
   const placed = predictBoxelPlacement(frame, highest, seen, kind, notRolled);
   return placed
-    ? { guess: placed.positions, after: placed.after, exact, checked: read?.checked ?? 0, neighbours }
+    ? { guess: placed.positions, after: placed.after, kind, exact, checked: read?.checked ?? 0, neighbours }
     : null;
 }
 
@@ -357,7 +376,7 @@ export function boxelPositionSet(
     }
   }
   const predicted = new Set<number>();
-  const none = { positions, predicted, exact: null, checked: 0, neighbours: 0, frame: null, after: null };
+  const none = { positions, predicted, exact: null, checked: 0, neighbours: 0, kind: null, frame: null, after: null };
   if (!frame || upTo == null || !(upTo >= 0) || upTo > PREDICT_MAX_NUMBER || frameInBubble(frame)) return none;
   // The seen positions say the kind and steer the chain, so they are part of what a prediction stands on; so are the
   // boxels of the sector he has flown or plotted (they can give the kind).
@@ -376,14 +395,16 @@ export function boxelPositionSet(
     positions.set(n, p);
     predicted.add(n);
   }
+  const sure = made.exact >= PLACEMENT_EXACT_KNOWN_KIND;
   return {
     positions,
     predicted,
     exact: made.exact,
     checked: made.checked,
     neighbours: made.neighbours,
+    kind: sure ? made.kind : null,
     frame,
-    after: made.exact >= PLACEMENT_EXACT_KNOWN_KIND ? made.after : null,
+    after: sure ? made.after : null,
   };
 }
 

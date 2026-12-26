@@ -23,13 +23,12 @@ import type { BioOdds } from "./bioByAgePath.js";
 import type { PlanetOdds } from "./planetOdds.js";
 import type { SystemHolds } from "./systemHolds.js";
 import {
-  MASS_BAND, replacedYoungAge, systemAges, YOUNG_RULE_FROM_MASS, type AgeWindow, type AgeWindows,
+  ageShareUnder, deadWindow, MASS_BAND, replacedYoungAge, systemAges, VERY_YOUNG_BELOW_MY, YOUNG_RULE_FROM_MASS, type AgeWindow,
+  type AgeWindows,
 } from "./stellarClass.js";
-import { agePathOfRolls, oldAgeOf, systemRolls } from "./stellarPlacement.js";
+import { agePathOfRolls, systemRolls } from "./stellarPlacement.js";
 
 export type AgeClass = "veryYoung" | "likelyVeryYoung" | "older";
-/** The dice's age under which a system counts as very young, My (a journal age under about 200). */
-export const VERY_YOUNG_BELOW_MY = 100;
 
 export interface SystemAgeClass {
   cls: AgeClass;
@@ -41,27 +40,6 @@ export interface SystemAgeClass {
   replaced?: true;
   /** A young star too light for the young rule: its age is not told (mostly 100-1,200 My). */
   light?: true;
-}
-
-/** Over every base `windows` allows (each counted once): the share giving an age under {@link VERY_YOUNG_BELOW_MY}. */
-function veryYoungShare(old: boolean, v: readonly number[], windows: AgeWindows): number | null {
-  let n = 0;
-  let young = 0;
-  for (const [width, low, high] of windows.ranges) {
-    const c = (old ? v[3]! : v[2]!) % width;
-    const age = (base: number) => (old ? oldAgeOf(base + c) : base + c);
-    // The age rises with the base: the first base that is not very young, by bisection.
-    let lo = low;
-    let hi = high + 1;
-    while (lo < hi) {
-      const m = (lo + hi) >> 1;
-      if (age(m) < VERY_YOUNG_BELOW_MY) lo = m + 1;
-      else hi = m;
-    }
-    n += high - low + 1;
-    young += lo - low;
-  }
-  return n ? young / n : null;
 }
 
 export function systemAgeClass(
@@ -84,7 +62,7 @@ export function systemAgeClass(
         : { cls: small < VERY_YOUNG_BELOW_MY ? "veryYoung" : "older", age: small, replaced: true };
     }
     if (code === "d" && MASS_BAND.d![0] + (v[0]! % MASS_BAND.d![1]) < YOUNG_RULE_FROM_MASS) return { cls: "older", light: true };
-    const [age] = systemAges(address, code, after, null);
+    const [age] = systemAges(address, code, after, null, code === "e" && deadWindow(window, windows));
     return age == null ? null : { cls: age < VERY_YOUNG_BELOW_MY ? "veryYoung" : "older", age };
   }
   if (window) {
@@ -94,8 +72,7 @@ export function systemAgeClass(
     if (share === 1 || share === 0) return { cls: share ? "veryYoung" : "older", age: ages[0]! };
     return { cls: share >= 0.5 ? "likelyVeryYoung" : "older", share };
   }
-  if (!windows) return null;
-  const share = veryYoungShare(path === "old", v, windows);
+  const share = ageShareUnder(VERY_YOUNG_BELOW_MY, path === "old", v, null, windows);
   if (share == null) return null;
   return { cls: share >= 1 ? "veryYoung" : share >= 0.5 ? "likelyVeryYoung" : "older", share };
 }

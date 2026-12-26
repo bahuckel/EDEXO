@@ -1,18 +1,15 @@
 /**
- * Every star type a prediction (owner, 2026-11-30: "Select star types, predict not only white dwarf, neutron stars
- * and black holes but carbon stars (all types), AeBe, and most importantly ... Wolf-Rayet ... everything should be a
- * filter for predictions"). What a system's own dice say beyond the class and stage of shared/stellarClass.ts,
- * measured in docs/boxel-star-placement-23112026.md §3z (scripts docs/perf/ggg-study-23112026/forge_types*.py, tables
- * from forge_types11.json):
+ * What a system's own dice say of its star beyond the class and stage of shared/stellarClass.ts: every type of the Star
+ * type filter as a prediction. Measured in docs/boxel-star-placement-23112026.md §3z (scripts
+ * docs/perf/ggg-study-23112026/forge_types*.py) and, for mass code h, docs/perf/1.4.10/wolf-rayet:
  *
  * - **Herbig Ae/Be is a roll**: `roll[after + 1] % 100 < 10` (after: where the dice stand once the system is
- *   placed). Not picked, a star is never a Herbig star; picked, it is one if it is alive and, in mass code e, born
- *   at 1,101/256 solar masses or more (f and g: any). Mass code h is not placed, so its `after` is one of a few.
- * - **Wolf-Rayet**: only mass code h, born 40.2 solar masses (10,291/256) or more, alive. Alive on the young path
- *   always; on path A and old as the boxel's age window says, which its other known heavy stars show (one dead: the
- *   window is a dead one, 99.7 % black holes). Of the alive ones, about 52 to 54 % are Wolf-Rayet stars (in boxels flown system by system; elsewhere the
- *   ones explorers flew to on purpose make it look like 61 to 63 %) and the rest
- *   the same star at a later stage (O or B, 70 to 89 % of its mass); what picks which is on no roll found.
+ *   placed). Not picked, a star is never a Herbig star; picked, it is one if its system is under 100 My old, its
+ *   boxel a living one and, in mass code e, it was born with 1,101/256 solar masses or more ({@link eHerbigShare}).
+ * - **Mass code h is told whole** ({@link hStarOdds}): its boxel is a living or a dead one, which the place of any one
+ *   known system shows (shared/stellarPlacement.ts), and the system's rolls say the rest: a Wolf-Rayet star, the same
+ *   star at a later stage (an O or B supergiant), an O star still itself, a Herbig star or a black hole. Right for
+ *   99.9 % of 182,199 systems, each told from the place of one other system.
  * - **The boxel's window** (its known systems on path A or old) decides young ones too in f and g: a picked star is a
  *   Herbig one only in a living boxel (99-100 %; in a dead one never), and a boxel whose known stars are all small
  *   ones (K, M, T Tauri) replaces its stars, T Tauri stars most often (71-99 %). The tables, by path, window and
@@ -23,9 +20,9 @@
  */
 import type { MassCode } from "./boxelAdvice.js";
 import { gapStarOdds, starGapOf, type StarGap } from "./heavyStarGap.js";
-import { windowKindOfCorner } from "./stellarClass.js";
-import { agePathOfRolls, boxelFrame, systemRolls, type AgePath } from "./stellarPlacement.js";
-import { FG_CLASS, FG_ODDS, H_ODDS } from "./stellarTypesTable.js";
+import { ageShareUnder, MASS_BAND, VERY_YOUNG_BELOW_MY, windowKindOfCorner, type AgeWindow, type AgeWindows } from "./stellarClass.js";
+import { agePathOfRolls, boxelFrame, H_DEAD_SHARE, inLivingLayer, systemRolls, type AgePath } from "./stellarPlacement.js";
+import { FG_CLASS, FG_ODDS } from "./stellarTypesTable.js";
 
 /** A share of each type a star may be (STAR_CLASSES keys), likeliest first. */
 export type StarOdds = { key: string; share: number }[];
@@ -35,16 +32,35 @@ const HERBIG_PICK_BELOW = 10;
 /** Mass code e: a picked star is a Herbig one only from this birth mass (1/256 solar masses; forge_types10). */
 export const E_HERBIG_FROM_MASS = 1101;
 /**
- * Mass code e, picked, born 1,101 and up: Herbig stars, alive on path A or old (82 to 92 % per birth mass,
- * forge_types9) and young (81.8 %, 80.7-82.7 at every birth mass, forge_types15).
+ * Mass code e, picked, born 1,101 and up: a Herbig star while its system is under 100 My old, in a living boxel
+ * (stellarLiving.ts); every young-path one there is newborn. 5,340 of 5,342 calm ones with a known age and 4,054 of
+ * 4,057 young ones with the newborn's were; what is left are systems placed wrong.
  */
-export const E_HERBIG_SHARE = 0.86;
-export const E_HERBIG_SHARE_YOUNG = 0.82;
+export const E_HERBIG_SHARE = 0.97;
 
 /** Whether the Herbig roll picks the system at `address` (`after`: where its dice stand once placed). */
 export function herbigPicked(address: bigint, after: number): boolean {
   if (!Number.isInteger(after) || after < 0) return false;
   return systemRolls(address, after + 2)[after + 1]! % 100 < HERBIG_PICK_BELOW;
+}
+
+/**
+ * The chance that the star of the mass code e system at `address` is a Herbig star: 0 where its roll does not pick it or
+ * it is born too light. `living`: the chance that its boxel is a living one; `window` and `windows`: the ages it can have.
+ */
+export function eHerbigShare(
+  address: bigint,
+  after: number,
+  living: number,
+  window: AgeWindow | null,
+  windows: AgeWindows | null,
+): number {
+  if (!herbigPicked(address, after)) return 0;
+  const v = systemRolls(address, 4);
+  if (MASS_BAND.e![0] + (v[0]! % MASS_BAND.e![1]) < E_HERBIG_FROM_MASS) return 0;
+  const path = agePathOfRolls(v);
+  const under = path === "young" ? 1 : (ageShareUnder(VERY_YOUNG_BELOW_MY, path === "old", v, window, windows) ?? 0);
+  return under * living * E_HERBIG_SHARE;
 }
 
 /** Which of the three ways a system's age is made (rolls 1 and 2). */
@@ -82,37 +98,79 @@ export function giantOdds(birthMass: number): { odds: StarOdds; sub: string } {
 
 /* --------------------------------------------------------------------------------------------- mass code h */
 
-/** Born this heavy (1/256 solar masses) or more, an alive mass code h star is a Wolf-Rayet star, else an O star. */
-export const WOLF_RAYET_FROM_MASS = 10291;
-/** Mass code h: the share of young-path system numbers the game leaves out (listed, but no system; §3v). */
-export const H_YOUNG_GONE = 0.13;
-/** Mass code h: the share of system numbers on the young path (357,430 numbers of 4,835 boxels). */
-const H_YOUNG_SHARE = 0.367;
+/** Birth masses in 1/256 solar masses. From 70 solar masses the star's own rolls come one later. */
+const H_LATER_FROM = 17920;
+/** Past its main sequence a star born under 40 solar masses is a black hole; from there it may be a Wolf-Rayet star. */
+export const WOLF_RAYET_FROM_MASS = 10240;
+/** How many whole million years a star stays itself: two under 31.25 solar masses, one under 41.24, else none. */
+const hLife = (birthMass: number): number => (birthMass < 8000 ? 2 : birthMass < 10557 ? 1 : 0);
+
+/** What an h star's rolls make of it; "late": past its main sequence and no Wolf-Rayet star, an O or B supergiant. */
+type HStar = "W" | "late" | "O" | "AeBe" | "H";
+/** How often an outcome is right (99.4 to 100 %), as the digits' shares are capped. */
+const H_RIGHT = 0.99;
+/** Which class a late star is: on no roll found, the same at every birth mass (33,289 systems). */
+const H_LATE_CLASS = { B: 0.56, O: 0.39, A: 0.05 };
+/**
+ * The share of system numbers the game leaves out (listed, but no system): practically none in a living boxel; in a
+ * dead one young-path systems only, by the star it would be (gone_h.py, boxels explored to their end).
+ */
+const H_GONE: Record<HStar, number> = { W: 0.01, late: 0.34, O: 0.47, AeBe: 0, H: 0.06 };
+const H_GONE_LIVING = 0.003;
+/** The same over all numbers of a dead boxel. */
+const H_GONE_DEAD_ALL = 0.069;
+
+/**
+ * The star of a mass code h system by its rolls `v`. `living`: its boxel's age; `after`: where its dice stand once it
+ * is placed. In a living boxel one star in ten is picked as a Herbig star, and one on a calm path that lives a million
+ * years is still itself; in a dead one every star on a calm path is a black hole. A young system's age is its own roll.
+ */
+function hStarOf(v: readonly number[], young: boolean, birthMass: number, living: boolean, after: number): HStar {
+  const life = hLife(birthMass);
+  const own = after + (birthMass >= H_LATER_FROM ? 1 : 0);
+  if (living && v[own + 1]! % 100 < HERBIG_PICK_BELOW) return "AeBe";
+  if (!living && !young) return "H";
+  if (living && !young && life > 0) return "O";
+  let last = own + 2;
+  if (life > 0) {
+    const age = own + (living ? 2 : 1);
+    if (v[age]! % (life + 1) < life) return "O";
+    last = age + 1;
+  }
+  if (birthMass < WOLF_RAYET_FROM_MASS) return "H";
+  return v[last]! % 256 < 128 ? "late" : "W";
+}
+
+/** How likely an h boxel is a living one: as its verdict says, else by its height (shared/stellarPlacement.ts). */
+function hLiving(address: bigint, verdict: WindowVerdict): number {
+  if (verdict === "alive" || verdict === "mixedAlive") return 1;
+  if (verdict === "dead" || verdict === "mixedDead") return 0;
+  return inLivingLayer(boxelFrame(address)?.origin[1] ?? Infinity) ? 1 : 1 - H_DEAD_SHARE;
+}
 
 /**
  * How much of an h boxel is logged: the numbers known, of those up to the highest that are systems. The highest is
  * known by definition, so it tells nothing and is left out.
  */
-export function hExplored(knownCount: number, highest: number): number {
-  const systems = (highest + 1) * (1 - H_YOUNG_SHARE * H_YOUNG_GONE);
+export function hExplored(knownCount: number, highest: number, verdict: WindowVerdict): number {
+  const systems = (highest + 1) * (1 - (verdict === "alive" ? H_GONE_LIVING : H_GONE_DEAD_ALL));
   return systems > 1 ? Math.max(0, Math.min(1, (knownCount - 1) / (systems - 1))) : 0;
 }
 
 /**
- * How likely an unlogged young-path number is no system at all, in a boxel explored this far. Where hardly anyone has
- * been that is {@link H_YOUNG_GONE}; where nearly all is logged, what is left are the gaps: in the 723 boxels with 99 %
- * of the other numbers known, 85 % of the young ones are, and they never get more.
+ * How likely an unlogged number is no system at all, in a boxel explored this far (`gone`: the share the game leaves
+ * out of numbers like it, {@link hStarOdds}): where nearly all is logged, what is left are the gaps.
  */
-export function hYoungGone(explored: number): number {
-  const there = (1 - H_YOUNG_GONE) * (1 - Math.min(0.99, explored));
-  return H_YOUNG_GONE / (H_YOUNG_GONE + there);
+export function hGone(gone: number, explored: number): number {
+  const there = (1 - gone) * (1 - Math.min(0.99, explored));
+  return gone / (gone + there);
 }
 
 /** A Wolf-Rayet's likeliest subtype by birth mass (Spansh, forge_types11.json "wrSub"). */
 function wolfRayetSub(birthMass: number): string {
-  // Born under 60 solar masses a WC star, from 60 a WO (2026-12-02, EDAstro's 30,031 primary Wolf-Rayets in h boxels:
-  // the heaviest WC was born at 15,359/256, the lightest WO at 15,362/256; the cut was at 63.75). WN and WNC are about
-  // 15 % each at every birth mass (another roll, not found), so this subtype holds for about 70 %.
+  // Born under 60 solar masses a WC star, from 60 a WO (EDAstro's 30,031 primary Wolf-Rayets in h boxels:
+  // the heaviest WC was born at 15,359/256, the lightest WO at 15,362/256). WN and WNC are about 15 % each at every
+  // birth mass (another roll, not found), so this subtype holds for about 70 %.
   return birthMass < WOLF_RAYET_WO_FROM ? "WC" : "WO";
 }
 /** The Wolf-Rayet subtype's cut: 60 solar masses in 1/256 units. */
@@ -166,27 +224,34 @@ export function typedStarGap(code: "f" | "g" | "h", address: bigint): StarGap | 
 }
 
 /**
- * The odds of a mass code h system's arrival star from its address and the boxel's window verdict
- * (shared/stellarTypesTable.ts H_ODDS; no verdict: the boxel's window kind, {@link noVerdictKind}). The Herbig roll is
- * not known for sure (h is not placed): path A's star may read it at roll 10 or 11, the others at 11, 12 or 13. In the
- * void cross the star is another one (shared/heavyStarGap.ts); `gapSeen`: what its boxel's other stars say there.
+ * The odds of a mass code h system's arrival star from its address and what is known of its boxel's age (`verdict`:
+ * alive or dead; without one its height says it, {@link hLiving}). `after`: where its dice stand once placed; null: as
+ * for a system placed at the first try, which all but one in 130 are. `gone`: how often such a number is no system at all.
+ * In the void cross the star is another one (shared/heavyStarGap.ts); `gapSeen`: what its boxel's other stars say there.
  */
 export function hStarOdds(
   address: bigint,
   verdict: WindowVerdict,
   gapSeen: number | null = null,
-): { odds: StarOdds; sub?: string; birthMass: number; young: boolean; gap?: StarGap } {
-  const v = systemRolls(address, 14);
+  after: number | null = null,
+): { odds: StarOdds; sub?: string; birthMass: number; young: boolean; gone: number; gap?: StarGap } {
+  const v = systemRolls(address);
   const birthMass = TYPED_MASS_BAND.h[0] + (v[0]! % TYPED_MASS_BAND.h[1]);
   const path = agePathOfRolls(v);
+  const young = path === "young";
+  const alive = hLiving(address, verdict);
+  const row: Record<string, number> = {};
+  let gone = 0;
+  for (const [living, weight] of [[true, alive], [false, 1 - alive]] as const) {
+    if (!weight) continue;
+    const star = hStarOf(v, young, birthMass, living, after ?? (path === "a" ? 9 : 10) + (living ? 0 : 1));
+    for (const [key, of] of star === "late" ? Object.entries(H_LATE_CLASS) : [[star, 1] as const])
+      row[key] = (row[key] ?? 0) + weight * of * H_RIGHT;
+    gone += weight * (living ? H_GONE_LIVING : young ? H_GONE[star] : 0);
+  }
   const gap = gapOf("h", address, birthMass);
-  if (gap) return { odds: replacedOdds("h", address, gap, path === "young", gapSeen), birthMass, young: path === "young", gap };
-  const rolls = path === "a" ? [10, 11] : [11, 12, 13];
-  const maybe = rolls.some((i) => v[i]! % 100 < HERBIG_PICK_BELOW) ? "maybe" : "free";
-  const heavy = birthMass >= WOLF_RAYET_FROM_MASS;
-  const head = `${heavy ? "heavy" : "light"}.${path === "young" ? "young" : "calm"}`;
-  const row = rowOf(H_ODDS, [`${head}.${verdict ?? noVerdictKind(address)}.${maybe}`, `${head}.any.${maybe}`]);
-  return { odds: toOdds(row), ...(heavy ? { sub: wolfRayetSub(birthMass) } : {}), birthMass, young: path === "young" };
+  if (gap) return { odds: replacedOdds("h", address, gap, young, gapSeen), birthMass, young, gone, gap };
+  return { odds: toOdds(row), ...(row.W ? { sub: wolfRayetSub(birthMass) } : {}), birthMass, young, gone };
 }
 
 /* --------------------------------------------------------------------------------------------- mass codes f and g */

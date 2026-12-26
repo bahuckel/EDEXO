@@ -1,78 +1,19 @@
 /**
- * The odds of a mass code f, g or h arrival star (shared/stellarTypes.ts), by its path (young, or path A and old:
+ * The odds of a mass code f or g arrival star (shared/stellarTypes.ts), by its path (young, or path A and old:
  * "calm"), what the boxel's other known calm systems show of its age window (alive, dead, mixedDead / mixedAlive:
  * both, 60 % or more of them dead / fewer, small: only other stars such as K, M or T Tauri, none: no calm one known,
- * any: every boxel pooled) and the Herbig roll (h: "maybe" when
- * one of its possible rolls picks it, else "free"; f and g: "picked" / "free" where the placement gives it, "unknown"
- * where not). Spansh's main stars of every known system (the window from the boxel's other systems) and, for the
+ * any: every boxel pooled) and the Herbig roll ("picked" / "free" where the placement gives it, "unknown" where not). Spansh's main stars of every known system (the window from the boxel's other systems) and, for the
  * Herbig roll, the EDDN year's arrival stars with a position (boxel-star-placement-23112026 §3z). "small": a
  * small star (K, G, M, F, L, T, Y) in the star's place. The trailing number is how many systems a row stands on.
  * Written by docs/perf/ggg-study-23112026/forge_types_table.py from forge_types18_full.json (Spansh rows from boxels it
  * knows 80 %+ of: explorers steer to Wolf-Rayets and O stars, which inflates them elsewhere; class split from
- * forge_types16.py). Mass codes g and h's "any" rows (2026-12-02, docs/perf/edastro-item4-02122026/cold_rows.ts): from
+ * forge_types16.py). Mass code g's "any" rows (docs/perf/edastro-item4-02122026/cold_rows.ts): from
  * boxels known 80 %+ with up to 400 systems, away from Sol and Colonia, so two huge g boxels near the galactic core that
- * swap their stars (nearly all T Tauri) no longer write them. Mass codes f, g and h's "disc" and "wide" rows (2026-12-04,
- * docs/perf/1.4.5/kind_rows.ts): the same boxels by their age window's kind, read at the boxel's low corner
+ * swap their stars (nearly all T Tauri) no longer write them. Mass codes f and g's "disc" and "wide" rows
+ * (docs/perf/1.4.5/kind_rows.ts): the same boxels by their age window's kind, read at the boxel's low corner
  * (shared/stellarClass.ts windowKindOfCorner), for a boxel with no known calm system (in place of "any"). Do not edit
  * by hand.
  */
-
-// prettier-ignore
-export const H_ODDS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  "heavy.calm.alive.free": { W: 0.523, B: 0.261, O: 0.199, A: 0.014 }, // 15,625
-  "heavy.calm.alive.maybe": { AeBe: 0.508, W: 0.254, B: 0.13, O: 0.101 }, // 4,203
-  "heavy.calm.any.free": { H: 0.643, W: 0.179, B: 0.089, O: 0.071 }, // 14,881
-  "heavy.calm.any.maybe": { H: 0.634, AeBe: 0.177, W: 0.085, B: 0.051, O: 0.036, TTS: 0.01 }, // 3,966
-  "heavy.calm.dead.free": { H: 0.996 }, // 44,968
-  "heavy.calm.dead.maybe": { H: 0.997 }, // 11,676
-  "heavy.calm.disc.free": { W: 0.514, B: 0.255, O: 0.203, A: 0.017, TTS: 0.01 }, // 4,053
-  "heavy.calm.disc.maybe": { AeBe: 0.478, W: 0.256, B: 0.151, O: 0.094, TTS: 0.011, A: 0.01 }, // 1,103
-  "heavy.calm.mixedDead.free": { H: 0.999 }, // 2,598
-  "heavy.calm.mixedDead.maybe": { H: 0.994 }, // 641
-  "heavy.calm.small.free": { TTS: 0.692, small: 0.225 }, // 289
-  "heavy.calm.small.maybe": { TTS: 0.769, small: 0.154 }, // 78
-  "heavy.calm.wide.free": { H: 0.884, W: 0.054, B: 0.026, O: 0.021 }, // 10,828
-  "heavy.calm.wide.maybe": { H: 0.878, AeBe: 0.061, W: 0.019, O: 0.014, B: 0.012 }, // 2,863
-  "heavy.young.alive.free": { W: 0.537, B: 0.249, O: 0.197, A: 0.014 }, // 8,016
-  "heavy.young.alive.maybe": { AeBe: 0.363, W: 0.333, B: 0.167, O: 0.125, A: 0.011 }, // 3,068
-  "heavy.young.any.free": { W: 0.555, B: 0.232, O: 0.18, A: 0.022 }, // 7,383
-  "heavy.young.any.maybe": { W: 0.481, B: 0.196, O: 0.156, AeBe: 0.133, A: 0.023 }, // 2,828
-  "heavy.young.dead.free": { W: 0.612, B: 0.203, O: 0.156, A: 0.028 }, // 19,755
-  "heavy.young.dead.maybe": { W: 0.611, B: 0.204, O: 0.154, A: 0.028 }, // 7,421
-  "heavy.young.disc.free": { W: 0.53, B: 0.241, O: 0.202, A: 0.019 }, // 2,157
-  "heavy.young.disc.maybe": { AeBe: 0.369, W: 0.331, B: 0.159, O: 0.122, A: 0.012 }, // 813
-  "heavy.young.mixedDead.free": { W: 0.663, B: 0.18, O: 0.118, A: 0.038 }, // 992
-  "heavy.young.mixedDead.maybe": { W: 0.635, O: 0.16, B: 0.152, AeBe: 0.029, A: 0.024 }, // 381
-  "heavy.young.small.free": { TTS: 0.856, small: 0.144 }, // 125
-  "heavy.young.small.maybe": { TTS: 0.852, small: 0.148 }, // 54
-  "heavy.young.wide.free": { W: 0.565, B: 0.228, O: 0.17, A: 0.023 }, // 5,226
-  "heavy.young.wide.maybe": { W: 0.541, B: 0.211, O: 0.169, AeBe: 0.038, A: 0.028 }, // 2,015
-  "light.calm.alive.free": { O: 0.998 }, // 1,783
-  "light.calm.alive.maybe": { AeBe: 0.503, O: 0.497 }, // 493
-  "light.calm.any.free": { H: 0.669, O: 0.316, TTS: 0.013 }, // 1,892
-  "light.calm.any.maybe": { H: 0.691, AeBe: 0.162, O: 0.139 }, // 505
-  "light.calm.dead.free": { H: 0.998 }, // 5,789
-  "light.calm.dead.maybe": { H: 0.997 }, // 1,517
-  "light.calm.disc.free": { O: 0.991 }, // 465
-  "light.calm.disc.maybe": { AeBe: 0.551, O: 0.449 }, // 118
-  "light.calm.mixedDead.free": { H: 1.0 }, // 356
-  "light.calm.mixedDead.maybe": { H: 0.988, AeBe: 0.012 }, // 85
-  "light.calm.small.free": { TTS: 0.848, small: 0.13 }, // 46
-  "light.calm.wide.free": { H: 0.887, O: 0.096, TTS: 0.014 }, // 1,427
-  "light.calm.wide.maybe": { H: 0.902, AeBe: 0.044, O: 0.044 }, // 387
-  "light.young.alive.free": { H: 0.504, O: 0.481 }, // 971
-  "light.young.alive.maybe": { AeBe: 0.407, H: 0.303, O: 0.275 }, // 356
-  "light.young.any.free": { H: 0.548, O: 0.425, TTS: 0.01 }, // 815
-  "light.young.any.maybe": { H: 0.412, O: 0.384, AeBe: 0.18, TTS: 0.012 }, // 323
-  "light.young.dead.free": { H: 0.613, O: 0.372 }, // 2,232
-  "light.young.dead.maybe": { H: 0.634, O: 0.351 }, // 841
-  "light.young.disc.free": { H: 0.512, O: 0.475 }, // 242
-  "light.young.disc.maybe": { AeBe: 0.46, H: 0.25, O: 0.25, TTS: 0.03, W: 0.01 }, // 100
-  "light.young.mixedDead.free": { H: 0.664, O: 0.336 }, // 116
-  "light.young.mixedDead.maybe": { H: 0.679, O: 0.245, AeBe: 0.057, W: 0.019 }, // 53
-  "light.young.wide.free": { H: 0.564, O: 0.403, TTS: 0.01, W: 0.01 }, // 573
-  "light.young.wide.maybe": { H: 0.484, O: 0.444, AeBe: 0.054 }, // 223
-};
 
 // prettier-ignore
 export const FG_ODDS: Readonly<Record<"f" | "g", Readonly<Record<string, Readonly<Record<string, number>>>>>> = {

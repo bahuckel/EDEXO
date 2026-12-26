@@ -17,6 +17,7 @@ import {
   setBoxelFlownSource,
   setBoxelLookupSource,
   setBoxelSectorSource,
+  setHBoxelKindSource,
   setBoxelSeenEverywhereSource,
 } from "../boxelPositions.js";
 import { catalogueSystemsIn, loadCatalogueTable } from "../boxelCatalogue.js";
@@ -29,6 +30,7 @@ import { arrivalStarScan, boxelJournalFacts, notableBodiesForSystem, systemBodyT
 import { boxelArrivalScans, boxelStarCheck, boxelStarSet, setBoxelNebulaSource, setBoxelReplacedSource } from "../boxelStars.js";
 import { loadSpatialCatalogue } from "../spatialCatalogue.js";
 import { loadReplacedTable, nearReplaced, noteOwnReplaced, ownReplaced, ownReplacedVersion } from "../boxelReplacedMap.js";
+import { hBoxels, hKindOfVerdict } from "../hBoxels.js";
 import { boxelHeliumOf, loadHeliumTable, systemHeliumOf } from "../boxelHelium.js";
 import { boxelMetalOf, fileMetalOf, loadMetalTable, scansMetalFactor } from "../boxelMetal.js";
 import { setBoxelOthersSource } from "../boxelOthers.js";
@@ -164,6 +166,8 @@ export function registerBoxelRoutes(
     const table = loadCatalogueTable(ctx.root);
     return table ? catalogueSystemsIn(table, base) : new Map();
   });
+  // Mass code h: which boxels are living and which dead, where he has no place of one of its systems himself.
+  setHBoxelKindSource((base) => hKindOfVerdict(hBoxels(ctx.root)?.byBase.get(base)?.verdict ?? null));
   /*
     Boxels that replace their heavy stars, read from the boxels round one (data/boxel/boxel-replaced.bin,
     server/boxelReplacedMap.ts; owner 2026-11-29: "ship the file and my scans override"): the file's verdicts, and his

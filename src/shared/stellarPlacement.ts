@@ -18,27 +18,35 @@
  * A boxel is of one of two kinds ({@link BoxelKind}; found 2026-11-25, boxel-star-placement-23112026 §3f).
  * In a normal one a system that rolls "tied" is tied. In a scatter one nothing is tied: every system goes anywhere,
  * with the same rolls, and for mass codes a and b the grid has twice the cells per axis. With the right kind the
- * positions are exact for 99.5 to 100 % of systems, mass codes a to g. What makes a boxel scatter is not known, so
+ * positions are exact for 99.5 to 100 % of systems, mass codes a to h. What makes a boxel scatter is not known, so
  * the kind is read from real positions when there are any ({@link boxelKindFrom}: one is enough for a and b, one
  * that rolled "tied" for the rest). With none, where the boxel is in the galaxy says it for most of space (far
  * from the centre every boxel is normal, close to it every one is scatter), and between it is guessed from how
  * crowded the boxel is ({@link likelyBoxelKind}). A wrong guess puts every system of an a or b boxel, and half of the others', in
- * another cell: right inside the cell, about half the boxel off. Mass code h is left out: it rolls once more
- * before the placement for a reason outside the address. A system whose real position is known also puts the chain
+ * another cell: right inside the cell, about half the boxel off. A system whose real position is known also puts the chain
  * back on track for the ones after it.
+ *
+ * Mass code h goes anywhere like g, one roll earlier. Its two kinds are its boxel's age: a **living** one ("normal"
+ * here), whose old enough stars are still stars, and a **dead** one ("scatter"), whose are black holes and whose
+ * systems spend one roll more before the placement. One real position tells which, and with it the place of every
+ * other system of the boxel (99.98 % of 204,700 exact, docs/perf/1.4.10/wolf-rayet/full_h.py).
  */
 import { MASS_CODE_LETTERS, type MassCode } from "./boxelAdvice.js";
 import type { Vec3 } from "./boxelOrder.js";
 import { id64Boxel } from "./id64.js";
 import { SECTOR_ORIGIN } from "./sectorName.js";
 
-/** Normal: a system that rolls "tied" is tied. Scatter: none is, and a and b boxels have the finer grid. */
+/**
+ * Normal: a system that rolls "tied" is tied. Scatter: none is, and a and b boxels have the finer grid. In mass code h:
+ * a living boxel (normal) or a dead one (scatter).
+ */
 export type BoxelKind = "normal" | "scatter";
 
 /**
  * Share of scatter boxels per mass code, by the boxel's highest listed number (up to and including the first
  * figure of each pair), on Spansh, 100 to 200 boxels per group, 2026-11-25:
- * docs/perf/ggg-study-23112026/forge_kind.py. g goes anywhere by rule, so it has one kind; h is not predicted.
+ * docs/perf/ggg-study-23112026/forge_kind.py. g goes anywhere by rule, so it has one kind; h's goes by its height
+ * ({@link H_LIVING_LAYER_FROM}), not by how crowded it is.
  * Mass code a past 511: 9 boxels only, left out.
  */
 const SCATTER_SHARE: Record<MassCode, readonly (readonly [number, number])[] | null> = {
@@ -52,7 +60,17 @@ const SCATTER_SHARE: Record<MassCode, readonly (readonly [number, number])[] | n
   h: null,
 };
 
-/** Share of exact positions once the boxel's kind is known (measured 99.5 to 100 % in every group, a to g). */
+/**
+ * Mass code h with no position known: the one layer of boxels from 25 ly under the galaxy's plane to 1,255 over it is
+ * living without exception (1,830 boxels), the layers above and below are dead for 76 % (3,006 boxels).
+ */
+const H_LIVING_LAYER_FROM = -25;
+const H_BOXEL_LY = 1280;
+export const H_DEAD_SHARE = 0.76;
+/** Whether an h boxel with its low corner (or any place in it) at this height is in the living layer. */
+export const inLivingLayer = (y: number): boolean => y >= H_LIVING_LAYER_FROM && y < H_LIVING_LAYER_FROM + H_BOXEL_LY;
+
+/** Share of exact positions once the boxel's kind is known (measured 99.5 to 100 % in every group, a to h). */
 export const PLACEMENT_EXACT_KNOWN_KIND = 0.99;
 /** A guessed kind that would be exact for fewer systems than this is not shown: too close to a coin toss. */
 export const PLACEMENT_MIN_EXACT = 0.6;
@@ -69,7 +87,7 @@ export const NORMAL_FROM_LY = 22_000;
 export const SCATTER_WITHIN_LY = 4_000;
 
 /** Mass codes whose systems can be placed at all. */
-export const placementKnown = (code: MassCode): boolean => SCATTER_SHARE[code] != null;
+export const placementKnown = (code: MassCode): boolean => code === "h" || SCATTER_SHARE[code] != null;
 
 /**
  * Between 4,000 and 22,000 ly from the centre the kind goes by the zone far more than by the crowding (2026-11-30,
@@ -147,7 +165,7 @@ function zoneScatter(code: MassCode, highest: number, fromCentre: number): numbe
  * likelier kind of a boxel this crowded, and the share of its systems that would then be exact. A wrong kind leaves
  * no system of an a or b boxel in its cell (another grid), and about half of the others' (the ones that roll
  * "anywhere" either way). Null when the mass code is not predicted, the boxel is listed past the measured sizes,
- * or the share is under {@link PLACEMENT_MIN_EXACT}.
+ * or the share is under {@link PLACEMENT_MIN_EXACT}. Mass code h goes by its height alone, so it needs `at`.
  */
 export function likelyBoxelKind(
   code: MassCode,
@@ -157,6 +175,12 @@ export function likelyBoxelKind(
   if (!placementKnown(code) || !(highest >= 0)) return null;
   // g places every system anywhere: its two kinds are one, at any size (owner 2026-11-30: his g boxel listed to 2,608).
   if (code === "g") return { kind: "normal", exact: PLACEMENT_EXACT_KNOWN_KIND };
+  if (code === "h") {
+    if (!at) return null;
+    return inLivingLayer(at[1])
+      ? { kind: "normal", exact: PLACEMENT_EXACT_KNOWN_KIND }
+      : { kind: "scatter", exact: PLACEMENT_EXACT_KNOWN_KIND * H_DEAD_SHARE };
+  }
   let zoned: number | null = null;
   if (at) {
     const fromCentre = Math.hypot(at[0] - CENTRE_X, at[2] - CENTRE_Z);
@@ -180,6 +204,8 @@ const MULTIPLIER = 48271;
 const ROLLS = 25;
 const TRIES = 5;
 const STEPS_PER_LY = 32;
+/** Two places this close are one: some sources round the grid's 1/32 ly to three or four decimals. */
+const HALF_STEP = 1 / 64;
 /** Cells per axis, mass code a to h. */
 const CELLS = [10, 10, 20, 16, 16, 16, 16, 32] as const;
 
@@ -399,10 +425,10 @@ export function predictBoxelPlacement(
     }
     const v = systemRolls(frame.base | (BigInt(n) << frame.shift));
     const phase = agePathOfRolls(v, mc === 0 ? 1 : 0) === "a" ? 7 : 8;
-    // g goes anywhere, always, and so does every system of a scatter boxel; the rest roll for it. The first try's
+    // g and h go anywhere, always, and so does every system of a scatter boxel; the rest roll for it. The first try's
     // cell rolls start at `start`.
-    let tied = mc === 6 || scatter ? false : v[phase - (mc === 0 ? 2 : 3)]! % 100 <= 49;
-    const start = mc === 6 ? phase - 3 : mc === 0 ? phase - 1 : phase - 2;
+    let tied = mc >= 6 || scatter ? false : v[phase - (mc === 0 ? 2 : 3)]! % 100 <= 49;
+    const start = mc === 7 ? phase - (scatter ? 3 : 4) : mc === 6 ? phase - 3 : mc === 0 ? phase - 1 : phase - 2;
     const tiedCell = (s: number) =>
       [0, 1, 2].map((i) => {
         const low = Math.max(0, prev[i]! - 3);
@@ -471,7 +497,7 @@ export function boxelKindFrom(
   const score = (kind: BoxelKind): number => {
     const guess = predictBoxelPositions(frame, upTo, known, kind, notRolled);
     let hits = 0;
-    for (const [n, real] of known) if (!notRolled?.has(n) && guess?.get(n)?.every((v, i) => v === real[i])) hits++;
+    for (const [n, real] of known) if (!notRolled?.has(n) && guess?.get(n)?.every((v, i) => Math.abs(v - real[i]!) < HALF_STEP)) hits++;
     return hits;
   };
   const normal = score("normal");

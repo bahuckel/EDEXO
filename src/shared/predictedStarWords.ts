@@ -77,15 +77,17 @@ function oddsCell(p: PredictedStarDTO): { text: string; short: string } {
 }
 
 const AGE_SEEN_TEXT: Record<NonNullable<PredictedStarDTO["ageSeen"]>, string> = {
-  alive:
-    "The boxel's known systems on path A or old hold living stars, so its age window is a young one and this star should be alive too.",
-  dead: "A known system of the boxel on path A or old holds a black hole or a neutron star, so its age window is an old one: its heavy stars are dead.",
+  alive: "The boxel's age window is a young one, as its known systems or its place in the galaxy show, so this star should be alive too.",
+  dead: "The boxel's age window is an old one, as its known systems show: its heavy stars are dead, all but the ones that are young by their own dice.",
   mixed: "The boxel's known systems on path A or old hold living and dead stars.",
   small:
     "The boxel's known systems on path A or old hold only small stars (K, M, T Tauri …): it replaces its stars, and what stands in their place is a T Tauri star most often.",
   gap: "It is in the void cross, where the game puts a small star in the place of one born this heavy.",
   none: "No known system of the boxel shows its age window, so these are the odds of every such system; a Spansh look-up of the boxel may sharpen them.",
 };
+
+const HERBIG_WHY =
+  "It is born heavy enough for one, and it stays one while its system is under 100 million years old";
 
 /** What a boxel's age window stands on ({@link PredictedStarDTO.agedBy}). */
 const AGED_BY_TEXT: Record<NonNullable<PredictedStarDTO["agedBy"]> | "scans", string> = {
@@ -142,8 +144,8 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
       title: [
         `${how} from the system's address, not seen by anyone.`,
         `What stars with its dice are, as measured: ${oddsText(p)}.`,
+        p.stage === "herbig" ? `${HERBIG_WHY}.` : "",
         wolf && p.sub ? `A Wolf-Rayet star born this heavy is a ${p.sub} most often.` : "",
-        wolf ? "What makes one a Wolf-Rayet and not the same star a little later (an O or B star) is on no roll found." : "",
         p.youngTTauri
           ? "Some such stars are still T Tauri stars (under 212 million years old), and which ones is on no roll found, so it is told as a share: it goes by the distance from Sol and to the nearest nebula (about a fifth of young systems near Sol, 1 % beyond 10,000 ly; next to a nebula more, even where the system's dice say it is not young)."
           : "",
@@ -164,7 +166,7 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
       p.stage === "tTauri" ? "; in mass code e what takes their place is a young T Tauri star, most often" : "";
     const why =
       p.stage === "herbig"
-        ? "Its own roll picks it for a young star, whatever age its dice give otherwise, and it is born heavy enough for a Herbig one"
+        ? HERBIG_WHY
         : p.aged === "kind"
         ? `In this boxel stars this heavy are replaced${by}, as your scans here show${tail}`
         : p.aged === "near"
@@ -186,8 +188,7 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
   }
   const alive = p.alive ?? 1;
   return {
-    text: `${predictedClassText(p)}${mark}`,
-    short: `${predictedClassText(p)}${mark}`,
+    ...(p.odds?.length ? oddsCell(p) : { text: `${predictedClassText(p)}${mark}`, short: `${predictedClassText(p)}${mark}` }),
     title: [
       `${how} from the system's address, not seen by anyone: class ${predictedClassText(p)}${p.aged ? "" : " if the star is still on the main sequence"}.`,
       `${p.cls} is right for about ${pctFine(p.right)} % of such stars${p.sharpened ? `, ${SHARPENED_TEXT[p.sharpened]}` : ""}.`,
@@ -197,7 +198,10 @@ export function predictedStarLabel(p: PredictedStarDTO): { text: string; short: 
       p.likely && !p.sharpened ? "Scan one arrival star of this boxel and the rest of it gets sharper." : "",
       p.aged
         ? `The star should still be itself: ${age} (right for about ${pct(alive)} %).`
-        : `About ${Math.max(1, pct(1 - alive))} % of arrival stars like this one are something else by now (a dead star, a giant, a T Tauri star, a small star in its place).`,
+        : p.odds?.length
+          ? ""
+          : `About ${Math.max(1, pct(1 - alive))} % of arrival stars like this one are something else by now (a dead star, a giant, a T Tauri star, a small star in its place).`,
+      p.odds?.length ? `What stars like it are: ${oddsText(p)}.` : "",
     ]
       .filter(Boolean)
       .join(" "),

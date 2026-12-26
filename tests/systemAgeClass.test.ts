@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { boxelAgeWindows, replacedYoungAge, systemAges, YOUNG_RULE_FROM_MASS } from "../src/shared/stellarClass.js";
+import { boxelAgeWindows, replacedYoungAge, systemAges, VERY_YOUNG_BELOW_MY, YOUNG_RULE_FROM_MASS } from "../src/shared/stellarClass.js";
 import { systemRolls } from "../src/shared/stellarPlacement.js";
 import { planetOddsOf, planetMixOf } from "../src/shared/planetOdds.js";
 import { systemHoldsOf } from "../src/server/systemHolds.js";
 import { holdsWith } from "./helpers/holds.js";
 import { herbigPicked } from "../src/shared/stellarTypes.js";
 import {
-  AGE_FACTORS, ageClassLine, bioOddsByAge, holdsByAge, planetOddsByAge, systemAgeClass, VERY_YOUNG_BELOW_MY,
+  AGE_FACTORS, ageClassLine, bioOddsByAge, holdsByAge, planetOddsByAge, systemAgeClass,
 } from "../src/shared/systemAgeClass.js";
 
 // Addresses of a mass code d (3) or e (4) boxel: the low 3 bits are the mass code, system n sits at n << (44 - 3 × mc).

@@ -7,7 +7,8 @@
 import type { BoxelFrame } from "../shared/stellarPlacement.js";
 import type { BoxelMetal } from "../shared/metallicity.js";
 import type { MassCode } from "../shared/boxelAdvice.js";
-import { ageReading, boxelAgeWindowFrom, boxelAgeWindows, type AgeReading, type AgeWindow, type AgeWindows } from "../shared/stellarClass.js";
+import { ageReading, boxelAgeWindowFrom, boxelAgeWindows, windowKindAt, type AgeReading, type AgeWindow, type AgeWindows } from "../shared/stellarClass.js";
+import { eLivingShare, livingOddsByAge, livingOddsByStar, windowKindOfLiving } from "../shared/stellarLiving.js";
 import { typeReading, windowByTypes, windowsByTypes, type TypeReading } from "../shared/stellarNeighbours.js";
 import { SHARPENED_CODES } from "../shared/stellarScoop.js";
 
@@ -27,6 +28,8 @@ export interface BoxelOthers {
   factor: BoxelMetal | null;
   ages: { n: number; reading: AgeReading }[];
   types: { n: number; reading: TypeReading }[];
+  /** Mass code e: what each known main star says of the boxel being a living one (shared/stellarLiving.ts). */
+  living?: { n: number; odds: number }[];
 }
 
 /** Mass codes whose age window says what a star is by now. */
@@ -45,6 +48,8 @@ export function boxelOthers(frame: BoxelFrame, known: ReadonlyMap<number, string
   for (const [n, star] of known) {
     const reading = typeReading(addressOf(n), frame.code, star);
     if (reading) out.types.push({ n, reading });
+    const odds = frame.code === "e" ? livingOddsByStar(addressOf(n), star) : null;
+    if (odds != null) (out.living ??= []).push({ n, odds });
   }
   return out;
 }
@@ -61,14 +66,16 @@ export function othersWithout(o: BoxelOthers, n: number, ratio: number | null): 
     factor: own ? null : o.factor,
     ages: o.ages.filter((x) => x.n !== n),
     types: o.types.filter((x) => x.n !== n),
+    ...(o.living ? { living: o.living.filter((x) => x.n !== n) } : {}),
   };
 }
 
-/** What one of his own scans says of its boxel's age: its age, and its star's type. */
+/** What one of his own scans says of its boxel's age: its age, its star's type, and (mass code e) living or dead. */
 export interface OwnAge {
   n: number;
   reading: AgeReading | null;
   type: TypeReading | null;
+  living?: number | null;
 }
 export interface BoxelWindow {
   /** The settled window; null while it is not. */
@@ -77,6 +84,20 @@ export interface BoxelWindow {
   windows: AgeWindows | null;
   /** It stands on more than his own ages: on others', or on the types of the boxel's stars. */
   agedBy?: "ages" | "types";
+  /** Mass code e: the chance that the boxel is a living one (shared/stellarLiving.ts). */
+  living?: number;
+}
+
+/** Mass code e: the chance that the boxel is a living one, each system counting once: by its age, else by its star. */
+function livingOf(centreY: number, own: readonly OwnAge[], others: BoxelOthers): number {
+  const by = new Map<number, number>();
+  for (const { n, odds } of others.living ?? []) by.set(n, odds);
+  for (const { n, reading } of others.ages) by.set(n, livingOddsByAge(reading));
+  for (const { n, reading, living } of own) {
+    if (reading) by.set(n, livingOddsByAge(reading));
+    else if (living != null) by.set(n, living);
+  }
+  return eLivingShare(centreY, [...by.values()]);
 }
 
 /**
@@ -91,17 +112,23 @@ export function boxelWindow(code: MassCode, centreY: number, own: readonly OwnAg
     ...own.flatMap((e) => (e.type ? [e.type] : [])),
     ...others.types.filter((o) => !own.some((e) => e.n === o.n)).map((o) => o.reading),
   ];
+  // Mass code e: a high boxel's kind of window goes by what is known of it, not by its height alone.
+  const living = code === "e" ? livingOf(centreY, own, others) : undefined;
+  const kind = living != null ? windowKindOfLiving(living) : undefined;
+  const alive = living != null ? { living } : {};
   const read = (readings: readonly AgeReading[], agedBy?: "ages"): BoxelWindow | null => {
     const window = boxelAgeWindowFrom(code, readings);
-    if (window) return { window: windowByTypes(window, types), windows: null, agedBy };
+    if (window) return { window: windowByTypes(window, types), windows: null, agedBy, ...alive };
     // No settled window: the boxel's height says which kind it is, and one scan is then enough for its base.
-    const open = boxelAgeWindows(code, centreY, readings);
-    const windows = open && windowsByTypes(open, types);
-    return windows && { window: null, windows, agedBy: windows.fromTypes ? "types" : agedBy };
+    const open = boxelAgeWindows(code, centreY, readings, kind);
+    // A living boxel up where most are dead: its age is told by its other stars, not by its height.
+    const told = open && !open.fromScans && open.kind !== windowKindAt(centreY) ? { ...open, fromScans: true, fromTypes: true as const } : open;
+    const windows = told && windowsByTypes(told, types);
+    return windows && { window: null, windows, agedBy: windows.fromTypes ? "types" : agedBy, ...alive };
   };
   return (
     (theirs.length ? read([...mine, ...theirs], "ages") : null) ??
     read(mine) ??
-    (types.length ? read([]) : null) ?? { window: null, windows: null }
+    (types.length || code === "e" ? read([]) : null) ?? { window: null, windows: null, ...alive }
   );
 }

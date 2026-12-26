@@ -4,7 +4,7 @@
  * system is targeted or a route is plotted to it, so the list asks again while it is open and ticks them off.
  */
 import { useEffect, useState } from "react";
-import { fmtLy } from "@shared/format";
+import { fmtLyFull } from "@shared/format";
 import type { WolfRayetListDTO } from "@shared/dto/wolfRayets";
 import { CopySystemButton } from "./CopySystemButton";
 import { jsonOrNull } from "./http";
@@ -12,6 +12,8 @@ import type { Xyz } from "./ExpeditionDrawer";
 
 /** Listed from this chance up: a look on the game's map costs seconds, no flight is needed. */
 const MIN_SHARE = 0.25;
+/** From here the chance is not worth a word. */
+const SURE = 0.95;
 const EVERY_MS = 15_000;
 const CHECKED_SHOWN = 6;
 
@@ -37,12 +39,13 @@ export function ExpeditionWolfRayets({ from, onFly }: { from: Xyz; onFly?: (p: X
     };
   }, [x, y, z]);
   if (!list?.sectors.length) return null;
+  const fly = ([px, py, pz]: readonly [number, number, number]) => onFly?.({ x: px, y: py, z: pz });
   const right = list.checked.filter((c) => c.right).length;
   return (
     <div className="g3d-menu__section" data-testid="g3d-expedition-wolf-rayets">
       <span
         className="g3d-menu__sub"
-        title={`Systems nobody has logged in the sectors' h boxels (one per sector, "Sector AA-A h"), each with a chance of ${Math.round(list.min * 100)} % or more to be there and to be a Wolf-Rayet. h boxels have no known layout: the distance is to the sector's centre, up to ${list.withinLy.toLocaleString("en-US")} ly off.`}
+        title={`Systems nobody has logged in the sectors' h boxels (one per sector, "Sector AA-A h"). The game rolls each system's place and star from its address: of the stars called a Wolf-Rayet this way, more than 99 in 100 are one. Where the list gives a lower chance, the sector is nearly explored and the number may be one the game left out.`}
       >
         Predicted first-discovery Wolf-Rayets · {list.total.toLocaleString("en-US")} in the galaxy, nearest sectors
       </span>
@@ -71,21 +74,22 @@ export function ExpeditionWolfRayets({ from, onFly }: { from: Xyz; onFly?: (p: X
             <button
               type="button"
               className="wr-list__sector"
-              title="Show the sector's centre on the map"
+              title="Show the first one on the map"
               disabled={!onFly}
-              onClick={() => onFly?.({ x: g.centre[0], y: g.centre[1], z: g.centre[2] })}
+              onClick={() => fly(g.systems[0]!.pos)}
             >
               {g.sector} AA-A h
             </button>{" "}
             <span className="dim">
-              · {g.count} listed, about {Math.max(1, Math.round(g.expected))} real · {`≈ ${fmtLy(g.distanceLy)}`.replaceAll(" ", "\u00a0")}
+              · {g.count} nobody has logged
             </span>
             <ul>
               {g.systems.map((s) => (
                 <li key={s.address} className={s.seen ? "wr-list__seen" : undefined}>
                   {s.name} <CopySystemButton system={s.name} />{" "}
                   <span className="dim">
-                    {s.seen ? `✓ the game says ${s.seen}, not logged by anyone` : `· ${Math.round(s.share * 100)} %${s.sub ? ` ${s.sub}` : ""}`}
+                    · {fmtLyFull(s.distanceLy).replaceAll(" ", "\u00a0")}
+                    {s.seen ? ` · ✓ the game says ${s.seen}, not logged by anyone` : s.share < SURE ? ` · ${Math.round(s.share * 100)} %` : ""}
                   </span>
                 </li>
               ))}

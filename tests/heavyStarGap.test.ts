@@ -112,7 +112,7 @@ describe("the strips without heavy stars", () => {
 
   it("lists no Wolf-Rayet there", () => {
     const list = predictedWolfRayets(root)!;
-    expect(list.length).toBeGreaterThan(40000);
+    expect(list.length).toBeGreaterThan(12_000);
     const off = (address: string) => {
       const o = boxelFrame(BigInt(address))!.origin;
       return Math.min(Math.abs(o[0]), Math.abs(o[2]));

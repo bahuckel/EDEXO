@@ -222,7 +222,7 @@ describe("the Main star column", () => {
     expect(show(row({ predictedStar: { cls: "B", right: 0.997, stage: "blackHole", odds: [{ key: "H", share: 0.997 }], ageSeen: "dead" } }))).toBe(
       "≈ black hole",
     );
-    expect(title()).toContain("holds a black hole or a neutron star, so its age window is an old one");
+    expect(title()).toContain("The boxel's age window is an old one, as its known systems show: its heavy stars are dead");
   });
 
   it("names a mass code d giant's likely type and an e Herbig star's own roll", () => {
@@ -241,8 +241,16 @@ describe("the Main star column", () => {
     });
     expect(show(herbig)).toBe("≈ Herbig Ae/Be? 83 %");
     expect(title()).toContain("a Herbig Ae/Be star, a young heavy star not yet on the main sequence (its own roll picks it)");
-    expect(title()).toContain("Its own roll picks it for a young star");
+    expect(title()).toContain("It is born heavy enough for one, and it stays one while its system is under 100 million years old");
     expect(title()).not.toContain("old enough");
+    // Picked, but for most of the ages it can have it is past that: its class first, the Herbig share beside it.
+    const past = row({
+      predictedStar: { cls: "B", right: 0.99, alive: 0.62, likely: true, odds: [{ key: "B", share: 0.62 }, { key: "AeBe", share: 0.33 }] },
+    });
+    expect(show(past)).toBe("≈ B? 62 % · Herbig Ae/Be 33 %");
+    const aged = row({ predictedStar: { ...past.predictedStar!, aged: "base", chance: 0.9 } });
+    expect(show(aged)).toBe("≈ B? 62 % · Herbig Ae/Be 33 %");
+    expect(title()).toContain("What stars like it are: B 62 %, Herbig Ae/Be 33 %.");
   });
 
   it("keeps a recorded star before a prediction, and says when Spansh has no record", () => {

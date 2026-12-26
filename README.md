@@ -125,7 +125,7 @@ systems come from other commanders' records, so first footfall is most likely go
 2D Classic map opens instead.
 
 **What a system nobody has flown holds.** The **Boxels** screen predicts every unflown system of a boxel
-from its address: its position (exact for 99.5–100 % once the boxel's kind is known, mass codes a to g), its
+from its address: its position (exact for 99.5–100 % once the boxel's kind is known, mass codes a to h), its
 arrival star (the class, right for 94–99.6 % of main-sequence stars, or what the star has become by the system's
 age; in f to h the odds of Wolf-Rayet, Herbig, black hole and the rest), a scoop dot (stars it marks scoopable
 were scoopable 99 % of the time on other commanders' scans), what systems like it hold (planets in about two of
@@ -353,8 +353,8 @@ there named it (✓).
   and h boxel of the named sectors for a star or body, nearest first, checks the nearest 20 on Spansh (EDSM
   when Spansh is down) and puts the best one on the HUD. A star hunt weighs each boxel's height (from 1,024 ly
   off the plane the heavy stars are dead: mass code d neutron stars 7 % in the disc, 42 % out there). Looking for
-  a Wolf-Rayet lists the nearest sectors with **predicted first-discovery Wolf-Rayets** (30,600 at 50 % and more,
-  about six in ten of them real), with the likeliest names to copy.
+  a Wolf-Rayet lists the nearest **predicted Wolf-Rayets nobody has logged** (about 12,300 in the galaxy, nearly all of
+  them real), each with its place and distance.
   **Known bodies** (while EDEXO-API offers it) lists the bodies other commanders have scanned that, by the newest
   scan's word, nobody has walked on yet, valued by EDEXO's own predictor at five times for the first footfall and
   ranked per jump; a body no scan said anything about is marked unknown. A genus filter keeps the bodies where it is

@@ -10,22 +10,20 @@ export interface PredictedWolfRayet {
   sub: string | null;
   /** Birth mass, 1/256 solar masses (the subtype goes by it). */
   birthMass: number;
-  /** The sector's centre: the system is up to `withinLy` from it. */
-  centre: Vec3;
+  /** Where it is (shared/stellarPlacement.ts): exact for all but one in a thousand. */
+  pos: Vec3;
+  distanceLy: number;
   /** The class the game gave when he targeted it or plotted a route through it: a Wolf-Rayet, not flown to yet. */
   seen?: string;
 }
 
 export interface WolfRayetSector {
   sector: string;
-  /** To the sector's centre, light years. */
+  /** To its nearest listed system, light years. */
   distanceLy: number;
-  centre: Vec3;
   /** Its systems with a share of the asked minimum or more. */
   count: number;
-  /** How many of them should be Wolf-Rayets: their shares added up. */
-  expected: number;
-  /** The likeliest of them, seen ones first, then by share and number. */
+  /** The nearest of them, seen ones first. */
   systems: PredictedWolfRayet[];
 }
 
@@ -39,7 +37,6 @@ export interface WolfRayetCheck {
 
 export interface WolfRayetListDTO {
   min: number;
-  withinLy: number;
   /** Such systems in the whole galaxy. */
   total: number;
   sectors: WolfRayetSector[];

@@ -161,7 +161,7 @@ const HOW: readonly { what: string; short: string; long: string }[] = [
     what: "Age",
     short: "by the boxel's age window, read at its low corner",
     long:
-      "A star's age decides whether it is still itself, a giant, a dead star, or a young T Tauri or Herbig star. The window of ages a boxel can hold goes by its place: read at the boxel's low corner, \"disc\" within 1,000 ly of the galactic plane and \"wide\" beyond, with rows of its own for the big mass codes f, g and h. Your own scans of a boxel tighten its window; where you have none, the ages other commanders scanned there (in the neutron stars download) and the types of its known stars do.",
+      "A star's age decides whether it is still itself, a giant, a dead star, or a young T Tauri or Herbig star. The window of ages a boxel can hold goes by its place: read at the boxel's low corner, \"disc\" within 1,000 ly of the galactic plane and \"wide\" beyond, with rows of its own for the big mass codes f, g and h. Beyond it about one mass code e boxel in four is a young one all the same, which one known system shows. Your own scans of a boxel tighten its window; where you have none, the ages other commanders scanned there (in the neutron stars download) and the types of its known stars do.",
   },
   {
     what: "T Tauri",
@@ -179,7 +179,7 @@ const HOW: readonly { what: string; short: string; long: string }[] = [
     what: "Big stars",
     short: "e to h: Herbig, Wolf-Rayet, black hole, O, B",
     long:
-      "Mass code e: a Herbig roll and enough birth mass make a Herbig star. Mass codes f to h: the likeliest type with its share, and a rare one that is not the likeliest. Mass code a: no class, only \"not scoopable\" where the birth mass says so.",
+      "Mass code e: a Herbig roll and enough birth mass make a Herbig star while its system is under 100 million years old. Mass code h: told whole once one system of the boxel is known, Wolf-Rayet stars too. Mass codes f and g: the likeliest type with its share, and a rare one that is not the likeliest. Mass code a: no class, only \"not scoopable\" where the birth mass says so.",
   },
   {
     what: "Scoop dot",
