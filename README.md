@@ -353,8 +353,9 @@ there named it (✓).
   and h boxel of the named sectors for a star or body, nearest first, checks the nearest 20 on Spansh (EDSM
   when Spansh is down) and puts the best one on the HUD. A star hunt weighs each boxel's height (from 1,024 ly
   off the plane the heavy stars are dead: mass code d neutron stars 7 % in the disc, 42 % out there). Looking for
-  a Wolf-Rayet lists the nearest **predicted Wolf-Rayets nobody has logged** (about 12,300 in the galaxy, nearly all of
-  them real), each with its place and distance.
+  a Wolf-Rayet lists the nearest **predicted Wolf-Rayets that Spansh does not have** (about 12,300 in the galaxy, nearly
+  all of them real), each with its place and distance. Plot a route to one and EDEXO asks EDSM and Spansh whether
+  someone has logged it already.
   **Known bodies** (while EDEXO-API offers it) lists the bodies other commanders have scanned that, by the newest
   scan's word, nobody has walked on yet, valued by EDEXO's own predictor at five times for the first footfall and
   ranked per jump; a body no scan said anything about is marked unknown. A genus filter keeps the bodies where it is

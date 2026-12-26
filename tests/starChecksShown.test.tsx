@@ -43,8 +43,8 @@ const list: WolfRayetListDTO & { ok: boolean } = {
   min: 0.25,
   total: 40_000,
   checked: [
-    { name: "Testu AA-A h4", starClass: "WNC", right: true },
-    { name: "Testu AA-A h9", starClass: "O", right: false },
+    { name: "Testu AA-A h4", address: "1", starClass: "WNC", right: true },
+    { name: "Testu AA-A h9", address: "9", starClass: "O", right: false },
   ],
   sectors: [
     {
@@ -52,7 +52,7 @@ const list: WolfRayetListDTO & { ok: boolean } = {
       distanceLy: 1500,
       count: 12,
       systems: [
-        { ...system, name: "Testu AA-A h4", share: 1, sub: "WNC", seen: "WNC" },
+        { ...system, name: "Testu AA-A h4", share: 1, sub: "WNC", seen: "WNC", logged: { edsm: { state: "none" }, spansh: { state: "none" } } },
         { ...system, name: "Testu AA-A h7", address: "2", share: 0.41, distanceLy: 1503 },
         { ...system, name: "Testu AA-A h8", address: "3", share: 0.98 },
       ],
@@ -68,8 +68,8 @@ describe("the Wolf-Rayet list", () => {
     expect(host.querySelector('[data-testid="wolf-rayets-checked"]')!.textContent).toBe(
       "1 of 2 you checked was a Wolf-Rayet: Testu AA-A h4 ✓ WNC, Testu AA-A h9 ✗ O",
     );
-    expect(host.querySelector(".wr-list__seen")!.textContent).toContain("the game says WNC, not logged by anyone");
-    expect(host.textContent).toContain("12 nobody has logged");
+    expect(host.querySelector(".wr-list__seen")!.textContent).toContain("the game says WNC, not on EDSM or Spansh");
+    expect(host.textContent).toContain("12 not on Spansh");
     // Each with its own distance; the chance only where it is not nearly sure.
     const lines = [...host.querySelectorAll(".wr-list ul li")].map((li) => li.textContent!.replaceAll("\u00a0", " "));
     expect(lines[1]).toContain("1,503 ly · 41 %");
@@ -87,6 +87,33 @@ describe("the Wolf-Rayet list", () => {
     await act(async () => vi.advanceTimersByTimeAsync(15_000));
     expect(asked).toHaveLength(2);
     expect(host.querySelector('[data-testid="wolf-rayets-checked"]')).not.toBeNull();
+  });
+});
+
+describe("a plotted Wolf-Rayet somebody has logged", () => {
+  const [group] = list.sectors;
+  const withLogged = (edsm: "asking" | "known", count: number): typeof list => {
+    const logged = { edsm: { state: edsm, ...(edsm === "known" ? { by: "Jameson", on: "2020-07-23" } : {}) }, spansh: { state: "none" as const } };
+    return {
+      ...list,
+      checked: list.checked.map((c) => (c.right ? { ...c, logged } : c)),
+      sectors: [{ ...group!, count, systems: [{ ...group!.systems[0]!, logged }] }],
+    };
+  };
+  it("is asked about again soon, then says who logged it and is not counted", async () => {
+    answer = withLogged("asking", 1);
+    await show(<ExpeditionWolfRayets from={{ x: 0, y: 0, z: 0 }} />);
+    expect(host.querySelector(".wr-list__seen")!.textContent).toContain("the game says WNC, not on Spansh, asking EDSM…");
+    answer = withLogged("known", 0);
+    await act(async () => vi.advanceTimersByTimeAsync(2_000));
+    expect(asked).toHaveLength(2);
+    expect(host.querySelector(".wr-list__seen")).toBeNull();
+    expect(host.querySelector(".wr-list__taken")!.textContent).toContain("already logged: EDSM (Jameson, 2020-07-23), not on Spansh");
+    expect(host.querySelector(".wr-list > li > .dim")).toBeNull();
+    expect(host.querySelector('[data-testid="wolf-rayets-checked"]')!.textContent).toContain("Testu AA-A h4 ✓ WNC (already logged), Testu");
+    // Answered: back to the slow pace.
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(asked).toHaveLength(2);
   });
 });
 

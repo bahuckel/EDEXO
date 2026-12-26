@@ -11,6 +11,7 @@ import { loadBioIndexAsync, TIER_BODIES_KNOWN, TIER_CODEX, TIER_DSS, TIER_FSS } 
 import { galaxySystemSpecies, galaxySystemValues } from "../galaxyValueSearch.js";
 import { findPlottedSystems, plottedSystems } from "../navRouteLog.js";
 import { systemFromName } from "../systemFromName.js";
+import { systemLogged } from "../systemLogged.js";
 import { checkWolfRayets, nearestWolfRayets, type SeenStar } from "../wolfRayetList.js";
 import type { WolfRayetListDTO } from "../../shared/dto/wolfRayets.js";
 import { plottedTag } from "../../shared/plottedTag.js";
@@ -152,7 +153,8 @@ export function registerGalaxyMapRoutes(app: express.Express, opts: HttpServerOp
     Predicted first-discovery Wolf-Rayet stars (server/wolfRayetList.ts): the nearest sectors to `x,y,z` (else where he
     is) with systems of a share of `min` or more (default 0.25), `limit` sectors (default 8, at most 50) with their
     nearest few, how many such systems the galaxy holds, and the predictions the game has answered since: every star
-    he targeted, plotted a route through or visited.
+    he targeted, plotted a route through or visited. Of those listed, and of the ones on his route now, EDSM and Spansh
+    are asked whether they have them; the answers are in the next reply.
   */
   app.get("/api/galaxy/wolf-rayets", (req, res) => {
     const num = (v: unknown) => (v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
@@ -171,9 +173,18 @@ export function registerGalaxyMapRoutes(app: express.Express, opts: HttpServerOp
       const name = store!.visitedSystems.get(address);
       if (name) seen.push({ name, starClass });
     }
-    const found = nearestWolfRayets(getProjectRoot(), from, min, limit, { seen, visited: (a) => !!store?.visitedSystems.has(a) });
+    const plotted = new Set((store?.liveNavRoute ?? []).map((w) => w.systemAddress));
+    if (store?.fsdTarget) plotted.add(store.fsdTarget.systemAddress);
+    const visited = (a: number) => !!store?.visitedSystems.has(a);
+    const logged = (a: string) => systemLogged.answer(a);
+    const found = nearestWolfRayets(getProjectRoot(), from, min, limit, { seen, visited, logged, plotted: (a) => plotted.has(a) });
     if (!found) return void res.json({ ok: false, error: "The Wolf-Rayet table is not in this build." });
-    const list: WolfRayetListDTO = { min, ...found, checked: checkWolfRayets(getProjectRoot(), seen) };
+    const checked = checkWolfRayets(getProjectRoot(), seen);
+    const listed = found.sectors.flatMap((g) => g.systems).filter((s) => s.seen);
+    const onRoute = checked.filter((c) => c.right && plotted.has(Number(c.address)) && !visited(Number(c.address)));
+    void systemLogged.request([...onRoute, ...listed]);
+    for (const s of [...listed, ...checked]) s.logged = logged(s.address);
+    const list: WolfRayetListDTO = { min, ...found, checked };
     res.json({ ok: true, ...list });
   });
 

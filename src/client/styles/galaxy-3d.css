@@ -2166,3 +2166,6 @@
 .wr-list__seen {
   color: var(--ok, #6fdc8c);
 }
+.wr-list__taken {
+  color: var(--warn, #e8b04b);
+}

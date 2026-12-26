@@ -7,12 +7,15 @@
  * left are gaps).
  *
  * The game's galaxy map tells the star's class to whoever targets the system or plots a route to it, and the journal and
- * NavRoute.json repeat it: {@link checkWolfRayets}.
+ * NavRoute.json repeat it: {@link checkWolfRayets}. From then on EDSM and Spansh are asked whether they have the system
+ * (server/systemLogged.ts): the shipped list is as old as its build and has nothing that is on EDSM alone.
  */
 import type { Vec3 } from "../shared/boxelOrder.js";
 import { boxelFrame, predictBoxelPlacement, type BoxelFrame, type BoxelPlacement } from "../shared/stellarPlacement.js";
 import { hExplored, hGone, hStarOdds } from "../shared/stellarTypes.js";
+import type { SystemLogged } from "../shared/dto/systemLogged.js";
 import type { PredictedWolfRayet, WolfRayetCheck, WolfRayetSector } from "../shared/dto/wolfRayets.js";
+import { someoneLogged } from "../shared/systemLoggedWords.js";
 import { nebulaNumbersIn } from "./nebulaNumbers.js";
 import { developerNumbersIn } from "./developerPopulatedSystems.js";
 import { cubeTouchesBubble } from "../shared/bubble.js";
@@ -31,7 +34,7 @@ interface Sector {
 }
 
 /** An unknown number whose star should be a Wolf-Rayet, before its place is worked out. */
-export type WolfRayetName = Omit<PredictedWolfRayet, "pos" | "distanceLy" | "seen">;
+export type WolfRayetName = Omit<PredictedWolfRayet, "pos" | "distanceLy" | "seen" | "logged">;
 
 /** Listed from this share up. */
 const LISTED_FROM = 0.1;
@@ -106,11 +109,20 @@ export function checkWolfRayets(root: string, seen: Iterable<SeenStar>): WolfRay
   for (const s of seen) {
     const at = s.starClass ? sectorOf(s.name) : null;
     if (!at || at.n > MAX_NUMBER || at.sector.skip.has(at.n)) continue;
+    const address = addressOf(at.sector, at.n);
     const after = placementOf(at.sector, Math.max(at.n, at.sector.box.highest)).after.get(at.n) ?? null;
-    if (hStarOdds(addressOf(at.sector, at.n), at.sector.box.verdict, null, after).odds[0]?.key !== "W") continue;
-    out.set(s.name.toLowerCase(), { name: s.name, starClass: s.starClass, right: isWolfRayet(s.starClass) });
+    if (hStarOdds(address, at.sector.box.verdict, null, after).odds[0]?.key !== "W") continue;
+    out.set(s.name.toLowerCase(), { name: s.name, address: String(address), starClass: s.starClass, right: isWolfRayet(s.starClass) });
   }
   return [...out.values()].sort((a, b) => Number(b.right) - Number(a.right) || a.name.localeCompare(b.name, "en", { numeric: true }));
+}
+
+export interface WolfRayetsAsked {
+  perSector?: number;
+  seen?: Iterable<SeenStar>;
+  visited?: (address: number) => boolean;
+  logged?: (address: string) => SystemLogged | undefined;
+  plotted?: (address: number) => boolean;
 }
 
 /** From `from` to the nearest point of a boxel: no system of it is closer. */
@@ -121,23 +133,26 @@ const toCube = (from: Vec3, f: BoxelFrame): number =>
  * The nearest sectors to `from` with predicted Wolf-Rayets of `minShare` or more (`limit` sectors by their nearest one,
  * each with its `perSector` nearest), and how many such systems the galaxy holds. `seen`: stars he knows; one that is no
  * Wolf-Rayet leaves the list, one that is comes first in its sector. `visited`: systems he has been to, off the list.
+ * `logged`: what EDSM and Spansh say of a seen one. One of them having it is no first discovery: it is not counted, and
+ * it is listed only while he has it `plotted`, to say so.
  */
 export function nearestWolfRayets(
   root: string,
   from: Vec3,
   minShare: number,
   limit: number,
-  { perSector = 4, seen = [], visited }: { perSector?: number; seen?: Iterable<SeenStar>; visited?: (address: number) => boolean } = {},
+  { perSector = 4, seen = [], visited, logged, plotted }: WolfRayetsAsked = {},
 ): { total: number; sectors: WolfRayetSector[] } | null {
   const all = predictedWolfRayets(root);
   if (!all) return null;
   const classOf = new Map<string, string>();
   for (const s of seen) if (s.starClass && / AA-A h\d+$/i.test(s.name)) classOf.set(s.name.toLowerCase(), s.starClass);
+  const taken = (s: WolfRayetName): boolean => classOf.has(s.name.toLowerCase()) && someoneLogged(logged?.(s.address));
   const listed = (s: WolfRayetName): boolean => {
     const told = classOf.size ? classOf.get(s.name.toLowerCase()) : undefined;
-    return (told ? isWolfRayet(told) : s.share >= minShare) && !visited?.(Number(s.address));
+    return (told ? isWolfRayet(told) : s.share >= minShare) && !visited?.(Number(s.address)) && (!taken(s) || !!plotted?.(Number(s.address)));
   };
-  const total = all.reduce((n, s) => n + (listed(s) ? 1 : 0), 0);
+  const total = all.reduce((n, s) => n + (listed(s) && !taken(s) ? 1 : 0), 0);
   // Placing a sector takes a moment, so only those are that can still hold one of the nearest.
   const near = [...cache!.sectors.values()].map((s) => ({ s, atLeast: toCube(from, s.frame) })).sort((a, b) => a.atLeast - b.atLeast);
   const sectors: WolfRayetSector[] = [];
@@ -157,7 +172,7 @@ export function nearestWolfRayets(
     sectors.push({
       sector: s.box.sector,
       distanceLy: systems[0]!.distanceLy,
-      count: systems.length,
+      count: systems.filter((w) => !taken(w)).length,
       systems: systems.sort((a, b) => Number(!!b.seen) - Number(!!a.seen)).slice(0, perSector),
     });
     sectors.sort((a, b) => a.distanceLy - b.distanceLy || b.count - a.count);

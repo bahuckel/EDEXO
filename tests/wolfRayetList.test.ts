@@ -119,6 +119,28 @@ describe("what the game has told him", () => {
     expect(near([], (a) => a === Number(second!.address)).systems.some((s) => s.name === second!.name)).toBe(false);
   });
 
+  it("shows one that EDSM or Spansh has only while he has it plotted, and never counts it", () => {
+    const seen = [{ name: first!.name, starClass: "WO" }];
+    const at = { from: first!.pos, address: Number(first!.address) };
+    const ask = (state: "known" | "none", plotted: boolean) =>
+      nearestWolfRayets(root, at.from, 0.9, 1, {
+        seen,
+        logged: (a) => (a === first!.address ? { edsm: { state }, spansh: { state: "none" } } : undefined),
+        plotted: (a) => plotted && a === at.address,
+      })!;
+    const free = ask("none", true);
+    const taken = ask("known", true);
+    const left = ask("known", false);
+    expect(free.sectors[0]!.systems[0]!.name).toBe(first!.name);
+    expect(taken.sectors[0]!.systems[0]!.name).toBe(first!.name);
+    expect(left.sectors[0]!.systems.some((s) => s.name === first!.name)).toBe(false);
+    expect(taken.sectors[0]!.count).toBe(free.sectors[0]!.count - 1);
+    expect([taken.total, left.total]).toEqual([free.total - 1, free.total - 1]);
+    // One the game has not named is not asked about, so an answer for it changes nothing.
+    const unseen = nearestWolfRayets(root, at.from, 0.9, 1, { logged: () => ({ edsm: { state: "known" }, spansh: { state: "none" } }) })!;
+    expect(unseen.total).toBe(nearestWolfRayets(root, at.from, 0.9, 1)!.total);
+  });
+
   it("scores the predictions he checked: only the stars it calls a Wolf-Rayet", () => {
     const seen = [
       { name: first!.name, starClass: "O" },
@@ -140,5 +162,6 @@ describe("what the game has told him", () => {
       ]),
     );
     expect(checkWolfRayets(root, seen)).toHaveLength(3);
+    expect(checkWolfRayets(root, seen).find((c) => c.name === second!.name)!.address).toBe(second!.address);
   });
 });
