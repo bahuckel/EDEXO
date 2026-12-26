@@ -4,8 +4,8 @@
  * Each list is empty until asked; once fetched, the server keeps it current (dataAutoRefresh.ts).
  */
 import { withTransition } from "./motion";
+import { ModalHead } from "./ui/ModalHead";
 import { useModal, useScreenRole } from "./ui/useModal";
-import { X } from "lucide-react";
 import {
   CARRIERS_STATIONS_TITLE,
   CarriersStationsBody,
@@ -26,23 +26,24 @@ export function CarriersModal({ onClose }: { onClose: () => void }) {
         aria-label={CARRIERS_STATIONS_TITLE}
         onClick={(ev) => ev.stopPropagation()}
       >
-        <header className="fdb-head">
-          <div>
-            <h2 className="fdb-title">{CARRIERS_STATIONS_TITLE}</h2>
-            <CarriersStationsTabs tab={tab} setTab={setTab} />
-            <p className="dim fdb-sub" hidden={tab !== "carriers"}>
-              Fleet carriers near you, from{" "}
-              <a className="carriers-source-link" href="https://edastro.com" target="_blank" rel="noreferrer">
-                EDAstro
-              </a>
-              . Positions are <strong>last sightings</strong>, not live — a carrier is only reported when
-              someone aboard it is running a journal uploader.
-            </p>
-          </div>
-          <button type="button" className="modal-close" onClick={() => withTransition(onClose)} aria-label="Close">
-            <X size={18} strokeWidth={2} aria-hidden="true" />
-          </button>
-        </header>
+        <ModalHead
+          title={CARRIERS_STATIONS_TITLE}
+          onClose={onClose}
+          helpTitle="Where these come from"
+          help={
+            tab === "carriers" ? (
+              <p>
+                Fleet carriers near you, from{" "}
+                <a className="carriers-source-link" href="https://edastro.com" target="_blank" rel="noreferrer">
+                  EDAstro
+                </a>
+                . Positions are <strong>last sightings</strong>, not live — a carrier is only reported when
+                someone aboard it is running a journal uploader.
+              </p>
+            ) : null
+          }
+        />
+        <CarriersStationsTabs tab={tab} setTab={setTab} />
         <CarriersStationsBody tab={tab} closePopup={onClose} />
       </div>
     </div>

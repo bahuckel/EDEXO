@@ -14,10 +14,14 @@ import { parseBoxel } from "../shared/boxel.js";
 import { systemMetalOf, type BoxelMetal } from "../shared/metallicity.js";
 import { boxelHeliumOf, loadHeliumTable, systemHeliumOf } from "./boxelHelium.js";
 import { fileMetalOf, HELIUM_METAL_CODES, loadMetalTable } from "./boxelMetal.js";
+import { lookedUpIn, plottedPerBoxel } from "./boxelPositions.js";
 import { runSliced } from "./sliced.js";
 import { boxelMetalFor } from "./systemMetal.js";
 
-/** What his scans say of a boxel, kept until he has visited or scanned more there: placing its systems is the slow part. */
+/**
+ * What his scans say of a boxel, kept until he has visited or scanned more there, or more of its systems have a known
+ * position (it may settle the boxel's kind): placing them is the slow part.
+ */
 const memo = new Map<string, { stamp: string; mine: BoxelMetal | null }>();
 
 const r2 = (x: number): number => Math.round(x * 100) / 100;
@@ -47,11 +51,12 @@ export function* visitedMetalSteps(store: GameStateStore, root: string): Generat
     const boxel = byBoxel.get(b.prefix) ?? byBoxel.set(b.prefix, { code: b.massCode, list: [] }).get(b.prefix)!;
     boxel.list.push([addr, name]);
   }
+  const plotted = plottedPerBoxel();
   for (const [prefix, { list }] of byBoxel) {
     yield;
     const [addr, name] = list.find(([a]) => Number.isSafeInteger(a)) ?? list[0]!;
     const got = boxelMetalFor(store, root, name, addr, here, list, (stamp, make) => {
-      const now = `${list.length}|${stamp}`;
+      const now = `${list.length}|${plotted.get(prefix) ?? 0}|${lookedUpIn(prefix)}|${stamp}`;
       const had = memo.get(prefix);
       if (had?.stamp === now) return had.mine;
       const mine = make();

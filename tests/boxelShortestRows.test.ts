@@ -29,6 +29,7 @@ describe("the Boxels table in the shortest order", () => {
         ["a", short],
         ["b", plain],
       ]),
+      orders: new Map([["a", short.order!]]),
       order: new Map([
         ["a", 0],
         ["b", 1],

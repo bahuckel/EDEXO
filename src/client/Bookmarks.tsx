@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { withTransition } from "./motion";
 import { showPickedSystem } from "./tabs/tabStore";
 import { type BookmarkRowDTO, type BookmarksListDTO } from "@shared/bookmarks";
+import { ModalHead } from "./ui/ModalHead";
 import { useModal, useScreenRole } from "./ui/useModal";
 import { LoadingNote } from "./ui/Loading";
 import { CopySystemButton } from "./CopySystemButton";
@@ -17,7 +18,6 @@ import { BookmarkEditor, removeBookmark } from "./BookmarkButton";
 import { fmtLyAway } from "@shared/format";
 import { usePullToRefresh } from "./ui/usePullToRefresh";
 import { sendJson } from "./http";
-import { X } from "lucide-react";
 import { EmptyState } from "./ui/EmptyState";
 import { useConfirm, useToast } from "./ui/feedback";
 
@@ -107,18 +107,17 @@ export function BookmarksModal({
         aria-label="Bookmarks"
         onClick={(ev) => ev.stopPropagation()}
       >
-        <header className="fdb-head">
-          <div>
-            <h2 className="fdb-title">Bookmarks</h2>
-            <p className="dim fdb-sub">
+        <ModalHead
+          title="Bookmarks"
+          onClose={onClose}
+          helpTitle="What is kept here"
+          help={
+            <p>
               Systems you marked with the ☆ beside a system&apos;s name, with their tags and notes. Kept on
               this PC.
             </p>
-          </div>
-          <button type="button" className="modal-close" onClick={() => withTransition(onClose)} aria-label="Close">
-            <X size={18} strokeWidth={2} aria-hidden="true" />
-          </button>
-        </header>
+          }
+        />
 
         {editing ? (
           <BookmarkEditor

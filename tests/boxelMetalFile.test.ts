@@ -4,13 +4,13 @@
  * left out, and the metallicity look-up reading the downloaded file in place of the shipped one.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { downloadMetalFile, metalFileSha, metalFileStatus, metalFullFilePath, probeMetalFileRelease, resetMetalFileRelease } from "../src/server/boxelMetalFile.js";
-import { clearMetalTable, fileMetalOf, loadMetalTable } from "../src/server/boxelMetal.js";
+import { clearMetalTable, fileMetalOf, loadMetalTable, metalIndexPath, parseMetalTable } from "../src/server/boxelMetal.js";
 
 /** A boxel-metal file with one code-d boxel (key 5, factor byte 170 → 0.95 + 170 × 0.0003 = 1.001, 2 witnesses). */
 function tinyFile(boxels = 1): Buffer {
@@ -38,9 +38,10 @@ afterAll(() => {
 });
 beforeEach(() => {
   resetMetalFileRelease();
+  clearMetalTable();
   rmSync(metalFullFilePath(), { force: true });
   rmSync(`${metalFullFilePath()}.sha256`, { force: true });
-  clearMetalTable();
+  rmSync(metalIndexPath(true), { force: true });
 });
 
 function fakeFetch(file: Buffer, sha: string, boxels = 1): typeof fetch {
@@ -144,5 +145,99 @@ describe("the full metallicity file", () => {
     writeFileSync(metalFullFilePath(), "not a metal file");
     clearMetalTable();
     expect(loadMetalTable(path.join(__dirname, ".."))?.from).toBe("eddn");
+  });
+});
+
+/** A boxel-metal file of `n` boxels for each of two mass codes, their keys 1 to 300 apart, and what each holds. */
+function longFile(n: number, shift = 0): { file: Buffer; holds: [code: number, key: number, factor: number, witnesses: number][] } {
+  const meta = Buffer.from(JSON.stringify({ q: 0.0003, min: 0.95, boxels: 2 * n }), "utf8");
+  const head = Buffer.alloc(16);
+  head.write("EDEXOMET", 0, "latin1");
+  head.writeUInt32LE(1, 8);
+  head.writeUInt32LE(meta.length, 12);
+  const body: number[] = [];
+  const holds: [number, number, number, number][] = [];
+  for (const code of [2, 3]) {
+    const count = Buffer.alloc(4);
+    count.writeUInt32LE(n);
+    body.push(code, ...count);
+    let key = 0;
+    for (let i = 0; i < n; i++) {
+      let gap = 1 + ((i * 7919 + code) % 300);
+      key += gap;
+      const f = (i * 31 + shift) % 256;
+      const w = 1 + (i % 200);
+      holds.push([code, key, Math.round((0.95 + f * 0.0003) * 10000) / 10000, w]);
+      for (; gap >= 128; gap = Math.floor(gap / 128)) body.push((gap % 128) | 0x80);
+      body.push(gap, f, w);
+    }
+  }
+  return { file: Buffer.concat([head, meta, Buffer.from(body)]), holds };
+}
+
+describe("the file read from the disk by its kept index", () => {
+  const root = path.join(__dirname, "..");
+  const put = (file: Buffer) => {
+    clearMetalTable();
+    mkdirSync(path.dirname(metalFullFilePath()), { recursive: true });
+    writeFileSync(metalFullFilePath(), file);
+  };
+
+  it("answers for every boxel of it, and for none between them, as the file held whole does", () => {
+    const { file, holds } = longFile(3000);
+    put(file);
+    for (const table of [parseMetalTable(file, true), loadMetalTable(root)!]) {
+      expect(table.from).toBe("spansh");
+      const have = new Set(holds.map(([code, key]) => `${code}:${key}`));
+      let wrong = 0;
+      for (const [code, key, factor, witnesses] of holds) {
+        const got = fileMetalOf(table, code, key);
+        if (got?.factor !== factor || got.witnesses !== witnesses) wrong++;
+        if (!have.has(`${code}:${key + 1}`) && fileMetalOf(table, code, key + 1)) wrong++;
+      }
+      expect(wrong).toBe(0);
+      expect(fileMetalOf(table, 4, holds[0]![1])).toBeNull();
+    }
+  });
+
+  it("walks the file once: the next start reads the kept index", () => {
+    const { file, holds } = longFile(600);
+    put(file);
+    expect(loadMetalTable(root)!.codes.get(3)!.count).toBe(600);
+    const made = statSync(metalIndexPath(true)).mtimeMs;
+    clearMetalTable();
+    const again = loadMetalTable(root)!;
+    expect(statSync(metalIndexPath(true)).mtimeMs).toBe(made);
+    const [code, key, factor] = holds.at(-1)!;
+    expect(fileMetalOf(again, code, key)?.factor).toBe(factor);
+  });
+
+  it("makes the index again for another file, and for a broken one", () => {
+    put(longFile(600).file);
+    loadMetalTable(root);
+    const other = longFile(700, 9);
+    put(other.file);
+    const [code, key, factor] = other.holds.at(-1)!;
+    expect(fileMetalOf(loadMetalTable(root), code, key)?.factor).toBe(factor);
+    clearMetalTable();
+    const whole = readFileSync(metalIndexPath(true));
+    writeFileSync(metalIndexPath(true), whole.subarray(0, whole.length - 10));
+    expect(fileMetalOf(loadMetalTable(root), code, key)?.factor).toBe(factor);
+    expect(readFileSync(metalIndexPath(true)).equals(whole)).toBe(true);
+    clearMetalTable();
+    writeFileSync(metalIndexPath(true), "not an index");
+    expect(fileMetalOf(loadMetalTable(root), code, key)?.factor).toBe(factor);
+  });
+
+  it("a download takes the place of the file while it is read", async () => {
+    const old = longFile(600);
+    put(old.file);
+    const table = loadMetalTable(root)!;
+    expect(fileMetalOf(table, 2, old.holds[0]![1])).not.toBeNull();
+    const newer = longFile(900, 40);
+    await downloadMetalFile(clearMetalTable, fakeFetch(newer.file, createHash("sha256").update(newer.file).digest("hex"), 1800));
+    expect(metalFileStatus()).toMatchObject({ present: true, boxels: 1800, error: null });
+    const [code, key, factor] = newer.holds.at(-1)!;
+    expect(fileMetalOf(loadMetalTable(root), code, key)?.factor).toBe(factor);
   });
 });

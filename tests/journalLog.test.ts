@@ -2,7 +2,7 @@ import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { fitLine, groupRows } from "../src/client/SessionLogModal.js";
+import { fitLine, groupRows, sameLogRow } from "../src/client/SessionLogModal.js";
 import { ICON_KEYS } from "../src/client/sessionLogIcons.js";
 import {
   HIDDEN_EVENTS,
@@ -311,5 +311,31 @@ describe("the session log's journal list", () => {
     } finally {
       rmSync(d4, { recursive: true, force: true });
     }
+  });
+});
+
+describe("which rows of the log are drawn again when a new line comes in", () => {
+  const line = (id: string, at: string, text: string) =>
+    ({ id, at, event: "Scan", label: "Scan", cat: "exploration", icon: "scan", text }) as unknown as Parameters<typeof groupRows>[0][number];
+  const same = { open: false, fresh: false, budget: 120, onToggle: () => {}, onClose: () => {} };
+  const old = [line("b", "2026-01-02T10:00:05Z", "Body 2"), line("a", "2026-01-02T10:00:01Z", "Body 1")];
+  const rowsOf = (lines: typeof old) => groupRows(lines).flatMap((g) => g.rows);
+
+  it("only the ones that differ: a line that came in leaves the rest as they are", () => {
+    const [b, a] = rowsOf(old);
+    const [, b2, a2] = rowsOf([line("c", "2026-01-02T10:00:09Z", "Body 3"), ...old]);
+    expect(b2).not.toBe(b);
+    expect(sameLogRow({ ...same, row: b! }, { ...same, row: b2! })).toBe(true);
+    expect(sameLogRow({ ...same, row: a! }, { ...same, row: a2! })).toBe(true);
+    expect(sameLogRow({ ...same, row: a! }, { ...same, row: b! })).toBe(false);
+  });
+
+  it("a burst that grows, a row opened, a new width or the end of the flash", () => {
+    const row = rowsOf(old)[1]!;
+    const burst = rowsOf([old[0]!, old[1]!, line("a2", "2026-01-02T10:00:01Z", "Body 9")])[1]!;
+    expect(burst.id).toBe(row.id);
+    expect(sameLogRow({ ...same, row }, { ...same, row: burst })).toBe(false);
+    for (const change of [{ open: true }, { fresh: true }, { budget: 80 }])
+      expect(sameLogRow({ ...same, row }, { ...same, row, ...change })).toBe(false);
   });
 });

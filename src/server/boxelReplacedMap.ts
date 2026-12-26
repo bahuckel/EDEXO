@@ -102,52 +102,60 @@ const cellKey = (x: number, y: number, z: number) =>
 export function parseReplacedTable(buf: Buffer): ReplacedTable {
   const { meta, at } = readBoxelHeader(buf, MAGIC, "boxel-replaced");
   const c = { at };
-  const bases: number[] = [];
-  const flags: number[] = [];
+  // Each mass code's boxels in arrays of their own size, joined below.
+  const parts: { bases: Float64Array; replaced: Uint8Array }[] = [];
+  let n = 0;
   while (c.at < buf.length) {
     if (c.at + 5 > buf.length) throw new Error("boxel-replaced file is truncated");
     const mc = buf.readUInt8(c.at);
     const count = buf.readUInt32LE(c.at + 1);
     c.at += 5;
+    // A count past the file's own bytes is not one: no array is made for it.
+    if (count > buf.length) throw new Error("boxel-replaced file is truncated");
+    const codeBases = new Float64Array(count);
+    const codeReplaced = new Uint8Array(count);
     let key = 0;
-    const first = bases.length;
     for (let i = 0; i < count; i++) {
       const gap = readVarint(buf, c);
       if (i > 0 && gap === 0) throw new Error("boxel-replaced file is not sorted");
       key += gap;
-      bases.push(key * 8 + mc);
+      codeBases[i] = key * 8 + mc;
     }
     const bytes = Math.ceil(count / 8);
     if (c.at + bytes > buf.length) throw new Error("boxel-replaced file is truncated");
-    for (let i = 0; i < count; i++) flags[first + i] = (buf[c.at + (i >> 3)]! >> (i & 7)) & 1;
+    for (let i = 0; i < count; i++) codeReplaced[i] = (buf[c.at + (i >> 3)]! >> (i & 7)) & 1;
     c.at += bytes;
+    parts.push({ bases: codeBases, replaced: codeReplaced });
+    n += count;
   }
-  const n = bases.length;
-  const b64 = Float64Array.from(bases);
+  const bases = new Float64Array(n);
+  const replaced = new Uint8Array(n);
+  let filled = 0;
+  for (const part of parts) {
+    bases.set(part.bases, filled);
+    replaced.set(part.replaced, filled);
+    filled += part.bases.length;
+  }
   const centres = new Float64Array(n * 3);
-  const keyOf = new Uint32Array(n);
-  for (let i = 0; i < n; i++) {
-    centreInto(b64[i]!, centres, i * 3);
-    keyOf[i] = cellKey(centres[i * 3]!, centres[i * 3 + 1]!, centres[i * 3 + 2]!);
-  }
-  // The distinct cell keys ascending, then each boxel's cell by binary search, counted and placed in index order.
-  const sorted = keyOf.slice().sort();
-  let distinct = 0;
-  for (let i = 0; i < n; i++) if (i === 0 || sorted[i] !== sorted[i - 1]) sorted[distinct++] = sorted[i]!;
-  const cellKeys = sorted.slice(0, distinct);
+  // Each boxel's cell, numbered as they turn up; then the cells by their key, the boxels counted and placed in order.
   const cellOf = new Uint32Array(n);
+  const numberOf = new Map<number, number>();
+  for (let i = 0; i < n; i++) {
+    centreInto(bases[i]!, centres, i * 3);
+    const k = cellKey(centres[i * 3]!, centres[i * 3 + 1]!, centres[i * 3 + 2]!);
+    let cell = numberOf.get(k);
+    if (cell === undefined) numberOf.set(k, (cell = numberOf.size));
+    cellOf[i] = cell;
+  }
+  const distinct = numberOf.size;
+  const cellKeys = Uint32Array.from(numberOf.keys()).sort();
+  const placeOf = new Uint32Array(distinct);
+  for (let j = 0; j < distinct; j++) placeOf[numberOf.get(cellKeys[j]!)!] = j;
   const cellStart = new Uint32Array(distinct + 1);
   for (let i = 0; i < n; i++) {
-    const k = keyOf[i]!;
-    let lo = 0;
-    let hi = distinct - 1;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (cellKeys[mid]! < k) lo = mid + 1;
-      else hi = mid;
-    }
-    cellOf[i] = lo;
-    cellStart[lo + 1] = cellStart[lo + 1]! + 1;
+    const j = placeOf[cellOf[i]!]!;
+    cellOf[i] = j;
+    cellStart[j + 1] = cellStart[j + 1]! + 1;
   }
   for (let j = 0; j < distinct; j++) cellStart[j + 1] = cellStart[j + 1]! + cellStart[j]!;
   const fill = cellStart.slice(0, distinct);
@@ -157,7 +165,7 @@ export function parseReplacedTable(buf: Buffer): ReplacedTable {
     cellOrder[fill[j]!] = i;
     fill[j] = fill[j]! + 1;
   }
-  return { meta, bases: b64, centres, replaced: Uint8Array.from(flags), cellKeys, cellStart, cellOrder };
+  return { meta, bases, centres, replaced, cellKeys, cellStart, cellOrder };
 }
 
 /** A boxel's verdict that does not come from the file: one of his own. */

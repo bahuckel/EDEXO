@@ -1,37 +1,42 @@
 /**
  * Each boxel's metallicity as the arrival stars scanned on EDDN read it (data/boxel/boxel-metal.bin, built by
  * docs/perf/1.4.5/metal_table_build.py, mass code e by docs/perf/1.4.10/metal-e/; shared/metallicity.ts). 6.12 million
- * boxels of mass codes b to e: the file stays in memory as it is (about 20 MB) with a sparse index, one entry in 256, so a look-up
- * decodes at most 256 boxels and nothing builds a map of millions.
+ * boxels of mass codes b to e in 21 MB, 38.6 million in 125 MB with the full download. The file stays on disk: a sparse
+ * index, one entry in 256, says where a look-up reads, and it decodes at most 256 boxels. The index is kept in the map
+ * cache folder, so the file is walked once, not on every start.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { writeFileAtomic } from "./atomicWrite.js";
 import { readBoxelHeader, readVarint } from "./boxelFile.js";
+import { fileStamp } from "./boxelIndexCache.js";
+import { mapCacheDir } from "./galaxyMapCache.js";
+import { PagedFile } from "./pagedFile.js";
 import type { BoxelMetal } from "../shared/metallicity.js";
 import { METAL_TABLE } from "../shared/metallicityTable.js";
 import { boxelTemperatureFactor, temperatureWitness } from "../shared/stellarScoop.js";
 import type { ArrivalStarScan } from "../shared/stellarScoop.js";
 import type { Vec3 } from "../shared/boxelOrder.js";
 import { boxelPositionSet } from "./boxelPositions.js";
-import { metalFullFilePath } from "./boxelMetalFile.js";
+import { metalFileSha, metalFullFilePath } from "./boxelMetalFile.js";
 import { developerNumbersIn } from "./developerPopulatedSystems.js";
 
 const MAGIC = "EDEXOMET";
 const STRIDE = 256;
 
 interface CodePart {
-  /** Where the code's entries start in the buffer, and how many there are. */
-  start: number;
+  /** How many entries the code has, and where they end in the file. */
   count: number;
-  /** Every STRIDE-th entry: its boxel key and its byte offset (the key before it, to resume the gaps). */
+  end: number;
+  /** Every STRIDE-th entry: its boxel key and where it starts in the file. */
   keys: Float64Array;
-  prevKeys: Float64Array;
   offsets: Uint32Array;
 }
 
 export interface MetalTable {
   meta: Record<string, unknown>;
-  buf: Buffer;
+  /** The file's bytes from one place to another. */
+  bytes: (from: number, end: number) => Buffer;
   q: number;
   min: number;
   /**
@@ -40,9 +45,16 @@ export interface MetalTable {
    */
   from: "eddn" | "spansh" | "edastro";
   codes: Map<number, CodePart>;
+  close: () => void;
 }
 
-export function parseMetalTable(buf: Buffer, full = false): MetalTable {
+interface MetalIndex {
+  meta: Record<string, unknown>;
+  codes: Map<number, CodePart>;
+}
+
+/** One walk over the whole file: its meta, and where every STRIDE-th entry is. Throws when it is not such a file. */
+function indexMetalFile(buf: Buffer): MetalIndex {
   const { meta, at: dataAt } = readBoxelHeader(buf, MAGIC, "boxel-metal");
   const c = { at: dataAt };
   const codes = new Map<number, CodePart>();
@@ -50,35 +62,126 @@ export function parseMetalTable(buf: Buffer, full = false): MetalTable {
     if (c.at + 5 > buf.length) throw new Error("boxel-metal file is truncated");
     const mc = buf.readUInt8(c.at);
     const count = buf.readUInt32LE(c.at + 1);
-    c.at += 5;
-    const start = c.at;
+    let at = c.at + 5;
     const slots = Math.ceil(count / STRIDE);
     const keys = new Float64Array(slots);
-    const prevKeys = new Float64Array(slots);
     const offsets = new Uint32Array(slots);
     let key = 0;
     for (let i = 0; i < count; i++) {
-      if (i % STRIDE === 0) {
-        prevKeys[i / STRIDE] = key;
-        offsets[i / STRIDE] = c.at;
+      const slot = i % STRIDE === 0 ? i / STRIDE : -1;
+      if (slot >= 0) offsets[slot] = at;
+      // Most gaps are one byte: read here, without a call for each of the millions.
+      let gap = at < buf.length ? buf[at]! : 0x80;
+      if (gap < 0x80) at++;
+      else {
+        c.at = at;
+        gap = readVarint(buf, c);
+        at = c.at;
       }
-      const gap = readVarint(buf, c);
-      if (i > 0 && gap === 0) throw new Error("boxel-metal file is not sorted");
+      if (gap === 0 && i > 0) throw new Error("boxel-metal file is not sorted");
       key += gap;
-      if (i % STRIDE === 0) keys[i / STRIDE] = key;
-      c.at += 2;
-      if (c.at > buf.length) throw new Error("boxel-metal file is truncated");
+      if (slot >= 0) keys[slot] = key;
+      at += 2;
     }
-    codes.set(mc, { start, count, keys, prevKeys, offsets });
+    if (at > buf.length) throw new Error("boxel-metal file is truncated");
+    codes.set(mc, { count, end: at, keys, offsets });
+    c.at = at;
   }
+  return { meta, codes };
+}
+
+function tableOf(index: MetalIndex, full: boolean, bytes: MetalTable["bytes"], close: () => void): MetalTable {
+  const { meta, codes } = index;
   return {
     meta,
-    buf,
+    bytes,
     q: Number(meta.q ?? 0.0003),
     min: Number(meta.min ?? 0.95),
     from: meta.kind === "helium" ? "edastro" : full ? "spansh" : "eddn",
     codes,
+    close,
   };
+}
+
+/** The table over a file held in memory: the small helium one. */
+export function parseMetalTable(buf: Buffer, full = false): MetalTable {
+  return tableOf(indexMetalFile(buf), full, (from, end) => buf.subarray(from, end), () => undefined);
+}
+
+const INDEX_MAGIC = "EDEXOMIX";
+interface IndexHead {
+  /** The file it was made from: its size, time and checksum. */
+  key: string;
+  meta: Record<string, unknown>;
+  /** Per mass code: the code, its count, its end and its slots. */
+  parts: [number, number, number, number][];
+}
+
+/** The kept index of `key`'s file, or null: none, another file's, or a broken one. */
+function readKeptIndex(file: string, key: string): MetalIndex | null {
+  try {
+    if (!existsSync(file)) return null;
+    const buf = readFileSync(file);
+    const { meta: head, at: from } = readBoxelHeader<IndexHead>(buf, INDEX_MAGIC, "boxel-metal index");
+    if (head.key !== key) return null;
+    let at = from;
+    const take = (n: number) => {
+      if (at + n > buf.length) throw new Error("truncated");
+      // A copy: the numbers must start on their own size, and the file's buffer is let go.
+      const part = new Uint8Array(buf.subarray(at, (at += n)));
+      return part.buffer;
+    };
+    const codes = new Map<number, CodePart>();
+    for (const [mc, count, end, slots] of head.parts)
+      codes.set(mc, { count, end, keys: new Float64Array(take(slots * 8)), offsets: new Uint32Array(take(slots * 4)) });
+    return at === buf.length ? { meta: head.meta, codes } : null;
+  } catch {
+    return null;
+  }
+}
+
+function keepIndex(file: string, key: string, index: MetalIndex): void {
+  const head: IndexHead = { key, meta: index.meta, parts: [...index.codes].map(([mc, p]) => [mc, p.count, p.end, p.keys.length]) };
+  const json = Buffer.from(JSON.stringify(head));
+  const start = Buffer.alloc(16);
+  start.write(INDEX_MAGIC, 0, "latin1");
+  start.writeUInt32LE(1, 8);
+  start.writeUInt32LE(json.length, 12);
+  const raw = (a: Float64Array | Uint32Array) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
+  try {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileAtomic(file, Buffer.concat([start, json, ...[...index.codes.values()].flatMap((p) => [raw(p.keys), raw(p.offsets)])]));
+  } catch {
+    /* walked again next time */
+  }
+}
+
+/** Where a metallicity file's index is kept (`full`: the downloaded file's). */
+export function metalIndexPath(full: boolean): string {
+  return path.join(mapCacheDir(), full ? "boxel-metal-full.idx" : "boxel-metal.idx");
+}
+
+/** Pages of this many bytes, at most this many held (4 MB): his own boxels are asked again after every jump. */
+const PAGE = 4096;
+const PAGES = 1024;
+
+function openMetalTable(file: string, full: boolean): MetalTable {
+  const kept = metalIndexPath(full);
+  const stamp = () => `${fileStamp(file)}|${full ? (metalFileSha(file) ?? "-") : "-"}`;
+  const key = stamp();
+  let index = readKeptIndex(kept, key);
+  if (!index) {
+    index = indexMetalFile(readFileSync(file));
+    keepIndex(kept, key, index);
+  }
+  const pages = new PagedFile(file, statSync(file).size, PAGE, PAGES);
+  // Opened now and not at the first look-up: from here on it reads the file the index is of, whatever takes its place.
+  pages.bytes(0, 1);
+  if (stamp() !== key) {
+    pages.close();
+    return openMetalTable(file, full);
+  }
+  return tableOf(index, full, (from, end) => pages.bytes(from, end - from), () => pages.close());
 }
 
 /** The boxel's metallicity in the file (`base`: its system 0's address), null when the file does not know it. */
@@ -94,29 +197,35 @@ export function fileMetalOf(table: MetalTable | null, code: number, base: number
     if (part.keys[mid]! <= base) lo = mid;
     else hi = mid - 1;
   }
-  const c = { at: part.offsets[lo]! };
-  let key = part.prevKeys[lo]!;
-  const left = Math.min(STRIDE, part.count - lo * STRIDE);
-  for (let i = 0; i < left; i++) {
-    key += readVarint(table.buf, c);
-    if (key === base) {
-      const f = table.buf.readUInt8(c.at);
-      const w = table.buf.readUInt8(c.at + 1);
-      return { factor: Math.round((table.min + f * table.q) * 10000) / 10000, witnesses: w, from: table.from };
+  try {
+    const buf = table.bytes(part.offsets[lo]!, part.offsets[lo + 1] ?? part.end);
+    const c = { at: 0 };
+    let key = part.keys[lo]!;
+    for (let i = 0; c.at < buf.length; i++) {
+      const gap = readVarint(buf, c);
+      // The first one's key is the index's own.
+      if (i > 0) key += gap;
+      if (key === base) {
+        const f = buf.readUInt8(c.at);
+        const w = buf.readUInt8(c.at + 1);
+        return { factor: Math.round((table.min + f * table.q) * 10000) / 10000, witnesses: w, from: table.from };
+      }
+      if (key > base) return null;
+      c.at += 2;
     }
-    if (key > base) return null;
-    c.at += 2;
+  } catch {
+    /* the disk did not answer, or not with what the index says: not known, as without the file */
   }
   return null;
 }
 
 const cache = new Map<string, MetalTable | null>();
 
-function readTable(file: string, full: boolean): MetalTable | null {
+function readTable(file: string, open: () => MetalTable): MetalTable | null {
   if (cache.has(file)) return cache.get(file)!;
   let table: MetalTable | null = null;
   try {
-    table = existsSync(file) ? parseMetalTable(readFileSync(file), full) : null;
+    table = existsSync(file) ? open() : null;
   } catch {
     table = null;
   }
@@ -131,14 +240,14 @@ function readTable(file: string, full: boolean): MetalTable | null {
  * g and h (owner 2026-12-05).
  */
 export function loadMetalTable(root: string, name: "boxel-metal.bin" | "boxel-metal-he.bin" = "boxel-metal.bin"): MetalTable | null {
-  if (name === "boxel-metal.bin") {
-    const full = readTable(metalFullFilePath(), true);
-    if (full) return full;
-  }
-  return readTable(path.join(root, "data", "boxel", name), false);
+  const shipped = path.join(root, "data", "boxel", name);
+  if (name === "boxel-metal-he.bin") return readTable(shipped, () => parseMetalTable(readFileSync(shipped)));
+  const file = metalFullFilePath();
+  return readTable(file, () => openMetalTable(file, true)) ?? readTable(shipped, () => openMetalTable(shipped, false));
 }
 
 export function clearMetalTable(): void {
+  for (const table of cache.values()) table?.close();
   cache.clear();
 }
 

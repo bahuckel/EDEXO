@@ -31,6 +31,14 @@
   gap: 0.7rem;
 }
 
+/* The shared head runs from edge to edge; this panel has a padding of its own. */
+.fdb-panel > .modal-head {
+  margin: -0.85rem -1rem 0;
+}
+.fdb-panel > .modal-help {
+  margin: 0;
+}
+
 .fdb-head {
   display: flex;
   align-items: flex-start;

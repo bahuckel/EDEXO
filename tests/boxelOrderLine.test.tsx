@@ -105,11 +105,16 @@ describe("the shortest-order line", () => {
     expect(sure).not.toContain("guess");
   });
 
+  it("stands when the figures are a system ahead of the stops", () => {
+    const text = show(boxel({ order: [{ n: 4, ly: 12 }, { n: 7, ly: 30 }], placed: 3 }));
+    expect(line()).toBe("Shortest order: 120 ly (by number 300)");
+    expect(text).not.toContain("onward by number");
+  });
+
   it("points to the table for the stops instead of listing them (owner 2026-12-04)", () => {
-    const star = { cls: "F", right: 0.94, alive: 0.8, likely: true };
     const text = show(
       boxel({
-        order: [{ n: 4, ly: 12 }, { n: 7, ly: 30, predicted: true, star }, { n: 5, ly: 78, star: { ...star, cls: "A" } }, { n: 9, ly: null }],
+        order: [{ n: 4, ly: 12 }, { n: 7, ly: 30, predicted: true }, { n: 5, ly: 78 }, { n: 9, ly: null }],
       }),
     );
     expect(text).toContain("The table lists what is left in the shortest order from you, each stop with its light years from the one before, then d1-9 onward by number.");

@@ -120,35 +120,49 @@ function writeMeta(meta: CarrierCacheMeta): void {
  * Hand-rolled because the runtime dependencies are `express` and `ws` and adding a third for one
  * column-split is not worth it. The file needs exactly this much: quoted fields containing commas
  * (`"2026-09-11 23:17:58"`, and the semicolon-joined `Services`), and doubled quotes inside them.
+ *
+ * The fields are cut out of the line, not built letter by letter: 1.4 million of them in the carrier file. A cut
+ * keeps the text it came from in memory, so what is kept for the session goes through {@link ownText}.
  */
 export function splitCsvLine(line: string): string[] {
   const out: string[] = [];
   let field = "";
-  let quoted = false;
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i]!;
-    if (quoted) {
-      if (ch === '"') {
-        if (line[i + 1] === '"') {
-          field += '"';
-          i += 1;
-        } else {
-          quoted = false;
-        }
-      } else {
-        field += ch;
-      }
-    } else if (ch === '"') {
-      quoted = true;
-    } else if (ch === ",") {
-      out.push(field);
+  let i = 0;
+  let quote = line.indexOf('"');
+  let comma = line.indexOf(",");
+  for (;;) {
+    if (quote >= 0 && quote < i) quote = line.indexOf('"', i);
+    if (comma >= 0 && comma < i) comma = line.indexOf(",", i);
+    if (quote < 0 || (comma >= 0 && comma < quote)) {
+      // Nothing quoted before the field ends.
+      const rest = comma < 0 ? line.slice(i) : line.slice(i, comma);
+      out.push(field === "" ? rest : field + rest);
+      if (comma < 0) return out;
       field = "";
-    } else {
-      field += ch;
+      i = comma + 1;
+      continue;
+    }
+    field += line.slice(i, quote);
+    i = quote + 1;
+    for (;;) {
+      const end = line.indexOf('"', i);
+      if (end < 0) {
+        out.push(field + line.slice(i));
+        return out;
+      }
+      field += line.slice(i, end);
+      i = end + 1;
+      if (line[i] !== '"') break;
+      field += '"';
+      i++;
     }
   }
-  out.push(field);
-  return out;
+}
+
+/** The same text in memory of its own: a piece cut out of a file's text would keep the whole file (21 MB) with it. */
+export function ownText(s: string): string {
+  // The engine copies a cut this short by itself.
+  return s.length < 13 ? s : Buffer.from(s, "utf8").toString("utf8");
 }
 
 /**
@@ -161,10 +175,9 @@ export function splitCsvLine(line: string): string[] {
 export function parseEdastroDate(value: string | undefined): number | null {
   const text = value?.trim();
   if (!text) return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/.exec(text);
-  if (!m) return null;
-  const ms = Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!);
-  return Number.isFinite(ms) ? ms : null;
+  if (!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(text)) return null;
+  const two = (at: number) => (text.charCodeAt(at) - 48) * 10 + text.charCodeAt(at + 1) - 48;
+  return Date.UTC(two(0) * 100 + two(2), two(5) - 1, two(8), two(11), two(14), two(17));
 }
 
 /** One parsed row, before it is scored against the commander's position. */
@@ -232,13 +245,19 @@ export function parseCarrierCsv(text: string): CarrierRecord[] {
   const servicesOf = (cell: string | undefined): readonly string[] => {
     const key = cell ?? "";
     let list = servicesByCell.get(key);
-    if (!list) servicesByCell.set(key, (list = Object.freeze(parseCarrierServices(cell))));
+    if (!list) {
+      const own = ownText(key);
+      servicesByCell.set(own, (list = Object.freeze(parseCarrierServices(own))));
+    }
     return list;
   };
   const regionOf = (cell: string | undefined): string => {
     const name = (cell ?? "").trim();
     let shared = regionByName.get(name);
-    if (shared === undefined) regionByName.set(name, (shared = name));
+    if (shared === undefined) {
+      shared = ownText(name);
+      regionByName.set(shared, shared);
+    }
     return shared;
   };
   for (let i = 1; i < lines.length; i += 1) {
@@ -253,9 +272,9 @@ export function parseCarrierCsv(text: string): CarrierRecord[] {
     if (!f[iX]?.trim()) continue;
     const address = Number(f[iAddress]);
     const record: CarrierRecord = {
-      callsign: (f[iCall] ?? "").trim(),
-      name: (f[iName] ?? "").trim(),
-      system: (f[iSystem] ?? "").trim(),
+      callsign: ownText((f[iCall] ?? "").trim()),
+      name: ownText((f[iName] ?? "").trim()),
+      system: ownText((f[iSystem] ?? "").trim()),
       systemAddress: Number.isFinite(address) && f[iAddress]?.trim() ? address : null,
       x,
       y,

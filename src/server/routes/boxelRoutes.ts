@@ -245,7 +245,8 @@ export function registerBoxelRoutes(
     ...plottedSystems(),
     ...(store ? [...store.targetedSystems.values()] : []),
   ];
-  const savedList = () => {
+  /** The saved boxels with their progress, each as its row says; no flight order. */
+  const savedItems = (): SavedBoxelDTO[] => {
     const store = opts.getJournalStore?.() ?? null;
     /*
       A Spansh look-up that knows systems past a saved boxel's end extends it (owner, 2026-10-06: "if it
@@ -257,13 +258,24 @@ export function registerBoxelRoutes(
       const highest = looked ? Math.max(-1, ...Object.keys(looked.systems).map(Number)) : -1;
       if (highest > b.end) opts.savedBoxels!.add(`${b.prefix}${highest}`);
     }
-    const items = opts.savedBoxels!.list(
+    return opts.savedBoxels!.list(
       store ? store.visitedSystems.entries() : [],
       store ? boxelStats(store) : undefined,
       store?.currentSystem ?? null,
       sightings(store),
     );
-    return { ok: true, items: items.map((b) => (b.shortest ? withOrder(b, store) : b)), autoCopyNext: opts.savedBoxels!.autoCopyNext() };
+  };
+  /**
+   * What the screen's side list reads: for a boxel flown in the shortest order its next system and the light years, not
+   * the stops. Those come with the table, for the ticked boxels only: every saved one's were 2.5 MB after each scan.
+   */
+  const savedList = () => {
+    const store = opts.getJournalStore?.() ?? null;
+    return {
+      ok: true,
+      items: savedItems().map((b) => (b.shortest ? withOrder(b, store, false) : b)),
+      autoCopyNext: opts.savedBoxels!.autoCopyNext(),
+    };
   };
   /** Where he is, as a seen position for the boxel he is in (server/boxelPositions.ts). */
   const hereOf = (store: GameStateStore | null) => {
@@ -305,8 +317,11 @@ export function registerBoxelRoutes(
       }),
     );
   });
-  /** A boxel flown in the shortest order (shared/boxelOrder.ts): what is left in that order, and its next system. */
-  const withOrder = (b: SavedBoxelDTO, store: GameStateStore | null): SavedBoxelDTO => {
+  /**
+   * A boxel flown in the shortest order (shared/boxelOrder.ts): its next system and light years, and with `stops` what
+   * is left in that order.
+   */
+  const withOrder = (b: SavedBoxelDTO, store: GameStateStore | null, stops: boolean): SavedBoxelDTO => {
     const r = opts.savedBoxels!.remaining(b.id, store ? store.visitedSystems.entries() : [], sightings(store), store?.currentSystem ?? null);
     if (!r) return b;
     const p = store?.commanderPos;
@@ -314,35 +329,11 @@ export function registerBoxelRoutes(
     const where = boxelPositionSet(b.prefix, r.end, hereOf(store));
     const o = shortestBoxelOrder(r.todo, where.positions, at);
     const predicted = o.order.slice(0, o.placed).filter((n) => where.predicted.has(n)).length;
-    /*
-      The star each stop's address predicts (server/boxelStars.ts), sharpened by his scans of the boxel's arrival
-      stars; left out where a route he plotted, a target he set or a Spansh look-up already names the star.
-    */
-    // Mass codes f to h: what a Spansh look-up or a plotted route recorded of the boxel's stars shows its age window.
-    const known = new Map<number, string>();
-    for (const s of sightings(store)) {
-      const n = s.starClass?.trim() ? boxelIndexOf(s.name, b.prefix) : null;
-      if (n != null) known.set(n, s.starClass.trim());
-    }
-    for (const [k, f] of Object.entries(lookups.get(b.prefix)?.systems ?? {})) if (f.mainStar) known.set(Number(k), f.mainStar);
-    const stars = store
-      ? boxelStarSet(
-          b.prefix,
-          r.end,
-          hereOf(store),
-          boxelArrivalScans(b.prefix, store.visitedSystems.entries(), (addr) => arrivalStarScan(store, addr)),
-          known,
-        )?.stars
-      : null;
-    const starOf = (n: number) => (known.has(n) ? undefined : stars?.get(n));
     return {
       ...b,
-      order: o.order.map((n, i) => ({
-        n,
-        ly: o.legs[i] ?? null,
-        ...(where.predicted.has(n) ? { predicted: true } : {}),
-        ...(starOf(n) ? { star: starOf(n) } : {}),
-      })),
+      ...(stops
+        ? { order: o.order.map((n, i) => ({ n, ly: o.legs[i] ?? null, ...(where.predicted.has(n) ? { predicted: true } : {}) })) }
+        : {}),
       placed: o.placed,
       ...(predicted && where.exact != null
         ? {
@@ -383,7 +374,7 @@ export function registerBoxelRoutes(
       const endRaw = Number(req.body.end);
       const asked =
         req.body.end != null && req.body.end !== "" && Number.isFinite(endRaw) ? Math.floor(endRaw) : null;
-      const have = savedList().items.find((x) => x.prefix.toLowerCase() === b.prefix.toLowerCase());
+      const have = savedItems().find((x) => x.prefix.toLowerCase() === b.prefix.toLowerCase());
       if (have && asked == null) return void res.json({ ...savedList(), id: have.id });
       const store = opts.getJournalStore?.() ?? null;
       const auto = boxelSystems({
@@ -441,7 +432,9 @@ export function registerBoxelRoutes(
     res.json({
       ok: true,
       ...boxelTable({
-        boxels: savedList().items.filter((b) => want.has(b.id)),
+        boxels: savedItems()
+          .filter((b) => want.has(b.id))
+          .map((b) => (b.shortest ? withOrder(b, store, true) : b)),
         index: (res.locals.boxelIndex as BoxelIndexReader | null) ?? null,
         visited: store ? store.visitedSystems.entries() : [],
         speciesName: (id) => byId.get(id) ?? id,
@@ -501,7 +494,7 @@ export function registerBoxelRoutes(
   app.post("/api/boxels/:id/lookup", (req, res) => {
     if (!opts.savedBoxels)
       return void res.status(501).json({ ok: false, error: "Not available in this build." });
-    const b = savedList().items.find((x) => x.id === String(req.params.id ?? ""));
+    const b = opts.savedBoxels.list([]).find((x) => x.id === String(req.params.id ?? ""));
     if (!b) return void res.status(404).json({ ok: false, error: "No such saved boxel." });
     const started = lookups.start(b.prefix);
     res.status(started ? 200 : 409).json({
@@ -531,7 +524,7 @@ export function registerBoxelRoutes(
     const store = opts.getJournalStore?.() ?? null;
     if (!store) return void res.json({ ok: true, items: [] });
     const days = Math.max(0, Number(req.query.days) || 0);
-    const saved = new Set((opts.savedBoxels ? savedList().items : []).map((b) => b.prefix.toLowerCase()));
+    const saved = new Set((opts.savedBoxels?.list([]) ?? []).map((b) => b.prefix.toLowerCase()));
     // A page at a time, newest first: `offset`, `limit` (default 40, at most 200), `q` to search.
     const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
     const limit = Math.min(200, Math.max(1, Math.floor(Number(req.query.limit) || 40)));

@@ -34,7 +34,7 @@ import { K10_CODEX_ID } from "../shared/greenGasGiant.js";
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { resolveUserSettingsJsonPath } from "./paths.js";
-import { splitCsvLine } from "./edastroCarriers.js";
+import { ownText, splitCsvLine } from "./edastroCarriers.js";
 import { APP_USER_AGENT } from "./appVersion.js";
 import { regionJoinKey } from "../shared/regionMap.js";
 import { writeFileAtomic } from "./atomicWrite.js";
@@ -137,7 +137,7 @@ export function parseNspLine(
 ): NspRecord | null {
   if (!/codex_ent_(gas_clds|small_org|l_|s_|spoi|green_)/i.test(line)) return null;
   const f = splitCsvLine(line);
-  const id = (f[col.id] ?? "").trim().toLowerCase();
+  const id = ownText((f[col.id] ?? "").trim().toLowerCase());
   if (!NSP_ID.test(id)) return null;
   const x = Number(f[col.x]);
   const y = Number(f[col.y]);
@@ -147,8 +147,8 @@ export function parseNspLine(
   const addrN = Number(f[col.addr]);
   return {
     id,
-    name: rawName && ENGLISH.test(rawName) ? rawName : nspFamilyLabel(id),
-    system: (f[col.system] ?? "").trim(),
+    name: rawName && ENGLISH.test(rawName) ? ownText(rawName) : nspFamilyLabel(id),
+    system: ownText((f[col.system] ?? "").trim()),
     systemAddress: Number.isFinite(addrN) && addrN > 0 ? addrN : null,
     x,
     y,

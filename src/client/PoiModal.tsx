@@ -22,6 +22,7 @@ import { withTransition } from "./motion";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { POI_GROUP_OPTIONS } from "@shared/gecCategories";
 import { Tooltip } from "./ui/Tooltip";
+import { ModalHead } from "./ui/ModalHead";
 import { useModal, useScreenRole } from "./ui/useModal";
 import { LoadingNote, RefreshBar } from "./ui/Loading";
 import type { PoiQueryResultDTO, PoiRowDTO } from "@shared/types";
@@ -32,7 +33,6 @@ import { useTabInFront } from "./tabs/TabHost";
 import { fmtLyAway } from "@shared/format";
 import { usePullToRefresh } from "./ui/usePullToRefresh";
 import { sendJson } from "./http";
-import { X } from "lucide-react";
 import { EmptyState } from "./ui/EmptyState";
 
 const ly = fmtLyAway;
@@ -216,10 +216,12 @@ export function PoiModal({ onClose }: { onClose: () => void }) {
         aria-label="Points of interest"
         onClick={(ev) => ev.stopPropagation()}
       >
-        <header className="fdb-head">
-          <div>
-            <h2 className="fdb-title">Points of interest</h2>
-            <p className="dim fdb-sub">
+        <ModalHead
+          title="Points of interest"
+          onClose={onClose}
+          helpTitle="Where these come from"
+          help={
+            <p>
               The Galactic Exploration Catalog and the Galactic Mapping Project, from{" "}
               <a
                 className="carriers-source-link"
@@ -231,11 +233,8 @@ export function PoiModal({ onClose }: { onClose: () => void }) {
               </a>
               . Places commanders went to and wrote up. Each row links to its own page.
             </p>
-          </div>
-          <button type="button" className="modal-close" onClick={() => withTransition(onClose)} aria-label="Close">
-            <X size={18} strokeWidth={2} aria-hidden="true" />
-          </button>
-        </header>
+          }
+        />
 
         <div className="carriers-fetch">
           <button

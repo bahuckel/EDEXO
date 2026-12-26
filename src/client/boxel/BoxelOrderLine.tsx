@@ -8,11 +8,12 @@ import type { SavedBoxelDTO } from "@shared/boxel";
  * predicted, with how often such a prediction is exact (owner, 2026-11-24: "show threshold and mark predicted"). That
  * share is high once a real position has told the boxel's kind, and lower while the kind is a guess (2026-11-25).
  * One short line, the how on hover (owner 2026-12-05: "needs to go or be A LOT shorter").
+ * `b` is the table's own copy of the boxel: the list's is ahead of the stops while a change is on its way.
  */
 export function BoxelOrderLine({ b }: { b: SavedBoxelDTO }) {
   const order = b.order ?? [];
   if (!order.length) return null;
-  const placed = b.placed ?? 0;
+  const placed = Math.min(b.placed ?? 0, order.length);
   const unplaced = order.length - placed;
   const suffix = b.prefix.slice(b.prefix.lastIndexOf(" ") + 1);
   const howToPlace =

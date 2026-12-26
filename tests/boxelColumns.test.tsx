@@ -30,6 +30,7 @@ afterEach(() => {
 
 const main = boxelColumns({
   byId: new Map(),
+  orders: new Map(),
   order: new Map(),
   knownMax: new Map(),
   openRow: () => undefined,
@@ -315,6 +316,7 @@ describe("the Main star column's sort", () => {
 describe("the Biology column", () => {
   const bio = boxelColumns({
     byId: new Map(),
+    orders: new Map(),
     order: new Map(),
     knownMax: new Map(),
     openRow: () => undefined,
@@ -359,6 +361,7 @@ describe("the Biology column", () => {
 describe("the Notable column", () => {
   const notable = boxelColumns({
     byId: new Map(),
+    orders: new Map(),
     order: new Map(),
     knownMax: new Map(),
     openRow: () => undefined,
@@ -394,6 +397,7 @@ describe("the Notable column", () => {
 describe("the Distance column (owner 2026-11-30)", () => {
   const cols = boxelColumns({
     byId: new Map(),
+    orders: new Map(),
     order: new Map(),
     knownMax: new Map(),
     openRow: () => undefined,

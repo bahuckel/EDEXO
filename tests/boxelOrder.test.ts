@@ -65,6 +65,20 @@ describe("the shortest boxel order", () => {
     }
   });
 
+  it("goes by number when no system has a position, wherever he is", () => {
+    const o = shortestBoxelOrder([3, 1, 2], new Map(), [120, -4, 9000]);
+    expect(o).toEqual({ order: [1, 2, 3], legs: [null, null, null], placed: 0, orderLy: 0, numericLy: 0 });
+  });
+
+  it("from thousands of light years away: the nearest system first, then a path as short as from beside the boxel", () => {
+    const big = new Map(Array.from({ length: 900 }, (_, i) => [i, [(i * 37) % 640, (i * 91) % 640, (i * 53) % 640] as Vec3] as const));
+    const far = shortestBoxelOrder([...big.keys()], big, [-21000, 40, 18000]);
+    const near = shortestBoxelOrder([...big.keys()], big, [-10, 0, 640]);
+    expect([...far.order].sort((a, b) => a - b)).toEqual([...big.keys()]);
+    const inside = (o: typeof far) => o.orderLy - o.legs[0]!;
+    expect(inside(far)).toBeLessThan(inside(near) * 1.1);
+  });
+
   it("puts systems with no position after the placed ones, by number", () => {
     const o = shortestBoxelOrder([3, 40, 7, 25, 13], pos, null);
     expect(o.order.slice(3)).toEqual([40, 25].sort((a, b) => a - b));

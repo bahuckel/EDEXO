@@ -117,7 +117,7 @@ describe("the Boxels table's Bodies cell", () => {
     expect(byN.get(0)!.heliumRich).toBeUndefined();
     expect(byN.get(1)!.heliumRich).toEqual({ helium: 32.3, systems: 1, from: "scan", ggShare: 0.71, share: 0.28 });
 
-    const bodies = boxelColumns({ byId: new Map(), order: new Map(), knownMax: new Map(), openRow: () => undefined, patch: async () => undefined, setCutAsk: () => undefined }).find((c) => c.key === "bodies")!;
+    const bodies = boxelColumns({ byId: new Map(), orders: new Map(), order: new Map(), knownMax: new Map(), openRow: () => undefined, patch: async () => undefined, setCutAsk: () => undefined }).find((c) => c.key === "bodies")!;
     const row = byN.get(1)! as BoxelTableRowDTO;
     act(() => root.render(<>{bodies.render(row)}</>));
     // His one scanned system there (3 bodies) sharpens the body count (shared/planetOdds.ts sharpenByBoxel); in a

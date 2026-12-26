@@ -408,6 +408,21 @@ export function boxelPositionSet(
   };
 }
 
+/** How many of each boxel's systems (by its prefix) have a position from a plotted route. */
+export function plottedPerBoxel(): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const s of plottedSystems()) {
+    const prefix = s.pos ? parseBoxel(s.name)?.prefix : null;
+    if (prefix) out.set(prefix, (out.get(prefix) ?? 0) + 1);
+  }
+  return out;
+}
+
+/** How many of a boxel's systems its look-up brought a position for. */
+export function lookedUpIn(prefix: string): number {
+  return Object.values(lookupOf?.(prefix)?.systems ?? {}).filter((f) => f.pos).length;
+}
+
 export function boxelPositions(
   prefix: string,
   upTo?: number,

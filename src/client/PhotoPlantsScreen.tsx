@@ -5,7 +5,7 @@
  * One he has photographed can be ticked: it goes to the end of the list and its candidates lose their [PHOTO] mark.
  */
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Check } from "lucide-react";
 import { fmtLs, fmtLyAway } from "@shared/format";
 import { PHOTO_WANTED_TITLE, type PhotoPlace, type PhotoPlant, type PhotoPlantsAnswer, type PlantSpot } from "@shared/photoPlants";
 import { CopySystemButton } from "./CopySystemButton";
@@ -18,6 +18,7 @@ import { EmptyState } from "./ui/EmptyState";
 import { useToast } from "./ui/feedback";
 import { Disclosure } from "./ui/glyphs";
 import { LoadingNote } from "./ui/Loading";
+import { ModalHead } from "./ui/ModalHead";
 import { useModal, useScreenRole } from "./ui/useModal";
 
 export const PHOTO_PLANTS_TITLE = "Plants to photograph";
@@ -201,17 +202,16 @@ export function PhotoPlantsScreen({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-backdrop" role="presentation" onClick={() => withTransition(onClose)}>
       <div ref={dialogRef} className="modal-panel fdb-panel" {...screenRole} aria-label={PHOTO_PLANTS_TITLE} onClick={(ev) => ev.stopPropagation()}>
-        <header className="fdb-head">
-          <div>
-            <h2 className="fdb-title">{PHOTO_PLANTS_TITLE}</h2>
-            <p className="dim fdb-sub">
+        <ModalHead
+          title={PHOTO_PLANTS_TITLE}
+          onClose={onClose}
+          helpTitle="What this lists"
+          help={
+            <p>
               The nearest place each plant was logged, from Spansh, for the ones whose photo is missing or still ED-DSN's. Only in your own build.
             </p>
-          </div>
-          <button type="button" className="modal-close" onClick={() => withTransition(onClose)} aria-label="Close">
-            <X size={18} strokeWidth={2} aria-hidden="true" />
-          </button>
-        </header>
+          }
+        />
         <div className="carriers-fetch">
           <button type="button" className="fdb-chip fdb-chip--on fdb-chip--primary ui-btn ui-btn--primary ui-btn--sm" onClick={() => void find()} disabled={busy}>
             {busy ? "Searching…" : answer ? "Search again from here" : "Search"}

@@ -28,13 +28,13 @@ import { ShowOnMapButton } from "./ShowOnMapButton";
 import { lyFrom, useCommanderPosition } from "./commanderPosition";
 import { useTabInFront } from "./tabs/TabHost";
 import { csvFileName, downloadCsv, toCsv, type CsvColumn } from "./csv";
+import { ModalHead } from "./ui/ModalHead";
 import { useModal, useScreenRole } from "./ui/useModal";
 import type { FirstDiscoveryBacklogDTO, FirstDiscoveryBacklogRowDTO } from "@shared/types";
 import { fmtLyAway } from "@shared/format";
 import { Tooltip } from "./ui/Tooltip";
 import { LoadingNote, RefreshBar } from "./ui/Loading";
 import { usePullToRefresh } from "./ui/usePullToRefresh";
-import { X } from "lucide-react";
 import { EmptyState } from "./ui/EmptyState";
 
 const crFmt = new Intl.NumberFormat("en-US");
@@ -214,18 +214,17 @@ export function FirstDiscoveryBacklogModal({
         aria-label="Unfinished business"
         onClick={(ev) => ev.stopPropagation()}
       >
-        <header className="fdb-head">
-          <div>
-            <h2 className="fdb-title">Unfinished business</h2>
-            <p className="dim fdb-sub">
+        <ModalHead
+          title="Unfinished business"
+          onClose={onClose}
+          helpTitle="What this lists"
+          help={
+            <p>
               Biology you found first and never collected. Every figure already includes the 5× first-footfall
               bonus, because nobody has walked these yet.
             </p>
-          </div>
-          <button type="button" className="modal-close" onClick={() => withTransition(onClose)} aria-label="Close">
-            <X size={18} strokeWidth={2} aria-hidden="true" />
-          </button>
-        </header>
+          }
+        />
 
         {error ? (
           <EmptyState tone="error">

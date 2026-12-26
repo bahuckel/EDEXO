@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fileMetalOf, loadMetalTable } from "../src/server/boxelMetal.js";
 import { loadHeliumTable } from "../src/server/boxelHelium.js";
-import { setBoxelFlownSource } from "../src/server/boxelPositions.js";
+import { setBoxelFlownSource, setBoxelLookupSource } from "../src/server/boxelPositions.js";
 import { runSync } from "../src/server/sliced.js";
 import { systemMetalAnswer } from "../src/server/systemMetal.js";
 import { clearVisitedMetals, visitedMetals, visitedMetalSteps } from "../src/server/visitedMetals.js";
@@ -59,7 +59,10 @@ function fileBoxel(code: "d" | "f", fits: (base: number) => boolean = () => true
 const step = (code: "d" | "f") => 2 ** (44 - 3 * "abcdefgh".indexOf(code));
 
 beforeEach(clearVisitedMetals);
-afterEach(() => setBoxelFlownSource(null));
+afterEach(() => {
+  setBoxelFlownSource(null);
+  setBoxelLookupSource(null);
+});
 
 describe("the metallicity of the systems he visited", () => {
   it("is the System card's for every system of the boxel", () => {
@@ -103,6 +106,28 @@ describe("the metallicity of the systems he visited", () => {
     expect(first.factor).toBeCloseTo(1.004, 3);
     const more = store(list(3, 1.004));
     expect(read(more).get(base + numbers[0]! * step("d"))!.metal!.witnesses).toBe(3);
+  });
+
+  it("reads his star scans once a look-up has settled the boxel's kind, with nothing new scanned", () => {
+    // In the crowded middle a boxel's kind is open until some of its systems have a real position.
+    const base = fileBoxel("d", (b) => {
+      const o = boxelFrame(b)!.origin;
+      return Math.hypot(o[0], o[2] - 25_900) < 8000 && loadHeliumTable(root)?.boxels.has(b) !== true;
+    });
+    const frame = boxelFrame(base)!;
+    const placed = predictBoxelPlacement(frame, 60)!;
+    const n = Array.from({ length: 61 }, (_, i) => i).find((i) => {
+      const d = starDice(frame.base | (BigInt(i) << frame.shift), "d", placed.after.get(i)!, 1000);
+      return d && d.temperature > 5250 && d.temperature < 6100;
+    })!;
+    const dice = starDice(frame.base | (BigInt(n) << frame.shift), "d", placed.after.get(n)!, 1000)!;
+    const sun = { bodyId: 0, bodyType: "Star", starType: "G", stellarMass: dice.birthMass / 256, surfaceTemperature: dice.temperature * 1.004, ageMy: 1000 };
+    const at = base + n * step("d");
+    const s = store([[at, `Test AB-C d1-${n}`, [sun]]]);
+    expect(read(s).get(at)!.metal!.from).not.toBe("scan");
+    const systems = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [i, { id64: base + i * step("d"), pos: placed.positions.get(i)! }]));
+    setBoxelLookupSource(() => ({ systems }) as never);
+    expect(read(s).get(at)!.metal).toMatchObject({ from: "scan", witnesses: 1 });
   });
 
   it("is left out for a hand-named system", () => {

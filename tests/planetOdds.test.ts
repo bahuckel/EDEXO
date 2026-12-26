@@ -63,6 +63,7 @@ describe("the odds", () => {
 describe("the Boxels table's Bodies column", () => {
   const col = boxelColumns({
     byId: new Map(),
+   orders: new Map(),
     order: new Map(),
     knownMax: new Map(),
     openRow: () => undefined,

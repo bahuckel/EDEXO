@@ -684,6 +684,8 @@ button.body-detail-kv-value.body-detail-kv-interactive:hover {
 .system-map-panel--wide {
   height: min(94vh, 60rem);
   max-height: min(94vh, 60rem);
+  /* A low or narrow window has no room for the legend under the map: it scrolls. */
+  overflow: hidden auto;
 }
 
 .system-map-panel--wide > * {
@@ -783,6 +785,19 @@ button.body-detail-kv-value.body-detail-kv-interactive:hover {
 /* By the map panel's width since 1.2.17 (plan 3.5), so a narrow tab window stacks the side panel too. */
 .system-map-panel {
   container: sysmap / inline-size;
+}
+/* Narrow: the page scrolls, so the map keeps a height of its own instead of what the legend leaves it. */
+@container sysmap (max-width: 600px) {
+  .system-map-panel--wide > .system-map-body {
+    flex: 0 0 auto;
+  }
+  .system-map-body .system-map-svg-wrap {
+    flex: 0 0 auto;
+    height: 46vh;
+  }
+  .system-map-legend-item {
+    white-space: normal;
+  }
 }
 @container sysmap (max-width: 900px) {
   .system-map-body {

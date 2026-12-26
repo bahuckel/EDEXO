@@ -42,8 +42,7 @@
   box-shadow: 0 0 6px var(--accent-glow);
   vertical-align: middle;
 }
-/* One header style for every modal (UI review V2, 2026-09-29): Carriers, Statistics, Points of
-   interest and Unfinished business use `.fdb-head` / `.fdb-title` and had a plain title. */
+/* The galaxy search's head, in the same style. */
 .fdb-head {
   padding-bottom: 0.55rem;
   margin-bottom: 0.6rem;
@@ -1254,6 +1253,12 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   gap: 0.4rem 0.9rem;
   margin: 0 0 0.5rem;
 }
+.eddn-tab__bar .options-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
 .eddn-tab__search {
   flex: 1 1 20rem;
   min-width: 0;
@@ -1634,7 +1639,8 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   border-radius: 50%;
   background: var(--ok-bright);
   box-shadow: 0 0 6px var(--ok-bright);
-  animation: jlog-pulse 2s ease-in-out infinite;
+  /* In steps: each frame of a smooth pulse makes the browser check every row of the list, thousands in a long session. */
+  animation: jlog-pulse 2s steps(6) infinite;
 }
 @keyframes jlog-pulse {
   50% {

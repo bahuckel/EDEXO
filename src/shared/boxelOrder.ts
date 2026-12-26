@@ -22,7 +22,13 @@ export interface BoxelOrder {
   numericLy: number;
 }
 
-const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** Not Math.hypot: it takes several times as long, and this is asked millions of times for a large boxel. */
+function dist(a: Vec3, b: Vec3): number {
+  const x = a[0] - b[0];
+  const y = a[1] - b[1];
+  const z = a[2] - b[2];
+  return Math.sqrt(x * x + y * y + z * z);
+}
 
 /** Light years along `path` (numbers into `pos`), from `start` when given. */
 function pathLy(path: readonly number[], pos: ReadonlyMap<number, Vec3>, start: Vec3 | null): number {
@@ -74,6 +80,8 @@ export function cubeIndex(pts: readonly Vec3[]) {
   return {
     /** Calls `visit` for every point, cube ring by cube ring from `q`, until `bound()` is under the ring's reach. */
     search(q: Vec3, visit: (i: number) => void, bound: () => number): void {
+      // No point at all: there is no edge to count the rings from.
+      if (!cells.size) return;
       const qx = cellAt(q, 0);
       const qy = cellAt(q, 1);
       const qz = cellAt(q, 2);
@@ -115,31 +123,40 @@ export function cubeIndex(pts: readonly Vec3[]) {
 
 /**
  * The K nearest of each placed system, by index into `pts`: nearest first, an equal distance to the lower index first
- * (as the scan of every pair it replaced kept them).
+ * (as the scan of every pair it replaced kept them). `start`, where he is, takes the index after the last: it has its
+ * own nearest and is a neighbour like the others, but stays out of the cubes, which are sized by the boxel. Thousands
+ * of light years away it would stretch them until every system sat in one.
  */
-function nearestOf(pts: readonly Vec3[]): number[][] {
+function nearestOf(pts: readonly Vec3[], start: Vec3 | null): number[][] {
   const index = cubeIndex(pts);
-  return pts.map((a, i) => {
-    const best: { j: number; d: number }[] = [];
-    const worse = (x: { j: number; d: number }, d: number, j: number) => d > x.d || (d === x.d && j > x.j);
-    index.search(
-      a,
-      (j) => {
-        if (j === i) return;
-        const d = dist(a, pts[j]!);
-        if (best.length === K && worse(best[K - 1]!, d, j)) return;
-        let k = best.length < K ? best.length : K - 1;
-        best[k] = { j, d };
-        // Up past every one further than it.
-        while (k > 0 && worse({ j, d }, best[k - 1]!.d, best[k - 1]!.j)) {
-          [best[k - 1], best[k]] = [best[k]!, best[k - 1]!];
-          k--;
-        }
-      },
-      () => (best.length < K ? Infinity : best[K - 1]!.d),
-    );
-    return best.map((b) => b.j);
-  });
+  const S = pts.length;
+  const nearestTo = (a: Vec3, self: number): number[] => {
+    const js: number[] = [];
+    const ds: number[] = [];
+    const visit = (j: number) => {
+      if (j === self) return;
+      const d = dist(a, j === S ? start! : pts[j]!);
+      let k = js.length;
+      if (k === K) {
+        if (d > ds[K - 1]! || (d === ds[K - 1]! && j > js[K - 1]!)) return;
+        k = K - 1;
+      }
+      // Up past every one further than it.
+      while (k > 0 && (d < ds[k - 1]! || (d === ds[k - 1]! && j < js[k - 1]!))) {
+        js[k] = js[k - 1]!;
+        ds[k] = ds[k - 1]!;
+        k--;
+      }
+      js[k] = j;
+      ds[k] = d;
+    };
+    if (start) visit(S);
+    index.search(a, visit, () => (js.length < K ? Infinity : ds[K - 1]!));
+    return js;
+  };
+  const near = pts.map((a, i) => nearestTo(a, i));
+  if (start) near.push(nearestTo(start, S));
+  return near;
 }
 
 /**
@@ -149,15 +166,15 @@ function nearestOf(pts: readonly Vec3[]): number[][] {
  */
 function twoOpt(path: number[], pos: ReadonlyMap<number, Vec3>, start: Vec3 | null): void {
   const pts = path.map((n) => pos.get(n)!);
-  const near = nearestOf(start ? [...pts, start] : pts);
+  const near = nearestOf(pts, start);
   const S = pts.length; // `start`'s index in `near`
-  let at = path.map((_n, k) => k); // position k holds point at[k]
+  const at = path.map((_n, k) => k); // position k holds point at[k]
   const where = at.slice(); // point → its position
   const pt = (k: number): Vec3 => (k < 0 ? start! : pts[at[k]!]!);
   for (let pass = 0, better = true; better && pass < MAX_PASSES; pass++) {
     better = false;
     const flip = (i: number, j: number) => {
-      at = [...at.slice(0, i), ...at.slice(i, j + 1).reverse(), ...at.slice(j + 1)];
+      for (let lo = i, hi = j; lo < hi; lo++, hi--) [at[lo], at[hi]] = [at[hi]!, at[lo]!];
       for (let k = i; k <= j; k++) where[at[k]!] = k;
       better = true;
     };

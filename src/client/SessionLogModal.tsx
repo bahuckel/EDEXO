@@ -9,7 +9,7 @@
  * (+12 others)"): a list is cut to what fits with "(+N others)", the rest of the row in its drawer with every field of
  * its line. A burst of one event in the same second is one row; the same line written twice shows once.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { withTransition } from "./motion";
 import { fmtCrShort } from "@shared/format";
 import { useToast } from "./ui/feedback";
@@ -313,6 +313,60 @@ function asText(rows: JournalLogRowDTO[]): string {
   );
 }
 
+interface LogRowProps {
+  row: ShownRow;
+  open: boolean;
+  fresh: boolean;
+  budget: number;
+  onToggle: (id: string) => void;
+  onClose: () => void;
+}
+
+/** A journal line never changes once written; only a burst still coming in does, by its count and its list. */
+export function sameLogRow(a: LogRowProps, b: LogRowProps): boolean {
+  return (
+    a.row.id === b.row.id &&
+    a.row.count === b.row.count &&
+    a.row.text === b.row.text &&
+    a.row.items?.length === b.row.items?.length &&
+    a.open === b.open &&
+    a.fresh === b.fresh &&
+    a.budget === b.budget &&
+    a.onToggle === b.onToggle &&
+    a.onClose === b.onClose
+  );
+}
+
+/**
+ * One line of the list. Memoised: the log looks for new lines every two seconds and a session has thousands of rows, so
+ * only the ones that change are drawn again. Grouping makes new row objects each time, hence the comparison by content.
+ */
+const LogRow = memo(function LogRow({ row: r, open, fresh, budget, onToggle, onClose }: LogRowProps) {
+  const fit = fitLine(r.text, r.items, budget);
+  return (
+    <div className="jlog-rowwrap">
+      <button
+        type="button"
+        aria-expanded={open}
+        className={`jlog-row${open ? " jlog-row--open" : ""}${fresh ? " jlog-row--new" : ""}`}
+        onClick={() => onToggle(r.id)}
+      >
+        <span className="jlog-t">{timeOf(r.at)}</span>
+        <EventIcon icon={r.icon} cat={r.cat} event={r.event} />
+        <span className="jlog-ev" title={r.label}>
+          {r.label}
+          {r.count > 1 ? <span className="jlog-n"> ×{r.count}</span> : null}
+        </span>
+        <span className="jlog-text">
+          <span className="jlog-text__main">{fit.main}</span>
+          {fit.rest > 0 ? <span className="jlog-text__more">{others(fit.rest)}</span> : null}
+        </span>
+      </button>
+      {open ? <LineDetail row={r} onClose={onClose} /> : null}
+    </div>
+  );
+}, sameLogRow);
+
 /* ------------------------------------------------------------------------------------------------ screen */
 
 export function SessionLogModal({ onClose }: { log: SessionLogDTO | null; onClose: () => void }) {
@@ -388,6 +442,10 @@ export function SessionLogModal({ onClose }: { log: SessionLogDTO | null; onClos
         setLoading(false);
       });
   };
+  const toggle = useCallback((id: string) => setOpen((now) => (now === id ? null : id)), []);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const close = useCallback(() => closeRef.current(), []);
   const loadRef = useRef(load);
   loadRef.current = load;
 
@@ -646,32 +704,17 @@ export function SessionLogModal({ onClose }: { log: SessionLogDTO | null; onClos
               {grouped.map((g) => (
                 <section key={g.day} className="jlog-day" aria-label={g.day}>
                   <h4 className="jlog-day__h">{g.day}</h4>
-                  {g.rows.map((r) => {
-                    const isOpen = open === r.id;
-                    const fit = fitLine(r.text, r.items, budget);
-                    return (
-                      <div key={r.id} className="jlog-rowwrap">
-                        <button
-                          type="button"
-                          aria-expanded={isOpen}
-                          className={`jlog-row${isOpen ? " jlog-row--open" : ""}${fresh.has(r.id) ? " jlog-row--new" : ""}`}
-                          onClick={() => setOpen(isOpen ? null : r.id)}
-                        >
-                          <span className="jlog-t">{timeOf(r.at)}</span>
-                          <EventIcon icon={r.icon} cat={r.cat} event={r.event} />
-                          <span className="jlog-ev" title={r.label}>
-                            {r.label}
-                            {r.count > 1 ? <span className="jlog-n"> ×{r.count}</span> : null}
-                          </span>
-                          <span className="jlog-text">
-                            <span className="jlog-text__main">{fit.main}</span>
-                            {fit.rest > 0 ? <span className="jlog-text__more">{others(fit.rest)}</span> : null}
-                          </span>
-                        </button>
-                        {isOpen ? <LineDetail row={r} onClose={onClose} /> : null}
-                      </div>
-                    );
-                  })}
+                  {g.rows.map((r) => (
+                    <LogRow
+                      key={r.id}
+                      row={r}
+                      open={open === r.id}
+                      fresh={fresh.has(r.id)}
+                      budget={budget}
+                      onToggle={toggle}
+                      onClose={close}
+                    />
+                  ))}
                 </section>
               ))}
               {page?.cursor ? (

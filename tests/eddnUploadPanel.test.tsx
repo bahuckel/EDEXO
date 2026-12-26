@@ -3,7 +3,7 @@
  * Options › Online data: every service with a Receive and a Send box. What becomes of the commander's name is in view
  * before anything is ticked, each box writes its own setting, and one of the two look-up sides always stays on.
  */
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OnlineServices } from "../src/client/options/OnlineServices";
 import type { AppSnapshot } from "../src/shared/types";
@@ -108,6 +108,27 @@ describe("Online data", () => {
       ["/api/settings/edsm-upload", { enabled: true }],
       ["/api/settings/edsm-live-upload", { enabled: true }],
     ]);
+  });
+
+  it("takes a new EDSM key over the old one, without forgetting that first", async () => {
+    const { posts } = await table({ edsmAutoFetch: { enabled: true, commanderName: "Someone", hasKey: true, keyHint: "abcd" } });
+    const edsm = s!.host.querySelector('[data-testid="service-edsm"]')!;
+    const button = (label: string) => [...edsm.querySelectorAll("button")].find((b) => b.textContent === label);
+    if (!button("Change key")) await s!.click(edsm.querySelector<HTMLElement>("[aria-expanded]"));
+    await s!.click(button("Change key"));
+    expect(edsm.querySelector<HTMLInputElement>("#edsm-cmdr")!.value).toBe("Someone");
+    expect(edsm.querySelector<HTMLInputElement>("#edsm-key")!.value).toBe("");
+    await s!.click(button("Keep the old one"));
+    expect(edsm.querySelector("#edsm-key")).toBeNull();
+    await s!.click(button("Change key"));
+    const key = edsm.querySelector<HTMLInputElement>("#edsm-key")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(key, "a-made-up-key");
+      key.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await s!.click(button("Save key"));
+    expect(posts()).toEqual([["/api/settings/edsm-credentials", { commanderName: "Someone", apiKey: "a-made-up-key" }]]);
+    expect(edsm.querySelector("#edsm-key")).toBeNull();
   });
 
   it("turns the EDDN watch on with EDDN's Receive box", async () => {

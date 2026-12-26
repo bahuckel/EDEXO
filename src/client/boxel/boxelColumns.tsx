@@ -33,6 +33,7 @@ const BOXEL_ROWS = 100_000;
 
 export function boxelColumns({
   byId,
+  orders,
   order,
   knownMax,
   openRow,
@@ -41,6 +42,8 @@ export function boxelColumns({
   closePopup,
 }: {
   byId: Map<string, SavedBoxelDTO>;
+  /** The stops of the boxels flown in the shortest order, as the table answered them. */
+  orders: ReadonlyMap<string, NonNullable<SavedBoxelDTO["order"]>>;
   order: Map<string, number>;
   knownMax: Map<string, number>;
   openRow: (r: BoxelTableRowDTO) => void;
@@ -55,8 +58,9 @@ export function boxelColumns({
   */
   const stops = new Map<string, Map<number, { rank: number; ly: number | null; predicted: boolean }>>();
   for (const b of byId.values()) {
-    if (!b.shortest || !b.order?.length) continue;
-    stops.set(b.id, new Map(b.order.map((o, rank) => [o.n, { rank, ly: o.ly, predicted: !!o.predicted }])));
+    const left = b.shortest ? orders.get(b.id) : undefined;
+    if (!left?.length) continue;
+    stops.set(b.id, new Map(left.map((o, rank) => [o.n, { rank, ly: o.ly, predicted: !!o.predicted }])));
   }
   return [
     {

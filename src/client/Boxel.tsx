@@ -320,6 +320,7 @@ export function BoxelScreen({
   const openRow = (r: BoxelTableRowDTO) => openBoxelRow(r, onClose, toast);
 
   const byId = useMemo(() => new Map((saved ?? []).map((b) => [b.id, b])), [saved]);
+  const orders = useMemo(() => new Map((table?.boxels ?? []).flatMap((b) => (b.order ? [[b.id, b.order] as const] : []))), [table]);
   const looked = useMemo(() => new Map((table?.lookups ?? []).map((l) => [l.boxelId, l])), [table]);
   /*
     The highest system per boxel known to exist: a cut (×) is offered only after it, since the boxel always
@@ -334,9 +335,9 @@ export function BoxelScreen({
   }, [table]);
   const order = useMemo(() => new Map(ids.map((id, i) => [id, i])), [ids]);
   const columns = useMemo<Column<BoxelTableRowDTO>[]>(
-    () => boxelColumns({ byId, order, knownMax, openRow, patch, setCutAsk, closePopup: onClose }),
+    () => boxelColumns({ byId, orders, order, knownMax, openRow, patch, setCutAsk, closePopup: onClose }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [byId, order, knownMax],
+    [byId, orders, order, knownMax],
   );
   // A phone gets cards, titled by the system (owner, 2026-10-05: the redo works on a phone too).
   const narrow = useMediaQuery("(max-width: 760px)");
@@ -355,6 +356,7 @@ export function BoxelScreen({
 
   const ticked = ids.map((id) => byId.get(id)).filter((b): b is SavedBoxelDTO => !!b);
   const lead = ticked.find((b) => b.current) ?? ticked[0] ?? null;
+  const planned = table?.boxels.find((b) => b.id === lead?.id && b.order) ?? null;
   /*
     The system on the main screen reads its D-Scan line as it stands (owner, 2026-10-05: "it stays at
     5/24 … it should get the same data as the main screen"): the server has no system map for it.
@@ -530,7 +532,7 @@ export function BoxelScreen({
                 onPatch={(id, body) => void patch(id, body)}
               />
             ) : null}
-            {lead?.shortest && lead.order ? <BoxelOrderLine b={lead} /> : null}
+            {lead?.shortest && planned ? <BoxelOrderLine b={planned} /> : null}
             {table?.starChecks?.length ? <BoxelStarCheckLine checks={table.starChecks} byId={byId} /> : null}
             {table?.bodyChecks?.length ? <BoxelBodyCheckLine checks={table.bodyChecks} byId={byId} /> : null}
             {lookup && (lookup.running || lookup.note) ? (

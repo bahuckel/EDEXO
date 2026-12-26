@@ -407,8 +407,10 @@
 .opt-edsm .options-field-rows {
   margin: 0;
 }
-.opt-edsm .options-field-rows button {
-  justify-self: start;
+.opt-edsm__save {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 /* ---- the phone's code ---- */

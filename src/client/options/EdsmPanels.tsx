@@ -19,6 +19,8 @@ const SCOPES: { value: Scope; label: string }[] = [
 export function EdsmSettings({ fetching, upload }: { fetching: AppSnapshot["edsmAutoFetch"]; upload: AppSnapshot["edsmUpload"] }) {
   const [commanderName, setCommanderName] = useState("");
   const [apiKey, setApiKey] = useState("");
+  /** The form open over a stored key, for a new one in its place. */
+  const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   /** A week, not everything: a four-year run should be chosen, not the default. */
@@ -37,11 +39,23 @@ export function EdsmSettings({ fetching, upload }: { fetching: AppSnapshot["edsm
 
   return (
     <div className="opt-edsm">
-      {fetching.hasKey ? (
+      {fetching.hasKey && !changing ? (
         <p className="options-oneline">
           <span>
             <strong>{fetching.commanderName}</strong> · key ending <code>{fetching.keyHint}</code>
           </span>
+          <button
+            type="button"
+            className="btn secondary ui-btn ui-btn--secondary ui-btn--sm"
+            disabled={busy}
+            onClick={() => {
+              setCommanderName(fetching.commanderName ?? "");
+              setChanging(true);
+              setMsg(null);
+            }}
+          >
+            Change key
+          </button>
           <button
             type="button"
             className="btn secondary ui-btn ui-btn--secondary ui-btn--sm"
@@ -64,7 +78,8 @@ export function EdsmSettings({ fetching, upload }: { fetching: AppSnapshot["edsm
               if (!ok) return;
               // Never keep the secret in component state once the server has it.
               setApiKey("");
-              setMsg({ ok: true, text: "Key stored on this PC. Tick Send above to share your journal." });
+              setChanging(false);
+              setMsg({ ok: true, text: changing ? "New key stored on this PC." : "Key stored on this PC. Tick Send above to share your journal." });
             });
           }}
         >
@@ -88,13 +103,27 @@ export function EdsmSettings({ fetching, upload }: { fetching: AppSnapshot["edsm
             onChange={(ev) => setApiKey(ev.target.value)}
           />
           <span />
-          <button
-            type="submit"
-            className="btn secondary ui-btn ui-btn--secondary ui-btn--md"
-            disabled={busy || !commanderName.trim() || !apiKey.trim()}
-          >
-            Save key
-          </button>
+          <span className="opt-edsm__save">
+            <button
+              type="submit"
+              className="btn secondary ui-btn ui-btn--secondary ui-btn--md"
+              disabled={busy || !commanderName.trim() || !apiKey.trim()}
+            >
+              Save key
+            </button>
+            {changing ? (
+              <button
+                type="button"
+                className="btn secondary ui-btn ui-btn--secondary ui-btn--md"
+                onClick={() => {
+                  setApiKey("");
+                  setChanging(false);
+                }}
+              >
+                Keep the old one
+              </button>
+            ) : null}
+          </span>
         </form>
       )}
 

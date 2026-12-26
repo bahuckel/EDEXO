@@ -371,6 +371,7 @@ a.appbar-icon-btn {
    wheel zoom with nothing on screen saying it existed. */
 .system-map-zoom {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-4);
   margin: 0 0 0.4rem;

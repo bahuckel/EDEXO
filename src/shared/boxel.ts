@@ -290,12 +290,12 @@ export interface SavedBoxelDTO {
    */
   next: string | null;
   /**
-   * Flown in the shortest order (owner, 2026-11-04; shared/boxelOrder.ts) rather than by number: `order` is what is
-   * left, each with the light years from the one before (null: no position known, flown last, by number), whether
-   * its position is a predicted one, and the arrival star its address predicts when nothing has recorded its star.
+   * Flown in the shortest order (shared/boxelOrder.ts) rather than by number: `order` is what is left, each with the
+   * light years from the one before (null: no position known, flown last, by number) and whether its position is a
+   * predicted one. Only the table's boxels carry it (BoxelTableDTO.boxels).
    */
   shortest?: boolean;
-  order?: { n: number; ly: number | null; predicted?: boolean; star?: PredictedStarDTO }[];
+  order?: { n: number; ly: number | null; predicted?: boolean }[];
   /** How many of `order` have a position (they come first); their light years, and the same systems by number. */
   placed?: number;
   /**

@@ -46,6 +46,7 @@ describe("a system's dice", () => {
 describe("the two columns", () => {
   const cols = boxelColumns({
     byId: new Map(),
+   orders: new Map(),
     order: new Map(),
     knownMax: new Map(),
     openRow: () => undefined,
