@@ -11,7 +11,7 @@
 */
 import { addPad, arrowButton } from "./hudCockpitPad.js";
 import { drawCardList, wholeOrder } from "./cardList.js";
-import { activeSections, hudPaths, sectionsLine } from "./hudOverlays.js";
+import { activeSections, hudPaths, sectionsLine, shownSections } from "./hudOverlays.js";
 
 const LS_TAB = "edexoOverlayTab";
 /** The owner's spot (2026-12-14): top right, through the right one of the two big upright panels. */
@@ -589,7 +589,7 @@ export function start() {
       /** @type {string[]} */
       let first = [];
       try {
-        first = activeSections(await hudPaths());
+        first = await shownSections();
       } catch (e) {
         caught("read the open HUD windows", e);
       }

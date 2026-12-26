@@ -307,12 +307,13 @@ async function refreshOverlayMenuChecks() {
 */
 /** @type {string[] | null} */
 export var hudPhoneSections = null;
-export async function refreshPhoneSections() {
+
+/** The cards the HUD over the game shows now, in the order they have there. */
+export async function shownSections() {
   var ee = window.edexoElectron;
-  if (!ee || typeof ee.getHudOverlayState !== "function") return;
   var order = hudOrder || HUD_SECTION_ORDER;
   try {
-    if (typeof ee.getHudLayout === "function") {
+    if (ee && typeof ee.getHudLayout === "function") {
       var lay = await ee.getHudLayout();
       if (lay && Array.isArray(lay.order) && lay.order.length) {
         var secs = lay.order.map(function (/** @type {string} */ k) { return HUD_SECTION_BY_PATH[k]; }).filter(Boolean);
@@ -323,9 +324,15 @@ export async function refreshPhoneSections() {
     /* the launcher's own list */
   }
   var active = activeSections(await hudPaths());
-  var list = order.filter(function (/** @type {string} */ s) {
+  return order.filter(function (/** @type {string} */ s) {
     return active.indexOf(s) >= 0;
   });
+}
+
+export async function refreshPhoneSections() {
+  var ee = window.edexoElectron;
+  if (!ee || typeof ee.getHudOverlayState !== "function") return;
+  var list = await shownSections();
   if (hudPhoneSections && hudPhoneSections.join(",") === list.join(",")) return;
   hudPhoneSections = list;
   syncHudPrefs();
@@ -353,6 +360,8 @@ export function pickOverlay(section, on) {
     try {
       var ee = window.edexoElectron;
       if (ee && typeof ee.setHudOverlay === "function") {
+        // An earlier click's run took the tick as it is now along already.
+        if (!picking.has(section)) return;
         var active = activeSections(await hudPaths());
         // A later click may have changed it back while this waited: follow the tick as it is now.
         var want = picking.get(section) !== false;

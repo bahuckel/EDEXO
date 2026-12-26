@@ -141,8 +141,10 @@ export function StatisticsModal({ onClose }: { onClose: () => void }) {
     const { d, at } = data;
     const first = Math.min(d.quarters[0] ? d.quarters[0][0]! * QUARTER_MS : at, d.sessions[0]?.[0] ?? at);
     const start = period === "own" ? fromYmd(own.from) : windowStartMs(period, at);
-    const from = Math.max(first, start ?? first);
-    const to = period === "own" ? Math.max(from + QUARTER_MS, Math.min(at, fromYmd(own.to, 1))) : at;
+    const end = period === "own" ? Math.min(at, fromYmd(own.to, 1)) : at;
+    // Own dates that end before the first journal show their own time: nothing played.
+    const from = start != null && end <= first ? start : Math.max(first, start ?? first);
+    const to = period === "own" ? Math.max(from + QUARTER_MS, end) : at;
     // The same length of time just before, when the journals reach back that far.
     const was = start != null && start > first ? sliceStatistics(d, start - (to - start), start) : null;
     return { d, from, to, first, now: sliceStatistics(d, from, to), before: was && was.playedHours > 0 ? was : null };

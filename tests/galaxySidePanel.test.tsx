@@ -150,6 +150,25 @@ describe("the panel's buttons", () => {
 });
 
 describe("the boxel preview", () => {
+  it("asks again after an answer that got lost", async () => {
+    vi.useFakeTimers();
+    let state!: BoxelPreviewState;
+    const Probe = () => {
+      state = useBoxelPreview({ engine: { current: null } as never, stats: null, selection: marker("you", "5") });
+      return null;
+    };
+    answers["/api/boxel/preview"] = preview({ lookup: { state: "queued" } });
+    await show(<Probe />);
+    await act(async () => state.show(NAME));
+    delete answers["/api/boxel/preview"];
+    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+    expect(state).toMatchObject({ error: false, data: { lookup: { state: "queued" } } });
+    answers["/api/boxel/preview"] = preview({ known: 2, lookup: { state: "done", source: "edexo-api" } });
+    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+    expect(state.data?.known).toBe(2);
+    await act(async () => state.hide());
+  });
+
   it("draws the systems and their cube, looks the boxel up once, and goes with the panel", async () => {
     vi.useFakeTimers();
     const e = { setMarkers: vi.fn(), setPathLine: vi.fn(), flyTo: vi.fn() };

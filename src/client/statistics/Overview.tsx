@@ -67,7 +67,9 @@ export function Overview({
   const unit: BucketUnit = span <= 2.1 ? "hour" : span <= 95 ? "day" : span <= 400 ? "week" : "month";
   const buckets = useMemo(() => {
     const edges = bucketEdges(from, to, unit);
+    // The first and the last column hold only their part of the time shown.
     edges[0] = Math.max(edges[0]!, Math.floor(from / QUARTER_MS) * QUARTER_MS);
+    edges[edges.length - 1] = Math.min(edges.at(-1)!, Math.ceil(to / QUARTER_MS) * QUARTER_MS);
     return bucketStatistics(d, edges);
   }, [d, from, to, unit]);
   const days = useMemo(() => bucketStatistics(d, bucketEdges(from, to, "day")), [d, from, to]);

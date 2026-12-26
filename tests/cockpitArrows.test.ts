@@ -118,6 +118,17 @@ describe("the cards of a HUD slot", () => {
     expect(order()).toEqual(was);
   });
 
+  it("start in the order of the HUD over the game once the slot no longer follows it", async () => {
+    Object.assign((window as unknown as { edexoElectron: object }).edexoElectron, {
+      getHudOverlayState: async () => ({ paths: ["/fss-scan-overlay.html", "/jump-overlay.html", "/distance-overlay.html"] }),
+      getHudLayout: async () => ({ order: ["/distance-overlay.html", "/jump-overlay.html", "/fss-scan-overlay.html"] }),
+    });
+    pickSlot(1);
+    el<HTMLInputElement>("ckFollow").click();
+    await settle();
+    expect(shown(1)).toEqual(["distance", "jump", "fss"]);
+  });
+
   it("two quick picks both count, though the first one's answer comes after the second", async () => {
     pickSlot(2);
     const [a, b, c] = order() as [string, string, string];

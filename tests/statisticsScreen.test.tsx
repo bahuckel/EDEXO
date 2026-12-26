@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StatisticsCalendar } from "../src/client/statistics/Calendar";
 import { dayStart, fmtHours, stepLimits, stepOf } from "../src/client/statistics/measures";
 import { Overview } from "../src/client/statistics/Overview";
+import { StatisticsModal } from "../src/client/StatisticsModal";
 import { COUNT_KEYS, QUARTER_MS, sliceStatistics, type CountKey, type StatisticsDTO } from "../src/shared/statisticsWindows";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -84,6 +85,28 @@ describe("the overview", () => {
     click(host.querySelectorAll(".stats-cols__col")[4]);
     expect(onDay).toHaveBeenCalledWith(local(14));
     expect(host.textContent).toContain("Played on 2 of 16 days");
+  });
+
+  it("ends the last week where the time shown ends", () => {
+    // Up to Tuesday the 15th: the 20th is in the same week and does not count.
+    const [from, to] = [new Date(2026, 7, 1).getTime(), local(15)];
+    const host = show(<Overview d={d} from={from} to={to} now={sliceStatistics(d, from, to)} before={null} beforeLabel="" onDay={() => {}} onMonth={() => {}} />);
+    expect(host.querySelector("h3")!.textContent).toBe("Bodies scanned by week");
+    const cols = host.querySelector<HTMLElement>(".stats-cols")!;
+    act(() => void cols.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })));
+    expect(host.querySelector(".stats-tip strong")!.textContent).toBe("42");
+  });
+
+  it("shows nothing played for own dates before the first journal", async () => {
+    localStorage.setItem("edexo.filters.statistics.window", JSON.stringify("own"));
+    localStorage.setItem("edexo.filters.statistics.own", JSON.stringify({ from: "2026-11-01", to: "2026-11-05" }));
+    vi.stubGlobal("fetch", async (url: string) => new Response(JSON.stringify(url.includes("progress") ? { progress: null } : d)));
+    const host = show(<StatisticsModal onClose={() => {}} />);
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+    vi.unstubAllGlobals();
+    const card = [...host.querySelectorAll(".stats-card")].find((x) => x.textContent!.startsWith("Bodies scanned"))!;
+    expect(card.querySelector("strong")!.textContent).toBe("0");
+    expect(host.textContent).toContain("Played on 0 of 5 days");
   });
 });
 

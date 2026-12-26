@@ -87,7 +87,15 @@ export function useBoxelPreview({
         if (ac.signal.aborted) return;
         if (!ok) return setData(d);
       }
-      timer = window.setTimeout(() => void read().catch(() => undefined), POLL_MS);
+      again();
+    };
+    // An answer that got lost is asked for again.
+    const again = (): void => {
+      timer = window.setTimeout(() => {
+        read().catch(() => {
+          if (!ac.signal.aborted) again();
+        });
+      }, POLL_MS);
     };
     read().catch(() => {
       if (!ac.signal.aborted) setError(true);
