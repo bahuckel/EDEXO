@@ -235,8 +235,8 @@ The frame shift drive constants (`src/shared/fsdDrives.ts`) are as published in
 
 ## Species photographs
 
-`data/species/<genus>/<genus>_photos/` holds 217 images of Elite Dangerous exobiology (each also
-present as a cropped card, a thumbnail and a blurred backdrop, so 868 files). **213 of them were contributed by commanders
+`data/species/<genus>/<genus>_photos/` holds 219 images of Elite Dangerous exobiology (each also
+present as a cropped card, a thumbnail and a blurred backdrop, so 876 files). **215 of them were contributed by commanders
 of the Bahuckel clan, by The Stellar Exobiologists Guild and by CMDR Nimblor [TSEG]**; the remaining 4 are sourced from the ED-DSN community, are **not covered by
 this project's licences** and are not this project's to sublicense.
 
@@ -260,7 +260,7 @@ commander against each file:
 
 | commander                                     | images |
 | --------------------------------------------- | ------ |
-| Bahuckel — CMDR FALrenica (the project owner) | 173    |
+| Bahuckel — CMDR FALrenica (the project owner) | 175    |
 | Bahuckel — CMDR PhoEniXDFA                    | 7      |
 | Stellar Exobiologists Guild                   | 5      |
 | CMDR Nimblor [TSEG]                           | 28     |
