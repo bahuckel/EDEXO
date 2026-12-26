@@ -35,6 +35,7 @@ export function persistUserPreferences(store: GameStateStore, file: string): voi
           edexoApiUploadEnabled: store.edexoApiUploadEnabled,
           lookupBackupEnabled: store.lookupBackupEnabled,
           lookupMode: store.lookupMode,
+          edsmLookupsEnabled: store.edsmLookupsEnabled,
           contributePromptAnsweredIn: store.contributePromptAnsweredIn,
           edsmUploadEnabled: store.edsmUploadEnabled,
           edsmLiveUploadEnabled: store.edsmLiveUploadEnabled,
@@ -76,6 +77,8 @@ export type PersistedUserPrefs = {
   lookupBackupEnabled?: boolean;
   /** Options' choice of three (2026-12-11); a file with only `lookupBackupEnabled` is read through that. */
   lookupMode?: string;
+  /** Missing in a file from when Spansh and EDSM were one switch. */
+  edsmLookupsEnabled?: boolean;
   /** The version the share question was answered in (2026-12-10); `contributePromptAnswered` is the older flag. */
   contributePromptAnsweredIn?: string | null;
   contributePromptAnswered?: boolean;
@@ -132,6 +135,9 @@ export function applyPersistedUserPrefs(store: GameStateStore, j: PersistedUserP
   // On by default (owner 2026-12-10): only an explicit false turns the backup off.
   if (j.lookupMode === "api-then-others" || j.lookupMode === "api-only" || j.lookupMode === "others-only") store.setLookupMode(j.lookupMode);
   else if (j.lookupBackupEnabled === false) store.setLookupBackupEnabled(false);
+  if (typeof j.edsmLookupsEnabled === "boolean") store.setEdsmLookupsEnabled(j.edsmLookupsEnabled);
+  // From when one switch stood for Spansh and EDSM: off there is off for EDSM too.
+  else if (store.lookupMode === "api-only") store.setEdsmLookupsEnabled(false);
   if (typeof j.contributePromptAnsweredIn === "string") store.setContributePromptAnsweredIn(j.contributePromptAnsweredIn);
   // The flag from before it was asked once per update: answered in an earlier version, so a new one asks again.
   else if (j.contributePromptAnswered === true) store.setContributePromptAnsweredIn("before 1.4.6");

@@ -129,22 +129,16 @@ export function OnlineServices({ snap }: { snap: AppSnapshot }) {
   const mode: LookupMode = snap.lookups?.mode ?? "api-then-others";
   const now = asked(mode);
   const setMode = (m: LookupMode | null) => (m ? postSetting("/api/settings/lookup-mode", { mode: m }) : undefined);
-  const last = "EDEXO-API or Spansh and EDSM: one of the two stays on";
-  const others: Box = {
-    on: now.others,
-    disabled: down || !now.api,
-    title: down ? "EDEXO-API is not answering: Spansh and EDSM answer now" : !now.api ? last : "Spansh and EDSM are asked together: one switch for both",
-    set: (on) => setMode(modeOf(now.api, on)),
-  };
+  const last = "EDEXO-API or Spansh: one of the two stays on";
   const { hasKey } = snap.edsmAutoFetch;
 
   const boxes: Record<OnlineServiceId, { receive: Box | null; send: Box | null; tag?: string | null; lines: (ReactNode | null)[] }> = {
     "edexo-api": {
       receive: {
         on: now.api,
-        disabled: down || !now.others,
-        title: down ? "EDEXO-API is not answering right now" : !now.others ? last : undefined,
-        set: (on) => setMode(modeOf(on, now.others)),
+        disabled: down || !now.spansh,
+        title: down ? "EDEXO-API is not answering right now" : !now.spansh ? last : undefined,
+        set: (on) => setMode(modeOf(on, now.spansh)),
       },
       send: {
         // While it is not answering `enabled` reads false; the stored switch is what counts here.
@@ -160,9 +154,18 @@ export function OnlineServices({ snap }: { snap: AppSnapshot }) {
         api.enabled ? sendTally(api) : null,
       ],
     },
-    spansh: { receive: others, send: null, lines: [] },
+    spansh: {
+      receive: {
+        on: now.spansh,
+        disabled: down || !now.api,
+        title: down ? "EDEXO-API is not answering: Spansh answers now" : !now.api ? last : undefined,
+        set: (on) => setMode(modeOf(now.api, on)),
+      },
+      send: null,
+      lines: [],
+    },
     edsm: {
-      receive: others,
+      receive: { on: snap.lookups?.edsm !== false, set: enable("/api/settings/edsm-lookups") },
       send: {
         on: snap.edsmUpload.enabled,
         disabled: snap.edsmUpload.progress?.running === true,
@@ -240,7 +243,7 @@ export function OnlineServices({ snap }: { snap: AppSnapshot }) {
               open={open === s.id}
               onToggle={() => setOpen(open === s.id ? null : s.id)}
             >
-              {s.id === "edsm" ? <EdsmSettings fetching={snap.edsmAutoFetch} upload={snap.edsmUpload} /> : null}
+              {s.id === "edsm" ? <EdsmSettings receive={snap.lookups?.edsm !== false} fetching={snap.edsmAutoFetch} upload={snap.edsmUpload} /> : null}
             </ServiceRow>
           );
         })}

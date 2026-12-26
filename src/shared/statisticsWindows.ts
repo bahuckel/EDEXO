@@ -98,8 +98,8 @@ export interface StatisticsDTO {
   quarters: number[][];
   /** Which stars and worlds those bodies were: `[quarter, index into names, how many]`. */
   worlds: { names: { name: string; star: boolean }[]; rows: [number, number, number][] };
-  /** Each species finished (third sample): `[quarter, index into names]`. */
-  species: { names: { name: string; genus: string; credits: number | null }[]; rows: [number, number][] };
+  /** Each species finished (third sample): `[quarter, index into names, 1 with the first-footfall bonus]`. */
+  species: { names: { name: string; genus: string; credits: number | null }[]; rows: [number, number, 0 | 1][] };
   /** `[quarter, source, credits (a purchase negative), sales]`. */
   income: [number, IncomeCategory, number, number][];
   /** Exobiology sold: `[quarter, base value, first-footfall bonus]`. */
@@ -117,6 +117,9 @@ export interface StatisticsDTO {
   history: JournalHistoryPreset;
 }
 
+/** With the first-footfall bonus Vista Genomics pays the list price and four times as much on top. */
+export const FOOTFALL_BONUS = 4;
+
 export interface StatsSlice {
   /** Totals by source, largest first; a source with nothing keeps its row. Trading may be negative. */
   income: CategoryTotal[];
@@ -127,7 +130,8 @@ export interface StatsSlice {
   creditsPerHour: number | null;
   counts: Counts;
   worlds: { name: string; star: boolean; n: number }[];
-  species: { name: string; genus: string; credits: number | null; n: number }[];
+  /** `credits`: its list price; `firsts`: how many of the `n` pay the first-footfall bonus. */
+  species: { name: string; genus: string; credits: number | null; n: number; firsts: number }[];
   bioBase: number;
   bioBonus: number;
 }
@@ -161,13 +165,15 @@ export function sliceStatistics(d: StatisticsDTO, fromMs: number | null, toMs: n
   const counts = emptyCounts();
   for (const r of d.quarters) if (inside(r)) addRow(counts, r);
 
-  const tally = (rows: readonly (readonly number[])[], n: number) => {
+  const tally = (rows: readonly (readonly number[])[], n: number, of: (r: readonly number[]) => number) => {
     const t = new Array<number>(n).fill(0);
-    for (const r of rows) if (inside(r)) t[r[1]!]! += r[2] ?? 1;
+    for (const r of rows) if (inside(r)) t[r[1]!]! += of(r);
     return t;
   };
-  const ranked = <T extends object>(names: readonly T[], t: number[]) =>
-    names.map((x, i) => ({ ...x, n: t[i]! })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+  const ranked = <T extends { n: number }>(rows: T[]) => rows.filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+  const worldsN = tally(d.worlds.rows, d.worlds.names.length, (r) => r[2]!);
+  const speciesN = tally(d.species.rows, d.species.names.length, () => 1);
+  const firsts = tally(d.species.rows, d.species.names.length, (r) => r[2]!);
   let bioBase = 0;
   let bioBonus = 0;
   for (const r of d.bioSales)
@@ -181,8 +187,8 @@ export function sliceStatistics(d: StatisticsDTO, fromMs: number | null, toMs: n
     playedHours,
     creditsPerHour: playedHours >= MIN_RATE_HOURS ? totalCredits / playedHours : null,
     counts,
-    worlds: ranked(d.worlds.names, tally(d.worlds.rows, d.worlds.names.length)),
-    species: ranked(d.species.names, tally(d.species.rows, d.species.names.length)),
+    worlds: ranked(d.worlds.names.map((x, i) => ({ ...x, n: worldsN[i]! }))),
+    species: ranked(d.species.names.map((x, i) => ({ ...x, n: speciesN[i]!, firsts: firsts[i]! }))),
     bioBase,
     bioBonus,
   };

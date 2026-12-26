@@ -1,7 +1,7 @@
 /**
  * Has anyone logged a system? EDSM and Spansh are asked themselves, one by name and one by address: each has systems the
  * other lacks (a log sent to EDSM alone never reaches Spansh, nor EDEXO-API, which reads Spansh), so no other source can
- * answer for them, whatever Options says about look-ups.
+ * answer for them. EDSM is left out while its Receive box is empty (Options › Online data).
  *
  * Asked for the few systems a list wants to be sure of (the Wolf-Rayets he plots to, server/wolfRayetList.ts), never for
  * a whole list. EDSM takes the names together and is asked once more for who logged a system it has. Its systems come from
@@ -9,6 +9,7 @@
  * alone. Nothing here waits: an answer is there the next time it is read.
  */
 import type { LoggedAnswer, SystemLogged } from "../shared/dto/systemLogged.js";
+import { edsmAllowed } from "./lookupPolicy.js";
 import { edsmGate, fetchJson, HttpStatusError, JSON_HEADERS, spanshGate, type HttpGate } from "./colonize/httpGate.js";
 
 const EDSM_SYSTEMS_URL = "https://www.edsm.net/api-v1/systems";
@@ -62,14 +63,14 @@ export class SystemLoggedLookup {
   answer(address: string): SystemLogged | undefined {
     const k = this.kept.get(address);
     const read = ({ at: _at, busy: _busy, ...answer }: Kept): LoggedAnswer => answer;
-    return k && { edsm: read(k.edsm), spansh: read(k.spansh) };
+    return k && { edsm: k.edsm.at < 0 && !edsmAllowed() ? { state: "off" } : read(k.edsm), spansh: read(k.spansh) };
   }
 
   /** Ask about the systems that have no fresh answer. Never throws; the promise is for tests. */
   async request(systems: readonly LoggedSystem[]): Promise<void> {
     const now = this.now();
     const wanted = (service: Service) => systems.slice(0, LOGGED_AT_ONCE).filter((s) => this.due(s.address, service, now));
-    const edsm = wanted("edsm");
+    const edsm = edsmAllowed() ? wanted("edsm") : [];
     const spansh = wanted("spansh");
     for (const s of edsm) this.start(s.address, "edsm", now);
     for (const s of spansh) this.start(s.address, "spansh", now);

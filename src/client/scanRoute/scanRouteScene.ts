@@ -679,6 +679,8 @@ export function createScanRouteScene(
       clearGroup(shipGroup);
       controls.dispose();
       renderer.dispose();
+      // Without it the closed screen's drawing (over 100 MB) waits for the browser to notice.
+      renderer.forceContextLoss();
       renderer.domElement.remove();
       labels.domElement.remove();
     },

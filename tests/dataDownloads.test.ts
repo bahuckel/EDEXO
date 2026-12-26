@@ -7,7 +7,7 @@ import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DATA_DOWNLOAD_KEYS, dayOf, fmtCount, rowsToUpdate, type DataDownloadDTO } from "../src/shared/dataDownloads.js";
+import { DATA_DOWNLOAD_KEYS, dayOf, fmtCount, rowsToFetch, rowsToUpdate, type DataDownloadDTO } from "../src/shared/dataDownloads.js";
 import { checkDataAtLaunch, dataDownloadRows, dataDueNow, resetDataDownloads } from "../src/server/dataDownloads.js";
 
 const prevDir = process.env.EDEXO_USER_DATA_DIR;
@@ -85,7 +85,11 @@ describe("the header's icon in an app left running", () => {
     }) as unknown as typeof fetch;
     const ctx = { root, broadcast: () => undefined };
     resetDataDownloads();
-    expect(await dataDueNow(ctx, offline)).toEqual({ due: 0, labels: [] });
+    const first = await dataDueNow(ctx, offline);
+    expect(first.newer).toEqual([]);
+    // Nothing was ever downloaded here: every one that can be is counted.
+    expect(first.missing).toEqual(rowsToFetch(dataDownloadRows(ctx)).map((r) => r.label));
+    expect(first.missing.length).toBeGreaterThan(5);
     expect(asked).toBe(0);
     await checkDataAtLaunch(offline);
     const atLaunch = asked;

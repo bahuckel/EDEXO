@@ -6,7 +6,7 @@
  * list, the plotted routes, the galaxy index, then Spansh's and EDSM's name search. A hit counts only within
  * {@link NEAR_LY} of the stop's place (another system with the same name is not it).
  */
-import { otherLookupsAllowed } from "./lookupPolicy.js";
+import { edsmAllowed } from "./lookupPolicy.js";
 import type { GameStateStore } from "./gameState.js";
 import type { TileIndex } from "./galaxyTiles.js";
 import { galaxyFind } from "./galaxyFind.js";
@@ -79,7 +79,7 @@ export async function remoteStopLookup(name: string): Promise<NamedSystem[]> {
   // EDSM is EDEXO-API's backup too while it is online (lookupPolicy.ts, owner 2026-12-10): only when it could not be
   // asked (its "no record" is the answer) and Options allows.
   const apiAnswered = sp.ok && sp.source === "edexo-api";
-  if (!out.length && !apiAnswered && otherLookupsAllowed("names")) {
+  if (!out.length && !apiAnswered && edsmAllowed()) {
     const ed = await searchEdsmSystemsByName(name, 30);
     answered &&= ed.ok;
     out = ed.ok

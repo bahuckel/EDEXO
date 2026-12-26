@@ -31,7 +31,7 @@ import { writeFileAtomic } from "./atomicWrite.js";
 import { errorText } from "./errorText.js";
 import { edexoApiSystemAsSpansh, type EdexoApiBoxelPage, type EdexoApiBoxelSystem, type EdexoApiClient } from "./edexoApiClient.js";
 import { edexoApiLoggedAsSpanshRecord } from "./edexoApiRemoteSystem.js";
-import { edexoApiFirst, lookupMode, otherLookupsAllowed } from "./lookupPolicy.js";
+import { edexoApiFirst, edsmAllowed, lookupMode, otherLookupsAllowed } from "./lookupPolicy.js";
 import { frontState } from "./edexoApiFronts.js";
 
 const SEARCH_URL = "https://spansh.co.uk/api/systems/search";
@@ -346,10 +346,11 @@ export function createBoxelLookups(opts: {
         };
         return;
       }
-      // EDEXO-API could not answer and Spansh / EDSM are off as its backup (Options): the last look-up stays.
+      // EDEXO-API could not answer and Spansh is off as its backup (Options): EDSM's list, or the last look-up stays.
+      if (!otherLookupsAllowed("boxels") && edsmAllowed()) throw new Error("switched off in Options");
       if (!otherLookupsAllowed("boxels")) {
         records = [...(before ? [before] : []), ...records.filter((r) => !same(r))];
-        state = { ...state!, running: false, note: "EDEXO-API could not answer; Spansh and EDSM are off as its backup (Options). The last look-up is kept." };
+        state = { ...state!, running: false, note: "EDEXO-API could not answer; Spansh and EDSM are switched off (Options). The last look-up is kept." };
         return;
       }
       for (let page = 0; page < MAX_PAGES && !stopAsked; page++) {
@@ -476,6 +477,7 @@ export function createBoxelLookups(opts: {
 
   /** The boxel's systems on EDSM, by system number; null when EDSM cannot be read either. */
   async function fromEdsm(prefix: string): Promise<Record<string, LookupSystemFacts> | null> {
+    if (!edsmAllowed()) return null;
     const url = `${EDSM_SYSTEMS_URL}?systemName=${encodeURIComponent(prefix)}&showPrimaryStar=1&showCoordinates=1&showId=1`;
     const res = await (opts.fetchImpl ?? fetch)(url, {
       headers: { "User-Agent": APP_USER_AGENT },

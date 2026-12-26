@@ -1,13 +1,13 @@
 /**
- * Find Tritium (R4, owner 2026-10-23): the nearest rings with Tritium hotspots and the nearest stations and carriers
+ * Find Tritium: the nearest rings with Tritium hotspots and the nearest stations and carriers
  * selling it, ten of each, from a point (the system picked on the map, else the ship).
  *
  * Two Spansh searches on a press, nothing downloaded: `bodies/search` with `ring_signals` Tritium (about 18 KB for
  * ten bodies) and `stations/search` with Tritium in the market and supply above zero, markets seen in the last 30
  * days (a carrier's market goes stale as soon as it jumps; without the date the nearest "seller" to Sol was a carrier
  * last seen in 2022). Spansh takes `reference_coords`, so the point needs no system name. Held ten minutes per point.
- * EDEXO-API first while it is online (owner 2026-12-10; lookupPolicy.ts), Spansh for a list it can't give as Options
- * allows; Spansh alone while it is not answering (plan-1.4.6 §90a, §96).
+ * EDEXO-API first while it is online (lookupPolicy.ts), Spansh for a list it can't give as Options allows; Spansh
+ * alone while it is not answering.
  */
 import { askBothFor, edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
 import { TtlCache } from "../shared/colonize/ttlCache.js";
@@ -103,7 +103,8 @@ export function tritiumRingsFrom(payload: unknown, limit = LIMIT): TritiumRing[]
   return out;
 }
 
-function padOf(s: Obj): TritiumSeller["pad"] {
+/** The largest pad of a station of Spansh's. */
+export function padOf(s: Obj): TritiumSeller["pad"] {
   if ((num(s.large_pads) ?? 0) > 0 || s.has_large_pad === true) return "L";
   if ((num(s.medium_pads) ?? 0) > 0) return "M";
   if ((num(s.small_pads) ?? 0) > 0) return "S";
@@ -173,15 +174,11 @@ export async function findTritium(from: { x: number; y: number; z: number }, now
   const reference_coords = { x: from.x, y: from.y, z: from.z };
   const since = new Date(nowMs - TRITIUM_MARKET_MAX_AGE_DAYS * 86_400_000).toISOString();
   /*
-    EDEXO-API while it is online (owner 2026-12-10, lookupPolicy.ts), and Spansh beside it as Options allows: its
-    rings and markets come from EDDN since it started listening, so its list is far from whole (review 2026-12-11 A1:
-    nearest ring 450 ly from Colonia where Spansh has one at 4.5 ly). Both lists merged, nearest first, until its
-    weekly Spansh fill carries hotspots and its markets cover the 30 days. Spansh alone while it is not online.
-  */
-  /*
-    Per front (review 2026-12-11 §1.5, edexoApiFronts.ts): rings are "hotspots", sellers "markets". A thin front asks
-    both at once and merges them; a whole one takes EDEXO-API's list as final and asks Spansh only when it could not be
-    asked; "others-only" in Options, or a front the service has off, asks Spansh alone.
+    Per front (edexoApiFronts.ts): rings are "hotspots", sellers "markets". A thin front asks EDEXO-API and Spansh at
+    once and merges them, nearest first: its rings and markets come from EDDN since it started listening, so its list
+    is far from whole (nearest ring 450 ly from Colonia where Spansh has one at 4.5 ly). A whole one takes EDEXO-API's
+    list as final and asks Spansh only when it could not be asked; "others-only" in Options, or a front the service
+    has off, asks Spansh alone.
   */
   const errors: string[] = [];
   const say = (what: string) => (e: unknown) => {

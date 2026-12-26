@@ -78,17 +78,20 @@ function receiveLine(
     const servers = `Game servers: ${fdev.statusText}${fdev.fromEdsm ? " (via EDSM)" : ""}`;
     return fdev.healthy ? { tone: asked.tone, text: `${servers}. ${asked.text}` } : { tone: "err", text: `${servers}. ${asked.text}` };
   }
+  if (s.id === "edsm" && snap.lookups?.edsm === false) return { tone: "off", text: "Not asked: switched off in Options → Online data" };
   if (s.id !== "edexo-api") return asked;
   const mode = snap.lookups?.mode ?? "api-then-others";
+  const edsm = snap.lookups?.edsm !== false;
+  const beside = [mode === "api-only" ? "" : "Spansh", edsm ? "EDSM" : ""].filter(Boolean);
   if (mode === "others-only") return { tone: "off", text: "Not asked: switched off in Options → Online data" };
   if (snap.edexoApiUpload?.down)
-    return { tone: "err", text: "Not answering right now; Spansh and EDSM answer meanwhile (asked again every 2 min)" };
+    return { tone: "err", text: `Not answering right now; ${edsm ? "Spansh and EDSM answer" : "Spansh answers"} meanwhile (asked again every 2 min)` };
   const fronts = Object.entries(snap.lookups?.fronts ?? {});
   const thin = fronts.filter(([, v]) => v === "thin").map(([k]) => k);
   const off = fronts.filter(([, v]) => v === "off").map(([k]) => k);
   const where = row?.local ? "Your PC's own service answers (owner tools). " : "";
   const notes = [thin.length ? `Still thin: ${thin.join(", ")}` : "", off.length ? `Not served yet: ${off.join(", ")}` : ""].filter(Boolean);
-  return { tone: asked.tone, text: `${where}${asked.text}${notes.length ? `. ${notes.join("; ")} (Spansh and EDSM fill in)` : ""}` };
+  return { tone: asked.tone, text: `${where}${asked.text}${notes.length ? `. ${notes.join("; ")}${beside.length ? ` (${beside.join(" and ")} fill${beside.length > 1 ? "" : "s"} in)` : ""}` : ""}` };
 }
 
 function sendLine(s: ApiService, row: ApiActivityRow | undefined, snap: AppSnapshot, now: number): Line {

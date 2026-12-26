@@ -63,9 +63,14 @@ function priceIndex(root: string): PriceIndex {
 export function registerExpeditionRoutes(app: express.Express, opts: HttpServerOptions, _ctx: RouteContext): void {
   // A hunt started or stopped: the snapshot carries its revision, so the HUD asks again without waiting.
   setHuntChangeListener(() => opts.scheduleBroadcast?.());
-  // The planner reads the galaxy map's caches (bio index, tiles, the barren table): keep their idle clock running.
-  app.use("/api/expedition", (_req, _res, next) => {
-    touchGalaxyMemory();
+  /*
+    The planner reads the galaxy map's caches (bio index, tiles, the barren table): keep their idle clock running. The
+    HUD's own asks (the hunt line every 30 seconds, the Next boxel line) only use what is there: they hold no more than
+    the small barren table, or the map's 400 MB would never be let go while the HUD is on.
+  */
+  app.use("/api/expedition", (req, _res, next) => {
+    const light = req.path.startsWith("/hunt") || req.path === "/targets" || req.path === "/known-bodies/status" || req.query.light === "1";
+    touchGalaxyMemory(light ? "boxel-barren" : undefined);
     next();
   });
   /** An async handler's throw answered as a 500, never an unhandled rejection (which ends the server process). */

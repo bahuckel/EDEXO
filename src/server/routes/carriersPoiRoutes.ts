@@ -20,9 +20,35 @@ import { corridorOf, routeAhead, type RoutePoint } from "../routeCorridor.js";
 import { touchGalaxyMemory } from "../galaxyMemory.js";
 import { readAutoRefreshSettings, writeAutoRefreshSettings } from "../dataAutoRefresh.js";
 import { findTritium } from "../tritiumSearch.js";
+import { lookFor, type LookingForQuery } from "../lookingFor.js";
+import { isKnownName, type LookingForKind } from "../../shared/lookingFor.js";
+import { SHIPS } from "../../shared/lookingForCatalog.gen.js";
 import { listOldCopies, removeOldCopies } from "../oldCopies.js";
 import { errorText, fail } from "../errorText.js";
 import { NO_POSITION, pointFromQuery } from "./httpHelpers.js";
+
+const KINDS: readonly LookingForKind[] = ["goods", "ships", "modules"];
+/** A Looking for query, or null for a name the catalogue does not have; anything else out of place is left out. */
+export function lookingForQuery(q: Record<string, unknown>): LookingForQuery | null {
+  const word = (k: string, ok: RegExp) => (typeof q[k] === "string" && ok.test(q[k]) ? q[k] : "");
+  const amount = (k: string) => Math.min(1_000_000, Math.max(0, Math.floor(Number(q[k]) || 0)));
+  const kind = KINDS.find((k) => k === q.kind);
+  const name = String(q.name ?? "");
+  if (!kind || !isKnownName(kind, name)) return null;
+  return {
+    kind,
+    name,
+    size: word("size", /^[0-8]$/),
+    rating: word("rating", /^[A-I]$/),
+    mount: word("mount", /^[FGT]$/),
+    ship: SHIPS.find((s) => s === q.ship) ?? "",
+    pad: q.pad === "L" ? "L" : q.pad === "M" ? "M" : "",
+    maxLs: amount("maxLs"),
+    carriers: q.carriers === "1",
+    maxDays: amount("maxDays"),
+    minStock: amount("minStock"),
+  };
+}
 
 /** The station filter of a search's query: `services` (a|b), `mode`, `pad`, `maxLs`, `settlements`, `construction`. */
 export function filterFromQuery(q: Record<string, unknown>): StationFilter {
@@ -73,7 +99,7 @@ export function registerCarriersPoiRoutes(
 
   /** Stations by name (or name and system), nearest to the ship first: `?q=`. */
   app.get("/api/stations/search", (req, res) => {
-    touchGalaxyMemory();
+    touchGalaxyMemory("stations");
     let index;
     try {
       index = loadStationsIndex();
@@ -86,7 +112,7 @@ export function registerCarriersPoiRoutes(
   });
   /** The stations of the system at a point (the galaxy map's Stations dot): `?x&y&z`. */
   app.get("/api/stations/at", (req, res) => {
-    touchGalaxyMemory();
+    touchGalaxyMemory("stations");
     const p = { x: Number(req.query.x), y: Number(req.query.y), z: Number(req.query.z) };
     if (![p.x, p.y, p.z].every(Number.isFinite)) return void res.status(400).json({ error: "x, y, z" });
     let index;
@@ -100,7 +126,7 @@ export function registerCarriersPoiRoutes(
     res.json({ stations: markOwn(index.stationsNear(p, 0.5)) });
   });
   app.get("/api/stations/nearest", (req, res) => {
-    touchGalaxyMemory();
+    touchGalaxyMemory("stations");
     let index;
     try {
       index = loadStationsIndex();
@@ -128,7 +154,7 @@ export function registerCarriersPoiRoutes(
   const noRoute = (code: "no-route" | "route-end", error: string) => ({ code, error, stations: [], total: 0 });
   let alongCache: { index: StationsIndex; key: string; found: ReturnType<StationsIndex["alongRoute"]> } | null = null;
   app.get("/api/stations/along", (req, res) => {
-    touchGalaxyMemory();
+    touchGalaxyMemory("stations");
     let index;
     try {
       index = loadStationsIndex();
@@ -373,6 +399,19 @@ export function registerCarriersPoiRoutes(
   });
   app.post("/api/data-refresh", localOnly, (req, res) => {
     res.json(writeAutoRefreshSettings((req.body ?? {}) as Record<string, unknown>));
+  });
+
+  /** Looking for (lookingFor.ts): the nearest stations selling a good, a ship or a module. */
+  app.get("/api/looking-for", async (req, res) => {
+    const q = lookingForQuery(req.query);
+    if (!q) return void res.status(400).json({ error: "Nothing by that name is sold anywhere EDEXO knows of." });
+    const from = pointFromQuery(req.query, opts.getCommanderPosition?.());
+    if (!from) return void res.status(400).json({ error: "No position yet: jump once, or pick a system on the map." });
+    try {
+      res.json(await lookFor(q, from));
+    } catch (e) {
+      fail(res, e);
+    }
   });
 
   /** Find Tritium (tritiumSearch.ts): rings with hotspots and sellers nearest the point, else the ship. */

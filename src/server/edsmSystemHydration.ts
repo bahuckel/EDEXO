@@ -3,6 +3,7 @@ import { reportsVolcanism } from "../shared/volcanismText.js";
 import { journalStarTypeFromSubType } from "../shared/spanshStarType.js";
 import type { ExplorationScanRecord } from "../shared/types.js";
 import { APP_USER_AGENT } from "./appVersion.js";
+import { EDSM_OFF, edsmAllowed } from "./lookupPolicy.js";
 import { barycentreSyntheticBodyId, planetRingCount } from "./orbitUtils.js";
 import { ATM_TO_PA, AU_METERS, compositionFromPercent, EARTH_G_MS2, SOLAR_RADIUS_METERS } from "../shared/journalPhysics.js";
 
@@ -403,6 +404,7 @@ export async function searchEdsmSystemsByName(
 ): Promise<SearchEdsmSystemsResult> {
   const q = query.trim();
   if (q.length < 2) return { ok: false, error: "Enter at least 2 characters." };
+  if (!edsmAllowed()) return { ok: false, error: EDSM_OFF };
   const url = `${EDSM_SYSTEMS_URL}?systemName=${encodeURIComponent(q)}&showId=1&showCoordinates=1`;
   let res: Response;
   try {

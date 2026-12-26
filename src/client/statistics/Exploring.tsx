@@ -1,7 +1,7 @@
 /** The Exobiology and Exploration tabs: the rank, the period's figures and what they were made of. */
 import { fmtCrShort, fmtPct } from "@shared/format";
 import { starTypeLabel } from "@shared/starTypeNames";
-import type { StatisticsDTO, StatsSlice } from "@shared/statisticsWindows";
+import { FOOTFALL_BONUS, type StatisticsDTO, type StatsSlice } from "@shared/statisticsWindows";
 import { oneOf, usePersistedState } from "../usePersistedState";
 import { figure, measureInfo, whole } from "./measures";
 import { BarList, Fact, Switch, type BarRow } from "./parts";
@@ -11,17 +11,25 @@ import { RecordsSection } from "./Records";
 /** `hours`: the hours played when the figures are by the hour. */
 export function Exobiology({ d, s, hours }: { d: StatisticsDTO; s: StatsSlice; hours: number | null }) {
   const [by, setBy] = usePersistedState<"species" | "genus">("statistics.exobio", "species", oneOf("species", "genus"));
-  const worth = s.species.reduce((t, x) => t + (x.credits ?? 0) * x.n, 0);
+  const list = s.species.reduce((t, x) => t + (x.credits ?? 0) * x.n, 0);
+  const bonus = s.species.reduce((t, x) => t + bonusOf(x), 0);
   const kinds = new Set(d.species.names.map((x) => x.name)).size;
   let rows: BarRow[];
   if (by === "species")
-    rows = s.species.map((x) => ({ key: x.name, label: x.name, n: x.n, value: figure(x.n, hours), extra: x.credits != null ? figure(x.credits * x.n, hours, fmtCrShort) : "" }));
+    rows = s.species.map((x) => ({
+      key: x.name,
+      label: x.name,
+      sub: firstsWord(x),
+      n: x.n,
+      value: figure(x.n, hours),
+      extra: x.credits != null ? figure(x.credits * x.n + bonusOf(x), hours, fmtCrShort) : "",
+    }));
   else {
     const g = new Map<string, { n: number; cr: number; kinds: number }>();
     for (const x of s.species) {
       const t = g.get(x.genus) ?? { n: 0, cr: 0, kinds: 0 };
       t.n += x.n;
-      t.cr += (x.credits ?? 0) * x.n;
+      t.cr += (x.credits ?? 0) * x.n + bonusOf(x);
       t.kinds += 1;
       g.set(x.genus, t);
     }
@@ -40,8 +48,8 @@ export function Exobiology({ d, s, hours }: { d: StatisticsDTO; s: StatsSlice; h
           {whole(s.species.length)}
         </Fact>
         <Fact k="First footfalls">{figure(s.counts.footfalls, hours)}</Fact>
-        <Fact k="List price" note="before any first-footfall bonus">
-          {figure(worth, hours, fmtCrShort)}
+        <Fact k="Worth" note={bonus > 0 ? `${figure(list, hours, fmtCrShort)} + ${figure(bonus, hours, fmtCrShort)} first-footfall bonus` : "no first-footfall bonus"}>
+          {figure(list + bonus, hours, fmtCrShort)}
         </Fact>
         <Fact k="Sold" note={s.bioBonus > 0 ? `${figure(s.bioBase, hours, fmtCrShort)} + ${figure(s.bioBonus, hours, fmtCrShort)} bonus` : "no bonus"}>
           {figure(s.bioBase + s.bioBonus, hours, fmtCrShort)}
@@ -52,7 +60,9 @@ export function Exobiology({ d, s, hours }: { d: StatisticsDTO; s: StatsSlice; h
         <Switch label="Group by" value={by} options={[["species", "Species"], ["genus", "Genus"]]} onChange={setBy} />
       </h3>
       <BarList key={by} hue="exobio" rows={rows} empty="Nothing finished in this period." />
-      {rows.length ? <p className="dim stats-note">How many, and what they are worth at Vista Genomics without a bonus.</p> : null}
+      {rows.length ? <p className="dim stats-note">
+          How many, and what they are worth at Vista Genomics with the first-footfall bonus (×5) where it is yours: as paid when sold, by the body until then.
+        </p> : null}
     </>
   );
 }
@@ -101,5 +111,9 @@ export function Exploration({ d, s, hours }: { d: StatisticsDTO; s: StatsSlice; 
     </>
   );
 }
+
+type Finished = StatsSlice["species"][number];
+const bonusOf = (x: Finished): number => (x.credits ?? 0) * FOOTFALL_BONUS * x.firsts;
+const firstsWord = (x: Finished): string | undefined => (x.firsts ? (x.firsts === x.n ? "first footfall" : `${whole(x.firsts)} with first footfall`) : undefined);
 
 const sentence = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);

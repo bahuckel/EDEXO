@@ -1,4 +1,4 @@
-import { edexoApiFirst, otherLookupsAllowed } from "../lookupPolicy.js";
+import { edexoApiFirst, edsmAllowed, otherLookupsAllowed } from "../lookupPolicy.js";
 import { TtlCache } from "../../shared/colonize/ttlCache";
 import path from "node:path";
 import { galaxyDistanceLy3d } from "../../shared/colonize/galaxyDistanceCompute";
@@ -297,7 +297,7 @@ export async function resolveSpanshReferenceSystem(systemName: string): Promise<
     }
   }
 
-  if (!resolved && !apiAnswered && otherLookupsAllowed("systems")) {
+  if (!resolved && !apiAnswered && edsmAllowed()) {
     try {
       const payload = await fetchEdsmJson(`${EDSM_SYSTEMS}?systemName=${encodeURIComponent(q)}`);
       if (Array.isArray(payload)) {
@@ -419,8 +419,8 @@ async function lookUpCoordsEdexoApi(entries: Array<[string, string]>, found: Map
 async function lookUpCoords(entries: Array<[string, string]>): Promise<Map<string, Coords>> {
   const found = new Map<string, Coords>();
   const answered = await lookUpCoordsEdexoApi(entries, found).catch(() => false);
-  if ((answered && edexoApiFirst("systems")) || !otherLookupsAllowed("systems")) return found;
-  const forEdsm = entries.filter(([norm]) => !found.has(norm));
+  if (answered && edexoApiFirst("systems")) return found;
+  const forEdsm = edsmAllowed() ? entries.filter(([norm]) => !found.has(norm)) : [];
   for (let i = 0; i < forEdsm.length; i += EDSM_COORDS_BATCH) {
     const chunk = forEdsm.slice(i, i + EDSM_COORDS_BATCH);
     try {
@@ -433,6 +433,7 @@ async function lookUpCoords(entries: Array<[string, string]>): Promise<Map<strin
       /* EDSM unavailable: Spansh below covers the whole chunk */
     }
   }
+  if (!otherLookupsAllowed("systems")) return found;
   const rest = entries.filter(([norm]) => !found.has(norm));
   await mapPool(rest, SPANSH_COORDS_CONCURRENCY, async ([norm, label]) => {
     const c = await fetchSpanshSystemCoords(label);

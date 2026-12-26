@@ -245,9 +245,9 @@ every jump, and the map pin beside a system's name shows it on the galaxy map.
   HUD four times a second while the tab shows, so the ship travels to it in supercruise.
 - **Statistics**: a month calendar whose days open by the hour, in quarters of an hour, your own dates and a CSV by
   day; any period as totals or per hour played, with your share of first discoveries, bodies per jump, exobiology per
-  100 jumps and days in a row; how you made your credits, a forecast for your next exobiologist and explorer rank,
-  your records against the galactic ones, your carrier's upkeep, and _How good are my predictions_:
-  every species you confirmed against what the app had listed.
+  100 jumps and days in a row; what your exobiology is worth, first-footfall bonus included; how you made your
+  credits, a forecast for your next exobiologist and explorer rank, your records against the galactic ones, your
+  carrier's upkeep, and _How good are my predictions_: every species you confirmed against what the app had listed.
 - **Achievements**: quest-style goals by colour variant, region and rarity, by colour (every Indigo, every
   Teal ...) and by colour rarity, galaxy-wide and per region, with Bronze, Silver and Gold steps and a notice when
   you reach one; the sets **closest to the next medal** come first; track one on the HUD.
@@ -257,8 +257,10 @@ every jump, and the map pin beside a system's name shows it on the galaxy map.
   Vista Genomics, Interstellar Factors, material traders, technology brokers and more), by pad size and distance
   from arrival — near you, or **along your route** (the one plotted in the game or the neutron route being flown,
   within a corridor of 10 to 500 ly, with each station's distance along the route, off it, and the detour).
-  **Find Tritium** asks Spansh for the nearest rings with Tritium hotspots and the stations and
-  carriers that sold it in the last 30 days.
+  **Looking for** lists the nearest stations that sell a commodity, a ship or a module: pick it, or type "7A power
+  distributor"; with price, stock, pad and how old that news is (commodities from EDEXO-API and Spansh, ships and
+  modules from Spansh). **Find Tritium** asks EDEXO-API and Spansh for the nearest rings with Tritium hotspots and
+  the stations and carriers that sold it in the last 30 days.
 - **Browser** (desktop app only; "+" → Browser): a private browser in a tab. Nothing a site stores
   outlives the app unless you mark the site **Remember**; ads, trackers, cookie notices and YouTube
   ads are blocked (EasyList, EasyPrivacy and uBlock Origin's lists, fetched from their publishers when
@@ -571,9 +573,9 @@ systems and their bodies, system names, boxels, the values along a route, Tritiu
 **Known bodies** search and the **Trader**'s trade routes (the start's position, your hold and pad, and your limits); the values along a route come back in one answer instead of one per system. The service's code is not public;
 how it works and why it is built that way is on [its own page](https://bahuckel.com/projects/edexo-compare/api).
 
-- **Where it looks.** *Options → Online data*, the **Receive** column: EDEXO-API with Spansh / EDSM behind it (the
-  default), EDEXO-API alone, or Spansh and EDSM alone. In the default, Spansh and EDSM are asked only when EDEXO-API can't be reached,
-  and beside it for any kind of data its health check calls incomplete (since December 2026 only station markets).
+- **Where it looks.** *Options → Online data*, the **Receive** column: a box each for EDEXO-API, Spansh and EDSM, all
+  on by default (one of the first two stays on). Spansh and EDSM are asked only when EDEXO-API can't be reached, and
+  Spansh beside it for any kind of data its health check calls incomplete (since December 2026 only station markets).
   When EDEXO-API has no record of a system, that is the answer: Spansh and EDSM are not asked in its place.
 - **Newer wins.** A scan replaces what the service holds only when it is at least as new; an older one only fills
   empty fields. A system known only from somebody's plotted route is not counted as visited.

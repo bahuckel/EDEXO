@@ -248,7 +248,7 @@ export function createAppServices(ctx: BootContext): void {
   const getStatisticsScan = async () =>
     scanJournalsForStatistics(await listJournalFilesChronological(ctx.journalDir, ctx.getJournalListFilterOpts()));
   ctx.getStatistics = async () =>
-    statisticsOf(await getStatisticsScan(), speciesNamesOf(projectRoot), store.journalHistoryPreset);
+    statisticsOf(await getStatisticsScan(), speciesNamesOf(projectRoot), store.journalHistoryPreset, Date.now(), (body) => store.firstFootfallBodies.has(body));
 
   /*
     Prepared in the background a while after start (UI review P7, 2026-09-29), so the first open of

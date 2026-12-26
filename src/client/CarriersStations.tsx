@@ -1,9 +1,10 @@
 /**
- * Carriers & Stations (R4, owner 2026-10-23): three tabs - Carriers (EDAstro), Stations (the station index) and Find
- * Tritium - used by the screen of that name (CarriersModal) and the galaxy map's drawer (`compact`, a picked point
- * and fly-to). The chosen tab is remembered; switching cross-fades (motion.ts).
+ * Carriers & Stations: four tabs - Carriers (EDAstro), Stations (the station index), Looking for (who sells a good, a
+ * ship or a module) and Find Tritium - used by the screen of that name (CarriersModal) and the galaxy map's drawer
+ * (`compact`, a picked point and fly-to). The chosen tab is remembered; switching cross-fades (motion.ts).
  */
 import { CarriersPanel } from "./CarriersPanel";
+import { LookingForPanel } from "./LookingForPanel";
 import { StationsPanel } from "./StationsPanel";
 import { TritiumPanel } from "./TritiumPanel";
 import { withTransition } from "./motion";
@@ -86,6 +87,8 @@ export function CarriersStationsBody({
         }
       />
     );
+  if (tab === "looking")
+    return <LookingForPanel compact={compact} closePopup={closePopup} from={from} onPick={onPick ? (at) => onPick({ at, kind: "looking" }) : undefined} />;
   if (tab === "tritium")
     return <TritiumPanel compact={compact} closePopup={closePopup} from={from} onPick={onPick ? (at) => onPick({ at, kind: "tritium" }) : undefined} />;
   return (

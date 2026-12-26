@@ -1,29 +1,29 @@
 import { useState } from "react";
 import { Tooltip } from "./ui/Tooltip";
 import { DataDownloadsDialog } from "./options/DataDownloadsPanel";
-import { DUE_CLASS, checkDataUpdatesDue, useDataUpdatesDue } from "./dataUpdatesDue";
+import { checkDataUpdatesDue, useDataUpdatesDue } from "./dataUpdatesDue";
 
 /**
- * The header's data icon beside the APIs pill: always shown; it pulses with a count while downloads have newer data at
- * their source. The one place that says so, for the galaxy map's data too. Opens Download / update data, which asks
- * every source again as it opens.
+ * The header's data icon beside the APIs pill, with a count in its corner: how many files there are to download, newer
+ * versions and those never downloaded alike. The one place that says so, for the galaxy map's data too. Opens Download /
+ * update data, which asks every source again as it opens.
  */
 export function DataUpdatesIcon() {
   const st = useDataUpdatesDue();
   const [open, setOpen] = useState(false);
-  const due = st.due > 0;
+  const count = st.newer.length + st.missing.length;
   const tip = !st.known
     ? "Download / update data: checking your downloads against their sources."
-    : due
-      ? `Newer data for ${st.labels.join(", ")}. Click to see and update.`
-      : "Download / update data: everything here is up to date. Click to check again.";
+    : count
+      ? [st.newer.length ? `Newer: ${st.newer.join(", ")}.` : "", st.missing.length ? `Not downloaded: ${st.missing.join(", ")}.` : "", "Click to see and download."].filter(Boolean).join(" ")
+      : "Download / update data: everything is here and up to date. Click to check again.";
   return (
     <>
       <Tooltip text={tip}>
         <button
           type="button"
-          className={`appbar-icon-btn data-updates-btn${due ? ` ${DUE_CLASS}` : ""}`}
-          aria-label={due ? `Download / update data: ${st.due} with newer data` : "Download / update data"}
+          className="appbar-icon-btn data-updates-btn"
+          aria-label={count ? `Download / update data: ${count} to download` : "Download / update data"}
           data-testid="data-updates"
           onClick={() => setOpen(true)}
         >
@@ -32,10 +32,10 @@ export function DataUpdatesIcon() {
             <path d="M7 10l5 5 5-5" />
             <path d="M5 20h14" />
           </svg>
-          {due ? (
-            // The notices bell's count badge, in its notice colour (shell.css).
-            <span className="exo-data-alerts-trigger__badge exo-data-alerts-trigger__badge--notice" data-testid="data-updates-count">
-              {st.due}
+          {count ? (
+            // The notices bell's count badge (shell.css), without its glow.
+            <span className="exo-data-alerts-trigger__badge data-updates-btn__count" data-testid="data-updates-count">
+              {count}
             </span>
           ) : null}
         </button>

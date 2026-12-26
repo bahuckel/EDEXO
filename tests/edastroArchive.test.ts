@@ -125,13 +125,13 @@ describe("the stellar phenomena row against EDAstro's codex file", () => {
     expect(nsp.state).toBe("current");
     expect(nsp.latest).toBe("EDAstro's file of 2026-12-16");
     expect(nsp.bytes).toBe(895_707_337);
-    expect(dataDue({ root, broadcast: () => undefined }).due).toBe(0);
+    expect(dataDue({ root, broadcast: () => undefined }).newer).toEqual([]);
 
     resetEdastroFreshness();
     await probeEdastroFiles(fakeFetch({ nsp: { etag: '"n2"', lastModified: LM } }).impl, 0);
     nsp = dataDownloadRows({ root, broadcast: () => undefined }).find((r) => r.key === "nsp")!;
     expect(nsp.state).toBe("update");
-    expect(dataDue({ root, broadcast: () => undefined })).toEqual({ due: 1, labels: ["Stellar phenomena (codex)"] });
+    expect(dataDue({ root, broadcast: () => undefined }).newer).toEqual(["Stellar phenomena (codex)"]);
   });
 
   it("falls back on the file's age when EDAstro was not asked (more than a day: due)", () => {

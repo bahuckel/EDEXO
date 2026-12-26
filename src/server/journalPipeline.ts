@@ -355,6 +355,8 @@ export function createJournalPipeline({
             if (store.soldExplorationScans.isRead) return;
             const t = performance.now();
             store.soldExplorationScans.read();
+            // The blob and what it was unpacked through.
+            collectGarbageSoon();
             if (!quietConsole) console.info(`Sold scan archive read after the first push: ${Math.round(performance.now() - t)} ms`);
           }, SOLD_ARCHIVE_READ_AFTER_MS).unref?.();
         }

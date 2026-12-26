@@ -1,6 +1,6 @@
 /**
  * Carriers & Stations (R4, owner 2026-10-23; "Carriers" before): fleet carriers from EDAstro, stations from the
- * station index, and Find Tritium, as three tabs (CarriersStations.tsx). The galaxy map has the same tabs as a drawer.
+ * station index, Looking for and Find Tritium, as tabs (CarriersStations.tsx). The galaxy map has the same tabs as a drawer.
  * Each list is empty until asked; once fetched, the server keeps it current (dataAutoRefresh.ts).
  */
 import { withTransition } from "./motion";

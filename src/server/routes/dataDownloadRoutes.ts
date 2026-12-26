@@ -28,7 +28,7 @@ export function registerDataDownloadRoutes(app: express.Express, opts: HttpServe
     res.json(dataDownloadsSnapshot(dctx));
   });
   /**
-   * The header's data icon: how many downloads are due. Waits for the launch check the first time; after that the
+   * The header's data icon: what there is to download. Waits for the launch check the first time; after that the
    * sources are asked again once an hour, and it answers from what is known in between.
    */
   app.get("/api/data-downloads/due", async (_req, res) => {

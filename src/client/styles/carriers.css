@@ -311,6 +311,117 @@
   margin-top: 1rem;
 }
 
+/* Looking for (LookingForPanel): the list to pick from beside what was found, one above the other where it is narrow. */
+.lookfor {
+  container-type: inline-size;
+}
+.lookfor-row {
+  display: grid;
+  grid-template-columns: 6.2rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.35rem;
+}
+.lookfor-row .stations-filters__label {
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.lookfor-carriers {
+  margin-left: 0.5rem;
+}
+.lookfor-filters-toggle {
+  margin-bottom: 0.5rem;
+}
+.lookfor-filters:not(.is-open) {
+  display: none;
+}
+.lookfor .ui-select {
+  width: min(16rem, 100%);
+}
+.lookfor-sep {
+  align-self: stretch;
+  width: 1px;
+  margin: 0 0.15rem;
+  background: var(--accent-a35);
+}
+.lookfor__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.lookfor-list {
+  max-height: 13rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 0.25rem;
+}
+.lookfor-list__head {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 0.35rem 0.5rem 0.2rem;
+  background: var(--panel);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.lookfor-list__item {
+  display: block;
+  width: 100%;
+  padding: 0.28rem 0.5rem;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.lookfor-list__item:hover {
+  background: var(--accent-a10);
+}
+.lookfor-list__item.is-on {
+  border-left-color: var(--accent);
+  background: var(--accent-a20);
+  color: var(--accent-bright);
+}
+.lookfor-list__variant {
+  margin-right: 0.4rem;
+  color: var(--accent-bright);
+  font-weight: 700;
+}
+.lookfor__title {
+  margin: 0.35rem 0 0.5rem;
+  font-size: var(--fs-md);
+  color: var(--accent-bright);
+}
+.lookfor__caption {
+  caption-side: top;
+  padding: 0 0 0.35rem;
+  font-size: var(--fs-xs);
+  text-align: left;
+}
+.lookfor-offers {
+  display: grid;
+  gap: 0.1rem;
+}
+@container (min-width: 46rem) {
+  .lookfor__cols {
+    grid-template-columns: 17rem minmax(0, 1fr);
+  }
+  .lookfor-filters-toggle {
+    display: none;
+  }
+  .lookfor-filters.lookfor-filters {
+    display: flex;
+  }
+  .lookfor-list {
+    max-height: min(62vh, 46rem);
+  }
+}
+
 /* Plants to photograph (PhotoPlantsScreen.tsx, the owner's build only). */
 .photo-plants__facts {
   font-size: 0.76rem;

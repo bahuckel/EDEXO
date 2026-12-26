@@ -1,10 +1,10 @@
 /**
- * EDEXO-API's answers for the fronts EDEXO asked Spansh for (plan-1.4.6 §90a, 2026-12-10): system names as they are
+ * EDEXO-API's answers for the fronts EDEXO asked Spansh for: system names as they are
  * typed, Find Tritium's rings and sellers, and a system's facts for the next-jump grid (main star age, honk body
  * count). Each returns `undefined` when the service can't be asked (down, breaker open): the caller
  * goes on as before.
  *
- * Order per front (owner 2026-12-06: "to replace our API calls to Spansh and EDSM"):
+ * Order per front:
  * - names and system facts: EDEXO-API first, Spansh behind it (the names are the Spansh dump's, kept current by EDDN);
  * - Tritium: EDEXO-API and Spansh, as Options allows (tritiumSearch.ts, lookupPolicy.ts).
  */
@@ -49,7 +49,7 @@ const visited = (s: unknown): boolean => {
 /**
  * Which of these system names somebody has been to, by EDEXO-API (POST /v1/names, then POST /v1/systems for the ones
  * it knows; 1,000 a request): name as asked -> visited (see `visited`). The route ahead's "would I be first?" and the
- * planned route's check (owner 2026-12-10: EDEXO-API instead of EDSM). `undefined` when it can't be asked.
+ * planned route's check. `undefined` when it can't be asked.
  */
 export async function edexoApiKnownNames(names: string[], api: EdexoApiClient = sharedEdexoApi()): Promise<Map<string, boolean> | undefined> {
   const want = [...new Set(names.map((n) => n.trim()).filter((n) => n && n.length <= 80))];
@@ -115,18 +115,28 @@ export async function edexoApiTritiumRings(
   });
 }
 
-/** The nearest stations and carriers with Tritium in stock, markets seen in the last `maxAgeDays` (EDEXO-API /v1/commodity). */
-export async function edexoApiTritiumSellers(
+/** The nearest stations and carriers with Tritium in stock, markets seen in the last `maxAgeDays`. */
+export const edexoApiTritiumSellers = (
   from: { x: number; y: number; z: number },
   maxAgeDays: number,
   limit = 10,
   api: EdexoApiClient = sharedEdexoApi(),
+): Promise<TritiumSeller[] | undefined> => edexoApiSellers("tritium", from, { limit, carriers: true, maxAgeDays }, api);
+
+/** The nearest stations within 500 ly with a good in stock, by the game's symbol for it (EDEXO-API /v1/commodity). */
+export async function edexoApiSellers(
+  symbol: string,
+  from: { x: number; y: number; z: number },
+  want: { limit: number; carriers: boolean; maxAgeDays?: number; minStock?: number },
+  api: EdexoApiClient = sharedEdexoApi(),
 ): Promise<TritiumSeller[] | undefined> {
   if (!api.usable) return undefined;
   const r = await api.getJson<{ stations?: Obj[] }>(
-    `/v1/commodity/tritium?mode=buy&${tritiumQuery(from)}&r=500&limit=${limit}&carriers=1&maxAgeDays=${maxAgeDays}&sort=distance`,
+    `/v1/commodity/${encodeURIComponent(symbol)}?mode=buy&${tritiumQuery(from)}&r=500&limit=${want.limit}${want.carriers ? "&carriers=1" : ""}${
+      want.maxAgeDays ? `&maxAgeDays=${want.maxAgeDays}` : ""
+    }${want.minStock ? `&minQty=${want.minStock}` : ""}&sort=distance`,
   );
-  // 404: the service knows no Tritium market at all; an empty list, not a failure.
+  // 404: the service knows no market with it at all; an empty list, not a failure.
   if (r === null) return [];
   if (!r || !Array.isArray(r.stations)) return undefined;
   return r.stations.map((s) => {
@@ -171,7 +181,7 @@ export async function edexoApiSystemFacts(address: number, api: EdexoApiClient =
   const hit = factsCache.get(address);
   if (hit && now - hit.at < FACTS_TTL_MS) return hit.facts;
   if (!api.usable) return undefined;
-  // The same answer the jump's look-up asked for (edexoApiSystemAnswer, review 2026-12-11 2b.2): no second request.
+  // The same answer the jump's look-up asked for (edexoApiSystemAnswer): no second request.
   const r = (await edexoApiSystemAnswer(address, api, now)) as { system?: Obj; bodies?: Obj[] } | null | undefined;
   if (r === undefined) return undefined;
   let facts: EdexoApiSystemFacts | null = null;

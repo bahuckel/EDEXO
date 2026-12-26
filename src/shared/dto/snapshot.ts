@@ -178,6 +178,8 @@ export interface AppSnapshot {
     local: boolean;
     /** Options' choice of three (review 2026-12-11 §1.5). */
     mode?: "api-then-others" | "api-only" | "others-only";
+    /** EDSM's own Receive box; missing reads as on. */
+    edsm?: boolean;
     /** How whole the service says each front is (whole, basic, thin, off), while it is online. */
     fronts?: Record<string, "whole" | "basic" | "thin" | "off">;
   };

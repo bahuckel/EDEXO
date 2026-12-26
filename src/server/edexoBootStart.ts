@@ -28,6 +28,7 @@ import {
   type PersistedUserPrefs,
 } from "./userPrefsFile.js";
 import { pickCommanderForRun } from "./commanderMigration.js";
+import { keepHeapTidy } from "./collectGarbage.js";
 import type { BootContext } from "./edexoBootContext.js";
 
 /** Before anything else: the logs, the resource check, then the old data folded in and a staged restore applied. */
@@ -38,6 +39,7 @@ export function prepareStart(): void {
   installLogRing();
   assertResourceLayout();
   startPerfReporter();
+  keepHeapTidy();
 
   // Before anything reads user data: fold in whatever the old Electron directory still holds (§47).
   for (const line of describeUserDataMigration(migrateLegacyUserData())) console.log(line);

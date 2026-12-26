@@ -1,19 +1,16 @@
 /**
- * Where EDEXO looks things up (owner 2026-12-10: "if EDEXO-API is on, users can only send data and have other API
- * services as backup, if enabled"). His answers the same day:
- * - "on" = the service is online: for everyone once it is live, on his PC while his local one runs
- *   (edexoApiAddress.edexoApiAvailable); the Options share switch stays about sending;
- * - look-ups EDEXO-API cannot do (Spansh route links, EDAstro lists, Colonize's sites, carriers by callsign) keep their
- *   service whatever Options says: they are the only source, not a backup;
- * - Colonize's station and market searches move later.
- * While EDEXO-API is not online, Spansh and EDSM are asked as before.
+ * Where EDEXO looks things up: EDEXO-API first, Spansh and EDSM behind it, as Options > Online data ticks them.
+ * - EDEXO-API is asked while it is online (edexoApiAddress.edexoApiAvailable); while it is not, Spansh is asked instead.
+ * - What only Spansh can answer (route links, who sells a ship or a module, Colonize's sites, carriers by callsign)
+ *   keeps being asked of it whatever Options says: it is the only source, not a backup.
+ * - How whole EDEXO-API's data is, front by front, is the service's own word (edexoApiFronts.ts: whole, basic, thin, off).
+ * - EDSM has a switch of its own (edsmAllowed): with it off EDEXO asks EDSM nothing by itself, backup or not.
  *
- * Fable review 2026-12-11 §1.5 (owner: "proceed with the plan"): one rule per front (edexoApiFronts.ts: whole, basic,
- * thin, off, as the service says), and Options' one choice of three in place of the backup switch:
- * - "api-then-others" (default): EDEXO-API first; Spansh / EDSM when it can't be asked, merged in on thin fronts, and
+ * The two ticks of EDEXO-API and Spansh are kept as one choice of three:
+ * - "api-then-others" (default): EDEXO-API first; Spansh when it can't be asked, merged in on thin fronts, and
  *   the deep body fields from Spansh on the "basic" bodies front;
- * - "api-only": EDEXO-API only (the old switch off);
- * - "others-only": Spansh and EDSM only, as before EDEXO-API (a user who does not want it, or a service gone stale).
+ * - "api-only": Spansh is no backup;
+ * - "others-only": as before EDEXO-API (a user who does not want it, or a service gone stale).
  */
 import { edexoApiAvailable } from "./edexoApiAddress.js";
 import { frontState, type ApiFront } from "./edexoApiFronts.js";
@@ -38,14 +35,28 @@ export function edexoApiFirst(front: ApiFront = "systems"): boolean {
 }
 
 /**
- * Spansh / EDSM may be asked for something EDEXO-API can answer too: always while EDEXO-API is not asked for this
+ * Spansh may be asked for something EDEXO-API can answer too: always while EDEXO-API is not asked for this
  * front, as its backup (or beside it, on a thin front) only while Options allows.
  */
 export function otherLookupsAllowed(front: ApiFront = "systems"): boolean {
   return !edexoApiFirst(front) || mode === "api-then-others";
 }
 
-/** A thin front (review §1.5): both are asked and the answers merged, while Options allows Spansh / EDSM. */
+let edsm = true;
+
+/** Options' Receive box of EDSM (store.setEdsmLookupsEnabled keeps this in step). */
+export function setEdsmLookups(on: boolean): void {
+  edsm = on;
+}
+
+/** EDSM may be asked, as a backup or where only it can answer. A wing's cargo, asked for by name, is not held by it. */
+export function edsmAllowed(): boolean {
+  return edsm;
+}
+
+export const EDSM_OFF = "EDSM is switched off (Options › Online data).";
+
+/** A thin front: both are asked and the answers merged, while Options allows Spansh. */
 export function askBothFor(front: ApiFront): boolean {
   return edexoApiFirst(front) && mode === "api-then-others" && frontState(front) === "thin";
 }

@@ -11,13 +11,14 @@
  * file by a HEAD against the validators kept with the file (edastroFreshness.ts); the points of interest and the
  * records send none, so one fetched more than a day ago is due. Cooldowns are kept (Update never forces EDAstro).
  * Every source is asked once at launch (checkDataAtLaunch) and again whenever the panel opens; the header's data icon
- * shows the due count (dataDue).
+ * shows how many there are to download (dataDue).
  */
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import {
   dayOf,
   fmtCount,
+  rowsToFetch,
   rowsToUpdate,
   type DataDownloadDTO,
   type DataDownloadKey,
@@ -430,17 +431,21 @@ export function launchCheckDone(timeoutMs = 90_000): Promise<void> {
   });
 }
 
-/** What the header's data icon shows: the rows "Update all" would take now. */
-export function dataDue(ctx: DataDownloadContext, now = Date.now()): { due: number; labels: string[] } {
-  const rows = rowsToUpdate(dataDownloadRows(ctx, now, false));
-  return { due: rows.length, labels: rows.map((r) => r.label) };
+/** What the header's data icon counts: the labels of what has a newer version, and of what is not on this PC. */
+export interface DataDue {
+  newer: string[];
+  missing: string[];
+}
+export function dataDue(ctx: DataDownloadContext, now = Date.now()): DataDue {
+  const rows = dataDownloadRows(ctx, now, false);
+  return { newer: rowsToUpdate(rows).map((r) => r.label), missing: rowsToFetch(rows).map((r) => r.label) };
 }
 
 /**
  * {@link dataDue}, the sources asked again when the last time is an hour ago: an app left running for days hears of a
  * new galaxy index too. Never the first to ask: that is the launch check's, after the boot.
  */
-export async function dataDueNow(ctx: DataDownloadContext, fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<{ due: number; labels: string[] }> {
+export async function dataDueNow(ctx: DataDownloadContext, fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<DataDue> {
   if (probedAt != null && now - probedAt >= ASK_AGAIN_MS) await probeDataDownloads(fetchImpl, now).catch(() => undefined);
   return dataDue(ctx, now);
 }

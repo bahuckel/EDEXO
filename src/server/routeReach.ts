@@ -183,6 +183,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/data-refresh": "lan",
   "POST /api/data-refresh": "pc",
   "GET /api/tritium": "lan",
+  "GET /api/looking-for": "lan",
   "GET /api/carriers/query": "lan",
   // routes/jumponiumRoutes.ts
   "GET /api/jumponium/near": "lan",
@@ -300,6 +301,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "POST /api/settings/eddn-upload": "pc",
   "POST /api/settings/edexo-api-upload": "pc",
   "POST /api/settings/lookup-mode": "pc",
+  "POST /api/settings/edsm-lookups": "pc",
   "POST /api/settings/contribute-prompt": "pc",
   // routes/uiRoutes.ts
   "POST /api/ui/view-system": "lan",

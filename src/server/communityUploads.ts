@@ -3,7 +3,7 @@
   hydration on jump, the EDSM upload catch-up and its live loop, and the Canonn and EDDN senders fed from the live
   journal tail.
 */
-import { edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
+import { EDSM_OFF, edexoApiFirst, edsmAllowed } from "./lookupPolicy.js";
 import { edexoApiSystemDump } from "./edexoApiRemoteSystem.js";
 import { remoteFromEdexoApiDump, writeRemoteSystemToCache } from "./remoteSystems.js";
 import path from "node:path";
@@ -45,7 +45,7 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
    * stored their own EDSM key — the key is the consent, the toggle is the switch.
    */
   const edsmAutoFetcher = new EdsmAutoFetcher({
-    isEnabled: () => store.edsmAutoFetchEnabled && readEdsmCredentials() !== null,
+    isEnabled: () => store.edsmAutoFetchEnabled && edsmAllowed() && readEdsmCredentials() !== null,
     needsHydration: (systemAddress, arrived) =>
       /*
        * On arrival the system is in the journal, so not knowing it means something is off and we
@@ -77,8 +77,8 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
         }
         // Its "no record" is the answer (owner 2026-12-10): EDSM only when it could not be asked.
         if (own === null) return { ok: false, error: "EDEXO-API has no bodies of this system." };
-        if (!otherLookupsAllowed("bodies")) return { ok: false, error: "EDEXO-API could not be asked; EDSM is off as its backup (Options)." };
       }
+      if (!edsmAllowed()) return { ok: false, error: EDSM_OFF };
       const edsm = await fetchEdsmBodiesAsExplorationRecords(
         systemName,
         systemAddress,

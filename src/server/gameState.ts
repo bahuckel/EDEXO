@@ -9,7 +9,7 @@ import type {
   SystemKind,
   PhotoStampPrefs,
 } from "../shared/types.js";
-import { setLookupMode, type LookupMode } from "./lookupPolicy.js";
+import { setEdsmLookups, setLookupMode, type LookupMode } from "./lookupPolicy.js";
 import type { StarPredictionMode } from "../shared/starPredictions.js";
 import type { JournalHistoryPreset } from "../shared/journalHistoryPreset.js";
 import type { ObservationSource } from "../shared/observedFlag.js";
@@ -214,6 +214,11 @@ export class GameStateStore extends GameStateSessionFields {
     this.lookupMode = value;
     this.lookupBackupEnabled = value !== "api-only";
     setLookupMode(value);
+  }
+
+  setEdsmLookupsEnabled(value: boolean): void {
+    this.edsmLookupsEnabled = value;
+    setEdsmLookups(value);
   }
 
   /** The old switch, as settings files from before the choice of three have it. */

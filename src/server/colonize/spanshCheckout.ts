@@ -6,6 +6,7 @@ import { isConstructionDepotStation, type ConstructionDepotRef } from "../../sha
 import type { DockedStationRef } from "../../shared/colonize/stationFilter";
 import { dockedMarketCoversBasket } from "./localMarketCheckout";
 import { exhaustiveEdsmBuySearch } from "./edsmMarket";
+import { edsmAllowed } from "../lookupPolicy.js";
 import { resolveSpanshReferenceSystem, resolveSpanshReferenceSystemLocal } from "./galaxySystemCoords";
 import { enrichHitsWithBodyNames, enrichRecordsWithBodyNames } from "./spanshStationBody";
 import type { MarketRow, SpanshStationResult, Unified } from "./checkoutStationMap";
@@ -104,7 +105,7 @@ export async function runBasketCheckout(args: {
       !index.getAllStationsForNeed(ref, need.id, need.label, {}, ref, constructionDepots).length &&
       ![...stationByKey.values()].some((st) => stationSellsNeed(st, need)),
   );
-  if (edsmNeeds.length > 0) {
+  if (edsmNeeds.length > 0 && edsmAllowed()) {
     const hits = await exhaustiveEdsmBuySearch({
       referenceSystem: ref,
       needs: edsmNeeds,

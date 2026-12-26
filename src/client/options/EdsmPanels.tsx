@@ -16,7 +16,7 @@ const SCOPES: { value: Scope; label: string }[] = [
   { value: "all", label: "everything" },
 ];
 
-export function EdsmSettings({ fetching, upload }: { fetching: AppSnapshot["edsmAutoFetch"]; upload: AppSnapshot["edsmUpload"] }) {
+export function EdsmSettings({ receive, fetching, upload }: { receive: boolean; fetching: AppSnapshot["edsmAutoFetch"]; upload: AppSnapshot["edsmUpload"] }) {
   const [commanderName, setCommanderName] = useState("");
   const [apiKey, setApiKey] = useState("");
   /** The form open over a stored key, for a new one in its place. */
@@ -127,11 +127,11 @@ export function EdsmSettings({ fetching, upload }: { fetching: AppSnapshot["edsm
         </form>
       )}
 
-      <label className="options-toggle" title={fetching.hasKey ? undefined : "Store your key first"}>
+      <label className="options-toggle" title={!receive ? "Tick Receive first" : fetching.hasKey ? undefined : "Store your key first"}>
         <input
           type="checkbox"
-          checked={fetching.enabled}
-          disabled={busy || !fetching.hasKey}
+          checked={fetching.enabled && receive}
+          disabled={busy || !receive || !fetching.hasKey}
           onChange={(ev) => void send("/api/settings/edsm-auto-fetch", { enabled: ev.target.checked }, "Could not change the setting.")}
         />
         <span>Look systems up as I jump, ready before I arrive</span>

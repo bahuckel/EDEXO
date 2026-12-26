@@ -212,6 +212,8 @@ export class GameStateSessionFields extends GameStateJournalFields {
   lookupBackupEnabled = true;
   /** Options' choice of three (review 2026-12-11 §1.5; lookupPolicy.ts): EDEXO-API then Spansh / EDSM by default. */
   lookupMode: "api-then-others" | "api-only" | "others-only" = "api-then-others";
+  /** EDSM's Receive box: whether EDEXO asks EDSM anything (lookupPolicy.ts). */
+  edsmLookupsEnabled = true;
 
   /**
    * The app version the "share your discoveries?" question was last answered in, either way (null: never). Owner

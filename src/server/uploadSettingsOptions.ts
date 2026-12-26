@@ -27,6 +27,7 @@ type UploadSettingsKeys =
   | "setEddnUploadEnabled"
   | "setEdexoApiUploadEnabled"
   | "setLookupMode"
+  | "setEdsmLookupsEnabled"
   | "answerContributePrompt";
 
 /**
@@ -111,6 +112,11 @@ export function uploadSettingsOptions({
     setLookupMode: (mode) => {
       if (!(LOOKUP_MODES as readonly string[]).includes(mode)) return { ok: false, error: "Unknown choice." };
       store.setLookupMode(mode as LookupMode);
+      persistUserPreferences();
+      return { ok: true };
+    },
+    setEdsmLookupsEnabled: (enabled) => {
+      store.setEdsmLookupsEnabled(enabled);
       persistUserPreferences();
       return { ok: true };
     },

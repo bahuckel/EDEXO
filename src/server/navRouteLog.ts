@@ -14,7 +14,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { EDSM_USER_AGENT } from "./edsmSystemHydration.js";
 import { edexoApiKnownNames } from "./edexoApiReads.js";
-import { edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
+import { EDSM_OFF, edexoApiFirst, edsmAllowed } from "./lookupPolicy.js";
 import type { NavRouteWaypointDTO } from "./navRouteFuel.js";
 import { resolveCommanderDataDir } from "./paths.js";
 import { writeFileAtomic } from "./atomicWrite.js";
@@ -299,13 +299,13 @@ export async function checkNavRouteSystemsOnEdsm(
       saveSoon();
       return;
     }
-    if (!otherLookupsAllowed("known")) {
-      checking = { done: 0, total: todo.length, note: "EDEXO-API could not be asked; Spansh and EDSM are off as its backup (Options)" };
-      setTimeout(() => {
-        checking = null;
-      }, 15_000).unref?.();
-      return;
-    }
+  }
+  if (todo.length && !edsmAllowed()) {
+    checking = { done: 0, total: todo.length, note: edexoApiFirst("known") ? `EDEXO-API could not be asked; ${EDSM_OFF}` : EDSM_OFF };
+    setTimeout(() => {
+      checking = null;
+    }, 15_000).unref?.();
+    return;
   }
   try {
     for (let i = 0; i < todo.length; i += NAMES_PER_REQUEST) {

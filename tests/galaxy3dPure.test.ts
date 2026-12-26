@@ -110,6 +110,25 @@ describe("galaxy memory", () => {
     expect(released).toEqual(["a", "b"]);
     expect(m.galaxyMemoryState().releasedCount).toBe(1);
   });
+
+  it("lets go of what is not used while something else still is", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("EDEXO_GALAXY_IDLE_MS", "1000");
+    const m = await import("../src/server/galaxyMemory.js");
+    const released: string[] = [];
+    m.registerGalaxyCache("a", () => released.push("a"));
+    m.registerGalaxyCache("b", () => released.push("b"));
+    m.touchGalaxyMemory();
+    for (let i = 0; i < 5; i++) {
+      vi.advanceTimersByTime(400);
+      m.touchGalaxyMemory("b"); // asked for again and again, as the HUD does
+    }
+    expect(released).toEqual(["a"]);
+    expect(m.galaxyMemoryState().held).toEqual(["b"]);
+    vi.advanceTimersByTime(1100);
+    expect(released).toEqual(["a", "b"]);
+    expect(m.galaxyMemoryState().held).toEqual([]);
+  });
 });
 
 describe("groups", () => {

@@ -72,17 +72,38 @@ describe("Online data", () => {
     expect(row("canonn")).not.toContain("This session");
   });
 
-  it("keeps one of EDEXO-API and Spansh / EDSM asked; Spansh and EDSM are one switch", async () => {
+  it("keeps one of EDEXO-API and Spansh asked", async () => {
     const both = await table();
     expect(["edexo-api", "spansh", "edsm"].map((id) => both.box(`receive-${id}`)!.checked)).toEqual([true, true, true]);
     await s!.click(both.box("receive-spansh"));
     expect(both.posts()).toEqual([["/api/settings/lookup-mode", { mode: "api-only" }]]);
 
     const alone = await table({ lookups: { primary: "edexo-api", local: false, mode: "api-only" } });
-    expect(["spansh", "edsm"].map((id) => alone.box(`receive-${id}`)!.checked)).toEqual([false, false]);
+    expect(["spansh", "edsm"].map((id) => alone.box(`receive-${id}`)!.checked)).toEqual([false, true]);
     expect(alone.box("receive-edexo-api")!.disabled).toBe(true);
-    await s!.click(alone.box("receive-edsm"));
+    await s!.click(alone.box("receive-spansh"));
     expect(alone.posts()).toEqual([["/api/settings/lookup-mode", { mode: "api-then-others" }]]);
+  });
+
+  it("gives EDSM a Receive box of its own, tied to neither Spansh nor Send", async () => {
+    const on = await table();
+    await s!.click(on.box("receive-edsm"));
+    expect(on.posts()).toEqual([["/api/settings/edsm-lookups", { enabled: false }]]);
+
+    s!.close();
+    s = null;
+    const off = await table({
+      lookups: { primary: "edexo-api", local: false, mode: "api-then-others", edsm: false },
+      edsmAutoFetch: { enabled: true, commanderName: "Someone", hasKey: true, keyHint: "abcd" },
+      edsmUpload: { enabled: true, live: true, progress: null, ledger: { eventsAccepted: 0, lastRunAt: null, lastError: null } },
+    });
+    expect(["receive-spansh", "receive-edsm", "send-edsm"].map((id) => off.box(id)!.checked)).toEqual([true, false, true]);
+    // What belongs to Receive rests with it; what belongs to Send does not.
+    await s!.click(s!.host.querySelector<HTMLElement>('[data-testid="service-edsm"] [aria-expanded]'));
+    const under = [...s!.host.querySelectorAll<HTMLInputElement>('.opt-edsm input[type="checkbox"]')];
+    expect(under.map((b) => [b.checked, b.disabled])).toEqual([[false, true], [true, false]]);
+    await s!.click(off.box("receive-edsm"));
+    expect(off.posts()).toEqual([["/api/settings/edsm-lookups", { enabled: true }]]);
   });
 
   it("greys EDEXO-API out while it is not answering, and keeps the choice made", async () => {

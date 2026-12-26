@@ -26,7 +26,7 @@ const row = (t: number, c: Partial<Record<CountKey, number>>): number[] => [Math
 const d: StatisticsDTO = {
   quarters: [row(local(14, 13, 31), { bodies: 12, exobio: 1 }), row(local(14, 13, 46), { bodies: 30 }), row(local(20, 9), { bodies: 5, jumps: 2, ly: 80 })],
   worlds: { names: [], rows: [] },
-  species: { names: [{ name: "Tussock Virgam", genus: "Tussock", credits: 14_313_700 }], rows: [[Math.floor(local(14, 13, 31) / QUARTER_MS), 0]] },
+  species: { names: [{ name: "Tussock Virgam", genus: "Tussock", credits: 14_313_700 }], rows: [[Math.floor(local(14, 13, 31) / QUARTER_MS), 0, 1]] },
   income: [],
   bioSales: [],
   sessions: [

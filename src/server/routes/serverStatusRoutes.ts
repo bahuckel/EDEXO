@@ -1,5 +1,6 @@
 import express from "express";
 import { EDSM_USER_AGENT } from "../edsmSystemHydration.js";
+import { edsmAllowed } from "../lookupPolicy.js";
 import { apiActivity } from "../apiActivity.js";
 
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
@@ -71,6 +72,7 @@ export function registerServerStatusRoutes(
 
   // Cached like Frontier's (review 2026-11-10 C8: every page asked EDSM through here, uncached).
   app.get("/api/elite-server-status/edsm", async (_req, res) => {
+    if (!edsmAllowed()) return void res.json({ ok: false });
     if (fromCache("edsm", res)) return;
     const url = "https://www.edsm.net/api-status-v1/elite-server";
     try {

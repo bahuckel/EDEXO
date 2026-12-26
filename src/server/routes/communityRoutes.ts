@@ -130,6 +130,8 @@ export function registerCommunityRoutes(app: express.Express, opts: HttpServerOp
 
   switchRoute(app, "/api/settings/edexo-api-upload", opts, () => opts.setEdexoApiUploadEnabled, "enabled");
 
+  switchRoute(app, "/api/settings/edsm-lookups", opts, () => opts.setEdsmLookupsEnabled, "enabled");
+
   /** Options' choice of three (review 2026-12-11 §1.5; lookupPolicy.ts). */
   app.post("/api/settings/lookup-mode", localOnly, (req, res) => {
     if (typeof opts.setLookupMode !== "function") {

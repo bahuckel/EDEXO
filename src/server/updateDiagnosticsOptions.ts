@@ -92,6 +92,7 @@ export function updateDiagnosticsOptions({
         lanAccess: st.lanAccess,
         gameRunning: process.env.EDEXO_ELECTRON === "1" ? gamePresence.running() : null,
         uploads: {
+          edsmLookups: store.edsmLookupsEnabled,
           edsmFetch: store.edsmAutoFetchEnabled,
           edsmUpload: store.edsmUploadEnabled,
           canonn: store.canonnUploadEnabled,

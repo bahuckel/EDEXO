@@ -98,21 +98,21 @@ describe("the server's memory line (2026-10-26)", () => {
   const now = 2_000_000_000_000;
 
   it("says how much and whether the galaxy data is held, and since when", () => {
-    const m = serverMemory({ held: true, lastTouch: now - 120_000, idleMs: 300_000, releasedCount: 2 }, usage, now);
+    const m = serverMemory({ held: ["stations", "tiles"], lastTouch: now - 120_000, idleMs: 300_000, releasedCount: 2 }, usage, now);
     const t = buildDiagnosticsText({ ...base, memory: m });
-    expect(t).toContain("Server memory: working set 614 MB, heap 98 MB, buffers 410 MB; galaxy data held, last used 2 min ago (let go 5 min after the last use)");
+    expect(t).toContain("Server memory: working set 614 MB, heap 98 MB, buffers 410 MB; galaxy data held (stations, tiles), last used 2 min ago (let go 5 min after the last use)");
   });
 
   it("says when the galaxy data was let go, or never loaded", () => {
-    const gone = serverMemory({ held: false, lastTouch: now - 45_000, idleMs: 300_000, releasedCount: 1 }, usage, now);
+    const gone = serverMemory({ held: [], lastTouch: now - 45_000, idleMs: 300_000, releasedCount: 1 }, usage, now);
     expect(buildDiagnosticsText({ ...base, memory: gone })).toContain("galaxy data let go (last used 45 s ago)");
-    const never = serverMemory({ held: false, lastTouch: 0, idleMs: 300_000, releasedCount: 0 }, usage, now);
+    const never = serverMemory({ held: [], lastTouch: 0, idleMs: 300_000, releasedCount: 0 }, usage, now);
     expect(buildDiagnosticsText({ ...base, memory: never })).toContain("galaxy data not loaded since start");
   });
 
   it("counts the galaxy files where Electron's Node reports them (external, arrayBuffers 0)", () => {
     const electron = { ...usage, arrayBuffers: 0, external: 410 * mb };
-    const m = serverMemory({ held: false, lastTouch: 0, idleMs: 300_000, releasedCount: 0 }, electron, now);
+    const m = serverMemory({ held: [], lastTouch: 0, idleMs: 300_000, releasedCount: 0 }, electron, now);
     expect(m.buffersMb).toBe(410);
   });
 

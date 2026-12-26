@@ -44,11 +44,37 @@ function indexer<T>(make: (key: string) => T): { names: T[]; of: (key: string) =
   };
 }
 
+/**
+ * Which of the finished species paid the first-footfall bonus, or will. A sold one is what Vista Genomics paid: the sale
+ * names the species, not the body, so it takes one finished before it, by choice one whose body says the same. The
+ * rest are not sold yet and go by their body.
+ */
+export function withBonus(scan: Pick<JournalScan, "species" | "bioSold">, firstFootfall: (body: string) => boolean): boolean[] {
+  const first = scan.species.map(([, , , body]) => body !== "" && firstFootfall(body));
+  const waiting = new Map<string, number[]>();
+  let next = 0;
+  for (const [before, symbol, bonus] of scan.bioSold) {
+    for (; next < before && next < scan.species.length; next++) {
+      const list = waiting.get(scan.species[next]![1]);
+      if (list) list.push(next);
+      else waiting.set(scan.species[next]![1], [next]);
+    }
+    const list = waiting.get(symbol);
+    if (!list?.length) continue; // finished in a journal that is not read
+    const same = list.findIndex((i) => first[i] === (bonus === 1));
+    const [i] = list.splice(Math.max(0, same), 1);
+    first[i!] = bonus === 1;
+  }
+  return first;
+}
+
 export function statisticsOf(
   scan: JournalScan,
   speciesName: SpeciesNames = (_symbol, label) => ({ name: label, genus: label.split(" ")[0] ?? "", credits: null }),
   history: JournalHistoryPreset = "all",
   nowMs: number = Date.now(),
+  /** Whether a body gives this commander the first-footfall bonus, for what is not sold yet. */
+  firstFootfall: (body: string) => boolean = () => false,
 ): StatisticsDTO {
   // A clock that ran ahead must not put anything into the future.
   const last = Math.floor(nowMs / QUARTER_MS);
@@ -66,7 +92,8 @@ export function statisticsOf(
   const labels = new Map<string, string>();
   for (const [, symbol, label] of scan.species) if (label || !labels.has(symbol)) labels.set(symbol, label);
   const species = indexer((symbol) => speciesName(symbol, labels.get(symbol) || symbol));
-  const speciesRows = scan.species.filter(([q]) => q <= last).map(([q, symbol]): [number, number] => [q, species.of(symbol)]);
+  const bonus = withBonus(scan, firstFootfall);
+  const speciesRows = scan.species.flatMap(([q, symbol], i): [number, number, 0 | 1][] => (q <= last ? [[q, species.of(symbol), bonus[i] ? 1 : 0]] : []));
 
   const income = new Map<string, [number, IncomeCategory, number, number]>();
   for (const r of scan.income) {

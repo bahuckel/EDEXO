@@ -69,7 +69,7 @@ export const G3D_TABS: { key: G3dTabKey; label: string; hint: string }[] = [
   {
     key: "stations",
     label: "Carriers & Stations",
-    hint: "Carriers & Stations: the nearest fleet carriers, stations with the services you pick, and Find Tritium — from the system you picked, else your ship",
+    hint: "Carriers & Stations: the nearest fleet carriers, stations with the services you pick, who sells the commodity, ship or module you look for, and Find Tritium — from the system you picked, else your ship",
   },
   {
     key: "finder",
@@ -91,8 +91,8 @@ export const G3D_HELP: Record<G3dTabKey, string[]> = {
     "The data is a download of its own: the systems within 150 ly of inhabited space, from Spansh's dump. The counts are the bodies Spansh lists, so a system may hold more than it shows; Fully scanned only keeps the systems whose every body is listed. Colonisation is as of the data's date: a system claimed since may still show.",
   ],
   stations: [
-    "Three tabs, the same as the Carriers & Stations screen. Every list is measured from the system you picked on the map, else from your ship; picking a row here flies the map there without re-sorting the list.",
-    "Carriers: fleet carriers from EDAstro's list, nearest first (last sightings, not live). Stations: the nearest with every service you pick (or any of them), a pad big enough and not too far from the arrival star; settlements and colony construction sites only if you ask. Find Tritium: the nearest rings with Tritium hotspots and the nearest stations and carriers selling it, ten of each, from Spansh.",
+    "Four tabs, the same as the Carriers & Stations screen. Every list is measured from the system you picked on the map, else from your ship; picking a row here flies the map there without re-sorting the list.",
+    "Carriers: fleet carriers from EDAstro's list, nearest first (last sightings, not live). Stations: the nearest with every service you pick (or any of them), a pad big enough and not too far from the arrival star; settlements and colony construction sites only if you ask. Looking for: pick a commodity, a ship or a module (type \"7A power distributor\") and the nearest stations known to sell it are listed, with the price and how old that news is. Find Tritium: the nearest rings with Tritium hotspots and the nearest stations and carriers selling it, ten of each, from Spansh.",
     "Carriers and stations are downloaded once on request, then kept current on their own (every 12 h and 24 h; change it beside each list). Layers → Stations and Carriers show them on the map.",
   ],
   view: [

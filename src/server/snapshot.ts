@@ -328,6 +328,7 @@ export function buildSnapshot(
       primary: edexoApiFirst() ? "edexo-api" : "spansh",
       local: ownerLocalEdexoApiUp(),
       mode: store.lookupMode,
+      edsm: store.edsmLookupsEnabled,
       ...(edexoApiAvailable() ? { fronts: { ...currentFronts() } } : {}),
     },
     // Once per update, only while both sendings are off (owner 2026-12-10).

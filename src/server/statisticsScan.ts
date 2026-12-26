@@ -81,8 +81,13 @@ export interface JournalScan {
    * commander was.
    */
   quarters: Record<string, QuarterTally>;
-  /** Species finished: the quarter, the game's symbol for it, its name as the journal wrote it. */
-  species: [number, string, string][];
+  /** Species finished: the quarter, the game's symbol for it, its name as the journal wrote it, the body's key. */
+  species: [number, string, string, string][];
+  /**
+   * Each one sold: how many of `species` were finished before the sale, the symbol, and 1 when Vista Genomics paid the
+   * first-footfall bonus. A sale names the species and not the body, so statistics.ts pairs the two lists.
+   */
+  bioSold: [number, string, 0 | 1][];
   /** Exobiology sold: the quarter, base value, bonus. */
   bioSales: [number, number, number][];
   balances: BalanceSample[];
@@ -142,6 +147,7 @@ function emptyScan(): JournalScan {
     income: [],
     quarters: {},
     species: [],
+    bioSold: [],
     bioSales: [],
     balances: [],
     sessions: [],
@@ -220,7 +226,12 @@ export function applyScanLine(scan: JournalScan, line: Record<string, unknown>):
       if (line.ScanType !== "Analyse" || !Number.isFinite(quarter)) return;
       bump("exobio");
       if (typeof line.Species === "string")
-        scan.species.push([quarter, line.Species, typeof line.Species_Localised === "string" ? line.Species_Localised : ""]);
+        scan.species.push([
+          quarter,
+          line.Species,
+          typeof line.Species_Localised === "string" ? line.Species_Localised : "",
+          num(line.SystemAddress) != null && num(line.Body) != null ? `${line.SystemAddress}:${line.Body}` : "",
+        ]);
       return;
     case "SellOrganicData": {
       let base = 0;
@@ -228,6 +239,7 @@ export function applyScanLine(scan: JournalScan, line: Record<string, unknown>):
       for (const b of Array.isArray(line.BioData) ? (line.BioData as Record<string, unknown>[]) : []) {
         base += num(b?.Value) ?? 0;
         bonus += num(b?.Bonus) ?? 0;
+        if (typeof b?.Species === "string") scan.bioSold.push([scan.species.length, b.Species, (num(b.Bonus) ?? 0) > 0 ? 1 : 0]);
       }
       if (base + bonus > 0 && Number.isFinite(quarter)) scan.bioSales.push([quarter, base, bonus]);
       return;
@@ -373,8 +385,9 @@ interface CacheFile {
  * 4 (2026-09-29): one part per journal instead of one scan for the folder.
  * 5 (2026-09-30): `Rank` / `Progress` / `Promotion` lines, for the rank estimates.
  * 6: counts by quarter of an hour instead of by day, each body once, with its class; species finished; exobiology sales.
+ * 7: the body of each species finished, and each one sold with or without the bonus.
  */
-const CACHE_VERSION = 6;
+const CACHE_VERSION = 7;
 
 /** The parts in memory, so a re-open does not re-read the cache file either. */
 let memo: { path: string; parts: Record<string, CachedPart> } | null = null;
@@ -401,7 +414,9 @@ function mergePart(into: JournalScan, part: JournalScan): void {
     t.n.forEach((v, i) => (b.n[i]! += v));
     for (const [cls, n] of Object.entries(t.w ?? {})) (b.w ??= {})[cls] = (b.w[cls] ?? 0) + n;
   }
+  const before = into.species.length;
   into.species.push(...part.species);
+  for (const [n, symbol, bonus] of part.bioSold) into.bioSold.push([before + n, symbol, bonus]);
   into.bioSales.push(...part.bioSales);
   into.balances.push(...part.balances);
   into.sessions.push(...part.sessions);

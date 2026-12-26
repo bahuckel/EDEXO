@@ -70,14 +70,19 @@
           <strong>EDEXO-API</strong> (api.bahuckel.com) is this project's own galaxy service, run by the developer:
           a copy of the galaxy kept current from EDDN, Spansh's dumps and the EDDN archive. Since 1.4.6 many look-ups
           below go there first. It has no accounts, logs no requests and stores no request bodies; addresses are
-          hashed in memory for its rate limits and never written down. <em>Options &rarr; Online data &rarr;
-          Look-ups</em> chooses where systems are looked up: <em>EDEXO-API, then Spansh / EDSM</em> (the default:
-          Spansh and EDSM only when EDEXO-API cannot be reached, beside it where it says its data is still thin, and
-          for the body details it does not keep yet), <em>EDEXO-API only</em>, or <em>Spansh and EDSM only</em>
-          (EDEXO-API is asked nothing but its service check). When EDEXO-API has no record of a system, that is the
-          answer: Spansh and EDSM are not asked in its place. What only Spansh or EDSM can answer is asked
-          of them whatever you choose here: the Wolf-Rayet check, the carrier check, a pasted Spansh route, the game
-          server status, and Colonize's sellers, carriers and sites.
+          hashed in memory for its rate limits and never written down. <em>Options &rarr; Online data</em> has a
+          <em>Receive</em> switch for each service; together they are called <em>Look-ups</em> below. With all of
+          them on (the default), EDEXO-API is asked first, and Spansh and EDSM only when it cannot be reached, beside
+          it where it says its data is still thin, and for the body details it does not keep yet. EDEXO-API switched
+          off is asked nothing but its service check. When EDEXO-API has no record of a system, that is the answer:
+          Spansh and EDSM are not asked in its place. One of EDEXO-API and Spansh stays on.
+        </p>
+        <p>
+          <strong>EDSM</strong> switched off under <em>Receive</em> is asked nothing at all, with one exception: your
+          wing&rsquo;s cargo in Colonize, when you ask for it. Sending to EDSM is a switch of its own. What only
+          <strong>Spansh</strong> can answer is asked of it whatever its switch says: the Wolf-Rayet check, the carrier
+          check, a pasted Spansh route, the ships and modules under <em>Looking for</em>, and Colonize's sellers,
+          carriers and sites.
         </p>
 
         <h3>Always, with no setting</h3>
@@ -93,26 +98,26 @@
             console builds) open the release page instead.
           </li>
           <li>
-            <strong>Game server status &mdash; ed-server-status.orerve.net</strong>, and EDSM if that does
-            not answer. While the app's window is open, about once a minute, to show whether the game's
+            <strong>Game server status &mdash; ed-server-status.orerve.net</strong>, and EDSM, unless you switched
+            it off, if that does not answer. While the app's window is open, about once a minute, to show whether the game's
             servers are up. Nothing about you is sent.
           </li>
           <li>
             <strong>Service check &mdash; EDEXO-API</strong> (api.bahuckel.com). When the app starts, then every
             30 minutes while the service answers (every 2 minutes while it does not), the app asks whether
-            EDEXO-API is up and which of its data is complete. Nothing is sent; it runs whatever the
-            <em>Look-ups</em> choice.
+            EDEXO-API is up and which of its data is complete. Nothing is sent; it runs whatever is switched on under
+            <em>Look-ups</em>.
           </li>
           <li>
             <strong>Route check &mdash; EDEXO-API, then EDSM</strong> (www.edsm.net). When you have a route plotted,
             the names of the systems on it (up to 40 per request, at least 5 seconds apart) are sent to see which are
             already known &mdash; how the app tells whether a first footfall may still be possible. They go to
-            EDEXO-API, and to EDSM only when EDEXO-API cannot be reached or <em>Spansh and EDSM only</em> is chosen.
+            EDEXO-API, and to EDSM only when EDEXO-API cannot be reached or is switched off, and EDSM is on.
             Only the system names are sent: never your commander name or your EDSM key.
           </li>
           <li>
-            <strong>The system you are looking at &mdash; EDEXO-API</strong> (Spansh and EDSM per the
-            <em>Look-ups</em> choice). When the system on screen &mdash; where you are, or one you open &mdash; has
+            <strong>The system you are looking at &mdash; EDEXO-API</strong> (Spansh and EDSM as
+            <em>Look-ups</em> say). When the system on screen &mdash; where you are, or one you open &mdash; has
             bodies your own scans do not cover, its number is sent to fetch what others have scanned there, and with
             the HUD's next-jump facts switched on, the next system's too. Answers are kept on your computer for 30
             days (up to 400 systems); a copy older than an hour is checked once with a small &ldquo;has it
@@ -132,8 +137,8 @@
         <ul>
           <li>
             <strong>System search &mdash; EDEXO-API, then Spansh</strong> (spansh.co.uk). Typing three or more
-            letters in the system search sends what you typed to EDEXO-API (to Spansh per the <em>Look-ups</em>
-            choice). Opening a result for a system you have not scanned yourself fetches that system's data by its
+            letters in the system search sends what you typed to EDEXO-API (to Spansh as <em>Look-ups</em>
+            say). Opening a result for a system you have not scanned yourself fetches that system's data by its
             number, as above; it is kept on your computer for 30 days. The carrier check in the Carriers screen sends
             a carrier's callsign to Spansh when you press it (after fetching EDAstro's points-of-interest list once
             per session).
@@ -146,8 +151,16 @@
             is sent; answers are kept for 10 minutes.
           </li>
           <li>
-            <strong>Boxels, route lists and Known bodies &mdash; EDEXO-API</strong> (Spansh per the
-            <em>Look-ups</em> choice). <em>Look up</em> in the Boxels screen sends the boxel's name (adding a boxel
+            <strong>Looking for &mdash; EDEXO-API and Spansh.</strong> Picking a commodity, a ship or a module under
+            <em>Looking for</em> in Carriers &amp; Stations or the galaxy map sends its name, the filters you set and a
+            position &mdash; the system you picked, or your ship&rsquo;s current coordinates &mdash; to find the nearest
+            stations selling it: a commodity to EDEXO-API and Spansh as <em>Look-ups</em> say, a ship or a module to
+            Spansh, the only one that knows. While that tab is in front it asks again when you jump. Nothing about you
+            is sent; answers are kept for 10 minutes.
+          </li>
+          <li>
+            <strong>Boxels, route lists and Known bodies &mdash; EDEXO-API</strong> (Spansh as
+            <em>Look-ups</em> say). <em>Look up</em> in the Boxels screen sends the boxel's name (adding a boxel
             asks once for its highest system number); the answer is kept for 30 days, and asking again fetches only
             the systems that changed. An open route list fetches its systems by number (up to 1,000 per request) to
             value them. The Expedition drawer's <em>Known bodies</em> sends its filters and a position with a radius
@@ -158,18 +171,18 @@
             Expedition drawer's list of predicted first-discovery Wolf-Rayets is open, the systems of that list which
             you have targeted in the game, or plotted a route to or through, are sent to see whether someone has logged
             them: their names to EDSM (up to 40 in one request, then who logged each one it has), their numbers to
-            Spansh. Both are asked whatever <em>Look-ups</em> says, because each has systems the other lacks. An answer
+            Spansh. Spansh is asked whatever <em>Look-ups</em> say, EDSM while it is switched on: each has systems the other lacks. An answer
             of &ldquo;not there&rdquo; is asked again after an hour. Nothing about you is sent.
           </li>
           <li>
             <strong>Raw materials nearby &mdash; Spansh.</strong> <em>Find nearby bodies</em> in Engineering's shopping
             list sends each missing element's name with your ship's coordinates to Spansh, for landable bodies that
-            carry it; kept for 10 minutes. With <em>EDEXO-API only</em> chosen it is not asked.
+            carry it; kept for 10 minutes. With Spansh switched off it is not asked.
           </li>
           <li>
             <strong>Routes &mdash; Spansh.</strong> Reading a Spansh route you pasted a link of asks Spansh for that
             one result. A stop you add to a neutron route that your PC knows only by name is looked up by that name: at
-            EDEXO-API, or at Spansh and EDSM per the <em>Look-ups</em> choice.
+            EDEXO-API, or at Spansh and EDSM as <em>Look-ups</em> say.
           </li>
           <li>
             <strong>Trader &mdash; EDEXO-API</strong> (api.bahuckel.com). When the Trader window opens with a hold
@@ -197,7 +210,7 @@
             <strong>NavRoute check &mdash; EDEXO-API, then EDSM</strong> (www.edsm.net). When you press
             <em>Check EDSM</em> in the galaxy map's NavRoute drawer, the names of the systems listed (up to 40 per
             request, at least 5 seconds apart) are sent to see which are known: to EDEXO-API, and to EDSM only when
-            EDEXO-API cannot be reached or <em>Spansh and EDSM only</em> is chosen. Only the system names are sent.
+            EDEXO-API cannot be reached or is switched off, and EDSM is on. Only the system names are sent.
           </li>
           <li>
             <strong>Galaxy index &mdash; GitHub</strong> (github.com). When you press <em>Download</em> in the
@@ -234,13 +247,13 @@
             minutes, and stops once every material has enough sellers. Switch it off in <em>Sources &rarr; Seller data
             &rarr; Ask Spansh in the background</em>; <em>Look for sellers now</em>, <em>Ask Spansh</em> and
             <em>Ask Spansh near</em> run the same search on a press. Before a search, a system&rsquo;s name may be sent
-            once to get its spelling, which is then kept: to EDEXO-API, or to Spansh per the <em>Look-ups</em> choice.
+            once to get its spelling, which is then kept: to EDEXO-API, or to Spansh as <em>Look-ups</em> say.
           </li>
           <li>
             <strong>System positions &mdash; EDEXO-API, then EDSM and Spansh.</strong> To measure distances to sellers
             (and to place the systems of an imported Spansh route), a system that is not in your journals, the
-            stations data or the positions already saved is looked up by name: at EDEXO-API, or, per the
-            <em>Look-ups</em> choice, up to 50 names per request to EDSM and one at a time to Spansh for any EDSM does
+            stations data or the positions already saved is looked up by name: at EDEXO-API, or, as
+            <em>Look-ups</em> say, up to 50 names per request to EDSM and one at a time to Spansh for any EDSM does
             not know. A position found is kept for good; nothing else is sent.
           </li>
           <li>
@@ -282,7 +295,7 @@
             <strong>Look up systems when I jump &mdash; EDEXO-API, then EDSM.</strong> Needs your EDSM API key. As
             you jump, a system you have no scans of is looked up so the app can show what is there: its number at
             EDEXO-API, with nothing about you; its name at EDSM, with your EDSM commander name and key, only when
-            EDEXO-API cannot be reached or <em>Spansh and EDSM only</em> is chosen.
+            EDEXO-API cannot be reached or is switched off, and EDSM is on.
           </li>
           <li>
             <strong>Send my live events to EDEXO-API</strong> (api.bahuckel.com). While you play: jumps, locations,

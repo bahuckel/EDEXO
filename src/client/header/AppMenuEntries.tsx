@@ -104,7 +104,7 @@ export const AppMenuEntries = memo(function AppMenuEntries({
         looking for — where do I sell a full sample bag — not something they watch. The panel
         holds no data until they press its button.
       */}
-      <Tooltip text="Carriers & Stations — fleet carriers near you (EDAstro), the nearest station with a service, and Find Tritium. Downloads on request; then kept current.">
+      <Tooltip text="Carriers & Stations — fleet carriers near you (EDAstro), the nearest station with a service or selling what you look for, and Find Tritium. Downloads on request; then kept current.">
         <button
           type="button"
           {...item}

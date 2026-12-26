@@ -30,6 +30,7 @@ function scanOf(
     income: [],
     quarters: {},
     species: [],
+    bioSold: [],
     bioSales: [],
     balances: [],
     sessions,
@@ -218,7 +219,7 @@ describe("activity", () => {
     });
     const s = slice(scanOf([plant("Log"), plant("Sample"), plant("Sample"), plant("Analyse")]), "all");
     expect(s.counts.exobio).toBe(1);
-    expect(s.species).toEqual([{ name: "Fonticulua Fluctus", genus: "Fonticulua", credits: null, n: 1 }]);
+    expect(s.species).toEqual([{ name: "Fonticulua Fluctus", genus: "Fonticulua", credits: null, n: 1, firsts: 0 }]);
   });
 
   it("counts a first footfall once, on the first step onto a body nobody had walked on", () => {
@@ -479,5 +480,39 @@ describe("days in a row", () => {
     expect(playStreaks([play(10, 5, 22, 2)], at(10, 6, 12)).now!.days).toBe(1);
     expect(playStreaks([[at(10, 5, 9), at(10, 5, 9)]], at(10, 5, 12))).toEqual({ now: null, longest: null });
     expect(playStreaks([], at(10, 5, 12))).toEqual({ now: null, longest: null });
+  });
+});
+
+describe("what a finished species is worth", () => {
+  const plant = "$Codex_Ent_Stratum_07_Name;";
+  const finish = (hoursAgo: number, body: number, species = plant) => ({ timestamp: ago(hoursAgo), event: "ScanOrganic", ScanType: "Analyse", Species: species, Species_Localised: species, SystemAddress: 5, Body: body });
+  const sell = (hoursAgo: number, ...bonus: number[]) => ({ timestamp: ago(hoursAgo), event: "SellOrganicData", BioData: bonus.map((b) => ({ Species: plant, Value: 100, Bonus: b })) });
+  const firsts = (lines: Record<string, unknown>[], bodies: string[], fromHours = 1000) => {
+    const d = statisticsOf(scanOf(lines), undefined, "all", NOW, (b) => bodies.includes(b));
+    return sliceStatistics(d, NOW - fromHours * 3_600_000, NOW).species.map((x) => [x.n, x.firsts]);
+  };
+
+  it("goes by the body until it is sold", () => {
+    expect(firsts([finish(5, 1), finish(4, 2)], ["5:1"])).toEqual([[2, 1]]);
+  });
+
+  it("goes by what was paid once it is sold, whatever the body says", () => {
+    expect(firsts([finish(5, 1), sell(3, 0)], ["5:1"])).toEqual([[1, 0]]);
+    expect(firsts([finish(5, 1), sell(3, 400)], [])).toEqual([[1, 1]]);
+  });
+
+  it("gives the bonus of a sale to the body it belongs to", () => {
+    // The older one was walked on, the newer one not: only the newer one is in the last ten hours.
+    const lines = [finish(20, 1), finish(5, 2), sell(3, 400, 0)];
+    expect(firsts(lines, ["5:2"])).toEqual([[2, 1]]);
+    expect(firsts(lines, ["5:2"], 10)).toEqual([[1, 1]]);
+  });
+
+  it("leaves what was finished after the sale to its body", () => {
+    expect(firsts([finish(5, 1), sell(3, 0), finish(2, 2)], ["5:1", "5:2"])).toEqual([[2, 1]]);
+  });
+
+  it("does not mind a sale of something finished in a journal it did not read", () => {
+    expect(firsts([sell(6, 400), finish(5, 1)], [])).toEqual([[1, 0]]);
   });
 });

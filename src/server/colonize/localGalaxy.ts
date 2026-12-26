@@ -92,12 +92,11 @@ export function localGalaxyFrom(opts: {
     journalStore: opts.getJournalStore,
     importedSystems: opts.getImportedSystems,
     /*
-      Colonize's look-ups keep the index like the map's requests do, so it goes with the map's other caches five
-      idle minutes after the last one (audit 2026-10-22: loaded silently, its 34 MB and name lookup stayed until
-      restart).
+      Colonize's look-ups keep the index, and nothing else of the map's, until two idle minutes after the last one: its
+      HUD card asks every minute.
     */
     stations: () => {
-      touchGalaxyMemory();
+      touchGalaxyMemory("stations");
       return loadStationsIndex();
     },
   });

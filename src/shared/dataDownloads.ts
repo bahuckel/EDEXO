@@ -59,6 +59,11 @@ export function rowsToUpdate(rows: readonly DataDownloadDTO[]): DataDownloadDTO[
   return rows.filter((r) => r.state === "update" && r.offered !== false && !r.downloading && !(r.waitMs && r.waitMs > 0));
 }
 
+/** The rows never downloaded that can be now. */
+export function rowsToFetch(rows: readonly DataDownloadDTO[]): DataDownloadDTO[] {
+  return rows.filter((r) => r.state === "missing" && r.offered !== false && !r.downloading && !(r.waitMs && r.waitMs > 0));
+}
+
 /** "2026-11-29" from an ISO time or ms; null when there is none. */
 export function dayOf(t: string | number | null | undefined): string | null {
   if (t == null || t === "") return null;

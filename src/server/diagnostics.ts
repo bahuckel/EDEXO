@@ -107,7 +107,7 @@ export interface DiagnosticsInput {
   bindHost: string;
   lanAccess: { saved: boolean; active: boolean } | null;
   gameRunning: boolean | null;
-  uploads: { edsmFetch: boolean; edsmUpload: boolean; canonn: boolean; eddn: boolean; edexoApi?: boolean };
+  uploads: { edsmLookups?: boolean; edsmFetch: boolean; edsmUpload: boolean; canonn: boolean; eddn: boolean; edexoApi?: boolean };
   update: {
     latest: string | null;
     checkedAt: string | null;
@@ -119,21 +119,20 @@ export interface DiagnosticsInput {
   commander: string | null;
   log: LoggedLine[];
   /**
-   * The server process's memory (owner, 2026-10-26: his server sat at 614 MB while a profile copy settled near
-   * 200 MB; the galaxy files are buffers outside the heap and stay until two idle minutes after the last map
-   * request). Absent in older callers and tests.
+   * The server process's memory. The galaxy files are buffers outside the heap and stay until two idle minutes after
+   * the last request that needs them (galaxyMemory.ts); `held` names those kept. Absent in older callers and tests.
    */
   memory?: {
     rssMb: number;
     heapMb: number;
     buffersMb: number;
-    galaxy: { held: boolean; lastUsedAgoS: number | null; idleMin: number; releasedCount: number };
+    galaxy: { held: string[]; lastUsedAgoS: number | null; idleMin: number; releasedCount: number };
   };
 }
 
 /** The server's own numbers for {@link DiagnosticsInput.memory}. */
 export function serverMemory(
-  galaxy: { held: boolean; lastTouch: number; idleMs: number; releasedCount: number },
+  galaxy: { held: string[]; lastTouch: number; idleMs: number; releasedCount: number },
   usage: NodeJS.MemoryUsage = process.memoryUsage(),
   now = Date.now(),
 ): NonNullable<DiagnosticsInput["memory"]> {
@@ -156,8 +155,8 @@ const ago = (s: number) => (s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)
 
 function memoryLine(m: NonNullable<DiagnosticsInput["memory"]>): string {
   const g = m.galaxy;
-  const galaxy = g.held
-    ? `galaxy data held, last used ${ago(g.lastUsedAgoS ?? 0)} ago (let go ${g.idleMin} min after the last use)`
+  const galaxy = g.held.length
+    ? `galaxy data held (${g.held.join(", ")}), last used ${ago(g.lastUsedAgoS ?? 0)} ago (let go ${g.idleMin} min after the last use)`
     : g.lastUsedAgoS === null
       ? "galaxy data not loaded since start"
       : `galaxy data let go (last used ${ago(g.lastUsedAgoS)} ago)`;
@@ -191,7 +190,7 @@ export function buildDiagnosticsText(d: DiagnosticsInput, home?: string): string
         : "set on the command line"
     }`,
     `Elite running: ${d.gameRunning === null ? "unknown" : d.gameRunning ? "yes" : "no"}`,
-    `Uploads: EDSM fetch ${onOff(d.uploads.edsmFetch)}, EDSM upload ${onOff(d.uploads.edsmUpload)}, Canonn ${onOff(d.uploads.canonn)}, EDDN ${onOff(d.uploads.eddn)}, EDEXO-API ${onOff(d.uploads.edexoApi === true)}`,
+    `Uploads: ${d.uploads.edsmLookups === false ? "EDSM not asked, " : ""}EDSM fetch ${onOff(d.uploads.edsmFetch)}, EDSM upload ${onOff(d.uploads.edsmUpload)}, Canonn ${onOff(d.uploads.canonn)}, EDDN ${onOff(d.uploads.eddn)}, EDEXO-API ${onOff(d.uploads.edexoApi === true)}`,
     `Update: latest ${d.update.latest ?? "unknown"}${d.update.checkedAt ? ` (asked ${d.update.checkedAt.slice(0, 16).replace("T", " ")})` : ""}${
       d.update.error ? `, error: ${d.update.error}` : ""
     }${d.update.download ? `, download ${d.update.download}` : ""}`,

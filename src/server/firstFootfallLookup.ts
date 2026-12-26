@@ -39,7 +39,7 @@
  */
 import { EDSM_USER_AGENT } from "./edsmSystemHydration.js";
 import { edexoApiKnownNames } from "./edexoApiReads.js";
-import { edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
+import { edexoApiFirst, edsmAllowed } from "./lookupPolicy.js";
 
 const EDSM_SYSTEMS_URL = "https://www.edsm.net/api-v1/systems";
 
@@ -80,13 +80,14 @@ export const RATE_LIMIT_BACKOFF_MS = 60_000;
 export type FirstFootfallBy = "edexo-api" | "edsm" | "journal";
 
 /** Why a name has no verdict. The HUD shows the arrow grey for all of them (owner, 2026-09-24). */
-export type LookupFailure = "rate-limit" | "http" | "network" | "bad-response";
+export type LookupFailure = "rate-limit" | "http" | "network" | "bad-response" | "off";
 
 /** The service in the notes: EDEXO-API while it is online (owner 2026-12-10, lookupPolicy.ts), else EDSM. */
 const FAILURE_NOTE: Record<LookupFailure, (who: string) => string> = {
   "rate-limit": (who) => `${who} rate limit — will retry`,
   http: (who) => `${who} answered with an error — will retry`,
   network: (who) => `Could not reach ${who} — will retry`,
+  off: (who) => `${who} is switched off (Options › Online data)`,
   "bad-response": (who) => `${who} sent an unexpected reply — will retry`,
 };
 
@@ -238,10 +239,10 @@ export class FirstFootfallLookup {
         }
         return "edexo-api";
       }
-      if (!otherLookupsAllowed("known")) {
-        for (const n of all) this.failures.set(key(n), "network");
-        return null;
-      }
+    }
+    if (!edsmAllowed()) {
+      for (const n of this.pending) this.failures.set(key(n), edexoApiFirst("known") ? "network" : "off");
+      return null;
     }
     const batch = [...this.pending].slice(0, MAX_NAMES_PER_REQUEST);
     const fail = (why: LookupFailure) => {
