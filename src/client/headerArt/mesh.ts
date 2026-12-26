@@ -3,8 +3,9 @@
  * are pushed into, and the few solids they are made of. No canvas and no WebGL in here, so it runs in the worker and
  * in the tests.
  *
- * A vertex is a place and a normal (6 floats) and two sets of four bytes: its colour with how much it glows by itself,
- * and how open to the sky it is, how much light passes through it, its shine, and whether it is ground (255).
+ * A vertex is a place and a normal (6 floats) and three sets of four bytes: its colour with how much it glows by
+ * itself; how open to the sky it is, how much light passes through it, its shine, and whether it is ground (255); and
+ * the number of the plant it belongs to (two bytes, `NO_PLANT` for the land and the stones), which grows as a whole.
  */
 import { TAU } from "./maths";
 
@@ -23,7 +24,8 @@ export interface Paint {
 }
 
 export const FLOATS = 6;
-export const BYTES = 8;
+export const BYTES = 12;
+export const NO_PLANT = 0xffff;
 
 export const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
@@ -50,19 +52,21 @@ export class Mesh {
   private co = 1;
   private si = 0;
   private k = 1;
+  private plant = NO_PLANT;
   private ground: ((x: number, z: number) => number) | null = null;
   // The sheet being pushed: its places and its normals.
   private fi = new Float32Array(3 * 256);
   private fn = new Float32Array(3 * 256);
 
-  /** Everything pushed after this stands at `x, y, z`, turned by `turn`, `k` times as large. */
-  place(x: number, y: number, z: number, turn = 0, k = 1): this {
+  /** Everything pushed after this stands at `x, y, z`, turned by `turn`, `k` times as large; `plant` is its number. */
+  place(x: number, y: number, z: number, turn = 0, k = 1, plant = NO_PLANT): this {
     this.ox = x;
     this.oy = y;
     this.oz = z;
     this.co = Math.cos(turn);
     this.si = Math.sin(turn);
     this.k = k;
+    this.plant = plant;
     this.ground = null;
     return this;
   }
@@ -113,6 +117,8 @@ export class Mesh {
     b[q + 5] = byte(p.thin ?? 0);
     b[q + 6] = byte(p.gloss ?? 0);
     b[q + 7] = isGround;
+    b[q + 8] = this.plant & 255;
+    b[q + 9] = this.plant >> 8;
     this.verts++;
   }
 

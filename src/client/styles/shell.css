@@ -184,6 +184,7 @@ html.custom-title-bar:not([data-streamer]) .app-shell {
   pointer-events: none;
   overflow: hidden;
   border-radius: inherit;
+  isolation: isolate; /* two pictures add up while one gives way to the other (headerArt/stage.ts) */
 }
 /* Its layers (headerArt/groundScene.ts, scene.ts): canvases stacked over the whole card, which set their own size. */
 .header-art > div {

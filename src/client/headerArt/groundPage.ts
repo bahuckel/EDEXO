@@ -60,16 +60,18 @@ function open(): void {
 }
 
 /**
- * Asks for a new ground (`scene`) or for the last one in the star's new light. `done` gets the picture, or null when
- * this computer cannot draw it. A light asked for while anything is still being drawn is left out: the next one comes.
+ * Asks for a new ground (`scene`) or for the last one in the star's new light, `grown` seconds after its plants began to
+ * grow (without it: grown). `done` gets the picture, or null when this computer cannot draw it. The last ground again,
+ * asked for while anything is still being drawn, is left out (false): the next one comes.
  */
-export function askGround(what: { scene: GroundScene; scale: number } | null, sun: SunAt, done: Done): void {
+export function askGround(what: { scene: GroundScene; scale: number } | null, sun: SunAt, done: Done, grown?: number): boolean {
   if (never) {
     done(null);
-    return;
+    return true;
   }
   open();
-  if (!what && (now || next)) return;
-  next = { job: { id: ++ids, sun, ...(what ?? {}) }, done };
+  if (!what && (now || next)) return false;
+  next = { job: { id: ++ids, sun, grown, ...(what ?? {}) }, done };
   send();
+  return true;
 }

@@ -17,20 +17,24 @@
  *   ground  headerArt/ground3d.ts and groundGl.ts (WebGL2), once per size, body and colours, and lit again four times
  *           a second while the sky turns
  * Calm, and a computer without WebGL2, get the flat land of headerArt/scene.ts, painted on the page.
+ *
+ * Another body, system or colour is a new picture: it is made aside, land and sky both, while the last one stays and
+ * keeps turning, and then takes its place in one slow fade (headerArt/stage.ts), its plants growing out of the ground.
  */
 import { memo, useLayoutEffect, useRef } from "react";
 import { APP_THEME_EVENT } from "./appTheme";
 import { askGround, groundPossible } from "./headerArt/groundPage";
 import { groundRoom, groundScene, type GroundScenePage } from "./headerArt/groundScene";
-import { groundView, type GroundScene } from "./headerArt/ground3d";
+import { GROWN_S, groundView } from "./headerArt/ground3d";
 import { landStyleOf } from "./headerArt/land";
 import { drawnRects, type Layout } from "./headerArt/layout";
 import { artLook, plantWishes } from "./headerArt/looks";
 import { seedOf } from "./headerArt/maths";
 import { useHeaderArtColours, useHeaderArtMode } from "./headerArt/mode";
 import { turningScene, type TurningScene } from "./headerArt/scene";
-import { ROTATION_S, paintSky, skyGeometry, sunAt, type SkyGeometry } from "./headerArt/sky";
-import type { SkyDone, SkyJob } from "./headerArt/skyWorker";
+import { ROTATION_S, skyGeometry, sunAt, type SkyGeometry } from "./headerArt/sky";
+import { askSky, closeSky, isLastSky } from "./headerArt/skyPage";
+import { artStage, type ArtStage } from "./headerArt/stage";
 import { MOTION_EVENT, motionLevel } from "./motionCore";
 
 /**
@@ -43,77 +47,46 @@ const STEP_MS = 1000 / 60;
 const LIGHT_MS = 250;
 /** Canvas pixels per screen pixel the ground is drawn at: finer than the screen, so thin leaves keep smooth edges. */
 const FINER = 1.5;
+/** And while the plants grow. */
+const GROW_MS = 1000 / 30;
+/** One picture gives way to the next: another place, and the same place in a header of another size. */
+const FADE_MS = 900;
+const REFIT_MS = 300;
+/** A body arrives in several steps (its data, its species, the cards): the picture is made when they are done. */
+const QUIET_MS = 100;
+const QUIET_MOST_MS = 600;
 /** One clock for the page, so a rebuilt picture carries on where the last one was. */
 const STARTED = performance.now();
 const turnNow = () => ((performance.now() - STARTED) / 1000 / ROTATION_S) % 1;
 
-/* ---- the sky picture: painted in a worker, the last one kept ---- */
-
-interface SkyPicture {
-  key: string;
-  image: CanvasImageSource;
+/** A picture of the header: on show, or on its way. */
+interface Picture {
+  layers: HTMLElement;
+  scene: TurningScene;
+  /** Only with the ground in 3D: the flat land is painted with the scene. */
+  ground: GroundScenePage | null;
   geometry: SkyGeometry;
-}
-let lastSky: SkyPicture | null = null;
-/** The last ground drawn, shown while a new one is on its way. */
-let lastGround: { key: string; picture: ImageBitmap; w: number; h: number } | null = null;
-let worker: Worker | null | undefined;
-let jobs = 0;
-const waiting = new Map<number, (image: CanvasImageSource) => void>();
-/** The jobs the worker has, so the page can paint them itself if the worker dies. */
-const pending = new Map<number, SkyJob>();
-
-function skyWorker(): Worker | null {
-  if (worker !== undefined) return worker;
-  worker = null;
-  try {
-    if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined") return null;
-    const w = new Worker(new URL("./headerArt/skyWorker.ts", import.meta.url), { type: "module" });
-    w.onmessage = (e: MessageEvent<SkyDone>) => {
-      const done = waiting.get(e.data.id);
-      waiting.delete(e.data.id);
-      if (done) done(e.data.bitmap);
-      else e.data.bitmap.close();
-    };
-    // The worker failed to load or died: what waits is painted on the page, and so is every later sky.
-    w.onerror = () => {
-      worker = null;
-      for (const [id, done] of [...waiting]) {
-        waiting.delete(id);
-        const job = pending.get(id);
-        if (job) done(paintSky(job.geometry, job.look, job.seed, job.calm));
-      }
-      pending.clear();
-    };
-    worker = w;
-  } catch {
-    worker = null;
-  }
-  return worker;
+  /** Where straight ahead is, in header pixels. */
+  ahead: number;
+  /** System, body and plants: the same place in another header size does not grow again. */
+  place: string;
+  hasGround: boolean;
+  hasSky: boolean;
+  /** Its plants are to grow, and since when they do; null when they are grown. */
+  grows: boolean;
+  since: number | null;
 }
 
-/** Asks for a sky picture; `done` gets it later (from the worker, or painted here where there is none). */
-function requestSky(job: Omit<SkyJob, "id">, done: (image: CanvasImageSource) => void): () => void {
-  const id = ++jobs;
-  const w = skyWorker();
-  const t0 = performance.now();
-  const finish = (image: CanvasImageSource) => {
-    pending.delete(id);
-    performance.measure?.("edexo-header-art-sky", { start: t0, end: performance.now() });
-    done(image);
-  };
-  if (w) {
-    waiting.set(id, finish);
-    pending.set(id, { id, ...job });
-    w.postMessage({ id, ...job } satisfies SkyJob);
-    return () => {
-      // Not wanted any more: when it arrives it is closed, not shown.
-      waiting.delete(id);
-      pending.delete(id);
-    };
-  }
-  const timer = window.setTimeout(() => finish(paintSky(job.geometry, job.look, job.seed, job.calm)), 0);
-  return () => window.clearTimeout(timer);
+/** What the header keeps while the body on show changes. */
+interface Art {
+  stage: ArtStage;
+  shown: Picture | null;
+  coming: Picture | null;
+  /** Everything the newest picture was made from. */
+  key: string;
+  /** The one whose ground the worker has, so it can be lit again. */
+  onCard: Picture | null;
+  size: string;
 }
 
 function measure(host: HTMLElement, art: Element): Layout {
@@ -136,14 +109,34 @@ interface Props {
 
 export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass, atmosphere, starType, plants = "" }: Props) {
   const ref = useRef<HTMLDivElement | null>(null);
+  const kept = useRef<Art | null>(null);
   const mode = useHeaderArtMode();
   const colours = useHeaderArtColours();
   useLayoutEffect(() => {
     const box = ref.current;
     const host = box?.parentElement;
     if (!box || !host) return;
+    const art = (kept.current ??= {
+      stage: artStage(box, (sky) => freeSky(sky)),
+      shown: null,
+      coming: null,
+      key: "",
+      onCard: null,
+      size: "",
+    });
+    const { stage } = art;
+    const freeSky = (sky: CanvasImageSource) => {
+      if (!stage.uses(sky) && !isLastSky(sky)) closeSky(sky);
+    };
+    // Whatever was on its way is out of date; what is on show stays until the new picture is ready.
+    const forget = () => {
+      if (art.coming) art.key = "";
+      art.coming = null;
+    };
+    forget();
     if (mode === "off") {
-      box.replaceChildren();
+      stage.clear();
+      Object.assign(art, { shown: null, onCard: null, key: "" });
       return;
     }
     const calm = mode === "calm";
@@ -153,30 +146,33 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
     const plantSeed = seedOf(`${system ?? ""}|${bodyKey ?? ""}`);
     const wishes = plantWishes(plants);
     const style = landStyleOf(planetClass);
-    let scene: TurningScene | null = null;
-    let ground: { scene: GroundScenePage; geometry: SkyGeometry; ahead: number; key: string; ready: boolean } | null = null;
-    let key = "";
-    let wanted = "";
-    let timer = 0;
-    let alive = true;
     let lit = 0;
-    let cancelSky: (() => void) | null = null;
 
-    /** The ground's picture is here (or this computer cannot draw one): on show, and kept for the next header. */
-    const gotGround = (mine: NonNullable<typeof ground>, w: number, h: number) => (picture: ImageBitmap | null) => {
-      if (!alive || ground !== mine) {
-        picture?.close();
-        return;
-      }
+    /** Its land and its sky are both here: it takes the place of the one on show. */
+    const present = (p: Picture) => {
+      if (art.coming !== p || !p.hasGround || !p.hasSky) return;
+      const before = art.shown;
+      art.coming = null;
+      art.shown = p;
+      p.since = p.grows ? performance.now() : null;
+      p.scene.step(moving() ? turnNow() : 0);
+      stage.show(p.layers, p.scene, motionLevel() === "off" ? 0 : before?.place === p.place ? REFIT_MS : FADE_MS);
+    };
+    /** A picture of its ground is here, or null: this computer cannot draw one after all. */
+    const gotGround = (p: Picture) => (picture: ImageBitmap | null) => {
+      const wanted = art.coming === p || art.shown === p;
       if (!picture) {
-        key = "";
-        build();
+        art.key = "";
+        if (wanted) build();
         return;
       }
-      lastGround?.picture.close();
-      lastGround = { key: mine.key, picture, w, h };
-      mine.ready = true;
-      mine.scene.setGround(picture, w, h);
+      if (!wanted) {
+        picture.close();
+        return;
+      }
+      p.ground?.setGround(picture);
+      p.hasGround = true;
+      present(p);
     };
 
     const build = () => {
@@ -191,94 +187,88 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
       // A block that moved by a pixel or two (a counter gaining a digit) is the same layout. The ground in 3D only
       // cares for the header's free part, the flat land follows every block.
       const blocks = room ? [room.free?.map((v) => Math.round(v / 8)), Math.round(room.roof / 8), room.text.map((r) => r.map((v) => Math.round(v / 24)))] : L.taken.map((r) => r.map((v) => Math.round(v / 4)));
-      const colour = colours === "scheme" ? accent : "real";
-      const next = JSON.stringify([L.w, L.h, dpr, colour, flat ? shade : "", blocks]);
-      if (next === key) return;
-      key = next;
       const look = artLook({ colours, accent, starType, atmosphere, planetClass, seed, bodySeed: plantSeed, plants: wishes });
+      const place = JSON.stringify([seed, plantSeed, plants]);
+      const key = JSON.stringify([L.w, L.h, dpr, mode, flat ? [colours, accent, shade] : "", blocks, place, style, look]);
+      if (key === art.key) return;
+      art.key = key;
       const geometry = skyGeometry(L.w, L.h, dpr);
-      const turn = moving() ? turnNow() : 0;
-      // Built aside and swapped in whole, so the header never shows a half-drawn picture.
       const layers = document.createElement("div");
+      const t0 = performance.now();
+      const measured = () => performance.measure?.("edexo-header-art-land", { start: t0, end: performance.now() });
+      const common = { layers, geometry, place, hasSky: false, since: null };
+      let made: Picture;
       if (room) {
         const { w, h } = L;
-        const made = groundScene(layers, w, h, dpr, look, room.free ? room.free[0] : w);
-        const ahead = groundView(w, h).cx;
-        const mine = { scene: made, geometry, ahead, key: JSON.stringify([next, system, bodyKey, planetClass, atmosphere, starType, plants]), ready: false };
-        ground = mine;
-        scene = made;
-        if (lastGround) made.setGround(lastGround.picture, lastGround.w, lastGround.h);
-        mine.ready = lastGround?.key === mine.key;
-        const land: GroundScene = { w, h, ...room, seed, plantSeed, style, look };
+        const ground = groundScene(layers, w, h, dpr, look, room.free ? room.free[0] : w);
+        const grows = moving() && art.shown?.place !== place;
+        made = { ...common, scene: ground, ground, ahead: groundView(w, h).cx, hasGround: false, grows };
         // Never past 4 M pixels: a wide window on a sharp screen needs no finer edges.
         const scale = Math.min(dpr * FINER, Math.max(dpr, Math.sqrt(4e6 / (w * h))));
-        const t0 = performance.now();
-        lit = t0;
-        const got = gotGround(mine, w, h);
-        askGround({ scene: land, scale }, sunAt(geometry, turn, ahead), (picture) => {
-          performance.measure?.("edexo-header-art-land", { start: t0, end: performance.now() });
-          got(picture);
-        });
+        art.coming = art.onCard = made;
+        const got = gotGround(made);
+        askGround(
+          { scene: { w, h, ...room, seed, plantSeed, style, look }, scale },
+          sunAt(geometry, moving() ? turnNow() : 0, made.ahead),
+          (picture) => {
+            measured();
+            got(picture);
+          },
+          grows ? 0 : undefined,
+        );
       } else {
-        const t0 = performance.now();
-        ground = null;
         // The flat land has one hue: the scheme's, or the ground's own.
         const hue = colours === "scheme" ? accent : look.rock.map((v) => Math.round(v)).join(", ");
         const kinds = [...new Set(wishes.map((p) => p.kind))];
-        scene = turningScene(layers, L, { accent: hue, shade, seed, plantSeed, dpr, style, plants: kinds, calm });
-        performance.measure?.("edexo-header-art-land", { start: t0, end: performance.now() });
+        const scene = turningScene(layers, L, { accent: hue, shade, seed, plantSeed, dpr, style, plants: kinds, calm });
+        made = { ...common, scene, ground: null, ahead: 0, hasGround: true, grows: false };
+        art.coming = made;
+        measured();
       }
-      const made = scene;
-      // The sky: the one kept if it is this header's, else the last one until the new one is painted.
-      const skyLook = { ...look, plants: [] };
-      const skyKey = JSON.stringify([L.w, L.h, dpr, seed, calm, skyLook]);
-      if (lastSky) made.setSky(lastSky.image, lastSky.geometry);
-      if (lastSky?.key !== skyKey && wanted !== skyKey) {
-        wanted = skyKey;
-        cancelSky?.();
-        cancelSky = requestSky({ geometry, look: skyLook, seed, calm }, (image) => {
-          const old = lastSky;
-          lastSky = { key: skyKey, image, geometry };
-          if (old && old.image !== image && "close" in old.image) old.image.close();
-          if (alive && wanted === skyKey) scene?.setSky(image, geometry);
-        });
-      }
-      // A rebuild keeps the sky where it is turning.
-      made.step(turn);
-      box.replaceChildren(layers);
+      askSky({ geometry, look, seed, calm }, (sky, before) => {
+        made.scene.setSky(sky.image, sky.geometry);
+        if (before) freeSky(before);
+        made.hasSky = true;
+        present(made);
+      });
     };
-    /** Lights the ground again where the star has moved to; `force` for a star that jumped (Motion switched). */
+    /** Lights the ground again where the star has moved to, and shows how far its plants have grown; `force`: at once. */
     const relight = (now: number, force = false) => {
-      const mine = ground;
-      if (!mine?.ready || (!force && now - lit < LIGHT_MS)) return;
+      const p = art.shown;
+      if (!p?.ground || art.onCard !== p) return;
+      if (!moving()) p.since = null;
+      const grown = p.since === null ? GROWN_S : (now - p.since) / 1000;
+      if (!force && now - lit < (p.since === null ? LIGHT_MS : GROW_MS)) return;
+      if (!askGround(null, sunAt(p.geometry, moving() ? turnNow() : 0, p.ahead), gotGround(p), grown)) return;
       lit = now;
-      askGround(null, sunAt(mine.geometry, moving() ? turnNow() : 0, mine.ahead), gotGround(mine, mine.geometry.w, mine.geometry.h));
+      if (grown >= GROWN_S) p.since = null;
     };
+
+    let timer = 0;
+    let first = 0;
     const schedule = () => {
+      const now = performance.now();
+      if (!timer) first = now;
       window.clearTimeout(timer);
-      timer = window.setTimeout(build, scene ? 250 : 0);
+      const wait = stage.empty() ? 0 : Math.max(0, Math.min(QUIET_MS, first + QUIET_MOST_MS - now));
+      timer = window.setTimeout(() => {
+        timer = 0;
+        build();
+      }, wait);
     };
     schedule();
     /*
-      The header itself resized (the window dragged wider or narrower): built again on the next frame, not 250 ms
-      later, so the picture never lags behind the cards.
+      The header itself resized (the window dragged wider or narrower, a card more or less): the picture on show takes
+      the new size in the same frame, so it never lags behind the cards, and the one made for that size follows.
     */
-    let sizeFrame = 0;
-    let size = "";
     const onResize = () => {
-      const next = `${host.clientWidth}x${host.clientHeight}`;
-      if (next === size || !scene) {
-        size = next;
-        schedule();
-        return;
+      const size = `${host.clientWidth}x${host.clientHeight}`;
+      if (size !== art.size) {
+        art.size = size;
+        forget();
+        stage.fit(host.clientWidth, host.clientHeight);
       }
-      size = next;
-      window.clearTimeout(timer);
-      if (!sizeFrame)
-        sizeFrame = requestAnimationFrame(() => {
-          sizeFrame = 0;
-          build();
-        });
+      schedule();
     };
 
     // The header's size, each of its blocks, and blocks coming and going (a Notable card, a route card).
@@ -292,7 +282,7 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
     window.addEventListener(APP_THEME_EVENT, schedule);
     // Motion switched: the sky goes back to where the turn starts, or carries on.
     const onMotion = () => {
-      scene?.step(moving() ? turnNow() : 0);
+      stage.step(moving() ? turnNow() : 0);
       relight(performance.now(), true);
       run();
     };
@@ -308,7 +298,7 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
       // was due, so a 164 Hz screen averages 60 too, not 55.
       if (now - last >= STEP_MS - 2) {
         last = now - last > 100 ? now : last + STEP_MS;
-        scene?.step(turnNow());
+        stage.step(turnNow());
         relight(now);
       }
       frame = requestAnimationFrame(tick);
@@ -319,16 +309,20 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
     run();
 
     return () => {
-      alive = false;
       window.clearTimeout(timer);
       cancelAnimationFrame(frame);
-      cancelAnimationFrame(sizeFrame);
-      cancelSky?.();
       ro.disconnect();
       mo.disconnect();
       window.removeEventListener(APP_THEME_EVENT, schedule);
       window.removeEventListener(MOTION_EVENT, onMotion);
     };
   }, [mode, colours, system, bodyKey, planetClass, atmosphere, starType, plants]);
+  useLayoutEffect(
+    () => () => {
+      kept.current?.stage.clear();
+      kept.current = null;
+    },
+    [],
+  );
   return <div ref={ref} className="header-art" aria-hidden="true" />;
 });

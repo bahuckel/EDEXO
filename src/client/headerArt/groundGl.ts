@@ -5,8 +5,8 @@
  */
 import type { ArtLook } from "./looks";
 import { newCanvas, type AnyCanvas } from "./canvas";
-import type { GroundMesh } from "./ground3d";
-import { BYTES, FLOATS, cross, norm, type V3 } from "./mesh";
+import { GROWN_S, GROW_S, type GroundMesh } from "./ground3d";
+import { BYTES, FLOATS, NO_PLANT, cross, norm, type V3 } from "./mesh";
 import { clamp, fbmTile, type Rgb } from "./maths";
 
 /** Where the star stands: `turn` radians round from straight ahead (right is positive), `up` radians above the horizon. */
@@ -17,18 +17,45 @@ export interface SunAt {
 
 const SHADOW = 2048;
 
+/**
+ * How far a plant has grown: it comes up out of its foot, up first and out after it. One that lies flat spreads over
+ * the ground from its middle; what it has not reached yet is still below.
+ */
+const GROWN = `layout(location=4) in float aI;
+uniform highp sampler2D uFeet;   // by plant: row 0 its foot and reach, row 1 when it starts
+uniform float uGrown;            // seconds since the first of them started
+const float NONE = ${NO_PLANT.toFixed(1)};
+vec3 grown(vec3 p) {
+  if (aI == NONE) return p;
+  int i = int(aI + 0.5);
+  float t = (uGrown - texelFetch(uFeet, ivec2(i, 1), 0).x) / ${GROW_S.toFixed(2)};
+  if (t >= 1.0) return p;
+  t = max(t, 0.0);
+  vec4 foot = texelFetch(uFeet, ivec2(i, 0), 0);
+  float up = 1.0 - pow(1.0 - t, 3.0);
+  if (foot.w > 0.0) {
+    float reached = up * 1.4;
+    return p - vec3(0.0, 0.7 * smoothstep(reached - 0.4, reached, length(p.xz - foot.xz) / foot.w), 0.0);
+  }
+  float out_ = up * mix(0.5, 1.0, smoothstep(0.15, 1.0, t));
+  return foot.xyz + (p - foot.xyz) * vec3(out_, up, out_);
+}`;
+
 const VERT = `#version 300 es
 layout(location=0) in vec3 aP;
 layout(location=1) in vec3 aN;
 layout(location=2) in vec4 aC;
 layout(location=3) in vec4 aM;
+${GROWN}
 uniform mat4 uView, uShade;
+uniform float uTrod;   // how much of the shade round the plants' feet is there
 out vec3 vP, vN, vS;
 out vec4 vC, vM;
 void main() {
-  vP = aP; vN = aN; vC = aC; vM = aM;
-  vS = (uShade * vec4(aP, 1.0)).xyz * 0.5 + 0.5;
-  gl_Position = uView * vec4(aP, 1.0);
+  vP = grown(aP); vN = aN; vC = aC; vM = aM;
+  if (aI == NONE && aM.w > 0.5) vM.x = mix(1.0, aM.x, uTrod);
+  vS = (uShade * vec4(vP, 1.0)).xyz * 0.5 + 0.5;
+  gl_Position = uView * vec4(vP, 1.0);
 }`;
 
 const COMMON = `#version 300 es
@@ -120,8 +147,9 @@ void main() {
 }`;
 const VERT_SHADE = `#version 300 es
 layout(location=0) in vec3 aP;
+${GROWN}
 uniform mat4 uShade;
-void main() { gl_Position = uShade * vec4(aP, 1.0); }`;
+void main() { gl_Position = uShade * vec4(grown(aP), 1.0); }`;
 const FRAG_SHADE = `#version 300 es
 precision mediump float;
 void main() {}`;
@@ -147,10 +175,10 @@ function noiseTile(n: number): Uint8Array {
 }
 
 export interface GroundLight {
-  /** Takes a new ground (header size, body or colours changed); `scale` is canvas pixels per header pixel. */
-  load(mesh: GroundMesh, look: ArtLook, scale: number): void;
-  /** Draws it in the star's light. The picture is in `canvas` until the next task. */
-  draw(sun: SunAt): void;
+  /** Takes a new ground (header size, body or colours changed); `scale` is canvas pixels per header pixel, `starts` when each plant starts to grow. */
+  load(mesh: GroundMesh, look: ArtLook, scale: number, starts: Float32Array): void;
+  /** Draws it in the star's light, `grown` seconds after the first plant started to grow. The picture is in `canvas` until the next task. */
+  draw(sun: SunAt, grown?: number): void;
   canvas: AnyCanvas;
   lost(): boolean;
 }
@@ -243,6 +271,8 @@ export function openGround(): GroundLight | null {
   gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, BYTES, 0);
   gl.enableVertexAttribArray(3);
   gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, BYTES, 4);
+  gl.enableVertexAttribArray(4);
+  gl.vertexAttribPointer(4, 1, gl.UNSIGNED_SHORT, false, BYTES, 8);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, vi);
   gl.bindVertexArray(null);
   const nothing = gl.createVertexArray();
@@ -263,6 +293,11 @@ export function openGround(): GroundLight | null {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const feet = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, feet);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+
   const target = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, target);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
@@ -273,11 +308,13 @@ export function openGround(): GroundLight | null {
   let look: ArtLook | null = null;
   let scale = 1;
   let indices = 0;
+  /** All plants are new: the shade round their feet comes with them. */
+  let allNew = false;
 
   return {
     canvas,
     lost: () => gl.isContextLost(),
-    load(next, colours, px) {
+    load(next, colours, px, starts) {
       mesh = next;
       look = colours;
       scale = px;
@@ -291,8 +328,15 @@ export function openGround(): GroundLight | null {
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, next.i, gl.STATIC_DRAW);
       gl.bindVertexArray(null);
       indices = next.i.length;
+      const n = Math.max(1, starts.length);
+      const rows = new Float32Array(n * 8);
+      rows.set(next.feet);
+      starts.forEach((v, i) => (rows[(n + i) * 4] = v));
+      gl.bindTexture(gl.TEXTURE_2D, feet);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, n, 2, 0, gl.RGBA, gl.FLOAT, rows);
+      allNew = starts.length > 0 && starts.every((v) => v >= 0);
     },
-    draw(sun) {
+    draw(sun, grown = GROWN_S) {
       if (!mesh || !look) return;
       const { view, landCount } = mesh;
       const { w, h, cx, f, horizon, ground, near } = view;
@@ -310,6 +354,10 @@ export function openGround(): GroundLight | null {
       gl.viewport(0, 0, SHADOW, SHADOW);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.uniformMatrix4fv(at(shade!, "s", "uShade"), false, box);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, feet);
+      gl.uniform1i(at(shade!, "s", "uFeet"), 2);
+      gl.uniform1f(at(shade!, "s", "uGrown"), grown);
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(1.5, 3);
       gl.bindVertexArray(vao);
@@ -359,6 +407,9 @@ export function openGround(): GroundLight | null {
       gl.bindTexture(gl.TEXTURE_2D, noise);
       gl.uniform1i(at(main!, "m", "uDepth"), 0);
       gl.uniform1i(at(main!, "m", "uNoise"), 1);
+      gl.uniform1i(at(main!, "m", "uFeet"), 2);
+      gl.uniform1f(at(main!, "m", "uGrown"), grown);
+      gl.uniform1f(at(main!, "m", "uTrod"), allNew ? clamp(grown / GROW_S - 0.15, 0, 1) : 1);
       gl.bindVertexArray(vao);
       gl.drawElements(gl.TRIANGLES, indices, gl.UNSIGNED_INT, 0);
       gl.bindVertexArray(null);

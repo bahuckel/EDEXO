@@ -3,7 +3,7 @@
  * ground, or the last one with the star further on) and gets a finished one to copy, so the window waits for neither
  * the shapes nor the graphics card. `picture` null: this computer has no WebGL2 here, the page paints its flat land.
  */
-import { buildGround, type GroundScene } from "./ground3d";
+import { buildGround, plantStarts, type GroundScene, type Stand } from "./ground3d";
 import { openGround, type GroundLight, type SunAt } from "./groundGl";
 
 export interface GroundJob {
@@ -13,6 +13,8 @@ export interface GroundJob {
   /** Canvas pixels per header pixel. */
   scale?: number;
   sun: SunAt;
+  /** Seconds since its plants began to grow; without it they are grown. */
+  grown?: number;
 }
 export interface GroundDone {
   id: number;
@@ -24,6 +26,8 @@ const scope = self as unknown as { onmessage: ((e: MessageEvent<GroundJob>) => v
 let light: GroundLight | null = null;
 let last: { scene: GroundScene; scale: number } | null = null;
 let shown: GroundScene | null = null;
+/** The plants of the ground before this one: those that stay where they were do not grow again. */
+let stood: Stand[] = [];
 
 function picture(job: GroundJob): ImageBitmap | null {
   if (job.scene) last = { scene: job.scene, scale: job.scale ?? 1 };
@@ -35,10 +39,12 @@ function picture(job: GroundJob): ImageBitmap | null {
   }
   if (!light) return null;
   if (shown !== last.scene) {
-    light.load(buildGround(last.scene), last.scene.look, last.scale);
+    const mesh = buildGround(last.scene);
+    light.load(mesh, last.scene.look, last.scale, plantStarts(mesh.stands, stood));
+    stood = mesh.stands;
     shown = last.scene;
   }
-  light.draw(job.sun);
+  light.draw(job.sun, job.grown);
   return (light.canvas as OffscreenCanvas).transferToImageBitmap();
 }
 

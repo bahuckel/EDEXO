@@ -3,27 +3,31 @@
  * shape of its own kind, whole and the right way out; its colours come from the place or from the scheme; and the
  * plants stand where the header is free.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildGround, groundView, landHeight, plantStands, type GroundScene } from "../src/client/headerArt/ground3d";
+import { GROWN_S, GROW_S, buildGround, groundView, landHeight, plantStands, plantStarts, type GroundScene } from "../src/client/headerArt/ground3d";
 import { groundRoom } from "../src/client/headerArt/groundScene";
 import { FORM_KEYS, grow } from "../src/client/headerArt/growth";
+import { SEEN } from "../src/client/headerArt/plantColours";
 import { artLook, plantWish, plantWishes, speciesWord, type LookOf } from "../src/client/headerArt/looks";
 import { hslOf, rng, type Rgb } from "../src/client/headerArt/maths";
-import { BYTES, FLOATS, Mesh } from "../src/client/headerArt/mesh";
+import { BYTES, FLOATS, Mesh, NO_PLANT } from "../src/client/headerArt/mesh";
 import { GENUS_PLANT, type PlantKind } from "../src/client/headerArt/plants";
 
 const SPECIES = path.join(import.meta.dirname, "..", "data", "species");
-/** Every species in the app's own data: its genus folder and its name. */
+/** The colours a species comes in, by their first word, as the header reads them. */
+const colourWords = (v: unknown): string[] =>
+  typeof v === "string" ? [v.split(/[\s/]/)[0]!] : v && typeof v === "object" ? Object.values(v).flatMap(colourWords) : [];
+/** Every species in the app's own data: its genus folder, its name and its colours. */
 const ALL = readdirSync(SPECIES, { withFileTypes: true })
   .filter((d) => d.isDirectory())
   .flatMap((d) =>
     readdirSync(path.join(SPECIES, d.name))
       .filter((f) => f.endsWith("_new.json"))
       .flatMap((f) => {
-        const file = JSON.parse(readFileSync(path.join(SPECIES, d.name, f), "utf8")) as { species: { displayName: string }[] };
-        return file.species.map((s) => ({ genusDataDir: d.name, displayName: s.displayName }));
+        const file = JSON.parse(readFileSync(path.join(SPECIES, d.name, f), "utf8")) as { meta?: { color_variants?: { mapping?: unknown } }; species: { displayName: string; color_rules?: { mapping?: unknown } }[] };
+        return file.species.map((s) => ({ genusDataDir: d.name, displayName: s.displayName, variants: colourWords([file.meta?.color_variants?.mapping, s.color_rules?.mapping]) }));
       }),
   );
 
@@ -43,13 +47,38 @@ describe("every species has its shape", () => {
       names.set(key, [...(names.get(key) ?? []), e.displayName]);
       expect(plantWishes(plantWish(e, "Yellow")), e.displayName).toEqual([{ kind: GENUS_PLANT[e.genusDataDir], form: key.split("/")[1], colour: "Yellow" }]);
     }
-    // The two roseum anemones look alike: one shape for both.
-    expect([...names.values()].filter((n) => n.length > 1)).toEqual([["Roseum Anemone", "Roseum Bioluminescent Anemone"]]);
+    // The two roseum anemones differ only in their lights, which the word keeps.
+    expect(speciesWord("Roseum Anemone", "anemone")).toBe("roseum");
+    expect(speciesWord("Roseum Bioluminescent Anemone", "anemone")).toBe("roseumbio");
+    expect([...names.values()].filter((n) => n.length > 1)).toEqual([]);
   });
 
   it("has no shape for a species that does not exist", () => {
     const known = new Set(ALL.map((e) => `${GENUS_PLANT[e.genusDataDir]}/${speciesWord(e.displayName, e.genusDataDir)}`));
     expect(FORM_KEYS.filter((k) => !k.endsWith("/") && !known.has(k))).toEqual([]);
+  });
+
+  it("knows the colours of the photographs only for plants and variants that exist", () => {
+    const known = new Set<string>(Object.values(GENUS_PLANT));
+    for (const e of ALL) {
+      const name = `${GENUS_PLANT[e.genusDataDir]}/${speciesWord(e.displayName, e.genusDataDir)}`;
+      known.add(name);
+      for (const v of e.variants) known.add(`${name}:${v}`);
+    }
+    // A photograph can show a colour the species' file does not list: "Osseus-fractus-Turquoise.jpg".
+    for (const [dir, kind] of Object.entries(GENUS_PLANT)) {
+      const photos = path.join(SPECIES, dir, `${dir}_photos`);
+      if (existsSync(photos)) for (const f of readdirSync(photos)) known.add(`${kind}/${f.replace(/\.\w+$/, "").toLowerCase().split("-")[1]}:${f.replace(/\.\w+$/, "").split("-")[2]}`);
+    }
+    expect(Object.keys(SEEN).filter((k) => !known.has(k))).toEqual([]);
+    for (const [key, seen] of Object.entries(SEEN))
+      for (const [part, v] of Object.entries(seen)) expect(String(v), `${key} ${part}`).toMatch(part === "deep" ? /^(0\.\d+|1)$/ : /^#[0-9a-f]{6}$/);
+  });
+
+  it("wears the photograph's colour where the variant's name does not tell it, and the name's elsewhere", () => {
+    const main = (path: string) => artLook({ ...BASE, plants: plantWishes(path) }).plants[0]!.c.main;
+    expect(main("bacterium/nebulus:Magenta")).not.toEqual(main("bacterium/nebulus:"));
+    expect(main("tussock/pennata:Green")).not.toEqual(main("tussock/pennata:Yellow"));
   });
 
   it("closes a ball's ends along its axis and a leaf's tip the way the leaf lies", () => {
@@ -168,6 +197,33 @@ describe("where the plants stand", () => {
     const v = groundView(1558, 240);
     expect(plantStands(v, scene())).toEqual(plantStands(v, scene()));
     expect(plantStands(v, scene({ plantSeed: 23 }))).not.toEqual(plantStands(v, scene()));
+  });
+
+  it("lets them come up one after another from the middle, all grown in time, those already there left standing", () => {
+    const v = groundView(1558, 240);
+    const stands = plantStands(v, scene());
+    const starts = [...plantStarts(stands)];
+    expect(starts.length).toBe(stands.length);
+    expect(new Set(starts).size).toBe(stands.length);
+    for (const t of starts) {
+      expect(t).toBeGreaterThanOrEqual(0);
+      expect(t + GROW_S).toBeLessThanOrEqual(GROWN_S + 1e-6);
+    }
+    expect([...plantStarts(stands, stands)].every((t) => t + GROW_S < 1e-6)).toBe(true);
+    const others = plantStands(v, scene({ plantSeed: 23 }));
+    expect([...plantStarts(others, stands)].some((t) => t >= 0)).toBe(true);
+    expect([...plantStarts([])]).toEqual([]);
+  });
+
+  it("marks every corner with its plant's number, and the land with none", () => {
+    const m = buildGround(scene());
+    const numbers = new Uint16Array(m.b.slice().buffer);
+    const of = (vertex: number) => numbers[(vertex * BYTES + 8) / 2]!;
+    const land = new Set([...m.i.subarray(0, m.landCount)].map(of));
+    expect([...land]).toEqual([NO_PLANT]);
+    const plants = new Set([...m.i.subarray(m.landCount)].map(of).filter((n) => n !== NO_PLANT));
+    expect(plants.size).toBeGreaterThan(5);
+    for (const n of plants) expect(n).toBeLessThan(m.stands.length);
   });
 
   it("leaves the ground bare without biology", () => {

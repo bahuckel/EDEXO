@@ -40,6 +40,12 @@ export interface TurningScene {
   setSky(image: CanvasImageSource, geometry: SkyGeometry): void;
   /** Show one moment of the turn (0..1). `now` (ms) only spaces out the light's redraws. */
   step(turn: number, now?: number): void;
+  /** The sky picture it shows, so nobody frees it meanwhile. */
+  readonly sky: CanvasImageSource | null;
+  /** Takes another header size at once, with the pictures it has: its free part and lower edge keep their places. */
+  fit(w: number, h: number): void;
+  /** It is not shown any more: frees what is its own. The sky is the page's (skyPage.ts). */
+  end?(): void;
 }
 
 function pageLayer(w: number, h: number, dpr: number): [HTMLCanvasElement, Ctx] {
@@ -77,6 +83,8 @@ export function turningScene(box: HTMLElement, L: Layout, look: SceneLook): Turn
   const [frontCv, fx] = pageLayer(w, h, dpr);
   lightCv.style.cssText = `top:auto;bottom:0;width:${w}px;height:${hb}px`;
   box.append(skyCv, backCv, lightCv, frontCv);
+  // As large as the header it is made for, also when that changes: `fit` only moves it.
+  box.style.cssText = `inset:auto;left:0;top:0;width:${w}px;height:${h}px`;
 
   /*
     back: the land behind the plants. Nothing is drawn under the header's cards: each card, tile and button carries
@@ -199,10 +207,17 @@ export function turningScene(box: HTMLElement, L: Layout, look: SceneLook): Turn
 
   return {
     step,
+    fit(nw, nh) {
+      box.style.left = `${nw - w}px`;
+      box.style.top = `${nh - h}px`;
+    },
     setSky(image, geometry) {
       sky = { image, g: geometry };
       lit.vis = -1;
       step(lastTurn);
+    },
+    get sky() {
+      return sky?.image ?? null;
     },
   };
 }

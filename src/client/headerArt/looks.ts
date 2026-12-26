@@ -6,8 +6,9 @@
 import { plantSwatch } from "../plantSwatch";
 import { STAR_COLOURS } from "../starLook";
 import { starClassOf } from "../systemMapModel";
-import type { PlantColours } from "./growth";
+import type { PlantColours } from "./growKit";
 import { clamp, hsl, hslOf, lerp, rgbOf, rng, sstep, type Rgb } from "./maths";
+import { SEEN, type Seen } from "./plantColours";
 import { GENUS_PLANT, type PlantKind } from "./plants";
 import { landStyleOf } from "./land";
 
@@ -87,11 +88,15 @@ export function plantWishes(text: string): PlantWish[] {
 export const plantWish = (e: { genusDataDir: string; displayName: string }, colour: string | null | undefined): string =>
   `${e.genusDataDir}/${speciesWord(e.displayName, e.genusDataDir)}:${(colour ?? "").replace(/[^A-Za-z /-]/g, "")}`;
 
-/** The word that tells a species from its genus' others: "Tussock divisa" → "divisa", "Blatteum Bioluminescent Anemone" → "blatteum". */
+/**
+ * The word that tells a species from its genus' others: "Tussock divisa" → "divisa", "Blatteum Bioluminescent Anemone" →
+ * "blatteum". Roseum is an anemone with lights and one without: the first is "roseumbio".
+ */
 export function speciesWord(name: string, genusDir: string): string {
   const genus = genusDir.toLowerCase().split("-");
   const words = name.toLowerCase().split(/\s+/).filter((w) => w && w !== "bioluminescent" && w !== "tubers" && w !== "sinuous" && w !== "plant" && w !== "thargoid" && !genus.some((g) => w.startsWith(g.slice(0, 5))));
-  return (words[0] ?? "").replace(/[^a-z]/g, "");
+  const word = (words[0] ?? "").replace(/[^a-z]/g, "");
+  return word === "roseum" && /bioluminescent/i.test(name) ? "roseumbio" : word;
 }
 
 /** The colour words in the names of the plants that have no colour variants. */
@@ -158,18 +163,31 @@ function lived(c: Rgb): Rgb {
   return hsl(h, s * 0.64, clamp(lerp(l, 0.35, 0.55), 0.2, 0.62));
 }
 
-function realPlant(w: PlantWish): PlantColours {
+/** The photographs are lit already: this takes the light off again, more from the dark colours than from white. */
+const unlit = (c: Rgb): Rgb => {
+  const k = 0.62 + 0.3 * (Math.max(c[0], c[1], c[2]) / 255) ** 2;
+  return [c[0] * k, c[1] * k, c[2] * k];
+};
+
+function realPlant(w: PlantWish, soil: Rgb): PlantColours {
+  const species = `${w.kind}/${w.form}`;
+  const seen: Seen = { ...SEEN[w.kind], ...SEEN[species], ...SEEN[`${species}:${w.colour.split(/[\s/]/)[0]}`] };
   const named = plantSwatch(w.colour);
   const base = named ?? LATIN[w.form] ?? OWN[w.kind] ?? "#6d8a52";
-  const main = w.kind === "electricae" ? hsl(hslOf(hex(base))[0], 0.85, 0.46) : lived(hex(base));
+  const told = w.kind === "electricae" ? hsl(hslOf(hex(base))[0], 0.85, 0.46) : lived(hex(base));
+  const [h0, s0, l0] = hslOf(told);
+  const main = seen.main ? unlit(hex(seen.main)) : hsl(h0, s0, l0 * (seen.deep ?? 0.86));
   const [h, s, l] = hslOf(main);
+  const own = (key: Exclude<keyof Seen, "deep">, else_: Rgb): Rgb => (seen[key] ? unlit(hex(seen[key])) : else_);
   return {
     main,
-    pale: hsl(h, s * 0.4, lerp(l, 0.86, 0.68)),
-    dark: hsl(h, s * 0.85, l * 0.42),
-    wood: hex(WOOD[w.kind] ?? "#75624c"),
-    bloom: hex(BLOOM[w.kind] ?? "#d9b060"),
-    glow: THARGOID.has(w.kind) ? hex("#8dff9c") : w.kind === "electricae" ? hsl(h, 0.9, 0.72) : w.kind === "concha" ? hex("#dffcf4") : hex("#ffd07a"),
+    pale: own("pale", hsl(h, s * 0.4, lerp(l, 0.86, 0.68))),
+    dark: own("dark", hsl(h, s * 0.85, l * 0.42)),
+    wood: own("wood", hex(WOOD[w.kind] ?? "#75624c")),
+    bloom: own("bloom", hex(BLOOM[w.kind] ?? "#d9b060")),
+    // What shines on a Bacterium at night is what its variant is named after.
+    glow: own("glow", THARGOID.has(w.kind) ? hex("#8dff9c") : w.kind === "electricae" ? hsl(h, 0.95, 0.62) : w.kind === "bacterium" ? hex(base) : hex("#ffd07a")),
+    soil,
   };
 }
 
@@ -264,7 +282,7 @@ function realLook(o: LookOf): ArtLook {
     giant: [hsl(belts - 10, 0.42, 0.36), hsl(belts, 0.46, 0.58), hsl(belts + 10, 0.4, 0.82)],
     ring: hsl(belts + 8, 0.26, 0.72),
     moon: hsl(span(sky, 20, 50), 0.1, 0.62),
-    plants: o.plants.map((w) => ({ kind: w.kind, form: w.form, c: realPlant(w) })),
+    plants: o.plants.map((w) => ({ kind: w.kind, form: w.form, c: realPlant(w, mix(rock, rock2, 0.25)) })),
   };
 }
 
@@ -296,7 +314,7 @@ function schemeLook(o: LookOf): ArtLook {
       return {
         kind: w.kind,
         form: w.form,
-        c: { main: at(t, 0.82, 0.42), pale: at(t + 8, 0.6, 0.74), dark: at(t - 8, 0.85, 0.17), wood: at(t - 12, 0.42, 0.3), bloom: at(t + 20, 1, 0.64), glow: at(14, 1, 0.76) },
+        c: { main: at(t, 0.82, 0.42), pale: at(t + 8, 0.6, 0.74), dark: at(t - 8, 0.85, 0.17), wood: at(t - 12, 0.42, 0.3), bloom: at(t + 20, 1, 0.64), glow: at(14, 1, 0.76), soil: at(-5, 0.66, 0.3) },
       };
     }),
   };

@@ -6,7 +6,7 @@
  * The view is a window on a panorama: the sky picture turns once round the viewer (sky.ts), so its width is a full
  * circle and the land uses the same scale. A star in the sky picture therefore stands where its light comes from.
  */
-import { FLAT, FOOT, grow } from "./growth";
+import { FACES, FLAT, FOOT, grow } from "./growth";
 import type { ArtLook, GrownPlant } from "./looks";
 import type { LandStyle } from "./land";
 import type { Rect } from "./layout";
@@ -65,6 +65,8 @@ export interface GroundMesh {
   /** The land is the first `landCount` indices; what casts a shadow comes after it. */
   landCount: number;
   stands: Stand[];
+  /** Four numbers for each plant, in the order of `stands`: its foot (x, y, z), and its reach along the ground when it lies flat (else 0). */
+  feet: Float32Array;
   /** The part of the land the plants' shadows fall on: x and z, from and to. */
   shade: [number, number, number, number];
   /** Left of this (px) the header's cards and text stand: the ground is quieter there. */
@@ -180,6 +182,27 @@ export function plantStands(v: GroundView, s: GroundScene): Stand[] {
   return out.sort((a, b) => b.d - a.d);
 }
 
+/** How long one plant takes to grow, and by when the last one has, in seconds. */
+export const GROW_S = 0.9;
+export const GROWN_S = 1.6;
+
+/**
+ * When each plant starts to grow, in seconds: from the middle of them outwards, no two together. One that stood there
+ * `before`, the same plant in the same place, is grown already.
+ */
+export function plantStarts(stands: readonly Stand[], before: readonly Stand[] = []): Float32Array {
+  const name = (p: Stand) => `${p.plant.kind}/${p.plant.form} ${p.x} ${p.d} ${p.size}`;
+  const stood = new Set(before.map(name));
+  const xs = stands.map((p) => p.x);
+  const from = Math.min(...xs);
+  const half = Math.max(1, (Math.max(...xs) - from) / 2);
+  const r = rng(stands.length * 31 + 5);
+  return Float32Array.from(stands, (p) => {
+    const late = 0.72 * clamp(Math.abs(p.x - from - half) / half, 0, 1) + 0.28 * r();
+    return stood.has(name(p)) ? -GROW_S : late * (GROWN_S - GROW_S);
+  });
+}
+
 export function buildGround(s: GroundScene): GroundMesh {
   const v = groundView(s.w, s.h);
   const { near, f, cx, ground } = v;
@@ -261,11 +284,18 @@ export function buildGround(s: GroundScene): GroundMesh {
   }
 
   const shade: GroundMesh["shade"] = [Infinity, -Infinity, near * 0.95, near * 3.4];
-  for (const p of stands) {
+  const roots = new Float32Array(stands.length * 4);
+  for (const [i, p] of stands.entries()) {
     const [x, z] = at(p.x, p.d);
     const pr = rng(s.plantSeed + Math.round(p.x) * 31 + Math.round(p.d * 100));
-    m.place(x, H(x, z) - 0.012, z, pr() * TAU, p.size);
-    if (FLAT.has(p.plant.kind)) m.drape(H);
+    const flat = FLAT.has(p.plant.kind);
+    const t = pr();
+    // What lies on the ground lies along the view, longer than it is wide: seen this low it would be a thin line. What
+    // has a front shows it, more or less.
+    const turn = flat ? 0 : FACES.has(p.plant.kind) ? (t - 0.5) * 1.2 : t * TAU;
+    m.place(x, H(x, z) - (flat ? 0 : 0.012), z, turn, p.size, i);
+    roots.set([x, H(x, z) - 0.012, z, flat ? (FOOT[p.plant.kind] ?? 0.6) * p.size * 1.3 : 0], i * 4);
+    if (flat) m.drape(H);
     grow(m, p.plant.kind, p.plant.form, p.plant.c, pr, clamp((1.7 / p.d) * Math.min(1, ground / 80), 0.12, 1));
     if (p.d < 3.4) {
       shade[0] = Math.min(shade[0], x - 1.4);
@@ -277,5 +307,5 @@ export function buildGround(s: GroundScene): GroundMesh {
     shade[0] = mid - 2;
     shade[1] = mid + 2;
   }
-  return { view: v, ...m.done(), landCount, stands, shade, quiet: from };
+  return { view: v, ...m.done(), landCount, stands, feet: roots, shade, quiet: from };
 }
