@@ -39,12 +39,12 @@ const KIND_LABEL: Record<AchievementDTO["kind"], string> = {
 };
 
 /** What makes one entry count, for the tooltip. */
-function howItCounts(kind: AchievementDTO["kind"], legacy: boolean): string {
+function howItCounts(kind: AchievementDTO["kind"]): string {
   if (kind === "regionStars" || kind === "regionWorlds" || kind === "regionGeology" || kind === "regionSpace")
     return "Counts once its codex entry is logged in this region";
   if (kind === "regionSights") return "Counts once you arrive in the system";
-  if (kind === "regionSampler") return "Any plant of this tier, third sample done in this region";
-  return legacy ? "Counts on its codex entry" : "Counts on its third sample";
+  if (kind === "regionSampler") return "Any plant of this tier, once it is in your codex for this region: a comp scan or its first sample";
+  return "Counts once it is in your codex: a comp scan or its first sample";
 }
 
 const POI_NOTE =
@@ -111,7 +111,7 @@ function Detail({ id, kind }: { id: string; kind: AchievementDTO["kind"] }) {
       {todo.length ? (
         <ul className="ach-entries">
           {todo.map((e) => (
-            <li key={e.key} className="ach-entry ach-entry--todo" title={howItCounts(kind, e.legacy)}>
+            <li key={e.key} className="ach-entry ach-entry--todo" title={howItCounts(kind)}>
               {e.name}
               {e.hint ? <span className="dim"> — {e.hint}</span> : null}
             </li>
@@ -529,9 +529,8 @@ export function AchievementsModal({ onClose }: { onClose: () => void }) {
               ) : (
                 <>
                   <p className="dim ach-intro">
-                    Every colour variant counts once per set: a plant counts on its third sample, a legacy
-                    plant (Anemone, Brain Tree, Sinuous Tubers, Shards, Amphora, Bark Mounds) on its codex
-                    entry. Each region also has Stars and Worlds (codex entries), a Sampler (one plant of each
+                    Every colour variant counts once per set, as soon as it is in your codex: a comp scan or its
+                    first sample is enough. Each region also has Stars and Worlds (codex entries), a Sampler (one plant of each
                     rarity) and Sights (points of interest to fly to). Colour sets: every variant of one colour,
                     and the variants by their own colour rarity (the species&apos; rarity scale, so a common plant
                     can have a Legendary colour). From your journals only. Bronze at 25 %, Silver at 50 %, Gold

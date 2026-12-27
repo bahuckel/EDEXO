@@ -109,9 +109,10 @@ is no surer than the data (1.4.1: rows called 65–80 % after a DSS turn up 73 %
 
 **What you have not logged before.** A badge marks species new to your codex.
 
-**What is left to find.** Achievements count every colour variant you have sampled, galaxy-wide and
-region by region, with Bronze, Silver and Gold steps — plus stars, worlds and points of interest to
-visit in each region. Track one and its plants are marked in the app and in the HUD.
+**What is left to find.** Achievements count every colour variant in your codex (a comp scan or a
+first sample is enough), galaxy-wide and region by region, with Bronze, Silver and Gold steps — plus
+stars, worlds and points of interest to visit in each region. Track one and its plants are marked in the
+app and in the HUD.
 
 **Where to go next.** The galaxy map (the galaxy icon in the top bar) draws all 5.4 million systems
 with recorded biology in 3D, grouped by region, sector and neighbourhood, with your own systems on

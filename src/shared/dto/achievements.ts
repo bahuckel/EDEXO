@@ -1,8 +1,8 @@
 /*
-  Achievements (owner, 2026-09-27). The rules, in his answers:
+  Achievements. The rules:
 
-  - A plant counts once its third sample is done; a legacy plant (Anemone, Brain Tree, Sinuous Tubers,
-    Crystalline Shards, Amphora, Bark Mounds) once its codex entry is logged. Journals only.
+  - A plant counts once its codex entry is logged, as in the game's own codex: a comp scan is enough, and so is the first
+    sample, which writes the same line. A third sample counts without one too. Journals only.
   - Every colour variant is an entry of its own: "End Game" is every variant of every plant.
   - Four kinds: galaxy totals, genus completion, rarity collections, region sets (the region, and each
     genus found there). A variant never found in a region is left out of that region's sets.
@@ -87,7 +87,6 @@ export interface AchievementEntryDTO {
   doneIn?: string;
   /** ISO time it was first completed, when done. */
   doneAt?: string;
-  legacy: boolean;
   /** For a star / world class or a point of interest: where or what (the POI's system). */
   hint?: string;
 }

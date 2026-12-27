@@ -347,7 +347,7 @@ export class GameStateStore extends GameStateSessionFields {
     exobio.noteAchievementDone(this, key, ts);
   }
 
-  /** The third sample of a variant: it counts for the region it was taken in (gameStateExobio.ts). */
+  /** The third sample of a variant counts for the region it was taken in (gameStateExobio.ts). */
   noteSampledAchievement(line: JournalLine, systemAddress: number, ts: string): void {
     exobio.noteSampledAchievement(this, line, systemAddress, ts);
   }

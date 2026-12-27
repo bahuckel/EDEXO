@@ -19,7 +19,7 @@ import type { RarityTier } from "./speciesRarity.js";
 const SAMPLED =
   /^codex_ent_(aleoids|bacterial|cactoid|clypeus|conchas|electricae|fonticulus|fumerolas|fungoids|ingensradices|osseus|recepta|shrubs|stratum|tubus|tussocks)_/;
 
-/** The legacy surface plants — logged by the composition scanner, never sampled three times. */
+/** The legacy surface plants, older than the sampler. */
 const LEGACY: [RegExp, string][] = [
   [/^codex_ent_sphere(abcd|efgh)?(_\d+)?$/, "Anemone"],
   [/^codex_ent_seed(abcd|efgh)?(_\d+)?$/, "Brain Tree"],
@@ -33,7 +33,6 @@ export interface PlantEntry {
   key: string;
   name: string;
   genus: string;
-  legacy: boolean;
 }
 
 /**
@@ -46,16 +45,16 @@ export function plantEntry(key: string, name: string): PlantEntry | null {
     // EDSM spells four of them "Bacteria Acies - Magenta"; the game and the rest say Bacterium.
     const full = name.trim().replace(/^Bacteria\s/, "Bacterium ");
     const genus = full.split(/\s+/)[0] ?? "";
-    return genus ? { key: k, name: full, genus, legacy: false } : null;
+    return genus ? { key: k, name: full, genus } : null;
   }
-  for (const [re, genus] of LEGACY) if (re.test(k)) return { key: k, name: name.trim(), genus, legacy: true };
+  for (const [re, genus] of LEGACY) if (re.test(k)) return { key: k, name: name.trim(), genus };
   return null;
 }
 
-/** Does a legacy entry key count on its codex line alone? (Sampled ones need the third sample.) */
-export function isLegacyPlantKey(key: string): boolean {
+/** Is this codex entry key a plant's? */
+export function isPlantKey(key: string): boolean {
   const k = key.trim().toLowerCase();
-  return LEGACY.some(([re]) => re.test(k));
+  return SAMPLED.test(k) || LEGACY.some(([re]) => re.test(k));
 }
 
 /** Bronze, silver and gold: 25 %, 50 % and all of the set, never below one entry. */
@@ -466,7 +465,6 @@ export function achievementEntries(
         key: k,
         name: g.label,
         genus: "",
-        legacy: false,
         done: at !== undefined,
         ...when,
         ...(g.hint ? { hint: g.hint } : {}),
@@ -478,7 +476,6 @@ export function achievementEntries(
       key: k,
       name: e.name,
       genus: e.genus,
-      legacy: e.legacy,
       done: at !== undefined,
       ...when,
       ...(!set.region && first ? { doneIn: regionName(first.region) } : {}),

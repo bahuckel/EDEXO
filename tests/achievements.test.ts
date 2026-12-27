@@ -15,7 +15,7 @@ import {
   STAR_GROUPS,
   systemNameKey,
   WORLD_GROUPS,
-  isLegacyPlantKey,
+  isPlantKey,
   plantEntry,
   type PlantEntry,
 } from "../src/shared/achievements.js";
@@ -45,7 +45,6 @@ describe("which codex entries are plants", () => {
       key: "codex_ent_fungoids_01_tellurium",
       name: "Fungoida Setisis - Yellow",
       genus: "Fungoida",
-      legacy: false,
     });
   });
   it("spells EDSM's four 'Bacteria' entries as Bacterium, so they join the genus", () => {
@@ -57,27 +56,27 @@ describe("which codex entries are plants", () => {
     expect(plantEntry("codex_ent_sphereefgh_02", "Prasinum Bioluminescent Anemone")?.genus).toBe("Anemone");
     expect(plantEntry("codex_ent_seed", "Roseum Brain Tree")?.genus).toBe("Brain Tree");
     expect(plantEntry("codex_ent_tubeabcd_01", "Prasinum Sinuous Tubers")?.genus).toBe("Sinuous Tubers");
-    expect(plantEntry("codex_ent_vents", "Amphora Plants")?.legacy).toBe(true);
-    expect(plantEntry("codex_ent_cone", "Bark Mounds")?.legacy).toBe(true);
-    expect(plantEntry("codex_ent_ground_struct_ice", "Crystalline Shards")?.legacy).toBe(true);
+    expect(plantEntry("codex_ent_vents", "Amphora Plants")?.genus).toBe("Amphora Plants");
+    expect(plantEntry("codex_ent_cone", "Bark Mounds")?.genus).toBe("Bark Mounds");
+    expect(plantEntry("codex_ent_ground_struct_ice", "Crystalline Shards")?.genus).toBe("Crystalline Shards");
   });
   it("takes Ingensradices unicus (HIP 87621, not in EDSM's dump yet) as a sampled plant of its own genus", () => {
     expect(plantEntry("codex_ent_ingensradices_unicus", "Ingensradices Unicus")).toMatchObject({
       genus: "Ingensradices",
-      legacy: false,
     });
   });
   it("does not mistake Tubus for Sinuous Tubers", () => {
     expect(plantEntry("codex_ent_tubus_01_a", "Tubus Conifer - Indigo")).toMatchObject({
       genus: "Tubus",
-      legacy: false,
     });
-    expect(isLegacyPlantKey("codex_ent_tubus_01_a")).toBe(false);
   });
   it("leaves out geology, space life and clouds", () => {
     expect(plantEntry("codex_ent_fumarole_watergeysers", "Water Fumarole")).toBeNull();
     expect(plantEntry("codex_ent_s_seed_sdtp01_bl", "Caeruleum peduncle Pod")).toBeNull();
     expect(plantEntry("codex_ent_gas_clds_blue", "Caeruleum Lagrange Cloud")).toBeNull();
+    for (const k of ["codex_ent_fumarole_watergeysers", "codex_ent_s_seed_sdtp01_bl", "codex_ent_gas_clds_blue", ""])
+      expect(isPlantKey(k)).toBe(false);
+    for (const k of ["codex_ent_tubus_01_a", "Codex_Ent_Cone"]) expect(isPlantKey(k)).toBe(true);
     expect(plantEntry("codex_ent_l_cry_iccry_bl", "Lindigoticum Ice Crystals")).toBeNull();
   });
 });
@@ -316,19 +315,37 @@ describe("what the journal records", () => {
       BodyID: 22,
     }) as unknown as JournalLine;
 
-  it("a sampled plant counts on its third sample, in the region its codex line named", () => {
+  const YELLOW = "veils|codex_ent_fungoids_01_tellurium";
+  const yellow = (ts: string) => codex("$Codex_Ent_Fungoids_01_Tellurium_Name;", "Fungoida Setisis - Yellow", ts);
+
+  it("a comp scan alone counts, for the region its codex line names", () => {
+    const s = new GameStateStore();
+    s.apply(yellow("2026-09-27T09:30:01Z"));
+    expect([...s.achievementDone]).toEqual([[YELLOW, "2026-09-27T09:30:01Z"]]);
+  });
+
+  it("a sampled plant counts from the codex line of its first sample on, once", () => {
     const s = new GameStateStore();
     s.apply(organic("Log", "2026-09-27T09:30:01Z"));
-    s.apply(
-      codex("$Codex_Ent_Fungoids_01_Tellurium_Name;", "Fungoida Setisis - Yellow", "2026-09-27T09:30:01Z"),
-    );
-    s.apply(organic("Sample", "2026-09-27T09:32:00Z"));
     expect(s.achievementDone.size).toBe(0);
-    s.apply(organic("Sample", "2026-09-27T09:34:00Z"));
+    s.apply(yellow("2026-09-27T09:30:01Z"));
+    for (const t of ["Sample", "Sample", "Analyse"]) s.apply(organic(t, "2026-09-27T09:34:00Z"));
+    expect([...s.achievementDone]).toEqual([[YELLOW, "2026-09-27T09:30:01Z"]]);
+  });
+
+  it("without a codex line of its own it counts on its third sample, where the system's other plant was", () => {
+    const s = new GameStateStore();
+    s.apply(codex("$Codex_Ent_Cone_Name;", "Bark Mounds", "2026-09-27T09:00:00Z"));
+    for (const t of ["Log", "Sample", "Sample"]) s.apply(organic(t, "2026-09-27T09:32:00Z"));
+    expect(s.achievementDone.has(YELLOW)).toBe(false);
     s.apply(organic("Analyse", "2026-09-27T09:34:00Z"));
-    expect([...s.achievementDone]).toEqual([
-      ["veils|codex_ent_fungoids_01_tellurium", "2026-09-27T09:34:00Z"],
-    ]);
+    expect(s.achievementDone.get(YELLOW)).toBe("2026-09-27T09:34:00Z");
+  });
+
+  it("geology in the codex is no plant", () => {
+    const s = new GameStateStore();
+    s.apply(codex("$Codex_Ent_Fumarole_WaterGeysers_Name;", "Water Fumarole", "2026-09-27T09:30:01Z"));
+    expect(s.achievementDone.size).toBe(0);
   });
 
   it("a legacy plant counts on its codex line alone", () => {
@@ -337,14 +354,6 @@ describe("what the journal records", () => {
       codex("$Codex_Ent_SphereEFGH_02_Name;", "Prasinum Bioluminescent Anemone", "2026-09-27T10:00:00Z"),
     );
     expect(s.achievementDone.has("veils|codex_ent_sphereefgh_02")).toBe(true);
-  });
-
-  it("a sampled plant's codex line alone does not count", () => {
-    const s = new GameStateStore();
-    s.apply(
-      codex("$Codex_Ent_Fungoids_01_Tellurium_Name;", "Fungoida Setisis - Yellow", "2026-09-27T09:30:01Z"),
-    );
-    expect(s.achievementDone.size).toBe(0);
   });
 
   it("survives the journal cache", () => {

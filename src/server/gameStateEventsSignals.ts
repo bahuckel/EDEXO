@@ -14,7 +14,7 @@ import {
   codexMapKeyFromLine,
   codexSpeciesFromLine,
 } from "../shared/codexLog.js";
-import { GEOLOGY_KEY, isLegacyPlantKey } from "../shared/achievements.js";
+import { GEOLOGY_KEY, isPlantKey } from "../shared/achievements.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import {
   asGenuses,
@@ -53,9 +53,9 @@ export function onCodexEntry(store: GameStateStore, line: JournalLine, ts: strin
   {
     const rk = typeof line.Region_Localised === "string" ? regionJoinKey(line.Region_Localised) : "";
     if (rk && typeof line.SystemAddress === "number") store.codexRegionBySystem.set(line.SystemAddress, rk);
-    // A legacy plant is never sampled three times: its codex line is what counts.
+    // A plant counts from its codex line on: a comp scan's, or the one its first sample writes.
     const entry = codexEntryKey(typeof line.Name === "string" ? line.Name : "");
-    if (rk && entry && isLegacyPlantKey(entry)) store.noteAchievementDone(`${rk}|${entry}`, ts);
+    if (rk && entry && isPlantKey(entry)) store.noteAchievementDone(`${rk}|${entry}`, ts);
   }
   const sightingRegion = typeof line.Region_Localised === "string" ? regionJoinKey(line.Region_Localised) : "";
   if (species && sightingRegion && typeof line.SystemAddress === "number") {

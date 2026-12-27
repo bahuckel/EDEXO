@@ -7,7 +7,7 @@ import { speciesKeyFromOrganicJournal, speciesEntryMatchesOrganicLabel } from ".
 import { getProjectRoot } from "./paths.js";
 import { regionJoinKey } from "../shared/regionMap.js";
 import { codexEntryKey } from "../shared/codexLog.js";
-import { isLegacyPlantKey } from "../shared/achievements.js";
+import { isPlantKey } from "../shared/achievements.js";
 import { regionForSystem } from "./regionMapData.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import type { GameStateStore } from "./gameState.js";
@@ -58,12 +58,13 @@ export function noteAchievementDone(s: GameStateStore, key: string, ts: string):
 }
 
 /**
- * The third sample of a variant: it counts for the region it was taken in. `ScanOrganic` names no
- * region, so it is the one the system's codex line gave, or else where the commander is standing.
+ * The third sample of a variant: it counts for the region it was taken in, with or without a codex line of its own
+ * (gameStateEventsSignals.ts `onCodexEntry`, where nearly all have counted by then). `ScanOrganic` names no region, so
+ * it is the one the system's codex line gave, or else where the commander is standing.
  */
 export function noteSampledAchievement(s: GameStateStore, line: JournalLine, systemAddress: number, ts: string): void {
   const entry = codexEntryKey(typeof line.Variant === "string" ? line.Variant : "");
-  if (!entry || isLegacyPlantKey(entry)) return;
+  if (!isPlantKey(entry)) return;
   let rk = s.codexRegionBySystem.get(systemAddress) ?? "";
   if (!rk && s.commanderPos && s.currentSystemAddress === systemAddress) {
     const p = s.commanderPos;

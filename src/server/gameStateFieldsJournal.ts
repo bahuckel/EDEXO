@@ -254,8 +254,8 @@ export class GameStateJournalFields {
    */
   readonly codexSightings = new Map<string, string>();
   /**
-   * Achievements (owner, 2026-09-27): `regionJoinKey|entryKey` → earliest time the plant counted —
-   * the third sample of a sampled genus, the codex line of a legacy one. Journals only.
+   * Achievements: `regionJoinKey|entryKey` → earliest time the plant counted, by its codex line (a comp
+   * scan, a first sample) or its third sample. Journals only.
    */
   readonly achievementDone = new Map<string, string>();
   /** Region of each system from its `CodexEntry` lines (the only journal event naming one). */

@@ -158,8 +158,10 @@ export type SoldTally = { credits: number; items: number; sales: number; lastAt:
   56: `soldOrganicBySystem` credits a sale to the body whose first footfall fits its bonus, and `organicRunStartedAt`
       forgets the runs begun before a death; cached sums had some sales on another system.
   57: `engineering.carriers` — which carriers are a fleet's and which a squadron's, for the ships stored on them.
+  58: `achievementDone` holds every plant with a codex line (a comp scan, a first sample); cached ones had most plants
+      only after their third sample.
 */
-export const JOURNAL_MERGE_CACHE_FORMAT = 57;
+export const JOURNAL_MERGE_CACHE_FORMAT = 58;
 
 /**
  * The oldest format a start still opens, to show the app at once while the journals are read again beside it
