@@ -4,6 +4,7 @@ import type { JournalLine } from "../shared/types.js";
 import { JOURNAL_POLL_DEFAULT_MS, clampJournalPollMs } from "../shared/pollRates.js";
 import { activeCommander } from "./activeCommander.js";
 import { journalOwners } from "./journalCommanders.js";
+import { lastFullLocker, shortJournalLine } from "./shortJournalLine.js";
 
 function isJournalFile(name: string): boolean {
   return name.startsWith("Journal.") && name.endsWith(".log");
@@ -139,26 +140,27 @@ function processLineBytes(
   leftover.bytes = Buffer.from(data.subarray(from));
 }
 
-async function processLines(
-  chunk: string,
-  leftover: { buf: string },
-  onLine: (j: JournalLine) => void,
-  /** Replays only: yield every {@link REPLAY_SLICE_MS}. The live tail applies its few lines at once. */
-  breathe = false,
-): Promise<void> {
-  leftover.buf += chunk;
-  const parts = leftover.buf.split(/\r?\n/);
-  leftover.buf = parts.pop() ?? "";
-  let sliceStart = breathe ? performance.now() : 0;
+export type JournalReadOpts = {
+  /** Read no further than this byte: another reader of the file goes on from there. */
+  until?: number;
+  /** For the store: lines it needs no more than the event of come in short (shortJournalLine.ts). */
+  short?: boolean;
+};
+
+/** Whole lines of a replay, a turn for everything else every {@link REPLAY_SLICE_MS}. */
+async function processLines(chunk: string, onLine: (j: JournalLine) => void, short: boolean): Promise<void> {
+  const parts = chunk.split(/\r?\n/);
+  const locker = short ? lastFullLocker(parts) : -1;
+  let sliceStart = performance.now();
   for (let i = 0; i < parts.length; i++) {
-    if (
-      breathe &&
-      i > 0 &&
-      i % REPLAY_CHECK_EVERY === 0 &&
-      performance.now() - sliceStart > REPLAY_SLICE_MS
-    ) {
+    if (i > 0 && i % REPLAY_CHECK_EVERY === 0 && performance.now() - sliceStart > REPLAY_SLICE_MS) {
       await nextTurn();
       sliceStart = performance.now();
+    }
+    const brief = short && i !== locker ? shortJournalLine(parts[i]!) : null;
+    if (brief) {
+      onLine(brief);
+      continue;
     }
     const t = parts[i]!.trim();
     if (!t.startsWith("{")) continue;
@@ -180,11 +182,12 @@ async function processLines(
  * with no newline yet is applied, and counted, only when it is complete JSON; otherwise it is left
  * for the next read, which starts at its first byte.
  */
-async function applyJournalBytes(
+export async function applyJournalBytes(
   buf: Buffer,
   base: number,
   skipFirstPartial: boolean,
   onLine: (j: JournalLine) => void,
+  short = false,
 ): Promise<number> {
   let start = 0;
   if (skipFirstPartial) {
@@ -195,7 +198,7 @@ async function applyJournalBytes(
   const lastNl = buf.lastIndexOf(0x0a);
   let end = lastNl >= start ? lastNl + 1 : start;
   if (end > start) {
-    await processLines(buf.toString("utf8", start, end), { buf: "" }, onLine, true);
+    await processLines(buf.toString("utf8", start, end), onLine, short);
   }
   if (end < buf.length) {
     const tail = buf.toString("utf8", end).trim();
@@ -212,8 +215,12 @@ async function applyJournalBytes(
 }
 
 /** Apply a whole journal; returns the offset just past the last line applied (see applyJournalBytes). */
-export async function readJournalFull(filePath: string, onLine: (j: JournalLine) => void): Promise<number> {
-  return applyJournalBytes(await fs.readFile(filePath), 0, false, onLine);
+export async function readJournalFull(
+  filePath: string,
+  onLine: (j: JournalLine) => void,
+  { until, short }: JournalReadOpts = {},
+): Promise<number> {
+  return applyJournalBytes((await fs.readFile(filePath)).subarray(0, until), 0, false, onLine, short);
 }
 
 /**
@@ -224,12 +231,13 @@ export async function readJournalFromOffset(
   filePath: string,
   startByte: number,
   onLine: (j: JournalLine) => void,
+  { until = Infinity, short }: JournalReadOpts = {},
 ): Promise<number> {
   const fh = await fs.open(filePath, "r");
   let buf: Buffer;
   let discardUntilNl: boolean;
   try {
-    const size = (await fh.stat()).size;
+    const size = Math.min((await fh.stat()).size, until);
     if (startByte >= size) return startByte;
     /*
       Skip to the next line only when the offset is inside one. The cache records each file's size and
@@ -245,7 +253,7 @@ export async function readJournalFromOffset(
   } finally {
     await fh.close();
   }
-  return applyJournalBytes(buf, startByte, discardUntilNl, onLine);
+  return applyJournalBytes(buf, startByte, discardUntilNl, onLine, short);
 }
 
 /** Where the live tail starts in the newest journal after a resync (the byte the replay reached). */
@@ -254,6 +262,12 @@ export type JournalTailSeed = { path: string; size: number };
 export type JournalWatcherHandle = {
   close: () => Promise<void>;
   getPath: () => string | null;
+  /**
+   * Runs `work` while the watcher stands still: no live line is applied and no resync begins until it is done. It is
+   * told the newest journal and the byte up to which its lines have been applied; the lines after that come live once
+   * the watcher goes on. False, and nothing run, when the watcher closed or follows no journal.
+   */
+  hold: (work: (at: JournalTailSeed) => Promise<void>) => Promise<boolean>;
   /**
    * Re-read `getPollMs` and re-arm the interval. Called when the commander changes the rate in the
    * launcher: without it the new number would only take effect on the next journal-pipeline
@@ -438,7 +452,8 @@ export function startJournalWatcher(
     if (resyncing || closed) return;
     const listOpts = getListFilterOpts();
     const files = await listJournalFilesChronological(journalDir, listOpts);
-    if (closed) return;
+    // A resync or a hold that began while the folder was being listed: the next poll looks again.
+    if (resyncing || closed) return;
     const latest = files.length ? files[files.length - 1]! : null;
     const identity = files.map((p) => path.basename(p)).join("|");
 
@@ -484,8 +499,22 @@ export function startJournalWatcher(
     }
   })();
 
+  const hold = async (work: (at: JournalTailSeed) => Promise<void>): Promise<boolean> => {
+    // What is being read now is applied first. No await between the last look and taking the watcher's place.
+    while (!closed && (tailing || resyncing)) await new Promise((r) => setTimeout(r, 10));
+    if (closed || !currentPath) return false;
+    resyncing = true;
+    try {
+      await work({ path: currentPath, size: position - leftover.bytes.length });
+    } finally {
+      resyncing = false;
+    }
+    return true;
+  };
+
   return {
     getPath: () => currentPath,
+    hold,
     retimePoll,
     currentPollMs: () => armedPollMs,
     close: async () => {

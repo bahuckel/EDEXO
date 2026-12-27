@@ -12,6 +12,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "./atomicWrite.js";
+import { writeUnlessReplaying } from "./replayWrites.js";
 import { resolveCommanderDataDir } from "./paths.js";
 import { toLocal, type CompScan } from "../shared/scanLocate.js";
 
@@ -62,6 +63,10 @@ function load(): EyeFile {
 }
 
 function save(data: EyeFile): void {
+  writeUnlessReplaying("eye-height", () => write(data));
+}
+
+function write(data: EyeFile): void {
   try {
     const f = filePath();
     mkdirSync(path.dirname(f), { recursive: true });

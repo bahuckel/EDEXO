@@ -55,28 +55,37 @@ export function onSellExplorationDataEtc(store: GameStateStore, line: JournalLin
   return;
 }
 
+/** The visited systems' addresses by name, the first of two with one name: made once, then kept up by the store. */
+function visitedByName(store: GameStateStore): Map<string, number> {
+  if (!store.visitedAddressByName) {
+    const map = (store.visitedAddressByName = new Map<string, number>());
+    for (const [addr, sys] of store.visitedSystems) {
+      const k = sys.trim().toLowerCase();
+      if (!map.has(k)) map.set(k, addr);
+    }
+  }
+  return store.visitedAddressByName;
+}
+
 /**
- * Resolve journal `StarSystem` names to addresses (visited list first, then merged exploration rows),
- * for one sale. Built once per sale, not walked per sold system: each name used to lowercase every
- * system the commander ever visited (plan 2.3, Opus 21).
+ * Resolve journal `StarSystem` names to addresses (visited list first, then merged exploration rows), for one sale. The
+ * rows are walked once per sale, and only when a sold system is not among the visited ones.
  */
 export function systemAddressesByName(store: GameStateStore): (name: string) => number | null {
-  let map: Map<string, number> | null = null;
+  let scanned: Map<string, number> | null = null;
   return (name) => {
     const n = name.trim().toLowerCase();
     if (!n) return null;
-    if (!map) {
-      map = new Map();
-      for (const [addr, sys] of store.visitedSystems) {
-        const k = sys.trim().toLowerCase();
-        if (!map.has(k)) map.set(k, addr);
-      }
+    const visited = visitedByName(store).get(n);
+    if (visited != null) return visited;
+    if (!scanned) {
+      scanned = new Map();
       for (const rec of store.explorationScans.values()) {
         const k = rec.starSystem?.trim().toLowerCase();
-        if (k && !map.has(k)) map.set(k, rec.systemAddress);
+        if (k && !scanned.has(k)) scanned.set(k, rec.systemAddress);
       }
     }
-    return map.get(n) ?? null;
+    return scanned.get(n) ?? null;
   };
 }
 

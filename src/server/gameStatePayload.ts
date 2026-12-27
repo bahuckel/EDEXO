@@ -12,6 +12,7 @@ import { hydrateShipDamage } from "../shared/shipDamage.js";
 import { hydrateJumpRangeOthers } from "../shared/jumpRange.js";
 import { JOURNAL_MERGE_CACHE_FORMAT, type JournalMergeCachePayload } from "./journalMergePayload.js";
 import { internParents } from "./intern.js";
+import { footJournalContext } from "./gameStateEventsTravel.js";
 import type { GameStateStore } from "./gameState.js";
 
 /*
@@ -76,7 +77,7 @@ export function serializeJournalMergePayload(store: GameStateStore): JournalMerg
     targetedSystems: [...store.targetedSystems.entries()].map(([a, t]) => [a, t.name, t.starClass]),
     lastEventIso: store.lastEventIso,
     aboard: store.aboard,
-    footJournalContextBuffer: store.footJournalContextBuffer.slice(),
+    footJournalContextBuffer: footJournalContext(store),
     commanderPos: store.commanderPos,
     fsdTarget: store.fsdTarget,
     lastJumpTarget: store.lastJumpTarget,
@@ -164,6 +165,7 @@ export function hydrateJournalMergePayload(store: GameStateStore, data: JournalM
   for (const [a, n, c] of data.targetedSystems ?? [])
     if (typeof a === "number" && typeof n === "string") store.targetedSystems.set(a, { name: n, starClass: typeof c === "string" ? c : "" });
   store.visitedSystemNames = null;
+  store.visitedAddressByName = null;
   store.confirmedVariantsRevision += 1;
   store.organicLocksRevision += 1;
   for (const r of store.explorationScans.values()) internParents(r.parents);

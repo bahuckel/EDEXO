@@ -42,6 +42,18 @@ const options = (app?: "colonize" | "trader") =>
 const tabs = () => [...document.querySelectorAll<HTMLElement>("[data-options-tab]")];
 const tab = (key: string) => tabs().find((t) => t.dataset.optionsTab === key);
 
+describe("the journals' page", () => {
+  it("says so while an update has every log read again, and that they are read otherwise", async () => {
+    const shown = async (journalRebuilding?: boolean) => {
+      rememberSection("journals");
+      await s.show(createElement(MapOptionsModal, { snap: { ...snap, journalFileCount: 412, journalRebuilding } as AppSnapshot, plusMinCr: 1, plusPlusMinCr: 2, onClose: () => {} }));
+      return document.querySelector('[data-testid="options-install"]')?.textContent ?? "";
+    };
+    expect(await shown(true)).toContain("412 logs being read again for this version, figures may still change");
+    expect(await shown()).toContain("412 logs read");
+  });
+});
+
 describe("the pages", () => {
   it("are all there in Compare; Colonize and Trader leave out exobiology and the developer tools", () => {
     expect(optionsSections("compare")).toEqual(OPTIONS_SECTIONS);

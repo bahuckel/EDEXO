@@ -28,6 +28,24 @@ describe("achievement notices", () => {
     expect(w.check()).toEqual([]);
   });
 
+  it("takes a history read anew as it stands, and announces only what comes after", () => {
+    let list = [a("x", 0, 1)];
+    let version = 1;
+    let reads = 0;
+    const w = createAchievementWatch({ read: () => (reads++, list), version: () => String(version) });
+    // Not primed yet: the first look is still to come, and takes in the new history by itself.
+    w.retake();
+    expect(reads).toBe(0);
+    w.prime();
+    list = [a("x", 2, 9)];
+    version = 2;
+    w.retake();
+    expect(w.check()).toEqual([]);
+    version = 3;
+    list = [a("x", 3, 12)];
+    expect(w.check().map((x) => [x.id, x.step])).toEqual([["x", 3]]);
+  });
+
   it("says the step, the count and the next step", () => {
     expect(achievementNoticeText(a("x", 1, 4))).toEqual({ title: "Bronze: Set x", text: "4 of 12 · Silver at 8" });
     expect(achievementNoticeText(a("x", 3, 12))).toEqual({ title: "Gold: Set x", text: "12 of 12" });

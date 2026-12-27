@@ -2,6 +2,9 @@
   The journal pipeline of the running app (split out of edexoBootstrap.ts, discuss item 30, 1.3.1): the full
   re-merge of every log (or the cache plus what is new), its boot progress and timings, and the live tail that
   follows the newest log. Restarts run one at a time and re-merges never overlap.
+
+  After an update that changed what the store keeps, it opens with the last version's copy and has every log read again
+  beside the running app (journalRebuild.ts).
 */
 import path from "node:path";
 import type { JournalBootProgressDTO, JournalLine } from "../shared/types.js";
@@ -25,10 +28,25 @@ import {
 } from "./organicSampleSessionFile.js";
 import {
   buildJournalFileManifest,
+  buildReplaySteps,
   removeJournalMergeCache,
   saveJournalMergeCache,
   tryPrepareJournalCacheLoad,
+  unpackPayload,
+  writeJournalMergeCache,
+  type JournalFileFingerprint,
 } from "./journalMergeCache.js";
+import {
+  exchangeHistory,
+  rebuildWorkerFile,
+  startHistoryRebuild,
+  type HistoryRebuild,
+  type RebuiltHistory,
+} from "./journalRebuild.js";
+import { keepOpenForReplay, packAwayReplayed, replayJournals } from "./journalReplay.js";
+import { holdReplayWrites, releaseReplayWrites } from "./replayWrites.js";
+import { recordFootScanned } from "./footScannedCatalog.js";
+import { errorText } from "./errorText.js";
 import { backfillCommanderPosition } from "./commanderPositionBackfill.js";
 import { journalFolderIsReadable, makeReplayLineApplier } from "./journalReplayGuards.js";
 import { collectGarbageSoon } from "./collectGarbage.js";
@@ -48,6 +66,10 @@ export type JournalPipelineDeps = {
   pushFlush: () => void;
   refreshLiveHudFromJournalDir: () => void;
   primeEddnFromNewestJournal: () => Promise<void>;
+  /** The store's history was exchanged for one read anew: nothing in it is news. */
+  onHistoryExchanged?: () => void;
+  /** The worker that reads the history anew; without one the app reads it itself, behind the loading screen. */
+  rebuildWorker?: string | null;
 };
 
 /** A cached start saves the cache again once it replayed this much journal (about 3,000 lines). */
@@ -65,8 +87,12 @@ export function createJournalPipeline({
   pushFlush,
   refreshLiveHudFromJournalDir,
   primeEddnFromNewestJournal,
+  onHistoryExchanged = () => {},
+  rebuildWorker = rebuildWorkerFile(),
 }: JournalPipelineDeps) {
   let journalPath: string | null = null;
+  /** The journals the store was last filled from, oldest first. */
+  let journalFiles: string[] = [];
   let journalFilesMerged = 0;
   let journalBootProgress: JournalBootProgressDTO | null = {
     percent: 0,
@@ -112,6 +138,116 @@ export function createJournalPipeline({
     if (quietConsole) return;
     console.info(`Journal boot (${path}): ${summary}`);
   };
+
+  /** The reading of the history anew under way, and what it was asked to read. */
+  let rebuild: { inputs: string; run: HistoryRebuild; startedAt: number } | null = null;
+  /** It failed in this run of the app: the logs are read here instead, and it is not tried again. */
+  let rebuildFailed = false;
+
+  function stopRebuild(): void {
+    rebuild?.run.stop();
+    rebuild = null;
+  }
+
+  /** Reads the history anew beside the app, as far as `manifest` says the store was filled from `paths`. */
+  function startRebuild(paths: string[], manifest: JournalFileFingerprint[]): void {
+    const run = startHistoryRebuild(rebuildWorker!, {
+      journalDir: path.normalize(getJournalDir()),
+      paths,
+      manifest,
+      journalHistoryPreset: store.journalHistoryPreset,
+      projectRoot,
+    });
+    const mine = (rebuild = { inputs: resyncInputs(), run, startedAt: performance.now() });
+    run.done.then(
+      (history) => {
+        // Between two restarts of the pipeline, never during one.
+        if (history) pipelineChain = pipelineChain.then(() => takeRebuilt(mine, history)).catch((e: unknown) => rebuildBroke(mine, e));
+      },
+      (e: unknown) => rebuildBroke(mine, e),
+    );
+  }
+
+  function rebuildBroke(mine: typeof rebuild, e: unknown): void {
+    if (rebuild !== mine) return;
+    rebuild = null;
+    rebuildFailed = true;
+    console.warn("[edexo-compare] the journals could not be read again in the background, reading them here:", errorText(e));
+    void restartJournalPipeline().catch((e: unknown) => console.error("[edexo-compare] journal restart failed:", e));
+  }
+
+  /** The history read anew takes the place of the old one: the live lines stop for it, and none is lost or applied twice. */
+  async function takeRebuilt(mine: typeof rebuild, history: RebuiltHistory): Promise<void> {
+    if (rebuild !== mine || !mine) return;
+    const readMs = performance.now() - mine.startedAt;
+    const packed = Buffer.from(history.packed.buffer, history.packed.byteOffset, history.packed.byteLength);
+    const payload = await unpackPayload(packed);
+    if (!payload) throw new Error("the new copy cannot be read");
+    let heldMs = 0;
+    await watcher?.hold(async (at) => {
+      if (rebuild !== mine) return;
+      const t0 = performance.now();
+      const paths = journalFiles;
+      const newest = paths.length - 1;
+      if (path.resolve(at.path) !== path.resolve(paths[newest]!)) throw new Error("the live tail follows another journal");
+      const now = await buildJournalFileManifest(paths);
+      // The lines after this byte are the live tail's.
+      now[newest] = { ...now[newest]!, size: at.size };
+      const steps = buildReplaySteps(history.meta.files, now, paths);
+      if (!steps) throw new Error("the journals changed meanwhile");
+      const lines: JournalLine[] = [];
+      for (const step of steps) {
+        const opts = { short: true, ...(step.path === paths[newest] ? { until: at.size } : {}) };
+        if (step.kind === "tail") await readJournalFromOffset(step.path, step.startByte, (l) => lines.push(l), opts);
+        else await readJournalFull(step.path, (l) => lines.push(l), opts);
+      }
+      await nextTurn();
+      if (rebuild !== mine) return;
+      const english = gameEnglishNames(projectRoot);
+      const { apply } = makeReplayLineApplier((raw) => store.apply(englishJournalLine(raw, english)));
+      // The run on foot under way is the live store's, and so is its file: these lines have had their say in it.
+      holdSampleSessionFileForReplay(() => store.lastEventIso);
+      try {
+        if (!exchangeHistory(store, payload, lines, apply)) throw new Error("the new copy does not fit");
+      } finally {
+        releaseSampleSessionFileAfterReplay(projectRoot);
+      }
+      applyMarksOfSold();
+      rebuild = null;
+      notices.invalidate();
+      onHistoryExchanged();
+      pushFlush();
+      heldMs = performance.now() - t0;
+    });
+    if (rebuild === mine) return; // the watcher closed: the next start begins with the old copy again
+    await writeJournalMergeCache(async () => ({ meta: history.meta, packed }), projectRoot);
+    collectGarbageSoon();
+    const note = `every log read again in the background ${(readMs / 1000).toFixed(1)} s, taken over in ${(heldMs / 1000).toFixed(1)} s`;
+    if (lastBoot) lastBoot.summary += ` · ${note}`;
+    if (!quietConsole) console.info(`Journals: ${note}.`);
+    for (const l of history.unknownExobio) unknownExobio.offer(l);
+    let sliceStart = performance.now();
+    for (const scan of history.footScans) {
+      try {
+        recordFootScanned(projectRoot, scan);
+      } catch {
+        /* non-fatal: the catalog may be read-only */
+      }
+      if (performance.now() - sliceStart > 25) {
+        await nextTurn();
+        sliceStart = performance.now();
+      }
+    }
+  }
+
+  /** Data the commander marked sold that no sale named (manualSold.ts): a replay brings the rows back, the marks take them out. */
+  function applyMarksOfSold(): void {
+    try {
+      applyManualSold(store);
+    } catch (e) {
+      console.warn("[edexo-compare] manual sold marks not applied:", e);
+    }
+  }
 
   /**
    * The in-flight full re-merge, so two callers can never run one at once.
@@ -175,11 +311,13 @@ export function createJournalPipeline({
   async function resyncAllJournalFilesInner(): Promise<void> {
     bootStart();
     holdSampleSessionFileForReplay(() => store.lastEventIso);
+    holdReplayWrites();
     try {
       await resyncAllJournalFilesHeld();
     } finally {
       // Released by finishReplay on success; an empty folder or a failed start lets go here.
       releaseSampleSessionFileAfterReplay(projectRoot);
+      releaseReplayWrites();
     }
   }
 
@@ -197,7 +335,9 @@ export function createJournalPipeline({
     const files = await listJournalFilesChronological(getJournalDir(), getJournalListFilterOpts());
     bootMark(`list ${files.length} files`);
     journalFilesMerged = files.length;
+    journalFiles = files;
     if (files.length === 0) {
+      stopRebuild();
       journalPath = null;
       journalBootProgress = null;
       // Only a folder that is really there and empty: a journal drive not mounted yet must not cost
@@ -236,11 +376,14 @@ export function createJournalPipeline({
     });
     const applyReplayLine = replayApplier.apply;
     const settleManifest = (): void => {
+      const newest = files.length - 1;
       for (let i = 0; i < files.length; i++) {
         const end = consumed.get(files[i]!);
-        if (end !== undefined) manifest[i] = { ...manifest[i]!, size: end };
+        // An older log keeps its own size: one that ends in a line the game never finished (a crash, a power cut) is read
+        // to the line before, and with that as its size the next start took it for another file and read every log again.
+        if (end !== undefined) manifest[i] = { ...manifest[i]!, size: i === newest ? end : Math.max(end, manifest[i]!.size) };
       }
-      journalSeedBytes = manifest[manifest.length - 1]!.size;
+      journalSeedBytes = manifest[newest]!.size;
     };
     /** The end of a replay, from the cache or from every file: tail the newest log, restore the session, push. */
     const finishReplay = (): void => {
@@ -249,12 +392,7 @@ export function createJournalPipeline({
       store.footSessionBodyKey = null;
       releaseSampleSessionFileAfterReplay(projectRoot);
       loadOrganicSampleSessionFromDisk(projectRoot, store, getCachedSpeciesDatabase());
-      // Data he marked sold that no sale named (manualSold.ts): a replay brings the rows back, the marks take them out.
-      try {
-        applyManualSold(store);
-      } catch (e) {
-        console.warn("[edexo-compare] manual sold marks not applied:", e);
-      }
+      applyMarksOfSold();
       journalBootProgress = null;
       refreshLiveHudFromJournalDir();
       pushFlush();
@@ -269,6 +407,7 @@ export function createJournalPipeline({
             files,
             manifest,
             store.journalHistoryPreset,
+            rebuildWorker !== null && !rebuildFailed,
           );
 
     if (cacheResult.hit) {
@@ -288,7 +427,14 @@ export function createJournalPipeline({
       bootMark("cache read");
       // A turn between the steps of a start (plan F): the windows run on this thread too.
       await nextTurn();
-      const hydrated = store.hydrateJournalMergePayload(cacheResult.payload);
+      keepOpenForReplay(store);
+      let hydrated = false;
+      try {
+        hydrated = store.hydrateJournalMergePayload(cacheResult.payload);
+      } catch (e) {
+        // A copy of a shape this version does not expect: read the logs, or no start would ever get past it.
+        console.warn("[edexo-compare] the saved journal copy does not fit:", errorText(e));
+      }
       bootMark("hydrate");
       await nextTurn();
       if (!hydrated) {
@@ -311,11 +457,11 @@ export function createJournalPipeline({
           pushFlush();
           for (const step of cacheResult.steps) {
             if (step.kind === "tail") {
-              const end = await readJournalFromOffset(step.path, step.startByte, applyReplayLine);
+              const end = await readJournalFromOffset(step.path, step.startByte, applyReplayLine, { short: true });
               consumed.set(step.path, end);
               replayedBytes += Math.max(0, end - step.startByte);
             } else {
-              const end = await readJournalFull(step.path, applyReplayLine);
+              const end = await readJournalFull(step.path, applyReplayLine, { short: true });
               consumed.set(step.path, end);
               replayedBytes += end;
             }
@@ -344,6 +490,20 @@ export function createJournalPipeline({
         bootMark("position backfill");
         finishReplay();
         bootMark("session + first push");
+        if (!cacheResult.outdated) stopRebuild();
+        else if (rebuild?.inputs !== resyncInputs()) {
+          stopRebuild();
+          startRebuild(files, manifest);
+          pushFlush();
+        }
+        // An old copy's bodies come as rows: packed away once the screens are open.
+        await packAwayReplayed(store);
+        bootMark("pack");
+        if (cacheResult.outdated) {
+          // Never saved: it stands in for the history until that has been read again.
+          bootReport("the last version's cache");
+          return;
+        }
         /*
           A short session since the last save is replayed again on the next start instead of serialising the whole
           store now (~0.4 s on this thread, review 2026-11-07 §4.1): the cache's manifest stays the old one, so the
@@ -389,11 +549,10 @@ export function createJournalPipeline({
     };
     pushFlush();
     bootMergeLastFlush = Date.now();
-    const packedBySystem = [store.bodies, store.soldExplorationScans];
-    for (const m of packedBySystem) m.keepAllOpen();
+    stopRebuild();
     try {
-      for (let i = 0; i < files.length; i++) {
-        consumed.set(files[i]!, await readJournalFull(files[i]!, applyReplayLine));
+      await replayJournals(store, files.map((path) => ({ path })), applyReplayLine, (i, end) => {
+        consumed.set(files[i]!, end);
         const done = i + 1;
         const pct = 15 + Math.floor((80 * done) / files.length);
         journalBootProgress = {
@@ -404,13 +563,14 @@ export function createJournalPipeline({
           message: `Merging journal logs — file ${done} of ${files.length}…`,
         };
         pushMergeProgress();
-      }
+      });
+      finishReplay();
+      bootMark(`replay ${files.length} file(s)`);
     } finally {
-      // A turn between a few at a time: the windows run on this thread too.
-      for (const m of packedBySystem) while (m.packAway(50)) await nextTurn();
+      // With the screens open: it is a few seconds more for a long history.
+      await packAwayReplayed(store);
     }
-    finishReplay();
-    bootMark(`replay ${files.length} file(s)`);
+    bootMark("pack");
     await saveJournalMergeCache(journalDirNorm, manifest, store, projectRoot, store.journalHistoryPreset);
     bootMark("cache save");
     bootReport("full read");
@@ -463,10 +623,13 @@ export function createJournalPipeline({
     },
     /** The last journal boot's path and timings, for Copy diagnostics. */
     lastBoot: () => lastBoot,
+    /** The app shows the last version's copy while every log is read again beside it. */
+    rebuilding: (): boolean => rebuild !== null,
     retimePoll: (): void => {
       watcher?.retimePoll();
     },
     close: async (): Promise<void> => {
+      stopRebuild();
       if (watcher) await watcher.close();
     },
   };

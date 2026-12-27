@@ -79,13 +79,13 @@ function groupMetal(store: GameStateStore, root: string, g: BoxelGroup): BoxelMe
  * boxel's positions (the witness rule needs them), about 1.5 ms a boxel, so the first report takes seconds and the next
  * ones do not.
  */
-const ownMemo = new Map<string, { visits: number; scans: number; metal: BoxelMetal | null }>();
+const ownMemo = new Map<string, { history: number; visits: number; scans: number; metal: BoxelMetal | null }>();
 
 function ownReading(store: GameStateStore, g: BoxelGroup): BoxelMetal | null {
   const had = ownMemo.get(g.prefix);
   let scans = 0;
   for (const [a] of g.mates) scans += store.liveScansInSystem(a).length + store.soldExplorationScans.countIn(a);
-  if (had && had.visits === g.mates.length && had.scans === scans) return had.metal;
+  if (had && had.history === store.historyRevision && had.visits === g.mates.length && had.scans === scans) return had.metal;
   let metal: BoxelMetal | null = null;
   if (HELIUM_METAL_CODES.includes(g.code)) {
     const he: number[] = [];
@@ -102,7 +102,7 @@ function ownReading(store: GameStateStore, g: BoxelGroup): BoxelMetal | null {
       if (f?.factor != null && f.witnesses > 0) metal = { factor: f.factor, witnesses: f.witnesses, from: "scan" };
     }
   }
-  ownMemo.set(g.prefix, { visits: g.mates.length, scans, metal });
+  ownMemo.set(g.prefix, { history: store.historyRevision, visits: g.mates.length, scans, metal });
   return metal;
 }
 
@@ -121,7 +121,7 @@ export async function warmOwnerReadings(store: GameStateStore, sliceMs = 15): Pr
   let started = performance.now();
   for (const g of boxelGroups(store)) {
     const had = ownMemo.get(g.prefix);
-    if (had && had.visits === g.mates.length) continue;
+    if (had && had.history === store.historyRevision && had.visits === g.mates.length) continue;
     ownReading(store, g);
     if (performance.now() - started > sliceMs) {
       await new Promise<void>((r) => setImmediate(r));

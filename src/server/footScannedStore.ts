@@ -8,6 +8,7 @@ import type { FootCatalogConfirmation, FootScannedEntry, FootScannedFile, Specie
 import { loadSpeciesDatabaseFromTree } from "./speciesTreeLoader.js";
 import { setAsideUnreadable, writeFileAtomic } from "./atomicWrite.js";
 import { catalogPath } from "./footScannedProfile.js";
+import { writeUnlessReplaying } from "./replayWrites.js";
 
 /**
  * Parsed catalog, keyed by file path and validated against the file's mtime + size. The file is
@@ -227,7 +228,7 @@ export function persistFootScanned(projectRoot: string, file: FootScannedFile): 
   if (!catalogFlushTimer) {
     catalogFlushTimer = setTimeout(() => {
       catalogFlushTimer = null;
-      flushFootScannedCatalog();
+      writeUnlessReplaying("foot-scans", flushFootScannedCatalog);
     }, FOOT_CATALOG_FLUSH_MS);
     catalogFlushTimer.unref?.();
   }

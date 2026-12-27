@@ -13,6 +13,52 @@ import { CACHED_MAPS, CACHED_SETS } from "./gameStatePayload.js";
 import type { GameStateStore } from "./gameState.js";
 
 /**
+ * What {@link resetAll} empties that is about this very moment and in no journal copy: the live files' word (the tank, the
+ * route), the scans EDSM gave, the sample under way, what the screens have open. A new journal means a new session and
+ * starts without them; when only the history is exchanged under the running app ({@link keepLive}) they stay.
+ */
+const LIVE = [
+  "edsmExplorationByKey",
+  "viewingSystemAddress",
+  "scExitAt",
+  "pendingUiAutoSelectBodyKey",
+  "pendingUiAutoSelectByHand",
+  "uiSelectedBodyKey",
+  "uiBodyOrder",
+  "targetLeads",
+  "jetConeBoost",
+  "liveStatusFuelMainT",
+  "liveStatusFuelReserveT",
+  "lastFuelMainT",
+  "lastFuelAt",
+  "lastLiveShipFuelPushKey",
+  "liveNavRoute",
+  "liveNavRouteFile",
+  "liveNavRouteFileAtMs",
+  "rejectedNavRouteKey",
+  "lastLiveNavRoutePushKey",
+  "hyperspaceJump",
+  "footSessionBodyKey",
+  "exoOrganicTracker",
+  "exoOrganicLastFix",
+] as const satisfies readonly (keyof GameStateStore)[];
+
+/** The live fields as they are now; the function returned puts them back. */
+export function keepLive(s: GameStateStore): () => void {
+  const store = s as unknown as Record<string, unknown>;
+  const kept = LIVE.map((k) => [k, store[k] instanceof Map ? new Map(store[k]) : store[k]] as const);
+  return () => {
+    for (const [k, v] of kept) {
+      const here = store[k];
+      if (here instanceof Map && v instanceof Map) {
+        here.clear();
+        for (const [a, b] of v) here.set(a, b);
+      } else store[k] = v;
+    }
+  };
+}
+
+/**
  * Journal file rolled or full re-parse — clears commander session context.
  * `exoFilter`, `includeExplorationScanDataInDataValue`, exo map tier thresholds, and
  * DSS physical slack percents are user prefs and are intentionally preserved.
@@ -39,6 +85,7 @@ export function resetAll(s: GameStateStore): void {
   s.systemStarClass.clear();
   s.targetedSystems.clear();
   s.visitedSystemNames = null;
+  s.visitedAddressByName = null;
   s.lastEventIso = null;
   s.aboard = null;
   s.greenCodexMatcher.clear();

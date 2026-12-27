@@ -23,6 +23,7 @@ import { warmBoxelsAfterBoot } from "./boxelWarmup.js";
 import { checkDataAtLaunch } from "./dataDownloads.js";
 import { createStatusTick } from "./statusTick.js";
 import { errorText } from "./errorText.js";
+import { releaseReplayWrites } from "./replayWrites.js";
 import type { BootContext } from "./edexoBootContext.js";
 import type { EdexoRuntime } from "./edexoBootstrap.js";
 
@@ -172,6 +173,8 @@ export function edexoRuntime(ctx: BootContext, ready: Promise<void>, booted: Pro
 
   const shutdown = async () => {
     if (ctx.warmUpTimer != null) clearTimeout(ctx.warmUpTimer);
+    // Closed while the journals were being read: what waited for the end of it first, the newer states below after it.
+    releaseReplayWrites();
     // The foot catalog writes at most once a second; closing must not drop the last second. Nor the other
     // debounced savers (code review 2026-10-10, A4): their timers die with the process.
     flushFootScannedCatalog();

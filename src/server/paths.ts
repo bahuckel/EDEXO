@@ -558,6 +558,11 @@ function computeElectronPackagedResourcesRoot(): string | null {
  * Portable: folder containing the .exe (peer `web/` + `data/`).
  * Electron: resources folder with `web/index.html`.
  */
+/** A worker thread takes the app's answer: what the app works it out from is not all there in a thread. */
+export function setProjectRoot(root: string): void {
+  cachedProjectRoot = { v: root };
+}
+
 export function getProjectRoot(): string {
   if (cachedProjectRoot) return cachedProjectRoot.v;
   const v = computeProjectRoot();

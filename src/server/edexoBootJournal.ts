@@ -180,6 +180,7 @@ export function createJournalServices(ctx: BootContext): void {
     pushFlush,
     refreshLiveHudFromJournalDir: ctx.refreshLiveHudFromJournalDir,
     primeEddnFromNewestJournal,
+    onHistoryExchanged: () => ctx.achievementWatch.retake(),
   });
   ctx.journal = journal;
 

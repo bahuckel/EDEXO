@@ -78,24 +78,39 @@ function isPlausibleSystemAddress(address: number): boolean {
   return Number.isFinite(address) && address >= MIN_SYSTEM_ADDRESS;
 }
 
+/** One plant scanned on foot, with its planet as it was known then. */
+export interface FootScan {
+  systemAddress: number;
+  bodyId: number;
+  bodyName: string;
+  starSystem: string;
+  scan: PlanetScan;
+  lock: OrganicGenusLock;
+  ts: string;
+  /** When set, foot-catalog probable species uses same DSS slack as live matching. */
+  confirmationSource: FootCatalogConfirmation;
+}
+
+let handedOver: FootScan[] | null = null;
+
+/**
+ * From now on this thread records no scan but puts it in the list returned: the catalog is the running app's, which
+ * records them when the history read anew comes in (journalRebuildWorker.ts).
+ */
+export function handOverFootScans(): FootScan[] {
+  return (handedOver = []);
+}
+
 /**
  * Persist one confirmed exobiology species from `ScanOrganic` (`Analyse` and/or `Sample`) plus planet stats.
  * Runs for **all** merged journal systems when a detailed `Scan` row exists for that body key.
  */
-export function recordFootScanned(
-  projectRoot: string,
-  meta: {
-    systemAddress: number;
-    bodyId: number;
-    bodyName: string;
-    starSystem: string;
-    scan: PlanetScan;
-    lock: OrganicGenusLock;
-    ts: string;
-    /** When set, foot-catalog probable species uses same DSS slack as live matching. */
-    confirmationSource: FootCatalogConfirmation;
-  },
-): void {
+export function recordFootScanned(projectRoot: string, meta: FootScan): void {
+  if (handedOver) {
+    // A copy: the store goes on changing the scan and the lock.
+    handedOver.push(structuredClone(meta));
+    return;
+  }
   const lock = meta.lock;
   const scan: PlanetScan = {
     ...meta.scan,

@@ -27,6 +27,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { resolveSurfaceMarksPath } from "./paths.js";
 import { writeFileAtomic } from "./atomicWrite.js";
+import { writeUnlessReplaying } from "./replayWrites.js";
 import { clusterScans, locatePlant, type CompScan, type PlantLocated } from "../shared/scanLocate.js";
 
 /** One recorded position on a surface. */
@@ -299,7 +300,7 @@ export function scheduleSaveSurfaceMarks(data: SurfaceMarksFile): void {
     pending = null;
     const d = pendingData;
     pendingData = null;
-    if (d) saveSurfaceMarks(d);
+    if (d) writeUnlessReplaying("surface-marks", () => saveSurfaceMarks(d));
   }, SAVE_DEBOUNCE_MS);
   pending.unref?.();
 }

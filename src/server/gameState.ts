@@ -400,6 +400,8 @@ export class GameStateStore extends GameStateSessionFields {
     if (!n) return;
     this.visitedSystems.set(systemAddress, n);
     this.visitedSystemNames = null;
+    const name = n.toLowerCase();
+    if (this.visitedAddressByName && !this.visitedAddressByName.has(name)) this.visitedAddressByName.set(name, systemAddress);
   }
 
   setViewingSystemAddress(systemAddress: number | null): void {

@@ -14,6 +14,8 @@ export interface AchievementWatch {
   prime(): void;
   /** After a live line: the achievements whose step went up since the last look. */
   check(): AchievementDTO[];
+  /** The history was read anew: the steps as they stand now, none of them news. */
+  retake(): void;
 }
 
 export function createAchievementWatch(opts: {
@@ -25,13 +27,19 @@ export function createAchievementWatch(opts: {
   let steps: Map<string, number> | null = null;
   let seen = "";
   const take = (list: AchievementDTO[]) => new Map(list.map((a) => [a.id, a.step]));
+  const prime = () => {
+    if (steps) return;
+    const list = opts.read();
+    if (!list) return;
+    steps = take(list);
+    seen = opts.version();
+  };
   return {
-    prime() {
-      if (steps) return;
-      const list = opts.read();
-      if (!list) return;
-      steps = take(list);
-      seen = opts.version();
+    prime,
+    retake() {
+      if (!steps) return;
+      steps = null;
+      prime();
     },
     check() {
       if (!steps) return [];

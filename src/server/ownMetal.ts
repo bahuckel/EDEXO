@@ -94,7 +94,7 @@ const outsideTableYear = (iso: string | undefined): boolean =>
 
 let cache: { key: string; sums: Map<string, OwnMetalSums> } | null = null;
 /** His own reading per boxel, kept while he has visited the same number of its systems. */
-const mineMemo = new Map<string, { visits: number; metal: BoxelMetal | null }>();
+const mineMemo = new Map<string, { history: number; visits: number; metal: BoxelMetal | null }>();
 /** Each pass spends at most this long on boxels not read yet; the rest are read on later passes. */
 const NEW_BOXELS_MS = 400;
 
@@ -104,7 +104,7 @@ const NEW_BOXELS_MS = 400;
  */
 export function ownMetalSums(store: GameStateStore, root: string, clock: () => number = () => performance.now()): Map<string, OwnMetalSums> {
   // A sale moves scans from live to sold (soldExplorationBySystem); a system finished adds to the complete set.
-  const key = `${root}|${store.visitedSystems.size}|${store.honkBodyCountBySystem.size}|${store.soldExplorationBySystem.size}|${store.fssAllBodiesCompleteSystems.size}`;
+  const key = `${root}|${store.historyRevision}|${store.visitedSystems.size}|${store.honkBodyCountBySystem.size}|${store.soldExplorationBySystem.size}|${store.fssAllBodiesCompleteSystems.size}`;
   if (cache && cache.key === key) return cache.sums;
   const started = clock();
   let partial = false;
@@ -135,7 +135,7 @@ export function ownMetalSums(store: GameStateStore, root: string, clock: () => n
     if (!metal) {
       const mates = byBoxel.get(b.prefix) ?? [];
       const had = mineMemo.get(b.prefix);
-      if (had && had.visits === mates.length) metal = had.metal;
+      if (had && had.history === store.historyRevision && had.visits === mates.length) metal = had.metal;
       else if (clock() - started > NEW_BOXELS_MS) {
         partial = true;
         continue;
@@ -153,7 +153,7 @@ export function ownMetalSums(store: GameStateStore, root: string, clock: () => n
           const f = scansMetalFactor(b.prefix, Math.max(b.index ?? 0, ...scans.keys()), null, scans);
           mine = f?.factor != null && f.witnesses > 0 ? { factor: f.factor, witnesses: f.witnesses, from: "scan" } : null;
         }
-        mineMemo.set(b.prefix, { visits: mates.length, metal: mine });
+        mineMemo.set(b.prefix, { history: store.historyRevision, visits: mates.length, metal: mine });
         metal = mine;
       }
     }

@@ -46,6 +46,8 @@ export class GameStateJournalFields {
 
   /** Lazily built from {@link visitedSystems}; invalidated whenever that map changes. */
   visitedSystemNames: Set<string> | null = null;
+  /** {@link visitedSystems} the other way round, by lower-case name: made at the first sale, kept up from then on. */
+  visitedAddressByName: Map<string, number> | null = null;
   /**
    * Merged `Scan` rows for bodies in-system (basic + detailed) for system map / exploration estimates.
    * Key: `${systemAddress}:${bodyId}` (not cleared on jump — keyed by address).
@@ -93,6 +95,11 @@ export class GameStateJournalFields {
 
   /** Moves each time the store is emptied to be read again: work that ran across it has seen half a store. */
   timesEmptied = 0;
+  /**
+   * Moves when the whole history was exchanged for one read anew (journalRebuild.ts): the same systems and bodies, with
+   * more or better figures. What is worked out from them and kept by their numbers alone has this in its key.
+   */
+  historyRevision = 0;
 
   /** Moves when a scan, on foot or by the composition scanner, names a species on a body (ownFinds.ts). */
   organicLocksRevision = 0;

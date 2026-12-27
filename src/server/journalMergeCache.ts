@@ -39,7 +39,7 @@ function packPayload(bytes: Buffer): Promise<Buffer> {
     ? zstdCompressAsync(bytes, { params: { [zlib.constants.ZSTD_c_compressionLevel]: 3 } })
     : gzipAsync(bytes, { level: 6 });
 }
-import { JOURNAL_MERGE_CACHE_FORMAT, type JournalMergeCachePayload } from "./gameState.js";
+import { JOURNAL_MERGE_CACHE_FORMAT, OLDEST_FORMAT_TO_OPEN, type JournalMergeCachePayload } from "./journalMergePayload.js";
 import type { JournalHistoryPreset } from "../shared/journalHistoryPreset.js";
 import { projectLocalJournalMergeCacheDir, resolveJournalMergeCacheRoot } from "./paths.js";
 
@@ -52,7 +52,7 @@ const JOURNAL_CACHE_FILE_VERSION = 2;
 
 export type JournalFileFingerprint = { baseName: string; size: number; mtimeMs: number };
 
-type JournalMergeMetaFile = {
+export type JournalMergeMetaFile = {
   version: typeof JOURNAL_CACHE_FILE_VERSION;
   journalDir: string;
   files: JournalFileFingerprint[];
@@ -78,10 +78,13 @@ export type JournalCacheLoadResult =
       loadedFromLegacy: boolean;
       /** Written in an older encoding: saved again in this one, so only one start pays for reading it. */
       older: boolean;
+      /** An older version's copy (only when asked for): good to open with, never to save as this version's. */
+      outdated: boolean;
     };
 
 type PrepareFromDirResult =
-  { hit: false } | { hit: true; payload: JournalMergeCachePayload; steps: JournalCacheReplayStep[]; older: boolean };
+  | { hit: false }
+  | { hit: true; payload: JournalMergeCachePayload; steps: JournalCacheReplayStep[]; older: boolean; outdated: boolean };
 
 function journalMergeMetaPathInDir(cacheDir: string): string {
   return path.join(cacheDir, "journal-merge.meta.json");
@@ -119,7 +122,8 @@ export async function buildJournalFileManifest(fullPaths: string[]): Promise<Jou
   return out;
 }
 
-function buildReplaySteps(
+/** What of the journals `m` a copy made of `c` has not read yet; null when it was made of other journals. */
+export function buildReplaySteps(
   c: JournalFileFingerprint[],
   m: JournalFileFingerprint[],
   paths: string[],
@@ -172,6 +176,7 @@ async function tryPrepareJournalCacheLoadFromDir(
   orderedFullPaths: string[],
   manifest: JournalFileFingerprint[],
   journalHistoryPreset: JournalHistoryPreset,
+  outdatedToo: boolean,
 ): Promise<PrepareFromDirResult> {
   if (manifest.length === 0 || orderedFullPaths.length !== manifest.length) {
     return { hit: false };
@@ -188,10 +193,12 @@ async function tryPrepareJournalCacheLoadFromDir(
     } catch {
       return { hit: false };
     }
+    const outdated =
+      outdatedToo && meta.payloadFormat >= OLDEST_FORMAT_TO_OPEN && meta.payloadFormat < JOURNAL_MERGE_CACHE_FORMAT;
     if (
       meta.version !== JOURNAL_CACHE_FILE_VERSION ||
       !meta.files?.length ||
-      meta.payloadFormat !== JOURNAL_MERGE_CACHE_FORMAT ||
+      !(meta.payloadFormat === JOURNAL_MERGE_CACHE_FORMAT || outdated) ||
       !isReadableCacheEncoding(meta.payloadEncoding)
     ) {
       return { hit: false };
@@ -206,21 +213,19 @@ async function tryPrepareJournalCacheLoadFromDir(
     if (!existsSync(payloadPath)) return { hit: false };
     let payload: JournalMergeCachePayload;
     try {
-      const raw = await readPayloadBytes(payloadPath);
-      const decoded = perfTime("boot.mergeCacheParse", () => {
-        const doc = raw === null ? null : deserializePayload(raw);
-        return doc === null ? null : decodeJournalMergeCache(doc);
-      });
+      const decoded = await unpackPayload(await fsp.readFile(payloadPath));
       if (!decoded) return { hit: false };
       payload = decoded;
     } catch {
       return { hit: false };
     }
-    if (payload.format !== JOURNAL_MERGE_CACHE_FORMAT) return { hit: false };
+    if (payload.format !== meta.payloadFormat) return { hit: false };
     // An already-poisoned cache from a build before the write guard: rebuild instead of restoring it.
     if (payloadIsEmptyHistory(payload)) return { hit: false };
+    // The store takes this version's shape alone; what an older one lacks reads as not known.
+    payload.format = JOURNAL_MERGE_CACHE_FORMAT;
 
-    return { hit: true, payload, steps, older: meta.payloadEncoding !== JOURNAL_MERGE_CACHE_ENCODING };
+    return { hit: true, payload, steps, older: meta.payloadEncoding !== JOURNAL_MERGE_CACHE_ENCODING, outdated };
   }
 
   if (existsSync(legacySinglePath)) {
@@ -247,7 +252,7 @@ async function tryPrepareJournalCacheLoadFromDir(
       if (docPreset !== journalHistoryPreset) return { hit: false };
       const steps = buildReplaySteps(doc.files, manifest, orderedFullPaths);
       if (steps === null) return { hit: false };
-      return { hit: true, payload: doc.payload, steps, older: true };
+      return { hit: true, payload: doc.payload, steps, older: true, outdated: false };
     } catch {
       return { hit: false };
     }
@@ -266,7 +271,11 @@ export async function tryPrepareJournalCacheLoad(
   orderedFullPaths: string[],
   manifest: JournalFileFingerprint[],
   journalHistoryPreset: JournalHistoryPreset,
+  /** An older version's copy will do: the caller has the journals read again. */
+  outdatedToo = false,
 ): Promise<JournalCacheLoadResult> {
+  // A save under way finishes first: its two files change one after the other.
+  await saveChain;
   const persistentDir = resolveJournalMergeCacheRoot();
   const a = await tryPrepareJournalCacheLoadFromDir(
     persistentDir,
@@ -274,10 +283,9 @@ export async function tryPrepareJournalCacheLoad(
     orderedFullPaths,
     manifest,
     journalHistoryPreset,
+    outdatedToo,
   );
-  if (a.hit) {
-    return { hit: true, payload: a.payload, steps: a.steps, loadedFromLegacy: false, older: a.older };
-  }
+  if (a.hit) return { ...a, loadedFromLegacy: false };
 
   const legacyDir = projectLocalJournalMergeCacheDir(projectRoot);
   const b = await tryPrepareJournalCacheLoadFromDir(
@@ -286,31 +294,20 @@ export async function tryPrepareJournalCacheLoad(
     orderedFullPaths,
     manifest,
     journalHistoryPreset,
+    outdatedToo,
   );
-  if (b.hit) {
-    return { hit: true, payload: b.payload, steps: b.steps, loadedFromLegacy: true, older: b.older };
-  }
+  if (b.hit) return { ...b, loadedFromLegacy: true };
 
   return { hit: false };
 }
 
-/** The payload file's bytes, unpacked off the main thread (zstd or gzip, by its first bytes); null when unreadable. */
-async function readPayloadBytes(filePath: string): Promise<Buffer | null> {
+/** The payload in a file's bytes, unpacked off the main thread (zstd or gzip, by its first bytes); null when unreadable. */
+export async function unpackPayload(packed: Buffer): Promise<JournalMergeCachePayload | null> {
   try {
-    const packed = await fsp.readFile(filePath);
-    if (packed.length >= 4 && packed.readUInt32LE(0) === ZSTD_MAGIC) {
-      return zstdDecompressAsync ? await zstdDecompressAsync(packed) : null;
-    }
-    return await gunzipAsync(packed);
-  } catch {
-    return null;
-  }
-}
-
-/** Returns null when the bytes are not a readable container. */
-function deserializePayload(bytes: Buffer): unknown | null {
-  try {
-    return deserialize(bytes);
+    const zstd = packed.length >= 4 && packed.readUInt32LE(0) === ZSTD_MAGIC;
+    if (zstd && !zstdDecompressAsync) return null;
+    const bytes = await (zstd ? zstdDecompressAsync! : gunzipAsync)(packed);
+    return perfTime("boot.mergeCacheParse", () => decodeJournalMergeCache(deserialize(bytes)));
   } catch {
     return null;
   }
@@ -364,6 +361,58 @@ function payloadIsEmptyHistory(p: JournalMergeCachePayload): boolean {
 /** Saves run one at a time: two would share the temp file names. */
 let saveChain: Promise<void> = Promise.resolve();
 
+/** The two files of a journal cache before they are written. */
+export type JournalMergeCacheFiles = { meta: JournalMergeMetaFile; packed: Buffer };
+
+/** The store as it is now, not yet compressed; null when there is nothing worth keeping. Throws when it cannot be written out. */
+function snapshotForCache(
+  journalDirNorm: string,
+  manifest: JournalFileFingerprint[],
+  store: GameStateStore,
+  journalHistoryPreset: JournalHistoryPreset,
+): { meta: JournalMergeMetaFile; bytes: Buffer } | null {
+  if (manifest.length === 0) return null;
+  const payload = store.serializeJournalMergePayload();
+  // Writing this would poison every later boot — see `payloadIsEmptyHistory`.
+  if (payloadIsEmptyHistory(payload)) return null;
+  const meta: JournalMergeMetaFile = {
+    version: JOURNAL_CACHE_FILE_VERSION,
+    journalDir: path.normalize(journalDirNorm),
+    files: [...manifest],
+    payloadFormat: JOURNAL_MERGE_CACHE_FORMAT,
+    payloadEncoding: JOURNAL_MERGE_CACHE_ENCODING,
+    journalHistoryPreset,
+  };
+  return { meta, bytes: serialize(encodeJournalMergeCache(payload)) };
+}
+
+/** The store as a journal cache, for another thread to take over and write ({@link writeJournalMergeCache}). */
+export async function packJournalMergeCache(
+  journalDirNorm: string,
+  manifest: JournalFileFingerprint[],
+  store: GameStateStore,
+  journalHistoryPreset: JournalHistoryPreset,
+): Promise<JournalMergeCacheFiles | null> {
+  const s = snapshotForCache(journalDirNorm, manifest, store, journalHistoryPreset);
+  return s && { meta: s.meta, packed: await packPayload(s.bytes) };
+}
+
+/** Writes a journal cache after the saves before it. Resolves when the files are in place; never rejects. */
+export function writeJournalMergeCache(
+  files: () => Promise<JournalMergeCacheFiles>,
+  projectRoot: string,
+): Promise<void> {
+  const run = saveChain.then(async () => {
+    try {
+      await writeJournalMergeCacheFiles(await files(), projectRoot);
+    } catch {
+      /* non-fatal */
+    }
+  });
+  saveChain = run;
+  return run;
+}
+
 /**
  * Snapshot the store now (synchronously, so the cache is one consistent moment), then compress and
  * write it without holding the main thread. Resolves when the files are in place; never rejects.
@@ -375,39 +424,22 @@ export function saveJournalMergeCache(
   projectRoot: string,
   journalHistoryPreset: JournalHistoryPreset,
 ): Promise<void> {
-  if (manifest.length === 0) return Promise.resolve();
-  let bytes: Buffer;
-  let meta: JournalMergeMetaFile;
+  let s: ReturnType<typeof snapshotForCache>;
   try {
-    const payload = store.serializeJournalMergePayload();
-    // Writing this would poison every later boot — see `payloadIsEmptyHistory`.
-    if (payloadIsEmptyHistory(payload)) return Promise.resolve();
-    meta = {
-      version: JOURNAL_CACHE_FILE_VERSION,
-      journalDir: path.normalize(journalDirNorm),
-      files: [...manifest],
-      payloadFormat: JOURNAL_MERGE_CACHE_FORMAT,
-      payloadEncoding: JOURNAL_MERGE_CACHE_ENCODING,
-      journalHistoryPreset,
-    };
-    bytes = serialize(encodeJournalMergeCache(payload));
+    s = snapshotForCache(journalDirNorm, manifest, store, journalHistoryPreset);
   } catch {
     return Promise.resolve(); // non-fatal
   }
-  const run = saveChain.then(() => writeJournalMergeCacheFiles(bytes, meta, projectRoot));
-  saveChain = run;
-  return run;
+  if (!s) return Promise.resolve();
+  const { meta, bytes } = s;
+  return writeJournalMergeCache(async () => ({ meta, packed: await packPayload(bytes) }), projectRoot);
 }
 
 /**
  * Writes journal merge cache under user data (survives rebuilds). Clears project-local cache
  * so stale duplicates are not left next to `resources/`.
  */
-async function writeJournalMergeCacheFiles(
-  bytes: Buffer,
-  meta: JournalMergeMetaFile,
-  projectRoot: string,
-): Promise<void> {
+async function writeJournalMergeCacheFiles({ meta, packed }: JournalMergeCacheFiles, projectRoot: string): Promise<void> {
   try {
     const dir = resolveJournalMergeCacheRoot();
     mkdirSync(dir, { recursive: true });
@@ -416,7 +448,7 @@ async function writeJournalMergeCacheFiles(
     const payloadTmp = `${payloadPath}.${process.pid}.tmp`;
     const metaTmp = `${metaPath}.${process.pid}.tmp`;
     try {
-      await fsp.writeFile(payloadTmp, await packPayload(bytes));
+      await fsp.writeFile(payloadTmp, packed);
       await fsp.writeFile(metaTmp, JSON.stringify(meta), "utf8");
       /*
         A payload must never sit beside another save's meta: the replay steps come from the meta, and

@@ -4,29 +4,15 @@
  * file the worker has open). When there is no worker file to start (a test run, the console builds) or the worker
  * fails, the request runs here in the server's own thread instead, as before.
  */
-import { existsSync } from "node:fs";
-import path from "node:path";
 import { Worker } from "node:worker_threads";
 import type { FinderResult } from "../shared/finder.js";
 import { onFinderIndexClear } from "./finderIndex.js";
 import type { FinderRef } from "./finderSearch.js";
 import { closeFinderWorkerIndex, handleFinderRequest, type FinderWorkerRequest } from "./finderWorker.js";
 import { errorText } from "./errorText.js";
+import { workerFile } from "./workerFile.js";
 
-/** Where this code runs from: build/app.cjs's folder in the app, src/server under tsx. */
-function ownDir(): string {
-  if (typeof __dirname === "string" && __dirname.length > 0) return __dirname;
-  return process.argv[1] ? path.dirname(process.argv[1]) : process.cwd();
-}
-
-/** The worker's file beside the server: the bundle's (scripts/bundle.mjs) or the source under tsx. */
-export function finderWorkerFile(dir = ownDir()): string | null {
-  for (const name of ["finder-worker.cjs", "finderWorker.ts"]) {
-    const p = path.join(dir, name);
-    if (existsSync(p)) return p;
-  }
-  return null;
-}
+export const finderWorkerFile = (dir?: string): string | null => workerFile("finder-worker.cjs", "finderWorker.ts", dir);
 
 /** The worker could not take the request or broke under it: the caller runs it in-process instead. */
 class WorkerGone extends Error {}

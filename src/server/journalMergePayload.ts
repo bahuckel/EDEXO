@@ -160,6 +160,13 @@ export type SoldTally = { credits: number; items: number; sales: number; lastAt:
 */
 export const JOURNAL_MERGE_CACHE_FORMAT = 56;
 
+/**
+ * The oldest format a start still opens, to show the app at once while the journals are read again beside it
+ * (journalRebuild.ts): what a newer format added or put right is missing or wrong until then, the rest is as it was.
+ * 45 is 1.3.9's. A format whose old figures must not be seen even for that moment moves this up to itself.
+ */
+export const OLDEST_FORMAT_TO_OPEN = 45;
+
 /** Serializable journal-derived slice of {@link GameStateStore} (not user prefs). */
 export type JournalMergeCachePayload = {
   format: number;

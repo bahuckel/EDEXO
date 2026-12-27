@@ -38,6 +38,9 @@ const NOT_CACHED = new Set([
   // A counter the Engineering tab watches (1.4.7): this run's changes, the state itself is cached.
   "engineeringRev",
   "timesEmptied",
+  // How often the history was exchanged, and an index the first sale makes from the visited systems.
+  "historyRevision",
+  "visitedAddressByName",
   "organicLocksRevision",
   // The hyperspace jump under way (HUD jump view, 2026-12-10): session only on purpose; lines after the cache replay it.
   "hyperspaceJump",

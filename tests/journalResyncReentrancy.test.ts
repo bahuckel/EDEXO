@@ -174,6 +174,64 @@ describe("the watcher", () => {
   });
 });
 
+describe("a watcher held still", () => {
+  const line = (n: number) => `${JSON.stringify({ event: "Music", n })}\r\n`;
+  const begin = (file: string, live: number[], resync = async () => {}) =>
+    startJournalWatcher(
+      dir,
+      (l) => void live.push((l as unknown as { n: number }).n),
+      resync,
+      { path: file, size: 0 },
+      () => ({ minFileStartUtcMs: null }),
+      () => 100,
+    );
+
+  it("tells the byte after the last line it applied, applies none meanwhile, and goes on from there", async () => {
+    const file = path.join(dir, logName("2026-09-18T100000"));
+    // The third line is all there but for its line break: not applied yet, so not counted either.
+    writeFileSync(file, line(1) + line(2) + line(3).trimEnd());
+    const live: number[] = [];
+    watcher = begin(file, live);
+    await expect.poll(() => live).toEqual([1, 2]);
+    let at = -1;
+    const held = await watcher.hold(async (seed) => {
+      at = seed.size;
+      appendFileSync(file, "\r\n" + line(4));
+      await wait(400);
+      expect(live).toEqual([1, 2]);
+    });
+    expect([held, at]).toEqual([true, Buffer.byteLength(line(1) + line(2))]);
+    await expect.poll(() => live, { timeout: 3000 }).toEqual([1, 2, 3, 4]);
+  });
+
+  it("starts no resync until it is let go, then the one that was due", async () => {
+    const file = path.join(dir, logName("2026-09-18T100000"));
+    writeFileSync(file, "");
+    let resyncs = 0;
+    watcher = begin(file, [], async () => void resyncs++);
+    await wait(150);
+    await watcher.hold(async () => {
+      writeFileSync(path.join(dir, logName("2026-09-18T110000")), "");
+      await wait(400);
+      expect(resyncs).toBe(0);
+    });
+    await expect.poll(() => resyncs, { timeout: 3000 }).toBe(1);
+  });
+
+  it("goes on after work that failed, and runs none once closed", async () => {
+    const file = path.join(dir, logName("2026-09-18T100000"));
+    writeFileSync(file, "");
+    const live: number[] = [];
+    watcher = begin(file, live);
+    await expect(watcher.hold(async () => Promise.reject(new Error("no")))).rejects.toThrow("no");
+    appendFileSync(file, line(1));
+    await expect.poll(() => live, { timeout: 3000 }).toEqual([1]);
+    await watcher.close();
+    expect(await watcher.hold(async () => void live.push(99))).toBe(false);
+    expect(live).toEqual([1]);
+  });
+});
+
 describe("serialising the resync itself", () => {
   /**
    * The bootstrap's guard, reproduced exactly: callers share the in-flight promise rather than

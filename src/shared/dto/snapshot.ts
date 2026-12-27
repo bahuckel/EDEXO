@@ -48,6 +48,8 @@ export interface AppSnapshot {
   journalPath: string | null;
   /** How many Journal.*.log files were merged (oldest → newest) */
   journalFileCount: number;
+  /** An update opened with the last version's figures; every log is being read again beside the app (journalRebuild.ts). */
+  journalRebuilding?: boolean;
   journalDir: string;
   /** False if the configured journal folder is missing or not a directory. */
   journalDirConfiguredOk: boolean;

@@ -80,6 +80,7 @@ const systemNameCollator = new Intl.Collator(undefined, { sensitivity: "base" })
 
 function journalSystemsSignature(store: GameStateStore): string {
   return [
+    store.historyRevision,
     store.visitedSystems.size,
     store.bodies.size,
     store.explorationScans.size,

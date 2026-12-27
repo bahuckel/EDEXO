@@ -16,16 +16,27 @@ import { noteShipLine } from "./eyeHeight.js";
 
 const FOOT_JOURNAL_BUFFER_MAX = 600;
 
-/** Append after each `apply` (in `finally`) so the buffer contains only lines **before** the next event. */
+/**
+ * Append after each `apply` (in `finally`) so the buffer contains only lines **before** the next event. It is cut back
+ * once it holds twice as many as count: moving them all up at every line took a tenth of a whole history's reading.
+ */
 export function appendFootJournalContext(store: GameStateStore, line: JournalLine): void {
-  store.footJournalContextBuffer.push(line);
-  const over = store.footJournalContextBuffer.length - FOOT_JOURNAL_BUFFER_MAX;
-  if (over > 0) store.footJournalContextBuffer.splice(0, over);
+  const b = store.footJournalContextBuffer;
+  b.push(line);
+  if (b.length >= 2 * FOOT_JOURNAL_BUFFER_MAX) b.splice(0, b.length - FOOT_JOURNAL_BUFFER_MAX);
 }
+
+/** The lines that count: the last {@link FOOT_JOURNAL_BUFFER_MAX}. */
+export function footJournalContext(store: GameStateStore): JournalLine[] {
+  return store.footJournalContextBuffer.slice(-FOOT_JOURNAL_BUFFER_MAX);
+}
+
+const oldestThatCounts = (store: GameStateStore): number =>
+  Math.max(0, store.footJournalContextBuffer.length - FOOT_JOURNAL_BUFFER_MAX);
 
 /** Nearest prior journal line (same system + body id) that carries a `Body` or `BodyName` string. */
 export function findRecentJournalBodyName(store: GameStateStore, systemAddress: number, bodyId: number): string | null {
-  for (let i = store.footJournalContextBuffer.length - 1; i >= 0; i--) {
+  for (let i = store.footJournalContextBuffer.length - 1, oldest = oldestThatCounts(store); i >= oldest; i--) {
     const jl = store.footJournalContextBuffer[i]!;
     if (!journalLineMatchesBodyIds(jl, systemAddress, bodyId)) continue;
     const nm = journalLineBodyDisplayName(jl);
@@ -36,7 +47,7 @@ export function findRecentJournalBodyName(store: GameStateStore, systemAddress: 
 
 /** Nearest prior line in the same system with a non-empty `StarSystem` string. */
 export function findRecentJournalStarSystem(store: GameStateStore, systemAddress: number): string | null {
-  for (let i = store.footJournalContextBuffer.length - 1; i >= 0; i--) {
+  for (let i = store.footJournalContextBuffer.length - 1, oldest = oldestThatCounts(store); i >= oldest; i--) {
     const jl = store.footJournalContextBuffer[i]!;
     if (typeof jl.SystemAddress !== "number" || jl.SystemAddress !== systemAddress) continue;
     const ss = jl.StarSystem;

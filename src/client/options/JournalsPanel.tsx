@@ -105,7 +105,12 @@ export function JournalsPanel({ snap, compare }: { snap: AppSnapshot; compare: b
       </OptionGroup>
       <OptionGroup title="This install" testId="options-install">
         <OptionRow label="Journal" note={<code>{file}</code>}>
-          {snap.journalFileCount > 0 ? <span className="opt-row__note">{snap.journalFileCount.toLocaleString("en-US")} logs read</span> : null}
+          {snap.journalFileCount > 0 ? (
+            <span className="opt-row__note">
+              {snap.journalFileCount.toLocaleString("en-US")} logs{" "}
+              {snap.journalRebuilding ? "being read again for this version, figures may still change" : "read"}
+            </span>
+          ) : null}
         </OptionRow>
         {snap.lastJournalEventIso ? <OptionRow label="Last event read" note={`${snap.lastJournalEventIso.slice(0, 16).replace("T", " ")} UTC`} /> : null}
         {compare ? <OptionRow label="Species known" note={snap.speciesCount} /> : null}

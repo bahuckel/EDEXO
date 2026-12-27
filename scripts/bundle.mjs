@@ -78,6 +78,22 @@ await esbuild.build({
 });
 console.info("Wrote build/finder-worker.cjs");
 
+/*
+  The worker thread that reads every journal again beside the running app after an update (src/server/journalRebuild.ts
+  starts it). Without it the server reads them itself, behind the loading screen.
+*/
+await esbuild.build({
+  entryPoints: ["src/server/journalRebuildWorker.ts"],
+  bundle: true,
+  platform: "node",
+  target: "node22",
+  format: "cjs",
+  outfile: "build/journal-rebuild.cjs",
+  logLevel: "info",
+  ...lean,
+});
+console.info("Wrote build/journal-rebuild.cjs");
+
 /**
  * Start the thing we just built and wait for it to say it is listening.
  *

@@ -77,6 +77,7 @@ export function createSnapshotAndPush(ctx: BootContext): void {
         ctx.journal.bootProgress(),
         sessionLog.toDto(),
       );
+      if (ctx.journal.rebuilding()) snap.journalRebuilding = true;
       // What the journal store does not hold: notices, the NSP card, the neutron route, the FSD, bookmarks (snapshotExtras.ts).
       addSnapshotExtras(snap, { store, notices, neutronLive, shipHere, bookmarks, commanderWatch, mainStarTypeOf });
       // The system on show, filled in from Spansh where his own scans lack bodies (owner 2026-12-05; remoteSystemView.ts:
