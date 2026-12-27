@@ -14,7 +14,7 @@ const lines = readFileSync("tests/fixtures/journal-variety/Journal.2026-09-01T10
   .map((l) => JSON.parse(l) as JournalLine);
 
 const payload = (st: GameStateStore) =>
-  JSON.parse(JSON.stringify(st.serializeJournalMergePayload())) as Record<string, unknown>;
+  structuredClone(st.serializeJournalMergePayload()) as Record<string, unknown>;
 
 function diff(a: Record<string, unknown>, b: Record<string, unknown>): string[] {
   const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];

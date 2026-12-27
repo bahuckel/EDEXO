@@ -32,7 +32,7 @@ const DATA_CHECK_AFTER_BOOT_MS = 20_000;
 /** Starts the boot that runs once the server listens; `ready` settles with the listener, `booted` after the boot. */
 export function startBootRun(ctx: BootContext): { ready: Promise<void>; booted: Promise<void> } {
   const { store, journal, statusPoller, commanderWatch, procgenChecks, savedBoxels, projectRoot, pushFlush, push } = ctx;
-  const { bindHost, port, lanExposed, lanUrlsWithKey } = ctx;
+  const { bindHost, port, lanExposed, lanLinks } = ctx;
   const { shouldOpenMainUI, quietConsole, useShellLauncher } = ctx.cli;
 
   let readyResolve!: () => void;
@@ -65,9 +65,9 @@ export function startBootRun(ctx: BootContext): { ready: Promise<void>; booted: 
         console.info(`ED Exo Compare — journal dir: ${ctx.journalDir}`);
         console.info(`HTTP + WS: ${url}`);
         if (lanExposed) {
-          const lan = lanUrlsWithKey();
+          const lan = lanLinks();
           if (lan.length) {
-            console.info("On your phone (same Wi‑Fi):", lan.join("  "));
+            console.info("On your phone (same Wi‑Fi):", lan.map((n) => `${n.name} ${n.url}`).join("  "));
             console.info(
               "Other devices need the ?k= access key in that link; this PC never does. " +
                 `Key file: ${resolveLanKeyPath()}`,

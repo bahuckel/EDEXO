@@ -194,7 +194,7 @@ export function createJournalServices(ctx: BootContext): void {
     lanKeyRequired: ctx.lanKey != null,
     lanToggle: ctx.cli.lanToggle === true,
     portNote: portMovedNote(ctx.portMovedFrom, ctx.port),
-    lanUrlsWithKey: ctx.lanUrlsWithKey,
+    lanLinks: ctx.lanLinks,
   });
 
   async function applyNewJournalDirectory(nextRaw: string): Promise<{ ok: boolean; error?: string }> {

@@ -269,14 +269,9 @@ export class GameStateStore extends GameStateSessionFields {
   /** Patch the index after writes made while it was fresh, instead of rebuilding it (gameStateScanIndex.ts). */
   patchScanIndex(
     wasFresh: boolean,
-    ops: ReadonlyArray<{ kind: "live" | "sold"; rec: ExplorationScanRecord; drop?: boolean }>,
+    ops: ReadonlyArray<{ rec: ExplorationScanRecord; drop?: boolean }>,
   ): void {
     scanIndexFns.patchScanIndex(this, wasFresh, ops);
-  }
-
-  /** The sold archive was read after the index was built without it: the next read rebuilds (lazySoldScans.ts). */
-  dropScanIndex(): void {
-    this.scanIndexMemo = null;
   }
 
   orbitParentKey(): string {
@@ -298,9 +293,14 @@ export class GameStateStore extends GameStateSessionFields {
     return scanIndexFns.liveScansInSystem(this, systemAddress);
   }
 
-  /** This system's sold-archive scan records (physics kept after a sale). */
+  /** This system's sold-archive scan records (physics kept after a sale). Read-only. */
   soldScansInSystem(systemAddress: number): readonly ExplorationScanRecord[] {
-    return scanIndexFns.soldScansInSystem(this, systemAddress);
+    return this.soldExplorationScans.inSystem(systemAddress);
+  }
+
+  /** Something worked out from all of a system's scans, kept while they are all sold (packedSoldScans.ts `fact`). */
+  scanFact<T>(systemAddress: number, name: string, work: (rows: readonly ExplorationScanRecord[]) => T): T {
+    return scanIndexFns.scanFact(this, systemAddress, name, work);
   }
 
   /**

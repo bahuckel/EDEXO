@@ -102,7 +102,11 @@ export function registerJumponiumRoutes(app: express.Express, opts: HttpServerOp
           store,
           key,
           bodies: ownJumpBodies(
-            [...store.explorationScans.values(), ...store.soldExplorationScans.values()],
+            // One at a time: a list of every sold scan is what packing them saves (packedSoldScans.ts).
+            (function* () {
+              yield* store.explorationScans.values();
+              yield* store.soldExplorationScans.values();
+            })(),
             (a) => store.systemPositions.get(a),
           ),
         };

@@ -22,9 +22,10 @@
  * Result on the reference history: **20.8 MB → 15.1 MB (27% smaller)**, same data. The file is
  * then written through the v8+gzip container in journalMergeCache.ts, landing at ~3 MB.
  */
-import { serialize } from "node:v8";
+import { deserialize } from "node:v8";
 import type { BodyExoState, PlanetScan } from "../shared/types.js";
 import type { JournalMergeCachePayload } from "./gameState.js";
+import { splitSoldLists } from "./soldScanLists.js";
 
 /**
  * Bumped when the encoding changes; a mismatch makes the loader rebuild from the journals.
@@ -42,12 +43,16 @@ import type { JournalMergeCachePayload } from "./gameState.js";
  * fill them, and without them the screen quotes a stranger's medians.
  *
  * 6 writes the sold archive as one serialized blob with its count and systems (`soldScansBlob`), read after the first
- * push (lazySoldScans.ts, 1.4.4 §5b). Encoding 5 files still read (their rows load as before); older builds see 6 as a
+ * push. Encoding 5 files still read (their rows load as before); older builds see 6 as a
  * miss and rebuild from the journals, which is right: they would read an empty archive from it.
+ *
+ * 7 writes the sold archive as the store holds it, packed by system (packedSoldScans.ts), and the bodies leave out the
+ * lists those packs hold (soldScanLists.ts): a start copies the packs and reads nothing. Encodings 5 and 6 still read,
+ * as rows, and the first start with one saves it as 7.
  */
-export const JOURNAL_MERGE_CACHE_ENCODING = 6;
+export const JOURNAL_MERGE_CACHE_ENCODING = 7;
 /** Encodings the decoder still reads. */
-const READABLE_ENCODINGS = new Set<number>([5, JOURNAL_MERGE_CACHE_ENCODING]);
+const READABLE_ENCODINGS = new Set<number>([5, 6, JOURNAL_MERGE_CACHE_ENCODING]);
 /** Whether a cache written with encoding `n` still reads (the meta's check: no replay just for the upgrade). */
 export function isReadableCacheEncoding(n: unknown): boolean {
   return typeof n === "number" && READABLE_ENCODINGS.has(n);
@@ -102,7 +107,9 @@ function decodeCompositionPairs(v: unknown): CompositionPairs | undefined {
 }
 
 function encodeScan(scan: PlanetScan, body: BodyExoState): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...(scan as unknown as Record<string, unknown>) };
+  // A sold body's lists stay in its packed record: only which ones they are is written (soldScanLists.ts).
+  const { own: out, soldLists } = splitSoldLists(scan);
+  if (soldLists) out.soldLists = soldLists;
   // Only drop an identity field when it matches the parent record the decoder will read it from.
   if (out.BodyName === body.bodyName) delete out.BodyName;
   if (out.BodyID === body.bodyId) delete out.BodyID;
@@ -177,19 +184,10 @@ function decodeBody(key: string, raw: Record<string, unknown>): BodyExoState {
 }
 
 export function encodeJournalMergeCache(payload: JournalMergeCachePayload): EncodedJournalMergeCacheFile {
-  // The sold archive as one blob (encoding 6), unless the store handed back the one it never read.
-  const rows = payload.soldExplorationScans ?? [];
-  const soldScansBlob =
-    payload.soldScansBlob ??
-    (rows.length
-      ? { blob: serialize(rows), count: rows.length, systems: [...new Set(rows.map(([, r]) => r.systemAddress))] }
-      : undefined);
   return {
     enc: JOURNAL_MERGE_CACHE_ENCODING,
     payload: {
       ...payload,
-      ...(payload.soldExplorationScans ? { soldExplorationScans: [] } : {}),
-      ...(soldScansBlob ? { soldScansBlob } : {}),
       bodies: payload.bodies.map(([key, body]) => [key, encodeBody(key, body) as unknown as BodyExoState]),
     },
   };
@@ -200,8 +198,10 @@ export function decodeJournalMergeCache(doc: unknown): JournalMergeCachePayload 
   if (!doc || typeof doc !== "object") return null;
   const file = doc as Partial<EncodedJournalMergeCacheFile>;
   if (!isReadableCacheEncoding(file.enc) || !file.payload) return null;
-  const payload = file.payload;
+  // Encoding 6: the sold archive's rows as one serialized blob.
+  const { soldScansBlob, ...payload } = file.payload as JournalMergeCachePayload & { soldScansBlob?: { blob: Uint8Array } };
   if (!Array.isArray(payload.bodies)) return null;
+  if (soldScansBlob) payload.soldExplorationScans = deserialize(soldScansBlob.blob) as NonNullable<JournalMergeCachePayload["soldExplorationScans"]>;
   for (const entry of payload.bodies) {
     entry[1] = decodeBody(entry[0], entry[1] as unknown as Record<string, unknown>);
   }

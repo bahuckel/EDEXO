@@ -171,7 +171,7 @@ describe("system kind and the first-footfall bonus", () => {
     const s = new GameStateStore();
     s.apply(arrive({ Population: 0, ...faction }));
     const t = new GameStateStore();
-    expect(t.hydrateJournalMergePayload(JSON.parse(JSON.stringify(s.serializeJournalMergePayload())))).toBe(
+    expect(t.hydrateJournalMergePayload(structuredClone(s.serializeJournalMergePayload()))).toBe(
       true,
     );
     expect(t.systemKind(SA)).toBe("colonising");

@@ -31,9 +31,8 @@ import {
   type MaterialsReport,
 } from "../shared/ownerTrackers.js";
 import { fileMetalOf, gasGiantMetalOf, HELIUM_METAL_CODES, loadMetalTable, scansMetalFactor } from "./boxelMetal.js";
-import { systemHeliumOf } from "./boxelHelium.js";
 import { boxelArrivalScans } from "./boxelStars.js";
-import { arrivalStarScan } from "./snapshotSystemInfo.js";
+import { arrivalStarScan, heliumIn } from "./systemScanFacts.js";
 import { bodiesSeen, realScan } from "./procgenChecks.js";
 import { isDeveloperPopulatedSystem } from "./developerPopulatedSystems.js";
 import { resolveUserSettingsJsonPath } from "./paths.js";
@@ -85,13 +84,13 @@ const ownMemo = new Map<string, { visits: number; scans: number; metal: BoxelMet
 function ownReading(store: GameStateStore, g: BoxelGroup): BoxelMetal | null {
   const had = ownMemo.get(g.prefix);
   let scans = 0;
-  for (const [a] of g.mates) scans += store.liveScansInSystem(a).length + store.soldScansInSystem(a).length;
+  for (const [a] of g.mates) scans += store.liveScansInSystem(a).length + store.soldExplorationScans.countIn(a);
   if (had && had.visits === g.mates.length && had.scans === scans) return had.metal;
   let metal: BoxelMetal | null = null;
   if (HELIUM_METAL_CODES.includes(g.code)) {
     const he: number[] = [];
     for (const [a] of g.mates) {
-      const h = systemHeliumOf([...store.liveScansInSystem(a), ...store.soldScansInSystem(a)]);
+      const h = heliumIn(store, a);
       if (h != null) he.push(h);
     }
     metal = gasGiantMetalOf(he);

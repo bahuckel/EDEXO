@@ -387,6 +387,34 @@
   background: var(--accent-a20);
   color: var(--accent-bright);
 }
+.lookfor-list__row {
+  display: flex;
+}
+.lookfor-list__row .lookfor-list__item {
+  flex: 1;
+  min-width: 0;
+}
+.lookfor-list__also {
+  flex: none;
+  width: 1.9rem;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.lookfor-list__also:hover {
+  background: var(--accent-a20);
+  color: var(--accent-bright);
+}
+.lookfor-goods {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0.5rem;
+}
 .lookfor-list__variant {
   margin-right: 0.4rem;
   color: var(--accent-bright);
@@ -406,6 +434,10 @@
 .lookfor-offers {
   display: grid;
   gap: 0.1rem;
+}
+/* Several goods: a line each, or on a phone every one of them takes three. */
+.lookfor-offers--all {
+  white-space: nowrap;
 }
 @container (min-width: 46rem) {
   .lookfor__cols {

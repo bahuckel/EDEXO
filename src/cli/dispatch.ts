@@ -9,6 +9,7 @@ import { basename } from "node:path";
 import { CliClient, describeFailure, normalizeTarget, type CliTarget } from "./client.js";
 import { renderHelpIndex, renderHelpTopic, resolveCommand } from "./commands.js";
 import { HUD_SECTION_KEYS } from "../shared/hudSections.js";
+import type { LanLink } from "../shared/lanLinks.js";
 
 /**
  * The HUD's section names and the words people use for them, as the overlay files are actually
@@ -282,12 +283,12 @@ export async function dispatch(line: string, ctx: DispatchContext): Promise<stri
     case "network": {
       const r = await client.get("/api/state");
       if (!r.ok) return fail(r);
-      const s = r.body as { bindHost?: string; port?: number; lanUrls?: string[]; mode?: string };
+      const s = r.body as { bindHost?: string; port?: number; lanLinks?: LanLink[]; mode?: string };
       const out = [
         `target      ${client.current.base}${client.current.own ? "   (this console's own server)" : ""}`,
         `bound       ${s.bindHost}:${s.port}  (${s.mode})`,
       ];
-      if (s.lanUrls?.length) out.push("on the LAN:", ...s.lanUrls.map((u) => `  ${u}`));
+      if (s.lanLinks?.length) out.push("for other devices:", ...s.lanLinks.map((n) => `  ${n.name.padEnd(10)} ${n.url}`));
       else out.push("LAN        off — this instance is loopback only");
       return out;
     }

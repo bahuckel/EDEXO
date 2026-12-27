@@ -35,7 +35,7 @@ import type { PredictedStarDTO } from "../shared/boxel.js";
 import { visitedEntry } from "./boxel.js";
 import { explorationRecordIsStellar } from "./explorationStellar.js";
 import type { GameStateStore } from "./gameState.js";
-import { arrivalStarScan } from "./snapshotSystemInfo.js";
+import { arrivalStarScan } from "./systemScanFacts.js";
 import { isDeveloperPopulatedSystem } from "./developerPopulatedSystems.js";
 import { APP_VERSION } from "./appVersion.js";
 import { writeFileAtomic } from "./atomicWrite.js";

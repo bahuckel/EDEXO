@@ -10,7 +10,7 @@ import type { GameStateStore } from "./gameState.js";
 const EMPTY_ORBIT_PARENTS: ReadonlyMap<number, number> = new Map();
 
 function scanIndexKey(s: GameStateStore): string {
-  return `${s.explorationScansRevision}:${s.explorationScans.size}:${s.soldExplorationScans.size}`;
+  return `${s.explorationScansRevision}:${s.explorationScans.size}`;
 }
 
 /** Whether the index matches the maps right now. Taken before a write, so the write can patch it. */
@@ -31,12 +31,12 @@ export function scanIndexIsFresh(s: GameStateStore): boolean {
 export function patchScanIndex(
   s: GameStateStore,
   wasFresh: boolean,
-  ops: ReadonlyArray<{ kind: "live" | "sold"; rec: ExplorationScanRecord; drop?: boolean }>,
+  ops: ReadonlyArray<{ rec: ExplorationScanRecord; drop?: boolean }>,
 ): void {
   const memo = s.scanIndexMemo;
   if (!wasFresh || !memo) return;
-  for (const { kind, rec, drop } of ops) {
-    const lists = kind === "live" ? memo.live : memo.sold;
+  const lists = memo.live;
+  for (const { rec, drop } of ops) {
     const prev = lists.get(rec.systemAddress) ?? [];
     const at = prev.findIndex((r) => r.bodyId === rec.bodyId);
     let next: ExplorationScanRecord[];
@@ -59,22 +59,13 @@ function scanIndex(s: GameStateStore): NonNullable<GameStateStore["scanIndexMemo
   // The sizes too: a write that forgot the revision (a test, a future path) must not read stale.
   const key = scanIndexKey(s);
   if (s.scanIndexMemo?.key === key) return s.scanIndexMemo;
-  const group = (m: Map<string, ExplorationScanRecord>) => {
-    const out = new Map<number, ExplorationScanRecord[]>();
-    for (const r of m.values()) {
-      const list = out.get(r.systemAddress);
-      if (list) list.push(r);
-      else out.set(r.systemAddress, [r]);
-    }
-    return out;
-  };
-  s.scanIndexMemo = {
-    key,
-    live: group(s.explorationScans),
-    // Still unread: no system's sold list is asked for through here (soldScansInSystem reads it first).
-    sold: s.soldExplorationScans.isRead ? group(s.soldExplorationScans) : new Map(),
-  };
-  return s.scanIndexMemo;
+  const live = new Map<number, ExplorationScanRecord[]>();
+  for (const r of s.explorationScans.values()) {
+    const list = live.get(r.systemAddress);
+    if (list) list.push(r);
+    else live.set(r.systemAddress, [r]);
+  }
+  return (s.scanIndexMemo = { key, live });
 }
 
 export function orbitParentKey(s: GameStateStore): string {
@@ -124,12 +115,11 @@ export function liveScansInSystem(s: GameStateStore, systemAddress: number): rea
   return scanIndex(s).live.get(systemAddress) ?? [];
 }
 
-/** This system's sold-archive scan records (physics kept after a sale). */
-export function soldScansInSystem(s: GameStateStore, systemAddress: number): readonly ExplorationScanRecord[] {
-  // A system the unread archive has no row in: none, without reading it (lazySoldScans.ts).
-  if (!s.soldExplorationScans.mayHoldSystem(systemAddress)) return [];
-  s.soldExplorationScans.read();
-  return scanIndex(s).sold.get(systemAddress) ?? [];
+/** Something worked out from all of a system's scans; kept while they are all sold (packedSoldScans.ts `fact`). */
+export function scanFact<T>(s: GameStateStore, systemAddress: number, name: string, work: (rows: readonly ExplorationScanRecord[]) => T): T {
+  const live = liveScansInSystem(s, systemAddress);
+  if (!live.length) return s.soldExplorationScans.fact(systemAddress, name, work);
+  return work([...live, ...s.soldScansInSystem(systemAddress)]);
 }
 
 /**
@@ -140,7 +130,7 @@ export function soldScansInSystem(s: GameStateStore, systemAddress: number): rea
  * for the matcher and the habitat scorer, which want to know what the body is.
  */
 export function physicsExplorationScan(s: GameStateStore, key: string): ExplorationScanRecord | null {
-  const own = s.explorationScans.get(key) ?? s.soldExplorationScans.getIfHeld(key);
+  const own = s.explorationScans.get(key) ?? s.soldExplorationScans.get(key);
   if (own) return own;
   /*
     A looked-up system (Spansh): its record, the one the body's scan was built from. Without it the

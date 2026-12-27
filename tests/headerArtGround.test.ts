@@ -266,5 +266,8 @@ describe("where the plants stand", () => {
     const far = (s: GroundScene) => Array.from({ length: 40 }, (_, k) => landHeight(v, s)((k - 30) * 8, v.near * 30));
     expect(far(scene())).toEqual(far(scene({ plantSeed: 99 })));
     expect(far(scene({ seed: 22 }))).not.toEqual(far(scene()));
+    // Plants all along it, the mountains only from `hills` on, as with a free part that begins there.
+    expect(far(scene({ free: [0, 1558], hills: 1000 }))).toEqual(far(scene({ free: [1000, 1558] })));
+    expect(far(scene({ free: [0, 1558] }))).not.toEqual(far(scene({ free: [1000, 1558] })));
   });
 });

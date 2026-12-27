@@ -180,7 +180,7 @@ const huds = createHudWindows({
   only while that DLL's settings ask for it. Started with the HUD windows (below), once the app and the server run.
 */
 const cockpit = createHudCockpit({
-  electron: { BrowserWindow },
+  electron: { BrowserWindow, app },
   getBaseUrl: () => (runtime ? runtime.getLocalBaseUrl() : null),
   getPathnames: () => {
     const open = huds.paths();

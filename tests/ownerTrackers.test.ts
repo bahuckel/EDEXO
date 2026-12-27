@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { resetOwnerToolsGate, OWNER_TOOLS_FLAG, ownerToolsOn } from "../src/server/ownerTools.js";
+import { PackedSoldScans } from "../src/server/packedSoldScans.js";
 import { bodyTrackCsv, bodyTrackReport, bodyTrackRows, materialsBodies, materialsCsv, materialsReport, resetOwnerTrackers, warmOwnerReadings } from "../src/server/ownerTrackers.js";
 import { bodyTrackGroup, missBands, predictionError, toCsv, type BodyTrackRow } from "../src/shared/ownerTrackers.js";
 import { fileMetalOf, loadMetalTable } from "../src/server/boxelMetal.js";
@@ -114,6 +115,8 @@ describe("the trackers on his systems", () => {
     systemBodyCount: (a: number) => (a === base ? 12 : null),
     liveScansInSystem: () => recs,
     soldScansInSystem: () => [],
+    soldExplorationScans: new PackedSoldScans(),
+    scanFact: (_a: number, _name: string, work: (rows: unknown[]) => unknown) => work(recs),
     bodiesOfSystem: () => [],
   } as never;
 

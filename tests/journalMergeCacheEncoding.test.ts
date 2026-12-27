@@ -7,7 +7,8 @@ import {
   JOURNAL_MERGE_CACHE_ENCODING,
 } from "../src/server/journalMergeCacheEncoding.js";
 import type { JournalMergeCachePayload } from "../src/server/gameState.js";
-import type { BodyExoState, PlanetScan } from "../src/shared/types.js";
+import { PackedSoldScans } from "../src/server/packedSoldScans.js";
+import type { BodyExoState, ExplorationScanRecord, PlanetScan } from "../src/shared/types.js";
 
 function scan(over: Partial<PlanetScan> = {}): PlanetScan {
   return {
@@ -222,12 +223,11 @@ describe("repeated strings on load", () => {
 });
 
 describe("the probe tools' reader (review R22)", () => {
-  it("reads a zstd cache and gives back the sold archive the encoding keeps only as a blob", async () => {
+  it("reads a zstd cache and gives back the sold archive the encoding keeps only packed", async () => {
     const { decodeJournalMergeCacheFileForTool } = await import("../scripts/probeCache.js");
     const { zstdCompressSync, gzipSync } = await import("node:zlib");
-    const sold = [["1234567:9", { systemAddress: 1234567, bodyId: 9, bodyName: "Test AB-C d1-2 9" }]] as unknown as NonNullable<JournalMergeCachePayload["soldExplorationScans"]>;
-    const enc = encodeJournalMergeCache({ ...payload([]), soldExplorationScans: sold });
-    expect(enc.payload.soldExplorationScans).toEqual([]);
+    const sold = new PackedSoldScans().set("1234567:9", { systemAddress: 1234567, bodyId: 9, bodyName: "Test AB-C d1-2 9" } as ExplorationScanRecord);
+    const enc = encodeJournalMergeCache({ ...payload([]), soldScansPacked: sold.packed() });
     for (const pack of [zstdCompressSync, gzipSync]) {
       const back = decodeJournalMergeCacheFileForTool(pack(v8.serialize(enc)));
       expect(back?.soldExplorationScans?.map(([k]) => k)).toEqual(["1234567:9"]);

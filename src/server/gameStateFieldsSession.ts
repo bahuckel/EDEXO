@@ -373,15 +373,13 @@ export class GameStateSessionFields extends GameStateJournalFields {
   surfaceSrvMark: SurfaceMark | null = null;
 
   /**
-   * Live and sold scan records grouped by system (code review B2, 2026-09-28). Six places walked every
-   * record in the store — over 100k after a long history — to find one system's, several of them on
-   * every snapshot. Rebuilt only when {@link explorationScansRevision} moves, which every change to
-   * either map does. Built and patched in gameStateScanIndex.ts.
+   * Live scan records grouped by system: six places walked every record in the store to find one system's,
+   * several of them on every snapshot. Rebuilt only when {@link explorationScansRevision} moves, which every
+   * change to the map does. Built and patched in gameStateScanIndex.ts; the sold ones are kept by system anyway.
    */
   scanIndexMemo: {
     key: string;
     live: Map<number, ExplorationScanRecord[]>;
-    sold: Map<number, ExplorationScanRecord[]>;
   } | null = null;
 
   /**

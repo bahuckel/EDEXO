@@ -215,7 +215,7 @@ function renderLanWarning(data) {
   lanWarning.hidden = false;
   lanWarning.innerHTML = data.lanKeyRequired
     ? "<strong>Anyone on this network</strong> who has the link below can read your journal data and " +
-      "change settings, including resetting exobiology progress. The link carries a one-time " +
+      "change settings. The link carries a one-time " +
       "<strong>access key</strong>: open it once on each device and that device stays paired. " +
       "Treat it like a password — this PC never needs it."
     : "<strong>Anyone on this network</strong> can reach this app with no access key. " +
@@ -306,7 +306,7 @@ export function renderConnectUrls(data) {
     modalLanUrlList.appendChild(
       makePlaceholderRow("LAN addresses are hidden — click the eye icon to show them."),
     );
-  } else if (!data.lanUrls || !data.lanUrls.length) {
+  } else if (!data.lanLinks || !data.lanLinks.length) {
     var note = document.createElement("li");
     note.style.cssText =
       "margin:8px 0;padding:10px 12px;background:rgba(255,255,255,0.04);border-left:3px solid #444;font-size:0.88rem;opacity:0.72;list-style:none";
@@ -320,18 +320,23 @@ export function renderConnectUrls(data) {
           : "No separate LAN IPv4 found (VPN off? single interface). This PC link still works.";
     modalLanUrlList.appendChild(note);
   } else {
-    data.lanUrls.forEach(function (/** @type {string} */ u) {
-      modalLanUrlList.appendChild(makeUrlRow(u, "LAN"));
+    var links = /** @type {import("@shared/lanLinks").LanLink[]} */ (data.lanLinks);
+    links.forEach(function (n) {
+      var u = n.url;
+      modalLanUrlList.appendChild(makeUrlRow(u, n.name));
+      // No phone gets to a virtual machine's network.
+      if (n.reach === "virtual") return;
+      var which = links.length > 1 ? " · " + n.name : "";
       /* The same address as the HUD for a phone: sections, theme and order as on the PC. */
       try {
         var pu = new URL(u);
         pu.pathname = "/hud-overlay.html";
         pu.searchParams.set("phone", "1");
-        modalLanUrlList.appendChild(makeUrlRow(pu.toString(), "PHONE HUD"));
+        modalLanUrlList.appendChild(makeUrlRow(pu.toString(), "PHONE HUD" + which));
         /* Colonize on a phone (1.3.0): read-only there, the PC's sites and haul plan. */
         var cu = new URL(u);
         cu.searchParams.set("screen", "colonize");
-        modalLanUrlList.appendChild(makeUrlRow(cu.toString(), "PHONE COLONIZE"));
+        modalLanUrlList.appendChild(makeUrlRow(cu.toString(), "PHONE COLONIZE" + which));
       } catch (e) {}
     });
   }

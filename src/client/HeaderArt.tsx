@@ -26,13 +26,11 @@ import { APP_THEME_EVENT } from "./appTheme";
 import { askGround, closeGround, groundPossible } from "./headerArt/groundPage";
 import { groundRoom, groundScene, type GroundScenePage } from "./headerArt/groundScene";
 import { GROWN_S, groundView } from "./headerArt/ground3d";
-import { landStyleOf } from "./headerArt/land";
 import { drawnRects, type Layout } from "./headerArt/layout";
-import { artLook, plantWishes } from "./headerArt/looks";
-import { seedOf } from "./headerArt/maths";
 import { useHeaderArtColours, useHeaderArtMode } from "./headerArt/mode";
+import { placeArt, turnNow, type ArtPlace } from "./headerArt/place";
 import { turningScene, type TurningScene } from "./headerArt/scene";
-import { ROTATION_S, skyGeometry, sunAt, type SkyGeometry } from "./headerArt/sky";
+import { skyGeometry, sunAt, type SkyGeometry } from "./headerArt/sky";
 import { askSky, closeSky, endSky, forgetSky, isLastSky } from "./headerArt/skyPage";
 import { artStage, type ArtStage } from "./headerArt/stage";
 import { MOTION_EVENT, motionLevel } from "./motionCore";
@@ -55,12 +53,9 @@ const REFIT_MS = 300;
 /** A body arrives in several steps (its data, its species, the cards): the picture is made when they are done. */
 const QUIET_MS = 100;
 const QUIET_MOST_MS = 600;
-/** One clock for the page, so a rebuilt picture carries on where the last one was. */
-const STARTED = performance.now();
 /** The desktop app marks a minimised window on the page (electron/preload.cjs) and says when that changes. */
 const MINIMISED_EVENT = "edexo:window-minimised";
 const minimised = () => document.documentElement.classList.contains("window-minimised");
-const turnNow = () => ((performance.now() - STARTED) / 1000 / ROTATION_S) % 1;
 
 /** A picture of the header: on show, or on its way. */
 interface Picture {
@@ -101,20 +96,7 @@ function measure(host: HTMLElement, art: Element): Layout {
   return { w: host.clientWidth, h: host.clientHeight, taken: drawnRects(host, art, text), text };
 }
 
-interface Props {
-  /** The system on show: its name is the skyline's seed. */
-  system?: string | null;
-  /** The body on show in the Body panel: its plants' line-up, its kind of land. */
-  bodyKey?: string | null;
-  planetClass?: string | null;
-  /** The journal's AtmosphereType of that body, and the class of the star that lights it. */
-  atmosphere?: string | null;
-  starType?: string | null;
-  /** The species the app shows for that body, likeliest first: "tussock/divisa:Yellow,…" (headerArt/looks.ts). */
-  plants?: string;
-}
-
-export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass, atmosphere, starType, plants = "" }: Props) {
+export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass, atmosphere, starType, plants = "" }: ArtPlace) {
   const ref = useRef<HTMLDivElement | null>(null);
   const kept = useRef<Art | null>(null);
   const mode = useHeaderArtMode();
@@ -157,10 +139,6 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
     }
     // Moving at all: the setting and Motion Full. It keeps turning while the game is in front.
     const moving = () => mode === "turning" && motionLevel() === "full";
-    const seed = seedOf(system);
-    const plantSeed = seedOf(`${system ?? ""}|${bodyKey ?? ""}`);
-    const wishes = plantWishes(plants);
-    const style = landStyleOf(planetClass);
     let lit = 0;
     /** The ground is to be lit again as soon as the one being drawn is here. */
     let owed = false;
@@ -201,16 +179,13 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
     const build = () => {
       const L = measure(host, box);
       if (L.w < 2 || L.h < 2) return;
-      const cs = getComputedStyle(host);
-      const accent = cs.getPropertyValue("--accent-rgb").trim() || "255, 138, 31";
-      const shade = cs.getPropertyValue("--shade-top-rgb").trim() || "12, 7, 4";
+      const { accent, shade, seed, plantSeed, style, look, hue, kinds } = placeArt({ system, bodyKey, planetClass, atmosphere, starType, plants }, colours, host);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const flat = calm || !groundPossible();
       const room = flat ? null : groundRoom(L);
       // A block that moved by a pixel or two (a counter gaining a digit) is the same layout. The ground in 3D only
       // cares for the header's free part, the flat land follows every block.
       const blocks = room ? [room.free?.map((v) => Math.round(v / 8)), Math.round(room.roof / 8), room.text.map((r) => r.map((v) => Math.round(v / 24)))] : L.taken.map((r) => r.map((v) => Math.round(v / 4)));
-      const look = artLook({ colours, accent, starType, atmosphere, planetClass, seed, bodySeed: plantSeed, plants: wishes });
       const place = JSON.stringify([seed, plantSeed, plants]);
       const key = JSON.stringify([L.w, L.h, dpr, mode, flat ? [colours, accent, shade] : "", blocks, place, style, look]);
       if (key === art.key) return;
@@ -240,9 +215,6 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
           grows ? 0 : undefined,
         );
       } else {
-        // The flat land has one hue: the scheme's, or the ground's own.
-        const hue = colours === "scheme" ? accent : look.rock.map((v) => Math.round(v)).join(", ");
-        const kinds = [...new Set(wishes.map((p) => p.kind))];
         const scene = turningScene(layers, L, { accent: hue, shade, seed, plantSeed, dpr, style, plants: kinds, calm });
         made = { ...common, scene, ground: null, ahead: 0, hasGround: true, grows: false };
         art.coming = made;

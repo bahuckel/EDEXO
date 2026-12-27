@@ -6,7 +6,8 @@
 import path from "node:path";
 import { enablePredictionAudit } from "./predictionAuditLog.js";
 import { GameStateStore } from "./gameState.js";
-import { getLanIPv4s } from "./httpServer.js";
+import { lanNetworks } from "./lanNetworks.js";
+import type { LanLink } from "../shared/lanLinks.js";
 import { describeUserDataMigration, migrateLegacyUserData } from "./userDataMigration.js";
 import { readListenPort, writeListenPort } from "./launcherPrefs.js";
 import { isLoopbackHostName, lanUrlWithKey, loadOrCreateLanKey } from "./lanAuth.js";
@@ -166,12 +167,12 @@ export async function chooseListenAddress(ctx: BootContext): Promise<void> {
     Windows with VPN or Hyper-V adapters; the addresses change rarely, so 30 s old is fresh enough
     (code review D7, 2026-10-14).
   */
-  let lanUrlsCache: { at: number; urls: string[] } | null = null;
-  ctx.lanUrlsWithKey = (): string[] => {
+  let kept: { at: number; links: LanLink[] } | null = null;
+  ctx.lanLinks = (): LanLink[] => {
     const now = Date.now();
-    if (!lanUrlsCache || now - lanUrlsCache.at > 30_000) {
-      lanUrlsCache = { at: now, urls: getLanIPv4s(port).map((u) => lanUrlWithKey(u, lanKey)) };
+    if (!kept || now - kept.at > 30_000) {
+      kept = { at: now, links: lanNetworks(port).map((n) => ({ ...n, url: lanUrlWithKey(n.url, lanKey) })) };
     }
-    return lanUrlsCache.urls;
+    return kept.links;
   };
 }

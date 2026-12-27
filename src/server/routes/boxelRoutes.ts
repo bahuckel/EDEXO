@@ -26,12 +26,13 @@ import { createBoxelLookups } from "../boxelLookup.js";
 import { sharedEdexoApi } from "../edexoApiClient.js";
 import { lookupStateOf, lookupSystems, setGalaxyHuntLookupService } from "../galaxyHuntLookups.js";
 import { boxelPreview } from "../boxelPreview.js";
-import { arrivalStarScan, boxelJournalFacts, notableBodiesForSystem, systemBodyTally } from "../snapshotSystemInfo.js";
+import { boxelJournalFacts, notableBodiesForSystem, systemBodyTally } from "../snapshotSystemInfo.js";
+import { arrivalStarScan, heliumIn } from "../systemScanFacts.js";
 import { boxelArrivalScans, boxelStarCheck, boxelStarSet, setBoxelNebulaSource, setBoxelReplacedSource } from "../boxelStars.js";
 import { loadSpatialCatalogue } from "../spatialCatalogue.js";
 import { loadReplacedTable, nearReplaced, noteOwnReplaced, ownReplaced, ownReplacedVersion } from "../boxelReplacedMap.js";
 import { hBoxels, hKindOfVerdict } from "../hBoxels.js";
-import { boxelHeliumOf, loadHeliumTable, systemHeliumOf } from "../boxelHelium.js";
+import { boxelHeliumOf, loadHeliumTable } from "../boxelHelium.js";
 import { boxelMetalOf, fileMetalOf, loadMetalTable, scansMetalFactor } from "../boxelMetal.js";
 import { setBoxelOthersSource } from "../boxelOthers.js";
 import { loadBoxelFacts } from "../predictedNeutrons.js";
@@ -460,7 +461,7 @@ export function registerBoxelRoutes(
           return frame ? (n) => planetOddsOf(frame.code, frame.base | (BigInt(n) << frame.shift)) : null;
         },
         systemHelium: store
-          ? (addr) => systemHeliumOf([...store.liveScansInSystem(addr), ...store.soldScansInSystem(addr)])
+          ? (addr) => heliumIn(store, addr)
           : undefined,
         boxelHelium: (b, mine) => {
           const frame = boxelFrameFor(b.prefix);

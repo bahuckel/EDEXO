@@ -278,7 +278,7 @@ export function onSAAScanComplete(store: GameStateStore, line: JournalLine, ts: 
   // Our own DSS: the body is mapped from this moment on, whoever got there first.
   store.observeMapped(bk, true, "journal", (line.timestamp as string) ?? new Date().toISOString());
   // Its system may be sold already: the record is in the archive then.
-  const recForMapper = store.explorationScans.get(bk) ?? store.soldExplorationScans.getIfHeld(bk);
+  const recForMapper = store.explorationScans.get(bk) ?? store.soldExplorationScans.get(bk);
   store.dssFirstMapperEligibleByBodyKey.set(bk, recForMapper ? recForMapper.wasMapped !== true : false);
   const probes = line.ProbesUsed as number | undefined;
   const effTarget = line.EfficiencyTarget as number | undefined;

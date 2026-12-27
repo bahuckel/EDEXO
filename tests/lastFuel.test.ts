@@ -35,7 +35,7 @@ describe("the last known fuel", () => {
   it("survives a restart, and the journal lines written while EDEXO was closed move it on", () => {
     const before = new GameStateStore();
     before.apply({ timestamp: at(1), event: "LoadGame", Commander: "Test", Ship: "mandalay", ShipID: 3, FuelLevel: 30, FuelCapacity: 32 } as never);
-    const saved = JSON.parse(JSON.stringify(before.serializeJournalMergePayload()));
+    const saved = structuredClone(before.serializeJournalMergePayload());
     // EDEXO starts again: the cache first, then the lines the game wrote meanwhile (journalPipeline.ts).
     const after = new GameStateStore();
     expect(after.hydrateJournalMergePayload(saved)).toBe(true);

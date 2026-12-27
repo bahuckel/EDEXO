@@ -91,8 +91,6 @@ export function snapshotFileName(what: string, systemName: string | null, now: D
 
 /** Draw `el` and the stamp under it. */
 export async function renderBrandedSnapshot(el: HTMLElement, stamp: SnapshotStamp = current): Promise<Blob> {
-  const now = new Date();
-  const bg = getComputedStyle(document.body).backgroundColor || cssVar("--ink", "#07060a");
   const scale = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
   /*
    * The panel as SVG, then onto a canvas here. `toCanvas` would do both, but it waits on
@@ -103,7 +101,7 @@ export async function renderBrandedSnapshot(el: HTMLElement, stamp: SnapshotStam
   // Fetched on the first snapshot, not with the app (~35 kB; plan 2.6, Fable 9.2).
   const { toSvg } = await import("html-to-image");
   const svg = await toSvg(el, {
-    backgroundColor: bg,
+    backgroundColor: pageColour(),
     skipFonts: true,
     // The copy is drawn as it finally looks: a dialog caught mid fade-in would otherwise come out blank.
     style: { opacity: "1", transform: "none", animation: "none" },
@@ -121,7 +119,15 @@ export async function renderBrandedSnapshot(el: HTMLElement, stamp: SnapshotStam
   panel.width = Math.round(svgImg.naturalWidth * scale);
   panel.height = Math.round(svgImg.naturalHeight * scale);
   panel.getContext("2d")!.drawImage(svgImg, 0, 0, panel.width, panel.height);
+  return brandedPicture(panel, scale, stamp);
+}
 
+const pageColour = (): string => getComputedStyle(document.body).backgroundColor || cssVar("--ink", "#07060a");
+
+/** The stamp under a picture of `scale` pixels to one of the page. */
+export async function brandedPicture(panel: HTMLCanvasElement, scale: number, stamp: SnapshotStamp = current): Promise<Blob> {
+  const now = new Date();
+  const bg = pageColour();
   const accent = cssVar("--hud", "#ff8a1f");
   const text = cssVar("--hud-text", "#ffe6cf");
   const dim = cssVar("--hud-dim", "rgba(255, 138, 31, 0.55)");

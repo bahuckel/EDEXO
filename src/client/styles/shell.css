@@ -186,6 +186,26 @@ html.custom-title-bar:not([data-streamer]) .app-shell {
   border-radius: inherit;
   isolation: isolate; /* two pictures add up while one gives way to the other (headerArt/stage.ts) */
 }
+/* Its camera (headerArt/HeaderPhoto.tsx): in the corner under the land, away from the cards. A narrow header has no
+   free corner. */
+.top > .header-photo.header-photo {
+  position: absolute;
+  right: 0.35rem;
+  bottom: 0.3rem;
+  z-index: 2;
+  color: var(--text);
+  opacity: 0.55;
+}
+.top > .header-photo.header-photo:hover,
+.top > .header-photo.header-photo:focus-visible {
+  color: var(--accent-bright);
+  opacity: 1;
+}
+@media (max-width: 1100px) {
+  .top > .header-photo.header-photo {
+    display: none;
+  }
+}
 /* Its layers (headerArt/groundScene.ts, scene.ts): canvases stacked over the whole card, which set their own size. */
 .header-art > div {
   position: absolute;

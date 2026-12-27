@@ -11,7 +11,8 @@ import type {
   JournalLine,
   SystemLife,
 } from "../shared/types.js";
-import { LazySoldScans } from "./lazySoldScans.js";
+import { PackedSoldScans } from "./packedSoldScans.js";
+import { SoldScanLists } from "./soldScanLists.js";
 import type { ObservedFlag } from "../shared/observedFlag.js";
 import { createGreenCodexMatcher } from "../shared/greenCodexMatch.js";
 import type { PendingOrganicSample, OrganicAnalyseProgress, SoldTally } from "./journalMergePayload.js";
@@ -66,8 +67,10 @@ export class GameStateJournalFields {
    * Nothing that computes credits, eligibility or map state may read this map. It is physics only:
    * what the body is, never what it is worth. {@link physicsExplorationScan} is the one accessor.
    */
-  // Held unread after a cache load until something needs it or the boot reads it (lazySoldScans.ts, 1.4.4 §5b).
-  readonly soldExplorationScans = new LazySoldScans();
+  // Packed by system, unpacked where something asks (packedSoldScans.ts).
+  readonly soldExplorationScans = new PackedSoldScans();
+  /** Sold bodies' scans read their lists from there (soldScanLists.ts). */
+  readonly soldScanLists = new SoldScanLists((k) => this.explorationScans.get(k) ?? this.soldExplorationScans.get(k));
 
   /**
    * Every body whose cartographic data has been sold, for good.

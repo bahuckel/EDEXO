@@ -28,7 +28,7 @@ import type { BootContext } from "./edexoBootContext.js";
 
 /** The journal lines that put the commander in a system. */
 export function createSnapshotAndPush(ctx: BootContext): void {
-  const { store, notices, neutronLive, shipHere, sessionLog, bindHost, port, lanExposed, lanUrlsWithKey } = ctx;
+  const { store, notices, neutronLive, shipHere, sessionLog, bindHost, port, lanExposed, lanLinks } = ctx;
   const bookmarks = createBookmarksService({ filePath: path.join(resolveCommanderDataDir(), "edexo-bookmarks.json") });
   ctx.bookmarks = bookmarks;
   /* Green gas giants (owner, 2026-09-30): the commander's own calls, and what the verdict reads. */
@@ -71,7 +71,7 @@ export function createSnapshotAndPush(ctx: BootContext): void {
         ctx.journalDir,
         bindHost,
         port,
-        lanExposed ? lanUrlsWithKey() : [],
+        lanExposed ? lanLinks() : [],
         ctx.journal.filesMerged(),
         ctx.journal.bootProgress(),
         sessionLog.toDto(),

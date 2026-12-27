@@ -171,9 +171,17 @@ export function buildDiscoveries(
     k10Systems: store.k10Systems,
   };
   /* Physics first: a sold system still has its bodies, it just has no price left. */
-  const scans = new Map<string, ExplorationScanRecord>();
-  for (const [k, r] of store.soldExplorationScans) scans.set(k, r);
-  for (const [k, r] of store.explorationScans) scans.set(k, r);
+  const sold = store.soldExplorationScans;
+  const scanOf = (key: string) => store.explorationScans.get(key) ?? sold.get(key) ?? null;
+  // One system unpacked at a time (packedSoldScans.ts). A body scanned again after the sale is its live scan.
+  const scans = function* (): Generator<[string, ExplorationScanRecord]> {
+    for (const addr of sold.systemAddresses())
+      for (const r of sold.inSystem(addr)) {
+        const key = bodyKey(addr, r.bodyId);
+        yield [key, store.explorationScans.get(key) ?? r];
+      }
+    for (const [key, r] of store.explorationScans) if (!sold.has(key)) yield [key, r];
+  };
 
   const stars: DiscoveryStarRow[] = [];
   // Each system's stars with their orbits, for "Almost touching" (shared/closeStars.ts).
@@ -249,7 +257,7 @@ export function buildDiscoveries(
     return h;
   };
 
-  for (const [key, rec] of scans) {
+  for (const [key, rec] of scans()) {
     const addr = rec.systemAddress;
     const sys = systemRow(addr, rec.starSystem || String(addr));
     const b = store.bodies.get(key);
@@ -277,7 +285,7 @@ export function buildDiscoveries(
       const sp = directParent(rec.parents);
       const starHits =
         wantStars || wantSystems
-          ? bodyFeatures(rec, sp && sp.kind !== "Null" ? (scans.get(bodyKey(addr, sp.id)) ?? null) : null)
+          ? bodyFeatures(rec, sp && sp.kind !== "Null" ? scanOf(bodyKey(addr, sp.id)) : null)
           : [];
       addFeatureKeys(sys, starHits);
       const arrivalStar = !((rec.distanceFromArrivalLs ?? 0) > 0);
@@ -388,7 +396,7 @@ export function buildDiscoveries(
 
     if (!wantBodies && !wantSystems) continue;
     const dp = directParent(rec.parents);
-    const parentRec = dp && dp.kind !== "Null" ? (scans.get(bodyKey(addr, dp.id)) ?? null) : null;
+    const parentRec = dp && dp.kind !== "Null" ? scanOf(bodyKey(addr, dp.id)) : null;
     const hits = bodyFeatures(rec, parentRec);
     if (!wantBodies) {
       addFeatureKeys(sys, hits);

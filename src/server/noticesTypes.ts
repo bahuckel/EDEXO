@@ -35,6 +35,8 @@ export interface NoticesContext {
   nearbyNsps?(origin: Vec3, radiusLy: number): NearbyNsp[];
   /** The galaxy region at a point (shared/regionMap.ts), null without the map. */
   regionAt?(origin: Vec3): string | null;
+  /** Whether the phenomenon signalled in a system is in his Codex, in words (server/nspOutlook.ts); null when unknown. */
+  nspCodexNote?(systemAddress: number, region: string): string | null;
   /** The green gas giant verdict for a body being scanned (server/greenGiants.ts). */
   greenGiant?(
     rec: Pick<

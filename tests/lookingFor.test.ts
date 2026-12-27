@@ -9,13 +9,13 @@ const spansh = vi.hoisted(() => vi.fn());
 vi.mock("../src/server/edexoApiReads.js", async (orig) => ({ ...(await orig<typeof import("../src/server/edexoApiReads.js")>()), edexoApiSellers: sellers }));
 vi.mock("../src/server/colonize/httpGate.js", async (orig) => ({ ...(await orig<typeof import("../src/server/colonize/httpGate.js")>()), fetchJson: spansh }));
 
-import { findInCatalogue, variantsOf } from "../src/shared/lookingFor.js";
+import { findInCatalogue, goodsInList, variantsOf } from "../src/shared/lookingFor.js";
 import { lookFor, rowsFromSpansh, spanshFilters, type LookingForQuery } from "../src/server/lookingFor.js";
 import { lookingForQuery } from "../src/server/routes/carriersPoiRoutes.js";
 import { setLookupMode } from "../src/server/lookupPolicy.js";
 import { resetFronts, setFrontsFromHealth } from "../src/server/edexoApiFronts.js";
 
-const query = (over: Partial<LookingForQuery>): LookingForQuery => ({ kind: "goods", name: "Gold", size: "", rating: "", mount: "", ship: "", pad: "", maxLs: 0, carriers: false, maxDays: 0, minStock: 0, ...over });
+const query = (over: Partial<LookingForQuery>): LookingForQuery => ({ kind: "goods", name: "Gold", also: [], size: "", rating: "", mount: "", ship: "", pad: "", maxLs: 0, carriers: false, maxDays: 0, minStock: 0, ...over });
 const names = (kind: Parameters<typeof findInCatalogue>[0], text: string) => findInCatalogue(kind, text).map((f) => f.name);
 
 describe("the search box", () => {
@@ -42,6 +42,12 @@ describe("the search box", () => {
     expect(names("ships", "").length).toBeGreaterThan(40);
   });
 
+  it("reads several goods between commas, each once, six at most", () => {
+    expect(goodsInList("steel, titan, STEEL, no such thing,")).toEqual(["Steel", "Titanium"]);
+    expect(goodsInList("steel,titanium,aluminium,copper,gold,silver,tritium")).toHaveLength(6);
+    expect(goodsInList(" , ")).toEqual([]);
+  });
+
   it("knows the sizes and classes a module comes in", () => {
     const pd = variantsOf("Power Distributor");
     expect(pd).toHaveLength(40);
@@ -56,6 +62,9 @@ describe("a query from the page", () => {
       query({ kind: "modules", name: "Power Distributor", size: "7", rating: "A", pad: "L", maxLs: 1000 }),
     );
     expect(lookingForQuery({ kind: "goods", name: "Power Distributor" })).toBeNull();
+    expect(lookingForQuery({ kind: "goods", name: "Gold", also: ["Steel", "Gold", "Steel", "Fool's gold"] })).toEqual(query({ also: ["Steel"] }));
+    expect(lookingForQuery({ kind: "goods", name: "Gold", also: "Steel" })?.also).toEqual(["Steel"]);
+    expect(lookingForQuery({ kind: "ships", name: "Anaconda", also: "Steel" })?.also).toEqual([]);
     expect(lookingForQuery({ kind: "everything", name: "Gold" })).toBeNull();
   });
 });
@@ -104,6 +113,23 @@ describe("Spansh's search", () => {
     const rows = rowsFromSpansh({ results: [station("Sells", { market: gold(39_819) }), station("Buys", { market: gold(0) })] }, query({}));
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ station: "Sells", stock: 39_819, offers: [{ price: 45_157 }], updatedAt: "2026-12-20T00:00:00Z", pad: "L", carrier: false, x: 1 });
+  });
+});
+
+describe("several goods at one station", () => {
+  const both = query({ also: ["Steel"], minStock: 100 });
+  const good = (commodity: string, supply: number, buy_price: number) => ({ commodity, supply, buy_price });
+
+  it("asks Spansh for all of them, and lists only a station that has each", () => {
+    expect((spanshFilters(both).market as { name: string }[]).map((m) => m.name)).toEqual(["Gold", "Steel"]);
+    const results = [
+      station("Both", { market: [good("Steel", 900, 3_000), good("Gold", 200, 45_000)] }),
+      station("One", { market: [good("Gold", 200, 45_000)] }),
+      station("Sold out", { market: [good("Steel", 0, 3_000), good("Gold", 200, 45_000)] }),
+    ];
+    expect(rowsFromSpansh({ results }, both)).toMatchObject([
+      { station: "Both", stock: 200, offers: [{ label: "Gold", price: 45_000, stock: 200 }, { label: "Steel", price: 3_000, stock: 900 }] },
+    ]);
   });
 });
 
@@ -165,6 +191,30 @@ describe("who is asked", () => {
     expect(spansh).not.toHaveBeenCalled();
     setLookupMode("others-only");
     expect((await lookFor(query({}), point)).sources).toEqual(["Spansh"]);
+  });
+
+  it("several goods: EDEXO-API gives the sellers of each, and answers no further than its shortest list", async () => {
+    setLookupMode("api-only");
+    const many = (n: number, step: number) => Array.from({ length: n }, (_, i) => api(`S${i}`, i * step));
+    sellers.mockImplementation(async (symbol: string) => (symbol === "gold" ? [api("Close", 1), ...many(99, 0.5)] : [api("Close", 1), api("S7", 3.5)]));
+    const r = await lookFor(query({ also: ["Steel"] }), here());
+    expect(sellers.mock.calls.map((c) => [c[0], c[2].limit])).toEqual([["gold", 100], ["steel", 100]]);
+    expect(r.rows.map((x) => [x.station, x.offers.map((o) => o.label)])).toEqual([["Close", ["Gold", "Steel"]], ["S7", ["Gold", "Steel"]]]);
+    // The hundredth seller of gold is 49 ly away: one further out is not in its list.
+    expect(r.withinLy).toBe(49);
+    // So further out Spansh is asked, where it may be; not once there are as many as are listed.
+    setLookupMode("api-then-others");
+    setFrontsFromHealth({ fronts: { markets: "whole" } });
+    spansh.mockResolvedValue({ results: [station("Further", { distance: 80, market: [{ commodity: "Gold", supply: 10, buy_price: 8 }, { commodity: "Steel", supply: 10, buy_price: 8 }] })] });
+    const both = await lookFor(query({ also: ["Steel"] }), here());
+    expect([both.rows.map((x) => x.station), both.withinLy]).toEqual([["Close", "S7", "Further"], null]);
+    spansh.mockClear();
+    sellers.mockImplementation(async () => many(100, 0.5));
+    const plenty = await lookFor(query({ also: ["Steel"] }), here());
+    expect([plenty.rows.length, plenty.withinLy, spansh.mock.calls.length]).toEqual([20, 500, 0]);
+    setLookupMode("api-only");
+    sellers.mockImplementation(async (symbol: string) => (symbol === "gold" ? [api("Close", 1)] : undefined));
+    expect((await lookFor(query({ also: ["Steel"] }), here())).errors).toHaveLength(1);
   });
 
   it("ships and modules: Spansh alone, whatever Options says, for only it knows", async () => {

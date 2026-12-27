@@ -68,6 +68,7 @@ describe("his systems by band", () => {
       systemBodyCount: (a: number) => (a === base ? 12 : null),
       liveScansInSystem: () => recs,
       soldScansInSystem: () => [],
+      scanFact: (_a: number, _name: string, work: (rows: unknown[]) => unknown) => work(recs),
       bodiesOfSystem: () => [],
     } as never;
   };

@@ -99,6 +99,33 @@ describe("Looking for", () => {
     expect(Object.fromEntries(asked.at(-1)!)).toEqual({ kind: "modules", name: "Pulse Laser", size: "3", mount: "G", maxDays: "30" });
   });
 
+  it("looks for several goods at one station: typed with commas, added with +, and let go one by one", async () => {
+    rows = [row("Hub", [{ label: "Steel", price: 3_000, stock: 900 }, { label: "Titanium", price: 5_000, stock: 40 }], { stock: 40 })];
+    const goods = () => [asked.at(-1)!.get("name"), ...asked.at(-1)!.getAll("also")];
+    await type("steel, titan");
+    await wait(400);
+    expect(goods()).toEqual(["Steel", "Titanium"]);
+    expect(host.querySelector(".lookfor__title")!.textContent).toBe("Steel and Titanium");
+    expect(host.querySelector(".lookfor-offers")!.textContent).toBe("Steel 3,000 CR · 900 tTitanium 5,000 CR · 40 t");
+    expect([...host.querySelectorAll("th")].map((t) => t.textContent)).not.toContain("Stock");
+    const labelled = (l: string) => act(async () => host.querySelector<HTMLButtonElement>(`button[aria-label="${l}"]`)!.click());
+    await type("gold");
+    await wait(400);
+    expect(goods()).toEqual(["Gold"]);
+    await type("");
+    await labelled("And Silver");
+    await wait(400);
+    expect(goods()).toEqual(["Gold", "Silver"]);
+    await click("Gold ×");
+    await wait(400);
+    expect(goods()).toEqual(["Silver"]);
+    // A name in the list still means that one alone.
+    await labelled("And Gold");
+    await click("Tritium");
+    await wait(400);
+    expect(goods()).toEqual(["Tritium"]);
+  });
+
   it("offers what the words are under another choice", async () => {
     await click("Ship outfitting");
     await type("tritium");

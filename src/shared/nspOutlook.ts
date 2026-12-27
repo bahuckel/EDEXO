@@ -137,6 +137,33 @@ export function nspOdds(p: number): string {
   return `about 1 in ${Math.max(2, Math.round(1 / p))}`;
 }
 
+/** The phenomena known in one system against the commander's Codex, which the game keeps per region. */
+export interface NspCodexDTO {
+  /** Entries EDAstro has for the system: those in his Codex for this region, and those not. */
+  have: string[];
+  missing: string[];
+  /** How many phenomena of this region his Codex holds. */
+  inRegion: number;
+}
+
+/**
+ * Whether what was detected here is in his Codex, in words; `missing` marks a new entry waiting. Null when nothing was
+ * detected (a chance is not a phenomenon) or the region is unknown. What he met here by name is in it: the codex line
+ * is how it got its name. An FSS signal nobody named says no more than how many of the region he has.
+ */
+export function nspCodexLine(o: Pick<NspOutlookDTO, "seen" | "logged" | "codex">): { missing: boolean; text: string } | null {
+  const c = o.codex;
+  if (!c || (!o.seen.length && !o.logged.length)) return null;
+  const met = o.seen.some(Boolean);
+  if (c.missing.length) {
+    if (met || c.have.length) return { missing: true, text: `${c.missing.length} more here not in your Codex` };
+    return { missing: true, text: c.missing.length === 1 ? "Not in your Codex" : `None of the ${c.missing.length} in your Codex` };
+  }
+  if (met || c.have.length) return { missing: false, text: "In your Codex" };
+  if (c.inRegion === 0) return { missing: true, text: "First of this region for your Codex" };
+  return { missing: false, text: `${c.inRegion} from this region in your Codex` };
+}
+
 export interface NspOutlookDTO {
   systemAddress: number;
   /** Phenomena the commander met here (journal): names, "" for an FSS signal not yet named. */
@@ -150,6 +177,8 @@ export interface NspOutlookDTO {
   /** Nearest phenomena of different kinds, nearest first (up to 4); empty without the download. */
   nearest: { name: string; system: string; distanceLy: number }[];
   region: string | null;
+  /** What of it is in his Codex (null: region unknown). */
+  codex?: NspCodexDTO | null;
   /**
    * The card already gave this region's chance on an earlier system since the commander came into the
    * region (owner 2026-11-27: "just shown once when you get into the sector"). The region's lift then no

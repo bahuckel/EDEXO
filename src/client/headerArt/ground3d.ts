@@ -39,6 +39,8 @@ export interface GroundScene {
   h: number;
   /** The header's free part along the lower edge, px, or null when cards cover all of it. */
   free: [number, number] | null;
+  /** Where the mountains begin, px; without it, with the free part. */
+  hills?: number;
   /** The lowest edge of what is drawn above the free part: plants stay below it. */
   roof: number;
   /** The runs of bare text no plant may stand behind, where there is no free part (left, top, right, bottom). */
@@ -87,7 +89,7 @@ export function landHeight(v: GroundView, s: GroundScene): Height {
     const px = r() * v.w;
     bowls.push([((px - cx) / f) * d * near, d * near, lerp(0.35, 1.5, r() * r()) * Math.sqrt(d), s.style === "rocky" ? 1 : 0.45]);
   }
-  const from = s.free ? s.free[0] : v.w * 0.5;
+  const from = s.hills ?? (s.free ? s.free[0] : v.w * 0.5);
   const sharp = s.style === "icy" ? 1.5 : 1;
   const ridge = (x: number, y: number, seed: number): number => {
     let sum = 0;

@@ -45,10 +45,12 @@ export function closeGround(): void {
   now = next = null;
 }
 
+export const openGroundWorker = (): Worker => new Worker(new URL("./groundWorker.ts", import.meta.url), { type: "module" });
+
 function open(): void {
   if (worker || never) return;
   try {
-    worker = new Worker(new URL("./groundWorker.ts", import.meta.url), { type: "module" });
+    worker = openGroundWorker();
     worker.onmessage = (e: MessageEvent<GroundDone>) => {
       const { picture } = e.data;
       if (!picture) {

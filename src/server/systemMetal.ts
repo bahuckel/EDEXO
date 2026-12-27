@@ -12,10 +12,9 @@ import type { ArrivalStarScan } from "../shared/stellarScoop.js";
 import type { Vec3 } from "../shared/boxelOrder.js";
 import { heliumRowOf, metalRowOf, systemMetalOf, type BoxelMetal, type SystemMetalAnswer } from "../shared/metallicity.js";
 import { fileMetalOf, gasGiantMetalOf, HELIUM_METAL_CODES, loadMetalTable, scansMetalFactor } from "./boxelMetal.js";
-import { systemHeliumOf } from "./boxelHelium.js";
 import { boxelArrivalScans } from "./boxelStars.js";
 import { boxelFrameFor } from "./boxelPositions.js";
-import { arrivalStarScan } from "./snapshotSystemInfo.js";
+import { arrivalStarScan, heliumIn } from "./systemScanFacts.js";
 import { ownMetalSums, withOwn } from "./ownMetal.js";
 
 /**
@@ -35,7 +34,7 @@ export function heliumMetalOf(
   const mine: number[] = [];
   for (const [a, sys] of visited) {
     if (boxelIndexOf(sys, prefix) == null) continue;
-    const he = systemHeliumOf([...store!.liveScansInSystem(a), ...store!.soldScansInSystem(a)]);
+    const he = heliumIn(store!, a);
     if (he != null) mine.push(he);
   }
   return gasGiantMetalOf(mine) ?? fileMetalOf(loadMetalTable(root, "boxel-metal-he.bin"), "abcdefgh".indexOf(code), Number(base));

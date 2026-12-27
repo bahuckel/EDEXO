@@ -6,8 +6,17 @@
  * Cost: the phenomena are ~97,000 systems, walked once per call (well under a millisecond). The answer
  * is kept per system until the phenomena file or the journals change.
  */
-import { nspFamilyLabel, nspSystemsView, readNspStatus } from "./edastroNsp.js";
-import { NSP_NEARBY_RADIUS_LY, nspCardWorthShowing, nspGuessWhy, nspPredict, type NspOutlookDTO } from "../shared/nspOutlook.js";
+import { nspFamilyLabel, nspSystemsView, readNspStatus, type NspSystemsView } from "./edastroNsp.js";
+import {
+  isNspCodexName,
+  NSP_NEARBY_RADIUS_LY,
+  nspCardWorthShowing,
+  nspGuessWhy,
+  nspPredict,
+  type NspCodexDTO,
+  type NspOutlookDTO,
+} from "../shared/nspOutlook.js";
+import { regionJoinKey } from "../shared/regionMap.js";
 
 const memo = new Map<string, NspOutlookDTO>();
 
@@ -37,6 +46,32 @@ export function nspRegionOnce(owner: object, dto: NspOutlookDTO, current: boolea
   return told.systemAddress === dto.systemAddress ? dto : { ...dto, regionKnown: true };
 }
 
+/** The entries of one system against his Codex of its region (`region|entry` keys, GameStateStore.codexMapLogged). */
+function codexOf(region: string | null, entries: readonly { id: string; name: string }[], logged: ReadonlySet<string>): NspCodexDTO | null {
+  if (!region) return null;
+  const at = `${regionJoinKey(region)}|`;
+  const has = (e: { id: string }) => logged.has(at + e.id);
+  let inRegion = 0;
+  for (const k of logged) if (k.startsWith(at) && isNspCodexName(k.slice(at.length))) inRegion++;
+  return { have: entries.filter(has).map((e) => e.name), missing: entries.filter((e) => !has(e)).map((e) => e.name), inRegion };
+}
+
+/** The system's place in EDAstro's phenomena, or -1. */
+function rowOf(v: NspSystemsView, systemAddress: number): number {
+  for (let i = 0; i < v.count; i++) if (v.address(i) === systemAddress) return i;
+  return -1;
+}
+
+/** What the FSS signal's notice adds: is the phenomenon here in his Codex, as far as EDAstro or the Codex itself can say. */
+export function nspCodexNote(systemAddress: number, region: string, logged: ReadonlySet<string>): string | null {
+  const v = nspSystemsView();
+  const here = v ? rowOf(v, systemAddress) : -1;
+  const c = codexOf(region, v && here >= 0 ? v.entries(here) : [], logged)!;
+  if (c.missing.length) return `EDAstro has ${c.missing.join(", ")} here: not in your Codex yet`;
+  if (c.have.length) return `EDAstro has ${c.have.join(", ")} here: in your Codex`;
+  return c.inRegion ? null : `your Codex has none from ${region} yet`;
+}
+
 export function nspOutlook(o: {
   systemAddress: number;
   position: { x: number; y: number; z: number } | null;
@@ -44,22 +79,16 @@ export function nspOutlook(o: {
   region: string | null;
   /** The system's main star, journal `StarType` (null when not scanned). */
   starType: string | null;
+  /** Every codex entry he logged (GameStateStore.codexMapLogged). */
+  codexLogged: ReadonlySet<string>;
 }): NspOutlookDTO {
   const st = readNspStatus();
-  const key = `${o.systemAddress}|${st.haveData ? st.fetchedAtMs : 0}|${o.seen.join(",")}|${o.region}|${o.starType}`;
+  const key = `${o.systemAddress}|${st.haveData ? st.fetchedAtMs : 0}|${o.seen.join(",")}|${o.region}|${o.starType}|${o.codexLogged.size}`;
   const hit = memo.get(key);
   if (hit) return hit;
 
   const v = st.haveData ? nspSystemsView() : null;
-  let here = -1;
-  if (v) {
-    for (let i = 0; i < v.count; i++) {
-      if (v.address(i) === o.systemAddress) {
-        here = i;
-        break;
-      }
-    }
-  }
+  const here = v ? rowOf(v, o.systemAddress) : -1;
   let nearest: NspOutlookDTO["nearest"] = [];
   let nearby: number | null = null;
   if (v && o.position) {
@@ -91,6 +120,7 @@ export function nspOutlook(o: {
     guess,
     nearest,
     region: o.region,
+    codex: codexOf(o.region, v && here >= 0 ? v.entries(here) : [], o.codexLogged),
   };
   if (memo.size > 200) memo.clear();
   memo.set(key, dto);

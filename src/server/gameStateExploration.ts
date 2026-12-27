@@ -82,7 +82,7 @@ export function mergeBarycentreJournalLine(store: GameStateStore, line: JournalL
   const fresh = store.scanIndexIsFresh();
   store.explorationScans.set(k, rec);
   store.explorationScansRevision += 1;
-  store.patchScanIndex(fresh, [{ kind: "live", rec }]);
+  store.patchScanIndex(fresh, [{ rec }]);
   store.edsmExplorationByKey.delete(k);
 }
 
@@ -104,7 +104,7 @@ export function mergeExplorationScan(store: GameStateStore, line: JournalLine, t
     and the sold copy is deleted once this one is stored, so a re-scan built from the live map alone lost the physics
     a later line does not repeat (a Detailed scan's materials, composition, orbit).
   */
-  const prev = store.explorationScans.get(k) ?? store.soldExplorationScans.getIfHeld(k);
+  const prev = store.explorationScans.get(k) ?? store.soldExplorationScans.get(k);
   const pickStr = (v: unknown): string | undefined =>
     typeof v === "string" && v.trim() ? v.trim() : undefined;
   const pickNum = (v: unknown): number | undefined =>
@@ -278,9 +278,8 @@ export function mergeExplorationScan(store: GameStateStore, line: JournalLine, t
   store.explorationScansRevision += 1;
   store.edsmExplorationByKey.delete(k);
   // Scanned again after the sale: the live row is the better copy of the same physics.
-  // Only where the (possibly unread) archive may hold the system: a new system's scan does not read it (lazySoldScans.ts).
-  const wasSold = store.soldExplorationScans.hasIfHeld(k) && store.soldExplorationScans.delete(k);
-  store.patchScanIndex(fresh, wasSold ? [{ kind: "live", rec }, { kind: "sold", rec, drop: true }] : [{ kind: "live", rec }]);
+  store.soldExplorationScans.delete(k);
+  store.patchScanIndex(fresh, [{ rec }]);
 
   // The barycentre a moon shares with its twin (the map's name is older than the rule).
   const moonOf = moonPairBarycentreId(rec.parents);

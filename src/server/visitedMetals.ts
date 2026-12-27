@@ -12,11 +12,12 @@ import type { SystemMetalsDTO, VisitedMetal } from "../shared/dto/discoveries.js
 import type { Vec3 } from "../shared/boxelOrder.js";
 import { parseBoxel } from "../shared/boxel.js";
 import { systemMetalOf, type BoxelMetal } from "../shared/metallicity.js";
-import { boxelHeliumOf, loadHeliumTable, systemHeliumOf } from "./boxelHelium.js";
+import { boxelHeliumOf, loadHeliumTable } from "./boxelHelium.js";
 import { fileMetalOf, HELIUM_METAL_CODES, loadMetalTable } from "./boxelMetal.js";
 import { lookedUpIn, plottedPerBoxel } from "./boxelPositions.js";
 import { runSliced } from "./sliced.js";
 import { boxelMetalFor } from "./systemMetal.js";
+import { heliumIn } from "./systemScanFacts.js";
 
 /**
  * What his scans say of a boxel, kept until he has visited or scanned more there, or more of its systems have a known
@@ -32,8 +33,11 @@ export function* visitedMetalSteps(store: GameStateStore, root: string): Generat
   const here: { name: string; pos: Vec3 } | null = p && store.currentSystem ? { name: store.currentSystem, pos: [p.x, p.y, p.z] } : null;
   // As the list has them: every system visited, and one known from its scans alone.
   const systems = new Map<number, string>(store.visitedSystems);
-  for (const scans of [store.explorationScans, store.soldExplorationScans])
-    for (const r of scans.values()) if (r.starSystem && !systems.has(r.systemAddress)) systems.set(r.systemAddress, r.starSystem);
+  for (const r of store.explorationScans.values()) if (r.starSystem && !systems.has(r.systemAddress)) systems.set(r.systemAddress, r.starSystem);
+  for (const a of store.soldExplorationScans.systemAddresses()) {
+    const named = systems.has(a) ? null : store.soldScansInSystem(a).find((r) => r.starSystem);
+    if (named) systems.set(a, named.starSystem);
+  }
   yield;
   const out = new Map<number, VisitedMetal>();
   const byBoxel = new Map<string, { code: string; list: [number, string][] }>();
@@ -41,7 +45,7 @@ export function* visitedMetalSteps(store: GameStateStore, root: string): Generat
   let n = 0;
   for (const [addr, name] of systems) {
     if (++n % 256 === 0) yield;
-    const he = systemHeliumOf([...store.liveScansInSystem(addr), ...store.soldScansInSystem(addr)]);
+    const he = heliumIn(store, addr);
     if (he != null) {
       read.set(addr, he);
       out.set(addr, { helium: { pct: r2(he), from: "system", systems: 1 } });

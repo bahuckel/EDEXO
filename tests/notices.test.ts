@@ -239,6 +239,12 @@ describe("notices", () => {
     out.observe(jump(100), c2);
     out.observe({ ...signal, SignalName: "$Fixed_Event_Life_Cloud;" }, c2);
     expect(out.list().find((x) => x.kind === "nsp")).toMatchObject({ title: "Notable stellar phenomenon", text: `In ${SYS} — drop in at the signal to see which` });
+    // Whether it is in his Codex rides along where that can be said (server/nspOutlook.ts).
+    const told = createNoticesService({ filePath: null });
+    const c3 = { ...c2, nspCodexNote: (_addr: number, region: string) => `your Codex has none from ${region} yet` };
+    told.observe(jump(100), c3);
+    told.observe(signal, c3);
+    expect(told.list().find((x) => x.kind === "nsp")!.text).toMatch(/to see which\. Your Codex has none from Izanami yet\.$/);
   });
 
   it("a phenomenon signal written ahead of the jump line names the system jumped to, not the one left", () => {

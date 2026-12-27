@@ -583,4 +583,7 @@
 .nsp-card__near {
   font-size: var(--fs-xs);
 }
+.nsp-card__near .srow-tag {
+  margin-left: 0;
+}
 

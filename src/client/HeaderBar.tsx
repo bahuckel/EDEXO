@@ -5,6 +5,7 @@
  * 2026-10-22; the state they read (which screen is open, the tray switch, the menu) stays here.
  */
 import { HeaderArt } from "./HeaderArt";
+import { HeaderPhoto } from "./headerArt/HeaderPhoto";
 import { plantWish } from "./headerArt/looks";
 import { useToast } from "./ui/feedback";
 import { Tooltip } from "./ui/Tooltip";
@@ -283,17 +284,19 @@ export const HeaderBar = memo(function HeaderBar({
     const scan = encyclopediaSpawnCompare?.scan;
     const plants = (body?.matches ?? []).filter((m) => !m.unlikely).map((m) => plantWish(m.entry, m.confirmedColour ?? m.predictedColour));
     return {
-      key,
+      bodyKey: key,
       planetClass: scan?.PlanetClass ?? null,
       atmosphere: scan?.AtmosphereType ?? null,
       starType: encyclopediaSpawnCompare?.speciesMatchContext?.parentStarType ?? snap.primaryStarsHeader?.stars[0]?.fullSpectralNotation?.match(/^[A-Za-z]+/)?.[0] ?? null,
       plants: plants.slice(0, 10).join(","),
     };
   }, [encyclopediaSpawnCompare, snap.bodies, snap.primaryStarsHeader]);
+  const artPlace = { system: snap.viewingSystemName ?? snap.currentSystem, ...artBody };
 
   return (
     <header className="top">
-      <HeaderArt system={snap.viewingSystemName ?? snap.currentSystem} bodyKey={artBody.key} planetClass={artBody.planetClass} atmosphere={artBody.atmosphere} starType={artBody.starType} plants={artBody.plants} />
+      <HeaderArt {...artPlace} />
+      <HeaderPhoto {...artPlace} />
       {/*
         Three zones, not one wrapping row.
 

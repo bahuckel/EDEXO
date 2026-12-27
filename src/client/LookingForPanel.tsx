@@ -1,7 +1,8 @@
 /**
  * Looking for: a good, a ship or a module, and the nearest stations that sell it (server/lookingFor.ts). A tab of
  * Carriers & Stations and of the galaxy map's drawer. Pick a name in the list, or type: "7A power distributor" finds
- * the module and its size and class. Asked again when anything is changed, and after a jump.
+ * the module and its size and class, "steel, titanium" stations that sell both. Asked again when anything is changed,
+ * and after a jump.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fmtLyAway } from "@shared/format";
@@ -11,6 +12,8 @@ import {
   ARMOUR,
   findInCatalogue,
   fits,
+  GOODS_AT_ONCE,
+  goodsInList,
   isArmour,
   isKnownName,
   MOUNTS,
@@ -35,7 +38,7 @@ type Point = { x: number; y: number; z: number };
 type Picked = Record<LookingForKind, string>;
 
 const KIND_WORDS: Record<LookingForKind, { search: string; list: string }> = {
-  goods: { search: "Find a commodity", list: "Commodities" },
+  goods: { search: "Find a commodity; a comma adds another", list: "Commodities" },
   modules: { search: 'Find a module, e.g. "7A power distributor"', list: "Modules" },
   ships: { search: "Find a ship", list: "Ships" },
 };
@@ -57,6 +60,7 @@ const SEEN = [
 const ANY: ModuleVariant = { size: "", rating: "", mount: "" };
 
 const n0 = (n: number) => n.toLocaleString("en-US");
+const isNames = (v: unknown): v is string[] => Array.isArray(v) && v.every(isStr);
 const isPicked = (v: unknown): v is Picked => !!v && typeof v === "object" && (["goods", "ships", "modules"] as const).every((k) => isStr((v as Picked)[k]));
 const isVariant = (v: unknown): v is ModuleVariant => !!v && typeof v === "object" && (["size", "rating", "mount"] as const).every((k) => isStr((v as ModuleVariant)[k]));
 const isKind = (v: unknown): v is LookingForKind => v === "goods" || v === "ships" || v === "modules";
@@ -87,7 +91,20 @@ function Chips<T extends string | number>({ label, value, options, onPick, child
 }
 
 /** The names to pick from, in their groups. */
-function NameList({ kind, found, picked, onPick }: { kind: LookingForKind; found: Found[]; picked: string; onPick: (f: Found) => void }) {
+function NameList({
+  kind,
+  found,
+  picked,
+  onPick,
+  onAlso,
+}: {
+  kind: LookingForKind;
+  found: Found[];
+  picked: readonly string[];
+  onPick: (f: Found) => void;
+  /** Goods: one more that the same station has to sell, or no longer. */
+  onAlso?: (name: string) => void;
+}) {
   const groups = useMemo(() => {
     const order = kind === "modules" ? MODULE_GROUPS : kind === "goods" ? GOODS_GROUPS : [""];
     const by = new Map<string, Found[]>();
@@ -101,12 +118,28 @@ function NameList({ kind, found, picked, onPick }: { kind: LookingForKind; found
       {groups.map(([group, rows]) => (
         <div key={group} className="lookfor-list__group">
           {group ? <h4 className="lookfor-list__head">{group}</h4> : null}
-          {rows.map((f) => (
-            <button key={f.name} type="button" className={`lookfor-list__item${f.name === picked ? " is-on" : ""}`} aria-pressed={f.name === picked} onClick={() => onPick(f)}>
-              {f.variant && variantWords(f.variant) ? <span className="lookfor-list__variant">{variantWords(f.variant)}</span> : null}
-              {f.name}
-            </button>
-          ))}
+          {rows.map((f) => {
+            const on = picked.includes(f.name);
+            return (
+              <div key={f.name} className="lookfor-list__row">
+                <button type="button" className={`lookfor-list__item${on ? " is-on" : ""}`} aria-pressed={on} onClick={() => onPick(f)}>
+                  {f.variant && variantWords(f.variant) ? <span className="lookfor-list__variant">{variantWords(f.variant)}</span> : null}
+                  {f.name}
+                </button>
+                {onAlso && picked.length && (on ? picked.length > 1 : picked.length < GOODS_AT_ONCE) ? (
+                  <button
+                    type="button"
+                    className="lookfor-list__also"
+                    title={on ? `Stations need not sell ${f.name}` : `Only stations that sell ${f.name} as well`}
+                    aria-label={on ? `Leave out ${f.name}` : `And ${f.name}`}
+                    onClick={() => onAlso(f.name)}
+                  >
+                    {on ? "−" : "+"}
+                  </button>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
       ))}
     </div>
@@ -182,6 +215,7 @@ export function LookingForPanel({
   const [kind, setKind] = usePersistedState<LookingForKind>("lookfor.kind", "goods", isKind);
   const [outfitting, setOutfitting] = usePersistedState<LookingForKind>("lookfor.outfitting", "modules", isKind);
   const [picked, setPicked] = usePersistedState<Picked>("lookfor.picked", { goods: "", ships: "", modules: "" }, isPicked);
+  const [also, setAlso] = usePersistedState<string[]>("lookfor.also", [], isNames);
   const [variant, setVariant] = usePersistedState<ModuleVariant>("lookfor.variant", ANY, isVariant);
   const [ship, setShip] = usePersistedState<string>("lookfor.ship", "", isStr);
   const [pad, setPad] = usePersistedState<string>("lookfor.pad", "", isStr);
@@ -197,13 +231,21 @@ export function LookingForPanel({
 
   // A name an older version kept may be gone from the catalogue.
   const name = isKnownName(kind, picked[kind]) ? picked[kind] : "";
-  const found = useMemo(() => findInCatalogue(kind, text), [kind, text]);
+  /** What is looked for: of goods it may be several, all to be sold by one station. */
+  const names = useMemo(
+    () => (!name ? [] : kind === "goods" ? [name, ...also.filter((g) => g !== name && isKnownName("goods", g))].slice(0, GOODS_AT_ONCE) : [name]),
+    [kind, name, also],
+  );
+  // "steel, tita": the list is what the part after the last comma is in.
+  const typing = kind === "goods" ? text.slice(text.lastIndexOf(",") + 1) : text;
+  const found = useMemo(() => findInCatalogue(kind, typing), [kind, typing]);
   const fromKey = from ? [from.x, from.y, from.z].map((v) => v.toFixed(1)).join(",") : "";
   const armour = kind === "modules" && isArmour(name);
 
   const query = useMemo(() => {
     if (!name) return null;
     const p = new URLSearchParams({ kind, name });
+    for (const g of names.slice(1)) p.append("also", g);
     if (kind === "modules" && !armour) for (const k of ["size", "rating", "mount"] as const) if (variant[k]) p.set(k, variant[k]);
     if (armour && ship) p.set("ship", ship);
     if (kind === "goods" && minStock) p.set("minStock", String(minStock));
@@ -213,7 +255,7 @@ export function LookingForPanel({
     if (carriers) p.set("carriers", "1");
     if (fromKey) fromKey.split(",").forEach((v, i) => p.set("xyz"[i]!, v));
     return p.toString();
-  }, [kind, name, armour, variant, ship, minStock, pad, maxLs, maxDays, carriers, fromKey]);
+  }, [kind, name, names, armour, variant, ship, minStock, pad, maxLs, maxDays, carriers, fromKey]);
 
   const seq = useRef(0);
   const search = useCallback(async () => {
@@ -242,7 +284,13 @@ export function LookingForPanel({
   useAfterJump(() => void search(), inFront && !fromKey);
   const here = useCommanderPosition(inFront);
 
+  const setGoods = (list: string[]) => {
+    setPicked({ ...picked, goods: list[0] ?? "" });
+    setAlso(list.slice(1));
+  };
   const pick = (f: Found, of = kind) => {
+    // With others typed before it, one more; on its own, that one.
+    if (of === "goods") return setGoods([...new Set([...(kind === "goods" ? goodsInList(text.slice(0, -typing.length || undefined)) : []), f.name])].slice(0, GOODS_AT_ONCE));
     setPicked({ ...picked, [of]: f.name });
     if (of === "modules") {
       // Another module: what was typed for it, else any; a size or class it does not come in would find nothing.
@@ -259,10 +307,10 @@ export function LookingForPanel({
   };
 
   // The title says which one it is: each row need not.
-  const told = armour ? !!ship : kind !== "modules" || new Set(variantsOf(name).filter((v) => fits(v, variant)).map(variantWords)).size === 1;
+  const told = names.length > 1 ? false : armour ? !!ship : kind !== "modules" || new Set(variantsOf(name).filter((v) => fits(v, variant)).map(variantWords)).size === 1;
   const rows = answer && name && answer.query === query ? answer.dto.rows : null;
   const withinLy = answer?.dto.withinLy ?? null;
-  const title = `${kind === "modules" && !armour ? `${variantWords(variant)} ` : ""}${name}${armour && ship ? ` for the ${ship}` : ""}`.trim();
+  const title = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : `${kind === "modules" && !armour ? `${variantWords(variant)} ` : ""}${name}${armour && ship ? ` for the ${ship}` : ""}`.trim();
   /** What the filters are set to, for the button they are behind where it is narrow. */
   const inShort = [
     kind === "goods" && minStock ? `≥ ${n0(minStock)} t` : "",
@@ -305,14 +353,22 @@ export function LookingForPanel({
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && text.trim() && found[0]) pick(found[0]);
+              if (e.key !== "Enter" || !text.trim()) return;
+              if (kind === "goods" && !typing.trim()) setGoods(goodsInList(text));
+              else if (found[0]) pick(found[0]);
             }}
             placeholder={KIND_WORDS[kind].search}
             aria-label={KIND_WORDS[kind].search}
             spellCheck={false}
           />
-          <NameList kind={kind} found={found} picked={name} onPick={pick} />
-          {found.length ? null : <Elsewhere kind={kind} text={text} onPick={(k, f) => (setKind(k), k === "goods" || setOutfitting(k), pick(f, k))} />}
+          <NameList
+            kind={kind}
+            found={found}
+            picked={names}
+            onPick={pick}
+            onAlso={kind === "goods" ? (g) => setGoods(names.includes(g) ? names.filter((x) => x !== g) : [...names, g]) : undefined}
+          />
+          {found.length ? null : <Elsewhere kind={kind} text={typing} onPick={(k, f) => (setKind(k), k === "goods" || setOutfitting(k), pick(f, k))} />}
         </div>
         <div className="lookfor__found">
           {!name ? (
@@ -320,6 +376,16 @@ export function LookingForPanel({
           ) : (
             <>
               <h3 className="lookfor__title">{title}</h3>
+              {names.length > 1 ? (
+                <div className="lookfor-goods" role="group" aria-label="All at one station">
+                  <span className="dim tiny">All at one station:</span>
+                  {names.map((g) => (
+                    <button key={g} type="button" className="fdb-chip fdb-chip--on" title={`Leave out ${g}`} onClick={() => setGoods(names.filter((x) => x !== g))}>
+                      {g} ×
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               {kind === "modules" ? (
                 <div className="stations-filters">
                   <VariantPicks name={name} variant={variant} ship={ship} onVariant={setVariant} onShip={setShip} />
@@ -351,7 +417,7 @@ export function LookingForPanel({
               {!rows && busy ? <LoadingNote className="fdb-empty" label="Asking who sells it…" /> : null}
               {rows && !rows.length && !answer?.dto.errors.length ? (
                 <EmptyState>
-                  No station{withinLy ? ` within ${n0(withinLy)} ly` : ""} is known to sell {title} like that.
+                  No{names.length > 1 ? " single" : ""} station{withinLy ? ` within ${n0(withinLy)} ly` : ""} is known to sell {title} like that.
                   {withinLy ? " EDEXO-API looks no further; Spansh does, if you tick it in Options › Online data." : ""}
                   {maxDays ? " One seen longer ago may: Seen › Ever." : ""}
                   {carriers ? "" : " So may a fleet carrier: they are left out until you ask for them."}
@@ -369,8 +435,8 @@ export function LookingForPanel({
                         <th>Distance</th>
                         <th>Station</th>
                         <th>System</th>
-                        <th>Price</th>
-                        {kind === "goods" ? <th>Stock</th> : null}
+                        <th>{names.length > 1 ? "Price and stock" : "Price"}</th>
+                        {kind === "goods" && names.length < 2 ? <th>Stock</th> : null}
                         <th>Pad</th>
                         {compact ? null : (
                           <>
@@ -393,12 +459,12 @@ export function LookingForPanel({
                             </td>
                             <td>
                               {r.system} <CopySystemButton system={r.system} />
-                              {onPick ? null : <ShowOnMapButton system={r.system} x={r.x} y={r.y} z={r.z} body={r.station} source={`Sells ${name}`} closePopup={closePopup} />}
+                              {onPick ? null : <ShowOnMapButton system={r.system} x={r.x} y={r.y} z={r.z} body={r.station} source={`Sells ${title}`} closePopup={closePopup} />}
                             </td>
                             <td>
-                              <Offers offers={r.offers} named={!told} />
+                              <Offers offers={r.offers} named={!told} all={names.length > 1} />
                             </td>
-                            {kind === "goods" ? <td>{r.stock != null ? `${n0(r.stock)} t` : "—"}</td> : null}
+                            {kind === "goods" && names.length < 2 ? <td>{r.stock != null ? `${n0(r.stock)} t` : "—"}</td> : null}
                             <td>{r.pad || "—"}</td>
                             {compact ? null : (
                               <>
@@ -425,15 +491,20 @@ export function LookingForPanel({
 const OFFERS_SHOWN = 3;
 const cr = (p: number | null) => (p == null ? "price not known" : `${n0(p)} CR`);
 
-/** The price; of a module that comes in several, each one's (`named`), the cheapest three in view and the rest behind the pointer. */
-function Offers({ offers, named }: { offers: LookingForRow["offers"]; named: boolean }) {
+/**
+ * The price; of a module that comes in several, each one's (`named`), the cheapest three in view and the rest behind the
+ * pointer; of several goods every one with its stock (`all`).
+ */
+function Offers({ offers, named, all }: { offers: LookingForRow["offers"]; named: boolean; all: boolean }) {
   if (!named) return <>{cr(offers[0]!.price)}</>;
-  const rest = offers.length - OFFERS_SHOWN;
+  const shown = all ? offers.length : OFFERS_SHOWN;
+  const rest = offers.length - shown;
   return (
-    <span className="lookfor-offers" title={offers.map((o) => `${o.label}: ${cr(o.price)}`).join("\n")}>
-      {offers.slice(0, OFFERS_SHOWN).map((o) => (
+    <span className={`lookfor-offers${all ? " lookfor-offers--all" : ""}`} title={offers.map((o) => `${o.label}: ${cr(o.price)}`).join("\n")}>
+      {offers.slice(0, shown).map((o) => (
         <span key={o.label}>
           <strong>{o.label}</strong> {cr(o.price)}
+          {o.stock != null ? <span className="dim"> · {n0(o.stock)} t</span> : null}
         </span>
       ))}
       {rest > 0 ? <span className="dim">and {rest} more</span> : null}

@@ -51,7 +51,7 @@ describe("journal cache round trip", () => {
     const cold = new GameStateStore();
     for (const l of [...fixture, ...extra]) cold.apply(l);
     const warm = new GameStateStore();
-    expect(warm.hydrateJournalMergePayload(JSON.parse(JSON.stringify(cold.serializeJournalMergePayload())))).toBe(true);
+    expect(warm.hydrateJournalMergePayload(structuredClone(cold.serializeJournalMergePayload()))).toBe(true);
     const a = cold as unknown as Record<string, unknown>;
     const b = warm as unknown as Record<string, unknown>;
     const differ = Object.keys(a).filter(

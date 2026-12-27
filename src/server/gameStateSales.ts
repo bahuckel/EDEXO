@@ -87,7 +87,7 @@ export function clearExplorationDataForSystems(store: GameStateStore, systemAddr
   for (const systemAddress of systems) {
     const prefix = `${systemAddress}:`;
     const fresh = store.scanIndexIsFresh();
-    const moved: { kind: "live" | "sold"; rec: ExplorationScanRecord; drop?: boolean }[] = [];
+    const moved: { rec: ExplorationScanRecord; drop: true }[] = [];
     // The system's own rows from the index when it is fresh, not a walk over every record.
     const rows = fresh
       ? [...store.liveScansInSystem(systemAddress)].map((r) => [bodyKey(r.systemAddress, r.bodyId), r] as const)
@@ -96,9 +96,10 @@ export function clearExplorationDataForSystems(store: GameStateStore, systemAddr
       if (sold) store.soldBodyKeys.add(k);
       // The value is sold; the physics is not. See soldExplorationScans.
       store.soldExplorationScans.set(k, rec);
+      store.soldScanLists.sold(store.bodies.get(k), rec);
       store.explorationScans.delete(k);
       store.explorationScansRevision += 1;
-      moved.push({ kind: "sold", rec }, { kind: "live", rec, drop: true });
+      moved.push({ rec, drop: true });
     }
     store.patchScanIndex(fresh, moved);
     store.fssAllBodiesCompleteSystems.delete(systemAddress);
@@ -161,14 +162,15 @@ export function markBodiesSold(store: GameStateStore, keys: Iterable<string>): v
       continue;
     }
     const fresh = store.scanIndexIsFresh();
-    const moved: { kind: "live" | "sold"; rec: ExplorationScanRecord; drop?: boolean }[] = [];
+    const moved: { rec: ExplorationScanRecord; drop: true }[] = [];
     for (const k of named) {
       const rec = store.explorationScans.get(k);
       if (!rec) continue;
       store.soldExplorationScans.set(k, rec);
+      store.soldScanLists.sold(store.bodies.get(k), rec);
       store.explorationScans.delete(k);
       store.explorationScansRevision += 1;
-      moved.push({ kind: "sold", rec }, { kind: "live", rec, drop: true });
+      moved.push({ rec, drop: true });
       if (store.dssMappedBodyKeys.delete(k)) store.archivedDssMappedBodyKeys.add(k);
       store.dssFirstMapperEligibleByBodyKey.delete(k);
       store.dssMappingEfficientByBodyKey.delete(k);

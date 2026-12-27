@@ -1,3 +1,4 @@
+import type { LanLink } from "../lanLinks.js";
 import type { JournalHistoryPreset } from "../journalHistoryPreset.js";
 import type { PollRatesDTO } from "../pollRates.js";
 import type { RadarRadiusDTO } from "../radarRadius.js";
@@ -136,8 +137,8 @@ export interface AppStatusDTO {
   mode: "server" | "client";
   bindHost: string;
   port: number;
-  /** LAN links already carrying `?k=` when {@link lanKeyRequired}; see server/lanAuth.ts. */
-  lanUrls: string[];
+  /** The links for other devices, the LAN's first, already carrying `?k=` when {@link lanKeyRequired}. */
+  lanLinks: LanLink[];
   /** True when non-loopback clients must present the access key. Only ever true in server mode. */
   lanKeyRequired: boolean;
   /**

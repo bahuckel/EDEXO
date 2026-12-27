@@ -92,7 +92,7 @@ describe("sold notable bodies", () => {
     const s = flown();
     s.apply(sell("2026-05-15T15:18:30Z"));
     const back = new GameStateStore();
-    back.hydrateJournalMergePayload(JSON.parse(JSON.stringify(s.serializeJournalMergePayload())));
+    back.hydrateJournalMergePayload(structuredClone(s.serializeJournalMergePayload()));
     expect(card(back)[3]).toEqual({ mapped: true, sold: true });
   });
 });

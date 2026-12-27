@@ -13,11 +13,12 @@ import { queryPoi } from "./edastroPoi.js";
 import { queryCarriers } from "./edastroCarriers.js";
 import { edastroGreenFor, nearbyNsp, nspK10Systems } from "./edastroNsp.js";
 import { galacticRecords } from "./galacticRecords.js";
-import { mainStarRecord } from "../shared/mainStar.js";
 import { RARE_STAR_FAMILIES } from "../shared/rareStars.js";
 import { DEFAULT_NOTIFY_PREFS } from "../shared/notices.js";
 import { getProjectRoot } from "./paths.js";
 import { regionForSystem } from "./regionMapData.js";
+import { mainStarTypeIn } from "./systemScanFacts.js";
+import { nspCodexNote } from "./nspOutlook.js";
 
 export function createNoticesWiring({
   store,
@@ -40,10 +41,9 @@ export function createNoticesWiring({
     greenCodexBodies: store.greenCodexBodies,
     k10Systems: store.k10Systems,
   });
-  const scanOf = (k: string) => store.explorationScans.get(k) ?? store.soldExplorationScans.getIfHeld(k) ?? null;
+  const scanOf = (k: string) => store.explorationScans.get(k) ?? store.soldExplorationScans.get(k) ?? null;
   /** The arrival star's type (distance 0), else the lowest-numbered star scanned: the phenomena model's main star. */
-  const mainStarTypeOf = (addr: number): string | null =>
-    mainStarRecord([...store.liveScansInSystem(addr), ...store.soldScansInSystem(addr)])?.starType ?? null;
+  const mainStarTypeOf = (addr: number): string | null => mainStarTypeIn(store, addr);
   // The Notable card: green gas giants always (they are notable like an Earth-like), features as chosen.
   setNotableOptionsProvider(() => {
     const prefs = notices.prefs();
@@ -56,7 +56,7 @@ export function createNoticesWiring({
     };
   });
   const noticesContext: NoticesContext = {
-    isKnownBody: (k) => store.explorationScans.has(k) || store.soldExplorationScans.hasIfHeld(k),
+    isKnownBody: (k) => store.explorationScans.has(k) || store.soldExplorationScans.has(k),
     allScans: function* () {
       yield* store.explorationScans.values();
       yield* store.soldExplorationScans.values();
@@ -89,6 +89,7 @@ export function createNoticesWiring({
         })),
     nearbyNsps: (origin, radiusLy) => nearbyNsp(origin, radiusLy),
     regionAt: (origin) => regionForSystem(getProjectRoot(), origin.x, origin.y, origin.z),
+    nspCodexNote: (addr, region) => nspCodexNote(addr, region, store.codexMapLogged),
     galacticRecord: (key) => galacticRecords().get(key) ?? null,
     greenGiant: (rec) => greenGiantForRecord(rec, greenSources()),
     scanOf,

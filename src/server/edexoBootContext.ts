@@ -4,6 +4,7 @@
   closure that ran later read a local defined further down, so the same closures read `ctx.<name>` when they run,
   never earlier. `journalDir`, `broadcast` and `warmUpTimer` are the ones that change after they are set.
 */
+import type { LanLink } from "../shared/lanLinks.js";
 import type { AppSnapshot, ExoLiveDTO } from "../shared/types.js";
 import type { CliOptions } from "./cliOptions.js";
 import type { GameStateStore } from "./gameState.js";
@@ -77,7 +78,8 @@ export type BootContext = {
   portMovedFrom: number | null;
   lanExposed: boolean;
   lanKey: ReturnType<typeof loadOrCreateLanKey> | null;
-  lanUrlsWithKey: () => string[];
+  /** This PC's networks with their links, the access key in them (lanNetworks.ts). */
+  lanLinks: () => LanLink[];
 
   // Notices, the EDDN watch and the procgen checks (edexoBootNotices.ts).
   sessionLog: SessionLog;

@@ -2,11 +2,11 @@
  * The phenomena card on the system row (shared/nspOutlook.ts): what the commander met here, what
  * EDAstro has logged here, or a prediction from the region, the main star and the phenomena nearby.
  * Shown only when one of those says there could be one (owner, 2026-09-30); a rich region's chance
- * only once on the way in (owner, 2026-11-27).
+ * only once on the way in (owner, 2026-11-27). What was detected also says whether it is in your Codex.
  */
 import type { ReactNode } from "react";
 import type { NspOutlookDTO } from "@shared/nspOutlook";
-import { nspCardWorthShowing, nspChanceWord, nspGuessWhy, nspOdds } from "@shared/nspOutlook";
+import { nspCardWorthShowing, nspChanceWord, nspCodexLine, nspGuessWhy, nspOdds } from "@shared/nspOutlook";
 import { fmtLy, fmtPct } from "@shared/format";
 
 export function NspCard({ o }: { o: NspOutlookDTO | null | undefined }) {
@@ -15,6 +15,13 @@ export function NspCard({ o }: { o: NspOutlookDTO | null | undefined }) {
   const signalOnly = o.seen.length > 0 && named.length === 0;
   const nearTitle = o.nearest.length
     ? "\nNearest known: " + o.nearest.map((n) => `${n.name} — ${n.system}, ${fmtLy(n.distanceLy)}`).join("; ")
+    : "";
+  const codex = nspCodexLine(o);
+  const list = (what: string, names: string[] | undefined) => (names?.length ? `\n${what}: ${names.join(", ")}` : "");
+  const codexTitle = codex
+    ? list("In your Codex for this region", o.codex?.have) +
+      list("Not in your Codex for this region", o.codex?.missing) +
+      "\nThe Codex is kept per region; yours is read from your journals."
     : "";
   const loggedTitle = o.loggedDetail.length ? `\nLogged on EDAstro: ${o.loggedDetail.join(", ")}` : "";
   const families = (list: string[]) => (
@@ -68,9 +75,14 @@ export function NspCard({ o }: { o: NspOutlookDTO | null | undefined }) {
     why = nspGuessWhy(o);
   }
   return (
-    <section className="nsp-card cockpit-card" title={title}>
+    <section className="nsp-card cockpit-card" title={title + codexTitle}>
       <span className="sys-card__k">Phenomena</span>
       <span className="nsp-card__line">{body}</span>
+      {codex ? (
+        <span className="nsp-card__near dim">
+          {codex.missing ? <span className="srow-tag srow-tag--codex">[CODEX]</span> : null} {codex.text}
+        </span>
+      ) : null}
       {why ? <span className="nsp-card__near dim">{why}</span> : null}
     </section>
   );

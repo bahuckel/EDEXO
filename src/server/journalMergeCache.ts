@@ -76,10 +76,12 @@ export type JournalCacheLoadResult =
       steps: JournalCacheReplayStep[];
       /** True when cache was read from `<projectRoot>/.edexo-cache` (migrate to user data on save). */
       loadedFromLegacy: boolean;
+      /** Written in an older encoding: saved again in this one, so only one start pays for reading it. */
+      older: boolean;
     };
 
 type PrepareFromDirResult =
-  { hit: false } | { hit: true; payload: JournalMergeCachePayload; steps: JournalCacheReplayStep[] };
+  { hit: false } | { hit: true; payload: JournalMergeCachePayload; steps: JournalCacheReplayStep[]; older: boolean };
 
 function journalMergeMetaPathInDir(cacheDir: string): string {
   return path.join(cacheDir, "journal-merge.meta.json");
@@ -218,7 +220,7 @@ async function tryPrepareJournalCacheLoadFromDir(
     // An already-poisoned cache from a build before the write guard: rebuild instead of restoring it.
     if (payloadIsEmptyHistory(payload)) return { hit: false };
 
-    return { hit: true, payload, steps };
+    return { hit: true, payload, steps, older: meta.payloadEncoding !== JOURNAL_MERGE_CACHE_ENCODING };
   }
 
   if (existsSync(legacySinglePath)) {
@@ -245,7 +247,7 @@ async function tryPrepareJournalCacheLoadFromDir(
       if (docPreset !== journalHistoryPreset) return { hit: false };
       const steps = buildReplaySteps(doc.files, manifest, orderedFullPaths);
       if (steps === null) return { hit: false };
-      return { hit: true, payload: doc.payload, steps };
+      return { hit: true, payload: doc.payload, steps, older: true };
     } catch {
       return { hit: false };
     }
@@ -274,7 +276,7 @@ export async function tryPrepareJournalCacheLoad(
     journalHistoryPreset,
   );
   if (a.hit) {
-    return { hit: true, payload: a.payload, steps: a.steps, loadedFromLegacy: false };
+    return { hit: true, payload: a.payload, steps: a.steps, loadedFromLegacy: false, older: a.older };
   }
 
   const legacyDir = projectLocalJournalMergeCacheDir(projectRoot);
@@ -286,7 +288,7 @@ export async function tryPrepareJournalCacheLoad(
     journalHistoryPreset,
   );
   if (b.hit) {
-    return { hit: true, payload: b.payload, steps: b.steps, loadedFromLegacy: true };
+    return { hit: true, payload: b.payload, steps: b.steps, loadedFromLegacy: true, older: b.older };
   }
 
   return { hit: false };
@@ -353,7 +355,7 @@ function payloadIsEmptyHistory(p: JournalMergeCachePayload): boolean {
     (p.bodies?.length ?? 0) === 0 &&
     (p.explorationScans?.length ?? 0) === 0 &&
     (p.soldExplorationScans?.length ?? 0) === 0 &&
-    (p.soldScansBlob?.count ?? 0) === 0 &&
+    (p.soldScansPacked?.systems.length ?? 0) === 0 &&
     (p.visitedSystems?.length ?? 0) === 0
   );
 }

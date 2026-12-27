@@ -32,6 +32,9 @@ export interface GroundScenePage extends TurningScene {
 
 const css = (c: Rgb): string => `rgb(${c.map((v) => Math.round(v)).join(",")})`;
 
+/** The air's colours: straight up, and low over the horizon. */
+export const airOf = (look: ArtLook): [string, string] => [css(look.zenith), css(look.zenith.map((z, i) => lerp(z, look.horizon[i]!, 0.18 * look.air)) as Rgb)];
+
 export function groundScene(box: HTMLElement, w: number, h: number, dpr: number, look: ArtLook, quiet: number): GroundScenePage {
   const layer = (): [HTMLCanvasElement, CanvasRenderingContext2D] => {
     const cv = document.createElement("canvas");
@@ -39,7 +42,7 @@ export function groundScene(box: HTMLElement, w: number, h: number, dpr: number,
   };
   const [skyCv, sx] = layer();
   const [groundCv, gx] = layer();
-  const low = look.zenith.map((z, i) => lerp(z, look.horizon[i]!, 0.18 * look.air)) as Rgb;
+  const [high, low] = airOf(look);
   // The sky is quieter behind the cards and the text, up to where the header is free.
   groundCv.style.background = `linear-gradient(90deg, rgba(0,0,0,.36), rgba(0,0,0,.3) ${Math.round(quiet * 0.62)}px, transparent ${Math.round(quiet)}px)`;
   box.append(skyCv, groundCv);
@@ -74,7 +77,7 @@ export function groundScene(box: HTMLElement, w: number, h: number, dpr: number,
       cx.scale(dpr, dpr);
       cx.imageSmoothingQuality = "high";
     }
-    box.style.background = `linear-gradient(${css(look.zenith)}, ${css(low)} ${Math.round(h - groundRise(h))}px)`;
+    box.style.background = `linear-gradient(${high}, ${low} ${Math.round(h - groundRise(h))}px)`;
     step(last);
     drawGround();
   };

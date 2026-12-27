@@ -1,9 +1,9 @@
 import http from "node:http";
-import os from "node:os";
 import express from "express";
 import type { AppSnapshot, ExoLiveDTO, UiCommand } from "../shared/types.js";
 import { getProjectRoot, getWebRoot } from "./paths.js";
 import { createLanAuthGuard, createOriginGuard, requestIsFromThisPc } from "./lanAuth.js";
+import { lanNetworks } from "./lanNetworks.js";
 import type { HttpServerOptions, RouteContext } from "./httpServerTypes.js";
 import { dropDeflateOfferFromThisPc } from "./wsCompression.js";
 import { createWsHub } from "./wsHub.js";
@@ -48,22 +48,6 @@ import { registerStateRoutes } from "./routes/stateRoutes.js";
 // The options and route types live in httpServerTypes.ts (audit 2026-10-22); kept importable from here.
 export type { HttpServerOptions, RouteContext } from "./httpServerTypes.js";
 
-export function getLanIPv4s(port: number): string[] {
-  const nets = os.networkInterfaces();
-  const out: string[] = [];
-  for (const infos of Object.values(nets)) {
-    if (!infos) continue;
-    for (const info of infos) {
-      const family = info.family as string | number;
-      const v4 = family === "IPv4" || family === 4;
-      if (v4 && !info.internal) {
-        out.push(`http://${info.address}:${port}`);
-      }
-    }
-  }
-  return [...new Set(out)].sort();
-}
-
 export function createHttpServer(opts: HttpServerOptions): {
   server: http.Server;
   broadcast: (s: AppSnapshot) => void;
@@ -95,13 +79,13 @@ export function createHttpServer(opts: HttpServerOptions): {
   const lanKey = opts.lanKey ?? null;
   /*
     This PC's LAN addresses, for the Host/Origin check: read every 30 s, not per request
-    (`os.networkInterfaces()` is slow on Windows with VPN or Hyper-V adapters).
+    (it is slow on Windows with VPN or Hyper-V adapters).
   */
   let lanHostsAt = 0;
   let lanHosts = new Set<string>();
   const isOwnLanHost = (name: string): boolean => {
     if (Date.now() - lanHostsAt > 30_000) {
-      lanHosts = new Set(getLanIPv4s(opts.port).map((u) => new URL(u).hostname));
+      lanHosts = new Set(lanNetworks(opts.port).map((n) => new URL(n.url).hostname));
       if (opts.bindHost && opts.bindHost !== "0.0.0.0") lanHosts.add(opts.bindHost.toLowerCase());
       lanHostsAt = Date.now();
     }

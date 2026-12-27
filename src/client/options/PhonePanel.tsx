@@ -3,6 +3,7 @@
  * to copy. The link carries this PC's access key, so the code is drawn here (qrCode.ts), never by an outside service.
  */
 import { useEffect, useMemo, useState } from "react";
+import { lanReachNote } from "@shared/lanLinks";
 import type { AppSnapshot } from "@shared/types";
 import { copyText } from "../copyText";
 import { colonizeScreenUrl, secondScreenUrl } from "../lsPrefs";
@@ -50,10 +51,11 @@ function QrCode({ text, label }: { text: string; label: string }) {
   );
 }
 
-export function PhonePanel({ snap }: { snap: Pick<AppSnapshot, "mode" | "lanUrls"> }) {
-  const urls = snap.mode === "server" ? snap.lanUrls : [];
+export function PhonePanel({ snap }: { snap: Pick<AppSnapshot, "mode" | "lanLinks"> }) {
+  const links = snap.mode === "server" ? snap.lanLinks : [];
   const [screen, setScreen] = useState<Screen>("app");
-  const [host, setHost] = useState<string | null>(null);
+  /** By name; the LAN's is the first in the list (server/lanNetworks.ts). */
+  const [network, setNetwork] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -61,7 +63,7 @@ export function PhonePanel({ snap }: { snap: Pick<AppSnapshot, "mode" | "lanUrls
     return () => clearTimeout(t);
   }, [copied]);
   const shown = SCREENS.find((s) => s.key === screen) ?? SCREENS[0]!;
-  const lan = urls.find((u) => lanHost(u) === host) ?? urls[0];
+  const lan = links.find((n) => n.name === network) ?? links[0];
   if (!lan)
     return (
       <OptionGroup title="On a phone, a tablet or a second PC">
@@ -71,7 +73,7 @@ export function PhonePanel({ snap }: { snap: Pick<AppSnapshot, "mode" | "lanUrls
         />
       </OptionGroup>
     );
-  const url = shown.url(lan);
+  const url = shown.url(lan.url);
   return (
     <OptionGroup
       title="On a phone, a tablet or a second PC"
@@ -79,27 +81,32 @@ export function PhonePanel({ snap }: { snap: Pick<AppSnapshot, "mode" | "lanUrls
         <p>
           The same EDEXO, read from this PC over your own network: the device needs to be on the same Wi-Fi, and EDEXO
           running here. The link holds this PC&apos;s access key and keeps working across restarts, so save it on the
-          device once. If a code does not open, try the other address: a PC with a network cable and Wi-Fi has one for
-          each.
+          device once. A PC can be on several networks, each with a link of its own. LAN is the one at home; ZeroTier,
+          Tailscale or a VPN works for devices signed in to it, away from home too. The address itself is on hover.
         </p>
       }
     >
       <OptionRow label="Open there" note={shown.note}>
         <OptionChoice label="What to open" choices={SCREENS} value={screen} onPick={setScreen} />
       </OptionRow>
-      {urls.length > 1 ? (
-        <OptionRow label="This PC's address" note="one for each network it is on">
-          <OptionChoice label="This PC's address" choices={urls.map((u) => ({ key: lanHost(u), label: lanHost(u) }))} value={lanHost(lan)} onPick={setHost} />
+      {links.length > 1 ? (
+        <OptionRow label="Over which network" note={lanReachNote(lan)}>
+          <OptionChoice
+            label="Over which network"
+            choices={links.map((n) => ({ key: n.name, label: n.name, note: lanHost(n.url) }))}
+            value={lan.name}
+            onPick={setNetwork}
+          />
         </OptionRow>
       ) : null}
       <div className="opt-phone">
-        <QrCode text={url} label={`QR code: ${shown.label} at ${lanHost(lan)}`} />
+        <QrCode text={url} label={`QR code: ${shown.label} over ${lan.name}`} />
         <div className="opt-phone__text">
           <p>
             Point the phone&apos;s camera at the code and open the link it shows.
           </p>
           <p className="dim">
-            {lanHost(lan)} · the code holds this PC&apos;s access key: show it to your own devices only, and not on a stream.
+            The code holds this PC&apos;s access key: show it to your own devices only, and not on a stream.
           </p>
           <button
             type="button"

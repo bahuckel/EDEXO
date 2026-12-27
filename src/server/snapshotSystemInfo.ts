@@ -35,7 +35,6 @@ import { BODY_TRAITS, planetClassIndex, STAR_CLASSES, starClassIndex } from "../
 import { confirmedOn } from "./discoveries.js";
 import { remoteFillFailed, remoteFillingIn } from "./remoteDeepFill.js";
 import type { JournalSystemFacts } from "./boxel.js";
-import type { ArrivalStarScan } from "../shared/stellarClass.js";
 
 /**
  * One lookup for the life of the process, bound to whichever store is building the snapshot.
@@ -543,24 +542,6 @@ function boxelStarLabel(rec: ExplorationScanRecord): string {
   const t = (rec.starType ?? "").trim();
   if (t.includes("_") || /^(N|H|SupermassiveBlackHole|TTS|AeBe|X)$/.test(t)) return starTypeLabel(t, rec.subclass);
   return `${t}${rec.subclass ?? ""}${rec.luminosity ? ` ${rec.luminosity}` : ""}`;
-}
-
-/**
- * The arrival star of a flown system as he scanned it, for the star predictions' own check (server/boxelStars.ts);
- * null when the journals hold no scan of it with its class, mass and temperature.
- */
-export function arrivalStarScan(store: GameStateStore, systemAddress: number): ArrivalStarScan | null {
-  const stars = [...store.liveScansInSystem(systemAddress), ...store.soldScansInSystem(systemAddress)].filter(
-    (r) => !r.isSynthetic && explorationRecordIsStellar(r) && !!r.starType?.trim(),
-  );
-  const main = stars.find((r) => r.bodyId === 0) ?? stars.find((r) => !((r.distanceFromArrivalLs ?? 0) > 0));
-  if (!main || !(main.stellarMass! > 0) || !(main.surfaceTemperature! > 0)) return null;
-  return {
-    starType: main.starType!.trim(),
-    stellarMass: main.stellarMass!,
-    temperature: main.surfaceTemperature!,
-    ...(main.ageMy != null && main.ageMy >= 0 ? { age: main.ageMy } : {}),
-  };
 }
 
 /**

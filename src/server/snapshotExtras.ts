@@ -80,6 +80,7 @@ export function addSnapshotExtras(
                   : (snap.currentRegion?.name ?? null);
               })(),
               starType: mainStarTypeOf(addr),
+              codexLogged: store.codexMapLogged,
             }), addr === store.currentSystemAddress),
           );
   }

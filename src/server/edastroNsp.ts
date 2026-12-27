@@ -544,6 +544,8 @@ export interface NspSystemsView {
   z(i: number): number;
   ids(i: number): string[];
   names(i: number): string[];
+  /** Each entry once, its id with its name. */
+  entries(i: number): { id: string; name: string }[];
 }
 export function nspSystemsView(): NspSystemsView | null {
   const f = loadFile();
@@ -558,6 +560,11 @@ export function nspSystemsView(): NspSystemsView | null {
     z: (i) => c.sz[i]!,
     ids: (i) => distinct(c, i, c.rowId, c.idStr),
     names: (i) => distinct(c, i, c.rowName, c.nameStr),
+    entries: (i) => {
+      const byId = new Map<string, string>();
+      for (let r = c.rowStart[i]!; r < c.rowStart[i + 1]!; r++) byId.set(c.idStr[c.rowId[r]!]!, c.nameStr[c.rowName[r]!]!);
+      return [...byId].map(([id, name]) => ({ id, name }));
+    },
   };
 }
 

@@ -3,7 +3,7 @@
  */
 import type { ObservedFlag } from "../shared/observedFlag.js";
 import type { BodyExoState, ExplorationScanRecord, JournalLine, SystemLife } from "../shared/types.js";
-import type { SoldScansBlob } from "./lazySoldScans.js";
+import type { SoldScansPacked } from "./packedSoldScans.js";
 import type { SurfaceMark } from "./surfaceMarksFile.js";
 
 import type { FsdFuelState } from "../shared/fsdFuel.js";
@@ -174,16 +174,10 @@ export type JournalMergeCachePayload = {
   targetedSystems?: [number, string, string][];
   bodies: [string, BodyExoState][];
   explorationScans: [string, ExplorationScanRecord][];
-  /**
-   * Physics-only archive of scans whose system was sold. Optional so a cache written before this
-   * existed still loads — it simply has none, until the next rebuild recovers them from the logs.
-   */
+  /** Physics-only archive of scans whose system was sold, packed by system (packedSoldScans.ts). */
+  soldScansPacked?: SoldScansPacked;
+  /** The same archive as rows: from a cache written before encoding 7. */
   soldExplorationScans?: [string, ExplorationScanRecord][];
-  /**
-   * The same archive as one serialized blob (cache encoding 6, 1.4.4 §5b): what the file holds instead of the rows,
-   * read after the first push (lazySoldScans.ts). Present only on a payload read from or written to disk.
-   */
-  soldScansBlob?: SoldScansBlob;
   /** Bodies whose data has been sold — see {@link GameStateStore.soldBodyKeys}. */
   soldBodyKeys?: string[];
   fssBodySignalsBodyKeys: string[];

@@ -9,6 +9,7 @@ import { loadHeliumTable } from "../src/server/boxelHelium.js";
 import { setBoxelFlownSource, setBoxelLookupSource } from "../src/server/boxelPositions.js";
 import { runSync } from "../src/server/sliced.js";
 import { systemMetalAnswer } from "../src/server/systemMetal.js";
+import { PackedSoldScans } from "../src/server/packedSoldScans.js";
 import { clearVisitedMetals, visitedMetals, visitedMetalSteps } from "../src/server/visitedMetals.js";
 import { metalOrder, metalSource, systemMetalOf } from "../src/shared/metallicity.js";
 import { starDice } from "../src/shared/stellarClass.js";
@@ -24,7 +25,7 @@ function store(systems: [address: number, name: string, scans: Scan[]][]) {
     currentSystem: null,
     visitedSystems: new Map(systems.map(([a, name]) => [a, name])),
     explorationScans: new Map(),
-    soldExplorationScans: new Map(),
+    soldExplorationScans: new PackedSoldScans(),
     // What the card's own panel counts besides.
     systemVisitedAt: new Map(),
     fssDiscoveryScanBySystem: new Map(),
@@ -35,6 +36,7 @@ function store(systems: [address: number, name: string, scans: Scan[]][]) {
     bodiesOfSystem: () => [],
     liveScansInSystem: (a: number) => scans.get(a) ?? [],
     soldScansInSystem: () => [],
+    scanFact: (a: number, _name: string, work: (rows: Scan[]) => unknown) => work(scans.get(a) ?? []),
   };
 }
 const read = (s: ReturnType<typeof store>) => runSync(visitedMetalSteps(s as never, root));

@@ -144,7 +144,7 @@ describe("unsold exploration value", () => {
     s.apply(star("2026-09-25T10:00:00Z"));
     s.apply(sell("2026-09-25T11:00:00Z"));
     const t = new GameStateStore();
-    t.hydrateJournalMergePayload(JSON.parse(JSON.stringify(s.serializeJournalMergePayload())));
+    t.hydrateJournalMergePayload(structuredClone(s.serializeJournalMergePayload()));
     t.apply(star("2026-09-26T09:00:00Z"));
     expect(both(t).pill).toBe(0);
   });

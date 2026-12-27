@@ -1,4 +1,5 @@
 import type { ExoFilter } from "../exoFilter.js";
+import type { LanLink } from "../lanLinks.js";
 import type { ExoBodyLineDTO } from "../exoBodyLine.js";
 import type { NspOutlookDTO } from "../nspOutlook.js";
 import type { ShipDamageState } from "../shipDamage.js";
@@ -67,7 +68,7 @@ export interface AppSnapshot {
   mode: "server" | "client";
   bindHost: string;
   port: number;
-  lanUrls: string[];
+  lanLinks: LanLink[];
   /** Journal `LoadGame.Commander`; null until a LoadGame line is merged. */
   commanderName: string | null;
   /** Whose data this is and who the game is playing (per-commander profiles, 1.3.1); absent from older servers. */

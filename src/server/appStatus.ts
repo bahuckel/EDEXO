@@ -3,6 +3,7 @@
  * edexoBootstrap.ts (2026-10-27, size cap); unchanged.
  */
 import { existsSync, statSync } from "node:fs";
+import type { LanLink } from "../shared/lanLinks.js";
 import type { AppStatusDTO } from "../shared/types.js";
 import type { GameStateStore } from "./gameState.js";
 import type { createJournalPipeline } from "./journalPipeline.js";
@@ -24,7 +25,7 @@ export interface StatusReaderDeps {
   lanKeyRequired: boolean;
   /** The launcher's LAN access switch is offered (cli.lanToggle). */
   lanToggle: boolean;
-  lanUrlsWithKey: () => string[];
+  lanLinks: () => LanLink[];
   /** Why the server is not on the port it wanted this start (listenPort.ts), or null. */
   portNote?: string | null;
 }
@@ -39,7 +40,7 @@ export function createStatusReader({
   lanExposed,
   lanKeyRequired,
   lanToggle,
-  lanUrlsWithKey,
+  lanLinks,
   portNote = null,
 }: StatusReaderDeps): () => AppStatusDTO {
   /**
@@ -58,7 +59,7 @@ export function createStatusReader({
       bindHost,
       port,
       portNote,
-      lanUrls: lanExposed ? lanUrlsWithKey() : [],
+      lanLinks: lanExposed ? lanLinks() : [],
       lanKeyRequired,
       lanAccess: lanToggle ? { saved: readLanAccess() ?? lanExposed, active: lanExposed } : null,
       journalDir,

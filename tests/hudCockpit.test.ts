@@ -392,13 +392,14 @@ function fakeElectron() {
     /** How often the feed asked the page to paint itself again, and the page's own "loaded". */
     repaints: number;
     loaded: (() => void) | null;
+    gone: ((e: null, d: { reason: string }) => void) | null;
   };
   const made: Made[] = [];
   class FakeWindow {
     rec: Made;
     webContents: Record<string, unknown>;
     constructor(options: Made["options"]) {
-      this.rec = { options, url: "", destroyed: false, paint: null, rate: 0, scripts: [], page: null, zooms: [], size: [606, 1001], repaints: 0, loaded: null };
+      this.rec = { options, url: "", destroyed: false, paint: null, rate: 0, scripts: [], page: null, zooms: [], size: [606, 1001], repaints: 0, loaded: null, gone: null };
       made.push(this.rec);
       const rec = this.rec;
       this.webContents = {
@@ -406,6 +407,7 @@ function fakeElectron() {
         on: (ev: string, fn: Painter) => {
           if (ev === "paint") rec.paint = fn;
           if (ev === "did-finish-load") rec.loaded = fn as unknown as () => void;
+          if (ev === "render-process-gone") rec.gone = fn as unknown as Made["gone"];
         },
         invalidate: () => ++rec.repaints,
         setWindowOpenHandler: () => {},
@@ -414,7 +416,7 @@ function fakeElectron() {
           rec.scripts.push(code);
           return Promise.resolve(code.includes("__edexoCockpitLook") ? 1 : rec.page);
         },
-        setZoomFactor: (z: number) => rec.zooms.push(z),
+        send: (what: string, z: number) => what === "cockpit-zoom" && rec.zooms.push(z),
       };
     }
     loadURL(url: string) {
@@ -700,8 +702,10 @@ describe("the cockpit feed", () => {
     expect(fake.made).toHaveLength(1);
     const w = only(fake.made);
     expect(w.url).toBe("http://127.0.0.1:17999/hud-overlay.html?s=fss,jump&cockpit=1");
-    expect(w.options.webPreferences).toMatchObject({ offscreen: true, sandbox: true, partition: "hud-cockpit-1" });
-    expect(w.options.webPreferences.preload).toBeUndefined();
+    expect(w.options.webPreferences).toMatchObject({ offscreen: true, sandbox: true, partition: "hud-cockpit" });
+    // Its preload sets the zoom and gives the page nothing.
+    expect(path.basename(String(w.options.webPreferences.preload))).toBe("cockpitPreload.cjs");
+    expect(w.options.webPreferences.additionalArguments).toEqual(["--edexo-cockpit-zoom=1.5"]);
     expect(w.options.transparent).toBe(true);
 
     const got = readFrame(pipe);
@@ -713,6 +717,40 @@ describe("the cockpit feed", () => {
     expect(header.readUInt32LE(0)).toBe(FRAME_MAGIC);
     expect([header.readUInt32LE(8), header.readUInt32LE(12), header.readUInt32LE(16)]).toEqual([2, 1, 3]);
     expect([...pixels]).toEqual([...px]);
+  });
+
+  it("puts every slot's page in one process: Chromium is told so only while they load", async () => {
+    const said: string[] = [];
+    const line = { appendSwitch: (s: string) => said.push(`+${s}`), removeSwitch: (s: string) => said.push(`-${s}`) };
+    const fake = fakeElectron();
+    const loads: ((ok: boolean) => void)[] = [];
+    fake.BrowserWindow.prototype.loadURL = () => new Promise<void>((res, rej) => loads.push((ok) => (ok ? res() : rej(new Error("refused")))));
+    const { cockpit } = setup({ electron: { BrowserWindow: fake.BrowserWindow, app: { commandLine: line } } });
+    cockpit.setSettings({ enabled: true, slotMode: true, slots: [{ sections: ["fss"] }, { sections: ["jump"] }] });
+    expect(fake.made.map((m) => m.options.webPreferences.partition)).toEqual(["hud-cockpit", "hud-cockpit"]);
+    expect(said).toEqual(["+process-per-site"]);
+    loads[0]!(true);
+    await rest();
+    expect(said).toHaveLength(1);
+    // One that did not load ends it too.
+    loads[1]!(false);
+    await rest();
+    expect(said).toEqual(["+process-per-site", "-process-per-site"]);
+  });
+
+  it("makes the pages anew when their process went away, half a minute later", () => {
+    let t = 1_000_000;
+    const { ini, fake, cockpit } = setup({ now: () => t });
+    writeFileSync(ini, "overlay = 1\nimage = live\n");
+    cockpit.check();
+    only(fake.made).gone!(null, { reason: "crashed" });
+    expect(only(fake.made).destroyed).toBe(true);
+    cockpit.check();
+    expect(fake.made).toHaveLength(1);
+    t += 30_000;
+    cockpit.check();
+    expect(fake.made).toHaveLength(2);
+    expect(fake.made[1]!.destroyed).toBe(false);
   });
 
   it("a DLL connecting later gets the last frame at once", async () => {

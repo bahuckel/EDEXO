@@ -44,6 +44,17 @@ const CSS_HEIGHT = 667;
 const ZOOM = 1.5;
 const FRAME_RATE = 30;
 /*
+  Every slot's page runs in one renderer process (each of its own took about 45 MB, a further page in a shared one a few).
+  Chromium starts a page in a process of its own unless told "one process per site"; it is told so only while a cockpit
+  page loads, and asks per session, which only these pages have. So no other window of the app shares.
+*/
+const ONE_PROCESS = "process-per-site";
+const PAGE_SESSION = "hud-cockpit";
+/** A page that never says it is loaded holds that up no longer than this. */
+const LOAD_MS = 15_000;
+/** After that process went away, its pages wait this long: a page that brings it down does not do so every few seconds. */
+const GONE_REST_MS = 30_000;
+/*
   The page's own size, as the overlay windows get it (owner, 2026-12-14: "HUD OVERLAY BY EDEXO part is also not
   visible even on max height limit": the page was cut at a fixed 667 css px). Its height follows the content, its width
   the HUD's Size setting (the windows widen by it too); looked at once a second.
@@ -659,7 +670,7 @@ function cockpitPages(s, pathnames, order = []) {
 
 /**
  * @param {object} deps
- * @param {{ BrowserWindow: any }} deps.electron
+ * @param {{ BrowserWindow: any, app?: { commandLine: { appendSwitch: (name: string) => void, removeSwitch: (name: string) => void } } }} deps.electron
  * @param {() => string | null} deps.getBaseUrl  the local server's address, null before it runs
  * @param {() => string[]} deps.getPathnames  the open overlays' pages, else the last ones open
  * @param {() => string[]} [deps.getOrder]  the card order, as sections
@@ -879,6 +890,25 @@ function createHudCockpit(deps) {
     return seen;
   }
 
+  let loading = 0;
+  /** The next page to load joins the others' process, until the answer is called. @returns {() => void} */
+  function joinProcess() {
+    const line = deps.electron.app?.commandLine;
+    if (loading++ === 0) line?.appendSwitch(ONE_PROCESS);
+    let done = false;
+    const end = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(cap);
+      if (--loading === 0) line?.removeSwitch(ONE_PROCESS);
+    };
+    const cap = setTimeout(end, LOAD_MS);
+    if (typeof cap.unref === "function") cap.unref();
+    return end;
+  }
+  /** When the pages' process last went away. */
+  let goneAt = -Infinity;
+
   /** @param {number} slot @param {string} page */
   function startPage(slot, page) {
     const base = deps.getBaseUrl();
@@ -903,20 +933,26 @@ function createHudCockpit(deps) {
         contextIsolation: true,
         nodeIntegration: false,
         spellcheck: false,
-        zoomFactor: ZOOM,
-        /*
-          A session of its own per slot, kept in memory: Chromium keeps one zoom per site per session, and each slot's
-          page has its own (slotZoom; hudWindowOptions.cjs: the HUDs have their own session for the same reason).
-        */
-        partition: `hud-cockpit-${slot + 1}`,
+        // Its zoom is its own (slotZoom): cockpitPreload.cjs.
+        preload: path.join(__dirname, "cockpitPreload.cjs"),
+        additionalArguments: [`--edexo-cockpit-zoom=${ZOOM}`],
+        // In memory, the slots' own (ONE_PROCESS).
+        partition: PAGE_SESSION,
       },
     });
     /** @type {SlotPage} */
     const sp = { win, page, fitTimer: null, frames: 0, slot, zoom: ZOOM, lookSent: "", steady: { seen: [], zoom: null, grow: 0 }, tall: { seen: [], use: null } };
-    // A page loaded again has no Look yet: handed over on the next fit.
+    // A page loaded again has no Look yet, and the zoom it started with: handed over now, or on the next fit.
     win.webContents.on("did-finish-load", () => {
       sp.lookSent = "";
+      if (sp.zoom !== ZOOM) win.webContents.send("cockpit-zoom", sp.zoom);
       void sendLook(sp);
+    });
+    // The other slots' pages went with it: each is made anew (check).
+    win.webContents.on("render-process-gone", (/** @type {any} */ _e, /** @type {any} */ d) => {
+      log(`cockpit: slot ${slot + 1}'s page gone (${d && d.reason})`);
+      goneAt = now();
+      if (pages.get(slot) === sp) stopPage(slot);
     });
     pages.set(slot, sp);
     win.webContents.setFrameRate(FRAME_RATE);
@@ -942,7 +978,10 @@ function createHudCockpit(deps) {
     // The page goes only to the local server; anything else it tries to open is refused.
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (/** @type {any} */ e) => e.preventDefault());
-    win.loadURL(`${base}${page}`).catch((/** @type {any} */ e) => log(`cockpit: page did not load (${e && e.message})`));
+    const joined = joinProcess();
+    win.loadURL(`${base}${page}`)
+      .catch((/** @type {any} */ e) => log(`cockpit: page did not load (${e && e.message})`))
+      .finally(joined);
     log(`cockpit: slot ${slot + 1} drawing ${page} off screen`);
     sp.fitTimer = setInterval(() => void fitToPage(sp), FIT_MS);
     if (sp.fitTimer && typeof sp.fitTimer.unref === "function") sp.fitTimer.unref();
@@ -972,7 +1011,7 @@ function createHudCockpit(deps) {
     const z = zoomThatFits(sp.steady.zoom ?? ZOOM, m && m.h, picked ? 0 : sp.zoom);
     if (z !== sp.zoom) {
       sp.zoom = z;
-      w.webContents.setZoomFactor(z);
+      w.webContents.send("cockpit-zoom", z);
       log(`cockpit: slot ${sp.slot + 1} drawn at ${z}x (detail ${detail}x)`);
     }
     const want = cockpitWindowSize(m, sp.zoom);
@@ -1030,7 +1069,7 @@ function createHudCockpit(deps) {
       // also follows a change of the open overlays (slot 1 without its own pick)
       const want = cockpitPages(settings, deps.getPathnames(), cardOrder());
       for (const slot of [...pages.keys()]) if (!want.has(slot)) stopPage(slot);
-      for (const [slot, page] of want) startPage(slot, page);
+      if (now() - goneAt >= GONE_REST_MS) for (const [slot, page] of want) startPage(slot, page);
     } else {
       stopPages();
       stopPipe();

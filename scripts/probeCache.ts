@@ -18,6 +18,8 @@ import { gunzipSync, zstdDecompressSync } from "node:zlib";
 import { decodeJournalMergeCache } from "../src/server/journalMergeCacheEncoding.js";
 import { JOURNAL_MERGE_CACHE_FORMAT } from "../src/server/gameState.js";
 import type { JournalMergeCachePayload } from "../src/server/gameState.js";
+import { PackedSoldScans } from "../src/server/packedSoldScans.js";
+import { SoldScanLists } from "../src/server/soldScanLists.js";
 import { resolveJournalMergeCacheRoot } from "../src/server/paths.js";
 import { buildSpeciesMatchContextFromRecords } from "../src/server/speciesMatchContext.js";
 import type { BodyExoState, ExplorationScanRecord, SpeciesMatchContext } from "../src/shared/types.js";
@@ -65,8 +67,8 @@ function ageOf(file: string): string {
  */
 /**
  * The cache file's bytes as a payload, whatever it was packed with (zstd since 1.4.4, gzip, JSON), with the sold
- * archive read back into `soldExplorationScans`: encoding 6 keeps it only as a blob (`soldScansBlob`) that the app
- * reads after the first page, and a tool that reads `soldExplorationScans` would silently see no sold rows (review R22).
+ * archive unpacked into `soldExplorationScans`: the file holds it packed by system (packedSoldScans.ts), and a tool
+ * that reads `soldExplorationScans` would silently see no sold rows.
  * Null when the encoding is not the current one.
  */
 export function decodeJournalMergeCacheFileForTool(raw: Buffer): JournalMergeCachePayload | null {
@@ -77,8 +79,13 @@ export function decodeJournalMergeCacheFileForTool(raw: Buffer): JournalMergeCac
         ? v8.deserialize(gunzipSync(raw))
         : JSON.parse(raw.toString("utf8"));
   const payload = decodeJournalMergeCache(doc);
-  if (payload?.soldScansBlob && !payload.soldExplorationScans?.length)
-    payload.soldExplorationScans = v8.deserialize(payload.soldScansBlob.blob) as NonNullable<JournalMergeCachePayload["soldExplorationScans"]>;
+  if (payload?.soldScansPacked) {
+    const sold = new PackedSoldScans();
+    sold.holdPacked(payload.soldScansPacked);
+    payload.soldExplorationScans = [...sold.entries()];
+    const rows = new Map(payload.soldExplorationScans);
+    new SoldScanLists((k) => rows.get(k)).restore(payload.bodies.map(([, b]) => b));
+  }
   return payload;
 }
 

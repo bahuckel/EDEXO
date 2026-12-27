@@ -10,15 +10,19 @@ import {
   isNspCodexName,
   nspCardWorthShowing,
   nspChanceWord,
+  nspCodexLine,
   nspGuessWhy,
   nspOdds,
   nspPredict,
   nspStarKey,
 } from "../src/shared/nspOutlook.js";
 import { readNspStatus, resetNspMemo, startNspDownload } from "../src/server/edastroNsp.js";
-import { nspOutlook, nspRegionOnce } from "../src/server/nspOutlook.js";
+import { nspCodexNote, nspOutlook, nspRegionOnce } from "../src/server/nspOutlook.js";
 import { GameStateStore } from "../src/server/gameState.js";
+import { regionJoinKey } from "../src/shared/regionMap.js";
 import type { NspOutlookDTO } from "../src/shared/nspOutlook.js";
+
+const NONE: ReadonlySet<string> = new Set();
 
 describe("which codex entries are phenomena", () => {
   it("the NSP families, never an L- or S-type star", () => {
@@ -112,10 +116,10 @@ describe("the outlook", () => {
   });
 
   it("without the EDAstro list: his own sightings and the region-and-star prediction", () => {
-    const o = nspOutlook({ systemAddress: 1, position: { x: 0, y: 0, z: 0 }, seen: [], region: "Dryman's Point", starType: "M" });
+    const o = nspOutlook({ systemAddress: 1, position: { x: 0, y: 0, z: 0 }, seen: [], region: "Dryman's Point", starType: "M", codexLogged: NONE });
     expect(o.guess!.p).toBeGreaterThan(0.3);
     expect(o.nearest).toEqual([]);
-    expect(nspOutlook({ systemAddress: 2, position: null, seen: [""], region: null, starType: null })).toMatchObject({ seen: [""], guess: null });
+    expect(nspOutlook({ systemAddress: 2, position: null, seen: [""], region: null, starType: null, codexLogged: NONE })).toMatchObject({ seen: [""], guess: null });
   });
 
   it("with it: logged here, the nearest kinds, and the nearby count in the prediction", async () => {
@@ -131,16 +135,48 @@ describe("the outlook", () => {
         new Response(new Blob([body]).stream(), { status: 200, headers: { "content-length": String(body.length) } })) as typeof fetch,
     });
     for (let i = 0; i < 400 && readNspStatus().running; i++) await new Promise((r) => setTimeout(r, 5));
-    const here = nspOutlook({ systemAddress: 1, position: { x: 0, y: 0, z: 0 }, seen: [], region: "Inner Orion Spur", starType: "K" });
+    const here = nspOutlook({ systemAddress: 1, position: { x: 0, y: 0, z: 0 }, seen: [], region: "Inner Orion Spur", starType: "K", codexLogged: NONE });
     expect(here.logged).toEqual(["Lagrange cloud"]);
     expect(here.loggedDetail).toEqual(["Proto-Lagrange Cloud"]);
     expect(here.nearest.map((n) => [n.name, n.distanceLy])).toEqual([
       ["Space mollusc", 30],
       ["Metallic crystals", 400],
     ]);
-    const empty = nspOutlook({ systemAddress: 7, position: { x: 10, y: 0, z: 0 }, seen: [], region: "Inner Orion Spur", starType: "K" });
+    // The Codex is kept per region: the same cloud logged elsewhere does not count here.
+    const codexIn = (...keys: string[]) => nspOutlook({ systemAddress: 1, position: null, seen: [], region: "Inner Orion Spur", starType: "K", codexLogged: new Set(keys) }).codex;
+    const cloud = "codex_ent_gas_clds_light";
+    expect(codexIn(`${regionJoinKey("Izanami")}|${cloud}`)).toEqual({ have: [], missing: ["Proto-Lagrange Cloud"], inRegion: 0 });
+    const ios = regionJoinKey("Inner Orion Spur");
+    expect(codexIn(`${ios}|${cloud}`, `${ios}|codex_ent_l_type`)).toEqual({ have: ["Proto-Lagrange Cloud"], missing: [], inRegion: 1 });
+    expect(nspCodexNote(1, "Inner Orion Spur", NONE)).toBe("EDAstro has Proto-Lagrange Cloud here: not in your Codex yet");
+    expect(nspCodexNote(1, "Inner Orion Spur", new Set([`${ios}|${cloud}`]))).toBe("EDAstro has Proto-Lagrange Cloud here: in your Codex");
+    expect(nspCodexNote(99, "Inner Orion Spur", NONE)).toBe("your Codex has none from Inner Orion Spur yet");
+    expect(nspCodexNote(99, "Inner Orion Spur", new Set([`${ios}|${cloud}`]))).toBeNull();
+    const empty = nspOutlook({ systemAddress: 7, position: { x: 10, y: 0, z: 0 }, seen: [], region: "Inner Orion Spur", starType: "K", codexLogged: NONE });
     expect(empty.nearest[0]).toMatchObject({ name: "Lagrange cloud", distanceLy: 10 });
     expect(empty.guess!.reasons.join(" ")).toMatch(/2 known within 100 ly/);
+  });
+});
+
+describe("in the Codex or not", () => {
+  const line = (seen: string[], logged: string[], have: string[], missing: string[], inRegion: number) =>
+    nspCodexLine({ seen, logged, codex: { have, missing, inRegion } });
+
+  it("says it of what was detected, in the region's own Codex", () => {
+    expect(line([], ["Lagrange cloud"], [], ["Proto-Lagrange Cloud"], 4)).toEqual({ missing: true, text: "Not in your Codex" });
+    expect(line([], ["Crystals"], [], ["A", "B"], 0)).toEqual({ missing: true, text: "None of the 2 in your Codex" });
+    expect(line([], ["Crystals"], ["A"], ["B"], 1)).toEqual({ missing: true, text: "1 more here not in your Codex" });
+    expect(line([], ["Crystals"], ["A", "B"], [], 2)).toEqual({ missing: false, text: "In your Codex" });
+    // Met and named: the codex line is where the name came from.
+    expect(line(["Proto-Lagrange Cloud"], [], [], [], 1)).toEqual({ missing: false, text: "In your Codex" });
+    // A signal nobody named.
+    expect(line([""], [], [], [], 0)).toEqual({ missing: true, text: "First of this region for your Codex" });
+    expect(line([""], [], [], [], 3)).toEqual({ missing: false, text: "3 from this region in your Codex" });
+  });
+
+  it("says nothing of a mere chance, or without a region", () => {
+    expect(line([], [], [], [], 0)).toBeNull();
+    expect(nspCodexLine({ seen: [""], logged: [], codex: null })).toBeNull();
   });
 });
 

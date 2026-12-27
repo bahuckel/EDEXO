@@ -23,9 +23,12 @@ export interface LookingForRow {
   pad: "L" | "M" | "S" | "";
   distanceLy: number;
   distanceLs: number | null;
-  /** What it sells of it: one entry for goods and ships, one for each variant of a module, the cheapest first. */
-  offers: { label: string; price: number | null }[];
-  /** Goods: tonnes in stock. */
+  /**
+   * What it sells of it: one entry for a good or a ship, one for each variant of a module, the cheapest first; of
+   * several goods one each, as they were asked for, with its stock.
+   */
+  offers: { label: string; price: number | null; stock?: number | null }[];
+  /** Goods: tonnes in stock; of several, the least. */
   stock: number | null;
   /** When somebody last saw that market, shipyard or outfitting. */
   updatedAt: string | null;
@@ -39,7 +42,7 @@ export interface LookingForDTO {
   rows: LookingForRow[];
   /** Who gave the rows. */
   sources: ("EDEXO-API" | "Spansh")[];
-  /** EDEXO-API alone was asked, which looks this far; null when Spansh was, which looks everywhere. */
+  /** EDEXO-API alone was asked, and this far is all it answers for; null when Spansh was, which looks everywhere. */
   withinLy: number | null;
   /** A source that did not answer. */
   errors: string[];
@@ -53,6 +56,15 @@ const names: Partial<Record<LookingForKind, ReadonlySet<string>>> = {};
 /** Whether the catalogue has it: nothing else is ever asked for. */
 export function isKnownName(kind: LookingForKind, name: string): boolean {
   return (names[kind] ??= new Set(listOf(kind))).has(name);
+}
+
+/** As many goods may be looked for at one station together. */
+export const GOODS_AT_ONCE = 6;
+
+/** The catalogue's goods in "steel, titanium": the nearest name for each part, once; a part without one is left out. */
+export function goodsInList(text: string): string[] {
+  const best = text.split(",").flatMap((part) => (part.trim() ? (findInCatalogue("goods", part)[0]?.name ?? []) : []));
+  return [...new Set(best)].slice(0, GOODS_AT_ONCE);
 }
 
 /** The game's symbol of a good, for EDEXO-API; "" when it is not known. */

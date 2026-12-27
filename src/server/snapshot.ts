@@ -1,6 +1,7 @@
 import { exoFilterView } from "../shared/exoFilter.js";
 import { getColonizeHud } from "./colonize/hudSummary";
 import { commanderIdHash, setOwnCommander } from "./sharedExomastery.js";
+import type { LanLink } from "../shared/lanLinks.js";
 import type { SessionLogDTO } from "../shared/types.js";
 import { existsSync, statSync } from "node:fs";
 import { loadSpatialCatalogue } from "./spatialCatalogue.js";
@@ -115,7 +116,7 @@ export function buildSnapshot(
   journalDir: string,
   bindHost: string,
   port: number,
-  lanUrls: string[],
+  lanLinks: LanLink[],
   journalFileCount: number,
   journalBoot: JournalBootProgressDTO | null = null,
   sessionLog: SessionLogDTO | null = null,
@@ -272,7 +273,7 @@ export function buildSnapshot(
     mode: bindHost === "0.0.0.0" ? "server" : "client",
     bindHost,
     port,
-    lanUrls,
+    lanLinks,
     commanderName: store.commanderName,
     currentSystem: store.currentSystem,
     currentSystemAddress: store.currentSystemAddress,

@@ -15,9 +15,8 @@ import { bodiesSeen } from "./procgenChecks.js";
 import { parseBoxel } from "../shared/boxel.js";
 import { boxelFrame } from "../shared/stellarPlacement.js";
 import { fileMetalOf, gasGiantMetalOf, HELIUM_METAL_CODES, loadMetalTable, scansMetalFactor } from "./boxelMetal.js";
-import { systemHeliumOf } from "./boxelHelium.js";
 import { boxelArrivalScans } from "./boxelStars.js";
-import { arrivalStarScan } from "./snapshotSystemInfo.js";
+import { arrivalStarScan, heliumIn } from "./systemScanFacts.js";
 import { heliumRowOf, metalRowOf, type BoxelMetal } from "../shared/metallicity.js";
 import type { MetalRow } from "../shared/metallicityTable.js";
 
@@ -145,7 +144,7 @@ export function ownMetalSums(store: GameStateStore, root: string, clock: () => n
         if (heliumCode) {
           const he: number[] = [];
           for (const [a] of mates) {
-            const h = systemHeliumOf([...store.liveScansInSystem(a), ...store.soldScansInSystem(a)]);
+            const h = heliumIn(store, a);
             if (h != null) he.push(h);
           }
           mine = gasGiantMetalOf(he);

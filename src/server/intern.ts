@@ -52,7 +52,7 @@ export function internParents(list: unknown): void {
 }
 
 type NamedPercents = { Name?: string; Percent?: number }[] | undefined;
-const samePairs = (a: NamedPercents, b: unknown): boolean => {
+export const samePairs = (a: NamedPercents, b: unknown): boolean => {
   if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
     const x = a[i]!;

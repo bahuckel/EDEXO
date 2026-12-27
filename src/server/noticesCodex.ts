@@ -22,15 +22,16 @@ export function onNspSignal(c: NoticesCore, line: Line, cur: { name: string; add
   const ring = NSP_RING_SIGNAL.test(str(line.SignalName));
   const region = c.pos && ctx.regionAt ? ctx.regionAt(c.pos) : null;
   const k10Region = region != null && K10_REGIONS.includes(region);
+  const inCodex = region && addr != null ? ctx.nspCodexNote?.(addr, region) : null;
   const where = `In ${cur.name}${ring ? ", in a planet's ring" : ""}`;
   return add(c, {
     id: `nsp:${addr ?? cur.name}`,
     at: str(line.timestamp) || new Date(c.now()).toISOString(),
     kind: "nsp",
     title: k10Region ? "Notable stellar phenomenon — could be a K10" : "Notable stellar phenomenon",
-    text: k10Region
+    text: (k10Region
       ? `${where} — in ${region} a K10-Type Anomaly spawns only around a green gas giant: drop in to see which, and check the gas giants${ring ? " with rings" : ""}`
-      : `${where} — drop in at the signal to see which`,
+      : `${where} — drop in at the signal to see which`) + (inCodex ? `. ${inCodex[0]!.toUpperCase()}${inCodex.slice(1)}.` : ""),
     system: cur.name,
     systemAddress: addr,
     body: null,

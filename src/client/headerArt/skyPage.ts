@@ -40,12 +40,14 @@ function arrived(id: number, image: Painted): void {
 /** Painted on the page: there is no worker, or it died. */
 const paintHere = (job: SkyJob): void => arrived(job.id, paintSky(job.geometry, job.look, job.seed, job.calm));
 
+export const openSkyWorker = (): Worker => new Worker(new URL("./skyWorker.ts", import.meta.url), { type: "module" });
+
 function skyWorker(): Worker | null {
   if (worker !== undefined) return worker;
   worker = null;
   try {
     if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined") return null;
-    const w = new Worker(new URL("./skyWorker.ts", import.meta.url), { type: "module" });
+    const w = openSkyWorker();
     w.onmessage = (e: MessageEvent<SkyDone>) => arrived(e.data.id, e.data.bitmap);
     // The worker failed to load or died: what waits is painted on the page, and so is every later sky.
     w.onerror = () => {

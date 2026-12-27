@@ -25,7 +25,10 @@ afterEach(() => {
 const off = { enabled: false, sent: 0, failed: 0 };
 const snap = {
   mode: "server",
-  lanUrls: ["http://192.168.1.20:7111/?k=not-a-key", "http://10.0.0.5:7111/?k=not-a-key"],
+  lanLinks: [
+    { url: "http://192.168.1.20:7111/?k=not-a-key", name: "LAN", reach: "lan" },
+    { url: "http://10.0.0.5:7111/?k=not-a-key", name: "ZeroTier", reach: "vpn" },
+  ],
   journalFilesAvailable: [],
   photoStamp: { system: false, coordinates: false, date: false },
   edexoApiUpload: { ...off, down: false, pending: 0 },
@@ -93,19 +96,24 @@ describe("the way in from elsewhere", () => {
 
 describe("the phone's code", () => {
   const code = () => document.querySelector('[data-testid="phone-qr"]');
-  it("follows what to open and on which address, and names neither key nor link in words", async () => {
+  it("follows what to open and over which network, the LAN first, and shows neither key nor address", async () => {
     await s.show(createElement(PhonePanel, { snap }));
     const app = code()!.innerHTML;
-    expect(code()!.getAttribute("aria-label")).toBe("QR code: The app at 192.168.1.20:7111");
+    expect(code()!.getAttribute("aria-label")).toBe("QR code: The app over LAN");
+    expect(s.text()).toContain("home network");
     await s.click(s.button("Second screen"));
     const second = code()!.innerHTML;
-    await s.click(s.button("10.0.0.5:7111"));
+    await s.click(s.button("ZeroTier"));
+    expect(s.text()).toContain("signed in to the same ZeroTier network");
     expect(new Set([app, second, code()!.innerHTML]).size).toBe(3);
     expect(document.body.innerHTML).not.toContain("not-a-key");
+    // The address is there for whoever has to type it, on hover only.
+    expect(s.text()).not.toMatch(/\d+\.\d+\.\d+\.\d+/);
+    expect(s.button("ZeroTier")!.title).toBe("10.0.0.5:7111");
   });
 
   it("says how to switch LAN access on when no other device can reach this PC", async () => {
-    for (const none of [{ mode: "server", lanUrls: [] }, { mode: "local", lanUrls: snap.lanUrls }]) {
+    for (const none of [{ mode: "server", lanLinks: [] }, { mode: "local", lanLinks: snap.lanLinks }]) {
       await s.show(createElement(PhonePanel, { snap: none as never }));
       expect(code()).toBeNull();
       expect(s.text()).toContain("LAN access is off");

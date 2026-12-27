@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
@@ -1948,6 +1948,17 @@ test("header picture: the ground is drawn, wears the scheme's colours when asked
   await expect(page.locator(".header-art canvas")).toHaveCount(2);
   await expect.poll(ground).not.toBeNull();
   const real = await ground();
+  // Its camera saves the landscape alone, the stamp under it.
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Picture of this landscape" }).click({ modifiers: ["Shift"] });
+  const picture = await saved;
+  expect(picture.suggestedFilename()).toMatch(/^EDEXO-(.*-)?landscape-\d{8}-\d{4}\.png$/);
+  await picture.saveAs(`${OUT}/landscape.png`);
+  const png = readFileSync(`${OUT}/landscape.png`);
+  expect(png.readUInt32BE(16)).toBe(1920);
+  expect(png.readUInt32BE(20)).toBeGreaterThan(640);
+  // A blank one packs to a few kB.
+  expect(png.length).toBeGreaterThan(300_000);
   await openFromMenu(page, "Options");
   const colours = page.getByRole("radiogroup", { name: "Header picture colours" });
   await expect(colours.getByRole("radio", { name: "Real colours" })).toBeChecked();

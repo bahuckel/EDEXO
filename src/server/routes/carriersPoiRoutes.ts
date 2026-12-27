@@ -21,13 +21,16 @@ import { touchGalaxyMemory } from "../galaxyMemory.js";
 import { readAutoRefreshSettings, writeAutoRefreshSettings } from "../dataAutoRefresh.js";
 import { findTritium } from "../tritiumSearch.js";
 import { lookFor, type LookingForQuery } from "../lookingFor.js";
-import { isKnownName, type LookingForKind } from "../../shared/lookingFor.js";
+import { GOODS_AT_ONCE, isKnownName, type LookingForKind } from "../../shared/lookingFor.js";
 import { SHIPS } from "../../shared/lookingForCatalog.gen.js";
 import { listOldCopies, removeOldCopies } from "../oldCopies.js";
 import { errorText, fail } from "../errorText.js";
 import { NO_POSITION, pointFromQuery } from "./httpHelpers.js";
 
 const KINDS: readonly LookingForKind[] = ["goods", "ships", "modules"];
+/** `also=Steel&also=Titanium`: the catalogue's of them, each once. */
+const goodsIn = (v: unknown): string[] => [...new Set((Array.isArray(v) ? v : [v]).filter((g): g is string => typeof g === "string" && isKnownName("goods", g)))];
+
 /** A Looking for query, or null for a name the catalogue does not have; anything else out of place is left out. */
 export function lookingForQuery(q: Record<string, unknown>): LookingForQuery | null {
   const word = (k: string, ok: RegExp) => (typeof q[k] === "string" && ok.test(q[k]) ? q[k] : "");
@@ -38,6 +41,7 @@ export function lookingForQuery(q: Record<string, unknown>): LookingForQuery | n
   return {
     kind,
     name,
+    also: kind === "goods" ? goodsIn(q.also).filter((g) => g !== name).slice(0, GOODS_AT_ONCE - 1) : [],
     size: word("size", /^[0-8]$/),
     rating: word("rating", /^[A-I]$/),
     mount: word("mount", /^[FGT]$/),

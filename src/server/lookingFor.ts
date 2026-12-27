@@ -3,9 +3,12 @@
  * picked on the map, else the ship).
  *
  * Goods: EDEXO-API and Spansh as Options allows, both lists merged while EDEXO-API's markets are thin (lookupPolicy.ts,
- * as Find Tritium). Ships and modules: Spansh, the only one of the two that knows what a shipyard and an outfitting
- * sell. Its search finds a module by name, size and class; it ignores a mount, a hull's ship and "a medium pad or
- * larger", so those are picked out here, over a few pages when need be. Answers are kept ten minutes a point.
+ * as Find Tritium). Several goods are looked for at one station: Spansh's filter means all of them, and EDEXO-API, which
+ * knows one at a time, gives the sellers of each, of which the stations in every list stay.
+ *
+ * Ships and modules: Spansh, the only one of the two that knows what a shipyard and an outfitting sell. Its search finds
+ * a module by name, size and class; it ignores a mount, a hull's ship and "a medium pad or larger", so those are picked
+ * out here, over a few pages when need be. Answers are kept ten minutes a point.
  */
 import { STATION_TYPES } from "../shared/lookingForCatalog.gen.js";
 import { fits, goodsSymbol, isArmour, MOUNTS, type LookingForDTO, type LookingForKind, type LookingForRow, type ModuleVariant, type PadWanted } from "../shared/lookingFor.js";
@@ -15,12 +18,14 @@ import { fetchJson, spanshGate } from "./colonize/httpGate.js";
 import { edexoApiSellers, MARKETS_WITHIN_LY } from "./edexoApiReads.js";
 import { errorText } from "./errorText.js";
 import { askBothFor, edexoApiFirst, lookupMode, otherLookupsAllowed } from "./lookupPolicy.js";
-import { mergeNearest, padOf } from "./tritiumSearch.js";
+import { mergeNearest, padOf, type TritiumSeller } from "./tritiumSearch.js";
 
 const STATIONS_SEARCH = "https://spansh.co.uk/api/stations/search";
 const TIMEOUT_MS = 25_000;
 /** Rows listed, and stations a page of Spansh's asks for: it sends each whole, about 100 KB with a full outfitting. */
 const LIMIT = 20;
+/** Sellers taken from EDEXO-API when some are picked out here: the most it gives. */
+const PICKED_FROM = 100;
 /** Pages read while what is picked out here leaves fewer rows than that. */
 const MAX_PAGES = 3;
 /** With fleet carriers in the list, at most this old: they jump away. */
@@ -29,6 +34,8 @@ const CARRIER_MAX_AGE_DAYS = 30;
 export interface LookingForQuery extends ModuleVariant {
   kind: LookingForKind;
   name: string;
+  /** Goods: the others the same station has to sell. */
+  also: string[];
   /** Armour: the ship it is for; "" is any. */
   ship: string;
   pad: PadWanted;
@@ -49,6 +56,7 @@ const rowsOf = (v: unknown): Obj[] => (Array.isArray(v) ? (v as Obj[]) : []);
 
 const SEEN = { goods: "market_updated_at", ships: "shipyard_updated_at", modules: "outfitting_updated_at" } as const;
 
+const goodsOf = (q: LookingForQuery): string[] => [q.name, ...q.also];
 const oldest = (q: LookingForQuery) => (q.carriers ? Math.min(q.maxDays || CARRIER_MAX_AGE_DAYS, CARRIER_MAX_AGE_DAYS) : q.maxDays);
 
 /** Spansh's filters for a query: everything it can do itself. */
@@ -56,7 +64,7 @@ export function spanshFilters(q: LookingForQuery, nowMs = Date.now()): Obj {
   const range = (from: string | number, to: string | number) => ({ value: [from, to], comparison: "<=>" });
   const what: Obj =
     q.kind === "goods"
-      ? { market: [{ name: q.name, supply: range(String(Math.max(1, q.minStock)), "999999999") }] }
+      ? { market: goodsOf(q).map((name) => ({ name, supply: range(String(Math.max(1, q.minStock)), "999999999") })) }
       : q.kind === "ships"
         ? { ships: { value: [q.name] } }
         : { modules: [{ name: [q.name], ...(q.size ? { class: [q.size] } : {}), ...(q.rating ? { rating: [q.rating] } : {}) }] };
@@ -70,12 +78,22 @@ export function spanshFilters(q: LookingForQuery, nowMs = Date.now()): Obj {
   };
 }
 
+/** What a station has of the goods asked for: of one good just the price, its stock being the row's. */
+function goodsAnswer(offers: { label: string; price: number | null; stock: number }[]): Pick<LookingForRow, "offers" | "stock"> {
+  const stock = Math.min(...offers.map((o) => o.stock));
+  return { offers: offers.length > 1 ? offers : [{ label: "", price: offers[0]!.price }], stock };
+}
+
 /** What a station of Spansh's sells of it; empty when it does not after all. */
 function offersOf(s: Obj, q: LookingForQuery): { offers: LookingForRow["offers"]; stock: number | null } {
   if (q.kind === "goods") {
-    const row = rowsOf(s.market).find((m) => m.commodity === q.name);
-    const stock = num(row?.supply) ?? 0;
-    return { offers: row && stock > 0 ? [{ label: "", price: playerBuyPriceOf(row) }] : [], stock };
+    const market = rowsOf(s.market);
+    const offers = goodsOf(q).flatMap((name) => {
+      const row = market.find((m) => m.commodity === name);
+      const stock = num(row?.supply) ?? 0;
+      return row && stock > 0 ? [{ label: name, price: playerBuyPriceOf(row), stock }] : [];
+    });
+    return offers.length > q.also.length ? goodsAnswer(offers) : { offers: [], stock: null };
   }
   if (q.kind === "ships") {
     const ship = rowsOf(s.ships).find((x) => x.name === q.name);
@@ -137,20 +155,37 @@ async function askSpansh(q: LookingForQuery, from: Point): Promise<LookingForRow
   return rows.slice(0, LIMIT);
 }
 
-/** Goods, from EDEXO-API; undefined when it could not be asked. */
-async function askEdexoApi(q: LookingForQuery, from: Point): Promise<LookingForRow[] | undefined> {
-  const symbol = goodsSymbol(q.name);
-  if (!symbol) return undefined;
-  // It knows no pad nor distance from arrival to pick by: more of them, for what is picked out below.
-  const limit = q.pad || q.maxLs ? 100 : LIMIT;
-  const sellers = await edexoApiSellers(symbol, from, { limit, carriers: q.carriers, minStock: q.minStock, maxAgeDays: oldest(q) }).catch(() => undefined);
-  return sellers
-    ?.filter((s) => padFits(s.pad, q.pad) && (!q.maxLs || (s.distanceLs != null && s.distanceLs <= q.maxLs)))
-    .map(({ supply, price, ...s }) => ({ ...s, offers: [{ label: "", price }], stock: supply }));
+/** Goods, from EDEXO-API, and how far they are all there is (ly); undefined when it could not be asked. */
+async function askEdexoApi(q: LookingForQuery, from: Point): Promise<{ rows: LookingForRow[]; withinLy: number } | undefined> {
+  const goods = goodsOf(q);
+  if (!goods.every(goodsSymbol)) return undefined;
+  // It knows no pad, distance from arrival nor second good to pick by: more of them, for what is picked out below.
+  const limit = q.pad || q.maxLs || goods.length > 1 ? PICKED_FROM : LIMIT;
+  const want = { limit, carriers: q.carriers, minStock: q.minStock, maxAgeDays: oldest(q) };
+  const lists = await Promise.all(goods.map((g) => edexoApiSellers(goodsSymbol(g), from, want).catch(() => undefined)));
+  // A full list ends at its last seller; past that this answer knows nothing of the good.
+  let withinLy = MARKETS_WITHIN_LY;
+  const sold: Map<string, TritiumSeller>[] = [];
+  for (const list of lists) {
+    if (!list) return undefined;
+    if (list.length >= limit) withinLy = Math.min(withinLy, Math.floor(list.at(-1)!.distanceLy));
+    sold.push(new Map(list.map((s) => [rowKey(s), s])));
+  }
+  const rows = lists[0]!
+    .filter((s) => padFits(s.pad, q.pad) && (!q.maxLs || (s.distanceLs != null && s.distanceLs <= q.maxLs)))
+    .flatMap(({ supply: _, price: __, ...s }): LookingForRow[] => {
+      const offers = sold.flatMap((by, i) => {
+        const o = by.get(rowKey(s));
+        return o ? [{ label: goods[i]!, price: o.price, stock: o.supply }] : [];
+      });
+      return offers.length === goods.length ? [{ ...s, ...goodsAnswer(offers) }] : [];
+    });
+  // As many as are listed: none nearer is missing, however far the lists went.
+  return { rows, withinLy: rows.length >= LIMIT ? MARKETS_WITHIN_LY : withinLy };
 }
 
 const cache = new TtlCache<string, LookingForDTO>({ max: 40, ttlMs: 10 * 60_000 });
-const rowKey = (r: LookingForRow) => `${r.system}|${r.station}`.toLowerCase();
+const rowKey = (r: { system: string; station: string }) => `${r.system}|${r.station}`.toLowerCase();
 const newer = (a: LookingForRow, b: LookingForRow) => ((b.updatedAt ?? "") > (a.updatedAt ?? "") ? b : a);
 
 export async function lookFor(q: LookingForQuery, at: Point): Promise<LookingForDTO> {
@@ -166,21 +201,22 @@ export async function lookFor(q: LookingForQuery, at: Point): Promise<LookingFor
       errors.push(`Spansh: ${errorText(e)}`);
       return [];
     });
-  let api: LookingForRow[] | undefined;
+  let api: Awaited<ReturnType<typeof askEdexoApi>>;
   let other: LookingForRow[] = [];
   let withinLy: number | null = null;
   if (!apiAsked) other = await spansh();
   else if (askBothFor("markets")) [api, other] = await Promise.all([askEdexoApi(q, from), spansh()]);
   else {
     api = await askEdexoApi(q, from);
-    // An empty list is its word only for as far as it looks: further out Spansh is asked, where Options allows.
-    if (!api?.length && otherLookupsAllowed("markets")) other = await spansh();
-    else if (api) withinLy = MARKETS_WITHIN_LY;
+    // An empty or cut-short list is its word only for as far as it looks: further out Spansh is asked, where Options allows.
+    const enough = !!api?.rows.length && api.withinLy >= MARKETS_WITHIN_LY;
+    if (!enough && otherLookupsAllowed("markets")) other = await spansh();
+    else if (api) withinLy = api.withinLy;
     else errors.push("EDEXO-API could not be asked for it, and Spansh is switched off (Options › Online data).");
   }
-  const rows = mergeNearest(api ?? [], other, rowKey, newer, LIMIT);
+  const rows = mergeNearest(api?.rows ?? [], other, rowKey, newer, LIMIT);
   const gave = (list: readonly LookingForRow[]) => rows.some((r) => list.includes(r));
-  const result: LookingForDTO = { from, rows, withinLy, sources: [...(gave(api ?? []) ? (["EDEXO-API"] as const) : []), ...(gave(other) ? (["Spansh"] as const) : [])], errors };
+  const result: LookingForDTO = { from, rows, withinLy, sources: [...(gave(api?.rows ?? []) ? (["EDEXO-API"] as const) : []), ...(gave(other) ? (["Spansh"] as const) : [])], errors };
   if (!errors.length) cache.set(key, result);
   return result;
 }

@@ -21,10 +21,10 @@ import { doneAddresses, MAX_PLAN_STOPS, nextTarget, ordinalsOf } from "../galaxy
 import type { GalaxyFindDTO, GalaxySystemDTO } from "../../shared/dto/galaxy.js";
 import { loadSystemTraits } from "../galaxyTraits.js";
 import { loadMainGiants, mainGiantOf } from "../mainGiants.js";
-import { mainStarRecord } from "../../shared/mainStar.js";
 import { isGiantStarType } from "../../shared/starTypeNames.js";
 import { STAR_CLASSES } from "../../shared/galaxyTraits.js";
 import { loadStationsIndex, stationsStatus } from "../stationsFile.js";
+import { mainStarTypeIn } from "../systemScanFacts.js";
 import { noIndex, sendBinary } from "./galaxyHttp.js";
 
 
@@ -33,7 +33,7 @@ function ownGiant(opts: HttpServerOptions, id64: bigint): string | null {
   const store = opts.getJournalStore?.();
   if (!store) return null;
   const addr = Number(id64);
-  const t = mainStarRecord([...store.liveScansInSystem(addr), ...store.soldScansInSystem(addr)])?.starType;
+  const t = mainStarTypeIn(store, addr);
   return t && isGiantStarType(t) ? t : null;
 }
 

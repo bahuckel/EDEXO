@@ -9,6 +9,7 @@
 import type { GameStateStore } from "./gameState.js";
 import { backlogPassesFinished } from "./firstDiscoveryBacklog.js";
 import { footOrganicLocks } from "./organicLocks.js";
+import { mainStarTypeIn } from "./systemScanFacts.js";
 import type { BioIndex } from "./bioIndex.js";
 import type { ImportedSystem } from "./visitedCache.js";
 import type {
@@ -18,7 +19,6 @@ import type {
   GalaxyRouteDTO,
   GalaxyVisitedDTO,
 } from "../shared/dto/galaxy.js";
-import { mainStarRecord } from "../shared/mainStar.js";
 import { isGiantStarType } from "../shared/starTypeNames.js";
 
 /** Bit flags per system (GalaxyMineDTO rows). */
@@ -217,7 +217,7 @@ export function visitedSystemsDto(store: GameStateStore, days: number, now = Dat
       The jump's StarClass is the letter alone even for a giant ("M" on FSDTarget and StartJump,
       "M_RedGiant" on its Scan): a scanned giant wins, so the map says "M red giant".
     */
-    const scanned = mainStarRecord([...store.liveScansInSystem(address), ...store.soldScansInSystem(address)])?.starType;
+    const scanned = mainStarTypeIn(store, address);
     const starClass = (scanned && isGiantStarType(scanned) ? scanned : store.systemStarClass.get(address)) ?? scanned ?? "";
     systems.push({ address, name, starClass, x: pos.x, y: pos.y, z: pos.z, at: at ?? "" });
   }
