@@ -154,8 +154,10 @@ export type SoldTally = { credits: number; items: number; sales: number; lastAt:
       the build vs build view (owner 2026-12-18); cached ships lack them until a re-read.
   54: `nspSeen` no longer holds S-type stars, and `ownSignalCount` says that the game counted this very body's signals.
   55: each star's asteroid belts (`belts`), for the System map; cached stars lack them until a re-read.
+  56: `soldOrganicBySystem` credits a sale to the body whose first footfall fits its bonus, and `organicRunStartedAt`
+      forgets the runs begun before a death; cached sums had some sales on another system.
 */
-export const JOURNAL_MERGE_CACHE_FORMAT = 55;
+export const JOURNAL_MERGE_CACHE_FORMAT = 56;
 
 /** Serializable journal-derived slice of {@link GameStateStore} (not user prefs). */
 export type JournalMergeCachePayload = {

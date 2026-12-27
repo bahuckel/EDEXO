@@ -17,7 +17,11 @@ export function onSellOrganicData(store: GameStateStore, line: JournalLine): voi
     if (!raw || typeof raw !== "object") continue;
     const bio = raw as Record<string, unknown>;
     const sk = speciesKeyFromSellBio(bio);
-    const idx = store.pendingOrganicSales.findIndex((p) => p.speciesKey === sk);
+    // The sale names the species, not the body: with several of it waiting, the one whose body says the same about the
+    // first-footfall bonus (statistics.ts `withBonus` pairs them the same way), else the oldest.
+    const paidFirst = Number(bio.Bonus) > 0;
+    const same = store.pendingOrganicSales.findIndex((p) => p.speciesKey === sk && store.firstFootfallBodies.has(p.bodyKey) === paidFirst);
+    const idx = same >= 0 ? same : store.pendingOrganicSales.findIndex((p) => p.speciesKey === sk);
     if (idx >= 0) {
       const [removed] = store.pendingOrganicSales.splice(idx, 1);
       if (removed) {

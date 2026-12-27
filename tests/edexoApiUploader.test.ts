@@ -201,6 +201,20 @@ describe("EDEXO-API sender", () => {
     h.cleanup();
   });
 
+  it("sends no smaller batch once it was switched off, and keeps nothing", async () => {
+    let on = true;
+    let sent = 0;
+    const up = new EdexoApiUploader({
+      isEnabled: () => on,
+      noTimers: true,
+      install: { send: async () => ((sent++, (on = false), { status: 413, body: "" })) },
+    });
+    for (const l of [FILEHEADER, LOADGAME]) up.observe(l);
+    for (let i = 1; i <= 4; i++) up.offer(line({ ...JUMP, SystemAddress: i }));
+    await up.flush();
+    expect([sent, up.pending]).toEqual([1, 0]);
+  });
+
   it("keeps a message that came while a full queue was being sent", async () => {
     let answer: (r: EdexoApiPostResult) => void = () => {};
     const got: unknown[] = [];

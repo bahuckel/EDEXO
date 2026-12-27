@@ -29,6 +29,57 @@ const run = (s: GameStateStore, body: number) => {
 const species = (s: GameStateStore, body: number) =>
   (s.bodies.get(`${SA}:${body}`)?.organicGenusLocks ?? []).map((l) => `${l.speciesLocalised} ${l.source ?? ""}`.trim());
 
+describe("a death", () => {
+  it("ends the runs begun before it: the next one of the species is timed from its own first sample", () => {
+    const s = new GameStateStore();
+    s.apply(organic("Log", 5, 1));
+    s.apply({ timestamp: "2026-10-02T10:02:00Z", event: "Died" } as unknown as JournalLine);
+    expect([...s.organicRunStartedAt]).toEqual([]);
+    for (const [type, t] of [["Log", 4], ["Sample", 5], ["Sample", 6], ["Analyse", 7]] as const) s.apply(organic(type, 5, t));
+    expect(s.samplingMinutesSamples).toEqual([3]);
+  });
+});
+
+describe("what a sale paid, by system", () => {
+  const sell = (bonuses: number[]) =>
+    ({
+      timestamp: "2026-10-02T12:00:00Z",
+      event: "SellOrganicData",
+      BioData: bonuses.map((Bonus) => ({
+        Genus: "$Codex_Ent_Osseus_Genus_Name;",
+        Genus_Localised: "Osseus",
+        Species: "$Codex_Ent_Osseus_Spiralis_Name;",
+        Species_Localised: "Osseus Spiralis",
+        Value: 100,
+        Bonus,
+      })),
+    }) as unknown as JournalLine;
+  /** The species finished on a walked body, and then on one nobody had walked on, in another system. */
+  const two = () => {
+    const s = new GameStateStore();
+    for (const sa of [SA, SA + 1])
+      for (const [type, t] of [["Log", 1], ["Sample", 2], ["Sample", 3], ["Analyse", 4]] as const)
+        s.apply({ ...organic(type, 5, t), SystemAddress: sa } as unknown as JournalLine);
+    s.firstFootfallBodies.add(`${SA + 1}:5`);
+    return s;
+  };
+  const paid = (s: GameStateStore) => [SA, SA + 1].map((sa) => s.soldOrganicBySystem.get(sa)?.credits ?? 0);
+
+  it("goes to the body whose first footfall fits the bonus", () => {
+    const s = two();
+    s.apply(sell([400]));
+    expect(paid(s)).toEqual([0, 500]);
+    s.apply(sell([0]));
+    expect(paid(s)).toEqual([100, 500]);
+  });
+
+  it("goes to the oldest when no body fits", () => {
+    const s = two();
+    s.apply(sell([400, 400]));
+    expect(paid(s)).toEqual([500, 500]);
+  });
+});
+
 describe("an Analyse that names another body", () => {
   it("completes the run where it was taken", () => {
     const s = new GameStateStore();

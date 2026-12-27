@@ -21,11 +21,13 @@
  */
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { readdir, rm } from "node:fs/promises";
+import { readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   backupComplete,
   defaultBackupFolder,
+  fullestBackup,
+  isBackupPartial,
   listBackups,
   normaliseBackupSettings,
   RESTORE_PENDING_DIR,
@@ -58,6 +60,8 @@ export const AFTER_SHUTDOWN_MS = 60_000;
 /** Journal silence that, with the game not running, counts as having left it. */
 export const QUIET_MS = 20 * 60_000;
 const TICK_MS = 5 * 60_000;
+/** A half-written backup untouched this long is one that was cut off. */
+const PARTIAL_LEFT_MS = 24 * 60 * 60_000;
 /** After start, before looking for a backup missed while the app was closed. */
 export const STARTUP_CHECK_MS = 60_000;
 
@@ -268,11 +272,15 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
   const startTimer = setTimeout(() => void catchUp(), STARTUP_CHECK_MS);
   startTimer.unref?.();
 
-  // A backup cut off by an exit leaves its `.partial` file; nothing is writing one at start.
+  // A backup cut off by an exit leaves its `.partial` file. Only ours, and only an old one: the folder may be shared
+  // with other programs, or with another PC whose backup is being written there now.
   void (async () => {
     try {
       const dir = folder();
-      for (const n of await readdir(dir)) if (n.endsWith(".zip.partial")) await rm(`${dir}/${n}`, { force: true });
+      for (const n of (await readdir(dir)).filter(isBackupPartial)) {
+        const p = path.join(dir, n);
+        if (now() - (await stat(p)).mtimeMs >= PARTIAL_LEFT_MS) await rm(p, { force: true });
+      }
     } catch {
       /* no folder yet */
     }
@@ -336,9 +344,11 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
       if (!target) throw new Error("The app has no journal folder yet: set it in Options first.");
       const complete = (await listBackups(folder())).filter(backupComplete);
       const newest = complete[complete.length - 1];
-      if (!newest) throw new Error(`No complete backup in ${folder()} yet.`);
+      // The logs from the backup that holds the most of them: after a reinstall the newest has only the few since.
+      const source = fullestBackup(complete);
+      if (!newest || !source) throw new Error(`No complete backup in ${folder()} yet.`);
       // The journal folder the app reads is usually the game's own: missing files only, so it is allowed here.
-      const logs = await restoreJournals(folder(), newest.file, target, { gameJournalDir: target, allowGameFolder: true, dryRun });
+      const logs = await restoreJournals(folder(), source.file, target, { gameJournalDir: target, allowGameFolder: true, dryRun });
       const appData = await stageMissingAppData(folder(), newest.file, o.appDataDir, { dryRun });
       return {
         written: logs.written + appData.written,
@@ -347,8 +357,8 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
         target,
         logs: { written: logs.written, skippedExisting: logs.skippedExisting },
         appData,
-        backup: newest.file,
-        created: newest.manifest.created,
+        backup: source.file,
+        created: source.manifest.created,
       };
     },
     onJournalLine(event) {

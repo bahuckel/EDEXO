@@ -350,7 +350,7 @@ describe("building messages", () => {
 });
 
 function harness(
-  opts: { enabled?: () => boolean; cmdr?: () => string | null; replies?: number[]; testMode?: boolean } = {},
+  opts: { enabled?: () => boolean; cmdr?: () => string | null; replies?: number[]; testMode?: boolean; onSleep?: () => void } = {},
 ) {
   const sent: { url: string; body: Record<string, unknown> }[] = [];
   const replies = [...(opts.replies ?? [])];
@@ -368,6 +368,7 @@ function harness(
     now: () => clock.t,
     sleep: async (ms) => {
       clock.t += ms;
+      opts.onSleep?.();
     },
     log: (m) => logs.push(m),
   });
@@ -420,6 +421,15 @@ describe("the uploader", () => {
     await uploader.idle();
     expect(sent).toHaveLength(1);
     expect((sent[0]!.body.message as Record<string, unknown>).StarPos).toEqual(POS);
+  });
+
+  it("does not send the one that was waiting its turn when the toggle went off", async () => {
+    let on = true;
+    const { uploader, sent } = harness({ enabled: () => on, onSleep: () => (on = false) });
+    uploader.offer(JUMP);
+    for (const BodyID of [3, 4]) uploader.offer({ ...SCAN, BodyID } as typeof SCAN);
+    await uploader.idle();
+    expect(sent).toHaveLength(1);
   });
 
   it("sends nothing without a commander name or a live game version", async () => {

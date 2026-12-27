@@ -29,7 +29,7 @@ export function registerJournalSettingsRoutes(app: express.Express, opts: HttpSe
       return;
     }
     opts.scheduleBroadcast?.();
-    res.json({ ok: true });
+    res.json({ ok: true, ...(result.commander ? { commander: result.commander } : {}) });
   });
 
   /**

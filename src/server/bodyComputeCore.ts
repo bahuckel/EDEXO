@@ -26,7 +26,7 @@ import type {
 } from "../shared/types.js";
 import { getProjectRoot } from "./paths.js";
 import type { GameStateStore } from "./gameState.js";
-import { shownSpeciesMatches, speciesMatchesCriteria } from "./matchSpecies.js";
+import { speciesMatchesCriteria } from "./matchSpecies.js";
 import { buildSpeciesMatchContext } from "./speciesMatchContext.js";
 import { candidateInputs, genusFactsFor, matchCandidates, rankCandidates, splitInputsFor } from "./candidatePipeline.js";
 import { explainChances } from "./chanceWhy.js";
@@ -36,7 +36,7 @@ import { photoWantedFor } from "./photoWanted.js";
 import { ownerToolsOn } from "./ownerTools.js";
 import { lookupPrice, type PriceIndex } from "./priceList.js";
 import { exoMarkerBasis } from "./systemMap.js";
-import { computeExoPayoutRangeFromMatches, resolveOrganicSlotCount } from "./exoPayoutRange.js";
+import { computeExoPayoutRangeFromMatches, payoutCandidates, resolveOrganicSlotCount } from "./exoPayoutRange.js";
 import {
   augmentMatchesWithFootCatalog,
   footScannedCatalogSignature,
@@ -525,11 +525,12 @@ export function computeBodyUncached(
   const { count: slots, source: slotSource } = resolveOrganicSlotCount(b);
   const footfall = footfallOf(b, store);
   const mult: 1 | 5 = footfall.commanderFirstFootfall ? 5 : 1;
+  // Payout is about what is likely here and what was found here, not about everything listed.
+  const payout = payoutCandidates(matches, b, db);
   const exoPayoutRange =
     slots > 0 && slotSource !== "none"
       ? computeExoPayoutRangeFromMatches(
-          // Payout is about what is likely here, not about everything listed.
-          shownSpeciesMatches(matches),
+          payout.rows,
           prices,
           slots,
           slotSource,
@@ -538,6 +539,7 @@ export function computeBodyUncached(
           mult === 5,
           store.bodyFootfallFlag.get(b.key) ?? UNOBSERVED,
           store.bodyMappedFlag.get(b.key) ?? UNOBSERVED,
+          payout.found,
         )
       : null;
   if (exoPayoutRange && store.noFirstFootfallInSystem(b.systemAddress)) {

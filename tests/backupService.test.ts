@@ -124,6 +124,23 @@ describe("restore logs from backup (plan-1.4.6 §59)", () => {
     expect(readFileSync(path.join(app, "edexo-foot-scanned.json"), "utf8")).toBe("{}");
   });
 
+  it("after the journal folder was set up again, the logs come from the backup that still has the old ones", async () => {
+    const { svc, journals, advance } = setup();
+    const old = ["Journal.2026-09-27T100000.01.log", "Journal.2026-09-28T100000.01.log"];
+    for (const n of old) writeFileSync(path.join(journals, n), "{}\n");
+    const before = await svc.runNow("test");
+    await settle(svc);
+    // A new PC: the old logs are gone, the game writes new ones, and the backups go on.
+    for (const n of [...old, "Journal.2026-09-29T100000.01.log"]) rmSync(path.join(journals, n));
+    writeFileSync(path.join(journals, "Journal.2026-10-05T100000.01.log"), "{}\n");
+    advance(3_600_000);
+    await svc.runNow("test");
+    await settle(svc);
+    const r = await svc.restoreMissingLogs(false);
+    expect(r).toMatchObject({ backup: before.file, logs: { written: 3 } });
+    expect(old.every((n) => existsSync(path.join(journals, n)))).toBe(true);
+  });
+
   it("says so when there is no backup yet", async () => {
     const { svc } = setup();
     await expect(svc.restoreMissingLogs(true)).rejects.toThrow(/No complete backup/);
@@ -265,7 +282,12 @@ describe("backup service", () => {
     await job;
     // An exit mid-backup leaves a .partial; a new start of the service removes it.
     const partial = path.join(out, "EDExoCompare-backup-FALrenica-2026-09-29_1000.zip.partial");
-    writeFileSync(partial, "half");
+    // One another PC is writing into the same folder now, and another program's download: neither is a leftover of ours.
+    const written = path.join(out, "EDExoCompare-backup-FALrenica-2026-09-29_1100.zip.partial");
+    const foreign = path.join(out, "photos.zip.partial");
+    for (const p of [partial, written, foreign]) writeFileSync(p, "half");
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 3_600_000);
+    for (const p of [partial, foreign]) utimesSync(p, twoDaysAgo, twoDaysAgo);
     const again = createBackupService({
       appDataDir: path.join(root, "app"),
       getJournalDir: () => null,
@@ -275,6 +297,7 @@ describe("backup service", () => {
     });
     cleanup.push(() => again.dispose());
     await expect.poll(() => existsSync(partial)).toBe(false);
+    expect([written, foreign].map((p) => existsSync(p))).toEqual([true, true]);
   });
 
   it("never runs two at once, and keeps a failure to show", async () => {

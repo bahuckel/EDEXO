@@ -15,7 +15,8 @@
  *   3. **ScanOrganic** — the species itself, for a genus that had more than one candidate.
  *
  * A stage is written when the app's answer *changes*, not on every recompute, so the file is a
- * narrowing and not a log of the snapshot loop.
+ * narrowing and not a log of the snapshot loop. The same list with other chances is the same stage: until the first
+ * sample it is brought up to date in place, since the chances last seen are the ones to judge.
  *
  * ## Why it waits for the commander to leave
  *
@@ -165,7 +166,7 @@ export interface PredictionRecord {
   stages: PredictionStage[];
   /** Species confirmed by `ScanOrganic`, resolved to ids. */
   truth: string[];
-  /** How each confirmed species was ranked just before it was confirmed. */
+  /** How each confirmed species was ranked on the last list before the first sample. */
   outcomes: PredictionOutcome[];
   /**
    * Why {@link outcomes} is empty despite {@link truth} being known, or null when there is no
@@ -488,6 +489,16 @@ function sameOffer(a: PredictionOffer[], b: PredictionOffer[]): boolean {
   return true;
 }
 
+/** The same list with something about it new: a chance, the signals, the genera the game named, the app's version. */
+function isNewer(last: PredictionStage, offered: PredictionOffer[], hints: string[], signals: number | null): boolean {
+  return (
+    last.appVersion !== APP_VERSION ||
+    last.biologicalSignals !== signals ||
+    last.genusHints.join("|") !== hints.join("|") ||
+    offered.some((o, i) => o.percent !== last.offered[i]!.percent)
+  );
+}
+
 function scanOf(body: BodyExoState): PredictionRecord["scan"] {
   const s = body.scan;
   return {
@@ -548,7 +559,10 @@ export function recordPredictionForBody(input: {
 
     const last = rec.stages[rec.stages.length - 1] ?? null;
     const changed = !last || last.stage !== stage || !sameOffer(last.offered, offered);
-    if (!changed) return;
+    const truth = collectOwnOrganicLockSpeciesIds(body.organicGenusLocks, db);
+    const confirmed = truth.length !== rec.truth.length || truth.some((id) => !rec.truth.includes(id));
+    const newer = !changed && stage !== "organic" && isNewer(last, offered, hints, body.biologicalSignals ?? null);
+    if (!changed && !confirmed && !newer) return;
 
     const before = new Set((last?.offered ?? []).map((o) => o.speciesId));
     const now = new Set(offered.map((o) => o.speciesId));
@@ -564,12 +578,14 @@ export function recordPredictionForBody(input: {
 
       By the time `ScanOrganic` has fired, the matcher has the answer and the list is trivially
       right — scoring it then would say the app is always correct. The stage that matters is the last
-      one the commander had to choose from.
+      one before the first sample on the body, for a species confirmed later as well.
     */
-    const truth = collectOwnOrganicLockSpeciesIds(body.organicGenusLocks, db);
-    if (stage === "organic" && truth.length && rec.outcomes.length === 0 && last) {
-      rec.outcomes = truth.map((id) => {
-        const o = last.offered.find((x) => x.speciesId === id) ?? null;
+    const sampledAt = rec.stages.findIndex((s) => s.stage === "organic");
+    const choice = sampledAt < 0 ? last : (rec.stages[sampledAt - 1] ?? null);
+    if (stage === "organic" && choice) {
+      const scored = new Set(rec.outcomes.map((o) => o.speciesId));
+      const added = truth.filter((id) => !scored.has(id)).map((id): PredictionOutcome => {
+        const o = choice.offered.find((x) => x.speciesId === id) ?? null;
         const verdict: PredictionOutcome["verdict"] = !o
           ? "absent"
           : o.unlikely
@@ -585,7 +601,7 @@ export function recordPredictionForBody(input: {
           whole list but still has a place among its own kind, which is the comparison that matters
           once the game has named the genus.
         */
-        const sameGenus = o ? last.offered.filter((x) => x.genus && x.genus === o.genus) : [];
+        const sameGenus = o ? choice.offered.filter((x) => x.genus && x.genus === o.genus) : [];
         const at = o ? sameGenus.findIndex((x) => x.speciesId === id) : -1;
         return {
           speciesId: id,
@@ -598,31 +614,22 @@ export function recordPredictionForBody(input: {
           beatenBy: at > 0 ? (sameGenus[at - 1]?.name ?? null) : null,
         };
       });
+      if (added.length) rec.outcomes = [...rec.outcomes, ...added];
     }
     rec.truth = truth;
     /*
-      Say why, when the verdict cannot be taken. `last` is the list the commander was choosing from
-      before the answer arrived; without one there is nothing to score, and an empty `outcomes` would
-      otherwise be indistinguishable from "nothing sampled here yet".
+      Say why, when the verdict cannot be taken: without a list from before the answer there is nothing to score, and
+      an empty `outcomes` would otherwise be indistinguishable from "nothing sampled here yet".
     */
     if (truth.length > 0 && rec.outcomes.length === 0) {
-      rec.unscored = last
-        ? "the offer never changed after the scan, so no pre-truth list was captured"
-        : "first seen after the scan — journal replay or a late start, so there is no pre-truth list to score";
+      rec.unscored = "first seen after the scan — journal replay or a late start, so there is no pre-truth list to score";
     } else if (rec.outcomes.length > 0) {
       rec.unscored = null;
     }
 
-    rec.stages.push({
-      stage,
-      at,
-      biologicalSignals: body.biologicalSignals ?? null,
-      genusHints: hints,
-      offered,
-      dropped,
-      unofferedGenera,
-      appVersion: APP_VERSION,
-    });
+    const shown = { biologicalSignals: body.biologicalSignals ?? null, genusHints: hints, offered, unofferedGenera, appVersion: APP_VERSION };
+    if (changed) rec.stages.push({ stage, at, ...shown, dropped });
+    else if (newer) rec.stages[rec.stages.length - 1] = { ...last, ...shown };
     rec.scan = scanOf(body);
     rec.bodyName = body.bodyName;
     rec.updatedAt = at;

@@ -31,6 +31,9 @@ function scanOf(
     quarters: {},
     species: [],
     bioSold: [],
+    steps: [],
+    unwalked: [],
+    walkedOn: [],
     bioSales: [],
     balances: [],
     sessions,
@@ -232,6 +235,19 @@ describe("activity", () => {
       step(2, 2),
     ]);
     expect(slice(scan, "all").counts.footfalls).toBe(1);
+  });
+
+  it("goes by the newest scan before the step, not by the first one", () => {
+    const step = (BodyID: number) => ({ timestamp: ago(4), event: "Disembark", OnPlanet: true, SystemAddress: 1, BodyID });
+    const scan = scanOf([
+      planet(6, 1, {}),
+      planet(5, 1, { WasFootfalled: false }),
+      planet(6, 2, { WasFootfalled: false }),
+      planet(5, 2, { WasFootfalled: true }),
+      step(1),
+      step(2),
+    ]);
+    expect(slice(scan, "all").counts).toMatchObject({ bodies: 2, footfalls: 1 });
   });
 
   it("splits what exobiology paid into its value and the first-footfall bonus", () => {

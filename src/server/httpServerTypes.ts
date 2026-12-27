@@ -385,8 +385,8 @@ export interface HttpServerOptions {
   focusUiBody?: (bodyKey: string) => void;
   /** POST /api/ui/body-order — JSON { keys: string[] }: the body tabs as the app orders them; true when it changed. */
   setUiBodyOrder?: (keys: unknown) => boolean;
-  /** POST /api/settings/journal-directory — JSON { journalDir: string } */
-  setJournalDirectory?: (dir: string) => Promise<{ ok: boolean; error?: string }>;
+  /** POST /api/settings/journal-directory — JSON { journalDir: string }. `commander`: the server starts again for them. */
+  setJournalDirectory?: (dir: string) => Promise<{ ok: boolean; error?: string; commander?: { fid: string; name: string } }>;
   /** POST /api/settings/journal-history — JSON { preset: JournalHistoryPreset } */
   setJournalHistoryPreset?: (preset: JournalHistoryPreset) => Promise<void>;
   /** POST /api/settings/edsm-upload — JSON { enabled }. Refused without stored credentials. */

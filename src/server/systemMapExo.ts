@@ -11,7 +11,8 @@ import type {
   SpeciesDatabase,
   SpeciesMatch,
 } from "../shared/types.js";
-import { computeExoPayoutRangeFromMatches, resolveOrganicSlotCount } from "./exoPayoutRange.js";
+import { UNOBSERVED } from "../shared/observedFlag.js";
+import { computeExoPayoutRangeFromMatches, payoutCandidates, resolveOrganicSlotCount } from "./exoPayoutRange.js";
 import type { GameStateStore } from "./gameState.js";
 import { matchCacheEpoch } from "./matchCacheEpoch.js";
 import { shownSpeciesMatches } from "./matchSpecies.js";
@@ -73,7 +74,7 @@ export interface ExoMatchRun {
    * decorate 108 rows per body for three fields nobody here reads.
    */
   matches: MatcherRow[];
-  /** `shownSpeciesMatches(matches)`, since all three consumers want the shown tier and not the rest. */
+  /** `shownSpeciesMatches(matches)`: the shown tier and not the rest. */
   shown: MatcherRow[];
   /** {@link shown} through the commander's filter, for the value tier and the species list (never the sell range). */
   listed?: MatcherRow[];
@@ -214,6 +215,7 @@ export function maxExoHeuristicPair(
 
 export function buildExoPayoutRangeForRecord(
   store: GameStateStore,
+  db: SpeciesDatabase,
   prices: PriceIndex,
   r: ExplorationScanRecord,
   run: ExoMatchRun | null,
@@ -225,14 +227,18 @@ export function buildExoPayoutRangeForRecord(
   const mult: 1 | 5 = store.firstFootfallBodies.has(bk) ? 5 : 1;
   const wf = store.bodyDetailedFootfallState.get(bk);
   const journalWasFootfalled = wf === undefined ? null : wf === true;
+  const payout = payoutCandidates(run.matches, run.exo, db);
   const range = computeExoPayoutRangeFromMatches(
-    run.shown,
+    payout.rows,
     prices,
     slots,
     slotSource,
     mult,
     journalWasFootfalled,
     mult === 5,
+    UNOBSERVED,
+    UNOBSERVED,
+    payout.found,
   );
   const kind = store.noFirstFootfallInSystem(r.systemAddress) ? store.systemKind(r.systemAddress) : null;
   if (range && kind && kind !== "empty") range.noFootfallSystemKind = kind;

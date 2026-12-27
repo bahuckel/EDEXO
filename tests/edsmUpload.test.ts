@@ -353,6 +353,11 @@ describe("a catch-up run", () => {
     const server = fakeEdsm();
     await runEdsmCatchUp({ journalDir: tmp, credentials: creds, fetchImpl: server.impl, gapMs: 0 });
     expect(server.batches.flat().map((e) => e.BodyName)).toEqual(["Fresh"]);
+    // It grows again: only the new line goes, and then nothing.
+    writeJournal(tmp, name, ["Fresh", "Newer"].map((BodyName) => ({ timestamp: "2026-09-01T10:00:00Z", event: "Scan", BodyName })));
+    const grown = fakeEdsm();
+    for (let i = 0; i < 2; i++) await runEdsmCatchUp({ journalDir: tmp, credentials: creds, fetchImpl: grown.impl, gapMs: 0 });
+    expect(grown.batches.flat().map((e) => e.BodyName)).toEqual(["Newer"]);
   });
 
   it("walks the files oldest first", async () => {

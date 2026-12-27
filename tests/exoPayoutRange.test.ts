@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { computeExoPayoutRangeFromMatches, resolveOrganicSlotCount } from "../src/server/exoPayoutRange.js";
+import { computeExoPayoutRangeFromMatches, payoutCandidates, resolveOrganicSlotCount } from "../src/server/exoPayoutRange.js";
 import type { PriceIndex } from "../src/server/priceList.js";
-import type { BodyExoState, SpeciesEntry, SpeciesMatch } from "../src/shared/types.js";
+import type { BodyExoState, SpeciesDatabase, SpeciesEntry, SpeciesMatch } from "../src/shared/types.js";
 
 function body(over: Partial<BodyExoState>): BodyExoState {
   return {
@@ -109,6 +109,45 @@ describe("computeExoPayoutRangeFromMatches", () => {
     expect(unknown.journalWasFootfalled).toBeNull();
     const footfalled = computeExoPayoutRangeFromMatches(all, prices, 1, "bio_signals", 1, true, false)!;
     expect(footfalled.journalWasFootfalled).toBe(true);
+  });
+});
+
+describe("a species found on the body", () => {
+  const list: PriceIndex = new Map([["known", 10e6], ["one", 1e6], ["two", 2e6], ["eighteen", 18e6], ["nineteen", 19e6]]);
+  const rows = ["Known", "One", "Two", "Eighteen", "Nineteen"].map((n) => match(n.toLowerCase(), n));
+  const range = (slots: number, found: string[], from = rows) =>
+    computeExoPayoutRangeFromMatches(from, list, slots, "bio_signals", 1, null, false, undefined, undefined, new Set(found))!;
+
+  it("is in both ends, and the signals left are filled from the others", () => {
+    expect([range(2, ["known"]).minCr, range(2, ["known"]).maxCr]).toEqual([11e6, 29e6]);
+    expect([range(1, ["known"]).minCr, range(1, ["known"]).maxCr]).toEqual([10e6, 10e6]);
+    expect(range(2, ["known"]).incomplete).toBe(false);
+    // Two found and one signal counted: neither is left out.
+    expect(range(1, ["known", "one"]).minCr).toBe(11e6);
+  });
+
+  it("settles its genus, so another of that genus fills no signal", () => {
+    const from = [match("known", "Known", "Bacterium"), match("nineteen", "Nineteen", "Bacterium"), match("one", "One", "Stratum")];
+    expect(range(2, ["known"], from)).toMatchObject({ minCr: 11e6, maxCr: 11e6, incomplete: false });
+  });
+
+  it("holds its signal without a price, and the range says it is short", () => {
+    const from = [match("unpriced", "Unpriced"), ...rows];
+    expect(range(2, ["unpriced"], from)).toMatchObject({ minCr: 1e6, maxCr: 19e6, incomplete: true });
+  });
+
+  it("counts however unlikely it was called, and a neighbour moon's does not count as found", () => {
+    const db = { species: [{ id: "a_x", genus: "Aleoida", genusDataDir: "aleoida", displayName: "Aleoida Xa" }] } as unknown as SpeciesDatabase;
+    const lock = { genusLocalised: "Aleoida", genusSymbol: "", speciesLocalised: "Aleoida Xa", speciesSymbol: "", variantLocalised: "" };
+    const cand = [
+      { ...match("a_x", "Aleoida Xa", "Aleoida"), unlikely: true, sampledHere: true },
+      { ...match("b", "B"), unlikely: true },
+      match("c", "C"),
+    ];
+    const of = (l: object) => payoutCandidates(cand, body({ organicGenusLocks: [l as never] }), db);
+    expect(of(lock).rows.map((r) => r.entry.id)).toEqual(["a_x", "c"]);
+    expect([...of(lock).found]).toEqual(["a_x"]);
+    expect([...of({ ...lock, fromSibling: true }).found]).toEqual([]);
   });
 });
 

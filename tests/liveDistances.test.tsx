@@ -7,7 +7,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BookmarksModal } from "../src/client/Bookmarks";
 import { PoiModal } from "../src/client/PoiModal";
-import { forgetCommanderPosition, lyFrom } from "../src/client/commanderPosition";
+import { forgetCommanderPosition, lyFrom, useCommanderPosition } from "../src/client/commanderPosition";
 import { answerWith, screen, settle, type Screen } from "./helpers/screen";
 
 const server = vi.hoisted(() => ({ moved: new Set<() => void>(), front: true }));
@@ -60,6 +60,20 @@ it("measures from the new place, and keeps the row's own distance while a place 
   expect(lyFrom({ x: 1, y: 2, z: 3 }, { x: 1, y: 2, z: 13 }, 5)).toBe(10);
   expect(lyFrom({ x: 1, y: 2, z: 3 }, { x: 1, y: null, z: 13 }, 5)).toBe(5);
   expect(lyFrom(undefined, { x: 1, y: 2, z: 13 }, 5)).toBe(5);
+});
+
+it("keeps the newest place when an older answer comes in after it", async () => {
+  const waiting: ((x: number) => void)[] = [];
+  vi.stubGlobal("fetch", () => new Promise<Response>((r) => waiting.push((x) => r(new Response(JSON.stringify({ position: { x, y: 0, z: 0 } }))))));
+  const Where = () => <p>{useCommanderPosition()?.x ?? "nowhere"}</p>;
+  await s.show(<Where />);
+  act(() => server.moved.forEach((f) => f()));
+  expect(waiting).toHaveLength(2);
+  waiting[1]!(20);
+  await settle();
+  waiting[0]!(10);
+  await settle();
+  expect(document.querySelector("p")!.textContent).toBe("20");
 });
 
 it("asks for the nearest again on the first jump of a commander nobody knew a place of", async () => {

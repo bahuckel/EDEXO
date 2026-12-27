@@ -56,8 +56,9 @@ export function renderCommanders(data) {
   else setNote("", false);
 }
 
+/** The server starts again for this commander: the page loads again once it shows them. */
 /** @param {string} fid */
-function waitFor(fid) {
+export function waitFor(fid) {
   var t0 = Date.now();
   (function check() {
     fetch(apiUrl("/api/commanders"), { cache: "no-store" })

@@ -140,8 +140,10 @@ describe.runIf(win)("the swap on Windows", () => {
     expect(readFileSync(path.join(program, "resources", "app.txt"), "utf8")).toBe("new");
     expect(existsSync(path.join(program, "only-in-old.txt"))).toBe(false);
     expect(existsSync(path.join(program + ".old", "only-in-old.txt"))).toBe(true);
+    // A file no release has: the user's, and the clean-up brings it along.
     updater.removeOldCopy("zip", {}, path.join(program, "EDExoCompare.exe"));
     expect(existsSync(program + ".old")).toBe(false);
+    expect(readFileSync(path.join(program, "only-in-old.txt"), "utf8")).toBe("x");
   }, 60_000);
 
   /** The program folder as the release zip holds it, zipped, beside a 1.2.9-style folder to update. */

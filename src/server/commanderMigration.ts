@@ -14,8 +14,10 @@
 */
 import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { chooseCommander, setActiveCommander } from "./activeCommander.js";
-import type { CommanderSummary } from "./journalCommanders.js";
+import { activeCommander, chooseCommander, setActiveCommander } from "./activeCommander.js";
+import { getHudBridge } from "./hudBridge.js";
+import { listJournalCommanders, type CommanderSummary, type JournalCommander } from "./journalCommanders.js";
+import { persistJournalDirPreference } from "./journalDirPreference.js";
 import { listJournalFilesChronological } from "./journalWatcher.js";
 import { commanderFolderName, PER_COMMANDER_ENTRIES, resolveUserSettingsJsonPath } from "./paths.js";
 
@@ -38,6 +40,32 @@ export function migrateIntoCommanderFolder(appDataDir: string, fid: string, now 
     }
   }
   return moved;
+}
+
+/**
+ * A new journal folder, before anything of it is read. Null: this run may read it, since it has journals of this run's
+ * commander, or nobody's. Else it is another commander's, or the first folder that names anybody, and a run is for one
+ * commander from its start to its end (activeCommander.ts): the folder is saved and the server starts again for the one
+ * who played last there. A server that cannot start itself again says so.
+ */
+export async function startAgainForFolder(
+  journalDir: string,
+): Promise<{ ok: boolean; error?: string; commander?: JournalCommander } | null> {
+  const all = await listJournalFilesChronological(journalDir, { minFileStartUtcMs: null, allCommanders: true });
+  const now = activeCommander();
+  const c = chooseCommander(all, now?.fid);
+  if (!c || c.fid === now?.fid) return null;
+  const bridge = getHudBridge();
+  if (typeof bridge?.switchCommander !== "function") {
+    // Nobody yet and one commander only: nothing to mix, and the next start moves the files into their folder.
+    if (!now && listJournalCommanders(all).length === 1) return null;
+    persistJournalDirPreference(journalDir);
+    return { ok: false, error: `Saved. This folder has CMDR ${c.name}'s journals: start the server again to show them.` };
+  }
+  persistJournalDirPreference(journalDir);
+  const r = await bridge.switchCommander({ fid: c.fid });
+  if (!r.ok) return { ok: false, error: r.error ?? "The server could not start again." };
+  return { ok: true, commander: { fid: c.fid, name: c.name } };
 }
 
 /**

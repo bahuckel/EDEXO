@@ -79,7 +79,11 @@ export function uploadSettingsOptions({
       // Switching the upload off takes the live loop with it, the way deleting the key takes
       // auto-fetch down. A "keep sending" left on under a switch that says off is a lie waiting to
       // be believed the next time the upload is turned back on.
-      if (!enabled) store.setEdsmLiveUploadEnabled(false);
+      if (!enabled) {
+        store.setEdsmLiveUploadEnabled(false);
+        // A run under way ends before its next batch.
+        uploads.cancelEdsmRun();
+      }
       persistUserPreferences();
       return { ok: true };
     },

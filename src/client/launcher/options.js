@@ -4,6 +4,7 @@
   Split out of public/launcher.js (discuss item 19, 1.3.1).
 */
 import { btnOptions, journalInput, modal, modalCancel, modalSave, optErr, poll, pollApplied, pollDefaults, pollJournalMs, pollSection, pollStatusMs, radarRadiusM, radarRadiusRow } from "./status.js";
+import { waitFor } from "./commanders.js";
 import { apiUrl } from "./network.js";
 
 /*
@@ -164,6 +165,8 @@ export function start() {
         return;
       }
       modal.classList.remove("on");
+      // Another commander's folder: the app's server is starting again for them.
+      if (j.commander) return waitFor(j.commander.fid);
       await poll();
     } catch (e) {
       optErr.textContent = String(e);

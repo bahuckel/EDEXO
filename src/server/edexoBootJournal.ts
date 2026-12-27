@@ -27,6 +27,7 @@ import { createHudDllAutoUpdate } from "./hudDllAutoUpdate.js";
 import { buildFieldGuide } from "./fieldGuide.js";
 import { getProjectRoot, resolveUserSettingsJsonPath } from "./paths.js";
 import { persistJournalDirPreference } from "./journalDirPreference.js";
+import { startAgainForFolder } from "./commanderMigration.js";
 import { buildExoMinimapDto, buildExoOrganicOverlayDto } from "./exoOrganicTracker.js";
 import { portMovedNote } from "./listenPort.js";
 import { communityGoalNoticeText, startCommunityGoalPoller } from "./communityGoals.js";
@@ -197,7 +198,7 @@ export function createJournalServices(ctx: BootContext): void {
     lanLinks: ctx.lanLinks,
   });
 
-  async function applyNewJournalDirectory(nextRaw: string): Promise<{ ok: boolean; error?: string }> {
+  async function applyNewJournalDirectory(nextRaw: string): Promise<{ ok: boolean; error?: string; commander?: { fid: string; name: string } }> {
     const next = path.normalize(nextRaw.trim());
     if (!next || !existsSync(next)) {
       return { ok: false, error: "Path does not exist." };
@@ -211,6 +212,9 @@ export function createJournalServices(ctx: BootContext): void {
     if (!st.isDirectory()) {
       return { ok: false, error: "Journal path must be a folder." };
     }
+
+    const again = await startAgainForFolder(next);
+    if (again) return again;
 
     ctx.journalDir = next;
     persistJournalDirPreference(next);

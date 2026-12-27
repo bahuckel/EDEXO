@@ -4,7 +4,7 @@
  * is a miss; a journal that grew is a tail step from the recorded size.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -71,8 +71,21 @@ describe("journal cache save", () => {
     expect((await load()).hit).toBe(false);
   });
 
+  it("gives a save up when the old meta cannot be removed, so it never sits beside a newer payload", async () => {
+    const { save } = await setup();
+    const cacheDir = path.join(root, "userdata", ".edexo-cache");
+    const meta = path.join(cacheDir, "journal-merge.meta.json");
+    const payload = path.join(cacheDir, "journal-merge.payload.v8gz");
+    // Something in its place that a delete does not remove, as a held file does not go.
+    unlinkSync(meta);
+    mkdirSync(path.join(meta, "held"), { recursive: true });
+    writeFileSync(payload, "the old payload");
+    await save();
+    expect(readFileSync(payload, "utf8")).toBe("the old payload");
+    expect(readdirSync(cacheDir).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+  });
+
   it("packs with zstd where Node has it, and still reads a gzip file an older build wrote (1.4.4 §5b)", async () => {
-    const { readFileSync } = await import("node:fs");
     const zlib = await import("node:zlib");
     const { load } = await setup();
     const payload = path.join(root, "userdata", ".edexo-cache", "journal-merge.payload.v8gz");

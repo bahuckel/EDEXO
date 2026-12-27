@@ -12,9 +12,11 @@ import {
   applyPendingRestore,
   backupFileName,
   DEFAULT_BACKUP_SETTINGS,
+  fullestBackup,
   listBackups,
   normaliseBackupSettings,
   pruneBackups,
+  restoreExclusion,
   restoreJournals,
   runBackup,
   stageAppDataRestore,
@@ -116,6 +118,9 @@ describe("what goes in", () => {
       expect(appDataExclusion(f, s)).toBeNull();
     }
     expect(appDataExclusion("edexo-compare-edsm-key.json", { ...s, includeKeys: true })).toBeNull();
+    // This installation's own at EDEXO-API: never in, and never out of an older backup that has it.
+    expect(appDataExclusion("edexo-api-token.json", { ...s, includeKeys: true })).toMatch(/token/);
+    expect(restoreExclusion("edexo-api-token.json")).toMatch(/token/);
     expect(appDataExclusion("edexo-bio-bodies.bin", { ...s, includeBioBodies: true })).toBeNull();
   });
 });
@@ -264,6 +269,37 @@ describe("backups", () => {
     expect(gone.journals).toBe(0);
     expect(gone.errors.join()).toMatch(/journal folder: cannot read the folder/);
     expect((await listBackups(w.out)).map((b) => b.file)).toEqual([good.file, gone.file]);
+  });
+
+  it("a folder without logs, or with few of them, never pushes out the last backup that has them", async () => {
+    const w = world();
+    const settings = { ...w.settings, keep: 1 };
+    writeFileSync(path.join(w.journals, "Journal.2026-09-03T100000.01.log"), "{}\n");
+    const good = await runBackup(w.src, settings, minute(0));
+    const other = path.join(w.root, "journals-other");
+    mkdirSync(other);
+    // Empty, then only the game's status file, then a fresh install's first log: all complete, none a replacement.
+    const empty = await runBackup({ ...w.src, journalDir: other }, settings, minute(1));
+    writeFileSync(path.join(other, "Status.json"), "{}");
+    const status = await runBackup({ ...w.src, journalDir: other }, settings, minute(2));
+    writeFileSync(path.join(other, "Journal.2026-10-01T100000.01.log"), "{}\n");
+    const few = await runBackup({ ...w.src, journalDir: other }, settings, minute(3));
+    expect([empty, status, few].map((r) => [r.errors, r.pruned.includes(good.file)])).toEqual([[[], false], [[], false], [[], false]]);
+    expect((await listBackups(w.out)).map((b) => b.file)).toEqual([good.file, few.file]);
+    expect(fullestBackup(await listBackups(w.out))!.file).toBe(good.file);
+    // Back in the old folder, the next one has them all again and one is enough.
+    const next = await runBackup(w.src, settings, minute(4));
+    expect((await listBackups(w.out)).map((b) => b.file)).toEqual([next.file]);
+  });
+
+  it("keeps the newest backup of a commander who has no journals yet", async () => {
+    const w = world();
+    const none = path.join(w.root, "journals-none");
+    mkdirSync(none);
+    const settings = { ...w.settings, keep: 1 };
+    await runBackup({ ...w.src, journalDir: none }, settings, minute(0));
+    const second = await runBackup({ ...w.src, journalDir: none }, settings, minute(1));
+    expect((await listBackups(w.out)).map((b) => b.file)).toEqual([second.file]);
   });
 
   it("does not let another program's subfolder in the journal folder make a backup incomplete", async () => {

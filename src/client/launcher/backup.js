@@ -327,13 +327,13 @@ function backupRestoreJournals(file) {
  */
 function backupRestoreMissing() {
   backupShowErr("");
-  backupNote("Checking the newest backup…");
+  backupNote("Checking your backups…");
   /** @param {number} n @param {string} one @param {string} many */
   var count = function (n, one, many) { return n + " " + (n === 1 ? one : many); };
   backupJson("/api/backup/restore-missing", { dryRun: true })
     .then(function (d) {
       if (!d.written) {
-        backupNote("Nothing to restore: every file in the newest backup (" + backupWhen(d.created) + ") is still there.");
+        backupNote("Nothing to restore: every file in the backup of " + backupWhen(d.created) + " is still there.");
         return null;
       }
       var logs = d.logs ? d.logs.written : d.written;

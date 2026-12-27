@@ -158,6 +158,11 @@ export class EdexoApiUploader {
       let r = await this.send(batch);
       // Too big all the same: its first half, down to one message.
       while (r.status === 413 && batch.length > 1) {
+        // Switched off while the answer was on its way: nothing more goes.
+        if (!this.deps.isEnabled()) {
+          this.queue = [];
+          return;
+        }
         batch = batch.slice(0, Math.ceil(batch.length / 2));
         r = await this.send(batch);
       }

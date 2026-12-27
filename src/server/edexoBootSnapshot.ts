@@ -20,6 +20,7 @@ import { guarded } from "./guarded.js";
 import { createPushScheduler } from "./pushScheduler.js";
 import { onColonizeHudChange } from "./colonize/hudSummary";
 import { createCommanderWatch } from "./commanderWatch.js";
+import { getHudBridge } from "./hudBridge.js";
 import { resolveCommanderDataDir, resolveUserSettingsJsonPath } from "./paths.js";
 import { ownerToolsOn } from "./ownerTools.js";
 import { watchOwnerLocalEdexoApi, watchPublicEdexoApi } from "./edexoApiLocal.js";
@@ -123,8 +124,13 @@ export function createSnapshotAndPush(ctx: BootContext): void {
 
   // The HUD's Colonize section follows the Colonize store and its saved plan, not the journal store.
   ctx.offColonizeHud = onColonizeHudChange(push);
-  // Who the game is playing and every commander the journals name (per-commander profiles, 1.3.1).
-  const commanderWatch = createCommanderWatch({ getJournalDir: () => ctx.journalDir, onChange: () => push() });
+  // Who the game is playing and every commander the journals name.
+  const commanderWatch = createCommanderWatch({
+    getJournalDir: () => ctx.journalDir,
+    onChange: () => push(),
+    // The server starts again as theirs: a run for nobody would keep two accounts' data in one place.
+    onFirstCommander: (c) => void getHudBridge()?.switchCommander?.({ fid: c.fid }),
+  });
   ctx.commanderWatch = commanderWatch;
   // The owner's EDEXO-API on this PC, his exe only (edexoApiLocal.ts): on while it answers; Options follows.
   if (ownerToolsOn(ctx.projectRoot)) {

@@ -292,6 +292,8 @@ export function startJournalWatcher(
   const leftover = { bytes: Buffer.alloc(0) };
   let tailing = false;
   let resyncing = false;
+  /** Counts the resyncs: a read that began before one belongs to the file and the place from before it. */
+  let resyncs = 0;
   /** Detects when the filtered file set changes while the newest path stays the same (rolling cutoff). */
   let lastListIdentity: string | null = null;
 
@@ -354,25 +356,32 @@ export function startJournalWatcher(
   const tailChunk = async (): Promise<void> => {
     if (closed || !currentPath || tailing || resyncing) return;
     tailing = true;
+    const file = currentPath;
+    const start = position;
+    const began = resyncs;
     try {
-      const st = await fs.stat(currentPath);
-      if (st.size < position) {
-        position = 0;
-        leftover.bytes = Buffer.alloc(0);
+      const st = await fs.stat(file);
+      if (closed || resyncs !== began) return;
+      if (st.size < start) {
+        // Shorter than what was read of it (a sync tool, a restored copy): its lines are in the store already, and
+        // read again as live ones they counted a sale twice and went out to the uploads. Read everything as history.
+        const identity = lastListIdentity ?? path.basename(file);
+        lastListIdentity = ""; // one that fails is tried again by the next poll
+        await resyncTo(file, identity, "getting shorter");
+        return;
       }
-      if (st.size <= position) return;
+      if (st.size === start) return;
 
-      const byteLen = st.size - position;
-      const fh = await fs.open(currentPath, "r");
+      const byteLen = st.size - start;
+      const fh = await fs.open(file, "r");
       try {
         const buf = Buffer.allocUnsafe(byteLen);
-        const { bytesRead } = await fh.read(buf, 0, byteLen, position);
-        // A rotation started a resync while this read was waiting: the store it would feed has been
-        // reset, and the replay reads these lines itself (combined plan 1.2).
-        if (resyncing || closed) return;
-        const start = position;
-        position += bytesRead;
-        processLineBytes(buf.subarray(0, bytesRead), start, leftover, currentPath, onLiveLine);
+        const { bytesRead } = await fh.read(buf, 0, byteLen, start);
+        // A resync began while this read was waiting, and may be over by now: the replay reads these lines itself, and
+        // `position` counts in the file it went to.
+        if (closed || resyncs !== began) return;
+        position = start + bytesRead;
+        processLineBytes(buf.subarray(0, bytesRead), start, leftover, file, onLiveLine);
       } finally {
         await fh.close();
       }
@@ -390,10 +399,11 @@ export function startJournalWatcher(
   ): Promise<number> =>
     seed && sameJournalPath(seed.path, latest) ? seed.size : (await fs.stat(latest)).size;
 
-  /** Re-read every log and tail the newest from where the replay ended: after a rotation or a new window. */
+  /** Re-read every log and tail the newest from where the replay ended: after a rotation, a new window or a newest log that got shorter. */
   const resyncTo = async (latest: string, identity: string, why: string): Promise<void> => {
     stopTailWatch();
     resyncing = true;
+    resyncs++;
     try {
       currentPath = latest;
       position = 0;

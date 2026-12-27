@@ -40,7 +40,7 @@ import { writeFileAtomicAsync } from "./atomicWrite.js";
 import { shownSpeciesMatches } from "./matchSpecies.js";
 import { runCandidatePipeline } from "./candidatePipeline.js";
 import { runSliced, runSync } from "./sliced.js";
-import { computeExoPayoutRangeFromMatches, resolveOrganicSlotCount } from "./exoPayoutRange.js";
+import { computeExoPayoutRangeFromMatches, payoutCandidates, resolveOrganicSlotCount } from "./exoPayoutRange.js";
 import { getCachedPrices, getCachedSpeciesDatabase } from "./speciesDb.js";
 import { footOrganicLocks } from "./organicLocks.js";
 import { perfTime } from "./perf.js";
@@ -200,8 +200,9 @@ function* backlogSteps(store: GameStateStore): Generator<void, FirstDiscoveryBac
     if (slots <= 0 || source === "none") continue;
 
     const seen = store.bodyDetailedFootfallState.get(b.key);
+    const payout = payoutCandidates(run.matches, b, db);
     const range = computeExoPayoutRangeFromMatches(
-      shownSpeciesMatches(run.matches),
+      payout.rows,
       prices,
       slots,
       source,
@@ -210,6 +211,7 @@ function* backlogSteps(store: GameStateStore): Generator<void, FirstDiscoveryBac
       true,
       store.bodyFootfallFlag.get(b.key),
       store.bodyMappedFlag.get(b.key),
+      payout.found,
     );
     if (!range) continue;
     ranges.set(b.key, { minCr: range.minCr, maxCr: range.maxCr });

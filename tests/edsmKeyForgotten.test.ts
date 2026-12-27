@@ -50,6 +50,14 @@ it("switches looking up and sending off, and stops a run", () => {
   expect([cancelEdsmRun.mock.calls.length, saved.mock.calls.length]).toEqual([1, 1]);
 });
 
+it("switching the upload off stops a run too", () => {
+  const store = allOn();
+  const cancelEdsmRun = vi.fn();
+  uploadSettingsOptions({ store, persistUserPreferences: vi.fn(), uploads: { cancelEdsmRun } as never }).setEdsmUploadEnabled!(false);
+  expect(switches(store)).toEqual([true, false, false]);
+  expect(cancelEdsmRun).toHaveBeenCalledOnce();
+});
+
 it("does not come back on from the settings file without a key", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "edexo-key-"));
   dirs.push(dir);

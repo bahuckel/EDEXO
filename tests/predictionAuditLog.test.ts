@@ -112,6 +112,45 @@ describe("recording the narrowing", () => {
     expect(predictionRecords()[0]!.stages).toHaveLength(1);
   });
 
+  it("brings the chances up to date on the same list until the first sample", () => {
+    const at = (pct: number, extra: Partial<BodyExoState> = {}) =>
+      recordPredictionForBody({ body: body(extra), matches: [m("frutexa_acus", "Frutexa", pct)], db });
+    at(55);
+    at(85, { biologicalSignals: 4 });
+    const { stages } = predictionRecords()[0]!;
+    expect(stages).toHaveLength(1);
+    expect(stages[0]).toMatchObject({ biologicalSignals: 4, dropped: [], offered: [{ percent: 85, rank: 1 }] });
+    // From the first sample on, the list before it stays as it was.
+    const sampled = { biologicalSignals: 4, organicGenusLocks: [{ genusLocalised: "Frutexa", speciesLocalised: "Frutexa Acus" }] as never };
+    at(99, sampled);
+    at(98, sampled);
+    expect(predictionRecords()[0]!.stages.map((s) => [s.stage, s.offered[0]!.percent])).toEqual([["fss", 85], ["organic", 99]]);
+  });
+
+  it("takes a second confirmed species though the list stays the same, each judged by the list before the first sample", () => {
+    const two = { species: [["a_x", "Aleoida", "Aleoida Xa"], ["b_y", "Bacterium", "Bacterium Yb"]].map(([id, genus, displayName]) => ({ id, genus, genusDataDir: genus!.toLowerCase(), displayName })) } as never;
+    const list = (a: number, b: number) => [m("a_x", "Aleoida", a), m("b_y", "Bacterium", b)];
+    const lock = (genus: string, species: string) => ({ genusLocalised: genus, genusSymbol: "", speciesLocalised: species, speciesSymbol: "", variantLocalised: "" });
+    const first = lock("Aleoida", "Aleoida Xa");
+    const at = (matches: SpeciesMatch[], locks: object[] = []) =>
+      recordPredictionForBody({ body: body({ biologicalSignals: 2, organicGenusLocks: locks as never }), matches, db: two });
+    at(list(60, 40));
+    at(list(99, 41), [first]);
+    at(list(99, 98), [first, lock("Bacterium", "Bacterium Yb")]);
+    const rec = predictionRecords()[0]!;
+    expect(rec.truth).toEqual(["a_x", "b_y"]);
+    expect(rec.stages.map((s) => s.stage)).toEqual(["fss", "organic"]);
+    expect(rec.outcomes.map((o) => [o.speciesId, o.percent, o.verdict])).toEqual([["a_x", 60, "top"], ["b_y", 40, "shown"]]);
+  });
+
+  it("scores nothing when the body was first met with its sample", () => {
+    const one = { species: [{ id: "a_x", genus: "Aleoida", genusDataDir: "aleoida", displayName: "Aleoida Xa" }] } as never;
+    const locks = [{ genusLocalised: "Aleoida", genusSymbol: "", speciesLocalised: "Aleoida Xa", speciesSymbol: "", variantLocalised: "" }] as never;
+    recordPredictionForBody({ body: body({ organicGenusLocks: locks }), matches: [m("a_x", "Aleoida", 99), m("b_y", "Bacterium", 40)], db: one });
+    recordPredictionForBody({ body: body({ organicGenusLocks: locks }), matches: [m("a_x", "Aleoida", 99)], db: one });
+    expect(predictionRecords()[0]!).toMatchObject({ truth: ["a_x"], outcomes: [], unscored: expect.stringContaining("first seen after the scan") });
+  });
+
   it("names what the DSS dropped", () => {
     recordPredictionForBody({
       body: body(),

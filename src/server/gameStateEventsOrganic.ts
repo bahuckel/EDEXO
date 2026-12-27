@@ -244,6 +244,8 @@ export function onDied(store: GameStateStore): void {
   if (shipLost)
     explorationSales.clearExplorationDataForSystems(store, new Set([...store.explorationScans.values()].map((r) => r.systemAddress)), false);
   store.organicAnalyseByKey.clear();
+  // A run begun before the death is over: the next plant of that species there is a new one, timed from its own start.
+  store.organicRunStartedAt.clear();
   store.pendingOrganicSales = [];
   store.exoOrganicLastFix = null;
   wipeOrganicSampleSession(store, getProjectRoot());

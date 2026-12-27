@@ -141,7 +141,7 @@ export type BootContext = {
   dataAutoRefresh: ReturnType<typeof startDataAutoRefresh>;
   journal: ReturnType<typeof createJournalPipeline>;
   getStatus: ReturnType<typeof createStatusReader>;
-  applyNewJournalDirectory: (nextRaw: string) => Promise<{ ok: boolean; error?: string }>;
+  applyNewJournalDirectory: (nextRaw: string) => Promise<{ ok: boolean; error?: string; commander?: { fid: string; name: string } }>;
   speciesWatch: ReturnType<typeof createSpeciesDataWatcher>;
   exportOwn: (kind: "exomastery" | "codex") => {
     fileName: string;

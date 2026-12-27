@@ -421,10 +421,11 @@ async function writeJournalMergeCacheFiles(
         A payload must never sit beside another save's meta: the replay steps come from the meta, and
         old steps over a newer payload apply lines twice. Both files are complete first; then the old
         meta goes before the new payload comes in, so a rename that fails (antivirus or the indexer
-        holding a file on Windows) or a crash in between leaves no meta, which reads as a clean miss
-        (combined plan 1.1c).
+        holding a file on Windows) or a crash in between leaves no meta, which reads as a clean miss.
+        An old meta that will not go keeps its own payload, and this save is given up.
       */
       unlinkQuiet(metaPath);
+      if (existsSync(metaPath)) return;
       renameSync(payloadTmp, payloadPath);
       renameSync(metaTmp, metaPath);
     } finally {

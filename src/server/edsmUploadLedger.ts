@@ -126,8 +126,9 @@ export function ledgerLinesDoneFor(ledger: EdsmUploadLedger, fileName: string, c
 }
 
 /**
- * Move one file's watermark forward. Never backwards — see {@link ledgerLinesDoneFor}. `finished`: every line of it
- * is through, so a run may leave the file closed until its size changes.
+ * Move one file's watermark forward, never backwards, unless the file is shorter than it was: those are other lines
+ * and are counted from the start (see {@link ledgerLinesDoneFor}). `finished`: every line of it is through, so a run
+ * may leave the file closed until its size changes.
  */
 export function advanceLedger(
   ledger: EdsmUploadLedger,
@@ -140,7 +141,7 @@ export function advanceLedger(
 ): void {
   const prev = ledger.files[fileName];
   ledger.files[fileName] = {
-    linesDone: Math.max(prev?.linesDone ?? 0, linesDone),
+    linesDone: Math.max(prev && size >= prev.size ? prev.linesDone : 0, linesDone),
     events: (prev?.events ?? 0) + eventsSent,
     size,
     ...(finished ? { doneSize: size } : {}),

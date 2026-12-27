@@ -59,20 +59,82 @@ function updateTarget(form, env = process.env, execPath = process.execPath) {
 }
 
 /*
-  The program folder an update moves aside carries this file (review 2026-11-10, Electron 1): written into the running
-  folder just before the swap, so it is in `<folder>.old` afterwards. Only a folder holding it is removed; a
-  `<folder>.old` the commander made himself (a copy of the previous version) was deleted with everything in it.
+  The program folder an update moves aside carries this file: written into the running folder just before the swap, so
+  it is in `<folder>.old` afterwards. Only a folder holding it is removed; a `<folder>.old` the user made (a copy of the
+  previous version) stays.
 */
 const MOVED_MARK = ".edexo-moved-aside";
 
+/** What a program folder ships (scripts/programFiles.mjs). Releases up to 1.4.10 have no list. */
+const FILE_LIST = "resources/program-files.json";
+/** Written beside the exe by EDEXO itself, in any version. */
+const OWN_EXTRAS = new Set([MOVED_MARK, FILE_LIST, "edexo-compare-startup-error.log", "edexo-compare-crash.log"]);
+/** Without a list: the names Electron and EDEXO's releases have used at the top of the folder. */
+const KNOWN_FOLDERS = new Set(["resources", "locales", "swiftshader"]);
+const KNOWN_FILES = /^(licenses?([.-].*)?|notice\.md|readme\.txt|third-party-licenses\.txt|version|vk_swiftshader_icd\.json|.*\.(dll|pak|bin|dat))$/i;
+
+/**
+ * The files in a program folder that are not EDEXO's: what the user put there (screenshots, a backup folder, notes).
+ * Relative, with forward slashes. A link counts as one file and is not followed.
+ * @param {string} folder
+ * @returns {string[]}
+ */
+function usersFiles(folder) {
+  /** @type {Set<string> | null} */
+  let shipped = null;
+  try {
+    const list = JSON.parse(fs.readFileSync(path.join(folder, FILE_LIST), "utf8"));
+    if (Array.isArray(list) && list.length) shipped = new Set(list.map((f) => String(f).toLowerCase()));
+  } catch {
+    /* an older release, or a folder whose deletion was cut short: by name */
+  }
+  /** @type {string[]} */
+  const out = [];
+  /** @param {string} rel */
+  const walk = (rel) => {
+    for (const e of fs.readdirSync(path.join(folder, rel), { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        if (shipped || rel || !KNOWN_FOLDERS.has(e.name.toLowerCase())) walk(r);
+      } else if (!OWN_EXTRAS.has(r) && !(shipped ? shipped.has(r.toLowerCase()) : !rel && (isAppExe(r) || KNOWN_FILES.test(r)))) out.push(r);
+    }
+  };
+  walk("");
+  return out;
+}
+
+/**
+ * Move the user's files from the folder an update moved aside into the same places of the new one. Where the new
+ * version has a file of that name, theirs goes beside it as `<name>.old`. Throws when one cannot be moved: the old
+ * folder then stays for the next start.
+ * @param {string} old
+ * @param {string} target
+ */
+function carryUsersFiles(old, target) {
+  const files = usersFiles(old);
+  for (const rel of files) {
+    const from = path.join(old, rel);
+    let to = path.join(target, rel);
+    if (fs.existsSync(to)) {
+      // The files were replaced in place (the folder was in use): theirs never left, and this is the safety copy.
+      if (fs.statSync(from).size === fs.statSync(to).size && sha256File(from) === sha256File(to)) continue;
+      to += ".old";
+      if (fs.existsSync(to)) to += `-${Date.now()}`;
+    }
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.renameSync(from, to);
+  }
+  return files.length;
+}
+
 /**
  * The copy the last update moved aside, removed at the next start: a program folder only when the update marked it
- * (MOVED_MARK), never a guess at someone else's folder. The mark left in the running folder by a swap that failed
- * and put it back goes too.
+ * (MOVED_MARK), and only after the user's own files in it were carried over. The mark left in the running folder by a
+ * swap that failed and put it back goes too. An AppImage is replaced by a rename and leaves no copy.
  * @param {string | null} form
  */
 function removeOldCopy(form, env = process.env, execPath = process.execPath) {
-  const target = updateTarget(form, env, execPath);
+  const target = form === "appimage" ? null : updateTarget(form, env, execPath);
   if (!target) return;
   const old = target + ".old";
   if (form === "zip") fs.rmSync(path.join(target, MOVED_MARK), { force: true });
@@ -80,12 +142,14 @@ function removeOldCopy(form, env = process.env, execPath = process.execPath) {
     if (!fs.existsSync(old)) return;
     if (form === "zip") {
       if (!fs.existsSync(path.join(old, MOVED_MARK))) return;
+      const n = carryUsersFiles(old, target);
+      if (n) console.log(`update: ${n} of your own files moved from the old program folder into the new one`);
       fs.rmSync(old, { recursive: true, force: true });
     } else {
       fs.rmSync(old, { force: true });
     }
   } catch {
-    /* still in use (an explorer window, an antivirus scan); the next start tries again */
+    /* still in use (an explorer window, an antivirus scan) or a file that would not move; the next start tries again */
   }
 }
 
@@ -130,7 +194,7 @@ function installOnQuit(staged, o) {
   }
   // The swap clears what sits at <target>.old / <target>.new; one it did not make is renamed aside instead.
   if (o.form === "zip") {
-    keepAsideUnlessOurs(target + ".old", (p) => fs.existsSync(path.join(p, MOVED_MARK)));
+    keepAsideUnlessOurs(target + ".old", (p) => fs.existsSync(path.join(p, MOVED_MARK)) && usersFiles(p).length === 0);
     keepAsideUnlessOurs(target + ".new", () => false);
     try {
       fs.writeFileSync(path.join(target, MOVED_MARK), `moved aside by the update to ${staged.version}\n`, "utf8");
@@ -233,4 +297,4 @@ function keepAsideUnlessOurs(p, ours) {
   fs.renameSync(p, `${p}-kept-${Date.now()}`);
 }
 
-module.exports = { selfUpdateForm, updateTarget, removeOldCopy, installOnQuit, sha256File, keepAsideUnlessOurs, EXE_NAME, EXE_NAMES, MOVED_MARK };
+module.exports = { selfUpdateForm, updateTarget, usersFiles, FILE_LIST, removeOldCopy, installOnQuit, sha256File, keepAsideUnlessOurs, EXE_NAME, EXE_NAMES, MOVED_MARK };

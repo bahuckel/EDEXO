@@ -242,14 +242,14 @@ export class CanonnUploader {
     try {
       while (this.queue.length > 0) {
         const next = this.queue.shift()!;
-        // Checked again here: the commander can turn the toggle off while a queue is draining, and
+        const wait = this.lastRequestAt + CANONN_MIN_GAP_MS - now();
+        if (wait > 0 && this.deps.isEnabled()) await sleep(wait);
+        // Checked after the wait: the commander can turn the toggle off while a queue is draining, and
         // that has to stop it rather than finish what is already lined up.
         if (!this.deps.isEnabled()) {
           this.stats.skipped++;
           continue;
         }
-        const wait = this.lastRequestAt + CANONN_MIN_GAP_MS - now();
-        if (wait > 0) await sleep(wait);
         this.lastRequestAt = now();
         const res = await post(POST_URL, {
           gameState: next.gameState,

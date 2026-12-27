@@ -16,12 +16,17 @@ export interface Place {
 let here: Place | null | undefined;
 const subscribers = new Set<() => void>();
 let stop: (() => void) | null = null;
+/** The reads, counted: an answer that comes in after a later read's is of an older place. */
+let asked = 0;
+let answered = 0;
 
 function read(): void {
+  const mine = ++asked;
   void fetch("/api/commander-position")
     .then(jsonOrNull<{ position?: Place | null }>)
     .then((j) => {
-      if (!j) return;
+      if (!j || mine < answered) return;
+      answered = mine;
       const next = j.position ?? null;
       if (here !== undefined && next?.x === here?.x && next?.y === here?.y && next?.z === here?.z) return;
       here = next;

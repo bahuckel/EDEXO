@@ -22,8 +22,8 @@
  * way if taken naively. Activity is counted by the quarter of an hour, not listed. Balances are sampled where the journal
  * states one outright.
  *
- * Nothing here retains a system name, a body, a faction or a commander. The panel shows totals, and
- * a cache of the owner's movements is not something this app needs on disk to draw a bar chart.
+ * Nothing here retains the name of a system, a body, a faction or a commander: the panel shows totals.
+ * Bodies are kept as the game's numbers, only where two journals have to be joined on one.
  */
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createReadStream } from "node:fs";
@@ -88,6 +88,15 @@ export interface JournalScan {
    * first-footfall bonus. A sale names the species and not the body, so statistics.ts pairs the two lists.
    */
   bioSold: [number, string, 0 | 1][];
+  /**
+   * One journal's own, empty in the joined scan: its first step on each body, with what its scans had said by then
+   * (1 nobody had walked there, 0 somebody had, -1 nothing). `footfalls` counts the 1s; {@link mergePart} puts right
+   * what the journals before it knew.
+   */
+  steps: [number, string, 1 | 0 | -1][];
+  /** One journal's own: what its scans last said of the bodies it did not walk on. */
+  unwalked: string[];
+  walkedOn: string[];
   /** Exobiology sold: the quarter, base value, bonus. */
   bioSales: [number, number, number][];
   balances: BalanceSample[];
@@ -148,6 +157,9 @@ function emptyScan(): JournalScan {
     quarters: {},
     species: [],
     bioSold: [],
+    steps: [],
+    unwalked: [],
+    walkedOn: [],
     bioSales: [],
     balances: [],
     sessions: [],
@@ -163,8 +175,11 @@ function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-/** Bodies this journal already counted, kept only while it is read: the game writes a body's scan up to three times. */
-const seenIn = new WeakMap<JournalScan, { scanned: Set<string>; unwalked: Set<string>; mapped: Set<string> }>();
+/**
+ * Bodies this journal already counted, kept only while it is read: the game writes a body's scan up to three times.
+ * `unwalked`: what the newest of them said, since the first may be one that says nothing.
+ */
+const seenIn = new WeakMap<JournalScan, { scanned: Set<string>; unwalked: Map<string, boolean>; walked: Set<string>; mapped: Set<string> }>();
 
 const bodyOf = (line: Record<string, unknown>): string | null =>
   num(line.BodyID) != null ? `${num(line.SystemAddress) ?? ""}:${num(line.BodyID)}` : typeof line.BodyName === "string" ? line.BodyName : null;
@@ -182,16 +197,17 @@ export function applyScanLine(scan: JournalScan, line: Record<string, unknown>):
     if (Number.isFinite(quarter)) tally().n[COUNT_KEYS.indexOf(key)]! += by;
   };
   let seen = seenIn.get(scan);
-  if (!seen) seenIn.set(scan, (seen = { scanned: new Set(), unwalked: new Set(), mapped: new Set() }));
+  if (!seen) seenIn.set(scan, (seen = { scanned: new Set(), unwalked: new Map(), walked: new Set(), mapped: new Set() }));
 
   switch (event) {
     case "Scan": {
       // A belt cluster or a ring has neither class.
       const cls = typeof line.PlanetClass === "string" && line.PlanetClass ? line.PlanetClass : typeof line.StarType === "string" ? `*${line.StarType}` : null;
       const body = bodyOf(line);
+      // Whatever `Landable` says: in Horizons it is false for a body Odyssey lets you walk on.
+      if (body && typeof line.WasFootfalled === "boolean" && line.PlanetClass) seen.unwalked.set(body, !line.WasFootfalled);
       if (!cls || !Number.isFinite(quarter) || (body && seen.scanned.has(body))) return;
       if (body) seen.scanned.add(body);
-      if (body && line.WasFootfalled === false) seen.unwalked.add(body);
       bump("bodies");
       if (line.WasDiscovered === false) bump("firsts");
       const w = (tally().w ??= {});
@@ -218,7 +234,11 @@ export function applyScanLine(scan: JournalScan, line: Record<string, unknown>):
       return;
     case "Disembark": {
       const body = bodyOf(line);
-      if (line.OnPlanet === true && body && seen.unwalked.delete(body)) bump("footfalls");
+      if (line.OnPlanet !== true || !body || !Number.isFinite(quarter) || seen.walked.has(body)) return;
+      seen.walked.add(body);
+      const unwalked = seen.unwalked.get(body);
+      scan.steps.push([quarter, body, unwalked == null ? -1 : unwalked ? 1 : 0]);
+      if (unwalked) bump("footfalls");
       return;
     }
     case "ScanOrganic":
@@ -346,6 +366,8 @@ async function scanOneFile(path: string, scan: JournalScan): Promise<void> {
     }
   }
   if (first && last) scan.sessions.push({ from: first, to: last });
+  const seen = seenIn.get(scan);
+  for (const [body, unwalked] of seen?.unwalked ?? []) if (!seen!.walked.has(body)) (unwalked ? scan.unwalked : scan.walkedOn).push(body);
   scan.filesRead += 1;
 }
 
@@ -386,8 +408,9 @@ interface CacheFile {
  * 5 (2026-09-30): `Rank` / `Progress` / `Promotion` lines, for the rank estimates.
  * 6: counts by quarter of an hour instead of by day, each body once, with its class; species finished; exobiology sales.
  * 7: the body of each species finished, and each one sold with or without the bonus.
+ * 8: the steps on bodies and what the scans said of them, so a first footfall is found across journals.
  */
-const CACHE_VERSION = 7;
+const CACHE_VERSION = 8;
 
 /** The parts in memory, so a re-open does not re-read the cache file either. */
 let memo: { path: string; parts: Record<string, CachedPart> } | null = null;
@@ -405,8 +428,14 @@ function readParts(path: string): Record<string, CachedPart> {
   return {};
 }
 
+/** What the journals joined so far say of the bodies: walked on by the commander, and by nobody at all. */
+interface Footing {
+  walked: Set<string>;
+  unwalked: Set<string>;
+}
+
 /** Add one file's part to the running scan, as if its lines had been applied here. */
-function mergePart(into: JournalScan, part: JournalScan): void {
+function mergePart(into: JournalScan, part: JournalScan, footing: Footing): void {
   into.income.push(...part.income);
   for (const [q, t] of Object.entries(part.quarters)) {
     // A copy: the part stays as it was cached.
@@ -414,6 +443,15 @@ function mergePart(into: JournalScan, part: JournalScan): void {
     t.n.forEach((v, i) => (b.n[i]! += v));
     for (const [cls, n] of Object.entries(t.w ?? {})) (b.w ??= {})[cls] = (b.w[cls] ?? 0) + n;
   }
+  for (const [q, body, said] of part.steps) {
+    // Scanned in one journal and walked on in the next, or walked on in both.
+    const first = !footing.walked.has(body) && (said === -1 ? footing.unwalked.has(body) : said === 1);
+    footing.walked.add(body);
+    const by = Number(first) - Number(said === 1);
+    if (by) (into.quarters[q] ??= { n: COUNT_KEYS.map(() => 0) }).n[COUNT_KEYS.indexOf("footfalls")]! += by;
+  }
+  for (const body of part.unwalked) footing.unwalked.add(body);
+  for (const body of part.walkedOn) footing.unwalked.delete(body);
   const before = into.species.length;
   into.species.push(...part.species);
   for (const [n, symbol, bonus] of part.bioSold) into.bioSold.push([before + n, symbol, bonus]);
@@ -478,10 +516,12 @@ async function scanParts(files: readonly string[]): Promise<JournalScan> {
       const part = emptyScan();
       try {
         await scanOneFile(f, part);
+        parts[f] = { sig, part };
       } catch {
-        /* one unreadable journal must not lose the other 276 */
+        // A journal that cannot be read now (held by another program) loses nothing of the others. What was read of it
+        // before stands in, and as that is under its old size, or missing, the next open reads it again.
+        if (hit) parts[f] = hit;
       }
-      parts[f] = { sig, part };
       if (progress) progress = { done: progress.done + 1, total: progress.total };
     }
   } finally {
@@ -490,7 +530,8 @@ async function scanParts(files: readonly string[]): Promise<JournalScan> {
   memo = { path, parts };
 
   const scan = emptyScan();
-  for (const f of files) mergePart(scan, parts[f]!.part);
+  const footing: Footing = { walked: new Set(), unwalked: new Set() };
+  for (const f of files) if (parts[f]) mergePart(scan, parts[f]!.part, footing);
   scan.income.sort((a, b) => a.at.localeCompare(b.at));
   scan.balances.sort((a, b) => a.at.localeCompare(b.at));
   scan.sessions.sort((a, b) => a.from.localeCompare(b.from));

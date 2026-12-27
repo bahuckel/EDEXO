@@ -11,16 +11,30 @@ import { listJournalFilesChronological } from "./journalWatcher.js";
 
 const WATCH_MS = 3000;
 
-export function createCommanderWatch({ getJournalDir, onChange }: { getJournalDir: () => string; onChange: () => void }) {
+export function createCommanderWatch({
+  getJournalDir,
+  onChange,
+  onFirstCommander,
+}: {
+  getJournalDir: () => string;
+  onChange: () => void;
+  /** This run began with journals that named nobody (no folder yet, a drive not there) and now they do. Said once. */
+  onFirstCommander?: (c: CommanderRefDTO) => void;
+}) {
   let list: CommandersDTO["list"] = [];
   let game: CommanderRefDTO | null = null;
   let key = "";
+  let told = false;
 
   async function refresh(): Promise<void> {
     const all = await listJournalFilesChronological(getJournalDir(), { minFileStartUtcMs: null, allCommanders: true });
     list = listJournalCommanders(all).map((c) => ({ fid: c.fid, name: c.name, files: c.files }));
     const g = gameCommander(all);
     game = g ? { fid: g.fid, name: g.name } : null;
+    if (!told && !activeCommander() && list[0]) {
+      told = true;
+      onFirstCommander?.({ fid: list[0].fid, name: list[0].name });
+    }
     const next = `${game?.fid ?? ""}|${list.map((c) => `${c.fid}:${c.name}`).join(",")}`;
     if (next !== key) {
       const first = key === "";

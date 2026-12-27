@@ -22,7 +22,7 @@ const LIVE = [
   { id: 26, definition: '{"event": "Interdicted", "IsPlayer": false, "IsThargoid": true}' },
 ];
 
-function harness(opts: { enabled?: () => boolean; cmdr?: () => string | null } = {}) {
+function harness(opts: { enabled?: () => boolean; cmdr?: () => string | null; onSleep?: () => void } = {}) {
   const sent: Record<string, unknown>[] = [];
   let clock = 1_000_000;
   const uploader = new CanonnUploader({
@@ -42,6 +42,7 @@ function harness(opts: { enabled?: () => boolean; cmdr?: () => string | null } =
     now: () => clock,
     sleep: async (ms) => {
       clock += ms;
+      opts.onSleep?.();
     },
   });
   return { uploader, sent };
@@ -129,6 +130,14 @@ describe("what it costs the commander", () => {
     h.uploader.offer(line({ event: "ScanOrganic", n: 2 }));
     await h.uploader.idle();
     expect(h.sent.length).toBeLessThanOrEqual(1);
+  });
+
+  it("does not send the one that was waiting its turn when the toggle went off", async () => {
+    let on = true;
+    const { uploader, sent } = harness({ enabled: () => on, onSleep: () => (on = false) });
+    for (let i = 0; i < 3; i++) uploader.offer(line({ event: "ScanOrganic", ScanType: "Log", Body: i }));
+    await uploader.idle();
+    expect(sent.map((s) => (s.rawEvent as { Body: number }).Body)).toEqual([0]);
   });
 
   it("sends nothing before the journal has named the commander", async () => {

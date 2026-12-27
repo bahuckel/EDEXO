@@ -358,7 +358,7 @@ export function buildSystemMapSnapshot(
       exoMatchSummaries: exoMatchSummaries(store, prices, matchRun),
       maxExoHeuristicCredits: hasExo ? maxExo.displayMax : 0,
       exoValueTier: exoTier,
-      exoPayoutRange: buildExoPayoutRangeForRecord(store, prices, r, matchRun),
+      exoPayoutRange: buildExoPayoutRangeForRecord(store, db, prices, r, matchRun),
       parentBodyId,
       isInferredPlaceholder: !!r.isSynthetic,
     };

@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mergeDataOverlays } from "./mergeDataOverlay.mjs";
 import { copyDataTree } from "./packagedData.mjs";
+import { writeProgramFiles } from "./programFiles.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -215,6 +216,11 @@ if (process.env.EDEXO_OWNER_TOOLS === "1") {
       console.warn("[dist:win] owner tools: EDEXO_OWNER_EXTRA not set, win-unpacked has none of the owner's extra parts");
     }
   }
+}
+
+// Last: the list names everything above. The release step writes it again after adding its own files.
+if (existsSync(join(out, "win-unpacked", "resources"))) {
+  console.info(`[dist:win] ${writeProgramFiles(join(out, "win-unpacked"))} program files listed for the updater`);
 }
 
 console.info("\nPackaged:");

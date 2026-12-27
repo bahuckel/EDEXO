@@ -134,6 +134,8 @@ export function appDataExclusion(rel: string, s: Pick<BackupSettings, "includeKe
   // Saved browser passwords are encrypted with this Windows account's key, which lives outside the app data
   // folder: a restored copy could not be read, and a zip should not list the sites with saved logins.
   if (rel === "browser/passwords.json") return "saved passwords (readable on this PC only)";
+  // This installation's own at EDEXO-API; another PC, or this one set up again, is given a new one when it asks.
+  if (base === "edexo-api-token.json") return "this installation's EDEXO-API token (given again)";
   // Where the windows were belongs to this PC's screens, not to the data.
   if (base === "window-state.json" || base === "app-window.json") return "window positions (this PC only)";
   if (/\.(bak|tmp|partial|rar|zip|7z)$/i.test(base) || /\.bak-/i.test(base)) return "old copy or archive";
@@ -440,15 +442,38 @@ export async function runBackup(src: BackupSources, settings: BackupSettings, no
   };
 }
 
+/** The half-written file of a backup that was cut off: ours by its name, whatever else is in the folder. */
+export function isBackupPartial(name: string): boolean {
+  return name.endsWith(".partial") && NAME_RE.test(name.slice(0, -".partial".length));
+}
+
 /** A backup that saved everything it set out to (no errors in its manifest). */
 export function backupComplete(b: Pick<BackupInfo, "manifest">): boolean {
   return !b.manifest.errors?.length;
+}
+
+function logsIn(b: Pick<BackupInfo, "manifest">): number {
+  const { all = [], included = [] } = b.manifest.journals ?? {};
+  return (all.length ? all.map((j) => j.name) : included).filter((n) => /^Journal\..*\.log$/i.test(n)).length;
+}
+
+/**
+ * The backup with the most journal logs, the newest of those: normally the newest one. After the journal folder was
+ * emptied, changed for another or set up again it is the last one from before that.
+ */
+export function fullestBackup(backups: readonly BackupInfo[]): BackupInfo | null {
+  let best: BackupInfo | null = null;
+  for (const b of backups) if (!best || logsIn(b) >= logsIn(best)) best = b;
+  return best;
 }
 
 /**
  * Keep the newest `keep` complete backups and remove the rest — except a backup that a kept one still
  * builds on (the incremental backups of the first test build name theirs in `previous`), so pruning
  * can never leave a kept backup incomplete.
+ *
+ * The complete one with the most journal logs ({@link fullestBackup}) stays as well: a journal folder that is empty,
+ * or new after a reinstall, still makes complete backups, and those would push out the last one with the old logs.
  *
  * A backup with errors (a journal it could not read, a folder that went away) does not count towards
  * `keep` and never pushes a complete one out (code review, 2026-10-14: with keep 1 one bad run deleted
@@ -464,7 +489,8 @@ export async function pruneBackups(folder: string, keep: number): Promise<string
   const newestComplete = complete.at(-1)?.manifest.created ?? "";
   const partial = all.filter((b) => !backupComplete(b) && b.manifest.created > newestComplete);
   const needed = new Set<string>();
-  for (const b of [...complete.slice(-n), ...partial.slice(-n)]) {
+  const fullest = fullestBackup(complete);
+  for (const b of [...complete.slice(-n), ...(fullest ? [fullest] : []), ...partial.slice(-n)]) {
     for (let cur: BackupInfo | undefined = b; cur && !needed.has(cur.file); ) {
       needed.add(cur.file);
       cur = cur.manifest.previous ? byFile.get(cur.manifest.previous) : undefined;

@@ -45,12 +45,17 @@ export function useRoutePoll({
   useEffect(() => {
     if (graphics.tier === "none" || !inFront) return;
     let live = true;
+    // The reads, counted: an answer that comes in after a later read's would put the ship back where it was.
+    let asked = 0;
+    let answered = 0;
     const tick = () => {
       if (document.hidden) return;
+      const mine = ++asked;
       fetch("/api/galaxy/route")
         .then(jsonOrNull<GalaxyRouteDTO>)
         .then((d) => {
-          if (!live || !d) return;
+          if (!live || !d || mine < answered) return;
+          answered = mine;
           setRoute(d);
           engine.current?.setRoute(d.route, d.position);
           // A jump, a scan or a map changed your systems: draw them again without a reload.
