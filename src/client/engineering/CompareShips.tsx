@@ -165,7 +165,7 @@ function PasteBeside({
             build={build}
             labels={{
               left: leftSaved ? "Build" : "Ship",
-              right: "EDSY",
+              right: build.from === "EDSY link" ? "EDSY" : build.from,
               leftNote: leftSaved ? `saved, from ${leftSaved.source}` : "its last Loadout",
               rightNote: "pasted, not saved yet",
             }}

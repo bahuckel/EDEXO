@@ -281,7 +281,7 @@ against the game's engineering data:
   carrier.
   **Open in EDSY** opens the ship in EDSY with its engineering; **Copy EDSY link** and **Copy SLEF** (this ship or
   every ship) are for EDSY's and Inara's import. **Compare with an EDSY build** reads a build (EDSY's Export → SLEF,
-  an EDSY link or a journal Loadout, pasted in) and puts it beside your ship on one page: the totals both carry (jump
+  Coriolis's SLEF, an EDSY link or a journal Loadout, pasted in) and puts it beside your ship on one page: the totals both carry (jump
   range, mass, cargo, fuel, rebuy, value); shields, resistances, armour, module protection, damage per second, how
   long the weapons fire, power to spare and speed, worked out the same way for both; every slot side by side with
   what differs marked; then what the build still takes, which goes on the shopping list in one go. A module shows its blueprint, grade, progress, engineer, experimental effect and every modifier

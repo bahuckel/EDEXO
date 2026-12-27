@@ -183,6 +183,27 @@ describe("compare two of a type", () => {
     expect(m.host.textContent).toContain("Build · Roamer");
   });
 
+  it("names a Coriolis build as Coriolis's and shows its fractions as percentages", async () => {
+    const a = ship(7, "Nox");
+    m.render(<CompareShips data={data} stored={() => null} ships={[a]} left={a} leftSaved={null} />);
+    const text = JSON.stringify([
+      {
+        header: { appName: "Coriolis", appVersion: "4.0" },
+        data: {
+          Ship: "Mandalay",
+          ShipName: "Roamer",
+          Modules: [{ Slot: "Slot04_Size5", Item: SG, On: true, Priority: 0, Engineering: { BlueprintName: "ShieldGenerator_Reinforced", Level: 5, Quality: 1, Modifiers: [{ Label: "ShieldGenStrength", Value: 1.31652, OriginalValue: 0.9 }] } }],
+        },
+      },
+    ]);
+    await paste(text);
+    expect(m.host.textContent).toContain("Coriolis: Roamer (pasted, not saved yet)");
+    [...m.host.querySelectorAll<HTMLButtonElement>(".eng-cmp__row button")].at(-1)!.click();
+    await new Promise((r) => setTimeout(r, 10));
+    // 131.652 % of a stock 90 %; as the fraction stands it would be -98.5 %.
+    expect(m.host.querySelector(".eng-cmp__mods")!.textContent).toContain("+46.3 %");
+  });
+
   it("saves a pasted build as the owned ship's target", async () => {
     const a = ship(7, "Nox");
     m.render(<CompareShips data={data} stored={() => null} ships={[a]} left={a} leftSaved={null} />);

@@ -2,11 +2,11 @@ import type { ReactNode } from "react";
 import { shipTypeName } from "@shared/shipNames";
 import type { PlanBuild } from "./planImport";
 
-/** Where to get a build in EDSY, for the line above the box. */
+/** Where to get a build, for the line above the box. */
 export const EDSY_EXPORT = (
   <>
     In EDSY, open the build, then <strong>Export</strong> (top right) → <strong>SLEF</strong> → copy, and paste it here. An EDSY link
-    made by “Open in EDSY” or a journal Loadout works too.
+    made by “Open in EDSY”, Coriolis&apos;s SLEF export or a journal Loadout works too.
   </>
 );
 

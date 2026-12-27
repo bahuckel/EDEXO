@@ -10,6 +10,7 @@
 import { useSyncExternalStore } from "react";
 import type { EngModule, EngShip } from "@shared/engineeringState";
 import { shipTypeName } from "@shared/shipNames";
+import { inGameUnits } from "./buildUnits";
 import { planKey, type PlanBuild } from "./planImport";
 
 const KEY = "edexo.engineering.builds";
@@ -52,7 +53,7 @@ function load(): Store {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "null") as Store | null;
     if (raw && typeof raw === "object") {
-      for (const [k, v] of Object.entries(raw.builds ?? {})) if (valid(v)) out.builds[k] = v;
+      for (const [k, v] of Object.entries(raw.builds ?? {})) if (valid(v)) out.builds[k] = { ...v, build: inGameUnits(v.build) }; // saved from Coriolis before its units were read
       for (const [s, id] of Object.entries(raw.targets ?? {})) if (typeof id === "string" && out.builds[id]) out.targets[s] = id;
     }
     // The 2026-12-19 store: one build a ship, each that ship's target now.
@@ -61,7 +62,7 @@ function load(): Store {
       for (const [shipId, v] of Object.entries(v1)) {
         if (!v || typeof v.text !== "string" || !v.build || !Array.isArray(v.build.modules)) continue;
         const id = newId() + shipId;
-        out.builds[id] = { id, build: v.build, source: v.build.from || "EDSY", text: v.text, pick: v.pick ?? 0, planKey: v.planKey ?? planKey(v.build), savedAt: v.savedAt ?? new Date().toISOString() };
+        out.builds[id] = { id, build: inGameUnits(v.build), source: v.build.from || "EDSY", text: v.text, pick: v.pick ?? 0, planKey: v.planKey ?? planKey(v.build), savedAt: v.savedAt ?? new Date().toISOString() };
         out.targets[shipId] = id;
       }
       localStorage.setItem(KEY, JSON.stringify(out));

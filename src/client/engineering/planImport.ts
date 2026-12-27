@@ -1,7 +1,7 @@
 /**
  * A build from EDSY, as a plan for the shopping list (owner 2026-12-13: "now do the import from EDSY"). EDSY's
  * Export → SLEF (JSON: `[{ header, data: <Loadout> }]`) is read, and so are EDSY's import links (`#/I=`, what "Open in
- * EDSY" makes: gzipped base64url) and the game's own Loadout events. EDSY's own build link (`#/L=`) is its private
+ * EDSY" makes: gzipped base64url), Coriolis's SLEF and the game's own Loadout events. EDSY's own build link (`#/L=`) is its private
  * packed format: the commander is told to use Export → SLEF instead.
  *
  * planSteps compares the build with a ship, slot by slot: what each engineered module still takes (the grades from the
@@ -14,6 +14,7 @@ import { itemName, typeOfItem, type EngData } from "./engData";
 import type { ListItem } from "./useEngineering";
 import { blueprintLabel, tiedTo } from "./listLines";
 import { alignToShip } from "./slotAlign";
+import { inGameUnits } from "./buildUnits";
 
 export interface PlanModule {
   slot: string;
@@ -63,7 +64,8 @@ function buildOf(data: Obj, from: string): PlanBuild | null {
   }
   const hull = num(data.HullValue);
   const value = hull != null ? hull + (num(data.ModulesValue) ?? 0) : null;
-  return { ship, name: str(data.ShipName), ident: str(data.ShipIdent), from, modules, stats: loadoutStats(data), value };
+  // Coriolis writes percentages as fractions and has some blueprint names of its own (buildUnits.ts).
+  return inGameUnits({ ship, name: str(data.ShipName), ident: str(data.ShipIdent), from, modules, stats: loadoutStats(data), value });
 }
 
 async function gunzipText(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
