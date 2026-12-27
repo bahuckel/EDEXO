@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
-import { intern, internNamedPercents, internParents, shareScanLists } from "../src/server/intern.js";
+import { intern, internNamedPercents, internParents } from "../src/server/intern.js";
 import { decodeJournalMergeCache, encodeJournalMergeCache } from "../src/server/journalMergeCacheEncoding.js";
 import { deserialize, serialize } from "node:v8";
 import type { JournalLine } from "../src/shared/types.js";
@@ -68,15 +68,7 @@ describe("one copy of each list", () => {
     expect(b).toEqual([{ Planet: 3 }, { Null: 1 }]);
   });
 
-  it("points a body scan at its record's lists only when they are equal", () => {
-    const rec = { materials: [{ Name: "iron", Percent: 20.1 }], atmosphereComposition: [{ Name: "CarbonDioxide", Percent: 99 }] };
-    const scan = { materials: [{ Name: "iron", Percent: 20.1 }], atmosphereComposition: [{ Name: "CarbonDioxide", Percent: 98 }] };
-    expect(shareScanLists([["1:2", { scan }]], () => rec)).toBe(1);
-    expect(scan.materials).toBe(rec.materials);
-    expect(scan.atmosphereComposition).not.toBe(rec.atmosphereComposition);
-  });
-
-  it("after a load from the journal cache, a body's scan and its record hold the same lists (owner, 2026-10-26)", () => {
+  it("read from the journal, a body's scan and its record hold the same lists; from the cache, equal ones", () => {
     const store = new GameStateStore();
     store.currentSystemAddress = 1234;
     store.currentSystem = "Test Sys";
@@ -89,7 +81,6 @@ describe("one copy of each list", () => {
     const body = again.bodies.get("1234:1") as unknown as { scan: { materials: unknown; atmosphereComposition: unknown } };
     const rec = again.explorationScans.get("1234:1")!;
     expect(body.scan.materials).toEqual(rec.materials);
-    expect(body.scan.materials).toBe(rec.materials);
-    expect(body.scan.atmosphereComposition).toBe(rec.atmosphereComposition);
+    expect(body.scan.atmosphereComposition).toEqual(rec.atmosphereComposition);
   });
 });

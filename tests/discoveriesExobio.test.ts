@@ -77,8 +77,8 @@ describe("the system row sums its bodies' biology", () => {
     const store = new GameStateStore();
     store.visitedSystems.set(1, "Probe");
     for (const id of [1, 2, 3]) store.explorationScans.set(`1:${id}`, planet(id));
-    store.bodies.set("1:1", { key: "1:1", biologicalSignals: 1, organicGenusLocks: [lock("Bacterium Aurasus")] } as BodyExoState);
-    store.bodies.set("1:2", { key: "1:2", biologicalSignals: 3 } as BodyExoState);
+    store.bodies.set("1:1", { key: "1:1", systemAddress: 1, bodyId: 1, biologicalSignals: 1, organicGenusLocks: [lock("Bacterium Aurasus")] } as BodyExoState);
+    store.bodies.set("1:2", { key: "1:2", systemAddress: 1, bodyId: 2, biologicalSignals: 3 } as BodyExoState);
     store.firstFootfallBodies.add("1:1");
     const exo = { prices, ranges: new Map([["1:2", { minCr: 4_000_000, maxCr: 40_000_000 }]]) };
 

@@ -3,7 +3,7 @@
  * packed, hands the journal cache its packs and takes them back, and reads the caches written before it.
  */
 import { deserialize, serialize } from "node:v8";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
 import { decodeJournalMergeCache, encodeJournalMergeCache } from "../src/server/journalMergeCacheEncoding.js";
 import { PackedSoldScans } from "../src/server/packedSoldScans.js";
@@ -101,6 +101,21 @@ describe("the packed sold scans", () => {
     expect(count(1)).toBe(2);
     packed.set("1:1", rec(1, 1));
     expect(count(1)).toBe(3);
+  });
+
+  it("all stay open while the journals are read, and are packed a few at a time after", () => {
+    const packed = new PackedSoldScans();
+    const packs = vi.spyOn(packed as unknown as { beforePack(systemAddress: number): void }, "beforePack");
+    packed.keepAllOpen();
+    for (let s = 1; s <= MANY; s++) packed.set(`${s}:1`, rec(s, 1));
+    expect(packs).not.toHaveBeenCalled();
+    let turns = 1;
+    while (packed.packAway(30)) turns++;
+    expect([turns, packs.mock.calls.length]).toEqual([3, MANY - 48]);
+    expect(packs.mock.calls[0]).toEqual([1]);
+    packed.set("500:1", rec(500, 1));
+    expect(packs).toHaveBeenCalledTimes(MANY - 47);
+    expect([packed.size, packed.get("1:1")]).toEqual([MANY + 1, rec(1, 1)]);
   });
 
   it("start over after a clear", () => {

@@ -9,6 +9,7 @@
 import type { GameStateStore } from "./gameState.js";
 import { backlogPassesFinished } from "./firstDiscoveryBacklog.js";
 import { footOrganicLocks } from "./organicLocks.js";
+import { systemAddressOfBodyKey } from "../shared/bodyKey.js";
 import { mainStarTypeIn } from "./systemScanFacts.js";
 import type { BioIndex } from "./bioIndex.js";
 import type { ImportedSystem } from "./visitedCache.js";
@@ -47,12 +48,12 @@ function perSystem(store: GameStateStore): Map<number, PerSystem> {
     if (!s) out.set(addr, (s = { bioBodies: 0, species: 0, dss: false, firstFootfall: false }));
     return s;
   };
-  for (const b of store.bodies.values()) {
+  for (const b of store.bodies.withLife()) {
     const s = get(b.systemAddress);
     if ((b.biologicalSignals ?? 0) > 0) s.bioBodies++;
     s.species += footOrganicLocks(b.organicGenusLocks).length;
-    if (store.firstFootfallBodies.has(b.key)) s.firstFootfall = true;
   }
+  for (const key of store.firstFootfallBodies) if (store.bodies.has(key)) get(systemAddressOfBodyKey(key)).firstFootfall = true;
   for (const key of store.dssMappedBodyKeys) {
     const addr = Number(key.slice(0, key.indexOf(":")));
     if (Number.isFinite(addr)) get(addr).dss = true;
@@ -127,8 +128,7 @@ export function mySystemDetail(
   if (!pos && !name) return null;
   const row = mySystemsDto(store, backlog).systems.find((s) => s.addr === addr);
   const bodies: GalaxyMySystemDTO["bodies"] = [];
-  for (const b of store.bodies.values()) {
-    if (b.systemAddress !== addr) continue;
+  for (const b of store.bodies.inSystem(addr)) {
     const locks = footOrganicLocks(b.organicGenusLocks);
     if ((b.biologicalSignals ?? 0) === 0 && !locks.length) continue;
     bodies.push({

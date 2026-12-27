@@ -48,11 +48,14 @@ import { splitSoldLists } from "./soldScanLists.js";
  *
  * 7 writes the sold archive as the store holds it, packed by system (packedSoldScans.ts), and the bodies leave out the
  * lists those packs hold (soldScanLists.ts): a start copies the packs and reads nothing. Encodings 5 and 6 still read,
- * as rows, and the first start with one saves it as 7.
+ * as rows, and the first start with one saves it anew.
+ *
+ * 8 writes the bodies packed by system too (packedBodies.ts), each row as {@link encodeBody} makes it. The older ones
+ * still read, as rows.
  */
-export const JOURNAL_MERGE_CACHE_ENCODING = 7;
+export const JOURNAL_MERGE_CACHE_ENCODING = 8;
 /** Encodings the decoder still reads. */
-const READABLE_ENCODINGS = new Set<number>([5, 6, JOURNAL_MERGE_CACHE_ENCODING]);
+const READABLE_ENCODINGS = new Set<number>([5, 6, 7, JOURNAL_MERGE_CACHE_ENCODING]);
 /** Whether a cache written with encoding `n` still reads (the meta's check: no replay just for the upgrade). */
 export function isReadableCacheEncoding(n: unknown): boolean {
   return typeof n === "number" && READABLE_ENCODINGS.has(n);
@@ -156,7 +159,8 @@ function isDefaultValue(field: keyof typeof BODY_DEFAULTS, value: unknown): bool
   return value === def;
 }
 
-function encodeBody(key: string, body: BodyExoState): Record<string, unknown> {
+/** A body as the cache and the packs hold it (packedBodies.ts). The body itself is not changed. */
+export function encodeBody(key: string, body: BodyExoState): Record<string, unknown> {
   const out: Record<string, unknown> = { ...(body as unknown as Record<string, unknown>) };
   if (out.key === key) delete out.key;
   const scan = out.scan;
@@ -169,7 +173,7 @@ function encodeBody(key: string, body: BodyExoState): Record<string, unknown> {
 }
 
 /** Mutates in place; see {@link decodeScan}. Avoids ~30k object copies on a 15 MB cache. */
-function decodeBody(key: string, raw: Record<string, unknown>): BodyExoState {
+export function decodeBody(key: string, raw: Record<string, unknown>): BodyExoState {
   if (!("key" in raw)) raw.key = key;
   for (const field of BODY_DEFAULT_FIELDS) {
     if (!(field in raw)) {

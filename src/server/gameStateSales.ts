@@ -100,7 +100,7 @@ export function clearExplorationDataForSystems(store: GameStateStore, systemAddr
       if (sold) store.soldBodyKeys.add(k);
       // The value is sold; the physics is not. See soldExplorationScans.
       store.soldExplorationScans.set(k, rec);
-      store.soldScanLists.sold(store.bodies.get(k), rec);
+      store.bodies.sold(k, rec);
       store.explorationScans.delete(k);
       store.explorationScansRevision += 1;
       moved.push({ rec, drop: true });
@@ -171,7 +171,7 @@ export function markBodiesSold(store: GameStateStore, keys: Iterable<string>): v
       const rec = store.explorationScans.get(k);
       if (!rec) continue;
       store.soldExplorationScans.set(k, rec);
-      store.soldScanLists.sold(store.bodies.get(k), rec);
+      store.bodies.sold(k, rec);
       store.explorationScans.delete(k);
       store.explorationScansRevision += 1;
       moved.push({ rec, drop: true });

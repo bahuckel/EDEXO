@@ -6,11 +6,11 @@
 */
 import type {
   RemoteSystemRecord,
-  BodyExoState,
   ExplorationScanRecord,
   JournalLine,
   SystemLife,
 } from "../shared/types.js";
+import { PackedBodies } from "./packedBodies.js";
 import { PackedSoldScans } from "./packedSoldScans.js";
 import { SoldScanLists } from "./soldScanLists.js";
 import type { ObservedFlag } from "../shared/observedFlag.js";
@@ -46,7 +46,6 @@ export class GameStateJournalFields {
 
   /** Lazily built from {@link visitedSystems}; invalidated whenever that map changes. */
   visitedSystemNames: Set<string> | null = null;
-  readonly bodies = new Map<string, BodyExoState>();
   /**
    * Merged `Scan` rows for bodies in-system (basic + detailed) for system map / exploration estimates.
    * Key: `${systemAddress}:${bodyId}` (not cleared on jump — keyed by address).
@@ -71,6 +70,8 @@ export class GameStateJournalFields {
   readonly soldExplorationScans = new PackedSoldScans();
   /** Sold bodies' scans read their lists from there (soldScanLists.ts). */
   readonly soldScanLists = new SoldScanLists((k) => this.explorationScans.get(k) ?? this.soldExplorationScans.get(k));
+  /** Packed by system as well (packedBodies.ts): `get` to read one, `edit` to change it, `withLife` to walk them. */
+  readonly bodies = new PackedBodies(this.soldScanLists);
 
   /**
    * Every body whose cartographic data has been sold, for good.

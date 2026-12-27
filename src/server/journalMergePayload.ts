@@ -3,6 +3,7 @@
  */
 import type { ObservedFlag } from "../shared/observedFlag.js";
 import type { BodyExoState, ExplorationScanRecord, JournalLine, SystemLife } from "../shared/types.js";
+import type { BodiesPacked } from "./packedBodies.js";
 import type { SoldScansPacked } from "./packedSoldScans.js";
 import type { SurfaceMark } from "./surfaceMarksFile.js";
 
@@ -174,6 +175,9 @@ export type JournalMergeCachePayload = {
   systemStarClass?: [number, string][];
   /** Format 30: systems targeted in the galaxy map: address, name, star class. */
   targetedSystems?: [number, string, string][];
+  /** Every body, packed by system (packedBodies.ts). */
+  bodiesPacked?: BodiesPacked;
+  /** The same as rows: from a cache written before encoding 8, and empty since. */
   bodies: [string, BodyExoState][];
   explorationScans: [string, ExplorationScanRecord][];
   /** Physics-only archive of scans whose system was sold, packed by system (packedSoldScans.ts). */

@@ -23,9 +23,9 @@ export function resetAll(s: GameStateStore): void {
   // The journal Maps and Sets the cache carries, from its one table (gameStatePayload.ts CACHED_MAPS / CACHED_SETS).
   for (const k of CACHED_MAPS) s[k].clear();
   for (const k of CACHED_SETS) s[k].clear();
+  s.bodies.clear();
   s.soldExplorationScans.clear();
   s.soldScanLists.clear();
-  s.bodyKeysBySystem = null;
   s.confirmedVariantsRevision += 1;
   s.explorationScansRevision += 1;
   s.edsmExplorationByKey.clear();

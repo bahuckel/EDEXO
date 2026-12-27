@@ -313,7 +313,7 @@ const hasOwnSignalCount = (store: GameStateStore, key: string) =>
  */
 export function syncExoStateFromSiblingMoons(store: GameStateStore, systemAddress: number, bodyId: number, ts: string): void {
   const sk = bodyKey(systemAddress, bodyId);
-  const self = store.bodies.get(sk);
+  const self = store.bodies.edit(sk);
   if (!self) return;
   // Sold or not: what a body is stays known after its scan is sold.
   const selfRec = store.physicsExplorationScan(sk);

@@ -17,6 +17,7 @@ import { loadPriceList, lookupPrice } from "../src/server/priceList.js";
 import { getProjectRoot } from "../src/server/paths.js";
 import { loadSpeciesDatabase } from "../src/server/speciesDb.js";
 import type { BodyExoState } from "../src/shared/types.js";
+import { bodyIdOfBodyKey, systemAddressOfBodyKey } from "../src/shared/bodyKey.js";
 
 const matcher = vi.mocked(speciesEntryMatchesOrganicLabel);
 const prices = loadPriceList(getProjectRoot());
@@ -24,7 +25,7 @@ const PLACEHOLDER = "/photos/__builtin_placeholder.svg";
 const LABEL = "Stratum Tectonicas - Green";
 
 const body = (key: string, extra: Partial<BodyExoState> = {}) =>
-  ({ key, bodyName: `Name of ${key}`, starSystem: `System of ${key}`, ...extra }) as BodyExoState;
+  ({ key, systemAddress: systemAddressOfBodyKey(key), bodyId: bodyIdOfBodyKey(key), bodyName: `Name of ${key}`, starSystem: `System of ${key}`, ...extra }) as BodyExoState;
 
 const sale = (store: GameStateStore, bodyKey: string, label: string) =>
   store.pendingOrganicSales.push({ fullKey: `${bodyKey}|${label}`, bodyKey, speciesKey: label, label });

@@ -99,7 +99,7 @@ export class SoldScanLists {
     body.scan = this.borrow(scan, [...had, ...lists]);
   }
 
-  /** Bodies out of the journal cache: the ones written without lists (`soldLists`) read them here again. */
+  /** Bodies out of their pack or an older journal cache: the ones written without lists (`soldLists`) read them here again. */
   restore(bodies: Iterable<BodyExoState>): void {
     for (const body of bodies) {
       const { soldLists, ...scan } = (body.scan ?? {}) as PlanetScan & { soldLists?: number };

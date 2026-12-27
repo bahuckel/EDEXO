@@ -99,7 +99,7 @@ export function saveCollectionFocusConfig(cfg: CollectionFocusConfig): void {
   rather than the plant.
 */
 export function ownScanCountsBySpecies(
-  bodies: Iterable<BodyExoState>,
+  bodies: Iterable<Pick<BodyExoState, "organicGenusLocks">>,
   db: SpeciesDatabase,
 ): Map<string, number> {
   const out = new Map<string, number>();
@@ -134,7 +134,7 @@ export interface CollectionFocusReason {
  * of needs nothing from you, and one you have sampled ten times is answered whatever the corpus says.
  */
 export function computeCollectionFocus(
-  bodies: Iterable<BodyExoState>,
+  bodies: Iterable<Pick<BodyExoState, "organicGenusLocks">>,
   db: SpeciesDatabase,
   projectRoot: string,
   cfg: CollectionFocusConfig = loadCollectionFocusConfig(),
@@ -172,7 +172,7 @@ let cached: { at: number; map: Map<string, CollectionFocusReason> } | null = nul
 const CACHE_MS = 5_000;
 
 export function collectionFocusCached(
-  bodies: Iterable<BodyExoState>,
+  bodies: Iterable<Pick<BodyExoState, "organicGenusLocks">>,
   db: SpeciesDatabase,
   projectRoot: string,
 ): Map<string, CollectionFocusReason> {

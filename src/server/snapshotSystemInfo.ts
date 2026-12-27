@@ -101,15 +101,19 @@ export function buildJournalSystems(store: GameStateStore): JournalSystemInfo[] 
   return value;
 }
 
+/** The system's name as its bodies carry it. */
+const nameFromBodies = (store: GameStateStore, addr: number): string | undefined =>
+  store.bodies.peek(addr).find((b) => b.starSystem?.trim())?.starSystem.trim();
+
 function buildJournalSystemsUncached(store: GameStateStore): JournalSystemInfo[] {
   const byAddr = new Map<number, string>();
   for (const [addr, name] of store.visitedSystems) {
     byAddr.set(addr, name);
   }
-  for (const b of store.bodies.values()) {
-    const prev = byAddr.get(b.systemAddress);
-    const fromBody = b.starSystem?.trim();
-    if (!prev && fromBody) byAddr.set(b.systemAddress, fromBody);
+  for (const addr of store.bodies.systemAddresses()) {
+    if (byAddr.get(addr)) continue;
+    const fromBody = nameFromBodies(store, addr);
+    if (fromBody) byAddr.set(addr, fromBody);
   }
   const ensureAddrName = (addr: number, name: string | null | undefined) => {
     const n = name?.trim();
@@ -149,11 +153,9 @@ export function resolveViewingSystemName(store: GameStateStore, viewingAddr: num
   if (viewingAddr == null) return null;
   const fromVisit = store.visitedSystems.get(viewingAddr);
   if (fromVisit?.trim()) return fromVisit.trim();
-  for (const b of store.bodies.values()) {
-    if (b.systemAddress === viewingAddr && b.starSystem?.trim()) return b.starSystem.trim();
-  }
   // A looked-up system: its name comes with the lookup, never through the visited list.
   return (
+    nameFromBodies(store, viewingAddr) ??
     store.remoteSystems.get(viewingAddr)?.starSystem ??
     store.remoteLookups.get(viewingAddr)?.starSystem ??
     null

@@ -353,6 +353,7 @@ function clearJournalMergeFilesInDir(cacheDir: string): void {
 function payloadIsEmptyHistory(p: JournalMergeCachePayload): boolean {
   return (
     (p.bodies?.length ?? 0) === 0 &&
+    (p.bodiesPacked?.systems.length ?? 0) === 0 &&
     (p.explorationScans?.length ?? 0) === 0 &&
     (p.soldExplorationScans?.length ?? 0) === 0 &&
     (p.soldScansPacked?.systems.length ?? 0) === 0 &&

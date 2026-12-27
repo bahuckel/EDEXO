@@ -3,12 +3,12 @@
  * that reads the scan can tell: values, copies, JSON, clones, the journal cache and the probe tools' reader.
  */
 import { deserialize, serialize } from "node:v8";
-import { gzipSync } from "node:zlib";
+import { gzipSync, inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
 import { clearExplorationDataForSystems } from "../src/server/gameStateSales.js";
 import { decodeJournalMergeCache, encodeJournalMergeCache } from "../src/server/journalMergeCacheEncoding.js";
-import type { JournalLine } from "../src/shared/types.js";
+import type { BodyExoState, JournalLine, PlanetScan } from "../src/shared/types.js";
 
 const A = 4242;
 const lists = {
@@ -67,7 +67,7 @@ describe("a sold body's scan", () => {
 
   it("keeps a list that differs from the record's", () => {
     const s = scanned();
-    const body = s.bodies.get(`${A}:1`)!;
+    const body = s.bodies.edit(`${A}:1`)!;
     body.scan = { ...body.scan!, materials: [{ Name: "iron", Percent: 1 }] };
     clearExplorationDataForSystems(s, [A]);
     expect(reads(body.scan)).toEqual(["atmosphereComposition", "composition"]);
@@ -85,7 +85,8 @@ describe("a sold body's scan", () => {
   it("goes through the journal cache without its lists, and back", async () => {
     const { s, before } = soldStore();
     const file = encodeJournalMergeCache(s.serializeJournalMergePayload());
-    const written = Object.fromEntries(file.payload.bodies)[`${A}:1`]!.scan as unknown as Record<string, unknown>;
+    const rows = deserialize(inflateRawSync(file.payload.bodiesPacked!.bytes)) as { scan: Record<string, unknown> }[];
+    const written = rows[0]!.scan;
     expect([written.soldLists, "materials" in written, "composition" in written]).toEqual([7, false, false]);
     const back = new GameStateStore();
     back.hydrateJournalMergePayload(decodeJournalMergeCache(deserialize(serialize(file)))!);
@@ -103,8 +104,9 @@ describe("a sold body's scan", () => {
     const { s, before } = soldStore();
     const payload = structuredClone(s.serializeJournalMergePayload());
     const rows = [...s.soldExplorationScans.entries()];
+    const bodies = [1, 2, 3].map((b): [string, BodyExoState] => [`${A}:${b}`, { ...structuredClone(s.bodies.get(`${A}:${b}`)!), scan: before[b - 1] as PlanetScan }]);
     const back = new GameStateStore();
-    back.hydrateJournalMergePayload({ ...payload, soldScansPacked: undefined, soldExplorationScans: rows });
+    back.hydrateJournalMergePayload({ ...payload, bodiesPacked: undefined, bodies, soldScansPacked: undefined, soldExplorationScans: rows });
     expect(reads(scanOf(back, 1))).toEqual(["atmosphereComposition", "composition", "materials"]);
     expect([1, 2, 3].map((b) => scanOf(back, b))).toEqual(before);
   });

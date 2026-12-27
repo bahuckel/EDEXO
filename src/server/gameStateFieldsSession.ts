@@ -419,17 +419,9 @@ export class GameStateSessionFields extends GameStateJournalFields {
   /** The bodies of each Spansh lookup, built once per fetch (gameStateBodyViews.ts). */
   remoteBodyCache = new Map<number, { fetchedAt: string; bodies: BodyExoState[] }>();
 
-  /*
-    Body keys per system, so the refresh looks at one system's bodies instead of filtering every bio
-    body ever seen (~2 ms a snapshot on his journals, profiled 2026-10-01). Bodies are only ever
-    added, or all cleared: the index is rebuilt when the count moves and dropped on clear/load.
-    Keys, not objects, so a body replaced in the map is still read fresh.
-  */
-  bodyKeysBySystem: Map<number, string[]> | null = null;
   /**
    * Bumped whenever a body gains a confirmed colour variant, or the bodies are cleared or loaded:
    * the colour-outlier sweep (snapshot.ts) skips its pass over every body when this has not moved.
    */
   confirmedVariantsRevision = 0;
-  bodyKeysIndexedAt = -1;
 }

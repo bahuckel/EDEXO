@@ -18,6 +18,7 @@ import { gunzipSync, zstdDecompressSync } from "node:zlib";
 import { decodeJournalMergeCache } from "../src/server/journalMergeCacheEncoding.js";
 import { JOURNAL_MERGE_CACHE_FORMAT } from "../src/server/gameState.js";
 import type { JournalMergeCachePayload } from "../src/server/gameState.js";
+import { PackedBodies } from "../src/server/packedBodies.js";
 import { PackedSoldScans } from "../src/server/packedSoldScans.js";
 import { SoldScanLists } from "../src/server/soldScanLists.js";
 import { resolveJournalMergeCacheRoot } from "../src/server/paths.js";
@@ -67,8 +68,8 @@ function ageOf(file: string): string {
  */
 /**
  * The cache file's bytes as a payload, whatever it was packed with (zstd since 1.4.4, gzip, JSON), with the sold
- * archive unpacked into `soldExplorationScans`: the file holds it packed by system (packedSoldScans.ts), and a tool
- * that reads `soldExplorationScans` would silently see no sold rows.
+ * archive unpacked into `soldExplorationScans` and the bodies into `bodies`: the file holds both packed by system
+ * (packedBySystem.ts), and a tool that reads those two would silently see no rows.
  * Null when the encoding is not the current one.
  */
 export function decodeJournalMergeCacheFileForTool(raw: Buffer): JournalMergeCachePayload | null {
@@ -83,8 +84,15 @@ export function decodeJournalMergeCacheFileForTool(raw: Buffer): JournalMergeCac
     const sold = new PackedSoldScans();
     sold.holdPacked(payload.soldScansPacked);
     payload.soldExplorationScans = [...sold.entries()];
-    const rows = new Map(payload.soldExplorationScans);
-    new SoldScanLists((k) => rows.get(k)).restore(payload.bodies.map(([, b]) => b));
+  }
+  if (payload) {
+    const rows = new Map([...(payload.soldExplorationScans ?? []), ...payload.explorationScans]);
+    const lists = new SoldScanLists((k) => rows.get(k));
+    if (payload.bodiesPacked) {
+      const bodies = new PackedBodies(lists);
+      bodies.holdPacked(payload.bodiesPacked);
+      payload.bodies = [...bodies.entries()];
+    } else lists.restore(payload.bodies.map(([, b]) => b));
   }
   return payload;
 }

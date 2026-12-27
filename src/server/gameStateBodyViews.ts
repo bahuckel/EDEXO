@@ -43,40 +43,14 @@ export function isShowingRemoteSystem(s: GameStateStore, systemAddress: number):
   return s.remoteSystems.has(systemAddress) && journalBioBodies(s, systemAddress).length === 0;
 }
 
-/** Body keys of one system from the store's index (gameState.ts `bodyKeysBySystem` says how it is kept). */
-function bodyKeysIn(s: GameStateStore, systemAddress: number): readonly string[] {
-  if (!s.bodyKeysBySystem || s.bodyKeysIndexedAt !== s.bodies.size) {
-    const idx = new Map<number, string[]>();
-    for (const [k, b] of s.bodies) {
-      const list = idx.get(b.systemAddress);
-      if (list) list.push(k);
-      else idx.set(b.systemAddress, [k]);
-    }
-    s.bodyKeysBySystem = idx;
-    s.bodyKeysIndexedAt = s.bodies.size;
-  }
-  return s.bodyKeysBySystem.get(systemAddress) ?? [];
-}
-
 /** Every body the store holds for a system (the procgen checks' signal counts, server/procgenChecks.ts). */
-export function bodiesOfSystem(s: GameStateStore, systemAddress: number): BodyExoState[] {
-  const out: BodyExoState[] = [];
-  for (const k of bodyKeysIn(s, systemAddress)) {
-    const b = s.bodies.get(k);
-    if (b && b.systemAddress === systemAddress) out.push(b);
-  }
-  return out;
+export function bodiesOfSystem(s: GameStateStore, systemAddress: number): readonly BodyExoState[] {
+  return s.bodies.inSystem(systemAddress);
 }
 
 /** A system's bio bodies from the journals (the bio tab list, the scan route), whichever system is in view. */
 export function journalBioBodies(s: GameStateStore, focus: number): BodyExoState[] {
-  const inSystem: BodyExoState[] = [];
-  for (const k of bodyKeysIn(s, focus)) {
-    const b = s.bodies.get(k);
-    if (b) inSystem.push(b);
-  }
-  return inSystem.filter((b) => {
-    if (b.systemAddress !== focus) return false;
+  return s.bodies.inSystem(focus).filter((b) => {
     /** FSS `Biological` count 0: omit from bio body list even when DSS listed genera. */
     if (b.biologicalSignals === 0) return false;
     const hasBioCount = b.biologicalSignals !== null && b.biologicalSignals > 0;

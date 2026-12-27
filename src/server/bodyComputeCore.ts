@@ -195,7 +195,7 @@ export function computeBodyCacheSignature(
       (collectionFocus); the first-footfall answer follows the system (populated, colony); the species split reads the
       system's stars (their classes and distances from arrival) — a new star scan re-ranks a cached body.
     */
-    focus: [...collectionFocusCached(store.bodies.values(), db, root).keys()].sort().join(","),
+    focus: [...collectionFocusCached(store.bodies.withLife(), db, root).keys()].sort().join(","),
     system: `${store.systemKind(b.systemAddress) ?? ""}/${store.noFirstFootfallInSystem(b.systemAddress)}`,
     stars: store
       .liveScansInSystem(b.systemAddress)
@@ -463,7 +463,7 @@ export function computeBodyUncached(
     costs one map lookup. See `collectionFocus.ts` for why none of it is ever shipped.
   */
   {
-    const focus = collectionFocusCached(store.bodies.values(), db, root);
+    const focus = collectionFocusCached(store.bodies.withLife(), db, root);
     if (focus.size > 0) {
       for (const m of matches) {
         if (m.unlikely) continue;

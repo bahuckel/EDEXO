@@ -292,14 +292,15 @@ export function sweepColourOutliers(store: GameStateStore, db: SpeciesDatabase):
   // ~2 ms a snapshot on his journals for a pass that almost never finds anything (2026-10-01).
   if (colourSweptAt.get(store) === store.confirmedVariantsRevision) return 0;
   colourSweptAt.set(store, store.confirmedVariantsRevision);
-  const pending = [...store.bodies.values()]
-    .filter((b) => (b.confirmedVariants?.length ?? 0) > (colourSweepSeen.get(b.key) ?? 0))
+  const pending = [...store.bodies.withLife()]
+    .filter((b) => b.confirmedVariants.length > (colourSweepSeen.get(b.key) ?? 0))
     .sort((a, b) => a.systemAddress - b.systemAddress);
   if (!pending.length) return 0;
   const byName = new Map(db.species.map((e) => [codexSpeciesKey(gameOrderSpeciesName(e.displayName)), e]));
   let written = 0;
-  for (const b of pending) {
-    colourSweepSeen.set(b.key, b.confirmedVariants!.length);
+  for (const { key } of pending) {
+    const b = store.bodies.get(key)!;
+    colourSweepSeen.set(key, b.confirmedVariants.length);
     const scan = mergeScanForExomastery(
       b.scan,
       store.physicsExplorationScan(bodyKey(b.systemAddress, b.bodyId)),
@@ -307,7 +308,7 @@ export function sweepColourOutliers(store: GameStateStore, db: SpeciesDatabase):
     if (!scan) continue;
     const ctx = buildSpeciesMatchContext(b, store);
     const misses: { speciesId: string; speciesName: string; predicted: string; logged: string }[] = [];
-    for (const v of b.confirmedVariants!) {
+    for (const v of b.confirmedVariants) {
       const dash = v.indexOf(" - ");
       if (dash <= 0) continue;
       const entry = byName.get(codexSpeciesKey(v.slice(0, dash)));

@@ -68,17 +68,18 @@ export function commanderSectorFacts(store: GameStateStore): Map<string, TierFac
     out.set(key, f);
   }
 
-  for (const body of store.bodies.values()) {
-    const key = cellOf(body.systemAddress);
-    if (!key) continue;
-    const f = out.get(key) ?? blank();
-    f.visited = true;
-    const hasBiology = (body.biologicalSignals ?? 0) > 0 || (body.genusHints?.length ?? 0) > 0;
+  for (const addr of store.bodies.systemAddresses()) {
+    const key = cellOf(addr);
+    if (key) out.set(key, { ...(out.get(key) ?? blank()), visited: true });
+  }
+  for (const body of store.bodies.withLife()) {
+    const f = out.get(cellOf(body.systemAddress) ?? "");
+    if (!f) continue;
+    const hasBiology = (body.biologicalSignals ?? 0) > 0 || body.genusKnown;
     // Foot scans only: this counts bodies he has worked, and a composition scan names a plant from
     // the ship without sampling it.
     if (footOrganicLocks(body.organicGenusLocks).length > 0) f.scannedByYou++;
     else if (hasBiology) f.unscannedByYou++;
-    out.set(key, f);
   }
 
   return out;

@@ -4,6 +4,7 @@
  * a resync) all end in the same store. Compared through the payload the merge cache writes, field by field.
  */
 import { readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
 import type { JournalLine } from "../src/shared/types.js";
@@ -16,9 +17,16 @@ const lines = readFileSync("tests/fixtures/journal-variety/Journal.2026-09-01T10
 const payload = (st: GameStateStore) =>
   structuredClone(st.serializeJournalMergePayload()) as Record<string, unknown>;
 
+/** The payload with the bodies as rows: a pack's bytes also follow the order in which a body's fields were filled. */
+const readable = (st: GameStateStore) => {
+  const { bodiesPacked, ...rest } = payload(st);
+  expect(bodiesPacked).toBeDefined();
+  return { ...rest, bodies: structuredClone([...st.bodies.entries()]), life: structuredClone([...st.bodies.withLife()]) };
+};
+
 function diff(a: Record<string, unknown>, b: Record<string, unknown>): string[] {
   const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
-  return keys.filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+  return keys.filter((k) => (k === "bodies" ? !isDeepStrictEqual(a[k], b[k]) : JSON.stringify(a[k]) !== JSON.stringify(b[k])));
 }
 
 function once(): GameStateStore {
@@ -35,7 +43,8 @@ describe("the journal replay", () => {
     const resumed = new GameStateStore();
     expect(resumed.hydrateJournalMergePayload(payload(first) as never)).toBe(true);
     for (const l of lines.slice(half)) resumed.apply(l);
-    expect(diff(payload(once()), payload(resumed))).toEqual([]);
+    expect(once().bodies.size).toBeGreaterThan(0);
+    expect(diff(readable(once()), readable(resumed))).toEqual([]);
   });
 
   /*
@@ -49,6 +58,6 @@ describe("the journal replay", () => {
     const twice = new GameStateStore();
     for (const l of lines) twice.apply(l);
     for (const l of lines) twice.apply(l);
-    expect(diff(payload(once()), payload(twice)).filter((k) => !SEQUENCE_RECORDS.has(k))).toEqual([]);
+    expect(diff(readable(once()), readable(twice)).filter((k) => !SEQUENCE_RECORDS.has(k))).toEqual([]);
   });
 });

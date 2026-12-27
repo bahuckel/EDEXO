@@ -28,7 +28,6 @@
  * one. It is computed on demand behind an endpoint and memoised until the store changes.
  */
 import type {
-  BodyExoState,
   BacklogMapDTO,
   BacklogSystemDTO,
   FirstDiscoveryBacklogDTO,
@@ -97,9 +96,9 @@ function footfallObserved(store: GameStateStore, key: string): boolean {
  * the same as having collected the plants, and a system cashed in at a station is still full of
  * biology nobody has sampled. See tests/sellKeepsBiology.test.ts.
  */
-function candidates(store: GameStateStore, withLost = false): BodyExoState[] {
-  const out: BodyExoState[] = [];
-  for (const b of store.bodies.values()) {
+function candidates(store: GameStateStore, withLost = false): string[] {
+  const out: string[] = [];
+  for (const b of store.bodies.withLife()) {
     if (!b.biologicalSignals || b.biologicalSignals <= 0) continue;
     // A foot lock means a ScanOrganic named something here — the body has been worked. Locks
     // survive SellOrganicData on purpose, so cashing in does not re-offer a stripped body.
@@ -108,10 +107,8 @@ function candidates(store: GameStateStore, withLost = false): BodyExoState[] {
     // the footfall unclaimed, so a body he comp-scanned is still worth the trip and stays in.
     if (footOrganicLocks(b.organicGenusLocks).length > 0) continue;
     if (!withLost && footfallLost(store, b.key)) continue;
-    // `Landable`, capitalised: PlanetScan mirrors the journal's field names and carries an index
-    // signature, so a lower-case guess type-checks and silently reads undefined.
-    if (b.scan?.Landable !== true) continue;
-    out.push(b);
+    if (!b.landable) continue;
+    out.push(b.key);
   }
   return out;
 }
@@ -183,9 +180,10 @@ function* backlogSteps(store: GameStateStore): Generator<void, FirstDiscoveryBac
   const rows: FirstDiscoveryBacklogRowDTO[] = [];
   const ranges = new Map<string, BacklogBodyRange>();
   // Bodies someone else walked are matched too, for their codex entries alone (see `footfallLost`).
-  for (const b of candidates(store, true)) {
+  for (const key of candidates(store, true)) {
     yield;
-    if (!b.scan) continue;
+    const b = store.bodies.get(key);
+    if (!b?.scan) continue;
     const lost = footfallLost(store, b.key);
     const region = regionFor(b.systemAddress);
     /*

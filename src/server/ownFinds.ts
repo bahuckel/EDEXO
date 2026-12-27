@@ -76,16 +76,16 @@ export function findsNotInCatalogue(
   }
   const rows: OwnFindEntry[] = [];
   let unscanned = false;
-  for (const b of store.bodies.values()) {
-    if (!b.organicGenusLocks.length) continue;
+  for (const b of store.bodies.withLife()) {
     for (const lock of b.organicGenusLocks) {
       // Without a species it is a genus alone, which the body's signals say already.
       if (!isOwn(lock) || !speciesName(lock) || known.has(`${b.key}|${speciesName(lock)}`)) continue;
       const id = resolveSpeciesIdFromLock(lock, db);
       if (id && known.has(`${b.key}|${id}`)) continue;
-      const scan = scanOf(store, b);
+      const body = store.bodies.get(b.key)!;
+      const scan = scanOf(store, body);
       if (!scan) unscanned = true;
-      rows.push(rowFor(b, lock, scan, id));
+      rows.push(rowFor(body, lock, scan, id));
     }
   }
   return { rows, unscanned };

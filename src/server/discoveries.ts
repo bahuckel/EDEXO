@@ -99,7 +99,7 @@ function prettyClass(planetClass: string | undefined): string {
  * From the body's own organic locks rather than from the foot catalog, because the locks are what
  * the panel everywhere else in the app treats as proof.
  */
-export function confirmedOn(b: BodyExoState | undefined): string[] {
+export function confirmedOn(b: Pick<BodyExoState, "organicGenusLocks" | "confirmedVariants"> | undefined): string[] {
   if (!b) return [];
   const out = new Set<string>();
   for (const lock of b.organicGenusLocks ?? []) {
@@ -125,7 +125,7 @@ export interface DiscoveriesExo {
  * worked it, else the backlog's range for its signals. Null with neither.
  */
 export function bodyExobio(
-  b: BodyExoState | undefined,
+  b: Pick<BodyExoState, "organicGenusLocks"> | undefined,
   key: string,
   firstFootfall: boolean,
   exo: DiscoveriesExo,
@@ -260,7 +260,7 @@ export function buildDiscoveries(
   for (const [key, rec] of scans()) {
     const addr = rec.systemAddress;
     const sys = systemRow(addr, rec.starSystem || String(addr));
-    const b = store.bodies.get(key);
+    const b = store.bodies.life(key);
     const at = rec.updatedAt || "";
     if (at && (!sys.firstVisit || at < sys.firstVisit)) sys.firstVisit = at;
     if (at && (!sys.lastVisit || at > sys.lastVisit)) sys.lastVisit = at;

@@ -14,6 +14,7 @@ import type {
   SystemLife,
 } from "../shared/types.js";
 import { bodyKey } from "../shared/bodyKey.js";
+import type { PackedBodies } from "./packedBodies.js";
 import type { GameStateStore } from "./gameState.js";
 import { moonPairBarycentreId } from "./orbitUtils.js";
 
@@ -40,7 +41,7 @@ export function journalLineBodyDisplayName(line: JournalLine): string | null {
 const PLACEHOLDER_BODY_NAME = /^Body \d+$/;
 
 export function ensureBody(
-  map: Map<string, BodyExoState>,
+  map: PackedBodies,
   systemAddress: number,
   bodyId: number,
   bodyName: string,
@@ -48,7 +49,7 @@ export function ensureBody(
   ts: string,
 ): BodyExoState {
   const key = bodyKey(systemAddress, bodyId);
-  let b = map.get(key);
+  let b = map.edit(key);
   if (!b) {
     b = {
       key,

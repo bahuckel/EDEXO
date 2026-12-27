@@ -61,34 +61,3 @@ export const samePairs = (a: NamedPercents, b: unknown): boolean => {
   }
   return true;
 };
-
-/**
- * After a load from the journal cache: a body's scan copy shares the materials and gas lists of its scan record again.
- * Read from the journals the two hold the same arrays; the cache writes them separately, so a cached start held every
- * list twice (420,326 material entries for 221,903 in the journals, owner's profile, 2026-10-26). Equal lists only.
- */
-export function shareScanLists(
-  bodies: Iterable<[string, { scan?: { materials?: NamedPercents; atmosphereComposition?: NamedPercents } | null }]>,
-  recordOf: (key: string) => { materials?: unknown; atmosphereComposition?: unknown } | undefined,
-): number {
-  let shared = 0;
-  for (const [key, body] of bodies) {
-    const scan = body.scan;
-    if (!scan) continue;
-    const rec = recordOf(key);
-    if (!rec) continue;
-    if (scan.materials && scan.materials !== rec.materials && samePairs(scan.materials, rec.materials)) {
-      scan.materials = rec.materials as NamedPercents;
-      shared++;
-    }
-    if (
-      scan.atmosphereComposition &&
-      scan.atmosphereComposition !== rec.atmosphereComposition &&
-      samePairs(scan.atmosphereComposition, rec.atmosphereComposition)
-    ) {
-      scan.atmosphereComposition = rec.atmosphereComposition as NamedPercents;
-      shared++;
-    }
-  }
-  return shared;
-}

@@ -467,7 +467,7 @@ export class GameStateStore extends GameStateSessionFields {
   }
 
   /** Every body the store holds for a system (the procgen checks' signal counts, server/procgenChecks.ts). */
-  bodiesOfSystem(systemAddress: number): BodyExoState[] {
+  bodiesOfSystem(systemAddress: number): readonly BodyExoState[] {
     return bodyViews.bodiesOfSystem(this, systemAddress);
   }
 

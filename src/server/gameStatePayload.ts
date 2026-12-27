@@ -11,7 +11,7 @@ import { hydrateEngineering } from "../shared/engineeringState.js";
 import { hydrateShipDamage } from "../shared/shipDamage.js";
 import { hydrateJumpRangeOthers } from "../shared/jumpRange.js";
 import { JOURNAL_MERGE_CACHE_FORMAT, type JournalMergeCachePayload } from "./journalMergePayload.js";
-import { internParents, shareScanLists } from "./intern.js";
+import { internParents } from "./intern.js";
 import type { GameStateStore } from "./gameState.js";
 
 /*
@@ -23,7 +23,6 @@ import type { GameStateStore } from "./gameState.js";
 */
 export const CACHED_MAPS = [
   "visitedSystems",
-  "bodies",
   "explorationScans",
   "dssFirstMapperEligibleByBodyKey",
   "dssMappingEfficientByBodyKey",
@@ -63,6 +62,8 @@ export function serializeJournalMergePayload(store: GameStateStore): JournalMerg
   for (const k of CACHED_SETS) kept[k] = [...(store[k] as AnySet)];
   return {
     ...(kept as Pick<JournalMergeCachePayload, (typeof CACHED_MAPS)[number] | (typeof CACHED_SETS)[number]>),
+    bodies: [],
+    bodiesPacked: store.bodies.packed(),
     soldScansPacked: store.soldExplorationScans.packed(),
     format: JOURNAL_MERGE_CACHE_FORMAT,
     commanderName: store.commanderName,
@@ -163,19 +164,18 @@ export function hydrateJournalMergePayload(store: GameStateStore, data: JournalM
   for (const [a, n, c] of data.targetedSystems ?? [])
     if (typeof a === "number" && typeof n === "string") store.targetedSystems.set(a, { name: n, starClass: typeof c === "string" ? c : "" });
   store.visitedSystemNames = null;
-  store.bodyKeysBySystem = null;
   store.confirmedVariantsRevision += 1;
   store.organicLocksRevision += 1;
-  // One copy of each list again: the cache wrote the body scans' and the records' lists apart (intern.ts).
   for (const r of store.explorationScans.values()) internParents(r.parents);
-  shareScanLists(store.bodies, (k) => store.explorationScans.get(k));
   if (data.soldScansPacked) store.soldExplorationScans.holdPacked(data.soldScansPacked);
+  if (data.bodiesPacked) store.bodies.holdPacked(data.bodiesPacked);
   // A cache from before they were packed has them as rows.
+  store.soldScanLists.restore(data.bodies.map(([, b]) => b));
+  for (const [k, b] of data.bodies) store.bodies.set(k, b);
   for (const [k, r] of data.soldExplorationScans ?? []) {
     store.soldExplorationScans.set(k, r);
-    store.soldScanLists.sold(store.bodies.get(k), r);
+    store.bodies.sold(k, r);
   }
-  store.soldScanLists.restore(store.bodies.values());
   store.explorationScansRevision += 1;
   store.orbitParentRevision += 1;
   store.footJournalContextBuffer.length = 0;

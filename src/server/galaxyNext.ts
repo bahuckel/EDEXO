@@ -33,7 +33,7 @@ export function doneAddresses(store: GameStateStore): { analysed: Set<number>; v
     const addr = Number(key.slice(0, key.indexOf(":")));
     if (Number.isFinite(addr)) analysed.add(addr);
   }
-  for (const b of store.bodies.values()) if (footOrganicLocks(b.organicGenusLocks).length) analysed.add(b.systemAddress);
+  for (const b of store.bodies.withLife()) if (footOrganicLocks(b.organicGenusLocks).length) analysed.add(b.systemAddress);
   return { analysed, visited: new Set(store.visitedSystems.keys()) };
 }
 

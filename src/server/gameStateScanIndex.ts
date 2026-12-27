@@ -156,10 +156,7 @@ export function hasEdsmExplorationForSystem(s: GameStateStore, systemAddress: nu
 /** Commander has journal memory of this system (visited list, any body, or any exploration scan). */
 export function isKnownJournalSystem(s: GameStateStore, systemAddress: number): boolean {
   if (s.visitedSystems.has(systemAddress)) return true;
-  const p = `${systemAddress}:`;
-  for (const k of s.bodies.keys()) {
-    if (k.startsWith(p)) return true;
-  }
+  if (s.bodies.countIn(systemAddress) > 0) return true;
   return liveScansInSystem(s, systemAddress).length > 0;
 }
 

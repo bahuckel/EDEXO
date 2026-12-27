@@ -389,18 +389,25 @@ export function createJournalPipeline({
     };
     pushFlush();
     bootMergeLastFlush = Date.now();
-    for (let i = 0; i < files.length; i++) {
-      consumed.set(files[i]!, await readJournalFull(files[i]!, applyReplayLine));
-      const done = i + 1;
-      const pct = 15 + Math.floor((80 * done) / files.length);
-      journalBootProgress = {
-        percent: Math.min(pct, 95),
-        phase: "merging",
-        filesDone: done,
-        filesTotal: files.length,
-        message: `Merging journal logs — file ${done} of ${files.length}…`,
-      };
-      pushMergeProgress();
+    const packedBySystem = [store.bodies, store.soldExplorationScans];
+    for (const m of packedBySystem) m.keepAllOpen();
+    try {
+      for (let i = 0; i < files.length; i++) {
+        consumed.set(files[i]!, await readJournalFull(files[i]!, applyReplayLine));
+        const done = i + 1;
+        const pct = 15 + Math.floor((80 * done) / files.length);
+        journalBootProgress = {
+          percent: Math.min(pct, 95),
+          phase: "merging",
+          filesDone: done,
+          filesTotal: files.length,
+          message: `Merging journal logs — file ${done} of ${files.length}…`,
+        };
+        pushMergeProgress();
+      }
+    } finally {
+      // A turn between a few at a time: the windows run on this thread too.
+      for (const m of packedBySystem) while (m.packAway(50)) await nextTurn();
     }
     finishReplay();
     bootMark(`replay ${files.length} file(s)`);

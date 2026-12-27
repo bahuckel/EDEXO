@@ -8,6 +8,7 @@ exports[`the format constant > covers every key the store serializes 1`] = `
     "achievementDone",
     "archivedDssMappedBodyKeys",
     "bodies",
+    "bodiesPacked",
     "bodyDetailedFootfallState",
     "bodyFootfallFlag",
     "bodyMappedFlag",
