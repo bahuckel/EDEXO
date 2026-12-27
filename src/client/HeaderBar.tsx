@@ -292,11 +292,12 @@ export const HeaderBar = memo(function HeaderBar({
     };
   }, [encyclopediaSpawnCompare, snap.bodies, snap.primaryStarsHeader]);
   const artPlace = { system: snap.viewingSystemName ?? snap.currentSystem, ...artBody };
+  const headerRef = useRef<HTMLElement | null>(null);
 
   return (
-    <header className="top">
+    <header className="top" ref={headerRef}>
       <HeaderArt {...artPlace} />
-      <HeaderPhoto {...artPlace} />
+      <HeaderPhoto {...artPlace} header={headerRef} />
       {/*
         Three zones, not one wrapping row.
 

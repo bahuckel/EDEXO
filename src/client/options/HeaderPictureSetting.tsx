@@ -15,9 +15,11 @@ export function HeaderPictureSetting() {
   const motion = useMotionLevel();
   const current = MODES.find((m) => m.key === mode) ?? MODES[0]!;
   const worn = COLOURS.find((c) => c.key === colours) ?? COLOURS[0]!;
+  const what = mode === "turning" && motion !== "full" ? "the sky turns under Motion: Full only; it stands still now" : current.note;
+  const landscape = mode === "turning" || mode === "still";
   return (
     <>
-      <OptionRow label="Header picture" note={mode === "turning" && motion !== "full" ? "the sky turns under Motion: Full only; it stands still now" : current.note}>
+      <OptionRow label="Header picture" note={landscape ? `${what}. Right-click the picture to copy or save it` : what}>
         <OptionChoice label="Header picture" choices={MODES} value={mode} onPick={setHeaderArtMode} />
       </OptionRow>
       {mode === "off" ? null : (

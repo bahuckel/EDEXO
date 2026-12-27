@@ -3,27 +3,43 @@
  * saves it as a PNG. See `panelSnapshot.ts` for what the image carries.
  *
  * It finds its own panel — the nearest `section.fold` (Exo-signals, Candidate species) or the
- * dialog it sits in (the system map) — so a host only has to place it. What is no panel is drawn by its host (`draw`).
+ * dialog it sits in (the system map) — so a host only has to place it.
  */
 import { useState } from "react";
 import { IconCamera, IconCheck } from "./ui/icons";
 import { useToast } from "./ui/feedback";
 import {
   SNAPSHOT_SKIP_CLASS,
-  brandedPicture,
   copyOrSave,
   renderBrandedSnapshot,
   snapshotFileName,
   snapshotStamp,
+  type SnapshotStamp,
 } from "./panelSnapshot";
+
+/** Copies the branded picture `make` gives, or saves it as a PNG, and says how that went; true when it worked. */
+export function useTakeSnapshot() {
+  const toast = useToast();
+  return async (what: string, save: boolean, make: (stamp: SnapshotStamp) => Promise<Blob>): Promise<boolean> => {
+    try {
+      const stamp = snapshotStamp();
+      const blob = await make(stamp);
+      // The file name keeps the system only when the stamp does.
+      const fileSystem = stamp.prefs.system ? stamp.systemName : null;
+      const how = await copyOrSave(blob, snapshotFileName(what, fileSystem, new Date()), save);
+      toast.success(how === "copied" ? "Snapshot copied — paste it anywhere." : "Snapshot saved as a PNG.");
+      return true;
+    } catch (e) {
+      toast.error(e instanceof Error ? `Snapshot failed: ${e.message}` : "Snapshot failed.");
+      return false;
+    }
+  };
+}
 
 export function SnapshotButton({
   what,
   className,
   prepare,
-  draw,
-  label = "Snapshot this panel",
-  title = "Snapshot: copy this panel as a branded image (Shift+click saves a PNG). Options chooses what is stamped on it.",
 }: {
   /** What the panel is, for the file name ("exo-signals", "candidates", "system-map"). */
   what: string;
@@ -33,12 +49,8 @@ export function SnapshotButton({
    * whole map (fit to the window) whatever the commander had zoomed into.
    */
   prepare?: () => Promise<() => void>;
-  /** Draws the picture in place of a panel, `scale` pixels of it to one of the page. */
-  draw?: (button: HTMLElement) => Promise<{ canvas: HTMLCanvasElement; scale: number }>;
-  label?: string;
-  title?: string;
 }) {
-  const toast = useToast();
+  const takeSnapshot = useTakeSnapshot();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
 
@@ -50,41 +62,24 @@ export function SnapshotButton({
       onMouseDown={(ev) => ev.preventDefault()}
       onClick={(ev) => {
         ev.stopPropagation();
-        const button = ev.currentTarget as HTMLElement;
-        const el = button.closest("section.fold, [role='dialog']") as HTMLElement | null;
-        if (!el && !draw) return;
-        const save = ev.shiftKey;
+        const el = (ev.currentTarget as HTMLElement).closest("section.fold, [role='dialog']") as HTMLElement | null;
+        if (!el) return;
         setBusy(true);
-        void (async () => {
-          let restore: (() => void) | null = null;
+        void takeSnapshot(what, ev.shiftKey, async (stamp) => {
+          const restore = await prepare?.();
           try {
-            if (prepare) restore = await prepare();
-            const stamp = snapshotStamp();
-            let blob: Blob;
-            if (draw) {
-              const drawn = await draw(button);
-              blob = await brandedPicture(drawn.canvas, drawn.scale, stamp);
-            } else blob = await renderBrandedSnapshot(el!, stamp);
-            restore?.();
-            restore = null;
-            // The file name keeps the system only when the stamp does.
-            const fileSystem = stamp.prefs.system ? stamp.systemName : null;
-            const how = await copyOrSave(blob, snapshotFileName(what, fileSystem, new Date()), save);
-            setDone(true);
-            setTimeout(() => setDone(false), 1400);
-            toast.success(
-              how === "copied" ? "Snapshot copied — paste it anywhere." : "Snapshot saved as a PNG.",
-            );
-          } catch (e) {
-            toast.error(e instanceof Error ? `Snapshot failed: ${e.message}` : "Snapshot failed.");
+            return await renderBrandedSnapshot(el, stamp);
           } finally {
             restore?.();
-            setBusy(false);
           }
-        })();
+        }).then((ok) => {
+          setBusy(false);
+          setDone(ok);
+          if (ok) setTimeout(() => setDone(false), 1400);
+        });
       }}
-      aria-label={label}
-      title={title}
+      aria-label="Snapshot this panel"
+      title="Snapshot: copy this panel as a branded image (Shift+click saves a PNG). Options chooses what is stamped on it."
     >
       {done ? <IconCheck /> : <IconCamera />}
     </button>

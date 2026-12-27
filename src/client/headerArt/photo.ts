@@ -23,26 +23,34 @@ export const PHOTO = { w: 960, h: 320, scale: 2 };
 /** The mountains begin beside the star, which stands low over the land when the clock starts (sky.ts). */
 const HILLS = 0.66;
 
-/** One job for a worker of its own; null when there is none or it fails. */
-function once<Job, Done>(open: () => Worker, job: Job): Promise<Done | null> {
+/**
+ * One job for a worker of its own; null when there is none or it fails. It joins `workers`, to be ended once its picture
+ * has been copied: in the desktop app a picture is blank as soon as the worker that made it is gone.
+ */
+function once<Job, Done>(open: () => Worker, job: Job, workers: Worker[]): Promise<Done | null> {
   return new Promise((resolve) => {
-    let w: Worker;
     try {
-      w = open();
+      const w = open();
+      workers.push(w);
+      w.onmessage = (e: MessageEvent<Done>) => resolve(e.data);
+      w.onerror = () => resolve(null);
+      w.postMessage(job);
     } catch {
-      return resolve(null);
+      resolve(null);
     }
-    const end = (done: Done | null) => {
-      w.terminate();
-      resolve(done);
-    };
-    w.onmessage = (e: MessageEvent<Done>) => end(e.data);
-    w.onerror = () => end(null);
-    w.postMessage(job);
   });
 }
 
 export async function landscapePhoto(place: ArtPlace, colours: HeaderArtColours, turn: number, host: Element): Promise<HTMLCanvasElement> {
+  const workers: Worker[] = [];
+  try {
+    return await picture(place, colours, turn, host, workers);
+  } finally {
+    for (const w of workers) w.terminate();
+  }
+}
+
+async function picture(place: ArtPlace, colours: HeaderArtColours, turn: number, host: Element, workers: Worker[]): Promise<HTMLCanvasElement> {
   const { w, h, scale } = PHOTO;
   const { accent: _, shade, hue, kinds, look, ...art } = placeArt(place, colours, host);
   const geometry = skyGeometry(w, h, scale);
@@ -50,8 +58,8 @@ export async function landscapePhoto(place: ArtPlace, colours: HeaderArtColours,
   const skyJob: SkyJob = { id: 1, geometry, look: { ...look, plants: [] }, seed: art.seed, calm: false };
   const groundJob: GroundJob = { id: 1, scene: { w, h, free: [0, w], hills: w * HILLS, roof: 0, text: [], look, ...art }, scale: scale * 1.5, sun };
   const [painted, ground] = await Promise.all([
-    once<SkyJob, SkyDone>(openSkyWorker, skyJob),
-    once<GroundJob, GroundDone>(openGroundWorker, groundJob),
+    once<SkyJob, SkyDone>(openSkyWorker, skyJob, workers),
+    once<GroundJob, GroundDone>(openGroundWorker, groundJob, workers),
   ]);
   const sky = painted?.bitmap ?? paintSky(geometry, look, art.seed, false);
   const out = newCanvas(w * scale, h * scale) as HTMLCanvasElement;
@@ -72,7 +80,6 @@ export async function landscapePhoto(place: ArtPlace, colours: HeaderArtColours,
     c.drawImage(above, 0, 0, w, h);
     // The land fades in over its first pixel (the header has its border there): that one is left outside.
     c.drawImage(ground.picture, -1, 0, w + 1, h);
-    ground.picture.close();
   } else {
     // The flat land, as the header has it without WebGL2: canvases stacked from the lower edge.
     const layers = document.createElement("div");
@@ -83,6 +90,9 @@ export async function landscapePhoto(place: ArtPlace, colours: HeaderArtColours,
     c.fillRect(0, 0, w, h);
     for (const cv of layers.querySelectorAll("canvas")) c.drawImage(cv, 0, h - cv.height / scale, w, cv.height / scale);
   }
+  // Read back, so that all of it is really copied before the pictures and their workers go.
+  c.getImageData(0, 0, 1, 1);
+  ground?.picture?.close();
   if ("close" in sky) sky.close();
   return out;
 }

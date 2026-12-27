@@ -1948,9 +1948,12 @@ test("header picture: the ground is drawn, wears the scheme's colours when asked
   await expect(page.locator(".header-art canvas")).toHaveCount(2);
   await expect.poll(ground).not.toBeNull();
   const real = await ground();
-  // Its camera saves the landscape alone, the stamp under it.
+  // A right-click on it saves the landscape alone, the stamp under it; in a window of half the screen too.
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 960, height: size.height });
   const saved = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Picture of this landscape" }).click({ modifiers: ["Shift"] });
+  await page.locator("header.top").click({ button: "right", position: { x: 900, y: 120 } });
+  await page.getByRole("menuitem", { name: "Save this landscape as a PNG" }).click();
   const picture = await saved;
   expect(picture.suggestedFilename()).toMatch(/^EDEXO-(.*-)?landscape-\d{8}-\d{4}\.png$/);
   await picture.saveAs(`${OUT}/landscape.png`);
@@ -1959,6 +1962,17 @@ test("header picture: the ground is drawn, wears the scheme's colours when asked
   expect(png.readUInt32BE(20)).toBeGreaterThan(640);
   // A blank one packs to a few kB.
   expect(png.length).toBeGreaterThan(300_000);
+  // The ground is in it, not only the sky: brighter than space all along the lower edge.
+  const darkest = await page.evaluate(async (data) => {
+    const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const cv = new OffscreenCanvas(img.width, img.height);
+    const cx = cv.getContext("2d")!;
+    cx.drawImage(img, 0, 0);
+    const parts = Array.from({ length: 8 }, (_, i) => cx.getImageData(i * 240, 560, 240, 60).data);
+    return Math.min(...parts.map((d) => d.reduce((sum, v, i) => (i % 4 === 3 ? sum : sum + v), 0) / ((d.length / 4) * 3)));
+  }, png.toString("base64"));
+  expect(darkest).toBeGreaterThan(35);
+  await page.setViewportSize(size);
   await openFromMenu(page, "Options");
   const colours = page.getByRole("radiogroup", { name: "Header picture colours" });
   await expect(colours.getByRole("radio", { name: "Real colours" })).toBeChecked();
