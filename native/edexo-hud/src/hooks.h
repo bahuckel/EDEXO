@@ -12,12 +12,13 @@ struct Hook {
   void* fn;
 };
 
-// Windows' current function for `slot` of an object whose table is one of our live copies.
+// Windows' own table of an object that got one of our live copies (hooks.cpp), whatever table the object has now.
+void** WindowsTable(void* object);
+
+// Windows' current function for `slot` of such an object.
 template <typename T>
 T Orig(void* object, int slot) {
-  void** copy = *static_cast<void***>(object);
-  void** original = static_cast<void**>(copy[-2]);
-  return reinterpret_cast<T>(original[slot]);
+  return reinterpret_cast<T>(WindowsTable(object)[slot]);
 }
 
 // Whether this is the watched device / its context, and the watching is still on.
