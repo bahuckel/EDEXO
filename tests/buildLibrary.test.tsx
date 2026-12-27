@@ -147,6 +147,67 @@ describe("compare two of a type", () => {
     expect(m.host.textContent).toContain("Other · Lux");
   });
 
+  /** Two Mandalays, a saved Mandalay build, and two Cobras: what the reported steps switch between. */
+  const fleet = () => {
+    const cobra = (id: number, name: string) => ({ ...ship(id, name), type: "cobramkv" });
+    const ships = [ship(7, "Nox"), ship(8, "Lux"), cobra(9, "Stargazer"), cobra(10, "Bubble"), cobra(11, "Third")];
+    const id = saveBuild({ build: build("Roamer"), source: "EDSY", text: "p", pick: 0, planKey: "k" });
+    const show = async (left: number) => {
+      m.render(<CompareShips data={data} stored={() => null} ships={ships} left={ships.find((s) => s.id === left)!} leftSaved={null} />);
+      await new Promise((r) => setTimeout(r, 10));
+    };
+    const select = () => m.host.querySelector<HTMLSelectElement>("select")!;
+    const choose = async (label: string) => {
+      const s = select();
+      s.value = [...s.options].find((o) => o.textContent!.startsWith(label))!.value;
+      s.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 10));
+    };
+    return { id, show, choose, picked: () => select().selectedOptions[0]!.textContent };
+  };
+
+  it("keeps what each ship is compared with when another ship is picked in between", async () => {
+    const f = fleet();
+    await f.show(7);
+    await f.choose("Mandalay (Roamer)");
+    await f.show(9);
+    await f.choose("Third");
+    await f.show(7);
+    expect(f.picked()).toBe("Mandalay (Roamer) - EDSY");
+    await f.show(9);
+    expect(f.picked()).toMatch(/^Third/);
+  });
+
+  it("keeps it when the screen is closed and opened again", async () => {
+    const f = fleet();
+    await f.show(7);
+    await f.choose("Mandalay (Roamer)");
+    m.unmount();
+    m = mount();
+    await f.show(7);
+    expect(f.picked()).toBe("Mandalay (Roamer) - EDSY");
+  });
+
+  it("goes back to the first one when the build it was compared with is deleted", async () => {
+    const f = fleet();
+    await f.show(7);
+    await f.choose("Mandalay (Roamer)");
+    await f.show(9);
+    deleteBuild(f.id);
+    await f.show(7);
+    expect(f.picked()).toMatch(/^Lux/);
+  });
+
+  it("opens the paste box for the ship it was picked for only", async () => {
+    const f = fleet();
+    await f.show(7);
+    await f.choose("Paste an EDSY build");
+    expect(m.host.querySelector("textarea")).not.toBeNull();
+    await f.show(9);
+    expect(m.host.querySelector("textarea")).toBeNull();
+    expect(f.picked()).toMatch(/^Bubble/);
+  });
+
   const slef = (type: string) =>
     JSON.stringify([
       {

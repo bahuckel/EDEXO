@@ -16,11 +16,16 @@ import { parseBuilds, planKey, type PlanBuild } from "./planImport";
 import { buildAsShip, buildLabel, saveBuild, saveShipBuild, shipAsBuild, sideNote, useSavedBuilds, type SavedBuild } from "./shipBuilds";
 import { shipOption, shipWords } from "./listLines";
 import { EDSY_EXPORT, PasteBuild } from "./PasteBuild";
+import { isStr, usePersistedState } from "../usePersistedState";
 
 /** A ship or saved build to set beside the left one, with its build made once (BuildCompare keys its work on it). */
 type Entry = { key: string; label: string; ship: EngShip; saved: SavedBuild | null; build: PlanBuild };
 
 const PASTE = "paste";
+
+/** What each ship (or saved build) was last compared with, by the keys of `Entry`. */
+type Picks = Record<string, string>;
+const isPicks = (v: unknown): v is Picks => !!v && typeof v === "object" && !Array.isArray(v) && Object.values(v).every(isStr);
 
 export function CompareShips({
   data,
@@ -44,9 +49,17 @@ export function CompareShips({
     ],
     [ships, stored, saved, type, left.id, leftSaved],
   );
-  const [pick, setPick] = useState<string | null>(null);
+  // Kept for each ship: one pick for all of them was lost as soon as another ship was compared.
+  const leftKey = leftSaved ? `build:${leftSaved.id}` : `ship:${left.id}`;
+  const [picks, setPicks] = usePersistedState<Picks>("engineering.compareWith", {}, isPicks);
+  // The ship the paste box was opened for; not remembered, as what is typed into it is not.
+  const [pasteFor, setPasteFor] = useState<string | null>(null);
+  const setPick = (k: string) => {
+    setPasteFor(k === PASTE ? leftKey : null);
+    if (k !== PASTE) setPicks((p) => ({ ...p, [leftKey]: k }));
+  };
   // Nothing of the type to set beside it: the paste box (an EDSY build is the usual other side).
-  const key = pick === PASTE || !entries.length ? PASTE : (entries.find((e) => e.key === pick) ?? entries[0]!).key;
+  const key = pasteFor === leftKey || !entries.length ? PASTE : (entries.find((e) => e.key === picks[leftKey]) ?? entries[0]!).key;
   const right = entries.find((e) => e.key === key) ?? null;
   return (
     <div className="eng-compare">
