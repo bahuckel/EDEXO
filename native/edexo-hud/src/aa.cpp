@@ -25,16 +25,19 @@ namespace {
 
 volatile bool g_wanted = false;  // the setting; the render thread follows it (g_aaLive stays until it has)
 
-// How much it holds on to the frames before: light follows at once and leaves more crawling, strong is the steadiest and
-// needs longer to follow. The names of its numbers are the shader's.
+// How much it smooths. Two things: how much it holds on to the frames before (light follows at once and leaves more
+// crawling), and how wide each pixel looks (light: a part of it, crisp, thin wires can still break up; strong: into the
+// ones around it, soft and steady). The first shows only in what moves or shimmers: standing still every strength ends
+// up at the same mean, so the second is what tells them apart. The names of its numbers are the shader's.
 struct Strength {
   const char* name;
   float least, moving, near_, lines, slow, sharp;
+  float soft, spread;  // spread: how far aside the frames are drawn, 1: over the whole pixel
 };
 constexpr Strength kStrengths[] = {
-    {"light", 0.12f, 0.4f, 1.0f, 2, 1, 0},
-    {"normal", 0.06f, 0.2f, 1.25f, 2, 0, 0.25f},
-    {"strong", 0.03f, 0.12f, 1.5f, 3, 0, 0.6f},
+    {"light", 0.12f, 0.4f, 1.0f, 2, 1, 0, 0, 0.5f},
+    {"normal", 0.06f, 0.2f, 1.25f, 2, 0, 0.25f, 0.35f, 1},
+    {"strong", 0.03f, 0.1f, 1.5f, 3, 0, 0.3f, 0.65f, 1},
 };
 constexpr LONG kNormal = 1;
 volatile LONG g_strength = kNormal;
@@ -126,7 +129,7 @@ struct Consts {
   float shift[2];
   UINT fresh;
   float least, moving, near_, lines, slow, sharp;
-  float pad;
+  float soft;
 };
 static_assert(sizeof(Consts) % 16 == 0);
 
@@ -436,7 +439,7 @@ void Smooth(ID3D11DeviceContext* c, ID3D11Device* dev) {
   const bool timed = ClockStart(c, dev);
   const Strength& s = kStrengths[g_strength];
   const Consts consts{{static_cast<float>(r_w), static_cast<float>(r_h)}, {r_scene.x, r_scene.y}, fresh,
-                      s.least, s.moving, s.near_, s.lines, s.slow, s.sharp, 0};
+                      s.least, s.moving, s.near_, s.lines, s.slow, s.sharp, s.soft};
   c->UpdateSubresource(r_cb, 0, nullptr, &consts, 0, 0);
   ID3D11RenderTargetView* const targets[3] = {to.rtv, r_swing[r_now].rtv, r_out.rtv};
   ID3D11ShaderResourceView* const reads[kSrvs] = {r_colourSrv, r_depthSrv, r_marksSrv, from.srv, r_swing[r_now ^ 1].srv,
@@ -556,8 +559,9 @@ void Open(const D3D11_TEXTURE2D_DESC& size, ID3D11Resource* colour, ID3D11Resour
   r_scene.shifted = g_wanted && same && r_lastDraws >= kMinDraws && now > r_restsUntil && (r_made || !r_tried);
   if (r_scene.shifted) {
     r_phase = r_phase % kPhases + 1;
-    r_scene.x = Spread(r_phase, 2) - 0.5f;
-    r_scene.y = Spread(r_phase, 3) - 0.5f;
+    const float spread = kStrengths[g_strength].spread;
+    r_scene.x = (Spread(r_phase, 2) - 0.5f) * spread;
+    r_scene.y = (Spread(r_phase, 3) - 0.5f) * spread;
   }
 }
 

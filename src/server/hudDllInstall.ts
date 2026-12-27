@@ -63,7 +63,7 @@ export interface HudDllAutoDTO {
   note: string;
 }
 
-/** How much the DLL's antialiasing holds on to the frames before (aa.cpp's kStrengths, `strength = 1 / 2 / 3`). */
+/** How much the DLL's antialiasing smooths (aa.cpp's kStrengths, `strength = 1 / 2 / 3`). */
 export const AA_STRENGTHS = ["light", "normal", "strong"] as const;
 export type AaStrength = (typeof AA_STRENGTHS)[number];
 

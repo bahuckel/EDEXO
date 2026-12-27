@@ -24,7 +24,7 @@ cbuffer Aa : register(b13) {
   float g_lines;   // how much further where thin lines come and go
   float g_slow;    // 1: that only in a picture that hardly moves
   float g_sharp;   // how much of what reading between pixels softened is put back in what is shown
-  float g_pad;
+  float g_soft;    // how far a pixel takes in the ones around it, pixels; 0: its own sample only
 };
 
 static const float kWhite = 5;     // the game's exposure shows about five times the scene's mean as nearly white
@@ -127,7 +127,7 @@ Out PsAa(Screen i) {
   const float unit = i.light.x * kWhite;
 
   float3 sum = 0, squares = 0, low = 1e9, high = -1e9, own = 0;
-  float nearest = -1, most = 0;
+  float nearest = -1, most = 0, weights = 0;
   int2 nearestAt = p;
   for (int y = -1; y <= 1; ++y)
     for (int x = -1; x <= 1; ++x) {
@@ -139,7 +139,11 @@ Out PsAa(Screen i) {
       squares += c * c;
       low = min(low, c);
       high = max(high, c);
-      if (x == 0 && y == 0) own = c;
+      // This frame's samples lie aside of the pixels' middles: each counts by how far it is from this one's.
+      const float2 aside = float2(x, y) - g_shift;
+      const float weight = g_soft > 0 ? exp(-dot(aside, aside) / (2 * g_soft * g_soft)) : x == 0 && y == 0;
+      own += c * weight;
+      weights += weight;
       // An edge moves with what is in front: the nearest of the nine says where all of them came from.
       const float d = t_depth.Load(int3(q, 0));
       if (d > nearest) {
@@ -147,6 +151,8 @@ Out PsAa(Screen i) {
         nearestAt = q;
       }
     }
+
+  own /= weights;
 
   // Where that was in the last frame.
   const float2 seen = (float2(nearestAt) + 0.5 - g_shift) / g_size;

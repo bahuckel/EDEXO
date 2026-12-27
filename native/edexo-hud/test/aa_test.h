@@ -403,7 +403,15 @@ void SavePicture(const char* name, const SceneRig::Picture& p) {
 
 struct Judged {
   double raw = 0, smooth = 0, rawCrawl = 0, crawl = 0, left = 0;
+  SceneRig::Picture last;
 };
+
+// How much a pixel is another than the one beside it: a crisp picture has more of it.
+double Crisp(const SceneRig::Picture& p) {
+  SceneRig::Picture beside(p.begin() + 3, p.end());
+  beside.insert(beside.end(), p.end() - 3, p.end());
+  return Apart(p, beside);
+}
 
 // The same way through the scene three times: (`ship` gives the cockpit's own) as the game draws it, smoothed, and truly smooth.
 template <typename Path>
@@ -438,6 +446,7 @@ Judged Judge(SceneRig& rig, const std::wstring& dir, const char* name, int warm,
         j.crawl += Crawl(smooth[i], truth[i], smooth[i - 1], truth[i - 1]) / (frames - 1);
       }
     }
+    j.last = smooth.back();
     if (each) each[strength - 1] = j;
     std::printf("antialiasing, %s, strength %d: off by %.4f as the game draws it, %.4f smoothed; crawling %.4f and %.4f; trails %.4f\n",
                 name, strength, j.raw, j.smooth, j.rawCrawl, j.crawl, j.left);
@@ -467,6 +476,12 @@ void AaTest(HMODULE hud, const std::wstring& dir) {
   Judge(rig, dir, "still", 64, 5, [&](int) { return stand; }, nullptr, {kLight, kNormal, kStrong}, each);
   const Judged still = each[kNormal - 1];
   Check(each[2].crawl < still.crawl * 0.8 && still.crawl < each[0].crawl * 0.8, "antialiasing: the stronger, the steadier");
+  // And each is another picture to the eye: off and on are about 0.04 apart.
+  const double oneTwo = Apart(each[0].last, each[1].last), twoThree = Apart(each[1].last, each[2].last);
+  const double crisp[3] = {Crisp(each[0].last), Crisp(each[1].last), Crisp(each[2].last)};
+  std::printf("antialiasing: the strengths are %.4f and %.4f apart; crisp %.4f, %.4f, %.4f\n", oneTwo, twoThree, crisp[0], crisp[1], crisp[2]);
+  Check(oneTwo > still.raw * 0.3 && twoThree > still.raw * 0.3, "antialiasing: a still view looks another at each strength");
+  Check(crisp[1] < crisp[0] * 0.9 && crisp[2] < crisp[1] * 0.85, "antialiasing: the stronger, the softer");
   Check(still.smooth < still.raw * 0.35, "antialiasing: a still view is near the smooth picture");
   Check(still.crawl < still.raw * 0.1, "antialiasing: and stands still");
   const Judged slow = Judge(rig, dir, "slow", 40, 5, [&](int i) {

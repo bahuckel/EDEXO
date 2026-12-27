@@ -95,7 +95,12 @@ const char* kPs =
     "}\n";
 
 void WriteFileBytes(const std::wstring& path, const void* data, DWORD size) {
-  HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  HANDLE h = INVALID_HANDLE_VALUE;
+  for (int i = 0; i < 200; ++i) {
+    h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h != INVALID_HANDLE_VALUE || GetLastError() != ERROR_SHARING_VIOLATION) break;
+    Sleep(5);  // the DLL reads it at this moment
+  }
   DWORD wrote = 0;
   if (h != INVALID_HANDLE_VALUE) {
     WriteFile(h, data, size, &wrote, nullptr);
