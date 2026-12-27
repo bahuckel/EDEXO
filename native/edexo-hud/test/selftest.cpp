@@ -10,7 +10,7 @@
 // are giants_test.h's.
 // Usage: selftest.exe <log dir> <edexo_hud.dll>
 #include <windows.h>
-#include <d3d11.h>
+#include <d3d11_1.h>
 #include <d3dcompiler.h>
 
 #include <algorithm>
@@ -764,6 +764,8 @@ const char kFlPsRead[] =
     "SamplerState s0 : register(s0);\n"
     "float4 main(float4 pos : SV_Position) : SV_Target { return saturate(t0.Sample(s0, pos.xy / 64)); }\n";
 
+#include "aa_test.h"
+
 void TexFixTest(HMODULE hud, const std::wstring& dir) {
   WNDCLASSW wc{};
   wc.lpfnWndProc = DefWindowProcW;
@@ -1249,6 +1251,7 @@ int wmain(int argc, wchar_t** argv) {
   if (auto dbg = reinterpret_cast<void(WINAPI*)(void*)>(GetProcAddress(hud, "EdexoHud_Debug"))) dbg(ctx);
   OtherTablesTest(hud, packed);
   DeviceAgainTest(hud, packed, dir);
+  AaTest(hud, dir);      // a device of its own
   TexFixTest(hud, dir);  // one more device (with a swap chain): the DLL watches it from here on
   // Review 2026-12-18: a device made on another thread after the draws (an overlay's test device) is not watched; the
   // switch freed the render thread's state under it.
@@ -1302,8 +1305,11 @@ int wmain(int argc, wchar_t** argv) {
   ss << f.rdbuf();
   const std::string log = ss.str();
   Check(Count(log, "real d3d11:") == 1 && log.find("51 of 51 exports") != std::string::npos, "log: real d3d11, 51 of 51");
-  Check(Count(log, "live table copy") == 6,
-        "log: each device and its context got their live tables (the test's three devices)");
+  Check(Count(log, "live table copy") == 8,
+        "log: each device and its context got their live tables (the test's four devices)");
+  Check(Count(log, "antialiasing: on") >= 4 && Count(log, "antialiasing: off") >= 4 &&
+            log.find("antialiasing: smoothing the scene at 640x360") != std::string::npos,
+        "log: the antialiasing switched on and off by its file, and what it smooths");
   Check(log.find("another thread's device after the first draw: not watched") != std::string::npos,
         "log: a device made on another thread after the draws is not watched");
   Check(log.find("pinned in memory: yes") != std::string::npos, "log: the DLL pinned itself in memory");

@@ -10,7 +10,11 @@ import {
   HUD_DLL,
   hudDllFolderStatus,
   installHudDll,
+  antialiasingFile,
+  otherAntialiasing,
+  readAntialiasing,
   readTextureFix,
+  setAntialiasing,
   setTextureFix,
   textureFixFile,
   uninstallHudDll,
@@ -145,6 +149,26 @@ describe("the system map fix (texture_fix.ini's fix line)", () => {
 
   it("has no file without LOCALAPPDATA", () => {
     expect(textureFixFile({})).toBeNull();
+  });
+});
+
+describe("the DLL's antialiasing (antialiasing.ini's aa line)", () => {
+  it("is off until it is switched on, and off again", () => {
+    const file = antialiasingFile({ LOCALAPPDATA: root })!;
+    expect(file).toBe(path.join(root, "ED Exo Compare", "hud-dll", "antialiasing.ini"));
+    expect(readAntialiasing(file)).toBe(false);
+    setAntialiasing(file, true);
+    expect(readFileSync(file, "utf8")).toBe("aa = 1\r\n");
+    expect(readAntialiasing(file)).toBe(true);
+    setAntialiasing(file, false);
+    expect(readFileSync(file, "utf8")).toBe("aa = 0\r\n");
+    expect(readAntialiasing(file)).toBe(false);
+  });
+
+  it("is left to a mod in the game folder that has its own", () => {
+    expect(otherAntialiasing([game])).toBeNull();
+    writeFileSync(path.join(game, "EDAA.addon64"), "x");
+    expect(otherAntialiasing([game])).toBe("EDAA");
   });
 });
 

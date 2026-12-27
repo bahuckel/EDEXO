@@ -22,6 +22,7 @@
 
 #include "hooks.h"
 #include "log.h"
+#include "aa.h"
 #include "ext.h"
 #include "fileout.h"
 #include "giants.h"
@@ -124,6 +125,7 @@ void ForgetOld() {
     OverlayForgetDevice();
     TexFixForgetDevice();
     GiantsForgetDevice();
+    AaForgetDevice();
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     Fault("forgetting the device before");
   }
@@ -162,6 +164,13 @@ using CopyResource_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Reso
 using Update_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT, const D3D11_BOX*, const void*,
                                           UINT, UINT);
 using GenerateMips_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11ShaderResourceView*);
+// The antialiasing's (aa.h): what the game draws into, and where in it.
+using SetTargets_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*,
+                                              ID3D11DepthStencilView*);
+using SetTargetsUavs_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*,
+                                                  ID3D11DepthStencilView*, UINT, UINT,
+                                                  ID3D11UnorderedAccessView* const*, const UINT*);
+using SetViewports_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, const D3D11_VIEWPORT*);
 
 // Vtable slots (d3d11.h order: IUnknown 0-2, ID3D11DeviceChild 3-6 for the context).
 constexpr int kSlotCreateInputLayout = 11;
@@ -173,8 +182,11 @@ constexpr int kSlotDrawIndexed = 12;
 constexpr int kSlotDraw = 13;
 constexpr int kSlotDrawIndexedInstanced = 20;
 constexpr int kSlotDrawInstanced = 21;
+constexpr int kSlotOMSetRenderTargets = 33;
+constexpr int kSlotOMSetRenderTargetsAndUavs = 34;
 constexpr int kSlotDrawIndexedInstancedIndirect = 39;
 constexpr int kSlotDrawInstancedIndirect = 40;
+constexpr int kSlotRSSetViewports = 44;
 constexpr int kSlotCopySubresourceRegion = 46;
 constexpr int kSlotCopyResource = 47;
 constexpr int kSlotUpdateSubresource = 48;
@@ -359,6 +371,7 @@ void Summary() {
   if (panels == loggedPanels && now - loggedAt < kSummaryAgainMs) {
     OverlayLogStats(false);
     TexFixLogStats(false);
+    AaLogStats(false);
     g_combos->clear();
     g_draws = g_panelDraws = g_panelFrames = 0;
     return;
@@ -384,6 +397,7 @@ void Summary() {
   if (g_draws && !g_panelDraws) Log("  no cockpit panel drawn (a menu, the galaxy map, on foot, or not found yet)");
   OverlayLogStats(true);
   TexFixLogStats(true);
+  AaLogStats(true);
   g_combos->clear();
   g_draws = g_panelDraws = g_panelFrames = 0;
 }
@@ -530,6 +544,12 @@ inline bool Tf(ID3D11DeviceContext* ctx) {
   return g_tfActive && !g_overlayBusy && !g_off && Mine(ctx) && TexFixBefore(ctx);
 }
 
+// The antialiasing (aa.h) at a draw of the game's, before anything else of ours. A triangle or a quad drawn without
+// indices covers the whole target: light, fog, a copy.
+inline void Aa(ID3D11DeviceContext* ctx, bool indexed, UINT count, UINT instances) {
+  if (g_aaLive && Tw(ctx)) AaBeforeDraw(ctx, indexed, !indexed && count <= 4 && instances == 1);
+}
+
 // The pixel shaders the device created, by their fingerprint (created on any thread, asked for on the render thread).
 SRWLOCK g_psLock = SRWLOCK_INIT;
 std::unordered_map<ID3D11PixelShader*, uint64_t>* g_ps = nullptr;
@@ -558,6 +578,7 @@ void STDMETHODCALLTYPE H_PSSetShader(ID3D11DeviceContext* ctx, ID3D11PixelShader
 }
 
 void STDMETHODCALLTYPE H_DrawIndexed(ID3D11DeviceContext* ctx, UINT count, UINT start, INT base) {
+  Aa(ctx, true, count, 1);
   const bool tf = Tf(ctx);
   g_args = {"DrawIndexed", count, 1, start, 0, base, true};
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, 1);
@@ -571,6 +592,7 @@ void STDMETHODCALLTYPE H_DrawIndexed(ID3D11DeviceContext* ctx, UINT count, UINT 
 }
 
 void STDMETHODCALLTYPE H_Draw(ID3D11DeviceContext* ctx, UINT count, UINT start) {
+  Aa(ctx, false, count, 1);
   const bool tf = Tf(ctx);
   g_args = {"Draw", count, 1, start, 0, 0, false};
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, 1);
@@ -585,6 +607,7 @@ void STDMETHODCALLTYPE H_Draw(ID3D11DeviceContext* ctx, UINT count, UINT start) 
 
 void STDMETHODCALLTYPE H_DrawIndexedInstanced(ID3D11DeviceContext* ctx, UINT count, UINT instances, UINT start,
                                               INT base, UINT startInstance) {
+  Aa(ctx, true, count, instances);
   const bool tf = Tf(ctx);
   g_args = {"DrawIndexedInstanced", count, instances, start, startInstance, base, true};
   const bool swapped = !g_off && !g_overlayBusy && GuardDraw(ctx, count, instances);
@@ -599,6 +622,7 @@ void STDMETHODCALLTYPE H_DrawIndexedInstanced(ID3D11DeviceContext* ctx, UINT cou
 
 void STDMETHODCALLTYPE H_DrawInstanced(ID3D11DeviceContext* ctx, UINT count, UINT instances, UINT start,
                                        UINT startInstance) {
+  Aa(ctx, false, count, instances);
   if (g_giantsOn && count == 3 && instances == 1 && g_psNow && Tw(ctx)) GiantsBeforeDraw(ctx, g_psNow);
   const bool tf = Tf(ctx);
   g_args = {"DrawInstanced", count, instances, start, startInstance, 0, false};
@@ -638,12 +662,14 @@ HRESULT STDMETHODCALLTYPE H_CreatePS(ID3D11Device* dev, const void* code, SIZE_T
 }
 
 void STDMETHODCALLTYPE H_DrawIndexedInstancedIndirect(ID3D11DeviceContext* ctx, ID3D11Buffer* buf, UINT offset) {
+  Aa(ctx, true, ~0u, 1);
   const bool tf = Tf(ctx);
   Orig<DrawIndirect_t>(ctx, kSlotDrawIndexedInstancedIndirect)(ctx, buf, offset);
   if (tf) TexFixAfter(ctx);
 }
 
 void STDMETHODCALLTYPE H_DrawInstancedIndirect(ID3D11DeviceContext* ctx, ID3D11Buffer* buf, UINT offset) {
+  Aa(ctx, false, ~0u, 1);
   const bool tf = Tf(ctx);
   Orig<DrawIndirect_t>(ctx, kSlotDrawInstancedIndirect)(ctx, buf, offset);
   if (tf) TexFixAfter(ctx);
@@ -651,12 +677,18 @@ void STDMETHODCALLTYPE H_DrawInstancedIndirect(ID3D11DeviceContext* ctx, ID3D11B
 
 void STDMETHODCALLTYPE H_CopySubresourceRegion(ID3D11DeviceContext* ctx, ID3D11Resource* dst, UINT dstSub, UINT x,
                                                UINT y, UINT z, ID3D11Resource* src, UINT srcSub, const D3D11_BOX* box) {
-  if (Tw(ctx)) TexFixWritten(dst);
+  if (Tw(ctx)) {
+    TexFixWritten(dst);
+    if (g_aaLive && !box) AaBeforeCopy(ctx, src);
+  }
   Orig<CopyRegion_t>(ctx, kSlotCopySubresourceRegion)(ctx, dst, dstSub, x, y, z, src, srcSub, box);
 }
 
 void STDMETHODCALLTYPE H_CopyResource(ID3D11DeviceContext* ctx, ID3D11Resource* dst, ID3D11Resource* src) {
-  if (Tw(ctx)) TexFixWritten(dst);
+  if (Tw(ctx)) {
+    TexFixWritten(dst);
+    if (g_aaLive) AaBeforeCopy(ctx, src);
+  }
   Orig<CopyResource_t>(ctx, kSlotCopyResource)(ctx, dst, src);
 }
 
@@ -674,6 +706,25 @@ void STDMETHODCALLTYPE H_GenerateMips(ID3D11DeviceContext* ctx, ID3D11ShaderReso
     if (r) r->Release();
   }
   Orig<GenerateMips_t>(ctx, kSlotGenerateMips)(ctx, v);
+}
+
+// ---- the antialiasing's hooks -----------------------------------------------------------------------------------------
+void STDMETHODCALLTYPE H_OMSetRenderTargets(ID3D11DeviceContext* ctx, UINT n, ID3D11RenderTargetView* const* rtv,
+                                            ID3D11DepthStencilView* dsv) {
+  Orig<SetTargets_t>(ctx, kSlotOMSetRenderTargets)(ctx, n, rtv, dsv);
+  if (g_aaLive && Tw(ctx)) AaTargets(ctx, n, rtv, dsv);
+}
+
+void STDMETHODCALLTYPE H_OMSetRenderTargetsAndUavs(ID3D11DeviceContext* ctx, UINT n, ID3D11RenderTargetView* const* rtv,
+                                                   ID3D11DepthStencilView* dsv, UINT uavStart, UINT uavs,
+                                                   ID3D11UnorderedAccessView* const* uav, const UINT* counts) {
+  Orig<SetTargetsUavs_t>(ctx, kSlotOMSetRenderTargetsAndUavs)(ctx, n, rtv, dsv, uavStart, uavs, uav, counts);
+  if (g_aaLive && Tw(ctx)) AaTargets(ctx, n, rtv, dsv);
+}
+
+void STDMETHODCALLTYPE H_RSSetViewports(ID3D11DeviceContext* ctx, UINT n, const D3D11_VIEWPORT* vp) {
+  Orig<SetViewports_t>(ctx, kSlotRSSetViewports)(ctx, n, vp);
+  if (g_aaLive && Tw(ctx)) AaViewports(n, vp);
 }
 
 void** g_ctxCopy = nullptr;  // the live copy given to the watched device's context
@@ -758,6 +809,9 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
       {kSlotCopyResource, reinterpret_cast<void*>(&H_CopyResource)},
       {kSlotUpdateSubresource, reinterpret_cast<void*>(&H_UpdateSubresource)},
       {kSlotGenerateMips, reinterpret_cast<void*>(&H_GenerateMips)},
+      {kSlotOMSetRenderTargets, reinterpret_cast<void*>(&H_OMSetRenderTargets)},
+      {kSlotOMSetRenderTargetsAndUavs, reinterpret_cast<void*>(&H_OMSetRenderTargetsAndUavs)},
+      {kSlotRSSetViewports, reinterpret_cast<void*>(&H_RSSetViewports)},
   };
   ExtHooks(devHooks, ctxHooks);
   AcquireSRWLockExclusive(&g_vsLock);
@@ -767,7 +821,8 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
   void** devCopy = LiveCopy(dev, kDeviceSlots, devHooks.data(), static_cast<int>(devHooks.size()),
                             "Device (CreateInputLayout, CreateVertexShader; texture fix: CreatePixelShader)");
   void** ctxCopy = LiveCopy(immediate, kContextSlots, ctxHooks.data(), static_cast<int>(ctxHooks.size()),
-                            "Context (VSSetShader, Draw x4; texture fix: PSSetShader, indirect draws, copies, updates, mips)");
+                            "Context (VSSetShader, Draw x4; texture fix: PSSetShader, indirect draws, copies, updates, "
+                            "mips; antialiasing: targets, viewports)");
   if (!devCopy || !ctxCopy) {
     Log("  not watched (a table could not be copied)");
     return;

@@ -24,7 +24,7 @@ import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, re
 import path from "node:path";
 import { renameWithRetry, writeFileAtomic } from "./atomicWrite.js";
 import { edhmGameFolder } from "./edhmColours.js";
-import { edupChain, edupChainEdits, writeEdupEdits } from "./edupChain.js";
+import { edupChain, edupChainEdits, isEdup, writeEdupEdits } from "./edupChain.js";
 import { findGameProductDirs } from "./netlogPosition.js";
 
 export const HUD_DLL = "edexo_hud.dll";
@@ -67,6 +67,8 @@ export interface HudDllStatusDTO {
   ok: true;
   /** The system map fix (texfix.cpp) on: texture_fix.ini's `fix` is not 0 (on when the file is not there yet). */
   textureFix: boolean;
+  /** Its antialiasing (aa.cpp), off by default; `other`: the mod in a game folder that has its own, so this one stays off. */
+  antialiasing: { on: boolean; other: "ED-UP" | "EDAA" | null };
   /** The DLL this app carries; null in a build without it (not Windows, or a developer tree never built). */
   bundled: { file: string; bytes: number; sha256: string } | null;
   folders: HudDllFolderDTO[];
@@ -260,11 +262,14 @@ export function hudDllStatus(root: string, auto: (f: HudDllFolderDTO) => HudDllA
   const file = bundledHudDll(root);
   const bundled = file ? { file, bytes: statSync(file).size, sha256: hudDllSha(file) } : null;
   const tf = textureFixFile();
+  const aa = antialiasingFile();
+  const dirs = hudDllGameFolders();
   return {
     ok: true,
     textureFix: tf ? readTextureFix(tf) : true,
+    antialiasing: { on: !!aa && readAntialiasing(aa), other: otherAntialiasing(dirs) },
     bundled,
-    folders: hudDllGameFolders().map((d) => {
+    folders: dirs.map((d) => {
       const f = hudDllFolderStatus(d, bundled?.sha256 ?? null);
       return { ...f, auto: auto(f) };
     }),
@@ -272,30 +277,43 @@ export function hudDllStatus(root: string, auto: (f: HudDllFolderDTO) => HudDllA
 }
 
 /*
-  The system map fix (texfix.cpp; plan-1.4.8 item 15, owner 2026-12-17: the DLL ships "with or without the system map
-  fix"): the DLL reads `fix = 1 / 0` from texture_fix.ini in its own folder (log.cpp) within a second of a change.
-  Only that line is written; the DLL makes the file with its defaults when it is not there, and a file with only this
-  line keeps the defaults for the rest.
+  What the DLL does beside the HUD is switched by a line `<key> = 1 / 0` in a file of its own folder (log.cpp), read
+  within a second of a change: the system map fix (texfix.cpp) and the antialiasing (aa.cpp). Only that line is written:
+  the DLL makes the fix's file with its defaults when it is not there, and one with only this line keeps the defaults for
+  the rest.
 */
-export function textureFixFile(env: NodeJS.ProcessEnv = process.env): string | null {
-  return env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, "ED Exo Compare", "hud-dll", "texture_fix.ini") : null;
-}
+const dllSettingsFile = (name: string, env: NodeJS.ProcessEnv): string | null =>
+  env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, "ED Exo Compare", "hud-dll", name) : null;
+
+export const textureFixFile = (env: NodeJS.ProcessEnv = process.env) => dllSettingsFile("texture_fix.ini", env);
+export const antialiasingFile = (env: NodeJS.ProcessEnv = process.env) => dllSettingsFile("antialiasing.ini", env);
 
 const FIX_LINE = /^\s*fix\s*=\s*(\S*)/;
+const AA_LINE = /^\s*aa\s*=\s*(\S*)/;
 
-export function readTextureFix(file: string): boolean {
+/** The line's value; null when it or the file is not there yet: the DLL's default. */
+function readSwitch(file: string, key: RegExp): string | null {
   try {
     for (const l of readFileSync(file, "utf8").split(/\r?\n/)) {
-      const m = FIX_LINE.exec(l.replace(/[;#].*$/, ""));
-      if (m) return m[1] !== "0";
+      const m = key.exec(l.replace(/[;#].*$/, ""));
+      if (m) return m[1]!;
     }
   } catch {
-    /* not there yet: the DLL's default */
+    /* not there yet */
   }
-  return true;
+  return null;
 }
 
-export function setTextureFix(file: string, on: boolean): void {
+export const readTextureFix = (file: string): boolean => readSwitch(file, FIX_LINE) !== "0";
+export const readAntialiasing = (file: string): boolean => readSwitch(file, AA_LINE) === "1";
+
+/** The mod in one of the game folders that smooths the game itself: with it in the game, the DLL leaves it to that. */
+export function otherAntialiasing(dirs: string[]): "ED-UP" | "EDAA" | null {
+  if (dirs.some((d) => existsSync(path.join(d, "EDAA.addon64")))) return "EDAA";
+  return dirs.some((d) => isEdup(path.join(d, "d3d11.dll"))) ? "ED-UP" : null;
+}
+
+function writeSwitch(file: string, key: RegExp, line: string): void {
   let text = "";
   try {
     text = readFileSync(file, "utf8");
@@ -304,12 +322,14 @@ export function setTextureFix(file: string, on: boolean): void {
   }
   const nl = text.includes("\r\n") || !text ? "\r\n" : "\n";
   const lines = text ? text.split(/\r?\n/) : [];
-  const at = lines.findIndex((l) => FIX_LINE.test(l.replace(/[;#].*$/, "")));
-  const line = `fix = ${on ? 1 : 0}`;
+  const at = lines.findIndex((l) => key.test(l.replace(/[;#].*$/, "")));
   if (at >= 0) lines[at] = line;
   else lines.push(line, "");
   writeFileAtomic(file, lines.join(nl));
 }
+
+export const setTextureFix = (file: string, on: boolean): void => writeSwitch(file, FIX_LINE, `fix = ${on ? 1 : 0}`);
+export const setAntialiasing = (file: string, on: boolean): void => writeSwitch(file, AA_LINE, `aa = ${on ? 1 : 0}`);
 
 /** `<dir>/EDEXO-backup/2026-12-18_0045/`, made on first use. */
 function backupDir(dir: string, now: Date): string {

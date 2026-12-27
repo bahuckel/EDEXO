@@ -123,7 +123,7 @@ const vs = execFileSync(vswhere, ["-latest", "-products", "*", "-property", "ins
 const vcvars = join(vs, "VC", "Auxiliary", "Build", "vcvars64.bat");
 
 const src = join(here, "src");
-const sources = ["proxy", "hooks", "log", "overlay", "hudlayer", "geometry", "texfix", "giants", "fileout", "readback"];
+const sources = ["proxy", "hooks", "aa", "log", "overlay", "hudlayer", "geometry", "texfix", "giants", "fileout", "readback"];
 const extFlags = ext ? ` /DEDEXO_HUD_EXT /I "${src}" /I "${ext}"` : "";
 const cmd = [
   `call "${vcvars}" >nul`,
@@ -136,6 +136,9 @@ const cmd = [
   // the texture fix's copy pass (mode clean)
   `fxc /nologo /O3 /T vs_5_0 /E VsFull /Vn kTexFixVs /Fh "${join(gen, "texfix_vs.h")}" "${join(src, "texfix.hlsl")}" >nul`,
   `fxc /nologo /O3 /T ps_5_0 /E PsClean /Vn kTexFixPs /Fh "${join(gen, "texfix_ps.h")}" "${join(src, "texfix.hlsl")}" >nul`,
+  // the antialiasing's pass
+  `fxc /nologo /O3 /T vs_5_0 /E VsAa /Vn kAaVs /Fh "${join(gen, "aa_vs.h")}" "${join(src, "aa.hlsl")}" >nul`,
+  `fxc /nologo /O3 /T ps_5_0 /E PsAa /Vn kAaPs /Fh "${join(gen, "aa_ps.h")}" "${join(src, "aa.hlsl")}" >nul`,
   [
     `cl /nologo /c /O2 /MT /EHsc /std:c++20 /W4 /WX /Zi /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN${extFlags}`,
     `/I "${gen}"`,

@@ -10,7 +10,7 @@
 
 /** @typedef {{ state: "waiting" | "updated" | "failed" | "kept-newer" | "kept-extra", at: string | null, note: string }} Auto */
 /** @typedef {{ dir: string, state: "installed" | "outdated" | "not-installed" | "blocked", way: "edhm" | "alone" | "edup" | null, note: string, auto?: Auto | null }} Folder */
-/** @typedef {{ ok: true, textureFix: boolean, bundled: { file: string, bytes: number, sha256: string } | null, folders: Folder[] }} Status */
+/** @typedef {{ ok: true, textureFix: boolean, antialiasing: { on: boolean, other: string | null }, bundled: { file: string, bytes: number, sha256: string } | null, folders: Folder[] }} Status */
 
 const STATE_TEXT = {
   installed: "Installed, up to date",
@@ -162,6 +162,15 @@ async function refresh() {
   if (st.folders.some((f) => f.auto?.state === "waiting")) again = window.setTimeout(() => void refresh(), 5_000);
   const fix = /** @type {HTMLInputElement | null} */ (el("hudDllTexFix"));
   if (fix) fix.checked = st.textureFix;
+  const aa = /** @type {HTMLInputElement | null} */ (el("hudDllAa"));
+  if (aa) aa.checked = st.antialiasing.on;
+  const other = el("hudDllAaNote");
+  if (other) {
+    other.hidden = !st.antialiasing.other;
+    other.textContent = st.antialiasing.other
+      ? `${st.antialiasing.other} is in the game folder and has its own antialiasing: EDEXO's stays off while it is.`
+      : "";
+  }
   const manual = /** @type {HTMLDetailsElement | null} */ (el("hudDllManual"));
   if (manual && st.folders.some((f) => f.state === "blocked")) manual.open = true;
 }
@@ -169,12 +178,17 @@ async function refresh() {
 export function start() {
   if (!el("hudDllBox")) return;
   el("hudDllRefresh")?.addEventListener("click", () => void refresh());
-  const fix = /** @type {HTMLInputElement | null} */ (el("hudDllTexFix"));
-  fix?.addEventListener("change", async () => {
-    const r = await post("/api/hud-dll/texture-fix", { on: fix.checked });
-    say(r.ok ? "" : r.message ?? "The system map fix could not be changed.", !r.ok);
-    void refresh();
-  });
+  for (const [id, path, name] of /** @type {const} */ ([
+    ["hudDllTexFix", "/api/hud-dll/texture-fix", "The system map fix"],
+    ["hudDllAa", "/api/hud-dll/antialiasing", "The antialiasing"],
+  ])) {
+    const box = /** @type {HTMLInputElement | null} */ (el(id));
+    box?.addEventListener("change", async () => {
+      const r = await post(path, { on: box.checked });
+      say(r.ok ? "" : r.message ?? `${name} could not be changed.`, !r.ok);
+      void refresh();
+    });
+  }
   el("hudDllShowDll")?.addEventListener("click", () => void post("/api/hud-dll/open", { dir: "dll" }));
   void refresh();
 }

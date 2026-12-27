@@ -200,11 +200,13 @@ void Save(ID3D11DeviceContext* c, Saved& s) {
 }
 
 void Restore(ID3D11DeviceContext* c, Saved& s) {
+  g_overlayBusy = true;  // past the hooks: the antialiasing would take the viewport for one the game set (it may be its own)
   c->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, s.rtv, s.dsv);
   c->OMSetBlendState(s.bs, s.factor, s.mask);
   c->OMSetDepthStencilState(s.dss, s.ref);
   c->RSSetState(s.rs);
   c->RSSetViewports(s.nVp, s.vp);
+  g_overlayBusy = false;
   c->PSSetShaderResources(0, 1, &s.srv);
   c->PSSetConstantBuffers(0, 1, &s.pscb);
   c->DSSetShader(s.ds, nullptr, 0);

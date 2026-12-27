@@ -1,0 +1,197 @@
+// edexo_hud.dll's antialiasing (aa.cpp): one full-screen triangle over the game's finished scene, before its HUD.
+//
+// The scene is drawn a fraction of a pixel aside each frame. Each pixel here finds where its piece of the world was in
+// the frame before (from the depth and the game's two cameras), takes the smoothed picture from there, and adds this
+// frame's sample to it. What does not fit the pixels around it any more (something moved, or came into view) is cut to
+// what does.
+Texture2D<float4> t_scene : register(t0);
+Texture2D<float> t_depth : register(t1);     // reversed: near / distance, 0 at infinity
+Texture2D<uint2> t_marks : register(t2);     // the game's stencil
+Texture2D<float4> t_past : register(t3);     // the smoothed scene, and how many frames are in it
+Texture2D<float2> t_pastSwing : register(t4);
+Buffer<float4> t_cam : register(t5);         // the game's camera: 3 columns, the near plane, forward, the position
+Buffer<float4> t_pastCam : register(t6);
+SamplerState s_linear : register(s0);
+
+cbuffer Aa : register(b13) {
+  float2 g_size;   // pixels
+  float2 g_shift;  // how far aside this frame was drawn, pixels
+  uint g_fresh;    // 1: nothing from before counts
+  float g_least;   // the least a new frame adds to a picture that stands still
+  float2 g_pad;
+};
+
+static const float kWhite = 5;     // the game's exposure shows about five times the scene's mean as nearly white
+static const uint kCockpit = 0x80;  // the stencil bit of what moves with the camera: the cockpit, the SRV
+
+struct Screen {
+  float4 pos : SV_Position;
+  nointerpolation float3 toX : X;  // this frame's (x, y, 1) on the screen, to the last frame's x, y and w
+  nointerpolation float3 toY : Y;
+  nointerpolation float3 toW : W;
+  nointerpolation float3 step : STEP;  // the camera's own way since, for something at distance 1 / depth
+  nointerpolation float3 light : LIGHT;  // the scene's brightness; whether the last frame counts; the brightness' log
+};
+
+float Brightest(float3 c) { return max(c.r, max(c.g, c.b)); }
+
+float3 Sane(float3 c) { return min(max(c, 0), 64000); }  // max(NaN, 0) is 0
+
+// Rows for clip x, y and w from a position relative to the camera.
+float3x3 ToClip(Buffer<float4> cam) {
+  const float4 a = cam[0], b = cam[1], c = cam[2];
+  return float3x3(a.x, b.x, c.x, a.y, b.y, c.y, a.w, b.w, c.w);
+}
+
+float3x3 Inverse(float3x3 m) {
+  const float3 a = cross(m[1], m[2]), b = cross(m[2], m[0]), c = cross(m[0], m[1]);
+  return transpose(float3x3(a, b, c)) / dot(m[0], a);
+}
+
+Screen VsAa(uint id : SV_VertexID) {
+  Screen o;
+  const float2 p = float2((id << 1) & 2, id & 2);
+  o.pos = float4(p * float2(2, -2) + float2(-1, 1), 0, 1);
+
+  const float3x3 now = ToClip(t_cam), past = ToClip(t_pastCam);
+  const float3x3 turn = mul(past, Inverse(now));
+  o.toX = turn[0];
+  o.toY = turn[1];
+  o.toW = turn[2];
+  const float nearNow = t_cam[3].z;
+  o.step = mul(past, t_cam[5].xyz - t_pastCam[5].xyz) / nearNow;
+  // Another camera (a cut, a map, another lens), or none that can be read: this frame starts anew.
+  const bool same = !g_fresh && nearNow > 0 && nearNow == t_pastCam[3].z && dot(now[2], past[2]) > 0.9 &&
+                    all(abs(o.step) < 1e9) && all(abs(turn[0]) + abs(turn[1]) + abs(turn[2]) < 1e6);
+
+  // How bright the scene is: the mean of 256 points, followed slowly, at once where it is another by far. Kept in the
+  // picture's first pixel, as a logarithm: a very dark scene's own value is too small for its half floats to move.
+  float sum = 0;
+  for (uint i = 0; i < 256; ++i) {
+    const float2 at = (float2(i & 15, i >> 4) + 0.5) / 16 * g_size;
+    sum += min(Brightest(Sane(t_scene.Load(int3(at, 0)).rgb)), 1000);
+  }
+  const float mean = log2(max(sum / 256, 1e-7));
+  const float before = t_past.Load(int3(0, 0, 0)).a;
+  const float light = same && abs(mean - before) < 3 ? lerp(before, mean, 0.05) : mean;
+  o.light = float3(exp2(light), same, light);
+  return o;
+}
+
+// Colours are weighed as the eye will see them, after the game's own exposure: a lone very bright sample must not
+// outweigh its neighbours. x / (1 + x), per brightest channel, with what is nearly white as 1.
+float3 Squeeze(float3 c, float unit) { return c / (unit + Brightest(c)); }
+// Back again. Between colours far apart the mix can come out as next to 1, brighter than any of them: `most` is the brightest.
+float3 Unsqueeze(float3 c, float unit, float most) {
+  const float3 back = c * unit / max(1 - Brightest(c), 1e-7);
+  return back * min(1, most / max(Brightest(back), 1e-9));
+}
+
+float3 ToYcc(float3 c) { return float3(dot(c, float3(0.25, 0.5, 0.25)), dot(c, float3(0.5, 0, -0.5)), dot(c, float3(-0.25, 0.5, -0.25))); }
+float3 FromYcc(float3 c) { return float3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
+
+// The smoothed picture between its pixels, with a sharp (Catmull-Rom) filter: five bilinear reads, corners left out.
+float3 Past(float2 at) {
+  const float2 mid = floor(at - 0.5) + 0.5, f = at - mid;
+  const float2 w0 = f * (-0.5 + f * (1 - 0.5 * f));
+  const float2 w1 = 1 + f * f * (-2.5 + 1.5 * f);
+  const float2 w2 = f * (0.5 + f * (2 - 1.5 * f));
+  const float2 w3 = f * f * (-0.5 + 0.5 * f);
+  const float2 w12 = w1 + w2;
+  const float2 a = (mid - 1) / g_size, b = (mid + w2 / w12) / g_size, c = (mid + 2) / g_size;
+  float4 sum = float4(t_past.SampleLevel(s_linear, b, 0).rgb, 1) * (w12.x * w12.y);
+  sum += float4(t_past.SampleLevel(s_linear, float2(b.x, a.y), 0).rgb, 1) * (w12.x * w0.y);
+  sum += float4(t_past.SampleLevel(s_linear, float2(a.x, b.y), 0).rgb, 1) * (w0.x * w12.y);
+  sum += float4(t_past.SampleLevel(s_linear, float2(c.x, b.y), 0).rgb, 1) * (w3.x * w12.y);
+  sum += float4(t_past.SampleLevel(s_linear, float2(b.x, c.y), 0).rgb, 1) * (w12.x * w3.y);
+  return max(sum.rgb / sum.a, 0);
+}
+
+struct Out {
+  float4 smooth : SV_Target0;  // kept for the next frame
+  float2 swing : SV_Target1;   // likewise: how the samples here go up and down, and how far
+  float4 scene : SV_Target2;   // the game's scene
+};
+
+Out PsAa(Screen i) {
+  const int2 p = int2(i.pos.xy);
+  const int2 last = int2(g_size) - 1;
+  const float unit = i.light.x * kWhite;
+
+  float3 sum = 0, squares = 0, low = 1e9, high = -1e9, own = 0;
+  float nearest = -1, most = 0;
+  int2 nearestAt = p;
+  for (int y = -1; y <= 1; ++y)
+    for (int x = -1; x <= 1; ++x) {
+      const int2 q = clamp(p + int2(x, y), 0, last);
+      const float3 plain = Sane(t_scene.Load(int3(q, 0)).rgb);
+      const float3 c = ToYcc(Squeeze(plain, unit));
+      most = max(most, Brightest(plain));
+      sum += c;
+      squares += c * c;
+      low = min(low, c);
+      high = max(high, c);
+      if (x == 0 && y == 0) own = c;
+      // An edge moves with what is in front: the nearest of the nine says where all of them came from.
+      const float d = t_depth.Load(int3(q, 0));
+      if (d > nearest) {
+        nearest = d;
+        nearestAt = q;
+      }
+    }
+
+  // Where that was in the last frame.
+  const float2 seen = (float2(nearestAt) + 0.5 - g_shift) / g_size;
+  const bool cockpit = t_marks.Load(int3(nearestAt, 0)).g & kCockpit;
+  const float3 at = float3(seen * float2(2, -2) + float2(-1, 1), 1);
+  const float3 was = float3(dot(i.toX, at), dot(i.toY, at), dot(i.toW, at)) + (cockpit ? 0 : i.step * nearest);
+  float2 way = (was.xy / was.z * float2(0.5, -0.5) + 0.5 - seen) * g_size;
+  bool there = i.light.y > 0 && was.z > 0;
+  if (cockpit && there) {
+    // The cockpit goes with the ship: it is where it was, unless the pilot looks about in it, then it turns past like
+    // the world. The one that fits what is here better; where both do, it does not matter.
+    const float3 here = sum / 9;
+    const float3 a = here - ToYcc(Squeeze(t_past.SampleLevel(s_linear, i.pos.xy / g_size, 0).rgb, unit));
+    const float3 b = here - ToYcc(Squeeze(t_past.SampleLevel(s_linear, (i.pos.xy + way) / g_size, 0).rgb, unit));
+    if (dot(b, b) * 1.5 >= dot(a, a)) way = 0;
+  }
+  const float2 from = i.pos.xy + way;
+  there = there && all(from > 0) && all(from < g_size);
+
+  Out o;
+  float3 colour = Sane(t_scene.Load(int3(p, 0)).rgb);
+  float age = 0;
+  float2 swing = 0;
+  if (there) {
+    const float3 pastPlain = Past(from);
+    const float3 past = ToYcc(Squeeze(pastPlain, unit));
+    const float speed = length(way);
+    // This pixel's samples against the smoothed picture: their mean (x) and how far they go (y). A thin line that only
+    // some of the shifted frames hit swings to both sides and its mean is near 0: the picture is right and is let be.
+    // A real change goes one way: then the picture is cut to the pixels of now.
+    const float off = own.x - past.x;
+    const float2 before = t_pastSwing.SampleLevel(s_linear, from / g_size, 0);
+    swing = lerp(before, float2(off, abs(off)), 0.12);
+    const float slack = max(0, swing.y - 1.5 * abs(swing.x)) * 2 * saturate(1 - speed);
+
+    const float3 mean = sum / 9;
+    const float3 spread = sqrt(max(squares / 9 - mean * mean, 0));
+    const float3 a = max(low, mean - 1.25 * spread) - slack, b = min(high, mean + 1.25 * spread) + slack;
+    const float3 reach = max((b - a) * 0.5, 1e-5), centre = (a + b) * 0.5;
+    const float3 gap = abs(past - centre) / reach;
+    const float cut = max(1, max(gap.x, max(gap.y, gap.z)));
+    const float3 kept = centre + (past - centre) / cut;
+
+    // The first frames count alike (a plain mean), later ones a little less each. A picture cut hard is young again.
+    const bool first = all(p == 0);
+    age = first ? 16 : t_past.Load(int3(clamp(int2(from), 0, last), 0)).a;
+    age = min(age, 64) / (cut > 1 ? min(cut, 4) : 1);
+    // Reading the last picture between its pixels softens it a little each time: a moving one takes more of the new frame.
+    const float3 result = lerp(kept, own, max(lerp(g_least, 0.2, saturate(speed * 4)), 1 / (age + 1)));
+    colour = Sane(Unsqueeze(max(FromYcc(result), 0), unit, max(most, Brightest(pastPlain))));
+  }
+  o.smooth = float4(colour, all(p == 0) ? i.light.z : min(age + 1, 64));
+  o.swing = swing;
+  o.scene = float4(colour, 1);
+  return o;
+}

@@ -4,6 +4,7 @@
  */
 import path from "node:path";
 import type express from "express";
+import type { Request, Response } from "express";
 import { eliteDisplaySettingsPath, eliteDisplayWarning, readEliteDisplayMode, readEliteView } from "../eliteDisplayMode.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { linuxCheckForThisMachine } from "../linuxProbes.js";
@@ -14,7 +15,17 @@ import { hudColourSupport } from "../../shared/hudColourMatrix.js";
 import { localOnly } from "../lanAuth.js";
 import { systemAbout } from "../systemAbout.js";
 import { openLocalFile } from "../openUrl.js";
-import { bundledHudDll, hudDllGameFolders, hudDllStatus, installHudDll, setTextureFix, textureFixFile, uninstallHudDll } from "../hudDllInstall.js";
+import {
+  antialiasingFile,
+  bundledHudDll,
+  hudDllGameFolders,
+  hudDllStatus,
+  installHudDll,
+  setAntialiasing,
+  setTextureFix,
+  textureFixFile,
+  uninstallHudDll,
+} from "../hudDllInstall.js";
 
 export function registerSystemInfoRoutes(
   app: express.Express,
@@ -128,17 +139,18 @@ export function registerSystemInfoRoutes(
     if (!dir) return void res.status(404).json({ ok: false, message: "Not one of this PC's game folders." });
     res.json(uninstallHudDll(dir));
   });
-  // The system map fix on or off (texture_fix.ini's `fix`, read by the DLL within a second).
-  app.post("/api/hud-dll/texture-fix", localOnly, (req, res) => {
-    const file = textureFixFile();
+  // The system map fix and the antialiasing on or off (a line of the DLL's own files, read by it within a second).
+  const dllSwitch = (file: string | null, write: (file: string, on: boolean) => void, req: Request, res: Response): void => {
     if (!file) return void res.status(409).json({ ok: false, message: "No LOCALAPPDATA folder." });
     try {
-      setTextureFix(file, (req.body as { on?: unknown })?.on === true);
+      write(file, (req.body as { on?: unknown })?.on === true);
       res.json({ ok: true });
     } catch (e) {
       res.status(500).json({ ok: false, message: e instanceof Error ? e.message : String(e) });
     }
-  });
+  };
+  app.post("/api/hud-dll/texture-fix", localOnly, (req, res) => dllSwitch(textureFixFile(), setTextureFix, req, res));
+  app.post("/api/hud-dll/antialiasing", localOnly, (req, res) => dllSwitch(antialiasingFile(), setAntialiasing, req, res));
   // Opens the game folder, or (dir "dll") the folder holding the DLL this app carries, for the steps by hand.
   app.post("/api/hud-dll/open", localOnly, (req, res) => {
     const dll = bundledHudDll(ctx.root);

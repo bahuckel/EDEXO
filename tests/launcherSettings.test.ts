@@ -83,8 +83,8 @@ describe("EDEXO's DLL in the game", () => {
   type Auto = { state: string; at: string | null; note: string } | null;
   const folder = (state: string, auto: Auto = null) => ({ dir: "D:\\game", state, way: "alone", note: "", auto });
   const auto = (state: string): Auto => ({ state, at: null, note: "no write access" });
-  const shown = async (folders: unknown[]) => {
-    const answer = { ok: true, textureFix: true, bundled: { file: "x", bytes: 1, sha256: "a" }, folders };
+  const shown = async (folders: unknown[], aa: string | null = null) => {
+    const answer = { ok: true, textureFix: true, antialiasing: { on: aa !== null, other: aa }, bundled: { file: "x", bytes: 1, sha256: "a" }, folders };
     vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => answer }));
     (await load("hudDllInstall")).start!();
     await vi.waitFor(() => expect(el("hudDllSum").textContent).not.toBe(""));
@@ -102,6 +102,16 @@ describe("EDEXO's DLL in the game", () => {
     ["another mod's file", [folder("installed"), folder("blocked")], true, "install it by hand"],
   ])("stays closed when all is well, opens when it needs him: %s", async (_name, folders, open, line) => {
     expect(await shown(folders)).toEqual({ open, line });
+  });
+
+  it("shows the antialiasing's switch, and whose it is when another mod has its own", async () => {
+    await shown([folder("installed")]);
+    expect(el<HTMLInputElement>("hudDllAa").checked).toBe(false);
+    expect(el("hudDllAaNote").hidden).toBe(true);
+    await shown([folder("installed")], "ED-UP");
+    await vi.waitFor(() => expect(el("hudDllAaNote").hidden).toBe(false));
+    expect(el("hudDllAaNote").textContent).toContain("ED-UP");
+    expect(el<HTMLInputElement>("hudDllAa").checked).toBe(true);
   });
 
   it("stays closed once he closed it, until something else comes up", async () => {

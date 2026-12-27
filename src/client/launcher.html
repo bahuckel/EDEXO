@@ -760,14 +760,18 @@
                 </div>
               </details>
               <details class="hud-group" data-group="extras">
-                <summary title="The game's own HUD colour, the system map fix, the gas giant scanner, and what is still being tested">Extras</summary>
+                <summary title="The game's own HUD colour, the system map fix, the antialiasing, the gas giant scanner, and what is still being tested">Extras</summary>
                 <div class="hud-set-row ov-cockpit-only">
                   <label title="As the game draws a gas giant (FSS, system map, in flight), the DLL copies the colours it is painted with. EDEXO works out which of your scanned bodies it is, shows its colours in the body's details on the System map, and marks a green one as confirmed (d3d11). Nothing in the game is changed. The colours stay on this PC unless sending to EDEXO-API is on in Options."><input type="checkbox" id="ckGiants" /> Gas giant scanner: tells you when one is green</label>
                 </div>
                 <div class="hud-set-row ov-cockpit-only">
                   <label title="The faint streaks beside the bodies on the system map, since the game's 4.5 update. Applies within a second."><input type="checkbox" id="hudDllTexFix" /> System map fix: no streaks beside the bodies</label>
                 </div>
-                <p class="hud-hint ov-cockpit-only">Both need EDEXO's DLL in the game and work with the cockpit HUD off.</p>
+                <div class="hud-set-row ov-cockpit-only">
+                  <label title="EDEXO's own antialiasing, off by default. The game smooths each frame by itself, so thin lines (station masts, wires, the cockpit's frame) still break up and crawl. This one puts several frames together before the game draws its HUD, which stays as sharp as it is. Best with the game's own antialiasing off. A picture in very fast motion gains little, and ships passing close can look a little soft. Not for VR. Applies within a second."><input type="checkbox" id="hudDllAa" /> Antialiasing: steady thin lines and edges (new)</label>
+                </div>
+                <p class="hud-hint ov-cockpit-only" id="hudDllAaNote" hidden></p>
+                <p class="hud-hint ov-cockpit-only">These need EDEXO's DLL in the game and work with the cockpit HUD off.</p>
                 <div class="hud-set-row hud-set-row--stack">
                   <span title="The game's own HUD: its orange drawn in another colour, through the game's colour setting (GraphicsConfigurationOverride.xml). Only that one block of the file is changed; what it had before is kept and put back on Game's orange. The game shows it from its next start. With EDHM active, EDHM colours the HUD and this stays off.">Game HUD colour</span>
                   <div class="hud-swatches" id="gameHudSwatches" role="radiogroup" aria-label="The game's HUD colour"></div>

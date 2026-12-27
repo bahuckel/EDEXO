@@ -23,6 +23,7 @@
 #include <utility>
 #include <vector>
 
+#include "aa.h"
 #include "ext.h"
 #include "fileout.h"
 #include "texfix.h"
@@ -465,6 +466,7 @@ DWORD WINAPI Worker(void*) {
       }
     }
     TexFixCheckFile(dir);  // texture_fix.ini (texfix.h)
+    AaCheckFile(dir);      // antialiasing.ini (aa.h)
     GiantsWorker(dir, giants);
     ExtWorker(dir, wic);   // an extra part's own (ext.h); nothing in a plain build
     for (;;) {
