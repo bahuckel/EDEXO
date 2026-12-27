@@ -100,7 +100,7 @@ describe("the server's memory line (2026-10-26)", () => {
   it("says how much and whether the galaxy data is held, and since when", () => {
     const m = serverMemory({ held: ["stations", "tiles"], lastTouch: now - 120_000, idleMs: 300_000, releasedCount: 2 }, usage, now);
     const t = buildDiagnosticsText({ ...base, memory: m });
-    expect(t).toContain("Server memory: working set 614 MB, heap 98 MB, buffers 410 MB; galaxy data held (stations, tiles), last used 2 min ago (let go 5 min after the last use)");
+    expect(t).toContain("Server memory: working set 614 MB, heap 98 MB, buffers 410 MB; galaxy data kept if loaded (stations, tiles), last used 2 min ago (let go 5 min after the last use)");
   });
 
   it("says when the galaxy data was let go, or never loaded", () => {

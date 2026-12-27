@@ -103,13 +103,20 @@ describe("the sky picture is painted once", () => {
   interface Job { id: number; seed: number; look: { plants: unknown[] } }
   let jobs: Job[];
   let answer: (id: number, bitmap: unknown) => void;
+  let workers: { gone: boolean }[];
   beforeEach(() => {
     vi.resetModules();
     jobs = [];
     vi.stubGlobal("OffscreenCanvas", class {});
+    workers = [];
     vi.stubGlobal("Worker", class {
       onmessage: ((e: { data: unknown }) => void) | null = null;
-      constructor() { answer = (id, bitmap) => this.onmessage!({ data: { id, bitmap } }); }
+      gone = false;
+      constructor() {
+        answer = (id, bitmap) => this.onmessage!({ data: { id, bitmap } });
+        workers.push(this);
+      }
+      terminate() { this.gone = true; }
       postMessage(job: Job) { jobs.push(job); }
     });
   });
@@ -163,5 +170,82 @@ describe("the sky picture is painted once", () => {
     expect(late.close).toHaveBeenCalledTimes(1);
     answer(jobs[1]!.id, sky("two"));
     expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("is painted anew once the kept one was let go, by a new worker after the picture was Off", async () => {
+    const { askSky, endSky, forgetSky } = await import("../src/client/headerArt/skyPage");
+    const done = vi.fn();
+    const one = sky("one");
+    askSky(await want(1), done);
+    answer(jobs[0]!.id, one);
+    expect(forgetSky()).toBe(one);
+    askSky(await want(1), done);
+    expect(jobs.length).toBe(2);
+    const two = sky("two");
+    answer(jobs[1]!.id, two);
+    expect([endSky(), workers.map((w) => w.gone)]).toEqual([two, [true]]);
+    askSky(await want(1), done);
+    expect([jobs.length, workers.length]).toEqual([3, 2]);
+  });
+});
+
+describe("the ground's worker", () => {
+  interface Job { id: number; scene?: unknown; after?: number | null }
+  let jobs: Job[];
+  let workers: { gone: boolean; onmessage: ((e: { data: unknown }) => void) | null }[];
+  let fails: boolean;
+  beforeEach(() => {
+    vi.resetModules();
+    jobs = [];
+    workers = [];
+    fails = false;
+    vi.stubGlobal("OffscreenCanvas", class {});
+    vi.stubGlobal("Worker", class {
+      onmessage: ((e: { data: unknown }) => void) | null = null;
+      gone = false;
+      constructor() {
+        if (fails) throw new Error("no worker");
+        workers.push(this);
+      }
+      terminate() { this.gone = true; }
+      postMessage(job: Job) { jobs.push(job); }
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const sun = {} as never;
+  const scene = (after: number | null = null) => ({ scene: {} as never, scale: 1, after });
+
+  it("names each picture's ground, and the one on show when the next is asked for", async () => {
+    const { askGround } = await import("../src/client/headerArt/groundPage");
+    const done = vi.fn();
+    askGround(scene(), sun, done);
+    const picture = sky("ground");
+    workers[0]!.onmessage!({ data: { id: jobs[0]!.id, picture } });
+    expect(done).toHaveBeenCalledWith(picture, jobs[0]!.id);
+    askGround(scene(jobs[0]!.id), sun, done);
+    expect(jobs[1]!.after).toBe(jobs[0]!.id);
+  });
+
+  it("says so when no worker can be opened", async () => {
+    fails = true;
+    const { askGround, groundPossible } = await import("../src/client/headerArt/groundPage");
+    const done = vi.fn();
+    expect(askGround(scene(), sun, done)).toBe(true);
+    expect(done.mock.calls).toEqual([[null, 0]]);
+    expect(groundPossible()).toBe(false);
+  });
+
+  it("is let go when nobody shows it, and opened again for the next ground only", async () => {
+    const { askGround, closeGround } = await import("../src/client/headerArt/groundPage");
+    const done = vi.fn();
+    askGround(scene(), sun, done);
+    closeGround();
+    expect(workers[0]!.gone).toBe(true);
+    // There is no last ground to light again.
+    expect(askGround(null, sun, done)).toBe(false);
+    expect(workers.length).toBe(1);
+    expect(done).not.toHaveBeenCalled();
+    askGround(scene(), sun, done);
+    expect([workers.length, jobs.length]).toEqual([2, 2]);
   });
 });

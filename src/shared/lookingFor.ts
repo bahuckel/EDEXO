@@ -39,6 +39,8 @@ export interface LookingForDTO {
   rows: LookingForRow[];
   /** Who gave the rows. */
   sources: ("EDEXO-API" | "Spansh")[];
+  /** EDEXO-API alone was asked, which looks this far; null when Spansh was, which looks everywhere. */
+  withinLy: number | null;
   /** A source that did not answer. */
   errors: string[];
 }

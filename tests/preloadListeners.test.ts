@@ -3,7 +3,7 @@
  * what it put on, so a page that subscribes again does not stack handlers on the channel.
  */
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 type Handler = (evt: unknown, v: unknown) => void;
 type Api = Record<string, unknown> & { tabs: Record<string, unknown>; browser: Record<string, unknown> };
@@ -45,6 +45,21 @@ describe("preload listeners", () => {
       (off as () => void)();
       expect(count(), name).toBe(before);
     }
+  });
+
+  it("tells the page when its window is minimised", () => {
+    const classes = new Set<string>();
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal("document", { documentElement: { classList: { toggle: (c: string, on: boolean) => void (on ? classes.add(c) : classes.delete(c)) } } });
+    vi.stubGlobal("window", { dispatchEvent });
+    const { on } = loadPreload();
+    const say = (minimised: boolean) => on.get("edexo:window-minimised")!.forEach((h) => h({}, minimised));
+    say(true);
+    expect([...classes]).toEqual(["window-minimised"]);
+    say(false);
+    expect([...classes]).toEqual([]);
+    expect(dispatchEvent.mock.calls.map(([e]) => (e as Event).type)).toEqual(["edexo:window-minimised", "edexo:window-minimised"]);
+    vi.unstubAllGlobals();
   });
 
   it("hands the message, not the event, to the callback", () => {

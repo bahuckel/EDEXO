@@ -261,6 +261,7 @@ export function LookingForPanel({
   // The title says which one it is: each row need not.
   const told = armour ? !!ship : kind !== "modules" || new Set(variantsOf(name).filter((v) => fits(v, variant)).map(variantWords)).size === 1;
   const rows = answer && name && answer.query === query ? answer.dto.rows : null;
+  const withinLy = answer?.dto.withinLy ?? null;
   const title = `${kind === "modules" && !armour ? `${variantWords(variant)} ` : ""}${name}${armour && ship ? ` for the ${ship}` : ""}`.trim();
   /** What the filters are set to, for the button they are behind where it is narrow. */
   const inShort = [
@@ -350,7 +351,9 @@ export function LookingForPanel({
               {!rows && busy ? <LoadingNote className="fdb-empty" label="Asking who sells it…" /> : null}
               {rows && !rows.length && !answer?.dto.errors.length ? (
                 <EmptyState>
-                  No station is known to sell {title} like that.{maxDays ? " One seen longer ago may: Seen › Ever." : ""}
+                  No station{withinLy ? ` within ${n0(withinLy)} ly` : ""} is known to sell {title} like that.
+                  {withinLy ? " EDEXO-API looks no further; Spansh does, if you tick it in Options › Online data." : ""}
+                  {maxDays ? " One seen longer ago may: Seen › Ever." : ""}
                   {carriers ? "" : " So may a fleet carrier: they are left out until you ask for them."}
                 </EmptyState>
               ) : null}
@@ -358,7 +361,8 @@ export function LookingForPanel({
                 <div className="fdb-scroll">
                   <table className="fdb-table carriers-table">
                     <caption className="lookfor__caption dim">
-                      The nearest {rows.length}, {fromKey ? "from the system picked on the map" : "from your ship"} · {answer!.dto.sources.join(" + ")}
+                      The nearest {rows.length}
+                      {withinLy ? ` within ${n0(withinLy)} ly` : ""}, {fromKey ? "from the system picked on the map" : "from your ship"} · {answer!.dto.sources.join(" + ")}
                     </caption>
                     <thead>
                       <tr>

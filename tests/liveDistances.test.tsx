@@ -62,6 +62,21 @@ it("measures from the new place, and keeps the row's own distance while a place 
   expect(lyFrom(undefined, { x: 1, y: 2, z: 13 }, 5)).toBe(5);
 });
 
+it("asks for the nearest again on the first jump of a commander nobody knew a place of", async () => {
+  let known = false;
+  const asked = answerWith((url) =>
+    url === "/api/commander-position"
+      ? { position: known ? here : null }
+      : { rows: [], matchCount: 0, status: { haveData: true, rowCount: 1, fetchedAtMs: 1, cooldownMsRemaining: 0, sourceUrl: "" }, origin: null },
+  );
+  const lists = () => asked.filter((a) => a.url.startsWith("/api/poi/query")).length;
+  await s.show(<PoiModal onClose={() => {}} />);
+  expect(lists()).toBe(1);
+  known = true;
+  await jumpTo(20);
+  expect(lists()).toBe(2);
+});
+
 it("moves the bookmarks' distances and their order with a jump, asking for the bookmarks once", async () => {
   const asked = answerWith((url) =>
     url === "/api/commander-position" ? { position: here } : { items: [bookmark("a", "Near One", 100, []), bookmark("b", "Far One", 900, [])], customTags: [] },

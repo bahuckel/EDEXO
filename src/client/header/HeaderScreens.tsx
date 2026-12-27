@@ -5,6 +5,7 @@
  * view off), and come in as props.
  */
 import { lazy, memo, Suspense } from "react";
+import { createPortal } from "react-dom";
 import type { EncyclopediaSpawnCompare } from "../EncyclopediaModal";
 import type { AppSnapshot, OwnFindEntry, NotableBodyInfo } from "@shared/types";
 import type { useFeederStatus } from "../FeederStatusPanel";
@@ -354,17 +355,21 @@ export function HeaderScreens({
           </Suspense>
         </TabSlot>
       ) : null}
-      {optionsOpen ? (
-        <Suspense fallback={<ModalLoading />}>
-          <MapOptionsModal
-            snap={snap}
-            plusMinCr={snap.exoMapTierPlusMinCr}
-            plusPlusMinCr={snap.exoMapTierPlusPlusMinCr}
-            onClose={() => setOptionsOpen(false)}
-            app={app}
-          />
-        </Suspense>
-      ) : null}
+      {/* Over the whole window, not in Main's pane: a screen in a tab and one in a window of its own open it too. */}
+      {optionsOpen
+        ? createPortal(
+            <Suspense fallback={<ModalLoading />}>
+              <MapOptionsModal
+                snap={snap}
+                plusMinCr={snap.exoMapTierPlusMinCr}
+                plusPlusMinCr={snap.exoMapTierPlusPlusMinCr}
+                onClose={() => setOptionsOpen(false)}
+                app={app}
+              />
+            </Suspense>,
+            document.body,
+          )
+        : null}
       {feederOpen ? (
         <Suspense fallback={<ModalLoading />}>
           <FeederModal status={feeder.status} onRefresh={feeder.refresh} onClose={() => setFeederOpen(false)} />

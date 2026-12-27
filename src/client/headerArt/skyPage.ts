@@ -81,6 +81,21 @@ export function askSky(want: Omit<SkyJob, "id">, done: Done): void {
   else window.setTimeout(() => coming?.id === job.id && paintHere(job), 0);
 }
 
+/** The kept sky is not kept any more (it may be blank after a graphics reset): the next one is painted anew. */
+export function forgetSky(): Painted | null {
+  const old = last?.image ?? null;
+  last = null;
+  return old;
+}
+
+/** Nobody shows one for now (the picture is Off): the worker goes, the kept sky is handed back to be freed. */
+export function endSky(): Painted | null {
+  worker?.terminate();
+  worker = undefined;
+  coming = null;
+  return forgetSky();
+}
+
 export const isLastSky = (image: CanvasImageSource): boolean => last?.image === image;
 
 /** Frees a sky picture nobody shows any more. */

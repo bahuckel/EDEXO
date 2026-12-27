@@ -16,14 +16,33 @@ type WindowOptions = { title: string; webPreferences: { backgroundThrottling?: b
 const anything = (): unknown =>
   new Proxy(function () {}, { get: (_t, key) => (key === Symbol.toPrimitive ? () => "" : anything()), apply: () => anything() });
 
+/** What the page of the window opened last was told, and the window itself to say what happens to it. */
+let told: unknown[][] = [];
+let happens: (event: string, minimised: boolean) => void = () => {};
+
 function openWith(opener: string): WindowOptions {
   const made: WindowOptions[] = [];
+  told = [];
   class BrowserWindow {
-    webContents = anything();
+    minimised = false;
+    handlers = new Map<string, (() => void)[]>();
+    webContents = new Proxy({}, { get: (_t, key) => (key === "send" ? (...a: unknown[]) => void told.push(a) : anything()) });
     constructor(options: WindowOptions) {
       made.push(options);
+      happens = (event, minimised) => {
+        this.minimised = minimised;
+        for (const h of this.handlers.get(event) ?? []) h();
+      };
     }
-    on() {}
+    on(event: string, handler: () => void) {
+      this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler]);
+    }
+    isDestroyed() {
+      return false;
+    }
+    isMinimized() {
+      return this.minimised;
+    }
     loadURL() {
       return Promise.resolve();
     }
@@ -60,5 +79,18 @@ describe("page windows beside the game", () => {
     const options = openWith(opener);
     expect(options.title).toBe(title);
     expect(options.webPreferences.backgroundThrottling).toBe(false);
+  });
+
+  it("tells its page when it is minimised and when it is back, maximised or not", () => {
+    openWith("openAppUiWindow");
+    const said = (event: string, minimised: boolean) => {
+      told = [];
+      happens(event, minimised);
+      return told.filter(([channel]) => channel === "edexo:window-minimised").map(([, on]) => on);
+    };
+    expect(said("minimize", true)).toEqual([true]);
+    expect(said("restore", false)).toEqual([false]);
+    expect(said("minimize", true)).toEqual([true]);
+    expect(said("maximize", false)).toEqual([false]);
   });
 });

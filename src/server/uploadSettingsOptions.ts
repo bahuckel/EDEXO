@@ -56,8 +56,11 @@ export function uploadSettingsOptions({
     },
     forgetEdsmCredentials: () => {
       forgetEdsmCredentials();
-      // No key, no consent: the toggle goes down with it rather than sitting on waiting for one.
+      // No key, no consent: what needs it goes off with it, or a key stored later would start sending by itself.
+      uploads.cancelEdsmRun();
       store.setEdsmAutoFetchEnabled(false);
+      store.setEdsmUploadEnabled(false);
+      store.setEdsmLiveUploadEnabled(false);
       persistUserPreferences();
     },
     setEdsmAutoFetchEnabled: (enabled) => {

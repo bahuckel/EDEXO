@@ -231,6 +231,13 @@ function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWin
     win.on("closed", () => {
       if (open.get(spec.key) === win) open.delete(spec.key);
     });
+    // Its page cannot tell on its own (preload.cjs): with full speed kept, a minimised window counts as visible.
+    const tellMinimised = () => {
+      if (!win.isDestroyed()) win.webContents.send("edexo:window-minimised", win.isMinimized());
+    };
+    // A maximised window comes back with "maximize", not "restore"; "focus" for whatever else brings it back.
+    for (const event of ["minimize", "restore", "maximize", "show", "focus"]) win.on(event, tellMinimised);
+    win.webContents.on("did-finish-load", tellMinimised);
     void win.loadURL(`${base}/${spec.query}`);
     return { opened: true, focused: false };
   }

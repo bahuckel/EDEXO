@@ -16,6 +16,7 @@ const row = (station: string, offers: LookingForRow["offers"], over: Partial<Loo
 });
 let asked: URLSearchParams[] = [];
 let rows: LookingForRow[] = [];
+let withinLy: number | null = null;
 let host: HTMLElement;
 let root: Root;
 
@@ -36,11 +37,12 @@ beforeEach(async () => {
   localStorage.clear();
   asked = [];
   rows = [];
+  withinLy = null;
   vi.stubGlobal("fetch", async (url: string) => {
     const u = new URL(String(url), "http://edexo.test");
     if (u.pathname !== "/api/looking-for") return { ok: true, json: async () => ({ position: null }) };
     asked.push(u.searchParams);
-    return { ok: true, json: async () => ({ from: { x: 0, y: 0, z: 0 }, rows, sources: ["Spansh"], errors: [] }) };
+    return { ok: true, json: async () => ({ from: { x: 0, y: 0, z: 0 }, rows, withinLy, sources: ["Spansh"], errors: [] }) };
   });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -117,5 +119,16 @@ describe("Looking for", () => {
     await click("Commodities");
     await wait(400);
     expect(asked.at(-1)!.get("name")).toBe("Gold");
+  });
+
+  it("says how far was looked when EDEXO-API alone was asked", async () => {
+    withinLy = 500;
+    await type("gold");
+    await wait(400);
+    expect(host.textContent).toContain("No station within 500 ly is known to sell Gold like that. EDEXO-API looks no further; Spansh does");
+    rows = [row("Here", [{ price: 9 }] as never)];
+    await type("silver");
+    await wait(400);
+    expect(host.textContent!.replace(/\s+/g, " ")).toContain("The nearest 1 within 500 ly, ");
   });
 });

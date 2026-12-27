@@ -129,6 +129,16 @@ describe("galaxy memory", () => {
     expect(released).toEqual(["a", "b"]);
     expect(m.galaxyMemoryState().held).toEqual([]);
   });
+
+  it("waits out an idle time longer than a timer can hold", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("EDEXO_GALAXY_IDLE_MS", "1e12");
+    const wait = vi.spyOn(globalThis, "setTimeout");
+    const m = await import("../src/server/galaxyMemory.js");
+    m.registerGalaxyCache("a", () => {});
+    m.touchGalaxyMemory();
+    expect(wait.mock.calls.at(-1)![1]).toBe(2 ** 31 - 1);
+  });
 });
 
 describe("groups", () => {

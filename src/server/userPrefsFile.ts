@@ -141,7 +141,8 @@ export function applyPersistedUserPrefs(store: GameStateStore, j: PersistedUserP
   if (typeof j.contributePromptAnsweredIn === "string") store.setContributePromptAnsweredIn(j.contributePromptAnsweredIn);
   // The flag from before it was asked once per update: answered in an earlier version, so a new one asks again.
   else if (j.contributePromptAnswered === true) store.setContributePromptAnsweredIn("before 1.4.6");
-  if (j.edsmUploadEnabled === true) store.setEdsmUploadEnabled(true);
+  // As the look-up on jump above: only beside a stored key.
+  if (j.edsmUploadEnabled === true && readEdsmCredentials()) store.setEdsmUploadEnabled(true);
   // Only meaningful with the upload on; a settings file saying otherwise is a file that was edited.
   if (j.edsmLiveUploadEnabled === true && store.edsmUploadEnabled) store.setEdsmLiveUploadEnabled(true);
 }

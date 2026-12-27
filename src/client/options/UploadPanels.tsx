@@ -88,8 +88,8 @@ export const ONLINE_SERVICES: readonly OnlineServiceText[] = [
       <>
         <p>
           <strong>Receive</strong> — asked beside Spansh, without your name. Off, EDEXO asks EDSM nothing but the cargo of
-          your wing, when you ask for that in Colonize. <strong>Look systems up as I jump</strong> also sends the name of
-          every system you enter, with your commander name and key.
+          your wing, when you ask for that in Colonize. <strong>Look systems up as I jump</strong> asks EDEXO-API by the
+          system&apos;s number; EDSM gets its name, with your commander name and key, only when EDEXO-API cannot be asked.
         </p>
         <p>
           <strong>Send</strong> — the game&apos;s own journal lines, as EDMarketConnector and EDDiscovery do; the event

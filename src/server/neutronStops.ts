@@ -6,7 +6,7 @@
  * list, the plotted routes, the galaxy index, then Spansh's and EDSM's name search. A hit counts only within
  * {@link NEAR_LY} of the stop's place (another system with the same name is not it).
  */
-import { edsmAllowed } from "./lookupPolicy.js";
+import { edsmAllowed, lookupMode } from "./lookupPolicy.js";
 import type { GameStateStore } from "./gameState.js";
 import type { TileIndex } from "./galaxyTiles.js";
 import { galaxyFind } from "./galaxyFind.js";
@@ -60,15 +60,16 @@ export function localStopLookup(
 
 /*
   EDEXO-API / Spansh first (searchSpanshSystemsByName: EDEXO-API while it is online), EDSM when Spansh has nothing by
-  that name (EDEXO-API's "nothing" is final, owner 2026-12-10). Remembered for the
-  app's life: a kept stop is planned again and again, and a system's address never changes.
+  that name (EDEXO-API's "nothing" is final). Remembered for the app's life: a kept stop is planned again and again,
+  and a system's address never changes. A name nobody knew is asked for again once Options lets somebody else be asked.
 */
 const remembered = new Map<string, NamedSystem[]>();
 const REMEMBER = 200;
 
 export async function remoteStopLookup(name: string): Promise<NamedSystem[]> {
   const k = name.trim().toLowerCase();
-  const had = remembered.get(k);
+  const asked = `${k}|${lookupMode()}|${edsmAllowed()}`;
+  const had = remembered.get(k) ?? remembered.get(asked);
   if (had) return had;
   const exact = (n: string) => n.toLowerCase() === k;
   const sp = await searchSpanshSystemsByName(name, 25);
@@ -76,7 +77,7 @@ export async function remoteStopLookup(name: string): Promise<NamedSystem[]> {
   let out: NamedSystem[] = sp.ok
     ? sp.systems.filter((s) => exact(s.starSystem)).map((s) => ({ name: s.starSystem, addr: s.systemAddress, x: s.x, y: s.y, z: s.z }))
     : [];
-  // EDSM is EDEXO-API's backup too while it is online (lookupPolicy.ts, owner 2026-12-10): only when it could not be
+  // EDSM is EDEXO-API's backup too while it is online (lookupPolicy.ts): only when it could not be
   // asked (its "no record" is the answer) and Options allows.
   const apiAnswered = sp.ok && sp.source === "edexo-api";
   if (!out.length && !apiAnswered && edsmAllowed()) {
@@ -89,7 +90,7 @@ export async function remoteStopLookup(name: string): Promise<NamedSystem[]> {
   // A failed search is asked again next time; a name neither knows is not.
   if (out.length || answered) {
     if (remembered.size >= REMEMBER) remembered.delete(remembered.keys().next().value!);
-    remembered.set(k, out);
+    remembered.set(out.length ? k : asked, out);
   }
   return out;
 }

@@ -152,7 +152,8 @@ export function registerCarriersPoiRoutes(
   */
   // No route to search along is a state, not a failure (the tab shows the words): answered 200 with `code`.
   const noRoute = (code: "no-route" | "route-end", error: string) => ({ code, error, stations: [], total: 0 });
-  let alongCache: { index: StationsIndex; key: string; found: ReturnType<StationsIndex["alongRoute"]> } | null = null;
+  // The index weakly: this answer must not keep the whole file once its memory was let go (galaxyMemory.ts).
+  let alongCache: { index: WeakRef<StationsIndex>; key: string; found: ReturnType<StationsIndex["alongRoute"]> } | null = null;
   app.get("/api/stations/along", (req, res) => {
     touchGalaxyMemory("stations");
     let index;
@@ -188,10 +189,10 @@ export function registerCarriersPoiRoutes(
     */
     const from = opts.getCommanderPosition?.() ?? null;
     const key = `${req.originalUrl}|${points.map((p) => p.name).join("|")}|${from ? [from.x, from.y, from.z].join(",") : ""}`;
-    let found = alongCache && alongCache.index === index && alongCache.key === key ? alongCache.found : null;
+    let found = alongCache && alongCache.index.deref() === index && alongCache.key === key ? alongCache.found : null;
     if (!found) {
       found = index.alongRoute({ ...filterFromQuery(q), corridor, from, limit: Number(q.limit) || 100 });
-      alongCache = { index, key, found };
+      alongCache = { index: new WeakRef(index), key, found };
     }
     res.json({
       route: {

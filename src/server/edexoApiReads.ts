@@ -123,7 +123,15 @@ export const edexoApiTritiumSellers = (
   api: EdexoApiClient = sharedEdexoApi(),
 ): Promise<TritiumSeller[] | undefined> => edexoApiSellers("tritium", from, { limit, carriers: true, maxAgeDays }, api);
 
-/** The nearest stations within 500 ly with a good in stock, by the game's symbol for it (EDEXO-API /v1/commodity). */
+/** As far as EDEXO-API looks for a market. */
+export const MARKETS_WITHIN_LY = 500;
+/** Its own limit when none is sent is 30 days: "any age" has to be said. */
+const ANY_AGE_DAYS = 3650;
+
+/**
+ * The nearest stations with a good in stock, by the game's symbol for it (EDEXO-API /v1/commodity), up to
+ * MARKETS_WITHIN_LY away. `maxAgeDays` 0 or left out: a market of any age.
+ */
 export async function edexoApiSellers(
   symbol: string,
   from: { x: number; y: number; z: number },
@@ -132,8 +140,8 @@ export async function edexoApiSellers(
 ): Promise<TritiumSeller[] | undefined> {
   if (!api.usable) return undefined;
   const r = await api.getJson<{ stations?: Obj[] }>(
-    `/v1/commodity/${encodeURIComponent(symbol)}?mode=buy&${tritiumQuery(from)}&r=500&limit=${want.limit}${want.carriers ? "&carriers=1" : ""}${
-      want.maxAgeDays ? `&maxAgeDays=${want.maxAgeDays}` : ""
+    `/v1/commodity/${encodeURIComponent(symbol)}?mode=buy&${tritiumQuery(from)}&r=${MARKETS_WITHIN_LY}&limit=${want.limit}${want.carriers ? "&carriers=1" : ""}&maxAgeDays=${
+      want.maxAgeDays || ANY_AGE_DAYS
     }${want.minStock ? `&minQty=${want.minStock}` : ""}&sort=distance`,
   );
   // 404: the service knows no market with it at all; an empty list, not a failure.

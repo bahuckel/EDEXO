@@ -284,7 +284,8 @@ test("colonize: Compare's shell — its app bar, and Compare's screens as tabs k
   await expect(optionsPage(page, "look")).toHaveAttribute("aria-selected", "true");
   await expect(optionsPage(page, "exobiology")).toHaveCount(0);
   await expect(optionsPage(page, "developer")).toHaveCount(0);
-  await page.getByRole("button", { name: "Close" }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

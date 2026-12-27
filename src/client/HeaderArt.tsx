@@ -10,7 +10,7 @@
  *
  * Its colours are the place's own (star, air, ground, plants) or the colour scheme's, and how much of it shows is the
  * commander's choice too (Options › Look › Header picture; headerArt/mode.ts). The sky turns only while Motion is Full
- * and the window is on show.
+ * and the header can be seen.
  *
  * Land and sky are painted in two workers and kept between rebuilds, so the page only copies finished pictures:
  *   sky     headerArt/sky.ts, once per size, system and colours; moved every frame
@@ -23,7 +23,7 @@
  */
 import { memo, useLayoutEffect, useRef } from "react";
 import { APP_THEME_EVENT } from "./appTheme";
-import { askGround, groundPossible } from "./headerArt/groundPage";
+import { askGround, closeGround, groundPossible } from "./headerArt/groundPage";
 import { groundRoom, groundScene, type GroundScenePage } from "./headerArt/groundScene";
 import { GROWN_S, groundView } from "./headerArt/ground3d";
 import { landStyleOf } from "./headerArt/land";
@@ -33,7 +33,7 @@ import { seedOf } from "./headerArt/maths";
 import { useHeaderArtColours, useHeaderArtMode } from "./headerArt/mode";
 import { turningScene, type TurningScene } from "./headerArt/scene";
 import { ROTATION_S, skyGeometry, sunAt, type SkyGeometry } from "./headerArt/sky";
-import { askSky, closeSky, isLastSky } from "./headerArt/skyPage";
+import { askSky, closeSky, endSky, forgetSky, isLastSky } from "./headerArt/skyPage";
 import { artStage, type ArtStage } from "./headerArt/stage";
 import { MOTION_EVENT, motionLevel } from "./motionCore";
 
@@ -57,6 +57,9 @@ const QUIET_MS = 100;
 const QUIET_MOST_MS = 600;
 /** One clock for the page, so a rebuilt picture carries on where the last one was. */
 const STARTED = performance.now();
+/** The desktop app marks a minimised window on the page (electron/preload.cjs) and says when that changes. */
+const MINIMISED_EVENT = "edexo:window-minimised";
+const minimised = () => document.documentElement.classList.contains("window-minimised");
 const turnNow = () => ((performance.now() - STARTED) / 1000 / ROTATION_S) % 1;
 
 /** A picture of the header: on show, or on its way. */
@@ -71,6 +74,8 @@ interface Picture {
   /** System, body and plants: the same place in another header size does not grow again. */
   place: string;
   hasGround: boolean;
+  /** The worker's number for that ground. */
+  groundId: number | null;
   hasSky: boolean;
   /** Its plants are to grow, and since when they do; null when they are grown. */
   grows: boolean;
@@ -87,6 +92,8 @@ interface Art {
   /** The one whose ground the worker has, so it can be lit again. */
   onCard: Picture | null;
   size: string;
+  /** Makes the picture of what is on show now: a late answer to an older body must not bring that one back. */
+  build: () => void;
 }
 
 function measure(host: HTMLElement, art: Element): Layout {
@@ -122,7 +129,8 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
       coming: null,
       key: "",
       onCard: null,
-      size: "",
+      size: `${host.clientWidth}x${host.clientHeight}`,
+      build: () => {},
     });
     const { stage } = art;
     const freeSky = (sky: CanvasImageSource) => {
@@ -136,10 +144,17 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
     forget();
     if (mode === "off") {
       stage.clear();
-      Object.assign(art, { shown: null, onCard: null, key: "" });
+      Object.assign(art, { shown: null, onCard: null, key: "", build: () => {} });
+      closeGround();
+      const sky = endSky();
+      if (sky) freeSky(sky);
       return;
     }
     const calm = mode === "calm";
+    if (calm) {
+      art.onCard = null;
+      closeGround();
+    }
     // Moving at all: the setting and Motion Full. It keeps turning while the game is in front.
     const moving = () => mode === "turning" && motionLevel() === "full";
     const seed = seedOf(system);
@@ -147,6 +162,8 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
     const wishes = plantWishes(plants);
     const style = landStyleOf(planetClass);
     let lit = 0;
+    /** The ground is to be lit again as soon as the one being drawn is here. */
+    let owed = false;
 
     /** Its land and its sky are both here: it takes the place of the one on show. */
     const present = (p: Picture) => {
@@ -156,14 +173,18 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
       art.shown = p;
       p.since = p.grows ? performance.now() : null;
       p.scene.step(moving() ? turnNow() : 0);
-      stage.show(p.layers, p.scene, motionLevel() === "off" ? 0 : before?.place === p.place ? REFIT_MS : FADE_MS);
+      // A window nobody sees draws no frames, so a fade would not end there: the old picture goes at once.
+      stage.show(p.layers, p.scene, motionLevel() === "off" || document.hidden || minimised() ? 0 : before?.place === p.place ? REFIT_MS : FADE_MS);
+      // Asked for while the sky still turned, its plants not up yet: nothing will grow them now.
+      if (p.grows && !moving()) relight(performance.now(), true);
     };
     /** A picture of its ground is here, or null: this computer cannot draw one after all. */
-    const gotGround = (p: Picture) => (picture: ImageBitmap | null) => {
+    const gotGround = (p: Picture) => (picture: ImageBitmap | null, id: number) => {
       const wanted = art.coming === p || art.shown === p;
       if (!picture) {
+        if (!wanted) return;
         art.key = "";
-        if (wanted) build();
+        art.build();
         return;
       }
       if (!wanted) {
@@ -171,8 +192,10 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
         return;
       }
       p.ground?.setGround(picture);
+      if (!p.hasGround) p.groundId = id;
       p.hasGround = true;
       present(p);
+      if (owed && art.shown === p) relight(performance.now(), true);
     };
 
     const build = () => {
@@ -196,7 +219,7 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
       const layers = document.createElement("div");
       const t0 = performance.now();
       const measured = () => performance.measure?.("edexo-header-art-land", { start: t0, end: performance.now() });
-      const common = { layers, geometry, place, hasSky: false, since: null };
+      const common = { layers, geometry, place, groundId: null, hasSky: false, since: null };
       let made: Picture;
       if (room) {
         const { w, h } = L;
@@ -208,11 +231,11 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
         art.coming = art.onCard = made;
         const got = gotGround(made);
         askGround(
-          { scene: { w, h, ...room, seed, plantSeed, style, look }, scale },
+          { scene: { w, h, ...room, seed, plantSeed, style, look }, scale, after: art.shown?.groundId ?? null },
           sunAt(geometry, moving() ? turnNow() : 0, made.ahead),
-          (picture) => {
+          (picture, id) => {
             measured();
-            got(picture);
+            got(picture, id);
           },
           grows ? 0 : undefined,
         );
@@ -232,6 +255,7 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
         present(made);
       });
     };
+    art.build = build;
     /** Lights the ground again where the star has moved to, and shows how far its plants have grown; `force`: at once. */
     const relight = (now: number, force = false) => {
       const p = art.shown;
@@ -239,7 +263,11 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
       if (!moving()) p.since = null;
       const grown = p.since === null ? GROWN_S : (now - p.since) / 1000;
       if (!force && now - lit < (p.since === null ? LIGHT_MS : GROW_MS)) return;
-      if (!askGround(null, sunAt(p.geometry, moving() ? turnNow() : 0, p.ahead), gotGround(p), grown)) return;
+      if (!askGround(null, sunAt(p.geometry, moving() ? turnNow() : 0, p.ahead), gotGround(p), grown)) {
+        owed ||= force;
+        return;
+      }
+      owed = false;
       lit = now;
       if (grown >= GROWN_S) p.since = null;
     };
@@ -288,12 +316,39 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
     };
     window.addEventListener(MOTION_EVENT, onMotion);
 
-    // Frames stop by themselves while the window is hidden; the loop stops when the sky stops turning.
+    /*
+      Nothing is drawn while nobody can see it: another tab in front (Main is not laid out then), the header scrolled
+      away, the window minimised. In the desktop app a minimised window still gets its frames, so it says so itself.
+    */
+    let onScreen = true;
+    const io =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver((list) => {
+            onScreen = list.at(-1)!.isIntersecting;
+            run();
+          });
+    io?.observe(host);
+    window.addEventListener(MINIMISED_EVENT, run);
+    /*
+      The graphics driver was restarted: the canvases come back empty, and the kept pictures may be blank. All of it is
+      made again. (The event does not bubble; caught on its way down to the canvas.)
+    */
+    const onRestored = () => {
+      const sky = forgetSky();
+      if (sky) freeSky(sky);
+      forget();
+      art.key = "";
+      schedule();
+    };
+    box.addEventListener("contextrestored", onRestored, true);
+
+    // The loop stops when the sky stops turning or is out of sight.
     let frame = 0;
     let last = 0;
     const tick = (now: number) => {
       frame = 0;
-      if (!moving()) return;
+      if (!moving() || !onScreen || minimised()) return;
       // A little early still counts, or a 60 Hz screen would skip every other frame; counted from when the last one
       // was due, so a 164 Hz screen averages 60 too, not 55.
       if (now - last >= STEP_MS - 2) {
@@ -303,9 +358,9 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
       }
       frame = requestAnimationFrame(tick);
     };
-    const run = () => {
-      if (!frame && moving()) frame = requestAnimationFrame(tick);
-    };
+    function run() {
+      if (!frame && moving() && onScreen && !minimised()) frame = requestAnimationFrame(tick);
+    }
     run();
 
     return () => {
@@ -313,6 +368,9 @@ export const HeaderArt = memo(function HeaderArt({ system, bodyKey, planetClass,
       cancelAnimationFrame(frame);
       ro.disconnect();
       mo.disconnect();
+      io?.disconnect();
+      window.removeEventListener(MINIMISED_EVENT, run);
+      box.removeEventListener("contextrestored", onRestored, true);
       window.removeEventListener(APP_THEME_EVENT, schedule);
       window.removeEventListener(MOTION_EVENT, onMotion);
     };

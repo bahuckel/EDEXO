@@ -20,9 +20,8 @@ interface MetalFileStatus {
 }
 
 /*
-  A metallicity file landed (this offer or Options → Download / update data): every chip asks again. The server lets
-  go of its tables when the file is in place, but the chip's own answer was keyed on the system and its scans only
-  (review 2026-12-05 night: it kept "No data" until the next jump).
+  A metallicity file landed (this offer or Options → Online data): every chip asks again. The server lets go of its
+  tables when the file is in place, but the chip's own answer is keyed on the system and its scans only.
 */
 let metalFileVersion = 0;
 const metalFileListeners = new Set<() => void>();

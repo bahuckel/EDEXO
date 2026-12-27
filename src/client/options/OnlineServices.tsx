@@ -243,7 +243,7 @@ export function OnlineServices({ snap }: { snap: AppSnapshot }) {
               open={open === s.id}
               onToggle={() => setOpen(open === s.id ? null : s.id)}
             >
-              {s.id === "edsm" ? <EdsmSettings receive={snap.lookups?.edsm !== false} fetching={snap.edsmAutoFetch} upload={snap.edsmUpload} /> : null}
+              {s.id === "edsm" ? <EdsmSettings receive={snap.lookups?.edsm !== false || now.api} fetching={snap.edsmAutoFetch} upload={snap.edsmUpload} /> : null}
             </ServiceRow>
           );
         })}

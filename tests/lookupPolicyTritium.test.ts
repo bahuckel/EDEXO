@@ -75,6 +75,19 @@ describe("Find Tritium", () => {
     expect(spansh).toHaveBeenCalledTimes(2);
   });
 
+  it("another choice in Options is asked again, not answered from the one before", async () => {
+    vi.stubEnv("EDEXO_API_URL", "http://127.0.0.1:9");
+    api.rings.mockResolvedValue([ring]);
+    api.sellers.mockResolvedValue([]);
+    const point = here();
+    setLookupMode("api-only");
+    await findTritium(point);
+    expect(spansh).not.toHaveBeenCalled();
+    setLookupMode("api-then-others");
+    await findTritium(point);
+    expect(spansh).toHaveBeenCalledTimes(2);
+  });
+
   it("the backup off: no Spansh, and a list EDEXO-API could not give says why", async () => {
     vi.stubEnv("EDEXO_API_URL", "http://127.0.0.1:9");
     setLookupMode("api-only");

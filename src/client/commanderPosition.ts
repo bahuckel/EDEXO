@@ -64,16 +64,17 @@ export function lyFrom(from: Place | null | undefined, to: Partial<Record<keyof 
  */
 export function useAfterJump(again: () => void, on: boolean): void {
   const at = useCommanderPosition(on);
-  const key = at ? `${at.x},${at.y},${at.z}` : null;
+  // Undefined before the first answer, null before the commander's first jump.
+  const key = at ? `${at.x},${at.y},${at.z}` : at;
   const seen = useRef(key);
   const run = useRef(again);
   run.current = again;
   useEffect(() => {
-    if (!on || key == null || key === seen.current) return;
-    const first = seen.current == null;
+    if (!on || key === undefined || key === seen.current) return;
+    const first = seen.current === undefined;
     seen.current = key;
-    // The first answer is the place the list was just measured from.
-    if (!first) run.current();
+    // The first answer is the place the list was just measured from. No place, then one: the first jump.
+    if (!first && key !== null) run.current();
   }, [key, on]);
 }
 

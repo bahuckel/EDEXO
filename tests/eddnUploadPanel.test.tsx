@@ -98,12 +98,18 @@ describe("Online data", () => {
       edsmUpload: { enabled: true, live: true, progress: null, ledger: { eventsAccepted: 0, lastRunAt: null, lastError: null } },
     });
     expect(["receive-spansh", "receive-edsm", "send-edsm"].map((id) => off.box(id)!.checked)).toEqual([true, false, true]);
-    // What belongs to Receive rests with it; what belongs to Send does not.
+    // EDEXO-API looks a system up on a jump without EDSM; with neither to ask that rests. What belongs to Send does not.
     await s!.click(s!.host.querySelector<HTMLElement>('[data-testid="service-edsm"] [aria-expanded]'));
-    const under = [...s!.host.querySelectorAll<HTMLInputElement>('.opt-edsm input[type="checkbox"]')];
-    expect(under.map((b) => [b.checked, b.disabled])).toEqual([[false, true], [true, false]]);
+    const under = () => [...s!.host.querySelectorAll<HTMLInputElement>('.opt-edsm input[type="checkbox"]')].map((b) => [b.checked, b.disabled]);
+    expect(under()).toEqual([[true, false], [true, false]]);
     await s!.click(off.box("receive-edsm"));
     expect(off.posts()).toEqual([["/api/settings/edsm-lookups", { enabled: true }]]);
+    await table({
+      lookups: { primary: "spansh", local: false, mode: "others-only", edsm: false },
+      edsmAutoFetch: { enabled: true, commanderName: "Someone", hasKey: true, keyHint: "abcd" },
+      edsmUpload: { enabled: true, live: true, progress: null, ledger: { eventsAccepted: 0, lastRunAt: null, lastError: null } },
+    });
+    expect(under()).toEqual([[false, true], [true, false]]);
   });
 
   it("greys EDEXO-API out while it is not answering, and keeps the choice made", async () => {

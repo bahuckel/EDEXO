@@ -9,7 +9,7 @@
  * EDEXO-API first while it is online (lookupPolicy.ts), Spansh for a list it can't give as Options allows; Spansh
  * alone while it is not answering.
  */
-import { askBothFor, edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
+import { askBothFor, edexoApiFirst, lookupMode, otherLookupsAllowed } from "./lookupPolicy.js";
 import { TtlCache } from "../shared/colonize/ttlCache.js";
 import { fetchJson, spanshGate } from "./colonize/httpGate.js";
 import { playerBuyPriceOf } from "../shared/colonize/marketPrice.js";
@@ -168,7 +168,8 @@ const betterRing = (x: TritiumRing, y: TritiumRing) => (y.hotspots > x.hotspots 
 const betterSeller = (x: TritiumSeller, y: TritiumSeller) => ((y.updatedAt ?? "") > (x.updatedAt ?? "") ? y : x);
 
 export async function findTritium(from: { x: number; y: number; z: number }, nowMs = Date.now()): Promise<TritiumResult> {
-  const key = `${Math.round(from.x)},${Math.round(from.y)},${Math.round(from.z)}`;
+  // Who is asked is part of the question: another choice in Options is another answer.
+  const key = `${Math.round(from.x)},${Math.round(from.y)},${Math.round(from.z)}|${lookupMode()}|${edexoApiFirst("hotspots")}|${edexoApiFirst("markets")}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const reference_coords = { x: from.x, y: from.y, z: from.z };

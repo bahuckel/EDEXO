@@ -16,7 +16,16 @@ const SCOPES: { value: Scope; label: string }[] = [
   { value: "all", label: "everything" },
 ];
 
-export function EdsmSettings({ receive, fetching, upload }: { receive: boolean; fetching: AppSnapshot["edsmAutoFetch"]; upload: AppSnapshot["edsmUpload"] }) {
+export function EdsmSettings({
+  receive,
+  fetching,
+  upload,
+}: {
+  /** EDSM or EDEXO-API may be asked: it is one of them that looks a system up on a jump. */
+  receive: boolean;
+  fetching: AppSnapshot["edsmAutoFetch"];
+  upload: AppSnapshot["edsmUpload"];
+}) {
   const [commanderName, setCommanderName] = useState("");
   const [apiKey, setApiKey] = useState("");
   /** The form open over a stored key, for a new one in its place. */
@@ -127,7 +136,7 @@ export function EdsmSettings({ receive, fetching, upload }: { receive: boolean; 
         </form>
       )}
 
-      <label className="options-toggle" title={!receive ? "Tick Receive first" : fetching.hasKey ? undefined : "Store your key first"}>
+      <label className="options-toggle" title={!receive ? "Tick Receive of EDEXO-API or EDSM first" : fetching.hasKey ? undefined : "Store your key first"}>
         <input
           type="checkbox"
           checked={fetching.enabled && receive}

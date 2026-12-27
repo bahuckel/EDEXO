@@ -156,7 +156,7 @@ const ago = (s: number) => (s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)
 function memoryLine(m: NonNullable<DiagnosticsInput["memory"]>): string {
   const g = m.galaxy;
   const galaxy = g.held.length
-    ? `galaxy data held (${g.held.join(", ")}), last used ${ago(g.lastUsedAgoS ?? 0)} ago (let go ${g.idleMin} min after the last use)`
+    ? `galaxy data kept if loaded (${g.held.join(", ")}), last used ${ago(g.lastUsedAgoS ?? 0)} ago (let go ${g.idleMin} min after the last use)`
     : g.lastUsedAgoS === null
       ? "galaxy data not loaded since start"
       : `galaxy data let go (last used ${ago(g.lastUsedAgoS)} ago)`;

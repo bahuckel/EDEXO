@@ -42,10 +42,11 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
   };
   /**
    * Auto-hydration on jump (§50). Enabled only when the toggle is on **and** the commander has
-   * stored their own EDSM key — the key is the consent, the toggle is the switch.
+   * stored their own EDSM key — the key is the consent, the toggle is the switch. With EDSM's Receive box empty
+   * EDEXO-API is still asked, while it can be.
    */
   const edsmAutoFetcher = new EdsmAutoFetcher({
-    isEnabled: () => store.edsmAutoFetchEnabled && edsmAllowed() && readEdsmCredentials() !== null,
+    isEnabled: () => store.edsmAutoFetchEnabled && (edsmAllowed() || edexoApiFirst("bodies")) && readEdsmCredentials() !== null,
     needsHydration: (systemAddress, arrived) =>
       /*
        * On arrival the system is in the journal, so not knowing it means something is off and we

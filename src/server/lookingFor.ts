@@ -12,9 +12,9 @@ import { fits, goodsSymbol, isArmour, MOUNTS, type LookingForDTO, type LookingFo
 import { TtlCache } from "../shared/colonize/ttlCache.js";
 import { playerBuyPriceOf } from "../shared/colonize/marketPrice.js";
 import { fetchJson, spanshGate } from "./colonize/httpGate.js";
-import { edexoApiSellers } from "./edexoApiReads.js";
+import { edexoApiSellers, MARKETS_WITHIN_LY } from "./edexoApiReads.js";
 import { errorText } from "./errorText.js";
-import { askBothFor, edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
+import { askBothFor, edexoApiFirst, lookupMode, otherLookupsAllowed } from "./lookupPolicy.js";
 import { mergeNearest, padOf } from "./tritiumSearch.js";
 
 const STATIONS_SEARCH = "https://spansh.co.uk/api/stations/search";
@@ -141,7 +141,9 @@ async function askSpansh(q: LookingForQuery, from: Point): Promise<LookingForRow
 async function askEdexoApi(q: LookingForQuery, from: Point): Promise<LookingForRow[] | undefined> {
   const symbol = goodsSymbol(q.name);
   if (!symbol) return undefined;
-  const sellers = await edexoApiSellers(symbol, from, { limit: LIMIT * 2, carriers: q.carriers, minStock: q.minStock, maxAgeDays: oldest(q) }).catch(() => undefined);
+  // It knows no pad nor distance from arrival to pick by: more of them, for what is picked out below.
+  const limit = q.pad || q.maxLs ? 100 : LIMIT;
+  const sellers = await edexoApiSellers(symbol, from, { limit, carriers: q.carriers, minStock: q.minStock, maxAgeDays: oldest(q) }).catch(() => undefined);
   return sellers
     ?.filter((s) => padFits(s.pad, q.pad) && (!q.maxLs || (s.distanceLs != null && s.distanceLs <= q.maxLs)))
     .map(({ supply, price, ...s }) => ({ ...s, offers: [{ label: "", price }], stock: supply }));
@@ -153,7 +155,9 @@ const newer = (a: LookingForRow, b: LookingForRow) => ((b.updatedAt ?? "") > (a.
 
 export async function lookFor(q: LookingForQuery, at: Point): Promise<LookingForDTO> {
   const from = { x: at.x, y: at.y, z: at.z };
-  const key = JSON.stringify([q, Math.round(from.x), Math.round(from.y), Math.round(from.z)]);
+  // Who is asked is part of the question: another choice in Options is another answer.
+  const apiAsked = q.kind === "goods" && edexoApiFirst("markets");
+  const key = JSON.stringify([q, Math.round(from.x), Math.round(from.y), Math.round(from.z), apiAsked, lookupMode()]);
   const hit = cache.get(key);
   if (hit) return hit;
   const errors: string[] = [];
@@ -164,16 +168,19 @@ export async function lookFor(q: LookingForQuery, at: Point): Promise<LookingFor
     });
   let api: LookingForRow[] | undefined;
   let other: LookingForRow[] = [];
-  if (q.kind !== "goods" || !edexoApiFirst("markets")) other = await spansh();
+  let withinLy: number | null = null;
+  if (!apiAsked) other = await spansh();
   else if (askBothFor("markets")) [api, other] = await Promise.all([askEdexoApi(q, from), spansh()]);
   else {
     api = await askEdexoApi(q, from);
-    if (!api && otherLookupsAllowed("markets")) other = await spansh();
-    else if (!api) errors.push("EDEXO-API could not be asked for it, and Spansh is switched off (Options › Online data).");
+    // An empty list is its word only for as far as it looks: further out Spansh is asked, where Options allows.
+    if (!api?.length && otherLookupsAllowed("markets")) other = await spansh();
+    else if (api) withinLy = MARKETS_WITHIN_LY;
+    else errors.push("EDEXO-API could not be asked for it, and Spansh is switched off (Options › Online data).");
   }
   const rows = mergeNearest(api ?? [], other, rowKey, newer, LIMIT);
   const gave = (list: readonly LookingForRow[]) => rows.some((r) => list.includes(r));
-  const result: LookingForDTO = { from, rows, sources: [...(gave(api ?? []) ? (["EDEXO-API"] as const) : []), ...(gave(other) ? (["Spansh"] as const) : [])], errors };
+  const result: LookingForDTO = { from, rows, withinLy, sources: [...(gave(api ?? []) ? (["EDEXO-API"] as const) : []), ...(gave(other) ? (["Spansh"] as const) : [])], errors };
   if (!errors.length) cache.set(key, result);
   return result;
 }

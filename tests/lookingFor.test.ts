@@ -142,6 +142,31 @@ describe("who is asked", () => {
     expect(spansh).not.toHaveBeenCalled();
   });
 
+  it("goods: says how far EDEXO-API looked, and asks Spansh further out when it found none", async () => {
+    sellers.mockResolvedValue([api("Close", 1)]);
+    setFrontsFromHealth({ fronts: { markets: "whole" } });
+    expect((await lookFor(query({}), here())).withinLy).toBe(500);
+    sellers.mockResolvedValue([]);
+    const further = await lookFor(query({}), here());
+    expect([further.rows.map((x) => x.station), further.withinLy]).toEqual([["Near"], null]);
+    spansh.mockClear();
+    setLookupMode("api-only");
+    const none = await lookFor(query({}), here());
+    expect([none.rows, none.withinLy, spansh.mock.calls.length]).toEqual([[], 500, 0]);
+  });
+
+  it("goods: takes more from EDEXO-API when some are picked out here, and another choice in Options is another question", async () => {
+    sellers.mockResolvedValue([api("Close", 1)]);
+    setLookupMode("api-only");
+    const point = here();
+    await lookFor(query({}), point);
+    await lookFor(query({ maxLs: 1000 }), point);
+    expect(sellers.mock.calls.map((c) => c[2].limit)).toEqual([20, 100]);
+    expect(spansh).not.toHaveBeenCalled();
+    setLookupMode("others-only");
+    expect((await lookFor(query({}), point)).sources).toEqual(["Spansh"]);
+  });
+
   it("ships and modules: Spansh alone, whatever Options says, for only it knows", async () => {
     setLookupMode("api-only");
     spansh.mockResolvedValue({ results: [station("Yard", { ships: [{ name: "Anaconda", price: 146_969_450 }] })] });

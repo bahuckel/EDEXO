@@ -70,6 +70,8 @@ export function registerCommunityRoutes(app: express.Express, opts: HttpServerOp
       return;
     }
     const r = opts.setEdsmCredentials(commanderName, apiKey);
+    // The page learns from a snapshot that there is a key now.
+    if (r.ok) opts.scheduleBroadcast?.();
     // The key is never echoed back, not even on success — the status shape carries a four-character
     // hint and nothing more.
     res.status(r.ok ? 200 : 400).json(r);

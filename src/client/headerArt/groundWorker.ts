@@ -12,6 +12,8 @@ export interface GroundJob {
   scene?: GroundScene;
   /** Canvas pixels per header pixel. */
   scale?: number;
+  /** The ground on show meanwhile: its plants that stay where they were do not grow again. */
+  after?: number | null;
   sun: SunAt;
   /** Seconds since its plants began to grow; without it they are grown. */
   grown?: number;
@@ -24,13 +26,13 @@ export interface GroundDone {
 const scope = self as unknown as { onmessage: ((e: MessageEvent<GroundJob>) => void) | null; postMessage(m: GroundDone, transfer: Transferable[]): void };
 
 let light: GroundLight | null = null;
-let last: { scene: GroundScene; scale: number } | null = null;
+let last: { id: number; after: number | null; scene: GroundScene; scale: number } | null = null;
 let shown: GroundScene | null = null;
-/** The plants of the ground before this one: those that stay where they were do not grow again. */
-let stood: Stand[] = [];
+/** The plants of the newest ground and of the one on show before it, by the job each was made for. */
+let stood = new Map<number, Stand[]>();
 
 function picture(job: GroundJob): ImageBitmap | null {
-  if (job.scene) last = { scene: job.scene, scale: job.scale ?? 1 };
+  if (job.scene) last = { id: job.id, after: job.after ?? null, scene: job.scene, scale: job.scale ?? 1 };
   if (!last) return null;
   // The graphics driver was restarted or took the context away: everything on it is gone, so it is opened again.
   if (!light || light.lost()) {
@@ -40,8 +42,12 @@ function picture(job: GroundJob): ImageBitmap | null {
   if (!light) return null;
   if (shown !== last.scene) {
     const mesh = buildGround(last.scene);
-    light.load(mesh, last.scene.look, last.scale, plantStarts(mesh.stands, stood));
-    stood = mesh.stands;
+    const before = last.after === null ? undefined : stood.get(last.after);
+    // This ground again, on a new context: its plants stand already.
+    light.load(mesh, last.scene.look, last.scale, plantStarts(mesh.stands, stood.get(last.id) ?? before ?? []));
+    // A ground that was never shown is not what the next one follows.
+    stood = new Map([[last.id, mesh.stands]]);
+    if (before) stood.set(last.after!, before);
     shown = last.scene;
   }
   light.draw(job.sun, job.grown);

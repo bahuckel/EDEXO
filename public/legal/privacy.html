@@ -75,11 +75,14 @@
           them on (the default), EDEXO-API is asked first, and Spansh and EDSM only when it cannot be reached, beside
           it where it says its data is still thin, and for the body details it does not keep yet. EDEXO-API switched
           off is asked nothing but its service check. When EDEXO-API has no record of a system, that is the answer:
-          Spansh and EDSM are not asked in its place. One of EDEXO-API and Spansh stays on.
+          Spansh and EDSM are not asked in its place. One of EDEXO-API and Spansh stays on. Spansh switched off is no
+          longer asked beside EDEXO-API, but still in its place while EDEXO-API cannot be reached.
         </p>
         <p>
-          <strong>EDSM</strong> switched off under <em>Receive</em> is asked nothing at all, with one exception: your
-          wing&rsquo;s cargo in Colonize, when you ask for it. Sending to EDSM is a switch of its own. What only
+          <strong>EDSM</strong> switched off under <em>Receive</em> is asked for no system, body or route. Two things
+          stay, each with a switch of its own: your wing&rsquo;s cargo in Colonize, when you ask for it or have ticked
+          <em>Ask EDSM when the wing changes</em>, and sending to EDSM, which first fetches EDSM&rsquo;s list of the
+          events it does not want, about once a day. What only
           <strong>Spansh</strong> can answer is asked of it whatever its switch says: the Wolf-Rayet check, the carrier
           check, a pasted Spansh route, the ships and modules under <em>Looking for</em>, and Colonize's sellers,
           carriers and sites.
@@ -152,11 +155,13 @@
           </li>
           <li>
             <strong>Looking for &mdash; EDEXO-API and Spansh.</strong> Picking a commodity, a ship or a module under
-            <em>Looking for</em> in Carriers &amp; Stations or the galaxy map sends its name, the filters you set and a
-            position &mdash; the system you picked, or your ship&rsquo;s current coordinates &mdash; to find the nearest
-            stations selling it: a commodity to EDEXO-API and Spansh as <em>Look-ups</em> say, a ship or a module to
-            Spansh, the only one that knows. While that tab is in front it asks again when you jump. Nothing about you
-            is sent; answers are kept for 10 minutes.
+            <em>Looking for</em> in Carriers &amp; Stations or the galaxy map (or opening it again with your last pick
+            still there, or picking another system on the map) sends its name, the filters you set and a position
+            &mdash; the system you picked, or your ship&rsquo;s current coordinates &mdash; to find the nearest
+            stations selling it: a commodity to EDEXO-API and Spansh as <em>Look-ups</em> say, and to Spansh too when
+            EDEXO-API finds none within its 500 light years; a ship or a module to Spansh, the only one that knows.
+            While that tab is in front it asks again when you jump. Nothing about you is sent; answers are kept for 10
+            minutes.
           </li>
           <li>
             <strong>Boxels, route lists and Known bodies &mdash; EDEXO-API</strong> (Spansh as
@@ -177,7 +182,7 @@
           <li>
             <strong>Raw materials nearby &mdash; Spansh.</strong> <em>Find nearby bodies</em> in Engineering's shopping
             list sends each missing element's name with your ship's coordinates to Spansh, for landable bodies that
-            carry it; kept for 10 minutes. With Spansh switched off it is not asked.
+            carry it; kept for 10 minutes. With Spansh switched off it is not asked, unless EDEXO-API cannot be reached.
           </li>
           <li>
             <strong>Routes &mdash; Spansh.</strong> Reading a Spansh route you pasted a link of asks Spansh for that
@@ -222,9 +227,8 @@
           <li>
             <strong>Data check &mdash; GitHub and EDAstro</strong> (api.github.com, github.com, edastro.com). Once
             each time the app starts (about 20 seconds in), about once an hour while it stays open, and again when you
-            open <em>Options &rarr; Download / update data</em> or the data icon beside the service pills, the app asks
-            this project&rsquo;s
-            <em>galaxy-index</em> release for its files&rsquo; sizes and dates, and EDAstro whether its carrier list
+            open <em>Download / update data</em> under <em>Options &rarr; Online data</em> or the data icon beside the
+            service pills, the app asks this project&rsquo;s <em>galaxy-index</em> release for its files&rsquo; sizes and dates, and EDAstro whether its carrier list
             and codex file changed (it asks for their dates only, nothing is downloaded). Nothing is downloaded until
             you press <em>Update</em>; nothing about you is sent; the app&rsquo;s version is in the request&rsquo;s
             <em>User-Agent</em>.

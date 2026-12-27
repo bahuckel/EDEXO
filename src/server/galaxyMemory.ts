@@ -43,7 +43,8 @@ function arm(): void {
   timer = null;
   const used = [...caches.values()].flatMap((c) => (c.usedAt === null ? [] : [c.usedAt]));
   if (!used.length) return;
-  timer = setTimeout(letGoIdle, Math.max(1, Math.min(...used) + idleMs() - Date.now()));
+  // At most what a timer can hold (24 days): a longer wait would run at once, again and again.
+  timer = setTimeout(letGoIdle, Math.min(2 ** 31 - 1, Math.max(1, Math.min(...used) + idleMs() - Date.now())));
   // Never the reason a process stays alive (a CLI run, a test).
   (timer as { unref?: () => void }).unref?.();
 }
@@ -78,7 +79,7 @@ export function releaseGalaxyMemory(): void {
   arm();
 }
 
-/** For the perf log, Copy diagnostics and tests. `held`: the ones in use, or used so lately that they are kept. */
+/** For the perf log, Copy diagnostics and tests. `held`: the ones whose clock runs; one of them may not be loaded. */
 export function galaxyMemoryState(): {
   lastTouch: number;
   releasedCount: number;

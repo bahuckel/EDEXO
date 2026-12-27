@@ -6,7 +6,8 @@ import type { GroundScene } from "./ground3d";
 import type { SunAt } from "./groundGl";
 import type { GroundDone, GroundJob } from "./groundWorker";
 
-type Done = (picture: ImageBitmap | null) => void;
+/** `id`: the ground this picture is of, to name it as the one on show when the next is asked for. */
+type Done = (picture: ImageBitmap | null, id: number) => void;
 interface Ask {
   job: GroundJob;
   done: Done;
@@ -34,7 +35,14 @@ function giveUp(): void {
   worker = null;
   const waiting = [now, next];
   now = next = null;
-  for (const a of waiting) a?.done(null);
+  for (const a of waiting) a?.done(null, a.job.id);
+}
+
+/** Nobody shows it for now (the picture is Off or Calm): its worker and all it holds on the graphics card go. */
+export function closeGround(): void {
+  worker?.terminate();
+  worker = null;
+  now = next = null;
 }
 
 function open(): void {
@@ -49,7 +57,7 @@ function open(): void {
       }
       const was = now;
       now = null;
-      if (was && was.job.id === e.data.id) was.done(picture);
+      if (was && was.job.id === e.data.id) was.done(picture, was.job.id);
       else picture.close();
       send();
     };
@@ -60,16 +68,18 @@ function open(): void {
 }
 
 /**
- * Asks for a new ground (`scene`) or for the last one in the star's new light, `grown` seconds after its plants began to
- * grow (without it: grown). `done` gets the picture, or null when this computer cannot draw it. The last ground again,
- * asked for while anything is still being drawn, is left out (false): the next one comes.
+ * Asks for a new ground (`scene`; `after` is the one on show) or for the last one in the star's new light, `grown`
+ * seconds after its plants began to grow (without it: grown). `done` gets the picture, or null when this computer cannot
+ * draw it. The last ground again, asked for while anything is still being drawn, is left out (false): the next one comes.
  */
-export function askGround(what: { scene: GroundScene; scale: number } | null, sun: SunAt, done: Done, grown?: number): boolean {
+export function askGround(what: { scene: GroundScene; scale: number; after: number | null } | null, sun: SunAt, done: Done, grown?: number): boolean {
+  // The last ground again, and there is none: its worker was let go.
+  if (!what && !worker && !never) return false;
+  open();
   if (never) {
-    done(null);
+    done(null, 0);
     return true;
   }
-  open();
   if (!what && (now || next)) return false;
   next = { job: { id: ++ids, sun, grown, ...(what ?? {}) }, done };
   send();
