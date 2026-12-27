@@ -3,7 +3,9 @@
  * mass, as the Boxels table's dice columns have them (client/boxel/boxelColumns.tsx), real values first (owner
  * 2026-12-10: "Real first. Dice backup"):
  * - age: his scan of the arrival star, else the system's age path from its dice (window / young / old);
- * - bodies: the FSS's count (his honk, kept after a sale), else what systems with its dice hold (shared/planetOdds.ts);
+ * - bodies: the FSS's count (his honk, kept after a sale), else what systems with its dice hold, how many have none and
+ *   what the rest hold (shared/planetOdds.ts), by its star, metallicity and age (mass codes d and e) and by the systems
+ *   of its boxel he has honked;
  * - metallicity: the boxel's, as the System card's chip reads it (server/systemMetal.ts: his scans, else the files);
  * - birth mass: the arrival star's, from the dice only (a scan gives the star's mass now, not at birth);
  * - biology, and an Earth-like, water or ammonia world: how often a system like it holds one (server/systemHolds.ts), by
@@ -16,13 +18,27 @@
  * Asked by the HUD once per next system, only while the option is on: nothing here runs per snapshot.
  */
 import type { GameStateStore } from "./gameState.js";
-import { parseBoxel } from "../shared/boxel.js";
+import { boxelIndexOf, parseBoxel, type PredictedStarDTO } from "../shared/boxel.js";
 import { inInnerGap } from "../shared/heavyStarGap.js";
 import { boxelFrame } from "../shared/stellarPlacement.js";
-import { boxelFrameFor } from "./boxelPositions.js";
+import { boxelFrameFor, PREDICT_MAX_NUMBER } from "./boxelPositions.js";
+import { boxelStarSet } from "./boxelStars.js";
+import { ageClassLine, ageClassOfScan, holdsByAge } from "../shared/systemAgeClass.js";
+import type { MassCode } from "../shared/boxelAdvice.js";
+import type { ArrivalStarScan } from "../shared/stellarScoop.js";
 import { systemDiceOf, AGE_PATH_TEXT } from "../shared/systemDice.js";
-import { expectedBodies, planetMixOf, planetOddsOf, planetOddsWords, withHolds, type PlanetOdds } from "../shared/planetOdds.js";
-import { METAL_LEVEL_SHORT, withMetal, type MetalLevel } from "../shared/metallicity.js";
+import {
+  bodiesOrNone,
+  knownBodiesOf,
+  planetOddsKnowing,
+  planetOddsOf,
+  planetOddsWords,
+  predictedMixWeights,
+  sharpenByBoxel,
+  withHolds,
+  type KnownBodies,
+} from "../shared/planetOdds.js";
+import { METAL_LEVEL_SHORT, type BoxelMetal, type MetalLevel } from "../shared/metallicity.js";
 import { biologyTitle, holdsBand, holdsLeft, holdsOdds, TECTONICAS_NAMED, worldsTitle, type HoldKey, type SystemHolds } from "../shared/systemHolds.js";
 import { notableKindFor } from "../shared/notices.js";
 import { bodyKey } from "../shared/bodyKey.js";
@@ -210,11 +226,65 @@ function scannedSoFar(store: GameStateStore, address: number): { seen: number; s
   return { seen: ids.size, stars: stars.size, found: [...found] };
 }
 
+/** What he knows of a system's boxel: his arrival star scans, the main stars known, and the bodies he honked. */
+interface BoxelSeen {
+  prefix: string;
+  /** This system's number, and the highest known. */
+  index: number;
+  upTo: number;
+  scans: Map<number, ArrivalStarScan>;
+  stars: Map<number, string>;
+  honked: { n: number; address: number; bodies: number }[];
+}
+function boxelSeen(store: GameStateStore | null, name: string): BoxelSeen | null {
+  const b = parseBoxel(name);
+  if (!b || b.index == null || b.index > PREDICT_MAX_NUMBER) return null;
+  const seen: BoxelSeen = { prefix: b.prefix, index: b.index, upTo: b.index, scans: new Map(), stars: new Map(), honked: [] };
+  for (const [addr, system] of store?.visitedSystems ?? []) {
+    const n = boxelIndexOf(system, b.prefix);
+    if (n == null || n > PREDICT_MAX_NUMBER) continue;
+    const bodies = store!.systemBodyCount(addr);
+    if (bodies && n !== b.index) seen.honked.push({ n, address: addr, bodies });
+    const scan = arrivalStarScan(store!, addr);
+    if (scan) seen.scans.set(n, scan);
+    const cls = scan?.starType ?? store!.systemStarClass.get(addr);
+    if (cls) seen.stars.set(n, cls);
+    if (cls || bodies) seen.upTo = Math.max(seen.upTo, n);
+  }
+  return seen;
+}
+
+/**
+ * The boxel's main stars as its dice foretell them, with how young each system is, as the Boxels table has them: from
+ * his scans there and the stars known, `star` (this system's own) among them. Null where they cannot be told.
+ */
+function foretoldStars(
+  seen: BoxelSeen,
+  star: string | null,
+  here: { name: string; pos: readonly [number, number, number] } | null,
+): ReadonlyMap<number, PredictedStarDTO> | null {
+  const known = star ? new Map(seen.stars).set(seen.index, star) : seen.stars;
+  return boxelStarSet(seen.prefix, seen.upTo, here, seen.scans, known)?.stars ?? null;
+}
+
+/** The systems of its boxel he honked, each against what was to be expected of it: boxels hold alike. */
+function honkedAround(seen: BoxelSeen | null, code: string, metal: BoxelMetal | null, stars: ReadonlyMap<number, PredictedStarDTO> | null): KnownBodies[] {
+  const out: KnownBodies[] = [];
+  for (const { n, address, bodies } of seen?.honked ?? []) {
+    const odds = planetOddsOf(code, BigInt(address));
+    const foretold = stars?.get(n);
+    const at = { star: seen!.stars.get(n) ?? null, predicted: foretold && predictedMixWeights(foretold), metal, age: foretold?.ageClass };
+    if (odds) out.push(knownBodiesOf(code, { odds, bodies, hasGasGiant: null }, at));
+  }
+  return out;
+}
+
 /** One of the chances as a cell; none for a kind he has found there already. */
 function holdsCell(h: SystemHolds, k: HoldKey, title: string): NextJumpDiceCell | null {
   if (h.found?.includes(k)) return null;
   const band = holdsBand(h, k);
-  return { text: holdsOdds(h[k]), title, from: "dice", ...(band ? { band } : {}) };
+  const age = h.age ? ageClassLine(h.age) : "";
+  return { text: holdsOdds(h[k]), title: age ? `${title}\n${age}` : title, from: "dice", ...(band ? { band } : {}) };
 }
 
 export function nextJumpDice(
@@ -250,9 +320,19 @@ export function nextJumpDice(
   const tally = store && addr != null ? systemBodyTally(store, addr) : null;
   const total = tally?.total ?? null;
   const honk = store && addr != null ? store.fssDiscoveryScanBySystem.get(addr) : null;
-  const whole = at && !(total != null && tally!.scanned >= total)
-    ? systemHoldsOf(at.code, at.address, { star, metal: m.metal?.metal ?? null, bodies: total ?? others?.bodies ?? null, nonBodies: honk && honk.bodyCount === total ? honk.nonBodies : null })
+  const counted = total ?? others?.bodies ?? null;
+  // Not honked: how young it is moves what it holds (d and e), and its foretold star says its kind where none is known.
+  const realAge = scan?.age != null && scan.age >= 0 ? scan.age : (others?.age ?? null);
+  const aged = at && (at.code === "d" || at.code === "e");
+  const seen = at && counted == null ? boxelSeen(store, name) : null;
+  const stars = seen && (!star || (aged && (realAge == null || seen.honked.length))) ? foretoldStars(seen, star, here) : null;
+  const foretold = stars?.get(seen!.index);
+  const ageClass = aged ? (realAge != null ? ageClassOfScan(realAge) : (foretold?.ageClass ?? null)) : null;
+  const likely = !star && foretold ? predictedMixWeights(foretold) : undefined;
+  const plain = at && !(total != null && tally!.scanned >= total)
+    ? systemHoldsOf(at.code, at.address, { star, predicted: likely, metal: m.metal?.metal ?? null, bodies: counted, nonBodies: honk && honk.bodyCount === total ? honk.nonBodies : null })
     : null;
+  const whole = plain ? holdsByAge(plain, at!.code as MassCode, ageClass) : null;
   // Honked and scanned in part: the chance of the bodies left.
   const holds = whole && total != null ? holdsLeft(whole, scannedSoFar(store!, addr!)) : whole;
   if (total != null && total > 0) {
@@ -260,12 +340,12 @@ export function nextJumpDice(
   } else if (others?.bodies != null) {
     bodies = { text: `${others.bodies}`, title: `Bodies in the system as a honk counted them, from ${others.whereBodies}`, from: "others" };
   } else if (odds) {
-    // Planets or none by its main star, both moved by the boxel's metallicity, as the Boxels table has them.
-    const mix = planetMixOf(at!.code, star);
-    const own: PlanetOdds = mix ? { ...odds, mix } : odds;
-    const moved = withHolds(m.metal ? withMetal(own, at!.code, m.metal.metal) : own, holds);
+    // By its main star, the boxel's metallicity, its age and the boxel's systems he honked, as the Boxels table has them.
+    const metal = m.metal?.metal ?? null;
+    const own = withHolds(planetOddsKnowing(odds, at!.code, { star, predicted: likely, metal, age: ageClass }), holds);
+    const moved = sharpenByBoxel(own, honkedAround(seen, at!.code, metal, stars), false, at!.code);
     const w = planetOddsWords(moved, holds);
-    bodies = { text: `≈ ${Math.round(expectedBodies(moved))}`, title: `${w.title}\n(the system's dice; not honked yet)`, from: "dice" };
+    bodies = { text: bodiesOrNone(moved), title: `${w.title}\n(the system's dice; not honked yet)`, from: "dice" };
   }
 
   let metal: NextJumpDiceCell | null = null;

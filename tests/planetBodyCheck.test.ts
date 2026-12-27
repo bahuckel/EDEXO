@@ -35,6 +35,16 @@ describe("the body count check", () => {
     expect(out[0]).toMatchObject({ n: 1, boxel: 1, shown: 11.1 });
   });
 
+  it("takes the age its dice tell, for the system and its neighbours alike", () => {
+    const young = { cls: "veryYoung", age: 5 } as const;
+    const [plain] = checkBoxelBodies("e", [sys(1, 3)]);
+    const [aged] = checkBoxelBodies("e", [{ ...sys(1, 3), age: young }]);
+    expect(aged!.shown).toBeLessThan(plain!.shown);
+    // Neighbours as bare as their age has them move nothing.
+    const others = [2, 3, 4].map((n) => ({ ...sys(n, aged!.shown, false), age: young }));
+    expect(checkBoxelBodies("e", [{ ...sys(1, 3), age: young }, ...others])[0]!.shown).toBeCloseTo(aged!.shown, 1);
+  });
+
   it("expects the mixture's count where there is one (planets or none)", () => {
     expect(expectedBodies({ bodies: 10, mix: { planetShare: 0.5, withPlanets: 16, without: 2, from: "star" } })).toBe(9);
     expect(expectedBodies({ bodies: 10 })).toBe(10);

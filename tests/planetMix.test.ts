@@ -4,8 +4,8 @@
  * main star seen or predicted (shared/planetOdds.ts planetMixOf; table shared/planetMixTable.ts).
  */
 import { describe, expect, it } from "vitest";
-import { mixGroupOf, planetMixOf, planetOddsOf, planetOddsWords, predictedMixWeights, sharpenByBoxel } from "../src/shared/planetOdds.js";
-import { PLANET_MIX } from "../src/shared/planetMixTable.js";
+import { bodiesOrNone, mixGroupOf, planetMixOf, planetOddsOf, planetOddsWords, predictedMixWeights, sharpenByBoxel } from "../src/shared/planetOdds.js";
+import { PLANET_MIX, PLANET_MIX_DICE } from "../src/shared/planetMixTable.js";
 
 describe("planets or none", () => {
   it("names a main star's group", () => {
@@ -39,6 +39,35 @@ describe("planets or none", () => {
     ]);
     expect(predictedMixWeights({ cls: "F", right: 0.9, stage: "neutron" })).toEqual([{ group: "neutron", share: 0.9 }]);
     expect(predictedMixWeights({ cls: "F", right: 0.9, alive: 0.5 })).toEqual([{ group: "F", share: 0.45 }]);
+  });
+
+  it("reads the system's own dice too in mass codes e to g, by star and without one", () => {
+    const e = PLANET_MIX_DICE.e!;
+    expect(planetMixOf("e", "B", undefined, { path: "young", third: "middle" })).toMatchObject({ planetShare: e.B!.young[1]![1], withPlanets: e.B!.young[1]![2], from: "star" });
+    expect(planetMixOf("e", null, undefined, { path: "A", third: "heavy" })).toMatchObject({ planetShare: e.all!.A[2]![1], from: "code" });
+    // f and g: the path alone. A star without a row there keeps its own.
+    expect(planetMixOf("g", "O", undefined, { path: "A" })!.planetShare).toBe(PLANET_MIX_DICE.g!.O!.A[0]![1]);
+    expect(planetMixOf("e", "K_OrangeGiant", undefined, { path: "A", third: "light" })!.planetShare).toBe(PLANET_MIX.e!.giant![1]);
+    // The odds carry the dice there, and only there.
+    expect(planetOddsOf("e", 4n)!.born?.third).toBeDefined();
+    expect(planetOddsOf("g", 6n)!.born).toEqual({ path: expect.any(String) });
+    expect(planetOddsOf("d", 3n)!.born).toBeUndefined();
+    // Every row of the table is whole: the three paths, thirds in e, shares between 0 and 1.
+    for (const [code, groups] of Object.entries(PLANET_MIX_DICE))
+      for (const paths of Object.values(groups))
+        for (const path of ["A", "young", "old"] as const) {
+          expect(paths[path]).toHaveLength(code === "e" ? 3 : 1);
+          for (const [, share, withPlanets, without] of paths[path]) {
+            expect(share).toBeGreaterThan(0);
+            expect(share).toBeLessThan(1);
+            expect(withPlanets).toBeGreaterThan(without);
+          }
+        }
+  });
+
+  it("the HUD's and the System card's cell: the bodies when there are planets, and how many have none", () => {
+    expect(bodiesOrNone({ bodies: 11.8, mix: { planetShare: 0.72, withPlanets: 15.6, without: 2.2, from: "code" } })).toBe("≈ 16 · 28 % none");
+    expect(bodiesOrNone({ bodies: 11.8 })).toBe("≈ 12");
   });
 
   it("says it in the cell and the hover, and the boxel's departure goes to the systems with planets", () => {

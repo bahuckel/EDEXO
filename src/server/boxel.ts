@@ -29,14 +29,15 @@ import { metalHeliumShare, withMetal, type BoxelMetal } from "../shared/metallic
 import {
   bodyCheckSummary,
   checkBoxelBodies,
-  planetMixOf,
+  knownBodiesOf,
+  planetOddsKnowing,
   predictedMixWeights,
   sharpenByBoxel,
   withHolds,
   type BodyCheckSystem,
 } from "../shared/planetOdds.js";
 import { sharpenBioByBoxel } from "../shared/bioByAgePath.js";
-import { bioOddsByAge, holdsByAge, planetOddsByAge } from "../shared/systemAgeClass.js";
+import { bioOddsByAge, holdsByAge } from "../shared/systemAgeClass.js";
 import type { HoldsAt } from "./systemHolds.js";
 import type { SystemHolds } from "../shared/systemHolds.js";
 import type { MassCode } from "../shared/boxelAdvice.js";
@@ -319,9 +320,8 @@ export function boxelTable(opts: {
         heliumGg = share;
       }
     }
-    // Planet odds moved by the boxel's metallicity (shared/metallicity.ts), before the boxel's known systems sharpen.
-    const metalOf = <T extends NonNullable<BoxelTableRowDTO["planetOdds"]>>(o: T): T =>
-      metal && boxelCode ? (withMetal(o, boxelCode, metal) as T) : o;
+    // How young a system is (shared/systemAgeClass.ts), by its dice and the boxel's age window: mass codes d and e only.
+    const ageOf = (n: number) => predictedStars?.get(n)?.ageClass ?? null;
     const diceOf = opts.dice?.(b) ?? null;
     const catalogueNs = opts.catalogue?.(b) ?? null;
     const here = opts.here ?? null;
@@ -483,9 +483,10 @@ export function boxelTable(opts: {
       if (planetsOf && !flown && !row.bodies) {
         const planets = planetsOf(n);
         if (planets) {
-          // Planets or none, by the main star seen (index, route) or predicted (owner 2026-12-02).
-          const mix = boxelCode ? planetMixOf(boxelCode, row.mainStar, row.predictedStar ? predictedMixWeights(row.predictedStar) : undefined) : null;
-          row.planetOdds = withHolds(metalOf(mix ? { ...planets, mix } : planets), row.holds);
+          // Planets or none, by the main star seen (index, route) or predicted, the boxel's metallicity and its age.
+          const predicted = row.predictedStar ? predictedMixWeights(row.predictedStar) : undefined;
+          const own = boxelCode ? planetOddsKnowing(planets, boxelCode, { star: row.mainStar, predicted, metal, age: ageOf(n) }) : planets;
+          row.planetOdds = withHolds(own, row.holds);
         }
       }
       // A helium-rich boxel: how often such a system has a helium-rich gas giant, with its own gas giant chance.
@@ -528,7 +529,8 @@ export function boxelTable(opts: {
         const total = r.bodies?.total;
         if (total == null || !(r.from === "lookup" || (r.from === "journal" && (r.bodies?.scanned ?? 0) >= total))) continue;
         const own = planetsOf(r.n);
-        const odds = own ? withHolds(metalOf(own), holdsOf?.(r.n, { star: r.mainStar, metal })) : null;
+        const moved = own && metal && boxelCode ? withMetal(own, boxelCode, metal) : own;
+        const odds = moved ? withHolds(moved, holdsOf?.(r.n, { star: r.mainStar, metal })) : null;
         if (odds)
           known.push({
             odds,
@@ -536,39 +538,37 @@ export function boxelTable(opts: {
             hasGasGiant: r.bodyTypes.some((t) => GAS_GIANT_TRAITS.has(t)),
             n: r.n,
             star: r.mainStar,
+            age: ageOf(r.n),
             judged: r.from === "journal",
           });
       }
       // His whole scans, each judged from the boxel's other known systems (plan-1.4.5 §1).
       const judged = boxelCode ? checkBoxelBodies(boxelCode, known, heliumGg == null, metal) : [];
       if (judged.length) bodyChecks.push(bodyCheckSummary(b.id, judged));
-      if (known.length)
+      if (known.length) {
+        const departures = known.map((k) => (boxelCode ? knownBodiesOf(boxelCode, k, { star: k.star, metal, age: k.age }) : k));
         for (let i = firstRow; i < rows.length; i++) {
           const r = rows[i]!;
           if (!r.planetOdds) continue;
           // Boxels hold alike beyond their dice: his fully scanned systems and the look-up sharpen the odds of the
           // rest. The galaxy index alone is left out (its systems are the ones with biology, which hold more bodies).
-          r.planetOdds = sharpenByBoxel(r.planetOdds, known, heliumGg == null);
+          r.planetOdds = sharpenByBoxel(r.planetOdds, departures, heliumGg == null, boxelCode ?? "");
           if (r.heliumRich) r.heliumRich.share = Math.round(r.heliumRich.ggShare * r.planetOdds.gasGiantShare * 100) / 100;
         }
+      }
     }
     /*
-      How young each unflown system is, by its dice and the boxel's age window (shared/systemAgeClass.ts, owner
-      2026-12-02): very young d and e systems hold far fewer planets and less biology. Last, on top of the boxel's
+      Very young d and e systems hold less biology and fewer worlds worth a visit too. Last, on top of the boxel's
       sharpening, which reads the dice odds alone.
     */
     if (boxelCode === "d" || boxelCode === "e")
       for (let i = firstRow; i < rows.length; i++) {
         const r = rows[i]!;
-        const age = r.predictedStar?.ageClass;
+        const age = ageOf(r.n);
         if (!age) continue;
         if (r.bioOdds && r.holds?.bodies == null) r.bioOdds = bioOddsByAge(r.bioOdds, boxelCode, age);
         if (r.holds) r.holds = holdsByAge(r.holds, boxelCode, age);
-        if (r.planetOdds) {
-          r.planetOdds = planetOddsByAge(r.planetOdds, boxelCode, age);
-          if (r.holds) r.planetOdds.valuableShare = r.holds.valuable;
-          if (r.heliumRich) r.heliumRich.share = Math.round(r.heliumRich.ggShare * r.planetOdds.gasGiantShare * 100) / 100;
-        }
+        if (r.planetOdds && r.holds) r.planetOdds.valuableShare = r.holds.valuable;
       }
   }
   return {

@@ -1,7 +1,6 @@
 /**
- * How young an unvisited system of mass code d or e is, from its dice and its boxel's age window (owner 2026-12-02:
- * "build both app changes"; research-edastro-01122026, tests 3, candidate 1 and options 1-2). Systems under
- * about 100 My (the dice's age, before the journal's "+ v % 256": a journal age under about 200) are bare: in the EDDN
+ * How young an unvisited system of mass code d or e is, from its dice and its boxel's age window. Systems under about
+ * 100 My (the dice's age, before the journal's "+ v % 256": a journal age under about 200) are bare: in the EDDN
  * year's fully scanned systems a third of the planets, a third of the biology, few rings, volcanoes or geology.
  *
  * - A young-path system: its age is on its own dice (stellarClass `systemAges`, needs its placement's `after`).
@@ -38,6 +37,8 @@ export interface SystemAgeClass {
   share?: number;
   /** The age is the small star's that replaces the system's own (a young-path system of a replacing boxel). */
   replaced?: true;
+  /** The star's age as a scan gave it (the journal's own figure), where one is known: over the dice's. */
+  seen?: number;
   /** A young star too light for the young rule: its age is not told (mostly 100-1,200 My). */
   light?: true;
 }
@@ -78,10 +79,9 @@ export function systemAgeClass(
 }
 
 /**
- * What a system of each age class holds against what its dice, main star and boxel say (planetOddsOf with planetMixOf
- * by the main star; server/systemHolds.ts), as a factor: the bodies fitted on one half of the EDDN year's fully scanned
- * d and e systems' boxels and judged on the other; the kinds of world and biology on all of them, by the scan's age
- * (under 200 My, the journal's own figure for a dice age under 100), with "likely" between the two as the bodies have it.
+ * The worlds and biology of a system of each age class against what its dice, main star and boxel say
+ * (server/systemHolds.ts), as a factor: by the scan's age (under 200 My, the journal's own figure for a dice age under
+ * 100), with "likely" between the two as the bodies have it. Its planets: {@link BODY_AGE_FACTORS}.
  */
 export interface AgeFactors {
   bio: number;
@@ -89,29 +89,67 @@ export interface AgeFactors {
   valuable: number;
   terra: number;
   tectonicas: number;
-  planetShare: number;
-  withPlanets: number;
-  bodies: number;
-  gasGiantShare: number;
 }
-// Fitted on all of them (age_odds_fit2.out, with replaced young d systems classed by the small star's age and light
-// young d stars "older"; 10,854 and 21,716 of the d systems). Held out by halves of the boxels, against the odds before
-// (main star mix included): d very young systems biology error −44 % (−39 % before the replaced rule), bodies −41 %
-// (−37), bodies when there are planets −47 % (−43) (over all d −0.2 %: 15,637 of 2.28 M are that young); e biology −1.2 %, bodies −2.6 %, bodies with planets −3.8 % over all, very
-// young ones −5.9 / −12.4 / −19.6 %. Gas giants: no gain (±0.4 %), left at 1. e's older systems hold more than their
-// odds (they leave the bare ones to the classes above). Classes under 200 systems stay at 1.
+// Fitted on every fully scanned d and e system. Held out by halves of the boxels, the biology chance's error falls 44 %
+// for d's very young systems and 5.9 % for e's. e's older systems hold more than their odds (they leave the bare ones to
+// the classes above). Classes under 200 systems stay at 1.
 export const AGE_FACTORS: Record<"d" | "e", Record<AgeClass, AgeFactors>> = {
   d: {
-    veryYoung: { bio: 0.22, landAtm: 0.24, valuable: 0.49, terra: 0.35, tectonicas: 0.18, planetShare: 0.657, withPlanets: 0.585, bodies: 0.505, gasGiantShare: 1 },
-    likelyVeryYoung: { bio: 0.7, landAtm: 0.71, valuable: 0.8, terra: 0.75, tectonicas: 0.7, planetShare: 0.825, withPlanets: 1, bodies: 0.819, gasGiantShare: 1 },
-    older: { bio: 1, landAtm: 1, valuable: 1, terra: 1, tectonicas: 1, planetShare: 1.002, withPlanets: 1, bodies: 1.004, gasGiantShare: 1 },
+    veryYoung: { bio: 0.22, landAtm: 0.24, valuable: 0.49, terra: 0.35, tectonicas: 0.18 },
+    likelyVeryYoung: { bio: 0.7, landAtm: 0.71, valuable: 0.8, terra: 0.75, tectonicas: 0.7 },
+    older: { bio: 1, landAtm: 1, valuable: 1, terra: 1, tectonicas: 1 },
   },
   e: {
-    veryYoung: { bio: 0.61, landAtm: 0.65, valuable: 0.89, terra: 0.72, tectonicas: 0.27, planetShare: 0.899, withPlanets: 0.752, bodies: 0.718, gasGiantShare: 1 },
-    likelyVeryYoung: { bio: 0.86, landAtm: 0.86, valuable: 0.97, terra: 0.89, tectonicas: 0.86, planetShare: 0.888, withPlanets: 0.964, bodies: 0.883, gasGiantShare: 1 },
-    older: { bio: 1.17, landAtm: 1.12, valuable: 1.06, terra: 1.1, tectonicas: 1.17, planetShare: 1.067, withPlanets: 1.126, bodies: 1.144, gasGiantShare: 1 },
+    veryYoung: { bio: 0.61, landAtm: 0.65, valuable: 0.89, terra: 0.72, tectonicas: 0.27 },
+    likelyVeryYoung: { bio: 0.86, landAtm: 0.86, valuable: 0.97, terra: 0.89, tectonicas: 0.86 },
+    older: { bio: 1.17, landAtm: 1.12, valuable: 1.06, terra: 1.1, tectonicas: 1.17 },
   },
 };
+
+/** Where the ages the bodies go by change over, in the journal's million years. */
+export const BODY_AGE_STEPS_MY = [VERY_YOUNG_BELOW_MY * 2, 500, 1000] as const;
+/** Factors on the share with planets, the bodies when there are planets, and the bodies on average. */
+export type BodyFactors = readonly [planetShare: number, withPlanets: number, bodies: number];
+type BodySteps = readonly [veryYoung: BodyFactors, full: BodyFactors, thinning: BodyFactors, later: BodyFactors];
+/**
+ * What a system's age does to its bodies: hardly any under 200 My, the most of all at 200 to 500 My, fewer again as
+ * the unstable ones go. `seen`: by the age a scan gave; `told`: by the age its dice and its boxel's window give, right
+ * within 2 My nine times in ten; `untold`: by the class alone, on top of the dice (planetOdds.ts `born`), which the
+ * other two leave out. Fitted on 0.12 million e systems and 0.14 million d ones against the main star and metallicity, on
+ * other boxels than they were judged on (planetOdds.ts planetOddsKnowing). More steps, or a curve for each star, gained
+ * nothing to speak of. d's "likely" class is too rare to be measured there and stands between the other two.
+ */
+// prettier-ignore
+export const BODY_AGE_FACTORS: Record<"d" | "e", { seen: BodySteps; told: BodySteps; untold: Record<AgeClass, BodyFactors> }> = {
+  d: {
+    seen: [[0.729, 0.568, 0.41], [1.017, 1.261, 1.393], [1.006, 1.054, 1.162], [1.005, 0.976, 1.009]],
+    told: [[0.636, 0.52, 0.446], [1.021, 1.21, 1.356], [1.011, 1.01, 1.149], [0.996, 0.961, 1.078]],
+    untold: { veryYoung: [0.636, 0.52, 0.446], likelyVeryYoung: [0.825, 1, 0.819], older: [1.008, 0.994, 1.015] },
+  },
+  e: {
+    seen: [[0.864, 0.678, 0.647], [1.15, 1.434, 1.386], [1.16, 1.179, 1.151], [1.03, 0.936, 1.061]],
+    told: [[0.878, 0.739, 0.574], [1.155, 1.395, 1.279], [1.162, 1.16, 1.069], [1.164, 1.076, 0.973]],
+    untold: { veryYoung: [0.94, 0.857, 0.7], likelyVeryYoung: [1.006, 0.995, 0.841], older: [1, 1.005, 1.039] },
+  },
+};
+
+/** The age a scan shows, or will show (the journal adds v % 256 to the dice's); null where no age is told. */
+function journalAge(a: SystemAgeClass): number | null {
+  return a.seen ?? (a.age != null ? a.age + (a.age % 256) : null);
+}
+const stepOf = (age: number) => BODY_AGE_STEPS_MY.filter((e) => age >= e).length;
+
+/** The bodies' factors for a system of age `a`. */
+export function bodyFactorsByAge(code: "d" | "e", a: SystemAgeClass): BodyFactors {
+  const f = BODY_AGE_FACTORS[code];
+  const age = journalAge(a);
+  return age == null ? f.untold[a.cls] : (a.seen != null ? f.seen : f.told)[stepOf(age)]!;
+}
+
+/** The class of a system whose star's age is known from a scan (his or another commander's). */
+export function ageClassOfScan(age: number): SystemAgeClass {
+  return { cls: age < BODY_AGE_STEPS_MY[0] ? "veryYoung" : "older", seen: Math.round(age) };
+}
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const r4 = (x: number) => Math.round(x * 10000) / 10000;
@@ -144,30 +182,21 @@ export function holdsByAge(h: SystemHolds, code: MassCode, a: SystemAgeClass | n
 
 /** `o` for a system of age class `a` (none: `o` as it was). */
 export function planetOddsByAge(o: PlanetOdds, code: MassCode, a: SystemAgeClass | null | undefined): PlanetOdds & { age?: SystemAgeClass } {
-  const f = a && (code === "d" || code === "e") ? AGE_FACTORS[code][a.cls] : null;
-  if (!f || !a) return o;
+  if (!a || (code !== "d" && code !== "e")) return o;
+  const [planetShare, withPlanets, bodies] = bodyFactorsByAge(code, a);
   const mix = o.mix
-    ? {
-        ...o.mix,
-        planetShare: r4(clamp01(o.mix.planetShare * f.planetShare)),
-        withPlanets: Math.max(1, o.mix.withPlanets * f.withPlanets),
-      }
+    ? { ...o.mix, planetShare: r4(clamp01(o.mix.planetShare * planetShare)), withPlanets: Math.max(1, o.mix.withPlanets * withPlanets) }
     : undefined;
-  return {
-    ...o,
-    bodies: Math.max(1, o.bodies * f.bodies),
-    gasGiantShare: r4(clamp01(o.gasGiantShare * f.gasGiantShare)),
-    ...(mix ? { mix } : {}),
-    age: a,
-  };
+  return { ...o, bodies: Math.max(1, o.bodies * bodies), ...(mix ? { mix } : {}), age: a };
 }
 
 /** One line for a hover text: how young the system is, and that its odds are moved by it. */
 export function ageClassLine(a: SystemAgeClass): string {
-  // The dice's age as the scan will show it (the journal adds v % 256).
+  const age = journalAge(a);
+  const by = a.seen != null ? "its star's scan" : a.replaced ? "the dice of the small star in its place" : "its dice";
   const when =
-    a.age != null
-      ? `about ${a.age + (a.age % 256)} My old by ${a.replaced ? "the dice of the small star in its place" : "its dice"}`
+    age != null
+      ? `about ${age.toLocaleString("en-US")} My old by ${by}`
       : a.replaced
         ? "the small star in its place: such stars are about 200-1,500 My old"
         : a.light
@@ -179,5 +208,6 @@ export function ageClassLine(a: SystemAgeClass): string {
     return `Very young (${when}): systems this young hold far fewer planets, rings and volcanoes, and less biology; these odds are moved by it.`;
   if (a.cls === "likelyVeryYoung")
     return `Likely very young (${when}): such systems hold fewer planets and less biology; these odds are moved by it.`;
-  return when ? `Not very young (${when}).` : "";
+  const full = age != null && stepOf(age) === 1 ? ": systems of 200 to 500 My hold the most bodies, before the unstable ones are lost" : "";
+  return when ? `Not very young (${when})${full}.` : "";
 }

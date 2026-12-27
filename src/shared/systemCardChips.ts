@@ -43,7 +43,7 @@ export const SYSTEM_CARD_CHIP_HINT: Record<SystemCardChip, string> = {
   honk: "Whether you have honked this system",
   first: "Shown when you were the first to discover the system",
   age: "Your scan of the arrival star, else other commanders' data, else the system's dice",
-  bodies: "Your discovery scan's count, else other commanders' data, else what systems with its dice hold",
+  bodies: "Your discovery scan's count, else other commanders' data, else what systems like it hold: ≈ 16 · 28 % none is 16 bodies where there are planets, and 28 % have none",
   birthMass: "The arrival star's mass at birth, from the system's dice",
   nebula: "Shown for a planetary nebula on EDAstro's list, or the chance of one when its young dead arrival star's age is known",
   biology: "How often a system like it holds biology: by its main star, metallicity and dice, and the honk's counts; while you scan, the bodies left. Stratum Tectonicas is named beside it from 10 %. Gone once some is found or every body is scanned",

@@ -5,11 +5,18 @@
  * system the Next jump section names, real values first and the dice as the backup ("Real first. Dice backup"), in a
  * 2×2 grid under the route line, off unless chosen in the launcher.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
 import { GameStateStore } from "../src/server/gameState.js";
 import { nextJumpDice } from "../src/server/nextJumpDice.js";
+import { setBoxelLookupSource, setBoxelSectorSource } from "../src/server/boxelPositions.js";
+import type { BoxelLookupRecord } from "../src/server/boxelLookup.js";
+import { boxelStarSet } from "../src/server/boxelStars.js";
+import { ageClassLine, BODY_AGE_FACTORS, bodyFactorsByAge } from "../src/shared/systemAgeClass.js";
+import { boxelFrame } from "../src/shared/stellarPlacement.js";
 import { jump } from "../src/client/hud/sections/jump";
 import type { HudSnapshot } from "../src/client/hud/types";
 import type { NextJumpDiceDTO } from "../src/shared/nextJumpDice.js";
@@ -28,7 +35,8 @@ describe("the next jump's dice on the server", () => {
     expect(d.age).toMatchObject({ text: "young", from: "dice" });
     // A dice age path has no number: no band (owner 2026-12-11: coloured by where it sits in the galaxy).
     expect(d.age?.band).toBeUndefined();
-    expect(d.bodies).toMatchObject({ text: "≈ 12", from: "dice" });
+    expect(d.bodies).toMatchObject({ text: "≈ 16 · 28 % none", from: "dice" });
+    expect(d.bodies!.title).toMatch(/^72 % of such systems have planets, about 16 bodies when they do; the rest hold only their stars/);
     expect(d.birthMass).toMatchObject({ text: "1.21 M☉", from: "dice", band: "high" });
     expect(d.birthMass?.title).toMatch(/Heavier at birth than 8\d % of arrival stars/);
     expect(d.metal?.from).toBe("boxel");
@@ -97,6 +105,68 @@ describe("the next jump's dice on the server", () => {
     for (const [id, name] of [[0, `${NAME} A`], [1, `${NAME} B`]] as const)
       s.apply(j({ timestamp: "2026-12-10T10:02:00Z", event: "Scan", ScanType: "Detailed", StarSystem: NAME, SystemAddress: ADDR, BodyName: name, BodyID: id, DistanceFromArrivalLS: id * 900, StarType: "TTS", StellarMass: 0.5, SurfaceTemperature: 3300 }));
     expect(nextJumpDice(s, ROOT, NAME, ADDR, null)).toMatchObject({ biology: null, worlds: null });
+  });
+
+  it("a star scanned but not honked: its age moves the bodies, most of all at 200 to 500 My", () => {
+    const bodies = (age: number) => {
+      const s = new GameStateStore();
+      s.apply(j({ timestamp: "2026-12-10T10:00:00Z", event: "FSDJump", StarSystem: NAME, SystemAddress: ADDR, StarPos: [0, 0, 0] }));
+      s.apply(j({ timestamp: "2026-12-10T10:02:00Z", event: "Scan", ScanType: "AutoScan", StarSystem: NAME, SystemAddress: ADDR, BodyName: `${NAME} A`, BodyID: 0, DistanceFromArrivalLS: 0, StarType: "F", Subclass: 4, Luminosity: "V", StellarMass: 1.2, SurfaceTemperature: 6400, Age_MY: age }));
+      const d = nextJumpDice(s, ROOT, NAME, ADDR, null);
+      const [, some, none] = /^≈ (\d+) · (\d+) % none$/.exec(d.bodies!.text)!;
+      return { some: Number(some), none: Number(none), title: d.bodies!.title, biology: d.biology!.title };
+    };
+    const [baby, full, later] = [bodies(30), bodies(300), bodies(6000)];
+    expect(baby.some).toBeLessThan(later.some * 0.7);
+    expect(baby.none).toBeGreaterThan(later.none);
+    expect(full.some).toBeGreaterThan(later.some);
+    expect(baby.title).toContain("Very young (about 30 My old by its star's scan)");
+    expect(baby.biology).toContain("Very young (about 30 My old by its star's scan)");
+    expect(full.title).toContain("systems of 200 to 500 My hold the most bodies");
+  });
+
+  it("a system not flown: its age by its dice moves the bodies, as in the Boxels table", () => {
+    const golden = JSON.parse(readFileSync(path.join(__dirname, "fixtures", "stellar-class-golden.json"), "utf8")) as { boxels: { kind: string; systems: { address: string }[] }[] };
+    const first = Number(golden.boxels.find((b) => b.kind === "low")!.systems[0]!.address);
+    const prefix = "Test Sector AA-A d1-";
+    const frame = boxelFrame(first)!;
+    const steps = new Map<string, number[]>();
+    try {
+      setBoxelSectorSource(null);
+      setBoxelLookupSource(() => ({ systems: { 0: { id64: first } } }) as unknown as BoxelLookupRecord);
+      for (let n = 0; n < 400; n++) {
+        const address = Number(frame.base | (BigInt(n) << frame.shift));
+        const age = boxelStarSet(prefix, n, null, new Map())?.stars.get(n)?.ageClass;
+        const d = nextJumpDice(new GameStateStore(), ROOT, prefix + n, address, null);
+        if (!age || !ageClassLine(age)) continue;
+        expect(d.bodies!.title).toContain(ageClassLine(age));
+        const step = age.age == null ? "untold" : bodyFactorsByAge("d", age) === BODY_AGE_FACTORS.d.told[0] ? "bare" : "later";
+        steps.set(step, [...(steps.get(step) ?? []), Number(/^≈ (\d+) ·/.exec(d.bodies!.text)![1])]);
+      }
+    } finally {
+      setBoxelLookupSource(null);
+    }
+    expect(steps.get("later")!.length).toBeGreaterThan(50);
+    expect(Math.max(...steps.get("bare")!)).toBeLessThan(Math.min(...steps.get("later")!));
+  });
+
+  it("a system not flown: the systems of its boxel he honked move the bodies", () => {
+    const frame = boxelFrame(ADDR)!;
+    const bodies = (honk: number) => {
+      const s = new GameStateStore();
+      for (let n = 0; honk && n < 20; n++) {
+        const at = Number(frame.base | (BigInt(n) << frame.shift));
+        s.apply(j({ timestamp: "2026-12-10T10:00:00Z", event: "FSDJump", StarSystem: `Dehau CG-V d3-${n}`, SystemAddress: at, StarPos: [0, 0, 0] }));
+        s.apply(j({ timestamp: "2026-12-10T10:01:00Z", event: "FSSDiscoveryScan", Progress: 0.2, BodyCount: honk, NonBodyCount: 0, SystemName: `Dehau CG-V d3-${n}`, SystemAddress: at }));
+      }
+      const c = nextJumpDice(s, ROOT, NAME, ADDR, null).bodies!;
+      return { some: Number(/^≈ (\d+) ·/.exec(c.text)![1]), title: c.title };
+    };
+    const [none, bare, full] = [bodies(0), bodies(1), bodies(50)];
+    expect(none.title).not.toContain("Sharpened");
+    expect(bare.some).toBeLessThan(none.some);
+    expect(full.some).toBeGreaterThan(none.some);
+    expect(full.title).toMatch(/Sharpened by 20 systems of this boxel whose bodies are known: boxels hold alike \(\+[\d.]+ bodies\)\./);
   });
 
   it("names Stratum Tectonicas only where one such system in ten or more holds it", () => {

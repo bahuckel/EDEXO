@@ -1448,7 +1448,8 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
 /* The next jump's dice: two columns under the route line; a value from the dice is dimmer than a real one. */
 .jump__dice {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Halves, but the right one never less than its text ("≈ 16 · 28 % none"). */
+  grid-template-columns: minmax(0, 1fr) minmax(max-content, 1fr);
   gap: 0.1rem 0.6rem;
   margin-top: 0.3rem;
   font-size: 0.62rem;

@@ -15,8 +15,8 @@ import path from "node:path";
 import type { GameStateStore } from "./gameState.js";
 import { parseBoxel } from "../shared/boxel.js";
 import { boxelFrame } from "../shared/stellarPlacement.js";
-import { systemMetalOf, withMetal, withMetalMix, type BoxelMetal } from "../shared/metallicity.js";
-import { expectedBodies, planetMixOf, planetOddsOf, sharpenByBoxel, type KnownBodies, type PlanetOdds } from "../shared/planetOdds.js";
+import { systemMetalOf, type BoxelMetal } from "../shared/metallicity.js";
+import { expectedBodies, knownBodiesOf, planetOddsKnowing, planetOddsOf, sharpenByBoxel, type KnownBodies } from "../shared/planetOdds.js";
 import { gasSharePercent } from "../shared/atmosphereGasShare.js";
 import type { ExplorationScanRecord, PlanetScan } from "../shared/types.js";
 import {
@@ -153,22 +153,22 @@ export function bodyTrackRows(store: GameStateStore, root: string): BodyTrackRow
   for (const g of boxelGroups(store)) {
     const metal = groupMetal(store, root, g);
     const level = levelOf(g.code, metal);
+    const starOf = (addr: number) => realScan(store, addr)?.starType ?? store.systemStarClass.get(addr) ?? null;
     const seen = g.mates.map(([addr, name]) => ({ addr, name, s: bodiesSeen(store, addr), odds: planetOddsOf(g.code, BigInt(addr)) }));
     // The boxel's systems he scanned whole: what sharpens the others (never a system itself).
     const known: (KnownBodies & { addr: number })[] = [];
     for (const x of seen) {
       if (!x.odds || x.s.honk == null || x.s.honk <= 0 || x.s.scanned < x.s.honk) continue;
-      known.push({ addr: x.addr, odds: x.odds, bodies: x.s.honk, hasGasGiant: Object.keys(x.s.planets).some((c) => /gas giant/i.test(c)) });
+      const whole = { addr: x.addr, odds: x.odds, bodies: x.s.honk, hasGasGiant: Object.keys(x.s.planets).some((c) => /gas giant/i.test(c)) };
+      known.push(knownBodiesOf(g.code, whole, { star: starOf(x.addr), metal }));
     }
     for (const x of seen) {
       const honk = x.s.honk;
       if (honk == null || honk <= 0 || !x.odds) continue;
-      const star = realScan(store, x.addr)?.starType ?? store.systemStarClass.get(x.addr) ?? null;
-      const mix = planetMixOf(g.code, star);
-      const moved: PlanetOdds = metal ? withMetal(x.odds, g.code, metal) : x.odds;
-      const mixM = mix && metal ? withMetalMix(mix, g.code, metal) : mix;
-      const metalOdds: PlanetOdds = { ...moved, ...(mixM ? { mix: mixM } : {}) };
-      const shown = sharpenByBoxel(metalOdds, known.filter((k) => k.addr !== x.addr));
+      const star = starOf(x.addr);
+      const starOdds = planetOddsKnowing(x.odds, g.code, { star });
+      const metalOdds = planetOddsKnowing(x.odds, g.code, { star, metal });
+      const shown = sharpenByBoxel(metalOdds, known.filter((k) => k.addr !== x.addr), true, g.code);
       const whole = x.s.scanned >= honk;
       const planets = whole ? Object.values(x.s.planets).reduce((a, n) => a + n, 0) : null;
       const md = metal ? systemMetalOf(g.code, metal) : null;
@@ -187,11 +187,11 @@ export function bodyTrackRows(store: GameStateStore, root: string): BodyTrackRow
         metal: metal ? { factor: Math.round(metal.factor * 10000) / 10000, from: metal.from, level: md?.metal.level ?? level } : null,
         pred: {
           dice: r1(x.odds.bodies),
-          star: r1(expectedBodies({ bodies: x.odds.bodies, mix: mix ?? undefined })),
+          star: r1(expectedBodies(starOdds)),
           metal: r1(expectedBodies(metalOdds)),
           shown: r1(expectedBodies(shown)),
         },
-        planetShare: mixM ? mixM.planetShare : null,
+        planetShare: metalOdds.mix?.planetShare ?? null,
       });
     }
   }

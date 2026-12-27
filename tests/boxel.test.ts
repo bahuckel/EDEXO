@@ -559,10 +559,10 @@ describe("predicted stars in the Boxels table (star predictor step E, 2026-11-24
     expect(none[0]!.holds!.valuable).toBe(0.1);
     expect(none[2]!.planetOdds!.bodies).toBe(12);
     expect(none[2]!.planetOdds!.boxel).toBeUndefined();
-    // Bodies that are known move them.
+    // Bodies that are known move them: 30 against the 13 an F star's system holds here, a ninth of it for one system.
     const some = t(30);
     expect(some[1]!.bodies).toEqual({ scanned: null, total: 30 });
-    expect(some[2]!.planetOdds!.bodies).toBe(14);
+    expect(some[2]!.planetOdds!.bodies).toBe(13.9);
   });
 
   it("carries the check of those predictions against his scans, per boxel", async () => {

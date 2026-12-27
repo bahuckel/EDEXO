@@ -14,7 +14,7 @@ import type { RankBand } from "./galacticRanks.js";
 export type NextJumpDiceSource = "scan" | "honk" | "others" | "boxel" | "dice" | "list";
 
 export interface NextJumpDiceCell {
-  /** What the cell shows ("4,210 My", "≈ 10", "High", "1.19 M☉"). */
+  /** What the cell shows ("4,210 My", "≈ 16 · 28 % none", "High", "1.19 M☉"). */
   text: string;
   /** The hover text: what the value is and where it comes from. */
   title: string;
