@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { engineeringLine, hydrateEngineering, isSuitOrVehicle, newEngineering, type EngineeringState } from "../src/shared/engineeringState.js";
+import { carrierOf, engineeringLine, hydrateEngineering, isSuitOrVehicle, newEngineering, type EngineeringState } from "../src/shared/engineeringState.js";
 import { GameStateStore } from "../src/server/gameState.js";
 
 const T = "2026-12-13T10:00:00Z";
@@ -84,6 +84,55 @@ describe("Engineering state (shared/engineeringState.ts)", () => {
     expect(st.ships["15"]).toMatchObject({ system: "Shinrarta Dezhra", station: null, marketId: 7, inTransit: false, modules: null });
     expect(st.ships["17"]).toMatchObject({ inTransit: true, system: null });
     expect(st.ships["12"]).toMatchObject({ system: "Sol", station: "Abraham Lincoln" });
+  });
+
+  describe("ships stored on carriers", () => {
+    const list = (remote: object[], here: object[] = [], at: object = { StationName: "Abraham Lincoln", MarketID: 128016640 }) => ({
+      event: "StoredShips",
+      StarSystem: "Sol",
+      ...at,
+      ShipsHere: here,
+      ShipsRemote: remote,
+    });
+    const away = (ShipID: number, ShipMarketID: number) => ({ ShipID, ShipType: "asp", StarSystem: "Far", ShipMarketID, TransferPrice: 1, TransferTime: 2 });
+    const kinds = (st: ReturnType<typeof newEngineering>) => Object.fromEntries(Object.values(st.ships).map((s) => [s.id, carrierOf(st, s)]));
+
+    it("tells a fleet carrier from a squadron's by the name it was docked at, though the game calls both FleetCarrier", () => {
+      const st = feed(
+        newEngineering(),
+        { event: "Docked", StarSystem: "Far", StationName: "ABC-12D", StationType: "FleetCarrier", MarketID: 3700001024 },
+        { event: "Docked", StarSystem: "Far", StationName: "TST1", StationType: "FleetCarrier", MarketID: 3713000192 },
+        list([away(1, 3700001024), away(2, 3713000192), away(3, 128016896), away(4, 3700009984), { ShipID: 5, ShipType: "asp", InTransit: true }]),
+      );
+      // 4 is on a carrier the journals never named: no guess.
+      expect(kinds(st)).toEqual({ 1: "fleet", 2: "squadron", 3: null, 4: null, 5: null });
+      expect(kinds(hydrateEngineering(JSON.parse(JSON.stringify(st))))).toEqual(kinds(st));
+    });
+
+    it("knows the ships beside him on the carrier, and those left there by a swap", () => {
+      const st = feed(
+        newEngineering(),
+        { event: "Loadout", Ship: "asp", ShipID: 1, Modules: [] },
+        list([], [{ ShipID: 2, ShipType: "python" }], { StationName: "TST1", MarketID: 3713000192 }),
+        { event: "CarrierJump", Docked: true, StarSystem: "Farther", StationName: "ABC-12D", MarketID: 3700001024 },
+        { event: "ShipyardSwap", ShipType: "krait_mkii", ShipID: 3, StoreOldShip: "Asp", StoreShipID: 1, MarketID: 3700001024 },
+      );
+      expect(kinds(st)).toMatchObject({ 1: "fleet", 2: "squadron" });
+    });
+
+    it("takes the commander's own carriers from their own lines, where the docking is older than the journals", () => {
+      const st = newEngineering();
+      const own = (CarrierID: number, CarrierType: string) => engineeringLine(st, { event: "CarrierLocation", CarrierType, CarrierID, StarSystem: "Far" });
+      expect([own(3700001024, "FleetCarrier"), own(3713000192, "SquadronCarrier"), own(3713000192, "SquadronCarrier")]).toEqual([true, true, false]);
+      expect(engineeringLine(st, { event: "CarrierStats", CarrierID: 3700002048, Callsign: "XYZ-98W", Name: "TEST" })).toBe(true);
+      feed(st, list([away(1, 3700001024), away(2, 3713000192), away(3, 3700002048)]));
+      expect(kinds(st)).toEqual({ 1: "fleet", 2: "squadron", 3: "fleet" });
+    });
+
+    it("takes no station for a carrier, whatever its name", () => {
+      const st = feed(newEngineering(), { event: "Docked", StarSystem: "Far", StationName: "NOVA", StationType: "Coriolis", MarketID: 3790000128 }, list([away(1, 3790000128)]));
+      expect(kinds(st)).toEqual({ 1: null });
+    });
   });
 
   it("treats a ShipID of another type as another ship", () => {

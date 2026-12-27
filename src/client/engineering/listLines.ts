@@ -9,7 +9,7 @@
  * module count as they were added.
  */
 import { useEffect } from "react";
-import type { EngModule, EngShip } from "@shared/engineeringState";
+import type { EngCarrierKind, EngModule, EngShip } from "@shared/engineeringState";
 import { shipTypeName } from "@shared/shipNames";
 import type { EngData, EngReply } from "./engData";
 import { moduleKey, type ListItem } from "./useEngineering";
@@ -31,8 +31,14 @@ export function slotWords(slot: string): string {
 export const shipWords = (s: Pick<EngShip, "name" | "type">): string => s.name || shipTypeName(s.type);
 
 /** A ship with its type when it has a name of its own ("Nox Aeterna · Caspian Explorer"), as the drop-downs list it. */
-export const shipLabel = (s: Pick<EngShip, "name" | "type" | "typeName">): string =>
+const shipLabel = (s: Pick<EngShip, "name" | "type" | "typeName">): string =>
   `${shipWords(s)}${s.name ? ` · ${s.typeName ?? shipTypeName(s.type)}` : ""}`;
+
+/** A ship in a drop-down, which takes only text: with "[FC]" or "[SC]" behind the name of one stored on a carrier. */
+export const shipOption = (s: Pick<EngShip, "name" | "type" | "typeName">, carrier: EngCarrierKind | null): string =>
+  `${shipLabel(s)}${carrier ? ` [${CARRIER_TAG[carrier]}]` : ""}`;
+
+export const CARRIER_TAG: Record<EngCarrierKind, string> = { fleet: "FC", squadron: "SC" };
 
 /**
  * "Increased Range G4–5 (Frame Shift Drive)", "… G5 …" for one grade (it read "G5–5"), or "… G5 (the rest) …" for the

@@ -1,6 +1,8 @@
 /** Small parts the Engineering tab's views share: an ingredient list with what is held, a grade pip, a list button. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CAP, MERC_COIN, cargoKnown, heldOf, mercKnown, nameOf, type EngData, type EngReply } from "./engData";
+import type { EngCarrierKind } from "@shared/engineeringState";
+import { CARRIER_TAG } from "./listLines";
 import { lineReplaced, onList, useListApi, type ListItem } from "./useEngineering";
 
 /**
@@ -156,6 +158,15 @@ export function Expander({ head, children }: { head: ReactNode; children: ReactN
       </div>
       {open ? <div className="eng-exp__body">{children}</div> : null}
     </>
+  );
+}
+
+/** Beside a ship stored on a carrier: whose kind it is. */
+export function CarrierBadge({ kind }: { kind: EngCarrierKind }) {
+  return (
+    <span className={`eng-badge is-carrier${kind === "squadron" ? " is-squadron" : ""}`} title={`Stored on a ${kind} carrier`}>
+      {CARRIER_TAG[kind]}
+    </span>
   );
 }
 

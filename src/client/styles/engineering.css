@@ -440,6 +440,16 @@
   color: var(--accent);
   cursor: help;
 }
+/* A ship stored on a carrier: a fleet carrier outlined, a squadron's filled. */
+.eng-badge.is-carrier {
+  margin-left: 0;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.eng-badge.is-squadron {
+  background: var(--accent);
+  color: var(--surface-0);
+}
 .eng-ingr {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));

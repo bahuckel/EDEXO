@@ -277,6 +277,8 @@ against the game's engineering data:
 
 - **Modules**: pick any ship you own; its outline (the HUD's) shows every module, engineered ones lit with their
   grade (weapons and utilities where they sit, core modules down the centre line, optional internals beside them).
+  A ship stored on a carrier is marked in the list and beside it: **FC** on a fleet carrier, **SC** on a squadron
+  carrier.
   **Open in EDSY** opens the ship in EDSY with its engineering; **Copy EDSY link** and **Copy SLEF** (this ship or
   every ship) are for EDSY's and Inara's import. **Compare with an EDSY build** reads a build (EDSY's Export → SLEF,
   an EDSY link or a journal Loadout, pasted in) and puts it beside your ship on one page: the totals both carry (jump

@@ -6,8 +6,8 @@
  * against what is held, the engineer to fly to, and the experimental effects one line each. Two more views: every
  * module type's blueprints (not only the fitted ones) and the technology broker modules.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { EngModule, EngShip } from "@shared/engineeringState";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { carrierOf, type EngCarrierKind, type EngModule, type EngShip } from "@shared/engineeringState";
 import { partOf } from "@shared/shipDamage";
 import { shipTypeName } from "@shared/shipNames";
 import { CopySystemButton } from "../CopySystemButton";
@@ -32,14 +32,14 @@ import {
   type ModState,
   type ModuleGroup,
 } from "./engData";
-import { Expander, GradePips, Ingredients, ListToggle, UnlockBadge } from "./EngParts";
+import { CarrierBadge, Expander, GradePips, Ingredients, ListToggle, UnlockBadge } from "./EngParts";
 import { EngShipOutline } from "./EngShipOutline";
 import { useConfirm } from "../ui/feedback";
 import { ShipExport } from "./ShipExport";
 import { PlanFromEdsy } from "./PlanFromEdsy";
 import { BrokerList } from "./BrokerList";
 import { useListApi, type ListItem } from "./useEngineering";
-import { blueprintLabel, shipLabel, shipWords, tiedTo } from "./listLines";
+import { blueprintLabel, shipOption, shipWords, tiedTo } from "./listLines";
 import { buildLabel, deleteBuild, removeShipBuild, setTarget, targetShips, useSavedBuilds, useShipBuild, type SavedBuild } from "./shipBuilds";
 import { CompareShips } from "./CompareShips";
 import { BuildEditor } from "./BuildEditor";
@@ -130,6 +130,7 @@ export function ModulesView({
     onPicked(slot);
     setPicks((n) => n + 1);
   };
+  const stored = useCallback((s: EngShip) => (s.id === currentId ? null : carrierOf(reply.state, s)), [reply, currentId]);
   const modules = ship?.modules ?? null;
   const pickedModule = modules?.find((m) => m.slot === picked) ?? null;
   // The EDSY build kept for this ship (shipBuilds.ts): with one, the page counts what is left for it (buildTemplate.ts,
@@ -179,6 +180,7 @@ export function ModulesView({
           data={data}
           ships={ships}
           currentId={currentId}
+          stored={stored}
           ship={ship}
           onShip={onShip}
           savedPick={savedPick}
@@ -209,7 +211,7 @@ export function ModulesView({
       ) : (mode === "compare" || mode === "edit") && ship && !modules ? (
         <p className="dim">{shipWords(ship)} has not been flown since your journals begin, so its modules are not known: board it once.</p>
       ) : mode === "compare" && ship ? (
-        <CompareShips data={data} ships={ships} left={ship} leftSaved={savedPick} />
+        <CompareShips data={data} ships={ships} stored={stored} left={ship} leftSaved={savedPick} />
       ) : mode === "edit" && ship ? (
         <BuildEditor
           key={savedPick?.id ?? ship.id}
@@ -300,6 +302,7 @@ function ShipHead({
   data,
   ships,
   currentId,
+  stored,
   ship,
   onShip,
   savedPick,
@@ -318,6 +321,8 @@ function ShipHead({
   data: EngData;
   ships: EngShip[];
   currentId: number | null;
+  /** The carrier a ship is stored on; null for the one flown and any elsewhere. */
+  stored: (s: EngShip) => EngCarrierKind | null;
   ship: EngShip | null;
   onShip: (id: number) => void;
   savedPick: SavedBuild | null;
@@ -338,6 +343,7 @@ function ShipHead({
   const [added, setAdded] = useState<number | null>(null);
   useEffect(() => setAdded(null), [ship?.id]);
   const builds = useSavedBuilds();
+  const carrier = ship && !savedPick ? stored(ship) : null;
   const modules = ship?.modules ?? null;
   const all = [...states.values()];
   const engineerable = all.filter((s) => s.kind !== "never").length;
@@ -372,7 +378,7 @@ function ShipHead({
             <optgroup label="Your ships">
               {ships.map((s) => (
                 <option key={s.id} value={`ship:${s.id}`}>
-                  {`${shipLabel(s)}${s.id === currentId ? " (flying)" : s.inTransit ? " (in transit)" : s.system ? ` · ${s.system}` : ""}${s.modules ? "" : " — not boarded yet"}`}
+                  {`${shipOption(s, stored(s))}${s.id === currentId ? " (flying)" : s.inTransit ? " (in transit)" : s.system ? ` · ${s.system}` : ""}${s.modules ? "" : " — not boarded yet"}`}
                 </option>
               ))}
             </optgroup>
@@ -386,6 +392,7 @@ function ShipHead({
               </optgroup>
             ) : null}
           </select>
+          {carrier ? <CarrierBadge kind={carrier} /> : null}
         </label>
       ) : null}
       {modules && mode === "ship" ? (

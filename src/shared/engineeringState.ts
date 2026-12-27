@@ -141,6 +141,8 @@ export interface EngLocker {
   data: Record<string, number>;
 }
 
+export type EngCarrierKind = "fleet" | "squadron";
+
 export interface EngineeringState {
   currentShipId: number | null;
   /** Where the commander is (the ship flown sits here). */
@@ -155,6 +157,8 @@ export interface EngineeringState {
   currentLoadoutId: number | null;
   locker: EngLocker | null;
   lockerAt: string | null;
+  /** MarketID of a carrier the commander has been to or owns -> which kind it is ({@link carrierOf}). */
+  carriers: Record<string, EngCarrierKind>;
   /** MarketID -> "raw" | "manufactured" | "encoded", from the commander's own trades there. */
   traderKinds: Record<string, string>;
   /** MarketID -> "human" | "guardian", from the commander's own unlocks there. */
@@ -194,6 +198,7 @@ export function newEngineering(): EngineeringState {
     currentLoadoutId: null,
     locker: null,
     lockerAt: null,
+    carriers: {},
     traderKinds: {},
     brokerKinds: {},
     brokerUnlocked: {},
@@ -226,6 +231,8 @@ export const ENGINEERING_EVENTS: ReadonlySet<string> = new Set([
   "CarrierJump",
   "Docked",
   "Undocked",
+  "CarrierLocation",
+  "CarrierStats",
   "SuitLoadout",
   "SwitchSuitLoadout",
   "CreateSuitLoadout",
@@ -352,6 +359,29 @@ function ship(st: EngineeringState, shipId: number, type?: string): EngShip {
   }
   return s;
 }
+
+/** The game's numbers for carriers of both kinds, mixed; the stations built by commanders come after them. */
+const isCarrierNumber = (market: number): boolean => market >= 3_700_000_000 && market < 3_750_000_000;
+
+/**
+ * Which kind of carrier `market` is. Docked at one of a squadron, the game says "FleetCarrier" too, and `StoredShips`
+ * gives a ship elsewhere the bare number: what tells them apart is the name, "ABC-12D" for a fleet carrier and the
+ * squadron's four characters for the other. The commander's own say it themselves (`CarrierType`). A ship is stored only
+ * where one has docked, so the name was there before the ship. True when it is news.
+ */
+function noteCarrier(st: EngineeringState, market: number | null, name: unknown, type?: unknown): boolean {
+  if (market == null || !isCarrierNumber(market)) return false;
+  const n = str(name).trim();
+  const kind: EngCarrierKind | null =
+    type === "SquadronCarrier" || (!type && /^[A-Z0-9]{4}$/.test(n)) ? "squadron" : type === "FleetCarrier" || /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(n) ? "fleet" : null;
+  if (!kind || st.carriers[String(market)] === kind) return false;
+  st.carriers[String(market)] = kind;
+  return true;
+}
+
+/** The kind of carrier a ship is stored on; null when it is on none, on its way, or on one the journals do not name. */
+export const carrierOf = (st: Pick<EngineeringState, "carriers">, s: Pick<EngShip, "marketId" | "inTransit">): EngCarrierKind | null =>
+  s.inTransit || s.marketId == null ? null : (st.carriers[String(s.marketId)] ?? null);
 
 /** The ship flown sits where the commander is. */
 function placeCurrent(st: EngineeringState): void {
@@ -505,6 +535,7 @@ export function engineeringLine(st: EngineeringState, line: Line): boolean {
       break;
     }
     case "StoredShips": {
+      noteCarrier(st, id(line.MarketID), line.StationName);
       const owned = new Set<string>();
       if (st.currentShipId != null) owned.add(String(st.currentShipId));
       for (const x of arr(line.ShipsHere)) {
@@ -590,12 +621,17 @@ export function engineeringLine(st: EngineeringState, line: Line): boolean {
         station: line.Docked === true ? str(line.StationName) || null : null,
         marketId: line.Docked === true ? id(line.MarketID) : null,
       };
+      noteCarrier(st, st.here.marketId, st.here.station);
       placeCurrent(st);
       break;
     case "Docked":
       st.here = { system: str(line.StarSystem) || st.here.system, station: str(line.StationName) || null, marketId: id(line.MarketID) };
+      noteCarrier(st, st.here.marketId, st.here.station);
       placeCurrent(st);
       break;
+    case "CarrierLocation":
+    case "CarrierStats":
+      return noteCarrier(st, id(line.CarrierID), line.Callsign, line.CarrierType);
     case "Undocked":
       st.here = { ...st.here, station: null, marketId: null };
       placeCurrent(st);
@@ -808,6 +844,7 @@ export function hydrateEngineering(v: unknown): EngineeringState {
     weapons: o.weapons && typeof o.weapons === "object" ? o.weapons : {},
     loadouts: o.loadouts && typeof o.loadouts === "object" ? o.loadouts : {},
     stored: Array.isArray(o.stored) ? o.stored : null,
+    carriers: o.carriers && typeof o.carriers === "object" ? o.carriers : {},
     traderKinds: o.traderKinds && typeof o.traderKinds === "object" ? o.traderKinds : {},
     brokerKinds: o.brokerKinds && typeof o.brokerKinds === "object" ? o.brokerKinds : {},
     brokerUnlocked: o.brokerUnlocked && typeof o.brokerUnlocked === "object" ? o.brokerUnlocked : {},

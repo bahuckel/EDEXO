@@ -8,13 +8,13 @@
  * once, and "Save to my builds" puts it in the drop-down list (or as the ship's target), where it stays to compare again.
  */
 import { useMemo, useState } from "react";
-import type { EngShip } from "@shared/engineeringState";
+import type { EngCarrierKind, EngShip } from "@shared/engineeringState";
 import { shipTypeName } from "@shared/shipNames";
 import { BuildCompare } from "./BuildCompare";
 import type { EngData } from "./engData";
 import { parseBuilds, planKey, type PlanBuild } from "./planImport";
 import { buildAsShip, buildLabel, saveBuild, saveShipBuild, shipAsBuild, sideNote, useSavedBuilds, type SavedBuild } from "./shipBuilds";
-import { shipLabel, shipWords } from "./listLines";
+import { shipOption, shipWords } from "./listLines";
 import { EDSY_EXPORT, PasteBuild } from "./PasteBuild";
 
 /** A ship or saved build to set beside the left one, with its build made once (BuildCompare keys its work on it). */
@@ -22,15 +22,27 @@ type Entry = { key: string; label: string; ship: EngShip; saved: SavedBuild | nu
 
 const PASTE = "paste";
 
-export function CompareShips({ data, ships, left, leftSaved }: { data: EngData; ships: EngShip[]; left: EngShip; leftSaved: SavedBuild | null }) {
+export function CompareShips({
+  data,
+  ships,
+  stored,
+  left,
+  leftSaved,
+}: {
+  data: EngData;
+  ships: EngShip[];
+  stored: (s: EngShip) => EngCarrierKind | null;
+  left: EngShip;
+  leftSaved: SavedBuild | null;
+}) {
   const saved = useSavedBuilds();
   const type = left.type.toLowerCase();
   const entries: Entry[] = useMemo(
     () => [
-      ...ships.filter((s) => s.modules && s.type.toLowerCase() === type && (leftSaved || s.id !== left.id)).map((s) => ({ key: `ship:${s.id}`, label: shipLabel(s), ship: s, saved: null, build: shipAsBuild(s) })),
+      ...ships.filter((s) => s.modules && s.type.toLowerCase() === type && (leftSaved || s.id !== left.id)).map((s) => ({ key: `ship:${s.id}`, label: shipOption(s, stored(s)), ship: s, saved: null, build: shipAsBuild(s) })),
       ...saved.filter((b) => b.build.ship === type && b.id !== leftSaved?.id).map((b) => ({ key: `build:${b.id}`, label: buildLabel(b), ship: buildAsShip(b), saved: b, build: b.build })),
     ],
-    [ships, saved, type, left.id, leftSaved],
+    [ships, stored, saved, type, left.id, leftSaved],
   );
   const [pick, setPick] = useState<string | null>(null);
   // Nothing of the type to set beside it: the paste box (an EDSY build is the usual other side).

@@ -140,7 +140,7 @@ describe("compare two of a type", () => {
     const a = ship(7, "Nox");
     const b = ship(8, "Lux");
     saveBuild({ build: build("Roamer"), source: "EDSY", text: "p", pick: 0, planKey: "k" });
-    m.render(<CompareShips data={data} ships={[a, b]} left={a} leftSaved={null} />);
+    m.render(<CompareShips data={data} stored={() => null} ships={[a, b]} left={a} leftSaved={null} />);
     await new Promise((r) => setTimeout(r, 30));
     const opts = [...m.host.querySelectorAll("select option")].map((o) => o.textContent);
     expect(opts).toEqual(["Lux · Mandalay", "Mandalay (Roamer) - EDSY", "Paste an EDSY build…"]);
@@ -165,7 +165,7 @@ describe("compare two of a type", () => {
 
   it("opens a paste box when nothing of the type is saved: the EDSY build beside the ship at once, then saved to the list", async () => {
     const a = ship(7, "Nox");
-    m.render(<CompareShips data={data} ships={[a]} left={a} leftSaved={null} />);
+    m.render(<CompareShips data={data} stored={() => null} ships={[a]} left={a} leftSaved={null} />);
     expect(m.host.textContent).toContain("Nothing else of the Mandalay is saved yet.");
     // Another type is refused.
     await paste(slef("Anaconda"));
@@ -185,7 +185,7 @@ describe("compare two of a type", () => {
 
   it("saves a pasted build as the owned ship's target", async () => {
     const a = ship(7, "Nox");
-    m.render(<CompareShips data={data} ships={[a]} left={a} leftSaved={null} />);
+    m.render(<CompareShips data={data} stored={() => null} ships={[a]} left={a} leftSaved={null} />);
     await paste(slef("Mandalay"));
     [...m.host.querySelectorAll("button")].find((b) => b.textContent === "Save as target for Nox")!.click();
     await new Promise((r) => setTimeout(r, 30));
