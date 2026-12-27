@@ -430,8 +430,9 @@ you hold it, faster the nearer to the edge. The panels fade out while one of the
 menu or a scanner is open, and back in when you look ahead again (a box, on by default); a long list stops above the
 edge of the screen and says how many rows are left. At the end of both tabs, **Save or load these settings** keeps the
 settings of the HUD windows and the cockpit HUD in one file. The tab finds the game folders and installs the DLL with
-a backup first: beside EDHM (one block in its `d3dx.ini`) or, without EDHM, as the game's `d3d11.dll`; it never
-replaces another mod's DLL, and **Uninstall** puts back what was there. Once it is in, an EDEXO update brings its
+a backup first: beside EDHM (one block in its `d3dx.ini`), behind ED-UP, the ED Unofficial Patch (as
+`d3d11_edexo.dll`, named in its settings), or, without either, as the game's `d3d11.dll`; it never replaces another
+mod's DLL, and **Uninstall** puts back what was there. Once it is in, an EDEXO update brings its
 newer DLL along by itself: while the game is closed, or as soon as you close it. Folders it may not write get the
 steps to do it by hand. The same DLL carries a **System map fix** (on by default, under **Extras**) for the faint
 streaks beside the bodies on the system map since the game's 4.5 update.

@@ -827,7 +827,7 @@
                 <summary>Install by hand</summary>
                 <p class="hint">
                   For a game folder EDEXO did not find, one it may not write (Program Files), or one with another
-                  mod's d3d11.dll.
+                  mod's d3d11.dll (EDHM's and ED-UP's it handles by itself).
                 </p>
                 <ol class="hint hud-dll-steps">
                   <li>Close Elite Dangerous.</li>
@@ -848,6 +848,13 @@
                   <li>
                     Without EDHM and with no <code>d3d11.dll</code> in the folder: copy <code>edexo_hud.dll</code> in
                     and rename the copy to <code>d3d11.dll</code>.
+                  </li>
+                  <li>
+                    With ED-UP (ED Unofficial Patch, formerly EDVR) and no EDHM: copy <code>edexo_hud.dll</code> in,
+                    rename the copy to <code>d3d11_edexo.dll</code>, and in ED-UP's <code>edup.ini</code> (in
+                    <code>%LOCALAPPDATA%\EDUP</code> or the game folder; <code>edvr.ini</code> in older ones) set
+                    <code>real_dll = d3d11_edexo.dll</code> under <code>[advanced]</code>. ED-UP loads only one other
+                    mod: with EDHM too, use the EDHM step above.
                   </li>
                   <li>
                     Another mod's <code>d3d11.dll</code>: EDEXO's cannot take its place without turning that mod off.

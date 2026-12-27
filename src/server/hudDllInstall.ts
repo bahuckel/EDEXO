@@ -3,26 +3,32 @@
  * item 17, owner 2026-12-17: "should be available with the new build, but copied/replaced by the user (with
  * instructions on how to do it and how to backup the old one) but only if it cant be automated").
  *
- * Two ways the game loads it, as on the owner's PC since 2026-12-14 (proxy.cpp):
+ * Three ways the game loads it, the first two as on the owner's PC since 2026-12-14 (proxy.cpp):
  * - with EDHM (3DMigoto's d3d11.dll and d3dx.ini in the game folder): edexo_hud.dll beside it, and in d3dx.ini's
  *   [System] section the block `; >>> EDEXO HUD` / `proxy_d3d11 = edexo_hud.dll` / `; <<< EDEXO HUD`;
- * - alone: edexo_hud.dll copied in as the game's d3d11.dll (it passes every call on to Windows' own d3d11.dll).
- * A d3d11.dll that is neither 3DMigoto nor ours (another mod), or a d3dx.ini that already chains another proxy, is
- * left alone: the launcher shows the steps by hand instead. So do a folder this process cannot write (a Frontier
- * install under Program Files) and a game that holds the DLL (running).
+ * - alone: edexo_hud.dll copied in as the game's d3d11.dll (it passes every call on to Windows' own d3d11.dll);
+ * - behind ED-UP (its d3d11.dll in the game folder, edupChain.ts): as d3d11_edexo.dll, or under the name ED-UP's launcher
+ *   gave the one it found there, named in ED-UP's settings. ED-UP loads one other mod: where that is EDHM, the first way
+ *   counts (ED-UP, EDHM, EDEXO).
+ * A d3d11.dll that is neither 3DMigoto, ED-UP nor ours (another mod), a d3dx.ini that already chains another proxy, or an
+ * ED-UP that loads another mod or is told to load none, is left alone: the launcher shows the steps by hand instead. So
+ * do a folder this process cannot write (a Frontier install under Program Files) and a game that holds the DLL (running).
  *
  * Every change first copies what it replaces into `<game folder>/EDEXO-backup/<time>/`; Uninstall takes out only what
- * is ours (the d3dx.ini block, our DLL), so EDHM's own later changes to d3dx.ini are kept. Once in, a newer build
- * replaces it by itself while the game is closed (hudDllAutoUpdate.ts).
+ * is ours (the d3dx.ini block, our DLL, its name in ED-UP's settings), so EDHM's own later changes to d3dx.ini are
+ * kept. Once in, a newer build replaces it by itself while the game is closed (hudDllAutoUpdate.ts).
  */
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { renameWithRetry, writeFileAtomic } from "./atomicWrite.js";
 import { edhmGameFolder } from "./edhmColours.js";
+import { edupChain, edupChainEdits, writeEdupEdits } from "./edupChain.js";
 import { findGameProductDirs } from "./netlogPosition.js";
 
 export const HUD_DLL = "edexo_hud.dll";
+/** Our DLL's name behind ED-UP, whose launcher looks after files named d3d11_*.dll only (its Uninstall puts it back). */
+export const HUD_DLL_EDUP = "d3d11_edexo.dll";
 const BLOCK_START = "; >>> EDEXO HUD";
 const BLOCK_END = "; <<< EDEXO HUD";
 /** A string every build of edexo_hud.dll carries (its log lines name it), so a d3d11.dll can be told as ours. */
@@ -30,7 +36,7 @@ const OURS_MARK = Buffer.from("edexo_hud.dll", "latin1");
 /** What a build with a developer's extra part carries as well (native/edexo-hud/src/ext.h). */
 const EXTRA_MARK = Buffer.from("edexo_hud.dll+ext", "latin1");
 
-export type HudDllWay = "edhm" | "alone";
+export type HudDllWay = "edhm" | "alone" | "edup";
 export type HudDllState = "installed" | "outdated" | "not-installed" | "blocked";
 
 export interface HudDllFolderDTO {
@@ -128,11 +134,50 @@ function otherProxy(lines: string[]): string | null {
 /** Our block's first line (it may carry a note after the marker, as the owner's hand-made one does). */
 const hasBlock = (lines: string[]) => lines.some((l) => l.trim().startsWith(BLOCK_START));
 
+/** 3DMigoto (EDHM), or the 2DMigoto ED-UP offers in its place. */
+function isEdhm(file: string): boolean {
+  if (path.basename(file).toLowerCase() === "d3d11_edhm.dll") return true;
+  try {
+    return /[23]dmigoto/i.test(readFileSync(file, "latin1").replaceAll("\0", "")); // its version text is UTF-16
+  } catch {
+    return false;
+  }
+}
+
+/** Our DLL in a folder where ED-UP is the d3d11.dll; null without ED-UP, and where ED-UP loads EDHM (d3dx.ini counts). */
+interface BehindEdup {
+  /** The one ED-UP loads. */
+  loaded: string | null;
+  /** The one that is there: that, or one its settings no longer name. */
+  file: string | null;
+  /** Why ours cannot go in. */
+  blocked: string | null;
+  /** The settings file that turns the other mod off for a profile. */
+  offIn: string | null;
+}
+
+function behindEdup(dir: string): BehindEdup | null {
+  const chain = edupChain(dir);
+  if (!chain) return null;
+  const loaded = chain.loads.find(isOurs) ?? null;
+  const others = chain.loads.filter((f) => !isOurs(f));
+  if (!loaded && others.length && others.every(isEdhm)) return null;
+  const stray = () => readdirSync(dir).filter((n) => /^d3d11_.*\.dll$/i.test(n)).map((n) => path.join(dir, n)).find(isOurs) ?? null;
+  const blocked = others.length
+    ? `ED-UP already loads ${path.basename(others[0]!)}, and it can load only one other mod`
+    : chain.offIn && !loaded
+      ? `ED-UP is set to load no other mod (real_dll = none in ${chain.offIn})`
+      : null;
+  return { loaded, file: loaded ?? stray(), blocked: loaded ? null : blocked, offIn: chain.offIn };
+}
+
 /** EDEXO's DLL as the game in this folder loads it: its file, or null when it does not (hudDllFolderStatus). */
 export function loadedHudDll(dir: string): string | null {
   const d3d11 = path.join(dir, "d3d11.dll");
   if (!existsSync(d3d11)) return null;
   if (isOurs(d3d11)) return d3d11;
+  const edup = behindEdup(dir);
+  if (edup) return edup.loaded;
   const ini = path.join(dir, "d3dx.ini");
   const ours = path.join(dir, HUD_DLL);
   if (!existsSync(ini) || !existsSync(ours)) return null;
@@ -174,6 +219,17 @@ export function hudDllFolderStatus(dir: string, bundledSha: string | null): HudD
   const ini = path.join(dir, "d3dx.ini");
   const ours = path.join(dir, HUD_DLL);
   const current = (file: string) => (bundledSha != null && existsSync(file) && hudDllSha(file) === bundledSha ? "installed" : "outdated");
+  const edup = behindEdup(dir);
+  if (edup) {
+    if (edup.blocked) return { dir, state: "blocked", way: null, note: edup.blocked };
+    if (edup.loaded) {
+      const off = edup.offIn ? `, but not with the settings in ${edup.offIn} (real_dll = none)` : "";
+      return { dir, state: current(edup.loaded), way: "edup", note: `Loaded through ED-UP as ${path.basename(edup.loaded)}${off}` };
+    }
+    if (edup.file)
+      return { dir, state: "outdated", way: "edup", note: `${path.basename(edup.file)} is here but ED-UP's settings no longer load it` };
+    return { dir, state: "not-installed", way: "edup", note: `ED-UP found: goes in as ${HUD_DLL_EDUP}, named in ED-UP's settings (real_dll)` };
+  }
   if (existsSync(ini) && existsSync(d3d11) && !isOurs(d3d11)) {
     const lines = readFileSync(ini, "utf8").split(/\r?\n/);
     const other = otherProxy(lines);
@@ -339,10 +395,19 @@ export function installHudDll(dir: string, bundled: string, now = new Date()): H
   const st = hudDllFolderStatus(dir, hudDllSha(bundled));
   if (st.state === "blocked") return { ok: false, message: `${st.note}: install it by hand (the steps below).`, backup: null };
   const ini = path.join(dir, "d3dx.ini");
-  const target = path.join(dir, st.way === "edhm" ? HUD_DLL : "d3d11.dll");
-  if (hudDllInUse(target)) return { ok: false, message: IN_USE, backup: null };
+  const front = path.join(dir, "d3d11.dll");
+  const target = st.way === "edhm" ? path.join(dir, HUD_DLL) : st.way === "edup" ? (behindEdup(dir)?.file ?? path.join(dir, HUD_DLL_EDUP)) : front;
+  // ED-UP writes its settings while the game runs, so its own DLL has to be free as well.
+  if (hudDllInUse(target) || (st.way === "edup" && hudDllInUse(front))) return { ok: false, message: IN_USE, backup: null };
   let saved: string | null = null;
   try {
+    if (st.way === "edup") {
+      const edits = behindEdup(dir)?.loaded ? [] : edupChainEdits(dir, path.basename(target));
+      saved = backup([target, ...edits.map((e) => e.file)], dir, now);
+      placeDll(bundled, target);
+      writeEdupEdits(edits);
+      return { ok: true, message: `Installed with ED-UP as ${path.basename(target)} in ${dir}`, backup: saved };
+    }
     if (st.way === "edhm") {
       saved = backup([ini, target], dir, now);
       placeDll(bundled, target);
@@ -366,12 +431,13 @@ export function installHudDll(dir: string, bundled: string, now = new Date()): H
   }
 }
 
-/** Take out only what is ours: d3dx.ini's block and our DLL, or our d3d11.dll. */
+/** Take out only what is ours: d3dx.ini's block and our DLL, our d3d11.dll, or the one behind ED-UP and its name there. */
 export function uninstallHudDll(dir: string, now = new Date()): HudDllResult {
   const ini = path.join(dir, "d3dx.ini");
   const d3d11 = path.join(dir, "d3d11.dll");
   const ours = path.join(dir, HUD_DLL);
-  if (hudDllInUse(ours) || (isOurs(d3d11) && hudDllInUse(d3d11))) return { ok: false, message: IN_USE, backup: null };
+  const chained = behindEdup(dir)?.file ?? null;
+  if (hudDllInUse(ours) || (chained && hudDllInUse(chained)) || ((chained || isOurs(d3d11)) && hudDllInUse(d3d11))) return { ok: false, message: IN_USE, backup: null };
   let saved: string | null = null;
   try {
     let did = false;
@@ -400,6 +466,14 @@ export function uninstallHudDll(dir: string, now = new Date()): HudDllResult {
     if (existsSync(d3d11) && isOurs(d3d11)) {
       saved ??= backup([d3d11], dir, now);
       rmSync(d3d11);
+      did = true;
+    }
+    if (chained) {
+      const edits = edupChainEdits(dir, null, path.basename(chained));
+      const b = backup([chained, ...edits.map((e) => e.file)], dir, now);
+      saved ??= b;
+      rmSync(chained);
+      writeEdupEdits(edits);
       did = true;
     }
     return { ok: true, message: did ? `Removed from ${dir}` : `Nothing of EDEXO's in ${dir}`, backup: saved };
