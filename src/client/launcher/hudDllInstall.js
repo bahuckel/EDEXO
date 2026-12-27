@@ -3,12 +3,13 @@
   The d3d11 tab's "EDEXO's DLL in the game" box (plan-1.4.8 item 17, owner 2026-12-17: "should be available with the
   new build, but copied/replaced by the user (with instructions on how to do it and how to backup the old one) but only
   if it cant be automated"). One row per game folder (server/hudDllInstall.ts finds them): what it has, and Install /
-  Update / Uninstall. Where EDEXO cannot do it (another d3d11 mod, a folder it may not write), the steps by hand.
-  Once in, a newer DLL replaces it by itself while the game is closed (server/hudDllAutoUpdate.ts); the row says so.
+  Update / Uninstall. Where EDEXO cannot do it (another d3d11 mod than EDHM or ED-UP, a folder it may not write), the
+  steps by hand. Once in, a newer DLL replaces it by itself while the game is closed (server/hudDllAutoUpdate.ts); the
+  row says so.
 */
 
 /** @typedef {{ state: "waiting" | "updated" | "failed" | "kept-newer" | "kept-extra", at: string | null, note: string }} Auto */
-/** @typedef {{ dir: string, state: "installed" | "outdated" | "not-installed" | "blocked", way: "edhm" | "alone" | null, note: string, auto?: Auto | null }} Folder */
+/** @typedef {{ dir: string, state: "installed" | "outdated" | "not-installed" | "blocked", way: "edhm" | "alone" | "edup" | null, note: string, auto?: Auto | null }} Folder */
 /** @typedef {{ ok: true, textureFix: boolean, bundled: { file: string, bytes: number, sha256: string } | null, folders: Folder[] }} Status */
 
 const STATE_TEXT = {
@@ -120,7 +121,7 @@ function row(f) {
   if (f.state === "outdated")
     acts.append(button("Update", "Put this EDEXO's DLL in place of the one there (close the game first; that one is backed up).", () => act("install")));
   if (f.state === "installed" || f.state === "outdated")
-    acts.append(button("Uninstall", "Take out only what is EDEXO's (its DLL, and its three lines in EDHM's d3dx.ini). Close the game first.", () => act("uninstall")));
+    acts.append(button("Uninstall", "Take out only what is EDEXO's (its DLL, and its lines in EDHM's d3dx.ini or its name in ED-UP's settings). Close the game first.", () => act("uninstall")));
   acts.append(button("Open folder", "Open the game folder.", () => void post("/api/hud-dll/open", { dir: f.dir })));
   return li;
 }

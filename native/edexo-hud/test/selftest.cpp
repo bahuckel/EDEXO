@@ -648,6 +648,40 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
 }
 
 /*
+  A mod in front of the DLL gives the device and its context tables of its own, copied from ours, as ED-UP does with
+  context_hook_mode private or live (hooks.cpp OwnTable): our functions still have to reach Windows' own from there.
+*/
+constexpr int kOtherTablesFrames = 20;
+void OtherTablesTest(HMODULE hud, PackedPanel& rig) {
+  struct Table {
+    void** object;
+    void* was;
+    void* own[2 + 160] = {};  // nothing before the first entry
+    Table(void* o, int entries) : object(static_cast<void**>(o)), was(*object) {
+      memcpy(own + 2, was, entries * sizeof(void*));
+      *object = own + 2;
+    }
+    Table(const Table&) = delete;
+    Table& operator=(const Table&) = delete;
+    ~Table() { *object = was; }
+  };
+  const Table device(rig.dev, 80), context(rig.ctx, 160);
+  ID3DBlob* vsb = Compile(kVs2, "vs_5_0");
+  ID3DBlob* psb = Compile(kPs, "ps_5_0");
+  ID3D11VertexShader* vs = nullptr;
+  ID3D11PixelShader* ps = nullptr;
+  rig.dev->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, &vs);
+  rig.dev->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, &ps);
+  Check(vs && ps, "another mod's tables over ours: the device makes shaders");
+  for (IUnknown* o : {static_cast<IUnknown*>(vs), static_cast<IUnknown*>(ps), static_cast<IUnknown*>(vsb),
+                      static_cast<IUnknown*>(psb)})
+    if (o) o->Release();
+  for (int i = 0; i < kOtherTablesFrames; ++i) rig.Frame();
+  Check(Near(Pixel(rig.dev, rig.ctx, rig.rt, 166, 128), 0xFFFF0000), "another mod's tables over ours: the panel is drawn");
+  if (auto dbg = reinterpret_cast<void(WINAPI*)(void*)>(GetProcAddress(hud, "EdexoHud_Debug"))) dbg(rig.ctx);
+}
+
+/*
   The game made its device again: nothing the DLL holds may stay the last one's. The last one draws a picture behind its
   HUD first, so that every kind of object is there (shaders, picture, measurement, layer); then all of BehindTest's
   checks on a device of their own.
@@ -1213,6 +1247,7 @@ int wmain(int argc, wchar_t** argv) {
   Check(packed.vs && packed.ps && packed.il && packed.rtv && packed.t33, "place = panel: the packed panel's shaders, buffers and target");
   PanelModeTest(packed, dir, pipeName);
   if (auto dbg = reinterpret_cast<void(WINAPI*)(void*)>(GetProcAddress(hud, "EdexoHud_Debug"))) dbg(ctx);
+  OtherTablesTest(hud, packed);
   DeviceAgainTest(hud, packed, dir);
   TexFixTest(hud, dir);  // one more device (with a swap chain): the DLL watches it from here on
   // Review 2026-12-18: a device made on another thread after the draws (an overlay's test device) is not watched; the
@@ -1298,6 +1333,10 @@ int wmain(int argc, wchar_t** argv) {
     const size_t at = log.find("debug: draws seen ");
     const unsigned long long seen = at == std::string::npos ? 0 : std::stoull(log.substr(at + 18));
     Check(seen >= static_cast<unsigned long long>(frames) * 72, "log: every draw of the test was seen");
+    const size_t next = at == std::string::npos ? at : log.find("debug: draws seen ", at + 1);
+    Check(next != std::string::npos && std::stoull(log.substr(next + 18)) >= seen + kOtherTablesFrames &&
+              log.find("(REPLACED); Draw slot ours 1", next) != std::string::npos,
+          "log: the draws through another mod's table were seen too");
   }
   Check(Count(log, "panel vertex shader taken by its surface") == 3,
         "log: the test's panel shaders taken by their surface (the plain one, and the packed one on both its devices)");

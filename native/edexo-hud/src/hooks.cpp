@@ -186,11 +186,31 @@ constexpr int kSlotGenerateMips = 54;
   were no longer ours, VSSetShader still was), so a slot patched in place is lost. Instead the object gets its own
   table: every entry is a stub that jumps through Windows' table at call time (so its rewrites still apply), and only
   our slots point at our functions, which also call Windows' current entry. Entry -1 is Windows' own entry -1 (MSVC's
-  RTTI locator: typeid / dynamic_cast through the object still work, review 2026-12-18); entry -2 holds Windows' table.
+  RTTI locator: typeid / dynamic_cast through the object still work).
 */
 constexpr int kDeviceSlots = 80;    // ID3D11Device5 has 64 methods; the rest are never called
 constexpr int kContextSlots = 160;  // ID3D11DeviceContext4 has 156
 constexpr int kStubBytes = 16;
+
+/*
+  Windows' table of every object given a copy, newest first (a new object may get a freed one's address). Kept by object,
+  not in the copy: a mod in front of us may give the object a table of its own after us, copied from ours (ED-UP with
+  context_hook_mode private or live), and our functions, called from there, read Windows' table from before that one,
+  where there is none: a crash at the first call (seen in a test). Never freed, as the copies are not.
+*/
+struct OwnTable {
+  void* object;
+  void** table;
+  OwnTable* next;
+};
+OwnTable* volatile g_ownTables = nullptr;
+
+void KeepOwnTable(void* object, void** table) {
+  auto* own = new OwnTable{object, table, nullptr};
+  do {
+    own->next = g_ownTables;
+  } while (InterlockedCompareExchangePointer(reinterpret_cast<PVOID volatile*>(&g_ownTables), own, own->next) != own->next);
+}
 
 // How many of `want` entries from `table` on can be read (the rest of its memory region).
 int Readable(void** table, int want) {
@@ -214,7 +234,7 @@ void** LiveCopy(void* object, int slots, const Hook* hooks, int hookCount, const
   }
   auto* stubs = static_cast<unsigned char*>(VirtualAlloc(nullptr, static_cast<SIZE_T>(n) * kStubBytes,
                                                           MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
-  auto** block = static_cast<void**>(VirtualAlloc(nullptr, static_cast<SIZE_T>(n + 2) * sizeof(void*),
+  auto** block = static_cast<void**>(VirtualAlloc(nullptr, static_cast<SIZE_T>(n + 1) * sizeof(void*),
                                                   MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
   if (!stubs || !block) {
     Log("ERROR: no memory for the %s table copy", what);
@@ -235,11 +255,11 @@ void** LiveCopy(void* object, int slots, const Hook* hooks, int hookCount, const
   DWORD old = 0;
   VirtualProtect(stubs, static_cast<SIZE_T>(n) * kStubBytes, PAGE_EXECUTE_READ, &old);
   FlushInstructionCache(GetCurrentProcess(), stubs, static_cast<SIZE_T>(n) * kStubBytes);
-  block[0] = original;
-  block[1] = Readable(original - 1, 1) == 1 ? original[-1] : nullptr;
-  void** copy = block + 2;
+  block[0] = Readable(original - 1, 1) == 1 ? original[-1] : nullptr;
+  void** copy = block + 1;
   for (int i = 0; i < n; ++i) copy[i] = stubs + static_cast<ptrdiff_t>(i) * kStubBytes;
   for (int i = 0; i < hookCount; ++i) copy[hooks[i].slot] = hooks[i].fn;
+  KeepOwnTable(object, original);  // before our functions can be called
   InterlockedExchangePointer(reinterpret_cast<PVOID*>(object), copy);
   HMODULE owner = nullptr;
   wchar_t path[MAX_PATH] = L"?";
@@ -660,6 +680,12 @@ void** g_ctxCopy = nullptr;  // the live copy given to the watched device's cont
 void* g_drawFn = nullptr;  // what the context's table holds for Draw (EdexoHud_Debug)
 
 }  // namespace
+
+void** WindowsTable(void* object) {
+  for (const OwnTable* own = g_ownTables; own; own = own->next)
+    if (own->object == object) return own->table;
+  return *static_cast<void***>(object);  // not one of ours: its own
+}
 
 bool Watched(ID3D11Device* dev) { return dev == g_dev && !g_off; }
 bool Watched(ID3D11DeviceContext* ctx) { return Mine(ctx) && !g_off; }
