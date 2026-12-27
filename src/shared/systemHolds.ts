@@ -26,7 +26,7 @@ export interface SystemHolds extends HoldShares {
   bodies?: number;
   /** The rings and belts the honk counted beside them; absent when not told. */
   nonBodies?: number;
-  /** Bodies of it scanned so far ({@link holdsLeft}): the chances are the rest's. */
+  /** Bodies of it scanned so far (server/holdsLeft.ts): the chances are the rest's. */
   seen?: number;
   /** The kinds found among them. */
   found?: HoldKey[];
@@ -64,6 +64,7 @@ export function holdsBasis(h: SystemHolds): string {
     h.metal ? "the boxel's metallicity" : "",
     "its dice",
     h.bodies != null ? `its honk (${h.bodies} ${h.bodies === 1 ? "body" : "bodies"}${h.nonBodies != null ? `, ${h.nonBodies} rings and belts` : ""})` : "",
+    h.seen != null ? "what is scanned so far" : "",
   ]
     .filter(Boolean)
     .join(", ");
@@ -95,31 +96,6 @@ export function biologyTitle(h: SystemHolds): string {
     `Landable world with an atmosphere ${against(h, "landAtm")}`,
     `Told by ${holdsBasis(h)}.`,
   ].join("\n");
-}
-
-/**
- * `h` for a system honked and scanned in part: how often the bodies not scanned yet hold one. `seen` bodies are scanned,
- * `stars` of them stars (they tell nothing of planets), and `found` names the kinds already among them.
- *
- * Each body left is taken as likely as the next one. Measured on 160,000 systems in the order they were scanned: with half of
- * the bodies scanned and no biology yet the rest held some in 27.5 %, said 28.4 % (the honk's chance alone: 41.3 %).
- */
-export function holdsLeft(h: SystemHolds, at: { seen: number; stars: number; found: readonly HoldKey[] }): SystemHolds {
-  if (h.bodies == null || at.seen <= at.stars) return h;
-  const left = Math.min(1, Math.max(0, (h.bodies - at.seen) / Math.max(1, h.bodies - at.stars)));
-  const of = (k: HoldKey) => Math.round((1 - (1 - h[k]) ** left) * 10000) / 10000;
-  const shares: HoldShares = {
-    bio: of("bio"),
-    landAtm: of("landAtm"),
-    valuable: of("valuable"),
-    elw: of("elw"),
-    ww: of("ww"),
-    aw: of("aw"),
-    terra: of("terra"),
-    gg: of("gg"),
-    tectonicas: of("tectonicas"),
-  };
-  return { ...h, ...shares, seen: at.seen, ...(at.found.length ? { found: [...at.found] } : {}) };
 }
 
 /** Where a chance sits against the mass code's average, for its colour. */

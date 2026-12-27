@@ -11,7 +11,7 @@
  * - biology, and an Earth-like, water or ammonia world: how often a system like it holds one (server/systemHolds.ts), by
  *   its main star (his scan, others' data, else the class the game named for the jump), the boxel's metallicity, its
  *   dice and, once honked, its counts. While he scans, the chance is that of the bodies left; gone once one is found or
- *   every body is scanned: the system says it itself then.
+ *   every body is scanned: the system says it itself then (server/holdsLeft.ts).
  * Between his own and the dice: other commanders' data (§91: "Real first. Dice backup (with EDEXO-API support for
  * this)"): EDEXO-API's system facts (main star age, honk body count; the route asks them, server/edexoApiReads.ts,
  * nothing while it is not answering), else Spansh's copy of a system he looked up (kept 30 days) (`othersFacts`).
@@ -39,10 +39,11 @@ import {
   type KnownBodies,
 } from "../shared/planetOdds.js";
 import { METAL_LEVEL_SHORT, type BoxelMetal, type MetalLevel } from "../shared/metallicity.js";
-import { biologyTitle, holdsBand, holdsLeft, holdsOdds, TECTONICAS_NAMED, worldsTitle, type HoldKey, type SystemHolds } from "../shared/systemHolds.js";
+import { biologyTitle, holdsBand, holdsOdds, TECTONICAS_NAMED, worldsTitle, type HoldKey, type SystemHolds } from "../shared/systemHolds.js";
 import { notableKindFor } from "../shared/notices.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import { systemHoldsOf } from "./systemHolds.js";
+import { holdsLeft, type ScannedBody } from "./holdsLeft.js";
 import { systemMetalAnswer } from "./systemMetal.js";
 import { explorationRecordCountsTowardDScanFound, systemBodyTally } from "./snapshotSystemInfo.js";
 import { arrivalStarScan } from "./systemScanFacts.js";
@@ -198,16 +199,15 @@ function namedStarClass(store: GameStateStore, address: number): string | null {
   return (jump || store.targetedSystems.get(address)?.starClass || hop || "").trim() || null;
 }
 
-/** What his scans of the system have shown so far: the bodies, the stars among them, and the kinds found. */
-function scannedSoFar(store: GameStateStore, address: number): { seen: number; stars: number; found: HoldKey[] } {
-  const ids = new Set<number>();
-  const stars = new Set<number>();
+/** What his scans of the system have shown so far: the bodies, and the kinds found. */
+function scannedSoFar(store: GameStateStore, address: number): { bodies: ScannedBody[]; found: HoldKey[] } {
+  const bodies = new Map<number, ScannedBody>();
   const found = new Set<HoldKey>();
   for (const r of [...store.liveScansInSystem(address), ...store.soldScansInSystem(address)]) {
     if (r.edsmHydrated || r.isSynthetic || !explorationRecordCountsTowardDScanFound(r)) continue;
-    ids.add(r.bodyId);
-    if (explorationRecordIsStellar(r)) {
-      stars.add(r.bodyId);
+    const star = explorationRecordIsStellar(r);
+    if (star) {
+      bodies.set(r.bodyId, { id: r.bodyId, star });
       continue;
     }
     const kind = notableKindFor(r.planetClass);
@@ -215,15 +215,19 @@ function scannedSoFar(store: GameStateStore, address: number): { seen: number; s
       found.add("valuable");
       found.add(kind === "earthlike" ? "elw" : kind === "water" ? "ww" : "aw");
     }
-    if (isTerraformableState(r.terraformState)) found.add("terra");
+    const terra = isTerraformableState(r.terraformState);
+    if (terra) found.add("terra");
     const atmosphere = r.atmosphereType?.trim();
-    if (r.landable && atmosphere && atmosphere !== "None") found.add("landAtm");
+    const landAtm = !!r.landable && !!atmosphere && atmosphere !== "None";
+    if (landAtm) found.add("landAtm");
     const body = store.bodies.get(bodyKey(address, r.bodyId));
     const species = confirmedOn(body);
-    if (species.length || (body?.biologicalSignals ?? 0) > 0) found.add("bio");
+    const bio = species.length > 0 || (body?.biologicalSignals ?? 0) > 0;
+    if (bio) found.add("bio");
     if (species.some((s) => /tectonicas/i.test(s))) found.add("tectonicas");
+    bodies.set(r.bodyId, { id: r.bodyId, star, planetClass: r.planetClass, temp: r.surfaceTemperature, ls: r.distanceFromArrivalLs, landable: !!r.landable, landAtm, terra, bio });
   }
-  return { seen: ids.size, stars: stars.size, found: [...found] };
+  return { bodies: [...bodies.values()], found: [...found] };
 }
 
 /** What he knows of a system's boxel: his arrival star scans, the main stars known, and the bodies he honked. */
@@ -334,7 +338,8 @@ export function nextJumpDice(
     : null;
   const whole = plain ? holdsByAge(plain, at!.code as MassCode, ageClass) : null;
   // Honked and scanned in part: the chance of the bodies left.
-  const holds = whole && total != null ? holdsLeft(whole, scannedSoFar(store!, addr!)) : whole;
+  const so = whole && total != null ? scannedSoFar(store!, addr!) : null;
+  const holds = whole && so ? holdsLeft(whole, so.bodies, so.found) : whole;
   if (total != null && total > 0) {
     bodies = { text: `${total}`, title: "Bodies in the system, from your discovery scan (FSS)", from: "honk" };
   } else if (others?.bodies != null) {

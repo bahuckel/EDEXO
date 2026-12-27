@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import raw from "../data/boxel/system-odds.json";
 import { systemHoldsOf } from "../src/server/systemHolds.js";
-import { biologyTitle, holdsBand, holdsLeft, holdsPct, worldsTitle } from "../src/shared/systemHolds.js";
+import { biologyTitle, holdsBand, holdsPct, worldsTitle } from "../src/shared/systemHolds.js";
 import { boxelFrame } from "../src/shared/stellarPlacement.js";
 
 // A mass code d boxel (the catalogue test's): its systems 0-199 cover every path, third and richness.
@@ -117,24 +117,6 @@ describe("in words", () => {
     expect(biologyTitle({ ...h, nonBodies: 6 })).toContain("its honk (20 bodies, 6 rings and belts).");
     expect(biologyTitle(h)).toContain(`Stratum Tectonicas ${holdsPct(h.tectonicas)} (${holdsPct(h.average.tectonicas)})`);
     expect(biologyTitle({ ...h, star: "tTauri", predicted: true })).toContain("(a T Tauri star, predicted)");
-  });
-  it("while the system is scanned, gives the chance of the bodies left", () => {
-    const at = (seen: number, stars = 1) => holdsLeft(h, { seen, stars, found: [] });
-    // The arrival star alone tells nothing of the planets.
-    expect(at(1)).toBe(h);
-    expect(at(10).bio).toBeLessThan(h.bio);
-    expect(at(19).bio).toBeLessThan(at(10).bio);
-    expect(at(19).bio).toBeGreaterThan(0);
-    expect(at(20).bio).toBe(0);
-    // Half the planets left: both halves without one is as likely as the whole without one.
-    const half = holdsLeft({ ...h, bodies: 21 }, { seen: 11, stars: 1, found: [] });
-    expect((1 - half.bio) ** 2).toBeCloseTo(1 - h.bio, 3);
-    expect(biologyTitle(at(10))).toContain("10 of 20 bodies scanned.");
-    // What is found is said to be.
-    expect(worldsTitle(holdsLeft(h, { seen: 10, stars: 1, found: ["valuable", "ww"] }))).toMatch(/ammonia world found: Earth-like .*, water found, ammonia /);
-    // Not honked: no count to go by.
-    const { bodies: _none, ...open } = h;
-    expect(holdsLeft(open, { seen: 10, stars: 1, found: [] })).toBe(open);
   });
   it("rounds small shares to a tenth, and never to nothing", () => {
     expect([0.004, 0.05, 0.32].map(holdsPct)).toEqual(["< 1 %", "5.0 %", "32 %"]);
