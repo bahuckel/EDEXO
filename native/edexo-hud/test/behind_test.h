@@ -2,7 +2,8 @@
 // PanelModeTest, which calls it with its packed panel. One frame, as the game draws its cockpit HUD, into a target of the
 // game's format: a picture that is no panel, a panel of another surface (the comms window), a light that only adds, the
 // panel the slot is placed through (the slot's picture comes right after it), the comms window again, then something into
-// another target. The colours wanted are worked out here, layer by layer.
+// another target. The colours wanted are worked out here, layer by layer. The same frame then goes into a HUD layer of
+// another mod's in front of the DLL, laid over the scene by that mod, as ED-UP does it: it has to look the same.
 #pragma once
 
 const char kPictureVs[] =  // the game's shader for the HUD's pictures, as far as the DLL can tell (its fingerprint)
@@ -41,6 +42,49 @@ Rgba Hdr(UINT v) {
   };
   return {part(v & 0x7FF, 6), part((v >> 11) & 0x7FF, 6), part(v >> 22, 5), 1};
 }
+// A pixel of an R16G16B16A16_FLOAT target, its alpha as it is.
+Rgba Float16(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11Texture2D* tex, UINT x, UINT y) {
+  D3D11_TEXTURE2D_DESC d;
+  tex->GetDesc(&d);
+  d.Width = d.Height = 1;
+  d.Usage = D3D11_USAGE_STAGING;
+  d.BindFlags = 0;
+  d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+  ID3D11Texture2D* st = nullptr;
+  if (FAILED(dev->CreateTexture2D(&d, nullptr, &st))) return {};
+  const D3D11_BOX box{x, y, 0, x + 1, y + 1, 1};
+  ctx->CopySubresourceRegion(st, 0, 0, 0, 0, tex, 0, &box);
+  uint16_t v[4] = {};
+  D3D11_MAPPED_SUBRESOURCE m{};
+  if (SUCCEEDED(ctx->Map(st, 0, D3D11_MAP_READ, 0, &m))) {
+    memcpy(v, m.pData, sizeof(v));
+    ctx->Unmap(st, 0);
+  }
+  st->Release();
+  auto part = [](UINT h) {
+    const UINT e = (h >> 10) & 31, f = h & 1023;
+    const float n = e ? ldexpf(1 + static_cast<float>(f) / 1024, static_cast<int>(e) - 15) : ldexpf(static_cast<float>(f) / 1024, -14);
+    return h & 0x8000 ? -n : n;
+  };
+  return {part(v[0]), part(v[1]), part(v[2]), part(v[3])};
+}
+
+// An 8x8 picture with nothing on it, all clear (a TIFF, the plainest file with an alpha): only its shadow can show.
+void WriteClearTiff(const std::wstring& path) {
+  constexpr uint16_t kShort = 3, kLong = 4;
+  constexpr DWORD kBits = 134, kPixels = 144;
+  unsigned char b[kPixels + 8 * 8 * 4] = {'I', 'I', 42, 0, 8, 0, 0, 0, 10, 0};
+  const struct {
+    uint16_t tag, type;
+    uint32_t count, value;
+  } entries[10] = {{256, kLong, 1, 8},      {257, kLong, 1, 8},  {258, kShort, 4, kBits}, {259, kShort, 1, 1}, {262, kShort, 1, 2},
+                   {273, kLong, 1, kPixels}, {277, kShort, 1, 4}, {278, kLong, 1, 8},      {279, kLong, 1, 256}, {338, kShort, 1, 2}};
+  static_assert(sizeof(entries) == 120);
+  memcpy(b + 10, entries, sizeof(entries));
+  for (int i = 0; i < 4; ++i) b[kBits + i * 2] = 8;
+  WriteFileBytes(path, b, sizeof(b));
+}
+
 bool Same(const Rgba& got, const Rgba& want) {
   return fabsf(got.r - want.r) < 0.02f && fabsf(got.g - want.g) < 0.02f && fabsf(got.b - want.b) < 0.02f;
 }
@@ -66,16 +110,18 @@ void BehindTest(const PackedPanel& rig, const std::wstring& dir) {
     d.BindFlags = bind;
     dev->CreateTexture2D(&d, nullptr, tex);
   };
-  ID3D11Texture2D *scene = nullptr, *elsewhere = nullptr, *multi = nullptr, *depth = nullptr, *comms = nullptr;
-  ID3D11RenderTargetView *sceneRtv = nullptr, *elsewhereRtv = nullptr, *multiRtv = nullptr, *commsRtv = nullptr;
+  ID3D11Texture2D *scene = nullptr, *elsewhere = nullptr, *multi = nullptr, *depth = nullptr, *comms = nullptr, *apart = nullptr;
+  ID3D11RenderTargetView *sceneRtv = nullptr, *elsewhereRtv = nullptr, *multiRtv = nullptr, *commsRtv = nullptr, *apartRtv = nullptr;
   ID3D11DepthStencilView* dsv = nullptr;
   target(DXGI_FORMAT_R11G11B10_FLOAT, 1, D3D11_BIND_RENDER_TARGET, &scene);
   target(DXGI_FORMAT_R11G11B10_FLOAT, 1, D3D11_BIND_RENDER_TARGET, &elsewhere);
   target(DXGI_FORMAT_R11G11B10_FLOAT, 4, D3D11_BIND_RENDER_TARGET, &multi);
+  target(DXGI_FORMAT_R16G16B16A16_FLOAT, 1, D3D11_BIND_RENDER_TARGET, &apart);  // the other mod's layer
   target(DXGI_FORMAT_D24_UNORM_S8_UINT, 1, D3D11_BIND_DEPTH_STENCIL, &depth);
   if (scene) dev->CreateRenderTargetView(scene, nullptr, &sceneRtv);
   if (elsewhere) dev->CreateRenderTargetView(elsewhere, nullptr, &elsewhereRtv);
   if (multi) dev->CreateRenderTargetView(multi, nullptr, &multiRtv);
+  if (apart) dev->CreateRenderTargetView(apart, nullptr, &apartRtv);
   if (depth) dev->CreateDepthStencilView(depth, nullptr, &dsv);
   ID3D11ShaderResourceView* commsSrv = Texture(dev, 1024, 1534, true, &comms);
   if (comms) {
@@ -85,11 +131,12 @@ void BehindTest(const PackedPanel& rig, const std::wstring& dir) {
     dev->CreateRenderTargetView(comms, &v, &commsRtv);
   }
 
-  auto blend = [&](D3D11_BLEND src, D3D11_BLEND dst, UINT8 mask) {
+  auto blend = [&](D3D11_BLEND src, D3D11_BLEND dst, UINT8 mask, bool showsBelow = false) {
     D3D11_BLEND_DESC d{};
     auto& t = d.RenderTarget[0];
     t.BlendEnable = TRUE;
-    t.SrcBlend = t.SrcBlendAlpha = src;
+    t.SrcBlend = src;
+    t.SrcBlendAlpha = showsBelow ? D3D11_BLEND_ZERO : src;
     t.DestBlend = t.DestBlendAlpha = dst;
     t.BlendOp = t.BlendOpAlpha = D3D11_BLEND_OP_ADD;
     t.RenderTargetWriteMask = mask;
@@ -99,6 +146,9 @@ void BehindTest(const PackedPanel& rig, const std::wstring& dir) {
   };
   ID3D11BlendState* over = blend(D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA, 7);  // the game's panels
   ID3D11BlendState* adds = blend(D3D11_BLEND_SRC_ALPHA, D3D11_BLEND_ONE, 15);     // its radar's lines
+  // Both in the other mod's layer, whose alpha is how much of the scene still shows below it.
+  ID3D11BlendState* overApart = blend(D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA, 15, true);
+  ID3D11BlendState* addsApart = blend(D3D11_BLEND_SRC_ALPHA, D3D11_BLEND_ONE, 15, true);
   // Once per pixel by the stencil: a draw made twice as it is would hide the game's own.
   ID3D11DepthStencilState *onceDs = nullptr, *plainDs = nullptr;
   {
@@ -113,8 +163,8 @@ void BehindTest(const PackedPanel& rig, const std::wstring& dir) {
   const float light[4] = {0.10f, 0.0f, 0.20f, 0.5f}, picture[4] = {0.0f, 0.15f, 0.15f, 0.3f}, grey[4] = {0.3f, 0.3f, 0.3f, 1};
   ID3D11Buffer* lightCb = MakeBuffer(dev, D3D11_BIND_CONSTANT_BUFFER, light, 16);
   ID3D11Buffer* pictureCb = MakeBuffer(dev, D3D11_BIND_CONSTANT_BUFFER, picture, 16);
-  const bool made = pictureVs && colourPs && flatPs && sceneRtv && elsewhereRtv && multiRtv && dsv && commsRtv && over &&
-                    adds && onceDs && plainDs && lightCb && pictureCb;
+  const bool made = pictureVs && colourPs && flatPs && sceneRtv && elsewhereRtv && multiRtv && apartRtv && dsv && commsRtv &&
+                    over && adds && overApart && addsApart && onceDs && plainDs && lightCb && pictureCb;
   Check(made, "behind: the test's shaders, targets and states");
   if (!made) return;
 
@@ -147,7 +197,9 @@ void BehindTest(const PackedPanel& rig, const std::wstring& dir) {
   LARGE_INTEGER hudFrom{}, hudTo{};  // around the frame's HUD draws
   auto frame = [&](ID3D11RenderTargetView* rtv, bool elsewhereToo) {
     ID3D11DepthStencilView* const ds = rtv == multiRtv ? nullptr : dsv;
-    ctx->ClearRenderTargetView(rtv, sceneColour);
+    ID3D11BlendState *const lay = rtv == apartRtv ? overApart : over, *const lit = rtv == apartRtv ? addsApart : adds;
+    const float allShows[4] = {0, 0, 0, 1};
+    ctx->ClearRenderTargetView(rtv, rtv == apartRtv ? allShows : sceneColour);
     ctx->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1, 0);
     ctx->ClearRenderTargetView(rig.panelClear, panelColour);
     ctx->ClearRenderTargetView(commsRtv, commsColour);
@@ -156,15 +208,15 @@ void BehindTest(const PackedPanel& rig, const std::wstring& dir) {
     ctx->RSSetState(rig.noCull);
     ctx->OMSetRenderTargets(1, &rtv, ds);
     ctx->OMSetDepthStencilState(plainDs, 0);
-    ctx->OMSetBlendState(over, nullptr, 0xFFFFFFFF);
+    ctx->OMSetBlendState(lay, nullptr, 0xFFFFFFFF);
     QueryPerformanceCounter(&hudFrom);
     full(pictureCb);
     ctx->OMSetDepthStencilState(onceDs, 0);
     quad(commsSrv);
     ctx->OMSetDepthStencilState(plainDs, 0);
-    ctx->OMSetBlendState(adds, nullptr, 0xFFFFFFFF);
+    ctx->OMSetBlendState(lit, nullptr, 0xFFFFFFFF);
     full(lightCb);
-    ctx->OMSetBlendState(over, nullptr, 0xFFFFFFFF);
+    ctx->OMSetBlendState(lay, nullptr, 0xFFFFFFFF);
     quad(rig.panel);
     QueryPerformanceCounter(&hudTo);
     {
@@ -179,7 +231,7 @@ void BehindTest(const PackedPanel& rig, const std::wstring& dir) {
       ctx->OMGetBlendState(&b, f, &m);
       ctx->OMGetDepthStencilState(&z, &ref);
       ctx->PSGetShaderResources(1, 2, t);
-      if (r != rtv || d != ds || b != over || z != plainDs || ref != 0 || m != 0xFFFFFFFF || t[0] || t[1] != rig.panel)
+      if (r != rtv || d != ds || b != lay || z != plainDs || ref != 0 || m != 0xFFFFFFFF || t[0] || t[1] != rig.panel)
         stateKept = false;
       for (IUnknown* u : std::initializer_list<IUnknown*>{r, d, b, z, t[0], t[1]})
         if (u) u->Release();
@@ -196,10 +248,12 @@ void BehindTest(const PackedPanel& rig, const std::wstring& dir) {
   const float half = powf((128 / 255.f + 0.055f) / 1.055f, 2.4f), alpha = 128 / 255.f;
   const Rgba s0{sceneColour[0], sceneColour[1], sceneColour[2], 1}, first{picture[0], picture[1], picture[2], picture[3]},
       comm{half, half, half, alpha}, lamp{light[0] * light[3], light[1] * light[3], light[2] * light[3], 0}, blue{0, 0, half, alpha},
-      ours{0.5f, 0, 0, 0.5f};
+      red{0.5f, 0, 0, 0.5f};
   enum { kScene, kPanel, kScenePicture, kPanelPicture };
+  bool shadowOnly = false;  // the clear picture with a full shadow: black, soft over the 10 pixels at the slot's edge
   auto want = [&](int at, bool behind) {
     const bool panels = at == kPanel || at == kPanelPicture, picked = at == kScenePicture || at == kPanelPicture;
+    const Rgba ours = shadowOnly ? Rgba{0, 0, 0, at == kScenePicture ? 0.81f : 0.76f} : red;
     Rgba c = s0;
     if (picked && behind) c = Over(c, ours);
     c = Over(c, first);
@@ -212,12 +266,19 @@ void BehindTest(const PackedPanel& rig, const std::wstring& dir) {
   };
   // The panel: x 134..198, y 96..160. The slot at u -0.25..0.25, v 0.25..0.75: x 118..150, y 112..144.
   const UINT spots[4][2] = {{60, 60}, {180, 128}, {126, 128}, {142, 128}};
+  ID3D11RenderTargetView* into = sceneRtv;  // or apartRtv
+  auto shown = [&](UINT x, UINT y) {
+    if (into == sceneRtv) return Hdr(Pixel(dev, ctx, scene, x, y));
+    const Rgba l = Float16(dev, ctx, apart, x, y);  // what the other mod makes of it: the layer over the scene
+    return Rgba{l.r + s0.r * l.a, l.g + s0.g * l.a, l.b + s0.b * l.a, 1};
+  };
   auto matches = [&](bool behind, bool say) {
     bool all = true;
     for (int i = 0; i < 4; ++i) {
-      const Rgba got = Hdr(Pixel(dev, ctx, scene, spots[i][0], spots[i][1])), w = want(i, behind);
+      const Rgba got = shown(spots[i][0], spots[i][1]), w = want(i, behind);
       if (say)
-        std::printf("behind %d, spot %d: %.3f %.3f %.3f, wanted %.3f %.3f %.3f\n", behind, i, got.r, got.g, got.b, w.r, w.g, w.b);
+        std::printf("%sbehind %d, spot %d: %.3f %.3f %.3f, wanted %.3f %.3f %.3f\n", into == sceneRtv ? "" : "another mod's layer, ",
+                    behind, i, got.r, got.g, got.b, w.r, w.g, w.b);
       all = all && Same(got, w);
     }
     return all;
@@ -232,10 +293,10 @@ void BehindTest(const PackedPanel& rig, const std::wstring& dir) {
   auto settle = [&](const std::string& more, bool behind) {
     write(more);
     for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs; Sleep(20)) {
-      frame(sceneRtv, true);
+      frame(into, true);
       if (matches(behind, false)) break;
     }
-    frame(sceneRtv, true);
+    frame(into, true);
     return matches(behind, true);
   };
   const bool front = settle("", false);
@@ -284,6 +345,22 @@ void BehindTest(const PackedPanel& rig, const std::wstring& dir) {
   for (int i = 0; i < 3; ++i) frame(multiRtv, true);  // no layer for a multisampled target: in front, one line in the log
   Check(settle("", false), "behind = 0 again: as before");
 
+  // The picture and its shadow over the scene, and over the same scene in another mod's layer. `behind = 1` uses the
+  // blending for premultiplied colours, `behind = 0` the one for a file's.
+  WriteClearTiff(dir + L"\\clear.tif");
+  const std::string shadow = "image = clear.tif\r\nopacity = 1\r\nshadow = 1\r\n";
+  shadowOnly = true;
+  Check(settle(shadow, false), "shadow: it darkens the scene and the panels it lies on");
+  into = apartRtv;
+  Check(settle(shadow, false), "another mod's layer: the shadow darkens the scene below it");
+  Check(settle(shadow + "behind = 1\r\n", true), "another mod's layer: the shadow behind the game's HUD");
+  shadowOnly = false;
+  Check(settle("", false), "another mod's layer: the picture covers what it covers without it");
+  Check(settle("behind = 1\r\n", true), "another mod's layer: the picture behind the game's HUD");
+  Check(stateKept, "another mod's layer: its target, depth, blending and textures are as they were");
+  into = sceneRtv;
+  Check(settle("", false), "the game's own target again: as before");
+
   ID3D11ShaderResourceView* none = nullptr;
   ID3D11Buffer* noCb = nullptr;
   ctx->PSSetShaderResources(2, 1, &none);
@@ -292,7 +369,7 @@ void BehindTest(const PackedPanel& rig, const std::wstring& dir) {
   ctx->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF);
   ctx->OMSetDepthStencilState(nullptr, 0);
   for (IUnknown* u : std::initializer_list<IUnknown*>{
-           pvb, cpb, fpb, pictureVs, colourPs, flatPs, sceneRtv, elsewhereRtv, multiRtv, commsRtv, dsv, commsSrv, scene,
-           elsewhere, multi, comms, depth, over, adds, onceDs, plainDs, lightCb, pictureCb})
+           pvb, cpb, fpb, pictureVs, colourPs, flatPs, sceneRtv, elsewhereRtv, multiRtv, apartRtv, commsRtv, dsv, commsSrv, scene,
+           elsewhere, multi, apart, comms, depth, over, adds, overApart, addsApart, onceDs, plainDs, lightCb, pictureCb})
     u->Release();
 }

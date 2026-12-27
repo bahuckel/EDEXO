@@ -507,6 +507,8 @@ ID3D11PixelShader* r_ps = nullptr;
 ID3D11SamplerState* r_samp = nullptr;
 ID3D11BlendState* r_blend = nullptr;        // straight alpha (a file's picture)
 ID3D11BlendState* r_blendPremul = nullptr;  // premultiplied (the live feed)
+ID3D11BlendState* r_blendShows = nullptr;   // both once more for a target whose alpha is what still shows (AlphaShows)
+ID3D11BlendState* r_blendPremulShows = nullptr;
 ID3D11BlendState* r_blendNone = nullptr;    // writes no colour: the size measurement
 struct SlotMeasure {
   ID3D11Query* q = nullptr;
@@ -552,6 +554,7 @@ ID3D11ShaderResourceView* r_gameSrv = nullptr;
 UINT r_gameSlot = 0;
 bool r_noCompLogged = false;
 DXGI_FORMAT r_targetLogged = DXGI_FORMAT_FORCE_UINT;
+bool r_showsLogged = false;
 
 // Whether a render target holds linear light: float formats, and sRGB views (the hardware encodes on write).
 bool LinearTarget(DXGI_FORMAT f) {
@@ -606,7 +609,11 @@ bool Ensure(ID3D11Device* dev) {
                   SUCCEEDED(dev->CreatePixelShader(kOverlayPs, sizeof(kOverlayPs), nullptr, &r_ps)) &&
                   SUCCEEDED(dev->CreateSamplerState(&sd, &r_samp)) && SUCCEEDED(dev->CreateBlendState(&bd, &r_blend)) &&
                   [&] {
+                    rt.SrcBlendAlpha = D3D11_BLEND_ZERO;
+                    if (FAILED(dev->CreateBlendState(&bd, &r_blendShows))) return false;
                     rt.SrcBlend = D3D11_BLEND_ONE;
+                    if (FAILED(dev->CreateBlendState(&bd, &r_blendPremulShows))) return false;
+                    rt.SrcBlendAlpha = D3D11_BLEND_ONE;
                     if (FAILED(dev->CreateBlendState(&bd, &r_blendPremul))) return false;
                     rt.RenderTargetWriteMask = 0;
                     const bool none = SUCCEEDED(dev->CreateBlendState(&bd, &r_blendNone));
@@ -1416,6 +1423,20 @@ void Measure(ID3D11DeviceContext* c, const Pending& p, ID3D11RenderTargetView* r
   if (!m.cornersPending) MeasureCorners(c, m, p);
 }
 
+/*
+  Whether the target's alpha is how much of the scene still shows below it, told by the blending of the panel's own draw:
+  it takes its share away and puts nothing in. The game's scene has no alpha. A mod in front that draws the game's HUD
+  into a picture of its own and lays it over the scene later (ED-UP, after its upscaler) keeps it so. With our cover put
+  in, as usual, the scene would show in full behind the picture: no shadow, no opacity, only its light added.
+*/
+bool AlphaShows(ID3D11BlendState* panel) {
+  if (!panel) return false;
+  D3D11_BLEND_DESC d{};
+  panel->GetDesc(&d);
+  const auto& rt = d.RenderTarget[0];
+  return rt.BlendEnable && rt.SrcBlendAlpha == D3D11_BLEND_ZERO && (rt.RenderTargetWriteMask & D3D11_COLOR_WRITE_ENABLE_ALPHA);
+}
+
 void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
   const SlotTex& tex = r_tex[p.slot];
   if (!tex.srv) return;
@@ -1463,7 +1484,10 @@ void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
   c->PSSetSamplers(0, 1, &r_samp);
   c->PSSetConstantBuffers(0, 1, &r_look);
   c->RSSetState(r_rsPanel);
-  c->OMSetBlendState(tex.premul || hud ? r_blendPremul : r_blend, nullptr, 0xFFFFFFFF);
+  const bool shows = AlphaShows(s.bs), premul = tex.premul || hud;
+  if (shows && !r_showsLogged) Log("overlay: another mod draws the game's HUD into a layer of its own: blended to suit it");
+  r_showsLogged = r_showsLogged || shows;
+  c->OMSetBlendState(shows ? (premul ? r_blendPremulShows : r_blendShows) : premul ? r_blendPremul : r_blend, nullptr, 0xFFFFFFFF);
   c->OMSetRenderTargets(1, &s.rtv[0], s.dsv);  // the game's colour target and depth, the panel's own depth test
   c->DrawInstanced(4, 1, 0, p.instance);
   Measure(c, p, s.rtv[0]);
@@ -1682,6 +1706,8 @@ void OverlayForgetDevice() {
   Rel(r_samp);
   Rel(r_blend);
   Rel(r_blendPremul);
+  Rel(r_blendShows);
+  Rel(r_blendPremulShows);
   Rel(r_blendNone);
   Rel(r_look);
   Rel(r_rs);
