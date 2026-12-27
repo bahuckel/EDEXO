@@ -193,7 +193,28 @@ describe("who is asked", () => {
     expect((await lookFor(query({}), point)).sources).toEqual(["Spansh"]);
   });
 
-  it("several goods: EDEXO-API gives the sellers of each, and answers no further than its shortest list", async () => {
+  it("several goods: EDEXO-API is asked once, and its list ends only where it is full", async () => {
+    setLookupMode("api-only");
+    const both = (n: number) => Array.from({ length: n }, (_, i) => ({ ...api(`S${i}`, i), also: [{ supply: 40, price: 7 }] }));
+    sellers.mockResolvedValue(both(3));
+    const r = await lookFor(query({ also: ["Steel"] }), here());
+    expect(sellers.mock.calls.map((c) => [c[0], c[2].also, c[2].limit])).toEqual([["gold", ["steel"], 100]]);
+    expect(r.rows).toHaveLength(3);
+    expect(r.rows[0]).toMatchObject({ stock: 40, offers: [{ label: "Gold", price: 9, stock: 500 }, { label: "Steel", price: 7, stock: 40 }] });
+    expect(r.rows[0]).not.toHaveProperty("also");
+    expect(r.withinLy).toBe(500);
+    // Full, and nearly all of it picked out here: past its last station it knows nothing.
+    sellers.mockResolvedValue(both(100).map((s, i) => ({ ...s, pad: i === 4 ? ("L" as const) : ("M" as const) })));
+    const large = await lookFor(query({ also: ["Steel"], pad: "L" }), here());
+    expect([large.rows.map((x) => x.station), large.withinLy]).toEqual([["S4"], 99]);
+    // Nobody sells the first of them: no need to ask for the rest.
+    sellers.mockClear();
+    sellers.mockResolvedValue([]);
+    expect((await lookFor(query({ also: ["Steel"] }), here())).rows).toEqual([]);
+    expect(sellers).toHaveBeenCalledTimes(1);
+  });
+
+  it("several goods from an older EDEXO-API: the sellers of each, and no further than its shortest list", async () => {
     setLookupMode("api-only");
     const many = (n: number, step: number) => Array.from({ length: n }, (_, i) => api(`S${i}`, i * step));
     sellers.mockImplementation(async (symbol: string) => (symbol === "gold" ? [api("Close", 1), ...many(99, 0.5)] : [api("Close", 1), api("S7", 3.5)]));

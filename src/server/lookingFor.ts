@@ -3,8 +3,8 @@
  * picked on the map, else the ship).
  *
  * Goods: EDEXO-API and Spansh as Options allows, both lists merged while EDEXO-API's markets are thin (lookupPolicy.ts,
- * as Find Tritium). Several goods are looked for at one station: Spansh's filter means all of them, and EDEXO-API, which
- * knows one at a time, gives the sellers of each, of which the stations in every list stay.
+ * as Find Tritium). Several goods are looked for at one station: both find those that have all of them. An EDEXO-API that
+ * knows only one at a time yet gives the sellers of each, of which the stations in every list stay.
  *
  * Ships and modules: Spansh, the only one of the two that knows what a shipyard and an outfitting sell. Its search finds
  * a module by name, size and class; it ignores a mount, a hull's ship and "a medium pad or larger", so those are picked
@@ -15,10 +15,10 @@ import { fits, goodsSymbol, isArmour, MOUNTS, type LookingForDTO, type LookingFo
 import { TtlCache } from "../shared/colonize/ttlCache.js";
 import { playerBuyPriceOf } from "../shared/colonize/marketPrice.js";
 import { fetchJson, spanshGate } from "./colonize/httpGate.js";
-import { edexoApiSellers, MARKETS_WITHIN_LY } from "./edexoApiReads.js";
+import { edexoApiSellers, MARKETS_WITHIN_LY, type GoodsSeller } from "./edexoApiReads.js";
 import { errorText } from "./errorText.js";
 import { askBothFor, edexoApiFirst, lookupMode, otherLookupsAllowed } from "./lookupPolicy.js";
-import { mergeNearest, padOf, type TritiumSeller } from "./tritiumSearch.js";
+import { mergeNearest, padOf } from "./tritiumSearch.js";
 
 const STATIONS_SEARCH = "https://spansh.co.uk/api/stations/search";
 const TIMEOUT_MS = 25_000;
@@ -159,13 +159,16 @@ async function askSpansh(q: LookingForQuery, from: Point): Promise<LookingForRow
 async function askEdexoApi(q: LookingForQuery, from: Point): Promise<{ rows: LookingForRow[]; withinLy: number } | undefined> {
   const goods = goodsOf(q);
   if (!goods.every(goodsSymbol)) return undefined;
-  // It knows no pad, distance from arrival nor second good to pick by: more of them, for what is picked out below.
+  const [first, ...also] = goods.map(goodsSymbol) as [string, ...string[]];
+  // It knows no pad nor distance from arrival, and maybe no second good: more of them, for what is picked out below.
   const limit = q.pad || q.maxLs || goods.length > 1 ? PICKED_FROM : LIMIT;
   const want = { limit, carriers: q.carriers, minStock: q.minStock, maxAgeDays: oldest(q) };
-  const lists = await Promise.all(goods.map((g) => edexoApiSellers(goodsSymbol(g), from, want).catch(() => undefined)));
+  const ask = (symbol: string, others?: string[]) => edexoApiSellers(symbol, from, { ...want, also: others }).catch(() => undefined);
+  const lists = [await ask(first, also)];
+  if (also.length && lists[0]?.length && !lists[0][0]!.also) lists.push(...(await Promise.all(also.map((g) => ask(g)))));
   // A full list ends at its last seller; past that this answer knows nothing of the good.
   let withinLy = MARKETS_WITHIN_LY;
-  const sold: Map<string, TritiumSeller>[] = [];
+  const sold: Map<string, GoodsSeller>[] = [];
   for (const list of lists) {
     if (!list) return undefined;
     if (list.length >= limit) withinLy = Math.min(withinLy, Math.floor(list.at(-1)!.distanceLy));
@@ -173,12 +176,9 @@ async function askEdexoApi(q: LookingForQuery, from: Point): Promise<{ rows: Loo
   }
   const rows = lists[0]!
     .filter((s) => padFits(s.pad, q.pad) && (!q.maxLs || (s.distanceLs != null && s.distanceLs <= q.maxLs)))
-    .flatMap(({ supply: _, price: __, ...s }): LookingForRow[] => {
-      const offers = sold.flatMap((by, i) => {
-        const o = by.get(rowKey(s));
-        return o ? [{ label: goods[i]!, price: o.price, stock: o.supply }] : [];
-      });
-      return offers.length === goods.length ? [{ ...s, ...goodsAnswer(offers) }] : [];
+    .flatMap(({ supply: _, price: __, also: ___, ...s }): LookingForRow[] => {
+      const has = sold.flatMap((by) => by.get(rowKey(s)) ?? []).flatMap((o) => [o, ...(o.also ?? [])]);
+      return has.length === goods.length ? [{ ...s, ...goodsAnswer(has.map((o, i) => ({ label: goods[i]!, price: o.price, stock: o.supply }))) }] : [];
     });
   // As many as are listed: none nearer is missing, however far the lists went.
   return { rows, withinLy: rows.length >= LIMIT ? MARKETS_WITHIN_LY : withinLy };

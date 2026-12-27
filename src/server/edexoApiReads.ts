@@ -128,21 +128,25 @@ export const MARKETS_WITHIN_LY = 500;
 /** Its own limit when none is sent is 30 days: "any age" has to be said. */
 const ANY_AGE_DAYS = 3650;
 
+/** A station with a good in stock; asked for several, what it has of the others, in the order asked. */
+export type GoodsSeller = TritiumSeller & { also?: { supply: number; price: number }[] };
+
 /**
  * The nearest stations with a good in stock, by the game's symbol for it (EDEXO-API /v1/commodity), up to
- * MARKETS_WITHIN_LY away. `maxAgeDays` 0 or left out: a market of any age.
+ * MARKETS_WITHIN_LY away. `maxAgeDays` 0 or left out: a market of any age. With `also` only those that have these too;
+ * an EDEXO-API that does not know the question yet gives the first good's sellers, without their `also`.
  */
 export async function edexoApiSellers(
   symbol: string,
   from: { x: number; y: number; z: number },
-  want: { limit: number; carriers: boolean; maxAgeDays?: number; minStock?: number },
+  want: { limit: number; carriers: boolean; maxAgeDays?: number; minStock?: number; also?: readonly string[] },
   api: EdexoApiClient = sharedEdexoApi(),
-): Promise<TritiumSeller[] | undefined> {
+): Promise<GoodsSeller[] | undefined> {
   if (!api.usable) return undefined;
   const r = await api.getJson<{ stations?: Obj[] }>(
     `/v1/commodity/${encodeURIComponent(symbol)}?mode=buy&${tritiumQuery(from)}&r=${MARKETS_WITHIN_LY}&limit=${want.limit}${want.carriers ? "&carriers=1" : ""}&maxAgeDays=${
       want.maxAgeDays || ANY_AGE_DAYS
-    }${want.minStock ? `&minQty=${want.minStock}` : ""}&sort=distance`,
+    }${want.minStock ? `&minQty=${want.minStock}` : ""}&sort=distance${want.also?.length ? `&also=${want.also.map(encodeURIComponent).join(",")}` : ""}`,
   );
   // 404: the service knows no market with it at all; an empty list, not a failure.
   if (r === null) return [];
@@ -164,6 +168,7 @@ export async function edexoApiSellers(
       x: num(s.x),
       y: num(s.y),
       z: num(s.z),
+      ...(Array.isArray(s.goods) ? { also: (s.goods as Obj[]).slice(1).map((g) => ({ supply: num(g.stock) ?? 0, price: num(g.buy) ?? 0 })) } : {}),
     };
   });
 }
