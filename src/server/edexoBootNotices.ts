@@ -83,7 +83,8 @@ export function createNoticeServices(ctx: BootContext): void {
     store: () => store,
     filePath: resolveStarChecksPath(),
     mode: () => store.starPredictions,
-    booted: () => ctx.journal.bootProgress() == null,
+    // Nor over the last version's copy: it may lack what the lines hold (the honks), and they are written once.
+    booted: () => ctx.journal.bootProgress() == null && !ctx.journal.rebuilding(),
     knownOf: knownStars,
     // Only systems of the boxels he flies (his saved ones); the boxels are made after the notices (ctx read late).
     flownBoxels: () => ctx.savedBoxels?.prefixes() ?? [],

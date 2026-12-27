@@ -184,6 +184,7 @@ export function createJournalPipeline({
     const payload = await unpackPayload(packed);
     if (!payload) throw new Error("the new copy cannot be read");
     let heldMs = 0;
+    let taken = false;
     await watcher?.hold(async (at) => {
       if (rebuild !== mine) return;
       const t0 = performance.now();
@@ -214,12 +215,14 @@ export function createJournalPipeline({
       }
       applyMarksOfSold();
       rebuild = null;
+      taken = true;
       notices.invalidate();
       onHistoryExchanged();
       pushFlush();
       heldMs = performance.now() - t0;
     });
-    if (rebuild === mine) return; // the watcher closed: the next start begins with the old copy again
+    // The watcher closed (the next start begins with the old copy again), or every log was read here meanwhile, and saved.
+    if (!taken) return;
     await writeJournalMergeCache(async () => ({ meta: history.meta, packed }), projectRoot);
     collectGarbageSoon();
     const note = `every log read again in the background ${(readMs / 1000).toFixed(1)} s, taken over in ${(heldMs / 1000).toFixed(1)} s`;
@@ -565,6 +568,7 @@ export function createJournalPipeline({
         pushMergeProgress();
       });
       finishReplay();
+      onHistoryExchanged();
       bootMark(`replay ${files.length} file(s)`);
     } finally {
       // With the screens open: it is a few seconds more for a long history.

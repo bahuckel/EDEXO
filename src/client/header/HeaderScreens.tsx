@@ -275,6 +275,7 @@ export function HeaderScreens({
         <Suspense fallback={<ModalLoading />}>
           <MyExobiologyModal
             entries={footScanned}
+            rebuilding={snap.journalRebuilding === true}
             onClose={closeMyExo}
             onNavigateEntry={onFootCatalogNavigate}
             onNavigateSystem={onDiscoveriesNavigate}

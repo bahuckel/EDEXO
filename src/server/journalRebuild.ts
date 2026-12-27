@@ -15,6 +15,7 @@ import { activeCommander } from "./activeCommander.js";
 import type { FootScan } from "./footScannedRecord.js";
 import type { GameStateStore } from "./gameState.js";
 import { keepLive } from "./gameStateReset.js";
+import { knowDestination } from "./gameStateSurface.js";
 import type { JournalCommander } from "./journalCommanders.js";
 import type { JournalFileFingerprint, JournalMergeMetaFile } from "./journalMergeCache.js";
 import type { JournalMergeCachePayload } from "./journalMergePayload.js";
@@ -91,7 +92,9 @@ export function exchangeHistory(
   if (!store.hydrateJournalMergePayload(payload)) return false;
   for (const line of lines) apply(line);
   putBack();
+  knowDestination(store);
   store.historyRevision += 1;
   store.engineeringRev += 1;
+  store.boxelsRevision += 1;
   return true;
 }

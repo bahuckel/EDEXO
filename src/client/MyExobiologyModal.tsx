@@ -151,11 +151,14 @@ function exobiologyColumns(
 /** Memo: open over the app, which re-renders on every push. */
 export const MyExobiologyModal = memo(function MyExobiologyModal({
   entries,
+  rebuilding = false,
   onClose,
   onNavigateEntry,
   onNavigateSystem,
 }: {
   entries: OwnFindEntry[];
+  /** Every log is being read again beside the app (after an update). */
+  rebuilding?: boolean;
   onClose: () => void;
   onNavigateEntry?: (e: OwnFindEntry) => void;
   onNavigateSystem?: (systemAddress: number, bodyKey?: string) => void;
@@ -277,12 +280,20 @@ export const MyExobiologyModal = memo(function MyExobiologyModal({
   }, [view, builtAt, listErrors, readList]);
   /** This list now; the other two when their tab is next opened. */
   const refresh = () => {
-    if (view === "species") return;
+    setListErrors({});
+    if (view === "species") return setBuiltAt({});
     const kept = view;
     setBuiltAt((prev) => (prev[kept] ? { [kept]: prev[kept] } : {}));
-    setListErrors({});
     void readList(kept);
   };
+  // The logs are read again: what is listed is from before.
+  const refreshNow = useRef(refresh);
+  refreshNow.current = refresh;
+  const wasRebuilding = useRef(rebuilding);
+  useEffect(() => {
+    if (wasRebuilding.current && !rebuilding) refreshNow.current();
+    wasRebuilding.current = rebuilding;
+  }, [rebuilding]);
   /*
     `useModal` focuses the first focusable in the dialog, which is the close button — right for
     every other dialog in the app, wrong for one whose whole purpose is now a search box. So it

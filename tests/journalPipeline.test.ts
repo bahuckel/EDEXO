@@ -237,9 +237,14 @@ describe("after an update", () => {
     app.store.uiSelectedBodyKey = "1:4";
     app.store.footSessionBodyKey = "1:4";
     app.store.edsmExplorationByKey.set("1:4", { bodyName: "Pipeline Test 1 4" } as never);
+    app.store.applyStatusDestination({ systemAddress: 77, bodyId: 0, name: "Hypuae Aim XY-Z d1-5" });
+    const boxels = app.store.boxelsRevision;
     await expect.poll(() => app.exchanged(), soon).toBe(1);
     expect([app.store.viewingSystemAddress, app.store.uiSelectedBodyKey, app.store.footSessionBodyKey]).toEqual([1, "1:4", "1:4"]);
     expect([...app.store.edsmExplorationByKey.keys()]).toEqual(["1:4"]);
+    expect([...app.store.targetedSystems.keys()]).toEqual([77]);
+    // An open Boxels screen reads its lists again.
+    expect(app.store.boxelsRevision).toBeGreaterThan(boxels);
   });
 
   it("reads the logs itself when the worker fails", async () => {
@@ -247,9 +252,26 @@ describe("after an update", () => {
     const app = await start(brokenWorker);
     expect(app.path()).toBe("the last version's cache");
     await expect.poll(() => app.path(), soon).toBe("full read");
+    // Told, so nothing of the history counts as news.
+    expect(app.exchanged()).toBe(1);
     expect([...app.store.visitedSystems.keys()]).toEqual([1, 2]);
     appendFileSync(log("02"), sale(9));
     await expect.poll(() => soldOf(app.store), soon).toBe(1_109);
+  });
+
+  it("leaves the saved copy alone when every log was read here before the worker was done", async () => {
+    await updatedApp();
+    const app = await start(waitingWorker);
+    // An older log is gone: the copy does not fit the logs any more.
+    rmSync(log("01"));
+    writeFileSync(log("03"), jump(3));
+    await expect.poll(() => app.path(), soon).toBe("full read");
+    const saved = savedMeta();
+    expect(saved.files.map((f) => f.size)).toEqual([statSync(log("02")).size, statSync(log("03")).size]);
+    writeFileSync(go, "");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(savedMeta()).toEqual(saved);
+    expect([...app.store.visitedSystems.keys()]).toEqual([2, 3]);
   });
 
   it("writes none of the app's files from the worker", async () => {

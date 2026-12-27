@@ -46,6 +46,25 @@ describe("My discoveries' tabs", () => {
     expect(asked.filter((l) => l === "bodies")).toHaveLength(1);
   });
 
+  it("reads its lists again once every log was read again beside the app", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", (url: string) => {
+      const list = new URL(url, "http://x").searchParams.get("list");
+      if (list) asked.push(list);
+      return Promise.resolve(new Response(JSON.stringify({ generatedAt: "2026-12-03T10:00:00Z", systems: [], bodies: [], stars: [] }), { status: 200 }));
+    });
+    const show = (rebuilding: boolean) => act(async () => root!.render(<MyExobiologyModal entries={[]} rebuilding={rebuilding} onClose={() => undefined} />));
+    await show(true);
+    const tab = (name: string) => [...host.ownerDocument.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.trim() === name)!;
+    await act(async () => tab("Bodies").click());
+    await act(async () => tab("Stars").click());
+    expect(asked).toEqual(["bodies", "stars"]);
+    await show(false);
+    expect(asked).toEqual(["bodies", "stars", "stars"]);
+    await act(async () => tab("Bodies").click());
+    expect(asked).toEqual(["bodies", "stars", "stars", "bodies"]);
+  });
+
   it("shows the systems at once and fills their metallicity in when it arrives", async () => {
     const system = { systemAddress: 5, name: "Test AB-C d1-0", stars: 1, bodies: 1, primaryStarType: "M", estimatedCredits: 1, lastVisit: "2026-12-03T10:00:00Z", firstVisit: "2026-12-03T10:00:00Z" };
     const json = (x: unknown) => new Response(JSON.stringify(x), { status: 200 });

@@ -76,6 +76,14 @@ export function persistSurfaceMarks(s: GameStateStore): void {
   });
 }
 
+/** A system picked as destination in the galaxy map names the system itself; it exists. Only Status.json says it. */
+export function knowDestination(s: GameStateStore): void {
+  const dest = s.statusDestination;
+  if (!dest?.systemAddress || parseBoxel(dest.name)?.index == null || s.targetedSystems.has(dest.systemAddress)) return;
+  s.targetedSystems.set(dest.systemAddress, { name: dest.name, starClass: "" });
+  s.boxelsRevision++;
+}
+
 /**
  * Take a fresh `Status.json` `Destination`, and follow a newly targeted body to its Body tab.
  *
@@ -97,11 +105,7 @@ export function applyStatusDestination(s: GameStateStore, dest: StatusDestinatio
         dest.name !== prev.name));
   if (!changed) return false;
   s.statusDestination = dest;
-  // A system picked as destination in the galaxy map names the system itself; it exists.
-  if (dest && dest.systemAddress && parseBoxel(dest.name)?.index != null && !s.targetedSystems.has(dest.systemAddress)) {
-    s.targetedSystems.set(dest.systemAddress, { name: dest.name, starClass: "" });
-    s.boxelsRevision++;
-  }
+  knowDestination(s);
   s.targetLeads = dest != null && dest.bodyId > 0 && !!dest.name;
   if (dest) {
     s.requestUiAutoSelectBody(dest.systemAddress, dest.bodyId, true);
