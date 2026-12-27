@@ -5,8 +5,10 @@
  * to copy by hand.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ShipExport } from "../src/client/engineering/ShipExport";
-import { click, mount, stubFetch } from "./helpers/engFixture";
+import { parseBuilds } from "../src/client/engineering/planImport";
+import type { SavedBuild } from "../src/client/engineering/shipBuilds";
+import { BuildExport, ShipExport } from "../src/client/engineering/ShipExport";
+import { click, engData, mount, stubFetch } from "./helpers/engFixture";
 
 let view: ReturnType<typeof mount>;
 let ok = true;
@@ -46,5 +48,50 @@ describe("a copy the browser refused", () => {
     await click(button("Copy SLEF"));
     expect(view.host.querySelector("[role=status]")?.textContent).toBe("No ship with known modules by that id (board it once).");
     expect(view.host.querySelector("textarea")).toBeNull();
+  });
+});
+
+describe("open in EDSY and Coriolis", () => {
+  const links = () => Object.fromEntries([...view.host.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]));
+
+  it("for an owned ship", () => {
+    view.render(<ShipExport shipId={7} />);
+    expect(links()).toEqual({ "Open in EDSY": "/api/engineering/ship-link?ship=7", "Open in Coriolis": "/api/engineering/ship-link?ship=7&site=coriolis" });
+  });
+
+  const text = JSON.stringify([
+    {
+      header: { appName: "Coriolis" },
+      data: { Ship: "mandalay", ShipName: "", Modules: [{ Slot: "MainEngines", Item: "int_engine_size5_class5", On: false, Priority: 3 }] },
+    },
+  ]);
+  /** Saved before the priorities were read: only its text has them. */
+  const saved = async (): Promise<SavedBuild> => {
+    const build = (await parseBuilds(text)).builds[0]!;
+    return { id: "b1", build: { ...build, name: "Named", modules: build.modules.map(({ priority: _p, ...m }) => m) }, source: "Coriolis", text, pick: 0, planKey: "k", savedAt: "2026-01-01T00:00:00Z" };
+  };
+  const later = () => new Promise((r) => setTimeout(r, 30));
+
+  it("for a saved build, sent to the server first", async () => {
+    const calls = stubFetch((url) => (url.endsWith("/build-link") ? { body: { id: "abc", slef: "[1]", edsyUrl: "https://edsy.org/#/I=y" } } : { status: 404, body: {} }));
+    view.render(<BuildExport data={engData()} saved={await saved()} />);
+    expect(links()).toEqual({});
+    expect(button("Open in Coriolis")!.disabled).toBe(true);
+    await later();
+    expect(links()).toEqual({ "Open in EDSY": "/api/engineering/ship-link?build=abc", "Open in Coriolis": "/api/engineering/ship-link?build=abc&site=coriolis" });
+    const sent = JSON.parse(String(calls.find((c) => c.url.endsWith("/build-link"))!.init!.body)) as { loadout: unknown };
+    expect(sent.loadout).toEqual({ event: "Loadout", Ship: "mandalay", ShipName: "Named", ShipIdent: "", Modules: [{ Slot: "MainEngines", Item: "int_engine_size5_class5", On: false, Priority: 3 }] });
+    await click(button("Copy SLEF"));
+    expect(view.host.querySelector("textarea")!.value).toBe("[1]");
+    // The whole fleet is the owned ships'.
+    expect(button("SLEF, every ship")).toBeUndefined();
+  });
+
+  it("says why when the server makes no links", async () => {
+    stubFetch((url) => (url.endsWith("/build-link") ? { status: 400, body: { error: "Not a build." } } : { status: 404, body: {} }));
+    view.render(<BuildExport data={engData()} saved={await saved()} />);
+    await later();
+    expect(view.host.querySelector("[role=status]")!.textContent).toBe("No links for this build: Not a build.");
+    expect(button("Open in EDSY")!.disabled).toBe(true);
   });
 });

@@ -35,7 +35,7 @@ import {
 import { CarrierBadge, Expander, GradePips, Ingredients, ListToggle, UnlockBadge } from "./EngParts";
 import { EngShipOutline } from "./EngShipOutline";
 import { useConfirm } from "../ui/feedback";
-import { ShipExport } from "./ShipExport";
+import { BuildExport, ShipExport } from "./ShipExport";
 import { PlanFromEdsy } from "./PlanFromEdsy";
 import { BrokerList } from "./BrokerList";
 import { useListApi, type ListItem } from "./useEngineering";
@@ -468,7 +468,7 @@ function ShipHead({
             {picture ? "Hide picture" : "Show picture"}
           </button>
         ) : null}
-        {ship && modules && !savedPick ? <ShipExport shipId={ship.id} /> : null}
+        {savedPick ? <BuildExport key={savedPick.id} data={data} saved={savedPick} /> : ship && modules ? <ShipExport shipId={ship.id} /> : null}
       </span>
       {savedPick && mode === "ship" ? <SavedLine saved={savedPick} ships={ships} /> : null}
       {template && ship && mode === "ship" ? (

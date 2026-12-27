@@ -6,8 +6,8 @@
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { engineeringLine, newEngineering } from "../src/shared/engineeringState";
-import { loadoutEvent, slefOf, SLEF_APP } from "../src/shared/shipExport";
-import { EDSY_IMPORT, edsyImportUrl } from "../src/server/shipLinks";
+import { buildLoadout, loadoutEvent, slefOf, SLEF_APP } from "../src/shared/shipExport";
+import { CORIOLIS_IMPORT, coriolisImportUrl, EDSY_IMPORT, edsyImportUrl } from "../src/server/shipLinks";
 
 const T = "2026-12-13T10:00:00Z";
 const laser = {
@@ -77,6 +77,35 @@ describe("ship export for EDSY and Inara", () => {
     // edsy.js importData: decodeURIComponent, base64 (- and _ as + and /), inflate.
     const b64 = decodeURIComponent(url.slice(EDSY_IMPORT.length)).replace(/-/g, "+").replace(/_/g, "/");
     expect(JSON.parse(gunzipSync(Buffer.from(b64, "base64")).toString("utf8"))).toEqual(lo);
+  });
+
+  it("builds Coriolis's import link the way Coriolis decodes it", () => {
+    const lo = loadoutEvent(shipFrom(loadout))!;
+    const url = coriolisImportUrl(lo);
+    expect(url.startsWith(CORIOLIS_IMPORT)).toBe(true);
+    // Router.js splits the query at "=" and URI-decodes it; Coriolis.jsx _importBuild: base64 (either alphabet), inflate.
+    const [name, value, ...rest] = url.slice(url.indexOf("?") + 1).split("=");
+    expect([name, rest]).toEqual(["data", []]);
+    expect(JSON.parse(gunzipSync(Buffer.from(decodeURIComponent(value!), "base64")).toString("utf8"))).toEqual(lo);
+  });
+
+  it("writes a build as the same event, without the game's time and ship id", () => {
+    const ship = shipFrom(loadout);
+    const lo = buildLoadout({ ...ship, id: -1000, modules: ship.modules!.map((m) => (m.slot === "Armour" ? { ...m, priority: null } : m)) })!;
+    expect(lo).toMatchObject({ event: "Loadout", Ship: "explorer_nx", ShipName: "Nox Test" });
+    expect(lo).not.toHaveProperty("timestamp");
+    expect(lo).not.toHaveProperty("ShipID");
+    // Coriolis takes a priority as it stands: never left out.
+    expect((lo.Modules as { Priority: number }[]).map((m) => m.Priority)).toEqual([1, 0, 0]);
+    expect(buildLoadout({ ...ship, modules: [] })).toBeNull();
+  });
+
+  it("leaves out an engineered module's values when none are known, never an empty list", () => {
+    const [m] = shipFrom(loadout).modules!;
+    const bare = { ...shipFrom(loadout), modules: [{ ...m!, engineering: { ...m!.engineering!, modifiers: [] } }] };
+    const eng = (loadoutEvent(bare)!.Modules as { Engineering: object }[])[0]!.Engineering;
+    expect(eng).toMatchObject({ BlueprintName: "Weapon_Overcharged", Level: 3 });
+    expect(eng).not.toHaveProperty("Modifiers");
   });
 
   it("writes SLEF as EDSY's export does, one entry per ship with modules", () => {

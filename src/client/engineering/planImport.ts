@@ -21,6 +21,8 @@ export interface PlanModule {
   item: string;
   /** false: switched off in the build (its combat numbers leave it out). */
   on?: boolean;
+  /** Its power priority as the game counts it (0 is the first), where the build says. */
+  priority?: number;
   engineering: { blueprint: string; level: number; quality: number; effect: string | null; modifiers: EngModifier[] } | null;
 }
 
@@ -57,6 +59,7 @@ function buildOf(data: Obj, from: string): PlanBuild | null {
       slot,
       item,
       ...(m.On === false ? { on: false } : {}),
+      ...(num(m.Priority) != null ? { priority: num(m.Priority)! } : {}),
       engineering: blueprint
         ? { blueprint, level: num(e!.Level) ?? 0, quality: num(e!.Quality) ?? 0, effect: str(e!.ExperimentalEffect) || null, modifiers: modifiersOf(e!.Modifiers) }
         : null,

@@ -279,8 +279,8 @@ against the game's engineering data:
   grade (weapons and utilities where they sit, core modules down the centre line, optional internals beside them).
   A ship stored on a carrier is marked in the list and beside it: **FC** on a fleet carrier, **SC** on a squadron
   carrier.
-  **Open in EDSY** opens the ship in EDSY with its engineering; **Copy EDSY link** and **Copy SLEF** (this ship or
-  every ship) are for EDSY's and Inara's import. **Compare with an EDSY build** reads a build (EDSY's Export → SLEF,
+  **Open in EDSY** and **Open in Coriolis** open the ship there with its engineering, a saved build too; **Copy EDSY
+  link** and **Copy SLEF** (this ship or every ship) are for EDSY's, Coriolis's and Inara's import. **Compare with an EDSY build** reads a build (EDSY's Export → SLEF,
   Coriolis's SLEF, an EDSY link or a journal Loadout, pasted in) and puts it beside your ship on one page: the totals both carry (jump
   range, mass, cargo, fuel, rebuy, value); shields, resistances, armour, module protection, damage per second, how
   long the weapons fire, power to spare and speed, worked out the same way for both; every slot side by side with

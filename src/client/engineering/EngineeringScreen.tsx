@@ -13,6 +13,7 @@ import { usePersistedState } from "../usePersistedState";
 import { isThisPc } from "../thisPc";
 import { ListContext, listNoSaveWhy, useEngData, useEngState, useShoppingList } from "./useEngineering";
 import { buildAsShip, useSavedBuilds } from "./shipBuilds";
+import { useShipStatsData, withValues } from "./buildValues";
 import { ModulesView, type ModulesMode } from "./ModulesView";
 import { InventoryView } from "./InventoryView";
 import { SynthesisView } from "./SynthesisView";
@@ -73,7 +74,12 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
   const [buildPick, setBuildPick] = usePersistedState<string | null>("engineering.buildPick", null, isBuildPick);
   const library = useSavedBuilds();
   const savedPick = buildPick ? (library.find((b) => b.id === buildPick) ?? null) : null;
-  const shown = useMemo(() => (savedPick ? buildAsShip(savedPick) : ship), [savedPick, ship]);
+  const statsData = useShipStatsData(!!savedPick);
+  const shown = useMemo(() => {
+    if (!savedPick) return ship;
+    const b = buildAsShip(savedPick);
+    return data ? { ...b, modules: withValues(data, statsData, b.modules ?? [], false) } : b;
+  }, [savedPick, ship, data, statsData]);
 
   const pickMaterial = (sym: string) => {
     setMaterial(sym);

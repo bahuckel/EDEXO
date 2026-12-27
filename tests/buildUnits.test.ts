@@ -135,6 +135,7 @@ describe("builds saved before", () => {
       })),
     };
     localStorage.setItem("edexo.engineering.builds", JSON.stringify({ builds: { b1: { id: "b1", build: kept, source: "Coriolis", text: "t", pick: 0, planKey: "k", savedAt: "2026-01-01T00:00:00Z" } }, targets: { 7: "b1" } }));
-    expect(savedBuilds()[0]!.build.modules).toEqual(e.modules);
+    // Saved without the power priorities, which are read since.
+    expect(savedBuilds()[0]!.build.modules).toEqual(e.modules.map(({ priority: _p, ...m }) => m));
   });
 });

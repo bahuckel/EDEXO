@@ -210,6 +210,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/engineering/material-sites": "lan",
   "GET /api/engineering/ship-export": "lan",
   "GET /api/engineering/ship-link": "lan",
+  "POST /api/engineering/build-link": "lan", // a build of the device's own, back as links
   "GET /api/engineering/list": "lan",
   "PUT /api/engineering/list": "pc",
   "GET /api/elite-server-status/orerve": "lan",

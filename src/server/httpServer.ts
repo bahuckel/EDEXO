@@ -129,6 +129,8 @@ export function createHttpServer(opts: HttpServerOptions): {
   app.use("/api/feeder/import", express.json({ limit: "8mb" }));
   // The streamer view's settings mirror (uiMirror.ts): every edexo.* setting of the app at once.
   app.use("/api/ui/mirror", express.json({ limit: "512kb" }));
+  // A saved build with every module engineered (engineeringRoutes.ts).
+  app.use("/api/engineering/build-link", express.json({ limit: "256kb" }));
   // Colonize's checkout plans carry market snapshots (colonizeRoutes.ts).
   app.use("/api/colonize", express.json({ limit: "8mb" }));
   // A Spansh route saved to a file (spanshRouteImport.ts): an exobiology result runs to megabytes.

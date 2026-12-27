@@ -4,11 +4,8 @@
  * second, everything"), then every slot, the ship picked above on the left and the pasted build on the right, the
  * differences marked; a slot's values (what the engineering changed) open under it.
  */
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import type { EngShip } from "@shared/engineeringState";
-import type { ShipStatsData } from "@shared/shipStats";
-import type { EngModifier } from "@shared/engineeringState";
-import { engineeredModifiers } from "@shared/engineeringMath";
 import {
   compareBuild,
   compareCombat,
@@ -20,6 +17,7 @@ import {
   type SlotDiff,
   type StatRow,
 } from "./compareBuilds";
+import { useShipStatsData, withValues } from "./buildValues";
 import { fmtModValue as fmtNum, modifierWords as words, type EngData } from "./engData";
 import type { PlanBuild } from "./planImport";
 import { shipWords } from "./listLines";
@@ -28,34 +26,6 @@ const diffText = (d: SlotDiff, right: string): string => {
   const side = right === "Build" ? "the build" : right;
   return { same: "", engineering: "engineering differs", module: "another module", buildOnly: `only in ${side}`, shipOnly: `empty in ${side}` }[d];
 };
-
-
-/** The ships' and modules' base values (data/engineering/shipstats.json), fetched once; null while away or missing. */
-let statsOnce: Promise<ShipStatsData | null> | null = null;
-function loadShipStats(): Promise<ShipStatsData | null> {
-  statsOnce ??= fetch("/api/engineering/shipstats")
-    .then((r) => (r.ok ? (r.json() as Promise<ShipStatsData>) : null))
-    .catch(() => null)
-    .then((d) => {
-      if (!d) statsOnce = null; // asked again next time
-      return d;
-    });
-  return statsOnce;
-}
-
-export function useShipStatsData(): ShipStatsData | null {
-  const [d, setD] = useState<ShipStatsData | null>(null);
-  useEffect(() => {
-    let live = true;
-    void loadShipStats().then((x) => {
-      if (live) setD(x);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
-  return d;
-}
 
 const fmtCombat = (v: number | null, r: Pick<CombatRow, "digits" | "unit" | "percent">): string => {
   if (v == null) return "—";
@@ -277,34 +247,15 @@ function Values({ row, labels }: { row: CompareRow; labels: SideLabels }) {
   );
 }
 
-/** Modules whose engineering has no values get them worked out (EDSY's rules); the rest as they are. */
-function withValues<M extends { item: string; engineering: { blueprint: string; level: number; quality: number; effect: string | null; modifiers: EngModifier[] } | null }>(
-  data: EngData,
-  stats: ShipStatsData,
-  modules: readonly M[],
-): M[] {
-  return modules.map((m) =>
-    m.engineering && !m.engineering.modifiers.length
-      ? {
-          ...m,
-          engineering: {
-            ...m.engineering,
-            modifiers: engineeredModifiers(stats, data, m.item, { blueprint: m.engineering.blueprint, level: m.engineering.level, quality: m.engineering.quality, effect: m.engineering.effect }),
-          },
-        }
-      : m,
-  );
-}
-
 export function BuildCompare({ data, build, ship, labels: given }: { data: EngData; build: PlanBuild; ship: EngShip | null; labels?: SideLabels }) {
   const labels: SideLabels = given ?? { left: "Ship", right: "Build", leftNote: "its last Loadout", rightNote: `from ${build.from}` };
   const [diffOnly, setDiffOnly] = useState(false);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const statsData = useShipStatsData();
-  // A side whose engineered modules carry no values (a SLEF written without them) gets them worked out from its
-  // blueprint, grade and roll (engineeringMath.ts), so its numbers are not the stock module's.
-  const filledBuild = useMemo(() => (statsData ? { ...build, modules: withValues(data, statsData, build.modules) } : build), [data, statsData, build]);
-  const filledShip = useMemo(() => (statsData && ship?.modules ? { ...ship, modules: withValues(data, statsData, ship.modules) } : ship), [data, statsData, ship]);
+  // The values an export leaves out are worked out (buildValues.ts), so they are not read as the stock module's. A saved
+  // build shown as a ship has an id below 0.
+  const filledBuild = useMemo(() => ({ ...build, modules: withValues(data, statsData, build.modules, build.from === "journal") }), [data, statsData, build]);
+  const filledShip = useMemo(() => (ship?.modules ? { ...ship, modules: withValues(data, statsData, ship.modules, ship.id >= 0) } : ship), [data, statsData, ship]);
   const rows = useMemo(() => compareBuild(data, filledBuild, filledShip), [data, filledBuild, filledShip]);
   const stats = useMemo(() => compareStats(build, ship), [build, ship]);
   const combat = useMemo(() => (statsData ? compareCombat(statsData, filledBuild, filledShip) : []), [statsData, filledBuild, filledShip]);

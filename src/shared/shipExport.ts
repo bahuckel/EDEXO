@@ -31,7 +31,8 @@ function moduleOf(m: EngModule): Obj {
     eng.Quality = e.quality;
     if (e.effect) eng.ExperimentalEffect = e.effect;
     if (e.effectName) eng.ExperimentalEffect_Localised = e.effectName;
-    eng.Modifiers = e.modifiers.map((x) => {
+    // None known: left out, so the reader works them out (Coriolis takes an empty list for a stock module).
+    if (e.modifiers.length) eng.Modifiers = e.modifiers.map((x) => {
       const mod: Obj = { Label: x.label };
       if (x.text != null) mod.ValueStr = x.text;
       if (x.value != null) mod.Value = x.value;
@@ -58,15 +59,25 @@ export function loadoutEvent(ship: EngShip): Obj | null {
   return o;
 }
 
-/** SLEF for the ships with known modules, as EDSY's export writes it (one entry per ship). */
-export function slefOf(ships: readonly EngShip[], appVersion: string): string {
-  const out: Obj[] = [];
-  for (const s of ships) {
-    const lo = loadoutEvent(s);
-    if (!lo) continue;
-    // "event":"Loadout" kept, as EDSY's own SLEF export writes it (review 2026-12-13); the timestamp is the game's line's.
-    const { timestamp: _t, ...data } = lo;
-    out.push({ header: { appName: SLEF_APP.appName, appVersion, appURL: SLEF_APP.appURL }, data });
-  }
-  return JSON.stringify(out);
+/** A build shown as a ship, as the same event: no time and no ship id, it is not a line of the game's. */
+export function buildLoadout(build: EngShip): Obj | null {
+  // Coriolis takes the priority as it stands, so a build that has none is at the first.
+  const lo = loadoutEvent({ ...build, modules: build.modules?.map((m) => ({ ...m, priority: m.priority ?? 0 })) ?? null });
+  if (!lo) return null;
+  const { timestamp: _t, ShipID: _id, ...data } = lo;
+  return data;
 }
+
+/** SLEF of Loadout events, as EDSY's export writes it (one entry per ship). */
+export function slefOfLoadouts(loadouts: readonly Obj[], appVersion: string): string {
+  return JSON.stringify(
+    loadouts.map((lo) => {
+      // "event":"Loadout" kept, as EDSY's own SLEF export writes it; the timestamp is the game's line's.
+      const { timestamp: _t, ...data } = lo;
+      return { header: { appName: SLEF_APP.appName, appVersion, appURL: SLEF_APP.appURL }, data };
+    }),
+  );
+}
+
+/** SLEF for the ships with known modules. */
+export const slefOf = (ships: readonly EngShip[], appVersion: string): string => slefOfLoadouts(ships.map(loadoutEvent).filter((lo) => lo !== null), appVersion);

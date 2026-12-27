@@ -107,9 +107,9 @@ function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWin
   function attachAppPageLinks(win, base, iconForChild) {
     win.webContents.setWindowOpenHandler(({ url }) => {
       /*
-        A ship for EDSY (routes/engineeringRoutes.ts /ship-link): the server's own short address, answered with a redirect
-        to EDSY's import link. It goes to the commander's browser like any outside link: EDSY's link itself runs past the
-        2,081 characters shell.openExternal takes on Windows.
+        A ship for EDSY or Coriolis (routes/engineeringRoutes.ts /ship-link): the server's own short address, answered
+        with a redirect to the site's import link. It goes to the commander's browser like any outside link: the import
+        link itself runs past the 2,081 characters shell.openExternal takes on Windows.
       */
       if (url.startsWith(`${base}/api/engineering/ship-link?`)) {
         void shell.openExternal(url);

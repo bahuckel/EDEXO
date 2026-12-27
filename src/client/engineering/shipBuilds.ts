@@ -214,7 +214,7 @@ export function buildModules(build: PlanBuild): EngModule[] {
     slot: m.slot,
     item: m.item,
     on: m.on !== false,
-    priority: null,
+    priority: m.priority ?? null,
     health: null,
     value: null,
     engineering: m.engineering
@@ -264,6 +264,7 @@ export function shipAsBuild(ship: EngShip): PlanBuild {
       slot: m.slot,
       item: m.item,
       ...(m.on === false ? { on: false } : {}),
+      ...(m.priority != null ? { priority: m.priority } : {}),
       engineering: m.engineering
         ? { blueprint: m.engineering.blueprint, level: m.engineering.level, quality: m.engineering.quality, effect: m.engineering.effect, modifiers: m.engineering.modifiers }
         : null,

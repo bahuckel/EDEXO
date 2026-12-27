@@ -10,8 +10,8 @@ import type { HttpServerOptions } from "../httpServerTypes.js";
 import { loadEngStations, nearestEngStations } from "../engineeringStations.js";
 import { findMaterialBodies } from "../materialBodies.js";
 import { loadMaterialSites, nearestMaterialSites } from "../materialSites.js";
-import { loadoutEvent, slefOf } from "../../shared/shipExport.js";
-import { edsyImportUrl } from "../shipLinks.js";
+import { loadoutEvent, slefOf, slefOfLoadouts } from "../../shared/shipExport.js";
+import { edsyImportUrl, importUrl, keptBuilds } from "../shipLinks.js";
 import { APP_VERSION } from "../appVersion.js";
 import { errorText } from "../errorText.js";
 import { NO_POSITION, pointFromQuery } from "./httpHelpers.js";
@@ -121,10 +121,12 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
 
   /*
     A ship for EDSY, Inara and the other outfitting tools (shared/shipExport.ts; owner 2026-12-13): SLEF for one ship or
-    every ship with known modules, and EDSY's import link. /ship-link answers with a redirect to that link, so the app
-    can hand the commander's browser a short local address (Electron's shell.openExternal stops at 2,081 characters on
-    Windows; the link is longer).
+    every ship with known modules, and EDSY's import link. /ship-link answers with a redirect to EDSY's or Coriolis's
+    (`site=coriolis`), so the app can hand the commander's browser a short local address (Electron's shell.openExternal
+    stops at 2,081 characters on Windows; the link is longer). A saved build lives in the page: it sends the build to
+    /build-link and gets the same, and the id its short link takes (`build=`).
   */
+  const shownBuilds = keptBuilds();
   const shipsFor = (q: unknown): EngShip[] => {
     const st = opts.getJournalStore?.()?.engineering;
     if (!st) return [];
@@ -140,10 +142,21 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
     res.json({ ships: ships.length, slef: slefOf(ships, APP_VERSION), edsyUrl: one ? edsyImportUrl(one) : null });
   });
   app.get("/api/engineering/ship-link", (req, res) => {
+    const { build, site } = req.query;
+    if (build != null) {
+      const lo = shownBuilds.get(build);
+      if (!lo) return void res.status(404).type("text/plain").send("This link has run out: open the build in EDEXO again.");
+      return void res.redirect(302, importUrl(site, lo));
+    }
     const [ship] = shipsFor(req.query.ship);
     const lo = ship ? loadoutEvent(ship) : null;
     if (!lo) return void res.status(404).type("text/plain").send("No ship with known modules by that id: board it once.");
-    res.redirect(302, edsyImportUrl(lo));
+    res.redirect(302, importUrl(site, lo));
+  });
+  app.post("/api/engineering/build-link", (req, res) => {
+    const lo = (req.body as { loadout?: Record<string, unknown> } | undefined)?.loadout;
+    if (!lo || typeof lo.Ship !== "string" || !Array.isArray(lo.Modules) || !lo.Modules.length) return void res.status(400).json({ error: "Not a build." });
+    res.json({ id: shownBuilds.keep(lo), slef: slefOfLoadouts([lo], APP_VERSION), edsyUrl: edsyImportUrl(lo) });
   });
 
   /*
