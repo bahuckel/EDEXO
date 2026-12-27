@@ -5,10 +5,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { EngModule } from "@shared/engineeringState";
+import { loadoutEvent } from "@shared/shipExport";
 import { stateText } from "../src/client/engineering/engData";
 import { isFlagged, isLeft, templateCounts, templateStates } from "../src/client/engineering/buildTemplate";
-import { planKey, type PlanBuild, type PlanModule } from "../src/client/engineering/planImport";
-import { LEGACY_KEY, removeShipBuild, resetShipBuildCache, saveShipBuild, shipBuild } from "../src/client/engineering/shipBuilds";
+import { parseBuilds, planKey, type PlanBuild, type PlanModule } from "../src/client/engineering/planImport";
+import { buildAsShip, LEGACY_KEY, removeShipBuild, resetShipBuildCache, saveBuild, savedBuilds, saveShipBuild, shipAsBuild, shipBuild } from "../src/client/engineering/shipBuilds";
 import { ModulesView } from "../src/client/engineering/ModulesView";
 import { PlanFromEdsy } from "../src/client/engineering/PlanFromEdsy";
 import { click, engData, engModule, engReply, engShip, mount, unlock } from "./helpers/engFixture";
@@ -176,6 +177,41 @@ describe("the Modules view with a kept build", () => {
     // Removed: back to the blueprints' top grades.
     await click([...m.host.querySelectorAll("button")].find((b) => b.textContent === "no target")!);
     expect(m.host.textContent).toContain("below top grade");
+  });
+
+  it("shows a pasted build's modules by their grades, and only the bought one as pre-engineered", async () => {
+    const eng = (BlueprintName: string, Level: number, more: object = {}) => ({ BlueprintName, Level, Quality: 1, ...more });
+    const { builds } = await parseBuilds(
+      JSON.stringify({
+        header: { appName: "EDSY" },
+        data: {
+          Ship: "mandalay",
+          Modules: [
+            { Slot: "FrameShiftDrive", Item: FSD, Engineering: eng("FSD_LongRange", 5, { EngineerID: 399999 }) },
+            { Slot: "MainEngines", Item: THR, Engineering: eng("Engine_Dirty", 5) },
+            { Slot: "PowerPlant", Item: PP, Engineering: eng("PowerPlant_Armoured", 3) },
+            { Slot: "Radar", Item: SNS },
+          ],
+        },
+      }),
+    );
+    const id = saveBuild({ build: builds[0]!, source: "EDSY", text: "p", pick: 0, planKey: "k" });
+    const ship = buildAsShip(savedBuilds().find((b) => b.id === id)!);
+    m.render(view(ship, "ship", "MainEngines"));
+    expect(m.host.textContent).toContain("3 of 4 engineered · 1 below top grade");
+    const states = [...m.host.querySelectorAll(".eng-modrow")].map((r) => r.querySelector(".eng-modrow__state")!.textContent);
+    expect(states).toHaveLength(4);
+    expect(states.filter((s) => s === "pre-engineered")).toHaveLength(1);
+    expect(states).toContain("top grade");
+    expect(states).toContain("not engineered");
+    expect(states.some((s) => s!.startsWith("G4: short"))).toBe(true);
+    expect(m.host.querySelector(".eng-now")!.textContent).not.toContain("pre-engineered");
+    m.render(view(ship, "ship", "FrameShiftDrive"));
+    expect(m.host.querySelector(".eng-now")!.textContent).toContain("pre-engineered");
+    // An owned ship's build keeps the mark, and so does its export.
+    expect(shipAsBuild(ship).modules.map((x) => x.engineering?.bought)).toEqual([true, undefined, undefined, undefined]);
+    const out = loadoutEvent(ship)!.Modules as { Engineering?: { EngineerID?: number } }[];
+    expect(out.map((x) => x.Engineering?.EngineerID)).toEqual([399999, undefined, undefined, undefined]);
   });
 
   it("closes the module's panel", async () => {

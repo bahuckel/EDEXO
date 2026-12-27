@@ -38,7 +38,7 @@ function stateAgainst(data: EngData, reply: EngReply | null, m: EngModule, step:
   const e = m.engineering;
   if (!step) {
     // The build leaves this slot plain (or has no module there).
-    if (e && !isPreEngineered(e)) return { kind: "extra" };
+    if (e && !isPreEngineered(data, m)) return { kind: "extra" };
     const plain = moduleState(data, reply, m);
     return plain.kind === "never" || plain.kind === "pre" ? plain : { kind: "none" };
   }
@@ -58,7 +58,7 @@ function stateAgainst(data: EngData, reply: EngReply | null, m: EngModule, step:
   const cov = coverage(reply, plan.need, used);
   const engineer = plan.engineer?.name ?? null;
   const kind = cov.times < 1 ? "short" : engineer ? "ready" : "locked";
-  const differs = e && !isPreEngineered(e) && e.blueprint.toLowerCase() !== blueprint.toLowerCase() ? `${data.blueprints[e.blueprint]?.name ?? e.blueprint} G${e.level}` : null;
+  const differs = e && !isPreEngineered(data, m) && e.blueprint.toLowerCase() !== blueprint.toLowerCase() ? `${data.blueprints[e.blueprint]?.name ?? e.blueprint} G${e.level}` : null;
   return {
     kind,
     mtype,
@@ -78,7 +78,7 @@ function stateAgainst(data: EngData, reply: EngReply | null, m: EngModule, step:
 /** The experimental on the module now when the build asks for another one; null when it has none or the build's. */
 function otherEffect(data: EngData, m: EngModule, step: PlanStep): string | null {
   const e = m.engineering;
-  if (!step.effect || !e?.effect || isPreEngineered(e)) return null;
+  if (!step.effect || !e?.effect || isPreEngineered(data, m)) return null;
   if (e.effect.toLowerCase() === step.effect.toLowerCase()) return null;
   return e.effectName ?? data.effects[e.effect]?.name ?? e.effect;
 }

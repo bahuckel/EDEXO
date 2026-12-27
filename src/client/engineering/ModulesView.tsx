@@ -723,7 +723,7 @@ export function ModuleDetail({
             <strong>{data.blueprints[e.blueprint]?.name ?? e.blueprint}</strong> <GradePips grade={e.level} /> grade {e.level}
             {e.quality < 1 ? `, ${Math.round(e.quality * 100)} % done` : ", done"}
             {e.engineer ? ` · by ${e.engineer}` : ""}
-            {isPreEngineered(e) ? (
+            {isPreEngineered(data, m) ? (
               <span className="eng-badge is-mid" title="Bought engineered (technology broker, Powerplay or a reward): no engineer rolled it">
                 pre-engineered
               </span>

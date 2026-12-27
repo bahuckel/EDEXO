@@ -245,8 +245,15 @@ describe("the hold, the locker file, pre-engineered modules", () => {
   });
 
   it("marks modules bought engineered", () => {
-    expect(isPreEngineered({ engineer: null, engineerId: 399999 })).toBe(true);
-    expect(isPreEngineered({ engineer: "Felicity Farseer", engineerId: 300100 })).toBe(false);
+    const pre = (item: string, blueprint: string, engineer: string | null, engineerId: number | null) =>
+      isPreEngineered(data, { item, engineering: { engineer, engineerId, blueprintId: null, blueprint, level: 5, quality: 1, effect: null, effectName: null, modifiers: [] } });
+    const fsd = "int_hyperdrive_size5_class5";
+    expect(pre(fsd, "FSD_LongRange", null, 399999)).toBe(true);
+    expect(pre(fsd, "FSD_LongRange", "Felicity Farseer", 300100)).toBe(false);
+    // An export names no engineer: that alone says nothing, a blueprint no engineer applies does.
+    expect(pre(fsd, "FSD_LongRange", null, null)).toBe(false);
+    expect(pre("int_cargorack_size5_class1", "CargoRack_IncreasedCapacity", null, null)).toBe(true);
+    expect(isPreEngineered(data, { item: fsd, engineering: null })).toBe(false);
   });
 });
 

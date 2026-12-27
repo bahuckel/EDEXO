@@ -349,9 +349,19 @@ export function tradeCost(data: EngData, from: string, to: string, want: number)
   return Math.ceil(want * perOne - 1e-9);
 }
 
-/** The game marks a module bought engineered with EngineerID 399999 and no engineer (his SCO FSD, size 5 / 6 racks). */
-export function isPreEngineered(e: { engineer: string | null; engineerId: number | null }): boolean {
-  return e.engineerId === 399999 || (!e.engineer && e.engineerId == null);
+/** The game's EngineerID on a module bought engineered (an SCO FSD, size 5 / 6 racks); it names no engineer there. */
+export const BOUGHT_ENGINEERED = 399999;
+
+/**
+ * Was the module bought engineered? The game's id says so, or a blueprint no engineer applies to it. No engineer named
+ * says nothing: EDSY's and Coriolis's exports name none for any module.
+ */
+export function isPreEngineered(data: EngData, m: Pick<EngModule, "item" | "engineering">): boolean {
+  const e = m.engineering;
+  if (!e) return false;
+  if (e.engineerId === BOUGHT_ENGINEERED) return true;
+  const mtype = typeOfItem(data, m.item);
+  return !!mtype && data.moduleTypes[mtype]?.notes?.[e.blueprint]?.kind === "pre";
 }
 
 /**
@@ -403,7 +413,7 @@ export function moduleState(data: EngData, reply: EngReply | null, m: EngModule,
   const t = mtype ? data.moduleTypes[mtype] : undefined;
   const e = m.engineering;
   if (!e) return { kind: !t || !t.blueprints.length ? "never" : "none" };
-  if (isPreEngineered(e)) return { kind: "pre" };
+  if (isPreEngineered(data, m)) return { kind: "pre" };
   const max = data.blueprints[e.blueprint]?.grades.length ?? 0;
   if (!mtype || !max) return { kind: "top" };
   const rest = e.level > 0 && e.quality < 1;

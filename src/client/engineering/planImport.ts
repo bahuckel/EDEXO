@@ -10,7 +10,7 @@
  * as "+ List" makes them (ModulesView BlueprintPlan).
  */
 import { loadoutStats, modifiersOf, type EngModifier, type EngShip, type EngShipStats } from "@shared/engineeringState";
-import { itemName, typeOfItem, type EngData } from "./engData";
+import { BOUGHT_ENGINEERED, itemName, typeOfItem, type EngData } from "./engData";
 import type { ListItem } from "./useEngineering";
 import { blueprintLabel, tiedTo } from "./listLines";
 import { alignToShip } from "./slotAlign";
@@ -23,7 +23,8 @@ export interface PlanModule {
   on?: boolean;
   /** Its power priority as the game counts it (0 is the first), where the build says. */
   priority?: number;
-  engineering: { blueprint: string; level: number; quality: number; effect: string | null; modifiers: EngModifier[] } | null;
+  /** `bought`: the module comes engineered, no engineer rolled it (the game's own id for it, BOUGHT_ENGINEERED). */
+  engineering: { blueprint: string; level: number; quality: number; effect: string | null; modifiers: EngModifier[]; bought?: true } | null;
 }
 
 export interface PlanBuild {
@@ -61,7 +62,14 @@ function buildOf(data: Obj, from: string): PlanBuild | null {
       ...(m.On === false ? { on: false } : {}),
       ...(num(m.Priority) != null ? { priority: num(m.Priority)! } : {}),
       engineering: blueprint
-        ? { blueprint, level: num(e!.Level) ?? 0, quality: num(e!.Quality) ?? 0, effect: str(e!.ExperimentalEffect) || null, modifiers: modifiersOf(e!.Modifiers) }
+        ? {
+            blueprint,
+            level: num(e!.Level) ?? 0,
+            quality: num(e!.Quality) ?? 0,
+            effect: str(e!.ExperimentalEffect) || null,
+            modifiers: modifiersOf(e!.Modifiers),
+            ...(e!.EngineerID === BOUGHT_ENGINEERED ? { bought: true as const } : {}),
+          }
         : null,
     });
   }

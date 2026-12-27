@@ -11,6 +11,7 @@ import { useSyncExternalStore } from "react";
 import type { EngModule, EngShip } from "@shared/engineeringState";
 import { shipTypeName } from "@shared/shipNames";
 import { inGameUnits } from "./buildUnits";
+import { BOUGHT_ENGINEERED } from "./engData";
 import { planKey, type PlanBuild } from "./planImport";
 
 const KEY = "edexo.engineering.builds";
@@ -220,7 +221,7 @@ export function buildModules(build: PlanBuild): EngModule[] {
     engineering: m.engineering
       ? {
           engineer: null,
-          engineerId: null,
+          engineerId: m.engineering.bought ? BOUGHT_ENGINEERED : null,
           blueprintId: null,
           blueprint: m.engineering.blueprint,
           level: m.engineering.level,
@@ -266,7 +267,14 @@ export function shipAsBuild(ship: EngShip): PlanBuild {
       ...(m.on === false ? { on: false } : {}),
       ...(m.priority != null ? { priority: m.priority } : {}),
       engineering: m.engineering
-        ? { blueprint: m.engineering.blueprint, level: m.engineering.level, quality: m.engineering.quality, effect: m.engineering.effect, modifiers: m.engineering.modifiers }
+        ? {
+            blueprint: m.engineering.blueprint,
+            level: m.engineering.level,
+            quality: m.engineering.quality,
+            effect: m.engineering.effect,
+            modifiers: m.engineering.modifiers,
+            ...(m.engineering.engineerId === BOUGHT_ENGINEERED ? { bought: true as const } : {}),
+          }
         : null,
     })),
     stats: ship.stats ?? null,
