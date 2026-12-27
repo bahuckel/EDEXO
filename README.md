@@ -441,7 +441,7 @@ newer DLL along by itself: while the game is closed, or as soon as you close it.
 steps to do it by hand. The same DLL carries a **System map fix** (on by default, under **Extras**) for the faint
 streaks beside the bodies on the system map since the game's 4.5 update, and EDEXO's own **Antialiasing** (off by
 default, there too): it puts several frames together before the game draws its HUD, so thin lines stop breaking up and
-crawling while the HUD stays sharp. It stays off beside ED-UP or EDAA, which have their own, and is not made for VR.
+crawling while the HUD stays sharp, in three strengths. It stays off beside ED-UP or EDAA, which have their own, and is not made for VR.
 
 And a **gas giant scanner** (off by default, under **Extras** too, works with the cockpit HUD off): as the game draws
 a gas giant, in the FSS, on the system map or in flight, the DLL copies the colours it is painted with. EDEXO finds

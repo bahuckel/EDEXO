@@ -16,12 +16,14 @@ import { localOnly } from "../lanAuth.js";
 import { systemAbout } from "../systemAbout.js";
 import { openLocalFile } from "../openUrl.js";
 import {
+  AA_STRENGTHS,
   antialiasingFile,
   bundledHudDll,
   hudDllGameFolders,
   hudDllStatus,
   installHudDll,
   setAntialiasing,
+  setAntialiasingStrength,
   setTextureFix,
   textureFixFile,
   uninstallHudDll,
@@ -140,17 +142,24 @@ export function registerSystemInfoRoutes(
     res.json(uninstallHudDll(dir));
   });
   // The system map fix and the antialiasing on or off (a line of the DLL's own files, read by it within a second).
-  const dllSwitch = (file: string | null, write: (file: string, on: boolean) => void, req: Request, res: Response): void => {
+  const dllSwitch = (file: string | null, write: (file: string) => void, res: Response): void => {
     if (!file) return void res.status(409).json({ ok: false, message: "No LOCALAPPDATA folder." });
     try {
-      write(file, (req.body as { on?: unknown })?.on === true);
+      write(file);
       res.json({ ok: true });
     } catch (e) {
       res.status(500).json({ ok: false, message: e instanceof Error ? e.message : String(e) });
     }
   };
-  app.post("/api/hud-dll/texture-fix", localOnly, (req, res) => dllSwitch(textureFixFile(), setTextureFix, req, res));
-  app.post("/api/hud-dll/antialiasing", localOnly, (req, res) => dllSwitch(antialiasingFile(), setAntialiasing, req, res));
+  const on = (req: Request): boolean => (req.body as { on?: unknown })?.on === true;
+  app.post("/api/hud-dll/texture-fix", localOnly, (req, res) => dllSwitch(textureFixFile(), (f) => setTextureFix(f, on(req)), res));
+  // `{ on }` switches it, `{ strength }` sets how strong it is: one at a time.
+  app.post("/api/hud-dll/antialiasing", localOnly, (req, res) => {
+    const asked = (req.body as { strength?: unknown })?.strength;
+    const strength = AA_STRENGTHS.find((s) => s === asked);
+    if (asked !== undefined && !strength) return void res.status(400).json({ ok: false, message: `strength: ${AA_STRENGTHS.join(", ")}.` });
+    dllSwitch(antialiasingFile(), (f) => (strength ? setAntialiasingStrength(f, strength) : setAntialiasing(f, on(req))), res);
+  });
   // Opens the game folder, or (dir "dll") the folder holding the DLL this app carries, for the steps by hand.
   app.post("/api/hud-dll/open", localOnly, (req, res) => {
     const dll = bundledHudDll(ctx.root);

@@ -63,12 +63,16 @@ export interface HudDllAutoDTO {
   note: string;
 }
 
+/** How much the DLL's antialiasing holds on to the frames before (aa.cpp's kStrengths, `strength = 1 / 2 / 3`). */
+export const AA_STRENGTHS = ["light", "normal", "strong"] as const;
+export type AaStrength = (typeof AA_STRENGTHS)[number];
+
 export interface HudDllStatusDTO {
   ok: true;
   /** The system map fix (texfix.cpp) on: texture_fix.ini's `fix` is not 0 (on when the file is not there yet). */
   textureFix: boolean;
   /** Its antialiasing (aa.cpp), off by default; `other`: the mod in a game folder that has its own, so this one stays off. */
-  antialiasing: { on: boolean; other: "ED-UP" | "EDAA" | null };
+  antialiasing: { on: boolean; strength: AaStrength; other: "ED-UP" | "EDAA" | null };
   /** The DLL this app carries; null in a build without it (not Windows, or a developer tree never built). */
   bundled: { file: string; bytes: number; sha256: string } | null;
   folders: HudDllFolderDTO[];
@@ -267,7 +271,7 @@ export function hudDllStatus(root: string, auto: (f: HudDllFolderDTO) => HudDllA
   return {
     ok: true,
     textureFix: tf ? readTextureFix(tf) : true,
-    antialiasing: { on: !!aa && readAntialiasing(aa), other: otherAntialiasing(dirs) },
+    antialiasing: { ...(aa ? readAntialiasing(aa) : AA_DEFAULT), other: otherAntialiasing(dirs) },
     bundled,
     folders: dirs.map((d) => {
       const f = hudDllFolderStatus(d, bundled?.sha256 ?? null);
@@ -278,7 +282,8 @@ export function hudDllStatus(root: string, auto: (f: HudDllFolderDTO) => HudDllA
 
 /*
   What the DLL does beside the HUD is switched by a line `<key> = 1 / 0` in a file of its own folder (log.cpp), read
-  within a second of a change: the system map fix (texfix.cpp) and the antialiasing (aa.cpp). Only that line is written:
+  within a second of a change: the system map fix (texfix.cpp) and the antialiasing (aa.cpp; with its strength in a
+  second one). Only that line is written:
   the DLL makes the fix's file with its defaults when it is not there, and one with only this line keeps the defaults for
   the rest.
 */
@@ -290,6 +295,8 @@ export const antialiasingFile = (env: NodeJS.ProcessEnv = process.env) => dllSet
 
 const FIX_LINE = /^\s*fix\s*=\s*(\S*)/;
 const AA_LINE = /^\s*aa\s*=\s*(\S*)/;
+const AA_STRENGTH_LINE = /^\s*strength\s*=\s*(\S*)/;
+const AA_DEFAULT: { on: boolean; strength: AaStrength } = { on: false, strength: "normal" };
 
 /** The line's value; null when it or the file is not there yet: the DLL's default. */
 function readSwitch(file: string, key: RegExp): string | null {
@@ -305,7 +312,10 @@ function readSwitch(file: string, key: RegExp): string | null {
 }
 
 export const readTextureFix = (file: string): boolean => readSwitch(file, FIX_LINE) !== "0";
-export const readAntialiasing = (file: string): boolean => readSwitch(file, AA_LINE) === "1";
+export const readAntialiasing = (file: string): typeof AA_DEFAULT => ({
+  on: readSwitch(file, AA_LINE) === "1",
+  strength: AA_STRENGTHS[Number(readSwitch(file, AA_STRENGTH_LINE)) - 1] ?? AA_DEFAULT.strength,
+});
 
 /** The mod in one of the game folders that smooths the game itself: with it in the game, the DLL leaves it to that. */
 export function otherAntialiasing(dirs: string[]): "ED-UP" | "EDAA" | null {
@@ -324,12 +334,17 @@ function writeSwitch(file: string, key: RegExp, line: string): void {
   const lines = text ? text.split(/\r?\n/) : [];
   const at = lines.findIndex((l) => key.test(l.replace(/[;#].*$/, "")));
   if (at >= 0) lines[at] = line;
-  else lines.push(line, "");
+  else {
+    if (lines.at(-1) === "") lines.pop();
+    lines.push(line, "");
+  }
   writeFileAtomic(file, lines.join(nl));
 }
 
 export const setTextureFix = (file: string, on: boolean): void => writeSwitch(file, FIX_LINE, `fix = ${on ? 1 : 0}`);
 export const setAntialiasing = (file: string, on: boolean): void => writeSwitch(file, AA_LINE, `aa = ${on ? 1 : 0}`);
+export const setAntialiasingStrength = (file: string, strength: AaStrength): void =>
+  writeSwitch(file, AA_STRENGTH_LINE, `strength = ${AA_STRENGTHS.indexOf(strength) + 1}`);
 
 /** `<dir>/EDEXO-backup/2026-12-18_0045/`, made on first use. */
 function backupDir(dir: string, now: Date): string {

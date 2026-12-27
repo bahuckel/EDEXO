@@ -84,7 +84,7 @@ describe("EDEXO's DLL in the game", () => {
   const folder = (state: string, auto: Auto = null) => ({ dir: "D:\\game", state, way: "alone", note: "", auto });
   const auto = (state: string): Auto => ({ state, at: null, note: "no write access" });
   const shown = async (folders: unknown[], aa: string | null = null) => {
-    const answer = { ok: true, textureFix: true, antialiasing: { on: aa !== null, other: aa }, bundled: { file: "x", bytes: 1, sha256: "a" }, folders };
+    const answer = { ok: true, textureFix: true, antialiasing: { on: aa !== null, strength: "strong", other: aa }, bundled: { file: "x", bytes: 1, sha256: "a" }, folders };
     vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => answer }));
     (await load("hudDllInstall")).start!();
     await vi.waitFor(() => expect(el("hudDllSum").textContent).not.toBe(""));
@@ -112,6 +112,23 @@ describe("EDEXO's DLL in the game", () => {
     await vi.waitFor(() => expect(el("hudDllAaNote").hidden).toBe(false));
     expect(el("hudDllAaNote").textContent).toContain("ED-UP");
     expect(el<HTMLInputElement>("hudDllAa").checked).toBe(true);
+  });
+
+  it("shows the antialiasing's strength, to be chosen while it is on, and sends the choice", async () => {
+    await shown([folder("installed")]);
+    const strength = el<HTMLSelectElement>("hudDllAaStrength");
+    expect([strength.value, strength.disabled]).toEqual(["strong", true]);
+    await shown([folder("installed")], "EDAA");
+    await vi.waitFor(() => expect(strength.disabled).toBe(false));
+    const sent: unknown[] = [];
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") sent.push([url, JSON.parse(String(init.body))]);
+      return answer(url, init);
+    });
+    strength.value = "light";
+    strength.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(sent).toContainEqual(["/api/hud-dll/antialiasing", { strength: "light" }]));
   });
 
   it("stays closed once he closed it, until something else comes up", async () => {

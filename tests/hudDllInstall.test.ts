@@ -15,6 +15,7 @@ import {
   readAntialiasing,
   readTextureFix,
   setAntialiasing,
+  setAntialiasingStrength,
   setTextureFix,
   textureFixFile,
   uninstallHudDll,
@@ -156,13 +157,28 @@ describe("the DLL's antialiasing (antialiasing.ini's aa line)", () => {
   it("is off until it is switched on, and off again", () => {
     const file = antialiasingFile({ LOCALAPPDATA: root })!;
     expect(file).toBe(path.join(root, "ED Exo Compare", "hud-dll", "antialiasing.ini"));
-    expect(readAntialiasing(file)).toBe(false);
+    expect(readAntialiasing(file)).toEqual({ on: false, strength: "normal" });
     setAntialiasing(file, true);
     expect(readFileSync(file, "utf8")).toBe("aa = 1\r\n");
-    expect(readAntialiasing(file)).toBe(true);
+    expect(readAntialiasing(file).on).toBe(true);
     setAntialiasing(file, false);
     expect(readFileSync(file, "utf8")).toBe("aa = 0\r\n");
-    expect(readAntialiasing(file)).toBe(false);
+    expect(readAntialiasing(file).on).toBe(false);
+  });
+
+  it("keeps its strength in a line of its own, normal where that says nothing it knows", () => {
+    const file = antialiasingFile({ LOCALAPPDATA: root })!;
+    setAntialiasing(file, true);
+    setAntialiasingStrength(file, "strong");
+    expect(readFileSync(file, "utf8")).toBe("aa = 1\r\nstrength = 3\r\n");
+    setAntialiasing(file, false);
+    expect(readAntialiasing(file)).toEqual({ on: false, strength: "strong" });
+    setAntialiasingStrength(file, "light");
+    expect(readFileSync(file, "utf8")).toBe("aa = 0\r\nstrength = 1\r\n");
+    for (const odd of ["0", "4", "much", ""]) {
+      writeFileSync(file, `aa = 1\r\nstrength = ${odd}\r\n`);
+      expect(readAntialiasing(file)).toEqual({ on: true, strength: "normal" });
+    }
   });
 
   it("is left to a mod in the game folder that has its own", () => {

@@ -25,6 +25,20 @@ namespace {
 
 volatile bool g_wanted = false;  // the setting; the render thread follows it (g_aaLive stays until it has)
 
+// How much it holds on to the frames before: light follows at once and leaves more crawling, strong is the steadiest and
+// needs longer to follow. The names of its numbers are the shader's.
+struct Strength {
+  const char* name;
+  float least, moving, near_, lines, slow, sharp;
+};
+constexpr Strength kStrengths[] = {
+    {"light", 0.12f, 0.4f, 1.0f, 2, 1, 0},
+    {"normal", 0.06f, 0.2f, 1.25f, 2, 0, 0.25f},
+    {"strong", 0.03f, 0.12f, 1.5f, 3, 0, 0.6f},
+};
+constexpr LONG kNormal = 1;
+volatile LONG g_strength = kNormal;
+
 constexpr int kSlotRSSetViewports = 44;
 using SetViewports_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, const D3D11_VIEWPORT*);
 
@@ -33,7 +47,6 @@ constexpr UINT kCameraRow = 269, kCameraRows = 6;
 constexpr UINT kMinWidth = 640;   // a reflection is 256 wide
 constexpr UINT kMinDraws = 16;    // a map draws 2 to 11 times into the four targets, a cockpit 65 and more
 constexpr UINT kPhases = 16;      // after so many frames the shifts begin again
-constexpr float kLeast = 0.06f;   // what a new frame adds at least
 constexpr ULONGLONG kOldMs = 500;     // a smoothed picture from before a pause is not used
 constexpr ULONGLONG kStuckMs = 250;   // a scene the copy never came for
 constexpr int kMaxMissed = 4;         // so many frames in a row not smoothed: no shifting for a while (it would only shake)
@@ -112,9 +125,10 @@ struct Consts {
   float size[2];
   float shift[2];
   UINT fresh;
-  float least;
-  float pad[2];
+  float least, moving, near_, lines, slow, sharp;
+  float pad;
 };
+static_assert(sizeof(Consts) % 16 == 0);
 
 // How long the pass takes on the GPU, now and then, for the log.
 struct Clock {
@@ -155,7 +169,7 @@ void DropAll() {
   Rel(r_clock.frame);
   Rel(r_clock.from);
   Rel(r_clock.to);
-  r_clock = {};
+  r_clock.asked = r_clock.none = false;  // what it measured stays for the log
   r_tried = r_made = false;
 }
 
@@ -216,7 +230,7 @@ bool Pictures(ID3D11Device* dev) {
   bool ok = MakeTarget(dev, DXGI_FORMAT_R11G11B10_FLOAT, r_out);
   for (int i = 0; i < 2; ++i)
     ok = ok && MakeTarget(dev, DXGI_FORMAT_R16G16B16A16_FLOAT, r_smooth[i]) &&
-         MakeTarget(dev, DXGI_FORMAT_R16G16_FLOAT, r_swing[i]);
+         MakeTarget(dev, DXGI_FORMAT_R16G16B16A16_FLOAT, r_swing[i]);
   r_noMemoryAt = ok ? 0 : GetTickCount64();
   if (!ok) {
     DropPictures();
@@ -420,7 +434,9 @@ void Smooth(ID3D11DeviceContext* c, ID3D11Device* dev) {
   Keep(c, r_kept);
   c->SetPredication(nullptr, FALSE);
   const bool timed = ClockStart(c, dev);
-  const Consts consts{{static_cast<float>(r_w), static_cast<float>(r_h)}, {r_scene.x, r_scene.y}, fresh, kLeast, {}};
+  const Strength& s = kStrengths[g_strength];
+  const Consts consts{{static_cast<float>(r_w), static_cast<float>(r_h)}, {r_scene.x, r_scene.y}, fresh,
+                      s.least, s.moving, s.near_, s.lines, s.slow, s.sharp, 0};
   c->UpdateSubresource(r_cb, 0, nullptr, &consts, 0, 0);
   ID3D11RenderTargetView* const targets[3] = {to.rtv, r_swing[r_now].rtv, r_out.rtv};
   ID3D11ShaderResourceView* const reads[kSrvs] = {r_colourSrv, r_depthSrv, r_marksSrv, from.srv, r_swing[r_now ^ 1].srv,
@@ -699,11 +715,17 @@ void AaCheckFile(const std::wstring& dir) {
   const bool there = GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a) != FALSE;
   if (there && CompareFileTime(&a.ftLastWriteTime, &seen) == 0) return;
   bool on = false;
+  LONG strength = kNormal;
   if (there && !ReadIniFile(path, [&](const std::wstring& k, const std::wstring& v) {
         if (k == L"aa") on = v == L"1";
+        if (k == L"strength" && (v == L"1" || v == L"2" || v == L"3")) strength = v[0] - L'1';
       }))
     return;  // held by whoever writes it: next time
   seen = there ? a.ftLastWriteTime : FILETIME{};
+  if (strength != g_strength) {
+    g_strength = strength;
+    if (g_wanted && on) Log("antialiasing: %s", kStrengths[strength].name);
+  }
   if (r_faults >= kMaxFaults || on == g_wanted) return;
   if (const char* other = on ? Another() : nullptr) {
     Log("antialiasing: %s is in the game and has its own: this one stays off", other);
@@ -711,7 +733,7 @@ void AaCheckFile(const std::wstring& dir) {
   }
   g_wanted = on;
   if (on) g_aaLive = true;  // off: the render thread puts everything away and clears it
-  Log("antialiasing: %s", on ? "on" : "off");
+  Log("antialiasing: %s%s", on ? "on, " : "off", on ? kStrengths[strength].name : "");
 }
 
 void AaTargets(ID3D11DeviceContext* c, UINT n, ID3D11RenderTargetView* const* rtv, ID3D11DepthStencilView* dsv) {

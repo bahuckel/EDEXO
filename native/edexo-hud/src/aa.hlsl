@@ -8,7 +8,7 @@ Texture2D<float4> t_scene : register(t0);
 Texture2D<float> t_depth : register(t1);     // reversed: near / distance, 0 at infinity
 Texture2D<uint2> t_marks : register(t2);     // the game's stencil
 Texture2D<float4> t_past : register(t3);     // the smoothed scene, and how many frames are in it
-Texture2D<float2> t_pastSwing : register(t4);
+Texture2D<float3> t_pastSwing : register(t4);  // its samples' swing, and how near what is there was (below 0: the cockpit)
 Buffer<float4> t_cam : register(t5);         // the game's camera: 3 columns, the near plane, forward, the position
 Buffer<float4> t_pastCam : register(t6);
 SamplerState s_linear : register(s0);
@@ -17,8 +17,14 @@ cbuffer Aa : register(b13) {
   float2 g_size;   // pixels
   float2 g_shift;  // how far aside this frame was drawn, pixels
   uint g_fresh;    // 1: nothing from before counts
+  // The strength (aa.cpp's kStrengths):
   float g_least;   // the least a new frame adds to a picture that stands still
-  float2 g_pad;
+  float g_moving;  // and to one that moves
+  float g_near;    // how far from the pixels around it the past may be
+  float g_lines;   // how much further where thin lines come and go
+  float g_slow;    // 1: that only in a picture that hardly moves
+  float g_sharp;   // how much of what reading between pixels softened is put back in what is shown
+  float g_pad;
 };
 
 static const float kWhite = 5;     // the game's exposure shows about five times the scene's mean as nearly white
@@ -109,9 +115,11 @@ float3 Past(float2 at) {
 
 struct Out {
   float4 smooth : SV_Target0;  // kept for the next frame
-  float2 swing : SV_Target1;   // likewise: how the samples here go up and down, and how far
+  float4 swing : SV_Target1;   // likewise: how the samples here go up and down, how far, and how near this is
   float4 scene : SV_Target2;   // the game's scene
 };
+
+float2 OnScreen(float3 p) { return (p.xy / p.z * float2(0.5, -0.5) + 0.5) * g_size; }  // pixels
 
 Out PsAa(Screen i) {
   const int2 p = int2(i.pos.xy);
@@ -144,8 +152,9 @@ Out PsAa(Screen i) {
   const float2 seen = (float2(nearestAt) + 0.5 - g_shift) / g_size;
   const bool cockpit = t_marks.Load(int3(nearestAt, 0)).g & kCockpit;
   const float3 at = float3(seen * float2(2, -2) + float2(-1, 1), 1);
-  const float3 was = float3(dot(i.toX, at), dot(i.toY, at), dot(i.toW, at)) + (cockpit ? 0 : i.step * nearest);
-  float2 way = (was.xy / was.z * float2(0.5, -0.5) + 0.5 - seen) * g_size;
+  const float3 turned = float3(dot(i.toX, at), dot(i.toY, at), dot(i.toW, at));
+  const float3 was = turned + (cockpit ? 0 : i.step * nearest);
+  float2 way = OnScreen(was) - seen * g_size;
   bool there = i.light.y > 0 && was.z > 0;
   if (cockpit && there) {
     // The cockpit goes with the ship: it is where it was, unless the pilot looks about in it, then it turns past like
@@ -159,7 +168,7 @@ Out PsAa(Screen i) {
   there = there && all(from > 0) && all(from < g_size);
 
   Out o;
-  float3 colour = Sane(t_scene.Load(int3(p, 0)).rgb);
+  float3 colour = Sane(t_scene.Load(int3(p, 0)).rgb), shown = colour;
   float age = 0;
   float2 swing = 0;
   if (there) {
@@ -170,28 +179,49 @@ Out PsAa(Screen i) {
     // some of the shifted frames hit swings to both sides and its mean is near 0: the picture is right and is let be.
     // A real change goes one way: then the picture is cut to the pixels of now.
     const float off = own.x - past.x;
-    const float2 before = t_pastSwing.SampleLevel(s_linear, from / g_size, 0);
-    swing = lerp(before, float2(off, abs(off)), 0.12);
-    const float slack = max(0, swing.y - 1.5 * abs(swing.x)) * 2 * saturate(1 - speed);
+    // Something nearer that stood here and went another way has only just uncovered this: nothing of it may stay.
+    const float then = t_pastSwing.Load(int3(clamp(int2(from), 0, last), 0)).z;
+    const float3 its = turned + i.step * then * was.z;  // where that came from, had it been here now
+    float apart = 0;
+    if (cockpit || then < 0) apart = speed;
+    else if (then * was.z > nearest) apart = its.z > 0 ? length(OnScreen(its) - OnScreen(was)) : 1;
+    const float same = saturate(1 - apart);
+    const float2 before = t_pastSwing.SampleLevel(s_linear, from / g_size, 0).xy * same;
+    swing = lerp(before, float2(off, abs(off)), 0.2);
+    const float slack = max(0, swing.y - 1.5 * abs(swing.x)) * g_lines * same * saturate(1 - speed * g_slow);
 
     const float3 mean = sum / 9;
     const float3 spread = sqrt(max(squares / 9 - mean * mean, 0));
-    const float3 a = max(low, mean - 1.25 * spread) - slack, b = min(high, mean + 1.25 * spread) + slack;
+    const float3 a = max(low, mean - g_near * spread) - slack, b = min(high, mean + g_near * spread) + slack;
     const float3 reach = max((b - a) * 0.5, 1e-5), centre = (a + b) * 0.5;
     const float3 gap = abs(past - centre) / reach;
     const float cut = max(1, max(gap.x, max(gap.y, gap.z)));
     const float3 kept = centre + (past - centre) / cut;
+    // Cut by far: something passed here on its own. What swung was no thin line, and is forgotten.
+    swing *= 1 - saturate((cut - 1) / 3);
 
     // The first frames count alike (a plain mean), later ones a little less each. A picture cut hard is young again.
     const bool first = all(p == 0);
     age = first ? 16 : t_past.Load(int3(clamp(int2(from), 0, last), 0)).a;
     age = min(age, 64) / (cut > 1 ? min(cut, 4) : 1);
     // Reading the last picture between its pixels softens it a little each time: a moving one takes more of the new frame.
-    const float3 result = lerp(kept, own, max(lerp(g_least, 0.2, saturate(speed * 4)), 1 / (age + 1)));
-    colour = Sane(Unsqueeze(max(FromYcc(result), 0), unit, max(most, Brightest(pastPlain))));
+    const float moves = saturate(speed * 4);
+    const float3 result = lerp(kept, own, max(lerp(g_least, g_moving, moves), 1 / (age + 1)));
+    const float brightest = max(most, Brightest(pastPlain));
+    colour = Sane(Unsqueeze(max(FromYcc(result), 0), unit, brightest));
+    // Put back only in what is shown: kept, it would add up from frame to frame.
+    float3 around = 0;
+    [unroll] for (int s = 0; s < 4; ++s) {
+      const float2 aside = float2(s < 2 ? s * 2 - 1 : 0, s < 2 ? 0 : s * 2 - 5);
+      around += ToYcc(Squeeze(t_past.SampleLevel(s_linear, (from + aside) / g_size, 0).rgb, unit)) / 4;
+    }
+    const float2 beside = abs(frac(from) - 0.5);  // 0: a pixel's middle, where nothing was lost
+    const float3 lost = (past - around) * saturate((beside.x + beside.y) * 2) * moves * g_sharp;
+    const float3 crisp = clamp(result + lost, min(low, result), max(high, result));
+    shown = Sane(Unsqueeze(max(FromYcc(crisp), 0), unit, brightest));
   }
   o.smooth = float4(colour, all(p == 0) ? i.light.z : min(age + 1, 64));
-  o.swing = swing;
-  o.scene = float4(colour, 1);
+  o.swing = float4(swing, cockpit ? -1 : nearest, 0);
+  o.scene = float4(shown, 1);
   return o;
 }

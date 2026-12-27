@@ -362,8 +362,31 @@ double Crawl(const SceneRig::Picture& a, const SceneRig::Picture& aTrue, const S
   return Apart(x, y);
 }
 
-void AaSwitch(const std::wstring& dir, bool on) {
-  const std::string text = on ? "aa = 1\r\n" : "aa = 0\r\n";
+// What is left where the true picture is black all around: a trail behind something.
+double Left(const SceneRig::Picture& a, const SceneRig::Picture& truth) {
+  constexpr int kW = SceneRig::kW, kH = SceneRig::kH;
+  double sum = 0;
+  size_t n = 0;
+  for (int y = 82; y < kH - 2; ++y)
+    for (int x = 2; x < kW - 2; ++x) {
+      bool black = true;
+      for (int k = 0; black && k < 25; ++k) {
+        const float* t = truth.data() + (static_cast<size_t>(y - 2 + k / 5) * kW + x - 2 + k % 5) * 3;
+        black = t[0] + t[1] + t[2] < 1e-4f;
+      }
+      if (!black) continue;
+      const float* p = a.data() + (static_cast<size_t>(y) * kW + x) * 3;
+      sum += p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
+      ++n;
+    }
+  return n ? std::sqrt(sum / static_cast<double>(n)) : 0;
+}
+
+enum Strength { kLight = 1, kNormal, kStrong };
+
+void AaSwitch(const std::wstring& dir, bool on, Strength strength = kNormal) {
+  std::string text = on ? "aa = 1\r\n" : "aa = 0\r\n";
+  if (strength != kNormal) text += "strength = " + std::to_string(strength) + "\r\n";
   WriteFileBytes(dir + L"\\antialiasing.ini", text.data(), static_cast<DWORD>(text.size()));
   Sleep(1200);  // read every 300 ms
 }
@@ -379,13 +402,13 @@ void SavePicture(const char* name, const SceneRig::Picture& p) {
 #endif
 
 struct Judged {
-  double raw = 0, smooth = 0, rawCrawl = 0, crawl = 0;
+  double raw = 0, smooth = 0, rawCrawl = 0, crawl = 0, left = 0;
 };
 
 // The same way through the scene three times: (`ship` gives the cockpit's own) as the game draws it, smoothed, and truly smooth.
 template <typename Path>
 Judged Judge(SceneRig& rig, const std::wstring& dir, const char* name, int warm, int frames, Path path,
-             const SceneRig::View* ship = nullptr) {
+             const SceneRig::View* ship = nullptr, std::initializer_list<Strength> strengths = {kNormal}, Judged* each = nullptr) {
   SceneRig::Look look;
   look.ship = ship;
   using Pictures = std::vector<SceneRig::Picture>;
@@ -395,25 +418,31 @@ Judged Judge(SceneRig& rig, const std::wstring& dir, const char* name, int warm,
     SceneRig::ToSeen(raw.back());
     truth.push_back(rig.Smooth(path(warm + i), look));
   }
-  AaSwitch(dir, true);
-  for (int i = 0; i < warm + frames; ++i) {
-    SceneRig::Picture p = rig.Shot(path(i), look);
-    if (i < warm) continue;
-    SceneRig::ToSeen(p);
-    smooth.push_back(std::move(p));
+  Judged j;
+  for (const Strength strength : strengths) {
+    AaSwitch(dir, true, strength);
+    smooth.clear();
+    for (int i = 0; i < warm + frames; ++i) {
+      SceneRig::Picture p = rig.Shot(path(i), look);
+      if (i < warm) continue;
+      SceneRig::ToSeen(p);
+      smooth.push_back(std::move(p));
+    }
+    j = {};
+    for (int i = 0; i < frames; ++i) {
+      j.raw += Apart(raw[i], truth[i]) / frames;
+      j.smooth += Apart(smooth[i], truth[i]) / frames;
+      j.left += Left(smooth[i], truth[i]) / frames;
+      if (i) {
+        j.rawCrawl += Crawl(raw[i], truth[i], raw[i - 1], truth[i - 1]) / (frames - 1);
+        j.crawl += Crawl(smooth[i], truth[i], smooth[i - 1], truth[i - 1]) / (frames - 1);
+      }
+    }
+    if (each) each[strength - 1] = j;
+    std::printf("antialiasing, %s, strength %d: off by %.4f as the game draws it, %.4f smoothed; crawling %.4f and %.4f; trails %.4f\n",
+                name, strength, j.raw, j.smooth, j.rawCrawl, j.crawl, j.left);
   }
   AaSwitch(dir, false);
-  Judged j;
-  for (int i = 0; i < frames; ++i) {
-    j.raw += Apart(raw[i], truth[i]) / frames;
-    j.smooth += Apart(smooth[i], truth[i]) / frames;
-    if (i) {
-      j.rawCrawl += Crawl(raw[i], truth[i], raw[i - 1], truth[i - 1]) / (frames - 1);
-      j.crawl += Crawl(smooth[i], truth[i], smooth[i - 1], truth[i - 1]) / (frames - 1);
-    }
-  }
-  std::printf("antialiasing, %s: off by %.4f as the game draws it, %.4f smoothed; crawling %.4f and %.4f\n", name, j.raw,
-              j.smooth, j.rawCrawl, j.crawl);
 #ifdef AA_PICTURES
   SavePicture((std::string(name) + "-raw").c_str(), raw.back());
   SavePicture((std::string(name) + "-aa").c_str(), smooth.back());
@@ -434,17 +463,27 @@ void AaTest(HMODULE hud, const std::wstring& dir) {
   const View stand{0.3, 0.2, 0, 0.02, 0.01};
   const SceneRig::Picture before = rig.Shot(stand);
 
-  const Judged still = Judge(rig, dir, "still", 48, 5, [&](int) { return stand; });
+  Judged each[3];
+  Judge(rig, dir, "still", 64, 5, [&](int) { return stand; }, nullptr, {kLight, kNormal, kStrong}, each);
+  const Judged still = each[kNormal - 1];
+  Check(each[2].crawl < still.crawl * 0.8 && still.crawl < each[0].crawl * 0.8, "antialiasing: the stronger, the steadier");
   Check(still.smooth < still.raw * 0.35, "antialiasing: a still view is near the smooth picture");
   Check(still.crawl < still.raw * 0.1, "antialiasing: and stands still");
   const Judged slow = Judge(rig, dir, "slow", 40, 5, [&](int i) {
     return View{0.3 + 0.004 * i, 0.2, 0.01 * i, 0.02 + 0.3 * kPixel * i, 0.01 + 0.11 * kPixel * i};
   });
   Check(slow.smooth < slow.raw * 0.6 && slow.crawl < slow.rawCrawl * 0.5, "antialiasing: a slow turn: near it, crawls less than half");
-  const Judged fast = Judge(rig, dir, "fast", 40, 5, [&](int i) {
+  Judge(rig, dir, "a turn", 40, 4, [&](int i) {
+    return View{0.3 + 0.02 * i, 0.2, 0.06 * i, -0.05 + 1.7 * kPixel * i, 0.01 + 0.6 * kPixel * i};
+  }, nullptr, {kLight, kNormal, kStrong}, each);
+  Check(each[kNormal - 1].smooth < each[kNormal - 1].raw * 0.68 && each[1].left < 0.002 && each[2].left < 0.002,
+        "antialiasing: a turn: near it, and nothing trails");
+  Judge(rig, dir, "fast", 40, 4, [&](int i) {
     return View{0.3 + 0.05 * i, 0.2, 0.2 * i, -0.1 + 5.3 * kPixel * i, 0.01 + 1.7 * kPixel * i};
-  });
+  }, nullptr, {kNormal, kStrong}, each);
+  const Judged fast = each[kNormal - 1];
   Check(fast.smooth < fast.raw * 0.95 && fast.crawl < fast.rawCrawl * 0.85, "antialiasing: a fast turn: no worse, crawls less");
+  Check(each[1].left < 0.01 && each[2].left < 0.012, "antialiasing: what comes out from behind something near has no trail of it");
 
   const View ship{0.3, 0.2, 0, 0.02 + 0.4 * kPixel * 42, 0.01};
   const Judged about = Judge(rig, dir, "looking about", 40, 5, [&](int i) {
@@ -530,7 +569,20 @@ void AaTest(HMODULE hud, const std::wstring& dir) {
   AaSwitch(dir, true);
   for (int i = 0; i < 20; ++i) rig.Shot(stand);
   Check(rig.Shot(stand) != before, "antialiasing: without EDAA it comes on again");
-  AaSwitch(dir, false);
+  // The bar again at each strength: what it leaves behind.
+  double trail[3];
+  for (const Strength s : {kLight, kNormal, kStrong}) {
+    AaSwitch(dir, true, s);
+    for (int i = 0; i < 40; ++i) {
+      moving.bar = -4 + 0.12 * i;
+      passed = rig.Shot(stand, moving);
+    }
+    SceneRig::ToSeen(passed);
+    AaSwitch(dir, false);
+    trail[s - 1] = Left(passed, rig.Smooth(stand, moving));
+  }
+  std::printf("antialiasing: a bar passing leaves %.4f, %.4f, %.4f\n", trail[0], trail[1], trail[2]);
+  Check((std::max)({trail[0], trail[1], trail[2]}) < 0.006, "antialiasing: nor has what a passing thing uncovers");
 
   const SceneRig::Picture after = rig.Shot(stand);
   Check(after == before, "antialiasing: switched off, the game's picture is the same to the last bit");

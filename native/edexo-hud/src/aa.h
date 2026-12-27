@@ -13,7 +13,8 @@
 //
 // Two of these at once would shift the scene twice: with ED-UP or EDAA in the game it stays off.
 //
-// The setting: antialiasing.ini beside the log, `aa = 1`; read again within a second of a change. No file: off.
+// The setting: antialiasing.ini beside the log, `aa = 1` and `strength = 1 / 2 / 3` (light, normal, strong; 2 without the
+// line); read again within a second of a change. No file: off.
 #pragma once
 #include <d3d11.h>
 

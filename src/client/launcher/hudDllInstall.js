@@ -10,7 +10,7 @@
 
 /** @typedef {{ state: "waiting" | "updated" | "failed" | "kept-newer" | "kept-extra", at: string | null, note: string }} Auto */
 /** @typedef {{ dir: string, state: "installed" | "outdated" | "not-installed" | "blocked", way: "edhm" | "alone" | "edup" | null, note: string, auto?: Auto | null }} Folder */
-/** @typedef {{ ok: true, textureFix: boolean, antialiasing: { on: boolean, other: string | null }, bundled: { file: string, bytes: number, sha256: string } | null, folders: Folder[] }} Status */
+/** @typedef {{ ok: true, textureFix: boolean, antialiasing: { on: boolean, strength: string, other: string | null }, bundled: { file: string, bytes: number, sha256: string } | null, folders: Folder[] }} Status */
 
 const STATE_TEXT = {
   installed: "Installed, up to date",
@@ -164,6 +164,11 @@ async function refresh() {
   if (fix) fix.checked = st.textureFix;
   const aa = /** @type {HTMLInputElement | null} */ (el("hudDllAa"));
   if (aa) aa.checked = st.antialiasing.on;
+  const strength = /** @type {HTMLSelectElement | null} */ (el("hudDllAaStrength"));
+  if (strength) {
+    strength.value = st.antialiasing.strength;
+    strength.disabled = !st.antialiasing.on;
+  }
   const other = el("hudDllAaNote");
   if (other) {
     other.hidden = !st.antialiasing.other;
@@ -189,6 +194,12 @@ export function start() {
       void refresh();
     });
   }
+  const strength = /** @type {HTMLSelectElement | null} */ (el("hudDllAaStrength"));
+  strength?.addEventListener("change", async () => {
+    const r = await post("/api/hud-dll/antialiasing", { strength: strength.value });
+    say(r.ok ? "" : r.message ?? "The antialiasing's strength could not be changed.", !r.ok);
+    void refresh();
+  });
   el("hudDllShowDll")?.addEventListener("click", () => void post("/api/hud-dll/open", { dir: "dll" }));
   void refresh();
 }
