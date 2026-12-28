@@ -71,6 +71,7 @@ const cockpitModule = require("../electron/hudCockpit.cjs") as {
     start: () => void;
     check: () => void;
     setGuiFocus: (focus: number) => void;
+    setRhino: (inside: boolean) => void;
     dispose: () => void;
     state: () => { wanted: boolean; page: string; pages: { slot: number; page: string }[]; clients: number; frames: number };
     getSettings: () => CockpitSettings & { file: string | null; fileFound: boolean };
@@ -82,6 +83,8 @@ const cockpitModule = require("../electron/hudCockpit.cjs") as {
   FLAG_PREMULTIPLIED: number;
   FLAG_BGRA: number;
   FRAME_VERSION_AWAY: number;
+  FRAME_VERSION_SIZE: number;
+  RHINO_SIZE: number;
   AWAY_FADE_MS: number;
 };
 const {
@@ -108,6 +111,8 @@ const {
   FLAG_PREMULTIPLIED,
   FLAG_BGRA,
   FRAME_VERSION_AWAY,
+  FRAME_VERSION_SIZE,
+  RHINO_SIZE,
   AWAY_FADE_MS,
 } = cockpitModule;
 
@@ -897,6 +902,44 @@ describe("the cockpit feed", () => {
     expect(await step(() => cockpit.setSettings({ hideFocus: false }))).toEqual([back]);
     expect(await step(() => cockpit.setGuiFocus(2))).toEqual([]);
     expect(older.bytes()).toBe(0);
+  });
+
+  it("draws the panels a third larger while the commander drives a Rhino, on a DLL that can", async () => {
+    const { pipe, cockpit } = setup();
+    cockpit.setSettings({ enabled: true, slotMode: true });
+    let clients = 0;
+    const connect = async (version: number) => {
+      const sock = net.connect(pipe);
+      const got: number[][] = [];
+      sock.on("error", () => {});
+      sock.on("data", (d) => {
+        for (let at = 0; at + 24 <= d.length; at += 24) got.push([d.readUInt32LE(at + 4), d.readUInt32LE(at + 8), d.readUInt32LE(at + 12), d.readUInt32LE(at + 20)]);
+      });
+      const hello = Buffer.alloc(8);
+      hello.writeUInt32LE(HELLO_MAGIC, 0);
+      hello.writeUInt32LE(version, 4);
+      sock.write(hello);
+      stops.push(() => sock.destroy());
+      clients++;
+      await until(() => cockpit.state().clients === clients);
+      await new Promise((r) => setTimeout(r, 50)); // the hello is read
+      return got;
+    };
+    const older = await connect(3);
+    const dll = await connect(4);
+    const step = async (inside: boolean) => {
+      cockpit.setRhino(inside);
+      await new Promise((r) => setTimeout(r, 50));
+      return dll.splice(0);
+    };
+    expect(RHINO_SIZE).toBe(1.33);
+    expect(await step(false)).toEqual([]);
+    expect(await step(true)).toEqual([[FRAME_VERSION_SIZE, 1330, 0, 0]]);
+    expect(await step(true)).toEqual([]);
+    expect(await connect(4)).toEqual([[FRAME_VERSION_SIZE, 1330, 0, 0]]); // a game started meanwhile
+    expect(await step(false)).toEqual([[FRAME_VERSION_SIZE, 1000, 0, 0]]);
+    expect(await connect(4)).toEqual([]);
+    expect(older).toEqual([]);
   });
 
   it("a hidden HUD's pictures are not copied and sent; back in sight every page is painted anew", async () => {

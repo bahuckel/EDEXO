@@ -206,6 +206,7 @@ export function runServerChild(): void {
     runtime.onBoxelNext((name) => post({ type: "event", name: "boxelNext", value: name }));
     runtime.onGameRunning((running) => post({ type: "event", name: "gameRunning", value: running }));
     runtime.onGuiFocus((focus) => post({ type: "event", name: "guiFocus", value: focus }));
+    runtime.onRhino((inside) => post({ type: "event", name: "rhino", value: inside }));
     // Main asks "is a backup running?" inside its quit handlers and cannot wait for an answer there,
     // so the answer is sent ahead whenever it changes.
     let backup = runtime.backupRunning();

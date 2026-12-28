@@ -51,12 +51,12 @@ function startServerChild(o) {
   let seq = 0;
   /** @type {Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>} */
   const waiting = new Map();
-  /** @type {{ boxelNext: Set<(name: string) => void>; gameRunning: Set<(running: boolean | null) => void>; guiFocus: Set<(focus: number) => void> }} */
-  const listeners = { boxelNext: new Set(), gameRunning: new Set(), guiFocus: new Set() };
+  /** @type {{ boxelNext: Set<(name: string) => void>; gameRunning: Set<(running: boolean | null) => void>; guiFocus: Set<(focus: number) => void>; rhino: Set<(inside: boolean) => void> }} */
+  const listeners = { boxelNext: new Set(), gameRunning: new Set(), guiFocus: new Set(), rhino: new Set() };
   /**
    * What the server reported in "started" and in its events (src/server/serverChild.ts).
    * @type {{ baseUrl: string | null; portMovedFrom: number | null; layoutPath: string | null; gameRunning: boolean | null;
-   *   guiFocus: number; backupRunning: boolean; linuxTrayHost: unknown; webRoot: string | null; csp: string | null; exited: boolean }}
+   *   guiFocus: number; rhino: boolean; backupRunning: boolean; linuxTrayHost: unknown; webRoot: string | null; csp: string | null; exited: boolean }}
    */
   const state = {
     baseUrl: null,
@@ -64,6 +64,7 @@ function startServerChild(o) {
     layoutPath: null,
     gameRunning: null,
     guiFocus: 0,
+    rhino: false,
     backupRunning: false,
     linuxTrayHost: null,
     webRoot: null,
@@ -138,6 +139,12 @@ function startServerChild(o) {
       cb(state.guiFocus);
       listeners.guiFocus.add(cb);
       return () => listeners.guiFocus.delete(cb);
+    },
+    /** Whether the commander drives a Rhino, now and on every change. @param {(inside: boolean) => void} cb */
+    onRhino: (cb) => {
+      cb(state.rhino);
+      listeners.rhino.add(cb);
+      return () => listeners.rhino.delete(cb);
     },
     /** @param {(name: string) => void} cb */
     onBoxelNext: (cb) => {
@@ -232,6 +239,10 @@ function startServerChild(o) {
         if (m.name === "guiFocus") {
           state.guiFocus = Number(m.value) || 0;
           for (const cb of listeners.guiFocus) cb(state.guiFocus);
+        }
+        if (m.name === "rhino") {
+          state.rhino = m.value === true;
+          for (const cb of listeners.rhino) cb(state.rhino);
         }
         if (m.name === "boxelNext") for (const cb of listeners.boxelNext) cb(m.value);
       } else if (m.type === "hud") {

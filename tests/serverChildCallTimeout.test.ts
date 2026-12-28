@@ -79,6 +79,20 @@ describe("calls into the server process", () => {
     expect(seen).toEqual([3, 6, 0, 0]);
   });
 
+  it("tell whether the commander drives a Rhino for as long as somebody listens", async () => {
+    const proc = fakeChild(() => undefined);
+    const rt = (await start(proc)) as unknown as { onRhino: (cb: (inside: boolean) => void) => () => void };
+    const seen: boolean[] = [];
+    const say = (value: unknown) => proc.child.emit("message", { type: "event", name: "rhino", value });
+    const stop = rt.onRhino((inside) => seen.push(inside));
+    say(true);
+    say(false);
+    stop();
+    say(true);
+    rt.onRhino((inside) => seen.push(inside)); // told at once what was said before
+    expect(seen).toEqual([false, true, false, true]);
+  });
+
   it("fail at once when the server process ends", async () => {
     const proc = fakeChild(() => undefined);
     const rt = await start(proc);

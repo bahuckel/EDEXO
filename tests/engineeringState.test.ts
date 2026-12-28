@@ -388,6 +388,7 @@ describe("Engineering state (shared/engineeringState.ts)", () => {
     expect(isSuitOrVehicle("adder_taxi")).toBe(true);
     expect(isSuitOrVehicle("Adder_Taxi")).toBe(true);
     expect(isSuitOrVehicle("adder")).toBe(false);
+    for (const v of ["mev_rhino", "MEV_Rhino", "lander01", "combat_multicrew_srv_01"]) expect(isSuitOrVehicle(v), v).toBe(true);
     engineeringLine(st, { timestamp: T, event: "Loadout", Ship: "adder_taxi", ShipID: 9, Modules: [] });
     expect(st.ships["9"]).toMatchObject({ type: "mandalay" });
     expect(st.ships["9"]!.modules).toHaveLength(1);

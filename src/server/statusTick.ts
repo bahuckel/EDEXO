@@ -6,6 +6,7 @@
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import type { ExoLiveDTO } from "../shared/types.js";
+import { inRhino } from "../shared/shipDamage.js";
 import type { GameStateStore } from "./gameState.js";
 import type { createJournalSideFiles } from "./journalSideFiles.js";
 import { parseStatusJson, statusDestination, statusFootFix, statusFuel } from "./footTravelStatus.js";
@@ -25,6 +26,8 @@ export type StatusTickDeps = {
   push: () => void;
   /** What the game has in front (Status.json `GuiFocus`), on every change: 0 the view ahead, else a panel, a map, a menu. */
   onGuiFocus?: (focus: number) => void;
+  /** The commander got into a Rhino (true) or out of it: the cockpit HUD is larger in there. */
+  onRhino?: (inside: boolean) => void;
   readStatus?: (file: string) => string;
 };
 
@@ -86,8 +89,19 @@ export function createStatusTick(d: StatusTickDeps): () => void {
     guiFocus = now;
     d.onGuiFocus?.(now);
   };
+  let rhino = false;
+  const rhinoIs = (now: boolean): void => {
+    if (now === rhino) return;
+    rhino = now;
+    d.onRhino?.(now);
+  };
   return () => {
-    if (d.gameIsAnotherCommander()) return guiFocusIs(0);
+    if (d.gameIsAnotherCommander()) {
+      rhinoIs(false);
+      return guiFocusIs(0);
+    }
+    // The journal's word, kept by the store; looked at here because this tick runs anyway.
+    rhinoIs(inRhino(store.shipDamage));
     const navChanged = d.applyNavRoute(d.readLiveNavRouteWaypoints());
     const jumpChanged = jumpChangedNow();
     const statusPath = path.join(d.getJournalDir(), "Status.json");

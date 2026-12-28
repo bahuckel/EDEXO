@@ -484,6 +484,7 @@ function wireRuntime() {
     });
   }
   if (runtime && typeof runtime.onGuiFocus === "function") runtime.onGuiFocus((focus) => cockpit.setGuiFocus(focus));
+  if (runtime && typeof runtime.onRhino === "function") runtime.onRhino((inside) => cockpit.setRhino(inside));
 }
 
 /*

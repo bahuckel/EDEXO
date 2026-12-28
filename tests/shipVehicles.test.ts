@@ -9,6 +9,7 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   hydrateShipDamage,
+  inRhino,
   newShipDamage,
   shipDamageHull,
   shipDamageLoadout,
@@ -79,6 +80,38 @@ describe("SRVs", () => {
     expect(s.inVehicle).toBe("srv:testbuggy");
     expect(s.vehicles[0]!.hull).toBe(0.7);
     expect(s.hull).toBe(1);
+  });
+});
+
+describe("a login at an SRV's wheel", () => {
+  it("knows the SRV by LoadGame's Ship, and its hits are not the ship's", () => {
+    const s = loaded();
+    const hull = s.hull;
+    play(s, [
+      { event: "LoadGame", Ship: "TestBuggy", Ship_Localised: "SRV Scarab", ShipID: 9 },
+      { event: "HullDamage", Health: 0.5, PlayerPilot: true },
+    ]);
+    expect(s.inVehicle).toBe("srv:testbuggy");
+    expect(s.vehicles[0]).toMatchObject({ name: "SRV Scarab", state: "out", hull: 0.5, pilot: "you" });
+    expect(s.hull).toBe(hull);
+    play(s, [{ event: "LoadGame", Ship: "MEV_Rhino", ShipID: 9 }]);
+    expect(inRhino(s)).toBe(true);
+    expect(s.vehicles[0]).toMatchObject({ name: "Rhino", state: "out" });
+    play(s, [{ event: "DockSRV", SRVType: "mev_rhino", ID: 41 }]);
+    expect(inRhino(s)).toBe(false);
+  });
+
+  it("back into one that stood outside since before the login", () => {
+    const s = loaded();
+    play(s, [
+      { event: "LaunchSRV", SRVType: "mev_rhino", ID: 41, PlayerControlled: true },
+      { event: "Disembark", SRV: true, OnPlanet: true },
+      { event: "LoadGame", Ship: "ExplorationSuit_Class2" },
+    ]);
+    expect(inRhino(s)).toBe(false);
+    play(s, [{ event: "Embark", SRV: true, OnPlanet: true }]);
+    expect(inRhino(s)).toBe(true);
+    expect(s.vehicles[0]).toMatchObject({ state: "out", pilot: "you" });
   });
 });
 

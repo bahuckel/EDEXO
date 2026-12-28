@@ -29,6 +29,7 @@
 #include "texfix.h"
 #include "geometry.h"
 #include "giants.h"
+#include "grow.h"
 #include "hudlayer.h"
 #include "log.h"
 #include "overlay.h"
@@ -59,6 +60,7 @@ struct SlotSet {
   float shadow = 0.5f;
   // Behind the game's own HUD (hudlayer.h) instead of over the panels drawn before it; place = panel only.
   bool behind = false;
+  float at[2] = {0.0f, 0.0f};  // the middle of its top edge as set: which of the game's panels it goes by, grown or not
 };
 struct Settings {
   bool on = true;
@@ -104,6 +106,8 @@ volatile LONG g_liveFrames = 0;  // frames read since the last summary
 // EDEXO's word that the HUD is out of the way, and how long it takes to fade (the pipe's version 3 message; Shown).
 volatile LONG g_away = 0;
 volatile LONG g_awayMs = 0;
+// EDEXO's word how large the panels are drawn, in thousandths (version 4; grow.h). With g_setVersion, as a setting is.
+volatile LONG g_grow = 1000;
 std::deque<DumpJob> g_dumps;
 volatile LONG g_dumpWanted = 0;  // a `dump` file is there
 volatile LONG g_dumpRound = 0;   // counts requests, so each one saves every surface again
@@ -232,7 +236,8 @@ bool Decode(IWICImagingFactory* wic, const std::wstring& path, std::vector<uint8
 // when EDEXO goes away, so a stale HUD never stays in the cockpit. HUD slots: this end says "EDXC" + 2 first, and EDEXO
 // then sends the other slots' frames too, as version 2 (the slot, 0-based, after the byte count). A pipe it cannot
 // write to (an EDEXO that only sends) is read as before: slot 1 only. This end says 3: it also knows the version 3
-// header, no picture: the HUD goes (width 1) or comes back (0), fading over `height` milliseconds.
+// header, no picture: the HUD goes (width 1) or comes back (0), fading over `height` milliseconds. And 4: the panels
+// are drawn `width` thousandths of their size.
 constexpr UINT kFrameMagic = 0x48584445;
 constexpr UINT kHelloMagic = 0x43584445;
 constexpr UINT kFlagPremul = 1, kFlagBgra = 2;
@@ -256,6 +261,12 @@ void DropPicture() {
     ++pic.version;
   }
   ReleaseSRWLockExclusive(&g_lock);
+}
+
+void SetGrow(LONG thousandths) {
+  if (InterlockedExchange(&g_grow, thousandths) == thousandths) return;
+  InterlockedIncrement(&g_setVersion);
+  Log("overlay: live HUD: panels at %.2f times their size", static_cast<double>(thousandths) / 1000.0);
 }
 
 DWORD WINAPI PipeReader(void*) {
@@ -283,7 +294,7 @@ DWORD WINAPI PipeReader(void*) {
     }
     waitLogged = false;
     if (slots) {
-      const UINT hello[2] = {kHelloMagic, 3};
+      const UINT hello[2] = {kHelloMagic, 4};
       DWORD wrote = 0;
       slots = WriteFile(h, hello, sizeof(hello), &wrote, nullptr) && wrote == sizeof(hello);
     }
@@ -301,6 +312,10 @@ DWORD WINAPI PipeReader(void*) {
         InterlockedExchange(&g_away, static_cast<LONG>(w));
         if (w && !awayLogged) Log("overlay: live HUD: hidden while the game shows a panel, a map or a menu");
         awayLogged = awayLogged || w;
+        continue;
+      }
+      if (hdr[0] == kFrameMagic && hdr[1] == 4 && w >= 250 && w <= 4000 && !hh && !bytes) {
+        SetGrow(static_cast<LONG>(w));
         continue;
       }
       if (hdr[0] == kFrameMagic && hdr[1] == 2 && !ReadAll(h, &slot, 4)) break;
@@ -340,6 +355,7 @@ DWORD WINAPI PipeReader(void*) {
     // later) the picture is the file's and stays (found 2026-12-14: the grid shown for a moment, then dropped).
     if (g_liveWanted) DropPicture();
     InterlockedExchange(&g_away, 0);  // whoever comes next says so again
+    SetGrow(1000);
     Log("overlay: live HUD: disconnected after %llu frames", frames);
   }
 }
@@ -1211,7 +1227,7 @@ bool PlanAnchor(const PanelMesh& here, SurfaceMeshes& sm, const SlotSet& s, int 
   const PanelMesh* bestMesh = nullptr;
   int bestIndex = 0, i = 0;
   float bestDist = 1e9f;
-  const float cu = s.rect[0] + s.rect[2] * 0.5f, cv = s.rect[1];
+  const float cu = s.at[0], cv = s.at[1];
   const ULONGLONG now = sm.last;
   if (now < sm.placeFrom) return false;
   UINT busiest = 0;
@@ -1566,6 +1582,27 @@ void StepShown() {
   r_shown = away ? (std::max)(0.0f, r_shown - step) : (std::min)(1.0f, r_shown + step);
 }
 
+// The render thread's settings with the panels as large as EDEXO wants them. Not `place = texture`: a picture drawn into
+// a surface of the game's would grow over the game's own part of it.
+void Grow(Settings& s, LONG thousandths) {
+  float rects[kMaxSlots][4];
+  int on[kMaxSlots];
+  for (int k = 0; k < kMaxSlots; ++k) {
+    SlotSet& t = s.slot[k];
+    t.at[0] = t.rect[0] + t.rect[2] * 0.5f;
+    t.at[1] = t.rect[1];
+    memcpy(rects[k], t.rect, sizeof(t.rect));
+    on[k] = -1;
+    if (!t.present || (k > 0 && !s.slotMode)) continue;
+    on[k] = k;
+    for (int j = 0; j < k && on[k] == k; ++j)
+      if (on[j] == j && s.slot[j].shapeW == t.shapeW && s.slot[j].shapeH == t.shapeH) on[k] = j;
+  }
+  if (thousandths == 1000 || !(s.panel || s.slotMode)) return;
+  GrowRects(rects, on, kMaxSlots, static_cast<float>(thousandths) / 1000.0f);
+  for (int k = 0; k < kMaxSlots; ++k) memcpy(s.slot[k].rect, rects[k], sizeof(rects[k]));
+}
+
 // Whether a slot that shows something goes behind the game's HUD: only then is the HUD drawn into its layer.
 bool r_layerWanted = false;
 
@@ -1607,6 +1644,7 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
     r_set = g_set;
     r_setVersion = g_setVersion;
     ReleaseSRWLockShared(&g_lock);
+    Grow(r_set, g_grow);
   }
   const Settings& s = r_set;
   const double have = static_cast<double>(d.Width) / d.Height;

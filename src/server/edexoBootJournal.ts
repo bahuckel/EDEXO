@@ -64,6 +64,7 @@ export function createJournalServices(ctx: BootContext): void {
   const statusPoller = createStatusPoller({ store, getJournalDir: () => ctx.journalDir });
   ctx.statusPoller = statusPoller;
   ctx.guiFocusListeners = new Set();
+  ctx.rhinoListeners = new Set();
 
   /**
    * Both live-file poll rates, applied to the running timers at once.

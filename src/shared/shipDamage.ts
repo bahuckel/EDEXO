@@ -266,6 +266,12 @@ function bayVessel(
   return { kind: slv ? "slv" : "fighter", type: type ? type.toLowerCase() : null, localised };
 }
 
+/** The SRVs' names in `LaunchSRV` and, when one logs in inside one, in `LoadGame`. */
+const SRV_TYPE = /^testbuggy$|^combat_multicrew_srv|^mev_/;
+
+/** The commander drives a Rhino: its cockpit shows the HUD's panels smaller than a ship's (electron/hudCockpit.cjs). */
+export const inRhino = (s: ShipDamageState): boolean => s.inVehicle === "srv:mev_rhino";
+
 const findOut = (s: ShipDamageState, kinds: VehicleKind[]) =>
   s.vehicles.find((v) => v.state === "out" && kinds.includes(v.kind)) ?? null;
 
@@ -323,8 +329,13 @@ export function shipDamageVehicle(s: ShipDamageState, j: Record<string, unknown>
     // A new session: whatever was out when the game closed is back in the hangar.
     for (const v of s.vehicles) if (v.state === "out") Object.assign(v, { state: "docked", pilot: null });
     s.inVehicle = null;
+    // Logged in at an SRV's wheel: `Ship` names the SRV ("TestBuggy"), and no LaunchSRV follows.
+    const wheel = str(j.Ship)?.toLowerCase() ?? "";
+    if (SRV_TYPE.test(wheel)) launch(s, vehicleOf(s, "srv", wheel, str(j.Ship_Localised)), "you");
   } else if (ev === "Embark" && j.SRV === true) {
-    const v = findOut(s, ["srv"]);
+    // None known to be out (it stood there since before this login): the one driven last.
+    const v = findOut(s, ["srv"]) ?? s.vehicles.find((x) => x.kind === "srv" && x.state === "docked");
+    if (v) v.state = "out";
     if (v) {
       v.pilot = "you";
       s.inVehicle = v.key;

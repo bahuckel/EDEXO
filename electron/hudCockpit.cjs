@@ -15,7 +15,8 @@
   slot is a page of its own; slot 1's frames stay version 1, another slot's are version 2 with a 28-byte header (the
   slot, 0-based, after the byte count), sent only to a DLL that said "EDXC" + version 2 first (an older DLL drops a
   version it does not know). A DLL that said version 3 is also told when the HUD goes and comes back: a 24-byte header
-  of version 3 with nothing after it, its width 1 (gone) or 0 (there), its height the fade in milliseconds.
+  of version 3 with nothing after it, its width 1 (gone) or 0 (there), its height the fade in milliseconds. One that
+  said version 4 is told how large to draw the panels too: a header of version 4, its width the size in thousandths.
 */
 const fs = require("fs");
 const net = require("net");
@@ -28,6 +29,9 @@ const FRAME_MAGIC = 0x48584445; // "EDXH"
 const FRAME_VERSION = 1;
 const FRAME_VERSION_SLOTS = 2;
 const FRAME_VERSION_AWAY = 3;
+const FRAME_VERSION_SIZE = 4;
+/** In a Rhino the panels come out smaller than in a ship: a third larger there (its drivers' reports). */
+const RHINO_SIZE = 1.33;
 /** How long the HUD takes to fade out and in (owner, 2026-12-23: "hidden with a short animation (200ms)"). */
 const AWAY_FADE_MS = 200;
 const FLAG_PREMULTIPLIED = 1;
@@ -293,6 +297,15 @@ function awayMessage(away, fadeMs) {
   h.writeUInt32LE(FRAME_VERSION_AWAY, 4);
   h.writeUInt32LE(away ? 1 : 0, 8);
   h.writeUInt32LE(fadeMs, 12);
+  return h;
+}
+
+/** How large the panels are drawn, 1 as set (see the top of the file). @param {number} size */
+function sizeMessage(size) {
+  const h = Buffer.alloc(HEADER_BYTES);
+  h.writeUInt32LE(FRAME_MAGIC, 0);
+  h.writeUInt32LE(FRAME_VERSION_SIZE, 4);
+  h.writeUInt32LE(Math.round(size * 1000), 8);
   return h;
 }
 
@@ -696,9 +709,9 @@ function createHudCockpit(deps) {
   let server = null;
   /**
    * The DLLs connected; `slots`: it said hello (version 2), so it takes the other slots' frames too; `away`: version 3,
-   * so it fades. `pending`: slots whose frame was skipped while the pipe was full, sent again once it drains (a page
-   * paints only when it changes).
-   * @type {Map<net.Socket, { slots: boolean, away: boolean, busy: boolean, pending: Set<number>, hello: Buffer }>}
+   * so it fades; `size`: version 4, so it draws larger when told. `pending`: slots whose frame was skipped while the
+   * pipe was full, sent again once it drains (a page paints only when it changes).
+   * @type {Map<net.Socket, { slots: boolean, away: boolean, size: boolean, busy: boolean, pending: Set<number>, hello: Buffer }>}
    */
   const clients = new Map();
   /** @type {Map<number, Buffer>} */
@@ -734,6 +747,18 @@ function createHudCockpit(deps) {
     away = want;
     for (const [c, info] of clients) if (info.away && !c.destroyed) c.write(awayMessage(away, AWAY_FADE_MS));
     if (!away) repaintAll(); // what was painted meanwhile was not sent
+  }
+
+  /** How large the DLL draws the panels. */
+  let size = 1;
+  /** @param {number} next */
+  function setSize(next) {
+    if (next === size) return;
+    size = next;
+    for (const [c, info] of clients) if (info.size && !c.destroyed) c.write(sizeMessage(size));
+    // How tall a page can be before it leaves the screen was measured at the other size.
+    for (const sp of pages.values()) sp.tall.seen = [];
+    log(`cockpit: panels at ${size} times their size`);
   }
 
   /** Every page painted again: a DLL that just connected gets today's picture, not a stale or missing one. */
@@ -781,7 +806,7 @@ function createHudCockpit(deps) {
   function startPipe() {
     if (server) return;
     server = net.createServer((sock) => {
-      const info = { slots: false, away: false, busy: false, pending: new Set(), hello: Buffer.alloc(0) };
+      const info = { slots: false, away: false, size: false, busy: false, pending: new Set(), hello: Buffer.alloc(0) };
       clients.set(sock, info);
       log(`cockpit: the game's DLL connected (${clients.size})`);
       repaintAll();
@@ -799,8 +824,10 @@ function createHudCockpit(deps) {
         if (info.hello.readUInt32LE(0) === HELLO_MAGIC && info.hello.readUInt32LE(4) >= FRAME_VERSION_SLOTS) {
           info.slots = true;
           info.away = info.hello.readUInt32LE(4) >= FRAME_VERSION_AWAY;
+          info.size = info.hello.readUInt32LE(4) >= FRAME_VERSION_SIZE;
           log("cockpit: the DLL draws HUD slots");
           if (info.away && away) sock.write(awayMessage(true, 0));
+          if (info.size && size !== 1) sock.write(sizeMessage(size));
           for (const s of lastFrames.keys()) if (s > 0) writeTo(sock, s);
         }
       });
@@ -1159,6 +1186,10 @@ function createHudCockpit(deps) {
       guiFocus = focus;
       lookAway();
     },
+    /** The commander got into a Rhino, or out of it. @param {boolean} inside */
+    setRhino(inside) {
+      setSize(inside ? RHINO_SIZE : 1);
+    },
     dispose() {
       if (timer) clearInterval(timer);
       timer = null;
@@ -1206,5 +1237,7 @@ module.exports = {
   FLAG_PREMULTIPLIED,
   FLAG_BGRA,
   FRAME_VERSION_AWAY,
+  FRAME_VERSION_SIZE,
+  RHINO_SIZE,
   AWAY_FADE_MS,
 };

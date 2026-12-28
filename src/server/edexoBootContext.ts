@@ -100,6 +100,7 @@ export type BootContext = {
   savedBoxels: ReturnType<typeof createSavedBoxels>;
   boxelNextListeners: Set<(name: string) => void>;
   guiFocusListeners: Set<(focus: number) => void>;
+  rhinoListeners: Set<(inside: boolean) => void>;
   boxelRun: ReturnType<typeof createBoxelRun>;
   neutronLive: ReturnType<typeof createNeutronLive>;
   shipHere: () => { name: string | null; pos: { x: number; y: number; z: number } | null };

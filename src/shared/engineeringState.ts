@@ -319,7 +319,7 @@ function engineeringOf(v: unknown): EngEngineering | null {
  */
 const ON_FOOT = /suit_class\d|^flightsuit$/i;
 // Apex taxis ("adder_taxi") too: no ship of the commander's (Fable review 2026-12-15, by the reader).
-const VEHICLE = /^testbuggy$|^combat_multicrew_srv|_fighter$|^gdn_hybrid_fighter|_taxi$/i;
+const VEHICLE = /^testbuggy$|^combat_multicrew_srv|^mev_|^lander\d|_fighter$|^gdn_hybrid_fighter|_taxi$/i;
 export const isSuitOrVehicle = (type: unknown): boolean => typeof type === "string" && (ON_FOOT.test(type) || VEHICLE.test(type));
 
 function ship(st: EngineeringState, shipId: number, type?: string): EngShip {

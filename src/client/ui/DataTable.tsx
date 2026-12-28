@@ -132,9 +132,17 @@ function TableInner<T>({
   const [measured, setMeasured] = useState(0);
   const tbody = useRef<HTMLTableSectionElement>(null);
   const OVERSCAN_PX = 640;
+  /*
+    A height that differs by a scrollbar is the same height. The columns are as wide as the rows drawn, so a wide row at
+    the edge of the window could bring the horizontal scrollbar, which made the view lower, which left that row out,
+    which took the scrollbar away again: every frame the whole table jumped sideways.
+  */
+  const SAME_HEIGHT_PX = 40;
   const onView = useCallback(
     (top: number, height: number) =>
-      setView((v) => (Math.abs(v.top - top) < OVERSCAN_PX / 4 && v.height === height ? v : { top, height })),
+      setView((v) =>
+        Math.abs(v.top - top) < OVERSCAN_PX / 4 && Math.abs(v.height - height) < SAME_HEIGHT_PX ? v : { top, height },
+      ),
     [],
   );
   // Prefix offsets of every row: its own measured height, else the average of the measured ones.

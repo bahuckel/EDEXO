@@ -25,6 +25,8 @@
 #include <string>
 #include <vector>
 
+#include "../src/grow.h"
+
 namespace {
 int g_failed = 0;
 // How long a check waits for the DLL's own threads. A wait ends as soon as what it waits for is there, so only a run
@@ -252,6 +254,7 @@ struct SlotPipe {
   HANDLE pipe = nullptr;
   HANDLE done = nullptr;
   HANDLE away = nullptr, back = nullptr;
+  HANDLE size = nullptr;  // then: the panels at 1.33 times their size, and as set again
   UINT hello[2] = {};
   bool gotHello = false;
 };
@@ -277,6 +280,12 @@ DWORD WINAPI SlotPipeServer(void* arg) {
     const HANDLE next[2] = {sp->done, gone ? sp->away : sp->back};
     if (WaitForMultipleObjects(2, next, FALSE, 8 * kWaitMs) != WAIT_OBJECT_0 + 1) break;
     const UINT say[6] = {0x48584445u, 3, gone, kFadeMs, 0, 0};
+    WriteFile(sp->pipe, say, sizeof(say), &wrote, nullptr);
+  }
+  for (const UINT thousandths : {1330u, 1000u}) {
+    const HANDLE next[2] = {sp->done, sp->size};
+    if (WaitForMultipleObjects(2, next, FALSE, 8 * kWaitMs) != WAIT_OBJECT_0 + 1) break;
+    const UINT say[6] = {0x48584445u, 4, thousandths, 0, 0, 0};
     WriteFile(sp->pipe, say, sizeof(say), &wrote, nullptr);
   }
   WaitForSingleObject(sp->done, 8 * kWaitMs);
@@ -426,7 +435,43 @@ struct PackedPanel {
 #include "behind_test.h"
 #include "state_test.h"
 
+// grow.h: panels alone, side by side and one below the other.
+void GrowTest() {
+  auto is = [](const float (&r)[4], float x, float y, float w, float h) {
+    return fabsf(r[0] - x) < 1e-3f && fabsf(r[1] - y) < 1e-3f && fabsf(r[2] - w) < 1e-3f && fabsf(r[3] - h) < 1e-3f;
+  };
+  {
+    float r[3][4] = {{-0.5f, 0.2f, 0.4f, 0.5f}, {1.2f, 0.3f, 0.4f, 0.0f}, {0.0f, 0.2f, 0.2f, 0.5f}};
+    const int on[3] = {0, 0, -1};
+    GrowRects(r, on, 3, 1.5f);
+    Check(is(r[0], -0.6f, 0.2f, 0.6f, 0.75f) && is(r[1], 1.1f, 0.3f, 0.6f, 0.0f), "grow: panels far apart keep their middles and tops");
+    Check(is(r[2], 0.0f, 0.2f, 0.2f, 0.5f), "grow: one that is not drawn is left alone");
+  }
+  {
+    // Side by side with a gap of 0.05: each on its own would cover the other.
+    float r[2][4] = {{0.0f, 0.2f, 0.3f, 0.5f}, {0.35f, 0.2f, 0.3f, 0.5f}};
+    const int on[2] = {0, 0};
+    GrowRects(r, on, 2, 1.5f);
+    Check(is(r[0], -0.1625f, 0.2f, 0.45f, 0.75f) && is(r[1], 0.3625f, 0.2f, 0.45f, 0.75f), "grow: neighbours grow as one, the gap with them");
+  }
+  {
+    // One below the other: the lower one makes room. A third joins only once those two have grown.
+    float r[3][4] = {{0.0f, 0.0f, 0.3f, 0.4f}, {0.0f, 0.45f, 0.3f, 0.3f}, {0.0f, 1.0f, 0.3f, 0.2f}};
+    const int on[3] = {0, 0, 0};
+    GrowRects(r, on, 3, 1.5f);
+    Check(is(r[0], -0.075f, 0.0f, 0.45f, 0.6f) && is(r[1], -0.075f, 0.675f, 0.45f, 0.45f) && is(r[2], -0.075f, 1.5f, 0.45f, 0.3f),
+          "grow: one below the other moves down, and so does the next it would have reached");
+  }
+  {
+    float r[2][4] = {{0.0f, 0.2f, 0.3f, 0.5f}, {0.35f, 0.2f, 0.3f, 0.5f}};
+    const int on[2] = {0, 1};
+    GrowRects(r, on, 2, 1.5f);
+    Check(is(r[0], -0.075f, 0.2f, 0.45f, 0.75f) && is(r[1], 0.275f, 0.2f, 0.45f, 0.75f), "grow: panels on different surfaces do not meet");
+  }
+}
+
 void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pipeName) {
+  GrowTest();
   ID3D11Device* const dev = rig.dev;
   ID3D11DeviceContext* const ctx = rig.ctx;
   ID3D11Texture2D* const rt = rig.rt;
@@ -460,6 +505,7 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
     sp.done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     sp.away = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     sp.back = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    sp.size = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     sp.pipe = CreateNamedPipeW(pipeName, PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE | PIPE_WAIT, 1, 1 << 20, 1 << 16, 0, nullptr);
     HANDLE th = CreateThread(nullptr, 0, &SlotPipeServer, &sp, 0, nullptr);
     const char slotsIni[] =
@@ -483,7 +529,7 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
     };
     std::printf("slots: slot 1 %08X, slot 2 %08X, slot 2's edge %08X (dash) %08X (gap), slot 1's edge %08X\n", s1, s2, dash,
                 gapOfDash, slot1Edge);
-    Check(sp.gotHello && sp.hello[0] == 0x43584445u && sp.hello[1] == 3, "slots: the DLL says hello (EDXC, version 3)");
+    Check(sp.gotHello && sp.hello[0] == 0x43584445u && sp.hello[1] == 4, "slots: the DLL says hello (EDXC, version 4)");
     Check(Near(s1, 0xFF00FF00), "slots: slot 1's picture where its rect puts it");
     Check(Near(s2, 0xFF0000FF), "slots: slot 2's picture (a version-2 frame) where its own rect puts it");
     Check(outline(dash) && Near(gapOfDash, 0xFF0000FF), "slots: the slot being edited has a green dotted outline");
@@ -594,12 +640,32 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
     fade(sp.back, 0xFF00FF00, 5, "away: it fades back in");
     fade(sp.away, 0xFF000000, 80, "away: it fades out at 12 frames a second too");
     fade(sp.back, 0xFF00FF00, 80, "away: and back in (each step was over 50 ms and did not count: it stayed gone)");
+    // In a vehicle that shows the panels small EDEXO has them drawn larger: slot 1 (x 96..121.6, y 96..108.8) from the
+    // middle of its top edge, so x 91.8..125.8, y 96..113; then as set again.
+    for (const bool large : {true, false}) {
+      SetEvent(sp.size);
+      const UINT want = large ? 0xFF00FF00 : 0xFF000000;
+      UINT onLeft = 0, onRight = 0, below = 0;
+      for (const ULONGLONG t1 = GetTickCount64();
+           GetTickCount64() - t1 < kWaitMs && !(Near(onLeft, want) && Near(onRight, want) && Near(below, want)); Sleep(20)) {
+        frameDraw();
+        onLeft = Pixel(dev, ctx, rt, 93, 100);
+        onRight = Pixel(dev, ctx, rt, 124, 100);
+        below = Pixel(dev, ctx, rt, 108, 111);
+      }
+      const UINT above = Pixel(dev, ctx, rt, 108, 94), inside = Pixel(dev, ctx, rt, 108, 102), past = Pixel(dev, ctx, rt, 128, 100);
+      std::printf("size: %s: left %08X right %08X below %08X, above %08X\n", large ? "1.33" : "1", onLeft, onRight, below, above);
+      Check(Near(onLeft, want) && Near(onRight, want) && Near(below, want) && Near(inside, 0xFF00FF00) && Near(above, 0xFF000000) &&
+                Near(past, 0xFF000000),
+            large ? "size: a panel grows from the middle of its top edge when EDEXO says so" : "size: and is as set again");
+    }
     SetEvent(sp.done);
     if (th) {
       WaitForSingleObject(th, 5000);
       CloseHandle(th);
     }
     CloseHandle(sp.pipe);
+    CloseHandle(sp.size);
     CloseHandle(sp.done);
     CloseHandle(sp.away);
     CloseHandle(sp.back);

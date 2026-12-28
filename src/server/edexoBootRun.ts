@@ -102,6 +102,9 @@ export function startBootRun(ctx: BootContext): { ready: Promise<void>; booted: 
           onGuiFocus: (focus) => {
             for (const cb of ctx.guiFocusListeners) cb(focus);
           },
+          onRhino: (inside) => {
+            for (const cb of ctx.rhinoListeners) cb(inside);
+          },
         }),
       );
       statusPoller.arm(true);
@@ -220,6 +223,10 @@ export function edexoRuntime(ctx: BootContext, ready: Promise<void>, booted: Pro
     onGuiFocus: (cb) => {
       ctx.guiFocusListeners.add(cb);
       return () => ctx.guiFocusListeners.delete(cb);
+    },
+    onRhino: (cb) => {
+      ctx.rhinoListeners.add(cb);
+      return () => ctx.rhinoListeners.delete(cb);
     },
     flushNow: () => flushFootScannedCatalog(),
     uiCommand: (cmd) => ctx.broadcastUiCommand(cmd),

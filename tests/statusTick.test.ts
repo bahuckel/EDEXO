@@ -33,6 +33,29 @@ const status = (fuelMain: number) =>
   JSON.stringify({ timestamp: "2026-11-11T12:00:00Z", event: "Status", Flags: 0, Fuel: { FuelMain: fuelMain, FuelReservoir: 0.5 } });
 
 describe("createStatusTick", () => {
+  it("says once when the commander gets into a Rhino or out of it, not for another vehicle or another commander", () => {
+    const seen: boolean[] = [];
+    let another = false;
+    const { store, tick } = setup(enoent, { onRhino: (inside) => seen.push(inside), gameIsAnotherCommander: () => another });
+    const after = (line?: Record<string, unknown>) => {
+      if (line) store.apply({ timestamp: "2026-12-20T10:00:00Z", ...line } as never);
+      tick();
+      tick();
+      return seen.splice(0);
+    };
+    expect(after()).toEqual([]);
+    expect(after({ event: "LaunchSRV", SRVType: "testbuggy", ID: 9, PlayerControlled: true })).toEqual([]);
+    expect(after({ event: "DockSRV", SRVType: "testbuggy", ID: 9 })).toEqual([]);
+    expect(after({ event: "LaunchSRV", SRVType: "mev_rhino", ID: 41, PlayerControlled: true })).toEqual([true]);
+    expect(after({ event: "Disembark", SRV: true, OnPlanet: true, ID: 41 })).toEqual([false]);
+    expect(after({ event: "Embark", SRV: true, OnPlanet: true, ID: 41 })).toEqual([true]);
+    another = true;
+    expect(after()).toEqual([false]);
+    another = false;
+    expect(after()).toEqual([true]);
+    expect(after({ event: "DockSRV", SRVType: "mev_rhino", ID: 41 })).toEqual([false]);
+  });
+
   it("says what the game has in front (GuiFocus) once per change, and 0 when the game or its commander is gone", () => {
     const seen: number[] = [];
     let text = JSON.stringify({ event: "Status", Flags: 0, GuiFocus: 0 });
