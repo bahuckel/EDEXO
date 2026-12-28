@@ -9,6 +9,7 @@ import type { SpeciesEntry } from "../shared/types.js";
 import type { AtmosphereBands } from "../feeder/atmosphereBands.js";
 import type { SpeciesHistograms } from "../shared/likelihoodBins.js";
 import { getSpeciesDataDir } from "./paths.js";
+import { PerSpecies } from "./perSpecies.js";
 
 /** One numeric/material rollup from feeder (mode = most common bucket after rounding). */
 export interface ExomasteryNumericRollup {
@@ -108,6 +109,7 @@ export interface ExomasteryProfileV1 {
 }
 
 const profileCache = new Map<string, ExomasteryProfileV1 | null | undefined>();
+const profiles = new PerSpecies<ExomasteryProfileV1 | null>();
 /**
  * {@link resolveExomasteryExportBasename} per species. It reads and parses every profile in the genus folder to
  * find the one whose label matches, and the foot catalog asks it for every species row of every snapshot: 22 %
@@ -118,6 +120,7 @@ const exportBasenameCache = new Map<string, string | null>();
 /** Drop parsed profiles so the next load re-reads `*_exomastery*.json` from disk (e.g. after feeder export). */
 export function clearExomasteryProfileCache(): void {
   profileCache.clear();
+  profiles.clear();
   exportBasenameCache.clear();
   profileIndexCache.clear();
 }
@@ -350,6 +353,10 @@ export function feederProfileBodyCount(profile: ExomasteryProfileV1): number {
 
 /** Optional profile JSON: `species/<genus>/exomastery/*.json` first, then legacy `*_exomastery*.json` in genus root. */
 export function loadExomasteryProfile(projectRoot: string, entry: SpeciesEntry): ExomasteryProfileV1 | null {
+  return profiles.get(projectRoot, entry, readProfile);
+}
+
+function readProfile(projectRoot: string, entry: SpeciesEntry): ExomasteryProfileV1 | null {
   // Keyed by root as well as species: the app only ever has one project root, but the feeder status
   // builder takes one as a parameter, and a cache that ignores it would answer for the wrong tree.
   const cacheKey = `${projectRoot}::${entry.genusDataDir}::${entry.id}`;

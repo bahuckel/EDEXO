@@ -84,7 +84,7 @@ export interface HttpServerOptions {
   /** The journal folder in use, without building a snapshot for it. */
   getJournalDir?: () => string;
   /** The game's visited list beyond the journals (visitedCache.ts), placed; light — for Find. */
-  getImportedSystems?: () => readonly { addr: number; name: string; x: number; y: number; z: number }[];
+  getImportedSystems?: () => readonly { addr: number; name: string; x: number; y: number; z: number; code?: string }[];
   /** GET /api/status — launcher-sized status; must not rebuild the snapshot. */
   getStatus: () => AppStatusDTO;
   /** Whose data this run shows, who the game plays, every commander (per-commander profiles, 1.3.1). */

@@ -38,6 +38,8 @@ import { setBoxelOthersSource } from "../boxelOthers.js";
 import { loadBoxelFacts } from "../predictedNeutrons.js";
 import { MASS_CODE_LETTERS } from "../../shared/boxelAdvice.js";
 import { heliumMetalOf, systemMetalAnswer } from "../systemMetal.js";
+import { fail } from "../errorText.js";
+import { ownMetalReady } from "../ownMetal.js";
 import { logBoxelStarMisses } from "../boxelStarMissLog.js";
 import type { GameStateStore } from "../gameState.js";
 import { getCachedSpeciesDatabase } from "../speciesDb.js";
@@ -508,9 +510,14 @@ export function registerBoxelRoutes(
     The System card's metallicity chip (owner 2026-12-05): `?name=` the system on show, `?address=` its id64 when the
     client holds it exactly. His scans of the boxel's arrival stars first, else the EDDN year's file (§1d).
   */
-  app.get("/api/boxel/metal", (req, res) => {
+  app.get("/api/boxel/metal", async (req, res) => {
     const store = opts.getJournalStore?.() ?? null;
-    res.json(systemMetalAnswer(store, ctx.root, String(req.query.name ?? "").slice(0, 80), Number(req.query.address), hereOf(store)));
+    try {
+      if (store) await ownMetalReady(store, ctx.root);
+      res.json(systemMetalAnswer(store, ctx.root, String(req.query.name ?? "").slice(0, 80), Number(req.query.address), hereOf(store)));
+    } catch (e) {
+      fail(res, e);
+    }
   });
   app.get("/api/boxels/lookup",(_req, res) => res.json({ ok: true, status: lookups.status() }));
   app.delete("/api/boxels/lookup", localOnly, (_req, res) => {

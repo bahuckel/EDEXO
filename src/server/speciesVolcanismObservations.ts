@@ -23,6 +23,7 @@ import { reportsVolcanism } from "../shared/volcanismText.js";
 import { loadExomasteryProfile } from "./exomasteryProfile.js";
 import { getProjectRoot } from "./paths.js";
 import { observationFloor } from "./observationFloors.js";
+import { tallyBy } from "./perSpecies.js";
 
 const VOLCANISM_PATH = "body.volcanismType";
 
@@ -87,6 +88,8 @@ function volcanismKeyUncached(value: string): string {
     .trim();
 }
 
+const byVolcanism = tallyBy(volcanismKey);
+
 export interface VolcanismObservation {
   observations: number;
   total: number;
@@ -115,13 +118,8 @@ export function observedWithVolcanism(
   const counts = loadExomasteryProfile(root, entry)?.categorical?.[VOLCANISM_PATH];
   if (!counts) return null;
 
-  let observations = 0;
-  let total = 0;
-  for (const [label, n] of Object.entries(counts)) {
-    if (!Number.isFinite(n) || n <= 0) continue;
-    total += n;
-    if (volcanismKey(label) === key) observations += n;
-  }
+  const { total, byKey } = byVolcanism(counts);
+  const observations = byKey.get(key)?.n ?? 0;
   if (total <= 0 || observations < MIN_VOLCANISM_OBSERVATIONS) return null;
   return { observations, total, key };
 }

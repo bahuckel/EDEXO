@@ -26,6 +26,7 @@ import { atmosphereListKey } from "../shared/scanAtmosphereMatch.js";
 import { loadExomasteryProfile } from "./exomasteryProfile.js";
 import { getProjectRoot } from "./paths.js";
 import { observationFloor } from "./observationFloors.js";
+import { tallyBy } from "./perSpecies.js";
 import { isNoAtmosphereText, stripAtmosphereDensity } from "../shared/atmosphereText.js";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -95,6 +96,8 @@ export function atmosphereObservationKey(value: string | null | undefined): stri
   return atmosphereListKey(stripAtmosphereDensity(t));
 }
 
+const byAtmosphere = tallyBy(atmosphereObservationKey);
+
 export interface AtmosphereObservation {
   observations: number;
   total: number;
@@ -159,20 +162,8 @@ export function observedUnderAtmosphere(
   const counts = loadExomasteryProfile(root, entry)?.categorical?.[ATMOSPHERE_PATH];
   if (!counts) return null;
 
-  let observations = 0;
-  let total = 0;
-  let label = "";
-  let best = 0;
-  for (const [raw, n] of Object.entries(counts)) {
-    if (!Number.isFinite(n) || n <= 0) continue;
-    total += n;
-    if (atmosphereObservationKey(raw) !== key) continue;
-    observations += n;
-    if (n > best) {
-      best = n;
-      label = raw;
-    }
-  }
+  const { total, byKey } = byAtmosphere(counts);
+  const { n: observations, label } = byKey.get(key) ?? { n: 0, label: "" };
   if (total <= 0 || observations < MIN_ATMOSPHERE_OBSERVATIONS) return null;
   const eddnYearTotal = rescueVetoes(root).get(`${entry.id}|${key}`);
   return { observations, total, label, ...(eddnYearTotal != null ? { eddnYearTotal } : {}) };

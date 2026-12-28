@@ -25,6 +25,7 @@ import {
   feederProfileBodyCount,
 } from "./exomasteryProfile.js";
 import type { BodyExoState, SpeciesDatabase, SpeciesEntry } from "../shared/types.js";
+import type { GameStateStore } from "./gameState.js";
 import type { CollectionFocusConfig } from "../shared/collectionFocus.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 import { resolveCommanderDataDir } from "./paths.js";
@@ -141,7 +142,11 @@ export function computeCollectionFocus(
 ): Map<string, CollectionFocusReason> {
   const out = new Map<string, CollectionFocusReason>();
   if (!cfg.enabled) return out;
-  const own = ownScanCountsBySpecies(bodies, db);
+  return focusOf(ownScanCountsBySpecies(bodies, db), db, projectRoot, cfg);
+}
+
+function focusOf(own: ReadonlyMap<string, number>, db: SpeciesDatabase, projectRoot: string, cfg: CollectionFocusConfig): Map<string, CollectionFocusReason> {
+  const out = new Map<string, CollectionFocusReason>();
   const dismissed = new Set(cfg.dismissed);
   for (const entry of db.species as SpeciesEntry[]) {
     if (dismissed.has(entry.id)) continue;
@@ -169,16 +174,22 @@ export function computeCollectionFocus(
  * scrolling through. A marker that takes a moment to notice your third sighting is no worse for it.
  */
 let cached: { at: number; map: Map<string, CollectionFocusReason> } | null = null;
+/** His own counts, which walk every body with life: kept while no species was named on a body. */
+let ownCounts: { store: object; revision: number; db: SpeciesDatabase; counts: Map<string, number> } | null = null;
 const CACHE_MS = 5_000;
 
 export function collectionFocusCached(
-  bodies: Iterable<Pick<BodyExoState, "organicGenusLocks">>,
+  store: Pick<GameStateStore, "bodies" | "organicLocksRevision">,
   db: SpeciesDatabase,
   projectRoot: string,
 ): Map<string, CollectionFocusReason> {
   const now = Date.now();
   if (cached && now - cached.at < CACHE_MS) return cached.map;
-  const map = computeCollectionFocus(bodies, db, projectRoot);
+  const cfg = loadCollectionFocusConfig();
+  const revision = store.organicLocksRevision;
+  if (cfg.enabled && (ownCounts?.store !== store || ownCounts.revision !== revision || ownCounts.db !== db))
+    ownCounts = { store, revision, db, counts: ownScanCountsBySpecies(store.bodies.withLife(), db) };
+  const map = cfg.enabled ? focusOf(ownCounts!.counts, db, projectRoot, cfg) : new Map<string, CollectionFocusReason>();
   cached = { at: now, map };
   return map;
 }
@@ -186,4 +197,5 @@ export function collectionFocusCached(
 /** Drop the memo — for tests, and after the config changes. */
 export function clearCollectionFocusCache(): void {
   cached = null;
+  ownCounts = null;
 }

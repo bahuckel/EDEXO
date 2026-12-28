@@ -5,20 +5,20 @@
  * metallicity reads (the file, else his own arrival-star or gas giant scans there).
  *
  * Cheap on the request: his systems grouped by boxel once a pass, each boxel's own reading remembered until he visits
- * more of its systems, at most 400 ms a pass on boxels not read yet (the rest on later passes).
+ * more of its systems. The first pass after a start reads them all, so a request waits for it in slices (ownMetalReady).
  *
  * Only systems he visited outside the EDDN year the shipped table was measured on (2025-10-08 to 2026-10-28): he
  * uploads to EDDN, so his systems of that year are in the table already and would count twice.
  */
 import type { GameStateStore } from "./gameState.js";
-import { bodiesSeen } from "./procgenChecks.js";
 import { parseBoxel } from "../shared/boxel.js";
 import { boxelFrame } from "../shared/stellarPlacement.js";
 import { fileMetalOf, gasGiantMetalOf, HELIUM_METAL_CODES, loadMetalTable, scansMetalFactor } from "./boxelMetal.js";
 import { boxelArrivalScans } from "./boxelStars.js";
-import { arrivalStarScan, heliumIn } from "./systemScanFacts.js";
+import { arrivalStarScan, heliumIn, scannedBodiesIn, type ScannedBodies } from "./systemScanFacts.js";
 import { heliumRowOf, metalRowOf, type BoxelMetal } from "../shared/metallicity.js";
 import type { MetalRow } from "../shared/metallicityTable.js";
+import { runSliced, runSync } from "./sliced.js";
 
 /** The EDDN year the shipped table counts (metal_table_build.py): his visits inside it are in the table already. */
 export const TABLE_YEAR = { from: "2025-10-08", to: "2026-10-29" } as const;
@@ -44,15 +44,9 @@ export interface OwnMetalSystem {
 }
 
 /** What one system he visited counts as, or null: not scanned whole, or no discovery scan. */
-export function ownScannedWhole(seen: { honk: number | null; scanned: number; planets: Record<string, number> }): OwnMetalSystem | null {
-  if (seen.honk == null || seen.honk <= 0 || seen.scanned < seen.honk) return null;
-  const classes = Object.entries(seen.planets);
-  return {
-    bodies: seen.honk,
-    planets: classes.reduce((a, [, n]) => a + n, 0),
-    gasGiant: classes.some(([c, n]) => n > 0 && /gas giant/i.test(c)),
-    heliumRich: classes.some(([c, n]) => n > 0 && /^helium rich gas giant$/i.test(c)),
-  };
+export function ownScannedWhole(honk: number | null, seen: ScannedBodies): OwnMetalSystem | null {
+  if (honk == null || honk <= 0 || seen.scanned < honk) return null;
+  return { bodies: honk, planets: seen.planets, gasGiant: seen.gasGiant, heliumRich: seen.heliumRich };
 }
 
 export function addOwn(sums: OwnMetalSums, s: OwnMetalSystem): void {
@@ -95,19 +89,18 @@ const outsideTableYear = (iso: string | undefined): boolean =>
 let cache: { key: string; sums: Map<string, OwnMetalSums> } | null = null;
 /** His own reading per boxel, kept while he has visited the same number of its systems. */
 const mineMemo = new Map<string, { history: number; visits: number; metal: BoxelMetal | null }>();
-/** Each pass spends at most this long on boxels not read yet; the rest are read on later passes. */
-const NEW_BOXELS_MS = 400;
 
-/**
- * His fully scanned systems by `${code}|${band}` and `${code}|all` (the band in the table's own edges: the factor's for
- * b to e, helium's for a, f, g, h). Worked out again only when he has visited more systems or honked more.
- */
-export function ownMetalSums(store: GameStateStore, root: string, clock: () => number = () => performance.now()): Map<string, OwnMetalSums> {
+/** Counts {@link clearOwnMetalSums}: a pass under way then is not kept as the new one. */
+let clears = 0;
+
+/** Moves whenever the sums could: he has visited more systems, honked more, sold or finished one. */
+function sumsKey(store: GameStateStore, root: string): string {
   // A sale moves scans from live to sold (soldExplorationBySystem); a system finished adds to the complete set.
-  const key = `${root}|${store.historyRevision}|${store.visitedSystems.size}|${store.honkBodyCountBySystem.size}|${store.soldExplorationBySystem.size}|${store.fssAllBodiesCompleteSystems.size}`;
-  if (cache && cache.key === key) return cache.sums;
-  const started = clock();
-  let partial = false;
+  return `${root}|${clears}|${store.historyRevision}|${store.visitedSystems.size}|${store.honkBodyCountBySystem.size}|${store.soldExplorationBySystem.size}|${store.fssAllBodiesCompleteSystems.size}`;
+}
+
+/** One pass over his systems, pausing after each. */
+function* sumSteps(store: GameStateStore, root: string): Generator<void, Map<string, OwnMetalSums>> {
   const sums = new Map<string, OwnMetalSums>();
   const factors = loadMetalTable(root);
   const helium = loadMetalTable(root, "boxel-metal-he.bin");
@@ -122,10 +115,11 @@ export function ownMetalSums(store: GameStateStore, root: string, clock: () => n
     list.push([a, sys]);
   }
   for (const [addr, name] of visited) {
+    yield;
     if (!outsideTableYear(store.systemVisitedAt.get(addr))) continue;
     const b = parseBoxel(name);
     if (!b) continue;
-    const whole = ownScannedWhole(bodiesSeen(store, addr));
+    const whole = ownScannedWhole(store.systemBodyCount(addr), scannedBodiesIn(store, addr));
     if (!whole) continue;
     const frame = Number.isSafeInteger(addr) ? boxelFrame(addr) : null;
     if (!frame || frame.code !== b.massCode) continue;
@@ -136,10 +130,7 @@ export function ownMetalSums(store: GameStateStore, root: string, clock: () => n
       const mates = byBoxel.get(b.prefix) ?? [];
       const had = mineMemo.get(b.prefix);
       if (had && had.history === store.historyRevision && had.visits === mates.length) metal = had.metal;
-      else if (clock() - started > NEW_BOXELS_MS) {
-        partial = true;
-        continue;
-      } else {
+      else {
         let mine: BoxelMetal | null = null;
         if (heliumCode) {
           const he: number[] = [];
@@ -166,12 +157,34 @@ export function ownMetalSums(store: GameStateStore, root: string, clock: () => n
       addOwn(s, whole);
     }
   }
-  // A pass cut short by the time limit is not kept: the next request goes on where the memo stopped.
-  cache = partial ? null : { key, sums };
   return sums;
 }
 
+/**
+ * His fully scanned systems by `${code}|${band}` and `${code}|all` (the band in the table's own edges: the factor's for
+ * b to e, helium's for a, f, g, h). Worked out again only when he has visited more systems or honked more.
+ */
+export function ownMetalSums(store: GameStateStore, root: string): Map<string, OwnMetalSums> {
+  const key = sumsKey(store, root);
+  if (cache?.key !== key) cache = { key, sums: runSync(sumSteps(store, root)) };
+  return cache.sums;
+}
+
+let reading: Promise<void> | null = null;
+
+/** Resolves once {@link ownMetalSums} answers at once: a pass that is needed first runs in slices, one at a time. */
+export async function ownMetalReady(store: GameStateStore, root: string): Promise<void> {
+  while (reading) await reading;
+  const key = sumsKey(store, root);
+  if (cache?.key === key) return;
+  reading = runSliced(sumSteps(store, root))
+    .then((sums) => void (cache = { key, sums }))
+    .finally(() => (reading = null));
+  await reading;
+}
+
 export function clearOwnMetalSums(): void {
+  clears++;
   cache = null;
   mineMemo.clear();
 }

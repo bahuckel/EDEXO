@@ -45,6 +45,8 @@ export type ParameterImportance = Record<string, number>;
  */
 export const NO_VOLCANISM = "No volcanism";
 
+const squash = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "");
+
 /**
  * Collapse a value to the bucket the game plausibly keys on.
  *
@@ -85,7 +87,6 @@ export const NO_VOLCANISM = "No volcanism";
 export function bucketCategoricalValue(path: string, value: string): string {
   const low = path.toLowerCase();
   const v = value.trim();
-  const squash = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
   if (low.includes("volcanism")) {
     /*

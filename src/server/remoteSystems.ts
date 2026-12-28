@@ -17,19 +17,15 @@
  * (`source`), and the UI says so.
  *
  * Kept apart from everything the journals say. Nothing here enters the journal merge cache, the
- * discoveries, the data value or the visited-systems list; it lives in its own file in the user data
- * folder for 30 days, then is fetched again.
+ * discoveries, the data value or the visited-systems list; it is kept for 30 days in a file of its own
+ * (remoteSystemsCache.ts), then fetched again.
  */
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import type { BodyExoState, GenusHint, RemoteBioBody, RemoteSystemRecord } from "../shared/types.js";
 import { APP_USER_AGENT } from "./appVersion.js";
-import { resolveUserSettingsJsonPath } from "./paths.js";
 import { spanshDumpToExplorationRecords } from "./spanshSystemHydration.js";
 import { planetScanFromExplorationRecord } from "./footScannedCatalog.js";
 import { genusNameForCodexToken, genusNameOfSpecies } from "../shared/codexGenusNames.js";
 import { bodyKey } from "../shared/bodyKey.js";
-import { writeFileAtomic } from "./atomicWrite.js";
 import { errorText } from "./errorText.js";
 import { edexoApiSystemDump, edexoApiSystemEtag } from "./edexoApiRemoteSystem.js";
 import { edexoApiFirst, otherLookupsAllowed } from "./lookupPolicy.js";
@@ -37,8 +33,6 @@ import { BIOLOGICAL_SIGNAL } from "./eddn/eddnFields.js";
 
 const DUMP_URL = "https://spansh.co.uk/api/dump";
 const SYSTEM_URL = "https://spansh.co.uk/api/system";
-export const REMOTE_CACHE_DAYS = 30;
-const MAX_CACHED = 400;
 
 type FetchLike = typeof fetch;
 
@@ -309,53 +303,6 @@ function shapeRemote(
       ...(source === "edexo-api" ? { source } : {}),
     },
   };
-}
-
-/* ----------------------------------------------------------------------------- the 30-day cache */
-
-export function remoteSystemsCachePath(): string {
-  return join(dirname(resolveUserSettingsJsonPath()), "edexo-remote-systems.json");
-}
-
-/**
- * Format 2 (2026-09-27): body pressures in pascals, not Spansh's atmospheres — format 1 is refetched. Format 3
- * (2026-10-30): every body's whole orbit with its time, and the system's body count (the scan view, R-4); 4: the
- * orbit times read right (Spansh's "+00" was not). 5 (2026-11-11): solid composition as the journal's fractions, not
- * per cent (review 2026-11-10 A4).
- */
-type CacheFile = { format: 5; systems: RemoteSystemRecord[] };
-
-function fresh(r: RemoteSystemRecord, nowMs: number): boolean {
-  const t = Date.parse(r.fetchedAt);
-  return Number.isFinite(t) && nowMs - t < REMOTE_CACHE_DAYS * 86_400_000;
-}
-
-/** Cached systems younger than 30 days. A missing or unreadable file is an empty cache. */
-export function readRemoteSystemsCache(nowMs = Date.now()): RemoteSystemRecord[] {
-  const p = remoteSystemsCachePath();
-  if (!existsSync(p)) return [];
-  try {
-    const j = JSON.parse(readFileSync(p, "utf8").replace(/^\uFEFF/, "")) as CacheFile;
-    if (j?.format !== 5 || !Array.isArray(j.systems)) return [];
-    return j.systems.filter((r) => r && typeof r.systemAddress === "number" && fresh(r, nowMs));
-  } catch {
-    return [];
-  }
-}
-
-/** Add or replace one system; drops anything older than 30 days and keeps the newest {@link MAX_CACHED}. */
-export function writeRemoteSystemToCache(system: RemoteSystemRecord, nowMs = Date.now()): void {
-  const keep = readRemoteSystemsCache(nowMs).filter((r) => r.systemAddress !== system.systemAddress);
-  const systems = [system, ...keep]
-    .sort((a, b) => Date.parse(b.fetchedAt) - Date.parse(a.fetchedAt))
-    .slice(0, MAX_CACHED);
-  const p = remoteSystemsCachePath();
-  try {
-    mkdirSync(dirname(p), { recursive: true });
-    writeFileAtomic(p, JSON.stringify({ format: 5, systems } satisfies CacheFile), "utf8");
-  } catch {
-    /* a cache that cannot be written only costs a fetch next time */
-  }
 }
 
 /* ------------------------------------------------------------------------ as bodies the app reads */

@@ -5,15 +5,11 @@
  * the dump, genera somebody mapped, species somebody logged — and it stays out of everything that is
  * the commander's own record. Shapes below are trimmed from the live Bleetheau HT-Z d13-1 responses.
  */
-import { rmSync } from "node:fs";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   fetchRemoteSystem,
   loggedSpeciesFromSystem,
-  readRemoteSystemsCache,
   remoteBioFromDump,
-  remoteSystemsCachePath,
-  writeRemoteSystemToCache,
 } from "../src/server/remoteSystems.js";
 import { GameStateStore } from "../src/server/gameState.js";
 import { buildSnapshot, loadSpeciesDatabase } from "../src/server/snapshot.js";
@@ -93,8 +89,6 @@ function fakeFetch(dump: unknown = DUMP, system: unknown = SYSTEM, dumpStatus = 
   }) as unknown as typeof fetch;
 }
 
-afterEach(() => rmSync(remoteSystemsCachePath(), { force: true }));
-
 describe("parsing Spansh", () => {
   it("reads bio counts, genera and signal types from the dump", () => {
     const m = remoteBioFromDump(DUMP);
@@ -147,18 +141,6 @@ describe("fetchRemoteSystem", () => {
     expect(noSystem.ok && noSystem.system.bio[0]!.loggedSpecies).toEqual([]);
     const missing = await fetchRemoteSystem(ADDR, NAME, fakeFetch({}, null, 404));
     expect(missing).toEqual({ ok: false, error: "Spansh has no record of this system." });
-  });
-});
-
-describe("the 30-day cache", () => {
-  it("round-trips and forgets systems older than 30 days", async () => {
-    const r = await fetchRemoteSystem(ADDR, NAME, fakeFetch(), () => new Date("2026-09-01T00:00:00Z"));
-    if (!r.ok) throw new Error(r.error);
-    writeRemoteSystemToCache(r.system, Date.parse("2026-09-02T00:00:00Z"));
-    expect(readRemoteSystemsCache(Date.parse("2026-09-20T00:00:00Z")).map((s) => s.systemAddress)).toEqual([
-      ADDR,
-    ]);
-    expect(readRemoteSystemsCache(Date.parse("2026-10-02T00:00:00Z"))).toEqual([]);
   });
 });
 

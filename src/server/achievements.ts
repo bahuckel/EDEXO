@@ -54,6 +54,8 @@ type SpeciesList = readonly { id: string; displayName: string }[];
 
 interface Catalogue {
   signature: string;
+  /** The completions the sets were built with, and later ones that changed nothing in them. */
+  doneThen: Set<string>;
   source: string;
   entries: Map<string, PlantEntry>;
   sets: AchievementSet[];
@@ -159,6 +161,25 @@ export function chooseRegionSights(
   return out;
 }
 
+/**
+ * Whether the sets built for the completions of then are the ones of now. A plant done in a region counts as found there
+ * (shared/achievements.ts), so a completion changes the sets only when its region's set did not hold it yet.
+ */
+function setsHold(m: Catalogue, done: ReadonlyMap<string, string>): boolean {
+  if (done.size < m.doneThen.size) return false;
+  for (const k of m.doneThen) if (!done.has(k)) return false;
+  if (done.size === m.doneThen.size) return true;
+  for (const k of done.keys()) {
+    if (m.doneThen.has(k)) continue;
+    const bar = k.indexOf("|");
+    const region = k.slice(0, bar);
+    const entry = k.slice(bar + 1);
+    if (bar > 0 && m.regionNames.has(region) && m.entries.has(entry) && !m.byId.get(`region:${region}`)?.entries.includes(entry)) return false;
+    m.doneThen.add(k);
+  }
+  return true;
+}
+
 function catalogue(
   projectRoot: string,
   done: ReadonlyMap<string, string>,
@@ -167,10 +188,9 @@ function catalogue(
   const data = codexRegionsData(projectRoot);
   if (!data) return null;
   const poi = poiStateNow();
-  // Completions add entries to region sets (done there = found there), so their count is in the key;
-  // so is the POI file, which the commander can download at any time.
-  const signature = `${projectRoot}|${done.size}|${matchCacheEpoch()}|${species.length}|${poi.have ? poi.fetchedAtMs : "-"}`;
-  if (memo?.signature === signature) return memo;
+  // The POI file is in the key: the commander can download it at any time.
+  const signature = `${projectRoot}|${matchCacheEpoch()}|${species.length}|${poi.have ? poi.fetchedAtMs : "-"}`;
+  if (memo?.signature === signature && setsHold(memo, done)) return memo;
 
   const entries = new Map<string, PlantEntry>();
   const typeIndex: (string | null)[] = [];
@@ -330,6 +350,7 @@ function catalogue(
   });
   memo = {
     signature,
+    doneThen: new Set(done.keys()),
     source: data.source.note,
     entries,
     sets,

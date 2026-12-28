@@ -6,6 +6,7 @@
 import { recordTypeLabel, type RecordRowDTO, type RecordSubject } from "../shared/notices.js";
 import type { NoticesCore } from "./noticesCore.js";
 import type { NoticesContext } from "./noticesTypes.js";
+import { runSliced, runSync } from "./sliced.js";
 
 export interface Best {
   largest: number;
@@ -53,9 +54,11 @@ export function versusGalactic(
   return (which === "largest" ? radius > g.radius : radius < g.radius) ? "beyond" : "short";
 }
 
-export function seed(ctx: NoticesContext): Map<string, Best> {
+/** The bests among every scan he has made, pausing after each. */
+function* seedSteps(ctx: NoticesContext): Generator<void, Map<string, Best>> {
   const m = new Map<string, Best>();
   for (const r of ctx.allScans()) {
+    yield;
     if (r.edsmHydrated || r.isSynthetic || r.playerScanned === false) continue;
     const s = scanSubject(r);
     if (!s) continue;
@@ -76,6 +79,16 @@ export function seed(ctx: NoticesContext): Map<string, Best> {
     }
   }
   return m;
+}
+
+export const seed = (ctx: NoticesContext): Map<string, Best> => runSync(seedSteps(ctx));
+
+/** The bests gathered ahead of the first scan, in slices; a line that changes his scans meanwhile leaves them to it. */
+export async function seedAhead(c: NoticesCore, ctx: NoticesContext): Promise<void> {
+  if (c.bests || !c.state.prefs.records) return;
+  const mine = (c.seeding = {});
+  const bests = await runSliced(seedSteps(ctx));
+  if (c.seeding === mine) c.bests ??= bests;
 }
 
 /** The service's `records`: every type's records, the commander's and EDAstro's (Statistics → Records). */

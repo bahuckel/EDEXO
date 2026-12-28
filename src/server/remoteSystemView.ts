@@ -3,7 +3,8 @@
  * pass before they fill a system's map. Moved out of edexoBootstrap.ts (2026-10-27, size cap); unchanged.
  */
 import type { GameStateStore } from "./gameState.js";
-import { fetchRemoteSystem, fetchSpanshRemoteSystem, hasDeepFields, readRemoteSystemsCache, withDeepFields, writeRemoteSystemToCache } from "./remoteSystems.js";
+import { fetchRemoteSystem, fetchSpanshRemoteSystem, hasDeepFields, withDeepFields } from "./remoteSystems.js";
+import { cachedRemoteSystem, keepRemoteSystem } from "./remoteSystemsCache.js";
 import type { RemoteSystemRecord } from "../shared/dto/remote.js";
 import { explorationRecordCountsTowardDScanFound } from "./snapshotSystemInfo.js";
 import { deepFieldsFromSpansh, edexoApiFirst } from "./lookupPolicy.js";
@@ -65,7 +66,7 @@ export function createRemoteSystemView({
           const cur = store.remoteSystems.get(id) ?? rec;
           const kept = { ...cur, fetchedAt: new Date(nowMs).toISOString() };
           store.remoteSystems.set(id, kept);
-          writeRemoteSystemToCache(kept, nowMs);
+          keepRemoteSystem(kept, nowMs);
           push();
           return;
         }
@@ -75,7 +76,7 @@ export function createRemoteSystemView({
         const old = store.remoteSystems.get(id) ?? rec;
         const next = old.deepFromSpansh ? withDeepFields(r.system, old) : fillDeepFields(r.system, undefined);
         store.remoteSystems.set(id, next);
-        writeRemoteSystemToCache(next, nowMs);
+        keepRemoteSystem(next, nowMs);
         push();
       })
       .catch(() => {});
@@ -109,7 +110,7 @@ export function createRemoteSystemView({
         if (!now || now.source !== "edexo-api" || now.deepFromSpansh) return;
         const merged = withDeepFields(now, r.system);
         store.remoteSystems.set(rec.systemAddress, merged);
-        writeRemoteSystemToCache(merged);
+        keepRemoteSystem(merged);
       })
       .catch(() => {
         remoteDeepFailed.set(rec.systemAddress, Date.now());
@@ -139,7 +140,7 @@ export function createRemoteSystemView({
     const lookup = store.remoteLookups.get(systemAddress);
     if (lookup?.state === "loading") return;
     if (lookup?.state === "error" && lookup.at != null && nowMs - lookup.at < RETRY_MS) return;
-    const cached = readRemoteSystemsCache(nowMs).find((r) => r.systemAddress === systemAddress);
+    const cached = cachedRemoteSystem(systemAddress, nowMs);
     // While EDEXO-API is online (lookupPolicy.ts) a copy Spansh gave is asked of it again, and kept if it has nothing.
     if (cached && (!edexoApiFirst("bodies") || cached.source === "edexo-api")) {
       store.remoteSystems.set(systemAddress, fillDeepFields(cached, undefined));
@@ -160,7 +161,7 @@ export function createRemoteSystemView({
       const rec = fillDeepFields(r.system, cached);
       store.remoteSystems.set(systemAddress, rec);
       store.remoteLookups.delete(systemAddress);
-      writeRemoteSystemToCache(rec, nowMs);
+      keepRemoteSystem(rec, nowMs);
     } else {
       store.remoteLookups.set(systemAddress, { starSystem, state: "error", error: r.error, at: Date.now() });
     }

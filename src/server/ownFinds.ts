@@ -62,12 +62,12 @@ function rowFor(b: BodyExoState, lock: OrganicGenusLock, scan: PlanetScan | null
 
 const speciesName = (r: { speciesLocalised: string }): string => r.speciesLocalised.trim().toLowerCase();
 
-/** The finds the catalogue has no row for, and whether one of their bodies has no scan yet (it may still come). */
+/** The finds the catalogue has no row for, and those of their bodies without a scan yet (it may still come). */
 export function findsNotInCatalogue(
   store: GameStateStore,
   catalogue: readonly OwnFindEntry[],
   db: SpeciesDatabase,
-): { rows: OwnFindEntry[]; unscanned: boolean } {
+): { rows: OwnFindEntry[]; unscanned: string[] } {
   const known = new Set<string>();
   for (const e of catalogue) {
     const bk = bodyKey(e.systemAddress, e.bodyId);
@@ -75,7 +75,7 @@ export function findsNotInCatalogue(
     if (e.speciesEntryId) known.add(`${bk}|${e.speciesEntryId}`);
   }
   const rows: OwnFindEntry[] = [];
-  let unscanned = false;
+  const unscanned: string[] = [];
   for (const b of store.bodies.withLife()) {
     for (const lock of b.organicGenusLocks) {
       // Without a species it is a genus alone, which the body's signals say already.
@@ -84,7 +84,7 @@ export function findsNotInCatalogue(
       if (id && known.has(`${b.key}|${id}`)) continue;
       const body = store.bodies.get(b.key)!;
       const scan = scanOf(store, body);
-      if (!scan) unscanned = true;
+      if (!scan) unscanned.push(b.key);
       rows.push(rowFor(body, lock, scan, id));
     }
   }
@@ -95,8 +95,8 @@ let memo: {
   store: GameStateStore;
   key: string;
   catalogue: readonly OwnFindEntry[];
-  /** A body without a scan: looked at again when `scans` moves. */
-  unscanned: boolean;
+  /** The bodies without a scan: looked at again when `scans` moves. */
+  unscanned: string[];
   scans: number;
   rows: OwnFindEntry[];
 } | null = null;
@@ -109,8 +109,14 @@ export function ownFindsNewestFirst(store: GameStateStore, projectRoot: string):
   const catalogue = ownFootEntriesNewestFirst(projectRoot);
   const key = `${footScannedCatalogSignature(projectRoot)}#${store.organicLocksRevision}`;
   const scans = store.explorationScansRevision;
-  if (memo?.store === store && memo.key === key && memo.catalogue === catalogue && (!memo.unscanned || memo.scans === scans)) {
-    return memo.rows;
+  if (memo?.store === store && memo.key === key && memo.catalogue === catalogue) {
+    if (memo.scans === scans) return memo.rows;
+    memo.scans = scans;
+    const scanned = memo.unscanned.some((k) => {
+      const b = store.bodies.get(k);
+      return b != null && scanOf(store, b) != null;
+    });
+    if (!scanned) return memo.rows;
   }
   const { rows: more, unscanned } = findsNotInCatalogue(store, catalogue, getCachedSpeciesDatabase());
   const rows = more.length ? [...catalogue, ...more].sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)) : catalogue;

@@ -27,9 +27,8 @@ import { fullJumpRange } from "../../shared/jumpRange.js";
 import { boxelSystems } from "../boxel.js";
 import { tileIndexAsync } from "../galaxyTiles.js";
 import { heldIndexReader } from "../boxelIndexSlice.js";
+import { flownPoints } from "../galaxyMine.js";
 import { touchGalaxyMemory } from "../galaxyMemory.js";
-import { massCodeOfSystem } from "../../shared/id64.js";
-import type { MassCode } from "../../shared/boxelAdvice.js";
 import { parseBoxelNameFilter } from "../../shared/boxelNameFilter.js";
 import { systemPrefixOf } from "../expedition.js";
 import { boxelStarSet } from "../boxelStars.js";
@@ -151,13 +150,7 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
             limit: Number(req.query.limit) || undefined,
             codes: galaxy && !req.query.codes ? undefined : parseCodes(req.query.codes),
             galaxy,
-            // Each in its own mass code's boxel (the name's letter, or the address when it is exact).
-            visitedPoints: (opts.getMySystems?.().systems ?? []).map((v) => ({
-              x: v.x,
-              y: v.y,
-              z: v.z,
-              code: (v.code as MassCode | undefined) ?? massCodeOfSystem(v.addr, v.name),
-            })),
+            visitedPoints: flownPoints(opts.getJournalStore?.() ?? null, opts.getImportedSystems?.() ?? []),
             target: parseTarget(req.query.target),
             // Percent in the query ("visit=10"): the names of 10 % or more.
             visitShare: Number(req.query.visit) / 100 || 0,

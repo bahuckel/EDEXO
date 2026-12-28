@@ -37,7 +37,20 @@ const NAMED: [RegExp, string][] = [
  * collapsing it into null would let a species look unobserved on a host it has actually been seen on.
  */
 export function hostStarClassKey(value: string | null | undefined): string | null {
-  const v = (value ?? "").trim();
+  // Asked for every species on every body; the vocabulary is some hundred strings.
+  const v = value ?? "";
+  let key = keys.get(v);
+  if (key === undefined) {
+    key = classKeyOf(v);
+    if (keys.size < 4096) keys.set(v, key);
+  }
+  return key;
+}
+
+const keys = new Map<string, string | null>();
+
+function classKeyOf(value: string): string | null {
+  const v = value.trim();
   if (!v) return null;
 
   for (const [re, key] of NAMED) {

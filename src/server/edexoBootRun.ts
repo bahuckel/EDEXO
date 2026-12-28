@@ -20,6 +20,7 @@ import { flushPendingOrganicSampleSession } from "./organicSampleSessionFile.js"
 import { resolveUpdateDir } from "./appUpdater.js";
 import { logFatal } from "./startupChecks.js";
 import { warmBoxelsAfterBoot } from "./boxelWarmup.js";
+import { warmPlayAfterBoot } from "./playWarmup.js";
 import { checkDataAtLaunch } from "./dataDownloads.js";
 import { createStatusTick } from "./statusTick.js";
 import { errorText } from "./errorText.js";
@@ -51,6 +52,8 @@ export function startBootRun(ctx: BootContext): { ready: Promise<void>; booted: 
   // the journal boot: its first answer is the whole export (43 MB on the owner's PC).
   startEddnLedgerWatch(getProjectRoot(), booted);
   // The Boxels screen's replaced-stars table and disk index, readied after the boot for a commander with saved boxels.
+  const { notices, noticesContext, achievementWatch } = ctx;
+  warmPlayAfterBoot({ booted, store, root: getProjectRoot(), notices, noticesContext, achievementWatch });
   warmBoxelsAfterBoot({ booted, root: getProjectRoot(), hasSavedBoxels: () => savedBoxels.list([]).length > 0 });
 
   /** Must await `listening` immediately — if it rejects before a consumer attaches, devEntry's

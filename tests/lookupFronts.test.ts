@@ -16,8 +16,8 @@ import {
 } from "../src/server/lookupPolicy.js";
 import { watchOwnerLocalEdexoApi } from "../src/server/edexoApiLocal.js";
 import { edexoApiAvailable, setOwnerLocalEdexoApi } from "../src/server/edexoApiAddress.js";
-import { hasDeepFields, readRemoteSystemsCache, remoteSystemsCachePath, withDeepFields, writeRemoteSystemToCache } from "../src/server/remoteSystems.js";
-import { rmSync } from "node:fs";
+import { hasDeepFields, withDeepFields } from "../src/server/remoteSystems.js";
+import { cachedRemoteSystem, forgetRemoteSystemsCache, keepRemoteSystem } from "../src/server/remoteSystemsCache.js";
 import { createRemoteSystemView, REVALIDATE_MS } from "../src/server/remoteSystemView.js";
 import { DEEP_RETRY_MS, predictionFieldsComplete, remoteDeepFailed, remoteDeepPending, remoteFillFailed, remoteFillingIn } from "../src/server/remoteDeepFill.js";
 import { GameStateStore } from "../src/server/gameState.js";
@@ -253,10 +253,10 @@ describe("the basic bodies front's deep fields", () => {
     const kept = (id: number) =>
       rec({ systemAddress: id, source: "edexo-api", etag: `W/"${id}"`, fetchedAt: new Date(now - 2 * REVALIDATE_MS).toISOString(), records: [body(0, { starType: "K", subclass: 2, luminosity: "V" })] });
     try {
-      writeRemoteSystemToCache(kept(42), now);
-      writeRemoteSystemToCache(kept(43), now);
+      keepRemoteSystem(kept(42), now);
+      keepRemoteSystem(kept(43), now);
       // A copy younger than REVALIDATE_MS asks nothing.
-      writeRemoteSystemToCache({ ...kept(44), fetchedAt: new Date(now - 60_000).toISOString() }, now);
+      keepRemoteSystem({ ...kept(44), fetchedAt: new Date(now - 60_000).toISOString() }, now);
       const store = new GameStateStore();
       const asked: Array<[number, string]> = [];
       const view = createRemoteSystemView({
@@ -272,9 +272,9 @@ describe("the basic bodies front's deep fields", () => {
       expect(store.remoteSystems.get(42)!.fetchedAt).toBe(new Date(now).toISOString());
       expect((store.remoteSystems.get(43)!.records[0] as unknown as Record<string, unknown>).starType).toBe("M");
       expect(store.remoteSystems.get(43)!.etag).toBe('W/"new"');
-      expect(readRemoteSystemsCache(now).find((r) => r.systemAddress === 43)!.etag).toBe('W/"new"');
+      expect(cachedRemoteSystem(43, now)!.etag).toBe('W/"new"');
     } finally {
-      rmSync(remoteSystemsCachePath(), { force: true });
+      forgetRemoteSystemsCache();
     }
   });
 

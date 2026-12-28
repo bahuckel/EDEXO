@@ -2,7 +2,7 @@
  * My discoveries, Exobiology: a species named only by the composition scanner (a `CodexEntry`, no landing) was flagged
  * among the body's candidates and missing from the list, which was the foot catalogue alone.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { footConfirmationLabel } from "../src/shared/footConfirmationLabel";
 import { findsNotInCatalogue, ownFindsNewestFirst } from "../src/server/ownFinds";
 import { ownFootEntriesNewestFirst } from "../src/server/footScannedCatalog";
@@ -82,6 +82,18 @@ describe("the Exobiology list", () => {
     const own = locks[0]!;
     locks.splice(0, 1, { ...own, source: "spansh" }, { ...own, speciesLocalised: "Osseus Discus", variantLocalised: "", fromSibling: true });
     expect(findsNotInCatalogue(st, [], db).rows).toEqual([]);
+  });
+
+  it("waits for a body's own scan without looking at every body again", () => {
+    feed(OSSEUS(38, "2026-12-24T04:08:00Z"));
+    const waiting = list();
+    const walk = vi.spyOn(st.bodies, "withLife");
+    feed(scan(39));
+    expect(list()).toBe(waiting);
+    expect(walk).not.toHaveBeenCalled();
+    feed(scan(38));
+    expect(here(list(), 38)).toMatchObject([{ planetClass: "High metal content body" }]);
+    walk.mockRestore();
   });
 
   it("is the same array until something is found: it goes with every push", () => {

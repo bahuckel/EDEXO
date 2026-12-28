@@ -24,6 +24,7 @@ import { planetClassKey } from "../shared/planetClassKey.js";
 import { loadExomasteryProfile } from "./exomasteryProfile.js";
 import { getProjectRoot } from "./paths.js";
 import { observationFloor } from "./observationFloors.js";
+import { PerSpecies } from "./perSpecies.js";
 
 /** The profile path the feeder writes planet classes to. */
 const PLANET_CLASS_PATH = "body.subType";
@@ -61,7 +62,7 @@ export interface PlanetClassObservations {
   total: number;
 }
 
-const cache = new Map<string, PlanetClassObservations | null>();
+const cache = new PerSpecies<PlanetClassObservations | null>();
 
 /** Forget what the profiles said: after "Refresh exomastery" the next read must see the new ones. */
 export function clearPlanetClassObservationsCache(): void {
@@ -80,11 +81,10 @@ export function speciesPlanetClassObservations(
   entry: SpeciesEntry,
   rootArg?: string,
 ): PlanetClassObservations | null {
-  const root = rootArg ?? rootOverride ?? getProjectRoot();
-  const key = `${root}::${entry.id}`;
-  const hit = cache.get(key);
-  if (hit !== undefined) return hit;
+  return cache.get(rootArg ?? rootOverride ?? getProjectRoot(), entry, readObservations);
+}
 
+function readObservations(root: string, entry: SpeciesEntry): PlanetClassObservations | null {
   let out: PlanetClassObservations | null = null;
   const counts = loadExomasteryProfile(root, entry)?.categorical?.[PLANET_CLASS_PATH];
   if (counts) {
@@ -99,7 +99,6 @@ export function speciesPlanetClassObservations(
     }
     if (total > 0) out = { byClass, total };
   }
-  cache.set(key, out);
   return out;
 }
 

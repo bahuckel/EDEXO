@@ -7,7 +7,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
-import { backlogMap, clearFirstDiscoveryBacklogCache } from "../src/server/firstDiscoveryBacklog.js";
+import { backlogMap, backlogPassesFinished, clearFirstDiscoveryBacklogCache } from "../src/server/firstDiscoveryBacklog.js";
 import { loadSpeciesDatabase } from "../src/server/snapshot.js";
 import {
   MINE_DSS,
@@ -15,6 +15,7 @@ import {
   MINE_ORGANIC,
   MINE_UNFINISHED,
   MINE_VISITED,
+  flownPoints,
   mySystemDetail,
   mySystemsDto,
   sessionRouteDto,
@@ -170,5 +171,28 @@ describe("the commander's systems", () => {
     ]);
     st.apply(jump(B));
     expect(sessionRouteDto(st, []).mineRev).not.toBe(before.mineRev);
+  });
+});
+
+describe("the places he has flown to", () => {
+  it("are the systems \"my systems\" lists, by place and mass code, and start no pass over the unfinished ones", () => {
+    const s = new GameStateStore();
+    for (const l of [jump(A), jump(B), star(A, false), planet(A, 1)]) s.apply(l);
+    const imported = [
+      { addr: 5, name: "", x: 1, y: 2, z: 3, exact: false, code: "e" },
+      { addr: A.addr, name: A.name, x: 9, y: 9, z: 9, exact: true },
+    ];
+    clearFirstDiscoveryBacklogCache();
+    const passes = backlogPassesFinished();
+    const got = flownPoints(s, imported);
+    expect(got).toEqual([
+      { x: 123.5, y: -45.25, z: 678.75, code: "d" },
+      { x: -500, y: 10, z: 900, code: "a" },
+      { x: 1, y: 2, z: 3, code: "e" },
+    ]);
+    const listed = mySystemsDto(s, { systems: [] } as never, imported as never).systems;
+    expect(got.map(({ x, y, z }) => [x, y, z])).toEqual(listed.map(({ x, y, z }) => [x, y, z]));
+    expect(backlogPassesFinished()).toBe(passes);
+    expect(flownPoints(null, [])).toEqual([]);
   });
 });

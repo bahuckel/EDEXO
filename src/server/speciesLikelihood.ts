@@ -40,6 +40,7 @@ import { valueForCategoricalPath, valueForNumericPath } from "./exomasteryBodyVa
 import { shouldOmitExomasterySciencePath } from "./exomasteryPathHygiene.js";
 import { loadHistogramEdges, loadSpeciesPrevalence } from "./likelihoodData.js";
 import { getProjectRoot } from "./paths.js";
+import { tallyBy } from "./perSpecies.js";
 import { atmosphereListKey, normalizeScanAtmosphereForMatch } from "../shared/scanAtmosphereMatch.js";
 import { bodyTypeLogPrior, BODY_TYPE_PRIOR_WEIGHT, MIN_CELL } from "./bodyTypePrior.js";
 
@@ -184,22 +185,18 @@ export const REGION_PRIOR_WEIGHT = 0.25;
  * bucket, so counting `Minor Metallic Magma` and `Major Metallic Magma` as two bins gave one bucket two shares of the
  * smoothing mass.
  */
+/** Each path's count tables by bucket. */
+const tallies = new Map<string, ReturnType<typeof tallyBy>>();
+
 function bucketedCounts(
   path: string,
   counts: Record<string, number>,
   want: string,
 ): { total: number; hit: number; categories: number } {
-  let total = 0;
-  let hit = 0;
-  const buckets = new Set<string>();
-  for (const [label, n] of Object.entries(counts)) {
-    if (!Number.isFinite(n) || n <= 0) continue;
-    total += n;
-    const b = bucketCategoricalValue(path, label);
-    buckets.add(b);
-    if (b === want) hit += n;
-  }
-  return { total, hit, categories: buckets.size };
+  let tally = tallies.get(path);
+  if (!tally) tallies.set(path, (tally = tallyBy((label) => bucketCategoricalValue(path, label))));
+  const { total, byKey } = tally(counts);
+  return { total, hit: byKey.get(want)?.n ?? 0, categories: byKey.size };
 }
 
 /** Laplace smoothing, in pseudo-observations per bin. */

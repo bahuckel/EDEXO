@@ -28,14 +28,13 @@ import {
   type ProcgenKindScore,
 } from "../shared/procgenChecks.js";
 import type { StarPredictionMode } from "../shared/starPredictions.js";
-import type { ExplorationScanRecord } from "../shared/types.js";
 import { boxelStarSet, checkBoxelArrivalStars, type ArrivalStarCheck } from "./boxelStars.js";
 import { PREDICT_MAX_NUMBER, prefixInBubble } from "./boxelPositions.js";
 import type { PredictedStarDTO } from "../shared/boxel.js";
 import { visitedEntry } from "./boxel.js";
 import { explorationRecordIsStellar } from "./explorationStellar.js";
 import type { GameStateStore } from "./gameState.js";
-import { arrivalStarScan } from "./systemScanFacts.js";
+import { arrivalStarScan, starsAndPlanets } from "./systemScanFacts.js";
 import { isDeveloperPopulatedSystem } from "./developerPopulatedSystems.js";
 import { APP_VERSION } from "./appVersion.js";
 import { writeFileAtomic } from "./atomicWrite.js";
@@ -65,12 +64,6 @@ const PAUSE_MS = 30;
 
 /** What he saw of a system's bodies (plan §2.5): his scan records and the store's signal counts. */
 export function bodiesSeen(store: GameStateStore, addr: number): ProcgenBodiesSeen {
-  const live = store.liveScansInSystem(addr);
-  const liveIds = new Set(live.map((r) => r.bodyId));
-  const recs: ExplorationScanRecord[] = [
-    ...live,
-    ...store.soldScansInSystem(addr).filter((r) => !liveIds.has(r.bodyId)),
-  ].filter((r) => !r.isSynthetic && !r.isBarycentreJournal);
   const out: ProcgenBodiesSeen = {
     honk: store.systemBodyCount(addr),
     scanned: 0,
@@ -83,16 +76,13 @@ export function bodiesSeen(store: GameStateStore, addr: number): ProcgenBodiesSe
     bio: 0,
     geo: 0,
   };
-  for (const r of recs) {
-    if (explorationRecordIsStellar(r) && r.starType?.trim()) {
-      const t = r.starType.trim();
-      out.stars[t] = (out.stars[t] ?? 0) + 1;
-    } else if (r.planetClass?.trim()) {
-      const c = r.planetClass.trim();
-      out.planets[c] = (out.planets[c] ?? 0) + 1;
+  for (const { row: r, star, planet } of starsAndPlanets([...store.liveScansInSystem(addr), ...store.soldScansInSystem(addr)])) {
+    if (star) out.stars[star] = (out.stars[star] ?? 0) + 1;
+    else if (planet) {
+      out.planets[planet] = (out.planets[planet] ?? 0) + 1;
       if (r.landable) out.landable++;
       if (r.terraformState && /terraform/i.test(r.terraformState) && !/^not/i.test(r.terraformState)) out.terraformable++;
-    } else continue;
+    }
     out.scanned++;
     if ((r.ringCount ?? r.rings?.length ?? 0) > 0) out.ringed++;
   }

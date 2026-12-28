@@ -33,7 +33,7 @@ import { jumpLy, onJump } from "./noticesNearby.js";
 import { greenCodexConfirmed, onCodex, onGreenCodex, onNspArrival, onNspSignal } from "./noticesCodex.js";
 import { NSP_SIGNAL } from "../shared/greenGasGiant.js";
 import { greenPictureNotice } from "./noticesGiants.js";
-import { recordRows } from "./noticesRecords.js";
+import { recordRows, seedAhead } from "./noticesRecords.js";
 import type { CodexFirstFind, NoticesService, RareColourFind } from "./noticesTypes.js";
 
 export type {
@@ -54,6 +54,9 @@ function rareColourId(f: RareColourFind): string {
   return `rarecolour:${f.bodyKey}:${f.speciesId}:${f.colour.toLowerCase()}`;
 }
 
+/** The lines that add to his scans, or move them. */
+const CHANGES_SCANS = /^(Scan|SellExplorationData|MultiSellExplorationData|Died)$/;
+
 function codexFirstId(f: CodexFirstFind): string {
   return `codexfirst:${f.bodyKey}:${f.speciesId}:${f.colours.join("+").toLowerCase()}`;
 }
@@ -70,6 +73,7 @@ export function createNoticesService(opts: {
     state,
     seen: new Set(state.seen),
     bests: null,
+    seeding: null,
     nspDrop: null,
     nspAhead: null,
     pos: null,
@@ -286,6 +290,7 @@ export function createNoticesService(opts: {
       };
     },
     observe(line, ctx) {
+      if (CHANGES_SCANS.test(str(line.event))) c.seeding = null;
       let changed = greenCodexConfirmed(c, line, ctx);
       switch (line.event) {
         case "Scan":
@@ -323,8 +328,10 @@ export function createNoticesService(opts: {
     },
     invalidate() {
       c.bests = null;
+      c.seeding = null;
     },
     jumpLy: (ctx) => jumpLy(c, ctx),
     records: (ctx) => recordRows(c, ctx),
+    prepare: (ctx) => seedAhead(c, ctx),
   };
 }

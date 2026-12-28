@@ -13,7 +13,7 @@ import { dssHintsIncludeBacterium } from "../shared/genusHints.js";
 import { filteringGenera } from "../shared/genusEvidence.js";
 import { filterByGenusHints } from "./genusMatchUtils.js";
 import { applyOrganicGenusLocks, ownOrganicLocks, collectOwnOrganicLockSpeciesIds } from "./organicLocks.js";
-import { resolvePlanetTemperatureBand } from "./matchSpeciesBands.js";
+import { resolvePlanetTemperatureBand, whileMatching } from "./matchSpeciesBands.js";
 import { isBacteriumSpeciesEntry } from "../shared/speciesBacterium.js";
 import { runDemotionPasses } from "./demotionPasses.js";
 export { speciesMatchesExcludingTempPressure, type CriteriaMatchResult } from "./matchSpeciesGates.js";
@@ -169,12 +169,15 @@ export function matchDatabaseToScan(
    * the species was actually observed.
    */
   const unlikely: Omit<SpeciesMatch, "photoUrl" | "photoNote" | "priceCredits">[] = [];
-  for (const entry of narrowed) {
-    if (entry.dssOnly) {
+  const results = whileMatching(scan, matchContext ?? undefined, () =>
+    narrowed.map((entry) => (entry.dssOnly ? null : speciesMatchesCriteria(entry, scan, planetTempBand, est, matchContext))),
+  );
+  for (const [i, entry] of narrowed.entries()) {
+    const r = results[i];
+    if (!r) {
       strict.push({ entry, reasons: [{ field: "Genus", detail: "The DSS named this genus on the body." }] });
       continue;
     }
-    const r = speciesMatchesCriteria(entry, scan, planetTempBand, est, matchContext);
     if (r.ok) {
       strict.push(
         r.presenceFactor !== undefined

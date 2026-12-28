@@ -21,6 +21,8 @@ import type {
   GalaxyVisitedDTO,
 } from "../shared/dto/galaxy.js";
 import { isGiantStarType } from "../shared/starTypeNames.js";
+import type { MassCode } from "../shared/boxelAdvice.js";
+import { massCodeOfSystem } from "../shared/id64.js";
 
 /** Bit flags per system (GalaxyMineDTO rows). */
 export const MINE_VISITED = 1;
@@ -114,6 +116,24 @@ export function mySystemsDto(
     });
   }
   return { available: true, systems, unplaceable };
+}
+
+/**
+ * Where he has been, for counting: every flown or imported system with a place, in its own mass code's boxel (the name's
+ * letter, or the address when it is exact). "My systems" has more to say of each, the unfinished ones too, and asking
+ * for it starts a pass over them: the HUD asks here after every jump.
+ */
+export function flownPoints(
+  store: Pick<GameStateStore, "systemPositions" | "visitedSystems"> | null,
+  imported: readonly { addr: number; name: string; x: number; y: number; z: number; code?: string }[],
+): { x: number; y: number; z: number; code: MassCode | null }[] {
+  const out: { x: number; y: number; z: number; code: MassCode | null }[] = [];
+  for (const [addr, { x, y, z }] of store?.systemPositions ?? []) out.push({ x, y, z, code: massCodeOfSystem(addr, store!.visitedSystems.get(addr) ?? "") });
+  for (const s of imported) {
+    if (store?.systemPositions.has(s.addr) || store?.visitedSystems.has(s.addr)) continue;
+    out.push({ x: s.x, y: s.y, z: s.z, code: (s.code as MassCode | undefined) ?? massCodeOfSystem(s.addr, s.name) });
+  }
+  return out;
 }
 
 /** One of the commander's systems, body by body, and the galaxy index's record of it if it has one. */

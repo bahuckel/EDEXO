@@ -142,12 +142,20 @@ function buildJournalSystemsUncached(store: GameStateStore): JournalSystemInfo[]
       byAddr.set(addr, disc?.systemName?.trim() || `System ${addr}`);
     }
   }
+  // The last list's order first: one new system among thousands in order is a short sort, and a jump asks for one.
   const out: JournalSystemInfo[] = [];
+  const before = cachedJournalSystems?.value ?? [];
+  for (const s of before) {
+    if (byAddr.get(s.systemAddress) !== s.starSystem) continue;
+    out.push(s);
+    byAddr.delete(s.systemAddress);
+  }
   for (const [systemAddress, starSystem] of byAddr) {
     out.push({ systemAddress, starSystem });
   }
   out.sort((a, b) => systemNameCollator.compare(a.starSystem, b.starSystem));
-  return out;
+  // Most scans add no system: the same list then, so nothing made from it is made again (wsChannels.ts `lazyStamp`).
+  return out.length === before.length && out.every((s, i) => s === before[i]) ? before : out;
 }
 
 export function resolveViewingSystemName(store: GameStateStore, viewingAddr: number | null): string | null {

@@ -5,7 +5,8 @@
 */
 import { EDSM_OFF, edexoApiFirst, edsmAllowed } from "./lookupPolicy.js";
 import { edexoApiSystemDump } from "./edexoApiRemoteSystem.js";
-import { remoteFromEdexoApiDump, writeRemoteSystemToCache } from "./remoteSystems.js";
+import { remoteFromEdexoApiDump } from "./remoteSystems.js";
+import { keepRemoteSystem } from "./remoteSystemsCache.js";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import type { JournalLine } from "../shared/types.js";
@@ -71,7 +72,7 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
           if (r.ok) {
             store.remoteSystems.set(systemAddress, r.system);
             store.remoteLookups.delete(systemAddress);
-            writeRemoteSystemToCache(r.system);
+            keepRemoteSystem(r.system);
             push();
           }
           return { ok: true };

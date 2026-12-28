@@ -166,6 +166,8 @@ export interface NoticesService {
   invalidate(): void;
   /** The ship's average jump in ly: recent jumps, else the loadout's range. */
   jumpLy(ctx: Pick<NoticesContext, "loadoutJumpLy" | "fullJumpLy">): number | null;
+  /** Gathers the records in the background, so the first scan does not wait for them. */
+  prepare(ctx: NoticesContext): Promise<void>;
   /** Every type's records, the commander's and EDAstro's (Statistics → Records). */
   records(ctx: NoticesContext): RecordRowDTO[];
 }

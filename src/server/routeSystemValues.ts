@@ -18,12 +18,11 @@ import { bodyScanValueCredits, starScanValueCredits, systemHonkCredits, type Hon
 import { explorationRecordIsStellar } from "./explorationStellar.js";
 import { isBelt, systemContents } from "./systemContents.js";
 import { isTerraformableState } from "../shared/terraformState.js";
-import { EDEXO_API_NO_RECORD, fetchRemoteSystem, readRemoteSystemsCache, remoteBodyStates, remoteFromEdexoApiDump, withRemoteSystem } from "./remoteSystems.js";
+import { EDEXO_API_NO_RECORD, fetchRemoteSystem, remoteBodyStates, remoteFromEdexoApiDump, withRemoteSystem } from "./remoteSystems.js";
 import { edexoApiSystemDumps } from "./edexoApiRemoteSystem.js";
 import { notableTagForRecord } from "./snapshotSystemInfo.js";
 import { computeBodyUncached } from "./bodyComputeCore.js";
-import { statSync } from "node:fs";
-import { remoteSystemsCachePath } from "./remoteSystems.js";
+import { cachedRemoteSystem } from "./remoteSystemsCache.js";
 import { getCachedPrices, getCachedSpeciesDatabase } from "./speciesDb.js";
 import { triageInputsFromBodies, triageRow } from "../shared/systemTriage.js";
 import { likelyCodex } from "../shared/codexCount.js";
@@ -34,21 +33,6 @@ const SPECIES_SHOWN = 4;
 const KEPT = 300;
 /** A failed fetch is asked again after this long, not on every look (a slow or offline Spansh, many route systems). */
 const ERROR_RETRY_MS = 5 * 60_000;
-
-/** The 30-day lookup cache, read again only when the file changes (it was read on every system asked for). */
-let lookupMemo: { mtimeMs: number; byAddr: Map<number, RemoteSystemRecord> } | null = null;
-function cachedLookup(addr: number): RemoteSystemRecord | undefined {
-  let mtimeMs = -1;
-  try {
-    mtimeMs = statSync(remoteSystemsCachePath()).mtimeMs;
-  } catch {
-    return undefined;
-  }
-  if (lookupMemo?.mtimeMs !== mtimeMs) {
-    lookupMemo = { mtimeMs, byAddr: new Map(readRemoteSystemsCache().map((r) => [r.systemAddress, r])) };
-  }
-  return lookupMemo.byAddr.get(addr);
-}
 
 /** FSS and DSS of the whole system from its records: every body scanned, the notable planets mapped. */
 export function systemScanValues(records: readonly ExplorationScanRecord[]): {
@@ -212,7 +196,7 @@ export function createRouteSystemValues(
 
   /** What is kept or cached for the system, and a Spansh copy EDEXO-API is to be asked about again (null: none). */
   function lookUp(addr: number) {
-    const hit = kept.get(addr) ?? cachedLookup(addr);
+    const hit = kept.get(addr) ?? cachedRemoteSystem(addr);
     // While EDEXO-API is online (lookupPolicy.ts) a cached copy Spansh gave is asked of it again; kept if it has nothing.
     const older = hit && "records" in hit && edexoApiFirst("bodies") && hit.source !== "edexo-api" && !kept.has(addr) ? hit : null;
     return { hit, older, ready: !!hit && usable(hit) && !older };

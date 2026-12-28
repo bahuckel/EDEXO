@@ -7,6 +7,7 @@ import { setHudPitch } from "../liveFix.js";
 import { setHudDistance } from "../shipInSystem.js";
 import { fail } from "../errorText.js";
 import { nextJumpDice } from "../nextJumpDice.js";
+import { ownMetalReady } from "../ownMetal.js";
 import { edexoApiSystemFacts } from "../edexoApiReads.js";
 
 export function registerHudRoutes(app: express.Express, opts: HttpServerOptions, ctx: RouteContext): void {
@@ -90,6 +91,7 @@ export function registerHudRoutes(app: express.Express, opts: HttpServerOptions,
       (devEntry.ts); the HUD and the System card ask this for every system, so one system that throws would close it.
     */
     try {
+      if (store) await ownMetalReady(store, ctx.root);
       res.json({ ok: true, ...nextJumpDice(store, ctx.root, name, address, here, facts) });
     } catch (e) {
       fail(res, e);

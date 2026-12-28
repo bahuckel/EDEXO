@@ -58,6 +58,51 @@ describe("notable kinds", () => {
   });
 });
 
+describe("the records gathered ahead of the first scan", () => {
+  const hmc = (bodyId: number, Radius: number) => scan(bodyId, { PlanetClass: "High metal content body", Radius });
+  const before = [{ planetClass: "High metal content body", radius: 5e6, bodyName: "Old 1" }, { planetClass: "High metal content body", radius: 4e6, bodyName: "Old 2" }];
+
+  it("are there for it, and the same as gathered on the spot", async () => {
+    const n = createNoticesService({ filePath: null });
+    const c = ctx([], before);
+    await n.prepare(c);
+    expect(c.seeded()).toBe(1);
+    n.observe(hmc(1, 6e6), c);
+    expect(c.seeded()).toBe(1);
+    expect(n.records(c)[0]).toMatchObject({ count: 3, largest: { radius: 6e6 }, smallest: { radius: 4e6, body: "Old 2" } });
+  });
+
+  it("leave a scan made meanwhile counted once", async () => {
+    const n = createNoticesService({ filePath: null });
+    const scans = [...before];
+    const c = ctx([], scans);
+    const ahead = n.prepare(c);
+    n.observe(hmc(1, 6e6), c);
+    scans.push({ planetClass: "High metal content body", radius: 6e6, bodyName: "New" });
+    await ahead;
+    expect(n.records(c)[0]).toMatchObject({ count: 3, largest: { radius: 6e6 } });
+  });
+
+  it("do not outlive a history read anew", async () => {
+    const n = createNoticesService({ filePath: null });
+    const scans = [...before];
+    const c = ctx([], scans);
+    const ahead = n.prepare(c);
+    n.invalidate();
+    scans.pop();
+    await ahead;
+    expect(n.records(c)[0]!.count).toBe(1);
+  });
+
+  it("are not gathered while the records are off", async () => {
+    const n = createNoticesService({ filePath: null });
+    n.setPrefs({ records: false });
+    const c = ctx([], before);
+    await n.prepare(c);
+    expect(c.seeded()).toBe(0);
+  });
+});
+
 describe("notices", () => {
   it("announces a new notable body once, naming system and body", () => {
     const n = createNoticesService({ filePath: null });

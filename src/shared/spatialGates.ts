@@ -246,15 +246,23 @@ export interface NearestPoint {
  * Nearest catalogue point to a position.
  *
  * A linear scan: the largest catalogue is 346 points, so an index would cost more to build than the
- * scan costs to run, and it is called once per system rather than once per body.
+ * scan costs to run.
  */
 export function nearestPoint(from: Coords, points: readonly SpatialPoint[]): NearestPoint | null {
-  let best: NearestPoint | null = null;
+  // Squared, for every gated species of every body asks: the one distance that is wanted is worked out at the end.
+  let best: SpatialPoint | null = null;
+  let least = Infinity;
   for (const p of points) {
-    const d = distanceLy(from, p);
-    if (!best || d < best.distanceLy) best = { point: p, distanceLy: d };
+    const dx = from.x - p.x;
+    const dy = from.y - p.y;
+    const dz = from.z - p.z;
+    const d = dx * dx + dy * dy + dz * dz;
+    if (d < least) {
+      least = d;
+      best = p;
+    }
   }
-  return best;
+  return best && { point: best, distanceLy: distanceLy(from, best) };
 }
 
 export interface SpatialVerdict {

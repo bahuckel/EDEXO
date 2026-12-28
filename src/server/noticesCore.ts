@@ -26,6 +26,8 @@ export interface NoticesCore {
   readonly state: NoticesFile;
   readonly seen: Set<string>;
   bests: Map<string, Best> | null;
+  /** The gathering of the bests under way (noticesRecords.ts `seedAhead`), while it still counts. */
+  seeding: object | null;
   nspDrop: { systemAddress: number | null; system: string; atMs: number } | null;
   /** An NSP signal of the system being jumped to: the game writes about half of them ahead of the line that arrives there. */
   nspAhead: Line | null;

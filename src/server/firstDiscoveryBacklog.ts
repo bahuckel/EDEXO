@@ -23,9 +23,9 @@
  * `scripts/probes/first-discovery-probe.ts` derives the first-discovery subset straight from the merge
  * cache and is the reference this module is checked against.
  *
- * **Why this is not part of the snapshot.** Matching one body costs ~53 ms, so the set costs ~45 s.
+ * **Why this is not part of the snapshot.** Matching one body costs a few ms, so the whole set costs seconds.
  * `buildSnapshot` runs on every journal line; putting this inside it would stall the app on each
- * one. It is computed on demand behind an endpoint and memoised until the store changes.
+ * one. It is computed on demand behind an endpoint; each body's answer is kept until something it reads changes.
  */
 import type {
   BacklogMapDTO,
@@ -40,12 +40,13 @@ import { shownSpeciesMatches } from "./matchSpecies.js";
 import { runCandidatePipeline } from "./candidatePipeline.js";
 import { runSliced, runSync } from "./sliced.js";
 import { computeExoPayoutRangeFromMatches, payoutCandidates, resolveOrganicSlotCount } from "./exoPayoutRange.js";
-import { getCachedPrices, getCachedSpeciesDatabase } from "./speciesDb.js";
+import { getCachedPrices, getCachedSpeciesDatabase, speciesGeneration } from "./speciesDb.js";
 import { footOrganicLocks } from "./organicLocks.js";
 import { perfTime } from "./perf.js";
 import { getProjectRoot } from "./paths.js";
 import { regionForSystem } from "./regionMapData.js";
 import { ownCodexBackupKeys } from "./sharedExomastery.js";
+import { systemAddressOfBodyKey } from "../shared/bodyKey.js";
 import { codexNewColoursInRegion } from "../shared/codexLog.js";
 
 /**
@@ -157,11 +158,62 @@ export interface BacklogBodyRange {
 let bodyRanges: ReadonlyMap<string, BacklogBodyRange> | null = null;
 
 export function computeFirstDiscoveryBacklog(store: GameStateStore): FirstDiscoveryBacklogDTO {
-  return runSync(backlogSteps(store));
+  return runSync(backlogSteps(store)).value;
 }
 
+interface BacklogPass {
+  value: FirstDiscoveryBacklogDTO;
+  /** A body's answer is not what the pass before said. */
+  changed: boolean;
+}
+
+/**
+ * What the last pass found out about each body, and from what: a pass takes a body again only when something it reads
+ * has changed. One pass over 3,284 bodies is 12 s of work on a slow core, and a scan changes one system.
+ */
+interface BodyResult {
+  from: string;
+  row: FirstDiscoveryBacklogRowDTO | null;
+  range: BacklogBodyRange | null;
+}
+/** Null before the first pass. */
+let bodyResults: ReadonlyMap<string, BodyResult> | null = null;
+
+/** A number for each record: they are replaced, never changed in place (speciesMatchContext.ts). */
+const recordNumbers = new WeakMap<object, number>();
+let lastRecordNumber = 0;
+function numberOf(record: object | undefined): number {
+  if (!record) return 0;
+  let n = recordNumbers.get(record);
+  if (!n) recordNumbers.set(record, (n = ++lastRecordNumber));
+  return n;
+}
+
+/** Everything the matcher, the ranking and the row read of the body's system (speciesMatchContext.ts). */
+function systemState(store: GameStateStore, addr: number): string {
+  const at = addr === store.currentSystemAddress ? store.commanderPos : null;
+  const p = store.systemPositions.get(addr);
+  return [
+    store.bodies.versionOf(addr),
+    store.soldExplorationScans.versionOf(addr),
+    store.liveScansInSystem(addr).map(numberOf).join(","),
+    numberOf(store.remoteSystems.get(addr)),
+    p ? `${p.x},${p.y},${p.z}` : "",
+    at ? `${at.x},${at.y},${at.z}` : "",
+    store.fssAllBodiesCompleteSystems.has(addr),
+    store.commanderDiscoveredSystem(addr),
+  ].join("|");
+}
+
+/** What the row reads of the body beside its own record. */
+const bodyState = (store: GameStateStore, key: string): string => {
+  const f = store.bodyFootfallFlag.get(key);
+  const m = store.bodyMappedFlag.get(key);
+  return `${store.bodyDetailedFootfallState.get(key)}|${f?.value},${f?.seenAt}|${m?.value},${m?.seenAt}`;
+};
+
 /** The pass as steps, one body each, so `runSliced` can hand the event loop back between them. */
-function* backlogSteps(store: GameStateStore): Generator<void, FirstDiscoveryBacklogDTO> {
+function* backlogSteps(store: GameStateStore): Generator<void, BacklogPass> {
   const db = getCachedSpeciesDatabase();
   const prices = getCachedPrices();
 
@@ -177,13 +229,11 @@ function* backlogSteps(store: GameStateStore): Generator<void, FirstDiscoveryBac
     return regionOf.get(addr)!;
   };
 
-  const rows: FirstDiscoveryBacklogRowDTO[] = [];
-  const ranges = new Map<string, BacklogBodyRange>();
-  // Bodies someone else walked are matched too, for their codex entries alone (see `footfallLost`).
-  for (const key of candidates(store, true)) {
-    yield;
+  /** One body's row and range; nulls where it has none. */
+  const lookAt = (key: string): Omit<BodyResult, "from"> => {
+    const none = { row: null, range: null };
     const b = store.bodies.get(key);
-    if (!b?.scan) continue;
+    if (!b?.scan) return none;
     const lost = footfallLost(store, b.key);
     const region = regionFor(b.systemAddress);
     /*
@@ -193,9 +243,9 @@ function* backlogSteps(store: GameStateStore): Generator<void, FirstDiscoveryBac
       companion body, were dropped from every row; and it never applied the floors the tab does.
     */
     const run = runCandidatePipeline(b, store, db, root);
-    if (!run) continue;
+    if (!run) return none;
     const { count: slots, source } = resolveOrganicSlotCount(b);
-    if (slots <= 0 || source === "none") continue;
+    if (slots <= 0 || source === "none") return none;
 
     const seen = store.bodyDetailedFootfallState.get(b.key);
     const payout = payoutCandidates(run.matches, b, db);
@@ -211,13 +261,13 @@ function* backlogSteps(store: GameStateStore): Generator<void, FirstDiscoveryBac
       store.bodyMappedFlag.get(b.key),
       payout.found,
     );
-    if (!range) continue;
-    ranges.set(b.key, { minCr: range.minCr, maxCr: range.maxCr });
+    if (!range) return none;
+    const bodyRange = { minCr: range.minCr, maxCr: range.maxCr };
 
     const codexNew = region && logged.size ? codexWorthATrip(shownSpeciesMatches(run.matches), logged, region) : [];
-    if (lost && !codexNew.length) continue;
+    if (lost && !codexNew.length) return { row: null, range: bodyRange };
 
-    rows.push({
+    const row: FirstDiscoveryBacklogRowDTO = {
       bodyKey: b.key,
       systemAddress: b.systemAddress,
       starSystem: b.starSystem,
@@ -234,20 +284,47 @@ function* backlogSteps(store: GameStateStore): Generator<void, FirstDiscoveryBac
       footfallObserved: footfallObserved(store, b.key),
       ...(codexNew.length ? { codexNew } : {}),
       ...(lost ? { footfallLost: true } : {}),
-    });
+    };
+    return { row, range: bodyRange };
+  };
+
+  const results = new Map<string, BodyResult>();
+  // What every body's answer reads: the species files and his codex.
+  const all = [speciesGeneration(), store.codexRegionLogged.size, backup.size].join("|");
+  let changed = false;
+  let system = { addr: NaN, state: "" };
+  // Bodies someone else walked are matched too, for their codex entries alone (see `footfallLost`).
+  for (const key of candidates(store, true)) {
+    yield;
+    const addr = systemAddressOfBodyKey(key);
+    if (addr !== system.addr) system = { addr, state: systemState(store, addr) };
+    const from = `${all}#${system.state}#${bodyState(store, key)}`;
+    const had = bodyResults?.get(key);
+    if (had?.from === from) results.set(key, had);
+    else {
+      results.set(key, { from, ...lookAt(key) });
+      changed = true;
+    }
   }
+  if (results.size !== bodyResults?.size) changed = true;
+  bodyResults = results;
+
+  const rows = [...results.values()].flatMap((r) => r.row ?? []);
+  bodyRanges = new Map([...results].flatMap(([key, r]) => (r.range ? [[key, r.range] as const] : [])));
 
   // Floor first: the guaranteed number is the one a route should be planned on, and sorting by the
   // ceiling would put a body with one wild outlier candidate above a body that always pays well.
   rows.sort((a, b) => b.minCr - a.minCr || b.maxCr - a.maxCr || a.bodyKey.localeCompare(b.bodyKey));
 
-  bodyRanges = ranges;
   // The count is of the 5x backlog: the codex-only rows are not worth a trip for their money.
   const open = rows.filter((r) => !r.footfallLost);
   return {
-    rows,
-    systemCount: new Set(open.map((r) => r.systemAddress)).size,
-    computedAt: new Date().toISOString(),
+    changed,
+    value: {
+      rows,
+      systemCount: new Set(open.map((r) => r.systemAddress)).size,
+      computedAt: new Date().toISOString(),
+    },
   };
 }
 
@@ -314,8 +391,21 @@ async function journalsRead(): Promise<void> {
   while (journalsBeingRead()) await new Promise((r) => setTimeout(r, JOURNALS_LOOK_MS));
 }
 
+/** The list is about a megabyte, and while he scans it changes with every body. */
+const SAVE_EVERY_MS = 5 * 60_000;
+let savedAt = -Infinity;
+let saveLater: ReturnType<typeof setTimeout> | undefined;
+
 function saveLast(): void {
   if (!savedFile || !cache?.who) return;
+  clearTimeout(saveLater);
+  const wait = savedAt + SAVE_EVERY_MS - Date.now();
+  if (wait > 0) {
+    saveLater = setTimeout(saveLast, wait);
+    saveLater.unref();
+    return;
+  }
+  savedAt = Date.now();
   void writeFileAtomicAsync(savedFile, JSON.stringify({ formatVersion: 1, who: cache.who, value: cache.value })).catch((e: unknown) =>
     console.warn(`ED Exo Compare — the first-discovery backlog could not be saved: ${String(e)}`),
   );
@@ -356,7 +446,7 @@ export function firstDiscoveryBacklog(store: GameStateStore): FirstDiscoveryBack
   wait for that one; a pass started for an older key is followed by a fresh one.
 */
 let running: { key: string; done: Promise<FirstDiscoveryBacklogDTO> } | null = null;
-/** Moves each time a sliced pass finishes, so the galaxy map's `mineRev` asks for its systems again. */
+/** Moves each time a sliced pass has found something new, so the galaxy map's `mineRev` asks for its systems again. */
 let finishedPasses = 0;
 export const backlogPassesFinished = (): number => finishedPasses;
 
@@ -368,15 +458,18 @@ export function firstDiscoveryBacklogSliced(store: GameStateStore): Promise<Firs
   const inputs = inputsKey(store);
   const who = whoOf(store);
   const emptied = store.timesEmptied;
-  const done = runSliced(backlogSteps(store)).then((value): FirstDiscoveryBacklogDTO | Promise<FirstDiscoveryBacklogDTO> => {
+  const done = runSliced(backlogSteps(store)).then(({ value, changed }): FirstDiscoveryBacklogDTO | Promise<FirstDiscoveryBacklogDTO> => {
     // The store was emptied and filled again meanwhile (the game began a new journal, another folder): once more.
     if (journalsBeingRead() || store.timesEmptied !== emptied) {
       if (running?.done === done) running = null;
+      bodyResults = null;
       return firstDiscoveryBacklogSliced(store);
     }
     cache = { key, inputs, who, at: Date.now(), value };
-    finishedPasses++;
-    saveLast();
+    if (changed) {
+      finishedPasses++;
+      saveLast();
+    }
     if (running?.done === done) running = null;
     return value;
   });
@@ -470,7 +563,10 @@ export function clearFirstDiscoveryBacklogCache(): void {
   cache = null;
   running = null;
   bodyRanges = null;
+  bodyResults = null;
   savedReadFor = null;
+  clearTimeout(saveLater);
+  savedAt = -Infinity;
 }
 
 /**

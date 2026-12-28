@@ -27,6 +27,7 @@ const {
   ownScanCountsBySpecies,
   computeCollectionFocus,
   clearCollectionFocusCache,
+  collectionFocusCached,
 } = await import("../src/server/collectionFocus.js");
 const { loadSpeciesDatabaseFromTree } = await import("../src/server/speciesTreeLoader.js");
 
@@ -126,5 +127,36 @@ describe("what gets marked", () => {
     const cfg = { ...DEFAULT_COLLECTION_FOCUS, dismissed: ["fonticulua_fonticulua_fluctus"] };
     const out = computeCollectionFocus([], db, root, cfg);
     expect(out.has("fonticulua_fonticulua_fluctus")).toBe(false);
+  });
+});
+
+describe("the marker kept for the snapshots", () => {
+  it("walks the bodies again only after a species was named on one", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const id = db.species[0]!.id;
+      const name = db.species.find((s) => s.id === id)!.displayName;
+      const locks = [{ genus: name.split(" ")[0]!, species: name }];
+      const bodies: never[] = [];
+      let walks = 0;
+      const store = { organicLocksRevision: 1, bodies: { withLife: () => (walks++, bodies) } };
+      saveCollectionFocusConfig({ ...DEFAULT_COLLECTION_FOCUS, corpusFloor: 1e9 });
+      const focus = () => {
+        vi.advanceTimersByTime(6_000);
+        return collectionFocusCached(store as never, db, root).get(id);
+      };
+      expect(focus()).toMatchObject({ ownScans: 0, remaining: 3 });
+      expect(focus()).toMatchObject({ ownScans: 0 });
+      expect(walks).toBe(1);
+      bodies.push(bodyWith(locks), bodyWith(locks));
+      store.organicLocksRevision++;
+      expect(focus()).toMatchObject({ ownScans: 2, remaining: 1 });
+      // The settings are read as they stand now.
+      saveCollectionFocusConfig({ ...DEFAULT_COLLECTION_FOCUS, corpusFloor: 1e9, targetScans: 2 });
+      expect(focus()).toBeUndefined();
+      expect(walks).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

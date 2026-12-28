@@ -34,7 +34,11 @@ interface System {
   /** Null while its open rows are newer than any pack. */
   pack: Uint8Array | null;
   facts: Record<string, unknown> | null;
+  /** A number of its own for every state its rows were in ({@link PackedBySystem.versionOf}). */
+  version: number;
 }
+
+let versions = 0;
 
 /** Systems kept unpacked: a boxel's worth, and more than one screen looks at. */
 const OPEN_MAX = 48;
@@ -114,7 +118,7 @@ export class PackedBySystem<Row extends { systemAddress: number; bodyId: number 
   /** A changed system: its rows as they are now, no pack and no facts yet. */
   private changed(systemAddress: number, rows: Map<string, Row>): void {
     this.lists.delete(rows);
-    if (rows.size) this.systems.set(systemAddress, Object.assign(this.systems.get(systemAddress) ?? {}, { count: rows.size, pack: null, facts: null }));
+    if (rows.size) this.systems.set(systemAddress, Object.assign(this.systems.get(systemAddress) ?? {}, { count: rows.size, pack: null, facts: null, version: ++versions }));
     else {
       this.systems.delete(systemAddress);
       this.open.delete(systemAddress);
@@ -125,7 +129,7 @@ export class PackedBySystem<Row extends { systemAddress: number; bodyId: number 
   edit(key: string): Row | undefined {
     const systemAddress = systemAddressOfBodyKey(key);
     const row = this.rowsOf(systemAddress)?.get(key);
-    if (row) Object.assign(this.systems.get(systemAddress)!, { pack: null, facts: null });
+    if (row) Object.assign(this.systems.get(systemAddress)!, { pack: null, facts: null, version: ++versions });
     return row;
   }
 
@@ -149,6 +153,11 @@ export class PackedBySystem<Row extends { systemAddress: number; bodyId: number 
   /** The systems with rows. */
   systemAddresses(): Iterable<number> {
     return this.systems.keys();
+  }
+
+  /** Another number whenever the system's rows have changed, without unpacking them; 0 while it has none. */
+  versionOf(systemAddress: number): number {
+    return this.systems.get(systemAddress)?.version ?? 0;
   }
 
   /** How many rows the system has, without unpacking it. */
@@ -193,7 +202,7 @@ export class PackedBySystem<Row extends { systemAddress: number; bodyId: number 
     const bytes = p.bytes.slice();
     let at = 0;
     for (const [i, systemAddress] of p.systems.entries()) {
-      this.systems.set(systemAddress, { count: p.counts[i]!, pack: bytes.subarray(at, (at += p.sizes[i]!)), facts: null });
+      this.systems.set(systemAddress, { count: p.counts[i]!, pack: bytes.subarray(at, (at += p.sizes[i]!)), facts: null, version: ++versions });
       this.rows += p.counts[i]!;
     }
   }

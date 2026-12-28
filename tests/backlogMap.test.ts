@@ -248,6 +248,8 @@ describe("the backlog off the main thread's critical path", () => {
     const st = seeded(true, [3, 4, 5]);
     const [a, b] = await Promise.all([firstDiscoveryBacklogSliced(st), firstDiscoveryBacklogSliced(st)]);
     expect(a).toBe(b);
+    // Nothing kept from the pass above.
+    clearFirstDiscoveryBacklogCache();
     const { computedAt: _x, ...one } = computeFirstDiscoveryBacklog(st);
     const { computedAt: _y, ...sliced } = a;
     expect(sliced).toEqual(one);

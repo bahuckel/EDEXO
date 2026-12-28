@@ -182,8 +182,26 @@ function shares(rows: ShareRow[] | undefined, prefix: "gas_" | "mat_"): Record<s
 
 /** The body values the measured-exclusion rules test, in the units of their table. */
 export function exclusionValues(scan: PlanetScan, ctx: SpeciesMatchContext | undefined): ExclusionValues {
-  const num = (v: unknown, k = 1): number | undefined =>
-    typeof v === "number" && Number.isFinite(v) ? v * k : undefined;
+  if (matching?.scan === scan && matching.ctx === ctx) return (matching.values ??= exclusionValuesOf(scan, ctx));
+  return exclusionValuesOf(scan, ctx);
+}
+
+/** The body under every species' gates now (matchSpecies.ts), whose values are the same for all of them. */
+let matching: { scan: PlanetScan; ctx: SpeciesMatchContext | undefined; values?: ExclusionValues } | null = null;
+
+export function whileMatching<T>(scan: PlanetScan, ctx: SpeciesMatchContext | undefined, work: () => T): T {
+  const outer = matching;
+  matching = { scan, ctx };
+  try {
+    return work();
+  } finally {
+    matching = outer;
+  }
+}
+
+const num = (v: unknown, k = 1): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v * k : undefined);
+
+function exclusionValuesOf(scan: PlanetScan, ctx: SpeciesMatchContext | undefined): ExclusionValues {
   const metal = scan.composition?.Metal ?? scan.composition?.metal;
   return {
     temp: num(scan.SurfaceTemperature),

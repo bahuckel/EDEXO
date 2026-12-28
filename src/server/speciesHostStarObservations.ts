@@ -23,6 +23,7 @@ import type { SpeciesEntry } from "../shared/types.js";
 import { hostStarClassKey } from "../shared/hostStarClass.js";
 import { loadExomasteryProfile } from "./exomasteryProfile.js";
 import { getProjectRoot } from "./paths.js";
+import { PerSpecies } from "./perSpecies.js";
 import { speciesTablePath } from "./speciesTables.js";
 
 /** The profile path the feeder writes host stars to. */
@@ -66,7 +67,7 @@ export interface HostStarObservations {
   determinism: number | null;
 }
 
-const cache = new Map<string, HostStarObservations | null>();
+const cache = new PerSpecies<HostStarObservations | null>();
 
 /**
  * Host classes each species has been confirmed under: `data/exomastery/host-star-seen.json`, from every
@@ -128,11 +129,10 @@ export function speciesHostStarObservations(
   entry: SpeciesEntry,
   rootArg?: string,
 ): HostStarObservations | null {
-  const root = resolveRoot(rootArg);
-  const key = `${root}::${entry.id}`;
-  const hit = cache.get(key);
-  if (hit !== undefined) return hit;
+  return cache.get(resolveRoot(rootArg), entry, readObservations);
+}
 
+function readObservations(root: string, entry: SpeciesEntry): HostStarObservations | null {
   let out: HostStarObservations | null = null;
   const profile = loadExomasteryProfile(root, entry);
   const counts = profile?.categorical?.[HOST_STAR_PATH];
@@ -155,7 +155,6 @@ export function speciesHostStarObservations(
       };
     }
   }
-  cache.set(key, out);
   return out;
 }
 
@@ -173,6 +172,11 @@ export type HostStarVerdict =
   | { kind: "observed"; share: number; observations: number; total: number }
   /** Barely or never observed on this host class, on a species whose host star measurably matters. */
   | { kind: "never"; total: number; observations: number; classes: string[]; determinism: number };
+
+function confirmedVerdict(confirmed: ReadonlyMap<string, number>, there: number): HostStarVerdict {
+  const all = [...confirmed.values()].reduce((a, n) => a + n, 0);
+  return { kind: "observed", share: there / all, observations: there, total: all };
+}
 
 /**
  * What the corpus says about this species under this host star.
@@ -194,11 +198,7 @@ export function hostStarVerdict(
   // Tussock divisa has 84 confirmed bodies round neutron stars that neither table lists (2026-10-05).
   const confirmed = confirmedHostClasses(resolveRoot(root), entry.id);
   const there = confirmed?.get(cls) ?? 0;
-  const confirmedVerdict = (): HostStarVerdict => {
-    const all = [...confirmed!.values()].reduce((a, n) => a + n, 0);
-    return { kind: "observed", share: there / all, observations: there, total: all };
-  };
-  if (!obs || obs.total < HOST_STAR_MIN_SAMPLES) return there > 0 ? confirmedVerdict() : { kind: "unknown" };
+  if (!obs || obs.total < HOST_STAR_MIN_SAMPLES) return there > 0 ? confirmedVerdict(confirmed!, there) : { kind: "unknown" };
 
   /**
    * One observation is enough to call a host class somewhere the species grows.
@@ -212,7 +212,7 @@ export function hostStarVerdict(
   const seen = obs.byClass[cls] ?? 0;
   if (seen > 0) return { kind: "observed", share: seen / obs.total, observations: seen, total: obs.total };
 
-  if (there > 0) return confirmedVerdict();
+  if (there > 0) return confirmedVerdict(confirmed!, there);
   const d = obs.determinism;
   if (d == null || d < HOST_STAR_MIN_DETERMINISM) return { kind: "unknown" };
   return {
