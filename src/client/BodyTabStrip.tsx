@@ -246,8 +246,8 @@ export const BodyTabStrip = memo(function BodyTabStrip({
                 >
                   {grp.map((b) => {
                     const on = b.state.key === selectedBodyKey;
-                    // The micro-summary (WEBUI-REDESIGN 2.4): bio count, best list price, a dot when a
-                    // species here has been analysed. Enough to choose a body without opening it.
+                    // Enough to choose a body without opening it, one thing a line so the card stays narrow: its name
+                    // (and how far, in that order), the best price, the signals and the marks.
                     const bio = b.state.biologicalSignals;
                     const view = exoFilterView(b, filter);
                     const rows = view.shown;
@@ -257,16 +257,16 @@ export const BodyTabStrip = memo(function BodyTabStrip({
                     // body is worth a detour exactly when something it might grow is worth sampling.
                     const focus = !done && rows.some((x) => !x.unlikely && x.collectionFocus === true);
                     const dist = distances?.[b.state.key];
-                    // CX: something here would be a new codex entry for this region (owner, 2026-09-26).
+                    // CX: something here would be a new codex entry for this region.
                     const cx = rows.some((x) => !x.unlikely && x.codexNew === true);
                     // FCX: and nobody has logged it in this region at all, the [CODEX FIRST] of the species
-                    // rows (owner, 2026-10-01). It replaces CX, which it implies.
+                    // rows. It replaces CX, which it implies.
                     const fcx = rows.some(
                       (x) => !x.unlikely && x.codexNew === true && x.codexFirst === true,
                     );
                     const nb = notableTabs ? notableByKey.get(b.state.key) : undefined;
                     const rare = bodyRarest(rows);
-                    // Known only from the ship's arrival AutoScan: no signal count yet (owner, 2026-10-02).
+                    // Known only from the ship's arrival AutoScan: no signal count yet.
                     const auto = b.state.autoScanOnly === true;
                     const g = bodyGravityG(b);
                     const heavy = g != null && g >= HIGH_GRAVITY_G;
@@ -286,7 +286,7 @@ export const BodyTabStrip = memo(function BodyTabStrip({
                             : `${b.tabLabel}: ${bio ?? "?"} biological signal${bio === 1 ? "" : "s"}${view.match ? "" : ", nothing here matches your filter"}${best > 0 ? `, best candidate ${fmtCrExact(best)} ${x5 ? "with the first footfall (×5)" : "list"}` : ""}${done ? ", a species analysed here" : ""}${focus ? ", carries a species worth sampling" : ""}${fcx ? ", a FIRST codex entry: nobody has logged it in this region yet (FCX)" : cx ? ", a new codex entry for this region (CX)" : ""}${nb ? `, notable: ${nb.tag}` : ""}${rare ? `, ${rare.title}` : ""}${heavy ? `, ${g!.toFixed(2)} g: too heavy to disembark (over ${HIGH_GRAVITY_G} g)` : ""}${typeof dist === "number" ? `, ${fmtLs(dist, estimate)} from ${proximity?.originLabel ?? "the ship"}` : ""}`
                         }
                       >
-                        {/* In the tab's left padding: the tab keeps its size (owner, 2026-09-30). */}
+                        {/* In the tab's left padding: the tab keeps its size. */}
                         {rare ? (
                           <RarityGem
                             rarity={rare.m.entry.rarity}
@@ -295,42 +295,46 @@ export const BodyTabStrip = memo(function BodyTabStrip({
                             title={rare.title}
                           />
                         ) : null}
-                        <span className="tab-label">{b.tabLabel}</span>
+                        <span className="tab-top">
+                          <span className="tab-label">{b.tabLabel}</span>
+                          {typeof dist === "number" ? (
+                            <span className="tab-dist">{fmtLs(dist, estimate)}</span>
+                          ) : null}
+                          {done ? <span className="tab-dot" aria-hidden="true" /> : null}
+                          {focus ? (
+                            <span className="tab-focus" aria-hidden="true">
+                              ⌖
+                            </span>
+                          ) : null}
+                        </span>
                         {auto ? (
-                          <span className="tab-meta tab-fss-required">AutoScan only · FSS required</span>
+                          <>
+                            <span className="tab-price tab-fss-required">FSS required</span>
+                            <span className="tab-meta">AutoScan only</span>
+                          </>
                         ) : (
-                          <span className="tab-meta">
-                            {bio ?? "?"}
-                            <small>bio</small>
-                            {best > 0 ? <> · {fmtCrShort(best)}{x5 ? " ×5" : ""}</> : null}
-                            {typeof dist === "number" ? (
-                              <span className="tab-dist"> · {fmtLs(dist, estimate)}</span>
-                            ) : null}
-                            {fcx ? (
-                              <>
-                                {" · "}
-                                <span className="tab-fcx">FCX</span>
-                              </>
-                            ) : cx ? (
-                              <span className="tab-cx"> · CX</span>
-                            ) : null}
-                            {nb ? <span className="tab-n"> · N</span> : null}
-                            {heavy ? (
-                              <span
-                                className="tab-heavy"
-                                title={`${g!.toFixed(2)} g: above ${HIGH_GRAVITY_G} g you cannot disembark`}
-                              >
-                                {" · !G!"}
+                          <>
+                            {best > 0 ? (
+                              <span className="tab-price">
+                                {fmtCrShort(best)}
+                                {x5 ? <span className="tab-x5">×5</span> : null}
                               </span>
                             ) : null}
-                          </span>
+                            <span className="tab-meta">
+                              <span>{bio ?? "?"} bio</span>
+                              {fcx ? <span className="tab-fcx">FCX</span> : cx ? <span className="tab-cx">CX</span> : null}
+                              {nb ? <span className="tab-n">N</span> : null}
+                              {heavy ? (
+                                <span
+                                  className="tab-heavy"
+                                  title={`${g!.toFixed(2)} g: above ${HIGH_GRAVITY_G} g you cannot disembark`}
+                                >
+                                  !G!
+                                </span>
+                              ) : null}
+                            </span>
+                          </>
                         )}
-                        {done ? <span className="tab-dot" aria-hidden="true" /> : null}
-                        {focus ? (
-                          <span className="tab-focus" aria-hidden="true">
-                            ⌖
-                          </span>
-                        ) : null}
                       </button>
                     );
                   })}
@@ -355,10 +359,12 @@ export const BodyTabStrip = memo(function BodyTabStrip({
                       onMouseLeave={() => onNotableHover?.(null)}
                       aria-label={`${n.bodyLabelShort}: ${n.tag}, ${n.dssMapped ? "mapped" : "not mapped yet"}, no biology: quick facts`}
                     >
-                      <span className="tab-label">{n.bodyLabelShort}</span>
+                      <span className="tab-top">
+                        <span className="tab-label">{n.bodyLabelShort}</span>
+                      </span>
+                      {v != null ? <span className="tab-price">{fmtCrShort(v)}</span> : null}
                       <span className="tab-meta">
                         <span className="tab-n">N</span>
-                        {v != null ? <> · {fmtCrShort(v)}</> : null}
                       </span>
                     </button>
                   );

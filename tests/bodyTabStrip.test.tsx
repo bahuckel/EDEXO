@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { BodyTabStrip, type TabSection } from "../src/client/BodyTabStrip";
-import type { BodyComputed } from "../src/shared/types";
+import type { BodyComputed, ShipProximityDTO } from "../src/shared/types";
 
 let root: Root | null = null;
 let host: HTMLDivElement;
@@ -87,5 +87,56 @@ describe("body tab strip under live pushes", () => {
     const first = resizes();
     for (let i = 0; i < 5; i++) render(["1:1", "1:2"], "1:1");
     expect(resizes()).toBe(first);
+  });
+});
+
+describe("what a body's card says", () => {
+  const card = (over: object, sortMode: "system" | "closest" = "system") => {
+    const base = body("1:7", "11 e") as unknown as { state: object };
+    const b = { ...base, ...over, state: { ...base.state, ...(over as { state?: object }).state } } as unknown as BodyComputed;
+    act(() => {
+      root!.render(
+        <BodyTabStrip
+          sections={[{ key: "all", label: null, hostCards: [[b]] }]}
+          selectedBodyKey={null}
+          onSelect={() => {}}
+          onOpenJump={() => {}}
+          bodyCount={1}
+          sortMode={sortMode}
+          onSortChange={() => {}}
+          proximity={{ basis: "orbits", originLabel: "2", distanceLsByBodyKey: { "1:7": 412 } } as unknown as ShipProximityDTO}
+        />,
+      );
+    });
+    return [...document.querySelector('[data-body-key="1:7"]')!.children].map((line) =>
+      [...line.childNodes].map((n) => n.textContent).join("|"),
+    );
+  };
+  const plant = (over: object = {}) => ({
+    entry: { id: "s", displayName: "A plant", genus: "Plant" },
+    priceCredits: 7_252_500,
+    unlikely: false,
+    ...over,
+  });
+  const unwalked = { footfallFacts: { journalWasFootfalled: false, commanderFirstFootfall: null } };
+
+  it("one thing a line: its name, the best price, the signals with the marks", () => {
+    expect(card({ ...unwalked, matches: [plant({ codexNew: true })], state: { biologicalSignals: 3 } })).toEqual([
+      "11 e",
+      "36.3 M|×5",
+      "3 bio|CX",
+    ]);
+    // The first codex entry of the region stands in place of CX; a body too heavy to walk on says so.
+    const heavy = { mergedScan: { SurfaceGravity: 30 }, matches: [plant({ codexNew: true, codexFirst: true })] };
+    expect(card(heavy)).toEqual(["11 e", "7.25 M", "2 bio|FCX|!G!"]);
+  });
+
+  it("the distance beside the name when the tabs are in that order", () => {
+    expect(card({ matches: [plant()] }, "closest")[0]).toBe("11 e|~412 Ls");
+  });
+
+  it("no price line without a candidate; an AutoScanned-only body asks for the FSS", () => {
+    expect(card({ state: { biologicalSignals: null } })).toEqual(["11 e", "? bio"]);
+    expect(card({ state: { autoScanOnly: true } })).toEqual(["11 e", "FSS required", "AutoScan only"]);
   });
 });

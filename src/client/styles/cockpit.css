@@ -142,7 +142,7 @@
   border-color: var(--accent-bright);
 }
 .tab.on .tab-meta {
-  color: rgba(7, 6, 10, 0.75);
+  color: rgba(7, 6, 10, 0.85);
 }
 .tab.on .tab-dot {
   background: var(--ink, #07060a);

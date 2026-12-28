@@ -96,7 +96,8 @@
   letter-spacing: 0.02em;
 }
 .tab-dist {
-  color: var(--accent-bright);
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
 }
 /* On the selected (orange) tab the orange figure vanished — ink, like the rest of its line. */
 .tab.on .tab-dist {
