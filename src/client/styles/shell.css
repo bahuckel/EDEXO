@@ -109,6 +109,11 @@ html.custom-title-bar:not([data-streamer]) .app-shell {
   gap: 0.35rem 0.65rem;
 }
 
+/* A link in plain text: the browser's own blue cannot be read on the dark page. `:where`, so any class of its own wins. */
+:where(a:any-link) {
+  color: var(--accent-bright);
+}
+
 .app-legal-footer a {
   color: var(--accent-bright);
   text-decoration: none;

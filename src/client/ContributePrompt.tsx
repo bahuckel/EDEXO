@@ -92,7 +92,7 @@ export function ContributeDialog({
           Share with EDDN (helps every Elite tool)
         </label>
         <label
-          className={`tw:flex tw:items-center tw:gap-[8px] tw:text-sm tw:m-[0_0_12px]${edexoApiDown ? " options-toggle--soon" : ""}`}
+          className={`tw:flex tw:items-center tw:gap-[8px] tw:text-sm tw:m-[0_0_12px] ${edexoApiDown ? "options-toggle--soon" : ""}`}
           title={edexoApiDown ? "EDEXO-API is not answering right now" : undefined}
         >
           <input
