@@ -128,6 +128,20 @@ describe("the page's clock (item 7) and the quiet re-theme (item 4)", () => {
   });
 });
 
+describe("all capitals", () => {
+  it("on until it is switched off", async () => {
+    const HUD = await loadHud();
+    HUD.mount(["jump"], { noTimers: true });
+    const caps = (hudPrefs: object) => {
+      HUD.render({ port: 7111, hudPrefs });
+      return document.documentElement.classList.contains("hud-caps");
+    };
+    expect(caps({ scale: 1 })).toBe(true);
+    expect(caps({ scale: 1, caps: false })).toBe(false);
+    expect(caps({ scale: 1, caps: true })).toBe(true);
+  });
+});
+
 describe("small ones (item 12)", () => {
   it("credits are whole", () => {
     expect(fmtCr(1234.5)).toBe("1,235 CR");

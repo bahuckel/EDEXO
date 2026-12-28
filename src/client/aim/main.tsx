@@ -54,7 +54,7 @@ function useMinimap(): {
   const [readDistance, setReadDistance] = useState(false);
   // The launcher's HUD colours choice for the pitch reader (default, or the XML's matrix).
   const [look, setLook] = useState<"default" | "xml">("default");
-  const [caps, setCaps] = useState(false);
+  const [caps, setCaps] = useState(true);
   useEffect(() => {
     let ws: WebSocket | null = null;
     let retry = 1000;
@@ -86,7 +86,7 @@ function useMinimap(): {
             setReader(msg.payload.hudPrefs?.pitchReader === true);
             setDistance(msg.payload.hudPrefs?.distanceReader === true);
             setLook(msg.payload.hudPrefs?.hudColour === "xml" ? "xml" : "default");
-            setCaps(msg.payload.hudPrefs?.caps === true);
+            setCaps(msg.payload.hudPrefs?.caps !== false);
           }
           if (msg.type === "state" && msg.payload && "hudReadDistance" in msg.payload) setReadDistance(msg.payload.hudReadDistance === true);
         } catch {

@@ -33,7 +33,7 @@ function fromElectron() {
     theme,
     opacity: typeof p.opacity === "number" ? p.opacity : 0.45,
     compact: p.compact === true,
-    caps: p.caps === true,
+    caps: p.caps !== false,
     hudType: typeof p.hudType === "string" ? p.hudType : "original",
     credit: typeof p.credit === "string" ? p.credit : "off",
     detail: DETAIL_DEFAULT, // the cockpit's own (hudCockpit.cjs DETAIL_DEFAULT)
@@ -44,7 +44,7 @@ function fromElectron() {
 export function readLook() {
   try {
     const v = JSON.parse(localStorage.getItem(LS_LOOK) || "null");
-    if (v && typeof v === "object") return { ...fromElectron(), caps: false, ...v }; // caps: not in a Look kept before there was one
+    if (v && typeof v === "object") return { ...fromElectron(), caps: true, ...v }; // caps: on in a Look kept before there was one
   } catch (e) {
     caught("read " + LS_LOOK, e);
   }

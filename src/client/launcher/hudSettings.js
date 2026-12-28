@@ -54,7 +54,7 @@ var HUD_BOXES = [
   { id: "hudCandActiveTop", ls: "edexoHudCandActiveTop", key: "candActiveTop", def: true },
   { id: "hudAudio", ls: "edexoHudAudio", key: "audio", def: false },
   { id: "hudCompact", ls: "edexoHudCompact", key: "compact", def: false },
-  { id: "hudCaps", ls: "edexoHudCaps", key: "caps", def: false },
+  { id: "hudCaps", ls: "edexoHudCaps", key: "caps", def: true },
   { id: "hudRelevant", ls: "edexoHudRelevant", key: "relevant", def: false },
   { id: "hudNextBoxel", ls: "edexoHudNextBoxel", key: "nextBoxel", def: false },
   { id: "hudNextDice", ls: "edexoHudNextDice", key: "nextDice", def: false },

@@ -230,13 +230,13 @@ describe("a HUD profile for each ship and vehicle", () => {
     localStorage.setItem("edexoHudProfiles", JSON.stringify(kept));
     await openLauncher();
     await enter("lander01");
-    tick("hudCaps", true);
-    tick("ckLookCaps", true);
+    tick("hudCaps", false);
+    tick("ckLookCaps", false);
     await enter("explorer_nx");
     expect(profile()).toBe("Caspian Explorer");
-    expect(caps()).toEqual([false, false]);
-    await enter("lander01");
     expect(caps()).toEqual([true, true]);
+    await enter("lander01");
+    expect(caps()).toEqual([false, false]);
   });
 
   it("changes nothing where nothing differs, so that no HUD blinks", async () => {
