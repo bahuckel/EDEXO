@@ -11,10 +11,10 @@ import type { HudSection } from "./parts";
 import { useLiveRev, usePrefsRev, useSnapshot, useTickRev } from "./store";
 
 /*
-  "Only when relevant" (guild tester report, 2026-09-30; opt-in). A section with a `relevant(d)` rule steps aside
+  "Only when relevant" (opt-in). A section with a `relevant(d)` rule steps aside
   while the rule says no, and comes back the moment it says yes. It waits five seconds before stepping aside, so a
-  value that flickers for a frame does not make the HUD blink. Sections without a rule (next jump, data value,
-  achievement) always stay. The phone picks its sections with its chips and ignores this.
+  value that flickers for a frame does not make the HUD blink. Sections without a rule (discovery scan, next
+  jump, data value, achievement) always stay. The phone picks its sections with its chips and ignores this.
 */
 export const RELEVANT_HOLD_MS = 5000;
 export function relevantOn(): boolean {

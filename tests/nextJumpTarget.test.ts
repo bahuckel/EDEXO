@@ -76,6 +76,49 @@ describe("nextJumpTarget", () => {
     expect(st.nextJumpTarget()).toMatchObject({ starSystem: "C", starClass: "A", source: "route" });
   });
 
+  /** One jump as the game writes it: the lock with its jumps left, the start, the arrival. */
+  function flyTo(st: GameStateStore, name: string, addr: number, at: number, left?: number): void {
+    st.apply(line("FSDTarget", at, { Name: name, SystemAddress: addr, StarClass: "K", ...(left != null ? { RemainingJumpsInRoute: left } : {}) }));
+    st.apply(line("StartJump", at + 5, { JumpType: "Hyperspace", StarSystem: name, SystemAddress: addr, StarClass: "K" }));
+  }
+
+  it("marks the route's destination on its last jump only", () => {
+    const st = new GameStateStore();
+    arrivedAt(st, "A", 1);
+    flyTo(st, "B", 2, 10, 2);
+    expect(st.nextJumpTarget()).not.toHaveProperty("destination");
+    // On the way the game locks the next system during the jump.
+    st.apply(line("FSDTarget", 20, { Name: "C", SystemAddress: 3, StarClass: "M", RemainingJumpsInRoute: 1 }));
+    arrivedAt(st, "B", 2, 30);
+    expect(st.nextJumpTarget()).toMatchObject({ starSystem: "C", source: "target", arrived: false });
+    expect(st.nextJumpTarget()).not.toHaveProperty("destination");
+    st.apply(line("StartJump", 40, { JumpType: "Hyperspace", StarSystem: "C", SystemAddress: 3, StarClass: "M" }));
+    expect(st.nextJumpTarget()).not.toHaveProperty("destination");
+    arrivedAt(st, "C", 3, 60);
+    expect(st.nextJumpTarget()).toMatchObject({ starSystem: "C", arrived: true, destination: true });
+    // Something new targeted: the next system again.
+    st.apply(line("FSDTarget", 90, { Name: "D", SystemAddress: 4, StarClass: "F", RemainingJumpsInRoute: 1 }));
+    expect(st.nextJumpTarget()).toMatchObject({ starSystem: "D", arrived: false });
+    expect(st.nextJumpTarget()).not.toHaveProperty("destination");
+  });
+
+  it("does not call it the destination without the game's count, with jumps left, or once a carrier took the ship on", () => {
+    const st = new GameStateStore();
+    arrivedAt(st, "A", 1);
+    flyTo(st, "B", 2, 10);
+    arrivedAt(st, "B", 2, 30);
+    expect(st.nextJumpTarget()).toMatchObject({ starSystem: "B", arrived: true });
+    expect(st.nextJumpTarget()).not.toHaveProperty("destination");
+    flyTo(st, "C", 3, 40, 4);
+    arrivedAt(st, "C", 3, 60);
+    expect(st.nextJumpTarget()).not.toHaveProperty("destination");
+    flyTo(st, "D", 4, 70, 1);
+    arrivedAt(st, "D", 4, 90);
+    expect(st.nextJumpTarget()).toMatchObject({ starSystem: "D", destination: true });
+    st.apply(line("CarrierJump", 900, { StarSystem: "E", SystemAddress: 5, StarPos: [9, 9, 9], Docked: true }));
+    expect(st.nextJumpTarget()).not.toHaveProperty("destination");
+  });
+
   it("returns null with nothing plotted, targeted or in flight", () => {
     const st = new GameStateStore();
     expect(st.nextJumpTarget()).toBeNull();

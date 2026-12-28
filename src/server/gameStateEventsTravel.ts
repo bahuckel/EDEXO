@@ -144,7 +144,16 @@ export function onFSDJumpEtc(store: GameStateStore, line: JournalLine, ts: strin
       store.lastJumpTarget &&
       (store.lastJumpTarget.systemAddress === addr || !store.lastJumpTarget.systemAddress)
     ) {
-      store.lastJumpTarget = { ...store.lastJumpTarget, arrived: true };
+      /*
+        The route's last stop: the game locks the next system during each jump on the way, so on arrival its last
+        FSDTarget is still this system only when nothing follows, and that line counted one jump left.
+      */
+      const lock = store.fsdTarget?.systemAddress === addr ? store.fsdTarget : null;
+      store.lastJumpTarget = {
+        ...store.lastJumpTarget,
+        arrived: true,
+        ...(lock?.remaining != null && lock.remaining <= 1 ? { destination: true } : {}),
+      };
     }
     if (store.fsdTarget && store.fsdTarget.systemAddress === addr) {
       store.fsdTarget = null;

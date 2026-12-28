@@ -84,6 +84,18 @@ function Discovered({ jt }: { jt: JumpTarget | null }) {
 }
 
 /*
+  The plotted route is flown to its end. Not between two stops of a neutron route or a boxel run: each of those is
+  plotted on its own, and the line below the card names the next.
+*/
+function atDestination(d: HudSnapshot): boolean {
+  const jt = d.jumpTarget;
+  if (!jt?.arrived || !jt.destination) return false;
+  if (d.neutronLive && !d.neutronLive.done) return false;
+  const c = d.boxelCopied;
+  return !(c?.run && c.name && c.name !== jt.starSystem);
+}
+
+/*
   "Next boxel" (plan 2.7, 2026-10-11): the expedition planner's best boxel within 500 ly by first-footfall
   credits per jump, one line under the jump. Off unless chosen in the launcher (edexoHudNextBoxel), like the
   credit line. Asked once per system the ship is in, with light=1: it never makes the server load the galaxy
@@ -831,6 +843,9 @@ function Jump({ d }: { d: HudSnapshot }) {
             </span>
           </div>
           <Discovered jt={has ? jt! : null} />
+          <div className="jump__disc jump__disc--there" data-f="there" hidden={!atDestination(d)}>
+            Arrived at destination
+          </div>
         </div>
       </div>
       <RouteStrip d={d} />

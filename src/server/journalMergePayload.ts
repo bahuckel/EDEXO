@@ -231,7 +231,7 @@ export type JournalMergeCachePayload = {
   organicRunStartedAt?: [string, number][];
   /** The nav lock and the last jump target, for the next-jump card. */
   fsdTarget?: { starSystem: string; systemAddress: number; starClass: string; at: string } | null;
-  lastJumpTarget?: { starSystem: string; systemAddress: number; starClass: string; at: string; arrived: boolean } | null;
+  lastJumpTarget?: { starSystem: string; systemAddress: number; starClass: string; at: string; arrived: boolean; destination?: boolean } | null;
   /** Codex map keys, see {@link GameStateStore.codexMapLogged}. */
   codexMapLogged?: string[];
   /** Codex sightings, see {@link GameStateStore.codexSightings}. */

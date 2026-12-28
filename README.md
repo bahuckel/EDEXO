@@ -411,7 +411,8 @@ ringed at its genus's distance, your ship, your SRV and the plants your composit
 where two scans' heading lines cross, other species' scans in yellow, your samples numbered, the next plant
 to sample, a heading guide, and the payout; optionally on whenever you are near a planet), discovery scan
 count, candidates for the targeted body (scanned ones in order, on top or hidden, how many shown, the one
-you sample on top), unsold data value, the next jumps with their star class and whether EDSM knows them, the Next
+you sample on top), unsold data value, the next jumps with their star class and whether EDSM knows them,
+"Arrived at destination" at the end of a plotted route, the Next
 boxel line (or, on a neutron route, where to scoop and supercharge and the FSD's health), notable
 bodies, notices (F5 clears them), a tracked achievement, **Colonize** (the haul plan's next stop and
 the site you are working on, with bars that fill as you buy and deliver, and this week's credits),

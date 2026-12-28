@@ -270,7 +270,7 @@ export interface HudPrefsDTO {
   credit?: "off" | "top" | "bottom";
   /** "Next boxel" line under the Next jump HUD (plan 2.7). */
   nextBoxel?: boolean;
-  /** The next jump's dice grid under the Next jump HUD's route line (plan-1.4.6 §89; default off). */
+  /** "Info grid for next system" under the Next jump HUD's route line (default off). */
   nextDice?: boolean;
   /** The fuel bar at a neutron route's refuel stop: how much to scoop (2026-10-29; default on). */
   refuelBar?: boolean;

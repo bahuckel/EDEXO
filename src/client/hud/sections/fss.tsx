@@ -216,13 +216,7 @@ export const fss: HudSection = {
   // What it reads of the snapshot: drawn again only when one of these changed (Panel.tsx; tests/hudSectionKeys.test.tsx).
   keys: ["dScanBodies", "hyperspaceJump"],
   initial: () => <Waiting />,
-  /* "Only when relevant": a jump under way, or the system still has bodies to find. */
-  relevant: (d) => {
-    if (d.hyperspaceJump) return true;
-    const s = d.dScanBodies;
-    if (!s || s.total == null) return false;
-    return !complete(d);
-  },
+  // No `relevant` rule: it stays in a system already scanned, too.
   title: "Discovery scan",
   state: (d) => (!d.hyperspaceJump && complete(d) ? "ok" : null),
   render: (d) => <Fss d={d} />,

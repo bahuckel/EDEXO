@@ -429,6 +429,8 @@ export interface AppSnapshot {
     /** ISO timestamp of the journal line that named it ("" for a NavRoute hop). */
     at: string;
     arrived: boolean;
+    /** Arrived at the plotted route's last stop, and nothing further is targeted or plotted. */
+    destination?: boolean;
     source: JumpTargetSource;
     /**
      * Would the commander probably be the first here? `null` while the lookup has not answered.

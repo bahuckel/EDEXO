@@ -181,7 +181,11 @@ export function nextJumpTarget(s: GameStateStore): NonNullable<AppSnapshot["jump
   }
   const hop = navRouteNextHop(s);
   if (hop) return hop;
-  return jt ? { ...jt, source: "jump", likelyFirstFootfall: null } : null;
+  if (!jt) return null;
+  // A carrier can have taken the ship on since: the last jump's system is not where the ship is then.
+  const { destination, ...last } = jt;
+  const there = destination && jt.systemAddress === cur;
+  return { ...last, source: "jump", likelyFirstFootfall: null, ...(there ? { destination: true } : {}) };
 }
 
 /** The hop after the current system in the live route; the first hop when the route starts elsewhere. */

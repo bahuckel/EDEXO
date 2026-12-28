@@ -117,8 +117,8 @@ describe("the Discovery scan section during a jump", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]!.textContent).toBe("45.30ly");
     expect(rows[1]!.textContent).toBe("≈ 3.20t fuel");
-    // It is always relevant while it lasts, and the finished system's "ok" colour waits for the arrival.
-    expect(fss.relevant!(d)).toBe(true);
+    // The section never steps aside, and the finished system's "ok" colour waits for the arrival.
+    expect(fss.relevant).toBeUndefined();
     // A short hop keeps its thousandths.
     show({ ...d, hyperspaceJump: { ...(d.hyperspaceJump as object), distanceLy: 3.31, fuelT: 0.0021 } } as unknown as HudSnapshot);
     expect(host.querySelectorAll(".fss-jump__nums > div")[1]!.textContent).toBe("≈ 0.0021t fuel");

@@ -126,6 +126,8 @@ export class GameStateSessionFields extends GameStateJournalFields {
     starClass: string;
     at: string;
     arrived: boolean;
+    /** Arrived at the plotted route's last stop (`onFSDJumpEtc`). */
+    destination?: boolean;
   } | null = null;
   /**
    * A hyperspace jump under way, for the HUD's "Hyperspace jump in progress" (owner 2026-12-10): set by StartJump

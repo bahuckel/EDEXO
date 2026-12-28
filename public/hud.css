@@ -1278,6 +1278,10 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
 .jump__disc--you {
   color: #5cb8ff;
 }
+/* "Arrived at destination": the colour of a finished discovery scan. */
+.jump__disc--there {
+  color: var(--ok);
+}
 /* Who answered (owner 2026-12-12): after the verdict, quieter, its own case so "EDEXO-API" reads as the name. */
 .jump__disc-by {
   font-weight: 600;
@@ -1644,6 +1648,10 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
   font-weight: 700;
   letter-spacing: 0.08em;
   line-height: 1;
+}
+/* No route ahead: no empty line at the card's foot. */
+.jump__route[hidden] {
+  display: none;
 }
 .hop {
   display: inline-flex;

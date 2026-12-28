@@ -571,6 +571,37 @@ describe("HUD next jump", () => {
     expect(document.querySelector('[data-f="status"]')?.textContent).toBe("Arrived");
   });
 
+  it("says when the plotted route's destination is reached, not between the stops of a run", async () => {
+    const HUD = await loadHud();
+    HUD.mount(["jump"], { noTimers: true });
+    const there = () => !document.querySelector<HTMLElement>('[data-f="there"]')!.hidden;
+    const at = { starSystem: "Eol Prou AB-C d1-7", systemAddress: 7, starClass: "G", at: "", arrived: true, source: "jump", likelyFirstFootfall: null };
+    HUD.render({ jumpTarget: null });
+    expect(there()).toBe(false);
+    HUD.render({ jumpTarget: at });
+    expect(there()).toBe(false);
+    HUD.render({ jumpTarget: { ...at, destination: true } });
+    expect(there()).toBe(true);
+    expect(document.querySelector('[data-f="there"]')?.textContent).toBe("Arrived at destination");
+    expect(document.querySelector('[data-f="sys"]')?.textContent).toBe("Eol Prou AB-C d1-7");
+    // A stop on the way: each is plotted on its own.
+    const neutron = { carrier: false, destination: "Far", next: "Eol Prou AB-C d1-9", nextJumps: 1 };
+    HUD.render({ jumpTarget: { ...at, destination: true }, neutronLive: { ...neutron, done: false } });
+    expect(there()).toBe(false);
+    HUD.render({ jumpTarget: { ...at, destination: true }, neutronLive: { ...neutron, done: true } });
+    expect(there()).toBe(true);
+    HUD.render({ jumpTarget: { ...at, destination: true }, neutronLive: null, boxelCopied: { name: "Eol Prou AB-C d1-8", at: "", run: true } });
+    expect(there()).toBe(false);
+    // The run is over, or its last system is this one.
+    HUD.render({ jumpTarget: { ...at, destination: true }, boxelCopied: { name: "Eol Prou AB-C d1-8", at: "", run: false } });
+    expect(there()).toBe(true);
+    HUD.render({ jumpTarget: { ...at, destination: true }, boxelCopied: { name: "Eol Prou AB-C d1-7", at: "", run: true } });
+    expect(there()).toBe(true);
+    // The next system targeted: gone.
+    HUD.render({ jumpTarget: { ...at, starSystem: "Next", arrived: false, source: "target" } });
+    expect(there()).toBe(false);
+  });
+
   it("says which boxel system is on the clipboard, and when a boxel run is on (2026-10-06)", async () => {
     const HUD = await loadHud();
     HUD.mount(["jump"], { noTimers: true });
@@ -722,7 +753,7 @@ describe("HUD merged panel", () => {
   });
 });
 
-describe("only when relevant (guild tester report, 2026-09-30)", () => {
+describe("only when relevant", () => {
   const idle = (n: string) => document.querySelector(`[data-section="${n}"]`)!.classList.contains("hud-section--idle");
   const snap = (extra: Record<string, unknown> = {}) => ({
     dScanBodies: { systemName: "X", found: 10, total: 10, complete: true, honked: true },
@@ -748,7 +779,7 @@ describe("only when relevant (guild tester report, 2026-09-30)", () => {
     HUD.mount(["jump", "fss", "candidates", "notable", "notices"], { noTimers: true });
     HUD.render(snap());
     expect(idle("jump")).toBe(false); // no rule: always shown
-    expect(idle("fss")).toBe(true); // system finished
+    expect(idle("fss")).toBe(false); // the same, in a system already scanned as well
     expect(idle("candidates")).toBe(true); // no body in focus
     expect(idle("notable")).toBe(true);
     expect(idle("notices")).toBe(true); // "old" was there when the page opened
@@ -764,10 +795,34 @@ describe("only when relevant (guild tester report, 2026-09-30)", () => {
         },
       }),
     );
-    expect(idle("fss")).toBe(false);
     expect(idle("notable")).toBe(false);
     expect(idle("notices")).toBe(false);
     expect(document.querySelector('[data-section="notable"] .hud-mail')?.textContent).toContain("4");
+  });
+
+  it("the discovery scan stays: nothing known yet, before the honk, all found, and after the hold", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      window.localStorage.clear();
+      window.localStorage.setItem("edexoHudRelevant", "1");
+      const HUD = (await loadHud()) as HudApi & { applyRelevance: () => void };
+      HUD.mount(["fss"], { noTimers: true });
+      const scans = [
+        null,
+        { systemName: "X", found: 1, total: 1, complete: false, honked: false },
+        { systemName: "X", found: 10, total: 10, complete: true, honked: true },
+      ];
+      for (const dScanBodies of scans) {
+        HUD.render(snap({ dScanBodies }));
+        vi.advanceTimersByTime(60_000);
+        HUD.applyRelevance();
+        expect(idle("fss")).toBe(false);
+        expect(document.querySelector(".shell")?.classList.contains("shell--idle")).toBe(false);
+      }
+      expect(document.querySelector(".fss-line .nums")?.textContent).toContain("10 / 10");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("waits five seconds before stepping aside", async () => {
@@ -776,17 +831,17 @@ describe("only when relevant (guild tester report, 2026-09-30)", () => {
       window.localStorage.clear();
       window.localStorage.setItem("edexoHudRelevant", "1");
       const HUD = (await loadHud()) as HudApi & { applyRelevance: () => void };
-      HUD.mount(["fss"], { noTimers: true });
-      HUD.render(snap({ dScanBodies: { systemName: "X", found: 3, total: 10, complete: false, honked: true } }));
-      expect(idle("fss")).toBe(false);
+      HUD.mount(["notable"], { noTimers: true });
+      HUD.render(snap({ notableBodies: [{ bodyLabelShort: "3", tag: "Water world", bodyId: 3, dssMapped: false }] }));
+      expect(idle("notable")).toBe(false);
       HUD.render(snap());
-      expect(idle("fss")).toBe(false);
+      expect(idle("notable")).toBe(false);
       vi.advanceTimersByTime(4000);
       HUD.applyRelevance();
-      expect(idle("fss")).toBe(false);
+      expect(idle("notable")).toBe(false);
       vi.advanceTimersByTime(1500);
       HUD.applyRelevance();
-      expect(idle("fss")).toBe(true);
+      expect(idle("notable")).toBe(true);
       expect(document.querySelector(".shell")?.classList.contains("shell--idle")).toBe(true);
     } finally {
       vi.useRealTimers();
